@@ -2,7 +2,7 @@
 // run on by its own clock, and a still (or the frames of a clip) of what passes: a train over its
 // crossing, ducks in a file, fans at the rail, balloons, what flies over.
 // `pnpm build && node scripts/capture-alive.mjs [out-dir] [venue] [--at=0.28,0.93] [--wait=4]
-// [--seconds=0] [--shots=1 --gap=0.6] [--zoom=1] [--until=prop.id]` (default captures/alive/, kennel-loop). A spot is a fraction of the
+// [--seconds=0] [--shots=1 --gap=0.6] [--zoom=1] [--until=prop.id] [--seed=7] [--sweep=0.3 --fps=30]` (default captures/alive/, kennel-loop). A spot is a fraction of the
 // way round, x:y on the map, @prop.id for a thing of that kind, or `lap` for the line as the driver ends a lap. --wait runs the race on that long before the still (--shots of
 // them, --gap seconds apart); --seconds
 // films that long from there (frames to <out>/<venue>-<n>/, and an mp4 if ffmpeg is about).
@@ -43,6 +43,11 @@ const zoom = Number(flag('zoom') ?? 1);
 const shots = Number(flag('shots') ?? 1);
 const gap = Number(flag('gap') ?? 0.6);
 const more = flag('query') ?? '';
+// (the race's seed: what goes on round it is drawn afresh for each)
+const seed = Number(flag('seed') ?? 7);
+// (a clip that rides round the road instead of standing: `--sweep=0.3` goes that much of a lap on)
+const sweep = Number(flag('sweep') ?? 0);
+const fps = Number(flag('fps') ?? 30);
 await mkdir(out, { recursive: true });
 
 const browser = await chromium.launch();
@@ -53,7 +58,7 @@ const page = await browser.newPage({
   hasTouch: true,
 });
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.goto(`${base}?start=${venue}&car=mutt&autoplay&seed=7${more ? `&${more}` : ''}`);
+await page.goto(`${base}?start=${venue}&car=mutt&autoplay&seed=${seed}${more ? `&${more}` : ''}`);
 await page.waitForFunction(() => window.__dd?.session?.ground, null, { timeout: 180000 });
 await page.waitForTimeout(3000);
 await page.evaluate((zoom) => {
@@ -65,7 +70,9 @@ await page.evaluate((zoom) => {
   s.advance = () => false;
   s.follow = false;
   if (zoom !== 1) dd.overview(dd.view().scale * zoom);
-  for (const e of document.querySelectorAll('#hud, .hud, #touch, .touch, #pauseBtn, #controls'))
+  for (const e of document.querySelectorAll(
+    '#overlay, #hud, .hud, #touch, .touch, #pauseBtn, #controls',
+  ))
     e.style.visibility = 'hidden';
 }, zoom);
 
@@ -137,13 +144,20 @@ for (let n = 0; n < spots.length; n++) {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
   // thirty frames a second: two ticks to the frame
-  const frames = Math.round(seconds * 30);
+  const frames = Math.round(seconds * fps);
   for (let f = 0; f < frames; f++) {
-    await page.evaluate(() => {
-      const s = window.__dd.session;
-      s.step();
-      s.step();
-    });
+    await page.evaluate(
+      ([ticks, on]) => {
+        const s = window.__dd.session;
+        for (let i = 0; i < ticks; i++) s.step();
+        const T = s.world.track;
+        if (on === null || !T) return;
+        const k = Math.floor((((on % 1) + 1) % 1) * T.n) % T.n;
+        s.cam.x = T.x[k];
+        s.cam.y = T.y[k];
+      },
+      [Math.round(60 / fps), sweep ? Number(spots[n]) + (sweep * f) / frames : null],
+    );
     await settle();
     await page.screenshot({
       path: `${dir}/${String(f).padStart(4, '0')}.png`,
@@ -155,7 +169,7 @@ for (let n = 0; n < spots.length; n++) {
     [
       '-y',
       '-framerate',
-      '30',
+      String(fps),
       '-i',
       `${dir}/%04d.png`,
       '-pix_fmt',

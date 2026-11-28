@@ -1,0 +1,23 @@
+{
+  "id": "prop.bus",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Bus",
+    "description": "A blue country bus on its round. It crosses the road at its own stop, or trundles along the verge; nothing stops it.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 13,
+  "critter": {
+    "kind": "ground",
+    "group": [1, 1],
+    "roam": 20,
+    "walk": 3,
+    "run": 30,
+    "scare": 1,
+    "cry": "honk",
+    "mass": 10,
+    "shy": 40,
+    "step": 0
+  }
+}

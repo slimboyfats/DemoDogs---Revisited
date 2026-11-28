@@ -26,6 +26,19 @@ const SMOKE = [0x6f6b66, 0x8a8680, 0xa9a59e] as const;
 const STEAM = [0xf4f8fa, 0xdfe8ec, 0xc6d4da] as const;
 const pick = (c: readonly number[]): number => c[Math.floor(roll() * c.length)]!;
 
+/** A firework on its way up. */
+interface Rocket {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Seconds until it bursts. */
+  t: number;
+  rgb: number;
+}
+
 /** Something crossing the sky. */
 interface Flier {
   prop: string;
@@ -63,6 +76,7 @@ export class Ambient {
   /** Drops owed by each spout: what its rate has earned and not yet let go. */
   private readonly owed = new WeakMap<object, number>();
   readonly fliers: Flier[] = [];
+  private readonly rockets: Rocket[] = [];
   /** Seconds until each kind of flyby next sets out. */
   private readonly due: number[] = [];
   /** The lap each car was last seen on. */
@@ -87,14 +101,15 @@ export class Ambient {
     for (const s of this.spouts) {
       if (Math.abs(s.x - x) > SPOUT_NEAR || Math.abs(s.y - y) > SPOUT_NEAR * 0.7) continue;
       if ((s as StaticProp).down || (s as Critter).gone) continue;
-      this.spout(w, fx, s, q);
+      this.spout(w, fx, s, q, sound);
     }
+    this.fireworks(fx, sound, q);
     this.sky(w, x, y, sound, fx);
     this.line(w, fx, sound);
     this.whistle(w, sound, x, y);
   }
 
-  private spout(w: World, fx: Effects, s: StaticProp | Critter, q: number): void {
+  private spout(w: World, fx: Effects, s: StaticProp | Critter, q: number, sound: Sound): void {
     const P = s.def.spout!;
     const rot = 'rot' in s ? s.rot : s.h;
     const c = Math.cos(rot);
@@ -102,7 +117,10 @@ export class Ambient {
     const x = s.x + c * P.at[0] - sn * P.at[1];
     const y = s.y + sn * P.at[0] + c * P.at[1];
     const z = P.at[2] + ('z' in s ? s.z : 0);
-    let n = (this.owed.get(s) ?? 0) + P.rate * DT * q;
+    // (a thing that goes off now and then does so as often on a slow phone, only smaller)
+    const bursts = P.what === 'fireworks' || P.what === 'confetti';
+    // (and each starts part way to its first, so that a row of them does not go off as one)
+    let n = (this.owed.get(s) ?? (bursts ? roll() : 0)) + P.rate * DT * (bursts ? 1 : q);
     const seed = 'seed' in s ? s.seed : s.index;
     switch (P.what) {
       case 'smoke':
@@ -165,20 +183,93 @@ export class Ambient {
         for (; n >= 1; n--) fx.spark(x, y, z, 70);
         break;
       }
+      case 'fireworks':
+        for (; n >= 1; n--) {
+          if (this.rockets.length > 12) continue;
+          this.rockets.push({
+            x,
+            y,
+            z,
+            vx: rand(-14, 14),
+            vy: rand(-14, 14),
+            vz: rand(105, 135),
+            t: rand(0.5, 0.68),
+            rgb: pick(PAPER),
+          });
+          if (fx.vol(x, y) > 0) sound.pop(0.25 * fx.vol(x, y));
+        }
+        break;
+      case 'confetti':
+        for (; n >= 1; n--) {
+          for (let i = Math.round(70 * q); i > 0; i--) {
+            const a = rand(0, TAU);
+            const v = rand(8, 46);
+            fx.emit(
+              'paper',
+              x,
+              y,
+              z,
+              Math.cos(a) * v + c * 16,
+              Math.sin(a) * v + sn * 16,
+              rand(90, 170),
+              rand(2, 3.4),
+              roll() < 0.4 ? 3 : 2,
+              pick(PAPER),
+            );
+          }
+          if (fx.vol(x, y) > 0) sound.pop(0.6 * fx.vol(x, y));
+        }
+        break;
     }
     this.owed.set(s, n);
   }
 
+  /** Rockets climb with a trail of sparks behind them, and burst into a ball of stars. */
+  private fireworks(fx: Effects, sound: Sound, q: number): void {
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i]!;
+      r.x += r.vx * DT;
+      r.y += r.vy * DT;
+      r.z += r.vz * DT;
+      fx.emit('spark', r.x, r.y, r.z, rand(-6, 6), rand(-6, 6), -20, 0.22, 1, 0xffe9a0);
+      if ((r.t -= DT) > 0) continue;
+      this.rockets.splice(i, 1);
+      const two = pick(PAPER);
+      for (let k = Math.round(110 * q); k > 0; k--) {
+        // (even all round a ball)
+        const a = rand(0, TAU);
+        const up = rand(-1, 1);
+        const flat = Math.sqrt(1 - up * up);
+        const v = rand(150, 260);
+        // (stars that shine at night, and by day scraps of the same colours that hang and fall)
+        fx.emit(
+          k & 1 ? 'glitter' : 'paper',
+          r.x,
+          r.y,
+          r.z,
+          Math.cos(a) * flat * v * (k & 1 ? 1 : 0.6),
+          Math.sin(a) * flat * v * (k & 1 ? 1 : 0.6),
+          (up * v + 30) * (k & 1 ? 1 : 0.6),
+          rand(0.9, 1.5),
+          k % 4 ? 3 : 2,
+          k % 3 ? r.rgb : two,
+        );
+      }
+      const v = fx.vol(r.x, r.y);
+      if (v > 0) sound.pop(0.7 * v);
+    }
+  }
+
   /** Send the venue's flybys across the picture, each in its turn, and move those on the way. */
   private sky(w: World, x: number, y: number, sound: Sound, fx: Effects): void {
-    const list = w.venue.flyby;
+    const list = w.flyby;
     for (let i = this.fliers.length - 1; i >= 0; i--) {
       const f = this.fliers[i]!;
       f.x += f.vx * DT;
       f.y += f.vy * DT;
       if ((f.life -= DT) <= 0) this.fliers.splice(i, 1);
     }
-    if (!list || w.phase === 'over') return;
+    if (!list.length || w.phase === 'over') return;
     list.forEach((F, i) => {
       // (the first of each comes early, at its own moment, so a race opens with something up)
       this.due[i] ??= F.every * (0.12 + 0.3 * ((i * 0.618) % 1));
@@ -268,8 +359,8 @@ export class Ambient {
   queue(R: Sky, art: Art, w: World): void {
     // (while a race is got ready everything is "in view": every kind is drawn once, far off, so
     // that none of them is built or packed for the first time when it flies over)
-    const list = w.venue.flyby;
-    if (list && R.visible(-1e7, -1e7, 0))
+    const list = w.flyby;
+    if (list.length && R.visible(-1e7, -1e7, 0))
       for (const F of list)
         for (let p = 0; p < art.poses(F.prop); p++)
           R.stack(art.prop(F.prop, undefined, p), -1e5, -1e5, 0, 0);

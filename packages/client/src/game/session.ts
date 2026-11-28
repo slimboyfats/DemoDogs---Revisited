@@ -178,7 +178,7 @@ export class Session {
     // the animals, in every step of their walk
     for (const k of world.critters) props.add(k.def.id);
     // what will fly over
-    for (const f of world.venue.flyby ?? []) props.add(f.prop);
+    for (const f of world.flyby) props.add(f.prop);
     // and what the weather may leave standing
     for (const m of world.mods) if (m.def.leaves) props.add(m.def.leaves.prop);
     const bots = new Map<string, { id: string; paint: string }>();

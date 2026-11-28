@@ -186,6 +186,7 @@ export function trackFromVenue(
     name: name.slice(0, 32),
     laps: v.laps ?? mode?.laps ?? 3,
     seed: v.seed,
+    ...(v.life ? { life: true } : {}),
     size: { ...v.size },
     road: { width: v.track.road, points: v.track.points.slice(0, 80).map(([x, y]) => [x, y]) },
     colors: { ...v.colors },
@@ -224,7 +225,6 @@ export function trackFromVenue(
     areas: [],
     ...(v.relief ? { relief: { ...v.relief } } : {}),
     ...(v.weather ? { weather: v.weather.map((a) => ({ ...a })) } : {}),
-    ...(v.flyby ? { flyby: v.flyby.map((f) => ({ ...f })) } : {}),
     bots: v.bots.count,
     pickups: [...v.pickups],
   };
@@ -470,7 +470,9 @@ export function installTrack(content: Content, t: TrackFile): Installed {
     ...(t.relief ? { relief: t.relief } : {}),
     ...(weather.length ? { weather } : {}),
     scenery,
-    ...(t.flyby ? { flyby: t.flyby } : {}),
+    ...(t.life && content.venue.get(t.look ?? '')?.life
+      ? { life: content.venue.get(t.look ?? '')!.life }
+      : {}),
     bots: { bot: bot.id, count: t.bots },
     pickups,
   });

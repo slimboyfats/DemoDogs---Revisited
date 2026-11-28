@@ -76,10 +76,10 @@ describe('random tracks', () => {
     const back = parseTrackFile(JSON.stringify(t));
     expect(back.ok).toBe(true);
     if (back.ok) expect(back.track).toEqual(t);
-    // what flies over the look flies over the track
+    // what goes on round a race in the look goes on round the track
     const made = installTrack(C, randomTrack(C, 5, { look: 'venue.kennel-loop' }));
-    expect(made.content.venue.get(made.venue)!.flyby).toEqual(
-      C.venue.get('venue.kennel-loop')!.flyby,
+    expect(made.content.venue.get(made.venue)!.life).toEqual(
+      C.venue.get('venue.kennel-loop')!.life,
     );
   });
 

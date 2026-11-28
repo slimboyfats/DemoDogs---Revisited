@@ -1,0 +1,37 @@
+{
+  "id": "prop.fireworks",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Fireworks",
+    "description": "A crate of mortar tubes at the roadside. Every few seconds it sends a rocket up that bursts into coloured stars over the road.",
+    "since": "core@0.13.0"
+  },
+  "body": "static",
+  "radius": 6.4,
+  "hit": {
+    "parts": [
+      {
+        "x": 0,
+        "y": 0,
+        "halfLength": 6.5,
+        "halfWidth": 6.5,
+        "round": 0.5,
+        "z": [0, 4]
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "halfLength": 4.5,
+        "halfWidth": 3.5,
+        "round": 1,
+        "z": [4, 13]
+      }
+    ]
+  },
+  "hardness": 0.3,
+  "spout": {
+    "what": "fireworks",
+    "at": [0, 0, 11],
+    "rate": 0.5
+  }
+}

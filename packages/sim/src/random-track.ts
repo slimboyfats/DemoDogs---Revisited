@@ -18,7 +18,8 @@ import { sampleTrack, type Track } from './track';
  * save it (a `TrackFile`), so it is raced, kept, shared and changed like any other. The road is a
  * closed loop drawn fresh; the rest is one of the game's own race venues taken as a look and laid
  * out again along the new road: its ground and hills, its scenery rules, its tiles and ramps on
- * the new straights, its trains and animals at new crossings, its sights beside the road, a pond.
+ * the new straights, its sights beside the road, a pond. What goes on round a race (trains, files
+ * of animals, fans, what flies over) is the look's own `life`, drawn afresh each race on this road.
  *
  * It names no content: everything comes from the venues, props and materials of the content it
  * is given, read by kind. A new venue is one more look; a new piece in a venue turns up here.
@@ -836,6 +837,8 @@ export function randomTrack(content: Content, seed: number, o: RandomTrackOption
     name,
     laps: T.len < 6200 ? 3 : 2,
     seed: Math.floor(rng.next() * 1e6),
+    // (what goes on round a race there, drawn afresh each race from the look's own `life`)
+    ...(look.life ? { life: true } : {}),
     size: { w: R.w, h: R.h },
     road: { width: look.track!.road, points: R.points },
     colors: { ...look.colors },
@@ -849,7 +852,6 @@ export function randomTrack(content: Content, seed: number, o: RandomTrackOption
     areas: [],
     ...(look.relief ? { relief: { ...look.relief } } : {}),
     ...(weather.length ? { weather } : {}),
-    ...(look.flyby ? { flyby: look.flyby.map((f) => ({ ...f })) } : {}),
     bots: Math.min(12, look.bots.count),
     pickups: [...look.pickups],
   };

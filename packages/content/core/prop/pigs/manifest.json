@@ -1,0 +1,24 @@
+{
+  "id": "prop.pigs",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Pigs",
+    "description": "Pink pigs. Left alone they root about; on a trek they trot across the road in a file, and one bowled over gets up and runs after the rest.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 3,
+  "critter": {
+    "kind": "ground",
+    "group": [2, 5],
+    "roam": 30,
+    "walk": 6,
+    "run": 46,
+    "scare": 40,
+    "cry": "snort",
+    "mass": 0.3,
+    "shy": 35,
+    "step": 0.5,
+    "points": 10
+  }
+}
