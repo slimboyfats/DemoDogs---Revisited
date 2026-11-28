@@ -1,6 +1,6 @@
 // A lap with a rival at the wheel of your car, to see the drift: the sparks off the back wheels at
 // each stage (pale, gold, blue), the burst when the brake is let go, and a hairpin taken sideways.
-// `pnpm drift [out-dir] [venue] [--seconds=14] [--still] [--dpr=1] [--from=0.2]` (default
+// `pnpm drift [out-dir] [venue] [--seconds=14] [--still] [--plain] [--dpr=1] [--from=0.2]` (default
 // captures/drift/, kennel-loop): frames f0000.png ... for ffmpeg, and a still of each stage.
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -46,7 +46,9 @@ const page = await browser.newPage({
 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.goto(`${base}?start=${venue}&car=mutt&autoplay&seed=${flag('seed', 7)}&bloom=0`);
+await page.goto(
+  `${base}?start=${venue}&car=mutt${args.includes('--plain') ? '' : '&autoplay'}&seed=${flag('seed', 7)}&bloom=0`,
+);
 await page.waitForFunction(() => window.__dd?.session?.world.phase === 'race', null, {
   timeout: 180000,
 });
@@ -57,6 +59,27 @@ await page.evaluate(() => {
   for (const e of document.querySelectorAll('#overlay, #controls, #pauseBtn, #pauseKey'))
     e.style.visibility = 'hidden';
 });
+// --plain: no rival at the wheel but a plain driver, who steers at the road ahead flat out and
+// never touches the brake, to see what steering alone does (with --dist, on an older build too)
+if (args.includes('--plain'))
+  await page.evaluate(() => {
+    const s = window.__dd.session;
+    const w = s.world;
+    const T = w.track;
+    s.o.input.read = () => {
+      const c = w.player;
+      const k = (c.idx + Math.round(70 / T.step)) % T.n;
+      const want = Math.atan2(T.y[k] - c.y, T.x[k] - c.x) - c.h;
+      const turn = Math.atan2(Math.sin(want), Math.cos(want));
+      return {
+        steer: Math.max(-1, Math.min(1, turn * 4)),
+        throttle: 1,
+        brake: false,
+        boost: false,
+        fire: false,
+      };
+    };
+  });
 // run on unseen to where the clip starts (a part of a lap)
 const from = flag('from', 0);
 if (from > 0)
