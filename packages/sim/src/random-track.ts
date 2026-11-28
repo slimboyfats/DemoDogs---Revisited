@@ -395,6 +395,10 @@ interface Anchor {
   ahead: number;
   /** Where it goes on the new road (a sample), once that is known. */
   to: number | null;
+  /** A second place for the same set, on a road with room for more than the look's own had. */
+  twin: number | null;
+  /** Something in it can only be in one place (a crossing, a gate): it gets no second place. */
+  single: boolean;
 }
 
 /** Every `at` a rule holds. */
@@ -406,7 +410,7 @@ function spots(r: SceneryRule): number[] {
   return [];
 }
 
-function reachOf(r: SceneryRule): Omit<Anchor, 'at' | 'to'> {
+function reachOf(r: SceneryRule): Omit<Anchor, 'at' | 'to' | 'twin' | 'single'> {
   if (r.rule === 'along') {
     let back = 30;
     let ahead = 30;
@@ -588,11 +592,12 @@ export function randomTrack(content: Content, seed: number, o: RandomTrackOption
     if (last && s.f - last.at < 0.03 && all.some((q) => q.f < s.f && s.f - q.f < 0.012)) {
       const d = (s.f - last.at) * oldT.len;
       last.road ||= reach.road;
+      last.single ||= s.r.rule !== 'along';
       last.cross = Math.max(last.cross, reach.cross);
       last.lane = Math.max(last.lane, reach.lane);
       last.back = Math.max(last.back, reach.back - d);
       last.ahead = Math.max(last.ahead, reach.ahead + d);
-    } else anchors.push({ at: s.f, to: null, ...reach });
+    } else anchors.push({ at: s.f, to: null, twin: null, single: s.r.rule !== 'along', ...reach });
   }
   const besides = rules.filter((r): r is Trek => r.rule === 'trek' && !!r.beside);
   for (const A of anchors) {
@@ -600,22 +605,24 @@ export function randomTrack(content: Content, seed: number, o: RandomTrackOption
     if (b)
       A.ahead = Math.max(A.ahead, ((((b.beside!.to - b.beside!.from) % 1) + 1) % 1) * oldT.len);
   }
-  // those on the road first (they are the choosy ones), in an order of the seed's own
+  // crossings first (they are the choosiest), then what else lies on the road, then the roadside
   const order = [
-    ...rng.shuffle(anchors.filter((a) => a.road)),
+    ...rng.shuffle(anchors.filter((a) => a.cross > 0)),
+    ...rng.shuffle(anchors.filter((a) => a.road && !a.cross)),
     ...rng.shuffle(anchors.filter((a) => !a.road)),
   ];
-  for (const A of order) {
-    // a little is left out each time, so two tracks in one look are not dressed alike
-    if (rng.next() < (A.road ? 0.12 : 0.2)) continue;
+  /** A place on the new road for a set; `ease` 1 asks less of it (a shorter straight, less room). */
+  const seat = (A: Anchor, ease: number): number | null => {
     const back = px(A.back);
     const ahead = px(A.ahead);
     const i = find(rng, P, (i) => {
       if (A.road) {
         // a straight, with no hard bend just after it, clear of whatever else is on the road
-        if (!free(P, i, back + px(260), ahead + px(260))) return false;
-        if (!quiet(P, i, back + px(60), ahead + px(160), 1 / 420)) return false;
-        if (!quiet(P, i, 0, ahead + px(460), 1 / 130)) return false;
+        const room = px(ease ? 130 : 260);
+        if (!free(P, i, back + room, ahead + room)) return false;
+        if (!quiet(P, i, back + px(60), ahead + px(ease ? 90 : 160), ease ? 1 / 280 : 1 / 420))
+          return false;
+        if (!quiet(P, i, 0, ahead + px(ease ? 320 : 460), 1 / 130)) return false;
         return !A.cross || P.sep[i]! > 2 * (A.cross + 56) + 60;
       }
       if (!free(P, i, back + px(30), ahead + px(30))) return false;
@@ -623,27 +630,41 @@ export function randomTrack(content: Content, seed: number, o: RandomTrackOption
         if (P.sep[(i + d + n * 4) % n]! < (A.lane + 1) * 56 + 50) return false;
       return true;
     });
-    if (i === null) continue;
-    A.to = i;
-    P.taken.push([i - back - (A.road ? 0 : px(20)), i + ahead + (A.road ? 0 : px(20))]);
+    if (i !== null)
+      P.taken.push([i - back - (A.road ? 0 : px(20)), i + ahead + (A.road ? 0 : px(20))]);
+    return i;
+  };
+  for (const A of order) {
+    // a little is left out each time, so two tracks in one look are not dressed alike (never a
+    // crossing: a train or a file of animals over the road is what a lap is remembered by)
+    if (!A.cross && rng.next() < (A.road ? 0.06 : 0.1)) continue;
+    A.to = seat(A, 0) ?? (A.road ? seat(A, 1) : null);
   }
-  /** Where a place on the old road is on the new one; null if what was there is left out. */
-  const moved = (f: number): number | null => {
+  // and where the new road is the longer one there is room for more: some sets go down twice
+  const longer = Math.min(1, Math.max(0, T.len / oldT.len - 0.75));
+  for (const A of order)
+    if (A.to !== null && !A.single && rng.next() < (A.road ? 0.45 : 0.75) * longer)
+      A.twin = seat(A, 0);
+  /** Where a place on the old road is on the new one (two places for a set laid twice); none if what was there is left out. */
+  const movedAll = (f: number): number[] => {
     if (begins(f)) {
       // (by the start line it stays by the start line, as far from it in px as it was)
       const d = (f > 0.5 ? f - 1 : f) * scale;
-      return Math.round((((d % 1) + 1) % 1) * 1e4) / 1e4;
+      return [Math.round((((d % 1) + 1) % 1) * 1e4) / 1e4];
     }
     let A: Anchor | null = null;
     for (const a of anchors) if (a.at <= f + 1e-9) A = a;
-    if (!A || A.to === null) return null;
-    const g = (A.to + px((f - A.at) * oldT.len)) / n;
-    return Math.min(0.9999, Math.round((((g % 1) + 1) % 1) * 1e4) / 1e4);
+    if (!A || A.to === null) return [];
+    return [A.to, ...(A.twin === null ? [] : [A.twin])].map((to) => {
+      const g = (to + px((f - A.at) * oldT.len)) / n;
+      return Math.min(0.9999, Math.round((((g % 1) + 1) % 1) * 1e4) / 1e4);
+    });
   };
+  const moved = (f: number): number | null => movedAll(f)[0] ?? null;
   const dressing: TrackFile['dressing'] = [];
   for (const r of rules) {
     if (r.rule === 'along' && r.at) {
-      const to = r.at.map(moved).filter((f): f is number => f !== null);
+      const to = r.at.flatMap(movedAll);
       if (!to.length) continue;
       (r as Along).at = to;
     } else if (r.rule === 'overpass') {
