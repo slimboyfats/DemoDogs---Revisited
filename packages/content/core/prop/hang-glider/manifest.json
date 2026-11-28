@@ -1,0 +1,16 @@
+{
+  "id": "prop.hang-glider",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Hang-glider",
+    "description": "A hang-glider under a bright striped wing, riding the air over the race. It is for what flies over.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 6,
+  "hit": {
+    "radius": 6,
+    "top": 4
+  },
+  "solid": false
+}

@@ -5,6 +5,7 @@ import { pathAt } from './pads';
 import { jumpGaps } from './leaps';
 import { spawnTrek } from './critters';
 import { newSlot, onTrek, planTreks } from './treks';
+import { dress, fit, lifeRng, planLife } from './life';
 import { putProp, stand } from './stand';
 import { layAlong, layField } from './pieces';
 import { harbour, stacks } from './docks';
@@ -24,7 +25,7 @@ type Add = (id: string, x: number, y: number, rot: number) => StaticProp | null;
  * Lays out a venue's scenery from its rules, using the venue's own seed so a venue always looks the
  * same. Static props go in world.statics; loose ones (cones, crates, barrels) in world.props.
  */
-export function buildScenery(w: World, rng: Rng): void {
+export function buildScenery(w: World, rng: Rng, raceSeed = 0): void {
   const prop = (id: string): PropManifest => w.content.prop.get(id)!;
   // (nothing a rule scatters stands on the side of raised road, or hard against it: it is a wall)
   const R = w.relief;
@@ -41,7 +42,11 @@ export function buildScenery(w: World, rng: Rng): void {
   // (nor in the way of a car leaping the gap from a takeoff to its landing)
   const leaps = jumpGaps(w.venue, w.content);
   // (nor on a way something travels along)
-  planTreks(w);
+  // (what goes on round this race is drawn first, so that the scenery keeps off its ways too)
+  const life = planLife(w, lifeRng(w.venue.seed, raceSeed));
+  planTreks(w, w.venue.scenery);
+  const own = w.treks.length;
+  planTreks(w, life.rules);
   const blocked = (id: string, x: number, y: number): boolean => {
     const def = prop(id);
     if (def.pad || !def.solid) return false;
@@ -67,10 +72,20 @@ export function buildScenery(w: World, rng: Rng): void {
         p.fixed && p.r > DEEP_FROM && p.def.drag >= 1.5 && Math.hypot(p.x - x, p.y - y) < p.r - 4,
     );
   };
-  const add: Add = (id, x, y, rot) =>
-    (R?.plat && w.grid && R.platAt(x, y) > 0.5 && w.grid.at(x, y) > half) || blocked(id, x, y)
-      ? null
-      : loose(id, x, y, rot);
+  const can = (id: string, x: number, y: number): boolean =>
+    !(R?.plat && w.grid && R.platAt(x, y) > 0.5 && w.grid.at(x, y) > half) && !blocked(id, x, y);
+  const add: Add = (id, x, y, rot) => {
+    if (can(id, x, y)) return loose(id, x, y, rot);
+    // (what only a way drawn for this race keeps off has the dice thrown for it all the same,
+    // so that the rest of a venue's scenery stands where it always does, whatever the race)
+    const def = prop(id);
+    if (w.treks.length > own && def.body === 'static' && !def.critter) {
+      const drawn = w.treks.splice(own);
+      if (can(id, x, y) && !onSide(x, y) && !R?.slipAt(x, y)) rng.range(0, 10);
+      w.treks.push(...drawn);
+    }
+    return null;
+  };
   const weighted = (items: { prop: string; weight: number }[]): string => {
     let r = rng.next() * items.reduce((s, i) => s + i.weight, 0);
     for (const i of items) {
@@ -82,6 +97,19 @@ export function buildScenery(w: World, rng: Rng): void {
   layRails(w, rng);
   for (const rule of w.venue.scenery)
     apply(w, rng, rule, rule.rule === 'place' ? loose : add, weighted, prop);
+  // a way drawn for this race that the scenery has left something on is given up
+  for (let k = w.treks.length - 1; k >= own; k--) if (!fit(w, w.treks[k]!)) w.treks.splice(k, 1);
+  if (w.venue.life) {
+    const kept = new Set(w.treks.map((K) => K.rule));
+    dress(
+      w,
+      life,
+      (rule) => kept.has(rule),
+      add,
+      (id, x, y) => can(id, x, y) && !onSide(x, y) && !R?.slipAt(x, y),
+    );
+  }
+  if (!w.venue.life?.sky) w.flyby.push(...(w.venue.flyby ?? []));
   // the travellers last of all, so that whatever else changes in a venue, they are the same
   w.treks.forEach((K, on) => {
     spawnTrek(w, on, K, rng);

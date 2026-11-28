@@ -1,0 +1,16 @@
+{
+  "id": "prop.helicopter",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Helicopter",
+    "description": "A yellow helicopter, its rotor a blur. It is for what flies over a race: it crosses the sky above the cars.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 6,
+  "hit": {
+    "radius": 6,
+    "top": 9
+  },
+  "solid": false
+}

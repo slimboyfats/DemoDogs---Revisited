@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AlongRule, FieldRule, TrekRule, pieceFields } from './pieces';
+import { AlongRule, FieldRule, FlybySchema, LifeSchema, TrekRule, pieceFields } from './pieces';
 
 /**
  * Manifest schemas. Every content item is a folder with a manifest.json; its id is
@@ -561,18 +561,12 @@ export const VenueSchema = z.strictObject({
    * shadow under it on the ground: a `flock` of birds in a V (a prop with a bird's poses), a
    * plane towing a banner, an airship.
    */
-  flyby: z
-    .array(
-      z.strictObject({
-        prop: id('prop'),
-        every: z.number().positive(),
-        high: z.number().positive().default(46),
-        speed: z.number().positive().default(90),
-        flock: z.number().int().min(1).max(11).default(1),
-      }),
-    )
-    .max(6)
-    .optional(),
+  flyby: z.array(FlybySchema).max(6).optional(),
+  /**
+   * What goes on round a race here, drawn afresh at each start from these pools (trains, files
+   * of animals, sights at the roadside, what flies over). See `LifeSchema`.
+   */
+  life: LifeSchema.optional(),
   bots: z.strictObject({ bot: id('bot'), count: z.number().int().min(0).max(40) }),
   pickups: z.array(id('pickup')).min(1),
 });

@@ -1,0 +1,150 @@
+{
+  "id": "prop.marshal",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Flag marshal",
+    "description": "A marshal in orange on a striped stand, waving a yellow flag at the cars for all they are worth.",
+    "since": "core@0.13.0"
+  },
+  "body": "static",
+  "radius": 4.4,
+  "hit": {
+    "parts": [
+      {
+        "x": 0,
+        "y": 0,
+        "halfLength": 4.5,
+        "halfWidth": 4.5,
+        "round": 0.5,
+        "z": [0, 6]
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "halfLength": 1,
+        "halfWidth": 1.5,
+        "round": 0.5,
+        "z": [6, 9]
+      },
+      {
+        "x": 0,
+        "y": -0.1,
+        "rot": 1.18,
+        "halfLength": 2.3,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [9, 13]
+      },
+      {
+        "x": 1,
+        "y": -1.8,
+        "radius": 0.6,
+        "z": [9, 13]
+      },
+      {
+        "x": -0.8,
+        "y": 1.5,
+        "radius": 0.6,
+        "z": [9, 13]
+      },
+      {
+        "x": 3.5,
+        "y": 1.8,
+        "radius": 0.6,
+        "z": [9, 13]
+      },
+      {
+        "x": 0.2,
+        "y": 0,
+        "rot": 1.44,
+        "halfLength": 2.4,
+        "halfWidth": 1.2,
+        "round": 1.2,
+        "z": [13, 14]
+      },
+      {
+        "x": 1.3,
+        "y": 1.5,
+        "rot": 0.26,
+        "halfLength": 3.1,
+        "halfWidth": 0.6,
+        "round": 0.6,
+        "z": [13, 14]
+      },
+      {
+        "x": 0,
+        "y": -0.1,
+        "rot": 1.18,
+        "halfLength": 2.3,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [14, 15]
+      },
+      {
+        "x": 1,
+        "y": -1.8,
+        "radius": 0.6,
+        "z": [14, 15]
+      },
+      {
+        "x": -0.8,
+        "y": 1.5,
+        "radius": 0.6,
+        "z": [14, 15]
+      },
+      {
+        "x": 3.5,
+        "y": 1.8,
+        "radius": 0.6,
+        "z": [14, 17]
+      },
+      {
+        "x": 0,
+        "y": -0.2,
+        "rot": 0.26,
+        "halfLength": 1.7,
+        "halfWidth": 0.9,
+        "round": 0.9,
+        "z": [15, 17]
+      },
+      {
+        "x": -0.5,
+        "y": 1.3,
+        "radius": 0.6,
+        "z": [15, 17]
+      },
+      {
+        "x": 0,
+        "y": -0.2,
+        "radius": 1,
+        "z": [17, 18]
+      },
+      {
+        "x": 10.9,
+        "y": 1.5,
+        "rot": 0.39,
+        "halfLength": 1.9,
+        "halfWidth": 0.6,
+        "round": 0.6,
+        "z": [17, 24]
+      },
+      {
+        "x": 4.8,
+        "y": 2.5,
+        "rot": 0.26,
+        "halfLength": 2.1,
+        "halfWidth": 0.6,
+        "round": 0.6,
+        "z": [17, 24]
+      },
+      {
+        "x": 8.3,
+        "y": 1.8,
+        "radius": 0.7,
+        "z": [17, 24]
+      }
+    ]
+  },
+  "hardness": 0.3,
+  "ambient": "flap"
+}

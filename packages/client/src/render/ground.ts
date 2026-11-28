@@ -450,7 +450,9 @@ function layTreks(g: CanvasRenderingContext2D, w: World): void {
         g.fillRect(-0.6, 2.9, 1.2, 1.4);
       } else if (road && d % 8 < 4) {
         g.fillStyle = 'rgba(248,246,236,0.9)';
-        g.fillRect(-0.6, -R.wide - 7, 1.2, R.wide * 2 + 14);
+        // (as wide as what comes over it)
+        const bar = Math.max(R.wide + 7, K.size + 3);
+        g.fillRect(-0.6, -bar, 1.2, bar * 2);
       }
       g.restore();
     }
