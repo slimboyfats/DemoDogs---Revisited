@@ -1,0 +1,16 @@
+{
+  "id": "prop.flying-saucer",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Flying saucer",
+    "description": "A silver saucer with a green dome and a ring of coloured lamps. Nobody knows whose it is. It is for what flies over a race.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 7,
+  "hit": {
+    "radius": 7,
+    "top": 7
+  },
+  "solid": false
+}

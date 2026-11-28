@@ -323,98 +323,248 @@
           "gap": 56
         }
       ]
-    },
-    {
-      "rule": "trek",
-      "prop": "prop.train-wagon",
-      "lead": "prop.steam-engine",
-      "count": 5,
-      "gap": 26,
-      "cross": {
-        "at": 0.8724,
-        "reach": 110
-      },
-      "speed": 85,
-      "every": 18,
-      "shift": 0.3,
-      "rails": true,
-      "ends": "prop.engine-shed"
-    },
-    {
-      "rule": "along",
-      "at": [0.8724],
-      "items": [
+    }
+  ],
+  "life": {
+    "cross": {
+      "n": [2, 4],
+      "of": [
         {
-          "prop": "prop.signal-lamp",
-          "lane": 1.2,
-          "ahead": -24
+          "prop": "prop.train-wagon",
+          "lead": "prop.steam-engine",
+          "count": [3, 5],
+          "gap": 26,
+          "speed": [70, 100],
+          "every": [14, 24],
+          "reach": 110,
+          "rails": true,
+          "ends": "prop.engine-shed",
+          "lamp": "prop.signal-lamp",
+          "weight": 1.6
         },
         {
-          "prop": "prop.signal-lamp",
-          "lane": -1.2,
-          "ahead": -24
+          "prop": "prop.bus",
+          "speed": [46, 64],
+          "every": [18, 30],
+          "reach": 100,
+          "lamp": "prop.signal-lamp",
+          "weight": 1.1
+        },
+        {
+          "prop": "prop.rabbits",
+          "count": [4, 8],
+          "gap": 5,
+          "wide": 3,
+          "speed": [17, 23],
+          "every": [26, 42],
+          "back": true,
+          "reach": 50,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.goats",
+          "count": [3, 6],
+          "gap": 8,
+          "wide": 4,
+          "speed": [14, 20],
+          "every": [26, 42],
+          "back": true,
+          "reach": 60,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.tortoises",
+          "count": [3, 5],
+          "gap": 7,
+          "wide": 0,
+          "speed": [5, 7],
+          "every": [40, 60],
+          "back": true,
+          "reach": 44,
+          "weight": 0.7
         }
       ]
     },
-    {
-      "rule": "trek",
-      "prop": "prop.rabbits",
-      "count": 6,
-      "gap": 5,
-      "cross": {
-        "at": 0.3663,
-        "reach": 44
-      },
-      "speed": 20,
-      "every": 30,
-      "shift": 0.2,
-      "back": true,
-      "wide": 3
-    },
-    {
-      "rule": "trek",
-      "prop": "prop.tractor",
-      "beside": {
-        "from": 0.7719,
-        "to": 0.8277,
-        "lane": -1.36
-      },
-      "speed": 20,
-      "every": 40,
-      "back": true
-    },
-    {
-      "rule": "along",
-      "at": [0.2328],
-      "mirror": true,
-      "items": [
+    "beside": {
+      "n": [1, 2],
+      "of": [
         {
-          "prop": "prop.hot-air-balloon",
-          "lane": 1.3,
-          "ahead": 50
-        }
-      ]
-    },
-    {
-      "rule": "along",
-      "at": [0.03, 0.3222, 0.5297, 0.756],
-      "items": [
-        {
-          "prop": "prop.fans",
+          "prop": "prop.tractor",
+          "speed": [17, 24],
+          "every": [30, 46],
+          "back": true,
+          "long": [150, 260],
           "lane": 1.36,
-          "n": 3,
-          "gap": 23
+          "weight": 1.0
         },
         {
-          "prop": "prop.fans",
-          "lane": -1.36,
-          "n": 3,
-          "gap": 23,
-          "rot": 3.1416
+          "prop": "prop.steam-roller",
+          "speed": [9, 13],
+          "every": [40, 60],
+          "back": true,
+          "long": [110, 180],
+          "lane": 1.36,
+          "weight": 1.0
+        }
+      ]
+    },
+    "sights": {
+      "n": [11, 16],
+      "of": [
+        {
+          "items": [
+            {
+              "prop": "prop.fans",
+              "lane": 1.36,
+              "n": 3,
+              "gap": 23
+            }
+          ],
+          "weight": 5
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.fans",
+              "lane": 1.36,
+              "n": 5,
+              "gap": 23
+            }
+          ],
+          "weight": 2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.hot-air-balloon",
+              "lane": 1.3
+            }
+          ],
+          "weight": 1.5
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.kite",
+              "lane": 1.4
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.fireworks",
+              "lane": 1.32,
+              "n": 2,
+              "gap": 30
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.confetti-cannon",
+              "lane": 1.28
+            }
+          ],
+          "weight": 1
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.tube-man",
+              "lane": 1.3
+            },
+            {
+              "prop": "prop.tube-man",
+              "lane": 1.3,
+              "ahead": 28
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.marshal",
+              "lane": 1.25
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.tent",
+              "lane": 1.55
+            },
+            {
+              "prop": "prop.windsock",
+              "lane": 1.3,
+              "ahead": 18
+            }
+          ],
+          "weight": 0.8
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.windsock",
+              "lane": 1.28
+            }
+          ],
+          "weight": 0.6
+        }
+      ]
+    },
+    "sky": {
+      "n": [2, 3],
+      "of": [
+        {
+          "prop": "prop.crows",
+          "every": 15,
+          "high": 38,
+          "speed": 80,
+          "flock": 7,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.airship",
+          "every": 50,
+          "high": 60,
+          "speed": 36,
+          "flock": 1,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.helicopter",
+          "every": 30,
+          "high": 50,
+          "speed": 120,
+          "flock": 1,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.hang-glider",
+          "every": 32,
+          "high": 44,
+          "speed": 60,
+          "flock": 1,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.flying-saucer",
+          "every": 55,
+          "high": 56,
+          "speed": 150,
+          "flock": 1,
+          "weight": 0.5
         }
       ]
     }
-  ],
+  },
   "bots": {
     "bot": "bot.scrap",
     "count": 14
@@ -445,20 +595,5 @@
     "pickup.hackles",
     "pickup.scrap-jaws",
     "pickup.roll-cage"
-  ],
-  "flyby": [
-    {
-      "prop": "prop.crows",
-      "every": 15,
-      "high": 38,
-      "speed": 80,
-      "flock": 7
-    },
-    {
-      "prop": "prop.airship",
-      "every": 50,
-      "high": 60,
-      "speed": 36
-    }
   ]
 }

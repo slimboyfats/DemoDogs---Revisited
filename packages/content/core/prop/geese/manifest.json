@@ -1,0 +1,24 @@
+{
+  "id": "prop.geese",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Geese",
+    "description": "White geese, bigger than ducks and sure of themselves. On a trek they cross the road in a file; one bowled over runs after the rest.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 2.4,
+  "critter": {
+    "kind": "ground",
+    "group": [3, 6],
+    "roam": 30,
+    "walk": 6,
+    "run": 42,
+    "scare": 40,
+    "cry": "quack",
+    "mass": 0.08,
+    "shy": 35,
+    "step": 0.45,
+    "points": 5
+  }
+}

@@ -46,9 +46,9 @@ export function newSlot(): Slot {
 /** How far short of the map's edge a way stops, art px. */
 const EDGE = 16;
 
-/** The ways of a venue's `trek` rules, in the order the rules come. Before any scenery is laid. */
-export function planTreks(w: World): void {
-  for (const rule of w.venue.scenery) {
+/** The ways of the `trek` rules among `rules`, in the order they come. Before any scenery is laid. */
+export function planTreks(w: World, rules: readonly SceneryRule[]): void {
+  for (const rule of rules) {
     if (rule.rule !== 'trek') continue;
     const def = w.content.prop.get(rule.prop);
     const lead = rule.lead ? w.content.prop.get(rule.lead) : def;

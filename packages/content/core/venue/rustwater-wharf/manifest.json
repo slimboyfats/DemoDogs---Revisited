@@ -199,183 +199,160 @@
           "rot": 0
         }
       ]
+    }
+  ],
+  "life": {
+    "cross": {
+      "n": [1, 2],
+      "of": [
+        {
+          "prop": "prop.crabs",
+          "count": [6, 10],
+          "gap": 5,
+          "wide": 3,
+          "speed": [9, 12],
+          "every": [26, 42],
+          "back": true,
+          "reach": 48,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.geese",
+          "count": [4, 7],
+          "gap": 6,
+          "wide": 0,
+          "speed": [11, 15],
+          "every": [26, 42],
+          "back": true,
+          "reach": 46,
+          "weight": 1.0
+        }
+      ]
     },
-    {
-      "rule": "trek",
-      "prop": "prop.crabs",
-      "count": 8,
-      "gap": 5,
-      "points": [
-        [-360, 282],
-        [40, 338],
-        [360, 236]
-      ],
-      "speed": 10,
-      "every": 30,
-      "back": true
+    "sights": {
+      "n": [14, 20],
+      "of": [
+        {
+          "items": [
+            {
+              "prop": "prop.fans",
+              "lane": 1.36,
+              "n": 2,
+              "gap": 23
+            }
+          ],
+          "weight": 9
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.hot-air-balloon",
+              "lane": 1.3
+            }
+          ],
+          "weight": 1.5
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.kite",
+              "lane": 1.4
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.fireworks",
+              "lane": 1.32,
+              "n": 2,
+              "gap": 30
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.confetti-cannon",
+              "lane": 1.28
+            }
+          ],
+          "weight": 1
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.tube-man",
+              "lane": 1.3
+            },
+            {
+              "prop": "prop.tube-man",
+              "lane": 1.3,
+              "ahead": 28
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.marshal",
+              "lane": 1.25
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.windsock",
+              "lane": 1.28
+            }
+          ],
+          "weight": 0.6
+        }
+      ]
     },
-    {
-      "rule": "place",
-      "items": [
+    "sky": {
+      "n": [2, 3],
+      "of": [
         {
-          "prop": "prop.fans",
-          "x": 748.0,
-          "y": 126.7,
-          "rot": 5.076
+          "prop": "prop.gulls",
+          "every": 13,
+          "high": 36,
+          "speed": 70,
+          "flock": 6,
+          "weight": 1.0
         },
         {
-          "prop": "prop.fans",
-          "x": 739.5,
-          "y": 149.2,
-          "rot": 5.076
+          "prop": "prop.airship",
+          "every": 50,
+          "high": 60,
+          "speed": 36,
+          "flock": 1,
+          "weight": 1.0
         },
         {
-          "prop": "prop.fans",
-          "x": 554.3,
-          "y": 370.0,
-          "rot": 5.67
+          "prop": "prop.helicopter",
+          "every": 30,
+          "high": 50,
+          "speed": 120,
+          "flock": 1,
+          "weight": 1.0
         },
         {
-          "prop": "prop.fans",
-          "x": 534.7,
-          "y": 383.8,
-          "rot": 5.67
-        },
-        {
-          "prop": "prop.fans",
-          "x": 211.1,
-          "y": 512.6,
-          "rot": 6.097
-        },
-        {
-          "prop": "prop.fans",
-          "x": 187.5,
-          "y": 517.1,
-          "rot": 6.097
-        },
-        {
-          "prop": "prop.fans",
-          "x": -187.5,
-          "y": 517.1,
-          "rot": 0.186
-        },
-        {
-          "prop": "prop.fans",
-          "x": -211.1,
-          "y": 512.6,
-          "rot": 0.186
-        },
-        {
-          "prop": "prop.fans",
-          "x": -534.7,
-          "y": 383.8,
-          "rot": 0.613
-        },
-        {
-          "prop": "prop.fans",
-          "x": -554.3,
-          "y": 370.0,
-          "rot": 0.613
-        },
-        {
-          "prop": "prop.fans",
-          "x": -739.5,
-          "y": 149.2,
-          "rot": 1.207
-        },
-        {
-          "prop": "prop.fans",
-          "x": -748.0,
-          "y": 126.7,
-          "rot": 1.207
-        },
-        {
-          "prop": "prop.fans",
-          "x": -748.0,
-          "y": -126.7,
-          "rot": 1.935
-        },
-        {
-          "prop": "prop.fans",
-          "x": -739.5,
-          "y": -149.2,
-          "rot": 1.935
-        },
-        {
-          "prop": "prop.fans",
-          "x": -554.3,
-          "y": -370.0,
-          "rot": 2.528
-        },
-        {
-          "prop": "prop.fans",
-          "x": -534.7,
-          "y": -383.8,
-          "rot": 2.528
-        },
-        {
-          "prop": "prop.fans",
-          "x": -211.1,
-          "y": -512.6,
-          "rot": 2.955
-        },
-        {
-          "prop": "prop.fans",
-          "x": -187.5,
-          "y": -517.1,
-          "rot": 2.955
-        },
-        {
-          "prop": "prop.fans",
-          "x": 187.5,
-          "y": -517.1,
-          "rot": 3.328
-        },
-        {
-          "prop": "prop.fans",
-          "x": 211.1,
-          "y": -512.6,
-          "rot": 3.328
-        },
-        {
-          "prop": "prop.fans",
-          "x": 534.7,
-          "y": -383.8,
-          "rot": 3.755
-        },
-        {
-          "prop": "prop.fans",
-          "x": 554.3,
-          "y": -370.0,
-          "rot": 3.755
-        },
-        {
-          "prop": "prop.fans",
-          "x": 739.5,
-          "y": -149.2,
-          "rot": 4.349
-        },
-        {
-          "prop": "prop.fans",
-          "x": 748.0,
-          "y": -126.7,
-          "rot": 4.349
-        },
-        {
-          "prop": "prop.hot-air-balloon",
-          "x": 351,
-          "y": 247,
-          "rot": 0
-        },
-        {
-          "prop": "prop.hot-air-balloon",
-          "x": -351,
-          "y": -247,
-          "rot": 0
+          "prop": "prop.flamingos",
+          "every": 20,
+          "high": 36,
+          "speed": 75,
+          "flock": 7,
+          "weight": 1.0
         }
       ]
     }
-  ],
+  },
   "bots": {
     "bot": "bot.scrap",
     "count": 8
@@ -401,20 +378,5 @@
     "pickup.hackles",
     "pickup.scrap-jaws",
     "pickup.roll-cage"
-  ],
-  "flyby": [
-    {
-      "prop": "prop.gulls",
-      "every": 13,
-      "high": 36,
-      "speed": 70,
-      "flock": 6
-    },
-    {
-      "prop": "prop.airship",
-      "every": 50,
-      "high": 60,
-      "speed": 36
-    }
   ]
 }

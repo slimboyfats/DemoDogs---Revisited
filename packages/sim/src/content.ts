@@ -185,6 +185,10 @@ export function resolveContent(src: ContentSource): Content {
       for (const m of refs.material) need(v.id, 'material', m);
     }
     for (const f of v.flyby ?? []) need(v.id, 'prop', f.prop);
+    for (const k of [...(v.life?.cross?.of ?? []), ...(v.life?.beside?.of ?? [])])
+      for (const p of [k.prop, k.lead, k.ends, k.lamp]) if (p) need(v.id, 'prop', p);
+    for (const k of v.life?.sights?.of ?? []) for (const it of k.items) need(v.id, 'prop', it.prop);
+    for (const k of v.life?.sky?.of ?? []) need(v.id, 'prop', k.prop);
     for (const s of v.track?.surfaces ?? []) need(v.id, 'material', s.material);
     if (v.track?.rail) need(v.id, 'prop', v.track.rail);
     if (v.track?.wall) need(v.id, 'prop', v.track.wall);

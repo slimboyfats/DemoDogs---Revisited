@@ -1,0 +1,225 @@
+{
+  "id": "prop.tube-man",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Tube man",
+    "description": "A tall red air dancer on a blower, arms up, a grin on its face. It sways where it stands and leaps whenever a car goes by.",
+    "since": "core@0.13.0"
+  },
+  "body": "static",
+  "radius": 4.4,
+  "hit": {
+    "parts": [
+      {
+        "x": 0,
+        "y": 0,
+        "halfLength": 4.5,
+        "halfWidth": 4.5,
+        "round": 0.5,
+        "z": [0, 5]
+      },
+      {
+        "x": 0,
+        "y": 0.4,
+        "radius": 2.7,
+        "z": [5, 7]
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "halfLength": 2.5,
+        "halfWidth": 3,
+        "round": 2,
+        "z": [7, 15]
+      },
+      {
+        "x": 0,
+        "y": 0.2,
+        "radius": 2.8,
+        "z": [15, 18]
+      },
+      {
+        "x": 0,
+        "y": -0.8,
+        "radius": 2.8,
+        "z": [18, 22]
+      },
+      {
+        "x": 0,
+        "y": -1.2,
+        "radius": 2.7,
+        "z": [22, 23]
+      },
+      {
+        "x": -0.2,
+        "y": -1.2,
+        "rot": 1.57,
+        "halfLength": 4,
+        "halfWidth": 2.5,
+        "round": 2.5,
+        "z": [23, 27]
+      },
+      {
+        "x": -0.3,
+        "y": -1,
+        "rot": 1.57,
+        "halfLength": 5.9,
+        "halfWidth": 0.6,
+        "round": 0.6,
+        "z": [23, 27]
+      },
+      {
+        "x": -0.1,
+        "y": -0.5,
+        "rot": 1.05,
+        "halfLength": 3.3,
+        "halfWidth": 2.5,
+        "round": 2.5,
+        "z": [27, 28]
+      },
+      {
+        "x": -0.2,
+        "y": -0.5,
+        "rot": 1.57,
+        "halfLength": 6.4,
+        "halfWidth": 0.6,
+        "round": 0.6,
+        "z": [27, 28]
+      },
+      {
+        "x": -0.2,
+        "y": -0.5,
+        "rot": 1.96,
+        "halfLength": 3.3,
+        "halfWidth": 2.5,
+        "round": 2.5,
+        "z": [28, 29]
+      },
+      {
+        "x": 0,
+        "y": -6.2,
+        "radius": 1,
+        "z": [28, 30]
+      },
+      {
+        "x": 0,
+        "y": 4.8,
+        "radius": 1,
+        "z": [28, 29]
+      },
+      {
+        "x": 0,
+        "y": -0.2,
+        "rot": 0,
+        "halfLength": 3,
+        "halfWidth": 1.8,
+        "round": 1.8,
+        "z": [29, 30]
+      },
+      {
+        "x": 0,
+        "y": 5.8,
+        "radius": 1,
+        "z": [29, 30]
+      },
+      {
+        "x": -1,
+        "y": 2.3,
+        "radius": 0.6,
+        "z": [29, 30]
+      },
+      {
+        "x": 0,
+        "y": 0.3,
+        "rot": 0,
+        "halfLength": 3,
+        "halfWidth": 1.8,
+        "round": 1.8,
+        "z": [30, 31]
+      },
+      {
+        "x": 0,
+        "y": -6.7,
+        "radius": 1,
+        "z": [30, 32]
+      },
+      {
+        "x": 0,
+        "y": 6.8,
+        "radius": 1,
+        "z": [30, 31]
+      },
+      {
+        "x": 0.4,
+        "y": -1.8,
+        "rot": 0.39,
+        "halfLength": 1.9,
+        "halfWidth": 0.6,
+        "round": 0.6,
+        "z": [30, 31]
+      },
+      {
+        "x": -0.2,
+        "y": 0.5,
+        "rot": 1.18,
+        "halfLength": 3,
+        "halfWidth": 1.8,
+        "round": 1.8,
+        "z": [31, 32]
+      },
+      {
+        "x": 0,
+        "y": 7.3,
+        "radius": 1,
+        "z": [31, 32]
+      },
+      {
+        "x": 2,
+        "y": -0.8,
+        "radius": 0.6,
+        "z": [31, 32]
+      },
+      {
+        "x": -0.1,
+        "y": 1,
+        "rot": 1.05,
+        "halfLength": 3.3,
+        "halfWidth": 2.5,
+        "round": 2.5,
+        "z": [32, 34]
+      },
+      {
+        "x": 0,
+        "y": -7.7,
+        "radius": 1,
+        "z": [32, 34]
+      },
+      {
+        "x": 0,
+        "y": 8.3,
+        "radius": 1,
+        "z": [32, 34]
+      },
+      {
+        "x": -0.5,
+        "y": -6.2,
+        "radius": 0.6,
+        "z": [32, 34]
+      },
+      {
+        "x": 0,
+        "y": 1.2,
+        "radius": 2.7,
+        "z": [34, 36]
+      },
+      {
+        "x": -0.1,
+        "y": 1.1,
+        "radius": 2.5,
+        "z": [36, 39]
+      }
+    ]
+  },
+  "hardness": 0.2,
+  "ambient": "flap"
+}

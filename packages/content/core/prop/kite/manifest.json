@@ -1,0 +1,16 @@
+{
+  "id": "prop.kite",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Kite",
+    "description": "A red and yellow kite with a tail of bows, flying over the roadside. Its shadow slides about on the ground under it; cars pass beneath.",
+    "since": "core@0.13.0"
+  },
+  "body": "static",
+  "radius": 6,
+  "solid": false,
+  "float": {
+    "high": 26,
+    "drift": 12
+  }
+}
