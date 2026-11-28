@@ -1,0 +1,23 @@
+{
+  "id": "prop.ice-cream-van",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Ice-cream van",
+    "description": "A pink and white ice-cream van with a great cone on its roof, doing its round along the verge. Nothing stops it.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 8.2,
+  "critter": {
+    "kind": "ground",
+    "group": [1, 1],
+    "roam": 20,
+    "walk": 3,
+    "run": 30,
+    "scare": 1,
+    "cry": "honk",
+    "mass": 6,
+    "shy": 40,
+    "step": 0
+  }
+}

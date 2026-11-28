@@ -334,7 +334,14 @@ describe('custom tracks', () => {
       expect(copy.relief, v.id).toEqual(v.relief);
       expect(copy.track!.raised?.length ?? 0, v.id).toBe(v.track.raised?.length ?? 0);
       expect(made.laps).toBe(v.laps ?? C.mode.get(v.mode)!.laps);
+      // (and it keeps what goes on round a race there)
+      expect(copy.life, v.id).toEqual(v.life);
     }
+  });
+
+  it('a track made from nothing has no life drawn for it: only what its builder puts down', () => {
+    const made = installTrack(C, newTrack(look('venue.kennel-loop'), 'fresh-0001', 'Fresh'));
+    expect(made.content.venue.get(made.venue)!.life).toBeUndefined();
   });
 
   it('a copied venue has as much standing on it as the venue has, and races', () => {

@@ -1,0 +1,24 @@
+{
+  "id": "prop.goats",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Goats",
+    "description": "Goats with horns. On a trek they cross the road in a file; one bowled over gets up and runs after the rest.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 3,
+  "critter": {
+    "kind": "ground",
+    "group": [2, 5],
+    "roam": 30,
+    "walk": 7,
+    "run": 50,
+    "scare": 40,
+    "cry": "baa",
+    "mass": 0.3,
+    "shy": 35,
+    "step": 0.5,
+    "points": 10
+  }
+}

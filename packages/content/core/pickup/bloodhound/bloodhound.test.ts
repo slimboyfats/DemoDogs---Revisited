@@ -16,6 +16,8 @@ function hunt(prepare?: (first: ReturnType<typeof makeWorld>['player']) => void)
   const last = order[order.length - 1]!;
   for (const c of w.cars) c.hp = 100;
   for (const c of w.cars) prepare?.(c);
+  // (what the field did to one another on the way here is not this rocket's doing)
+  w.takeEvents();
   const label = grant(w, last, def());
   const events: SimEvent[] = [];
   let top = 0;

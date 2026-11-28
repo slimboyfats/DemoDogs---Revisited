@@ -47,6 +47,8 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm water [out-dir] [--clip] [--spots] [--only=venue]`        | a car wading the lagoon and going under in the deep, and a still of every water (`captures/water/`)           |
 | `pnpm pools [out-dir] [--seconds=7] [--only=lava]`              | a car driven into Cinder Peak's lava and over Frostbite Quarry's ice: frames and stills (`captures/pools/`)   |
 | `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id,lap]`          | what goes on round a race: trains, animal files, fans, fountains, balloons, flybys (`captures/alive/`)        |
+| menu → RACE → RANDOM TRACK, `/?random`, `/?random=CODE`         | a track made from a seed as the race starts; `pnpm tracks out random:CODE` shoots one, `bots:clip` films one  |
+| `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id] [--seed=7]`   | what goes on round a race, drawn afresh by its seed: trains, files, fans, fireworks (`captures/alive/`)       |
 | `pnpm format`                                                   | Prettier, write                                                                                               |
 | `pnpm content:validate`                                         | resolve and validate every manifest                                                                           |
 | `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                         |
@@ -262,6 +264,16 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   (`prop.fans` jump when a car is near), a venue's `flyby` (planes, an airship, flocks across the sky) and paper over
   the line when the driver ends a lap. Life stands at the roadside (lanes 1.2 to 1.5: a phone shows about 45 px past
   the kerb) or crosses on a straight away from pads and raised road; judge a change with `pnpm alive` and `pnpm bots`.
+- **Life is drawn afresh for each race** (a venue's `life`, `LifeSchema` in shared/pieces.ts, sim/life.ts): pools of
+  kits (`cross`, `beside`, `sights`, `sky`), each with how many a race gets, and the dice are thrown from the race's
+  seed (`lifeRng`), which every screen of an online race has, so nothing more goes over the wire. A built-in venue
+  has no fixed trek, fans or flyby of its own: a new happening is a prop folder and a line in the pools of the venues
+  it suits (kits name props, the kernel names none). The ways are chosen before the scenery is laid (`planLife`: on a
+  straight, off raised road, clear of the start, of tiles and of what is put down by hand, at most two heavy
+  crossings), a way the scenery still stood something on is given up (`fit`), and the sights are stood where room is
+  left (`dress`); what flies over is `world.flyby`. Scenery a drawn way keeps off still has its dice thrown, so the
+  rest of a venue stands where it always does. A copied track keeps its venue's life (`TrackFile.life`); a new one
+  has none. `content/src/alive.test.ts` holds every venue to it over several seeds; `pnpm alive out venue --seed=N`.
 - **Ground fog is sheets and a small fluid** (client `render/pixel/fog.ts`; `Atmosphere.fog`, the skies `mist`,
   `dawn`, `fog-night`, a modifier's `sky.fog`). `FogPass` draws a few flat sheets a little over the ground after the
   stacks, each tested against their depth, so things stand in it; `FogFluid` is stable fluids on a coarse grid over
@@ -276,13 +288,15 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   pothole, the ramps' wedges) and the climb of a deck. The client tips the whole car as one thing (`lying` in
   render/stacks.ts, `tilt` on the stack sink): whatever is queued for a car between `tilt(lie)` and `tilt(null)` goes
   with it at the car's size, so new gear on a car needs nothing of its own.
-- **A corner is taken on grip, and a drift is the fast way round.** The tyres pull a car sideways only so hard
-  (`cornerGrip` in `TUNABLES`; `drive` in sim/physics.ts), so flat out through a hairpin it runs wide. Brake with
-  the power on in a turn and the car drifts (`DRIFT` in shared/constants.ts, `Car.drift`, `Car.charge`): it turns
-  tighter, keeps its speed, and after 0.6 s and 1.3 s of holding pays a burst when the brake is let go (one `drift`
-  SimEvent; render/drift-fx.ts shows it). Rivals of normal wits and up drift too (`driftBend`, `cornerSpeed` in
-  sim/ai-kit.ts). Every race venue has one to three hard bends and at least two more worth a drift (`bends.test.ts`
-  reads them off the racing line), and a boost tile or ramp never sits just before one.
+- **Plain steering is easy, and a drift is the fast way round.** With the wheels hard over a car at its own top
+  speed turns as sharply as its steering asks (a quarter turn in about 0.65 s); the tyres' pull (`cornerGrip` in
+  `TUNABLES`; `drive` in sim/physics.ts) runs out only above that, so a boosted car runs wide, and a hard turn
+  scrubs speed off. Do not lower it to make bends hard: Joel found that "really hard" to steer. Brake with the
+  power on in a turn and the car drifts (`DRIFT` in shared/constants.ts, `Car.drift`, `Car.charge`): it turns as
+  tight, keeps far more of its speed, and after 0.6 s and 1.3 s of holding pays a burst when the brake is let go
+  (one `drift` SimEvent; render/drift-fx.ts shows it). Rivals of normal wits and up drift too (`driftBend`,
+  `cornerSpeed` in sim/ai-kit.ts). Every race venue has one to three hard bends and at least two more worth a
+  drift (`bends.test.ts` reads them off the racing line), and a boost tile or ramp never sits just before one.
 - **Tests stand on venues of their own.** `makeWorld`, `bench` and `flatBench` (content/src/testing.ts) default to
   `venue.bench` and `venue.bench-pit` (content/src/fixtures/), which are not in the game and never change, so a
   built-in track can be rebuilt without touching tests. A test about a real venue names it.
@@ -323,6 +337,16 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   `styles.css` carries `:is(*, #_)`. Signs are drawn once in the sheet at the top of `index.html` and used by name
   (`<use href="#i-...">`, class `ic`). What moves in a menu or over a race moves by `transform` or `opacity` only,
   and stops under `prefers-reduced-motion`.
+- **A random track is a seed and a look** (`randomTrack` in sim/random-track.ts): a seed draws a closed road (a
+  rounded loop with dents and a hairpin or two, tried again more plainly until it fits) and takes one of the game's
+  own race venues as its look, laying that venue's rules out again along the new road: what it put at places along
+  its road (tiles, ramps, roadside sets, gates over it) moves as groups to straights and roadsides of the new one,
+  with a raised stretch, the look's surfaces, a pond and its big sights; what goes on round a race is the look's own
+  `life` (`life: true` in the file), drawn afresh each race on the new road. It names no content, so a new venue is one
+  more look and a new piece in a venue turns up by itself. What comes out is a `TrackFile`, raced through
+  `installTrack` like any custom track; a seed is shown as a five letter code (`seedCode`). Online the host makes
+  the track and sends it whole with the start, so nothing depends on two devices drawing the same road.
+  `random-track.test.ts` holds every seed to a track that is whole, clear of what travels, and lapped by rivals.
 - **The track creator is the level builder** (client `ui/builder/`, `builder.css`; V2, in the menus' look): one
   controller (`LevelBuilder` in builder.ts: the track, the tool in hand, what is picked, every pointer and key), the
   DOM round the map (chrome.ts: a rail of eight tools, a top bar, one panel for the tool in hand or the thing picked,

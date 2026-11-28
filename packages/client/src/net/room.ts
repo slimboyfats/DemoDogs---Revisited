@@ -43,6 +43,8 @@ export interface Me {
 }
 
 /** One paint per seat, so drivers can tell each other apart on the minimap. */
+/** What a room racing a new random track each time shows for its track's name. */
+export const RANDOM_TRACK = 'Random track';
 export const SEAT_PAINTS = ['#ffd24a', '#3fa9f5', '#ff5a4f', '#7ddc4b', '#c47cff', '#ff9a2e'];
 
 /** A link silent this long is dead (pings go every second). */
@@ -113,6 +115,8 @@ export class OnlineRoom {
   /** Host: a track of their own to race on instead of the venue. Guests know only its name. */
   track: TrackFile | null = null;
   trackName = '';
+  /** Host: makes a track nobody has seen for each race (see `setRandom`), or null. */
+  roll: (() => TrackFile) | null = null;
   seats: Seat[] = [];
   you = 0;
   race: HostRace | GuestRace | null = null;
@@ -316,10 +320,23 @@ export class OnlineRoom {
     this.setTrack(null, summary);
   }
 
+  /**
+   * Host: every race is on a new track that `roll` makes when the race starts. The host makes it
+   * and sends it whole, as a track of their own is sent, so every screen builds the same one.
+   */
+  setRandom(roll: () => TrackFile): void {
+    if (this.role !== 'host' || this.race) return;
+    this.setTrack(null, RANDOM_TRACK);
+    this.roll = roll;
+    this.trackName = RANDOM_TRACK;
+    this.broadcastLobby();
+  }
+
   /** Host: race on a track of their own (null: back to the venue). It is sent when the race starts. */
   setTrack(t: TrackFile | null, summary: string): void {
     if (this.role !== 'host' || this.race) return;
     this.track = t;
+    this.roll = null;
     this.trackName = t?.name ?? '';
     this.signal.send({
       type: 'roomSettings',
@@ -343,11 +360,12 @@ export class OnlineRoom {
     if (this.role !== 'host' || this.race) return;
     // a seat whose link is down doesn't race
     for (let i = this.seats.length - 1; i > 0; i--) if (!this.seats[i]!.connected) this.dropSeat(i);
+    const track = this.roll ? this.roll() : this.track;
     const start: RaceStart = {
       seed: Math.floor(Math.random() * 2 ** 31),
-      venue: this.track ? customVenueId(this.track.id) : this.venue,
+      venue: track ? customVenueId(track.id) : this.venue,
       mods: [...this.mods],
-      ...(this.track ? { track: structuredClone(this.track) } : {}),
+      ...(track ? { track: structuredClone(track) } : {}),
       seats: this.seats.map((s) => ({ ...s })),
       you: 0,
     };
@@ -579,7 +597,7 @@ export class OnlineRoom {
         type: 'lobby',
         venue: this.venue,
         mods: this.mods,
-        ...(this.track ? { track: this.track.name } : {}),
+        ...(this.trackName ? { track: this.trackName } : {}),
         seats: this.seats,
         you: seat,
       });

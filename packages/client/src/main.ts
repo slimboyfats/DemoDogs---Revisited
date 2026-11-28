@@ -50,7 +50,8 @@ import { CareerScreen, money } from './ui/career-screen';
 import { DevPanel } from './ui/dev-panel';
 import { Garage } from './ui/garage';
 import { Settings } from './ui/settings';
-import { venueThumb } from './ui/venue-thumb';
+import { mysteryThumb, venueThumb } from './ui/venue-thumb';
+import { noteRoll, recentRolls, rollSeed, seedLink, seedParam } from './game/random';
 import { KeyHints } from './ui/key-hints';
 import { volumeSliders } from './ui/volume';
 import { NameTags } from './ui/name-tags';
@@ -70,7 +71,10 @@ import {
   grant,
   installTrack,
   liftGround,
+  randomTrack,
   rangeBlast,
+  codeSeed,
+  seedCode,
   type Content,
   type Installed,
 } from '@demodogs/sim';
@@ -413,6 +417,42 @@ function startEditor(t: TrackFile): void {
     if (made.dropped.length)
       editor.say(`Not in this version of the game, left out: ${made.dropped.join(', ')}`);
   });
+}
+/** The random track being raced (its seed, and the track it made), or null on any other. */
+let lastRandom: { seed: number; track: TrackFile } | null = null;
+/**
+ * Race a track nobody built: the one `seed` makes, or a new one off this device's dice. GO AGAIN
+ * races the same one; its code is on the pause menu and the results, to share or to keep.
+ */
+function startRandom(seed = rollSeed(Math.random)): void {
+  const track = randomTrack(content, seed);
+  noteRoll(safeStore(), seed, track.name);
+  let made;
+  try {
+    made = installTrack(content, track);
+  } catch {
+    setScreen('menu');
+    return;
+  }
+  startGame(made.venue, made, { seed, track });
+}
+/** The seed screen: a code to type, and the random tracks last raced on this device. */
+function openSeed(): void {
+  const input = $('seedIn') as HTMLInputElement;
+  input.value = '';
+  input.classList.remove('bad');
+  $('seedRecent').replaceChildren(
+    ...recentRolls(safeStore()).map((r) => {
+      const b = document.createElement('button');
+      b.append(
+        Object.assign(document.createElement('span'), { textContent: r.name.toUpperCase() }),
+        Object.assign(document.createElement('small'), { textContent: r.code }),
+      );
+      b.onclick = () => startRandom(codeSeed(r.code) ?? undefined);
+      return b;
+    }),
+  );
+  show('seed');
 }
 /** Race a custom track like any venue. */
 function raceTrack(t: TrackFile): void {
@@ -790,6 +830,7 @@ function show(id: string | null): void {
   for (const k of [
     'menu',
     'quick',
+    'seed',
     'help',
     'results',
     'pauseMenu',
@@ -993,10 +1034,17 @@ function startCupRound(): void {
   );
 }
 
-function startGame(venue: string, custom: Installed | null = null): void {
+function startGame(
+  venue: string,
+  custom: Installed | null = null,
+  random: typeof lastRandom = null,
+): void {
   careerRace = null;
   lastVenue = venue;
   lastCustom = custom;
+  lastRandom = random;
+  $('pauseSeed').classList.toggle('hidden', !random);
+  if (random) $('pauseSeed').textContent = `RANDOM TRACK · CODE ${seedCode(random.seed)}`;
   const C = custom?.content ?? content;
   const seed = params.has('seed')
     ? Number(params.get('seed'))
@@ -1019,7 +1067,9 @@ function startGame(venue: string, custom: Installed | null = null): void {
       ...(ghosts ? { humans } : {}),
       ...(custom ? { content: C, laps: custom.laps } : {}),
     },
-    C.venue.get(venue)!.meta.name.toUpperCase() + modLine(content, modifiers),
+    C.venue.get(venue)!.meta.name.toUpperCase() +
+      (random ? ` · ${seedCode(random.seed)}` : '') +
+      modLine(content, modifiers),
   );
 }
 
@@ -1122,6 +1172,14 @@ function finish(gaveUp = false): void {
   const pay = $('payout');
   pay.replaceChildren();
   $('again').textContent = careerRace ? 'CONTINUE' : 'GO AGAIN';
+  // a random track: a new one, this one's code to hand on, or keep it among your tracks
+  const rolled = !online.room && !careerRace && !editing ? lastRandom : null;
+  $('seedRow').classList.toggle('hidden', !rolled);
+  if (rolled) {
+    $('seedShare').textContent = `SHARE · ${seedCode(rolled.seed)}`;
+    $('seedKeep').textContent = 'KEEP IT';
+    ($('seedKeep') as HTMLButtonElement).disabled = false;
+  }
   $('toMenu').classList.toggle('hidden', careerRace !== null);
   $('toMenu').textContent = editing ? 'BACK TO THE EDITOR' : 'MENU';
   if (online.room) {
@@ -1280,6 +1338,42 @@ function buildMenu(): void {
     ),
   );
   const list = $('venues');
+  // first in the row: a track nobody has seen, and the way in for one by its code
+  {
+    const sample = installTrack(content, randomTrack(content, rollSeed(Math.random)));
+    const shape = sample.content.venue.get(sample.venue)!;
+    const card = (cls: string, mark: string, kind: string, name: string, about: string) => {
+      const b = document.createElement('button');
+      b.className = `venue race random ${cls}`;
+      b.title = about;
+      b.append(
+        mysteryThumb(shape, mark),
+        Object.assign(document.createElement('em'), { textContent: kind }),
+        Object.assign(document.createElement('b'), { textContent: name }),
+        Object.assign(document.createElement('small'), { textContent: about }),
+      );
+      list.appendChild(b);
+      return b;
+    };
+    const roll = card(
+      'roll',
+      '?',
+      'RACE · NEW EVERY TIME',
+      'RANDOM TRACK',
+      'A track nobody has seen, made as the race starts. Never the same twice.',
+    );
+    roll.dataset.venue = 'random';
+    roll.onclick = () => startRandom();
+    const code = card(
+      'code',
+      '#',
+      'RACE · BY ITS CODE',
+      'TRACK CODE',
+      'Type a code a friend sent, or go back to a random track you liked.',
+    );
+    code.dataset.venue = 'code';
+    code.onclick = openSeed;
+  }
   for (const v of venues) {
     const mode = content.mode.get(v.mode)!;
     const b = document.createElement('button');
@@ -1624,10 +1718,58 @@ function boot(): void {
     if (online.room) {
       if (online.isHost) online.backToLobby();
     } else if (lastCareer) openCareer();
-    else startGame(lastVenue, lastCustom);
+    else startGame(lastVenue, lastCustom, lastRandom);
   };
   // home's two side doors: the tracks to pick from, and how to play
   $('toQuick').onclick = () => show('quick');
+  // a random track by its code, and what the results offer after one
+  $('seedBack').onclick = () => show('quick');
+  $('seedRoll').onclick = () => startRandom();
+  const seedIn = $('seedIn') as HTMLInputElement;
+  const seedGo = (): void => {
+    const seed = codeSeed(seedIn.value);
+    seedIn.classList.toggle('bad', seed === null);
+    if (seed !== null) startRandom(seed);
+  };
+  $('seedGo').onclick = seedGo;
+  seedIn.oninput = () => seedIn.classList.remove('bad');
+  seedIn.onkeydown = (e) => {
+    if (e.key === 'Enter') seedGo();
+  };
+  $('seedNew').onclick = () => startRandom();
+  $('seedShare').onclick = () => {
+    if (!lastRandom) return;
+    const { seed, track } = lastRandom;
+    const url = seedLink(location, seed);
+    const said = (text: string): void => {
+      $('seedShare').textContent = text;
+    };
+    const copy = (): void =>
+      void navigator.clipboard
+        ?.writeText(url)
+        .then(() => said('LINK COPIED'))
+        .catch(() => said(`CODE ${seedCode(seed)}`));
+    if (typeof navigator.share === 'function')
+      navigator
+        .share({
+          title: 'DemoDogs',
+          text: `Race me on ${track.name} in DemoDogs: code ${seedCode(seed)}`,
+          url,
+        })
+        .catch(copy);
+    else if (navigator.clipboard) copy();
+    else said(`CODE ${seedCode(seed)}`);
+  };
+  $('seedKeep').onclick = () => {
+    if (!lastRandom) return;
+    // a copy of its own among your tracks, to race again or to change in the track creator
+    const now = new Date().toISOString();
+    const t = { ...lastRandom.track, id: newTrackId(Math.random), created: now, updated: now };
+    void trackStore.put(t).then(() => {
+      $('seedKeep').textContent = 'KEPT IN YOUR TRACKS';
+      ($('seedKeep') as HTMLButtonElement).disabled = true;
+    });
+  };
   $('quickBack').onclick = () => show('menu');
   $('toHelp').onclick = () => show('help');
   $('helpBack').onclick = () => show('menu');
@@ -1647,7 +1789,8 @@ function boot(): void {
   };
   $('pauseBtn').onclick = togglePause;
   $('resume').onclick = togglePause;
-  $('restart').onclick = () => (lessonMode ? startLesson() : startGame(lastVenue, lastCustom));
+  $('restart').onclick = () =>
+    lessonMode ? startLesson() : startGame(lastVenue, lastCustom, lastRandom);
   $('quit').onclick = () => {
     paused = false;
     if (online.room) {
@@ -1709,6 +1852,8 @@ function boot(): void {
       );
     if (v) startGame(v.id);
   }
+  // ?random=CODE races that code's track (a link somebody shared); a bare ?random rolls one
+  if (params.has('random')) startRandom(seedParam(params.get('random')) ?? undefined);
   if (params.has('dev')) {
     const c = params.get('car');
     startDev(cars.find((x) => x.id === c || x.id === `car.${c}`)?.id ?? cars[carIdx]!.id);
@@ -1738,7 +1883,7 @@ function boot(): void {
   // ?lesson opens it (?lesson=3 at that step, ?lesson=ask shows the offer). A driven browser
   // (the capture scripts) and an address that asks for something else are never offered it.
   const lesson = params.get('lesson');
-  const busy = ['start', 'dev', 'edit', 'room', 'career'].some((k) => params.has(k));
+  const busy = ['start', 'random', 'dev', 'edit', 'room', 'career'].some((k) => params.has(k));
   if (lesson === 'ask' || (lesson === null && !busy && !navigator.webdriver && !location.hash))
     if (lesson === 'ask' || offerLesson(safeStore())) show('tutAsk');
   if (lesson !== null && lesson !== 'ask')
@@ -1765,7 +1910,7 @@ function boot(): void {
   }
   if (params.has('room')) openOnline(params.get('room') ?? '');
   // a reload (or a tab the phone threw out and brought back) mid-race goes back to its seat
-  else if (savedRoom() && !st && !params.has('dev') && !params.has('edit'))
+  else if (savedRoom() && !st && !params.has('random') && !params.has('dev') && !params.has('edit'))
     openOnline(savedRoom()!);
   if (params.has('career')) {
     const race = params.get('career');

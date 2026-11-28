@@ -4,7 +4,7 @@
 // `pnpm build && node scripts/capture-tracks.mjs [out-dir] [venue ...] [--dist=dir] [--map]
 // [--at=0,0.25,0.5,0.75]` (default captures/tracks/, every venue; a spot can be x:y on the map;
 // --map shoots only the whole map;
-// --dist shoots another build).
+// --dist shoots another build). A venue given as random:CODE is that code's random track.
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -68,7 +68,8 @@ const errors = [];
 const open = async (viewport, dpr, venue) => {
   const page = await browser.newPage({ viewport, deviceScaleFactor: dpr, hasTouch: true });
   page.on('pageerror', (e) => errors.push(`${venue}: ${e}`));
-  await page.goto(`${base}?start=${venue}&car=mutt&autoplay&seed=7`);
+  const which = venue.startsWith('random:') ? `random=${venue.slice(7)}` : `start=${venue}`;
+  await page.goto(`${base}?${which}&car=mutt&autoplay&seed=7`);
   await page.waitForFunction(() => window.__dd?.session?.ground, null, { timeout: 120000 });
   await page.waitForTimeout(3000);
   // seven seconds of racing, so the field is strung out, then time stops
@@ -85,6 +86,7 @@ const open = async (viewport, dpr, venue) => {
 };
 
 for (const venue of venues) {
+  const file = venue.replace(':', '-');
   // the whole map
   let page = await open({ width: 1600, height: 1000 }, 1, venue);
   await page.evaluate(() => {
@@ -101,7 +103,7 @@ for (const venue of venues) {
     s.cam.y = w.h / 2;
   });
   await page.waitForTimeout(6000);
-  await page.screenshot({ path: `${out}/${venue}-map.png`, timeout: 240000 });
+  await page.screenshot({ path: `${out}/${file}-map.png`, timeout: 240000 });
   await page.close();
   if (mapOnly) continue;
   page = await open({ width: 844, height: 390 }, 2, venue);
@@ -123,7 +125,7 @@ for (const venue of venues) {
     }, spots[i]);
     if (!on) break;
     await page.waitForTimeout(2500);
-    await page.screenshot({ path: `${out}/${venue}-${i + 1}.png`, timeout: 240000 });
+    await page.screenshot({ path: `${out}/${file}-${i + 1}.png`, timeout: 240000 });
   }
   await page.close();
 }
