@@ -166,6 +166,14 @@ const frames: [number, number, number, number][] = [];
 
 /** How far up a rig reaches at rest, art px: its bare part or the top of its highest bone. */
 export function rigTall(A: RigArt): number {
+  let top = talls.get(A);
+  if (top === undefined) talls.set(A, (top = rigTop(A)));
+  return top;
+}
+/** (worked out once a rig: it is asked for every one in view, every frame) */
+const talls = new WeakMap<RigArt, number>();
+
+function rigTop(A: RigArt): number {
   const F = restFrames(A.bones.map((b) => b.bone));
   let top = A.bare[0]!.n / A.bare[0]!.res;
   A.bones.forEach((b, i) => {

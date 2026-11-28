@@ -275,35 +275,33 @@ export function looksNow(w: World, c: Car): boolean {
 }
 const LOOK_EVERY = 4;
 
-/** How far (px, py) is from the straight between (ax, ay) and (bx, by), and how far along it (0 to 1). */
-function offSegment(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): [number, number] {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len = dx * dx + dy * dy;
-  const t = len > 0 ? clamp(((px - ax) * dx + (py - ay) * dy) / len, 0, 1) : 0;
-  return [Math.hypot(px - ax - dx * t, py - ay - dy * t), t];
-}
-
 /**
  * What it costs car c to drive straight at (x, y) with `things` about: more for each thing to
  * keep off that the way passes within a car's width of (and the nearer it is, the more), less
  * for each thing to go for that the way runs over. The second number is how far off the nearest
  * thing squarely in the way is, or Infinity.
  */
-export function wayCost(c: Car, x: number, y: number, things: readonly Thing[]): [number, number] {
+export function wayCost(
+  c: Car,
+  x: number,
+  y: number,
+  things: readonly Thing[],
+): readonly [number, number] {
   let cost = 0;
   let block = Infinity;
   const half = 8 * c.size;
   const len = Math.hypot(x - c.x, y - c.y);
-  for (const k of things) {
-    const [d, t] = offSegment(k.x, k.y, c.x, c.y, x, y);
+  // (`offSegment` written out, and one pair handed back for every call: this is asked for every
+  // way of every driver's fan every tick, and a pair made each time was garbage by the megabyte)
+  const ax = c.x;
+  const ay = c.y;
+  const dx = x - ax;
+  const dy = y - ay;
+  const len2 = dx * dx + dy * dy;
+  for (let n = 0; n < things.length; n++) {
+    const k = things[n]!;
+    const t = len2 > 0 ? clamp(((k.x - ax) * dx + (k.y - ay) * dy) / len2, 0, 1) : 0;
+    const d = Math.hypot(k.x - ax - dx * t, k.y - ay - dy * t);
     if (k.w < 0) {
       if (d < k.r + 4) cost += k.w * 1.6 * (1.2 - t * 0.4);
       continue;
@@ -313,8 +311,11 @@ export function wayCost(c: Car, x: number, y: number, things: readonly Thing[]):
     cost += k.w * (2.5 * (1 - d / (clear + 10)) + (d < clear ? 3 : 0)) * (1.4 - t * 0.7);
     if (d < clear * 0.8) block = Math.min(block, t * len);
   }
-  return [cost, block];
+  COST[0] = cost;
+  COST[1] = block;
+  return COST;
 }
+const COST: [number, number] = [0, 0];
 
 /** Where a driver has decided to go: the point, and how far off the first thing still in its way is. */
 export interface Way {
