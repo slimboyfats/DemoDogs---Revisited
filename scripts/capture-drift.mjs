@@ -68,6 +68,8 @@ if (args.includes('--plain'))
     const T = w.track;
     s.o.input.read = () => {
       const c = w.player;
+      // (alone on the road: the rest of the field sits stalled on the grid)
+      for (const o of w.cars) if (o !== c) o.stall = 1;
       const k = (c.idx + Math.round(70 / T.step)) % T.n;
       const want = Math.atan2(T.y[k] - c.y, T.x[k] - c.x) - c.h;
       const turn = Math.atan2(Math.sin(want), Math.cos(want));
@@ -120,12 +122,13 @@ if (still) {
   }
 } else {
   const ticks = Math.round(seconds * 60);
-  for (let i = 0; i < ticks; i += 2) {
-    await page.evaluate(() => {
+  // (--every=3: a frame every third tick, 20 a second, for a quicker shoot)
+  const every = flag('every', 2);
+  for (let i = 0; i < ticks; i += every) {
+    await page.evaluate((every) => {
       const s = window.__dd.session;
-      s.step();
-      s.step();
-    });
+      for (let k = 0; k < every; k++) s.step();
+    }, every);
     await page.waitForTimeout(40);
     await page.screenshot({ path: `${out}/f${String(n++).padStart(4, '0')}.png`, scale: 'css' });
   }
