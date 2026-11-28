@@ -74,26 +74,42 @@ describe('drifting', () => {
     expect(b.vf).toBeLessThan(60);
   });
 
-  it('a drift turns the car tighter than its wheels alone can at speed', () => {
-    const turned = (brake: boolean) => {
-      const { w, c } = fast(160);
-      run(w, 60, ctl({ steer: 1, brake }));
-      // (the way it is going, not the way it points)
-      return Math.atan2(c.vy, c.vx);
+  it('a drift takes a bend as tight as the wheels alone do, and comes out of it faster', () => {
+    const round = (brake: boolean) => {
+      const { w, c } = fast(150);
+      let turned = 0;
+      let was = 0;
+      let n = 0;
+      // (the way it is going, not the way it points) half a turn
+      for (; n < 300 && turned < Math.PI; n++) {
+        w.step(ctl({ steer: 1, brake }));
+        const a = Math.atan2(c.vy, c.vx);
+        turned += Math.atan2(Math.sin(a - was), Math.cos(a - was));
+        was = a;
+      }
+      return { ticks: n, speed: Math.hypot(c.vx, c.vy) };
     };
-    expect(turned(true)).toBeGreaterThan(turned(false) * 1.25);
+    const slide = round(true);
+    const plain = round(false);
+    expect(slide.ticks).toBeLessThan(plain.ticks * 1.15);
+    expect(slide.speed).toBeGreaterThan(plain.speed * 1.2);
   });
 
-  it('a car flat out runs wide of a bend a slower car holds', () => {
-    // a quarter turn to the right with the wheels hard over: how far out it carries
-    const wide = (v: number) => {
-      const { w, c } = fast(v);
-      const y0 = c.y;
-      const x0 = c.x;
-      for (let i = 0; i < 300 && c.h < Math.PI / 2; i++) w.step(ctl({ steer: 1 }));
-      return Math.hypot(c.x - x0, c.y - y0);
-    };
-    expect(wide(150)).toBeGreaterThan(wide(90) * 1.5);
+  it('plain steering turns a car at full speed as sharply as it ever did', () => {
+    // a quarter turn with the wheels hard over, flat out: done in under 0.75 s, inside 80 px
+    const { w, c } = fast(153);
+    const x0 = c.x;
+    let n = 0;
+    for (; n < 120 && Math.atan2(c.vy, c.vx) < Math.PI / 2; n++) w.step(ctl({ steer: 1 }));
+    expect(n).toBeLessThan(45);
+    expect(c.x - x0).toBeLessThan(80);
+    // and a boosted car, faster than its tyres can turn, runs wider than that
+    const { w: w2, c: b } = fast(215);
+    b.nitro = 1;
+    const bx = b.x;
+    for (let i = 0; i < 120 && Math.atan2(b.vy, b.vx) < Math.PI / 2; i++)
+      w2.step(ctl({ steer: 1, boost: true }));
+    expect(b.x - bx).toBeGreaterThan((c.x - x0) * 1.3);
   });
 
   it('rivals drift too, on a track with bends for it', () => {

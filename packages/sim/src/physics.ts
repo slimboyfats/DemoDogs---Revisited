@@ -347,7 +347,8 @@ export function drive(w: World, c: Car, ctl: Controls): void {
     (0.45 + 0.55 * hold);
   // into the bend the steering tightens the slide, against it it lets the car run straighter
   const into = drifting ? clamp(0.55 + 0.45 * ctl.steer * c.drift, 0.1, 1) : 0;
-  if (drifting) turn = (c.drift * into * pull * T.driftGrip) / Math.max(vf, DRIFT.out);
+  if (drifting)
+    turn = (c.drift * into * pull * T.driftGrip) / Math.max(Math.hypot(c.vx, c.vy), DRIFT.out);
   else {
     // the nose comes round quicker than the car does, but not so much quicker that it spins
     const most = ((c.handbrake ? 2.6 : NOSE) * pull) / Math.max(Math.abs(vf), 1);
@@ -408,8 +409,11 @@ export function drive(w: World, c: Car, ctl: Controls): void {
         Math.max(1, c.pace) *
         (jet > 1 ? 3 : 1) *
         (wake > 1 ? 1.3 : 1);
-      // a car going sideways spins its wheels: it cannot power its way round a bend
-      const bite = 1 - WHEELSPIN * clamp(Math.abs(vl) / Math.max(40, Math.abs(vf)), 0, 1);
+      // a car going sideways faster than its tyres can take up spins its wheels: it cannot
+      // power its way out of a slide (a plain turn its tyres hold costs it nothing here)
+      const held = (pull * DT) / (1 - Math.exp(-8 * S.grip * hold * DT));
+      const slip = Math.max(0, Math.abs(vl) - held);
+      const bite = 1 - WHEELSPIN * clamp(slip / Math.max(40, Math.abs(vf)), 0, 1);
       vf += acc * bite * ctl.throttle * DT * clamp(1.05 - vf / (maxS * 1.1), 0.12, 1);
     }
     vf -= vf * (0.42 + T.offroadDrag * harsh + bog) * DT;
