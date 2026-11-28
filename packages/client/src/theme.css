@@ -86,7 +86,9 @@
     #070f66 100%
   );
 }
-body:has(> :is(#menu, #quick, #help, #tutAsk, #online, #tracks, #career, #loader):not(.hidden))
+body:has(
+    > :is(#menu, #quick, #seed, #help, #tutAsk, #online, #tracks, #career, #loader):not(.hidden)
+  )
   #hall {
   display: block;
 }
@@ -2535,4 +2537,61 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---- random tracks: the card that rolls one, the code to type, the row under the results */
+#venues button.venue.random {
+  --c: var(--yel);
+  --ct: var(--navy);
+}
+#venues .venue.random::after {
+  content: 'ROLL';
+  color: #fff;
+  background: var(--navy);
+}
+#venues .venue.random.code::after {
+  content: 'CODE';
+}
+.seedIn {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 3px solid var(--navy);
+  border-radius: 12px;
+  color: var(--navy);
+  background: #fff;
+  font: italic 900 28px/1 var(--display);
+  letter-spacing: 0.22em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.seedIn.bad {
+  border-color: var(--red);
+}
+#seedRecent:empty {
+  display: none;
+}
+#seedRecent {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 8px;
+}
+#seedRecent button small {
+  display: block;
+  letter-spacing: 0.14em;
+  opacity: 0.75;
+}
+@media (max-height: 400px) {
+  #seed .tag,
+  #seedRecent button:nth-child(n + 3) {
+    display: none;
+  }
+  .seedIn {
+    padding: 5px 12px;
+    font-size: 22px;
+  }
+}
+#seedRow {
+  margin-bottom: 8px;
 }

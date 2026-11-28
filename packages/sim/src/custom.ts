@@ -31,7 +31,7 @@ import { EDGE } from './shapes';
  */
 
 /** Rules that dress any road, wherever it runs: the ones a custom track can borrow from a venue. */
-const DRESSING = new Set<SceneryRule['rule']>([
+export const DRESSING = new Set<SceneryRule['rule']>([
   'bend-wall',
   'canopy',
   'build',

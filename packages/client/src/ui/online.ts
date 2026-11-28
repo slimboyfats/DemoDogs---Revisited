@@ -1,8 +1,8 @@
 import type { CarManifest, TrackFile, VenueManifest } from '@demodogs/shared';
-import { trackProblems, type Content } from '@demodogs/sim';
+import { SEED_COUNT, randomTrack, trackProblems, type Content } from '@demodogs/sim';
 import { installDeterministicMath, contentHash } from '../net/det-math';
 import type { NetRace } from '../net/lockstep';
-import { OnlineRoom, savedRoom, type RaceStart } from '../net/room';
+import { OnlineRoom, RANDOM_TRACK, savedRoom, type RaceStart } from '../net/room';
 import { SignalClient } from '../net/signal';
 import { modChips, modLine } from './mod-chips';
 
@@ -65,6 +65,9 @@ export class OnlineScreen {
     private readonly hooks: OnlineHooks,
     /** The tracks built on this device: the host may race on one. */
     private readonly tracks: () => Promise<TrackFile[]> = async () => [],
+    /** A track nobody has seen, for a room that races a new one every time. */
+    private readonly roll: () => TrackFile = () =>
+      randomTrack(content, Math.floor(Math.random() * SEED_COUNT)),
   ) {
     this.hash = contentHash(content);
     let saved = '';
@@ -438,6 +441,7 @@ export class OnlineScreen {
         const sel = h('select', {
           ariaLabel: 'Venue',
           onchange: () => {
+            if (sel.value === 'random') return room.setRandom(this.roll);
             const t = this.mine.find((x) => `track:${x.id}` === sel.value);
             if (t) return room.setTrack(t, t.name);
             const v = this.content.venue.get(sel.value)!;
@@ -450,10 +454,17 @@ export class OnlineScreen {
             h('option', {
               value: v.id,
               textContent: `${v.meta.name.toUpperCase()} · ${mode.kind}`,
-              selected: !room.track && v.id === room.venue,
+              selected: !room.track && !room.roll && v.id === room.venue,
             }),
           );
         }
+        sel.prepend(
+          h('option', {
+            value: 'random',
+            textContent: 'RANDOM TRACK · a new one every race',
+            selected: room.roll !== null,
+          }),
+        );
         if (this.mine.length) {
           const group = h('optgroup', { label: 'YOUR TRACKS' });
           for (const t of this.mine)
@@ -493,7 +504,7 @@ export class OnlineScreen {
           el.append(
             h('p', {
               className: 'tag',
-              textContent: `${(room.trackName ? `${room.trackName} · the host’s own track` : venue.meta.name).toUpperCase()}${modLine(this.content, room.mods)}`,
+              textContent: `${(room.trackName === RANDOM_TRACK ? 'Random track · a new one every race' : room.trackName ? `${room.trackName} · the host’s own track` : venue.meta.name).toUpperCase()}${modLine(this.content, room.mods)}`,
             }),
           );
       }

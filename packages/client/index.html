@@ -294,6 +294,30 @@
       </div>
     </section>
 
+    <!-- a random track by its code: one somebody sent, or one raced before -->
+    <section id="seed" class="screen hidden">
+      <div class="panel narrow">
+        <h2>RANDOM TRACK</h2>
+        <p class="tag">Every code is a track. Type one a friend sent, or pick one you raced.</p>
+        <input
+          id="seedIn"
+          class="seedIn"
+          maxlength="5"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          placeholder="CODE"
+          aria-label="Track code"
+        />
+        <button id="seedGo" class="go">RACE THIS CODE</button>
+        <div id="seedRecent"></div>
+        <div class="row">
+          <button id="seedBack" class="quiet">BACK</button>
+          <button id="seedRoll">ROLL A NEW ONE</button>
+        </div>
+      </div>
+    </section>
+
     <section id="help" class="screen hidden">
       <div class="panel narrow">
         <h2>HOW TO PLAY</h2>
@@ -371,6 +395,7 @@
     <section id="pauseMenu" class="screen hidden">
       <div class="panel narrow">
         <h2>PAUSED</h2>
+        <p id="pauseSeed" class="tag hidden"></p>
         <button id="resume" class="go">RESUME</button>
         <button id="restart">RESTART</button>
         <button class="settingsBtn">SETTINGS</button>
@@ -471,6 +496,11 @@
         <p id="resSub" class="tag"></p>
         <div id="payout"></div>
         <div class="tableWrap"><table id="resTable"></table></div>
+        <div id="seedRow" class="row hidden">
+          <button id="seedNew">NEW RANDOM TRACK</button>
+          <button id="seedShare">SHARE</button>
+          <button id="seedKeep">KEEP IT</button>
+        </div>
         <div class="row"><button id="again">GO AGAIN</button><button id="toMenu">MENU</button></div>
       </div>
     </section>
