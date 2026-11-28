@@ -46,7 +46,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm perf:fight [venue ...]`; `SECONDS=20`, `PROFILE=1`        | what a derby's heaviest ticks cost the page: worst tick, garbage a tick, collections, texels sent             |
 | `pnpm water [out-dir] [--clip] [--spots] [--only=venue]`        | a car wading the lagoon and going under in the deep, and a still of every water (`captures/water/`)           |
 | `pnpm pools [out-dir] [--seconds=7] [--only=lava]`              | a car driven into Cinder Peak's lava and over Frostbite Quarry's ice: frames and stills (`captures/pools/`)   |
-| `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id,lap]`          | what goes on round a race: trains, animal files, fans, fountains, balloons, flybys (`captures/alive/`)        |
+| `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id] [--seed=7]`   | what goes on round a race, drawn afresh by its seed: trains, files, fans, fireworks (`captures/alive/`)       |
 | `pnpm format`                                                   | Prettier, write                                                                                               |
 | `pnpm content:validate`                                         | resolve and validate every manifest                                                                           |
 | `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                         |
@@ -254,6 +254,16 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   (`prop.fans` jump when a car is near), a venue's `flyby` (planes, an airship, flocks across the sky) and paper over
   the line when the driver ends a lap. Life stands at the roadside (lanes 1.2 to 1.5: a phone shows about 45 px past
   the kerb) or crosses on a straight away from pads and raised road; judge a change with `pnpm alive` and `pnpm bots`.
+- **Life is drawn afresh for each race** (a venue's `life`, `LifeSchema` in shared/pieces.ts, sim/life.ts): pools of
+  kits (`cross`, `beside`, `sights`, `sky`), each with how many a race gets, and the dice are thrown from the race's
+  seed (`lifeRng`), which every screen of an online race has, so nothing more goes over the wire. A built-in venue
+  has no fixed trek, fans or flyby of its own: a new happening is a prop folder and a line in the pools of the venues
+  it suits (kits name props, the kernel names none). The ways are chosen before the scenery is laid (`planLife`: on a
+  straight, off raised road, clear of the start, of tiles and of what is put down by hand, at most two heavy
+  crossings), a way the scenery still stood something on is given up (`fit`), and the sights are stood where room is
+  left (`dress`); what flies over is `world.flyby`. Scenery a drawn way keeps off still has its dice thrown, so the
+  rest of a venue stands where it always does. A copied track keeps its venue's life (`TrackFile.life`); a new one
+  has none. `content/src/alive.test.ts` holds every venue to it over several seeds; `pnpm alive out venue --seed=N`.
 - **Ground fog is sheets and a small fluid** (client `render/pixel/fog.ts`; `Atmosphere.fog`, the skies `mist`,
   `dawn`, `fog-night`, a modifier's `sky.fog`). `FogPass` draws a few flat sheets a little over the ground after the
   stacks, each tested against their depth, so things stand in it; `FogFluid` is stable fluids on a coarse grid over

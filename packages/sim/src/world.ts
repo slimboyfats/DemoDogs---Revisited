@@ -13,6 +13,7 @@ import {
   type Tuning,
   type SimEvent,
   type VenueManifest,
+  type Flyby,
   type MaterialManifest,
   type WeaponManifest,
 } from '@demodogs/shared';
@@ -228,6 +229,8 @@ export class World {
   readonly critters: Critter[] = [];
   /** The ways things travel along, and when (the `trek` rules): see treks.ts. */
   readonly treks: Trek[] = [];
+  /** What flies over this race, for show: the venue's `flyby`, or what its `life` drew. */
+  readonly flyby: Flyby[] = [];
   readonly props: LooseProp[] = [];
   readonly rockets: Rocket[] = [];
   /** Hunting rockets on their way to the car in front (see hunt.ts). */
@@ -364,7 +367,7 @@ export class World {
         leaps,
       );
     this.timeLeft = mode.timeLimit ?? 0;
-    buildScenery(this, new Rng(venue.seed));
+    buildScenery(this, new Rng(venue.seed), opts.seed);
     if (leaps.length) this.pits = pitsOf(this);
     // a secret way's crates float over their stands
     for (const s of this.statics)

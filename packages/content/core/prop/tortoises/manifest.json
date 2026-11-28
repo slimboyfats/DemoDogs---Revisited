@@ -1,0 +1,24 @@
+{
+  "id": "prop.tortoises",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Tortoises",
+    "description": "Tortoises, in no hurry at all. On a trek they cross the road in a file, and it takes them a while.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 2.6,
+  "critter": {
+    "kind": "ground",
+    "group": [2, 4],
+    "roam": 30,
+    "walk": 3,
+    "run": 10,
+    "scare": 40,
+    "cry": "click",
+    "mass": 0.2,
+    "shy": 35,
+    "step": 0.6,
+    "points": 15
+  }
+}

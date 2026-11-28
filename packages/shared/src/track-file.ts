@@ -62,6 +62,11 @@ export const TrackFileSchema = z.object({
   laps: z.number().int().min(1).max(20),
   /** The seed the dressing rules lay the scenery out with. */
   seed: z.number().int(),
+  /**
+   * A copy of a built-in track keeps what goes on round a race there (the `life` of the venue
+   * it `look`s like: trains, files of animals, sights, drawn afresh each race).
+   */
+  life: z.boolean().optional(),
   size: VenueSchema.shape.size,
   /** The road's centre line (a closed curve through the points; the start line is at the first). */
   road: z.strictObject({

@@ -242,10 +242,12 @@ export const pieceFields = {
    * - `jets`: two jets of water thrown out level, opposite ways, turning at `spin` rad a second
    *   (a lawn sprinkler).
    * - `sparks`: a shower of sparks in fits and starts (a welder at work).
+   * - `fireworks`: `rate` rockets a second go up and burst into coloured stars.
+   * - `confetti`: `rate` times a second it goes off with a pop and a cloud of coloured paper.
    */
   spout: z
     .strictObject({
-      what: z.enum(['smoke', 'steam', 'water', 'jets', 'sparks']),
+      what: z.enum(['smoke', 'steam', 'water', 'jets', 'sparks', 'fireworks', 'confetti']),
       at: z.tuple([z.number(), z.number(), z.number()]).default([0, 0, 0]),
       rate: z.number().positive().default(8),
       spin: z.number().default(0),
@@ -280,7 +282,7 @@ export const pieceFields = {
  * across the road (-1 and 1 are the kerbs; beyond is the verge), turned `rot` from the way the
  * road runs. `row` of them side by side `step` apart, and `n` such rows `gap` apart on down the
  * road. */
-const AlongItem = z.strictObject({
+export const AlongItem = z.strictObject({
   prop,
   ahead: z.number().default(0),
   lane: z.number().min(-4).max(4).default(0),
@@ -369,3 +371,62 @@ export const TrekRule = z.strictObject({
   ends: prop.optional(),
   rails: z.boolean().default(false),
 });
+
+/** Something that flies over (a venue's `flyby`, a `life` pool's `sky`). */
+export const FlybySchema = z.strictObject({
+  prop,
+  every: z.number().positive(),
+  high: z.number().positive().default(46),
+  speed: z.number().positive().default(90),
+  flock: z.number().int().min(1).max(11).default(1),
+});
+export type Flyby = z.infer<typeof FlybySchema>;
+
+const span = z.tuple([z.number().min(0), z.number().min(0)]);
+const weight = z.number().positive().default(1);
+const pool = <T extends z.ZodTypeAny>(kit: T) =>
+  z.strictObject({
+    n: z.tuple([z.number().int().min(0), z.number().int().min(0)]),
+    of: z.array(kit).min(1),
+  });
+
+/**
+ * One kind of traveller a race may get: a `trek` rule with its numbers left open (`count`,
+ * `speed`, `every` are from-to, drawn afresh for each race). Across the road it goes `reach` px
+ * beyond each edge, with a `lamp` each side if it names one; beside it, it runs `long` px at
+ * `lane`. On a derby's oval it crosses the arena from wall to wall.
+ */
+const TrekKit = z.strictObject({
+  prop,
+  lead: prop.optional(),
+  count: z.tuple([z.number().int().min(1), z.number().int().max(12)]).default([1, 1]),
+  gap: z.number().positive().default(10),
+  wide: z.number().min(0).default(0),
+  speed: span,
+  every: span,
+  back: z.boolean().default(false),
+  reach: z.number().positive().default(60),
+  long: span.default([150, 260]),
+  lane: z.number().min(1).max(8).default(1.36),
+  rails: z.boolean().default(false),
+  ends: prop.optional(),
+  lamp: prop.optional(),
+  weight,
+});
+export type TrekKit = z.infer<typeof TrekKit>;
+
+/**
+ * What goes on round a race, drawn afresh each time one starts (sim/life.ts): from each pool,
+ * between `n[0]` and `n[1]` of its kits, picked by `weight`, each put at a place of its own that
+ * the road and the scenery leave free. `cross`: travellers over the road. `beside`: travellers
+ * along it. `sights`: sets of things at the roadside, laid as the `along` rule lays them, on
+ * either side. `sky`: what flies over. The race's seed decides, so every screen of an online
+ * race draws the same.
+ */
+export const LifeSchema = z.strictObject({
+  cross: pool(TrekKit).optional(),
+  beside: pool(TrekKit).optional(),
+  sights: pool(z.strictObject({ items: z.array(AlongItem).min(1), weight })).optional(),
+  sky: pool(FlybySchema.extend({ weight })).optional(),
+});
+export type Life = z.infer<typeof LifeSchema>;

@@ -1,0 +1,23 @@
+{
+  "id": "prop.flamingos",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Flamingos",
+    "description": "Pink flamingos. They stand about in a group, go up when a car comes, and now and then a whole flight of them crosses the sky.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 1.8,
+  "critter": {
+    "kind": "bird",
+    "group": [3, 6],
+    "roam": 50,
+    "walk": 6,
+    "run": 70,
+    "scare": 80,
+    "cry": "caw",
+    "shy": 20,
+    "height": 30,
+    "step": 0.7
+  }
+}

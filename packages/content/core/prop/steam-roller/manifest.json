@@ -1,0 +1,28 @@
+{
+  "id": "prop.steam-roller",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Steam roller",
+    "description": "A green steam roller flattening the verge, very slowly, smoke puffing from its funnel. A car that runs into it comes off worse.",
+    "since": "core@0.13.0"
+  },
+  "body": "loose",
+  "radius": 8.6,
+  "critter": {
+    "kind": "ground",
+    "group": [1, 1],
+    "roam": 20,
+    "walk": 3,
+    "run": 30,
+    "scare": 1,
+    "cry": "toot",
+    "mass": 9,
+    "shy": 40,
+    "step": 0
+  },
+  "spout": {
+    "what": "smoke",
+    "at": [6.6, 0, 17.5],
+    "rate": 9
+  }
+}

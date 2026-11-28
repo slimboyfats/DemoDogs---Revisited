@@ -1,0 +1,99 @@
+{
+  "id": "prop.confetti-cannon",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Confetti cannon",
+    "description": "A stubby striped cannon on a stand, pointed up over the road. Every few seconds it goes off with a pop and a cloud of coloured paper.",
+    "since": "core@0.13.0"
+  },
+  "body": "static",
+  "radius": 5.6,
+  "hit": {
+    "parts": [
+      {
+        "x": 0,
+        "y": -3.7,
+        "rot": 0,
+        "halfLength": 5.3,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [0, 4]
+      },
+      {
+        "x": 0,
+        "y": 3.3,
+        "rot": 0,
+        "halfLength": 5.3,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [0, 4]
+      },
+      {
+        "x": -2.5,
+        "y": 0,
+        "radius": 3.9,
+        "z": [4, 5]
+      },
+      {
+        "x": -2,
+        "y": 0,
+        "radius": 3.9,
+        "z": [5, 6]
+      },
+      {
+        "x": -1.5,
+        "y": 0,
+        "radius": 3.9,
+        "z": [6, 7]
+      },
+      {
+        "x": -1,
+        "y": 0,
+        "radius": 3.9,
+        "z": [7, 8]
+      },
+      {
+        "x": -0.5,
+        "y": 0,
+        "radius": 3.9,
+        "z": [8, 9]
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "radius": 3.9,
+        "z": [9, 10]
+      },
+      {
+        "x": 0.5,
+        "y": 0,
+        "radius": 3.9,
+        "z": [10, 11]
+      },
+      {
+        "x": 1,
+        "y": 0,
+        "radius": 3.9,
+        "z": [11, 12]
+      },
+      {
+        "x": 1.7,
+        "y": 0,
+        "radius": 4.9,
+        "z": [12, 14]
+      },
+      {
+        "x": 2.7,
+        "y": 0,
+        "radius": 4.9,
+        "z": [14, 16]
+      }
+    ]
+  },
+  "hardness": 0.3,
+  "spout": {
+    "what": "confetti",
+    "at": [2.5, 0, 14],
+    "rate": 0.3
+  }
+}
