@@ -1,5 +1,5 @@
 import { DECK_SURFACE, DT, type MaterialManifest, type SimEvent } from '@demodogs/shared';
-import { wading, type Car, type StaticProp, type World } from '@demodogs/sim';
+import { ringBurns, ringScale, wading, type Car, type StaticProp, type World } from '@demodogs/sim';
 import { roll } from './dice';
 import { SliceFx } from './slice-fx';
 import { Spread } from './spread';
@@ -2326,6 +2326,11 @@ export class Effects {
   afterStep(): void {
     const w = this.w;
     this.weather.tick();
+    // a derby's ring has closed past a car: it burns for all to see until it is back inside
+    if (w.kind === 'derby' && w.tick % 3 === 0 && ringScale(w) < 1)
+      for (const c of w.cars)
+        if (ringBurns(w, c))
+          this.flame(c.x + rand(-5, 5), c.y + rand(-5, 5), c.z + 4, rand(2.5, 4));
     // the air filling up: fire and smoke are let go in coarser grain before the GPU's cells run
     // out, when the newest cloud would wipe the oldest out and every cell there is was stepped
     const g = this.cells.gpu;

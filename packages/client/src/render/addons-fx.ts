@@ -198,7 +198,27 @@ export class AddonFx {
         for (let i = 0; i < 2; i++) H.spark(nx, ny, z + 1.5, 70);
         if (c === H.w.player) H.shake(1.6);
       }
-      if (c.draft && Math.random() < 0.8) {
+      if (c.draft) {
+        // in a rival's wake (any car, in a race): the air is seen tearing past both flanks, a
+        // dense run of pale streaks left behind the car, so the tow is seen by everyone
+        for (let i = 0; i < 4; i++) {
+          const side = (i & 1 ? 1 : -1) * rand(3.5, 6.5);
+          const along = rand(-7, 8);
+          H.particle(
+            'spark',
+            c.x + cs * along - sn * side,
+            c.y + sn * along + cs * side,
+            c.z + rand(1.5, 5),
+            c.vx * 0.3,
+            c.vy * 0.3,
+            0,
+            rand(0.16, 0.3),
+            1,
+            i < 2 ? 0xffffff : 0xbfe8ff,
+          );
+        }
+      }
+      if (c.draft && c.fit.scoop && Math.random() < 0.8) {
         // the wake pours into the scoop: pale streaks along the bonnet
         const [x, y, z] = place(c, mounts(c, 'scoop', body)[0]!);
         const off = rand(-2.2, 2.2);

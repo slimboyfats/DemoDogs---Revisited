@@ -1929,6 +1929,30 @@ body.driven #stickZone .hint {
   }
 }
 
+/* a phone on its side: the board is short, so the rows are slim and all eight drivers are on it */
+@media (max-height: 430px) {
+  #results h2 {
+    padding-top: 6px;
+    font-size: clamp(22px, 7vmin, 30px);
+  }
+  #results .tag {
+    margin-bottom: 2px;
+    padding-bottom: 5px;
+    font-size: 12px;
+  }
+  #resTable {
+    border-spacing: 0 2px;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  #resTable td {
+    padding: 2px 8px;
+  }
+  #resTable td:first-child {
+    font-size: 13px;
+  }
+}
+
 /* ---- a gamepad's marker on the menus: where A will press */
 .padAt,
 .slide:has(> .padAt) {

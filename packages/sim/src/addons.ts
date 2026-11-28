@@ -112,15 +112,26 @@ export const barrelOf = (c: Car): number => c.fit.barrel?.def.factor ?? 1;
 export const reachOf = (c: Car, plain: number): number =>
   c.fit.magnet ? Math.max(plain, c.fit.magnet.def.radius ?? 80) : plain;
 
+/** How far behind a rival a car without a scoop still feels its wake, art px. */
+const SLIP_REACH = 85;
+/** How much lock a car can have on and still be towed. */
+const SLIP_STRAIGHT = 0.3;
+
 /**
  * Is car `c` in a rival's wake: close behind a running car on its own level that is going its way?
- * Only a car with a scoop gains by it; the answer is its top speed's multiplier.
+ * In a race every car gains a little by it (`tuning.slipstream`), which keeps a field together and
+ * gives a chaser a way past; a car with a scoop gains more, from further back, anywhere. The
+ * answer is its top speed's multiplier.
  */
 export function draft(w: World, c: Car): number {
   const S = c.fit.scoop;
   c.draft = false;
-  if (!S || c.wrecked || c.vf < 60) return 1;
-  const reach = S.def.radius ?? 90;
+  // (a tow is for the straights: a car that is turning gets none, or it would run wide of every
+  // bend it follows somebody into)
+  const slip =
+    w.kind === 'race' && Math.abs(c.steer) < SLIP_STRAIGHT ? 1 + w.tuning.slipstream / 100 : 1;
+  if ((!S && slip <= 1) || c.wrecked || c.vf < 60) return 1;
+  const reach = S ? (S.def.radius ?? 90) : SLIP_REACH;
   for (const o of w.cars) {
     if (o === c || o.wrecked || Math.abs(o.deck - c.deck) > 8) continue;
     const dx = o.x - c.x;
@@ -131,7 +142,7 @@ export function draft(w: World, c: Car): number {
     if (Math.abs(angDiff(Math.atan2(dy, dx), c.h)) > 0.32) continue;
     if (Math.abs(angDiff(o.h, c.h)) > 0.7 || o.vf < 40) continue;
     c.draft = true;
-    return S.def.factor ?? 1.1;
+    return S ? Math.max(S.def.factor ?? 1.1, slip) : slip;
   }
   return 1;
 }

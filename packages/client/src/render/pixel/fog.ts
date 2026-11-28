@@ -646,7 +646,11 @@ export class FogPass {
     gl.bindVertexArray(this.vao);
     const n = Math.max(1, Math.min(FOG_SHEETS.length, look.sheets));
     // (fewer sheets each hide more, so the fog is as thick whatever a phone can afford)
-    const alpha = 1 - Math.pow(1 - 0.66, 1 / n);
+    // By day it is a thin white mist the road is read through: at night's thickness it lay on
+    // a sunny track in grey blots that hid the road and where it went. After dark it is thick,
+    // which is what the lamps are for.
+    const hide = 0.34 + 0.32 * night;
+    const alpha = 1 - Math.pow(1 - hide, 1 / n);
     for (let i = 0; i < n; i++) {
       gl.uniform1f(u.u_z!, FOG_SHEETS[n === 1 ? 1 : i]!);
       gl.uniform1f(u.u_k!, n === 1 ? 0 : i / (FOG_SHEETS.length - 1));

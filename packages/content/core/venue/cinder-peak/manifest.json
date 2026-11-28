@@ -1116,17 +1116,17 @@
       "items": [
         {
           "prop": "prop.lava-rock",
-          "lane": 1.982,
+          "lane": 1.479,
           "ahead": 0
         },
         {
           "prop": "prop.lava-rock",
-          "lane": 2.125,
+          "lane": 1.593,
           "ahead": 22
         },
         {
           "prop": "prop.snag",
-          "lane": 2.018,
+          "lane": 1.508,
           "ahead": -22
         }
       ]
@@ -1137,17 +1137,17 @@
       "items": [
         {
           "prop": "prop.lava-rock",
-          "lane": -2.054,
+          "lane": -1.536,
           "ahead": 0
         },
         {
           "prop": "prop.lava-rock",
-          "lane": -1.982,
+          "lane": -1.479,
           "ahead": -20
         },
         {
           "prop": "prop.lava-rock",
-          "lane": -2.196,
+          "lane": -1.65,
           "ahead": 24
         }
       ]
@@ -1163,7 +1163,7 @@
         },
         {
           "prop": "prop.lava-rock",
-          "lane": 1.982,
+          "lane": 1.479,
           "ahead": 40
         }
       ]
@@ -1174,17 +1174,17 @@
       "items": [
         {
           "prop": "prop.snag",
-          "lane": 1.946,
+          "lane": 1.45,
           "ahead": 0
         },
         {
           "prop": "prop.snag",
-          "lane": 2.125,
+          "lane": 1.593,
           "ahead": 26
         },
         {
           "prop": "prop.lava-rock",
-          "lane": 2.018,
+          "lane": 1.508,
           "ahead": -24
         }
       ]
@@ -1206,17 +1206,17 @@
       "items": [
         {
           "prop": "prop.lava-rock",
-          "lane": -1.982,
+          "lane": -1.479,
           "ahead": 0
         },
         {
           "prop": "prop.lava-rock",
-          "lane": -2.125,
+          "lane": -1.593,
           "ahead": 22
         },
         {
           "prop": "prop.snag",
-          "lane": -2.018,
+          "lane": -1.508,
           "ahead": -22
         }
       ]
@@ -1227,17 +1227,17 @@
       "items": [
         {
           "prop": "prop.lava-rock",
-          "lane": 2.054,
+          "lane": 1.536,
           "ahead": 0
         },
         {
           "prop": "prop.lava-rock",
-          "lane": 1.982,
+          "lane": 1.479,
           "ahead": -20
         },
         {
           "prop": "prop.lava-rock",
-          "lane": 2.196,
+          "lane": 1.65,
           "ahead": 24
         }
       ]
@@ -1253,7 +1253,7 @@
         },
         {
           "prop": "prop.lava-rock",
-          "lane": -1.982,
+          "lane": -1.479,
           "ahead": 40
         }
       ]

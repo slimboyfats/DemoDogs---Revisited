@@ -4,6 +4,7 @@ import {
   looksNow,
   pickHeading,
   recover,
+  ringScale,
   steerTo,
   thingsAhead,
   wantsFire,
@@ -73,7 +74,8 @@ export default defineAi({
       }
     }
     if (O) {
-      const q = Math.hypot((c.x - O.cx) / O.rx, (c.y - O.cy) / O.ry);
+      // (the wall, or the ring that has closed in from it: it keeps the same way inside either)
+      const q = Math.hypot((c.x - O.cx) / O.rx, (c.y - O.cy) / O.ry) / ringScale(w);
       if (q > 0.78) {
         const k = Math.max(0, Math.min(0.9, (q - 0.78) * 3.5));
         tx = tx * (1 - k) + cx * k;

@@ -21,7 +21,9 @@ type Rgb = readonly [number, number, number];
 const KEYS: readonly { at: number; amb: Rgb; sun: Rgb; high: number; glow: number }[] = [
   { at: 0, amb: [0.64, 0.66, 0.72], sun: [0.6, 0.57, 0.48], high: 0.6, glow: 0.12 },
   { at: 0.5, amb: [0.5, 0.43, 0.52], sun: [0.7, 0.42, 0.2], high: 0.4, glow: 0.7 },
-  { at: 1, amb: [0.2, 0.25, 0.4], sun: [0.16, 0.2, 0.32], high: 0.6, glow: 1 },
+  // (a bright moon: at two thirds of this the arena, the walls and the other cars could hardly
+  // be told apart on a phone, and worse in rain, which takes the moon's edge off as well)
+  { at: 1, amb: [0.31, 0.37, 0.56], sun: [0.2, 0.25, 0.38], high: 0.6, glow: 1 },
 ];
 
 /** How much longer than `SUN` says shadows are thrown: by day, and with the sun low at dusk. */

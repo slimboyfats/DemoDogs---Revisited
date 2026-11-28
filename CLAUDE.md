@@ -137,6 +137,14 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   humans by degrees (`band` in the racer AI), and the items do the rest: the Runt Ray on every other car, the
   Bloodhound (`w.hunters`, a rocket up the road to the car in front), Sniffers that follow the road (`lock.road`).
   A car towed or put back finds its feet (`Car.fresh`, `freshen`): safe from harm and slow for a few seconds.
+- **A tow and a refill keep a race moving** (sim/addons.ts `draft`, `slipstream` and `boostRefill` in `TUNABLES`):
+  in a race every car close behind another on a straight is a little faster (none with lock on, or a field runs
+  wide of every bend; the scoop add-on pulls harder, from further, anywhere), and the boost tank fills by itself,
+  quicker in a held drift or a wake. The client says so (`Car.draft`: the SLIPSTREAM chip, streaks in addons-fx.ts).
+- **A derby's ring closes in** (sim/ring.ts, the mode manifest's `ring`): from `from` seconds a ring the shape of
+  the arena draws in to `least` of it by `until`, worked out from the clock alone, and a running car outside it is
+  hurt every half second. Brawlers keep inside it (`ringScale`); the client draws it from the same two functions
+  (render/overlay.ts `drawRing`, the minimap). A test that parks a car in a derby for long parks it in the middle.
 - **Rival drivers are built from the AI kit** (sim/ai-kit.ts): `thingsAhead` gathers what is in the way and what is
   worth having as plain `Thing`s (a place, a size, a weight), `pickPath` / `pickHeading` weigh a fan of ways past
   them, `cornerSpeed` reads the racing line (sim/line.ts, `world.line`), `recover` backs out of trouble, and
@@ -285,6 +293,11 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   every pass in it before the race is shown. A strip is built with its lighting bytes (`Strip.aux`) and the part of
   each slice that has anything in it (`Strip.trim`, all that is drawn); what changes a strip's shape goes through
   `edit` in render/strips.ts, which clears the one and notes what changed (`Strip.touched`) for the atlas.
+- **Only what is on screen is walked.** Standing scenery is kept in a grid (render/static-grid.ts, `staticGrid`),
+  and stacks and shadows are queued from the cells in view, never from all of `w.statics`. A swaying stack goes to
+  the sink in one call (`StackSink.swayed`), and what a frame hands about is written into scratch tuples, not new
+  arrays: a few thousand small arrays a frame was most of a race's garbage. The quality watch guards a 120 Hz
+  screen too (`SlowWatch.brisk` in game/perf-log.ts).
 - **A fight's heavy work is spread over ticks.** What a hit, a wreck or a scar does to a strip (dents, blowing a
   body apart, dropping what hangs loose, charring) is looks only, so effects queue it on `heavy` (a `Spread`,
   render/spread.ts: about 2 ms a tick, more when a crowd waits, never two big jobs in one tick) and `settle` a strip
