@@ -1,5 +1,5 @@
 import { ADDON_KINDS, BASE_SPEED, GUARD_KINDS, HELD } from '@demodogs/shared';
-import { haunting, rescueIn, type Car, type World } from '@demodogs/sim';
+import { haunting, rescueIn, ringScale, type Car, type World } from '@demodogs/sim';
 import type { Effects } from './effects';
 import { DIAL_DEFAULT, dialSpot, type DialSetup } from '../game/speedo';
 import { BODY, DISPLAY } from './type';
@@ -42,6 +42,9 @@ const HELD_SAYS: [number, string][] = [
   [HELD.weighed, 'WEIGHED DOWN'],
   [HELD.hurt, 'DAMAGED'],
 ];
+
+/** How long the dial goes on saying a car is damaged, s (it is, for the rest of the race). */
+const HURT_SAID = 4;
 
 /** How far a dial at the bottom is lifted to clear the spectator's bar (CSS px). */
 const WATCH_BAR = 66;
@@ -518,6 +521,24 @@ export class Hud {
       const mx = W - m.cv.width - pad;
       const my = pad;
       ctx.drawImage(m.cv, mx, my);
+      const ring = w.oval && w.kind === 'derby' ? ringScale(w) : 1;
+      if (ring < 1 && w.oval) {
+        // a derby's closing ring, on the map as on the ground
+        const O = w.oval;
+        ctx.beginPath();
+        ctx.ellipse(
+          mx + 4 + O.cx * m.k,
+          my + 4 + O.cy * m.k,
+          O.rx * m.k * ring,
+          O.ry * m.k * ring,
+          0,
+          0,
+          TAU,
+        );
+        ctx.lineWidth = 2 * u;
+        ctx.strokeStyle = '#ff3a22';
+        ctx.stroke();
+      }
       for (const c of w.cars) {
         if (c.wrecked && w.kind === 'derby') continue;
         const x = mx + 4 + c.x * m.k;
@@ -755,8 +776,13 @@ export class Hud {
       const t = this.heldT.get(bit) ?? 0;
       this.heldT.set(bit, held & bit ? t + dt : Math.max(0, Math.min(t, 0.25) - dt));
     }
-    const shown = HELD_SAYS.filter(([bit]) => (this.heldT.get(bit) ?? 0) > 0.25);
-    const slowed = shown.length > 0;
+    // (a hurt car is said to be so when it happens and for a few seconds: it stays hurt for the
+    // rest of the race, and a chip that never goes is a chip nobody reads; the dial stays red)
+    const shown = HELD_SAYS.filter(([bit]) => {
+      const t = this.heldT.get(bit) ?? 0;
+      return t > 0.25 && (bit !== HELD.hurt || t < HURT_SAID);
+    });
+    const slowed = (this.heldT.get(HELD.hurt) ?? 0) > 0.25 || shown.length > 0;
     // the gun's rounds: a small tab out from behind the dial's shoulder with the count on it
     // (the ring of pips round the dial's rim, further down, runs out with them)
     const G = P.gun;
@@ -923,7 +949,26 @@ export class Hud {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#b9c8e6';
     ctx.fillText('KM/H', cx, cy + 18 * u);
-    if (slowed) {
+    const towed = !P.wrecked && P.draft;
+    if (towed && shown.length === 0) {
+      // in a rival's wake: a blue chip, the good news the same place the bad news goes
+      const say = 'SLIPSTREAM';
+      ctx.font = `italic 900 ${Math.round(12 * u)}px ${DISPLAY}`;
+      const bw = ctx.measureText(say).width + 18 * u;
+      const by = spot.below ? cy + r * 0.75 + 4 * u : cy - r - 32 * u;
+      const bx = Math.min(W - bw / 2 - 4 * ui, Math.max(bw / 2 + 4 * ui, cx));
+      ctx.beginPath();
+      ctx.roundRect(bx - bw / 2, by, bw, 19 * u, 9.5 * u);
+      ctx.fillStyle = 'rgba(30,150,255,0.95)';
+      ctx.fill();
+      ctx.lineWidth = 2 * u;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.fillText(say, bx, by + 10 * u);
+    }
+    if (shown.length > 0) {
       // why it is slow, in a red chip above the dial that pulses so it is seen out of the eye's corner
       const say = shown.map(([, s]) => s).join(' · ');
       ctx.font = `italic 900 ${Math.round(12 * u)}px ${DISPLAY}`;

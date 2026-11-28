@@ -498,6 +498,8 @@ const CALM_MOST_MS = 64000;
 const WATCH_GAP_MS = 6000;
 /** Frames this soon after a step down are not counted: let it take effect first. */
 const WATCH_BLIND_MS = 2000;
+/** A screen whose quickest frames are under this is quicker than 60 Hz (90, 120, 144). */
+const BRISK_BEAT_MS = 11.5;
 
 /**
  * Decides when the effects should be thinned out: a few slow frames close together, and not
@@ -511,9 +513,28 @@ export class SlowWatch {
   private wait = CALM_MS;
   private rose = -Infinity;
 
+  /**
+   * The screen's own beat, ms: the quickest frames it has shown lately (8.3 on a 120 Hz phone).
+   * It creeps up, so a screen that has settled at half its rate is taken at that rate.
+   */
+  beat = 16.7;
+  /**
+   * Set by the caller while what was last taken away was taken for the screen's own beat (see
+   * `brisk`): it is given back only once frames keep that beat, not merely a 60 Hz one.
+   */
+  strict = false;
+  private brisker = 0;
+
+  /** Is this a screen quicker than 60 Hz that has been shown keeping its beat? */
+  get quick(): boolean {
+    return this.beat < BRISK_BEAT_MS;
+  }
+
   /** Feed every frame; true when the device is falling behind and something should give. */
   frame(now: number, wallMs: number): boolean {
-    if (wallMs > CALM_FRAME_MS || this.calm > now) this.calm = now;
+    if (wallMs > 3) this.beat = Math.min(wallMs, this.beat + 0.02);
+    const calm = this.strict && this.quick ? this.beat * 1.3 : CALM_FRAME_MS;
+    if (wallMs > calm || this.calm > now) this.calm = now;
     if (now - this.last < WATCH_BLIND_MS) return false;
     this.score = this.score * 0.9 + (wallMs > SLOW_FRAME_MS ? 1 : 0);
     if (this.score < 2.5 || now - this.last < WATCH_GAP_MS) return false;
@@ -522,6 +543,23 @@ export class SlowWatch {
     this.last = now;
     this.calm = now;
     this.score = 0;
+    return true;
+  }
+
+  /**
+   * After `frame` said no, each frame: true when a screen quicker than 60 Hz keeps missing its
+   * own beat (a 120 Hz phone drawing 70 to 90 frames a second), which `frame` never minds. The
+   * caller takes only the first, cheap steps for it: the rest are kept for a device that cannot
+   * hold 60.
+   */
+  brisk(now: number, wallMs: number): boolean {
+    if (!this.quick || now - this.last < WATCH_BLIND_MS) return false;
+    this.brisker = this.brisker * 0.9 + (wallMs > this.beat * 1.6 ? 1 : 0);
+    if (this.brisker < 3.5 || now - this.last < WATCH_GAP_MS) return false;
+    if (now - this.rose < CALM_MS * 2) this.wait = Math.min(CALM_MOST_MS, this.wait * 2);
+    this.last = now;
+    this.calm = now;
+    this.brisker = 0;
     return true;
   }
 

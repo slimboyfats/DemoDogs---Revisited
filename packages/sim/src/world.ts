@@ -60,6 +60,7 @@ import {
 } from './things';
 import { standings, trackIndex } from './race';
 import { blinded, updateDrops, type Cloud, type Spike } from './drops';
+import { updateRing } from './ring';
 import { updateCatchup } from './catchup';
 import { updateHunters } from './hunt';
 import { phased, trickControls, updateTricks } from './tricks';
@@ -810,6 +811,7 @@ export class World {
       }
     }
     if (this.kind === 'derby' && live) {
+      updateRing(this);
       this.timeLeft -= DT;
       const alive = this.cars.filter((c) => !c.wrecked).length;
       const out = !this.playOn && this.humans.every((c) => c.wrecked);

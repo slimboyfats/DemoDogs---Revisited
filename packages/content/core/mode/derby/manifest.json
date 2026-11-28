@@ -3,12 +3,18 @@
   "schemaVersion": 1,
   "meta": {
     "name": "Derby",
-    "description": "A walled bowl. Wrecks stay wrecked; last car running wins.",
+    "description": "A walled bowl. Wrecks stay wrecked; last car running wins. A ring closes in on the middle.",
     "since": "core@0.1.0"
   },
   "kind": "derby",
   "damageScale": 0.3,
   "timeLimit": 150,
+  "ring": {
+    "from": 30,
+    "until": 100,
+    "least": 0.36,
+    "hurt": 60
+  },
   "ai": "ai.brawler",
   "pickupRespawn": 7,
   "crates": {

@@ -81,6 +81,13 @@ export interface Stage {
 }
 
 function makeWorld(o: SessionOptions): World {
+  const w = buildWorld(o);
+  // the racing line is worked out here, behind the loader, and not on the first tick after GO
+  void w.line;
+  return w;
+}
+
+function buildWorld(o: SessionOptions): World {
   return new World({
     content: o.content,
     venue: o.venue,

@@ -380,7 +380,13 @@ export function drive(w: World, c: Car, ctl: Controls): void {
   const tank = tankOf(c);
   c.nitro = boost
     ? Math.max(0, c.nitro - (0.32 * DT) / tank)
-    : Math.min(1, c.nitro + 0.025 * DT * tank);
+    : // (it comes back by itself, and quicker for driving well: a held drift and a tow in a
+      // rival's wake both fill the tank, so there is boost to spend again out of every bend)
+      Math.min(
+        1,
+        c.nitro +
+          ((T.boostRefill / 100) * tank + (drifting ? 0.09 : 0) + (wake > 1 ? 0.06 : 0)) * DT,
+      );
   const maxS =
     BASE_SPEED *
     S.speed *
@@ -408,7 +414,7 @@ export function drive(w: World, c: Car, ctl: Controls): void {
         (boost || c.surge > 0 ? 1.8 : 1) *
         Math.max(1, c.pace) *
         (jet > 1 ? 3 : 1) *
-        (wake > 1 ? 1.3 : 1);
+        (wake > 1 && c.fit.scoop ? 1.3 : 1);
       // a car going sideways faster than its tyres can take up spins its wheels: it cannot
       // power its way out of a slide (a plain turn its tyres hold costs it nothing here)
       const held = (pull * DT) / (1 - Math.exp(-8 * S.grip * hold * DT));

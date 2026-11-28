@@ -1,4 +1,4 @@
-import type { Car, World } from '@demodogs/sim';
+import { ringBurns, ringScale, type Car, type World } from '@demodogs/sim';
 import type { Effects } from './effects';
 import type { Ground } from './ground';
 import type { Camera } from './scene';
@@ -32,6 +32,7 @@ export function drawOverlay(
   /** Point at rivals who are off the screen (a derby's way of finding them). */
   arrows = true,
 ): void {
+  drawRing(ctx, P, w, W, H, dpr);
   // a mud pie in the face goes on first, so that the words and the dials are read over it
   const K = fx.tricks;
   if (K.mud > 0) drawMud(ctx, K.splats, K.mud, K.mudFor, W, H);
@@ -151,4 +152,78 @@ export function drawNames(
       ctx.fillText(kind, sx, sy - up);
     }
   }
+}
+
+/**
+ * A derby's closing ring (sim/ring.ts), drawn flat over the arena so nobody can miss it: the
+ * ground outside it reddened, a thick hazard line along it that crawls round, and the word of it
+ * across the top when it starts and while your own car is outside.
+ */
+function drawRing(
+  ctx: CanvasRenderingContext2D,
+  P: Projector,
+  w: World,
+  W: number,
+  H: number,
+  dpr: number,
+): void {
+  const O = w.oval;
+  const R = w.mode.ring;
+  if (!O || !R || w.kind !== 'derby' || w.sandbox || w.phase === 'countdown') return;
+  const k = ringScale(w);
+  const say = (text: string, col: string) => {
+    ctx.font = `italic 900 ${Math.round(17 * dpr)}px ${DISPLAY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4 * dpr;
+    ctx.strokeStyle = 'rgba(10,20,64,0.92)';
+    ctx.strokeText(text, W / 2, 52 * dpr);
+    ctx.fillStyle = col;
+    ctx.fillText(text, W / 2, 52 * dpr);
+  };
+  if (k >= 1) {
+    // the last seconds before it moves: said, so it is no surprise
+    const left = R.from - w.raceTime;
+    if (left > 0 && left <= 5) say(`THE RING CLOSES IN ${Math.ceil(left)}`, '#ffd60a');
+    return;
+  }
+  const N = 72;
+  const path = () => {
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const x = O.cx + Math.cos(a) * O.rx * k;
+      const y = O.cy + Math.sin(a) * O.ry * k;
+      const sx = P.sx(x);
+      const sy = P.sy(y, P.rise(x, y));
+      if (i) ctx.lineTo(sx, sy);
+      else ctx.moveTo(sx, sy);
+    }
+    ctx.closePath();
+  };
+  ctx.save();
+  // outside it: reddened (the screen less the ring)
+  path();
+  ctx.rect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,48,24,0.2)';
+  ctx.fill('evenodd');
+  // the line: red, with white dashes that crawl round it
+  path();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 7 * dpr;
+  ctx.strokeStyle = 'rgba(10,20,64,0.9)';
+  ctx.stroke();
+  ctx.lineWidth = 4.5 * dpr;
+  ctx.strokeStyle = '#ff3a22';
+  ctx.stroke();
+  ctx.setLineDash([12 * dpr, 12 * dpr]);
+  ctx.lineDashOffset = -w.time * 30 * dpr;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.restore();
+  const me = w.player;
+  if (ringBurns(w, me)) {
+    if (Math.sin(w.time * 10) > -0.3) say('GET BACK IN THE RING!', '#ff6a58');
+  } else if (w.raceTime - R.from < 3) say('THE RING IS CLOSING', '#ffd60a');
 }

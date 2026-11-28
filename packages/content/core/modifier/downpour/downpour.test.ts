@@ -30,6 +30,15 @@ describe('modifier.downpour', () => {
 
   it('gathers puddles of water, and no more than it says', () => {
     const w = flatBench({ modifiers: RAIN });
+    // (both cars parked in the middle, where a derby's closing ring never reaches)
+    put(w.player, w.oval!.cx, w.oval!.cy, 0, 0);
+    put(
+      w.cars.find((c) => c !== w.player)!,
+      w.oval!.cx + 60,
+      w.oval!.cy,
+      0,
+      0,
+    );
     runUntil(w, () => false, 60 * 100);
     const puddles = w.spills.filter((s) => s.def.id === 'material.water');
     expect(puddles.length).toBe(8);

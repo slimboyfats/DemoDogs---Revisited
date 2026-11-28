@@ -27,6 +27,8 @@ export interface AtlasSlot {
   /** The room it was given, when that is more than the strip needs (a slot used again). */
   w?: number;
   h?: number;
+  /** The frame it was last asked for (see `StackAtlas.frame`). */
+  seen?: number;
 }
 
 const NOWHERE: AtlasSlot = { x: 0, y: 0 };
@@ -163,7 +165,10 @@ export class StackAtlas {
   /** The strip's slot, packing and uploading it on first use. */
   slot(s: Strip): AtlasSlot {
     const had = this.slots.get(s);
-    if (had) return had;
+    if (had) {
+      had.seen = this.frame;
+      return had;
+    }
     if (this.wanted) {
       this.wanted.add(s);
       return NOWHERE;
@@ -171,6 +176,11 @@ export class StackAtlas {
     const w = s.img.width;
     const h = s.img.height;
     let a = takeSpare(this.spare, w, h) ?? shelfPack(this.shelf, this.size, w, h);
+    // full: first the room of everything that has not been drawn for a while is given up (the
+    // scenery of the far side of the track), and the strip goes where one of those was. Only
+    // when nothing of that fits is the whole atlas packed again, which sends every strip in
+    // view anew in one frame.
+    if (!a && this.retire()) a = takeSpare(this.spare, w, h);
     if (!a) {
       // full: forget everything and pack again from what is drawn from here on. Strips already
       // placed this frame may show the wrong pixels until the next one.
@@ -180,9 +190,24 @@ export class StackAtlas {
       // a strip bigger than the whole atlas: draw it from the corner rather than stop the game
       if (!a) return { x: 0, y: 0 };
     }
+    a.seen = this.frame;
     this.slots.set(s, a);
     this.upload(s, a);
     return a;
+  }
+
+  /** Frames drawn (counted by `work`, once a frame): how long ago a strip was last asked for. */
+  private frame = 0;
+
+  /** Give up the room of every strip not asked for in the last `idle` frames. True if any was. */
+  private retire(idle = 180): boolean {
+    let any = false;
+    for (const [s, a] of this.slots)
+      if (this.frame - (a.seen ?? 0) > idle) {
+        this.release(s);
+        any = true;
+      }
+    return any;
   }
 
   /** How much of the atlas's height is taken, 0 to 1. */
@@ -278,6 +303,7 @@ export class StackAtlas {
    * a frame. `now` is the clock (performance.now).
    */
   work(ms: number, now: () => number): void {
+    this.frame++;
     if (!this.auxTex) return;
     const until = now() + ms;
     const late = () => now() >= until;

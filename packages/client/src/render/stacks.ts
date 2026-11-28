@@ -32,6 +32,7 @@ import { Builder } from './slice-fx';
 import { queueDecoys, queueGuards } from './guard-mounts';
 import { queueTrickThings, queueTricks, trickAlpha } from './tricks-fx';
 import { BREEZE, WIND } from './pixel/particles';
+import { staticGrid } from './static-grid';
 
 const MINE_OFF = { minelit: 'black' };
 /** The line round your own car. */
@@ -62,6 +63,23 @@ export interface StackSink {
    * times as big (a swollen car, a shrunk one). 1 puts it back.
    */
   zoom(k: number): void;
+  /**
+   * A whole strip from slice `from` up in one call (the pixel engine), its foot at height z and
+   * every slice pushed off by (wx, wy) times how far up it is: `lean` 1 by the square of its
+   * height (a tree in the wind), 2 half at the foot already (a thing held up off the ground).
+   */
+  swayed?(
+    s: Strip,
+    from: number,
+    x: number,
+    y: number,
+    z: number,
+    rot: number,
+    wx: number,
+    wy: number,
+    lean: 1 | 2,
+    alpha?: number,
+  ): void;
   /** The car that follows has these lamps dark (bits of `LAMP`; the pixel engine): 0 puts it back. */
   lamps?(out: number): void;
   /** What follows lies tilted as one thing (see `Lie`); null puts it back. */
@@ -106,7 +124,12 @@ export function queueStacks(
   // them is one line and not a flight of steps
   const railId = w.relief ? w.venue.track?.rail : undefined;
   const wallId = w.walled ? w.venue.track?.wall : undefined;
-  for (const s of w.statics) {
+  // only what stands in the squares of ground that are in view (a sandbox world: all of it)
+  const G = staticGrid(w, art);
+  const seen = G?.seen((x, y, r, h) => R.visible(x, y, r, h));
+  const S = w.statics;
+  for (let k = 0, n = seen ? seen.n : S.length; k < n; k++) {
+    const s = S[seen ? seen.list[k]! : k]!;
     if (s.down && !s.def.gate) continue;
     const tip = (s.def.id === railId || s.def.id === wallId) && R.tilt ? sloped(w, s) : null;
     if (tip) R.tilt!(tip);
@@ -289,20 +312,24 @@ function queueStatic(
       : sag > 0
         ? [Math.sin(w.time * 47 + s.seed * 9) * 0.35, Math.cos(w.time * 53 + s.seed * 5) * 0.35]
         : STILL;
-    for (let i = from; i < strip.n; i++) {
-      const o = (0.5 + (0.5 * i) / strip.n) * 1.6;
-      R.slice(strip, i, s.x + wx * o, s.y + wy * o, lift + i / strip.res, s.rot, 1, alpha);
-    }
+    if (R.swayed) R.swayed(strip, from, s.x, s.y, lift + from / strip.res, s.rot, wx, wy, 2, alpha);
+    else
+      for (let i = from; i < strip.n; i++) {
+        const o = (0.5 + (0.5 * i) / strip.n) * 1.6;
+        R.slice(strip, i, s.x + wx * o, s.y + wy * o, lift + i / strip.res, s.rot, 1, alpha);
+      }
     return;
   }
   // tall, and your car is behind it: seen through, the way a crown or a deck over the car is
   if (fx.slices.hides(s, strip, strip.n, P)) {
     const [wx, wy] = s.def.sway ? sway(w.time, s.seed) : STILL;
-    for (let i = 0; i < strip.n; i++) {
-      const k = i / strip.n;
-      const o = k * k * 1.8;
-      R.slice(strip, i, s.x + wx * o, s.y + wy * o, i / strip.res, s.rot, 1, THROUGH);
-    }
+    if (R.swayed) R.swayed(strip, 0, s.x, s.y, 0, s.rot, wx, wy, 1, THROUGH);
+    else
+      for (let i = 0; i < strip.n; i++) {
+        const k = i / strip.n;
+        const o = k * k * 1.8;
+        R.slice(strip, i, s.x + wx * o, s.y + wy * o, i / strip.res, s.rot, 1, THROUGH);
+      }
     if (s.def.press) queuePress(R, art, w, s);
     return;
   }
@@ -313,11 +340,13 @@ function queueStatic(
   }
   // trees sway: the higher the slice, the further it moves
   const [wx, wy] = sway(w.time, s.seed);
-  for (let i = 0; i < strip.n; i++) {
-    const k = i / strip.n;
-    const o = k * k * 1.8;
-    R.slice(strip, i, s.x + wx * o, s.y + wy * o, i / strip.res, s.rot);
-  }
+  if (R.swayed) R.swayed(strip, 0, s.x, s.y, 0, s.rot, wx, wy, 1);
+  else
+    for (let i = 0; i < strip.n; i++) {
+      const k = i / strip.n;
+      const o = k * k * 1.8;
+      R.slice(strip, i, s.x + wx * o, s.y + wy * o, i / strip.res, s.rot);
+    }
 }
 
 /** How far down each gate is drawn (0 standing, 1 sunk): it slides, where the sim just flips. */
@@ -512,8 +541,12 @@ function sway(t: number, seed: number): readonly [number, number] {
     (Math.sin(t * 1.3 * q + seed) * 0.9 + Math.sin(t * 2.9 * q + seed * 2) * 0.3) *
     (1 + gale * 0.25);
   const lean = gale * 0.022;
-  return [rock + (WIND[0] - BREEZE[0]) * lean, rock * 0.4 + (WIND[1] - BREEZE[1]) * lean];
+  // (one pair for every swaying thing in view, every frame: read at once by the caller)
+  SWAY[0] = rock + (WIND[0] - BREEZE[0]) * lean;
+  SWAY[1] = rock * 0.4 + (WIND[1] - BREEZE[1]) * lean;
+  return SWAY;
 }
+const SWAY: [number, number] = [0, 0];
 
 /** cot of the camera pitch: how far north on the ground a thing at height 1 is drawn over. */
 const OVER = 0.67;
@@ -829,7 +862,11 @@ export function queueShadows(
   shadow: ShadowFn,
   sky?: Ambient,
 ): void {
-  for (const s of w.statics) {
+  const G = staticGrid(w, art);
+  const seen = G?.seen((x, y, r, h) => R.visible(x, y, r, h));
+  const S = w.statics;
+  for (let k = 0, n = seen ? seen.n : S.length; k < n; k++) {
+    const s = S[seen ? seen.list[k]! : k]!;
     if (s.def.float) {
       // a thing in the air: its shadow on the ground, off to the side the sun throws it
       floating(s, w.time, AFLOAT);

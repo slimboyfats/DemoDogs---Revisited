@@ -78,13 +78,17 @@ export function hidesFrom(
 }
 
 /** Half the width and depth of a strip's footprint on the ground, turned by `rot`. */
-export function footprint(strip: Strip, rot: number): [number, number] {
+export function footprint(strip: Strip, rot: number): readonly [number, number] {
   const a = strip.cw / strip.res / 2;
   const b = strip.ch / strip.res / 2;
   const c = Math.abs(Math.cos(rot));
   const s = Math.abs(Math.sin(rot));
-  return [a * c + b * s, a * s + b * c];
+  // (asked for every standing thing in view, every frame: one pair, read at once by the caller)
+  FOOT[0] = a * c + b * s;
+  FOOT[1] = a * s + b * c;
+  return FOOT;
 }
+const FOOT: [number, number] = [0, 0];
 
 /** The slice effects' state for one race: what is being built. */
 export class SliceFx {

@@ -76,12 +76,32 @@ describe('StackAtlas', () => {
     for (const s of all) A.slot(s);
     // four fit in 64 by 64; the fifth empties the atlas and takes the first place
     expect(A.flushes).toBe(1);
-    expect(A.slot(all[4]!)).toEqual({ x: 0, y: 0 });
+    expect(A.slot(all[4]!)).toMatchObject({ x: 0, y: 0 });
     // the others are packed and uploaded afresh when they are drawn again
     const before = gl.uploads;
     A.slot(all[0]!);
     expect(gl.uploads).toBe(before + 1);
     // one that can never fit is drawn from the corner
     expect(A.slot(strip(100, 10))).toEqual({ x: 0, y: 0 });
+  });
+
+  it('when full, first uses the room of what has not been drawn for a while', () => {
+    const gl = fakeGl();
+    const A = new StackAtlas(gl as unknown as WebGL2RenderingContext);
+    const all = Array.from({ length: 4 }, () => strip(30, 30));
+    const at = all.map((s) => ({ ...A.slot(s) }));
+    // three hundred frames in which only the first two are drawn
+    for (let f = 0; f < 300; f++) {
+      A.work(0, () => 0);
+      A.slot(all[0]!);
+      A.slot(all[1]!);
+    }
+    const before = gl.uploads;
+    const a = A.slot(strip(30, 30));
+    expect(A.flushes).toBe(0);
+    expect([at[2], at[3]].some((o) => o!.x === a.x && o!.y === a.y)).toBe(true);
+    // the two in view kept their places: nothing but the new strip was sent
+    expect(gl.uploads).toBe(before + 1);
+    expect(A.slot(all[0]!)).toMatchObject({ x: at[0]!.x, y: at[0]!.y });
   });
 });

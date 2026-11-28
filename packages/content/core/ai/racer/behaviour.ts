@@ -32,12 +32,14 @@ const unit = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
  * The rubber band: the pace of a rival `gap` px of road ahead of the humans (behind, below 0).
- * It comes in by degrees from 120 px, is all there by 420, and a rival far adrift is pressed
- * harder still, so the field stays a pack round the humans instead of a string of lone cars.
+ * It comes in by degrees from 90 px and is all there by 300 (a phone shows about 200 px of road
+ * each way, so a rival is pressed as soon as it is off the screen), and a rival far adrift is
+ * pressed harder still, so the field stays a pack round the humans instead of a string of lone
+ * cars: on the long courses the humans drove half the race with nobody in sight.
  */
 function band(gap: number, ease: number, press: number): number {
-  if (gap > 0) return 1 + (ease - 1) * unit((gap - 120) / 300);
-  return 1 + (press - 1) * (unit((-gap - 120) / 300) + 0.6 * unit((-gap - 600) / 900));
+  if (gap > 0) return 1 + (ease - 1) * unit((gap - 90) / 210);
+  return 1 + (press - 1) * (unit((-gap - 90) / 210) + 0.9 * unit((-gap - 450) / 700));
 }
 
 export default defineAi({

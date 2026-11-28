@@ -32,7 +32,7 @@ describe('venue.crumple-yard', () => {
       })),
       autopilot: true,
       // (a derby in which a tower is rammed down: most are, not all)
-      seed: 4,
+      seed: 5,
     });
     let slams = 0;
     let falls = 0;

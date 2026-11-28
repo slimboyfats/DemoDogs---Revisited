@@ -14,7 +14,7 @@ export interface Tunable {
   step: number;
   /** The game's own value. */
   value: number;
-  unit: 's' | 'px' | 'px/s' | '';
+  unit: 's' | 'px' | 'px/s' | '%' | '';
   /** Whether a change is felt at once in a race under way, or from the next race. */
   live: boolean;
 }
@@ -161,6 +161,28 @@ export const TUNABLES = [
     step: 10,
     value: 130,
     unit: '',
+    live: true,
+  },
+  {
+    key: 'slipstream',
+    label: 'SLIPSTREAM',
+    hint: 'How much faster a car goes tucked in close behind another in a race, percent (0: off)',
+    min: 0,
+    max: 20,
+    step: 1,
+    value: 5,
+    unit: '%',
+    live: true,
+  },
+  {
+    key: 'boostRefill',
+    label: 'BOOST REFILL',
+    hint: 'How fast the boost tank fills by itself, percent a second (a drift or a slipstream fills it faster)',
+    min: 0,
+    max: 12,
+    step: 0.5,
+    value: 3.5,
+    unit: '%',
     live: true,
   },
   {

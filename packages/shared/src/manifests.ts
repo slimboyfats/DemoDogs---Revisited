@@ -602,6 +602,19 @@ export const ModeSchema = z.strictObject({
     })
     .optional(),
   /**
+   * Derby: a ring the shape of the arena that draws in on its middle from `from` seconds in, down
+   * to `least` of the arena's size by `until`; a running car outside it takes `hurt` a second
+   * (before armour and the mode's `damageScale`). It keeps a thinned-out fight a fight.
+   */
+  ring: z
+    .strictObject({
+      from: z.number().nonnegative(),
+      until: z.number().positive(),
+      least: z.number().min(0.15).max(1),
+      hurt: z.number().positive(),
+    })
+    .optional(),
+  /**
    * Which crates this mode favours: a pickup's chance is multiplied by the number under its kind
    * (1 when the kind is not listed). It leans the venue's own mix and adds nothing to it.
    */

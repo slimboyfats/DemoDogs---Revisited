@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ModeSchema } from '@demodogs/shared';
-import { odds } from '@demodogs/sim';
+import { odds, outsideRing, ringBurns, ringScale } from '@demodogs/sim';
 import { loadContent } from '../../../src/index';
-import { makeWorld, put, runUntil, startRace } from '../../../src/testing';
+import { flatBench, makeWorld, put, runUntil, startRace } from '../../../src/testing';
 
 /** Crates to fight with, crates to fight on behind, and the ones that only top a car up. */
 const ARMS = new Set(['arms', 'blade']);
@@ -81,6 +81,45 @@ describe('mode.derby', () => {
     expect(all).toBeGreaterThan(100);
     expect(fight / all).toBeGreaterThan(0.7);
     expect(topup / all).toBeLessThan(0.15);
+  });
+
+  it('has a ring that closes in on the middle, by the clock alone', () => {
+    const w = flatBench();
+    const R = w.mode.ring!;
+    expect(R).toBeDefined();
+    expect(ringScale(w)).toBe(1);
+    w.raceTime = R.from;
+    expect(ringScale(w)).toBe(1);
+    w.raceTime = (R.from + R.until) / 2;
+    expect(ringScale(w)).toBeCloseTo((1 + R.least) / 2, 5);
+    w.raceTime = R.until + 50;
+    expect(ringScale(w)).toBeCloseTo(R.least, 5);
+    const O = w.oval!;
+    expect(outsideRing(w, O.cx, O.cy)).toBeLessThan(0);
+    expect(outsideRing(w, O.cx + O.rx * 0.9, O.cy)).toBeGreaterThan(0);
+    // a race has none
+    expect(ringScale(makeWorld())).toBe(1);
+  });
+
+  it('hurts a running car outside the ring and leaves one inside it alone', () => {
+    const w = flatBench();
+    const O = w.oval!;
+    const c = w.player;
+    const o = w.cars.find((k) => k !== c)!;
+    w.raceTime = w.mode.ring!.until;
+    put(c, O.cx, O.cy, 0);
+    put(o, O.cx + O.rx * 0.8, O.cy, 0);
+    expect(ringBurns(w, c)).toBe(false);
+    expect(ringBurns(w, o)).toBe(true);
+    const before = o.hp;
+    const whole = c.hp;
+    for (let i = 0; i < 120; i++) {
+      put(c, O.cx, O.cy, 0);
+      put(o, O.cx + O.rx * 0.8, O.cy, 0);
+      w.step();
+    }
+    expect(c.hp).toBe(whole);
+    expect(o.hp).toBeLessThan(before - 20);
   });
 
   it('a mode may only favour kinds of pickup that exist', () => {

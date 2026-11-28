@@ -1406,6 +1406,8 @@ function buildMenu(): void {
 let perf: PerfRecorder | null = null;
 let glWatch: { take: () => number; stop: () => void } | null = null;
 const slow = new SlowWatch();
+/** As thin as effects go for a quick screen's own beat: the traced light stays on (it needs over 0.6). */
+const BRISK_QUALITY = 0.65;
 
 function perfContext(): PerfContext {
   const s = session!;
@@ -1585,6 +1587,8 @@ function frame(t: number): void {
     if (online.racing) showNet(t);
     // a device that keeps falling behind gets thinner fire and smoke, by itself, then fewer
     // pixels to fill (the bigger lever, but the one that shows), then thinner effects again
+    // (what the screen's own beat took is given back only when that beat is kept)
+    slow.strict = session.fx.quality >= BRISK_QUALITY - 0.01 && resolution.dropped <= 1;
     if (!paused && slow.frame(t, wall)) {
       const fx = session.fx;
       if (
@@ -1597,6 +1601,26 @@ function frame(t: number): void {
       } else if (fx.quality > 0.3) {
         fx.quality = Math.max(0.3, fx.quality * 0.65);
         perf?.note(t, 'quality', `effects thinned to ${fx.quality.toFixed(2)}`);
+      }
+    } else if (!paused && slow.brisk(t, wall)) {
+      // a 120 Hz screen that keeps missing its own beat gives up the first, cheap steps for it
+      // (thinner smoke, with the traced light kept; then one step of pixels) and no more: the
+      // deeper cuts are for a device that cannot hold 60
+      const fx = session.fx;
+      if (fx.quality > BRISK_QUALITY) {
+        fx.quality = BRISK_QUALITY;
+        perf?.note(
+          t,
+          'quality',
+          `effects thinned to ${fx.quality.toFixed(2)} for the screen's beat`,
+        );
+      } else if (
+        resolution.dropped === 0 &&
+        resolution.drop(devicePixelRatio || 1, Math.min(innerWidth, innerHeight))
+      ) {
+        resize();
+        showRes();
+        perf?.note(t, 'quality', `resolution down to ${W}x${H} for the screen's beat`);
       }
     } else if (
       !paused &&

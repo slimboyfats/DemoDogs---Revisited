@@ -111,15 +111,21 @@ export class AuxBake {
     const occ = (this.occ = new Uint8Array(sx * sy * (n + p * 2)));
     occ.fill(1, 0, sx * sy * p);
     const top = (this.top = new Int16Array(cw * ch).fill(-1));
+    // (a part bake reads only its box and as far round it as a facing looks: the rest of the
+    // strip is never asked about, so it is not gathered, which was most of a dent's cost)
+    const fx0 = Math.max(0, this.x0 - p);
+    const fy0 = Math.max(0, this.y0 - p);
+    const fx1 = Math.min(cw, this.x1 + p);
+    const fy1 = Math.min(ch, this.y1 + p);
     for (let z = 0; z < n; z++) {
       const ox = (z % cols) * cw;
       const oy = Math.floor(z / cols) * ch;
       const base = (z + p) * sx * sy + p * sx + p;
-      for (let y = 0; y < ch; y++) {
-        let j = ((oy + y) * W + ox) * 4 + 3;
-        let o = base + y * sx;
+      for (let y = fy0; y < fy1; y++) {
+        let j = ((oy + y) * W + ox + fx0) * 4 + 3;
+        let o = base + y * sx + fx0;
         const t = y * cw;
-        for (let x = 0; x < cw; x++, j += 4, o++)
+        for (let x = fx0; x < fx1; x++, j += 4, o++)
           if (px[j]! >= 128) {
             occ[o] = 1;
             top[t + x] = z;

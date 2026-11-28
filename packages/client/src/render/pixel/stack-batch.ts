@@ -336,65 +336,134 @@ export class StackBatch {
     alpha = 1,
     tint = 0,
   ): void {
+    this.run(s, i, i + 1, x, y, z, rot, thick, alpha, tint, 0, 0, 0);
+  }
+
+  /**
+   * Slices `from` to `to` of a strip, the first with its underside at height z and each one a
+   * layer higher, every one pushed off by (wx, wy) times how far up it is (`lean` 0: not at all;
+   * 1: by the square of its height, a tree in the wind; 2: half at the foot, a thing held up).
+   * All of them in the one loop, writing straight into the batch: a call a slice with a handful
+   * of fractions each was most of the garbage a frame made.
+   */
+  private run(
+    s: Strip,
+    from: number,
+    to: number,
+    x: number,
+    y: number,
+    z: number,
+    rot: number,
+    thick: number,
+    alpha: number,
+    tint: number,
+    wx: number,
+    wy: number,
+    lean: number,
+  ): void {
     const a = this.atlas.slot(s);
     // (a race being got ready: the strip is noted for the atlas, and nothing is queued)
     if (this.atlas.gathering) return;
     const zk = this.v.zk;
     const T = this.lie;
-    if (T) {
-      // lying over: carried up or down with where it is on the thing, and off to the side with
-      // how high up it is
-      const h = z - T.pz;
-      z += T.lift + T.ax * (x - T.px) + T.ay * (y - T.py);
-      x -= h * T.tx;
-      y -= h * T.ty;
-      // the shader stands each slice on the ground where it is; a thing that lies as one stands
-      // on the ground under its middle, or over an edge its far end would drop down the face
-      const R = this.relief;
-      if (R) z += R.at(T.px, T.py) - R.at(x, y);
-    }
-    // only the part of the slice with anything in it is drawn; a slice with nothing in it, not at all
+    const R = T ? this.relief : null;
     const M = s.trim;
-    let x0 = 0;
-    let y0 = 0;
-    let x1 = s.cw;
-    let y1 = s.ch;
-    if (M) {
-      x0 = M[i * 4]!;
-      y0 = M[i * 4 + 1]!;
-      x1 = M[i * 4 + 2]!;
-      y1 = M[i * 4 + 3]!;
-      if (x1 <= x0) return;
-    }
-    const up = Math.round(z * zk);
     const res = s.res / this.zm;
     // a layer is drawn a row or two thick so stacks have no gaps between slices
     const rows = Math.max(1, Math.ceil((zk * thick) / res - 0.02));
-    const u = a.x + sliceX(s, i);
-    const v = a.y + sliceY(s, i);
     if (!tint && this.warm) tint = -1 - this.lampsOut;
-    for (let k = 0; k < rows; k++)
-      this.push(
-        x,
-        y,
-        z + k / zk,
-        up + k,
-        rot,
-        u,
-        v,
-        s.cw,
-        s.ch,
-        alpha,
-        res,
-        tint,
-        T?.tx,
-        T?.ty,
-        T?.air,
-        x0,
-        y0,
-        x1,
-        y1,
-      );
+    const tx = T ? T.tx : 0;
+    const ty = T ? T.ty : 0;
+    const air = T?.air ?? 0;
+    const cw = s.cw;
+    const ch = s.ch;
+    if ((this.n + (to - from) * rows) * STRIDE > this.data.length) {
+      let size = this.data.length * 2;
+      while ((this.n + (to - from) * rows) * STRIDE > size) size *= 2;
+      const bigger = new Float32Array(size);
+      bigger.set(this.data);
+      this.data = bigger;
+    }
+    const d = this.data;
+    for (let i = from; i < to; i++) {
+      // only the part of the slice with anything in it is drawn; a slice with nothing in it, not at all
+      let x0 = 0;
+      let y0 = 0;
+      let x1 = cw;
+      let y1 = ch;
+      if (M) {
+        x0 = M[i * 4]!;
+        y0 = M[i * 4 + 1]!;
+        x1 = M[i * 4 + 2]!;
+        y1 = M[i * 4 + 3]!;
+        if (x1 <= x0) continue;
+      }
+      let px = x;
+      let py = y;
+      let pz = z + (i - from) / res;
+      if (lean) {
+        const k = i / s.n;
+        const o = lean === 1 ? k * k * 1.8 : (0.5 + 0.5 * k) * 1.6;
+        px += wx * o;
+        py += wy * o;
+      }
+      if (T) {
+        // lying over: carried up or down with where it is on the thing, and off to the side with
+        // how high up it is
+        const h = pz - T.pz;
+        pz += T.lift + T.ax * (px - T.px) + T.ay * (py - T.py);
+        px -= h * T.tx;
+        py -= h * T.ty;
+        // the shader stands each slice on the ground where it is; a thing that lies as one stands
+        // on the ground under its middle, or over an edge its far end would drop down the face
+        if (R) pz += R.at(T.px, T.py) - R.at(px, py);
+      }
+      const up = Math.round(pz * zk);
+      const u = a.x + sliceX(s, i);
+      const v = a.y + sliceY(s, i);
+      for (let k = 0; k < rows; k++) {
+        const o = this.n * STRIDE;
+        d[o] = px;
+        d[o + 1] = py;
+        d[o + 2] = pz + k / zk;
+        d[o + 3] = up + k;
+        d[o + 4] = rot;
+        d[o + 5] = u;
+        d[o + 6] = v;
+        d[o + 7] = cw;
+        d[o + 8] = ch;
+        d[o + 9] = alpha;
+        d[o + 10] = res;
+        d[o + 11] = tint;
+        d[o + 12] = tx;
+        d[o + 13] = ty;
+        d[o + 14] = air;
+        d[o + 15] = x0;
+        d[o + 16] = y0;
+        d[o + 17] = x1;
+        d[o + 18] = y1;
+        this.n++;
+      }
+    }
+  }
+
+  /**
+   * A whole strip from slice `from` up, its foot at height z, every slice pushed off by (wx, wy)
+   * times how far up it is (see `run`: `lean` 1 a tree in the wind, 2 a thing held up).
+   */
+  swayed(
+    s: Strip,
+    from: number,
+    x: number,
+    y: number,
+    z: number,
+    rot: number,
+    wx: number,
+    wy: number,
+    lean: 1 | 2,
+    alpha = 1,
+  ): void {
+    this.run(s, from, s.n, x, y, z, rot, 1, alpha, 0, wx, wy, lean);
   }
 
   private lie: Lie | null = null;
@@ -473,8 +542,7 @@ export class StackBatch {
   }
 
   stack(s: Strip, x: number, y: number, z: number, rot: number, alpha = 1): void {
-    const res = s.res / this.zm;
-    for (let i = 0; i < s.n; i++) this.slice(s, i, x, y, z + i / res, rot, 1, alpha);
+    this.run(s, 0, s.n, x, y, z, rot, 1, alpha, 0, 0, 0, 0);
   }
 
   limb(s: Strip, a: readonly number[], b: readonly number[], n: number): void {
