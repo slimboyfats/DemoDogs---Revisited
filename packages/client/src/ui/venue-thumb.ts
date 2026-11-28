@@ -51,8 +51,30 @@ export function thumbPlan(v: VenueManifest, w: number, h: number, margin = 6): T
   };
 }
 
+/** The card of a track nobody has seen yet: a road's loop on the menus' blue, and a big mark over it. */
+export function mysteryThumb(v: VenueManifest, mark: string, w = 150, h = 84): HTMLCanvasElement {
+  const cv = venueThumb(
+    { ...v, colors: { ...v.colors, ground: '#1c3fb0', road: 'tarmac' } },
+    w,
+    h,
+    false,
+  );
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+  g.font = `italic 900 ${h * 0.62}px Rubik, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 6;
+  g.strokeStyle = '#0a1440';
+  g.strokeText(mark, w / 2, h / 2 + 2);
+  g.fillStyle = '#ffd60a';
+  g.fillText(mark, w / 2, h / 2 + 2);
+  return cv;
+}
+
 /** A venue's little map for its card on the menu: the ground's colour and the road's loop on it. */
-export function venueThumb(v: VenueManifest, w = 150, h = 84): HTMLCanvasElement {
+export function venueThumb(v: VenueManifest, w = 150, h = 84, bright = true): HTMLCanvasElement {
   const dpr = Math.min(3, Math.max(1, Math.round(devicePixelRatio || 1)));
   const cv = document.createElement('canvas');
   cv.width = w * dpr;
@@ -62,7 +84,7 @@ export function venueThumb(v: VenueManifest, w = 150, h = 84): HTMLCanvasElement
   if (!g) return cv;
   g.scale(dpr, dpr);
   const P = thumbPlan(v, w, h);
-  g.fillStyle = P.ground;
+  g.fillStyle = bright ? P.ground : v.colors.ground;
   g.fillRect(0, 0, w, h);
   g.lineJoin = g.lineCap = 'round';
   if (P.oval) {

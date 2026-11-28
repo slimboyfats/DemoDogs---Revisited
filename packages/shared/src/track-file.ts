@@ -196,6 +196,8 @@ export const TrackFileSchema = z.object({
    */
   relief: VenueSchema.shape.relief,
   weather: VenueSchema.shape.weather,
+  /** What flies over it, for show, likewise. */
+  flyby: VenueSchema.shape.flyby,
   /** How many scrap bots wander it. */
   bots: z.number().int().min(0).max(40),
   /** The crates' pickups; none listed means all of them. */

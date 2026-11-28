@@ -31,7 +31,7 @@ import { EDGE } from './shapes';
  */
 
 /** Rules that dress any road, wherever it runs: the ones a custom track can borrow from a venue. */
-const DRESSING = new Set<SceneryRule['rule']>([
+export const DRESSING = new Set<SceneryRule['rule']>([
   'bend-wall',
   'canopy',
   'build',
@@ -224,6 +224,7 @@ export function trackFromVenue(
     areas: [],
     ...(v.relief ? { relief: { ...v.relief } } : {}),
     ...(v.weather ? { weather: v.weather.map((a) => ({ ...a })) } : {}),
+    ...(v.flyby ? { flyby: v.flyby.map((f) => ({ ...f })) } : {}),
     bots: v.bots.count,
     pickups: [...v.pickups],
   };
@@ -469,6 +470,7 @@ export function installTrack(content: Content, t: TrackFile): Installed {
     ...(t.relief ? { relief: t.relief } : {}),
     ...(weather.length ? { weather } : {}),
     scenery,
+    ...(t.flyby ? { flyby: t.flyby } : {}),
     bots: { bot: bot.id, count: t.bots },
     pickups,
   });

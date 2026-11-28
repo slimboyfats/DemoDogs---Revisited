@@ -47,6 +47,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm water [out-dir] [--clip] [--spots] [--only=venue]`        | a car wading the lagoon and going under in the deep, and a still of every water (`captures/water/`)           |
 | `pnpm pools [out-dir] [--seconds=7] [--only=lava]`              | a car driven into Cinder Peak's lava and over Frostbite Quarry's ice: frames and stills (`captures/pools/`)   |
 | `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id,lap]`          | what goes on round a race: trains, animal files, fans, fountains, balloons, flybys (`captures/alive/`)        |
+| menu → RACE → RANDOM TRACK, `/?random`, `/?random=CODE`         | a track made from a seed as the race starts; `pnpm tracks out random:CODE` shoots one, `bots:clip` films one  |
 | `pnpm format`                                                   | Prettier, write                                                                                               |
 | `pnpm content:validate`                                         | resolve and validate every manifest                                                                           |
 | `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                         |
@@ -310,6 +311,15 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   `styles.css` carries `:is(*, #_)`. Signs are drawn once in the sheet at the top of `index.html` and used by name
   (`<use href="#i-...">`, class `ic`). What moves in a menu or over a race moves by `transform` or `opacity` only,
   and stops under `prefers-reduced-motion`.
+- **A random track is a seed and a look** (`randomTrack` in sim/random-track.ts): a seed draws a closed road (a
+  rounded loop with dents and a hairpin or two, tried again more plainly until it fits) and takes one of the game's
+  own race venues as its look, laying that venue's rules out again along the new road: what it put at places along
+  its road (tiles, ramps, crossings, lamps, roadside sets) moves as groups to straights and roadsides of the new one,
+  with a raised stretch, the look's surfaces, a pond and its big sights. It names no content, so a new venue is one
+  more look and a new piece in a venue turns up by itself. What comes out is a `TrackFile`, raced through
+  `installTrack` like any custom track; a seed is shown as a five letter code (`seedCode`). Online the host makes
+  the track and sends it whole with the start, so nothing depends on two devices drawing the same road.
+  `random-track.test.ts` holds every seed to a track that is whole, clear of what travels, and lapped by rivals.
 - **The track creator is the level builder** (client `ui/builder/`, `builder.css`; V2, in the menus' look): one
   controller (`LevelBuilder` in builder.ts: the track, the tool in hand, what is picked, every pointer and key), the
   DOM round the map (chrome.ts: a rail of eight tools, a top bar, one panel for the tool in hand or the thing picked,

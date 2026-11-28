@@ -6,7 +6,7 @@
 //       [--from=4] [--seconds=30] [--rivals=normal] [--dist=packages/client/dist] [--name=race]
 //       [--dpr=2] [--zoom=wide]
 //
-// `--dist` points at another build of the client (an older checkout's, to film a before).
+// `--venue=random:CODE` films that code's random track. `--dist` points at another build of the client (an older checkout's, to film a before).
 import { createServer } from 'node:http';
 import { readFile, mkdir, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -21,7 +21,8 @@ const flag = (name, or) =>
 const out = args.find((a) => !a.startsWith('--')) ?? 'captures/bots';
 const root = resolve(flag('dist', new URL('../packages/client/dist/', import.meta.url).pathname));
 const venue = flag('venue', 'kennel-loop');
-const name = flag('name', venue);
+const name = flag('name', venue.replace(':', '-'));
+const which = venue.startsWith('random:') ? `random=${venue.slice(7)}` : `start=${venue}`;
 const seconds = Number(flag('seconds', 30));
 const from = Number(flag('from', 4));
 
@@ -54,7 +55,7 @@ const page = await browser.newPage({
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(
-  `${base}?start=${venue}&car=mutt&autoplay&seed=${flag('seed', 7)}&zoom=${flag('zoom', 'wide')}&bloom=0` +
+  `${base}?${which}&car=mutt&autoplay&seed=${flag('seed', 7)}&zoom=${flag('zoom', 'wide')}&bloom=0` +
     `&rivals=${flag('rivals', 'normal')}`,
 );
 await page.waitForFunction(() => window.__dd?.screen === 'game', null, { timeout: 120000 });
