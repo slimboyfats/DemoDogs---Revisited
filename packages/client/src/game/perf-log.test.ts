@@ -144,6 +144,42 @@ describe('SlowWatch', () => {
   });
 });
 
+describe('SlowWatch brisk', () => {
+  it('minds a 120 Hz screen missing its own beat, which frame never does', () => {
+    const w = new SlowWatch();
+    let now = 0;
+    let slow = 0;
+    let brisk = 0;
+    const feed = (n: number, ms: number) => {
+      for (let i = 0; i < n; i++) {
+        if (w.frame((now += ms), ms)) slow++;
+        else if (w.brisk(now, ms)) brisk++;
+      }
+    };
+    // the screen shows what it can do
+    feed(600, 8.3);
+    expect(w.quick).toBe(true);
+    expect(brisk).toBe(0);
+    // then every other frame is late
+    for (let i = 0; i < 400; i++) feed(1, i % 2 ? 16.7 : 8.3);
+    expect(slow).toBe(0);
+    expect(brisk).toBeGreaterThan(0);
+    expect(brisk).toBeLessThan(4);
+  });
+
+  it('leaves a 60 Hz screen alone', () => {
+    const w = new SlowWatch();
+    let now = 0;
+    let brisk = 0;
+    for (let i = 0; i < 1200; i++) {
+      const ms = i % 5 ? 16.7 : 20;
+      if (!w.frame((now += ms), ms) && w.brisk(now, ms)) brisk++;
+    }
+    expect(w.quick).toBe(false);
+    expect(brisk).toBe(0);
+  });
+});
+
 describe('SlowWatch eased', () => {
   it('gives a step back once every frame has been quick for a while', () => {
     const w = new SlowWatch();

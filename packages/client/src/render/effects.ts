@@ -1515,45 +1515,55 @@ export class Effects {
           const s = w.statics[e.prop]!;
           const C = s.def.crown;
           if (!C) break;
-          let strip = this.scarred.get(s);
-          if (!strip) {
-            if (this.scarred.size >= MAX_SCARRED) break;
-            this.scarred.set(s, (strip = clone(this.art.prop(s.def.id))));
-          }
-          const dx = e.x - s.x;
-          const dy = e.y - s.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const blast = e.by === 'blast';
-          const cs = Math.cos(s.rot);
-          const sn = Math.sin(s.rot);
-          const off = stripCrown(
-            strip,
-            C.trunk,
-            C.top,
-            blast ? (dx * cs + dy * sn) / d : 0,
-            blast ? (-dx * sn + dy * cs) / d : 0,
-            e.amount / (e.left + e.amount),
-            roll,
-          );
-          this.changed.add(strip);
-          if (e.by === 'heat') {
-            // burnt off: the crown is in flames, and a few leaves get away alight
-            for (let i = 0; i < 3; i++) {
-              const c = off[Math.floor(roll() * off.length)];
-              if (c) this.flame(s.x + c.x, s.y + c.y, c.z + (s.lift ?? 0), rand(3, 5));
-            }
-            this.leaves(s, off, 12, 0, 0, 18);
-            break;
-          }
-          // away from the blast, faster the more it tore off; a shaken tree just lets them drop
-          const sp = blast ? 60 + 380 * e.amount : 0;
-          this.leaves(
-            s,
-            off,
-            blast ? 170 : 60,
-            (-dx / d) * sp,
-            (-dy / d) * sp,
-            blast ? 30 + sp * 0.25 : 14,
+          // (looks only, and a big tree's first loss copies its whole strip: one blast in a wood
+          // is half a dozen of those, so each waits its turn and is a tick's work by itself)
+          const whole = this.art.prop(s.def.id);
+          this.heavy.later(
+            whole,
+            () => {
+              if (s.down) return;
+              let strip = this.scarred.get(s);
+              if (!strip) {
+                if (this.scarred.size >= MAX_SCARRED) return;
+                this.scarred.set(s, (strip = clone(whole)));
+              }
+              const dx = e.x - s.x;
+              const dy = e.y - s.y;
+              const d = Math.hypot(dx, dy) || 1;
+              const blast = e.by === 'blast';
+              const cs = Math.cos(s.rot);
+              const sn = Math.sin(s.rot);
+              const off = stripCrown(
+                strip,
+                C.trunk,
+                C.top,
+                blast ? (dx * cs + dy * sn) / d : 0,
+                blast ? (-dx * sn + dy * cs) / d : 0,
+                e.amount / (e.left + e.amount),
+                roll,
+              );
+              this.changed.add(strip);
+              if (e.by === 'heat') {
+                // burnt off: the crown is in flames, and a few leaves get away alight
+                for (let i = 0; i < 3; i++) {
+                  const c = off[Math.floor(roll() * off.length)];
+                  if (c) this.flame(s.x + c.x, s.y + c.y, c.z + (s.lift ?? 0), rand(3, 5));
+                }
+                this.leaves(s, off, 12, 0, 0, 18);
+                return;
+              }
+              // away from the blast, faster the more it tore off; a shaken tree just lets them drop
+              const sp = blast ? 60 + 380 * e.amount : 0;
+              this.leaves(
+                s,
+                off,
+                blast ? 170 : 60,
+                (-dx / d) * sp,
+                (-dy / d) * sp,
+                blast ? 30 + sp * 0.25 : 14,
+              );
+            },
+            !this.scarred.has(s),
           );
           break;
         }
@@ -2316,6 +2326,14 @@ export class Effects {
   afterStep(): void {
     const w = this.w;
     this.weather.tick();
+    // the air filling up: fire and smoke are let go in coarser grain before the GPU's cells run
+    // out, when the newest cloud would wipe the oldest out and every cell there is was stepped
+    const g = this.cells.gpu;
+    if (g) {
+      const full = g.live / g.cap;
+      const most = full > 0.6 ? 1 : full > 0.42 ? 2 : full > 0.25 ? 3 : 4;
+      this.cells.split = Math.min(splitFor(this.q), most);
+    }
     // a weld is planned from the body as it stands: with every dent it is owed
     if (this.heavy.waiting)
       for (const c of w.cars) if (c.weldT > 0) this.heavy.settle(this.bodies[c.index]!);
