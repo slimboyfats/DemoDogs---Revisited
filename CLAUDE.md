@@ -294,7 +294,9 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   scrubs speed off. Do not lower it to make bends hard: Joel found that "really hard" to steer. Brake with the
   power on in a turn and the car drifts (`DRIFT` in shared/constants.ts, `Car.drift`, `Car.charge`): it turns as
   tight, keeps far more of its speed, and after 0.6 s and 1.3 s of holding pays a burst when the brake is let go
-  (one `drift` SimEvent; render/drift-fx.ts shows it). Rivals of normal wits and up drift too (`driftBend`,
+  (one `drift` SimEvent; render/drift-fx.ts shows it). A slide turns only as far as the wheel asks (`into`): the
+  phone's stick is point-to-steer (input/controls.ts), so a slide that turned by itself came round past where the
+  driver pointed and left the car to be caught afterwards, which Joel felt as going "back and forth". Rivals of normal wits and up drift too (`driftBend`,
   `cornerSpeed` in sim/ai-kit.ts). Every race venue has one to three hard bends and at least two more worth a
   drift (`bends.test.ts` reads them off the racing line), and a boost tile or ramp never sits just before one.
 - **Tests stand on venues of their own.** `makeWorld`, `bench` and `flatBench` (content/src/testing.ts) default to
