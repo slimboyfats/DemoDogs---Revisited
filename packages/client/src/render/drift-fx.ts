@@ -121,14 +121,16 @@ export class DriftFx {
         const x = c.x - cs * back - sn * side * wide;
         const y = c.y - sn * back + cs * side * wide;
         let n = Math.floor(many) + (roll() < many % 1 ? 1 : 0);
+        // (each wheel throws at its own speed: the tail swinging out flings them wider)
+        const [pvx, pvy] = fx.port(c, x, y, 0.2);
         while (n-- > 0)
           fx.emit(
             'glitter',
             x + rand(-1, 1),
             y + rand(-1, 1),
             c.z + rand(0.5, 2),
-            -cs * rand(10, 50) - sn * out * rand(20, 70) + c.vx * 0.2,
-            -sn * rand(10, 50) + cs * out * rand(20, 70) + c.vy * 0.2,
+            -cs * rand(10, 50) - sn * out * rand(20, 70) + pvx,
+            -sn * rand(10, 50) + cs * out * rand(20, 70) + pvy,
             rand(15, 45),
             rand(0.25, stage === 0 ? 0.4 : 0.7),
             stage === 0 ? (roll() < 0.4 ? 2 : 1) : roll() < 0.5 ? stage + 1 : stage,

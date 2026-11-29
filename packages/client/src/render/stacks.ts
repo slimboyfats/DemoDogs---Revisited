@@ -32,6 +32,7 @@ import { Builder } from './slice-fx';
 import { queueDecoys, queueGuards } from './guard-mounts';
 import { queueTrickThings, queueTricks, trickAlpha } from './tricks-fx';
 import { BREEZE, WIND } from './pixel/particles';
+import { bend } from './whip';
 import { staticGrid } from './static-grid';
 
 const MINE_OFF = { minelit: 'black' };
@@ -67,6 +68,7 @@ export interface StackSink {
    * A whole strip from slice `from` up in one call (the pixel engine), its foot at height z and
    * every slice pushed off by (wx, wy) times how far up it is: `lean` 1 by the square of its
    * height (a tree in the wind), 2 half at the foot already (a thing held up off the ground).
+   * `wave` (a tree's `sway`, read at once) makes a tree's rocking run up it as a wave (whip.ts).
    */
   swayed?(
     s: Strip,
@@ -79,6 +81,7 @@ export interface StackSink {
     wy: number,
     lean: 1 | 2,
     alpha?: number,
+    wave?: readonly number[],
   ): void;
   /** The car that follows has these lamps dark (bits of `LAMP`; the pixel engine): 0 puts it back. */
   lamps?(out: number): void;
@@ -322,13 +325,12 @@ function queueStatic(
   }
   // tall, and your car is behind it: seen through, the way a crown or a deck over the car is
   if (fx.slices.hides(s, strip, strip.n, P)) {
-    const [wx, wy] = s.def.sway ? sway(w.time, s.seed) : STILL;
-    if (R.swayed) R.swayed(strip, 0, s.x, s.y, 0, s.rot, wx, wy, 1, THROUGH);
+    const W = s.def.sway ? sway(w.time, s.seed) : CALM_SWAY;
+    if (R.swayed) R.swayed(strip, 0, s.x, s.y, 0, s.rot, W[0], W[1], 1, THROUGH, W);
     else
       for (let i = 0; i < strip.n; i++) {
-        const k = i / strip.n;
-        const o = k * k * 1.8;
-        R.slice(strip, i, s.x + wx * o, s.y + wy * o, i / strip.res, s.rot, 1, THROUGH);
+        const [ox, oy] = bend(W, i / strip.n, BENT);
+        R.slice(strip, i, s.x + ox, s.y + oy, i / strip.res, s.rot, 1, THROUGH);
       }
     if (s.def.press) queuePress(R, art, w, s);
     return;
@@ -339,13 +341,12 @@ function queueStatic(
     return;
   }
   // trees sway: the higher the slice, the further it moves
-  const [wx, wy] = sway(w.time, s.seed);
-  if (R.swayed) R.swayed(strip, 0, s.x, s.y, 0, s.rot, wx, wy, 1);
+  const W = sway(w.time, s.seed);
+  if (R.swayed) R.swayed(strip, 0, s.x, s.y, 0, s.rot, W[0], W[1], 1, 1, W);
   else
     for (let i = 0; i < strip.n; i++) {
-      const k = i / strip.n;
-      const o = k * k * 1.8;
-      R.slice(strip, i, s.x + wx * o, s.y + wy * o, i / strip.res, s.rot);
+      const [ox, oy] = bend(W, i / strip.n, BENT);
+      R.slice(strip, i, s.x + ox, s.y + oy, i / strip.res, s.rot);
     }
 }
 
@@ -527,26 +528,38 @@ function queuePress(R: StackSink, art: Art, w: World, s: StaticProp): void {
 }
 
 const STILL: readonly [number, number] = [0, 0];
+/** No sway at all (see `sway`), and scratch for one slice's push. */
+type Sway = [number, number, number, number, number, number];
+const CALM_SWAY: Readonly<Sway> = [0, 0, 0, 0, 0, 0];
+const BENT: [number, number] = [0, 0];
 const AFLOAT: [number, number, number] = [0, 0, 0];
 const CALM = Math.hypot(BREEZE[0], BREEZE[1]);
 
 /**
  * How far the wind has a tree over, for its phase `seed`: it rocks as it always has in the
- * breeze, and in a real wind (a gale's gust) it rocks harder, faster, and leans downwind.
+ * breeze, and in a real wind (a gale's gust) it rocks harder, faster, and leans downwind. Its
+ * whole push (x, y), then the rocking part of it (x, y) and the rocking a quarter beat on (x, y),
+ * so the rocking can run up the tree as a wave (`bend` in whip.ts).
  */
-function sway(t: number, seed: number): readonly [number, number] {
+function sway(t: number, seed: number): Readonly<Sway> {
   const gale = Math.max(0, Math.hypot(WIND[0], WIND[1]) / CALM - 1);
   const q = 1 + gale * 0.35;
-  const rock =
-    (Math.sin(t * 1.3 * q + seed) * 0.9 + Math.sin(t * 2.9 * q + seed * 2) * 0.3) *
-    (1 + gale * 0.25);
+  const a = t * 1.3 * q + seed;
+  const b = t * 2.9 * q + seed * 2;
+  const big = 1 + gale * 0.5;
+  const rock = (Math.sin(a) * 0.9 + Math.sin(b) * 0.3) * big;
+  const ahead = (Math.cos(a) * 0.9 + Math.cos(b) * 0.3) * big;
   const lean = gale * 0.022;
-  // (one pair for every swaying thing in view, every frame: read at once by the caller)
+  // (one set for every swaying thing in view, every frame: read at once by the caller)
   SWAY[0] = rock + (WIND[0] - BREEZE[0]) * lean;
   SWAY[1] = rock * 0.4 + (WIND[1] - BREEZE[1]) * lean;
+  SWAY[2] = rock;
+  SWAY[3] = rock * 0.4;
+  SWAY[4] = ahead;
+  SWAY[5] = ahead * 0.4;
   return SWAY;
 }
-const SWAY: [number, number] = [0, 0];
+const SWAY: Sway = [0, 0, 0, 0, 0, 0];
 
 /** cot of the camera pitch: how far north on the ground a thing at height 1 is drawn over. */
 const OVER = 0.67;

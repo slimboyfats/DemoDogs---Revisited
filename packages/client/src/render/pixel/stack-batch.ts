@@ -9,6 +9,7 @@ import { BLOCK_FS, BLOCK_VS } from './light-block-glsl';
 import type { LightBlock } from './light-block';
 import type { TracedLight } from './traced-light';
 import type { SunShadow } from './sun-shadow';
+import { bend } from '../whip';
 
 /** Per-instance floats: x, y, z, lift, rot, u, v, w, h, alpha, res, tint, tilt x, tilt y, air. */
 const STRIDE = 19;
@@ -360,6 +361,7 @@ export class StackBatch {
     wx: number,
     wy: number,
     lean: number,
+    wave: readonly number[] | null = null,
   ): void {
     const a = this.atlas.slot(s);
     // (a race being got ready: the strip is noted for the atlas, and nothing is queued)
@@ -401,7 +403,12 @@ export class StackBatch {
       let px = x;
       let py = y;
       let pz = z + (i - from) / res;
-      if (lean) {
+      if (lean === 1 && wave) {
+        // a tree whose rocking runs up it as a wave, the top a beat behind the foot
+        const [ox, oy] = bend(wave, i / s.n, this.bent);
+        px += ox;
+        py += oy;
+      } else if (lean) {
         const k = i / s.n;
         const o = lean === 1 ? k * k * 1.8 : (0.5 + 0.5 * k) * 1.6;
         px += wx * o;
@@ -462,11 +469,14 @@ export class StackBatch {
     wy: number,
     lean: 1 | 2,
     alpha = 1,
+    wave: readonly number[] | null = null,
   ): void {
-    this.run(s, from, s.n, x, y, z, rot, 1, alpha, 0, wx, wy, lean);
+    this.run(s, from, s.n, x, y, z, rot, 1, alpha, 0, wx, wy, lean, wave);
   }
 
   private lie: Lie | null = null;
+  /** Scratch for one slice's push off by the wind. */
+  private readonly bent: [number, number] = [0, 0];
 
   /**
    * What follows lies tilted, as one thing, about (px, py, pz): its slices slope by (tx, ty)

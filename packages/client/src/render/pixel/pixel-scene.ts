@@ -277,8 +277,9 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     wy: number,
     lean: 1 | 2,
     alpha?: number,
+    wave?: readonly number[],
   ): void {
-    this.stacks.swayed(s, from, x, y, z, rot, wx, wy, lean, alpha);
+    this.stacks.swayed(s, from, x, y, z, rot, wx, wy, lean, alpha, wave);
   }
   zoom(k: number): void {
     this.stacks.zoom(k);

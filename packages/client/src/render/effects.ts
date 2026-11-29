@@ -164,6 +164,9 @@ const withSplit = (c: Cells, quality: number): Cells => {
 /** A pool wider than this (art px) is an area of terrain, painted as one shape. */
 const TERRAIN_FROM = 90;
 
+/** Tyre smoke off tarmac, before it is made pale (r, g, b). */
+const PALE_SMOKE: readonly [number, number, number] = [200, 198, 194];
+
 export class Effects {
   readonly fx: Particle[] = [];
   /** Particles that have burnt out, kept to be used again (see `emit`). */
@@ -261,6 +264,12 @@ export class Effects {
   private readonly smokeT: number[] = [];
   /** Where each car's two back wheels last marked the ground (x, y, x, y) and whether they did. */
   private readonly ruts: number[][] = [];
+  /** Each car's heading a tick ago, to tell how fast it is turning. */
+  private readonly headWas: number[] = [];
+  /** How fast each car is turning, radians a second (a little smoothed), by index. */
+  readonly yaw: number[] = [];
+  /** Scratch for `port`: read it at once, the next call writes over it. */
+  private readonly pv: [number, number] = [0, 0];
 
   /** Shield bubbles and field welding. */
   readonly defence: DefenceFx;
@@ -418,6 +427,32 @@ export class Effects {
   }
 
   // ------------------------------------------------------------ helpers
+  /**
+   * How fast the point (x, y) on car `c` is going: `k` of the car's own speed and all of its
+   * turning about its middle. What leaves a car (smoke, sparks, flame, grit off a wheel) leaves
+   * at the speed of the place it left, as it was then, and after that only the air has it; so a
+   * car spun round by a hit flings what it sheds out round it in a spiral, the far end hardest.
+   */
+  port(c: Car, x: number, y: number, k = 1): readonly [number, number] {
+    const om = this.yaw[c.index] ?? 0;
+    this.pv[0] = c.vx * k - om * (y - c.y);
+    this.pv[1] = c.vy * k + om * (x - c.x);
+    return this.pv;
+  }
+
+  /** Note how fast car `i` turned over the last tick (from its heading then and now). */
+  private turning(c: Car, i: number): number {
+    const was = this.headWas[i];
+    this.headWas[i] = c.h;
+    let d = was === undefined ? 0 : c.h - was;
+    d -= Math.round(d / TAU) * TAU;
+    // (a heading that jumps, a car put back on the road, is no turn)
+    const om = Math.abs(d) > 1.2 ? 0 : d / DT;
+    const y = (this.yaw[i] ?? 0) * 0.4 + om * 0.6;
+    this.yaw[i] = y;
+    return y;
+  }
+
   /** How far back a car's gun barrel on `side` is kicked just now, 1 to 0. */
   gunKick(c: Car, side: number): number {
     const g = this.gunShots.get(c.index);
@@ -1020,14 +1055,8 @@ export class Effects {
         const fy = hot ? rand(-1, 1) : roll() < 0.5 ? -1 : 1;
         const x = c.x + cs * L * fx - sn * W * fy;
         const y = c.y + sn * L * fx + cs * W * fy;
-        this.flame(
-          x,
-          y,
-          c.z + (hot ? rand(0, 4) : 0),
-          hot ? rand(5, 8) : 3,
-          c.vx * 0.5,
-          c.vy * 0.5,
-        );
+        const [vx, vy] = this.port(c, x, y, 0.5);
+        this.flame(x, y, c.z + (hot ? rand(0, 4) : 0), hot ? rand(5, 8) : 3, vx, vy);
       }
       if (hot) {
         if (roll() < 0.5 * q) this.plume(c.x, c.y, c.z + 6, rand(3, 5));
@@ -1044,13 +1073,16 @@ export class Effects {
       const side = roll() < 0.5 ? -1 : 1;
       const end = roll() < 0.5 ? -0.7 : 0.7;
       const a = rand(0, TAU);
+      const px = c.x + cs * L * end - sn * W * side;
+      const py = c.y + sn * L * end + cs * W * side;
+      const [vx, vy] = this.port(c, px, py, 0.3);
       this.emit(
         'pip',
-        c.x + cs * L * end - sn * W * side,
-        c.y + sn * L * end + cs * W * side,
+        px,
+        py,
         0.5,
-        c.vx * 0.3 + Math.cos(a) * 18,
-        c.vy * 0.3 + Math.sin(a) * 18,
+        vx + Math.cos(a) * 18,
+        vy + Math.sin(a) * 18,
         rand(20, 45),
         rand(0.3, 0.6),
         roll() < 0.3 ? 1 : 0.5,
@@ -2410,6 +2442,7 @@ export class Effects {
     w.cars.forEach((c, i) => {
       const cs = Math.cos(c.h);
       const sn = Math.sin(c.h);
+      const om = this.turning(c, i);
       // the car draws on the world: its back wheels lay a line each wherever it slides, and all
       // the way over soft ground (grass, dirt, sand, snow), so a chase can be read off the ground
       // after it has gone by. Up on a deck or in the air there is no ground under it to mark.
@@ -2450,12 +2483,59 @@ export class Effects {
           last[o] = mx;
           last[o + 1] = my;
           // and what the wheel digs out flies off behind it, wide in a slide
-          if (c.offroad && roll() < (c.sliding ? 0.9 : Math.min(0.6, Math.abs(c.vf) / 260)))
-            this.spray(mx, my, spray, c.vx, c.vy, c.sliding ? 46 : 22);
+          if (c.offroad && roll() < (c.sliding ? 0.9 : Math.min(0.6, Math.abs(c.vf) / 260))) {
+            const [vx, vy] = this.port(c, mx, my);
+            this.spray(mx, my, spray, vx, vy, c.sliding ? 46 : 22);
+          }
         }
         last[4] = 1;
       } else last[4] = 0;
-      if (!wet && c.sliding && roll() < 0.3) this.puff(c.x - cs * 9, c.y - sn * 9, 1, 'smoke');
+      // tyre smoke off a slide, off both back wheels at the speed each is going; a car spun
+      // round (by a hit, a hard drift) pours it out, flung round it, with sparks off the rims
+      const spun = Math.min(1, Math.max(0, (Math.abs(om) - 2) / 5));
+      if (!wet && down && (c.sliding || spun > 0) && this.near(c.x, c.y, 260)) {
+        for (const sgn of [-1, 1]) {
+          if (roll() > (0.15 + 0.6 * spun) * this.quality) continue;
+          const bx = c.x - cs * 8 * c.size - sn * 5 * sgn * c.size;
+          const by = c.y - sn * 8 * c.size + cs * 5 * sgn * c.size;
+          const [vx, vy] = this.port(c, bx, by, 0.5);
+          if (spun > 0) {
+            // a thick, pale cloud a spin can be told by: off the ground's own colour, made pale
+            const [r, g, b] = c.offroad ? this.ground.tone(bx, by) : PALE_SMOKE;
+            const rgb =
+              (Math.min(255, Math.round(r * 0.5 + 128)) << 16) |
+              (Math.min(255, Math.round(g * 0.5 + 128)) << 8) |
+              Math.min(255, Math.round(b * 0.5 + 128));
+            this.emit(
+              'smoke',
+              bx + rand(-1, 1),
+              by + rand(-1, 1),
+              1,
+              vx + rand(-8, 8),
+              vy + rand(-8, 8),
+              rand(4, 12),
+              rand(0.7, 1.3) + spun * 0.6,
+              (2.5 + 3 * spun) * c.size,
+              rgb,
+            );
+          } else this.puff(bx, by, 1, c.offroad ? 'dust' : 'smoke', vx, vy);
+          if (!c.offroad && roll() < 0.5 * spun) {
+            const [sx, sy] = this.port(c, bx, by, 0.7);
+            this.emit(
+              'spark',
+              bx,
+              by,
+              1,
+              sx + rand(-15, 15),
+              sy + rand(-15, 15),
+              rand(20, 60),
+              rand(0.25, 0.5),
+              1,
+              roll() < 0.5 ? 0xfff6c0 : 0xffb03a,
+            );
+          }
+        }
+      }
       if (!wet && c.offroad && Math.abs(c.vf) > 50 && roll() < 0.25)
         this.puff(c.x - cs * 9, c.y - sn * 9, 1, 'dust');
       if (!c.buried && !c.haunt && !((c.sunk ?? 0) > 0) && (c.wrecked || c.hp < 45)) {
@@ -2469,7 +2549,8 @@ export class Effects {
           const burning = c.wrecked || c.hp < 20;
           this.plume(ex, ey, c.z + 6, burning ? rand(4, 6) : rand(2.5, 4), burning ? SOOT : HAZE);
           if (burning) {
-            this.flame(ex, ey, c.z + 5, rand(3, 5.5), c.vx * 0.5, c.vy * 0.5);
+            const [fx, fy] = this.port(c, ex, ey, 0.5);
+            this.flame(ex, ey, c.z + 5, rand(3, 5.5), fx, fy);
             if (roll() < 0.25) this.ember(ex, ey, c.z + 7);
           }
         }
