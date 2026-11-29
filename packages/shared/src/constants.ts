@@ -66,7 +66,7 @@ export const DRIFT = {
   from: 70,
   out: 50,
   /** How hard the tail steps out as it starts, rad a second. */
-  flick: 1.1,
+  flick: 0.7,
   /** How fast grip takes the slide back, 1/s (lower: more sideways). */
   hold: 5.5,
   /** How much of the speed a slide scrubs off a held drift keeps. */

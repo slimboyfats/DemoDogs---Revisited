@@ -34,7 +34,7 @@ describe('drifting', () => {
 
   it('held to its first stage and let go, a drift pays a burst of speed', () => {
     const { w, c } = fast();
-    const held = run(w, 75, ctl({ steer: 1, brake: true }));
+    const held = run(w, 40, ctl({ steer: 1, brake: true }));
     expect(c.drift).toBe(1);
     expect(c.charge).toBeGreaterThanOrEqual(DRIFT.stage[0]);
     expect(held).toEqual([{ t: 'drift', car: c.index, stage: 1, go: false }]);
@@ -48,7 +48,7 @@ describe('drifting', () => {
     // and the burst is speed it would not have had
     run(w, 40, ctl({}));
     const { w: w2, c: plain } = fast();
-    run(w2, 75, ctl({ steer: 1 }));
+    run(w2, 40, ctl({ steer: 1 }));
     run(w2, 41, ctl({}));
     expect(c.vf).toBeGreaterThan(plain.vf + 8);
   });
@@ -110,6 +110,37 @@ describe('drifting', () => {
     for (let i = 0; i < 120 && Math.atan2(b.vy, b.vx) < Math.PI / 2; i++)
       w2.step(ctl({ steer: 1, boost: true }));
     expect(b.x - bx).toBeGreaterThan((c.x - x0) * 1.3);
+  });
+
+  it('a slide comes round to where the driver points and no further, and is straight at once', () => {
+    // the stick of a phone: the wheel is turned by how far the nose is off where the stick points
+    const aim = Math.PI / 2;
+    const stick = (h: number, brake: boolean) =>
+      ctl({ steer: Math.max(-1, Math.min(1, (aim - h) * 2.4)), brake });
+    const { w, c } = fast();
+    let past = 0;
+    for (let i = 0; i < 80; i++) {
+      w.step(stick(c.h, true));
+      past = Math.max(past, c.h - aim);
+    }
+    expect(c.drift).toBe(1);
+    expect(c.charge).toBeGreaterThanOrEqual(DRIFT.stage[0]);
+    // let go: the burst, and within half a second the car goes dead straight the way it points
+    w.step(stick(c.h, false));
+    expect(c.surge).toBeGreaterThan(0);
+    for (let i = 0; i < 30; i++) {
+      w.step(stick(c.h, false));
+      past = Math.max(past, c.h - aim);
+    }
+    expect(past).toBeLessThan(0.05);
+    expect(Math.abs(c.h - aim)).toBeLessThan(0.03);
+    expect(Math.abs(Math.atan2(c.vy, c.vx) - aim)).toBeLessThan(0.03);
+    // and with the wheel straight a held slide does not turn at all
+    const { w: w2, c: b } = fast();
+    run(w2, 12, ctl({ steer: 1, brake: true }));
+    const h = b.h;
+    run(w2, 30, ctl({ steer: 0, brake: true }));
+    expect(Math.abs(b.h - h)).toBeLessThan(0.12);
   });
 
   it('rivals drift too, on a track with bends for it', () => {

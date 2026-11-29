@@ -504,7 +504,7 @@ export function driftBend(w: World, c: Car, out: Controls, tx: number, ty: numbe
     // the slide is steered by where the car is going, not where its nose is
     const dv = angDiff(Math.atan2(ty - c.y, tx - c.x), Math.atan2(c.vy, c.vx));
     const want = (dv * 2.2 * c.drift * v) / (cornerPull(w, c) * w.tuning.driftGrip);
-    out.steer = c.drift * clamp((want - 0.55) / 0.45, -1, 1);
+    out.steer = c.drift * clamp(want, 0, 1);
     out.throttle = 1;
     out.brake = true;
     out.boost = false;

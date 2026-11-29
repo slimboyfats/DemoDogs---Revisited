@@ -335,8 +335,14 @@ export function drive(w: World, c: Car, ctl: Controls): void {
   // what the tyres can pull the car sideways with, px a second squared: at speed it is less than
   // the wheels ask for, and the car runs wide of where its nose points
   // (a comet runs as if on rails: it goes faster than any tyre could turn)
+  // (nor does a burst out of a drift or off a tile outrun them: it would leave the car loose
+  // just as it is being straightened)
   const pull =
-    T.cornerGrip * (0.4 + 0.6 * S.grip) * hold * (1 - 0.45 * harsh) * (c.tricks.dash ? 4 : 1);
+    T.cornerGrip *
+    (0.4 + 0.6 * S.grip) *
+    hold *
+    (1 - 0.45 * harsh) *
+    (c.tricks.dash ? 4 : c.surge > 0 ? Math.max(1, c.surgeK) : 1);
   let turn =
     ctl.steer *
     3.0 *
@@ -345,8 +351,10 @@ export function drive(w: World, c: Car, ctl: Controls): void {
     Math.sign(vf || 1) *
     (c.handbrake ? 1.4 : 1) *
     (0.45 + 0.55 * hold);
-  // into the bend the steering tightens the slide, against it it lets the car run straighter
-  const into = drifting ? clamp(0.55 + 0.45 * ctl.steer * c.drift, 0.1, 1) : 0;
+  // the slide turns as far as the wheel asks and no further: wheel straight (or a stick that
+  // points where the nose already does) and it stops turning, so it never comes round past where
+  // its driver wants to go
+  const into = drifting ? clamp(ctl.steer * c.drift, 0, 1) : 0;
   if (drifting)
     turn = (c.drift * into * pull * T.driftGrip) / Math.max(Math.hypot(c.vx, c.vy), DRIFT.out);
   else {
@@ -440,7 +448,7 @@ export function drive(w: World, c: Car, ctl: Controls): void {
       vf += (v0 - Math.hypot(vf, vl)) * DRIFT.keep;
       const was = c.charge;
       if (Math.abs(vl) > 12)
-        c.charge = Math.min(DRIFT.stage[1], c.charge + DT * (0.35 + 0.65 * into));
+        c.charge = Math.min(DRIFT.stage[1], c.charge + DT * (0.45 + 0.75 * into));
       for (let i = 0; i < 2; i++)
         if (was < DRIFT.stage[i]! && c.charge >= DRIFT.stage[i]!)
           w.emit({ t: 'drift', car: c.index, stage: i + 1, go: false });
