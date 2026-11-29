@@ -390,6 +390,16 @@
             }
           ],
           "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.lava-lobber",
+              "lane": 1.42,
+              "rot": -1.5708
+            }
+          ],
+          "weight": 1.2
         }
       ]
     },

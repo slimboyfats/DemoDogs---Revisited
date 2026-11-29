@@ -46,6 +46,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 /** Open the test range with time stopped and the panel hidden. */
 const range = async (query = '') => {
   await page.goto(`${base}?dev&car=mutt${query}`);
+  await page.waitForFunction(() => window.__dd?.session?.world, null, { timeout: 180000 });
   await page.waitForTimeout(3000);
   await page.evaluate(() => {
     const dd = window.__dd;
@@ -105,6 +106,7 @@ const range = async (query = '') => {
       for (const s of w.statics) if (s.index >= dd.first) s.down = true;
       w.shots.length = 0;
       w.gags.saws.length = w.gags.traps.length = w.gags.gloves.length = 0;
+      w.gags.bubbles.length = w.gags.hammers.length = 0;
       for (let i = w.spills.length - 1; i >= 0; i--) if (!w.spills[i].fixed) w.spills.splice(i, 1);
     };
     dd.first = w.statics.length;
@@ -306,6 +308,106 @@ const scenes = {
       await roll(14, IDLE);
       await shot('pounce-pad-sprung');
       await roll(90, IDLE);
+    },
+  },
+  'snow-mortar': {
+    caption: 'SNOW MORTAR (cold tracks): lobs a snowball that leaves a sheet of ice',
+    stage: () => {
+      const dd = window.__dd;
+      dd.stand('snow-mortar', -95, -10);
+      dd.put(0, -30, 46, -0.5);
+    },
+    play: async () => {
+      await until(() => window.__dd.session.world.shots.length > 0);
+      await roll(50, IDLE);
+      await shot('snow-in-the-air');
+      await until(() => window.__dd.session.world.shots.length === 0);
+      await roll(10, IDLE);
+      await shot('snow-lands');
+      await roll(50, IDLE);
+    },
+  },
+  'lava-lobber': {
+    caption: 'LAVA LOBBER (hot tracks): lobs lava. The pool burns whoever drives in',
+    stage: () => {
+      const dd = window.__dd;
+      dd.stand('lava-lobber', -95, -10);
+      dd.put(0, -30, 46, -0.5);
+    },
+    play: async () => {
+      await until(() => window.__dd.session.world.shots.length > 0);
+      await roll(50, IDLE);
+      await shot('lava-in-the-air');
+      await until(() => window.__dd.session.world.shots.length === 0);
+      await roll(10, IDLE);
+      await shot('lava-lands');
+      // a rival drives through it
+      await page.evaluate(() => {
+        const dd = window.__dd;
+        const p = dd.session.world.spills.at(-1);
+        dd.put(1, p.x - dd.home.x - 60, p.y - dd.home.y, 0, 70);
+      });
+      await roll(40, IDLE);
+      await shot('lava-burns');
+      await roll(40, IDLE);
+    },
+  },
+  'wrecking-ball': {
+    caption: 'WRECKING BALL: swings across the road on a beat. Time your run under it',
+    stage: () => {
+      const dd = window.__dd;
+      dd.stand('swing-gantry', 0, 0, Math.PI / 2);
+      dd.stand('gantry-leg', 0, -67);
+      dd.stand('gantry-leg', 0, 67);
+      dd.put(0, -40, 40, 0);
+    },
+    play: async () => {
+      await roll(240, IDLE);
+      await shot('wrecking-ball-swings');
+      // a rival waits under it, in its way
+      await page.evaluate(() => window.__dd.put(1, 2, 0, 0));
+      await until(() => Math.abs(window.__dd.session.world.cars[1].vy) > 60, 240);
+      await roll(3, IDLE);
+      await shot('wrecking-ball-hits');
+      await roll(60, IDLE);
+    },
+  },
+  'bubble-wand': {
+    caption: 'BUBBLE WAND: the car it catches floats off the road until it pops',
+    stage: () => {
+      const dd = window.__dd;
+      dd.put(0, -60, 0, 0);
+      dd.put(1, 0, 2, 0, 50);
+      dd.arm(0, 'bubble-wand');
+    },
+    play: async () => {
+      await roll(4, IDLE);
+      await roll(2, FIRE);
+      await roll(14, IDLE);
+      await shot('bubble-wand');
+      await until(() => window.__dd.session.world.gags.bubbles.some((b) => b.car >= 0), 120);
+      await roll(36, IDLE);
+      await shot('bubble-wand-caught');
+      await roll(80, IDLE);
+    },
+  },
+  squeaker: {
+    caption: 'SQUEAKER: a giant squeaky hammer comes down on the car ahead. BONK',
+    stage: () => {
+      const dd = window.__dd;
+      dd.put(0, -60, 0, 0);
+      dd.put(1, 0, 2, 0, 60);
+      dd.arm(0, 'squeaker');
+    },
+    play: async () => {
+      await roll(4, IDLE);
+      await roll(2, FIRE);
+      await roll(16, IDLE);
+      await shot('squeaker-up');
+      await until(() => window.__dd.session.world.gags.hammers.length === 0, 120);
+      await roll(2, IDLE);
+      await shot('squeaker-bonk');
+      await roll(60, IDLE);
     },
   },
 };

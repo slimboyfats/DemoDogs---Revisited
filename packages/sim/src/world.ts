@@ -73,6 +73,7 @@ import { newArsenal, updateArsenal, type Arsenal } from './arsenal';
 import { newWild, type Wild } from './wild';
 import { newGags, type Gags } from './gags';
 import { updateCannons, updateLaunch, type Shot } from './cannons';
+import { updateSwings } from './swings';
 import { newArms, updateArms, type Arms } from './arms';
 import { FLAT_RELIEF, buildRelief, type Relief } from './relief';
 import { leapPieces } from './leaps';
@@ -780,6 +781,7 @@ export class World {
     updateProps(this);
     updatePresses(this);
     updateCannons(this);
+    updateSwings(this);
     updatePickups(this);
     if (this.gates.length) updateGates(this);
     updateDefence(this);
@@ -884,6 +886,8 @@ export class World {
     const G = this.gags;
     H.num(G.gloves.length).num(G.traps.length).num(this.shots.length);
     for (const s of G.saws) H.num(s.x).num(s.y);
+    for (const b of G.bubbles) H.num(b.x).num(b.y).num(b.car);
+    H.num(G.hammers.length);
     let down = 0;
     for (const s of this.statics) if (s.down) down++;
     H.num(down);

@@ -8,7 +8,7 @@ import { carGap, thingGap } from './shapes';
 import type { World } from './world';
 
 /**
- * Four more arms, fired and stepped through `arsenal.ts`; every number is the manifest's.
+ * Six more arms, fired and stepped through `arsenal.ts`; every number is the manifest's.
  *
  * - `scatter`: a fan of shot out of the nose. Close to, it is a hammer blow that throws a car
  *   aside; at the end of its reach it stings.
@@ -18,6 +18,10 @@ import type { World } from './world';
  *   the road and off its wheels.
  * - `spring`: a sprung trap left behind the car. The next car over it is thrown high into the
  *   air, turning over as it goes.
+ * - `bubble`: a great soap bubble blown ahead. The car it closes round is lifted off the road
+ *   and floats, slowing, for `stall` seconds, then drops as it pops.
+ * - `hammer`: a giant squeaky hammer raised over the nearest car ahead, which follows it and
+ *   comes down `fuse` seconds later: the car is squashed to a stop and its engine stalls.
  */
 
 /** A saw blade on its way over the ground. */
@@ -57,17 +61,53 @@ export interface Trap {
   def: WeaponManifest;
 }
 
+/** A bubble afloat; with a car in it once `car` is not -1. */
+export interface Bubble {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Seconds left: of its flight, or of holding the car in it. */
+  t: number;
+  age: number;
+  owner: number;
+  car: number;
+  def: WeaponManifest;
+}
+
+/** A hammer raised over car `on` (or over a spot on the road, `on` -1), `t` seconds ago. */
+export interface Hammer {
+  owner: number;
+  on: number;
+  x: number;
+  y: number;
+  t: number;
+  def: WeaponManifest;
+}
+
 export interface Gags {
   saws: Saw[];
   gloves: Glove[];
   traps: Trap[];
+  bubbles: Bubble[];
+  hammers: Hammer[];
 }
 
 export function newGags(): Gags {
-  return { saws: [], gloves: [], traps: [] };
+  return { saws: [], gloves: [], traps: [], bubbles: [], hammers: [] };
 }
 
-const KINDS = new Set<WeaponManifest['kind']>(['scatter', 'saw', 'punch', 'spring']);
+const KINDS = new Set<WeaponManifest['kind']>([
+  'scatter',
+  'saw',
+  'punch',
+  'spring',
+  'bubble',
+  'hammer',
+]);
+
+/** How high a bubble lifts the car in it, art px. */
+export const BUBBLE_HIGH = 14;
 
 export function isGag(kind: WeaponManifest['kind'] | undefined): boolean {
   return kind !== undefined && KINDS.has(kind);
@@ -101,6 +141,10 @@ export function gagWants(w: World, c: Car): boolean {
       return ahead(d.range ?? 200, 0.25) !== null;
     case 'punch':
       return ahead((d.reach ?? 44) + 26, 0.3) !== null;
+    case 'bubble':
+      return ahead((d.range ?? 200) * 0.8, 0.2) !== null;
+    case 'hammer':
+      return ahead(d.range ?? 130, 0.6) !== null;
     default:
       // a trap: for whoever is on this car's tail
       return prey(w, c.index, c.x, c.y, c.deck, d.range ?? 90, c.h + Math.PI, 0.4) !== null;
@@ -141,6 +185,37 @@ export function fireGag(w: World, c: Car, d: WeaponManifest, at?: [number, numbe
         g.hit.length = 0;
       } else G.gloves.push({ car: c.index, t: 0, def: d, hit: [] });
       w.emit({ t: 'punch', car: c.index, on: -1, x: c.x + cs * nose, y: c.y + sn * nose });
+      break;
+    }
+    case 'bubble': {
+      const r = d.radius ?? 10;
+      const v = (d.speed ?? 150) + Math.max(0, c.vf) * 0.6;
+      const x = c.x + cs * (nose + r);
+      const y = c.y + sn * (nose + r);
+      G.bubbles.push({
+        x,
+        y,
+        vx: cs * v,
+        vy: sn * v,
+        t: d.life ?? 3,
+        age: 0,
+        owner: c.index,
+        car: -1,
+        def: d,
+      });
+      if (G.bubbles.length > 8) G.bubbles.shift();
+      w.emit({ t: 'bubble', what: 'blow', car: c.index, x, y });
+      break;
+    }
+    case 'hammer': {
+      // (over the nearest car ahead; on the range, over the spot tapped or a car on it)
+      const o = at
+        ? prey(w, c.index, at[0], at[1], c.deck, 16)
+        : prey(w, c.index, c.x, c.y, c.deck, d.range ?? 130, c.h, 0.6);
+      const far = (d.range ?? 130) * 0.45;
+      const [x, y] = o ? [o.x, o.y] : (at ?? [c.x + cs * far, c.y + sn * far]);
+      G.hammers.push({ owner: c.index, on: o ? o.index : -1, x, y, t: 0, def: d });
+      w.emit({ t: 'hammer', what: 'up', car: c.index, on: o ? o.index : -1, x, y });
       break;
     }
     default: {
@@ -415,8 +490,111 @@ function updateTraps(w: World): void {
   }
 }
 
+// ---------------------------------------------------------------- the bubble
+
+function updateBubbles(w: World): void {
+  const G = w.gags;
+  for (let i = G.bubbles.length - 1; i >= 0; i--) {
+    const b = G.bubbles[i]!;
+    const d = b.def;
+    const r = d.radius ?? 10;
+    b.t -= DT;
+    b.age += DT;
+    const o = w.cars[b.owner] ?? null;
+    if (b.car >= 0) {
+      // a car in it: lifted off the road, all its way bled out of it, turning slowly
+      const c = w.cars[b.car]!;
+      if (b.t <= 0 || c.wrecked) {
+        G.bubbles.splice(i, 1);
+        w.emit({ t: 'bubble', what: 'pop', car: c.index, x: c.x, y: c.y });
+        continue;
+      }
+      const f = Math.exp(-2.2 * DT);
+      c.vx *= f;
+      c.vy *= f;
+      c.vf *= f;
+      c.z = Math.min(c.deck + BUBBLE_HIGH, Math.max(c.z, c.deck) + 30 * DT);
+      c.vz = 0;
+      c.spin = 0.8;
+      b.x = c.x;
+      b.y = c.y;
+      continue;
+    }
+    const [nx, ny] = w.keepInside(b.x + b.vx * DT, b.y + b.vy * DT, r);
+    const gone = b.t <= 0 || nx !== b.x + b.vx * DT || ny !== b.y + b.vy * DT;
+    b.x = nx;
+    b.y = ny;
+    // (it slows as it goes, as a bubble does)
+    b.vx *= Math.exp(-0.5 * DT);
+    b.vy *= Math.exp(-0.5 * DT);
+    const st = wall(w, b.x, b.y, 0, r * 0.7);
+    if (gone || st) {
+      G.bubbles.splice(i, 1);
+      w.emit({ t: 'bubble', what: 'pop', car: -1, x: b.x, y: b.y });
+      continue;
+    }
+    for (const c of w.cars) {
+      if (c.wrecked || c.deck > 4 || c.z - c.deck > 12) continue;
+      if (c.index === b.owner && b.age < 0.6) continue;
+      if (G.bubbles.some((k) => k.car === c.index)) continue;
+      if (Math.abs(c.x - b.x) > 40 || carGap(c, b.x, b.y) > r) continue;
+      b.car = c.index;
+      b.t = (d.stall ?? 1.6) * held(w, c);
+      c.vx = c.vx * 0.6 + b.vx * 0.2;
+      c.vy = c.vy * 0.6 + b.vy * 0.2;
+      damage(w, c, d.damage ?? 6, o && o !== c ? o : null, b.x, b.y);
+      w.emit({ t: 'bubble', what: 'catch', car: c.index, x: c.x, y: c.y });
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the hammer
+
+function updateHammers(w: World): void {
+  const G = w.gags;
+  for (let i = G.hammers.length - 1; i >= 0; i--) {
+    const h = G.hammers[i]!;
+    const d = h.def;
+    h.t += DT;
+    const on = h.on >= 0 ? w.cars[h.on]! : null;
+    // it follows the car it is over until it comes down
+    if (on && !on.wrecked) {
+      h.x = on.x;
+      h.y = on.y;
+    }
+    if (h.t < (d.fuse ?? 0.55)) continue;
+    G.hammers.splice(i, 1);
+    const o = w.cars[h.owner] ?? null;
+    const r = d.radius ?? 12;
+    for (const c of w.cars) {
+      if (c.wrecked || c.deck > 4 || c.z - c.deck > 14) continue;
+      if (Math.abs(c.x - h.x) > 40 || carGap(c, h.x, h.y) > r) continue;
+      const hold = held(w, c);
+      const f = 1 - 0.88 * hold;
+      c.vx *= f;
+      c.vy *= f;
+      c.vf *= f;
+      c.vz = Math.min(c.vz, 0);
+      c.z = c.deck;
+      c.stall = Math.max(c.stall ?? 0, (d.stall ?? 1) * hold);
+      damage(w, c, d.damage ?? 14, o && o !== c ? o : null, h.x, h.y);
+    }
+    for (const b of w.bots)
+      if (b.alive && Math.hypot(b.x - h.x, b.y - h.y) < r + 4) squash(w, b, o, 0, 0);
+    for (const p of w.props) {
+      if (!p.alive || p.flying || Math.abs(p.x - h.x) > 30 || thingGap(p, h.x, h.y) > r) continue;
+      if (p.def.breaksAt !== undefined) breakProp(w, p, o);
+      else if (p.def.explodesAt !== undefined) light(p, h.owner, 0.2);
+    }
+    w.emit({ t: 'hammer', what: 'bonk', car: h.owner, on: h.on, x: h.x, y: h.y });
+  }
+}
+
 export function updateGags(w: World): void {
   updateSaws(w);
   updateGloves(w);
   updateTraps(w);
+  updateBubbles(w);
+  updateHammers(w);
 }

@@ -284,6 +284,15 @@ export type SimEvent =
   | { t: 'punch'; car: number; on: number; x: number; y: number }
   /** A sprung trap was set at (x, y); or it went off under car `car` and threw it. */
   | { t: 'spring'; what: 'set' | 'sprung' | 'gone'; car: number; x: number; y: number }
+  /** The ball on a gantry (world.statics[prop]) swung into car `car` at (x, y). */
+  | { t: 'swing'; prop: number; car: number; x: number; y: number }
+  /**
+   * Car `car` blew a bubble; or (`catch`) a bubble closed round car `car`; or (`pop`) one burst
+   * at (x, y), with car `car` in it (-1 for none).
+   */
+  | { t: 'bubble'; what: 'blow' | 'catch' | 'pop'; car: number; x: number; y: number }
+  /** Car `car` raised a squeaky hammer over car `on` (`up`), or it came down at (x, y). */
+  | { t: 'hammer'; what: 'up' | 'bonk'; car: number; on: number; x: number; y: number }
   /** A scrapped driver's ghost car got up from its wreck (`on`), or went away again. */
   | { t: 'haunt'; car: number; on: boolean }
   /** A ghost car shoved running car `car` at (x, y); nobody is hurt. */

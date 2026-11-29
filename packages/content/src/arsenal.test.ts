@@ -8,8 +8,8 @@ const C = loadContent();
 const TEN = [...C.weapon.values()].filter((d) => isArsenal(d.kind));
 
 describe('the odd arms', () => {
-  it('are twenty kinds, all in the arms crate', () => {
-    expect(new Set(TEN.map((d) => d.kind)).size).toBe(20);
+  it('are twenty-two kinds, all in the arms crate', () => {
+    expect(new Set(TEN.map((d) => d.kind)).size).toBe(22);
     const crate = C.pickup.get('pickup.arms')!.weapons!;
     for (const d of TEN) expect(crate).toContain(d.id);
   });
@@ -67,6 +67,7 @@ describe('the odd arms', () => {
       // (a fan of shot is gone the moment it is fired: it leaves only its event)
       if (d.kind !== 'scatter') expect(n, d.id).toBeGreaterThan(0);
       if (d.kind === 'spring') expect(w.gags.traps[0]).toMatchObject({ x, y: y + 80 });
+      if (d.kind === 'hammer') expect(w.gags.hammers[0]).toMatchObject({ x, y: y + 80 });
       if (d.kind === 'sentry') expect(K.sentries[0]).toMatchObject({ x, y: y + 80 });
       if (d.kind === 'barrage') {
         const ys = K.strikes.map((s) => s.y);

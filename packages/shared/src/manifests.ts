@@ -668,6 +668,10 @@ export const WeaponSchema = z.strictObject({
     'saw',
     'punch',
     'spring',
+    // (gags.ts too: a bubble that holds the car it closes round `stall` seconds in the air;
+    // a hammer raised over the car ahead that comes down `fuse` seconds later)
+    'bubble',
+    'hammer',
   ]),
   /** Label on the fire button. */
   label: z.string().min(1).max(8),

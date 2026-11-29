@@ -1,0 +1,18 @@
+{
+  "id": "prop.lava-bomb",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Lava bomb",
+    "description": "A gob of lava with a black crust, still glowing through the cracks. A car that runs into it bursts it.",
+    "since": "core@0.15.0"
+  },
+  "body": "loose",
+  "radius": 3.8,
+  "hit": {
+    "radius": 3.8,
+    "top": 7
+  },
+  "mass": 0.8,
+  "hardness": 0.2,
+  "breaksAt": 60
+}

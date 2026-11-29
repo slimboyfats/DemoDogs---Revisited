@@ -2126,6 +2126,9 @@ export class Effects {
         case 'saw':
         case 'punch':
         case 'spring':
+        case 'swing':
+        case 'bubble':
+        case 'hammer':
           gagEvent(this, w, e, S);
           break;
         case 'guard':

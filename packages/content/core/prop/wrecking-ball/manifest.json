@@ -1,0 +1,17 @@
+{
+  "id": "prop.wrecking-ball",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Wrecking ball",
+    "description": "A great black iron ball with a ring on top. Very heavy: a car shoves it only a little.",
+    "since": "core@0.15.0"
+  },
+  "body": "loose",
+  "radius": 7,
+  "hit": {
+    "radius": 7,
+    "top": 14
+  },
+  "mass": 8,
+  "hardness": 1
+}

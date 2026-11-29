@@ -252,6 +252,28 @@ export const LaunchSchema = z.strictObject({
 });
 export type LaunchManifest = z.infer<typeof LaunchSchema>;
 
+/**
+ * A ball that swings on a gantry over the road (sim/swings.ts): the prop is the gantry's beam,
+ * lying across the road the way it is turned, and from its middle a ball swings from side to
+ * side, `reach` art px each way, once there and back every `period` seconds. It hangs `low`
+ * art px over the road at the bottom of its swing and rises `rise` more at each end. A car it
+ * meets is knocked the way it swings at `shove` art px a second and takes `hurt`. `ball` is the
+ * prop it is drawn as (the client's), `high` the height of the hook it hangs from. When the
+ * gantry comes down the ball stops.
+ */
+export const SwingSchema = z.strictObject({
+  period: z.number().positive(),
+  reach: z.number().positive(),
+  low: z.number().min(0).default(3),
+  rise: z.number().min(0).default(10),
+  high: z.number().positive(),
+  radius: z.number().positive(),
+  hurt: z.number().min(0).default(10),
+  shove: z.number().min(0).default(260),
+  ball: z.string().regex(/^prop\.[a-z0-9-]+$/, 'a prop.* id'),
+});
+export type SwingManifest = z.infer<typeof SwingSchema>;
+
 /** The fields a prop may carry to be a track piece. Spread into PropSchema. */
 export const pieceFields = {
   pad: PadSchema.optional(),
@@ -260,6 +282,7 @@ export const pieceFields = {
   gate: GateSchema.optional(),
   cannon: CannonSchema.optional(),
   shoots: LaunchSchema.optional(),
+  swing: SwingSchema.optional(),
   /**
    * A signal: a lamp that shows the beat of the nearest thing on a beat within `reach` art px (a
    * gate with a `period`, a vent, a takeoff that pumps), so a driver can read it from far off. Looks only: the client

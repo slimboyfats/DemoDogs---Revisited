@@ -516,13 +516,31 @@
       ]
     },
     "road": {
-      "n": [1, 1],
+      "n": [1, 2],
       "of": [
         {
           "items": [
             {
               "prop": "prop.big-shot",
               "lane": 0.42
+            }
+          ],
+          "weight": 1
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.swing-gantry",
+              "lane": 0,
+              "rot": 1.5708
+            },
+            {
+              "prop": "prop.gantry-leg",
+              "lane": 1.2
+            },
+            {
+              "prop": "prop.gantry-leg",
+              "lane": -1.2
             }
           ],
           "weight": 1

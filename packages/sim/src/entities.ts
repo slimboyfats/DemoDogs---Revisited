@@ -318,6 +318,8 @@ export interface StaticProp {
   rot: number;
   /** Per-prop phase for swaying. */
   seed: number;
+  /** A gantry with a swinging ball: when it last struck each car, by car index. */
+  struck?: number[];
 }
 
 /** Props cars can shove, launch, break or blow up. */
