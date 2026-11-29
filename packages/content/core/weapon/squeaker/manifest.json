@@ -1,0 +1,19 @@
+{
+  "id": "weapon.squeaker",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Squeaker",
+    "description": "Raises a giant squeaky hammer over the nearest car ahead. It follows that car, then comes down with a BONK: the car is squashed to a stop and its engine stalls for a moment.",
+    "since": "core@0.15.0"
+  },
+  "kind": "hammer",
+  "label": "BONK",
+  "ammo": 2,
+  "power": 0.4,
+  "cooldown": 1,
+  "range": 140,
+  "radius": 13,
+  "fuse": 0.55,
+  "stall": 1,
+  "damage": 14
+}

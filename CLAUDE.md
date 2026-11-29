@@ -34,6 +34,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm tracks [out-dir] [venue ...] [--map] [--at=0,0.5]`        | every venue's whole map as the game draws it, and race frames at points round the road (`captures/tracks/`)   |
 | `pnpm audio [out-dir] [--video] [--only=scene]`, `?tape=40`     | tapes the game's sound in step with its ticks: a WAV and spectrogram a scene, an mp4 (`captures/audio/`)      |
 | `pnpm tricks [out-dir] [--frames] [--only=scene]`               | the ten tricks out of the Bag of Tricks crate, each staged on the range (`captures/tricks/`)                  |
+| `pnpm toys [out-dir] [--frames] [--only=scene]`                 | the guns, the Big Shot, the wrecking ball and the joke weapons, each staged on the range (`captures/toys/`)   |
 | `pnpm ghost [out-dir] [venue] [--frames]`, `?ghost=1`           | a derby where the player is scrapped and drives on as a ghost car, by touch (`captures/ghost/`)               |
 | `pnpm pack [out-dir] [venue] [--frames]`                        | a race of eight with what keeps it close set off in it: Runt Ray, Bloodhound, Sniffers (`captures/pack/`)     |
 | `pnpm ui [out-dir] [--portrait]`                                | the menus, settings sheet, pause menu, race HUD and results at 844×390, or upright (`captures/ui/`)           |
@@ -134,6 +135,19 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   `Car.tricks`): they come out of one crate, `pickup.bag-of-tricks`, which rolls its `kits` by their own odds, so a
   new trick is a pickup folder and a line in that list, not a line in every venue. The client's side is
   render/tricks-fx.ts (one `trick` SimEvent: on, off, use).
+- **Guns by the road fire by themselves** (sim/cannons.ts): a prop with a `cannon` lobs a shot at a place on the
+  road every `period` seconds, where and when worked out from the clock and the prop's own number (`gunAim`),
+  so a driver who watches one learns its beat. A shot is a `Shot` in `w.shots` for its
+  `flight`, drawn by the client as a ring on the ground and a ball over it (render/gags-fx.ts, the `cannon`
+  event), so it can be seen coming; where it lands it throws and hurts cars (`prop.cannon`) or lays a pool of its
+  `spill` (`prop.muck-chucker`). A prop that `shoots` (`prop.big-shot`, a solid tube on the road) takes a car
+  driven in at its tail and fires it out of the mouth. A gun's `spill` can be any material: ice
+  (`prop.snow-mortar`, Frostbite Quarry), lava (`prop.lava-lobber`, the hot venues). A prop with a `swing`
+  (`prop.swing-gantry`, sim/swings.ts) is a beam over the road between two `prop.gantry-leg`s with a ball swinging
+  across under it, where it is from the clock alone (`ballAt`); the client draws the ball and its chain. They come
+  from a venue's `life`: `hazards` are stood at the roadside like sights but clear of the start, `road` puts a piece
+  on a clear straight whose flight stays on the road. The joke weapons (kinds `scatter`, `saw`, `punch`, `spring`,
+  `bubble`, `hammer`) are sim/gags.ts, which the arsenal hands to.
 - **What keeps a race a pack is in one place** (sim/catchup.ts, sim/hunt.ts): a race's field is the mode's `field`
   (8), a crate's odds lean by the car's place or by how far off the front it is (`place`), rivals are banded to the
   humans by degrees (`band` in the racer AI), and the items do the rest: the Runt Ray on every other car, the

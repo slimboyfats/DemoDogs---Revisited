@@ -184,6 +184,61 @@ export class LifeFx {
         }
         return;
       }
+      if (e.kind === 'launch') {
+        // shot out of a cannon: flame and a bank of white smoke out of its mouth, and the car
+        // goes off trailing fire
+        this.flying.add(c.index);
+        const s = w.statics[e.prop]!;
+        const cs = Math.cos(s.rot);
+        const sn = Math.sin(s.rot);
+        const mx = e.x + cs * 18;
+        const my = e.y + sn * 18;
+        for (let i = 0; i < 16; i++)
+          fx.flame(
+            mx + cs * i * 1.5,
+            my + sn * i * 1.5,
+            6 + i * 0.5,
+            6,
+            cs * 120,
+            sn * 120,
+            rand(20, 70),
+          );
+        for (let i = 0; i < 14; i++)
+          fx.plume(
+            mx + cs * rand(0, 26) + rand(-8, 8),
+            my + sn * rand(0, 26) + rand(-8, 8),
+            rand(2, 12),
+            rand(6, 9),
+            0xe6e2da,
+            rand(14, 44),
+          );
+        for (let i = 0; i < 40; i++) {
+          const a = s.rot + rand(-0.6, 0.6);
+          const sp = rand(60, 260);
+          fx.emit(
+            'spark',
+            mx,
+            my,
+            8,
+            Math.cos(a) * sp,
+            Math.sin(a) * sp,
+            rand(10, 120),
+            rand(0.3, 0.7),
+            1.2,
+            pick(i % 2 ? RED : AMBER),
+          );
+        }
+        fx.flashes.push({ x: mx, y: my, r: 60, life: 0.3, max: 0.3, rgb: 0xffd870 });
+        if (v > 0) {
+          S.boom(v);
+          S.whistle(0.9, v * 0.6);
+        }
+        if (mine) {
+          fx.text(e.x, e.y - 8, 'BIG SHOT!', '#ffd24a', true);
+          fx.shake = Math.max(fx.shake, 9);
+        } else if (v > 0.3) fx.shake = Math.max(fx.shake, 4);
+        return;
+      }
       if (e.kind === 'vent') {
         // thrown up by a geyser: the car goes up in a burst of water
         this.flying.add(c.index);

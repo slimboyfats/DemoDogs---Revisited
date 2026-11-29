@@ -54,6 +54,8 @@ describe('content validate', () => {
       'frost',
       // a pit is a hole: there is nothing to draw but the ground
       'pit',
+      // a fan of shot is streaks of light
+      'scatter',
     ]);
     const shown = [...C.weapon.values()].filter((w) => !bare.has(w.kind)).map((w) => w.id);
     // pickups that bolt something onto the car draw it

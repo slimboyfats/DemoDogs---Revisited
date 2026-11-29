@@ -1,0 +1,283 @@
+{
+  "id": "prop.cannon",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Cannon",
+    "description": "An iron cannon on a wooden carriage at the roadside. Every few seconds it lobs a ball over the road: the spot is ringed in red while the ball is in the air, and a car under it when it lands is thrown.",
+    "since": "core@0.14.0"
+  },
+  "body": "static",
+  "radius": 10,
+  "hit": {
+    "parts": [
+      {
+        "x": 0,
+        "y": 0,
+        "halfLength": 15,
+        "halfWidth": 9,
+        "round": 0.5,
+        "z": [0, 2]
+      },
+      {
+        "x": -4,
+        "y": 0,
+        "halfLength": 9,
+        "halfWidth": 8.5,
+        "round": 2,
+        "z": [2, 6]
+      },
+      {
+        "x": -6.9,
+        "y": 0.2,
+        "rot": 1.96,
+        "halfLength": 5.5,
+        "halfWidth": 4,
+        "round": 4,
+        "z": [6, 7]
+      },
+      {
+        "x": -2,
+        "y": -7.2,
+        "rot": 0,
+        "halfLength": 5.8,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [6, 7]
+      },
+      {
+        "x": -2,
+        "y": 7.3,
+        "rot": 0,
+        "halfLength": 5.8,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [6, 9]
+      },
+      {
+        "x": -6.1,
+        "y": 0.2,
+        "rot": 1.18,
+        "halfLength": 6.7,
+        "halfWidth": 4.7,
+        "round": 4.7,
+        "z": [7, 9]
+      },
+      {
+        "x": -3.5,
+        "y": -1.6,
+        "rot": 0.39,
+        "halfLength": 6.8,
+        "halfWidth": 1.8,
+        "round": 1.8,
+        "z": [7, 9]
+      },
+      {
+        "x": -2,
+        "y": -7.2,
+        "rot": 3.01,
+        "halfLength": 6.2,
+        "halfWidth": 1.4,
+        "round": 1.4,
+        "z": [7, 9]
+      },
+      {
+        "x": -5.1,
+        "y": 0.5,
+        "rot": 1.31,
+        "halfLength": 8.1,
+        "halfWidth": 5.3,
+        "round": 5.3,
+        "z": [9, 10]
+      },
+      {
+        "x": 1.3,
+        "y": -0.2,
+        "rot": 1.05,
+        "halfLength": 4.2,
+        "halfWidth": 3.2,
+        "round": 3.2,
+        "z": [9, 10]
+      },
+      {
+        "x": -2,
+        "y": -6.7,
+        "rot": 2.88,
+        "halfLength": 4.5,
+        "halfWidth": 1.3,
+        "round": 1.3,
+        "z": [9, 10]
+      },
+      {
+        "x": 0.3,
+        "y": 7.3,
+        "radius": 1.5,
+        "z": [9, 10]
+      },
+      {
+        "x": -3.7,
+        "y": -0.2,
+        "rot": 0.79,
+        "halfLength": 7.7,
+        "halfWidth": 5.7,
+        "round": 5.7,
+        "z": [10, 11]
+      },
+      {
+        "x": 4.3,
+        "y": -0.2,
+        "rot": 1.05,
+        "halfLength": 4.2,
+        "halfWidth": 3.2,
+        "round": 3.2,
+        "z": [10, 11]
+      },
+      {
+        "x": -2.1,
+        "y": -0.1,
+        "rot": 1.7,
+        "halfLength": 9,
+        "halfWidth": 1.3,
+        "round": 1.3,
+        "z": [10, 11]
+      },
+      {
+        "x": -2.2,
+        "y": -0.1,
+        "rot": 1.44,
+        "halfLength": 8.8,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [10, 11]
+      },
+      {
+        "x": 1.8,
+        "y": 0,
+        "halfLength": 12.3,
+        "halfWidth": 5,
+        "round": 2,
+        "z": [11, 14]
+      },
+      {
+        "x": 4,
+        "y": -0.1,
+        "rot": 3.01,
+        "halfLength": 11.4,
+        "halfWidth": 3.2,
+        "round": 3.2,
+        "z": [14, 16]
+      },
+      {
+        "x": 8.8,
+        "y": 3.1,
+        "rot": 3.01,
+        "halfLength": 5.5,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [14, 16]
+      },
+      {
+        "x": 3.3,
+        "y": 1.7,
+        "rot": 0.26,
+        "halfLength": 11.3,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [14, 16]
+      },
+      {
+        "x": 8.2,
+        "y": -0.2,
+        "rot": 0.13,
+        "halfLength": 7.5,
+        "halfWidth": 4,
+        "round": 4,
+        "z": [16, 17]
+      },
+      {
+        "x": 12.3,
+        "y": -4.2,
+        "rot": 0,
+        "halfLength": 2,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [16, 17]
+      },
+      {
+        "x": 10.4,
+        "y": 0.2,
+        "rot": 1.31,
+        "halfLength": 5.3,
+        "halfWidth": 3.8,
+        "round": 3.8,
+        "z": [17, 18]
+      },
+      {
+        "x": 5.8,
+        "y": 0,
+        "rot": 1.57,
+        "halfLength": 2.7,
+        "halfWidth": 1.4,
+        "round": 1.4,
+        "z": [17, 18]
+      },
+      {
+        "x": 13.4,
+        "y": -4,
+        "rot": 1.05,
+        "halfLength": 1.4,
+        "halfWidth": 0.6,
+        "round": 0.6,
+        "z": [17, 18]
+      },
+      {
+        "x": 11.1,
+        "y": 0.1,
+        "rot": 0.79,
+        "halfLength": 4.5,
+        "halfWidth": 3,
+        "round": 3,
+        "z": [18, 19]
+      },
+      {
+        "x": 12.3,
+        "y": -3.7,
+        "rot": 0,
+        "halfLength": 2,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [18, 19]
+      },
+      {
+        "x": 12.4,
+        "y": 0.2,
+        "rot": 1.44,
+        "halfLength": 4.4,
+        "halfWidth": 1.4,
+        "round": 1.4,
+        "z": [19, 20]
+      },
+      {
+        "x": 11.7,
+        "y": -0.6,
+        "rot": 2.88,
+        "halfLength": 2.5,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [19, 20]
+      }
+    ]
+  },
+  "hardness": 0.6,
+  "made": "material.steel",
+  "integrity": 60,
+  "cannon": {
+    "period": 4.5,
+    "flight": 1.5,
+    "throw": [50, 110],
+    "radius": 17,
+    "hurt": 9,
+    "shove": 150,
+    "shot": "prop.cannonball",
+    "muzzle": [14, 16]
+  }
+}

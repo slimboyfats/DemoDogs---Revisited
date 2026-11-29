@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "meta": {
     "name": "Arms crate",
-    "description": "A weapon: rockets, a Sniffer seeker or a Litter cluster, mines, oil, smoke, tacks, glue, or one of the heavy arms (flame, hose, rail, ball, fire shell, bomb, sticky bomb, lightning, suction orb), or one of ten odder ones (throwing stick, skipping bomb, hook and line, barrage, digger, turret, fleas, cutting ray, swap bolt, fire trail) Or one of six wild ones: whirlwind, flail, a bone from the sky, a split in the ground, a cold snap, a pit dug behind the car.",
+    "description": "A weapon: rockets, a Sniffer seeker or a Litter cluster, mines, oil, smoke, tacks, glue, or one of the heavy arms (flame, hose, rail, ball, fire shell, bomb, sticky bomb, lightning, suction orb), or one of ten odder ones (throwing stick, skipping bomb, hook and line, barrage, digger, turret, fleas, cutting ray, swap bolt, fire trail) Or one of six wild ones: whirlwind, flail, a bone from the sky, a split in the ground, a cold snap, a pit dug behind the car. Or one of four more: a fan of shot, a bouncing saw blade, a boxing glove on a spring, a sprung trap, a soap bubble that lifts a car off the road, a giant squeaky hammer.",
     "since": "core@0.1.0"
   },
   "kind": "arms",
@@ -42,7 +42,13 @@
     "weapon.big-bone",
     "weapon.dig",
     "weapon.cold-nose",
-    "weapon.pit-stop"
+    "weapon.pit-stop",
+    "weapon.scatter-bark",
+    "weapon.buzz-cut",
+    "weapon.big-paw",
+    "weapon.pounce-pad",
+    "weapon.bubble-wand",
+    "weapon.squeaker"
   ],
   "lead": 0.7,
   "trail": 1.4

@@ -1,0 +1,20 @@
+{
+  "id": "weapon.buzz-cut",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Buzz Cut",
+    "description": "A saw blade sent skating over the ground in a shower of sparks. It glances off walls and comes back, six times over, and cuts and spins every car it crosses: its owner too, once it has been round.",
+    "since": "core@0.14.0"
+  },
+  "kind": "saw",
+  "label": "SAW",
+  "ammo": 2,
+  "power": 0.4,
+  "cooldown": 0.8,
+  "speed": 250,
+  "life": 6,
+  "count": 6,
+  "radius": 5,
+  "damage": 14,
+  "range": 200
+}

@@ -1,0 +1,19 @@
+{
+  "id": "weapon.scatter-bark",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Scatter Bark",
+    "description": "A fan of shot out of the nose. Up close it is a hammer blow that throws a car aside and smashes what is in the way; at the end of its reach it only stings.",
+    "since": "core@0.14.0"
+  },
+  "kind": "scatter",
+  "label": "SCATTER",
+  "ammo": 3,
+  "power": 0.6,
+  "cooldown": 0.9,
+  "range": 105,
+  "spread": 0.42,
+  "count": 11,
+  "damage": 44,
+  "push": 210
+}

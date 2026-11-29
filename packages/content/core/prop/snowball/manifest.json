@@ -1,0 +1,18 @@
+{
+  "id": "prop.snowball",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Snowball",
+    "description": "A great packed snowball. A car that runs into it bursts it into powder.",
+    "since": "core@0.15.0"
+  },
+  "body": "loose",
+  "radius": 3.8,
+  "hit": {
+    "radius": 3.8,
+    "top": 7
+  },
+  "mass": 0.4,
+  "hardness": 0.1,
+  "breaksAt": 60
+}

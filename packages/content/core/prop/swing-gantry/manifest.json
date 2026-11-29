@@ -1,0 +1,25 @@
+{
+  "id": "prop.swing-gantry",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Wrecking ball gantry",
+    "description": "A yellow steel beam high over the road with a great black wrecking ball hung from its middle, swinging from kerb to kerb. Time the run under it, or be knocked off the road.",
+    "since": "core@0.15.0"
+  },
+  "body": "static",
+  "radius": 6,
+  "solid": false,
+  "made": "material.steel",
+  "integrity": 80,
+  "swing": {
+    "period": 3.2,
+    "reach": 46,
+    "low": 2,
+    "rise": 11,
+    "high": 22,
+    "radius": 8,
+    "hurt": 10,
+    "shove": 270,
+    "ball": "prop.wrecking-ball"
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "id": "prop.snow-mortar",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Snow mortar",
+    "description": "A stubby blue mortar on a sled, packed with snow. Every few seconds it lobs a great snowball over the road, which bursts into a sheet of ice where it lands.",
+    "since": "core@0.15.0"
+  },
+  "body": "static",
+  "radius": 8,
+  "hit": {
+    "parts": [
+      {
+        "x": -3.1,
+        "y": 0,
+        "rot": 1.44,
+        "halfLength": 7.5,
+        "halfWidth": 1.8,
+        "round": 1.8,
+        "z": [0, 3]
+      },
+      {
+        "x": 0,
+        "y": -5.2,
+        "rot": 0,
+        "halfLength": 10.5,
+        "halfWidth": 1.3,
+        "round": 1.3,
+        "z": [0, 3]
+      },
+      {
+        "x": 0,
+        "y": 5.3,
+        "rot": 0,
+        "halfLength": 10.5,
+        "halfWidth": 1.3,
+        "round": 1.3,
+        "z": [0, 3]
+      },
+      {
+        "x": -3.2,
+        "y": 0,
+        "radius": 4.8,
+        "z": [3, 5]
+      },
+      {
+        "x": -2.3,
+        "y": 0,
+        "radius": 4.9,
+        "z": [5, 6]
+      },
+      {
+        "x": -1.7,
+        "y": 0,
+        "radius": 5,
+        "z": [6, 7]
+      },
+      {
+        "x": -0.7,
+        "y": 0,
+        "radius": 5.5,
+        "z": [7, 9]
+      },
+      {
+        "x": 0.6,
+        "y": 0,
+        "radius": 5.8,
+        "z": [9, 11]
+      },
+      {
+        "x": 2.2,
+        "y": 0,
+        "radius": 6.4,
+        "z": [11, 14]
+      },
+      {
+        "x": 3.6,
+        "y": 0,
+        "radius": 6.6,
+        "z": [14, 16]
+      }
+    ]
+  },
+  "hardness": 0.5,
+  "made": "material.steel",
+  "integrity": 50,
+  "cannon": {
+    "period": 6,
+    "flight": 1.6,
+    "throw": [50, 110],
+    "radius": 15,
+    "hurt": 0,
+    "shove": 90,
+    "spill": "material.ice",
+    "pool": 17,
+    "shot": "prop.snowball",
+    "muzzle": [6, 13]
+  }
+}

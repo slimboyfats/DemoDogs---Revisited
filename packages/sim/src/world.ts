@@ -71,6 +71,9 @@ import { stallControls, updatePulses, type Pulse } from './shock';
 import { updateHowls, type Howl } from './howl';
 import { newArsenal, updateArsenal, type Arsenal } from './arsenal';
 import { newWild, type Wild } from './wild';
+import { newGags, type Gags } from './gags';
+import { updateCannons, updateLaunch, type Shot } from './cannons';
+import { updateSwings } from './swings';
 import { newArms, updateArms, type Arms } from './arms';
 import { FLAT_RELIEF, buildRelief, type Relief } from './relief';
 import { leapPieces } from './leaps';
@@ -267,6 +270,10 @@ export class World {
   readonly arsenal: Arsenal = newArsenal();
   /** Twisters, flails, bones on their way down and cracks running through the ground. */
   readonly wild: Wild = newWild();
+  /** Saw blades, gloves on springs and sprung traps. */
+  readonly gags: Gags = newGags();
+  /** What the guns that fire by themselves have in the air (cannons.ts). */
+  readonly shots: Shot[] = [];
   /** World modifiers at work (see modifiers.ts), and the numbers they set for the other rules. */
   readonly mods: Mod[] = [];
   /** The share of their grip cars keep (rain). */
@@ -737,6 +744,7 @@ export class World {
       }
       updateMovers(this, c);
       updatePads(this, c);
+      updateLaunch(this, c);
       updateRide(this, c);
       updateRescue(this, c);
       updateScald(this, c);
@@ -772,6 +780,8 @@ export class World {
     if (this.critters.length) updateCritters(this);
     updateProps(this);
     updatePresses(this);
+    updateCannons(this);
+    updateSwings(this);
     updatePickups(this);
     if (this.gates.length) updateGates(this);
     updateDefence(this);
@@ -873,6 +883,11 @@ export class World {
     H.num(W.flails.length).num(W.bones.length).num(W.cracks.length);
     for (const t of W.twisters) H.num(t.x).num(t.y);
     for (const h of W.holes) H.num(h.x).num(h.y).num(h.t);
+    const G = this.gags;
+    H.num(G.gloves.length).num(G.traps.length).num(this.shots.length);
+    for (const s of G.saws) H.num(s.x).num(s.y);
+    for (const b of G.bubbles) H.num(b.x).num(b.y).num(b.car);
+    H.num(G.hammers.length);
     let down = 0;
     for (const s of this.statics) if (s.down) down++;
     H.num(down);

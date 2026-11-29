@@ -1,0 +1,20 @@
+{
+  "id": "weapon.bubble-wand",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Bubble Wand",
+    "description": "Blows a great soap bubble up the road. The car it closes round is lifted off its wheels and floats, all its speed bleeding away, until the bubble pops and drops it.",
+    "since": "core@0.15.0"
+  },
+  "kind": "bubble",
+  "label": "BUBBLE",
+  "ammo": 3,
+  "power": 0.3,
+  "cooldown": 0.7,
+  "speed": 150,
+  "life": 3,
+  "radius": 11,
+  "stall": 1.6,
+  "damage": 6,
+  "range": 200
+}
