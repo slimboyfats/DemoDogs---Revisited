@@ -6,6 +6,7 @@ import { HAZE, SOOT } from './pixel/particles';
 import type { StackSink } from './stacks';
 import type { Sound } from '../audio/sound';
 import { queueWild, wildLights, wildTick } from './wild-fx';
+import { gagLights, gagTick, queueGags } from './gags-fx';
 
 /**
  * How the ten odd arms look and sound: the stick's whirr, the hook's line, the marks where shells
@@ -205,6 +206,7 @@ export function arsenalEvent(fx: Effects, w: World, e: Mine, S: Sound): boolean 
 /** Each tick: what is in flight, on a line, under the ground or burning. */
 export function arsenalTick(fx: Effects, w: World, S: Sound): void {
   wildTick(fx, w, S);
+  gagTick(fx, w, S);
   const K = w.arsenal;
   const q = fx.quality;
   const now = w.time;
@@ -407,6 +409,7 @@ function shellHeight(t: number): number {
 /** The ones drawn as stacks: stick, bomb, hook, shells, the digger's hump and the turrets. */
 export function queueArsenal(R: StackSink, art: Art, w: World): void {
   queueWild(R, art, w);
+  queueGags(R, art, w);
   const K = w.arsenal;
   for (const s of K.sticks)
     if (R.visible(s.x, s.y, 8, 12)) {
@@ -460,6 +463,7 @@ export function arsenalLights(
   w: World,
 ): void {
   wildLights(L, w);
+  gagLights(L, w);
   const K = w.arsenal;
   for (const b of K.beams) {
     L.add(b.tx, b.ty, 30, 0.9, 0xff3020);

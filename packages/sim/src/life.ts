@@ -48,6 +48,9 @@ const CLEAR = 150;
 const OVAL_LANE = 24;
 /** How many crossings of a race may be of things that do not give way. */
 const MAX_HEAVY = 2;
+/** How much straight, clear road a thing laid on the road has before it and after it, art px. */
+const BEFORE = 50;
+const AFTER = 380;
 
 const between = (rng: Rng, [a, b]: readonly [number, number]): number => a + rng.next() * (b - a);
 const whole = (rng: Rng, [a, b]: readonly [number, number]): number =>
@@ -373,7 +376,6 @@ export function dress(
       w.flyby.push(fly);
     }
   }
-  if (!L.sights) return;
   const T = w.track;
   const O = w.oval;
   const half = w.road / 2;
@@ -393,60 +395,121 @@ export function dress(
   const lapPx = N * step;
   const used: [number, number][] = [];
   const stood: [number, number, number][] = [];
-  const want = whole(rng, L.sights.n);
-  for (let n = 0, tries = 0; n < want && tries < want * 25; tries++) {
-    const S = weighted(rng, L.sights.of);
-    const i0 = rng.int(N);
-    const side = T ? (rng.next() < 0.5 ? -1 : 1) : 1;
-    // (not on top of another on the same side)
-    if (
-      used.some(([j, s]) => {
-        const d = Math.abs(j - i0) * step;
-        return Math.min(d, lapPx - d) < (s === side ? 110 : 40);
-      })
-    )
-      continue;
-    const lay: [string, number, number, number][] = [];
-    let first = true;
+  // sets of things at the roadside: the sights, then what does something to the race
+  for (const pool of [L.sights, L.hazards]) {
+    if (!pool) continue;
+    const want = whole(rng, pool.n);
+    for (let n = 0, tries = 0; n < want && tries < want * 25; tries++) {
+      const S = weighted(rng, pool.of);
+      const i0 = rng.int(N);
+      const side = T ? (rng.next() < 0.5 ? -1 : 1) : 1;
+      // (nothing that fires on the road does so where the field lines up)
+      if (pool === L.hazards && T && (i0 < N * AFTER_START || i0 > N * BEFORE_START)) continue;
+      // (not on top of another on the same side)
+      if (
+        used.some(([j, s]) => {
+          const d = Math.abs(j - i0) * step;
+          return Math.min(d, lapPx - d) < (s === side ? 110 : 40);
+        })
+      )
+        continue;
+      const lay: [string, number, number, number][] = [];
+      let first = true;
+      let ok = true;
+      for (const it of S.items) {
+        const def = w.content.prop.get(it.prop);
+        if (!def) continue;
+        for (let r = 0; r < it.n && ok; r++) {
+          const i = (i0 + Math.round((it.ahead + r * it.gap) / step) + N * 4) % N;
+          const [sx, sy, a] = spot(i);
+          for (let k = 0; k < it.row; k++) {
+            const across = (k - (it.row - 1) / 2) * it.step;
+            // (beside a road a lane is half the road's width from its middle; in a derby it is
+            // so far in from the wall)
+            const o = T ? (it.lane * half + across) * side : it.lane * OVAL_LANE + across;
+            const x = sx - Math.sin(a) * o;
+            const y = sy + Math.cos(a) * o;
+            const rot = a + it.rot + (T ? (side < 0 ? Math.PI : 0) : Math.PI);
+            const stands = def.body === 'static' && !def.critter;
+            const good =
+              x > 20 &&
+              y > 20 &&
+              x < w.w - 20 &&
+              y < w.h - 20 &&
+              !(T && w.deckH && w.deckH[i]! > 0) &&
+              can(it.prop, x, y) &&
+              (!stands ||
+                ((!T || !w.grid || w.grid.at(x, y) > half + (def.solid ? def.radius * 0.7 : 2)) &&
+                  w.free(x, y, def.solid ? def.radius * 0.85 : 1) &&
+                  stood.every(([px, py, pr]) => Math.hypot(px - x, py - y) > pr + def.radius)));
+            if (good) lay.push([it.prop, x, y, rot]);
+            else if (first) ok = false;
+            first = false;
+          }
+        }
+      }
+      if (!ok || !lay.length) continue;
+      for (const [id, x, y, rot] of lay) {
+        add(id, x, y, rot);
+        stood.push([x, y, w.content.prop.get(id)!.radius]);
+      }
+      used.push([i0, side]);
+      n++;
+    }
+  }
+  // and what is laid on the road itself: on a long straight with nothing else on it, to one
+  // side so that there is room to pass
+  if (!L.road || !T || !w.grid) return;
+  const lift = w.venue.track?.raised?.length ? liftsOf(T, w.venue.track.raised) : null;
+  const px = (d: number): number => Math.max(1, Math.round(d / T.step));
+  const taken: number[] = [];
+  const wantRoad = whole(rng, L.road.n);
+  for (let n = 0, tries = 0; n < wantRoad && tries < wantRoad * 40; tries++) {
+    const S = weighted(rng, L.road.of);
+    const i = rng.int(N);
+    const side = rng.next() < 0.5 ? -1 : 1;
+    if (taken.some((j) => Math.min(Math.abs(j - i), N - Math.abs(j - i)) * step < 700)) continue;
     let ok = true;
+    for (let k = -px(BEFORE); k <= px(AFTER) && ok; k += 2) {
+      const j = i + k;
+      // (clear of the start, both ways round)
+      if (j < N * AFTER_START || j >= N * BEFORE_START) ok = false;
+      else if (Math.abs(angDiff(T.a[j]!, T.a[i]!)) > (k < px(AFTER * 0.6) ? 0.2 : 0.45)) ok = false;
+      else if ((lift && lift[j]! > 0) || (w.deckH && w.deckH[j]! > 0)) ok = false;
+      else {
+        const x = T.x[j]!;
+        const y = T.y[j]!;
+        if (w.grid.nearest(x, y) >= 0 && Math.abs(w.grid.nearest(x, y) - j) > px(60)) ok = false;
+        for (const s of [...w.pads, ...w.mounds, ...w.gates, ...w.leaps])
+          if (Math.hypot(s.x - x, s.y - y) < half + s.def.radius + 10) ok = false;
+        for (const s of w.near(x, y, half))
+          if (s.def.solid && !s.down && w.grid.at(s.x, s.y) < half + 2) ok = false;
+        // (a file of animals may be flown over; a train may not)
+        for (const K of w.treks)
+          if ((K.heavy || k < px(60)) && offWay(K, x, y) < K.size + half * 0.6) ok = false;
+        if (pathAt(w, x, y) || w.relief?.slipAt(x, y)) ok = false;
+      }
+    }
+    if (!ok) continue;
+    const a = T.a[i]!;
+    const lay: [string, number, number, number][] = [];
     for (const it of S.items) {
       const def = w.content.prop.get(it.prop);
       if (!def) continue;
-      for (let r = 0; r < it.n && ok; r++) {
-        const i = (i0 + Math.round((it.ahead + r * it.gap) / step) + N * 4) % N;
-        const [sx, sy, a] = spot(i);
-        for (let k = 0; k < it.row; k++) {
-          const across = (k - (it.row - 1) / 2) * it.step;
-          // (beside a road a lane is half the road's width from its middle; in a derby it is
-          // so far in from the wall)
-          const o = T ? (it.lane * half + across) * side : it.lane * OVAL_LANE + across;
-          const x = sx - Math.sin(a) * o;
-          const y = sy + Math.cos(a) * o;
-          const rot = a + it.rot + (T ? (side < 0 ? Math.PI : 0) : Math.PI);
-          const stands = def.body === 'static' && !def.critter;
-          const good =
-            x > 20 &&
-            y > 20 &&
-            x < w.w - 20 &&
-            y < w.h - 20 &&
-            !(T && w.deckH && w.deckH[i]! > 0) &&
-            can(it.prop, x, y) &&
-            (!stands ||
-              ((!T || !w.grid || w.grid.at(x, y) > half + (def.solid ? def.radius * 0.7 : 2)) &&
-                w.free(x, y, def.solid ? def.radius * 0.85 : 1) &&
-                stood.every(([px, py, pr]) => Math.hypot(px - x, py - y) > pr + def.radius)));
-          if (good) lay.push([it.prop, x, y, rot]);
-          else if (first) ok = false;
-          first = false;
-        }
-      }
+      const j = i + Math.round(it.ahead / step);
+      const o = it.lane * half * side;
+      const x = T.x[j]! - Math.sin(T.a[j]!) * o;
+      const y = T.y[j]! + Math.cos(T.a[j]!) * o;
+      if (!can(it.prop, x, y) || !w.free(x, y, def.radius)) ok = false;
+      // (a cannon that fires cars must land them on the road: a second's flight, dead straight)
+      for (let d = 0; def.shoots && d <= def.shoots.speed * 1.1 && ok; d += 10)
+        if (w.grid.at(x + Math.cos(a + it.rot) * d, y + Math.sin(a + it.rot) * d) > half - 12)
+          ok = false;
+      lay.push([it.prop, x, y, a + it.rot]);
     }
     if (!ok || !lay.length) continue;
-    for (const [id, x, y, rot] of lay) {
-      add(id, x, y, rot);
-      stood.push([x, y, w.content.prop.get(id)!.radius]);
-    }
-    used.push([i0, side]);
+    for (const [id, x, y, rot] of lay) add(id, x, y, rot);
+    taken.push(i);
     n++;
   }
 }

@@ -5,6 +5,7 @@ import { batter, breakProp, damage, explode, ignite, light, shed, wet } from './
 import { inSmoke } from './drops';
 import type { World } from './world';
 import { carGap, thingGap } from './shapes';
+import { fireGag, gagWants, isGag, updateGags } from './gags';
 import { fireWild, isWild, updateWild, wildWants } from './wild';
 
 /**
@@ -207,7 +208,7 @@ const KINDS = new Set<WeaponManifest['kind']>([
 
 /** Is this one of the kinds this module fires? */
 export function isArsenal(kind: WeaponManifest['kind'] | undefined): boolean {
-  return kind !== undefined && (KINDS.has(kind) || isWild(kind));
+  return kind !== undefined && (KINDS.has(kind) || isWild(kind) || isGag(kind));
 }
 
 /** Things this far apart in height are on different levels and pass each other by. */
@@ -272,6 +273,7 @@ export function arsenalWants(w: World, c: Car): boolean {
   const d = c.weapon;
   if (!d || !isArsenal(d.kind) || c.fireCd > 0) return false;
   if (isWild(d.kind)) return wildWants(w, c);
+  if (isGag(d.kind)) return gagWants(w, c);
   const ahead = (dist: number, cone: number) => prey(w, c.index, c.x, c.y, c.deck, dist, c.h, cone);
   const R = d.range ?? 160;
   switch (d.kind) {
@@ -305,6 +307,7 @@ export function arsenalWants(w: World, c: Car): boolean {
 /** Fire one of these from car c. The caller has spent the round and set the cooldown. */
 export function fireArsenal(w: World, c: Car, d: WeaponManifest, at?: [number, number]): void {
   if (isWild(d.kind)) return fireWild(w, c, d, at);
+  if (isGag(d.kind)) return fireGag(w, c, d, at);
   const cs = Math.cos(c.h);
   const sn = Math.sin(c.h);
   const nose = (c.def.body.halfLength + 3) * c.size;
@@ -990,6 +993,7 @@ export function updateArsenal(w: World): void {
   updateBolts(w);
   updateTrails(w);
   updateWild(w);
+  updateGags(w);
 }
 
 /**

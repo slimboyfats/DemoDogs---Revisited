@@ -209,12 +209,57 @@ export type CritterManifest = z.infer<typeof CritterSchema>;
 /** A car (mass 1) knocks an animal lighter than this into the air; a heavier one stops the car. */
 export const FLUNG_BELOW = 0.6;
 
+/**
+ * A gun that fires by itself on a beat (sim/cannons.ts): every `period` seconds it throws a shot
+ * the way it is turned, in a high arc that takes `flight` seconds, to come down between the two
+ * `throw`s ahead of it (art px; beside a road it is aimed at the road instead, a different part
+ * of it each time). Where it will land is marked from the moment it is fired. Cars within
+ * `radius` of where it lands are thrown `shove` art px a second outward and up, and take `hurt`.
+ * With `spill` it bursts into a pool of that material (`pool` art px across) instead of a blast.
+ * `shot` is the prop drawn flying (the client's), `muzzle` where it leaves the gun (forward and
+ * up from the middle of its foot). A gun that is brought down fires no more.
+ */
+export const CannonSchema = z.strictObject({
+  period: z.number().positive(),
+  flight: z.number().positive().default(1.5),
+  throw: z.tuple([z.number().positive(), z.number().positive()]),
+  radius: z.number().positive().default(16),
+  hurt: z.number().min(0).default(8),
+  shove: z.number().min(0).default(150),
+  spill: z
+    .string()
+    .regex(/^material\.[a-z0-9-]+$/, 'a material.* id')
+    .optional(),
+  pool: z.number().positive().default(18),
+  shot: z.string().regex(/^prop\.[a-z0-9-]+$/, 'a prop.* id'),
+  muzzle: z.tuple([z.number(), z.number()]).default([8, 10]),
+});
+export type CannonManifest = z.infer<typeof CannonSchema>;
+
+/**
+ * A cannon a car drives into (sim/cannons.ts): a solid static prop that is a tube lying the way
+ * it is turned, `long` art px along it and `wide` across inside (its `hit` is the tube's two
+ * sides). A car on the ground that gets well inside it going its way faster than `min` is shot
+ * out of its mouth along the arrow at `speed` (art px a second, whatever it came in at) and up
+ * at `lift`, over whatever is on the road ahead.
+ */
+export const LaunchSchema = z.strictObject({
+  long: z.number().positive(),
+  wide: z.number().positive(),
+  speed: z.number().positive(),
+  lift: z.number().positive(),
+  min: z.number().min(0).default(40),
+});
+export type LaunchManifest = z.infer<typeof LaunchSchema>;
+
 /** The fields a prop may carry to be a track piece. Spread into PropSchema. */
 export const pieceFields = {
   pad: PadSchema.optional(),
   mound: MoundSchema.optional(),
   leap: LeapSchema.optional(),
   gate: GateSchema.optional(),
+  cannon: CannonSchema.optional(),
+  shoots: LaunchSchema.optional(),
   /**
    * A signal: a lamp that shows the beat of the nearest thing on a beat within `reach` art px (a
    * gate with a `period`, a vent, a takeoff that pumps), so a driver can read it from far off. Looks only: the client
@@ -420,13 +465,17 @@ export type TrekKit = z.infer<typeof TrekKit>;
  * between `n[0]` and `n[1]` of its kits, picked by `weight`, each put at a place of its own that
  * the road and the scenery leave free. `cross`: travellers over the road. `beside`: travellers
  * along it. `sights`: sets of things at the roadside, laid as the `along` rule lays them, on
- * either side. `sky`: what flies over. The race's seed decides, so every screen of an online
+ * either side. `hazards`: more such sets, of things that do something to the race (a gun that
+ * fires over the road). `road`: sets laid on the road itself, on a long straight with nothing
+ * else on it (a cannon to be shot out of). `sky`: what flies over. The race's seed decides, so every screen of an online
  * race draws the same.
  */
 export const LifeSchema = z.strictObject({
   cross: pool(TrekKit).optional(),
   beside: pool(TrekKit).optional(),
   sights: pool(z.strictObject({ items: z.array(AlongItem).min(1), weight })).optional(),
+  hazards: pool(z.strictObject({ items: z.array(AlongItem).min(1), weight })).optional(),
+  road: pool(z.strictObject({ items: z.array(AlongItem).min(1), weight })).optional(),
   sky: pool(FlybySchema.extend({ weight })).optional(),
 });
 export type Life = z.infer<typeof LifeSchema>;

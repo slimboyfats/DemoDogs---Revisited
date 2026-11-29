@@ -491,6 +491,57 @@
         }
       ]
     },
+    "hazards": {
+      "n": [1, 2],
+      "of": [
+        {
+          "items": [
+            {
+              "prop": "prop.muck-chucker",
+              "lane": 1.42,
+              "rot": -1.5708
+            }
+          ],
+          "weight": 4
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.muck-chucker",
+              "lane": 1.42,
+              "rot": -1.5708,
+              "n": 2,
+              "gap": 38
+            }
+          ],
+          "weight": 1.5
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.cannon",
+              "lane": 1.42,
+              "rot": -1.5708
+            }
+          ],
+          "weight": 1.2
+        }
+      ]
+    },
+    "road": {
+      "n": [1, 1],
+      "of": [
+        {
+          "items": [
+            {
+              "prop": "prop.big-shot",
+              "lane": 0.42
+            }
+          ],
+          "weight": 1
+        }
+      ]
+    },
     "sky": {
       "n": [2, 3],
       "of": [

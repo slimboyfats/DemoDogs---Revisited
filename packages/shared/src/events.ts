@@ -270,6 +270,20 @@ export type SimEvent =
   | { t: 'unpit'; car: number; x: number; y: number }
   /** A car went down a pit that closed over it: it is out, with no wreck left. */
   | { t: 'buried'; car: number; by: number }
+  /**
+   * A gun that fires by itself (world.statics[prop]) let fly: the shot leaves it now and comes
+   * down at (x, y) in `in` seconds. Or (`land`) its shot came down there, on `caught` cars.
+   */
+  | { t: 'cannon'; what: 'fire'; prop: number; x: number; y: number; in: number }
+  | { t: 'cannon'; what: 'land'; prop: number; x: number; y: number; caught: number; wet: boolean }
+  /** A car let fly a fan of shot `range` long and `spread` radians to each side of heading h. */
+  | { t: 'scatter'; car: number; x: number; y: number; h: number; range: number; spread: number }
+  /** A saw blade glanced off something at (x, y), or (`spent`) broke up there. */
+  | { t: 'saw'; what: 'bounce' | 'cut' | 'spent'; x: number; y: number }
+  /** A car's glove on a spring shot out; or it landed on car `on` at (x, y). */
+  | { t: 'punch'; car: number; on: number; x: number; y: number }
+  /** A sprung trap was set at (x, y); or it went off under car `car` and threw it. */
+  | { t: 'spring'; what: 'set' | 'sprung' | 'gone'; car: number; x: number; y: number }
   /** A scrapped driver's ghost car got up from its wreck (`on`), or went away again. */
   | { t: 'haunt'; car: number; on: boolean }
   /** A ghost car shoved running car `car` at (x, y); nobody is hurt. */
@@ -293,7 +307,7 @@ export type SimEvent =
    */
   | {
       t: 'pad';
-      kind: 'boost' | 'jump' | 'vent' | 'switch';
+      kind: 'boost' | 'jump' | 'vent' | 'switch' | 'launch';
       car: number;
       prop: number;
       x: number;

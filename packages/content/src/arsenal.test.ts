@@ -8,8 +8,8 @@ const C = loadContent();
 const TEN = [...C.weapon.values()].filter((d) => isArsenal(d.kind));
 
 describe('the odd arms', () => {
-  it('are sixteen kinds, all in the arms crate', () => {
-    expect(new Set(TEN.map((d) => d.kind)).size).toBe(16);
+  it('are twenty kinds, all in the arms crate', () => {
+    expect(new Set(TEN.map((d) => d.kind)).size).toBe(20);
     const crate = C.pickup.get('pickup.arms')!.weapons!;
     for (const d of TEN) expect(crate).toContain(d.id);
   });
@@ -22,7 +22,8 @@ describe('the odd arms', () => {
       // nobody near
       put(t, x - 300, y + 200, 0);
       expect(arsenalWants(w, me), `${d.id} idle`).toBe(false);
-      const behind = d.kind === 'sentry' || d.kind === 'trail' || d.kind === 'pit';
+      const behind =
+        d.kind === 'sentry' || d.kind === 'trail' || d.kind === 'pit' || d.kind === 'spring';
       if (d.kind === 'meteor') {
         // called down now and then, on any car left in a derby
         let asked = false;
@@ -61,8 +62,11 @@ describe('the odd arms', () => {
       const n =
         Object.values(K).reduce((a, l) => a + l.length, 0) +
         Object.values(w.wild).reduce((a, l) => a + l.length, 0) +
+        Object.values(w.gags).reduce((a, l) => a + l.length, 0) +
         w.spills.length;
-      expect(n, d.id).toBeGreaterThan(0);
+      // (a fan of shot is gone the moment it is fired: it leaves only its event)
+      if (d.kind !== 'scatter') expect(n, d.id).toBeGreaterThan(0);
+      if (d.kind === 'spring') expect(w.gags.traps[0]).toMatchObject({ x, y: y + 80 });
       if (d.kind === 'sentry') expect(K.sentries[0]).toMatchObject({ x, y: y + 80 });
       if (d.kind === 'barrage') {
         const ys = K.strikes.map((s) => s.y);
@@ -75,7 +79,9 @@ describe('the odd arms', () => {
       if (d.kind === 'flail') expect(flailAt(w, w.wild.flails[0]!)[1]).toBeLessThan(y);
       if (d.kind === 'swarm')
         expect(fleaAt(w, K.fleas[0]!)).toEqual([K.fleas[0]!.x, K.fleas[0]!.y]);
-      expect(run(1).find((e) => e.t === 'fire')).toMatchObject({ weapon: d.id });
+      const events = run(1);
+      expect(events.find((e) => e.t === 'fire')).toMatchObject({ weapon: d.id });
+      if (d.kind === 'scatter') expect(events.some((e) => e.t === 'scatter')).toBe(true);
     }
   });
 

@@ -1,0 +1,19 @@
+{
+  "id": "weapon.big-paw",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Big Paw",
+    "description": "A great red boxing glove on a spring that shoots out of the nose. The car it lands on is knocked a long way down the road and off its wheels.",
+    "since": "core@0.14.0"
+  },
+  "kind": "punch",
+  "label": "PUNCH",
+  "ammo": 3,
+  "power": 0.4,
+  "cooldown": 0.7,
+  "reach": 46,
+  "radius": 7,
+  "damage": 12,
+  "push": 330,
+  "lift": 120
+}

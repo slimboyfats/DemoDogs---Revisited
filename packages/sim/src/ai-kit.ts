@@ -243,6 +243,11 @@ export function thingsAhead(w: World, c: Car, reach: number, rivals = true): Thi
       if (k.owner !== c.index && seen(k.x, k.y, 8)) out.push({ x: k.x, y: k.y, r: 10, w: 1 });
     for (const k of w.arsenal.strikes)
       if (k.owner !== c.index && seen(k.x, k.y, 20)) out.push({ x: k.x, y: k.y, r: 20, w: 1.5 });
+    for (const k of w.gags.traps)
+      if (k.owner !== c.index && seen(k.x, k.y, 8)) out.push({ x: k.x, y: k.y, r: 9, w: 1.6 });
+    // (where a gun's shot is about to come down)
+    for (const k of w.shots)
+      if (k.t < 1.1 && seen(k.x, k.y, 16)) out.push({ x: k.x, y: k.y, r: 16, w: 1.5 });
     for (const k of w.critters) {
       if (k.gone) continue;
       // (something heavy under way is steered round where it will be in a moment)

@@ -58,6 +58,8 @@ export { light } from './damage';
 export * from './arcs';
 export * from './arsenal';
 export * from './wild';
+export * from './gags';
+export { gunAim, gunIn, gunsOf, launchersOf, updateCannons, type Shot } from './cannons';
 export { breached, riversOf, type River } from './river';
 export { inWater } from './docks';
 export * from './dmath';

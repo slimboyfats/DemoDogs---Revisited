@@ -1,0 +1,19 @@
+{
+  "id": "weapon.pounce-pad",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Pounce Pad",
+    "description": "A sprung trap left on the road behind the car. The next car over it is thrown high into the air, turning over as it goes, and comes down pointing who knows where.",
+    "since": "core@0.14.0"
+  },
+  "kind": "spring",
+  "label": "SPRING",
+  "ammo": 2,
+  "power": 0.3,
+  "cooldown": 0.6,
+  "radius": 9,
+  "life": 25,
+  "lift": 250,
+  "damage": 6,
+  "range": 90
+}

@@ -59,6 +59,7 @@ import { armsEvent, armsTick } from './arms-fx';
 import { arsenalEvent, arsenalTick } from './arsenal-fx';
 import { WeatherFx } from './weather-fx';
 import { wildEvent } from './wild-fx';
+import { gagEvent } from './gags-fx';
 
 const TAU = Math.PI * 2;
 /** The dents and wrecks have been run in on this visit (see the constructor). */
@@ -2119,6 +2120,13 @@ export class Effects {
         case 'unpit':
         case 'buried':
           wildEvent(this, w, e, S);
+          break;
+        case 'cannon':
+        case 'scatter':
+        case 'saw':
+        case 'punch':
+        case 'spring':
+          gagEvent(this, w, e, S);
           break;
         case 'guard':
           guardEvent(this, w, e, S);
