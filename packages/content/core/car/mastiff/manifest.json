@@ -39,18 +39,107 @@
     "parts": [
       {
         "x": 0,
-        "y": 0,
-        "halfLength": 12.5,
-        "halfWidth": 6,
+        "y": -0.2,
+        "rot": 0,
+        "halfLength": 13.8,
+        "halfWidth": 3.5,
+        "round": 3.5,
+        "z": [0, 4]
+      },
+      {
+        "x": 2.5,
+        "y": 4.4,
+        "rot": 0.13,
+        "halfLength": 3.7,
+        "halfWidth": 1.4,
+        "round": 1.4,
+        "z": [0, 4]
+      },
+      {
+        "x": 2.5,
+        "y": -5,
+        "rot": 3.01,
+        "halfLength": 3.3,
+        "halfWidth": 1,
         "round": 1,
         "z": [0, 4]
       },
       {
+        "x": 11.8,
+        "y": -4.7,
+        "radius": 1,
+        "z": [0, 4]
+      },
+      {
+        "x": 11.4,
+        "y": 0.8,
+        "rot": 1.44,
+        "halfLength": 5.2,
+        "halfWidth": 0.7,
+        "round": 0.7,
+        "z": [0, 4]
+      },
+      {
+        "x": -11.7,
+        "y": 3.8,
+        "radius": 0.6,
+        "z": [0, 4]
+      },
+      {
+        "x": -6.2,
+        "y": 5.8,
+        "radius": 0.5,
+        "z": [0, 4]
+      },
+      {
+        "x": -11.7,
+        "y": -5.7,
+        "radius": 0.5,
+        "z": [0, 4]
+      },
+      {
+        "x": -6.2,
+        "y": -5.7,
+        "radius": 0.5,
+        "z": [0, 4]
+      },
+      {
         "x": 0,
-        "y": 0,
-        "halfLength": 12,
-        "halfWidth": 6,
-        "round": 2,
+        "y": -0.2,
+        "rot": 0,
+        "halfLength": 13.5,
+        "halfWidth": 4.2,
+        "round": 4.2,
+        "z": [4, 5]
+      },
+      {
+        "x": 5,
+        "y": 4.8,
+        "rot": 0,
+        "halfLength": 6.8,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [4, 5]
+      },
+      {
+        "x": 7.3,
+        "y": -5.2,
+        "rot": 0,
+        "halfLength": 4.5,
+        "halfWidth": 1,
+        "round": 1,
+        "z": [4, 5]
+      },
+      {
+        "x": -11.2,
+        "y": -4.7,
+        "radius": 1,
+        "z": [4, 5]
+      },
+      {
+        "x": -11.2,
+        "y": 4.3,
+        "radius": 1,
         "z": [4, 5]
       },
       {

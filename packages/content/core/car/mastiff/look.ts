@@ -96,6 +96,8 @@ const look: LookModule = {
         const hr = Math.hypot(ay - 2.7, z - 0.9);
         if (x > -2 && x < 2.1 && hr < 0.4 + Math.max(0, x - 0.6) * 0.32)
           return x > 1.75 && hr < 0.55 ? 'under' : 'chrome';
+        // and a foot under each, down to the roof
+        if (z < 0.6 && Math.abs(x) < 0.45 && Math.abs(ay - 2.7) < 0.3) return 'chrome';
         const r = Math.hypot(x, y);
         if (z < 0.5) return r < 1.3 ? 'chrome' : null;
         return Math.hypot(r, (z - 0.5) * 0.65) < 1.1 ? 'light' : null;
