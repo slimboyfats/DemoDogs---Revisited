@@ -197,13 +197,14 @@ export class StackRenderer {
     const up = Math.round(z * this.zk);
     const res = s.res / this.zm;
     const rows = Math.max(1, Math.ceil((this.zk * thick) / res - 0.02));
+    const cut = this.cut;
     for (let k = 0; k < rows; k++) {
       const it = this.take();
       it.img = s.stale ? settle(s) : s.img;
-      it.cw = s.cw;
-      it.ch = s.ch;
-      it.u = sliceX(s, i);
-      it.v = sliceY(s, i);
+      it.cw = cut ? cut[2] - cut[0] : s.cw;
+      it.ch = cut ? cut[3] - cut[1] : s.ch;
+      it.u = sliceX(s, i) + (cut ? cut[0] : 0);
+      it.v = sliceY(s, i) + (cut ? cut[1] : 0);
       it.res = res;
       it.i = i;
       it.x = sx;
@@ -218,6 +219,15 @@ export class StackRenderer {
   }
 
   private lie: Lie | null = null;
+  private cut: readonly [number, number, number, number] | null = null;
+
+  /**
+   * Draw only this part of the slices that follow (texels x0, y0, x1, y1 of a slice), centred on
+   * the point they are queued at: a block cut out of a thing, to be moved on its own. Null: whole.
+   */
+  crop(cut: readonly [number, number, number, number] | null): void {
+    this.cut = cut;
+  }
 
   /** What follows lies tilted as one thing (see `Lie`); null puts it back. */
   tilt(lie: Lie | null): void {

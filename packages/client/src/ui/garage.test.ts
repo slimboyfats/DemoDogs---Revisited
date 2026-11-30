@@ -1,27 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { buildSteps, placed } from './garage';
+import { departures, pull } from './garage';
 
-describe('the robot on the menu stand', () => {
-  const steps = buildSteps(4, 9);
-
-  it('puts on the wheels, the body from the floor up, the bumpers, and the roof last', () => {
-    expect(steps.map((s) => s.kind)).toEqual([
-      ...Array(4).fill('wheel'),
-      ...Array(9).fill('band'),
-      'bumper',
-      'bumper',
-      'top',
-    ]);
-    const bands = steps.filter((s) => s.kind === 'band');
-    for (let i = 1; i < bands.length; i++)
-      expect(bands[i]!.from).toBeGreaterThan(bands[i - 1]!.from);
+describe('the car flying together on the menu stand', () => {
+  it('pulls a block in faster and faster, and has it home at the end of its flight', () => {
+    expect(pull(0.2, 0.1)).toBe(0);
+    const a = pull(0.2, 0.3);
+    const b = pull(0.2, 0.4);
+    const c = pull(0.2, 0.5);
+    expect(b - a).toBeGreaterThan(a);
+    expect(c - b).toBeGreaterThan(b - a);
+    expect(pull(0.2, 0.2 + 0.42)).toBe(1);
   });
 
-  it('has nothing up at the start, everything in place at the end, one after another between', () => {
-    expect(steps.every((s) => placed(s, 0) === 0)).toBe(true);
-    expect(steps.every((s) => placed(s, 1) === 1)).toBe(true);
-    // half way, the first pieces are on and the last are not yet picked up
-    expect(placed(steps[0]!, 0.5)).toBe(1);
-    expect(placed(steps[steps.length - 1]!, 0.5)).toBe(0);
+  it('builds from the floor up, and every block is home when the build is done', () => {
+    const z = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const low = departures(
+      z,
+      z.map(() => 0),
+    );
+    const high = departures(
+      z,
+      z.map(() => 0.99),
+    );
+    for (let k = 1; k < z.length; k++) expect(low[k]).toBeGreaterThan(low[k - 1]!);
+    // the highest, even set off last, is home by the end
+    expect(high.every((f) => pull(f, 1) === 1)).toBe(true);
+    expect(low.every((f) => pull(f, 0) === 0)).toBe(true);
   });
 });
