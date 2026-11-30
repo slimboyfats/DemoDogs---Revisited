@@ -24,10 +24,10 @@ const body = carBody({
   head: [2.6, 4.8, 1.5, 2.1],
   tail: [0, 5.2, 3.4, 3.9],
   gaps: [-5.8],
-  extra: (x, y, z, top) => {
+  extra: (x, y, z, top, skin) => {
     const ay = Math.abs(y);
-    // air intakes in the flanks, ahead of the rear wheels
-    if (x > -4.6 && x < -2.2 && ay > 5.0 && z > 2.3 && z < 3.8) return 'grille';
+    // air intakes set into the flanks, ahead of the rear wheels
+    if (x > -3.8 && x < -2.2 && ay > 5.0 && z > 2.3 && z < 3.8 && skin > 0) return 'grille';
     // louvres over the engine
     if (x < -6.2 && x > -10.6 && ay < 2.6 && z > top - 0.35 && z <= top)
       return (((x * 1.6) | 0) & 1) === 0 ? 'grille' : undefined;

@@ -79,7 +79,14 @@ const look: LookModule = {
         const ay = Math.abs(y);
         if (z < 0.45) {
           if (Math.abs(x) < 4.6 && ay < 4.5)
-            if (Math.abs(x) > 4.15 || ay > 4.05 || Math.abs(x - 1.2) < 0.25) return 'cage';
+            // (a bar across under the lamps, which stand on it)
+            if (
+              Math.abs(x) > 4.15 ||
+              ay > 4.05 ||
+              Math.abs(x - 1.2) < 0.25 ||
+              Math.abs(x - 3.5) < 0.3
+            )
+              return 'cage';
           return null;
         }
         // the lamps: chrome bowls, lit lenses facing forward

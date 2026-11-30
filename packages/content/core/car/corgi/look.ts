@@ -55,7 +55,9 @@ const look: LookModule = {
       smooth: true,
       fn: (x, y, z) => {
         if (Math.abs(x) > 0.8) return null;
-        if (z < 1.9) return Math.abs(y) < 0.6 ? 'chrome' : null;
+        // (the shaft runs up into the bow, so the bow is held on it)
+        if (z < 2.4 && Math.abs(y) < 0.6) return 'chrome';
+        if (z < 1.9) return null;
         const ring = Math.hypot(Math.abs(y) - 1.45, z - 3.2);
         return ring < 1.45 && ring > 0.6 ? 'chrome' : null;
       },

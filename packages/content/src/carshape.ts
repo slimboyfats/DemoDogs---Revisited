@@ -60,9 +60,10 @@ export interface CarSpec {
   bare?: { mirrors?: boolean; aerial?: boolean };
   /**
    * Called first: a material puts it there, null cuts a hole, undefined leaves the body as it is.
-   * `top` is the height of the bodywork at (x, y), for things that sit on it.
+   * `top` is the height of the bodywork at (x, y), for things that sit on it, and `skin` how far
+   * in from its side the point is (below 0 it is outside the body), for things set into it.
    */
-  extra?: (x: number, y: number, z: number, top: number) => string | null | undefined;
+  extra?: (x: number, y: number, z: number, top: number, skin: number) => string | null | undefined;
   /** Repaint a point of plain bodywork (stripes, two-tone). `skin` is how deep under the surface. */
   paint?: (x: number, y: number, z: number, skin: number) => string | undefined;
 }
@@ -104,6 +105,16 @@ function engineAt(x: number, ay: number, z: number): string {
   return ((x | 0) + ((z * 1.5) | 0)) & 1 ? 'engine' : 'grille';
 }
 
+/** How high the bodywork is at x, `inset` in from its side (as the body below works it out). */
+function sideTop(s: CarSpec, x: number, inset: number): number {
+  const [tf, tr] = s.taper ?? [0, 0];
+  const fx = Math.max(0, (x - s.a * 0.25) / (s.a * 0.75));
+  const rx = Math.max(0, (-x - s.a * 0.25) / (s.a * 0.75));
+  const w = s.b - tf * fx * fx - tr * rx * rx;
+  const q = (w - inset) / w;
+  return deckAt(s.deck, x) - (s.crown ?? 0.5) * q * q - fillet(inset, s.round);
+}
+
 export function carBody(s: CarSpec): ShapeFn {
   const [tf, tr] = s.taper ?? [0, 0];
   const cab = s.cabin;
@@ -113,6 +124,10 @@ export function carBody(s: CarSpec): ShapeFn {
   const engine = s.engine ?? [cab ? cab.x1 + 0.6 : 0, s.a - 2.2];
   // the driver sits just ahead of the door pillar; a bench goes in behind if there is room
   const seatX = cab ? (cab.pillar ?? (cab.x0 + cab.x1) / 2 - 0.6) + 0.2 : 0;
+  // the wing mirrors' stalks reach in this far from the side, where the body is solid under them
+  // even with its sides tucked in, and stand on the bodywork there
+  const root = (s.tuck ?? 0.5) + 0.45;
+  const mirrorZ = cab ? Math.min(belt, sideTop(s, cab.x1 - 0.7, root - 0.1) - 0.1) : 0;
   const benchX = cab && seatX - (cab.x0 + cab.rakeR) > 3.4 ? cab.x0 + cab.rakeR + 1.1 : null;
   return (x, y, z) => {
     const ay = Math.abs(y);
@@ -128,27 +143,30 @@ export function carBody(s: CarSpec): ShapeFn {
     const lean = z > waist ? (z - waist) / (full - waist) : ((waist - z) / (waist - SILL)) * 0.6;
     const d = d0 - (s.tuck ?? 0.5) * lean * lean;
     const top = d0 > 0 ? full - fillet(d0, s.round) : -1;
-    const own = s.extra?.(x, y, z, top);
+    const own = s.extra?.(x, y, z, top, d);
     if (own !== undefined) return own;
 
     // exhaust pipes: bright tubes with a dark bore, poking out under the tail
-    if (x < -s.a + 0.8 && x > -s.a - 1.0 && z < 1)
+    if (x < -s.a + 0.8 && x > -s.a - 1.0 && z < SILL + 0.2)
       for (const ey of exhausts) {
         const r = Math.hypot(y - ey, z - 0.52);
         if (r < 0.36) return r < 0.19 && x < -s.a - 0.5 ? 'under' : 'chrome';
+        // and a hanger up to the floor, so a pipe is held on and not left in the air under it
+        if (x > -s.a + 0.2 && Math.abs(y - ey) < 0.2 && z > 0.8) return 'under';
       }
 
     if (cab) {
       // wing mirrors on stalks at the foot of the windscreen: painted shells, glass facing back
       const mx = cab.x1 - 0.25;
       const out = ay - w;
-      if (!s.bare?.mirrors && x > mx - 0.95 && x < mx && out > -0.75 && out < 0.75) {
-        const mz = z - belt;
+      if (!s.bare?.mirrors && x > mx - 0.95 && x < mx && out > -root && out < 0.75) {
+        // (on the bodywork where it is, which on a wedge is well under the waist of the glass)
+        const mz = z - mirrorZ;
         const head = out > -0.2;
         if (
           head
             ? mz > -0.2 && mz < 0.8 && Math.hypot(Math.max(0, out - 0.35), mz - 0.3) < 0.52
-            : mz > 0.05 && mz < 0.42
+            : mz > -0.25 && mz < 0.42
         )
           return head && x < mx - 0.7 ? 'glasshi' : mz < 0 ? 'gap' : 'paint';
       }
@@ -220,8 +238,13 @@ export function carBody(s: CarSpec): ShapeFn {
       }
     }
 
-    // door handles stand a little proud of the skin
-    if (d > -0.17 && d < 0.3 && z <= top) {
+    // door handles stand a little proud of the skin (not over an arch, where there is no skin)
+    if (
+      d > -0.17 &&
+      d < 0.3 &&
+      z <= top &&
+      !s.arches.some((a) => Math.hypot(x - a.x, z - AXLE) < a.r + 0.3)
+    ) {
       const hz = waist + (full - waist) * 0.42;
       if (z > hz && z < hz + 0.3)
         for (const h of handles) if (x > h && x < h + 1.05) return 'chrome';
