@@ -45,6 +45,7 @@
     "pools": "pnpm build && node scripts/capture-pools.mjs",
     "bridge": "pnpm build && node scripts/capture-bridge.mjs",
     "res": "pnpm build && node scripts/resolution.mjs",
+    "blackframes": "pnpm build && node scripts/black-frames.mjs",
     "perf:start": "pnpm build && node scripts/perf-start.mjs",
     "perf:fight": "pnpm build && node scripts/perf-fight.mjs",
     "slices": "pnpm build && node scripts/capture-slices.mjs",
