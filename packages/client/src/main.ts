@@ -635,12 +635,15 @@ function resize(): void {
   DPR = resolution.pick(device, Math.min(innerWidth, innerHeight));
   W = Math.round(innerWidth * DPR);
   H = Math.round(innerHeight * DPR);
-  canvas.width = W;
-  canvas.height = H;
+  // (only when the size changes: setting a canvas's size, even to what it was, wipes it)
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
   // the HUD and the words over the game are drawn at the full resolution whatever the game is at
   overK = Math.min(2, device) / DPR;
-  overlay.width = Math.round(W * overK);
-  overlay.height = Math.round(H * overK);
+  const ow = Math.round(W * overK);
+  const oh = Math.round(H * overK);
+  if (overlay.width !== ow) overlay.width = ow;
+  if (overlay.height !== oh) overlay.height = oh;
   const [short, long] = zoomSides(W, H);
   // at NORMAL about 175 art pixels up the short side: far enough out that the cells read as fine
   // grain (on a phone an art pixel is about 4.5 device px, a fire or smoke cell about 2)
@@ -1537,6 +1540,13 @@ const hostClock = new BackgroundClock((dt) => {
   if (session.advance(dt)) finish();
 });
 let hiddenAt = 0;
+/**
+ * A resolution step the quality watch took, waiting for the next frame (and what to note of it then).
+ * Never sized at the end of a frame: a canvas sized is a canvas wiped, so the frame just drawn would
+ * reach the screen black, and the words over it with it.
+ */
+let refit: (() => void) | null = null;
+
 function frame(t: number): void {
   requestAnimationFrame(frame);
   const wall = t - last;
@@ -1563,6 +1573,15 @@ function frame(t: number): void {
     if (session && scene instanceof PixelScene) session.night = scene.sky.dark > 0.5;
     // the slice effects run on the frame's clock: the track creator stops the sim, not them
     session.fx.slices.frame(session.world, paused && !online.racing ? 0 : dt);
+    // a new resolution the quality watch asked for last frame is put on now, before this frame is
+    // drawn: sizing a canvas wipes it, and a frame wiped after it was drawn went to the screen black
+    if (refit) {
+      const said = refit;
+      refit = null;
+      resize();
+      showRes();
+      said();
+    }
     const r0 = performance.now();
     // the overdraw meter reads its counts back about twice a second (a GPU stall, so not every frame)
     if (scene instanceof PixelScene && scene.meterOn && ++meterFrames % 30 === 0)
@@ -1595,9 +1614,7 @@ function frame(t: number): void {
         fx.quality <= 0.7 &&
         resolution.drop(devicePixelRatio || 1, Math.min(innerWidth, innerHeight))
       ) {
-        resize();
-        showRes();
-        perf?.note(t, 'quality', `resolution down to ${W}x${H}`);
+        refit = () => perf?.note(t, 'quality', `resolution down to ${W}x${H}`);
       } else if (fx.quality > 0.3) {
         fx.quality = Math.max(0.3, fx.quality * 0.65);
         perf?.note(t, 'quality', `effects thinned to ${fx.quality.toFixed(2)}`);
@@ -1618,9 +1635,8 @@ function frame(t: number): void {
         resolution.dropped === 0 &&
         resolution.drop(devicePixelRatio || 1, Math.min(innerWidth, innerHeight))
       ) {
-        resize();
-        showRes();
-        perf?.note(t, 'quality', `resolution down to ${W}x${H} for the screen's beat`);
+        refit = () =>
+          perf?.note(t, 'quality', `resolution down to ${W}x${H} for the screen's beat`);
       }
     } else if (
       !paused &&
@@ -1632,9 +1648,7 @@ function frame(t: number): void {
       // up to where the traced light is on, then the pixels, then the rest of the effects)
       const fx = session.fx;
       if (fx.quality >= 0.64 && resolution.rise()) {
-        resize();
-        showRes();
-        perf?.note(t, 'quality', `resolution up to ${W}x${H}`);
+        refit = () => perf?.note(t, 'quality', `resolution up to ${W}x${H}`);
       } else if (fx.quality < 1) {
         fx.quality = Math.min(1, fx.quality / 0.65);
         perf?.note(t, 'quality', `effects back to ${fx.quality.toFixed(2)}`);
