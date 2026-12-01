@@ -521,13 +521,17 @@ void main() {
       // (as much at every facing, near enough, so the pane reads as one sheet of glass)
       float much = 0.5 + 0.15 * edge;
       rgb = mix(rgb * 0.75, min(vec3(1.0), seen), much);
-      // the top of the pane shows the sky over it: blue by day, orange at dusk
-      if (paneTop(u_aux, t, v_uv)) rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 1.0)) * 1.3 + u_sun * 0.12), 0.45);
-      // and the bands, as bright as the sky the pane shows; at night none from the sun, but
-      // the lamp or headlights it passes glint in it the same way, in their colour
-      rgb = mix(rgb, min(vec3(1.0), up * 1.1), glassBands(bq, sunL) * 0.9 * day);
+      // as glass is seen from above: the sky over it high on the pane, pale (blue by day,
+      // orange at dusk), going down a slice at a time to the dark of the inside low down
+      float dep = paneDepth(u_aux, t, v_uv) / 3.0;
+      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 1.0)) * 1.2 + u_sun * 0.08), (1.0 - dep) * 0.5);
+      rgb *= 1.0 - 0.22 * dep;
+      // and one faint streak pair, the sky's colour, only where the sun reaches the pane; at
+      // night the lamp or headlights it passes instead, in their colour
+      float reach = day * (1.0 - sh) * step(-0.25, ndl);
+      rgb = mix(rgb, min(vec3(1.0), up * 1.15 + u_sun * 0.08), glassBands(bq, sunL) * 0.4 * reach);
       if (nE > 0.05)
-        rgb = mix(rgb, min(vec3(1.0), nCol * 1.2 + 0.12), glassBands(bq, vec2(nTo.x, nTo.y * u_ys)) * min(1.0, nE * 1.4) * 0.85 * (1.0 - day));
+        rgb = mix(rgb, min(vec3(1.0), nCol * 1.1 + 0.08), glassBands(bq, vec2(nTo.x, nTo.y * u_ys)) * min(1.0, nE * 1.4) * 0.5 * (1.0 - day));
     } else {
       // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
       // where it shows something dark standing by)
@@ -535,23 +539,27 @@ void main() {
       float l = clamp(dot(seen, vec3(0.3, 0.55, 0.15)) / lit, 0.0, 1.6);
       rgb *= lstep(0.5 + 0.62 * l, 6.0, b);
       rgb += seen * (0.02 + 0.16 * edge * edge * edge);
-      // a hard-edged lighter band on the sun's side of the bonnet and roof (cel shading)
-      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + u_sun * 0.1), celBand(v_scr, sunL, n.z) * 0.6 * day * (1.0 - sh));
-      // and a few pale streaks over it, as on the glass but fewer and fainter, as bright as the
-      // sky over it is; at night the lamps' instead
-      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + up * 0.3), paintBands(bq, sunL) * 0.5 * day);
-      if (nE > 0.05)
-        rgb = mix(rgb, min(vec3(1.0), rgb * 1.2 + nCol * 0.35), paintBands(bq, vec2(nTo.x, nTo.y * u_ys)) * min(1.0, nE * 1.4) * 0.6 * (1.0 - day));
+      // metal reads from its edges: where it is turned half way to the sun, and most on the
+      // bevels round the roof and bonnet, a paler, less coloured edge of light, in steps
+      float nh = max(0.0, dot(n, normalize(u_sdir + view)));
+      float bevel = step(0.3, n.z) * step(n.z, 0.93);
+      vec3 pale = mix(rgb, vec3(dot(rgb, vec3(0.3, 0.55, 0.15))), 0.4) * 1.45 + u_sun * 0.1;
+      rgb = mix(rgb, min(vec3(1.0), pale), lstep(pow(nh, 6.0), 3.0, b) * (0.3 + 0.45 * bevel) * day * (1.0 - sh));
+      // a broad soft lift on the panels that face the sun, in the paint's own colour
+      gleam += u_sun * min(vec3(1.0), c.rgb * 1.4 + 0.05) * pow(nh, 4.0) * 0.45 * (1.0 - sh);
+      // and the low body a shade darker, under the shoulder of the car
+      rgb *= mix(0.86, 1.0, clamp(v_world.z / 3.0, 0.0, 1.0));
     }
   }
   // a car's shiny parts: the sun's sparkle, and the sweep when it boosts, lands or finishes
   if (u_shine > 0.5 && v_tint < -0.5 && known > 0.5 && (pane || flake || gloss > 1)) {
     float sun = dot(u_sun, vec3(0.33)) * (1.0 - sh);
-    if (sun > 0.15) rgb = mix(rgb, vec3(1.0), sparkle(bq, v_cs, u_time) * min(1.0, sun * 2.0) * 0.95);
+    // (a small glint, on chrome and glass only: on paint it read as a sticker)
+    if (sun > 0.15 && (pane || gloss == 3)) rgb = mix(rgb, vec3(1.0), sparkle(bq, v_cs, u_time) * min(1.0, sun * 2.0) * 0.8);
     int sw = ((int(-v_tint - 0.5)) >> 4) & 63;
     if (sw > 0) {
       float u = float(sw - 1) / 62.0;
-      rgb = mix(rgb, vec3(1.0, 0.98, 0.92), sweepBand(v_scr, u) * (0.9 - 0.3 * u));
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.4 + up * 0.35), sweepBand(v_scr, u) * (0.55 - 0.25 * u));
     }
   }
   // the gleam is the light's own colour laid over the paint, most on what is pale already
