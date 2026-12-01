@@ -177,6 +177,15 @@ export class Garage {
     this.S = new StackRenderer(this.sctx);
   }
 
+  /**
+   * Put this car on the stand at once, whole: another screen with a car of its own (the career's,
+   * the pit's) is arriving, and the move between screens already shows the change.
+   */
+  set(car: CarManifest): void {
+    this.car = car;
+    this.b = 1;
+  }
+
   draw(want: CarManifest, dt: number): void {
     dt = Math.max(0, Math.min(0.1, dt));
     this.t += dt;

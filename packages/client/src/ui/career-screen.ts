@@ -93,6 +93,8 @@ export interface CareerHooks {
  */
 export class CareerScreen {
   private tab: Tab = 'events';
+  /** The tab last drawn while the screen was up: drawn again, its rows do not rise in again. */
+  private drawn: Tab | null = null;
   private note = '';
   private preview: string | null = null;
   private k!: Career;
@@ -435,6 +437,9 @@ export class CareerScreen {
       tabs.append(b);
     }
     const list = el('div', 'list', ...this.body());
+    // the same tab drawn again on screen (a car browsed, a buy): it changes in place, no flicker
+    const still = this.drawn === this.tab && this.root.closest('.hidden') === null;
+    this.drawn = this.tab;
     this.root.replaceChildren(
       el(
         'div',
@@ -444,7 +449,7 @@ export class CareerScreen {
         el('span', 'rank', `★ ${trophyCount(k)} OF ${CUPS.length}`),
         back,
       ),
-      el('div', 'events', tabs, el('p', 'note', this.note || ' '), list),
+      el('div', still ? 'events still' : 'events', tabs, el('p', 'note', this.note || ' '), list),
     );
     // the stand: a car of the dealer's as it comes, or yours with what it has had done
     const hp = el('i', '', el('b'));
