@@ -19,7 +19,7 @@ import { FAR_DARK, FAR_SHADE } from '../relief-map';
 import { RELIEF_GLSL } from './relief-layer';
 import { SUN_GLSL } from './sun-glsl';
 import { TRACED_GLSL } from './traced-light';
-import { BANDS_GLSL } from './glass-bands';
+import { BANDS_GLSL, SHINE_GLSL } from './glass-bands';
 
 /**
  * Light falls off smoothly and a shadow's edge is soft. `?light=bands` gives the older look: light
@@ -117,8 +117,8 @@ void main() {
   float tz = dot(r, a_tilt);
   vec2 px = anchor + vec2(r.x * u_scale, r.y * u_scale * u_ys - up * tz * u_scale * u_dir.x);
   v_world = vec3(a_pos.xy + r, zz + tz);
-  // (where it is on the screen from the thing's middle, in texels: for the banded highlights)
-  v_scr = vec2(r.x, r.y * u_ys - up * (lift / u_scale + tz * u_dir.x)) * a_res;
+  // (where it is on the screen from the thing's middle, in art px: for the banded highlights)
+  v_scr = vec2(r.x, r.y * u_ys - up * (lift / u_scale + tz * u_dir.x));
   float d = v_world.y * u_dir.x + (gz + up * v_world.z) * u_dir.y;
   // an outline copy sits a shade further off than the thing it outlines, so only its rim shows
   if (a_tint > 0.5) d -= 5.0;
@@ -244,7 +244,9 @@ uniform float u_mirror;
 uniform float u_shk;     // how strong the sun's cast shadows are (0: none are read)
 uniform vec2 u_dir;      // cos and sin of the camera's pitch
 uniform sampler2D u_lc;  // the light map's colours: what stands where, seen from above
-out vec4 o;${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}${BANDS_GLSL}
+uniform float u_time;
+uniform float u_shine;   // 1: glass and metallic paint shine (0 on the lowest quality)
+out vec4 o;${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}${BANDS_GLSL}${SHINE_GLSL}
 // What a mirror shows the way r goes when nothing stands there: the sky, pale low down and deep
 // overhead, and the sun's glare in it; going over smoothly to the ground for a ray thrown down.
 // Smooth on purpose: a stack's facing comes in coarse steps, so anything sharp here would jump
@@ -392,6 +394,10 @@ void main() {
     }
   }
   vec3 l = vec3(0.0);
+  // (the light that falls hardest here, for the glints on glass and paint at night)
+  float nE = 0.0;
+  vec2 nTo = vec2(0.0);
+  vec3 nCol = vec3(0.0);
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= u_lcount) break;
     vec4 p = u_lpos[i];
@@ -407,6 +413,11 @@ void main() {
     f *= level(u_lgz[i], v_gz, length(to.xy));
     float e = clamp(lround(f * (0.4 + 0.6 * f) * p.w * face, 4.0, b), 0.0, 1.5);
     l += u_lcol[i] * e;
+    if (e > nE) {
+      nE = e;
+      nTo = to.xy;
+      nCol = u_lcol[i];
+    }
     // (and metal throws a fire's or a blast's light back in a hard glint)
     if (gloss > 1 && known > 0.5)
       gleam += u_lcol[i] * lstep(pow(max(0.0, dot(n, normalize(normalize(to) + view))), 14.0) * f * p.w, 3.0, b);
@@ -424,7 +435,13 @@ void main() {
     if (lightOpen(v_world.xy, v_world.z, p.xy + vec2(0.0, coneLift(u_coneh[i].w)), 5.0, 4.0 + coneLift(u_coneh[i].w), b) <= 0.0) continue;
     vec3 to = vec3(p.xy - v_world.xy, 5.0 - v_world.z);
     float face = mix(1.0, 0.25 + 1.0 * max(0.0, dot(n, normalize(to))), known);
-    l += vec3(1.0, 0.93, 0.74) * clamp(lround(f * face, 4.0, b), 0.0, 1.5);
+    float ce = clamp(lround(f * face, 4.0, b), 0.0, 1.5);
+    l += vec3(1.0, 0.93, 0.74) * ce;
+    if (ce > nE) {
+      nE = ce;
+      nTo = to.xy;
+      nCol = vec3(1.0, 0.93, 0.74);
+    }
   }
   vec3 k = min(vec3(1.1), l);
   vec3 rgb = c.rgb * (base * v_shade + k * 1.1 + back) + k * (30.0 / 255.0) + back * 0.05;
@@ -461,7 +478,13 @@ void main() {
   // meets that stands taller than the ray is seen in it (lit as it is lit), or else the sky
   // (or the ground, for a ray thrown down). Glass shows it more the flatter it is seen, over its
   // own dark; metallic paint shows it in the paint's own colour, with a thin clear coat over
-  if ((pane || flake) && known > 0.5) {
+  // (how bright the day is, and which way the sun falls across the picture)
+  vec3 up = skyIn(vec3(0.0, 0.0, 0.3));
+  float day = clamp(dot(up, vec3(0.3, 0.55, 0.15)) * 1.6, 0.0, 1.0);
+  vec2 sunL = vec2(u_sdir.x, u_sdir.y * u_ys);
+  // (the streaks are a quarter of an art px a step: a window on a car in a race shows a pair)
+  vec2 bq = v_scr * 4.0;
+  if ((pane || flake) && known > 0.5 && u_shine > 0.5) {
     // (a face the stack's coarse facing turns away from the eye is still seen: it is taken as
     // seen edge on, so it shows what is low round it, not the ground under it)
     vec3 nf = n;
@@ -498,8 +521,13 @@ void main() {
       // (as much at every facing, near enough, so the pane reads as one sheet of glass)
       float much = 0.5 + 0.15 * edge;
       rgb = mix(rgb * 0.75, min(vec3(1.0), seen), much);
-      // (and the bands, as bright as the sky the pane shows: none at night)
-      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 0.3)) * 1.1), glassBands(v_scr, vec2(u_sdir.x, u_sdir.y * u_ys)) * 0.9);
+      // the top of the pane shows the sky over it: blue by day, orange at dusk
+      if (paneTop(u_aux, t, v_uv)) rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 1.0)) * 1.3 + u_sun * 0.12), 0.45);
+      // and the bands, as bright as the sky the pane shows; at night none from the sun, but
+      // the lamp or headlights it passes glint in it the same way, in their colour
+      rgb = mix(rgb, min(vec3(1.0), up * 1.1), glassBands(bq, sunL) * 0.9 * day);
+      if (nE > 0.05)
+        rgb = mix(rgb, min(vec3(1.0), nCol * 1.2 + 0.12), glassBands(bq, vec2(nTo.x, nTo.y * u_ys)) * min(1.0, nE * 1.4) * 0.85 * (1.0 - day));
     } else {
       // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
       // where it shows something dark standing by)
@@ -507,14 +535,23 @@ void main() {
       float l = clamp(dot(seen, vec3(0.3, 0.55, 0.15)) / lit, 0.0, 1.6);
       rgb *= lstep(0.5 + 0.62 * l, 6.0, b);
       rgb += seen * (0.02 + 0.16 * edge * edge * edge);
-      // and a broad sheen where it is turned to the sun, in its own colour
-      float nh = max(0.0, dot(n, normalize(u_sdir + view)));
-      gleam += u_sun * min(vec3(1.0), c.rgb * 1.4 + 0.05) * pow(nh, 4.0) * 0.8 * (1.0 - sh);
+      // a hard-edged lighter band on the sun's side of the bonnet and roof (cel shading)
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + u_sun * 0.1), celBand(v_scr, sunL, n.z) * 0.6 * day * (1.0 - sh));
       // and a few pale streaks over it, as on the glass but fewer and fainter, as bright as the
-      // sky over it is (so none at night)
-      vec3 up = skyIn(vec3(0.0, 0.0, 0.3));
-      float day = clamp(dot(up, vec3(0.3, 0.55, 0.15)) * 1.6, 0.0, 1.0);
-      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + up * 0.3), paintBands(v_scr, vec2(u_sdir.x, u_sdir.y * u_ys)) * 0.5 * day);
+      // sky over it is; at night the lamps' instead
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + up * 0.3), paintBands(bq, sunL) * 0.5 * day);
+      if (nE > 0.05)
+        rgb = mix(rgb, min(vec3(1.0), rgb * 1.2 + nCol * 0.35), paintBands(bq, vec2(nTo.x, nTo.y * u_ys)) * min(1.0, nE * 1.4) * 0.6 * (1.0 - day));
+    }
+  }
+  // a car's shiny parts: the sun's sparkle, and the sweep when it boosts, lands or finishes
+  if (u_shine > 0.5 && v_tint < -0.5 && known > 0.5 && (pane || flake || gloss > 1)) {
+    float sun = dot(u_sun, vec3(0.33)) * (1.0 - sh);
+    if (sun > 0.15) rgb = mix(rgb, vec3(1.0), sparkle(bq, v_cs, u_time) * min(1.0, sun * 2.0) * 0.95);
+    int sw = ((int(-v_tint - 0.5)) >> 4) & 63;
+    if (sw > 0) {
+      float u = float(sw - 1) / 62.0;
+      rgb = mix(rgb, vec3(1.0, 0.98, 0.92), sweepBand(v_scr, u) * (0.9 - 0.3 * u));
     }
   }
   // the gleam is the light's own colour laid over the paint, most on what is pale already

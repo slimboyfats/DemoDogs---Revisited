@@ -216,7 +216,7 @@ export function queueStacks(
     }
   R.warm?.(true);
   for (const c of w.cars) {
-    R.lamps?.(lampsOut(c, w.time));
+    R.lamps?.(lampsOut(c, w.time) | (glintSweep(c, w.time) << 4));
     queueCar(built(R, fx, c, 16 * c.size), art, w, fx, c);
   }
   R.lamps?.(0);
@@ -949,6 +949,30 @@ export function lampsOut(c: Car, time: number): number {
     if (a * 0.5 + b * 0.5 > 0.62 - bad * 0.55) out |= 1 << i;
   }
   return out;
+}
+/** How long the glint sweep over a car takes, seconds. */
+const SWEEP_TIME = 0.55;
+/** What each car was last frame, to see it start a boost, land or finish. */
+const sweeps = new WeakMap<Car, { boost: boolean; air: boolean; done: boolean; at: number }>();
+
+/**
+ * The glint that runs once over a car's glass and paint when it starts a boost, comes down from a
+ * jump or crosses the finish: 0 for none, else 1 to 63 for how far across it has got (packed with
+ * the lamps for the stack shader). Looks only, from the car's state frame to frame.
+ */
+export function glintSweep(c: Car, time: number): number {
+  const air = c.z > 3;
+  let s = sweeps.get(c);
+  if (!s) {
+    s = { boost: c.boosting, air, done: c.finished, at: -9 };
+    sweeps.set(c, s);
+  }
+  if ((c.boosting && !s.boost) || (s.air && c.z <= 0.5) || (c.finished && !s.done)) s.at = time;
+  s.boost = c.boosting;
+  if (air || c.z <= 0.5) s.air = air;
+  s.done = c.finished;
+  const u = (time - s.at) / SWEEP_TIME;
+  return u < 0 || u >= 1 || c.wrecked ? 0 : 1 + Math.floor(u * 62);
 }
 /** A car with less armour than this has lamps that flicker. */
 const FLICKER_AT = 55;

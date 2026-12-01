@@ -538,6 +538,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     sky.snow = A.now.snow;
     sky.wet = A.now.wet;
     sky.time = A.time;
+    // (glass and metallic paint go plain on the lowest quality, where a slow phone ends up)
+    sky.shine = fx.quality > 0.35;
     sky.grow = this.bloom && w.time < 2.6 ? [w.player.x, w.player.y, w.time * 70 - 6] : undefined;
     const tint = A.plain ? undefined : A.ground;
     this.shadows!.update(w);
