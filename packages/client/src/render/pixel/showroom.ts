@@ -28,6 +28,7 @@ uniform vec2 u_view;
 uniform float u_ys;
 out vec2 v_tex;
 out vec3 v_world;
+out vec2 v_scr;
 flat out vec4 v_uv;
 flat out vec2 v_cs;
 flat out float v_alpha;
@@ -41,6 +42,8 @@ void main() {
   gl_Position = vec4(dev.x / u_view.x * 2.0 - 1.0, 1.0 - dev.y / u_view.y * 2.0, 1.0 - a_pos.z / 4096.0, 1.0);
   vec2 la = L / a_kw.z;
   v_world = vec3(a_world.xy + vec2(c * la.x - s * la.y, s * la.x + c * la.y), a_world.z);
+  // (where it is on the stand's picture from its middle, in texels: for the banded highlights)
+  v_scr = (dev - u_view * 0.5) / a_kw.x;
   v_tex = corner * a_uv.zw;
   v_uv = a_uv;
   v_cs = vec2(c, s);
@@ -52,6 +55,7 @@ precision highp float;
 precision highp int;
 in vec2 v_tex;
 in vec3 v_world;
+in vec2 v_scr;
 flat in vec4 v_uv;
 flat in vec2 v_cs;
 flat in float v_alpha;
@@ -125,7 +129,7 @@ void main() {
       g += vec3(0.35) * smoothstep(0.55, 0.95, r.z) * (1.0 - smoothstep(0.0, 0.6, abs(r.y + 0.2)));
       rgb = mix(rgb * 0.8, g, 0.42 + 0.15 * edge);
       rgb += vec3(1.0) * pow(key, 40.0) * 0.25;
-      rgb = mix(rgb, vec3(0.92, 0.96, 1.0), glassBands(v_world.xy, v_world.z, vec2(u_view3.z, u_view3.y)) * 0.7);
+      rgb = mix(rgb, vec3(0.92, 0.96, 1.0), glassBands(v_scr) * 0.8);
     } else if (flake) {
       // metallic paint: what is round it in the paint's own colour, a clear coat over that, and
       // flakes that each catch the light at their own angle as the car turns
@@ -140,6 +144,8 @@ void main() {
         vec3 fr = reflect(-u_view3, normalize(n + j * 0.6));
         rgb += tint * pow(max(0.0, dot(fr, u_key)), 30.0) * 0.4 * (1.0 - edge);
       }
+      // and a few pale streaks over it, as on the glass but fewer and fainter
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + 0.28), paintBands(v_scr) * 0.5);
     } else if (gloss == 3) {
       // chrome: a mirror, a little dark
       rgb = mix(rgb, env * 1.1, 0.4) + vec3(1.0) * pow(key, 100.0);

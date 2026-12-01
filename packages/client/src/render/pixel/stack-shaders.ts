@@ -55,7 +55,7 @@ uniform float u_time;
 uniform vec3 u_grow;     // a race rising out of the ground: focus x, y and how far it has got; z < 0: off${RELIEF_GLSL}
 out vec2 v_tex;
 out vec3 v_world;
-out vec3 v_loc;
+out vec2 v_scr;
 flat out vec4 v_uv;
 flat out float v_alpha;
 flat out vec2 v_cs;
@@ -117,7 +117,8 @@ void main() {
   float tz = dot(r, a_tilt);
   vec2 px = anchor + vec2(r.x * u_scale, r.y * u_scale * u_ys - up * tz * u_scale * u_dir.x);
   v_world = vec3(a_pos.xy + r, zz + tz);
-  v_loc = vec3(r, zz + tz);
+  // (where it is on the screen from the thing's middle, in texels: for the banded highlights)
+  v_scr = vec2(r.x, r.y * u_ys - up * (lift / u_scale + tz * u_dir.x)) * a_res;
   float d = v_world.y * u_dir.x + (gz + up * v_world.z) * u_dir.y;
   // an outline copy sits a shade further off than the thing it outlines, so only its rim shows
   if (a_tint > 0.5) d -= 5.0;
@@ -215,7 +216,7 @@ precision highp float;
 precision highp int;
 in vec2 v_tex;
 in vec3 v_world;
-in vec3 v_loc;
+in vec2 v_scr;
 flat in vec4 v_uv;
 flat in float v_alpha;
 flat in vec2 v_cs;
@@ -498,7 +499,7 @@ void main() {
       float much = 0.5 + 0.15 * edge;
       rgb = mix(rgb * 0.75, min(vec3(1.0), seen), much);
       // (and the bands, as bright as the sky the pane shows: none at night)
-      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 0.3)) * 1.1), glassBands(v_loc.xy, v_loc.z, vec2(u_ys, u_dir.x)) * 0.6);
+      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 0.3)) * 1.1), glassBands(v_scr) * 0.7);
     } else {
       // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
       // where it shows something dark standing by)
@@ -509,6 +510,11 @@ void main() {
       // and a broad sheen where it is turned to the sun, in its own colour
       float nh = max(0.0, dot(n, normalize(u_sdir + view)));
       gleam += u_sun * min(vec3(1.0), c.rgb * 1.4 + 0.05) * pow(nh, 4.0) * 0.8 * (1.0 - sh);
+      // and a few pale streaks over it, as on the glass but fewer and fainter, as bright as the
+      // sky over it is (so none at night)
+      vec3 up = skyIn(vec3(0.0, 0.0, 0.3));
+      float day = clamp(dot(up, vec3(0.3, 0.55, 0.15)) * 1.6, 0.0, 1.0);
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + up * 0.3), paintBands(v_scr) * 0.5 * day);
     }
   }
   // the gleam is the light's own colour laid over the paint, most on what is pale already

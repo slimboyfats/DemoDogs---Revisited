@@ -1,12 +1,23 @@
-/** GLSL shared by the race's stacks and the menu's stand: see `glassBands`. */
+/** GLSL shared by the race's stacks and the menu's stand: see `glassBands` and `paintBands`. */
 export const BANDS_GLSL = `
-// Banded highlights on glass: a wide stripe and a thin one, again and again, laid across the
-// picture on a slant, hard-edged. Where they fall goes by where the texel is on the picture
-// (p: art px from the thing's middle and its height, seen down at the camera's pitch, sin and
-// cos in pc), never by its coarse facing, so a stripe never flickers: it stays put while the
-// thing drives straight and slides across the glass as it turns.
-float glassBands(vec2 p, float z, vec2 pc) {
-  vec2 s = vec2(p.x, p.y * pc.x - z * pc.y);
-  float f = fract(dot(s, vec2(0.6, 0.8)) / 11.0);
-  return step(f, 0.26) + step(0.4, f) * step(f, 0.48) * 0.8;
+// Banded highlights, the pixel-art way of drawing a shine: pale streaks of a few widths laid
+// across the picture on a steep slant, hard-edged, their edges stepped texel by texel. Where
+// they fall goes by where the texel is on the picture (q: texels across and down the screen
+// from the thing's middle), never by its coarse facing, so a streak never
+// flickers: it stays put while the thing drives straight and slides across the glass and the
+// paint as it turns.
+float bandAt(vec2 q, float shift) {
+  vec2 s = floor(q + 0.5);
+  return dot(s, vec2(0.86, 0.5)) + shift;
+}
+// glass: a wide streak, a thin one and a middling one, every 18 texels
+// (none narrower than two: a step across is 0.86 of one, and a thinner streak breaks up)
+float glassBands(vec2 q) {
+  float f = mod(bandAt(q, 0.0), 18.0);
+  return step(f, 3.4) + step(5.2, f) * step(f, 7.2) + step(10.5, f) * step(f, 13.0) * 0.85;
+}
+// metallic paint: a streak and a thin one beside it, every 32 texels, apart from the glass's
+float paintBands(vec2 q) {
+  float f = mod(bandAt(q, 13.0), 32.0);
+  return step(f, 3.0) + step(4.6, f) * step(f, 6.6) * 0.7;
 }`;
