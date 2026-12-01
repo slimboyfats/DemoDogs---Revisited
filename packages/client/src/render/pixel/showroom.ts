@@ -129,7 +129,7 @@ void main() {
       g += vec3(0.35) * smoothstep(0.55, 0.95, r.z) * (1.0 - smoothstep(0.0, 0.6, abs(r.y + 0.2)));
       rgb = mix(rgb * 0.8, g, 0.42 + 0.15 * edge);
       rgb += vec3(1.0) * pow(key, 40.0) * 0.25;
-      rgb = mix(rgb, vec3(0.92, 0.96, 1.0), glassBands(v_scr) * 0.8);
+      rgb = mix(rgb, vec3(0.92, 0.96, 1.0), glassBands(v_scr, vec2(u_key.x, u_key.y * u_view3.z)) * 0.8);
     } else if (flake) {
       // metallic paint: what is round it in the paint's own colour, a clear coat over that, and
       // flakes that each catch the light at their own angle as the car turns
@@ -145,7 +145,7 @@ void main() {
         rgb += tint * pow(max(0.0, dot(fr, u_key)), 30.0) * 0.4 * (1.0 - edge);
       }
       // and a few pale streaks over it, as on the glass but fewer and fainter
-      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + 0.28), paintBands(v_scr) * 0.5);
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + 0.28), paintBands(v_scr, vec2(u_key.x, u_key.y * u_view3.z)) * 0.5);
     } else if (gloss == 3) {
       // chrome: a mirror, a little dark
       rgb = mix(rgb, env * 1.1, 0.4) + vec3(1.0) * pow(key, 100.0);

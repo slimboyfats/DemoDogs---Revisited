@@ -5,19 +5,22 @@ export const BANDS_GLSL = `
 // they fall goes by where the texel is on the picture (q: texels across and down the screen
 // from the thing's middle), never by its coarse facing, so a streak never
 // flickers: it stays put while the thing drives straight and slides across the glass and the
-// paint as it turns.
-float bandAt(vec2 q, float shift) {
+// paint as it turns. They run the way the light falls across the picture, as the shadows do
+// (l: towards the light, across and down the screen), so they turn when the sun does; with
+// the sun right overhead they keep a slant of their own.
+float bandAt(vec2 q, vec2 l, float shift) {
   vec2 s = floor(q + 0.5);
-  return dot(s, vec2(0.86, 0.5)) + shift;
+  vec2 g = dot(l, l) > 0.0025 ? normalize(vec2(-l.y, l.x)) : vec2(0.86, 0.5);
+  return dot(s, g) + shift;
 }
 // glass: a wide streak, a thin one and a middling one, every 18 texels
 // (none narrower than two: a step across is 0.86 of one, and a thinner streak breaks up)
-float glassBands(vec2 q) {
-  float f = mod(bandAt(q, 0.0), 18.0);
+float glassBands(vec2 q, vec2 l) {
+  float f = mod(bandAt(q, l, 0.0), 18.0);
   return step(f, 3.4) + step(5.2, f) * step(f, 7.2) + step(10.5, f) * step(f, 13.0) * 0.85;
 }
 // metallic paint: a streak and a thin one beside it, every 32 texels, apart from the glass's
-float paintBands(vec2 q) {
-  float f = mod(bandAt(q, 13.0), 32.0);
+float paintBands(vec2 q, vec2 l) {
+  float f = mod(bandAt(q, l, 13.0), 32.0);
   return step(f, 3.0) + step(4.6, f) * step(f, 6.6) * 0.7;
 }`;

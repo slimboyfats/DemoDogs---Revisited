@@ -499,7 +499,7 @@ void main() {
       float much = 0.5 + 0.15 * edge;
       rgb = mix(rgb * 0.75, min(vec3(1.0), seen), much);
       // (and the bands, as bright as the sky the pane shows: none at night)
-      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 0.3)) * 1.1), glassBands(v_scr) * 0.7);
+      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 0.3)) * 1.1), glassBands(v_scr, vec2(u_sdir.x, u_sdir.y * u_ys)) * 0.7);
     } else {
       // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
       // where it shows something dark standing by)
@@ -514,7 +514,7 @@ void main() {
       // sky over it is (so none at night)
       vec3 up = skyIn(vec3(0.0, 0.0, 0.3));
       float day = clamp(dot(up, vec3(0.3, 0.55, 0.15)) * 1.6, 0.0, 1.0);
-      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + up * 0.3), paintBands(v_scr) * 0.5 * day);
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + up * 0.3), paintBands(v_scr, vec2(u_sdir.x, u_sdir.y * u_ys)) * 0.5 * day);
     }
   }
   // the gleam is the light's own colour laid over the paint, most on what is pale already
