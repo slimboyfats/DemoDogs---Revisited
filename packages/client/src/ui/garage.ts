@@ -12,6 +12,8 @@ const h0 = (t: number): number => t * 0.8;
 /** Seconds for a car's blocks to fly together, and to fly apart. */
 const BUILD = 1.4;
 const STRIP = 0.55;
+/** How far (css px) the canvas runs past the stand all round: blocks fade and blur out in it. */
+export const EDGE = 40;
 /** A block's side, art px. */
 const BLOCK = 2.5;
 /** How long one block is in the air, as a share of the build. */
@@ -141,6 +143,10 @@ export class Garage {
   private readonly shade = document.createElement('canvas');
   private readonly sctx: CanvasRenderingContext2D;
   private readonly S: StackRenderer;
+  /** Flying blocks go soft toward the edge: the picture blurred, and a band that is 1 at the edge. */
+  private readonly soft = document.createElement('canvas');
+  private readonly band = document.createElement('canvas');
+  private bandFor = '';
 
   constructor(
     private readonly cv: HTMLCanvasElement,
@@ -185,7 +191,10 @@ export class Garage {
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    const s = Math.max(3, Math.min(cv.width / 34, cv.height / 22));
+    // (the canvas runs past the stand by EDGE css px all round, room for blocks to fly out and
+    // fade, so the car is sized by the stand inside it)
+    const m = EDGE * 2 * d;
+    const s = Math.max(3, Math.min((cv.width - m) / 34, (cv.height - m) / 22));
     for (const Q of [R, S]) {
       Q.setView(s, (50 * Math.PI) / 180);
       Q.begin(0, 0, cv.width, cv.height + s * 6);
@@ -272,6 +281,56 @@ export class Garage {
     ctx.globalAlpha = 1;
     R.flush();
     this.sparkle(dt, s);
+    if (b < 1 || leaving || this.sparks.length) this.soften(d);
+  }
+
+  /**
+   * Blocks flying out past the stand are not cut off where the canvas ends: toward the edge the
+   * picture goes over to a blurred copy of itself, and the canvas's own mask (theme.css) fades it
+   * out, so a block goes soft and see-through as it leaves. Only while blocks fly.
+   */
+  private soften(d: number): void {
+    const cv = this.cv;
+    const w = cv.width;
+    const h = cv.height;
+    const e = EDGE * d;
+    const band = this.band;
+    const key = `${w}x${h}@${e}`;
+    if (this.bandFor !== key) {
+      this.bandFor = key;
+      band.width = w;
+      band.height = h;
+      const g = band.getContext('2d')!;
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, w, h);
+      // clear the stand with a soft-edged hole, so only what is out past it goes soft (the car
+      // on a short stand would be blurred too otherwise)
+      g.globalCompositeOperation = 'destination-out';
+      g.filter = `blur(${(e * 0.3).toFixed(1)}px)`;
+      g.fillRect(e * 1.1, e * 1.1, w - e * 2.2, h - e * 2.2);
+      g.filter = 'none';
+      g.globalCompositeOperation = 'source-over';
+    }
+    const soft = this.soft;
+    if (soft.width !== w || soft.height !== h) {
+      soft.width = w;
+      soft.height = h;
+    }
+    const f = soft.getContext('2d')!;
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.globalCompositeOperation = 'source-over';
+    f.clearRect(0, 0, w, h);
+    f.filter = `blur(${(3 * d).toFixed(1)}px)`;
+    f.drawImage(cv, 0, 0);
+    f.filter = 'none';
+    f.globalCompositeOperation = 'destination-in';
+    f.drawImage(band, 0, 0);
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(band, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(soft, 0, 0);
   }
 
   /** A little white flick where a block has snapped home. */
