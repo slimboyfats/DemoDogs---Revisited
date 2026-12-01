@@ -967,8 +967,32 @@ h1.logo {
   font-size: 11px;
 }
 #online .lobby .panel.narrow {
-  padding: 14px 18px 16px;
+  padding: 16px 20px 20px;
+  gap: 16px;
+}
+/* (a line of words keeps clear of the button it is about, and of the next one: a button's foot
+   is 6px deep, so the gaps are well over that) */
+#onlinePanel :is(.hint, .tag, .note, .waiting, .roomCode):is(*, #_) {
+  margin: 0;
+}
+#onlinePanel .hint:is(*, #_) {
+  margin: -3px 0 0;
+  line-height: 1.35;
+}
+#onlinePanel .row:is(*, #_) {
+  margin: 0;
+  gap: 10px;
+}
+#onlinePanel .roomHead {
+  gap: 12px;
+}
+#onlinePanel .seats {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+}
+#onlinePanel .modChips {
+  gap: 10px 8px;
 }
 #online .panel.narrow h2 {
   font-size: 18px;
@@ -1023,8 +1047,8 @@ h1.logo {
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
   #online .lobby .panel.narrow {
-    padding: 10px 14px 12px;
-    gap: 6px;
+    padding: 12px 16px 16px;
+    gap: 14px;
   }
   #online .panel.narrow h2 {
     font-size: 15px;
