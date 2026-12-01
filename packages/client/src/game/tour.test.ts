@@ -55,10 +55,19 @@ describe('a tournament from the RACE screen', () => {
     expect(newTour(C, { races: 4, seed: 7, humans: [me], draw: true })).toEqual(t);
   });
 
-  it('gives everyone money to spend before the first race, and rivals spend theirs', () => {
+  it('starts everyone at nothing: stock cars and no cash', () => {
     const t = solo();
-    const you = t.drivers.find((d) => d.seat === 0)!;
-    expect(cashLeft(C, you)).toBe(START_MONEY);
+    expect(START_MONEY).toBe(0);
+    for (const d of t.drivers) {
+      expect(cashLeft(C, d)).toBe(0);
+      expect(kitCost(C, d.kit)).toBe(0);
+      expect(d.kit).toEqual(stockKit());
+    }
+  });
+
+  it('has the rivals spend what they win', () => {
+    let t = solo();
+    t = settleTour(C, t, race(t, { 0: 1 }));
     for (const d of t.drivers.filter((x) => x.seat < 0)) {
       expect(kitCost(C, d.kit)).toBeGreaterThan(0);
       expect(cashLeft(C, d)).toBeGreaterThanOrEqual(0);
@@ -66,13 +75,15 @@ describe('a tournament from the RACE screen', () => {
   });
 
   it('sells levels and add-ons for what the player has, and takes them back for all they cost', () => {
-    const you = solo().drivers.find((d) => d.seat === 0)!;
+    const broke = solo().drivers.find((d) => d.seat === 0)!;
+    expect(buy(C, broke, 'engine')).toBe('Not enough cash.');
+    const you = { ...broke, earned: 600 };
     const a = buy(C, you, 'engine');
     if (typeof a === 'string') throw new Error(a);
     expect(a.kit.engine).toBe(1);
-    expect(cashLeft(C, a)).toBe(START_MONEY - LEVEL_COST[0]!);
+    expect(cashLeft(C, a)).toBe(600 - LEVEL_COST[0]!);
     expect(buy(C, a, 'engine')).toBe('Not enough cash.');
-    expect(cashLeft(C, refund(a, 'engine'))).toBe(START_MONEY);
+    expect(cashLeft(C, refund(a, 'engine'))).toBe(600);
     const rich = { ...you, earned: 99999 };
     const add = tourAddons(C)[0]!;
     const b = buy(C, rich, add.id);
@@ -86,7 +97,7 @@ describe('a tournament from the RACE screen', () => {
   });
 
   it('turns away a kit that cannot be had (what a host checks a guest’s kit with)', () => {
-    const you = solo().drivers.find((d) => d.seat === 0)!;
+    const you = { ...solo().drivers.find((d) => d.seat === 0)!, earned: 600 };
     expect(withKit(C, you, { ...stockKit(), engine: 4 })).toBe('No such level.');
     expect(withKit(C, you, { ...stockKit(), addons: ['pickup.nope'] })).toBe('Not for sale.');
     expect(withKit(C, you, { ...stockKit(), engine: 3, tyres: 3 })).toBe('Not enough cash.');

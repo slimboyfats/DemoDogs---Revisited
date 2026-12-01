@@ -17,7 +17,7 @@ export const TOUR_RACES = [3, 4, 5] as const;
 /** Cars on the grid, rivals filling the seats the humans leave. */
 export const TOUR_FIELD = 8;
 /** What every car has to spend before the first race. */
-export const START_MONEY = 600;
+export const START_MONEY = 0;
 /** What each place pays, first to eighth (and anything further back). */
 export const PLACE_PAY: readonly number[] = [1000, 850, 700, 600, 500, 400, 350, 300];
 /** And on top, for each car wrecked. */

@@ -89,22 +89,24 @@ try {
     await page.locator('[data-venue="tour"]').tap();
     await page.locator('#tourRaces button', { hasText: '3 RACES' }).tap();
     await shot(page, 'tour-setup');
+    // a tournament starts at nothing: stock cars, no cash, straight into the first race
     await page.locator('#tourGo').tap();
-    await page.waitForFunction(() => window.__dd.screen === 'pit');
-    await buy(page, 'ENGINE');
-    await shot(page, 'pit-before-race-1');
     let t = await tour(page);
     const me0 = t.drivers.find((d) => d.seat === 0);
-    if (me0.kit.engine !== 1) fail(`the engine was not fitted: ${JSON.stringify(me0.kit)}`);
+    if (t.drivers.some((d) => d.earned !== 0 || d.kit.engine || d.kit.addons.length))
+      fail(`a tournament did not start at nothing: ${JSON.stringify(t.drivers)}`);
     for (let race = 1; race <= 3; race++) {
-      await page.locator('#pitPanel button.item.go').tap();
-      if (race === 1) {
+      if (race > 1) await page.locator('#pitPanel button.item.go').tap();
+      if (race === 2) {
         await page.waitForFunction(() => window.__dd.screen === 'game', null, { timeout: 120000 });
         const tuned = await page.evaluate(() => {
           const P = window.__dd.session.world.player;
           return JSON.stringify(P.stats) !== JSON.stringify(P.def.stats);
         });
-        if (!tuned) fail('the car raced without its engine');
+        if (!tuned) fail('the car raced without its upgrades');
+      }
+      if (race === 1) {
+        await page.waitForFunction(() => window.__dd.screen === 'game', null, { timeout: 120000 });
         await page.evaluate(() => {
           const s = window.__dd.session;
           for (let i = 0; i < 60 * 12; i++) s.step();
@@ -122,7 +124,8 @@ try {
         await page.waitForFunction(() => window.__dd.screen === 'pit');
         const me = t.drivers.find((d) => d.seat === 0);
         if (me.earned <= me0.earned) fail(`race ${race} paid nothing`);
-        // spend what was won on whatever is cheapest
+        // spend what was won
+        if (race === 1) await buy(page, 'ENGINE');
         await buy(page, 'TYRES');
         await buy(page, 'ARMOUR');
         await page.locator('#pitPanel .tabs button', { hasText: 'STANDINGS' }).tap();
@@ -157,25 +160,17 @@ try {
       await guest.goto(`${base}?${q}&room=${code}`);
       await host.locator('.seats li').nth(1).waitFor({ timeout: 20000 });
       await host.locator('.tourPick button', { hasText: '3 RACES' }).click();
-      await guest.getByText('UPGRADE YOUR CAR IN THE PIT').waitFor({ timeout: 10000 });
+      await guest
+        .locator('#onlinePanel')
+        .getByText('EVERYONE STARTS STOCK WITH NO CASH')
+        .waitFor({ timeout: 10000 });
       await shot(host, 'net-lobby-host');
       await shot(guest, 'net-lobby-guest');
-      // both to the pit before the first race; each spends their own money
-      for (const p of [host, guest]) {
-        await p.locator('#onlinePanel button.pitBtn').click();
-        await p.waitForFunction(() => window.__dd.screen === 'pit');
-      }
-      await buy(guest, 'NITRO');
-      await buy(host, 'ENGINE');
-      await host.waitForFunction(
-        () => window.__dd.online.room.tour.drivers.find((d) => d.seat === 1).kit.nitro === 1,
-        null,
-        { timeout: 10000 },
-      );
-      await shot(host, 'net-pit-host');
-      await shot(guest, 'net-pit-guest');
-      const race = async (label) => {
-        await host.locator('#pitPanel button.item.go').click();
+      if (await guest.locator('#onlinePanel button.pitBtn').count())
+        fail('a pit is offered before the first race, with nothing to spend');
+      const race = async (label, first) => {
+        if (first) await host.getByText('START RACE 1 OF 3').click();
+        else await host.locator('#pitPanel button.item.go').click();
         for (const p of [host, guest])
           await p.waitForFunction(() => window.__dd.screen === 'game', null, { timeout: 90000 });
         await host.keyboard.down('ArrowUp');
@@ -201,7 +196,7 @@ try {
         if (h.desyncs > 0) fail(`${label}: ${h.desyncs} resyncs, the worlds drifted apart`);
         if (JSON.stringify(h.tunes) !== JSON.stringify(g.tunes))
           fail(`${label}: the cars were built differently`);
-        if (!(h.fuel[1] > 1)) fail(`${label}: the guest's nitro is not on its car`);
+        if (!first && !(h.fuel[1] > 1)) fail(`${label}: the guest's nitro is not on its car`);
         await shot(guest, `net-${label}-guest`);
         // the host calls the race where it stands; everyone goes to the pit with their money
         await host.evaluate(() => window.__dd.finish());
@@ -210,18 +205,21 @@ try {
         for (const p of [host, guest])
           await p.waitForFunction(() => window.__dd.screen === 'pit', null, { timeout: 20000 });
       };
-      await race('race-1');
+      await race('race-1', true);
       const t = await tour(guest);
       if (t.round !== 1) fail(`the guest's tournament is at round ${t.round}`);
-      if (t.drivers.find((d) => d.seat === 1).earned <= 600) fail('the guest was paid nothing');
-      await buy(guest, 'ENGINE');
-      await shot(guest, 'net-pit-guest-after-race-1');
+      if (t.drivers.find((d) => d.seat === 1).earned <= 0) fail('the guest was paid nothing');
+      // each spends their own winnings in the pit
+      await buy(guest, 'NITRO');
+      await buy(host, 'ENGINE');
       await host.waitForFunction(
-        () => window.__dd.online.room.tour.drivers.find((d) => d.seat === 1).kit.engine === 1,
+        () => window.__dd.online.room.tour.drivers.find((d) => d.seat === 1).kit.nitro === 1,
         null,
         { timeout: 10000 },
       );
-      await race('race-2');
+      await shot(host, 'net-pit-host');
+      await shot(guest, 'net-pit-guest-after-race-1');
+      await race('race-2', false);
       console.log('play-tour: online ok');
     } finally {
       process.kill(-signal.pid);

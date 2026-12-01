@@ -579,10 +579,10 @@ export class OnlineScreen {
         el.append(
           h('p', {
             className: 'tag',
-            textContent: `TOURNAMENT · RACE ${room.tour.round + 1} OF ${room.tour.races} · UPGRADE YOUR CAR IN THE PIT`,
+            textContent: `TOURNAMENT · RACE ${room.tour.round + 1} OF ${room.tour.races} · ${room.tour.round > 0 ? 'UPGRADE YOUR CAR IN THE PIT' : 'EVERYONE STARTS STOCK WITH NO CASH'}`,
           }),
         );
-      if (room.tour && !tourOver(room.tour))
+      if (room.tour && room.tour.round > 0 && !tourOver(room.tour))
         el.append(btn('PIT STOP · UPGRADES', () => this.hooks.pit?.(), 'pitBtn'));
       if (room.role === 'guest' && room.linked) {
         this.linkLine = h('p', { className: 'tag', textContent: linkWords(room.ping, room.path) });

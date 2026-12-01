@@ -344,7 +344,8 @@ function startTour(races: number): void {
       draw: true,
     }),
   );
-  openPit();
+  // everyone starts stock with nothing to spend, so the first race comes before the first pit
+  startTourRace();
 }
 /** The next race of the tournament in hand, on its own track, every car as its kit makes it. */
 function startTourRace(): void {
@@ -2023,7 +2024,7 @@ function boot(): void {
       for (const x of raceBtns) x.classList.toggle('on', x === b);
     };
   $('tourGo').onclick = () => startTour(races);
-  $('tourCarry').onclick = () => openPit();
+  $('tourCarry').onclick = () => (tour && tour.round > 0 ? openPit() : startTourRace());
   $('tourBack').onclick = () => {
     setScreen('menu');
     show('quick');
