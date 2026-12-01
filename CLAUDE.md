@@ -39,6 +39,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm ghost [out-dir] [venue] [--frames]`, `?ghost=1`           | a derby where the player is scrapped and drives on as a ghost car, by touch (`captures/ghost/`)               |
 | `pnpm pack [out-dir] [venue] [--frames]`                        | a race of eight with what keeps it close set off in it: Runt Ray, Bloodhound, Sniffers (`captures/pack/`)     |
 | `pnpm ui [out-dir] [--portrait]`                                | the menus, settings sheet, pause menu, race HUD and results at 844×390, or upright (`captures/ui/`)           |
+| `pnpm lobby [out-dir]`                                          | the online room on Joel's phone sizes (771×306, 394×712): before a room, host and guest (`captures/lobby/`)   |
 | `pnpm feel [out-dir] [--frames] [--only=scene]`                 | a ram and a blast through the game's own loop: shake, hit-stop, buzzes; a made-up gamepad (`captures/feel/`)  |
 | `/?lesson`, menu → DRIVING LESSON; `pnpm play:lesson [out-dir]` | the driving lesson a new player is offered; the script takes it by touch (`--portrait`, `--frames`)           |
 | `pnpm bots [out-dir] [venue ...] [--seeds=1,2,3]`               | the bot lab: bots race every venue alone; laps, knocks, stuck time and shots counted (`captures/bots/`)       |
