@@ -732,7 +732,9 @@ export class World {
           : c.isPlayer
             ? (seats[c.seat] ?? NO_CONTROLS)
             : NO_CONTROLS;
-        if (c.finished && c.isPlayer && !c.ai) ctl = { ...NO_CONTROLS, brake: true };
+        // past the line a driver's car pulls up by itself: brakes while it is still rolling, then
+        // lets go, since the brake held at a standstill is reverse
+        if (c.finished && c.isPlayer && !c.ai) ctl = { ...NO_CONTROLS, brake: c.vf > 15 };
         ctl = blinded(this, c, ctl);
         ctl = stallControls(c, ctl);
         ctl = trickControls(this, c, ctl);
