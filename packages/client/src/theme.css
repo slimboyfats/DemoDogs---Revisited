@@ -591,22 +591,36 @@ h1.logo {
     transform: translateX(-31.71px);
   }
 }
-/* (it runs 40px past the stand all round, ui/garage.ts EDGE, so blocks flying off the car blur
-   and fade out in that margin instead of being cut off where the canvas ends) */
+/* (it runs --edge past the stand all round, set by ui/garage.ts from the stand's size, so blocks
+   flying off the car blur and fade out in that margin instead of being cut off where the canvas
+   ends) */
 #garage {
+  --edge: 64px;
   position: absolute;
-  left: -40px;
-  top: -40px;
-  width: calc(100% + 80px);
-  height: calc(100% + 80px);
+  left: calc(-1 * var(--edge));
+  top: calc(-1 * var(--edge));
+  width: calc(100% + 2 * var(--edge));
+  height: calc(100% + 2 * var(--edge));
   pointer-events: none;
-  --fade:
-    linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent),
-    linear-gradient(to bottom, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+/* a car canvas whose blocks fly out past it: it fades out over its --edge all round, eased, so no
+   line shows where the fade starts or ends (ui/garage.ts blurs what is in that margin) */
+.softEdge {
+  --ease:
+    transparent, rgba(0, 0, 0, 0.05) calc(var(--edge) * 0.2),
+    rgba(0, 0, 0, 0.2) calc(var(--edge) * 0.4), rgba(0, 0, 0, 0.48) calc(var(--edge) * 0.6),
+    rgba(0, 0, 0, 0.8) calc(var(--edge) * 0.8), #000 var(--edge), #000 calc(100% - var(--edge)),
+    rgba(0, 0, 0, 0.8) calc(100% - var(--edge) * 0.8),
+    rgba(0, 0, 0, 0.48) calc(100% - var(--edge) * 0.6),
+    rgba(0, 0, 0, 0.2) calc(100% - var(--edge) * 0.4),
+    rgba(0, 0, 0, 0.05) calc(100% - var(--edge) * 0.2), transparent;
+  --fade: linear-gradient(to right, var(--ease)), linear-gradient(to bottom, var(--ease));
   -webkit-mask-image: var(--fade);
   -webkit-mask-composite: source-in;
   mask-image: var(--fade);
   mask-composite: intersect;
+}
+#garage {
   animation: bob 2.6s ease-in-out infinite alternate;
 }
 @keyframes bob {
@@ -2522,7 +2536,20 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
 }
 #pit .careerCar,
 #career .careerCar {
-  height: clamp(96px, 34vh, 190px);
+  /* (the car's room, and CARD_EDGE in ui/garage.ts more all round for flying blocks to fade in) */
+  --edge: 40px;
+  --room: clamp(96px, 34vh, 190px);
+  position: relative;
+  width: calc(100% + 2 * var(--edge));
+  height: calc(var(--room) + 2 * var(--edge));
+  margin: calc(-1 * var(--edge));
+  pointer-events: none;
+}
+@media (max-height: 520px) {
+  #pit .careerCar,
+  #career .careerCar {
+    --room: 84px;
+  }
 }
 #tracks {
   align-items: flex-start;
