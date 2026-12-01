@@ -1,4 +1,11 @@
-import { finishOf, type Finish, type Part, type Tones } from '@demodogs/shared';
+import {
+  SHINE_FLAKE,
+  SHINE_PANE,
+  finishOf,
+  type Finish,
+  type Part,
+  type Tones,
+} from '@demodogs/shared';
 import { GLOW_MAX, SKY, packNormal } from './pixel/aux';
 import type { Strip } from './stack';
 
@@ -189,13 +196,16 @@ function sample(part: Part, res: number, keep: boolean): Sampled {
   return out;
 }
 
-/** How each finish shines: the stack shader's 0 dull, 1 painted, 2 metal, 3 polished. */
+/**
+ * How each finish shines: the stack shader's 0 dull, 1 painted, 2 metal, 3 polished, and glass a
+ * pane as well (see `SHINE_PANE`).
+ */
 export const FINISH_GLOSS: Readonly<Record<Exclude<Finish, 'glow'>, number>> = {
   matte: 0,
   paint: 1,
   metal: 2,
   chrome: 3,
-  glass: 3,
+  glass: 3 | SHINE_PANE,
 };
 
 /** A material named for fire or light gives light off, whether or not the palette lists it. */
@@ -214,7 +224,13 @@ export function shineOf(
   if (!name) return [0, 0];
   const { material: m, finish } = finishOf(name);
   if (finish === 'glow') return [7, glosses?.[m] ?? 0];
-  if (finish) return [0, FINISH_GLOSS[finish]];
+  // (metallic paint keeps its flakes under a finish of paint or metal: a car's own body)
+  if (finish)
+    return [
+      0,
+      FINISH_GLOSS[finish] |
+        (finish === 'paint' || finish === 'metal' ? (glosses?.[m] ?? 0) & SHINE_FLAKE : 0),
+    ];
   return [glows?.[m] ?? (BURNS.test(m) ? 6 : 0), glosses?.[m] ?? 0];
 }
 
@@ -262,7 +278,7 @@ export function build(
   const gloss = sheen.some((g) => g > 0) ? new Uint8Array(W * H) : undefined;
   // and what the lighting needs of every texel, known here for nothing: no bake while it is drawn
   const aux = new Uint8Array(W * H * 2);
-  const more = names.map((_, m) => Math.min(GLOW_MAX, shine[m]!) | ((sheen[m]! & 3) << 3));
+  const more = names.map((_, m) => Math.min(GLOW_MAX, shine[m]!) | ((sheen[m]! & 15) << 3));
   // and the part of each slice that has anything in it: all of it that needs drawing
   const trim = new Uint16Array(n * 4);
   const c = [0, 0, 0];

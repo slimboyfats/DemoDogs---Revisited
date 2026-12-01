@@ -28,6 +28,9 @@ export const SMOOTH_LIGHT = !/[?&]light=bands\b/.test(
   (globalThis as { location?: { search?: string } }).location?.search ?? '',
 );
 
+/** Steps a mirror's ray is walked out over the light map (glass and metallic paint). */
+const MIRROR_STEPS = 6;
+
 /** Slices higher than this (art px) are left out of wet ground's reflections. */
 const MIRROR_TALL = 14;
 
@@ -237,6 +240,19 @@ uniform float u_shk;     // how strong the sun's cast shadows are (0: none are r
 uniform vec2 u_dir;      // cos and sin of the camera's pitch
 uniform sampler2D u_lc;  // the light map's colours: what stands where, seen from above
 out vec4 o;${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}
+// What a mirror shows the way r goes when nothing stands there: the sky, pale low down and deep
+// overhead, with the sun's disc and its glare in it; or the ground, for a ray thrown down. As lit
+// as the frame is, so at night it is dark.
+vec3 skyIn(vec3 r) {
+  vec3 lit = u_amb + u_sun * 0.6;
+  if (r.z < 0.02) return lit * vec3(0.5, 0.52, 0.46);
+  vec3 s = mix(vec3(0.97, 0.99, 1.0), vec3(0.4, 0.62, 1.0), r.z);
+  // (and clouds, so what shows in it moves as the thing turns)
+  vec2 cl = r.xy / (r.z + 0.35) * 2.2;
+  s = mix(s, vec3(1.0), smoothstep(0.55, 0.8, soft(cl) * 0.7 + soft(cl * 2.3 + 7.0) * 0.3) * 0.75);
+  float sd = max(0.0, dot(r, u_sdir));
+  return lit * s * 1.15 + u_sun * (pow(sd, 160.0) * 2.5 + pow(sd, 10.0) * 0.2);
+}
 void main() {
   if (u_mirror > 0.5) {
     // the reflection in wet ground shows through a screen door, most where water stands: the
@@ -275,8 +291,11 @@ void main() {
   float known = 0.0;
   float lamp = 0.0;
   bool sky = false;
-  // which material it is: 0 dull, then painted, metal, and polished (chrome, glass)
+  // which material it is: 0 dull, then painted, metal, and polished (chrome, glass); and whether
+  // it is a pane of glass, or metallic paint (a car's body)
   int gloss = 0;
+  bool pane = false;
+  bool flake = false;
   if (stack && u_lit > 0.5) {
     ivec2 a = ivec2(texelFetch(u_aux, t, 0).rg * 255.0 + 0.5);
     if (a.x > 0) {
@@ -290,6 +309,8 @@ void main() {
     }
     lamp = float(a.y & 7) / 7.0;
     gloss = (a.y >> 3) & 3;
+    pane = (a.y & 32) != 0;
+    flake = (a.y & 64) != 0;
     if (lamp > 0.0 && v_tint < -1.5) {
       // a car's lamp that is smashed or blinking: which corner of the slice it is at says which
       vec2 at = (floor(v_tex) + 0.5) / v_uv.zw - 0.5;
@@ -298,6 +319,7 @@ void main() {
         if (((int(-v_tint - 0.5)) & bit) != 0) {
           lamp = 0.0;
           gloss = 0;
+          pane = false;
           c.rgb *= 0.3;
         }
       }
@@ -359,7 +381,7 @@ void main() {
     // as the thing turns through the light
     float fl = hash(vec2(t) * 0.37 + 3.0);
     if (fl > 0.95 && sp * (1.0 - sh) > 0.25 + (fl - 0.95) * 8.0) gleam += u_sun * 0.9 * much;
-    if (gloss == 3) {
+    if (gloss == 3 && !pane) {
       // the sky in it: pale towards the horizon, deep overhead, a dark ground below
       vec3 r = reflect(-view, n);
       vec3 skyc = r.z > 0.0 ? mix(vec3(0.95, 0.97, 1.0), vec3(0.42, 0.62, 0.95), r.z) : vec3(0.25, 0.22, 0.2);
@@ -408,7 +430,7 @@ void main() {
   // leans), at the light map's colours (every thing in the frame, from above). The first thing
   // tall enough to be seen there is laid over the metal in the light that falls on it; and the
   // light that comes from that way (a blast, a fire, a lamp) glints in it
-  if (gloss > 1 && u_gik > 0.0) {
+  if (gloss > 1 && u_gik > 0.0 && !pane && !flake) {
     vec2 loc = (v_tex / v_uv.zw - 0.5) * 2.0;
     vec2 way = vec2(loc.x * v_cs.x - loc.y * v_cs.y, loc.x * v_cs.y + loc.y * v_cs.x) + n.xy * 0.7 * known;
     float out_ = length(way);
@@ -429,6 +451,57 @@ void main() {
       rgb = mix(rgb, seen, much * hit);
       vec3 far = traced(v_world.xy + way / out_ * 16.0).rgb;
       gleam += lstep(min(vec3(1.0), far * 2.4 * (1.0 - 0.6 * hit)), 5.0, b) * much;
+    }
+  }
+  // glass and metallic paint show what is round them as a mirror does: the way the eye's ray
+  // bounces off the face is walked out over the light map's heights, and the first thing it
+  // meets that stands taller than the ray is seen in it (lit as it is lit), or else the sky
+  // (or the ground, for a ray thrown down). Glass shows it more the flatter it is seen, over its
+  // own dark; metallic paint shows it in the paint's own colour, with a thin clear coat over
+  if ((pane || flake) && known > 0.5) {
+    // (a face the stack's coarse facing turns away from the eye is still seen: it is taken as
+    // seen edge on, so it shows what is low round it, not the ground under it)
+    vec3 nf = n;
+    float nv = dot(n, view);
+    if (nv < 0.12) nf = normalize(n + view * (0.12 - nv));
+    vec3 r = reflect(-view, nf);
+    vec3 seen = skyIn(r);
+    float hit = 0.0;
+    if (u_gik > 0.0) {
+      float rl = length(r.xy);
+      if (rl > 0.08) {
+        vec2 rd = r.xy / rl;
+        float rise = r.z / rl;
+        for (int i = 0; i < ${MIRROR_STEPS}; i++) {
+          float d = 6.0 + (float(i) + b) * 6.0;
+          float hz = v_world.z + rise * d;
+          if (hz < 0.0) break;
+          vec2 at = v_world.xy + rd * d;
+          vec4 m = textureLod(u_lc, (at - u_lmbox.xy) / u_lmbox.zw, 0.0);
+          if (m.a > 0.0 && m.a * 255.0 - 1.0 >= hz) {
+            seen = m.rgb * (u_amb + u_sun * 0.6 + traced(at - rd * 3.0).rgb * 2.2 + k * 0.5);
+            hit = 1.0;
+            break;
+          }
+        }
+      }
+      // (and what glows that way, a fire, a lamp, a blast, is seen too)
+      if (hit < 0.5) seen += traced(v_world.xy + r.xy * 18.0).rgb * 1.6;
+    }
+    float edge = 1.0 - max(0.0, dot(nf, view));
+    if (pane) {
+      float much = 0.66 + 0.3 * edge * edge;
+      rgb = mix(rgb * 0.6, lstep(min(vec3(1.0), seen), 6.0, b), much);
+    } else {
+      // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
+      // where it shows something dark standing by)
+      float lit = max(0.05, dot(u_amb + u_sun * 0.6, vec3(0.3, 0.55, 0.15)));
+      float l = clamp(dot(seen, vec3(0.3, 0.55, 0.15)) / lit, 0.0, 1.6);
+      rgb *= lstep(0.5 + 0.62 * l, 6.0, b);
+      rgb += seen * (0.02 + 0.16 * edge * edge * edge);
+      // and a broad sheen where it is turned to the sun, in its own colour
+      float nh = max(0.0, dot(n, normalize(u_sdir + view)));
+      gleam += u_sun * min(vec3(1.0), c.rgb * 1.4 + 0.05) * pow(nh, 4.0) * 0.8 * (1.0 - sh);
     }
   }
   // the gleam is the light's own colour laid over the paint, most on what is pale already

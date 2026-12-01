@@ -26,12 +26,21 @@ export interface Part {
  *  - paint: a soft gleam (car paint, enamel);
  *  - metal: a hard glint, and a fire's or a blast's light thrown back;
  *  - chrome: a sharp glint and the sky in it;
- *  - glass: as chrome;
+ *  - glass: a pane: dark, and showing what is round it and the sky, most where it is seen edge on;
  *  - glow: it is a lamp, lit from inside, and throws its light on what is round it.
  * Looks only: the sim never reads it.
  */
 export type Finish = 'matte' | 'paint' | 'metal' | 'chrome' | 'glass' | 'glow';
 export const FINISHES: readonly Finish[] = ['matte', 'paint', 'metal', 'chrome', 'glass', 'glow'];
+
+/**
+ * How a material shines, as the palette's `GLOSS` list and a strip's texels keep it: the low two
+ * bits are how hard (0 dull, 1 painted, 2 metal, 3 polished), and two flags say more. `PANE`: it
+ * is glass, dark and see-through, so it shows what is round it more the flatter it is seen.
+ * `FLAKE`: metallic paint, which throws back what is round it in its own colour. Looks only.
+ */
+export const SHINE_PANE = 4;
+export const SHINE_FLAKE = 8;
 
 /**
  * A material with a finish of its own: `finished('paintr', 'metal')` is the red paint's colour

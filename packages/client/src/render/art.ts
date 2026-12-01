@@ -1,4 +1,5 @@
 import {
+  SHINE_FLAKE,
   rolled,
   sizeOfId,
   type BotLook,
@@ -36,6 +37,16 @@ export type StripData = Pick<Strip, 'cw' | 'ch' | 'n' | 'res' | 'cols'> & {
   gloss: Uint8Array | undefined;
   aux: Uint8Array | undefined;
   trim: Uint16Array | undefined;
+};
+
+/**
+ * How a car shines: its paint is metallic, a hard glint with flakes in it that throws back what is
+ * round it in the paint's own colour (`SHINE_FLAKE`); the rest as the palette says.
+ */
+const CAR_GLOSS: Readonly<Record<string, number>> = {
+  ...GLOSS,
+  paint: 2 | SHINE_FLAKE,
+  paint2: 2 | SHINE_FLAKE,
 };
 
 /** A piece of art to build ahead of a race: a car or a bot in a paint, or a prop with all its poses. */
@@ -84,7 +95,13 @@ export class Art {
   /** While set (a job's strips come back): strips to hand out, in that order, in place of building. */
   private supply: StripData[] | null = null;
 
-  private make(part: Part, mats: Record<string, Tones>, res?: number, keep = false): Strip {
+  private make(
+    part: Part,
+    mats: Record<string, Tones>,
+    res?: number,
+    keep = false,
+    glosses: Readonly<Record<string, number>> = GLOSS,
+  ): Strip {
     const got = this.supply?.shift();
     const s: Strip = got
       ? {
@@ -92,7 +109,7 @@ export class Art {
           img: canvasOf(got.cw * got.cols, got.ch * Math.ceil(got.n / got.cols)),
           stale: true,
         }
-      : build(part, mats, res, GLOWS, GLOSS, keep);
+      : build(part, mats, res, GLOWS, glosses, keep);
     this.built += s.cw * s.ch * s.n;
     if (this.record) {
       const { cw, ch, n, cols, px, glow, gloss, aux, trim } = s;
@@ -352,8 +369,8 @@ export class Art {
       };
       a = {
         // (a car comes in many paints: its voxels are kept, and only coloured again)
-        body: this.make(L.body, m, CAR_DETAIL, true),
-        top: this.make(L.top, m, CAR_DETAIL, true),
+        body: this.make(L.body, m, CAR_DETAIL, true, CAR_GLOSS),
+        top: this.make(L.top, m, CAR_DETAIL, true, CAR_GLOSS),
         bumper: this.make(kit.BUMPER, m, CAR_DETAIL, true),
         chunk: this.make(kit.CHUNK, m, undefined, true),
       };

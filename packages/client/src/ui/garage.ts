@@ -3,11 +3,13 @@ import type { Art } from '../render/art';
 import { roll } from '../render/dice';
 import { StackRenderer, sliceX, sliceY, type Strip } from '../render/stack';
 import { settle } from '../render/strips';
+import { Showroom } from '../render/pixel/showroom';
 
 /** Where the sun throws a thing's shadow, art px along the floor for each px it is up. */
 const SUN = [0.55, 0.35] as const;
-/** How far round the turntable is at a time. */
-const h0 = (t: number): number => t * 0.8;
+/** How far round the turntable is at a time (`?turn=1.2` holds it there, for pictures). */
+const HOLD = /[?&]turn=(-?[\d.]+)/.exec(globalThis.location?.search ?? '')?.[1];
+const h0 = (t: number): number => (HOLD !== undefined ? Number(HOLD) : t * 0.8);
 
 /** Seconds for a car's blocks to fly together, and to fly apart. */
 const BUILD = 1.4;
@@ -140,7 +142,8 @@ function cutStrip(s: Strip, part: number, out: Block[]): void {
  */
 export class Garage {
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly R: StackRenderer;
+  /** The car is drawn shining where WebGL2 can be had (pixel/showroom.ts), else on the canvas. */
+  private readonly R: StackRenderer | Showroom;
   private t = 0;
   /** The car on the stand, and how much of it is together (0 to 1). */
   private car: CarManifest | null = null;
@@ -169,7 +172,7 @@ export class Garage {
     private readonly fixedEdge?: number,
   ) {
     this.ctx = cv.getContext('2d')!;
-    this.R = new StackRenderer(this.ctx);
+    this.R = Showroom.get() ?? new StackRenderer(this.ctx);
     this.sctx = this.shade.getContext('2d')!;
     this.S = new StackRenderer(this.sctx);
   }
@@ -317,7 +320,8 @@ export class Garage {
     ctx.drawImage(sh, 0, 0);
     ctx.filter = 'none';
     ctx.globalAlpha = 1;
-    R.flush();
+    if (R instanceof Showroom) R.flush(ctx, cv.width, cv.height);
+    else R.flush();
     this.sparkle(dt, s);
     if (b < 1 || leaving || this.sparks.length) this.soften(d);
   }

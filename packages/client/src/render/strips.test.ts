@@ -1,3 +1,4 @@
+import { SHINE_FLAKE, SHINE_PANE } from '@demodogs/shared';
 import { describe, expect, it } from 'vitest';
 import {
   allVoxels,
@@ -358,6 +359,17 @@ describe('a material with a finish of its own', () => {
     expect(shineOf('chrome@matte', glows, glosses)).toEqual([0, 0]);
     // a lamp made dull is a lamp no more
     expect(shineOf('light@paint', glows, glosses)).toEqual([0, 1]);
+  });
+
+  it('knows glass for a pane and a car paint for metallic, through a finish of paint or metal', () => {
+    const car = { paint: 2 | SHINE_FLAKE, glass: 3 | SHINE_PANE };
+    expect(shineOf('glass', glows, car)).toEqual([0, 3 | SHINE_PANE]);
+    expect(shineOf('wood@glass', glows, glosses)).toEqual([0, 3 | SHINE_PANE]);
+    expect(shineOf('paint', glows, car)).toEqual([0, 2 | SHINE_FLAKE]);
+    expect(shineOf('paint@metal', glows, car)).toEqual([0, 2 | SHINE_FLAKE]);
+    // (matte or chrome is its own finish, flakes or not)
+    expect(shineOf('paint@matte', glows, car)).toEqual([0, 0]);
+    expect(shineOf('paint@chrome', glows, car)).toEqual([0, 3]);
   });
 
   it('gives light off when it is named for fire or light, listed or not', () => {

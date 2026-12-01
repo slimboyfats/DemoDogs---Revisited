@@ -1,4 +1,4 @@
-import type { Tones } from '@demodogs/shared';
+import { SHINE_PANE, type Tones } from '@demodogs/shared';
 
 /**
  * Materials every look can use, three tones each: [side in shade, side, top]. `paint` and `trim`
@@ -109,7 +109,8 @@ export const GLOWS: Readonly<Record<string, number>> = {
 
 /**
  * The materials that shine, and how (looks only): 1 painted (a soft gleam), 2 metal (a hard
- * glint), 3 polished (chrome and glass: a sharp glint and the sky in it). The rest are dull.
+ * glint), 3 polished (chrome and glass: a sharp glint and the sky in it). The rest are dull. Glass
+ * is a pane as well (`SHINE_PANE`): it shows what is round it, more the flatter it is seen.
  */
 export const GLOSS: Readonly<Record<string, number>> = {
   paint: 1,
@@ -132,8 +133,8 @@ export const GLOSS: Readonly<Record<string, number>> = {
   botdark: 2,
   padrim: 2,
   chrome: 3,
-  glass: 3,
-  glasshi: 3,
+  glass: 3 | SHINE_PANE,
+  glasshi: 3 | SHINE_PANE,
   light: 3,
   tail: 3,
   amber: 3,
