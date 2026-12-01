@@ -44,7 +44,7 @@ import {
   tourTable,
   type Tour,
 } from './game/tour';
-import { PitScreen, placeWord } from './ui/pit';
+import { PitScreen, placeWord, type PitView } from './ui/pit';
 import { Session, type SessionOptions } from './game/session';
 import { CameraZoom, VIEWS, zoomSides, zoomStops } from './game/zoom';
 import { DIAL_PLACE_NAMES, Speedo } from './game/speedo';
@@ -79,7 +79,7 @@ import { LESSON_KEY, STEPS, offerLesson } from './game/lesson';
 import { signalUrl } from './net/config';
 import { OnlineScreen } from './ui/online';
 import { BackgroundClock } from './game/bg-clock';
-import { savedRoom } from './net/room';
+import { savedRoom, type OnlineRoom } from './net/room';
 import type { TrackFile } from '@demodogs/shared';
 import {
   customVenueId,
@@ -298,8 +298,9 @@ const pit = new PitScreen($('pitPanel'), content, art, {
       saveTour({ ...tour, drivers: tour.drivers.map((d) => (d.seat === 0 ? { ...d, kit } : d)) });
   },
   go: () => {
-    if (!online.room) return startTourRace();
-    if (online.isHost) online.room.begin();
+    const room = online.room;
+    if (!room) return startTourRace();
+    room.setReady(!room.ready.has(room.you));
   },
   back: () => {
     if (online.room) setScreen('online');
@@ -314,18 +315,31 @@ function openPit(fresh = true): void {
   const room = online.room;
   const t = room ? room.tour : tour;
   if (!t || tourOver(t)) return;
-  const view = {
-    tour: t,
-    seat: room ? room.you : 0,
-    go: !room ? 'NEXT RACE' : room.role === 'host' ? 'START THE NEXT RACE' : null,
-    back: room ? 'ROOM' : 'MENU',
-    ...(room && room.role === 'host' && room.seats.length > 1
-      ? { wait: '' }
-      : { wait: 'THE HOST STARTS THE NEXT RACE' }),
-  };
+  // online the next race starts when every driver is ready, or when the pit's clock runs out
+  const ready = room ? room.ready.has(room.you) : false;
+  const view: PitView = !room
+    ? { tour: t, seat: 0, go: 'NEXT RACE', back: 'MENU' }
+    : {
+        tour: t,
+        seat: room.you,
+        go: ready ? 'READY · TAP TO WAIT' : 'OK · READY',
+        ready,
+        back: 'ROOM',
+        clock: () => pitClock(room),
+      };
   if (fresh) pit.open(view);
   else pit.show(view);
   if (screen !== 'pit') setScreen('pit');
+}
+/** The line under the pit's READY: the clock, and who the race waits for. */
+function pitClock(room: OnlineRoom): string {
+  const left = room.pitLeft();
+  if (left === null) return '';
+  const waiting = room.seats.filter((s, i) => s.connected && !room.ready.has(i)).map((s) => s.name);
+  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return waiting.length
+    ? `NEXT RACE IN ${time} · WAITING FOR ${waiting.join(', ').toUpperCase()}`
+    : 'EVERYONE IS READY';
 }
 /** RACE → TOURNAMENT: how many races, or carry on with the saved one. */
 function openTourSetup(): void {

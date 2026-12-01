@@ -57,6 +57,9 @@ export interface Me {
 export const RANDOM_TRACK = 'Random track';
 export const SEAT_PAINTS = ['#ffd24a', '#3fa9f5', '#ff5a4f', '#7ddc4b', '#c47cff', '#ff9a2e'];
 
+/** How long the pit between tournament races waits for everyone to be ready, ms. */
+export const PIT_MS = 60_000;
+
 /** A link silent this long is dead (pings go every second). */
 const SILENCE_MS = 6000;
 /** A guest gives up on a silent host sooner: asking for a new link costs nothing if the old one lives. */
@@ -131,6 +134,11 @@ export class OnlineRoom {
   you = 0;
   /** The tournament the room is running (the host's, mirrored to guests), or null. */
   tour: Tour | null = null;
+  /** In the pit between tournament races: the seats that are ready for the next one. */
+  ready = new Set<number>();
+  /** When (performance.now) the pit's clock runs out and the next race starts, or 0. */
+  pitEnds = 0;
+  private pitTimer: ReturnType<typeof setTimeout> | null = null;
   race: HostRace | GuestRace | null = null;
   start: RaceStart | null = null;
   /** Round trip to the host (guests), ms. */
@@ -371,6 +379,7 @@ export class OnlineRoom {
   setTour(t: Tour | null): void {
     if (this.role !== 'host' || this.race) return;
     this.tour = t;
+    if (!t) this.stopPit();
     this.broadcastLobby();
   }
 
@@ -389,6 +398,53 @@ export class OnlineRoom {
     this.takeKit(0, kit);
   }
 
+  /** Whether this driver is ready for the next tournament race: the host waits for every one. */
+  setReady(on: boolean): void {
+    if (this.race || !this.pitEnds) return;
+    if (this.role === 'guest') {
+      // shown at once; the host's next lobby says the same
+      if (on) this.ready.add(this.you);
+      else this.ready.delete(this.you);
+      this.link?.send({ type: 'ready', on });
+      this.hooks.change();
+      return;
+    }
+    this.markReady(0, on);
+  }
+
+  /** Seconds left on the pit's clock, or null where there is none. */
+  pitLeft(): number | null {
+    return this.pitEnds ? Math.max(0, Math.ceil((this.pitEnds - performance.now()) / 1000)) : null;
+  }
+
+  /** The drivers the pit waits for: everyone linked. */
+  private waitingFor(): number[] {
+    return this.seats.flatMap((s, i) => (s.connected && !this.ready.has(i) ? [i] : []));
+  }
+
+  /** Host: the pit opens after a tournament race, with its clock running. */
+  private openPit(): void {
+    this.stopPit();
+    if (!this.tour || this.tour.round === 0 || this.tour.round >= this.tour.races) return;
+    this.pitEnds = performance.now() + PIT_MS;
+    // whoever has not said so by then is ready anyway
+    this.pitTimer = setTimeout(() => this.begin(), PIT_MS);
+  }
+
+  private stopPit(): void {
+    if (this.pitTimer) clearTimeout(this.pitTimer);
+    this.pitTimer = null;
+    this.pitEnds = 0;
+    this.ready.clear();
+  }
+
+  private markReady(seat: number, on: boolean): void {
+    if (this.role !== 'host' || this.race || !this.pitEnds) return;
+    if (on) this.ready.add(seat);
+    else this.ready.delete(seat);
+    this.broadcastLobby();
+  }
+
   private takeKit(seat: number, kit: TourKit): void {
     if (!this.tour || this.race) return;
     const next = this.hooks.kit?.(this.tour, seat, kit);
@@ -400,6 +456,7 @@ export class OnlineRoom {
   /** Host: everyone in the lobby goes racing. */
   begin(): void {
     if (this.role !== 'host' || this.race) return;
+    this.stopPit();
     // a seat whose link is down doesn't race
     for (let i = this.seats.length - 1; i > 0; i--) if (!this.seats[i]!.connected) this.dropSeat(i);
     // a tournament run to its end gives way to single races
@@ -444,7 +501,8 @@ export class OnlineRoom {
     this.start = null;
     this.signal.send({ type: 'startMatch', started: false });
     for (let i = this.seats.length - 1; i > 0; i--) if (!this.seats[i]!.connected) this.dropSeat(i);
-    // the room first (a tournament's new table with it), then everyone back to it
+    // the room first (a tournament's new table and the pit's clock with it), then everyone back
+    this.openPit();
     this.broadcastLobby();
     for (const { link } of this.links.values()) link.send({ type: 'lobbyAgain' });
   }
@@ -468,6 +526,7 @@ export class OnlineRoom {
 
   private dispose(): void {
     clearInterval(this.timer);
+    this.stopPit();
     for (const off of this.offs) off();
     this.net.close();
     for (const { link } of this.links.values()) link.close();
@@ -541,6 +600,7 @@ export class OnlineRoom {
     this.seatKey.splice(i, 1);
     // a tournament keeps the rest of the table; the seats after it move up
     if (this.tour) this.tour = dropSeat(this.tour, i);
+    this.ready = new Set([...this.ready].flatMap((r) => (r < i ? [r] : r > i ? [r - 1] : [])));
   }
 
   private hostLink(link: Link, peer: string): void {
@@ -623,6 +683,9 @@ export class OnlineRoom {
       case 'kit':
         if (seat > 0) this.takeKit(seat, m.kit);
         return;
+      case 'ready':
+        if (seat > 0) this.markReady(seat, m.on);
+        return;
       case 'ctl':
       case 'hash':
         if (seat > 0 && this.race instanceof HostRace) this.race.handle(seat, m);
@@ -644,6 +707,11 @@ export class OnlineRoom {
   }
 
   private broadcastLobby(): void {
+    // the pit is done once everyone still linked is ready (one may just have gone)
+    if (this.role === 'host' && this.pitEnds && !this.race && this.waitingFor().length === 0) {
+      this.begin();
+      return;
+    }
     // the tournament follows the seats: one who joined between races, a new car or name
     if (this.tour && !this.race)
       this.seats.forEach((s, i) => {
@@ -659,6 +727,12 @@ export class OnlineRoom {
         seats: this.seats,
         you: seat,
         ...(this.tour ? { tour: this.tour } : {}),
+        ...(this.pitEnds
+          ? {
+              ready: [...this.ready],
+              left: Math.max(0, Math.round(this.pitEnds - performance.now())),
+            }
+          : {}),
       });
     }
     this.hooks.change();
@@ -722,6 +796,8 @@ export class OnlineRoom {
         this.you = m.you;
         // (a race on screen keeps the table it started with: the results are worked out from that)
         this.tour = m.tour ?? null;
+        this.ready = new Set(m.ready ?? []);
+        this.pitEnds = m.left === undefined ? 0 : performance.now() + m.left;
         this.hooks.change();
         return;
       case 'start': {
@@ -735,6 +811,8 @@ export class OnlineRoom {
           ...(m.tour ? { tour: m.tour } : {}),
         };
         this.tour = m.tour ?? null;
+        this.ready.clear();
+        this.pitEnds = 0;
         this.seats = m.seats;
         this.you = m.you;
         // the race again while this guest was in step with it: its world had drifted

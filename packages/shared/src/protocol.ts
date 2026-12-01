@@ -241,6 +241,8 @@ export const PeerMessageSchema = z.discriminatedUnion('type', [
   }),
   /** Guest → host: this driver's upgrades for the next tournament race. */
   z.object({ type: z.literal('kit'), kit: TourKitSchema }),
+  /** Guest → host: this driver is ready for the next tournament race (or not, after all). */
+  z.object({ type: z.literal('ready'), on: z.boolean() }),
   /** Guest → host: a new car or name in the lobby. */
   z.object({ type: z.literal('pick'), name: NameSchema, car: ContentId }),
   /** Host → guests: the lobby as it stands. */
@@ -255,6 +257,10 @@ export const PeerMessageSchema = z.discriminatedUnion('type', [
     you: z.number().int(),
     /** The tournament the room is running, between its races (absent: single races). */
     tour: TourSchema.optional(),
+    /** In the pit between tournament races: the seats that are ready for the next one. */
+    ready: z.array(z.number().int().min(0)).max(MAX_HUMANS).optional(),
+    /** ...and the ms left before the next race starts with everyone in it (absent: no clock). */
+    left: z.number().int().min(0).optional(),
   }),
   /** Host → guest: the race, from the start (also a rejoin or a resync). */
   z.object({
