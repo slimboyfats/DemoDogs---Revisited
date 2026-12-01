@@ -7,3 +7,4 @@ export * from './protocol';
 export * from './track-file';
 export * from './pieces';
 export * from './tuning';
+export * from './sha256';

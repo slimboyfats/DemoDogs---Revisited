@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Controls } from './controls';
+import { sha256 } from './sha256';
 import { TrackFileSchema } from './track-file';
 
 /**
@@ -84,7 +85,80 @@ export const PathReportSchema = z.object({
   ms: z.number().int().min(0).max(600_000),
 });
 
+// ── friends: a player is a key kept on the phone; its friend code is worked out from it ─────────
+
+/**
+ * A friend code: 8 characters from the room alphabet, shown as `ABCD-EFGH`. It is the first bytes
+ * of a SHA-256 of the player's key (`friendCodeOf`), so the lobby server, which keeps nothing on
+ * disk, can tell that whoever says they are a code holds the key behind it.
+ */
+export const FRIEND_CODE_LENGTH = 8;
+export const FriendCodeSchema = z.string().regex(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/);
+/** The secret a phone keeps for its player (never shown, never shared). */
+export const PlayerKeySchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
+/** Most friends a player keeps. */
+export const MAX_FRIENDS = 100;
+
+/**
+ * A browser's Web Push subscription, as `PushSubscription.toJSON()` gives it. A player hands theirs
+ * to their friends (through the server, kept on the friends' phones), so a friend can wake them
+ * with an invite while the game is closed without the server having to remember anyone.
+ */
+export const PushSubSchema = z.object({
+  endpoint: z
+    .string()
+    .url()
+    .max(1_000)
+    .refine((u) => u.startsWith('https://')),
+  keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
+});
+export type PushSub = z.infer<typeof PushSubSchema>;
+
+const FriendName = z.string().min(1).max(12);
+
+/** Who this socket is: the key (the code is worked out from it), a name, and who they call friends. */
+export const MeSchema = z.object({
+  type: z.literal('me'),
+  key: PlayerKeySchema,
+  name: FriendName,
+  friends: z.array(FriendCodeSchema).max(MAX_FRIENDS),
+  /** This phone's push subscription, for friends to keep (none: notifications are off). */
+  push: PushSubSchema.nullable(),
+  /** The room this player waits in, for friends to see and join (said again when it changes). */
+  room: RoomCodeSchema.nullable().optional(),
+});
+/** Ask to be friends (sent again on every connect until answered, as the server forgets). */
+export const FriendAskSchema = z.object({ type: z.literal('friendAsk'), to: FriendCodeSchema });
+export const FriendAnswerSchema = z.object({
+  type: z.literal('friendAnswer'),
+  to: FriendCodeSchema,
+  accept: z.boolean(),
+});
+/**
+ * Ask a friend into a room. `push` is the friend's own subscription, kept on this phone: if they
+ * are not online the server wakes them with it.
+ */
+export const InviteSchema = z.object({
+  type: z.literal('invite'),
+  to: FriendCodeSchema,
+  room: RoomCodeSchema,
+  /** One line about the race ("Kennel Loop · race"). */
+  summary: z.string().max(80),
+  push: PushSubSchema.nullable(),
+});
+/** The answer to an invite: no thanks (a yes is joining the room). */
+export const InviteNoSchema = z.object({
+  type: z.literal('inviteNo'),
+  to: FriendCodeSchema,
+  room: RoomCodeSchema,
+});
+
 export const ClientMessageSchema = z.discriminatedUnion('type', [
+  MeSchema,
+  FriendAskSchema,
+  FriendAnswerSchema,
+  InviteSchema,
+  InviteNoSchema,
   HelloSchema,
   CreateRoomSchema,
   RoomSettingsSchema,
@@ -133,9 +207,67 @@ export const RoomInfoSchema = z.object({
 export const RoomsSchema = z.object({ type: z.literal('rooms'), rooms: z.array(RoomInfoSchema) });
 export const ServerErrorSchema = z.object({
   type: z.literal('error'),
-  code: z.enum(['bad', 'notFound', 'full', 'started', 'rateLimited', 'notInRoom', 'notHost']),
+  code: z.enum([
+    'bad',
+    'notFound',
+    'full',
+    'started',
+    'rateLimited',
+    'notInRoom',
+    'notHost',
+    'notMe',
+    'notFriend',
+  ]),
   reason: z.string(),
 });
+/** The server knows who this socket is now. */
+export const YouSchema = z.object({ type: z.literal('you'), code: FriendCodeSchema });
+/**
+ * A friend came online, went off, or moved in or out of a room. Only friends who name each other
+ * hear of one another. `push` is that friend's subscription, for this phone to keep.
+ */
+export const PresenceSchema = z.object({
+  type: z.literal('presence'),
+  code: FriendCodeSchema,
+  name: FriendName,
+  online: z.boolean(),
+  /** The room they are in, while it waits for drivers (null: in none, or racing). */
+  room: RoomCodeSchema.nullable(),
+  push: PushSubSchema.nullable(),
+});
+export const FriendAskedSchema = z.object({
+  type: z.literal('friendAsked'),
+  from: FriendCodeSchema,
+  name: FriendName,
+});
+export const FriendAnsweredSchema = z.object({
+  type: z.literal('friendAnswered'),
+  from: FriendCodeSchema,
+  name: FriendName,
+  accept: z.boolean(),
+});
+export const InvitedSchema = z.object({
+  type: z.literal('invited'),
+  from: FriendCodeSchema,
+  name: FriendName,
+  room: RoomCodeSchema,
+  summary: z.string(),
+  /** Ms ago it was sent (it may have waited for this player to come online). */
+  ago: z.number().int().min(0),
+});
+export const InviteNoFromSchema = z.object({
+  type: z.literal('inviteNo'),
+  from: FriendCodeSchema,
+  name: FriendName,
+  room: RoomCodeSchema,
+});
+/** What happened to an invite: `push` (woken through their phone), `held` (kept until they come). */
+export const InviteSentSchema = z.object({
+  type: z.literal('inviteSent'),
+  to: FriendCodeSchema,
+  how: z.enum(['live', 'push', 'held']),
+});
+
 const FromOffer = z.object({ type: z.literal('offer'), from: IdSchema, sdp: SdpSchema });
 const FromAnswer = z.object({ type: z.literal('answer'), from: IdSchema, sdp: SdpSchema });
 const FromIce = z.object({
@@ -147,6 +279,13 @@ const FromRelay = z.object({ type: z.literal('relay'), from: IdSchema, data: z.s
 
 export const ServerMessageSchema = z.discriminatedUnion('type', [
   WelcomeSchema,
+  YouSchema,
+  PresenceSchema,
+  FriendAskedSchema,
+  FriendAnsweredSchema,
+  InvitedSchema,
+  InviteNoFromSchema,
+  InviteSentSchema,
   RoomUpdateSchema,
   RoomsSchema,
   ServerErrorSchema,
@@ -159,6 +298,39 @@ export type ServerMessage = z.infer<typeof ServerMessageSchema>;
 export type RoomUpdate = z.infer<typeof RoomUpdateSchema>;
 export type RoomInfo = z.infer<typeof RoomInfoSchema>;
 export type ServerError = z.infer<typeof ServerErrorSchema>;
+export type Presence = z.infer<typeof PresenceSchema>;
+
+/**
+ * The friend code behind a key's SHA-256 digest: each of the first 8 bytes picks a letter. (31
+ * letters: the pick leans a hair to the first few, which costs nothing here.) The client hashes with
+ * `crypto.subtle`, the server with node's crypto; both end here.
+ */
+export function friendCodeOf(digest: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < FRIEND_CODE_LENGTH; i++) {
+    s += ROOM_CODE_ALPHABET[digest[i]! % ROOM_CODE_ALPHABET.length];
+  }
+  return s;
+}
+
+/** The friend code a key stands for. */
+export function friendCodeOfKey(key: string): string {
+  return friendCodeOf(sha256(new TextEncoder().encode(key)));
+}
+
+/** `ABCDEFGH` as people read it: `ABCD-EFGH`. */
+export function showCode(code: string): string {
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+/** A friend code out of whatever was typed or pasted: the code, with or without its dash, or a link. */
+export function friendCodeFrom(text: string): string {
+  const link = /[?&]friend=([A-Za-z0-9-]{8,9})\b/.exec(text);
+  return (link ? link[1]! : text)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, FRIEND_CODE_LENGTH);
+}
 
 // ── peer messages (host ⇄ guest, over the data channel or the relay) ───────────────────────
 

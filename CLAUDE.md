@@ -41,6 +41,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm ui [out-dir] [--portrait]`                                | the menus, settings sheet, pause menu, race HUD and results at 844×390, or upright (`captures/ui/`)              |
 | `pnpm moves [out-dir] [--portrait] [--slow=0.35]`               | the menus' moves (view transitions) filmed at full speed and slowed, on Joel's phone size (`captures/moves/`)    |
 | `pnpm lobby [out-dir]`                                          | the online room on Joel's phone sizes (771×306, 394×712): before a room, host and guest (`captures/lobby/`)      |
+| `pnpm friends [out-dir]`, `?friend=CODE`                        | two phones: one adds the other's friend code, says yes, invites, and the other joins (`captures/friends/`)       |
 | `pnpm stands [out-dir]`                                         | every menu with the car stand (tracks, tournament, pit, career tabs) at 771×306 and 394×712 (`captures/stands/`) |
 | `pnpm play:tour`; `node scripts/play-tour.mjs [out-dir] [net]`  | a tournament from RACE by touch (pit, races, results), and online with two phones (`captures/tour/`)             |
 | `pnpm feel [out-dir] [--frames] [--only=scene]`                 | a ram and a blast through the game's own loop: shake, hit-stop, buzzes; a made-up gamepad (`captures/feel/`)     |
@@ -198,6 +199,13 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   is a path of the tournaments in game/cups.ts, a top three opening the next, then the Top Dog.
 - **Cash is the career's.** A world built `cashless` (every race but a career one: quick, online, the range) rolls
   no cash out of a crate and pays none; the client asks for a `purse` only where money is spent.
+- **Friends are a key on the phone, not an account** (client net/friends.ts, signal/src/friends.ts): a random key
+  in localStorage, and the friend code is a hash of it (`friendCodeOf`), so the lobby server, which keeps nothing
+  on disk, checks who is who. Each phone keeps its own list and its friends' push subscriptions and says them
+  again on every connect (`me`); presence is only between two who list each other; a request or an invite to
+  someone offline waits in memory and the asker asks again. An invite to a closed game is a Web Push the server
+  signs (`VAPID_SEED`, push.ts, to known push hosts only), shown by `public/sw.js`. Notices over the menus are
+  `Toasts` (ui/friends.ts), held while racing.
 - **Rules never read `world.player`**: in online play it is each screen's own car. Use `world.humans` / `isPlayer`.
 - **The sim reports, the client shows.** Anything visual or audible is driven by a `SimEvent` or by reading world
   state; the sim holds no client state.
