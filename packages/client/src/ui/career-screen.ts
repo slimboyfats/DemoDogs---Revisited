@@ -35,7 +35,7 @@ import {
   withdraw,
 } from '../game/cups';
 import type { Art } from '../render/art';
-import { Garage } from './garage';
+import { CARD_EDGE, Garage } from './garage';
 import { morph } from './transitions';
 
 type Tab = 'events' | 'garage' | 'cars';
@@ -94,7 +94,7 @@ export class CareerScreen {
   private tab: Tab = 'events';
   private note = '';
   private preview: string | null = null;
-  private readonly cv = el('canvas', 'careerCar');
+  private readonly cv = el('canvas', 'careerCar softEdge');
   private readonly garage: Garage;
   private k!: Career;
 
@@ -104,7 +104,7 @@ export class CareerScreen {
     art: Art,
     private readonly hooks: CareerHooks,
   ) {
-    this.garage = new Garage(this.cv, art);
+    this.garage = new Garage(this.cv, art, CARD_EDGE);
   }
 
   open(k: Career): void {

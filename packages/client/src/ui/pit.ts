@@ -17,7 +17,7 @@ import {
 } from '../game/tour';
 import type { Art } from '../render/art';
 import { el, money } from './career-screen';
-import { Garage } from './garage';
+import { CARD_EDGE, Garage } from './garage';
 
 export interface PitHooks {
   heard?: (what: 'buy' | 'denied') => void;
@@ -61,7 +61,7 @@ export class PitScreen {
   private view!: PitView;
   private shown = '';
   private clockEl: HTMLElement | null = null;
-  private readonly cv = el('canvas', 'careerCar');
+  private readonly cv = el('canvas', 'careerCar softEdge');
   private readonly garage: Garage;
 
   constructor(
@@ -70,7 +70,7 @@ export class PitScreen {
     art: Art,
     private readonly hooks: PitHooks,
   ) {
-    this.garage = new Garage(this.cv, art);
+    this.garage = new Garage(this.cv, art, CARD_EDGE);
   }
 
   /** A fresh visit: the shop, nothing to undo. */
