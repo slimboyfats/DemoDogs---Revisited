@@ -249,6 +249,8 @@
                 >TOUGH<i><b id="stArmor"></b></i
               ></label>
             </div>
+            <!-- what a screen adds about the car: the career's bodywork, the pit's upgrades -->
+            <div id="carMore" class="carMore"></div>
           </div>
         </div>
         <nav class="homeNav">
@@ -283,40 +285,46 @@
     </section>
 
     <!-- a quick race: the weather along the top, the tracks as a row of cards to flick through -->
-    <section id="quick" class="screen hidden">
-      <div class="pick">
-        <header class="bar">
-          <button id="quickBack" class="back" aria-label="Back">
-            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev" /></svg
-            ><span>BACK</span>
-          </button>
-          <h2>PICK A TRACK</h2>
-          <div id="worldPick"><b>WORLD</b></div>
-        </header>
-        <div id="venues"></div>
+    <section id="quick" class="screen hidden standScreen">
+      <div class="lobby">
+        <div class="lobbyMe" data-stand></div>
+        <div class="pick">
+          <header class="bar">
+            <button id="quickBack" class="back" aria-label="Back">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev" /></svg
+              ><span>BACK</span>
+            </button>
+            <h2>PICK A TRACK</h2>
+            <div id="worldPick"><b>WORLD</b></div>
+          </header>
+          <div id="venues"></div>
+        </div>
       </div>
     </section>
 
     <!-- a random track by its code: one somebody sent, or one raced before -->
-    <section id="seed" class="screen hidden">
-      <div class="panel narrow">
-        <h2>RANDOM TRACK</h2>
-        <p class="tag">Every code is a track. Type one a friend sent, or pick one you raced.</p>
-        <input
-          id="seedIn"
-          class="seedIn"
-          maxlength="5"
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck="false"
-          placeholder="CODE"
-          aria-label="Track code"
-        />
-        <button id="seedGo" class="go">RACE THIS CODE</button>
-        <div id="seedRecent"></div>
-        <div class="row">
-          <button id="seedBack" class="quiet">BACK</button>
-          <button id="seedRoll">ROLL A NEW ONE</button>
+    <section id="seed" class="screen hidden standScreen">
+      <div class="lobby">
+        <div class="lobbyMe" data-stand></div>
+        <div class="panel narrow">
+          <h2>RANDOM TRACK</h2>
+          <p class="tag">Every code is a track. Type one a friend sent, or pick one you raced.</p>
+          <input
+            id="seedIn"
+            class="seedIn"
+            maxlength="5"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="CODE"
+            aria-label="Track code"
+          />
+          <button id="seedGo" class="go">RACE THIS CODE</button>
+          <div id="seedRecent"></div>
+          <div class="row">
+            <button id="seedBack" class="quiet">BACK</button>
+            <button id="seedRoll">ROLL A NEW ONE</button>
+          </div>
         </div>
       </div>
     </section>
@@ -376,9 +384,9 @@
 
     <!-- online: the car on the same stand as home and your name on the left (main.ts moves the
          stand in), the room on the right -->
-    <section id="online" class="screen hidden">
+    <section id="online" class="screen hidden standScreen">
       <div class="lobby">
-        <div class="lobbyMe" id="onlineMe"></div>
+        <div class="lobbyMe" id="onlineMe" data-stand></div>
         <div class="panel narrow" id="onlinePanel"></div>
       </div>
     </section>
@@ -387,32 +395,42 @@
       <div class="panel" id="tracksPanel"></div>
     </section>
 
-    <section id="career" class="screen hidden">
-      <div class="panel" id="careerPanel"></div>
+    <!-- the career, the pit and the setups wear home's stand on the left too (main.ts moves it in) -->
+    <section id="career" class="screen hidden standScreen">
+      <div class="lobby">
+        <div class="lobbyMe" data-stand></div>
+        <div class="panel" id="careerPanel"></div>
+      </div>
     </section>
 
     <!-- a tournament's pit: upgrades between its races, offline and online -->
-    <section id="pit" class="screen hidden">
-      <div class="panel" id="pitPanel"></div>
+    <section id="pit" class="screen hidden standScreen">
+      <div class="lobby">
+        <div class="lobbyMe" data-stand></div>
+        <div class="panel" id="pitPanel"></div>
+      </div>
     </section>
 
     <!-- a tournament from the RACE screen: how many races, or carry on with the one saved -->
-    <section id="tourSetup" class="screen hidden">
-      <div class="panel narrow">
-        <h2>TOURNAMENT</h2>
-        <p class="tag">
-          Race seven rivals on tracks drawn for you. Everyone starts stock with no cash. Every place
-          pays: spend it on your car in the pit between races. Upgrades last until the end.
-        </p>
-        <button id="tourCarry" class="go hidden">CARRY ON</button>
-        <div class="tabs" id="tourRaces">
-          <button data-races="3">3 RACES</button>
-          <button data-races="4" class="on">4 RACES</button>
-          <button data-races="5">5 RACES</button>
-        </div>
-        <button id="tourGo" class="go">START A NEW ONE</button>
-        <div class="row">
-          <button id="tourBack" class="quiet">BACK</button>
+    <section id="tourSetup" class="screen hidden standScreen">
+      <div class="lobby">
+        <div class="lobbyMe" data-stand></div>
+        <div class="panel narrow">
+          <h2>TOURNAMENT</h2>
+          <p class="tag">
+            Race seven rivals on tracks drawn for you. Everyone starts stock with no cash. Every
+            place pays: spend it on your car in the pit between races. Upgrades last until the end.
+          </p>
+          <button id="tourCarry" class="go hidden">CARRY ON</button>
+          <div class="tabs" id="tourRaces">
+            <button data-races="3">3 RACES</button>
+            <button data-races="4" class="on">4 RACES</button>
+            <button data-races="5">5 RACES</button>
+          </div>
+          <button id="tourGo" class="go">START A NEW ONE</button>
+          <div class="row">
+            <button id="tourBack" class="quiet">BACK</button>
+          </div>
         </div>
       </div>
     </section>
