@@ -116,9 +116,14 @@ void main() {
     float edge = 1.0 - max(0.0, dot(n, u_view3));
     float key = max(0.0, dot(r, u_key));
     if (pane) {
-      // glass: its own dark, and over it what it faces, more the flatter it is seen
-      rgb = mix(rgb * 0.8, env * 0.9, 0.34 + 0.5 * edge * edge);
-      rgb += vec3(1.0) * pow(key, 140.0) * 0.8;
+      // glass: its own dark, and over it the hall, smoothly: pale low down, deep overhead, the
+      // stand's shade below. Nothing sharp in it (no stripes, no edges of lights), since the
+      // facing comes in coarse steps and would make the colour jump texel to texel as it turns
+      vec3 g = mix(vec3(0.6, 0.72, 1.0), vec3(0.22, 0.36, 0.88), smoothstep(0.05, 0.9, r.z));
+      g = mix(vec3(0.16, 0.24, 0.6), g, smoothstep(-0.35, 0.2, r.z));
+      g += vec3(0.35) * smoothstep(0.55, 0.95, r.z) * (1.0 - smoothstep(0.0, 0.6, abs(r.y + 0.2)));
+      rgb = mix(rgb * 0.8, g, 0.42 + 0.15 * edge);
+      rgb += vec3(1.0) * pow(key, 40.0) * 0.25;
     } else if (flake) {
       // metallic paint: what is round it in the paint's own colour, a clear coat over that, and
       // flakes that each catch the light at their own angle as the car turns
