@@ -193,7 +193,24 @@ export interface CupRun {
   sealed: boolean;
 }
 
-export const cupDef = (id: string): CupDef | undefined => CUPS.find((d) => d.id === id);
+/**
+ * Off the path and always open: one free race against the backyard, for when the cash has all
+ * gone on the car and no entry fee is left. It pays its places and wins no trophy.
+ */
+export const STREET: CupDef = {
+  id: 'street',
+  name: 'STREET RACE',
+  kind: 'cup',
+  blurb: 'One race, no entry fee. Always open.',
+  rounds: 1,
+  rivals: 3,
+  tier: 0,
+  fee: 0,
+  round: 400,
+  purse: [0, 0, 0],
+};
+export const cupDef = (id: string): CupDef | undefined =>
+  id === STREET.id ? STREET : CUPS.find((d) => d.id === id);
 export const trophyCount = (k: Career): number => Object.keys(k.trophies).length;
 /** A tournament is open once the one before it on the path has a trophy (the first always is). */
 export function opened(k: Career, d: CupDef): boolean {
@@ -458,7 +475,7 @@ export function settleCup(
   const trophies = { ...k.trophies };
   if (over) {
     finalPlace ??= rows.findIndex((x) => x.me) + 1;
-    if (finalPlace <= 3) {
+    if (finalPlace <= 3 && def !== STREET) {
       lines.push({
         label: `${def.name}: ${['WON', '2ND', '3RD'][finalPlace - 1]}`,
         cash: def.purse[finalPlace - 1]!,

@@ -20,7 +20,17 @@ import {
   type Career,
   type Outcome,
 } from './career';
-import { CUPS, barred, finalOpen, nextStep, opened } from './cups';
+import {
+  CUPS,
+  STREET,
+  barred,
+  cupRound,
+  enterCup,
+  finalOpen,
+  nextStep,
+  opened,
+  settleCup,
+} from './cups';
 
 const C = loadContent();
 const fresh = (over: Partial<Career> = {}): Career => ({ ...newCareer(C, 11), ...over });
@@ -59,6 +69,20 @@ describe('career', () => {
     expect(barred(on, CUPS[1]!)).toBeNull();
     expect(nextStep(on)).toBe(CUPS[1]);
     expect(barred(fresh({ cash: 0 }), CUPS[0]!)).toMatch(/cash/);
+  });
+
+  it('always has a free race, so a career with no cash left can still earn', () => {
+    const broke = fresh({ cash: 0, trophies: { [CUPS[0]!.id]: 1 } });
+    expect(barred(broke, CUPS[1]!)).toMatch(/cash/);
+    expect(barred(broke, STREET)).toBeNull();
+    const k = ok(enterCup(broke, STREET.id));
+    expect(k.cash).toBe(0);
+    const names = cupRound(C, k)!.field.map((e) => e.name);
+    const r = settleCup(C, k, { ...win, order: ['YOU', ...names] })!;
+    expect(r.career.cash).toBe(STREET.round);
+    expect(r.career.cup).toBeNull();
+    // it wins no trophy and opens nothing on the path
+    expect(r.career.trophies).toEqual(broke.trophies);
   });
 
   it('sells repairs and upgrades up to the top level', () => {

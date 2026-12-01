@@ -21,6 +21,7 @@ import {
 import {
   CUPS,
   KINDS,
+  STREET,
   MEDALS,
   barred,
   clock,
@@ -260,6 +261,16 @@ export class CareerScreen {
           'Finish in the top three to win a trophy and open the next event. Spend what you win in the GARAGE.',
         ),
       );
+    // first, the free race that is always there: no one is stuck with no cash for an entry
+    out.push(
+      this.item(
+        `FREE · ${STREET.name}`,
+        `${STREET.blurb} ${STREET.rivals + 1} cars, pays up to ${money(STREET.round)}.`,
+        'FREE',
+        k.cup ? null : () => this.buy(enterCup(k, STREET.id), 'Entered. Top three are paid.'),
+        'cup street',
+      ),
+    );
     CUPS.forEach((d, i) => {
       const won = PLACED[k.trophies[d.id] ?? 0]!;
       const open = opened(k, d);
