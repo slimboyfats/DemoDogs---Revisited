@@ -119,17 +119,28 @@ export function wreck(w: World, c: Car, by: Car | null): void {
   }
 }
 
-/** Tow a wrecked car back to the road a little behind where it died. */
+/**
+ * Tow a wrecked car back to the road a little behind where it died. In a race that is the main
+ * road where it last drove (`Car.onIdx`), as every way back in a race is, so a car wrecked out on
+ * the grass, a path or a secret way comes back to the road it left, never further on.
+ */
 export function respawn(w: World, c: Car): void {
   const T = w.track;
   if (!T) return;
-  const i = (c.idx - 2 + T.n) % T.n;
+  const race = w.kind === 'race';
+  const from = race ? c.onIdx : c.idx;
+  if (race) c.lap = c.onLap - (from < 2 ? 1 : 0);
+  const i = (from - 2 + T.n) % T.n;
   c.has = { front: true, rear: true, top: true };
   c.lamps = 0;
   c.hp = 100;
   c.wrecked = false;
   c.buried = false;
   w.placeOnTrack(c, i, 0);
+  if (race) {
+    c.onIdx = i;
+    c.onLap = c.lap;
+  }
   c.vx = c.vy = c.vz = c.z = c.spin = 0;
   c.z = c.deck = w.deckAt(i);
   freshen(w, c, 2.2);

@@ -156,10 +156,20 @@ export interface Car {
   sway: number;
   wrecked: boolean;
   wreckT: number;
-  /** How long the car has been off the course in a race (s), and the last road it was on: sample and lap. */
+  /**
+   * How long the car has been off the course in a race (s), and the last of the main road it was
+   * on (sample and lap; never a path, the grass or below raised road), where every way back puts it.
+   */
   downT: number;
   onIdx: number;
   onLap: number;
+  /**
+   * How long it has tried to drive and got nowhere (s), and where it was when that began: past
+   * `tuning.stuckSeconds` it is offered a tow back to the road (see rescue.ts `stuckFor`).
+   */
+  stuck: number;
+  stuckX: number;
+  stuckY: number;
   /** Seconds it has lain in the pool under a jump it fell short of (see rescue.ts), 0 when not. */
   plunge: number;
   /** Tick the car was wrecked, for derby placings. */

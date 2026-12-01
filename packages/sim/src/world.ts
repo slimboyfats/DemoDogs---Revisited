@@ -65,7 +65,7 @@ import { updateCatchup } from './catchup';
 import { updateHunters } from './hunt';
 import { phased, trickControls, updateTricks } from './tricks';
 import { away, haunt } from './haunt';
-import { pitsOf, updateRescue } from './rescue';
+import { pitsOf, updateRescue, updateStuck } from './rescue';
 import { updateScald } from './heat';
 import { stallControls, updatePulses, type Pulse } from './shock';
 import { updateHowls, type Howl } from './howl';
@@ -430,7 +430,12 @@ export class World {
     }
     if (mode.kind === 'race' && this.track) {
       const order = [...rivals.slice(0, 3), player, ...others, ...rivals.slice(3)];
-      order.forEach((c, k) => this.placeOnTrack(c, this.gridSlot(k), k % 2 ? 1 : -1));
+      order.forEach((c, k) => {
+        this.placeOnTrack(c, this.gridSlot(k), k % 2 ? 1 : -1);
+        // (the grid is the first of the road it has driven)
+        c.onIdx = c.idx;
+        c.onLap = c.lap;
+      });
       this.cars.push(...order);
       // (a row of crates every fifth of a lap or so: with a full field there is one for most)
       for (let q = 1; q <= 5; q++) {
@@ -749,6 +754,7 @@ export class World {
       updateLaunch(this, c);
       updateRide(this, c);
       updateRescue(this, c);
+      updateStuck(this, c, ctl, c.isPlayer && !c.ai ? (seats[c.seat]?.tow ?? false) : false);
       updateScald(this, c);
       if (ctl.fire) fire(this, c);
       if (live && !c.wrecked && (c.ai || c.isPlayer)) shoot(this, c);

@@ -16,6 +16,7 @@ export const PAD = {
   boost: [0, 4],
   brake: [1],
   fire: [2, 5],
+  tow: [3],
   brakePedal: 6,
   gasPedal: 7,
   back: 8,
@@ -111,6 +112,9 @@ export class Pads {
   /** A fire press not yet taken by the car. */
   private fireDue = false;
   private wasFire = false;
+  /** A tow press (Y) not yet taken by the car. */
+  private towDue = false;
+  private wasTow = false;
   private was = { ok: false, back: false, start: false };
   private held: PadWay | null = null;
   private wait = 0;
@@ -139,6 +143,7 @@ export class Pads {
     this.device = found && 'id' in found ? found : null;
     if (!found) {
       this.wasFire = false;
+      this.wasTow = false;
       this.was = { ok: false, back: false, start: false };
       this.held = null;
       return NOTHING;
@@ -146,6 +151,9 @@ export class Pads {
     const fire = padFire(found);
     if (fire && !this.wasFire) this.fireDue = true;
     this.wasFire = fire;
+    const tow = any(found, PAD.tow);
+    if (tow && !this.wasTow) this.towDue = true;
+    this.wasTow = tow;
     const now = { ok: down(found, 0), back: down(found, 1), start: down(found, PAD.start) };
     const out: PadFrame = {
       way: null,
@@ -180,6 +188,13 @@ export class Pads {
     const f = this.fireDue;
     this.fireDue = false;
     return f;
+  }
+
+  /** A tow press since this was last asked. */
+  takeTow(): boolean {
+    const t = this.towDue;
+    this.towDue = false;
+    return t;
   }
 
   /** Shake the pad in the hand, where it can. */
