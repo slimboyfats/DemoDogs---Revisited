@@ -108,6 +108,7 @@ import { PadMenu } from './ui/pad-menu';
 import { LevelBuilder } from './ui/builder/builder';
 import { TracksScreen } from './ui/tracks-screen';
 import { modChips, modLine, parseMods, resolveMods } from './ui/mod-chips';
+import { morph, settle as settleMove, wayBetween } from './ui/transitions';
 
 /**
  * The app: menu with the garage turntable, the game loop, pause and results. URL hooks for testing:
@@ -201,6 +202,26 @@ let lastVenue = venues[0]!.id;
 let screen:
   'menu' | 'game' | 'results' | 'career' | 'pit' | 'tourSetup' | 'loading' | 'online' | 'tracks' =
   'menu';
+const SCREENS = [
+  'menu',
+  'quick',
+  'seed',
+  'help',
+  'results',
+  'pauseMenu',
+  'settings',
+  'tutAsk',
+  'tutEnd',
+  'career',
+  'pit',
+  'tourSetup',
+  'loader',
+  'online',
+  'tracks',
+] as const;
+/** The screen asked for last (null: the race alone), and the one on the page now. */
+let wanted: string | null = 'menu';
+let painted: string | null = 'menu';
 /** The game on screen is the test range. */
 let devMode = false;
 /** The game on screen is the driving lesson, and its last card is up. */
@@ -988,33 +1009,34 @@ for (const r of document.querySelectorAll<HTMLInputElement>('.speedoSize'))
   };
 showSpeedo();
 
+/** Put the screen asked for last on the page: a move that is still to happen shows the newest. */
+function paint(): void {
+  painted = wanted;
+  placeStage(screen);
+  document.body.dataset.screen = screen;
+  // a track being driven from the track creator shows the way straight back to it
+  document.body.classList.toggle('testdrive', editing !== null);
+  for (const k of SCREENS) $(k).classList.toggle('hidden', k !== wanted);
+}
+/**
+ * Show one screen (or none, for the race). From one menu to another it is a move (ui/transitions.ts);
+ * into the race, out of it and over a paused one it is at once, so a race never waits on a picture.
+ */
 function show(id: string | null): void {
-  for (const k of [
-    'menu',
-    'quick',
-    'seed',
-    'help',
-    'results',
-    'pauseMenu',
-    'settings',
-    'tutAsk',
-    'tutEnd',
-    'career',
-    'pit',
-    'tourSetup',
-    'loader',
-    'online',
-    'tracks',
-  ])
-    $(k).classList.toggle('hidden', k !== id);
+  const from = painted;
+  wanted = id;
+  if (from === null || id === null || from === id || from === 'pauseMenu' || id === 'pauseMenu') {
+    if (id === null) settleMove();
+    paint();
+    return;
+  }
+  // the car stand is in both home and the online room: it glides from one place to the other
+  const stand = (from === 'menu' && id === 'online') || (from === 'online' && id === 'menu');
+  morph(paint, wayBetween(from, id), stand ? ['vt-stage'] : []);
 }
 
 function setScreen(s: typeof screen): void {
   screen = s;
-  placeStage(s);
-  document.body.dataset.screen = s;
-  // a track being driven from the track creator shows the way straight back to it
-  document.body.classList.toggle('testdrive', editing !== null);
   if (s !== 'game') specBar.show(false);
   if (s !== 'game' && devMode) {
     devMode = false;
@@ -1906,9 +1928,10 @@ function frame(t: number): void {
       );
       if (perf.seconds !== before) setRecLabel();
     }
-  } else if (screen === 'menu' || screen === 'online') garage.draw(cars[carIdx]!, dt);
-  else if (screen === 'career') careerScreen.draw(dt);
-  else if (screen === 'pit') pit.draw(dt);
+    // (a stand is drawn once its screen is on the page: a move puts it there a frame after it is asked for)
+  } else if (painted === 'menu' || painted === 'online') garage.draw(cars[carIdx]!, dt);
+  else if (painted === 'career') careerScreen.draw(dt);
+  else if (painted === 'pit') pit.draw(dt);
 }
 
 function boot(): void {

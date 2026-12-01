@@ -39,6 +39,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm ghost [out-dir] [venue] [--frames]`, `?ghost=1`           | a derby where the player is scrapped and drives on as a ghost car, by touch (`captures/ghost/`)               |
 | `pnpm pack [out-dir] [venue] [--frames]`                        | a race of eight with what keeps it close set off in it: Runt Ray, Bloodhound, Sniffers (`captures/pack/`)     |
 | `pnpm ui [out-dir] [--portrait]`                                | the menus, settings sheet, pause menu, race HUD and results at 844×390, or upright (`captures/ui/`)           |
+| `pnpm moves [out-dir] [--portrait] [--slow=0.35]`               | the menus' moves (view transitions) filmed at full speed and slowed, on Joel's phone size (`captures/moves/`) |
 | `pnpm lobby [out-dir]`                                          | the online room on Joel's phone sizes (771×306, 394×712): before a room, host and guest (`captures/lobby/`)   |
 | `pnpm play:tour`; `node scripts/play-tour.mjs [out-dir] [net]`  | a tournament from RACE by touch (pit, races, results), and online with two phones (`captures/tour/`)          |
 | `pnpm feel [out-dir] [--frames] [--only=scene]`                 | a ram and a blast through the game's own loop: shake, hit-stop, buzzes; a made-up gamepad (`captures/feel/`)  |
@@ -361,7 +362,11 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   `--cd`, so a new kind of button sets those and never a flat `background`; a rule that must beat an older one in
   `styles.css` carries `:is(*, #_)`. Signs are drawn once in the sheet at the top of `index.html` and used by name
   (`<use href="#i-...">`, class `ic`). What moves in a menu or over a race moves by `transform` or `opacity` only,
-  and stops under `prefers-reduced-motion`.
+  and stops under `prefers-reduced-motion`. A change from one menu screen to another is a move (`show()` in main.ts hands
+  it to `morph` in ui/transitions.ts, the View Transitions API): the old screen is pushed off, a yellow band sweeps
+  across (`#swoosh`), the new one slides in, the car stand glides between home and ONLINE; into, out of and over a
+  race it is at once. A move changes the page a frame later, so code after `show()` never measures the new screen;
+  a stand draws once `painted` says its screen is up. Where the API is missing it is the old instant change.
 - **A random track is a seed and a look** (`randomTrack` in sim/random-track.ts): a seed draws a closed road (a
   rounded loop with dents and a hairpin or two, tried again more plainly until it fits) and takes one of the game's
   own race venues as its look, laying that venue's rules out again along the new road: what it put at places along
