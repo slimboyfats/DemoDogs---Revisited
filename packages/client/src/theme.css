@@ -2849,6 +2849,9 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
   --cd: rgba(4, 8, 40, 0.25);
   opacity: 1;
 }
+.screen .events button.item.locked em {
+  color: #5a6488;
+}
 .screen .events button.item.locked em::before {
   content: '🔒 ';
 }
@@ -2936,13 +2939,16 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
   margin: 6px 0;
 }
 #onlinePanel .tourPick > b {
+  flex-basis: 100%;
   margin-right: 4px;
   font-family: var(--display);
   font-style: italic;
   font-size: 13px;
 }
 #onlinePanel .tourPick button:is(*, #_) {
+  flex: 1 1 0;
   min-height: 32px;
-  padding: 4px 12px;
+  padding: 4px 6px;
+  white-space: nowrap;
   font-size: 12px;
 }

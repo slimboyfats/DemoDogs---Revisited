@@ -55,7 +55,7 @@ const phone = async (name) => {
   });
   return page;
 };
-let n = 0;
+let n = net ? 20 : 0;
 const shot = async (page, name) => {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-${name}.png` });
