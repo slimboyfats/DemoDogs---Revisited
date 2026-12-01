@@ -15,9 +15,8 @@ import {
   type TourKit,
   type TourPart,
 } from '../game/tour';
-import type { Art } from '../render/art';
 import { el, money } from './career-screen';
-import { Garage } from './garage';
+import type { StandView } from './stand';
 
 export interface PitHooks {
   heard?: (what: 'buy' | 'denied') => void;
@@ -27,6 +26,8 @@ export interface PitHooks {
   go(): void;
   /** Walk out of the tournament (offline), or to the room's settings (the host), or leave. */
   back(): void;
+  /** The car on the stand (or what it says) has changed: show `stand()`. */
+  stand?: () => void;
 }
 
 /** What the pit says beside its buttons; online the room decides who may start the race. */
@@ -49,7 +50,7 @@ const ORD = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH', 
 export const placeWord = (n: number): string => ORD[n] ?? `${n}TH`;
 
 /**
- * The pit between the races of a tournament: the car on its stand at the left, and at the right
+ * The pit between the races of a tournament: the car on home's stand at the left, and at the right
  * the way on, the money left, the upgrades for sale (a tap buys a level, UNDO takes the last back)
  * and the table. The same screen offline and online; it draws the view it is given and hands every
  * change of kit back through `hooks.kit`.
@@ -61,16 +62,17 @@ export class PitScreen {
   private view!: PitView;
   private shown = '';
   private clockEl: HTMLElement | null = null;
-  private readonly cv = el('canvas', 'careerCar');
-  private readonly garage: Garage;
+  private stood: StandView = { car: '', turn: false };
 
   constructor(
     private readonly root: HTMLElement,
     private readonly content: Content,
-    art: Art,
     private readonly hooks: PitHooks,
-  ) {
-    this.garage = new Garage(this.cv, art);
+  ) {}
+
+  /** What the stand shows: this driver's car with what has been bought for it; it cannot be changed. */
+  stand(): StandView {
+    return this.stood;
   }
 
   /** A fresh visit: the shop, nothing to undo. */
@@ -120,9 +122,8 @@ export class PitScreen {
     ]);
   }
 
-  draw(dt: number): void {
-    const car = this.me && this.content.car.get(this.me.car);
-    if (car) this.garage.draw(car, dt);
+  /** The pit's clock, read again every frame. */
+  draw(): void {
     const line = this.view?.clock?.();
     if (this.clockEl && line !== undefined && this.clockEl.textContent !== line)
       this.clockEl.textContent = line;
@@ -252,7 +253,6 @@ export class PitScreen {
       return;
     }
     const C = this.content;
-    const car = C.car.get(me.car);
     const venue = nextVenue(t);
     const back = el('button', 'small', v.back);
     back.onclick = () => this.hooks.back();
@@ -306,37 +306,30 @@ export class PitScreen {
       ),
       el(
         'div',
-        'cols',
-        el(
-          'div',
-          'garageBox',
-          this.cv,
-          el('div', 'carPick', el('div', '', el('b', '', car?.meta.name.toUpperCase() ?? ''))),
-          el(
-            'p',
-            'kitLine',
-            `${lv} UPGRADE${lv === 1 ? '' : 'S'}${me.kit.addons.length ? ` · ${me.kit.addons.length} ADD-ON${me.kit.addons.length === 1 ? '' : 'S'}` : ''}`,
-          ),
-          me.place
-            ? el('p', 'kitLine last', `LAST RACE ${placeWord(me.place)} · +${money(me.paid)}`)
-            : null,
-        ),
-        el(
-          'div',
-          'events',
-          go,
-          this.clockEl,
-          tabs,
-          el(
-            'div',
-            'noteRow',
-            el('p', 'note', this.note || ' '),
-            this.tab === 'shop' ? undo : null,
-          ),
-          el('div', 'list', ...(this.tab === 'shop' ? this.shop(me) : this.table())),
-        ),
+        'events',
+        go,
+        this.clockEl,
+        tabs,
+        el('div', 'noteRow', el('p', 'note', this.note || ' '), this.tab === 'shop' ? undo : null),
+        el('div', 'list', ...(this.tab === 'shop' ? this.shop(me) : this.table())),
       ),
     );
+    this.stood = {
+      car: me.car,
+      tune: me.kit,
+      turn: false,
+      more: [
+        el(
+          'p',
+          'kitLine',
+          `${lv} UPGRADE${lv === 1 ? '' : 'S'}${me.kit.addons.length ? ` · ${me.kit.addons.length} ADD-ON${me.kit.addons.length === 1 ? '' : 'S'}` : ''}`,
+        ),
+        ...(me.place
+          ? [el('p', 'kitLine last', `LAST RACE ${placeWord(me.place)} · +${money(me.paid)}`)]
+          : []),
+      ],
+    };
+    this.hooks.stand?.();
     // a buy draws the list again: keep it where the thumb left it
     if (scroll) this.root.querySelector('.list')!.scrollTop = scroll;
     this.shown = this.seen();

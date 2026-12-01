@@ -56,6 +56,8 @@
     "pack": "pnpm build && node scripts/capture-pack.mjs",
     "ui": "pnpm build && node scripts/capture-ui.mjs",
     "lobby": "pnpm build && node scripts/capture-lobby.mjs",
+    "stands": "pnpm build && node scripts/capture-stands.mjs",
+    "moves": "pnpm build && node scripts/capture-moves.mjs",
     "feel": "pnpm build && node scripts/capture-feel.mjs",
     "hitboxes": "pnpm build && node scripts/capture-hitboxes.mjs",
     "play:lesson": "pnpm build && node scripts/play-lesson.mjs",

@@ -591,22 +591,36 @@ h1.logo {
     transform: translateX(-31.71px);
   }
 }
-/* (it runs 40px past the stand all round, ui/garage.ts EDGE, so blocks flying off the car blur
-   and fade out in that margin instead of being cut off where the canvas ends) */
+/* (it runs --edge past the stand all round, set by ui/garage.ts from the stand's size, so blocks
+   flying off the car blur and fade out in that margin instead of being cut off where the canvas
+   ends) */
 #garage {
+  --edge: 64px;
   position: absolute;
-  left: -40px;
-  top: -40px;
-  width: calc(100% + 80px);
-  height: calc(100% + 80px);
+  left: calc(-1 * var(--edge));
+  top: calc(-1 * var(--edge));
+  width: calc(100% + 2 * var(--edge));
+  height: calc(100% + 2 * var(--edge));
   pointer-events: none;
-  --fade:
-    linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent),
-    linear-gradient(to bottom, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+/* a car canvas whose blocks fly out past it: it fades out over its --edge all round, eased, so no
+   line shows where the fade starts or ends (ui/garage.ts blurs what is in that margin) */
+.softEdge {
+  --ease:
+    transparent, rgba(0, 0, 0, 0.05) calc(var(--edge) * 0.2),
+    rgba(0, 0, 0, 0.2) calc(var(--edge) * 0.4), rgba(0, 0, 0, 0.48) calc(var(--edge) * 0.6),
+    rgba(0, 0, 0, 0.8) calc(var(--edge) * 0.8), #000 var(--edge), #000 calc(100% - var(--edge)),
+    rgba(0, 0, 0, 0.8) calc(100% - var(--edge) * 0.8),
+    rgba(0, 0, 0, 0.48) calc(100% - var(--edge) * 0.6),
+    rgba(0, 0, 0, 0.2) calc(100% - var(--edge) * 0.4),
+    rgba(0, 0, 0, 0.05) calc(100% - var(--edge) * 0.2), transparent;
+  --fade: linear-gradient(to right, var(--ease)), linear-gradient(to bottom, var(--ease));
   -webkit-mask-image: var(--fade);
   -webkit-mask-composite: source-in;
   mask-image: var(--fade);
   mask-composite: intersect;
+}
+#garage {
   animation: bob 2.6s ease-in-out infinite alternate;
 }
 @keyframes bob {
@@ -615,7 +629,7 @@ h1.logo {
   }
 }
 /* (the stand is lent to the online room, arrows and all) */
-:is(#menu, #online) button.turn {
+.stage button.turn:is(*, #_) {
   position: absolute;
   top: 48%;
   display: grid;
@@ -885,7 +899,9 @@ h1.logo {
 
 /* ---- online: laid out as home is, the car on its stand with your name over it on the left, the
    room on the right (a card that scrolls by itself when it is long) */
-#online {
+/* (and so is every other menu about a car: the tracks, a tournament's setup and pit, the career;
+   `.standScreen` in index.html) */
+.standScreen {
   align-items: stretch;
 }
 .lobby {
@@ -935,7 +951,8 @@ h1.logo {
 .driver input:focus {
   outline: 3px solid var(--yel);
 }
-#online .lobby .panel.narrow {
+#online .lobby .panel.narrow,
+.standScreen .lobby > .panel.narrow {
   width: auto;
   min-width: 0;
   max-height: 100%;
@@ -956,39 +973,41 @@ h1.logo {
     grid-template-rows: minmax(250px, 1fr) auto;
     gap: 10px;
   }
-  #online .lobby .panel.narrow {
+  #online .lobby .panel.narrow,
+  .standScreen .lobby > .panel.narrow {
     max-height: none;
     overflow: visible;
   }
 }
 
 /* (room to breathe: more hall round both halves, everything in the card a size down) */
-#online {
+.standScreen {
   padding: calc(18px + env(safe-area-inset-top)) calc(28px + env(safe-area-inset-right))
     calc(18px + env(safe-area-inset-bottom)) calc(28px + env(safe-area-inset-left));
 }
-#online .lobby {
+.standScreen .lobby {
   width: min(920px, 100%);
   gap: 8px 32px;
 }
-#online .lobbyMe {
+.standScreen .lobbyMe {
   gap: 10px;
 }
-#online .stage .slab {
+.standScreen .stage .slab {
   inset: 10% 16% 13% 16%;
 }
-#online button.turn {
+.standScreen button.turn:is(*, #_) {
   width: 38px;
   height: 38px;
   margin-top: -19px;
 }
-#online #carName {
+.standScreen #carName {
   font-size: clamp(20px, 6vmin, 32px);
 }
-#online #carBlurb {
+.standScreen #carBlurb {
   font-size: 11px;
 }
-#online .lobby .panel.narrow {
+#online .lobby .panel.narrow,
+.standScreen .lobby > .panel.narrow {
   padding: 16px 20px 20px;
   gap: 16px;
 }
@@ -1064,18 +1083,19 @@ h1.logo {
   font-size: 15px;
 }
 @media (orientation: landscape) and (max-height: 400px) {
-  #online {
+  .standScreen {
     padding-top: calc(12px + env(safe-area-inset-top));
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
-  #online .lobby .panel.narrow {
+  #online .lobby .panel.narrow,
+  .standScreen .lobby > .panel.narrow {
     padding: 12px 16px 16px;
     gap: 14px;
   }
   #online .panel.narrow h2 {
     font-size: 15px;
   }
-  #online #carName {
+  .standScreen #carName {
     font-size: 21px;
   }
   .driver input:is(*, #_) {
@@ -1084,12 +1104,12 @@ h1.logo {
   }
 }
 @media (orientation: portrait) {
-  #online {
+  .standScreen {
     padding-left: calc(20px + env(safe-area-inset-left));
     padding-right: calc(20px + env(safe-area-inset-right));
   }
-  #online .lobby {
-    grid-template-rows: minmax(220px, 0.8fr) auto;
+  .standScreen .lobby {
+    grid-template-rows: minmax(300px, 0.8fr) auto;
     gap: 16px;
   }
 }
@@ -2511,19 +2531,7 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
   }
 }
 
-/* ---- the career's car stands in a card of its own height, and the tracks screen starts at the top */
-#pit .garageBox,
-#career .garageBox {
-  align-self: flex-start;
-  border-radius: var(--round);
-  box-shadow:
-    0 6px 0 #c3cff5,
-    var(--drop);
-}
-#pit .careerCar,
-#career .careerCar {
-  height: clamp(96px, 34vh, 190px);
-}
+/* ---- the tracks screen starts at the top */
 #tracks {
   align-items: flex-start;
 }
@@ -2632,10 +2640,10 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
 #menu:not(.hidden) .gear {
   animation: popIn 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) 0.2s backwards;
 }
-:is(#menu, #online):not(.hidden) .slab {
+.screen:not(.hidden) .stage .slab {
   animation: slabIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
-:is(#menu, #online):not(.hidden) .carCard {
+.screen:not(.hidden) .stage .carCard {
   animation: riseIn 0.35s cubic-bezier(0.2, 1.1, 0.3, 1) 0.18s backwards;
 }
 #menu:not(.hidden) :is(.mode, .homeMore) {
@@ -3026,4 +3034,256 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
   padding: 4px 6px;
   white-space: nowrap;
   font-size: 12px;
+}
+
+/* ---- a change of menu is one move (ui/transitions.ts, the View Transitions API): the hall stays
+   live behind, the old screen is pushed off the way it came, a yellow band with a chequered tail
+   sweeps across, and the new screen slides in behind it with its own entrances. Moved by transform
+   and opacity only; --vt-pace on <html> stretches every timing (scripts/capture-moves.mjs films it slowed). Where the API is missing, or less motion is asked for, screens just change. */
+html:is([data-vt='forward'], [data-vt='back']) .screen:not(.hidden, #settings) {
+  view-transition-name: screen;
+}
+html:is([data-vt='forward'], [data-vt='back']) #swoosh {
+  view-transition-name: swoosh;
+}
+/* between home and the online room the car stand glides to its new place, over the rest */
+html.vt-stage .stage {
+  view-transition-name: stand;
+}
+html.vt-stage .stage :is(.slab, .carCard) {
+  animation: none !important;
+}
+/* a tab of the career: only its list moves */
+html:is([data-vt='next'], [data-vt='prev']) #career .events .list {
+  view-transition-name: tablist;
+}
+::view-transition-group(*) {
+  animation-duration: calc(0.42s * var(--vt-pace, 1));
+  animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: calc(0.18s * var(--vt-pace, 1));
+}
+::view-transition-group(swoosh),
+::view-transition-old(swoosh),
+::view-transition-new(swoosh) {
+  animation: none;
+}
+::view-transition-group(stand) {
+  /* the car stays in front while the band sweeps the rest away */
+  z-index: 1;
+  animation-duration: calc(0.5s * var(--vt-pace, 1));
+  animation-timing-function: cubic-bezier(0.3, 1.25, 0.4, 1);
+}
+html[data-vt='forward']::view-transition-old(screen),
+html[data-vt='next']::view-transition-old(tablist) {
+  animation: vtOutLeft calc(0.24s * var(--vt-pace, 1)) cubic-bezier(0.4, 0, 1, 1) both;
+}
+html[data-vt='back']::view-transition-old(screen),
+html[data-vt='prev']::view-transition-old(tablist) {
+  animation: vtOutRight calc(0.24s * var(--vt-pace, 1)) cubic-bezier(0.4, 0, 1, 1) both;
+}
+html[data-vt='forward']::view-transition-new(screen) {
+  animation: vtInRight calc(0.4s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.15s * var(--vt-pace, 1)) both;
+}
+html[data-vt='back']::view-transition-new(screen) {
+  animation: vtInLeft calc(0.4s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.15s * var(--vt-pace, 1)) both;
+}
+html[data-vt='next']::view-transition-new(tablist) {
+  animation: vtInRight calc(0.32s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.06s * var(--vt-pace, 1)) both;
+}
+html[data-vt='prev']::view-transition-new(tablist) {
+  animation: vtInLeft calc(0.32s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.06s * var(--vt-pace, 1)) both;
+}
+@keyframes vtOutLeft {
+  to {
+    opacity: 0;
+    transform: translateX(-24%) scale(0.92);
+  }
+}
+@keyframes vtOutRight {
+  to {
+    opacity: 0;
+    transform: translateX(24%) scale(0.92);
+  }
+}
+@keyframes vtInRight {
+  from {
+    opacity: 0;
+    transform: translateX(24%) skewX(-6deg);
+  }
+}
+@keyframes vtInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-24%) skewX(6deg);
+  }
+}
+/* the band rests off to the right; it is only seen crossing, in the new picture of a move */
+#swoosh {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  pointer-events: none;
+}
+#swoosh i {
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  /* clear of the edge though skewed: its corners lean out by a third of the height */
+  left: calc(100% + 50vh);
+  width: max(180px, 34vw);
+  /* a white leading edge, the yellow body, a chequered tail */
+  background:
+    repeating-conic-gradient(var(--navy) 0 25%, #fff 0 50%) right top / 28px 28px repeat-y,
+    linear-gradient(
+      90deg,
+      #fff 0 12px,
+      var(--yel) 12px calc(100% - 46px),
+      var(--yel2) calc(100% - 46px) calc(100% - 28px),
+      transparent calc(100% - 28px)
+    );
+  box-shadow: 0 0 0 8px rgba(10, 20, 64, 0.18);
+  transform: skewX(-18deg);
+}
+html.vt-in[data-vt='forward'] #swoosh i {
+  animation: vtSweep calc(0.46s * var(--vt-pace, 1)) cubic-bezier(0.55, 0.05, 0.3, 1) both;
+}
+html.vt-in[data-vt='back'] #swoosh i {
+  scale: -1 1;
+  left: auto;
+  right: calc(100% + 50vh);
+  animation: vtSweepBack calc(0.46s * var(--vt-pace, 1)) cubic-bezier(0.55, 0.05, 0.3, 1) both;
+}
+@keyframes vtSweep {
+  to {
+    transform: translateX(calc(-100vw - 100% - 110vh)) skewX(-18deg);
+  }
+}
+@keyframes vtSweepBack {
+  /* mirrored by its scale, so a move to the right is a move to the left here */
+  to {
+    transform: translateX(calc(-100vw - 100% - 110vh)) skewX(-18deg);
+  }
+}
+
+/* ---- one stand for every menu about a car: what a screen adds under its numbers, arrows only where
+   the car can be changed, and each screen's own half beside it (main.ts `placeStage`, ui/stand.ts) */
+.carMore {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.carMore:empty {
+  display: none;
+}
+.carMore .kitLine,
+.carMore .kitLine.last {
+  margin: 0;
+  font-size: 11px;
+  color: var(--yel);
+  text-shadow: 0 2px 0 var(--navy);
+}
+.carMore .stats.one {
+  flex: 1 1 100%;
+  display: block;
+  margin: 0;
+  padding: 5px 10px 6px;
+  border-radius: 12px;
+  background: rgba(7, 15, 102, 0.55);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18);
+}
+.carMore .stats.one label {
+  display: block;
+}
+.stage.fixed button.turn:is(*, #_) {
+  display: none;
+}
+/* the career and the pit: their head, tabs and list stand on the hall as home's ways in do, and the
+   list scrolls by itself so the head and the tabs stay put */
+.standScreen .lobby > .panel:not(.narrow) {
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background: none;
+  box-shadow: none;
+}
+.standScreen .lobby > .panel:not(.narrow) .careerHead {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.standScreen .lobby > .panel:not(.narrow) .careerHead h2 {
+  font-size: clamp(20px, 5.6vmin, 28px);
+}
+.standScreen .lobby > .panel:not(.narrow) .events {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 6px;
+}
+.standScreen .lobby > .panel:not(.narrow) .events .list > * {
+  flex: none;
+}
+.standScreen .lobby > .panel:not(.narrow) .events .list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 2px 8px;
+}
+/* the tracks: their bar and the row of cards beside the stand */
+#quick .lobby {
+  width: 100%;
+  height: 100%;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+#quick .lobby > .pick {
+  min-width: 0;
+}
+#quick .bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+#quick #worldPick {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+@media (orientation: portrait) {
+  .standScreen .lobby > .panel:not(.narrow) {
+    max-height: none;
+  }
+  .standScreen .lobby > .panel:not(.narrow) .events .list {
+    overflow: visible;
+  }
+  #quick .lobby {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* (a tournament's setup on a phone on its side: its words a size down so BACK is on the screen) */
+@media (orientation: landscape) and (max-height: 400px) {
+  #tourSetup .tag:is(*, #_) {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  #tourSetup .panel.narrow:is(*, #_) {
+    gap: 8px;
+  }
+  #tourSetup .panel.narrow button:is(*, #_) {
+    min-height: 34px;
+  }
 }

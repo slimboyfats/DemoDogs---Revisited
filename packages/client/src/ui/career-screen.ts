@@ -34,8 +34,8 @@ import {
   trophyCount,
   withdraw,
 } from '../game/cups';
-import type { Art } from '../render/art';
-import { Garage } from './garage';
+import type { StandView } from './stand';
+import { morph } from './transitions';
 
 type Tab = 'events' | 'garage' | 'cars';
 const TABS: readonly [Tab, string][] = [
@@ -81,6 +81,8 @@ export interface CareerHooks {
   back(): void;
   /** Throw the career away and start again. */
   reset(): void;
+  /** The car on the stand (or what it says) has changed: show `stand()`. */
+  stand?: () => void;
 }
 
 /**
@@ -93,18 +95,14 @@ export class CareerScreen {
   private tab: Tab = 'events';
   private note = '';
   private preview: string | null = null;
-  private readonly cv = el('canvas', 'careerCar');
-  private readonly garage: Garage;
   private k!: Career;
+  private view: StandView = { car: '', turn: false };
 
   constructor(
     private readonly root: HTMLElement,
     private readonly content: Content,
-    art: Art,
     private readonly hooks: CareerHooks,
-  ) {
-    this.garage = new Garage(this.cv, art);
-  }
+  ) {}
 
   open(k: Career): void {
     this.k = k;
@@ -114,10 +112,31 @@ export class CareerScreen {
     this.render();
   }
 
-  /** Spin the car on the turntable. */
-  draw(dt: number): void {
-    const car = this.content.car.get(this.preview ?? this.k.car);
-    if (car) this.garage.draw(car, dt);
+  /**
+   * What the stand shows: your car with its upgrades and its bodywork, or a car from the dealer
+   * being looked at. The arrows look through the dealer's cars, but not while a tournament is run.
+   */
+  stand(): StandView {
+    return this.view;
+  }
+
+  /** The stand's arrows: the next car of the dealer's on the stand, a tap in the list buys it. */
+  browse(step: number): void {
+    if (!this.k || this.k.cup) return;
+    const ids = shop(this.content).map((c) => c.id);
+    const at = ids.indexOf(this.preview ?? this.k.car);
+    const id = ids[(at + step + ids.length) % ids.length]!;
+    this.tab = 'cars';
+    if (id === this.k.car) {
+      this.preview = null;
+      this.note = '';
+    } else {
+      this.preview = id;
+      this.hooks.heard?.('rev', id);
+      this.note = `${this.content.car.get(id)!.meta.name}: tap it again to buy.`;
+    }
+    this.render();
+    this.root.querySelector('.item.picked')?.scrollIntoView({ block: 'nearest' });
   }
 
   private buy(r: Buy, done: string): void {
@@ -398,22 +417,23 @@ export class CareerScreen {
 
   private render(): void {
     const k = this.k;
-    const car = this.content.car.get(this.preview ?? k.car)!;
     const back = el('button', 'small', 'MENU');
     back.onclick = () => this.hooks.back();
     const tabs = el('div', 'tabs');
     for (const [id, name] of TABS) {
       const b = el('button', id === this.tab ? 'on' : '', name);
       b.onclick = () => {
+        const at = (t: Tab): number => TABS.findIndex(([x]) => x === t);
+        const was = this.tab;
         this.tab = id;
         this.note = '';
         this.preview = null;
-        this.render();
+        // to another tab the list slides over to its side; the head and the car stay where they are
+        if (id === was) this.render();
+        else morph(() => this.render(), at(id) > at(was) ? 'next' : 'prev');
       };
       tabs.append(b);
     }
-    const hp = el('i', '', el('b'));
-    (hp.firstChild as HTMLElement).style.width = `${k.hp}%`;
     const list = el('div', 'list', ...this.body());
     this.root.replaceChildren(
       el(
@@ -424,18 +444,29 @@ export class CareerScreen {
         el('span', 'rank', `★ ${trophyCount(k)} OF ${CUPS.length}`),
         back,
       ),
-      el(
-        'div',
-        'cols',
-        el(
-          'div',
-          'garageBox',
-          this.cv,
-          el('div', 'carPick', el('div', '', el('b', '', car.meta.name.toUpperCase()))),
-          el('div', 'stats one', el('label', '', 'BODYWORK', hp)),
-        ),
-        el('div', 'events', tabs, el('p', 'note', this.note || ' '), list),
-      ),
+      el('div', 'events', tabs, el('p', 'note', this.note || ' '), list),
     );
+    // the stand: a car of the dealer's as it comes, or yours with what it has had done
+    const hp = el('i', '', el('b'));
+    (hp.firstChild as HTMLElement).style.width = `${k.hp}%`;
+    this.view = this.preview
+      ? {
+          car: this.preview,
+          turn: true,
+          more: [el('p', 'kitLine', `FOR SALE · ${money(this.price(this.preview))}`)],
+        }
+      : {
+          car: k.car,
+          tune: k.tune,
+          turn: !k.cup,
+          more: [el('div', 'stats one', el('label', '', 'BODYWORK', hp))],
+        };
+    this.hooks.stand?.();
+  }
+
+  /** What a car of the dealer's costs after trading yours in. */
+  private price(id: string): number {
+    const c = shop(this.content).find((x) => x.id === id);
+    return c ? c.price - tradeIn(this.content, this.k) : 0;
   }
 }

@@ -12,8 +12,16 @@ const h0 = (t: number): number => t * 0.8;
 /** Seconds for a car's blocks to fly together, and to fly apart. */
 const BUILD = 1.4;
 const STRIP = 0.55;
-/** How far (css px) the canvas runs past the stand all round: blocks fade and blur out in it. */
-export const EDGE = 40;
+/**
+ * How far (css px) the canvas runs past the stand all round, blocks fading and blurring out in
+ * it: a share of the stand, so a big screen gets a wide soft edge too, and never less than MARGIN.
+ */
+export function edgeOf(w: number, h: number): number {
+  return Math.round(Math.max(MARGIN, Math.min(w, h) * 0.32));
+}
+const MARGIN = 64;
+/** The edge round the car on a card (the career, the pit); theme.css `.careerCar` lays it out. */
+export const CARD_EDGE = 40;
 /** A block's side, art px. */
 const BLOCK = 2.5;
 /** How long one block is in the air, as a share of the build. */
@@ -115,7 +123,8 @@ function cutStrip(s: Strip, part: number, out: Block[]): void {
           y: ((y0 + y1) / 2 - s.ch / 2) / s.res,
           z: i0 / s.res,
           dir: roll() * Math.PI * 2,
-          far: 14 + roll() * 16,
+          // (out past the stand, 17 art px each side of the car, so none comes into being on it)
+          far: 27 + roll() * 14,
           up: 5 + roll() * 14,
           spin: (roll() - 0.5) * 9,
           from: 0,
@@ -147,10 +156,17 @@ export class Garage {
   private readonly soft = document.createElement('canvas');
   private readonly band = document.createElement('canvas');
   private bandFor = '';
+  private edge = 0;
 
+  /**
+   * `edge`: how far (css px) the canvas runs past the room the car is sized for, all round; left
+   * out, it is worked out from the stand the canvas sits in (home, the online room), where the
+   * canvas is laid over its parent; given, the page lays the canvas out with that much more.
+   */
   constructor(
     private readonly cv: HTMLCanvasElement,
     private readonly art: Art,
+    private readonly fixedEdge?: number,
   ) {
     this.ctx = cv.getContext('2d')!;
     this.R = new StackRenderer(this.ctx);
@@ -178,6 +194,14 @@ export class Garage {
     const ctx = this.ctx;
     const R = this.R;
     const S = this.S;
+    // (the canvas runs past the stand by the edge all round; see theme.css `.softEdge`)
+    const box = cv.parentElement;
+    const edge = this.fixedEdge ?? edgeOf(box?.clientWidth ?? 0, box?.clientHeight ?? 0);
+    if (edge !== this.edge) {
+      this.edge = edge;
+      // (a card lays its canvas out itself; the stand's canvas is laid out by this)
+      if (this.fixedEdge === undefined) cv.style.setProperty('--edge', `${edge}px`);
+    }
     const r = cv.getBoundingClientRect();
     const d = Math.min(2, devicePixelRatio || 1);
     if (cv.width !== Math.round(r.width * d) || cv.height !== Math.round(r.height * d)) {
@@ -191,9 +215,9 @@ export class Garage {
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    // (the canvas runs past the stand by EDGE css px all round, room for blocks to fly out and
+    // (the canvas runs past the stand by the edge all round, room for blocks to fly out and
     // fade, so the car is sized by the stand inside it)
-    const m = EDGE * 2 * d;
+    const m = this.edge * 2 * d;
     const s = Math.max(3, Math.min((cv.width - m) / 34, (cv.height - m) / 22));
     for (const Q of [R, S]) {
       Q.setView(s, (50 * Math.PI) / 180);
@@ -216,11 +240,20 @@ export class Garage {
     pieces.push([A.top, cs * car.top.x, sn * car.top.x, 0.6 + car.top.z]);
 
     /** Queue a slice and its shadow: the same slice flat on the floor, thrown off by the sun. */
-    const put = (st: Strip, i: number, x: number, y: number, z: number, rot: number, al = 1) => {
+    const put = (
+      st: Strip,
+      i: number,
+      x: number,
+      y: number,
+      z: number,
+      rot: number,
+      al = 1,
+      sal = al,
+    ) => {
       R.slice(st, i, x, y, z, rot, 1, al);
       // (a block's shadow needs no more than one slice in each art px of it)
-      if (al >= 1 || i % st.res === 0)
-        S.slice(st, i, x + z * SUN[0], y + z * SUN[1], 0, rot, 0.01, al);
+      if (sal > 0.02 && (sal >= 1 || i % st.res === 0))
+        S.slice(st, i, x + z * SUN[0], y + z * SUN[1], 0, rot, 0.01, sal);
     };
 
     if (b >= 1 && !leaving) {
@@ -252,11 +285,16 @@ export class Garage {
         const y = hy + Math.sin(q.dir) * q.far * o;
         const z = pz + q.z + q.up * o;
         const rot = h + q.spin * o;
-        // a block fades in as it is pulled out of the air, and out as it flies off
-        const al = Math.min(1, ((b - q.from) / FLIGHT) * 5);
+        // a block fades in as it is pulled out of the air, and out as it flies off, slowly, so
+        // none pops: by the time it is over the stand it is whole
+        const fa = Math.min(1, ((b - q.from) / FLIGHT) * 1.8);
+        const al = fa * fa * (3 - 2 * fa);
         R.crop(q.cut);
         S.crop(q.cut);
-        for (let i = q.i0; i < q.i1; i++) put(st, i, x, y, z + (i - q.i0) / st.res, rot, al);
+        // (its shadow comes with it as it nears the floor: one high up and far out has none, or
+        // the stand shows shadows of blocks that are not yet to be seen)
+        const sal = al * p;
+        for (let i = q.i0; i < q.i1; i++) put(st, i, x, y, z + (i - q.i0) / st.res, rot, al, sal);
         // one that has just snapped on gives a spark, and none fly off a car coming apart
         if (!leaving && p >= 1 && q.from + FLIGHT > was && q.from + FLIGHT <= b && roll() < 0.35)
           this.snap(R.sx(hx), R.sy(hy, z + 1));
@@ -293,7 +331,7 @@ export class Garage {
     const cv = this.cv;
     const w = cv.width;
     const h = cv.height;
-    const e = EDGE * d;
+    const e = this.edge * d;
     const band = this.band;
     const key = `${w}x${h}@${e}`;
     if (this.bandFor !== key) {
@@ -307,7 +345,7 @@ export class Garage {
       // on a short stand would be blurred too otherwise)
       g.globalCompositeOperation = 'destination-out';
       g.filter = `blur(${(e * 0.3).toFixed(1)}px)`;
-      g.fillRect(e * 1.1, e * 1.1, w - e * 2.2, h - e * 2.2);
+      g.fillRect(e * 1.05, e * 1.05, w - e * 2.1, h - e * 2.1);
       g.filter = 'none';
       g.globalCompositeOperation = 'source-over';
     }

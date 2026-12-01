@@ -4,110 +4,112 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 
 ## Commands
 
-| Command                                                         | What                                                                                                          |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                      |
-| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                  |
-| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)   |
-| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                           |
-| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap        |
-| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                 |
-| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                 |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                     |
-| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after     |
-| `pnpm speed [out-dir] [--frames] [--only=scene]`                | what slows a car (off road, hill, mud road, damage) and the speedometer naming it (`captures/speed/`)         |
-| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`     |
-| `/?sky=mist` (`dawn`, `fog-night`), `?mods=pea-soup`, `?fog=0`  | ground fog; `pnpm chase out knotwood dawn` films cars ploughing through it, `pnpm sky out venue mist` a frame |
-| `pnpm chase [out-dir] [venue] [sky] [--seconds=8]`              | a night chase to judge the feel by: beams, tracks and spray in one clip (`captures/chase/`)                   |
-| `pnpm traced [out-dir] [venue ...]`; `?gi=0`, `?flames=0`       | the traced light on, off and as a field by day, dusk and night, and its cost (`captures/traced/`)             |
-| `pnpm ground [out-dir] [venue ...] [--maps]`                    | every venue's painted ground as one picture, a close-up and a race frame (`captures/ground/`)                 |
-| `pnpm bridge [out-dir] [--only=scene] [--frames]`               | knocks the legs out from under the overpass and the flyover and shoots the collapse (`captures/bridge/`)      |
-| `pnpm res [out-dir] [venue ...]`, RESOLUTION when paused        | frame time at each resolution step (`captures/resolution/`); `?res=auto`, `full`, `low`                       |
-| `pnpm blackframes [out-dir] [venue] [--seconds=20]`             | a race on RESOLUTION AUTO, counting frames that reach the screen black (`captures/black-frames/`)             |
-| `pnpm perf:start [venue ...]`; `STEPS=1`, `FRAMES=240`          | what a race's load and first frames cost the page: stalling GL calls, slowest frames, heap                    |
-| `pnpm slices [out-dir] [--video]`; `?slices=0` turns them off   | things built slice by slice, and tall scenery seen through when it hides your car (`captures/slices/`)        |
-| menu → TRACK CREATOR, or `/?edit`; `pnpm play:editor [out-dir]` | the track creator; the script builds, shares and races a track by touch (`PORTRAIT=1` puts the phone upright) |
-| `pnpm play:drag [out-dir] [--frames]`                           | the track creator's handles by touch and mouse: ends, edges, hold and drag to lift (`captures/editor-drag/`)  |
-| `pnpm play:levels [out-dir] [--frames]`                         | a raised stretch split into levels, slopes and walls, shaped on its side picture (`captures/editor-levels/`)  |
-| `pnpm bones [out-dir] [--only=scene] [--frames]`                | moving parts staged on the range and on tracks: windmill, radar tower, flags, animals (`captures/bones/`)     |
-| `pnpm bumps [out-dir] [--only=scene] [--frames]`                | cars on ramps, speed bumps, dips, potholes, a hill and a flyover, to see how they lie (`captures/bumps/`)     |
-| `pnpm cars [out-dir] [car ...] [--only=scene] [--frames]`       | the cars in a row by day and night, with every add-on at three sizes, and driven (`captures/cars/`)           |
-| `pnpm tracks [out-dir] [venue ...] [--map] [--at=0,0.5]`        | every venue's whole map as the game draws it, and race frames at points round the road (`captures/tracks/`)   |
-| `pnpm audio [out-dir] [--video] [--only=scene]`, `?tape=40`     | tapes the game's sound in step with its ticks: a WAV and spectrogram a scene, an mp4 (`captures/audio/`)      |
-| `pnpm tricks [out-dir] [--frames] [--only=scene]`               | the ten tricks out of the Bag of Tricks crate, each staged on the range (`captures/tricks/`)                  |
-| `pnpm toys [out-dir] [--frames] [--only=scene]`                 | the guns, the Big Shot, the wrecking ball and the joke weapons, each staged on the range (`captures/toys/`)   |
-| `pnpm ghost [out-dir] [venue] [--frames]`, `?ghost=1`           | a derby where the player is scrapped and drives on as a ghost car, by touch (`captures/ghost/`)               |
-| `pnpm pack [out-dir] [venue] [--frames]`                        | a race of eight with what keeps it close set off in it: Runt Ray, Bloodhound, Sniffers (`captures/pack/`)     |
-| `pnpm ui [out-dir] [--portrait]`                                | the menus, settings sheet, pause menu, race HUD and results at 844×390, or upright (`captures/ui/`)           |
-| `pnpm lobby [out-dir]`                                          | the online room on Joel's phone sizes (771×306, 394×712): before a room, host and guest (`captures/lobby/`)   |
-| `pnpm play:tour`; `node scripts/play-tour.mjs [out-dir] [net]`  | a tournament from RACE by touch (pit, races, results), and online with two phones (`captures/tour/`)          |
-| `pnpm feel [out-dir] [--frames] [--only=scene]`                 | a ram and a blast through the game's own loop: shake, hit-stop, buzzes; a made-up gamepad (`captures/feel/`)  |
-| `/?lesson`, menu → DRIVING LESSON; `pnpm play:lesson [out-dir]` | the driving lesson a new player is offered; the script takes it by touch (`--portrait`, `--frames`)           |
-| `pnpm bots [out-dir] [venue ...] [--seeds=1,2,3]`               | the bot lab: bots race every venue alone; laps, knocks, stuck time and shots counted (`captures/bots/`)       |
-| `pnpm bots:clip [out-dir] [--venue=x] [--seconds=30]`           | a clip of a race driven by bots alone, camera wide (`captures/bots/`); slow, a minute a second                |
-| `pnpm hitboxes [dir]`; `?hitboxes=heights`; `hitboxes:bake`     | hit shapes drawn over cars, scenery, guns and roads (`captures/hitboxes/`); bake them from the looks          |
-| `pnpm bench:sim`; `SIM_BENCH_OUT=f.json`, then `SIM_BENCH_REF=` | what a sim tick and building a track cost on every venue, and a fingerprint to prove a change changed nothing |
-| `pnpm perf:fight [venue ...]`; `SECONDS=20`, `PROFILE=1`        | what a derby's heaviest ticks cost the page: worst tick, garbage a tick, collections, texels sent             |
-| `pnpm water [out-dir] [--clip] [--spots] [--only=venue]`        | a car wading the lagoon and going under in the deep, and a still of every water (`captures/water/`)           |
-| `pnpm pools [out-dir] [--seconds=7] [--only=lava]`              | a car driven into Cinder Peak's lava and over Frostbite Quarry's ice: frames and stills (`captures/pools/`)   |
-| `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id,lap]`          | what goes on round a race: trains, animal files, fans, fountains, balloons, flybys (`captures/alive/`)        |
-| menu → RACE → RANDOM TRACK, `/?random`, `/?random=CODE`         | a track made from a seed as the race starts; `pnpm tracks out random:CODE` shoots one, `bots:clip` films one  |
-| `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id] [--seed=7]`   | what goes on round a race, drawn afresh by its seed: trains, files, fans, fireworks (`captures/alive/`)       |
-| `pnpm format`                                                   | Prettier, write                                                                                               |
-| `pnpm content:validate`                                         | resolve and validate every manifest                                                                           |
-| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                         |
-| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                           |
-| Command                                                         | What                                                                                                          |
-| -----------------------------------------------------------     | -----------------------------------------------------------------------------------------------------------   |
-| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                      |
-| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                  |
-| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)   |
-| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                           |
-| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap        |
-| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                 |
-| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                 |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                     |
-| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after     |
-| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`     |
-| `?mods=downpour,gale` (or `all`, `wild`), WORLD on the menu     | world modifiers (rain, gale, lightning, night ...); `pnpm world` shoots each one (`captures/world/`)          |
-| `pnpm format`                                                   | Prettier, write                                                                                               |
-| `pnpm content:validate`                                         | resolve and validate every manifest                                                                           |
-| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                         |
-| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                           |
-| Command                                                         | What                                                                                                          |
-| -----------------------------------------------------------     | -----------------------------------------------------------------------------------------------------------   |
-| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                      |
-| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                  |
-| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)   |
-| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                           |
-| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap        |
-| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                 |
-| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                 |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                     |
-| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after     |
-| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`     |
-| `pnpm life [out-dir] [--only=scene] [--venues=a,b]`             | boost tiles, ramps, animals and crops staged on the range and on real tracks (`captures/life/`)               |
-| `pnpm format`                                                   | Prettier, write                                                                                               |
-| `pnpm content:validate`                                         | resolve and validate every manifest                                                                           |
-| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                         |
-| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                           |
-| Command                                                         | What                                                                                                          |
-| -----------------------------------------------------------     | -----------------------------------------------------------------------------------------------------------   |
-| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                      |
-| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                  |
-| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)   |
-| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                           |
-| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap        |
-| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                 |
-| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                 |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                     |
-| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after     |
-| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`     |
-| `?mods=downpour,gale` (or `all`, `wild`), WORLD on the menu     | world modifiers (rain, gale, lightning, night ...); `pnpm world` shoots each one (`captures/world/`)          |
-| `pnpm format`                                                   | Prettier, write                                                                                               |
-| `pnpm content:validate`                                         | resolve and validate every manifest                                                                           |
-| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                         |
-| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                           |
+| Command                                                         | What                                                                                                             |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
+| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
+| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
+| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
+| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
+| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
+| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
+| `pnpm speed [out-dir] [--frames] [--only=scene]`                | what slows a car (off road, hill, mud road, damage) and the speedometer naming it (`captures/speed/`)            |
+| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
+| `/?sky=mist` (`dawn`, `fog-night`), `?mods=pea-soup`, `?fog=0`  | ground fog; `pnpm chase out knotwood dawn` films cars ploughing through it, `pnpm sky out venue mist` a frame    |
+| `pnpm chase [out-dir] [venue] [sky] [--seconds=8]`              | a night chase to judge the feel by: beams, tracks and spray in one clip (`captures/chase/`)                      |
+| `pnpm traced [out-dir] [venue ...]`; `?gi=0`, `?flames=0`       | the traced light on, off and as a field by day, dusk and night, and its cost (`captures/traced/`)                |
+| `pnpm ground [out-dir] [venue ...] [--maps]`                    | every venue's painted ground as one picture, a close-up and a race frame (`captures/ground/`)                    |
+| `pnpm bridge [out-dir] [--only=scene] [--frames]`               | knocks the legs out from under the overpass and the flyover and shoots the collapse (`captures/bridge/`)         |
+| `pnpm res [out-dir] [venue ...]`, RESOLUTION when paused        | frame time at each resolution step (`captures/resolution/`); `?res=auto`, `full`, `low`                          |
+| `pnpm blackframes [out-dir] [venue] [--seconds=20]`             | a race on RESOLUTION AUTO, counting frames that reach the screen black (`captures/black-frames/`)                |
+| `pnpm perf:start [venue ...]`; `STEPS=1`, `FRAMES=240`          | what a race's load and first frames cost the page: stalling GL calls, slowest frames, heap                       |
+| `pnpm slices [out-dir] [--video]`; `?slices=0` turns them off   | things built slice by slice, and tall scenery seen through when it hides your car (`captures/slices/`)           |
+| menu → TRACK CREATOR, or `/?edit`; `pnpm play:editor [out-dir]` | the track creator; the script builds, shares and races a track by touch (`PORTRAIT=1` puts the phone upright)    |
+| `pnpm play:drag [out-dir] [--frames]`                           | the track creator's handles by touch and mouse: ends, edges, hold and drag to lift (`captures/editor-drag/`)     |
+| `pnpm play:levels [out-dir] [--frames]`                         | a raised stretch split into levels, slopes and walls, shaped on its side picture (`captures/editor-levels/`)     |
+| `pnpm bones [out-dir] [--only=scene] [--frames]`                | moving parts staged on the range and on tracks: windmill, radar tower, flags, animals (`captures/bones/`)        |
+| `pnpm bumps [out-dir] [--only=scene] [--frames]`                | cars on ramps, speed bumps, dips, potholes, a hill and a flyover, to see how they lie (`captures/bumps/`)        |
+| `pnpm cars [out-dir] [car ...] [--only=scene] [--frames]`       | the cars in a row by day and night, with every add-on at three sizes, and driven (`captures/cars/`)              |
+| `pnpm tracks [out-dir] [venue ...] [--map] [--at=0,0.5]`        | every venue's whole map as the game draws it, and race frames at points round the road (`captures/tracks/`)      |
+| `pnpm audio [out-dir] [--video] [--only=scene]`, `?tape=40`     | tapes the game's sound in step with its ticks: a WAV and spectrogram a scene, an mp4 (`captures/audio/`)         |
+| `pnpm tricks [out-dir] [--frames] [--only=scene]`               | the ten tricks out of the Bag of Tricks crate, each staged on the range (`captures/tricks/`)                     |
+| `pnpm toys [out-dir] [--frames] [--only=scene]`                 | the guns, the Big Shot, the wrecking ball and the joke weapons, each staged on the range (`captures/toys/`)      |
+| `pnpm ghost [out-dir] [venue] [--frames]`, `?ghost=1`           | a derby where the player is scrapped and drives on as a ghost car, by touch (`captures/ghost/`)                  |
+| `pnpm pack [out-dir] [venue] [--frames]`                        | a race of eight with what keeps it close set off in it: Runt Ray, Bloodhound, Sniffers (`captures/pack/`)        |
+| `pnpm ui [out-dir] [--portrait]`                                | the menus, settings sheet, pause menu, race HUD and results at 844×390, or upright (`captures/ui/`)              |
+| `pnpm moves [out-dir] [--portrait] [--slow=0.35]`               | the menus' moves (view transitions) filmed at full speed and slowed, on Joel's phone size (`captures/moves/`)    |
+| `pnpm lobby [out-dir]`                                          | the online room on Joel's phone sizes (771×306, 394×712): before a room, host and guest (`captures/lobby/`)      |
+| `pnpm stands [out-dir]`                                         | every menu with the car stand (tracks, tournament, pit, career tabs) at 771×306 and 394×712 (`captures/stands/`) |
+| `pnpm play:tour`; `node scripts/play-tour.mjs [out-dir] [net]`  | a tournament from RACE by touch (pit, races, results), and online with two phones (`captures/tour/`)             |
+| `pnpm feel [out-dir] [--frames] [--only=scene]`                 | a ram and a blast through the game's own loop: shake, hit-stop, buzzes; a made-up gamepad (`captures/feel/`)     |
+| `/?lesson`, menu → DRIVING LESSON; `pnpm play:lesson [out-dir]` | the driving lesson a new player is offered; the script takes it by touch (`--portrait`, `--frames`)              |
+| `pnpm bots [out-dir] [venue ...] [--seeds=1,2,3]`               | the bot lab: bots race every venue alone; laps, knocks, stuck time and shots counted (`captures/bots/`)          |
+| `pnpm bots:clip [out-dir] [--venue=x] [--seconds=30]`           | a clip of a race driven by bots alone, camera wide (`captures/bots/`); slow, a minute a second                   |
+| `pnpm hitboxes [dir]`; `?hitboxes=heights`; `hitboxes:bake`     | hit shapes drawn over cars, scenery, guns and roads (`captures/hitboxes/`); bake them from the looks             |
+| `pnpm bench:sim`; `SIM_BENCH_OUT=f.json`, then `SIM_BENCH_REF=` | what a sim tick and building a track cost on every venue, and a fingerprint to prove a change changed nothing    |
+| `pnpm perf:fight [venue ...]`; `SECONDS=20`, `PROFILE=1`        | what a derby's heaviest ticks cost the page: worst tick, garbage a tick, collections, texels sent                |
+| `pnpm water [out-dir] [--clip] [--spots] [--only=venue]`        | a car wading the lagoon and going under in the deep, and a still of every water (`captures/water/`)              |
+| `pnpm pools [out-dir] [--seconds=7] [--only=lava]`              | a car driven into Cinder Peak's lava and over Frostbite Quarry's ice: frames and stills (`captures/pools/`)      |
+| `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id,lap]`          | what goes on round a race: trains, animal files, fans, fountains, balloons, flybys (`captures/alive/`)           |
+| menu → RACE → RANDOM TRACK, `/?random`, `/?random=CODE`         | a track made from a seed as the race starts; `pnpm tracks out random:CODE` shoots one, `bots:clip` films one     |
+| `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id] [--seed=7]`   | what goes on round a race, drawn afresh by its seed: trains, files, fans, fireworks (`captures/alive/`)          |
+| `pnpm format`                                                   | Prettier, write                                                                                                  |
+| `pnpm content:validate`                                         | resolve and validate every manifest                                                                              |
+| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                            |
+| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                              |
+| Command                                                         | What                                                                                                             |
+| -----------------------------------------------------------     | -----------------------------------------------------------------------------------------------------------      |
+| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
+| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
+| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
+| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
+| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
+| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
+| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
+| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
+| `?mods=downpour,gale` (or `all`, `wild`), WORLD on the menu     | world modifiers (rain, gale, lightning, night ...); `pnpm world` shoots each one (`captures/world/`)             |
+| `pnpm format`                                                   | Prettier, write                                                                                                  |
+| `pnpm content:validate`                                         | resolve and validate every manifest                                                                              |
+| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                            |
+| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                              |
+| Command                                                         | What                                                                                                             |
+| -----------------------------------------------------------     | -----------------------------------------------------------------------------------------------------------      |
+| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
+| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
+| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
+| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
+| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
+| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
+| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
+| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
+| `pnpm life [out-dir] [--only=scene] [--venues=a,b]`             | boost tiles, ramps, animals and crops staged on the range and on real tracks (`captures/life/`)                  |
+| `pnpm format`                                                   | Prettier, write                                                                                                  |
+| `pnpm content:validate`                                         | resolve and validate every manifest                                                                              |
+| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                            |
+| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                              |
+| Command                                                         | What                                                                                                             |
+| -----------------------------------------------------------     | -----------------------------------------------------------------------------------------------------------      |
+| `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
+| `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
+| `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
+| `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
+| `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
+| `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
+| `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
+| `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
+| `?mods=downpour,gale` (or `all`, `wild`), WORLD on the menu     | world modifiers (rain, gale, lightning, night ...); `pnpm world` shoots each one (`captures/world/`)             |
+| `pnpm format`                                                   | Prettier, write                                                                                                  |
+| `pnpm content:validate`                                         | resolve and validate every manifest                                                                              |
+| `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                            |
+| `pnpm deploy:pages`                                             | build and push `packages/client/dist` to `gh-pages`                                                              |
 
 ## Packages
 
@@ -361,7 +363,16 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   `--cd`, so a new kind of button sets those and never a flat `background`; a rule that must beat an older one in
   `styles.css` carries `:is(*, #_)`. Signs are drawn once in the sheet at the top of `index.html` and used by name
   (`<use href="#i-...">`, class `ic`). What moves in a menu or over a race moves by `transform` or `opacity` only,
-  and stops under `prefers-reduced-motion`.
+  and stops under `prefers-reduced-motion`. Every menu about a car wears home's one stand (`.stage`: the car on the
+  yellow slab, arrows, name, blurb, gauges) on the left and its own half on the right: `placeStage` in main.ts moves it
+  into the screen's `[data-stand]` spot (`STANDS`, class `standScreen`), and the screen says what it shows
+  (`StandView` in ui/stand.ts: which car, its upgrades on the gauges, whether the arrows turn it, lines under it in
+  `#carMore`). A new such screen is a `standScreen` section with a `data-stand` spot and an entry in `STANDS`.
+  A change from one menu screen to another is a move (`show()` in main.ts hands
+  it to `morph` in ui/transitions.ts, the View Transitions API): the old screen is pushed off, a yellow band sweeps
+  across (`#swoosh`), the new one slides in, the car stand glides between home and every screen that wears it; into, out of and over a
+  race it is at once. A move changes the page a frame later, so code after `show()` never measures the new screen;
+  a stand draws once `painted` says its screen is up. Where the API is missing it is the old instant change.
 - **A random track is a seed and a look** (`randomTrack` in sim/random-track.ts): a seed draws a closed road (a
   rounded loop with dents and a hairpin or two, tried again more plainly until it fits) and takes one of the game's
   own race venues as its look, laying that venue's rules out again along the new road: what it put at places along
