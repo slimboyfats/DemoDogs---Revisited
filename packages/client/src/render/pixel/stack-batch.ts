@@ -33,6 +33,8 @@ export interface StackSky {
   block?: LightBlock | undefined;
   /** The frame's traced light, over the same ground as `block` (left out: none). */
   traced?: TracedLight | undefined;
+  /** False: glass and metallic paint drawn plain, without streaks, sparkles or sweeps (the lowest quality). */
+  shine?: boolean | undefined;
 }
 
 const NAMES = [
@@ -74,6 +76,7 @@ const NAMES = [
   'u_shear',
   'u_gi',
   'u_gik',
+  'u_shine',
   'u_lc',
 ] as const;
 type Uniforms = Record<(typeof NAMES)[number], WebGLUniformLocation | null>;
@@ -780,6 +783,7 @@ export class StackBatch {
     }
     const traced = sky.block && !mirror ? sky.traced : undefined;
     gl.uniform1f(u.u_gik, traced ? 1 : 0);
+    gl.uniform1f(u.u_shine, sky.shine === false ? 0 : 1);
     if (traced) traced.bind(6, u.u_gi);
     else {
       gl.activeTexture(gl.TEXTURE6);

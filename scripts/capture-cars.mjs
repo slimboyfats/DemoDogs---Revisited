@@ -60,7 +60,12 @@ const range = async (query, per, gapX, gapY, h = 0) => {
     ([picked, per, gapX, gapY, h]) => {
       const dd = window.__dd;
       dd.dev.setRate(3);
-      dd.session.fx.quality = 1;
+      // (held at full: a slow headless frame would lower it, and glass and paint go plain at the lowest)
+      Object.defineProperty(dd.session.fx, 'quality', {
+        get: () => 1,
+        set() {},
+        configurable: true,
+      });
       document.getElementById('devPanel').style.visibility = 'hidden';
       const w = dd.session.world;
       // nobody drives and nobody shoots: the guns are there to be looked at

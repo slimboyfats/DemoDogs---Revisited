@@ -17,7 +17,7 @@ import { SHINE_FLAKE, SHINE_PANE } from '@demodogs/shared';
 import { sliceX, sliceY, type Strip } from '../stack';
 import { settle } from '../strips';
 import { AZS, ELS, bakeAux } from './aux';
-import { BANDS_GLSL } from './glass-bands';
+import { BANDS_GLSL, SHINE_GLSL } from './glass-bands';
 
 const VS = `#version 300 es
 layout(location = 0) in vec4 a_pos;   // device x, y of the slice's middle, its height (for depth), turn
@@ -29,6 +29,7 @@ uniform float u_ys;
 out vec2 v_tex;
 out vec3 v_world;
 out vec2 v_scr;
+out vec2 v_art;
 flat out vec4 v_uv;
 flat out vec2 v_cs;
 flat out float v_alpha;
@@ -44,6 +45,7 @@ void main() {
   v_world = vec3(a_world.xy + vec2(c * la.x - s * la.y, s * la.x + c * la.y), a_world.z);
   // (where it is on the stand's picture from its middle, in texels: for the banded highlights)
   v_scr = (dev - u_view * 0.5) / a_kw.x;
+  v_art = v_scr / a_kw.z;
   v_tex = corner * a_uv.zw;
   v_uv = a_uv;
   v_cs = vec2(c, s);
@@ -56,6 +58,7 @@ precision highp int;
 in vec2 v_tex;
 in vec3 v_world;
 in vec2 v_scr;
+in vec2 v_art;
 flat in vec4 v_uv;
 flat in vec2 v_cs;
 flat in float v_alpha;
@@ -64,7 +67,7 @@ uniform highp sampler2D u_aux;
 uniform vec3 u_view3;    // towards the eye
 uniform vec3 u_key;      // towards the stand's key light
 uniform float u_on;      // 0: the colours as they are (the shine turned off)
-out vec4 o;${BANDS_GLSL}
+out vec4 o;${BANDS_GLSL}${SHINE_GLSL}
 float bayer(ivec2 p) {
   int i = (p.y & 3) * 4 + (p.x & 3);
   int t[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
@@ -129,6 +132,8 @@ void main() {
       g += vec3(0.35) * smoothstep(0.55, 0.95, r.z) * (1.0 - smoothstep(0.0, 0.6, abs(r.y + 0.2)));
       rgb = mix(rgb * 0.8, g, 0.42 + 0.15 * edge);
       rgb += vec3(1.0) * pow(key, 40.0) * 0.25;
+      // the top of the pane shows the hall's pale blue over it
+      if (paneTop(u_aux, t, v_uv)) rgb = mix(rgb, vec3(0.62, 0.8, 1.0), 0.6);
       rgb = mix(rgb, vec3(0.92, 0.96, 1.0), glassBands(v_scr, vec2(u_key.x, u_key.y * u_view3.z)) * 0.95);
     } else if (flake) {
       // metallic paint: what is round it in the paint's own colour, a clear coat over that, and
@@ -137,7 +142,9 @@ void main() {
       float lum = dot(env, vec3(0.3, 0.55, 0.15));
       vec3 tint = min(vec3(1.0), c.rgb * 1.4 + 0.04);
       rgb = c.rgb * (0.56 + 0.8 * lum) + env * (0.02 + 0.12 * edge * edge * edge);
-      rgb += tint * pow(key, 10.0) * 0.45 + vec3(1.0) * pow(key, 110.0) * 0.35;
+      rgb += tint * pow(key, 10.0) * 0.18 + vec3(1.0) * pow(key, 110.0) * 0.35;
+      // a hard-edged lighter band on the light's side of the bonnet and roof (cel shading)
+      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + 0.06), celBand(v_art, vec2(u_key.x, u_key.y * u_view3.z), n.z) * 0.6);
       float fl = hash(vec2(t) * 0.37 + 3.0);
       if (fl > 0.93) {
         vec3 j = vec3(hash(vec2(t) + 5.1), hash(vec2(t) + 9.7), 0.5) - 0.5;
@@ -156,6 +163,8 @@ void main() {
       // enamel: a soft gleam and a thin coat of what is round it at the edges
       rgb += env * 0.2 * edge * edge * edge + vec3(1.0) * pow(key, 24.0) * 0.18;
     }
+    // the key light's sparkle on what shines, popping as the car turns
+    if (pane || flake || gloss > 1) rgb = mix(rgb, vec3(1.0), sparkle(v_scr * 0.5, v_cs, 0.0) * 0.95);
   }
   o = vec4(min(vec3(1.0), rgb), 1.0);
 }`;
