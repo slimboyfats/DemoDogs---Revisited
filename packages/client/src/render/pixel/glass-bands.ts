@@ -13,14 +13,15 @@ float bandAt(vec2 q, vec2 l, float shift) {
   vec2 g = dot(l, l) > 0.0025 ? normalize(vec2(-l.y, l.x)) : vec2(0.86, 0.5);
   return dot(s, g) + shift;
 }
-// glass: a wide streak, a thin one and a middling one, every 18 texels
+// glass: one bold pair, a wide streak and a thin one beside it, then clear glass, every 36
+// texels, so a window mostly shows one pair, or none, and the pair sweeps across as it turns
 // (none narrower than two: a step across is 0.86 of one, and a thinner streak breaks up)
 float glassBands(vec2 q, vec2 l) {
-  float f = mod(bandAt(q, l, 0.0), 18.0);
-  return step(f, 3.4) + step(5.2, f) * step(f, 7.2) + step(10.5, f) * step(f, 13.0) * 0.85;
+  float f = mod(bandAt(q, l, 0.0), 36.0);
+  return step(f, 7.0) + step(9.5, f) * step(f, 12.0);
 }
-// metallic paint: a streak and a thin one beside it, every 32 texels, apart from the glass's
+// metallic paint: the same pair, narrower, half way between the glass's
 float paintBands(vec2 q, vec2 l) {
-  float f = mod(bandAt(q, l, 13.0), 32.0);
-  return step(f, 3.0) + step(4.6, f) * step(f, 6.6) * 0.7;
+  float f = mod(bandAt(q, l, 18.0), 36.0);
+  return step(f, 4.0) + step(6.0, f) * step(f, 8.0) * 0.8;
 }`;

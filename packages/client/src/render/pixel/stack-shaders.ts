@@ -499,7 +499,7 @@ void main() {
       float much = 0.5 + 0.15 * edge;
       rgb = mix(rgb * 0.75, min(vec3(1.0), seen), much);
       // (and the bands, as bright as the sky the pane shows: none at night)
-      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 0.3)) * 1.1), glassBands(v_scr, vec2(u_sdir.x, u_sdir.y * u_ys)) * 0.7);
+      rgb = mix(rgb, min(vec3(1.0), skyIn(vec3(0.0, 0.0, 0.3)) * 1.1), glassBands(v_scr, vec2(u_sdir.x, u_sdir.y * u_ys)) * 0.9);
     } else {
       // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
       // where it shows something dark standing by)
