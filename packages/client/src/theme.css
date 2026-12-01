@@ -592,7 +592,8 @@ h1.logo {
     transform: translateY(-4px);
   }
 }
-#menu button.turn {
+/* (the stand is lent to the online room, arrows and all) */
+:is(#menu, #online) button.turn {
   position: absolute;
   top: 48%;
   display: grid;
@@ -857,6 +858,85 @@ h1.logo {
   }
   #menu button.mode.race {
     min-height: 72px;
+  }
+}
+
+/* ---- online: laid out as home is, the car on its stand with your name over it on the left, the
+   room on the right (a card that scrolls by itself when it is long) */
+#online {
+  align-items: stretch;
+}
+.lobby {
+  width: min(1040px, 100%);
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 4px 20px;
+}
+.lobbyMe {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lobbyMe .stage {
+  flex: 1 1 0;
+}
+.driver {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.driver b {
+  flex: none;
+  font: italic 900 13px var(--display);
+  letter-spacing: 0.06em;
+  color: var(--yel);
+  text-shadow: 0 2px 0 var(--navy);
+}
+.driver input {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--navy);
+  background: #fff;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 4px 0 rgba(4, 8, 40, 0.35);
+  font: italic 900 18px var(--display);
+  text-transform: uppercase;
+}
+.driver input:focus {
+  outline: 3px solid var(--yel);
+}
+#online .lobby .panel.narrow {
+  width: auto;
+  min-width: 0;
+  max-height: 100%;
+  margin: 0;
+  align-self: center;
+  overflow-y: auto;
+}
+@media (orientation: landscape) and (max-height: 400px) {
+  .driver input {
+    min-height: 34px;
+    font-size: 16px;
+  }
+}
+@media (orientation: portrait) {
+  .lobby {
+    min-height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(250px, 1fr) auto;
+    gap: 10px;
+  }
+  #online .lobby .panel.narrow {
+    max-height: none;
+    overflow: visible;
   }
 }
 
@@ -2376,9 +2456,6 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
     font-size: 12px;
     line-height: 1.3;
   }
-  #online .panel.narrow {
-    width: min(540px, 100%);
-  }
 }
 @media (orientation: landscape) and (max-height: 330px) {
   .mode:not(.race) small {
@@ -2399,10 +2476,10 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
 #menu:not(.hidden) .gear {
   animation: popIn 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) 0.2s backwards;
 }
-#menu:not(.hidden) .slab {
+:is(#menu, #online):not(.hidden) .slab {
   animation: slabIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
-#menu:not(.hidden) .carCard {
+:is(#menu, #online):not(.hidden) .carCard {
   animation: riseIn 0.35s cubic-bezier(0.2, 1.1, 0.3, 1) 0.18s backwards;
 }
 #menu:not(.hidden) :is(.mode, .homeMore) {

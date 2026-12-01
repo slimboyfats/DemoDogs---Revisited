@@ -1022,21 +1022,6 @@ body.online[data-screen='game'] #netDot {
 #onlinePanel .row input {
   flex: 1;
 }
-.onlineMe {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.onlineMe input {
-  flex: 1;
-}
-.onlineMe b {
-  min-width: 90px;
-  text-align: center;
-}
-#onlinePanel button.arrow {
-  padding: 8px 12px;
-}
 #onlinePanel button.small {
   font-size: 12px;
   padding: 8px;
