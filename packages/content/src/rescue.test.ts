@@ -236,6 +236,24 @@ describe('back on the road', () => {
     expect(Math.hypot(c.x - T.x[k]!, c.y - T.y[k]!)).toBeLessThan(w.road / 2);
   });
 
+  it('off the course no tow is offered: the count to put it back runs there instead', () => {
+    const w = bench();
+    const T = w.track!;
+    const c = w.player;
+    idle(w, 5);
+    const k = (c.idx + 40) % T.n;
+    const [sx, sy] = beside(w, k, w.road / 2 + 150);
+    const GAS = { ...NO_CONTROLS, throttle: 1 };
+    let offered = false;
+    for (let i = 0; i < DEFAULT_TUNING.stuckSeconds * 60 * 2; i++) {
+      put(c, sx, sy, T.a[k]! + Math.PI / 2, 0);
+      w.step(GAS);
+      offered ||= stuckFor(w, c);
+    }
+    expect(offered).toBe(false);
+    expect(rescueIn(w, c)).toBeGreaterThan(0);
+  });
+
   it('a car sitting still with nothing pressed, or driving about, is not stuck', () => {
     const w = bench();
     const c = w.player;

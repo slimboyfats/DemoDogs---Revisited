@@ -105,7 +105,8 @@ export function updateRescue(w: World, c: Car): void {
 const STUCK_ROOM = 40;
 
 /**
- * A car in a race that is trying to drive (gas or brake held) and getting nowhere, wedged on a
+ * A car in a race that is trying to drive (gas or brake held) and getting nowhere on the course
+ * (the road, its verge, a path; off it the count to put it back runs instead), wedged on a
  * wall, a wreck or a rock, is offered a tow once it has been at it for `tuning.stuckSeconds`:
  * its driver asks with the controls' `tow` (R, the TOW button, a gamepad's Y) and it is put back
  * on the main road where it last drove, as every other way back is. Rivals ask by themselves
@@ -135,7 +136,9 @@ export function updateStuck(w: World, c: Car, ctl: Controls, ask: boolean): void
   }
   // (flying, or sitting still with nothing pressed, it is not stuck: it is not trying; and a rival
   // braking is waiting, for a train or a gate, so only its gas counts)
-  if (c.z - c.deck < 2 && (ctl.throttle > 0.2 || (ctl.brake && !c.ai))) c.stuck += DT;
+  // (off the course it is not offered: there the count to put it back runs instead)
+  if (c.downT > 0) c.stuck = 0;
+  else if (c.z - c.deck < 2 && (ctl.throttle > 0.2 || (ctl.brake && !c.ai))) c.stuck += DT;
   const due = w.tuning.stuckSeconds;
   if (c.stuck < due) return;
   if (ask || (c.ai && c.stuck >= due * 2)) {
