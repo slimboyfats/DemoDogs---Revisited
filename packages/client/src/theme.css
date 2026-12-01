@@ -2727,6 +2727,10 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
 .screen:not(.hidden) .events .item:nth-child(n + 4) {
   animation-delay: 0.12s;
 }
+/* a list drawn again in place (a car browsed, a buy, a tick of the pit's clock) stays put */
+.screen .events.still :is(.item, .tabs button.on):is(*, #_) {
+  animation: none;
+}
 @keyframes logoIn {
   from {
     opacity: 0;

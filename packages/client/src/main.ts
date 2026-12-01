@@ -1028,8 +1028,14 @@ showSpeedo();
 
 /** Put the screen asked for last on the page: a move that is still to happen shows the newest. */
 function paint(): void {
+  const moved = painted !== wanted;
   painted = wanted;
   placeStage(wanted);
+  // a screen that shows a car of its own has it on the stand as it arrives: no blocks fly apart
+  if (moved && wanted !== null && STANDS.includes(wanted)) {
+    const car = content.car.get(standView().car);
+    if (car) garage.set(car);
+  }
   document.body.dataset.screen = screen;
   // a track being driven from the track creator shows the way straight back to it
   document.body.classList.toggle('testdrive', editing !== null);

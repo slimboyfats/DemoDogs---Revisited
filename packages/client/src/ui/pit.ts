@@ -57,6 +57,8 @@ export const placeWord = (n: number): string => ORD[n] ?? `${n}TH`;
  */
 export class PitScreen {
   private tab: 'shop' | 'table' = 'shop';
+  /** The tab last drawn while the screen was up: drawn again, its rows do not rise in again. */
+  private drawn: 'shop' | 'table' | null = null;
   private note = '';
   private undo: (TourPart | string)[] = [];
   private view!: PitView;
@@ -295,6 +297,8 @@ export class PitScreen {
     const lv = (Object.keys(me.kit) as (keyof TourKit)[])
       .filter((k) => k !== 'addons')
       .reduce((s, k) => s + (me.kit[k] as number), 0);
+    const still = this.drawn === this.tab && this.root.closest('.hidden') === null;
+    this.drawn = this.tab;
     this.root.replaceChildren(
       el(
         'div',
@@ -306,7 +310,7 @@ export class PitScreen {
       ),
       el(
         'div',
-        'events',
+        still ? 'events still' : 'events',
         go,
         this.clockEl,
         tabs,
