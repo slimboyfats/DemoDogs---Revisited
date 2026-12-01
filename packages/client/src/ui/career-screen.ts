@@ -36,6 +36,7 @@ import {
 } from '../game/cups';
 import type { Art } from '../render/art';
 import { Garage } from './garage';
+import { morph } from './transitions';
 
 type Tab = 'events' | 'garage' | 'cars';
 const TABS: readonly [Tab, string][] = [
@@ -405,10 +406,14 @@ export class CareerScreen {
     for (const [id, name] of TABS) {
       const b = el('button', id === this.tab ? 'on' : '', name);
       b.onclick = () => {
+        const at = (t: Tab): number => TABS.findIndex(([x]) => x === t);
+        const was = this.tab;
         this.tab = id;
         this.note = '';
         this.preview = null;
-        this.render();
+        // to another tab the list slides over to its side; the head and the car stay where they are
+        if (id === was) this.render();
+        else morph(() => this.render(), at(id) > at(was) ? 'next' : 'prev');
       };
       tabs.append(b);
     }

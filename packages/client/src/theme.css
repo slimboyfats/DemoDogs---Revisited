@@ -2976,3 +2976,140 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
   white-space: nowrap;
   font-size: 12px;
 }
+
+/* ---- a change of menu is one move (ui/transitions.ts, the View Transitions API): the hall stays
+   live behind, the old screen is pushed off the way it came, a yellow band with a chequered tail
+   sweeps across, and the new screen slides in behind it with its own entrances. Moved by transform
+   and opacity only; --vt-pace on <html> stretches every timing (scripts/capture-moves.mjs films it slowed). Where the API is missing, or less motion is asked for, screens just change. */
+html:is([data-vt='forward'], [data-vt='back']) .screen:not(.hidden, #settings) {
+  view-transition-name: screen;
+}
+html:is([data-vt='forward'], [data-vt='back']) #swoosh {
+  view-transition-name: swoosh;
+}
+/* between home and the online room the car stand glides to its new place, over the rest */
+html.vt-stage .stage {
+  view-transition-name: stand;
+}
+html.vt-stage .stage :is(.slab, .carCard) {
+  animation: none !important;
+}
+/* a tab of the career: only its list moves */
+html:is([data-vt='next'], [data-vt='prev']) #career .events .list {
+  view-transition-name: tablist;
+}
+::view-transition-group(*) {
+  animation-duration: calc(0.42s * var(--vt-pace, 1));
+  animation-timing-function: cubic-bezier(0.2, 1, 0.3, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: calc(0.18s * var(--vt-pace, 1));
+}
+::view-transition-group(swoosh),
+::view-transition-old(swoosh),
+::view-transition-new(swoosh) {
+  animation: none;
+}
+::view-transition-group(stand) {
+  /* the car stays in front while the band sweeps the rest away */
+  z-index: 1;
+  animation-duration: calc(0.5s * var(--vt-pace, 1));
+  animation-timing-function: cubic-bezier(0.3, 1.25, 0.4, 1);
+}
+html[data-vt='forward']::view-transition-old(screen),
+html[data-vt='next']::view-transition-old(tablist) {
+  animation: vtOutLeft calc(0.24s * var(--vt-pace, 1)) cubic-bezier(0.4, 0, 1, 1) both;
+}
+html[data-vt='back']::view-transition-old(screen),
+html[data-vt='prev']::view-transition-old(tablist) {
+  animation: vtOutRight calc(0.24s * var(--vt-pace, 1)) cubic-bezier(0.4, 0, 1, 1) both;
+}
+html[data-vt='forward']::view-transition-new(screen) {
+  animation: vtInRight calc(0.4s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.15s * var(--vt-pace, 1)) both;
+}
+html[data-vt='back']::view-transition-new(screen) {
+  animation: vtInLeft calc(0.4s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.15s * var(--vt-pace, 1)) both;
+}
+html[data-vt='next']::view-transition-new(tablist) {
+  animation: vtInRight calc(0.32s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.06s * var(--vt-pace, 1)) both;
+}
+html[data-vt='prev']::view-transition-new(tablist) {
+  animation: vtInLeft calc(0.32s * var(--vt-pace, 1)) cubic-bezier(0.2, 1.15, 0.3, 1)
+    calc(0.06s * var(--vt-pace, 1)) both;
+}
+@keyframes vtOutLeft {
+  to {
+    opacity: 0;
+    transform: translateX(-24%) scale(0.92);
+  }
+}
+@keyframes vtOutRight {
+  to {
+    opacity: 0;
+    transform: translateX(24%) scale(0.92);
+  }
+}
+@keyframes vtInRight {
+  from {
+    opacity: 0;
+    transform: translateX(24%) skewX(-6deg);
+  }
+}
+@keyframes vtInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-24%) skewX(6deg);
+  }
+}
+/* the band rests off to the right; it is only seen crossing, in the new picture of a move */
+#swoosh {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  pointer-events: none;
+}
+#swoosh i {
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  /* clear of the edge though skewed: its corners lean out by a third of the height */
+  left: calc(100% + 50vh);
+  width: max(180px, 34vw);
+  /* a white leading edge, the yellow body, a chequered tail */
+  background:
+    repeating-conic-gradient(var(--navy) 0 25%, #fff 0 50%) right top / 28px 28px repeat-y,
+    linear-gradient(
+      90deg,
+      #fff 0 12px,
+      var(--yel) 12px calc(100% - 46px),
+      var(--yel2) calc(100% - 46px) calc(100% - 28px),
+      transparent calc(100% - 28px)
+    );
+  box-shadow: 0 0 0 8px rgba(10, 20, 64, 0.18);
+  transform: skewX(-18deg);
+}
+html.vt-in[data-vt='forward'] #swoosh i {
+  animation: vtSweep calc(0.46s * var(--vt-pace, 1)) cubic-bezier(0.55, 0.05, 0.3, 1) both;
+}
+html.vt-in[data-vt='back'] #swoosh i {
+  scale: -1 1;
+  left: auto;
+  right: calc(100% + 50vh);
+  animation: vtSweepBack calc(0.46s * var(--vt-pace, 1)) cubic-bezier(0.55, 0.05, 0.3, 1) both;
+}
+@keyframes vtSweep {
+  to {
+    transform: translateX(calc(-100vw - 100% - 110vh)) skewX(-18deg);
+  }
+}
+@keyframes vtSweepBack {
+  /* mirrored by its scale, so a move to the right is a move to the left here */
+  to {
+    transform: translateX(calc(-100vw - 100% - 110vh)) skewX(-18deg);
+  }
+}
