@@ -174,6 +174,49 @@ export const SeatSchema = z.object({
 });
 export type Seat = z.infer<typeof SeatSchema>;
 
+/** A car's upgrades in a tournament run from the RACE or ONLINE screens: levels, and add-ons. */
+export const TourKitSchema = z.object({
+  engine: z.number().int().min(0).max(3),
+  tyres: z.number().int().min(0).max(3),
+  armor: z.number().int().min(0).max(3),
+  nitro: z.number().int().min(0).max(3),
+  guns: z.number().int().min(0).max(3),
+  ram: z.number().int().min(0).max(3),
+  addons: z.array(ContentId).max(16),
+});
+export type TourKit = z.infer<typeof TourKitSchema>;
+
+export const TourDriverSchema = z.object({
+  name: NameSchema,
+  paint: Paint,
+  car: ContentId,
+  /** The online seat (or 0 for the one player offline) driving it; -1 for a rival. */
+  seat: z.number().int().min(-1).max(MAX_HUMANS),
+  points: z.number().int().min(0),
+  /** Everything won so far, the starting money included: what is left is this less the kit. */
+  earned: z.number().int().min(0),
+  kit: TourKitSchema,
+  /** The last race: where it came (0 for not in it) and what it paid. */
+  place: z.number().int().min(0).max(32),
+  paid: z.number().int().min(0),
+});
+export type TourDriver = z.infer<typeof TourDriverSchema>;
+
+/**
+ * A tournament that is not the career's: a few races, points for every place, and money for
+ * every place to spend on the car between them. The upgrades last as long as the tournament.
+ */
+export const TourSchema = z.object({
+  races: z.number().int().min(1).max(12),
+  /** Races run so far. */
+  round: z.number().int().min(0).max(12),
+  seed: z.number().int(),
+  /** The tracks in order, when they are drawn up front (offline); online the host picks each. */
+  venues: z.array(ContentId).max(12),
+  drivers: z.array(TourDriverSchema).max(16),
+});
+export type Tour = z.infer<typeof TourSchema>;
+
 /**
  * A stamped control change: tick, seat, packed controls (see packControls). Flat triples keep a
  * second of four drivers' steering to a few hundred bytes.
@@ -196,6 +239,8 @@ export const PeerMessageSchema = z.discriminatedUnion('type', [
      */
     token: z.string().min(8).max(40).optional(),
   }),
+  /** Guest → host: this driver's upgrades for the next tournament race. */
+  z.object({ type: z.literal('kit'), kit: TourKitSchema }),
   /** Guest → host: a new car or name in the lobby. */
   z.object({ type: z.literal('pick'), name: NameSchema, car: ContentId }),
   /** Host → guests: the lobby as it stands. */
@@ -208,6 +253,8 @@ export const PeerMessageSchema = z.discriminatedUnion('type', [
     track: z.string().max(40).optional(),
     seats: z.array(SeatSchema).max(MAX_HUMANS),
     you: z.number().int(),
+    /** The tournament the room is running, between its races (absent: single races). */
+    tour: TourSchema.optional(),
   }),
   /** Host → guest: the race, from the start (also a rejoin or a resync). */
   z.object({
@@ -222,6 +269,8 @@ export const PeerMessageSchema = z.discriminatedUnion('type', [
     track: TrackFileSchema.optional(),
     seats: z.array(SeatSchema).max(MAX_HUMANS),
     you: z.number().int(),
+    /** A tournament race: every peer builds the field and the upgraded cars from it. */
+    tour: TourSchema.optional(),
     log: LogSchema,
     upTo: z.number().int(),
   }),

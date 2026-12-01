@@ -4,8 +4,11 @@ import {
   type PeerMessage,
   type RoomUpdate,
   type Seat,
+  type Tour,
+  type TourKit,
   type TrackFile,
 } from '@demodogs/shared';
+import { addSeat, dropSeat, reseat } from '../game/tour';
 import { customVenueId } from '@demodogs/sim';
 import { roughFlags, roughLink, type Link } from './link';
 import { GuestRace, HostRace, type NetRace } from './lockstep';
@@ -22,6 +25,8 @@ export interface RaceStart {
   track?: TrackFile;
   seats: Seat[];
   you: number;
+  /** A tournament race: the field and every upgraded car are built from it. */
+  tour?: Tour;
 }
 
 export interface RoomHooks {
@@ -35,6 +40,11 @@ export interface RoomHooks {
   closed(reason: string): void;
   /** Something the drivers should know mid-race: someone dropped, is back, a race put right. */
   say?(text: string, good: boolean): void;
+  /**
+   * Host: the tournament with a driver's new kit, or null if the kit is not one that can be had
+   * (more than was won, an add-on not for sale). The rules need the content, which the room has not.
+   */
+  kit?(tour: Tour, seat: number, kit: TourKit): Tour | null;
 }
 
 export interface Me {
@@ -119,6 +129,8 @@ export class OnlineRoom {
   roll: (() => TrackFile) | null = null;
   seats: Seat[] = [];
   you = 0;
+  /** The tournament the room is running (the host's, mirrored to guests), or null. */
+  tour: Tour | null = null;
   race: HostRace | GuestRace | null = null;
   start: RaceStart | null = null;
   /** Round trip to the host (guests), ms. */
@@ -355,11 +367,44 @@ export class OnlineRoom {
     this.broadcastLobby();
   }
 
+  /** Host: run races as a tournament (`t`, made for these seats), or single races again (null). */
+  setTour(t: Tour | null): void {
+    if (this.role !== 'host' || this.race) return;
+    this.tour = t;
+    this.broadcastLobby();
+  }
+
+  /** Host, after a tournament race: the scores and the money, sent at the next lobby. */
+  settleTour(t: Tour): void {
+    if (this.role === 'host') this.tour = t;
+  }
+
+  /** This driver's upgrades for the next race: the host checks them (its own, or a guest's). */
+  setKit(kit: TourKit): void {
+    if (this.race || !this.tour) return;
+    if (this.role === 'guest') {
+      this.link?.send({ type: 'kit', kit });
+      return;
+    }
+    this.takeKit(0, kit);
+  }
+
+  private takeKit(seat: number, kit: TourKit): void {
+    if (!this.tour || this.race) return;
+    const next = this.hooks.kit?.(this.tour, seat, kit);
+    // a kit that cannot be had is not taken; the lobby sent back puts the guest's screen right
+    if (next) this.tour = next;
+    this.broadcastLobby();
+  }
+
   /** Host: everyone in the lobby goes racing. */
   begin(): void {
     if (this.role !== 'host' || this.race) return;
     // a seat whose link is down doesn't race
     for (let i = this.seats.length - 1; i > 0; i--) if (!this.seats[i]!.connected) this.dropSeat(i);
+    // a tournament run to its end gives way to single races
+    if (this.tour && this.tour.round >= this.tour.races) this.tour = null;
+    if (this.tour) this.broadcastLobby();
     const track = this.roll ? this.roll() : this.track;
     const start: RaceStart = {
       seed: Math.floor(Math.random() * 2 ** 31),
@@ -368,6 +413,7 @@ export class OnlineRoom {
       ...(track ? { track: structuredClone(track) } : {}),
       seats: this.seats.map((s) => ({ ...s })),
       you: 0,
+      ...(this.tour ? { tour: structuredClone(this.tour) } : {}),
     };
     this.start = start;
     const race: HostRace = new HostRace(start.seats.length, (seat): PeerMessage => ({
@@ -378,6 +424,7 @@ export class OnlineRoom {
       ...(start.track ? { track: start.track } : {}),
       seats: start.seats,
       you: seat,
+      ...(start.tour ? { tour: start.tour } : {}),
       log: race.log,
       upTo: race.t,
     }));
@@ -395,10 +442,11 @@ export class OnlineRoom {
     if (this.role !== 'host') return;
     this.race = null;
     this.start = null;
-    for (const { link } of this.links.values()) link.send({ type: 'lobbyAgain' });
     this.signal.send({ type: 'startMatch', started: false });
     for (let i = this.seats.length - 1; i > 0; i--) if (!this.seats[i]!.connected) this.dropSeat(i);
+    // the room first (a tournament's new table with it), then everyone back to it
     this.broadcastLobby();
+    for (const { link } of this.links.values()) link.send({ type: 'lobbyAgain' });
   }
 
   status(): string {
@@ -491,6 +539,8 @@ export class OnlineRoom {
     this.seats.splice(i, 1);
     this.seatPeer.splice(i, 1);
     this.seatKey.splice(i, 1);
+    // a tournament keeps the rest of the table; the seats after it move up
+    if (this.tour) this.tour = dropSeat(this.tour, i);
   }
 
   private hostLink(link: Link, peer: string): void {
@@ -570,6 +620,9 @@ export class OnlineRoom {
           this.broadcastLobby();
         }
         return;
+      case 'kit':
+        if (seat > 0) this.takeKit(seat, m.kit);
+        return;
       case 'ctl':
       case 'hash':
         if (seat > 0 && this.race instanceof HostRace) this.race.handle(seat, m);
@@ -591,6 +644,11 @@ export class OnlineRoom {
   }
 
   private broadcastLobby(): void {
+    // the tournament follows the seats: one who joined between races, a new car or name
+    if (this.tour && !this.race)
+      this.seats.forEach((s, i) => {
+        this.tour = reseat(addSeat(this.tour!, i, s), i, s);
+      });
     for (let seat = 1; seat < this.seatPeer.length; seat++) {
       const l = this.links.get(this.seatPeer[seat] ?? '');
       l?.link.send({
@@ -600,6 +658,7 @@ export class OnlineRoom {
         ...(this.trackName ? { track: this.trackName } : {}),
         seats: this.seats,
         you: seat,
+        ...(this.tour ? { tour: this.tour } : {}),
       });
     }
     this.hooks.change();
@@ -661,6 +720,8 @@ export class OnlineRoom {
         this.trackName = m.track ?? '';
         this.seats = m.seats;
         this.you = m.you;
+        // (a race on screen keeps the table it started with: the results are worked out from that)
+        this.tour = m.tour ?? null;
         this.hooks.change();
         return;
       case 'start': {
@@ -671,7 +732,9 @@ export class OnlineRoom {
           ...(m.track ? { track: m.track } : {}),
           seats: m.seats,
           you: m.you,
+          ...(m.tour ? { tour: m.tour } : {}),
         };
+        this.tour = m.tour ?? null;
         this.seats = m.seats;
         this.you = m.you;
         // the race again while this guest was in step with it: its world had drifted

@@ -1,0 +1,289 @@
+import { TUNE_MAX } from '@demodogs/shared';
+import type { Content } from '@demodogs/sim';
+import {
+  PARTS,
+  buy,
+  cashLeft,
+  nextVenue,
+  partCost,
+  refund,
+  standing,
+  tourAddons,
+  tourTable,
+  type Tour,
+  type TourDriver,
+  type TourKit,
+  type TourPart,
+} from '../game/tour';
+import type { Art } from '../render/art';
+import { el, money } from './career-screen';
+import { Garage } from './garage';
+
+export interface PitHooks {
+  heard?: (what: 'buy' | 'denied') => void;
+  /** This driver's car with a new kit: keep it (offline), or send it to the host (online). */
+  kit(kit: TourKit): void;
+  /** The way on: the next race (offline, or the host), or nothing while a guest waits. */
+  go(): void;
+  /** Walk out of the tournament (offline), or to the room's settings (the host), or leave. */
+  back(): void;
+}
+
+/** What the pit says beside its buttons; online the room decides who may start the race. */
+export interface PitView {
+  tour: Tour;
+  /** Whose pit this is: the seat of the driver (0 offline). */
+  seat: number;
+  /** The yellow button, or null where it is not this driver's to press (a guest). */
+  go: string | null;
+  /** A line under it: who is waiting for whom. */
+  wait?: string;
+  back: string;
+}
+
+const ORD = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH', '10TH'];
+export const placeWord = (n: number): string => ORD[n] ?? `${n}TH`;
+
+/**
+ * The pit between the races of a tournament: the car on its stand at the left, and at the right
+ * the way on, the money left, the upgrades for sale (a tap buys a level, UNDO takes the last back)
+ * and the table. The same screen offline and online; it draws the view it is given and hands every
+ * change of kit back through `hooks.kit`.
+ */
+export class PitScreen {
+  private tab: 'shop' | 'table' = 'shop';
+  private note = '';
+  private undo: (TourPart | string)[] = [];
+  private view!: PitView;
+  private readonly cv = el('canvas', 'careerCar');
+  private readonly garage: Garage;
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly content: Content,
+    art: Art,
+    private readonly hooks: PitHooks,
+  ) {
+    this.garage = new Garage(this.cv, art);
+  }
+
+  /** A fresh visit: the shop, nothing to undo. */
+  open(v: PitView): void {
+    this.tab = 'shop';
+    this.note = '';
+    this.undo = [];
+    this.show(v);
+  }
+
+  /** The same visit with the tournament changed under it (online: the host's word). */
+  show(v: PitView): void {
+    this.view = v;
+    this.render();
+  }
+
+  draw(dt: number): void {
+    const car = this.me && this.content.car.get(this.me.car);
+    if (car) this.garage.draw(car, dt);
+  }
+
+  private get me(): TourDriver | undefined {
+    return this.view?.tour.drivers.find((d) => d.seat === this.view.seat);
+  }
+
+  private take(what: TourPart | string, done: string): void {
+    const me = this.me;
+    if (!me) return;
+    const r = buy(this.content, me, what);
+    if (typeof r === 'string') {
+      this.note = r;
+      this.hooks.heard?.('denied');
+    } else {
+      this.undo.push(what);
+      this.note = done;
+      this.hooks.heard?.('buy');
+      this.hooks.kit(r.kit);
+      this.swap(r);
+    }
+    this.render();
+  }
+
+  private back1(): void {
+    const me = this.me;
+    const what = this.undo.pop();
+    if (!me || what === undefined) return;
+    const r = refund(me, what);
+    this.note = 'Taken back.';
+    this.hooks.kit(r.kit);
+    this.swap(r);
+    this.render();
+  }
+
+  /** Show the new kit at once; the tournament it comes back in says the same. */
+  private swap(d: TourDriver): void {
+    const t = this.view.tour;
+    this.view = {
+      ...this.view,
+      tour: { ...t, drivers: t.drivers.map((x) => (x.seat === d.seat ? d : x)) },
+    };
+  }
+
+  private item(
+    title: string,
+    blurb: string,
+    price: string,
+    act: (() => void) | null,
+    cls = '',
+  ): HTMLElement {
+    const b = el(
+      'button',
+      `item ${cls}`,
+      el('span', '', el('b', '', title), el('small', '', blurb)),
+      el('em', '', price),
+    );
+    if (act) b.onclick = act;
+    else b.disabled = true;
+    return b;
+  }
+
+  private shop(me: TourDriver): HTMLElement[] {
+    const C = this.content;
+    const left = cashLeft(C, me);
+    const out: HTMLElement[] = [];
+    for (const { part, name, blurb } of PARTS) {
+      const cost = partCost(me.kit, part);
+      const lv = me.kit[part];
+      out.push(
+        this.item(
+          `${name} ${'●'.repeat(lv)}${'○'.repeat(TUNE_MAX - lv)}`,
+          blurb,
+          cost === null ? 'MAX' : money(cost),
+          cost === null ? null : () => this.take(part, `${name} fitted.`),
+          cost !== null && cost > left ? 'dear' : '',
+        ),
+      );
+    }
+    for (const a of tourAddons(C)) {
+      const has = me.kit.addons.includes(a.id);
+      out.push(
+        this.item(
+          a.name.toUpperCase(),
+          a.blurb,
+          has ? 'FITTED' : money(a.price),
+          has ? null : () => this.take(a.id, `${a.name} bolted on.`),
+          `addon ${!has && a.price > left ? 'dear' : ''}`,
+        ),
+      );
+    }
+    out.push(
+      el(
+        'p',
+        'help',
+        'Everything here is yours until the tournament ends. The next one starts stock.',
+      ),
+    );
+    return out;
+  }
+
+  private table(): HTMLElement[] {
+    const t = el('table', 'tourTable');
+    const head = t.insertRow();
+    for (const h of ['', 'DRIVER', 'LAST', 'PTS']) head.appendChild(el('th', '', h));
+    tourTable(this.view.tour).forEach((d, i) => {
+      const tr = t.insertRow();
+      if (d.seat === this.view.seat) tr.className = 'me';
+      tr.insertCell().textContent = String(i + 1);
+      const dot = el('span', 'dot');
+      dot.style.background = d.paint;
+      tr.insertCell().append(dot, d.name);
+      tr.insertCell().textContent = d.place ? placeWord(d.place) : '–';
+      tr.insertCell().textContent = String(d.points);
+    });
+    return [el('div', 'tableWrap', t)];
+  }
+
+  private render(): void {
+    const v = this.view;
+    const t = v.tour;
+    const me = this.me;
+    if (!me) {
+      this.root.replaceChildren();
+      return;
+    }
+    const C = this.content;
+    const car = C.car.get(me.car);
+    const venue = nextVenue(t);
+    const back = el('button', 'small', v.back);
+    back.onclick = () => this.hooks.back();
+    const tabs = el('div', 'tabs');
+    for (const [id, name] of [
+      ['shop', 'UPGRADES'],
+      ['table', 'STANDINGS'],
+    ] as const) {
+      const b = el('button', id === this.tab ? 'on' : '', name);
+      b.onclick = () => {
+        this.tab = id;
+        this.note = '';
+        this.render();
+      };
+      tabs.append(b);
+    }
+    const next = `RACE ${t.round + 1} OF ${t.races}`;
+    const where = venue ? (C.venue.get(venue)?.meta.name.toUpperCase() ?? '') : '';
+    const go = v.go
+      ? this.item(v.go, where ? `${next} · ${where}` : next, '›', () => this.hooks.go(), 'final go')
+      : el(
+          'p',
+          'banner wait',
+          v.wait ?? 'WAITING FOR THE HOST TO START',
+          el('small', '', `${next}${where ? ` · ${where}` : ''}`),
+        );
+    const undo = el('button', 'small undo', 'UNDO');
+    undo.onclick = () => this.back1();
+    undo.disabled = this.undo.length === 0;
+    const pos = standing(t, v.seat);
+    const lv = (Object.keys(me.kit) as (keyof TourKit)[])
+      .filter((k) => k !== 'addons')
+      .reduce((s, k) => s + (me.kit[k] as number), 0);
+    this.root.replaceChildren(
+      el(
+        'div',
+        'careerHead',
+        el('h2', '', 'PIT STOP'),
+        el('span', 'cash', money(cashLeft(C, me))),
+        el('span', 'rank', `${placeWord(pos)} · ${me.points} PTS`),
+        back,
+      ),
+      el(
+        'div',
+        'cols',
+        el(
+          'div',
+          'garageBox',
+          this.cv,
+          el('div', 'carPick', el('div', '', el('b', '', car?.meta.name.toUpperCase() ?? ''))),
+          el(
+            'p',
+            'kitLine',
+            `${lv} UPGRADE${lv === 1 ? '' : 'S'}${me.kit.addons.length ? ` · ${me.kit.addons.length} ADD-ON${me.kit.addons.length === 1 ? '' : 'S'}` : ''}`,
+          ),
+          me.place
+            ? el('p', 'kitLine last', `LAST RACE ${placeWord(me.place)} · +${money(me.paid)}`)
+            : null,
+        ),
+        el(
+          'div',
+          'events',
+          go,
+          tabs,
+          el(
+            'div',
+            'noteRow',
+            el('p', 'note', this.note || ' '),
+            this.tab === 'shop' ? undo : null,
+          ),
+          el('div', 'list', ...(this.tab === 'shop' ? this.shop(me) : this.table())),
+        ),
+      ),
+    );
+  }
+}

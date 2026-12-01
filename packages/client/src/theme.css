@@ -87,7 +87,19 @@
   );
 }
 body:has(
-    > :is(#menu, #quick, #seed, #help, #tutAsk, #online, #tracks, #career, #loader):not(.hidden)
+    > :is(
+        #menu,
+        #quick,
+        #seed,
+        #help,
+        #tutAsk,
+        #online,
+        #tracks,
+        #career,
+        #pit,
+        #tourSetup,
+        #loader
+      ):not(.hidden)
   )
   #hall {
   display: block;
@@ -2490,6 +2502,7 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
 }
 
 /* ---- the career's car stands in a card of its own height, and the tracks screen starts at the top */
+#pit .garageBox,
 #career .garageBox {
   align-self: flex-start;
   border-radius: var(--round);
@@ -2497,6 +2510,7 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
     0 6px 0 #c3cff5,
     var(--drop);
 }
+#pit .careerCar,
 #career .careerCar {
   height: clamp(96px, 34vh, 190px);
 }
@@ -2774,6 +2788,9 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
 #venues .venue.random.code::after {
   content: 'CODE';
 }
+#venues .venue.random.tour::after {
+  content: 'PLAY';
+}
 .seedIn {
   width: 100%;
   box-sizing: border-box;
@@ -2816,4 +2833,122 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
 }
 #seedRow {
   margin-bottom: 8px;
+}
+/* (theme's .row comes after styles.css's .hidden: a hidden row stays hidden) */
+.row.hidden {
+  display: none;
+}
+
+/* ---- the career's path and a tournament's pit */
+.help.lead {
+  margin: 2px 0 6px;
+}
+/* a step of the path not open yet: quiet, with a lock on its price */
+.screen .events button.item.locked {
+  --c: rgba(255, 255, 255, 0.55);
+  --cd: rgba(4, 8, 40, 0.25);
+  opacity: 1;
+}
+.screen .events button.item.locked em {
+  color: #5a6488;
+}
+.screen .events button.item.locked em::before {
+  content: '🔒 ';
+}
+.screen .events button.item.locked :is(b, small) {
+  opacity: 0.7;
+}
+.screen .events button.item.done em {
+  color: #b37400;
+}
+/* an upgrade dearer than the money left: still shown, its price red */
+.screen .events button.item.dear em {
+  color: #d1203b;
+}
+.screen .events button.item.go em {
+  font-size: 26px;
+  color: var(--navy);
+}
+.banner.wait {
+  padding: 10px 14px;
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 900;
+}
+.banner.wait small {
+  display: block;
+  font-family: inherit;
+}
+.noteRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+.noteRow .note {
+  flex: 1;
+  margin: 0;
+}
+.noteRow button.undo:is(*, #_) {
+  min-height: 30px;
+  padding: 4px 14px;
+  font-size: 12px;
+}
+.noteRow button.undo:disabled {
+  visibility: hidden;
+}
+.kitLine {
+  margin: 4px 0 0;
+  color: var(--navy);
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 13px;
+  text-align: center;
+}
+.kitLine.last {
+  color: #0d8a43;
+}
+.tourTable th {
+  font-size: 11px;
+  opacity: 0.75;
+  text-align: left;
+}
+/* the tournament's own sheet: how many races, as switches on white */
+.panel.narrow .tabs {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.panel.narrow .tabs button:is(*, #_) {
+  flex: 1;
+  --ct: var(--navy);
+  background: #e8eeff;
+  box-shadow: inset 0 0 0 2px #c3cff5;
+}
+.panel.narrow .tabs button.on:is(*, #_) {
+  background: var(--yel);
+  box-shadow: 0 3px 0 #c98600;
+}
+/* the online room's tournament switch */
+#onlinePanel .tourPick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+#onlinePanel .tourPick > b {
+  flex-basis: 100%;
+  margin-right: 4px;
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 13px;
+}
+#onlinePanel .tourPick button:is(*, #_) {
+  flex: 1 1 0;
+  min-height: 32px;
+  padding: 4px 6px;
+  white-space: nowrap;
+  font-size: 12px;
 }

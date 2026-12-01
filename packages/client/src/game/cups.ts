@@ -1,7 +1,6 @@
 import { BASE_SPEED, TUNE_MAX } from '@demodogs/shared';
 import { Rng, sampleTrack, type Content, type Entrant, type Setup } from '@demodogs/sim';
 import {
-  SHARK_CUT,
   playerSetup,
   rivalEntry,
   type Buy,
@@ -15,6 +14,9 @@ import {
  * car goes from round to round as it is, dents and all, so what each round pays is spent on fixing
  * it or on making it quicker for the next. Six kinds, each scored its own way; a tournament names
  * no venue, car, add-on or modifier, so whatever the content holds is what it is run on.
+ *
+ * The career is one path through them, in the order of `CUPS`: a place in the top three of one
+ * opens the next, and the last opens the Top Dog's race.
  */
 export type CupKind = 'cup' | 'last' | 'derby' | 'bounty' | 'trial' | 'iron';
 
@@ -30,11 +32,8 @@ export interface CupDef {
   fee: number;
   /** Paid for winning a round; half for second, a quarter for third. */
   round: number;
-  /** Paid at the end for first, second and third overall, with these ladder points. */
+  /** Paid at the end for first, second and third overall. */
   purse: readonly [number, number, number];
-  ladder: readonly [number, number, number];
-  /** Trophies needed before it will take your entry. */
-  needs: number;
   /** World modifiers in every round: one, and two in the later rounds. */
   storm?: boolean;
 }
@@ -63,8 +62,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 150,
     round: 300,
     purse: [1500, 800, 400],
-    ladder: [6, 4, 2],
-    needs: 0,
   },
   {
     id: 'stopwatch',
@@ -77,8 +74,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 100,
     round: 450,
     purse: [1800, 1000, 500],
-    ladder: [5, 3, 1],
-    needs: 0,
   },
   {
     id: 'scrap',
@@ -91,8 +86,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 300,
     round: 500,
     purse: [2500, 1400, 700],
-    ladder: [8, 5, 3],
-    needs: 0,
   },
   {
     id: 'last-dog',
@@ -105,8 +98,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 500,
     round: 600,
     purse: [4500, 2200, 1100],
-    ladder: [14, 8, 4],
-    needs: 1,
   },
   {
     id: 'bounty',
@@ -119,8 +110,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 600,
     round: 700,
     purse: [5000, 2500, 1200],
-    ladder: [14, 8, 4],
-    needs: 1,
   },
   {
     id: 'storm',
@@ -133,8 +122,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 800,
     round: 900,
     purse: [7000, 3500, 1700],
-    ladder: [18, 10, 5],
-    needs: 2,
     storm: true,
   },
   {
@@ -148,8 +135,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 1200,
     round: 1500,
     purse: [10000, 5000, 2500],
-    ladder: [24, 14, 7],
-    needs: 3,
   },
   {
     id: 'grand',
@@ -162,8 +147,6 @@ export const CUPS: readonly CupDef[] = [
     fee: 2000,
     round: 2000,
     purse: [16000, 8000, 4000],
-    ladder: [32, 18, 9],
-    needs: 4,
   },
 ];
 
@@ -210,15 +193,47 @@ export interface CupRun {
   sealed: boolean;
 }
 
-export const cupDef = (id: string): CupDef | undefined => CUPS.find((d) => d.id === id);
+/**
+ * Off the path and always open: one free race against the backyard, for when the cash has all
+ * gone on the car and no entry fee is left. It pays its places and wins no trophy.
+ */
+export const STREET: CupDef = {
+  id: 'street',
+  name: 'STREET RACE',
+  kind: 'cup',
+  blurb: 'One race, no entry fee. Always open.',
+  rounds: 1,
+  rivals: 3,
+  tier: 0,
+  fee: 0,
+  round: 400,
+  purse: [0, 0, 0],
+};
+export const cupDef = (id: string): CupDef | undefined =>
+  id === STREET.id ? STREET : CUPS.find((d) => d.id === id);
 export const trophyCount = (k: Career): number => Object.keys(k.trophies).length;
+/** A tournament is open once the one before it on the path has a trophy (the first always is). */
+export function opened(k: Career, d: CupDef): boolean {
+  const at = CUPS.indexOf(d);
+  return at <= 0 || k.trophies[CUPS[at - 1]!.id] !== undefined;
+}
 /** Why a tournament will not take the entry, or null if it will. */
 export function barred(k: Career, d: CupDef): string | null {
   if (k.cup) return 'One tournament at a time.';
-  const short = d.needs - trophyCount(k);
-  if (short > 0) return `Needs ${short} more ${short === 1 ? 'trophy' : 'trophies'}.`;
+  if (!opened(k, d))
+    return `Finish in the top three of the ${CUPS[CUPS.indexOf(d) - 1]!.name} first.`;
   if (d.fee > k.cash) return 'Not enough cash for the entry.';
   return null;
+}
+/** The Top Dog races you once the last tournament on the path has a trophy. */
+export const finalOpen = (k: Career): boolean =>
+  !k.champion && !k.cup && k.trophies[CUPS.at(-1)!.id] !== undefined;
+
+/** Where the career is on the path: the first tournament without a trophy, or the final. */
+export function nextStep(k: Career): CupDef | 'final' | null {
+  const d = CUPS.find((x) => k.trophies[x.id] === undefined);
+  if (d) return d;
+  return k.champion ? null : 'final';
 }
 
 /** The drivers of a field: the tier's own four first, then the nearest on the ladder list. */
@@ -457,53 +472,34 @@ export function settleCup(
   const points = run.points + scored;
   const mid: Career = { ...k, cup: { ...run, rivals, points, medals, round: run.round + 1 } };
   const rows = cupTable(mid);
-  let ladder = 0;
-  const drivers = k.drivers.map((d) => ({ ...d }));
   const trophies = { ...k.trophies };
   if (over) {
     finalPlace ??= rows.findIndex((x) => x.me) + 1;
-    if (finalPlace <= 3) {
+    if (finalPlace <= 3 && def !== STREET) {
       lines.push({
         label: `${def.name}: ${['WON', '2ND', '3RD'][finalPlace - 1]}`,
         cash: def.purse[finalPlace - 1]!,
       });
-      ladder = def.ladder[finalPlace - 1]!;
       trophies[def.id] = Math.min(trophies[def.id] ?? 3, finalPlace);
     }
-    // the rivals who beat you to the places take their ladder points too
-    rows
-      .filter((x) => !x.me)
-      .slice(0, 3)
-      .forEach((x, at) => {
-        const d = drivers.find((y) => y.name === x.name);
-        if (d && def.kind !== 'trial') d.points += Math.ceil(def.ladder[at]! / 4);
-      });
   }
   const gross = lines.reduce((s, l) => s + l.cash, 0);
-  const cut = Math.min(k.debt, Math.round(gross * SHARK_CUT));
-  if (cut > 0) lines.push({ label: 'LOAN SHARK', cash: -cut });
   const hp = o.wrecked ? (run.sealed && !over ? SEALED_PATCH : 10) : Math.max(1, Math.round(o.hp));
   const won = over && finalPlace === 1;
   return {
     career: {
       ...k,
       day: k.day + 1,
-      cash: k.cash + gross - cut,
-      debt: k.debt - cut,
+      cash: k.cash + gross,
       hp,
-      kit: { mines: false, spikes: false, fuel: false, sabotage: false },
-      extras: [],
-      points: k.points + ladder,
       wins: k.wins + (won ? 1 : 0),
-      drivers,
       trophies,
       cup: over ? null : mid.cup,
     },
     payout: {
       place,
       lines,
-      total: gross - cut,
-      points: ladder,
+      total: gross,
       champion: false,
       cup: {
         name: def.name,

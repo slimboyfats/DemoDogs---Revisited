@@ -29,7 +29,7 @@ import {
 const C = loadContent();
 const fresh = (over: Partial<Career> = {}): Career => ({ ...newCareer(C, 11), ...over });
 const rich = (over: Partial<Career> = {}): Career =>
-  fresh({ cash: 50000, trophies: { a: 1, b: 1, c: 1, d: 1 }, ...over });
+  fresh({ cash: 50000, trophies: Object.fromEntries(CUPS.map((d) => [d.id, 3])), ...over });
 const enter = (k: Career, id: string): Career => {
   const r = enterCup(k, id);
   if (!r.ok) throw new Error(r.why);
@@ -46,13 +46,13 @@ const play = (k: Career, place: number, over: Partial<Outcome> = {}) =>
 const def = (id: string): CupDef => cupDef(id)!;
 
 describe('tournaments', () => {
-  it('offers eight of six kinds, two of them open to a new career with its first cash', () => {
+  it('offers eight of six kinds on one path, the first open to a new career with its first cash', () => {
     expect(CUPS).toHaveLength(8);
     expect(new Set(CUPS.map((d) => d.kind)).size).toBe(6);
     expect(new Set(CUPS.map((d) => d.id)).size).toBe(8);
     const open = CUPS.filter((d) => barred(fresh(), d) === null);
-    expect(open.map((d) => d.id)).toEqual(['puppy', 'stopwatch', 'scrap']);
-    expect(barred(fresh(), def('grand'))).toMatch(/4 more trophies/);
+    expect(open.map((d) => d.id)).toEqual(['puppy']);
+    expect(barred(fresh(), def('grand'))).toMatch(/IRON DOG first/);
     expect(barred(fresh({ cash: 10 }), def('puppy'))).toMatch(/cash/);
   });
 
@@ -108,15 +108,9 @@ describe('tournaments', () => {
     const c = play(b.career, 1);
     expect(c.payout.cup.place).toBe(1);
     expect(c.payout.lines.at(-1)).toEqual({ label: 'PUPPY CUP: WON', cash: d.purse[0] });
-    expect(c.payout.points).toBe(d.ladder[0]);
     expect(c.career.cup).toBeNull();
     expect(c.career.trophies).toEqual({ puppy: 1 });
-    expect(c.career.points).toBe(d.ladder[0]);
     expect(c.career.cash).toBe(cash + d.round * 2 + 100 + d.purse[0]);
-    // the beaten rivals move up the ladder too
-    expect(c.career.drivers.reduce((s, x) => s + x.points, 0)).toBeGreaterThan(
-      k.drivers.reduce((s, x) => s + x.points, 0),
-    );
   });
 
   it('a wreck earns nothing for the round and comes home a write-off; last overall wins nothing', () => {
@@ -127,7 +121,6 @@ describe('tournaments', () => {
     k = play(play(a.career, 4).career, 4).career;
     expect(k.cup).toBeNull();
     expect(k.trophies).toEqual({});
-    expect(k.points).toBe(0);
   });
 
   it('keeps the better trophy when a tournament is run again', () => {
@@ -192,7 +185,7 @@ describe('tournaments', () => {
 
   it('time trials: alone, medals from the clock, and a wreck or a walk-out gets none', () => {
     const d = def('stopwatch');
-    let k = enter(fresh(), 'stopwatch');
+    let k = enter(fresh({ trophies: { puppy: 3 } }), 'stopwatch');
     const r = cupRound(C, k)!;
     expect(r.field).toEqual([]);
     const [gold, silver, bronze] = r.par!;

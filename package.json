@@ -26,6 +26,7 @@
     "play:drag": "pnpm build && node scripts/play-editor-drag.mjs",
     "play:levels": "pnpm build && node scripts/play-editor-levels.mjs",
     "play:cups": "pnpm build && node scripts/play-cups.mjs",
+    "play:tour": "pnpm build && node scripts/play-tour.mjs captures/tour && node scripts/play-tour.mjs captures/tour net",
     "overdraw": "pnpm build && node scripts/overdraw.mjs",
     "look": "pnpm build && node scripts/capture-look.mjs",
     "speed": "pnpm build && node scripts/capture-speed.mjs",

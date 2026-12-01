@@ -40,6 +40,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm pack [out-dir] [venue] [--frames]`                        | a race of eight with what keeps it close set off in it: Runt Ray, Bloodhound, Sniffers (`captures/pack/`)     |
 | `pnpm ui [out-dir] [--portrait]`                                | the menus, settings sheet, pause menu, race HUD and results at 844×390, or upright (`captures/ui/`)           |
 | `pnpm lobby [out-dir]`                                          | the online room on Joel's phone sizes (771×306, 394×712): before a room, host and guest (`captures/lobby/`)   |
+| `pnpm play:tour`; `node scripts/play-tour.mjs [out-dir] [net]`  | a tournament from RACE by touch (pit, races, results), and online with two phones (`captures/tour/`)          |
 | `pnpm feel [out-dir] [--frames] [--only=scene]`                 | a ram and a blast through the game's own loop: shake, hit-stop, buzzes; a made-up gamepad (`captures/feel/`)  |
 | `/?lesson`, menu → DRIVING LESSON; `pnpm play:lesson [out-dir]` | the driving lesson a new player is offered; the script takes it by touch (`--portrait`, `--frames`)           |
 | `pnpm bots [out-dir] [venue ...] [--seeds=1,2,3]`               | the bot lab: bots race every venue alone; laps, knocks, stuck time and shots counted (`captures/bots/`)       |
@@ -187,6 +188,12 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   controls, so an online race needs nothing more on the wire; the client sends none while its driver watches
   (`Session.ghost`, the GHOST CAR button on the spectator's bar). A rule that asks whether a wreck is there to be
   hit or seen asks `away(c)` too.
+- **Upgrades between races are a tournament's** (client `game/tour.ts`, the shared `Tour` in protocol.ts): RACE →
+  TOURNAMENT and an online room's TOURNAMENT switch run a few races with points and pay for every place, and the pit
+  (`ui/pit.ts`, the same screen offline and online) sells levels and add-ons that last until it ends. It is client
+  rules over the sim's `Setup` (`kitSetup`), so no sim change; online the host checks each guest's kit (`withKit`)
+  and sends the whole table with the start, and every screen builds the field from it (`tourEntrants`). The career
+  is a path of the tournaments in game/cups.ts, a top three opening the next, then the Top Dog.
 - **Cash is the career's.** A world built `cashless` (every race but a career one: quick, online, the range) rolls
   no cash out of a crate and pays none; the client asks for a `purse` only where money is spent.
 - **Rules never read `world.player`**: in online play it is each screen's own car. Use `world.humans` / `isPlayer`.

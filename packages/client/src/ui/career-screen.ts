@@ -3,55 +3,45 @@ import type { Content } from '@demodogs/sim';
 import {
   FINAL_PRIZE,
   GEAR,
-  KIT,
-  LOAN,
-  TIERS,
   addOns,
   buyAddon,
   buyCar,
-  buyKit,
   buyUpgrade,
-  finalOpen,
-  ladder,
   levelOf,
   raceSetup,
-  rank,
   repair,
   repairCost,
   shop,
-  takeLoan,
   tradeIn,
   upgradeCost,
   type Buy,
   type Career,
-  type KitId,
   type Part,
-  type RaceId,
 } from '../game/career';
 import {
   CUPS,
   KINDS,
+  STREET,
   MEDALS,
   barred,
   clock,
-  cupDef,
   cupRound,
   cupTable,
   enterCup,
+  finalOpen,
+  nextStep,
+  opened,
   trophyCount,
   withdraw,
 } from '../game/cups';
 import type { Art } from '../render/art';
 import { Garage } from './garage';
 
-type Tab = 'race' | 'cups' | 'garage' | 'cars' | 'market' | 'ladder';
+type Tab = 'events' | 'garage' | 'cars';
 const TABS: readonly [Tab, string][] = [
-  ['race', 'RACE'],
-  ['cups', 'TOURNAMENTS'],
+  ['events', 'EVENTS'],
   ['garage', 'GARAGE'],
   ['cars', 'CARS'],
-  ['market', 'BLACK MARKET'],
-  ['ladder', 'LADDER'],
 ];
 const PARTS: readonly [Part, string, string][] = [
   ['engine', 'ENGINE', 'Top speed and pull.'],
@@ -62,12 +52,13 @@ const PARTS: readonly [Part, string, string][] = [
   ['ram', GEAR.ram.name, GEAR.ram.blurb],
 ];
 const PLACED = ['', '★ WON', '2ND', '3RD'];
+const FRESH = 'Tap again to throw this career away.';
 const WITHDRAW = 'Tap again to walk away. The entry fee is gone.';
 export const money = (n: number): string =>
   `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US')}`;
 
-type Kid = Node | string | null | false;
-function el<K extends keyof HTMLElementTagNameMap>(
+export type Kid = Node | string | null | false;
+export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   cls = '',
   ...kids: Kid[]
@@ -83,7 +74,8 @@ export interface CareerHooks {
   heard?: (what: 'buy' | 'denied' | 'rev', car?: string) => void;
   /** The career changed (a purchase): save it. */
   change(k: Career): void;
-  race(id: RaceId): void;
+  /** Race the Top Dog. */
+  final(): void;
   /** Run the next round of the tournament. */
   cup(): void;
   back(): void;
@@ -92,12 +84,13 @@ export interface CareerHooks {
 }
 
 /**
- * The career's hub between races: enter a race, fix and upgrade the car, trade it for a better
- * one, visit the black market, read the ladder. It draws the state it is given and calls the
- * rules in game/career.ts; it holds nothing of its own but the open tab.
+ * The career's hub between races, three tabs: EVENTS (the path of tournaments, the one being run,
+ * and the Top Dog at the end), GARAGE (repairs, upgrades, add-ons) and CARS. It draws the state it
+ * is given and calls the rules in game/career.ts and game/cups.ts; it holds nothing of its own but
+ * the open tab.
  */
 export class CareerScreen {
-  private tab: Tab = 'race';
+  private tab: Tab = 'events';
   private note = '';
   private preview: string | null = null;
   private readonly cv = el('canvas', 'careerCar');
@@ -117,8 +110,7 @@ export class CareerScreen {
     this.k = k;
     this.note = '';
     this.preview = null;
-    // between the rounds of a tournament the hub opens on it
-    this.tab = k.cup ? 'cups' : 'race';
+    this.tab = 'events';
     this.render();
   }
 
@@ -163,52 +155,8 @@ export class CareerScreen {
     const C = this.content;
     const k = this.k;
     switch (this.tab) {
-      case 'race': {
-        const out: HTMLElement[] = [];
-        if (k.cup)
-          return [
-            el(
-              'p',
-              'help',
-              `You are entered in the ${cupDef(k.cup.id)?.name ?? 'tournament'}. Finish it or withdraw before racing for the ladder.`,
-            ),
-          ];
-        if (k.champion)
-          out.push(el('p', 'banner', 'TOP DOG! The ladder is yours. Race on for the money.'));
-        if (finalOpen(k)) {
-          const s = raceSetup(C, k, 'final');
-          out.push(
-            this.item(
-              'THE TOP DOG',
-              `One on one with ${s.field[0]!.name} at ${C.venue.get(s.venue)!.meta.name}.`,
-              money(FINAL_PRIZE),
-              () => this.hooks.race('final'),
-              'final',
-            ),
-          );
-        }
-        for (const t of TIERS) {
-          const s = raceSetup(C, k, t.id);
-          out.push(
-            this.item(
-              t.name,
-              `${C.venue.get(s.venue)!.meta.name} · ${s.field.map((e) => e.name).join(', ')}. ${t.blurb}`,
-              `${money(t.prize[0])} · ${t.points[0]} pts`,
-              () => this.hooks.race(t.id),
-            ),
-          );
-        }
-        out.push(
-          el(
-            'p',
-            'help',
-            'Four cars, no tow truck: a wreck is out. Only the first three are paid, and a wrecked car earns nothing. Lead the ladder and the Top Dog will race you.',
-          ),
-        );
-        return out;
-      }
-      case 'cups':
-        return k.cup ? this.cupRun() : this.cupList();
+      case 'events':
+        return k.cup ? this.cupRun() : this.path();
       case 'garage': {
         const fix = repairCost(C, k);
         const sealed = k.cup?.sealed === true;
@@ -237,7 +185,7 @@ export class CareerScreen {
           );
         }
         // add-ons: bolted on once and kept until the car is traded in
-        for (const a of addOns(C, 'garage')) {
+        for (const a of addOns(C)) {
           const has = k.addons.includes(a.id);
           out.push(
             this.item(
@@ -249,7 +197,9 @@ export class CareerScreen {
             ),
           );
         }
-        out.push(el('p', 'help', 'Add-ons stay on this car. Trade it in and they go with it.'));
+        out.push(
+          el('p', 'help', 'Everything here stays on this car. Trade it in and it goes with it.'),
+        );
         return out;
       }
       case 'cars': {
@@ -289,93 +239,83 @@ export class CareerScreen {
         );
         return out;
       }
-      case 'market': {
-        const out = (Object.keys(KIT) as KitId[]).map((id) =>
-          this.item(
-            KIT[id].name,
-            KIT[id].blurb,
-            k.kit[id] ? 'LOADED' : money(KIT[id].price),
-            k.kit[id]
-              ? null
-              : () => this.buy(buyKit(k, id), `${KIT[id].name}: ready for the next race.`),
-          ),
-        );
-        for (const a of addOns(C, 'market')) {
-          const has = k.extras.includes(a.id);
-          out.push(
-            this.item(
-              a.name.toUpperCase(),
-              a.blurb,
-              has ? 'LOADED' : money(a.price),
-              has ? null : () => this.buy(buyAddon(C, k, a.id), `${a.name}: on for the next race.`),
-            ),
-          );
-        }
-        out.push(
-          this.item(
-            'LOAN SHARK',
-            k.debt
-              ? `You owe ${money(k.debt)}. Half of every payout goes to the shark.`
-              : `${money(LOAN.cash)} now, ${money(LOAN.owed)} back out of your winnings.`,
-            k.debt ? 'OWED' : `+${money(LOAN.cash)}`,
-            k.debt ? null : () => this.buy(takeLoan(k), 'The shark smiles.'),
-          ),
-          el('p', 'help', 'Everything here lasts one race.'),
-        );
-        return out;
-      }
-      case 'ladder': {
-        const t = el('table');
-        ladder(k).forEach((s, i) => {
-          const tr = t.insertRow();
-          if (s.me) tr.className = 'me';
-          tr.insertCell().textContent = String(i + 1);
-          const dot = el('span', 'dot');
-          dot.style.background = s.paint;
-          tr.insertCell().append(dot, s.name);
-          tr.insertCell().textContent = `${s.points} pts`;
-        });
-        const again = el('button', 'small', 'START A NEW CAREER');
-        again.onclick = () => {
-          if (this.note !== 'Tap again to throw this career away.') {
-            this.note = 'Tap again to throw this career away.';
-            this.render();
-          } else this.hooks.reset();
-        };
-        return [el('div', 'tableWrap', t), again];
-      }
     }
   }
 
-  /** The tournaments on offer. */
-  private cupList(): HTMLElement[] {
+  /**
+   * The path: every tournament in order, then the Top Dog. Those with a trophy can be run again,
+   * the next one is yellow, and the rest wait behind it.
+   */
+  private path(): HTMLElement[] {
+    const C = this.content;
     const k = this.k;
+    const next = nextStep(k);
     const out: HTMLElement[] = [];
-    for (const d of CUPS) {
-      const why = barred(k, d);
-      const won = PLACED[k.trophies[d.id] ?? 0]!;
+    if (k.champion)
+      out.push(el('p', 'banner', 'TOP DOG! The path is yours. Race on for the money.'));
+    else
       out.push(
-        this.item(
-          `${d.name}${won ? ` · ${won}` : ''}`,
-          `${KINDS[d.kind].name} · ${d.rounds} rounds · ${d.rivals ? `${d.rivals + 1} cars` : 'solo'}. ${d.blurb}${why ? ` ${why}` : ''}`,
-          `${money(d.fee)} IN · ${money(d.purse[0])}`,
-          why
-            ? null
-            : () => {
-                const r = enterCup(k, d.id);
-                this.buy(r, `Entered. ${KINDS[d.kind].rule}`);
-              },
-          `cup ${d.kind}`,
+        el(
+          'p',
+          'help lead',
+          'Finish in the top three to win a trophy and open the next event. Spend what you win in the GARAGE.',
         ),
       );
-    }
+    // first, the free race that is always there: no one is stuck with no cash for an entry
     out.push(
-      el(
-        'p',
-        'help',
-        'Pay the entry, race the rounds, and spend what each round pays in the garage before the next. The car goes round to round as it is, dents and all. A place in the first three is a trophy; trophies open the bigger tournaments.',
+      this.item(
+        `FREE · ${STREET.name}`,
+        `${STREET.blurb} ${STREET.rivals + 1} cars, pays up to ${money(STREET.round)}.`,
+        'FREE',
+        k.cup ? null : () => this.buy(enterCup(k, STREET.id), 'Entered. Top three are paid.'),
+        'cup street',
       ),
     );
+    CUPS.forEach((d, i) => {
+      const won = PLACED[k.trophies[d.id] ?? 0]!;
+      const open = opened(k, d);
+      const why = barred(k, d);
+      const cars = d.rivals ? `${d.rivals + 1} cars` : 'solo';
+      out.push(
+        this.item(
+          `${i + 1} · ${d.name}${won ? ` · ${won}` : ''}`,
+          open
+            ? `${KINDS[d.kind].name} · ${d.rounds} races · ${cars}. ${d.blurb} Wins ${money(d.purse[0])}.`
+            : `${KINDS[d.kind].name} · ${d.rounds} races · ${cars}.`,
+          !open ? 'LOCKED' : `${money(d.fee)} TO ENTER`,
+          why
+            ? open
+              ? () => {
+                  this.note = why;
+                  this.hooks.heard?.('denied');
+                  this.render();
+                }
+              : null
+            : () => this.buy(enterCup(k, d.id), `Entered. ${KINDS[d.kind].rule}`),
+          `cup ${d.kind} ${next === d ? 'final next' : won ? 'done' : open ? '' : 'locked'}`,
+        ),
+      );
+    });
+    const s = raceSetup(C, k);
+    out.push(
+      this.item(
+        `${CUPS.length + 1} · THE TOP DOG${k.champion ? ' · ★ BEATEN' : ''}`,
+        finalOpen(k) || k.champion
+          ? `One on one with ${s.field[0]!.name} at ${C.venue.get(s.venue)!.meta.name}.`
+          : `Win a trophy in the ${CUPS.at(-1)!.name} and the Top Dog will race you.`,
+        finalOpen(k) || k.champion ? money(FINAL_PRIZE) : 'LOCKED',
+        finalOpen(k) || (k.champion && !k.cup) ? () => this.hooks.final() : null,
+        `cup topdog ${next === 'final' ? 'final next' : k.champion ? 'done' : 'locked'}`,
+      ),
+    );
+    const again = el('button', 'small', 'START A NEW CAREER');
+    again.onclick = () => {
+      if (this.note !== FRESH) {
+        this.note = FRESH;
+        this.render();
+      } else this.hooks.reset();
+    };
+    out.push(again);
     return out;
   }
 
@@ -448,8 +388,8 @@ export class CareerScreen {
         'p',
         'help',
         k.cup!.sealed
-          ? 'The garage will not repair this car until the tournament is over. Upgrades and add-ons can still be bought.'
-          : 'The garage, the black market and your cash are yours between rounds: fix the car or make it quicker.',
+          ? 'No repairs until this one is over. Upgrades and add-ons can still be bought in the GARAGE.'
+          : 'Between races, fix the car or make it quicker in the GARAGE.',
       ),
       quit,
     );
@@ -481,11 +421,7 @@ export class CareerScreen {
         'careerHead',
         el('h2', '', 'CAREER'),
         el('span', 'cash', money(k.cash)),
-        el(
-          'span',
-          'rank',
-          `#${rank(k)} · ${k.points} pts${trophyCount(k) ? ` · ★${trophyCount(k)}` : ''}`,
-        ),
+        el('span', 'rank', `★ ${trophyCount(k)} OF ${CUPS.length}`),
         back,
       ),
       el(
