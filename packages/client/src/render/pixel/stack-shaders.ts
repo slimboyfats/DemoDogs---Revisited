@@ -241,17 +241,15 @@ uniform vec2 u_dir;      // cos and sin of the camera's pitch
 uniform sampler2D u_lc;  // the light map's colours: what stands where, seen from above
 out vec4 o;${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}
 // What a mirror shows the way r goes when nothing stands there: the sky, pale low down and deep
-// overhead, with the sun's disc and its glare in it; or the ground, for a ray thrown down. As lit
-// as the frame is, so at night it is dark.
+// overhead, and the sun's glare in it; going over smoothly to the ground for a ray thrown down.
+// Smooth on purpose: a stack's facing comes in coarse steps, so anything sharp here would jump
+// from texel to texel as the thing turns. As lit as the frame is, so at night it is dark.
 vec3 skyIn(vec3 r) {
   vec3 lit = u_amb + u_sun * 0.6;
-  if (r.z < 0.02) return lit * vec3(0.5, 0.52, 0.46);
-  vec3 s = mix(vec3(0.97, 0.99, 1.0), vec3(0.4, 0.62, 1.0), r.z);
-  // (and clouds, so what shows in it moves as the thing turns)
-  vec2 cl = r.xy / (r.z + 0.35) * 2.2;
-  s = mix(s, vec3(1.0), smoothstep(0.55, 0.8, soft(cl) * 0.7 + soft(cl * 2.3 + 7.0) * 0.3) * 0.75);
+  vec3 s = mix(vec3(0.9, 0.95, 1.0), vec3(0.45, 0.65, 0.98), smoothstep(0.0, 0.9, r.z));
+  s = mix(vec3(0.5, 0.52, 0.48), s, smoothstep(-0.3, 0.25, r.z));
   float sd = max(0.0, dot(r, u_sdir));
-  return lit * s * 1.15 + u_sun * (pow(sd, 160.0) * 2.5 + pow(sd, 10.0) * 0.2);
+  return lit * s * 1.1 + u_sun * pow(sd, 8.0) * 0.25;
 }
 void main() {
   if (u_mirror > 0.5) {
@@ -473,13 +471,15 @@ void main() {
         vec2 rd = r.xy / rl;
         float rise = r.z / rl;
         for (int i = 0; i < ${MIRROR_STEPS}; i++) {
-          float d = 6.0 + (float(i) + b) * 6.0;
+          float d = 6.0 + (float(i) + 0.5) * 6.0;
           float hz = v_world.z + rise * d;
           if (hz < 0.0) break;
           vec2 at = v_world.xy + rd * d;
           vec4 m = textureLod(u_lc, (at - u_lmbox.xy) / u_lmbox.zw, 0.0);
           if (m.a > 0.0 && m.a * 255.0 - 1.0 >= hz) {
-            seen = m.rgb * (u_amb + u_sun * 0.6 + traced(at - rd * 3.0).rgb * 2.2 + k * 0.5);
+            // (laid half over the sky: what stands by shows in it, but a texel that just
+            // reaches it does not turn another colour from the one beside it)
+            seen = mix(seen, m.rgb * (u_amb + u_sun * 0.6 + traced(at - rd * 3.0).rgb * 2.2 + k * 0.5), 0.55);
             hit = 1.0;
             break;
           }
@@ -490,8 +490,9 @@ void main() {
     }
     float edge = 1.0 - max(0.0, dot(nf, view));
     if (pane) {
-      float much = 0.66 + 0.3 * edge * edge;
-      rgb = mix(rgb * 0.6, lstep(min(vec3(1.0), seen), 6.0, b), much);
+      // (as much at every facing, near enough, so the pane reads as one sheet of glass)
+      float much = 0.5 + 0.15 * edge;
+      rgb = mix(rgb * 0.75, min(vec3(1.0), seen), much);
     } else {
       // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
       // where it shows something dark standing by)
