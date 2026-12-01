@@ -297,13 +297,20 @@ export type PeerMessage = z.infer<typeof PeerMessageSchema>;
 // ── controls on the wire ────────────────────────────────────────────────────────────────────
 
 /**
- * Controls in 14 bits: steer in 127 steps, throttle in 16, then brake, boost, fire. Every peer
+ * Controls in 15 bits: steer in 127 steps, throttle in 16, then brake, boost, fire, tow. Every peer
  * (the host too, for its own car) drives with the unpacked value, so they all agree to the bit.
  */
 export function packControls(c: Controls): number {
   const s = Math.round(Math.max(-1, Math.min(1, c.steer)) * 63) + 63;
   const t = Math.round(Math.max(0, Math.min(1, c.throttle)) * 15);
-  return s | (t << 7) | (c.brake ? 1 << 11 : 0) | (c.boost ? 1 << 12 : 0) | (c.fire ? 1 << 13 : 0);
+  return (
+    s |
+    (t << 7) |
+    (c.brake ? 1 << 11 : 0) |
+    (c.boost ? 1 << 12 : 0) |
+    (c.fire ? 1 << 13 : 0) |
+    (c.tow ? 1 << 14 : 0)
+  );
 }
 
 export function unpackControls(n: number): Controls {
@@ -313,5 +320,6 @@ export function unpackControls(n: number): Controls {
     brake: (n & (1 << 11)) !== 0,
     boost: (n & (1 << 12)) !== 0,
     fire: (n & (1 << 13)) !== 0,
+    ...((n & (1 << 14)) !== 0 ? { tow: true } : {}),
   };
 }

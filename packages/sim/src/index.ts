@@ -20,7 +20,7 @@ export * from './range';
 export { putProp, stand } from './stand';
 export { boostAhead, onPad, padAt, pathAt, pumpUp, ventOpen } from './pads';
 export { groundAt, moundAt, moundHeight } from './mounds';
-export { PLUNGE_TIME, SINK_TIME, inPit, rescueIn, wading } from './rescue';
+export { PLUNGE_TIME, SINK_TIME, inPit, rescueIn, stuckFor, wading } from './rescue';
 export { scalding } from './heat';
 export { outsideRing, ringBurns, ringScale } from './ring';
 export { away, canHaunt, haunting, HAUNT_AFTER, HAUNT_REST, type Haunt } from './haunt';

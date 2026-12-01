@@ -43,6 +43,17 @@ export const TUNABLES = [
     live: true,
   },
   {
+    key: 'stuckSeconds',
+    label: 'STUCK BEFORE TOW',
+    hint: 'How long a car trying to drive gets nowhere before a tow is offered (bots take it at twice this)',
+    min: 1,
+    max: 10,
+    step: 0.5,
+    value: 3,
+    unit: 's',
+    live: true,
+  },
+  {
     key: 'verge',
     label: 'OFF COURSE MARGIN',
     hint: "How far past the road's edge still counts as on the course",

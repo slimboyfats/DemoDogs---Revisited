@@ -1,4 +1,4 @@
-import { DT } from '@demodogs/shared';
+import { DT, type Controls } from '@demodogs/shared';
 import { freshen } from './catchup';
 import type { Car, Spill } from './entities';
 import { raised, waterAt } from './damage';
@@ -99,6 +99,56 @@ export function updateRescue(w: World, c: Car): void {
   c.downT += DT;
   if (c.downT < w.tuning.rescueGrace + rescueCount) return;
   backOnRoad(w, c);
+}
+
+/** How far a stuck car may rock about and still be stuck (px). */
+const STUCK_ROOM = 40;
+
+/**
+ * A car in a race that is trying to drive (gas or brake held) and getting nowhere, wedged on a
+ * wall, a wreck or a rock, is offered a tow once it has been at it for `tuning.stuckSeconds`:
+ * its driver asks with the controls' `tow` (R, the TOW button, a gamepad's Y) and it is put back
+ * on the main road where it last drove, as every other way back is. Rivals ask by themselves
+ * at twice that, counting only their time on the gas (braking, they may be waiting for a train).
+ * Only what it asks with goes over the wire, so every screen tows it on the same tick.
+ */
+export function updateStuck(w: World, c: Car, ctl: Controls, ask: boolean): void {
+  if (
+    !w.track ||
+    w.kind !== 'race' ||
+    w.phase !== 'race' ||
+    c.wrecked ||
+    c.finished ||
+    c.plunge > 0 ||
+    (c.drown ?? 0) > 0
+  ) {
+    c.stuck = 0;
+    c.stuckX = c.x;
+    c.stuckY = c.y;
+    return;
+  }
+  if (Math.hypot(c.x - c.stuckX, c.y - c.stuckY) > STUCK_ROOM) {
+    c.stuck = 0;
+    c.stuckX = c.x;
+    c.stuckY = c.y;
+    return;
+  }
+  // (flying, or sitting still with nothing pressed, it is not stuck: it is not trying; and a rival
+  // braking is waiting, for a train or a gate, so only its gas counts)
+  if (c.z - c.deck < 2 && (ctl.throttle > 0.2 || (ctl.brake && !c.ai))) c.stuck += DT;
+  const due = w.tuning.stuckSeconds;
+  if (c.stuck < due) return;
+  if (ask || (c.ai && c.stuck >= due * 2)) {
+    backOnRoad(w, c);
+    c.stuck = 0;
+    c.stuckX = c.x;
+    c.stuckY = c.y;
+  }
+}
+
+/** Is `c` stuck long enough to be offered a tow? */
+export function stuckFor(w: World, c: Car): boolean {
+  return c.stuck >= w.tuning.stuckSeconds && !c.wrecked && !c.finished;
 }
 
 /** Note road sample `i` as the last of the main road `c` has driven. */

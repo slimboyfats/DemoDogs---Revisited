@@ -91,6 +91,7 @@ import {
   rangeBlast,
   codeSeed,
   seedCode,
+  stuckFor,
   type Content,
   type Installed,
 } from '@demodogs/sim';
@@ -1054,6 +1055,10 @@ function updateFireButton(): void {
   if (label.textContent !== text) label.textContent = text;
   b.classList.toggle('empty', !P.weapon);
   keyHints.setFire(text, !P.weapon);
+  // stuck in a race: the tow is offered for as long as the car gets nowhere
+  const tow = $('btnTow');
+  const stuck = !spectator.active && !ghosting && stuckFor(session!.world, P);
+  if (tow.classList.contains('on') !== stuck) tow.classList.toggle('on', stuck);
 }
 
 function goFullscreen(): void {

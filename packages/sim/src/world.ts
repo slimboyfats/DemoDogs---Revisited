@@ -65,7 +65,7 @@ import { updateCatchup } from './catchup';
 import { updateHunters } from './hunt';
 import { phased, trickControls, updateTricks } from './tricks';
 import { away, haunt } from './haunt';
-import { pitsOf, updateRescue } from './rescue';
+import { pitsOf, updateRescue, updateStuck } from './rescue';
 import { updateScald } from './heat';
 import { stallControls, updatePulses, type Pulse } from './shock';
 import { updateHowls, type Howl } from './howl';
@@ -754,6 +754,7 @@ export class World {
       updateLaunch(this, c);
       updateRide(this, c);
       updateRescue(this, c);
+      updateStuck(this, c, ctl, c.isPlayer && !c.ai ? (seats[c.seat]?.tow ?? false) : false);
       updateScald(this, c);
       if (ctl.fire) fire(this, c);
       if (live && !c.wrecked && (c.ai || c.isPlayer)) shoot(this, c);

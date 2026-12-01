@@ -12,6 +12,8 @@ export interface RawInput {
   boost: boolean;
   /** A fire press since the last read. */
   fire: boolean;
+  /** A tow asked for since the last read. */
+  tow?: boolean;
 }
 
 export const DEAD_ZONE = 0.18;
@@ -23,6 +25,7 @@ export const DEAD_ZONE = 0.18;
  */
 export function toControls(i: RawInput, heading: number): Controls {
   const out: Controls = { steer: 0, throttle: 0, brake: i.brake, boost: i.boost, fire: i.fire };
+  if (i.tow) out.tow = true;
   if (i.up || i.down || i.left || i.right) {
     out.throttle = i.up ? 1 : 0;
     out.brake = out.brake || i.down;

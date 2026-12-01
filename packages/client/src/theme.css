@@ -2775,6 +2775,57 @@ body.lessonEnd[data-screen='game'] #pauseBtn {
   }
 }
 
+/* ---- stuck in a race: the tow, offered big at the top in the middle, clear of the gauges and
+   the thumbs (rescue.ts) */
+#btnTow {
+  --c: 255, 196, 0;
+  --a: 0.96;
+  display: none;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top));
+  width: auto;
+  height: auto;
+  min-width: 150px;
+  padding: 10px 22px 12px;
+  margin-left: -75px;
+  border-radius: 18px;
+  color: var(--navy);
+  text-shadow: none;
+}
+#btnTow.on {
+  display: flex;
+  animation:
+    towIn 0.22s ease-out,
+    towBeat 0.8s ease-in-out 0.22s infinite alternate;
+}
+#btnTow small {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+#btnTow span {
+  font-size: 22px;
+}
+#btnTow.down {
+  transform: translateY(4px) scale(0.95);
+  animation: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  #btnTow kbd {
+    display: inline-flex;
+  }
+}
+@keyframes towIn {
+  from {
+    opacity: 0;
+    transform: translateY(-30px) scale(0.8);
+  }
+}
+@keyframes towBeat {
+  to {
+    transform: scale(1.06);
+  }
+}
+
 /* ---- nothing moves for somebody who has asked for that */
 @media (prefers-reduced-motion: reduce) {
   *,

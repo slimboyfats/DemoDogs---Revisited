@@ -9,6 +9,8 @@ export interface Controls {
   boost: boolean;
   /** Use the held weapon this tick. */
   fire: boolean;
+  /** Ask for a tow back to the road: taken only while the car is stuck (sim/rescue.ts `stuckFor`). */
+  tow?: boolean;
 }
 
 export const NO_CONTROLS: Readonly<Controls> = Object.freeze({

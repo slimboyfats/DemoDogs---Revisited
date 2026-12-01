@@ -10,7 +10,8 @@ export type Action =
   | 'watch'
   | 'zoom'
   | 'skip'
-  | 'ghost';
+  | 'ghost'
+  | 'tow';
 
 /**
  * The keyboard: each action and the keys that do it (`KeyboardEvent.key`, lower case). The first key
@@ -32,6 +33,8 @@ export const KEYS: Readonly<Record<Action, readonly string[]>> = {
   skip: ['enter'],
   // scrapped for good: drive the ghost of the car, or go back to watching
   ghost: ['g'],
+  // stuck in a race: ask for a tow back to the road
+  tow: ['r'],
 };
 
 const NAMES: Readonly<Record<string, string>> = {

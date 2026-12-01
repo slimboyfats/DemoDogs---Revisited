@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TUNING, NO_CONTROLS } from '@demodogs/shared';
-import { explode, rescueIn, type World } from '@demodogs/sim';
+import { DEFAULT_TUNING, NO_CONTROLS, packControls, unpackControls } from '@demodogs/shared';
+import { explode, rescueIn, stuckFor, type World } from '@demodogs/sim';
 import { bench, makeWorld, put, startRace } from './testing';
 
 const { rescueGrace: RESCUE_GRACE, rescueCount: RESCUE_COUNT } = DEFAULT_TUNING;
@@ -197,5 +197,77 @@ describe('back on the road', () => {
     const w = startRace(makeWorld({ venue: 'venue.bench-pit', rivals: 0 }));
     put(w.player, 40, 40, 0, 0);
     expect(idle(w, WAIT + 60)).toBe(0);
+  });
+
+  it('a car that tries to drive and gets nowhere is offered a tow, and asking puts it on the road', () => {
+    const w = bench();
+    const T = w.track!;
+    const c = w.player;
+    idle(w, 5);
+    const k = (c.idx + 40) % T.n;
+    for (let i = 0; i < 30; i++) w.step(NO_CONTROLS);
+    // wedged: held in one place with the gas down (as against a wall), on the grass by the road
+    const [sx, sy] = beside(w, k, w.road / 2 + 30);
+    const GAS = { ...NO_CONTROLS, throttle: 1 };
+    const hold = (n: number, ctl = GAS): number => {
+      let got = 0;
+      for (let i = 0; i < n; i++) {
+        put(c, sx, sy, T.a[k]! + Math.PI / 2, 0);
+        w.step(ctl);
+        got += w.takeEvents().filter((e) => e.t === 'rescue').length;
+      }
+      return got;
+    };
+    c.onIdx = k;
+    c.onLap = c.lap;
+    // asking before it is stuck does nothing
+    expect(hold(60)).toBe(0);
+    expect(hold(1, { ...GAS, tow: true })).toBe(0);
+    expect(stuckFor(w, c)).toBe(false);
+    hold(DEFAULT_TUNING.stuckSeconds * 60);
+    expect(stuckFor(w, c)).toBe(true);
+    // left alone it stays offered, never taken for the driver
+    expect(hold(120)).toBe(0);
+    expect(stuckFor(w, c)).toBe(true);
+    w.step({ ...GAS, tow: true });
+    expect(w.takeEvents().filter((e) => e.t === 'rescue').length).toBe(1);
+    expect(stuckFor(w, c)).toBe(false);
+    expect(Math.abs(c.idx - k)).toBeLessThan(6);
+    expect(Math.hypot(c.x - T.x[k]!, c.y - T.y[k]!)).toBeLessThan(w.road / 2);
+  });
+
+  it('a car sitting still with nothing pressed, or driving about, is not stuck', () => {
+    const w = bench();
+    const c = w.player;
+    idle(w, DEFAULT_TUNING.stuckSeconds * 60 * 2);
+    expect(stuckFor(w, c)).toBe(false);
+    const GAS = { ...NO_CONTROLS, throttle: 1, steer: 0.3 };
+    for (let i = 0; i < DEFAULT_TUNING.stuckSeconds * 60 * 2; i++) w.step(GAS);
+    expect(stuckFor(w, c)).toBe(false);
+  });
+
+  it('a rival that is stuck takes the tow by itself, later than a driver is offered it', () => {
+    const w = startRace(makeWorld());
+    const T = w.track!;
+    const c = w.cars.find((o) => !o.isPlayer)!;
+    for (let i = 0; i < 30; i++) w.step(NO_CONTROLS);
+    const k = c.idx;
+    const [sx, sy] = beside(w, k, w.road / 2 + 30);
+    let at = -1;
+    for (let i = 0; i < DEFAULT_TUNING.stuckSeconds * 60 * 6 && at < 0; i++) {
+      put(c, sx, sy, T.a[k]!, 0);
+      w.step(NO_CONTROLS);
+      if (w.takeEvents().some((e) => e.t === 'rescue' && e.car === c.index)) at = i / 60;
+    }
+    // (it counts only while it has the gas down, not while it backs out, so later than twice it)
+    expect(at).toBeGreaterThan(DEFAULT_TUNING.stuckSeconds * 2 - 0.1);
+    expect(at).toBeLessThan(DEFAULT_TUNING.stuckSeconds * 5);
+  });
+
+  it('the ask for a tow goes over the wire with the rest of the controls', () => {
+    const c = { steer: 0.5, throttle: 1, brake: false, boost: true, fire: false, tow: true };
+    expect(unpackControls(packControls(c)).tow).toBe(true);
+    expect(unpackControls(packControls({ ...c, tow: false })).tow).toBeUndefined();
+    expect(unpackControls(packControls(NO_CONTROLS))).toEqual(NO_CONTROLS);
   });
 });

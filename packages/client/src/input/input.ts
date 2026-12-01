@@ -121,6 +121,11 @@ export class Input {
       () => undefined,
       () => (this.raw.fire = true),
     );
+    hold(
+      'btnTow',
+      () => undefined,
+      () => (this.raw.tow = true),
+    );
     this.buttons = () => ({ brake: brakeBtn, boost: boostBtn });
 
     addEventListener('keydown', (e) => {
@@ -129,6 +134,7 @@ export class Input {
       if (this.keys.has(k)) return;
       this.keys.add(k);
       if (isKey('fire', k)) this.raw.fire = true;
+      if (isKey('tow', k)) this.raw.tow = true;
       if (isKey('pause', k)) this.pausePressed = true;
       this.onGesture();
     });
@@ -156,7 +162,10 @@ export class Input {
     if (pad && !out.throttle && !out.steer && !out.brake && !out.boost)
       out = { ...pad, fire: out.fire };
     if (this.pads?.takeFire()) out.fire = true;
+    if (this.pads?.takeTow()) out.tow = true;
+    if (r.tow) out.tow = true;
     r.fire = false;
+    r.tow = false;
     this.last = out;
     return out;
   }
