@@ -3,13 +3,14 @@ import { Rng, type Content, type Entrant, type Setup, type Tune, type World } fr
 import { parseCup, type CupRun } from './cups';
 
 /**
- * The career: start in the cheapest car with a little cash, enter four-car knockout races for
- * prize money, spend it on repairs, upgrades, better cars and under-the-counter extras, and climb
- * the ladder until the Top Dog will race you one on one. Pure rules over a plain state object, so
- * the whole thing can be tested and saved as JSON; the screens only call these functions.
+ * The career: start in the cheapest car with a little cash and drive one path of tournaments
+ * (game/cups.ts), each opened by a place in the top three of the one before, spending what they
+ * pay on repairs, upgrades, add-ons and better cars, until the Top Dog races you one on one at the
+ * end of it. Pure rules over a plain state object, so the whole thing can be tested and saved as
+ * JSON; the screens only call these functions.
  */
-export type TierId = 'easy' | 'medium' | 'hard';
-export type RaceId = TierId | 'final';
+/** The one race of the career that is not a tournament round: the Top Dog, at the end. */
+export type RaceId = 'final';
 /** Upgrades beyond the three the sim tunes: they change how the car comes to the grid (`Setup`). */
 export type GearId = 'nitro' | 'guns' | 'ram';
 export type Gear = Record<GearId, number>;
@@ -24,12 +25,10 @@ const isGear = (p: Part): p is GearId => p in GEAR;
 /** The level of any upgrade on the car. */
 export const levelOf = (k: Career, part: Part): number =>
   isGear(part) ? k.gear[part] : k.tune[part];
-export type KitId = 'mines' | 'spikes' | 'fuel' | 'sabotage';
 
 export interface Driver {
   name: string;
   paint: string;
-  points: number;
 }
 
 export interface Career {
@@ -44,18 +43,9 @@ export interface Career {
   gear: Gear;
   /** The car's health between races, 1 to 100. */
   hp: number;
-  /** Owed to the loan shark. */
-  debt: number;
-  /** Bought for the next race only. */
-  kit: Record<KitId, boolean>;
   /** Add-ons (pickup ids) bolted to the car for good: they go when the car is traded in. */
   addons: string[];
-  /** Add-ons bought on the black market for the next race only. */
-  extras: string[];
-  points: number;
   wins: number;
-  /** Wins in a row. */
-  streak: number;
   /** The twelve rivals, strongest first: four to a tier. */
   drivers: Driver[];
   champion: boolean;
@@ -65,56 +55,9 @@ export interface Career {
   trophies: Record<string, number>;
 }
 
-export interface Tier {
-  id: TierId;
-  name: string;
-  blurb: string;
-  /** Prize money and ladder points for first, second and third. */
-  prize: readonly [number, number, number];
-  points: readonly [number, number, number];
-  /** Paid for a clean race and for each rival you wreck; twice more if you wreck them all. */
-  bonus: number;
-}
-
-export const TIERS: readonly Tier[] = [
-  {
-    id: 'easy',
-    name: 'BACKYARD',
-    blurb: 'Clunkers and first-timers.',
-    prize: [700, 400, 200],
-    points: [3, 2, 1],
-    bonus: 150,
-  },
-  {
-    id: 'medium',
-    name: 'JUNKYARD',
-    blurb: 'Tuned cars, drivers who ram back.',
-    prize: [1800, 1000, 500],
-    points: [6, 4, 2],
-    bonus: 400,
-  },
-  {
-    id: 'hard',
-    name: 'BIG LEAGUE',
-    blurb: 'The fastest cars on the ladder.',
-    prize: [4000, 2200, 1100],
-    points: [10, 6, 3],
-    bonus: 900,
-  },
-];
 export const FINAL_PRIZE = 12000;
-
-export const KIT: Readonly<Record<KitId, { name: string; blurb: string; price: number }>> = {
-  mines: { name: 'MINES', blurb: 'Three mines in the boot at the start.', price: 300 },
-  spikes: { name: 'RAM SPIKES', blurb: 'Your rams hurt half as much again.', price: 500 },
-  fuel: { name: 'HOT FUEL', blurb: 'Nitro pushes harder.', price: 400 },
-  sabotage: { name: 'SABOTAGE', blurb: 'The fastest rival starts half wrecked.', price: 900 },
-};
-export const LOAN = { cash: 2500, owed: 3500 } as const;
-/** The share of every payout the loan shark takes until the debt is cleared. */
-export const SHARK_CUT = 0.5;
 const START_CASH = 500;
-const TOP_DOG: Driver = { name: 'OLD IRONJAW', paint: '#d8dce4', points: 0 };
+const TOP_DOG: Driver = { name: 'OLD IRONJAW', paint: '#d8dce4' };
 
 const NAMES = [
   'DUCHESS',
@@ -162,14 +105,9 @@ export function newCareer(c: Content, seed: number): Career {
     tune: { engine: 0, tyres: 0, armor: 0 },
     gear: { ...NO_GEAR },
     hp: 100,
-    debt: 0,
-    kit: { mines: false, spikes: false, fuel: false, sabotage: false },
     addons: [],
-    extras: [],
-    points: 0,
     wins: 0,
-    streak: 0,
-    drivers: NAMES.map((name, i) => ({ name, paint: PAINTS[i]!, points: 78 - i * 6 })),
+    drivers: NAMES.map((name, i) => ({ name, paint: PAINTS[i]! })),
     champion: false,
     cup: null,
     trophies: {},
@@ -203,10 +141,10 @@ export interface AddOn {
   price: number;
 }
 
-/** The add-ons for sale in the garage (kept on the car) or on the black market (one race). */
-export function addOns(c: Content, where: 'garage' | 'market'): AddOn[] {
+/** The add-ons for sale in the garage: bolted on and kept until the car is traded in. */
+export function addOns(c: Content): AddOn[] {
   return [...c.pickup.values()]
-    .filter((m) => m.price !== undefined && (m.sold ?? 'garage') === where)
+    .filter((m) => m.price !== undefined)
     .map((m) => ({ id: m.id, name: m.meta.name, blurb: m.meta.description, price: m.price! }))
     .sort((a, b) => a.price - b.price || (a.id < b.id ? -1 : 1));
 }
@@ -271,49 +209,14 @@ export function buyCar(c: Content, k: Career, car: string): Buy {
   });
 }
 
-/** Buy an add-on: bolted on for good in the garage, or loaded for one race on the black market. */
+/** Buy an add-on: bolted on for good, until the car is traded in. */
 export function buyAddon(c: Content, k: Career, id: string): Buy {
   const m = c.pickup.get(id);
   if (!m || m.price === undefined) return no('Not for sale.');
-  const market = m.sold === 'market';
-  if ((market ? k.extras : k.addons).includes(id))
-    return no(market ? 'Already bought for this race.' : 'Already fitted.');
+  if (k.addons.includes(id)) return no('Already fitted.');
   if (m.price > k.cash) return no('Not enough cash.');
-  return yes({
-    ...k,
-    cash: k.cash - m.price,
-    ...(market ? { extras: [...k.extras, id] } : { addons: [...k.addons, id] }),
-  });
+  return yes({ ...k, cash: k.cash - m.price, addons: [...k.addons, id] });
 }
-
-export function buyKit(k: Career, id: KitId): Buy {
-  if (k.kit[id]) return no('Already bought for this race.');
-  if (KIT[id].price > k.cash) return no('Not enough cash.');
-  return yes({ ...k, cash: k.cash - KIT[id].price, kit: { ...k.kit, [id]: true } });
-}
-
-export function takeLoan(k: Career): Buy {
-  if (k.debt > 0) return no('Pay back what you owe first.');
-  return yes({ ...k, cash: k.cash + LOAN.cash, debt: LOAN.owed });
-}
-
-export interface Standing {
-  name: string;
-  paint: string;
-  points: number;
-  me: boolean;
-}
-
-/** The ladder, best first. The player wins a tie, so reaching the top score is enough. */
-export function ladder(k: Career): Standing[] {
-  const all: Standing[] = k.drivers.map((d) => ({ ...d, me: false }));
-  all.push({ name: 'YOU', paint: '#ffffff', points: k.points, me: true });
-  return all.sort((a, b) => b.points - a.points || (a.me ? -1 : b.me ? 1 : 0));
-}
-
-export const rank = (k: Career): number => ladder(k).findIndex((s) => s.me) + 1;
-/** The Top Dog races whoever leads the ladder. */
-export const finalOpen = (k: Career): boolean => !k.champion && rank(k) === 1;
 
 export interface RaceSetup {
   race: RaceId;
@@ -323,15 +226,9 @@ export interface RaceSetup {
   player: Setup;
 }
 
-/** The drivers of a tier: indices into `drivers`, four to a tier, strongest tier first. */
-function tierDrivers(id: TierId): number[] {
-  const at = id === 'hard' ? 0 : id === 'medium' ? 4 : 8;
-  return [at, at + 1, at + 2, at + 3];
-}
-
 /** The add-ons a rival has bolted on: none in the backyard, more the higher the tier and seat. */
 function rivalAddons(c: Content, tier: number, seat: number, i: number): string[] {
-  const all = addOns(c, 'garage');
+  const all = addOns(c);
   const n = Math.min(all.length, Math.max(0, tier + (seat > 1 ? 1 : 0) - 1));
   return Array.from({ length: n }, (_, j) => all[(i * 3 + j * 2 + 1) % all.length]!.id).filter(
     (id, j, list) => list.indexOf(id) === j,
@@ -356,46 +253,34 @@ export function rivalEntry(c: Content, d: Driver, i: number): Entrant {
   };
 }
 
-/** Who and where: three rivals of the tier (or the Top Dog alone), the venue, and your car. */
-export function raceSetup(c: Content, k: Career, race: RaceId): RaceSetup {
+/** The Top Dog's race: one on one, in the dearest car with everything on it, and your car. */
+export function raceSetup(c: Content, k: Career): RaceSetup {
   const rng = new Rng(k.seed + k.day * 7919 + 1);
   const venues = [...c.venue.values()]
     .filter((v) => c.mode.get(v.mode)?.kind === 'race')
     .map((v) => v.id)
     .sort();
-  const tierAt = race === 'final' ? 3 : TIERS.findIndex((t) => t.id === race);
-  const venue = venues[(k.day + tierAt) % venues.length]!;
-  let field: Entrant[];
-  if (race === 'final') {
-    const best = shop(c).at(-1)!;
-    field = [
-      {
-        car: best.id,
-        name: TOP_DOG.name,
-        paint: TOP_DOG.paint,
-        tune: { engine: TUNE_MAX, tyres: TUNE_MAX, armor: TUNE_MAX },
-        skill: 1.04,
-        // the Top Dog's car has everything on it
-        fit: addOns(c, 'garage').map((a) => a.id),
-      },
-    ];
-  } else {
-    const pool = tierDrivers(race);
-    pool.splice(rng.int(pool.length), 1);
-    field = pool.map((i) => rivalEntry(c, k.drivers[i]!, i));
-    // sabotage: the quickest one on the grid starts half wrecked
-    if (k.kit.sabotage) field[0] = { ...field[0]!, hp: 45 };
-  }
-  return { race, venue, seed: rng.int(2 ** 31), field, player: playerSetup(c, k) };
+  const venue = venues[(k.day + 3) % venues.length]!;
+  const best = shop(c).at(-1)!;
+  const field: Entrant[] = [
+    {
+      car: best.id,
+      name: TOP_DOG.name,
+      paint: TOP_DOG.paint,
+      tune: { engine: TUNE_MAX, tyres: TUNE_MAX, armor: TUNE_MAX },
+      skill: 1.04,
+      fit: addOns(c).map((a) => a.id),
+    },
+  ];
+  return { race: 'final', venue, seed: rng.int(2 ** 31), field, player: playerSetup(c, k) };
 }
 
-/** Your car as it comes to the grid: its tune, its dents, its gear and whatever was bought for the race. */
+/** Your car as it comes to the grid: its tune, its dents, its gear and its add-ons. */
 export function playerSetup(c: Content, k: Career): Setup {
   const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : 1);
-  const mine = [...c.weapon.values()].sort(byId).find((w) => w.kind === 'mine');
   const gun = [...c.weapon.values()].sort(byId).find((w) => w.kind === 'gun');
-  const ram = (1 + GEAR.ram.step * k.gear.ram) * (k.kit.spikes ? 1.5 : 1);
-  const fuel = (1 + GEAR.nitro.step * k.gear.nitro) * (k.kit.fuel ? 1.12 : 1);
+  const ram = 1 + GEAR.ram.step * k.gear.ram;
+  const fuel = 1 + GEAR.nitro.step * k.gear.nitro;
   return {
     tune: { ...k.tune },
     hp: k.hp,
@@ -404,8 +289,7 @@ export function playerSetup(c: Content, k: Career): Setup {
     ...(k.gear.guns && gun?.ammo
       ? { rounds: Math.round(gun.ammo * (1 + GEAR.guns.step * k.gear.guns)) }
       : {}),
-    ...(k.kit.mines && mine ? { weapon: { id: mine.id, ammo: 3 } } : {}),
-    fit: [...k.addons, ...k.extras].filter((id) => c.pickup.has(id)),
+    fit: k.addons.filter((id) => c.pickup.has(id)),
   };
 }
 
@@ -433,69 +317,27 @@ export interface Outcome {
 export interface Payout {
   place: number;
   lines: { label: string; cash: number }[];
-  /** Cash in hand after the loan shark's cut. */
   total: number;
-  points: number;
   champion: boolean;
 }
 
-/** Settle a race: pay out, move the ladder, carry the damage home, use up the bought kit. */
-export function settle(k: Career, race: RaceId, o: Outcome): { career: Career; payout: Payout } {
+/** Settle the Top Dog's race: the prize and the title for a win, and the damage carried home. */
+export function settle(k: Career, o: Outcome): { career: Career; payout: Payout } {
   const place = o.order.indexOf('YOU') + 1;
-  const lines: Payout['lines'] = [];
-  let points = 0;
-  let champion = k.champion;
-  const paid = !o.wrecked && place >= 1 && place <= 3;
-  const drivers = k.drivers.map((d) => ({ ...d }));
-  if (race === 'final') {
-    if (paid && place === 1) {
-      lines.push({ label: 'BEAT THE TOP DOG', cash: FINAL_PRIZE });
-      champion = true;
-    }
-  } else {
-    const tier = TIERS.find((t) => t.id === race)!;
-    if (paid) {
-      const prize = tier.prize[place - 1]!;
-      lines.push({ label: `${['1ST', '2ND', '3RD'][place - 1]} PLACE`, cash: prize });
-      points = tier.points[place - 1]!;
-      if (place === 1 && k.streak > 0)
-        lines.push({
-          label: `${k.streak + 1} WINS IN A ROW`,
-          cash: Math.round(prize * Math.min(0.5, k.streak * 0.1)),
-        });
-      if (o.damage < 5) lines.push({ label: 'NOT A SCRATCH', cash: tier.bonus });
-      if (o.wrecks > 0) lines.push({ label: `WRECKS ×${o.wrecks}`, cash: tier.bonus * o.wrecks });
-      if (o.cleared) lines.push({ label: 'LAST CAR RUNNING', cash: tier.bonus * 2 });
-    }
-    // the rivals in the race score for where they came; the rest of the ladder drifts a little
-    const rng = new Rng(k.seed + k.day * 104729 + 7);
-    for (const d of drivers) {
-      const at = o.order.indexOf(d.name);
-      if (at >= 0) d.points += at < 3 ? tier.points[at]! : 0;
-      else if (rng.next() < 0.3) d.points += 1;
-    }
-  }
+  const won = !o.wrecked && place === 1;
+  const lines: Payout['lines'] = won ? [{ label: 'BEAT THE TOP DOG', cash: FINAL_PRIZE }] : [];
   if (!o.wrecked && (o.cash ?? 0) > 0) lines.push({ label: 'PICKED UP', cash: o.cash! });
-  const gross = lines.reduce((s, l) => s + l.cash, 0);
-  const cut = Math.min(k.debt, Math.round(gross * SHARK_CUT));
-  if (cut > 0) lines.push({ label: 'LOAN SHARK', cash: -cut });
-  const won = paid && place === 1;
+  const total = lines.reduce((s, l) => s + l.cash, 0);
   return {
     career: {
       ...k,
       day: k.day + 1,
-      cash: k.cash + gross - cut,
-      debt: k.debt - cut,
+      cash: k.cash + total,
       hp: o.wrecked ? 10 : Math.max(1, Math.round(o.hp)),
-      kit: { mines: false, spikes: false, fuel: false, sabotage: false },
-      extras: [],
-      points: k.points + points,
       wins: k.wins + (won ? 1 : 0),
-      streak: won ? k.streak + 1 : 0,
-      drivers,
-      champion,
+      champion: k.champion || won,
     },
-    payout: { place, lines, total: gross - cut, points, champion: champion && !k.champion },
+    payout: { place, lines, total, champion: won && !k.champion },
   };
 }
 
@@ -506,7 +348,7 @@ export function parseCareer(c: Content, json: string | null): Career | null {
     const k = JSON.parse(json) as Career;
     if (k.v !== 1 || !c.car.has(k.car) || !Array.isArray(k.drivers) || k.drivers.length !== 12)
       return null;
-    if (![k.cash, k.hp, k.points, k.day, k.debt, k.seed].every(Number.isFinite)) return null;
+    if (![k.cash, k.hp, k.day, k.seed].every(Number.isFinite)) return null;
     // a career saved before there were add-ons has none; one that names an add-on since gone loses it
     const ids = (v: unknown): string[] =>
       Array.isArray(v)
@@ -520,11 +362,22 @@ export function parseCareer(c: Content, json: string | null): Career | null {
     const trophies: Record<string, number> = {};
     for (const [id, place] of Object.entries(k.trophies ?? {}))
       if (place === 1 || place === 2 || place === 3) trophies[id] = place;
+    // a career from before the path of tournaments keeps its car, cash and trophies; the
+    // ladder's points, the loan shark's debt and the one-race kit are gone with the screens
+    const t = (k.tune ?? {}) as Partial<Tune>;
     return {
-      ...k,
-      addons: ids(k.addons),
-      extras: ids(k.extras),
+      v: 1,
+      seed: k.seed,
+      day: k.day,
+      cash: k.cash,
+      car: k.car,
+      tune: { engine: lv(t.engine), tyres: lv(t.tyres), armor: lv(t.armor) },
       gear: { nitro: lv(g.nitro), guns: lv(g.guns), ram: lv(g.ram) },
+      hp: Math.max(1, Math.min(100, k.hp)),
+      addons: ids(k.addons),
+      wins: Number.isFinite(k.wins) ? k.wins : 0,
+      drivers: k.drivers.map((d) => ({ name: String(d.name), paint: String(d.paint) })),
+      champion: k.champion === true,
       // a tournament saved half run is kept only if it still makes sense (cups.ts checks it)
       cup: parseCup(k, k.cup),
       trophies,

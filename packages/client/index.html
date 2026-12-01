@@ -383,6 +383,32 @@
       <div class="panel" id="careerPanel"></div>
     </section>
 
+    <!-- a tournament's pit: upgrades between its races, offline and online -->
+    <section id="pit" class="screen hidden">
+      <div class="panel" id="pitPanel"></div>
+    </section>
+
+    <!-- a tournament from the RACE screen: how many races, or carry on with the one saved -->
+    <section id="tourSetup" class="screen hidden">
+      <div class="panel narrow">
+        <h2>TOURNAMENT</h2>
+        <p class="tag">
+          Race seven rivals on tracks drawn for you. Every place pays: spend it on your car in the
+          pit between races. Your upgrades last until the tournament ends.
+        </p>
+        <button id="tourCarry" class="go hidden">CARRY ON</button>
+        <div class="tabs" id="tourRaces">
+          <button data-races="3">3 RACES</button>
+          <button data-races="4" class="on">4 RACES</button>
+          <button data-races="5">5 RACES</button>
+        </div>
+        <button id="tourGo" class="go">START A NEW ONE</button>
+        <div class="row">
+          <button id="tourBack" class="quiet">BACK</button>
+        </div>
+      </div>
+    </section>
+
     <section id="loader" class="screen hidden">
       <div class="panel narrow">
         <h2 id="loadTitle">GETTING READY</h2>

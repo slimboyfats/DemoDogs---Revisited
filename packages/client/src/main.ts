@@ -29,6 +29,22 @@ import {
   type RaceId,
 } from './game/career';
 import { MEDALS, clock, cupRound, settleCup } from './game/cups';
+import {
+  PLACE_PAY,
+  WRECK_PAY,
+  cashLeft,
+  newTour,
+  nextVenue,
+  parseTour,
+  readTourRace,
+  settleTour,
+  standing,
+  tourEntrants,
+  tourOver,
+  tourTable,
+  type Tour,
+} from './game/tour';
+import { PitScreen, placeWord } from './ui/pit';
 import { Session, type SessionOptions } from './game/session';
 import { CameraZoom, VIEWS, zoomSides, zoomStops } from './game/zoom';
 import { DIAL_PLACE_NAMES, Speedo } from './game/speedo';
@@ -182,7 +198,9 @@ let carIdx = Math.max(
 );
 let session: Session | null = null;
 let lastVenue = venues[0]!.id;
-let screen: 'menu' | 'game' | 'results' | 'career' | 'loading' | 'online' | 'tracks' = 'menu';
+let screen:
+  'menu' | 'game' | 'results' | 'career' | 'pit' | 'tourSetup' | 'loading' | 'online' | 'tracks' =
+  'menu';
 /** The game on screen is the test range. */
 let devMode = false;
 /** The game on screen is the driving lesson, and its last card is up. */
@@ -237,7 +255,7 @@ const careerScreen = new CareerScreen($('careerPanel'), content, art, {
     } else sound.jingle(what);
   },
   change: saveCareer,
-  race: startCareerRace,
+  final: startCareerRace,
   cup: startCupRound,
   back: () => setScreen('menu'),
   reset: () => {
@@ -249,6 +267,99 @@ function openCareer(): void {
   careerRace = null;
   careerScreen.open(loadCareer());
   setScreen('career');
+}
+
+// ---- a tournament from the RACE screen (saved between visits), or the online room's
+const TOUR_SAVE = 'dd-tour-v1';
+let tour: Tour | null = null;
+/** The race on screen is a round of a tournament: offline `tour`, or online the room's. */
+let tourRun: Tour | null = null;
+/** The results on screen are a tournament race's: CONTINUE goes to the pit. */
+let lastTour = false;
+function saveTour(t: Tour | null): void {
+  tour = t;
+  try {
+    if (t && !tourOver(t)) localStorage.setItem(TOUR_SAVE, JSON.stringify(t));
+    else localStorage.removeItem(TOUR_SAVE);
+  } catch {
+    /* private mode: the tournament lasts as long as the page */
+  }
+}
+try {
+  tour = parseTour(content, localStorage.getItem(TOUR_SAVE));
+} catch {
+  tour = null;
+}
+const pit = new PitScreen($('pitPanel'), content, art, {
+  heard: (what) => sound.jingle(what),
+  kit: (kit) => {
+    if (online.room) return online.room.setKit(kit);
+    if (tour)
+      saveTour({ ...tour, drivers: tour.drivers.map((d) => (d.seat === 0 ? { ...d, kit } : d)) });
+  },
+  go: () => {
+    if (!online.room) return startTourRace();
+    if (online.isHost) online.room.begin();
+  },
+  back: () => {
+    if (online.room) setScreen('online');
+    else {
+      setScreen('menu');
+      show('quick');
+    }
+  },
+});
+/** The pit for the tournament in hand: offline, or the online room's for this seat. */
+function openPit(fresh = true): void {
+  const room = online.room;
+  const t = room ? room.tour : tour;
+  if (!t || tourOver(t)) return;
+  const view = {
+    tour: t,
+    seat: room ? room.you : 0,
+    go: !room ? 'NEXT RACE' : room.role === 'host' ? 'START THE NEXT RACE' : null,
+    back: room ? 'ROOM' : 'MENU',
+    ...(room && room.role === 'host' && room.seats.length > 1
+      ? { wait: '' }
+      : { wait: 'THE HOST STARTS THE NEXT RACE' }),
+  };
+  if (fresh) pit.open(view);
+  else pit.show(view);
+  if (screen !== 'pit') setScreen('pit');
+}
+/** RACE → TOURNAMENT: how many races, or carry on with the saved one. */
+function openTourSetup(): void {
+  const carry = $('tourCarry');
+  carry.classList.toggle('hidden', !tour);
+  if (tour) carry.textContent = `CARRY ON · RACE ${tour.round + 1} OF ${tour.races}`;
+  setScreen('tourSetup');
+}
+function startTour(races: number): void {
+  const c = cars[carIdx]!;
+  saveTour(
+    newTour(content, {
+      races,
+      seed: Math.floor(Math.random() * 2 ** 31),
+      humans: [{ name: 'YOU', paint: c.paint, car: c.id }],
+      draw: true,
+    }),
+  );
+  openPit();
+}
+/** The next race of the tournament in hand, on its own track, every car as its kit makes it. */
+function startTourRace(): void {
+  const t = tour;
+  const venue = t && nextVenue(t);
+  if (!t || !venue || !content.venue.has(venue)) return;
+  const { humans, field } = tourEntrants(content, t);
+  const me = humans[0]!;
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  const modifiers = resolveMods(content, worldMods, seed);
+  void launch(
+    { venue, car: me.car, seed, player: me, field, modifiers, playOn: true },
+    `TOURNAMENT ${t.round + 1}/${t.races} · ${content.venue.get(venue)!.meta.name.toUpperCase()}${modLine(content, modifiers)}`,
+  );
+  tourRun = t;
 }
 /**
  * The hitbox view (`?hitboxes`, `?hitboxes=heights`, or HITBOXES on the test range): every shape
@@ -505,6 +616,8 @@ const online = new OnlineScreen(
           online.fail('The host’s track could not be built on this device.');
           return;
         }
+      // a tournament race: every car comes as its kit makes it, and the rivals are the table's
+      const kits = s.tour ? tourEntrants(content, s.tour) : null;
       void launch(
         {
           venue: made?.venue ?? s.venue,
@@ -515,7 +628,10 @@ const online = new OnlineScreen(
           seed: s.seed,
           autopilot: false,
           modifiers: s.mods,
-          humans: s.seats.slice(1).map((x) => ({ car: x.car, name: x.name, paint: x.paint })),
+          humans: s.seats
+            .slice(1)
+            .map((x, i) => ({ ...kits?.humans[i + 1], car: x.car, name: x.name, paint: x.paint })),
+          ...(kits ? { player: kits.humans[0] ?? {}, field: kits.field } : {}),
           you: s.you,
           // a derby runs on after its drivers are scrapped: they are in it as ghost cars
           playOn: true,
@@ -526,11 +642,22 @@ const online = new OnlineScreen(
           document.body.classList.add('online');
         },
       );
+      tourRun = s.tour ?? null;
     },
     back: () => setScreen('menu'),
     show: () => {
       document.body.classList.remove('online');
-      if (screen !== 'online') setScreen('online');
+      // between the races of a tournament everyone goes to the pit, not the room
+      const t = online.room?.tour;
+      if (t && t.round > 0 && !tourOver(t)) openPit();
+      else if (screen !== 'online') setScreen('online');
+    },
+    pit: () => openPit(),
+    changed: () => {
+      if (screen !== 'pit') return;
+      const t = online.room?.tour;
+      if (t && !tourOver(t)) openPit(false);
+      else setScreen('online');
     },
   },
   () => trackStore.list(),
@@ -841,6 +968,8 @@ function show(id: string | null): void {
     'tutAsk',
     'tutEnd',
     'career',
+    'pit',
+    'tourSetup',
     'loader',
     'online',
     'tracks',
@@ -914,6 +1043,7 @@ let launching = 0;
 async function launch(o: Launch, title: string, ready?: (s: Session) => void): Promise<void> {
   const mine = ++launching;
   hud.aim = null;
+  tourRun = null;
   sound.init();
   sound.ui('go');
   goFullscreen();
@@ -972,12 +1102,13 @@ async function launch(o: Launch, title: string, ready?: (s: Session) => void): P
   ready?.(made);
 }
 
-function startCareerRace(race: RaceId): void {
+/** The Top Dog's race, at the end of the career's path. */
+function startCareerRace(): void {
   const k = loadCareer();
-  // a tournament is finished or left before the ladder is raced again
+  // a tournament is finished or left before the Top Dog is raced
   if (k.cup) return openCareer();
-  const s = raceSetup(content, k, race);
-  careerRace = race;
+  const s = raceSetup(content, k);
+  careerRace = 'final';
   const venue = content.venue.get(s.venue)!.meta.name.toUpperCase();
   void launch(
     {
@@ -1174,9 +1305,9 @@ function finish(gaveUp = false): void {
   let sub = r.sub;
   const pay = $('payout');
   pay.replaceChildren();
-  $('again').textContent = careerRace ? 'CONTINUE' : 'GO AGAIN';
+  $('again').textContent = careerRace || (tourRun && !online.room) ? 'CONTINUE' : 'GO AGAIN';
   // a random track: a new one, this one's code to hand on, or keep it among your tracks
-  const rolled = !online.room && !careerRace && !editing ? lastRandom : null;
+  const rolled = !online.room && !careerRace && !tourRun && !editing ? lastRandom : null;
   $('seedRow').classList.toggle('hidden', !rolled);
   if (rolled) {
     $('seedShare').textContent = `SHARE · ${seedCode(rolled.seed)}`;
@@ -1194,8 +1325,7 @@ function finish(gaveUp = false): void {
     const o: Outcome = gaveUp ? forfeit(w) : readOutcome(w);
     const k = loadCareer();
     const cup = careerRace === 'cup' ? settleCup(content, k, o) : null;
-    const { career: next, payout } =
-      cup ?? settle(k, careerRace === 'cup' ? 'easy' : careerRace, o);
+    const { career: next, payout } = cup ?? settle(k, o);
     saveCareer(next);
     careerRace = null;
     lastCareer = true;
@@ -1232,7 +1362,7 @@ function finish(gaveUp = false): void {
     for (const l of payout.lines) line(l.label, money(l.cash), l.cash < 0 ? 'neg' : '');
     if (payout.lines.length === 0)
       line(o.wrecked ? 'A WRECK EARNS NOTHING' : 'OUT OF THE MONEY', money(0));
-    line(`CASH ${money(next.cash)} · +${payout.points} PTS`, money(payout.total), 'sum');
+    line(`CASH ${money(next.cash)}`, money(payout.total), 'sum');
     if (rep) {
       // the tournament's table under the money: who leads, who went home
       line(rep.place ? 'FINAL TABLE' : `AFTER ROUND ${rep.round} OF ${rep.rounds}`, '', 'cupHead');
@@ -1253,7 +1383,63 @@ function finish(gaveUp = false): void {
       if (rep.cut) line(`${rep.cut} GOES HOME`, '', 'cupRow');
     }
   } else lastCareer = false;
-  if (!lastCareer)
+  lastTour = false;
+  if (tourRun) {
+    // a tournament race: score it, pay every car, and show the money and the table
+    const before = tourRun;
+    const seat = online.room ? online.room.you : 0;
+    const r = readTourRace(w);
+    // walking out is last place
+    if (gaveUp)
+      r.order.push(
+        ...r.order.splice(
+          r.order.findIndex((x) => x.seat === seat),
+          1,
+        ),
+      );
+    const next = settleTour(content, before, r);
+    tourRun = null;
+    lastTour = true;
+    if (online.room) online.room.settleTour(next);
+    else saveTour(next);
+    const me = next.drivers.find((d) => d.seat === seat);
+    const line = (label: string, cash: string, cls = '') => {
+      const d = document.createElement('div');
+      d.className = cls;
+      d.append(
+        Object.assign(document.createElement('span'), { textContent: label }),
+        Object.assign(document.createElement('b'), { textContent: cash }),
+      );
+      pay.append(d);
+    };
+    const over = tourOver(next);
+    const pos = standing(next, seat);
+    if (me) {
+      const placed = me.place ? (PLACE_PAY[me.place - 1] ?? PLACE_PAY.at(-1)!) : 0;
+      line(me.place ? `${placeWord(me.place)} PLACE` : 'NOT PLACED', `+${money(placed)}`);
+      if (me.paid > placed)
+        line(
+          `WRECKS ×${Math.round((me.paid - placed) / WRECK_PAY)}`,
+          `+${money(me.paid - placed)}`,
+        );
+      line(
+        over ? 'THE TOURNAMENT IS OVER' : `TO SPEND IN THE PIT`,
+        money(cashLeft(content, me)),
+        'sum',
+      );
+    }
+    line(over ? 'FINAL TABLE' : `AFTER RACE ${next.round} OF ${next.races}`, '', 'cupHead');
+    tourTable(next).forEach((d, i) =>
+      line(`${i + 1}  ${d.name}`, `${d.points} PTS`, `cupRow ${d.seat === seat ? 'me' : ''}`),
+    );
+    if (over) {
+      $('resTitle').textContent =
+        pos === 1 ? 'TOURNAMENT WON!' : `${placeWord(pos)} IN THE TOURNAMENT`;
+      sound.jingle(pos === 1 ? 'cup' : pos <= 3 ? 'unlock' : 'cup-lost', 1.2);
+      if (!online.room) $('again').textContent = 'NEW TOURNAMENT';
+    } else sub = `TOURNAMENT · RACE ${next.round} OF ${next.races} · ${sub}`;
+  }
+  if (!lastCareer && !lastTour)
     try {
       const k = `dd-best-${w.venue.id}`;
       const best = Number(localStorage.getItem(k)) || 0;
@@ -1289,14 +1475,18 @@ function togglePause(): void {
   if (screen !== 'game' || editMode || lessonEnd) return;
   paused = !paused;
   show(paused ? 'pauseMenu' : null);
-  $('restart').classList.toggle('hidden', careerRace !== null || devMode || online.room !== null);
-  $('quit').textContent = careerRace
-    ? 'GIVE UP THE RACE'
-    : online.room
-      ? 'LEAVE THE ONLINE RACE'
-      : editing
-        ? 'BACK TO THE EDITOR'
-        : 'QUIT TO MENU';
+  $('restart').classList.toggle(
+    'hidden',
+    careerRace !== null || tourRun !== null || devMode || online.room !== null,
+  );
+  $('quit').textContent =
+    careerRace || (tourRun && !online.room)
+      ? 'GIVE UP THE RACE'
+      : online.room
+        ? 'LEAVE THE ONLINE RACE'
+        : editing
+          ? 'BACK TO THE EDITOR'
+          : 'QUIT TO MENU';
   sound.musicMuffle(paused);
   if (paused) sound.engineStop();
   else {
@@ -1367,6 +1557,17 @@ function buildMenu(): void {
     );
     roll.dataset.venue = 'random';
     roll.onclick = () => startRandom();
+    const cup = card(
+      'tour',
+      '★',
+      'RACES · UPGRADE BETWEEN',
+      'TOURNAMENT',
+      'Three to five races against seven rivals. Spend what each place pays on your car in the pit.',
+    );
+    cup.dataset.venue = 'tour';
+    cup.onclick = openTourSetup;
+    // the tournament comes first in the row
+    list.prepend(cup);
     const code = card(
       'code',
       '#',
@@ -1674,6 +1875,7 @@ function frame(t: number): void {
     }
   } else if (screen === 'menu') garage.draw(cars[carIdx]!, dt);
   else if (screen === 'career') careerScreen.draw(dt);
+  else if (screen === 'pit') pit.draw(dt);
 }
 
 function boot(): void {
@@ -1732,7 +1934,10 @@ function boot(): void {
     if (online.room) {
       if (online.isHost) online.backToLobby();
     } else if (lastCareer) openCareer();
-    else startGame(lastVenue, lastCustom, lastRandom);
+    else if (lastTour) {
+      if (tour && !tourOver(tour)) openPit();
+      else openTourSetup();
+    } else startGame(lastVenue, lastCustom, lastRandom);
   };
   // home's two side doors: the tracks to pick from, and how to play
   $('toQuick').onclick = () => show('quick');
@@ -1789,6 +1994,20 @@ function boot(): void {
   $('helpBack').onclick = () => show('menu');
   $('toOnline').onclick = () => openOnline();
   $('toCareer').onclick = openCareer;
+  // a tournament from the RACE screen
+  let races = 4;
+  const raceBtns = [...$('tourRaces').querySelectorAll<HTMLButtonElement>('button')];
+  for (const b of raceBtns)
+    b.onclick = () => {
+      races = Number(b.dataset.races);
+      for (const x of raceBtns) x.classList.toggle('on', x === b);
+    };
+  $('tourGo').onclick = () => startTour(races);
+  $('tourCarry').onclick = () => openPit();
+  $('tourBack').onclick = () => {
+    setScreen('menu');
+    show('quick');
+  };
   $('toDev').onclick = () => startDev(cars[carIdx]!.id);
   $('toTracks').onclick = openTracks;
   $('toMenu').onclick = () => {
@@ -1807,12 +2026,14 @@ function boot(): void {
     lessonMode ? startLesson() : startGame(lastVenue, lastCustom, lastRandom);
   $('quit').onclick = () => {
     paused = false;
+    // an online tournament race left is the room's to score, not this device's
+    if (online.room) tourRun = null;
     if (online.room) {
       online.leave();
       document.body.classList.remove('online');
     }
-    // walking out of a career race is a last place, not a free retry
-    if (careerRace) finish(true);
+    // walking out of a career or tournament race is a last place, not a free retry
+    if (careerRace || tourRun) finish(true);
     else if (editing) startEditor(editing);
     else setScreen('menu');
   };
@@ -1928,8 +2149,7 @@ function boot(): void {
     openOnline(savedRoom()!);
   if (params.has('career')) {
     const race = params.get('career');
-    if (race === 'easy' || race === 'medium' || race === 'hard' || race === 'final')
-      startCareerRace(race);
+    if (race === 'final') startCareerRace();
     else if (race === 'cup' && loadCareer().cup) startCupRound();
     else openCareer();
   }
@@ -1943,6 +2163,10 @@ function boot(): void {
       finish,
       get career() {
         return loadCareer();
+      },
+      /** The tournament in hand: the online room's, or the one from the RACE screen. */
+      get tour() {
+        return online.room?.tour ?? tour;
       },
       setCareer(k: Career) {
         saveCareer(k);

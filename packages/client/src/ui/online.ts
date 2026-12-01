@@ -1,8 +1,9 @@
-import type { CarManifest, TrackFile, VenueManifest } from '@demodogs/shared';
+import type { CarManifest, Tour, TourKit, TrackFile, VenueManifest } from '@demodogs/shared';
 import { SEED_COUNT, randomTrack, trackProblems, type Content } from '@demodogs/sim';
 import { installDeterministicMath, contentHash } from '../net/det-math';
 import type { NetRace } from '../net/lockstep';
 import { OnlineRoom, RANDOM_TRACK, savedRoom, type RaceStart } from '../net/room';
+import { TOUR_RACES, newTour, tourOver, withKit } from '../game/tour';
 import { SignalClient } from '../net/signal';
 import { modChips, modLine } from './mod-chips';
 
@@ -13,6 +14,10 @@ export interface OnlineHooks {
   back(): void;
   /** Show the online screen again (the race ended, or the room closed mid-race). */
   show(): void;
+  /** Open the pit of the room's tournament, to upgrade the car between its races. */
+  pit?(): void;
+  /** The room changed under whatever is on screen (a tournament's table, a guest's kit). */
+  changed?(): void;
 }
 
 const NAME = 'dd-online-name';
@@ -198,7 +203,16 @@ export class OnlineScreen {
 
   private roomHooks() {
     return {
-      change: () => this.render(),
+      change: () => {
+        this.render();
+        this.hooks.changed?.();
+      },
+      kit: (tour: Tour, seat: number, kit: TourKit) => {
+        const d = tour.drivers.find((x) => x.seat === seat);
+        const next = d && withKit(this.content, d, kit);
+        if (!next || typeof next === 'string') return null;
+        return { ...tour, drivers: tour.drivers.map((x) => (x === d ? next : x)) };
+      },
       start: (s: RaceStart, race: NetRace) => {
         installDeterministicMath();
         this.hooks.race(s, race);
@@ -282,6 +296,45 @@ export class OnlineScreen {
     if (s === 'offline') return 'The lobby server can’t be reached right now.';
     if (s === 'outdated') return 'This game is older than the lobby server: reload the page.';
     return '';
+  }
+
+  /**
+   * Host: single races, or a tournament of a few with upgrades between them. Turning it on makes
+   * the tournament for the seats as they are; it cannot be changed half way, only ended.
+   */
+  private tourRow(
+    room: OnlineRoom,
+    h: <K extends keyof HTMLElementTagNameMap>(
+      tag: K,
+      props?: Record<string, unknown>,
+      ...kids: (Node | string)[]
+    ) => HTMLElementTagNameMap[K],
+    btn: (text: string, onclick: () => void, cls?: string) => HTMLButtonElement,
+  ): HTMLElement {
+    const row = h('div', { className: 'tabs tourPick' }, h('b', { textContent: 'TOURNAMENT' }));
+    const t = room.tour && !tourOver(room.tour) ? room.tour : null;
+    if (t && t.round > 0) {
+      row.append(btn(`RACE ${t.round + 1} OF ${t.races}`, () => {}, 'on'));
+      row.append(btn('END IT', () => room.setTour(null)));
+      return row;
+    }
+    row.append(btn('OFF', () => room.setTour(null), t ? '' : 'on'));
+    for (const n of TOUR_RACES)
+      row.append(
+        btn(
+          `${n} RACES`,
+          () =>
+            room.setTour(
+              newTour(this.content, {
+                races: n,
+                seed: Math.floor(Math.random() * 2 ** 31),
+                humans: room.seats.map((s) => ({ name: s.name, paint: s.paint, car: s.car })),
+              }),
+            ),
+          t?.races === n ? 'on' : '',
+        ),
+      );
+    return row;
   }
 
   render(): void {
@@ -480,14 +533,17 @@ export class OnlineScreen {
         // START first: on a phone on its side the track and the chips are a scroll away
         el.append(
           btn(
-            room.seats.length > 1
-              ? `START RACE · ${room.seats.length} DRIVERS`
-              : 'START (ON YOUR OWN)',
+            room.tour && !tourOver(room.tour)
+              ? `START RACE ${room.tour.round + 1} OF ${room.tour.races}`
+              : room.seats.length > 1
+                ? `START RACE · ${room.seats.length} DRIVERS`
+                : 'START (ON YOUR OWN)',
             () => room.begin(),
             'go',
           ),
           sel,
           modChips(this.content, room.mods, (m) => room.setMods(m)),
+          this.tourRow(room, h, btn),
         );
       } else {
         el.append(
@@ -508,6 +564,15 @@ export class OnlineScreen {
             }),
           );
       }
+      if (room.role === 'guest' && room.tour && !tourOver(room.tour))
+        el.append(
+          h('p', {
+            className: 'tag',
+            textContent: `TOURNAMENT · RACE ${room.tour.round + 1} OF ${room.tour.races} · UPGRADE YOUR CAR IN THE PIT`,
+          }),
+        );
+      if (room.tour && !tourOver(room.tour))
+        el.append(btn('PIT STOP · UPGRADES', () => this.hooks.pit?.(), 'pitBtn'));
       if (room.role === 'guest' && room.linked) {
         this.linkLine = h('p', { className: 'tag', textContent: linkWords(room.ping, room.path) });
         el.append(this.linkLine);
