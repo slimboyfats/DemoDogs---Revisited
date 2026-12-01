@@ -17,6 +17,7 @@ import { SHINE_FLAKE, SHINE_PANE } from '@demodogs/shared';
 import { sliceX, sliceY, type Strip } from '../stack';
 import { settle } from '../strips';
 import { AZS, ELS, bakeAux } from './aux';
+import { BANDS_GLSL } from './glass-bands';
 
 const VS = `#version 300 es
 layout(location = 0) in vec4 a_pos;   // device x, y of the slice's middle, its height (for depth), turn
@@ -59,7 +60,7 @@ uniform highp sampler2D u_aux;
 uniform vec3 u_view3;    // towards the eye
 uniform vec3 u_key;      // towards the stand's key light
 uniform float u_on;      // 0: the colours as they are (the shine turned off)
-out vec4 o;
+out vec4 o;${BANDS_GLSL}
 float bayer(ivec2 p) {
   int i = (p.y & 3) * 4 + (p.x & 3);
   int t[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
@@ -124,6 +125,7 @@ void main() {
       g += vec3(0.35) * smoothstep(0.55, 0.95, r.z) * (1.0 - smoothstep(0.0, 0.6, abs(r.y + 0.2)));
       rgb = mix(rgb * 0.8, g, 0.42 + 0.15 * edge);
       rgb += vec3(1.0) * pow(key, 40.0) * 0.25;
+      rgb = mix(rgb, vec3(0.92, 0.96, 1.0), glassBands(v_world.xy, v_world.z, vec2(u_view3.z, u_view3.y)) * 0.7);
     } else if (flake) {
       // metallic paint: what is round it in the paint's own colour, a clear coat over that, and
       // flakes that each catch the light at their own angle as the car turns
