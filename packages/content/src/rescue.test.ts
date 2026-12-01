@@ -61,6 +61,58 @@ describe('back on the road', () => {
     expect(Math.hypot(c.x - T.x[left]!, c.y - T.y[left]!)).toBeLessThan(w.road);
   });
 
+  it('beside an earlier part of the road it still goes back to the latest it drove, not the nearest', () => {
+    const w = bench();
+    const T = w.track!;
+    const c = w.player;
+    idle(w, 5);
+    // it drove the road as far as `last`, then wandered off beside road it drove long before
+    const last = (c.idx + 240) % T.n;
+    const k = (c.idx + 40) % T.n;
+    put(c, ...beside(w, k, w.road / 2 + 100), T.a[k]!, 0);
+    c.idx = k;
+    c.onIdx = last;
+    expect(idle(w, WAIT + 10)).toBe(1);
+    expect(Math.abs(c.idx - last)).toBeLessThan(6);
+    expect(Math.hypot(c.x - T.x[last]!, c.y - T.y[last]!)).toBeLessThan(w.road);
+  });
+
+  it('a wreck is towed back to the main road where it last drove, not to where it died off it', () => {
+    const w = startRace(makeWorld());
+    const T = w.track!;
+    const c = w.cars.find((o) => !o.isPlayer)!;
+    for (let i = 0; i < 30; i++) w.step(NO_CONTROLS);
+    // it left the road at `left` and was wrecked out on the grass beside road far further on
+    const left = (c.idx + 60) % T.n;
+    const k = (left + 150) % T.n;
+    put(c, ...beside(w, k, w.road / 2 + 120), T.a[k]!, 0);
+    c.idx = k;
+    c.onIdx = left;
+    c.onLap = c.lap;
+    for (let i = 0; i < 8 && !c.wrecked; i++) explode(w, c.x, c.y, 2, null);
+    expect(c.wrecked).toBe(true);
+    for (let i = 0; i < 60 * (w.mode.respawnSeconds! + 0.2); i++) w.step(NO_CONTROLS);
+    expect(c.wrecked).toBe(false);
+    const d = (left - c.idx + T.n) % T.n;
+    expect(d).toBeLessThan(8);
+    expect(Math.hypot(c.x - T.x[left]!, c.y - T.y[left]!)).toBeLessThan(w.road);
+  });
+
+  it('a wreck towed back across the line is on the lap before it, so it gets no lap for nothing', () => {
+    const w = startRace(makeWorld());
+    // (the player's car: nobody drives it on afterwards)
+    const c = w.player;
+    for (let i = 0; i < 30; i++) w.step(NO_CONTROLS);
+    const lap = c.lap + 1;
+    c.onIdx = 0;
+    c.onLap = lap;
+    for (let i = 0; i < 8 && !c.wrecked; i++) explode(w, c.x, c.y, 2, null);
+    for (let i = 0; i < 60 * (w.mode.respawnSeconds! + 0.2); i++) w.step(NO_CONTROLS);
+    expect(c.wrecked).toBe(false);
+    expect(c.idx).toBeGreaterThan(w.track!.n - 8);
+    expect(c.lap).toBe(lap - 1);
+  });
+
   it('driving back onto the road stops the count, and the verge is not off the course', () => {
     const w = bench();
     const T = w.track!;

@@ -49,26 +49,30 @@ export function rescueIn(w: World, c: Car): number {
  * In a race a car that leaves the course has a while to find its own way back: over the grass,
  * along a path laid off the road (which is part of the course), or, below raised road (whose sides are walls), up a ramp at its end or a way up its side.
  * After a while off the course (`tuning.rescueGrace`) a count starts, shown to the player, and at its end the car
- * is put back on the nearest road it has already driven: never further on than where it left,
- * so there is nothing to gain by it.
+ * is put back on the main road where it last drove (`Car.onIdx`, `Car.onLap`), as every other way
+ * back is (a wreck towed, a car gone under, one fallen short of a jump): never a path or the
+ * grass, never further on than it has driven, so there is nothing to gain by it.
  */
 export function updateRescue(w: World, c: Car): void {
   const T = w.track;
-  const { rescueGrace, rescueCount, verge } = w.tuning;
-  if (
-    !T ||
-    rescueCount <= 0 ||
-    w.kind !== 'race' ||
-    c.wrecked ||
-    c.finished ||
-    w.phase !== 'race'
-  ) {
+  const { rescueCount, verge } = w.tuning;
+  if (!T || w.kind !== 'race' || c.wrecked || c.finished || w.phase !== 'race') {
     c.downT = c.plunge = 0;
     c.drown = 0;
     return;
   }
   const i = c.idx;
   const R = w.relief;
+  const top = R?.plat ? R.platAt(T.x[i]!, T.y[i]!) : 0;
+  const below = top >= HIGH && top - R!.platAt(c.x, c.y) > HIGH * 0.75;
+  const near = Math.hypot(c.x - T.x[i]!, c.y - T.y[i]!) <= w.road / 2 + verge;
+  const path = pathAt(w, c.x, c.y);
+  if (rescueCount <= 0) {
+    c.downT = c.plunge = 0;
+    c.drown = 0;
+    if (near && !below && !path) mark(c, i);
+    return;
+  }
   // short of a jump, down in the pool under it: it lies there a moment and is put back where it
   // left the road, so a jump missed costs all of the way that led to it
   if (c.plunge > 0 || (w.pits.length && c.z - c.deck < 1.5 && inPit(w, c.x, c.y))) {
@@ -78,35 +82,35 @@ export function updateRescue(w: World, c: Car): void {
     c.vy *= 0.8;
     c.spin *= 0.8;
     if (c.plunge < PLUNGE_TIME) return;
-    c.lap = c.onLap;
-    putBack(w, c, c.onIdx);
+    backOnRoad(w, c);
     return;
   }
   if (drowning(w, c)) return;
-  const top = R?.plat ? R.platAt(T.x[i]!, T.y[i]!) : 0;
-  const below = top >= HIGH && top - R!.platAt(c.x, c.y) > HIGH * 0.75;
   // (a way up the side is the way back: on one it is not off the course)
-  const off =
-    !R?.slipAt(c.x, c.y) &&
-    !pathAt(w, c.x, c.y) &&
-    (below || Math.hypot(c.x - T.x[i]!, c.y - T.y[i]!) > w.road / 2 + verge);
+  const off = !R?.slipAt(c.x, c.y) && !path && (below || !near);
   if (!off) {
     c.downT = 0;
     // (a path or a way up is part of the course, but the last road it was on is the road itself)
-    if (!below && Math.hypot(c.x - T.x[i]!, c.y - T.y[i]!) <= w.road / 2 + verge) {
-      c.onIdx = i;
-      c.onLap = c.lap;
-    }
+    if (!below && near && !path) mark(c, i);
     return;
   }
   // (in the air it is not yet waiting)
   if (c.z > 2) return;
   c.downT += DT;
-  if (c.downT < rescueGrace + rescueCount) return;
-  // the road beside it, unless that is further on than it has driven: then where it left
-  const ahead = (c.lap - c.onLap) * T.n + i - c.onIdx > 2;
-  if (ahead) c.lap = c.onLap;
-  putBack(w, c, ahead ? c.onIdx : i);
+  if (c.downT < w.tuning.rescueGrace + rescueCount) return;
+  backOnRoad(w, c);
+}
+
+/** Note road sample `i` as the last of the main road `c` has driven. */
+function mark(c: Car, i: number): void {
+  c.onIdx = i;
+  c.onLap = c.lap;
+}
+
+/** Put `c` back on the main road where it last drove, on the lap it was on there. */
+function backOnRoad(w: World, c: Car): void {
+  c.lap = c.onLap;
+  putBack(w, c, c.onIdx);
 }
 
 /** Put `c` on the road at sample `i`, rolling, clear of the others and safe for a moment. */
@@ -167,9 +171,6 @@ function drowning(w: World, c: Car): boolean {
   c.vy *= 0.92;
   c.spin *= 0.9;
   c.invuln = Math.max(c.invuln, 2 * DT);
-  if (c.drown >= SINK_TIME) {
-    c.lap = c.onLap;
-    putBack(w, c, c.onIdx);
-  }
+  if (c.drown >= SINK_TIME) backOnRoad(w, c);
   return true;
 }

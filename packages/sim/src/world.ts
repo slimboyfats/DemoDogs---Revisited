@@ -430,7 +430,12 @@ export class World {
     }
     if (mode.kind === 'race' && this.track) {
       const order = [...rivals.slice(0, 3), player, ...others, ...rivals.slice(3)];
-      order.forEach((c, k) => this.placeOnTrack(c, this.gridSlot(k), k % 2 ? 1 : -1));
+      order.forEach((c, k) => {
+        this.placeOnTrack(c, this.gridSlot(k), k % 2 ? 1 : -1);
+        // (the grid is the first of the road it has driven)
+        c.onIdx = c.idx;
+        c.onLap = c.lap;
+      });
       this.cars.push(...order);
       // (a row of crates every fifth of a lap or so: with a full field there is one for most)
       for (let q = 1; q <= 5; q++) {

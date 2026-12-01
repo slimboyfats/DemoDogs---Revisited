@@ -156,7 +156,10 @@ export interface Car {
   sway: number;
   wrecked: boolean;
   wreckT: number;
-  /** How long the car has been off the course in a race (s), and the last road it was on: sample and lap. */
+  /**
+   * How long the car has been off the course in a race (s), and the last of the main road it was
+   * on (sample and lap; never a path, the grass or below raised road), where every way back puts it.
+   */
   downT: number;
   onIdx: number;
   onLap: number;
