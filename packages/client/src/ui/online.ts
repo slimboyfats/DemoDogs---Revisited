@@ -351,6 +351,21 @@ export class OnlineScreen {
    * Host: single races, or a tournament of a few with upgrades between them. Turning it on makes
    * the tournament for the seats as they are; it cannot be changed half way, only ended.
    */
+  /** In the pit between tournament races: this driver's OK, which the next race waits for. */
+  private readyBtn(
+    room: OnlineRoom,
+    btn: (text: string, onclick: () => void, cls?: string) => HTMLButtonElement,
+  ): HTMLButtonElement {
+    const on = room.ready.has(room.you);
+    const n = room.seats.filter((s, i) => s.connected && room.ready.has(i)).length;
+    const of = room.seats.filter((s) => s.connected).length;
+    return btn(
+      on ? `READY ✓ · ${n} OF ${of} · TAP TO WAIT` : `OK · READY · ${n} OF ${of}`,
+      () => room.setReady(!on),
+      'go readyBtn',
+    );
+  }
+
   private tourRow(
     room: OnlineRoom,
     h: <K extends keyof HTMLElementTagNameMap>(
@@ -543,15 +558,17 @@ export class OnlineScreen {
         }
         // START first: on a phone on its side the track and the chips are a scroll away
         el.append(
-          btn(
-            room.tour && !tourOver(room.tour)
-              ? `START RACE ${room.tour.round + 1} OF ${room.tour.races}`
-              : room.seats.length > 1
-                ? `START RACE · ${room.seats.length} DRIVERS`
-                : 'START (ON YOUR OWN)',
-            () => room.begin(),
-            'go',
-          ),
+          room.pitEnds
+            ? this.readyBtn(room, btn)
+            : btn(
+                room.tour && !tourOver(room.tour)
+                  ? `START RACE ${room.tour.round + 1} OF ${room.tour.races}`
+                  : room.seats.length > 1
+                    ? `START RACE · ${room.seats.length} DRIVERS`
+                    : 'START (ON YOUR OWN)',
+                () => room.begin(),
+                'go',
+              ),
           sel,
           modChips(this.content, room.mods, (m) => room.setMods(m)),
           this.tourRow(room, h, btn),
@@ -582,6 +599,7 @@ export class OnlineScreen {
             textContent: `TOURNAMENT · RACE ${room.tour.round + 1} OF ${room.tour.races} · ${room.tour.round > 0 ? 'UPGRADE YOUR CAR IN THE PIT' : 'EVERYONE STARTS STOCK WITH NO CASH'}`,
           }),
         );
+      if (room.role === 'guest' && room.pitEnds) el.append(this.readyBtn(room, btn));
       if (room.tour && room.tour.round > 0 && !tourOver(room.tour))
         el.append(btn('PIT STOP · UPGRADES', () => this.hooks.pit?.(), 'pitBtn'));
       if (room.role === 'guest' && room.linked) {

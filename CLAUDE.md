@@ -192,7 +192,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   TOURNAMENT and an online room's TOURNAMENT switch run a few races with points and pay for every place, and the pit
   (`ui/pit.ts`, the same screen offline and online) sells levels and add-ons that last until it ends. It is client
   rules over the sim's `Setup` (`kitSetup`), so no sim change; online the host checks each guest's kit (`withKit`)
-  and sends the whole table with the start, and every screen builds the field from it (`tourEntrants`). The career
+  and sends the whole table with the start, and every screen builds the field from it (`tourEntrants`). Between online races every driver says OK in the pit (`setReady`, the `ready` message) and the host starts the next race when all are, or when the pit's clock (`PIT_MS`, a minute) runs out; a pit draws again only for what it shows, never for another driver's buy. The career
   is a path of the tournaments in game/cups.ts, a top three opening the next, then the Top Dog.
 - **Cash is the career's.** A world built `cashless` (every race but a career one: quick, online, the range) rolls
   no cash out of a crate and pays none; the client asks for a `purse` only where money is spent.

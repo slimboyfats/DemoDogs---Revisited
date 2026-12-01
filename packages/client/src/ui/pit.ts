@@ -39,6 +39,10 @@ export interface PitView {
   /** A line under it: who is waiting for whom. */
   wait?: string;
   back: string;
+  /** Online: this driver has said they are ready (the yellow button then takes it back). */
+  ready?: boolean;
+  /** Online: the line under the way on, read again every frame (the pit's clock, who is ready). */
+  clock?: () => string;
 }
 
 const ORD = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH', '10TH'];
@@ -55,6 +59,8 @@ export class PitScreen {
   private note = '';
   private undo: (TourPart | string)[] = [];
   private view!: PitView;
+  private shown = '';
+  private clockEl: HTMLElement | null = null;
   private readonly cv = el('canvas', 'careerCar');
   private readonly garage: Garage;
 
@@ -75,15 +81,51 @@ export class PitScreen {
     this.show(v);
   }
 
-  /** The same visit with the tournament changed under it (online: the host's word). */
+  /**
+   * The same visit with the tournament changed under it (online: the host's word). This driver's
+   * own car stays as bought here, since the host's word on it can be a buy or two behind, and
+   * nothing is drawn again unless something this screen shows has changed: another driver
+   * buying is none of it.
+   */
   show(v: PitView): void {
+    const mine = this.view && v.seat === this.view.seat && v.tour.round === this.view.tour.round;
+    const me = mine ? this.me : undefined;
+    if (me)
+      v = {
+        ...v,
+        tour: { ...v.tour, drivers: v.tour.drivers.map((d) => (d.seat === v.seat ? me : d)) },
+      };
     this.view = v;
-    this.render();
+    if (this.seen() !== this.shown) this.render();
+  }
+
+  /** All that this screen shows, so a change elsewhere draws nothing. */
+  private seen(): string {
+    const v = this.view;
+    return JSON.stringify([
+      v.seat,
+      v.go,
+      v.wait,
+      v.back,
+      v.ready,
+      v.tour.round,
+      v.tour.races,
+      nextVenue(v.tour),
+      v.tour.drivers.map((d) =>
+        d.seat === v.seat ? d : [d.seat, d.name, d.paint, d.points, d.place],
+      ),
+      this.tab,
+      this.note,
+      this.undo.length,
+    ]);
   }
 
   draw(dt: number): void {
     const car = this.me && this.content.car.get(this.me.car);
     if (car) this.garage.draw(car, dt);
+    const line = this.view?.clock?.();
+    if (this.clockEl && line !== undefined && this.clockEl.textContent !== line)
+      this.clockEl.textContent = line;
   }
 
   private get me(): TourDriver | undefined {
@@ -223,20 +265,29 @@ export class PitScreen {
       b.onclick = () => {
         this.tab = id;
         this.note = '';
+        this.root.querySelector('.list')?.scrollTo(0, 0);
         this.render();
       };
       tabs.append(b);
     }
     const next = `RACE ${t.round + 1} OF ${t.races}`;
     const where = venue ? (C.venue.get(venue)?.meta.name.toUpperCase() ?? '') : '';
+    this.clockEl = v.clock ? el('small', 'clock', v.clock()) : null;
     const go = v.go
-      ? this.item(v.go, where ? `${next} · ${where}` : next, '›', () => this.hooks.go(), 'final go')
+      ? this.item(
+          v.go,
+          where ? `${next} · ${where}` : next,
+          v.ready ? '✓' : '›',
+          () => this.hooks.go(),
+          `final go${v.ready ? ' ready' : ''}`,
+        )
       : el(
           'p',
           'banner wait',
           v.wait ?? 'WAITING FOR THE HOST TO START',
           el('small', '', `${next}${where ? ` · ${where}` : ''}`),
         );
+    const scroll = this.root.querySelector('.list')?.scrollTop ?? 0;
     const undo = el('button', 'small undo', 'UNDO');
     undo.onclick = () => this.back1();
     undo.disabled = this.undo.length === 0;
@@ -274,6 +325,7 @@ export class PitScreen {
           'div',
           'events',
           go,
+          this.clockEl,
           tabs,
           el(
             'div',
@@ -285,5 +337,8 @@ export class PitScreen {
         ),
       ),
     );
+    // a buy draws the list again: keep it where the thumb left it
+    if (scroll) this.root.querySelector('.list')!.scrollTop = scroll;
+    this.shown = this.seen();
   }
 }
