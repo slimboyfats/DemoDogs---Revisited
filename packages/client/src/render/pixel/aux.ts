@@ -12,7 +12,8 @@
  * Byte 0: 0 for "not known" (lit flat), else 1 + azimuth * ELS + elevation: the azimuth in `AZS`
  * steps round the strip's own axes, the elevation in `ELS` steps from a wall (0) to a flat top.
  * Byte 1: bit 7 set when nothing of the strip is above the texel; bits 0 to 2 how much it glows;
- * bits 3 and 4 how it shines (0 dull, 1 painted, 2 metal, 3 polished).
+ * bits 3 and 4 how it shines (0 dull, 1 painted, 2 metal, 3 polished); bit 5 set for a pane of glass
+ * and bit 6 for metallic paint (`SHINE_PANE`, `SHINE_FLAKE` in shared/looks.ts, shifted up three).
  */
 
 /** Steps of azimuth and of elevation a facing is kept in. */
@@ -157,7 +158,7 @@ export class AuxBake {
           }
           let b1 = top[y * cw + x] === z ? SKY : 0;
           if (glow) b1 |= Math.min(GLOW_MAX, glow[j]!);
-          if (gloss) b1 |= (gloss[j]! & 3) << 3;
+          if (gloss) b1 |= (gloss[j]! & 15) << 3;
           out[j * 2 + 1] = b1;
           // only the surface is ever seen; what is inside stays "not known" until a dent bares it
           if (occ[i + layer] && occ[i + 1] && occ[i - 1] && occ[i + sx] && occ[i - sx]) continue;
