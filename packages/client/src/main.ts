@@ -109,6 +109,7 @@ import { LevelBuilder } from './ui/builder/builder';
 import { TracksScreen } from './ui/tracks-screen';
 import { modChips, modLine, parseMods, resolveMods } from './ui/mod-chips';
 import { morph, settle as settleMove, wayBetween } from './ui/transitions';
+import { gauges, type StandView } from './ui/stand';
 
 /**
  * The app: menu with the garage turntable, the game loop, pause and results. URL hooks for testing:
@@ -268,7 +269,7 @@ function loadCareer(): Career {
   career = parseCareer(content, saved) ?? newCareer(content, Math.floor(Math.random() * 2 ** 31));
   return career;
 }
-const careerScreen = new CareerScreen($('careerPanel'), content, art, {
+const careerScreen = new CareerScreen($('careerPanel'), content, {
   heard: (what, car) => {
     const c = car ? content.car.get(car) : null;
     if (what === 'rev') {
@@ -282,6 +283,9 @@ const careerScreen = new CareerScreen($('careerPanel'), content, art, {
   reset: () => {
     saveCareer(newCareer(content, Math.floor(Math.random() * 2 ** 31)));
     openCareer();
+  },
+  stand: () => {
+    if (painted === 'career') showCar();
   },
 });
 function openCareer(): void {
@@ -311,8 +315,11 @@ try {
 } catch {
   tour = null;
 }
-const pit = new PitScreen($('pitPanel'), content, art, {
+const pit = new PitScreen($('pitPanel'), content, {
   heard: (what) => sound.jingle(what),
+  stand: () => {
+    if (painted === 'pit') showCar();
+  },
   kit: (kit) => {
     if (online.room) return online.room.setKit(kit);
     if (tour)
@@ -700,20 +707,29 @@ const online = new OnlineScreen(
 );
 $('onlineMe').append(online.nameField);
 /**
- * The car on its stand is one thing, home's: the online room borrows it (car, arrows, name and
- * numbers on the left, the room beside it), so a car is picked the same way in both.
+ * The car on its stand is one thing, home's: every menu about a car borrows it (car, arrows, name
+ * and numbers on the left, the screen's own card beside it; `data-stand` in index.html marks where),
+ * so every one of them looks like home, and the stand glides from one to the next.
  */
-function placeStage(s: typeof screen): void {
+const STANDS = ['menu', 'quick', 'seed', 'tourSetup', 'online', 'career', 'pit'];
+function placeStage(s: string | null): void {
   const stage = document.querySelector('.stage');
-  if (!stage) return;
-  if (s === 'online') {
-    const me = $('onlineMe');
-    if (stage.parentElement !== me) me.prepend(stage);
-  } else if (s === 'menu') {
+  if (!stage || s === null || !STANDS.includes(s)) return;
+  if (s === 'menu') {
     const home = document.querySelector('#menu .home');
     if (home && stage.parentElement !== home)
       home.insertBefore(stage, home.querySelector('.homeNav'));
+  } else {
+    const spot = document.querySelector(`#${s} [data-stand]`);
+    if (spot && stage.parentElement !== spot) spot.prepend(stage);
   }
+  showCar();
+}
+/** What the stand shows on the screen up now: the career's and the pit's say, elsewhere the car picked. */
+function standView(): StandView {
+  if (painted === 'career') return careerScreen.stand();
+  if (painted === 'pit') return pit.stand();
+  return { car: cars[carIdx]!.id, turn: true };
 }
 function openOnline(join?: string): void {
   setScreen('online');
@@ -1012,7 +1028,7 @@ showSpeedo();
 /** Put the screen asked for last on the page: a move that is still to happen shows the newest. */
 function paint(): void {
   painted = wanted;
-  placeStage(screen);
+  placeStage(wanted);
   document.body.dataset.screen = screen;
   // a track being driven from the track creator shows the way straight back to it
   document.body.classList.toggle('testdrive', editing !== null);
@@ -1030,8 +1046,8 @@ function show(id: string | null): void {
     paint();
     return;
   }
-  // the car stand is in both home and the online room: it glides from one place to the other
-  const stand = (from === 'menu' && id === 'online') || (from === 'online' && id === 'menu');
+  // the car stand is on home and every screen about a car: it glides from one place to the next
+  const stand = STANDS.includes(from) && STANDS.includes(id);
   morph(paint, wayBetween(from, id), stand ? ['vt-stage'] : []);
 }
 
@@ -1550,23 +1566,31 @@ function togglePause(): void {
   }
 }
 
+/** The car last put on the stand, so the stand plays its swap only for another car. */
+let onStand = '';
+/** Fill the stand from what the screen up now says it shows (`standView`). */
 function showCar(): void {
-  const c = cars[carIdx]!;
-  $('carName').textContent = c.meta.name.toUpperCase();
-  // (the stand notices: the car comes in from the side and its name lands)
+  const v = standView();
+  const c = content.car.get(v.car) ?? cars[carIdx]!;
   const stage = document.querySelector('.stage');
   if (stage) {
-    stage.classList.remove('swap');
-    void (stage as HTMLElement).offsetWidth;
-    stage.classList.add('swap');
+    stage.classList.toggle('fixed', !v.turn);
+    // (the stand notices: the car comes in from the side and its name lands)
+    if (c.id !== onStand) {
+      stage.classList.remove('swap');
+      void (stage as HTMLElement).offsetWidth;
+      stage.classList.add('swap');
+    }
   }
+  onStand = c.id;
+  $('carName').textContent = c.meta.name.toUpperCase();
   $('carBlurb').textContent = c.meta.description;
-  const stat = (v: number, lo: number, hi: number) =>
-    `${Math.round(Math.min(1, Math.max(0.1, (v - lo) / (hi - lo))) * 100)}%`;
-  $('stSpeed').style.width = stat(c.stats.speed, 0.85, 1.1);
-  $('stAccel').style.width = stat(c.stats.accel, 0.75, 1.2);
-  $('stGrip').style.width = stat(c.stats.grip, 0.85, 1.18);
-  $('stArmor').style.width = stat(c.stats.armor * c.stats.mass, 0.6, 1.8);
+  const g = gauges(c.stats, v.tune);
+  $('stSpeed').style.width = `${g.speed}%`;
+  $('stAccel').style.width = `${g.accel}%`;
+  $('stGrip').style.width = `${g.grip}%`;
+  $('stArmor').style.width = `${g.armor}%`;
+  $('carMore').replaceChildren(...(v.more ?? []));
 }
 
 function buildMenu(): void {
@@ -1929,9 +1953,11 @@ function frame(t: number): void {
       if (perf.seconds !== before) setRecLabel();
     }
     // (a stand is drawn once its screen is on the page: a move puts it there a frame after it is asked for)
-  } else if (painted === 'menu' || painted === 'online') garage.draw(cars[carIdx]!, dt);
-  else if (painted === 'career') careerScreen.draw(dt);
-  else if (painted === 'pit') pit.draw(dt);
+  } else if (painted !== null && STANDS.includes(painted)) {
+    const car = content.car.get(standView().car);
+    if (car) garage.draw(car, dt);
+    if (painted === 'pit') pit.draw();
+  }
 }
 
 function boot(): void {
@@ -1976,13 +2002,16 @@ function boot(): void {
     sound.rev(engineNote(c.stats, c.engine));
   };
   for (const id of ['prevCar', 'nextCar']) $(id).dataset.snd = '';
+  // (the career's arrows look through the dealer's cars instead)
   $('prevCar').onclick = () => {
+    if (painted === 'career') return careerScreen.browse(-1);
     carIdx = (carIdx + cars.length - 1) % cars.length;
     showCar();
     revCar();
     if (screen === 'online') online.setCar(cars[carIdx]!.id);
   };
   $('nextCar').onclick = () => {
+    if (painted === 'career') return careerScreen.browse(1);
     carIdx = (carIdx + 1) % cars.length;
     showCar();
     revCar();
