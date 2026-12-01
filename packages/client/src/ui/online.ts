@@ -60,6 +60,11 @@ export class OnlineScreen {
   private notice: { text: string; good: boolean; until: number } | null = null;
   private pings: { seat: number; el: HTMLElement }[] = [];
   private linkLine: HTMLElement | null = null;
+  /**
+   * The driver's name, built once: the screen puts it beside the car on the stand (the same stand
+   * as home), so the room's side can be built again without it losing its place while typed in.
+   */
+  readonly nameField: HTMLElement;
 
   constructor(
     private readonly el: HTMLElement,
@@ -83,6 +88,7 @@ export class OnlineScreen {
     }
     this.name = saved || `DOG${Math.floor(Math.random() * 900 + 100)}`;
     this.carIdx = 0;
+    this.nameField = this.makeNameField();
     // the numbers on the seats move without the whole screen being built again
     setInterval(() => this.refresh(), 1000);
   }
@@ -144,6 +150,49 @@ export class OnlineScreen {
 
   get isHost(): boolean {
     return this.room?.role === 'host';
+  }
+
+  private makeNameField(): HTMLElement {
+    const box = document.createElement('label');
+    box.className = 'driver';
+    const tag = document.createElement('b');
+    tag.textContent = 'DRIVER';
+    const input = Object.assign(document.createElement('input'), {
+      value: this.name,
+      maxLength: 12,
+      ariaLabel: 'Your name',
+      autocomplete: 'off',
+      spellcheck: false,
+      enterKeyHint: 'done',
+    });
+    input.setAttribute('autocapitalize', 'characters');
+    input.onchange = () => {
+      this.name =
+        input.value
+          .toUpperCase()
+          .replace(/[^A-Z0-9 -]/g, '')
+          .trim()
+          .slice(0, 12) || this.name;
+      input.value = this.name;
+      try {
+        localStorage.setItem(NAME, this.name);
+      } catch {
+        // private mode
+      }
+      this.room?.pick(this.me());
+      this.render();
+    };
+    box.append(tag, input);
+    return box;
+  }
+
+  /** Another car on the stand: the room hears of it. */
+  setCar(car: string): void {
+    const i = this.cars.findIndex((c) => c.id === car);
+    if (i < 0 || i === this.carIdx) return;
+    this.carIdx = i;
+    this.room?.pick(this.me());
+    this.render();
   }
 
   open(car: string, join?: string): void {
@@ -361,44 +410,6 @@ export class OnlineScreen {
       h('button', { textContent: text, onclick, className: cls });
     el.append(h('h2', { textContent: 'ONLINE' }));
     const room = this.room;
-
-    // name and car
-    const nameIn = h('input', {
-      value: this.name,
-      maxLength: 12,
-      ariaLabel: 'Your name',
-      onchange: () => {
-        this.name =
-          nameIn.value
-            .toUpperCase()
-            .replace(/[^A-Z0-9 -]/g, '')
-            .trim()
-            .slice(0, 12) || this.name;
-        try {
-          localStorage.setItem(NAME, this.name);
-        } catch {
-          // private mode
-        }
-        room?.pick(this.me());
-        this.render();
-      },
-    });
-    const car = this.cars[this.carIdx]!;
-    const turn = (d: number) => () => {
-      this.carIdx = (this.carIdx + d + this.cars.length) % this.cars.length;
-      room?.pick(this.me());
-      this.render();
-    };
-    el.append(
-      h(
-        'div',
-        { className: 'onlineMe' },
-        nameIn,
-        btn('◀', turn(-1), 'arrow'),
-        h('b', { textContent: car.meta.name.toUpperCase() }),
-        btn('▶', turn(1), 'arrow'),
-      ),
-    );
 
     if (!room) {
       const codeIn = h('input', {

@@ -55,6 +55,7 @@
     "ghost": "pnpm build && node scripts/capture-ghost.mjs",
     "pack": "pnpm build && node scripts/capture-pack.mjs",
     "ui": "pnpm build && node scripts/capture-ui.mjs",
+    "lobby": "pnpm build && node scripts/capture-lobby.mjs",
     "feel": "pnpm build && node scripts/capture-feel.mjs",
     "hitboxes": "pnpm build && node scripts/capture-hitboxes.mjs",
     "play:lesson": "pnpm build && node scripts/play-lesson.mjs",

@@ -662,6 +662,23 @@ const online = new OnlineScreen(
   },
   () => trackStore.list(),
 );
+$('onlineMe').append(online.nameField);
+/**
+ * The car on its stand is one thing, home's: the online room borrows it (car, arrows, name and
+ * numbers on the left, the room beside it), so a car is picked the same way in both.
+ */
+function placeStage(s: typeof screen): void {
+  const stage = document.querySelector('.stage');
+  if (!stage) return;
+  if (s === 'online') {
+    const me = $('onlineMe');
+    if (stage.parentElement !== me) me.prepend(stage);
+  } else if (s === 'menu') {
+    const home = document.querySelector('#menu .home');
+    if (home && stage.parentElement !== home)
+      home.insertBefore(stage, home.querySelector('.homeNav'));
+  }
+}
 function openOnline(join?: string): void {
   setScreen('online');
   online.open(cars[carIdx]!.id, join);
@@ -979,6 +996,7 @@ function show(id: string | null): void {
 
 function setScreen(s: typeof screen): void {
   screen = s;
+  placeStage(s);
   document.body.dataset.screen = s;
   // a track being driven from the track creator shows the way straight back to it
   document.body.classList.toggle('testdrive', editing !== null);
@@ -1873,7 +1891,7 @@ function frame(t: number): void {
       );
       if (perf.seconds !== before) setRecLabel();
     }
-  } else if (screen === 'menu') garage.draw(cars[carIdx]!, dt);
+  } else if (screen === 'menu' || screen === 'online') garage.draw(cars[carIdx]!, dt);
   else if (screen === 'career') careerScreen.draw(dt);
   else if (screen === 'pit') pit.draw(dt);
 }
@@ -1924,11 +1942,13 @@ function boot(): void {
     carIdx = (carIdx + cars.length - 1) % cars.length;
     showCar();
     revCar();
+    if (screen === 'online') online.setCar(cars[carIdx]!.id);
   };
   $('nextCar').onclick = () => {
     carIdx = (carIdx + 1) % cars.length;
     showCar();
     revCar();
+    if (screen === 'online') online.setCar(cars[carIdx]!.id);
   };
   $('again').onclick = () => {
     if (online.room) {
