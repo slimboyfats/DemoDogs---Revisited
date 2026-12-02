@@ -4,6 +4,7 @@ import { MAX_CONES, MAX_LIGHTS } from './lighting';
 import type { ReliefLayer } from './relief-layer';
 import { depthRange, type StackView } from './stack-batch';
 import { GROUND_VS, SKY_GLSL } from './stack-shaders';
+import { bindTurn, TURN_GLSL } from '../turn';
 
 /**
  * Ground fog: a low white blanket that lies in the hollows, rolls with the wind and is pushed
@@ -461,20 +462,28 @@ uniform int u_lcount;
 uniform sampler2D u_map;
 uniform float u_hk;      // height for one row of the map's shift
 #endif
-out vec4 o;${SKY_GLSL}
+out vec4 o;${SKY_GLSL}${TURN_GLSL}
 void main() {
   // the ground that a thing u_z high shows over at this pixel, and how high that ground stands
   vec2 wp = v_uv * u_size;
   wp.y += u_z * u_rise;
   float gh = 0.0;
   float thin = 1.0;
+  // (a turned view: the sheet is found in the world, its depth along the view; it lies as if
+  // the ground were flat, so it is a touch out on raised ground)
+  float vy = wp.y;
+  bool turn = isTurned();
+  if (turn) wp = toWorld(wp);
 #ifdef RELIEF
+  if (!turn) {
   float shift = floor(texelFetch(u_map, ivec2(clamp(floor(wp), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
   wp.y += shift;
   gh = shift * u_hk;
   // it lies in the low ground and thins out up the banks: none on a hilltop or a raised road
   thin = 1.0 - smoothstep(u_low.x, u_low.y, gh);
   if (thin <= 0.0) discard;
+  vy = wp.y;
+  }
 #endif
   vec4 dye = texture(u_dye, wp / u_size);
   // the fog's own picture: two cloudy patterns sliding over each other on the wind, read where
@@ -510,7 +519,7 @@ void main() {
     c += l * u_lk;
   }
   o = vec4(shoulder(c) * a, a);
-  gl_FragDepth = clamp(1.0 - (wp.y * u_depth.x + (gh + u_z) * u_depth.y - u_depth.z) * u_depth.w, 0.0, 1.0);
+  gl_FragDepth = clamp(1.0 - (vy * u_depth.x + (gh + u_z) * u_depth.y - u_depth.z) * u_depth.w, 0.0, 1.0);
 }`;
 
 export interface FogLook {
@@ -595,6 +604,7 @@ export class FogPass {
     }
     const u = this.u;
     gl.useProgram(this.prog);
+    bindTurn(gl, this.prog);
     gl.uniform2f(u.u_view!, v.w, v.h);
     gl.uniform2f(u.u_origin!, v.ox, v.oy);
     gl.uniform1f(u.u_scale!, v.scale);

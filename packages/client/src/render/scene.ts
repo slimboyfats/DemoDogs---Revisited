@@ -66,6 +66,8 @@ export interface Camera {
   /** The shake: art pixels the picture is off by just now (game/feel.ts). */
   ox: number;
   oy: number;
+  /** The turning view's turn, radians (render/turn.ts); left out or 0, north is up. */
+  yaw?: number;
 }
 
 /**
@@ -91,6 +93,15 @@ export class Scene implements WorldRenderer {
   }
 
   sy(y: number, z = 0): number {
+    return this.R.sy(y, z);
+  }
+
+  /** (the canvas renderer never turns the view: render/turn.ts is the pixel engine's) */
+  px(x: number): number {
+    return this.R.sx(x);
+  }
+
+  py(_x: number, y: number, z = 0): number {
     return this.R.sy(y, z);
   }
 

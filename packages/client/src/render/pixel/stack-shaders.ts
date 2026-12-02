@@ -16,7 +16,8 @@ import { AZS, ELS } from './aux';
 import { CONE_REACH, MAX_CONES, MAX_LIGHTS } from './lighting';
 import { BLOCK_GLSL, BOUNCE_GLSL } from './light-block-glsl';
 import { FAR_DARK, FAR_SHADE } from '../relief-map';
-import { RELIEF_GLSL } from './relief-layer';
+import { MARCH_GLSL, RELIEF_GLSL } from './relief-layer';
+import { TURN_GLSL } from '../turn';
 import { SUN_GLSL } from './sun-glsl';
 import { TRACED_GLSL } from './traced-light';
 import { BANDS_GLSL, SHINE_GLSL } from './glass-bands';
@@ -54,7 +55,7 @@ uniform vec2 u_dir;      // depth along the view: y * dir.x + z * dir.y
 uniform vec2 u_drange;   // nearest depth, 1 / depth range
 uniform float u_mirror;  // 1: the stacks upside down under the ground line (wet ground)
 uniform float u_time;
-uniform vec3 u_grow;     // a race rising out of the ground: focus x, y and how far it has got; z < 0: off${RELIEF_GLSL}
+uniform vec3 u_grow;     // a race rising out of the ground: focus x, y and how far it has got; z < 0: off${RELIEF_GLSL}${TURN_GLSL}
 out vec2 v_tex;
 out vec3 v_world;
 out vec2 v_scr;
@@ -75,7 +76,7 @@ float shadeAt(vec2 p, float g) {
   float sunk = 0.0;
   for (int i = 0; i < 4; i++) {
     float d = 4.0 + float(i) * 12.0;
-    float dh = groundAt(p + vec2(0.0, d)) - g;
+    float dh = groundAt(p + worldWay(vec2(0.0, d))) - g;
     if (dh < 5.0) continue;
     sunk = max(sunk, min(1.0, (dh * rise + ${FAR_SHADE.toFixed(1)} - d) / ${FAR_SHADE.toFixed(1)}) * min(1.0, dh / 14.0));
   }
@@ -89,7 +90,10 @@ void main() {
   vec2 local = (cut - 0.5 * a_uv.zw) / a_res;
   float c = cos(a_rot), s = sin(a_rot);
   vec2 r = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
-  vec2 anchor = floor(u_origin + vec2(a_pos.x * u_scale, a_pos.y * u_scale * u_ys) + 0.5);
+  // (on screen: where it stands and the way it lies as the view is turned, see turn.ts)
+  vec2 at = toView(a_pos.xy);
+  vec2 rv = viewWay(r);
+  vec2 anchor = floor(u_origin + vec2(at.x * u_scale, at.y * u_scale * u_ys) + 0.5);
   // whatever it is stands on the ground, however high the ground is there
   float gz = groundAt(a_pos.xy);
   v_shade = shadeAt(a_pos.xy, gz);
@@ -117,11 +121,11 @@ void main() {
   }
   // a slice that lies sloped: each corner as much higher or lower as it is up or down the slope
   float tz = dot(r, a_tilt);
-  vec2 px = anchor + vec2(r.x * u_scale, r.y * u_scale * u_ys - up * tz * u_scale * u_dir.x);
+  vec2 px = anchor + vec2(rv.x * u_scale, rv.y * u_scale * u_ys - up * tz * u_scale * u_dir.x);
   v_world = vec3(a_pos.xy + r, zz + tz);
   // (where it is on the screen from the thing's middle, in art px: for the banded highlights)
-  v_scr = vec2(r.x, r.y * u_ys - up * (lift / u_scale + tz * u_dir.x));
-  float d = v_world.y * u_dir.x + (gz + up * v_world.z) * u_dir.y;
+  v_scr = vec2(rv.x, rv.y * u_ys - up * (lift / u_scale + tz * u_dir.x));
+  float d = (at.y + rv.y) * u_dir.x + (gz + up * v_world.z) * u_dir.y;
   // an outline copy sits a shade further off than the thing it outlines, so only its rim shows
   if (a_tint > 0.5) d -= 5.0;
   float far = clamp(1.0 - (d - u_drange.x) * u_drange.y, 0.0, 1.0);
@@ -248,7 +252,7 @@ uniform vec2 u_dir;      // cos and sin of the camera's pitch
 uniform sampler2D u_lc;  // the light map's colours: what stands where, seen from above
 uniform float u_time;
 uniform float u_shine;   // 1: glass and metallic paint shine (0 on the lowest quality)
-out vec4 o;${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}${BANDS_GLSL}${SHINE_GLSL}
+out vec4 o;${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}${BANDS_GLSL}${SHINE_GLSL}${TURN_GLSL}
 // What a mirror shows the way r goes when nothing stands there: the sky, pale low down and deep
 // overhead, and the sun's glare in it; going over smoothly to the ground for a ray thrown down.
 // Smooth on purpose: a stack's facing comes in coarse steps, so anything sharp here would jump
@@ -265,7 +269,7 @@ void main() {
     // the reflection in wet ground shows through a screen door, most where water stands: the
     // cells that are not let through are turned away before anything is read
     vec2 dev = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
-    vec2 wp = (dev - u_origin) / vec2(u_scale, u_scale * u_ys);
+    vec2 wp = toWorld((dev - u_origin) / vec2(u_scale, u_scale * u_ys));
     if (bayer(ivec2(floor(gl_FragCoord.xy * 0.5))) >= u_wet * (0.26 + 0.6 * puddle(wp))) discard;
   }
   vec4 c;
@@ -379,7 +383,8 @@ void main() {
   if (sh > 0.0) base += vec3(-0.02, 0.0, 0.04) * dot(u_sun, vec3(0.6)) * sh;
   // shine: metal and glass throw the sun back where they are turned half way between it and
   // the eye, in steps, so a car glints as it turns; polished things show the sky as well
-  vec3 view = vec3(0.0, u_dir.x, u_dir.y);
+  // (the eye looks from the bottom of the screen, wherever that lies in the world as it turns)
+  vec3 view = vec3(worldWay(vec2(0.0, u_dir.x)), u_dir.y);
   vec3 gleam = vec3(0.0);
   if (gloss > 0 && known > 0.5) {
     float tight = gloss == 1 ? 10.0 : gloss == 2 ? 18.0 : 34.0;
@@ -486,7 +491,8 @@ void main() {
   // (how bright the day is, and which way the sun falls across the picture)
   vec3 up = skyIn(vec3(0.0, 0.0, 0.3));
   float day = clamp(dot(up, vec3(0.3, 0.55, 0.15)) * 1.6, 0.0, 1.0);
-  vec2 sunL = vec2(u_sdir.x, u_sdir.y * u_ys);
+  vec2 sunV = viewWay(u_sdir.xy);
+  vec2 sunL = vec2(sunV.x, sunV.y * u_ys);
   // (the streaks are a quarter of an art px a step: a window on a car in a race shows a pair)
   vec2 bq = v_scr * 4.0;
   if (pane && v_tint > -0.5 && known > 0.5 && u_shine > 0.5) {
@@ -593,7 +599,7 @@ void main() {
       float reach = day * (1.0 - sh) * step(-0.25, ndl);
       rgb = mix(rgb, min(vec3(1.0), up * 1.15 + u_sun * 0.08), glassBands(bq, sunL) * 0.4 * reach);
       if (nE > 0.05)
-        rgb = mix(rgb, min(vec3(1.0), nCol * 1.1 + 0.08), glassBands(bq, vec2(nTo.x, nTo.y * u_ys)) * min(1.0, nE * 1.4) * 0.5 * (1.0 - day));
+        rgb = mix(rgb, min(vec3(1.0), nCol * 1.1 + 0.08), glassBands(bq, viewWay(nTo) * vec2(1.0, u_ys)) * min(1.0, nE * 1.4) * 0.5 * (1.0 - day));
     } else {
       // (the paint lit by what it shows: lighter where it shows the sky or a light, deeper
       // where it shows something dark standing by)
@@ -677,20 +683,28 @@ void main() {
   }
 }`;
 
-/** The ground: one textured quad over the world rectangle, squashed by the pitch. */
+/**
+ * The ground: one textured quad over the world rectangle, squashed by the pitch. In a turned
+ * view (turn.ts) it is the whole screen instead, and `v_uv` is the picture in view space: the
+ * shader finds the world under it (`toWorld`) and leaves out what is off the map.
+ */
 export const GROUND_VS = `#version 300 es
 uniform vec2 u_view;
 uniform vec2 u_origin;
 uniform float u_scale;
 uniform float u_ys;
-uniform vec2 u_size;
+uniform vec2 u_size;${TURN_GLSL}
 out vec2 v_uv;
 void main() {
   int id = gl_VertexID % 6;
   vec2 corner = vec2(id == 1 || id == 2 || id == 4 ? 1.0 : 0.0, id == 2 || id == 4 || id == 5 ? 1.0 : 0.0);
   vec2 px = u_origin + vec2(corner.x * u_size.x * u_scale, corner.y * u_size.y * u_scale * u_ys);
-  gl_Position = vec4(px.x / u_view.x * 2.0 - 1.0, 1.0 - px.y / u_view.y * 2.0, 1.0, 1.0);
   v_uv = corner;
+  if (isTurned()) {
+    px = corner * u_view;
+    v_uv = (px - u_origin) / vec2(u_scale, u_scale * u_ys) / u_size;
+  }
+  gl_Position = vec4(px.x / u_view.x * 2.0 - 1.0, 1.0 - px.y / u_view.y * 2.0, 1.0, 1.0);
 }`;
 
 /** `relief`: the ground stands at different heights (a define, so flat venues pay nothing). */
@@ -713,6 +727,8 @@ uniform float u_wet;
 uniform sampler2D u_map;   // the picture-to-ground map (relief-map.ts)
 uniform vec4 u_depth;      // depth along the view: y * x + height * y, less z, times w
 uniform float u_hk;        // height for one row of the map's shift
+#endif${TURN_GLSL}
+#ifdef RELIEF${RELIEF_GLSL}${MARCH_GLSL}
 #endif
 out vec4 o;${SKY_GLSL}${BOUNCE_GLSL}${TRACED_GLSL}${paint}
 const float EDGE = 0.07;
@@ -735,14 +751,37 @@ void main() {
   // Texels of the same thing (two shades of grass) are still dithered into each other.
   vec2 cell = floor(v_uv * u_size * u_fine);
   vec2 p = (cell + 0.5) / u_fine - 0.5;
+  // (a turned view: the cell is in view space, and the world under it is found from it)
+  bool turn = isTurned();
+  vec2 pq = (cell + 0.5) / u_fine;
+  float vy = pq.y;
 #ifdef RELIEF
+  vec4 rl;
+  float shift;
+  if (turn) {
+    // (the ray through the cell walked down to the ground: see MARCH_GLSL)
+    shift = marchShift(pq);
+    vy = pq.y + shift;
+    p = toWorld(vec2(pq.x, vy)) - 0.5;
+    rl = reliefLook(p + 0.5, shift / u_march.y);
+  } else {
   // raised ground: this cell of the picture shows ground that lies some rows further south
-  vec4 rl = texelFetch(u_map, ivec2(clamp(floor((cell + 0.5) / u_fine), vec2(0.0), u_size - 1.0)), 0);
-  float shift = floor(rl.r * 255.0 + 0.5);
+  rl = texelFetch(u_map, ivec2(clamp(floor((cell + 0.5) / u_fine), vec2(0.0), u_size - 1.0)), 0);
+  shift = floor(rl.r * 255.0 + 0.5);
   p.y += shift;
+  vy = pq.y + shift;
   // (on a slope, the part of a row the whole shift is out by: lines up a ramp come out straight)
   if (rl.b <= 0.75 && rl.a > 0.0) p.y += (rl.a * 255.0 - 128.0) / 127.0;
+  }
+#else
+  if (turn) p = toWorld(pq) - 0.5;
 #endif
+  if (turn) {
+    // (off the map is the venue's outside colour, which the frame was cleared to)
+    if (p.x < -0.5 || p.y < -0.5 || p.x > u_size.x - 0.5 || p.y > u_size.y - 0.5) discard;
+    // (the grain keeps to the ground as the view turns)
+    cell = floor((p + 0.5) * u_fine);
+  }
   ivec2 ci = ivec2(cell);
 #ifdef PAINT
   // The country and the road are painted here, for this cell (ground-paint-glsl.ts); the canvas
@@ -836,9 +875,9 @@ void main() {
 #else
   c = clamp(c * k * m, 0.0, 1.0);
 #endif
-  vec2 wp = (cell + 0.5) / u_fine;
+  vec2 wp = turn ? p + 0.5 : (cell + 0.5) / u_fine;
 #ifdef RELIEF
-  wp.y += shift;
+  if (!turn) wp.y += shift;
   // the face of a drop is bare earth or rock in beds; all of it takes the light as it lies
   if (rl.b > 0.75) {
     float bed = mod(shift, 4.0) < 1.0 ? 0.72 : 1.0;
@@ -896,7 +935,7 @@ void main() {
   if (g_way > 0.5 && rl.b <= 0.75) shd = mix(1.0, shd, 0.3);
 #endif
   c = min(vec3(1.0), c * shd);
-  gl_FragDepth = clamp(1.0 - (wp.y * u_depth.x + shift * u_hk * u_depth.y - 4.0 - u_depth.z) * u_depth.w, 0.0, 1.0);
+  gl_FragDepth = clamp(1.0 - (vy * u_depth.x + shift * u_hk * u_depth.y - 4.0 - u_depth.z) * u_depth.w, 0.0, 1.0);
 #endif
   // Snow settles in patches, and last on the tarmac where the cars keep it off.
   if (u_snow > 0.0) {
@@ -1009,6 +1048,8 @@ uniform float u_only;
 uniform sampler2D u_deep;
 #ifdef RELIEF
 uniform sampler2D u_map;
+#endif${TURN_GLSL}
+#ifdef RELIEF${RELIEF_GLSL}${MARCH_GLSL}
 #endif
 out vec4 o;
 float bayer(ivec2 p) {
@@ -1019,10 +1060,17 @@ float bayer(ivec2 p) {
 void main() {
   vec2 cell = floor(v_uv * u_size * u_fine);
   vec2 at = (cell + 0.5) / u_fine;
+  if (isTurned()) {
+#ifdef RELIEF
+    at.y += marchShift(at);
+#endif
+    at = toWorld(at);
+  } else {
 #ifdef RELIEF
   // a shadow lies on the ground, so it is found where the ground under this cell is
   at.y += floor(texelFetch(u_map, ivec2(clamp(floor(at), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
 #endif
+  }
   float a = texture(u_tex, at / u_size).r;
   if (a < 0.05${SMOOTH_LIGHT ? '' : ' || a < bayer(ivec2(cell))'}) discard;
   // the far side of a deck is in deeper shade than a thrown shadow, deepest at its foot

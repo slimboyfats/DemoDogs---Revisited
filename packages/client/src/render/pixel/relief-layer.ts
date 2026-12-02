@@ -1,6 +1,7 @@
 import { Relief } from '@demodogs/sim';
 import { ReliefBake, reliefChange } from '../relief-map';
 import { texture } from './gl';
+import { turned } from '../turn';
 
 /**
  * A venue's raised ground on the GPU: its heights as a small filtered texture (one value to the
@@ -164,3 +165,76 @@ float groundAt(vec2 p) {
   float fl = floor(q);
   return h + min(u_rgrid.w, fl + max(0.0, (q - fl - (1.0 - u_rface)) / u_rface)) * u_rgrid.z;
 }`;
+
+/** Steps a turned view walks down a picture row's ray before it closes in on the ground. */
+const MARCH_STEPS = 14;
+
+/**
+ * GLSL (after RELIEF_GLSL and TURN_GLSL): raised ground in a turned view. The picture-to-ground
+ * map is baked for a camera looking from the south, so when the view turns the ground under a
+ * point of the picture is found here instead: the ray through it is walked down from as high as
+ * the ground stands to the ground, and the first ground it meets is what is seen. `u_march`: the
+ * most a picture row is shifted (the highest ground, in rows), and rows per px of height.
+ */
+export const MARCH_GLSL = `
+uniform vec2 u_march;
+float rowsUp(vec2 q, float s) {
+  return groundAt(toWorld(q + vec2(0.0, s))) * u_march.y - s;
+}
+// how far south (in view space) of picture point q the ground seen there lies
+float marchShift(vec2 q) {
+  float top = u_march.x;
+  if (top <= 0.0) return 0.0;
+  float miss = top;
+  float hit = 0.0;
+  for (int i = 0; i <= ${MARCH_STEPS}; i++) {
+    float s = top * (1.0 - float(i) / ${MARCH_STEPS.toFixed(1)});
+    if (rowsUp(q, s) >= 0.0) {
+      hit = s;
+      break;
+    }
+    miss = s;
+  }
+  if (hit >= top) return top;
+  for (int k = 0; k < 5; k++) {
+    float m = 0.5 * (hit + miss);
+    if (rowsUp(q, m) >= 0.0) hit = m;
+    else miss = m;
+  }
+  return hit;
+}
+// How the ground at world point p (height v) looks, as relief-map.ts bakes it for the fixed
+// view: g its shade (x 128/255), b 1 on a face, a the face's look (the raised road's wall or none).
+vec4 reliefLook(vec2 p, float v) {
+  float lit = (groundAt(p + vec2(3.0, 0.0)) - groundAt(p - vec2(3.0, 0.0)) + groundAt(p + vec2(0.0, 3.0)) - groundAt(p - vec2(0.0, 3.0))) / 6.0;
+  vec2 sl = vec2(groundAt(p + vec2(1.0, 0.0)) - groundAt(p - vec2(1.0, 0.0)), groundAt(p + vec2(0.0, 1.0)) - groundAt(p - vec2(0.0, 1.0))) * 0.5;
+  float slope = length(sl);
+  vec2 uv = (p + ${(Relief.CELL / 2).toFixed(1)}) / u_rgrid.xy;
+  uv.y = clamp(uv.y, 0.0, 1.0) * 0.5;
+  bool plat = textureLod(u_relief, uv, 0.0).a > 0.0;
+  bool steep = slope > (plat ? 0.7 : 1.0);
+  float shade = steep ? 1.0 + clamp(lit * 0.5, -0.5, 0.22) : 1.0 + clamp(lit * 1.7, -0.46, 0.4);
+  if (groundAt(p - 5.0) - v > 4.0 || groundAt(p - 12.0) - v > 10.0 || groundAt(p - 20.0) - v > 17.0) shade *= 0.64;
+  else {
+    float lo = min(min(groundAt(p + vec2(2.0, 0.0)), groundAt(p + vec2(0.0, 2.0))), min(groundAt(p - vec2(2.0, 0.0)), groundAt(p - vec2(0.0, 2.0))));
+    float hi = max(max(groundAt(p + vec2(2.0, 0.0)), groundAt(p + vec2(0.0, 2.0))), max(groundAt(p - vec2(2.0, 0.0)), groundAt(p - vec2(0.0, 2.0))));
+    if (v - lo > 4.0) shade *= plat ? 1.3 : 1.16;
+    else if (hi - v > 4.0) shade *= 0.8;
+  }
+  return vec4(0.0, clamp(shade * 128.0, 0.0, 255.0) / 255.0, steep ? 1.0 : 0.0, steep && plat ? 224.0 / 255.0 : 0.0);
+}`;
+
+/** Bind what MARCH_GLSL reads (the heights on texture unit 3) for view `v`. */
+export function marchOn(
+  gl: WebGL2RenderingContext,
+  R: ReliefLayer,
+  v: { zk: number; scale: number; ys: number },
+  relief: WebGLUniformLocation | null,
+  grid: WebGLUniformLocation | null,
+  face: WebGLUniformLocation | null,
+  march: WebGLUniformLocation | null,
+): void {
+  R.bind(3, relief, grid, face);
+  const rise = v.zk / v.scale / v.ys;
+  gl.uniform2f(march, turned() ? R.top * rise : 0, rise);
+}

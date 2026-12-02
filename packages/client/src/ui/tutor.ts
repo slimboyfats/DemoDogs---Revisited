@@ -281,8 +281,8 @@ export class Tutor {
       for (let i = L.spots.length - 1; i >= L.ring; i--) {
         const g = L.spots[i]!;
         const next = i === L.ring;
-        const sx = P.sx(g.x);
-        const sy = P.sy(g.y, P.rise(g.x, g.y));
+        const sx = P.px(g.x, g.y);
+        const sy = P.py(g.x, g.y, P.rise(g.x, g.y));
         const r = RING * k * (next ? 0.86 + 0.14 * beat : 0.8);
         ctx.globalAlpha = next ? 1 : 0.55;
         ctx.beginPath();
@@ -302,11 +302,29 @@ export class Tutor {
     } else if (step === 'crate') {
       const p = w.pickups[0];
       if (p?.on)
-        this.point(ctx, P.sx(p.x), P.sy(p.y, 22 + P.rise(p.x, p.y)), W, H, u, beat, 'CRATE');
+        this.point(
+          ctx,
+          P.px(p.x, p.y),
+          P.py(p.x, p.y, 22 + P.rise(p.x, p.y)),
+          W,
+          H,
+          u,
+          beat,
+          'CRATE',
+        );
     } else if (step === 'fire') {
       for (const c of this.targets) {
         if (c.wrecked) continue;
-        this.point(ctx, P.sx(c.x), P.sy(c.y, 24 + P.rise(c.x, c.y)), W, H, u, beat, 'TARGET');
+        this.point(
+          ctx,
+          P.px(c.x, c.y),
+          P.py(c.x, c.y, 24 + P.rise(c.x, c.y)),
+          W,
+          H,
+          u,
+          beat,
+          'TARGET',
+        );
       }
     }
     ctx.restore();

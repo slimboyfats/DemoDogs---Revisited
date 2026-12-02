@@ -5,6 +5,7 @@ import { MAX_CONES } from './lighting';
 import type { ReliefLayer } from './relief-layer';
 import type { StackView } from './stack-batch';
 import { GROUND_VS, SKY_GLSL } from './stack-shaders';
+import { bindTurn, TURN_GLSL } from '../turn';
 
 /**
  * Light in the air: a headlamp's beam seen in the dust, the rain and the dark it shines through,
@@ -59,6 +60,7 @@ export class BeamHaze {
     }
     const u = this.u;
     gl.useProgram(this.prog);
+    bindTurn(gl, this.prog);
     gl.uniform2f(u.u_view!, v.w, v.h);
     gl.uniform2f(u.u_origin!, v.ox, v.oy);
     gl.uniform1f(u.u_scale!, v.scale);
@@ -100,19 +102,22 @@ uniform float u_hk;   // height for one row of the map's shift
 #ifdef RELIEF
 uniform sampler2D u_map;
 #endif
-out vec4 o;${SKY_GLSL}
+out vec4 o;${SKY_GLSL}${TURN_GLSL}
 void main() {
   vec2 cell = floor(v_uv * u_size * u_fine);
   vec2 at = (cell + 0.5) / u_fine;
+  // (a turned view: found in the world, as if the ground were flat)
+  bool turn = isTurned();
+  if (turn) at = toWorld(at);
 #ifdef RELIEF
-  at.y += floor(texelFetch(u_map, ivec2(clamp(floor(at), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
+  if (!turn) at.y += floor(texelFetch(u_map, ivec2(clamp(floor(at), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
 #endif
   float b = bayer(ivec2(cell));
   float haze = 0.0;
   // (how high this ground stands: a shaft does not carry on over a sheer edge)
   float gh = 0.0;
 #ifdef RELIEF
-  gh = floor(texelFetch(u_map, ivec2(clamp(floor((cell + 0.5) / u_fine), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5) * u_hk;
+  if (!turn) gh = floor(texelFetch(u_map, ivec2(clamp(floor((cell + 0.5) / u_fine), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5) * u_hk;
 #endif
   for (int n = 0; n < ${MAX_CONES}; n++) {
     if (n >= u_ccount) break;

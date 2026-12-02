@@ -6,6 +6,7 @@ import type { Effects } from '../effects';
 import { groundMode, type Ground } from '../ground';
 import type { WorldRenderer } from '../overlay';
 import { PITCH, type Camera } from '../scene';
+import { aimTurn, toView, TURN, turned, turning } from '../turn';
 import type { Strip } from '../stack';
 import { BODY_UP } from '../lamps';
 import { lampsOut, queueShadows, queueStacks, type StackSink } from '../stacks';
@@ -223,28 +224,45 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.fxGrid = fineGrid(s);
   }
 
+  /** Device px across of view-space x (see turn.ts; the world's own x when the view is not turned). */
   sx(x: number): number {
     return this.ox + x * this.scale;
   }
 
+  /** Device px down of view-space y, `z` high. */
   sy(y: number, z = 0): number {
     return this.oy + y * this.scale * this.ys - z * this.scale * this.cosP;
+  }
+
+  /** Where world point (x, y), `z` high, is on the screen: device px across and down. */
+  px(x: number, y: number): number {
+    return this.sx(toView(x, y, this.tv)[0]!);
+  }
+  py(x: number, y: number, z = 0): number {
+    return this.sy(toView(x, y, this.tv)[1]!, z);
+  }
+
+  /** (x, y) in view space, in `tv` (scratch: read it at once). */
+  private readonly tv = [0, 0];
+  private view(x: number, y: number): number[] {
+    return toView(x, y, this.tv);
   }
 
   // StackSink: visibility and forwarding to the batch (the GPU needs no grouping)
   visible(x: number, y: number, rad: number, ht = 0): boolean {
     // (getting a race ready: everything in the world is "in view")
     if (this.everything) return true;
-    const sx = this.sx(x);
-    const sy = this.sy(y);
+    const p = this.view(x, y);
+    const sx = this.sx(p[0]!);
+    const sy = this.sy(p[1]!);
     // (raised ground lifts things up the screen: allow for the highest it stands)
     ht += this.relief?.top ?? 0;
     const m = rad * this.scale;
     // (and what stands off the screen on the sun's side still throws its shadow onto it: a
     // thing is in view for as long as its shadow is, or the shadow goes out while it is watched)
     const tall = ht + SHADOW_OVER;
-    const ex = this.throwX * tall * this.scale;
-    const ey = this.throwY * tall * this.scale * this.ys;
+    const ex = (this.throwX * TURN.c - this.throwY * TURN.s) * tall * this.scale;
+    const ey = (this.throwX * TURN.s + this.throwY * TURN.c) * tall * this.scale * this.ys;
     return (
       sx > -m - Math.max(0, ex) &&
       sx < this.vw + m + Math.max(0, -ex) &&
@@ -574,6 +592,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     // the view: the camera point in the middle, origin snapped to whole device pixels (as mudders' Camera)
     const cx = cam.x + cam.ox;
     const cy = cam.y + cam.oy;
+    // (the turning view turns about the camera's point, which stays in the middle: turn.ts)
+    aimTurn(cx, cy, turning() ? (cam.yaw ?? 0) : 0);
     this.vw = W;
     this.vh = H;
     this.ox = Math.round(W / 2 - cx * S);
@@ -588,6 +608,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       ys: this.ys,
       zk: S * this.cosP,
       worldH: w.h,
+      worldW: w.w,
       top: this.relief!.top,
     };
 
@@ -932,8 +953,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       const at = rippleAt(r.t / r.dur, r.maxR, r.width, r.strength);
       if (!this.visible(r.x, r.y, at.r + 4)) continue;
       L.push({
-        x: this.sx(r.x),
-        y: this.sy(r.y, r.z + this.rise(r.x, r.y)),
+        x: this.px(r.x, r.y),
+        y: this.py(r.x, r.y, r.z + this.rise(r.x, r.y)),
         r: at.r * S,
         width: at.width * S,
         strength: at.strength,
@@ -951,17 +972,21 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       w,
       cast,
       sun,
-      (x, y, rx, ry, rot, a, box) =>
+      (x, y, rx, ry, rot, a, box) => {
+        const g = this.rise(x, y);
+        const v = this.view(x, y);
+        const r = rot + TURN.a;
         this.quads.push(
-          x,
-          this.my(y, this.rise(x, y)),
+          v[0]!,
+          this.my(v[1]!, g),
           rx * 2,
           ry * 2 * this.ys,
           0x000000,
           a * this.shade,
           box ? Shape.Rect : Shape.Disc,
-          Math.atan2(Math.sin(rot) * this.ys, Math.cos(rot)),
-        ),
+          Math.atan2(Math.sin(r) * this.ys, Math.cos(r)),
+        );
+      },
       fx.ambient,
     );
   }
@@ -978,19 +1003,30 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     // a cell's place on the grid: odd sizes sit on a cell, even ones on the line between cells
     const at = (v: number, n: number) => (n & 1 ? Math.floor(v * G) + 0.5 : Math.round(v * G));
     // sizes in art px (blobs)
+    // (each in view space first: turn.ts)
     const normal: Put = (x, y, z, d, rgb, a, shape) => {
       const n = Math.max(1, Math.round(d * G));
-      this.quads.push(at(x, n), at(this.my(y, z + this.rise(x, y)), n), n, n, rgb, a, shape);
+      const g = z + this.rise(x, y);
+      const v = this.view(x, y);
+      this.quads.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, shape);
     };
     const glow: Put = (x, y, z, d, rgb, a) => {
       const n = Math.max(1, Math.round(d * G));
-      this.glow.push(at(x, n), at(this.my(y, z + this.rise(x, y)), n), n, n, rgb, a, Shape.Rect);
+      const g = z + this.rise(x, y);
+      const v = this.view(x, y);
+      this.glow.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, Shape.Rect);
     };
     // sizes in fine cells (fire, smoke, leaves, arcs: mudders' single cells)
-    const cellN: Put = (x, y, z, n, rgb, a, shape) =>
-      this.quads.push(at(x, n), at(this.my(y, z + this.rise(x, y)), n), n, n, rgb, a, shape);
-    const cellG: Put = (x, y, z, n, rgb, a) =>
-      this.glow.push(at(x, n), at(this.my(y, z + this.rise(x, y)), n), n, n, rgb, a, Shape.Rect);
+    const cellN: Put = (x, y, z, n, rgb, a, shape) => {
+      const g = z + this.rise(x, y);
+      const v = this.view(x, y);
+      this.quads.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, shape);
+    };
+    const cellG: Put = (x, y, z, n, rgb, a) => {
+      const g = z + this.rise(x, y);
+      const v = this.view(x, y);
+      this.glow.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, Shape.Rect);
+    };
     const one = 1 / G;
     for (const f of fx.fx)
       if (!overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
@@ -1000,34 +1036,44 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     fx.shock.sparks.draw(cellN, cellG, (x, y, z) => this.visible(x, y, 4, z));
     fx.defence.draw(glow, (x, y) => this.visible(x, y, 30, 10));
     const S = this.scale;
+    // (turned, the rain falls over a square round the middle that the screen fits in at any turn)
+    const hw = this.vw / (2 * S);
+    const hh = this.vh / (2 * S * this.ys);
+    const round = turned() ? Math.hypot(hw, hh) : 0;
     const wd: WeatherDraw = {
-      cx: (this.vw / 2 - this.ox) / S,
-      cy: (this.vh / 2 - this.oy) / (S * this.ys),
-      hw: this.vw / (2 * S),
-      hh: this.vh / (2 * S * this.ys),
+      cx: turned() ? TURN.cx : (this.vw / 2 - this.ox) / S,
+      cy: turned() ? TURN.cy : (this.vh / 2 - this.oy) / (S * this.ys),
+      hw: round || hw,
+      hh: round || hh,
       cell: (x, y, z, n, rgb, a) => cellN(x, y, z, n, rgb, a, Shape.Rect),
       glow: (x, y, z, n, rgb, a) => cellG(x, y, z, n, rgb, a, Shape.Rect),
-      bar: (x, y, z, bw, bh, rgb, a, rot) =>
+      bar: (x, y, z, bw, bh, rgb, a, rot) => {
+        const g = z + this.rise(x, y);
+        const v = this.view(x, y);
         this.quads.push(
-          Math.round(x * G),
-          Math.round(this.my(y, z + this.rise(x, y)) * G),
+          Math.round(v[0]! * G),
+          Math.round(this.my(v[1]!, g) * G),
           bw,
           bh,
           rgb,
           a,
           Shape.Rect,
           rot,
-        ),
-      shade: (x, y, d, a) =>
+        );
+      },
+      shade: (x, y, d, a) => {
+        const g = this.rise(x, y);
+        const v = this.view(x, y);
         this.quads.push(
-          x * G,
-          this.my(y, this.rise(x, y)) * G,
+          v[0]! * G,
+          this.my(v[1]!, g) * G,
           d * G,
           d * G * this.ys,
           0x000000,
           a,
           Shape.Disc,
-        ),
+        );
+      },
       ys: this.ys,
       cosP: this.cosP,
     };
