@@ -29,7 +29,6 @@ uniform float u_ys;
 out vec2 v_tex;
 out vec3 v_world;
 out vec2 v_scr;
-out vec2 v_art;
 flat out vec4 v_uv;
 flat out vec2 v_cs;
 flat out float v_alpha;
@@ -45,7 +44,6 @@ void main() {
   v_world = vec3(a_world.xy + vec2(c * la.x - s * la.y, s * la.x + c * la.y), a_world.z);
   // (where it is on the stand's picture from its middle, in texels: for the banded highlights)
   v_scr = (dev - u_view * 0.5) / a_kw.x;
-  v_art = v_scr / a_kw.z;
   v_tex = corner * a_uv.zw;
   v_uv = a_uv;
   v_cs = vec2(c, s);
@@ -58,7 +56,6 @@ precision highp int;
 in vec2 v_tex;
 in vec3 v_world;
 in vec2 v_scr;
-in vec2 v_art;
 flat in vec4 v_uv;
 flat in vec2 v_cs;
 flat in float v_alpha;
@@ -132,9 +129,12 @@ void main() {
       g += vec3(0.35) * smoothstep(0.55, 0.95, r.z) * (1.0 - smoothstep(0.0, 0.6, abs(r.y + 0.2)));
       rgb = mix(rgb * 0.8, g, 0.42 + 0.15 * edge);
       rgb += vec3(1.0) * pow(key, 40.0) * 0.25;
-      // the top of the pane shows the hall's pale blue over it
-      if (paneTop(u_aux, t, v_uv)) rgb = mix(rgb, vec3(0.62, 0.8, 1.0), 0.6);
-      rgb = mix(rgb, vec3(0.92, 0.96, 1.0), glassBands(v_scr, vec2(u_key.x, u_key.y * u_view3.z)) * 0.95);
+      // the hall's pale blue high on the pane, going down to the dark of the inside low down
+      float dep = paneDepth(u_aux, t, v_uv) / 3.0;
+      rgb = mix(rgb, vec3(0.62, 0.78, 1.0), (1.0 - dep) * 0.5);
+      rgb *= 1.0 - 0.22 * dep;
+      // and one faint streak pair, the hall's colour
+      rgb = mix(rgb, vec3(0.8, 0.88, 1.0), glassBands(v_scr, vec2(u_key.x, u_key.y * u_view3.z)) * 0.45);
     } else if (flake) {
       // metallic paint: what is round it in the paint's own colour, a clear coat over that, and
       // flakes that each catch the light at their own angle as the car turns
@@ -143,16 +143,19 @@ void main() {
       vec3 tint = min(vec3(1.0), c.rgb * 1.4 + 0.04);
       rgb = c.rgb * (0.56 + 0.8 * lum) + env * (0.02 + 0.12 * edge * edge * edge);
       rgb += tint * pow(key, 10.0) * 0.18 + vec3(1.0) * pow(key, 110.0) * 0.35;
-      // a hard-edged lighter band on the light's side of the bonnet and roof (cel shading)
-      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + 0.06), celBand(v_art, vec2(u_key.x, u_key.y * u_view3.z), n.z) * 0.6);
+      // metal reads from its edges: a paler, less coloured edge of light on the bevels round
+      // the roof and bonnet that turn to the key light
+      float bevel = step(0.3, n.z) * step(n.z, 0.93);
+      float kh = max(0.0, dot(n, normalize(u_key + u_view3)));
+      vec3 pale = mix(rgb, vec3(dot(rgb, vec3(0.3, 0.55, 0.15))), 0.4) * 1.45 + 0.06;
+      rgb = mix(rgb, min(vec3(1.0), pale), floor(pow(kh, 6.0) * 3.0 + 0.5) / 3.0 * (0.3 + 0.45 * bevel));
+      rgb *= mix(0.86, 1.0, clamp(v_world.z / 3.0, 0.0, 1.0));
       float fl = hash(vec2(t) * 0.37 + 3.0);
       if (fl > 0.93) {
         vec3 j = vec3(hash(vec2(t) + 5.1), hash(vec2(t) + 9.7), 0.5) - 0.5;
         vec3 fr = reflect(-u_view3, normalize(n + j * 0.6));
         rgb += tint * pow(max(0.0, dot(fr, u_key)), 30.0) * 0.4 * (1.0 - edge);
       }
-      // and a few pale streaks over it, as on the glass but fewer and fainter
-      rgb = mix(rgb, min(vec3(1.0), rgb * 1.3 + 0.28), paintBands(v_scr, vec2(u_key.x, u_key.y * u_view3.z)) * 0.5);
     } else if (gloss == 3) {
       // chrome: a mirror, a little dark
       rgb = mix(rgb, env * 1.1, 0.4) + vec3(1.0) * pow(key, 100.0);
@@ -164,7 +167,7 @@ void main() {
       rgb += env * 0.2 * edge * edge * edge + vec3(1.0) * pow(key, 24.0) * 0.18;
     }
     // the key light's sparkle on what shines, popping as the car turns
-    if (pane || flake || gloss > 1) rgb = mix(rgb, vec3(1.0), sparkle(v_scr * 0.5, v_cs, 0.0) * 0.95);
+    if (pane || gloss == 3) rgb = mix(rgb, vec3(1.0), sparkle(v_scr * 0.5, v_cs, 0.0) * 0.8);
   }
   o = vec4(min(vec3(1.0), rgb), 1.0);
 }`;
