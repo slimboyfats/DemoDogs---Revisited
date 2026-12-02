@@ -111,6 +111,7 @@ import { Pads } from './input/gamepad';
 import { PadMenu } from './ui/pad-menu';
 import { LevelBuilder } from './ui/builder/builder';
 import { TracksScreen } from './ui/tracks-screen';
+import { swipeRow } from './ui/swipe-row';
 import { modChips, modLine, parseMods, resolveMods } from './ui/mod-chips';
 import { morph, settle as settleMove, wayBetween } from './ui/transitions';
 import { gauges, type StandView } from './ui/stand';
@@ -1734,6 +1735,7 @@ function buildMenu(): void {
     ),
   );
   const list = $('venues');
+  swipeRow(list);
   // first in the row: a track nobody has seen, and the way in for one by its code
   {
     const sample = installTrack(content, randomTrack(content, rollSeed(Math.random)));
