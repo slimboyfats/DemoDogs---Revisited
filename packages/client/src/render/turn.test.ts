@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { aimTurn, swingTo, toView, toWorld, turned, worldBox } from './turn';
+import { aimTurn, Swing, swingTo, toView, toWorld, turned, worldBox } from './turn';
 
 describe('the turning view', () => {
   afterEach(() => aimTurn(0, 0, 0));
@@ -45,5 +45,24 @@ describe('the turning view', () => {
     const b = worldBox([-10, -10, 10, 10]);
     expect(b[0]).toBeCloseTo(-Math.SQRT2 * 10, 6);
     expect(b[3]).toBeCloseTo(Math.SQRT2 * 10, 6);
+  });
+
+  it('gentle holds still through a wiggle of the road, and swings slower than full', () => {
+    const g = new Swing();
+    g.snap(0);
+    const at = g.yaw;
+    // the road a little off straight up for a second: the picture stays where it is
+    for (let i = 0; i < 60; i++) g.step(0.3, 1 / 60, 1);
+    expect(g.yaw).toBe(at);
+    // a real bend: it swings, slower than FULL would
+    const f = new Swing();
+    f.snap(0);
+    for (let i = 0; i < 30; i++) {
+      g.step(1.2, 1 / 60, 1);
+      f.step(1.2, 1 / 60, 3);
+    }
+    expect(Math.abs(g.yaw - at)).toBeGreaterThan(0);
+    expect(Math.abs(g.yaw - at)).toBeLessThan(Math.abs(f.yaw - at));
+    expect(Math.abs(g.yaw - at)).toBeLessThanOrEqual(0.45 * 0.5 + 1e-9);
   });
 });
