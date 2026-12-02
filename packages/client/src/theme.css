@@ -1169,7 +1169,8 @@ h1.logo {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  touch-action: pan-x;
+  /* sideways for the chips, up and down for the screen behind them (upright it scrolls) */
+  touch-action: pan-x pan-y;
   margin: 0;
   padding: 2px 2px 7px;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
@@ -1328,6 +1329,8 @@ h1.logo {
   #venues {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    /* upright the cards are a grid the screen scrolls up and down: a finger on a card scrolls it */
+    touch-action: pan-y;
     align-items: stretch;
     gap: 12px;
     flex: none;
