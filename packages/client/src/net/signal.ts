@@ -40,7 +40,11 @@ export class SignalClient {
   private closed = false;
   private onWelcome: (() => void)[] = [];
 
-  constructor(readonly baseUrl: string) {
+  constructor(
+    readonly baseUrl: string,
+    /** Where the identity is kept: each socket of the page has its own (rooms, friends). */
+    private readonly store = STORE,
+  ) {
     this.on('roomUpdate', (m) => {
       this.room = m;
     });
@@ -219,7 +223,7 @@ export class SignalClient {
 
   private loadIdentity(): { id: string; secret: string } | null {
     try {
-      const raw = sessionStorage.getItem(STORE);
+      const raw = sessionStorage.getItem(this.store);
       if (!raw) return null;
       const v = JSON.parse(raw) as { id?: unknown; secret?: unknown };
       return typeof v.id === 'string' && typeof v.secret === 'string'
@@ -232,7 +236,7 @@ export class SignalClient {
 
   private saveIdentity(id: string, secret: string): void {
     try {
-      sessionStorage.setItem(STORE, JSON.stringify({ id, secret }));
+      sessionStorage.setItem(this.store, JSON.stringify({ id, secret }));
     } catch {
       // private mode: reconnect gets a fresh identity
     }
@@ -240,7 +244,7 @@ export class SignalClient {
 
   private clearIdentity(): void {
     try {
-      sessionStorage.removeItem(STORE);
+      sessionStorage.removeItem(this.store);
     } catch {
       // ignore
     }

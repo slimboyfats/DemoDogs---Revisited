@@ -14,12 +14,19 @@ export interface SignalServer {
   close: () => Promise<void>;
 }
 
-export function createApp(opts: Partial<LobbyOptions> = {}) {
+export interface AppOptions extends Partial<LobbyOptions> {
+  /** The public VAPID key phones subscribe with (see push.ts). */
+  pushKey?: string;
+}
+
+export function createApp(opts: AppOptions = {}) {
   const app = new Hono();
   const lobby = new Lobby(opts);
   const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 
   app.use('*', cors());
+  // the key a phone subscribes to push with (empty: this server sends no pushes)
+  app.get('/push-key', (c) => c.json({ key: opts.pushKey ?? '' }));
   app.get('/health', (c) => c.json({ ok: true, protocolVersion: PROTOCOL_VERSION }));
   // §6.4: which path links ended up on, so the TURN decision is data-driven
   app.get('/stats', (c) =>
@@ -28,6 +35,8 @@ export function createApp(opts: Partial<LobbyOptions> = {}) {
       publicRooms: lobby.publicRooms().length,
       paths: lobby.stats(),
       relay: lobby.relayStats(),
+      friendsOnline: lobby.friends.online,
+      pushes: lobby.friends.pushes,
       uptimeS: Math.round(process.uptime()),
     }),
   );
@@ -70,7 +79,7 @@ export function createApp(opts: Partial<LobbyOptions> = {}) {
   return { app, injectWebSocket, lobby };
 }
 
-export function startServer(port: number, opts: Partial<LobbyOptions> = {}): Promise<SignalServer> {
+export function startServer(port: number, opts: AppOptions = {}): Promise<SignalServer> {
   const { app, injectWebSocket, lobby } = createApp(opts);
   const sweep = setInterval(() => lobby.sweep(), 5_000);
   sweep.unref();

@@ -78,6 +78,9 @@ import { Tutor } from './ui/tutor';
 import { LESSON_KEY, STEPS, offerLesson } from './game/lesson';
 import { signalUrl } from './net/config';
 import { OnlineScreen } from './ui/online';
+import { FriendsLink } from './net/friends';
+import { tell, worker } from './net/notify';
+import { FriendsScreen, Toasts } from './ui/friends';
 import { BackgroundClock } from './game/bg-clock';
 import { savedRoom, type OnlineRoom } from './net/room';
 import type { TrackFile } from '@demodogs/shared';
@@ -202,8 +205,16 @@ let carIdx = Math.max(
 let session: Session | null = null;
 let lastVenue = venues[0]!.id;
 let screen:
-  'menu' | 'game' | 'results' | 'career' | 'pit' | 'tourSetup' | 'loading' | 'online' | 'tracks' =
-  'menu';
+  | 'menu'
+  | 'game'
+  | 'results'
+  | 'career'
+  | 'pit'
+  | 'tourSetup'
+  | 'loading'
+  | 'online'
+  | 'tracks'
+  | 'friends' = 'menu';
 const SCREENS = [
   'menu',
   'quick',
@@ -220,6 +231,7 @@ const SCREENS = [
   'loader',
   'online',
   'tracks',
+  'friends',
 ] as const;
 /** The screen asked for last (null: the race alone), and the one on the page now. */
 let wanted: string | null = 'menu';
@@ -641,12 +653,13 @@ function setSky(name: string, now = false): boolean {
   return true;
 }
 // online races: the lobby screen, and the room it holds while racing
+const signalBase = signalUrl(import.meta.env.VITE_SIGNAL_URL, import.meta.env.DEV, location);
 const online = new OnlineScreen(
   $('onlinePanel'),
   content,
   cars,
   venues,
-  signalUrl(import.meta.env.VITE_SIGNAL_URL, import.meta.env.DEV, location),
+  signalBase,
   {
     race: (s, race) => {
       careerRace = null;
@@ -703,10 +716,115 @@ const online = new OnlineScreen(
       if (t && !tourOver(t)) openPit(false);
       else setScreen('online');
     },
+    room: (code) => friendsLink.setRoom(code),
+    friends: (room) => friendsRow(room),
   },
   () => trackStore.list(),
 );
 $('onlineMe').append(online.nameField);
+
+/**
+ * Friends: a code made on this phone, a list kept on it, and the lobby server telling friends who
+ * is online and passing invites (net/friends.ts). Notices drop in over the menus (`Toasts`), and
+ * out of view the phone is told by a notification (net/notify.ts, public/sw.js).
+ */
+const toasts = new Toasts($('toasts'));
+const friendsLink = new FriendsLink(signalBase, () => online.driverName, {
+  changed: () => {
+    if (screen === 'friends') friendsScreen.render();
+    friendsBadge();
+    if (screen === 'online' && online.room && !online.room.race) online.render();
+  },
+  asked: (code, name) => {
+    toasts.ask(
+      name,
+      code,
+      () => friendsLink.reply(code, true),
+      () => friendsLink.reply(code, false),
+    );
+    tell(`${name} wants to be friends`, 'Open FRIENDS to say yes', './?friends', `ask-${code}`);
+  },
+  answered: (_code, name, yes) => {
+    friendsScreen.say('');
+    toasts.info(yes ? `${name} is your friend now` : `${name || 'They'} said no thanks`);
+  },
+  invited: (inv) => {
+    toasts.invite(
+      inv,
+      () => joinRoom(inv.room),
+      () => friendsLink.decline(inv),
+    );
+    tell(
+      `${inv.name} invites you to race`,
+      `${inv.summary ? `${inv.summary} · ` : ''}tap to join room ${inv.room}`,
+      `./?room=${inv.room}`,
+      `invite-${inv.room}`,
+    );
+  },
+  declined: (name) => toasts.info(`${name} can’t come right now`),
+  sent: (name, how) =>
+    toasts.info(
+      how === 'live' ? `Invite sent to ${name}` : `${name} is offline`,
+      how === 'live'
+        ? 'They can JOIN from wherever they are in the game.'
+        : how === 'push'
+          ? 'Their phone was sent a notification.'
+          : 'They’ll see it if they open the game soon.',
+    ),
+  error: (reason) => toasts.info(reason),
+});
+const friendsScreen = new FriendsScreen($('friendsPanel'), friendsLink, signalBase, {
+  back: () => setScreen('menu'),
+  invite: (code) => void inviteFriend(code),
+  join: (room) => joinRoom(room),
+  room: () => online.room?.code ?? null,
+});
+function friendsBadge(): void {
+  const n = friendsLink.book.got.length;
+  const b = $('friendsBadge');
+  b.textContent = n ? String(n) : '';
+  b.classList.toggle('hidden', n === 0);
+}
+function openFriends(add?: string): void {
+  setScreen('friends');
+  friendsScreen.open(add);
+}
+/** Into a friend's room, out of any other. */
+function joinRoom(code: string): void {
+  if (online.room?.code === code) return openOnline();
+  if (online.room) online.leave();
+  openOnline(code);
+}
+/** Ask a friend into this player's room, opening one first if there is none. */
+async function inviteFriend(code: string): Promise<void> {
+  if (screen !== 'online') openOnline();
+  const room = await online.hostRoom();
+  if (!room) return;
+  friendsLink.invite(code, room.code, online.summary());
+}
+/** Under the seats of a room: the friends online, each with INVITE. */
+function friendsRow(room: OnlineRoom): HTMLElement | null {
+  // (a seat names a driver, not a code: a friend whose name is on a seat is taken to be in)
+  const seated = new Set(room.seats.map((s) => s.name));
+  const free = friendsLink.book.friends.filter((f) => !seated.has(f.name));
+  const on = free.filter((f) => friendsLink.online.has(f.code));
+  const off = free.filter((f) => !friendsLink.online.has(f.code));
+  if (!on.length && !off.length) return null;
+  const row = document.createElement('div');
+  row.className = 'palsRow';
+  const tag = document.createElement('b');
+  tag.textContent = 'FRIENDS';
+  row.append(tag);
+  for (const f of [...on, ...off].slice(0, 6)) {
+    const b = document.createElement('button');
+    b.className = on.includes(f) ? 'pal here' : 'pal';
+    b.textContent = `+ ${f.name || f.code}`;
+    b.title = on.includes(f) ? 'Online: invite' : 'Offline: their phone is notified if it can be';
+    b.onclick = () => friendsLink.invite(f.code, room.code, online.summary());
+    row.append(b);
+  }
+  return row;
+}
 /**
  * The car on its stand is one thing, home's: every menu about a car borrows it (car, arrows, name
  * and numbers on the left, the screen's own card beside it; `data-stand` in index.html marks where),
@@ -1054,6 +1172,7 @@ function show(id: string | null): void {
 
 function setScreen(s: typeof screen): void {
   screen = s;
+  toasts.hold(s === 'game' || s === 'loading');
   if (s !== 'game') specBar.show(false);
   if (s !== 'game' && devMode) {
     devMode = false;
@@ -2085,6 +2204,7 @@ function boot(): void {
   $('toHelp').onclick = () => show('help');
   $('helpBack').onclick = () => show('menu');
   $('toOnline').onclick = () => openOnline();
+  $('toFriends').onclick = () => openFriends();
   $('toCareer').onclick = openCareer;
   // a tournament from the RACE screen
   let races = 4;
@@ -2235,6 +2355,23 @@ function boot(): void {
       tracksScreen.say(`${t.name} came in from a link. RACE it, or EDIT it into your own.`);
     });
   }
+  // friends: heard from as the game opens when there is anybody to hear from
+  if (friendsLink.wanted) friendsLink.start();
+  friendsBadge();
+  if (params.has('friend')) openFriends(params.get('friend') ?? '');
+  else if (params.has('friends')) openFriends();
+  // a notification tapped while the game was open in another tab
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller)
+    void worker().then(() =>
+      navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+        const d = e.data as { type?: string; url?: string } | null;
+        if (d?.type !== 'open' || !d.url) return;
+        const q = new URL(d.url).searchParams;
+        const room = q.get('room');
+        if (room && /^[A-Z2-9]{6}$/.test(room) && screen !== 'game') joinRoom(room);
+        else if (q.has('friends') && screen !== 'game') openFriends();
+      }),
+    );
   if (params.has('room')) openOnline(params.get('room') ?? '');
   // a reload (or a tab the phone threw out and brought back) mid-race goes back to its seat
   else if (savedRoom() && !st && !params.has('random') && !params.has('dev') && !params.has('edit'))

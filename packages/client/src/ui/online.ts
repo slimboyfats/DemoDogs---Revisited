@@ -18,6 +18,10 @@ export interface OnlineHooks {
   pit?(): void;
   /** The room changed under whatever is on screen (a tournament's table, a guest's kit). */
   changed?(): void;
+  /** The room this driver waits in now (null: none, or the race is on), for friends to see. */
+  room?(code: string | null): void;
+  /** A row under the seats to ask friends in from (null: nothing to show). */
+  friends?(room: OnlineRoom): HTMLElement | null;
 }
 
 const NAME = 'dd-online-name';
@@ -282,6 +286,25 @@ export class OnlineScreen {
     };
   }
 
+  /** The name this driver goes by, online and to friends. */
+  get driverName(): string {
+    return this.name;
+  }
+
+  /** Open a room (none open yet) and hand it back, to ask friends into. */
+  async hostRoom(): Promise<OnlineRoom | null> {
+    if (!this.room) await this.host();
+    return this.room;
+  }
+
+  /** One line about the room's race for an invite ("Kennel Loop"). */
+  summary(): string {
+    const room = this.room;
+    if (!room) return '';
+    if (room.trackName === RANDOM_TRACK) return 'Random track';
+    return (room.trackName || this.content.venue.get(room.venue)?.meta.name || '').slice(0, 80);
+  }
+
   private async host(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
@@ -425,6 +448,7 @@ export class OnlineScreen {
       h('button', { textContent: text, onclick, className: cls });
     el.append(h('h2', { textContent: 'ONLINE' }));
     const room = this.room;
+    this.hooks.room?.(room && !room.race ? room.code : null);
 
     if (!room) {
       const codeIn = h('input', {
@@ -508,6 +532,8 @@ export class OnlineScreen {
         );
       });
       el.append(list);
+      const pals = this.hooks.friends?.(room);
+      if (pals) el.append(pals);
       if (room.seats.length < 2)
         el.append(
           h('p', {

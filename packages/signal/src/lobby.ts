@@ -9,6 +9,7 @@ import {
   type ServerError,
   type ServerMessage,
 } from '@demodogs/shared';
+import { Friends, type FriendsOptions } from './friends';
 
 /**
  * In-memory lobby (§6.5): identities, rooms with 6-character codes, the offer/answer/ice relay and
@@ -26,6 +27,8 @@ export interface LobbyOptions {
   messagesPerSecond: number;
   now: () => number;
   random: () => number;
+  /** Sends a Web Push (friends' invites to a closed game); null when the server has no keys. */
+  push: FriendsOptions['push'];
 }
 
 export const DEFAULT_LOBBY_OPTIONS: LobbyOptions = {
@@ -35,6 +38,7 @@ export const DEFAULT_LOBBY_OPTIONS: LobbyOptions = {
   messagesPerSecond: 200,
   now: () => Date.now(),
   random: () => Math.random(),
+  push: null,
 };
 
 interface Conn {
@@ -109,8 +113,18 @@ export class Lobby {
     peak: 0,
   };
 
+  readonly friends: Friends;
+
   constructor(opts: Partial<LobbyOptions> = {}) {
     this.opts = { ...DEFAULT_LOBBY_OPTIONS, ...opts };
+    this.friends = new Friends({
+      now: this.opts.now,
+      push: this.opts.push,
+      roomOpen: (code) => {
+        const r = this.rooms.get(code);
+        return !!r && !r.started && r.members.length < r.maxPlayers;
+      },
+    });
   }
 
   /** A new socket. The returned handle receives its messages and its close. */
@@ -188,6 +202,7 @@ export class Lobby {
     for (const r of [...this.rooms.values()]) {
       if (now - r.touched >= this.opts.idleMs) this.closeRoom(r, 'room expired');
     }
+    this.friends.sweep();
   }
 
   private onText(conn: Conn, text: string): void {
@@ -282,6 +297,12 @@ export class Lobby {
     switch (msg.type) {
       case 'hello':
         return;
+      case 'me':
+      case 'friendAsk':
+      case 'friendAnswer':
+      case 'invite':
+      case 'inviteNo':
+        return this.friends.handle(conn, msg);
       case 'createRoom': {
         if (!this.allowCreate(conn.addr)) {
           return this.err(conn, 'rateLimited', 'too many rooms, try again in a minute');
@@ -378,6 +399,7 @@ export class Lobby {
   }
 
   private onClose(conn: Conn): void {
+    this.friends.drop(conn);
     const peer = conn.peer;
     conn.peer = null;
     if (!peer || peer.conn !== conn) return;

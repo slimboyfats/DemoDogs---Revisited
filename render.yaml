@@ -28,3 +28,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: '22'
+      # friends' invites wake a closed game by Web Push; the server's key pair is worked out from
+      # this secret, which Render makes once and keeps, so phones' subscriptions survive restarts
+      - key: VAPID_SEED
+        generateValue: true
