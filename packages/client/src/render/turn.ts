@@ -12,11 +12,14 @@
 const TURN_SAVE = 'demodogs.turn';
 
 /**
- * How the view turns, the TURNING VIEW slider: 0 never, then GENTLE, NORMAL and FULL. Each swings
- * at its own pace and lets the road wander its own way off straight up before it swings at all,
- * since a view that is always on the move makes some players car sick (Joel did).
+ * How the view turns, the TURNING VIEW slider: 0 never, then SNAP, SMOOTH and FULL. A view that is
+ * always slowly on the move makes players car sick (Joel was, even at a slow pace), so SNAP holds
+ * the picture dead still, square to north, east, south or west, and when the road has truly gone
+ * off a new way it makes one quick quarter turn, over in about half a second, and holds again:
+ * the turn players of 3D games find kindest. SMOOTH settles to eight ways at a slow pace; FULL
+ * follows the road all the time.
  */
-export const TURN_LEVELS = ['OFF', 'GENTLE', 'NORMAL', 'FULL'] as const;
+export const TURN_LEVELS = ['OFF', 'SNAP', 'SMOOTH', 'FULL'] as const;
 interface Pace {
   /** The most it swings in a second (rad), and how eagerly it closes in. */
   most: number;
@@ -24,6 +27,8 @@ interface Pace {
   /** How far off up the road may lie before it swings (rad), and how near it swings to. */
   slack: number;
   near: number;
+  /** How quickly it gets up to speed and stops (rad/s²): high, the turn starts and ends crisply. */
+  kick: number;
   /**
    * The view only ever settles square to one of these many ways round (4: north, east, south,
    * west up; 0: any way), so it is still most of a lap and makes one slow turn as the road
@@ -32,10 +37,10 @@ interface Pace {
   ways: number;
 }
 const PACES: readonly Pace[] = [
-  { most: 0, rate: 0, slack: 0, near: 0, ways: 0 },
-  { most: 0.45, rate: 0.7, slack: 0.25, near: 0.02, ways: 4 },
-  { most: 0.55, rate: 0.85, slack: 0.2, near: 0.02, ways: 8 },
-  { most: 1.1, rate: 1.6, slack: 0, near: 0, ways: 0 },
+  { most: 0, rate: 0, slack: 0, near: 0, kick: 0, ways: 0 },
+  { most: 5, rate: 10, slack: 0.4, near: 0.01, kick: 40, ways: 4 },
+  { most: 0.55, rate: 0.85, slack: 0.2, near: 0.02, kick: 3, ways: 8 },
+  { most: 1.1, rate: 1.6, slack: 0, near: 0, kick: 8, ways: 0 },
 ];
 
 function savedTurn(): number {
@@ -211,12 +216,15 @@ export function swingTo(now: number, h: number, dt: number, level = 3): number {
 export class Swing {
   yaw = 0;
   private moving = false;
+  /** How fast it is turning now (rad/s). */
+  private v = 0;
   /** The way the view is settling to (a heading), when it keeps to a few ways round. */
   private aim = 0;
 
   /** Land on heading `h` at once (a race's start, a replay's cut). */
   snap(h: number, level = 3): number {
     this.moving = false;
+    this.v = 0;
     this.aim = this.square(h, level, true);
     return (this.yaw = swingTo(this.yaw, this.aim, 99));
   }
@@ -240,7 +248,19 @@ export class Swing {
     const off = Math.abs(offBy(this.yaw, to));
     if (off > (P.ways ? P.near : P.slack)) this.moving = true;
     else if (off <= P.near) this.moving = false;
-    if (this.moving || P.slack === 0) this.yaw = swingTo(this.yaw, to, dt, level);
+    if (!(this.moving || P.slack === 0)) {
+      this.v = 0;
+      return this.yaw;
+    }
+    if (dt >= 1) return this.snap(h, level);
+    // (the speed it wants eases in near the end; the speed it has gets there by its kick)
+    const d = offBy(this.yaw, to);
+    const want = Math.max(-P.most, Math.min(P.most, d * P.rate));
+    const k = P.kick * dt;
+    this.v += Math.max(-k, Math.min(k, want - this.v));
+    let step = this.v * dt;
+    if (Math.abs(step) > Math.abs(d)) step = d;
+    this.yaw = keep(this.yaw + step);
     return this.yaw;
   }
 }
