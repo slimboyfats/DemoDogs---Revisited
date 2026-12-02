@@ -440,12 +440,12 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
     // chunky kerb blocks that stand up off the road: a lit lip, a seam between blocks, a darker
     // outer face, and a short shadow thrown on the verge beyond
     float q = d - half_;
-    if (q > 7.0) col = sunny(u_cG) * 0.62;
+    if (q > 7.0) col = sunny(u_cD) * (q > 8.2 ? 0.72 : 0.56);
     else {
       col = mod(floor(al / 9.0), 2.0) < 0.5 ? vec3(232.0, 60.0, 52.0) : vec3(250.0, 248.0, 240.0);
-      if (q < 1.3) col = min(vec3(255.0), col * 1.1 + 8.0);
-      else if (q > 5.2) col *= lit < 0.0 ? 0.62 : 0.8;
-      if (mod(al, 9.0) < 0.9) col *= 0.74;
+      if (q < 1.5) col = min(vec3(255.0), col * 1.12 + 10.0);
+      else if (q > 4.8) col *= lit < 0.0 ? 0.55 : 0.74;
+      if (mod(al, 9.0) < 1.2) col *= 0.62;
     }
   } else {
     float from = kerbed ? half_ + 9.0 : half_;

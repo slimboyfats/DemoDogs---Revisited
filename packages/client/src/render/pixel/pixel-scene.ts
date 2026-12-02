@@ -53,9 +53,9 @@ const SHADOW_OVER = 12;
 const GAS_CAP = 131072;
 
 /** How dark a passing cloud's shade is, against a cast shadow's (1). */
-const CLOUD_DARK = 0.62;
+const CLOUD_DARK = 1;
 /** About how wide one patch of cloud shade is (art px). */
-const CLOUD_SIZE = 260;
+const CLOUD_SIZE = 340;
 
 export class PixelScene implements WorldRenderer, StackSink, CountSource {
   readonly gl: WebGL2RenderingContext;

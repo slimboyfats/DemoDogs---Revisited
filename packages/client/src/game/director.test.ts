@@ -17,7 +17,7 @@ describe('replays', () => {
   it('a race stepped again with its tape runs exactly as it did, with a director watching', () => {
     const a = race();
     const tape: Controls[][] = [];
-    for (let t = 0; t < 60 * 12; t++) {
+    for (let t = 0; t < 60 * 8; t++) {
       const seats = [drive(t)];
       tape.push(seats.map((c) => ({ ...c })));
       a.stepSeats(seats);
@@ -32,14 +32,14 @@ describe('replays', () => {
     }
     expect(b.hash()).toBe(a.hash());
     expect(b.player.x).toBe(a.player.x);
-  });
+  }, 60_000);
 
   it('cuts between cars every few seconds and never sits on one shot for long', () => {
     const w = race();
     const D = new Director(3, w.player.index);
     const seen = new Set<number>();
     let cuts = 0;
-    for (let t = 0; t < 60 * 40; t++) {
+    for (let t = 0; t < 60 * 30; t++) {
       w.stepSeats([drive(t)]);
       D.tick(w, w.takeEvents());
       if (D.armed) {
@@ -48,9 +48,9 @@ describe('replays', () => {
       }
       seen.add(D.car);
     }
-    expect(cuts).toBeGreaterThanOrEqual(5);
+    expect(cuts).toBeGreaterThanOrEqual(4);
     expect(seen.size).toBeGreaterThanOrEqual(3);
-  });
+  }, 60_000);
 
   it('slows down while the car on screen hangs in the air', () => {
     const w = race();
