@@ -21,6 +21,7 @@ import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
+import { Director } from './director';
 
 /** How far off another car's engine can be heard, in art pixels. */
 const EARSHOT = 240;
@@ -64,6 +65,11 @@ export interface SessionOptions {
   tuning?: Partial<Tuning>;
   /** How it feels: shake, hit-stop and buzz, as set on this device. */
   feel?: Feel;
+  /**
+   * A replay: every tick's controls for every seat, as a race recorded them (`Session.tape`). The
+   * world is built the same and stepped with these, so it runs exactly as the race did.
+   */
+  replay?: readonly (readonly Controls[])[];
 }
 
 /** What is being got ready, step `done` of `of`; resolves once it has been shown. */
@@ -152,6 +158,7 @@ export class Session {
     this.world = made?.world ?? makeWorld(o);
     this.ground = made?.ground ?? makeGround(this.world);
     this.fx = new Effects(this.world, o.art, this.ground, o.sound);
+    this.director = o.replay ? new Director(o.seed, this.world.player.index) : null;
     const P = this.world.player;
     this.cam = { x: P.x, y: P.y, ox: 0, oy: 0 };
     const v = this.world.venue;
@@ -249,14 +256,61 @@ export class Session {
     return this.world.player.wrecked && !this.ghost ? NO_CONTROLS : ctl;
   }
 
+  /**
+   * The race on tape: every tick's controls for every seat, enough to play it again (a replay
+   * builds the same world and steps it with these). Not kept for a test range or a lesson.
+   */
+  readonly tape: Controls[][] = [];
+  /** Playing a replay: its camera operator (who to watch, when to cut and slow down). */
+  readonly director: Director | null;
+  /** How far through its tape a replay is, and whether it has run out. */
+  private played = 0;
+  replayDone = false;
+
+  /** A replay's options, built from this race's: the same world, stepped with its tape. */
+  replayOf(): SessionOptions {
+    return { ...this.o, autopilot: false, replay: this.tape };
+  }
+
   /** One fixed tick: read input, step the world, play its events, move the camera. */
   step(): void {
-    this.tickWith(() => this.world.step(this.controls()));
+    const R = this.o.replay;
+    if (R) {
+      const seats = R[this.played++];
+      if (!seats) {
+        this.replayDone = true;
+        return;
+      }
+      this.tickWith(() => this.world.stepSeats(seats));
+      return;
+    }
+    const ctl = this.controls();
+    const w = this.world;
+    // (as World.step seats them: this screen's car in its seat, the rest with nothing)
+    const seats =
+      w.humans.length === 1 ? [ctl] : w.humans.map((c) => (c === w.player ? ctl : NO_CONTROLS));
+    this.stepSeats(seats);
   }
 
   /** One online tick with every seat's controls. */
   stepSeats(seats: Controls[]): void {
+    if (!this.o.sandbox) this.tape.push(seats.map((c) => ({ ...c })));
     this.tickWith(() => this.world.stepSeats(seats));
+  }
+
+  /** A replay's cut: the camera is on `c` at once, not panning across to it. */
+  snapTo(c: Car | null): void {
+    this.watch = c;
+    if (!c) return;
+    this.cam.x = c.x;
+    this.cam.y = c.y;
+  }
+
+  /** A replay starts at the green light: the grid and the countdown are run through unseen. */
+  skipCountdown(): void {
+    let n = 0;
+    while (this.world.phase === 'countdown' && n++ < 600 && !this.replayDone) this.step();
+    this.fx.shake = 0;
   }
 
   private tickWith(run: () => void): void {
@@ -268,6 +322,10 @@ export class Session {
     const events = w.takeEvents();
     const before = this.fx.shake;
     this.fx.handle(events);
+    if (this.director) {
+      this.director.tick(w, events);
+      this.watch = w.cars[this.director.car] ?? null;
+    }
     this.blow(before, P.vx - this.pvx, P.vy - this.pvy, events);
     this.pvx = P.vx;
     this.pvy = P.vy;
@@ -316,14 +374,15 @@ export class Session {
     if (amount > before + 0.75) {
       const thrown = Math.hypot(dvx, dvy) > 12;
       this.shaker.kick(amount, thrown ? dvx : 0, thrown ? dvy : 0);
-      feel?.thump(amount);
+      if (!this.director) feel?.thump(amount);
       const stop = hitStop(amount) * (feel?.setup.stop ?? 1);
-      if (stop > 0 && this.rest <= 0 && !this.net) {
+      if (stop > 0 && this.rest <= 0 && !this.net && !this.director) {
         this.hold = stop;
         this.rest = STOP_REST;
       }
     }
-    if (feel) for (const c of cuesOf(events, this.world.player.index)) feel.cue(c);
+    if (feel && !this.director)
+      for (const c of cuesOf(events, this.world.player.index)) feel.cue(c);
   }
 
   /** Swing the picture on by `dt` real seconds. */
@@ -366,7 +425,7 @@ export class Session {
         this.hold -= dt;
         return this.over();
       }
-      this.acc += dt * this.rate;
+      this.acc += dt * this.rate * (this.director ? this.director.rate(this.world, dt) : 1);
       let n = 0;
       while (this.acc >= DT && n < MAX_STEPS && this.hold <= 0) {
         this.step();
@@ -461,7 +520,7 @@ export class Session {
   }
 
   private over(): boolean {
-    if (this.world.phase === 'over' && !this.overSeen) {
+    if ((this.world.phase === 'over' || this.replayDone) && !this.overSeen) {
       this.overSeen = true;
       return true;
     }
