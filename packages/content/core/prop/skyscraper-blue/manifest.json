@@ -1,0 +1,28 @@
+{
+  "id": "prop.skyscraper-blue",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Skyscraper (white)",
+    "description": "A column of a glass skyscraper, ten floors in a white frame, a skylight on top. Columns stand together into a tower by the street; blasts take it down a floor at a time and it falls across the road when its foot goes.",
+    "since": "core@0.7.0"
+  },
+  "body": "static",
+  "radius": 5.5,
+  "hit": {
+    "halfLength": 5.5,
+    "halfWidth": 5.5,
+    "round": 0.6,
+    "top": 41
+  },
+  "made": "material.steel",
+  "integrity": 400,
+  "hardness": 1.4,
+  "storeys": 10,
+  "fallOver": {
+    "rubble": "prop.rubble",
+    "floor": 4,
+    "step": 6,
+    "spread": 3,
+    "crush": 40
+  }
+}

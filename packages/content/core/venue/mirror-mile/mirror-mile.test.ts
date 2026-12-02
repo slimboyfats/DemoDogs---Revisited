@@ -11,18 +11,14 @@ describe(V, () => {
     expect(w.finishers.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('is a glass city: big-window houses and cafés close by the road, towers behind', () => {
+  it('is a glass Manhattan: skyscrapers right by the road, many times as tall as a car', () => {
     const w = makeWorld({ venue: V });
-    const ids = (p: (id: string) => boolean) => w.statics.filter((s) => p(s.def.id));
-    const houses = ids((id) => id.startsWith('prop.townhouse-') || id === 'prop.glass-house');
-    const cafes = ids((id) => id === 'prop.glass-cafe');
-    expect(houses.length).toBeGreaterThan(60);
-    expect(cafes.length).toBeGreaterThan(8);
-    expect(ids((id) => id.startsWith('prop.tower-')).length).toBeGreaterThan(20);
+    const towers = w.statics.filter((s) => s.def.id.startsWith('prop.skyscraper-'));
+    expect(new Set(towers.map((s) => s.group)).size).toBeGreaterThan(40);
+    expect(towers.every((s) => s.storeys! >= 8 && s.lean !== undefined)).toBe(true);
     // (close enough to the kerb that a phone shows them as you drive by)
-    const near = [...houses, ...cafes].filter((s) => (w.grid?.at(s.x, s.y) ?? 0) < w.road / 2 + 40);
-    expect(near.length).toBeGreaterThan(houses.length * 0.6);
-    // and none of them on the road
-    expect([...houses, ...cafes].every((s) => w.offroad(s.x, s.y))).toBe(true);
+    const near = towers.filter((s) => (w.grid?.at(s.x, s.y) ?? 0) < w.road / 2 + 30);
+    expect(near.length).toBeGreaterThan(100);
+    expect(towers.every((s) => w.offroad(s.x, s.y))).toBe(true);
   });
 });

@@ -526,6 +526,9 @@ void main() {
     // (and what glows out that way, a fire, a lamp, a blast)
     if (u_gik > 0.0) skyc += traced(v_world.xy + rh * 20.0).rgb * 1.4;
     seen = mix(skyc, seen, hit);
+    // (how far into the night it is, read off how far lamps stand out: the night is kept light)
+    float dark = smoothstep(0.75, 0.95, u_glow);
+    seen *= 1.0 - 0.35 * dark;
     rgb = mix(c.rgb * 0.5 * (u_amb + u_sun * 0.4), min(vec3(1.0), seen), 0.82);
     // the top of each pane catches the sky; the foot of it is darker, the room behind showing
     float dep = paneDepth(u_aux, t, v_uv) / 3.0;
@@ -534,11 +537,11 @@ void main() {
     // the sun's glare: a broad bright streak and a thin one, slanted, that slide across the
     // glass as the picture moves (a little slower than it, as a reflection does)
     vec2 gq = (dev - u_origin * 0.45) / u_scale * 1.5;
-    float glare = glassBands(gq, sunL) * day * (1.0 - sh);
+    float glare = glassBands(gq, sunL) * day * (1.0 - dark) * (1.0 - sh);
     rgb = mix(rgb, min(vec3(1.0), up * 1.4 + u_sun * 0.25 + 0.15), glare * 0.7);
-    // at night a lit room shows here and there behind the glass, warm
+    // at night a lit room shows here and there behind the glass of a wall, warm
     vec3 room = vec3(floor(v_world.xy / 7.0), floor(v_world.z / 4.0));
-    float on = step(0.58, hash(room.xy * 1.7 + room.z * 13.1)) * (1.0 - day);
+    float on = step(0.58, hash(room.xy * 1.7 + room.z * 13.1)) * dark * step(n.z, 0.5);
     rgb = mix(rgb, vec3(1.0, 0.78, 0.42) * (0.75 + 0.25 * hash(room.xy + room.z)), on * 0.8);
   } else if ((pane || flake) && known > 0.5 && u_shine > 0.5) {
     // (a face the stack's coarse facing turns away from the eye is still seen: it is taken as

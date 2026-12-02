@@ -55,9 +55,11 @@ for (const sky of skies) {
   });
   page.on('pageerror', (e) => errors.push(`${sky}: ${e}`));
   await page.goto(`${base}?start=${venue}&car=mutt&seed=7`);
+  const t0 = Date.now();
   await page.waitForFunction(() => window.__dd?.session?.world.phase === 'race', null, {
-    timeout: 180000,
+    timeout: 900000,
   });
+  console.log(`${sky}: race up in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   await page.evaluate(
     ({ sky, at, side }) => {
       const dd = window.__dd;
@@ -115,11 +117,15 @@ for (const sky of skies) {
     });
     if (still ? i + 2 >= ticks : i === Math.round(ticks / 2 / 2) * 2) {
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `${out}/${venue}-${sky}.png` });
+      await page.screenshot({ path: `${out}/${venue}-${sky}.png`, timeout: 300000 });
     }
     if (still) continue;
     await page.waitForTimeout(40);
-    await page.screenshot({ path: `${dir}/f${String(n++).padStart(4, '0')}.png`, scale: 'css' });
+    await page.screenshot({
+      path: `${dir}/f${String(n++).padStart(4, '0')}.png`,
+      scale: 'css',
+      timeout: 300000,
+    });
   }
   await page.close();
   console.log(`${dir}: ${n} frames`);

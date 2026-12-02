@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "meta": {
     "name": "Mirror Mile",
-    "description": "Race. A glass city: broad boulevards between town houses, caf\u00e9s and glass towers whose windows show you going by.",
+    "description": "Race. A glass Manhattan: broad avenues between walls of skyscrapers whose windows show the sky and you going by.",
     "since": "core@0.7.0"
   },
   "mode": "mode.race",
@@ -59,30 +59,24 @@
       "span": "prop.gantry-beam"
     },
     {
+      "rule": "towers",
+      "count": 320,
+      "column": ["prop.skyscraper-blue", "prop.skyscraper-gold", "prop.skyscraper-dark"],
+      "cols": [2, 4],
+      "rows": [2, 3],
+      "step": 11,
+      "clear": 12,
+      "along": 4
+    },
+    {
       "rule": "trackside",
       "offset": 17,
-      "run": [50, 160],
-      "gap": [0, 40],
+      "run": [22, 46],
+      "gap": [260, 600],
       "items": [
         {
-          "prop": "prop.townhouse-coral",
-          "weight": 1
-        },
-        {
-          "prop": "prop.townhouse-mint",
-          "weight": 1
-        },
-        {
-          "prop": "prop.townhouse-butter",
-          "weight": 1
-        },
-        {
-          "prop": "prop.glass-house",
-          "weight": 1.6
-        },
-        {
           "prop": "prop.glass-cafe",
-          "weight": 1.2
+          "weight": 1
         }
       ]
     },
@@ -90,7 +84,7 @@
       "rule": "kerb",
       "every": 16,
       "offset": 5,
-      "chance": 0.3,
+      "chance": 0.2,
       "items": [
         {
           "prop": "prop.lamppost",
@@ -104,13 +98,17 @@
     },
     {
       "rule": "towers",
-      "count": 64,
-      "column": ["prop.tower-glass", "prop.tower-glass", "prop.tower-steel"],
-      "front": "prop.shopfront",
+      "count": 40,
+      "column": [
+        "prop.skyscraper-blue",
+        "prop.skyscraper-gold",
+        "prop.skyscraper-dark",
+        "prop.tower-glass"
+      ],
       "cols": [2, 4],
       "rows": [2, 4],
       "step": 11,
-      "clear": 58,
+      "clear": 50,
       "along": 24
     },
     {
