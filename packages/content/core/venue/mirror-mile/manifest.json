@@ -1,0 +1,562 @@
+{
+  "id": "venue.mirror-mile",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Mirror Mile",
+    "description": "Race. A glass city: broad boulevards between town houses, caf\u00e9s and glass towers whose windows show you going by.",
+    "since": "core@0.7.0"
+  },
+  "mode": "mode.race",
+  "seed": 5281,
+  "size": {
+    "w": 3240,
+    "h": 2280
+  },
+  "track": {
+    "road": 120,
+    "points": [
+      [430, 1500],
+      [430, 760],
+      [520, 470],
+      [820, 330],
+      [1600, 320],
+      [2440, 330],
+      [2760, 440],
+      [2850, 720],
+      [2840, 1000],
+      [2720, 1190],
+      [2420, 1240],
+      [2000, 1240],
+      [1850, 1245],
+      [1780, 1300],
+      [1780, 1385],
+      [1860, 1440],
+      [1990, 1446],
+      [2420, 1450],
+      [2740, 1560],
+      [2850, 1860],
+      [2730, 2060],
+      [2420, 2120],
+      [1600, 2120],
+      [860, 2110],
+      [580, 2010],
+      [450, 1800]
+    ],
+    "rail": "prop.armco",
+    "wall": "prop.road-wall"
+  },
+  "colors": {
+    "ground": "#a59f94",
+    "ground2": "#ada89e",
+    "dirt": "#8a857c",
+    "outside": "#2a2d33",
+    "terrain": "paved"
+  },
+  "scenery": [
+    {
+      "rule": "gantry",
+      "leg": "prop.gantry-leg",
+      "span": "prop.gantry-beam"
+    },
+    {
+      "rule": "trackside",
+      "offset": 17,
+      "run": [50, 160],
+      "gap": [0, 40],
+      "items": [
+        {
+          "prop": "prop.townhouse-coral",
+          "weight": 1
+        },
+        {
+          "prop": "prop.townhouse-mint",
+          "weight": 1
+        },
+        {
+          "prop": "prop.townhouse-butter",
+          "weight": 1
+        },
+        {
+          "prop": "prop.glass-house",
+          "weight": 1.6
+        },
+        {
+          "prop": "prop.glass-cafe",
+          "weight": 1.2
+        }
+      ]
+    },
+    {
+      "rule": "kerb",
+      "every": 16,
+      "offset": 5,
+      "chance": 0.3,
+      "items": [
+        {
+          "prop": "prop.lamppost",
+          "weight": 3
+        },
+        {
+          "prop": "prop.parked-car",
+          "weight": 0.6
+        }
+      ]
+    },
+    {
+      "rule": "towers",
+      "count": 64,
+      "column": ["prop.tower-glass", "prop.tower-glass", "prop.tower-steel"],
+      "front": "prop.shopfront",
+      "cols": [2, 4],
+      "rows": [2, 4],
+      "step": 11,
+      "clear": 58,
+      "along": 24
+    },
+    {
+      "rule": "scatter",
+      "perArea": 3e-5,
+      "clear": 60,
+      "items": [
+        {
+          "prop": "prop.poplar",
+          "weight": 0.5
+        },
+        {
+          "prop": "prop.maple",
+          "weight": 0.4
+        },
+        {
+          "prop": "prop.bush",
+          "weight": 0.4
+        },
+        {
+          "prop": "prop.parked-car",
+          "weight": 0.3
+        }
+      ]
+    },
+    {
+      "rule": "border",
+      "prop": "prop.concrete-wall",
+      "spacing": 10
+    },
+    {
+      "rule": "along",
+      "at": [0],
+      "items": [
+        {
+          "prop": "prop.flag",
+          "lane": 1.24,
+          "ahead": 2
+        },
+        {
+          "prop": "prop.flag",
+          "lane": -1.24,
+          "ahead": 2
+        },
+        {
+          "prop": "prop.grandstand",
+          "lane": 1.82,
+          "ahead": -74,
+          "n": 4,
+          "gap": 15
+        },
+        {
+          "prop": "prop.grandstand",
+          "lane": -1.82,
+          "ahead": -66,
+          "n": 3,
+          "gap": 15,
+          "rot": 3.1416
+        }
+      ]
+    },
+    {
+      "rule": "along",
+      "pick": {
+        "where": "bend",
+        "count": 4,
+        "apart": 0.05
+      },
+      "items": [
+        {
+          "prop": "prop.chevron-sign",
+          "lane": 1.8,
+          "ahead": -6,
+          "rot": -1.5708
+        },
+        {
+          "prop": "prop.chevron-sign",
+          "lane": 1.8,
+          "ahead": 10,
+          "rot": -1.5708
+        }
+      ]
+    },
+    {
+      "rule": "along",
+      "at": [0.16],
+      "mirror": true,
+      "items": [
+        {
+          "prop": "prop.boost-pad",
+          "lane": 0.5,
+          "n": 3,
+          "gap": 56
+        }
+      ]
+    },
+    {
+      "rule": "along",
+      "at": [0.8],
+      "items": [
+        {
+          "prop": "prop.ramp",
+          "row": 4,
+          "step": 26
+        }
+      ]
+    },
+    {
+      "rule": "along",
+      "at": [0.07],
+      "items": [
+        {
+          "prop": "prop.boost-pad",
+          "row": 2,
+          "step": 36
+        }
+      ]
+    }
+  ],
+  "life": {
+    "cross": {
+      "n": [2, 4],
+      "of": [
+        {
+          "prop": "prop.tram",
+          "lead": "prop.tram",
+          "count": [2, 3],
+          "gap": 30,
+          "speed": [50, 70],
+          "every": [16, 26],
+          "reach": 110,
+          "rails": true,
+          "lamp": "prop.signal-lamp",
+          "weight": 1.6
+        },
+        {
+          "prop": "prop.bus",
+          "speed": [46, 64],
+          "every": [18, 30],
+          "reach": 100,
+          "lamp": "prop.signal-lamp",
+          "weight": 1.1
+        },
+        {
+          "prop": "prop.ducks",
+          "count": [4, 8],
+          "gap": 5,
+          "wide": 0,
+          "speed": [11, 15],
+          "every": [26, 42],
+          "back": true,
+          "reach": 44,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.geese",
+          "count": [4, 7],
+          "gap": 6,
+          "wide": 0,
+          "speed": [11, 15],
+          "every": [26, 42],
+          "back": true,
+          "reach": 46,
+          "weight": 1.0
+        }
+      ]
+    },
+    "beside": {
+      "n": [1, 2],
+      "of": [
+        {
+          "prop": "prop.ice-cream-van",
+          "speed": [22, 30],
+          "every": [30, 46],
+          "back": true,
+          "long": [180, 300],
+          "lane": 1.36,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.steam-roller",
+          "speed": [9, 13],
+          "every": [40, 60],
+          "back": true,
+          "long": [110, 180],
+          "lane": 1.36,
+          "weight": 1.0
+        }
+      ]
+    },
+    "sights": {
+      "n": [11, 16],
+      "of": [
+        {
+          "items": [
+            {
+              "prop": "prop.fans",
+              "lane": 1.36,
+              "n": 3,
+              "gap": 23
+            }
+          ],
+          "weight": 5
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.fans",
+              "lane": 1.36,
+              "n": 5,
+              "gap": 23
+            }
+          ],
+          "weight": 2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.hot-air-balloon",
+              "lane": 1.3
+            }
+          ],
+          "weight": 1.5
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.kite",
+              "lane": 1.4
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.fireworks",
+              "lane": 1.32,
+              "n": 2,
+              "gap": 30
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.confetti-cannon",
+              "lane": 1.28
+            }
+          ],
+          "weight": 1
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.tube-man",
+              "lane": 1.3
+            },
+            {
+              "prop": "prop.tube-man",
+              "lane": 1.3,
+              "ahead": 28
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.marshal",
+              "lane": 1.25
+            }
+          ],
+          "weight": 1.2
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.tent",
+              "lane": 1.55
+            },
+            {
+              "prop": "prop.windsock",
+              "lane": 1.3,
+              "ahead": 18
+            }
+          ],
+          "weight": 0.8
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.windsock",
+              "lane": 1.28
+            }
+          ],
+          "weight": 0.6
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.fountain",
+              "lane": 1.5
+            }
+          ],
+          "weight": 1
+        }
+      ]
+    },
+    "hazards": {
+      "n": [1, 2],
+      "of": [
+        {
+          "items": [
+            {
+              "prop": "prop.muck-chucker",
+              "lane": 1.42,
+              "rot": -1.5708
+            }
+          ],
+          "weight": 4
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.muck-chucker",
+              "lane": 1.42,
+              "rot": -1.5708,
+              "n": 2,
+              "gap": 38
+            }
+          ],
+          "weight": 1.5
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.cannon",
+              "lane": 1.42,
+              "rot": -1.5708
+            }
+          ],
+          "weight": 1.2
+        }
+      ]
+    },
+    "road": {
+      "n": [1, 2],
+      "of": [
+        {
+          "items": [
+            {
+              "prop": "prop.big-shot",
+              "lane": 0.42
+            }
+          ],
+          "weight": 1
+        },
+        {
+          "items": [
+            {
+              "prop": "prop.swing-gantry",
+              "lane": 0,
+              "rot": 1.5708
+            },
+            {
+              "prop": "prop.gantry-leg",
+              "lane": 1.2
+            },
+            {
+              "prop": "prop.gantry-leg",
+              "lane": -1.2
+            }
+          ],
+          "weight": 1
+        }
+      ]
+    },
+    "sky": {
+      "n": [2, 3],
+      "of": [
+        {
+          "prop": "prop.airship",
+          "every": 50,
+          "high": 60,
+          "speed": 36,
+          "flock": 1,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.biplane",
+          "every": 24,
+          "high": 46,
+          "speed": 110,
+          "flock": 1,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.helicopter",
+          "every": 30,
+          "high": 50,
+          "speed": 120,
+          "flock": 1,
+          "weight": 1.0
+        },
+        {
+          "prop": "prop.hang-glider",
+          "every": 32,
+          "high": 44,
+          "speed": 60,
+          "flock": 1,
+          "weight": 1.0
+        }
+      ]
+    }
+  },
+  "bots": {
+    "bot": "bot.scrap",
+    "count": 10
+  },
+  "pickups": [
+    "pickup.repair",
+    "pickup.nitro",
+    "pickup.arms",
+    "pickup.ammo",
+    "pickup.cash",
+    "pickup.storm-cell",
+    "pickup.howler",
+    "pickup.dome",
+    "pickup.welder",
+    "pickup.blade",
+    "pickup.springs",
+    "pickup.kennel-kit",
+    "pickup.bag-of-tricks",
+    "pickup.big-dog",
+    "pickup.runt-ray",
+    "pickup.second-wind",
+    "pickup.lead-collar",
+    "pickup.bloodhound",
+    "pickup.sniffer-pack",
+    "pickup.bone-shower",
+    "pickup.fetch-magnet",
+    "pickup.zoomies",
+    "pickup.hackles",
+    "pickup.scrap-jaws",
+    "pickup.roll-cage"
+  ]
+}

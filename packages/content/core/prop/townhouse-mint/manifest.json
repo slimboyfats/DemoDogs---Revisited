@@ -1,0 +1,28 @@
+{
+  "id": "prop.townhouse-mint",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Town house (mint)",
+    "description": "A narrow mint-green town house of three floors with a big window filling each, front and back; they stand in terraces along the street. Comes down a floor at a time.",
+    "since": "core@0.7.0"
+  },
+  "body": "static",
+  "radius": 6.2,
+  "hit": {
+    "halfLength": 6.2,
+    "halfWidth": 7.2,
+    "round": 0.6,
+    "top": 14
+  },
+  "made": "material.brick",
+  "integrity": 100,
+  "hardness": 1.0,
+  "storeys": 3,
+  "fallOver": {
+    "rubble": "prop.rubble",
+    "floor": 4,
+    "step": 6,
+    "spread": 2.2,
+    "crush": 20
+  }
+}

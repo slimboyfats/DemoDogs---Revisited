@@ -31,6 +31,8 @@ export const SMOOTH_LIGHT = !/[?&]light=bands\b/.test(
 
 /** Steps a mirror's ray is walked out over the light map (glass and metallic paint). */
 const MIRROR_STEPS = 6;
+/** How far a building's window looks out over the light map, in steps of 7 art px. */
+const WINDOW_STEPS = 11;
 
 /** Slices higher than this (art px) are left out of wet ground's reflections. */
 const MIRROR_TALL = 14;
@@ -484,7 +486,61 @@ void main() {
   vec2 sunL = vec2(u_sdir.x, u_sdir.y * u_ys);
   // (the streaks are a quarter of an art px a step: a window on a car in a race shows a pair)
   vec2 bq = v_scr * 4.0;
-  if ((pane || flake) && known > 0.5 && u_shine > 0.5) {
+  if (pane && v_tint > -0.5 && known > 0.5 && u_shine > 0.5) {
+    // a building's window (anything glazed that stands still): it never turns, so what it
+    // shows can be sharp. It looks out flat from its face, a little up, swung by where it is on
+    // the screen as if the eye were over the middle of it, so what it shows slides across the
+    // glass as the picture moves. Low down it shows the street in front of it: a car going by,
+    // the block across the road (walked over the light map, as a car's glass does); higher up,
+    // or where nothing stands, the sky with its clouds drifting over.
+    vec2 dev = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
+    vec2 sp = (dev - u_view * 0.5) / u_scale;
+    vec2 fo = dot(n.xy, n.xy) > 0.04 ? normalize(n.xy) : vec2(0.0, 1.0);
+    vec2 inc = vec2(sp.x * 0.01, -1.0);
+    vec2 rh = normalize(inc - 2.0 * min(dot(inc, fo), -0.45) * fo);
+    // (glass that faces up, a skylight or a glass roof, shows the sky overhead)
+    float rise = 0.08 + 0.3 * clamp(0.5 - sp.y / max(1.0, u_view.y / u_scale), 0.0, 1.0) + max(n.z, 0.0) * 1.6;
+    vec3 seen = vec3(0.0);
+    float hit = 0.0;
+    // (what faces up or away from the eye sees only the sky)
+    if (u_gik > 0.0 && n.z < 0.5 && dot(inc, fo) < 0.0) {
+      for (int i = 0; i < ${WINDOW_STEPS}; i++) {
+        float d = 5.0 + float(i) * 7.0;
+        float hz = v_world.z + rise * d;
+        vec2 at = v_world.xy + rh * d;
+        vec4 m = textureLod(u_lc, (at - u_lmbox.xy) / u_lmbox.zw, 0.0);
+        if (m.a > 0.0 && m.a * 255.0 - 1.0 >= hz) {
+          seen = m.rgb * (u_amb + u_sun * 0.6 + traced(at - rh * 3.0).rgb * 2.2) * 0.95;
+          hit = 1.0 - float(i) / ${WINDOW_STEPS.toFixed(1)} * 0.35;
+          break;
+        }
+      }
+    }
+    // the sky: pale at the horizon going deep up high, the clouds crisp-edged and white
+    float el = clamp(rise * 2.2 + v_world.z * 0.02, 0.0, 1.0);
+    vec3 lit = u_amb + u_sun * 0.6;
+    vec3 skyc = lit * mix(vec3(0.92, 0.97, 1.0), vec3(0.3, 0.55, 0.98), el) * 1.15;
+    vec2 cp = (v_world.xy + rh * 240.0 - sp * 0.6) / vec2(70.0, 38.0) + vec2(u_time * 0.02, 0.0);
+    float cl = soft(cp) * 0.65 + soft(cp * 2.3 + 7.0) * 0.35;
+    skyc = mix(skyc, lit * 1.3, lstep(smoothstep(0.52, 0.58, cl), 3.0, b) * 0.95);
+    // (and what glows out that way, a fire, a lamp, a blast)
+    if (u_gik > 0.0) skyc += traced(v_world.xy + rh * 20.0).rgb * 1.4;
+    seen = mix(skyc, seen, hit);
+    rgb = mix(c.rgb * 0.5 * (u_amb + u_sun * 0.4), min(vec3(1.0), seen), 0.82);
+    // the top of each pane catches the sky; the foot of it is darker, the room behind showing
+    float dep = paneDepth(u_aux, t, v_uv) / 3.0;
+    rgb = mix(rgb, min(vec3(1.0), up * 1.25 + u_sun * 0.1), step(dep, 0.01) * 0.35 * (1.0 - hit));
+    rgb *= 1.0 - 0.12 * dep;
+    // the sun's glare: a broad bright streak and a thin one, slanted, that slide across the
+    // glass as the picture moves (a little slower than it, as a reflection does)
+    vec2 gq = (dev - u_origin * 0.45) / u_scale * 1.5;
+    float glare = glassBands(gq, sunL) * day * (1.0 - sh);
+    rgb = mix(rgb, min(vec3(1.0), up * 1.4 + u_sun * 0.25 + 0.15), glare * 0.7);
+    // at night a lit room shows here and there behind the glass, warm
+    vec3 room = vec3(floor(v_world.xy / 7.0), floor(v_world.z / 4.0));
+    float on = step(0.58, hash(room.xy * 1.7 + room.z * 13.1)) * (1.0 - day);
+    rgb = mix(rgb, vec3(1.0, 0.78, 0.42) * (0.75 + 0.25 * hash(room.xy + room.z)), on * 0.8);
+  } else if ((pane || flake) && known > 0.5 && u_shine > 0.5) {
     // (a face the stack's coarse facing turns away from the eye is still seen: it is taken as
     // seen edge on, so it shows what is low round it, not the ground under it)
     vec3 nf = n;

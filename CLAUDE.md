@@ -55,6 +55,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id,lap]`          | what goes on round a race: trains, animal files, fans, fountains, balloons, flybys (`captures/alive/`)           |
 | menu → RACE → RANDOM TRACK, `/?random`, `/?random=CODE`         | a track made from a seed as the race starts; `pnpm tracks out random:CODE` shoots one, `bots:clip` films one     |
 | `pnpm alive [out-dir] [venue] [--at=0.3,@prop.id] [--seed=7]`   | what goes on round a race, drawn afresh by its seed: trains, files, fans, fireworks (`captures/alive/`)          |
+| `pnpm city [out-dir] [venue] [--at=0.3] [--still]`              | a drive down Mirror Mile's street by day, dusk and night, to see the windows' reflections (`captures/city/`)     |
 | `pnpm format`                                                   | Prettier, write                                                                                                  |
 | `pnpm content:validate`                                         | resolve and validate every manifest                                                                              |
 | `UPDATE_GOLDEN=1 pnpm vitest run --project content golden`      | regenerate golden hashes after an intended sim change                                                            |
@@ -402,4 +403,9 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   `ui/tutor.ts` shows them and puts the crate and the targets down with the range's own tools. The sim knows nothing
   of it. It is offered once to a device that has never played (`offerLesson`), never to a driven browser, and SKIP
   is always on screen. A new control is taught by adding a step there.
+- **A building's window reflects.** Glass (`glass`, `glasshi`: `SHINE_PANE`) on anything that stands still is
+  drawn by its own branch in stack-shaders.ts: it looks out flat from its face (up, for a roof-light), swung by where
+  it is on the screen so what it shows slides as the picture moves, walks the light map for a car or a block in
+  front of it, else shows the sky with drifting clouds and a sliding glare; at night some rooms are lit. Since the
+  camera looks down, a building shows its roof most: give it glass up there too (Mirror Mile's houses do).
 - Golden hashes change only on purpose: say why in the commit when you regenerate them.
