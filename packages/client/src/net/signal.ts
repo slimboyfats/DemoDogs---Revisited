@@ -57,6 +57,9 @@ export class SignalClient {
   /** Open (or re-open) the socket. Resolves once the server welcomed us. */
   connect(): Promise<void> {
     this.closed = false;
+    // already welcomed: a second room on the same socket (a join that failed, then HOST) would
+    // otherwise wait for a welcome that never comes again
+    if (this.ws && this.status === 'open') return Promise.resolve();
     if (!this.startedAt) this.startedAt = performance.now();
     const ready = new Promise<void>((resolve) => this.onWelcome.push(resolve));
     if (!this.ws) this.open();
