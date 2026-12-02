@@ -61,7 +61,7 @@ import { PixelScene } from './render/pixel/pixel-scene';
 import { groundMode } from './render/ground';
 import { SKIES, skyOver } from './render/atmosphere';
 import { overdrawLine, type Channel, type OverdrawStats } from './render/pixel/overdraw';
-import { PITCH, Scene } from './render/scene';
+import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT } from './render/scene';
 import { CareerScreen, money } from './ui/career-screen';
 import { DevPanel } from './ui/dev-panel';
 import { Garage } from './ui/garage';
@@ -1044,6 +1044,24 @@ function setSun(turn: number, long: number): void {
   }
   showSun();
 }
+/** The TILT slider: how far the camera leans from looking straight down, seen as it is dragged. */
+function showTilt(): void {
+  const t = tilt();
+  for (const r of document.querySelectorAll<HTMLInputElement>('.tiltRange')) r.value = String(t);
+  for (const o of document.querySelectorAll<HTMLElement>('.tiltName'))
+    o.textContent = t === TILT_DEFAULT ? `${t}° NORMAL` : t < TILT_DEFAULT ? `${t}° LOW` : `${t}°`;
+}
+for (const r of document.querySelectorAll<HTMLInputElement>('.tiltRange'))
+  r.oninput = () => {
+    setTilt(Number(r.value));
+    showTilt();
+    if (session) {
+      if (scene instanceof PixelScene) scene.retilt(session.world, session.ground);
+      else scene.setScale(shown);
+      session.setView(W / shown, H / shown);
+    }
+  };
+showTilt();
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunTurn'))
   r.oninput = () => setSun(Number(r.value), sunHand.long);
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunLong'))

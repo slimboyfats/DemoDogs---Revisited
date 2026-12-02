@@ -8,7 +8,51 @@ import { queueShadows, queueStacks } from './stacks';
 import { StackRenderer, tall, type Strip } from './stack';
 
 const TAU = Math.PI * 2;
-export const PITCH = (56 * Math.PI) / 180;
+/** How far the camera tilts from looking straight down, in degrees: the TILT slider's range. */
+export const TILT_DEFAULT = 56;
+export const TILT_MIN = 32;
+export const TILT_MAX = 64;
+const TILT_SAVE = 'demodogs.tilt';
+
+/** A tilt within the slider's range, or the default for nonsense. */
+export function clampTilt(deg: number): number {
+  return Number.isFinite(deg)
+    ? Math.max(TILT_MIN, Math.min(TILT_MAX, Math.round(deg)))
+    : TILT_DEFAULT;
+}
+
+function savedTilt(): number {
+  try {
+    const q =
+      typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tilt') : null;
+    const s = q ?? (typeof localStorage !== 'undefined' ? localStorage.getItem(TILT_SAVE) : null);
+    return s === null ? TILT_DEFAULT : clampTilt(Number(s));
+  } catch {
+    return TILT_DEFAULT;
+  }
+}
+
+/**
+ * The camera's pitch (radians from flat: 90° would look straight down). A setting (TILT on the
+ * VIEW tab), so it is read where it is used, never kept: `setTilt` changes it for everything.
+ */
+export let PITCH = (savedTilt() * Math.PI) / 180;
+
+/** The tilt in degrees. */
+export function tilt(): number {
+  return Math.round((PITCH * 180) / Math.PI);
+}
+
+/** Tilt the camera to `deg` and keep it on this device. */
+export function setTilt(deg: number): void {
+  const d = clampTilt(deg);
+  PITCH = (d * Math.PI) / 180;
+  try {
+    localStorage.setItem(TILT_SAVE, String(d));
+  } catch {
+    // (a locked store: the tilt holds for this visit)
+  }
+}
 
 interface Baked {
   img: HTMLCanvasElement;
@@ -56,10 +100,14 @@ export class Scene implements WorldRenderer {
   }
 
   setScale(s: number): void {
-    if (s !== this.scale) this.bakes.clear();
+    if (s !== this.scale || PITCH !== this.pitch) this.bakes.clear();
     this.scale = s;
+    this.pitch = PITCH;
     this.R.setView(s, PITCH);
   }
+
+  /** The tilt the bakes were made at. */
+  private pitch = PITCH;
 
   private baked(strip: Strip, rot: number): Baked {
     const q = Math.round(rot / (TAU / 32)) & 31;

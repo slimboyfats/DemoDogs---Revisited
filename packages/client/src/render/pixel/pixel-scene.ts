@@ -75,8 +75,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   private fxGrid = fineGrid(4);
   /** Fire and smoke on the GPU; null where it cannot (then they stay on the CPU). */
   private gas: GasGpu | null | undefined = undefined;
-  private readonly ys = Math.sin(PITCH);
-  private readonly cosP = Math.cos(PITCH);
+  private ys = Math.sin(PITCH);
+  private cosP = Math.cos(PITCH);
   private ox = 0;
   private oy = 0;
   private vw = 1;
@@ -452,6 +452,20 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     // and wait until the GPU has really drawn it (a read-back of one pixel is the one call that
     // does): whatever it had to do for the first time is done behind the loader too
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  /**
+   * The camera's tilt changed (the TILT slider): the picture is laid out again for it, and the
+   * raised ground, which is baked for one tilt, is baked again.
+   */
+  retilt(w: World, ground: Ground): void {
+    if (this.ys === Math.sin(PITCH)) return;
+    this.ys = Math.sin(PITCH);
+    this.cosP = Math.cos(PITCH);
+    this.relief?.dispose();
+    this.relief = null;
+    this.ground = null;
+    this.lay(w, ground);
   }
 
   /** A race's ground and its heights onto the GPU (once: nothing to do for the ground there is). */
