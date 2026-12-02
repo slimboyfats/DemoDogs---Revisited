@@ -416,4 +416,12 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   it is on the screen so what it shows slides as the picture moves, walks the light map for a car or a block in
   front of it, else shows the sky with drifting clouds and a sliding glare; at night some rooms are lit. Since the
   camera looks down, a building shows its roof most: give it glass up there too (Mirror Mile's houses do).
+- **The view can turn** (TURNING VIEW on the VIEW tab, `?turn=1`; render/turn.ts): the camera swings round
+  about its point so the road ahead runs up the screen (`Camera.yaw`, eased by `swingTo` in game/session.ts).
+  Everything that puts the world on the screen turns a world point into view space first (`toView`, GLSL
+  `TURN_GLSL` with `u_turn` bound by `bindTurn`; `px`/`py` on the CPU, never `sx(x)` of a world x), and a pass that
+  finds the world under a screen point turns it back (`toWorld`). Raised ground in a turned view is found by walking
+  the picture row's ray down the heights (`MARCH_GLSL`), as the picture-to-ground map is baked for the view from the
+  south. The stick steers by the screen, so the heading it is read against is turned too. At no turn every pass runs
+  as it always did. The canvas fallback never turns (`allowTurn(false)`). A new pass gets `u_turn` too.
 - Golden hashes change only on purpose: say why in the commit when you regenerate them.
