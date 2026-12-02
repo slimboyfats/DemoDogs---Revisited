@@ -1,0 +1,20 @@
+{
+  "id": "prop.glass-cafe",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Glass caf\u00e9",
+    "description": "A one-floor caf\u00e9 glazed the whole way along both sides under striped awnings, with a lit sign on the roof. It shows the cars going by.",
+    "since": "core@0.7.0"
+  },
+  "body": "static",
+  "radius": 11.6,
+  "hit": {
+    "halfLength": 10.8,
+    "halfWidth": 6.8,
+    "round": 0.6,
+    "top": 8
+  },
+  "made": "material.concrete",
+  "integrity": 70,
+  "hardness": 0.8
+}

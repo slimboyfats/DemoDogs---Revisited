@@ -47,6 +47,7 @@ const ALL = [
   'gravel-gulch',
   'scrapyard-run',
   'tumble-heights',
+  'mirror-mile',
   'frostbite-quarry',
   'sunbake-canyon',
   'bonefish-bay',

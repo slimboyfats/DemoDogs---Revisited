@@ -1,0 +1,28 @@
+{
+  "id": "prop.glass-house",
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Glass house",
+    "description": "A white modern house with glass wall to wall round its ground floor and a picture window upstairs, all of it showing the street and the sky. The glass goes at a knock; bring the floors down and it falls.",
+    "since": "core@0.7.0"
+  },
+  "body": "static",
+  "radius": 14,
+  "hit": {
+    "halfLength": 13,
+    "halfWidth": 9,
+    "round": 0.6,
+    "top": 11
+  },
+  "made": "material.concrete",
+  "integrity": 120,
+  "hardness": 1.0,
+  "storeys": 2,
+  "fallOver": {
+    "rubble": "prop.rubble",
+    "floor": 5,
+    "step": 6,
+    "spread": 2.2,
+    "crush": 20
+  }
+}

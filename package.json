@@ -63,6 +63,7 @@
     "hitboxes": "pnpm build && node scripts/capture-hitboxes.mjs",
     "play:lesson": "pnpm build && node scripts/play-lesson.mjs",
     "alive": "pnpm build && node scripts/capture-alive.mjs",
+    "city": "pnpm build && node scripts/capture-city.mjs",
     "bots": "node scripts/bot-lab.mjs",
     "bots:clip": "pnpm build && node scripts/capture-bots.mjs",
     "verify": "pnpm check && pnpm play:smoke",
