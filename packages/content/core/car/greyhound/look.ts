@@ -15,6 +15,8 @@ const PIPES = [2.9, 3.8, 4.7, 5.6];
 
 /** A hot rod: a chopped cab at the back, flames down its flanks, a narrow nose and the engine out in the air. */
 export const greyhoundBody: ShapeFn = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { twin: [0.5, 1.25] },
   a: 12.5,
   b: B,
   r: 2.4,

@@ -4,6 +4,8 @@ import { CAR_CELL } from '../../../src/shapes';
 
 /** A wedge: a nose that starts at the road and climbs to a glass canopy, wide haunches behind. */
 const body = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { band: 1.3 },
   a: 12.5,
   b: 6,
   r: 2.6,

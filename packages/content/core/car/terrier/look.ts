@@ -4,6 +4,8 @@ import { CAR_CELL } from '../../../src/shapes';
 
 /** A small hatchback: a stubby bonnet and a tall glasshouse that runs right to the tail. */
 const body = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { twin: [0.55, 1.5] },
   a: 10,
   b: 5.3,
   r: 2.4,

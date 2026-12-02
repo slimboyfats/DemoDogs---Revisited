@@ -4,6 +4,8 @@ import { CAR_CELL } from '../../../src/shapes';
 
 /** A bubble car: barely longer than it is wide, all glass on top, with a cream roof and a chrome belt. */
 export const corgiBody: ShapeFn = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { band: 1.0 },
   a: 8.6,
   b: 5.3,
   r: 3.1,

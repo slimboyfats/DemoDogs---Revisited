@@ -20,4 +20,22 @@ float sunShade(vec3 p) {
   vec2 uv = (p.xy + max(p.z, 0.0) * u_shear.xy - u_shbox.xy) / u_shbox.zw;
   if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return 0.0;
   return step(p.z + ${SUN_BIAS.toFixed(1)}, sunHigh(uv));
+}
+uniform vec4 u_cloud;   // the clouds' drift (x, y), how dark their shade is, and 1 / their size
+float cloudHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float cloudNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(cloudHash(i), cloudHash(i + vec2(1.0, 0.0)), f.x),
+             mix(cloudHash(i + vec2(0.0, 1.0)), cloudHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// how much of the sun a passing cloud takes off the point \`p\`: big soft patches that drift
+float cloudShade(vec3 p) {
+  if (u_cloud.z <= 0.0) return 0.0;
+  vec2 q = (p.xy + max(p.z, 0.0) * u_shear.xy + u_cloud.xy) * u_cloud.w;
+  float n = cloudNoise(q) * 0.62 + cloudNoise(q * 2.07 + 7.3) * 0.38;
+  return smoothstep(0.46, 0.64, n) * u_cloud.z;
 }`;

@@ -52,6 +52,11 @@ const SHADOW_OVER = 12;
 /** Gas cells the GPU holds at once (a blast lets go thousands; a big fire tens of thousands). */
 const GAS_CAP = 131072;
 
+/** How dark a passing cloud's shade is, against a cast shadow's (1). */
+const CLOUD_DARK = 1;
+/** About how wide one patch of cloud shade is (art px). */
+const CLOUD_SIZE = 340;
+
 export class PixelScene implements WorldRenderer, StackSink, CountSource {
   readonly gl: WebGL2RenderingContext;
   private readonly atlas: StackAtlas;
@@ -70,8 +75,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   private fxGrid = fineGrid(4);
   /** Fire and smoke on the GPU; null where it cannot (then they stay on the CPU). */
   private gas: GasGpu | null | undefined = undefined;
-  private readonly ys = Math.sin(PITCH);
-  private readonly cosP = Math.cos(PITCH);
+  private ys = Math.sin(PITCH);
+  private cosP = Math.cos(PITCH);
   private ox = 0;
   private oy = 0;
   private vw = 1;
@@ -449,6 +454,20 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 
+  /**
+   * The camera's tilt changed (the TILT slider): the picture is laid out again for it, and the
+   * raised ground, which is baked for one tilt, is baked again.
+   */
+  retilt(w: World, ground: Ground): void {
+    if (this.ys === Math.sin(PITCH)) return;
+    this.ys = Math.sin(PITCH);
+    this.cosP = Math.cos(PITCH);
+    this.relief?.dispose();
+    this.relief = null;
+    this.ground = null;
+    this.lay(w, ground);
+  }
+
   /** A race's ground and its heights onto the GPU (once: nothing to do for the ground there is). */
   private lay(w: World, ground: Ground): void {
     if (ground === this.ground) return;
@@ -603,6 +622,11 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       const sun = (this.sun ??= new SunShadow(gl));
       sun.density = fx.quality > 0.6 ? 2 : 1;
       sun.begin(view, A.reach[0]!, A.reach[1]!);
+      // passing clouds drift with the wind, their shade a little lighter than a cast shadow's
+      sun.cloud[0] = -w.time * (9 + w.wind[0] * 0.05);
+      sun.cloud[1] = -w.time * (4 + w.wind[1] * 0.05);
+      sun.cloud[2] = A.clouds * CLOUD_DARK * (fx.quality > 0.3 ? 1 : 0);
+      sun.cloud[3] = 1 / CLOUD_SIZE;
       sun.castGround(this.relief!);
       this.stacks.cast(sun);
       sun.end(null, W, H);

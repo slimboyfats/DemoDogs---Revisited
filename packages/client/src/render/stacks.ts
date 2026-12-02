@@ -570,6 +570,10 @@ function over(s: StaticProp, strip: Strip, lift: number, P: Car): boolean {
   );
 }
 
+/** How much bigger a car high in the air is drawn at most, and how high it is when it is (art px). */
+const AIR_GROW = 0.3;
+const AIR_FULL = 100;
+
 function queueCar(R: StackSink, art: Art, w: World, fx: Effects, c: Car): void {
   // a swollen or shrunk car is the same car drawn with bigger or smaller pixels: everything about
   // it is laid out `k` times as far from its middle. One flattened by a bigger car is a little
@@ -579,7 +583,10 @@ function queueCar(R: StackSink, art: Art, w: World, fx: Effects, c: Car): void {
   const fall = falling(c);
   // (nor is there anything to draw of a ghost car that has gone away)
   if (fall >= 1 || away(c)) return;
-  const k = c.size * (1 + (1 - Math.min(1, flat)) * 0.95) * (1 - 0.8 * fall ** 1.5);
+  // high off a jump it is nearer the camera, so it is drawn bigger: you see it hang in the air
+  // over its shadow on the ground
+  const lift = 1 + Math.min(AIR_GROW, Math.max(0, c.z - c.deck) / AIR_FULL);
+  const k = c.size * (1 + (1 - Math.min(1, flat)) * 0.95) * (1 - 0.8 * fall ** 1.5) * lift;
   if (!R.visible(c.x, c.y, 20 * k, 14 * k)) return;
   R.group(c.y);
   if (c.collar) queueCollar(R, art, fx, c);

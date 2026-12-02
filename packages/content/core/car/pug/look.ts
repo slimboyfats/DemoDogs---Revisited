@@ -8,6 +8,8 @@ const tube = (y: number, z: number, cy: number, cz: number, r: number) =>
 
 /** A dune buggy: a low open tub, two seats, an engine on the back and a roll cage of tubes. */
 const body = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { band: 0.9 },
   a: 10.5,
   b: 5.4,
   r: 2.4,
@@ -51,7 +53,6 @@ const body = carBody({
     }
     return undefined;
   },
-  paint: (x, y, _z, skin) => (skin < 0.5 && x > 5.2 && Math.abs(y) < 0.9 ? 'trim' : undefined),
 });
 
 const look: LookModule = {

@@ -114,6 +114,8 @@ export interface FloatText {
 
 /** The most loose voxels in the air at once. */
 const MAX_VOXELS = 4000;
+/** How dark one pass of a wheel wears a dirt road (it builds up where the pack drives). */
+const RUT_WEAR = 0.07;
 /** Ticks a blast goes on letting go soot into its rolling air (mudders' SMOKE_FEED). */
 const SOOT_FEED = 70;
 /** Ticks a blast lets go its burning gas over (mudders' FIRE_FEED). */
@@ -259,6 +261,8 @@ export class Effects {
   msg = '';
   msgT = 0;
   private readonly smokeT: number[] = [];
+  /** When each car left the ground (s of race time), while it is in the air. */
+  private readonly airFrom: (number | undefined)[] = [];
   /** Where each car's two back wheels last marked the ground (x, y, x, y) and whether they did. */
   private readonly ruts: number[][] = [];
 
@@ -478,6 +482,45 @@ export class Effects {
    * A thin puff of single cells: tyre smoke, or dust off the dirt. The air carries each cell on
    * its own, so a puff frays out cell by cell instead of fading as one blob.
    */
+  /**
+   * Airtime: how long a car hangs off a jump, and the landing it comes down to. A long one lands
+   * in a ring of dust and a thump, and the driver's own is called out with how long it was.
+   */
+  private airtime(w: World, c: Car, i: number): void {
+    const up = c.z - c.deck;
+    if (up > 3 && !c.wrecked) {
+      this.airFrom[i] ??= w.time;
+      return;
+    }
+    const from = this.airFrom[i];
+    if (from === undefined || up > 0.5) return;
+    this.airFrom[i] = undefined;
+    const hang = w.time - from;
+    if (hang < 0.35 || c.wrecked || !this.near(c.x, c.y, 260)) return;
+    const n = Math.round(Math.min(18, 6 + hang * 10) * Math.max(0.5, this.quality));
+    const speed = 30 + Math.min(40, hang * 40);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const r = 6 * c.size;
+      this.puff(
+        c.x + ca * r,
+        c.y + sa * r,
+        1,
+        'dust',
+        ca * speed + c.vx * 0.3,
+        sa * speed + c.vy * 0.3,
+      );
+    }
+    const mine = w.humans.includes(c);
+    if (mine) {
+      this.shake = Math.max(this.shake, Math.min(7, 2.5 + hang * 4));
+      if (hang >= 0.6)
+        this.text(c.x, c.y - 6, `AIRTIME ${hang.toFixed(1)}s`, '#ffd60a', hang >= 1.1);
+    }
+  }
+
   puff(x: number, y: number, z: number, kind: 'smoke' | 'dust', vx = 0, vy = 0): void {
     const dust = kind === 'dust';
     this.cells.spray(
@@ -2410,20 +2453,27 @@ export class Effects {
     w.cars.forEach((c, i) => {
       const cs = Math.cos(c.h);
       const sn = Math.sin(c.h);
+      this.airtime(w, c, i);
       // the car draws on the world: its back wheels lay a line each wherever it slides, and all
       // the way over soft ground (grass, dirt, sand, snow), so a chase can be read off the ground
       // after it has gone by. Up on a deck or in the air there is no ground under it to mark.
       const soft = c.offroad && Math.abs(c.vf) > 14;
       const down = c.deck < 1 && c.z - c.deck < 0.5 && !c.wrecked;
+      // a dirt road wears in where the pack drives: faint lines that darken lap by lap
+      const wear =
+        !c.offroad && !c.sliding && Math.abs(c.vf) > 30 && w.venue.colors.road === 'dirt';
       const last = (this.ruts[i] ??= [0, 0, 0, 0, 0]);
       // in water there is no ground to mark and no dust to raise: it wades, with a wake
       // (nor on lava or ice: it burns, or throws up chips of ice)
       const wet = this.wade(c, i, cs, sn) || this.poolFx(c, i, cs, sn);
       if (wet) last[4] = 0;
-      else if (down && (c.sliding || soft)) {
+      else if (down && (c.sliding || soft || wear)) {
         const g = this.ground.g;
         let spray = 0x8a8680;
-        if (c.offroad) {
+        if (wear) {
+          const [r, gr, b] = this.ground.tone(c.x, c.y);
+          g.strokeStyle = `rgba(${Math.round(r * 0.45)},${Math.round(gr * 0.42)},${Math.round(b * 0.45)},${RUT_WEAR})`;
+        } else if (c.offroad) {
           // a shade of the ground itself, deeper and a little blue: a rut in whatever it is
           const [r, gr, b] = this.ground.tone(c.x, c.y);
           g.strokeStyle = `rgba(${Math.round(r * 0.3)},${Math.round(gr * 0.33)},${Math.round(b * 0.48)},${c.sliding ? 1 : 0.85})`;
@@ -2450,6 +2500,7 @@ export class Effects {
           last[o] = mx;
           last[o + 1] = my;
           // and what the wheel digs out flies off behind it, wide in a slide
+          if (wear) continue;
           if (c.offroad && roll() < (c.sliding ? 0.9 : Math.min(0.6, Math.abs(c.vf) / 260)))
             this.spray(mx, my, spray, c.vx, c.vy, c.sliding ? 46 : 22);
         }

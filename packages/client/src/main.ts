@@ -61,7 +61,7 @@ import { PixelScene } from './render/pixel/pixel-scene';
 import { groundMode } from './render/ground';
 import { SKIES, skyOver } from './render/atmosphere';
 import { overdrawLine, type Channel, type OverdrawStats } from './render/pixel/overdraw';
-import { PITCH, Scene } from './render/scene';
+import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT } from './render/scene';
 import { CareerScreen, money } from './ui/career-screen';
 import { DevPanel } from './ui/dev-panel';
 import { Garage } from './ui/garage';
@@ -1044,6 +1044,24 @@ function setSun(turn: number, long: number): void {
   }
   showSun();
 }
+/** The TILT slider: how far the camera leans from looking straight down, seen as it is dragged. */
+function showTilt(): void {
+  const t = tilt();
+  for (const r of document.querySelectorAll<HTMLInputElement>('.tiltRange')) r.value = String(t);
+  for (const o of document.querySelectorAll<HTMLElement>('.tiltName'))
+    o.textContent = t === TILT_DEFAULT ? `${t}° NORMAL` : t < TILT_DEFAULT ? `${t}° LOW` : `${t}°`;
+}
+for (const r of document.querySelectorAll<HTMLInputElement>('.tiltRange'))
+  r.oninput = () => {
+    setTilt(Number(r.value));
+    showTilt();
+    if (session) {
+      if (scene instanceof PixelScene) scene.retilt(session.world, session.ground);
+      else scene.setScale(shown);
+      session.setView(W / shown, H / shown);
+    }
+  };
+showTilt();
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunTurn'))
   r.oninput = () => setSun(Number(r.value), sunHand.long);
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunLong'))
@@ -1496,6 +1514,10 @@ function endLesson(): void {
 function finish(gaveUp = false): void {
   if (!session) return;
   const w = session.world;
+  // the race on tape, to be watched again from the results (offline: online the room moves on)
+  lastReplay =
+    !online.room && !devMode && !lessonMode && session.tape.length > 0 ? session.replayOf() : null;
+  $('watchReplay').classList.toggle('hidden', !lastReplay);
   const r = results(w);
   $('resTitle').textContent = r.title;
   let sub = r.sub;
@@ -1665,6 +1687,54 @@ function finish(gaveUp = false): void {
     });
   }
   setScreen('results');
+}
+
+/** The last race's replay, while its results are up. */
+let lastReplay: SessionOptions | null = null;
+
+/** Play the last race again, filmed by the replay's director, from the green light. */
+function startReplay(): void {
+  const o = lastReplay;
+  if (!o) return;
+  void launch({ ...o, sound, input, art, content }, 'REPLAY', (s) => {
+    s.skipCountdown();
+    document.body.classList.add('replaying');
+    $('replayWhy').textContent = s.director?.why ?? '';
+  });
+}
+
+/** Out of a replay, back to the race's results as they were. */
+function endReplay(): void {
+  document.body.classList.remove('replaying');
+  if (screen === 'game') setScreen('results');
+}
+
+/**
+ * A replay's cut: the picture just drawn is copied over the canvas and faded out, and the camera
+ * jumps to the next shot under it.
+ */
+function cutReplay(s: Session): void {
+  const D = s.director!;
+  const fade = $<HTMLCanvasElement>('replayFade');
+  const g = fade.getContext('2d');
+  if (g) {
+    // (half the pixels: it is a picture going out of sight)
+    const fw = Math.max(1, canvas.width >> 1);
+    const fh = Math.max(1, canvas.height >> 1);
+    if (fade.width !== fw || fade.height !== fh) {
+      fade.width = fw;
+      fade.height = fh;
+    }
+    g.drawImage(canvas, 0, 0, fw, fh);
+    fade.classList.remove('go');
+    fade.style.opacity = '1';
+    void fade.offsetWidth;
+    fade.classList.add('go');
+    fade.style.opacity = '0';
+  }
+  D.take(s.world);
+  s.snapTo(s.world.cars[D.car] ?? null);
+  $('replayWhy').textContent = D.why;
 }
 
 function togglePause(): void {
@@ -1969,12 +2039,13 @@ function frame(t: number): void {
     session.ticks = session.simMs = session.stepMs = 0;
     // an online race never stops for one player's pause menu
     if ((!paused || online.racing) && session.advance(dt)) {
-      finish();
+      if (session.director) endReplay();
+      else finish();
       return;
     }
     // paused, the picture still swings: the SCREEN SHAKE slider is judged by eye
     if (paused && !online.racing) session.idle(dt);
-    spectate(dt);
+    if (!session.director) spectate(dt);
     weatherAreas();
     if (session && scene instanceof PixelScene) session.night = scene.sky.dark > 0.5;
     // the slice effects run on the frame's clock: the track creator stops the sim, not them
@@ -1993,20 +2064,24 @@ function frame(t: number): void {
     if (scene instanceof PixelScene && scene.meterOn && ++meterFrames % 30 === 0)
       scene.measureNext();
     scene.draw(session.world, session.fx, session.ground, session.cam, W, H, DPR);
+    // a replay's cut: the shot just drawn is kept and fades out over the next one
+    if (session.director?.armed) cutReplay(session);
     const r1 = performance.now();
     octx.setTransform(1, 0, 0, 1, 0, 0);
     octx.clearRect(0, 0, overlay.width, overlay.height);
     octx.setTransform(overK, 0, 0, overK, 0, 0);
     hitboxes.draw(octx, scene, art, session.world, W, H, DPR);
     drawOverlay(octx, scene, session.world, session.fx, W, H, DPR, !lessonMode);
-    if (spectator.active && !ghosting)
+    if (session.director) {
+      // (a replay shows the race and nothing over it but its chip)
+    } else if (spectator.active && !ghosting)
       drawNames(octx, scene, session.world, spectator.target, W, H, DPR);
     else if (nameTags.shown && !devMode && !lessonMode)
       drawNames(octx, scene, session.world, null, W, H, DPR, session.world.player);
     if (editMode) editor.draw(octx, dt);
     else if (devMode) dev.frame(dt);
     else if (lessonMode) tutor.frame(octx, scene, W, H, DPR, paused ? 0 : dt);
-    else if (overview === null)
+    else if (overview === null && !session.director)
       hud.draw(session.world, session.fx, W, H, DPR, session.watch ?? session.world.player);
     updateFireButton();
     if (online.racing) showNet(t);
@@ -2143,6 +2218,16 @@ function boot(): void {
     revCar();
     if (screen === 'online') online.setCar(cars[carIdx]!.id);
   };
+  $('watchReplay').onclick = () => startReplay();
+  $('replaySkip').onclick = () => {
+    if (session?.director) endReplay();
+  };
+  addEventListener('keydown', (e) => {
+    if (session?.director && screen === 'game' && (e.key === 'Enter' || e.key === 'Escape')) {
+      e.preventDefault();
+      endReplay();
+    }
+  });
   $('again').onclick = () => {
     if (online.room) {
       if (online.isHost) online.backToLobby();

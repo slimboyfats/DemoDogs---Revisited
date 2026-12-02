@@ -718,8 +718,8 @@ function dressRoad(
       g.restore();
     }
   }
-  if (dirtRoad) return;
-  // arrows before the sharp bends: three white chevrons across the road, pointing into the turn
+  // arrows before the sharp bends: three bold chevrons across the road, pointing into the turn
+  // (cream on a dirt road, white on tarmac)
   let last = -999;
   for (let i = 30; i < T.n - 30; i++) {
     const k = turn(i);
@@ -730,12 +730,12 @@ function dressRoad(
     const j = i - 10;
     if (up(j) || up(j - 12)) continue;
     const side = k > 0 ? 1 : -1;
-    g.fillStyle = 'rgba(240,236,220,0.8)';
+    g.fillStyle = dirtRoad ? 'rgba(250,240,214,0.85)' : 'rgba(246,244,236,0.9)';
     for (let c = 0; c < 3; c++)
-      for (let q = -7; q <= 7; q++) {
+      for (let q = -10; q <= 10; q++) {
         // each chevron leans along the road and points across it, towards the inside of the bend
-        const [x, y] = at(j, ((c - 1) * 10 + 4 - Math.abs(q) * 0.55) * side, q);
-        g.fillRect(Math.round(x), Math.round(y), 2, 2);
+        const [x, y] = at(j, ((c - 1) * 12 + 5 - Math.abs(q) * 0.6) * side, q);
+        g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
       }
   }
 }

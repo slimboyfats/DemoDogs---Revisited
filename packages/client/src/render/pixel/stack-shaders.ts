@@ -355,7 +355,10 @@ void main() {
   }
   // is something between it and the sun? (the sun's map: every slice of the frame, see sun-shadow.ts)
   float sh = 0.0;
-  if (u_shk > 0.0) sh = sunShade(vec3(v_world.xy, v_gz + v_world.z)) * u_shk;
+  if (u_shk > 0.0) {
+    vec3 sp = vec3(v_world.xy, v_gz + v_world.z);
+    sh = max(sunShade(sp), cloudShade(sp)) * u_shk;
+  }
   // the sun: full on what is square to it, none on what faces away, in hard dithered steps
   float ndl = dot(n, u_sdir);
   float q = clamp(lstep(ndl, 5.0, 0.02 + b * 0.96), 0.0, 1.0) * (1.0 - sh);

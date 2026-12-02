@@ -65,6 +65,8 @@ export class Atmosphere {
   glow = 0;
   /** How strong cast shadows are, 0 to 1 (they go as the sun does). */
   shade = 1;
+  /** How much passing clouds shade the ground (0..1): by a clear day only (0 under `?clouds=0`). */
+  clouds = 0;
   /** Ground px a cast shadow reaches per px of height, east and south: longer as the sun sinks. */
   readonly reach = new Float32Array([SUN[0] * REACH_DAY, SUN[1] * REACH_DAY]);
   /** Seconds, for ripples. */
@@ -105,6 +107,7 @@ export class Atmosphere {
       this.dir.set([0, 0, 1]);
       this.glow = 0;
       this.shade = 1;
+      this.clouds = 0;
       return;
     }
     const hi = n.dark <= 0.5 ? 1 : 2;
@@ -138,8 +141,14 @@ export class Atmosphere {
     this.reach[0] = sx * far;
     this.reach[1] = sy * far;
     this.shade = cast * (n.dark <= 0.5 ? 1 - n.dark * 0.4 : 0.8 - (n.dark - 0.5) * 0.9);
+    // (an overcast, foggy or dark sky has no patches of sun to drift between)
+    const day = Math.min(1, Math.max(0, (0.45 - n.dark) / 0.3));
+    this.clouds = CLOUDS ? day * (1 - Math.max(n.wet, n.snow, n.fog)) : 0;
   }
 }
+
+/** Passing clouds' shade on a clear day; `?clouds=0` turns it off. */
+const CLOUDS = !(typeof location !== 'undefined' && /[?&]clouds=0\b/.test(location.search));
 
 /** Named skies for the test range, the address bar (`?sky=`) and captures. */
 export const SKIES: Record<string, { dark: number; wet: number; snow: number; fog: number }> = {
