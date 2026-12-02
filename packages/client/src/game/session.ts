@@ -19,7 +19,7 @@ import type { NetRace } from '../net/lockstep';
 import { Effects } from '../render/effects';
 import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
-import { swingTo, turning } from '../render/turn';
+import { Swing, turnLevel, turning } from '../render/turn';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
 import { Director } from './director';
@@ -162,7 +162,7 @@ export class Session {
     this.director = o.replay ? new Director(o.seed, this.world.player.index) : null;
     const P = this.world.player;
     this.cam = { x: P.x, y: P.y, ox: 0, oy: 0, yaw: 0 };
-    this.cam.yaw = swingTo(0, this.ahead(P), 99);
+    this.cam.yaw = this.swing.snap(this.ahead(P), turnLevel());
     const v = this.world.venue;
     this.looseRoad = v.colors.road === 'dirt';
     this.tune = tuneFor({
@@ -307,11 +307,17 @@ export class Session {
     if (!c) return;
     this.cam.x = c.x;
     this.cam.y = c.y;
-    this.cam.yaw = swingTo(0, this.ahead(c), 99);
+    this.cam.yaw = this.swing.snap(this.ahead(c), turnLevel());
   }
 
-  /** Heading of the road this far ahead of a car (track samples), for the turning view. */
-  private static readonly AHEAD = 36;
+  /** The turning view's swing (render/turn.ts). */
+  private readonly swing = new Swing();
+  /**
+   * The stretch of road ahead of a car whose way the turning view follows (track samples, 4 px
+   * each): from a little ahead to well ahead, so the bend of a kerb or a wiggle of the car does
+   * not swing it, only where the road is going.
+   */
+  private static readonly AHEAD = [12, 90] as const;
   private lastAhead = 0;
   /**
    * Which way the turning view (render/turn.ts) wants up the screen for car `c`: along the
@@ -323,8 +329,8 @@ export class Session {
     const L = w.line;
     if (L && w.kind === 'race') {
       const N = L.x.length;
-      const i = c.idx % N;
-      const j = (i + Session.AHEAD) % N;
+      const i = (c.idx + Session.AHEAD[0]) % N;
+      const j = (c.idx + Session.AHEAD[1]) % N;
       return (this.lastAhead = Math.atan2(L.y[j]! - L.y[i]!, L.x[j]! - L.x[i]!));
     }
     if (Math.hypot(c.vx, c.vy) > 40) this.lastAhead = Math.atan2(c.vy, c.vx);
@@ -384,10 +390,9 @@ export class Session {
       this.cam.y += (ty - this.cam.y) * k;
     }
     // the turning view swings round, slowly, to the road ahead (render/turn.ts)
-    this.cam.yaw =
-      turning() && !this.spot && !this.o.sandbox
-        ? swingTo(this.cam.yaw ?? 0, this.ahead(C), DT)
-        : 0;
+    if (turning() && !this.spot && !this.o.sandbox)
+      this.cam.yaw = this.swing.step(this.ahead(C), DT, turnLevel());
+    else this.cam.yaw = this.swing.yaw = 0;
     if (!this.advancing) this.sway(DT);
   }
 

@@ -11,24 +11,58 @@
 
 const TURN_SAVE = 'demodogs.turn';
 
-function savedTurn(): boolean {
+/**
+ * How the view turns, the TURNING VIEW slider: 0 never, then GENTLE, NORMAL and FULL. Each swings
+ * at its own pace and lets the road wander its own way off straight up before it swings at all,
+ * since a view that is always on the move makes some players car sick (Joel did).
+ */
+export const TURN_LEVELS = ['OFF', 'GENTLE', 'NORMAL', 'FULL'] as const;
+interface Pace {
+  /** The most it swings in a second (rad), and how eagerly it closes in. */
+  most: number;
+  rate: number;
+  /** How far off up the road may lie before it swings (rad), and how near it swings to. */
+  slack: number;
+  near: number;
+  /**
+   * The view only ever settles square to one of these many ways round (4: north, east, south,
+   * west up; 0: any way), so it is still most of a lap and makes one slow turn as the road
+   * heads off a new way, instead of turning all the time.
+   */
+  ways: number;
+}
+const PACES: readonly Pace[] = [
+  { most: 0, rate: 0, slack: 0, near: 0, ways: 0 },
+  { most: 0.45, rate: 0.7, slack: 0.25, near: 0.02, ways: 4 },
+  { most: 0.55, rate: 0.85, slack: 0.2, near: 0.02, ways: 8 },
+  { most: 1.1, rate: 1.6, slack: 0, near: 0, ways: 0 },
+];
+
+function savedTurn(): number {
   try {
     const q =
       typeof location !== 'undefined' ? new URLSearchParams(location.search).get('turn') : null;
     const s = q ?? (typeof localStorage !== 'undefined' ? localStorage.getItem(TURN_SAVE) : null);
-    return s === '1' || s === 'on' || s === 'true';
+    if (s === 'on' || s === 'true') return 1;
+    const n = Math.round(Number(s));
+    return Number.isFinite(n) ? Math.max(0, Math.min(TURN_LEVELS.length - 1, n)) : 0;
   } catch {
-    return false;
+    return 0;
   }
 }
 
-let ON = savedTurn();
+let LEVEL = savedTurn();
 /** Whether this renderer can turn its view at all (the canvas fallback cannot). */
 let ABLE = true;
 
 /** Whether the view turns with the road. */
 export function turning(): boolean {
-  return ON && ABLE;
+  return LEVEL > 0 && ABLE;
+}
+
+/** How it turns (0: never; see TURN_LEVELS). */
+export function turnLevel(): number {
+  return ABLE ? LEVEL : 0;
 }
 
 /** Say whether the renderer in use can turn its view. */
@@ -36,11 +70,11 @@ export function allowTurn(able: boolean): void {
   ABLE = able;
 }
 
-/** Turn the turning view on or off, and keep it on this device. */
-export function setTurning(on: boolean): void {
-  ON = on;
+/** Set how the view turns (0 off), and keep it on this device. */
+export function setTurnLevel(level: number): void {
+  LEVEL = Math.max(0, Math.min(TURN_LEVELS.length - 1, Math.round(level) || 0));
   try {
-    localStorage.setItem(TURN_SAVE, on ? '1' : '0');
+    localStorage.setItem(TURN_SAVE, String(LEVEL));
   } catch {
     // (a locked store: it holds for this visit)
   }
@@ -147,25 +181,71 @@ bool isTurned() {
   return u_turn.w != 0.0 || u_turn.z != 1.0;
 }`;
 
-/** How fast the view swings round to the road ahead: the most per second, and how eagerly. */
-const SWING_MOST = 1.1;
-const SWING_RATE = 1.6;
-
-/**
- * The yaw that puts heading `h` up the screen (screen y runs down, so up is -π/2), and the yaw
- * `now` swung towards it over `dt` seconds: eased, never faster than `SWING_MOST`, the short
- * way round.
- */
-export function swingTo(now: number, h: number, dt: number): number {
+/** The way from yaw `now` to the yaw that puts heading `h` up the screen (up is -π/2), the short way. */
+function offBy(now: number, h: number): number {
   const want = -Math.PI / 2 - h;
   let d = (want - now) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
-  const step = Math.max(
-    -SWING_MOST * dt,
-    Math.min(SWING_MOST * dt, d * Math.min(1, SWING_RATE * dt)),
-  );
-  let a = now + step;
+  return d;
+}
+
+/**
+ * The yaw `now` swung towards the one that puts heading `h` up the screen over `dt` seconds, at
+ * the pace of `level` (FULL when left out): eased, never faster than the pace allows, the short
+ * way round. A large `dt` is a cut: it lands there at once.
+ */
+export function swingTo(now: number, h: number, dt: number, level = 3): number {
+  const P = PACES[level] ?? PACES[3]!;
+  const d = offBy(now, h);
+  if (dt >= 1) return keep(now + d);
+  const step = Math.max(-P.most * dt, Math.min(P.most * dt, d * Math.min(1, P.rate * dt)));
+  return keep(now + step);
+}
+
+/**
+ * The turning view's swing, with a little give: it holds still while the road ahead lies within
+ * its level's slack of straight up, and once it moves it swings on until the road is near
+ * straight up again, so a wiggle of the road or the car never sets the picture swaying.
+ */
+export class Swing {
+  yaw = 0;
+  private moving = false;
+  /** The way the view is settling to (a heading), when it keeps to a few ways round. */
+  private aim = 0;
+
+  /** Land on heading `h` at once (a race's start, a replay's cut). */
+  snap(h: number, level = 3): number {
+    this.moving = false;
+    this.aim = this.square(h, level, true);
+    return (this.yaw = swingTo(this.yaw, this.aim, 99));
+  }
+
+  /** Heading `h` squared to the level's ways round, keeping the way it has unless `h` is well off it. */
+  private square(h: number, level: number, fresh = false): number {
+    const P = PACES[level] ?? PACES[3]!;
+    if (!P.ways) return h;
+    const step = (Math.PI * 2) / P.ways;
+    let d = (h - this.aim) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    // (a little past half way to the next way before it takes that one, so it never dithers)
+    if (fresh || Math.abs(d) > step / 2 + P.slack) this.aim = Math.round(h / step) * step;
+    return this.aim;
+  }
+
+  step(h: number, dt: number, level: number): number {
+    const P = PACES[level] ?? PACES[3]!;
+    const to = this.square(h, level);
+    const off = Math.abs(offBy(this.yaw, to));
+    if (off > (P.ways ? P.near : P.slack)) this.moving = true;
+    else if (off <= P.near) this.moving = false;
+    if (this.moving || P.slack === 0) this.yaw = swingTo(this.yaw, to, dt, level);
+    return this.yaw;
+  }
+}
+
+function keep(a: number): number {
   // (kept near nought, so it never winds up)
   if (a > Math.PI) a -= Math.PI * 2;
   if (a < -Math.PI) a += Math.PI * 2;

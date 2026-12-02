@@ -62,7 +62,7 @@ import { groundMode } from './render/ground';
 import { SKIES, skyOver } from './render/atmosphere';
 import { overdrawLine, type Channel, type OverdrawStats } from './render/pixel/overdraw';
 import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT } from './render/scene';
-import { allowTurn, setTurning, turning } from './render/turn';
+import { allowTurn, setTurnLevel, TURN_LEVELS, turnLevel } from './render/turn';
 import { CareerScreen, money } from './ui/career-screen';
 import { DevPanel } from './ui/dev-panel';
 import { Garage } from './ui/garage';
@@ -1065,16 +1065,19 @@ for (const r of document.querySelectorAll<HTMLInputElement>('.tiltRange'))
     }
   };
 showTilt();
-/** The TURNING VIEW switch: the camera swings round with the road (render/turn.ts). */
+/** The TURNING VIEW slider: whether and how the camera swings round with the road (render/turn.ts). */
 function showTurn(): void {
-  for (const b of document.querySelectorAll<HTMLButtonElement>('.turnBtn')) {
-    b.textContent = `TURNING VIEW ${turning() ? 'ON' : 'OFF'}`;
-    b.disabled = useCanvas;
+  const n = turnLevel();
+  for (const r of document.querySelectorAll<HTMLInputElement>('.turnRange')) {
+    r.value = String(n);
+    r.disabled = useCanvas;
   }
+  for (const o of document.querySelectorAll<HTMLElement>('.turnName'))
+    o.textContent = TURN_LEVELS[n] ?? 'OFF';
 }
-for (const b of document.querySelectorAll<HTMLButtonElement>('.turnBtn'))
-  b.onclick = () => {
-    setTurning(!turning());
+for (const r of document.querySelectorAll<HTMLInputElement>('.turnRange'))
+  r.oninput = () => {
+    setTurnLevel(Number(r.value));
     showTurn();
   };
 showTurn();
