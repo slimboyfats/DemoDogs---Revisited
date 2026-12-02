@@ -19,6 +19,7 @@ import type { NetRace } from '../net/lockstep';
 import { Effects } from '../render/effects';
 import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
+import { swingTo, turning } from '../render/turn';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
 import { Director } from './director';
@@ -160,7 +161,8 @@ export class Session {
     this.fx = new Effects(this.world, o.art, this.ground, o.sound);
     this.director = o.replay ? new Director(o.seed, this.world.player.index) : null;
     const P = this.world.player;
-    this.cam = { x: P.x, y: P.y, ox: 0, oy: 0 };
+    this.cam = { x: P.x, y: P.y, ox: 0, oy: 0, yaw: 0 };
+    this.cam.yaw = swingTo(0, this.ahead(P), 99);
     const v = this.world.venue;
     this.looseRoad = v.colors.road === 'dirt';
     this.tune = tuneFor({
@@ -252,7 +254,8 @@ export class Session {
 
   /** What this screen's driver is doing with the controls this tick. */
   private controls(): Controls {
-    const ctl = this.o.input.read(this.world.player.h);
+    // (the stick points on the screen: in a turned view the screen is turned from the world)
+    const ctl = this.o.input.read(this.world.player.h + (this.cam.yaw ?? 0));
     return this.world.player.wrecked && !this.ghost ? NO_CONTROLS : ctl;
   }
 
@@ -304,6 +307,28 @@ export class Session {
     if (!c) return;
     this.cam.x = c.x;
     this.cam.y = c.y;
+    this.cam.yaw = swingTo(0, this.ahead(c), 99);
+  }
+
+  /** Heading of the road this far ahead of a car (track samples), for the turning view. */
+  private static readonly AHEAD = 36;
+  private lastAhead = 0;
+  /**
+   * Which way the turning view (render/turn.ts) wants up the screen for car `c`: along the
+   * racing line a little ahead of it in a race, the way it is going in a derby (and the way it
+   * was going when it stops).
+   */
+  private ahead(c: Car): number {
+    const w = this.world;
+    const L = w.line;
+    if (L && w.kind === 'race') {
+      const N = L.x.length;
+      const i = c.idx % N;
+      const j = (i + Session.AHEAD) % N;
+      return (this.lastAhead = Math.atan2(L.y[j]! - L.y[i]!, L.x[j]! - L.x[i]!));
+    }
+    if (Math.hypot(c.vx, c.vy) > 40) this.lastAhead = Math.atan2(c.vy, c.vx);
+    return this.lastAhead;
   }
 
   /** A replay starts at the green light: the grid and the countdown are run through unseen. */
@@ -342,14 +367,27 @@ export class Session {
     // never so far that the car leaves the middle third of the picture
     const lead = 0.42;
     const mx = this.viewW * 0.3;
-    const my = this.viewH * 0.3;
-    const tx = this.spot?.x ?? C.x + Math.max(-mx, Math.min(mx, C.vx * lead));
-    const ty = this.spot?.y ?? C.y + Math.max(-my, Math.min(my, C.vy * lead));
+    // (the turning view puts the road ahead up the screen, the short way on a phone on its
+    // side: a shorter lead there keeps the car clear of the speedometer)
+    const my = this.viewH * (this.cam.yaw ? 0.16 : 0.3);
+    // (kept to the picture as it is turned: the lead is clamped across and up the screen)
+    const yaw = this.cam.yaw ?? 0;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const lx = Math.max(-mx, Math.min(mx, (C.vx * c - C.vy * s) * lead));
+    const ly = Math.max(-my, Math.min(my, (C.vx * s + C.vy * c) * lead));
+    const tx = this.spot?.x ?? C.x + lx * c + ly * s;
+    const ty = this.spot?.y ?? C.y - lx * s + ly * c;
     if (this.follow) {
       const k = Math.min(1, 4 * DT);
       this.cam.x += (tx - this.cam.x) * k;
       this.cam.y += (ty - this.cam.y) * k;
     }
+    // the turning view swings round, slowly, to the road ahead (render/turn.ts)
+    this.cam.yaw =
+      turning() && !this.spot && !this.o.sandbox
+        ? swingTo(this.cam.yaw ?? 0, this.ahead(C), DT)
+        : 0;
     if (!this.advancing) this.sway(DT);
   }
 

@@ -1,5 +1,6 @@
 import { compile, type Sources, uniforms } from './gl';
 import type { Lights } from './lighting';
+import { bindTurn, TURN_GLSL } from '../turn';
 
 /** Lights the tint pass can show at once: the frame's fires and flashes. */
 export const MAX_DUSK = 14;
@@ -30,7 +31,7 @@ uniform vec3 u_ambient;
 uniform int u_count;
 uniform vec4 u_pos[${MAX_DUSK}];  // x, y (art px on the ground), radius, strength
 uniform vec4 u_dir[${MAX_DUSK}];  // unit direction, cos of the half cone (2: all round), near pool radius
-uniform vec3 u_col[${MAX_DUSK}];
+uniform vec3 u_col[${MAX_DUSK}];${TURN_GLSL}
 out vec4 o;
 float bayer(ivec2 p) {
   int i = (p.y & 3) * 4 + (p.x & 3);
@@ -43,6 +44,7 @@ void main() {
   vec2 cell = floor((px - u_origin) / cs);
   vec2 g = (cell + 0.5) * cs / u_scale;
   g.y /= u_ys;
+  g = toWorld(g);
   vec3 l = vec3(0.0);
   for (int i = 0; i < ${MAX_DUSK}; i++) {
     if (i >= u_count) break;
@@ -131,6 +133,7 @@ export class DuskPass {
     gl.blendFunc(gl.DST_COLOR, gl.ZERO);
     gl.bindVertexArray(this.vao);
     gl.useProgram(this.prog);
+    bindTurn(gl, this.prog);
     gl.uniform2f(this.u.u_view, v.w, v.h);
     gl.uniform2f(this.u.u_origin, v.ox, v.oy);
     gl.uniform1f(this.u.u_scale, v.scale);

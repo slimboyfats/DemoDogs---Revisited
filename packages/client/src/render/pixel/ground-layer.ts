@@ -8,6 +8,7 @@ import type { LightBlock } from './light-block';
 import type { TracedLight } from './traced-light';
 import type { Lights } from './lighting';
 import { depthRange, type StackView } from './stack-batch';
+import { bindTurn, turned } from '../turn';
 
 /** The sources of the program a ground is painted with (raised: through a picture-to-ground map). */
 export function groundSources(ground: Ground, raised: boolean): Sources {
@@ -169,6 +170,10 @@ export class GroundLayer {
       'u_bounce',
       'u_gi',
       'u_gik',
+      'u_relief',
+      'u_rgrid',
+      'u_rface',
+      'u_march',
     ]);
     this.vao = gl.createVertexArray();
   }
@@ -234,6 +239,7 @@ export class GroundLayer {
     const gl = this.gl;
     const u = this.u;
     gl.useProgram(this.prog);
+    bindTurn(gl, this.prog);
     gl.uniform2f(u.u_view, v.w, v.h);
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_scale, v.scale);
@@ -321,6 +327,11 @@ export class GroundLayer {
       const [lo, hi] = depthRange(v);
       gl.uniform4f(u.u_depth, dir0, v.ys, lo, 1 / (hi - lo));
       gl.uniform1f(u.u_hk, v.ys / dir0);
+      // (a turned view finds its raised ground by walking down to it: the heights are read)
+      const R = this.relief!;
+      R.bind(3, u.u_relief, u.u_rgrid, u.u_rface);
+      const rise = dir0 / v.ys;
+      gl.uniform2f(u.u_march, turned() ? R.top * rise : 0, rise);
     }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);

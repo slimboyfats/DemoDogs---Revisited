@@ -2,7 +2,8 @@ import { fineGrid } from '../strips';
 import type { ShadowMap } from '../cast';
 import { compile, texture, uniforms, type Sources } from './gl';
 import { GROUND_VS, shadowFs } from './stack-shaders';
-import type { ReliefLayer } from './relief-layer';
+import { marchOn, type ReliefLayer } from './relief-layer';
+import { bindTurn } from '../turn';
 import type { StackView } from './stack-batch';
 
 /** How dark a cast shadow is. */
@@ -45,6 +46,10 @@ export class ShadowLayer {
       'u_map',
       'u_deep',
       'u_only',
+      'u_relief',
+      'u_rgrid',
+      'u_rface',
+      'u_march',
     ]);
     this.vao = gl.createVertexArray();
   }
@@ -84,6 +89,7 @@ export class ShadowLayer {
     const gl = this.gl;
     const u = this.u;
     gl.useProgram(this.prog);
+    bindTurn(gl, this.prog);
     gl.uniform2f(u.u_view, v.w, v.h);
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_scale, v.scale);
@@ -104,6 +110,7 @@ export class ShadowLayer {
       gl.bindTexture(gl.TEXTURE_2D, this.relief.map);
       gl.uniform1i(u.u_map, 1);
       gl.activeTexture(gl.TEXTURE0);
+      marchOn(gl, this.relief, v, u.u_relief, u.u_rgrid, u.u_rface, u.u_march);
     }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);

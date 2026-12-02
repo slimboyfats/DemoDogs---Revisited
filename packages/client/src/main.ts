@@ -62,6 +62,7 @@ import { groundMode } from './render/ground';
 import { SKIES, skyOver } from './render/atmosphere';
 import { overdrawLine, type Channel, type OverdrawStats } from './render/pixel/overdraw';
 import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT } from './render/scene';
+import { allowTurn, setTurning, turning } from './render/turn';
 import { CareerScreen, money } from './ui/career-screen';
 import { DevPanel } from './ui/dev-panel';
 import { Garage } from './ui/garage';
@@ -183,6 +184,8 @@ const overlay = $<HTMLCanvasElement>('overlay');
 const octx = overlay.getContext('2d')!;
 // mudders' pixel engine with the sprite-stack addon; ?renderer=canvas (or no WebGL2) uses the 2D canvas
 const useCanvas = params.get('renderer') === 'canvas' || !PixelScene.supported();
+// (the canvas renderer never turns its view)
+if (useCanvas) allowTurn(false);
 const scene: WorldRenderer = useCanvas
   ? new Scene(canvas.getContext('2d')!, art)
   : new PixelScene(canvas, art);
@@ -1062,6 +1065,19 @@ for (const r of document.querySelectorAll<HTMLInputElement>('.tiltRange'))
     }
   };
 showTilt();
+/** The TURNING VIEW switch: the camera swings round with the road (render/turn.ts). */
+function showTurn(): void {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.turnBtn')) {
+    b.textContent = `TURNING VIEW ${turning() ? 'ON' : 'OFF'}`;
+    b.disabled = useCanvas;
+  }
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>('.turnBtn'))
+  b.onclick = () => {
+    setTurning(!turning());
+    showTurn();
+  };
+showTurn();
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunTurn'))
   r.oninput = () => setSun(Number(r.value), sunHand.long);
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunLong'))
@@ -2473,6 +2489,8 @@ function boot(): void {
     __dd: {
       renderer: rendererName,
       sound,
+      /** The renderer, for scripts that switch its passes off to look at one. */
+      scene,
       get session() {
         return session;
       },

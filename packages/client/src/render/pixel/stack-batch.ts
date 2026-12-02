@@ -5,6 +5,7 @@ import type { Lights } from './lighting';
 import type { StackAtlas } from './stack-atlas';
 import type { ReliefLayer } from './relief-layer';
 import { CAST_FS, CAST_VS, STACK_FS, STACK_VS } from './stack-shaders';
+import { bindTurn, TURN, turned } from '../turn';
 import { BLOCK_FS, BLOCK_VS } from './light-block-glsl';
 import type { LightBlock } from './light-block';
 import type { TracedLight } from './traced-light';
@@ -182,8 +183,9 @@ export interface StackView {
   ys: number;
   /** Device px a unit of height lifts (scale times cos of the pitch). */
   zk: number;
-  /** The world's height, for the depth range. */
+  /** The world's height (and width), for the depth range. */
   worldH: number;
+  worldW?: number;
   /** The highest the ground stands (0 or left out: flat). */
   top?: number;
 }
@@ -191,7 +193,15 @@ export interface StackView {
 /** The depth range of a view along its line of sight (as the vertex shader's): [lo, hi]. */
 export function depthRange(v: StackView): [number, number] {
   const dir0 = v.zk / v.scale;
-  return [-64 * dir0, (v.worldH + 64) * dir0 + (96 + (v.top ?? 0)) * v.ys];
+  // (turned, the world's far corners can lie anywhere round the point the view turns on)
+  let y0 = 0;
+  let y1 = v.worldH;
+  if (turned()) {
+    const D = Math.hypot(v.worldW ?? v.worldH, v.worldH);
+    y0 = TURN.cy - D;
+    y1 = TURN.cy + D;
+  }
+  return [(y0 - 64) * dir0, (y1 + 64) * dir0 + (96 + (v.top ?? 0)) * v.ys];
 }
 
 /**
@@ -736,6 +746,7 @@ export class StackBatch {
     const v = this.v;
     const sky = this.sky;
     gl.useProgram(prog);
+    bindTurn(gl, prog);
     const lit = sky.lit && !!this.atlas.auxTex;
     gl.uniform1f(u.u_lit, lit ? 1 : 0);
     gl.uniform3fv(u.u_amb, sky.amb);

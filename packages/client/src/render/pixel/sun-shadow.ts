@@ -1,6 +1,7 @@
 import { compile, type Sources, texture, uniforms } from './gl';
 import { GROUND_VS, SMOOTH_LIGHT } from './stack-shaders';
-import { RELIEF_GLSL, type ReliefLayer } from './relief-layer';
+import { MARCH_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
+import { bindTurn, TURN_GLSL, turned, worldBox } from '../turn';
 import type { StackView } from './stack-batch';
 import { SUN_BIAS, SUN_GLSL, SUN_TOP } from './sun-glsl';
 
@@ -64,10 +65,17 @@ export class SunShadow {
     // stands high on screen stands on ground further south than the ground drawn there
     const top = v.top ?? 0;
     const up = ((REACH + top) * v.zk) / v.scale / v.ys;
-    const left = -v.ox / v.scale - 8;
-    const north = -v.oy / (v.scale * v.ys) - 8;
-    const x1 = (v.w - v.ox) / v.scale + 8 + Math.max(0, sx) * (REACH + top);
-    const y1 = (v.h - v.oy) / (v.scale * v.ys) + 8 + up + Math.max(0, sy) * (REACH + top);
+    // (a turned view shows a turned box of the world: the box round it, see turn.ts)
+    const vb = worldBox([
+      -v.ox / v.scale - 8,
+      -v.oy / (v.scale * v.ys) - 8,
+      (v.w - v.ox) / v.scale + 8,
+      (v.h - v.oy) / (v.scale * v.ys) + 8 + up,
+    ]);
+    const left = vb[0]!;
+    const north = vb[1]!;
+    const x1 = vb[2]! + Math.max(0, sx) * (REACH + top);
+    const y1 = vb[3]! + Math.max(0, sy) * (REACH + top);
     // a whole big map at once (the overview) can be more than a texture holds: coarser then
     const most = (this.most ||= gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) - 128;
     let k = this.density;
@@ -203,6 +211,7 @@ export class SunShadow {
         'u_rgrid',
         'u_rface',
         'u_cloud',
+        'u_march',
       ]);
       this.reliefMap = !!relief.map;
     } else if (this.reliefMap !== !!relief.map) {
@@ -212,6 +221,9 @@ export class SunShadow {
     }
     const u = this.u;
     gl.useProgram(this.prog);
+    bindTurn(gl, this.prog);
+    const rise = v.zk / v.scale / v.ys;
+    gl.uniform2f(u.u_march!, turned() ? relief.top * rise : 0, rise);
     gl.uniform2f(u.u_view!, v.w, v.h);
     gl.uniform2f(u.u_origin!, v.ox, v.oy);
     gl.uniform1f(u.u_scale!, v.scale);
@@ -288,7 +300,7 @@ uniform float u_fine;
 #ifdef RELIEF
 uniform sampler2D u_map;
 #endif
-${RELIEF_GLSL}
+${RELIEF_GLSL}${TURN_GLSL}${MARCH_GLSL}
 ${SUN_GLSL}
 out vec4 o;
 float bayer(ivec2 p) {
@@ -299,10 +311,15 @@ float bayer(ivec2 p) {
 void main() {
   vec2 cell = floor(v_uv * u_size * u_fine);
   vec2 at = (cell + 0.5) / u_fine;
+  if (isTurned()) {
+    at.y += marchShift(at);
+    at = toWorld(at);
+  } else {
 #ifdef RELIEF
   // a shadow lies on the ground, so it is found where the ground under this cell is
   at.y += floor(texelFetch(u_map, ivec2(clamp(floor(at), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
 #endif
+  }
   float g = groundAt(at);
   vec2 ts = vec2(textureSize(u_sh, 0));
   vec2 p = (at + g * u_shear.xy - u_shbox.xy) / u_shbox.zw * ts - 0.5;

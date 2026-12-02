@@ -1,4 +1,5 @@
 import { texture } from './gl';
+import { worldBox } from '../turn';
 import type { StackView } from './stack-batch';
 
 /**
@@ -39,10 +40,17 @@ export class LightBlock {
     const top = v.top ?? 0;
     const up = ((60 + top) * v.zk) / v.scale / v.ys;
     // (it moves in steps of `SNAP`, so the traced light's probes stand still on the ground)
-    const x0 = Math.floor((-v.ox / v.scale - 24) / SNAP) * SNAP;
-    const y0 = Math.floor((-v.oy / (v.scale * v.ys) - 24) / SNAP) * SNAP;
-    const x1 = (v.w - v.ox) / v.scale + 24;
-    const y1 = (v.h - v.oy) / (v.scale * v.ys) + 24 + up;
+    // (a turned view shows a turned box of the world: the box round it, see turn.ts)
+    const vb = worldBox([
+      -v.ox / v.scale - 24,
+      -v.oy / (v.scale * v.ys) - 24,
+      (v.w - v.ox) / v.scale + 24,
+      (v.h - v.oy) / (v.scale * v.ys) + 24 + up,
+    ]);
+    const x0 = Math.floor(vb[0]! / SNAP) * SNAP;
+    const y0 = Math.floor(vb[1]! / SNAP) * SNAP;
+    const x1 = vb[2]!;
+    const y1 = vb[3]!;
     const w = Math.ceil((x1 - x0) / 64) * 64;
     const h = Math.ceil((y1 - y0) / 64) * 64;
     if (w > this.tw || h > this.th) {
