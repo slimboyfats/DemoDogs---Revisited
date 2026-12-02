@@ -6,6 +6,8 @@ const A = 11.3;
 
 /** A rally estate on tall tyres: a bull bar on the nose, white cladding below a stripe, a long roof. */
 export const huskyBody: ShapeFn = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { twin: [0.6, 1.5] },
   a: A,
   b: 5.9,
   r: 2.0,

@@ -57,6 +57,14 @@ export interface ArtJob {
 }
 
 const TRIM = '#f1ede2';
+/** The trim on a pale paint, where cream would not show. */
+const TRIM_DARK = '#1c2754';
+
+/** A car's trim (its livery's stripes) against its paint: cream, or navy on a pale paint. */
+export function trimFor(paint: string): string {
+  const [r, g, b] = hexRgb(paint);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 178 ? TRIM_DARK : TRIM;
+}
 const scale = (hex: string, k: number): string =>
   `#${hexRgb(hex)
     .map((v) =>
@@ -361,7 +369,8 @@ export class Art {
       const m = {
         ...PALETTE,
         paint: tones(paint),
-        trim: tones(TRIM),
+        // (the trim is the livery's colour: cream, or navy on a pale paint, so it always shows)
+        trim: tones(trimFor(paint)),
         // panel gaps and arch lips: the paint, much darker
         gap: tones(scale(paint, 0.42)),
         // a second, deeper shade of the paint for two-tone bodies

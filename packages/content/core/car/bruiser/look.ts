@@ -4,6 +4,8 @@ import { CAR_CELL } from '../../../src/shapes';
 
 /** A van: a short sloping bonnet and a tall box, glass up front and panels behind. */
 export const bruiserBody: ShapeFn = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { band: 1.1 },
   a: 11.5,
   b: 5.9,
   r: 1.6,
@@ -33,13 +35,8 @@ export const bruiserBody: ShapeFn = carBody({
   tail: [3.6, 5.4, 3.0, 4.6],
   grille: 2.3,
   gaps: [8.3, 2.4, -3.4],
-  // a stripe down the roof and a band along the box
-  paint: (x, y, z) =>
-    z > 8 && Math.abs(y) < 1.1
-      ? 'trim'
-      : x < 2 && z > 5.6 && z < 6.5 && Math.abs(y) > 4.6
-        ? 'paint2'
-        : undefined,
+  // a band along the box
+  paint: (x, y, z) => (x < 2 && z > 5.6 && z < 6.5 && Math.abs(y) > 4.6 ? 'paint2' : undefined),
 });
 
 const look: LookModule = {

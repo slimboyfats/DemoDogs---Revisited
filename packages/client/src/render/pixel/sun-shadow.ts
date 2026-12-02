@@ -39,6 +39,8 @@ export class SunShadow {
   readonly shear = new Float32Array([0, 0, SUN_TOP]);
   /** Texels to the art pixel. */
   density = 2;
+  /** Passing clouds: drift x, y (art px), how dark their shade is (0: none), 1 / their size. */
+  readonly cloud = new Float32Array(4);
   private most = 0;
   private prog: WebGLProgram | null = null;
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -159,8 +161,10 @@ export class SunShadow {
     sampler: WebGLUniformLocation | null,
     box: WebGLUniformLocation | null,
     shear: WebGLUniformLocation | null,
+    cloud?: WebGLUniformLocation | null,
   ): void {
     const gl = this.gl;
+    if (cloud) gl.uniform4fv(cloud, this.cloud);
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.uniform1i(sampler, unit);
@@ -198,6 +202,7 @@ export class SunShadow {
         'u_relief',
         'u_rgrid',
         'u_rface',
+        'u_cloud',
       ]);
       this.reliefMap = !!relief.map;
     } else if (this.reliefMap !== !!relief.map) {
@@ -220,7 +225,7 @@ export class SunShadow {
       gl.uniform1i(u.u_map!, 1);
     }
     relief.bind(2, u.u_relief!, u.u_rgrid!, u.u_rface!);
-    this.bind(3, u.u_sh!, u.u_shbox!, u.u_shear!);
+    this.bind(3, u.u_sh!, u.u_shbox!, u.u_shear!, u.u_cloud);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.bindVertexArray(null);
@@ -311,6 +316,8 @@ void main() {
   float c = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(0, 1), 0).r) * u_shear.z);
   float d = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(1, 1), 0).r) * u_shear.z);
   float cov = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  // a passing cloud's shade, soft, over the cast shadows
+  cov = max(cov, cloudShade(vec3(at, g)));
   if (cov < 0.04${SMOOTH_LIGHT ? '' : ' || cov < bayer(ivec2(cell))'}) discard;
   // shade is the sky's light without the sun's: a little blue
   o = vec4(vec3(0.0, 0.01, 0.05) * u_alpha, u_alpha)${SMOOTH_LIGHT ? ' * cov' : ''};

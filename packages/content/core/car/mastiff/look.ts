@@ -21,6 +21,8 @@ function scrap(x: number, y: number, z: number): string {
 
 /** A six-wheel scrap hauler: a flat-faced cab over the engine, two stacks, and a tipper heaped with junk. */
 export const mastiffBody: ShapeFn = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { band: 1.2 },
   a: 12.5,
   b: 6.2,
   r: 1.4,

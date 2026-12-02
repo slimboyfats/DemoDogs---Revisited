@@ -52,6 +52,11 @@ const SHADOW_OVER = 12;
 /** Gas cells the GPU holds at once (a blast lets go thousands; a big fire tens of thousands). */
 const GAS_CAP = 131072;
 
+/** How dark a passing cloud's shade is, against a cast shadow's (1). */
+const CLOUD_DARK = 0.62;
+/** About how wide one patch of cloud shade is (art px). */
+const CLOUD_SIZE = 260;
+
 export class PixelScene implements WorldRenderer, StackSink, CountSource {
   readonly gl: WebGL2RenderingContext;
   private readonly atlas: StackAtlas;
@@ -603,6 +608,11 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       const sun = (this.sun ??= new SunShadow(gl));
       sun.density = fx.quality > 0.6 ? 2 : 1;
       sun.begin(view, A.reach[0]!, A.reach[1]!);
+      // passing clouds drift with the wind, their shade a little lighter than a cast shadow's
+      sun.cloud[0] = -w.time * (9 + w.wind[0] * 0.05);
+      sun.cloud[1] = -w.time * (4 + w.wind[1] * 0.05);
+      sun.cloud[2] = A.clouds * CLOUD_DARK * (fx.quality > 0.3 ? 1 : 0);
+      sun.cloud[3] = 1 / CLOUD_SIZE;
       sun.castGround(this.relief!);
       this.stacks.cast(sun);
       sun.end(null, W, H);

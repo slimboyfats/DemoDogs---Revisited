@@ -74,6 +74,7 @@ const NAMES = [
   'u_sh',
   'u_shbox',
   'u_shear',
+  'u_cloud',
   'u_gi',
   'u_gik',
   'u_shine',
@@ -767,8 +768,9 @@ export class StackBatch {
     // the sun's shadows: read only where there is a sun to throw them (and never by a reflection)
     const shade = lit && !mirror && sky.cast ? (sky.shade ?? 0) : 0;
     gl.uniform1f(u.u_shk, shade);
-    if (sky.cast && shade > 0) sky.cast.bind(3, u.u_sh, u.u_shbox, u.u_shear);
+    if (sky.cast && shade > 0) sky.cast.bind(3, u.u_sh, u.u_shbox, u.u_shear, u.u_cloud);
     else {
+      gl.uniform4f(u.u_cloud, 0, 0, 0, 0);
       // (a sampler must still have a texture of its own kind behind it)
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, tex);

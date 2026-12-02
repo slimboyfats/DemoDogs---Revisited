@@ -4,6 +4,8 @@ import { CAR_CELL } from '../../../src/shapes';
 
 /** A pickup: a square bonnet, a two-door cab and an open bed with a tailgate. */
 export const muttBody: ShapeFn = carBody({
+  // a racing livery, to tell it by from far off
+  livery: { hoop: [-1.6, 1.4] },
   a: 11.5,
   b: 5.6,
   r: 1.8,
@@ -30,7 +32,6 @@ export const muttBody: ShapeFn = carBody({
     if (z > 2.5) return null;
     return z > 2.1 ? ((((x * 2) | 0) & 1) === 0 ? 'under' : 'grille') : undefined;
   },
-  paint: (x, y, z) => (z > 4.2 && x > 5.4 && Math.abs(y) < 1.1 ? 'trim' : undefined),
 });
 
 const look: LookModule = {

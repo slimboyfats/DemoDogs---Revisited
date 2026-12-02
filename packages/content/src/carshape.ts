@@ -66,6 +66,34 @@ export interface CarSpec {
   extra?: (x: number, y: number, z: number, top: number, skin: number) => string | null | undefined;
   /** Repaint a point of plain bodywork (stripes, two-tone). `skin` is how deep under the surface. */
   paint?: (x: number, y: number, z: number, skin: number) => string | undefined;
+  /**
+   * A racing livery in the trim colour (which the client sets against the paint, so it always
+   * shows), bold enough to tell a car by from far off. Plain bodywork `paint` leaves alone gets it.
+   */
+  livery?: Livery;
+}
+
+/**
+ * Racing liveries, as seen from above: `twin` two stripes nose to tail from |y| = [0] to [1];
+ * `band` one wide stripe down the middle, half as wide as said; `hoop` a band round the car from
+ * x = [0] to [1].
+ */
+export type Livery =
+  { twin: readonly [number, number] } | { band: number } | { hoop: readonly [number, number] };
+
+/** Is a point of the skin under a livery's stripe? */
+export function onLivery(l: Livery, x: number, y: number): boolean {
+  const ay = Math.abs(y);
+  if ('twin' in l) return ay > l.twin[0] && ay < l.twin[1];
+  if ('band' in l) return ay < l.band;
+  return x > l.hoop[0] && x < l.hoop[1];
+}
+
+/** The material a point of plain bodywork gets: what `paint` says, else the livery's or paint. */
+function painted(s: CarSpec, x: number, y: number, z: number, skin: number): string {
+  const own = s.paint?.(x, y, z, skin);
+  if (own) return own;
+  return s.livery && skin < 0.5 && onLivery(s.livery, x, y) ? 'trim' : 'paint';
 }
 
 /** Signed distance to a rounded rectangle of half extents a, b and corner radius r (inside < 0). */
@@ -192,7 +220,7 @@ export function carBody(s: CarSpec): ShapeFn {
         if (z > cab.roof - 0.55) {
           // the roof: a gutter line along each edge
           if (dc > 0.5 && dc < 0.68 && lid - z < 0.2) return 'gap';
-          return s.paint?.(x, y, z, cab.roof - z) ?? 'paint';
+          return painted(s, x, y, z, cab.roof - z);
         }
         if (dc > 0.6) {
           // inside: a floor, a dashboard and wheel, two seats and maybe a bench
@@ -287,6 +315,6 @@ export function carBody(s: CarSpec): ShapeFn {
     if (skin < 0.25 && x > s.a - 1.5 && x < s.a - 0.9 && ay < 0.3) return 'chrome';
     if (skin > 0.6 && x > engine[0] && x < engine[1] && side > 2.0 && z > SILL + 0.2)
       return engineAt(x, ay, z);
-    return s.paint?.(x, y, z, skin) ?? 'paint';
+    return painted(s, x, y, z, skin);
   };
 }
