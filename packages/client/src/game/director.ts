@@ -8,6 +8,8 @@ const NEAR = 260;
 /** How slow a replay runs through a big moment, and for how long (real s). */
 export const SLOW_RATE = 0.4;
 const SLOW_FOR = 1.1;
+/** A pack this far from the shot is somewhere else (art px). */
+const ELSEWHERE = 140;
 /** A car this high off the ground is in the air: the replay slows to watch it hang. */
 const AIRBORNE = 6;
 /** A shot is not cut away from for a big moment until it has been held this long. */
@@ -131,7 +133,11 @@ export class Director {
       const me = w.humans.find((c) => !c.wrecked);
       if (me && me.index !== this.car) return [me.index, me.name];
     }
-    const scrap = tightest(live);
+    // (a scrap somewhere else: the pack the camera is already on is no new shot)
+    const here = w.cars[this.car];
+    const scrap = tightest(
+      here ? live.filter((c) => Math.hypot(c.x - here.x, c.y - here.y) > ELSEWHERE) : live,
+    );
     if (scrap && scrap.index !== this.car)
       return [scrap.index, race ? 'IN THE PACK' : 'IN THE SCRAP'];
     const other = live[Math.floor(this.roll() * live.length)]!;
