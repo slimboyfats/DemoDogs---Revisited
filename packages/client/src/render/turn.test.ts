@@ -79,4 +79,16 @@ describe('the turning view', () => {
     expect(Math.abs(g.yaw - at)).toBeLessThan(Math.abs(f.yaw - at));
     expect(Math.abs(g.yaw - at)).toBeLessThanOrEqual(0.55 * 0.5 + 1e-9);
   });
+
+  it('chase follows faster than full', () => {
+    const g = new Swing();
+    const f = new Swing();
+    const at = g.snap(0, 4);
+    f.snap(0, 3);
+    for (let i = 0; i < 30; i++) {
+      g.step(1.2, 1 / 60, 4);
+      f.step(1.2, 1 / 60, 3);
+    }
+    expect(Math.abs(g.yaw - at)).toBeGreaterThan(Math.abs(f.yaw - at));
+  });
 });

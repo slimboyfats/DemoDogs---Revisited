@@ -61,8 +61,8 @@ import { PixelScene } from './render/pixel/pixel-scene';
 import { groundMode } from './render/ground';
 import { SKIES, skyOver } from './render/atmosphere';
 import { overdrawLine, type Channel, type OverdrawStats } from './render/pixel/overdraw';
-import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT } from './render/scene';
-import { allowTurn, setTurnLevel, TURN_LEVELS, turnLevel } from './render/turn';
+import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT, TILT_MIN } from './render/scene';
+import { allowTurn, CHASE, setTurnLevel, TURN_LEVELS, turnLevel } from './render/turn';
 import { CareerScreen, money } from './ui/career-screen';
 import { DevPanel } from './ui/dev-panel';
 import { Garage } from './ui/garage';
@@ -1077,8 +1077,20 @@ function showTurn(): void {
 }
 for (const r of document.querySelectorAll<HTMLInputElement>('.turnRange'))
   r.oninput = () => {
+    const was = turnLevel();
     setTurnLevel(Number(r.value));
     showTurn();
+    // from behind the car the camera leans right over; leaving it, it stands back up
+    const now = turnLevel();
+    if ((now === CHASE) !== (was === CHASE)) {
+      setTilt(now === CHASE ? TILT_MIN : TILT_DEFAULT);
+      showTilt();
+      if (session) {
+        if (scene instanceof PixelScene) scene.retilt(session.world, session.ground);
+        else scene.setScale(shown);
+        session.setView(W / shown, H / shown);
+      }
+    }
   };
 showTurn();
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunTurn'))

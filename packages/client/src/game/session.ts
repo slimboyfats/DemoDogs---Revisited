@@ -19,7 +19,7 @@ import type { NetRace } from '../net/lockstep';
 import { Effects } from '../render/effects';
 import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
-import { Swing, turnLevel, turning } from '../render/turn';
+import { chasing, Swing, turnLevel, turning } from '../render/turn';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
 import { Director } from './director';
@@ -327,6 +327,12 @@ export class Session {
   private ahead(c: Car): number {
     const w = this.world;
     const L = w.line;
+    // (from behind the car: the way the car itself goes, or points while it stands)
+    if (chasing()) {
+      if (Math.hypot(c.vx, c.vy) > 40) this.lastAhead = Math.atan2(c.vy, c.vx);
+      else if (this.lastAhead === 0) this.lastAhead = c.h;
+      return this.lastAhead;
+    }
     if (L && w.kind === 'race') {
       const N = L.x.length;
       const i = (c.idx + Session.AHEAD[0]) % N;
@@ -380,8 +386,12 @@ export class Session {
     const yaw = this.cam.yaw ?? 0;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    const lx = Math.max(-mx, Math.min(mx, (C.vx * c - C.vy * s) * lead));
-    const ly = Math.max(-my, Math.min(my, (C.vx * s + C.vy * c) * lead));
+    // (from behind the car it sits low in the picture, with the road ahead up the rest of it)
+    const behind = chasing() && !this.o.sandbox;
+    const lx = behind ? 0 : Math.max(-mx, Math.min(mx, (C.vx * c - C.vy * s) * lead));
+    const ly = behind
+      ? -this.viewH * 0.14
+      : Math.max(-my, Math.min(my, (C.vx * s + C.vy * c) * lead));
     const tx = this.spot?.x ?? C.x + lx * c + ly * s;
     const ty = this.spot?.y ?? C.y - lx * s + ly * c;
     if (this.follow) {

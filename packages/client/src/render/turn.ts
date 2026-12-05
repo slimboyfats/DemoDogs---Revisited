@@ -19,7 +19,12 @@ const TURN_SAVE = 'demodogs.turn';
  * the turn players of 3D games find kindest. SMOOTH settles to eight ways at a slow pace; FULL
  * follows the road all the time.
  */
-export const TURN_LEVELS = ['OFF', 'SNAP', 'SMOOTH', 'FULL'] as const;
+export const TURN_LEVELS = ['OFF', 'SNAP', 'SMOOTH', 'FULL', 'CHASE'] as const;
+/**
+ * CHASE: the view from behind the car. It follows the way the car itself is going, briskly, and
+ * the session holds the car low in the picture with the road stretching away up it.
+ */
+export const CHASE = 4;
 interface Pace {
   /** The most it swings in a second (rad), and how eagerly it closes in. */
   most: number;
@@ -41,6 +46,7 @@ const PACES: readonly Pace[] = [
   { most: 5, rate: 10, slack: 0.4, near: 0.01, kick: 40, ways: 4 },
   { most: 0.55, rate: 0.85, slack: 0.2, near: 0.02, kick: 3, ways: 8 },
   { most: 1.1, rate: 1.6, slack: 0, near: 0, kick: 8, ways: 0 },
+  { most: 2.6, rate: 3.2, slack: 0, near: 0, kick: 12, ways: 0 },
 ];
 
 function savedTurn(): number {
@@ -63,6 +69,11 @@ let ABLE = true;
 /** Whether the view turns with the road. */
 export function turning(): boolean {
   return LEVEL > 0 && ABLE;
+}
+
+/** Whether the view is the one from behind the car (CHASE). */
+export function chasing(): boolean {
+  return ABLE && LEVEL === CHASE;
 }
 
 /** How it turns (0: never; see TURN_LEVELS). */

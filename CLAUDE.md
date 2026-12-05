@@ -416,7 +416,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   it is on the screen so what it shows slides as the picture moves, walks the light map for a car or a block in
   front of it, else shows the sky with drifting clouds and a sliding glare; at night some rooms are lit. Since the
   camera looks down, a building shows its roof most: give it glass up there too (Mirror Mile's houses do).
-- **The view can turn** (TURNING VIEW slider on the VIEW tab: OFF, SNAP, SMOOTH, FULL; `?turn=1..3`; render/turn.ts; a
+- **The view can turn** (TURNING VIEW slider on the VIEW tab: OFF, SNAP, SMOOTH, FULL, CHASE; `?turn=1..4`; CHASE is the view from behind: it follows the car's own way, holds the car low in the picture and leans the camera to its least tilt; render/turn.ts; a
   `Swing` holds still within its level's slack of the road and swings at its pace; SNAP holds dead still and makes quick quarter turns, since a slowly moving view made Joel car sick): the camera swings round
   about its point so the road ahead runs up the screen (`Camera.yaw`, eased by `swingTo` in game/session.ts).
   Everything that puts the world on the screen turns a world point into view space first (`toView`, GLSL
