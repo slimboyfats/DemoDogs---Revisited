@@ -2,6 +2,7 @@ import { ADDON_KINDS, BASE_SPEED, GUARD_KINDS, HELD } from '@demodogs/shared';
 import { haunting, rescueIn, ringScale, type Car, type World } from '@demodogs/sim';
 import type { Effects } from './effects';
 import { DIAL_DEFAULT, dialSpot, type DialSetup } from '../game/speedo';
+import { deep } from './turn';
 import { BODY, DISPLAY } from './type';
 
 const TAU = Math.PI * 2;
@@ -761,7 +762,10 @@ export class Hud {
     // everything on the dial is drawn at its own size
     const u = ui * this.dial.size;
     const r = 40 * u;
-    const spot = dialSpot(this.dial.place, W, H, r, ui);
+    // (the 3D view holds the car low in the middle of the screen, where the dial would stand
+    // over it: there it goes to the corner)
+    const place = deep() && this.dial.place === 'middle' ? 'left' : this.dial.place;
+    const spot = dialSpot(place, W, H, r, ui);
     const cx = spot.x;
     const cy = spot.y - (watching && !spot.below ? WATCH_BAR * ui : 0);
     const top = BASE_SPEED * P.stats.speed;
