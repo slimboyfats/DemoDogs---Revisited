@@ -21,13 +21,15 @@ import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
 import { deepLead } from '../render/deep';
 import { chasing, deep, PLANNED, planned, Swing, turnLevel, turning } from '../render/turn';
-import { planCamera, type CamPlan } from './cam-plan';
+import { planCamera, RoadCam } from './cam-plan';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
 import { Director } from './director';
 
 /** How far off another car's engine can be heard, in art pixels. */
 const EARSHOT = 240;
+/** How much more of the world the ROAD view shows while it turns (game/cam-plan.ts): a tenth. */
+const PULL = 0.1;
 /** How far off a thing's own noise (a crowd, birds in a tree) is heard, art px. */
 const HEARD = 230;
 /** How far off the loudest things (a lighthouse's horn) are heard. */
@@ -322,8 +324,16 @@ export class Session {
   private static readonly AHEAD = [12, 90] as const;
   private lastAhead = 0;
   /** The road's plan for the turning view (game/cam-plan.ts), and the line it was made from. */
-  private plan: CamPlan | null = null;
+  private road: RoadCam | null = null;
   private planOf: unknown = null;
+  private roadCam(): RoadCam {
+    const L = this.world.line!;
+    if (this.planOf !== L || !this.road) {
+      this.planOf = L;
+      this.road = new RoadCam(planCamera(L.x, L.y));
+    }
+    return this.road;
+  }
   private byPlan(): boolean {
     return planned() && !!this.world.line && this.world.kind === 'race';
   }
@@ -340,13 +350,7 @@ export class Session {
     const w = this.world;
     const L = w.line;
     // (the road's own plan, where there is a road)
-    if (this.byPlan()) {
-      if (this.planOf !== L) {
-        this.planOf = L;
-        this.plan = planCamera(L!.x, L!.y);
-      }
-      return (this.lastAhead = this.plan!.way[c.idx % this.plan!.way.length]!);
-    }
+    if (this.byPlan()) return (this.lastAhead = this.roadCam().snap(c.idx));
     // (from behind the car: the way the car itself goes, or points while it stands)
     if (chasing()) {
       if (Math.hypot(c.vx, c.vy) > 40) this.lastAhead = Math.atan2(c.vy, c.vx);
@@ -423,14 +427,17 @@ export class Session {
     }
     // the turning view swings round, slowly, to the road ahead (render/turn.ts)
     if (turning() && !this.spot && !this.o.sandbox)
-      this.cam.yaw = this.swing.step(this.ahead(C), DT, this.pace());
+      this.cam.yaw = this.byPlan()
+        ? this.swing.snap(this.roadCam().step(C.idx, C.vx, C.vy, DT), PLANNED)
+        : this.swing.step(this.ahead(C), DT, this.pace());
     else this.cam.yaw = this.swing.yaw = 0;
     // a drift turn of the road's plan, or the car's own drift, blurs the edges of the picture
-    const sliding =
-      this.byPlan() && !this.spot && !this.o.sandbox
-        ? Math.max(this.plan?.drift[C.idx % this.plan.drift.length] ?? 0, C.drift ? 0.6 : 0) *
-          Math.min(1, Math.hypot(C.vx, C.vy) / 90)
-        : 0;
+    const byRoad = this.byPlan() && turning() && !this.spot && !this.o.sandbox;
+    const sliding = byRoad
+      ? Math.max(this.road?.blur ?? 0, C.drift ? 0.6 : 0) * Math.min(1, Math.hypot(C.vx, C.vy) / 90)
+      : 0;
+    // (and going into a bend the picture pulls back a little, and comes in again once it is still)
+    this.cam.zoom = byRoad && !deep() ? 1 + PULL * (this.road?.out ?? 0) : 1;
     const was = this.cam.blur ?? 0;
     this.cam.blur = was + (sliding - was) * Math.min(1, (sliding > was ? 9 : 4) * DT);
     if (this.cam.blur < 0.003) this.cam.blur = 0;

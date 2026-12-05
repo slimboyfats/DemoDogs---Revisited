@@ -70,6 +70,9 @@ export interface Camera {
   yaw?: number;
   /** How hard the edges of the picture are blurred round, 0 to 1: a drift turn (game/cam-plan.ts). */
   blur?: number;
+  /** How many times more of the world than the screen's own scale shows is drawn, 1 or more:
+   * the ROAD view pulls back through a turn (game/cam-plan.ts). Left out, 1. */
+  zoom?: number;
 }
 
 /**

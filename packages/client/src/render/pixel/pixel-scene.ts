@@ -238,17 +238,19 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   /** Where world point (x, y), `z` high, is on the screen: device px across and down. */
   px(x: number, y: number): number {
     const v = toView(x, y, this.tv);
-    if (!this.far) return this.sx(v[0]!);
+    if (!this.far) return this.cw / 2 + (this.sx(v[0]!) - this.vw / 2) / this.back;
     return this.onScreen(this.sx(v[0]!), this.sy(v[1]!))[0]!;
   }
   py(x: number, y: number, z = 0): number {
     const v = toView(x, y, this.tv);
-    if (!this.far) return this.sy(v[1]!, z);
+    if (!this.far) return this.ch / 2 + (this.sy(v[1]!, z) - this.vh / 2) / this.back;
     return this.onScreen(this.sx(v[0]!), this.sy(v[1]!, z))[1]!;
   }
 
   /** The 3D chase view (render/deep.ts): whether this frame is laid out in depth, and the screen. */
   private far = false;
+  /** How many times larger than the screen the picture is drawn: a view pulled back (`Camera.zoom`). */
+  private back = 1;
   private cw = 1;
   private ch = 1;
   private readonly dp = [0, 0, 1];
@@ -577,9 +579,14 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     // it out in depth (render/deep.ts): from here on W and H are the picture's, not the screen's
     const far = deep();
     const size = far ? deepSize(CW, CH, this.ys) : null;
-    const W = size ? Math.round(size[0]) : CW;
-    const H = size ? Math.round(size[1]) : CH;
+    // (and a view pulled back draws a larger picture too, which the post pass fits to the screen)
+    const back = far || !turning() ? 1 : Math.max(1, Math.min(1.5, cam.zoom ?? 1));
+    // (in a few sizes only, a tenth apart: a new size is a new picture to make)
+    const room = Math.ceil((back - 1e-3) * 10) / 10;
+    const W = size ? Math.round(size[0]) : Math.round(CW * room);
+    const H = size ? Math.round(size[1]) : Math.round(CH * room);
     this.far = far;
+    this.back = back;
     UPRIGHT.mid = W / 2;
     UPRIGHT.k = far ? H + deepReach(CW, this.ys) : 0;
     this.cw = CW;
@@ -748,7 +755,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     // shockwaves bend the picture: while one is on screen the frame goes through the lens pass
     const lenses = this.gatherLenses(fx);
     const blur = turning() ? (cam.blur ?? 0) : 0;
-    const bent = lenses.length > 0 || warm || far || blur > 0;
+    const bent = lenses.length > 0 || warm || far || blur > 0 || W !== CW;
     if (bent) (this.lens ??= new LensPass(gl)).begin(W, H);
 
     gl.viewport(0, 0, W, H);
@@ -878,6 +885,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
             }
           : undefined,
         blur,
+        W !== CW ? [CW, CH, back] : undefined,
       );
     }
 

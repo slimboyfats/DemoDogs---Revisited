@@ -31,6 +31,7 @@ uniform float u_scale;
 uniform float u_ys;
 ${DEEP_GLSL}
 uniform float u_blur;
+uniform float u_zoom;
 out vec4 o;
 // the scene as it is seen at screen px p (y down)
 vec3 shot(vec2 px) {
@@ -40,7 +41,7 @@ vec3 shot(vec2 px) {
     vec3 under = deepUnder(px, u_view);
     px = under.xy;
     haze = under.z;
-  }
+  } else px = u_view * 0.5 + (px - u_canvas * 0.5) * u_zoom;
   // evaluate the wave per cell so the ripple reads as pixels, like everything else
   vec2 cellPx = u_origin + (floor((px - u_origin) / u_scale) + 0.5) * u_scale;
   vec2 disp = vec2(0.0);
@@ -121,7 +122,7 @@ export class LensPass {
   private readonly widths = new Float32Array(MAX_RIPPLES);
   private w = 0;
   private h = 0;
-  private smooth = false;
+  private smooth = 0;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.prog = compile(gl, VS, POST_FS);
@@ -138,6 +139,7 @@ export class LensPass {
       'u_canvas',
       'u_haze',
       'u_blur',
+      'u_zoom',
     ]);
     this.fbo = gl.createFramebuffer();
     this.scene = texture(gl);
@@ -173,6 +175,7 @@ export class LensPass {
     ys: number,
     deep?: DeepView,
     blur = 0,
+    screen?: readonly [w: number, h: number, zoom: number],
   ): void {
     const gl = this.gl;
     const n = Math.min(MAX_RIPPLES, lenses.length);
@@ -185,7 +188,7 @@ export class LensPass {
       this.widths[i] = l.width;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, deep?.cw ?? this.w, deep?.ch ?? this.h);
+    gl.viewport(0, 0, deep?.cw ?? screen?.[0] ?? this.w, deep?.ch ?? screen?.[1] ?? this.h);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
@@ -194,19 +197,24 @@ export class LensPass {
     gl.bindTexture(gl.TEXTURE_2D, this.scene);
     // (laid out in depth the far rows are many scene px to one of the screen's: smoothed, or
     // they sparkle; close up it stays the hard pixels it is everywhere else)
-    if (!!deep !== this.smooth) {
-      this.smooth = !!deep;
-      gl.texParameteri(
-        gl.TEXTURE_2D,
-        gl.TEXTURE_MIN_FILTER,
-        deep ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST,
-      );
+    // (and a picture pulled back is fitted to the screen smoothly, or its pixels crawl)
+    const smooth = deep ? 2 : screen ? 1 : 0;
+    if (smooth !== this.smooth) {
+      this.smooth = smooth;
+      const f = smooth === 2 ? gl.LINEAR_MIPMAP_LINEAR : smooth ? gl.LINEAR : gl.NEAREST;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
     }
     if (deep) gl.generateMipmap(gl.TEXTURE_2D);
-    gl.uniform2f(this.u.u_canvas, deep?.cw ?? this.w, deep?.ch ?? this.h);
+    gl.uniform2f(
+      this.u.u_canvas,
+      deep?.cw ?? screen?.[0] ?? this.w,
+      deep?.ch ?? screen?.[1] ?? this.h,
+    );
     gl.uniform4f(this.u.u_deep, deep?.near ?? 0, deep?.vh ?? 0, deep?.reach ?? 0, deep ? 1 : 0);
     gl.uniform3f(this.u.u_haze, deep?.haze[0] ?? 0, deep?.haze[1] ?? 0, deep?.haze[2] ?? 0);
     gl.uniform1f(this.u.u_blur, blur);
+    gl.uniform1f(this.u.u_zoom, screen?.[2] ?? 1);
     gl.uniform1i(this.u.u_scene, 0);
     gl.uniform2f(this.u.u_view, this.w, this.h);
     gl.uniform2f(this.u.u_origin, origin[0], origin[1]);
