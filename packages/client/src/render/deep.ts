@@ -16,7 +16,7 @@ export const DEEP = {
    * How much of the screen's own width, in the flat picture, the bottom row shows (close up).
    * With the horizon it says how high the eye is: less is lower and nearer the car.
    */
-  near: 0.38,
+  near: 0.5,
   /** Where the horizon is, in screen heights from the top: over it is sky. */
   vh: 0.26,
   /** How long the camera's lens is, in screen widths: less sees wider and the road closes in faster. */
@@ -24,11 +24,11 @@ export const DEEP = {
   /** How much wider than the screen the flat picture is drawn, for the far rows. */
   wide: 1.5,
   /** Where the car sits, in screen heights from the top. */
-  car: 0.62,
+  car: 0.56,
   /** How much taller than it is wide a thing is drawn, laid out in depth (1: as it is). */
   high: 1.15,
   /** How many times further off than the bottom row the flat picture reaches: past it is haze. */
-  far: 6,
+  far: 5,
   /**
    * How much smaller than the screen's own scale the flat picture is drawn. The screen shows
    * most of it from further off than it is drawn, so drawn at full scale most of its pixels were
