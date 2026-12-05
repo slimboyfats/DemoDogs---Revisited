@@ -1,28 +1,34 @@
 /**
- * The 3D chase view (CHASE 3D on the TURNING VIEW slider, `?turn=5`): a test of a camera low
- * behind the car, with the road narrowing away into a haze.
+ * The 3D chase view (CHASE 3D on the TURNING VIEW slider, `?turn=5`): a camera low behind the
+ * car, as in a kart racer, the road running away to a horizon with the sky over it.
  *
  * It is the turned picture seen again from behind: the frame is drawn as it always is, turned so
- * the car's way runs up it (turn.ts) and leaning at the least tilt, into a picture larger than the
- * screen, and the post pass lays that picture out in depth: the bottom row of the screen shows a
- * narrow strip of it close up, and each row further up shows a wider strip from further on, the
- * way the ground under a camera does. Nothing else in the frame knows: every pass draws the flat
- * turned view it always drew. What is put over the picture (words, tags, arrows) is moved to
- * where its point ended up (`deepPoint`).
+ * the car's own way runs up it (turn.ts) and leaning at the least tilt, into a picture larger than
+ * the screen, and the post pass lays that picture out in depth: the bottom row of the screen shows
+ * a narrow strip of it close up, and each row further up shows a wider strip from further on, the
+ * way the ground under a camera does, up to the horizon; past where the picture ends the ground
+ * fades into the sky's foot. What stands up is drawn so that it comes out upright and as tall as
+ * it is (`stood` in turn.ts). What is put over the picture (words, tags, arrows) is moved to where
+ * its point ended up (`deepPoint`).
  */
 export const DEEP = {
-  /** How much of the screen's own width, in the flat picture, the bottom row shows (close up). */
-  near: 0.7,
-  /** Where the horizon would be, in screen heights from the top (above the screen: not seen). */
-  vh: -0.39,
-  /** How far the camera stands back from the bottom row, in bottom-row widths: less is lower. */
-  z0: 0.6,
+  /**
+   * How much of the screen's own width, in the flat picture, the bottom row shows (close up).
+   * With the horizon it says how high the eye is: less is lower and nearer the car.
+   */
+  near: 0.38,
+  /** Where the horizon is, in screen heights from the top: over it is sky. */
+  vh: 0.26,
+  /** How long the camera's lens is, in screen widths: less sees wider and the road closes in faster. */
+  z0: 0.5,
   /** How much wider than the screen the flat picture is drawn, for the far rows. */
-  wide: 1.85,
+  wide: 1.5,
   /** Where the car sits, in screen heights from the top. */
-  car: 0.75,
-  /** The most the flat picture may be taller than the screen. */
-  tall: 1.6,
+  car: 0.62,
+  /** How much taller than it is wide a thing is drawn, laid out in depth (1: as it is). */
+  high: 1.15,
+  /** How many times further off than the bottom row the flat picture reaches: past it is haze. */
+  far: 6,
   /**
    * How much smaller than the screen's own scale the flat picture is drawn. The screen shows
    * most of it from further off than it is drawn, so drawn at full scale most of its pixels were
@@ -42,12 +48,11 @@ export function deepReach(cw: number, ys: number): number {
 }
 
 /**
- * The size of the flat picture (px) for a screen `cw` by `ch`, the ground squashed up it by `ys`:
- * wide enough for the far rows, tall enough to reach the top row of the screen.
+ * The size of the flat picture (px) for a screen `cw` wide, the ground squashed up it by `ys`:
+ * as wide as `DEEP.wide` says and reaching `DEEP.far` times as far off as the bottom row.
  */
-export function deepSize(cw: number, ch: number, ys: number): [number, number] {
-  const top = deepReach(cw, ys) * (deepAt(0) - 1);
-  return [cw * DEEP.wide, Math.max(ch * 0.5, Math.min(ch * DEEP.tall, top))];
+export function deepSize(cw: number, _ch: number, ys: number): [number, number] {
+  return [cw * DEEP.wide, deepReach(cw, ys) * (DEEP.far - 1)];
 }
 
 /**
@@ -109,12 +114,34 @@ export const DEEP_GLSL = `
 uniform vec4 u_deep;
 uniform vec2 u_canvas;
 uniform vec3 u_haze;
+uniform vec3 u_sky;
+float skyHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float skyNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x),
+    mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// the sky over the horizon at p (x across from the middle in screens, y up it, 0 to 1): pale at
+// its foot, where the ground fades into it, deeper up, with clouds that go round
+// as the view turns, so a turn is seen in the sky too
+vec3 deepSky(vec2 p) {
+  float ang = p.x * u_sky.y - u_sky.x;
+  vec3 sky = mix(u_haze, u_haze * vec3(0.42, 0.62, 0.98), smoothstep(0.0, 1.0, p.y));
+  float cl = skyNoise(vec2(ang * 3.2 + u_sky.z, p.y * 5.0)) * 0.65 + skyNoise(vec2(ang * 7.9 - u_sky.z, p.y * 11.0 + 3.0)) * 0.35;
+  sky = mix(sky, u_haze * 1.22, smoothstep(0.56, 0.62, cl) * smoothstep(0.12, 0.3, p.y) * 0.85);
+  return sky;
+}
 // the flat picture's px under screen px p (y down), and how hazed it is there
 vec3 deepUnder(vec2 p, vec2 pic) {
   float d = (1.0 - u_deep.y) / max(1e-3, p.y / u_canvas.y - u_deep.y);
   vec2 s = vec2(pic.x * 0.5 + (p.x - u_canvas.x * 0.5) * u_deep.x * d, pic.y - u_deep.z * (d - 1.0));
-  float far = (1.0 - u_deep.y) / -u_deep.y;
-  float haze = smoothstep(far * 0.55, far * 1.15, d) * 0.9;
+  // (the ground fades into the sky's foot where the flat picture runs out)
+  float end = 1.0 + pic.y / u_deep.z;
+  float haze = smoothstep(end * 0.55, end * 0.94, d);
   haze = max(haze, smoothstep(0.44, 0.5, abs(s.x / pic.x - 0.5)));
   haze = max(haze, 1.0 - smoothstep(0.0, 0.05 * pic.y, s.y));
   return vec3(s, haze);

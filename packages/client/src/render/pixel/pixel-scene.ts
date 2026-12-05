@@ -249,7 +249,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   py(x: number, y: number, z = 0): number {
     const v = toView(x, y, this.tv);
     if (!this.far) return this.ch / 2 + (this.sy(v[1]!, z) - this.vh / 2) / this.back;
-    return this.onScreen(this.sx(v[0]!), this.sy(v[1]!, z))[1]! / this.fit;
+    // (laid out in depth, a height is as large as a width is at its foot's distance: turn.ts)
+    const foot = this.onScreen(this.sx(v[0]!), this.sy(v[1]!));
+    const up = (z * this.scale * this.cosP * DEEP.high) / (DEEP.near * foot[2]!);
+    return (foot[1]! - up) / this.fit;
   }
 
   /** The 3D chase view (render/deep.ts): whether this frame is laid out in depth, and the screen. */
@@ -605,6 +608,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.back = back;
     UPRIGHT.mid = W / 2;
     UPRIGHT.k = far ? H + deepReach(CW, this.ys) : 0;
+    UPRIGHT.eye = (DEEP.near * CH * (1 - DEEP.vh)) / DEEP.high;
     this.cw = CW;
     this.ch = CH;
     this.adopt(w, fx, ground);
@@ -907,6 +911,9 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
               vh: DEEP.vh,
               reach: deepReach(CW, this.ys),
               haze: [0.74 * day, 0.85 * day, 0.93 * day],
+              turn: cam.yaw ?? 0,
+              fov: 2 * Math.atan(0.5 / DEEP.z0),
+              drift: w.time * 0.004,
             }
           : undefined,
         blur,

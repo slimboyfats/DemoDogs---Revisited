@@ -7,19 +7,23 @@ describe('the 3D chase view', () => {
   const ys = Math.sin((32 * Math.PI) / 180);
   const [ws, hs] = deepSize(cw, ch, ys);
 
-  it('shows the bottom row close up and the top row from far off', () => {
+  it('shows the bottom row close up and the rows under the horizon from far off', () => {
     expect(deepAt(1)).toBeCloseTo(1, 9);
-    expect(deepAt(0)).toBeGreaterThan(3);
     // the bottom row of the screen is the bottom of the flat picture, a narrow strip of it
     const l = deepUnder(0, ch, cw, ch, ws, hs, ys);
     const r = deepUnder(cw, ch, cw, ch, ws, hs, ys);
     expect(l[1]).toBeCloseTo(hs, 6);
     expect(r[0]! - l[0]!).toBeCloseTo(cw * DEEP.near, 6);
-    // and the top row is a far wider one, from the top of it
-    const t = deepUnder(0, 0, cw, ch, ws, hs, ys);
-    const u = deepUnder(cw, 0, cw, ch, ws, hs, ys);
-    expect(u[0]! - t[0]!).toBeGreaterThan(3 * (r[0]! - l[0]!));
-    expect(t[1]).toBeGreaterThanOrEqual(-1e-6);
+    // the row where the picture ends is `far` times as far off, and that many times as wide
+    const v = DEEP.vh + (1 - DEEP.vh) / DEEP.far;
+    expect(deepAt(v)).toBeCloseTo(DEEP.far, 6);
+    const t = deepUnder(0, v * ch, cw, ch, ws, hs, ys);
+    const u = deepUnder(cw, v * ch, cw, ch, ws, hs, ys);
+    expect(u[0]! - t[0]!).toBeCloseTo(DEEP.far * (r[0]! - l[0]!), 6);
+    expect(t[1]).toBeCloseTo(0, 6);
+    // and the horizon is on the screen, with sky over it
+    expect(DEEP.vh).toBeGreaterThan(0);
+    expect(DEEP.car).toBeGreaterThan(DEEP.vh);
   });
 
   it('puts a point of the picture on the screen and finds it again', () => {

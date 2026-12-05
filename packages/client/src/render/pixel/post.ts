@@ -40,6 +40,9 @@ vec3 shot(vec2 px) {
   // (u_view is the scene's own size; the screen is u_canvas, which differs only in the 3D view)
   float haze = 0.0;
   if (u_deep.w > 0.5) {
+    // (over the horizon: the sky, pale at its foot, where the ground fades into it, deeper up)
+    float sv = px.y / u_canvas.y;
+    if (sv <= u_deep.y) return deepSky(vec2(px.x / u_canvas.x - 0.5, 1.0 - sv / max(u_deep.y, 1e-3)));
     vec3 under = deepUnder(px, u_view);
     px = under.xy;
     haze = under.z;
@@ -63,7 +66,15 @@ vec3 shot(vec2 px) {
   }
   // displace by whole cells so the refraction stays on the pixel grid
   disp = floor(disp / u_scale + 0.5) * u_scale;
-  vec2 uv = (px - disp) / u_view;
+  vec2 tp = px - disp;
+  if (u_deep.w > 0.5) {
+    // (close up the picture is drawn larger than it is: its pixels are kept hard-edged, as
+    // pixels are everywhere else, and not smeared into each other)
+    vec2 fw = min(fwidth(tp), vec2(1.0));
+    vec2 cell = floor(tp - 0.5);
+    tp = cell + 0.5 + clamp((tp - 0.5 - cell - 0.5) / max(fw, vec2(1e-4)) + 0.5, 0.0, 1.0);
+  }
+  vec2 uv = tp / u_view;
   uv.y = 1.0 - uv.y;
   return mix(texture(u_scene, clamp(uv, vec2(0.0), vec2(1.0))).rgb, u_haze, haze);
 }
@@ -111,6 +122,10 @@ export interface DeepView {
   /** Scene px up from its bottom edge per unit of depth. */
   reach: number;
   haze: readonly [number, number, number];
+  /** Which way the view looks (radians), how wide it sees, and how far the clouds have drifted. */
+  turn: number;
+  fov: number;
+  drift: number;
 }
 
 /**
@@ -148,6 +163,7 @@ export class LensPass {
       'u_deep',
       'u_canvas',
       'u_haze',
+      'u_sky',
       'u_blur',
       'u_zoom',
       'u_prev',
@@ -229,6 +245,7 @@ export class LensPass {
     );
     gl.uniform4f(this.u.u_deep, deep?.near ?? 0, deep?.vh ?? 0, deep?.reach ?? 0, deep ? 1 : 0);
     gl.uniform3f(this.u.u_haze, deep?.haze[0] ?? 0, deep?.haze[1] ?? 0, deep?.haze[2] ?? 0);
+    gl.uniform3f(this.u.u_sky, deep?.turn ?? 0, deep?.fov ?? 1, deep?.drift ?? 0);
     gl.uniform1f(this.u.u_blur, blur);
     gl.uniform1f(this.u.u_zoom, screen?.[2] ?? 1);
     gl.uniform1f(this.u.u_mix, this.kept ? mix : 0);

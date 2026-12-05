@@ -106,4 +106,20 @@ describe('the turning view', () => {
       expect(first).toBeLessThan(0.002);
     }
   });
+
+  it('trails behind a heading, closing the gap without ever jumping past it', () => {
+    const g = new Swing();
+    g.snap(0, 5);
+    const start = g.yaw;
+    let last = start;
+    for (let i = 0; i < 120; i++) {
+      const y = g.trail(0.8, 1 / 60, 4.5);
+      // (always the same way round, and never further than is left)
+      expect(Math.abs(y - (start - 0.8))).toBeLessThanOrEqual(
+        Math.abs(last - (start - 0.8)) + 1e-9,
+      );
+      last = y;
+    }
+    expect(last).toBeCloseTo(start - 0.8, 2);
+  });
 });

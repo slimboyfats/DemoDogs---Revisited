@@ -238,17 +238,21 @@ export function bindTurn(gl: WebGL2RenderingContext, prog: WebGLProgram): void {
     k = gl.getUniformLocation(prog, 'u_upright');
     UPS.set(prog, k);
   }
-  if (k) gl.uniform2f(k, UPRIGHT.mid, UPRIGHT.k);
+  if (k) gl.uniform3f(k, UPRIGHT.mid, UPRIGHT.k, UPRIGHT.eye);
 }
 const UPS = new WeakMap<WebGLProgram, WebGLUniformLocation | null>();
 
 /**
  * The 3D chase view (deep.ts) lays the flat picture out in depth, which would lean everything
- * that stands up in towards the middle. So a thing drawn standing is spread out from the middle
- * as it goes up by just as much, and comes out upright: `mid` is the picture's middle across
- * (px), `k` its bottom edge plus the depth's reach (0: the view is not laid out in depth).
+ * that stands up in towards the middle and squash it flat far off, as if its height were more
+ * ground. Seen in depth, a point going up moves straight away from the spot the picture's rows
+ * close in on: so a thing drawn standing is pushed out from that spot by how high it is, and
+ * comes out upright and as tall as it is wide at any distance. `mid` is that spot across the
+ * picture (px), `k` down it (the picture's bottom edge plus the depth's reach; 0: the view is
+ * not laid out in depth), `eye` how high the eye is, in px of lift: what stands that high
+ * reaches the horizon.
  */
-export const UPRIGHT = { mid: 0, k: 0 };
+export const UPRIGHT = { mid: 0, k: 0, eye: 1 };
 
 /** GLSL: the same two turns, from `u_turn` (x, y, cos, sin). */
 export const TURN_GLSL = `
@@ -268,11 +272,15 @@ vec2 viewWay(vec2 d) {
 vec2 worldWay(vec2 d) {
   return vec2(d.x * u_turn.z + d.y * u_turn.w, -d.x * u_turn.w + d.y * u_turn.z);
 }
-// (x of a point lift px up from a foot at picture row foot, so it stands upright in depth)
-uniform vec2 u_upright;
-float upright(float x, float foot, float lift) {
-  if (u_upright.y <= 0.0) return x;
-  return u_upright.x + (x - u_upright.x) * (1.0 + lift / max(1.0, u_upright.y - foot));
+// (where a point lift px over the picture's point g is drawn, so it stands upright in depth)
+uniform vec3 u_upright;
+vec2 stood(vec2 g, float lift) {
+  if (u_upright.y <= 0.0) return g - vec2(0.0, lift);
+  // (what stands higher than the eye would go over the horizon, where the picture has no rows:
+  // its top is eased in under it)
+  float q = lift / u_upright.z;
+  if (q > 0.6) q = 0.6 + 0.32 * (1.0 - exp(-(q - 0.6) / 0.32));
+  return u_upright.xy + (g - u_upright.xy) / (1.0 - q);
 }
 bool isTurned() {
   return u_turn.w != 0.0 || u_turn.z != 1.0;
@@ -335,6 +343,19 @@ export class Swing {
     // (a little past half way to the next way before it takes that one, so it never dithers)
     if (fresh || Math.abs(d) > step / 2 + P.slack) this.aim = Math.round(h / step) * step;
     return this.aim;
+  }
+
+  /**
+   * Kept behind heading `h` like a camera on a tow rope: each second it closes `rate` times the
+   * gap, so it trails a turn a little and never jerks (the 3D chase view).
+   */
+  trail(h: number, dt: number, rate: number): number {
+    this.moving = false;
+    this.v = 0;
+    this.held = 0;
+    this.aim = h;
+    this.yaw = keep(this.yaw + offBy(this.yaw, h) * Math.min(1, rate * dt));
+    return this.yaw;
   }
 
   step(h: number, dt: number, level: number): number {
