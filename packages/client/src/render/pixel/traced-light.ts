@@ -9,6 +9,8 @@ import { SUN_GLSL } from './sun-glsl';
 export const PROBE = 4;
 /** Levels of probes. The last one's rays end `reach(LEVELS)` art px out. */
 export const LEVELS = 4;
+/** Art px past the view's own part of the map that is still traced: the coarsest probes' spacing, twice. */
+const EDGE = (PROBE << (LEVELS - 1)) * 2;
 /** The most steps a ray is walked in (the coarsest level's). */
 const MAX_STEPS = 32;
 /** How steeply light climbs: a thing `h` high is a whole wall to a ray up to `h / CLIMB` px off. */
@@ -148,9 +150,12 @@ export class TracedLight {
     target: WebGLFramebuffer | null,
     w: number,
     h: number,
+    coarse = 1,
   ): void {
     const gl = this.gl;
-    const [bw, bh] = block.size;
+    // (the scene the rays cross is `coarse` art px to the texel: from here on, texels)
+    const bw = block.size[0] / coarse;
+    const bh = block.size[1] / coarse;
     if (bw < 1 || bh < 1) return;
     this.size(bw, bh);
     const P = (this.progs ??= this.build());
@@ -168,8 +173,22 @@ export class TracedLight {
       gl.uniform1i(at, unit);
     };
 
+    // (only where the view lies: the map is as large as the largest view yet, and a probe out
+    // past this one's, with a margin for the coarsest probes' rays, is left dark and open)
+    const [uw, uh] = block.used;
+    const mw = Math.min(bw, Math.ceil(uw / coarse) + EDGE);
+    const mh = Math.min(bh, Math.ceil(uh / coarse) + EDGE);
+    const part = (tw: number, th: number) => {
+      gl.disable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, tw, th);
+    };
+
     // 1: the scene the rays cross: what gives light off, and how high what stands there is
     into(this.scene, bw, bh);
+    part(mw, mh);
     gl.useProgram(P.scene);
     const us = P.us;
     bindTex(0, block.tex, us.u_lm!);
@@ -180,6 +199,7 @@ export class TracedLight {
     if (sun) sun.bind(3, us.u_sh!, us.u_shbox!, us.u_shear!);
     else bindTex(3, block.col, us.u_sh!);
     gl.uniform3f(us.u_sunc!, sun ? sunc[0] : 0, sun ? sunc[1] : 0, sun ? sunc[2] : 0);
+    gl.uniform1f(us.u_step!, coarse);
     gl.uniform1f(us.u_glow!, glow);
     gl.uniform1f(us.u_flame!, flame * FLAME);
     gl.uniform4fv(us.u_lpos!, lights.pos);
@@ -188,6 +208,7 @@ export class TracedLight {
     gl.uniform4fv(us.u_cone!, lights.cones);
     gl.uniform1i(us.u_ccount!, lights.coneCount);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.scene);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -199,6 +220,7 @@ export class TracedLight {
     const ul = P.ul;
     gl.uniform2f(ul.u_ssize!, bw, bh);
     gl.uniform2f(ul.u_csize!, cw, ch);
+    gl.uniform3f(ul.u_used!, mw, mh, coarse);
     let from = 0;
     for (let i = this.lv.length - 1; i >= 0; i--) {
       const L = this.lv[i]!;
@@ -214,9 +236,11 @@ export class TracedLight {
 
     // 3: every probe's rays added up: the light at that spot from all round
     into(this.tex, bw / PROBE, bh / PROBE);
+    part(Math.ceil(mw / PROBE), Math.ceil(mh / PROBE));
     gl.useProgram(P.fold);
     bindTex(0, this.rungs[from]!, P.uf.u_low!);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(null);
@@ -252,6 +276,7 @@ export class TracedLight {
         'u_shbox',
         'u_shear',
         'u_sunc',
+        'u_step',
         'u_glow',
         'u_flame',
         'u_lpos',
@@ -261,7 +286,7 @@ export class TracedLight {
         'u_ccount',
       ]),
       level,
-      ul: uniforms(gl, level, ['u_scene', 'u_up', 'u_ssize', 'u_csize', 'u_c', 'u_m']),
+      ul: uniforms(gl, level, ['u_scene', 'u_up', 'u_ssize', 'u_csize', 'u_used', 'u_c', 'u_m']),
       fold,
       uf: uniforms(gl, fold, ['u_low']),
     };
@@ -299,6 +324,7 @@ uniform vec4 u_lmbox;
 uniform vec3 u_sunc;
 uniform float u_glow;
 uniform float u_flame;
+uniform float u_step;   // art px to the texel (2: the coarser scene the 3D view is traced in)
 uniform vec4 u_lpos[${MAX_LIGHTS}];
 uniform vec3 u_lcol[${MAX_LIGHTS}];
 uniform int u_lcount;
@@ -315,17 +341,27 @@ float faces(ivec2 t, float top, vec2 to) {
   return next < top - 3.0 ? 1.0 : 0.15;
 }
 void main() {
-  ivec2 t = ivec2(gl_FragCoord.xy);
+  int st = int(u_step + 0.5);
+  ivec2 t = ivec2(gl_FragCoord.xy) * st;
   vec2 m = texelFetch(u_lm, t, 0).rg;
   // (a lamp's texel has its strength as alpha and glows as the sky's dark lets it; a flame has
   // none. By day both are 0: nothing that glows lays light on the ground in the sun)
   vec4 g = texelFetch(u_em, t, 0);
+  if (st > 1) {
+    // (a coarser texel is the highest and the brightest of the map's four under it, so nothing
+    // thin is stepped over)
+    for (int i = 1; i < 4; i++) {
+      ivec2 q = t + ivec2(i & 1, i >> 1);
+      m = max(m, texelFetch(u_lm, q, 0).rg);
+      g = max(g, texelFetch(u_em, q, 0));
+    }
+  }
   // (a lamp carried up off the ground, on a car in the air, fades out of this flat scene: there
   // its glow would flood the ground under the car and the car itself)
   float up = m.r > 0.0 ? (1.0 - m.g) * 255.0 : 0.0;
   vec3 e = g.rgb * (g.a > 0.0 ? u_glow * 7.0 * clamp(3.0 - up * 0.5, 0.0, 1.0) : u_flame);
   float solid = 0.0;
-  vec2 wp = u_lmbox.xy + gl_FragCoord.xy;
+  vec2 wp = u_lmbox.xy + gl_FragCoord.xy * u_step;
   // a blast's ball, a fire, a rocket's flame: each of the frame's lights is itself a ball of
   // light in the scene, so its light is carried as far as the rays go, round corners it can
   // see round and on to everything that faces it, and stopped by what stands in its way
@@ -387,6 +423,7 @@ uniform sampler2D u_scene;
 uniform sampler2D u_up;
 uniform vec2 u_ssize;
 uniform vec2 u_csize;
+uniform vec3 u_used;   // how much of the scene, from its corner, the view lies in; art px to its texel
 uniform vec4 u_c;   // tiles to the side, px between probes, where the stretch starts, its length
 uniform vec3 u_m;   // steps, the scene's mip level, 1: there is a level above
 out vec4 o;
@@ -399,6 +436,10 @@ void main() {
   float ang = (k + 0.5) / (side * side) * 6.2831853;
   vec2 dir = vec2(cos(ang), sin(ang));
   vec2 p = pc * u_c.y;
+  if (p.x > u_used.x || p.y > u_used.y) {
+    o = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
   float n = u_m.x;
   float st = u_c.w / n;
   vec3 rad = vec3(0.0);
@@ -412,6 +453,8 @@ void main() {
     if (float(i) >= n || open < 0.02) break;
     float r = u_c.z + (float(i) + 0.5) * st;
     vec2 uv = (p + dir * r) / u_ssize;
+    // (how far off it is in art px, for what its height is worth)
+    r *= u_used.z;
     if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) break;
     vec4 s = textureLod(u_scene, uv, u_m.y);
     if (inside) {

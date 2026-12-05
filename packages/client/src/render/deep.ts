@@ -23,6 +23,12 @@ export const DEEP = {
   car: 0.75,
   /** The most the flat picture may be taller than the screen. */
   tall: 1.6,
+  /**
+   * How much smaller than the screen's own scale the flat picture is drawn. The screen shows
+   * most of it from further off than it is drawn, so drawn at full scale most of its pixels were
+   * never seen: this is the scale at which the car, close up, is still about as sharp.
+   */
+  fine: 0.75,
 };
 
 /** How many times further than the bottom row the row at `v` (screen heights from the top) is. */

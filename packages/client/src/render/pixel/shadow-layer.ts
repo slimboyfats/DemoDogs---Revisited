@@ -3,6 +3,7 @@ import type { ShadowMap } from '../cast';
 import { compile, texture, uniforms, type Sources } from './gl';
 import { GROUND_VS, shadowFs } from './stack-shaders';
 import { marchOn, type ReliefLayer } from './relief-layer';
+import { marchedOn } from './march-map';
 import { bindTurn } from '../turn';
 import type { StackView } from './stack-batch';
 
@@ -111,6 +112,7 @@ export class ShadowLayer {
       gl.uniform1i(u.u_map, 1);
       gl.activeTexture(gl.TEXTURE0);
       marchOn(gl, this.relief, v, u.u_relief, u.u_rgrid, u.u_rface, u.u_march);
+      marchedOn(this.prog, 4);
     }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);

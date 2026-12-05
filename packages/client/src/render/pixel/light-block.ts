@@ -21,6 +21,9 @@ export class LightBlock {
   private readonly fbo: WebGLFramebuffer;
   private tw = 0;
   private th = 0;
+  /** How much of the map, from its corner, this frame's view needs (the map never shrinks). */
+  private uw = 0;
+  private uh = 0;
   /** The patch of ground the map covers: x, y, width, height (art px). */
   readonly box = new Float32Array(4);
 
@@ -88,6 +91,8 @@ export class LightBlock {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, this.em, 0);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
     }
+    this.uw = w;
+    this.uh = h;
     this.box[0] = x0;
     this.box[1] = y0;
     this.box[2] = this.tw;
@@ -133,6 +138,15 @@ export class LightBlock {
   /** The map's size in texels (one to the art px). */
   get size(): readonly [number, number] {
     return [this.tw, this.th];
+  }
+
+  /**
+   * The part of the map the frame's view lies in, from its corner (art px). The map is as large
+   * as the largest view yet (a turned view's box is larger on a diagonal), so what is worked out
+   * from it for every texel need only be worked out here.
+   */
+  get used(): readonly [number, number] {
+    return [this.uw, this.uh];
   }
 
   dispose(): void {

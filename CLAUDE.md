@@ -441,6 +441,9 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   `TURN_GLSL` with `u_turn` bound by `bindTurn`; `px`/`py` on the CPU, never `sx(x)` of a world x), and a pass that
   finds the world under a screen point turns it back (`toWorld`). Raised ground in a turned view is found by walking
   the picture row's ray down the heights (`MARCH_GLSL`), as the picture-to-ground map is baked for the view from the
-  south. The stick steers by the screen, so the heading it is read against is turned too. At no turn every pass runs
+  south. That walk is some forty reads of the heights, so it is done once a frame for each cell of the picture into
+  a small map (render/pixel/march-map.ts) and the ground, its shadows and the sun's read it with one fetch
+  (`MARCHED_GLSL`, `marchedOn`): done for every pixel in each of them it was three quarters of a turned frame. The
+  3D view draws its picture at a smaller scale (`DEEP.fine`, the post pass fitting it to the screen) and traces its light half as fine (`coarse` in `TracedLight.trace`), as it shows three times the ground; a stencil over the parts never seen was tried and made the stacks slower. The stick steers by the screen, so the heading it is read against is turned too. At no turn every pass runs
   as it always did. The canvas fallback never turns (`allowTurn(false)`). A new pass gets `u_turn` too.
 - Golden hashes change only on purpose: say why in the commit when you regenerate them.

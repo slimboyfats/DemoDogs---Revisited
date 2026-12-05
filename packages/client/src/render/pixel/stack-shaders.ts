@@ -16,7 +16,7 @@ import { AZS, ELS } from './aux';
 import { CONE_REACH, MAX_CONES, MAX_LIGHTS } from './lighting';
 import { BLOCK_GLSL, BOUNCE_GLSL } from './light-block-glsl';
 import { FAR_DARK, FAR_SHADE } from '../relief-map';
-import { MARCH_GLSL, RELIEF_GLSL } from './relief-layer';
+import { MARCHED_GLSL, RELIEF_GLSL } from './relief-layer';
 import { TURN_GLSL } from '../turn';
 import { SUN_GLSL } from './sun-glsl';
 import { TRACED_GLSL } from './traced-light';
@@ -730,7 +730,7 @@ uniform sampler2D u_map;   // the picture-to-ground map (relief-map.ts)
 uniform vec4 u_depth;      // depth along the view: y * x + height * y, less z, times w
 uniform float u_hk;        // height for one row of the map's shift
 #endif${TURN_GLSL}
-#ifdef RELIEF${RELIEF_GLSL}${MARCH_GLSL}
+#ifdef RELIEF${RELIEF_GLSL}${MARCHED_GLSL}
 #endif
 out vec4 o;${SKY_GLSL}${BOUNCE_GLSL}${TRACED_GLSL}${paint}
 const float EDGE = 0.07;
@@ -761,11 +761,11 @@ void main() {
   vec4 rl;
   float shift;
   if (turn) {
-    // (the ray through the cell walked down to the ground: see MARCH_GLSL)
+    // (the ray through the cell walked down to the ground, once a frame: see march-map.ts)
     shift = marchShift(pq);
     vy = pq.y + shift;
     p = toWorld(vec2(pq.x, vy)) - 0.5;
-    rl = reliefLook(p + 0.5, shift / u_march.y);
+    rl = marchLook(pq);
   } else {
   // raised ground: this cell of the picture shows ground that lies some rows further south
   rl = texelFetch(u_map, ivec2(clamp(floor((cell + 0.5) / u_fine), vec2(0.0), u_size - 1.0)), 0);
@@ -1051,7 +1051,7 @@ uniform sampler2D u_deep;
 #ifdef RELIEF
 uniform sampler2D u_map;
 #endif${TURN_GLSL}
-#ifdef RELIEF${RELIEF_GLSL}${MARCH_GLSL}
+#ifdef RELIEF${RELIEF_GLSL}${MARCHED_GLSL}
 #endif
 out vec4 o;
 float bayer(ivec2 p) {

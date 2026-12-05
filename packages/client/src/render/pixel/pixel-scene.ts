@@ -33,6 +33,7 @@ import { STACK_PROGRAMS, StackBatch, type Lie, type StackSky, type StackView } f
 import { Atmosphere } from '../atmosphere';
 import { LensPass, MAX_RIPPLES, POST_PROGRAMS, rippleAt, type Lens } from './post';
 import { DUSK_PROGRAMS, DuskPass } from './dusk';
+import { MARCH_PROGRAMS, MarchMap } from './march-map';
 import type { WeatherDraw } from '../weather-fx';
 import { OverdrawMeter, type Channel, type CountSource, type OverdrawStats } from './overdraw';
 
@@ -73,6 +74,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   private shadows: ShadowMap | null = null;
   private ground: Ground | null = null;
   private scale = 4;
+  /** The scale asked for: the 3D chase view draws its picture at less (`DEEP.fine`). */
+  private base = 4;
   /** Screen cells to the art pixel for particles (see `fineGrid`). */
   private fxGrid = fineGrid(4);
   /** Fire and smoke on the GPU; null where it cannot (then they stay on the CPU). */
@@ -168,6 +171,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       ...FOG_PROGRAMS,
       ...POST_PROGRAMS,
       ...DUSK_PROGRAMS,
+      ...MARCH_PROGRAMS,
     );
     this.atlas = new StackAtlas(gl);
     this.stacks = new StackBatch(gl, this.atlas);
@@ -221,6 +225,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   }
 
   setScale(s: number): void {
+    this.base = s;
     this.scale = s;
     this.fxGrid = fineGrid(s);
   }
@@ -239,16 +244,19 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   px(x: number, y: number): number {
     const v = toView(x, y, this.tv);
     if (!this.far) return this.cw / 2 + (this.sx(v[0]!) - this.vw / 2) / this.back;
-    return this.onScreen(this.sx(v[0]!), this.sy(v[1]!))[0]!;
+    return this.onScreen(this.sx(v[0]!), this.sy(v[1]!))[0]! / this.fit;
   }
   py(x: number, y: number, z = 0): number {
     const v = toView(x, y, this.tv);
     if (!this.far) return this.ch / 2 + (this.sy(v[1]!, z) - this.vh / 2) / this.back;
-    return this.onScreen(this.sx(v[0]!), this.sy(v[1]!, z))[1]!;
+    return this.onScreen(this.sx(v[0]!), this.sy(v[1]!, z))[1]! / this.fit;
   }
 
   /** The 3D chase view (render/deep.ts): whether this frame is laid out in depth, and the screen. */
   private far = false;
+  /** How much smaller than the screen's own scale the 3D view's picture is drawn (`DEEP.fine`). */
+  private fit = 1;
+  private march: MarchMap | null = null;
   /** How many times larger than the screen the picture is drawn: a view pulled back (`Camera.zoom`). */
   private back = 1;
   private cw = 1;
@@ -572,12 +580,20 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     }
   }
 
-  draw(w: World, fx: Effects, ground: Ground, cam: Camera, CW: number, CH: number): void {
+  draw(w: World, fx: Effects, ground: Ground, cam: Camera, SW: number, SH: number): void {
     const gl = this.gl;
-    const S = this.scale;
     // the 3D chase view draws the flat picture larger than the screen, and the post pass lays
     // it out in depth (render/deep.ts): from here on W and H are the picture's, not the screen's
     const far = deep();
+    // (and at a smaller scale, as if for a smaller screen, CW by CH: most of that picture is
+    // shown further off than it is drawn, and the post pass fits the lot to the real screen)
+    const fit = far ? DEEP.fine : 1;
+    const CW = SW * fit;
+    const CH = SH * fit;
+    this.fit = fit;
+    this.scale = this.base * fit;
+    this.fxGrid = fineGrid(this.scale);
+    const S = this.scale;
     const size = far ? deepSize(CW, CH, this.ys) : null;
     // (and a view pulled back draws a larger picture too, which the post pass fits to the screen)
     const back = far || !turning() ? 1 : Math.max(1, Math.min(1.5, cam.zoom ?? 1));
@@ -645,6 +661,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       top: this.relief!.top,
     };
 
+    // raised ground in a turned view is found once for the whole picture (march-map.ts)
+    if (turned() && this.relief!.top > 0)
+      (this.march ??= new MarchMap(gl)).build(this.relief!, view, far ? 1 : fineGrid(S));
+
     // every slice of the frame is queued first: the sun's map is drawn from them before anything
     // that reads it
     if (this.warming) {
@@ -674,7 +694,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     const cast = this.sunCast && sky.lit && (warm || (this.shade > 0.03 && fx.quality > 0.3));
     if (cast) {
       const sun = (this.sun ??= new SunShadow(gl));
-      sun.density = fx.quality > 0.6 ? 2 : 1;
+      // (the 3D view's picture is drawn smaller, and its shadows need no finer a map than it)
+      sun.density = fx.quality > 0.6 && !far ? 2 : 1;
       sun.begin(view, A.reach[0]!, A.reach[1]!);
       // passing clouds drift with the wind, their shade a little lighter than a cast shadow's
       sun.cloud[0] = -w.time * (9 + w.wind[0] * 0.05);
@@ -738,6 +759,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
           null,
           W,
           H,
+          // (the 3D view shows three times the ground, most of it far off: traced half as fine)
+          far ? 2 : 1,
         );
         sky.traced = field;
       } else sky.traced = undefined;
@@ -878,9 +901,9 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
         this.ys,
         far
           ? {
-              cw: CW,
-              ch: CH,
-              near: DEEP.near,
+              cw: SW,
+              ch: SH,
+              near: DEEP.near * fit,
               vh: DEEP.vh,
               reach: deepReach(CW, this.ys),
               haze: [0.74 * day, 0.85 * day, 0.93 * day],

@@ -1,6 +1,7 @@
 import { compile, type Sources, texture, uniforms } from './gl';
 import { GROUND_VS, SMOOTH_LIGHT } from './stack-shaders';
-import { MARCH_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
+import { MARCHED_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
+import { marchedOn } from './march-map';
 import { bindTurn, TURN_GLSL, turned, worldBox } from '../turn';
 import type { StackView } from './stack-batch';
 import { SUN_BIAS, SUN_GLSL, SUN_TOP } from './sun-glsl';
@@ -224,6 +225,7 @@ export class SunShadow {
     bindTurn(gl, this.prog);
     const rise = v.zk / v.scale / v.ys;
     gl.uniform2f(u.u_march!, turned() ? relief.top * rise : 0, rise);
+    marchedOn(this.prog!, 5);
     gl.uniform2f(u.u_view!, v.w, v.h);
     gl.uniform2f(u.u_origin!, v.ox, v.oy);
     gl.uniform1f(u.u_scale!, v.scale);
@@ -300,7 +302,7 @@ uniform float u_fine;
 #ifdef RELIEF
 uniform sampler2D u_map;
 #endif
-${RELIEF_GLSL}${TURN_GLSL}${MARCH_GLSL}
+${RELIEF_GLSL}${TURN_GLSL}${MARCHED_GLSL}
 ${SUN_GLSL}
 out vec4 o;
 float bayer(ivec2 p) {

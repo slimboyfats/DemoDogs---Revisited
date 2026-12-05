@@ -4,6 +4,7 @@ import { compile, texture, uniforms, type Sources } from './gl';
 import { groundFs, GROUND_VS } from './stack-shaders';
 import { PAINT_UNIFORMS, paintGlsl } from './ground-paint-glsl';
 import type { ReliefLayer } from './relief-layer';
+import { marchedOn } from './march-map';
 import type { LightBlock } from './light-block';
 import type { TracedLight } from './traced-light';
 import type { Lights } from './lighting';
@@ -332,6 +333,7 @@ export class GroundLayer {
       R.bind(3, u.u_relief, u.u_rgrid, u.u_rface);
       const rise = dir0 / v.ys;
       gl.uniform2f(u.u_march, turned() ? R.top * rise : 0, rise);
+      marchedOn(this.prog, 15);
     }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
