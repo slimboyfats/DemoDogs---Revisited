@@ -224,7 +224,33 @@ vec4 reliefLook(vec2 p, float v) {
   return vec4(0.0, clamp(shade * 128.0, 0.0, 255.0) / 255.0, steep ? 1.0 : 0.0, steep && plat ? 224.0 / 255.0 : 0.0);
 }`;
 
-/** Bind what MARCH_GLSL reads (the heights on texture unit 3) for view `v`. */
+/**
+ * GLSL for a pass that draws raised ground in a turned view: the walk of MARCH_GLSL as it was
+ * done once this frame for every cell of the picture (march-map.ts), read back with one fetch.
+ * `u_mbox`: the map's first cell and how many cells there are to the art pixel.
+ */
+export const MARCHED_GLSL = `
+uniform vec2 u_march;
+uniform sampler2D u_mmap;
+uniform vec3 u_mbox;
+vec4 marched(vec2 q) {
+  ivec2 c = ivec2(floor(q * u_mbox.z)) - ivec2(u_mbox.xy);
+  return texelFetch(u_mmap, clamp(c, ivec2(0), textureSize(u_mmap, 0) - 1), 0);
+}
+// how far south (in view space) of picture point q the ground seen there lies
+float marchShift(vec2 q) {
+  if (u_march.x <= 0.0) return 0.0;
+  vec4 t = marched(q);
+  return (t.r * 65280.0 + t.a * 255.0) / 65535.0 * u_march.x;
+}
+// how the ground seen at picture point q looks (as reliefLook has it)
+vec4 marchLook(vec2 q) {
+  if (u_march.x <= 0.0) return vec4(0.0, 128.0 / 255.0, 0.0, 0.0);
+  vec4 t = marched(q);
+  return vec4(0.0, t.g, t.b > 0.25 ? 1.0 : 0.0, t.b > 0.75 ? 224.0 / 255.0 : 0.0);
+}`;
+
+/** Bind what MARCHED_GLSL reads (the heights on texture unit 3) for view `v`. */
 export function marchOn(
   gl: WebGL2RenderingContext,
   R: ReliefLayer,
