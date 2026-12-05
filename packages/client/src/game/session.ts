@@ -19,13 +19,26 @@ import type { NetRace } from '../net/lockstep';
 import { Effects } from '../render/effects';
 import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
-import { Swing, turnLevel, turning } from '../render/turn';
+import { deepLead } from '../render/deep';
+import {
+  chasing,
+  deep,
+  PLANNED,
+  planned,
+  Swing,
+  turnLevel,
+  turnPace,
+  turning,
+} from '../render/turn';
+import { planCamera, RoadCam } from './cam-plan';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
 import { Director } from './director';
 
 /** How far off another car's engine can be heard, in art pixels. */
 const EARSHOT = 240;
+/** How much more of the world the ROAD view shows while it turns (game/cam-plan.ts): a tenth. */
+const PULL = 0.1;
 /** How far off a thing's own noise (a crowd, birds in a tree) is heard, art px. */
 const HEARD = 230;
 /** How far off the loudest things (a lighthouse's horn) are heard. */
@@ -162,7 +175,7 @@ export class Session {
     this.director = o.replay ? new Director(o.seed, this.world.player.index) : null;
     const P = this.world.player;
     this.cam = { x: P.x, y: P.y, ox: 0, oy: 0, yaw: 0 };
-    this.cam.yaw = this.swing.snap(this.ahead(P), turnLevel());
+    this.cam.yaw = this.swing.snap(this.ahead(P), this.pace());
     const v = this.world.venue;
     this.looseRoad = v.colors.road === 'dirt';
     this.tune = tuneFor({
@@ -307,7 +320,7 @@ export class Session {
     if (!c) return;
     this.cam.x = c.x;
     this.cam.y = c.y;
-    this.cam.yaw = this.swing.snap(this.ahead(c), turnLevel());
+    this.cam.yaw = this.swing.snap(this.ahead(c), this.pace());
   }
 
   /** The turning view's swing (render/turn.ts). */
@@ -319,6 +332,29 @@ export class Session {
    */
   private static readonly AHEAD = [12, 90] as const;
   private lastAhead = 0;
+  /** The road's plan for the turning view (game/cam-plan.ts), and the line it was made from. */
+  private road: RoadCam | null = null;
+  private planOf: unknown = null;
+  private roadCam(): RoadCam {
+    const L = this.world.line!;
+    if (this.planOf !== L || !this.road) {
+      this.planOf = L;
+      this.road = new RoadCam(planCamera(L.x, L.y));
+    }
+    return this.road;
+  }
+  private roadStep(c: Car): number {
+    const R = this.roadCam();
+    R.pace = turnPace();
+    return R.step(c.idx, c.vx, c.vy, DT);
+  }
+  private byPlan(): boolean {
+    return planned() && !!this.world.line && this.world.kind === 'race';
+  }
+  /** The pace the turning view swings at: the level's own, or the plan's. */
+  private pace(): number {
+    return this.byPlan() ? PLANNED : turnLevel();
+  }
   /**
    * Which way the turning view (render/turn.ts) wants up the screen for car `c`: along the
    * racing line a little ahead of it in a race, the way it is going in a derby (and the way it
@@ -327,6 +363,14 @@ export class Session {
   private ahead(c: Car): number {
     const w = this.world;
     const L = w.line;
+    // (the road's own plan, where there is a road)
+    if (this.byPlan()) return (this.lastAhead = this.roadCam().snap(c.idx));
+    // (from behind the car: the way the car itself goes, or points while it stands)
+    if (chasing()) {
+      if (Math.hypot(c.vx, c.vy) > 40) this.lastAhead = Math.atan2(c.vy, c.vx);
+      else if (this.lastAhead === 0) this.lastAhead = c.h;
+      return this.lastAhead;
+    }
     if (L && w.kind === 'race') {
       const N = L.x.length;
       const i = (c.idx + Session.AHEAD[0]) % N;
@@ -380,8 +424,14 @@ export class Session {
     const yaw = this.cam.yaw ?? 0;
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    const lx = Math.max(-mx, Math.min(mx, (C.vx * c - C.vy * s) * lead));
-    const ly = Math.max(-my, Math.min(my, (C.vx * s + C.vy * c) * lead));
+    // (from behind the car it sits low in the picture, with the road ahead up the rest of it)
+    const behind = chasing() && !this.o.sandbox;
+    const lx = behind ? 0 : Math.max(-mx, Math.min(mx, (C.vx * c - C.vy * s) * lead));
+    const ly = behind
+      ? deep()
+        ? -deepLead(this.viewW, this.viewH, Math.sin(PITCH))
+        : -this.viewH * 0.14
+      : Math.max(-my, Math.min(my, (C.vx * s + C.vy * c) * lead));
     const tx = this.spot?.x ?? C.x + lx * c + ly * s;
     const ty = this.spot?.y ?? C.y - lx * s + ly * c;
     if (this.follow) {
@@ -391,8 +441,25 @@ export class Session {
     }
     // the turning view swings round, slowly, to the road ahead (render/turn.ts)
     if (turning() && !this.spot && !this.o.sandbox)
-      this.cam.yaw = this.swing.step(this.ahead(C), DT, turnLevel());
+      this.cam.yaw = this.byPlan()
+        ? this.swing.snap(this.roadStep(C), PLANNED)
+        : this.swing.step(this.ahead(C), DT, this.pace());
     else this.cam.yaw = this.swing.yaw = 0;
+    // a drift turn of the road's plan, or the car's own drift, blurs the edges of the picture
+    const byRoad = this.byPlan() && turning() && !this.spot && !this.o.sandbox;
+    // (none at the calm paces, CUT and SLOW: they are for a driver the moving picture makes queasy)
+    const sliding =
+      byRoad && turnPace() > 1
+        ? Math.max(this.road?.blur ?? 0, C.drift ? 0.6 : 0) *
+          Math.min(1, Math.hypot(C.vx, C.vy) / 90)
+        : 0;
+    // (and going into a bend the picture pulls back a little, and comes in again once it is still)
+    this.cam.zoom = byRoad && !deep() ? 1 + PULL * (this.road?.out ?? 0) : 1;
+    this.cam.hold = byRoad && !!this.road?.hold;
+    this.cam.mix = byRoad ? (this.road?.mix ?? 0) : 0;
+    const was = this.cam.blur ?? 0;
+    this.cam.blur = was + (sliding - was) * Math.min(1, (sliding > was ? 9 : 4) * DT);
+    if (this.cam.blur < 0.003) this.cam.blur = 0;
     if (!this.advancing) this.sway(DT);
   }
 

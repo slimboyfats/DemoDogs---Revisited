@@ -99,6 +99,7 @@ void main() {
   v_shade = shadeAt(a_pos.xy, gz);
   v_gz = gz;
   anchor.y -= floor(gz * u_scale * u_dir.x + 0.5);
+  float foot = anchor.y;
   float lift = a_pos.w;
   float zz = a_pos.z;
   if (u_grow.z >= 0.0) {
@@ -122,6 +123,7 @@ void main() {
   // a slice that lies sloped: each corner as much higher or lower as it is up or down the slope
   float tz = dot(r, a_tilt);
   vec2 px = anchor + vec2(rv.x * u_scale, rv.y * u_scale * u_ys - up * tz * u_scale * u_dir.x);
+  if (u_mirror < 0.5) px.x = floor(upright(px.x, foot, lift) + 0.5);
   v_world = vec3(a_pos.xy + r, zz + tz);
   // (where it is on the screen from the thing's middle, in art px: for the banded highlights)
   v_scr = vec2(rv.x, rv.y * u_ys - up * (lift / u_scale + tz * u_dir.x));

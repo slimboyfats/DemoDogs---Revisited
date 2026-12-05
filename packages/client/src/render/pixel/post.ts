@@ -1,3 +1,4 @@
+import { DEEP_GLSL } from '../deep';
 import { compile, type Sources, texture, uniforms } from './gl';
 
 export const MAX_RIPPLES = 8;
@@ -28,9 +29,21 @@ uniform float u_rippleW[${MAX_RIPPLES}];
 uniform vec2 u_origin;
 uniform float u_scale;
 uniform float u_ys;
+${DEEP_GLSL}
+uniform float u_blur;
+uniform float u_zoom;
+uniform sampler2D u_prev;
+uniform float u_mix;
 out vec4 o;
-void main() {
-  vec2 px = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
+// the scene as it is seen at screen px p (y down)
+vec3 shot(vec2 px) {
+  // (u_view is the scene's own size; the screen is u_canvas, which differs only in the 3D view)
+  float haze = 0.0;
+  if (u_deep.w > 0.5) {
+    vec3 under = deepUnder(px, u_view);
+    px = under.xy;
+    haze = under.z;
+  } else px = u_view * 0.5 + (px - u_canvas * 0.5) * u_zoom;
   // evaluate the wave per cell so the ripple reads as pixels, like everything else
   vec2 cellPx = u_origin + (floor((px - u_origin) / u_scale) + 0.5) * u_scale;
   vec2 disp = vec2(0.0);
@@ -52,7 +65,32 @@ void main() {
   disp = floor(disp / u_scale + 0.5) * u_scale;
   vec2 uv = (px - disp) / u_view;
   uv.y = 1.0 - uv.y;
-  o = vec4(texture(u_scene, clamp(uv, vec2(0.0), vec2(1.0))).rgb, 1.0);
+  return mix(texture(u_scene, clamp(uv, vec2(0.0), vec2(1.0))).rgb, u_haze, haze);
+}
+// a cut: the frame kept from before it dissolves into this one
+vec3 kept(vec3 now) {
+  if (u_mix <= 0.0) return now;
+  return mix(now, texture(u_prev, gl_FragCoord.xy / u_canvas).rgb, u_mix);
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, u_canvas.y - gl_FragCoord.y);
+  if (u_blur <= 0.0) {
+    o = vec4(kept(shot(p)), 1.0);
+    return;
+  }
+  // a drift turn: the picture is smeared round its middle, more the nearer the edge, and the
+  // middle, where the car is, stays sharp
+  vec2 mid = u_canvas * 0.5;
+  vec2 d = p - mid;
+  float edge = smoothstep(0.22, 0.95, length(d / mid));
+  float a = u_blur * edge * 0.05;
+  vec3 sum = vec3(0.0);
+  for (int i = -3; i <= 3; i++) {
+    float t = a * float(i) / 3.0;
+    float c = cos(t), s = sin(t);
+    sum += shot(mid + vec2(d.x * c - d.y * s, d.x * s + d.y * c) * (1.0 + abs(t) * 0.6));
+  }
+  o = vec4(kept(sum / 7.0 * (1.0 - 0.18 * u_blur * edge)), 1.0);
 }`;
 
 /** One ring for the pass, in device pixels. */
@@ -62,6 +100,17 @@ export interface Lens {
   r: number;
   width: number;
   strength: number;
+}
+
+/** The 3D chase view's lay-out for the pass (render/deep.ts): the screen's size, and the haze. */
+export interface DeepView {
+  cw: number;
+  ch: number;
+  near: number;
+  vh: number;
+  /** Scene px up from its bottom edge per unit of depth. */
+  reach: number;
+  haze: readonly [number, number, number];
 }
 
 /**
@@ -80,6 +129,10 @@ export class LensPass {
   private readonly widths = new Float32Array(MAX_RIPPLES);
   private w = 0;
   private h = 0;
+  private smooth = 0;
+  /** The frame kept for a cut's dissolve (the canvas as it was drawn), and whether there is one. */
+  private readonly prev: WebGLTexture;
+  private kept = false;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.prog = compile(gl, VS, POST_FS);
@@ -92,9 +145,18 @@ export class LensPass {
       'u_origin',
       'u_scale',
       'u_ys',
+      'u_deep',
+      'u_canvas',
+      'u_haze',
+      'u_blur',
+      'u_zoom',
+      'u_prev',
+      'u_mix',
     ]);
     this.fbo = gl.createFramebuffer();
     this.scene = texture(gl);
+    this.prev = texture(gl, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
     this.depth = gl.createRenderbuffer();
     this.vao = gl.createVertexArray();
   }
@@ -120,7 +182,17 @@ export class LensPass {
    * Put the scene on the canvas through the lens rings. `origin` and `cell` give the grid the
    * push snaps to (device px), `ys` how much the ground is squashed up the screen.
    */
-  end(lenses: readonly Lens[], origin: readonly [number, number], cell: number, ys: number): void {
+  end(
+    lenses: readonly Lens[],
+    origin: readonly [number, number],
+    cell: number,
+    ys: number,
+    deep?: DeepView,
+    blur = 0,
+    screen?: readonly [w: number, h: number, zoom: number],
+    hold = false,
+    mix = 0,
+  ): void {
     const gl = this.gl;
     const n = Math.min(MAX_RIPPLES, lenses.length);
     for (let i = 0; i < n; i++) {
@@ -132,13 +204,38 @@ export class LensPass {
       this.widths[i] = l.width;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.w, this.h);
+    gl.viewport(0, 0, deep?.cw ?? screen?.[0] ?? this.w, deep?.ch ?? screen?.[1] ?? this.h);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
     gl.useProgram(this.prog);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.scene);
+    // (laid out in depth the far rows are many scene px to one of the screen's: smoothed, or
+    // they sparkle; close up it stays the hard pixels it is everywhere else)
+    // (and a picture pulled back is fitted to the screen smoothly, or its pixels crawl)
+    const smooth = deep ? 2 : screen ? 1 : 0;
+    if (smooth !== this.smooth) {
+      this.smooth = smooth;
+      const f = smooth === 2 ? gl.LINEAR_MIPMAP_LINEAR : smooth ? gl.LINEAR : gl.NEAREST;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+    }
+    if (deep) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.uniform2f(
+      this.u.u_canvas,
+      deep?.cw ?? screen?.[0] ?? this.w,
+      deep?.ch ?? screen?.[1] ?? this.h,
+    );
+    gl.uniform4f(this.u.u_deep, deep?.near ?? 0, deep?.vh ?? 0, deep?.reach ?? 0, deep ? 1 : 0);
+    gl.uniform3f(this.u.u_haze, deep?.haze[0] ?? 0, deep?.haze[1] ?? 0, deep?.haze[2] ?? 0);
+    gl.uniform1f(this.u.u_blur, blur);
+    gl.uniform1f(this.u.u_zoom, screen?.[2] ?? 1);
+    gl.uniform1f(this.u.u_mix, this.kept ? mix : 0);
+    gl.uniform1i(this.u.u_prev, 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.prev);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(this.u.u_scene, 0);
     gl.uniform2f(this.u.u_view, this.w, this.h);
     gl.uniform2f(this.u.u_origin, origin[0], origin[1]);
@@ -149,6 +246,21 @@ export class LensPass {
     gl.uniform1fv(this.u.u_rippleW, this.widths);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    if (hold) {
+      // (the canvas as it now is, kept for the dissolve that follows)
+      gl.bindTexture(gl.TEXTURE_2D, this.prev);
+      gl.copyTexImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGB,
+        0,
+        0,
+        deep?.cw ?? screen?.[0] ?? this.w,
+        deep?.ch ?? screen?.[1] ?? this.h,
+        0,
+      );
+      this.kept = true;
+    }
   }
 }
 

@@ -12,11 +12,29 @@
 const TURN_SAVE = 'demodogs.turn';
 
 /**
- * How the view turns, the TURNING VIEW slider: 0 never, then GENTLE, NORMAL and FULL. Each swings
- * at its own pace and lets the road wander its own way off straight up before it swings at all,
- * since a view that is always on the move makes some players car sick (Joel did).
+ * How the view turns, the TURNING VIEW slider: 0 never, then SNAP, SMOOTH, FULL and the chase
+ * views. A view that is always on the move makes players car sick (Joel was), so every level
+ * waits: the road (or, chasing, the car) must lie off by more than the level's slack for a
+ * moment before the picture turns at all, and then it eases into the turn and out of it. SNAP
+ * holds square to north, east, south or west and makes one quarter turn at a time; ROAD keeps
+ * to the track's own plan; FULL follows the road.
  */
-export const TURN_LEVELS = ['OFF', 'GENTLE', 'NORMAL', 'FULL'] as const;
+export const TURN_LEVELS = ['OFF', 'SNAP', 'ROAD', 'FULL', 'CHASE', 'CHASE 3D'] as const;
+/**
+ * ROAD: the track owns the turns. The way up the screen at each point round it is planned from
+ * the road (game/cam-plan.ts): still down a straight, one eased turn through a bend, quick
+ * through a hairpin and slow round a sweeper. The chase views go by the same plan in a race.
+ */
+export const ROAD = 2;
+/** The pace at which the picture keeps to the road's plan (an entry of PACES, not a level). */
+export const PLANNED = 6;
+/**
+ * CHASE: the view from behind the car. It follows the way the car itself is going, briskly, and
+ * the session holds the car low in the picture with the road stretching away up it.
+ */
+export const CHASE = 4;
+/** CHASE 3D: the same, laid out in depth by the post pass (render/deep.ts). A test. */
+export const DEEP_CHASE = 5;
 interface Pace {
   /** The most it swings in a second (rad), and how eagerly it closes in. */
   most: number;
@@ -24,6 +42,13 @@ interface Pace {
   /** How far off up the road may lie before it swings (rad), and how near it swings to. */
   slack: number;
   near: number;
+  /** How quickly it gets up to speed and stops (rad/s²): low, a turn eases in and out. */
+  kick: number;
+  /**
+   * How long the road must have lain off by more than the slack before it swings at all (s), so
+   * a swerve, a knock or a quick flick of the wheel and back never starts the picture turning.
+   */
+  wait: number;
   /**
    * The view only ever settles square to one of these many ways round (4: north, east, south,
    * west up; 0: any way), so it is still most of a lap and makes one slow turn as the road
@@ -32,10 +57,14 @@ interface Pace {
   ways: number;
 }
 const PACES: readonly Pace[] = [
-  { most: 0, rate: 0, slack: 0, near: 0, ways: 0 },
-  { most: 0.45, rate: 0.7, slack: 0.25, near: 0.02, ways: 4 },
-  { most: 0.55, rate: 0.85, slack: 0.2, near: 0.02, ways: 8 },
-  { most: 1.1, rate: 1.6, slack: 0, near: 0, ways: 0 },
+  { most: 0, rate: 0, slack: 0, near: 0, kick: 0, wait: 0, ways: 0 },
+  { most: 1.5, rate: 2.2, slack: 0.4, near: 0.01, kick: 2.2, wait: 0.4, ways: 4 },
+  { most: 0.6, rate: 0.9, slack: 0.2, near: 0.02, kick: 1, wait: 0.4, ways: 8 },
+  { most: 1, rate: 1.4, slack: 0.14, near: 0.03, kick: 1.6, wait: 0.3, ways: 0 },
+  { most: 1.3, rate: 1.7, slack: 0.3, near: 0.04, kick: 2, wait: 0.45, ways: 0 },
+  { most: 1.3, rate: 1.7, slack: 0.3, near: 0.04, kick: 2, wait: 0.45, ways: 0 },
+  // (the plan is smooth already: this only takes the steps out of it, and eases a car put back)
+  { most: 3, rate: 6, slack: 0, near: 0, kick: 14, wait: 0, ways: 0 },
 ];
 
 function savedTurn(): number {
@@ -52,12 +81,59 @@ function savedTurn(): number {
 }
 
 let LEVEL = savedTurn();
+
+/**
+ * How the road's plan (game/cam-plan.ts) goes from one way to the next: CUT does not turn the
+ * picture at all, it dissolves to the new way; SLOW, MEDIUM and QUICK turn it, each quicker than
+ * the last. A quick turn leaves the picture still for longer, a slow one is easier on the stomach.
+ */
+export const TURN_PACES = ['CUT', 'SLOW', 'MEDIUM', 'QUICK'] as const;
+const PACE_SAVE = 'demodogs.turnpace';
+function savedPace(): number {
+  try {
+    const q =
+      typeof location !== 'undefined' ? new URLSearchParams(location.search).get('pace') : null;
+    const s = q ?? (typeof localStorage !== 'undefined' ? localStorage.getItem(PACE_SAVE) : null);
+    const n = s === null || s === '' ? 1 : Math.round(Number(s));
+    return Number.isFinite(n) ? Math.max(0, Math.min(TURN_PACES.length - 1, n)) : 1;
+  } catch {
+    return 1;
+  }
+}
+let PACE = savedPace();
+export function turnPace(): number {
+  return PACE;
+}
+/** Set how the planned view turns, and keep it on this device. */
+export function setTurnPace(pace: number): void {
+  PACE = Math.max(0, Math.min(TURN_PACES.length - 1, Math.round(pace) || 0));
+  try {
+    localStorage.setItem(PACE_SAVE, String(PACE));
+  } catch {
+    // (a locked store: it holds for this visit)
+  }
+}
 /** Whether this renderer can turn its view at all (the canvas fallback cannot). */
 let ABLE = true;
 
 /** Whether the view turns with the road. */
 export function turning(): boolean {
   return LEVEL > 0 && ABLE;
+}
+
+/** Whether the road's own plan says which way is up, where there is a road (game/cam-plan.ts). */
+export function planned(): boolean {
+  return ABLE && (LEVEL === ROAD || LEVEL >= CHASE);
+}
+
+/** Whether the view is the one from behind the car (CHASE). */
+export function chasing(): boolean {
+  return ABLE && LEVEL >= CHASE;
+}
+
+/** Whether the picture is laid out in depth (CHASE 3D, render/deep.ts). */
+export function deep(): boolean {
+  return ABLE && LEVEL === DEEP_CHASE;
 }
 
 /** How it turns (0: never; see TURN_LEVELS). */
@@ -157,7 +233,22 @@ export function bindTurn(gl: WebGL2RenderingContext, prog: WebGLProgram): void {
     LOCS.set(prog, l);
   }
   if (l) gl.uniform4f(l, TURN.cx, TURN.cy, TURN.c, TURN.s);
+  let k = UPS.get(prog);
+  if (k === undefined) {
+    k = gl.getUniformLocation(prog, 'u_upright');
+    UPS.set(prog, k);
+  }
+  if (k) gl.uniform2f(k, UPRIGHT.mid, UPRIGHT.k);
 }
+const UPS = new WeakMap<WebGLProgram, WebGLUniformLocation | null>();
+
+/**
+ * The 3D chase view (deep.ts) lays the flat picture out in depth, which would lean everything
+ * that stands up in towards the middle. So a thing drawn standing is spread out from the middle
+ * as it goes up by just as much, and comes out upright: `mid` is the picture's middle across
+ * (px), `k` its bottom edge plus the depth's reach (0: the view is not laid out in depth).
+ */
+export const UPRIGHT = { mid: 0, k: 0 };
 
 /** GLSL: the same two turns, from `u_turn` (x, y, cos, sin). */
 export const TURN_GLSL = `
@@ -176,6 +267,12 @@ vec2 viewWay(vec2 d) {
 }
 vec2 worldWay(vec2 d) {
   return vec2(d.x * u_turn.z + d.y * u_turn.w, -d.x * u_turn.w + d.y * u_turn.z);
+}
+// (x of a point lift px up from a foot at picture row foot, so it stands upright in depth)
+uniform vec2 u_upright;
+float upright(float x, float foot, float lift) {
+  if (u_upright.y <= 0.0) return x;
+  return u_upright.x + (x - u_upright.x) * (1.0 + lift / max(1.0, u_upright.y - foot));
 }
 bool isTurned() {
   return u_turn.w != 0.0 || u_turn.z != 1.0;
@@ -211,12 +308,18 @@ export function swingTo(now: number, h: number, dt: number, level = 3): number {
 export class Swing {
   yaw = 0;
   private moving = false;
+  /** How fast it is turning now (rad/s). */
+  private v = 0;
+  /** How long the road has lain off by more than the slack (s). */
+  private held = 0;
   /** The way the view is settling to (a heading), when it keeps to a few ways round. */
   private aim = 0;
 
   /** Land on heading `h` at once (a race's start, a replay's cut). */
   snap(h: number, level = 3): number {
     this.moving = false;
+    this.v = 0;
+    this.held = 0;
     this.aim = this.square(h, level, true);
     return (this.yaw = swingTo(this.yaw, this.aim, 99));
   }
@@ -238,9 +341,27 @@ export class Swing {
     const P = PACES[level] ?? PACES[3]!;
     const to = this.square(h, level);
     const off = Math.abs(offBy(this.yaw, to));
-    if (off > (P.ways ? P.near : P.slack)) this.moving = true;
-    else if (off <= P.near) this.moving = false;
-    if (this.moving || P.slack === 0) this.yaw = swingTo(this.yaw, to, dt, level);
+    if (dt >= 1) return this.snap(h, level);
+    if (this.moving) {
+      if (off <= P.near) this.moving = false;
+    } else if (off > (P.ways ? P.near : P.slack)) {
+      // (off for long enough, not just for a moment)
+      this.held += dt;
+      if (this.held >= P.wait) this.moving = true;
+    } else this.held = 0;
+    if (!this.moving) {
+      this.v = 0;
+      return this.yaw;
+    }
+    this.held = 0;
+    // (the speed it wants eases in near the end; the speed it has gets there by its kick)
+    const d = offBy(this.yaw, to);
+    const want = Math.max(-P.most, Math.min(P.most, d * P.rate));
+    const k = P.kick * dt;
+    this.v += Math.max(-k, Math.min(k, want - this.v));
+    let step = this.v * dt;
+    if (Math.abs(step) > Math.abs(d)) step = d;
+    this.yaw = keep(this.yaw + step);
     return this.yaw;
   }
 }

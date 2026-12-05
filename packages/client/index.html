@@ -519,11 +519,24 @@
             </label>
             <label class="slide">
               <span>TURNING VIEW <b class="turnName">OFF</b></span>
-              <input class="turnRange" type="range" min="0" max="3" step="1" value="0" />
+              <input class="turnRange" type="range" min="0" max="5" step="1" value="0" />
             </label>
             <p class="note">
-              The camera swings round so the road ahead runs up the screen. GENTLE turns least and
-              slowest. Steering still points where you push.
+              The camera swings round so the road ahead runs up the screen. It waits until you have
+              really changed direction, then eases round. SNAP turns a quarter at a time. ROAD lets
+              the track decide: it holds still until you have truly taken a bend, pulls back, makes
+              one short turn (a sharp bend like a drift, edges blurred) and comes in again. CHASE
+              follows from behind your car, and CHASE 3D (a test) shows the road in depth. Steering
+              still points where you push.
+            </p>
+            <label class="slide">
+              <span>TURN PACE <b class="paceName">SLOW</b></span>
+              <input class="paceRange" type="range" min="0" max="3" step="1" value="1" />
+            </label>
+            <p class="note">
+              How ROAD and the chase views go round a bend. CUT never spins the picture: it fades
+              straight to the new direction. SLOW, MEDIUM and QUICK spin it, each faster. Try CUT or
+              SLOW if the turning makes you queasy.
             </p>
             <label class="slide">
               <span>SUN <b class="sunTurnName">0°</b></span>

@@ -61,8 +61,17 @@ import { PixelScene } from './render/pixel/pixel-scene';
 import { groundMode } from './render/ground';
 import { SKIES, skyOver } from './render/atmosphere';
 import { overdrawLine, type Channel, type OverdrawStats } from './render/pixel/overdraw';
-import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT } from './render/scene';
-import { allowTurn, setTurnLevel, TURN_LEVELS, turnLevel } from './render/turn';
+import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT, TILT_MIN } from './render/scene';
+import {
+  allowTurn,
+  CHASE,
+  setTurnLevel,
+  setTurnPace,
+  TURN_LEVELS,
+  TURN_PACES,
+  turnLevel,
+  turnPace,
+} from './render/turn';
 import { CareerScreen, money } from './ui/career-screen';
 import { DevPanel } from './ui/dev-panel';
 import { Garage } from './ui/garage';
@@ -1077,10 +1086,38 @@ function showTurn(): void {
 }
 for (const r of document.querySelectorAll<HTMLInputElement>('.turnRange'))
   r.oninput = () => {
+    const was = turnLevel();
     setTurnLevel(Number(r.value));
     showTurn();
+    // from behind the car the camera leans right over; leaving it, it stands back up
+    const now = turnLevel();
+    if (now >= CHASE !== was >= CHASE) {
+      setTilt(now >= CHASE ? TILT_MIN : TILT_DEFAULT);
+      showTilt();
+      if (session) {
+        if (scene instanceof PixelScene) scene.retilt(session.world, session.ground);
+        else scene.setScale(shown);
+        session.setView(W / shown, H / shown);
+      }
+    }
   };
 showTurn();
+/** The TURN PACE slider: how the road's plan goes round a bend (a cut, or a turn slow to quick). */
+function showPace(): void {
+  const n = turnPace();
+  for (const r of document.querySelectorAll<HTMLInputElement>('.paceRange')) {
+    r.value = String(n);
+    r.disabled = useCanvas;
+  }
+  for (const o of document.querySelectorAll<HTMLElement>('.paceName'))
+    o.textContent = TURN_PACES[n] ?? 'SLOW';
+}
+for (const r of document.querySelectorAll<HTMLInputElement>('.paceRange'))
+  r.oninput = () => {
+    setTurnPace(Number(r.value));
+    showPace();
+  };
+showPace();
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunTurn'))
   r.oninput = () => setSun(Number(r.value), sunHand.long);
 for (const r of document.querySelectorAll<HTMLInputElement>('.sunLong'))

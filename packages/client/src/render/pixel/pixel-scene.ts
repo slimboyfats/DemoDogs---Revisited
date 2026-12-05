@@ -6,7 +6,8 @@ import type { Effects } from '../effects';
 import { groundMode, type Ground } from '../ground';
 import type { WorldRenderer } from '../overlay';
 import { PITCH, type Camera } from '../scene';
-import { aimTurn, toView, TURN, turned, turning } from '../turn';
+import { deep, aimTurn, UPRIGHT, toView, TURN, turned, turning } from '../turn';
+import { DEEP, deepPoint, deepReach, deepSize } from '../deep';
 import type { Strip } from '../stack';
 import { BODY_UP } from '../lamps';
 import { lampsOut, queueShadows, queueStacks, type StackSink } from '../stacks';
@@ -236,10 +237,26 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
 
   /** Where world point (x, y), `z` high, is on the screen: device px across and down. */
   px(x: number, y: number): number {
-    return this.sx(toView(x, y, this.tv)[0]!);
+    const v = toView(x, y, this.tv);
+    if (!this.far) return this.cw / 2 + (this.sx(v[0]!) - this.vw / 2) / this.back;
+    return this.onScreen(this.sx(v[0]!), this.sy(v[1]!))[0]!;
   }
   py(x: number, y: number, z = 0): number {
-    return this.sy(toView(x, y, this.tv)[1]!, z);
+    const v = toView(x, y, this.tv);
+    if (!this.far) return this.ch / 2 + (this.sy(v[1]!, z) - this.vh / 2) / this.back;
+    return this.onScreen(this.sx(v[0]!), this.sy(v[1]!, z))[1]!;
+  }
+
+  /** The 3D chase view (render/deep.ts): whether this frame is laid out in depth, and the screen. */
+  private far = false;
+  /** How many times larger than the screen the picture is drawn: a view pulled back (`Camera.zoom`). */
+  private back = 1;
+  private cw = 1;
+  private ch = 1;
+  private readonly dp = [0, 0, 1];
+  /** Where a point of the flat picture is on the screen, laid out in depth. */
+  private onScreen(x: number, y: number): number[] {
+    return deepPoint(x, y, this.cw, this.ch, this.vw, this.vh, this.ys, this.dp);
   }
 
   /** (x, y) in view space, in `tv` (scratch: read it at once). */
@@ -555,9 +572,25 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     }
   }
 
-  draw(w: World, fx: Effects, ground: Ground, cam: Camera, W: number, H: number): void {
+  draw(w: World, fx: Effects, ground: Ground, cam: Camera, CW: number, CH: number): void {
     const gl = this.gl;
     const S = this.scale;
+    // the 3D chase view draws the flat picture larger than the screen, and the post pass lays
+    // it out in depth (render/deep.ts): from here on W and H are the picture's, not the screen's
+    const far = deep();
+    const size = far ? deepSize(CW, CH, this.ys) : null;
+    // (and a view pulled back draws a larger picture too, which the post pass fits to the screen)
+    const back = far || !turning() ? 1 : Math.max(1, Math.min(1.5, cam.zoom ?? 1));
+    // (in a few sizes only, a tenth apart: a new size is a new picture to make)
+    const room = Math.ceil((back - 1e-3) * 10) / 10;
+    const W = size ? Math.round(size[0]) : Math.round(CW * room);
+    const H = size ? Math.round(size[1]) : Math.round(CH * room);
+    this.far = far;
+    this.back = back;
+    UPRIGHT.mid = W / 2;
+    UPRIGHT.k = far ? H + deepReach(CW, this.ys) : 0;
+    this.cw = CW;
+    this.ch = CH;
     this.adopt(w, fx, ground);
     // the sky follows its targets, and strips waiting for their lighting get a little time
     const clock = performance.now();
@@ -721,7 +754,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
 
     // shockwaves bend the picture: while one is on screen the frame goes through the lens pass
     const lenses = this.gatherLenses(fx);
-    const bent = lenses.length > 0 || warm;
+    const blur = turning() ? (cam.blur ?? 0) : 0;
+    const hold = turning() && !!cam.hold;
+    const mix = turning() ? (cam.mix ?? 0) : 0;
+    const bent = lenses.length > 0 || warm || far || blur > 0 || W !== CW || hold || mix > 0;
     if (bent) (this.lens ??= new LensPass(gl)).begin(W, H);
 
     gl.viewport(0, 0, W, H);
@@ -832,7 +868,30 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.gas?.draw(gas, this.lights, 2, undefined, this.relief!);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.BLEND);
-    if (bent) this.lens!.end(lenses, [this.ox, this.oy], S / this.fxGrid, this.ys);
+    if (bent) {
+      // (the far rows fade into the sky's own light: pale by day, dark by night)
+      const day = 1 - 0.85 * A.now.dark;
+      this.lens!.end(
+        lenses,
+        [this.ox, this.oy],
+        S / this.fxGrid,
+        this.ys,
+        far
+          ? {
+              cw: CW,
+              ch: CH,
+              near: DEEP.near,
+              vh: DEEP.vh,
+              reach: deepReach(CW, this.ys),
+              haze: [0.74 * day, 0.85 * day, 0.93 * day],
+            }
+          : undefined,
+        blur,
+        W !== CW ? [CW, CH, back] : undefined,
+        hold,
+        mix,
+      );
+    }
 
     this.frameW = w;
     if (this.metering && (this.heat || this.wantRead)) {

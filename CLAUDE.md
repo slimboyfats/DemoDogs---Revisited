@@ -416,8 +416,26 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   it is on the screen so what it shows slides as the picture moves, walks the light map for a car or a block in
   front of it, else shows the sky with drifting clouds and a sliding glare; at night some rooms are lit. Since the
   camera looks down, a building shows its roof most: give it glass up there too (Mirror Mile's houses do).
-- **The view can turn** (TURNING VIEW slider on the VIEW tab: OFF, GENTLE, NORMAL, FULL; `?turn=1..3`; render/turn.ts; a
-  `Swing` holds still within its level's slack of the road and swings at its pace, since a busy view made Joel car sick): the camera swings round
+- **The view can turn** (TURNING VIEW slider on the VIEW tab: OFF, SNAP, ROAD, FULL, CHASE, CHASE 3D; `?turn=1..5`;
+  render/turn.ts). A moving view made Joel car sick, so every level waits (`Pace.wait`, `slack`) until the road has
+  truly gone a new way and then eases in and out (`kick`). ROAD lets the track own the turns: game/cam-plan.ts
+  works out from the racing line, by rules, a lap as a few sections with one way up the screen each (`planCamera`):
+  a way is held while the road ahead lies within `TURN` of it (so no kink, chicane or gentle curve moves the
+  picture), and a bend that truly goes off ends a section. When the picture goes over is the car's doing
+  (`RoadCam`): inside the bend it waits until the car has come round more than half way (or the bend is over) and
+  then makes the whole turn in one short eased move on the clock, about a second, so the picture is dead still for
+  three quarters of a race or more (measure it before changing a number there). A big turn in a short bend is a
+  drift: a faster swing a little past the new way and back, with the screen's edges blurred round (`Camera.blur`,
+  `u_blur` in the post pass; the car's own drift blurs them too). Going into a bend the picture pulls back a tenth
+  and comes in again once it is still (`RoadCam.out`, `Camera.zoom`: the scene draws a larger picture and the post
+  pass fits it to the screen, `px`/`py` going by it too). How it goes over is the driver's pick (TURN PACE on the
+  VIEW tab, `TURN_PACES`, `?pace=0..3`, SLOW unless picked): QUICK is that turn, MEDIUM and SLOW take longer (SLOW
+  with no swing past and no blur, and so less of the race still), and CUT never turns the picture: the post pass
+  keeps a frame (`Camera.hold`), the view goes to the new way at once and the kept frame dissolves into it
+  (`Camera.mix`). The chase views keep to it in a race. CHASE holds the car low in the
+  picture at the least tilt; CHASE 3D (a test) draws that flat picture larger than the screen and the post pass lays
+  it out in depth (render/deep.ts: `deepUnder`, and `deepPoint` for what is put over the picture; stacks are spread
+  by `upright` in `TURN_GLSL` so they stand straight). In every turning view the camera swings round
   about its point so the road ahead runs up the screen (`Camera.yaw`, eased by `swingTo` in game/session.ts).
   Everything that puts the world on the screen turns a world point into view space first (`toView`, GLSL
   `TURN_GLSL` with `u_turn` bound by `bindTurn`; `px`/`py` on the CPU, never `sx(x)` of a world x), and a pass that
