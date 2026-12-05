@@ -416,8 +416,14 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   it is on the screen so what it shows slides as the picture moves, walks the light map for a car or a block in
   front of it, else shows the sky with drifting clouds and a sliding glare; at night some rooms are lit. Since the
   camera looks down, a building shows its roof most: give it glass up there too (Mirror Mile's houses do).
-- **The view can turn** (TURNING VIEW slider on the VIEW tab: OFF, SNAP, SMOOTH, FULL, CHASE; `?turn=1..4`; CHASE is the view from behind: it follows the car's own way, holds the car low in the picture and leans the camera to its least tilt; render/turn.ts; a
-  `Swing` holds still within its level's slack of the road and swings at its pace; SNAP holds dead still and makes quick quarter turns, since a slowly moving view made Joel car sick): the camera swings round
+- **The view can turn** (TURNING VIEW slider on the VIEW tab: OFF, SNAP, ROAD, FULL, CHASE, CHASE 3D; `?turn=1..5`;
+  render/turn.ts). A moving view made Joel car sick, so every level waits (`Pace.wait`, `slack`) until the road has
+  truly gone a new way and then eases in and out (`kick`). ROAD lets the track own the turns: game/cam-plan.ts plans
+  the way up the screen at each point of the racing line (still down a straight, the road's own way through a bend,
+  so a hairpin is quick and a sweeper slow), and the chase views keep to it in a race. CHASE holds the car low in the
+  picture at the least tilt; CHASE 3D (a test) draws that flat picture larger than the screen and the post pass lays
+  it out in depth (render/deep.ts: `deepUnder`, and `deepPoint` for what is put over the picture; stacks are spread
+  by `upright` in `TURN_GLSL` so they stand straight). In every turning view the camera swings round
   about its point so the road ahead runs up the screen (`Camera.yaw`, eased by `swingTo` in game/session.ts).
   Everything that puts the world on the screen turns a world point into view space first (`toView`, GLSL
   `TURN_GLSL` with `u_turn` bound by `bindTurn`; `px`/`py` on the CPU, never `sx(x)` of a world x), and a pass that

@@ -47,26 +47,33 @@ describe('the turning view', () => {
     expect(b[3]).toBeCloseTo(Math.SQRT2 * 10, 6);
   });
 
-  it('snap holds dead still through a bend, then makes one quick quarter turn', () => {
+  it('snap holds dead still through a bend, then eases through one quarter turn', () => {
     const g = new Swing();
     g.snap(0, 1);
     const at = g.yaw;
     // the road bends well off east but not yet a new way: the picture does not move at all
     for (let i = 0; i < 120; i++) g.step(0.9, 1 / 60, 1);
     expect(g.yaw).toBe(at);
-    // the road now runs south: one quarter turn, done within a second, then still
-    let t = 0;
-    while (Math.abs(g.yaw - (at - Math.PI / 2)) > 0.02 && t < 120) {
+    // the road now runs south: after a moment's wait, one eased quarter turn, then still
+    for (let i = 0; i < 18; i++) g.step(Math.PI / 2, 1 / 60, 1);
+    expect(g.yaw).toBe(at);
+    let t = 18;
+    let fastest = 0;
+    while (Math.abs(g.yaw - (at - Math.PI / 2)) > 0.02 && t < 600) {
+      const was = g.yaw;
       g.step(Math.PI / 2, 1 / 60, 1);
+      fastest = Math.max(fastest, Math.abs(g.yaw - was) * 60);
       t++;
     }
-    expect(t).toBeLessThan(60);
+    expect(t).toBeGreaterThan(60);
+    expect(t).toBeLessThan(200);
+    expect(fastest).toBeLessThanOrEqual(1.5 + 1e-9);
     const done = g.step(Math.PI / 2, 1 / 60, 1);
     for (let i = 0; i < 60; i++) g.step(Math.PI / 2 + 0.3, 1 / 60, 1);
     expect(Math.abs(g.yaw - done)).toBeLessThan(0.02);
   });
 
-  it('smooth swings slower than full', () => {
+  it('eight ways swings slower than full', () => {
     const g = new Swing();
     const f = new Swing();
     const at = g.snap(0, 2);
@@ -80,15 +87,23 @@ describe('the turning view', () => {
     expect(Math.abs(g.yaw - at)).toBeLessThanOrEqual(0.55 * 0.5 + 1e-9);
   });
 
-  it('chase follows faster than full', () => {
-    const g = new Swing();
-    const f = new Swing();
-    const at = g.snap(0, 4);
-    f.snap(0, 3);
-    for (let i = 0; i < 30; i++) {
-      g.step(1.2, 1 / 60, 4);
-      f.step(1.2, 1 / 60, 3);
+  it('no level turns for a flick of the wheel and back, and each starts gently', () => {
+    for (const level of [1, 3, 4, 5]) {
+      const g = new Swing();
+      const at = g.snap(0, level);
+      // a quarter of a second pointing well off, then back: the picture never moved
+      for (let i = 0; i < 15; i++) g.step(1.4, 1 / 60, level);
+      for (let i = 0; i < 60; i++) g.step(0, 1 / 60, level);
+      expect(g.yaw).toBe(at);
+      // held off for good, it goes, and its first step is a small one
+      let first = 0;
+      for (let i = 0; i < 120 && !first; i++) {
+        const was = g.yaw;
+        g.step(1.6, 1 / 60, level);
+        first = Math.abs(g.yaw - was);
+      }
+      expect(first).toBeGreaterThan(0);
+      expect(first).toBeLessThan(0.002);
     }
-    expect(Math.abs(g.yaw - at)).toBeGreaterThan(Math.abs(f.yaw - at));
   });
 });

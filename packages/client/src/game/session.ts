@@ -19,7 +19,9 @@ import type { NetRace } from '../net/lockstep';
 import { Effects } from '../render/effects';
 import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
-import { chasing, Swing, turnLevel, turning } from '../render/turn';
+import { deepLead } from '../render/deep';
+import { chasing, deep, PLANNED, planned, Swing, turnLevel, turning } from '../render/turn';
+import { planCamera } from './cam-plan';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
 import { Director } from './director';
@@ -162,7 +164,7 @@ export class Session {
     this.director = o.replay ? new Director(o.seed, this.world.player.index) : null;
     const P = this.world.player;
     this.cam = { x: P.x, y: P.y, ox: 0, oy: 0, yaw: 0 };
-    this.cam.yaw = this.swing.snap(this.ahead(P), turnLevel());
+    this.cam.yaw = this.swing.snap(this.ahead(P), this.pace());
     const v = this.world.venue;
     this.looseRoad = v.colors.road === 'dirt';
     this.tune = tuneFor({
@@ -307,7 +309,7 @@ export class Session {
     if (!c) return;
     this.cam.x = c.x;
     this.cam.y = c.y;
-    this.cam.yaw = this.swing.snap(this.ahead(c), turnLevel());
+    this.cam.yaw = this.swing.snap(this.ahead(c), this.pace());
   }
 
   /** The turning view's swing (render/turn.ts). */
@@ -319,6 +321,16 @@ export class Session {
    */
   private static readonly AHEAD = [12, 90] as const;
   private lastAhead = 0;
+  /** The road's plan for the turning view (game/cam-plan.ts), and the line it was made from. */
+  private plan: Float32Array | null = null;
+  private planOf: unknown = null;
+  private byPlan(): boolean {
+    return planned() && !!this.world.line && this.world.kind === 'race';
+  }
+  /** The pace the turning view swings at: the level's own, or the plan's. */
+  private pace(): number {
+    return this.byPlan() ? PLANNED : turnLevel();
+  }
   /**
    * Which way the turning view (render/turn.ts) wants up the screen for car `c`: along the
    * racing line a little ahead of it in a race, the way it is going in a derby (and the way it
@@ -327,6 +339,14 @@ export class Session {
   private ahead(c: Car): number {
     const w = this.world;
     const L = w.line;
+    // (the road's own plan, where there is a road)
+    if (this.byPlan()) {
+      if (this.planOf !== L) {
+        this.planOf = L;
+        this.plan = planCamera(L!.x, L!.y);
+      }
+      return (this.lastAhead = this.plan![c.idx % this.plan!.length]!);
+    }
     // (from behind the car: the way the car itself goes, or points while it stands)
     if (chasing()) {
       if (Math.hypot(c.vx, c.vy) > 40) this.lastAhead = Math.atan2(c.vy, c.vx);
@@ -390,7 +410,9 @@ export class Session {
     const behind = chasing() && !this.o.sandbox;
     const lx = behind ? 0 : Math.max(-mx, Math.min(mx, (C.vx * c - C.vy * s) * lead));
     const ly = behind
-      ? -this.viewH * 0.14
+      ? deep()
+        ? -deepLead(this.viewW, this.viewH, Math.sin(PITCH))
+        : -this.viewH * 0.14
       : Math.max(-my, Math.min(my, (C.vx * s + C.vy * c) * lead));
     const tx = this.spot?.x ?? C.x + lx * c + ly * s;
     const ty = this.spot?.y ?? C.y - lx * s + ly * c;
@@ -401,7 +423,7 @@ export class Session {
     }
     // the turning view swings round, slowly, to the road ahead (render/turn.ts)
     if (turning() && !this.spot && !this.o.sandbox)
-      this.cam.yaw = this.swing.step(this.ahead(C), DT, turnLevel());
+      this.cam.yaw = this.swing.step(this.ahead(C), DT, this.pace());
     else this.cam.yaw = this.swing.yaw = 0;
     if (!this.advancing) this.sway(DT);
   }

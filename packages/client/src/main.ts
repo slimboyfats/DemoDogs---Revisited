@@ -1082,8 +1082,8 @@ for (const r of document.querySelectorAll<HTMLInputElement>('.turnRange'))
     showTurn();
     // from behind the car the camera leans right over; leaving it, it stands back up
     const now = turnLevel();
-    if ((now === CHASE) !== (was === CHASE)) {
-      setTilt(now === CHASE ? TILT_MIN : TILT_DEFAULT);
+    if (now >= CHASE !== was >= CHASE) {
+      setTilt(now >= CHASE ? TILT_MIN : TILT_DEFAULT);
       showTilt();
       if (session) {
         if (scene instanceof PixelScene) scene.retilt(session.world, session.ground);
