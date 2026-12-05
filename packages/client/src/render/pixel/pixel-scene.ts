@@ -747,7 +747,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
 
     // shockwaves bend the picture: while one is on screen the frame goes through the lens pass
     const lenses = this.gatherLenses(fx);
-    const bent = lenses.length > 0 || warm || far;
+    const blur = turning() ? (cam.blur ?? 0) : 0;
+    const bent = lenses.length > 0 || warm || far || blur > 0;
     if (bent) (this.lens ??= new LensPass(gl)).begin(W, H);
 
     gl.viewport(0, 0, W, H);
@@ -876,6 +877,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
               haze: [0.74 * day, 0.85 * day, 0.93 * day],
             }
           : undefined,
+        blur,
       );
     }
 

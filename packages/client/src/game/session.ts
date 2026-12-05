@@ -21,7 +21,7 @@ import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
 import { deepLead } from '../render/deep';
 import { chasing, deep, PLANNED, planned, Swing, turnLevel, turning } from '../render/turn';
-import { planCamera } from './cam-plan';
+import { planCamera, type CamPlan } from './cam-plan';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
 import { Director } from './director';
@@ -322,7 +322,7 @@ export class Session {
   private static readonly AHEAD = [12, 90] as const;
   private lastAhead = 0;
   /** The road's plan for the turning view (game/cam-plan.ts), and the line it was made from. */
-  private plan: Float32Array | null = null;
+  private plan: CamPlan | null = null;
   private planOf: unknown = null;
   private byPlan(): boolean {
     return planned() && !!this.world.line && this.world.kind === 'race';
@@ -345,7 +345,7 @@ export class Session {
         this.planOf = L;
         this.plan = planCamera(L!.x, L!.y);
       }
-      return (this.lastAhead = this.plan![c.idx % this.plan!.length]!);
+      return (this.lastAhead = this.plan!.way[c.idx % this.plan!.way.length]!);
     }
     // (from behind the car: the way the car itself goes, or points while it stands)
     if (chasing()) {
@@ -425,6 +425,15 @@ export class Session {
     if (turning() && !this.spot && !this.o.sandbox)
       this.cam.yaw = this.swing.step(this.ahead(C), DT, this.pace());
     else this.cam.yaw = this.swing.yaw = 0;
+    // a drift turn of the road's plan, or the car's own drift, blurs the edges of the picture
+    const sliding =
+      this.byPlan() && !this.spot && !this.o.sandbox
+        ? Math.max(this.plan?.drift[C.idx % this.plan.drift.length] ?? 0, C.drift ? 0.6 : 0) *
+          Math.min(1, Math.hypot(C.vx, C.vy) / 90)
+        : 0;
+    const was = this.cam.blur ?? 0;
+    this.cam.blur = was + (sliding - was) * Math.min(1, (sliding > was ? 9 : 4) * DT);
+    if (this.cam.blur < 0.003) this.cam.blur = 0;
     if (!this.advancing) this.sway(DT);
   }
 

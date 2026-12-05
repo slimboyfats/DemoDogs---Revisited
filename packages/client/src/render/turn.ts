@@ -64,7 +64,7 @@ const PACES: readonly Pace[] = [
   { most: 1.3, rate: 1.7, slack: 0.3, near: 0.04, kick: 2, wait: 0.45, ways: 0 },
   { most: 1.3, rate: 1.7, slack: 0.3, near: 0.04, kick: 2, wait: 0.45, ways: 0 },
   // (the plan is smooth already: this only takes the steps out of it, and eases a car put back)
-  { most: 1.9, rate: 5, slack: 0, near: 0, kick: 8, wait: 0, ways: 0 },
+  { most: 3, rate: 6, slack: 0, near: 0, kick: 14, wait: 0, ways: 0 },
 ];
 
 function savedTurn(): number {

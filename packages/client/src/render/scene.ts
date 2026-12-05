@@ -68,6 +68,8 @@ export interface Camera {
   oy: number;
   /** The turning view's turn, radians (render/turn.ts); left out or 0, north is up. */
   yaw?: number;
+  /** How hard the edges of the picture are blurred round, 0 to 1: a drift turn (game/cam-plan.ts). */
+  blur?: number;
 }
 
 /**

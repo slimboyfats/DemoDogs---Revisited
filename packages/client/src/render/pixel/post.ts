@@ -30,10 +30,11 @@ uniform vec2 u_origin;
 uniform float u_scale;
 uniform float u_ys;
 ${DEEP_GLSL}
+uniform float u_blur;
 out vec4 o;
-void main() {
+// the scene as it is seen at screen px p (y down)
+vec3 shot(vec2 px) {
   // (u_view is the scene's own size; the screen is u_canvas, which differs only in the 3D view)
-  vec2 px = vec2(gl_FragCoord.x, u_canvas.y - gl_FragCoord.y);
   float haze = 0.0;
   if (u_deep.w > 0.5) {
     vec3 under = deepUnder(px, u_view);
@@ -61,7 +62,27 @@ void main() {
   disp = floor(disp / u_scale + 0.5) * u_scale;
   vec2 uv = (px - disp) / u_view;
   uv.y = 1.0 - uv.y;
-  o = vec4(mix(texture(u_scene, clamp(uv, vec2(0.0), vec2(1.0))).rgb, u_haze, haze), 1.0);
+  return mix(texture(u_scene, clamp(uv, vec2(0.0), vec2(1.0))).rgb, u_haze, haze);
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, u_canvas.y - gl_FragCoord.y);
+  if (u_blur <= 0.0) {
+    o = vec4(shot(p), 1.0);
+    return;
+  }
+  // a drift turn: the picture is smeared round its middle, more the nearer the edge, and the
+  // middle, where the car is, stays sharp
+  vec2 mid = u_canvas * 0.5;
+  vec2 d = p - mid;
+  float edge = smoothstep(0.22, 0.95, length(d / mid));
+  float a = u_blur * edge * 0.05;
+  vec3 sum = vec3(0.0);
+  for (int i = -3; i <= 3; i++) {
+    float t = a * float(i) / 3.0;
+    float c = cos(t), s = sin(t);
+    sum += shot(mid + vec2(d.x * c - d.y * s, d.x * s + d.y * c) * (1.0 + abs(t) * 0.6));
+  }
+  o = vec4(sum / 7.0 * (1.0 - 0.18 * u_blur * edge), 1.0);
 }`;
 
 /** One ring for the pass, in device pixels. */
@@ -116,6 +137,7 @@ export class LensPass {
       'u_deep',
       'u_canvas',
       'u_haze',
+      'u_blur',
     ]);
     this.fbo = gl.createFramebuffer();
     this.scene = texture(gl);
@@ -150,6 +172,7 @@ export class LensPass {
     cell: number,
     ys: number,
     deep?: DeepView,
+    blur = 0,
   ): void {
     const gl = this.gl;
     const n = Math.min(MAX_RIPPLES, lenses.length);
@@ -183,6 +206,7 @@ export class LensPass {
     gl.uniform2f(this.u.u_canvas, deep?.cw ?? this.w, deep?.ch ?? this.h);
     gl.uniform4f(this.u.u_deep, deep?.near ?? 0, deep?.vh ?? 0, deep?.reach ?? 0, deep ? 1 : 0);
     gl.uniform3f(this.u.u_haze, deep?.haze[0] ?? 0, deep?.haze[1] ?? 0, deep?.haze[2] ?? 0);
+    gl.uniform1f(this.u.u_blur, blur);
     gl.uniform1i(this.u.u_scene, 0);
     gl.uniform2f(this.u.u_view, this.w, this.h);
     gl.uniform2f(this.u.u_origin, origin[0], origin[1]);

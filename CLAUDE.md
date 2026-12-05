@@ -418,9 +418,12 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   camera looks down, a building shows its roof most: give it glass up there too (Mirror Mile's houses do).
 - **The view can turn** (TURNING VIEW slider on the VIEW tab: OFF, SNAP, ROAD, FULL, CHASE, CHASE 3D; `?turn=1..5`;
   render/turn.ts). A moving view made Joel car sick, so every level waits (`Pace.wait`, `slack`) until the road has
-  truly gone a new way and then eases in and out (`kick`). ROAD lets the track own the turns: game/cam-plan.ts plans
-  the way up the screen at each point of the racing line (still down a straight, the road's own way through a bend,
-  so a hairpin is quick and a sweeper slow), and the chase views keep to it in a race. CHASE holds the car low in the
+  truly gone a new way and then eases in and out (`kick`). ROAD lets the track own the turns: game/cam-plan.ts
+  works out from the racing line, by rules, the way up the screen at each point: it holds one way while the road
+  ahead lies within `TURN` of it (so no kink, chicane or gentle curve moves the picture), makes one eased turn to
+  the way the road settles to when it has truly gone off, and where that turn is big and the bend short it is a
+  drift: a fast swing a little past the new way and back, with the screen's edges blurred round (`Camera.blur`,
+  `u_blur` in the post pass; the car's own drift blurs them too), and the chase views keep to it in a race. CHASE holds the car low in the
   picture at the least tilt; CHASE 3D (a test) draws that flat picture larger than the screen and the post pass lays
   it out in depth (render/deep.ts: `deepUnder`, and `deepPoint` for what is put over the picture; stacks are spread
   by `upright` in `TURN_GLSL` so they stand straight). In every turning view the camera swings round
