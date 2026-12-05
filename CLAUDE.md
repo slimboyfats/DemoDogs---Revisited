@@ -433,9 +433,13 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   with no swing past and no blur, and so less of the race still), and CUT never turns the picture: the post pass
   keeps a frame (`Camera.hold`), the view goes to the new way at once and the kept frame dissolves into it
   (`Camera.mix`). The chase views keep to it in a race. CHASE holds the car low in the
-  picture at the least tilt; CHASE 3D (a test) draws that flat picture larger than the screen and the post pass lays
-  it out in depth (render/deep.ts: `deepUnder`, and `deepPoint` for what is put over the picture; stacks are spread
-  by `upright` in `TURN_GLSL` so they stand straight). In every turning view the camera swings round
+  picture at the least tilt; CHASE 3D (a test) is the view of a kart racer: it keeps right behind the car itself,
+  not the road's plan (`Swing.trail`, the car held still on the screen and only the turning trailing), draws that
+  flat picture larger than the screen and the post pass lays it out in depth up to a horizon with a sky over it that
+  goes round with the view (render/deep.ts: `deepUnder`, `deepSky`, and `deepPoint` for what is put over the
+  picture). What stands up is pushed out from the spot the picture's rows close in on by how high it is (`stood` in
+  `TURN_GLSL`, `UPRIGHT`; `py` on the CPU), so it comes out upright and as tall as it is at any distance; what is
+  taller than the eye is eased in under the horizon, since the picture has no rows over it. In every turning view the camera swings round
   about its point so the road ahead runs up the screen (`Camera.yaw`, eased by `swingTo` in game/session.ts).
   Everything that puts the world on the screen turns a world point into view space first (`toView`, GLSL
   `TURN_GLSL` with `u_turn` bound by `bindTurn`; `px`/`py` on the CPU, never `sx(x)` of a world x), and a pass that
