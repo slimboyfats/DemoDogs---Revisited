@@ -428,7 +428,11 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
   drift: a faster swing a little past the new way and back, with the screen's edges blurred round (`Camera.blur`,
   `u_blur` in the post pass; the car's own drift blurs them too). Going into a bend the picture pulls back a tenth
   and comes in again once it is still (`RoadCam.out`, `Camera.zoom`: the scene draws a larger picture and the post
-  pass fits it to the screen, `px`/`py` going by it too), and the chase views keep to it in a race. CHASE holds the car low in the
+  pass fits it to the screen, `px`/`py` going by it too). How it goes over is the driver's pick (TURN PACE on the
+  VIEW tab, `TURN_PACES`, `?pace=0..3`, SLOW unless picked): QUICK is that turn, MEDIUM and SLOW take longer (SLOW
+  with no swing past and no blur, and so less of the race still), and CUT never turns the picture: the post pass
+  keeps a frame (`Camera.hold`), the view goes to the new way at once and the kept frame dissolves into it
+  (`Camera.mix`). The chase views keep to it in a race. CHASE holds the car low in the
   picture at the least tilt; CHASE 3D (a test) draws that flat picture larger than the screen and the post pass lays
   it out in depth (render/deep.ts: `deepUnder`, and `deepPoint` for what is put over the picture; stacks are spread
   by `upright` in `TURN_GLSL` so they stand straight). In every turning view the camera swings round

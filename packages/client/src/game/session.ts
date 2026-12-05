@@ -20,7 +20,16 @@ import { Effects } from '../render/effects';
 import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
 import { deepLead } from '../render/deep';
-import { chasing, deep, PLANNED, planned, Swing, turnLevel, turning } from '../render/turn';
+import {
+  chasing,
+  deep,
+  PLANNED,
+  planned,
+  Swing,
+  turnLevel,
+  turnPace,
+  turning,
+} from '../render/turn';
 import { planCamera, RoadCam } from './cam-plan';
 import { terrainOf } from '../render/terrain';
 import { cuesOf, hitStop, Shaker, STOP_REST, type Feel } from './feel';
@@ -334,6 +343,11 @@ export class Session {
     }
     return this.road;
   }
+  private roadStep(c: Car): number {
+    const R = this.roadCam();
+    R.pace = turnPace();
+    return R.step(c.idx, c.vx, c.vy, DT);
+  }
   private byPlan(): boolean {
     return planned() && !!this.world.line && this.world.kind === 'race';
   }
@@ -428,16 +442,21 @@ export class Session {
     // the turning view swings round, slowly, to the road ahead (render/turn.ts)
     if (turning() && !this.spot && !this.o.sandbox)
       this.cam.yaw = this.byPlan()
-        ? this.swing.snap(this.roadCam().step(C.idx, C.vx, C.vy, DT), PLANNED)
+        ? this.swing.snap(this.roadStep(C), PLANNED)
         : this.swing.step(this.ahead(C), DT, this.pace());
     else this.cam.yaw = this.swing.yaw = 0;
     // a drift turn of the road's plan, or the car's own drift, blurs the edges of the picture
     const byRoad = this.byPlan() && turning() && !this.spot && !this.o.sandbox;
-    const sliding = byRoad
-      ? Math.max(this.road?.blur ?? 0, C.drift ? 0.6 : 0) * Math.min(1, Math.hypot(C.vx, C.vy) / 90)
-      : 0;
+    // (none at the calm paces, CUT and SLOW: they are for a driver the moving picture makes queasy)
+    const sliding =
+      byRoad && turnPace() > 1
+        ? Math.max(this.road?.blur ?? 0, C.drift ? 0.6 : 0) *
+          Math.min(1, Math.hypot(C.vx, C.vy) / 90)
+        : 0;
     // (and going into a bend the picture pulls back a little, and comes in again once it is still)
     this.cam.zoom = byRoad && !deep() ? 1 + PULL * (this.road?.out ?? 0) : 1;
+    this.cam.hold = byRoad && !!this.road?.hold;
+    this.cam.mix = byRoad ? (this.road?.mix ?? 0) : 0;
     const was = this.cam.blur ?? 0;
     this.cam.blur = was + (sliding - was) * Math.min(1, (sliding > was ? 9 : 4) * DT);
     if (this.cam.blur < 0.003) this.cam.blur = 0;

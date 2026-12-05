@@ -81,6 +81,38 @@ function savedTurn(): number {
 }
 
 let LEVEL = savedTurn();
+
+/**
+ * How the road's plan (game/cam-plan.ts) goes from one way to the next: CUT does not turn the
+ * picture at all, it dissolves to the new way; SLOW, MEDIUM and QUICK turn it, each quicker than
+ * the last. A quick turn leaves the picture still for longer, a slow one is easier on the stomach.
+ */
+export const TURN_PACES = ['CUT', 'SLOW', 'MEDIUM', 'QUICK'] as const;
+const PACE_SAVE = 'demodogs.turnpace';
+function savedPace(): number {
+  try {
+    const q =
+      typeof location !== 'undefined' ? new URLSearchParams(location.search).get('pace') : null;
+    const s = q ?? (typeof localStorage !== 'undefined' ? localStorage.getItem(PACE_SAVE) : null);
+    const n = s === null || s === '' ? 1 : Math.round(Number(s));
+    return Number.isFinite(n) ? Math.max(0, Math.min(TURN_PACES.length - 1, n)) : 1;
+  } catch {
+    return 1;
+  }
+}
+let PACE = savedPace();
+export function turnPace(): number {
+  return PACE;
+}
+/** Set how the planned view turns, and keep it on this device. */
+export function setTurnPace(pace: number): void {
+  PACE = Math.max(0, Math.min(TURN_PACES.length - 1, Math.round(pace) || 0));
+  try {
+    localStorage.setItem(PACE_SAVE, String(PACE));
+  } catch {
+    // (a locked store: it holds for this visit)
+  }
+}
 /** Whether this renderer can turn its view at all (the canvas fallback cannot). */
 let ABLE = true;
 

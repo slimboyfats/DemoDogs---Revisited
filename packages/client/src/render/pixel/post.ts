@@ -32,6 +32,8 @@ uniform float u_ys;
 ${DEEP_GLSL}
 uniform float u_blur;
 uniform float u_zoom;
+uniform sampler2D u_prev;
+uniform float u_mix;
 out vec4 o;
 // the scene as it is seen at screen px p (y down)
 vec3 shot(vec2 px) {
@@ -65,10 +67,15 @@ vec3 shot(vec2 px) {
   uv.y = 1.0 - uv.y;
   return mix(texture(u_scene, clamp(uv, vec2(0.0), vec2(1.0))).rgb, u_haze, haze);
 }
+// a cut: the frame kept from before it dissolves into this one
+vec3 kept(vec3 now) {
+  if (u_mix <= 0.0) return now;
+  return mix(now, texture(u_prev, gl_FragCoord.xy / u_canvas).rgb, u_mix);
+}
 void main() {
   vec2 p = vec2(gl_FragCoord.x, u_canvas.y - gl_FragCoord.y);
   if (u_blur <= 0.0) {
-    o = vec4(shot(p), 1.0);
+    o = vec4(kept(shot(p)), 1.0);
     return;
   }
   // a drift turn: the picture is smeared round its middle, more the nearer the edge, and the
@@ -83,7 +90,7 @@ void main() {
     float c = cos(t), s = sin(t);
     sum += shot(mid + vec2(d.x * c - d.y * s, d.x * s + d.y * c) * (1.0 + abs(t) * 0.6));
   }
-  o = vec4(sum / 7.0 * (1.0 - 0.18 * u_blur * edge), 1.0);
+  o = vec4(kept(sum / 7.0 * (1.0 - 0.18 * u_blur * edge)), 1.0);
 }`;
 
 /** One ring for the pass, in device pixels. */
@@ -123,6 +130,9 @@ export class LensPass {
   private w = 0;
   private h = 0;
   private smooth = 0;
+  /** The frame kept for a cut's dissolve (the canvas as it was drawn), and whether there is one. */
+  private readonly prev: WebGLTexture;
+  private kept = false;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.prog = compile(gl, VS, POST_FS);
@@ -140,9 +150,13 @@ export class LensPass {
       'u_haze',
       'u_blur',
       'u_zoom',
+      'u_prev',
+      'u_mix',
     ]);
     this.fbo = gl.createFramebuffer();
     this.scene = texture(gl);
+    this.prev = texture(gl, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
     this.depth = gl.createRenderbuffer();
     this.vao = gl.createVertexArray();
   }
@@ -176,6 +190,8 @@ export class LensPass {
     deep?: DeepView,
     blur = 0,
     screen?: readonly [w: number, h: number, zoom: number],
+    hold = false,
+    mix = 0,
   ): void {
     const gl = this.gl;
     const n = Math.min(MAX_RIPPLES, lenses.length);
@@ -215,6 +231,11 @@ export class LensPass {
     gl.uniform3f(this.u.u_haze, deep?.haze[0] ?? 0, deep?.haze[1] ?? 0, deep?.haze[2] ?? 0);
     gl.uniform1f(this.u.u_blur, blur);
     gl.uniform1f(this.u.u_zoom, screen?.[2] ?? 1);
+    gl.uniform1f(this.u.u_mix, this.kept ? mix : 0);
+    gl.uniform1i(this.u.u_prev, 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.prev);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(this.u.u_scene, 0);
     gl.uniform2f(this.u.u_view, this.w, this.h);
     gl.uniform2f(this.u.u_origin, origin[0], origin[1]);
@@ -225,6 +246,21 @@ export class LensPass {
     gl.uniform1fv(this.u.u_rippleW, this.widths);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    if (hold) {
+      // (the canvas as it now is, kept for the dissolve that follows)
+      gl.bindTexture(gl.TEXTURE_2D, this.prev);
+      gl.copyTexImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGB,
+        0,
+        0,
+        deep?.cw ?? screen?.[0] ?? this.w,
+        deep?.ch ?? screen?.[1] ?? this.h,
+        0,
+      );
+      this.kept = true;
+    }
   }
 }
 

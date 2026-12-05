@@ -18,6 +18,10 @@
  * - **Drift** when the turn is big and the bend is short (a hairpin, a tight corner): the picture
  *   swings round faster, a little past the new way and back, like a car's tail stepping out, and
  *   the edges of the screen are blurred with the swing (`blur`, the post pass).
+ * - **At a pace** (`pace`, the TURN PACE slider): QUICK is the turn above. MEDIUM and SLOW take
+ *   longer over it, SLOW with no swing past and no blur, for a driver the turning makes queasy.
+ *   CUT does not turn the picture at all: it keeps the frame it has (`hold`), goes to the new way
+ *   at once and dissolves from the kept frame to the new one (`mix`).
  * - **Pull back** (`out`): as the car goes into a bend the picture zooms out a little, so more
  *   of the road is seen while it turns, and comes back in once it is still again.
  */
@@ -164,6 +168,13 @@ export function planCamera(x: ArrayLike<number>, y: ArrayLike<number>): CamPlan 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
+/** How many times longer a turn takes at each pace, and how much of a drift's swing is left. */
+const LONGER = [1, 2.4, 1.6, 1];
+const SWING = [0, 0, 0.5, 1];
+/** A cut: how long the old frame is waited for (s, a frame or two), and the dissolve after it. */
+const CUT_HOLD = 0.05;
+const CUT_FADE = 0.35;
+
 /** A car slower than this (px/s) is not driving: its way says nothing. */
 const DRIVING = 40;
 
@@ -180,6 +191,12 @@ export class RoadCam {
   out = 0;
   /** Whether the picture is turning now. */
   moving = false;
+  /** How it turns (render/turn.ts `TURN_PACES`): 0 a cut, 1 slow, 2 medium, 3 quick. */
+  pace = 3;
+  /** A cut: the frame now drawn is to be kept, and how much of the kept frame lies over the new. */
+  hold = false;
+  mix = 0;
+  private cut = false;
   private cur = 0;
   private from = 0;
   private d = 0;
@@ -195,7 +212,8 @@ export class RoadCam {
     this.cur = P.due[idx % P.due.length] ?? 0;
     this.moving = false;
     this.t = 1;
-    this.blur = this.out = 0;
+    this.blur = this.out = this.mix = 0;
+    this.hold = this.cut = false;
     return (this.way = P.ways[this.cur]!);
   }
 
@@ -225,11 +243,28 @@ export class RoadCam {
         this.cur = to;
         const size = Math.abs(this.d);
         this.len = this.slide ? clamp(size / 2.4, 0.55, 1) : clamp(size / 1.5, 0.75, 1.3);
+        // (slower by the pace picked, and then with no swing past and no blur)
+        this.len *= LONGER[this.pace] ?? 1;
+        this.slide *= SWING[this.pace] ?? 1;
+        this.cut = this.pace === 0;
+        if (this.cut) this.len = CUT_HOLD + CUT_FADE;
         this.t = 0;
         this.moving = size > 1e-4;
       }
     }
-    if (this.moving) {
+    if (this.moving && this.cut) {
+      // a cut: a moment for the frame to be kept, then the new way at once, dissolved into
+      this.t = Math.min(1, this.t + dt / this.len);
+      const s = this.t * this.len;
+      this.hold = s <= CUT_HOLD;
+      if (!this.hold) this.way = this.from + this.d;
+      this.mix = this.hold ? 0 : Math.max(0, 1 - ease((s - CUT_HOLD) / CUT_FADE));
+      if (this.t >= 1) {
+        this.moving = this.cut = false;
+        this.mix = 0;
+        this.way = P.ways[this.cur]!;
+      }
+    } else if (this.moving) {
       const t = (this.t = Math.min(1, this.t + dt / this.len));
       // (a drift goes past the new way late in the turn, and is back on it by the end)
       const past = this.slide ? (PAST * t * t * t * t * (1 - t)) / 0.082 : 0;
@@ -242,7 +277,9 @@ export class RoadCam {
       }
     }
     // pulled back from the bend's start until the picture is still again
-    const far = this.moving || (may !== this.cur && Math.hypot(vx, vy) > DRIVING) ? 1 : 0;
+    // (never for a cut: there the picture moves as little as can be)
+    const bend = this.moving || (may !== this.cur && Math.hypot(vx, vy) > DRIVING);
+    const far = bend && this.pace > 0 ? 1 : 0;
     this.out += (far - this.out) * Math.min(1, (far ? 3.5 : 1.8) * dt);
     if (this.out < 0.002) this.out = 0;
     return this.way;

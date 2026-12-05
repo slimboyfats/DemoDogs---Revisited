@@ -37,8 +37,11 @@ const off = (a: number, b: number) => {
   return d;
 };
 /** A car driven round the line at `speed` px/s for a lap, the camera stepped 60 times a second. */
-function drive(x: number[], y: number[], speed = 130) {
+function drive(x: number[], y: number[], speed = 130, pace = 3) {
   const cam = new RoadCam(planCamera(x, y));
+  cam.pace = pace;
+  let mix = 0;
+  let holds = 0;
   const N = x.length;
   const ways: number[] = [];
   const at: number[] = [];
@@ -60,12 +63,14 @@ function drive(x: number[], y: number[], speed = 130) {
     at.push(i);
     outs.push(cam.out);
     blur = Math.max(blur, cam.blur);
+    mix = Math.max(mix, cam.mix);
+    if (cam.hold) holds++;
     out = Math.max(out, cam.out);
   }
   /** The way held when the car was last at sample `i`. */
   const when = (i: number) => ways[at.lastIndexOf(i)]!;
   const outAt = (i: number) => outs[at.lastIndexOf(i)]!;
-  return { cam, ways, when, outAt, blur, out, most, still: still / ways.length };
+  return { cam, ways, when, outAt, mix, holds, blur, out, most, still: still / ways.length };
 }
 
 describe("the road's rules for the turning view", () => {
@@ -137,6 +142,33 @@ describe("the road's rules for the turning view", () => {
     cam.snap(corner - 40);
     for (let k = 0; k < 100; k++) cam.step(corner + 90, 130, 0, 1 / 60);
     expect(off(cam.way, Math.PI / 2)).toBeLessThan(0.03);
+  });
+
+  it('turns slower at a slower pace, with no swing past and no blur', () => {
+    const { x, y } = stadium(1400, 1000, 44);
+    const quick = drive(x, y, 130, 3);
+    const slow = drive(x, y, 130, 1);
+    expect(slow.most).toBeLessThan(quick.most * 0.5);
+    expect(slow.blur).toBe(0);
+    let past = 0;
+    for (const w of slow.ways.slice(0, slow.ways.length / 3))
+      past = Math.max(past, w - Math.PI / 2);
+    expect(past).toBeLessThan(0.03);
+    expect(slow.still).toBeGreaterThan(0.6);
+  });
+
+  it('a cut never turns the picture: it keeps a frame, jumps and dissolves', () => {
+    const { x, y } = stadium(1400, 1000, 60);
+    const run = drive(x, y, 130, 0);
+    // every tick the way is one of the four held, never between two
+    for (const w of run.ways) {
+      const q = w / (Math.PI / 2);
+      expect(Math.abs(q - Math.round(q))).toBeLessThan(0.04);
+    }
+    expect(run.holds).toBeGreaterThanOrEqual(4 * 2);
+    expect(run.mix).toBeGreaterThan(0.9);
+    expect(run.cam.mix).toBe(0);
+    expect(run.out).toBe(0);
   });
 
   it('a ring with no straight is taken in a few turns with holds between', () => {

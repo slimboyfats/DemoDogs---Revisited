@@ -73,6 +73,10 @@ export interface Camera {
   /** How many times more of the world than the screen's own scale shows is drawn, 1 or more:
    * the ROAD view pulls back through a turn (game/cam-plan.ts). Left out, 1. */
   zoom?: number;
+  /** A cut of the ROAD view: `hold` asks for this frame to be kept, `mix` is how much of the kept
+   * frame is laid over what is drawn (1 to 0: a dissolve). */
+  hold?: boolean;
+  mix?: number;
 }
 
 /**
