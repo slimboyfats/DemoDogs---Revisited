@@ -21,8 +21,10 @@ describe('the 3D chase view', () => {
     const u = deepUnder(cw, v * ch, cw, ch, ws, hs, ys);
     expect(u[0]! - t[0]!).toBeCloseTo(DEEP.far * (r[0]! - l[0]!), 6);
     expect(t[1]).toBeCloseTo(0, 6);
-    // and the horizon is on the screen, with sky over it
-    expect(DEEP.vh).toBeGreaterThan(0);
+    // the horizon is over the top of the screen (the eye is high and looks well down), and the
+    // picture reaches as far as the screen's top row
+    expect(DEEP.vh).toBeLessThan(0);
+    expect(deepAt(0)).toBeLessThan(DEEP.far);
     expect(DEEP.car).toBeGreaterThan(DEEP.vh);
   });
 

@@ -345,19 +345,6 @@ export class Swing {
     return this.aim;
   }
 
-  /**
-   * Kept behind heading `h` like a camera on a tow rope: each second it closes `rate` times the
-   * gap, so it trails a turn a little and never jerks (the 3D chase view).
-   */
-  trail(h: number, dt: number, rate: number): number {
-    this.moving = false;
-    this.v = 0;
-    this.held = 0;
-    this.aim = h;
-    this.yaw = keep(this.yaw + offBy(this.yaw, h) * Math.min(1, rate * dt));
-    return this.yaw;
-  }
-
   step(h: number, dt: number, level: number): number {
     const P = PACES[level] ?? PACES[3]!;
     const to = this.square(h, level);
