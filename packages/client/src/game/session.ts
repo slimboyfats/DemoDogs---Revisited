@@ -39,8 +39,6 @@ import { Director } from './director';
 const EARSHOT = 240;
 /** How much more of the world the ROAD view shows while it turns (game/cam-plan.ts): a tenth. */
 const PULL = 0.1;
-/** How fast the 3D chase view comes round behind the car: this much of the gap closed a second. */
-const TRAIL = 4.5;
 /** How far off a thing's own noise (a crowd, birds in a tree) is heard, art px. */
 const HEARD = 230;
 /** How far off the loudest things (a lighthouse's horn) are heard. */
@@ -351,8 +349,7 @@ export class Session {
     return R.step(c.idx, c.vx, c.vy, DT);
   }
   private byPlan(): boolean {
-    // (the 3D chase view keeps behind the car itself, whatever the road does)
-    return planned() && !deep() && !!this.world.line && this.world.kind === 'race';
+    return planned() && !!this.world.line && this.world.kind === 'race';
   }
   /** The pace the turning view swings at: the level's own, or the plan's. */
   private pace(): number {
@@ -368,8 +365,6 @@ export class Session {
     const L = w.line;
     // (the road's own plan, where there is a road)
     if (this.byPlan()) return (this.lastAhead = this.roadCam().snap(c.idx));
-    // (the 3D view: right behind the car, the way it points)
-    if (deep()) return (this.lastAhead = c.h);
     // (from behind the car: the way the car itself goes, or points while it stands)
     if (chasing()) {
       if (Math.hypot(c.vx, c.vy) > 40) this.lastAhead = Math.atan2(c.vy, c.vx);
@@ -440,7 +435,7 @@ export class Session {
     const tx = this.spot?.x ?? C.x + lx * c + ly * s;
     const ty = this.spot?.y ?? C.y - lx * s + ly * c;
     if (this.follow) {
-      // (the 3D view holds the car where it is on the screen: only its turning trails)
+      // (the 3D view holds the car where it is on the screen)
       const k = deep() && behind ? 1 : Math.min(1, 4 * DT);
       this.cam.x += (tx - this.cam.x) * k;
       this.cam.y += (ty - this.cam.y) * k;
@@ -449,9 +444,7 @@ export class Session {
     if (turning() && !this.spot && !this.o.sandbox)
       this.cam.yaw = this.byPlan()
         ? this.swing.snap(this.roadStep(C), PLANNED)
-        : deep()
-          ? this.swing.trail(this.ahead(C), DT, TRAIL)
-          : this.swing.step(this.ahead(C), DT, this.pace());
+        : this.swing.step(this.ahead(C), DT, this.pace());
     else this.cam.yaw = this.swing.yaw = 0;
     // a drift turn of the road's plan, or the car's own drift, blurs the edges of the picture
     const byRoad = this.byPlan() && turning() && !this.spot && !this.o.sandbox;
