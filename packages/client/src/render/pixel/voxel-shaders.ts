@@ -15,7 +15,7 @@
  * the way of lamps (`MASS_FS`).
  */
 
-import { FACING_GLSL } from './aux';
+import { AZS, ELS } from './aux';
 import { SHADE_BODY, SHADE_HEAD } from './stack-shaders';
 import { TURN_GLSL } from '../turn';
 
@@ -155,12 +155,6 @@ void main() {${BOX_READ}
   if (u_mirror > 0.5) {
     M = mat3(M[0] * vec3(1.0, 1.0, -1.0), M[1] * vec3(1.0, 1.0, -1.0), M[2] * vec3(1.0, 1.0, -1.0));
     org.z = -org.z;
-  }
-  // (under the 3D camera a thing on a hill stands that much nearer the eye; else the hill only
-  // lifts it up the picture)
-  if (u_spot.w > 0.5) {
-    org.z += gz;
-    gz = 0.0;
   }
   mat3 W = inverse(M);
   int face = gl_VertexID / 6;
@@ -309,7 +303,7 @@ void main() {${BOX_READ}
   v_dl = vec4(-vec3(M[0].z, M[1].z, M[2].z) / u_shear.z, 1.0 - (org.z + i0.w) / u_shear.z);
   gl_Position = vec4(g * 2.0 - 1.0, clamp(1.0 - w.z / u_shear.z, 0.0, 1.0) * 2.0 - 1.0, 1.0);
   // what has all but faded away throws nothing
-  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15 || i2.w > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_loc = loc;
   v_ray = vec4(dir, 0.0);
   v_lo = vec4(lo, i6.z);
@@ -344,7 +338,7 @@ void main() {${BOX_READ}
   vec2 g = (w.xy - u_lmbox.xy) / u_lmbox.zw;
   v_dl = vec4(M[0].z, M[1].z, M[2].z, org.z);
   gl_Position = vec4(g * 2.0 - 1.0, 0.0, 1.0);
-  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15 || i2.w > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_loc = loc;
   v_ray = vec4(dir, 0.0);
   v_lo = vec4(lo, i6.z);
@@ -437,8 +431,7 @@ vec2 v_cs;
 float v_tint;
 float v_shade;
 float v_gz;
-vec3 g_view;               // towards the eye
-${FACING_GLSL}// how open the air is at cell \`q\` of the strip: nought in a solid, one \`far\` cells from any
+// how open the air is at cell \`q\` of the strip: nought in a solid, one \`far\` cells from any
 float openAt(vec3 q, float far, vec4 s, vec4 t, vec4 z) {
   if (any(lessThan(q, vec3(t.xy, z.x))) || any(greaterThanEqual(q, vec3(t.zw, z.y)))) return 1.0;
   ivec3 c = ivec3(q);
@@ -481,14 +474,11 @@ void main() {
   // the pixel's ray, met with the face it saw: where that is in the world, to a hair
   vec2 px = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
   float rise = u_scale * u_dir.x;
-  // (as VIS_VS has it: under the 3D camera the ground's height is part of the thing's own)
-  float gz = u_spot.w > 0.5 ? 0.0 : i0.w;
-  org.z += i0.w - gz;
-  vec2 g0 = (px - u_origin + vec2(0.0, gz * rise)) / vec2(u_scale, u_scale * u_ys);
+  vec2 g0 = (px - u_origin + vec2(0.0, i0.w * rise)) / vec2(u_scale, u_scale * u_ys);
   vec3 from = vec3(toWorld(g0), 0.0);
   vec3 way = vec3(worldWay(vec2(0.0, u_dir.x)), u_dir.y);
   if (u_upright.y > 0.0) {
-    vec2 ev = vec2(u_upright.x - u_origin.x, u_upright.y + gz * rise - u_origin.y) / vec2(u_scale, u_scale * u_ys);
+    vec2 ev = vec2(u_upright.x - u_origin.x, u_upright.y + i0.w * rise - u_origin.y) / vec2(u_scale, u_scale * u_ys);
     way = normalize(vec3(toWorld(ev), u_upright.z / rise) - from);
   }
   vec3 lf = W * (from - org);
@@ -496,7 +486,6 @@ void main() {
   float side = ld[axis] > 0.0 ? 1.0 : 0.0;
   float tt = (cell[axis] + side - lf[axis]) / (abs(ld[axis]) < 1e-6 ? 1e-6 : ld[axis]);
   v_world = from + way * tt;
-  v_world.z -= i0.w - gz;
   v_gz = i0.w;
   v_tint = i2.w;
   v_uv = i4;
@@ -504,7 +493,6 @@ void main() {
   v_cs = normalize(i1.xy);
   vec2 rv = viewWay(v_world.xy - i0.xy);
   v_scr = vec2(rv.x, rv.y * u_ys - (v_world.z) * u_dir.x);
-  g_view = normalize(way);
   // the face the ray met, turned as the thing is
   vec3 fl = vec3(0.0);
   fl[axis] = side * 2.0 - 1.0;
@@ -522,11 +510,6 @@ void main() {
   if (i4.y < 0.0) {
     int p = int(i4.x);
     c = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
-    if (v_tint > 0.5) {
-      // burning: its own colour, a little brighter on top, and over white by night so it glows
-      o = vec4(c.rgb * (0.92 + 0.16 * max(0.0, nf.z)) * (1.0 + 0.7 * u_glow), 1.0);
-      return;
-    }
   } else {
     ivec3 q = ivec3(cell);
     int cols = int(i6.z);
@@ -536,10 +519,14 @@ void main() {
     if (a.x > 0) {
       // the shape's own smooth facing, with some of the pixel's hard face in it: the coarser
       // the pixels the more, so a car reads as sheet metal and a crate as a block
-      vec3 l = facing(a.x);
-      vec3 nb = vec3(l.x * v_cs.x - l.y * v_cs.y, l.x * v_cs.y + l.y * v_cs.x, l.z);
-      nb = normalize(nb + vec3(-vec2(i1.z, i2.z) / length(i1.xy) * l.z, 0.0));
-      float hard = length(i1.xy) > 0.26 ? 0.2 : 0.1;
+      int k = a.x - 1;
+      float nz = float(k % ${ELS}) / ${(ELS - 1).toFixed(1)};
+      float az = float(k / ${ELS}) * ${((Math.PI * 2) / AZS).toFixed(6)};
+      float h = sqrt(max(0.0, 1.0 - nz * nz));
+      vec2 l = vec2(cos(az), sin(az)) * h;
+      vec3 nb = vec3(l.x * v_cs.x - l.y * v_cs.y, l.x * v_cs.y + l.y * v_cs.x, nz);
+      nb = normalize(nb + vec3(-vec2(i1.z, i2.z) / length(i1.xy) * nz, 0.0));
+      float hard = length(i1.xy) > 0.25 ? 0.42 : 0.12;
       n = normalize(mix(nb, nf, hard));
     }
     lamp = float(a.y & 7) / 7.0;

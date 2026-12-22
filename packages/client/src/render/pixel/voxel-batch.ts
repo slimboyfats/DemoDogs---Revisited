@@ -591,12 +591,6 @@ export class VoxelBatch {
     this.put(null, 0, 1, x, y, z, 0, 0, size, rot, 1 / size, 1, 0, rgb);
   }
 
-  /** The same block burning: it shows its own colour whatever the light, and throws no shadow. */
-  fire(rgb: number, x: number, y: number, z: number, rot: number, size = 1): void {
-    this.runOf = null;
-    this.put(null, 0, 1, x, y, z, 0, 0, size, rot, 1 / size, 1, 1, rgb);
-  }
-
   /** A line in one colour (0xRRGGBB) round everything queued since instance `from` (see `count`). */
   outline(from: number, rgb: number): void {
     const c = (((rgb >> 20) & 15) << 8) | (((rgb >> 12) & 15) << 4) | ((rgb >> 4) & 15);

@@ -1,7 +1,7 @@
 import { Relief } from '@demodogs/sim';
 import { ReliefBake, reliefChange } from '../relief-map';
 import { texture } from './gl';
-import { walks } from '../turn';
+import { turned } from '../turn';
 
 /** A tile of the coarse look at the ground `span` answers from (art px). */
 export const LAND_TILE = 16;
@@ -243,7 +243,7 @@ const MARCH_STEPS = 14;
 export const MARCH_GLSL = `
 uniform vec2 u_march;
 float rowsUp(vec2 q, float s) {
-  return groundAt(toWorld(under(q, s))) * u_march.y - s;
+  return groundAt(toWorld(q + vec2(0.0, s))) * u_march.y - s;
 }
 // how far south (in view space) of picture point q the ground seen there lies
 // (looked for from \`top\` down to \`low\`, in \`steps\` steps and then halvings)
@@ -327,16 +327,6 @@ export function marchOn(
   march: WebGLUniformLocation | null,
 ): void {
   R.bind(3, relief, grid, face);
-  marchedFor(gl, R, v, march);
-}
-
-/** Tell a pass how far the ground's heights shift the picture (`u_march`, for MARCHED_GLSL). */
-export function marchedFor(
-  gl: WebGL2RenderingContext,
-  R: ReliefLayer,
-  v: { zk: number; scale: number; ys: number },
-  march: WebGLUniformLocation | null,
-): void {
   const rise = v.zk / v.scale / v.ys;
-  gl.uniform2f(march, walks() ? R.top * rise : 0, rise);
+  gl.uniform2f(march, turned() ? R.top * rise : 0, rise);
 }

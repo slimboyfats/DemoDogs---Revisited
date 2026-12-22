@@ -100,7 +100,6 @@ float level(float from, float at, float d) {
 // A beam's last number is half the gap between its two lamps, and 32 times how many px up the
 // picture its start is drawn, for a car in the air: its foot is where the car is on the ground.
 float coneLift(float w) { return floor(w / 32.0); }
-vec2 coneFoot(int i) { return toWorld(under(toView(u_cone[i].xy), coneLift(u_coneh[i].w))); }
 float beam(vec2 wp, vec4 c, float gap) {
   gap -= coneLift(gap) * 32.0;
   vec2 d = wp - c.xy;
@@ -141,7 +140,7 @@ uniform vec2 u_dir;      // cos and sin of the camera's pitch
 uniform sampler2D u_lc;  // the light map's colours: what stands where, seen from above
 uniform float u_time;
 uniform float u_shine;   // 1: glass and metallic paint shine (0 on the lowest quality)
-out vec4 o;${TURN_GLSL}${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}${BANDS_GLSL}${SHINE_GLSL}
+out vec4 o;${SKY_GLSL}${SUN_GLSL}${TRACED_GLSL}${BANDS_GLSL}${SHINE_GLSL}${TURN_GLSL}
 // What a mirror shows the way r goes when nothing stands there: the sky, pale low down and deep
 // overhead, and the sun's glare in it; going over smoothly to the ground for a ray thrown down.
 // Smooth on purpose: a stack's facing comes in coarse steps, so anything sharp here would jump
@@ -194,7 +193,8 @@ export const SHADE_BODY = `  // snow lies on what faces up with nothing over it,
   if (sh > 0.0) base += vec3(-0.02, 0.0, 0.04) * dot(u_sun, vec3(0.6)) * sh;
   // shine: metal and glass throw the sun back where they are turned half way between it and
   // the eye, in steps, so a car glints as it turns; polished things show the sky as well
-  vec3 view = g_view;
+  // (the eye looks from the bottom of the screen, wherever that lies in the world as it turns)
+  vec3 view = vec3(worldWay(vec2(0.0, u_dir.x)), u_dir.y);
   vec3 gleam = vec3(0.0);
   if (gloss > 0 && known > 0.5) {
     float tight = gloss == 1 ? 10.0 : gloss == 2 ? 18.0 : 34.0;
@@ -252,7 +252,7 @@ export const SHADE_BODY = `  // snow lies on what faces up with nothing over it,
     float up = u_coneh[i].x + u_coneh[i].z * far;
     f *= level(u_coneh[i].y + up, v_gz + min(v_world.z, max(up, 0.0)), far);
     if (f <= 0.0) continue;
-    if (lightOpen(v_world.xy, v_world.z, coneFoot(i), 5.0, 4.0 + coneLift(u_coneh[i].w), b) <= 0.0) continue;
+    if (lightOpen(v_world.xy, v_world.z, p.xy + vec2(0.0, coneLift(u_coneh[i].w)), 5.0, 4.0 + coneLift(u_coneh[i].w), b) <= 0.0) continue;
     vec3 to = vec3(p.xy - v_world.xy, 5.0 - v_world.z);
     float face = mix(1.0, 0.25 + 1.0 * max(0.0, dot(n, normalize(to))), known);
     float ce = clamp(lround(f * face, 4.0, b), 0.0, 1.5);
@@ -528,6 +528,7 @@ void main() {
 #ifdef RELIEF
   vec4 rl;
   float shift;
+  // (a jump piece's faces have looks of their own, which only the baked map knows)
   bool walked = turn;
   if (!turn) {
     rl = texelFetch(u_map, ivec2(clamp(floor(pq), vec2(0.0), u_size - 1.0)), 0);
@@ -536,16 +537,9 @@ void main() {
   if (walked) {
     // (the ray through the cell walked down to the ground, once a frame: see march-map.ts)
     shift = marchShift(pq);
-    vec2 vg = under(pq, shift);
-    vy = vg.y;
-    p = toWorld(vg) - 0.5;
+    vy = pq.y + shift;
+    p = toWorld(vec2(pq.x, vy)) - 0.5;
     rl = marchLook(pq);
-    // (a jump piece's faces have looks of their own, which only the baked map knows: it is asked
-    // where it has the same spot)
-    if (rl.b > 0.75 && u_turn.w == 0.0 && u_turn.z == 1.0) {
-      vec4 bk = texelFetch(u_map, ivec2(clamp(floor(vec2(vg.x, vg.y - shift)), vec2(0.0), u_size - 1.0)), 0);
-      if (bk.b > 0.75 && bk.a > 0.1 && bk.a < 0.85) rl.a = bk.a;
-    }
   } else {
   // raised ground: this cell of the picture shows ground that lies some rows further south
   shift = floor(rl.r * 255.0 + 0.5);
@@ -825,7 +819,7 @@ void main() {
     float far = distance(wp, u_cone[n].xy);
     f *= level(u_coneh[n].y + u_coneh[n].x + u_coneh[n].z * far, gh, far);
     l += vec3(1.0, 0.93, 0.74) * clamp(lround(f, 4.0, b), 0.0, 1.5)
-      * lightOpen(wp, 0.0, coneFoot(n), 5.0, 4.0 + coneLift(u_coneh[n].w), b);
+      * lightOpen(wp, 0.0, u_cone[n].xy + vec2(0.0, coneLift(u_coneh[n].w)), 5.0, 4.0 + coneLift(u_coneh[n].w), b);
   }
   // (too much light keeps its colour as it tops out: no ring of odd hues round a bright pool)
   vec3 q = topped(l);
@@ -854,18 +848,8 @@ void main() {
     vec3 sp = vec3(wp, gh);
 #ifdef RELIEF
     if (!walked) sp.z = groundAt(wp);
-    // (a steep face is lit by the way it looks, and what else throws a shade on it is looked for a
-    // little way out from it: on the face itself every cell would find the face's own next row)
-    float self = 0.0;
-    if (rl.b > 0.75) {
-      vec2 gr = vec2(groundAt(wp + vec2(1.0, 0.0)) - groundAt(wp - vec2(1.0, 0.0)), groundAt(wp + vec2(0.0, 1.0)) - groundAt(wp - vec2(0.0, 1.0))) * 0.5;
-      self = 1.0 - smoothstep(0.0, 0.7, dot(gr, u_shear.xy) + 1.0);
-      sp.xy -= gr / max(length(gr), 0.01) * 2.5;
-    }
-    sh = max(max(self, sunShade(sp)), cloudShade(sp)) * u_shk;
-#else
-    sh = max(sunShade(sp), cloudShade(sp)) * u_shk;
 #endif
+    sh = max(sunShade(sp), cloudShade(sp)) * u_shk;
   }
   c = c * ((u_amb - u_gsun * sh) * occ + q * 1.1 + back) + q * (30.0 / 255.0) + back * 0.06;
 #ifdef PAINT
@@ -909,7 +893,7 @@ void main() {
   vec2 at = (cell + 0.5) / u_fine;
   if (isTurned()) {
 #ifdef RELIEF
-    at = under(at, marchShift(at));
+    at.y += marchShift(at);
 #endif
     at = toWorld(at);
   } else {

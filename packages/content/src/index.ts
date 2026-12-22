@@ -6,7 +6,6 @@ import { discoverContent, discoverLooks } from './glob';
 
 export { discoverContent, discoverLooks, itemFolders } from './glob';
 export { GLOSS, GLOWS, PALETTE } from './palette';
-export { GRAINS, grainAt } from './grain';
 export * as kit from './kit';
 
 let cached: Content | undefined;

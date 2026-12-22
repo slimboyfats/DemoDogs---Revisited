@@ -379,7 +379,7 @@ export class GroundLayer {
       R.bind(3, u.u_relief, u.u_rgrid, u.u_rface);
       const rise = dir0 / v.ys;
       gl.uniform2f(u.u_march, walked ? R.top * rise : 0, rise);
-      marchedOn(gl, this.prog, 15);
+      if (walked) marchedOn(this.prog, 15);
     }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);

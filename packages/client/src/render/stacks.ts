@@ -29,7 +29,6 @@ import { queueArsenal } from './arsenal-fx';
 import { leanAt } from './rubble';
 import type { Lie } from './pixel/voxel-batch';
 import { Builder } from './slice-fx';
-import { type Chassis } from './chassis';
 import { queueDecoys, queueGuards } from './guard-mounts';
 import { queueTrickThings, queueTricks, trickAlpha } from './tricks-fx';
 import { BREEZE, WIND } from './pixel/particles';
@@ -593,7 +592,6 @@ function queueCar(R: StackSink, art: Art, w: World, fx: Effects, c: Car): void {
   if (c.collar) queueCollar(R, art, fx, c);
   const from = R.rimOn && c === w.player && !c.wrecked ? R.mark?.() : undefined;
   R.zoom(k);
-  // (the wheels lie on the ground; the body on its springs over them, and all that is bolted to it)
   R.tilt?.(lying(w, c, k));
   const A = fx.carArt(c);
   const body = fx.bodies[c.index]!;
@@ -611,10 +609,8 @@ function queueCar(R: StackSink, art: Art, w: World, fx: Effects, c: Car): void {
           : 1;
   // the end that went over first drops and the other end kicks up
   const tip = Math.sin(Math.min(1, fall * 1.8) * Math.PI * 0.5) * 3.5;
-  // (where a renderer cannot tip a thing, each slice is pushed a little further than the one below)
-  const S = R.tilt ? fx.chassis[c.index] : undefined;
-  const roll = R.tilt ? 0 : c.roll + (c.sunkTip?.[1] ?? 0) * tip;
-  const lurch = R.tilt ? 0 : c.lurch + (c.sunkTip?.[0] ?? 0) * tip;
+  const roll = c.roll + (c.sunkTip?.[1] ?? 0) * tip;
+  const lurch = c.lurch + (c.sunkTip?.[0] ?? 0) * tip;
   const wheel = art.wheels[((Math.floor(c.wheelDist / 2.2 / k) % 3) + 3) % 3]!;
   const z = c.z + Math.sin(Math.min(1, fall * 2) * Math.PI) * 4;
   // the wheels go some of the way with a body that is tipping in
@@ -636,8 +632,7 @@ function queueCar(R: StackSink, art: Art, w: World, fx: Effects, c: Car): void {
         alpha,
       );
     }
-  R.tilt?.(riding(w, c, k * flat, S, (c.sunkTip?.[0] ?? 0) * tip, (c.sunkTip?.[1] ?? 0) * tip));
-  // the body
+  // the body: each slice shifted a little more than the one below, so it leans and squats
   const rx = -sn;
   const ry = cs;
   const up = k * flat;
@@ -785,44 +780,6 @@ export function lying(w: World, c: Car, k: number): Lie | null {
   lie.air = air;
   return lie;
 }
-
-const ride: Lie = { tx: 0, ty: 0, ax: 0, ay: 0, px: 0, py: 0, pz: 0, lift: 0 };
-
-/**
- * How a car's body rides over its wheels (chassis.ts): what the ground under it does, and its lean,
- * dive and bounce on its springs on top; `overX` and `overY` are how far over it is going into a
- * pit. It turns about the ground under its middle, lifted so its low side clears the road.
- */
-function riding(
-  w: World,
-  c: Car,
-  k: number,
-  S: Chassis | undefined,
-  overX: number,
-  overY: number,
-): Lie | null {
-  const on = lying(w, c, k);
-  const nose = (S?.lurch ?? 0) - overX / BODY_TALL;
-  const side = (S?.roll ?? 0) - overY / BODY_TALL;
-  const up = S?.bounce ?? 0;
-  if (!nose && !side && !up) return on;
-  const cs = Math.cos(c.h);
-  const sn = Math.sin(c.h);
-  ride.tx = (on?.tx ?? 0) + nose * cs - side * sn;
-  ride.ty = (on?.ty ?? 0) + nose * sn + side * cs;
-  ride.ax = ride.tx;
-  ride.ay = ride.ty;
-  ride.px = c.x;
-  ride.py = c.y;
-  ride.pz = c.z;
-  const low =
-    Math.abs(side) * c.def.body.halfWidth * 0.55 + Math.abs(nose) * c.def.body.halfLength * 0.3;
-  ride.lift = (on?.lift ?? 0) + (up + low) * k;
-  ride.air = on?.air ?? 0;
-  return ride;
-}
-/** About how tall a car's body is, art px: a push of its roof is this much less of a lean. */
-const BODY_TALL = 7;
 
 /** How far the shapes in the road hold a car's body up (or let it down): what its axles are on. */
 function rideLift(w: World, c: Car, k: number): number {

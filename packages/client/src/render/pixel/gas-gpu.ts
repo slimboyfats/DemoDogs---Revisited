@@ -4,7 +4,6 @@ import { LIGHT_BANDS, MAX_LIGHTS, type Lights } from './lighting';
 import { WIND } from './particles';
 import { RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 import { bindTurn, TURN_GLSL } from '../turn';
-import { BETWEEN } from '../between';
 import { BULK_GLSL, GasBulk } from './gas-bulk';
 
 /**
@@ -29,7 +28,6 @@ import { BULK_GLSL, GasBulk } from './gas-bulk';
 /** Floats per cell: x y z vx | vy vz age life | th kind rgb seed */
 const F = 12;
 /** Most rings, gusts, movers and whirlpools the shader takes in one pass. */
-const WHITE = [1, 1, 1] as const;
 export const MAX_RINGS = 12;
 export const MAX_GUSTS = 6;
 export const MAX_MOVERS = 8;
@@ -263,7 +261,6 @@ layout(location = 0) in vec4 a0;
 layout(location = 1) in vec4 a1;
 layout(location = 2) in vec4 a2;
 uniform vec2 u_view;
-uniform float u_lag; // seconds this frame is behind the last tick (between.ts)
 uniform vec2 u_origin;
 uniform float u_cell;  // device px per fine cell
 uniform float u_grid;  // fine cells per art px
@@ -299,11 +296,6 @@ void main() {
   vec3 c = vec3(0.0);
   float a = 1.0;
   bool lit = false;
-  if (k == ${CKind.Tyre}) {
-    // (a cloud of its own: CLOUD_FS in gas-bulk.ts; where clouds are not gathered, plain smoke)
-    if (u_ray.z > 0.0) return;
-    k = ${CKind.Wisp};
-  }
   if (k == ${CKind.Wisp}) {
     if (u_pass != 0) return;
     if (th >= min(1.0, t * 8.0 + 0.4) * (t < 0.5 ? 1.0 : (1.0 - t) / 0.5)) return;
@@ -354,9 +346,8 @@ void main() {
     c = min(vec3(1.0), c + L * 0.55);
   }
   // on the fine grid: odd sizes sit on a cell, even ones on the line between cells
-  vec3 p = vec3(a0.xy - vec2(a0.w, a1.x) * u_lag, max(0.0, a0.z - a1.y * u_lag));
-  vec2 vp = over(toView(p.xy), (p.z + groundAt(p.xy)) * u_cosP / u_ys);
-  vec2 m = vec2(vp.x, vp.y * u_ys) * u_grid;
+  vec2 vp = toView(a0.xy);
+  vec2 m = vec2(vp.x, vp.y * u_ys - (a0.z + groundAt(a0.xy)) * u_cosP) * u_grid;
   vec2 at = mod(n, 2.0) > 0.5 ? floor(m) + 0.5 : floor(m + 0.5);
   vec2 px = u_origin + at * u_cell;
   gl_Position = vec4(px.x / u_view.x * 2.0 - 1.0, 1.0 - px.y / u_view.y * 2.0, 0.0, 1.0);
@@ -444,7 +435,6 @@ const UPDATE_U = [
 ] as const;
 const DRAW_U = [
   'u_view',
-  'u_lag',
   'u_origin',
   'u_cell',
   'u_grid',
@@ -595,7 +585,6 @@ export class GasGpu {
     if (this.staged * F >= this.stage.length || this.stageAt + this.staged >= this.cap)
       this.upload();
     if (this.staged === 0) this.stageAt = this.head;
-    if (kind === CKind.Tyre) this.tyre = Math.max(this.tyre, this.now + life * 75);
     const o = this.staged * F;
     const S = this.stage;
     S[o] = x;
@@ -625,7 +614,6 @@ export class GasGpu {
    * tick, and every number passed to a function is a little garbage of its own.
    */
   take(kind: CKind, q: Float64Array, rgb: number, n: number, rand: () => number): void {
-    if (kind === CKind.Tyre) this.tyre = Math.max(this.tyre, this.now + q[6]! * 75);
     const x = q[0]!;
     const y = q[1]!;
     const z = q[2]!;
@@ -799,7 +787,6 @@ export class GasGpu {
     const u = bulk.u;
     bindTurn(gl, prog);
     gl.uniform2f(u.u_view, v.w, v.h);
-    gl.uniform1f(u.u_lag, BETWEEN.lag);
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_scale, v.scale);
     gl.uniform1f(u.u_ys, v.ys);
@@ -814,15 +801,6 @@ export class GasGpu {
     return true;
   }
   bulk: GasBulk | null = null;
-  /** Until which tick there is tyre smoke about. */
-  private tyre = -1;
-
-  /** Lay the tyre smoke over the frame (blending premultiplied): nothing where there is none. */
-  cloud(v: GasView, amb?: Float32Array): void {
-    if (this.tyre < this.now || this.ray[2]! <= 0 || !this.bulk || !this.runs.length) return;
-    this.bulk.cloud(v, this.ray, amb ?? WHITE);
-  }
-
   private readonly ray = new Float32Array(3);
 
   /**
@@ -845,7 +823,6 @@ export class GasGpu {
     gl.useProgram(this.drw);
     bindTurn(gl, this.drw);
     gl.uniform2f(u.u_view, v.w, v.h);
-    gl.uniform1f(u.u_lag, BETWEEN.lag);
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_cell, v.scale / v.grid);
     gl.uniform1f(u.u_grid, v.grid);

@@ -32,11 +32,6 @@ export const CKind = {
    * most of its life, so that a bank of it hides the road under it.
    */
   Fog: 4,
-  /**
-   * Tyre smoke: goes where the air goes as Wisp does, but is drawn as one thick pale cloud (the
-   * pixel engine, gas-bulk.ts `CLOUD_FS`), so a few cells make a wall of it. Elsewhere it is Wisp.
-   */
-  Tyre: 5,
 } as const;
 export type CKind = (typeof CKind)[keyof typeof CKind];
 
@@ -287,7 +282,7 @@ export class Cells {
     this.life[i] = life;
     this.th[i] = this.rand();
     this.rgb[i] = rgb;
-    this.kind[i] = kind === CKind.Tyre ? CKind.Wisp : kind;
+    this.kind[i] = kind;
   }
 
   /**

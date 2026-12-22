@@ -239,15 +239,8 @@ export function bindTurn(gl: WebGL2RenderingContext, prog: WebGLProgram): void {
     UPS.set(prog, k);
   }
   if (k) gl.uniform3f(k, UPRIGHT.mid, UPRIGHT.k, UPRIGHT.eye);
-  let s = SPOTS.get(prog);
-  if (s === undefined) {
-    s = gl.getUniformLocation(prog, 'u_spot');
-    SPOTS.set(prog, s);
-  }
-  if (s) gl.uniform4f(s, SPOT.x, SPOT.y, SPOT.k, SPOT.on ? 1 : 0);
 }
 const UPS = new WeakMap<WebGLProgram, WebGLUniformLocation | null>();
-const SPOTS = new WeakMap<WebGLProgram, WebGLUniformLocation | null>();
 
 /**
  * The 3D chase view (deep.ts) lays the flat picture out in depth, which would lean everything
@@ -260,39 +253,6 @@ const SPOTS = new WeakMap<WebGLProgram, WebGLUniformLocation | null>();
  * reaches the horizon.
  */
 export const UPRIGHT = { mid: 0, k: 0, eye: 1 };
-
-/**
- * The 3D camera (render/depth.ts): the spot of the picture the eye stands straight over, in view
- * space, and `k`, 1 over how many rows of lift the eye is high. A point of the ground that stands
- * up is drawn further from the spot by how high it is, so what stands up leans away from it.
- */
-export const SPOT = { x: 0, y: 0, k: 0, on: false };
-
-/** Whether the ground under a point of the picture has to be looked for along the eye's ray. */
-export function walks(): boolean {
-  return turned() || SPOT.on;
-}
-
-/** Where a view-space point `s` rows up is seen, as a point of the ground (written into `out`). */
-export function over(x: number, y: number, s: number, out: number[] = [0, 0]): number[] {
-  if (!SPOT.on) {
-    out[0] = x;
-    out[1] = y - s;
-    return out;
-  }
-  const f = 1 / Math.max(0.1, 1 - s * SPOT.k);
-  out[0] = SPOT.x + (x - SPOT.x) * f;
-  out[1] = SPOT.y + (y - SPOT.y) * f;
-  return out;
-}
-
-/** The other way: the ground under what is seen at picture point (x, y), `s` rows up. */
-export function under(x: number, y: number, s: number, out: number[] = [0, 0]): number[] {
-  const f = SPOT.on ? s * SPOT.k : 0;
-  out[0] = x + (SPOT.x - x) * f;
-  out[1] = SPOT.on ? y + (SPOT.y - y) * f : y + s;
-  return out;
-}
 
 /** GLSL: the same two turns, from `u_turn` (x, y, cos, sin). */
 export const TURN_GLSL = `
@@ -322,19 +282,8 @@ vec2 stood(vec2 g, float lift) {
   if (q > 0.6) q = 0.6 + 0.32 * (1.0 - exp(-(q - 0.6) / 0.32));
   return u_upright.xy + (g - u_upright.xy) / (1.0 - q);
 }
-// the 3D camera (render/depth.ts): the spot it stands over, 1 / its height in rows, 1 when it is on
-uniform vec4 u_spot;
-// the ground (view space) under what is seen at picture point q, s rows up
-vec2 under(vec2 q, float s) {
-  return u_spot.w > 0.5 ? q + (u_spot.xy - q) * (s * u_spot.z) : q + vec2(0.0, s);
-}
-// the point of the picture where what stands s rows up over ground point g is seen
-vec2 over(vec2 g, float s) {
-  return u_spot.w > 0.5 ? u_spot.xy + (g - u_spot.xy) / max(0.1, 1.0 - s * u_spot.z) : g - vec2(0.0, s);
-}
-// does the ground under a cell have to be looked for (a turned view, or the 3D camera)?
 bool isTurned() {
-  return u_turn.w != 0.0 || u_turn.z != 1.0 || u_spot.w > 0.5;
+  return u_turn.w != 0.0 || u_turn.z != 1.0;
 }`;
 
 /** The way from yaw `now` to the yaw that puts heading `h` up the screen (up is -π/2), the short way. */
