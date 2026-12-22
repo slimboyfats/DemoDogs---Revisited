@@ -385,6 +385,7 @@ vec3 kerbOf(float al, float q) {
   return mod(floor(al / 7.0), 2.0) < 0.5 ? vec3(200.0, 50.0, 46.0) : vec3(239.0, 234.0, 224.0);
 #endif
 }
+float g_road = 0.0; // 1: the road, its kerb or its verge covers this place whole (the bright look)
 // The road laid over the country in c (terrain.ts paintRoad, and ground.ts paintLanes).
 void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   uint near = texelFetch(u_pn, ivec2(wp / ${f(NEAR_Q)}), 0).r;
@@ -527,6 +528,7 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   if (lane && climb < 1.0 && off < 9.0 && mod(al + off, 30.0) < 2.6 && wide >= 30.0)
     col = vec3(250.0, 248.0, 238.0);
   c = col;
+  g_road = 1.0;
   return;
 #endif
 #ifdef DIRT_ROAD
@@ -986,7 +988,17 @@ vec3 turf(vec3 c, vec2 wp, float time) {
 vec3 groundPaint(vec2 wp, ivec2 gc) {
   vec2 p = wp - 0.5;
   vec4 F = fieldsAt(p);
-  vec3 c = country(p, gc, F);
+  vec3 c = vec3(0.0);
+#if defined(ROAD) && defined(BRIGHT)
+  // (the road first: where it lies nothing of the country under it is seen, so none is painted)
+#ifdef WAYS
+  wayOver(c, wp, gc);
+#endif
+  roadOver(c, wp, gc, F);
+  if (g_road > 0.5) return clamp(c / 255.0, 0.0, 1.0);
+  g_way = 0.0;
+#endif
+  c = country(p, gc, F);
 #ifdef ROAD
   // the wilds: the further the country is from the road, the more it sinks into the venue's
   // outside colour, so the track stands out lit and the edges of the map fall away dark
@@ -1009,7 +1021,9 @@ vec3 groundPaint(vec2 wp, ivec2 gc) {
 #ifdef WAYS
   wayOver(c, wp, gc);
 #endif
+#ifndef BRIGHT
   roadOver(c, wp, gc, F);
+#endif
 #endif
 #ifdef BOWL
   // a derby bowl: dark outside the wall, a trodden rim, the floor churned in rings
