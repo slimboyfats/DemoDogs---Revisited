@@ -667,6 +667,7 @@ float g_water = 0.0;
 // that runs up the shore and back, the rings that leave it, the wavelets that drift across open
 // water and wink out, the slow swell under them, a glint here and there. The same foam gathers
 // round whatever stands in the water, since the map counts its foot as shore.
+float vnoise(vec2 p, int seed);
 void waterOver(inout vec3 c, vec2 wp, ivec2 gc) {
   if (u_wt.y < 0.5) return;
   vec4 W = texture(u_wm, (wp / ${f(WATER_Q)} + 0.5) / u_wmSize);
@@ -694,6 +695,27 @@ void waterOver(inout vec3 c, vec2 wp, ivec2 gc) {
   float sw = sin(F.r * 15.0 + wp.x * 0.016 - wp.y * 0.011 + t * 0.45);
   if (sw > 0.5) w *= 1.045;
   else if (sw < -0.72) w *= 0.965;
+#ifdef BRIGHT
+  // the surface: two sheets of swell crossing each other, lit by the sun where they lean to it
+  vec2 q1 = wp / 11.0 + vec2(t * 0.42, t * 0.16);
+  vec2 q2 = wp / 6.5 - vec2(t * 0.2, t * 0.47) + 7.7;
+  float e = 0.12;
+  float s0 = vnoise(q1, u_seed + 77) + 0.55 * vnoise(q2, u_seed + 78);
+  float sx = vnoise(q1 + vec2(e, 0.0), u_seed + 77) + 0.55 * vnoise(q2 + vec2(e * 1.7, 0.0), u_seed + 78);
+  float sy = vnoise(q1 + vec2(0.0, e), u_seed + 77) + 0.55 * vnoise(q2 + vec2(0.0, e * 1.7), u_seed + 78);
+  vec2 lean = vec2(s0 - sx, s0 - sy) / e;
+  float to = dot(lean, vec2(-0.72, -0.69));
+  // in a few flat tones, as the ground is
+  float k = clamp(floor(to * 2.6 + 0.5) / 2.6, -0.8, 0.9);
+  w *= 1.0 + k * (k > 0.0 ? 0.2 : 0.13);
+  // the sun itself, in small hard glints on the steepest crests
+  if (to > 1.12 + 0.5 * hash2(gc.x, gc.y, u_seed + 79)) w = vec3(255.0);
+  // thin water over a pale bed: the net of light the surface throws down on it
+  float net = abs(vnoise(wp / 5.0 + vec2(t * 0.35, -t * 0.2), u_seed + 80) - vnoise(wp / 5.6 - vec2(t * 0.25, t * 0.3) + 3.3, u_seed + 81));
+  if (dl < 26.0 && net < 0.055) w += vec3(46.0, 52.0, 40.0) * (1.0 - dl / 26.0);
+  // and it is paler and greener towards the shore
+  w = mix(w * vec3(1.08, 1.12, 1.05) + vec3(10.0, 22.0, 12.0), w, smoothstep(2.0, 24.0, dl));
+#else
   // wavelets: short light dashes in rows, drifting with the breeze, each there a while and gone;
   // and dark ones under them going the other way
   vec2 q = vec2(wp.x + t * 5.0 + sin(wp.y * 0.19 + t * 0.8) * 2.2, wp.y + sin(wp.x * 0.07 + t * 0.6) * 1.2);
@@ -715,13 +737,15 @@ void waterOver(inout vec3 c, vec2 wp, ivec2 gc) {
   // a glint of the sun, a cell of it, here and there for a moment
   float gh = hash2(gc.x >> 1, gc.y >> 1, u_seed + 79);
   if (gh > 0.9985 && fract(gh * 311.0 + t * 0.9) < 0.3) w = vec3(250.0, 253.0, 255.0);
+#endif
   // see-through where it is thin: the bed shows in the first few px, less in the next few
   float thin = dl < 3.0 ? 0.5 : dl < 8.0 ? 0.74 : dl < 15.0 ? 0.88 : 0.95;
   c = mix(c, w * (dl < 8.0 ? 1.06 : 1.0), thin);
   // the foam: a line where the water meets the shore, and now and then a ring leaving it that
   // thins out and is gone a few px on
   vec3 foam = vec3(247.0, 252.0, 255.0);
-  if (dl < 1.5) c = foam;
+  float lace = vnoise(wp / 2.4 + vec2(t * 0.3, 0.0), u_seed + 82);
+  if (dl < 1.4 || (dl < 5.0 && lace > 0.42 + dl * 0.1)) c = mix(c, foam, dl < 1.4 ? 1.0 : 0.8);
   else {
     float ph = fract(t * 0.21 + F.g * 5.0);
     float rd = dl - (2.5 + ph * 8.0);
