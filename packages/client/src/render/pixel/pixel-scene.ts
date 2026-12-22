@@ -667,9 +667,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       top: this.relief!.top,
     };
 
-    // raised ground in a turned view is found once for the whole picture (march-map.ts)
-    if (turned() && this.relief!.top > 0)
-      (this.march ??= new MarchMap(gl)).build(this.relief!, view, far ? 1 : fineGrid(S));
+    // raised ground is found once for the whole picture (march-map.ts): always in a turned view;
+    // in the view from the south, where there is a baked map too, for edges as fine as the screen
+    const walked = this.relief!.top > 0 && (turned() || this.warming || fx.quality > 0.6);
+    if (walked) (this.march ??= new MarchMap(gl)).build(this.relief!, view, far ? 1 : fineGrid(S));
 
     // every slice of the frame is queued first: the sun's map is drawn from them before anything
     // that reads it
@@ -818,6 +819,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       bounce,
       sky.traced,
       this.showTraced,
+      walked,
     );
     gl.disable(gl.DEPTH_TEST);
 

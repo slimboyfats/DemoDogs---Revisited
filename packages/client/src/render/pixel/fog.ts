@@ -518,7 +518,7 @@ void main() {
     }
     c += l * u_lk;
   }
-  o = vec4(shoulder(c) * a, a);
+  o = vec4(held(c) * a, a);
   gl_FragDepth = clamp(1.0 - (vy * u_depth.x + (gh + u_z) * u_depth.y - u_depth.z) * u_depth.w, 0.0, 1.0);
 }`;
 

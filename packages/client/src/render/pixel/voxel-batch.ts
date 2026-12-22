@@ -1,4 +1,5 @@
 import type { Strip } from '../stack';
+import { QUAD_FS, QUAD_VS } from './shaders';
 import { compile, texture, uniforms, type Sources } from './gl';
 import type { Lights } from './lighting';
 import type { StackAtlas } from './stack-atlas';
@@ -959,4 +960,5 @@ export const VOXEL_PROGRAMS: readonly Sources[] = [
   [MASS_VS, MASS_FS],
   [SCREEN_VS, LIT_FS],
   [SCREEN_VS, WET_FS],
+  [QUAD_VS, QUAD_FS],
 ];

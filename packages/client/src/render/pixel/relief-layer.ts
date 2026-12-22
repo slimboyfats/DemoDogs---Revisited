@@ -182,13 +182,12 @@ float rowsUp(vec2 q, float s) {
   return groundAt(toWorld(q + vec2(0.0, s))) * u_march.y - s;
 }
 // how far south (in view space) of picture point q the ground seen there lies
-float marchShift(vec2 q) {
-  float top = u_march.x;
-  if (top <= 0.0) return 0.0;
+// (looked for from \`top\` down to \`low\`, in \`steps\` steps and then halvings)
+float marchFrom(vec2 q, float top, float low, int steps) {
   float miss = top;
-  float hit = 0.0;
-  for (int i = 0; i <= ${MARCH_STEPS}; i++) {
-    float s = top * (1.0 - float(i) / ${MARCH_STEPS.toFixed(1)});
+  float hit = low;
+  for (int i = 0; i <= steps; i++) {
+    float s = mix(top, low, float(i) / float(steps));
     if (rowsUp(q, s) >= 0.0) {
       hit = s;
       break;
@@ -202,6 +201,9 @@ float marchShift(vec2 q) {
     else miss = m;
   }
   return hit;
+}
+float marchShift(vec2 q) {
+  return u_march.x <= 0.0 ? 0.0 : marchFrom(q, u_march.x, 0.0, ${MARCH_STEPS});
 }
 // How the ground at world point p (height v) looks, as relief-map.ts bakes it for the fixed
 // view: g its shade (x 128/255), b 1 on a face, a the face's look (the raised road's wall or none).

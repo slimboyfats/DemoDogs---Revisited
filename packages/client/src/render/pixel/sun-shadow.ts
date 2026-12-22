@@ -1,15 +1,11 @@
 import { compile, type Sources, texture, uniforms } from './gl';
-import { GROUND_VS, SMOOTH_LIGHT } from './stack-shaders';
-import { MARCHED_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
-import { marchedOn } from './march-map';
-import { bindTurn, TURN_GLSL, turned, worldBox } from '../turn';
+import { RELIEF_GLSL, type ReliefLayer } from './relief-layer';
+import { worldBox } from '../turn';
 import type { StackView } from './voxel-batch';
 import { SUN_BIAS, SUN_GLSL, SUN_TOP } from './sun-glsl';
 
 export { SUN_BIAS, SUN_GLSL, SUN_TOP };
 
-/** How dark a cast shadow is on the ground. */
-const DARK = 0.6;
 /** The tallest thing whose shadow is sure to be whole when it stands at the edge of the view. */
 const REACH = 130;
 
@@ -182,69 +178,6 @@ export class SunShadow {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  /**
-   * The shadows on the ground, over the ground already drawn: blending must be on
-   * (premultiplied). `fine` is the ground's grid (cells to the art px), `size` the world's.
-   */
-  drawGround(
-    v: StackView,
-    relief: ReliefLayer,
-    size: readonly [number, number],
-    fine: number,
-    strength: number,
-  ): void {
-    const gl = this.gl;
-    if (!this.prog) {
-      this.prog = compile(gl, GROUND_VS, sunGroundFs(!!relief.map));
-      this.u = uniforms(gl, this.prog, [
-        'u_view',
-        'u_origin',
-        'u_scale',
-        'u_ys',
-        'u_size',
-        'u_fine',
-        'u_alpha',
-        'u_map',
-        'u_sh',
-        'u_shbox',
-        'u_shear',
-        'u_relief',
-        'u_rgrid',
-        'u_rface',
-        'u_cloud',
-        'u_march',
-      ]);
-      this.reliefMap = !!relief.map;
-    } else if (this.reliefMap !== !!relief.map) {
-      this.prog = null;
-      this.drawGround(v, relief, size, fine, strength);
-      return;
-    }
-    const u = this.u;
-    gl.useProgram(this.prog);
-    bindTurn(gl, this.prog);
-    const rise = v.zk / v.scale / v.ys;
-    gl.uniform2f(u.u_march!, turned() ? relief.top * rise : 0, rise);
-    marchedOn(this.prog!, 5);
-    gl.uniform2f(u.u_view!, v.w, v.h);
-    gl.uniform2f(u.u_origin!, v.ox, v.oy);
-    gl.uniform1f(u.u_scale!, v.scale);
-    gl.uniform1f(u.u_ys!, v.ys);
-    gl.uniform2f(u.u_size!, size[0], size[1]);
-    gl.uniform1f(u.u_fine!, fine);
-    gl.uniform1f(u.u_alpha!, DARK * strength);
-    if (relief.map) {
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, relief.map);
-      gl.uniform1i(u.u_map!, 1);
-    }
-    relief.bind(2, u.u_relief!, u.u_rgrid!, u.u_rface!);
-    this.bind(3, u.u_sh!, u.u_shbox!, u.u_shear!, u.u_cloud);
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    gl.bindVertexArray(null);
-  }
-
   private reliefMap = false;
 
   dispose(): void {
@@ -287,64 +220,5 @@ const LAND_FS = `#version 300 es
 precision highp float;
 void main() {}`;
 
-/**
- * The ground's share of the sun's shadows, on the ground's own fine grid. Four texels of the map
- * round the cell say how much of it is covered; a part covered cell is dithered on the Bayer
- * grid, so a shadow's edge steps in fine cells and is never a blur.
- */
-const sunGroundFs = (relief: boolean): string => `#version 300 es
-${relief ? '#define RELIEF' : ''}
-precision highp float;
-in vec2 v_uv;
-uniform vec2 u_size;
-uniform float u_alpha;
-uniform float u_fine;
-#ifdef RELIEF
-uniform sampler2D u_map;
-#endif
-${RELIEF_GLSL}${TURN_GLSL}${MARCHED_GLSL}
-${SUN_GLSL}
-out vec4 o;
-float bayer(ivec2 p) {
-  int i = (p.y & 3) * 4 + (p.x & 3);
-  int t[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return (float(t[i]) + 0.5) / 16.0;
-}
-void main() {
-  vec2 cell = floor(v_uv * u_size * u_fine);
-  vec2 at = (cell + 0.5) / u_fine;
-  if (isTurned()) {
-    at.y += marchShift(at);
-    at = toWorld(at);
-  } else {
-#ifdef RELIEF
-  // a shadow lies on the ground, so it is found where the ground under this cell is
-  at.y += floor(texelFetch(u_map, ivec2(clamp(floor(at), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
-#endif
-  }
-  float g = groundAt(at);
-  vec2 ts = vec2(textureSize(u_sh, 0));
-  vec2 p = (at + g * u_shear.xy - u_shbox.xy) / u_shbox.zw * ts - 0.5;
-  vec2 i = floor(p);
-  vec2 f = p - i;
-  if (i.x < 0.0 || i.y < 0.0 || i.x > ts.x - 2.0 || i.y > ts.y - 2.0) discard;
-  float lim = g + ${SUN_BIAS.toFixed(1)};
-  ivec2 t = ivec2(i);
-  float a = step(lim, (1.0 - texelFetch(u_sh, t, 0).r) * u_shear.z);
-  float b = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(1, 0), 0).r) * u_shear.z);
-  float c = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(0, 1), 0).r) * u_shear.z);
-  float d = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(1, 1), 0).r) * u_shear.z);
-  float cov = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-  // a passing cloud's shade, soft, over the cast shadows
-  cov = max(cov, cloudShade(vec3(at, g)));
-  if (cov < 0.04${SMOOTH_LIGHT ? '' : ' || cov < bayer(ivec2(cell))'}) discard;
-  // shade is the sky's light without the sun's: a little blue
-  o = vec4(vec3(0.0, 0.01, 0.05) * u_alpha, u_alpha)${SMOOTH_LIGHT ? ' * cov' : ''};
-}`;
-
 /** Every program this file draws with, to start building before any is needed (`prelink`). */
-export const SUN_PROGRAMS: readonly Sources[] = [
-  [LAND_VS, LAND_FS],
-  [GROUND_VS, sunGroundFs(false)],
-  [GROUND_VS, sunGroundFs(true)],
-];
+export const SUN_PROGRAMS: readonly Sources[] = [[LAND_VS, LAND_FS]];

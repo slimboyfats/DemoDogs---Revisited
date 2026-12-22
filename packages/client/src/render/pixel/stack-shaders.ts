@@ -1,21 +1,12 @@
 /**
- * Shaders for the sprite-stack addon to mudders' pixel engine.
- *
- * A slice is one instanced quad. The vertex shader turns it like the canvas renderer does
- * (rotate on the ground, squash by the camera pitch, lift by height) and snaps its anchor to a
- * whole device pixel. It also gives every corner its true depth along the view direction, so the
- * depth buffer sorts slices pixel by pixel. That replaces the canvas renderer's per-frame sort,
- * and a car nosing into a tyre wall is hidden where it is behind it.
- *
- * The fragment shader reads the slice's texel straight from the atlas (texelFetch, no filtering),
- * fades with ordered-dither screen-door transparency, and adds the frame's point lights in hard
- * dithered bands, the way mudders lights its terrain.
+ * The light every pass shares, and the ground. `SHADE_HEAD` and `SHADE_BODY` light one pixel of
+ * anything that stands (voxel-shaders.ts finds which cell of which thing the pixel sees):
+ * the sky and the sun, cast shadow, lamps and beams, the traced light, and how the material
+ * shines. `groundFs` paints and lights the ground.
  */
 
-import { AZS, ELS } from './aux';
 import { CONE_REACH, MAX_CONES, MAX_LIGHTS } from './lighting';
 import { BLOCK_GLSL, BOUNCE_GLSL } from './light-block-glsl';
-import { FAR_DARK, FAR_SHADE } from '../relief-map';
 import { MARCHED_GLSL, RELIEF_GLSL } from './relief-layer';
 import { TURN_GLSL } from '../turn';
 import { SUN_GLSL } from './sun-glsl';
@@ -35,129 +26,8 @@ const MIRROR_STEPS = 6;
 /** How far a building's window looks out over the light map, in steps of 7 art px. */
 const WINDOW_STEPS = 11;
 
-/** Slices higher than this (art px) are left out of wet ground's reflections. */
-const MIRROR_TALL = 14;
-
-export const STACK_VS = `#version 300 es
-layout(location = 0) in vec4 a_pos;   // x, y, z (art px), lift (whole device px)
-layout(location = 1) in float a_rot;
-layout(location = 2) in vec4 a_uv;    // slice texel x, y, width, height
-layout(location = 3) in float a_alpha;
-layout(location = 4) in float a_res;   // texels per art px
-layout(location = 5) in float a_tint;  // 0; 1 + 0xRRGGBB: drawn in that one colour, a shade behind; -1 - bits: a car, and its dark lamps
-layout(location = 6) in vec2 a_tilt;   // the slice lies sloped: height gained per art px east and south
-layout(location = 8) in vec4 a_trim;   // the part of the slice drawn: texel x0, y0, x1, y1 within it
-uniform vec2 u_view;
-uniform vec2 u_origin;   // device px of the world origin on the ground (whole pixels)
-uniform float u_scale;
-uniform float u_ys;
-uniform vec2 u_dir;      // depth along the view: y * dir.x + z * dir.y
-uniform vec2 u_drange;   // nearest depth, 1 / depth range
-uniform float u_mirror;  // 1: the stacks upside down under the ground line (wet ground)
-uniform float u_time;
-uniform vec3 u_grow;     // a race rising out of the ground: focus x, y and how far it has got; z < 0: off${RELIEF_GLSL}${TURN_GLSL}
-out vec2 v_tex;
-out vec3 v_world;
-out vec2 v_scr;
-flat out vec4 v_uv;
-flat out float v_alpha;
-flat out vec2 v_cs;
-flat out float v_tint;
-flat out float v_shade;
-flat out float v_gz;
-flat out vec2 v_tilt;
-// What stands in the shade of higher ground is in it too, the way the ground itself is painted
-// (relief-map.ts): under a cliff to its upper left, and in the dark beyond the far edge of a drop.
-float shadeAt(vec2 p, float g) {
-  if (textureSize(u_relief, 0).x < 2) return 1.0;
-  if (groundAt(p - 5.0) - g > 4.0 || groundAt(p - 12.0) - g > 10.0 || groundAt(p - 20.0) - g > 17.0)
-    return 0.64;
-  float rise = u_dir.x / u_ys;
-  float sunk = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float d = 4.0 + float(i) * 12.0;
-    float dh = groundAt(p + worldWay(vec2(0.0, d))) - g;
-    if (dh < 5.0) continue;
-    sunk = max(sunk, min(1.0, (dh * rise + ${FAR_SHADE.toFixed(1)} - d) / ${FAR_SHADE.toFixed(1)}) * min(1.0, dh / 14.0));
-  }
-  return 1.0 - ${FAR_DARK.toFixed(2)} * sunk;
-}
-void main() {
-  int id = gl_VertexID % 6;
-  vec2 corner = vec2(id == 1 || id == 2 || id == 4 ? 1.0 : 0.0, id == 2 || id == 4 || id == 5 ? 1.0 : 0.0);
-  // (the quad is only the part of the slice that has anything in it)
-  vec2 cut = mix(a_trim.xy, a_trim.zw, corner);
-  vec2 local = (cut - 0.5 * a_uv.zw) / a_res;
-  float c = cos(a_rot), s = sin(a_rot);
-  vec2 r = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
-  // (on screen: where it stands and the way it lies as the view is turned, see turn.ts)
-  vec2 at = toView(a_pos.xy);
-  vec2 rv = viewWay(r);
-  vec2 anchor = floor(u_origin + vec2(at.x * u_scale, at.y * u_scale * u_ys) + 0.5);
-  // whatever it is stands on the ground, however high the ground is there
-  float gz = groundAt(a_pos.xy);
-  v_shade = shadeAt(a_pos.xy, gz);
-  v_gz = gz;
-  anchor.y -= floor(gz * u_scale * u_dir.x + 0.5);
-  float foot = anchor.y;
-  float lift = a_pos.w;
-  float zz = a_pos.z;
-  if (u_grow.z >= 0.0) {
-    // rising slice by slice: the front climbs, later the further from the focus; a slice above
-    // it waits on the ground and comes up as the front reaches it (after danielwh2's slice bloom)
-    float f = u_grow.z - distance(a_pos.xy, u_grow.xy) * 0.14;
-    float k = clamp((f - zz) / 7.0 + 1.0, 0.0, 1.0);
-    k = k * k * (3.0 - 2.0 * k);
-    lift = floor(lift * k + 0.5);
-    zz *= k;
-  }
-  float up = 1.0;
-  if (u_mirror > 0.5) {
-    // the reflection: every slice as far below its foot as it stands above it, and rippled, each
-    // row of the picture a step to one side or the other
-    up = -1.0;
-    anchor += vec2(floor(sin(lift * 0.45 + u_time * 2.6) * 1.5 + 0.5), lift);
-  } else {
-    anchor -= vec2(0.0, lift);
-  }
-  // a slice that lies sloped: each corner as much higher or lower as it is up or down the slope
-  float tz = dot(r, a_tilt);
-  vec2 px = anchor + vec2(rv.x * u_scale, rv.y * u_scale * u_ys - up * tz * u_scale * u_dir.x);
-  if (u_mirror < 0.5) {
-    float rise = lift + tz * u_scale * u_dir.x;
-    px = stood(px + vec2(0.0, rise), rise);
-    px.x = floor(px.x + 0.5);
-  }
-  v_world = vec3(a_pos.xy + r, zz + tz);
-  // (where it is on the screen from the thing's middle, in art px: for the banded highlights)
-  v_scr = vec2(rv.x, rv.y * u_ys - up * (lift / u_scale + tz * u_dir.x));
-  float d = (at.y + rv.y) * u_dir.x + (gz + up * v_world.z) * u_dir.y;
-  // an outline copy sits a shade further off than the thing it outlines, so only its rim shows
-  if (a_tint > 0.5) d -= 5.0;
-  float far = clamp(1.0 - (d - u_drange.x) * u_drange.y, 0.0, 1.0);
-  gl_Position = vec4(px.x / u_view.x * 2.0 - 1.0, 1.0 - px.y / u_view.y * 2.0, far * 2.0 - 1.0, 1.0);
-  // only what stands low is mirrored (cars, drums, the foot of a tree): the rest would land far
-  // down the screen, and every slice mirrored is a slice drawn twice
-  if (u_mirror > 0.5 && (zz > ${MIRROR_TALL.toFixed(1)} || a_tint > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  v_tex = cut;
-  v_uv = a_uv;
-  v_alpha = a_alpha;
-  v_cs = vec2(c, s);
-  v_tint = a_tint;
-  v_tilt = a_tilt;
-}`;
-
 /** Helpers the ground and the stacks share, so the two agree to the cell. */
 export const SKY_GLSL = `
-// The film's shoulder (after the ACES curve's): what is brighter than paint can be is not cut off
-// at white a channel at a time, it rolls off keeping its colour, and only the very brightest
-// burns towards white. Under the knee nothing changes: painted colours stay as painted.
-vec3 shoulder(vec3 x) {
-  float m = max(x.r, max(x.g, x.b));
-  if (m <= 0.78) return x;
-  float to = 0.78 + 0.22 * (1.0 - exp(-(m - 0.78) / 0.3));
-  return min(vec3(1.0), mix(x * (to / m), vec3(to), clamp((m - 1.05) * 0.45, 0.0, 0.7)));
-}
 float bayer(ivec2 p) {
   int i = (p.y & 3) * 4 + (p.x & 3);
   int t[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
@@ -173,6 +43,14 @@ float lround(float x, float n, float b) { return x - 0.5 / n; }`
     : `float lstep(float x, float n, float b) { return floor(x * n + b) / n; }
 vec3 lstep(vec3 x, float n, float b) { return floor(x * n + b) / n; }
 float lround(float x, float n, float b) { return floor(x * n + b - 0.5) / n; }`
+}
+// Many lamps, or much fire, on one place: it gets no brighter than so much, and keeps their colour.
+vec3 topped(vec3 l) { return l / (1.0 + 0.85 * max(l.r, max(l.g, l.b))); }
+// What is only lit is never brighter than white, however much falls on it: what glows on the
+// picture (post.ts) is what burns or shines of itself.
+vec3 held(vec3 c) {
+  float m = max(c.r, max(c.g, c.b));
+  return m > 0.8 ? c * ((0.8 + 0.2 * (1.0 - exp((0.8 - m) / 0.45))) / m) : c;
 }
 float hash(vec2 p) {
   p = fract(p * vec2(0.1031, 0.1030));
@@ -288,7 +166,7 @@ export const SHADE_BODY = `  // snow lies on what faces up with nothing over it,
   vec4 gi = u_mirror > 0.5 ? vec4(0.0, 0.0, 0.0, 1.0) : traced(v_world.xy + n.xy * 4.0 * known);
   float low = 1.0 - clamp(v_world.z / 22.0, 0.0, 1.0);
   float occ = 1.0 - 0.6 * low * (1.0 - lstep(min(1.0, gi.a * 1.1), 8.0, b));
-  vec3 back = lstep(min(vec3(0.9), max(vec3(0.0), gi.rgb * (0.6 + 0.7 * low) - 0.04)), 6.0, b);
+  vec3 back = lstep(0.85 * topped(max(vec3(0.0), gi.rgb * (0.6 + 0.7 * low) - 0.04)), 6.0, b);
   vec3 base = u_amb * occ * (1.0 - 0.1 * sh) + u_sun * q;
   // what is square to the sun catches a bright edge; what faces away takes a little of the
   // sky's blue instead, so shade is cool and never dead
@@ -369,7 +247,7 @@ export const SHADE_BODY = `  // snow lies on what faces up with nothing over it,
       nCol = vec3(1.0, 0.93, 0.74);
     }
   }
-  vec3 k = min(vec3(1.1), l);
+  vec3 k = topped(l);
   vec3 rgb = c.rgb * (base * v_shade + k * 1.1 + back) + k * (30.0 / 255.0) + back * 0.05;
   // what is polished shows what stands round it, as a bulging mirror does: a texel looks out
   // from the middle of its slice, further the nearer the edge it is (and the way its own face
@@ -548,156 +426,12 @@ export const SHADE_BODY = `  // snow lies on what faces up with nothing over it,
   }
   // the gleam is the light's own colour laid over the paint, most on what is pale already
   rgb = rgb + min(vec3(1.4), gleam) * v_shade * (0.45 + 0.55 * max(c.r, max(c.g, c.b)));
+  rgb = mix(held(rgb), rgb, step(0.75, max(gleam.r, gleam.g)) * 0.6);
   // a lamp shows its own colour however dark it is round it
   // (over white by night, so it glows on the picture: post.ts)
   rgb = mix(rgb, (c.rgb * 1.25 + 0.1) * (1.0 + 0.9 * u_glow), lamp * u_glow);
   o = vec4(rgb, 1.0);
 `;
-
-export const STACK_FS = `#version 300 es
-precision highp float;
-precision highp int;
-in vec2 v_tex;
-in vec3 v_world;
-in vec2 v_scr;
-flat in vec4 v_uv;
-flat in float v_alpha;
-flat in vec2 v_cs;
-flat in float v_tint;
-flat in float v_shade;
-flat in float v_gz;
-flat in vec2 v_tilt;
-${SHADE_HEAD}void main() {
-  if (u_mirror > 0.5) {
-    // the reflection in wet ground shows through a screen door, most where water stands: the
-    // cells that are not let through are turned away before anything is read
-    vec2 dev = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
-    vec2 wp = toWorld((dev - u_origin) / vec2(u_scale, u_scale * u_ys));
-    if (bayer(ivec2(floor(gl_FragCoord.xy * 0.5))) >= u_wet * (0.26 + 0.6 * puddle(wp))) discard;
-  }
-  vec4 c;
-  ivec2 t = ivec2(0);
-  bool stack = v_uv.y >= 0.0;
-  if (!stack) {
-    // a loose voxel: flat colour packed as 0xRRGGBB in the texel-x slot
-    int p = int(v_uv.x + 0.5);
-    c = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
-  } else {
-    t = ivec2(v_uv.xy) + ivec2(clamp(floor(v_tex), vec2(0.0), v_uv.zw - 1.0));
-    c = texelFetch(u_atlas, t, 0);
-    if (c.a < 0.5) discard;
-  }
-  if (v_tint > 0.5) {
-    // an outline copy: one flat colour, unlit
-    int p = int(v_tint - 0.5);
-    o = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
-    return;
-  }
-  // the dither and the light bands step on a grid three to the art pixel, as fine as the art
-  ivec2 cell = ivec2(floor(v_world.xy * 3.0)) + ivec2(0, int(floor(v_world.z * 3.0)));
-  float b = bayer(cell);
-  // see-through in screen space, on cells as fine as the art: every slice of a stack leaves the
-  // same holes, so a faded deck or crown shows what is under it instead of filling in its gaps
-  if (v_alpha < 1.0 && bayer(ivec2(floor(gl_FragCoord.xy * 3.0 / u_scale))) >= v_alpha) discard;
-  // which way the texel faces (turned with the thing it is part of), whether sky is over it, and
-  // whether it is a lamp: baked from the stack's shape, read from the atlas's second texture
-  vec3 n = vec3(0.0, 0.0, 1.0);
-  float known = 0.0;
-  float lamp = 0.0;
-  bool sky = false;
-  // which material it is: 0 dull, then painted, metal, and polished (chrome, glass); and whether
-  // it is a pane of glass, or metallic paint (a car's body)
-  int gloss = 0;
-  bool pane = false;
-  bool flake = false;
-  if (stack && u_lit > 0.5) {
-    ivec2 a = ivec2(texelFetch(u_aux, t, 0).rg * 255.0 + 0.5);
-    if (a.x > 0) {
-      int v = a.x - 1;
-      float nz = float(v % ${ELS}) / ${(ELS - 1).toFixed(1)};
-      float az = float(v / ${ELS}) * ${((Math.PI * 2) / AZS).toFixed(6)};
-      float h = sqrt(max(0.0, 1.0 - nz * nz));
-      vec2 l = vec2(cos(az), sin(az)) * h;
-      n = vec3(l.x * v_cs.x - l.y * v_cs.y, l.x * v_cs.y + l.y * v_cs.x, nz);
-      known = 1.0;
-    }
-    lamp = float(a.y & 7) / 7.0;
-    gloss = (a.y >> 3) & 3;
-    pane = (a.y & 32) != 0;
-    flake = (a.y & 64) != 0;
-    if (lamp > 0.0 && v_tint < -1.5) {
-      // a car's lamp that is smashed or blinking: which corner of the slice it is at says which
-      vec2 at = (floor(v_tex) + 0.5) / v_uv.zw - 0.5;
-      if (abs(at.x) > 0.2) {
-        int bit = (at.x > 0.0 ? 1 : 4) * (at.y > 0.0 ? 2 : 1);
-        if (((int(-v_tint - 0.5)) & bit) != 0) {
-          lamp = 0.0;
-          gloss = 0;
-          pane = false;
-          c.rgb *= 0.3;
-        }
-      }
-    }
-    sky = (a.y & 128) != 0;
-  }
-  // a slice that lies sloped (a ramp's face, a car on a hill) faces the way the slope does
-  if (u_lit > 0.5 && dot(v_tilt, v_tilt) > 0.0004) {
-    n = normalize(n + vec3(-v_tilt * max(n.z, 0.0), 0.0));
-    known = 1.0;
-  }
-  if (u_mirror > 0.5) {
-    // dim and a little blue; a lamp still shows its own colour
-    vec3 r = c.rgb * (u_amb + u_sun * 0.5) * vec3(0.74, 0.8, 0.9);
-    o = vec4(mix(r, min(vec3(1.0), c.rgb * 1.2), lamp * u_glow), 1.0);
-    return;
-  }
-${SHADE_BODY}}`;
-
-/**
- * The sun's shadow map (sun-shadow.ts): the same instances as the frame's, each slice laid on
- * the ground where the sun would throw it from its height, the height kept as depth.
- */
-export const CAST_VS = `#version 300 es
-layout(location = 0) in vec4 a_pos;
-layout(location = 1) in float a_rot;
-layout(location = 2) in vec4 a_uv;
-layout(location = 3) in float a_alpha;
-layout(location = 4) in float a_res;
-layout(location = 5) in float a_tint;
-layout(location = 6) in vec2 a_tilt;
-layout(location = 8) in vec4 a_trim;
-uniform vec4 u_shbox;
-uniform vec3 u_shear;${RELIEF_GLSL}
-out vec2 v_tex;
-flat out vec4 v_uv;
-void main() {
-  int id = gl_VertexID % 6;
-  vec2 corner = vec2(id == 1 || id == 2 || id == 4 ? 1.0 : 0.0, id == 2 || id == 4 || id == 5 ? 1.0 : 0.0);
-  // (the quad is only the part of the slice that has anything in it)
-  vec2 cut = mix(a_trim.xy, a_trim.zw, corner);
-  vec2 local = (cut - 0.5 * a_uv.zw) / a_res;
-  float c = cos(a_rot), s = sin(a_rot);
-  vec2 r = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
-  float high = max(0.0, groundAt(a_pos.xy) + a_pos.z + dot(r, a_tilt));
-  vec2 g = (a_pos.xy + r + high * u_shear.xy - u_shbox.xy) / u_shbox.zw;
-  gl_Position = vec4(g * 2.0 - 1.0, 1.0 - 2.0 * min(1.0, high / u_shear.z), 1.0);
-  // an outline copy throws nothing, nor does what has all but faded away
-  if (a_tint > 0.5 || a_alpha < 0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  v_tex = cut;
-  v_uv = a_uv;
-}`;
-
-export const CAST_FS = `#version 300 es
-precision highp float;
-in vec2 v_tex;
-flat in vec4 v_uv;
-uniform highp sampler2D u_atlas;
-void main() {
-  if (v_uv.y >= 0.0) {
-    ivec2 t = ivec2(v_uv.xy) + ivec2(clamp(floor(v_tex), vec2(0.0), v_uv.zw - 1.0));
-    if (texelFetch(u_atlas, t, 0).a < 0.5) discard;
-  }
-}`;
 
 /**
  * The ground: one textured quad over the world rectangle, squashed by the pitch. In a turned
@@ -778,7 +512,13 @@ void main() {
 #ifdef RELIEF
   vec4 rl;
   float shift;
-  if (turn) {
+  // (a jump piece's faces have looks of their own, which only the baked map knows)
+  bool walked = turn;
+  if (!turn) {
+    rl = texelFetch(u_map, ivec2(clamp(floor(pq), vec2(0.0), u_size - 1.0)), 0);
+    walked = u_march.x > 0.0 && !(rl.b > 0.75 && rl.a > 0.1 && rl.a < 0.85);
+  }
+  if (walked) {
     // (the ray through the cell walked down to the ground, once a frame: see march-map.ts)
     shift = marchShift(pq);
     vy = pq.y + shift;
@@ -786,7 +526,6 @@ void main() {
     rl = marchLook(pq);
   } else {
   // raised ground: this cell of the picture shows ground that lies some rows further south
-  rl = texelFetch(u_map, ivec2(clamp(floor((cell + 0.5) / u_fine), vec2(0.0), u_size - 1.0)), 0);
   shift = floor(rl.r * 255.0 + 0.5);
   p.y += shift;
   vy = pq.y + shift;
@@ -870,7 +609,8 @@ void main() {
   float mx = max(c.r, max(c.g, c.b));
   float sat = mx - min(c.r, min(c.g, c.b));
   float grass = step(0.03, c.g - max(c.r, c.b) * 0.97) * step(0.06, sat);
-  float tar = (1.0 - grass) * (1.0 - step(0.075, sat));
+  // (tarmac leans to blue in this light: a blue grey is still tarmac)
+  float tar = (1.0 - grass) * (1.0 - step(0.075 + 0.08 * step(c.r, c.b), sat));
   float dirt = 1.0 - grass - tar;
 #if defined(PAINT) && defined(BRIGHT) && TERRAIN == 0
 #ifdef RELIEF
@@ -1040,7 +780,7 @@ void main() {
       * lightOpen(wp, 0.0, u_cone[n].xy + vec2(0.0, coneLift(u_coneh[n].w)), 5.0, 4.0 + coneLift(u_coneh[n].w), b);
   }
   // (too much light keeps its colour as it tops out: no ring of odd hues round a bright pool)
-  vec3 q = l * min(1.0, 1.1 / max(max(l.r, l.g), max(l.b, 0.001)));
+  vec3 q = topped(l);
   // (and what stands in the sun beside it throws some of its own colour back on it, in steps)
   vec3 back;
   float occ = 1.0;
@@ -1049,7 +789,7 @@ void main() {
     // where things stand close (the foot of a wall, a gap between two buildings)
     vec4 gi = traced(wp);
     // (a little is let go first, so open ground far from anything is clean, not stippled)
-    back = lstep(min(vec3(0.9), max(vec3(0.0), gi.rgb * 2.0 - 0.05)), 6.0, b);
+    back = lstep(0.72 * topped(max(vec3(0.0), gi.rgb * 2.0 - 0.05)), 6.0, b);
     // (none of it on the ground a thing stands on, or hangs over in a jump: that ground is in
     // the thing's own texel of the field, which holds the light the thing itself gives off)
     if (u_lmk > 0.0 && textureLod(u_lc, (wp - u_lmbox.xy) / u_lmbox.zw, 0.0).a * 255.0 > 3.0) back = vec3(0.0);
@@ -1072,7 +812,10 @@ void main() {
   c = c * ((u_amb - u_gsun * sh) * occ + q * 1.1 + back) + q * (30.0 / 255.0) + back * 0.06;
 #ifdef PAINT
   // (what glows of itself is as bright by night and in the shade: lava)
+  c = held(c);
   if (g_glow > 0.0) c = mix(c, g_glowc * 1.25, g_glow);
+#else
+  c = held(c);
 #endif
   o = vec4(c, 1.0);
 }`;

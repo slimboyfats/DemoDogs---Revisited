@@ -1,4 +1,4 @@
-import { bindTurn, TURN_GLSL } from '../turn';
+import { bindTurn, TURN_GLSL, turned } from '../turn';
 import { compile, type Sources, texture, uniforms } from './gl';
 import { MARCH_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 
@@ -17,11 +17,39 @@ const FS = `#version 300 es
 precision highp float;
 ${RELIEF_GLSL}${TURN_GLSL}${MARCH_GLSL}
 uniform vec3 u_mbox;
+uniform sampler2D u_map;   // the map baked for the view from the south (relief-map.ts)
+uniform float u_baked;     // 1: that is the view, so what the map says is where to look
 out vec4 o;
+vec4 baked(vec2 q) {
+  return texelFetch(u_map, ivec2(clamp(floor(q), vec2(0.0), vec2(textureSize(u_map, 0)) - 1.0)), 0);
+}
 void main() {
   vec2 q = (floor(gl_FragCoord.xy) + u_mbox.xy + 0.5) / u_mbox.z;
-  float s = marchShift(q);
-  vec4 rl = reliefLook(toWorld(vec2(q.x, q.y + s)), s / u_march.y);
+  float s;
+  vec4 rl;
+  if (u_baked > 0.5) {
+    // the map is an art px a texel: where the ground goes on as it is all round, it is right;
+    // where it breaks off, the edge is found to the cell between the heights round it
+    rl = baked(q);
+    s = rl.r * 255.0;
+    float lo = s, hi = s;
+    bool face = rl.b > 0.5;
+    bool mixed = false;
+    for (int i = 0; i < 4; i++) {
+      vec4 n = baked(q + (i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)));
+      float r = n.r * 255.0;
+      lo = min(lo, r);
+      hi = max(hi, r);
+      mixed = mixed || (n.b > 0.5) != face;
+    }
+    if (mixed || hi - lo > 1.5) {
+      s = marchFrom(q, min(u_march.x, hi + 1.5), max(0.0, lo - 1.5), 5);
+      rl = reliefLook(vec2(q.x, q.y + s), s / u_march.y);
+    } else if (!face && rl.a > 0.0) s = max(0.0, s + (rl.a * 255.0 - 128.0) / 127.0);
+  } else {
+    s = marchShift(q);
+    rl = reliefLook(toWorld(vec2(q.x, q.y + s)), s / u_march.y);
+  }
   float v = floor(clamp(s / u_march.x, 0.0, 1.0) * 65535.0 + 0.5);
   float hi = floor(v / 256.0);
   o = vec4(hi / 255.0, rl.g, rl.b > 0.5 ? (rl.a > 0.5 ? 1.0 : 0.5) : 0.0, (v - hi * 256.0) / 255.0);
@@ -52,7 +80,7 @@ export interface MarchView {
 export class MarchMap {
   private prog: WebGLProgram | null = null;
   private u!: Record<
-    'u_relief' | 'u_rgrid' | 'u_rface' | 'u_march' | 'u_mbox',
+    'u_relief' | 'u_rgrid' | 'u_rface' | 'u_march' | 'u_mbox' | 'u_map' | 'u_baked',
     WebGLUniformLocation | null
   >;
   private readonly tex: WebGLTexture;
@@ -93,7 +121,15 @@ export class MarchMap {
     }
     if (!this.prog) {
       this.prog = compile(gl, VS, FS);
-      this.u = uniforms(gl, this.prog, ['u_relief', 'u_rgrid', 'u_rface', 'u_march', 'u_mbox']);
+      this.u = uniforms(gl, this.prog, [
+        'u_relief',
+        'u_rgrid',
+        'u_rface',
+        'u_march',
+        'u_mbox',
+        'u_map',
+        'u_baked',
+      ]);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, w, h);
@@ -105,6 +141,11 @@ export class MarchMap {
     const rise = v.zk / v.scale / v.ys;
     gl.uniform2f(this.u.u_march, R.top * rise, rise);
     gl.uniform3f(this.u.u_mbox, x0, y0, cells);
+    gl.uniform1f(this.u.u_baked, turned() ? 0 : 1);
+    gl.uniform1i(this.u.u_map, 2);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, R.map);
+    gl.activeTexture(gl.TEXTURE0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     MARCHED.map = this;

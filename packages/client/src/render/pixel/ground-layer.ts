@@ -10,7 +10,7 @@ import type { SunShadow } from './sun-shadow';
 import type { TracedLight } from './traced-light';
 import type { Lights } from './lighting';
 import { depthRange, type StackView } from './voxel-batch';
-import { bindTurn, TURN, turned } from '../turn';
+import { bindTurn, TURN } from '../turn';
 
 /** The sources of the program a ground is painted with (raised: through a picture-to-ground map). */
 export function groundSources(ground: Ground, raised: boolean): Sources {
@@ -257,6 +257,8 @@ export class GroundLayer {
     /** The frame's traced light (needs `block`), and whether to show the field itself. */
     traced?: TracedLight | null,
     show = false,
+    /** The frame's raised ground has been walked down to (march-map.ts). */
+    walked = false,
   ): void {
     const gl = this.gl;
     const u = this.u;
@@ -367,12 +369,12 @@ export class GroundLayer {
       const [lo, hi] = depthRange(v);
       gl.uniform4f(u.u_depth, dir0, v.ys, lo, 1 / (hi - lo));
       gl.uniform1f(u.u_hk, v.ys / dir0);
-      // (a turned view finds its raised ground by walking down to it: the heights are read)
+      // (raised ground is found by walking down to it, done already for the whole picture: march-map.ts)
       const R = this.relief!;
       R.bind(3, u.u_relief, u.u_rgrid, u.u_rface);
       const rise = dir0 / v.ys;
-      gl.uniform2f(u.u_march, turned() ? R.top * rise : 0, rise);
-      marchedOn(this.prog, 15);
+      gl.uniform2f(u.u_march, walked ? R.top * rise : 0, rise);
+      if (walked) marchedOn(this.prog, 15);
     }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
