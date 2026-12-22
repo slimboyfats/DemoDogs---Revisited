@@ -7,261 +7,29 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
     <title>DemoDogs V3</title>
-    <style>
-      :root {
-        --navy: #14264f;
-        --yellow: #ffd21f;
-        --edge: max(16px, env(safe-area-inset-right));
-      }
-      * {
-        box-sizing: border-box;
-        -webkit-tap-highlight-color: transparent;
-      }
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        background: var(--navy);
-        overflow: hidden;
-        overscroll-behavior: none;
-        user-select: none;
-        -webkit-user-select: none;
-        color: #fff;
-        font:
-          700 14px/1.35 system-ui,
-          sans-serif;
-      }
-      [hidden] {
-        display: none !important;
-      }
-      #view,
-      #pad {
-        position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        display: block;
-        touch-action: none;
-      }
-      #loading {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-content: center;
-        justify-items: center;
-        gap: 14px;
-        background: var(--navy);
-        z-index: 9;
-      }
-      #loading i {
-        width: min(60vw, 320px);
-        height: 14px;
-        background: linear-gradient(var(--yellow) 0 0) no-repeat 0 0 / calc(var(--done, 0) * 100%)
-          100% #0b1734;
-      }
-
-      /* what the thumbs hold: slabs with a thick foot */
-      .slab {
-        position: fixed;
-        display: grid;
-        place-content: center;
-        justify-items: center;
-        background: linear-gradient(
-          0deg,
-          var(--fill, #fff) calc(var(--full, 1) * 100%),
-          #ffffff8c 0
-        );
-        color: var(--navy);
-        border: 0;
-        border-radius: 12px;
-        box-shadow: 0 6px 0 var(--foot, #aab4cc);
-        font: italic 900 15px/1 system-ui;
-        opacity: 0.86;
-        pointer-events: none;
-      }
-      .slab svg {
-        width: 34px;
-        height: 34px;
-        fill: currentColor;
-      }
-      .slab.held {
-        transform: translateY(5px);
-        box-shadow: 0 1px 0 var(--foot, #aab4cc);
-        opacity: 1;
-      }
-      .slab.gone {
-        opacity: 0.35;
-      }
-      #fire {
-        --fill: var(--yellow);
-        --foot: #b98900;
-        right: calc(var(--edge) + 2px);
-        bottom: 26px;
-        width: 104px;
-        height: 104px;
-        font-size: 19px;
-      }
-      #fire svg {
-        width: 46px;
-        height: 46px;
-      }
-      #big {
-        --fill: #ff6b4a;
-        --foot: #a92f16;
-        right: calc(var(--edge) + 2px);
-        bottom: 146px;
-        width: 104px;
-        height: 72px;
-      }
-      #boost {
-        --fill: #57c8ff;
-        --foot: #1b7bb0;
-        right: calc(var(--edge) + 118px);
-        bottom: 26px;
-        width: 82px;
-        height: 82px;
-      }
-      #brake {
-        right: calc(var(--edge) + 118px);
-        bottom: 124px;
-        width: 82px;
-        height: 64px;
-      }
-      #stick {
-        position: fixed;
-        left: -56px;
-        top: -56px;
-        width: 112px;
-        height: 112px;
-        border: 5px solid #ffffff8c;
-        border-radius: 26px;
-        pointer-events: none;
-      }
-      #stick i {
-        position: absolute;
-        left: 25px;
-        top: 25px;
-        width: 52px;
-        height: 52px;
-        border-radius: 14px;
-        background: #fff;
-        box-shadow: 0 5px 0 #aab4cc;
-      }
-      #count {
-        position: fixed;
-        left: max(14px, env(safe-area-inset-left));
-        top: 12px;
-        padding: 6px 14px 6px 12px;
-        border-radius: 10px;
-        background: #14264fd9;
-        font: italic 900 20px/1 system-ui;
-      }
-      #count small {
-        font-size: 13px;
-        color: #bccdf5;
-      }
-      #gear {
-        position: fixed;
-        right: var(--edge);
-        top: 12px;
-        width: 48px;
-        height: 44px;
-        opacity: 0.9;
-        pointer-events: auto;
-      }
-      #gear svg {
-        width: 24px;
-        height: 24px;
-      }
-      #settings {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-content: center;
-        background: #0b173499;
-      }
-      #settings > div {
-        display: grid;
-        gap: 14px;
-        width: min(420px, 92vw);
-        padding: 18px;
-        border-radius: 16px;
-        background: var(--navy);
-      }
-      #settings label {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      #settings label {
-        white-space: nowrap;
-      }
-      #settings input {
-        flex: 1;
-        accent-color: var(--yellow);
-        height: 28px;
-      }
-      .row {
-        display: flex;
-        gap: 10px;
-      }
-      .row button {
-        position: static;
-        flex: 1;
-        height: 50px;
-        opacity: 1;
-        pointer-events: auto;
-      }
-      .row .go {
-        --fill: var(--yellow);
-        --foot: #b98900;
-      }
-      #speed {
-        position: fixed;
-        left: 50%;
-        top: 12px;
-        transform: translateX(-50%);
-        padding: 8px 14px;
-        border-radius: 10px;
-        background: #14264fe6;
-      }
-      #speed p {
-        margin: 0;
-        white-space: nowrap;
-      }
-      @media (max-height: 340px) {
-        #fire {
-          width: 88px;
-          height: 88px;
-          bottom: 18px;
-        }
-        #big {
-          width: 88px;
-          height: 58px;
-          bottom: 120px;
-        }
-        #boost,
-        #brake {
-          right: calc(var(--edge) + 100px);
-          width: 72px;
-        }
-        #boost {
-          height: 72px;
-          bottom: 18px;
-        }
-        #brake {
-          height: 54px;
-          bottom: 104px;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="/src/ui/page.css" />
   </head>
   <body>
     <canvas id="view"></canvas>
+
     <div id="hud" hidden>
-      <div id="count"><span id="score">0</span> <small>WRECKS</small></div>
+      <div id="stand">
+        <div id="place"><b>8</b><i>/8</i></div>
+        <div id="lap"><span>LAP</span> <b>1/3</b></div>
+      </div>
+      <canvas id="map"></canvas>
+      <div id="wrong" hidden>WRONG WAY</div>
+      <div id="shout"></div>
+      <div id="tells"></div>
+
+      <div class="slab" id="mine" hidden>
+        <svg viewBox="0 0 24 24">
+          <path d="M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z" /></svg
+        ><span class="pips"></span>
+      </div>
       <div class="slab" id="big">
-        <svg viewBox="0 0 24 24"><path d="M3 9h11l7 3-7 3H3l-2 3V6z" /></svg>ROCKET
+        <svg viewBox="0 0 24 24"><path d="M3 9h11l7 3-7 3H3l-2 3V6z" /></svg
+        ><span class="pips"></span>
       </div>
       <div class="slab" id="fire">
         <svg viewBox="0 0 24 24">
@@ -269,33 +37,61 @@
         >FIRE
       </div>
       <div class="slab" id="boost">
-        <svg viewBox="0 0 24 24"><path d="M13 1 4 14h6l-1 9 10-14h-6z" /></svg>BOOST
+        <svg viewBox="0 0 24 24"><path d="M13 1 4 14h6l-1 9 10-14h-6z" /></svg><span>BOOST</span>
       </div>
       <div class="slab" id="brake">BRAKE</div>
       <div id="stick" hidden><i></i></div>
       <div id="pad"></div>
-      <button class="slab" id="gear" aria-label="Settings">
-        <svg viewBox="0 0 24 24">
-          <path d="M3 4h18v3H3zM3 10.5h18v3H3zM3 17h18v3H3z" />
-        </svg>
-      </button>
     </div>
+
+    <div id="picker" hidden>
+      <button class="slab step" data-by="-1" aria-label="The one before">
+        <svg viewBox="0 0 24 24"><path d="M16 3v18L5 12z" /></svg>
+      </button>
+      <button class="slab step" data-by="1" aria-label="The next one">
+        <svg viewBox="0 0 24 24"><path d="M8 3v18l11-9z" /></svg>
+      </button>
+      <div id="dots"></div>
+      <div id="card">
+        <div>
+          <h1></h1>
+          <p id="says"></p>
+        </div>
+        <div id="gauges"></div>
+        <div id="laps" class="row"></div>
+        <button class="slab go" id="race">RACE</button>
+      </div>
+    </div>
+
+    <div id="board" hidden>
+      <ol></ol>
+      <div>
+        <h1></h1>
+        <p></p>
+        <button class="slab go" id="again">RACE AGAIN</button>
+        <button class="slab" id="other">PICK ANOTHER</button>
+      </div>
+    </div>
+
+    <button class="slab" id="gear" aria-label="Settings" hidden>
+      <svg viewBox="0 0 24 24"><path d="M3 4h18v3H3zM3 10.5h18v3H3zM3 17h18v3H3z" /></svg>
+    </button>
     <div id="speed" hidden></div>
     <div id="settings" hidden>
       <div>
-        <div class="row">
-          <button class="slab" data-ride="car">CAR</button>
-          <button class="slab" data-ride="tank">TANK</button>
-          <button class="slab" data-ride="mech">MECH</button>
-        </div>
-        <label>SHARPNESS <input id="sharp" type="range" min="40" max="100" value="100" /></label>
-        <label>CAMERA <input id="zoom" type="range" min="75" max="150" value="100" /></label>
+        <label>SOUND <input id="loud" type="range" min="0" max="100" /></label>
+        <label>RIVALS <input id="rivals" type="range" min="80" max="115" /><b></b></label>
+        <label>CAMERA <input id="zoom" type="range" min="75" max="150" /></label>
+        <label>SHARPNESS <input id="sharp" type="range" min="40" max="100" /></label>
         <div class="row">
           <button class="slab" id="tow">BACK TO ROAD</button>
-          <button class="slab" id="test">SPEED TEST</button>
+          <button class="slab" id="over">START OVER</button>
+          <button class="slab" id="quit">PICK ANOTHER</button>
         </div>
-        <div class="row"><button class="slab go" id="on">DRIVE ON</button></div>
-        <div><span id="rate">0</span> frames a second</div>
+        <div class="row">
+          <button class="slab" id="test">SPEED TEST <small id="rate"></small></button>
+          <button class="slab go" id="on">DRIVE ON</button>
+        </div>
       </div>
     </div>
     <div id="loading">Building the forest<i></i></div>

@@ -1,3 +1,4 @@
+import { ORDER } from './facing';
 import type { Volume } from './volume';
 
 /**
@@ -11,7 +12,8 @@ import type { Volume } from './volume';
  * what its four edges are (2 bits each: 0 goes on flat, 1 an outer edge, 2 an inner corner).
  */
 export interface Mesh {
-  /** Four numbers a rectangle. The third counts faces from the mesh's own first. */
+  /** Four numbers a rectangle, side by side (`ORDER`). The third counts faces from the mesh's own
+   * first. */
   readonly quads: Uint32Array;
   readonly quadCount: number;
   /** Four bytes a face. */
@@ -135,8 +137,9 @@ export function meshVolume(
   const from = [pad, pad, low] as const;
   const to = [vol.sx - pad, vol.sy - pad, top] as const;
   const corner = [0, 0, 0];
-  DIRS.forEach(({ axis, sign, u, v }, dir) => {
-    if (!floor && dir === 5) return;
+  for (const dir of ORDER) {
+    if (!floor && dir === 5) continue;
+    const { axis, sign, u, v } = DIRS[dir];
     const nu = to[u];
     const nv = to[v];
     const [zn, zu, zv] = [size[axis], size[u], size[v]];
@@ -239,7 +242,7 @@ export function meshVolume(
             }
         }
     }
-  });
+  }
   return {
     quads: quads.done,
     quadCount: quads.n / 4,

@@ -1,7 +1,8 @@
 import { M } from '../engine/materials';
-import { apply, chain, rotation, translation, type Mat4 } from '../engine/math';
-import type { Area, Handle, Renderer } from '../engine/renderer';
-import type { Volume } from '../engine/volume';
+import { apply, chain, mul, rotation, translation, type Mat4 } from '../engine/math';
+import { meshVolume } from '../engine/mesher';
+import { PASS, type Area, type Handle, type Renderer } from '../engine/renderer';
+import { Volume } from '../engine/volume';
 import { cloud, dice } from '../models/kit';
 import { bush, pine, rock, ruin, tree, tuft } from '../models/nature';
 import {
@@ -20,6 +21,7 @@ import {
   STAND,
   tyres,
 } from '../models/trackside';
+import { LAMPS, tower } from '../models/pickups';
 import type { Pool } from '../work/pool';
 import type { Bend, Course, Place } from './course';
 import { Land } from './land';
@@ -89,6 +91,12 @@ class Grid<T extends { readonly x: number; readonly y: number }> {
     else this.cells.set(k, [t]);
   }
 
+  /** Empty it, `f` being told of each thing that was in it. */
+  clear(f?: (t: T) => void): void {
+    if (f) for (const l of this.cells.values()) l.forEach(f);
+    this.cells.clear();
+  }
+
   remove(t: T): void {
     const l = this.cells.get(Grid.key(t.x, t.y));
     const i = l?.indexOf(t) ?? -1;
@@ -100,8 +108,12 @@ class Grid<T extends { readonly x: number; readonly y: number }> {
     for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++)
       for (let b = Math.floor(y0 / CELL); b <= Math.floor(y1 / CELL); b++) {
         const l = this.cells.get((a + 512) * 1024 + b + 512);
-        // from the back, so that one may be taken out on the way
-        if (l) for (let i = l.length - 1; i >= 0; i--) f(l[i]!);
+        // from the back, so that some may be taken out on the way
+        if (l)
+          for (let i = l.length - 1; i >= 0; i--) {
+            const t = l[i];
+            if (t) f(t);
+          }
       }
   }
 }
@@ -129,6 +141,12 @@ export class Forest {
   private readonly flags = new Grid<Flag>();
   private readonly made = new Map<string, Model>();
   private readonly scratch: Mat4 = new Float32Array(16);
+  /** Everything as it was laid out, to put it back for the next race. */
+  private readonly laid: { model: Model; m: Mat4; small: boolean }[] = [];
+  private readonly crowd: Fan[] = [];
+  private readonly poles: Flag[] = [];
+  private towers: Solid[] = [];
+  private readonly lit: { readonly red: Handle; readonly green: Handle };
   private now = 0;
 
   constructor(
@@ -136,10 +154,69 @@ export class Forest {
     pool: Pool,
   ) {
     this.land = new Land(forestGround(this.course), r, pool);
+    const lamp = (m: number): Handle => {
+      const v = new Volume(LAMPS.size, 2, LAMPS.size);
+      v.shape((x, _, z) => (Math.min(x, 8 - x) + Math.min(z, 8 - z) < 1.6 ? 0 : m));
+      return r.upload(meshVolume(v), PASS.picture);
+    };
+    this.lit = { red: lamp(M.tail), green: lamp(M.go) };
+    this.start();
     this.kerbs();
     this.walls();
     this.stands();
     this.wood();
+  }
+
+  /** Stand a thing in the world, and note where, for when it is all put back. */
+  private lay(model: Model, m: Mat4, small = false): Solid {
+    this.laid.push({ model, m, small });
+    const s = new Solid(model, m);
+    (small ? this.details : this.things).add(s);
+    return s;
+  }
+
+  /** Everything back where it was and whole, every hole filled. */
+  restore(): void {
+    this.things.clear((s) => {
+      s.free(this.r);
+    });
+    for (const g of [this.details, this.fans, this.flags]) g.clear();
+    this.towers = [];
+    for (const { model, m, small } of this.laid) {
+      const s = new Solid(model, m);
+      (small ? this.details : this.things).add(s);
+      if (model.name === 'tower') this.towers.push(s);
+    }
+    for (const f of this.crowd) {
+      delete f.fled;
+      this.fans.add(f);
+    }
+    for (const f of this.poles) this.flags.add(f);
+    this.land.heal();
+  }
+
+  /** Two towers with lamps, one each side of the line. */
+  private start(): void {
+    for (const d of [-1, 1]) {
+      const p = this.course.stand(6, d * (HALF + 31));
+      this.towers.push(this.put('tower', tower, p.x, p.y, p.a));
+    }
+  }
+
+  /** Light so many of the towers' lamps. */
+  lamps(n: number, go: boolean): void {
+    if (!n) return;
+    for (const t of this.towers) {
+      // one that was shot to pieces lights nothing
+      if (t.gone || t.left < t.model.count * 0.7) continue;
+      for (let i = 0; i < (go ? 3 : n); i++)
+        this.r.draw(
+          go ? this.lit.green : this.lit.red,
+          mul(t.m, translation(LAMPS.x, LAMPS.y, LAMPS.z[i]!)),
+          0,
+          0.6,
+        );
+    }
   }
 
   height(x: number, y: number): number {
@@ -265,12 +342,12 @@ export class Forest {
   }
 
   /** Stand a thing on the ground with its middle at a place. */
-  private put(name: string, make: () => Volume, x: number, y: number, a = 0, sink = 0): void {
+  private put(name: string, make: () => Volume, x: number, y: number, a = 0, sink = 0): Solid {
     const model = this.model(name, make);
     const [mx, my] = model.h.middle;
     const z = this.height(x, y) - sink;
     const m = chain(translation(x, y, z), rotation(2, a), translation(-mx, -my, 0));
-    (name.startsWith('tuft') ? this.details : this.things).add(new Solid(model, m));
+    return this.lay(model, m, name.startsWith('tuft'));
   }
 
   private kerbs(): void {
@@ -284,14 +361,12 @@ export class Forest {
           // stones follow one another at their own length along the kerb's own curve
           const long = (KERB.long - 0.6) / Math.max(0.2, 1 - course.bend(s) * side * (HALF + 9));
           const p = course.stand(s + long / 2, side * (HALF - 4));
-          this.things.add(
-            new Solid(
-              model,
-              chain(
-                translation(p.x, p.y, 0),
-                rotation(2, side > 0 ? p.a : p.a + Math.PI),
-                translation(-KERB.long / 2, 0, 0),
-              ),
+          this.lay(
+            model,
+            chain(
+              translation(p.x, p.y, 0),
+              rotation(2, side > 0 ? p.a : p.a + Math.PI),
+              translation(-KERB.long / 2, 0, 0),
             ),
           );
           s += long;
@@ -445,7 +520,9 @@ export class Forest {
     });
     const add = (n: number, x: number, y: number, z: number, a: number, own: number): void => {
       const [down, up] = looks[Math.floor(n * looks.length)]!;
-      this.fans.add({ down, up, x, y, z, a, own });
+      const f = { down, up, x, y, z, a, own };
+      this.crowd.push(f);
+      this.fans.add(f);
     };
     for (const [k, { s, side }] of this.seats.entries()) {
       const p = this.course.stand(s, side * (HALF + 74));
@@ -458,7 +535,7 @@ export class Forest {
         rotation(2, a),
         translation(-STAND.long / 2, -STAND.deep / 2, 0),
       );
-      this.things.add(new Solid(model, m));
+      this.lay(model, m);
       for (let row = 0; row < STAND.rows; row++)
         for (let i = 0; i < 20; i++) {
           const n = dice(i + k * 40, row, 11);
@@ -496,7 +573,9 @@ export class Forest {
       { length: 6 },
       (_, i) => this.model(`flag${a}-${i}`, () => flag(a!, b!, i, 6)).h,
     );
-    this.flags.add({ frames, x, y, z, own: dice(seed, 4) });
+    const f = { frames, x, y, z, own: dice(seed, 4) };
+    this.poles.push(f);
+    this.flags.add(f);
   }
 
   /** The wood: trees in groups, bushes at their feet, rocks, flowers everywhere there is room. */

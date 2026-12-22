@@ -42,6 +42,7 @@ const LIST = {
   glassHi: { color: '#7fb2c9', rough: 0.08, metal: 0.25, grain: 0.05, tough: 0.8 },
   lamp: { color: '#fff3c4', rough: 0.3, glow: 0.35, grain: 0.02 },
   tail: { color: '#ff2a1e', rough: 0.3, glow: 0.25, grain: 0.06 },
+  go: { color: '#2dff5a', rough: 0.3, glow: 0.4, grain: 0.05 },
   tongue: { color: '#e2767a', rough: 0.6, grain: 0.05 },
   amber: { color: '#ffa51e', rough: 0.3, glow: 0.7, grain: 0.05 },
   leather: { color: '#5b3a26', rough: 0.9, grain: 0.15 },

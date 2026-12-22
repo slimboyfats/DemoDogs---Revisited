@@ -3,6 +3,7 @@ import type { Pose } from '../models/place';
 import { stride } from '../models/stride';
 import { turn } from '../world/course';
 import { Rig, type RigPart, type Stock } from './rig';
+import type { Make } from './garage';
 import type { GunSpec, Spec } from './specs';
 
 /** What a driver asks for. */
@@ -16,6 +17,7 @@ export interface Controls {
   boost: boolean;
   fire: boolean;
   big: boolean;
+  mine: boolean;
 }
 
 export const idle = (): Controls => ({
@@ -26,12 +28,15 @@ export const idle = (): Controls => ({
   boost: false,
   fire: false,
   big: false,
+  mine: false,
 });
 
 /** What pulls things down: more than on earth, or blocks this small would seem to float. */
 export const FALL = 300;
 /** Seconds of boost in a full tank, and how long it takes to fill. */
 const TANK = { lasts: 2.4, fills: 7 } as const;
+/** What a mech's jump takes out of the tank, and how fast it goes up. */
+const JUMP = { takes: 0.34, up: 190, on: 55 } as const;
 /** How far a mech gets with a step of each foot. */
 const STRIDE = 96;
 
@@ -73,16 +78,27 @@ export class Vehicle {
   dip = 0.05;
   boost = 1;
   boosting = false;
+  /** Seconds it still flies along by itself, after a crate of boost. */
+  surge = 0;
   braking = false;
+  /** How far down the foot is, 0 to 1. */
+  gas = 0;
   cool = 0;
   reload = 0;
+  /** How much better than its make it goes now: rivals far behind find a little more. */
+  help = 1;
+  /** What it has with it, and when it may lay the next mine. */
+  rockets: number;
+  mines = 0;
+  lay = 0;
   mouth = 0;
   /** What its frame has taken: at 1 it breaks up. */
   strain = 0;
   /** Seconds since it blew up; below 0 while it runs. */
   dead = -1;
-  /** Seconds since it was put on the road. */
+  /** Seconds since it was put on the road, and seconds nothing hurts it yet. */
   age = 0;
+  safe = 0;
   private steer = 0;
   /** How high the ground is under each foot, less its grain, and how hard it has been jarred lately. */
   private readonly under: number[] = [];
@@ -95,7 +111,7 @@ export class Vehicle {
   tick = 0;
 
   constructor(
-    readonly name: string,
+    readonly name: Make,
     readonly spec: Spec,
     readonly stock: Stock,
     public x: number,
@@ -104,6 +120,7 @@ export class Vehicle {
   ) {
     this.rig = new Rig(stock);
     this.core = this.cores();
+    this.rockets = spec.big.holds;
   }
 
   get alive(): boolean {
@@ -155,6 +172,9 @@ export class Vehicle {
     this.age += dt;
     this.cool -= dt;
     this.reload -= dt;
+    this.lay -= dt;
+    this.safe = Math.max(0, this.safe - dt);
+    this.surge = Math.max(0, this.surge - dt);
     const fx = Math.cos(this.a);
     const fy = Math.sin(this.a);
     let u = this.vx * fx + this.vy * fy;
@@ -162,6 +182,7 @@ export class Vehicle {
     const road = on.road(this.x, this.y);
     const { lame } = this;
     this.braking = c.brake;
+    this.gas = c.brake ? 0 : c.gas;
 
     // the wheel: turned to where the thumb points, or as the keys say
     let steer = c.steer;
@@ -182,11 +203,15 @@ export class Vehicle {
     this.spin += (rate * rolling - this.spin) * Math.min(1, dt * spec.nimble * firm);
 
     // the engine
-    const slow = (road ? 1 : 0.76) * (1 - lame * 0.2);
-    this.boosting = c.boost && this.boost > 0 && c.gas > 0 && !this.flying;
-    if (this.boosting) this.boost = Math.max(0, this.boost - dt / TANK.lasts);
-    else if (!c.boost) this.boost = Math.min(1, this.boost + dt / TANK.fills);
-    const top = spec.top * slow * (this.boosting ? 1.42 : 1);
+    const slow = (road ? 1 : spec.rough) * (1 - Math.min(0.5, lame * 0.2));
+    if (spec.kind === 'mech') u += this.leap(c, u);
+    else {
+      const asked = c.boost && this.boost > 0;
+      this.boosting = (asked || this.surge > 0) && c.gas > 0 && !this.flying;
+      if (this.boosting && this.surge <= 0) this.boost = Math.max(0, this.boost - dt / TANK.lasts);
+    }
+    if (!c.boost) this.boost = Math.min(1, this.boost + dt / TANK.fills);
+    const top = spec.top * slow * this.help * (this.boosting ? 1.42 : 1);
     const before = u;
     if (!this.flying) {
       if (c.brake) u = u > 6 ? Math.max(0, u - spec.stop * dt) : Math.max(-95, u - spec.push * dt);
@@ -195,7 +220,7 @@ export class Vehicle {
         if (u < top) u += force * (1 - Math.max(0, u / top) ** 2 * 0.86) * dt;
         if (u > top) u -= (u - top) * 1.5 * dt;
       } else u *= Math.exp(-0.75 * dt);
-      if (!road) u *= Math.exp(-0.16 * dt);
+      if (!road) u *= Math.exp((spec.rough - 1) * 0.66 * dt);
       if (lame) u *= Math.exp(-0.25 * lame * dt);
     }
     const push = (u - before) / dt;
@@ -222,6 +247,19 @@ export class Vehicle {
     this.y += this.vy * dt;
     this.ran += u * dt;
     return thump;
+  }
+
+  /** A mech has no boost, it has jets in its feet: up it goes, over whatever is in the way. */
+  private leap(c: Controls, u: number): number {
+    this.boosting = this.flying && this.vz > 20 && this.boosting;
+    const ready = this.surge > 0 || (c.boost && this.boost >= JUMP.takes);
+    if (!ready || this.flying || this.vz > 60 || u < 0) return 0;
+    if (this.surge > 0) this.surge = 0;
+    else this.boost -= JUMP.takes;
+    this.vz = JUMP.up;
+    this.z += 2;
+    this.boosting = true;
+    return u < this.spec.top * 1.2 ? JUMP.on : 0;
   }
 
   /** The springs: how high it stands and how it lies on the ground under its feet. */
@@ -350,7 +388,7 @@ export class Vehicle {
   private pose(): Pose {
     const { kind } = this.spec;
     if (kind === 'car') {
-      const roll: Vec3 = [0, this.ran / 6.5, 0];
+      const roll: Vec3 = [0, this.ran / this.spec.wheel, 0];
       const steer = this.steer * 0.42;
       return {
         body: [this.roll, this.pitch, 0],

@@ -1,0 +1,73 @@
+import type { Area, Camera } from '../engine/renderer';
+import type { Game } from './game';
+
+const TILT = (48 * Math.PI) / 180;
+const LENS = (26 * Math.PI) / 180;
+/** How far off the eye is while racing, and while a vehicle is being picked. */
+const FAR = 640;
+const NEAR = 285;
+
+/** The place the picture is about, and how far off it is looked at from. It never turns. */
+export class View {
+  private at: { x: number; y: number } | null = null;
+  /** How far off the eye is, on its way to where it is to be. */
+  private away = FAR;
+  /** Drawn near for a look at one's own vehicle before the race. */
+  near = false;
+
+  constructor(private readonly game: Game) {}
+
+  /** Be there at once, not on the way. */
+  jump(): void {
+    this.at = null;
+    this.away = this.near ? NEAR : FAR;
+  }
+
+  /**
+   * Ahead of the driver, by how fast it goes. The picture is wide and low, so up and down it the
+   * driver needs more of it for the road ahead.
+   */
+  step(dt: number): void {
+    const { me, fx } = this.game;
+    const ahead = this.near ? 0 : 0.42;
+    const to = { x: me.x + me.vx * ahead, y: me.y + me.vy * ahead };
+    this.at ??= to;
+    const k = Math.min(1, dt * 3.4);
+    this.at.x += (to.x - this.at.x) * k;
+    this.at.y += (to.y - this.at.y) * k;
+    this.away += ((this.near ? NEAR : FAR) - this.away) * Math.min(1, dt * 2.6);
+    fx.eye = this.at;
+  }
+
+  camera(aspect: number, zoom = 1): Camera {
+    const { me, fx, time: t } = this.game;
+    const f = this.at ?? me;
+    const s = fx.shake;
+    // beside the card that says what it is, or over it on a phone held upright
+    const [asideX, asideY] = !this.near ? [0, 0] : aspect > 1 ? [aspect * 30, 0] : [0, -40];
+    return {
+      at: [
+        f.x + asideX + Math.sin(t * 71) * s * 0.55,
+        f.y + asideY + Math.sin(t * 83 + 1) * s * 0.55,
+        Math.sin(t * 97 + 2) * s * 0.3 + (this.near ? me.spec.mid : 0),
+      ],
+      // a phone held upright stands further back, to see as much of the road to both sides
+      away: this.away * zoom * Math.max(1, 1.1 / aspect),
+      tilt: TILT,
+      lens: LENS,
+    };
+  }
+
+  /** The stretch of ground the picture will need soon. */
+  soon(a: Area): Area {
+    const { me } = this.game;
+    const [vx, vy] = me.alive ? [me.vx, me.vy] : [0, 0];
+    const lead = 1.5;
+    return {
+      x0: a.x0 - 70 + Math.min(0, vx * lead),
+      x1: a.x1 + 70 + Math.max(0, vx * lead),
+      y0: a.y0 - 70 + Math.min(0, vy * lead),
+      y1: a.y1 + 70 + Math.max(0, vy * lead),
+    };
+  }
+}

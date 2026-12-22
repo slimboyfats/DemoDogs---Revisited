@@ -1,71 +1,211 @@
-import { turn } from '../world/course';
-import type { Forest } from '../world/scenery';
+import { turn, type Course, type Place } from '../world/course';
+import type { Crates } from './crates';
+import type { Mines } from './mines';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
+/** What a rival can see of the race when it decides what to do. */
+export interface Sight {
+  readonly course: Course;
+  readonly racing: (s: number) => number;
+  readonly height: (x: number, y: number) => number;
+  readonly others: readonly Vehicle[];
+  readonly crates: Crates;
+  readonly mines: Mines;
+  /** Seconds since the race began. */
+  readonly time: number;
+  readonly dt: number;
+  /** Which part of its full speed it is to go at now: less when it is far ahead of the driver. */
+  readonly pace: number;
+  /** Whom it may shoot at. */
+  readonly fair: (v: Vehicle) => boolean;
+}
+
+/** What sort of driver it is, each 0 to 1. */
+export interface Nature {
+  /** How often it shoots, how near it dares to pass, how well it looks where it goes. */
+  readonly fierce: number;
+  readonly rough: number;
+  readonly sharp: number;
+}
+
+/** Across the road, the ways it can choose between. */
+const LANES = [-52, -39, -26, -13, 0, 13, 26, 39, 52] as const;
+/** Seconds after the lights before anybody shoots: first they get away. */
+const CALM = 4;
+/** How often it thinks again, in seconds. */
+const THINKS = 0.1;
+
 /**
- * A driver to race and shoot at: keeps to the racing line, brakes for bends, moves over for what
- * is ahead, and shoots at what is in front of it. Cleverer ones come with the whole race.
+ * Someone to race against. A few times a second it looks at every lane ahead of it, what is in the
+ * way there and what is worth having, and takes the best; it brakes for bends as its tyres need,
+ * shoots at what is in front of it and leaves mines for what is behind.
  */
 export class Rival {
-  private side: number;
+  private lane = 0;
+  private side = 0;
+  private next = 0;
   private stuck = 0;
+  private back = 0;
+  private dice: number;
+  private bursts = 0;
+  private readonly here: Place = { s: 0, d: 0 };
+  private readonly there: Place = { s: 0, d: 0 };
 
   constructor(
-    private readonly seed: number,
-    /** Which part of its full speed it goes at. */
-    private readonly pace: number,
-    /** Whether it boosts and shoots rockets as well. */
-    private readonly bold = false,
+    seed: number,
+    private readonly nature: Nature = { fierce: 0.5, rough: 0.5, sharp: 0.7 },
   ) {
-    this.side = ((seed * 7) % 5) * 7 - 14;
+    this.dice = seed * 7919 + 13;
+    this.next = (seed % 7) * 0.014;
   }
 
-  drive(v: Vehicle, others: readonly Vehicle[], world: Forest, time: number, dt: number): Controls {
+  private roll(): number {
+    this.dice = (Math.imul(this.dice, 1103515245) + 12345) & 0x7fffffff;
+    return (this.dice >>> 8) / 0x7fffff;
+  }
+
+  /** Forget what it was about: it was put somewhere else. */
+  reset(): void {
+    this.stuck = this.back = 0;
+  }
+
+  drive(v: Vehicle, on: Sight): Controls {
     const c = idle();
-    const { course } = world;
-    const here = course.near(v.x, v.y);
+    const { course, dt } = on;
+    const here = course.near(v.x, v.y, this.here);
     if (!here) return c;
-    const ahead = 70 + Math.max(0, v.ahead) * 0.42;
-    // over to the side of whoever is in the way
-    let side = this.side;
+    if (on.time >= this.next) {
+      this.next = on.time + THINKS;
+      this.lane = this.choose(v, here, on);
+    }
+    this.side += Math.max(-90 * dt, Math.min(90 * dt, this.lane - this.side));
+    const ahead = 62 + Math.max(0, v.ahead) * 0.4;
+    const to = course.stand(here.s + ahead, this.side);
+    c.want = Math.atan2(to.y - v.y, to.x - v.x);
+
+    v.help = Math.max(1, on.pace);
+    const most = this.most(v, here.s, on);
+    c.gas = v.ahead < most ? 1 : 0;
+    c.brake = v.ahead > most * 1.14;
+    this.free(v, c, on);
+    this.fight(v, here, c, on);
+    return c;
+  }
+
+  /** How fast the road ahead lets it go. */
+  private most(v: Vehicle, s: number, { course, pace }: Sight): number {
+    const { spec } = v;
+    let most = spec.top * pace * (v.boosting ? 1.42 : 1);
+    // what its tyres hold, and how quickly it can turn at all
+    const holds = 105 + spec.grip * 6;
+    for (const k of [0.2, 0.45, 0.75, 1.1]) {
+      const bend = Math.abs(course.bend(s + v.ahead * k));
+      if (bend < 0.0006) continue;
+      most = Math.min(most, Math.sqrt(holds / bend) * (1 + k * 0.16), (spec.turn * 0.82) / bend);
+    }
+    return most;
+  }
+
+  /** The lane with the least against it. */
+  private choose(v: Vehicle, here: Place, on: Sight): number {
+    const { course, others, crates, mines, height, racing } = on;
+    const { sharp, rough } = this.nature;
+    const cost = LANES.map((l) => {
+      const off = Math.abs(l - racing(here.s + 150 + v.ahead * 0.3));
+      return off * 0.011 + Math.abs(l - this.side) * 0.006 + (Math.abs(l) > 50 ? 0.35 : 0);
+    });
+    const add = (d: number, wide: number, much: number): void => {
+      LANES.forEach((l, i) => {
+        const near = 1 - Math.abs(l - d) / wide;
+        if (near > 0) cost[i]! += much * Math.min(1, near * 1.6);
+      });
+    };
+    const look = 120 + v.speed * 0.75;
     for (const o of others) {
-      if (o === v) continue;
-      const there = course.near(o.x, o.y);
+      if (o === v || !o.alive || Math.abs(o.x - v.x) > look || Math.abs(o.y - v.y) > look) continue;
+      const there = course.near(o.x, o.y, this.there);
       if (!there) continue;
       const gap = course.gap(here.s, there.s);
-      const off = there.d - here.d;
-      if (gap > 0 && gap < 150 && Math.abs(off) < 40 && o.speed < v.speed + 20)
-        side += off > 0 ? -44 : 44;
+      const room = v.spec.hull.wide + o.spec.hull.wide + 14 - rough * 8;
+      if (gap > 0 && gap < look) {
+        // it only matters if it is caught up with before it is far away again
+        const closing = v.ahead + 30 - o.speed;
+        if (closing > 0) add(there.d, room, (1 - gap / look) * Math.min(1.6, 0.5 + closing / 90));
+      } else if (Math.abs(gap) < v.spec.hull.long + o.spec.hull.long) add(there.d, room, 0.9);
     }
-    const s = here.s + ahead;
-    const lane = Math.max(-46, Math.min(46, world.racing(s) + side));
-    const to = course.stand(s, lane);
-    c.want = Math.atan2(to.y - v.y, to.x - v.x);
-    // no faster than the bend ahead will take
-    let most = v.spec.top * this.pace;
-    for (const k of [0.25, 0.5, 0.8, 1.15]) {
-      const bend = Math.abs(course.bend(here.s + v.ahead * k));
-      if (bend > 0.0006) most = Math.min(most, Math.sqrt(150 / bend) * (1 + k * 0.12));
+    const care = 0.4 + sharp * 0.6;
+    for (const m of mines.all) {
+      if (Math.abs(m.x - v.x) > look || Math.abs(m.y - v.y) > look) continue;
+      const there = course.near(m.x, m.y, this.there);
+      const gap = there ? course.gap(here.s, there.s) : -1;
+      if (there && gap > 0 && gap < look) add(there.d, v.spec.hull.wide + 20, 2.6 * care);
     }
-    c.gas = v.ahead < most ? 1 : 0;
-    c.brake = v.ahead > most * 1.16;
-    // backs out of what it ran into
-    this.stuck = v.speed < 18 && v.age > 2 ? this.stuck + dt : Math.max(0, this.stuck - dt * 2);
-    if (this.stuck > 1) {
-      c.brake = true;
-      c.gas = 0;
-      if (this.stuck > 2.2) this.stuck = 0;
+    for (const o of crates.all) {
+      if (Math.abs(o.x - v.x) > 340 || Math.abs(o.y - v.y) > 340 || !crates.there(o)) continue;
+      const gap = course.gap(here.s, o.s);
+      if (gap > 20 && gap < 340) add(o.d, 18, -this.wants(v, o.what) * (1 - gap / 700));
     }
-    // a burst now and then at what is in front of it
-    if ((time * 0.55 + this.seed * 0.37) % 1 < 0.4)
-      for (const o of others) {
-        if (o === v || !o.alive) continue;
-        const far = Math.hypot(o.x - v.x, o.y - v.y);
-        const off = Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
-        if (far < 300 && off < 0.3) c.fire = true;
-        if (this.bold && far < 260 && far > 70 && off < 0.4) c.big = true;
+    // holes in the road: worse for small wheels
+    const small = Math.min(1.2, 1.1 / v.spec.mass);
+    LANES.forEach((l, i) => {
+      for (let k = 60; k < 60 + v.speed * 0.55; k += 26) {
+        const p = course.stand(here.s + k, l);
+        if (height(p.x, p.y) < -3) cost[i]! += 0.42 * small * care;
       }
-    if (this.bold) c.boost = c.gas > 0 && most >= v.spec.top * this.pace && v.boost > 0.3;
-    return c;
+    });
+    let best = 0;
+    cost.forEach((n, i) => {
+      if (n < cost[best]!) best = i;
+    });
+    return LANES[best]!;
+  }
+
+  /** How much it would like a crate now, 0 to 1. */
+  private wants(v: Vehicle, what: Crates['all'][number]['what']): number {
+    if (what === 'repair') return Math.min(1.4, v.strain * 1.6 + v.lame * 0.6);
+    if (what === 'rockets') return v.rockets < 3 ? 0.9 : 0.35;
+    if (what === 'mines') return v.mines < 2 ? 0.6 : 0.2;
+    return v.boost < 0.5 ? 0.8 : 0.45;
+  }
+
+  /** Back out of what it ran into. */
+  private free(v: Vehicle, c: Controls, { dt }: Sight): void {
+    this.stuck = v.speed < 22 && v.age > 1.5 ? this.stuck + dt : Math.max(0, this.stuck - dt * 2);
+    if (this.stuck > 0.9) {
+      this.stuck = 0;
+      this.back = 0.75;
+    }
+    if (this.back <= 0) return;
+    this.back -= dt;
+    c.brake = true;
+    c.gas = 0;
+  }
+
+  private fight(v: Vehicle, here: Place, c: Controls, on: Sight): void {
+    const { fierce } = this.nature;
+    const { course, others, time, dt, pace } = on;
+    // it shoots in bursts, longer ones the fiercer it is
+    this.bursts -= dt;
+    if (this.bursts < -(1.5 - fierce)) this.bursts = 0.5 + fierce * 0.8 + this.roll() * 0.4;
+    for (const o of others) {
+      if (o === v || !o.alive || Math.abs(o.x - v.x) > 420 || Math.abs(o.y - v.y) > 420) continue;
+      const far = Math.hypot(o.x - v.x, o.y - v.y);
+      const off = Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
+      if (time > CALM && off < 0.32 && far < 330 && on.fair(o)) {
+        if (this.bursts > 0) c.fire = true;
+        const chance = (0.14 + fierce * 0.42) * dt * (v.rockets > 3 ? 2 : 1);
+        if (far > 90 && off < 0.2 && v.rockets > 0 && this.roll() < chance) c.big = true;
+      }
+      // one close behind it, on its own line: leave it something
+      if (v.mines > 0 && time > 6 && off > 2.7 && far < 190 && far > 60) {
+        const there = course.near(o.x, o.y, this.there);
+        if (there && Math.abs(there.d - here.d) < 24 && this.roll() < dt * (0.5 + fierce))
+          c.mine = true;
+      }
+    }
+    // boost on a straight, most of it when it is behind
+    const free = Math.abs(course.bend(here.s + 90)) + Math.abs(course.bend(here.s + 260)) < 0.001;
+    const jumps = v.spec.kind !== 'mech' || Math.floor(time * 0.6) % 3 === 0;
+    c.boost = c.gas > 0 && free && jumps && v.boost > (v.boosting ? 0.02 : pace > 1 ? 0.35 : 0.85);
   }
 }

@@ -166,6 +166,14 @@ export class Solid {
     if (this.h !== this.model.h) r.release(this.h);
     if (this.rough && this.rough !== this.model.rough) r.release(this.rough);
   }
+
+  /** Every block it ever lost is back: it is what its model is again. */
+  renew(r: Renderer): void {
+    this.free(r);
+    const { model } = this;
+    ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
+    this.own = this.gone = this.busy = this.stale = false;
+  }
 }
 
 const COARSER = scaling(COARSE);
@@ -199,8 +207,9 @@ export class Mender {
     this.pool.do(
       { kind: 'settle', cells: vol.cells.slice(), size, root, coarse: s.rough ? COARSE : 0 },
       (done) => {
+        // it is gone meanwhile, or whole again
+        if (s.gone || s.vol !== vol) return;
         s.busy = false;
-        if (s.gone) return;
         // take out here what came away there
         let off = 0;
         const clear = (i: number): number => {

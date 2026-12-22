@@ -1,0 +1,63 @@
+import { GARAGE } from '../game/garage';
+import { nth, type Game } from '../game/game';
+import { $, el } from './dom';
+
+export const clock = (s: number): string => {
+  const t = Math.round(s * 10);
+  return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`;
+};
+
+/** Who came in where. Those still out on the track are filled in as they come home. */
+export class Board {
+  private readonly box = $('#board');
+  private was = '';
+
+  constructor(
+    private readonly game: Game,
+    again: () => void,
+    other: () => void,
+  ) {
+    $('#again').addEventListener('click', again);
+    $('#other').addEventListener('click', other);
+  }
+
+  get open(): boolean {
+    return !this.box.hidden;
+  }
+
+  close(): void {
+    this.box.hidden = true;
+    this.was = '';
+  }
+
+  draw(): void {
+    const { mark, race } = this.game;
+    const order = race.rank();
+    const is = order.map((e) => `${e.make}${e.time ?? ''}${e.wrecks}`).join();
+    if (is === this.was) return;
+    this.was = is;
+    this.box.hidden = false;
+    this.box.querySelector('h1')!.textContent = nth(mark.place);
+    this.box.querySelector('p')!.textContent =
+      mark.place === 1 ? 'First home. Good dog!' : `${mark.place - 1} to catch next time.`;
+    this.box.querySelector('ol')!.replaceChildren(
+      ...order.map((e) => {
+        const { name, dog, color } = GARAGE[e.make];
+        const li = el('li', '', e === mark ? 'me' : '');
+        const chip = el('i');
+        chip.style.setProperty('--c', color);
+        const who = el('span', `${dog} `);
+        who.append(el('small', name));
+        const wrecks = e.wrecks ? `${e.wrecks} WRECKED` : '';
+        li.append(
+          el('b', String(e.place)),
+          chip,
+          who,
+          el('small', wrecks),
+          el('span', e.time === null ? 'racing' : clock(e.time)),
+        );
+        return li;
+      }),
+    );
+  }
+}

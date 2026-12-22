@@ -1,0 +1,118 @@
+import { M } from '../engine/materials';
+import { buggy } from '../models/buggy';
+import { car } from '../models/car';
+import { BISCUIT, DUKE, MOOSE, PEPPER, PICKLE } from '../models/dog';
+import { hauler } from '../models/hauler';
+import type { Vehicle as Model } from '../models/kit';
+import { mech } from '../models/mech';
+import { pickup } from '../models/pickup';
+import { racer } from '../models/racer';
+import { tank } from '../models/tank';
+import { BUGGY, HAULER, MECH, MUSCLE, PICKUP, RACER, TANK, type Spec } from './specs';
+
+/** Everything there is to race with, each with its dog. Whoever is not picked drives against you. */
+export const MAKES = [
+  'bruiser',
+  'wasp',
+  'skitter',
+  'mule',
+  'streak',
+  'hauler',
+  'tank',
+  'mech',
+] as const;
+export type Make = (typeof MAKES)[number];
+
+export interface Garaged {
+  /** What it is called, and one line on what it is like. */
+  readonly name: string;
+  readonly says: string;
+  /** Who drives it. */
+  readonly dog: string;
+  /** Its colour on the map and on the boards. */
+  readonly color: string;
+  readonly spec: Spec;
+  readonly model: () => Model;
+}
+
+export const GARAGE: Readonly<Record<Make, Garaged>> = {
+  bruiser: {
+    name: 'BRUISER',
+    says: 'Does everything well.',
+    dog: 'REX',
+    color: '#e23a31',
+    spec: MUSCLE,
+    model: () => car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 }),
+  },
+  wasp: {
+    name: 'WASP',
+    says: 'Lighter, livelier, stings.',
+    dog: 'BISCUIT',
+    color: '#ffc61a',
+    spec: { ...MUSCLE, mass: 0.92, top: 304, push: 225, frail: { round: 0.023, blast: 0.45 } },
+    model: () =>
+      car({ paint: M.yellow, dark: M.yellowDark, stripe: M.black, number: 3, driver: BISCUIT }),
+  },
+  skitter: {
+    name: 'SKITTER',
+    says: 'Cuts over the grass as fast as the road.',
+    dog: 'PICKLE',
+    color: '#14b8ad',
+    spec: BUGGY,
+    model: () => buggy({ paint: M.teal, dark: M.tealDark, number: 5, driver: PICKLE }),
+  },
+  mule: {
+    name: 'MULE',
+    says: 'Two big guns, four rockets, any ground.',
+    dog: 'MOOSE',
+    color: '#ff8a1c',
+    spec: PICKUP,
+    model: () => pickup({ paint: M.orange, dark: M.orangeDark, number: 8, driver: MOOSE }),
+  },
+  streak: {
+    name: 'STREAK',
+    says: 'The fastest, and the first to break.',
+    dog: 'PEPPER',
+    color: '#a368ef',
+    spec: RACER,
+    model: () =>
+      racer({ paint: M.purple, dark: M.navy, stripe: M.white, number: 1, driver: PEPPER }),
+  },
+  hauler: {
+    name: 'HAULER',
+    says: 'Hard to stop. Do not be in its way.',
+    dog: 'DUKE',
+    color: '#3f92f2',
+    spec: HAULER,
+    model: () => hauler({ paint: M.blue, dark: M.navy, stripe: M.white, number: 4, driver: DUKE }),
+  },
+  tank: {
+    name: 'IRONSIDE',
+    says: 'Drives through walls and trees.',
+    dog: 'MAJOR',
+    color: '#8f9a5b',
+    spec: TANK,
+    model: tank,
+  },
+  mech: {
+    name: 'STOMPER',
+    says: 'Boost makes it jump over things.',
+    dog: 'RUSTY',
+    color: '#d9d3c4',
+    spec: MECH,
+    model: mech,
+  },
+};
+
+/** What the gauges on the picking screen show, 0 to 1. */
+export function gauges({ spec }: Garaged): readonly { name: string; full: number }[] {
+  const { top, push, turn, frail, gun, big } = spec;
+  const span = (v: number, a: number, b: number): number =>
+    Math.max(0.08, Math.min(1, (v - a) / (b - a)));
+  return [
+    { name: 'SPEED', full: span(top + push * 0.08, 262, 340) },
+    { name: 'TURNING', full: span(turn, 1.7, 3.4) },
+    { name: 'ARMOUR', full: span(1 / frail.round, 12, 125) ** 0.6 },
+    { name: 'GUNS', full: span(gun.hurt / gun.every + big.holds * 1.2, 9, 20) },
+  ];
+}

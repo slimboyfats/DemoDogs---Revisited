@@ -1,0 +1,101 @@
+import type { Button } from '../input/hands';
+import { GARAGE } from '../game/garage';
+import type { Game, News } from '../game/game';
+import { $, el, shows } from './dom';
+import { TrackMap } from './map';
+
+/** How many of the lesser words stand on the screen at once. */
+const TELLS = 3;
+
+/** What lies over the picture while racing: place, lap, map, words, and what the buttons hold. */
+export class Hud {
+  private readonly map: TrackMap;
+  private readonly shout = $('#shout');
+  private readonly tells = $('#tells');
+  private frame = 0;
+
+  constructor(
+    private readonly game: Game,
+    private readonly buttons: Readonly<Record<Button, HTMLElement>>,
+  ) {
+    // a low screen gets a low map
+    const low = Math.min(innerWidth, innerHeight) < 345;
+    this.map = new TrackMap($<HTMLCanvasElement>('#map'), game.world.course, 170, low ? 76 : 96);
+  }
+
+  private readonly place = shows<number>((now, before) => {
+    const box = $('#place');
+    box.querySelector('b')!.textContent = String(now);
+    box.classList.remove('up', 'down');
+    if (!before) return;
+    void box.offsetWidth; // so that it moves again
+    box.classList.add(now < before ? 'up' : 'down');
+  });
+  private readonly lap = shows<string>((now) => {
+    $('#lap b').textContent = now;
+  });
+  private readonly wrong = shows<boolean>((now) => {
+    $('#wrong').hidden = !now;
+  });
+  private readonly rockets = shows<number>((n) => this.pips('big', n));
+  private readonly mines = shows<number>((n) => {
+    this.pips('mine', n);
+    this.buttons.mine.hidden = !n;
+  });
+  private readonly jumps = shows<boolean>((now) => {
+    this.buttons.boost.querySelector('span')!.textContent = now ? 'JUMP' : 'BOOST';
+  });
+
+  private pips(b: Button, n: number): void {
+    const box = this.buttons[b].querySelector('.pips')!;
+    box.replaceChildren(...Array.from({ length: n }, () => el('i')));
+  }
+
+  /** What was there to say goes on the screen. */
+  say(news: News[]): void {
+    for (const { text, tone, big } of news.splice(0)) {
+      if (big) {
+        const s = el('span', text, `${tone ?? ''} ${text.length > 3 ? 'long' : ''}`);
+        s.addEventListener('animationend', () => s.remove());
+        this.shout.replaceChildren(s);
+        continue;
+      }
+      const d = el('div', text, tone);
+      d.addEventListener('animationend', () => d.remove());
+      this.tells.append(d);
+      while (this.tells.children.length > TELLS) this.tells.firstElementChild!.remove();
+    }
+  }
+
+  clear(): void {
+    this.shout.replaceChildren();
+    this.tells.replaceChildren();
+  }
+
+  draw(): void {
+    const { game, buttons } = this;
+    const { me, mark, race } = game;
+    this.place(mark.place);
+    this.lap(`${race.lap(mark)}/${race.laps}`);
+    this.wrong(mark.wrong > 1 && mark.time === null);
+    this.rockets(me.rockets);
+    this.mines(me.mines);
+    this.jumps(me.spec.kind === 'mech');
+    // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
+    if (this.frame++ % 3) return;
+    const full = (b: Button, much: number): void =>
+      buttons[b].style.setProperty('--full', much.toFixed(2));
+    full('boost', me.boost);
+    full('big', me.rockets ? 1 - Math.max(0, me.reload) / me.spec.big.every : 0);
+    buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
+    buttons.big.classList.toggle('gone', !me.has(me.spec.big.part) || !me.rockets);
+    this.map.draw(
+      game.vehicles.map((v) => ({
+        x: v.x,
+        y: v.y,
+        color: GARAGE[v.name].color,
+        me: v === me,
+      })),
+    );
+  }
+}

@@ -1,9 +1,4 @@
 import type { Vec3 } from '../engine/math';
-import { M } from '../engine/materials';
-import { car } from '../models/car';
-import type { Vehicle as Model } from '../models/kit';
-import { mech } from '../models/mech';
-import { tank } from '../models/tank';
 
 /** A gun: which part it is, where the shots leave it, and what they do. */
 export interface GunSpec {
@@ -12,8 +7,9 @@ export interface GunSpec {
   readonly mouths: readonly Vec3[];
   /** Seconds between shots. */
   readonly every: number;
-  /** How big a bite a shot takes, and how fast it flies. */
+  /** How big a bite a shot takes, how much of a round's harm it does, and how fast it flies. */
   readonly bite: number;
+  readonly hurt: number;
   readonly speed: number;
   /** How far it strays, in radians. */
   readonly stray: number;
@@ -25,6 +21,8 @@ export interface Spec {
   /** How heavy it is, the car being 1. */
   readonly mass: number;
   readonly top: number;
+  /** How much of that it keeps off the road. */
+  readonly rough: number;
   readonly push: number;
   readonly stop: number;
   /** How fast it turns at most, in radians a second, and how soon it follows the wheel. */
@@ -44,11 +42,19 @@ export interface Spec {
   };
   /** Where it stands on the ground: front right, front left, rear right, rear left. */
   readonly feet: readonly { readonly part?: string; readonly x: number; readonly y: number }[];
+  /** How big its wheels are, where it has any. */
+  readonly wheel: number;
+  /** Where the flames of its boost come out: behind it, or under a mech's feet. */
+  readonly pipes: readonly Vec3[];
   /** How stiff it is on its springs, and how soon it stops bouncing. */
   readonly spring: number;
   readonly damp: number;
   readonly gun: GunSpec;
-  readonly big: Omit<GunSpec, 'stray' | 'bite'> & { readonly r: number };
+  /** What it throws rockets with, and how many it has to begin with. */
+  readonly big: Omit<GunSpec, 'stray' | 'bite' | 'hurt'> & {
+    readonly r: number;
+    readonly holds: number;
+  };
   /** The part that holds the engine and the fuel, and where in it they are: shot out, it goes up. */
   readonly core: {
     readonly part: string;
@@ -68,13 +74,65 @@ export interface Spec {
   readonly mid: number;
   /** Parts nothing can hurt. */
   readonly safe: readonly string[];
-  readonly model: () => Model;
 }
 
-export const muscle = (paint: number, dark: number, stripe: number, number: number): Spec => ({
+/** The four wheels of a car as the ground feels them. */
+const four = (front: number, rear: number, wide: number): Spec['feet'] => [
+  { part: 'wheel-fr', x: front, y: -wide },
+  { part: 'wheel-fl', x: front, y: wide },
+  { part: 'wheel-rr', x: -rear, y: -wide },
+  { part: 'wheel-rl', x: -rear, y: wide },
+];
+
+/** The two barrels on a car's roof. */
+const ROOF_GUN: GunSpec = {
+  part: 'gun',
+  mouths: [
+    [24, 4.5, 5],
+    [24, 7.5, 5],
+  ],
+  every: 0.085,
+  bite: 3.4,
+  hurt: 1,
+  speed: 980,
+  stray: 0.022,
+};
+/** Six small ones that go round: more rounds, each does less. */
+const GATLING: GunSpec = {
+  part: 'gun',
+  mouths: [
+    [30, 8, 9],
+    [30, 6, 9],
+    [30, 5, 7],
+    [30, 7, 6],
+    [30, 9, 7],
+  ],
+  every: 0.055,
+  bite: 2.8,
+  hurt: 0.66,
+  speed: 1020,
+  stray: 0.034,
+};
+/** Two big ones that thump. */
+const twin = (up: number): GunSpec => ({
+  part: 'gun',
+  mouths: [
+    [38, 7, 7.5 + up],
+    [38, 13, 7.5 + up],
+  ],
+  every: 0.17,
+  bite: 4.6,
+  hurt: 1.9,
+  speed: 920,
+  stray: 0.018,
+});
+
+/** The muscle car: does everything well. What the others are is told from it. */
+export const MUSCLE: Spec = {
   kind: 'car',
   mass: 1,
   top: 300,
+  rough: 0.76,
   push: 210,
   stop: 420,
   turn: 3,
@@ -83,26 +141,16 @@ export const muscle = (paint: number, dark: number, stripe: number, number: numb
   loose: 1.7,
   ram: 1,
   hull: { long: 32, wide: 14.5, low: 6, high: 14 },
-  feet: [
-    { part: 'wheel-fr', x: 18, y: -12 },
-    { part: 'wheel-fl', x: 18, y: 12 },
-    { part: 'wheel-rr', x: -20, y: -12 },
-    { part: 'wheel-rl', x: -20, y: 12 },
+  feet: four(18, 20, 12),
+  wheel: 6.5,
+  pipes: [
+    [-34, -6, 4],
+    [-34, 6, 4],
   ],
   spring: 15,
   damp: 0.36,
-  gun: {
-    part: 'gun',
-    mouths: [
-      [24, 4.5, 5],
-      [24, 7.5, 5],
-    ],
-    every: 0.085,
-    bite: 3.4,
-    speed: 980,
-    stray: 0.022,
-  },
-  big: { part: 'gun', mouths: [[14, 6, 7]], every: 1.1, speed: 620, r: 17 },
+  gun: ROOF_GUN,
+  big: { part: 'gun', mouths: [[14, 6, 7]], every: 0.7, speed: 620, r: 17, holds: 3 },
   core: {
     part: 'body',
     boxes: [
@@ -116,16 +164,176 @@ export const muscle = (paint: number, dark: number, stripe: number, number: numb
   frail: { round: 0.021, blast: 0.42 },
   mid: 10,
   safe: ['dog'],
-  model: () => car({ paint, dark, stripe, number }),
-});
+};
 
-export const heavy = (): Spec => ({
+/** Light, quick to turn, as fast on grass as on the road, and it bounces about. */
+export const BUGGY: Spec = {
+  ...MUSCLE,
+  mass: 0.75,
+  top: 290,
+  rough: 0.95,
+  push: 260,
+  turn: 3.3,
+  nimble: 11,
+  grip: 6.6,
+  ram: 0.8,
+  hull: { long: 29, wide: 17, low: 6, high: 15 },
+  feet: four(18, 19, 14),
+  wheel: 8,
+  pipes: [
+    [-29, -7.5, 19],
+    [-29, 7.5, 19],
+  ],
+  spring: 11.5,
+  damp: 0.3,
+  gun: GATLING,
+  big: { ...MUSCLE.big, mouths: [[13, 7, 11]] },
+  core: {
+    part: 'body',
+    boxes: [{ from: [3, 11, 7], to: [14, 19, 14] }],
+    heart: 0.5,
+    whole: 0.55,
+  },
+  frail: { round: 0.025, blast: 0.48 },
+  mid: 13,
+};
+
+/** High, strong, at home off the road, with a gun that thumps. */
+export const PICKUP: Spec = {
+  ...MUSCLE,
+  mass: 1.6,
+  top: 284,
+  rough: 0.93,
+  push: 215,
+  turn: 2.75,
+  nimble: 7.5,
+  ram: 1.6,
+  hull: { long: 36, wide: 16.5, low: 7, high: 17 },
+  feet: four(20, 21, 13),
+  wheel: 8,
+  pipes: [
+    [-37, -10, 7],
+    [-37, 10, 7],
+  ],
+  spring: 12,
+  damp: 0.32,
+  gun: twin(15),
+  big: {
+    part: 'pod',
+    mouths: [
+      [19, 3, 3],
+      [19, 8, 3],
+    ],
+    every: 0.6,
+    speed: 620,
+    r: 17,
+    holds: 4,
+  },
+  core: {
+    part: 'body',
+    boxes: [
+      { from: [52, 10, 9], to: [66, 26, 18] },
+      { from: [28, 9, 9], to: [44, 27, 18] },
+    ],
+    heart: 0.5,
+    whole: 0.6,
+  },
+  frail: { round: 0.015, blast: 0.33 },
+  mid: 14,
+};
+
+/** The fastest there is, glued to the road, lost on grass, and it does not take much. */
+export const RACER: Spec = {
+  ...MUSCLE,
+  mass: 0.9,
+  top: 318,
+  rough: 0.6,
+  push: 235,
+  stop: 480,
+  turn: 3.1,
+  nimble: 11.5,
+  grip: 9.5,
+  ram: 0.9,
+  hull: { long: 34, wide: 15.5, low: 4, high: 12 },
+  feet: four(19, 21, 12),
+  wheel: 6,
+  pipes: [
+    [-35, -2.5, 6],
+    [-35, 2.5, 6],
+  ],
+  spring: 20,
+  damp: 0.45,
+  gun: GATLING,
+  big: { ...MUSCLE.big, mouths: [[13, 7, 11]] },
+  core: {
+    part: 'body',
+    boxes: [
+      { from: [4, 11, 4], to: [20, 23, 11] },
+      { from: [48, 11, 4], to: [60, 23, 8] },
+    ],
+    heart: 0.5,
+    whole: 0.6,
+  },
+  frail: { round: 0.026, blast: 0.5 },
+  mid: 9,
+};
+
+/** A lorry without its load: slow to turn, hard to stop, and what it hits moves. */
+export const HAULER: Spec = {
+  ...MUSCLE,
+  mass: 2.5,
+  top: 280,
+  rough: 0.8,
+  push: 180,
+  stop: 360,
+  turn: 2.4,
+  nimble: 6,
+  grip: 7,
+  ram: 2.5,
+  hull: { long: 41, wide: 18, low: 6, high: 24 },
+  feet: four(24, 27, 14),
+  wheel: 8.5,
+  pipes: [
+    [-22, -12, 48],
+    [-22, 12, 48],
+  ],
+  spring: 11,
+  damp: 0.4,
+  gun: twin(0),
+  big: {
+    part: 'pod',
+    mouths: [
+      [19, 3, 8],
+      [19, 8, 8],
+      [19, 3, 3],
+      [19, 8, 3],
+    ],
+    every: 0.5,
+    speed: 600,
+    r: 17,
+    holds: 4,
+  },
+  core: {
+    part: 'body',
+    boxes: [
+      { from: [50, 11, 12], to: [74, 27, 23] },
+      { from: [27, 12, 13], to: [44, 26, 24] },
+    ],
+    heart: 0.5,
+    whole: 0.6,
+  },
+  frail: { round: 0.011, blast: 0.27 },
+  mid: 20,
+};
+
+export const TANK: Spec = {
   kind: 'tank',
   mass: 3.4,
-  top: 236,
-  push: 150,
+  top: 262,
+  rough: 0.95,
+  push: 165,
   stop: 360,
-  turn: 2.1,
+  turn: 2.2,
   nimble: 5,
   grip: 8,
   loose: 3,
@@ -137,6 +345,11 @@ export const heavy = (): Spec => ({
     { part: 'track-r', x: -27, y: -17 },
     { part: 'track-l', x: -27, y: 17 },
   ],
+  wheel: 6.5,
+  pipes: [
+    [-40, -15, 15],
+    [-40, 15, 15],
+  ],
   spring: 11,
   damp: 0.42,
   gun: {
@@ -144,23 +357,24 @@ export const heavy = (): Spec => ({
     mouths: [[34, 12, 13]],
     every: 0.11,
     bite: 3.3,
+    hurt: 1,
     speed: 980,
     stray: 0.02,
   },
-  big: { part: 'barrel', mouths: [[48, 3.5, 3.5]], every: 1.4, speed: 820, r: 21 },
+  big: { part: 'barrel', mouths: [[48, 3.5, 3.5]], every: 1, speed: 820, r: 21, holds: 5 },
   core: { part: 'body', boxes: [{ from: [6, 14, 5], to: [22, 28, 13] }], heart: 0.5, whole: 0.65 },
   vital: [],
   frail: { round: 0.008, blast: 0.21 },
   mid: 13,
   safe: ['dog'],
-  model: tank,
-});
+};
 
-export const walker = (): Spec => ({
+export const MECH: Spec = {
   kind: 'mech',
   mass: 2.6,
-  top: 246,
-  push: 260,
+  top: 268,
+  rough: 0.97,
+  push: 280,
   stop: 520,
   turn: 3,
   nimble: 6,
@@ -174,18 +388,32 @@ export const walker = (): Spec => ({
     { x: -9, y: -12 },
     { x: -9, y: 12 },
   ],
+  wheel: 0,
+  pipes: [
+    [-6, -14, 4],
+    [-6, 14, 4],
+  ],
   spring: 12,
   damp: 0.7,
-  gun: { part: 'arm-l', mouths: [[42, 7, 8]], every: 0.07, bite: 3, speed: 980, stray: 0.03 },
+  gun: {
+    part: 'arm-l',
+    mouths: [[42, 7, 8]],
+    every: 0.07,
+    bite: 3,
+    hurt: 0.85,
+    speed: 980,
+    stray: 0.03,
+  },
   big: {
     part: 'rockets',
     mouths: [
       [16, 4, 5],
       [16, 10, 5],
     ],
-    every: 0.9,
+    every: 0.45,
     speed: 600,
     r: 15,
+    holds: 5,
   },
   core: {
     part: 'torso',
@@ -197,9 +425,4 @@ export const walker = (): Spec => ({
   frail: { round: 0.015, blast: 0.27 },
   mid: 72,
   safe: ['dog'],
-  model: mech,
-});
-
-export const RED = (): Spec => muscle(M.red, M.redDark, M.black, 7);
-export const YELLOW = (): Spec => muscle(M.yellow, M.yellowDark, M.black, 3);
-export const TEAL = (): Spec => muscle(M.teal, M.tealDark, M.white, 5);
+};

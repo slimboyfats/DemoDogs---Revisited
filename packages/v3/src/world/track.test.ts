@@ -77,3 +77,8 @@ test('a hole is as deep to a wheel as it is in the picture', () => {
     }
   expect(LEVEL - lowest).toBeGreaterThan(8);
 });
+
+test('the road bends as gently over the line as anywhere: the lap is closed', () => {
+  const course = forestCourse();
+  for (let s = -80; s < 80; s++) expect(Math.abs(course.bend(s))).toBeLessThan(0.0005);
+});

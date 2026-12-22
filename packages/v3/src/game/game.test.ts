@@ -1,34 +1,41 @@
 import { expect, test } from 'vitest';
-import { DT, type Game } from './game';
+import { DT, nth, type Game } from './game';
 import { Rival } from './rival';
-import { blankGame } from './testing';
+import { blankGame, onTheRoad } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
 const run = (g: Game, seconds: number, c: Partial<Controls> = {}): void => {
   for (let i = 0; i < seconds / DT; i++) g.step({ ...idle(), ...c });
 };
-const named = (g: Game, name: string): Vehicle => g.vehicles.find((v) => v.name === name)!;
-/** Leave the driver alone on the track with one other, parked where it is put. */
-const parked = (g: Game, name: string, x: number, y: number): Vehicle => {
-  const v = named(g, name);
-  g.vehicles.splice(0, g.vehicles.length, g.me, v);
-  Object.assign(v, { x, y, vx: 0, vy: 0 });
-  // nobody drives it
-  Object.assign(g, { drivers: new Map() });
-  return v;
+/** Another one parked so far ahead of the driver. */
+const parked = (g: Game, ahead: number): Vehicle => {
+  const v = g.vehicles[0]!;
+  return Object.assign(v, { x: g.me.x + ahead, y: 0, vx: 0, vy: 0 });
 };
 
-test('a thumb that points along the road drives the car down it', () => {
+test('nobody goes before the lights are green', () => {
   const { game } = blankGame();
-  game.vehicles.splice(1);
+  const at = game.vehicles.map((v) => v.x);
+  run(game, 1, { want: 0, gas: 1 });
+  game.begin(1);
+  run(game, 3.3, { want: 0, gas: 1 });
+  game.vehicles.forEach((v, i) => expect(v.x).toBeCloseTo(at[i]!, 0));
+  expect(game.news.splice(0).map((n) => n.text)).toEqual(['3', '2', '1']);
+  run(game, 1, { want: 0, gas: 1 });
+  expect(game.me.speed).toBeGreaterThan(100);
+  expect(game.news.map((n) => n.text)).toEqual(['GO!']);
+});
+
+test('a thumb that points along the road drives the car down it', () => {
+  const { game } = onTheRoad();
   run(game, 3, { want: 0, gas: 1 });
   expect(game.me.speed).toBeGreaterThan(270);
   expect(Math.abs(game.me.y)).toBeLessThan(5);
 });
 
 test('rounds take blocks out of the car ahead until it goes up, and it comes back whole', () => {
-  const { game } = blankGame();
-  const o = parked(game, 'yellow', game.me.x + 150, 0);
+  const { game } = onTheRoad('bruiser', ['wasp']);
+  const o = parked(game, 150);
   run(game, 0.6, { fire: true });
   const body = o.rig.part('body');
   expect(body.left).toBeLessThan(body.model.count);
@@ -39,17 +46,17 @@ test('rounds take blocks out of the car ahead until it goes up, and it comes bac
   }
   expect(o.alive).toBe(false);
   expect(t).toBeGreaterThan(1);
-  expect(game.score).toBe(1);
+  expect(game.mark.wrecks).toBe(1);
   expect(game.pieces.all.length).toBeGreaterThan(5);
   run(game, 6);
-  const back = named(game, 'yellow');
+  const back = game.vehicles[0]!;
   expect(back).not.toBe(o);
+  expect(back.name).toBe('wasp');
   expect(back.rig.part('body').left).toBe(back.rig.part('body').model.count);
 });
 
 test('a rocket digs a hole in the road that stays, and a car feels it', () => {
-  const { game } = blankGame();
-  game.vehicles.splice(1);
+  const { game } = onTheRoad();
   const x = game.me.x + 420;
   game.blast(x, 0, 4, 17);
   expect(game.world.height(x, 0)).toBeLessThan(-5);
@@ -63,9 +70,9 @@ test('a rocket digs a hole in the road that stays, and a car feels it', () => {
   expect(nose).toBeLessThan(-0.08);
 });
 
-test('a part that is shot to bits comes off, and what it did is gone with it', () => {
-  const { game } = blankGame();
-  const o = parked(game, 'yellow', game.me.x + 150, 0);
+test('a part that is shot to bits comes off with what it did, and a repair brings it back', () => {
+  const { game } = onTheRoad('bruiser', ['wasp']);
+  const o = parked(game, 150);
   o.settle();
   const gun = o.rig.part('gun');
   const wheel = o.rig.part('wheel-rl');
@@ -75,26 +82,109 @@ test('a part that is shot to bits comes off, and what it did is gone with it', (
   o.settle();
   game.blast(wheel.x, wheel.y + 2, wheel.z, 15);
   expect(o.lame).toBeGreaterThan(0);
+  game.give(o, 'repair');
+  run(game, 3);
+  expect(o.has('gun')).toBe(true);
+  expect(o.lame).toBe(0);
+  // what came off it may have come down on it since
+  expect(o.strain).toBeLessThan(0.1);
+  for (const p of o.rig.parts) expect(p.left / p.model.count, p.part.name).toBeGreaterThan(0.99);
 });
 
 test('a tank goes through a wall that stops a car', () => {
-  const through = (kind: 'car' | 'tank'): number => {
-    const { game } = blankGame(kind);
-    game.vehicles.splice(1);
+  const through = (make: 'bruiser' | 'tank'): number => {
+    const { game } = onTheRoad(make);
     Object.assign(game.me, { x: -500, y: 50, a: Math.PI / 2, vx: 0, vy: 200 });
     run(game, 1.1, { want: Math.PI / 2, gas: 1 });
     return game.me.y;
   };
-  expect(through('tank')).toBeGreaterThan(through('car') + 15);
+  expect(through('tank')).toBeGreaterThan(through('bruiser') + 15);
 });
 
-test('a race of ten seconds is the same each time, and gives back what it took', () => {
+test('a crate is taken by driving through it, and is back later as something else', () => {
+  const { game } = onTheRoad();
+  const crate = game.crates.all.find((c) => c.what === 'mines')!;
+  const p = game.world.course.stand(crate.s - 80, crate.d);
+  Object.assign(game.me, { x: p.x, y: p.y, a: p.a, vx: Math.cos(p.a) * 200 });
+  game.me.vy = Math.sin(p.a) * 200;
+  Object.assign(game.mark, { s: crate.s - 80, run: crate.s - 80 });
+  run(game, 0.8, { want: p.a, gas: 1 });
+  expect(game.me.mines).toBe(2);
+  expect(game.crates.there(crate)).toBe(false);
+  run(game, 6);
+  expect(game.crates.there(crate)).toBe(true);
+  expect(crate.what).not.toBe('mines');
+});
+
+test('a mine goes up under whoever comes after', () => {
+  const { game } = onTheRoad('bruiser', ['wasp']);
+  const { me } = game;
+  const o = parked(game, -200);
+  me.mines = 1;
+  run(game, DT, { mine: true });
+  expect(game.mines.all.length).toBe(1);
+  run(game, 1, { want: 0, gas: 1 });
+  expect(o.strain).toBe(0);
+  o.vx = 260;
+  run(game, 1);
+  expect(game.mines.all.length).toBe(0);
+  expect(o.lame).toBe(1);
+  expect(o.strain).toBeGreaterThan(0);
+});
+
+test('a mech jumps over what a car runs into', () => {
+  const { game } = onTheRoad('mech', ['wasp']);
+  const o = parked(game, 120);
+  run(game, 0.2, { want: 0, gas: 1 });
+  let top = 0;
+  for (let i = 0; i < 1.4 / DT; i++) {
+    game.step({ ...idle(), want: 0, gas: 1, boost: true });
+    top = Math.max(top, game.me.z);
+  }
+  expect(top).toBeGreaterThan(25);
+  expect(game.me.x).toBeGreaterThan(o.x);
+});
+
+/** Everyone drives by themselves, from so far before the line. */
+function pack(short: number): ReturnType<typeof blankGame> {
+  const made = blankGame();
+  const { game } = made;
+  game.begin(1);
+  game.race.clock = -0.001;
+  game.autopilot = new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 });
+  const { course } = game.world;
+  game.race.entries.forEach((e, i) => {
+    e.run = course.length - short - i * 50;
+    e.s = course.wrap(e.run);
+    const p = course.stand(e.s, e.d);
+    Object.assign(game.vehicles[i]!, { x: p.x, y: p.y, a: p.a });
+  });
+  return made;
+}
+
+test('a race goes the same way each time', () => {
   const race = (): string => {
-    const { game, r } = blankGame();
-    game.autopilot = new Rival(9, 1, true);
-    run(game, 10);
-    expect(r.held).toBeLessThan(400);
+    const { game } = pack(5000);
+    run(game, 7);
     return game.vehicles.map((v) => `${v.x.toFixed(3)},${v.y.toFixed(3)}`).join(' ');
   };
   expect(race()).toBe(race());
+});
+
+test('all of them come home, and the next race finds the forest as it was', () => {
+  const { game, r } = pack(1700);
+  const before = r.held;
+  run(game, 17);
+  const { entries } = game.race;
+  for (const e of entries) expect(e.time, e.make).not.toBeNull();
+  expect(new Set(entries.map((e) => e.place)).size).toBe(8);
+  const { x } = game.world.course.stand(300);
+  game.blast(x, 0, 4, 17);
+  game.lineUp('bruiser');
+  expect(game.world.height(x, 0)).toBeGreaterThan(-1);
+  expect(r.held - before).toBeLessThan(12);
+});
+
+test('places are said as people say them', () => {
+  expect([1, 2, 3, 4, 8].map(nth)).toEqual(['1ST', '2ND', '3RD', '4TH', '8TH']);
 });

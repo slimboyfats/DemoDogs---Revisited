@@ -2,7 +2,7 @@ import type { Controls } from '../game/vehicle';
 import { idle } from '../game/vehicle';
 
 /** The buttons under the right thumb. */
-export const BUTTONS = ['fire', 'big', 'boost', 'brake'] as const;
+export const BUTTONS = ['fire', 'big', 'mine', 'boost', 'brake'] as const;
 export type Button = (typeof BUTTONS)[number];
 
 /** Which key does what. */
@@ -18,6 +18,8 @@ const KEYS: Readonly<Record<string, Button | 'left' | 'right' | 'gas'>> = {
   Space: 'fire',
   KeyX: 'big',
   KeyE: 'big',
+  KeyC: 'mine',
+  KeyQ: 'mine',
   ShiftLeft: 'boost',
   ShiftRight: 'boost',
 };
@@ -115,6 +117,7 @@ export class Hands {
     let best: Button | null = null;
     let least = 14;
     for (const b of BUTTONS) {
+      if (this.buttons[b].hidden) continue;
       const r = this.buttons[b].getBoundingClientRect();
       const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
       const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
@@ -159,6 +162,7 @@ export class Hands {
     }
     c.fire = this.holds('fire');
     c.big = this.holds('big');
+    c.mine = this.holds('mine');
     c.boost = this.holds('boost');
     c.brake = this.holds('brake');
     // boost alone is asking to go, too

@@ -196,6 +196,64 @@ export class Effects {
     });
   }
 
+  /** A block that comes flying from somewhere about and is there in `life` seconds. */
+  gather(x: number, y: number, z: number, m: number, life: number, vx: number, vy: number): void {
+    const [ox, oy, oz] = [this.n * 90, this.n * 90, 14 + this.p * 50];
+    this.cubes.add({
+      x: x + ox,
+      y: y + oy,
+      z: z + oz,
+      vx: vx - ox / life,
+      vy: vy - oy / life,
+      vz: -oz / life,
+      size: 1.8 + this.p * 1.6,
+      life: life * 1.05,
+      m,
+    });
+  }
+
+  /** A crate that was driven through: its boards fly on with whoever took it. */
+  open(x: number, y: number, z: number, looks: readonly number[], vx: number, vy: number): void {
+    for (let i = 0; i < 46; i++) {
+      const a = this.p * Math.PI * 2;
+      const v = 30 + this.p * 90;
+      this.cubes.add({
+        x: x + this.n * 16,
+        y: y + this.n * 16,
+        z: z + this.n * 16,
+        vx: vx * 0.75 + Math.cos(a) * v,
+        vy: vy * 0.75 + Math.sin(a) * v,
+        vz: 50 + this.p * 120,
+        size: 2 + this.p * 3.4,
+        life: 0.5 + this.p * 0.7,
+        m: looks[i % looks.length]!,
+        fall: 300,
+      });
+    }
+  }
+
+  /** Coloured paper over the finish. */
+  confetti(x: number, y: number, z: number, n: number): void {
+    const looks = [M.kerbRed, M.petalYellow, M.blue, M.green, M.white, M.pink, M.orange];
+    for (let i = 0; i < n; i++) {
+      const a = this.p * Math.PI * 2;
+      const v = this.p * 120;
+      this.cubes.add({
+        x: x + this.n * 14,
+        y: y + this.n * 14,
+        z,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: 110 + this.p * 150,
+        size: 2 + this.p * 2.2,
+        life: 1.8 + this.p * 2,
+        m: looks[i % looks.length]!,
+        fall: 95,
+        drag: 1.1,
+      });
+    }
+  }
+
   /** Smoke and small flames off something that burns. */
   smoulder(x: number, y: number, z: number, vx = 0, vy = 0, fire = 0.4): void {
     if (this.p < fire)

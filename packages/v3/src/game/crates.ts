@@ -1,0 +1,119 @@
+import { chain, rotation, translation } from '../engine/math';
+import { meshVolume } from '../engine/mesher';
+import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { CARGO, cargo, type Cargo } from '../models/pickups';
+import type { Course } from '../world/course';
+import type { Vehicle } from './vehicle';
+
+/** How far apart the rows of crates are along the lap, about, and where across the road they hang. */
+const ROWS = { first: 950, apart: 1350, lanes: [-45, -15, 15, 45] } as const;
+/** Seconds until there is a new one where one was taken. */
+const BACK = 5;
+/** Half as wide as a crate is. */
+const HALF = 10;
+
+export interface Crate {
+  what: Cargo;
+  readonly s: number;
+  readonly d: number;
+  readonly x: number;
+  readonly y: number;
+  z: number;
+  /** When it is there again; below the time of day it is there now. */
+  back: number;
+}
+
+/** Crates that hang over the road: whoever drives through one has what is in it. */
+export class Crates {
+  readonly all: Crate[] = [];
+  private readonly looks: Readonly<Record<Cargo, Handle>>;
+  private time = 0;
+
+  constructor(r: Renderer, course: Course) {
+    this.looks = Object.fromEntries(
+      CARGO.map((c) => [c, r.upload(meshVolume(cargo(c)), PASS.picture | PASS.sun)]),
+    ) as Record<Cargo, Handle>;
+    const n = Math.round((course.length - ROWS.first - 500) / ROWS.apart);
+    for (let row = 0; row <= n; row++) {
+      const s = ROWS.first + (row * (course.length - ROWS.first - 700)) / n;
+      ROWS.lanes.forEach((d, i) => {
+        const p = course.stand(s, d);
+        this.all.push({ what: CARGO[(i + row) % 4]!, s, d, x: p.x, y: p.y, z: 14, back: 0 });
+      });
+    }
+  }
+
+  /** All of them back in their places. */
+  reset(): void {
+    for (const c of this.all) c.back = 0;
+  }
+
+  there(c: Crate): boolean {
+    return c.back <= this.time;
+  }
+
+  step(time: number, height: (x: number, y: number) => number): void {
+    this.time = time;
+    for (const c of this.all)
+      c.z = Math.max(0, height(c.x, c.y)) + 6 + HALF + Math.sin(time * 2.4 + c.d) * 1.6;
+  }
+
+  /** Take one away for a while. What comes back in its place is something else. */
+  take(c: Crate): Cargo {
+    const { what } = c;
+    c.back = this.time + BACK;
+    c.what = CARGO[(CARGO.indexOf(what) + 1) % CARGO.length]!;
+    return what;
+  }
+
+  /** The one a vehicle is driving through, if there is one. */
+  met(v: Vehicle): Crate | null {
+    const { long, wide } = v.spec.hull;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    for (const o of this.all) {
+      const [dx, dy] = [o.x - v.x, o.y - v.y];
+      if (Math.abs(dx) > 60 || Math.abs(dy) > 60 || !this.there(o) || v.z > o.z + 6) continue;
+      if (Math.abs(dx * c + dy * s) < long + HALF && Math.abs(dy * c - dx * s) < wide + HALF)
+        return o;
+    }
+    return null;
+  }
+
+  /** How far along the way from one place to another a crate is hit, 0 to 1. */
+  way(
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+  ): { t: number; crate: Crate } | null {
+    const [dx, dy, dz] = [bx - ax, by - ay, bz - az];
+    const l = dx * dx + dy * dy + dz * dz || 1;
+    for (const c of this.all) {
+      if (Math.abs(c.x - ax) > 60 || Math.abs(c.y - ay) > 60 || !this.there(c)) continue;
+      const t = ((c.x - ax) * dx + (c.y - ay) * dy + (c.z - az) * dz) / l;
+      if (t < 0 || t > 1) continue;
+      const far = (ax + dx * t - c.x) ** 2 + (ay + dy * t - c.y) ** 2 + (az + dz * t - c.z) ** 2;
+      if (far < 11 * 11) return { t, crate: c };
+    }
+    return null;
+  }
+
+  draw(r: Renderer, x: number, y: number): void {
+    for (const c of this.all) {
+      if (Math.abs(c.x - x) > 620 || Math.abs(c.y - y) > 520) continue;
+      // it grows into its place when it comes back
+      const since = this.time - c.back;
+      if (since < 0) continue;
+      const k = Math.min(1, since * 3 + (c.back ? 0.05 : 1));
+      const m = chain(
+        translation(c.x, c.y, c.z),
+        rotation(2, Math.sin(this.time * 0.9 + c.d) * 0.55),
+        translation(-HALF * k, -HALF * k, -HALF * k),
+      );
+      if (k < 1) for (let i = 0; i < 12; i++) m[i]! *= k;
+      r.draw(this.looks[c.what], m);
+    }
+  }
+}

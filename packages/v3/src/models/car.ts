@@ -1,7 +1,8 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
-import { dog, DOG_AT, REX } from './dog';
-import { dice, figure, wheel, within, type Vehicle } from './kit';
+import { dog, DOG_AT, REX, type DogLook } from './dog';
+import { roofGun } from './guns';
+import { dice, figure, wheel, wheels, within, type Vehicle } from './kit';
 
 /**
  * The muscle car, sixty-four blocks long: a bonnet as long as the rest of it, a low roof set far
@@ -14,6 +15,8 @@ export interface CarPaint {
   /** The bulge on the bonnet and the stripe behind it. */
   readonly stripe: number;
   readonly number: number;
+  /** Who drives it. */
+  readonly driver?: DogLook;
 }
 
 const L = 64;
@@ -21,7 +24,7 @@ const W = 30;
 /** How far to the left of the middle the driver sits; the gun stands as far to the right. */
 const DRIVER = 4.5;
 /** Where the axles are along the car, the wheels' size, and how far out their faces stand. */
-export const AXLES = { rear: 12, front: 50, r: 6.5, out: 14.2 } as const;
+const AXLES = { rear: 12, front: 50, r: 6.5, out: 14.2 } as const;
 
 /** The top of the body: a tail kicked up a little, a level waist, a long flat bonnet. */
 const deck = (x: number): number => (x < 7 ? 16 : x < 41 ? 15 : x < 61 ? 14 : 13);
@@ -187,57 +190,21 @@ function body({ paint, dark, stripe, number }: CarPaint): Volume {
   return v;
 }
 
-/** The gun on the roof: a ring, a cradle, two barrels with their jackets, and a belt from its box. */
-export function roofGun(): Volume {
-  const v = new Volume(24, 12, 9);
-  const c = 6;
-  v.shape((x, y, z) => {
-    const r = Math.hypot(x - 6, y - c);
-    if (z < 1) return r < 4.6 ? (r > 3.6 ? M.steel : M.gun) : 0;
-    return z < 3 && r < 2.8 ? M.steelDark : 0;
-  });
-  // the cradle, open at the top, and the breech in it
-  v.box(3, 3, 2, 10, 4, 6, M.steelDark);
-  v.box(3, 8, 2, 10, 9, 6, M.steelDark);
-  v.box(2, 4, 3, 12, 8, 7, M.gun);
-  v.box(4, 4, 7, 9, 8, 8, M.steelDark);
-  v.box(5, 5, 7, 8, 7, 8, M.steel);
-  v.box(0, 4, 4, 2, 5, 7, M.gun);
-  v.box(0, 7, 4, 2, 8, 7, M.gun);
-  // the box of rounds and its belt
-  v.box(4, 0, 3, 9, 3, 7, M.olive);
-  v.box(4, 0, 6, 9, 3, 7, M.oliveDark);
-  v.box(6, 3, 6, 8, 5, 7, M.brass);
-  // the barrels
-  for (const y of [4, 7]) {
-    v.box(12, y, 4, 23, y + 1, 5, M.steel);
-    v.box(12, y, 4, 17, y + 1, 6, M.gun);
-    v.box(21, y, 4, 24, y + 1, 6, M.gun);
-  }
-  v.box(12, 4, 3, 13, 8, 7, M.steelDark);
-  v.box(16, 4, 4, 17, 8, 6, M.steelDark);
-  return v;
-}
-
 export function car(p: CarPaint): Vehicle {
   const w = wheel({ r: 6.5, wide: 7, rim: 4, lugs: 18 });
-  const at = (name: string, x: number, side: number, flip: boolean): Vehicle['parts'][number] => ({
-    name,
-    vol: w,
-    pivot: [6.5, 0, 6.5],
-    at: [x - L / 2, side * AXLES.out, 6.4],
-    flip,
-  });
   return {
     name: 'muscle car',
     size: [L, W, 30],
     parts: [
       { name: 'body', vol: body(p), pivot: [L / 2, W / 2 + 1, 0], at: [0, 0, 0] },
-      at('wheel-rr', AXLES.rear, -1, false),
-      at('wheel-rl', AXLES.rear, 1, true),
-      at('wheel-fr', AXLES.front, -1, false),
-      at('wheel-fl', AXLES.front, 1, true),
-      { name: 'dog', vol: dog(REX), pivot: DOG_AT, at: [27 - L / 2, DRIVER, 15.5], on: 'body' },
+      ...wheels(L, AXLES, w),
+      {
+        name: 'dog',
+        vol: dog(p.driver ?? REX),
+        pivot: DOG_AT,
+        at: [27 - L / 2, DRIVER, 15.5],
+        on: 'body',
+      },
       {
         name: 'gun',
         vol: roofGun(),

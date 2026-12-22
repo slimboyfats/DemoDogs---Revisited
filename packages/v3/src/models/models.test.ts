@@ -1,25 +1,24 @@
 import { expect, test } from 'vitest';
 import { M } from '../engine/materials';
 import { car } from './car';
-import { figure, type Vehicle } from './kit';
-import { mech } from './mech';
-import { tank } from './tank';
+import { GARAGE, MAKES } from '../game/garage';
+import { figure } from './kit';
+import { CARGO, cargo, mine } from './pickups';
 
 /** Material numbers run from 1 up. */
 const MOST = Math.max(...Object.values(M)) + 1;
 
-const all: Vehicle[] = [
-  car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 }),
-  tank(),
-  mech(),
-];
+const all = MAKES.map((make) => ({ ...GARAGE[make].model(), make }));
 
 for (const v of all) {
-  test(`${v.name}: every part has blocks, of materials there are, and hangs on one before it`, () => {
+  test(`${v.make}: every part has blocks, of materials there are, and hangs on one before it`, () => {
     const before = new Set<string>();
     for (const p of v.parts) {
       expect(p.vol.count(), p.name).toBeGreaterThan(0);
-      expect(Math.max(...p.vol.cells), p.name).toBeLessThan(MOST);
+      expect(
+        p.vol.cells.reduce((a, b) => Math.max(a, b)),
+        p.name,
+      ).toBeLessThan(MOST);
       if (p.on) expect(before.has(p.on), `${p.name} on ${p.on}`).toBe(true);
       expect(before.has(p.name), p.name).toBe(false);
       before.add(p.name);
@@ -28,8 +27,17 @@ for (const v of all) {
     }
   });
 
-  test(`${v.name}: a dog sits in it`, () => {
-    expect(v.parts.some((p) => p.name === 'dog')).toBe(true);
+  test(`${v.make}: a dog sits in it, and all its rules speak of is there`, () => {
+    const has = (name: string): void =>
+      expect(
+        v.parts.some((p) => p.name === name),
+        name,
+      ).toBe(true);
+    has('dog');
+    const { spec } = GARAGE[v.make];
+    for (const name of [spec.gun.part, spec.big.part, spec.core.part, ...spec.vital, ...spec.safe])
+      has(name);
+    for (const f of spec.feet) if (f.part) has(f.part);
   });
 }
 
@@ -53,4 +61,11 @@ test('figures are drawn from their top left', () => {
   expect(figure(7, 0, 4)).toBe(false);
   expect(figure(7, 2, 4)).toBe(true);
   expect(figure(7, 3, 0)).toBe(false);
+});
+
+test('every crate is a crate, and tells what is in it by its sign', () => {
+  const looks = CARGO.map((c) => cargo(c));
+  for (const v of looks) expect([v.sx, v.sy, v.sz]).toEqual([20, 20, 20]);
+  expect(new Set(looks.map((v) => v.cells.join())).size).toBe(CARGO.length);
+  expect(mine().count()).toBeGreaterThan(200);
 });

@@ -7,7 +7,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | Command                                                         | What                                                                                                             |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
-| `pnpm dev:v3`; `/?ride=tank` (mech), `&auto`, `/?show=car`      | V3, the new game on a new block engine (`packages/v3`), port 5174: drive, shoot, blow holes; `auto`: by itself   |
+| `pnpm dev:v3`; `/?ride=tank` (GARAGE), `&auto`, `/?show=all`    | V3, the new game on a new block engine (`packages/v3`), port 5174: an armed race of eight; `auto`: by itself     |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
 | `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
@@ -133,8 +133,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is a `Part` hung on another by its pivot (models/kit.ts), turned by name with a `Pose` (models/place.ts). What a
   thing is drawn in (the picture, the sun's map, the map from above) is its `PASS`: small things go in the picture
   alone. Loose bits, fire and smoke are cubes (fx/cubes.ts, fx/effects.ts), fire solid and cooling as it goes, smoke
-  see-through and sorted. `?still` leaves the clock to a script (`window.v3.draw(t)`), `?scale=`, `?zoom=` and
-  `?msaa=` set how fine and from how far it is drawn.
+  see-through and sorted. A mesh keeps its rectangles one direction after another, and those that look away from the
+  eye (or the sun) are never sent to be drawn (engine/facing.ts). `?still` leaves the clock to a script
+  (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20` with `heard()` for its sound), `?scale=`, `?zoom=` and `?msaa=`
+  set how fine and from how far it is drawn.
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
@@ -147,10 +149,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   squares of 64 with the digs taken out for good (world/ground.ts, land.ts: `want` builds ahead of the picture), and
   what stands round it (world/scenery.ts).
 - **V3's rules** are game/game.ts, in steps of `DT` (1/120 s), no `Math.random` and no clock in them: shots, blasts,
-  crashes and what they do. What a make of vehicle is like is data (`Spec` in game/specs.ts); how it drives and rides
-  its springs is game/vehicle.ts. A part under 60 per cent comes off and what it did goes with it; `strain`, the
-  engine or the fuel shot out, or too few blocks left ends it. Rivals (game/rival.ts) use the same `Controls` as the
-  driver's hands (input/hands.ts). `blankGame` (game/testing.ts) runs it all without a picture.
+  crashes and what they do. What a make of vehicle is like is data (`Spec` in game/specs.ts, one entry each in
+  `GARAGE`, game/garage.ts, with its dog, colour and model); how it drives and rides its springs is game/vehicle.ts. A
+  part under 60 per cent comes off and what it did goes with it; `strain`, the engine or the fuel shot out, or too few
+  blocks left ends it, and a repair (game/healing.ts) flies the blocks back. Rivals (game/rival.ts) use the same
+  `Controls` as the driver's hands (input/hands.ts). `lineUp` puts everyone on the grid (the driver last) and gives
+  the forest back what it lost, `begin` starts the lights; who is where is game/race.ts, `race.entries` in the order
+  of `vehicles`. `onTheRoad` and `blankGame` (game/testing.ts) run it all without a picture.
+- **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
+  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, hud, map, board; page.css; `keep.ts` for
+  what is remembered) and the picking screen is the grid itself seen from near (`View.near`). Sound (`src/sound/`) is
+  made of oscillators and noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by
+  `NOTES`, and a recipe a `Noise` in sound.ts.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

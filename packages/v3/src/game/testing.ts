@@ -1,7 +1,8 @@
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
 import { Pool } from '../work/pool';
-import { Game, type Kind } from './game';
+import { Game } from './game';
+import type { Make } from './garage';
 
 /** A renderer that draws nothing but keeps count, so that the game can run without a picture. */
 export class Blank {
@@ -38,7 +39,22 @@ export class Blank {
 }
 
 /** A game with no picture, everything that is built built on the spot. */
-export function blankGame(kind: Kind = 'car'): { game: Game; r: Blank } {
+export function blankGame(
+  make: Make = 'bruiser',
+  others?: readonly Make[],
+): { game: Game; r: Blank } {
   const r = new Blank();
-  return { game: new Game(r as unknown as Renderer, new Pool(), kind), r };
+  return { game: new Game(r as unknown as Renderer, new Pool(), make, others), r };
+}
+
+/** The driver in the middle of the straight, the lights just green; others stand where they are put. */
+export function onTheRoad(make?: Make, others: readonly Make[] = []): { game: Game; r: Blank } {
+  const made = blankGame(make, others);
+  const { game } = made;
+  game.begin(9);
+  game.race.clock = -0.001;
+  game.me.y = 0;
+  // nobody drives them
+  Object.assign(game, { drivers: [] });
+  return made;
 }

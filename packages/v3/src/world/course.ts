@@ -226,8 +226,8 @@ export class Course {
 
   private way(i: number): number {
     const n = this.xs.length;
-    const a = (i - 1 + n) % n;
-    const b = (i + 1) % n;
+    const a = (i - 1 + 2 * n) % n;
+    const b = (i + 1 + n) % n;
     return Math.atan2(this.ys[b]! - this.ys[a]!, this.xs[b]! - this.xs[a]!);
   }
 }

@@ -58,3 +58,34 @@ export const GUNNER: DogLook = {
   scarf: M.canvas,
   helmet: M.oliveDark,
 };
+export const BISCUIT: DogLook = {
+  fur: M.furLight,
+  mask: M.white,
+  ears: M.fur,
+  scarf: M.black,
+};
+export const PICKLE: DogLook = {
+  fur: M.white,
+  mask: M.furLight,
+  ears: M.black,
+  scarf: M.orange,
+};
+export const MOOSE: DogLook = {
+  fur: M.furDark,
+  mask: M.fur,
+  ears: M.black,
+  scarf: M.yellow,
+};
+export const PEPPER: DogLook = {
+  fur: M.stoneLight,
+  mask: M.white,
+  ears: M.steelDark,
+  scarf: M.pink,
+  helmet: M.white,
+};
+export const DUKE: DogLook = {
+  fur: M.coal,
+  mask: M.fur,
+  ears: M.black,
+  scarf: M.red,
+};

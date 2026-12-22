@@ -1,4 +1,5 @@
 import { materialTable } from './materials';
+import { facing, lit, sidesOf, stretches, type Sides } from './facing';
 import type { Mesh } from './mesher';
 import { apply, lookAt, mul, normalize, ortho, perspective, type Mat4, type Vec3 } from './math';
 import { Room } from './room';
@@ -15,6 +16,8 @@ export interface Handle {
   readonly page: Page;
   readonly first: number;
   readonly count: number;
+  /** Where the rectangles of each of its sides begin. */
+  readonly sides: Sides;
   /** Where its faces lie, and how many. */
   readonly base: number;
   readonly faces: number;
@@ -52,6 +55,8 @@ interface Run {
   readonly h: Handle;
   readonly from: number;
   readonly n: number;
+  /** Which of its sides are drawn. */
+  readonly bits: number;
 }
 
 export interface Camera {
@@ -98,6 +103,7 @@ const PAGE = { quads: 64, faces: 256 } as const;
 /** The most rectangles in one draw call. */
 const MOST = 1 << 15;
 const FLOATS = 16;
+const UP: Vec3 = [0, 0, 1];
 /** How far under the road a shadow can still fall: the deepest hole. */
 const BELOW = 12;
 /** Numbers to a see-through cube: place and size, colour and thickness, turn and tip. */
@@ -262,6 +268,7 @@ export class Renderer {
       page,
       first,
       count,
+      sides: sidesOf(mesh.quads),
       base,
       faces,
       middle: [x / 2, y / 2, z / 2],
@@ -455,7 +462,7 @@ export class Renderer {
       lookAt([0, 0, 500], [0, 0, 0], [0, 1, 0]),
     );
 
-    const { seen, sunlit, above } = this.lay(vp, sunVP, cam.at, R);
+    const { seen, sunlit, above } = this.lay(vp, eye, sunVP, cam.at, R);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
@@ -546,6 +553,7 @@ export class Renderer {
    */
   private lay(
     vp: Mat4,
+    eye: Vec3,
     sunVP: Mat4,
     at: Vec3,
     range: number,
@@ -569,6 +577,7 @@ export class Renderer {
       for (const { h, list, n } of all) {
         if (!(h.passes & pass)) continue;
         const from = o;
+        let bits = 0;
         const [mx, my, mz] = h.middle;
         for (let i = 0; i < n; i++) {
           const k = i * FLOATS;
@@ -600,10 +609,14 @@ export class Renderer {
             }
           }
           if (!inside) continue;
+          bits |=
+            pass === PASS.picture
+              ? facing(list, k, h.middle, eye[0] - x, eye[1] - y, eye[2] - z)
+              : lit(list, k, pass === PASS.sun ? this.sun : UP);
           for (let j = 0; j < FLOATS; j++) room[o * FLOATS + j] = list[k + j]!;
           o++;
         }
-        if (o > from) out.push({ h, from, n: o - from });
+        if (o > from) out.push({ h, from, n: o - from, bits });
       }
       return out;
     };
@@ -630,7 +643,7 @@ export class Renderer {
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
     let page: Page | null = null;
-    for (const { h, from, n } of batches) {
+    for (const { h, from, n, bits } of batches) {
       if (!h.count) continue;
       if (h.page !== page) {
         ({ page } = h);
@@ -640,13 +653,15 @@ export class Renderer {
       for (let i = 0; i < 4; i++)
         gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FLOATS * 4, (from * FLOATS + i * 4) * 4);
       // the list of corners is only so long: a big mesh goes in pieces
-      for (let q = 0; q < h.count; q += MOST) {
-        gl.uniform1i(this.at(p, 'u_first'), h.first + q);
-        const some = Math.min(MOST, h.count - q) * 6;
-        gl.drawElementsInstanced(gl.TRIANGLES, some, gl.UNSIGNED_INT, 0, n);
-        this.drawn.rectangles += (some / 6) * n;
-        this.drawn.calls++;
-      }
+      stretches(h.sides, bits, (at, much) => {
+        for (let q = 0; q < much; q += MOST) {
+          gl.uniform1i(this.at(p, 'u_first'), h.first + at + q);
+          const some = Math.min(MOST, much - q);
+          gl.drawElementsInstanced(gl.TRIANGLES, some * 6, gl.UNSIGNED_INT, 0, n);
+          this.drawn.rectangles += some * n;
+          this.drawn.calls++;
+        }
+      });
     }
     gl.bindVertexArray(null);
   }

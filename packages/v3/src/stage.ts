@@ -4,11 +4,9 @@ import { meshVolume } from './engine/mesher';
 import type { Renderer } from './engine/renderer';
 import { type Camera, type Handle } from './engine/renderer';
 import { Volume } from './engine/volume';
-import { car } from './models/car';
+import { GARAGE, MAKES, type Make } from './game/garage';
 import { cloud, dice } from './models/kit';
-import { mech } from './models/mech';
 import { stride } from './models/stride';
-import { tank } from './models/tank';
 import { Built, type Pose } from './models/place';
 
 /** A piece of road to stand models on and look at them as the game will show them. */
@@ -39,26 +37,23 @@ export function stageGround(): Volume {
   return v;
 }
 
-const SPOTS = {
-  car: { x: -14, y: -66, turn: -20, spin: 1 },
-  tank: { x: -108, y: 34, turn: -18, spin: -1 },
-  mech: { x: 108, y: 8, turn: 215, spin: 1 },
-} as const;
-
-/** The three vehicles on their piece of road: `show` picks one, `spin` turns them on the spot. */
+/** The vehicles on their piece of road: `show` picks one, `spin` turns them on the spot. */
 export function showModels(r: Renderer, query: URLSearchParams): (t: number) => void {
   const n = (k: string, d: number): number => Number(query.get(k) ?? d);
-  const which = query.get('show') ?? 'all';
-  const all = which === 'all';
+  const which = query.get('show') || 'all';
+  const all = !MAKES.includes(which as Make);
   const ground: Handle = r.upload(meshVolume(stageGround()));
-  const built = {
-    car: new Built(r, car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 })),
-    tank: new Built(r, tank()),
-    mech: new Built(r, mech()),
-  };
+  const shown = MAKES.filter((name) => all || name === which).map((name, i) => ({
+    name,
+    built: new Built(r, GARAGE[name].model()),
+    // four in a row, two rows deep, all alike askew
+    at: all
+      ? ([(i % 4) * 105 - 160, 52 - Math.floor(i / 4) * 108, 0] as Vec3)
+      : ([0, 0, 0] as Vec3),
+  }));
   const cam: Camera = {
-    at: [n('x', 0), n('y', 0), n('z', all ? 25 : 14)],
-    away: n('away', all ? 520 : 230),
+    at: [n('x', 0), n('y', 0), n('z', all ? 14 : 14)],
+    away: n('away', all ? 660 : 230),
     tilt: (n('tilt', 46) * Math.PI) / 180,
     lens: (n('lens', 26) * Math.PI) / 180,
     heading: (n('look', 0) * Math.PI) / 180,
@@ -66,28 +61,29 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
   const spin = n('spin', 0);
   return (t) => {
     r.draw(ground, translation(-320, -300, -6));
-    for (const name of ['car', 'tank', 'mech'] as const) {
-      if (!all && which !== name) continue;
-      const s = SPOTS[name];
-      const turn = ((n('turn', s.turn) + t * spin * s.spin) * Math.PI) / 180;
-      const look = Math.sin(t * 0.9 + s.x) * 0.35;
+    for (const { name, built, at } of shown) {
+      const turn = ((n('turn', -24) + t * spin) * Math.PI) / 180;
+      const look = Math.sin(t * 0.9 + at[0]) * 0.35;
       const roll: Vec3 = [0, t * 5 * Math.sign(spin), 0];
-      const step = stride(spin ? t * 0.55 : 0.12);
       const pose: Pose =
-        name === 'car'
-          ? {
-              gun: [0, 0, look + 0.15],
-              dog: [0, 0, -look],
-              'wheel-rr': roll,
-              'wheel-rl': roll,
-              'wheel-fr': roll,
-              'wheel-fl': roll,
-            }
-          : name === 'tank'
-            ? { turret: [0, 0, look + 0.2], barrel: [0, -0.05, 0], dog: [0, 0, look] }
-            : { ...step, torso: [0, 0.04, look * 0.6], dog: [0, 0, look], 'arm-r': [0, -0.08, 0] };
-      const at: Vec3 = all ? [s.x, s.y, 0] : [0, 0, 0];
-      built[name].draw(r, chain(translation(...at), rotation(2, turn)), pose);
+        name === 'tank'
+          ? { turret: [0, 0, look + 0.2], barrel: [0, -0.05, 0], dog: [0, 0, look] }
+          : name === 'mech'
+            ? {
+                ...stride(spin ? t * 0.55 : 0.12),
+                torso: [0, 0.04, look * 0.6],
+                dog: [0, 0, look],
+                'arm-r': [0, -0.08, 0],
+              }
+            : {
+                gun: [0, 0, look + 0.15],
+                dog: [0, 0, -look],
+                'wheel-rr': roll,
+                'wheel-rl': roll,
+                'wheel-fr': roll,
+                'wheel-fl': roll,
+              };
+      built.draw(r, chain(translation(...at), rotation(2, turn)), pose);
     }
     r.frame(cam);
   };

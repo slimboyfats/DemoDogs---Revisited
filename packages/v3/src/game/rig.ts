@@ -81,6 +81,20 @@ export class Rig {
       s.m = chain(s.joint, translation(-p.pivot[0], -p.pivot[1], -p.pivot[2]));
       s.moved();
     }
+    this.at = at;
+  }
+
+  private at: Mat4 = translation(0, 0, 0);
+
+  /** Where a part belongs, whether it is there or not. */
+  hang({ part: p, on }: RigPart): Mat4 {
+    return chain(
+      on ? this.hang(on) : this.at,
+      on ? translation(...on.part.pivot) : translation(0, 0, 0),
+      translation(...p.at),
+      rotation(2, p.flip ? Math.PI : 0),
+      translation(-p.pivot[0], -p.pivot[1], -p.pivot[2]),
+    );
   }
 
   /** `ran`: how far each part with later pictures has run, in pictures. */
