@@ -309,7 +309,7 @@ void main() {${BOX_READ}
   v_dl = vec4(-vec3(M[0].z, M[1].z, M[2].z) / u_shear.z, 1.0 - (org.z + i0.w) / u_shear.z);
   gl_Position = vec4(g * 2.0 - 1.0, clamp(1.0 - w.z / u_shear.z, 0.0, 1.0) * 2.0 - 1.0, 1.0);
   // what has all but faded away throws nothing
-  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15 || i2.w > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_loc = loc;
   v_ray = vec4(dir, 0.0);
   v_lo = vec4(lo, i6.z);
@@ -344,7 +344,7 @@ void main() {${BOX_READ}
   vec2 g = (w.xy - u_lmbox.xy) / u_lmbox.zw;
   v_dl = vec4(M[0].z, M[1].z, M[2].z, org.z);
   gl_Position = vec4(g * 2.0 - 1.0, 0.0, 1.0);
-  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (any(lessThanEqual(hi, lo)) || i1.w < 0.15 || i2.w > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_loc = loc;
   v_ray = vec4(dir, 0.0);
   v_lo = vec4(lo, i6.z);
@@ -522,6 +522,11 @@ void main() {
   if (i4.y < 0.0) {
     int p = int(i4.x);
     c = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
+    if (v_tint > 0.5) {
+      // burning: its own colour, a little brighter on top, and over white by night so it glows
+      o = vec4(c.rgb * (0.92 + 0.16 * max(0.0, nf.z)) * (1.0 + 0.7 * u_glow), 1.0);
+      return;
+    }
   } else {
     ivec3 q = ivec3(cell);
     int cols = int(i6.z);

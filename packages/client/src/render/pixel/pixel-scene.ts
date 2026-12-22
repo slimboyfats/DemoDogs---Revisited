@@ -21,6 +21,7 @@ import {
 } from '../turn';
 import { eyeOver } from '../depth';
 import { BETWEEN } from '../between';
+import { boostFire, type Burn } from '../boost-fire';
 import { DEEP, deepPoint, deepReach, deepSize } from '../deep';
 import type { Strip } from '../stack';
 import { BODY_UP } from '../lamps';
@@ -753,6 +754,11 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     }
     this.stacks.begin(view);
     queueStacks(this, this.art, w, fx);
+    for (const c of w.cars) {
+      const S = fx.chassis[c.index];
+      if (S && S.burn > 0 && this.visible(c.x, c.y, 34, 10))
+        boostFire(this.burn, c, w.time, S.burn, c.size, S.lurch);
+    }
     // (what flies is where it is in this frame, on its way between two ticks: between.ts)
     const lag = BETWEEN.lag;
     for (const v of fx.voxels)
@@ -987,6 +993,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
         );
     }
     this.gas?.draw(gas, this.lights, 0, tint, this.relief!);
+    this.gas?.cloud(gas, tint);
     this.queueParticles(fx);
     this.queueSnow(W, H);
     this.quads.flush(quadView, quadOrigin, S / this.fxGrid, undefined, tint);
@@ -1201,6 +1208,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
    * left (art px sizes) are drawn on it too, so their edges step in fine cells. Smoke first, fire
    * over it; the additive cells (sparks, embers, the hot core of a flame) go to the glow batch.
    */
+  private readonly burn: Burn = (rgb, x, y, z, rot, s) => this.stacks.fire(rgb, x, y, z, rot, s);
+
   private queueParticles(fx: Effects): void {
     const G = this.fxGrid;
     // a cell's place on the grid: odd sizes sit on a cell, even ones on the line between cells

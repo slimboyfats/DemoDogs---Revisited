@@ -31,7 +31,8 @@ export function queueGuards(
   const high = (h: number): number => base + h * up;
   // leaning with the body: the higher up, the further over
   const put = (id: string, lx: number, ly: number, z: number, rot = c.h, lean = 0): void => {
-    const o = c.roll * lean;
+    // (the pixel engine tips the whole car, guards and all: see `riding` in stacks.ts)
+    const o = R.tilt ? 0 : c.roll * lean;
     R.stack(
       art.prop(id),
       c.x + cs * lx - sn * (ly + o),

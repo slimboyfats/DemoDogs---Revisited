@@ -1,5 +1,6 @@
 import { DECK_SURFACE, DT, type MaterialManifest, type SimEvent } from '@demodogs/shared';
 import { ringBurns, ringScale, wading, type Car, type StaticProp, type World } from '@demodogs/sim';
+import { type Chassis, newChassis, stepChassis } from './chassis';
 import { roll } from './dice';
 import { SliceFx } from './slice-fx';
 import { Spread } from './spread';
@@ -117,6 +118,8 @@ export interface FloatText {
 const MAX_VOXELS = 4000;
 /** How dark one pass of a wheel wears a dirt road (it builds up where the pack drives). */
 const RUT_WEAR = 0.07;
+/** Tyre smoke: nearly white, or it is lost on a grey road. */
+const RUBBER = [0xf2efe8, 0xe2ded6, 0xcfcbc4] as const;
 /** Ticks a blast goes on letting go soot into its rolling air (mudders' SMOKE_FEED). */
 const SOOT_FEED = 70;
 /** Ticks a blast lets go its burning gas over (mudders' FIRE_FEED). */
@@ -177,6 +180,8 @@ export class Effects {
   private readonly toppled = new Set<StaticProp>();
   readonly texts: FloatText[] = [];
   readonly bodies: Strip[] = [];
+  /** Each car's body on its springs (chassis.ts), by car index. */
+  readonly chassis: Chassis[] = [];
   /** Short bursts of light (explosions, muzzle flashes) for renderers that light the world. */
   readonly flashes: Flash[] = [];
   /** Each car's nose gun: which barrel fired last, and when. */
@@ -2401,6 +2406,40 @@ export class Effects {
     markGround(this.ground, x, y, d);
   }
 
+  /**
+   * Rubber burning on the road: a thick pale cloud boils off each back wheel for as long as it
+   * slides, brakes hard or spins getting away, and hangs behind the car for others to drive through.
+   */
+  private tyreSmoke(c: Car, cs: number, sn: number): void {
+    const v = Math.hypot(c.vx, c.vy);
+    const spin = c.throttle > 0.5 && c.vf > 3 && c.vf < 85 ? 1 - c.vf / 110 : 0;
+    const hard = c.drift ? 1 : c.sliding ? Math.min(1, 0.35 + v / 300) : spin;
+    if (hard <= 0 || !this.near(c.x, c.y, 300)) return;
+    const n = 0.9 * hard * Math.max(0.35, this.quality);
+    for (const side of [-1, 1]) {
+      const lx = -7.5 * c.size;
+      const ly = 5.2 * side * c.size;
+      // off the tread and back, dragged along a little by the car that made it
+      this.cells.spray(
+        CKind.Tyre,
+        Math.floor(n) + (roll() < n % 1 ? 1 : 0),
+        c.x + cs * lx - sn * ly,
+        c.y + sn * lx + cs * ly,
+        1.2,
+        2.2 * c.size,
+        1.2,
+        c.vx * 0.22 - cs * 14 * spin,
+        c.vy * 0.22 - sn * 14 * spin,
+        9,
+        15,
+        5,
+        0.7,
+        1.9,
+        RUBBER[(roll() * RUBBER.length) | 0]!,
+      );
+    }
+  }
+
   /** Per tick: walk the bots, lay skid marks, puff smoke from damaged cars, age everything. */
   /** A building loses its top floor, or falls over. */
   private collapse(e: Extract<SimEvent, { t: 'storey' | 'topple' }>): void {
@@ -2581,6 +2620,7 @@ export class Effects {
       const cs = Math.cos(c.h);
       const sn = Math.sin(c.h);
       this.airtime(w, c, i);
+      stepChassis((this.chassis[i] ??= newChassis()), c);
       // the car draws on the world: its back wheels lay a line each wherever it slides, and all
       // the way over soft ground (grass, dirt, sand, snow), so a chase can be read off the ground
       // after it has gone by. Up on a deck or in the air there is no ground under it to mark.
@@ -2634,7 +2674,7 @@ export class Effects {
         }
         last[4] = 1;
       } else last[4] = 0;
-      if (!wet && c.sliding && roll() < 0.3) this.puff(c.x - cs * 9, c.y - sn * 9, 1, 'smoke');
+      if (!wet && down && !c.offroad) this.tyreSmoke(c, cs, sn);
       // dust off loose ground, in its own colour: a plume behind anything going fast on dirt
       if (
         !wet &&
