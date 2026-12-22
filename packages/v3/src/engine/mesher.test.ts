@@ -78,3 +78,13 @@ test('the faces of a whole car are all there, once each, and nothing hidden is d
     expect(covered(meshVolume(vol)).size).toBe(open);
   }
 });
+
+test('a square with its neighbours round it has no walls between them, and none of their faces', () => {
+  const v = new Volume(8, 8, 3).box(0, 0, 0, 8, 8, 2, M.grass);
+  const m = meshVolume(v, { pad: 2, floor: false });
+  expect(m.size).toEqual([4, 4, 2]);
+  const faces = covered(m);
+  expect(faces.size).toBe(16);
+  // its outermost blocks go on flat into the next square
+  for (const f of faces.values()) expect(f[3]).toBe(0);
+});

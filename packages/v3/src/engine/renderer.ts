@@ -67,6 +67,14 @@ function sides(m: Mat4): number[][] {
   });
 }
 
+/** A stretch of the ground. */
+export interface Area {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
 const ROW = 2048;
 /** The most rectangles in one draw call. */
 const MOST = 1 << 15;
@@ -314,6 +322,38 @@ export class Renderer {
       lookAt(eye, cam.at, [0, 0, 1]),
     );
     return { eye, vp };
+  }
+
+  /** The name of the chip that draws, as far as the browser tells it. */
+  get chip(): string {
+    const { gl } = this;
+    const more = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
+
+  /** The stretch of level ground a camera shows, its corners taken in. */
+  shows(cam: Camera): Area {
+    const aspect = this.canvas.width / this.canvas.height;
+    const { eye } = this.view(cam, aspect);
+    const a = cam.heading ?? 0;
+    const up = Math.tan(cam.lens / 2);
+    const [c, s] = [Math.cos(cam.tilt), Math.sin(cam.tilt)];
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const v of [-up, up])
+      for (const h of [-up * aspect, up * aspect]) {
+        // the ray through a corner of the picture, down to the ground; a level one goes far, not for ever
+        const ahead = c + s * v;
+        const t = eye[2] / Math.max(s - c * v, 0.15);
+        xs.push(eye[0] + (Math.sin(a) * ahead + Math.cos(a) * h) * t);
+        ys.push(eye[1] + (Math.cos(a) * ahead - Math.sin(a) * h) * t);
+      }
+    return {
+      x0: Math.min(...xs),
+      y0: Math.min(...ys),
+      x1: Math.max(...xs),
+      y1: Math.max(...ys),
+    };
   }
 
   /** Draw everything handed over since the last frame, and forget it. */
@@ -604,8 +644,8 @@ export class Renderer {
   private grow(tex: WebGLTexture, n: number, rows: number, wide: boolean): number {
     if (n <= rows * ROW) return rows;
     const { gl } = this;
-    const next = Math.max(64, rows);
-    let r = next;
+    // room for a whole bend from the start: making a table longer means reading all of it back
+    let r = Math.max(wide ? 512 : 1024, rows);
     while (n > r * ROW) r *= 2;
     const old = rows ? this.read(tex, rows, wide) : null;
     gl.bindTexture(gl.TEXTURE_2D, tex);

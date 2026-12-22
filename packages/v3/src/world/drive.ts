@@ -353,7 +353,7 @@ export async function showBend(
       lens: (num('lens', 26) * Math.PI) / 180,
     };
     const near = Math.max(0, 1 - Math.abs(fx + 300) / 700);
-    world.draw(t, cam.at[0], cam.at[1], near);
+    world.draw(t, r.shows(cam), near);
     r.frame(cam);
   };
 }

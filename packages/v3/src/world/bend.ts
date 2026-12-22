@@ -1,7 +1,7 @@
 import { M } from '../engine/materials';
-import { chain, mul, rotation, scaling, translation, type Mat4 } from '../engine/math';
+import { apply, chain, mul, rotation, scaling, translation, type Mat4 } from '../engine/math';
 import { meshVolume } from '../engine/mesher';
-import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { PASS, type Area, type Handle, type Renderer } from '../engine/renderer';
 import type { Volume } from '../engine/volume';
 import { cloud, dice } from '../models/kit';
 import { bush, pine, rock, ruin, tree, tuft } from '../models/nature';
@@ -97,8 +97,9 @@ export function bendGround(course: Course): (x: number, y: number, c: Column) =>
     const swell = cloud(x / 110, y / 110, 3) * Math.min(1, Math.max(0, off - 70) / 120) * 7;
     c.height = LEVEL + 1 + Math.floor(swell);
     // bare earth beside the road where wheels have been, sand where cars run wide
-    const wide = p.d > 0 && p.s > BEND.from + 210 && p.s < BEND.to + 210;
-    const pit = wide ? 48 + (cloud(x / 26, y / 26, 8) - 0.5) * 16 : 0;
+    const ends = Math.min(1, (p.s - BEND.from - 190) / 130, (BEND.to + 260 - p.s) / 170);
+    const pit =
+      p.d > 0 && ends > 0 ? (48 + (cloud(x / 26, y / 26, 8) - 0.5) * 16) * Math.sqrt(ends) : 0;
     if (near && off < pit) {
       const rake = Math.floor(off + cloud(x / 30, y / 30, 2) * 6) % 5 === 0;
       c.top = rake || n > 0.9 ? M.sandDark : M.sand;
@@ -126,8 +127,10 @@ export function racing(s: number): number {
   return wide * 30 - inside * 38;
 }
 
-/** How far from the middle of the picture things are handed over to be drawn. */
-const REACH = { wide: 470, deep: 400 } as const;
+/** How far from the middle of the picture the ground shows on a phone on its side. */
+const REACH = { wide: 420, up: 250, down: 170 } as const;
+/** How far outside the picture a thing may stand and still throw a shadow into it. */
+const ROOM = 80;
 
 /** How many blocks to one of what is only looked at from far above. */
 const COARSE = 4;
@@ -135,6 +138,10 @@ const COARSE = 4;
 interface Thing {
   readonly h: Handle;
   readonly m: Mat4;
+  /** The place of its middle, and how far it reaches from there. */
+  readonly x: number;
+  readonly y: number;
+  readonly far: number;
 }
 
 interface Fan {
@@ -193,7 +200,7 @@ export class BendWorld {
     const all = new Map<string, readonly [number, number]>();
     for (let s = from; s <= to; s += SQUARE / 2) {
       const p = this.course.stand(s);
-      for (let b = p.y - REACH.deep; b <= p.y + REACH.deep; b += SQUARE)
+      for (let b = p.y - REACH.down; b <= p.y + REACH.up; b += SQUARE)
         for (let a = p.x - REACH.wide; a <= p.x + REACH.wide; a += SQUARE) {
           const at = [Math.floor(a / SQUARE), Math.floor(b / SQUARE)] as const;
           all.set(at.join(), at);
@@ -202,17 +209,22 @@ export class BendWorld {
     return [...all.values()];
   }
 
-  draw(t: number, x: number, y: number, cheer: number): void {
+  /** Draw what the picture shows of the world, `cheer` (0 to 1) saying how wild the crowd is. */
+  draw(t: number, area: Area, cheer: number): void {
     const { r } = this;
-    this.land.draw(r, x, y, REACH.wide, REACH.deep);
-    for (const { h, m } of this.things)
-      if (Math.abs(m[12]! - x) < REACH.wide + 40 && Math.abs(m[13]! - y) < REACH.deep + 90) {
+    this.land.draw(r, area);
+    const x0 = area.x0 - ROOM;
+    const x1 = area.x1 + ROOM;
+    const y0 = area.y0 - ROOM;
+    const y1 = area.y1 + ROOM;
+    for (const { h, m, x, y, far } of this.things)
+      if (x > area.x0 - far && x < area.x1 + far && y > area.y0 - far && y < area.y1 + far) {
         r.draw(h, m);
         const rough = this.coarse.get(h);
         if (rough) r.draw(rough, mul(m, scaling(COARSE)));
       }
     for (const f of this.fans) {
-      if (Math.abs(f.x - x) > REACH.wide || Math.abs(f.y - y) > REACH.deep) continue;
+      if (f.x < x0 || f.x > x1 || f.y < y0 || f.y > y1) continue;
       // each jumps to a beat of its own, higher the nearer the cars are
       const beat = (t * (1.7 + f.own * 0.9) + f.own * 7) % 1;
       const on = f.own < 0.25 + cheer * 0.75;
@@ -243,6 +255,11 @@ export class BendWorld {
 
   private readonly coarse = new Map<Handle, Handle>();
 
+  private thing(h: Handle, m: Mat4): void {
+    const [x, y] = apply(m, h.middle);
+    this.things.push({ h, m, x, y, far: h.reach + ROOM });
+  }
+
   /** Stand a thing on the ground with its middle at a place. */
   private put(
     name: string,
@@ -256,10 +273,7 @@ export class BendWorld {
     const h = this.model(name, make, passes);
     const [mx, my] = h.middle;
     const z = this.height(x, y) - sink;
-    this.things.push({
-      h,
-      m: chain(translation(x, y, z), rotation(2, a), translation(-mx, -my, 0)),
-    });
+    this.thing(h, chain(translation(x, y, z), rotation(2, a), translation(-mx, -my, 0)));
   }
 
   private kerbs(): void {
@@ -272,14 +286,14 @@ export class BendWorld {
         // stones follow one another at their own length along the kerb's own curve
         const long = (KERB.long - 0.6) / Math.max(0.2, 1 - course.bend(s) * side * (HALF + 9));
         const p = course.stand(s + long / 2, side * (HALF - 4));
-        this.things.push({
+        this.thing(
           h,
-          m: chain(
+          chain(
             translation(p.x, p.y, 0),
             rotation(2, side > 0 ? p.a : p.a + Math.PI),
             translation(-KERB.long / 2, 0, 0),
           ),
-        });
+        );
         s += long;
       }
     }
@@ -375,7 +389,7 @@ export class BendWorld {
     for (const [k, x] of [-820, -590, -340].entries()) {
       const y = HALF + 74;
       const z = this.height(x + STAND.long / 2, y);
-      this.things.push({ h: this.model('stand', stand), m: translation(x, y, z) });
+      this.thing(this.model('stand', stand), translation(x, y, z));
       for (let row = 0; row < STAND.rows; row++)
         for (let i = 0; i < 20; i++) {
           const n = dice(i + k * 40, row, 11);

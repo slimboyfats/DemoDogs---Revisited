@@ -1,4 +1,4 @@
-import { PASS } from '../engine/renderer';
+import { PASS, type Area } from '../engine/renderer';
 import { translation, type Mat4 } from '../engine/math';
 import { meshVolume } from '../engine/mesher';
 import type { Handle, Renderer } from '../engine/renderer';
@@ -105,12 +105,11 @@ export class Land {
     return true;
   }
 
-  /** Draw the squares within reach of a place, `wide` blocks to the sides and `deep` up and down. */
-  draw(r: Renderer, x: number, y: number, wide: number, deep: number): void {
-    const lo = (v: number, reach: number): number => Math.floor((v - reach) / SQUARE);
-    const hi = (v: number, reach: number): number => Math.floor((v + reach) / SQUARE);
-    for (let b = lo(y, deep); b <= hi(y, deep); b++)
-      for (let a = lo(x, wide); a <= hi(x, wide); a++) {
+  /** Draw the squares that a stretch of the world touches. */
+  draw(r: Renderer, { x0, y0, x1, y1 }: Area): void {
+    const n = (v: number): number => Math.floor(v / SQUARE);
+    for (let b = n(y0); b <= n(y1); b++)
+      for (let a = n(x0); a <= n(x1); a++) {
         // one that was not made ahead of time is made now
         this.prepare(r, a, b);
         const h = this.drawn.get(`${a},${b}`)!;

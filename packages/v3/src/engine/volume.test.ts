@@ -46,3 +46,10 @@ test('a block is bare when one of its six neighbours is gone', () => {
   v.set(2, 2, 3, 0);
   expect(v.bare(2, 2, 2)).toBe(true);
 });
+
+test('in coarse a thing keeps its shape and its colours', () => {
+  const v = new Volume(8, 8, 8).box(0, 0, 0, 8, 8, 4, M.red).box(0, 0, 4, 4, 8, 8, M.white);
+  const c = v.coarse(4);
+  expect([c.sx, c.sy, c.sz]).toEqual([2, 2, 2]);
+  expect([...c.cells]).toEqual([M.red, M.red, M.red, M.red, M.white, 0, M.white, 0]);
+});

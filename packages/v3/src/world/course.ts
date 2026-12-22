@@ -23,7 +23,7 @@ export class Course {
   readonly length: number;
   private readonly xs: Float64Array;
   private readonly ys: Float64Array;
-  private readonly grid = new Map<number, number[]>();
+  private readonly grid = new Map<number, Int32Array>();
 
   constructor(
     points: readonly (readonly [number, number])[],
@@ -72,29 +72,27 @@ export class Course {
     this.ys = Float64Array.from(ys);
     this.length = (xs.length - 1) * STEP;
     const r = Math.ceil(reach / CELL);
+    const grid = new Map<number, number[]>();
     xs.forEach((x, i) => {
       const cx = Math.floor(x / CELL);
       const cy = Math.floor(ys[i]! / CELL);
       for (let b = cy - r; b <= cy + r; b++)
         for (let a = cx - r; a <= cx + r; a++) {
           const k = key(a, b);
-          const l = this.grid.get(k);
+          const l = grid.get(k);
           if (l) l.push(i);
-          else this.grid.set(k, [i]);
+          else grid.set(k, [i]);
         }
     });
     // each square keeps only the steps that can be the nearest to some place in it
-    for (const [k, l] of this.grid) {
+    for (const [k, l] of grid) {
       const [a, b] = unkey(k);
       const mx = (a + 0.5) * CELL;
       const my = (b + 0.5) * CELL;
       let best = Infinity;
       const ds = l.map((i) => Math.hypot(xs[i]! - mx, ys[i]! - my));
       for (const d of ds) best = Math.min(best, d);
-      this.grid.set(
-        k,
-        l.filter((_, i) => ds[i]! <= best + CELL * 1.42 + STEP),
-      );
+      this.grid.set(k, Int32Array.from(l.filter((_, i) => ds[i]! <= best + CELL * 1.42 + STEP)));
     }
   }
 
@@ -103,9 +101,21 @@ export class Course {
     const l = this.grid.get(key(Math.floor(x / CELL), Math.floor(y / CELL)));
     if (!l) return null;
     const { xs, ys } = this;
+    // the nearest step first, then the exact place on the piece before it or after it
+    let step = 0;
     let best = Infinity;
-    for (const i of l) {
-      if (i + 1 >= xs.length) continue;
+    for (let k = 0; k < l.length; k++) {
+      const i = l[k]!;
+      const px = x - xs[i]!;
+      const py = y - ys[i]!;
+      const d = px * px + py * py;
+      if (d < best) {
+        best = d;
+        step = i;
+      }
+    }
+    best = Infinity;
+    for (let i = Math.max(0, step - 1); i <= step && i + 1 < xs.length; i++) {
       const ex = xs[i + 1]! - xs[i]!;
       const ey = ys[i + 1]! - ys[i]!;
       const px = x - xs[i]!;

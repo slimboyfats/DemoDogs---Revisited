@@ -36,6 +36,8 @@ export class SpeedTest {
 
   constructor(
     private readonly seconds: number,
+    /** What draws the picture, to say beside the numbers. */
+    private readonly chip: string,
     private readonly sharpen: (scale: number) => { w: number; h: number },
   ) {
     this.box = document.querySelector<HTMLElement>('#speed')!;
@@ -76,7 +78,7 @@ export class SpeedTest {
     this.from = t;
     this.lap++;
     this.box.replaceChildren(
-      ...this.out.map((l) => {
+      ...[...this.out, ...(this.lap === LAPS.length ? [this.chip] : [])].map((l) => {
         const p = document.createElement('p');
         p.textContent = l;
         return p;

@@ -48,6 +48,9 @@ const RAYS: readonly (readonly [number, number, number])[] = (() => {
   return out;
 })();
 
+/** The low ones alone, for ground that only has small bumps on it. */
+const LOW_RAYS = [RAYS[0]!, ...RAYS.slice(7)];
+
 export interface MeshOptions {
   /**
    * How many cells round the sides (x and y) belong to the neighbours: they stand in the light and
@@ -81,6 +84,7 @@ export function meshVolume(
     p[2]! < size[2] &&
     cells[p[0]! + p[1]! * stride[1] + p[2]! * stride[2]] !== 0;
 
+  const rays = look > 3 ? RAYS : LOW_RAYS;
   const p = [0, 0, 0];
   const q = [0, 0, 0];
 
@@ -88,7 +92,7 @@ export function meshVolume(
   const sky = (axis: number, sign: number, u: number, v: number): number => {
     let open = 0;
     let all = 0;
-    for (const [up, ru, rv] of RAYS) {
+    for (const [up, ru, rv] of rays) {
       let seen = 1;
       for (let i = 0; i < look; i++) {
         const d = STEPS[i]!;
@@ -188,7 +192,8 @@ export function meshVolume(
               faces.push(
                 cells[p[0]! + p[1]! * stride[1] + p[2]! * stride[2]]!,
                 dark,
-                sky(axis, sign, u, v),
+                // on open ground what does not touch a face hardly shades it
+                look <= 3 && !ring ? 255 : sky(axis, sign, u, v),
                 edges,
               );
             }

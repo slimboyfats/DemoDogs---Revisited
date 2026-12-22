@@ -7,7 +7,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | Command                                                         | What                                                                                                             |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
-| `pnpm dev:v3`; `/?show=car` (tank, mech), `&spin=40`            | V3, the new game on a new block engine (`packages/v3`): its models on a piece of road, port 5174                 |
+| `pnpm dev:v3`; `/?show=car` (tank, mech, all), `&spin=40`       | V3, the new game on a new block engine (`packages/v3`), port 5174: the first bend, a speed test after a few laps |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
 | `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
@@ -130,7 +130,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   from it, so the live game stays as it is while V3 is built. A thing is `Volume`s of blocks (engine/volume.ts)
   sculpted by shape functions in `src/models/`, meshed into rectangles with a list of what each block's face looks
   like (engine/mesher.ts) and drawn by real 3D passes (engine/renderer.ts, shaders.ts). A part that moves by itself
-  is a `Part` hung on another by its pivot (models/kit.ts), turned by name with a `Pose` (models/place.ts).
+  is a `Part` hung on another by its pivot (models/kit.ts), turned by name with a `Pose` (models/place.ts). The
+  road is a `Course` (world/course.ts: a smooth line, `near` for how far along and to the side a place is, `stand` for
+  the way back), the ground is real blocks in squares of 64 built as they are neared (world/land.ts), and what stands
+  round them is placed by the world (world/bend.ts). Loose bits and smoke are cubes too (fx/cubes.ts), smoke
+  see-through and sorted. What a thing is drawn in (the picture, the sun's map, the map from above) is its `PASS`:
+  small things go in the picture alone. `?still` leaves the clock to a script (`window.v3.draw(t)`), `?scale=` and
+  `?msaa=` set how fine it is drawn.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
