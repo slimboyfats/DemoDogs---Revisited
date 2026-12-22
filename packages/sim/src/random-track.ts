@@ -16,7 +16,7 @@ import { sampleTrack, type Track } from './track';
 /**
  * A track nobody built: a seed makes one, the same one every time, as the track creator would
  * save it (a `TrackFile`), so it is raced, kept, shared and changed like any other. The road is a
- * closed loop drawn fresh; the rest is one of the game's own race venues taken as a look and laid
+ * closed loop drawn fresh, as a circuit is (straights and round bends, a hairpin or two); the rest is one of the game's own race venues taken as a look and laid
  * out again along the new road: its ground and hills, its scenery rules, its tiles and ramps on
  * the new straights, its sights beside the road, a pond. What goes on round a race (trains, files
  * of animals, fans, what flies over) is the look's own `life`, drawn afresh each race on this road.
@@ -113,27 +113,6 @@ const LAST = [
 
 type Pt = [number, number];
 
-/** A closed line as points an even few px apart, with how far round each is. */
-function even(line: Pt[], step: number): Pt[] {
-  const out: Pt[] = [line[0]!];
-  let carry = 0;
-  for (let i = 1; i <= line.length; i++) {
-    const a = line[i - 1]!;
-    const b = line[i % line.length]!;
-    const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    let pos = 0;
-    while (carry + seg - pos >= step) {
-      pos += step - carry;
-      carry = 0;
-      out.push([a[0] + ((b[0] - a[0]) * pos) / seg, a[1] + ((b[1] - a[1]) * pos) / seg]);
-    }
-    carry += seg - pos;
-  }
-  const z = out[out.length - 1]!;
-  if (out.length > 1 && Math.hypot(z[0] - out[0]![0], z[1] - out[0]![1]) < step * 0.5) out.pop();
-  return out;
-}
-
 /** How hard a closed line of evenly spaced points turns at each point: 1 over the radius. */
 function turning(x: ArrayLike<number>, y: ArrayLike<number>, step: number, span: number) {
   const n = x.length;
@@ -168,27 +147,15 @@ function apart(x: ArrayLike<number>, y: ArrayLike<number>, skip: number, stride 
   return out;
 }
 
-/** The hairpin: a finger of road into the ground beside it, as (along, in) from its mouth's middle. */
-const FINGER: [number, number][] = [
-  [-126, 0.21],
-  [-77, 0.63],
-  [-58, 0.79],
-  [-42, 0.93],
-  [0, 1],
-  [42, 0.93],
-  [58, 0.79],
-  [77, 0.63],
-  [126, 0.21],
-];
-/** Half the road it replaces (px along), and how far apart control points are on the rest. */
-const MOUTH = 250;
-const SPACING = 236;
 /** How near the map's edge the middle of the road may come. */
 const EDGE = 236;
 /** Parts of the road that are not neighbours stay this far apart, middle to middle. */
 const APART = 300;
 /** Px of line between points that count as "not neighbours". */
 const FAR = 1200;
+/** The tightest a bend is drawn (px of radius): the round end of a hairpin, and any other bend. */
+const TIP = 54;
+const BEND = 150;
 
 interface Road {
   w: number;
@@ -196,124 +163,257 @@ interface Road {
   points: Pt[];
 }
 
+/** A corner of the outline a road is drawn round: where, and what it is a corner of. */
+interface Corner {
+  p: Pt;
+  /** `tip`: the far end of a hairpin; `mouth`: where one leaves the road; `bend`: any other. */
+  kind: 'tip' | 'mouth' | 'bend';
+  /** The radius it would like (px). */
+  r: number;
+}
+
+const tangent = (a: number): number => Math.sin(a) / Math.cos(a);
+const dist = (a: Pt, b: Pt): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** How far a point is from a stretch of line. */
+function offLine(p: Pt, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const t = Math.max(
+    0,
+    Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)),
+  );
+  return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+}
+
 /**
- * One try at a road: a rounded loop with dents in it and a hairpin or two. `soft` (1 to 0) is how
- * bold it may be; at 0 it is a plain rounded loop, which always fits. Null if this one does not.
+ * A road round an outline of corners, as a racing circuit is drawn: straights, and at each corner
+ * one arc of one radius, as wide as the straights either side leave room for. Each sample is 4 px
+ * on from the last and knows the radius of the bend it is in (0 on a straight). Null where a
+ * corner would have to be tighter than a car takes with any grace.
+ */
+function rounded(cs: Corner[]): { x: number[]; y: number[]; r: number[] } | null {
+  const n = cs.length;
+  const half: number[] = [];
+  const tan: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const v = cs[i]!.p;
+    const a = cs[(i - 1 + n) % n]!.p;
+    const b = cs[(i + 1) % n]!.p;
+    const turn = Math.abs(
+      angDiff(Math.atan2(b[1] - v[1], b[0] - v[0]), Math.atan2(v[1] - a[1], v[0] - a[0])),
+    );
+    if (turn > 2.6) return null;
+    half.push(turn / 2);
+    tan.push(cs[i]!.r * tangent(turn / 2));
+  }
+  // (two corners share the straight between them: where they want more of it than there is,
+  // both give way; the two ends of a hairpin may meet, every other pair leaves a little straight)
+  for (let pass = 0; pass < 4; pass++)
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const both = cs[i]!.kind === 'tip' && cs[j]!.kind === 'tip';
+      const room = dist(cs[i]!.p, cs[j]!.p) - (both ? 0 : 30);
+      const want = tan[i]! + tan[j]!;
+      if (want > room) {
+        tan[i] = (tan[i]! * room) / want;
+        tan[j] = (tan[j]! * room) / want;
+      }
+    }
+  const x: number[] = [];
+  const y: number[] = [];
+  const r: number[] = [];
+  let last: Pt | null = null;
+  let carry = 0;
+  const to = (q: Pt, rad: number): void => {
+    if (!last) {
+      last = q;
+      x.push(q[0]);
+      y.push(q[1]);
+      r.push(rad);
+      return;
+    }
+    const seg = dist(last, q);
+    let pos = 0;
+    while (carry + seg - pos >= 4) {
+      pos += 4 - carry;
+      carry = 0;
+      x.push(last[0] + ((q[0] - last[0]) * pos) / seg);
+      y.push(last[1] + ((q[1] - last[1]) * pos) / seg);
+      r.push(rad);
+    }
+    carry += seg - pos;
+    last = q;
+  };
+  let first: Pt | null = null;
+  for (let i = 0; i < n; i++) {
+    const v = cs[i]!.p;
+    const a = cs[(i - 1 + n) % n]!.p;
+    const b = cs[(i + 1) % n]!.p;
+    const t = tan[i]!;
+    const la = dist(a, v);
+    const lb = dist(v, b);
+    const p0: Pt = [v[0] + ((a[0] - v[0]) * t) / la, v[1] + ((a[1] - v[1]) * t) / la];
+    const p1: Pt = [v[0] + ((b[0] - v[0]) * t) / lb, v[1] + ((b[1] - v[1]) * t) / lb];
+    first ??= p0;
+    if (half[i]! < 0.03) {
+      to(v, 0);
+      continue;
+    }
+    const rad = t / tangent(half[i]!);
+    if (rad < (cs[i]!.kind === 'tip' ? TIP : BEND)) return null;
+    // (the arc's middle: in from the corner along the line that halves it)
+    const mx = (p0[0] + p1[0]) / 2 - v[0];
+    const my = (p0[1] + p1[1]) / 2 - v[1];
+    const ml = Math.hypot(mx, my);
+    const far = rad / Math.cos(half[i]!);
+    const o: Pt = [v[0] + (mx / ml) * far, v[1] + (my / ml) * far];
+    const from = Math.atan2(p0[1] - o[1], p0[0] - o[0]);
+    const sweep = angDiff(Math.atan2(p1[1] - o[1], p1[0] - o[0]), from);
+    to(p0, 0);
+    const steps = Math.max(2, Math.ceil((Math.abs(sweep) * rad) / 6));
+    for (let s = 1; s <= steps; s++) {
+      const g = from + (sweep * s) / steps;
+      to([o[0] + Math.cos(g) * rad, o[1] + Math.sin(g) * rad], rad);
+    }
+  }
+  to(first!, 0);
+  return { x, y, r };
+}
+
+/**
+ * One try at a road: a few corners round the map, some pulled in so the road swings in and out
+ * again, and a hairpin or two off the straights. `soft` (1 to 0) is how bold it may be; at 0 it
+ * is a plain rounded loop, which always fits. Null if this one does not.
  */
 function drawRoad(rng: Rng, soft: number): Road | null {
-  const w = 2 * Math.round(rng.range(1250, 1560));
-  const h = 2 * Math.round(rng.range(880, 1080));
+  const w = 2 * Math.round(rng.range(1340, 1660));
+  const h = 2 * Math.round(rng.range(920, 1120));
   const rx = w / 2 - EDGE - 14;
   const ry = h / 2 - EDGE - 14;
-  // (a superellipse: from an oval to a loop with long sides and rounded corners)
-  const e = rng.range(2, 3.3);
-  const waves: { k: number; a: number; p: number }[] = [];
-  const count = 2 + rng.int(2);
-  for (const k of rng.shuffle([2, 3, 4, 5, 6]).slice(0, count))
-    waves.push({ k, a: (rng.range(0.1, 0.3) * soft) / Math.sqrt(k / 2), p: rng.range(0, 6.2832) });
+  // (a superellipse: the corners stand on a loop with long sides)
+  const e = rng.range(2.6, 4);
+  const m = 5 + rng.int(3);
   const turn = rng.range(0, 6.2832);
-  const raw: Pt[] = [];
-  for (let i = 0; i < 720; i++) {
-    const t = (i / 720) * Math.PI * 2;
-    let r = 1;
-    for (const v of waves) r -= v.a * (0.5 + 0.5 * Math.cos(v.k * t + v.p + turn));
-    r = Math.max(0.5, r);
+  const pull: number[] = [];
+  for (let i = 0; i < m; i++) pull.push(1 - rng.range(0, 0.08) * soft);
+  // one or two corners stand well inside the loop: the road sweeps in to them and out again
+  const dents = soft <= 0 ? 0 : 1 + (rng.next() < 0.45 ? 1 : 0);
+  for (let d = 0, tries = 0; d < dents && tries < 12; tries++) {
+    const i = rng.int(m);
+    if (pull[i]! < 0.8 || pull[(i + 1) % m]! < 0.8 || pull[(i - 1 + m) % m]! < 0.8) continue;
+    pull[i] = 1 - rng.range(0.3, 0.46) * soft;
+    d++;
+  }
+  let cs: Corner[] = [];
+  for (let i = 0; i < m; i++) {
+    const t = turn + ((i + rng.range(-0.26, 0.26)) / m) * Math.PI * 2;
     const c = Math.cos(t);
     const s = Math.sin(t);
-    raw.push([
-      w / 2 + rx * r * Math.sign(c) * Math.abs(c) ** (2 / e),
-      h / 2 + ry * r * Math.sign(s) * Math.abs(s) ** (2 / e),
-    ]);
+    cs.push({
+      p: [
+        w / 2 + rx * pull[i]! * Math.sign(c) * Math.abs(c) ** (2 / e),
+        h / 2 + ry * pull[i]! * Math.sign(s) * Math.abs(s) ** (2 / e),
+      ],
+      kind: 'bend',
+      r: rng.range(230, 480),
+    });
   }
-  const STEP = 8;
-  const base = even(raw, STEP);
-  const n = base.length;
-  const bx = base.map((p) => p[0]);
-  const by = base.map((p) => p[1]);
-  const k = turning(bx, by, STEP, 8);
-  // the loop itself has no bend a car cannot take at speed: the hairpins are put in on purpose
-  for (let i = 0; i < n; i++) if (k[i]! > 1 / 190) return null;
-  const sep = apart(bx, by, FAR / STEP, 2);
-  for (let i = 0; i < n; i++) if (sep[i]! < APART + 40) return null;
 
-  // hairpins: fingers into the infield (or out of it where there is room)
-  const fingers: { at: number; pts: Pt[] }[] = [];
+  // hairpins: out along a straight, round a tight half circle and back, into the infield (or out
+  // of it where there is room). The way in and the way out lean apart, so each is a bend of its own.
   const want = soft <= 0 ? 0 : 1 + (rng.next() < 0.5 ? 1 : 0);
-  const half = Math.ceil(MOUTH / STEP);
-  for (let tries = 0; tries < 40 && fingers.length < want; tries++) {
-    const at = rng.int(n);
-    const deep = rng.range(380, 470);
+  for (let tries = 0, made = 0; tries < 80 && made < want; tries++) {
+    const n = cs.length;
+    const i = rng.int(n);
+    const A = cs[i]!;
+    const B = cs[(i + 1) % n]!;
+    if (A.kind !== 'bend' || B.kind !== 'bend') continue;
+    const len = dist(A.p, B.p);
+    const tip = rng.range(132, 172);
+    const flare = rng.range(50, 130);
+    const deep = rng.range(430, 640);
     const out = rng.next() < 0.25;
-    if (fingers.some((f) => Math.min(Math.abs(f.at - at), n - Math.abs(f.at - at)) < 1100 / STEP))
-      continue;
-    // (the road it grows from runs straight enough to be cut and joined again)
-    let straight = true;
-    for (let d = -half - 12; d <= half + 12 && straight; d += 3)
-      straight = k[(at + d + n) % n]! < 1 / 420;
-    if (!straight) continue;
-    const P = base[at]!;
-    const A = base[(at - half + n) % n]!;
-    const B = base[(at + half) % n]!;
-    const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
-    const tx = (B[0] - A[0]) / len;
-    const ty = (B[1] - A[1]) / len;
-    // (inward: towards the middle of the map)
+    const mouth = tip + flare * 2;
+    // (room on the straight for the mouth and the bends that lead into it)
+    const need = mouth / 2 + 300;
+    if (len < need * 2) continue;
+    const u = rng.range(need, len - need);
+    const tx = (B.p[0] - A.p[0]) / len;
+    const ty = (B.p[1] - A.p[1]) / len;
+    const px = A.p[0] + tx * u;
+    const py = A.p[1] + ty * u;
     let nx = -ty;
     let ny = tx;
-    if (nx * (w / 2 - P[0]) + ny * (h / 2 - P[1]) < 0 !== out) {
+    if (nx * (w / 2 - px) + ny * (h / 2 - py) < 0 !== out) {
       nx = -nx;
       ny = -ny;
     }
-    const mx = (A[0] + B[0]) / 2;
-    const my = (A[1] + B[1]) / 2;
-    const pts = FINGER.map(([u, v]): Pt => [
-      mx + tx * u + nx * v * deep,
-      my + ty * u + ny * v * deep,
-    ]);
-    // room for it: on the map, and clear of every other part of the road
+    const lean = rng.range(-40, 40);
+    const at = (along: number, inn: number): Pt => [
+      px + tx * along + nx * inn,
+      py + ty * along + ny * inn,
+    ];
+    const four: Pt[] = [
+      at(-mouth / 2, 0),
+      at(lean - tip / 2, deep),
+      at(lean + tip / 2, deep),
+      at(mouth / 2, 0),
+    ];
+    // room for it: on the map, and clear of every other stretch of the outline
     let room = true;
-    for (const [x, y] of pts) {
-      if (x < EDGE || y < EDGE || x > w - EDGE || y > h - EDGE) room = false;
-      for (let j = 0; j < n && room; j += 2) {
-        const round = Math.min(Math.abs(j - at), n - Math.abs(j - at));
-        if (round * STEP < MOUTH + 420) continue;
-        if ((bx[j]! - x) ** 2 + (by[j]! - y) ** 2 < (APART + 30) ** 2) room = false;
-      }
+    for (const q of [four[1]!, four[2]!, at(lean, deep), at(lean / 2, deep / 2)]) {
+      if (q[0] < EDGE || q[1] < EDGE || q[0] > w - EDGE || q[1] > h - EDGE) room = false;
+      for (let j = 0; j < n && room; j++)
+        if (j !== i && offLine(q, cs[j]!.p, cs[(j + 1) % n]!.p) < APART + 30) room = false;
     }
-    for (const f of fingers)
-      for (const [x, y] of f.pts)
-        for (const [u, v] of pts) if ((x - u) ** 2 + (y - v) ** 2 < (APART + 30) ** 2) room = false;
     if (!room) continue;
-    fingers.push({ at, pts });
+    const mouthR = rng.range(170, 250);
+    cs = [
+      ...cs.slice(0, i + 1),
+      { p: four[0]!, kind: 'mouth', r: mouthR },
+      { p: four[1]!, kind: 'tip', r: 130 },
+      { p: four[2]!, kind: 'tip', r: 130 },
+      { p: four[3]!, kind: 'mouth', r: mouthR },
+      ...cs.slice(i + 1),
+    ];
+    made++;
   }
 
-  // control points: evenly round the loop, with each finger in place of the road at its mouth
-  const points: Pt[] = [];
-  const gap = Math.round(SPACING / STEP);
-  const from = fingers.length ? (fingers[0]!.at + half) % n : rng.int(n);
-  const inMouth = (i: number, pad: number): { at: number; pts: Pt[] } | undefined =>
-    fingers.find((f) => Math.min(Math.abs(f.at - i), n - Math.abs(f.at - i)) < half + pad);
-  const done = new Set<number>();
-  for (let d = 0; d < n; d += gap) {
-    const i = (from + d) % n;
-    const f = inMouth(i, 0);
-    if (f) {
-      if (!done.has(f.at)) {
-        done.add(f.at);
-        points.push(base[(f.at - half + n) % n]!, ...f.pts, base[(f.at + half) % n]!);
-      }
-      continue;
-    }
-    // (not crowding the point at a mouth's end, nor the first point as the loop closes)
-    if (inMouth(i, Math.round(110 / STEP))) continue;
-    if (d > 0 && n - d < gap * 0.6) continue;
-    points.push(base[i]!);
+  const line = rounded(cs);
+  if (!line) return null;
+  const n = line.x.length;
+  // control points: near together round a tight bend, far apart on a straight, and never
+  // changing fast from the one to the other (the curve through them wobbles where they do)
+  const gap = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = line.r[i]!;
+    gap[i] = r ? Math.max(58, Math.min(150, r * 0.62)) : 150;
   }
-  for (const f of fingers)
-    if (!done.has(f.at))
-      points.push(base[(f.at - half + n) % n]!, ...f.pts, base[(f.at + half) % n]!);
+  const near = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let least = gap[i]!;
+    for (let d = -30; d <= 30; d++) least = Math.min(least, gap[(i + d + n) % n]!);
+    near[i] = least;
+  }
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let d = -34; d <= 34; d++) sum += near[(i + d + n) % n]!;
+    gap[i] = sum / 69;
+  }
+  let count = 0;
+  for (let i = 0; i < n; i++) count += 4 / gap[i]!;
+  const scale = count / Math.min(80, Math.round(count));
+  const points: Pt[] = [];
+  for (let i = 0, owed = 1; i < n; i++) {
+    if (owed >= 1 - 1e-9) {
+      points.push([Math.round(line.x[i]!), Math.round(line.y[i]!)]);
+      owed -= 1;
+    }
+    owed += 4 / (gap[i]! * scale);
+  }
   if (points.length < 8 || points.length > 80) return null;
-  return { w, h, points: points.map(([x, y]) => [Math.round(x), Math.round(y)]) };
+  return { w, h, points };
 }
 
 /** A road as it will be raced, measured: what the planner asks about it. */
@@ -372,7 +472,7 @@ function fit(R: Road, P: Plan): boolean {
     const x = P.T.x[i]!;
     const y = P.T.y[i]!;
     if (x < EDGE - 40 || y < EDGE - 40 || x > R.w - EDGE + 40 || y > R.h - EDGE + 40) return false;
-    if (P.k[i]! > 1 / 30) return false;
+    if (P.k[i]! > 1 / 42) return false;
     if (P.sep[i]! < APART - 50) return false;
   }
   return true;

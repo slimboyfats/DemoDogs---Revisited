@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { PeerMessageSchema, TrackFileSchema, parseTrackFile } from '@demodogs/shared';
 import {
   World,
+  angDiff,
   codeSeed,
   installTrack,
   offWay,
   randomLooks,
   randomTrack,
+  sampleTrack,
   seedCode,
   trackProblems,
 } from '@demodogs/sim';
@@ -38,6 +40,48 @@ describe('random tracks', () => {
       stats[t.look!] = (stats[t.look!] ?? 0) + 1;
     }
     if (process.env.RANDOM_SEEDS) console.log(stats);
+  });
+
+  it('the road is a good ride: round bends, no kink, no wobble', () => {
+    let hairpins = 0;
+    for (let seed = 0; seed < N; seed++) {
+      const t = randomTrack(C, seed * 7919 + 3);
+      const pts = t.road.points;
+      // (the points it is drawn through never change fast from near together to far apart:
+      // that is what makes a curve through them wobble)
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!;
+        const b = pts[(i + 1) % pts.length]!;
+        const c = pts[(i + 2) % pts.length]!;
+        const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const bc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+        expect(Math.max(ab, bc) / Math.min(ab, bc), `seed ${seed} point ${i}`).toBeLessThan(1.7);
+      }
+      const T = sampleTrack(pts, 4);
+      const k: number[] = [];
+      for (let i = 0; i < T.n; i++) {
+        const h = (i - 6 + T.n) % T.n;
+        const j = (i + 6) % T.n;
+        const a0 = Math.atan2(T.y[i]! - T.y[h]!, T.x[i]! - T.x[h]!);
+        const a1 = Math.atan2(T.y[j]! - T.y[i]!, T.x[j]! - T.x[i]!);
+        k.push(angDiff(a1, a0) / 24);
+      }
+      // the tightest bend is the round end of a hairpin, never a kink
+      const most = Math.max(...k.map(Math.abs));
+      expect(1 / most, `seed ${seed}`).toBeGreaterThan(50);
+      if (1 / most < 110) hairpins++;
+      // and the road does not wag: it turns from one way to the other only a few times a lap
+      let flips = 0;
+      let way = 0;
+      for (const v of k) {
+        if (Math.abs(v) < 1 / 500) continue;
+        if (way && Math.sign(v) !== way) flips++;
+        way = Math.sign(v);
+      }
+      expect(flips, `seed ${seed}`).toBeLessThanOrEqual(10);
+    }
+    // (most tracks have a hairpin to brake or drift for)
+    expect(hairpins).toBeGreaterThan(N * 0.8);
   });
 
   it('every look builds a world', () => {

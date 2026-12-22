@@ -397,7 +397,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   race it is at once. A move changes the page a frame later, so code after `show()` never measures the new screen;
   a stand draws once `painted` says its screen is up. Where the API is missing it is the old instant change.
 - **A random track is a seed and a look** (`randomTrack` in sim/random-track.ts): a seed draws a closed road (a
-  rounded loop with dents and a hairpin or two, tried again more plainly until it fits) and takes one of the game's
+  few corners round the map, each one arc of one radius between straights, and a hairpin or two with a round end;
+  tried again more plainly until it fits) and takes one of the game's
   own race venues as its look, laying that venue's rules out again along the new road: what it put at places along
   its road (tiles, ramps, roadside sets, gates over it) moves as groups to straights and roadsides of the new one,
   with a raised stretch, the look's surfaces, a pond and its big sights; what goes on round a race is the look's own
