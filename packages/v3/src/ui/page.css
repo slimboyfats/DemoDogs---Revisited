@@ -316,8 +316,8 @@ button.slab:active {
   paint-order: stroke fill;
 }
 #shout {
-  top: 17%;
-  font-size: min(22vh, 92px);
+  top: min(17%, 90px);
+  font-size: min(20vh, 92px);
   line-height: 1;
 }
 #shout span {
@@ -690,6 +690,9 @@ button.slab:active {
 
 /* a low phone on its side */
 @media (max-height: 345px) {
+  #shout {
+    top: 12%;
+  }
   #fire {
     width: 88px;
     height: 88px;
@@ -786,9 +789,10 @@ button.slab:active {
   #tells {
     top: 150px;
   }
+  /* clear of the count, of the driver's own vehicle and of the thumbs */
   #tip {
     right: var(--left);
-    top: 168px;
+    top: 57%;
     bottom: auto;
     height: fit-content;
   }

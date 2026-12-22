@@ -185,8 +185,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   screen, limping, blown up, and where one comes in.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, hud, map, board, logo; page.css; `keep.ts`
-  for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). It has to fit
-  986x443, 771x306 and upright 394x712. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
+  for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). `View.spot` tells
+  where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`). It
+  has to fit 986x443, 771x306 and upright 394x712. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow.
