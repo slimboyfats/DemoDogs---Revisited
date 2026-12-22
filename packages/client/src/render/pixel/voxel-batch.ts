@@ -468,6 +468,7 @@ export class VoxelBatch {
     const res = s.res / this.zm;
     const T = this.lie;
     const dz = thick / res;
+    const had = this.n;
     this.put(
       s,
       i,
@@ -483,7 +484,8 @@ export class VoxelBatch {
       alpha,
       tint,
     );
-    this.runOf = s;
+    // (no room for it: what follows must not be laid on as more of some other thing)
+    this.runOf = this.n > had ? s : null;
     this.runTo = i + 1;
     this.runRot = rot;
     this.runAlpha = alpha;
