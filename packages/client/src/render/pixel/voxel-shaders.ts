@@ -15,7 +15,7 @@
  * the way of lamps (`MASS_FS`).
  */
 
-import { AZS, ELS } from './aux';
+import { FACING_GLSL } from './aux';
 import { SHADE_BODY, SHADE_HEAD } from './stack-shaders';
 import { TURN_GLSL } from '../turn';
 
@@ -438,7 +438,7 @@ float v_tint;
 float v_shade;
 float v_gz;
 vec3 g_view;               // towards the eye
-// how open the air is at cell \`q\` of the strip: nought in a solid, one \`far\` cells from any
+${FACING_GLSL}// how open the air is at cell \`q\` of the strip: nought in a solid, one \`far\` cells from any
 float openAt(vec3 q, float far, vec4 s, vec4 t, vec4 z) {
   if (any(lessThan(q, vec3(t.xy, z.x))) || any(greaterThanEqual(q, vec3(t.zw, z.y)))) return 1.0;
   ivec3 c = ivec3(q);
@@ -536,14 +536,10 @@ void main() {
     if (a.x > 0) {
       // the shape's own smooth facing, with some of the pixel's hard face in it: the coarser
       // the pixels the more, so a car reads as sheet metal and a crate as a block
-      int k = a.x - 1;
-      float nz = float(k % ${ELS}) / ${(ELS - 1).toFixed(1)};
-      float az = float(k / ${ELS}) * ${((Math.PI * 2) / AZS).toFixed(6)};
-      float h = sqrt(max(0.0, 1.0 - nz * nz));
-      vec2 l = vec2(cos(az), sin(az)) * h;
-      vec3 nb = vec3(l.x * v_cs.x - l.y * v_cs.y, l.x * v_cs.y + l.y * v_cs.x, nz);
-      nb = normalize(nb + vec3(-vec2(i1.z, i2.z) / length(i1.xy) * nz, 0.0));
-      float hard = length(i1.xy) > 0.25 ? 0.42 : 0.12;
+      vec3 l = facing(a.x);
+      vec3 nb = vec3(l.x * v_cs.x - l.y * v_cs.y, l.x * v_cs.y + l.y * v_cs.x, l.z);
+      nb = normalize(nb + vec3(-vec2(i1.z, i2.z) / length(i1.xy) * l.z, 0.0));
+      float hard = length(i1.xy) > 0.26 ? 0.2 : 0.1;
       n = normalize(mix(nb, nf, hard));
     }
     lamp = float(a.y & 7) / 7.0;

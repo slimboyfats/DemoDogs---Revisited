@@ -6,6 +6,7 @@ import {
   type Part,
   type Tones,
 } from '@demodogs/shared';
+import { GRAINS, grainAt } from '@demodogs/content';
 import { GLOW_MAX, SKY, packNormal } from './pixel/aux';
 import type { Strip } from './stack';
 
@@ -39,8 +40,24 @@ export function tones(h: string): Tones {
   ];
 }
 
-/** Texels per art pixel that scenery, bots and weapons are built at. */
+/** Texels per art pixel the shading is worked out by, and what the biggest scenery is built at. */
 export const DETAIL = 3;
+/** The most texels a piece of scenery may take up at each finer step, from the finest (6, 5, 4). */
+const FINE_ROOM: readonly [res: number, voxels: number][] = [
+  [6, 120_000],
+  [5, 160_000],
+  [4, 330_000],
+];
+/**
+ * Texels per art pixel a part is built at when nobody says: as fine as a car for what is small
+ * (a person, a crate, a cone), coarser the bigger it is, so that a windmill costs no more to
+ * build, to keep and to draw than it has to.
+ */
+export function detailOf(part: Part): number {
+  const cells = part.w * part.h * part.layers;
+  for (const [res, most] of FINE_ROOM) if (cells * res ** 3 <= most) return res;
+  return DETAIL;
+}
 /** Texels per art pixel for cars: twice as fine again, eight times the voxels. */
 export const CAR_DETAIL = 6;
 
@@ -67,11 +84,81 @@ export function lightOf(nz: number, open: number, up: number, steps = 7): number
   return Math.round(Math.min(1, Math.max(0, k)) * steps) / steps;
 }
 
-function mix3(t: readonly number[][], k: number, out: number[]): void {
+/**
+ * Tone `k` (0 in shade to 1 lit) of three, darkened by `shade` (1: not at all) and brightened by
+ * `edge` (0: not at all) in its own colour, with a little white in it.
+ */
+function mix3(t: readonly number[][], k: number, shade: number, edge: number, out: number[]): void {
   const a = k < 0.5 ? t[0]! : t[1]!;
   const b = k < 0.5 ? t[1]! : t[2]!;
   const f = k < 0.5 ? k * 2 : (k - 0.5) * 2;
-  for (let i = 0; i < 3; i++) out[i] = a[i]! + (b[i]! - a[i]!) * f;
+  for (let i = 0; i < 3; i++) {
+    const v = (a[i]! + (b[i]! - a[i]!) * f) * shade;
+    out[i] = v * (1 + edge) + edge * 22;
+  }
+}
+
+const ramp = (a: number, b: number, v: number): number =>
+  Math.min(1, Math.max(0, (v - a) / (b - a)));
+
+/** How far round itself a surface looks for what shuts out the light (art px, half a cube's side). */
+const REACH = 1.7;
+/**
+ * How sharp an edge catches the light and how dark a corner and a covered place get. The three
+ * are what gives a thing its body: a line of light along every edge, a line of shade where two
+ * pieces meet, and soft dark under and behind what stands out.
+ */
+const EDGE = 0.4;
+const CREASE = 0.4;
+const COVER = 0.5;
+
+/**
+ * Running sums of what is solid, so that how full any box of cells is takes eight look-ups. The
+ * ground under a part counts as solid: it shuts out light as a wall does.
+ */
+class Fill {
+  private readonly sum: Int32Array;
+  private readonly sx: number;
+  private readonly layer: number;
+  constructor(
+    solid: Uint8Array,
+    private readonly cw: number,
+    private readonly ch: number,
+    private readonly n: number,
+  ) {
+    const sx = (this.sx = cw + 1);
+    const layer = (this.layer = sx * (ch + 1));
+    const sum = (this.sum = new Int32Array(layer * (n + 1)));
+    for (let z = 0; z < n; z++)
+      for (let y = 0; y < ch; y++) {
+        let row = 0;
+        const from = (z * ch + y) * cw;
+        const o = (z + 1) * layer + (y + 1) * sx + 1;
+        for (let x = 0; x < cw; x++) {
+          if (solid[from + x]) row++;
+          sum[o + x] = row + sum[o + x - sx]! + sum[o + x - layer]! - sum[o + x - sx - layer]!;
+        }
+      }
+  }
+
+  /** How full the cube of half side `r` round (x, y, z) is, 0 to 1. */
+  share(x: number, y: number, z: number, r: number): number {
+    const { sum, sx, layer, cw, ch, n } = this;
+    const x0 = Math.max(0, Math.round(x - r));
+    const y0 = Math.max(0, Math.round(y - r));
+    const z0 = Math.max(0, Math.round(z - r));
+    const x1 = Math.min(cw, Math.round(x + r));
+    const y1 = Math.min(ch, Math.round(y + r));
+    const z1 = Math.min(n, Math.round(z + r));
+    const under = Math.max(0, Math.min(1, (r - z) / (2 * r)));
+    if (x1 <= x0 || y1 <= y0 || z1 <= z0) return under;
+    const a = z0 * layer;
+    const b = z1 * layer;
+    const c = y0 * sx;
+    const d = y1 * sx;
+    const at = (l: number, m: number) => sum[l + m + x1]! - sum[l + m + x0]!;
+    return under + (at(b, d) - at(b, c) - at(a, d) + at(a, c)) / (2 * r) ** 3;
+  }
 }
 
 /**
@@ -88,6 +175,9 @@ interface Sampled {
   names: string[];
   grid: Uint8Array;
   lit: Uint8Array;
+  /** How much of its light reaches each cell (255: all of it), and how far it stands out as an edge. */
+  shade: Uint8Array;
+  edge: Uint8Array;
   face: Uint8Array;
   top: Int16Array;
 }
@@ -95,41 +185,36 @@ interface Sampled {
 const sampled = new WeakMap<Part, Map<number, Sampled>>();
 
 /**
- * Sample a part into voxels and work out how lit each one is. A smooth part is sampled at every
- * texel's centre in all three directions; any other part was written for whole layers, so it gets
- * its layer number and only its outline is finer. With `keep` it is kept with the part: a car in
- * another colour only needs colouring again. (Scenery is built once in its one set of colours, so
- * keeping its voxels would only hold memory.)
+ * Which material each voxel of a part is (0 for none; `names` gets their names), without the empty
+ * margin its box has round it: as much is cut off one side as off the other, so the middle stays the
+ * middle. A strip takes up room in the atlas for all of its box, and a fifth of that was air.
  */
-function sample(part: Part, res: number, keep: boolean): Sampled {
-  let byRes = sampled.get(part);
-  const had = byRes?.get(res);
-  if (had) return had;
+function solidOf(
+  part: Part,
+  res: number,
+  names: string[],
+): { grid: Uint8Array; cw: number; ch: number; n: number } {
   const cw = part.w * res;
   const ch = part.h * res;
   const n = part.layers * res;
-  const names: string[] = [''];
   const index = new Map<string, number>();
   const grid = new Uint8Array(cw * ch * n);
-  // the shading looks at the same distance around a voxel however fine the part is
-  const st = Math.max(1, Math.round(res / DETAIL));
-  // what is solid, with an empty margin all round so nothing below has to check its bounds
-  const p = st * 2;
-  const sx = cw + p * 2;
-  const layer = sx * (ch + p * 2);
-  const occ = new Uint8Array(layer * (n + p * 2));
-  const top = new Int16Array(cw * ch).fill(-1);
   const fn = part.fn;
   const hw = part.w / 2;
   const hh = part.h / 2;
   let last = '';
   let lastK = 0;
+  // how much is empty at the sides and at the ends, and how high it is
+  let mx = Math.floor((cw - 1) / 2);
+  let my = Math.floor((ch - 1) / 2);
+  let high = 1;
   for (let z = 0; z < n; z++) {
     const pz = part.smooth ? (z + 0.5) / res : Math.floor(z / res);
     for (let y = 0; y < ch; y++) {
       const py = (y + 0.5) / res - hh;
       const row = (z * ch + y) * cw;
-      const o = (z + p) * layer + (y + p) * sx + p;
+      let x0 = cw;
+      let x1 = -1;
       for (let x = 0; x < cw; x++) {
         const m = fn((x + 0.5) / res - hw, py, pz);
         if (!m) continue;
@@ -144,13 +229,65 @@ function sample(part: Part, res: number, keep: boolean): Sampled {
           lastK = k;
         }
         grid[row + x] = lastK;
-        occ[o + x] = 1;
-        top[y * cw + x] = z;
+        if (x1 < 0) x0 = x;
+        x1 = x;
       }
+      if (x1 < 0) continue;
+      mx = Math.min(mx, x0, cw - 1 - x1);
+      my = Math.min(my, y, ch - 1 - y);
+      high = z + 1;
     }
   }
-  const steps = res > DETAIL ? 10 : 7;
+  const w = cw - mx * 2;
+  const h = ch - my * 2;
+  if (w === cw && h === ch && high === n) return { grid, cw, ch, n };
+  const cut = new Uint8Array(w * h * high);
+  for (let z = 0; z < high; z++)
+    for (let y = 0; y < h; y++) {
+      const from = (z * ch + y + my) * cw + mx;
+      cut.set(grid.subarray(from, from + w), (z * h + y) * w);
+    }
+  return { grid: cut, cw: w, ch: h, n: high };
+}
+
+/**
+ * Sample a part into voxels and work out how lit each one is. A smooth part is sampled at every
+ * texel's centre in all three directions; any other part was written for whole layers, so it gets
+ * its layer number and only its outline is finer. With `keep` it is kept with the part: a car in
+ * another colour only needs colouring again. (Scenery is built once in its one set of colours, so
+ * keeping its voxels would only hold memory.)
+ */
+function sample(part: Part, res: number, keep: boolean): Sampled {
+  let byRes = sampled.get(part);
+  const had = byRes?.get(res);
+  if (had) return had;
+  const names: string[] = [''];
+  const { grid, cw, ch, n } = solidOf(part, res, names);
+  // the shading looks at the same distance around a voxel however fine the part is
+  const st = Math.max(1, Math.round(res / DETAIL));
+  // what is solid, with an empty margin all round so nothing below has to check its bounds
+  const p = st * 2;
+  const sx = cw + p * 2;
+  const layer = sx * (ch + p * 2);
+  const occ = new Uint8Array(layer * (n + p * 2));
+  const top = new Int16Array(cw * ch).fill(-1);
+  for (let z = 0, i = 0; z < n; z++)
+    for (let y = 0; y < ch; y++) {
+      const o = (z + p) * layer + (y + p) * sx + p;
+      for (let x = 0; x < cw; x++, i++)
+        if (grid[i]) {
+          occ[o + x] = 1;
+          top[y * cw + x] = z;
+        }
+    }
+  const steps = res > DETAIL ? 12 : 9;
   const lit = new Uint8Array(cw * ch * n);
+  // (what is inside keeps all of its colour: it is seen once something is knocked off)
+  const shade = new Uint8Array(cw * ch * n).fill(255);
+  const edge = new Uint8Array(cw * ch * n);
+  const fill = new Fill(grid, cw, ch, n);
+  const reach = REACH * res;
+  const bend = 0.42 * res;
   const face = new Uint8Array(cw * ch * n);
   for (let z = 0; z < n; z++)
     for (let y = 0; y < ch; y++) {
@@ -179,9 +316,23 @@ function sample(part: Part, res: number, keep: boolean): Sampled {
             }
           }
         }
-        lit[row + x] = Math.round(
-          lightOf(nz / (Math.hypot(nx, ny, nz) || 1), open / 18, z / n, steps) * 255,
+        const len = Math.hypot(nx, ny, nz) || 1;
+        lit[row + x] = Math.round(lightOf(nz / len, open / 18, z / n, steps) * 255);
+        // half of what is close round a flat face is solid, however it slopes: less is an edge,
+        // more an inner corner
+        const near = fill.share(x + 0.5, y + 0.5, z + 0.5, bend);
+        const out = ramp(0.45, 0.26, near);
+        const shut = ramp(0.64, 0.86, near);
+        // what covers it: how full the cube just off its face is (a thin thing is its own cover)
+        const over = fill.share(
+          x + 0.5 + (nx / len) * reach,
+          y + 0.5 + (ny / len) * reach,
+          z + 0.5 + (nz / len) * reach,
+          reach,
         );
+        const dark = (1 - CREASE * shut) * (1 - COVER * ramp(0.06, 0.75, over));
+        shade[row + x] = Math.round(dark * 255);
+        edge[row + x] = Math.round(out * dark * 255);
         // the lighting's facing is the same sum, but for it the ground under the part is solid
         // (the foot of a wall does not face down): take back what the empty layers below added
         let gz = nz;
@@ -190,7 +341,7 @@ function sample(part: Part, res: number, keep: boolean): Sampled {
         face[row + x] = packNormal(nx, ny, gz);
       }
     }
-  const out = { cw, ch, n, names, grid, lit, face, top };
+  const out = { cw, ch, n, names, grid, lit, shade, edge, face, top };
   if (keep) {
     if (!byRes) sampled.set(part, (byRes = new Map()));
     byRes.set(res, out);
@@ -324,13 +475,13 @@ export function airOf(solid: ArrayLike<number>, cw: number, ch: number, n: numbe
 export function build(
   part: Part,
   mats: Record<string, Tones>,
-  res = DETAIL,
+  res = detailOf(part),
   glows?: Readonly<Record<string, number>>,
   glosses?: Readonly<Record<string, number>>,
   keep = false,
 ): Strip {
   const sampled = sample(part, res, keep);
-  const { cw, ch, n, names, grid, lit, face, top } = sampled;
+  const { cw, ch, n, names, grid, lit, shade, edge, face, top } = sampled;
   // how far it is through empty space from every cell of it, for the rays
   const far = (sampled.air ??= airOf(grid, cw, ch, n));
   const cols = Math.max(1, Math.min(n, Math.floor(MAX_W / cw)));
@@ -347,6 +498,7 @@ export function build(
   // which of its materials glow (lamps, lenses), and so which texels: kept beside the pixels
   const shine = names.map((m) => shineOf(m, glows, glosses)[0]);
   const glow = shine.some((g) => g > 0) ? new Uint8Array(W * H) : undefined;
+  const lamp = shine.map((g) => g >= 5);
   // and which shine in the light (paint, metal, chrome and glass)
   const sheen = names.map((m) => shineOf(m, glows, glosses)[1]);
   const gloss = sheen.some((g) => g > 0) ? new Uint8Array(W * H) : undefined;
@@ -356,6 +508,9 @@ export function build(
   const air = new Uint8Array(W * H);
   // and the part of each slice that has anything in it: all of it that needs drawing
   const trim = new Uint16Array(n * 4);
+  // the grain of what has one (wood, stone, leaves), along the longest way of the part
+  const grain = told.map(({ material: m }) => GRAINS[m]);
+  const along = part.layers > Math.max(part.w, part.h) ? 2 : part.w >= part.h ? 0 : 1;
   const c = [0, 0, 0];
   for (let z = 0; z < n; z++) {
     const at = Math.floor(z / cols) * ch * W + (z % cols) * cw;
@@ -376,7 +531,11 @@ export function build(
         if (x >= x1) x1 = x + 1;
         if (y < y0) y0 = y;
         y1 = y + 1;
-        mix3(rgb[m]!, lit[i]! / 255, c);
+        let dark = lamp[m] ? 1 : shade[i]! / 255;
+        const g = grain[m];
+        if (g && face[i])
+          dark *= 1 + g[1] * grainAt(g[0], x / res - part.w / 2, y / res - part.h / 2, z / res, along);
+        mix3(rgb[m]!, lit[i]! / 255, dark, (EDGE * edge[i]!) / 255, c);
         const t = at + y * W + x;
         const j = t * 4;
         px[j] = c[0]!;

@@ -16,7 +16,7 @@
 import { SHINE_FLAKE, SHINE_PANE } from '@demodogs/shared';
 import type { Strip } from '../stack';
 import { settle } from '../strips';
-import { AZS, ELS, bakeAux } from './aux';
+import { FACING_GLSL, bakeAux } from './aux';
 import { BANDS_GLSL, SHINE_GLSL } from './glass-bands';
 import { compile, prelink } from './gl';
 
@@ -241,7 +241,7 @@ vec3 studio(vec3 r, vec3 p) {
   float k = max(0.0, dot(r, u_key));
   return c + vec3(1.0, 0.97, 0.9) * (pow(k, 90.0) * 1.2 + pow(k, 12.0) * 0.15);
 }
-float openAt(vec3 q, float far) {
+${FACING_GLSL}float openAt(vec3 q, float far) {
   if (any(lessThan(q, v_lo)) || any(greaterThanEqual(q, v_hi))) return 1.0;
   float a = texelFetch(u_px, texelOf(ivec3(q)), 0).a * 255.0;
   return a > 127.0 ? 0.0 : a < 0.5 ? 1.0 : min(1.0, a / far);
@@ -269,12 +269,8 @@ void main() {
   vec3 n = nf;
   vec3 nl = fl;
   if (a.x > 0) {
-    int v = a.x - 1;
-    float nz = float(v % ${ELS}) / ${(ELS - 1).toFixed(1)};
-    float az = float(v / ${ELS}) * ${((Math.PI * 2) / AZS).toFixed(6)};
-    float h = sqrt(max(0.0, 1.0 - nz * nz));
-    nl = vec3(vec2(cos(az), sin(az)) * h, nz);
-    n = normalize(mix(vec3(nl.x * v_cs.x - nl.y * v_cs.y, nl.x * v_cs.y + nl.y * v_cs.x, nz), nf, 0.14));
+    nl = facing(a.x);
+    n = normalize(mix(vec3(nl.x * v_cs.x - nl.y * v_cs.y, nl.x * v_cs.y + nl.y * v_cs.x, nl.z), nf, 0.1));
   }
   vec3 mid = vec3(cell) + 0.5;
   float ao = 0.5 + 0.2 * openAt(floor(mid + nl * 1.8), 2.0) + 0.3 * openAt(floor(mid + nl * 5.0), 4.0);

@@ -9,16 +9,40 @@
  * afresh here for strips that change while they are drawn: a dent bakes again, a few slices a
  * frame, and until it has the old facing is still shown.
  *
- * Byte 0: 0 for "not known" (lit flat), else 1 + azimuth * ELS + elevation: the azimuth in `AZS`
- * steps round the strip's own axes, the elevation in `ELS` steps from a wall (0) to a flat top.
+ * Byte 0: 0 for "not known" (lit flat), 1 to 5 for the five plain ways a box faces (see `PLAIN`),
+ * else one of `SPIRAL` ways spread evenly over the half ball above the ground, about 9 degrees
+ * apart wherever they lie: a bonnet that falls away a little is told from a flat one.
  * Byte 1: bit 7 set when nothing of the strip is above the texel; bits 0 to 2 how much it glows;
  * bits 3 and 4 how it shines (0 dull, 1 painted, 2 metal, 3 polished); bit 5 set for a pane of glass
  * and bit 6 for metallic paint (`SHINE_PANE`, `SHINE_FLAKE` in shared/looks.ts, shifted up three).
  */
 
-/** Steps of azimuth and of elevation a facing is kept in. */
-export const AZS = 24;
-export const ELS = 10;
+/** The ways a box's faces look, which most of what is built has: kept exactly. */
+const PLAIN = [
+  [0, 0, 1],
+  [1, 0, 0],
+  [0, 1, 0],
+  [-1, 0, 0],
+  [0, -1, 0],
+] as const;
+/** How many ways the rest of the codes stand for: points of a spiral down the half ball. */
+const SPIRAL = 250;
+/** How far round the spiral goes from one to the next: the golden angle, which spreads them evenly. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+/** What byte 0 (as a whole number over 0) stands for, in the strip's own axes: for a shader. */
+export const FACING_GLSL = `vec3 facing(int b) {
+  if (b < 6) {
+    if (b == 1) return vec3(0.0, 0.0, 1.0);
+    float s = b < 4 ? 1.0 : -1.0;
+    return (b & 1) == 0 ? vec3(s, 0.0, 0.0) : vec3(0.0, s, 0.0);
+  }
+  float k = float(b - 6);
+  float nz = 1.0 - (k + 0.5) / ${SPIRAL.toFixed(1)};
+  float az = k * ${GOLDEN.toFixed(8)};
+  return vec3(vec2(cos(az), sin(az)) * sqrt(1.0 - nz * nz), nz);
+}
+`;
 /** Byte 1's flag for a texel with only sky above it. */
 export const SKY = 128;
 /** The most a texel can glow. */
@@ -33,25 +57,58 @@ export interface AuxLayout {
   res: number;
 }
 
-/** A facing as byte 0 holds it. Anything that faces down counts as a wall. */
-export function packNormal(nx: number, ny: number, nz: number): number {
-  const len = Math.hypot(nx, ny, nz);
-  if (len < 1e-6) return 1 + (ELS - 1);
-  const el = Math.min(ELS - 1, Math.max(0, Math.round((nz / len) * (ELS - 1))));
-  if (el === ELS - 1) return 1 + el;
-  const turn = Math.atan2(ny, nx) / (Math.PI * 2);
-  const az = ((Math.round(turn * AZS) % AZS) + AZS) % AZS;
-  return 1 + az * ELS + el;
-}
-
 /** Byte 0 back to a unit vector (as the shader reads it); null for "not known". */
 export function unpackNormal(b: number): [number, number, number] | null {
   if (b === 0) return null;
-  const v = b - 1;
-  const nz = (v % ELS) / (ELS - 1);
-  const a = (Math.floor(v / ELS) / AZS) * Math.PI * 2;
-  const h = Math.sqrt(Math.max(0, 1 - nz * nz));
-  return [Math.cos(a) * h, Math.sin(a) * h, nz];
+  const plain = PLAIN[b - 1];
+  if (plain) return [...plain];
+  const k = b - 6;
+  const nz = 1 - (k + 0.5) / SPIRAL;
+  const h = Math.sqrt(1 - nz * nz);
+  return [Math.cos(k * GOLDEN) * h, Math.sin(k * GOLDEN) * h, nz];
+}
+
+/**
+ * The nearest code to every way there is, looked up by where it lies on a square laid over the
+ * half ball (the octahedral map, `SIDE` cells a side).
+ */
+const SIDE = 96;
+const NEAREST = new Uint8Array(SIDE * SIDE);
+{
+  const all = Array.from({ length: PLAIN.length + SPIRAL }, (_, i) => unpackNormal(i + 1)!);
+  for (let v = 0; v < SIDE; v++)
+    for (let u = 0; u < SIDE; u++) {
+      const p = ((u + 0.5) / SIDE) * 2 - 1;
+      const q = ((v + 0.5) / SIDE) * 2 - 1;
+      const x = (p + q) / 2;
+      const y = (p - q) / 2;
+      const z = 1 - Math.abs(x) - Math.abs(y);
+      let best = -9;
+      for (let i = 0; i < all.length; i++) {
+        const [a, b, c] = all[i]!;
+        const d = a * x + b * y + c * z;
+        if (d > best) {
+          best = d;
+          NEAREST[v * SIDE + u] = i + 1;
+        }
+      }
+    }
+}
+
+/** A facing as byte 0 holds it. Anything that faces down counts as a wall. */
+export function packNormal(nx: number, ny: number, nz: number): number {
+  const z = Math.max(0, nz);
+  const l = Math.abs(nx) + Math.abs(ny) + z;
+  if (l < 1e-6) return 1;
+  // (a wall or a floor exactly: the lookup's cells are a little wide for those)
+  if (z > l * 0.985) return 1;
+  if (Math.abs(nx) > l * 0.985) return nx > 0 ? 2 : 4;
+  if (Math.abs(ny) > l * 0.985) return ny > 0 ? 3 : 5;
+  const x = nx / l;
+  const y = ny / l;
+  const u = Math.min(SIDE - 1, Math.floor(((x + y + 1) / 2) * SIDE));
+  const v = Math.min(SIDE - 1, Math.floor(((x - y + 1) / 2) * SIDE));
+  return NEAREST[v * SIDE + u]!;
 }
 
 /**

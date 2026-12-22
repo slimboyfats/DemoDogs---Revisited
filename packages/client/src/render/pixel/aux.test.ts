@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AuxBake, ELS, SKY, bakeAux, packNormal, unpackNormal, type AuxLayout } from './aux';
+import { AuxBake, SKY, bakeAux, packNormal, unpackNormal, type AuxLayout } from './aux';
 
 /** A strip's pixels from a "is this voxel solid" rule, slices laid out `cols` to a row. */
 function strip(lay: AuxLayout, solid: (x: number, y: number, z: number) => boolean) {
@@ -30,8 +30,21 @@ describe('packNormal', () => {
       const u = unpackNormal(packNormal(n[0], n[1], n[2]))!;
       expect(u[0] * n[0] + u[1] * n[1] + u[2] * n[2]).toBeGreaterThan(0.97 * len);
     }
-    expect(unpackNormal(packNormal(1, 0, -1))![2]).toBe(0);
-    expect(packNormal(0, 0, 1)).toBe(ELS);
+    expect(unpackNormal(packNormal(1, 0, -1))).toEqual([1, 0, 0]);
+    // the ways a box faces are kept exactly
+    expect(unpackNormal(packNormal(0, 0, 1))).toEqual([0, 0, 1]);
+    expect(unpackNormal(packNormal(0, -3, 0))).toEqual([0, -1, 0]);
+    // and a gentle slope is told from a flat top
+    expect(unpackNormal(packNormal(0.2, 0, 1))![0]).toBeGreaterThan(0.08);
+    let worst = 1;
+    for (let i = 0; i < 2000; i++) {
+      const z = (i * 0.618034) % 1;
+      const h = Math.sqrt(1 - z * z);
+      const n = [Math.cos(i) * h, Math.sin(i) * h, z] as const;
+      const u = unpackNormal(packNormal(...n))!;
+      worst = Math.min(worst, u[0] * n[0] + u[1] * n[1] + u[2] * n[2]);
+    }
+    expect(worst).toBeGreaterThan(0.985);
     expect(unpackNormal(0)).toBeNull();
   });
 });
