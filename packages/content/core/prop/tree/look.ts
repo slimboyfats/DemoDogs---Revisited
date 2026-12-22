@@ -1,5 +1,5 @@
 import type { LookModule } from '@demodogs/shared';
-import { band, puffs, type Puff } from '../../../src/shapes';
+import { foliage, puffs, type Puff } from '../../../src/shapes';
 
 /** The crown: one big ball of leaves and two smaller ones against its sides. */
 const CROWN: readonly Puff[] = [
@@ -9,7 +9,7 @@ const CROWN: readonly Puff[] = [
 ];
 const TONES = ['leaf', 'leaf2', 'leaf3'] as const;
 
-/** A broadleaf tree, plain and round: a stout trunk under a crown of three balls of leaves. */
+/** A broadleaf tree: a stout trunk under a round crown of three clumps of leaves. */
 const look: LookModule = {
   id: 'prop.tree',
   look: {
@@ -20,7 +20,8 @@ const look: LookModule = {
       layers: 18,
       smooth: true,
       fn: (x, y, z) => {
-        if (puffs(x, y, z, CROWN) >= 0) return TONES[band(x, y, z, 6, 17)];
+        const leaf = foliage(puffs(x, y, z, CROWN), x, y, z, 6, 17);
+        if (leaf !== null) return TONES[leaf];
         if (z < 10 && Math.hypot(x, y) < 1.7 + Math.max(0, 1.5 - z) * 0.6)
           return x + y > 0.6 ? 'bark2' : 'bark';
         return null;

@@ -326,7 +326,7 @@ export class LensPass {
   private readonly hdr: boolean;
   private readonly bloom: Bloom;
   /** The last touch to the frame (the scene sets it as the sky changes). */
-  readonly grade: Grade = { glow: 1, colour: 1.08, edge: 0.16, dark: 0 };
+  readonly grade: Grade = { glow: 1, colour: 1.02, edge: 0.16, dark: 0 };
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.prog = compile(gl, VS, POST_FS);

@@ -101,9 +101,37 @@ vec3 country(vec2 p, ivec2 gc, vec4 F) {
   float bS = 24.0;
   float bsy = floor(p.y / bS);
   float box = p.x + (mod(bsy, 2.0) > 0.5 ? bS * 0.5 : 0.0);
-  if (box - floor(box / bS) * bS < 0.7 || p.y - bsy * bS < 0.7) bc *= 0.86;
+  vec2 slab = vec2(box - floor(box / bS) * bS, p.y - bsy * bS);
+  // a slab each in its own shade, sunk joints, a lit edge below each joint
+  bc *= 0.965 + 0.07 * hash2(int(floor(box / bS)), int(bsy), u_seed + 41);
+  float joint = min(slab.x, slab.y);
+  bc *= joint < 0.7 ? 0.76 : joint < 1.3 ? 1.07 : min(bS - slab.x, bS - slab.y) < 0.5 ? 0.93 : 1.0;
 #else
   if (F.b > 0.86) bc = sunny(u_cD);
+#endif
+#if TERRAIN == 2
+  // the wind has laid the sand in long low ripples, each with a light side and a shaded one
+  float lie = p.y + p.x * 0.22 + (F.g - 0.5) * 46.0 + (F.r - 0.5) * 22.0;
+  float rip = fract(lie / 7.0);
+  bc *= 1.0 + (rip < 0.5 ? rip * 2.0 - 0.5 : 0.5 - (rip - 0.5) * 6.0 * step(rip, 0.66) - step(0.66, rip) * (0.5 - (rip - 0.66) * 1.4)) * 0.075 * smoothstep(0.36, 0.56, F.a);
+#endif
+#if TERRAIN == 3
+  // snow lies in drifts: a crest of light, blue in the lee, and here and there a crystal
+  float drift = fract((p.y + p.x * 0.45 + (F.g - 0.5) * 70.0) / 31.0);
+  bc *= mix(vec3(1.0), mix(vec3(0.89, 0.95, 1.02), vec3(1.03), smoothstep(0.0, 0.7, drift) * (1.0 - smoothstep(0.93, 1.0, drift))), smoothstep(0.35, 0.6, F.a));
+  if (hash2(gc.x, gc.y, u_seed + 43) > 0.9985) bc = vec3(255.0);
+#endif
+#if TERRAIN == 1 || TERRAIN == 4
+  // pebbles, each a small lump with a lit side and a shadow
+  vec2 pc = floor(p / 9.0);
+  float ph = hash2(int(pc.x), int(pc.y), u_seed + 44);
+  if (ph > 0.52) {
+    vec2 pd = p - (pc + 0.25 + 0.5 * vec2(fract(ph * 17.3), fract(ph * 91.7))) * 9.0;
+    float pr = 0.55 + 1.1 * fract(ph * 53.1) * fract(ph * 53.1);
+    pd.y *= 1.25;
+    if (dot(pd, pd) < pr * pr) bc *= 1.06 - dot(pd, vec2(0.16, 0.2)) / pr;
+    else if (dot(pd - pr * 0.55, pd - pr * 0.55) < pr * pr) bc *= 0.8;
+  }
 #endif
   return bc * (1.0 + clamp((fieldsAt(p + 3.0).r - fieldsAt(p - 3.0).r) * 2.0, -0.07, 0.07));
 #endif
@@ -842,8 +870,37 @@ vec3 turf(vec3 c, vec2 wp, float time) {
   float wild = smoothstep(0.56, 0.7, F.a) * smoothstep(0.4, 0.5, F.g);
   float most = mix(1.1, 3.6, wild);
   float sway = sin(time * 1.7 + wp.x * 0.045 + wp.y * 0.03 + F.r * 6.0) * 0.32 * wild;
-  for (int i = 0; i < 7; i++) {
-    float k = 1.0 - (float(i) + 0.5) / 7.0;
+  // flowers in drifts, a patch of one colour here and none over there: five petals round an eye,
+  // on a stalk a little over the grass, with their own dark spot down on it
+  if (F.g > 0.58) {
+    const float FC = 5.0;
+    float dense = smoothstep(0.58, 0.8, F.g) * 0.42 * smoothstep(0.3, 0.55, F.a);
+    for (int s = 0; s < 2; s++) {
+      vec2 q = s == 0 ? wp + u_up * (2.2 + wild) : wp - vec2(0.7, 0.5);
+      if (s == 0) q.x += sway * 3.0;
+      vec2 fc = floor(q / FC);
+      float h = hash2(int(fc.x), int(fc.y), u_seed + 61);
+      if (h > dense) continue;
+      float h2 = hash2(int(fc.x), int(fc.y), u_seed + 62);
+      vec2 d = q - (fc + 0.3 + 0.4 * vec2(h2, fract(h2 * 7.31))) * FC;
+      d.y *= 1.2;
+      float r = length(d);
+      float big = 0.95 + 0.4 * fract(h2 * 31.7);
+      if (s == 1) {
+        if (r < big * 0.8) c *= 0.72;
+        break;
+      }
+      float petal = big * (0.72 + 0.28 * abs(cos(atan(d.y, d.x) * 2.5 + h2 * 6.0)));
+      if (r > petal) continue;
+      int kind = int(mod(floor(F.r * 11.0) + (h2 > 0.88 ? 1.0 : 0.0), 4.0));
+      vec3 pet = kind == 1 ? vec3(255.0, 206.0, 40.0) : kind == 2 ? vec3(250.0, 98.0, 140.0) : kind == 3 ? vec3(190.0, 130.0, 246.0) : vec3(250.0, 248.0, 240.0);
+      if (r < big * 0.36) return kind == 1 ? vec3(196.0, 104.0, 30.0) : vec3(252.0, 196.0, 40.0);
+      return pet * (1.0 - 0.14 * smoothstep(-0.5, 1.0, dot(d, vec2(0.6, 0.7))));
+    }
+  }
+  int steps = wild > 0.0 ? 7 : 3;
+  for (int i = 0; i < steps; i++) {
+    float k = 1.0 - (float(i) + 0.5) / float(steps);
     float z = most * k;
     vec2 q = wp + u_up * z;
     q.x += sway * z;

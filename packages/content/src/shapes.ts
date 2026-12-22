@@ -69,6 +69,28 @@ export function band(x: number, y: number, z: number, low: number, high: number)
 }
 
 /**
+ * Leaves on a crown: `inside` is how deep in the crown the point is (`puffs`). The outside is cut
+ * into sprays with gaps between them, only ever inwards, so the crown keeps its size. Gives the
+ * tone of the leaf there (as `band`, a little lighter where a spray stands proud), or null for air.
+ */
+export function foliage(
+  inside: number,
+  x: number,
+  y: number,
+  z: number,
+  low: number,
+  high: number,
+): 0 | 1 | 2 | null {
+  if (inside < 0) return null;
+  const spray = noise3(x * 0.62 + 11, y * 0.62 + 5, z * 0.62 + 3);
+  const leaf = noise3(x * 1.9 + 2, y * 1.9 + 7, z * 1.9);
+  // hollows between the sprays go deep, the edge of each is ragged with single leaves
+  if (inside < 2.6 * Math.max(0, 0.62 - spray) + 1.5 * Math.max(0, leaf - 0.52)) return null;
+  const t = (z - low) / (high - low) - (x + y) * 0.03 + (spray - 0.5) * 0.7 + (leaf - 0.5) * 0.34;
+  return t > 0.66 ? 2 : t > 0.3 ? 1 : 0;
+}
+
+/**
  * The same part `k` times the size, with pixels as fine as ever: its shape is asked for at
  * every art px of the bigger thing, so curves stay round and bands stay sharp.
  */

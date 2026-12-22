@@ -1,5 +1,5 @@
 import type { LookModule } from '@demodogs/shared';
-import { band, puffs, type Puff } from '../../../src/shapes';
+import { foliage, puffs, type Puff } from '../../../src/shapes';
 
 /** The crown: a wide ball of leaves with three more round it. */
 const CROWN: readonly Puff[] = [
@@ -21,7 +21,8 @@ const look: LookModule = {
       layers: 18,
       smooth: true,
       fn: (x, y, z) => {
-        if (puffs(x, y, z, CROWN, 1.15) >= 0) return TONES[band(x, y, z, 6, 16.5)];
+        const leaf = foliage(puffs(x, y, z, CROWN, 1.15), x, y, z, 6, 16.5);
+        if (leaf !== null) return TONES[leaf];
         if (z < 10 && Math.hypot(x, y) < 1.8 + Math.max(0, 1.4 - z) * 0.7)
           return x + y > 0.6 ? 'bark2' : 'bark';
         return null;
