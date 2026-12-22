@@ -104,7 +104,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/client/**/*.ts'],
+    files: ['packages/client/**/*.ts', 'packages/v3/**/*.ts'],
     languageOptions: { globals: globals.browser },
   },
   {

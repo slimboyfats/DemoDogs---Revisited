@@ -1,0 +1,136 @@
+import { M } from '../engine/materials';
+import type { Vec3 } from '../engine/math';
+import { Volume } from '../engine/volume';
+
+/**
+ * What the models are built with. A vehicle is a few volumes: its body, and whatever moves by
+ * itself (wheels, a turret, a leg), each hung in the body at its own pivot. A vehicle faces +x,
+ * stands on z = 0 and is the same on both sides of its middle.
+ */
+export interface Part {
+  readonly name: string;
+  readonly vol: Volume;
+  /** The point it turns about, in its own blocks. */
+  readonly pivot: Vec3;
+  /** Where that point sits in the part it hangs on (`on`), or in the vehicle. */
+  readonly at: Vec3;
+  readonly on?: string;
+  /** Turned half round, as the same thing on the vehicle's left side is. */
+  readonly flip?: boolean;
+}
+
+export interface Vehicle {
+  readonly name: string;
+  readonly parts: readonly Part[];
+  /** Length, width, height. */
+  readonly size: Vec3;
+}
+
+/** A line through points, straight between them and level past its ends. */
+export function curve(points: readonly (readonly [number, number])[]): (x: number) => number {
+  return (x) => {
+    let a = points[0]!;
+    if (x <= a[0]) return a[1];
+    for (const b of points) {
+      if (x <= b[0]) return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1);
+      a = b;
+    }
+    return a[1];
+  };
+}
+
+/** Whether a number lies from `a` up to `b`. */
+export const within = (v: number, a: number, b: number): boolean => v >= a && v < b;
+
+/** A number that belongs to a place: always the same, 0 to 1. For wear, never for rules. */
+export function dice(x: number, y = 0, z = 0): number {
+  let n =
+    Math.imul(Math.floor(x) + 71, 374761393) ^
+    Math.imul(Math.floor(y) + 13, 668265263) ^
+    Math.imul(Math.floor(z) + 5, 2147483629);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth hills of `dice`, 0 to 1: for camouflage, moss, patches of wear. */
+export function cloud(x: number, y: number, z = 0): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const s = (t: number): number => t * t * (3 - 2 * t);
+  const fx = s(x - ix);
+  const fy = s(y - iy);
+  const fz = s(z - iz);
+  let sum = 0;
+  for (let k = 0; k < 8; k++) {
+    const a = k & 1;
+    const b = (k >> 1) & 1;
+    const c = k >> 2;
+    sum += dice(ix + a, iy + b, iz + c) * (a ? fx : 1 - fx) * (b ? fy : 1 - fy) * (c ? fz : 1 - fz);
+  }
+  return sum;
+}
+
+export interface WheelLook {
+  readonly r: number;
+  readonly wide: number;
+  readonly rim: number;
+  /** Blocks cut out round the tyre for its tread. */
+  readonly lugs?: number;
+  readonly hub?: number;
+}
+
+/** A wheel lying along y, its outer side at y = 0 (put it on the car's right; turn it for the left). */
+export function wheel({ r, wide, rim, lugs = 0, hub = M.steel }: WheelLook): Volume {
+  const n = Math.ceil(r * 2);
+  const v = new Volume(n, wide, n);
+  const c = n / 2;
+  v.shape((x, y, z) => {
+    const dx = x - c;
+    const dz = z - c;
+    const d = Math.hypot(dx, dz);
+    if (d > r) return 0;
+    const a = Math.atan2(dz, dx);
+    const side = Math.min(y, wide - y);
+    if (d > r - 1 && side < 1) return 0;
+    if (d > r - 1.1) {
+      if (!lugs) return M.tyre;
+      const t = ((a / (Math.PI * 2) + 1) * lugs + (y > wide / 2 ? 0.5 : 0)) % 1;
+      return t < 0.34 ? 0 : M.tyre;
+    }
+    if (d > rim) return side < 1 && d > rim + 0.9 ? M.tyre : M.tread;
+    // the rim lies back in the tyre, with spokes and a nut in the middle
+    if (y < 1) return d > rim - 0.9 ? M.chrome : 0;
+    if (y < 2) {
+      if (d < 1.3) return M.chrome;
+      const spoke = Math.abs(((a / (Math.PI * 2)) * 5 + 5) % 1) < 0.5;
+      return spoke ? hub : M.seam;
+    }
+    return M.tread;
+  });
+  return v;
+}
+
+/** A row of bolts along a line of places. */
+export function bolts(v: Volume, places: readonly Vec3[], m = M.steel): void {
+  for (const [x, y, z] of places) v.set(x, y, z, m);
+}
+
+/** Figures five blocks high and three wide, a row a string, from the top. */
+const FIGURES: Record<string, string> = {
+  0: '###|#.#|#.#|#.#|###',
+  1: '.#.|##.|.#.|.#.|###',
+  2: '###|..#|###|#..|###',
+  3: '###|..#|.##|..#|###',
+  4: '#.#|#.#|###|..#|..#',
+  5: '###|#..|###|..#|###',
+  6: '###|#..|###|#.#|###',
+  7: '###|..#|..#|..#|..#',
+  8: '###|#.#|###|#.#|###',
+  9: '###|#.#|###|..#|###',
+};
+
+/** Whether a figure has a block at column `c` from its left and row `r` from its top. */
+export function figure(n: number, c: number, r: number): boolean {
+  return FIGURES[n]?.split('|')[r]?.[c] === '#';
+}

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @demodogs/client --filter @demodogs/signal dev",
+    "dev:v3": "pnpm --filter @demodogs/v3 dev",
     "build": "pnpm --filter @demodogs/client build",
     "preview": "pnpm --filter @demodogs/client preview",
     "typecheck": "pnpm -r typecheck",

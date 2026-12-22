@@ -1,0 +1,111 @@
+/**
+ * What blocks are made of: a colour as it is painted (sRGB hex), how rough and how metallic it is,
+ * whether it gives light off, and how much its blocks differ from one another (`grain`), so that a
+ * wall of one material still reads as many blocks. A block holds a material's number; 0 is nothing.
+ */
+export interface Material {
+  readonly color: string;
+  readonly rough?: number;
+  readonly metal?: number;
+  /** Light given off, in times the colour. */
+  readonly glow?: number;
+  /** How far a block's brightness may be from its neighbour's, 0 to 1. */
+  readonly grain?: number;
+  /** How clearly the groove between two blocks shows, 1 unless said. */
+  readonly groove?: number;
+}
+
+const LIST = {
+  red: { color: '#c02a24', rough: 0.36, grain: 0.09 },
+  redDark: { color: '#861d1e', rough: 0.4, grain: 0.1 },
+  orange: { color: '#f07a12', rough: 0.34, grain: 0.09 },
+  orangeDark: { color: '#b9520c', rough: 0.42, grain: 0.1 },
+  teal: { color: '#0fa39a', rough: 0.34, grain: 0.09 },
+  tealDark: { color: '#0b6f6c', rough: 0.42, grain: 0.1 },
+  yellow: { color: '#f8bd13', rough: 0.34, grain: 0.09 },
+  yellowDark: { color: '#c3860a', rough: 0.42, grain: 0.1 },
+  white: { color: '#f1f0ea', rough: 0.4, grain: 0.06 },
+  black: { color: '#25262b', rough: 0.45, grain: 0.2 },
+  coal: { color: '#33353a', rough: 0.8, grain: 0.22 },
+  seam: { color: '#141416', rough: 0.95, grain: 0.05 },
+  steel: { color: '#9aa0a8', rough: 0.42, metal: 0.75, grain: 0.14 },
+  steelDark: { color: '#666b73', rough: 0.5, metal: 0.7, grain: 0.18 },
+  gun: { color: '#4a4e55', rough: 0.45, metal: 0.65, grain: 0.18 },
+  chrome: { color: '#d5dade', rough: 0.18, metal: 0.95, grain: 0.06 },
+  rust: { color: '#74492f', rough: 0.9, metal: 0.1, grain: 0.25 },
+  brass: { color: '#d6a03a', rough: 0.35, metal: 0.8, grain: 0.12 },
+  tyre: { color: '#2c2d31', rough: 0.95, grain: 0.18 },
+  tread: { color: '#1f2023', rough: 1, grain: 0.15 },
+  glass: { color: '#27404f', rough: 0.08, metal: 0.25, grain: 0.05 },
+  glassHi: { color: '#7fb2c9', rough: 0.08, metal: 0.25, grain: 0.05 },
+  lamp: { color: '#fff3c4', rough: 0.3, glow: 0.35, grain: 0.02 },
+  tail: { color: '#ff2a1e', rough: 0.3, glow: 0.25, grain: 0.06 },
+  tongue: { color: '#e2767a', rough: 0.6, grain: 0.05 },
+  amber: { color: '#ffa51e', rough: 0.3, glow: 0.7, grain: 0.05 },
+  leather: { color: '#5b3a26', rough: 0.9, grain: 0.15 },
+  olive: { color: '#6b7146', rough: 0.72, grain: 0.13 },
+  oliveDark: { color: '#3f462e', rough: 0.76, grain: 0.14 },
+  oliveLight: { color: '#8c8a62', rough: 0.7, grain: 0.12 },
+  mud: { color: '#6a4f35', rough: 1, grain: 0.22 },
+  oliveBrown: { color: '#6b5236', rough: 0.76, grain: 0.14 },
+  canvas: { color: '#8d7a53', rough: 1, grain: 0.14 },
+  plate: { color: '#a9aaa6', rough: 0.5, metal: 0.25, grain: 0.1 },
+  plateDark: { color: '#6c6f72', rough: 0.55, metal: 0.3, grain: 0.13 },
+  bone: { color: '#d9d3c4', rough: 0.55, grain: 0.09 },
+  boneDark: { color: '#a29c8f', rough: 0.6, grain: 0.12 },
+  asphalt: { color: '#626468', rough: 0.95, grain: 0.1, groove: 0.4 },
+  asphaltDark: { color: '#515357', rough: 0.95, grain: 0.12, groove: 0.4 },
+  line: { color: '#eceae2', rough: 0.8, grain: 0.07 },
+  kerbRed: { color: '#d3261f', rough: 0.6, grain: 0.09 },
+  kerbWhite: { color: '#ecebe5', rough: 0.6, grain: 0.07 },
+  grass: { color: '#5f8f31', rough: 1, grain: 0.22 },
+  grassLight: { color: '#7dab40', rough: 1, grain: 0.2 },
+  grassDark: { color: '#476f28', rough: 1, grain: 0.2 },
+  dirt: { color: '#8a6238', rough: 1, grain: 0.2 },
+  dirtDark: { color: '#664526', rough: 1, grain: 0.2 },
+  stone: { color: '#a4a49e', rough: 0.9, grain: 0.16 },
+  stoneDark: { color: '#7c7d7a', rough: 0.92, grain: 0.16 },
+  wood: { color: '#a8743f', rough: 0.85, grain: 0.14 },
+  woodDark: { color: '#75492a', rough: 0.9, grain: 0.15 },
+  woodLight: { color: '#c89858', rough: 0.85, grain: 0.12 },
+  leaf: { color: '#4f9a26', rough: 0.95, grain: 0.24 },
+  leafLight: { color: '#76bb35', rough: 0.95, grain: 0.2 },
+  leafDark: { color: '#35701d', rough: 0.95, grain: 0.22 },
+  fur: { color: '#c98a4b', rough: 0.95, grain: 0.14 },
+  furLight: { color: '#f0dcb8', rough: 0.95, grain: 0.1 },
+  furDark: { color: '#5d3b22', rough: 0.95, grain: 0.14 },
+} satisfies Record<string, Material>;
+
+export type MaterialName = keyof typeof LIST;
+
+const names = Object.keys(LIST) as MaterialName[];
+
+/** A material's number by its name: `M.red`. */
+export const M = Object.fromEntries(names.map((n, i) => [n, i + 1])) as Record<
+  MaterialName,
+  number
+>;
+
+export const materialOf = (n: number): Material => LIST[names[n - 1]!];
+
+/** A painted colour as light: sRGB to linear. */
+export function linear(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c: number): number => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)];
+}
+
+/** Every material as the shader reads it: two texels each, colour with glow, then the finish. */
+export function materialTable(): Float32Array {
+  const t = new Float32Array(256 * 2 * 4);
+  names.forEach((n, i) => {
+    const m: Material = LIST[n];
+    const k = i + 1;
+    t.set([...linear(m.color), m.glow ?? 0], k * 4);
+    t.set([m.rough ?? 0.8, m.metal ?? 0, m.grain ?? 0.1, m.groove ?? 1], (256 + k) * 4);
+  });
+  return t;
+}

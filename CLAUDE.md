@@ -7,6 +7,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | Command                                                         | What                                                                                                             |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
+| `pnpm dev:v3`; `/?show=car` (tank, mech), `&spin=40`            | V3, the new game on a new block engine (`packages/v3`): its models on a piece of road, port 5174                 |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
 | `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
@@ -115,15 +116,21 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 
 ## Packages
 
-| Package   | Owns                                                                                     | May import  |
-| --------- | ---------------------------------------------------------------------------------------- | ----------- |
-| `shared`  | schemas, `Controls`, `SimEvent`, look types, constants                                   | zod         |
-| `sim`     | `World`, physics, damage, bots, weapons, race rules, scenery rules, AI kit               | shared      |
-| `content` | the `core` pack (one folder per item), palette, shared parts, test helpers               | shared, sim |
-| `client`  | pixel engine (WebGL2, from mudders) + canvas fallback, effects, HUD, input, audio, menus | all         |
+| Package   | Owns                                                                                           | May import  |
+| --------- | ---------------------------------------------------------------------------------------------- | ----------- |
+| `shared`  | schemas, `Controls`, `SimEvent`, look types, constants                                         | zod         |
+| `sim`     | `World`, physics, damage, bots, weapons, race rules, scenery rules, AI kit                     | shared      |
+| `content` | the `core` pack (one folder per item), palette, shared parts, test helpers                     | shared, sim |
+| `client`  | pixel engine (WebGL2, from mudders) + canvas fallback, effects, HUD, input, audio, menus       | all         |
+| `v3`      | the new game (its own engine, models and, later, rules), beside the live one until it is ready | nothing     |
 
 ## Hard rules
 
+- **V3 is a game of its own** (`packages/v3`): nothing in it comes from the other packages and nothing in them
+  from it, so the live game stays as it is while V3 is built. A thing is `Volume`s of blocks (engine/volume.ts)
+  sculpted by shape functions in `src/models/`, meshed into rectangles with a list of what each block's face looks
+  like (engine/mesher.ts) and drawn by real 3D passes (engine/renderer.ts, shaders.ts). A part that moves by itself
+  is a `Part` hung on another by its pivot (models/kit.ts), turned by name with a `Pose` (models/place.ts).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
