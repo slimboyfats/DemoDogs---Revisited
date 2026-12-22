@@ -408,9 +408,25 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   float sn = sin(S.z), cs = cos(S.z);
   vec2 dd = wp - S.xy;
   float ac = -sn * dd.x + cs * dd.y;
+  // The line is curved and its samples straight: between this one and the next along, how far off
+  // the middle a point is, and how far along, go over from the one's to the other's, so an edge
+  // runs round a bend in one sweep and kerb blocks are all of a length.
+  float on = cs * dd.x + sn * dd.y;
+  float al = float(i) * u_line.y + on;
+  {
+    float way = on < 0.0 ? -1.0 : 1.0;
+    vec4 N = sampleOf((i + int(way) + n) % n, 0);
+    vec2 nd = wp - N.xy;
+    float ns = sin(N.z), nc = cos(N.z);
+    float to = nc * nd.x + ns * nd.y;
+    if (N.w < ${f(OFF - 1)} && on * to < 0.0) {
+      float t = on / (on - to);
+      al = (float(i) + way * t) * u_line.y;
+      ac = mix(ac, -ns * nd.x + nc * nd.y, t);
+    }
+  }
   float side = ac >= 0.0 ? 1.0 : -1.0;
   float d = abs(ac);
-  float al = float(i) * u_line.y + cs * dd.x + sn * dd.y;
   float ali = floor(al);
   float hsh = hash2(gc.x, gc.y, u_seed + 11);
   float bend = S.w;
@@ -424,12 +440,12 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   float wide = 0.0;
 #ifdef LANES
   // (between this sample and the next one along, so a lane that narrows does it in one line)
-  float on = (cs * dd.x + sn * dd.y) / u_line.y;
+  float part = on / u_line.y;
   int ij = (i + (on < 0.0 ? -1 : 1) + n) % n;
   vec4 La = sampleOf(i, 1), Lb = sampleOf(ij, 1);
   vec2 ln = side < 0.0 ? La.xy : La.zw;
   vec2 lb = side < 0.0 ? Lb.xy : Lb.zw;
-  if (ln.x > 0.0 && lb.x > 0.0) ln = mix(ln, lb, clamp(abs(on), 0.0, 1.0));
+  if (ln.x > 0.0 && lb.x > 0.0) ln = mix(ln, lb, clamp(abs(part), 0.0, 1.0));
   if (ln.x > 0.0 && d >= half_ - 1.0 && d <= ln.y) {
     // an on-ramp beside raised road, and the shoulder between: the road's own surface from its
     // middle out to the line along its edge, with arrows up the lane the way it runs
@@ -478,7 +494,7 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
 #endif
     // three chevrons before a sharp bend, pointing the way it turns (bendArrows)
     if (K.g != 0.0 && !lane) {
-      float q = abs(K.b + cs * dd.x + sn * dd.y);
+      float q = abs(K.b + on);
       float v = ac * K.g + q * 0.6 - 5.0;
       if (q < ${f(ARROW)} && abs(v - 12.0 * clamp(floor(v / 12.0 + 0.5), -1.0, 1.0)) < 2.6) col = vec3(250.0, 248.0, 238.0);
     }
@@ -883,6 +899,14 @@ void kerbs(inout vec2 wp) {
 #endif
   vec2 nn = vec2(-sin(S.z), cos(S.z));
   float ac = dot(wp - S.xy, nn);
+  {
+    // (round a bend the edge goes over from this sample's to the next one's, as the painter has it)
+    float on = dot(wp - S.xy, vec2(nn.y, -nn.x));
+    int n = int(u_line.x + 0.5);
+    vec4 N = sampleOf((int(near) + (on < 0.0 ? -1 : 1) + n) % n, 0);
+    float to = dot(wp - N.xy, vec2(cos(N.z), sin(N.z)));
+    if (N.w < ${f(OFF - 1)} && on * to < 0.0) ac = mix(ac, dot(wp - N.xy, vec2(-sin(N.z), cos(N.z))), on / (on - to));
+  }
   float k = dot(u_up, nn);
   float half_ = u_road * 0.5;
   if (abs(abs(ac) - half_ - wide * 0.5) > wide * 0.5 + KERB * 1.2) return;

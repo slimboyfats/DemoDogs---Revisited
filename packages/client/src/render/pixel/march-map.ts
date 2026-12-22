@@ -50,9 +50,11 @@ void main() {
     }
     // (and a drop within a few px shapes how the ground beside it is lit, to its lip and its foot)
     bool by = mixed || hi - lo > 1.5;
-    for (int i = 0; i < 4 && !by; i++) {
+    float over = 0.0;
+    for (int i = 0; i < 4; i++) {
       vec4 n = baked(q + (i == 0 ? vec2(6.0, 0.0) : i == 1 ? vec2(-6.0, 0.0) : i == 2 ? vec2(0.0, 7.0) : vec2(0.0, -7.0)));
-      by = n.b > 0.5 || abs(n.r * 255.0 - s) > 4.0;
+      by = by || n.b > 0.5 || abs(n.r * 255.0 - s) > 4.0;
+      over = max(over, n.r * 255.0);
     }
     // (its heights are whole rows, so a slope is looked for between them too: on rolling country
     // the height at the place it says is all but the height there; flat ground needs no looking)

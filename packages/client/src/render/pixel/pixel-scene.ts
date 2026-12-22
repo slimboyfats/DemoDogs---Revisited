@@ -647,8 +647,15 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.shadowLayer!.sync();
     for (const s of fx.dropped) this.atlas.release(s);
     fx.dropped.length = 0;
-    for (const s of fx.changed) this.atlas.refresh(s);
-    fx.changed.clear();
+    // (what was dented is sent up again a strip or two a frame, each at most every third one: a
+    // car under fire is hit many times over in that while, and one sending does for them all)
+    let sent = 0;
+    for (const s of fx.changed) {
+      if (!this.atlas.due(s, 3)) continue;
+      this.atlas.refresh(s);
+      fx.changed.delete(s);
+      if (++sent >= 2) break;
+    }
     this.groundLayer!.sync();
     // (the water moves with the race's own clock: stopped, it is a still picture like the rest)
     this.groundLayer!.waterTime = w.time % 3600;

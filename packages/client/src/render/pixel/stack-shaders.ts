@@ -555,10 +555,12 @@ void main() {
 #endif
   vec3 c = groundPaint(gp, ivec2(floor(gp * u_grain)));
   if (g_side > 0.5) c *= 0.62;
-  // (each texel keeps its own flat middle, with a soft edge a third of a texel wide)
+  // (read smoothly between the texels, then its edge drawn in tight again: a line across the
+  // texels, a skid, comes out a line and not a string of beads)
   vec2 mt = gp - 0.5;
   vec2 mf = fract(mt);
-  vec4 mk = texture(u_tex, (floor(mt) + clamp((mf - 0.5) * 3.0 + 0.5, 0.0, 1.0) + 0.5) / u_size);
+  mf = mf * mf * (3.0 - 2.0 * mf);
+  vec4 mk = texture(u_tex, (floor(mt) + mf + 0.5) / u_size);
   // (planks stand over whatever lies on the ground: a pool is under them, not on them)
   if ((g_way > 1.5 && g_way < 2.5) || g_way > 4.5) mk = vec4(0.0);
   c = c * (1.0 - mk.a) + mk.rgb;
@@ -714,7 +716,8 @@ void main() {
   // (a face turned from the sun is in shade, not a hole in the world)
   if (rl.b > 0.5) shd = 0.5 + 0.5 * shd;
 #endif
-  c = min(vec3(1.0), c * shd);
+  // (shade is lit by the sky: cool, never grey)
+  c = min(vec3(1.0), c * (vec3(shd) + max(0.0, 1.0 - shd) * vec3(0.04, 0.10, 0.24)));
   gl_FragDepth = clamp(1.0 - (vy * u_depth.x + shift * u_hk * u_depth.y - 4.0 - u_depth.z) * u_depth.w, 0.0, 1.0);
 #endif
   // Snow settles in patches, and last on the tarmac where the cars keep it off.

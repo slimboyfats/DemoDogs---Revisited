@@ -2610,7 +2610,6 @@ export class Effects {
             Math.min(255, Math.round(b * 1.12 + 10));
         } else g.strokeStyle = 'rgba(18,16,14,0.6)';
         g.lineWidth = Math.max(1.5, 2 * c.size);
-        g.lineCap = 'round';
         for (const sgn of [-1, 1]) {
           const wx = -7 * c.size;
           const wy = 5.4 * sgn * c.size;
@@ -2619,6 +2618,8 @@ export class Effects {
           const o = sgn < 0 ? 0 : 2;
           // from where this wheel was a tick ago (or a dot, where the line starts or jumped)
           const joined = last[4] === 1 && Math.hypot(mx - last[o]!, my - last[o + 1]!) < 14;
+          // (square ends where it goes on, or each tick's round one lies twice over the last: beads)
+          g.lineCap = joined ? 'butt' : 'round';
           g.beginPath();
           g.moveTo(joined ? last[o]! : mx, joined ? last[o + 1]! : my);
           g.lineTo(mx, my + 0.01);
