@@ -16,6 +16,9 @@ export class View {
   near = false;
   /** How far a blow has thrown the picture out of its place, and how fast that goes. */
   private readonly off = { x: 0, y: 0, vx: 0, vy: 0 };
+  /** The shape of the screen, and how far out the driver wants it, as last asked for. */
+  private aspect = 2.2;
+  private zoom = 1;
 
   constructor(private readonly game: Game) {}
 
@@ -61,7 +64,9 @@ export class View {
     off.y += off.vy * dt;
   }
 
-  camera(aspect: number, zoom = 1): Camera {
+  camera(aspect = this.aspect, zoom = this.zoom): Camera {
+    this.aspect = aspect;
+    this.zoom = zoom;
     const { me, fx, time: t } = this.game;
     const f = this.at ?? me;
     const { off } = this;

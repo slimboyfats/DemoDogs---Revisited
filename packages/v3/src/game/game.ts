@@ -230,7 +230,7 @@ export class Game {
         p.wy = from.blowX * k * 0.5;
       },
       (x, y, z, m) => {
-        if (this.roll() < 0.5) this.fx.chip(x, y, z, m);
+        if (this.chance() < 0.5) this.fx.chip(x, y, z, m);
       },
     );
     this.round = r.upload(thing('round').mesh, PASS.picture);
@@ -325,6 +325,11 @@ export class Game {
   private roll(): number {
     this.dice = (Math.imul(this.dice, 1103515245) + 12345) & 0x7fffffff;
     return (this.dice >>> 8) / 0x7fffff;
+  }
+
+  /** Other dice, for what is only there to be looked at: how a race goes is not up to them. */
+  private chance(): number {
+    return this.fx.cubes.roll();
   }
 
   private build(make: Make, x: number, y: number, a: number): Vehicle {
@@ -423,6 +428,8 @@ export class Game {
     // what is only there to be looked at goes in steps twice as long
     if (tick % 2) this.fx.step(DT * 2);
     this.view.step(DT);
+    // what is near the picture is a matter of the race, not of how often the picture is drawn
+    if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
   }
 
   /** Where along the lap one is, and whether that is on the road. */
@@ -574,8 +581,8 @@ export class Game {
 
   /** Waiting for the lights with a heavy foot: the wheels smoke. */
   private rev(v: Vehicle): void {
-    if (this.roll() > 0.12 || v.spec.kind !== 'car') return;
-    const f = v.spec.feet[2 + Math.floor(this.roll() * 2)]!;
+    if (this.chance() > 0.12 || v.spec.kind !== 'car') return;
+    const f = v.spec.feet[2 + Math.floor(this.chance() * 2)]!;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     this.fx.skid(v.x + c * f.x - s * f.y, v.y + s * f.x + c * f.y, v.z, -c * 60, -s * 60);
   }
@@ -665,7 +672,7 @@ export class Game {
     );
     if (!big) {
       // a spent case, over the side
-      const s = this.roll() * 30 + 40;
+      const s = this.chance() * 30 + 40;
       this.fx.chip(x - dx * 14, y - dy * 14, z, M.brass, v.vx + dy * s, v.vy - dx * s, 0.2);
       return;
     }
@@ -1124,10 +1131,10 @@ export class Game {
     let big = 1;
     const seen = fx.seen(x, y);
     const fling = (px: number, py: number, pz: number, m: number): void => {
-      if (!seen || crumbs <= 0 || this.roll() > 0.05 * big ** 3) return;
+      if (!seen || crumbs <= 0 || this.chance() > 0.05 * big ** 3) return;
       crumbs--;
       const l = Math.hypot(px - x, py - y) || 1;
-      const v = 60 + this.roll() * 120;
+      const v = 60 + this.chance() * 120;
       fx.chip(px, py, pz, m, ((px - x) / l) * v, ((py - y) / l) * v, 1.3, big);
     };
     world.near(x, y, r * 1.8, (s) => {
@@ -1230,7 +1237,7 @@ export class Game {
   private shed(s: Solid, n: number, vx: number, vy: number): void {
     const { vol, m, model } = s;
     for (let i = n * 7; i > 0 && n > 0; i--) {
-      const at = Math.floor(this.roll() * vol.cells.length);
+      const at = Math.floor(this.chance() * vol.cells.length);
       const stuff = vol.cells[at]!;
       if (!LEAFY.has(stuff)) continue;
       n--;
@@ -1509,14 +1516,14 @@ export class Game {
           continue;
         }
         if (f.x > 0) continue;
-        if (road && (slip > 34 || locked) && this.roll() < Math.min(0.5, slip / 170 + 0.12))
+        if (road && (slip > 34 || locked) && this.chance() < Math.min(0.5, slip / 170 + 0.12))
           fx.skid(x, y, v.z, v.vx, v.vy);
         // a slide that will pay when it is let go throws fire
         if (v.pays) fx.grind(x, y, v.z, v.vx, v.vy);
-        else if (!road && v.speed > 50 && this.roll() < 0.24) {
+        else if (!road && v.speed > 50 && this.chance() < 0.24) {
           const m = top(x, y);
           fx.dust(x, y, v.z, m, 5, 0.5);
-          if (this.roll() < 0.4) fx.chip(x, y, v.z + 1, m, -v.vx * 0.15, -v.vy * 0.15, 0.6);
+          if (this.chance() < 0.4) fx.chip(x, y, v.z + 1, m, -v.vx * 0.15, -v.vy * 0.15, 0.6);
         }
       }
     } else if (kind === 'tank') {
@@ -1545,9 +1552,9 @@ export class Game {
       }
     const torn = v.boosting ? v.ahead > 240 : v === this.me && v.wake;
     if (torn && kind !== 'mech' && n % 2 === 0) {
-      const side = (this.roll() < 0.5 ? -1 : 1) * v.spec.hull.wide;
-      const [x, y] = at(this.roll() * 40 - 34, side);
-      fx.rush(x, y, v.z + 5 + this.roll() * 12, v.vx, v.vy);
+      const side = (this.chance() < 0.5 ? -1 : 1) * v.spec.hull.wide;
+      const [x, y] = at(this.chance() * 40 - 34, side);
+      fx.rush(x, y, v.z + 5 + this.chance() * 12, v.vx, v.vy);
     }
     // hurt badly it smokes, and burns before it goes
     const body = v.rig.part(v.spec.core.part);
@@ -1569,7 +1576,6 @@ export class Game {
     const { me } = this;
     const lead = me.alive ? 0.3 : 0;
     const area = this.r.shows(cam);
-    this.fx.shown = area;
     this.world.land.want(this.view.soon(area), cam.at[0] + me.vx * lead, cam.at[1] + me.vy * lead);
     return area;
   }

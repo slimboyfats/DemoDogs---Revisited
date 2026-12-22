@@ -26,6 +26,20 @@ test('nobody goes before the lights are green', () => {
   expect(game.news.map((n) => n.text)).toEqual(['GO!']);
 });
 
+test('a race goes the same way however often a picture of it is drawn', () => {
+  const [once, often] = [30, 1].map((every) => {
+    const { game } = blankGame();
+    game.begin(1);
+    game.autopilot = new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 });
+    for (let i = 0; i < 12 / DT; i++) {
+      game.step(idle());
+      if (i % every === 0) game.draw(game.camera(2.2));
+    }
+    return game.vehicles.map((v) => [v.x, v.y, v.a, v.strain, v.rockets]);
+  });
+  expect(often).toEqual(once);
+});
+
 test('a thumb that points along the road drives the car down it', () => {
   const { game } = onTheRoad();
   run(game, 3, { want: 0, gas: 1 });

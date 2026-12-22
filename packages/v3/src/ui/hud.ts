@@ -102,7 +102,7 @@ export class Hud {
     const { me, time } = this.game;
     const more = me.strain - this.taken;
     this.pain *= Math.exp(-5 * Math.max(0, time - this.then));
-    if (more > 0) this.pain = Math.min(1, Math.max(this.pain, 0.3 + more * 4));
+    if (more > 0) this.pain = Math.min(1, Math.max(this.pain, 0.18 + more * 4));
     this.taken = me.strain;
     this.then = time;
     this.ache(Math.round(this.pain * 25) / 25);
