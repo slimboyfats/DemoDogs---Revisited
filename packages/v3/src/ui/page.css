@@ -13,6 +13,11 @@
   --left: max(14px, env(safe-area-inset-left));
   --bottom: max(18px, env(safe-area-inset-bottom));
 }
+@property --much {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -63,6 +68,12 @@ ol {
   background: var(--navy);
   z-index: 9;
 }
+.logo {
+  display: block;
+}
+#loading .logo {
+  margin-bottom: 8px;
+}
 #loading i {
   width: min(60vw, 320px);
   height: 14px;
@@ -109,6 +120,15 @@ button.slab:active {
 }
 
 /* ---- while racing */
+/* hit: the edges of the picture go red */
+#ache {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(closest-side, #ff2a1000 80%, #ff2a10e6 134%);
+  border: 7px solid #ff2a10;
+}
 #hud .slab {
   position: fixed;
   opacity: 0.74;
@@ -338,18 +358,20 @@ button.slab:active {
 .bad {
   color: #ff8468;
 }
+/* in what room the buttons leave */
 #tip {
   position: fixed;
-  left: 50%;
+  left: var(--left);
+  right: calc(var(--right) + 214px);
   bottom: 18px;
-  max-width: 44vw;
+  width: fit-content;
+  margin: auto;
   padding: 7px 14px;
   border-radius: 9px;
   background: var(--navy);
   font-size: 16px;
   font-weight: 800;
   text-align: center;
-  transform: translateX(-50%);
   pointer-events: none;
 }
 #tip:empty {
@@ -374,13 +396,21 @@ button.slab:active {
   top: 0;
   bottom: 0;
   width: 46%;
-  padding: 16px calc(var(--right) + 4px) 22px 30px;
+  padding: 16px calc(var(--right) + 4px) 22px 40px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: clamp(9px, 3.4vh, 20px);
-  background: var(--blue);
+  background: repeating-linear-gradient(115deg, #ffffff0f 0 46px, #0000 0 128px), var(--blue);
   clip-path: polygon(26px 0, 100% 0, 100% 100%, 0 100%);
+}
+/* a yellow edge down its slant */
+#card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--yellow);
+  clip-path: polygon(26px 0, 35px 0, 9px 100%, 0 100%);
 }
 #card h1 {
   font-size: clamp(34px, 12vh, 58px);
@@ -402,8 +432,8 @@ button.slab:active {
 #gauges i {
   height: 13px;
   border-radius: 3px;
-  background: linear-gradient(90deg, var(--yellow) var(--full), #14264f8c 0);
-  transition: --full 0.2s;
+  background: linear-gradient(90deg, var(--yellow) var(--much), #14264f8c 0);
+  transition: --much 0.25s ease-out;
 }
 #laps .slab {
   --fill: #ffffff33;
@@ -420,6 +450,11 @@ button.slab:active {
 #race {
   height: clamp(50px, 16vh, 72px);
   font-size: 28px;
+}
+#picker .logo {
+  position: fixed;
+  left: var(--left);
+  top: 12px;
 }
 #picker .step {
   position: fixed;
@@ -492,6 +527,24 @@ button.slab:active {
 }
 #board li.me {
   background: var(--yellow);
+}
+#board .new li {
+  animation: line 0.3s calc(var(--i) * 55ms) both cubic-bezier(0.2, 1.3, 0.5, 1);
+}
+@keyframes line {
+  from {
+    transform: translateX(-60px);
+    opacity: 0;
+  }
+}
+#board .new + div h1 {
+  animation: big 0.5s 0.45s both cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes big {
+  from {
+    transform: scale(2.2);
+    opacity: 0;
+  }
 }
 #board li b {
   font-weight: 900;
@@ -566,10 +619,36 @@ button.slab:active {
   width: 64px;
   text-align: right;
 }
+#settings h1 {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+}
+/* a groove, yellow as far as it is pushed, and a block to push */
 #settings input {
-  accent-color: var(--yellow);
+  appearance: none;
   height: 26px;
   width: 100%;
+  margin: 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--yellow) var(--much), #14264f 0) no-repeat 50% / 100% 10px;
+}
+#settings input::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 0 #aab4cc;
+  translate: 0 -2px;
+}
+#settings input::-moz-range-thumb {
+  width: 24px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 0 #aab4cc;
 }
 #settings .slab {
   font-size: 13px;
@@ -635,11 +714,15 @@ button.slab:active {
     padding-bottom: 14px;
   }
   #settings > div {
-    gap: 9px;
+    gap: 8px;
     padding: 9px 16px 16px;
   }
+  /* its five sliders and its buttons say what it is */
+  #settings h1 {
+    display: none;
+  }
   #settings input {
-    height: 20px;
+    height: 24px;
   }
   #settings .slab {
     height: 40px;
@@ -654,6 +737,9 @@ button.slab:active {
     padding: 40px 18px calc(var(--bottom) + 10px);
     gap: 16px;
     clip-path: polygon(0 24px, 100% 0, 100% 100%, 0 100%);
+  }
+  #card::before {
+    clip-path: polygon(0 24px, 100% 0, 100% 8px, 0 32px);
   }
   #card h1 {
     font-size: 46px;
@@ -686,6 +772,12 @@ button.slab:active {
   #tells {
     top: 150px;
   }
+  #tip {
+    right: var(--left);
+    top: 168px;
+    bottom: auto;
+    height: fit-content;
+  }
   #map {
     right: var(--right);
     top: 64px;
@@ -693,7 +785,9 @@ button.slab:active {
 }
 @media (prefers-reduced-motion: reduce) {
   #place b,
-  #wrong {
+  #wrong,
+  #board *,
+  #hud .fills {
     animation: none !important;
   }
 }

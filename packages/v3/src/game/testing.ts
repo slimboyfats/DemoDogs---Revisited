@@ -53,13 +53,14 @@ export function blankGame(
   return { game: new Game(r as unknown as Renderer, new Pool(), make, others), r };
 }
 
-/** The driver in the middle of the straight, the lights just green; others stand where they are put. */
+/** The driver down on the road in the middle of the straight, the lights just green; others stand
+ * where they are put. */
 export function onTheRoad(make?: Make, others: readonly Make[] = []): { game: Game; r: Blank } {
   const made = blankGame(make, others);
   const { game } = made;
   game.begin(9);
   game.race.clock = -0.001;
-  game.me.y = 0;
+  Object.assign(game.me, { y: 0, z: 0 });
   // nobody drives them
   Object.assign(game, { drivers: [] });
   return made;

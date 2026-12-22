@@ -97,6 +97,9 @@ export class Renderer {
   readonly halos: Swarm;
   /** What tyres have left on the ground: these stay until they are cleared. */
   readonly marks = new Marks();
+  /** Whether what is handed over now is up in the air: it throws its shadow, but what is under it
+   * is not dark because of it. */
+  aloft = false;
 
   private readonly store: Store;
   private readonly many: Many | null;
@@ -125,7 +128,8 @@ export class Renderer {
   /** How far it leans over, for each block it is high. */
   private leans = new Float32Array(this.room * 2);
   private next = new Int32Array(this.room);
-  /** Which passes it is seen in. */
+  /** Which passes it may be seen in, and which it is. */
+  private may = new Uint8Array(this.room);
   private seen = new Uint8Array(this.room);
   private readonly used: Handle[] = [];
   // the table of things as it goes to the chip, and the draws of all the passes
@@ -280,6 +284,7 @@ export class Renderer {
     l[k + 3] = h.reach * Math.sqrt(big) * (1 + Math.abs(lx) + Math.abs(ly));
     this.leans[i * 2] = lx;
     this.leans[i * 2 + 1] = ly;
+    this.may[i] = this.aloft ? PASS.picture | PASS.sun : PASS.all;
   }
 
   private grow(): void {
@@ -296,6 +301,9 @@ export class Renderer {
     const next = new Int32Array(this.room);
     next.set(this.next);
     this.next = next;
+    const may = new Uint8Array(this.room);
+    may.set(this.may);
+    this.may = may;
     this.seen = new Uint8Array(this.room);
   }
 
@@ -576,7 +584,7 @@ export class Renderer {
     x1: number,
     y1: number,
   ): void {
-    const { middles: l, seen, count } = this;
+    const { middles: l, may, seen, count } = this;
     const [ux, uy, uz] = this.sun;
     for (let i = 0, k = 0; i < count; i++, k += 4) {
       const x = l[k]!;
@@ -601,7 +609,7 @@ export class Renderer {
       }
       // what is wholly in the picture is in the two maps as well: they are cut out to take it in
       if (whole) {
-        seen[i] = PASS.all;
+        seen[i] = may[i]!;
         continue;
       }
       let bits = there ? PASS.picture : 0;
@@ -612,7 +620,7 @@ export class Renderer {
             bits &= ~PASS.sun;
       }
       if (x + far > x0 && x - far < x1 && y + far > y0 && y - far < y1) bits |= PASS.above;
-      seen[i] = bits;
+      seen[i] = bits & may[i]!;
     }
   }
 

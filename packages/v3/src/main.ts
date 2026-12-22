@@ -13,6 +13,7 @@ import { Board } from './ui/board';
 import { $, shows } from './ui/dom';
 import { Hud } from './ui/hud';
 import { keep, kept } from './ui/keep';
+import { logo } from './ui/logo';
 import { Picker } from './ui/picker';
 import { Pool } from './work/pool';
 import { ALL, fill } from './work/shelf';
@@ -28,6 +29,9 @@ function sorry(what: string): void {
 }
 addEventListener('error', (e) => sorry(e.message));
 addEventListener('unhandledrejection', (e) => sorry(String(e.reason)));
+
+for (const c of document.querySelectorAll<HTMLCanvasElement>('.logo'))
+  logo(c, Math.min(300, innerWidth * (innerWidth > innerHeight ? 0.29 : 0.62)));
 
 const canvas = $<HTMLCanvasElement>('#view');
 canvas.addEventListener('webglcontextlost', () =>
@@ -205,10 +209,17 @@ async function play(): Promise<void> {
   scale = asSet || set.fine / 100 || scale;
   fit();
   const pace = new Pace(scale, 'auto', asSet > 0);
+  /** A slider is pushed there, its groove yellow as far as that. */
+  const move = (s: HTMLInputElement, to: number): void => {
+    s.value = String(to);
+    const [a, b] = [Number(s.min), Number(s.max)];
+    s.style.setProperty('--much', `${(((Number(s.value) - a) / (b - a)) * 100).toFixed(1)}%`);
+  };
   const slide = (id: string, first: number, put: (v: number) => void): HTMLInputElement => {
     const s = $<HTMLInputElement>(id);
-    s.value = String(first);
+    move(s, first);
     s.addEventListener('input', () => {
+      move(s, Number(s.value));
       put(Number(s.value));
       keep(set);
       game.draw(view());
@@ -219,7 +230,7 @@ async function play(): Promise<void> {
   addEventListener('resize', () => game.draw(view()));
   const sharpen = (to: number): { w: number; h: number } => {
     pace.scale = scale = to;
-    sharp.value = String(Math.round(to * 100));
+    move(sharp, Math.round(to * 100));
     return fit();
   };
   const sharp = slide('#sharp', scale * 100, (v) => {
@@ -315,13 +326,12 @@ async function play(): Promise<void> {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
       game.felt = 0;
     }
+    sound?.hear(game.noises, game.me);
+    game.noises.length = 0;
     if (game.waiting) {
-      game.noises.length = 0;
       sound?.quiet();
       return;
     }
-    sound?.hear(game.noises, game.me);
-    game.noises.length = 0;
     sound?.engines(game, game.me);
     hud.say(game.news);
     hud.draw();

@@ -250,6 +250,16 @@ test('a mine goes up under whoever comes after', () => {
   expect(o.strain).toBeGreaterThan(0);
 });
 
+test('the one that was picked is let down on to the grid, and its dog says so', () => {
+  const { game } = blankGame();
+  game.lineUp('tank');
+  const { me } = game;
+  expect(me.z).toBeGreaterThan(30);
+  run(game, 2);
+  expect(me.z).toBeLessThan(3);
+  expect(game.noises.filter((n) => n.what === 'bark')).toHaveLength(1);
+});
+
 test('a mech jumps over what a car runs into', () => {
   const { game } = onTheRoad('mech', ['wasp']);
   const o = parked(game, 120);

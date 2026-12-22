@@ -67,7 +67,8 @@ export class View {
     const { off } = this;
     const s = fx.shake;
     // beside the card that says what it is, or over it on a phone held upright
-    const [asideX, asideY] = !this.near ? [0, 0] : aspect > 1 ? [aspect * 30, 0] : [0, -40];
+    const upright = aspect < 1;
+    const [asideX, asideY] = !this.near ? [0, 0] : upright ? [0, -84] : [aspect * 30, 0];
     return {
       at: [
         f.x + asideX + off.x + Math.sin(t * 71) * s * 0.55,
@@ -75,7 +76,7 @@ export class View {
         Math.sin(t * 97 + 2) * s * 0.3 + (this.near ? me.spec.mid : 0),
       ],
       // a phone held upright stands further back, to see as much of the road to both sides
-      away: this.away * zoom * Math.max(1, 1.1 / aspect),
+      away: this.away * (this.near ? 1 : zoom) * Math.max(1, (this.near ? 0.95 : 1.1) / aspect),
       tilt: TILT,
       lens: LENS,
     };

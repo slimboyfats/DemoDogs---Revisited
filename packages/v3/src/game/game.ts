@@ -65,6 +65,8 @@ const WAKE = { long: 190, wide: 24 } as const;
 const LEFT = 640;
 /** The driver who has not got this far in so many seconds, foot down, is stuck. */
 const STUCK = { far: 45, for: 2.8 } as const;
+/** From how high a vehicle that was picked comes down on the grid. */
+const DROP = 52;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
@@ -136,10 +138,13 @@ export interface Noise {
     | 'lamp'
     | 'go'
     | 'lap'
-    | 'finish';
+    | 'finish'
+    | 'bark';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
+  /** How high a dog's voice is. */
+  readonly voice?: number;
 }
 
 export class Game {
@@ -279,6 +284,8 @@ export class Game {
       const p = this.world.course.stand(e.s, e.d);
       this.vehicles.push(this.build(m, p.x, p.y, p.a));
     });
+    // the driver's own is let down out of the air, on to its springs
+    this.me.z += DROP;
     this.drivers = makes.map((m, i) => (i === this.mine ? null : new Rival(i + 1, NATURES[m])));
     this.held.length = this.about.length = this.tick = this.slow = 0;
     this.slowed = -9;
@@ -332,6 +339,11 @@ export class Game {
 
   private noise(what: Noise['what'], x: number, y: number, loud = 1): void {
     if (this.noises.length < 60) this.noises.push({ what, x, y, loud });
+  }
+
+  /** A dog says what it thinks of it. */
+  private bark({ name, x, y }: Vehicle, loud = 1): void {
+    this.noises.push({ what: 'bark', x, y, loud, voice: GARAGE[name].voice });
   }
 
   /** Let the rivals drive the driver's own vehicle too: for a look at the game by itself. */
@@ -484,6 +496,7 @@ export class Game {
       this.autopilot = new Rival(99, { fierce: 0, rough: 0, sharp: 1 });
       this.noise('finish', v.x, v.y);
       this.news.push({ text: `${nth(e.place)}!`, big: true, tone: e.place < 4 ? 'good' : 'bad' });
+      if (e.place < 4) this.bark(v);
     } else if (mine) {
       const lap = race.lap(e);
       this.noise('lap', v.x, v.y);
@@ -900,11 +913,13 @@ export class Game {
       const who = by && by !== v ? ` BY ${GARAGE[by.name].dog}` : '';
       this.news.push({ text: `BLOWN UP${who}`, tone: 'bad' });
       this.slow = 0.85;
+      if (who) this.bark(this.now(by!), 0.7);
     } else if (by && by === this.me) {
       // it pays: a rocket for the one it took, and something in the tank
       by.rockets = Math.min(CARRY.rockets.most, by.rockets + 1);
       by.boost = Math.min(1, by.boost + 0.5);
       this.news.push({ text: `${GARAGE[v.name].dog} BLOWN UP`, tone: 'good' });
+      this.bark(by);
       // time holds its breath, when it is near enough to look at and not every time
       const near = Math.hypot(v.x - by.x, v.y - by.y) < 330;
       if (near && this.time - this.slowed > 7) {
@@ -1454,6 +1469,7 @@ export class Game {
     this.fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
     if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
     if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, (thump / 240) ** 1.5));
+    if (this.waiting && v === this.me && thump > 120) this.bark(v);
     if (v.spec.kind !== 'mech' || thump < 130) return;
     // so many tons on two feet: whatever is under them is sorry
     this.world.scare(v.x, v.y, 110);
@@ -1570,8 +1586,11 @@ export class Game {
       // one that nothing can hurt yet flickers
       if (v.safe > 0 && (this.time * 9) % 1 < 0.35) continue;
       // one of them throws a long shadow
-      if (within(grown(area, 130), v.x, v.y)) v.settle().draw(r, v.running);
+      if (!within(grown(area, 130), v.x, v.y)) continue;
+      r.aloft = v.z - this.floor(v.x, v.y) > 9;
+      v.settle().draw(r, v.running);
     }
+    r.aloft = false;
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {

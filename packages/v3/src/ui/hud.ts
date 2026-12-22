@@ -22,6 +22,11 @@ export class Hud {
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
   private frame = 0;
+  /** What the driver's vehicle had taken when last looked at and when that was, and how much of it
+   * is still felt, 0 to 1. */
+  private taken = 0;
+  private then = 0;
+  private pain = 0;
 
   constructor(
     private readonly game: Game,
@@ -59,6 +64,9 @@ export class Hud {
   private readonly tip = shows<string>((now) => {
     $('#tip').textContent = now;
   });
+  private readonly ache = shows<number>((now) => {
+    $('#ache').style.opacity = String(now);
+  });
   private readonly jumps = shows<boolean>((now) => {
     this.buttons.boost.querySelector('span')!.textContent = now ? 'JUMP' : 'BOOST';
   });
@@ -89,9 +97,21 @@ export class Hud {
     this.tells.replaceChildren();
   }
 
+  /** The edges of the picture go red at every hit, more so at a hard one. */
+  private hit(): void {
+    const { me, time } = this.game;
+    const more = me.strain - this.taken;
+    this.pain *= Math.exp(-5 * Math.max(0, time - this.then));
+    if (more > 0) this.pain = Math.min(1, Math.max(this.pain, 0.3 + more * 4));
+    this.taken = me.strain;
+    this.then = time;
+    this.ache(Math.round(this.pain * 25) / 25);
+  }
+
   draw(): void {
     const { game, buttons } = this;
     const { me, mark, race } = game;
+    this.hit();
     this.place(mark.place);
     this.lap(`${race.lap(mark)}/${race.laps}`);
     this.wrong(mark.wrong > 1 && mark.time === null);

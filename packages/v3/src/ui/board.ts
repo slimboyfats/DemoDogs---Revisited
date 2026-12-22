@@ -21,10 +21,6 @@ export class Board {
     $('#other').addEventListener('click', other);
   }
 
-  get open(): boolean {
-    return !this.box.hidden;
-  }
-
   close(): void {
     this.box.hidden = true;
     this.was = '';
@@ -36,14 +32,18 @@ export class Board {
     const is = order.map((e) => `${e.make}${e.time ?? ''}${e.wrecks}`).join();
     if (is === this.was) return;
     this.was = is;
+    const list = this.box.querySelector('ol')!;
+    // its lines come in one after another as it opens, and only then
+    list.classList.toggle('new', this.box.hidden !== false);
     this.box.hidden = false;
     this.box.querySelector('h1')!.textContent = nth(mark.place);
     this.box.querySelector('p')!.textContent =
       mark.place === 1 ? 'First home. Good dog!' : `${mark.place - 1} to catch next time.`;
-    this.box.querySelector('ol')!.replaceChildren(
-      ...order.map((e) => {
+    list.replaceChildren(
+      ...order.map((e, i) => {
         const { name, dog, color } = GARAGE[e.make];
         const li = el('li', '', e === mark ? 'me' : '');
+        li.style.setProperty('--i', String(i));
         const chip = el('i');
         chip.style.setProperty('--c', color);
         const who = el('span', `${dog} `);

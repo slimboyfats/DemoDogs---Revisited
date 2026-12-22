@@ -76,7 +76,7 @@ export class Picker {
     this.box.querySelector('h1')!.textContent = g.name;
     $('#says').textContent = `${g.dog} drives. ${g.says}`;
     gauges(g).forEach((b, i) =>
-      this.bars[i]!.style.setProperty('--full', `${Math.round(b.full * 100)}%`),
+      this.bars[i]!.style.setProperty('--much', `${Math.round(b.full * 100)}%`),
     );
     this.dots.forEach((d, i) => d.classList.toggle('on', MAKES[i] === this.make));
   }

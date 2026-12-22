@@ -198,7 +198,7 @@ export class Sound {
   /** All that happened since the last time. It is taken off the list. */
   hear(noises: Noise[], ear: { x: number; y: number }): void {
     const t = this.now;
-    for (const { what, x, y, loud } of noises.splice(0)) {
+    for (const { what, x, y, loud, voice } of noises.splice(0)) {
       const { near, side, far } = this.from(x, y, ear);
       const v = near * loud;
       if (v < 0.02 || t - (this.last.get(what) ?? -1) < (APART[what] ?? 0)) continue;
@@ -224,13 +224,13 @@ export class Sound {
         pan.connect(air).connect(lag).connect(level);
       }
       level.connect(to);
-      this.make(what, pan, v);
+      this.make(what, pan, v, voice);
       // it is let go of when the last of it has died away
       if (this.ac instanceof AudioContext) setTimeout(() => level.disconnect(), room * 1000 + 600);
     }
   }
 
-  private make(what: Noise['what'], to: AudioNode, v: number): void {
+  private make(what: Noise['what'], to: AudioNode, v: number, voice = 1): void {
     const jit = 0.94 + Math.random() * 0.12;
     const { tone, puff } = {
       tone: this.tone.bind(this, to),
@@ -344,6 +344,23 @@ export class Sound {
       case 'lap':
         [7, 12, 19].forEach((h, i) => tone(hertz(h - 5), 0.3, 0.16 * v, 'square', 1, i * 0.09));
         break;
+      case 'bark': {
+        // a throat that opens and shuts, twice; after a blast it waits until one can hear it again
+        const throat = this.ac.createBiquadFilter();
+        throat.type = 'bandpass';
+        throat.frequency.value = 860 * voice ** 0.7;
+        throat.Q.value = 0.8;
+        throat.connect(to);
+        const from = this.now - (this.last.get('blast') ?? -9) < 0.2 ? 0.55 : 0.18;
+        for (const at of [from, from + 0.23]) {
+          const f = 250 * voice * jit;
+          this.tone(throat, f, 0.05, 0.6 * v, 'sawtooth', 2, at);
+          this.tone(throat, f * 1.95, 0.15, 1.5 * v, 'sawtooth', 0.4, at + 0.03);
+          this.tone(throat, f * 1.93, 0.13, 0.8 * v, 'square', 0.42, at + 0.035);
+          this.puff(throat, 0.11, 1300 * voice, 0.7, 1.1 * v, 'bandpass', 0.6, at + 0.02);
+        }
+        break;
+      }
       case 'finish':
         for (const [h, at, long] of FANFARE) {
           tone(hertz(h), long, 0.15 * v, 'square', 1, at);

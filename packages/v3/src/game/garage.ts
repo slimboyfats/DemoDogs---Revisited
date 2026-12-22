@@ -27,8 +27,9 @@ export interface Garaged {
   /** What it is called, and one line on what it is like. */
   readonly name: string;
   readonly says: string;
-  /** Who drives it. */
+  /** Who drives it, and how high its voice is, Rex's being 1. */
   readonly dog: string;
+  readonly voice: number;
   /** Its colour on the map and on the boards. */
   readonly color: string;
   readonly spec: Spec;
@@ -40,6 +41,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'BRUISER',
     says: 'Does everything well.',
     dog: 'REX',
+    voice: 1,
     color: '#e23a31',
     spec: MUSCLE,
     model: () => car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 }),
@@ -48,6 +50,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'WASP',
     says: 'Lighter, livelier, stings.',
     dog: 'BISCUIT',
+    voice: 1.35,
     color: '#ffc61a',
     spec: { ...MUSCLE, mass: 0.92, top: 304, push: 225, frail: { round: 0.023, blast: 0.45 } },
     model: () =>
@@ -57,6 +60,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'SKITTER',
     says: 'Cuts over the grass as fast as the road.',
     dog: 'PICKLE',
+    voice: 1.7,
     color: '#14b8ad',
     spec: BUGGY,
     model: () => buggy({ paint: M.teal, dark: M.tealDark, number: 5, driver: PICKLE }),
@@ -65,6 +69,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'MULE',
     says: 'Two big guns, four rockets, any ground.',
     dog: 'MOOSE',
+    voice: 0.72,
     color: '#ff8a1c',
     spec: PICKUP,
     model: () => pickup({ paint: M.orange, dark: M.orangeDark, number: 8, driver: MOOSE }),
@@ -73,6 +78,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'STREAK',
     says: 'The fastest, and the first to break.',
     dog: 'PEPPER',
+    voice: 1.5,
     color: '#a368ef',
     spec: RACER,
     model: () =>
@@ -82,6 +88,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'HAULER',
     says: 'Hard to stop. Do not be in its way.',
     dog: 'DUKE',
+    voice: 0.62,
     color: '#3f92f2',
     spec: HAULER,
     model: () => hauler({ paint: M.blue, dark: M.navy, stripe: M.white, number: 4, driver: DUKE }),
@@ -90,6 +97,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'IRONSIDE',
     says: 'Drives through walls and trees.',
     dog: 'MAJOR',
+    voice: 0.8,
     color: '#8f9a5b',
     spec: TANK,
     model: tank,
@@ -98,6 +106,7 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     name: 'STOMPER',
     says: 'Boost makes it jump over things.',
     dog: 'RUSTY',
+    voice: 1.12,
     color: '#d9d3c4',
     spec: MECH,
     model: mech,
