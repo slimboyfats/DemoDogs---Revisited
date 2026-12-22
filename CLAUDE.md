@@ -240,6 +240,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **The look is bright and plain** (`groundMode.bright`, `#define BRIGHT` in the painter): sunny colours, a mown
   lawn, one flat pale tarmac with whole white lines, bold kerbs, no grit or specks, lighter shadows. The worn, gritty
   look it replaced is `?look=classic`; a change to the ground is made for both.
+- **Every venue has a daylight of its own** (`colors.light` in its manifest: noon, morning, golden, tropic, desert,
+  ember, frost, forest, harbour, crystal; else its country's; render/mood.ts): what the plain day's light and shade are
+  multiplied by, where the sun stands and how long shadows are. It is looks only, gone by dusk (every night is the same
+  night), and `mood.test.ts` holds each one to open ground as bright as noon's.
 - **The ground has height** where a venue has `relief` (hills under the road, sheer terraces beyond it): `Relief`
   (sim/relief.ts) is the one height map. The sim uses it for slopes, faces a car cannot climb and edges it drives off;
   every other height in the sim stays relative to the ground under it. The client keeps the ground canvas a flat map

@@ -87,7 +87,10 @@ and words and the HUD go on a flat overlay canvas above either one.
   - `ground-layer.ts` paints the ground in the shader (`ground-paint-glsl.ts`): the kerbs, the grass and the
     flowers stand up off it, found by walking the eye's ray down past them. Marks (skids, scorches) are a
     canvas laid over it, of which only the box painted that frame is uploaded.
-  - `march-map.ts` finds the raised ground under each cell of the picture once a frame, for every view.
+  - `march-map.ts` finds the raised ground under each cell of the picture once a frame, for every view: on
+    rolling country from the baked map and the height there, by a walk only beside a drop. `sun-shadow.ts`
+    lays the ground's own shadow into the sun's map the same way, tile by tile, only where ground is raised.
+  - `mood.ts` is each venue's daylight, which `atmosphere.ts` lays over the plain day.
   - `gas-gpu.ts` draws fire and smoke cells, and `gas-bulk.ts` first adds them up into a small picture of how
     much stands where, from which they are lit as one body and throw their shade on the ground.
   - Light is kept in a range beyond white until `post.ts` puts the frame on the screen. Lit surfaces stop at
