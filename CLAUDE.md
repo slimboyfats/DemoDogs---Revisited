@@ -172,7 +172,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   blocks left ends it, and a repair (game/healing.ts) flies the blocks back. Rivals (game/rival.ts) use the same
   `Controls` as the driver's hands (input/hands.ts). `lineUp` puts everyone on the grid (the driver last) and gives
   the forest back what it lost, `begin` starts the lights; who is where is game/race.ts, `race.entries` in the order
-  of `vehicles`. `onTheRoad` and `blankGame` (game/testing.ts) run it all without a picture.
+  of `vehicles`. A race goes the same way however often a picture of it is drawn: the rules throw `roll`, what is
+  only there to be looked at throws `chance`, and what is near the picture (`fx.seen`) is worked out in the steps.
+  `onTheRoad` and `blankGame` (game/testing.ts) run it all without a picture.
 - **V3 keeps the race about the driver.** Each rival has a `berth` near them that drifts (game/pack.ts) and a `pace`
   that eases off or hurries to be in it, less so where it can be seen; one that is blown up far behind comes back at
   the tail of the pack. Rivals' shots do a third of the harm (`GENTLE`), a hurt driver finds a repair in the next rows
