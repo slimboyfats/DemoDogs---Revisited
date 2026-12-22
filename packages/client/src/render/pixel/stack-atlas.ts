@@ -77,7 +77,7 @@ export function shelfPack(
 }
 
 /**
- * Sprite-stack addon for the pixel engine: every slice strip in one RGBA texture, packed on
+ * What the voxel engine's rays walk through: every strip in one RGBA texture, packed on
  * shelves the first time it is drawn. A strip that is redrawn (a dent, charring, a fresh body)
  * is uploaded again in place, so a car's damage costs one small texSubImage2D.
  */

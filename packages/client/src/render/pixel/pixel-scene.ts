@@ -41,11 +41,13 @@ import { OverdrawMeter, type Channel, type CountSource, type OverdrawStats } fro
 const hex = (h: string) => parseInt(h.slice(1), 16);
 
 /**
- * The world drawn by mudders' pixel engine with the sprite-stack addon: WebGL2, one instanced
- * draw for every slice on screen, depth-tested on the GPU, lit by the frame's point lights.
+ * The world drawn by the voxel engine (V2), on the core of mudders' pixel engine: WebGL2, every
+ * thing a solid block of pixels in one instanced draw, each pixel of the screen lit once.
  *
- * Frame order: ground quad, cast shadows (ShadowLayer), soft shadows (QuadBatch), stacks (StackBatch, depth on), particles
- * (QuadBatch with mudders' pixel-blob and stipple shapes, then an additive pass for the glow). Words and the HUD go on the overlay.
+ * Frame order: the maps first (sun, lamps, traced light, raised ground), then into the lens' own
+ * bright picture the ground, soft shadows, wet reflections, what each pixel sees and its light
+ * (VoxelBatch `see` and `shade`), fog, fire and smoke, particles and their glow, and the lens to
+ * the screen. Words and the HUD go on the overlay.
  */
 /**
  * A thing is taken to stand at least this high when its shadow is looked for (art px): for
@@ -691,6 +693,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.stacks.begin(view);
     queueStacks(this, this.art, w, fx);
     for (const v of fx.voxels) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
+    for (const v of fx.loose.lying)
+      if (this.visible(v.x, v.y, 8, v.z)) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const v of fx.wreck.grains) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const v of fx.wreck.homing) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const f of fx.fx) {

@@ -191,7 +191,7 @@ addEventListener('keydown', (e) => {
 const canvas = $<HTMLCanvasElement>('game');
 const overlay = $<HTMLCanvasElement>('overlay');
 const octx = overlay.getContext('2d')!;
-// mudders' pixel engine with the sprite-stack addon; ?renderer=canvas (or no WebGL2) uses the 2D canvas
+// the voxel engine; ?renderer=canvas (or no WebGL2) uses the 2D canvas
 const useCanvas = params.get('renderer') === 'canvas' || !PixelScene.supported();
 // (the canvas renderer never turns its view)
 if (useCanvas) allowTurn(false);

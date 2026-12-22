@@ -23,6 +23,7 @@ import {
   voxelsOf,
   type Chip,
 } from './strips';
+import { LEAST, Litter, MOST } from './litter';
 import {
   launch,
   launchTogether,
@@ -182,6 +183,10 @@ export class Effects {
   private readonly gunShots = new Map<number, { side: number; at: number }>();
   /** Loose voxels knocked off cars and props, flying until they settle into the ground. */
   readonly voxels: Voxel[] = [];
+  /** Those that have settled and still lie there as blocks (none where the world is not blocks). */
+  readonly loose = new Litter();
+  /** The most of them there may be: the canvas fallback keeps none. */
+  litterMost = MOST;
   /** What is left of scenery that came down: pieces, heaps of grit, and all of it flying home. */
   readonly wreck: Wreckage = new Wreckage(
     {
@@ -2273,12 +2278,17 @@ export class Effects {
     else for (let i = 0; i < n; i++) this.voxels.push(launch(chips[i]!, b, roll));
   }
 
+  /** A block that was lying there is in the air again. */
+  private readonly toss = (v: Voxel): void => void this.voxels.push(v);
+
   /** A loose block that has stopped becomes a mark on the ground: a crumb a speck, a block its own size. */
   private soak(vx: number, vy: number, size: number, rgb: number): void {
     const g = this.ground.g;
     const [x, y] = this.w.keepInside(vx, vy, 1);
     const d = Math.max(1, Math.round(size));
-    g.globalAlpha = Math.min(1, 0.35 + size * 0.65);
+    // (a mark is never finer than the ground's own cell, so dust smaller than that is fainter: where
+    // blocks can lie, it is left as a stain and not as a tile many times its size)
+    g.globalAlpha = this.litterMost > 0 ? Math.min(1, 0.1 + size) : Math.min(1, 0.35 + size * 0.65);
     g.fillStyle = `rgb(${((rgb >> 16) & 255) * 0.8},${((rgb >> 8) & 255) * 0.8},${(rgb & 255) * 0.8})`;
     g.fillRect(Math.floor(x - d / 2 + 0.5), Math.floor(y - d / 2 + 0.5), d, d);
     g.globalAlpha = 1;
@@ -2422,6 +2432,14 @@ export class Effects {
     // loose blocks fly and bounce. One that lands hard breaks into smaller ones while there is
     // room for them; one that stops is painted into the ground for good.
     const W = this.wreck;
+    const most = Math.round(this.litterMost * Math.min(1, this.quality));
+    this.loose.trim(most, (l) => this.soak(l.x, l.y, l.s, l.rgb));
+    if (this.loose.lying.length && this.voxels.length < MAX_VOXELS / 2)
+      for (const c of w.cars) {
+        if (c.z - c.deck > 1 || c.deck > 1) continue;
+        const [vx, vy] = [c.vx, c.vy];
+        this.loose.kick({ x: c.x, y: c.y, vx, vy, r: 7 * c.size }, this.toss, roll);
+      }
     for (let i = this.voxels.length - 1; i >= 0; i--) {
       const v = this.voxels[i]!;
       // rubble lands on the rubble that is there, and light grit rides the wind on the way down
@@ -2446,7 +2464,10 @@ export class Effects {
         continue;
       }
       // it has stopped: rubble stays as a grain on the heap, anything else soaks into the ground
-      if (!W.settle(v)) this.soak(v.x, v.y, v.s, v.rgb);
+      if (!W.settle(v)) {
+        const old = v.s < LEAST ? v : this.loose.lay(v, most);
+        if (old) this.soak(old.x, old.y, old.s, old.rgb);
+      }
       this.voxels[i] = this.voxels[this.voxels.length - 1]!;
       this.voxels.pop();
     }
