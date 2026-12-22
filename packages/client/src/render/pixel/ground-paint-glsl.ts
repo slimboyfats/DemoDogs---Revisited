@@ -525,8 +525,12 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
 #endif
     if (lit < -0.15 && e < 3.0) col *= 0.78;
   }
-  if (lane && climb < 1.0 && off < 9.0 && mod(al + off, 30.0) < 2.6 && wide >= 30.0)
-    col = vec3(250.0, 248.0, 238.0);
+  if (lane && climb < 1.0 && off < 9.0 && mod(al + off, 30.0) < 2.6 && wide >= 30.0) {
+    // (whole arrows only: none whose tip would be past the end of the lane)
+    int tip = (int(floor((al + off) / 30.0) * 30.0 / u_line.y + 0.5) % n + n) % n;
+    vec4 Lt = sampleOf(tip, 1);
+    if (sampleOf(tip, 2).r < 1.0 && (side < 0.0 ? Lt.x : Lt.z) >= 30.0) col = vec3(250.0, 248.0, 238.0);
+  }
   c = col;
   g_road = 1.0;
   return;
