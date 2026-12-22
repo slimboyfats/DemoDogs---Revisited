@@ -18,7 +18,7 @@ float sunHigh(vec2 uv) {
 }
 // How much of the sun is kept off the point \`p\`, 0 to 1. The further what stands in the way is
 // from where its shadow falls, the softer the edge: crisp at the foot of a wall, wide under a
-// tree's crown. (Five looks say whether there is an edge here at all; only there are more taken.)
+// tree's crown. (Three looks say whether there is an edge here at all; only there are more taken.)
 float sunShade(vec3 p) {
   vec2 at = (p.xy + max(p.z, 0.0) * u_shear.xy - u_shbox.xy);
   vec2 uv = at / u_shbox.zw;
@@ -26,8 +26,8 @@ float sunShade(vec3 p) {
   float lim = p.z + ${SUN_BIAS.toFixed(1)};
   float n = 0.0;
   float over = 0.0;
-  for (int i = 0; i < 5; i++) {
-    vec2 o = i == 0 ? vec2(0.0) : i == 1 ? vec2(1.1, 0.5) : i == 2 ? vec2(-0.5, 1.1) : i == 3 ? vec2(-1.1, -0.5) : vec2(0.5, -1.1);
+  for (int i = 0; i < 3; i++) {
+    vec2 o = i == 0 ? vec2(1.15, 0.3) : i == 1 ? vec2(-0.85, 0.85) : vec2(-0.3, -1.15);
     float h = sunHigh((at + o * 1.3) / u_shbox.zw);
     if (h >= lim) {
       n += 1.0;
@@ -35,31 +35,27 @@ float sunShade(vec3 p) {
     }
   }
   if (n < 0.5) return 0.0;
-  if (n > 4.5) return 1.0;
+  if (n > 2.5) return 1.0;
   float r = clamp(over / n * 0.05, 0.45, 2.0);
   float a = 0.0;
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 10; i++) {
     float t = float(i) * 2.39996;
-    vec2 o = vec2(cos(t), sin(t)) * sqrt((float(i) + 0.5) / 12.0);
+    vec2 o = vec2(cos(t), sin(t)) * sqrt((float(i) + 0.5) / 10.0);
     a += step(lim, sunHigh((at + o * r) / u_shbox.zw));
   }
-  return smoothstep(0.08, 0.92, a / 12.0);
+  return smoothstep(0.08, 0.92, a / 10.0);
 }
 uniform vec4 u_cloud;   // the clouds' drift (x, y), how dark their shade is, and 1 / their size
-float cloudHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+// (big soft blots: four swells that bend each other, as cheap as one look at a picture)
 float cloudNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(cloudHash(i), cloudHash(i + vec2(1.0, 0.0)), f.x),
-             mix(cloudHash(i + vec2(0.0, 1.0)), cloudHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  float a = sin(p.x * 2.1 + 1.7 * sin(p.y * 1.6 + 0.8));
+  float b = sin(p.y * 2.4 + 1.5 * sin(p.x * 1.3 + p.y * 0.7 + 2.1));
+  return 0.5 + 0.25 * (a + b);
 }
 // how much of the sun a passing cloud takes off the point \`p\`: big soft patches that drift
 float cloudShade(vec3 p) {
   if (u_cloud.z <= 0.0) return 0.0;
   vec2 q = (p.xy + max(p.z, 0.0) * u_shear.xy + u_cloud.xy) * u_cloud.w;
-  float n = cloudNoise(q) * 0.62 + cloudNoise(q * 2.07 + 7.3) * 0.38;
+  float n = cloudNoise(q);
   return smoothstep(0.46, 0.64, n) * u_cloud.z;
 }`;

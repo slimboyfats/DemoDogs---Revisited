@@ -939,7 +939,7 @@ vec3 turf(vec3 c, vec2 wp, float time) {
     }
   }
   if (u_rich < 0.5) return c * mix(0.98, 0.94, wild);
-  int steps = wild > 0.0 ? 7 : 3;
+  int steps = wild > 0.0 ? 6 : 2;
   for (int i = 0; i < steps; i++) {
     float k = 1.0 - (float(i) + 0.5) / float(steps);
     float z = most * k;

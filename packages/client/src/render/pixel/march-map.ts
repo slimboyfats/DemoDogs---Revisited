@@ -34,20 +34,50 @@ void main() {
     s = rl.r * 255.0;
     float lo = s, hi = s;
     bool face = rl.b > 0.5;
-    bool mixed = false;
+    bool mixed = face;
+    vec2 near = fract(q) - 0.5;
+    float shade = rl.g;
+    vec4 nb[4];
     for (int i = 0; i < 4; i++) {
-      vec4 n = baked(q + (i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)));
+      vec2 to = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+      vec4 n = baked(q + to);
+      nb[i] = n;
       float r = n.r * 255.0;
       lo = min(lo, r);
       hi = max(hi, r);
-      mixed = mixed || (n.b > 0.5) != face;
+      mixed = mixed || (n.b > 0.5) != face || abs(n.g - rl.g) > 0.07;
+      shade += (n.g - rl.g) * max(0.0, dot(near, to));
     }
-    // (its heights are whole rows, so a slope is looked for between them too: only flat ground
-    // needs no looking for)
-    if (mixed || hi > 0.0) {
-      s = marchFrom(q, min(u_march.x, hi + 1.5), max(0.0, lo - 1.5), hi - lo > 1.5 ? 5 : 1);
+    // (and a drop within a few px shapes how the ground beside it is lit, to its lip and its foot)
+    bool by = mixed || hi - lo > 1.5;
+    for (int i = 0; i < 4 && !by; i++) {
+      vec4 n = baked(q + (i == 0 ? vec2(6.0, 0.0) : i == 1 ? vec2(-6.0, 0.0) : i == 2 ? vec2(0.0, 7.0) : vec2(0.0, -7.0)));
+      by = n.b > 0.5 || abs(n.r * 255.0 - s) > 4.0;
+    }
+    // (its heights are whole rows, so a slope is looked for between them too: on rolling country
+    // the height at the place it says is all but the height there; flat ground needs no looking)
+    if (by) {
+      float was = shade, off = face ? 1e3 : 0.0;
+      if (hi > 0.0) s = marchFrom(q, min(u_march.x, hi + 1.5), max(0.0, lo - 1.5), hi - lo > 1.5 ? 5 : 1);
+      off += abs(rl.r * 255.0 - s);
+      for (int i = 0; i < 4; i++) {
+        float d = abs(nb[i].r * 255.0 - s) + (nb[i].b > 0.5 ? 1e3 : 0.0);
+        if (d < off - 0.5) {
+          off = d;
+          was = nb[i].g;
+        }
+      }
       rl = reliefLook(vec2(q.x, q.y + s), s / u_march.y);
-    } else if (!face && rl.a > 0.0) s = max(0.0, s + (rl.a * 255.0 - 128.0) / 127.0);
+      // (the ground behind a drop, seen past its far lip, lies in a shade only the map knows)
+      float v = s / u_march.y;
+      if (rl.b < 0.5 && (max(groundAt(vec2(q.x, q.y + s + 4.0)), max(groundAt(vec2(q.x, q.y + s + 12.0)), groundAt(vec2(q.x, q.y + s + 22.0)))) - v > 3.0)) rl.g = min(rl.g, was);
+    } else {
+      if (hi > 0.0) {
+        s = groundAt(vec2(q.x, q.y + s)) * u_march.y;
+        s = groundAt(vec2(q.x, q.y + s)) * u_march.y;
+      }
+      rl.g = shade;
+    }
   } else {
     s = marchShift(q);
     rl = reliefLook(toWorld(vec2(q.x, q.y + s)), s / u_march.y);

@@ -809,7 +809,7 @@ void main() {
   if (u_shk > 0.0) {
     vec3 sp = vec3(wp, gh);
 #ifdef RELIEF
-    sp.z = groundAt(wp);
+    if (!walked) sp.z = groundAt(wp);
 #endif
     sh = max(sunShade(sp), cloudShade(sp)) * u_shk;
   }

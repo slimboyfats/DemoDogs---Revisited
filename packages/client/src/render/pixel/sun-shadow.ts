@@ -252,6 +252,12 @@ uniform float u_land;  // texels of the map to the art px
 ${RELIEF_GLSL}
 void main() {
   vec2 g = u_shbox.xy + gl_FragCoord.xy / u_land;
+  if (v_span.y - v_span.x < 5.0) {
+    // rolling country: the height where the ray comes down is all but the height it meets
+    float h = groundAt(g - 0.5 * (v_span.x + v_span.y) * u_shear.xy);
+    gl_FragDepth = 1.0 - min(1.0, groundAt(g - h * u_shear.xy) / u_shear.z);
+    return;
+  }
   float miss = v_span.y;
   float hit = v_span.x;
   float n = clamp(ceil((v_span.y - v_span.x) * 0.34), 1.0, ${LAND_STEPS.toFixed(1)});
