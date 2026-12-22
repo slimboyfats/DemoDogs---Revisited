@@ -109,3 +109,21 @@ export function apply(m: Mat4, p: Vec3): Vec3 {
     (m[2]! * p[0] + m[6]! * p[1] + m[10]! * p[2] + m[14]!) / w,
   ];
 }
+
+/** The same place, `n` times as wide and as high as ever: for what was made in coarse. */
+export function spread(m: Mat4, n: number): Mat4 {
+  const w = m.slice();
+  w[0] = w[5] = n;
+  return w;
+}
+
+/** A place in the world as a thing sees it that `m` only turns and moves. */
+export function within(m: Mat4, x: number, y: number, z: number, out: Float64Array): Float64Array {
+  const dx = x - m[12]!;
+  const dy = y - m[13]!;
+  const dz = z - m[14]!;
+  out[0] = m[0]! * dx + m[1]! * dy + m[2]! * dz;
+  out[1] = m[4]! * dx + m[5]! * dy + m[6]! * dz;
+  out[2] = m[8]! * dx + m[9]! * dy + m[10]! * dz;
+  return out;
+}

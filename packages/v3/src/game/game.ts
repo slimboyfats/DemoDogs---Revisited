@@ -1,0 +1,1089 @@
+import { M, tough } from '../engine/materials';
+import { chain, rotation, translation, type Vec3 } from '../engine/math';
+import { meshVolume } from '../engine/mesher';
+import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
+import { Volume } from '../engine/volume';
+import { Effects } from '../fx/effects';
+import { parachute } from '../models/parachute';
+import type { Pool } from '../work/pool';
+import { turn, type Place } from '../world/course';
+import { Forest } from '../world/scenery';
+import { Mender, type Solid } from '../world/solid';
+import { HALF, LEAD } from '../world/track';
+import { Pieces, type Piece } from './pieces';
+import type { RigPart } from './rig';
+import { makeStock, type Stock } from './rig';
+import { Rival } from './rival';
+import { RED, TEAL, YELLOW, heavy, walker, type Spec } from './specs';
+import { bump, touch } from './touching';
+import { FALL, idle, Vehicle, type Controls } from './vehicle';
+
+/** The game goes in steps of this many seconds, however often the picture is drawn. */
+export const DT = 1 / 120;
+
+/** Something in flight: a round from a gun, or a rocket, that goes up where it hits. */
+interface Shot {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  readonly from: Vehicle;
+  /** How big a bite it takes; for a rocket, how big a blast it is. */
+  readonly r: number;
+  readonly rocket: boolean;
+  readonly target: Vehicle | null;
+}
+
+/** A dog that got out in time, on its way down. */
+interface Jumper {
+  readonly h: Handle;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+}
+
+/** The first thing on a shot's way. */
+type Met =
+  | { t: number; kind: 'ground' }
+  | { t: number; kind: 'thing'; s: Solid }
+  | { t: number; kind: 'piece'; s: Piece }
+  | { t: number; kind: 'part'; s: RigPart; v: Vehicle };
+
+export type Kind = Spec['kind'];
+
+export class Game {
+  readonly world: Forest;
+  readonly fx: Effects;
+  readonly pieces: Pieces;
+  readonly vehicles: Vehicle[] = [];
+  me: Vehicle;
+  time = 0;
+  /** Blows that were felt since this was last read: for the phone to buzz. */
+  felt = 0;
+  /** Vehicles the driver has blown up. */
+  score = 0;
+  private readonly drivers = new Map<Vehicle, Rival>();
+  private readonly shots: Shot[] = [];
+  private readonly jumpers: Jumper[] = [];
+  private readonly blasts: { at: number; x: number; y: number; z: number; r: number }[] = [];
+  private readonly mender: Mender;
+  private readonly owners = new WeakMap<Solid, Vehicle>();
+  private readonly stocks = new Map<string, Stock>();
+  private readonly round: Handle;
+  private readonly rocket: Handle;
+  private readonly chute: Handle;
+  private readonly spot: Place = { s: 0, d: 0 };
+  private dice = 12345;
+  private focus: { x: number; y: number } | null = null;
+  private lost = 0;
+
+  constructor(
+    private readonly r: Renderer,
+    private readonly pool: Pool,
+    kind: Kind = 'car',
+  ) {
+    this.world = new Forest(r, pool);
+    this.fx = new Effects(r, (x, y) => this.world.height(x, y));
+    this.pieces = new Pieces(r);
+    this.mender = new Mender(
+      r,
+      pool,
+      (bit, from) => {
+        const p = this.pieces.fromBit(bit, from.m);
+        const v = this.owners.get(from);
+        const whole = from as Partial<Piece>;
+        // it goes on as what it was part of went, and over the way that was hit
+        p.vx = (v?.vx ?? whole.vx ?? 0) + from.blowX * 0.35;
+        p.vy = (v?.vy ?? whole.vy ?? 0) + from.blowY * 0.35;
+        p.vz = v ? 40 : (whole.vz ?? 0);
+        const k = 1.1 / Math.max(14, p.reach);
+        p.wx = -from.blowY * k * 0.5;
+        p.wy = from.blowX * k * 0.5;
+      },
+      (x, y, z, m) => {
+        if (this.roll() < 0.5) this.fx.chip(x, y, z, m);
+      },
+    );
+    const block = new Volume(1, 1, 1);
+    block.set(0, 0, 0, M.fire);
+    this.round = r.upload(meshVolume(block), PASS.picture);
+    this.rocket = r.upload(meshVolume(rocketModel()), PASS.picture | PASS.sun);
+    this.chute = r.upload(meshVolume(parachute()), PASS.picture | PASS.sun);
+
+    const grid: readonly [string, Spec, number, number, number][] = [
+      ['yellow', YELLOW(), 150, 24, 0.84],
+      ['teal', TEAL(), 260, -22, 0.88],
+      ['tank', heavy(), 400, 10, 0.94],
+      ['mech', walker(), 540, -20, 0.93],
+    ];
+    this.me = this.add('me', { car: RED, tank: heavy, mech: walker }[kind](), LEAD - 760, 0);
+    grid.forEach(([name, spec, s, side, pace], i) => {
+      this.drivers.set(this.add(name, spec, LEAD - 760 + s, side), new Rival(i + 1, pace));
+    });
+  }
+
+  /** The same dice every time the game is played through. */
+  private roll(): number {
+    this.dice = (Math.imul(this.dice, 1103515245) + 12345) & 0x7fffffff;
+    return (this.dice >>> 8) / 0x7fffff;
+  }
+
+  private add(name: string, spec: Spec, s: number, side: number): Vehicle {
+    let stock = this.stocks.get(name);
+    if (!stock) this.stocks.set(name, (stock = makeStock(this.r, spec.model())));
+    const p = this.world.course.stand(s, side);
+    const v = new Vehicle(name, spec, stock, p.x, p.y, p.a);
+    for (const q of v.rig.parts) this.owners.set(q, v);
+    v.z = this.world.height(p.x, p.y);
+    this.vehicles.push(v);
+    return v;
+  }
+
+  /** Swap the driver's vehicle for another make, where it stands. */
+  ride(kind: Kind): void {
+    const old = this.me;
+    const spec = { car: RED, tank: heavy, mech: walker }[kind]();
+    const name = `me-${kind}`;
+    let stock = this.stocks.get(name);
+    if (!stock) this.stocks.set(name, (stock = makeStock(this.r, spec.model())));
+    const v = new Vehicle(name, spec, stock, old.x, old.y, old.a);
+    v.z = old.z;
+    for (const q of v.rig.parts) this.owners.set(q, v);
+    for (const q of old.rig.parts) q.free(this.r);
+    this.vehicles[this.vehicles.indexOf(old)] = v;
+    this.me = v;
+  }
+
+  /** Let the rivals drive the driver's own vehicle too: for a look at the game by itself. */
+  autopilot: Rival | null = null;
+
+  step(controls: Controls): void {
+    this.time += DT;
+    const on = {
+      height: (x: number, y: number) => this.world.height(x, y),
+      road: (x: number, y: number) => this.road(x, y),
+    };
+    for (const v of this.vehicles) {
+      if (!v.alive) {
+        v.dead += DT;
+        if (v.dead > (v === this.me ? 2.6 : 5)) this.revive(v);
+        continue;
+      }
+      const rival = v === this.me ? this.autopilot : this.drivers.get(v);
+      const c =
+        rival?.drive(v, this.vehicles, this.world, this.time, DT) ??
+        (v === this.me ? controls : idle());
+      const thump = v.step(DT, c, on);
+      if (thump > 0) this.landed(v, thump);
+      this.spray(v);
+      this.aim(v, c);
+      this.lean(v);
+    }
+    this.bumps();
+    this.fly();
+    for (const p of this.pieces.all) {
+      p.step(DT, on.height, (q, x, y, z, speed) => {
+        this.struck(q, x, y, z, speed);
+      });
+      if (p.fuse <= 0 && !p.gone) this.burst(p);
+    }
+    for (const p of this.pieces.spare) this.crumble(p);
+    this.pieces.tidy();
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const b = this.blasts[i]!;
+      if (b.at > this.time) continue;
+      this.blasts.splice(i, 1);
+      this.blast(b.x, b.y, b.z, b.r);
+    }
+    for (let i = this.jumpers.length - 1; i >= 0; i--) this.glide(i);
+    this.home();
+    this.fx.step(DT);
+    this.look();
+  }
+
+  private road(x: number, y: number): boolean {
+    const p = this.world.course.near(x, y, this.spot);
+    return !!p && Math.abs(p.d) < HALF + 14;
+  }
+
+  // ---- shooting
+
+  /** Whom a vehicle's gun turns to: the one that is most nearly ahead of it and not far off. */
+  private target(v: Vehicle): Vehicle | null {
+    let best: Vehicle | null = null;
+    let least = 1;
+    for (const o of this.vehicles) {
+      if (o === v || !o.alive) continue;
+      const far = Math.hypot(o.x - v.x, o.y - v.y);
+      const off = Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
+      if (far > 430 || off > (v === this.me ? 0.75 : 0.35)) continue;
+      const score = off * 0.9 + far / 900;
+      if (score < least) [best, least] = [o, score];
+    }
+    return best;
+  }
+
+  private aim(v: Vehicle, c: Controls): void {
+    const { spec } = v;
+    if (!v.has(spec.gun.part)) return;
+    const o = this.target(v);
+    let want = 0;
+    let far = 300;
+    if (o) {
+      far = Math.hypot(o.x - v.x, o.y - v.y);
+      // where it will be by the time a round is there
+      const t = far / spec.gun.speed;
+      const x = o.x + (o.vx - v.vx) * t;
+      const y = o.y + (o.vy - v.vy) * t;
+      want = turn(v.a, Math.atan2(y - v.y, x - v.x));
+    }
+    v.aim += Math.max(-7 * DT, Math.min(7 * DT, turn(v.aim, want)));
+    if (c.fire && v.cool <= 0) {
+      v.cool = spec.gun.every;
+      this.fire(v, o, far, false);
+    }
+    if (c.big && v.reload <= 0 && v.has(spec.big.part)) {
+      v.reload = spec.big.every;
+      this.fire(v, o, far, true);
+    }
+  }
+
+  private fire(v: Vehicle, o: Vehicle | null, far: number, big: boolean): void {
+    const g = big ? v.spec.big : v.spec.gun;
+    const [x, y, z] = v.muzzle(g);
+    const stray = big ? 0 : v.spec.gun.stray * (v === this.me ? 1 : 2);
+    const a = v.a + v.aim + (this.roll() - 0.5) * 2 * stray;
+    const [dx, dy] = [Math.cos(a), Math.sin(a)];
+    // down to the middle of what it aims at, or to the road some way off
+    const to = o ? o.z + o.spec.mid : v.z + 9;
+    const drop = (to - z) / Math.max(60, o ? far : 330) + (this.roll() - 0.5) * stray;
+    this.shots.push({
+      x,
+      y,
+      z,
+      vx: dx * g.speed + v.vx,
+      vy: dy * g.speed + v.vy,
+      vz: drop * g.speed,
+      life: big ? 1.3 : 0.5,
+      from: v,
+      r: big ? v.spec.big.r : v.spec.gun.bite,
+      rocket: big,
+      target: big && v.spec.kind !== 'tank' ? o : null,
+    });
+    this.fx.flash(x, y, z, dx, dy, v.vx, v.vy);
+    if (!big) {
+      // a spent case, over the side
+      const s = this.roll() * 30 + 40;
+      this.fx.chip(x - dx * 14, y - dy * 14, z, M.brass, v.vx + dy * s, v.vy - dx * s, 0.2);
+      return;
+    }
+    v.knock(v.x, v.y, -dx * 22 * v.spec.mass, -dy * 22 * v.spec.mass);
+    if (v === this.me) this.fx.shake += 1.6;
+    for (let i = 0; i < 6; i++) this.fx.skid(x - dx * 6, y - dy * 6, z - 6, v.vx - dx * 90, v.vy);
+  }
+
+  /** The first thing on the way from one place to another. */
+  private meet(
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    from: Vehicle,
+  ): Met | null {
+    let best: Met | null = null;
+    const nearer = (t: number): boolean => !best || t < best.t;
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    const long = Math.hypot(bx - ax, by - ay) / 2 + 1;
+    this.world.near(mx, my, long, (s) => {
+      const h = s.way(ax, ay, az, bx, by, bz);
+      if (h && nearer(h.t)) best = { t: h.t, kind: 'thing', s };
+    });
+    for (const s of this.pieces.all) {
+      if (s.gone) continue;
+      const h = s.way(ax, ay, az, bx, by, bz);
+      if (h && nearer(h.t)) best = { t: h.t, kind: 'piece', s };
+    }
+    for (const v of this.vehicles) {
+      if (v === from || !v.alive || Math.hypot(v.x - mx, v.y - my) > long + 70) continue;
+      for (const s of v.settle().parts) {
+        if (s.gone || v.spec.safe.includes(s.part.name)) continue;
+        const h = s.way(ax, ay, az, bx, by, bz);
+        if (h && nearer(h.t)) best = { t: h.t, kind: 'part', s, v };
+      }
+    }
+    if (!best && bz <= 12) {
+      const floor = this.world.height(bx, by);
+      if (bz <= floor)
+        best = { t: az > bz ? Math.max(0, (az - floor) / (az - bz)) : 1, kind: 'ground' };
+    }
+    return best;
+  }
+
+  /** Every shot in the air one step on. */
+  private fly(): void {
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      const s = this.shots[i]!;
+      s.life -= DT;
+      if (s.rocket) this.seek(s);
+      const [x, y, z] = [s.x, s.y, s.z];
+      s.x += s.vx * DT;
+      s.y += s.vy * DT;
+      s.z += s.vz * DT;
+      const met = this.meet(x, y, z, s.x, s.y, s.z, s.from);
+      if (!met && s.life > 0) continue;
+      this.shots.splice(i, 1);
+      const t = met?.t ?? 1;
+      const v = Math.hypot(s.vx, s.vy, s.vz);
+      const [dx, dy, dz] = [s.vx / v, s.vy / v, s.vz / v];
+      const at: Vec3 = [
+        x + (s.x - x) * t + dx * 0.7,
+        y + (s.y - y) * t + dy * 0.7,
+        z + (s.z - z) * t + dz * 0.7,
+      ];
+      if (s.rocket) this.blast(...at, s.r, s.from);
+      else if (met) this.hit(met, at, dx, dy, s);
+    }
+  }
+
+  private seek(s: Shot): void {
+    if (this.fx.seen(s.x, s.y)) this.fx.trail(s.x, s.y, s.z);
+    const o = s.target;
+    if (!o?.alive) return;
+    const v = Math.hypot(s.vx, s.vy);
+    const far = Math.hypot(o.x - s.x, o.y - s.y);
+    const a = Math.atan2(s.vy, s.vx);
+    const t = far / v;
+    const off = turn(a, Math.atan2(o.y + o.vy * t - s.y, o.x + o.vx * t - s.x));
+    if (Math.abs(off) > 1.2) return;
+    const b = a + Math.max(-2.6 * DT, Math.min(2.6 * DT, off));
+    s.vx = Math.cos(b) * v;
+    s.vy = Math.sin(b) * v;
+    s.vz += ((o.z + o.spec.mid - s.z) / Math.max(t, 0.08) - s.vz) * Math.min(1, DT * 8);
+  }
+
+  /** A round found something. */
+  private hit(met: Met, [x, y, z]: Vec3, dx: number, dy: number, s: Shot): void {
+    const seen = this.fx.seen(x, y);
+    if (met.kind === 'ground') {
+      if (!seen) return;
+      const m = this.world.land.top(x, y);
+      for (let i = 0; i < 2; i++) this.fx.dust(x, y, z, m, 5, 0.3);
+      this.fx.chip(x, y, z, m, dx * 40, dy * 40, 0.7);
+      return;
+    }
+    const { s: solid } = met;
+    let n = 0;
+    let metal = false;
+    const lost = solid.bite(x, y, z, s.r, (px, py, pz, m) => {
+      metal ||= tough(m) > 1.2;
+      if (seen && n++ % 7 === 0) this.fx.chip(px, py, pz, m, -dx * 50, -dy * 50);
+    });
+    if (seen && (metal || !lost)) this.fx.sparks(x, y, z, 4, -dx * 60, -dy * 60);
+    if (!lost) return;
+    solid.blowX = dx * 60;
+    solid.blowY = dy * 60;
+    if (met.kind === 'part') {
+      met.v.strain += met.v.spec.frail.round;
+      this.hurt(met.v, met.s);
+      if (met.v.done) this.wreck(met.v, s.from);
+      return;
+    }
+    const { model } = solid;
+    if (met.kind === 'piece') met.s.push(x, y, z, dx * 1.4, dy * 1.4, 0.4);
+    if (model.kind.bursts && solid.left < model.count * 0.94) {
+      this.goUp(solid, met.kind === 'piece' ? 0 : 0.05);
+      return;
+    }
+    // a crate with half its boards gone does not hold together any more
+    if (model.kind.hold === 'loose' && solid.left < model.count * 0.5 && solid.left < 9000) {
+      this.crumble(solid);
+      return;
+    }
+    this.mender.mend(solid, met.kind === 'piece' ? 'most' : 'floor');
+  }
+
+  /** A part of a vehicle lost blocks: it may come off, and what is left needs a new picture. */
+  private hurt(v: Vehicle, s: RigPart): void {
+    if (s.gone) return;
+    const { core, vital } = v.spec;
+    const main = s.part.name === core.part || vital.includes(s.part.name);
+    if (!main && s.left < s.model.count * 0.6) this.tear(v, s);
+    else this.mender.mend(s, 'most');
+  }
+
+  /** A part comes off and flies. What hangs on it goes with it. */
+  private tear(v: Vehicle, s: RigPart, hard = 1): void {
+    if (s.gone) return;
+    v.settle();
+    for (const o of v.rig.parts) if (o.on === s) this.tear(v, o, hard);
+    if (v.spec.safe.includes(s.part.name)) {
+      this.jump(v, s);
+      return;
+    }
+    const p = this.pieces.fromSolid(s);
+    const [ox, oy] = [p.px - v.x, p.py - v.y];
+    const l = Math.hypot(ox, oy) || 1;
+    p.vx = v.vx * 0.9 + (ox / l) * 90 * hard + (this.roll() - 0.5) * 60;
+    p.vy = v.vy * 0.9 + (oy / l) * 90 * hard + (this.roll() - 0.5) * 60;
+    p.vz = 90 + this.roll() * 110 * hard;
+    p.wx = (this.roll() - 0.5) * 14;
+    p.wy = (this.roll() - 0.5) * 14;
+    p.wz = (this.roll() - 0.5) * 9;
+    if (v === this.me) this.fx.shake += 3;
+  }
+
+  /** The dog is out: up it goes, and down on its parachute. */
+  private jump(v: Vehicle, s: RigPart): void {
+    this.jumpers.push({
+      h: s.h,
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      vx: v.vx * 0.35,
+      vy: v.vy * 0.35 + 30,
+      vz: 165,
+      age: 0,
+    });
+    s.gone = true;
+  }
+
+  private glide(i: number): void {
+    const j = this.jumpers[i]!;
+    j.age += DT;
+    const open = j.age > 0.4;
+    j.vz = open ? Math.max(j.vz - FALL * DT * 0.7, -38) : j.vz - FALL * DT;
+    const keep = Math.exp(-1.2 * DT);
+    j.vx *= keep;
+    j.vy *= keep;
+    j.x += j.vx * DT;
+    j.y += j.vy * DT;
+    j.z += j.vz * DT;
+    if (j.z > this.world.height(j.x, j.y) + 2) return;
+    for (let k = 0; k < 6; k++) this.fx.dust(j.x, j.y, 3, M.puff, 9, 0.35);
+    this.jumpers.splice(i, 1);
+  }
+
+  /** A vehicle goes up: pieces everywhere, wheels bowling off, a dog under a parachute. */
+  private wreck(v: Vehicle, by: Vehicle | null = null): void {
+    if (!v.alive) return;
+    v.dead = 0;
+    if (by === this.me && v !== this.me) this.score++;
+    if (v === this.me) this.felt = Math.max(this.felt, 1);
+    v.settle();
+    const { x, y } = v;
+    for (const s of v.rig.parts)
+      if (s.part.name !== v.spec.core.part && !s.gone) this.tear(v, s, 1.8);
+    const body = v.rig.part(v.spec.core.part);
+    const [vx, vy] = [v.vx, v.vy];
+    const { vol } = body;
+    const at = body.m.slice();
+    this.pool.do(
+      {
+        kind: 'shatter',
+        cells: vol.cells.slice(),
+        size: [vol.sx, vol.sy, vol.sz],
+        n: 11,
+        seed: Math.floor(this.time * 100),
+      },
+      ({ bits }) => {
+        body.gone = true;
+        for (const b of bits) {
+          const p = this.pieces.fromBit(b, at);
+          const [ox, oy] = [p.px - x, p.py - y];
+          const l = Math.hypot(ox, oy) || 1;
+          const out = 40 + this.roll() * 95;
+          p.vx = vx * 0.6 + (ox / l) * out;
+          p.vy = vy * 0.6 + (oy / l) * out;
+          p.vz = 90 + this.roll() * 130;
+          p.wx = (this.roll() - 0.5) * 16;
+          p.wy = (this.roll() - 0.5) * 16;
+          p.wz = (this.roll() - 0.5) * 10;
+        }
+      },
+    );
+    this.blast(x, y, v.z + 9, v.spec.kind === 'car' ? 23 : 28, by, v);
+  }
+
+  /** Back on the road, whole again, about where it was. */
+  private revive(v: Vehicle): void {
+    for (const s of v.rig.parts) s.free(this.r);
+    const { course, racing } = this.world;
+    const s = course.near(v.x, v.y)?.s ?? 0;
+    const i = this.vehicles.indexOf(v);
+    const p = course.stand(s, racing(s));
+    const n = new Vehicle(v.name, v.spec, v.stock, p.x, p.y, p.a);
+    n.z = this.world.height(p.x, p.y) + 14;
+    n.vx = Math.cos(p.a) * 90;
+    n.vy = Math.sin(p.a) * 90;
+    n.boost = 0.5;
+    for (const q of n.rig.parts) this.owners.set(q, n);
+    this.vehicles[i] = n;
+    const d = this.drivers.get(v);
+    if (d) {
+      this.drivers.delete(v);
+      this.drivers.set(n, d);
+    }
+    if (v === this.me) this.me = n;
+    for (let k = 0; k < 10; k++) this.fx.dust(p.x, p.y, 4, M.puff, 16, 0.35);
+  }
+
+  /** The driver is put back on the road when far off it for a while, or asked for. */
+  tow(): void {
+    const v = this.me;
+    if (!v.alive) return;
+    const { course, racing } = this.world;
+    const s = course.near(v.x, v.y)?.s ?? 0;
+    const p = course.stand(s, racing(s));
+    Object.assign(v, { x: p.x, y: p.y, a: p.a, vx: 0, vy: 0, vz: 0, spin: 0 });
+    v.z = this.world.height(p.x, p.y) + 10;
+    this.focus = null;
+  }
+
+  private home(): void {
+    const { me } = this;
+    const p = this.world.course.near(me.x, me.y, this.spot);
+    this.lost = me.alive && (!p || Math.abs(p.d) > 330) ? this.lost + DT : 0;
+    if (this.lost > 2) {
+      this.lost = 0;
+      this.tow();
+    }
+  }
+
+  // ---- blasts
+
+  /** Something that bursts was hit: it goes up in a moment. */
+  private goUp(s: Solid, after: number): void {
+    if (s.gone) return;
+    this.world.remove(s);
+    s.gone = true;
+    this.blasts.push({ at: this.time + after, x: s.x, y: s.y, z: s.z, r: 16 });
+  }
+
+  private burst(p: Piece): void {
+    p.gone = true;
+    this.blast(p.x, p.y, p.z, 16);
+  }
+
+  /** Gone to blocks where it stands. */
+  private crumble(s: Solid): void {
+    if (s.gone) return;
+    let n = 0;
+    if (this.fx.seen(s.x, s.y)) {
+      const v = s as Partial<Piece>;
+      const every = Math.max(1, Math.floor(s.left / 50));
+      const { vol, m } = s;
+      for (let i = 0; i < vol.cells.length; i++) {
+        const stuff = vol.cells[i]!;
+        if (!stuff || n++ % every) continue;
+        const a = (i % vol.sx) + 0.5;
+        const b = (Math.floor(i / vol.sx) % vol.sy) + 0.5;
+        const c = Math.floor(i / vol.sx / vol.sy) + 0.5;
+        this.fx.chip(
+          m[0]! * a + m[4]! * b + m[8]! * c + m[12]!,
+          m[1]! * a + m[5]! * b + m[9]! * c + m[13]!,
+          m[2]! * a + m[6]! * b + m[10]! * c + m[14]!,
+          stuff,
+          (v.vx ?? 0) * 0.7 + s.blowX,
+          (v.vy ?? 0) * 0.7 + s.blowY,
+          0.8,
+        );
+      }
+    }
+    if (this.pieces.all.includes(s as Piece)) s.gone = true;
+    else {
+      this.world.remove(s);
+      s.gone = true;
+    }
+  }
+
+  /** Something struck the ground hard: a bit of it breaks off there. */
+  private struck(p: Piece, x: number, y: number, z: number, speed: number): void {
+    if (p.gone) return;
+    const seen = this.fx.seen(x, y);
+    if (seen) for (let i = 0; i < 4; i++) this.fx.dust(x, y, z, M.puffDark, 8, 0.25);
+    this.fx.jolt(x, y, Math.min(3, speed * p.mass * 0.012));
+    if (p.left < 260) return;
+    let n = 0;
+    const lost = p.bite(x, y, z + 0.5, 1.6 + speed / 75, (px, py, pz, m) => {
+      if (seen && n++ % 5 === 0) this.fx.chip(px, py, pz, m, p.vx * 0.5, p.vy * 0.5, 0.7);
+    });
+    if (lost) this.mender.mend(p, 'most');
+  }
+
+  /** A blast: a hole in the ground, blocks out of all that stands about, what is loose thrown off. */
+  blast(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    by: Vehicle | null = null,
+    not?: Vehicle,
+  ): void {
+    const floor = this.world.height(x, y);
+    const { world, fx } = this;
+    fx.blast(x, y, z, r, world.land.top(x, y));
+    if (z - floor < r * 0.8) world.land.dig({ x, y, z: floor + r * 0.42, r });
+    world.mow(x, y, r * 1.5);
+    world.scare(x, y, r * 5);
+    let crumbs = 70;
+    const seen = fx.seen(x, y);
+    const fling = (px: number, py: number, pz: number, m: number): void => {
+      if (!seen || crumbs <= 0 || this.roll() > 0.05) return;
+      crumbs--;
+      const l = Math.hypot(px - x, py - y) || 1;
+      const v = 60 + this.roll() * 120;
+      fx.chip(px, py, pz, m, ((px - x) / l) * v, ((py - y) / l) * v, 1.3);
+    };
+    world.near(x, y, r * 1.8, (s) => {
+      const [dx, dy] = [s.x - x, s.y - y];
+      const far = Math.hypot(dx, dy) || 1;
+      [s.blowX, s.blowY] = [(dx / far) * 160, (dy / far) * 160];
+      const { hold, bursts } = s.model.kind;
+      const lost = s.bite(x, y, z, r * (hold === 'soft' ? 1.7 : 1.25), fling);
+      if (bursts) {
+        if (far < r * 2.4) this.goUp(s, 0.08 + this.roll() * 0.14);
+        return;
+      }
+      if (hold === 'loose' && far < r * 1.9 + 12) {
+        if (s.left < s.model.count * 0.45) {
+          this.crumble(s);
+          return;
+        }
+        const p = this.loosen(s);
+        if (lost) this.mender.mend(p, 'most');
+        this.throwOff(p, x, y, z, r);
+      } else if (lost) this.mender.mend(s, 'floor');
+    });
+    for (const p of this.pieces.all) {
+      if (p.gone || Math.hypot(p.px - x, p.py - y, p.pz - z) > r * 2.6) continue;
+      if (p.bite(x, y, z, r * 0.8, fling)) this.mender.mend(p, 'most');
+      this.throwOff(p, x, y, z, r);
+      if (p.model.kind.bursts) p.fuse = Math.min(p.fuse, 0.1 + this.roll() * 0.2);
+    }
+    for (const v of this.vehicles) {
+      if (v === not || !v.alive) continue;
+      const [dx, dy] = [v.x - x, v.y - y];
+      const far = Math.hypot(dx, dy) || 1;
+      const reach = r * 1.5 + v.spec.hull.long;
+      // a tank's barrel reaches far out of it, and a mech is tall
+      if (far > r + 90 || Math.abs(v.z + v.spec.mid - z) > 80) continue;
+      let lost = 0;
+      for (const s of v.settle().parts) {
+        if (s.gone || v.spec.safe.includes(s.part.name)) continue;
+        [s.blowX, s.blowY] = [(dx / far) * 90, (dy / far) * 90];
+        const n = s.bite(x, y, z, r * 0.62, fling);
+        lost += n;
+        if (n) this.hurt(v, s);
+      }
+      v.strain += v.spec.frail.blast * (r / 17) * Math.min(1, lost / 300);
+      const k = Math.max(0, 1 - far / reach) * (r / 17);
+      v.knock(x, y, (dx / far) * 170 * k, (dy / far) * 170 * k);
+      const c = Math.cos(v.a);
+      const s = Math.sin(v.a);
+      const front = (-dx * c - dy * s) / v.spec.hull.long;
+      const side = (dx * s - dy * c) / v.spec.hull.wide;
+      v.toss(
+        (130 * k) / v.spec.mass,
+        (-front * 2.6 * k) / v.spec.mass,
+        (side * 1.8 * k) / v.spec.mass,
+      );
+      if (v === this.me) this.felt = Math.max(this.felt, 0.4 + k * 0.6);
+      if (v.done) this.wreck(v, by);
+    }
+  }
+
+  /** What stood there is loose from now on. */
+  private loosen(s: Solid): Piece {
+    const p = this.pieces.fromSolid(s);
+    this.world.remove(s);
+    return p;
+  }
+
+  private throwOff(p: Piece, x: number, y: number, z: number, r: number): void {
+    const [dx, dy, dz] = [p.px - x, p.py - y, p.pz - z];
+    const far = Math.hypot(dx, dy, dz) || 1;
+    const k = Math.max(0, 1 - far / (r * 3.2)) * (r / 17);
+    const v = (260 * k) / (1 + p.mass * 1.4);
+    p.asleep = false;
+    p.vx += (dx / far) * v;
+    p.vy += (dy / far) * v;
+    p.vz += v * (0.55 + this.roll() * 0.4);
+    p.wx += (this.roll() - 0.5) * 16 * k;
+    p.wy += (this.roll() - 0.5) * 16 * k;
+    p.wz += (this.roll() - 0.5) * 8 * k;
+  }
+
+  // ---- driving into things
+
+  /** A vehicle against everything that stands or lies about it. */
+  private lean(v: Vehicle): void {
+    if (v.z > 45) return;
+    const { long, wide } = v.spec.hull;
+    this.world.near(v.x, v.y, Math.hypot(long, wide), (s) => {
+      const { hold } = s.model.kind;
+      if (hold === 'none') return;
+      const t = touch(v, s);
+      if (!t) return;
+      if (hold === 'soft') this.brush(v, s, t.x, t.y, t.z);
+      else if (hold === 'loose') this.shove(v, this.loosen(s), t.x, t.y, t.z, t.nx, t.ny, t.v);
+      else this.crash(v, s, t.x, t.y, t.z, t.nx, t.ny, t.v);
+    });
+    for (const p of this.pieces.all) {
+      if (p.gone || p.age < 0.12) continue;
+      const t = touch(v, p);
+      if (t) this.shove(v, p, t.x, t.y, t.z, t.nx, t.ny, t.v);
+    }
+  }
+
+  /** Through a bush: leaves fly, and it is thinner after. */
+  private brush(v: Vehicle, s: Solid, x: number, y: number, z: number): void {
+    const keep = Math.exp(-0.9 * DT);
+    v.vx *= keep;
+    v.vy *= keep;
+    if (s.cool > this.time || v.speed < 40) return;
+    s.cool = this.time + 0.05;
+    let n = 0;
+    const lost = s.bite(x, y, z, 4.5, (px, py, pz, m) => {
+      if (n++ % 9 === 0 && this.fx.seen(x, y))
+        this.fx.chip(px, py, pz, m, v.vx * 0.5, v.vy * 0.5, 0.7);
+    });
+    if (lost) this.mender.mend(s, 'floor');
+  }
+
+  /** Into something loose: off it flies, and the vehicle feels its weight. */
+  private shove(
+    v: Vehicle,
+    p: Piece,
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    speed: number,
+  ): void {
+    if (speed < 4) return;
+    const { mass } = v.spec;
+    const share = p.mass / (p.mass + mass);
+    v.knock(x, y, nx * speed * mass * share * 1.15, ny * speed * mass * share * 1.15);
+    const go = speed * (1 - share) * 1.2;
+    p.asleep = false;
+    p.vx += -nx * go + (this.roll() - 0.5) * speed * 0.25;
+    p.vy += -ny * go + (this.roll() - 0.5) * speed * 0.25;
+    p.vz += Math.min(150, speed * (0.25 + this.roll() * 0.4)) / (1 + p.mass);
+    const k = speed / (p.reach * 9);
+    p.wx += (this.roll() - 0.5) * 12 * k;
+    p.wy += (this.roll() - 0.5) * 12 * k;
+    p.wz += (this.roll() - 0.5) * 9 * k;
+    if (speed < 90) return;
+    if (p.model.kind.bursts && speed > 170) p.fuse = Math.min(p.fuse, 0.16);
+    this.dent(v, p, x, y, z, speed, p.mass);
+  }
+
+  /** Into something that stands: whoever is harder goes on. */
+  private crash(
+    v: Vehicle,
+    s: Solid,
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    speed: number,
+  ): void {
+    const { ram, mass } = v.spec;
+    const hard = Math.max(0, speed) * ram;
+    // a heavy one leans on it and grinds on, too, however slowly it goes
+    const grinds = ram > 1.5 && speed > 1 ? 8 + ram : 0;
+    const r = Math.max(grinds, Math.min(13, (hard - 70) / 26));
+    // a heavy one goes through what a car stops at
+    const holds = Math.max(0.12, Math.min(1, 1.25 - ram * 0.36));
+    const bites = r > 1 && s.cool <= this.time;
+    if (bites) {
+      s.cool = this.time + 0.04;
+      [s.blowX, s.blowY] = [-nx * speed * 0.5, -ny * speed * 0.5];
+      let n = 0;
+      const lost = s.bite(x - nx * r * 0.45, y - ny * r * 0.45, z + 3, r, (px, py, pz, m) => {
+        if (n++ % 8 === 0 && this.fx.seen(x, y))
+          this.fx.chip(px, py, pz, m, v.vx * 0.4, v.vy * 0.4);
+      });
+      if (lost) this.mender.mend(s, 'floor');
+      this.world.scare(x, y, 50);
+    }
+    if (grinds && !bites) return;
+    if (speed > 0) {
+      const back = speed * mass * holds * 1.22;
+      v.knock(x, y, nx * back, ny * back);
+      if (speed > 80) this.dent(v, null, x, y, z, speed, holds);
+    }
+    v.x += nx * 1.3 * holds;
+    v.y += ny * 1.3 * holds;
+  }
+
+  /** What running into something does to the vehicle itself, and to the driver's hands. */
+  private dent(
+    v: Vehicle,
+    p: Piece | null,
+    x: number,
+    y: number,
+    z: number,
+    speed: number,
+    weight: number,
+  ): void {
+    const blow = (speed * weight) / v.spec.mass;
+    if (this.fx.seen(x, y))
+      this.fx.sparks(x, y, z, Math.min(10, blow / 20), v.vx * 0.5, v.vy * 0.5);
+    this.fx.jolt(x, y, Math.min(5, blow * 0.02));
+    if (v === this.me && blow > 30) this.felt = Math.max(this.felt, Math.min(0.7, blow / 260));
+    if (p && speed > 130 && p.left > 200) {
+      let n = 0;
+      const lost = p.bite(x, y, z, 2 + speed / 60, (px, py, pz, m) => {
+        if (n++ % 9 === 0 && this.fx.seen(x, y))
+          this.fx.chip(px, py, pz, m, v.vx * 0.6, v.vy * 0.6);
+      });
+      if (lost) this.mender.mend(p, 'most');
+    }
+    if (blow < 95) return;
+    this.scrape(v, x, y, z, Math.min(5, 1.4 + blow / 90), -v.vx * 0.2, -v.vy * 0.2);
+  }
+
+  /** Blocks out of whichever part of a vehicle is at a place. */
+  private scrape(
+    v: Vehicle,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    vx: number,
+    vy: number,
+  ): void {
+    v.strain += v.spec.frail.blast * r * 0.03;
+    for (const s of v.settle().parts) {
+      if (s.gone || v.spec.safe.includes(s.part.name)) continue;
+      [s.blowX, s.blowY] = [vx, vy];
+      let n = 0;
+      const lost = s.bite(x, y, z, r, (px, py, pz, m) => {
+        if (n++ % 6 === 0 && this.fx.seen(x, y)) this.fx.chip(px, py, pz, m, vx, vy);
+      });
+      if (lost) this.hurt(v, s);
+    }
+    if (v.done) this.wreck(v);
+  }
+
+  private bumps(): void {
+    const l = this.vehicles;
+    for (let i = 0; i < l.length; i++)
+      for (let k = i + 1; k < l.length; k++) {
+        const [a, b] = [l[i]!, l[k]!];
+        if (!a.alive || !b.alive) continue;
+        const t = bump(a, b);
+        if (!t) continue;
+        const { x, y, nx, ny } = t;
+        const [p, q] = [a.spec.mass, b.spec.mass];
+        // apart again, the lighter one further
+        const out = Math.min(3, t.deep * 0.4);
+        a.x += (nx * out * q) / (p + q);
+        a.y += (ny * out * q) / (p + q);
+        b.x -= (nx * out * p) / (p + q);
+        b.y -= (ny * out * p) / (p + q);
+        if (t.v <= 0) continue;
+        const j = (1.35 * t.v * p * q) / (p + q);
+        a.knock(x, y, nx * j, ny * j);
+        b.knock(x, y, -nx * j, -ny * j);
+        if (t.v < 60) continue;
+        if (this.fx.seen(x, y)) this.fx.sparks(x, y, t.z, 6, a.vx, a.vy);
+        this.fx.jolt(x, y, Math.min(5, t.v * 0.025));
+        if (a === this.me || b === this.me)
+          this.felt = Math.max(this.felt, Math.min(0.8, t.v / 260));
+        if (t.v < 110) continue;
+        const r = (much: number): number => Math.min(5, 1.2 + (t.v * much) / 80);
+        this.scrape(a, x, y, t.z, r(q / (p + q)), nx * 40, ny * 40);
+        this.scrape(b, x, y, t.z, r(p / (p + q)), -nx * 40, -ny * 40);
+      }
+  }
+
+  // ---- what wheels and springs throw up
+
+  private landed(v: Vehicle, thump: number): void {
+    if (this.fx.seen(v.x, v.y)) this.fx.thump(v.x, v.y, v.z, thump);
+    this.fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
+    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
+  }
+
+  private spray(v: Vehicle): void {
+    if (!this.fx.seen(v.x, v.y)) return;
+    const { fx, world } = this;
+    const c = Math.cos(v.a);
+    const s = Math.sin(v.a);
+    const at = (x: number, y: number): [number, number] => [
+      v.x + c * x - s * y,
+      v.y + s * x + c * y,
+    ];
+    const { kind } = v.spec;
+    const n = v.tick;
+    if (kind === 'car') {
+      const slip = Math.abs(v.aside);
+      const locked = v.braking && v.ahead > 60;
+      const road = this.road(v.x, v.y);
+      const top = (x: number, y: number): number => world.land.top(x, y);
+      for (const f of v.spec.feet) {
+        if (v.flying) break;
+        const [x, y] = at(f.x, f.y);
+        if (f.part && !v.has(f.part)) {
+          if (n % 3 === 0 && v.speed > 40) fx.sparks(x, y, v.z + 1, 1, v.vx * 0.5, v.vy * 0.5);
+          continue;
+        }
+        if (f.x > 0) continue;
+        if (road && (slip > 34 || locked) && this.roll() < Math.min(0.5, slip / 170 + 0.12))
+          fx.skid(x, y, v.z, v.vx, v.vy);
+        else if (!road && v.speed > 50 && this.roll() < 0.24) {
+          const m = top(x, y);
+          fx.dust(x, y, v.z, m, 7, 0.3);
+          if (this.roll() < 0.4) fx.chip(x, y, v.z + 1, m, -v.vx * 0.15, -v.vy * 0.15, 0.6);
+        }
+      }
+      if (v.boosting)
+        for (const y of [-6, 6]) {
+          const [px, py] = at(-34, y);
+          fx.jet(px, py, v.z + 4, -c, -s, v.vx, v.vy);
+        }
+    } else if (kind === 'tank') {
+      if (n % 5 === 0 && v.speed > 40)
+        for (const side of [-17, 17]) {
+          const [x, y] = at(-36, side);
+          fx.dust(x, y, v.z, world.land.top(x, y), 8, 0.24);
+        }
+    } else {
+      const step = Math.floor((v.ran / 96) * 2);
+      const before = Math.floor(((v.ran - v.ahead * DT) / 96) * 2);
+      if (step !== before) {
+        const [x, y] = at(8, step % 2 ? 14 : -14);
+        fx.thump(x, y, v.z, 40);
+        if (v === this.me) fx.shake += 0.5;
+      }
+    }
+    // hurt badly it smokes, and burns before it goes
+    const body = v.rig.part(v.spec.core.part);
+    const well = Math.min(1 - v.strain, (body.left / body.model.count - 0.6) / 0.4);
+    if (well < 0.62 && n % (well < 0.3 ? 4 : 9) === 0) {
+      const [x, y] = at(kind === 'car' ? 18 : -10, 0);
+      fx.smoulder(x, y, v.z + 15, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
+    }
+  }
+
+  // ---- the picture
+
+  /**
+   * The place the picture is about: ahead of the driver, by how fast it goes. It never turns. The
+   * picture is wide and low, so up and down it the driver needs more of it for the road ahead.
+   */
+  private look(): void {
+    const { me } = this;
+    const to = { x: me.x + me.vx * 0.42, y: me.y + me.vy * 0.42 };
+    this.focus ??= to;
+    const k = Math.min(1, DT * 3.4);
+    this.focus.x += (to.x - this.focus.x) * k;
+    this.focus.y += (to.y - this.focus.y) * k;
+    this.fx.eye = this.focus;
+  }
+
+  camera(aspect: number, zoom = 1): Camera {
+    const f = this.focus ?? this.me;
+    const s = this.fx.shake;
+    const t = this.time;
+    return {
+      at: [
+        f.x + Math.sin(t * 71) * s * 0.55,
+        f.y + Math.sin(t * 83 + 1) * s * 0.55,
+        Math.sin(t * 97 + 2) * s * 0.3,
+      ],
+      // a phone held upright stands further back, to see as much of the road to both sides
+      away: 640 * zoom * Math.max(1, 1.1 / aspect),
+      tilt: (48 * Math.PI) / 180,
+      lens: (26 * Math.PI) / 180,
+    };
+  }
+
+  /** Have the ground built that the picture will need soon. */
+  prepare(cam: Camera): void {
+    const { me } = this;
+    const a = this.r.shows(cam);
+    const [vx, vy] = me.alive ? [me.vx, me.vy] : [0, 0];
+    const lead = 1.5;
+    const area: Area = {
+      x0: a.x0 - 70 + Math.min(0, vx * lead),
+      x1: a.x1 + 70 + Math.max(0, vx * lead),
+      y0: a.y0 - 70 + Math.min(0, vy * lead),
+      y1: a.y1 + 70 + Math.max(0, vy * lead),
+    };
+    this.world.land.want(area, cam.at[0] + vx * 0.3, cam.at[1] + vy * 0.3);
+  }
+
+  draw(cam: Camera): void {
+    const { r } = this;
+    this.prepare(cam);
+    const area = r.shows(cam);
+    // the crowd goes wild when the driver passes a stand, and more so near a fight
+    const near = this.world.course.near(this.me.x, this.me.y, this.spot);
+    const cheer = near ? Math.min(1, 0.35 + this.fx.shake * 0.12) : 0;
+    this.world.draw(this.time, area, cheer);
+    for (const v of this.vehicles) {
+      if (Math.abs(v.x - cam.at[0]) > 620 || Math.abs(v.y - cam.at[1]) > 520) continue;
+      v.settle().draw(r, v.running);
+    }
+    this.pieces.draw(r);
+    for (const s of this.shots) this.streak(s);
+    for (const j of this.jumpers) {
+      const swing = Math.sin(j.age * 2.6) * 0.16;
+      const m = chain(
+        translation(j.x, j.y, j.z + 40),
+        rotation(1, swing),
+        rotation(0, swing * 0.7),
+      );
+      r.draw(j.h, chain(m, rotation(2, j.age), translation(-6, -6, -40)));
+      if (j.age > 0.4) r.draw(this.chute, chain(m, translation(-17, -17, -26)));
+    }
+    this.fx.cubes.draw(r);
+    r.frame(cam);
+  }
+
+  private readonly bar = new Float32Array(16);
+
+  private streak(s: Shot): void {
+    const v = Math.hypot(s.vx, s.vy, s.vz) || 1;
+    const [dx, dy, dz] = [s.vx / v, s.vy / v, s.vz / v];
+    const flat = Math.hypot(dx, dy) || 1;
+    const [sx, sy] = [-dy / flat, dx / flat];
+    const [ux, uy, uz] = [-dz * sy, dz * sx, dx * sy - dy * sx];
+    const m = this.bar;
+    const [l, w] = s.rocket ? [1, 1] : [16, 1.5];
+    m.set([dx * l, dy * l, dz * l, 0, sx * w, sy * w, 0, 0, ux * w, uy * w, uz * w, 0]);
+    const back = s.rocket ? 7 : l;
+    const half = s.rocket ? 2.5 : w / 2;
+    m[12] = s.x - dx * back - (sx + ux) * half;
+    m[13] = s.y - dy * back - (sy + uy) * half;
+    m[14] = s.z - dz * back - uz * half;
+    m[15] = 1;
+    this.r.draw(s.rocket ? this.rocket : this.round, m);
+  }
+}
+
+function rocketModel(): Volume {
+  const v = new Volume(14, 5, 5);
+  v.shape((x, y, z) => {
+    const d = Math.hypot(y - 2.5, z - 2.5);
+    if (x < 3 && (Math.abs(y - 2.5) < 0.6 || Math.abs(z - 2.5) < 0.6)) return M.steelDark;
+    if (d > (x > 12 ? 1 : 1.7)) return 0;
+    return x > 9 ? M.kerbRed : x > 8 ? M.yellow : M.white;
+  });
+  return v;
+}

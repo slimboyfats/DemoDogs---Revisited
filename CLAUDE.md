@@ -7,7 +7,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | Command                                                         | What                                                                                                             |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
-| `pnpm dev:v3`; `/?show=car` (tank, mech, all), `&spin=40`       | V3, the new game on a new block engine (`packages/v3`), port 5174: the first bend, a speed test after a few laps |
+| `pnpm dev:v3`; `/?ride=tank` (mech), `&auto`, `/?show=car`      | V3, the new game on a new block engine (`packages/v3`), port 5174: drive, shoot, blow holes; `auto`: by itself   |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
 | `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
@@ -130,13 +130,27 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   from it, so the live game stays as it is while V3 is built. A thing is `Volume`s of blocks (engine/volume.ts)
   sculpted by shape functions in `src/models/`, meshed into rectangles with a list of what each block's face looks
   like (engine/mesher.ts) and drawn by real 3D passes (engine/renderer.ts, shaders.ts). A part that moves by itself
-  is a `Part` hung on another by its pivot (models/kit.ts), turned by name with a `Pose` (models/place.ts). The
-  road is a `Course` (world/course.ts: a smooth line, `near` for how far along and to the side a place is, `stand` for
-  the way back), the ground is real blocks in squares of 64 built as they are neared (world/land.ts), and what stands
-  round them is placed by the world (world/bend.ts). Loose bits and smoke are cubes too (fx/cubes.ts), smoke
-  see-through and sorted. What a thing is drawn in (the picture, the sun's map, the map from above) is its `PASS`:
-  small things go in the picture alone. `?still` leaves the clock to a script (`window.v3.draw(t)`), `?scale=` and
-  `?msaa=` set how fine it is drawn.
+  is a `Part` hung on another by its pivot (models/kit.ts), turned by name with a `Pose` (models/place.ts). What a
+  thing is drawn in (the picture, the sun's map, the map from above) is its `PASS`: small things go in the picture
+  alone. Loose bits, fire and smoke are cubes (fx/cubes.ts, fx/effects.ts), fire solid and cooling as it goes, smoke
+  see-through and sorted. `?still` leaves the clock to a script (`window.v3.draw(t)`), `?scale=`, `?zoom=` and
+  `?msaa=` set how fine and from how far it is drawn.
+- **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
+  model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
+  builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
+  (work/jobs.ts) done by a `Pool` of workers, or on the spot where there are none (tests, `?still`); never build a
+  mesh in the game's own step. What comes off is a `Piece` (game/pieces.ts), a rigid body that falls asleep. A thing's
+  `Kind` says how it stands: `none` (not in the way), `soft` (a bush), `loose` (flies off), `fixed`; `bursts` for
+  what goes up. A mesh made for one thing is given back with `release`.
+- **V3's world** is one closed `Course` (world/course.ts: `near` for how far along and to the side a place is,
+  `stand` for the way back), the track's own numbers and what its ground is made of (world/track.ts), the ground in
+  squares of 64 with the digs taken out for good (world/ground.ts, land.ts: `want` builds ahead of the picture), and
+  what stands round it (world/scenery.ts).
+- **V3's rules** are game/game.ts, in steps of `DT` (1/120 s), no `Math.random` and no clock in them: shots, blasts,
+  crashes and what they do. What a make of vehicle is like is data (`Spec` in game/specs.ts); how it drives and rides
+  its springs is game/vehicle.ts. A part under 60 per cent comes off and what it did goes with it; `strain`, the
+  engine or the fuel shot out, or too few blocks left ends it. Rivals (game/rival.ts) use the same `Controls` as the
+  driver's hands (input/hands.ts). `blankGame` (game/testing.ts) runs it all without a picture.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

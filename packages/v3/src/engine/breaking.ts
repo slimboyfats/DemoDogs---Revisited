@@ -1,0 +1,316 @@
+import { tough } from './materials';
+import { meshVolume, type Mesh } from './mesher';
+import { Volume } from './volume';
+
+/**
+ * How things of blocks come apart: a bite taken out of one, what then hangs on nothing and falls,
+ * and a whole thing gone to pieces. All of it is plain work on volumes, so that the builders on
+ * the phone's other cores can do it.
+ */
+
+/** Steady dice for a block: the same ragged edge whoever works it out. */
+function ragged(x: number, y: number, z: number): number {
+  let n =
+    Math.imul(x + 71, 374761393) ^ Math.imul(y + 13, 668265263) ^ Math.imul(z + 5, 2147483629);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Take a ball of blocks out of a volume, less of it where they are tough. Every block that goes is
+ * told to `out`: its place and its material. Gives back how many went.
+ */
+export function bite(
+  v: Volume,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  out?: (x: number, y: number, z: number, m: number) => void,
+): number {
+  const far = r + 1;
+  const x0 = Math.max(0, Math.floor(x - far));
+  const y0 = Math.max(0, Math.floor(y - far));
+  const z0 = Math.max(0, Math.floor(z - far));
+  const x1 = Math.min(v.sx, Math.ceil(x + far));
+  const y1 = Math.min(v.sy, Math.ceil(y + far));
+  const z1 = Math.min(v.sz, Math.ceil(z + far));
+  let n = 0;
+  for (let k = z0; k < z1; k++)
+    for (let j = y0; j < y1; j++)
+      for (let i = x0; i < x1; i++) {
+        const at = v.index(i, j, k);
+        const m = v.cells[at]!;
+        if (!m) continue;
+        const dx = i + 0.5 - x;
+        const dy = j + 0.5 - y;
+        const dz = k + 0.5 - z;
+        const reach = (r + (ragged(i, j, k) - 0.5) * Math.min(1.6, r * 0.5)) / tough(m);
+        if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+        v.cells[at] = 0;
+        n++;
+        out?.(i, j, k, m);
+      }
+  return n;
+}
+
+/** A part of something that came away: its own small volume, and where that sat in the whole. */
+export interface Bit {
+  readonly at: readonly [number, number, number];
+  readonly size: readonly [number, number, number];
+  readonly cells: Uint8Array;
+  readonly count: number;
+  /** The middle of its weight, in its own blocks. */
+  readonly middle: readonly [number, number, number];
+  /** The places it can stand on: its farthest blocks every way round, three numbers each. */
+  readonly feet: Float32Array;
+  readonly mesh: Mesh;
+}
+
+/** The ways round a thing its feet are looked for in. */
+const WAYS = ((): (readonly [number, number, number])[] => {
+  const w: [number, number, number][] = [];
+  for (const a of [-1, 0, 1])
+    for (const b of [-1, 0, 1])
+      for (const c of [-1, 0, 1]) {
+        const far = Math.abs(a) + Math.abs(b) + Math.abs(c);
+        if (far === 1 || far === 3) w.push([a, b, c]);
+      }
+  return w;
+})();
+
+/** Everything about a loose thing that has to do with its weight and where it touches the ground. */
+export function weigh(v: Volume): Pick<Bit, 'count' | 'middle' | 'feet'> {
+  let count = 0;
+  let [mx, my, mz] = [0, 0, 0];
+  const best = new Float64Array(WAYS.length).fill(-Infinity);
+  const feet = new Float32Array(WAYS.length * 3);
+  let i = 0;
+  for (let z = 0; z < v.sz; z++)
+    for (let y = 0; y < v.sy; y++)
+      for (let x = 0; x < v.sx; x++, i++) {
+        if (!v.cells[i]) continue;
+        count++;
+        mx += x;
+        my += y;
+        mz += z;
+        for (let w = 0; w < WAYS.length; w++) {
+          const [a, b, c] = WAYS[w]!;
+          const d = a * x + b * y + c * z;
+          if (d <= best[w]!) continue;
+          best[w] = d;
+          feet[w * 3] = x + 0.5 + a * 0.5;
+          feet[w * 3 + 1] = y + 0.5 + b * 0.5;
+          feet[w * 3 + 2] = z + 0.5 + c * 0.5;
+        }
+      }
+  const n = count || 1;
+  return { count, middle: [mx / n + 0.5, my / n + 0.5, mz / n + 0.5], feet };
+}
+
+/** The cells listed, cut out into a volume of their own. */
+function cutOut(v: Volume, list: Int32Array | readonly number[]): Bit {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [0, 0, 0];
+  const layer = v.sx * v.sy;
+  for (const i of list) {
+    const p = [i % v.sx, Math.floor((i % layer) / v.sx), Math.floor(i / layer)];
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k]!, p[k]!);
+      hi[k] = Math.max(hi[k]!, p[k]!);
+    }
+  }
+  const [ax, ay, az] = lo as [number, number, number];
+  const own = new Volume(hi[0]! - ax + 1, hi[1]! - ay + 1, hi[2]! - az + 1);
+  for (const i of list)
+    own.cells[
+      own.index((i % v.sx) - ax, Math.floor((i % layer) / v.sx) - ay, Math.floor(i / layer) - az)
+    ] = v.cells[i]!;
+  return {
+    at: [ax, ay, az],
+    size: [own.sx, own.sy, own.sz],
+    cells: own.cells,
+    ...weigh(own),
+    mesh: meshVolume(own, { look: 4 }),
+  };
+}
+
+/** What holds a thing up: what of it touches the ground, or simply the most of it. */
+export type Root = 'floor' | 'most';
+
+/** The parts a volume is in, each a list of its cells, those that are held first. */
+export function parts(v: Volume, root: Root): { held: Int32Array[]; loose: Int32Array[] } {
+  const { cells, sx, sy, sz } = v;
+  const seen = new Uint8Array(cells.length);
+  const queue = new Int32Array(cells.length);
+  const layer = sx * sy;
+  const held: Int32Array[] = [];
+  const loose: Int32Array[] = [];
+  let end = 0;
+  for (let start = 0; start < cells.length; start++) {
+    if (!cells[start] || seen[start]) continue;
+    const from = end;
+    let head = end;
+    let low = false;
+    seen[start] = 1;
+    queue[end++] = start;
+    while (head < end) {
+      const i = queue[head++]!;
+      const x = i % sx;
+      const y = Math.floor((i % layer) / sx);
+      const z = Math.floor(i / layer);
+      if (z < 2) low = true;
+      const add = (k: number): void => {
+        if (!cells[k] || seen[k]) return;
+        seen[k] = 1;
+        queue[end++] = k;
+      };
+      if (x > 0) add(i - 1);
+      if (x < sx - 1) add(i + 1);
+      if (y > 0) add(i - sx);
+      if (y < sy - 1) add(i + sx);
+      if (z > 0) add(i - layer);
+      if (z < sz - 1) add(i + layer);
+    }
+    (root === 'floor' && low ? held : loose).push(queue.subarray(from, end));
+  }
+  if (root === 'most' && loose.length) {
+    let big = 0;
+    loose.forEach((l, i) => {
+      if (l.length > loose[big]!.length) big = i;
+    });
+    held.push(...loose.splice(big, 1));
+  }
+  return { held, loose };
+}
+
+/** What became of a thing that lost blocks. */
+export interface Broken {
+  /** What is left, as it looks now; null when nothing is. */
+  readonly mesh: Mesh | null;
+  /** The same in coarse, if it was asked for. */
+  readonly rough: Mesh | null;
+  readonly count: number;
+  /** What came away in one piece. */
+  readonly bits: readonly Bit[];
+  /** Blocks that came away in crumbs: place in the whole, one number each. */
+  readonly crumbs: Int32Array;
+}
+
+/** Fewer blocks than this are crumbs, not a piece. */
+const CRUMB = 28;
+
+/**
+ * Look a thing over after it was hit: what hangs on nothing comes away, and what stays is meshed
+ * again. The volume handed over loses what came away.
+ */
+export function settle(v: Volume, root: Root, coarse = 0): Broken {
+  const { held, loose } = parts(v, root);
+  const bits: Bit[] = [];
+  const crumbs: number[] = [];
+  for (const l of loose) {
+    if (l.length < CRUMB) crumbs.push(...l);
+    else bits.push(cutOut(v, l));
+    for (const i of l) v.cells[i] = 0;
+  }
+  const count = held.reduce((n, l) => n + l.length, 0);
+  return {
+    mesh: count ? meshVolume(v) : null,
+    rough: count && coarse ? meshVolume(v.coarse(coarse), { look: 0 }) : null,
+    count,
+    bits,
+    crumbs: Int32Array.from(crumbs),
+  };
+}
+
+/** Break a whole thing into about `n` pieces, along ragged lines round as many points in it. */
+export function shatter(v: Volume, n: number, seed: number): Bit[] {
+  const full: number[] = [];
+  for (let i = 0; i < v.cells.length; i++) if (v.cells[i]) full.push(i);
+  if (!full.length) return [];
+  const layer = v.sx * v.sy;
+  const place = (i: number): [number, number, number] => [
+    i % v.sx,
+    Math.floor((i % layer) / v.sx),
+    Math.floor(i / layer),
+  ];
+  const seeds = Array.from({ length: n }, (_, i) =>
+    place(full[Math.floor(ragged(seed, i, 3) * full.length)]!),
+  );
+  const lists: number[][] = seeds.map(() => []);
+  for (const i of full) {
+    const [x, y, z] = place(i);
+    const off = (ragged(x >> 1, y >> 1, z >> 1) - 0.5) * 5;
+    let best = 0;
+    let near = Infinity;
+    for (let k = 0; k < n; k++) {
+      const [a, b, c] = seeds[k]!;
+      const d = Math.hypot(x - a, y - b, z - c) + (k & 1 ? off : -off);
+      if (d < near) [best, near] = [k, d];
+    }
+    lists[best]!.push(i);
+  }
+  return lists.filter((l) => l.length >= CRUMB).map((l) => cutOut(v, l));
+}
+
+/** The first block on a straight way through a volume. */
+export interface Hit {
+  /** How far along the way, 0 to 1. */
+  t: number;
+  /** The block. */
+  x: number;
+  y: number;
+  z: number;
+  m: number;
+}
+
+/** Walk from one place to another, block by block, both in the volume's own blocks. */
+export function march(
+  v: Volume,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+): Hit | null {
+  const d = [bx - ax, by - ay, bz - az];
+  const a = [ax, ay, az];
+  const size = [v.sx, v.sy, v.sz];
+  // first to where the way comes into the box
+  let t0 = 0;
+  let t1 = 1;
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(d[k]!) < 1e-9) {
+      if (a[k]! < 0 || a[k]! >= size[k]!) return null;
+      continue;
+    }
+    const p = -a[k]! / d[k]!;
+    const q = (size[k]! - a[k]!) / d[k]!;
+    t0 = Math.max(t0, Math.min(p, q));
+    t1 = Math.min(t1, Math.max(p, q));
+  }
+  if (t0 > t1) return null;
+  const at = [0, 0, 0];
+  const step = [0, 0, 0];
+  const next = [0, 0, 0];
+  const each = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    const p = a[k]! + d[k]! * t0;
+    at[k] = Math.min(size[k]! - 1, Math.max(0, Math.floor(p + d[k]! * 1e-9)));
+    step[k] = Math.sign(d[k]!);
+    each[k] = step[k] ? Math.abs(1 / d[k]!) : Infinity;
+    next[k] = step[k] ? (at[k]! + (step[k]! > 0 ? 1 : 0) - a[k]!) / d[k]! : Infinity;
+  }
+  let t = t0;
+  for (;;) {
+    const m = v.cells[at[0]! + v.sx * (at[1]! + v.sy * at[2]!)]!;
+    if (m) return { t, x: at[0]!, y: at[1]!, z: at[2]!, m };
+    const k = next[0]! < next[1]! ? (next[0]! < next[2]! ? 0 : 2) : next[1]! < next[2]! ? 1 : 2;
+    t = next[k]!;
+    if (t > t1) return null;
+    at[k] = at[k]! + step[k]!;
+    if (at[k]! < 0 || at[k]! >= size[k]!) return null;
+    next[k] = next[k]! + each[k]!;
+  }
+}

@@ -27,9 +27,24 @@ export interface Loose {
   glow?: number;
   /** See-through, and how thick then: 1 hides what is behind it. For smoke and dust. */
   soft?: number;
+  /** How far burnt down it starts, 0 to 1: it cools from white hot to a cinder as it goes. */
+  burnt?: number;
 }
 
-const FIELDS = 17;
+/** What something burning looks like as it cools. */
+const COOLING = [
+  M.fireHot,
+  M.fireHot,
+  M.fire,
+  M.fire,
+  M.fire,
+  M.flame,
+  M.flame,
+  M.ember,
+  M.char,
+] as const;
+
+const FIELDS = 18;
 const enum F {
   X,
   Y,
@@ -48,6 +63,7 @@ const enum F {
   TURN,
   SPIN,
   SOFT,
+  BURNT,
 }
 
 export class Cubes {
@@ -60,6 +76,8 @@ export class Cubes {
   constructor(
     r: Renderer,
     private readonly most = 3000,
+    /** How high the ground is at a place. */
+    private readonly floor: (x: number, y: number) => number = () => 0,
   ) {
     const v = new Volume(1, 1, 1);
     v.set(0, 0, 0, M.white);
@@ -105,6 +123,7 @@ export class Cubes {
         this.roll() * 6.3,
         (this.roll() - 0.5) * (c.soft ? 2 : 8),
         c.soft ?? 0,
+        c.burnt ?? -1,
       ],
       i * FIELDS,
     );
@@ -114,7 +133,13 @@ export class Cubes {
 
   private paint(m: number): Vec3 {
     let c = this.paints.get(m);
-    if (!c) this.paints.set(m, (c = linear(materialOf(m).color)));
+    if (!c) {
+      const { color, glow = 0 } = materialOf(m);
+      const [x, y, z] = linear(color);
+      // fire gives light of its own
+      const k = 1 + glow * 2;
+      this.paints.set(m, (c = [x * k, y * k, z * k]));
+    }
     return c;
   }
 
@@ -137,8 +162,12 @@ export class Cubes {
       all[o + F.Y]! += all[o + F.VY]! * dt;
       all[o + F.Z]! += all[o + F.VZ]! * dt;
       all[o + F.TURN]! += all[o + F.SPIN]! * dt;
-      const low = all[o + F.SIZE]! / 2;
-      if (all[o + F.FALL]! > 0 && all[o + F.Z]! < low) {
+      let low = all[o + F.SIZE]! / 2;
+      // over the highest meadow there is nothing to fall on
+      if (all[o + F.FALL]! > 0 && all[o + F.Z]! < low + 11 && all[o + F.VZ]! < 0)
+        low += this.floor(all[o + F.X]!, all[o + F.Y]!);
+      else continue;
+      if (all[o + F.Z]! < low) {
         // it bounces, lower each time, and comes to lie flat
         all[o + F.Z] = low;
         all[o + F.VZ]! *= -0.38;
@@ -172,6 +201,11 @@ export class Cubes {
         );
         continue;
       }
+      const burnt = all[o + F.BURNT]!;
+      const m =
+        burnt < 0
+          ? all[o + F.M]!
+          : COOLING[Math.floor((burnt + t * (1 - burnt)) * COOLING.length)]!;
       const c = Math.cos(a) * s;
       const d = Math.sin(a) * s;
       const tip = 0.35 * s;
@@ -187,7 +221,7 @@ export class Cubes {
       mat[12] = all[o]! - (mat[0]! + mat[4]! + mat[8]!) / 2;
       mat[13] = all[o + 1]! - (mat[1]! + mat[5]! + mat[9]!) / 2;
       mat[14] = all[o + 2]! - (mat[2]! + mat[6]! + mat[10]!) / 2;
-      r.draw(this.cube, mat, all[o + F.M]!, all[o + F.GLOW]!);
+      r.draw(this.cube, mat, m, all[o + F.GLOW]!);
     }
   }
 }

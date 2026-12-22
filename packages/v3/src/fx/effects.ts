@@ -1,0 +1,316 @@
+import { M } from '../engine/materials';
+import type { Renderer } from '../engine/renderer';
+import { Cubes } from './cubes';
+
+/**
+ * Everything that flies about for show: dust, smoke, sparks, flames, crumbs of what was hit. The
+ * rules of the game never look at it.
+ */
+export class Effects {
+  readonly cubes: Cubes;
+  /** How hard the picture shakes, falling off by itself. */
+  shake = 0;
+  /** Where the driver looks: shaking is felt less from further off. */
+  eye = { x: 0, y: 0 };
+
+  constructor(r: Renderer, floor: (x: number, y: number) => number) {
+    this.cubes = new Cubes(r, 3600, floor);
+  }
+
+  private get n(): number {
+    return this.cubes.roll() - 0.5;
+  }
+
+  private get p(): number {
+    return this.cubes.roll();
+  }
+
+  step(dt: number): void {
+    this.cubes.step(dt);
+    this.shake *= Math.exp(-7 * dt);
+  }
+
+  jolt(x: number, y: number, much: number): void {
+    const far = Math.hypot(x - this.eye.x, y - this.eye.y);
+    this.shake = Math.min(14, this.shake + much * Math.max(0, 1 - far / 700));
+  }
+
+  /** Whether a place is near enough to the picture for its small stuff to matter. */
+  seen(x: number, y: number): boolean {
+    return Math.abs(x - this.eye.x) < 560 && Math.abs(y - this.eye.y) < 420;
+  }
+
+  /** One block of something, knocked loose. */
+  chip(x: number, y: number, z: number, m: number, vx = 0, vy = 0, hard = 1): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: vx + this.n * 110 * hard,
+      vy: vy + this.n * 110 * hard,
+      vz: 30 + this.p * 110 * hard,
+      size: 1.4 + this.p * 1.7,
+      life: 0.7 + this.p * 1.1,
+      m,
+      fall: 300,
+    });
+  }
+
+  /** Tyre smoke. */
+  skid(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x: x + this.n * 8,
+      y: y + this.n * 8,
+      z: z + 2 + this.p * 4,
+      vx: vx * 0.28 + this.n * 44,
+      vy: vy * 0.28 + this.n * 44,
+      vz: 12 + this.p * 26,
+      size: 7 + this.p * 12,
+      life: 0.7 + this.p * 0.9,
+      m: M.puff,
+      fall: -12,
+      drag: 2.2,
+      from: 0.3,
+      soft: 0.27,
+    });
+  }
+
+  /** Dust off the ground, in its colour. */
+  dust(x: number, y: number, z: number, m: number, size = 7, thick = 0.2): void {
+    this.cubes.add({
+      x,
+      y,
+      z: z + 2,
+      vx: this.n * 40,
+      vy: this.n * 40,
+      vz: 10 + this.p * 24,
+      size: size * (0.7 + this.p * 0.8),
+      life: 0.45 + this.p * 0.6,
+      m,
+      fall: -5,
+      drag: 2.2,
+      from: 0.35,
+      soft: thick,
+    });
+  }
+
+  /** A ring of dust where something heavy came down. */
+  thump(x: number, y: number, z: number, much: number): void {
+    const n = Math.round(8 + much * 0.08);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + this.n;
+      const v = 40 + much * 0.35;
+      this.cubes.add({
+        x: x + Math.cos(a) * 14,
+        y: y + Math.sin(a) * 14,
+        z: z + 2,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: 8 + this.p * 20,
+        size: 6 + this.p * 8,
+        life: 0.5 + this.p * 0.5,
+        m: M.puffDark,
+        fall: -4,
+        drag: 3,
+        from: 0.4,
+        soft: 0.24,
+      });
+    }
+  }
+
+  flash(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
+    for (let i = 0; i < 4; i++)
+      this.cubes.add({
+        x: x + dx * i * 2.6,
+        y: y + dy * i * 2.6,
+        z: z + this.n * 1.5,
+        vx,
+        vy,
+        vz: 0,
+        size: 5.2 - i * 0.9,
+        life: 0.05,
+        m: i < 2 ? M.fireHot : M.fire,
+      });
+  }
+
+  sparks(x: number, y: number, z: number, n: number, vx = 0, vy = 0): void {
+    for (let i = 0; i < n; i++)
+      this.cubes.add({
+        x,
+        y,
+        z,
+        vx: vx + this.n * 200,
+        vy: vy + this.n * 200,
+        vz: 30 + this.p * 130,
+        size: 1 + this.p * 0.9,
+        life: 0.2 + this.p * 0.35,
+        m: this.p > 0.4 ? M.fireHot : M.ember,
+        fall: 300,
+      });
+  }
+
+  /** Flames out of a pipe. */
+  jet(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: vx + dx * 130 + this.n * 20,
+      vy: vy + dy * 130 + this.n * 20,
+      vz: this.n * 14,
+      size: 4 + this.p * 3,
+      life: 0.11 + this.p * 0.1,
+      m: M.fire,
+      from: 0.8,
+      burnt: this.p * 0.4,
+    });
+  }
+
+  /** What a rocket leaves behind it. */
+  trail(x: number, y: number, z: number): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: this.n * 16,
+      vy: this.n * 16,
+      vz: 6 + this.p * 10,
+      size: 6 + this.p * 6,
+      life: 0.5 + this.p * 0.5,
+      m: M.puff,
+      fall: -10,
+      drag: 1.5,
+      from: 0.35,
+      soft: 0.34,
+    });
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      size: 4.5,
+      life: 0.07,
+      m: M.fire,
+    });
+  }
+
+  /** Smoke and small flames off something that burns. */
+  smoulder(x: number, y: number, z: number, vx = 0, vy = 0, fire = 0.4): void {
+    if (this.p < fire)
+      this.cubes.add({
+        x: x + this.n * 8,
+        y: y + this.n * 8,
+        z,
+        vx,
+        vy,
+        vz: 26 + this.p * 26,
+        size: 3 + this.p * 4,
+        life: 0.25 + this.p * 0.25,
+        m: M.fire,
+        burnt: 0.1 + this.p * 0.4,
+      });
+    this.cubes.add({
+      x: x + this.n * 8,
+      y: y + this.n * 8,
+      z: z + 4,
+      vx: vx * 0.4 + this.n * 14,
+      vy: vy * 0.4 + this.n * 14,
+      vz: 34 + this.p * 26,
+      size: 8 + this.p * 8,
+      life: 0.7 + this.p * 0.8,
+      m: M.smoke,
+      fall: -10,
+      drag: 1,
+      from: 0.3,
+      soft: 0.4,
+    });
+  }
+
+  /** A blast: a ball of flame, burning blocks thrown out of it, smoke that rises, dust all round. */
+  blast(x: number, y: number, z: number, r: number, earth: number): void {
+    this.jolt(x, y, 2 + r * 0.32);
+    if (!this.seen(x, y)) return;
+    const k = r / 17;
+    const out = (much: number): [number, number, number] => {
+      const a = this.p * Math.PI * 2;
+      const up = this.p;
+      const flat = Math.sqrt(1 - up * up) * much;
+      return [Math.cos(a) * flat, Math.sin(a) * flat, up * much];
+    };
+    // the ball: solid blocks of flame, hottest in the middle, that shrink as they cool
+    for (let i = 0; i < 74 * k; i++) {
+      const far = this.p;
+      const [ox, oy, oz] = out(r * 0.75 * far);
+      const [vx, vy, vz] = out((70 + 130 * far) * Math.sqrt(k));
+      this.cubes.add({
+        x: x + ox,
+        y: y + oy,
+        z: z + 3 + oz,
+        vx: vx * 0.6 + ox * 7,
+        vy: vy * 0.6 + oy * 7,
+        vz: vz * 0.7 + 26,
+        size: (13 - far * 7 + this.p * this.p * 7) * Math.sqrt(k),
+        life: 0.3 + this.p * 0.42,
+        m: M.fire,
+        fall: -30,
+        drag: 4.5,
+        from: 0.6,
+        burnt: far * far * 0.42,
+      });
+    }
+    // what it throws about, burning, down to the road where it goes out
+    for (let i = 0; i < 38 * k; i++) {
+      const [vx, vy, vz] = out((80 + this.p * 190) * Math.sqrt(k));
+      this.cubes.add({
+        x,
+        y,
+        z: z + 4,
+        vx,
+        vy,
+        vz: vz * 0.8 + 70,
+        size: 2.4 + this.p * 3.6,
+        life: 0.7 + this.p * 0.9,
+        m: M.fire,
+        fall: 300,
+        burnt: 0.12 + this.p * 0.45,
+      });
+    }
+    for (let i = 0; i < 20 * k; i++) {
+      const [vx, vy, vz] = out((80 + this.p * 170) * Math.sqrt(k));
+      this.cubes.add({
+        x,
+        y,
+        z: z + 3,
+        vx,
+        vy,
+        vz: vz + 90,
+        size: 2 + this.p * 3.4,
+        life: 1.1 + this.p * 1.6,
+        m: this.p > 0.4 ? earth : M.char,
+        fall: 300,
+      });
+    }
+    for (let i = 0; i < 13 * k; i++) {
+      const a = this.p * Math.PI * 2;
+      const v = 20 + this.p * 40;
+      this.cubes.add({
+        x: x + Math.cos(a) * r * 0.4,
+        y: y + Math.sin(a) * r * 0.4,
+        z: z + 6 + this.p * r * 0.6,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: 30 + this.p * 60,
+        size: (15 + this.p * 17) * Math.sqrt(k),
+        life: 0.9 + this.p * 1.1,
+        m: this.p > 0.35 ? M.smoke : M.puffDark,
+        fall: -8,
+        drag: 1.5,
+        from: 0.25,
+        soft: 0.36,
+      });
+    }
+    this.thump(x, y, z, 160 * k);
+  }
+}

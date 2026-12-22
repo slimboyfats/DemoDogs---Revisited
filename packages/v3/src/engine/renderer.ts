@@ -1,6 +1,7 @@
 import { materialTable } from './materials';
 import type { Mesh } from './mesher';
 import { apply, lookAt, mul, normalize, ortho, perspective, type Mat4, type Vec3 } from './math';
+import { Room } from './room';
 import * as S from './shaders';
 
 /**
@@ -11,13 +12,29 @@ import * as S from './shaders';
 
 /** A mesh that lies ready on the graphics chip. */
 export interface Handle {
+  readonly page: Page;
   readonly first: number;
   readonly count: number;
+  /** Where its faces lie, and how many. */
+  readonly base: number;
+  readonly faces: number;
   /** Its middle and how far it reaches from there, in its own blocks: to leave out what is not seen. */
   readonly middle: Vec3;
   readonly reach: number;
   /** Which pictures of a frame it is in: `PASS`, added up. */
   readonly passes: number;
+}
+
+/**
+ * Two tables on the graphics chip, one of rectangles and one of faces, with room for many meshes.
+ * There are as many pages as it takes: a mesh that changes only touches its own, and what was
+ * thrown away makes room for the next.
+ */
+interface Page {
+  readonly quadTex: WebGLTexture;
+  readonly faceTex: WebGLTexture;
+  readonly quads: Room;
+  readonly faces: Room;
 }
 
 /** What a mesh is drawn into: the picture, the sun's map, the world from above. */
@@ -76,6 +93,8 @@ export interface Area {
 }
 
 const ROW = 2048;
+/** Rows of a page's two tables. */
+const PAGE = { quads: 64, faces: 256 } as const;
 /** The most rectangles in one draw call. */
 const MOST = 1 << 15;
 const FLOATS = 16;
@@ -103,13 +122,8 @@ export class Renderer {
   /** How far from the middle of the picture the sun's map and the one from above reach, in blocks. */
   range = 420;
 
-  private readonly quadTex: WebGLTexture;
-  private readonly faceTex: WebGLTexture;
+  private readonly pages: Page[] = [];
   private readonly matTex: WebGLTexture;
-  private quadRows = 0;
-  private faceRows = 0;
-  private quadTop = 0;
-  private faceTop = 0;
   private readonly instances: WebGLBuffer;
   private readonly vao: WebGLVertexArrayObject;
   private readonly emptyVao: WebGLVertexArrayObject;
@@ -154,8 +168,6 @@ export class Renderer {
     this.gl = gl;
     this.shadowSize = options.shadow ?? 2048;
     this.samples = Math.min(options.samples ?? 4, gl.getParameter(gl.MAX_SAMPLES) as number);
-    this.quadTex = this.table();
-    this.faceTex = this.table();
     this.matTex = this.table();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 256, 2, 0, gl.RGBA, gl.FLOAT, materialTable());
 
@@ -220,24 +232,79 @@ export class Renderer {
 
   /** Put a mesh on the graphics chip. */
   upload(mesh: Mesh, passes: number = PASS.all): Handle {
-    const first = this.quadTop;
-    const base = this.faceTop;
-    this.quadTop += mesh.quadCount;
-    this.faceTop += mesh.faceCount;
-    this.quadRows = this.grow(this.quadTex, this.quadTop, this.quadRows, true);
-    this.faceRows = this.grow(this.faceTex, this.faceTop, this.faceRows, false);
-    const quads = mesh.quads.slice();
-    for (let i = 2; i < quads.length; i += 4) quads[i] = quads[i]! + base;
-    this.write(this.quadTex, first, quads, true);
-    this.write(this.faceTex, base, mesh.faces, false);
+    const { quadCount: count, faceCount: faces } = mesh;
+    let page: Page | null = null;
+    let first = 0;
+    let base = 0;
+    for (const p of this.pages) {
+      first = p.quads.take(count || 1);
+      if (first < 0) continue;
+      base = p.faces.take(faces || 1);
+      if (base >= 0) {
+        page = p;
+        break;
+      }
+      p.quads.give(first, count || 1);
+    }
+    if (!page) {
+      page = this.page(count, faces);
+      first = page.quads.take(count || 1);
+      base = page.faces.take(faces || 1);
+    }
+    if (count) {
+      const quads = mesh.quads.slice();
+      for (let i = 2; i < quads.length; i += 4) quads[i] = quads[i]! + base;
+      this.write(page.quadTex, first, quads, true);
+      this.write(page.faceTex, base, mesh.faces, false);
+    }
     const [x, y, z] = mesh.size;
     return {
+      page,
       first,
-      count: mesh.quadCount,
+      count,
+      base,
+      faces,
       middle: [x / 2, y / 2, z / 2],
       reach: Math.hypot(x, y, z) / 2,
       passes,
     };
+  }
+
+  /** Forget a mesh: its place goes to the next one. Nothing may draw it after this. */
+  release(h: Handle): void {
+    h.page.quads.give(h.first, h.count || 1);
+    h.page.faces.give(h.base, h.faces || 1);
+    this.queue.delete(h);
+  }
+
+  /** How many rectangles there is room for, and how many of those places are taken. */
+  get held(): { room: number; taken: number } {
+    let room = 0;
+    let left = 0;
+    for (const { quads } of this.pages) {
+      room += quads.size;
+      left += quads.left;
+    }
+    return { room, taken: room - left };
+  }
+
+  /** Another page, with room for a mesh that is bigger than most if there is one. */
+  private page(count: number, faces: number): Page {
+    const { gl } = this;
+    const quadRows = Math.max(PAGE.quads, Math.ceil(count / ROW));
+    const faceRows = Math.max(PAGE.faces, Math.ceil(faces / ROW));
+    const quadTex = this.table();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, ROW, quadRows);
+    const faceTex = this.table();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, ROW, faceRows);
+    const p = {
+      quadTex,
+      faceTex,
+      quads: new Room(quadRows * ROW),
+      faces: new Room(faceRows * ROW),
+    };
+    this.pages.push(p);
+    return p;
   }
 
   /** Draw a mesh in this frame, where `m` puts it. `wear` is a material to wear instead of its own. */
@@ -486,7 +553,10 @@ export class Renderer {
     const { gl } = this;
     const all = [...this.queue.values()].filter((b) => b.n > 0 && b.h.count > 0);
     // the ground last: most of it lies behind what stands on it
-    all.sort((a, b) => b.h.passes - a.h.passes);
+    all.sort(
+      (a, b) =>
+        b.h.passes - a.h.passes || this.pages.indexOf(a.h.page) - this.pages.indexOf(b.h.page),
+    );
     let total = 0;
     for (const b of all) total += b.n * 3;
     if (this.room.length < total * FLOATS) this.room = new Float32Array(total * FLOATS * 1.5);
@@ -553,16 +623,20 @@ export class Renderer {
 
   private run(p: WebGLProgram, batches: readonly Run[]): void {
     const { gl } = this;
-    this.bind(0, this.quadTex);
-    this.bind(1, this.faceTex);
     this.bind(2, this.matTex);
     gl.uniform1i(this.at(p, 'u_quads'), 0);
     gl.uniform1i(this.at(p, 'u_faces'), 1);
     gl.uniform1i(this.at(p, 'u_mats'), 2);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
+    let page: Page | null = null;
     for (const { h, from, n } of batches) {
       if (!h.count) continue;
+      if (h.page !== page) {
+        ({ page } = h);
+        this.bind(0, page.quadTex);
+        this.bind(1, page.faceTex);
+      }
       for (let i = 0; i < 4; i++)
         gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FLOATS * 4, (from * FLOATS + i * 4) * 4);
       // the list of corners is only so long: a big mesh goes in pieces
@@ -638,56 +712,6 @@ export class Renderer {
   private bind(unit: number, tex: WebGLTexture): void {
     this.gl.activeTexture(this.gl.TEXTURE0 + unit);
     this.gl.bindTexture(this.gl.TEXTURE_2D, tex);
-  }
-
-  /** Make a table long enough for `n` entries, keeping what is in it. Gives back its rows. */
-  private grow(tex: WebGLTexture, n: number, rows: number, wide: boolean): number {
-    if (n <= rows * ROW) return rows;
-    const { gl } = this;
-    // room for a whole bend from the start: making a table longer means reading all of it back
-    let r = Math.max(wide ? 512 : 1024, rows);
-    while (n > r * ROW) r *= 2;
-    const old = rows ? this.read(tex, rows, wide) : null;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    if (wide)
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA32UI,
-        ROW,
-        r,
-        0,
-        gl.RGBA_INTEGER,
-        gl.UNSIGNED_INT,
-        null,
-      );
-    else
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA8UI,
-        ROW,
-        r,
-        0,
-        gl.RGBA_INTEGER,
-        gl.UNSIGNED_BYTE,
-        null,
-      );
-    if (old) this.write(tex, 0, old, wide);
-    return r;
-  }
-
-  private read(tex: WebGLTexture, rows: number, wide: boolean): Uint32Array | Uint8Array {
-    const { gl } = this;
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    // both kinds of table are read as whole numbers of 32 bits, the only size every phone gives back
-    const out = new Uint32Array(ROW * rows * 4);
-    gl.readPixels(0, 0, ROW, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, out);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteFramebuffer(fbo);
-    return wide ? out : Uint8Array.from(out);
   }
 
   /** Write entries into a table from the `at`th on, over as many rows as they take. */

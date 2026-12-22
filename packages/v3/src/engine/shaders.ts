@@ -308,7 +308,7 @@ vec3 film(vec3 c) {
   float d = 1.0 - START;
   float np = 1.0 - d * d / (peak + d - START);
   c *= np / peak;
-  float g = 1.0 - 1.0 / (0.15 * (peak - np) + 1.0);
+  float g = 1.0 - 1.0 / (0.05 * (peak - np) + 1.0);
   return mix(c, vec3(np), g);
 }
 void main() {
