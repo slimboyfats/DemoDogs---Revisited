@@ -138,7 +138,8 @@ export class LensPass {
   private readonly u;
   private readonly fbo: WebGLFramebuffer;
   private readonly scene: WebGLTexture;
-  private readonly depth: WebGLRenderbuffer;
+  /** The scene's depth, for whatever else is drawn into it. */
+  readonly depth: WebGLRenderbuffer;
   private readonly vao: WebGLVertexArrayObject;
   private readonly buf = new Float32Array(MAX_RIPPLES * 4);
   private readonly widths = new Float32Array(MAX_RIPPLES);
@@ -191,7 +192,13 @@ export class LensPass {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.scene, 0);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    this.bind();
+  }
+
+  /** Back to the scene, after a pass that drew somewhere else. */
+  bind(): void {
+    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, this.fbo);
+    this.gl.viewport(0, 0, this.w, this.h);
   }
 
   /**

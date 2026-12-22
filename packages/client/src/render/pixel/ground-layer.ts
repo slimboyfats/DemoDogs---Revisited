@@ -8,7 +8,7 @@ import { marchedOn } from './march-map';
 import type { LightBlock } from './light-block';
 import type { TracedLight } from './traced-light';
 import type { Lights } from './lighting';
-import { depthRange, type StackView } from './stack-batch';
+import { depthRange, type StackView } from './voxel-batch';
 import { bindTurn, turned } from '../turn';
 
 /** The sources of the program a ground is painted with (raised: through a picture-to-ground map). */

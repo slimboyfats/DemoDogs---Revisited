@@ -3,7 +3,7 @@ import type { LightBlock } from './light-block';
 import type { Lights } from './lighting';
 import { MAX_CONES } from './lighting';
 import type { ReliefLayer } from './relief-layer';
-import type { StackView } from './stack-batch';
+import type { StackView } from './voxel-batch';
 import { GROUND_VS, SKY_GLSL } from './stack-shaders';
 import { bindTurn, TURN_GLSL } from '../turn';
 

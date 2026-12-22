@@ -2222,7 +2222,6 @@ function boot(): void {
     b.onclick = () => (perf ? stopPerf() : startPerf());
   if (params.has('perf')) startPerf();
   if (params.has('overdraw') && scene instanceof PixelScene) scene.setMeter(true);
-  if (params.get('order') === 'queued' && scene instanceof PixelScene) scene.frontToBack = false;
   if (scene instanceof PixelScene) {
     // the sky and its switches: ?sky=night, ?light=flat, ?bloom=0, ?outline=on|off, ?reflect=0, ?fog=0
     if (params.get('light') === 'flat') scene.setFlat(true);
@@ -2641,10 +2640,6 @@ function boot(): void {
           const out = new Uint8Array(W * H * 4);
           scene.gl.readPixels(0, 0, W, H, scene.gl.RGBA, scene.gl.UNSIGNED_BYTE, out);
           return out;
-        },
-        /** Draw slices nearest first (true, the default) or as queued (false). */
-        order(front: boolean): void {
-          if (scene instanceof PixelScene) scene.frontToBack = front;
         },
       },
     },

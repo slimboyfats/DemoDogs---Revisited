@@ -27,7 +27,7 @@ import { tall, type Strip } from './stack';
 import { queueArms } from './arms-fx';
 import { queueArsenal } from './arsenal-fx';
 import { leanAt } from './rubble';
-import type { Lie } from './pixel/stack-batch';
+import type { Lie } from './pixel/voxel-batch';
 import { Builder } from './slice-fx';
 import { queueDecoys, queueGuards } from './guard-mounts';
 import { queueTrickThings, queueTricks, trickAlpha } from './tricks-fx';

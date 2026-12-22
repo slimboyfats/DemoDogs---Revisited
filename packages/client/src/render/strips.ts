@@ -80,6 +80,8 @@ function mix3(t: readonly number[][], k: number, out: number[]): void {
  * the highest solid voxel of every column, -1 for an empty one.
  */
 interface Sampled {
+  /** How far each empty cell is from the nearest solid one (see `airOf`), in the image's layout or not yet known. */
+  air?: Uint8Array;
   cw: number;
   ch: number;
   n: number;
@@ -246,6 +248,75 @@ export function canvasOf(w: number, h: number): HTMLCanvasElement {
   return cv;
 }
 
+/** The most cells of air told apart round a solid: a ray never needs to skip further at once. */
+const AIR_MOST = 120;
+
+/**
+ * For every cell of a block of voxels (x fastest, then y, then z): 0 for a solid one, else how many
+ * cells it is to the nearest solid one, counted the way a king walks (the largest of the three
+ * ways). A ray in a cell that says 5 can go 4 on without hitting anything, which is how the
+ * voxel renderer gets through empty space (pixel/voxel-shaders.ts). Two sweeps, one each way.
+ */
+export function airOf(solid: ArrayLike<number>, cw: number, ch: number, n: number): Uint8Array {
+  const layer = cw * ch;
+  const d = new Uint8Array(layer * n);
+  // the lowest of the three by three round each cell of a layer (rows first, then columns)
+  const row = new Uint8Array(layer);
+  const box = new Uint8Array(layer).fill(AIR_MOST);
+  const lows = (at: number) => {
+    for (let y = 0; y < ch; y++)
+      for (let x = 0, i = y * cw; x < cw; x++, i++) {
+        let v = d[at + i]!;
+        if (x > 0 && d[at + i - 1]! < v) v = d[at + i - 1]!;
+        if (x + 1 < cw && d[at + i + 1]! < v) v = d[at + i + 1]!;
+        row[i] = v;
+      }
+    for (let i = 0; i < layer; i++) {
+      let v = row[i]!;
+      if (i >= cw && row[i - cw]! < v) v = row[i - cw]!;
+      if (i + cw < layer && row[i + cw]! < v) v = row[i + cw]!;
+      box[i] = v;
+    }
+  };
+  for (let z = 0; z < n; z++) {
+    const at = z * layer;
+    for (let y = 0; y < ch; y++)
+      for (let x = 0, i = y * cw; x < cw; x++, i++) {
+        const o = at + i;
+        if (solid[o]) continue;
+        let v = box[i]!;
+        if (x > 0 && d[o - 1]! < v) v = d[o - 1]!;
+        if (y > 0) {
+          if (d[o - cw]! < v) v = d[o - cw]!;
+          if (x > 0 && d[o - cw - 1]! < v) v = d[o - cw - 1]!;
+          if (x + 1 < cw && d[o - cw + 1]! < v) v = d[o - cw + 1]!;
+        }
+        d[o] = v < AIR_MOST ? v + 1 : AIR_MOST;
+      }
+    lows(at);
+  }
+  box.fill(AIR_MOST);
+  for (let z = n - 1; z >= 0; z--) {
+    const at = z * layer;
+    for (let y = ch - 1; y >= 0; y--)
+      for (let x = cw - 1, i = y * cw + x; x >= 0; x--, i--) {
+        const o = at + i;
+        const own = d[o]!;
+        if (!own) continue;
+        let v = box[i]!;
+        if (x + 1 < cw && d[o + 1]! < v) v = d[o + 1]!;
+        if (y + 1 < ch) {
+          if (d[o + cw]! < v) v = d[o + cw]!;
+          if (x > 0 && d[o + cw - 1]! < v) v = d[o + cw - 1]!;
+          if (x + 1 < cw && d[o + cw + 1]! < v) v = d[o + cw + 1]!;
+        }
+        if (v + 1 < own) d[o] = v + 1;
+      }
+    lows(at);
+  }
+  return d;
+}
+
 /**
  * A part as a strip in the given materials, `res` texels to the art pixel. `keep` holds on to the
  * part's voxels for the next build of it (in another colour).
@@ -258,7 +329,10 @@ export function build(
   glosses?: Readonly<Record<string, number>>,
   keep = false,
 ): Strip {
-  const { cw, ch, n, names, grid, lit, face, top } = sample(part, res, keep);
+  const sampled = sample(part, res, keep);
+  const { cw, ch, n, names, grid, lit, face, top } = sampled;
+  // how far it is through empty space from every cell of it, for the rays
+  const far = (sampled.air ??= airOf(grid, cw, ch, n));
   const cols = Math.max(1, Math.min(n, Math.floor(MAX_W / cw)));
   const W = cw * cols;
   const H = ch * Math.ceil(n / cols);
@@ -279,6 +353,7 @@ export function build(
   // and what the lighting needs of every texel, known here for nothing: no bake while it is drawn
   const aux = new Uint8Array(W * H * 2);
   const more = names.map((_, m) => Math.min(GLOW_MAX, shine[m]!) | ((sheen[m]! & 15) << 3));
+  const air = new Uint8Array(W * H);
   // and the part of each slice that has anything in it: all of it that needs drawing
   const trim = new Uint16Array(n * 4);
   const c = [0, 0, 0];
@@ -288,6 +363,10 @@ export function build(
     let y0 = ch;
     let x1 = 0;
     let y1 = 0;
+    for (let y = 0; y < ch; y++) {
+      const from = (z * ch + y) * cw;
+      air.set(far.subarray(from, from + cw), at + y * W);
+    }
     for (let y = 0; y < ch; y++)
       for (let x = 0; x < cw; x++) {
         const i = (z * ch + y) * cw + x;
@@ -311,7 +390,7 @@ export function build(
       }
     if (x1 > x0) trim.set([x0, y0, x1, y1], z * 4);
   }
-  return { img: cv, cw, ch, n, res, cols, px, stale: true, glow, gloss, aux, trim };
+  return { img: cv, cw, ch, n, res, cols, px, stale: true, glow, gloss, aux, air, trim };
 }
 
 /**

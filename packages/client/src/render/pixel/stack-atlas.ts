@@ -405,6 +405,30 @@ export class StackAtlas {
     if (b.stale && this.job?.s !== s && !this.queue.includes(s)) this.queue.push(s);
   }
 
+  private room = new Uint32Array(0);
+
+  /**
+   * A strip's pixels with how far each empty texel is from anything solid in its alpha (under a
+   * half, so it still reads as empty): one fetch tells a ray whether it has hit, or how far it can
+   * go on. A texel that was solid and is gone says 0: not known, a step at a time.
+   */
+  private withAir(s: Strip, part: Box | null, w: number, h: number): Uint8Array {
+    const n = w * h;
+    if (this.room.length < n) this.room = new Uint32Array(n);
+    const out = this.room;
+    const px = new Uint32Array(s.px!.buffer, s.px!.byteOffset, n);
+    const air = s.air!;
+    const y0 = part ? Math.max(0, part[1] - 1) : 0;
+    const y1 = part ? Math.min(s.ch, part[3] + 1) : s.ch;
+    for (let top = 0; top < h; top += s.ch)
+      for (let i = (top + y0) * w, e = Math.min(n, (top + y1) * w); i < e; i++) {
+        const v = px[i]!;
+        // (little-endian, as every phone and browser is: alpha is the high byte)
+        out[i] = v >>> 24 ? v : (air[i]! << 24) >>> 0;
+      }
+    return new Uint8Array(out.buffer, 0, n * 4);
+  }
+
   private upload(s: Strip, a: AtlasSlot, part: Box | null = null): void {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -417,7 +441,9 @@ export class StackAtlas {
       this.send(
         s,
         a,
-        new Uint8Array(s.px.buffer, s.px.byteOffset, s.px.byteLength),
+        s.air
+          ? this.withAir(s, part, w, h)
+          : new Uint8Array(s.px.buffer, s.px.byteOffset, s.px.byteLength),
         gl.RGBA,
         4,
         part,

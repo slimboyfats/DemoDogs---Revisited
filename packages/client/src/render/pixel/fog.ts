@@ -2,7 +2,7 @@ import { compile, FxRng, texture, uniforms, type Sources } from './gl';
 import type { Lights } from './lighting';
 import { MAX_CONES, MAX_LIGHTS } from './lighting';
 import type { ReliefLayer } from './relief-layer';
-import { depthRange, type StackView } from './stack-batch';
+import { depthRange, type StackView } from './voxel-batch';
 import { GROUND_VS, SKY_GLSL } from './stack-shaders';
 import { bindTurn, TURN_GLSL } from '../turn';
 

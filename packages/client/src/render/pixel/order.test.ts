@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nearestFirstOrder } from './stack-batch';
+import { nearestFirstOrder } from './order';
 
 function order(keys: number[], lo = 0, hi = 100): number[] {
   const n = keys.length;

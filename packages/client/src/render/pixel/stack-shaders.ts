@@ -223,20 +223,8 @@ float beam(vec2 wp, vec4 c, float gap) {
   return e * (0.5 + 0.5 * e) * (1.0 - side * side) * 1.15;
 }${BLOCK_GLSL}`;
 
-export const STACK_FS = `#version 300 es
-precision highp float;
-precision highp int;
-in vec2 v_tex;
-in vec3 v_world;
-in vec2 v_scr;
-flat in vec4 v_uv;
-flat in float v_alpha;
-flat in vec2 v_cs;
-flat in float v_tint;
-flat in float v_shade;
-flat in float v_gz;
-flat in vec2 v_tilt;
-uniform highp sampler2D u_atlas;
+/** What lighting a spot needs: its uniforms, and the maps it reads. */
+export const SHADE_HEAD = `uniform highp sampler2D u_atlas;
 uniform highp sampler2D u_aux;
 uniform vec4 u_lpos[${MAX_LIGHTS}];  // x, y, radius, strength
 uniform vec3 u_lcol[${MAX_LIGHTS}];
@@ -270,91 +258,13 @@ vec3 skyIn(vec3 r) {
   float sd = max(0.0, dot(r, u_sdir));
   return lit * s * 1.1 + u_sun * pow(sd, 8.0) * 0.25;
 }
-void main() {
-  if (u_mirror > 0.5) {
-    // the reflection in wet ground shows through a screen door, most where water stands: the
-    // cells that are not let through are turned away before anything is read
-    vec2 dev = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
-    vec2 wp = toWorld((dev - u_origin) / vec2(u_scale, u_scale * u_ys));
-    if (bayer(ivec2(floor(gl_FragCoord.xy * 0.5))) >= u_wet * (0.26 + 0.6 * puddle(wp))) discard;
-  }
-  vec4 c;
-  ivec2 t = ivec2(0);
-  bool stack = v_uv.y >= 0.0;
-  if (!stack) {
-    // a loose voxel: flat colour packed as 0xRRGGBB in the texel-x slot
-    int p = int(v_uv.x + 0.5);
-    c = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
-  } else {
-    t = ivec2(v_uv.xy) + ivec2(clamp(floor(v_tex), vec2(0.0), v_uv.zw - 1.0));
-    c = texelFetch(u_atlas, t, 0);
-    if (c.a < 0.5) discard;
-  }
-  if (v_tint > 0.5) {
-    // an outline copy: one flat colour, unlit
-    int p = int(v_tint - 0.5);
-    o = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
-    return;
-  }
-  // the dither and the light bands step on a grid three to the art pixel, as fine as the art
-  ivec2 cell = ivec2(floor(v_world.xy * 3.0)) + ivec2(0, int(floor(v_world.z * 3.0)));
-  float b = bayer(cell);
-  // see-through in screen space, on cells as fine as the art: every slice of a stack leaves the
-  // same holes, so a faded deck or crown shows what is under it instead of filling in its gaps
-  if (v_alpha < 1.0 && bayer(ivec2(floor(gl_FragCoord.xy * 3.0 / u_scale))) >= v_alpha) discard;
-  // which way the texel faces (turned with the thing it is part of), whether sky is over it, and
-  // whether it is a lamp: baked from the stack's shape, read from the atlas's second texture
-  vec3 n = vec3(0.0, 0.0, 1.0);
-  float known = 0.0;
-  float lamp = 0.0;
-  bool sky = false;
-  // which material it is: 0 dull, then painted, metal, and polished (chrome, glass); and whether
-  // it is a pane of glass, or metallic paint (a car's body)
-  int gloss = 0;
-  bool pane = false;
-  bool flake = false;
-  if (stack && u_lit > 0.5) {
-    ivec2 a = ivec2(texelFetch(u_aux, t, 0).rg * 255.0 + 0.5);
-    if (a.x > 0) {
-      int v = a.x - 1;
-      float nz = float(v % ${ELS}) / ${(ELS - 1).toFixed(1)};
-      float az = float(v / ${ELS}) * ${((Math.PI * 2) / AZS).toFixed(6)};
-      float h = sqrt(max(0.0, 1.0 - nz * nz));
-      vec2 l = vec2(cos(az), sin(az)) * h;
-      n = vec3(l.x * v_cs.x - l.y * v_cs.y, l.x * v_cs.y + l.y * v_cs.x, nz);
-      known = 1.0;
-    }
-    lamp = float(a.y & 7) / 7.0;
-    gloss = (a.y >> 3) & 3;
-    pane = (a.y & 32) != 0;
-    flake = (a.y & 64) != 0;
-    if (lamp > 0.0 && v_tint < -1.5) {
-      // a car's lamp that is smashed or blinking: which corner of the slice it is at says which
-      vec2 at = (floor(v_tex) + 0.5) / v_uv.zw - 0.5;
-      if (abs(at.x) > 0.2) {
-        int bit = (at.x > 0.0 ? 1 : 4) * (at.y > 0.0 ? 2 : 1);
-        if (((int(-v_tint - 0.5)) & bit) != 0) {
-          lamp = 0.0;
-          gloss = 0;
-          pane = false;
-          c.rgb *= 0.3;
-        }
-      }
-    }
-    sky = (a.y & 128) != 0;
-  }
-  // a slice that lies sloped (a ramp's face, a car on a hill) faces the way the slope does
-  if (u_lit > 0.5 && dot(v_tilt, v_tilt) > 0.0004) {
-    n = normalize(n + vec3(-v_tilt * max(n.z, 0.0), 0.0));
-    known = 1.0;
-  }
-  if (u_mirror > 0.5) {
-    // dim and a little blue; a lamp still shows its own colour
-    vec3 r = c.rgb * (u_amb + u_sun * 0.5) * vec3(0.74, 0.8, 0.9);
-    o = vec4(mix(r, min(vec3(1.0), c.rgb * 1.2), lamp * u_glow), 1.0);
-    return;
-  }
-  // snow lies on what faces up with nothing over it, a texel at a time, flat tops first
+`;
+
+/**
+ * Lighting a spot: `c` its colour, `n` its facing (`known` 1 when it has one), `t` its texel, `lamp`,
+ * `gloss`, `pane`, `flake` and `sky` what it is, and the `v_` names where it is. Writes `o`.
+ */
+export const SHADE_BODY = `  // snow lies on what faces up with nothing over it, a texel at a time, flat tops first
   if (u_snow > 0.0 && sky && n.z > 0.45) {
     float h = hash(vec2(t) + 17.0);
     // (what is warm and moving, a car, only gets a dusting)
@@ -641,7 +551,106 @@ void main() {
   // a lamp shows its own colour however dark it is round it
   rgb = mix(rgb, min(vec3(1.0), c.rgb * 1.25 + 0.1), lamp * u_glow);
   o = vec4(rgb, 1.0);
-}`;
+`;
+
+export const STACK_FS = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 v_tex;
+in vec3 v_world;
+in vec2 v_scr;
+flat in vec4 v_uv;
+flat in float v_alpha;
+flat in vec2 v_cs;
+flat in float v_tint;
+flat in float v_shade;
+flat in float v_gz;
+flat in vec2 v_tilt;
+${SHADE_HEAD}void main() {
+  if (u_mirror > 0.5) {
+    // the reflection in wet ground shows through a screen door, most where water stands: the
+    // cells that are not let through are turned away before anything is read
+    vec2 dev = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
+    vec2 wp = toWorld((dev - u_origin) / vec2(u_scale, u_scale * u_ys));
+    if (bayer(ivec2(floor(gl_FragCoord.xy * 0.5))) >= u_wet * (0.26 + 0.6 * puddle(wp))) discard;
+  }
+  vec4 c;
+  ivec2 t = ivec2(0);
+  bool stack = v_uv.y >= 0.0;
+  if (!stack) {
+    // a loose voxel: flat colour packed as 0xRRGGBB in the texel-x slot
+    int p = int(v_uv.x + 0.5);
+    c = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
+  } else {
+    t = ivec2(v_uv.xy) + ivec2(clamp(floor(v_tex), vec2(0.0), v_uv.zw - 1.0));
+    c = texelFetch(u_atlas, t, 0);
+    if (c.a < 0.5) discard;
+  }
+  if (v_tint > 0.5) {
+    // an outline copy: one flat colour, unlit
+    int p = int(v_tint - 0.5);
+    o = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
+    return;
+  }
+  // the dither and the light bands step on a grid three to the art pixel, as fine as the art
+  ivec2 cell = ivec2(floor(v_world.xy * 3.0)) + ivec2(0, int(floor(v_world.z * 3.0)));
+  float b = bayer(cell);
+  // see-through in screen space, on cells as fine as the art: every slice of a stack leaves the
+  // same holes, so a faded deck or crown shows what is under it instead of filling in its gaps
+  if (v_alpha < 1.0 && bayer(ivec2(floor(gl_FragCoord.xy * 3.0 / u_scale))) >= v_alpha) discard;
+  // which way the texel faces (turned with the thing it is part of), whether sky is over it, and
+  // whether it is a lamp: baked from the stack's shape, read from the atlas's second texture
+  vec3 n = vec3(0.0, 0.0, 1.0);
+  float known = 0.0;
+  float lamp = 0.0;
+  bool sky = false;
+  // which material it is: 0 dull, then painted, metal, and polished (chrome, glass); and whether
+  // it is a pane of glass, or metallic paint (a car's body)
+  int gloss = 0;
+  bool pane = false;
+  bool flake = false;
+  if (stack && u_lit > 0.5) {
+    ivec2 a = ivec2(texelFetch(u_aux, t, 0).rg * 255.0 + 0.5);
+    if (a.x > 0) {
+      int v = a.x - 1;
+      float nz = float(v % ${ELS}) / ${(ELS - 1).toFixed(1)};
+      float az = float(v / ${ELS}) * ${((Math.PI * 2) / AZS).toFixed(6)};
+      float h = sqrt(max(0.0, 1.0 - nz * nz));
+      vec2 l = vec2(cos(az), sin(az)) * h;
+      n = vec3(l.x * v_cs.x - l.y * v_cs.y, l.x * v_cs.y + l.y * v_cs.x, nz);
+      known = 1.0;
+    }
+    lamp = float(a.y & 7) / 7.0;
+    gloss = (a.y >> 3) & 3;
+    pane = (a.y & 32) != 0;
+    flake = (a.y & 64) != 0;
+    if (lamp > 0.0 && v_tint < -1.5) {
+      // a car's lamp that is smashed or blinking: which corner of the slice it is at says which
+      vec2 at = (floor(v_tex) + 0.5) / v_uv.zw - 0.5;
+      if (abs(at.x) > 0.2) {
+        int bit = (at.x > 0.0 ? 1 : 4) * (at.y > 0.0 ? 2 : 1);
+        if (((int(-v_tint - 0.5)) & bit) != 0) {
+          lamp = 0.0;
+          gloss = 0;
+          pane = false;
+          c.rgb *= 0.3;
+        }
+      }
+    }
+    sky = (a.y & 128) != 0;
+  }
+  // a slice that lies sloped (a ramp's face, a car on a hill) faces the way the slope does
+  if (u_lit > 0.5 && dot(v_tilt, v_tilt) > 0.0004) {
+    n = normalize(n + vec3(-v_tilt * max(n.z, 0.0), 0.0));
+    known = 1.0;
+  }
+  if (u_mirror > 0.5) {
+    // dim and a little blue; a lamp still shows its own colour
+    vec3 r = c.rgb * (u_amb + u_sun * 0.5) * vec3(0.74, 0.8, 0.9);
+    o = vec4(mix(r, min(vec3(1.0), c.rgb * 1.2), lamp * u_glow), 1.0);
+    return;
+  }
+${SHADE_BODY}}`;
 
 /**
  * The sun's shadow map (sun-shadow.ts): the same instances as the frame's, each slice laid on

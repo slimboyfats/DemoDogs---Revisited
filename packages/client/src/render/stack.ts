@@ -15,7 +15,7 @@
 //
 // World coordinates: x and y lie on the ground, z is height, all in art pixels.
 
-import type { Lie } from './pixel/stack-batch';
+import type { Lie } from './pixel/voxel-batch';
 import { settle } from './strips';
 
 /**
@@ -50,6 +50,12 @@ export interface Strip {
    * clears it (the atlas then bakes it afresh, a little a frame).
    */
   aux?: Uint8Array | undefined;
+  /**
+   * How far each texel was from the nearest solid one when the strip was built (one byte a texel;
+   * see `airOf` in strips.ts). It holds for as long as the strip only loses texels, and what is
+   * put back into it was there when it was built.
+   */
+  air?: Uint8Array | undefined;
   /**
    * The part of each slice that has anything in it, as the strip was built (four numbers a slice:
    * texel x0, y0, x1, y1 within it, the last two not included; x1 of 0 for an empty slice). Only

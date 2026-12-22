@@ -5,7 +5,7 @@ import { GROUND_VS, shadowFs } from './stack-shaders';
 import { marchOn, type ReliefLayer } from './relief-layer';
 import { marchedOn } from './march-map';
 import { bindTurn } from '../turn';
-import type { StackView } from './stack-batch';
+import type { StackView } from './voxel-batch';
 
 /** How dark a cast shadow is. */
 const DARK = 0.3;

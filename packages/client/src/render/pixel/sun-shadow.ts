@@ -3,7 +3,7 @@ import { GROUND_VS, SMOOTH_LIGHT } from './stack-shaders';
 import { MARCHED_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 import { marchedOn } from './march-map';
 import { bindTurn, TURN_GLSL, turned, worldBox } from '../turn';
-import type { StackView } from './stack-batch';
+import type { StackView } from './voxel-batch';
 import { SUN_BIAS, SUN_GLSL, SUN_TOP } from './sun-glsl';
 
 export { SUN_BIAS, SUN_GLSL, SUN_TOP };
