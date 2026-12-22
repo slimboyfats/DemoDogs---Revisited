@@ -815,7 +815,8 @@ function riding(
   ride.px = c.x;
   ride.py = c.y;
   ride.pz = c.z;
-  const low = Math.abs(side) * c.def.body.halfWidth * 0.55 + Math.abs(nose) * c.def.body.halfLength * 0.3;
+  const low =
+    Math.abs(side) * c.def.body.halfWidth * 0.55 + Math.abs(nose) * c.def.body.halfLength * 0.3;
   ride.lift = (on?.lift ?? 0) + (up + low) * k;
   ride.air = on?.air ?? 0;
   return ride;

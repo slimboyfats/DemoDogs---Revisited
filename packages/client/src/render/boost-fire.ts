@@ -43,7 +43,8 @@ export function boostFire(put: Burn, c: Car, t: number, burn: number, k: number,
       const u = d / long;
       // it licks: longer and shorter by turns, thrown about more the further out
       if (u > 0.55 + 0.45 * noise(n, 1)) continue;
-      const fat = (1.15 + 1.35 * Math.sin(Math.min(1, u * 2.4 + 0.25) * Math.PI * 0.6)) * (1 - u * u);
+      const fat =
+        (1.15 + 1.35 * Math.sin(Math.min(1, u * 2.4 + 0.25) * Math.PI * 0.6)) * (1 - u * u);
       const loose = 0.2 + u * 1.5;
       const ly = side * apart + (noise(n, 2) - 0.5) * loose + Math.sin(t * 31 + side) * u * 0.9;
       const lx = -(tail + d);

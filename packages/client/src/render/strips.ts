@@ -534,7 +534,8 @@ export function build(
         let dark = lamp[m] ? 1 : shade[i]! / 255;
         const g = grain[m];
         if (g && face[i])
-          dark *= 1 + g[1] * grainAt(g[0], x / res - part.w / 2, y / res - part.h / 2, z / res, along);
+          dark *=
+            1 + g[1] * grainAt(g[0], x / res - part.w / 2, y / res - part.h / 2, z / res, along);
         mix3(rgb[m]!, lit[i]! / 255, dark, (EDGE * edge[i]!) / 255, c);
         const t = at + y * W + x;
         const j = t * 4;

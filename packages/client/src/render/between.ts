@@ -25,7 +25,18 @@ const PLACES = ['x', 'y', 'z', 'deck', 'wheelDist', 'phase', 'hipZ', 'dx', 'dy']
 /** The way it faces: slid round the short way. */
 const WAYS = ['h', 'rot', 'heading', 'yaw'] as const;
 /** How it leans and its own small clocks: slid unless they jump. */
-const LEANS = ['roll', 'lurch', 'pitch', 'bank', 'bounce', 'burn', 'steer', 'size', 't', 'age'] as const;
+const LEANS = [
+  'roll',
+  'lurch',
+  'pitch',
+  'bank',
+  'bounce',
+  'burn',
+  'steer',
+  'size',
+  't',
+  'age',
+] as const;
 
 /** Further than this in one tick (art px) it did not drive there: it was put there. */
 export const JUMP = 26;

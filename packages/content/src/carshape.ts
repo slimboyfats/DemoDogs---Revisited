@@ -267,7 +267,12 @@ export function carBody(s: CarSpec): ShapeFn {
         const ax = cab.x0 + cab.rakeR + 1.1;
         const ry = Math.abs(y - (s.b - cab.inset - cab.lean) * 0.55);
         if (Math.hypot(x - ax, ry) < 0.1 && z < cab.roof + 1.35) return 'chrome';
-        if (ry < 0.16 && x > ax - 0.25 && x < ax + 0.75 - (z - cab.roof) * 1.5 && z < cab.roof + 0.4)
+        if (
+          ry < 0.16 &&
+          x > ax - 0.25 &&
+          x < ax + 0.75 - (z - cab.roof) * 1.5 &&
+          z < cab.roof + 0.4
+        )
           return 'under';
       }
     }
@@ -435,7 +440,8 @@ export function carBody(s: CarSpec): ShapeFn {
         if (seam) return top - z < 0.16 ? null : 'gap';
         const v = s.louvres;
         if (v && x > v[0] && x < v[1] && ay > 0.55 && ay < lidSide * 0.58)
-          if ((((x - v[0]) / 0.62) % 1) + (top - z) * 0.4 < 0.5) return top - z < 0.24 ? null : 'under';
+          if ((((x - v[0]) / 0.62) % 1) + (top - z) * 0.4 < 0.5)
+            return top - z < 0.24 ? null : 'under';
       }
       // a dark vent behind the front wheels
       const a = arches[0];
