@@ -57,5 +57,5 @@ float cloudShade(vec3 p) {
   if (u_cloud.z <= 0.0) return 0.0;
   vec2 q = (p.xy + max(p.z, 0.0) * u_shear.xy + u_cloud.xy) * u_cloud.w;
   float n = cloudNoise(q);
-  return smoothstep(0.46, 0.64, n) * u_cloud.z;
+  return smoothstep(0.6, 0.84, n) * u_cloud.z;
 }`;

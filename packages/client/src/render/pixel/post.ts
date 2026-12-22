@@ -50,8 +50,9 @@ vec3 finish(vec3 c) {
   }
   float l = dot(c, vec3(0.3, 0.55, 0.15));
   c = max(vec3(0.0), l + (c - l) * u_grade.y);
-  // (a gentle curve about the middle: darks a little deeper, lights a little lighter)
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+  // (by day the middle is lifted, so a sunny world is bright; by night darks go a little deeper)
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22 * u_grade.w);
+  c += c * (1.0 - min(c, 1.0)) * 0.16 * (1.0 - u_grade.w);
   c += mix(vec3(-0.012, -0.002, 0.022), vec3(0.016, 0.006, -0.014), smoothstep(0.12, 0.75, l)) * (1.0 - 0.7 * u_grade.w);
   vec2 e = (q - 0.5) * vec2(1.0, 0.9);
   return c * (1.0 - u_grade.z * smoothstep(0.18, 0.62, dot(e, e) * 1.3));
@@ -326,7 +327,7 @@ export class LensPass {
   private readonly hdr: boolean;
   private readonly bloom: Bloom;
   /** The last touch to the frame (the scene sets it as the sky changes). */
-  readonly grade: Grade = { glow: 1, colour: 1.02, edge: 0.16, dark: 0 };
+  readonly grade: Grade = { glow: 1, colour: 1.02, edge: 0.08, dark: 0 };
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.prog = compile(gl, VS, POST_FS);
