@@ -20,6 +20,7 @@ export const PAINT_UNIFORMS = [
   'u_cOut',
   'u_road',
   'u_line',
+  'u_slots',
   'u_wild',
   'u_oval',
   'u_wn',
@@ -69,6 +70,7 @@ uniform vec3 u_cG2;
 uniform vec3 u_cD;
 uniform vec3 u_cOut;
 uniform float u_road;
+uniform vec3 u_slots;        // the grid boxes: how many, the first row's way behind the line, and between rows
 uniform vec4 u_line;         // samples, step, where the pit apron begins and ends
 uniform vec2 u_wild;
 uniform vec4 u_oval;
@@ -386,6 +388,35 @@ vec3 kerbOf(float al, float q) {
 #endif
 }
 float g_road = 0.0; // 1: the road, its kerb or its verge covers this place whole (the bright look)
+// The start line and the grid boxes behind it, \`sa\` px along the road from the line and \`ac\` to
+// its right: how much of them lies here, and what colour (ground.ts draws the same on a canvas).
+const int DIGIT[10] = int[10](31599, 29850, 29671, 31207, 18925, 31183, 31695, 18727, 31727, 31215);
+vec4 gridOver(float sa, float ac, float half_) {
+  if (sa > 8.0 || sa < -u_slots.y - u_slots.z * ceil(u_slots.x * 0.5) || abs(ac) > half_) return vec4(0.0);
+  if (sa > -10.0) {
+    // (three rows of chequer between two white bars)
+    if ((abs(sa + 9.0) < 1.0 || abs(sa - 7.0) < 1.0) && abs(ac) < half_ - 2.0) return vec4(240.0, 238.0, 226.0, 0.95);
+    if (sa < -7.0 || sa > 5.0) return vec4(0.0);
+    return mod(floor((ac + half_) / 4.0) + floor((sa + 7.0) / 4.0), 2.0) < 0.5 ? vec4(242.0, 242.0, 242.0, 1.0) : vec4(17.0, 17.0, 20.0, 1.0);
+  }
+  // a box: an open bracket at the front, and the slot's number behind it, read from behind the car
+  float row = max(0.0, floor((-sa - u_slots.y + 14.0) / u_slots.z));
+  float to = ac < 0.0 ? 0.0 : 1.0;
+  int slot = int(row * 2.0 + to);
+  if (slot >= int(u_slots.x)) return vec4(0.0);
+  vec2 q = vec2(sa + u_slots.y + row * u_slots.z, ac - (to * 2.0 - 1.0) * half_ * 0.44);
+#ifdef DIRT_ROAD
+  float a = 0.4;
+#else
+  float a = 0.8;
+  if (slot < 9 && q.x > -14.0 && q.x < -4.0 && q.y > -2.5 && q.y < 3.5) {
+    int bit = int((-4.0 - q.x) / 2.0) * 3 + int((q.y + 2.5) / 2.0);
+    if (((DIGIT[slot + 1] >> bit) & 1) != 0) return vec4(240.0, 240.0, 232.0, a);
+  }
+#endif
+  if (abs(q.y) < 7.0 && ((q.x > 12.0 && q.x < 13.4) || (q.x > 4.0 && q.x < 13.0 && abs(q.y) > 5.8))) return vec4(240.0, 240.0, 232.0, a);
+  return vec4(0.0);
+}
 // The road laid over the country in c (terrain.ts paintRoad, and ground.ts paintLanes).
 void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   uint near = texelFetch(u_pn, ivec2(wp / ${f(NEAR_Q)}), 0).r;
@@ -499,6 +530,9 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
       float v = ac * K.g + q * 0.6 - 5.0;
       if (q < ${f(ARROW)} && abs(v - 12.0 * clamp(floor(v / 12.0 + 0.5), -1.0, 1.0)) < 2.6) col = vec3(250.0, 248.0, 238.0);
     }
+    float all = u_line.x * u_line.y;
+    vec4 G = gridOver(al > all * 0.5 ? al - all : al, ac, half_);
+    col = mix(col, G.rgb, G.a);
   } else if (kerbed && d <= half_ + 9.0) {
     // chunky kerb blocks that stand up off the road: a lit lip, a seam between blocks, a darker
     // outer face, and a short shadow thrown on the verge beyond

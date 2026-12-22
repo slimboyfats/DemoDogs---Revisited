@@ -50,6 +50,8 @@ export interface GroundPaint {
     wildFrom: number;
     wildTo: number;
     apron: [number, number];
+    /** The start's grid boxes: how many, how far behind the line the first are, and between rows (px). */
+    slots: [number, number, number];
     lanes: boolean;
     gully: boolean;
   } | null;
@@ -264,6 +266,11 @@ export function bakePaint(w: World, F: Fields, bright = false): GroundPaint {
       wildFrom,
       wildTo,
       apron: [T.n - Math.round(150 / T.step), Math.round(30 / T.step)],
+      slots: [
+        w.cars.length,
+        (T.n - w.gridSlot(0)) * T.step,
+        (w.gridSlot(0) - w.gridSlot(2)) * T.step,
+      ],
       lanes,
       gully,
     };

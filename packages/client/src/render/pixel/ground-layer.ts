@@ -346,6 +346,7 @@ export class GroundLayer {
         gl.uniform2f(u.u_pwSize, L.wild.gw, L.wild.gh);
         gl.uniform4f(u.u_line, L.n, L.step, L.apron[0], L.apron[1]);
         gl.uniform2f(u.u_wild, L.wildFrom, L.wildTo);
+        gl.uniform3fv(u.u_slots, L.slots);
       }
       if (P.oval) gl.uniform4f(u.u_oval, P.oval.cx, P.oval.cy, P.oval.rx, P.oval.ry);
       const M = this.ground.water;

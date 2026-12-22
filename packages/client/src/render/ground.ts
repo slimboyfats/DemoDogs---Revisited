@@ -304,13 +304,15 @@ export function makeGround(w: World): Ground {
         g.globalAlpha = 1;
       }
     // the start line: a chequer across the road at sample 0, and the grid boxes behind it
+    // (where the road is painted in the shader, so are they: `gridOver`)
+    const own = bare && groundMode.bright;
     const a = T.a[0]!;
     const nx = -Math.sin(a);
     const ny = Math.cos(a);
     const fx = Math.cos(a);
     const fy = Math.sin(a);
     // (three rows of chequer between two white bars)
-    for (const bar of [-9, 7]) {
+    for (const bar of own ? [] : [-9, 7]) {
       g.save();
       g.translate(T.x[0]! + fx * bar, T.y[0]! + fy * bar);
       g.rotate(a);
@@ -318,7 +320,7 @@ export function makeGround(w: World): Ground {
       g.fillRect(-1, -road / 2 + 2, 2, road - 4);
       g.restore();
     }
-    for (let k = -road / 2; k < road / 2; k += 4)
+    for (let k = -road / 2; k < road / 2 && !own; k += 4)
       for (let row = 0; row < 3; row++) {
         g.fillStyle = (k / 4 + row) & 1 ? '#111' : '#f2f2f2';
         g.save();
@@ -345,6 +347,10 @@ export function makeGround(w: World): Ground {
           g.fillStyle = `rgba(10,10,12,${0.5 * (1 - q / 46) * (0.6 + r() * 0.4)})`;
           g.fillRect(8 + q, o - 1 + Math.sin(q * 0.2 + slot) * 0.8, 1, 2);
         }
+      if (own) {
+        g.restore();
+        continue;
+      }
       // the box: an open bracket at the front, and the slot's number behind it
       g.fillStyle = paint ? 'rgba(240,240,232,0.75)' : 'rgba(240,240,232,0.4)';
       g.fillRect(12, -7, 1.4, 14);
