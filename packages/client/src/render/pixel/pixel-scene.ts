@@ -910,7 +910,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     if (this.gas?.gather(gas, ray, fx.quality > 0.35 || warm ? 1 : 0, this.relief!)) {
       lens.bind();
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      if (cast)
+      // (its shadow on the ground goes first when a phone falls behind: it is as big as the screen)
+      if (cast && (warm || fx.quality > 0.5))
         this.gas.bulk!.shadow(
           W,
           H,
