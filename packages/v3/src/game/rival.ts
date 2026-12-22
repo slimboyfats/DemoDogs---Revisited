@@ -48,6 +48,8 @@ export class Rival {
   private back = 0;
   private dice: number;
   private bursts = 0;
+  /** Whether it takes the next bend sideways. */
+  private flair = false;
   private readonly there: Place = { s: 0, d: 0 };
 
   constructor(
@@ -86,9 +88,23 @@ export class Rival {
     const most = this.most(v, here.s, on);
     c.gas = v.ahead < most ? 1 : 0;
     c.brake = v.ahead > most * 1.14;
+    this.slide(v, here.s, c, course);
     this.free(v, c, on);
     this.fight(v, here, c, on);
     return c;
+  }
+
+  /** Round a bend with the tail out: some of them, some of the time. */
+  private slide(v: Vehicle, s: number, c: Controls, course: Course): void {
+    if (v.spec.kind !== 'car' || c.want === null) return;
+    const now = Math.abs(course.bend(s + v.ahead * 0.12));
+    const soon = Math.abs(course.bend(s + v.ahead * 0.5));
+    if (now < 0.001) this.flair = this.roll() < 0.2 + this.nature.rough * 0.5;
+    else if (this.flair && c.gas && soon > 0.0012 && v.ahead > 190 && v.slid < 1.4) c.brake = true;
+    // pointed so far into the bend as it drifts out of it
+    if (!v.slid) return;
+    const out = Math.atan2(v.aside, Math.max(60, v.ahead));
+    c.want -= Math.max(-0.6, Math.min(0.6, out * 0.8));
   }
 
   /** How fast the road ahead lets it go. */
@@ -96,7 +112,7 @@ export class Rival {
     const { spec } = v;
     let most = spec.top * pace * (v.boosting ? 1.42 : 1);
     // what its tyres hold, and how quickly it can turn at all
-    const holds = 105 + spec.grip * 6;
+    const holds = (190 + spec.grip * 11) * Math.max(1, pace);
     for (const k of [0.2, 0.45, 0.75, 1.1]) {
       const bend = Math.abs(course.bend(s + v.ahead * k));
       if (bend < 0.0006) continue;
@@ -197,12 +213,14 @@ export class Rival {
       }
       // one close behind it, on its own line: leave it something
       if (v.mines > 0 && time > 6 && off > 2.7 && far < 190 && far > 60)
-        if (o.near && Math.abs(o.spot.d - here.d) < 24 && this.roll() < dt * (0.5 + fierce))
+        if (o.near && Math.abs(o.spot.d - here.d) < 24 && this.roll() < dt * (0.12 + fierce * 0.3))
           c.mine = true;
     }
     // boost on a straight, most of it when it is behind
     const free = Math.abs(course.bend(here.s + 90)) + Math.abs(course.bend(here.s + 260)) < 0.001;
     const jumps = v.spec.kind !== 'mech' || Math.floor(time * 0.6) % 3 === 0;
-    c.boost = c.gas > 0 && free && jumps && v.boost > (v.boosting ? 0.02 : pace > 1 ? 0.35 : 0.85);
+    c.boost = c.gas > 0 && free && jumps && v.boost > (v.boosting ? 0.02 : pace > 1 ? 0.3 : 0.85);
+    // one that has fallen far behind comes back with its flames out
+    if (pace > 1.12 && c.boost) v.boost = Math.max(v.boost, 0.3);
   }
 }

@@ -251,7 +251,24 @@ export class Effects {
     });
   }
 
-  /** Air torn along by one that flies past at full boost. */
+  /** Fire from under a tyre that has slid for a while: bold, it says that there is something in it. */
+  grind(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x: x + this.n * 5,
+      y: y + this.n * 5,
+      z: z + 1.5,
+      vx: vx * 0.35 + this.n * 120,
+      vy: vy * 0.35 + this.n * 120,
+      vz: 30 + this.p * 90,
+      size: 2 + this.p * 2.6,
+      life: 0.16 + this.p * 0.3,
+      m: M.fire,
+      fall: 300,
+      burnt: this.p * 0.45,
+    });
+  }
+
+  /** Air torn along by one that flies past at full boost, or that hangs in the wake of another. */
   rush(x: number, y: number, z: number, vx: number, vy: number): void {
     this.cubes.add({
       x,

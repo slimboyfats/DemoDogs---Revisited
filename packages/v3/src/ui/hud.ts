@@ -6,6 +6,15 @@ import { TrackMap } from './map';
 
 /** How many of the lesser words stand on the screen at once. */
 const TELLS = 3;
+/** One of these stands under the lights of each race, one after another. */
+const TIPS = [
+  'Left thumb down: it points the way to go',
+  'Hold FIRE: the gun aims by itself',
+  'Hold BRAKE in a bend to slide, let go to shoot off',
+  'Close behind someone your boost fills fast',
+  'Blow someone up: you get a rocket and boost',
+  'Hurt? A green crate puts you back together',
+] as const;
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold. */
 export class Hud {
@@ -17,6 +26,8 @@ export class Hud {
   constructor(
     private readonly game: Game,
     private readonly buttons: Readonly<Record<Button, HTMLElement>>,
+    /** How many races there have been: each begins with other advice. */
+    private readonly raced: () => number = () => 0,
   ) {
     // a low screen gets a low map
     const low = Math.min(innerWidth, innerHeight) < 345;
@@ -41,6 +52,12 @@ export class Hud {
   private readonly mines = shows<number>((n) => {
     this.pips('mine', n);
     this.buttons.mine.hidden = !n;
+  });
+  private readonly fills = shows<boolean>((now) => {
+    this.buttons.boost.classList.toggle('fills', now);
+  });
+  private readonly tip = shows<string>((now) => {
+    $('#tip').textContent = now;
   });
   private readonly jumps = shows<boolean>((now) => {
     this.buttons.boost.querySelector('span')!.textContent = now ? 'JUMP' : 'BOOST';
@@ -81,6 +98,8 @@ export class Hud {
     this.rockets(me.rockets);
     this.mines(me.mines);
     this.jumps(me.spec.kind === 'mech');
+    this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
+    this.tip(race.clock < 2 ? TIPS[this.raced() % TIPS.length]! : '');
     // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
     if (this.frame++ % 3) return;
     const full = (b: Button, much: number): void =>
@@ -90,12 +109,14 @@ export class Hud {
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
     buttons.big.classList.toggle('gone', !me.has(me.spec.big.part) || !me.rockets);
     this.map.draw(
-      game.vehicles.map((v) => ({
-        x: v.x,
-        y: v.y,
-        color: GARAGE[v.name].color,
-        me: v === me,
-      })),
+      game.vehicles
+        .filter((v) => v.alive || v === me)
+        .map((v) => ({
+          x: v.x,
+          y: v.y,
+          color: GARAGE[v.name].color,
+          me: v === me,
+        })),
     );
   }
 }

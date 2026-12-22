@@ -1,5 +1,6 @@
 import type { Game, Noise } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
+import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
@@ -16,7 +17,14 @@ const APART: Partial<Record<Noise['what'], number>> = {
   blast: 0.05,
   step: 0.12,
   land: 0.1,
+  leaves: 0.12,
 };
+/** How fast sound goes, in blocks a second: a blast further off is seen first. */
+const LAG = 2400;
+
+/** What ears hear up to, and what gets through while time all but stands still. */
+const OPEN = 19000;
+const SHUT = 620;
 
 /** Where in the scale a note is, in half steps from the A above the middle C. */
 const hertz = (half: number): number => 440 * 2 ** (half / 12);
@@ -35,6 +43,9 @@ export class Sound {
   private readonly hiss: AudioBuffer;
   private readonly own: Engine;
   private readonly others: Engine[];
+  private readonly crowd: Crowd;
+  /** What all of it goes through: shut to a dull roar while time stands still. */
+  private readonly ears: BiquadFilterNode;
   private readonly last = new Map<string, number>();
   /** The clock of a tape; null when it is heard as it happens. */
   private tape: number | null = null;
@@ -51,7 +62,11 @@ export class Sound {
     squash.attack.value = 0.004;
     squash.release.value = 0.22;
     this.out = ac.createGain();
-    squash.connect(this.out).connect(ac.destination);
+    this.ears = ac.createBiquadFilter();
+    this.ears.type = 'lowpass';
+    this.ears.Q.value = 0.8;
+    this.ears.frequency.value = OPEN;
+    squash.connect(this.ears).connect(this.out).connect(ac.destination);
     this.dry = ac.createGain();
     this.dry.gain.value = 0.5;
     this.dry.connect(squash);
@@ -79,6 +94,7 @@ export class Sound {
       { length: OTHERS },
       (_, i) => new Engine(ac, this.dry, this.hiss, 1.03 + i * 0.03),
     );
+    this.crowd = new Crowd(ac, this.dry, this.hiss);
     this.loud = loud;
   }
 
@@ -172,18 +188,18 @@ export class Sound {
     x: number,
     y: number,
     ear: { x: number; y: number },
-  ): { near: number; side: number } {
+  ): { near: number; side: number; far: number } {
     const [dx, dy] = [x - ear.x, y - ear.y];
     const far = Math.hypot(dx, dy);
     const near = far > FAR ? 0 : (1 / (1 + (far / HALF) ** 2)) * Math.min(1, (FAR - far) / 200);
-    return { near, side: Math.max(-0.8, Math.min(0.8, dx / 420)) };
+    return { near, side: Math.max(-0.8, Math.min(0.8, dx / 420)), far };
   }
 
   /** All that happened since the last time. It is taken off the list. */
   hear(noises: Noise[], ear: { x: number; y: number }): void {
     const t = this.now;
     for (const { what, x, y, loud } of noises.splice(0)) {
-      const { near, side } = this.from(x, y, ear);
+      const { near, side, far } = this.from(x, y, ear);
       const v = near * loud;
       if (v < 0.02 || t - (this.last.get(what) ?? -1) < (APART[what] ?? 0)) continue;
       this.last.set(what, t);
@@ -197,7 +213,17 @@ export class Sound {
             : [this.dry, 1.4];
       const level = this.ac.createGain();
       level.gain.value = to === this.guns ? 0.6 : to === this.big ? 1.35 : 1;
-      pan.connect(level).connect(to);
+      if (far < 160) pan.connect(level);
+      else {
+        // from further off it comes later, and duller
+        const air = this.ac.createBiquadFilter();
+        air.type = 'lowpass';
+        air.frequency.value = 900 + 14000 * near;
+        const lag = this.ac.createDelay(0.5);
+        lag.delayTime.value = Math.min(0.45, (far - 160) / LAG);
+        pan.connect(air).connect(lag).connect(level);
+      }
+      level.connect(to);
       this.make(what, pan, v);
       // it is let go of when the last of it has died away
       if (this.ac instanceof AudioContext) setTimeout(() => level.disconnect(), room * 1000 + 600);
@@ -231,13 +257,17 @@ export class Sound {
         puff(0.7, 3200, 0.5, 0.22 * v, 'highpass', 1, 0.05);
         break;
       case 'blast':
-        // the crack, the body of it falling, the thump under it, and the long tail
-        puff(0.09, 2200, 0.7, 1.1 * v, 'highpass');
-        puff(0.7, 2600, 0.5, 1.4 * v, 'lowpass', 0.1);
-        puff(0.5, 700, 0.6, 0.9 * v, 'bandpass', 0.4, 0.01);
-        tone(105 * jit, 0.6, 0.75 * v, 'sine', 0.33);
-        tone(165, 0.3, 0.3 * v, 'triangle', 0.4, 0.01);
-        puff(1.7, 480, 0.4, 0.6 * v, 'bandpass', 0.5, 0.03);
+        // the crack, the body of it falling, the thump under it that is felt more than heard, and the
+        // long tail that rolls off through the wood
+        puff(0.05, 3400, 0.7, 1.2 * v, 'highpass');
+        puff(0.13, 1500 * jit, 0.9, 1.5 * v, 'bandpass', 0.45);
+        puff(0.75, 2600, 0.5, 1.5 * v, 'lowpass', 0.08);
+        puff(0.55, 620 * jit, 0.6, 1 * v, 'bandpass', 0.35, 0.012);
+        tone(118 * jit, 0.55, 0.8 * v, 'sine', 0.26);
+        tone(62 * jit, 0.95, 0.75 * v, 'sine', 0.5, 0.02);
+        tone(190, 0.22, 0.3 * v, 'triangle', 0.35, 0.005);
+        puff(1.3, 240, 0.5, 0.75 * v, 'lowpass', 0.5, 0.06);
+        puff(2, 460, 0.4, 0.5 * v, 'bandpass', 0.45, 0.16);
         // and the blocks coming down
         for (let i = 0; i < 9; i++) {
           const after = 0.3 + Math.random() * 1.1;
@@ -291,6 +321,14 @@ export class Sound {
         tone(64, 0.22, 0.8 * v, 'sine', 0.6);
         puff(0.14, 1500, 1, 0.4 * v, 'bandpass', 1, 0.01);
         break;
+      case 'leaves':
+        // a gust through the wood: it rises, rustles, and dies away
+        for (let i = 0; i < 5; i++) {
+          const f = 2600 + Math.random() * 3200;
+          puff(0.16 + Math.random() * 0.3, f, 1.1, 0.26 * v, 'bandpass', 0.7, 0.05 + i * 0.09);
+        }
+        puff(0.8, 5200, 0.5, 0.14 * v, 'highpass', 0.6, 0.08);
+        break;
       case 'step':
         puff(0.1, 260, 0.8, 1.2 * v, 'lowpass');
         tone(82 * jit, 0.1, 0.5 * v, 'sine', 0.6);
@@ -319,10 +357,18 @@ export class Sound {
     }
   }
 
-  /** The engines, once a picture: the driver's own and the nearest others. */
+  /** What goes on all the time, once a picture: the engines of the driver and of the nearest
+   * others, and the crowd. */
   engines(game: Game, ear: { x: number; y: number }): void {
     const t = this.now;
-    const { me } = game;
+    const { me, tempo } = game;
+    // while time all but stands still it is as if one were under water
+    this.ears.frequency.setTargetAtTime(tempo < 1 ? SHUT : OPEN, t, tempo < 1 ? 0.03 : 0.16);
+    const seat = game.world.stand(ear.x, ear.y);
+    if (seat) {
+      const { near, side } = this.from(seat.x, seat.y, ear);
+      this.crowd.run(near, side, game.cheer, t);
+    }
     const others = game.vehicles
       .filter((v) => v !== me && v.alive)
       .map((v) => ({ v, ...this.from(v.x, v.y, ear) }))
@@ -357,7 +403,7 @@ export class Sound {
 
   /** Nothing runs: a menu, a pause. */
   quiet(): void {
-    for (const e of [this.own, ...this.others]) e.quiet(this.now);
+    for (const e of [this.own, ...this.others, this.crowd]) e.quiet(this.now);
   }
 }
 

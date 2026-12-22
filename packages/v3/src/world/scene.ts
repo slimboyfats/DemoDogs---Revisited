@@ -100,6 +100,7 @@ export class Scene {
   readonly land: Land;
   /** Where everything stands, for each race anew. */
   private readonly laid: Laid;
+  private readonly seats: readonly Spot[];
   private readonly things = new Grid<Solid>();
   private readonly fans = new Grid<Fan>();
   private readonly flags = new Grid<Pole>();
@@ -118,6 +119,7 @@ export class Scene {
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
     this.laid = layForest(this.course, this.land.untouched);
+    this.seats = this.laid.spots.filter((s) => s.name === 'stand');
   }
 
   /** The crowd's looks, paws down and up, and the flags' as they wave. */
@@ -172,6 +174,17 @@ export class Scene {
     if (!m)
       this.made.set(name, (m = makeModel(this.r, name, thing(name), kindOf(name), sizeOf(name))));
     return m;
+  }
+
+  /** The grandstand nearest to a place. */
+  stand(x: number, y: number): Spot | null {
+    let best: Spot | null = null;
+    let least = Infinity;
+    for (const s of this.seats) {
+      const far = Math.hypot(s.x - x, s.y - y);
+      if (far < least) [best, least] = [s, far];
+    }
+    return best;
   }
 
   /** Light so many of the towers' lamps. */

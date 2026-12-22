@@ -9,8 +9,9 @@ import type { Vehicle } from './vehicle';
 const UNDER = 9;
 const BESIDE = 5;
 const WAKES = 0.55;
-/** The most that lie about; the oldest goes when one more is laid. */
-const MOST = 28;
+/** The most that lie about, and for how many seconds: the oldest goes up when one more is laid. */
+const MOST = 12;
+const LASTS = 26;
 
 export interface Mine {
   readonly x: number;
@@ -35,8 +36,8 @@ export class Mines {
   }
 
   lay(x: number, y: number, z: number, by: Vehicle): void {
-    this.all.push({ x, y, z, by, laid: this.time, fuse: Infinity });
-    if (this.all.length > MOST) this.all.shift();
+    if (this.all.length >= MOST) this.all[0]!.fuse = this.time;
+    this.all.push({ x, y, z, by, laid: this.time, fuse: this.time + LASTS });
   }
 
   /** Those that go up now: something is on them, or their time has come. */

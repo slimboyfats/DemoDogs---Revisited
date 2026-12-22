@@ -150,7 +150,7 @@ async function play(): Promise<void> {
 
   // ---- the screens: picking a vehicle, racing, and the results over the end of the race
 
-  const hud = new Hud(game, buttons);
+  const hud = new Hud(game, buttons, () => set.raced - 1);
   const settings = $('#settings');
   const pick = (make: Make = game.me.name): void => {
     settings.hidden = true;
@@ -161,7 +161,7 @@ async function play(): Promise<void> {
     game.lineUp(make);
   };
   const race = (make: Make, laps: number): void => {
-    Object.assign(set, { make, laps });
+    Object.assign(set, { make, laps, raced: set.raced + 1 });
     keep(set);
     settings.hidden = true;
     picker.open = false;
@@ -215,6 +215,8 @@ async function play(): Promise<void> {
     });
     return s;
   };
+  // a picture of another size is an empty one, and a race that is paused draws none by itself
+  addEventListener('resize', () => game.draw(view()));
   const sharpen = (to: number): { w: number; h: number } => {
     pace.scale = scale = to;
     sharp.value = String(Math.round(to * 100));

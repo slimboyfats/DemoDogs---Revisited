@@ -8,8 +8,10 @@ import type { Vehicle } from './vehicle';
 
 /** How far apart the rows of crates are along the lap, about, and where across the road they hang. */
 const ROWS = { first: 950, apart: 1350, lanes: [-45, -15, 15, 45] } as const;
-/** Seconds until there is a new one where one was taken. */
+/** Seconds until there is a new one where one was taken, and until there is another repair there
+ * while the driver is in need of one. */
 const BACK = 5;
+const AGAIN = 1.2;
 /** Half as wide as a crate is. */
 const HALF = 10;
 
@@ -30,7 +32,10 @@ export class Crates {
   private readonly looks: Readonly<Record<Cargo, Handle>>;
   private time = 0;
 
-  constructor(r: Renderer, course: Course) {
+  constructor(
+    r: Renderer,
+    private readonly course: Course,
+  ) {
     this.looks = Object.fromEntries(
       CARGO.map((c) => [c, r.upload(thing(`cargo-${c}`).mesh, PASS.picture | PASS.sun)]),
     ) as Record<Cargo, Handle>;
@@ -59,9 +64,32 @@ export class Crates {
       c.z = Math.max(0, height(c.x, c.y)) + 6 + HALF + Math.sin(time * 2.4 + c.d) * 1.6;
   }
 
+  /** Whether the driver is hurt: a repair that somebody takes is soon there again. */
+  needed = false;
+
+  /** For a driver who is hurt, `s` along the lap: there is a repair in each of the next rows that
+   * cannot be seen yet. */
+  help(s: number): void {
+    const { all, time } = this;
+    const { length } = ROWS.lanes;
+    for (let i = 0; i < all.length; i += length) {
+      const gap = this.course.gap(s, all[i]!.s);
+      if (gap < 460 || gap > 460 + ROWS.apart * 2) continue;
+      const row = all.slice(i, i + length);
+      if (row.some((c) => c.what === 'repair' && this.there(c))) continue;
+      const c = row[1 + ((i / length) % 2)]!;
+      c.what = 'repair';
+      c.back = Math.min(c.back, time);
+    }
+  }
+
   /** Take one away for a while. What comes back in its place is something else. */
   take(c: Crate): Cargo {
     const { what } = c;
+    if (what === 'repair' && this.needed) {
+      c.back = this.time + AGAIN;
+      return what;
+    }
     c.back = this.time + BACK;
     c.what = CARGO[(CARGO.indexOf(what) + 1) % CARGO.length]!;
     return what;

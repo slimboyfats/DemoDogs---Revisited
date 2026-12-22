@@ -33,6 +33,92 @@ test('a thumb that points along the road drives the car down it', () => {
   expect(Math.abs(game.me.y)).toBeLessThan(5);
 });
 
+test('the brake with the foot down takes a car round a bend sideways, and pays when it is let go', () => {
+  const { game } = onTheRoad();
+  const { me } = game;
+  Object.assign(me, { vx: 300, boost: 0 });
+  let out = 0;
+  for (let i = 0; i < 0.8 / DT; i++) {
+    // the thumb goes round with the bend, and into it as the tail comes out
+    const into = Math.atan2(me.aside, Math.max(60, me.ahead));
+    run(game, DT, { want: i * DT * 0.8 + 0.25 - into * 0.8, gas: 1, brake: true });
+    out = Math.max(out, Math.abs(into));
+  }
+  expect(out).toBeGreaterThan(0.25);
+  expect(me.speed).toBeGreaterThan(210);
+  expect(me.boost).toBeGreaterThan(0.3);
+  expect(me.pays).toBe(true);
+  run(game, 0.1, { want: me.a, gas: 1 });
+  expect(me.slid).toBe(0);
+  expect(me.boosting).toBe(true);
+});
+
+test('on a straight it slows one down that points ahead, and backs one up that lets go', () => {
+  const { game } = onTheRoad();
+  game.me.vx = 300;
+  run(game, 1.5, { want: 0, gas: 1, brake: true });
+  expect(game.me.ahead).toBeCloseTo(60, -1);
+  run(game, 1.5, { brake: true });
+  expect(game.me.ahead).toBeLessThan(-50);
+});
+
+test('close behind another the tank fills faster', () => {
+  const after = (gap: number): number => {
+    const { game } = onTheRoad('bruiser', ['wasp']);
+    const o = parked(game, gap);
+    game.me.boost = 0;
+    for (let i = 0; i < 1 / DT; i++) {
+      Object.assign(o, { x: game.me.x + gap, y: 0, vx: 260, vy: 0 });
+      game.me.vx = 260;
+      run(game, DT, { want: 0, gas: 1 });
+    }
+    return game.me.boost;
+  };
+  expect(after(110)).toBeGreaterThan(after(330) * 2);
+});
+
+test('a driver who gets nowhere with the foot down is put back on the road', () => {
+  const { game } = onTheRoad();
+  const { me } = game;
+  const { x } = me;
+  for (let i = 0; i < 3 / DT; i++) {
+    if (i * DT < 2.7) Object.assign(me, { x, y: 200, vx: 0, vy: 0 });
+    run(game, DT, { want: 0, gas: 1 });
+  }
+  expect(game.news.map((n) => n.text)).toContain('BACK ON THE ROAD');
+  expect(me.paved).toBe(true);
+});
+
+test('a driver who is hurt finds a repair in the rows ahead', () => {
+  const { game } = onTheRoad();
+  const { me, crates, mark } = game;
+  for (const c of crates.all) if (c.what === 'repair') c.what = 'mines';
+  me.strain = 0.8;
+  run(game, 1);
+  const gaps = crates.all
+    .filter((c) => c.what === 'repair')
+    .map((c) => game.world.course.gap(mark.s, c.s));
+  expect(gaps.length).toBeGreaterThan(1);
+  // but none where the driver would see it turn into one
+  for (const g of gaps) expect(g).toBeGreaterThan(440);
+});
+
+test('one that was blown up far behind is let in again at the back of the pack', () => {
+  const { game } = onTheRoad('bruiser', ['wasp']);
+  const e = game.race.entries[0]!;
+  const o = game.vehicles[0]!;
+  const p = game.world.course.stand(-2400);
+  Object.assign(o, { x: p.x, y: p.y, strain: 1 });
+  Object.assign(e, { run: -2400, s: game.world.course.wrap(-2400) });
+  game.blast(p.x + 20, p.y, 4, 17);
+  expect(o.alive).toBe(false);
+  run(game, 3.1);
+  expect(game.vehicles[0]!.alive).toBe(true);
+  const gap = e.run - game.mark.run;
+  expect(gap).toBeGreaterThan(-700);
+  expect(gap).toBeLessThan(-500);
+});
+
 test('rounds take blocks out of the car ahead until it goes up, and it comes back whole', () => {
   const { game } = onTheRoad('bruiser', ['wasp']);
   const o = parked(game, 150);
@@ -47,6 +133,8 @@ test('rounds take blocks out of the car ahead until it goes up, and it comes bac
   expect(o.alive).toBe(false);
   expect(t).toBeGreaterThan(1);
   expect(game.mark.wrecks).toBe(1);
+  // it paid: a rocket more than it came with
+  expect(game.me.rockets).toBe(game.me.spec.big.holds + 1);
   expect(game.pieces.all.length).toBeGreaterThan(5);
   run(game, 6);
   const back = game.vehicles[0]!;

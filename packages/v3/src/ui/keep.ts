@@ -12,6 +12,8 @@ export interface Kept {
   fine: number;
   /** How many pictures a second: 0 sixty, 1 as many as come for nothing, 2 a hundred and twenty. */
   pace: number;
+  /** How many races were begun. */
+  raced: number;
 }
 
 const NAME = 'demodogs.v3';
@@ -24,7 +26,10 @@ const FIRST: Kept = {
   sharp: 0,
   fine: 0,
   pace: 1,
+  raced: 0,
 };
+
+const NUMBERS = ['laps', 'loud', 'rivals', 'zoom', 'sharp', 'fine', 'pace', 'raced'] as const;
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
@@ -32,7 +37,7 @@ export function read(text: string | null): Kept {
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
     if (typeof was.make === 'string') kept.make = was.make;
-    for (const k of ['laps', 'loud', 'rivals', 'zoom', 'sharp', 'fine', 'pace'] as const) {
+    for (const k of NUMBERS) {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
     }

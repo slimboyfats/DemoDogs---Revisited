@@ -14,6 +14,7 @@ import { Crates, type Crate } from './crates';
 import { GARAGE, type Make } from './garage';
 import { Healing } from './healing';
 import { Mines, type Mine } from './mines';
+import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
@@ -52,10 +53,18 @@ const NATURES: Readonly<Record<Make, Nature>> = {
 const CARRY = { rockets: { gives: 3, most: 9 }, mines: { gives: 2, most: 6 } } as const;
 /** How many may shoot at the driver at once: a race is not a firing squad. */
 const AT_ONCE = 2;
-/** How much of its harm a rival's round or rocket does: they shoot a great deal. */
-const GENTLE = 0.55;
+/** How much of its harm a rival's round or rocket does, and how big a bite one of its rounds takes:
+ * they shoot a great deal, and a race is to be driven, not to be got through on three wheels. */
+const GENTLE = 0.34;
+const NIBBLE = 0.7;
 /** Seconds nothing hurts one that was just put back on the road. */
 const SAFE = 1.8;
+/** How long and how wide the thin air behind a vehicle is, half of it. */
+const WAKE = { long: 190, wide: 24 } as const;
+/** How far behind the driver one that was blown up comes back at the most. */
+const LEFT = 640;
+/** The driver who has not got this far in so many seconds, foot down, is stuck. */
+const STUCK = { far: 45, for: 2.8 } as const;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
@@ -122,6 +131,7 @@ export interface Noise {
     | 'mine'
     | 'jump'
     | 'land'
+    | 'leaves'
     | 'step'
     | 'lamp'
     | 'go'
@@ -154,6 +164,8 @@ export class Game {
   rivals = 1;
   /** Seconds the world still goes slowly for: the driver blew someone up, or was. */
   private slow = 0;
+  /** When it last did for someone the driver blew up. */
+  private slowed = -9;
   private mine = 0;
   private drivers: (Rival | null)[] = [];
   /** When each of the others last shot at the driver. */
@@ -235,11 +247,20 @@ export class Game {
   /** How fast time goes, 1 being as it does: at a big moment it all but stops, then picks up. */
   get tempo(): number {
     const { slow } = this;
-    return slow > 0.38 ? 0.25 : slow > 0 ? 0.5 : 1;
+    return slow > 0.34 ? 0.25 : slow > 0 ? 0.5 : 1;
   }
 
   entry(v: Vehicle): Entry {
     return this.race.entries[this.vehicles.indexOf(v)]!;
+  }
+
+  /** How wild the crowd is where the driver is, 0 to 1: more so near a fight, and at the finish. */
+  get cheer(): number {
+    const { me, fx, race } = this;
+    if (this.waiting) return 0.2;
+    const home = this.mark.time !== null && race.clock - this.mark.time < 6;
+    if (home) return 1;
+    return Math.min(1, (me.near ? 0.35 : 0) + fx.shake * 0.12 + (this.slow > 0 ? 0.4 : 0));
   }
 
   /** Everyone on the grid, the driver last in the vehicle of their choice, the track as new. */
@@ -260,6 +281,7 @@ export class Game {
     });
     this.drivers = makes.map((m, i) => (i === this.mine ? null : new Rival(i + 1, NATURES[m])));
     this.held.length = this.about.length = this.tick = this.slow = 0;
+    this.slowed = -9;
     this.autopilot = null;
     this.news.length = 0;
     this.view.jump();
@@ -331,7 +353,7 @@ export class Game {
       const v = this.vehicles[i]!;
       if (!v.alive) {
         v.dead += DT;
-        if (v.dead > (v === this.me ? 2.4 : 3.2)) this.revive(i);
+        if (v.dead > (v === this.me ? 2.2 : 3)) this.revive(i);
         continue;
       }
       const rival = v === this.me ? this.autopilot : this.drivers[i];
@@ -352,14 +374,21 @@ export class Game {
       if (!running) v.gas = foot;
       if (thump > 0) this.landed(v, thump);
       this.spray(v);
+      if ((tick + i) % ROUND === 0) v.wake = this.behind(v);
       if (tick % 2) this.tracks.step(v);
       this.aim(v, c, (tick + i) % 4 === 0);
       this.lean(v, i, (tick + i) % ROUND === 0);
       if (running) this.along(i);
+      if (running && v === this.me) this.wedged(c);
     }
     this.bumps();
     if (tick % 2) {
       this.crates.step(this.time, this.floor);
+      // the driver who limps finds what it takes in the next row that comes into view
+      if (tick % 64 === 1) {
+        this.crates.needed = this.me.hurt;
+        if (this.me.hurt) this.crates.help(this.mark.s);
+      }
       this.healing.step(this.time);
       for (const m of this.mines.step(this.time, this.vehicles, this.floor)) this.trip(m);
     }
@@ -390,6 +419,19 @@ export class Game {
     v.paved = v.near && Math.abs(v.spot.d) < HALF + 14;
   }
 
+  /** Whether one is close behind another that goes the same way. */
+  private behind(v: Vehicle): boolean {
+    if (v.ahead < 150) return false;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    return this.vehicles.some((o) => {
+      if (o === v || !o.alive || o.speed < 150) return false;
+      const [dx, dy] = [o.x - v.x, o.y - v.y];
+      const far = dx * c + dy * s;
+      if (far < 40 || far > WAKE.long || Math.abs(dy * c - dx * s) > WAKE.wide) return false;
+      return o.vx * c + o.vy * s > o.speed * 0.85;
+    });
+  }
+
   // ---- the race
 
   /** The lights, and everyone in their place now and then. */
@@ -406,6 +448,20 @@ export class Game {
       this.news.push({ text: String(4 - race.lamps), big: true });
     }
     if (Math.floor(this.time * 10) !== Math.floor((this.time - DT) * 10)) race.rank();
+  }
+
+  /** Where the driver last got anywhere, and for how many seconds there was no more to it. */
+  private readonly stay = { x: 0, y: 0, for: 0 };
+
+  /** A driver who gets nowhere with the foot down is put back on the road. */
+  private wedged({ gas, brake }: Controls): void {
+    const { me, stay } = this;
+    if (Math.hypot(me.x - stay.x, me.y - stay.y) > STUCK.far)
+      [stay.x, stay.y, stay.for] = [me.x, me.y, 0];
+    else if (gas > 0 || brake) stay.for += DT;
+    if (stay.for < STUCK.for) return;
+    this.tow();
+    this.news.push({ text: 'BACK ON THE ROAD' });
   }
 
   /** How one is getting on round the lap. */
@@ -446,9 +502,9 @@ export class Game {
   private sight(i: number): Sight {
     const { world, race, vehicles } = this;
     const e = race.entries[i]!;
-    // those far ahead of the driver ease off a little, those far behind find some more
-    const lead = e.run - this.mark.run;
-    const band = lead > 0 ? Math.max(0.78, 1 - lead / 4500) : Math.min(1.18, 1 - lead / 6000);
+    const { x, y } = vehicles[i]!;
+    const want = berth(i, vehicles.length - 1, race.clock);
+    const band = pace(e.run - this.mark.run, want, this.fx.seen(x, y));
     const home = e.time !== null;
     return {
       course: world.course,
@@ -582,7 +638,7 @@ export class Game {
       vz: drop * g.speed,
       life: big ? 1.3 : 0.5,
       from: v,
-      r: big ? v.spec.big.r : v.spec.gun.bite,
+      r: big ? v.spec.big.r : v.spec.gun.bite * (v === this.me ? 1 : NIBBLE),
       hurt: big ? 0 : v.spec.gun.hurt * (v === this.me ? 1 : GENTLE),
       rocket: big,
       target: big && v.spec.kind !== 'tank' ? o : null,
@@ -845,8 +901,16 @@ export class Game {
       this.news.push({ text: `BLOWN UP${who}`, tone: 'bad' });
       this.slow = 0.85;
     } else if (by && by === this.me) {
+      // it pays: a rocket for the one it took, and something in the tank
+      by.rockets = Math.min(CARRY.rockets.most, by.rockets + 1);
+      by.boost = Math.min(1, by.boost + 0.5);
       this.news.push({ text: `${GARAGE[v.name].dog} BLOWN UP`, tone: 'good' });
-      if (this.fx.seen(v.x, v.y)) this.slow = 0.55;
+      // time holds its breath, when it is near enough to look at and not every time
+      const near = Math.hypot(v.x - by.x, v.y - by.y) < 330;
+      if (near && this.time - this.slowed > 7) {
+        this.slow = 0.5;
+        this.slowed = this.time;
+      }
     }
     v.settle();
     const { x, y } = v;
@@ -906,9 +970,16 @@ export class Game {
     return course.stand(s, best);
   }
 
-  /** Back on the road, whole again, about where it was. */
+  /** Back on the road, whole again, about where it was; one that the pack has left far behind while
+   * it was gone is let in again at the back of it, where the driver does not look. */
   private revive(i: number): void {
     const v = this.vehicles[i]!;
+    const e = this.race.entries[i]!;
+    const { run } = this.mark;
+    if (e.time === null && e.run < run - LEFT) {
+      e.run = run - LEFT;
+      e.s = this.world.course.wrap(e.run);
+    }
     for (const s of v.rig.parts) s.free(this.r);
     const p = this.spare(i);
     const n = this.build(v.name, p.x, p.y, p.a);
@@ -916,6 +987,7 @@ export class Game {
     n.vx = Math.cos(p.a) * 110;
     n.vy = Math.sin(p.a) * 110;
     n.boost = 0.5;
+    n.surge = 0.7;
     n.safe = SAFE;
     // what it had left it has still, and one to begin with
     n.rockets = Math.max(1, Math.min(v.rockets, v.spec.big.holds));
@@ -932,6 +1004,7 @@ export class Game {
     const p = this.spare(i);
     Object.assign(v, { x: p.x, y: p.y, a: p.a, vx: 0, vy: 0, vz: 0, spin: 0, safe: SAFE });
     v.z = this.world.height(p.x, p.y) + 10;
+    this.stay.for = 0;
     this.race.entries[i]!.lost = 0;
     this.drivers[i]?.reset();
     if (v === this.me) this.view.jump();
@@ -1124,15 +1197,18 @@ export class Game {
       j.vz += push * 0.4;
     }
     if (!fx.seen(x, y)) return;
+    let trees = 0;
     world.near(x, y, r * 6, (s) => {
       const { sways } = s.model.kind;
       if (!sways) return;
+      trees++;
       const [dx, dy] = [s.x - x, s.y - y];
       const d = Math.hypot(dx, dy) || 1;
       const near = 1 - d / (r * 6 + s.reach);
       const v = 40 + 90 * near;
       this.shed(s, Math.round((3 + 13 * near) / sways), (dx / d) * v, (dy / d) * v);
     });
+    if (trees) this.noise('leaves', x, y, Math.min(1, 0.3 + trees / 12));
   }
 
   /** So many leaves come off what grows there. It keeps its own: nobody will count. */
@@ -1278,6 +1354,7 @@ export class Game {
         // the wave begins a little before it, so that it goes over the way it was hit
         this.world.gust(x + nx * 9, y + ny * 9, Math.min(7, 2 + speed / 50), this.time);
         if (this.fx.seen(x, y)) this.shed(s, Math.round(speed / 22), -nx * 30, -ny * 30);
+        this.noise('leaves', x, y, 0.5);
       }
     }
     if (grinds && !bites) return;
@@ -1326,7 +1403,7 @@ export class Game {
     by: Vehicle | null = null,
   ): void {
     if (v.safe > 0) return;
-    v.strain += v.spec.frail.blast * r * 0.03;
+    v.strain += v.spec.frail.blast * r * 0.016;
     for (const s of v.settle().parts) {
       if (s.gone || v.spec.safe.includes(s.part.name)) continue;
       s.blowX = vx;
@@ -1418,6 +1495,8 @@ export class Game {
         if (f.x > 0) continue;
         if (road && (slip > 34 || locked) && this.roll() < Math.min(0.5, slip / 170 + 0.12))
           fx.skid(x, y, v.z, v.vx, v.vy);
+        // a slide that will pay when it is let go throws fire
+        if (v.pays) fx.grind(x, y, v.z, v.vx, v.vy);
         else if (!road && v.speed > 50 && this.roll() < 0.24) {
           const m = top(x, y);
           fx.dust(x, y, v.z, m, 7, 0.3);
@@ -1448,7 +1527,8 @@ export class Game {
         if (kind === 'mech') fx.jet(x, y, v.z + pz, 0, 0, v.vx, v.vy);
         fx.jet(x, y, v.z + pz, -c, -s, v.vx, v.vy);
       }
-    if (v.boosting && kind !== 'mech' && v.ahead > 240 && n % 2 === 0) {
+    const torn = v.boosting ? v.ahead > 240 : v === this.me && v.wake;
+    if (torn && kind !== 'mech' && n % 2 === 0) {
       const side = (this.roll() < 0.5 ? -1 : 1) * v.spec.hull.wide;
       const [x, y] = at(this.roll() * 40 - 34, side);
       fx.rush(x, y, v.z + 5 + this.roll() * 12, v.vx, v.vy);
@@ -1481,9 +1561,7 @@ export class Game {
   draw(cam: Camera): void {
     const { r } = this;
     const area = this.prepare(cam);
-    // the crowd goes wild when the driver passes a stand, and more so near a fight
-    const cheer = this.me.near ? Math.min(1, 0.35 + this.fx.shake * 0.12) : 0;
-    this.world.draw(this.time, area, cheer);
+    this.world.draw(this.time, area, this.cheer);
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
     const near = grown(area, 60);
     this.crates.draw(r, near);

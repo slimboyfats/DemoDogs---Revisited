@@ -33,8 +33,15 @@ export const idle = (): Controls => ({
 
 /** What pulls things down: more than on earth, or blocks this small would seem to float. */
 export const FALL = 300;
-/** Seconds of boost in a full tank, and how long it takes to fill. */
-const TANK = { lasts: 2.4, fills: 7 } as const;
+/** Seconds of boost in a full tank, and how many it takes to fill: by itself, in a slide, and in the
+ * wake of someone ahead. */
+const TANK = { lasts: 2.4, fills: 9, slide: 2, wake: 3 } as const;
+/** A slide: how much speed it costs a second, how much sharper it turns, how much of what goes
+ * sideways it keeps, and what a second of it is worth when it is let go, in seconds of flying along
+ * (from `least` seconds on). */
+const SLIDE = { slows: 34, turns: 1.3, keeps: 0.93, pays: 0.55, least: 0.45, most: 1 } as const;
+/** As slow as the brake makes one that is pointed ahead with the foot down: to stop, let go. */
+const CRAWL = 60;
 /** What a mech's jump takes out of the tank, and how fast it goes up. */
 const JUMP = { takes: 0.34, up: 190, on: 55 } as const;
 /** How far a mech gets with a step of each foot. */
@@ -83,6 +90,10 @@ export class Vehicle {
   boosting = false;
   /** Seconds it still flies along by itself, after a crate of boost. */
   surge = 0;
+  /** Seconds it has been sliding round a bend, the brake held with the foot down. */
+  slid = 0;
+  /** Whether it is close behind another: the air is thin there. */
+  wake = false;
   braking = false;
   /** How far down the foot is, 0 to 1. */
   gas = 0;
@@ -172,6 +183,16 @@ export class Vehicle {
     return n;
   }
 
+  /** Whether it has slid for long enough to fly along when it lets go. */
+  get pays(): boolean {
+    return this.slid > SLIDE.least;
+  }
+
+  /** Whether it is in need of repair: a wheel or its gun gone, or not much more that it can take. */
+  get hurt(): boolean {
+    return this.lame > 0 || this.strain > 0.55 || !this.has(this.spec.gun.part);
+  }
+
   /** One step of driving. Gives back how hard it came down, if it did. */
   step(dt: number, c: Controls, floor: Floor): number {
     const { spec } = this;
@@ -199,46 +220,52 @@ export class Vehicle {
       if (c.brake && u < 20 && Math.abs(off) > 2) steer = 0;
     }
     this.steer += (steer - this.steer) * Math.min(1, dt * 14);
+    const slides = this.slides(dt, c, u, steer);
     const firm = this.flying ? 0.12 : 1;
-    const rolling = clamp(u / 75, -1, 1);
+    // standing with a foot down it comes round on the spot, its wheels spinning
+    const spins = u < 30 && u > -6 && this.gas > 0 ? 0.42 : 0;
+    const rolling = Math.max(spins, clamp(u / 75, -1, 1));
     // a wheel gone pulls it over to that side
     let pull = 0;
     for (const f of spec.feet)
       if (f.part && !this.has(f.part)) pull += Math.sign(f.y) * 0.3 * Math.min(1, Math.abs(u) / 90);
-    const rate = (steer * (c.brake && u > 60 ? 1.18 : 1) * (1 - lame * 0.12) + pull) * spec.turn;
+    const sharp = slides ? SLIDE.turns : c.brake && u > 60 ? 1.18 : 1;
+    const rate = (steer * sharp * (1 - lame * 0.12) + pull) * spec.turn;
     this.spin += (rate * rolling - this.spin) * Math.min(1, dt * spec.nimble * firm);
 
     // the engine
-    const slow = (road ? 1 : spec.rough) * (1 - Math.min(0.5, lame * 0.2));
+    const slow = (road ? 1 : spec.rough) * (1 - Math.min(0.5, lame * 0.13));
     if (spec.kind === 'mech') u += this.leap(c, u);
     else {
       const asked = c.boost && this.boost > 0;
       this.boosting = (asked || this.surge > 0) && c.gas > 0 && !this.flying;
       if (this.boosting && this.surge <= 0) this.boost = Math.max(0, this.boost - dt / TANK.lasts);
     }
-    if (!c.boost) this.boost = Math.min(1, this.boost + dt / TANK.fills);
-    const top = spec.top * slow * this.help * (this.boosting ? 1.42 : 1);
+    const fills = slides ? TANK.slide : this.wake ? TANK.wake : TANK.fills;
+    if (!c.boost) this.boost = Math.min(1, this.boost + dt / fills);
+    const top = spec.top * slow * this.help * (this.boosting ? 1.42 : this.wake ? 1.06 : 1);
     const before = u;
     if (!this.flying) {
-      if (c.brake) u = u > 6 ? Math.max(0, u - spec.stop * dt) : Math.max(-95, u - spec.push * dt);
+      if (slides) u -= SLIDE.slows * dt;
+      else if (c.brake) u = this.brake(dt, c, u);
       else if (c.gas > 0) {
         const force = spec.push * (this.boosting ? 2.1 : 1) * c.gas;
         if (u < top) u += force * (1 - Math.max(0, u / top) ** 2 * 0.86) * dt;
         if (u > top) u -= (u - top) * 1.5 * dt;
       } else u *= Math.exp(-0.75 * dt);
       if (!road) u *= Math.exp((spec.rough - 1) * 0.66 * dt);
-      if (lame) u *= Math.exp(-0.25 * lame * dt);
+      if (lame) u *= Math.exp(-0.12 * lame * dt);
     }
     const push = (u - before) / dt;
 
     // the tyres: what slides sideways is brought back in line, and most of its speed with it
     if (!this.flying) {
-      const sliding = c.brake && u > 60 && Math.abs(steer) > 0.25;
+      const sliding = slides || (c.brake && u > 60 && Math.abs(steer) > 0.25);
       const load = Math.min(1, Math.abs(this.spin * u) / 900);
       const grip = (sliding ? spec.loose : spec.grip * (1 - 0.4 * load)) * (road ? 1 : 0.62);
       const was = w;
       w *= Math.exp(-grip * dt);
-      if (u > 20) u = Math.sqrt(u * u + (was * was - w * w) * 0.62);
+      if (u > 20) u = Math.sqrt(u * u + (was * was - w * w) * (slides ? SLIDE.keeps : 0.62));
     }
     this.a += this.spin * dt;
     const gx = Math.cos(this.a);
@@ -253,6 +280,33 @@ export class Vehicle {
     this.y += this.vy * dt;
     this.ran += u * dt;
     return thump;
+  }
+
+  /**
+   * Whether it goes round sideways now: the brake with the foot down, the wheel turned. It keeps
+   * most of its speed, and flies along for a moment when it is let go after a good long one.
+   */
+  private slides(dt: number, c: Controls, u: number, steer: number): boolean {
+    const { slid } = this;
+    // once it slides it goes on sliding while the wheel is straightened to catch it
+    const turned = Math.abs(steer) > (slid > 0 ? 0.04 : 0.14) || Math.abs(this.aside) > 40;
+    const on =
+      this.spec.kind === 'car' && c.brake && c.gas > 0 && !this.flying && u > 110 && turned;
+    if (on) this.slid += dt;
+    else {
+      if (this.pays && !this.flying && u > 90)
+        this.surge = Math.max(this.surge, Math.min(SLIDE.most, slid * SLIDE.pays));
+      this.slid = 0;
+    }
+    return on;
+  }
+
+  /** Slower, and then backwards; but one that is pointed ahead all the while only slows down. */
+  private brake(dt: number, c: Controls, u: number): number {
+    const { stop, push } = this.spec;
+    if (u <= 6) return Math.max(-95, u - push * dt);
+    const ahead = c.gas > 0 && c.want !== null && Math.abs(turn(this.a, c.want)) < 2;
+    return Math.max(ahead && u > CRAWL - 1 ? CRAWL : 0, u - stop * dt);
   }
 
   /** A mech has no boost, it has jets in its feet: up it goes, over whatever is in the way. */
