@@ -316,7 +316,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `dawn`, `fog-night`, a modifier's `sky.fog`). `FogPass` draws a few flat sheets a little over the ground after the
   stacks, each tested against their depth, so things stand in it; `FogFluid` is stable fluids on a coarse grid over
   the whole map, stepped to the race's clock, stirred by cars, rockets and blasts. Looks only: the sim never knows,
-  and a new thing that should push the fog is one more `put` in `PixelScene.stir`.
+  and a new thing that should push the fog is one more `put` in `PixelScene.stir`. What the fog looks like is worked out
+  once a frame at a third of the screen's size (`gather`); at full size each sheet is only cut to shape and depth.
 - **Rule numbers tuned by hand are in one list** (`TUNABLES` in shared/tuning.ts): the DEV SETTINGS pane (menu and
   pause menu) draws a slider for each, a `World` takes them as `tuning`, and a rule reads `world.tuning`. A new one is
   an entry in that list and a read in its rule. They are saved on the device and never used in an online race, so

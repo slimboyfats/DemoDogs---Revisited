@@ -4,7 +4,7 @@ import { compile, texture, uniforms, type Sources } from './gl';
 import { GROUND_VS, shadowFs } from './stack-shaders';
 import { marchOn, type ReliefLayer } from './relief-layer';
 import { marchedOn } from './march-map';
-import { bindTurn } from '../turn';
+import { bindTurn, turned } from '../turn';
 import type { StackView } from './voxel-batch';
 
 /** How dark a cast shadow is. */
@@ -89,6 +89,9 @@ export class ShadowLayer {
   draw(v: StackView, strength = 1, deepOnly = false): void {
     const gl = this.gl;
     const u = this.u;
+    // (decks are few: nothing is drawn where none is in view, and no more of the screen than theirs)
+    const box = deepOnly ? this.decks(v) : null;
+    if (deepOnly && !box) return;
     gl.useProgram(this.prog);
     bindTurn(gl, this.prog);
     gl.uniform2f(u.u_view, v.w, v.h);
@@ -114,9 +117,35 @@ export class ShadowLayer {
       marchOn(gl, this.relief, v, u.u_relief, u.u_rgrid, u.u_rface, u.u_march);
       marchedOn(this.prog, 4);
     }
+    if (box) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(box[0], v.h - box[3], box[2] - box[0], box[3] - box[1]);
+    }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.bindVertexArray(null);
+    if (box) gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** The part of the screen the shade beyond decks can lie in, device px from the top left. */
+  private decks(v: StackView): [number, number, number, number] | null {
+    const M = this.map;
+    if (turned()) return M.decksIn(0, 0, M.w, M.h) && [0, 0, v.w, v.h];
+    const sy = v.scale * v.ys;
+    // (raised ground shows further up the picture than it lies)
+    const up = (v.top ?? 0) * v.zk;
+    const d = M.decksIn(
+      -v.ox / v.scale,
+      -v.oy / sy,
+      (v.w - v.ox) / v.scale,
+      (v.h - v.oy + up) / sy,
+    );
+    if (!d) return null;
+    const x0 = Math.max(0, Math.floor(v.ox + d[0] * v.scale) - 2);
+    const y0 = Math.max(0, Math.floor(v.oy + d[1] * sy - up) - 2);
+    const x1 = Math.min(v.w, Math.ceil(v.ox + d[2] * v.scale) + 2);
+    const y1 = Math.min(v.h, Math.ceil(v.oy + d[3] * sy) + 2);
+    return x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null;
   }
 
   dispose(): void {

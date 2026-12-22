@@ -1,4 +1,5 @@
 import { compile, type Sources, texture, uniforms } from './gl';
+import { Relief } from '@demodogs/sim';
 import { LAND_TILE, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 import { worldBox } from '../turn';
 import type { StackView } from './voxel-batch';
@@ -162,32 +163,73 @@ export class SunShadow {
     const y1 = Math.ceil((this.box[1]! + this.box[3]!) / T);
     const most = (x1 - x0) * (y1 - y0) * 4;
     if (this.tiles.length < most) this.tiles = new Float32Array(most);
-    // (a ray that ends in a tile comes from as far off as the highest ground throws)
-    const rx = (relief.top * this.shear[0]!) / T;
-    const ry = (relief.top * this.shear[1]!) / T;
-    const span = this.span;
+    // (what is found of a tile holds as long as the sun and the ground stay as they are)
+    const K = this.known;
+    const [sx, sy] = this.shear as unknown as [number, number];
+    if (K.of !== relief || K.version !== relief.version || K.sx !== sx || K.sy !== sy) {
+      K.of = relief;
+      K.version = relief.version;
+      K.sx = sx;
+      K.sy = sy;
+      K.at.clear();
+    }
     let n = 0;
     for (let y = y0; y < y1; y++)
       for (let x = x0; x < x1; x++) {
-        relief.span(
-          x - Math.max(0, rx),
-          y - Math.max(0, ry),
-          x + 1 - Math.min(0, rx),
-          y + 1 - Math.min(0, ry),
-          span,
-        );
-        if (span[1] <= 0) continue;
+        const key = (y + 4096) * 16384 + x + 4096;
+        let t = K.at.get(key);
+        if (t === undefined) K.at.set(key, (t = this.landTile(relief, x, y)));
+        if (!t) continue;
         this.tiles[n * 4] = x * T;
         this.tiles[n * 4 + 1] = y * T;
-        this.tiles[n * 4 + 2] = span[0];
-        this.tiles[n * 4 + 3] = span[1];
+        this.tiles[n * 4 + 2] = t[0];
+        this.tiles[n * 4 + 3] = t[1];
         n++;
       }
     return n;
   }
 
+  /**
+   * The heights the sun's rays that end in a tile could meet the ground between; null where the
+   * ground throws no shadow. A ray comes from as far off as the highest ground throws; and what is
+   * found there says how high that can be, so how far off it is worth looking, once more.
+   */
+  private landTile(relief: ReliefLayer, x: number, y: number): readonly [number, number] | null {
+    const kx = this.shear[0]! / LAND_TILE;
+    const ky = this.shear[1]! / LAND_TILE;
+    // Ground that rises more gently than the sun's rays come down never stands in its own light,
+    // and nothing on it is under it: left out. (No single step in it may be higher than what a
+    // shadow is let off by, either: a low sheer edge lies between two points of the grid.)
+    const reach = Math.hypot(this.shear[0]!, this.shear[1]!);
+    const gentle = Math.min(SUN_BIAS * 0.8, (0.6 * Relief.CELL) / Math.max(reach, 0.01));
+    const span = this.span;
+    let lo = 0;
+    let hi = relief.top;
+    for (let k = 0; k < 3; k++) {
+      relief.span(
+        x - Math.max(lo * kx, hi * kx),
+        y - Math.max(lo * ky, hi * ky),
+        x + 1 - Math.min(lo * kx, hi * kx),
+        y + 1 - Math.min(lo * ky, hi * ky),
+        span,
+      );
+      if (span[1] <= 0 || span[2] <= gentle) return null;
+      if (span[0] <= lo && span[1] >= hi) break;
+      lo = Math.max(lo, span[0]);
+      hi = Math.max(lo, Math.min(hi, span[1]));
+    }
+    return [lo, hi];
+  }
+
+  private readonly known = {
+    of: null as ReliefLayer | null,
+    version: 0,
+    sx: 0,
+    sy: 0,
+    at: new Map<number, readonly [number, number] | null>(),
+  };
   private tiles = new Float32Array(0);
-  private readonly span: [number, number] = [0, 0];
+  private readonly span: [number, number, number] = [0, 0, 0];
   private land: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> } | null =
     null;
 

@@ -802,8 +802,24 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     // ground fog: the air it lies in moves on, stirred by what drives and bursts in it
     const foggy = this.groundFog && sky.lit ? (warm ? Math.max(A.now.fog, 0.5) : A.now.fog) : 0;
     const drift: [number, number] = [7 + w.wind[0] * 0.5, 2.5 + w.wind[1] * 0.5];
-    if (foggy > 0.01) this.stir(w, fx, drift, W, H);
-    else this.fogT = w.time;
+    if (foggy > 0.01) {
+      this.stir(w, fx, drift, W, H);
+      (this.fog ??= new FogPass(gl)).gather(
+        view,
+        this.lights,
+        this.relief!,
+        [w.w, w.h],
+        this.fluid!.pushed,
+        {
+          amount: foggy,
+          time: w.time,
+          wind: drift,
+          light: A.ground,
+          dark: A.now.dark,
+          sheets: fx.quality > 0.6 ? 3 : fx.quality > 0.35 ? 2 : 1,
+        },
+      );
+    } else this.fogT = w.time;
 
     // shockwaves bend the picture: while one is on screen the frame goes through the lens pass
     const lenses = this.gatherLenses(fx);
@@ -871,22 +887,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     lens.bind();
     this.stacks.shade(this.lights, sky);
     // the fog lies over the ground and the feet of everything on it; fire and smoke are over it
-    if (foggy > 0.01)
-      (this.fog ??= new FogPass(gl)).draw(
-        view,
-        this.lights,
-        this.relief!,
-        [w.w, w.h],
-        this.fluid!.pushed,
-        {
-          amount: foggy,
-          time: w.time,
-          wind: drift,
-          light: A.ground,
-          dark: A.now.dark,
-          sheets: fx.quality > 0.6 ? 3 : fx.quality > 0.35 ? 2 : 1,
-        },
-      );
+    if (foggy > 0.01) this.fog!.draw(view, this.relief!, [w.w, w.h]);
 
     // particles: mudders' single cells, on the screen's fine grid (about 2 device px a cell).
     // Smoke first, fire over it, then the additive cells (sparks, embers, the hot core of a flame).

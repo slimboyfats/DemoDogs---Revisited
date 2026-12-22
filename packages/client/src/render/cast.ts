@@ -71,6 +71,29 @@ export class ShadowMap {
     }
   }
 
+  /**
+   * The box, within the one given, that the deeper shade of standing decks can fall in (art px);
+   * none where no deck is near.
+   */
+  decksIn(x0: number, y0: number, x1: number, y1: number): [number, number, number, number] | null {
+    let box: [number, number, number, number] | null = null;
+    for (const s of this.casters) {
+      if ((s.lift ?? 0) <= 0 || s.def.crown || s.down) continue;
+      const r = this.reach(s);
+      const a = [Math.max(x0, r[0]), Math.max(y0, r[1]), Math.min(x1, r[2]), Math.min(y1, r[3])];
+      if (a[0]! >= a[2]! || a[1]! >= a[3]!) continue;
+      if (!box) box = a as [number, number, number, number];
+      else
+        box = [
+          Math.min(box[0], a[0]!),
+          Math.min(box[1], a[1]!),
+          Math.max(box[2], a[2]!),
+          Math.max(box[3], a[3]!),
+        ];
+    }
+    return box;
+  }
+
   /** The box a piece's shadow can fall in, whole art px. */
   private reach(s: StaticProp): [number, number, number, number] {
     const st = this.stripOf(s);

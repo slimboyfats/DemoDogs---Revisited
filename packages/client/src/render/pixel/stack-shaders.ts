@@ -642,21 +642,23 @@ void main() {
   float h2 = hash(floor(cell / 2.0) + 71.0);
   float h3 = hash(floor(cell / 5.0) + 13.0);
   float k = 1.0 + (floor(h1 * 3.0) - 1.0) * 0.022 + (floor(h2 * 3.0) - 1.0) * 0.02 + (floor(h3 * 3.0) - 1.0) * 0.018;
-  // grass: blades, a few cells tall, each its own shade, a light tip on some
-  float row = cell.y + floor(hash(vec2(cell.x, 9.0)) * 3.0);
-  float blade = hash(vec2(cell.x, floor(row / 3.0)));
-  float tip = step(0.82, blade) * step(mod(row, 3.0), 0.5);
-  float g = blade < 0.3 ? 0.84 : blade < 0.7 ? 1.0 : 1.08;
-  g = mix(g, 1.2, tip);
-  // tarmac: aggregate, single cells lighter or darker, and a rare pale chip
   float a1 = hash(cell + 401.0);
-  float t = a1 < 0.07 ? 0.8 : a1 < 0.13 ? 1.16 : a1 > 0.995 ? 1.45 : 1.0;
-  // dirt: pebbles, two cells across, light on top and dark below; and grit
-  vec2 pc = floor(cell / 2.0);
-  float pb = hash(pc + 907.0);
-  float pebble = pb > 0.965 ? (mod(cell.y, 2.0) < 1.0 ? 1.22 : 0.82) : 1.0;
-  float grit = a1 < 0.08 ? 0.86 : a1 > 0.94 ? 1.1 : 1.0;
-  float m = grass * g + tar * t + dirt * pebble * grit;
+  float tip = 0.0;
+  float m = 1.0;
+  if (grass > 0.5) {
+    // grass: blades, a few cells tall, each its own shade, a light tip on some
+    float row = cell.y + floor(hash(vec2(cell.x, 9.0)) * 3.0);
+    float blade = hash(vec2(cell.x, floor(row / 3.0)));
+    tip = step(0.82, blade) * step(mod(row, 3.0), 0.5);
+    m = mix(blade < 0.3 ? 0.84 : blade < 0.7 ? 1.0 : 1.08, 1.2, tip);
+  } else if (tar > 0.5) {
+    // tarmac: aggregate, single cells lighter or darker, and a rare pale chip
+    m = a1 < 0.07 ? 0.8 : a1 < 0.13 ? 1.16 : a1 > 0.995 ? 1.45 : 1.0;
+  } else {
+    // dirt: pebbles, two cells across, light on top and dark below; and grit
+    float pebble = hash(floor(cell / 2.0) + 907.0) > 0.965 ? (mod(cell.y, 2.0) < 1.0 ? 1.22 : 0.82) : 1.0;
+    m = pebble * (a1 < 0.08 ? 0.86 : a1 > 0.94 ? 1.1 : 1.0);
+  }
 #ifdef PAINT
   // (water has no grain: what moves on it is its own)
   if (g_water > 0.5) {
