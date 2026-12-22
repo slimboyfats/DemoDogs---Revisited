@@ -23,6 +23,7 @@
     "ground2": "#64625c",
     "dirt": "#47453f",
     "outside": "#14232a",
+    "light": "harbour",
     "terrain": "paved"
   },
   "scenery": [

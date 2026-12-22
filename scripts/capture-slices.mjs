@@ -50,6 +50,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 /** The test range with time stopped, the panel hidden and the ground round the car cleared. */
 const range = async (query = '') => {
   await page.goto(`${base}?dev&car=mutt&bloom=0${query}`);
+  await page.waitForFunction(() => window.__dd?.session?.ground, null, { timeout: 180000 });
   await page.waitForTimeout(3000);
   await page.evaluate(() => {
     const dd = window.__dd;

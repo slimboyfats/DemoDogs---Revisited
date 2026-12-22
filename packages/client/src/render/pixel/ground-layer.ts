@@ -6,15 +6,28 @@ import { PAINT_UNIFORMS, paintGlsl } from './ground-paint-glsl';
 import type { ReliefLayer } from './relief-layer';
 import { marchedOn } from './march-map';
 import type { LightBlock } from './light-block';
+import type { SunShadow } from './sun-shadow';
 import type { TracedLight } from './traced-light';
 import type { Lights } from './lighting';
-import { depthRange, type StackView } from './stack-batch';
-import { bindTurn, turned } from '../turn';
+import { depthRange, type StackView } from './voxel-batch';
+import { bindTurn, TURN } from '../turn';
 
 /** The sources of the program a ground is painted with (raised: through a picture-to-ground map). */
 export function groundSources(ground: Ground, raised: boolean): Sources {
   const P = ground.paint;
   return [GROUND_VS, groundFs(raised, P ? paintGlsl(P) : '')];
+}
+
+/** The sky's light as the ground takes it (see `VoxelSky`). */
+export interface GroundSky {
+  /** All of it on flat open ground, and the part of that which is not the sun's. */
+  ground: Float32Array;
+  amb?: Float32Array;
+  snow: number;
+  wet: number;
+  /** The sun's shadow map, and how strong its shadows are (left out: none). */
+  cast?: SunShadow | undefined;
+  shade?: number;
 }
 
 /**
@@ -175,6 +188,15 @@ export class GroundLayer {
       'u_rgrid',
       'u_rface',
       'u_march',
+      'u_gsun',
+      'u_shk',
+      'u_grain',
+      'u_wind',
+      'u_rich',
+      'u_sh',
+      'u_shbox',
+      'u_shear',
+      'u_cloud',
     ]);
     this.vao = gl.createVertexArray();
   }
@@ -230,12 +252,16 @@ export class GroundLayer {
   draw(
     v: StackView,
     lights: Lights,
-    sky?: { ground: Float32Array; snow: number; wet: number },
+    sky?: GroundSky,
     block?: LightBlock | null,
     bounce?: readonly [number, number, number],
     /** The frame's traced light (needs `block`), and whether to show the field itself. */
     traced?: TracedLight | null,
     show = false,
+    /** The frame's raised ground has been walked down to (march-map.ts). */
+    walked = false,
+    /** False on a phone that is falling behind: no standing grass or kerbs. */
+    rich = true,
   ): void {
     const gl = this.gl;
     const u = this.u;
@@ -245,7 +271,10 @@ export class GroundLayer {
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_scale, v.scale);
     gl.uniform1f(u.u_ys, v.ys);
-    gl.uniform1f(u.u_fine, fineGrid(v.scale));
+    gl.uniform1f(u.u_fine, v.scale);
+    gl.uniform1f(u.u_grain, fineGrid(v.scale));
+    gl.uniform1f(u.u_wind, this.waterTime);
+    gl.uniform1f(u.u_rich, rich ? 1 : 0);
     gl.uniform1i(u.u_lcount, lights.count);
     gl.uniform4fv(u.u_lpos, lights.pos);
     gl.uniform3fv(u.u_lcol, lights.col);
@@ -255,6 +284,20 @@ export class GroundLayer {
     gl.uniform1fv(u.u_lgz, lights.gz);
     if (sky) gl.uniform3fv(u.u_amb, sky.ground);
     else gl.uniform3f(u.u_amb, 1, 1, 1);
+    const G = sky?.ground;
+    const A = sky?.amb;
+    if (G && A) gl.uniform3f(u.u_gsun, G[0]! - A[0]!, G[1]! - A[1]!, G[2]! - A[2]!);
+    else gl.uniform3f(u.u_gsun, 0, 0, 0);
+    // the sun's map (a sampler must have a texture behind it either way)
+    const shade = sky?.cast ? (sky.shade ?? 0) : 0;
+    gl.uniform1f(u.u_shk, shade);
+    if (sky?.cast && shade > 0) sky.cast.bind(2, u.u_sh, u.u_shbox, u.u_shear, u.u_cloud);
+    else {
+      gl.uniform4f(u.u_cloud, 0, 0, 0, 0);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.uniform1i(u.u_sh, 2);
+    }
     gl.uniform1f(u.u_snow, sky?.snow ?? 0);
     gl.uniform1f(u.u_wet, sky?.wet ?? 0);
     gl.uniform2f(u.u_size, this.ground.cv.width, this.ground.cv.height);
@@ -282,6 +325,8 @@ export class GroundLayer {
     }
     const P = this.ground.paint;
     if (P) {
+      const up = v.zk / v.scale / v.ys;
+      gl.uniform2f(u.u_up, up * TURN.s, up * TURN.c);
       const names = ['u_pf', 'u_pn', 'u_ps', 'u_pw', 'u_wn', 'u_ws'] as const;
       if (P.ways) gl.uniform1f(u.u_wayN, P.ways.n);
       for (let k = 0; k < this.paintTex.length; k++) {
@@ -301,6 +346,7 @@ export class GroundLayer {
         gl.uniform2f(u.u_pwSize, L.wild.gw, L.wild.gh);
         gl.uniform4f(u.u_line, L.n, L.step, L.apron[0], L.apron[1]);
         gl.uniform2f(u.u_wild, L.wildFrom, L.wildTo);
+        gl.uniform3fv(u.u_slots, L.slots);
       }
       if (P.oval) gl.uniform4f(u.u_oval, P.oval.cx, P.oval.cy, P.oval.rx, P.oval.ry);
       const M = this.ground.water;
@@ -328,12 +374,12 @@ export class GroundLayer {
       const [lo, hi] = depthRange(v);
       gl.uniform4f(u.u_depth, dir0, v.ys, lo, 1 / (hi - lo));
       gl.uniform1f(u.u_hk, v.ys / dir0);
-      // (a turned view finds its raised ground by walking down to it: the heights are read)
+      // (raised ground is found by walking down to it, done already for the whole picture: march-map.ts)
       const R = this.relief!;
       R.bind(3, u.u_relief, u.u_rgrid, u.u_rface);
       const rise = dir0 / v.ys;
-      gl.uniform2f(u.u_march, turned() ? R.top * rise : 0, rise);
-      marchedOn(this.prog, 15);
+      gl.uniform2f(u.u_march, walked ? R.top * rise : 0, rise);
+      if (walked) marchedOn(this.prog, 15);
     }
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);

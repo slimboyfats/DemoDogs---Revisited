@@ -50,6 +50,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
  */
 const stage = async (venue, pick, dx, dy) => {
   await page.goto(`${base}?dev&car=mutt&venue=${venue}`);
+  await page.waitForFunction(() => window.__dd?.session?.ground, null, { timeout: 180000 });
   await page.waitForTimeout(3500);
   await page.evaluate(
     ([pick, dx, dy]) => {

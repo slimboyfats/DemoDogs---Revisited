@@ -191,7 +191,7 @@ addEventListener('keydown', (e) => {
 const canvas = $<HTMLCanvasElement>('game');
 const overlay = $<HTMLCanvasElement>('overlay');
 const octx = overlay.getContext('2d')!;
-// mudders' pixel engine with the sprite-stack addon; ?renderer=canvas (or no WebGL2) uses the 2D canvas
+// the voxel engine; ?renderer=canvas (or no WebGL2) uses the 2D canvas
 const useCanvas = params.get('renderer') === 'canvas' || !PixelScene.supported();
 // (the canvas renderer never turns its view)
 if (useCanvas) allowTurn(false);
@@ -459,15 +459,15 @@ const dev = new DevPanel($('devPanel'), $('devTap'), content, {
   stats: () => {
     if (!(scene instanceof PixelScene)) return 'canvas';
     const o = scene.meterOn ? scene.overdraw : null;
-    return `slices ${scene.instances}${o ? `\nfragments/px  ${overdrawLine(o)}` : ''}`;
+    return `blocks ${scene.instances}${o ? `\nper px  ${overdrawLine(o)}` : ''}`;
   },
   heat: () => {
     if (!(scene instanceof PixelScene)) return 'NO GL';
-    // off -> written -> solid -> covered -> particles -> numbers only -> off
-    const order: (Channel | null)[] = ['written', 'solid', 'covered', 'particles', null];
+    // off -> steps -> walks -> hits -> particles -> numbers only -> off
+    const order: (Channel | null)[] = ['steps', 'walks', 'hits', 'particles', null];
     if (!scene.meterOn) {
-      scene.setHeat('written');
-      return 'HEAT WRITTEN';
+      scene.setHeat('steps');
+      return 'HEAT STEPS';
     }
     const i = order.indexOf(scene.heatShown);
     if (scene.heatShown === null) {
@@ -1967,12 +1967,10 @@ function perfContext(): PerfContext {
   };
 }
 
-/** Fragments per pixel for the perf log: covered, solid, written, front-to-back, the floor, shelled written, particles. */
+/** The overdraw meter for the perf log, per pixel: walks, steps, hits, the share seen, particles. */
 function overdrawShort(o: OverdrawStats): string {
   const a = o.avg;
-  return [a.covered, a.solid, a.written, a.front, o.visible, a.shellWritten, a.particles]
-    .map((v) => v.toFixed(2))
-    .join(' ');
+  return [a.walks, a.steps, a.hits, o.visible, a.particles].map((v) => v.toFixed(2)).join(' ');
 }
 
 function startPerf(): void {
@@ -2222,7 +2220,6 @@ function boot(): void {
     b.onclick = () => (perf ? stopPerf() : startPerf());
   if (params.has('perf')) startPerf();
   if (params.has('overdraw') && scene instanceof PixelScene) scene.setMeter(true);
-  if (params.get('order') === 'queued' && scene instanceof PixelScene) scene.frontToBack = false;
   if (scene instanceof PixelScene) {
     // the sky and its switches: ?sky=night, ?light=flat, ?bloom=0, ?outline=on|off, ?reflect=0, ?fog=0
     if (params.get('light') === 'flat') scene.setFlat(true);
@@ -2618,7 +2615,7 @@ function boot(): void {
       },
       /**
        * The overdraw meter for scripts: `measure()` draws the current frame again with the counts
-       * and returns them (fragments per pixel); `heat(channel | null)` shows a heat map.
+       * and returns them (averages per pixel); `heat(channel | null)` shows a heat map.
        */
       overdraw: {
         measure(): OverdrawStats | null {
@@ -2641,10 +2638,6 @@ function boot(): void {
           const out = new Uint8Array(W * H * 4);
           scene.gl.readPixels(0, 0, W, H, scene.gl.RGBA, scene.gl.UNSIGNED_BYTE, out);
           return out;
-        },
-        /** Draw slices nearest first (true, the default) or as queued (false). */
-        order(front: boolean): void {
-          if (scene instanceof PixelScene) scene.frontToBack = front;
         },
       },
     },

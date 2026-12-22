@@ -1,6 +1,6 @@
 # DemoDogs
 
-A top-down combat racer for phones, drawn entirely with **animated sprite stacks**. Ram rivals until they fall to
+A top-down combat racer for phones, built entirely out of **real pixels**: solid blocks of them, that move and break. Ram rivals until they fall to
 bits, flatten wandering scrap bots for boost, grab crates for rockets and mines, and either win the race or be the
 last car running in the derby bowl.
 
@@ -52,10 +52,11 @@ fragile), **Bruiser** (van, heavy and tough) and **Pug** (buggy, quick and nimbl
   online race), the camera moves on: tap anywhere or press Tab for the next car, **ZOOM** or Z to pull back, as far
   as the whole arena in a derby. Offline, **SKIP** or Enter goes straight to the results.
 
-## How the sprite stacks are animated
+## How things are built and move
 
-Every car, bot, tree and prop is a stack of flat pixel slices drawn bottom to top
-(`packages/client/src/render/stack.ts`). They are made to move in several ways:
+Every car, bot, tree and prop is a solid block of pixels, kept as slices, and the voxel engine
+(`packages/client/src/render/pixel/voxel-batch.ts`) looks through it a ray a pixel. They are made to move in
+several ways:
 
 - **Cars** are several stacks: a body, four wheels, two bumpers and a roof piece. Front wheels turn with the
   steering and the tyre tread cycles as the car rolls. Each body slice is offset a little more than the one below,
@@ -78,7 +79,7 @@ A pnpm workspace with four packages, structured like mudders:
 | `packages/shared`  | Types every package uses: zod manifest schemas, controls, sim events, look types, constants                                               |
 | `packages/sim`     | The deterministic simulation: driving, collisions, damage, bots, weapons, race and derby rules. No DOM, no `Math.random`                  |
 | `packages/content` | The `core` pack: one folder per car, venue, mode, weapon, pickup, prop, bot and AI, each with a manifest, a look or behaviour, and a test |
-| `packages/client`  | Vite app: the sprite-stack renderer, effects, HUD, menus, touch input and synth audio                                                     |
+| `packages/client`  | Vite app: the voxel renderer, effects , HUD, menus, touch input and synth audio                                                           |
 
 The sim never draws or plays anything; it emits events (`hit`, `wreck`, `explode`, `smash` ...) that the client
 turns into dents, debris, sparks and sound. See `docs/ARCHITECTURE.md` and, to add a car, track or prop,

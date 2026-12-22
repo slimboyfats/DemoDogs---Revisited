@@ -59,7 +59,8 @@
     "ground": "#4f7a37",
     "ground2": "#5c8a3f",
     "dirt": "#8a6d45",
-    "outside": "#2d3a24"
+    "outside": "#2d3a24",
+    "light": "morning"
   },
   "relief": {
     "hills": 18,

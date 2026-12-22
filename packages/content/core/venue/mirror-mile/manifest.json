@@ -50,6 +50,7 @@
     "ground2": "#ada89e",
     "dirt": "#8a857c",
     "outside": "#2a2d33",
+    "light": "noon",
     "terrain": "paved"
   },
   "scenery": [

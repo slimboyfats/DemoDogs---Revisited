@@ -242,10 +242,15 @@ export class Garage {
     pieces.push([A.bumper, cs * a, sn * a, 1.4], [A.bumper, -cs * a, -sn * a, 1.4]);
     pieces.push([A.top, cs * car.top.x, sn * car.top.x, 0.6 + car.top.z]);
 
-    /** Queue a slice and its shadow: the same slice flat on the floor, thrown off by the sun. */
+    /**
+     * Queue slices i0 up to i1 of a strip, the lowest of them z over the stand: one solid block in
+     * the showroom; on the canvas slice by slice, and the shadow of each: the same slice flat on
+     * the floor, thrown off by the sun.
+     */
     const put = (
       st: Strip,
-      i: number,
+      i0: number,
+      i1: number,
       x: number,
       y: number,
       z: number,
@@ -253,16 +258,22 @@ export class Garage {
       al = 1,
       sal = al,
     ) => {
-      R.slice(st, i, x, y, z, rot, 1, al);
-      // (a block's shadow needs no more than one slice in each art px of it)
-      if (sal > 0.02 && (sal >= 1 || i % st.res === 0))
-        S.slice(st, i, x + z * SUN[0], y + z * SUN[1], 0, rot, 0.01, sal);
+      if (R instanceof Showroom) {
+        R.box(st, i0, i1, x, y, z, rot, al);
+        return;
+      }
+      for (let i = i0; i < i1; i++) {
+        const zi = z + (i - i0) / st.res;
+        R.slice(st, i, x, y, zi, rot, 1, al);
+        // (a block's shadow needs no more than one slice in each art px of it)
+        if (sal > 0.02 && (sal >= 1 || i % st.res === 0))
+          S.slice(st, i, x + zi * SUN[0], y + zi * SUN[1], 0, rot, 0.01, sal);
+      }
     };
 
     if (b >= 1 && !leaving) {
       // all together: each piece whole
-      for (const [st, x, y, z] of pieces)
-        for (let i = 0; i < st.n; i++) put(st, i, x, y, z + i / st.res, h);
+      for (const [st, x, y, z] of pieces) put(st, 0, st.n, x, y, z, h);
     } else {
       const key = car.id + car.paint;
       if (this.cutFor !== key) {
@@ -297,7 +308,7 @@ export class Garage {
         // (its shadow comes with it as it nears the floor: one high up and far out has none, or
         // the stand shows shadows of blocks that are not yet to be seen)
         const sal = al * p;
-        for (let i = q.i0; i < q.i1; i++) put(st, i, x, y, z + (i - q.i0) / st.res, rot, al, sal);
+        put(st, q.i0, q.i1, x, y, z, rot, al, sal);
         // one that has just snapped on gives a spark, and none fly off a car coming apart
         if (!leaving && p >= 1 && q.from + FLIGHT > was && q.from + FLIGHT <= b && roll() < 0.35)
           this.snap(R.sx(hx), R.sy(hy, z + 1));
@@ -305,23 +316,25 @@ export class Garage {
       R.crop(null);
       S.crop(null);
     }
-    // the shadow: the flat slices in one colour, soft at the edge, under the car
-    const g = this.sctx;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1;
-    g.clearRect(0, 0, sh.width, sh.height);
-    S.flush();
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = '#0a1440';
-    g.fillRect(0, 0, sh.width, sh.height);
-    g.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 0.3;
-    ctx.filter = `blur(${Math.max(1, s * 0.35).toFixed(1)}px)`;
-    ctx.drawImage(sh, 0, 0);
-    ctx.filter = 'none';
-    ctx.globalAlpha = 1;
     if (R instanceof Showroom) R.flush(ctx, cv.width, cv.height);
-    else R.flush();
+    else {
+      // the shadow: the flat slices in one colour, soft at the edge, under the car
+      const g = this.sctx;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      g.clearRect(0, 0, sh.width, sh.height);
+      S.flush();
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = '#0a1440';
+      g.fillRect(0, 0, sh.width, sh.height);
+      g.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.3;
+      ctx.filter = `blur(${Math.max(1, s * 0.35).toFixed(1)}px)`;
+      ctx.drawImage(sh, 0, 0);
+      ctx.filter = 'none';
+      ctx.globalAlpha = 1;
+      R.flush();
+    }
     this.sparkle(dt, s);
     if (b < 1 || leaving || this.sparks.length) this.soften(d);
   }

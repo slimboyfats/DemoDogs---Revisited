@@ -1,15 +1,11 @@
 import { compile, type Sources, texture, uniforms } from './gl';
-import { GROUND_VS, SMOOTH_LIGHT } from './stack-shaders';
-import { MARCHED_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
-import { marchedOn } from './march-map';
-import { bindTurn, TURN_GLSL, turned, worldBox } from '../turn';
-import type { StackView } from './stack-batch';
+import { LAND_TILE, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
+import { worldBox } from '../turn';
+import type { StackView } from './voxel-batch';
 import { SUN_BIAS, SUN_GLSL, SUN_TOP } from './sun-glsl';
 
 export { SUN_BIAS, SUN_GLSL, SUN_TOP };
 
-/** How dark a cast shadow is on the ground. */
-const DARK = 0.6;
 /** The tallest thing whose shadow is sure to be whole when it stands at the edge of the view. */
 const REACH = 130;
 
@@ -46,12 +42,20 @@ export class SunShadow {
   private most = 0;
   private prog: WebGLProgram | null = null;
   private u: Record<string, WebGLUniformLocation | null> = {};
-  private readonly vao: WebGLVertexArrayObject;
+  private readonly landVao: WebGLVertexArrayObject;
+  private readonly landBuf: WebGLBuffer;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.tex = texture(gl, gl.NEAREST);
     this.fbo = gl.createFramebuffer();
-    this.vao = gl.createVertexArray();
+    this.landVao = gl.createVertexArray();
+    this.landBuf = gl.createBuffer();
+    gl.bindVertexArray(this.landVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.landBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.bindVertexArray(null);
   }
 
   /**
@@ -120,8 +124,7 @@ export class SunShadow {
   }
 
   /**
-   * The ground's own heights into the map, as a sheet of `STEP` px squares lifted to the ground
-   * and pushed along the sun's rays: a hill, a terrace or a raised road throws its shadow on
+   * The ground's own heights into the map, looked for along the sun's ray of each texel: a hill, a terrace or a raised road throws its shadow on
    * the level beside it and on whatever stands or drives there. Between `begin` and `end`.
    */
   castGround(relief: ReliefLayer): void {
@@ -131,29 +134,60 @@ export class SunShadow {
       const prog = compile(gl, LAND_VS, LAND_FS);
       this.land = {
         prog,
-        u: uniforms(gl, prog, ['u_shbox', 'u_shear', 'u_grid', 'u_relief', 'u_rgrid', 'u_rface']),
+        u: uniforms(gl, prog, ['u_shbox', 'u_shear', 'u_land', 'u_relief', 'u_rgrid', 'u_rface']),
       };
     }
     const { prog, u } = this.land;
-    const [sx, sy] = this.shear as unknown as [number, number];
-    const far = relief.top;
-    // the ground whose shadow can land in the map: the map's patch, and up the rays from it
-    const x0 = Math.floor((this.box[0]! - Math.max(0, sx) * far) / STEP) * STEP;
-    const y0 = Math.floor((this.box[1]! - Math.max(0, sy) * far) / STEP) * STEP;
-    const x1 = this.box[0]! + this.box[2]! + Math.max(0, -sx) * far;
-    const y1 = this.box[1]! + this.box[3]! + Math.max(0, -sy) * far;
-    const nx = Math.ceil((x1 - x0) / STEP);
-    const ny = Math.ceil((y1 - y0) / STEP);
+    // tile by tile, only where a ray could meet raised ground, between the heights it could meet
+    const n = this.landTiles(relief);
+    if (n === 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.landBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.tiles.subarray(0, n * 4), gl.STREAM_DRAW);
     gl.useProgram(prog);
     gl.uniform4fv(u.u_shbox!, this.box);
     gl.uniform3fv(u.u_shear!, this.shear);
-    gl.uniform4f(u.u_grid!, x0, y0, STEP, nx);
+    gl.uniform1f(u.u_land!, this.tw / this.box[2]!);
     relief.bind(2, u.u_relief!, u.u_rgrid!, u.u_rface!);
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, nx * ny * 6);
+    gl.bindVertexArray(this.landVao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     gl.bindVertexArray(null);
   }
 
+  /** Fill `tiles` with the tiles of the map raised ground could be thrown on; how many. */
+  private landTiles(relief: ReliefLayer): number {
+    const T = LAND_TILE;
+    const x0 = Math.floor(this.box[0]! / T);
+    const y0 = Math.floor(this.box[1]! / T);
+    const x1 = Math.ceil((this.box[0]! + this.box[2]!) / T);
+    const y1 = Math.ceil((this.box[1]! + this.box[3]!) / T);
+    const most = (x1 - x0) * (y1 - y0) * 4;
+    if (this.tiles.length < most) this.tiles = new Float32Array(most);
+    // (a ray that ends in a tile comes from as far off as the highest ground throws)
+    const rx = (relief.top * this.shear[0]!) / T;
+    const ry = (relief.top * this.shear[1]!) / T;
+    const span = this.span;
+    let n = 0;
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) {
+        relief.span(
+          x - Math.max(0, rx),
+          y - Math.max(0, ry),
+          x + 1 - Math.min(0, rx),
+          y + 1 - Math.min(0, ry),
+          span,
+        );
+        if (span[1] <= 0) continue;
+        this.tiles[n * 4] = x * T;
+        this.tiles[n * 4 + 1] = y * T;
+        this.tiles[n * 4 + 2] = span[0];
+        this.tiles[n * 4 + 3] = span[1];
+        n++;
+      }
+    return n;
+  }
+
+  private tiles = new Float32Array(0);
+  private readonly span: [number, number] = [0, 0];
   private land: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> } | null =
     null;
 
@@ -182,169 +216,66 @@ export class SunShadow {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  /**
-   * The shadows on the ground, over the ground already drawn: blending must be on
-   * (premultiplied). `fine` is the ground's grid (cells to the art px), `size` the world's.
-   */
-  drawGround(
-    v: StackView,
-    relief: ReliefLayer,
-    size: readonly [number, number],
-    fine: number,
-    strength: number,
-  ): void {
-    const gl = this.gl;
-    if (!this.prog) {
-      this.prog = compile(gl, GROUND_VS, sunGroundFs(!!relief.map));
-      this.u = uniforms(gl, this.prog, [
-        'u_view',
-        'u_origin',
-        'u_scale',
-        'u_ys',
-        'u_size',
-        'u_fine',
-        'u_alpha',
-        'u_map',
-        'u_sh',
-        'u_shbox',
-        'u_shear',
-        'u_relief',
-        'u_rgrid',
-        'u_rface',
-        'u_cloud',
-        'u_march',
-      ]);
-      this.reliefMap = !!relief.map;
-    } else if (this.reliefMap !== !!relief.map) {
-      this.prog = null;
-      this.drawGround(v, relief, size, fine, strength);
-      return;
-    }
-    const u = this.u;
-    gl.useProgram(this.prog);
-    bindTurn(gl, this.prog);
-    const rise = v.zk / v.scale / v.ys;
-    gl.uniform2f(u.u_march!, turned() ? relief.top * rise : 0, rise);
-    marchedOn(this.prog!, 5);
-    gl.uniform2f(u.u_view!, v.w, v.h);
-    gl.uniform2f(u.u_origin!, v.ox, v.oy);
-    gl.uniform1f(u.u_scale!, v.scale);
-    gl.uniform1f(u.u_ys!, v.ys);
-    gl.uniform2f(u.u_size!, size[0], size[1]);
-    gl.uniform1f(u.u_fine!, fine);
-    gl.uniform1f(u.u_alpha!, DARK * strength);
-    if (relief.map) {
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, relief.map);
-      gl.uniform1i(u.u_map!, 1);
-    }
-    relief.bind(2, u.u_relief!, u.u_rgrid!, u.u_rface!);
-    this.bind(3, u.u_sh!, u.u_shbox!, u.u_shear!, u.u_cloud);
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    gl.bindVertexArray(null);
-  }
-
-  private reliefMap = false;
-
   dispose(): void {
     const gl = this.gl;
     gl.deleteTexture(this.tex);
     gl.deleteFramebuffer(this.fbo);
-    gl.deleteVertexArray(this.vao);
+    gl.deleteVertexArray(this.landVao);
+    gl.deleteBuffer(this.landBuf);
   }
 }
 
-/** The side of a square of the sheet the ground is drawn into the map as (art px). */
-const STEP = 4;
+/** The most steps a ray is walked down in, and how far down one step goes (art px). */
+const LAND_STEPS = 16;
 
 const LAND_VS = `#version 300 es
+layout(location = 0) in vec4 a_tile; // its corner on the ground, the lowest and highest there is under it
 uniform vec4 u_shbox;
-uniform vec3 u_shear;
-uniform vec4 u_grid;   // the sheet: x, y, the side of a square, squares to the row
-${RELIEF_GLSL}
+flat out vec2 v_span;
 void main() {
-  int id = gl_VertexID % 6;
-  int q = gl_VertexID / 6;
-  int nx = int(u_grid.w);
-  vec2 corner = vec2(id == 1 || id == 2 || id == 4 ? 1.0 : 0.0, id == 2 || id == 4 || id == 5 ? 1.0 : 0.0);
-  vec2 p = u_grid.xy + (vec2(float(q % nx), float(q / nx)) + corner) * u_grid.z;
-  // The height grid is coarse, and an edge that runs aslant across it is stepped: thrown as it
-  // is, a wall's shadow has teeth. So the edge that is thrown is the ground smoothed over a few
-  // px, and never higher than the ground is (or the foot of a wall would shade itself).
-  float here = groundAt(p);
-  float round = (here * 2.0
-    + groundAt(p + vec2(6.0, 0.0)) + groundAt(p - vec2(6.0, 0.0))
-    + groundAt(p + vec2(0.0, 6.0)) + groundAt(p - vec2(0.0, 6.0))
-    + groundAt(p + vec2(4.5, 4.5)) + groundAt(p - vec2(4.5, 4.5))
-    + groundAt(p + vec2(4.5, -4.5)) + groundAt(p - vec2(4.5, -4.5))) / 10.0;
-  float high = max(0.0, min(here, round));
-  vec2 g = (p + high * u_shear.xy - u_shbox.xy) / u_shbox.zw;
-  gl_Position = vec4(g * 2.0 - 1.0, 1.0 - 2.0 * min(1.0, high / u_shear.z), 1.0);
+  vec2 c = vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4, gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5);
+  v_span = a_tile.zw;
+  gl_Position = vec4((a_tile.xy + c * ${LAND_TILE.toFixed(1)} - u_shbox.xy) / u_shbox.zw * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+/**
+ * How high the ground stands that a sun's ray meets first, for each texel of the map: walked down
+ * from the highest there is near by, as the picture's own rays are (march-map.ts), so the edge of
+ * a raised road is thrown as clean as it is seen. Rolling country is met in a step or two.
+ */
 const LAND_FS = `#version 300 es
 precision highp float;
-void main() {}`;
-
-/**
- * The ground's share of the sun's shadows, on the ground's own fine grid. Four texels of the map
- * round the cell say how much of it is covered; a part covered cell is dithered on the Bayer
- * grid, so a shadow's edge steps in fine cells and is never a blur.
- */
-const sunGroundFs = (relief: boolean): string => `#version 300 es
-${relief ? '#define RELIEF' : ''}
-precision highp float;
-in vec2 v_uv;
-uniform vec2 u_size;
-uniform float u_alpha;
-uniform float u_fine;
-#ifdef RELIEF
-uniform sampler2D u_map;
-#endif
-${RELIEF_GLSL}${TURN_GLSL}${MARCHED_GLSL}
-${SUN_GLSL}
-out vec4 o;
-float bayer(ivec2 p) {
-  int i = (p.y & 3) * 4 + (p.x & 3);
-  int t[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return (float(t[i]) + 0.5) / 16.0;
-}
+flat in vec2 v_span;
+uniform vec4 u_shbox;
+uniform vec3 u_shear;
+uniform float u_land;  // texels of the map to the art px
+${RELIEF_GLSL}
 void main() {
-  vec2 cell = floor(v_uv * u_size * u_fine);
-  vec2 at = (cell + 0.5) / u_fine;
-  if (isTurned()) {
-    at.y += marchShift(at);
-    at = toWorld(at);
-  } else {
-#ifdef RELIEF
-  // a shadow lies on the ground, so it is found where the ground under this cell is
-  at.y += floor(texelFetch(u_map, ivec2(clamp(floor(at), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
-#endif
+  vec2 g = u_shbox.xy + gl_FragCoord.xy / u_land;
+  if (v_span.y - v_span.x < 5.0) {
+    // rolling country: the height where the ray comes down is all but the height it meets
+    float h = groundAt(g - 0.5 * (v_span.x + v_span.y) * u_shear.xy);
+    gl_FragDepth = 1.0 - min(1.0, groundAt(g - h * u_shear.xy) / u_shear.z);
+    return;
   }
-  float g = groundAt(at);
-  vec2 ts = vec2(textureSize(u_sh, 0));
-  vec2 p = (at + g * u_shear.xy - u_shbox.xy) / u_shbox.zw * ts - 0.5;
-  vec2 i = floor(p);
-  vec2 f = p - i;
-  if (i.x < 0.0 || i.y < 0.0 || i.x > ts.x - 2.0 || i.y > ts.y - 2.0) discard;
-  float lim = g + ${SUN_BIAS.toFixed(1)};
-  ivec2 t = ivec2(i);
-  float a = step(lim, (1.0 - texelFetch(u_sh, t, 0).r) * u_shear.z);
-  float b = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(1, 0), 0).r) * u_shear.z);
-  float c = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(0, 1), 0).r) * u_shear.z);
-  float d = step(lim, (1.0 - texelFetch(u_sh, t + ivec2(1, 1), 0).r) * u_shear.z);
-  float cov = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-  // a passing cloud's shade, soft, over the cast shadows
-  cov = max(cov, cloudShade(vec3(at, g)));
-  if (cov < 0.04${SMOOTH_LIGHT ? '' : ' || cov < bayer(ivec2(cell))'}) discard;
-  // shade is the sky's light without the sun's: a little blue
-  o = vec4(vec3(0.0, 0.01, 0.05) * u_alpha, u_alpha)${SMOOTH_LIGHT ? ' * cov' : ''};
+  float miss = v_span.y;
+  float hit = v_span.x;
+  float n = clamp(ceil((v_span.y - v_span.x) * 0.34), 1.0, ${LAND_STEPS.toFixed(1)});
+  for (float i = 1.0; i < n; i++) {
+    float h = mix(v_span.y, v_span.x, i / n);
+    if (groundAt(g - h * u_shear.xy) >= h) {
+      hit = h;
+      break;
+    }
+    miss = h;
+  }
+  for (int k = 0; k < 4; k++) {
+    float m = 0.5 * (hit + miss);
+    if (groundAt(g - m * u_shear.xy) >= m) hit = m;
+    else miss = m;
+  }
+  gl_FragDepth = 1.0 - min(1.0, hit / u_shear.z);
 }`;
 
 /** Every program this file draws with, to start building before any is needed (`prelink`). */
-export const SUN_PROGRAMS: readonly Sources[] = [
-  [LAND_VS, LAND_FS],
-  [GROUND_VS, sunGroundFs(false)],
-  [GROUND_VS, sunGroundFs(true)],
-];
+export const SUN_PROGRAMS: readonly Sources[] = [[LAND_VS, LAND_FS]];

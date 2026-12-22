@@ -50,6 +50,8 @@ export interface GroundPaint {
     wildFrom: number;
     wildTo: number;
     apron: [number, number];
+    /** The start's grid boxes: how many, how far behind the line the first are, and between rows (px). */
+    slots: [number, number, number];
     lanes: boolean;
     gully: boolean;
   } | null;
@@ -63,6 +65,39 @@ export const WILD_Q = 8;
 export const NONE = 0xffff;
 /** A sample's bend when no road lies on the ground there (the road is up on a deck). */
 export const OFF = 99;
+
+/** How far the road turns about sample `i`, over the seven samples either side (radians). */
+export function turnAt(a: ArrayLike<number>, n: number, i: number): number {
+  const d = a[(i + 7) % n]! - a[(i - 7 + n) % n]!;
+  return Math.atan2(Math.sin(d), Math.cos(d));
+}
+
+/** How far along the road a bend's arrows reach either way from their middle (px). */
+export const ARROW = 11;
+
+/**
+ * Where the arrows before the sharp bends lie: the sample they stand at and the side they point
+ * to (1: right of the way the road runs). Only on the way into a bend, never on raised road.
+ */
+export function bendArrows(
+  T: { readonly n: number; readonly a: ArrayLike<number> },
+  up: (i: number) => boolean,
+): { i: number; side: number }[] {
+  const turn = (i: number): number => turnAt(T.a, T.n, i);
+  const out: { i: number; side: number }[] = [];
+  let last = -999;
+  for (let i = 30; i < T.n - 30; i++) {
+    const k = turn(i);
+    if (Math.abs(k) < 0.42 || i - last < 60) continue;
+    // only the way into the bend, not the middle of it
+    if (Math.abs(turn(i - 12)) > 0.3) continue;
+    last = i;
+    const j = i - 10;
+    if (up(j) || up(j - 12)) continue;
+    out.push({ i: j, side: k > 0 ? 1 : -1 });
+  }
+  return out;
+}
 
 /** For every block of `q` px: the nearest of the line's samples that `use` allows, within `reach`. */
 export function nearest(
@@ -172,6 +207,15 @@ export function bakePaint(w: World, F: Fields, bright = false): GroundPaint {
         }
       samples[T.n * 8 + i * 4] = L ? L.rise[i]! : 1;
     }
+    // the arrows before the bends: which way they point, and how far along from their middle
+    for (const A of bendArrows(T, up)) {
+      const reach = Math.ceil(ARROW / T.step) + 1;
+      for (let k = -reach; k <= reach; k++) {
+        const o = T.n * 8 + ((((A.i + k) % T.n) + T.n) % T.n) * 4;
+        samples[o + 1] = A.side;
+        samples[o + 2] = k * T.step;
+      }
+    }
     let reachAll = half + VERGE;
     for (let i = 0; i < T.n; i++) reachAll = Math.max(reachAll, outer[i]! + 2);
     const ngw = Math.ceil(w.w / NEAR_Q);
@@ -222,6 +266,11 @@ export function bakePaint(w: World, F: Fields, bright = false): GroundPaint {
       wildFrom,
       wildTo,
       apron: [T.n - Math.round(150 / T.step), Math.round(30 / T.step)],
+      slots: [
+        w.cars.length,
+        (T.n - w.gridSlot(0)) * T.step,
+        (w.gridSlot(0) - w.gridSlot(2)) * T.step,
+      ],
       lanes,
       gully,
     };
@@ -245,14 +294,20 @@ export function bakePaint(w: World, F: Fields, bright = false): GroundPaint {
   };
 }
 
+/** The painter's `sunny` (ground-paint-glsl.ts) on a colour of 0 to 255s, in place. */
+export function sunnyRgb(c: Rgb): Rgb {
+  const l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
+  const sat = Math.max(...c) - Math.min(...c);
+  const k = 1.35 - 0.5 * Math.min(1, Math.max(0, (sat - 60) / 80));
+  for (let i = 0; i < 3; i++) c[i] = Math.min(255, Math.max(0, l + (c[i]! - l) * k) * 1.3 + 14);
+  return c;
+}
+
 /** About what colour the ground is at (x, y): the road's own, or the country's. */
 export function toneAt(w: World, P: GroundPaint, F: Fields, x: number, y: number): Rgb {
   const out = plainTone(w, P, F, x, y);
   if (P.bright) {
-    // as the painter's `sunny` does: more colour, more light
-    const l = out[0] * 0.3 + out[1] * 0.55 + out[2] * 0.15;
-    for (let c = 0; c < 3; c++)
-      out[c] = Math.min(255, Math.max(0, l + (out[c]! - l) * 1.35) * 1.3 + 14);
+    sunnyRgb(out);
     if (P.style !== 'dirt' && w.track && !w.offroad(x, y)) out.splice(0, 3, 122, 126, 140);
   }
   return out;

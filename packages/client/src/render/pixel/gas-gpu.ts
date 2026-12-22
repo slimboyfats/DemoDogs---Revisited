@@ -4,6 +4,7 @@ import { LIGHT_BANDS, MAX_LIGHTS, type Lights } from './lighting';
 import { WIND } from './particles';
 import { RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 import { bindTurn, TURN_GLSL } from '../turn';
+import { BULK_GLSL, GasBulk } from './gas-bulk';
 
 /**
  * Fire and smoke on the GPU, after mudders' GPU particle engine (render/pixel/gpu-particles.ts):
@@ -273,7 +274,7 @@ uniform int u_lcount;
 uniform vec4 u_lpos[${MAX_LIGHTS}];
 uniform vec3 u_lcol[${MAX_LIGHTS}];
 uniform vec3 u_amb; // the sky's light on smoke and fog (1 by day)
-out vec4 v_color;
+out vec4 v_color;${BULK_GLSL}
 float stepT(float t, float th, float n) { return min(1.0, floor(t * n + th) / n); }
 vec3 rgbOf(float c) {
   float r = floor(c / 65536.0);
@@ -351,6 +352,8 @@ void main() {
   vec2 px = u_origin + at * u_cell;
   gl_Position = vec4(px.x / u_view.x * 2.0 - 1.0, 1.0 - px.y / u_view.y * 2.0, 0.0, 1.0);
   gl_PointSize = n * u_cell;
+  if (u_pass == 0) c = bodied(c, vec2(px.x / u_view.x, 1.0 - px.y / u_view.y), a0.z, th, lit ? 1.0 : 0.5);
+  else if (u_pass == 1) c = burning(c, vec2(px.x / u_view.x, 1.0 - px.y / u_view.y), th);
   v_color = vec4(c * a, a);
 }`;
 
@@ -448,6 +451,8 @@ const DRAW_U = [
   'u_lpos',
   'u_lcol',
   'u_amb',
+  'u_bulk',
+  'u_ray',
 ] as const;
 
 const rgb3 = (c: number): number[] => [
@@ -768,6 +773,37 @@ export class GasGpu {
   }
 
   /**
+   * Gather how much smoke hangs where (gas-bulk.ts), before the passes that draw it; `ray` is the
+   * way to the light on the screen (px, y up). Leaves its own picture bound: bind the frame again.
+   */
+  gather(v: GasView, ray: readonly [number, number], much: number, relief?: ReliefLayer): boolean {
+    this.upload();
+    this.ray[2] = 0;
+    const runs = this.runs;
+    if (runs.length === 0 || much <= 0) return false;
+    const gl = this.gl;
+    const bulk = (this.bulk ??= new GasBulk(gl));
+    const prog = bulk.begin(v.w, v.h);
+    const u = bulk.u;
+    bindTurn(gl, prog);
+    gl.uniform2f(u.u_view, v.w, v.h);
+    gl.uniform2f(u.u_origin, v.ox, v.oy);
+    gl.uniform1f(u.u_scale, v.scale);
+    gl.uniform1f(u.u_ys, v.ys);
+    gl.uniform1f(u.u_cosP, v.cosP);
+    relief?.bind(2, u.u_relief, u.u_rgrid, u.u_rface);
+    gl.bindVertexArray(this.vaos[this.cur]!);
+    for (let i = 0; i < runs.length; i += 2) gl.drawArrays(gl.POINTS, runs[i]!, runs[i + 1]!);
+    gl.bindVertexArray(null);
+    this.ray[0] = ray[0];
+    this.ray[1] = ray[1];
+    this.ray[2] = much;
+    return true;
+  }
+  bulk: GasBulk | null = null;
+  private readonly ray = new Float32Array(3);
+
+  /**
    * Draw one pass (0 smoke and cool fire, 1 hot fire and bang, 2 glow). Blending is the
    * caller's: premultiplied for 0 and 1, additive for 2.
    */
@@ -802,6 +838,9 @@ export class GasGpu {
     gl.uniform3fv(u.u_lcol, lights.col);
     if (amb) gl.uniform3fv(u.u_amb, amb);
     else gl.uniform3f(u.u_amb, 1, 1, 1);
+    gl.uniform1i(u.u_bulk, 7);
+    gl.uniform3fv(u.u_ray, this.ray);
+    this.bulk?.bind(7);
     gl.bindVertexArray(this.vaos[this.cur]!);
     for (let i = 0; i < runs.length; i += 2) gl.drawArrays(gl.POINTS, runs[i]!, runs[i + 1]!);
     gl.bindVertexArray(null);
@@ -847,6 +886,7 @@ export class GasGpu {
     for (const b of this.bufs) gl.deleteBuffer(b);
     for (const v of this.vaos) gl.deleteVertexArray(v);
     gl.deleteTransformFeedback(this.tf);
+    this.bulk?.dispose();
   }
 }
 

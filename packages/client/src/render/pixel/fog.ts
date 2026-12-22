@@ -2,7 +2,7 @@ import { compile, FxRng, texture, uniforms, type Sources } from './gl';
 import type { Lights } from './lighting';
 import { MAX_CONES, MAX_LIGHTS } from './lighting';
 import type { ReliefLayer } from './relief-layer';
-import { depthRange, type StackView } from './stack-batch';
+import { depthRange, type StackView } from './voxel-batch';
 import { GROUND_VS, SKY_GLSL } from './stack-shaders';
 import { bindTurn, TURN_GLSL } from '../turn';
 
@@ -518,7 +518,7 @@ void main() {
     }
     c += l * u_lk;
   }
-  o = vec4(shoulder(c) * a, a);
+  o = vec4(held(c) * a, a);
   gl_FragDepth = clamp(1.0 - (vy * u_depth.x + (gh + u_z) * u_depth.y - u_depth.z) * u_depth.w, 0.0, 1.0);
 }`;
 

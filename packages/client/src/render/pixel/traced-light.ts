@@ -493,7 +493,11 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 a = texelFetch(u_low, p, 0) + texelFetch(u_low, p + ivec2(half_.x, 0), 0)
     + texelFetch(u_low, p + ivec2(0, half_.y), 0) + texelFetch(u_low, p + half_, 0);
-  o = a * 0.25;
+  a *= 0.25;
+  // (kept as x / (1 + x): much light in one place would fill the bytes channel by channel, and
+  // lie there as a flat patch with rainbow edges)
+  a.rgb /= 1.0 + max(a.r, max(a.g, a.b));
+  o = a;
 }`;
 
 /**
@@ -507,7 +511,9 @@ vec4 traced(vec2 wp) {
   if (u_gik <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
   vec2 uv = (wp - u_lmbox.xy) / u_lmbox.zw;
   if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec4(0.0, 0.0, 0.0, 1.0);
-  return texture(u_gi, uv);
+  vec4 g = texture(u_gi, uv);
+  g.rgb /= max(0.06, 1.0 - max(g.r, max(g.g, g.b)));
+  return g;
 }`;
 
 /** Every program this file draws with, to start building before any is needed (`prelink`). */

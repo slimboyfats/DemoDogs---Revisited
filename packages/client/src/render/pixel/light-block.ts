@@ -1,6 +1,6 @@
 import { texture } from './gl';
 import { worldBox } from '../turn';
-import type { StackView } from './stack-batch';
+import type { StackView } from './voxel-batch';
 
 /**
  * What stands in a light's way this frame: a map laid flat over the ground in view, one texel

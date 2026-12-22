@@ -25,12 +25,14 @@ import { leapFaces, leapHeights } from '../leaps';
 import { ShadowMap, casts } from '../cast';
 import { pixels } from '../strips';
 import { Lights, MAX_CONES, MAX_LIGHTS } from './lighting';
-import { drawParticle, overSmoke, type Put } from './particles';
+import { blocky, drawParticle, overSmoke, tumble, type Put } from './particles';
 import { fineGrid } from '../strips';
+import { GAS_BULK_PROGRAMS } from './gas-bulk';
 import { GAS_PROGRAMS, GasGpu, type GasView } from './gas-gpu';
 import { StackAtlas } from './stack-atlas';
-import { STACK_PROGRAMS, StackBatch, type Lie, type StackSky, type StackView } from './stack-batch';
+import { VoxelBatch, VOXEL_PROGRAMS, type Lie, type StackView, type VoxelSky } from './voxel-batch';
 import { Atmosphere } from '../atmosphere';
+import { moodOf } from '../mood';
 import { LensPass, MAX_RIPPLES, POST_PROGRAMS, rippleAt, type Lens } from './post';
 import { DUSK_PROGRAMS, DuskPass } from './dusk';
 import { MARCH_PROGRAMS, MarchMap } from './march-map';
@@ -40,11 +42,13 @@ import { OverdrawMeter, type Channel, type CountSource, type OverdrawStats } fro
 const hex = (h: string) => parseInt(h.slice(1), 16);
 
 /**
- * The world drawn by mudders' pixel engine with the sprite-stack addon: WebGL2, one instanced
- * draw for every slice on screen, depth-tested on the GPU, lit by the frame's point lights.
+ * The world drawn by the voxel engine (V2), on the core of mudders' pixel engine: WebGL2, every
+ * thing a solid block of pixels in one instanced draw, each pixel of the screen lit once.
  *
- * Frame order: ground quad, cast shadows (ShadowLayer), soft shadows (QuadBatch), stacks (StackBatch, depth on), particles
- * (QuadBatch with mudders' pixel-blob and stipple shapes, then an additive pass for the glow). Words and the HUD go on the overlay.
+ * Frame order: the maps first (sun, lamps, traced light, raised ground), then into the lens' own
+ * bright picture the ground, soft shadows, wet reflections, what each pixel sees and its light
+ * (VoxelBatch `see` and `shade`), fog, fire and smoke, particles and their glow, and the lens to
+ * the screen. Words and the HUD go on the overlay.
  */
 /**
  * A thing is taken to stand at least this high when its shadow is looked for (art px): for
@@ -56,7 +60,7 @@ const SHADOW_OVER = 12;
 const GAS_CAP = 131072;
 
 /** How dark a passing cloud's shade is, against a cast shadow's (1). */
-const CLOUD_DARK = 1;
+const CLOUD_DARK = 0.5;
 /** About how wide one patch of cloud shade is (art px). */
 const CLOUD_SIZE = 340;
 
@@ -64,7 +68,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   readonly gl: WebGL2RenderingContext;
   private readonly atlas: StackAtlas;
   private fx: Effects | null = null;
-  private readonly stacks: StackBatch;
+  private readonly stacks: VoxelBatch;
   private readonly quads: QuadBatch;
   private readonly glow: QuadBatch;
   private readonly lights = new Lights();
@@ -144,7 +148,9 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   /** Seconds the sky moves on each frame drawn, instead of the clock's (captures). */
   fixedDt: number | null = null;
   private lastT = 0;
-  private readonly stackSky: StackSky;
+  /** The venue `sky.mood` was picked for. */
+  private moodFor: World['venue'] | null = null;
+  private readonly stackSky: VoxelSky;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -162,10 +168,11 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     // to be built in the middle of a race, the first time its effect is seen
     prelink(
       gl,
-      ...STACK_PROGRAMS,
+      ...VOXEL_PROGRAMS,
       ...SUN_PROGRAMS,
       ...TRACED_PROGRAMS,
       ...GAS_PROGRAMS,
+      ...GAS_BULK_PROGRAMS,
       ...SHADOW_PROGRAMS,
       ...HAZE_PROGRAMS,
       ...FOG_PROGRAMS,
@@ -174,7 +181,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       ...MARCH_PROGRAMS,
     );
     this.atlas = new StackAtlas(gl);
-    this.stacks = new StackBatch(gl, this.atlas);
+    this.stacks = new VoxelBatch(gl, this.atlas);
     this.quads = new QuadBatch(gl);
     this.glow = new QuadBatch(gl, 1024);
     this.atlas.setLit(true);
@@ -620,6 +627,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     A.ask.dark = fx.weather.dark;
     A.ask.wet = fx.weather.wet;
     A.ask.fog = fx.weather.fog;
+    if (this.moodFor !== w.venue) {
+      this.moodFor = w.venue;
+      A.mood = moodOf(w.venue.colors);
+    }
     A.update(dt);
     this.atlas.work(2.5, () => performance.now());
     const sky = this.stackSky;
@@ -636,8 +647,15 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.shadowLayer!.sync();
     for (const s of fx.dropped) this.atlas.release(s);
     fx.dropped.length = 0;
-    for (const s of fx.changed) this.atlas.refresh(s);
-    fx.changed.clear();
+    // (what was dented is sent up again a strip or two a frame, each at most every third one: a
+    // car under fire is hit many times over in that while, and one sending does for them all)
+    let sent = 0;
+    for (const s of fx.changed) {
+      if (!this.atlas.due(s, 3)) continue;
+      this.atlas.refresh(s);
+      fx.changed.delete(s);
+      if (++sent >= 2) break;
+    }
     this.groundLayer!.sync();
     // (the water moves with the race's own clock: stopped, it is a still picture like the rest)
     this.groundLayer!.waterTime = w.time % 3600;
@@ -665,9 +683,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       top: this.relief!.top,
     };
 
-    // raised ground in a turned view is found once for the whole picture (march-map.ts)
-    if (turned() && this.relief!.top > 0)
-      (this.march ??= new MarchMap(gl)).build(this.relief!, view, far ? 1 : fineGrid(S));
+    // raised ground is found once for the whole picture (march-map.ts): always in a turned view;
+    // in the view from the south, where there is a baked map too, for edges as fine as the screen
+    const walked = this.relief!.top > 0 && (turned() || this.warming || fx.quality > 0.6);
+    if (walked) (this.march ??= new MarchMap(gl)).build(this.relief!, view, far ? 1 : fineGrid(S));
 
     // every slice of the frame is queued first: the sun's map is drawn from them before anything
     // that reads it
@@ -688,8 +707,15 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.stacks.begin(view);
     queueStacks(this, this.art, w, fx);
     for (const v of fx.voxels) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
+    for (const v of fx.loose.lying)
+      if (this.visible(v.x, v.y, 8, v.z)) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const v of fx.wreck.grains) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const v of fx.wreck.homing) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
+    for (const f of fx.fx) {
+      if (!blocky(f) || !this.visible(f.x, f.y, 8, f.z)) continue;
+      const s = Math.min(1, (f.life / f.max) * 5) * f.size;
+      if (s > 0.1) this.stacks.voxel(f.rgb, f.x, f.y, f.z, tumble(f), s);
+    }
     this.stacks.ready();
     // the bright look casts lighter shadows
     this.shade =
@@ -784,8 +810,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     const blur = turning() ? (cam.blur ?? 0) : 0;
     const hold = turning() && !!cam.hold;
     const mix = turning() ? (cam.mix ?? 0) : 0;
-    const bent = lenses.length > 0 || warm || far || blur > 0 || W !== CW || hold || mix > 0;
-    if (bent) (this.lens ??= new LensPass(gl)).begin(W, H);
+    const lens = (this.lens ??= new LensPass(gl));
+    lens.begin(W, H);
 
     gl.viewport(0, 0, W, H);
     const bg = hex(w.venue.colors.outside);
@@ -800,7 +826,14 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       gl.depthFunc(gl.ALWAYS);
       gl.depthMask(true);
     } else gl.disable(gl.DEPTH_TEST);
-    const groundSky = { ground: A.ground, snow: sky.snow, wet: sky.wet };
+    const groundSky = {
+      ground: A.ground,
+      amb: A.amb,
+      snow: sky.snow,
+      wet: sky.wet,
+      cast: sky.cast,
+      shade: Math.min(1, this.shade * 1.4),
+    };
     this.groundLayer!.draw(
       view,
       this.lights,
@@ -809,6 +842,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       bounce,
       sky.traced,
       this.showTraced,
+      walked,
+      warm || (fx.quality > 0.5 && this.scale > 1.4),
     );
     gl.disable(gl.DEPTH_TEST);
 
@@ -818,30 +853,23 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.shadowLayer!.draw(view, this.shade, cast);
-    if (cast) this.sun!.drawGround(view, this.relief!, [w.w, w.h], fineGrid(S), this.shade);
     this.queueShadows(w, fx, cast);
     this.quads.flush(quadView, quadOrigin, S);
 
-    // stacks: one instanced draw, sorted by the depth buffer
     gl.disable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LESS);
-    gl.depthMask(true);
-    if (sky.wet > 0.02 && this.reflections && fx.quality > 0.5) {
-      // wet ground: the stacks upside down under their feet first, then the depth buffer afresh
-      this.stacks.mirror(this.lights, sky);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      if (raised) {
-        // (and the raised ground's depth again, without its colour)
-        gl.colorMask(false, false, false, false);
-        gl.depthFunc(gl.ALWAYS);
-        this.groundLayer!.draw(view, this.lights, groundSky);
-        gl.depthFunc(gl.LESS);
-        gl.colorMask(true, true, true, true);
-      }
-    }
-    this.stacks.flush(this.lights, sky);
     gl.disable(gl.DEPTH_TEST);
+    if (sky.wet > 0.02 && this.reflections && fx.quality > 0.5) {
+      // wet ground: everything low again, upside down under its foot, laid over the ground
+      this.stacks.mirror(sky);
+      lens.bind();
+      gl.enable(gl.BLEND);
+      this.stacks.wet(this.lights, sky);
+      gl.disable(gl.BLEND);
+    }
+    // what stands up: first which cell of which thing each pixel sees, then each pixel lit once
+    this.stacks.see(lens.depth, sky);
+    lens.bind();
+    this.stacks.shade(this.lights, sky);
     // the fog lies over the ground and the feet of everything on it; fire and smoke are over it
     if (foggy > 0.01)
       (this.fog ??= new FogPass(gl)).draw(
@@ -873,6 +901,24 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       ys: this.ys,
       cosP: this.cosP,
     };
+    // (smoke is a body: lit from the sun's side, dark in its belly, with a shadow on the ground)
+    const rx = A.reach[0]! / rl;
+    const ry = A.reach[1]! / rl;
+    const sx = rx * TURN.c - ry * TURN.s;
+    const sy = rx * TURN.s + ry * TURN.c;
+    const ray: [number, number] = [-sx * 0.7 * S * 0.5, (sy * 0.5 + 0.8) * S * 0.5];
+    if (this.gas?.gather(gas, ray, fx.quality > 0.35 || warm ? 1 : 0, this.relief!)) {
+      lens.bind();
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      // (its shadow on the ground goes first when a phone falls behind: it is as big as the screen)
+      if (cast && (warm || fx.quality > 0.5))
+        this.gas.bulk!.shadow(
+          W,
+          H,
+          [sx * rl * S, sy * rl * S * this.ys + S * this.cosP],
+          Math.min(0.5, this.shade * 0.9),
+        );
+    }
     this.gas?.draw(gas, this.lights, 0, tint, this.relief!);
     this.queueParticles(fx);
     this.queueSnow(W, H);
@@ -895,10 +941,12 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.gas?.draw(gas, this.lights, 2, undefined, this.relief!);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.BLEND);
-    if (bent) {
+    {
       // (the far rows fade into the sky's own light: pale by day, dark by night)
       const day = 1 - 0.85 * A.now.dark;
-      this.lens!.end(
+      lens.grade.glow = fx.quality > 0.35 || warm ? 0.55 + 0.45 * A.now.dark : 0;
+      lens.grade.dark = A.now.dark;
+      lens.end(
         lenses,
         [this.ox, this.oy],
         S / this.fxGrid,
@@ -1118,7 +1166,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     };
     const one = 1 / G;
     for (const f of fx.fx)
-      if (!overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
+      if (!overSmoke(f) && !blocky(f) && this.visible(f.x, f.y, 40, f.z))
+        drawParticle(f, normal, glow, one);
     for (const f of fx.fx)
       if (overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
     fx.cells.draw(cellN, cellG, (x, y, z) => this.visible(x, y, 4, z));
@@ -1210,20 +1259,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
 
   // ---- the overdraw meter (?dev OVERDRAW, ?overdraw with the perf recorder, __dd.overdraw())
 
-  /** Draw slices nearest first (the default) or in the order they are queued (to compare). */
-  set frontToBack(on: boolean) {
-    this.stacks.frontToBack = on;
-  }
-
-  get frontToBack(): boolean {
-    return this.stacks.frontToBack;
-  }
-
-  /** Turn the meter on (it keeps a shelled copy of the atlas while on) or off. */
+  /** Turn the meter on or off. */
   setMeter(on: boolean): void {
     if (on === this.metering) return;
     this.metering = on;
-    this.atlas.setShell(on);
     if (!on) {
       this.heat = null;
       this.last = null;
@@ -1254,9 +1293,9 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     return this.last;
   }
 
-  // CountSource: the frame's slices and particles drawn again with counting shaders
-  slices(cover: boolean, shell: boolean, front: boolean, step: number): void {
-    this.stacks.drawCount({ cover, shell, front, step }, this.lights);
+  // CountSource: the frame's blocks and particles drawn again with counting shaders
+  blocks(step: number): void {
+    this.stacks.tally(step, this.stackSky);
   }
   particles(step: number): void {
     if (!this.frameW || !this.fx) return;
@@ -1269,7 +1308,6 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.glow.flush(q, o, this.scale / this.fxGrid, step);
   }
 
-  /** Slices drawn last frame (for the perf readout and tests). */
   /** The sprite atlas: how full it is, and how often it filled up and was started again. */
   get atlasState(): { fill: number; flushes: number } {
     return { fill: this.atlas.fill, flushes: this.atlas.flushes };
@@ -1280,6 +1318,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     return this.atlas.baking;
   }
 
+  /** Blocks drawn last frame (for the perf readout and tests). */
   get instances(): number {
     return this.stacks.count;
   }

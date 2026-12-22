@@ -57,6 +57,7 @@
     "ground2": "#52464f",
     "dirt": "#2e262d",
     "outside": "#161216",
+    "light": "ember",
     "terrain": "gravel"
   },
   "relief": {

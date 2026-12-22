@@ -1,7 +1,6 @@
 import type { Strip } from '../stack';
 import { AuxBake } from './aux';
 import { texture } from './gl';
-import { shellPixels } from './shell';
 
 /** A strip's lighting bytes (see aux.ts), and whether the strip has changed since they were baked. */
 interface Baked {
@@ -78,7 +77,7 @@ export function shelfPack(
 }
 
 /**
- * Sprite-stack addon for the pixel engine: every slice strip in one RGBA texture, packed on
+ * What the voxel engine's rays walk through: every strip in one RGBA texture, packed on
  * shelves the first time it is drawn. A strip that is redrawn (a dent, charring, a fresh body)
  * is uploaded again in place, so a car's damage costs one small texSubImage2D.
  */
@@ -90,11 +89,6 @@ export class StackAtlas {
   private readonly spare: AtlasSlot[] = [];
   /** How many times the atlas filled up and was started again. */
   flushes = 0;
-  /**
-   * The same atlas with the interior of every solid left out (shell stacks), kept only while the
-   * overdraw meter asks for it: it costs a pixel read and a pass over every strip uploaded.
-   */
-  shellTex: WebGLTexture | null = null;
   /**
    * Beside the colours, two bytes a texel for the lighting: which way the texel faces, whether
    * sky is over it, whether it is a lamp (aux.ts). Kept only while the lighting is on. A strip as
@@ -232,30 +226,6 @@ export class StackAtlas {
     this.shelf.x = this.shelf.y = this.shelf.row = 0;
   }
 
-  /** Keep the shelled copy too (or stop). Everything is uploaded afresh from the next frame. */
-  setShell(on: boolean): void {
-    const gl = this.gl;
-    if (on === !!this.shellTex) return;
-    if (on) {
-      this.shellTex = texture(gl);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA8,
-        this.size,
-        this.size,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        null,
-      );
-    } else {
-      gl.deleteTexture(this.shellTex);
-      this.shellTex = null;
-    }
-    this.reset();
-  }
-
   /** Keep the lighting bytes too (or stop). Everything is uploaded afresh from the next frame. */
   setLit(on: boolean): void {
     const gl = this.gl;
@@ -282,8 +252,17 @@ export class StackAtlas {
     this.reset();
   }
 
+  /** When each strip was last sent again, in frames. */
+  private readonly sent = new WeakMap<Strip, number>();
+
+  /** Is it `gap` frames or more since `s` was last sent again? */
+  due(s: Strip, gap: number): boolean {
+    return this.frame - (this.sent.get(s) ?? -gap) >= gap;
+  }
+
   /** Upload a redrawn strip again (no-op for a strip never drawn). */
   refresh(s: Strip): void {
+    this.sent.set(s, this.frame);
     // (the part that changed, where whoever changed it said: a dent sends a band of the strip)
     const part = s.touched ?? null;
     s.touched = undefined;
@@ -405,19 +384,44 @@ export class StackAtlas {
     if (b.stale && this.job?.s !== s && !this.queue.includes(s)) this.queue.push(s);
   }
 
+  private room = new Int32Array(0);
+
+  /**
+   * A strip's pixels with how far each empty texel is from anything solid in its alpha (under a
+   * half, so it still reads as empty): one fetch tells a ray whether it has hit, or how far it can
+   * go on. A texel that was solid and is gone says 0: not known, a step at a time.
+   */
+  private withAir(s: Strip, part: Box | null, w: number, h: number): Uint8Array {
+    const n = w * h;
+    if (this.room.length < n) this.room = new Int32Array(n);
+    const out = this.room;
+    const px = new Int32Array(s.px!.buffer, s.px!.byteOffset, n);
+    const air = s.air!;
+    const y0 = part ? Math.max(0, part[1] - 1) : 0;
+    const y1 = part ? Math.min(s.ch, part[3] + 1) : s.ch;
+    for (let top = 0; top < h; top += s.ch)
+      for (let i = (top + y0) * w, e = Math.min(n, (top + y1) * w); i < e; i++) {
+        const v = px[i]!;
+        // (little-endian, as every phone and browser is: alpha is the high byte)
+        // (signed, so a whole word is one plain integer to the machine: twice as quick)
+        out[i] = (v & 0xff000000) !== 0 ? v : air[i]! << 24;
+      }
+    return new Uint8Array(out.buffer, 0, n * 4);
+  }
+
   private upload(s: Strip, a: AtlasSlot, part: Box | null = null): void {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     const w = s.img.width;
     const h = s.img.height;
-    // (the shelled copy is worked out from the whole strip)
-    if (this.shellTex) part = null;
     // a strip that keeps its pixels is uploaded from them: no canvas read-back, just a copy
     if (s.px)
       this.send(
         s,
         a,
-        new Uint8Array(s.px.buffer, s.px.byteOffset, s.px.byteLength),
+        s.air
+          ? this.withAir(s, part, w, h)
+          : new Uint8Array(s.px.buffer, s.px.byteOffset, s.px.byteLength),
         gl.RGBA,
         4,
         part,
@@ -425,28 +429,10 @@ export class StackAtlas {
       );
     else gl.texSubImage2D(gl.TEXTURE_2D, 0, a.x, a.y, gl.RGBA, gl.UNSIGNED_BYTE, s.img);
     if (this.auxTex) this.light(s, a, part);
-    if (this.shellTex) {
-      const px = s.px ?? s.img.getContext('2d')?.getImageData(0, 0, w, h).data;
-      if (!px) return;
-      const shell = shellPixels(px, w, s);
-      gl.bindTexture(gl.TEXTURE_2D, this.shellTex);
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        a.x,
-        a.y,
-        w,
-        h,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        new Uint8Array(shell.buffer, shell.byteOffset, shell.byteLength),
-      );
-    }
   }
 
   dispose(): void {
     this.gl.deleteTexture(this.tex);
-    if (this.shellTex) this.gl.deleteTexture(this.shellTex);
     if (this.auxTex) this.gl.deleteTexture(this.auxTex);
   }
 }

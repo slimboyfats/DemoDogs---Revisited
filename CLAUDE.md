@@ -1,6 +1,6 @@
 # DemoDogs
 
-An original top-down combat racer for phones, drawn with animated sprite stacks. pnpm workspace, TypeScript strict.
+An original top-down combat racer for phones, drawn by a voxel engine: everything is a solid block of real pixels. pnpm workspace, TypeScript strict.
 
 ## Commands
 
@@ -13,7 +13,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
 | `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
 | `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | rays, steps and hits per pixel on every venue at 844×390 dpr 2, heat maps (`captures/overdraw/`)                 |
 | `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
 | `pnpm speed [out-dir] [--frames] [--only=scene]`                | what slows a car (off road, hill, mud road, damage) and the speedometer naming it (`captures/speed/`)            |
 | `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
@@ -70,7 +70,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
 | `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
 | `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | rays, steps and hits per pixel on every venue at 844×390 dpr 2, heat maps (`captures/overdraw/`)                 |
 | `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
 | `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
 | `?mods=downpour,gale` (or `all`, `wild`), WORLD on the menu     | world modifiers (rain, gale, lightning, night ...); `pnpm world` shoots each one (`captures/world/`)             |
@@ -87,7 +87,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
 | `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
 | `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | rays, steps and hits per pixel on every venue at 844×390 dpr 2, heat maps (`captures/overdraw/`)                 |
 | `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
 | `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
 | `pnpm life [out-dir] [--only=scene] [--venues=a,b]`             | boost tiles, ramps, animals and crops staged on the range and on real tracks (`captures/life/`)                  |
@@ -104,7 +104,7 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 | `/?dev&venue=knotwood`                                          | the test range on a race venue (a flyover and giant trees to break); BIG TREE plants one where you tap           |
 | `/?perf`, or RECORD PERFORMANCE when paused                     | the performance recorder: saves a log of what each second cost on that device                                    |
 | `pnpm dev` (also starts the lobby server), menu → ONLINE        | online races; `?room=CODE` joins, `?lag=160&jitter=120` a bad link. `pnpm play:net`: 2 phones                    |
-| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | fragments per pixel on every venue at 844×390 dpr 2, and heat maps (`captures/overdraw/`)                        |
+| `pnpm overdraw [venue ...]`, OVERDRAW in `/?dev`                | rays, steps and hits per pixel on every venue at 844×390 dpr 2, heat maps (`captures/overdraw/`)                 |
 | `pnpm look [out-dir]`                                           | the same race, blast and smoke shots at 844×390 dpr 2 plus 1:1 crops (`captures/look/`), for before/after        |
 | `pnpm sky [out-dir] [venue] [sky ...]`, SKY in `/?dev`          | one race frame under every sky (`captures/sky/`); `/?sky=night` (dusk, rain, storm, snow), `/?light=flat`        |
 | `?mods=downpour,gale` (or `all`, `wild`), WORLD on the menu     | world modifiers (rain, gale, lightning, night ...); `pnpm world` shoots each one (`captures/world/`)             |
@@ -240,6 +240,10 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 - **The look is bright and plain** (`groundMode.bright`, `#define BRIGHT` in the painter): sunny colours, a mown
   lawn, one flat pale tarmac with whole white lines, bold kerbs, no grit or specks, lighter shadows. The worn, gritty
   look it replaced is `?look=classic`; a change to the ground is made for both.
+- **Every venue has a daylight of its own** (`colors.light` in its manifest: noon, morning, golden, tropic, desert,
+  ember, frost, forest, harbour, crystal; else its country's; render/mood.ts): what the plain day's light and shade are
+  multiplied by, where the sun stands and how long shadows are. It is looks only, gone by dusk (every night is the same
+  night), and `mood.test.ts` holds each one to open ground as bright as noon's.
 - **The ground has height** where a venue has `relief` (hills under the road, sheer terraces beyond it): `Relief`
   (sim/relief.ts) is the one height map. The sim uses it for slopes, faces a car cannot climb and edges it drives off;
   every other height in the sim stays relative to the ground under it. The client keeps the ground canvas a flat map
@@ -336,6 +340,15 @@ An original top-down combat racer for phones, drawn with animated sprite stacks.
 - **Tests stand on venues of their own.** `makeWorld`, `bench` and `flatBench` (content/src/testing.ts) default to
   `venue.bench` and `venue.bench-pit` (content/src/fixtures/), which are not in the game and never change, so a
   built-in track can be rebuilt without touching tests. A test about a real venue names it.
+- **The engine is voxels (V2).** A look is still sampled into a strip of slices, but nothing draws slices: a thing is
+  one instance a run of slices that lie alike (`VoxelBatch`, render/pixel/voxel-batch.ts), its box is drawn, and
+  each pixel walks a ray through the strip to the first solid cell (`WALK_GLSL`). `see` finds what each pixel sees,
+  `shade` lights it once; the sun's map, the lamps' map and wet reflections use the same walk, so a new thing gets
+  shadows and reflections by being queued. A cell's place is packed in ten bits a side: no strip over 1023 cells
+  across. Surfaces stop at white (`held`, `topped` in `SKY_GLSL`); only light itself goes past it and blooms, so
+  anything that should glow is a lamp or fire, never a brighter colour. Thrown bits are little blocks (`blocky` in
+  particles.ts). Small things that stand off the ground (kerbs, grass, flowers) are walked in the ground's painter
+  and lie flat on a phone that falls behind (`u_rich`). How it fits together: docs/ARCHITECTURE.md, Renderers.
 - **Nothing is done for the first time in a race.** Shaders start building when the page opens (`prelink` in
   pixel/gl.ts: a new pass adds its sources to its file's `*_PROGRAMS` list; `compile` keeps every program, so never
   delete one). A race's art is built on workers behind the loader (render/art-pool.ts; the same `Art` runs there),

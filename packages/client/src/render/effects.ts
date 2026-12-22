@@ -23,6 +23,7 @@ import {
   voxelsOf,
   type Chip,
 } from './strips';
+import { LEAST, Litter, MOST } from './litter';
 import {
   launch,
   launchTogether,
@@ -182,6 +183,10 @@ export class Effects {
   private readonly gunShots = new Map<number, { side: number; at: number }>();
   /** Loose voxels knocked off cars and props, flying until they settle into the ground. */
   readonly voxels: Voxel[] = [];
+  /** Those that have settled and still lie there as blocks (none where the world is not blocks). */
+  readonly loose = new Litter();
+  /** The most of them there may be: the canvas fallback keeps none. */
+  litterMost = MOST;
   /** What is left of scenery that came down: pieces, heaps of grit, and all of it flying home. */
   readonly wreck: Wreckage = new Wreckage(
     {
@@ -242,6 +247,16 @@ export class Effects {
     age: number;
     /** The shades of its soot. */
     tones: readonly number[];
+  }[] = [];
+  /** Burning pieces still in the air. */
+  private readonly brands: {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    age: number;
   }[] = [];
   /** Fires still burning where something blew up. */
   readonly fires: Fire[] = [];
@@ -697,8 +712,37 @@ export class Effects {
         roll() < 0.5 ? 0xfff0a0 : 0xffa020,
       );
     }
+    // a big one bends the air as its shock goes through
+    if (power >= 0.8)
+      this.ripples.push({
+        x,
+        y,
+        z,
+        t: 0,
+        dur: 0.38,
+        maxR: r * 4.2,
+        width: 12,
+        strength: 0.9,
+      });
+    // burning pieces thrown out of it, each drawing its own line of fire and smoke
+    const brands = Math.round((3 + 3 * power) * this.quality);
+    const ph = rand(0, TAU);
+    for (let i = 0; i < brands && this.brands.length < 40; i++) {
+      const a = ph + ((i + rand(-0.3, 0.3)) / brands) * TAU;
+      const v = rand(60, 130) * Math.sqrt(power);
+      this.brands.push({
+        x,
+        y,
+        z: z + 4,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: high ? rand(-30, 90) : rand(110, 190),
+        age: 0,
+      });
+    }
     // a burst high in the air leaves no fire on the ground under it
     if (high) return;
+    this.skirt(x, y, r, den);
     this.fires.push({
       x,
       y,
@@ -706,6 +750,73 @@ export class Effects {
       life: 1.1 * Math.sqrt(power),
       max: 1.1 * Math.sqrt(power),
     });
+  }
+
+  /**
+   * What a blast on the ground drives out along it: a skirt of dust in the ground's own colour
+   * racing away low down, and clods of the ground itself flung up out of the middle, which land
+   * and lie about.
+   */
+  private skirt(x: number, y: number, r: number, den: number): void {
+    const t = this.ground.tone(x, y);
+    const shade = (k: number, lift: number): number =>
+      (Math.min(255, Math.round(t[0] * k + lift)) << 16) |
+      (Math.min(255, Math.round(t[1] * k + lift)) << 8) |
+      Math.min(255, Math.round(t[2] * k + lift));
+    const dust = [shade(0.95, 34), shade(1.05, 52)];
+    const Q = this.cells.q;
+    const n = Math.min(2400, Math.round(r * 75 * den));
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU);
+      const d = r * rand(0.5, 0.8);
+      const v = r * rand(2.5, 5.5);
+      Q[0] = x + Math.cos(a) * d;
+      Q[1] = y + Math.sin(a) * d;
+      Q[2] = rand(0.5, 3);
+      Q[3] = Math.cos(a) * v;
+      Q[4] = Math.sin(a) * v;
+      Q[5] = rand(0, 9);
+      Q[6] = rand(0.7, 1.7);
+      this.cells.one(CKind.Wisp, dust[(roll() * 2) | 0]!);
+    }
+    const clods = Math.round(r * 0.9 * this.quality);
+    for (let i = 0; i < clods; i++) {
+      const a = rand(0, TAU);
+      const v = rand(20, 120);
+      this.toss({
+        x: x + Math.cos(a) * 3,
+        y: y + Math.sin(a) * 3,
+        z: rand(1, 4),
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: rand(90, 210),
+        rot: a,
+        spin: rand(-12, 12),
+        rgb: shade(rand(0.5, 1), 0),
+        s: rand(0.8, 2),
+        age: 0,
+      });
+    }
+  }
+
+  /** Move on the burning pieces blasts threw out, and let each leave its fire and smoke behind. */
+  private burnBrands(): void {
+    for (let i = this.brands.length - 1; i >= 0; i--) {
+      const b = this.brands[i]!;
+      b.age += DT;
+      b.vz -= 260 * DT;
+      b.x += b.vx * DT;
+      b.y += b.vy * DT;
+      b.z += b.vz * DT;
+      if (b.z <= 0 || b.age > 1.6) {
+        for (let k = 0; k < 4; k++) this.ember(b.x, b.y, 1);
+        this.brands.splice(i, 1);
+        continue;
+      }
+      const cool = Math.max(0.35, 1 - b.age);
+      this.flame(b.x, b.y, b.z, 3.4 * cool, b.vx * 0.2, b.vy * 0.2, 0);
+      this.plume(b.x, b.y, b.z, 2.6 * cool, SOOT, 6);
+    }
   }
 
   /**
@@ -2273,12 +2384,17 @@ export class Effects {
     else for (let i = 0; i < n; i++) this.voxels.push(launch(chips[i]!, b, roll));
   }
 
+  /** A block that was lying there is in the air again. */
+  private readonly toss = (v: Voxel): void => void this.voxels.push(v);
+
   /** A loose block that has stopped becomes a mark on the ground: a crumb a speck, a block its own size. */
   private soak(vx: number, vy: number, size: number, rgb: number): void {
     const g = this.ground.g;
     const [x, y] = this.w.keepInside(vx, vy, 1);
     const d = Math.max(1, Math.round(size));
-    g.globalAlpha = Math.min(1, 0.35 + size * 0.65);
+    // (a mark is never finer than the ground's own cell, so dust smaller than that is fainter: where
+    // blocks can lie, it is left as a stain and not as a tile many times its size)
+    g.globalAlpha = this.litterMost > 0 ? Math.min(1, 0.1 + size) : Math.min(1, 0.35 + size * 0.65);
     g.fillStyle = `rgb(${((rgb >> 16) & 255) * 0.8},${((rgb >> 8) & 255) * 0.8},${(rgb & 255) * 0.8})`;
     g.fillRect(Math.floor(x - d / 2 + 0.5), Math.floor(y - d / 2 + 0.5), d, d);
     g.globalAlpha = 1;
@@ -2422,6 +2538,14 @@ export class Effects {
     // loose blocks fly and bounce. One that lands hard breaks into smaller ones while there is
     // room for them; one that stops is painted into the ground for good.
     const W = this.wreck;
+    const most = Math.round(this.litterMost * Math.min(1, this.quality));
+    this.loose.trim(most, (l) => this.soak(l.x, l.y, l.s, l.rgb));
+    if (this.loose.lying.length && this.voxels.length < MAX_VOXELS / 2)
+      for (const c of w.cars) {
+        if (c.z - c.deck > 1 || c.deck > 1) continue;
+        const [vx, vy] = [c.vx, c.vy];
+        this.loose.kick({ x: c.x, y: c.y, vx, vy, r: 7 * c.size }, this.toss, roll);
+      }
     for (let i = this.voxels.length - 1; i >= 0; i--) {
       const v = this.voxels[i]!;
       // rubble lands on the rubble that is there, and light grit rides the wind on the way down
@@ -2446,7 +2570,10 @@ export class Effects {
         continue;
       }
       // it has stopped: rubble stays as a grain on the heap, anything else soaks into the ground
-      if (!W.settle(v)) this.soak(v.x, v.y, v.s, v.rgb);
+      if (!W.settle(v)) {
+        const old = v.s < LEAST ? v : this.loose.lay(v, most);
+        if (old) this.soak(old.x, old.y, old.s, old.rgb);
+      }
       this.voxels[i] = this.voxels[this.voxels.length - 1]!;
       this.voxels.pop();
     }
@@ -2483,7 +2610,6 @@ export class Effects {
             Math.min(255, Math.round(b * 1.12 + 10));
         } else g.strokeStyle = 'rgba(18,16,14,0.6)';
         g.lineWidth = Math.max(1.5, 2 * c.size);
-        g.lineCap = 'round';
         for (const sgn of [-1, 1]) {
           const wx = -7 * c.size;
           const wy = 5.4 * sgn * c.size;
@@ -2492,6 +2618,8 @@ export class Effects {
           const o = sgn < 0 ? 0 : 2;
           // from where this wheel was a tick ago (or a dot, where the line starts or jumped)
           const joined = last[4] === 1 && Math.hypot(mx - last[o]!, my - last[o + 1]!) < 14;
+          // (square ends where it goes on, or each tick's round one lies twice over the last: beads)
+          g.lineCap = joined ? 'butt' : 'round';
           g.beginPath();
           g.moveTo(joined ? last[o]! : mx, joined ? last[o + 1]! : my);
           g.lineTo(mx, my + 0.01);
@@ -2507,8 +2635,34 @@ export class Effects {
         last[4] = 1;
       } else last[4] = 0;
       if (!wet && c.sliding && roll() < 0.3) this.puff(c.x - cs * 9, c.y - sn * 9, 1, 'smoke');
-      if (!wet && c.offroad && Math.abs(c.vf) > 50 && roll() < 0.25)
-        this.puff(c.x - cs * 9, c.y - sn * 9, 1, 'dust');
+      // dust off loose ground, in its own colour: a plume behind anything going fast on dirt
+      if (
+        !wet &&
+        down &&
+        (c.offroad || wear) &&
+        Math.abs(c.vf) > 50 &&
+        roll() < (wear ? 0.5 : 0.3)
+      ) {
+        const [r, gr, b] = this.ground.tone(c.x, c.y);
+        const pale = (v: number) => Math.min(255, Math.round(v * 0.9 + 46));
+        this.cells.spray(
+          CKind.Wisp,
+          Math.max(1, Math.round((wear ? 11 : 7) * this.quality)),
+          c.x - cs * 10 * c.size,
+          c.y - sn * 10 * c.size,
+          1.5,
+          4 * c.size,
+          1.5,
+          c.vx * 0.15,
+          c.vy * 0.15,
+          7,
+          12,
+          5,
+          0.6,
+          1.5,
+          (pale(r) << 16) | (pale(gr) << 8) | pale(b),
+        );
+      }
       if (!c.buried && !c.haunt && !((c.sunk ?? 0) > 0) && (c.wrecked || c.hp < 45)) {
         const t = (this.smokeT[i] ?? 0) - DT;
         this.smokeT[i] = t;
@@ -2616,6 +2770,7 @@ export class Effects {
     armsTick(this, w, this.sound);
     arsenalTick(this, w, this.sound);
     this.feed();
+    this.burnBrands();
     feedClouds(this, w);
     // the cars drag the air they drive through: fire and smoke near a fast car swirl in its wake
     const M = this.cells.movers;

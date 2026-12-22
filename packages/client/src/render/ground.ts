@@ -20,7 +20,7 @@ import {
   terrainOf,
   type Rgb,
 } from './terrain';
-import { bakePaint, toneAt, type GroundPaint } from './ground-paint';
+import { ARROW, bakePaint, bendArrows, toneAt, turnAt, type GroundPaint } from './ground-paint';
 import { paintLeaps } from './leaps';
 import { WaterMap, poolTint } from './water';
 
@@ -234,7 +234,7 @@ export function makeGround(w: World): Ground {
     const road = w.road;
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    dressRoad(g, w, r, up);
+    dressRoad(g, w, r, up, bare && groundMode.bright);
     // stretches with a surface of their own: the road in that material's colour, roughened
     const S = w.roadSurface;
     if (S && bare) {
@@ -304,13 +304,15 @@ export function makeGround(w: World): Ground {
         g.globalAlpha = 1;
       }
     // the start line: a chequer across the road at sample 0, and the grid boxes behind it
+    // (where the road is painted in the shader, so are they: `gridOver`)
+    const own = bare && groundMode.bright;
     const a = T.a[0]!;
     const nx = -Math.sin(a);
     const ny = Math.cos(a);
     const fx = Math.cos(a);
     const fy = Math.sin(a);
     // (three rows of chequer between two white bars)
-    for (const bar of [-9, 7]) {
+    for (const bar of own ? [] : [-9, 7]) {
       g.save();
       g.translate(T.x[0]! + fx * bar, T.y[0]! + fy * bar);
       g.rotate(a);
@@ -318,7 +320,7 @@ export function makeGround(w: World): Ground {
       g.fillRect(-1, -road / 2 + 2, 2, road - 4);
       g.restore();
     }
-    for (let k = -road / 2; k < road / 2; k += 4)
+    for (let k = -road / 2; k < road / 2 && !own; k += 4)
       for (let row = 0; row < 3; row++) {
         g.fillStyle = (k / 4 + row) & 1 ? '#111' : '#f2f2f2';
         g.save();
@@ -345,6 +347,10 @@ export function makeGround(w: World): Ground {
           g.fillStyle = `rgba(10,10,12,${0.5 * (1 - q / 46) * (0.6 + r() * 0.4)})`;
           g.fillRect(8 + q, o - 1 + Math.sin(q * 0.2 + slot) * 0.8, 1, 2);
         }
+      if (own) {
+        g.restore();
+        continue;
+      }
       // the box: an open bracket at the front, and the slot's number behind it
       g.fillStyle = paint ? 'rgba(240,240,232,0.75)' : 'rgba(240,240,232,0.4)';
       g.fillRect(12, -7, 1.4, 14);
@@ -372,7 +378,7 @@ export function makeGround(w: World): Ground {
     g.lineWidth = 3;
     g.stroke();
   }
-  dressVerge(g, w, r, F);
+  dressVerge(g, w, r, F, bare);
   layTreks(g, w);
   paintLeaps(g, w);
   if (paint) {
@@ -470,6 +476,7 @@ function dressRoad(
   w: World,
   r: () => number,
   up: (i: number) => boolean,
+  painted: boolean,
 ): void {
   const T = w.track!;
   const road = w.road;
@@ -487,12 +494,7 @@ function dressRoad(
     const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453;
     return v - Math.floor(v);
   };
-  const turn = (i: number): number => {
-    let d = T.a[(i + 7) % T.n]! - T.a[(i - 7 + T.n) % T.n]!;
-    while (d > Math.PI) d -= TAU;
-    while (d < -Math.PI) d += TAU;
-    return d;
-  };
+  const turn = (i: number): number => turnAt(T.a, T.n, i);
   // (the bright look keeps its roads clean: no grit, only the arrows)
   grit: {
     if (groundMode.bright) break grit;
@@ -719,25 +721,22 @@ function dressRoad(
     }
   }
   // arrows before the sharp bends: three bold chevrons across the road, pointing into the turn
-  // (cream on a dirt road, white on tarmac)
-  let last = -999;
-  for (let i = 30; i < T.n - 30; i++) {
-    const k = turn(i);
-    if (Math.abs(k) < 0.42 || i - last < 60) continue;
-    // only the way into the bend, not the middle of it
-    if (Math.abs(turn(i - 12)) > 0.3) continue;
-    last = i;
-    const j = i - 10;
-    if (up(j) || up(j - 12)) continue;
-    const side = k > 0 ? 1 : -1;
-    g.fillStyle = dirtRoad ? 'rgba(250,240,214,0.85)' : 'rgba(246,244,236,0.9)';
-    for (let c = 0; c < 3; c++)
-      for (let q = -10; q <= 10; q++) {
-        // each chevron leans along the road and points across it, towards the inside of the bend
-        const [x, y] = at(j, ((c - 1) * 12 + 5 - Math.abs(q) * 0.6) * side, q);
-        g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+  // (cream on a dirt road, white on tarmac). Where the shader paints the road it draws them too.
+  if (painted) return;
+  g.strokeStyle = dirtRoad ? 'rgba(250,240,214,0.9)' : 'rgba(246,244,236,0.95)';
+  g.lineWidth = 4;
+  g.lineCap = 'butt';
+  g.lineJoin = 'miter';
+  for (const { i, side } of bendArrows(T, up))
+    for (let c = 0; c < 3; c++) {
+      // each chevron leans along the road and points across it, towards the inside of the bend
+      g.beginPath();
+      for (const q of [-ARROW, 0, ARROW]) {
+        const [x, y] = at(i, ((c - 1) * 12 + 5 - Math.abs(q) * 0.6) * side, q);
+        g.lineTo(x, y);
       }
-  }
+      g.stroke();
+    }
 }
 
 /**
@@ -746,7 +745,13 @@ function dressRoad(
  * rocks and cracked crust on sand; tracks and capped rocks in snow; boulders in gravel; drains,
  * manholes and cracked slabs on paving. They gather where the country's noise says, not evenly.
  */
-function dressVerge(g: CanvasRenderingContext2D, w: World, r: () => number, F: Fields): void {
+function dressVerge(
+  g: CanvasRenderingContext2D,
+  w: World,
+  r: () => number,
+  F: Fields,
+  bare: boolean,
+): void {
   const C = w.venue.colors;
   const [R, G, B] = rgbOf(C.ground);
   const terrain = terrainOf(C);
@@ -805,7 +810,8 @@ function dressVerge(g: CanvasRenderingContext2D, w: World, r: () => number, F: F
       if (off(x, y, 8))
         rock(x, y, 3 + Math.floor(r() * 3), terrain === 'snow' ? '#f4f7fb' : undefined);
     }
-    if (terrain !== 'grass') return;
+    // (the shader grows its own flowers, each a flower)
+    if (terrain !== 'grass' || bare) return;
     const BOLD = ['#ffffff', '#ffd426', '#ff5f8a', '#c48cff', '#ffffff', '#ffd426'];
     const drifts = (w.w * w.h) / 420;
     for (let i = 0; i < drifts; i++) {

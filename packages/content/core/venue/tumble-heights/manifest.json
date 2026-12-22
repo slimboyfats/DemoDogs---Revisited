@@ -66,6 +66,7 @@
     "ground2": "#676a6f",
     "dirt": "#45464a",
     "outside": "#1e2024",
+    "light": "harbour",
     "terrain": "paved"
   },
   "relief": {

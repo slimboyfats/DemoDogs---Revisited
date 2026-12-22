@@ -231,6 +231,8 @@ export class Scene implements WorldRenderer {
     });
     R.flush();
 
+    // (here what has settled is painted into the ground: there are no blocks to lie on it)
+    fx.litterMost = 0;
     // loose voxels (drawn over the stacks here; the pixel engine depth-tests them)
     for (const v of [...fx.voxels, ...fx.wreck.grains, ...fx.wreck.homing]) {
       const sx = R.sx(v.x);

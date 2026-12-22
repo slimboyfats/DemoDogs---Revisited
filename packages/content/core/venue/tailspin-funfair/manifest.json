@@ -58,6 +58,7 @@
     "ground2": "#7cba58",
     "dirt": "#b89a6a",
     "outside": "#2c4a2a",
+    "light": "morning",
     "terrain": "grass"
   },
   "scenery": [

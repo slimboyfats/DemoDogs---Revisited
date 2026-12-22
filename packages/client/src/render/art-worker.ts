@@ -16,7 +16,7 @@ scope.onmessage = (e) => {
     const strips = art.work(job);
     const buffers = new Set<ArrayBufferLike>();
     for (const s of strips)
-      for (const a of [s.px, s.glow, s.gloss, s.aux, s.trim]) if (a) buffers.add(a.buffer);
+      for (const a of [s.px, s.glow, s.gloss, s.aux, s.air, s.trim]) if (a) buffers.add(a.buffer);
     scope.postMessage({ n, strips }, [...buffers] as ArrayBuffer[]);
   } catch (err) {
     scope.postMessage({ n, error: String(err) });

@@ -509,7 +509,8 @@ export const VenueSchema = z.strictObject({
     .optional(),
   /**
    * The ground's colours. `terrain` says what country it is (else the client reads it off the
-   * ground colour) and `road` what the road is made of (tarmac unless said): looks only.
+   * ground colour), `road` what the road is made of (tarmac unless said) and `light` the
+   * daylight it is seen in (else its country's own, render/mood.ts): looks only.
    */
   colors: z.strictObject({
     ground: hex,
@@ -518,6 +519,20 @@ export const VenueSchema = z.strictObject({
     outside: hex,
     terrain: z.enum(['grass', 'dirt', 'sand', 'snow', 'gravel', 'paved']).optional(),
     road: z.enum(['tarmac', 'dirt']).optional(),
+    light: z
+      .enum([
+        'noon',
+        'morning',
+        'golden',
+        'tropic',
+        'desert',
+        'ember',
+        'frost',
+        'forest',
+        'harbour',
+        'crystal',
+      ])
+      .optional(),
   }),
   /**
    * The lie of the land (art px): `hills` high, rolling every `wave` px, under the road too, so

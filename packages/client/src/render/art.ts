@@ -36,6 +36,7 @@ export type StripData = Pick<Strip, 'cw' | 'ch' | 'n' | 'res' | 'cols'> & {
   glow: Uint8Array | undefined;
   gloss: Uint8Array | undefined;
   aux: Uint8Array | undefined;
+  air: Uint8Array | undefined;
   trim: Uint16Array | undefined;
 };
 
@@ -120,8 +121,8 @@ export class Art {
       : build(part, mats, res, GLOWS, glosses, keep);
     this.built += s.cw * s.ch * s.n;
     if (this.record) {
-      const { cw, ch, n, cols, px, glow, gloss, aux, trim } = s;
-      this.record.push({ cw, ch, n, res: s.res, cols, px: px!, glow, gloss, aux, trim });
+      const { cw, ch, n, cols, px, glow, gloss, aux, air, trim } = s;
+      this.record.push({ cw, ch, n, res: s.res, cols, px: px!, glow, gloss, aux, air, trim });
     }
     return s;
   }

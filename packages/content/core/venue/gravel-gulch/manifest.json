@@ -71,6 +71,7 @@
     "ground2": "#8a877c",
     "dirt": "#6a665c",
     "outside": "#3b3a36",
+    "light": "noon",
     "terrain": "gravel",
     "road": "dirt"
   },

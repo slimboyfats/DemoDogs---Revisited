@@ -1,7 +1,7 @@
 /**
  * Point lights, from mudders' pixel engine (packages/client/src/render/pixel/lighting.ts): up to
  * `MAX_LIGHTS` a frame, packed for the shaders. In DemoDogs they come from explosions, burning
- * wrecks, rockets and pickups, and light the sprite stacks in hard dithered bands.
+ * wrecks, rockets and pickups, and light what stands there in hard dithered bands.
  */
 
 export const MAX_LIGHTS = 12;

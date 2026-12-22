@@ -10,6 +10,7 @@
  */
 
 import { SUN } from './cast';
+import { MOODS, type Mood } from './mood';
 
 type Rgb = readonly [number, number, number];
 
@@ -50,6 +51,8 @@ export class Atmosphere {
    */
   sunTurn = 0;
   sunLong: number | null = null;
+  /** The daylight of the venue being raced on (mood.ts). */
+  mood: Mood = MOODS.noon;
   /** Light everything flat, as before there was a sky (weak phones, and to compare). */
   flat = false;
   /** The least darkness and wet the race itself asks for (world modifiers: night, rain). */
@@ -117,16 +120,21 @@ export class Atmosphere {
     const mix = (x: number, y: number) => x + (y - x) * f;
     // overcast: rain and snow take the edge off the sun and grey the light a little
     const cast = 1 - 0.45 * Math.max(n.wet, n.snow * 0.7);
+    // (the venue's own daylight goes with the day: gone by dusk)
+    const M = this.mood;
+    const own = Math.max(0, 1 - n.dark * 2);
     for (let i = 0; i < 3; i++) {
-      this.amb[i] = mix(a.amb[i]!, b.amb[i]!) * (1 - 0.06 * (1 - cast));
-      this.sun[i] = mix(a.sun[i]!, b.sun[i]!) * cast;
+      this.amb[i] =
+        mix(a.amb[i]!, b.amb[i]!) * (1 - 0.06 * (1 - cast)) * (1 + (M.amb[i]! - 1) * own);
+      this.sun[i] = mix(a.sun[i]!, b.sun[i]!) * cast * (1 + (M.sun[i]! - 1) * own);
     }
     // towards the sun: opposite to the way shadows are thrown on the ground (cast.ts), and lower
     // than the shadows' length says, so walls take the light
     const high = mix(a.high, b.high);
     const flatLen = Math.hypot(SUN[0], SUN[1]);
-    const ct = Math.cos(this.sunTurn);
-    const st = Math.sin(this.sunTurn);
+    const turned = this.sunTurn + M.turn * own;
+    const ct = Math.cos(turned);
+    const st = Math.sin(turned);
     const sx = SUN[0] * ct - SUN[1] * st;
     const sy = SUN[0] * st + SUN[1] * ct;
     const h = Math.sqrt(1 - high * high);
@@ -137,7 +145,8 @@ export class Atmosphere {
     this.glow = mix(a.glow, b.glow);
     // (the moon stands as high as the day's sun; between them the sun is low and shadows long)
     const long = REACH_DAY + (REACH_DUSK - REACH_DAY) * (1 - Math.abs(n.dark - 0.5) * 2);
-    const far = this.sunLong === null ? long : this.sunLong / flatLen;
+    const mine = long * (1 + (M.long - 1) * own);
+    const far = this.sunLong === null ? mine : this.sunLong / flatLen;
     this.reach[0] = sx * far;
     this.reach[1] = sy * far;
     this.shade = cast * (n.dark <= 0.5 ? 1 - n.dark * 0.4 : 0.8 - (n.dark - 0.5) * 0.9);

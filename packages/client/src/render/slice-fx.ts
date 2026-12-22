@@ -1,4 +1,4 @@
-import type { Lie } from './pixel/stack-batch';
+import type { Lie } from './pixel/voxel-batch';
 import type { Car, StaticProp, World } from '@demodogs/sim';
 import type { Strip } from './stack';
 import type { StackSink } from './stacks';

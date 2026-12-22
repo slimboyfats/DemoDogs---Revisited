@@ -1,4 +1,4 @@
-import { NEAR_Q, OFF, WILD_Q, type GroundPaint } from '../ground-paint';
+import { ARROW, NEAR_Q, OFF, WILD_Q, type GroundPaint } from '../ground-paint';
 import { Field, LEDGES } from '../terrain';
 import { SHOULDER } from '@demodogs/sim';
 import { WATER_OUT, WATER_Q } from '../water';
@@ -20,6 +20,7 @@ export const PAINT_UNIFORMS = [
   'u_cOut',
   'u_road',
   'u_line',
+  'u_slots',
   'u_wild',
   'u_oval',
   'u_wn',
@@ -30,6 +31,7 @@ export const PAINT_UNIFORMS = [
   'u_wt',
   'u_pm',
   'u_pmSize',
+  'u_up',
 ] as const;
 
 /**
@@ -68,6 +70,7 @@ uniform vec3 u_cG2;
 uniform vec3 u_cD;
 uniform vec3 u_cOut;
 uniform float u_road;
+uniform vec3 u_slots;        // the grid boxes: how many, the first row's way behind the line, and between rows
 uniform vec4 u_line;         // samples, step, where the pit apron begins and ends
 uniform vec2 u_wild;
 uniform vec4 u_oval;
@@ -83,10 +86,12 @@ vec4 fieldsAt(vec2 p) {
   return texture(u_pf, (p / ${f(Field.Q)} + 0.5) / u_pfSize);
 }
 // One cell of open country (terrain.ts terrainPixel). p is the art pixel's corner, as there.
-// A colour made sunnier: lighter, and more itself.
+// A colour made sunnier: lighter, and more itself (one that is strong already is left at that, or
+// a green lawn turns neon).
 vec3 sunny(vec3 c) {
   float l = dot(c, vec3(0.3, 0.55, 0.15));
-  return clamp(l + (c - l) * 1.35, 0.0, 255.0) * 1.3 + 14.0;
+  float k = 1.35 - 0.5 * clamp((max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) - 60.0) / 80.0, 0.0, 1.0);
+  return clamp(l + (c - l) * k, 0.0, 255.0) * 1.3 + 14.0;
 }
 vec3 country(vec2 p, ivec2 gc, vec4 F) {
 #ifdef BRIGHT
@@ -100,9 +105,37 @@ vec3 country(vec2 p, ivec2 gc, vec4 F) {
   float bS = 24.0;
   float bsy = floor(p.y / bS);
   float box = p.x + (mod(bsy, 2.0) > 0.5 ? bS * 0.5 : 0.0);
-  if (box - floor(box / bS) * bS < 0.7 || p.y - bsy * bS < 0.7) bc *= 0.86;
+  vec2 slab = vec2(box - floor(box / bS) * bS, p.y - bsy * bS);
+  // a slab each in its own shade, sunk joints, a lit edge below each joint
+  bc *= 0.965 + 0.07 * hash2(int(floor(box / bS)), int(bsy), u_seed + 41);
+  float joint = min(slab.x, slab.y);
+  bc *= joint < 0.7 ? 0.76 : joint < 1.3 ? 1.07 : min(bS - slab.x, bS - slab.y) < 0.5 ? 0.93 : 1.0;
 #else
   if (F.b > 0.86) bc = sunny(u_cD);
+#endif
+#if TERRAIN == 2
+  // the wind has laid the sand in long low ripples, each with a light side and a shaded one
+  float lie = p.y + p.x * 0.22 + (F.g - 0.5) * 46.0 + (F.r - 0.5) * 22.0;
+  float rip = fract(lie / 7.0);
+  bc *= 1.0 + (rip < 0.5 ? rip * 2.0 - 0.5 : 0.5 - (rip - 0.5) * 6.0 * step(rip, 0.66) - step(0.66, rip) * (0.5 - (rip - 0.66) * 1.4)) * 0.075 * smoothstep(0.36, 0.56, F.a);
+#endif
+#if TERRAIN == 3
+  // snow lies in drifts: a crest of light, blue in the lee, and here and there a crystal
+  float drift = fract((p.y + p.x * 0.45 + (F.g - 0.5) * 70.0) / 31.0);
+  bc *= mix(vec3(1.0), mix(vec3(0.89, 0.95, 1.02), vec3(1.03), smoothstep(0.0, 0.7, drift) * (1.0 - smoothstep(0.93, 1.0, drift))), smoothstep(0.35, 0.6, F.a));
+  if (hash2(gc.x, gc.y, u_seed + 43) > 0.9985) bc = vec3(255.0);
+#endif
+#if TERRAIN == 1 || TERRAIN == 4
+  // pebbles, each a small lump with a lit side and a shadow
+  vec2 pc = floor(p / 9.0);
+  float ph = hash2(int(pc.x), int(pc.y), u_seed + 44);
+  if (ph > 0.52) {
+    vec2 pd = p - (pc + 0.25 + 0.5 * vec2(fract(ph * 17.3), fract(ph * 91.7))) * 9.0;
+    float pr = 0.55 + 1.1 * fract(ph * 53.1) * fract(ph * 53.1);
+    pd.y *= 1.25;
+    if (dot(pd, pd) < pr * pr) bc *= 1.06 - dot(pd, vec2(0.16, 0.2)) / pr;
+    else if (dot(pd - pr * 0.55, pd - pr * 0.55) < pr * pr) bc *= 0.8;
+  }
 #endif
   return bc * (1.0 + clamp((fieldsAt(p + 3.0).r - fieldsAt(p - 3.0).r) * 2.0, -0.07, 0.07));
 #endif
@@ -354,6 +387,36 @@ vec3 kerbOf(float al, float q) {
   return mod(floor(al / 7.0), 2.0) < 0.5 ? vec3(200.0, 50.0, 46.0) : vec3(239.0, 234.0, 224.0);
 #endif
 }
+float g_road = 0.0; // 1: the road, its kerb or its verge covers this place whole (the bright look)
+// The start line and the grid boxes behind it, \`sa\` px along the road from the line and \`ac\` to
+// its right: how much of them lies here, and what colour (ground.ts draws the same on a canvas).
+const int DIGIT[10] = int[10](31599, 29850, 29671, 31207, 18925, 31183, 31695, 18727, 31727, 31215);
+vec4 gridOver(float sa, float ac, float half_) {
+  if (sa > 8.0 || sa < -u_slots.y - u_slots.z * ceil(u_slots.x * 0.5) || abs(ac) > half_) return vec4(0.0);
+  if (sa > -10.0) {
+    // (three rows of chequer between two white bars)
+    if ((abs(sa + 9.0) < 1.0 || abs(sa - 7.0) < 1.0) && abs(ac) < half_ - 2.0) return vec4(240.0, 238.0, 226.0, 0.95);
+    if (sa < -7.0 || sa > 5.0) return vec4(0.0);
+    return mod(floor((ac + half_) / 4.0) + floor((sa + 7.0) / 4.0), 2.0) < 0.5 ? vec4(242.0, 242.0, 242.0, 1.0) : vec4(17.0, 17.0, 20.0, 1.0);
+  }
+  // a box: an open bracket at the front, and the slot's number behind it, read from behind the car
+  float row = max(0.0, floor((-sa - u_slots.y + 14.0) / u_slots.z));
+  float to = ac < 0.0 ? 0.0 : 1.0;
+  int slot = int(row * 2.0 + to);
+  if (slot >= int(u_slots.x)) return vec4(0.0);
+  vec2 q = vec2(sa + u_slots.y + row * u_slots.z, ac - (to * 2.0 - 1.0) * half_ * 0.44);
+#ifdef DIRT_ROAD
+  float a = 0.4;
+#else
+  float a = 0.8;
+  if (slot < 9 && q.x > -14.0 && q.x < -4.0 && q.y > -2.5 && q.y < 3.5) {
+    int bit = int((-4.0 - q.x) / 2.0) * 3 + int((q.y + 2.5) / 2.0);
+    if (((DIGIT[slot + 1] >> bit) & 1) != 0) return vec4(240.0, 240.0, 232.0, a);
+  }
+#endif
+  if (abs(q.y) < 7.0 && ((q.x > 12.0 && q.x < 13.4) || (q.x > 4.0 && q.x < 13.0 && abs(q.y) > 5.8))) return vec4(240.0, 240.0, 232.0, a);
+  return vec4(0.0);
+}
 // The road laid over the country in c (terrain.ts paintRoad, and ground.ts paintLanes).
 void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   uint near = texelFetch(u_pn, ivec2(wp / ${f(NEAR_Q)}), 0).r;
@@ -377,9 +440,25 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   float sn = sin(S.z), cs = cos(S.z);
   vec2 dd = wp - S.xy;
   float ac = -sn * dd.x + cs * dd.y;
+  // The line is curved and its samples straight: between this one and the next along, how far off
+  // the middle a point is, and how far along, go over from the one's to the other's, so an edge
+  // runs round a bend in one sweep and kerb blocks are all of a length.
+  float on = cs * dd.x + sn * dd.y;
+  float al = float(i) * u_line.y + on;
+  {
+    float way = on < 0.0 ? -1.0 : 1.0;
+    vec4 N = sampleOf((i + int(way) + n) % n, 0);
+    vec2 nd = wp - N.xy;
+    float ns = sin(N.z), nc = cos(N.z);
+    float to = nc * nd.x + ns * nd.y;
+    if (N.w < ${f(OFF - 1)} && on * to < 0.0) {
+      float t = on / (on - to);
+      al = (float(i) + way * t) * u_line.y;
+      ac = mix(ac, -ns * nd.x + nc * nd.y, t);
+    }
+  }
   float side = ac >= 0.0 ? 1.0 : -1.0;
   float d = abs(ac);
-  float al = float(i) * u_line.y + cs * dd.x + sn * dd.y;
   float ali = floor(al);
   float hsh = hash2(gc.x, gc.y, u_seed + 11);
   float bend = S.w;
@@ -392,8 +471,13 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   float climb = 1.0;
   float wide = 0.0;
 #ifdef LANES
-  vec4 Ln = sampleOf(i, 1);
-  vec2 ln = side < 0.0 ? Ln.xy : Ln.zw;
+  // (between this sample and the next one along, so a lane that narrows does it in one line)
+  float part = on / u_line.y;
+  int ij = (i + (on < 0.0 ? -1 : 1) + n) % n;
+  vec4 La = sampleOf(i, 1), Lb = sampleOf(ij, 1);
+  vec2 ln = side < 0.0 ? La.xy : La.zw;
+  vec2 lb = side < 0.0 ? Lb.xy : Lb.zw;
+  if (ln.x > 0.0 && lb.x > 0.0) ln = mix(ln, lb, clamp(abs(part), 0.0, 1.0));
   if (ln.x > 0.0 && d >= half_ - 1.0 && d <= ln.y) {
     // an on-ramp beside raised road, and the shoulder between: the road's own surface from its
     // middle out to the line along its edge, with arrows up the lane the way it runs
@@ -413,6 +497,7 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   // The bright look: one plain surface, broad whole lines, bold kerbs through every bend and a
   // tidy verge with a clean edge.
   if (d <= half_) {
+    vec4 K = sampleOf(i, 2);
 #ifdef DIRT_ROAD
     // packed earth, always a good deal darker than the country it runs through (a brown road
     // on brown ground is told by its tone), with a chalk line down each edge
@@ -430,12 +515,24 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
     col = vec3(84.0, 88.0, 104.0);
     if (d > half_ - 6.0 && d < half_ - 2.6 && !(g_way > 0.5 && mod(al, 14.0) < 7.0)) col = vec3(250.0, 204.0, 48.0);
 #else
-    col = vec3(122.0, 126.0, 140.0);
+    col = vec3(116.0, 121.0, 138.0);
+    // rubber laid where cars drive, darkest through the bends, and the odd fresh patch
+    col *= 1.0 - (kerbed ? 0.15 : 0.07) * smoothstep(9.0, 2.0, abs(d - half_ * 0.44));
+    col *= 0.975 + 0.05 * F.r;
     // (the line along the edge is broken where a way leaves)
     if (d > half_ - 5.6 && d < half_ - 2.6 && !(g_way > 0.5 && mod(al, 14.0) < 7.0)) col = vec3(250.0, 248.0, 238.0);
 #endif
-    else if (d < 1.5 && mod(al, 30.0) < 15.0 && !lane) col = vec3(250.0, 248.0, 238.0);
+    else if (d < 1.5 && mod(al, 30.0) < 15.0 && !lane && K.g == 0.0) col = vec3(250.0, 248.0, 238.0);
 #endif
+    // three chevrons before a sharp bend, pointing the way it turns (bendArrows)
+    if (K.g != 0.0 && !lane) {
+      float q = abs(K.b + on);
+      float v = ac * K.g + q * 0.6 - 5.0;
+      if (q < ${f(ARROW)} && abs(v - 12.0 * clamp(floor(v / 12.0 + 0.5), -1.0, 1.0)) < 2.6) col = vec3(250.0, 248.0, 238.0);
+    }
+    float all = u_line.x * u_line.y;
+    vec4 G = gridOver(al > all * 0.5 ? al - all : al, ac, half_);
+    col = mix(col, G.rgb, G.a);
   } else if (kerbed && d <= half_ + 9.0) {
     // chunky kerb blocks that stand up off the road: a lit lip, a seam between blocks, a darker
     // outer face, and a short shadow thrown on the verge beyond
@@ -462,9 +559,14 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
 #endif
     if (lit < -0.15 && e < 3.0) col *= 0.78;
   }
-  if (lane && climb < 1.0 && off < 9.0 && mod(al + off, 30.0) < 2.6 && wide >= 30.0)
-    col = vec3(250.0, 248.0, 238.0);
+  if (lane && climb < 1.0 && off < 9.0 && mod(al + off, 30.0) < 2.6 && wide >= 30.0) {
+    // (whole arrows only: none whose tip would be past the end of the lane)
+    int tip = (int(floor((al + off) / 30.0) * 30.0 / u_line.y + 0.5) % n + n) % n;
+    vec4 Lt = sampleOf(tip, 1);
+    if (sampleOf(tip, 2).r < 1.0 && (side < 0.0 ? Lt.x : Lt.z) >= 30.0) col = vec3(250.0, 248.0, 238.0);
+  }
   c = col;
+  g_road = 1.0;
   return;
 #endif
 #ifdef DIRT_ROAD
@@ -635,6 +737,7 @@ float g_water = 0.0;
 // that runs up the shore and back, the rings that leave it, the wavelets that drift across open
 // water and wink out, the slow swell under them, a glint here and there. The same foam gathers
 // round whatever stands in the water, since the map counts its foot as shore.
+float vnoise(vec2 p, int seed);
 void waterOver(inout vec3 c, vec2 wp, ivec2 gc) {
   if (u_wt.y < 0.5) return;
   vec4 W = texture(u_wm, (wp / ${f(WATER_Q)} + 0.5) / u_wmSize);
@@ -662,6 +765,27 @@ void waterOver(inout vec3 c, vec2 wp, ivec2 gc) {
   float sw = sin(F.r * 15.0 + wp.x * 0.016 - wp.y * 0.011 + t * 0.45);
   if (sw > 0.5) w *= 1.045;
   else if (sw < -0.72) w *= 0.965;
+#ifdef BRIGHT
+  // the surface: two sheets of swell crossing each other, lit by the sun where they lean to it
+  vec2 q1 = wp / 11.0 + vec2(t * 0.42, t * 0.16);
+  vec2 q2 = wp / 6.5 - vec2(t * 0.2, t * 0.47) + 7.7;
+  float e = 0.12;
+  float s0 = vnoise(q1, u_seed + 77) + 0.55 * vnoise(q2, u_seed + 78);
+  float sx = vnoise(q1 + vec2(e, 0.0), u_seed + 77) + 0.55 * vnoise(q2 + vec2(e * 1.7, 0.0), u_seed + 78);
+  float sy = vnoise(q1 + vec2(0.0, e), u_seed + 77) + 0.55 * vnoise(q2 + vec2(0.0, e * 1.7), u_seed + 78);
+  vec2 lean = vec2(s0 - sx, s0 - sy) / e;
+  float to = dot(lean, vec2(-0.72, -0.69));
+  // in a few flat tones, as the ground is
+  float k = clamp(floor(to * 2.6 + 0.5) / 2.6, -0.8, 0.9);
+  w *= 1.0 + k * (k > 0.0 ? 0.2 : 0.13);
+  // the sun itself, in small hard glints on the steepest crests
+  if (to > 1.12 + 0.5 * hash2(gc.x, gc.y, u_seed + 79)) w = vec3(255.0);
+  // thin water over a pale bed: the net of light the surface throws down on it
+  float net = abs(vnoise(wp / 5.0 + vec2(t * 0.35, -t * 0.2), u_seed + 80) - vnoise(wp / 5.6 - vec2(t * 0.25, t * 0.3) + 3.3, u_seed + 81));
+  if (dl < 26.0 && net < 0.055) w += vec3(46.0, 52.0, 40.0) * (1.0 - dl / 26.0);
+  // and it is paler and greener towards the shore
+  w = mix(w * vec3(1.08, 1.12, 1.05) + vec3(10.0, 22.0, 12.0), w, smoothstep(2.0, 24.0, dl));
+#else
   // wavelets: short light dashes in rows, drifting with the breeze, each there a while and gone;
   // and dark ones under them going the other way
   vec2 q = vec2(wp.x + t * 5.0 + sin(wp.y * 0.19 + t * 0.8) * 2.2, wp.y + sin(wp.x * 0.07 + t * 0.6) * 1.2);
@@ -683,13 +807,15 @@ void waterOver(inout vec3 c, vec2 wp, ivec2 gc) {
   // a glint of the sun, a cell of it, here and there for a moment
   float gh = hash2(gc.x >> 1, gc.y >> 1, u_seed + 79);
   if (gh > 0.9985 && fract(gh * 311.0 + t * 0.9) < 0.3) w = vec3(250.0, 253.0, 255.0);
+#endif
   // see-through where it is thin: the bed shows in the first few px, less in the next few
   float thin = dl < 3.0 ? 0.5 : dl < 8.0 ? 0.74 : dl < 15.0 ? 0.88 : 0.95;
   c = mix(c, w * (dl < 8.0 ? 1.06 : 1.0), thin);
   // the foam: a line where the water meets the shore, and now and then a ring leaving it that
   // thins out and is gone a few px on
   vec3 foam = vec3(247.0, 252.0, 255.0);
-  if (dl < 1.5) c = foam;
+  float lace = vnoise(wp / 2.4 + vec2(t * 0.3, 0.0), u_seed + 82);
+  if (dl < 1.4 || (dl < 5.0 && lace > 0.42 + dl * 0.1)) c = mix(c, foam, dl < 1.4 ? 1.0 : 0.8);
   else {
     float ph = fract(t * 0.21 + F.g * 5.0);
     float rd = dl - (2.5 + ph * 8.0);
@@ -786,10 +912,131 @@ void poolOver(inout vec3 c, vec2 wp, ivec2 gc) {
   else if (d < 3.4) ic = vec3(146.0, 198.0, 232.0);
   c = mix(c, ic, 0.93);
 }
+// ---- small things that stand up off the ground, seen the way the eye looks at them
+
+uniform vec2 u_up;   // how far towards the eye the ground lies under a thing, per px of its height
+// 1 where the side of something is seen, not its top
+float g_side = 0.0;
+uniform float u_rich;   // 0 on a phone that is falling behind: kerbs lie flat, grass is mown plain
+#if defined(BRIGHT) && defined(ROAD)
+const float KERB = 2.6;
+// A kerb is a row of blocks: the eye's ray through ground point wp is walked down past them, and
+// wp moved to where it meets one.
+void kerbs(inout vec2 wp) {
+  if (u_rich < 0.5) return;
+  uint near = texelFetch(u_pn, ivec2(wp / ${f(NEAR_Q)}), 0).r;
+  if (near == 65535u) return;
+  vec4 S = sampleOf(int(near), 0);
+  if (S.w >= ${f(OFF - 1)}) return;
+#if TERRAIN == 5
+  float wide = S.w != 0.0 ? 7.0 : 4.0;
+#else
+  if (S.w == 0.0) return;
+  float wide = 7.0;
+#endif
+#ifdef DIRT_ROAD
+  if (S.w == 0.0) return;
+#endif
+  vec2 nn = vec2(-sin(S.z), cos(S.z));
+  float ac = dot(wp - S.xy, nn);
+  {
+    // (round a bend the edge goes over from this sample's to the next one's, as the painter has it)
+    float on = dot(wp - S.xy, vec2(nn.y, -nn.x));
+    int n = int(u_line.x + 0.5);
+    vec4 N = sampleOf((int(near) + (on < 0.0 ? -1 : 1) + n) % n, 0);
+    float to = dot(wp - N.xy, vec2(cos(N.z), sin(N.z)));
+    if (N.w < ${f(OFF - 1)} && on * to < 0.0) ac = mix(ac, dot(wp - N.xy, vec2(-sin(N.z), cos(N.z))), on / (on - to));
+  }
+  float k = dot(u_up, nn);
+  float half_ = u_road * 0.5;
+  if (abs(abs(ac) - half_ - wide * 0.5) > wide * 0.5 + KERB * 1.2) return;
+#ifdef LANES
+  vec4 Ln = sampleOf(int(near), 1);
+  if ((ac < 0.0 ? Ln.x : Ln.z) > 0.0) return;
+#endif
+  for (int i = 0; i <= 6; i++) {
+    float z = KERB * (1.0 - float(i) / 7.0);
+    float d = abs(ac + k * z) - half_;
+    if (d > 0.0 && d < wide) {
+      wp += u_up * z;
+      g_side = i == 0 ? 0.0 : 1.0;
+      return;
+    }
+  }
+}
+#endif
+#if defined(BRIGHT) && TERRAIN == 0
+// Grass is blades, each a thin block of its own height: the ray is walked down through them. Mown
+// short beside the road, with long clumps out in the country that lean in the wind. The
+// colour's share: paler at a tip, darker down between.
+vec3 turf(vec3 c, vec2 wp, float time) {
+  vec4 F = fieldsAt(wp);
+  float wild = smoothstep(0.56, 0.7, F.a) * smoothstep(0.4, 0.5, F.g);
+  float most = mix(1.1, 3.6, wild);
+  float sway = sin(time * 1.7 + wp.x * 0.045 + wp.y * 0.03 + F.r * 6.0) * 0.32 * wild;
+  // flowers in drifts, a patch of one colour here and none over there: five petals round an eye,
+  // on a stalk a little over the grass, with their own dark spot down on it
+  if (F.g > 0.58) {
+    const float FC = 5.0;
+    float dense = smoothstep(0.58, 0.8, F.g) * 0.42 * smoothstep(0.3, 0.55, F.a);
+    for (int s = 0; s < 2; s++) {
+      vec2 q = s == 0 ? wp + u_up * (2.2 + wild) : wp - vec2(0.7, 0.5);
+      if (s == 0) q.x += sway * 3.0;
+      vec2 fc = floor(q / FC);
+      float h = hash2(int(fc.x), int(fc.y), u_seed + 61);
+      if (h > dense) continue;
+      float h2 = hash2(int(fc.x), int(fc.y), u_seed + 62);
+      vec2 d = q - (fc + 0.3 + 0.4 * vec2(h2, fract(h2 * 7.31))) * FC;
+      d.y *= 1.2;
+      float r = length(d);
+      float big = 0.95 + 0.4 * fract(h2 * 31.7);
+      if (s == 1) {
+        if (r < big * 0.8) c *= 0.72;
+        break;
+      }
+      float petal = big * (0.72 + 0.28 * abs(cos(atan(d.y, d.x) * 2.5 + h2 * 6.0)));
+      if (r > petal) continue;
+      int kind = int(mod(floor(F.r * 11.0) + (h2 > 0.88 ? 1.0 : 0.0), 4.0));
+      vec3 pet = kind == 1 ? vec3(255.0, 206.0, 40.0) : kind == 2 ? vec3(250.0, 98.0, 140.0) : kind == 3 ? vec3(190.0, 130.0, 246.0) : vec3(250.0, 248.0, 240.0);
+      if (r < big * 0.36) return kind == 1 ? vec3(196.0, 104.0, 30.0) : vec3(252.0, 196.0, 40.0);
+      return pet * (1.0 - 0.14 * smoothstep(-0.5, 1.0, dot(d, vec2(0.6, 0.7))));
+    }
+  }
+  if (u_rich < 0.5) return c * mix(0.98, 0.94, wild);
+  int steps = wild > 0.0 ? 6 : 2;
+  for (int i = 0; i < steps; i++) {
+    float k = 1.0 - (float(i) + 0.5) / float(steps);
+    float z = most * k;
+    vec2 q = wp + u_up * z;
+    q.x += sway * z;
+    vec2 g = floor(q * vec2(1.9, 1.5));
+    float h = hash2(int(g.x), int(g.y), u_seed + 31);
+    // (blades of long grass grow in tufts: some stand, most are low)
+    float high = most * mix(0.35 + 0.65 * h, h * h * 1.1, wild);
+    if (high >= z) {
+      float tip = smoothstep(0.55, 1.0, z / max(high, 0.01)) * k;
+      float tone = mix(0.9, 1.07, k) + (h - 0.5) * 0.07;
+      vec3 t = c * mix(tone, mix(0.74, 1.16, k), wild);
+      return mix(t, t * vec3(1.14, 1.06, 0.8), tip * wild);
+    }
+  }
+  return c * mix(0.9, 0.72, wild);
+}
+#endif
 vec3 groundPaint(vec2 wp, ivec2 gc) {
   vec2 p = wp - 0.5;
   vec4 F = fieldsAt(p);
-  vec3 c = country(p, gc, F);
+  vec3 c = vec3(0.0);
+#if defined(ROAD) && defined(BRIGHT)
+  // (the road first: where it lies nothing of the country under it is seen, so none is painted)
+#ifdef WAYS
+  wayOver(c, wp, gc);
+#endif
+  roadOver(c, wp, gc, F);
+  if (g_road > 0.5) return clamp(c / 255.0, 0.0, 1.0);
+  g_way = 0.0;
+#endif
+  c = country(p, gc, F);
 #ifdef ROAD
   // the wilds: the further the country is from the road, the more it sinks into the venue's
   // outside colour, so the track stands out lit and the edges of the map fall away dark
@@ -812,7 +1059,9 @@ vec3 groundPaint(vec2 wp, ivec2 gc) {
 #ifdef WAYS
   wayOver(c, wp, gc);
 #endif
+#ifndef BRIGHT
   roadOver(c, wp, gc, F);
+#endif
 #endif
 #ifdef BOWL
   // a derby bowl: dark outside the wall, a trodden rim, the floor churned in rings

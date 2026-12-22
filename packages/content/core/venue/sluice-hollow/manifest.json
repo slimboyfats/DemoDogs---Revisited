@@ -62,7 +62,8 @@
     "ground": "#556b3c",
     "ground2": "#5f7644",
     "dirt": "#6a5a3c",
-    "outside": "#22301c"
+    "outside": "#22301c",
+    "light": "forest"
   },
   "weather": [
     {

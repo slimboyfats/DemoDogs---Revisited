@@ -235,3 +235,14 @@ export function drawParticle(p: Particle, normal: Put, glow: Put, cell = 1): voi
 
 /** Flames are drawn over smoke, so a fire shows through its own column. */
 export const overSmoke = (p: Particle): boolean => p.kind === 'flame';
+
+/**
+ * A thrown bit (mud, chips, confetti) is a thing, not a light: where the world is drawn as blocks it
+ * is a small cube of its own, tumbling as it flies. What is put down afresh every tick to draw a line
+ * or a ring (a life of a few hundredths) stays a flat cell, as bright by night as by day.
+ */
+export const blocky = (p: Particle): boolean =>
+  p.kind === 'paper' || (p.kind === 'pip' && p.max > 0.1);
+
+/** How far round a tumbling bit is: its own way to start with, still once it lies. */
+export const tumble = (p: Particle): number => p.max * 40 + (p.z > 0 ? p.life * 7 : 0);
