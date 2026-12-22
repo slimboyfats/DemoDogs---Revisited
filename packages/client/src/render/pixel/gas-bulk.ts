@@ -20,6 +20,7 @@ const BULK_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec4 a0; // x y z vx
 layout(location = 1) in vec4 a1; // vy vz age life
+uniform float u_lag; // seconds this frame is behind the last tick (between.ts)
 layout(location = 2) in vec4 a2; // th kind rgb seed
 uniform vec2 u_view;
 uniform vec2 u_origin;
@@ -43,8 +44,9 @@ void main() {
   else if (k != ${CKind.Wisp} && k != ${CKind.Fog}) return;
   float d = (hot > 0.5 ? 0.0 : k == ${CKind.Fog} ? 0.11 : 0.1) * fade;
   v_much = vec4(d, d * clamp(a0.z / ${HIGH}.0, 0.0, 1.0), hot * 0.045 * fade, 0.0);
-  vec2 vp = toView(a0.xy);
-  vec2 px = u_origin + vec2(vp.x, vp.y * u_ys - (a0.z + groundAt(a0.xy)) * u_cosP) * u_scale;
+  vec3 p = vec3(a0.xy - vec2(a0.w, a1.x) * u_lag, max(0.0, a0.z - a1.y * u_lag));
+  vec2 vp = over(toView(p.xy), (p.z + groundAt(p.xy)) * u_cosP / u_ys);
+  vec2 px = u_origin + vec2(vp.x, vp.y * u_ys) * u_scale;
   gl_Position = vec4(px.x / u_view.x * 2.0 - 1.0, 1.0 - px.y / u_view.y * 2.0, 0.0, 1.0);
   gl_PointSize = max(3.0, u_scale * 2.4 / ${FINE}.0);
 }`;
@@ -58,6 +60,17 @@ void main() {
   o = v_much * max(0.0, 1.0 - dot(q, q));
 }`;
 
+/**
+ * How far from its shadow on the ground at screen px `p` (y up) a puff of smoke is seen, per px of
+ * its height: the sun's throw, and the height itself, which leans away from the spot the 3D camera
+ * stands over (`u_lean`: that spot in px, y up, and the lift a px over the eye's height; 0: the
+ * plain view, where height goes straight up the picture and is in `u_reach` already).
+ */
+const LEAN_GLSL = `vec2 thrown(vec2 p) {
+  vec2 r = vec2(u_reach.x, -u_reach.y);
+  return u_lean.z > 0.0 ? r - (p - u_lean.xy) * u_lean.z : r;
+}`;
+
 /** The shadow is drawn in tiles of the screen, and a tile no cloud shades is left out. */
 const TILES = 24;
 
@@ -66,13 +79,15 @@ precision highp float;
 uniform sampler2D u_bulk;
 uniform vec2 u_view;
 uniform vec2 u_reach; // screen px a shadow is thrown per px of height, y down
+uniform vec3 u_lean;  // how a height leans on the screen: see thrown()
+${LEAN_GLSL}
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vec2 n = vec2(${TILES}.0, ${TILES / 2}.0);
   vec2 tile = vec2(gl_InstanceID % ${TILES}, gl_InstanceID / ${TILES});
   float any = 0.0;
   for (int i = 0; i < 4; i++) {
-    vec2 to = (tile + 0.5) / n - vec2(u_reach.x, -u_reach.y) * (5.0 + float(i) * 11.0) / u_view;
+    vec2 to = (tile + 0.5) / n - thrown((tile + 0.5) / n * u_view) * (5.0 + float(i) * 11.0) / u_view;
     any += textureLod(u_bulk, to, 4.0).r + textureLod(u_bulk, to + 0.4 / n, 4.0).r + textureLod(u_bulk, to - 0.4 / n, 4.0).r
       + textureLod(u_bulk, to + vec2(0.4, -0.4) / n, 4.0).r + textureLod(u_bulk, to + vec2(-0.4, 0.4) / n, 4.0).r;
   }
@@ -87,14 +102,17 @@ precision highp float;
 uniform highp sampler2D u_bulk;
 uniform highp vec2 u_view;
 uniform highp vec2 u_reach;
+uniform highp vec3 u_lean;
 uniform float u_shade;
 out vec4 o;
+${LEAN_GLSL}
 void main() {
   // (looked for where a cloud hanging at each of a few heights would throw it here, a little
   // blurred, as a shadow from up there is)
   float d = 0.0;
+  vec2 by = thrown(gl_FragCoord.xy);
   for (int i = 0; i < 4; i++)
-    d += textureLod(u_bulk, (gl_FragCoord.xy - vec2(u_reach.x, -u_reach.y) * (5.0 + float(i) * 11.0)) / u_view, 1.6).r;
+    d += textureLod(u_bulk, (gl_FragCoord.xy - by * (5.0 + float(i) * 11.0)) / u_view, 1.6).r;
   float a = (1.0 - exp(-d * 0.6)) * u_shade;
   if (a < 0.004) discard;
   o = vec4(vec3(0.02, 0.035, 0.1) * a, a);
@@ -149,6 +167,7 @@ export class GasBulk {
     this.veil = compile(gl, VEIL_VS, VEIL_FS);
     this.u = uniforms(gl, this.prog, [
       'u_view',
+      'u_lag',
       'u_origin',
       'u_scale',
       'u_ys',
@@ -157,7 +176,13 @@ export class GasBulk {
       'u_rgrid',
       'u_rface',
     ] as const);
-    this.vu = uniforms(gl, this.veil, ['u_bulk', 'u_view', 'u_reach', 'u_shade'] as const);
+    this.vu = uniforms(gl, this.veil, [
+      'u_bulk',
+      'u_view',
+      'u_reach',
+      'u_shade',
+      'u_lean',
+    ] as const);
   }
 
   /** The picture, cleared and bound to be added into, with the program that adds to it in use. */
@@ -202,7 +227,13 @@ export class GasBulk {
   }
 
   /** Lay the shadow of the smoke over the frame bound (blending premultiplied). */
-  shadow(W: number, H: number, reach: readonly [number, number], shade: number): void {
+  shadow(
+    W: number,
+    H: number,
+    reach: readonly [number, number],
+    shade: number,
+    lean: readonly [number, number, number] = [0, 0, 0],
+  ): void {
     const gl = this.gl;
     gl.useProgram(this.veil);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -211,6 +242,7 @@ export class GasBulk {
     gl.uniform2f(this.vu.u_view, W, H);
     gl.uniform2f(this.vu.u_reach, reach[0], reach[1]);
     gl.uniform1f(this.vu.u_shade, shade);
+    gl.uniform3f(this.vu.u_lean, lean[0], lean[1], lean[2]);
     gl.bindVertexArray(this.empty);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, (TILES * TILES) / 2);
     gl.bindVertexArray(null);

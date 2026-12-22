@@ -55,6 +55,8 @@ export interface NetRace {
   local(c: Controls): void;
   /** Run the ticks that are due after dt seconds of real time. */
   pump(dt: number, s: Stepper): void;
+  /** How far its clock is from the last tick into the next, 0 to 1. */
+  readonly part: number;
   /** A short status line for the HUD: ping, path, how far behind. */
   status(): string;
 }
@@ -120,6 +122,10 @@ export class HostRace implements NetRace {
   submit(seat: number, packed: number): void {
     if (seat < 0 || seat >= this.held.c.length) return;
     this.queue.push(seat, packed);
+  }
+
+  get part(): number {
+    return this.acc / DT;
   }
 
   pump(dt: number, s: Stepper): void {
@@ -282,6 +288,10 @@ export class GuestRace implements NetRace {
       this.heardAt = this.clock;
       this.upTo = upTo;
     }
+  }
+
+  get part(): number {
+    return this.acc / DT;
   }
 
   pump(dt: number, s: Stepper): void {

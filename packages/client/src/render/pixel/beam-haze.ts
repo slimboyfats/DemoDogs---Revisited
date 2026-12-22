@@ -2,7 +2,8 @@ import { compile, type Sources, uniforms } from './gl';
 import type { LightBlock } from './light-block';
 import type { Lights } from './lighting';
 import { MAX_CONES } from './lighting';
-import type { ReliefLayer } from './relief-layer';
+import { marchedOn } from './march-map';
+import { MARCHED_GLSL, marchedFor, type ReliefLayer } from './relief-layer';
 import type { StackView } from './voxel-batch';
 import { GROUND_VS, SKY_GLSL } from './stack-shaders';
 import { bindTurn, TURN_GLSL } from '../turn';
@@ -56,6 +57,7 @@ export class BeamHaze {
         'u_lmbox',
         'u_lmk',
         'u_thick',
+        'u_march',
       ]);
     }
     const u = this.u;
@@ -77,6 +79,8 @@ export class BeamHaze {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, relief.map);
       gl.uniform1i(u.u_map!, 1);
+      marchedFor(gl, relief, v, u.u_march!);
+      marchedOn(gl, this.prog, 5);
     }
     if (block) block.bind(4, u.u_lm!, u.u_lmbox!);
     gl.activeTexture(gl.TEXTURE0);
@@ -102,20 +106,28 @@ uniform float u_hk;   // height for one row of the map's shift
 #ifdef RELIEF
 uniform sampler2D u_map;
 #endif
-out vec4 o;${SKY_GLSL}${TURN_GLSL}
+out vec4 o;${TURN_GLSL}${SKY_GLSL}
+#ifdef RELIEF${MARCHED_GLSL}
+#endif
 void main() {
   vec2 cell = floor(v_uv * u_size * u_fine);
   vec2 at = (cell + 0.5) / u_fine;
-  // (a turned view: found in the world, as if the ground were flat)
+  // (how high this ground stands: a shaft does not carry on over a sheer edge)
+  float gh = 0.0;
   bool turn = isTurned();
-  if (turn) at = toWorld(at);
+  if (turn) {
+#ifdef RELIEF
+    float s = marchShift(at);
+    at = under(at, s);
+    gh = s * u_hk;
+#endif
+    at = toWorld(at);
+  }
 #ifdef RELIEF
   if (!turn) at.y += floor(texelFetch(u_map, ivec2(clamp(floor(at), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
 #endif
   float b = bayer(ivec2(cell));
   float haze = 0.0;
-  // (how high this ground stands: a shaft does not carry on over a sheer edge)
-  float gh = 0.0;
 #ifdef RELIEF
   if (!turn) gh = floor(texelFetch(u_map, ivec2(clamp(floor((cell + 0.5) / u_fine), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5) * u_hk;
 #endif
@@ -127,7 +139,7 @@ void main() {
     float far = distance(at, u_cone[n].xy);
     f *= level(u_coneh[n].y + u_coneh[n].x + u_coneh[n].z * far, gh, far);
     // (the air at a lamp's own height: what stands taller than that cuts the shaft)
-    haze += f * lightOpen(at, 4.0, u_cone[n].xy + vec2(0.0, coneLift(u_coneh[n].w)), 5.0, 4.0 + coneLift(u_coneh[n].w), b);
+    haze += f * lightOpen(at, 4.0, coneFoot(n), 5.0, 4.0 + coneLift(u_coneh[n].w), b);
   }
   float e = lround(min(1.0, haze) * u_thick, 5.0, b);
   if (e <= 0.0) discard;

@@ -4,7 +4,7 @@ import { compile, texture, uniforms, type Sources } from './gl';
 import { GROUND_VS, shadowFs } from './stack-shaders';
 import { marchOn, type ReliefLayer } from './relief-layer';
 import { marchedOn } from './march-map';
-import { bindTurn, turned } from '../turn';
+import { bindTurn, SPOT, turned } from '../turn';
 import type { StackView } from './voxel-batch';
 
 /** How dark a cast shadow is. */
@@ -115,7 +115,7 @@ export class ShadowLayer {
       gl.uniform1i(u.u_map, 1);
       gl.activeTexture(gl.TEXTURE0);
       marchOn(gl, this.relief, v, u.u_relief, u.u_rgrid, u.u_rface, u.u_march);
-      marchedOn(this.prog, 4);
+      marchedOn(gl, this.prog, 4);
     }
     if (box) {
       gl.enable(gl.SCISSOR_TEST);
@@ -132,18 +132,19 @@ export class ShadowLayer {
     const M = this.map;
     if (turned()) return M.decksIn(0, 0, M.w, M.h) && [0, 0, v.w, v.h];
     const sy = v.scale * v.ys;
-    // (raised ground shows further up the picture than it lies)
+    // (raised ground shows further up the picture than it lies, and to a side under the 3D camera)
     const up = (v.top ?? 0) * v.zk;
+    const side = SPOT.on ? up : 0;
     const d = M.decksIn(
-      -v.ox / v.scale,
-      -v.oy / sy,
-      (v.w - v.ox) / v.scale,
+      (-v.ox - side) / v.scale,
+      (-v.oy - side) / sy,
+      (v.w - v.ox + side) / v.scale,
       (v.h - v.oy + up) / sy,
     );
     if (!d) return null;
-    const x0 = Math.max(0, Math.floor(v.ox + d[0] * v.scale) - 2);
-    const y0 = Math.max(0, Math.floor(v.oy + d[1] * sy - up) - 2);
-    const x1 = Math.min(v.w, Math.ceil(v.ox + d[2] * v.scale) + 2);
+    const x0 = Math.max(0, Math.floor(v.ox + d[0] * v.scale - side) - 2);
+    const y0 = Math.max(0, Math.floor(v.oy + d[1] * sy - up - side) - 2);
+    const x1 = Math.min(v.w, Math.ceil(v.ox + d[2] * v.scale + side) + 2);
     const y1 = Math.min(v.h, Math.ceil(v.oy + d[3] * sy) + 2);
     return x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null;
   }

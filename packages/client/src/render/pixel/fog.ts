@@ -1,7 +1,8 @@
 import { compile, FxRng, texture, uniforms, type Sources } from './gl';
 import type { Lights } from './lighting';
 import { MAX_CONES, MAX_LIGHTS } from './lighting';
-import type { ReliefLayer } from './relief-layer';
+import { MARCHED_GLSL, marchedFor, type ReliefLayer } from './relief-layer';
+import { marchedOn } from './march-map';
 import { depthRange, type StackView } from './voxel-batch';
 import { GROUND_VS, SKY_GLSL } from './stack-shaders';
 import { bindTurn, TURN_GLSL } from '../turn';
@@ -471,13 +472,22 @@ uniform float u_hk;      // height for one row of the map's shift
 #endif
 layout(location = 0) out vec4 o0;
 layout(location = 1) out vec4 o1;
-layout(location = 2) out vec4 o2;${SKY_GLSL}${TURN_GLSL}
+layout(location = 2) out vec4 o2;${TURN_GLSL}${SKY_GLSL}
+#ifdef RELIEF${MARCHED_GLSL}
+#endif
 vec4 sheet(float z, float k) {
   // the ground that a thing z high shows over at this pixel, and how high that ground stands
-  vec2 wp = v_uv * u_size;
-  wp.y += z * u_rise;
+  vec2 q0 = v_uv * u_size;
+  vec2 wp = under(q0, z * u_rise);
   float gh = 0.0;
-  if (isTurned()) wp = toWorld(wp);
+  if (isTurned()) {
+#ifdef RELIEF
+    float s = marchShift(wp);
+    gh = s * u_hk;
+    wp = under(q0, z * u_rise + s);
+#endif
+    wp = toWorld(wp);
+  }
 #ifdef RELIEF
   else {
     float shift = floor(texelFetch(u_map, ivec2(clamp(floor(wp), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
@@ -544,17 +554,18 @@ uniform sampler2D u_map;
 uniform float u_hk;      // height for one row of the map's shift
 #endif
 out vec4 o;${TURN_GLSL}
+#ifdef RELIEF${MARCHED_GLSL}
+#endif
 void main() {
   o = texture(u_field, gl_FragCoord.xy / u_screen);
   if (o.a < 0.012) discard;
-  // (a turned view: it lies as if the ground were flat, so it is a touch out on raised ground)
-  vec2 wp = v_uv * u_size;
-  wp.y += u_z * u_rise;
+  vec2 q0 = v_uv * u_size;
+  vec2 wp = under(q0, u_z * u_rise);
   float gh = 0.0;
 #ifdef RELIEF
-  if (!isTurned()) {
-    float shift = floor(texelFetch(u_map, ivec2(clamp(floor(wp), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
-    wp.y += shift;
+  {
+    float shift = isTurned() ? marchShift(wp) : floor(texelFetch(u_map, ivec2(clamp(floor(wp), vec2(0.0), u_size - 1.0)), 0).r * 255.0 + 0.5);
+    wp = under(q0, u_z * u_rise + shift);
     gh = shift * u_hk;
     // it lies in the low ground and thins out up the banks: none on a hilltop or a raised road
     o *= 1.0 - smoothstep(u_low.x, u_low.y, gh);
@@ -603,6 +614,7 @@ const FIELD_UNIFORMS = [
   'u_lgz',
   'u_map',
   'u_hk',
+  'u_march',
 ] as const;
 
 const DRAW_UNIFORMS = [
@@ -619,6 +631,7 @@ const DRAW_UNIFORMS = [
   'u_low',
   'u_map',
   'u_hk',
+  'u_march',
 ] as const;
 
 type Kit<K extends string> = {
@@ -656,7 +669,17 @@ export class FogPass {
 
   /** Where the ground is on the screen, for either program (the relief's map on unit 1). */
   private place(
-    kit: Kit<'u_view' | 'u_origin' | 'u_scale' | 'u_ys' | 'u_size' | 'u_rise' | 'u_map' | 'u_hk'>,
+    kit: Kit<
+      | 'u_view'
+      | 'u_origin'
+      | 'u_scale'
+      | 'u_ys'
+      | 'u_size'
+      | 'u_rise'
+      | 'u_map'
+      | 'u_hk'
+      | 'u_march'
+    >,
     v: StackView,
     relief: ReliefLayer,
     size: readonly [number, number],
@@ -677,6 +700,9 @@ export class FogPass {
       gl.bindTexture(gl.TEXTURE_2D, relief.map);
       gl.uniform1i(u.u_map, 1);
       gl.uniform1f(u.u_hk, v.ys / dir0);
+      // (a turned view and the 3D camera find it in the frame's own walk: march-map.ts)
+      marchedFor(gl, relief, v, u.u_march);
+      marchedOn(gl, kit.prog, 5);
     }
   }
 

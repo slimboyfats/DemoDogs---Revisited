@@ -915,6 +915,10 @@ void poolOver(inout vec3 c, vec2 wp, ivec2 gc) {
 // ---- small things that stand up off the ground, seen the way the eye looks at them
 
 uniform vec2 u_up;   // how far towards the eye the ground lies under a thing, per px of its height
+// (under the 3D camera that is another way at every place: towards the spot the eye stands over)
+vec2 upAt(vec2 wp) {
+  return u_spot.w > 0.5 ? worldWay((u_spot.xy - toView(wp)) * u_spot.z) * length(u_up) : u_up;
+}
 // 1 where the side of something is seen, not its top
 float g_side = 0.0;
 uniform float u_rich;   // 0 on a phone that is falling behind: kerbs lie flat, grass is mown plain
@@ -947,7 +951,8 @@ void kerbs(inout vec2 wp) {
     float to = dot(wp - N.xy, vec2(cos(N.z), sin(N.z)));
     if (N.w < ${f(OFF - 1)} && on * to < 0.0) ac = mix(ac, dot(wp - N.xy, vec2(-sin(N.z), cos(N.z))), on / (on - to));
   }
-  float k = dot(u_up, nn);
+  vec2 up = upAt(wp);
+  float k = dot(up, nn);
   float half_ = u_road * 0.5;
   if (abs(abs(ac) - half_ - wide * 0.5) > wide * 0.5 + KERB * 1.2) return;
 #ifdef LANES
@@ -958,7 +963,7 @@ void kerbs(inout vec2 wp) {
     float z = KERB * (1.0 - float(i) / 7.0);
     float d = abs(ac + k * z) - half_;
     if (d > 0.0 && d < wide) {
-      wp += u_up * z;
+      wp += up * z;
       g_side = i == 0 ? 0.0 : 1.0;
       return;
     }
@@ -973,6 +978,7 @@ vec3 turf(vec3 c, vec2 wp, float time) {
   vec4 F = fieldsAt(wp);
   float wild = smoothstep(0.56, 0.7, F.a) * smoothstep(0.4, 0.5, F.g);
   float most = mix(1.1, 3.6, wild);
+  vec2 up = upAt(wp);
   float sway = sin(time * 1.7 + wp.x * 0.045 + wp.y * 0.03 + F.r * 6.0) * 0.32 * wild;
   // flowers in drifts, a patch of one colour here and none over there: five petals round an eye,
   // on a stalk a little over the grass, with their own dark spot down on it
@@ -980,7 +986,7 @@ vec3 turf(vec3 c, vec2 wp, float time) {
     const float FC = 5.0;
     float dense = smoothstep(0.58, 0.8, F.g) * 0.42 * smoothstep(0.3, 0.55, F.a);
     for (int s = 0; s < 2; s++) {
-      vec2 q = s == 0 ? wp + u_up * (2.2 + wild) : wp - vec2(0.7, 0.5);
+      vec2 q = s == 0 ? wp + up * (2.2 + wild) : wp - vec2(0.7, 0.5);
       if (s == 0) q.x += sway * 3.0;
       vec2 fc = floor(q / FC);
       float h = hash2(int(fc.x), int(fc.y), u_seed + 61);
@@ -1007,7 +1013,7 @@ vec3 turf(vec3 c, vec2 wp, float time) {
   for (int i = 0; i < steps; i++) {
     float k = 1.0 - (float(i) + 0.5) / float(steps);
     float z = most * k;
-    vec2 q = wp + u_up * z;
+    vec2 q = wp + up * z;
     q.x += sway * z;
     vec2 g = floor(q * vec2(1.9, 1.5));
     float h = hash2(int(g.x), int(g.y), u_seed + 31);

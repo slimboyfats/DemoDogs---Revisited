@@ -16,6 +16,7 @@ import type { Input } from '../input/input';
 import type { Art, ArtJob } from '../render/art';
 import { buildArt } from '../render/art-pool';
 import type { NetRace } from '../net/lockstep';
+import { Between } from '../render/between';
 import { Effects } from '../render/effects';
 import { makeGround, type Ground } from '../render/ground';
 import { PITCH, type Camera } from '../render/scene';
@@ -143,6 +144,8 @@ export class Session {
   readonly fx: Effects;
   readonly ground: Ground;
   readonly cam: Camera;
+  /** What draws a frame between two ticks (render/between.ts): `put` before it, `back` after. */
+  readonly between: Between;
   private acc = 0;
   private viewW = 360;
   private viewH = 260;
@@ -176,6 +179,7 @@ export class Session {
     const P = this.world.player;
     this.cam = { x: P.x, y: P.y, ox: 0, oy: 0, yaw: 0 };
     this.cam.yaw = this.swing.snap(this.ahead(P), this.pace());
+    this.between = new Between(this.world, this.fx, this.cam);
     const v = this.world.venue;
     this.looseRoad = v.colors.road === 'dirt';
     this.tune = tuneFor({
@@ -392,6 +396,7 @@ export class Session {
     const w = this.world;
     const P = w.player;
     const t0 = performance.now();
+    this.between.note();
     run();
     const t1 = performance.now();
     const events = w.takeEvents();
@@ -462,6 +467,7 @@ export class Session {
     this.cam.blur = was + (sliding - was) * Math.min(1, (sliding > was ? 9 : 4) * DT);
     if (this.cam.blur < 0.003) this.cam.blur = 0;
     if (!this.advancing) this.sway(DT);
+    this.between.noteCamera();
   }
 
   /** The player's car's speed a tick ago, to tell which way a blow threw it. */
@@ -506,6 +512,15 @@ export class Session {
   /** Kick the picture as a blow of `amount` would (the SCREEN SHAKE slider shows itself so). */
   nudge(amount: number): void {
     this.shaker.kick(amount);
+  }
+
+  /**
+   * How far the clock is from the last tick into the next, 0 to 1: a frame is drawn that far along
+   * between the last two. 1 where the world is stopped and things are moved by hand.
+   */
+  get part(): number {
+    if (this.rate === 0) return 1;
+    return Math.max(0, Math.min(1, this.net ? this.net.part : this.acc / DT));
   }
 
   /** While paused: only the picture's swing runs on. */

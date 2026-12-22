@@ -156,6 +156,12 @@ void main() {${BOX_READ}
     M = mat3(M[0] * vec3(1.0, 1.0, -1.0), M[1] * vec3(1.0, 1.0, -1.0), M[2] * vec3(1.0, 1.0, -1.0));
     org.z = -org.z;
   }
+  // (under the 3D camera a thing on a hill stands that much nearer the eye; else the hill only
+  // lifts it up the picture)
+  if (u_spot.w > 0.5) {
+    org.z += gz;
+    gz = 0.0;
+  }
   mat3 W = inverse(M);
   int face = gl_VertexID / 6;
   bool stoodUp = u_upright.y > 0.0;
@@ -431,6 +437,7 @@ vec2 v_cs;
 float v_tint;
 float v_shade;
 float v_gz;
+vec3 g_view;               // towards the eye
 // how open the air is at cell \`q\` of the strip: nought in a solid, one \`far\` cells from any
 float openAt(vec3 q, float far, vec4 s, vec4 t, vec4 z) {
   if (any(lessThan(q, vec3(t.xy, z.x))) || any(greaterThanEqual(q, vec3(t.zw, z.y)))) return 1.0;
@@ -474,11 +481,14 @@ void main() {
   // the pixel's ray, met with the face it saw: where that is in the world, to a hair
   vec2 px = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y);
   float rise = u_scale * u_dir.x;
-  vec2 g0 = (px - u_origin + vec2(0.0, i0.w * rise)) / vec2(u_scale, u_scale * u_ys);
+  // (as VIS_VS has it: under the 3D camera the ground's height is part of the thing's own)
+  float gz = u_spot.w > 0.5 ? 0.0 : i0.w;
+  org.z += i0.w - gz;
+  vec2 g0 = (px - u_origin + vec2(0.0, gz * rise)) / vec2(u_scale, u_scale * u_ys);
   vec3 from = vec3(toWorld(g0), 0.0);
   vec3 way = vec3(worldWay(vec2(0.0, u_dir.x)), u_dir.y);
   if (u_upright.y > 0.0) {
-    vec2 ev = vec2(u_upright.x - u_origin.x, u_upright.y + i0.w * rise - u_origin.y) / vec2(u_scale, u_scale * u_ys);
+    vec2 ev = vec2(u_upright.x - u_origin.x, u_upright.y + gz * rise - u_origin.y) / vec2(u_scale, u_scale * u_ys);
     way = normalize(vec3(toWorld(ev), u_upright.z / rise) - from);
   }
   vec3 lf = W * (from - org);
@@ -486,6 +496,7 @@ void main() {
   float side = ld[axis] > 0.0 ? 1.0 : 0.0;
   float tt = (cell[axis] + side - lf[axis]) / (abs(ld[axis]) < 1e-6 ? 1e-6 : ld[axis]);
   v_world = from + way * tt;
+  v_world.z -= i0.w - gz;
   v_gz = i0.w;
   v_tint = i2.w;
   v_uv = i4;
@@ -493,6 +504,7 @@ void main() {
   v_cs = normalize(i1.xy);
   vec2 rv = viewWay(v_world.xy - i0.xy);
   v_scr = vec2(rv.x, rv.y * u_ys - (v_world.z) * u_dir.x);
+  g_view = normalize(way);
   // the face the ray met, turned as the thing is
   vec3 fl = vec3(0.0);
   fl[axis] = side * 2.0 - 1.0;

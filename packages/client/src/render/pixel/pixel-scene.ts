@@ -6,7 +6,21 @@ import type { Effects } from '../effects';
 import { groundMode, type Ground } from '../ground';
 import type { WorldRenderer } from '../overlay';
 import { PITCH, type Camera } from '../scene';
-import { deep, aimTurn, UPRIGHT, toView, TURN, turned, turning } from '../turn';
+import {
+  deep,
+  aimTurn,
+  over,
+  SPOT,
+  toView,
+  toWorld,
+  TURN,
+  turned,
+  turning,
+  UPRIGHT,
+  walks,
+} from '../turn';
+import { eyeOver } from '../depth';
+import { BETWEEN } from '../between';
 import { DEEP, deepPoint, deepReach, deepSize } from '../deep';
 import type { Strip } from '../stack';
 import { BODY_UP } from '../lamps';
@@ -25,7 +39,7 @@ import { leapFaces, leapHeights } from '../leaps';
 import { ShadowMap, casts } from '../cast';
 import { pixels } from '../strips';
 import { Lights, MAX_CONES, MAX_LIGHTS } from './lighting';
-import { blocky, drawParticle, overSmoke, tumble, type Put } from './particles';
+import { blocky, drawParticle, overSmoke, tumble, type Particle, type Put } from './particles';
 import { fineGrid } from '../strips';
 import { GAS_BULK_PROGRAMS } from './gas-bulk';
 import { GAS_PROGRAMS, GasGpu, type GasView } from './gas-gpu';
@@ -143,6 +157,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   outline: 'on' | 'off' | 'auto' = 'auto';
   /** Draw a venue's raised ground raised (off: flat, as the canvas renderer does; to compare). */
   raised = true;
+  /** Draw with no depth (render/depth.ts): the track creator, where a thing stands where it is put. */
+  plain = false;
   /** Let a new race rise out of the ground, slice by slice. */
   bloom = true;
   /** Seconds the sky moves on each frame drawn, instead of the clock's (captures). */
@@ -248,14 +264,20 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   }
 
   /** Where world point (x, y), `z` high, is on the screen: device px across and down. */
-  px(x: number, y: number): number {
+  px(x: number, y: number, z = 0): number {
+    if (!this.far) {
+      const at = this.seen(x, y, z);
+      return this.cw / 2 + (this.ox + at[0]! * this.scale - this.vw / 2) / this.back;
+    }
     const v = toView(x, y, this.tv);
-    if (!this.far) return this.cw / 2 + (this.sx(v[0]!) - this.vw / 2) / this.back;
     return this.onScreen(this.sx(v[0]!), this.sy(v[1]!))[0]! / this.fit;
   }
   py(x: number, y: number, z = 0): number {
+    if (!this.far) {
+      const at = this.seen(x, y, z);
+      return this.ch / 2 + (this.oy + at[1]! * this.scale - this.vh / 2) / this.back;
+    }
     const v = toView(x, y, this.tv);
-    if (!this.far) return this.ch / 2 + (this.sy(v[1]!, z) - this.vh / 2) / this.back;
     // (laid out in depth, a height is as large as a width is at its foot's distance: turn.ts)
     const foot = this.onScreen(this.sx(v[0]!), this.sy(v[1]!));
     const up = (z * this.scale * this.cosP * DEEP.high) / (DEEP.near * foot[2]!);
@@ -348,10 +370,17 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.stacks.limb(s, a, b, n);
   }
 
-  /** Projected "map" y for the quad batch: ground y squashed, lifted by height. */
-  private my(y: number, z: number): number {
-    return y * this.ys - z * this.cosP;
+  /**
+   * Where world point (x, y), `z` high, is on the picture's own map, for the quad batch: art px
+   * across, and down it with the ground squashed; in `at` (scratch: read it at once).
+   */
+  private seen(x: number, y: number, z: number): number[] {
+    const v = toView(x, y, this.tv);
+    const at = over(v[0]!, v[1]!, (z * this.cosP) / this.ys, this.at);
+    at[1]! *= this.ys;
+    return at;
   }
+  private readonly at = [0, 0];
 
   /** How high the ground stands at (x, y): everything drawn there is lifted by it. */
   rise(x: number, y: number): number {
@@ -416,9 +445,16 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       // beam: the light is seen to leave the lamp, not the ground under the bumper
       const up = Math.round(((air + high) * this.cosP) / this.ys);
       const side = out === 0 ? 0 : (out === 1 ? 1 : -1) * wide;
-      L.cone(
+      const from = toView(
         c.x + Math.cos(c.h) * a - Math.sin(c.h) * side,
-        c.y + Math.sin(c.h) * a + Math.cos(c.h) * side - up,
+        c.y + Math.sin(c.h) * a + Math.cos(c.h) * side,
+        this.tv,
+      );
+      over(from[0]!, from[1]!, up, this.at);
+      toWorld(this.at[0]!, this.at[1]!, this.at);
+      L.cone(
+        this.at[0]!,
+        this.at[1]!,
         // (the beam lies as the car does: tipped to a side, it swings towards the low one; nose
         // up, it leaves the ground; nose down, it falls short)
         c.h - c.bank * 0.35,
@@ -613,9 +649,11 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     const H = size ? Math.round(size[1]) : Math.round(CH * room);
     this.far = far;
     this.back = back;
+    // the 3D camera (render/depth.ts): one eye over a spot below the picture's middle
+    const eye = far || this.plain ? 0 : eyeOver(W, H);
     UPRIGHT.mid = W / 2;
-    UPRIGHT.k = far ? H + deepReach(CW, this.ys) : 0;
-    UPRIGHT.eye = (DEEP.near * CH * (1 - DEEP.vh)) / DEEP.high;
+    UPRIGHT.k = far ? H + deepReach(CW, this.ys) : eye ? H / 2 + eye : 0;
+    UPRIGHT.eye = far ? (DEEP.near * CH * (1 - DEEP.vh)) / DEEP.high : eye || 1;
     this.cw = CW;
     this.ch = CH;
     this.adopt(w, fx, ground);
@@ -670,6 +708,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.ox = Math.round(W / 2 - cx * S);
     // (the camera point is on the ground, however high the ground stands there)
     this.oy = Math.round(H / 2 - cy * S * this.ys + this.rise(cam.x, cam.y) * S * this.cosP);
+    SPOT.on = eye > 0;
+    SPOT.x = (UPRIGHT.mid - this.ox) / S;
+    SPOT.y = (UPRIGHT.k - this.oy) / (S * this.ys);
+    SPOT.k = eye ? (S * this.ys) / eye : 0;
     const view: StackView = {
       w: W,
       h: H,
@@ -685,8 +727,13 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
 
     // raised ground is found once for the whole picture (march-map.ts): always in a turned view;
     // in the view from the south, where there is a baked map too, for edges as fine as the screen
-    const walked = this.relief!.top > 0 && (turned() || this.warming || fx.quality > 0.6);
-    if (walked) (this.march ??= new MarchMap(gl)).build(this.relief!, view, far ? 1 : fineGrid(S));
+    const walked = this.relief!.top > 0 && (walks() || this.warming || fx.quality > 0.6);
+    if (walked)
+      (this.march ??= new MarchMap(gl)).build(
+        this.relief!,
+        view,
+        far || fx.quality <= 0.5 ? 1 : fineGrid(S),
+      );
 
     // every slice of the frame is queued first: the sun's map is drawn from them before anything
     // that reads it
@@ -706,7 +753,17 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     }
     this.stacks.begin(view);
     queueStacks(this, this.art, w, fx);
-    for (const v of fx.voxels) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
+    // (what flies is where it is in this frame, on its way between two ticks: between.ts)
+    const lag = BETWEEN.lag;
+    for (const v of fx.voxels)
+      this.stacks.voxel(
+        v.rgb,
+        v.x - v.vx * lag,
+        v.y - v.vy * lag,
+        Math.max(0, v.z - v.vz * lag),
+        v.rot - v.spin * lag,
+        v.s,
+      );
     for (const v of fx.loose.lying)
       if (this.visible(v.x, v.y, 8, v.z)) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const v of fx.wreck.grains) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
@@ -714,7 +771,15 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     for (const f of fx.fx) {
       if (!blocky(f) || !this.visible(f.x, f.y, 8, f.z)) continue;
       const s = Math.min(1, (f.life / f.max) * 5) * f.size;
-      if (s > 0.1) this.stacks.voxel(f.rgb, f.x, f.y, f.z, tumble(f), s);
+      if (s > 0.1)
+        this.stacks.voxel(
+          f.rgb,
+          f.x - f.vx * lag,
+          f.y - f.vy * lag,
+          Math.max(0, f.z - f.vz * lag),
+          tumble(f),
+          s,
+        );
     }
     this.stacks.ready();
     // the bright look casts lighter shadows
@@ -916,8 +981,9 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
         this.gas.bulk!.shadow(
           W,
           H,
-          [sx * rl * S, sy * rl * S * this.ys + S * this.cosP],
+          [sx * rl * S, sy * rl * S * this.ys + (SPOT.on ? 0 : S * this.cosP)],
           Math.min(0.5, this.shade * 0.9),
+          SPOT.on ? [UPRIGHT.mid, H - UPRIGHT.k, (S * this.cosP) / UPRIGHT.eye] : undefined,
         );
     }
     this.gas?.draw(gas, this.lights, 0, tint, this.relief!);
@@ -1091,7 +1157,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       const at = rippleAt(r.t / r.dur, r.maxR, r.width, r.strength);
       if (!this.visible(r.x, r.y, at.r + 4)) continue;
       L.push({
-        x: this.px(r.x, r.y),
+        x: this.px(r.x, r.y, r.z + this.rise(r.x, r.y)),
         y: this.py(r.x, r.y, r.z + this.rise(r.x, r.y)),
         r: at.r * S,
         width: at.width * S,
@@ -1111,12 +1177,11 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       cast,
       sun,
       (x, y, rx, ry, rot, a, box) => {
-        const g = this.rise(x, y);
-        const v = this.view(x, y);
+        const at = this.seen(x, y, this.rise(x, y));
         const r = rot + TURN.a;
         this.quads.push(
-          v[0]!,
-          this.my(v[1]!, g),
+          at[0]!,
+          at[1]!,
           rx * 2,
           ry * 2 * this.ys,
           0x000000,
@@ -1139,38 +1204,42 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   private queueParticles(fx: Effects): void {
     const G = this.fxGrid;
     // a cell's place on the grid: odd sizes sit on a cell, even ones on the line between cells
-    const at = (v: number, n: number) => (n & 1 ? Math.floor(v * G) + 0.5 : Math.round(v * G));
+    const on = (v: number, n: number) => (n & 1 ? Math.floor(v * G) + 0.5 : Math.round(v * G));
     // sizes in art px (blobs)
     // (each in view space first: turn.ts)
+    // (and where it is in this frame, on its way between two ticks: between.ts)
+    let [bx, by, bz] = [0, 0, 0];
     const normal: Put = (x, y, z, d, rgb, a, shape) => {
       const n = Math.max(1, Math.round(d * G));
-      const g = z + this.rise(x, y);
-      const v = this.view(x, y);
-      this.quads.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, shape);
+      const at = this.seen(x - bx, y - by, Math.max(0, z - bz) + this.rise(x, y));
+      this.quads.push(on(at[0]!, n), on(at[1]!, n), n, n, rgb, a, shape);
     };
     const glow: Put = (x, y, z, d, rgb, a) => {
       const n = Math.max(1, Math.round(d * G));
-      const g = z + this.rise(x, y);
-      const v = this.view(x, y);
-      this.glow.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, Shape.Rect);
+      const at = this.seen(x - bx, y - by, Math.max(0, z - bz) + this.rise(x, y));
+      this.glow.push(on(at[0]!, n), on(at[1]!, n), n, n, rgb, a, Shape.Rect);
     };
     // sizes in fine cells (fire, smoke, leaves, arcs: mudders' single cells)
     const cellN: Put = (x, y, z, n, rgb, a, shape) => {
-      const g = z + this.rise(x, y);
-      const v = this.view(x, y);
-      this.quads.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, shape);
+      const at = this.seen(x, y, z + this.rise(x, y));
+      this.quads.push(on(at[0]!, n), on(at[1]!, n), n, n, rgb, a, shape);
     };
     const cellG: Put = (x, y, z, n, rgb, a) => {
-      const g = z + this.rise(x, y);
-      const v = this.view(x, y);
-      this.glow.push(at(v[0]!, n), at(this.my(v[1]!, g), n), n, n, rgb, a, Shape.Rect);
+      const at = this.seen(x, y, z + this.rise(x, y));
+      this.glow.push(on(at[0]!, n), on(at[1]!, n), n, n, rgb, a, Shape.Rect);
     };
     const one = 1 / G;
+    const lag = BETWEEN.lag;
+    const draw = (f: Particle) => {
+      bx = f.vx * lag;
+      by = f.vy * lag;
+      bz = f.vz * lag;
+      drawParticle(f, normal, glow, one);
+    };
     for (const f of fx.fx)
-      if (!overSmoke(f) && !blocky(f) && this.visible(f.x, f.y, 40, f.z))
-        drawParticle(f, normal, glow, one);
-    for (const f of fx.fx)
-      if (overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
+      if (!overSmoke(f) && !blocky(f) && this.visible(f.x, f.y, 40, f.z)) draw(f);
+    for (const f of fx.fx) if (overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) draw(f);
+    bx = by = bz = 0;
     fx.cells.draw(cellN, cellG, (x, y, z) => this.visible(x, y, 4, z));
     fx.shock.sparks.draw(cellN, cellG, (x, y, z) => this.visible(x, y, 4, z));
     fx.defence.draw(glow, (x, y) => this.visible(x, y, 30, 10));
@@ -1187,11 +1256,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       cell: (x, y, z, n, rgb, a) => cellN(x, y, z, n, rgb, a, Shape.Rect),
       glow: (x, y, z, n, rgb, a) => cellG(x, y, z, n, rgb, a, Shape.Rect),
       bar: (x, y, z, bw, bh, rgb, a, rot) => {
-        const g = z + this.rise(x, y);
-        const v = this.view(x, y);
+        const at = this.seen(x, y, z + this.rise(x, y));
         this.quads.push(
-          Math.round(v[0]! * G),
-          Math.round(this.my(v[1]!, g) * G),
+          Math.round(at[0]! * G),
+          Math.round(at[1]! * G),
           bw,
           bh,
           rgb,
@@ -1201,17 +1269,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
         );
       },
       shade: (x, y, d, a) => {
-        const g = this.rise(x, y);
-        const v = this.view(x, y);
-        this.quads.push(
-          v[0]! * G,
-          this.my(v[1]!, g) * G,
-          d * G,
-          d * G * this.ys,
-          0x000000,
-          a,
-          Shape.Disc,
-        );
+        const at = this.seen(x, y, this.rise(x, y));
+        this.quads.push(at[0]! * G, at[1]! * G, d * G, d * G * this.ys, 0x000000, a, Shape.Disc);
       },
       ys: this.ys,
       cosP: this.cosP,

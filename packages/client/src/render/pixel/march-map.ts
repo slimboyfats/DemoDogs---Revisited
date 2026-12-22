@@ -1,4 +1,4 @@
-import { bindTurn, TURN_GLSL, turned } from '../turn';
+import { bindTurn, TURN_GLSL, walks } from '../turn';
 import { compile, type Sources, texture, uniforms } from './gl';
 import { MARCH_GLSL, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 
@@ -90,7 +90,45 @@ void main() {
     }
   } else {
     s = marchShift(q);
-    rl = reliefLook(toWorld(vec2(q.x, q.y + s)), s / u_march.y);
+    vec2 g = under(q, s);
+    // (under the 3D camera, with north still up: how the ground there looks is what the baked map
+    // says of the same spot, wherever that map has it, soft shade and all)
+    bool same = false;
+    if (u_turn.w == 0.0 && u_turn.z == 1.0) {
+      vec2 f = vec2(g.x, g.y - s) - 0.5;
+      vec2 i = floor(f);
+      f -= i;
+      float sum = 0.0;
+      same = true;
+      for (int k = 0; k < 4; k++) {
+        vec2 o = vec2(float(k & 1), float(k >> 1));
+        vec4 n = baked(i + o + 0.5);
+        same = same && n.b < 0.5 && abs(n.r * 255.0 - s) < 1.8;
+        sum += n.g * (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
+      }
+      rl = vec4(0.0, sum, 0.0, 0.0);
+      if (!same) {
+        // (beside a face the edge is found by the ground's own slope, as fine as the cells are,
+        // and what is no face has the shade of the nearest ground the map knows)
+        rl = reliefLook(g, s / u_march.y);
+        same = true;
+        if (rl.b < 0.5) {
+          float all = 0.0;
+          sum = 0.0;
+          for (int k = 0; k < 25; k++) {
+            vec2 o = vec2(float(k % 5), float(k / 5)) - 2.0;
+            vec4 n = baked(i + o + 0.5);
+            if (n.b > 0.5 || abs(n.r * 255.0 - s) > 3.0) continue;
+            vec2 d = o - f;
+            float w = exp(-dot(d, d));
+            sum += n.g * w;
+            all += w;
+          }
+          if (all > 0.01) rl.g = sum / all;
+        }
+      }
+    }
+    if (!same) rl = reliefLook(toWorld(g), s / u_march.y);
   }
   float v = floor(clamp(s / u_march.x, 0.0, 1.0) * 65535.0 + 0.5);
   float hi = floor(v / 256.0);
@@ -183,7 +221,7 @@ export class MarchMap {
     const rise = v.zk / v.scale / v.ys;
     gl.uniform2f(this.u.u_march, R.top * rise, rise);
     gl.uniform3f(this.u.u_mbox, x0, y0, cells);
-    gl.uniform1f(this.u.u_baked, turned() ? 0 : 1);
+    gl.uniform1f(this.u.u_baked, walks() ? 0 : 1);
     gl.uniform1i(this.u.u_map, 2);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, R.map);
@@ -217,8 +255,10 @@ export class MarchMap {
 export const MARCHED: { map: MarchMap | null } = { map: null };
 
 /** Bind this frame's walk for a pass that reads it (after `useProgram`), on texture unit `unit`. */
-export function marchedOn(prog: WebGLProgram, unit: number): void {
-  MARCHED.map?.bind(prog, unit);
+export function marchedOn(gl: WebGL2RenderingContext, prog: WebGLProgram, unit: number): void {
+  if (MARCHED.map) MARCHED.map.bind(prog, unit);
+  // (none yet: its sampler still wants a unit of its own, away from what is being drawn into)
+  else gl.uniform1i(gl.getUniformLocation(prog, 'u_mmap'), unit);
 }
 
 export const MARCH_PROGRAMS: readonly Sources[] = [[VS, FS]];

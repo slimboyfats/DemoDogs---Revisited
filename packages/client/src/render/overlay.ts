@@ -12,7 +12,7 @@ export interface Projector {
   sx(x: number): number;
   sy(y: number, z?: number): number;
   /** Where world point (x, y), z high, is on the screen (the view may be turned: turn.ts). */
-  px(x: number, y: number): number;
+  px(x: number, y: number, z?: number): number;
   py(x: number, y: number, z?: number): number;
   /** How high the ground it draws stands at (x, y); 0 where it draws the ground flat. */
   rise(x: number, y: number): number;
@@ -48,7 +48,7 @@ export function drawOverlay(
     const px = Math.round((tx.big ? 17 : 13) * dpr);
     ctx.font = `italic 900 ${px}px ${DISPLAY}`;
     return {
-      x: P.px(tx.x, tx.y),
+      x: P.px(tx.x, tx.y, tx.z + P.rise(tx.x, tx.y)),
       y: P.py(tx.x, tx.y, tx.z + P.rise(tx.x, tx.y)),
       w: ctx.measureText(tx.text).width + 6 * dpr,
       h: px * 1.15,
@@ -61,8 +61,9 @@ export function drawOverlay(
   ];
   for (const c of w.cars) {
     if (c.wrecked) continue;
-    const sx = P.px(c.x, c.y);
-    const sy = P.py(c.x, c.y, c.z + 8 + P.rise(c.x, c.y));
+    const up = c.z + 8 + P.rise(c.x, c.y);
+    const sx = P.px(c.x, c.y, up);
+    const sy = P.py(c.x, c.y, up);
     if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
     taken.push({ x: sx, y: sy - 8 * dpr, w: 52 * dpr, h: 50 * dpr });
   }
@@ -85,8 +86,9 @@ export function drawOverlay(
   if (arrows && w.kind === 'derby')
     for (const c of w.cars) {
       if (c === w.player || c.wrecked) continue;
-      const sx = P.px(c.x, c.y);
-      const sy = P.py(c.x, c.y, 4 + P.rise(c.x, c.y));
+      const up = 4 + P.rise(c.x, c.y);
+      const sx = P.px(c.x, c.y, up);
+      const sy = P.py(c.x, c.y, up);
       if (sx > 0 && sx < W && sy > 0 && sy < H) continue;
       const a = Math.atan2(sy - H / 2, sx - W / 2);
       const ex = W / 2 + Math.cos(a) * (W / 2 - 24 * dpr);
@@ -135,8 +137,9 @@ export function drawNames(
   for (const c of order) {
     if (c.wrecked || c === skip) continue;
     const on = c === watched;
-    const sx = P.px(c.x, c.y);
-    const sy = P.py(c.x, c.y, c.z + 16 + P.rise(c.x, c.y)) - 4 * dpr;
+    const up = c.z + 16 + P.rise(c.x, c.y);
+    const sx = P.px(c.x, c.y, up);
+    const sy = P.py(c.x, c.y, up) - 4 * dpr;
     if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
     ctx.font = `italic 900 ${Math.round((on ? 13 : 10) * dpr)}px ${DISPLAY}`;
     ctx.lineWidth = 3.5 * dpr;
@@ -199,8 +202,9 @@ function drawRing(
       const a = (i / N) * Math.PI * 2;
       const x = O.cx + Math.cos(a) * O.rx * k;
       const y = O.cy + Math.sin(a) * O.ry * k;
-      const sx = P.px(x, y);
-      const sy = P.py(x, y, P.rise(x, y));
+      const up = P.rise(x, y);
+      const sx = P.px(x, y, up);
+      const sy = P.py(x, y, up);
       if (i) ctx.lineTo(sx, sy);
       else ctx.moveTo(sx, sy);
     }

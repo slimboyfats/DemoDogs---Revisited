@@ -4,6 +4,7 @@ import { LIGHT_BANDS, MAX_LIGHTS, type Lights } from './lighting';
 import { WIND } from './particles';
 import { RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 import { bindTurn, TURN_GLSL } from '../turn';
+import { BETWEEN } from '../between';
 import { BULK_GLSL, GasBulk } from './gas-bulk';
 
 /**
@@ -261,6 +262,7 @@ layout(location = 0) in vec4 a0;
 layout(location = 1) in vec4 a1;
 layout(location = 2) in vec4 a2;
 uniform vec2 u_view;
+uniform float u_lag; // seconds this frame is behind the last tick (between.ts)
 uniform vec2 u_origin;
 uniform float u_cell;  // device px per fine cell
 uniform float u_grid;  // fine cells per art px
@@ -346,8 +348,9 @@ void main() {
     c = min(vec3(1.0), c + L * 0.55);
   }
   // on the fine grid: odd sizes sit on a cell, even ones on the line between cells
-  vec2 vp = toView(a0.xy);
-  vec2 m = vec2(vp.x, vp.y * u_ys - (a0.z + groundAt(a0.xy)) * u_cosP) * u_grid;
+  vec3 p = vec3(a0.xy - vec2(a0.w, a1.x) * u_lag, max(0.0, a0.z - a1.y * u_lag));
+  vec2 vp = over(toView(p.xy), (p.z + groundAt(p.xy)) * u_cosP / u_ys);
+  vec2 m = vec2(vp.x, vp.y * u_ys) * u_grid;
   vec2 at = mod(n, 2.0) > 0.5 ? floor(m) + 0.5 : floor(m + 0.5);
   vec2 px = u_origin + at * u_cell;
   gl_Position = vec4(px.x / u_view.x * 2.0 - 1.0, 1.0 - px.y / u_view.y * 2.0, 0.0, 1.0);
@@ -435,6 +438,7 @@ const UPDATE_U = [
 ] as const;
 const DRAW_U = [
   'u_view',
+  'u_lag',
   'u_origin',
   'u_cell',
   'u_grid',
@@ -787,6 +791,7 @@ export class GasGpu {
     const u = bulk.u;
     bindTurn(gl, prog);
     gl.uniform2f(u.u_view, v.w, v.h);
+    gl.uniform1f(u.u_lag, BETWEEN.lag);
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_scale, v.scale);
     gl.uniform1f(u.u_ys, v.ys);
@@ -823,6 +828,7 @@ export class GasGpu {
     gl.useProgram(this.drw);
     bindTurn(gl, this.drw);
     gl.uniform2f(u.u_view, v.w, v.h);
+    gl.uniform1f(u.u_lag, BETWEEN.lag);
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_cell, v.scale / v.grid);
     gl.uniform1f(u.u_grid, v.grid);

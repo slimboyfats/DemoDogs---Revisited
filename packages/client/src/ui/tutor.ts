@@ -281,7 +281,7 @@ export class Tutor {
       for (let i = L.spots.length - 1; i >= L.ring; i--) {
         const g = L.spots[i]!;
         const next = i === L.ring;
-        const sx = P.px(g.x, g.y);
+        const sx = P.px(g.x, g.y, P.rise(g.x, g.y));
         const sy = P.py(g.x, g.y, P.rise(g.x, g.y));
         const r = RING * k * (next ? 0.86 + 0.14 * beat : 0.8);
         ctx.globalAlpha = next ? 1 : 0.55;
@@ -304,7 +304,7 @@ export class Tutor {
       if (p?.on)
         this.point(
           ctx,
-          P.px(p.x, p.y),
+          P.px(p.x, p.y, 22 + P.rise(p.x, p.y)),
           P.py(p.x, p.y, 22 + P.rise(p.x, p.y)),
           W,
           H,
@@ -317,7 +317,7 @@ export class Tutor {
         if (c.wrecked) continue;
         this.point(
           ctx,
-          P.px(c.x, c.y),
+          P.px(c.x, c.y, 24 + P.rise(c.x, c.y)),
           P.py(c.x, c.y, 24 + P.rise(c.x, c.y)),
           W,
           H,

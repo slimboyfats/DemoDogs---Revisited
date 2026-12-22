@@ -61,6 +61,7 @@ import { PixelScene } from './render/pixel/pixel-scene';
 import { groundMode } from './render/ground';
 import { SKIES, skyOver } from './render/atmosphere';
 import { overdrawLine, type Channel, type OverdrawStats } from './render/pixel/overdraw';
+import { setViewDepth, viewDepth } from './render/depth';
 import { PITCH, Scene, setTilt, tilt, TILT_DEFAULT, TILT_MIN } from './render/scene';
 import {
   allowTurn,
@@ -591,7 +592,10 @@ function startEditor(t: TrackFile): void {
     editMode = true;
     editShown = scale;
     // a world that stands still never finishes rising out of the ground: show it risen
-    if (scene instanceof PixelScene) scene.bloom = false;
+    if (scene instanceof PixelScene) {
+      scene.bloom = false;
+      scene.plain = true;
+    }
     document.body.classList.add('editing');
     editor.open(s, t);
     if (made.dropped.length)
@@ -1074,6 +1078,22 @@ for (const r of document.querySelectorAll<HTMLInputElement>('.tiltRange'))
     }
   };
 showTilt();
+/** The 3D DEPTH slider: how far what stands up leans away from the middle (render/depth.ts). */
+function showDepth(): void {
+  const n = viewDepth();
+  for (const r of document.querySelectorAll<HTMLInputElement>('.depthRange')) {
+    r.value = String(n);
+    r.disabled = useCanvas;
+  }
+  for (const o of document.querySelectorAll<HTMLElement>('.depthName'))
+    o.textContent = n ? `${n * 10}%` : 'OFF';
+}
+for (const r of document.querySelectorAll<HTMLInputElement>('.depthRange'))
+  r.oninput = () => {
+    setViewDepth(Number(r.value));
+    showDepth();
+  };
+showDepth();
 /** The TURNING VIEW slider: whether and how the camera swings round with the road (render/turn.ts). */
 function showTurn(): void {
   const n = turnLevel();
@@ -1261,7 +1281,10 @@ function setScreen(s: typeof screen): void {
   if (s !== 'game' && editMode) {
     editMode = false;
     editor.close();
-    if (scene instanceof PixelScene) scene.bloom = params.get('bloom') !== '0';
+    if (scene instanceof PixelScene) {
+      scene.bloom = params.get('bloom') !== '0';
+      scene.plain = false;
+    }
     document.body.classList.remove('editing');
   }
   if (s === 'loading') show('loader');
@@ -2070,6 +2093,8 @@ const hostClock = new BackgroundClock((dt) => {
   if (session.advance(dt)) finish();
 });
 let hiddenAt = 0;
+/** Frames are drawn between the ticks (`?smooth=0`: each tick as it stands, to compare). */
+const smooth = params.get('smooth') !== '0';
 /**
  * A resolution step the quality watch took, waiting for the next frame (and what to note of it then).
  * Never sized at the end of a frame: a canvas sized is a canvas wiped, so the frame just drawn would
@@ -2117,6 +2142,8 @@ function frame(t: number): void {
     // the overdraw meter reads its counts back about twice a second (a GPU stall, so not every frame)
     if (scene instanceof PixelScene && scene.meterOn && ++meterFrames % 30 === 0)
       scene.measureNext();
+    // (between the last two ticks, as far as the clock is into the next: as smooth as the screen)
+    session.between.put(editMode || !smooth ? 1 : session.part);
     scene.draw(session.world, session.fx, session.ground, session.cam, W, H, DPR);
     // a replay's cut: the shot just drawn is kept and fades out over the next one
     if (session.director?.armed) cutReplay(session);
@@ -2132,6 +2159,7 @@ function frame(t: number): void {
       drawNames(octx, scene, session.world, spectator.target, W, H, DPR);
     else if (nameTags.shown && !devMode && !lessonMode)
       drawNames(octx, scene, session.world, null, W, H, DPR, session.world.player);
+    session.between.back();
     if (editMode) editor.draw(octx, dt);
     else if (devMode) dev.frame(dt);
     else if (lessonMode) tutor.frame(octx, scene, W, H, DPR, paused ? 0 : dt);
@@ -2578,7 +2606,11 @@ function boot(): void {
       /** What the screen shows: device px size, device px per art px as drawn, device px per CSS px. */
       view: () => ({ w: W, h: H, scale: shown, dpr: DPR }),
       /** Draw the race at k device px to an art px with no HUD, for pictures (null: as it was). */
-      overview: (k: number | null) => (overview = k),
+      overview: (k: number | null) => {
+        overview = k;
+        // (a map is looked at from straight over every part of it: no depth)
+        if (scene instanceof PixelScene) scene.plain = k !== null;
+      },
       editor,
       /** The resolution for scripts: the steps this screen has, and `set(n)` to draw n steps down. */
       res: {

@@ -146,7 +146,8 @@ export class HitboxView {
 
   /** A ground point's place on the screen, `z` over the ground there. */
   private at(x: number, y: number, z = 0): [number, number] {
-    return [this.P.px(x, y), this.P.py(x, y, z + this.P.rise(x, y))];
+    const up = z + this.P.rise(x, y);
+    return [this.P.px(x, y, up), this.P.py(x, y, up)];
   }
 
   private seen(x: number, y: number, r: number): boolean {
