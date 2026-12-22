@@ -64,9 +64,25 @@ float soft(vec2 g) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-// Where water stands on wet ground, 0 to 1: soft patches a dozen art px across.
+// Where water stands on wet ground, 0 to 1: rounded pools of all sizes, run together where they
+// lie close, with a shore that wanders a little.
 float puddle(vec2 wp) {
-  return smoothstep(0.57, 0.7, soft(wp / 11.0));
+  wp += vec2(sin(wp.y * 0.33 + 1.3 * sin(wp.x * 0.11)), sin(wp.x * 0.29 + 1.7 * sin(wp.y * 0.13))) * 1.5;
+  vec2 g = wp / 30.0;
+  vec2 i = floor(g);
+  float f = 0.0;
+  for (int y = -1; y <= 1; y++)
+    for (int x = -1; x <= 1; x++) {
+      vec2 k = i + vec2(x, y);
+      float h = hash(k + 5.0);
+      if (h < 0.4) continue;
+      vec2 d = g - k - 0.25 - 0.5 * vec2(hash(k + 31.0), hash(k + 57.0));
+      d.y *= 1.35;
+      float r = 0.35 + 0.65 * (h - 0.4);
+      float q = max(0.0, 1.0 - dot(d, d) / (r * r * 1.6));
+      f += q * q;
+    }
+  return smoothstep(0.17, 0.24, f);
 }
 // A headlamp's beam on the ground at wp: 0 outside it, brightest near the lamp.
 uniform vec4 u_cone[${MAX_CONES}];  // x, y, unit direction
@@ -720,8 +736,13 @@ void main() {
   c = min(vec3(1.0), c * (vec3(shd) + max(0.0, 1.0 - shd) * vec3(0.04, 0.10, 0.24)));
   gl_FragDepth = clamp(1.0 - (vy * u_depth.x + shift * u_hk * u_depth.y - 4.0 - u_depth.z) * u_depth.w, 0.0, 1.0);
 #endif
-  // Snow settles in patches, and last on the tarmac where the cars keep it off.
+  // Snow settles in patches, and last on the tarmac where the cars keep it off. (None of it hangs
+  // on a wall or the face of a drop.)
+#ifdef RELIEF
+  if (u_snow > 0.0 && rl.b <= 0.75) {
+#else
   if (u_snow > 0.0) {
+#endif
     float drift = soft(wp / 16.0 + 40.0);
 #ifdef BRIGHT
     // (the bright look is plain: one soft white laid in round drifts with a soft edge, no cells,
@@ -758,6 +779,18 @@ void main() {
     c *= 1.0 - 0.2 * u_wet;
     // standing water shows the sky: paler and bluer than the wet ground round it
     c = mix(c, c * 0.45 + vec3(0.2, 0.25, 0.33), pd * 0.7);
+#ifdef PAINT
+    // (and rain rings on it: a drop here and there, its ring running out and gone)
+    if (pd > 0.4) {
+      vec2 rc = floor(wp / 8.0);
+      float beat = u_wind * 1.4 + hash(rc) * 7.0;
+      vec2 at = (rc + 0.3 + 0.4 * vec2(hash(rc + floor(beat)), hash(rc - floor(beat)))) * 8.0;
+      float ph = fract(beat);
+      float ring = abs(length((wp - at) * vec2(1.0, 1.15)) - ph * 3.2);
+      c += (1.0 - smoothstep(0.15, 0.45, ring)) * (1.0 - ph) * 0.3 * pd
+        * step(0.45, hash(rc * 1.7 + floor(beat)));
+    }
+#endif
   }
   // Fire and lamps light the ground, in the same hard dithered bands as they light the stacks.
   vec3 l = vec3(0.0);
