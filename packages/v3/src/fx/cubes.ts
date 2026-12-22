@@ -181,9 +181,10 @@ export class Cubes {
       const soft = all[o + F.SOFT]!;
       const [x, y, z] = [all[o + F.X]!, all[o + F.Y]!, all[o + F.Z]!];
       if (soft) {
-        // smoke does not shrink away, it thins out
-        const size = all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t));
-        const thick = soft * Math.min(1, t * 8) * (1 - t) ** 1.3;
+        // smoke swells and thins out, and goes in small blocks rather than as a pale big one
+        const size =
+          all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t)) * Math.min(1, (1 - t) * 2.2);
+        const thick = soft * Math.min(1, t * 8) * (1 - t) ** 0.7;
         r.softs.add(x, y, z, size, turn, turn * 0.4, all[o + F.M]!, thick);
         continue;
       }

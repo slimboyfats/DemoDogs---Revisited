@@ -774,7 +774,7 @@ export class Game {
     if (met.kind === 'ground') {
       if (!seen) return;
       const m = this.world.land.top(x, y);
-      for (let i = 0; i < 2; i++) this.fx.dust(x, y, z, m, 5, 0.3);
+      for (let i = 0; i < 2; i++) this.fx.dust(x, y, z, m, 4, 0.45);
       this.fx.chip(x, y, z, m, dx * 40, dy * 40, 0.7);
       return;
     }
@@ -899,7 +899,7 @@ export class Game {
     j.y += j.vy * DT;
     j.z += j.vz * DT;
     if (j.z > this.world.height(j.x, j.y) + 2) return;
-    for (let k = 0; k < 6; k++) this.fx.dust(j.x, j.y, 3, M.puff, 9, 0.35);
+    for (let k = 0; k < 6; k++) this.fx.dust(j.x, j.y, 3, M.puff, 6, 0.5);
     this.jumpers.splice(i, 1);
   }
 
@@ -1009,7 +1009,7 @@ export class Game {
     n.mines = v.mines;
     this.vehicles[i] = n;
     this.drivers[i]?.reset();
-    for (let k = 0; k < 10; k++) this.fx.dust(p.x, p.y, 4, M.puff, 16, 0.35);
+    for (let k = 0; k < 10; k++) this.fx.dust(p.x, p.y, 4, M.puff, 11, 0.5);
   }
 
   /** One is put back on the road: far off it for a while, or its driver asked for it. */
@@ -1093,7 +1093,7 @@ export class Game {
   private struck(p: Piece, x: number, y: number, z: number, speed: number): void {
     if (p.gone) return;
     const seen = this.fx.seen(x, y);
-    if (seen) for (let i = 0; i < 4; i++) this.fx.dust(x, y, z, M.puffDark, 8, 0.25);
+    if (seen) for (let i = 0; i < 4; i++) this.fx.dust(x, y, z, M.puffDark, 5.5, 0.45);
     this.fx.jolt(x, y, Math.min(3, speed * p.mass * 0.012));
     if (p.bulk < 260) return;
     const fly = seen ? this.crumbs(p, 5, p.vx * 0.5, p.vy * 0.5, 0.7) : undefined;
@@ -1515,7 +1515,7 @@ export class Game {
         if (v.pays) fx.grind(x, y, v.z, v.vx, v.vy);
         else if (!road && v.speed > 50 && this.roll() < 0.24) {
           const m = top(x, y);
-          fx.dust(x, y, v.z, m, 7, 0.3);
+          fx.dust(x, y, v.z, m, 5, 0.5);
           if (this.roll() < 0.4) fx.chip(x, y, v.z + 1, m, -v.vx * 0.15, -v.vy * 0.15, 0.6);
         }
       }
@@ -1523,7 +1523,7 @@ export class Game {
       if (n % 5 === 0 && v.speed > 40)
         for (const side of [-17, 17]) {
           const [x, y] = at(-36, side);
-          fx.dust(x, y, v.z, world.land.top(x, y), 8, 0.24);
+          fx.dust(x, y, v.z, world.land.top(x, y), 5.5, 0.45);
         }
     } else {
       const step = Math.floor((v.ran / 96) * 2);

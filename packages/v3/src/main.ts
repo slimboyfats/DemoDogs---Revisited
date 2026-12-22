@@ -116,7 +116,8 @@ async function play(): Promise<void> {
         if (!sound) continue;
         sound.at(now);
         sound.hear(game.noises, game.me);
-        if (i % 2 === 0) sound.engines(game, game.me);
+        if (game.waiting) sound.quiet();
+        else if (i % 2 === 0) sound.engines(game, game.me);
       }
       game.noises.length = 0;
       game.draw(view());

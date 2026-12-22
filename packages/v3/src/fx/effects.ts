@@ -150,18 +150,18 @@ export class Effects {
       vx: vx * 0.28 + this.n * 44,
       vy: vy * 0.28 + this.n * 44,
       vz: 12 + this.p * 26,
-      size: 7 + this.p * 12,
+      size: 5 + this.p * 8,
       life: 0.7 + this.p * 0.9,
       m: M.puff,
       fall: -12,
       drag: 2.2,
       from: 0.3,
-      soft: 0.27,
+      soft: 0.42,
     });
   }
 
   /** Dust off the ground, in its colour. */
-  dust(x: number, y: number, z: number, m: number, size = 7, thick = 0.2): void {
+  dust(x: number, y: number, z: number, m: number, size = 5, thick = 0.4): void {
     this.cubes.add({
       x,
       y,
@@ -192,13 +192,13 @@ export class Effects {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         vz: 8 + this.p * 20,
-        size: 6 + this.p * 8,
+        size: 3.5 + this.p * 6,
         life: 0.5 + this.p * 0.5,
         m: M.puffDark,
         fall: -4,
         drag: 3,
         from: 0.4,
-        soft: 0.24,
+        soft: 0.5,
       });
     }
   }
@@ -523,12 +523,12 @@ export class Effects {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         vz: 6 + this.p * 8,
-        size: 9 + this.p * 9,
+        size: 4 + this.p * this.p * 9,
         life: 0.42 + this.p * 0.3,
         m: M.puff,
         drag: 3.4,
-        from: 0.35,
-        soft: 0.2,
+        from: 0.45,
+        soft: 0.55,
       });
     }
   }
