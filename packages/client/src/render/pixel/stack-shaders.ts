@@ -547,9 +547,10 @@ export const SHADE_BODY = `  // snow lies on what faces up with nothing over it,
     }
   }
   // the gleam is the light's own colour laid over the paint, most on what is pale already
-  rgb = shoulder(rgb + min(vec3(1.0), gleam) * v_shade * (0.45 + 0.55 * max(c.r, max(c.g, c.b))));
+  rgb = rgb + min(vec3(1.4), gleam) * v_shade * (0.45 + 0.55 * max(c.r, max(c.g, c.b)));
   // a lamp shows its own colour however dark it is round it
-  rgb = mix(rgb, min(vec3(1.0), c.rgb * 1.25 + 0.1), lamp * u_glow);
+  // (over white by night, so it glows on the picture: post.ts)
+  rgb = mix(rgb, (c.rgb * 1.25 + 0.1) * (1.0 + 0.9 * u_glow), lamp * u_glow);
   o = vec4(rgb, 1.0);
 `;
 
@@ -736,6 +737,10 @@ uniform vec4 u_lpos[${MAX_LIGHTS}];  // x, y, radius, strength
 uniform vec3 u_lcol[${MAX_LIGHTS}];
 uniform int u_lcount;
 uniform vec3 u_amb;    // the sky's light on flat ground (ambient plus the sun on a flat top)
+uniform vec3 u_gsun;   // the sun's part of it: what a cast shadow takes away
+uniform float u_shk;   // how strong the sun's shadows are (0: none are read)
+uniform float u_grain; // cells of grain to the art pixel
+uniform float u_wind;  // the clock the grass sways to
 uniform float u_snow;
 uniform float u_wet;
 #ifdef RELIEF
@@ -745,7 +750,7 @@ uniform float u_hk;        // height for one row of the map's shift
 #endif${TURN_GLSL}
 #ifdef RELIEF${RELIEF_GLSL}${MARCHED_GLSL}
 #endif
-out vec4 o;${SKY_GLSL}${BOUNCE_GLSL}${TRACED_GLSL}${paint}
+out vec4 o;${SKY_GLSL}${SUN_GLSL}${BOUNCE_GLSL}${TRACED_GLSL}${paint}
 const float EDGE = 0.07;
 vec3 tex(vec2 t) {
   return texelFetch(u_tex, ivec2(clamp(t, vec2(0.0), u_size - 1.0)), 0).rgb;
@@ -794,16 +799,23 @@ void main() {
   if (turn) {
     // (off the map is the venue's outside colour, which the frame was cleared to)
     if (p.x < -0.5 || p.y < -0.5 || p.x > u_size.x - 0.5 || p.y > u_size.y - 0.5) discard;
-    // (the grain keeps to the ground as the view turns)
-    cell = floor((p + 0.5) * u_fine);
   }
+  // (shapes are as sharp as the screen; the grain is in cells of its own, and keeps to the ground)
+  cell = floor((p + 0.5) * u_grain);
   ivec2 ci = ivec2(cell);
 #ifdef PAINT
   // The country and the road are painted here, for this cell (ground-paint-glsl.ts); the canvas
   // holds only what has been marked on them since (skids, cracks, scorches, the grid), read
   // between its texels so a mark's edge is as soft as the mark, and laid over.
   vec2 gp = p + 0.5;
-  vec3 c = groundPaint(gp, ivec2(floor(gp * u_fine)));
+#if defined(BRIGHT) && defined(ROAD)
+#ifdef RELIEF
+  if (rl.b <= 0.75)
+#endif
+  kerbs(gp);
+#endif
+  vec3 c = groundPaint(gp, ivec2(floor(gp * u_grain)));
+  if (g_side > 0.5) c *= 0.62;
   vec4 mk = texture(u_tex, gp / u_size);
   // (planks stand over whatever lies on the ground: a pool is under them, not on them)
   if ((g_way > 1.5 && g_way < 2.5) || g_way > 4.5) mk = vec4(0.0);
@@ -816,8 +828,8 @@ void main() {
   if (g_way < 0.5) {
 #endif
     vec3 wc = c * 255.0;
-    waterOver(wc, gp, ivec2(floor(gp * u_fine)));
-    poolOver(wc, gp, ivec2(floor(gp * u_fine)));
+    waterOver(wc, gp, ivec2(floor(gp * u_grain)));
+    poolOver(wc, gp, ivec2(floor(gp * u_grain)));
     c = clamp(wc / 255.0, 0.0, 1.0);
   }
 #else
@@ -857,6 +869,13 @@ void main() {
   float grass = step(0.03, c.g - max(c.r, c.b) * 0.97) * step(0.06, sat);
   float tar = (1.0 - grass) * (1.0 - step(0.075, sat));
   float dirt = 1.0 - grass - tar;
+#if defined(PAINT) && defined(BRIGHT) && TERRAIN == 0
+#ifdef RELIEF
+  if (grass > 0.5 && g_water < 0.5 && g_way < 0.5 && rl.b <= 0.75) c = turf(c, gp, u_wind);
+#else
+  if (grass > 0.5 && g_water < 0.5 && g_way < 0.5) c = turf(c, gp, u_wind);
+#endif
+#endif
   // Grain at three sizes, in flat steps, so no fill is ever flat.
   float h1 = hash(cell);
   float h2 = hash(floor(cell / 2.0) + 71.0);
@@ -890,9 +909,8 @@ void main() {
 #else
   c = clamp(c * k * m, 0.0, 1.0);
 #endif
-  vec2 wp = turn ? p + 0.5 : (cell + 0.5) / u_fine;
+  vec2 wp = p + 0.5;
 #ifdef RELIEF
-  if (!turn) wp.y += shift;
   // the face of a drop is bare earth or rock in beds; all of it takes the light as it lies
   if (rl.b > 0.75) {
     float bed = mod(shift, 4.0) < 1.0 ? 0.72 : 1.0;
@@ -1038,10 +1056,20 @@ void main() {
       return;
     }
   } else back = lstep(min(vec3(0.6), bounced(wp)), 6.0, b);
-  c = shoulder(c * (u_amb * occ + q * 1.1 + back) + q * (30.0 / 255.0) + back * 0.06);
+  // the sun's cast shadows and the clouds': the sun's own part of the light, taken away, so shade
+  // is the sky's cool blue and never just darker
+  float sh = 0.0;
+  if (u_shk > 0.0) {
+    vec3 sp = vec3(wp, gh);
+#ifdef RELIEF
+    sp.z = groundAt(wp);
+#endif
+    sh = max(sunShade(sp), cloudShade(sp)) * u_shk;
+  }
+  c = c * ((u_amb - u_gsun * sh) * occ + q * 1.1 + back) + q * (30.0 / 255.0) + back * 0.06;
 #ifdef PAINT
   // (what glows of itself is as bright by night and in the shade: lava)
-  if (g_glow > 0.0) c = mix(c, shoulder(g_glowc), g_glow);
+  if (g_glow > 0.0) c = mix(c, g_glowc * 1.25, g_glow);
 #endif
   o = vec4(c, 1.0);
 }`;

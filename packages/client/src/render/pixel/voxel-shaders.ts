@@ -16,7 +16,6 @@
  */
 
 import { AZS, ELS } from './aux';
-import { RELIEF_GLSL } from './relief-layer';
 import { SHADE_BODY, SHADE_HEAD } from './stack-shaders';
 import { TURN_GLSL } from '../turn';
 

@@ -829,7 +829,6 @@ export class VoxelBatch {
   /** Lay the reflections over the ground (blending on, premultiplied; the frame's target bound). */
   wet(lights: Lights, sky: VoxelSky): void {
     if (!this.mir) return;
-    const gl = this.gl;
     const { prog, u } = this.prog(SCREEN_VS, WET_FS, LIT_NAMES);
     this.light(u, prog, lights, sky);
     this.bindTex(8, this.mir.tex, u.u_mir);

@@ -800,7 +800,14 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       gl.depthFunc(gl.ALWAYS);
       gl.depthMask(true);
     } else gl.disable(gl.DEPTH_TEST);
-    const groundSky = { ground: A.ground, snow: sky.snow, wet: sky.wet };
+    const groundSky = {
+      ground: A.ground,
+      amb: A.amb,
+      snow: sky.snow,
+      wet: sky.wet,
+      cast: sky.cast,
+      shade: Math.min(1, this.shade * 1.4),
+    };
     this.groundLayer!.draw(
       view,
       this.lights,
@@ -818,7 +825,6 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.shadowLayer!.draw(view, this.shade, cast);
-    if (cast) this.sun!.drawGround(view, this.relief!, [w.w, w.h], fineGrid(S), this.shade);
     this.queueShadows(w, fx, cast);
     this.quads.flush(quadView, quadOrigin, S);
 
@@ -892,6 +898,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     {
       // (the far rows fade into the sky's own light: pale by day, dark by night)
       const day = 1 - 0.85 * A.now.dark;
+      lens.grade.glow = fx.quality > 0.35 || warm ? 0.55 + 0.45 * A.now.dark : 0;
+      lens.grade.dark = A.now.dark;
       lens.end(
         lenses,
         [this.ox, this.oy],

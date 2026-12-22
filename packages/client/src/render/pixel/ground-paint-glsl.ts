@@ -30,6 +30,7 @@ export const PAINT_UNIFORMS = [
   'u_wt',
   'u_pm',
   'u_pmSize',
+  'u_up',
 ] as const;
 
 /**
@@ -430,7 +431,10 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
     col = vec3(84.0, 88.0, 104.0);
     if (d > half_ - 6.0 && d < half_ - 2.6 && !(g_way > 0.5 && mod(al, 14.0) < 7.0)) col = vec3(250.0, 204.0, 48.0);
 #else
-    col = vec3(122.0, 126.0, 140.0);
+    col = vec3(116.0, 121.0, 138.0);
+    // rubber laid where cars drive, darkest through the bends, and the odd fresh patch
+    col *= 1.0 - (kerbed ? 0.15 : 0.07) * smoothstep(9.0, 2.0, abs(d - half_ * 0.44));
+    col *= 0.975 + 0.05 * F.r;
     // (the line along the edge is broken where a way leaves)
     if (d > half_ - 5.6 && d < half_ - 2.6 && !(g_way > 0.5 && mod(al, 14.0) < 7.0)) col = vec3(250.0, 248.0, 238.0);
 #endif
@@ -786,6 +790,77 @@ void poolOver(inout vec3 c, vec2 wp, ivec2 gc) {
   else if (d < 3.4) ic = vec3(146.0, 198.0, 232.0);
   c = mix(c, ic, 0.93);
 }
+// ---- small things that stand up off the ground, seen the way the eye looks at them
+
+uniform vec2 u_up;   // how far towards the eye the ground lies under a thing, per px of its height
+// 1 where the side of something is seen, not its top
+float g_side = 0.0;
+#if defined(BRIGHT) && defined(ROAD)
+const float KERB = 2.6;
+// A kerb is a row of blocks: the eye's ray through ground point wp is walked down past them, and
+// wp moved to where it meets one.
+void kerbs(inout vec2 wp) {
+  uint near = texelFetch(u_pn, ivec2(wp / ${f(NEAR_Q)}), 0).r;
+  if (near == 65535u) return;
+  vec4 S = sampleOf(int(near), 0);
+  if (S.w >= ${f(OFF - 1)}) return;
+#if TERRAIN == 5
+  float wide = S.w != 0.0 ? 7.0 : 4.0;
+#else
+  if (S.w == 0.0) return;
+  float wide = 7.0;
+#endif
+#ifdef DIRT_ROAD
+  if (S.w == 0.0) return;
+#endif
+  vec2 nn = vec2(-sin(S.z), cos(S.z));
+  float ac = dot(wp - S.xy, nn);
+  float k = dot(u_up, nn);
+  float half_ = u_road * 0.5;
+  if (abs(abs(ac) - half_ - wide * 0.5) > wide * 0.5 + KERB * 1.2) return;
+#ifdef LANES
+  vec4 Ln = sampleOf(int(near), 1);
+  if ((ac < 0.0 ? Ln.x : Ln.z) > 0.0) return;
+#endif
+  for (int i = 0; i <= 6; i++) {
+    float z = KERB * (1.0 - float(i) / 7.0);
+    float d = abs(ac + k * z) - half_;
+    if (d > 0.0 && d < wide) {
+      wp += u_up * z;
+      g_side = i == 0 ? 0.0 : 1.0;
+      return;
+    }
+  }
+}
+#endif
+#if defined(BRIGHT) && TERRAIN == 0
+// Grass is blades, each a thin block of its own height: the ray is walked down through them. Mown
+// short beside the road, with long clumps out in the country that lean in the wind. The
+// colour's share: paler at a tip, darker down between.
+vec3 turf(vec3 c, vec2 wp, float time) {
+  vec4 F = fieldsAt(wp);
+  float wild = smoothstep(0.56, 0.7, F.a) * smoothstep(0.4, 0.5, F.g);
+  float most = mix(1.1, 3.6, wild);
+  float sway = sin(time * 1.7 + wp.x * 0.045 + wp.y * 0.03 + F.r * 6.0) * 0.32 * wild;
+  for (int i = 0; i < 7; i++) {
+    float k = 1.0 - (float(i) + 0.5) / 7.0;
+    float z = most * k;
+    vec2 q = wp + u_up * z;
+    q.x += sway * z;
+    vec2 g = floor(q * vec2(1.9, 1.5));
+    float h = hash2(int(g.x), int(g.y), u_seed + 31);
+    // (blades of long grass grow in tufts: some stand, most are low)
+    float high = most * mix(0.35 + 0.65 * h, h * h * 1.1, wild);
+    if (high >= z) {
+      float tip = smoothstep(0.55, 1.0, z / max(high, 0.01)) * k;
+      float tone = mix(0.9, 1.07, k) + (h - 0.5) * 0.07;
+      vec3 t = c * mix(tone, mix(0.74, 1.16, k), wild);
+      return mix(t, t * vec3(1.14, 1.06, 0.8), tip * wild);
+    }
+  }
+  return c * mix(0.9, 0.72, wild);
+}
+#endif
 vec3 groundPaint(vec2 wp, ivec2 gc) {
   vec2 p = wp - 0.5;
   vec4 F = fieldsAt(p);

@@ -16,10 +16,34 @@ uniform vec3 u_shear;   // ground px a shadow reaches per px of height (x, y), a
 float sunHigh(vec2 uv) {
   return (1.0 - textureLod(u_sh, uv, 0.0).r) * u_shear.z;
 }
+// How much of the sun is kept off the point \`p\`, 0 to 1. The further what stands in the way is
+// from where its shadow falls, the softer the edge: crisp at the foot of a wall, wide under a
+// tree's crown. (Five looks say whether there is an edge here at all; only there are more taken.)
 float sunShade(vec3 p) {
-  vec2 uv = (p.xy + max(p.z, 0.0) * u_shear.xy - u_shbox.xy) / u_shbox.zw;
+  vec2 at = (p.xy + max(p.z, 0.0) * u_shear.xy - u_shbox.xy);
+  vec2 uv = at / u_shbox.zw;
   if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return 0.0;
-  return step(p.z + ${SUN_BIAS.toFixed(1)}, sunHigh(uv));
+  float lim = p.z + ${SUN_BIAS.toFixed(1)};
+  float n = 0.0;
+  float over = 0.0;
+  for (int i = 0; i < 5; i++) {
+    vec2 o = i == 0 ? vec2(0.0) : i == 1 ? vec2(1.1, 0.5) : i == 2 ? vec2(-0.5, 1.1) : i == 3 ? vec2(-1.1, -0.5) : vec2(0.5, -1.1);
+    float h = sunHigh((at + o * 1.3) / u_shbox.zw);
+    if (h >= lim) {
+      n += 1.0;
+      over += h - lim;
+    }
+  }
+  if (n < 0.5) return 0.0;
+  if (n > 4.5) return 1.0;
+  float r = clamp(over / n * 0.05, 0.45, 2.0);
+  float a = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float t = float(i) * 2.39996;
+    vec2 o = vec2(cos(t), sin(t)) * sqrt((float(i) + 0.5) / 12.0);
+    a += step(lim, sunHigh((at + o * r) / u_shbox.zw));
+  }
+  return smoothstep(0.08, 0.92, a / 12.0);
 }
 uniform vec4 u_cloud;   // the clouds' drift (x, y), how dark their shade is, and 1 / their size
 float cloudHash(vec2 p) {

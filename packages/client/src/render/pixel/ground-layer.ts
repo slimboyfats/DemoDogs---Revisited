@@ -6,15 +6,28 @@ import { PAINT_UNIFORMS, paintGlsl } from './ground-paint-glsl';
 import type { ReliefLayer } from './relief-layer';
 import { marchedOn } from './march-map';
 import type { LightBlock } from './light-block';
+import type { SunShadow } from './sun-shadow';
 import type { TracedLight } from './traced-light';
 import type { Lights } from './lighting';
 import { depthRange, type StackView } from './voxel-batch';
-import { bindTurn, turned } from '../turn';
+import { bindTurn, TURN, turned } from '../turn';
 
 /** The sources of the program a ground is painted with (raised: through a picture-to-ground map). */
 export function groundSources(ground: Ground, raised: boolean): Sources {
   const P = ground.paint;
   return [GROUND_VS, groundFs(raised, P ? paintGlsl(P) : '')];
+}
+
+/** The sky's light as the ground takes it (see `VoxelSky`). */
+export interface GroundSky {
+  /** All of it on flat open ground, and the part of that which is not the sun's. */
+  ground: Float32Array;
+  amb?: Float32Array;
+  snow: number;
+  wet: number;
+  /** The sun's shadow map, and how strong its shadows are (left out: none). */
+  cast?: SunShadow | undefined;
+  shade?: number;
 }
 
 /**
@@ -175,6 +188,14 @@ export class GroundLayer {
       'u_rgrid',
       'u_rface',
       'u_march',
+      'u_gsun',
+      'u_shk',
+      'u_grain',
+      'u_wind',
+      'u_sh',
+      'u_shbox',
+      'u_shear',
+      'u_cloud',
     ]);
     this.vao = gl.createVertexArray();
   }
@@ -230,7 +251,7 @@ export class GroundLayer {
   draw(
     v: StackView,
     lights: Lights,
-    sky?: { ground: Float32Array; snow: number; wet: number },
+    sky?: GroundSky,
     block?: LightBlock | null,
     bounce?: readonly [number, number, number],
     /** The frame's traced light (needs `block`), and whether to show the field itself. */
@@ -245,7 +266,9 @@ export class GroundLayer {
     gl.uniform2f(u.u_origin, v.ox, v.oy);
     gl.uniform1f(u.u_scale, v.scale);
     gl.uniform1f(u.u_ys, v.ys);
-    gl.uniform1f(u.u_fine, fineGrid(v.scale));
+    gl.uniform1f(u.u_fine, v.scale);
+    gl.uniform1f(u.u_grain, fineGrid(v.scale));
+    gl.uniform1f(u.u_wind, this.waterTime);
     gl.uniform1i(u.u_lcount, lights.count);
     gl.uniform4fv(u.u_lpos, lights.pos);
     gl.uniform3fv(u.u_lcol, lights.col);
@@ -255,6 +278,20 @@ export class GroundLayer {
     gl.uniform1fv(u.u_lgz, lights.gz);
     if (sky) gl.uniform3fv(u.u_amb, sky.ground);
     else gl.uniform3f(u.u_amb, 1, 1, 1);
+    const G = sky?.ground;
+    const A = sky?.amb;
+    if (G && A) gl.uniform3f(u.u_gsun, G[0]! - A[0]!, G[1]! - A[1]!, G[2]! - A[2]!);
+    else gl.uniform3f(u.u_gsun, 0, 0, 0);
+    // the sun's map (a sampler must have a texture behind it either way)
+    const shade = sky?.cast ? (sky.shade ?? 0) : 0;
+    gl.uniform1f(u.u_shk, shade);
+    if (sky?.cast && shade > 0) sky.cast.bind(2, u.u_sh, u.u_shbox, u.u_shear, u.u_cloud);
+    else {
+      gl.uniform4f(u.u_cloud, 0, 0, 0, 0);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.uniform1i(u.u_sh, 2);
+    }
     gl.uniform1f(u.u_snow, sky?.snow ?? 0);
     gl.uniform1f(u.u_wet, sky?.wet ?? 0);
     gl.uniform2f(u.u_size, this.ground.cv.width, this.ground.cv.height);
@@ -282,6 +319,8 @@ export class GroundLayer {
     }
     const P = this.ground.paint;
     if (P) {
+      const up = v.zk / v.scale / v.ys;
+      gl.uniform2f(u.u_up, up * TURN.s, up * TURN.c);
       const names = ['u_pf', 'u_pn', 'u_ps', 'u_pw', 'u_wn', 'u_ws'] as const;
       if (P.ways) gl.uniform1f(u.u_wayN, P.ways.n);
       for (let k = 0; k < this.paintTex.length; k++) {
