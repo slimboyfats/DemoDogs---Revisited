@@ -48,8 +48,26 @@ const RAYS: readonly (readonly [number, number, number])[] = (() => {
   return out;
 })();
 
-export function meshVolume(vol: Volume): Mesh {
+export interface MeshOptions {
+  /**
+   * How many cells round the sides (x and y) belong to the neighbours: they stand in the light and
+   * close off the edges, but get no faces. The mesh's corner is the first cell that is its own.
+   */
+  readonly pad?: number;
+  /** Leave out the faces that look down, for what lies on the ground for good. */
+  readonly floor?: boolean;
+  /** How many steps out to look for what is in the way of the light: fewer is quicker. */
+  readonly look?: number;
+}
+
+export function meshVolume(
+  vol: Volume,
+  { pad = 0, floor = true, look = STEPS.length }: MeshOptions = {},
+): Mesh {
   const { cells } = vol;
+  const layer = vol.sx * vol.sy;
+  let top = vol.sz;
+  while (top > 0 && !cells.subarray((top - 1) * layer, top * layer).some((c) => c !== 0)) top--;
   const size = [vol.sx, vol.sy, vol.sz] as const;
   const stride = [1, vol.sx, vol.sx * vol.sy] as const;
   const quads: number[] = [];
@@ -72,14 +90,17 @@ export function meshVolume(vol: Volume): Mesh {
     let all = 0;
     for (const [up, ru, rv] of RAYS) {
       let seen = 1;
-      for (const d of STEPS) {
+      for (let i = 0; i < look; i++) {
+        const d = STEPS[i]!;
         const n = p[axis]! + 0.5 + sign * (0.5 + up * d);
         const a = p[u]! + 0.5 + ru * d;
         const b = p[v]! + 0.5 + rv * d;
         if (n < 0 || n >= size[axis]! || a < 0 || b < 0 || a >= size[u]! || b >= size[v]!) break;
-        const i =
+        // above everything there is only sky
+        if (axis === 2 && sign === 1 && n >= top) break;
+        const c =
           Math.floor(n) * stride[axis]! + Math.floor(a) * stride[u]! + Math.floor(b) * stride[v]!;
-        if (cells[i]) {
+        if (cells[c]) {
           seen = Math.min(1, (d - 1) / 16);
           break;
         }
@@ -90,14 +111,17 @@ export function meshVolume(vol: Volume): Mesh {
     return Math.round((open / all) * 255);
   };
 
+  const from = [pad, pad, 0] as const;
+  const to = [vol.sx - pad, vol.sy - pad, top] as const;
   DIRS.forEach(({ axis, sign, u, v }, dir) => {
-    const nu = size[u];
-    const nv = size[v];
+    if (!floor && dir === 5) return;
+    const nu = to[u];
+    const nv = to[v];
     const mask = new Uint8Array(nu * nv);
-    for (let d = 0; d < size[axis]; d++) {
+    for (let d = from[axis]; d < to[axis]; d++) {
       let any = false;
-      for (let b = 0; b < nv; b++)
-        for (let a = 0; a < nu; a++) {
+      for (let b = from[v]; b < nv; b++)
+        for (let a = from[u]; a < nu; a++) {
           const i = d * stride[axis] + a * stride[u] + b * stride[v];
           const out = d + sign;
           const open =
@@ -107,8 +131,8 @@ export function meshVolume(vol: Volume): Mesh {
           any ||= open;
         }
       if (!any) continue;
-      for (let b = 0; b < nv; b++)
-        for (let a = 0; a < nu; a++) {
+      for (let b = from[v]; b < nv; b++)
+        for (let a = from[u]; a < nu; a++) {
           if (!mask[a + b * nu]) continue;
           let w = 1;
           while (a + w < nu && mask[a + w + b * nu]) w++;
@@ -121,7 +145,7 @@ export function meshVolume(vol: Volume): Mesh {
           p[u] = a;
           p[v] = b;
           quads.push(
-            (p[0]! | (p[1]! << 10) | (p[2]! << 20)) >>> 0,
+            ((p[0]! - pad) | ((p[1]! - pad) << 10) | (p[2]! << 20)) >>> 0,
             (w | (h << 10) | (dir << 20)) >>> 0,
             faces.length / 4,
             0,
@@ -178,6 +202,6 @@ export function meshVolume(vol: Volume): Mesh {
     quadCount: quads.length / 4,
     faces: new Uint8Array(faces),
     faceCount: faces.length / 4,
-    size,
+    size: [vol.sx - pad * 2, vol.sy - pad * 2, top],
   };
 }

@@ -237,8 +237,14 @@ export function car(p: CarPaint): Vehicle {
       at('wheel-rl', AXLES.rear, 1, true),
       at('wheel-fr', AXLES.front, -1, false),
       at('wheel-fl', AXLES.front, 1, true),
-      { name: 'dog', vol: dog(REX), pivot: DOG_AT, at: [27 - L / 2, DRIVER, 15.5] },
-      { name: 'gun', vol: roofGun(), pivot: [6, 6, 0], at: [24 - L / 2, -DRIVER, ROOF] },
+      { name: 'dog', vol: dog(REX), pivot: DOG_AT, at: [27 - L / 2, DRIVER, 15.5], on: 'body' },
+      {
+        name: 'gun',
+        vol: roofGun(),
+        pivot: [6, 6, 0],
+        at: [24 - L / 2, -DRIVER, ROOF],
+        on: 'body',
+      },
     ],
   };
 }

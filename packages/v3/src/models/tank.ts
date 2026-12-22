@@ -22,8 +22,8 @@ function camouflage(v: Volume, seed: number, mud = 0): void {
   });
 }
 
-/** One track with its wheels, its outer side at y = 0. */
-function track(): Volume {
+/** One track with its wheels, its outer side at y = 0, run on by `on` blocks. */
+function track(on: number): Volume {
   const v = new Volume(L, TRACK, 15);
   // the loop the track runs on: level below, up over the two end wheels, slack along the top
   const ends = [
@@ -40,7 +40,7 @@ function track(): Volume {
     const flat = x > 12 && x < L - 12;
     if (flat && z < 1.2) d = 0.5;
     if (d > 1.1) return 0;
-    const link = Math.floor((z > 8 ? x : L - x) / 2) % 2 === 0;
+    const link = Math.floor((z > 8 ? x - on + 4 : L - x - on + 4) / 2) % 2 === 0;
     if (d > 0) return link ? (y < 1 || y > TRACK - 1 ? M.steelDark : M.gun) : 0;
     if (d > -1.3) return y < 1.4 || y > TRACK - 1.4 ? M.gun : M.tread;
     // the wheels in it
@@ -284,14 +284,14 @@ function barrel(): Volume {
 }
 
 export function tank(): Vehicle {
-  const t = track();
+  const [t, ...frames] = [0, 1, 2, 3].map(track) as [Volume, ...Volume[]];
   return {
     name: 'tank',
     size: [L, W, 40],
     parts: [
       { name: 'body', vol: hull(), pivot: [L / 2, W / 2, 0], at: [0, 0, 1] },
-      { name: 'track-r', vol: t, pivot: [L / 2, 0, 0], at: [0, -W / 2 + 1, 0] },
-      { name: 'track-l', vol: t, pivot: [L / 2, 0, 0], at: [0, W / 2 - 1, 0], flip: true },
+      { name: 'track-r', vol: t, frames, pivot: [L / 2, 0, 0], at: [0, -W / 2 + 1, 0] },
+      { name: 'track-l', vol: t, frames, pivot: [L / 2, 0, 0], at: [0, W / 2 - 1, 0], flip: true },
       { name: 'turret', vol: turret(), pivot: [22, 20, 0], at: [-5, 0, 18.5] },
       { name: 'dog', vol: dog(GUNNER), pivot: DOG_AT, at: [-3, -7, 12], on: 'turret' },
       { name: 'barrel', vol: barrel(), pivot: [0, 3.5, 3.5], at: [29, 0, 5.5], on: 'turret' },

@@ -100,6 +100,16 @@ export class Volume {
     );
   }
 
+  /** The same thing in coarse, `n` blocks to one: whatever the middle of each lump is made of. */
+  coarse(n: number): Volume {
+    const v = new Volume(Math.ceil(this.sx / n), Math.ceil(this.sy / n), Math.ceil(this.sz / n));
+    const mid = n >> 1;
+    return v.shape((x, y, z) => {
+      const [a, b, c] = [Math.floor(x) * n, Math.floor(y) * n, Math.floor(z) * n];
+      return this.get(a + mid, b + mid, c + mid) || this.get(a, b, c);
+    });
+  }
+
   /** Put another volume into this one with its corner at a place; its empty cells change nothing. */
   stamp(v: Volume, ox: number, oy: number, oz: number): this {
     for (let z = 0; z < v.sz; z++)

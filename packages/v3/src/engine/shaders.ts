@@ -210,6 +210,42 @@ void main() {
   o_color = vec4(lit(v_p, n, v_n, color, finish.x, finish.y, open, paint.a + v_mix.y), 1.0);
 }`;
 
+/** Smoke and dust: see-through cubes, lit softly, whole boxes and no blocks on them. */
+export const SOFT_VS = `${HEAD}
+${LIGHT}
+uniform mat4 u_vp;
+layout(location=0) in vec4 a_at;      // its middle, and a side of it
+layout(location=1) in vec4 a_color;   // paint, and how thick it is
+layout(location=2) in vec2 a_turn;    // turned about z, tipped
+flat out vec4 v_color;
+void main() {
+  // a cube out of its corner numbers: six sides of two triangles
+  int side = gl_VertexID / 6;
+  int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID % 6];
+  vec2 q = vec2(k == 1 || k == 2 ? 0.5 : -0.5, k >= 2 ? 0.5 : -0.5);
+  int axis = side >> 1;
+  float up = (side & 1) == 0 ? 1.0 : -1.0;
+  vec3 n = axis == 0 ? vec3(up, 0, 0) : (axis == 1 ? vec3(0, up, 0) : vec3(0, 0, up));
+  vec3 u = axis == 0 ? vec3(0, up, 0) : (axis == 1 ? vec3(0, 0, up) : vec3(up, 0, 0));
+  vec3 l = n * 0.5 + u * q.x + abs(cross(n, u)) * q.y;
+  float c = cos(a_turn.x), s = sin(a_turn.x), d = cos(a_turn.y), t = sin(a_turn.y);
+  mat3 R = mat3(c, s, 0, -s, c, 0, 0, 0, 1) * mat3(d, 0, -t, 0, 1, 0, t, 0, d);
+  vec3 p = a_at.xyz + R * l * a_at.w;
+  n = R * n;
+  float sun = sunAt(a_at.xyz, vec3(0, 0, 1));
+  vec3 lightOn = SUN * (0.30 + 0.34 * max(dot(n, u_sun), 0.0)) * sun / 1.9
+    + mix(HORIZON, ZENITH, 0.3) * (0.42 + 0.14 * n.z);
+  v_color = vec4(a_color.rgb * lightOn, a_color.a);
+  gl_Position = u_vp * vec4(p, 1.0);
+}`;
+
+export const SOFT_FS = `${HEAD}
+flat in vec4 v_color;
+out vec4 o_color;
+void main() {
+  o_color = vec4(v_color.rgb * v_color.a, v_color.a);
+}`;
+
 /** The sun's map: only how far things are. */
 export const DEPTH_FS = `${HEAD}
 void main() {}`;
