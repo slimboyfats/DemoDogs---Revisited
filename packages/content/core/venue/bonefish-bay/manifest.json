@@ -67,6 +67,7 @@
     "ground2": "#eed8a0",
     "dirt": "#c9a561",
     "outside": "#2f9cc0",
+    "light": "tropic",
     "terrain": "sand"
   },
   "relief": {

@@ -1,5 +1,5 @@
 import { compile, type Sources, texture, uniforms } from './gl';
-import { RELIEF_GLSL, type ReliefLayer } from './relief-layer';
+import { LAND_TILE, RELIEF_GLSL, type ReliefLayer } from './relief-layer';
 import { worldBox } from '../turn';
 import type { StackView } from './voxel-batch';
 import { SUN_BIAS, SUN_GLSL, SUN_TOP } from './sun-glsl';
@@ -42,12 +42,20 @@ export class SunShadow {
   private most = 0;
   private prog: WebGLProgram | null = null;
   private u: Record<string, WebGLUniformLocation | null> = {};
-  private readonly vao: WebGLVertexArrayObject;
+  private readonly landVao: WebGLVertexArrayObject;
+  private readonly landBuf: WebGLBuffer;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.tex = texture(gl, gl.NEAREST);
     this.fbo = gl.createFramebuffer();
-    this.vao = gl.createVertexArray();
+    this.landVao = gl.createVertexArray();
+    this.landBuf = gl.createBuffer();
+    gl.bindVertexArray(this.landVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.landBuf);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.bindVertexArray(null);
   }
 
   /**
@@ -130,16 +138,56 @@ export class SunShadow {
       };
     }
     const { prog, u } = this.land;
+    // tile by tile, only where a ray could meet raised ground, between the heights it could meet
+    const n = this.landTiles(relief);
+    if (n === 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.landBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.tiles.subarray(0, n * 4), gl.STREAM_DRAW);
     gl.useProgram(prog);
     gl.uniform4fv(u.u_shbox!, this.box);
     gl.uniform3fv(u.u_shear!, this.shear);
-    gl.uniform2f(u.u_land!, relief.top, this.w / this.box[2]!);
+    gl.uniform1f(u.u_land!, this.tw / this.box[2]!);
     relief.bind(2, u.u_relief!, u.u_rgrid!, u.u_rface!);
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(this.landVao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     gl.bindVertexArray(null);
   }
 
+  /** Fill `tiles` with the tiles of the map raised ground could be thrown on; how many. */
+  private landTiles(relief: ReliefLayer): number {
+    const T = LAND_TILE;
+    const x0 = Math.floor(this.box[0]! / T);
+    const y0 = Math.floor(this.box[1]! / T);
+    const x1 = Math.ceil((this.box[0]! + this.box[2]!) / T);
+    const y1 = Math.ceil((this.box[1]! + this.box[3]!) / T);
+    const most = (x1 - x0) * (y1 - y0) * 4;
+    if (this.tiles.length < most) this.tiles = new Float32Array(most);
+    // (a ray that ends in a tile comes from as far off as the highest ground throws)
+    const rx = (relief.top * this.shear[0]!) / T;
+    const ry = (relief.top * this.shear[1]!) / T;
+    const span = this.span;
+    let n = 0;
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++) {
+        relief.span(
+          x - Math.max(0, rx),
+          y - Math.max(0, ry),
+          x + 1 - Math.min(0, rx),
+          y + 1 - Math.min(0, ry),
+          span,
+        );
+        if (span[1] <= 0) continue;
+        this.tiles[n * 4] = x * T;
+        this.tiles[n * 4 + 1] = y * T;
+        this.tiles[n * 4 + 2] = span[0];
+        this.tiles[n * 4 + 3] = span[1];
+        n++;
+      }
+    return n;
+  }
+
+  private tiles = new Float32Array(0);
+  private readonly span: [number, number] = [0, 0];
   private land: { prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null> } | null =
     null;
 
@@ -168,41 +216,47 @@ export class SunShadow {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  private reliefMap = false;
-
   dispose(): void {
     const gl = this.gl;
     gl.deleteTexture(this.tex);
     gl.deleteFramebuffer(this.fbo);
-    gl.deleteVertexArray(this.vao);
+    gl.deleteVertexArray(this.landVao);
+    gl.deleteBuffer(this.landBuf);
   }
 }
 
-/** Steps a sun ray is walked down in before it closes in on the ground it meets. */
+/** The most steps a ray is walked down in, and how far down one step goes (art px). */
 const LAND_STEPS = 16;
 
 const LAND_VS = `#version 300 es
+layout(location = 0) in vec4 a_tile; // its corner on the ground, the lowest and highest there is under it
+uniform vec4 u_shbox;
+flat out vec2 v_span;
 void main() {
-  gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);
+  vec2 c = vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4, gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5);
+  v_span = a_tile.zw;
+  gl_Position = vec4((a_tile.xy + c * ${LAND_TILE.toFixed(1)} - u_shbox.xy) / u_shbox.zw * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
 /**
  * How high the ground stands that a sun's ray meets first, for each texel of the map: walked down
- * from the highest there is, as the picture's own rays are (march-map.ts), so the edge of a raised
- * road is thrown as clean as it is seen.
+ * from the highest there is near by, as the picture's own rays are (march-map.ts), so the edge of
+ * a raised road is thrown as clean as it is seen. Rolling country is met in a step or two.
  */
 const LAND_FS = `#version 300 es
 precision highp float;
+flat in vec2 v_span;
 uniform vec4 u_shbox;
 uniform vec3 u_shear;
-uniform vec2 u_land;   // the highest the ground is; texels of the map to the art px
+uniform float u_land;  // texels of the map to the art px
 ${RELIEF_GLSL}
 void main() {
-  vec2 g = u_shbox.xy + gl_FragCoord.xy / u_land.y;
-  float miss = u_land.x;
-  float hit = 0.0;
-  for (int i = 0; i <= ${LAND_STEPS}; i++) {
-    float h = u_land.x * (1.0 - float(i) / ${LAND_STEPS.toFixed(1)});
+  vec2 g = u_shbox.xy + gl_FragCoord.xy / u_land;
+  float miss = v_span.y;
+  float hit = v_span.x;
+  float n = clamp(ceil((v_span.y - v_span.x) * 0.34), 1.0, ${LAND_STEPS.toFixed(1)});
+  for (float i = 1.0; i < n; i++) {
+    float h = mix(v_span.y, v_span.x, i / n);
     if (groundAt(g - h * u_shear.xy) >= h) {
       hit = h;
       break;

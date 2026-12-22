@@ -32,6 +32,7 @@ import { GAS_PROGRAMS, GasGpu, type GasView } from './gas-gpu';
 import { StackAtlas } from './stack-atlas';
 import { VoxelBatch, VOXEL_PROGRAMS, type Lie, type StackView, type VoxelSky } from './voxel-batch';
 import { Atmosphere } from '../atmosphere';
+import { moodOf } from '../mood';
 import { LensPass, MAX_RIPPLES, POST_PROGRAMS, rippleAt, type Lens } from './post';
 import { DUSK_PROGRAMS, DuskPass } from './dusk';
 import { MARCH_PROGRAMS, MarchMap } from './march-map';
@@ -147,6 +148,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
   /** Seconds the sky moves on each frame drawn, instead of the clock's (captures). */
   fixedDt: number | null = null;
   private lastT = 0;
+  /** The venue `sky.mood` was picked for. */
+  private moodFor: World['venue'] | null = null;
   private readonly stackSky: VoxelSky;
 
   constructor(
@@ -624,6 +627,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     A.ask.dark = fx.weather.dark;
     A.ask.wet = fx.weather.wet;
     A.ask.fog = fx.weather.fog;
+    if (this.moodFor !== w.venue) {
+      this.moodFor = w.venue;
+      A.mood = moodOf(w.venue.colors);
+    }
     A.update(dt);
     this.atlas.work(2.5, () => performance.now());
     const sky = this.stackSky;

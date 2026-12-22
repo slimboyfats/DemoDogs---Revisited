@@ -248,6 +248,16 @@ export class Effects {
     /** The shades of its soot. */
     tones: readonly number[];
   }[] = [];
+  /** Burning pieces still in the air. */
+  private readonly brands: {
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    age: number;
+  }[] = [];
   /** Fires still burning where something blew up. */
   readonly fires: Fire[] = [];
   private readonly propAlive: boolean[] = [];
@@ -702,8 +712,37 @@ export class Effects {
         roll() < 0.5 ? 0xfff0a0 : 0xffa020,
       );
     }
+    // a big one bends the air as its shock goes through
+    if (power >= 0.8)
+      this.ripples.push({
+        x,
+        y,
+        z,
+        t: 0,
+        dur: 0.38,
+        maxR: r * 4.2,
+        width: 12,
+        strength: 0.9,
+      });
+    // burning pieces thrown out of it, each drawing its own line of fire and smoke
+    const brands = Math.round((3 + 3 * power) * this.quality);
+    const ph = rand(0, TAU);
+    for (let i = 0; i < brands && this.brands.length < 40; i++) {
+      const a = ph + ((i + rand(-0.3, 0.3)) / brands) * TAU;
+      const v = rand(60, 130) * Math.sqrt(power);
+      this.brands.push({
+        x,
+        y,
+        z: z + 4,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: high ? rand(-30, 90) : rand(110, 190),
+        age: 0,
+      });
+    }
     // a burst high in the air leaves no fire on the ground under it
     if (high) return;
+    this.skirt(x, y, r, den);
     this.fires.push({
       x,
       y,
@@ -711,6 +750,73 @@ export class Effects {
       life: 1.1 * Math.sqrt(power),
       max: 1.1 * Math.sqrt(power),
     });
+  }
+
+  /**
+   * What a blast on the ground drives out along it: a skirt of dust in the ground's own colour
+   * racing away low down, and clods of the ground itself flung up out of the middle, which land
+   * and lie about.
+   */
+  private skirt(x: number, y: number, r: number, den: number): void {
+    const t = this.ground.tone(x, y);
+    const shade = (k: number, lift: number): number =>
+      (Math.min(255, Math.round(t[0] * k + lift)) << 16) |
+      (Math.min(255, Math.round(t[1] * k + lift)) << 8) |
+      Math.min(255, Math.round(t[2] * k + lift));
+    const dust = [shade(0.95, 34), shade(1.05, 52)];
+    const Q = this.cells.q;
+    const n = Math.min(2400, Math.round(r * 75 * den));
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU);
+      const d = r * rand(0.5, 0.8);
+      const v = r * rand(2.5, 5.5);
+      Q[0] = x + Math.cos(a) * d;
+      Q[1] = y + Math.sin(a) * d;
+      Q[2] = rand(0.5, 3);
+      Q[3] = Math.cos(a) * v;
+      Q[4] = Math.sin(a) * v;
+      Q[5] = rand(0, 9);
+      Q[6] = rand(0.7, 1.7);
+      this.cells.one(CKind.Wisp, dust[(roll() * 2) | 0]!);
+    }
+    const clods = Math.round(r * 0.9 * this.quality);
+    for (let i = 0; i < clods; i++) {
+      const a = rand(0, TAU);
+      const v = rand(20, 120);
+      this.toss({
+        x: x + Math.cos(a) * 3,
+        y: y + Math.sin(a) * 3,
+        z: rand(1, 4),
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: rand(90, 210),
+        rot: a,
+        spin: rand(-12, 12),
+        rgb: shade(rand(0.5, 1), 0),
+        s: rand(0.8, 2),
+        age: 0,
+      });
+    }
+  }
+
+  /** Move on the burning pieces blasts threw out, and let each leave its fire and smoke behind. */
+  private burnBrands(): void {
+    for (let i = this.brands.length - 1; i >= 0; i--) {
+      const b = this.brands[i]!;
+      b.age += DT;
+      b.vz -= 260 * DT;
+      b.x += b.vx * DT;
+      b.y += b.vy * DT;
+      b.z += b.vz * DT;
+      if (b.z <= 0 || b.age > 1.6) {
+        for (let k = 0; k < 4; k++) this.ember(b.x, b.y, 1);
+        this.brands.splice(i, 1);
+        continue;
+      }
+      const cool = Math.max(0.35, 1 - b.age);
+      this.flame(b.x, b.y, b.z, 3.4 * cool, b.vx * 0.2, b.vy * 0.2, 0);
+      this.plume(b.x, b.y, b.z, 2.6 * cool, SOOT, 6);
+    }
   }
 
   /**
@@ -2637,6 +2743,7 @@ export class Effects {
     armsTick(this, w, this.sound);
     arsenalTick(this, w, this.sound);
     this.feed();
+    this.burnBrands();
     feedClouds(this, w);
     // the cars drag the air they drive through: fire and smoke near a fast car swirl in its wake
     const M = this.cells.movers;

@@ -3,6 +3,9 @@ import { ReliefBake, reliefChange } from '../relief-map';
 import { texture } from './gl';
 import { turned } from '../turn';
 
+/** A tile of the coarse look at the ground `span` answers from (art px). */
+export const LAND_TILE = 32;
+
 /**
  * A venue's raised ground on the GPU: its heights as a small filtered texture (one value to the
  * relief's grid cell, read by whatever stands on the ground to lift itself), and the picture-to-
@@ -95,6 +98,7 @@ export class ReliefLayer {
     this.relief = relief;
     this.top = relief.max;
     if (!changed) return true;
+    this.low = null;
     const gl = this.gl;
     this.loadHeights(relief);
     const box = B.bake(relief, changed);
@@ -112,6 +116,52 @@ export class ReliefLayer {
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     return true;
+  }
+
+  /** The lowest and highest ground in each tile, two values a tile, worked out when asked for. */
+  private low: Float32Array | null = null;
+
+  /**
+   * The lowest and highest the ground could stand anywhere in tiles x0..x1 by y0..y1 (in tiles,
+   * the ends not whole ones), a little to spare. Flat ground is 0 and 0.
+   */
+  span(x0: number, y0: number, x1: number, y1: number, out: [number, number]): void {
+    const R = this.relief;
+    out[0] = out[1] = 0;
+    if (!R) return;
+    const C = Relief.CELL;
+    const per = LAND_TILE / C;
+    const tw = Math.ceil(R.gw / per);
+    const th = Math.ceil(R.gh / per);
+    if (!this.low) {
+      const T = (this.low = new Float32Array(tw * th * 2));
+      for (let y = 0; y < th; y++)
+        for (let x = 0; x < tw; x++) {
+          let lo = Infinity;
+          let hi = 0;
+          // (and the row and column either side: a sheer edge stands between two points)
+          for (let j = -1; j <= per + 1; j++)
+            for (let i = -1; i <= per + 1; i++) {
+              const v = R.at((x * per + i) * C, (y * per + j) * C);
+              if (v < lo) lo = v;
+              if (v > hi) hi = v;
+            }
+          T[(y * tw + x) * 2] = lo;
+          T[(y * tw + x) * 2 + 1] = hi;
+        }
+    }
+    const T = this.low;
+    const at = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(v)));
+    let lo = Infinity;
+    let hi = 0;
+    for (let y = at(y0, th); y <= at(y1 - 1e-6, th); y++)
+      for (let x = at(x0, tw); x <= at(x1 - 1e-6, tw); x++) {
+        lo = Math.min(lo, T[(y * tw + x) * 2]!);
+        hi = Math.max(hi, T[(y * tw + x) * 2 + 1]!);
+      }
+    if (hi <= 0) return;
+    out[0] = Math.max(0, lo - 0.5);
+    out[1] = hi + 0.5;
   }
 
   /** How high the ground stands at (x, y). */

@@ -58,7 +58,8 @@
     "ground": "#36552f",
     "ground2": "#426339",
     "dirt": "#6a5638",
-    "outside": "#1d2a1a"
+    "outside": "#1d2a1a",
+    "light": "forest"
   },
   "relief": {
     "banks": 22,

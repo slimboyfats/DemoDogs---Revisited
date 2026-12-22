@@ -666,7 +666,7 @@ void main() {
       // whatever lies at its foot and whichever way it runs (beds drawn by height come out as
       // a checker on a wall seen end on)
 #ifdef BRIGHT
-      c = vec3(0.38, 0.39, 0.44);
+      c = vec3(0.47, 0.48, 0.53);
 #else
       c = vec3(0.27, 0.28, 0.31);
 #endif
@@ -709,6 +709,10 @@ void main() {
 #ifdef PAINT
   // (the top of a jump is a road: it keeps its colours up the slope)
   if (g_way > 0.5 && rl.b <= 0.75) shd = mix(1.0, shd, 0.3);
+#endif
+#ifdef BRIGHT
+  // (a face turned from the sun is in shade, not a hole in the world)
+  if (rl.b > 0.5) shd = 0.5 + 0.5 * shd;
 #endif
   c = min(vec3(1.0), c * shd);
   gl_FragDepth = clamp(1.0 - (vy * u_depth.x + shift * u_hk * u_depth.y - 4.0 - u_depth.z) * u_depth.w, 0.0, 1.0);

@@ -22,7 +22,8 @@
     "ground": "#7b6446",
     "ground2": "#866e4e",
     "dirt": "#6a5439",
-    "outside": "#3a3a3e"
+    "outside": "#3a3a3e",
+    "light": "desert"
   },
   "relief": {
     "hills": 8,
