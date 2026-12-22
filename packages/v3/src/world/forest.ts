@@ -1,5 +1,6 @@
 import { M } from '../engine/materials';
 import { cloud, dice } from '../models/kit';
+import { TREES } from '../models/nature';
 import { FLAGS, LOOKS } from '../models/things';
 import { KERB, seat, STAND } from '../models/trackside';
 import type { Bend, Course, Place } from './course';
@@ -334,7 +335,15 @@ class Yard {
       if (!clear(off, pines ? 20 : 28, pines ? 90 : 76) || !bare(x, y)) return;
       const i = Math.floor(n(3) * 4);
       const turned = Math.floor(n(4) * 4) * (Math.PI / 2);
-      this.put(`${pines ? 'pine' : 'tree'}${i}`, x, y, turned);
+      if (pines) {
+        this.put(`pine${i}`, x, y, turned);
+        return;
+      }
+      // young ones stand together, one in bloom by itself here and there
+      const { green, young, all } = TREES;
+      const lone = n(6) < 0.045 ? all - 1 : null;
+      const light = cloud(x / 130, y / 130, 15) > 0.6 ? green + Math.floor(n(3) * young) : null;
+      this.put(`tree${lone ?? light ?? i}`, x, y, turned);
     });
     over(32, (x, y, n) => {
       if (n(2) > 0.3) return;

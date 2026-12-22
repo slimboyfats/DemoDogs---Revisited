@@ -105,7 +105,9 @@ async function play(): Promise<void> {
     const tape = long ? new OfflineAudioContext(2, long * 44100, 44100) : null;
     const sound = tape && new Sound(tape);
     const draw = (t: number, controls?: Partial<Controls>): void => {
-      for (let i = 0; now < t; now += DT, i++) {
+      // by the clock of whoever looks at it: in slow motion a step lasts longer
+      for (let i = 0; now < t; i++) {
+        now += DT / game.tempo;
         game.step({ ...hands.read(), ...controls });
         if (!sound) continue;
         sound.at(now);
@@ -297,10 +299,11 @@ async function play(): Promise<void> {
       keep(set);
     }
     // a page that was away does not catch up
-    owed = Math.min(owed + ms / 1000 / DT, 7);
+    const { tempo } = game;
+    owed = Math.min(owed + (ms / 1000 / DT) * tempo, 7);
     // as many steps each frame on a screen that keeps time: one that comes a little early or late
     // is made good when that has come to a whole step
-    const usual = Math.round(1 / DT / pace.rate);
+    const usual = Math.round(tempo / DT / pace.rate);
     const n = Math.abs(owed - usual) < 0.9 ? usual : Math.max(0, Math.round(owed));
     owed -= n;
     const c = hands.read();

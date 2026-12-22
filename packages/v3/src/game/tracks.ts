@@ -1,0 +1,114 @@
+import { M } from '../engine/materials';
+import { MARK, type Marks } from '../engine/marks';
+import type { Vehicle } from './vehicle';
+
+/** Where a wheel is leaving a mark: which stretch, where that began, and which way it went. */
+interface Trace {
+  stretch: number;
+  x: number;
+  y: number;
+  /** How dark it is, and what: a new one begins when that changes. */
+  dark: number;
+  what: number;
+  /** The way it set out, once it has gone far enough to tell. */
+  way: number | null;
+}
+
+/** The longest stretch laid in one, and the shortest that is worth another. */
+const LONG = 40;
+const SHORT = 4;
+const LOOSE = new Set<number>([M.sand, M.sandDark, M.dirt, M.dirtDark]);
+/** Where a tank's tracks run, how broad they are and how far behind its middle they end. */
+const TREAD = { off: 17, wide: 6, back: -30 } as const;
+
+/**
+ * What everyone leaves on the ground as they go: black lines where tyres slide, spin or lock, the
+ * print of a tank's tracks, the feet of a mech. For show only: nothing is slower for it.
+ */
+export class Tracks {
+  private readonly traces = new Map<Vehicle, (Trace | null)[]>();
+
+  constructor(
+    private readonly marks: Marks,
+    /** What lies on top of the ground at a place. */
+    private readonly top: (x: number, y: number) => number,
+  ) {}
+
+  clear(): void {
+    this.traces.clear();
+    this.marks.clear();
+  }
+
+  /** A vehicle has gone a little further. */
+  step(v: Vehicle): void {
+    const { kind, feet } = v.spec;
+    if (kind === 'mech') return;
+    let l = this.traces.get(v);
+    if (!l) this.traces.set(v, (l = [null, null, null, null]));
+    if (!v.alive || v.flying || v.z > 3 || v.z < -3) {
+      l.fill(null);
+      return;
+    }
+    const c = Math.cos(v.a);
+    const s = Math.sin(v.a);
+    const at = (i: number, x: number, y: number, wide: number, dark: number, what: number): void =>
+      this.trace(l, i, v.x + c * x - s * y, v.y + s * x + c * y, wide, dark, what);
+    if (kind === 'tank') {
+      const dark = 0.34 + Math.min(0.4, Math.abs(v.spin) * 0.22);
+      for (const [i, side] of [-TREAD.off, TREAD.off].entries())
+        at(i, TREAD.back, side, TREAD.wide, v.speed > 8 ? dark : 0, MARK.tread);
+      return;
+    }
+    const slip = Math.abs(v.aside);
+    const locked = v.braking && v.ahead > 60;
+    // off with a squeal: more push than the tyres can hold
+    const spins = v.gas > 0 && v.ahead < 130 && v.ahead > 3 ? 0.75 * (1 - v.ahead / 150) : 0;
+    const slides = Math.min(1, Math.max(0, slip - 24) / 80);
+    for (let i = 0; i < 4; i++) {
+      const f = feet[i]!;
+      const rear = f.x < 0;
+      const dark =
+        f.part && !v.has(f.part)
+          ? 0
+          : Math.max(slides * (rear ? 1 : 0.6), locked ? 0.7 : 0, rear ? spins : 0);
+      if (v.paved || dark) at(i, f.x, f.y, 2.1, dark, MARK.rubber);
+      else l[i] = null;
+    }
+  }
+
+  /** The foot of a mech came down. */
+  print(x: number, y: number, a: number): void {
+    const [c, s] = [Math.cos(a) * 6, Math.sin(a) * 6];
+    this.marks.lay(x - c, y - s, x + c, y + s, 6.5, 0.42);
+  }
+
+  private trace(
+    l: (Trace | null)[],
+    i: number,
+    x: number,
+    y: number,
+    wide: number,
+    dark: number,
+    what: number,
+  ): void {
+    const t = l[i];
+    if (dark < 0.08) {
+      l[i] = null;
+      return;
+    }
+    const { marks } = this;
+    if (t) {
+      const [dx, dy] = [x - t.x, y - t.y];
+      const far = Math.hypot(dx, dy);
+      if (far > SHORT) t.way ??= Math.atan2(dy, dx);
+      // the last of it is under the wheel still: it goes on with it for as long as that is straight
+      const bent = t.way !== null && Math.abs(Math.sin(Math.atan2(dy, dx) - t.way)) > 0.05;
+      marks.drag(t.stretch, x, y);
+      if (far < LONG && !(bent && far > SHORT * 2) && Math.abs(dark - t.dark) < 0.2) return;
+    }
+    const loose = LOOSE.has(this.top(x, y));
+    const is = loose ? MARK.earth : what;
+    const stretch = marks.lay(x, y, x, y, wide, dark, is);
+    l[i] = { stretch, x, y, dark, what: is, way: null };
+  }
+}

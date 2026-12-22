@@ -1,6 +1,6 @@
 import { linear, M, MATERIALS, materialOf } from '../engine/materials';
 import { Fours, shadeOf, type Mesh } from '../engine/mesher';
-import { dice } from '../models/kit';
+import { dice, waves } from '../models/kit';
 
 /**
  * What the ground is made of. It is solid blocks all the way down to the bottom of the deepest
@@ -53,8 +53,8 @@ export interface Dig {
   readonly r: number;
 }
 
-/** How far past its edge a dig still blackens the ground. */
-export const SCORCH = 1.45;
+/** How far past its edge a dig still blackens the ground, at the most. */
+export const SCORCH = 1.75;
 
 /** Take the digs out of a patch: what is in a hole is gone, what is near it is burnt. */
 export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]): void {
@@ -71,7 +71,11 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
         const dy = y - d.y;
         const flat = dx * dx + dy * dy;
         const k = i + j * n;
-        const black = Math.min(1, (SCORCH - Math.sqrt(flat) / d.r) / (SCORCH - 0.7));
+        // soot flies out further one way than another
+        const out = Math.sqrt(flat) / d.r;
+        const l = Math.sqrt(flat) || 1;
+        const ray = waves((dx / l) * 2.4 + d.x, (dy / l) * 2.4 + d.y, 8);
+        const black = Math.min(1, (SCORCH - 0.62 * ray - out) / 0.7);
         if (black <= 0) continue;
         if (tall[k]) {
           tall[k] = 0;
@@ -86,8 +90,9 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
           top[k] = height[k]! > whole[k]! - crust[k]! ? under[k]! : deep[k]!;
           shade[k] = shadeOf(x, y, height[k]!);
         }
-        const roll = dice(x, y, 5 + height[k]!);
-        if (roll < black * (cut ? 0.62 : 0.8)) top[k] = roll < black * 0.4 ? M.char : M.ash;
+        const roll = waves(x / 3.1, y / 3.1, 5) * 0.72 + dice(x, y, 5 + height[k]!) * 0.28;
+        if (roll < black * (cut ? 0.42 : 0.66)) top[k] = roll < black * 0.4 ? M.char : M.ash;
+        else if (!cut) shade[k] = shade[k]! * (1 - black * 0.7);
       }
   }
 }

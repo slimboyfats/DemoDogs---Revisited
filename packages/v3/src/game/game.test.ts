@@ -70,6 +70,36 @@ test('a rocket digs a hole in the road that stays, and a car feels it', () => {
   expect(nose).toBeLessThan(-0.08);
 });
 
+test('a blast some way off rocks a car on its springs and takes nothing from it', () => {
+  const { game } = onTheRoad();
+  run(game, 0.5);
+  const { me } = game;
+  game.blast(me.x, me.y + 105, 3, 19);
+  let most = 0;
+  for (let i = 0; i < 40; i++) {
+    run(game, DT);
+    most = Math.max(most, Math.abs(me.roll));
+  }
+  expect(most).toBeGreaterThan(0.04);
+  expect(me.strain).toBe(0);
+  for (const s of me.rig.parts) expect(s.left).toBe(s.model.count);
+  run(game, 2);
+  expect(Math.abs(me.roll)).toBeLessThan(0.01);
+});
+
+test('time all but stops for a moment when the driver blows someone up', () => {
+  const { game } = onTheRoad('bruiser', ['wasp']);
+  parked(game, 150);
+  expect(game.tempo).toBe(1);
+  while (game.vehicles[0]!.alive && game.time < 12) run(game, DT, { fire: true });
+  expect(game.tempo).toBeLessThan(0.5);
+  // so many seconds of whoever looks at it, not of the game
+  let t = 0;
+  for (; game.tempo < 1 && t < 5; t += DT / game.tempo) run(game, DT);
+  expect(t).toBeGreaterThan(0.4);
+  expect(t).toBeLessThan(0.7);
+});
+
 test('a part that is shot to bits comes off with what it did, and a repair brings it back', () => {
   const { game } = onTheRoad('bruiser', ['wasp']);
   const o = parked(game, 150);

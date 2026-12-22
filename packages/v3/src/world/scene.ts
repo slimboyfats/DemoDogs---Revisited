@@ -1,11 +1,13 @@
+import { about, grown } from '../engine/area';
 import { mul, translation, type Mat4 } from '../engine/math';
-import type { Area, Renderer } from '../engine/renderer';
+import type { Area, Handle, Renderer } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
-import { LOOKS, sizeOf, WAVES } from '../models/things';
+import { FLAGS, LOOKS, sizeOf, WAVES } from '../models/things';
 import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
 import { layForest, type Laid, type Pole, type Spot, type Watcher } from './forest';
 import { SQUARE } from './ground';
+import { Gusts } from './gusts';
 import { Land } from './land';
 import { makeModel, Solid, type Kind, type Model } from './solid';
 import { forestCourse, forestGround, racingLine } from './track';
@@ -19,7 +21,9 @@ import { forestCourse, forestGround, racingLine } from './track';
 /** How things take being driven into, by the first part of their name. */
 const KINDS: readonly (readonly [string, Kind])[] = [
   ['kerb', { hold: 'none' }],
-  ['bush', { hold: 'soft' }],
+  ['tree', { hold: 'fixed', sways: 1 }],
+  ['pine', { hold: 'fixed', sways: 0.8 }],
+  ['bush', { hold: 'soft', sways: 1.5 }],
   ['crate', { hold: 'loose', mass: 0.16 }],
   ['barrel-red', { hold: 'loose', mass: 0.12, bursts: true }],
   ['barrel', { hold: 'loose', mass: 0.12 }],
@@ -87,18 +91,8 @@ class Grid<T extends { readonly x: number; readonly y: number }> {
   }
 }
 
-const about = (x: number, y: number, r: number): Area => ({
-  x0: x - r,
-  y0: y - r,
-  x1: x + r,
-  y1: y + r,
-});
-const grown = ({ x0, y0, x1, y1 }: Area, by: number): Area => ({
-  x0: x0 - by,
-  y0: y0 - by,
-  x1: x1 + by,
-  y1: y1 + by,
-});
+/** A number of its own for a thing that stands, 0 to 1, by where it does. */
+const ownOf = (s: Solid): number => (((s.x * 0.37 + s.y * 0.71) % 1) + 1) % 1;
 
 export class Scene {
   readonly course = forestCourse();
@@ -111,6 +105,7 @@ export class Scene {
   private readonly flags = new Grid<Pole>();
   private readonly made = new Map<string, Model>();
   private readonly scratch: Mat4 = new Float32Array(16);
+  private readonly gusts = new Gusts();
   private towers: Solid[] = [];
   private now = 0;
 
@@ -123,6 +118,15 @@ export class Scene {
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
     this.laid = layForest(this.course, this.land.untouched);
+  }
+
+  /** The crowd's looks, paws down and up, and the flags' as they wave. */
+  private watchers: readonly (readonly Handle[])[] = [];
+  private banners: readonly (readonly Handle[])[] = [];
+
+  /** A few pictures of one thing, called by its name and their number. */
+  private several(name: string, n: number): Handle[] {
+    return Array.from({ length: n }, (_, i) => this.model(`${name}${i}`).h);
   }
 
   /** The squares of country a lap shows, from those about the line on. */
@@ -149,13 +153,15 @@ export class Scene {
     this.things.clear((s) => {
       s.free(this.r);
     });
-    for (const g of [this.fans, this.flags]) g.clear();
+    for (const g of [this.fans, this.flags, this.gusts]) g.clear();
     this.towers = [];
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
       this.things.add(s);
       if (spot.name === 'tower') this.towers.push(s);
     }
+    this.watchers = ['fan-down', 'fan-up'].map((name) => this.several(name, LOOKS));
+    this.banners = Array.from({ length: FLAGS }, (_, k) => this.several(`flag${k}-`, WAVES));
     for (const f of this.laid.crowd) this.fans.add({ ...f });
     for (const f of this.laid.poles) this.flags.add(f);
     this.land.heal();
@@ -215,17 +221,43 @@ export class Scene {
     });
   }
 
+  /** A wave of air goes out from a place at the time `t`: all that stands about feels it. */
+  gust(x: number, y: number, r: number, t: number): void {
+    this.gusts.add(x, y, r, t);
+  }
+
   /** Draw what the picture shows of the world, `cheer` (0 to 1) saying how wild the crowd is. */
   draw(t: number, area: Area, cheer: number): void {
-    const { r } = this;
+    const { r, gusts } = this;
     this.now = t;
+    const blown = gusts.any(t);
     this.land.draw(area);
     this.things.each(grown(area, ROOM + FAR), (s) => {
       const far = s.reach + ROOM;
       if (s.x < area.x0 - far || s.x > area.x1 + far || s.y < area.y0 - far || s.y > area.y1 + far)
         return;
-      if (s.gone) this.remove(s);
-      else s.draw(r);
+      if (s.gone) {
+        this.remove(s);
+        return;
+      }
+      const { sways, hold, mass } = s.model.kind;
+      if (sways) {
+        const own = ownOf(s);
+        gusts.feel(s.x, s.y, t, own);
+        gusts.wind(s.x, s.y, t, own);
+        s.draw(r, gusts.x * sways, gusts.y * sways);
+        return;
+      }
+      if (!blown || hold !== 'loose') {
+        s.draw(r);
+        return;
+      }
+      // what lies loose hops, the lighter the higher
+      gusts.feel(s.x, s.y, t, 0.5);
+      const foot = s.m[14]!;
+      s.m[14] = foot + (gusts.hop * 13) / (1 + (mass ?? 1) * 7);
+      s.draw(r, gusts.x * 0.3, gusts.y * 0.3);
+      s.m[14] = foot;
     });
     this.fans.each(grown(area, ROOM), (f) => {
       if (f.fled) {
@@ -236,12 +268,16 @@ export class Scene {
       const beat = (t * (1.7 + f.own * 0.9) + f.own * 7) % 1;
       const on = f.own < 0.25 + cheer * 0.75;
       const jump = on ? Math.max(0, Math.sin(beat * Math.PI)) * (1 + cheer * 4) : 0;
-      this.watcher(f, on && beat < 0.62, f.x, f.y, f.z + jump, f.a + (f.own - 0.5) * 0.7);
+      // a blast makes all of them jump, as it gets to them
+      if (blown) gusts.feel(f.x, f.y, t, f.own);
+      const start = blown ? gusts.hop * 16 : 0;
+      const up = start > 1 || (on && beat < 0.62);
+      this.watcher(f, up, f.x, f.y, f.z + Math.max(jump, start), f.a + (f.own - 0.5) * 0.7);
     });
     this.flags.each(grown(area, ROOM), (f) => {
       const n = Math.floor(t * 9 + f.own * WAVES) % WAVES;
-      const { h } = this.model(`flag${f.look}-${n}`);
-      r.draw(h, this.at(f.x, f.y, f.z, 0, 0, 0));
+      gusts.feel(f.x, f.y, t, f.own);
+      r.draw(this.banners[f.look]![n]!, this.at(f.x, f.y, f.z, 0, 0, 0), gusts.x, gusts.y);
     });
   }
 
@@ -264,7 +300,7 @@ export class Scene {
 
   /** One of the crowd at a place, its paws up in the air or not. */
   private watcher(f: Fan, up: boolean, x: number, y: number, z: number, a: number): void {
-    const { h } = this.model(`fan-${up ? 'up' : 'down'}${f.look % LOOKS}`);
+    const h = this.watchers[up ? 1 : 0]![f.look % LOOKS]!;
     this.r.draw(h, this.at(x, y, z, a, h.middle[0], h.middle[1]));
   }
 

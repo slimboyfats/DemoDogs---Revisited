@@ -1,3 +1,4 @@
+import { within, type Area } from '../engine/area';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { CARGO, type Cargo } from '../models/pickups';
@@ -100,9 +101,9 @@ export class Crates {
     return null;
   }
 
-  draw(r: Renderer, x: number, y: number): void {
+  draw(r: Renderer, area: Area): void {
     for (const c of this.all) {
-      if (Math.abs(c.x - x) > 620 || Math.abs(c.y - y) > 520) continue;
+      if (!within(area, c.x, c.y)) continue;
       // it grows into its place when it comes back
       const since = this.time - c.back;
       if (since < 0) continue;

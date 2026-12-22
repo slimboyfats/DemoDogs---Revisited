@@ -1,4 +1,6 @@
+import type { Area } from './area';
 import { facing, lit, stretches } from './facing';
+import { Marks } from './marks';
 import { bind, colorTarget, depthTarget, drop, Program, texture, type Target } from './gl';
 import { materialTable } from './materials';
 import type { Mesh } from './mesher';
@@ -7,6 +9,7 @@ import * as S from './shaders';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
 
+export type { Area } from './area';
 export { PASS, type Handle } from './store';
 
 /**
@@ -25,14 +28,6 @@ export interface Camera {
   readonly heading?: number;
   /** The lens: how much it takes in up and down, in radians. */
   readonly lens: number;
-}
-
-/** A stretch of the ground. */
-export interface Area {
-  readonly x0: number;
-  readonly y0: number;
-  readonly x1: number;
-  readonly y1: number;
 }
 
 export interface Options {
@@ -57,7 +52,6 @@ interface Many {
   ): void;
 }
 
-const UP: Vec3 = [0, 0, 1];
 /** How far under the road a shadow can still fall, and how high up: the tallest things. */
 const BELOW = 12;
 const HIGH = 110;
@@ -101,6 +95,8 @@ export class Renderer {
   readonly cubes: Swarm;
   readonly softs: Swarm;
   readonly halos: Swarm;
+  /** What tyres have left on the ground: these stay until they are cleared. */
+  readonly marks = new Marks();
 
   private readonly store: Store;
   private readonly many: Many | null;
@@ -112,7 +108,7 @@ export class Renderer {
   private readonly index: WebGLBuffer;
   private indexed = 0;
   private readonly programs: Record<
-    'block' | 'sun' | 'above' | 'far' | 'round' | 'cube' | 'cubeSun' | 'soft' | 'halo',
+    'block' | 'sun' | 'above' | 'far' | 'round' | 'mark' | 'cube' | 'cubeSun' | 'soft' | 'halo',
     Program
   >;
   private shadow: Target | null = null;
@@ -126,6 +122,8 @@ export class Renderer {
   private room = 1024;
   private things = new Float32Array(this.room * FLOATS);
   private middles = new Float32Array(this.room * 4);
+  /** How far it leans over, for each block it is high. */
+  private leans = new Float32Array(this.room * 2);
   private next = new Int32Array(this.room);
   /** Which passes it is seen in. */
   private seen = new Uint8Array(this.room);
@@ -165,6 +163,7 @@ export class Renderer {
       above: make('above', S.aboveVS(many), S.ABOVE_FS),
       far: make('far', S.SHEET_VS, S.FAR_FS),
       round: make('round', S.SHEET_VS, S.ROUND_FS),
+      mark: make('mark', S.MARK_VS, S.MARK_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
       cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.DEPTH_FS),
       soft: make('soft', S.SOFT_VS, S.SOFT_FS),
@@ -244,8 +243,9 @@ export class Renderer {
     return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   }
 
-  /** Draw a mesh in this frame, where `m` puts it. */
-  draw(h: Handle, m: Mat4): void {
+  /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
+   * `ly` for each block it is high, its foot staying where it is. */
+  draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
     if (!h.count) return;
     if (h.head < 0) this.used.push(h);
     const i = this.count++;
@@ -257,15 +257,15 @@ export class Renderer {
     const [a, b, c] = h.middle;
     const m0 = (t[o] = m[0]!);
     const m4 = (t[o + 1] = m[4]!);
-    const m8 = (t[o + 2] = m[8]!);
+    const m10 = (t[o + 10] = m[10]!);
+    const m8 = (t[o + 2] = m[8]! + lx * m10);
     const m12 = (t[o + 3] = m[12]!);
     const m1 = (t[o + 4] = m[1]!);
     const m5 = (t[o + 5] = m[5]!);
-    const m9 = (t[o + 6] = m[9]!);
+    const m9 = (t[o + 6] = m[9]! + ly * m10);
     const m13 = (t[o + 7] = m[13]!);
     const m2 = (t[o + 8] = m[2]!);
     const m6 = (t[o + 9] = m[6]!);
-    const m10 = (t[o + 10] = m[10]!);
     const m14 = (t[o + 11] = m[14]!);
     const k = i * 4;
     const l = this.middles;
@@ -277,7 +277,9 @@ export class Renderer {
       m4 * m4 + m5 * m5 + m6 * m6,
       m8 * m8 + m9 * m9 + m10 * m10,
     );
-    l[k + 3] = h.reach * Math.sqrt(big);
+    l[k + 3] = h.reach * Math.sqrt(big) * (1 + Math.abs(lx) + Math.abs(ly));
+    this.leans[i * 2] = lx;
+    this.leans[i * 2 + 1] = ly;
   }
 
   private grow(): void {
@@ -288,6 +290,9 @@ export class Renderer {
     const middles = new Float32Array(this.room * 4);
     middles.set(this.middles);
     this.middles = middles;
+    const leans = new Float32Array(this.room * 2);
+    leans.set(this.leans);
+    this.leans = leans;
     const next = new Int32Array(this.room);
     next.set(this.next);
     this.next = next;
@@ -519,6 +524,12 @@ export class Renderer {
     gl.uniform4f(p.u('u_overAt'), ox, oy, 1 / lx, 1 / ly);
     this.run(p, seen);
     gl.disable(gl.CULL_FACE);
+    if (this.marks.n) {
+      p = programs.mark.use();
+      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+      this.marks.draw(gl);
+    }
     if (this.cubes.n) {
       p = programs.cube.use();
       lights(p);
@@ -610,7 +621,8 @@ export class Renderer {
    * in the table, those out of one page together.
    */
   private pick(pass: number, eye: Vec3): Run[] {
-    const { used, middles: l, things: t, next, seen, stretch } = this;
+    const { used, middles: l, things: t, leans, next, seen, stretch } = this;
+    const { sun } = this;
     const runs: Run[] = [];
     let run: Run | undefined;
     for (const h of used) {
@@ -622,11 +634,19 @@ export class Renderer {
         const o = i * FLOATS;
         const k = i * 4;
         // once all that can be is known to be seen there is no more to ask
-        if (bits !== 63)
-          bits |=
-            pass === PASS.picture
-              ? facing(t, o, h.middle, eye[0] - l[k]!, eye[1] - l[k + 1]!, eye[2] - l[k + 2]!)
-              : lit(t, o, pass === PASS.sun ? this.sun : UP);
+        if (bits !== 63) {
+          // to one that leans it is as if the eye, or the sun, had moved over the other way
+          const lx = leans[i * 2]!;
+          const ly = leans[i * 2 + 1]!;
+          if (pass === PASS.picture) {
+            const z = eye[2] - l[k + 2]!;
+            const x = eye[0] - l[k]! - lx * z;
+            const y = eye[1] - l[k + 1]! - ly * z;
+            bits |= facing(t, o, h.middle, x, y, z);
+          } else if (pass === PASS.sun)
+            bits |= lit(t, o, sun[0] - lx * sun[2], sun[1] - ly * sun[2], sun[2]);
+          else bits |= lit(t, o, 0, 0, 1);
+        }
         let at = (HEAD * WIDE + this.laid * 3) * 4;
         if (at + FLOATS > this.table.length) {
           const more = new Float32Array(this.table.length * 2);

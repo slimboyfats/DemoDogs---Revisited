@@ -30,8 +30,8 @@ test('from up in the south one sees the top, the south and the nearer flank, all
 test('a thing that is turned shows its other sides', () => {
   const round = [-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0];
   expect(names(facing(round, 0, [10, 10, 5], 200, -400, 450))).toBe('+z -x +y');
-  expect(names(lit(round, 0, [0.4, -0.5, 0.7]))).toBe('+z -x +y');
-  expect(names(lit(square, 0, [0, 0, 1]))).toBe('+z');
+  expect(names(lit(round, 0, 0.4, -0.5, 0.7))).toBe('+z -x +y');
+  expect(names(lit(square, 0, 0, 0, 1))).toBe('+z');
 });
 
 test('what lies together is drawn together, and a small gap with it', () => {

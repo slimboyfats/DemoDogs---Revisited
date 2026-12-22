@@ -1,6 +1,6 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
-import { bush, GROWN, pine, rock, ruin, tree } from './nature';
+import { bush, GROWN, pine, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import {
@@ -67,7 +67,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'barrel-green': () => barrel(M.green, M.oliveDark),
   arrows: () => arrows(true),
   ...several('fence', 3, fence),
-  ...several('tree', 4, (i) => tree(i + 1, 0.8 + i * 0.12)),
+  ...several('tree', TREES.all, tree),
   ...several('pine', 4, (i) => pine(i + 1, 0.85 + i * 0.1)),
   ...several('bush', 6, bush),
   ...several('rock', 3, (i) => rock(i, 18 + i * 7, 11 + i * 6)),

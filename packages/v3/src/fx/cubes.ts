@@ -118,6 +118,24 @@ export class Cubes {
     all[o + F.BURNT] = c.burnt ?? -1;
   }
 
+  /** A blast blows whatever is loose within `reach` of it away, smoke more than stones. */
+  push(x: number, y: number, z: number, reach: number, hard: number): void {
+    const { all } = this;
+    for (let i = 0, o = 0; i < this.n; i++, o += FIELDS) {
+      const dx = all[o + F.X]! - x;
+      const dy = all[o + F.Y]! - y;
+      const dz = all[o + F.Z]! - z;
+      const far2 = dx * dx + dy * dy + dz * dz;
+      if (far2 >= reach * reach) continue;
+      const far = Math.sqrt(far2) + 4;
+      const light = all[o + F.SOFT]! > 0 || all[o + F.DRAG]! > 0 ? 1 : 0.45;
+      const v = ((hard * light) / far) * (1 - far2 / (reach * reach));
+      all[o + F.VX]! += dx * v;
+      all[o + F.VY]! += dy * v;
+      all[o + F.VZ]! += (Math.max(dz, 0) + far * 0.18) * v;
+    }
+  }
+
   step(dt: number): void {
     const { all } = this;
     for (let i = 0; i < this.n; i++) {

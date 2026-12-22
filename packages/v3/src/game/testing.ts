@@ -1,3 +1,4 @@
+import { Marks } from '../engine/marks';
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
 import { Pool } from '../work/pool';
@@ -13,6 +14,7 @@ export class Blank {
   readonly cubes = this.list;
   readonly softs = this.list;
   readonly halos = this.list;
+  readonly marks = new Marks();
 
   upload(mesh: Mesh): Handle {
     this.held++;

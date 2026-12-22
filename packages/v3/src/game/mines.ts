@@ -1,3 +1,4 @@
+import { within, type Area } from '../engine/area';
 import { chain, rotation, translation, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { thing } from '../work/shelf';
@@ -94,9 +95,9 @@ export class Mines {
 
   private readonly dot: Mat4 = new Float32Array(16);
 
-  draw(r: Renderer, x: number, y: number): void {
+  draw(r: Renderer, area: Area): void {
     for (const m of this.all) {
-      if (Math.abs(m.x - x) > 620 || Math.abs(m.y - y) > 520) continue;
+      if (!within(area, m.x, m.y)) continue;
       r.draw(
         this.look,
         chain(translation(m.x, m.y, m.z), rotation(2, m.laid * 7), translation(-8.5, -8.5, 0)),

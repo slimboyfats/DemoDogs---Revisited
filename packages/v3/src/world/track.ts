@@ -80,6 +80,34 @@ export function racingLine(course: Course): (s: number) => number {
   };
 }
 
+/** Two black lines a car left in a bend: where along the lap, how far off the line cars take where
+ * it began and where it ended, and how dark. */
+interface Streak extends Stretch {
+  readonly out: readonly [number, number];
+  readonly dark: number;
+}
+
+/** The lines left in the bends, for every stretch of 64 blocks those that run through it. */
+function streaks(course: Course): readonly (readonly Streak[])[] {
+  const all: Streak[][] = Array.from({ length: Math.ceil(course.length / 64) }, () => []);
+  course.bends.forEach((b, i) => {
+    const n = sharp(b) ? 9 : 4;
+    for (let k = 0; k < n; k++) {
+      const [p, q, r] = [dice(i, k, 41), dice(i, k, 42), dice(i, k, 43)];
+      const from = b.from - 150 + p * (b.to - b.from);
+      const to = from + 130 + q * 250;
+      // it began near the line, and ran wide
+      const wide = b.way * (8 + r * 30);
+      const at = (q * 7.7) % 1;
+      const out = [(at - 0.5) * 26, (at - 0.5) * 26 - wide] as const;
+      const s: Streak = { from, to, out, dark: 0.55 + r * 0.45 };
+      for (let v = Math.floor(from / 64); v <= to / 64; v++)
+        all[Math.floor(course.wrap(v * 64) / 64) % all.length]!.push(s);
+    }
+  });
+  return all;
+}
+
 /** The tables a patch of the forest's ground is worked out in, `n` places a side. */
 class Sheets {
   readonly s: Float32Array;
@@ -120,6 +148,20 @@ export function forestGround(course: Course): Ground {
   }
   const sheets = new Map<number, Sheets>();
   const plant: Place = { s: 0, d: 0 };
+  const left = streaks(course);
+  /** How black the road is there from tyres that slid over it. */
+  const slid = (s: number, d: number, off: number): number => {
+    let much = 0;
+    for (const { from, to, out, dark } of left[Math.floor(s / 64)] ?? []) {
+      const u = course.gap(from, s) / (to - from);
+      if (u < 0 || u > 1) continue;
+      const beside = Math.abs(off - out[0] - (out[1] - out[0]) * u * u);
+      const tyre = Math.abs(beside - 11.5);
+      if (tyre > 2.1) continue;
+      much = Math.max(much, dark * Math.min(1, u * 7, (1 - u) * 3) * (1.15 - tyre * 0.25));
+    }
+    return much;
+  };
 
   /** The road at a place: tarmac, brushed the way the cars go, darker where their tyres run. */
   const road = (p: Patch, k: number, x: number, y: number, s: number, d: number): void => {
@@ -140,12 +182,15 @@ export function forestGround(course: Course): Ground {
       return;
     }
     // two tyres either side of the line the cars take, and the smears that left it
-    const off = Math.abs(racing(s) - d);
+    const line = racing(s);
+    const off = Math.abs(line - d);
     const track = Math.max(0, 1 - Math.abs(off - 12) / 12);
     const much = 0.3 + 0.7 * turning[Math.floor(s / 8)]!;
     const smear = waves(s / 34, d / 2.1, 1) * 0.6 + waves(s / 95, d / 5.5, 4) * 0.4;
-    const dark = Math.max(track * 0.75, 0.42 - off / 160) * much * (0.25 + 1.5 * smear);
-    p.top[k] = dark > 0.66 ? M.rubber : M.asphalt;
+    const worn = Math.max(track * 0.75, 0.42 - off / 160) * much * (0.25 + 1.5 * smear);
+    const slide = slid(s, d, d - line);
+    const dark = Math.max(worn, slide * (0.7 + 0.3 * smear + roll * 0.25));
+    p.top[k] = dark > 0.6 ? M.rubber : M.asphalt;
     const light = 8.6 - dark * 9 + (waves(x / 38, y / 38, 6) - 0.5) * 3 + (roll - 0.5) * 2.6;
     p.shade[k] = Math.max(0, Math.min(15, light));
   };

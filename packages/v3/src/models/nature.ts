@@ -9,6 +9,9 @@ import { cloud, dice, within } from './kit';
 export const GROWN = { tree: 3, pine: 2, bush: 2 } as const;
 
 const LEAVES = [M.leafDark, M.leaf, M.leafLight] as const;
+/** Young leaves, and those of a tree in bloom. */
+const YOUNG = [M.leaf, M.leafLight, M.leafPale] as const;
+const BLOOM = [M.leaf, M.blossom, M.petalWhite] as const;
 const PINES = [M.pineDark, M.pine, M.pineLight] as const;
 
 /** Leaves, a block each, where `f` says how thick they are (more than 0: there). */
@@ -30,8 +33,18 @@ function leaves(
   });
 }
 
+/** How many broad trees there are: the first few are green, two are young ones, the last blooms. */
+export const TREES = { green: 4, young: 2, all: 7 } as const;
+
 /** A broad tree: a trunk that splits, and a crown of a few round heaps of leaves. */
-export function tree(seed: number, size = 1): Volume {
+export function tree(i: number): Volume {
+  const { green, young } = TREES;
+  if (i < green) return broad(i + 1, 0.8 + i * 0.12, LEAVES);
+  if (i < green + young) return broad(i + 2, 0.72 + (i - green) * 0.16, YOUNG);
+  return broad(i + 5, 0.74, BLOOM);
+}
+
+function broad(seed: number, size: number, tones: readonly number[]): Volume {
   const wide = Math.round(18 * size);
   const high = Math.round(27 * size);
   const v = new Volume(wide, wide, high);
@@ -61,7 +74,7 @@ export function tree(seed: number, size = 1): Volume {
       r: wide * (i === 0 ? 0.3 : 0.21 + 0.09 * dice(seed, i, 7)),
     };
   });
-  leaves(v, seed, LEAVES, (x, y, z) => {
+  leaves(v, seed, tones, (x, y, z) => {
     let t = -1;
     for (const h of heaps)
       t = Math.max(t, 1 - Math.hypot(x - h.x, y - h.y, (z - h.z) * 1.15) / h.r);

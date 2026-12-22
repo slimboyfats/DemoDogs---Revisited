@@ -1,3 +1,4 @@
+import { linear, M, materialOf } from './materials';
 import type { Vec3 } from './math';
 
 /**
@@ -322,6 +323,61 @@ void main() {
   o_color = vec4(about(u_lods.x), about(u_lods.y), about(u_lods.z), about(u_lods.w));
 }`;
 
+/** What tyres left on the ground (engine/marks.ts), block by block of it. */
+export const MARK_VS = `${HEAD}
+${LIGHTS}
+${SHOWN}
+layout(location=0) in vec4 a_ends;     // where it begins and ends, in quarters of a block
+layout(location=1) in vec4 a_look;     // half its breadth in sixteenths, how dark, what it is
+uniform mat4 u_vp;
+uniform vec3 u_sun;
+out vec2 v_p;
+flat out vec4 v_ends;
+flat out vec3 v_look;
+flat out vec3 v_light;                 // the ground as it is without it, and the mark at its darkest
+flat out vec3 v_dark;
+const vec3 ROAD = ${n3(linear(materialOf(M.asphalt).color))};
+const vec3 RUBBER = ${n3(linear(materialOf(M.rubber).color), 0.72)};
+const vec3 EARTH = ${n3(linear(materialOf(M.sand).color))};
+const vec3 TRODDEN = ${n3(linear(materialOf(M.dirt).color))};
+vec3 lit(vec3 color) {
+  return shown((color + 0.022) * SUN * u_sun.z + (color + 0.035) * SKY, vec2(0.5));
+}
+void main() {
+  vec2 a = a_ends.xy * 0.25, b = a_ends.zw * 0.25;
+  float wide = a_look.x / 16.0 + 0.8;
+  float far = length(b - a);
+  vec2 along = far > 0.01 ? (b - a) / far : vec2(1.0, 0.0);
+  int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID];
+  v_p = (k == 1 || k == 2 ? b + along * wide : a - along * wide)
+    + vec2(-along.y, along.x) * (k >= 2 ? wide : -wide);
+  v_ends = vec4(a, b);
+  v_look = vec3(a_look.x / 16.0, a_look.y / 255.0, a_look.z);
+  bool earth = a_look.z > 1.5;
+  v_light = lit(earth ? EARTH : ROAD);
+  v_dark = lit(earth ? TRODDEN : RUBBER);
+  gl_Position = a_look.x > 0.0 ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+export const MARK_FS = `${HEAD}
+in vec2 v_p;
+flat in vec4 v_ends;
+flat in vec3 v_look;
+flat in vec3 v_light;
+flat in vec3 v_dark;
+out vec4 o_color;
+void main() {
+  vec2 cell = floor(v_p) + 0.5;
+  vec2 ab = v_ends.zw - v_ends.xy;
+  float t = clamp(dot(cell - v_ends.xy, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
+  float off = length(cell - v_ends.xy - ab * t);
+  float roll = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.547);
+  float much = v_look.y * (0.72 + 0.4 * roll);
+  // the plates of a track
+  if (v_look.z == 1.0 && mod(floor(t * length(ab) + dot(v_ends.xy, vec2(0.7, 0.3))), 4.0) < 1.5) much *= 0.35;
+  // what is white leaves the ground as it is: the darker of the two is what is seen
+  o_color = vec4(off > v_look.x + (roll - 0.5) * 0.7 ? vec3(1.0) : mix(v_light, v_dark, min(much, 1.0)), 1.0);
+}`;
+
 // ---- loose cubes: no blocks on them, so each of their sides is lit once, as a whole
 
 const CUBE = `
@@ -357,7 +413,10 @@ void main() {
   vec3 color = a_paint.rgb * a_paint.rgb;
   float sun = max(dot(n, u_sun), 0.0);
   if (sun > 0.0) sun *= textureLod(u_shadow, shadowed(a_at.xyz + n * a_at.w * 0.5, n), 0.0);
-  vec3 c = (color + 0.02) * (SUN * sun + SKY * (0.7 + 0.24 * n.z)) + color * a_paint.a * 4.4;
+  // what burns is brightest on top, and redder down its sides
+  float side = 1.0 - max(n.z, 0.0);
+  vec3 fire = color * a_paint.a * (4.4 - 2.3 * side) * (1.0 - side * vec3(0.0, 0.16, 0.3));
+  vec3 c = (color + 0.02) * (SUN * sun + SKY * (0.7 + 0.24 * n.z)) + fire;
   gl_Position = u_vp * vec4(p, 1.0);
   v_color = shown(c, (u_vp * vec4(a_at.xyz, 1.0)).xy / gl_Position.w * 0.5 + 0.5);
 }`;

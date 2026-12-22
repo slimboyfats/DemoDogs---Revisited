@@ -22,6 +22,8 @@ export interface Kind {
   readonly mass?: number;
   /** It goes up in flames when it is shot. */
   readonly bursts?: boolean;
+  /** How far it leans over in the wind and before a blast, a tree being 1. */
+  readonly sways?: number;
 }
 
 /** What many things that look the same share, for as long as they are whole. */
@@ -198,8 +200,9 @@ export class Solid {
     return n;
   }
 
-  draw(r: Renderer): void {
-    r.draw(this.h, this.m);
+  /** `lx`, `ly`: how far it leans over for each block it is high. */
+  draw(r: Renderer, lx = 0, ly = 0): void {
+    r.draw(this.h, this.m, lx, ly);
     if (!this.rough) return;
     this.coarser ??= new Float32Array(16);
     if (this.shifted) {

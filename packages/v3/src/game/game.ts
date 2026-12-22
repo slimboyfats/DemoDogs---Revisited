@@ -1,7 +1,8 @@
 import { M, tough } from '../engine/materials';
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
-import { PASS, type Camera, type Handle, type Renderer } from '../engine/renderer';
-import { Effects } from '../fx/effects';
+import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
+import { grown, within } from '../engine/area';
+import { Effects, LEAFY } from '../fx/effects';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import type { Pool } from '../work/pool';
 import { assembled, thing } from '../work/shelf';
@@ -19,6 +20,7 @@ import type { RigPart } from './rig';
 import { makeStock, type Stock } from './rig';
 import { Rival, type Nature, type Sight } from './rival';
 import { bump, touch } from './touching';
+import { Tracks } from './tracks';
 import { FALL, idle, Vehicle, type Controls } from './vehicle';
 import { View } from './view';
 
@@ -135,6 +137,7 @@ export class Game {
   readonly pieces: Pieces;
   readonly crates: Crates;
   readonly mines: Mines;
+  readonly tracks: Tracks;
   readonly view = new View(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
   readonly vehicles: Vehicle[] = [];
@@ -149,6 +152,8 @@ export class Game {
   readonly noises: Noise[] = [];
   /** How good the others are, 1 being normal. */
   rivals = 1;
+  /** Seconds the world still goes slowly for: the driver blew someone up, or was. */
+  private slow = 0;
   private mine = 0;
   private drivers: (Rival | null)[] = [];
   /** When each of the others last shot at the driver. */
@@ -189,6 +194,7 @@ export class Game {
     this.pieces = new Pieces(r);
     this.crates = new Crates(r, this.world.course);
     this.mines = new Mines(r);
+    this.tracks = new Tracks(r.marks, (x, y) => this.world.land.top(x, y));
     this.healing = new Healing(r, this.fx);
     this.mender = new Mender(
       r,
@@ -226,6 +232,12 @@ export class Game {
     return this.race.entries[this.mine]!;
   }
 
+  /** How fast time goes, 1 being as it does: at a big moment it all but stops, then picks up. */
+  get tempo(): number {
+    const { slow } = this;
+    return slow > 0.38 ? 0.25 : slow > 0 ? 0.5 : 1;
+  }
+
   entry(v: Vehicle): Entry {
     return this.race.entries[this.vehicles.indexOf(v)]!;
   }
@@ -247,7 +259,7 @@ export class Game {
       this.vehicles.push(this.build(m, p.x, p.y, p.a));
     });
     this.drivers = makes.map((m, i) => (i === this.mine ? null : new Rival(i + 1, NATURES[m])));
-    this.held.length = this.about.length = this.tick = 0;
+    this.held.length = this.about.length = this.tick = this.slow = 0;
     this.autopilot = null;
     this.news.length = 0;
     this.view.jump();
@@ -272,6 +284,7 @@ export class Game {
     for (const l of [this.shots, this.jumpers, this.blasts, this.mines.all, this.noises])
       l.length = 0;
     this.fx.clear();
+    this.tracks.clear();
     this.mender.clear();
     this.world.restore();
     this.time = 0;
@@ -309,6 +322,7 @@ export class Game {
   private tick = 0;
 
   step(controls: Controls): void {
+    this.slow = Math.max(0, this.slow - DT / this.tempo);
     this.time += DT;
     const tick = this.tick++;
     if (!this.waiting) this.count();
@@ -338,6 +352,7 @@ export class Game {
       if (!running) v.gas = foot;
       if (thump > 0) this.landed(v, thump);
       this.spray(v);
+      if (tick % 2) this.tracks.step(v);
       this.aim(v, c, (tick + i) % 4 === 0);
       this.lean(v, i, (tick + i) % ROUND === 0);
       if (running) this.along(i);
@@ -828,8 +843,11 @@ export class Game {
       this.felt = Math.max(this.felt, 1);
       const who = by && by !== v ? ` BY ${GARAGE[by.name].dog}` : '';
       this.news.push({ text: `BLOWN UP${who}`, tone: 'bad' });
-    } else if (by && by === this.me)
+      this.slow = 0.85;
+    } else if (by && by === this.me) {
       this.news.push({ text: `${GARAGE[v.name].dog} BLOWN UP`, tone: 'good' });
+      if (this.fx.seen(v.x, v.y)) this.slow = 0.55;
+    }
     v.settle();
     const { x, y } = v;
     for (const s of v.rig.parts)
@@ -1008,8 +1026,12 @@ export class Game {
     fx.blast(x, y, z, r, world.land.top(x, y));
     this.noise('blast', x, y, Math.min(1, r / 22));
     this.mines.shake(x, y, r * 2);
-    if (z - floor < r * 0.8) world.land.dig({ x, y, z: floor + r * 0.42, r });
+    if (z - floor < r * 0.8) {
+      world.land.dig({ x, y, z: floor + r * 0.42, r });
+      this.r.marks.rub(x, y, r);
+    }
     world.scare(x, y, r * 5);
+    this.gust(x, y, r);
     let crumbs = 70;
     let big = 1;
     const seen = fx.seen(x, y);
@@ -1054,6 +1076,13 @@ export class Game {
       const [dx, dy] = [v.x - x, v.y - y];
       const far = Math.hypot(dx, dy) || 1;
       const reach = r * 1.5 + v.spec.hull.long;
+      const c = Math.cos(v.a);
+      const s = Math.sin(v.a);
+      const front = (-dx * c - dy * s) / far;
+      const side = (dx * s - dy * c) / far;
+      // the wave rocks it on its springs from some way off
+      const rock = (Math.max(0, 1 - far / (r * 9)) ** 1.5 * (r / 17)) / Math.sqrt(v.spec.mass);
+      if (rock > 0) v.toss(40 * rock, -front * 4.4 * rock, side * 5.4 * rock);
       // a tank's barrel reaches far out of it, and a mech is tall
       if (far > r + 90 || Math.abs(v.z + v.spec.mid - z) > 80) continue;
       let lost = 0;
@@ -1068,17 +1097,65 @@ export class Game {
       v.strain += v.spec.frail.blast * hard * (r / 17) * Math.min(1, lost / 300);
       const k = Math.max(0, 1 - far / reach) * (r / 17);
       v.knock(x, y, (dx / far) * 170 * k, (dy / far) * 170 * k);
-      const c = Math.cos(v.a);
-      const s = Math.sin(v.a);
-      const front = (-dx * c - dy * s) / v.spec.hull.long;
-      const side = (dx * s - dy * c) / v.spec.hull.wide;
       v.toss(
         (130 * k) / v.spec.mass,
-        (-front * 2.6 * k) / v.spec.mass,
-        (side * 1.8 * k) / v.spec.mass,
+        ((-front * far) / v.spec.hull.long) * ((2.6 * k) / v.spec.mass),
+        ((side * far) / v.spec.hull.wide) * ((1.8 * k) / v.spec.mass),
       );
       if (v === this.me) this.felt = Math.max(this.felt, 0.4 + k * 0.6);
       if (v.done) this.wreck(v, by);
+    }
+  }
+
+  /** The wave of air a blast sends out: trees sway and lose leaves, whatever hangs in the air is
+   * blown along, and the picture itself is knocked. */
+  private gust(x: number, y: number, r: number): void {
+    const { world, fx, view } = this;
+    world.gust(x, y, r, this.time);
+    const far = Math.hypot(fx.eye.x - x, fx.eye.y - y) || 1;
+    const k = Math.max(0, 1 - far / 620) * r * 0.42;
+    view.knock(((fx.eye.x - x) / far) * k, ((fx.eye.y - y) / far) * k);
+    for (const j of this.jumpers) {
+      const [dx, dy] = [j.x - x, j.y - y];
+      const d = Math.hypot(dx, dy) || 1;
+      const push = Math.max(0, 1 - d / (r * 9)) * 150;
+      j.vx += (dx / d) * push;
+      j.vy += (dy / d) * push;
+      j.vz += push * 0.4;
+    }
+    if (!fx.seen(x, y)) return;
+    world.near(x, y, r * 6, (s) => {
+      const { sways } = s.model.kind;
+      if (!sways) return;
+      const [dx, dy] = [s.x - x, s.y - y];
+      const d = Math.hypot(dx, dy) || 1;
+      const near = 1 - d / (r * 6 + s.reach);
+      const v = 40 + 90 * near;
+      this.shed(s, Math.round((3 + 13 * near) / sways), (dx / d) * v, (dy / d) * v);
+    });
+  }
+
+  /** So many leaves come off what grows there. It keeps its own: nobody will count. */
+  private shed(s: Solid, n: number, vx: number, vy: number): void {
+    const { vol, m, model } = s;
+    for (let i = n * 7; i > 0 && n > 0; i--) {
+      const at = Math.floor(this.roll() * vol.cells.length);
+      const stuff = vol.cells[at]!;
+      if (!LEAFY.has(stuff)) continue;
+      n--;
+      const a = (at % vol.sx) + 0.5;
+      const b = (Math.floor(at / vol.sx) % vol.sy) + 0.5;
+      const c = Math.floor(at / vol.sx / vol.sy) + 0.5;
+      this.fx.chip(
+        m[0]! * a + m[4]! * b + m[12]!,
+        m[1]! * a + m[5]! * b + m[13]!,
+        m[10]! * c + m[14]!,
+        stuff,
+        vx,
+        vy,
+        0.6,
+        model.scale,
+      );
     }
   }
 
@@ -1197,6 +1274,11 @@ export class Game {
       const fly = this.fx.seen(x, y) ? this.crumbs(s, 8, v.vx * 0.4, v.vy * 0.4) : undefined;
       if (s.bite(x - nx * r * 0.45, y - ny * r * 0.45, z + 3, r, fly)) this.mender.mend(s, 'floor');
       this.world.scare(x, y, 50);
+      if (s.model.kind.sways && speed > 60) {
+        // the wave begins a little before it, so that it goes over the way it was hit
+        this.world.gust(x + nx * 9, y + ny * 9, Math.min(7, 2 + speed / 50), this.time);
+        if (this.fx.seen(x, y)) this.shed(s, Math.round(speed / 22), -nx * 30, -ny * 30);
+      }
     }
     if (grinds && !bites) return;
     if (speed > 0) {
@@ -1298,6 +1380,7 @@ export class Game {
     if (v.spec.kind !== 'mech' || thump < 130) return;
     // so many tons on two feet: whatever is under them is sorry
     this.world.scare(v.x, v.y, 110);
+    this.world.gust(v.x, v.y, 11, this.time);
     for (const o of this.vehicles) {
       if (o === v || !o.alive || Math.abs(o.z - v.z) > 30) continue;
       const [dx, dy] = [o.x - v.x, o.y - v.y];
@@ -1353,6 +1436,7 @@ export class Game {
       if (step !== before && !v.flying) {
         const [x, y] = at(8, step % 2 ? 14 : -14);
         fx.thump(x, y, v.z, 40);
+        if (v.paved) this.tracks.print(x, y, v.a);
         if (v === this.me) fx.shake += 0.5;
         this.noise('step', x, y, 0.5);
       }
@@ -1364,6 +1448,11 @@ export class Game {
         if (kind === 'mech') fx.jet(x, y, v.z + pz, 0, 0, v.vx, v.vy);
         fx.jet(x, y, v.z + pz, -c, -s, v.vx, v.vy);
       }
+    if (v.boosting && kind !== 'mech' && v.ahead > 240 && n % 2 === 0) {
+      const side = (this.roll() < 0.5 ? -1 : 1) * v.spec.hull.wide;
+      const [x, y] = at(this.roll() * 40 - 34, side);
+      fx.rush(x, y, v.z + 5 + this.roll() * 12, v.vx, v.vy);
+    }
     // hurt badly it smokes, and burns before it goes
     const body = v.rig.part(v.spec.core.part);
     const well = Math.min(1 - v.strain, (body.left / body.model.count - 0.6) / 0.4);
@@ -1379,32 +1468,31 @@ export class Game {
     return this.view.camera(aspect, zoom);
   }
 
-  /** Have the ground built that the picture will need soon. */
-  prepare(cam: Camera): void {
+  /** Have the ground built that the picture will need soon. Gives back what it shows now. */
+  prepare(cam: Camera): Area {
     const { me } = this;
     const lead = me.alive ? 0.3 : 0;
-    this.world.land.want(
-      this.view.soon(this.r.shows(cam)),
-      cam.at[0] + me.vx * lead,
-      cam.at[1] + me.vy * lead,
-    );
+    const area = this.r.shows(cam);
+    this.fx.shown = area;
+    this.world.land.want(this.view.soon(area), cam.at[0] + me.vx * lead, cam.at[1] + me.vy * lead);
+    return area;
   }
 
   draw(cam: Camera): void {
     const { r } = this;
-    this.prepare(cam);
-    const area = r.shows(cam);
+    const area = this.prepare(cam);
     // the crowd goes wild when the driver passes a stand, and more so near a fight
     const cheer = this.me.near ? Math.min(1, 0.35 + this.fx.shake * 0.12) : 0;
     this.world.draw(this.time, area, cheer);
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
-    this.crates.draw(r, cam.at[0], cam.at[1]);
-    this.mines.draw(r, cam.at[0], cam.at[1]);
+    const near = grown(area, 60);
+    this.crates.draw(r, near);
+    this.mines.draw(r, near);
     for (const v of this.vehicles) {
       // one that nothing can hurt yet flickers
       if (v.safe > 0 && (this.time * 9) % 1 < 0.35) continue;
-      if (Math.abs(v.x - cam.at[0]) > 620 || Math.abs(v.y - cam.at[1]) > 520) continue;
-      v.settle().draw(r, v.running);
+      // one of them throws a long shadow
+      if (within(grown(area, 130), v.x, v.y)) v.settle().draw(r, v.running);
     }
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);

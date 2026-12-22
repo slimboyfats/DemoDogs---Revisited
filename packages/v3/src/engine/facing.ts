@@ -55,7 +55,7 @@ export function facing(
 }
 
 /** Which sides light from far away falls on. */
-export function lit(list: ArrayLike<number>, k: number, [x, y, z]: Vec3): number {
+export function lit(list: ArrayLike<number>, k: number, x: number, y: number, z: number): number {
   let bits = 0;
   for (let a = 0; a < 3; a++) {
     const to = list[k + a]! * x + list[k + 4 + a]! * y + list[k + 8 + a]! * z;

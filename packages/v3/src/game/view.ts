@@ -4,7 +4,7 @@ import type { Game } from './game';
 const TILT = (48 * Math.PI) / 180;
 const LENS = (26 * Math.PI) / 180;
 /** How far off the eye is while racing, and while a vehicle is being picked. */
-const FAR = 640;
+const FAR = 760;
 const NEAR = 285;
 
 /** The place the picture is about, and how far off it is looked at from. It never turns. */
@@ -14,6 +14,8 @@ export class View {
   private away = FAR;
   /** Drawn near for a look at one's own vehicle before the race. */
   near = false;
+  /** How far a blow has thrown the picture out of its place, and how fast that goes. */
+  private readonly off = { x: 0, y: 0, vx: 0, vy: 0 };
 
   constructor(private readonly game: Game) {}
 
@@ -21,6 +23,19 @@ export class View {
   jump(): void {
     this.at = null;
     this.away = this.near ? NEAR : FAR;
+    Object.assign(this.off, { x: 0, y: 0, vx: 0, vy: 0 });
+  }
+
+  /** The picture is knocked over a little, as many blocks as this at the most, and swings back. */
+  knock(x: number, y: number): void {
+    const { off } = this;
+    // by how stiffly it is held, that is how far it gets
+    off.vx += x * 34;
+    off.vy += y * 34;
+    const v = Math.hypot(off.vx, off.vy);
+    if (v <= 380) return;
+    off.vx *= 380 / v;
+    off.vy *= 380 / v;
   }
 
   /**
@@ -35,20 +50,28 @@ export class View {
     const k = Math.min(1, dt * 3.4);
     this.at.x += (to.x - this.at.x) * k;
     this.at.y += (to.y - this.at.y) * k;
-    this.away += ((this.near ? NEAR : FAR) - this.away) * Math.min(1, dt * 2.6);
+    // it falls back a little from one that boosts
+    const far = this.near ? NEAR : me.boosting && me.ahead > 200 ? FAR * 1.07 : FAR;
+    this.away += (far - this.away) * Math.min(1, dt * 2.6);
     fx.eye = this.at;
+    const { off } = this;
+    off.vx += (-260 * off.x - 19 * off.vx) * dt;
+    off.vy += (-260 * off.y - 19 * off.vy) * dt;
+    off.x += off.vx * dt;
+    off.y += off.vy * dt;
   }
 
   camera(aspect: number, zoom = 1): Camera {
     const { me, fx, time: t } = this.game;
     const f = this.at ?? me;
+    const { off } = this;
     const s = fx.shake;
     // beside the card that says what it is, or over it on a phone held upright
     const [asideX, asideY] = !this.near ? [0, 0] : aspect > 1 ? [aspect * 30, 0] : [0, -40];
     return {
       at: [
-        f.x + asideX + Math.sin(t * 71) * s * 0.55,
-        f.y + asideY + Math.sin(t * 83 + 1) * s * 0.55,
+        f.x + asideX + off.x + Math.sin(t * 71) * s * 0.55,
+        f.y + asideY + off.y + Math.sin(t * 83 + 1) * s * 0.55,
         Math.sin(t * 97 + 2) * s * 0.3 + (this.near ? me.spec.mid : 0),
       ],
       // a phone held upright stands further back, to see as much of the road to both sides

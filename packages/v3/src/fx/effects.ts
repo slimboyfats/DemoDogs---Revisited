@@ -1,12 +1,14 @@
 import { M } from '../engine/materials';
-import type { Renderer } from '../engine/renderer';
+import type { Area, Renderer } from '../engine/renderer';
 import { Cubes } from './cubes';
 
 /** What floats down rather than falls. */
-const LEAFY = new Set<number>([
+export const LEAFY: ReadonlySet<number> = new Set<number>([
   M.leaf,
   M.leafLight,
   M.leafDark,
+  M.leafPale,
+  M.blossom,
   M.pine,
   M.pineLight,
   M.pineDark,
@@ -26,6 +28,9 @@ interface Glow {
   age: number;
 }
 
+/** How far outside the picture small stuff still counts: it may fly into it. */
+const ROOM = 110;
+
 /**
  * Everything that flies about for show: dust, smoke, sparks, flames, crumbs of what was hit. The
  * rules of the game never look at it.
@@ -38,6 +43,8 @@ export class Effects {
   shake = 0;
   /** Where the driver looks: shaking is felt less from further off. */
   eye = { x: 0, y: 0 };
+  /** The stretch of ground the picture shows, once there is a picture. */
+  shown: Area | null = null;
 
   constructor(floor: (x: number, y: number) => number) {
     this.cubes = new Cubes(3600, floor);
@@ -94,7 +101,9 @@ export class Effects {
 
   /** Whether a place is near enough to the picture for its small stuff to matter. */
   seen(x: number, y: number): boolean {
-    return Math.abs(x - this.eye.x) < 560 && Math.abs(y - this.eye.y) < 420;
+    const { shown: a, eye } = this;
+    if (!a) return Math.abs(x - eye.x) < 560 && Math.abs(y - eye.y) < 420;
+    return x > a.x0 - ROOM && x < a.x1 + ROOM && y > a.y0 - ROOM && y < a.y1 + ROOM;
   }
 
   /** One block of something, knocked loose; `big`: a side of it, if that is more than usual. */
@@ -117,8 +126,23 @@ export class Effects {
     });
   }
 
-  /** Tyre smoke. */
+  /** Tyre smoke: white blocks tumbling out from under the wheel, and the haze they leave. */
   skid(x: number, y: number, z: number, vx: number, vy: number): void {
+    for (let i = 0; i < 2; i++)
+      this.cubes.add({
+        x: x + this.n * 7,
+        y: y + this.n * 7,
+        z: z + 2 + this.p * 4,
+        vx: vx * 0.36 + this.n * 60,
+        vy: vy * 0.36 + this.n * 60,
+        vz: 18 + this.p * 40,
+        size: 2.4 + this.p * 4.2,
+        life: 0.28 + this.p * 0.5,
+        m: M.puff,
+        fall: 12,
+        drag: 2.6,
+        from: 0.5,
+      });
     this.cubes.add({
       x: x + this.n * 8,
       y: y + this.n * 8,
@@ -224,6 +248,22 @@ export class Effects {
       m: M.fire,
       from: 0.8,
       burnt: this.p * 0.4,
+    });
+  }
+
+  /** Air torn along by one that flies past at full boost. */
+  rush(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: vx * 0.55 + this.n * 14,
+      vy: vy * 0.55 + this.n * 14,
+      vz: 4 + this.p * 8,
+      size: 1.4 + this.p * 1.6,
+      life: 0.18 + this.p * 0.2,
+      m: M.puff,
+      drag: 1.4,
     });
   }
 
@@ -352,6 +392,8 @@ export class Effects {
     this.jolt(x, y, 2 + r * 0.32);
     if (!this.seen(x, y)) return;
     const k = r / 17;
+    // what is in the air already is blown out of the way
+    this.cubes.push(x, y, z, r * 6.5, 210 * k);
     this.glow(x, y, z + r * 0.6, r * 4.4, 0.62, 0.55);
     const out = (much: number): [number, number, number] => {
       const a = this.p * Math.PI * 2;
@@ -377,7 +419,27 @@ export class Effects {
         fall: -30,
         drag: 4.5,
         from: 0.6,
-        burnt: far * far * 0.42,
+        // white hot in the middle, red already at its edge
+        burnt: far * (0.3 + this.p * 0.42),
+      });
+    }
+    // black smoke that boils up out of it, in blocks as well
+    for (let i = 0; i < 20 * k; i++) {
+      const a = this.p * Math.PI * 2;
+      const far = r * (0.2 + this.p * 0.6);
+      this.cubes.add({
+        x: x + Math.cos(a) * far,
+        y: y + Math.sin(a) * far,
+        z: z + 8 + this.p * r * 0.8,
+        vx: Math.cos(a) * (30 + this.p * 70),
+        vy: Math.sin(a) * (30 + this.p * 70),
+        vz: 60 + this.p * 90,
+        size: (5 + this.p * 8) * Math.sqrt(k),
+        life: 0.55 + this.p * 0.8,
+        m: this.p > 0.45 ? M.char : M.smoke,
+        fall: -6,
+        drag: 2.4,
+        from: 0.12,
       });
     }
     // what it throws about, burning, down to the road where it goes out
@@ -423,14 +485,34 @@ export class Effects {
         vy: Math.sin(a) * v,
         vz: 30 + this.p * 60,
         size: (15 + this.p * 17) * Math.sqrt(k),
-        life: 0.9 + this.p * 1.1,
+        life: 1.1 + this.p * 1.3,
         m: this.p > 0.35 ? M.smoke : M.puffDark,
         fall: -8,
         drag: 1.5,
         from: 0.25,
-        soft: 0.36,
+        soft: 0.48,
       });
     }
     this.thump(x, y, z, 160 * k);
+    // the wave itself, low over the ground: dust that is swept outwards, thinning as it goes
+    const n = Math.round(34 * Math.sqrt(k));
+    for (let i = 0; i < n; i++) {
+      const a = ((i + this.p) / n) * Math.PI * 2;
+      const v = (300 + this.p * 90) * Math.sqrt(k);
+      this.cubes.add({
+        x: x + Math.cos(a) * r,
+        y: y + Math.sin(a) * r,
+        z: z + 1 + this.p * 3,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: 6 + this.p * 8,
+        size: 9 + this.p * 9,
+        life: 0.42 + this.p * 0.3,
+        m: M.puff,
+        drag: 3.4,
+        from: 0.35,
+        soft: 0.2,
+      });
+    }
   }
 }
