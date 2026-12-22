@@ -50,17 +50,19 @@ void main() {
     }
     // (and a drop within a few px shapes how the ground beside it is lit, to its lip and its foot)
     bool by = mixed || hi - lo > 1.5;
-    float over = 0.0;
+    float under = lo;
     for (int i = 0; i < 4; i++) {
       vec4 n = baked(q + (i == 0 ? vec2(6.0, 0.0) : i == 1 ? vec2(-6.0, 0.0) : i == 2 ? vec2(0.0, 7.0) : vec2(0.0, -7.0)));
       by = by || n.b > 0.5 || abs(n.r * 255.0 - s) > 4.0;
-      over = max(over, n.r * 255.0);
+      under = min(under, n.r * 255.0);
     }
     // (its heights are whole rows, so a slope is looked for between them too: on rolling country
     // the height at the place it says is all but the height there; flat ground needs no looking)
     if (by) {
       float was = shade, off = face ? 1e3 : 0.0;
       if (hi > 0.0) s = marchFrom(q, min(u_march.x, hi + 1.5), max(0.0, lo - 1.5), hi - lo > 1.5 ? 5 : 1);
+      // (past the far lip of a drop the ray goes on down, to ground lower than any beside it)
+      if (rowsUp(q, s) < -0.3) s = marchFrom(q, s, max(0.0, under - 1.5), 5);
       off += abs(rl.r * 255.0 - s);
       for (int i = 0; i < 4; i++) {
         float d = abs(nb[i].r * 255.0 - s) + (nb[i].b > 0.5 ? 1e3 : 0.0);
@@ -68,6 +70,12 @@ void main() {
           off = d;
           was = nb[i].g;
         }
+      }
+      // (a texel just past a lip has some of the lip's light in it: the ground there is as dark as
+      // it is a little further up)
+      for (int i = 1; i < 5; i++) {
+        vec4 n = baked(q - vec2(0.0, float(i)));
+        if (n.b < 0.5 && abs(n.r * 255.0 - s) < 5.0) was = min(was, n.g);
       }
       rl = reliefLook(vec2(q.x, q.y + s), s / u_march.y);
       // (the ground behind a drop, seen past its far lip, lies in a shade only the map knows)
