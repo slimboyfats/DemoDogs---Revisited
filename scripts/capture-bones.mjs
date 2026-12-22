@@ -45,6 +45,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 /** Open the test range with time stopped, the panel hidden and the ground cleared. */
 const range = async (query = '') => {
   await page.goto(`${base}?dev&car=mutt${query}`);
+  await page.waitForFunction(() => window.__dd?.session?.ground, null, { timeout: 180000 });
   await page.waitForTimeout(3000);
   await page.evaluate(() => {
     const dd = window.__dd;
@@ -188,6 +189,7 @@ if (scene('tracks'))
     ['frostbite-quarry', 'prop.radar-tower'],
   ]) {
     await page.goto(`${base}?start=${venue}&car=mutt&seed=7`);
+    await page.waitForFunction(() => window.__dd?.session?.ground, null, { timeout: 180000 });
     await page.waitForTimeout(3500);
     const n = await page.evaluate((id) => {
       const dd = window.__dd;

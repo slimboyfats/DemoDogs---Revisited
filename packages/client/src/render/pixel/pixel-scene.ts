@@ -1147,7 +1147,8 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     };
     const one = 1 / G;
     for (const f of fx.fx)
-      if (!overSmoke(f) && !blocky(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
+      if (!overSmoke(f) && !blocky(f) && this.visible(f.x, f.y, 40, f.z))
+        drawParticle(f, normal, glow, one);
     for (const f of fx.fx)
       if (overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
     fx.cells.draw(cellN, cellG, (x, y, z) => this.visible(x, y, 4, z));

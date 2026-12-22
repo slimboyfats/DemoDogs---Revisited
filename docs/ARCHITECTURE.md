@@ -47,20 +47,20 @@ Every item is a folder found by `import.meta.glob`, so adding a folder registers
 
 ## The client (`packages/client`)
 
-| File                | What                                                                  |
-| ------------------- | --------------------------------------------------------------------- |
-| `render/stack.ts`   | the sprite-stack renderer: camera, depth groups, slices, baked images |
-| `render/strips.ts`  | looks to slice strips, with baked shading; dents and charring         |
-| `render/art.ts`     | the strip bank: props, cars and bots per paint                        |
-| `render/rig.ts`     | the bots' walk: distance-driven gait and two-bone IK                  |
-| `render/ground.ts`  | the ground canvas: grass, road, kerbs, start grid, derby bowl         |
-| `render/scene.ts`   | draws a world: ground, shadows, every stack, particles, words         |
-| `render/effects.ts` | client-only state driven by sim events                                |
-| `render/hud.ts`     | place, laps, score, bars, minimap, standings, centre messages         |
-| `game/session.ts`   | one race: world + effects + camera + fixed-step loop                  |
-| `ui/`               | garage turntable and results                                          |
-| `audio/sound.ts`    | Web Audio synth                                                       |
-| `main.ts`           | screens, menus and the frame loop                                     |
+| File                | What                                                          |
+| ------------------- | ------------------------------------------------------------- |
+| `render/stack.ts`   | the canvas fallback's renderer: camera, depth groups, slices  |
+| `render/strips.ts`  | looks to slice strips, with baked shading; dents and charring |
+| `render/art.ts`     | the strip bank: props, cars and bots per paint                |
+| `render/rig.ts`     | the bots' walk: distance-driven gait and two-bone IK          |
+| `render/ground.ts`  | the ground canvas: grass, road, kerbs, start grid, derby bowl |
+| `render/scene.ts`   | draws a world: ground, shadows, every stack, particles, words |
+| `render/effects.ts` | client-only state driven by sim events                        |
+| `render/hud.ts`     | place, laps, score, bars, minimap, standings, centre messages |
+| `game/session.ts`   | one race: world + effects + camera + fixed-step loop          |
+| `ui/`               | garage turntable and results                                  |
+| `audio/sound.ts`    | Web Audio synth                                               |
+| `main.ts`           | screens, menus and the frame loop                             |
 
 ## Renderers
 
@@ -69,16 +69,32 @@ and words and the HUD go on a flat overlay canvas above either one.
 
 - **Pixel engine (default):** `render/pixel/`. Its core comes from mudders' pixel engine: `gl.ts`, `batch.ts`
   (`QuadBatch`), the quad shaders and `Lights` are copied from `mudders/packages/client/src/render/pixel/`.
-  On top of that, these sprite-stack addons make it a fake-3D engine:
-  - `stack-atlas.ts` packs every slice strip into one texture. A redrawn strip (a dent, charring) is uploaded again
-    in place.
-  - `stack-batch.ts` and `stack-shaders.ts` draw every slice as one instanced quad in a single draw call. Each
-    corner gets its true depth along the view direction (`y·cos(pitch) + z·sin(pitch)`), so the depth buffer
-    replaces sorting. Slices are lit by the frame's point lights in dithered bands, and fade with screen-door
-    dither.
-  - `ground-layer.ts` draws the ground canvas as a texture and uploads only the box painted that frame.
-  - `pixel-scene.ts` puts it together: ground, shadows (`QuadBatch` discs), stacks, then particles with
-    mudders' stipple and solid pixel-blob shapes.
+  On top of that is the voxel engine (V2): every thing in the world is a solid block of real pixels, not a pile
+  of flat pictures.
+  - `stack-atlas.ts` packs every strip (a thing's slices, side by side) into one texture. Beside the colour,
+    a clear texel's alpha says how far the nearest solid one is (`Strip.air`), so a ray can jump over empty
+    room. A redrawn strip (a dent, charring) is uploaded again in place.
+  - `voxel-batch.ts` keeps one instance for each thing, or for each run of slices that lie the same way (a car
+    leaning into a bend is a few runs), in a data texture. `voxel-shaders.ts` draws the three faces of its box
+    that look at the camera, and for each pixel of them walks a ray through the slices to the first solid cell
+    (`WALK_GLSL`).
+  - A frame is drawn in two goes. `see` finds which cell of which thing each pixel sees, sorted by depth
+    against the ground, and writes nothing but that (`VIS_FS`, two integers a pixel). `shade` then lights each
+    pixel of the screen once (`LIT_FS`, with the lighting in `stack-shaders.ts`), however many things lie over
+    each other there. The same walk along the sun's rays draws the sun's shadow map (`SUNCAST_FS`), straight
+    down it draws the map of what stands in the way of lamps (`MASS_FS`), and upside down the reflections in
+    wet ground (`MIRROR_FS`).
+  - `ground-layer.ts` paints the ground in the shader (`ground-paint-glsl.ts`): the kerbs, the grass and the
+    flowers stand up off it, found by walking the eye's ray down past them. Marks (skids, scorches) are a
+    canvas laid over it, of which only the box painted that frame is uploaded.
+  - `march-map.ts` finds the raised ground under each cell of the picture once a frame, for every view.
+  - `gas-gpu.ts` draws fire and smoke cells, and `gas-bulk.ts` first adds them up into a small picture of how
+    much stands where, from which they are lit as one body and throw their shade on the ground.
+  - Light is kept in a range beyond white until `post.ts` puts the frame on the screen. Lit surfaces stop at
+    white (`held`, `topped`); only what burns or glows goes past it, and only that blooms.
+  - `showroom.ts` is the car on the menus' stand: the same walk in a small engine of its own.
+  - `pixel-scene.ts` puts it together: ground, shadows, reflections, `see`, `shade`, fog, smoke, particles,
+    lens.
 - **Canvas (fallback):** `render/scene.ts` and `render/stack.ts`. This is 2D canvas drawing with a per-frame sort
   and baked static props. It is used when WebGL2 is missing or with `?renderer=canvas`.
 

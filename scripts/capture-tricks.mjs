@@ -45,6 +45,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 /** Open the test range with time stopped and the panel hidden. */
 const range = async (query = '') => {
   await page.goto(`${base}?dev&car=mutt${query}`);
+  await page.waitForFunction(() => window.__dd?.session?.ground, null, { timeout: 180000 });
   await page.waitForTimeout(3000);
   await page.evaluate(() => {
     const dd = window.__dd;
