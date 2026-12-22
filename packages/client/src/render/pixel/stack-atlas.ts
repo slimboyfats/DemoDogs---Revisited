@@ -1,7 +1,6 @@
 import type { Strip } from '../stack';
 import { AuxBake } from './aux';
 import { texture } from './gl';
-import { shellPixels } from './shell';
 
 /** A strip's lighting bytes (see aux.ts), and whether the strip has changed since they were baked. */
 interface Baked {
@@ -90,11 +89,6 @@ export class StackAtlas {
   private readonly spare: AtlasSlot[] = [];
   /** How many times the atlas filled up and was started again. */
   flushes = 0;
-  /**
-   * The same atlas with the interior of every solid left out (shell stacks), kept only while the
-   * overdraw meter asks for it: it costs a pixel read and a pass over every strip uploaded.
-   */
-  shellTex: WebGLTexture | null = null;
   /**
    * Beside the colours, two bytes a texel for the lighting: which way the texel faces, whether
    * sky is over it, whether it is a lamp (aux.ts). Kept only while the lighting is on. A strip as
@@ -230,30 +224,6 @@ export class StackAtlas {
     this.slots.clear();
     this.spare.length = 0;
     this.shelf.x = this.shelf.y = this.shelf.row = 0;
-  }
-
-  /** Keep the shelled copy too (or stop). Everything is uploaded afresh from the next frame. */
-  setShell(on: boolean): void {
-    const gl = this.gl;
-    if (on === !!this.shellTex) return;
-    if (on) {
-      this.shellTex = texture(gl);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA8,
-        this.size,
-        this.size,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        null,
-      );
-    } else {
-      gl.deleteTexture(this.shellTex);
-      this.shellTex = null;
-    }
-    this.reset();
   }
 
   /** Keep the lighting bytes too (or stop). Everything is uploaded afresh from the next frame. */
@@ -434,8 +404,6 @@ export class StackAtlas {
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     const w = s.img.width;
     const h = s.img.height;
-    // (the shelled copy is worked out from the whole strip)
-    if (this.shellTex) part = null;
     // a strip that keeps its pixels is uploaded from them: no canvas read-back, just a copy
     if (s.px)
       this.send(
@@ -451,28 +419,10 @@ export class StackAtlas {
       );
     else gl.texSubImage2D(gl.TEXTURE_2D, 0, a.x, a.y, gl.RGBA, gl.UNSIGNED_BYTE, s.img);
     if (this.auxTex) this.light(s, a, part);
-    if (this.shellTex) {
-      const px = s.px ?? s.img.getContext('2d')?.getImageData(0, 0, w, h).data;
-      if (!px) return;
-      const shell = shellPixels(px, w, s);
-      gl.bindTexture(gl.TEXTURE_2D, this.shellTex);
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        a.x,
-        a.y,
-        w,
-        h,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        new Uint8Array(shell.buffer, shell.byteOffset, shell.byteLength),
-      );
-    }
   }
 
   dispose(): void {
     this.gl.deleteTexture(this.tex);
-    if (this.shellTex) this.gl.deleteTexture(this.shellTex);
     if (this.auxTex) this.gl.deleteTexture(this.auxTex);
   }
 }

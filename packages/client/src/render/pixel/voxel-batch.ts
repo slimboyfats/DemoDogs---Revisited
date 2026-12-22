@@ -11,6 +11,7 @@ import { bindTurn, TURN, turned } from '../turn';
 import { FAR_DARK, FAR_SHADE } from '../relief-map';
 import { nearestFirstOrder } from './order';
 import {
+  COUNT_FS,
   ACROSS,
   LIT_FS,
   MASS_FS,
@@ -120,6 +121,7 @@ const VIS_NAMES = [
   'u_sun',
   'u_glow',
 ] as const;
+const COUNT_NAMES = [...VIS_NAMES, 'u_count'] as const;
 const LIT_NAMES = [
   'u_vis',
   'u_mir',
@@ -782,6 +784,15 @@ export class VoxelBatch {
     this.eye(u, prog, false, sky);
     this.boxes();
     gl.disable(gl.DEPTH_TEST);
+  }
+
+  /** What `see` did, counted into the target that is bound (additive), `step` for each one. */
+  tally(step: number, sky: VoxelSky): void {
+    if (this.n === 0) return;
+    const { prog, u } = this.prog(VIS_VS, COUNT_FS, COUNT_NAMES);
+    this.eye(u, prog, false, sky);
+    this.gl.uniform1f(u.u_count, step);
+    this.boxes();
   }
 
   /**

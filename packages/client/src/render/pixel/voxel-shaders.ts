@@ -86,6 +86,9 @@ bool walk(vec3 p, vec3 d, inout int axis, out ivec3 c, out float t) {
   ivec3 L = ivec3(lo);
   ivec3 H = ivec3(hi);
   for (int i = 0; i < ${STEPS}; i++) {
+#ifdef COUNT
+    g_steps += 1.0;
+#endif
     float a = texelFetch(u_atlas, texelOf(c), 0).a;
     if (a >= 0.5) return true;
     float free = floor(a * 255.0 + 0.5);
@@ -236,6 +239,20 @@ void main() {
   if (!walk(v_loc, d, axis, c, t)) discard;
   gl_FragDepth = clamp(dot(v_dl.xyz, v_loc + d * t) + v_dl.w, 0.0, 1.0);
   o = uvec2(uint(v_id + 1), uint(c.x) | (uint(c.y) << 10) | (uint(c.z) << 20) | (uint(axis) << 30));
+}`;
+
+/** For the overdraw meter (overdraw.ts): the same walk, its rays, steps and hits added up. */
+export const COUNT_FS = `${FS_HEAD}${VARYINGS('in')}
+#define COUNT
+uniform float u_count;
+float g_steps = 0.0;
+out vec4 o;${WALK_GLSL}${RAY_GLSL}
+void main() {
+  int axis = v_face;
+  ivec3 c;
+  float t;
+  bool hit = walk(v_loc, rayIn(), axis, c, t);
+  o = vec4(1.0, g_steps, hit ? 1.0 : 0.0, 0.0) * u_count;
 }`;
 
 /** The reflections in wet ground, in their own light: laid over the ground by `WET_FS`. */
@@ -441,7 +458,11 @@ void main() {
         return;
       }
   }
-  if (v.r == 0u) discard;
+  if (v.r == 0u) {
+    // (the return as well: discard alone lets some drivers run on to the end)
+    discard;
+    return;
+  }
   int id = int(v.r) - 1;
   vec4 i0 = inst(id, 0), i1 = inst(id, 1), i2 = inst(id, 2), i3 = inst(id, 3);
   vec4 i4 = inst(id, 4), i5 = inst(id, 5), i6 = inst(id, 6);

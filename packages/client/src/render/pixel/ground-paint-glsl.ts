@@ -847,11 +847,13 @@ void poolOver(inout vec3 c, vec2 wp, ivec2 gc) {
 uniform vec2 u_up;   // how far towards the eye the ground lies under a thing, per px of its height
 // 1 where the side of something is seen, not its top
 float g_side = 0.0;
+uniform float u_rich;   // 0 on a phone that is falling behind: kerbs lie flat, grass is mown plain
 #if defined(BRIGHT) && defined(ROAD)
 const float KERB = 2.6;
 // A kerb is a row of blocks: the eye's ray through ground point wp is walked down past them, and
 // wp moved to where it meets one.
 void kerbs(inout vec2 wp) {
+  if (u_rich < 0.5) return;
   uint near = texelFetch(u_pn, ivec2(wp / ${f(NEAR_Q)}), 0).r;
   if (near == 65535u) return;
   vec4 S = sampleOf(int(near), 0);
@@ -922,6 +924,7 @@ vec3 turf(vec3 c, vec2 wp, float time) {
       return pet * (1.0 - 0.14 * smoothstep(-0.5, 1.0, dot(d, vec2(0.6, 0.7))));
     }
   }
+  if (u_rich < 0.5) return c * mix(0.98, 0.94, wild);
   int steps = wild > 0.0 ? 7 : 3;
   for (int i = 0; i < steps; i++) {
     float k = 1.0 - (float(i) + 0.5) / float(steps);

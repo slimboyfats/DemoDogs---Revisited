@@ -820,6 +820,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       sky.traced,
       this.showTraced,
       walked,
+      warm || fx.quality > 0.5,
     );
     gl.disable(gl.DEPTH_TEST);
 
@@ -1233,11 +1234,10 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
 
   // ---- the overdraw meter (?dev OVERDRAW, ?overdraw with the perf recorder, __dd.overdraw())
 
-  /** Turn the meter on (it keeps a shelled copy of the atlas while on) or off. */
+  /** Turn the meter on or off. */
   setMeter(on: boolean): void {
     if (on === this.metering) return;
     this.metering = on;
-    this.atlas.setShell(on);
     if (!on) {
       this.heat = null;
       this.last = null;
@@ -1268,9 +1268,9 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     return this.last;
   }
 
-  // CountSource: the frame's slices and particles drawn again with counting shaders
-  slices(cover: boolean, shell: boolean, front: boolean, step: number): void {
-    void [cover, shell, front, step];
+  // CountSource: the frame's blocks and particles drawn again with counting shaders
+  blocks(step: number): void {
+    this.stacks.tally(step, this.stackSky);
   }
   particles(step: number): void {
     if (!this.frameW || !this.fx) return;
@@ -1283,7 +1283,6 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     this.glow.flush(q, o, this.scale / this.fxGrid, step);
   }
 
-  /** Slices drawn last frame (for the perf readout and tests). */
   /** The sprite atlas: how full it is, and how often it filled up and was started again. */
   get atlasState(): { fill: number; flushes: number } {
     return { fill: this.atlas.fill, flushes: this.atlas.flushes };
@@ -1294,6 +1293,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     return this.atlas.baking;
   }
 
+  /** Blocks drawn last frame (for the perf readout and tests). */
   get instances(): number {
     return this.stacks.count;
   }

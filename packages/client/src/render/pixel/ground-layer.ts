@@ -192,6 +192,7 @@ export class GroundLayer {
       'u_shk',
       'u_grain',
       'u_wind',
+      'u_rich',
       'u_sh',
       'u_shbox',
       'u_shear',
@@ -259,6 +260,8 @@ export class GroundLayer {
     show = false,
     /** The frame's raised ground has been walked down to (march-map.ts). */
     walked = false,
+    /** False on a phone that is falling behind: no standing grass or kerbs. */
+    rich = true,
   ): void {
     const gl = this.gl;
     const u = this.u;
@@ -271,6 +274,7 @@ export class GroundLayer {
     gl.uniform1f(u.u_fine, v.scale);
     gl.uniform1f(u.u_grain, fineGrid(v.scale));
     gl.uniform1f(u.u_wind, this.waterTime);
+    gl.uniform1f(u.u_rich, rich ? 1 : 0);
     gl.uniform1i(u.u_lcount, lights.count);
     gl.uniform4fv(u.u_lpos, lights.pos);
     gl.uniform3fv(u.u_lcol, lights.col);

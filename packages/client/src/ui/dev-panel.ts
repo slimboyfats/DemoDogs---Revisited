@@ -192,7 +192,7 @@ export class DevPanel {
     btn('REC', 'Record performance; press again to stop and save the log', () => hooks.record());
     const od = btn(
       'OVERDRAW',
-      'Fragments per pixel: heat maps of written, solid, covered and particle fragments, then the numbers alone',
+      'Work per pixel: heat maps of steps, walks, hits and particles, then the numbers alone',
       () => (od.textContent = hooks.heat()),
     );
     const sk = btn(
