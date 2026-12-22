@@ -4,7 +4,8 @@ import { MAKES, type Make } from './game/garage';
 import { Rival } from './game/rival';
 import type { Controls } from './game/vehicle';
 import { BUTTONS, Hands, type Button } from './input/hands';
-import { SpeedTest, Steady } from './speed';
+import { Pace, type Speed } from './pace';
+import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
 import { wav } from './sound/tape';
@@ -14,6 +15,8 @@ import { Hud } from './ui/hud';
 import { keep, kept } from './ui/keep';
 import { Picker } from './ui/picker';
 import { Pool } from './work/pool';
+import { ALL, fill } from './work/shelf';
+import { Scene } from './world/scene';
 import Builder from './work/builder?worker&inline';
 
 const loading = $('#loading');
@@ -31,11 +34,14 @@ canvas.addEventListener('webglcontextlost', () =>
   sorry('The phone ran out of room for the picture'),
 );
 const query = new URLSearchParams(location.search);
-const r = new Renderer(canvas, { samples: Number(query.get('msaa') ?? 4) });
-let scale = Number(query.get('scale') ?? 1);
+const r = new Renderer(canvas, { smooth: query.get('msaa') !== '0' });
+/** Points of the picture to one of the page's when it is as sharp as it gets. */
+const finest = Math.min(devicePixelRatio || 1, 2.5);
+/** How much of that is made use of. */
+let scale = Number(query.get('scale') ?? Math.min(1, 2 / finest));
 
 function fit(): { w: number; h: number } {
-  const k = Math.min(devicePixelRatio || 1, 2) * scale;
+  const k = finest * scale;
   canvas.width = Math.round(innerWidth * k);
   canvas.height = Math.round(innerHeight * k);
   return { w: canvas.width, h: canvas.height };
@@ -74,7 +80,15 @@ async function play(): Promise<void> {
   const asked = query.get('ride') ?? set.make;
   const ride = MAKES.find((m) => m === asked) ?? 'bruiser';
   const laps = Number(query.get('laps') ?? set.laps);
-  const game = new Game(r, builders(), ride);
+  const pool = builders();
+  const told = (done: number): void => loading.style.setProperty('--done', done.toFixed(3));
+  // the builders sculpt everything there is while the world is laid out here
+  let made = 0;
+  const all = fill(pool, ALL, () => told((++made / ALL.length) * 0.8));
+  await shown();
+  const world = new Scene(r, pool);
+  await all;
+  const game = new Game(r, pool, ride, undefined, world);
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
     game.view.camera(canvas.width / canvas.height, zoom);
@@ -123,9 +137,11 @@ async function play(): Promise<void> {
     loading.remove();
     return;
   }
-  while (game.world.land.ready < 1 || !loading.style.getPropertyValue('--done')) {
+  for (;;) {
     game.prepare(view());
-    loading.style.setProperty('--done', String(game.world.land.ready));
+    const ready = game.world.land.ready(r.shows(view()));
+    told(0.8 + ready * 0.2);
+    if (ready === 1) break;
     await shown();
   }
   loading.remove();
@@ -182,6 +198,11 @@ async function play(): Promise<void> {
 
   // ---- the settings
 
+  // until the driver sets the sharpness by hand it looks after itself
+  const asSet = query.has('scale') ? scale : set.sharp / 100;
+  scale = asSet || set.fine / 100 || scale;
+  fit();
+  const pace = new Pace(scale, 'auto', asSet > 0);
   const slide = (id: string, first: number, put: (v: number) => void): HTMLInputElement => {
     const s = $<HTMLInputElement>(id);
     s.value = String(first);
@@ -192,11 +213,24 @@ async function play(): Promise<void> {
     });
     return s;
   };
+  const sharpen = (to: number): { w: number; h: number } => {
+    pace.scale = scale = to;
+    sharp.value = String(Math.round(to * 100));
+    return fit();
+  };
   const sharp = slide('#sharp', scale * 100, (v) => {
-    scale = v / 100;
-    steady = null;
-    fit();
+    set.sharp = v;
+    pace.fixed = true;
+    sharpen(v / 100);
   });
+  const speeds: readonly Speed[] = [60, 'auto', 120];
+  const hurry = (v: number): void => {
+    set.pace = v;
+    pace.goal = speeds[v] ?? 'auto';
+    $('#pace + b').textContent = String(pace.goal).toUpperCase();
+  };
+  slide('#pace', set.pace, hurry);
+  hurry(set.pace);
   slide('#zoom', zoom * 100, (v) => (zoom = (set.zoom = v) / 100));
   slide('#loud', set.loud, (v) => {
     set.loud = v;
@@ -227,57 +261,48 @@ async function play(): Promise<void> {
     again();
     test.start();
   });
-  const test = new SpeedTest(
-    $('#speed'),
-    r.chip,
-    (s) => {
-      scale = s;
-      sharp.value = String(s * 100);
-      return fit();
-    },
-    (on) => {
-      game.autopilot = on ? auto() : null;
-      if (!on) steady = new Steady(scale);
-    },
-  );
+  const test = new SpeedTest($('#speed'), r.chip, sharpen, (on) => {
+    game.autopilot = on ? auto() : null;
+    pace.free = on;
+    // what it came to is what it goes on from
+    if (!on) hurry(set.pace);
+    if (!on && set.sharp) sharpen(set.sharp / 100);
+  });
   $('#speed').addEventListener('click', () => {
     if (!test.running) $('#speed').hidden = true;
   });
-  // until the driver sets the sharpness by hand it looks after itself
-  let steady: Steady | null = query.has('scale') ? null : new Steady(scale);
-  Object.assign(window, { v3: { r, game } });
+  Object.assign(window, { v3: { r, game, pace } });
 
   // ---- frame after frame
 
   const rate = shows<number>((n) => {
     $('#rate').textContent = `${n} a second`;
   });
-  let last = 0;
   let owed = 0;
   /** Seconds since the driver came home. */
   let home = 0;
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
-    const paused = !settings.hidden;
-    const took = last ? (t - last) / 1000 : DT;
-    const change = last && !paused && !test.running ? steady?.frame(t - last) : null;
-    if (change) {
-      scale = change;
-      sharp.value = String(scale * 100);
-      fit();
-    }
-    // a page that was away does not catch up
-    owed = Math.min(owed + took, DT * 7);
-    last = t;
-    // to the nearest step, so that a screen that keeps time shows as many each frame
-    const n = Math.max(0, Math.round(owed / DT));
-    owed -= n * DT;
-    test.frame(t);
-    if (paused) {
+    const ms = pace.due(t);
+    if (!ms) return;
+    if (!settings.hidden) {
       sound?.quiet();
       rate(test.fps);
       return;
     }
+    test.frame(t);
+    if (!test.running && !game.waiting && pace.frame(ms)) {
+      sharpen(pace.scale);
+      set.fine = Math.round(pace.scale * 100);
+      keep(set);
+    }
+    // a page that was away does not catch up
+    owed = Math.min(owed + ms / 1000 / DT, 7);
+    // as many steps each frame on a screen that keeps time: one that comes a little early or late
+    // is made good when that has come to a whole step
+    const usual = Math.round(1 / DT / pace.rate);
+    const n = Math.abs(owed - usual) < 0.9 ? usual : Math.max(0, Math.round(owed));
+    owed -= n;
     const c = hands.read();
     for (let i = 0; i < n; i++) game.step(c);
     game.draw(view());
@@ -295,7 +320,7 @@ async function play(): Promise<void> {
     sound?.engines(game, game.me);
     hud.say(game.news);
     hud.draw();
-    home = game.mark.time === null ? 0 : home + took;
+    home = game.mark.time === null ? 0 : home + ms / 1000;
     if (home <= 2.6) return;
     $('#hud').hidden = true;
     $('#gear').hidden = true;

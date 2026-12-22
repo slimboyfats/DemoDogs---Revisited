@@ -1,7 +1,7 @@
-import { apply, chain, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
+import { apply, hung, identity, type Mat4, type Vec3 } from '../engine/math';
 import type { Pose } from '../models/place';
 import { stride } from '../models/stride';
-import { turn } from '../world/course';
+import { turn, type Place } from '../world/course';
 import { Rig, type RigPart, type Stock } from './rig';
 import type { Make } from './garage';
 import type { GunSpec, Spec } from './specs';
@@ -40,13 +40,10 @@ const JUMP = { takes: 0.34, up: 190, on: 55 } as const;
 /** How far a mech gets with a step of each foot. */
 const STRIDE = 96;
 
-/** What the ground is like under a vehicle. */
-export interface Footing {
-  height(x: number, y: number): number;
-  /** Whether a place is on the road. */
-  road(x: number, y: number): boolean;
-}
+/** How high the ground is at a place. */
+export type Floor = (x: number, y: number) => number;
 
+const WORLD = identity();
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
 /**
@@ -69,11 +66,17 @@ export class Vehicle {
   flying = false;
   /** How far it has run, in blocks. */
   ran = 0;
+  /** Where along the lap it is and how far beside the road's middle, if it is anywhere near. */
+  readonly spot: Place = { s: 0, d: 0 };
+  near = false;
+  /** Whether it is on the road. */
+  paved = true;
   /** Forward and to its left, blocks a second. */
   ahead = 0;
   aside = 0;
-  /** Where its gun points, from its nose. */
+  /** Where its gun points, from its nose, and what it is after. */
   aim = 0;
+  prey: Vehicle | null = null;
   /** How far down the gun looks. */
   dip = 0.05;
   boost = 1;
@@ -100,7 +103,9 @@ export class Vehicle {
   age = 0;
   safe = 0;
   private steer = 0;
-  /** How high the ground is under each foot, less its grain, and how hard it has been jarred lately. */
+  /** How high the ground is under each foot, the same less its grain, and how hard it has been
+   * jarred lately. */
+  private readonly stand = new Float64Array(4);
   private readonly under: number[] = [];
   private jar = 0;
   /** How high each foot stands, as the picture shows it. */
@@ -162,11 +167,13 @@ export class Vehicle {
 
   /** How many of its wheels are gone. */
   get lame(): number {
-    return this.spec.feet.filter((f) => f.part && !this.has(f.part)).length;
+    let n = 0;
+    for (const f of this.spec.feet) if (f.part && !this.has(f.part)) n++;
+    return n;
   }
 
   /** One step of driving. Gives back how hard it came down, if it did. */
-  step(dt: number, c: Controls, on: Footing): number {
+  step(dt: number, c: Controls, floor: Floor): number {
     const { spec } = this;
     this.tick++;
     this.age += dt;
@@ -179,8 +186,7 @@ export class Vehicle {
     const fy = Math.sin(this.a);
     let u = this.vx * fx + this.vy * fy;
     let w = -this.vx * fy + this.vy * fx;
-    const road = on.road(this.x, this.y);
-    const { lame } = this;
+    const { lame, paved: road } = this;
     this.braking = c.brake;
     this.gas = c.brake ? 0 : c.gas;
 
@@ -242,7 +248,7 @@ export class Vehicle {
     this.vx = fx * u - fy * w;
     this.vy = fy * u + fx * w;
 
-    const thump = this.ride(dt, gx, gy, push, on);
+    const thump = this.ride(dt, gx, gy, push, floor);
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.ran += u * dt;
@@ -263,14 +269,18 @@ export class Vehicle {
   }
 
   /** The springs: how high it stands and how it lies on the ground under its feet. */
-  private ride(dt: number, gx: number, gy: number, push: number, on: Footing): number {
-    const { spec } = this;
+  private ride(dt: number, gx: number, gy: number, push: number, floor: Floor): number {
+    const { spec, stand: h } = this;
     const { feet } = spec;
-    const h = feet.map((f) => {
-      const floor = on.height(this.x + gx * f.x - gy * f.y, this.y + gy * f.x + gx * f.y);
-      return f.part && !this.has(f.part) ? floor - 5 : floor;
-    });
-    const [fr, fl, rr, rl] = h as [number, number, number, number];
+    for (let i = 0; i < 4; i++) {
+      const f = feet[i]!;
+      h[i] = floor(this.x + gx * f.x - gy * f.y, this.y + gy * f.x + gx * f.y);
+      if (f.part && !this.has(f.part)) h[i]! -= 5;
+    }
+    const fr = h[0]!;
+    const fl = h[1]!;
+    const rr = h[2]!;
+    const rl = h[3]!;
     const mean = (fr + fl + rr + rl) / 4;
     const long = feet[0]!.x - feet[2]!.x;
     const wide = feet[1]!.y - feet[0]!.y;
@@ -307,12 +317,14 @@ export class Vehicle {
     if (this.flying) this.pitching += 0.7 * dt;
     this.pitch = clamp(this.pitch + this.pitching * dt, -0.7, 0.7);
     this.roll = clamp(this.roll + this.rolling * dt, -0.6, 0.6);
-    feet.forEach((f, i) => {
-      if (!f.part || spec.kind !== 'car') return;
+    if (spec.kind !== 'car') return thump;
+    for (let i = 0; i < 4; i++) {
+      const { part } = feet[i]!;
+      if (!part) continue;
       const want = clamp(h[i]! - this.z, -5, 5);
-      const now = this.lifts[f.part] ?? 0;
-      this.lifts[f.part] = now + (want - now) * Math.min(1, dt * 40);
-    });
+      const now = this.lifts[part] ?? 0;
+      this.lifts[part] = now + (want - now) * Math.min(1, dt * 40);
+    }
     return thump;
   }
 
@@ -320,15 +332,16 @@ export class Vehicle {
    * The far wall of a hole, or a stone: the wheel that runs up against it throws its corner of the
    * vehicle up and takes some of its speed. Gives back how hard that was, when it was hard.
    */
-  private jars(dt: number, h: readonly number[]): number {
+  private jars(dt: number, h: ArrayLike<number>): number {
     const { feet, mass } = this.spec;
     const before = this.jar;
     this.jar *= Math.exp(-9 * dt);
-    feet.forEach((f, i) => {
+    for (let i = 0; i < 4; i++) {
+      const f = feet[i]!;
       const was = this.under[i] ?? h[i]!;
       const now = (this.under[i] = was + (h[i]! - was) * Math.min(1, dt * 70));
       const rise = now - was - 0.3;
-      if (rise <= 0 || this.flying) return;
+      if (rise <= 0 || this.flying) continue;
       const kick = Math.min(rise, 2) / Math.sqrt(mass);
       this.jar += kick;
       this.vz += kick * 9;
@@ -337,7 +350,7 @@ export class Vehicle {
       const keep = 1 - kick * 0.008;
       this.vx *= keep;
       this.vy *= keep;
-    });
+    }
     return before < 3 && this.jar >= 3 ? 90 : 0;
   }
 
@@ -359,10 +372,6 @@ export class Vehicle {
     this.rolling += roll;
   }
 
-  get place(): Mat4 {
-    return chain(translation(this.x, this.y, this.z), rotation(2, this.a));
-  }
-
   /** Its parts where they are at this step. */
   settle(): Rig {
     if (this.placed === this.tick) return this.rig;
@@ -371,17 +380,23 @@ export class Vehicle {
     return this.rig;
   }
 
+  private readonly stood: Mat4 = identity();
+
   private stands(): Mat4 {
     const { kind } = this.spec;
-    if (kind === 'car') return this.place;
-    // these lean as a whole, on their feet
+    // these lean as a whole, on their feet; a car's body does on its wheels
+    const k = kind === 'car' ? 0 : kind === 'mech' ? 0.5 : 1;
     const bob =
       kind === 'mech' ? Math.abs(Math.sin((this.ran / STRIDE) * Math.PI * 2)) * 3.5 - 4 : 0;
-    return chain(
-      this.place,
-      translation(0, 0, bob),
-      rotation(1, this.pitch * (kind === 'mech' ? 0.5 : 1)),
-      rotation(0, this.roll * (kind === 'mech' ? 0.5 : 1)),
+    return hung(
+      WORLD,
+      this.x,
+      this.y,
+      this.z + bob,
+      this.roll * k,
+      this.pitch * k,
+      this.a,
+      this.stood,
     );
   }
 

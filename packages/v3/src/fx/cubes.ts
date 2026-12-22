@@ -1,8 +1,6 @@
-import { linear, M, materialOf } from '../engine/materials';
-import { meshVolume } from '../engine/mesher';
-import type { Mat4, Vec3 } from '../engine/math';
-import type { Handle, Renderer } from '../engine/renderer';
-import { Volume } from '../engine/volume';
+import { M } from '../engine/materials';
+import type { Renderer } from '../engine/renderer';
+import { Swarm } from '../engine/swarm';
 
 /** Everything loose is a cube: dust, tyre smoke, sparks, bits knocked off. */
 export interface Loose {
@@ -67,23 +65,16 @@ const enum F {
 }
 
 export class Cubes {
-  private readonly cube: Handle;
   private readonly all: Float32Array;
   private n = 0;
   private dice = 1;
-  private readonly mat: Mat4 = new Float32Array(16);
 
   constructor(
-    r: Renderer,
     private readonly most = 3000,
     /** How high the ground is at a place. */
     private readonly floor: (x: number, y: number) => number = () => 0,
   ) {
-    const v = new Volume(1, 1, 1);
-    v.set(0, 0, 0, M.white);
-    this.cube = r.upload(meshVolume(v));
     this.all = new Float32Array(most * FIELDS);
-    this.mat[15] = 1;
   }
 
   get count(): number {
@@ -104,43 +95,27 @@ export class Cubes {
   add(c: Loose): void {
     // when it is full the oldest make room
     const i = this.n < this.most ? this.n++ : Math.floor(this.roll() * this.most) % this.most;
-    this.all.set(
-      [
-        c.x,
-        c.y,
-        c.z,
-        c.vx,
-        c.vy,
-        c.vz,
-        c.size,
-        0,
-        c.life,
-        c.m,
-        c.fall ?? 0,
-        c.drag ?? 0,
-        c.from ?? 1,
-        c.glow ?? 0,
-        this.roll() * 6.3,
-        (this.roll() - 0.5) * (c.soft ? 2 : 8),
-        c.soft ?? 0,
-        c.burnt ?? -1,
-      ],
-      i * FIELDS,
-    );
-  }
-
-  private readonly paints = new Map<number, Vec3>();
-
-  private paint(m: number): Vec3 {
-    let c = this.paints.get(m);
-    if (!c) {
-      const { color, glow = 0 } = materialOf(m);
-      const [x, y, z] = linear(color);
-      // fire gives light of its own
-      const k = 1 + glow * 2;
-      this.paints.set(m, (c = [x * k, y * k, z * k]));
-    }
-    return c;
+    const { all } = this;
+    const o = i * FIELDS;
+    const soft = c.soft ?? 0;
+    all[o + F.X] = c.x;
+    all[o + F.Y] = c.y;
+    all[o + F.Z] = c.z;
+    all[o + F.VX] = c.vx;
+    all[o + F.VY] = c.vy;
+    all[o + F.VZ] = c.vz;
+    all[o + F.SIZE] = c.size;
+    all[o + F.AGE] = 0;
+    all[o + F.LIFE] = c.life;
+    all[o + F.M] = c.m;
+    all[o + F.FALL] = c.fall ?? 0;
+    all[o + F.DRAG] = c.drag ?? 0;
+    all[o + F.FROM] = c.from ?? 1;
+    all[o + F.GLOW] = c.glow ?? 0;
+    all[o + F.TURN] = this.roll() * 6.3;
+    all[o + F.SPIN] = (this.roll() - 0.5) * (soft ? 2 : 8);
+    all[o + F.SOFT] = soft;
+    all[o + F.BURNT] = c.burnt ?? -1;
   }
 
   step(dt: number): void {
@@ -154,7 +129,7 @@ export class Cubes {
         i--;
         continue;
       }
-      const keep = Math.exp(-all[o + F.DRAG]! * dt);
+      const keep = 1 / (1 + all[o + F.DRAG]! * dt);
       all[o + F.VX]! *= keep;
       all[o + F.VY]! *= keep;
       all[o + F.VZ] = all[o + F.VZ]! * keep - all[o + F.FALL]! * dt;
@@ -179,49 +154,30 @@ export class Cubes {
   }
 
   draw(r: Renderer): void {
-    const { all, mat } = this;
+    const { all } = this;
     for (let i = 0; i < this.n; i++) {
       const o = i * FIELDS;
       const t = all[o + F.AGE]! / all[o + F.LIFE]!;
       const from = all[o + F.FROM]!;
-      // swells quickly, stays, and is gone small
-      const swell = from + (1 - from) * Math.min(1, t * 3.2);
-      const s = all[o + F.SIZE]! * swell * Math.min(1, (1 - t) * 2.6);
-      const a = all[o + F.TURN]!;
+      const turn = all[o + F.TURN]!;
       const soft = all[o + F.SOFT]!;
+      const [x, y, z] = [all[o + F.X]!, all[o + F.Y]!, all[o + F.Z]!];
       if (soft) {
         // smoke does not shrink away, it thins out
-        r.soft(
-          [all[o]!, all[o + 1]!, all[o + 2]!],
-          all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t)),
-          this.paint(all[o + F.M]!),
-          soft * Math.min(1, t * 8) * (1 - t) ** 1.3,
-          a,
-          a * 0.4,
-        );
+        const size = all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t));
+        const thick = soft * Math.min(1, t * 8) * (1 - t) ** 1.3;
+        r.softs.add(x, y, z, size, turn, turn * 0.4, all[o + F.M]!, thick);
         continue;
       }
+      // swells quickly, stays, and is gone small
+      const swell = from + (1 - from) * Math.min(1, t * 3.2);
+      const size = all[o + F.SIZE]! * swell * Math.min(1, (1 - t) * 2.6);
       const burnt = all[o + F.BURNT]!;
       const m =
         burnt < 0
           ? all[o + F.M]!
           : COOLING[Math.floor((burnt + t * (1 - burnt)) * COOLING.length)]!;
-      const c = Math.cos(a) * s;
-      const d = Math.sin(a) * s;
-      const tip = 0.35 * s;
-      mat[0] = c;
-      mat[1] = d;
-      mat[2] = tip;
-      mat[4] = -d;
-      mat[5] = c;
-      mat[6] = 0;
-      mat[8] = -tip * (c / s || 0);
-      mat[9] = -tip * (d / s || 0);
-      mat[10] = s;
-      mat[12] = all[o]! - (mat[0]! + mat[4]! + mat[8]!) / 2;
-      mat[13] = all[o + 1]! - (mat[1]! + mat[5]! + mat[9]!) / 2;
-      mat[14] = all[o + 2]! - (mat[2]! + mat[6]! + mat[10]!) / 2;
-      r.draw(this.cube, mat, m, all[o + F.GLOW]!);
+      r.cubes.add(x, y, z, size, turn, 0.35, m, (Swarm.glow(m) + all[o + F.GLOW]!) / 2);
     }
   }
 }

@@ -73,6 +73,48 @@ export function cloud(x: number, y: number, z = 0): number {
   return sum;
 }
 
+/** `cloud` for a whole stretch at once, `n` places a side from `x0`, `y0`, its hills `size` wide. */
+export function clouds(
+  out: Float32Array,
+  x0: number,
+  y0: number,
+  n: number,
+  size: number,
+  z: number,
+): void {
+  const first = Math.floor((x0 + 0.5) / size);
+  const m = Math.floor((x0 + n - 0.5) / size) - first + 2;
+  const line = new Float32Array(m);
+  for (let j = 0; j < n; j++) {
+    const y = (y0 + j + 0.5) / size;
+    const iy = Math.floor(y);
+    const f = y - iy;
+    const v = f * f * (3 - 2 * f);
+    for (let a = 0; a < m; a++)
+      line[a] = dice(first + a, iy, z) * (1 - v) + dice(first + a, iy + 1, z) * v;
+    for (let i = 0, k = j * n; i < n; i++, k++) {
+      const x = (x0 + i + 0.5) / size - first;
+      const ix = Math.floor(x);
+      const e = x - ix;
+      out[k] = line[ix]! + (line[ix + 1]! - line[ix]!) * e * e * (3 - 2 * e);
+    }
+  }
+}
+
+/** Hills of `dice` over a plane: `cloud` where nothing goes up or down. */
+export function waves(x: number, y: number, z: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let u = x - ix;
+  let v = y - iy;
+  u *= u * (3 - 2 * u);
+  v *= v * (3 - 2 * v);
+  const a = dice(ix, iy, z);
+  const b = dice(ix, iy + 1, z);
+  const low = a + (dice(ix + 1, iy, z) - a) * u;
+  return low + (b + (dice(ix + 1, iy + 1, z) - b) * u - low) * v;
+}
+
 export interface WheelLook {
   readonly r: number;
   readonly wide: number;

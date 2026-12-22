@@ -1,7 +1,16 @@
-import { bite, march, type Bit, type Hit, type Root } from '../engine/breaking';
-import { apply, scaling, mul, within, type Mat4 } from '../engine/math';
-import { meshVolume } from '../engine/mesher';
+import {
+  bite,
+  CRUMB,
+  march,
+  weigh,
+  type Bit,
+  type Hit,
+  type Root,
+  type Weight,
+} from '../engine/breaking';
+import { apply, within, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { COARSE, type Shaped } from '../engine/shaped';
 import type { Volume } from '../engine/volume';
 import type { Pool } from '../work/pool';
 
@@ -24,32 +33,32 @@ export interface Model {
   readonly rough: Handle | null;
   readonly count: number;
   readonly kind: Kind;
+  /** How big its blocks are: 1 as a rule, 2 or 3 for what grows. */
+  readonly scale: number;
 }
-
-/** How many blocks to one of what is only looked at from far above. */
-export const COARSE = 4;
 
 export function makeModel(
   r: Renderer,
   name: string,
-  vol: Volume,
+  { vol, mesh, rough, count }: Shaped,
   kind: Kind,
-  small = false,
+  scale = 1,
 ): Model {
-  // from far above a big thing in coarse does as well
-  const big = !small && Math.min(vol.sx, vol.sy) > 16;
   return {
     name,
     vol,
-    h: r.upload(meshVolume(vol), small ? PASS.picture : big ? PASS.picture | PASS.sun : PASS.all),
-    rough: big ? r.upload(meshVolume(vol.coarse(COARSE), { look: 0 }), PASS.above) : null,
-    count: vol.count(),
+    h: r.upload(mesh, rough ? PASS.picture | PASS.sun : PASS.all),
+    rough: rough && r.upload(rough, PASS.above),
+    count,
     kind,
+    scale,
   };
 }
 
 const p = new Float64Array(3);
 const q = new Float64Array(3);
+/** What whole things weigh, by their blocks. */
+const weights = new WeakMap<Volume, Weight>();
 
 /**
  * One thing of blocks in the world: a crate, a tree, a car's body, a piece knocked off something.
@@ -69,30 +78,59 @@ export class Solid {
   /** Whether its blocks and its picture are its own by now. */
   own = false;
   gone = false;
+  /** Whether a builder is looking it over, whether it was hit again meanwhile, and since when it
+   * looks as it does. */
   busy = false;
   stale = false;
+  since = -1;
   /** Which way it was last hit, and when it may give way again. */
   blowX = 0;
   blowY = 0;
   cool = 0;
+  /** What it weighs and where it can stand, as it was when it was last looked over. */
+  private known: Weight | null = null;
+  /** Where its coarse picture goes, worked out when it is drawn after it moved. */
+  private coarser: Mat4 | null = null;
+  private shifted = true;
 
   constructor(
     readonly model: Model,
     public m: Mat4,
   ) {
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
-    this.reach = model.h.reach;
+    this.reach = model.h.reach * model.scale;
     this.moved();
+  }
+
+  get weight(): Weight {
+    if (this.known) return this.known;
+    let w = weights.get(this.model.vol);
+    if (!w) weights.set(this.model.vol, (w = weigh(this.model.vol)));
+    return w;
+  }
+
+  set weight(w: Weight) {
+    this.known = w;
+  }
+
+  /** How much of it is left, in blocks of the usual size. */
+  get bulk(): number {
+    return this.left * this.model.scale ** 3;
   }
 
   /** Called when `m` changed: where its middle is now. */
   moved(): void {
-    [this.x, this.y, this.z] = apply(this.m, this.model.h.middle);
+    const { m } = this;
+    const [a, b, c] = this.model.h.middle;
+    this.x = m[0]! * a + m[4]! * b + m[8]! * c + m[12]!;
+    this.y = m[1]! * a + m[5]! * b + m[9]! * c + m[13]!;
+    this.z = m[2]! * a + m[6]! * b + m[10]! * c + m[14]!;
+    this.shifted = true;
   }
 
   /** A place in the world in its own blocks. The array given back is used again by the next call. */
   local(x: number, y: number, z: number, out = p): Float64Array {
-    return within(this.m, x, y, z, out);
+    return within(this.m, x, y, z, out, this.model.scale);
   }
 
   /** Whether there is a block of it at a place in the world. */
@@ -133,7 +171,10 @@ export class Solid {
   ): number {
     if (this.gone) return 0;
     this.local(x, y, z);
-    const [a, b, c] = [p[0]!, p[1]!, p[2]!];
+    const a = p[0]!;
+    const b = p[1]!;
+    const c = p[2]!;
+    r /= this.model.scale;
     const { sx, sy, sz } = this.vol;
     if (a < -r || b < -r || c < -r || a > sx + r || b > sy + r || c > sz + r) return 0;
     if (!this.own) {
@@ -143,7 +184,9 @@ export class Solid {
     const { m } = this;
     const n = bite(this.vol, a, b, c, r, (i, j, k, stuff) => {
       if (!out) return;
-      const [u, v, w] = [i + 0.5, j + 0.5, k + 0.5];
+      const u = i + 0.5;
+      const v = j + 0.5;
+      const w = k + 0.5;
       out(
         m[0]! * u + m[4]! * v + m[8]! * w + m[12]!,
         m[1]! * u + m[5]! * v + m[9]! * w + m[13]!,
@@ -157,7 +200,14 @@ export class Solid {
 
   draw(r: Renderer): void {
     r.draw(this.h, this.m);
-    if (this.rough) r.draw(this.rough, mul(this.m, COARSER));
+    if (!this.rough) return;
+    this.coarser ??= new Float32Array(16);
+    if (this.shifted) {
+      this.shifted = false;
+      this.coarser.set(this.m);
+      for (let i = 0; i < 12; i++) this.coarser[i]! *= COARSE;
+    }
+    r.draw(this.rough, this.coarser);
   }
 
   /** Give its own picture back to the renderer: it is not drawn any more. */
@@ -173,39 +223,72 @@ export class Solid {
     const { model } = this;
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
     this.own = this.gone = this.busy = this.stale = false;
+    this.since = -1;
+    this.known = null;
   }
 }
 
-const COARSER = scaling(COARSE);
+/** Fewer blocks than this off a tree are loose leaves. */
+const TWIG = 7;
 
 /** What fell off something: its blocks, and where they are in the world. */
 export type Fell = (bit: Bit, from: Solid) => void;
 
+/** Seconds between two looks at a thing that is being shot to bits: in the picture, and out of it. */
+const PAUSE = { seen: 0.08, unseen: 0.6 } as const;
+
 /**
  * Has things that were hit looked over by the builders and puts what comes back in place: the new
  * picture of what is left, the pieces that came away. A thing is looked over by one builder at a
- * time; hit again meanwhile, it goes round once more.
+ * time and only so often; hit again meanwhile, it goes round once more.
  */
 export class Mender {
+  private now = 0;
+  private readonly waiting = new Map<Solid, Root>();
+
   constructor(
     private readonly r: Renderer,
     private readonly pool: Pool,
+    private readonly seen: (x: number, y: number) => boolean,
     private readonly fell: Fell,
     private readonly crumb: (x: number, y: number, z: number, m: number) => void,
   ) {}
 
+  /** Those whose turn has come. */
+  step(now: number): void {
+    this.now = now;
+    for (const [s, root] of this.waiting) {
+      if (!s.gone && now < s.since + this.pause(s)) continue;
+      this.waiting.delete(s);
+      this.look(s, root);
+    }
+  }
+
+  clear(): void {
+    this.waiting.clear();
+  }
+
+  private pause(s: Solid): number {
+    return this.seen(s.x, s.y) ? PAUSE.seen : PAUSE.unseen;
+  }
+
   mend(s: Solid, root: Root): void {
     if (s.gone) return;
-    if (s.busy) {
-      s.stale = true;
-      return;
-    }
+    if (s.busy) s.stale = true;
+    else if (s.since >= 0 && this.now < s.since + this.pause(s)) this.waiting.set(s, root);
+    else this.look(s, root);
+  }
+
+  private look(s: Solid, root: Root): void {
+    if (s.gone || s.busy) return;
     s.busy = true;
     s.stale = false;
+    s.since = this.now;
     const { vol } = s;
     const size = [vol.sx, vol.sy, vol.sz] as const;
+    const crumb = s.model.scale > 1 ? TWIG : CRUMB;
     this.pool.do(
-      { kind: 'settle', cells: vol.cells.slice(), size, root, coarse: s.rough ? COARSE : 0 },
+      { kind: 'settle', cells: vol.cells.slice(), size, root, coarse: s.rough ? COARSE : 0, crumb },
       (done) => {
         // it is gone meanwhile, or whole again
         if (s.gone || s.vol !== vol) return;
@@ -238,7 +321,8 @@ export class Mender {
         if (s.rough) s.rough = this.r.upload(done.rough ?? NOTHING, PASS.above);
         for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
         for (const b of done.bits) this.fell(b, s);
-        if (!done.count) s.gone = true;
+        s.weight = done.weight;
+        if (!done.weight.count) s.gone = true;
         else if (s.stale) this.mend(s, root);
       },
     );

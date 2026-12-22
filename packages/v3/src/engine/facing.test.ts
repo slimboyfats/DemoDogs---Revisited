@@ -36,15 +36,15 @@ test('a thing that is turned shows its other sides', () => {
 
 test('what lies together is drawn together, and a small gap with it', () => {
   const said = (sides: number[], bits: number): number[][] => {
-    const out: number[][] = [];
-    stretches(sides, bits, (from, n) => out.push([from, n]));
-    return out;
+    const out = new Int32Array(8);
+    const n = stretches(sides, bits, out);
+    return Array.from({ length: n }, (_, i) => [out[i * 2]!, out[i * 2 + 1]!]);
   };
   expect(said([0, 10, 30, 60, 100, 150, 210], 0b000111)).toEqual([[0, 60]]);
   expect(said([0, 900, 930, 960, 1900, 1950, 2110], 0b010001)).toEqual([
     [0, 900],
     [1900, 50],
   ]);
-  expect(said([0, 10, 30, 60, 100, 150, 210], 0b100001)).toEqual([[0, 210]]);
+  expect(said([0, 10, 30, 60, 90, 120, 210], 0b100001)).toEqual([[0, 210]]);
   expect(said([0, 0, 0, 0, 0, 0, 0], 63)).toEqual([]);
 });

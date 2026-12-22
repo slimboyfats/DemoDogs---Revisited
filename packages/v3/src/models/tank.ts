@@ -86,30 +86,36 @@ function hull(): Volume {
     [66, 4],
     [76, 10],
   ]);
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - mid);
-    if (x < 1 || x > L) return 0;
-    const inner = mid - TRACK;
-    // between the tracks: the belly
-    if (a < inner - 0.5) return z > bottom(x) && z < top(x) ? M.olive : 0;
-    // over them: the shelf the hull stands out on, with its mudguards
-    if (z > 13 && z < Math.min(top(x), 17.5) && a < mid - 1) return M.olive;
-    if (z > 13 && z < 14.2 && a < mid) return M.olive;
-    return 0;
-  });
+  v.shape(
+    (x, y, z) => {
+      const a = Math.abs(y - mid);
+      if (x < 1 || x > L) return 0;
+      const inner = mid - TRACK;
+      // between the tracks: the belly
+      if (a < inner - 0.5) return z > bottom(x) && z < top(x) ? M.olive : 0;
+      // over them: the shelf the hull stands out on, with its mudguards
+      if (z > 13 && z < Math.min(top(x), 17.5) && a < mid - 1) return M.olive;
+      if (z > 13 && z < 14.2 && a < mid) return M.olive;
+      return 0;
+    },
+    [1, 0, 4, 76, 44, 17],
+  );
   // skirts: plates hung along the side, one gone, one bent
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    if (a < mid - 1 || !within(x, 7, 70) || !within(z, 10, 14)) return was;
-    const n = Math.floor((x - 7) / 9);
-    const at = (x - 7) % 9;
-    const right = y < mid;
-    if (right && n === 4 && z < 13) return was;
-    if (!right && n === 1 && z < 12) return was;
-    if (z < 11 && dice(x / 3, n, right ? 1 : 2) > 0.75) return was;
-    if (at < 1) return z > 12 ? M.oliveDark : was;
-    return M.olive;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      if (a < mid - 1 || !within(x, 7, 70) || !within(z, 10, 14)) return was;
+      const n = Math.floor((x - 7) / 9);
+      const at = (x - 7) % 9;
+      const right = y < mid;
+      if (right && n === 4 && z < 13) return was;
+      if (!right && n === 1 && z < 12) return was;
+      if (z < 11 && dice(x / 3, n, right ? 1 : 2) > 0.75) return was;
+      if (at < 1) return z > 12 ? M.oliveDark : was;
+      return M.olive;
+    },
+    [7, 0, 10, 70, 44, 14],
+  );
   camouflage(v, 3, 13);
   v.paint((x, y, z, was) => {
     const a = Math.abs(y - mid);
@@ -160,17 +166,25 @@ function hull(): Volume {
   v.box(46, W - 8, 17, 56, W - 2, 20, M.oliveDark);
   v.box(47, W - 7, 20, 55, W - 3, 21, M.canvas);
   // the nose: spare links bolted on, two lamps in cages, tow hooks, the driver's hatch
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    const t = top(x);
-    if (within(x, 62, 70) && a < 9 && z > t && z < t + 1.6 && was === 0) {
-      const link = Math.floor((y + 40) / 3) % 2;
-      return link ? M.gun : z < t + 0.8 ? M.steelDark : 0;
-    }
-    if (within(x, 55, 60) && Math.hypot(x - 57.5, y - mid - 6) < 2.6 && z > t - 0.5 && z < t + 1.2)
-      return M.oliveLight;
-    return was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      const t = top(x);
+      if (within(x, 62, 70) && a < 9 && z > t && z < t + 1.6 && was === 0) {
+        const link = Math.floor((y + 40) / 3) % 2;
+        return link ? M.gun : z < t + 0.8 ? M.steelDark : 0;
+      }
+      if (
+        within(x, 55, 60) &&
+        Math.hypot(x - 57.5, y - mid - 6) < 2.6 &&
+        z > t - 0.5 &&
+        z < t + 1.2
+      )
+        return M.oliveLight;
+      return was;
+    },
+    [55, 13, 10, 70, 31, 18],
+  );
   v.pair(66, 15, 14, 70, 19, 18, M.oliveDark);
   v.pair(70, 16, 15, 71, 18, 17, M.lamp);
   v.pair(74, 5, 9, 78, 7, 11, M.steel);
@@ -194,23 +208,33 @@ function turret(): Volume {
     [46, 7],
   ]);
   const lean = (z: number): number => (z < 4 ? (4 - z) * 1 : z > 8 ? (z - 8) * 1.5 : 0);
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - mid);
-    if (z < 1) return Math.hypot(x - 22, y - mid) < 13 ? M.gun : 0;
-    if (x > 46 || z > top(x)) return 0;
-    return a < half(x) - lean(z) ? M.olive : 0;
-  });
+  v.shape(
+    (x, y, z) => {
+      const a = Math.abs(y - mid);
+      if (z < 1) return Math.hypot(x - 22, y - mid) < 13 ? M.gun : 0;
+      if (x > 46 || z > top(x)) return 0;
+      return a < half(x) - lean(z) ? M.olive : 0;
+    },
+    [0, 5, 0, 46, 35, 10],
+  );
   camouflage(v, 40);
   // slabs of armour bolted over the cheeks, a gap between each and the next
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    if (was || !within(x, 22, 45) || !within(z, 2, 9)) return was;
-    if (a > half(x) - lean(z) + 2.4 || a < half(x) - lean(z) - 1) return was;
-    const at = (x - 22) % 6;
-    if (at < 1) return 0;
-    const s = Math.floor((x - 22) / 6) + (y > mid ? 9 : 0);
-    return at < 2 && within(z, 7, 8) ? M.steelDark : dice(s, 3) > 0.6 ? M.oliveLight : M.oliveDark;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      if (was || !within(x, 22, 45) || !within(z, 2, 9)) return was;
+      if (a > half(x) - lean(z) + 2.4 || a < half(x) - lean(z) - 1) return was;
+      const at = (x - 22) % 6;
+      if (at < 1) return 0;
+      const s = Math.floor((x - 22) / 6) + (y > mid ? 9 : 0);
+      return at < 2 && within(z, 7, 8)
+        ? M.steelDark
+        : dice(s, 3) > 0.6
+          ? M.oliveLight
+          : M.oliveDark;
+    },
+    [23, 2, 2, 45, 38, 9],
+  );
   // plates let into the roof
   v.paint((x, y, z, was) => {
     if (z < top(x) - 1 || (was !== M.olive && was !== M.oliveBrown)) return was;
@@ -221,11 +245,15 @@ function turret(): Volume {
   });
   // the commander's hatch with its ring of sights, the lid open behind it, the loader's hatch
   v.rod(2, 9, 14, 19, mid - 7, 5, M.oliveDark);
-  v.shape((x, y, z, was) => {
-    const d = Math.hypot(x - 19, y - mid + 7);
-    if (within(z, 11, 13) && d > 3.9 && d < 5) return Math.floor(x + y) % 3 ? M.glass : M.oliveDark;
-    return within(z, 11, 14) && d < 3.6 ? 0 : was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const d = Math.hypot(x - 19, y - mid + 7);
+      if (within(z, 11, 13) && d > 3.9 && d < 5)
+        return Math.floor(x + y) % 3 ? M.glass : M.oliveDark;
+      return within(z, 11, 14) && d < 3.6 ? 0 : was;
+    },
+    [14, 8, 11, 24, 18, 14],
+  );
   v.box(13, mid - 11, 13, 14, mid - 3, 19, M.oliveDark);
   v.box(14, mid - 10, 14, 15, mid - 4, 18, M.oliveLight);
   v.rod(2, 9, 11, 19, mid + 7, 4, M.oliveLight);
@@ -241,15 +269,18 @@ function turret(): Volume {
   v.box(37, mid, 14, 41, mid + 1, 16, M.gun);
   v.box(20, mid + 2, 13, 25, mid + 5, 16, M.oliveLight);
   // the basket at the back, with rolls and boxes in it
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    if (x > 5 || a > 14 || !within(z, 3, 12)) return was;
-    if (a < 13 && x > 1 && z < 10.5) {
-      const k = Math.floor((y + 2) / 6) % 4;
-      return [M.canvas, M.woodDark, M.leather, M.oliveDark][k]!;
-    }
-    return !was && (Math.floor(y) % 5 === 0 || within(z, 6, 7)) ? M.steelDark : was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      if (x > 5 || a > 14 || !within(z, 3, 12)) return was;
+      if (a < 13 && x > 1 && z < 10.5) {
+        const k = Math.floor((y + 2) / 6) % 4;
+        return [M.canvas, M.woodDark, M.leather, M.oliveDark][k]!;
+      }
+      return !was && (Math.floor(y) % 5 === 0 || within(z, 6, 7)) ? M.steelDark : was;
+    },
+    [0, 6, 3, 5, 34, 12],
+  );
   // smoke tubes on the cheeks, two whips
   for (const s of [-1, 1])
     for (let i = 0; i < 3; i++) {

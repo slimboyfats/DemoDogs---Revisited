@@ -47,43 +47,52 @@ function body({ paint, dark, stripe, number }: CarPaint): Volume {
     Math.min(Math.hypot(x - AXLES.rear, z - 6.2), Math.hypot(x - AXLES.front, z - 6.2));
 
   // the lower body: slab sides tucked in at the sills, a flat top, wheels cut out under it
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - mid);
-    const top = deck(x);
-    const w = arch(x, z);
-    if (x > L || z < 3 || z > top || (z < 5 && (x > 60 || x < 3))) return 0;
-    let h = half(x);
-    // the wings swell over the wheels, up to the crease along the side
-    if (w < 9.4 && within(z, 5, 13)) h = 14;
-    if (z < 5) h -= 1;
-    if (z > top - 1) h -= 1;
-    if (a > h) return 0;
-    if (w < 7.7 && a > 7 && z < 13) return a < 8 ? M.seam : 0;
-    return z < 5 ? M.coal : paint;
-  });
+  v.shape(
+    (x, y, z) => {
+      const a = Math.abs(y - mid);
+      const top = deck(x);
+      const w = arch(x, z);
+      if (x > L || z < 3 || z > top || (z < 5 && (x > 60 || x < 3))) return 0;
+      let h = half(x);
+      // the wings swell over the wheels, up to the crease along the side
+      if (w < 9.4 && within(z, 5, 13)) h = 14;
+      if (z < 5) h -= 1;
+      if (z > top - 1) h -= 1;
+      if (a > h) return 0;
+      if (w < 7.7 && a > 7 && z < 13) return a < 8 ? M.seam : 0;
+      return z < 5 ? M.coal : paint;
+    },
+    [0, 2, 3, 64, 30, 16],
+  );
 
   // the cabin: dark inside, glass in the slopes and the sides, metal between
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    const top = roof(x);
-    if (was || z < 14 || z > top) return was;
-    const h = z < 17 ? 11 : z < 19 ? 10.5 : 10;
-    if (a > h) return 0;
-    if (x >= 19 && x < 32) {
-      if (z > ROOF - 1) return paint;
-      if (a < h - 1) return M.seam;
-      return within(x, 21, 23) || z < 16 ? paint : M.glass;
-    }
-    if (a > h - (x < 19 ? 3 : 1)) return paint;
-    return z > top - 1 ? M.glass : M.seam;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      const top = roof(x);
+      if (was || z < 14 || z > top) return was;
+      const h = z < 17 ? 11 : z < 19 ? 10.5 : 10;
+      if (a > h) return 0;
+      if (x >= 19 && x < 32) {
+        if (z > ROOF - 1) return paint;
+        if (a < h - 1) return M.seam;
+        return within(x, 21, 23) || z < 16 ? paint : M.glass;
+      }
+      if (a > h - (x < 19 ? 3 : 1)) return paint;
+      return z > top - 1 ? M.glass : M.seam;
+    },
+    [9, 5, 15, 40, 27, 21],
+  );
 
   // a hatch over the driver's seat, on the left, for the head that looks out of it
-  v.shape((x, y, z, was) => {
-    const d = Math.max(Math.abs(x - 26.5) * 0.9, Math.abs(y - mid - DRIVER));
-    if (z < 16 || d > 5.4) return was;
-    return d < 4.6 ? 0 : was && z > ROOF - 1 ? M.black : was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const d = Math.max(Math.abs(x - 26.5) * 0.9, Math.abs(y - mid - DRIVER));
+      if (z < 16 || d > 5.4) return was;
+      return d < 4.6 ? 0 : was && z > ROOF - 1 ? M.black : was;
+    },
+    [20, 15, 16, 32, 26, 21],
+  );
 
   // a slanting glint in each pane, and slats over the rear one
   v.paint((x, y, z, was) => {
@@ -101,13 +110,16 @@ function body({ paint, dark, stripe, number }: CarPaint): Volume {
       ? stripe
       : was;
   });
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    const t = deck(x);
-    if (!within(x, 44, 57) || a > 5 || z < t) return was;
-    if (z < t + 1) return x > 56 && a < 4 ? M.seam : a > 4 ? paint : stripe;
-    return z < t + 2 && within(x, 47, 56) && a < 4 ? (x > 55 && a < 3 ? M.seam : stripe) : was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      const t = deck(x);
+      if (!within(x, 44, 57) || a > 5 || z < t) return was;
+      if (z < t + 1) return x > 56 && a < 4 ? M.seam : a > 4 ? paint : stripe;
+      return z < t + 2 && within(x, 47, 56) && a < 4 ? (x > 55 && a < 3 ? M.seam : stripe) : was;
+    },
+    [44, 11, 14, 57, 21, 16],
+  );
 
   // seams: doors, bonnet, boot, and the crease along each side
   v.paint((x, y, z, was) => {
@@ -142,29 +154,39 @@ function body({ paint, dark, stripe, number }: CarPaint): Volume {
 
   // a pipe along each sill
   for (const s of [-1, 1])
-    v.shape((x, y, z, was) => {
-      if (!within(x, 20, 42) || Math.hypot((y - mid) * s - 13, z - 4) > 1.1) return was;
-      return Math.floor(x) % 7 === 2 ? M.steelDark : M.chrome;
-    });
+    v.shape(
+      (x, y, z, was) => {
+        if (!within(x, 20, 42) || Math.hypot((y - mid) * s - 13, z - 4) > 1.1) return was;
+        return Math.floor(x) % 7 === 2 ? M.steelDark : M.chrome;
+      },
+      [20, 2, 3, 42, 30, 5],
+    );
 
   // the face: a deep black grille with bars, a big square lamp each side, a chrome bumper
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    if (x < 62 || !within(z, 7, 12) || a > 12) return was;
-    if (a < 7) {
-      if (x > 63) return within(z, 9, 10) && x < 64 ? M.steelDark : 0;
-      return Math.floor(y) % 2 && z < 11 ? M.coal : M.seam;
-    }
-    if (x < 63) return was;
-    if (x > 64) return 0;
-    return within(a, 8, 11) && within(z, 8, 11) ? M.lamp : a < 8 ? M.seam : M.chrome;
-  });
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    if (within(z, 4, 7) && a < 13 && x > (a > 12 ? 60 : 63)) return z < 5 ? M.steelDark : M.chrome;
-    if (x > 64 && within(z, 4, 8) && within(a, 4, 6)) return M.gun;
-    return was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      if (x < 62 || !within(z, 7, 12) || a > 12) return was;
+      if (a < 7) {
+        if (x > 63) return within(z, 9, 10) && x < 64 ? M.steelDark : 0;
+        return Math.floor(y) % 2 && z < 11 ? M.coal : M.seam;
+      }
+      if (x < 63) return was;
+      if (x > 64) return 0;
+      return within(a, 8, 11) && within(z, 8, 11) ? M.lamp : a < 8 ? M.seam : M.chrome;
+    },
+    [62, 4, 7, 64, 28, 12],
+  );
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      if (within(z, 4, 7) && a < 13 && x > (a > 12 ? 60 : 63))
+        return z < 5 ? M.steelDark : M.chrome;
+      if (x > 64 && within(z, 4, 8) && within(a, 4, 6)) return M.gun;
+      return was;
+    },
+    [60, 3, 4, 65, 29, 8],
+  );
 
   // the tail: a black panel with three red lamps a side, the plate, a bumper, two pipes
   v.paint((x, y, z, was) => {
@@ -173,12 +195,15 @@ function body({ paint, dark, stripe, number }: CarPaint): Volume {
     if (!within(z, 10, 13)) return M.seam;
     return a < 3 ? M.white : Math.floor(a) % 3 === 0 ? M.seam : M.tail;
   });
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    if (x < 1 && within(z, 6, 8) && a < 13) return M.chrome;
-    if (x < 5 && within(z, 3, 5) && within(a, 5, 7)) return x < 1 && z > 4 ? M.seam : M.steel;
-    return was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      if (x < 1 && within(z, 6, 8) && a < 13) return M.chrome;
+      if (x < 5 && within(z, 3, 5) && within(a, 5, 7)) return x < 1 && z > 4 ? M.seam : M.steel;
+      return was;
+    },
+    [0, 3, 3, 5, 29, 8],
+  );
 
   // knocks: bare steel where the paint is gone, dirt low on the flanks
   v.paint((x, y, z, was) => {

@@ -1,0 +1,90 @@
+import type { Shaped } from '../engine/shaped';
+import { Volume } from '../engine/volume';
+import type { Make } from '../game/garage';
+import { THINGS } from '../models/things';
+import { work, type Assembled } from './jobs';
+import type { Pool } from './pool';
+
+/**
+ * Everything the game is built of, made once and shared by all who ask: by the builders while the
+ * page loads (`fill`), or there and then when something is asked for that is not here yet.
+ */
+const things = new Map<string, Shaped>();
+const vehicles = new Map<Make, Assembled>();
+
+export function thing(name: string): Shaped {
+  let s = things.get(name);
+  if (!s) things.set(name, (s = work({ kind: 'thing', name })));
+  return s;
+}
+
+export function assembled(make: Make): Assembled {
+  let a = vehicles.get(make);
+  if (!a) vehicles.set(make, (a = work({ kind: 'vehicle', make })));
+  return a;
+}
+
+/** Everything there is, what takes longest first, so that no builder is left with that at the end. */
+export const ALL: readonly string[] = [
+  'stand',
+  'hauler',
+  'tank',
+  'mech',
+  'streak',
+  'mule',
+  'bruiser',
+  'wasp',
+  'skitter',
+  ...Object.keys(THINGS).filter((n) => n !== 'stand'),
+];
+
+let order = 0;
+
+/** Have the builders make these, one after another and before all else; `told` of each. */
+export function fill(pool: Pool, names: readonly string[], told: () => void): Promise<void> {
+  const one = (name: string): Promise<void> => {
+    // what was asked for first is wanted first
+    const rank = order++ - 1e6;
+    return new Promise((ready) => {
+      const got = (put: () => void): void => {
+        put();
+        told();
+        ready();
+      };
+      if (name in THINGS)
+        pool.do(
+          { kind: 'thing', name },
+          (s) => got(() => things.set(name, { ...s, vol: volume(s.vol) })),
+          () => rank,
+        );
+      else {
+        const make = name as Make;
+        pool.do(
+          { kind: 'vehicle', make },
+          (a) => got(() => vehicles.set(make, whole(a))),
+          () => rank,
+        );
+      }
+    });
+  };
+  return Promise.all(names.map(one)).then(() => undefined);
+}
+
+/** What was a volume before it was sent here is one again. */
+const volume = ({ sx, sy, sz, cells }: Volume): Volume => new Volume(sx, sy, sz, cells);
+
+function whole({ vehicle, shaped }: Assembled): Assembled {
+  const ours = new Map([...shaped].map(([v, s]) => [v, { ...s, vol: volume(v) }]));
+  const vol = (v: Volume): Volume => ours.get(v)!.vol;
+  return {
+    vehicle: {
+      ...vehicle,
+      parts: vehicle.parts.map((p) => ({
+        ...p,
+        vol: vol(p.vol),
+        ...(p.frames && { frames: p.frames.map(vol) }),
+      })),
+    },
+    shaped: new Map([...ours.values()].map((s) => [s.vol, s])),
+  };
+}

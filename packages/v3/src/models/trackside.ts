@@ -1,6 +1,6 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
-import { dog, type DogLook } from './dog';
+import type { DogLook } from './dog';
 import { dice, within } from './kit';
 import { write } from './letters';
 
@@ -115,27 +115,36 @@ export const seat = (row: number): { y: number; z: number } => ({
 /** The grandstand: steps of seats behind a wall with the game's name on it. Its front is at y = 0. */
 export function stand(): Volume {
   const { rows, long, front, deep } = STAND;
-  const v = new Volume(long, deep, 15 + rows * SEAT.high + 18);
-  v.shape((x, y, z) => {
-    if (y < front) {
-      // the wall in front, and the walk behind it
-      if (y < 5) return z < 17 ? (z > 15 ? M.white : M.navy) : 0;
-      return z < 12 ? M.stone : 0;
-    }
-    const row = Math.min(rows, Math.floor((y - front) / SEAT.deep));
-    if (row === rows)
-      return z < 15 + rows * SEAT.high + 12 ? (Math.floor(x) % 26 < 2 ? M.steelDark : M.navy) : 0;
+  const back = front + rows * SEAT.deep;
+  const high = 15 + rows * SEAT.high + 12;
+  const v = new Volume(long, deep, high + 6);
+  // the wall in front and the walk behind it; the one at the back with its posts
+  v.box(0, 0, 0, long, 5, 15, M.navy).box(0, 0, 15, long, 5, 17, M.white);
+  v.box(0, 5, 0, long, front, 12, M.stone);
+  v.box(0, back, 0, long, deep, high, M.navy);
+  for (let x = 0; x < long; x += 26) v.box(x, back, 0, x + 2, deep, high, M.steelDark);
+  for (let row = 0; row < rows; row++) {
+    const y = front + row * SEAT.deep;
     const top = 15 + row * SEAT.high;
-    if (z > top) return 0;
-    const into = (y - front) % SEAT.deep;
+    const on = y + SEAT.deep;
+    v.box(0, y, 0, long, on, top - 1, M.stoneDark);
+    v.box(0, y, top - 1, long, y + 1, top, M.white).box(0, y + 1, top - 1, long, on, top, M.stone);
+    // the ways up between the blocks of seats, in steps half as high
+    for (const x of [60, 136]) {
+      v.box(x, y, 0, x + 12, on, top - 1, M.stone).box(
+        x,
+        y + 6,
+        top - 1,
+        x + 12,
+        on,
+        top,
+        M.stoneLight,
+      );
+      v.box(x, y, top - 4, x + 12, y + 6, top, 0);
+    }
     // open underneath, but for its ribs
-    if (z < top - 7 && z < 13 + row * SEAT.high - 6 && x > 3 && x < long - 3 && y > front + 4)
-      return 0;
-    const steps = within(x, 60, 72) || within(x, 136, 148);
-    if (steps) return into < 6 && z > top - 4 ? 0 : z > top - 1 ? M.stoneLight : M.stone;
-    if (z > top - 1) return into < 1 ? M.white : M.stone;
-    return M.stoneDark;
-  });
+    v.box(3, Math.max(y, front + 4), 0, long - 3, on, top - 8, 0);
+  }
   // benches, a colour for each block of seats
   for (let row = 0; row < rows; row++) {
     const y = front + row * SEAT.deep;
@@ -234,5 +243,12 @@ export const FANS: readonly DogLook[] = [
   { fur: M.steelDark, mask: M.white, ears: M.coal, scarf: M.red },
 ];
 
-/** The driver's dog again, for places that want a whole one. */
-export { dog };
+/** What is shot out of a rocket launcher, its nose at the far end. */
+export function rocket(): Volume {
+  return new Volume(14, 5, 5).shape((x, y, z) => {
+    const [a, b] = [Math.abs(y - 2.5), Math.abs(z - 2.5)];
+    if (x < 3 && Math.min(a, b) < 0.6) return M.steelDark;
+    if (Math.hypot(a, b) > (x > 12 ? 1 : 1.7)) return 0;
+    return x > 9 ? M.kerbRed : x > 8 ? M.yellow : M.white;
+  });
+}

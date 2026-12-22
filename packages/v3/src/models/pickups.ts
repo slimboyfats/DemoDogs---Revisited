@@ -149,9 +149,12 @@ export function tower(): Volume {
     return leg || (y > 11 && z % 9 < 2) ? M.steelDark : 0;
   });
   // a chequered band round its top
-  v.shape((x, y, z, was) => {
-    if (z < 70) return was;
-    return (Math.floor(x / 3) + Math.floor(y / 3) + Math.floor(z / 4)) % 2 ? M.white : M.black;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      if (z < 70) return was;
+      return (Math.floor(x / 3) + Math.floor(y / 3) + Math.floor(z / 4)) % 2 ? M.white : M.black;
+    },
+    [0, 0, 70, 18, 14, 78],
+  );
   return v;
 }

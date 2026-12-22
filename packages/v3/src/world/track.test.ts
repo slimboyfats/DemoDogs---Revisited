@@ -1,10 +1,8 @@
 import { expect, test } from 'vitest';
-import { turn } from './course';
-import { DEEP, left, LEVEL, SQUARE, squareVolume, type Column } from './ground';
-import { forestCourse, forestGround, HALF, racingLine } from './track';
+import { AWAY, turn } from './course';
+import { forestCourse, HALF, racingLine } from './track';
 
 const course = forestCourse();
-const ground = forestGround(course);
 const racing = racingLine(course);
 
 test('a place beside the road is found again from where it stands', () => {
@@ -51,31 +49,23 @@ test('the racing line stays on the road and moves over gently', () => {
   }
 });
 
-test('the ground is solid from its top down to the bottom of the deepest hole', () => {
-  const v = squareVolume(ground, 2, -4, [{ x: 160, y: -220, z: 3, r: 16 }]);
-  for (let y = 0; y < v.sy; y += 3)
-    for (let x = 0; x < v.sx; x += 5) {
-      let z = DEEP;
-      while (z > 0 && !v.get(x, y, z - 1)) z--;
-      expect(z).toBeGreaterThan(0);
-      for (let k = 0; k < z; k++) expect(v.get(x, y, k)).toBeGreaterThan(0);
+test('a whole stretch asked for at once is what its places are one by one', () => {
+  const n = 41;
+  const s = new Float32Array(n * n);
+  const d = new Float32Array(n * n);
+  for (const at of [0, 900, 2100, 3300, 4700]) {
+    const p = course.stand(at, 90);
+    const [x0, y0] = [Math.floor(p.x), Math.floor(p.y)];
+    course.over(x0, y0, n, s, d);
+    for (let k = 0; k < n * n; k += 7) {
+      const q = course.near(x0 + (k % n) + 0.5, y0 + Math.floor(k / n) + 0.5);
+      if (!q) expect(d[k]).toBe(AWAY);
+      else {
+        expect(Math.abs(d[k]! - q.d)).toBeLessThan(0.15);
+        expect(Math.abs(course.gap(q.s, s[k]!))).toBeLessThan(2);
+      }
     }
-});
-
-test('a hole is as deep to a wheel as it is in the picture', () => {
-  const digs = [{ x: 20, y: 10, z: 4, r: 15 }];
-  const v = squareVolume(ground, 0, 0, digs, 0);
-  const c: Column = { height: 0, top: 0, under: 0, deep: 0, crust: 0 };
-  let lowest = LEVEL;
-  for (let y = 0; y < 30; y++)
-    for (let x = 0; x < SQUARE; x++) {
-      ground(x + 0.5, y + 0.5, c);
-      const h = left(digs, x + 0.5, y + 0.5, Math.round(c.height));
-      expect(v.get(x, y, h - 1)).toBeGreaterThan(0);
-      expect(v.get(x, y, h)).toBe(0);
-      lowest = Math.min(lowest, h);
-    }
-  expect(LEVEL - lowest).toBeGreaterThan(8);
+  }
 });
 
 test('the road bends as gently over the line as anywhere: the lap is closed', () => {

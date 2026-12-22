@@ -11,7 +11,7 @@ function go(r: Race, i: number, far: number): (string | null)[] {
   const said: (string | null)[] = [];
   for (let done = 0; done < far; done += 40) {
     const p = course.stand(e.s + 40, 0);
-    said.push(r.follow(e, p.x, p.y, 1, 0.1));
+    said.push(r.follow(e, course.near(p.x, p.y), 1, 0.1));
   }
   return said.filter(Boolean);
 }
@@ -55,7 +55,7 @@ test('going back over the line and on again is not another lap', () => {
   for (const s of [-1, 1])
     for (let k = 0; k < 14; k++) {
       const p = course.stand(e.s + s * 40);
-      r.follow(e, p.x, p.y, s, 0.1);
+      r.follow(e, course.near(p.x, p.y), s, 0.1);
       expect(r.lap(e)).toBeLessThan(3);
     }
   expect(e.run).toBeCloseTo(run, -1);
@@ -76,10 +76,10 @@ test('one who is far from the road is lost, and one who turns round is told', ()
   const r = race();
   const e = r.entries[0]!;
   const p = course.stand(e.s, 420);
-  r.follow(e, p.x, p.y, 1, 0.5);
+  r.follow(e, course.near(p.x, p.y), 1, 0.5);
   expect(e.lost).toBe(0.5);
   const q = course.stand(e.s);
-  r.follow(e, q.x, q.y, -1, 0.5);
+  r.follow(e, course.near(q.x, q.y), -1, 0.5);
   expect(e.lost).toBe(0);
   expect(e.wrong).toBe(0.5);
 });

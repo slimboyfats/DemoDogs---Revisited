@@ -1,9 +1,6 @@
 import { chain, rotation, translation, type Mat4 } from '../engine/math';
-import { M } from '../engine/materials';
-import { meshVolume } from '../engine/mesher';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { Volume } from '../engine/volume';
-import { mine } from '../models/pickups';
+import { thing } from '../work/shelf';
 import type { Vehicle } from './vehicle';
 
 /** How far under a vehicle one has to be to go off, how far beside it it may lie, and how long after
@@ -32,10 +29,8 @@ export class Mines {
   private time = 0;
 
   constructor(r: Renderer) {
-    this.look = r.upload(meshVolume(mine()), PASS.picture | PASS.sun);
-    const v = new Volume(1, 1, 1);
-    v.set(0, 0, 0, M.tail);
-    this.lamp = r.upload(meshVolume(v), PASS.picture);
+    this.look = r.upload(thing('mine').mesh, PASS.picture | PASS.sun);
+    this.lamp = r.upload(thing('mine-lamp').mesh, PASS.picture);
   }
 
   lay(x: number, y: number, z: number, by: Vehicle): void {

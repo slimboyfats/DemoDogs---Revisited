@@ -1,16 +1,12 @@
-import { weigh, type Bit } from '../engine/breaking';
+import type { Bit, Weight } from '../engine/breaking';
 import { chain, translation, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import type { Volume } from '../engine/volume';
-import { volumeOf } from '../work/jobs';
+import { Volume } from '../engine/volume';
 import { Solid, type Model } from '../world/solid';
 
 const FALL = 300;
 /** How many pieces lie about at once; the oldest crumble to make room. */
 const MOST = 70;
-
-type Weight = Pick<Bit, 'count' | 'middle' | 'feet'>;
-const weights = new WeakMap<Volume, Weight>();
 
 /**
  * Something loose that flies, tumbles and comes to lie: a crate that was run over, a tree's crown,
@@ -53,7 +49,9 @@ export class Piece extends Solid {
     this.px = m[0]! * a + m[4]! * b + m[8]! * c + m[12]!;
     this.py = m[1]! * a + m[5]! * b + m[9]! * c + m[13]!;
     this.pz = m[2]! * a + m[6]! * b + m[10]! * c + m[14]!;
-    this.mass = model.kind.mass ?? Math.max(0.015, Math.min(1.4, weight.count / 30000));
+    const { scale } = model;
+    this.mass =
+      model.kind.mass ?? Math.max(0.015, Math.min(1.4, (weight.count * scale ** 3) / 30000));
     this.lazy = 0.4 * (this.reach * 0.62) ** 2;
   }
 
@@ -151,9 +149,10 @@ export class Piece extends Solid {
     this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0;
   }
 
-  /** Turn by how fast it spins, and keep its axes straight. */
+  /** Turn by how fast it spins, and keep its axes straight and as long as they were. */
   private turn(dt: number): void {
     const { m, wx, wy, wz } = this;
+    const { scale } = this.model;
     for (let c = 0; c < 12; c += 4) {
       const x = m[c]!;
       const y = m[c + 1]!;
@@ -162,15 +161,15 @@ export class Piece extends Solid {
       m[c + 1] = y + (wz * x - wx * z) * dt;
       m[c + 2] = z + (wx * y - wy * x) * dt;
     }
-    let l = 1 / Math.hypot(m[0]!, m[1]!, m[2]!);
+    let l = scale / Math.sqrt(m[0]! * m[0]! + m[1]! * m[1]! + m[2]! * m[2]!);
     for (let i = 0; i < 3; i++) m[i]! *= l;
-    const d = m[0]! * m[4]! + m[1]! * m[5]! + m[2]! * m[6]!;
+    const d = (m[0]! * m[4]! + m[1]! * m[5]! + m[2]! * m[6]!) / (scale * scale);
     for (let i = 0; i < 3; i++) m[4 + i]! -= d * m[i]!;
-    l = 1 / Math.hypot(m[4]!, m[5]!, m[6]!);
+    l = scale / Math.sqrt(m[4]! * m[4]! + m[5]! * m[5]! + m[6]! * m[6]!);
     for (let i = 0; i < 3; i++) m[4 + i]! *= l;
-    m[8] = m[1]! * m[6]! - m[2]! * m[5]!;
-    m[9] = m[2]! * m[4]! - m[0]! * m[6]!;
-    m[10] = m[0]! * m[5]! - m[1]! * m[4]!;
+    m[8] = (m[1]! * m[6]! - m[2]! * m[5]!) / scale;
+    m[9] = (m[2]! * m[4]! - m[0]! * m[6]!) / scale;
+    m[10] = (m[0]! * m[5]! - m[1]! * m[4]!) / scale;
   }
 
   private put(): void {
@@ -194,8 +193,8 @@ export class Pieces {
   constructor(private readonly r: Renderer) {}
 
   /** A piece that came away from something, from the builders. */
-  fromBit(bit: Bit, whole: Mat4): Piece {
-    const vol = volumeOf(bit.cells, bit.size);
+  fromBit(bit: Bit, whole: Mat4, scale = 1): Piece {
+    const vol = new Volume(...bit.size, bit.cells);
     const h = this.r.upload(bit.mesh, PASS.picture | PASS.sun);
     const model: Model = {
       name: 'piece',
@@ -204,20 +203,16 @@ export class Pieces {
       rough: null,
       count: bit.count,
       kind: { hold: 'loose' },
+      scale,
     };
     return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h));
   }
 
   /** A whole thing that comes loose as it is: what it was is gone from where it stood. */
   fromSolid(s: Solid): Piece {
-    let w = s.own ? undefined : weights.get(s.vol);
-    if (!w) {
-      w = weigh(s.vol);
-      if (!s.own) weights.set(s.vol, w);
-    }
     const mine = s.own && s.h !== s.model.h ? s.h : null;
     const model: Model = { ...s.model, vol: s.vol, h: s.h, rough: null, count: s.left };
-    const p = new Piece(model, s.m, w, mine);
+    const p = new Piece(model, s.m, s.weight, mine);
     // the picture of it goes with the piece; what is left behind has nothing of its own
     if (s.rough && s.rough !== s.model.rough) this.r.release(s.rough);
     s.gone = true;

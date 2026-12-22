@@ -32,6 +32,11 @@ export class Pool {
     }
   }
 
+  /** Whether there are builders at all. */
+  get many(): boolean {
+    return this.builders.length > 0;
+  }
+
   /** How many jobs are waiting or being done. */
   get load(): number {
     return this.waiting.length + this.out.size;

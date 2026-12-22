@@ -1,0 +1,161 @@
+import { sidesOf, type Sides } from './facing';
+import { bind, texture } from './gl';
+import type { Vec3 } from './math';
+import type { Mesh } from './mesher';
+import { Room } from './room';
+
+/**
+ * Where the meshes lie on the graphics chip: in a few pages, each two tables with room for many
+ * meshes, one of rectangles and one of the faces on them. A mesh that changes only touches its own
+ * places, and what was thrown away makes room for the next.
+ */
+export interface Page {
+  readonly id: number;
+  readonly quadTex: WebGLTexture;
+  readonly faceTex: WebGLTexture;
+  readonly quads: Room;
+  readonly faces: Room;
+}
+
+/** What a mesh is drawn into: the picture, the sun's map, the world from above. */
+export const PASS = { picture: 1, sun: 2, above: 4, all: 7, back: 8 } as const;
+
+/** A mesh that lies ready on the graphics chip. */
+export interface Handle {
+  readonly page: Page;
+  readonly first: number;
+  readonly count: number;
+  /** Where the rectangles of each of its sides begin. */
+  readonly sides: Sides;
+  /** Where its faces lie, and how many. */
+  readonly base: number;
+  readonly faces: number;
+  /** Its middle and how far it reaches from there, in its own blocks: to leave out what is not seen. */
+  readonly middle: Vec3;
+  readonly reach: number;
+  /** Which pictures of a frame it is in: `PASS`, added up; `back` is behind all else, and drawn last. */
+  readonly passes: number;
+  /** Which are drawn first: those that share a page together, the ground last. */
+  readonly order: number;
+  /** The first of the places it is drawn at in the frame that is being put together, or -1. */
+  head: number;
+}
+
+export const ROW = 2048;
+/** Rows of a page's two tables. */
+const PAGE = { quads: 64, faces: 256 } as const;
+
+export class Store {
+  readonly pages: Page[] = [];
+  /** The most rectangles there are on one page. */
+  most = 0;
+
+  constructor(private readonly gl: WebGL2RenderingContext) {}
+
+  /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */
+  upload(mesh: Mesh, passes: number): Handle {
+    const { quadCount: count, faceCount: faces, quads } = mesh;
+    let page: Page | null = null;
+    let first = 0;
+    let base = 0;
+    for (const p of this.pages) {
+      first = p.quads.take(count || 1);
+      if (first < 0) continue;
+      base = p.faces.take(faces || 1);
+      if (base >= 0) {
+        page = p;
+        break;
+      }
+      p.quads.give(first, count || 1);
+    }
+    if (!page) {
+      page = this.page(count, faces);
+      first = page.quads.take(count || 1);
+      base = page.faces.take(faces || 1);
+    }
+    const sides = sidesOf(quads);
+    if (count) {
+      for (let i = 2; i < count * 4; i += 4) quads[i] = quads[i]! + base;
+      this.write(page.quadTex, first, quads, true);
+      this.write(page.faceTex, base, mesh.faces, false);
+      // taken back at once, for who hands the same mesh over again
+      for (let i = 2; i < count * 4; i += 4) quads[i] = quads[i]! - base;
+    }
+    const [x, y, z] = mesh.size;
+    return {
+      page,
+      first,
+      count,
+      sides,
+      base,
+      faces,
+      middle: [x / 2, y / 2, z / 2],
+      reach: Math.hypot(x, y, z) / 2,
+      passes,
+      order: (passes & PASS.back ? 1000 : 0) + page.id,
+      head: -1,
+    };
+  }
+
+  /** Forget a mesh: its place goes to the next one. Nothing may draw it after this. */
+  release(h: Handle): void {
+    h.page.quads.give(h.first, h.count || 1);
+    h.page.faces.give(h.base, h.faces || 1);
+  }
+
+  /** How many rectangles there is room for, and how many of those places are taken. */
+  get held(): { room: number; taken: number } {
+    let room = 0;
+    let left = 0;
+    for (const { quads } of this.pages) {
+      room += quads.size;
+      left += quads.left;
+    }
+    return { room, taken: room - left };
+  }
+
+  /** Another page, with room for a mesh that is bigger than most if there is one. */
+  private page(count: number, faces: number): Page {
+    const { gl } = this;
+    const quadRows = Math.max(PAGE.quads, Math.ceil(count / ROW));
+    const faceRows = Math.max(PAGE.faces, Math.ceil(faces / ROW));
+    const quadTex = texture(gl, gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, ROW, quadRows);
+    const faceTex = texture(gl, gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, ROW, faceRows);
+    const p = {
+      id: this.pages.length,
+      quadTex,
+      faceTex,
+      quads: new Room(quadRows * ROW),
+      faces: new Room(faceRows * ROW),
+    };
+    this.pages.push(p);
+    this.most = Math.max(this.most, quadRows * ROW);
+    return p;
+  }
+
+  /** Write entries into a table from the `at`th on, over as many rows as they take. */
+  private write(
+    tex: WebGLTexture,
+    at: number,
+    data: Uint32Array | Uint8Array,
+    wide: boolean,
+  ): void {
+    const { gl } = this;
+    const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE;
+    bind(gl, 0, tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    let from = 0;
+    const n = data.length / 4;
+    while (from < n) {
+      const x = (at + from) % ROW;
+      const y = Math.floor((at + from) / ROW);
+      const whole = x === 0 ? Math.floor((n - from) / ROW) : 0;
+      const w = whole ? ROW : Math.min(ROW - x, n - from);
+      const h = whole || 1;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA_INTEGER, type, data, from * 4);
+      from += w * h;
+    }
+  }
+}

@@ -1,8 +1,9 @@
 import type { Handle, Renderer } from '../engine/renderer';
-import { chain, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
-import { meshVolume } from '../engine/mesher';
+import type { Volume } from '../engine/volume';
+import { chain, hung, moved, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
 import type { Part, Vehicle } from '../models/kit';
 import type { Pose } from '../models/place';
+import type { Assembled } from '../work/jobs';
 import { makeModel, Solid, type Model } from '../world/solid';
 
 /** What vehicles of one make share while they are whole. */
@@ -13,22 +14,23 @@ export interface Stock {
   readonly frames: readonly (readonly Handle[])[];
 }
 
-export function makeStock(r: Renderer, vehicle: Vehicle): Stock {
-  const seen = new Map<unknown, Model>();
+export function makeStock(r: Renderer, { vehicle, shaped }: Assembled): Stock {
+  const seen = new Map<Volume, Model>();
+  const model = (name: string, v: Volume): Model => {
+    let m = seen.get(v);
+    if (!m) seen.set(v, (m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' })));
+    return m;
+  };
   return {
     vehicle,
-    models: vehicle.parts.map((p) => {
-      let m = seen.get(p.vol);
-      if (!m) seen.set(p.vol, (m = makeModel(r, p.name, p.vol, { hold: 'loose' })));
-      return m;
-    }),
-    frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => r.upload(meshVolume(v)))),
+    models: vehicle.parts.map((p) => model(p.name, p.vol)),
+    frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v).h)),
   };
 }
 
 /** One part of a vehicle on the road: it has blocks to lose, and can come off. */
 export class RigPart extends Solid {
-  joint: Mat4;
+  readonly joint: Mat4 = translation(0, 0, 0);
 
   constructor(
     model: Model,
@@ -37,7 +39,6 @@ export class RigPart extends Solid {
     readonly frames: readonly Handle[],
   ) {
     super(model, translation(0, 0, 0));
-    this.joint = this.m;
   }
 }
 
@@ -46,6 +47,7 @@ const NONE: Vec3 = [0, 0, 0];
 /** A vehicle's parts, each hung where it belongs. */
 export class Rig {
   readonly parts: readonly RigPart[];
+  private readonly named: ReadonlyMap<string, RigPart>;
 
   constructor(stock: Stock) {
     const parts: RigPart[] = [];
@@ -54,10 +56,11 @@ export class Rig {
       parts.push(new RigPart(stock.models[i]!, p, on, stock.frames[i]!));
     });
     this.parts = parts;
+    this.named = new Map(parts.map((p) => [p.part.name, p]));
   }
 
   part(name: string): RigPart {
-    return this.parts.find((p) => p.part.name === name)!;
+    return this.named.get(name)!;
   }
 
   /** Put every part in its place: the vehicle at `at`, its parts turned by `pose`, moved up by `lift`. */
@@ -71,14 +74,17 @@ export class Rig {
       const { part: p } = s;
       const t = pose[p.name] ?? NONE;
       const left = p.flip ?? false;
-      s.joint = chain(
+      hung(
         s.on ? s.on.joint : at,
-        translation(p.at[0], p.at[1], p.at[2] + (lift[p.name] ?? 0)),
-        rotation(2, t[2] + (left ? Math.PI : 0)),
-        rotation(1, left ? -t[1] : t[1]),
-        rotation(0, t[0]),
+        p.at[0],
+        p.at[1],
+        p.at[2] + (lift[p.name] ?? 0),
+        t[0],
+        left ? -t[1] : t[1],
+        t[2] + (left ? Math.PI : 0),
+        s.joint,
       );
-      s.m = chain(s.joint, translation(-p.pivot[0], -p.pivot[1], -p.pivot[2]));
+      moved(s.joint, -p.pivot[0], -p.pivot[1], -p.pivot[2], s.m);
       s.moved();
     }
     this.at = at;

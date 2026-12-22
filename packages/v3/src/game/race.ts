@@ -34,7 +34,6 @@ export class Race {
   readonly entries: readonly Entry[];
   /** Seconds since the lights went green; below 0 while they count down. */
   clock = -COUNT;
-  private readonly spot: Place = { s: 0, d: 0 };
 
   constructor(
     private readonly course: Course,
@@ -72,9 +71,9 @@ export class Race {
     return Math.min(this.laps, Math.max(1, Math.floor(e.run / this.course.length) + 1));
   }
 
-  /** Look where one is now, `way` being which way it goes. Tells when it crossed the line. */
-  follow(e: Entry, x: number, y: number, way: number, dt: number): Crossed {
-    const p = this.course.near(x, y, this.spot);
+  /** Look where one is now (null: nowhere near the road), `way` being which way it goes. Tells when
+   * it crossed the line. */
+  follow(e: Entry, p: Place | null, way: number, dt: number): Crossed {
     const on = p && this.course.gap(e.s, p.s);
     if (!p || on === null || Math.abs(on) > LEAP) {
       e.lost += dt;

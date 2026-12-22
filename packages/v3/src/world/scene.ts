@@ -1,0 +1,294 @@
+import { mul, translation, type Mat4 } from '../engine/math';
+import type { Area, Renderer } from '../engine/renderer';
+import { LAMPS } from '../models/pickups';
+import { LOOKS, sizeOf, WAVES } from '../models/things';
+import type { Pool } from '../work/pool';
+import { thing } from '../work/shelf';
+import { layForest, type Laid, type Pole, type Spot, type Watcher } from './forest';
+import { SQUARE } from './ground';
+import { Land } from './land';
+import { makeModel, Solid, type Kind, type Model } from './solid';
+import { forestCourse, forestGround, racingLine } from './track';
+
+/**
+ * The world as it is raced in: the ground, and all that stands on it, each thing blocks that can be
+ * shot out of it. Where things stand is laid out by the forest (forest.ts); here they are stood up,
+ * found, drawn, and put back for the next race.
+ */
+
+/** How things take being driven into, by the first part of their name. */
+const KINDS: readonly (readonly [string, Kind])[] = [
+  ['kerb', { hold: 'none' }],
+  ['bush', { hold: 'soft' }],
+  ['crate', { hold: 'loose', mass: 0.16 }],
+  ['barrel-red', { hold: 'loose', mass: 0.12, bursts: true }],
+  ['barrel', { hold: 'loose', mass: 0.12 }],
+  ['tyres', { hold: 'loose', mass: 0.14 }],
+  ['fence', { hold: 'loose', mass: 0.07 }],
+  ['arrows', { hold: 'loose', mass: 0.08 }],
+  ['wall', { hold: 'loose', mass: 0.8 }],
+];
+const FIXED: Kind = { hold: 'fixed' };
+const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;
+
+/** How far outside the picture a thing may stand and still throw a shadow into it. */
+const ROOM = 80;
+/** The squares things are sorted into, to find those about a place. */
+const CELL = 128;
+/** The furthest any thing reaches from its middle. */
+const FAR = 130;
+/** Squares of ground about the line that are built before all others: what the grid shows. */
+const FIRST = 117;
+
+interface Fan extends Watcher {
+  /** When it took to its heels, and which way. */
+  fled?: { at: number; vx: number; vy: number };
+}
+
+/** Things kept by where they are. */
+class Grid<T extends { readonly x: number; readonly y: number }> {
+  private readonly cells = new Map<number, T[]>();
+
+  private static key(x: number, y: number): number {
+    return (Math.floor(x / CELL) + 512) * 1024 + Math.floor(y / CELL) + 512;
+  }
+
+  add(t: T): void {
+    const k = Grid.key(t.x, t.y);
+    const l = this.cells.get(k);
+    if (l) l.push(t);
+    else this.cells.set(k, [t]);
+  }
+
+  /** Empty it, `f` being told of each thing that was in it. */
+  clear(f?: (t: T) => void): void {
+    if (f) for (const l of this.cells.values()) l.forEach(f);
+    this.cells.clear();
+  }
+
+  remove(t: T): void {
+    const l = this.cells.get(Grid.key(t.x, t.y));
+    const i = l?.indexOf(t) ?? -1;
+    if (i >= 0) l!.splice(i, 1);
+  }
+
+  /** Every thing whose middle is in a stretch, or a little outside it. */
+  each({ x0, y0, x1, y1 }: Area, f: (t: T) => void): void {
+    for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++)
+      for (let b = Math.floor(y0 / CELL); b <= Math.floor(y1 / CELL); b++) {
+        const l = this.cells.get((a + 512) * 1024 + b + 512);
+        // from the back, so that some may be taken out on the way
+        if (l)
+          for (let i = l.length - 1; i >= 0; i--) {
+            const t = l[i];
+            if (t) f(t);
+          }
+      }
+  }
+}
+
+const about = (x: number, y: number, r: number): Area => ({
+  x0: x - r,
+  y0: y - r,
+  x1: x + r,
+  y1: y + r,
+});
+const grown = ({ x0, y0, x1, y1 }: Area, by: number): Area => ({
+  x0: x0 - by,
+  y0: y0 - by,
+  x1: x1 + by,
+  y1: y1 + by,
+});
+
+export class Scene {
+  readonly course = forestCourse();
+  readonly racing = racingLine(this.course);
+  readonly land: Land;
+  /** Where everything stands, for each race anew. */
+  private readonly laid: Laid;
+  private readonly things = new Grid<Solid>();
+  private readonly fans = new Grid<Fan>();
+  private readonly flags = new Grid<Pole>();
+  private readonly made = new Map<string, Model>();
+  private readonly scratch: Mat4 = new Float32Array(16);
+  private towers: Solid[] = [];
+  private now = 0;
+
+  /** Lays the world out; the builders are at the ground about the line meanwhile. */
+  constructor(
+    private readonly r: Renderer,
+    pool: Pool,
+  ) {
+    this.land = new Land(forestGround(this.course), r, pool);
+    const line = this.course.stand(0);
+    this.land.plan(this.along(), FIRST, line.x, line.y);
+    this.laid = layForest(this.course, this.land.untouched);
+  }
+
+  /** The squares of country a lap shows, from those about the line on. */
+  private along(): (readonly [number, number])[] {
+    const { course } = this;
+    const seen = new Set<number>();
+    const out: (readonly [number, number])[] = [];
+    for (let s = 0; s < course.length; s += SQUARE) {
+      const p = course.stand(s);
+      const [a, b] = [Math.floor(p.x / SQUARE), Math.floor(p.y / SQUARE)];
+      for (let j = b - 4; j <= b + 4; j++)
+        for (let i = a - 6; i <= a + 6; i++) {
+          const k = (i + 2048) * 4096 + j + 2048;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          out.push([i, j]);
+        }
+    }
+    return out;
+  }
+
+  /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
+  restore(): void {
+    this.things.clear((s) => {
+      s.free(this.r);
+    });
+    for (const g of [this.fans, this.flags]) g.clear();
+    this.towers = [];
+    for (const spot of this.laid.spots) {
+      const s = new Solid(this.model(spot.name), this.stood(spot));
+      this.things.add(s);
+      if (spot.name === 'tower') this.towers.push(s);
+    }
+    for (const f of this.laid.crowd) this.fans.add({ ...f });
+    for (const f of this.laid.poles) this.flags.add(f);
+    this.land.heal();
+  }
+
+  private model(name: string): Model {
+    let m = this.made.get(name);
+    if (!m)
+      this.made.set(name, (m = makeModel(this.r, name, thing(name), kindOf(name), sizeOf(name))));
+    return m;
+  }
+
+  /** Light so many of the towers' lamps. */
+  lamps(n: number, go: boolean): void {
+    if (!n) return;
+    const lit = this.model(go ? 'lamp-green' : 'lamp-red').h;
+    for (const t of this.towers) {
+      // one that was shot to pieces lights nothing
+      if (t.gone || t.left < t.model.count * 0.7) continue;
+      for (let i = 0; i < (go ? 3 : n); i++)
+        this.r.draw(lit, mul(t.m, translation(LAMPS.x, LAMPS.y, LAMPS.z[i]!)));
+    }
+  }
+
+  height(x: number, y: number): number {
+    return this.land.height(x, y);
+  }
+
+  /** Every thing that may touch a place or come within `r` of it. */
+  near(x: number, y: number, r: number, f: (s: Solid) => void): void {
+    this.things.each(about(x, y, r + FAR), (s) => {
+      const far = r + s.reach;
+      if (!s.gone && (s.x - x) ** 2 + (s.y - y) ** 2 < far * far) f(s);
+    });
+  }
+
+  /** Take a thing out of the world: it is somewhere else now, or nowhere. */
+  remove(s: Solid): void {
+    this.things.remove(s);
+    s.free(this.r);
+  }
+
+  /** The crowd near a blast leaps out of the way, and flags near it come down. */
+  scare(x: number, y: number, r: number): void {
+    this.fans.each(about(x, y, r), (f) => {
+      const [dx, dy] = [f.x - x, f.y - y];
+      const far = Math.hypot(dx, dy) || 1;
+      if (far > r || f.fled) return;
+      f.fled = {
+        at: this.now + f.own * 0.12,
+        vx: (dx / far) * (60 + f.own * 70),
+        vy: (dy / far) * (60 + f.own * 70) + 30,
+      };
+    });
+    this.flags.each(about(x, y, r * 0.8), (f) => {
+      if (Math.hypot(f.x - x, f.y - y) < r * 0.8) this.flags.remove(f);
+    });
+  }
+
+  /** Draw what the picture shows of the world, `cheer` (0 to 1) saying how wild the crowd is. */
+  draw(t: number, area: Area, cheer: number): void {
+    const { r } = this;
+    this.now = t;
+    this.land.draw(area);
+    this.things.each(grown(area, ROOM + FAR), (s) => {
+      const far = s.reach + ROOM;
+      if (s.x < area.x0 - far || s.x > area.x1 + far || s.y < area.y0 - far || s.y > area.y1 + far)
+        return;
+      if (s.gone) this.remove(s);
+      else s.draw(r);
+    });
+    this.fans.each(grown(area, ROOM), (f) => {
+      if (f.fled) {
+        this.flee(f, t - f.fled.at);
+        return;
+      }
+      // each jumps to a beat of its own, higher the nearer the cars are
+      const beat = (t * (1.7 + f.own * 0.9) + f.own * 7) % 1;
+      const on = f.own < 0.25 + cheer * 0.75;
+      const jump = on ? Math.max(0, Math.sin(beat * Math.PI)) * (1 + cheer * 4) : 0;
+      this.watcher(f, on && beat < 0.62, f.x, f.y, f.z + jump, f.a + (f.own - 0.5) * 0.7);
+    });
+    this.flags.each(grown(area, ROOM), (f) => {
+      const n = Math.floor(t * 9 + f.own * WAVES) % WAVES;
+      const { h } = this.model(`flag${f.look}-${n}`);
+      r.draw(h, this.at(f.x, f.y, f.z, 0, 0, 0));
+    });
+  }
+
+  /** One of the crowd on its way: a leap, then off through the grass and out of the story. */
+  private flee(f: Fan, t: number): void {
+    const { vx, vy } = f.fled!;
+    if (t > 2.6) {
+      this.fans.remove(f);
+      return;
+    }
+    const s = Math.max(0, t);
+    const x = f.x + vx * s;
+    const y = f.y + vy * s;
+    const floor = this.height(x, y);
+    const leap = f.z + 110 * s - 130 * s * s;
+    const hop = Math.abs(Math.sin(s * 11 + f.own * 6)) * 6;
+    const z = Math.max(leap, floor + hop) - Math.max(0, s - 2.2) * 50;
+    this.watcher(f, Math.floor(s * 8 + f.own * 4) % 2 === 0, x, y, z, Math.atan2(vy, vx));
+  }
+
+  /** One of the crowd at a place, its paws up in the air or not. */
+  private watcher(f: Fan, up: boolean, x: number, y: number, z: number, a: number): void {
+    const { h } = this.model(`fan-${up ? 'up' : 'down'}${f.look % LOOKS}`);
+    this.r.draw(h, this.at(x, y, z, a, h.middle[0], h.middle[1]));
+  }
+
+  /** Where a thing's blocks go when its middle stands on a spot. */
+  private stood({ name, x, y, z, a }: Spot): Mat4 {
+    const { h, scale } = this.model(name);
+    const m = this.at(x, y, z, a, h.middle[0] * scale, h.middle[1] * scale).slice();
+    for (let i = 0; i < 12; i++) m[i]! *= scale;
+    return m;
+  }
+
+  /** Turned by `a` about the point `px`, `py` of its own, which stands at `x`, `y`, `z`. The matrix
+   * given back is used again by the next call. */
+  private at(x: number, y: number, z: number, a: number, px: number, py: number): Mat4 {
+    const m = this.scratch;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    m[0] = m[5] = c;
+    m[1] = s;
+    m[4] = -s;
+    m[10] = m[15] = 1;
+    m[12] = x - c * px + s * py;
+    m[13] = y - s * px - c * py;
+    m[14] = z;
+    return m;
+  }
+}

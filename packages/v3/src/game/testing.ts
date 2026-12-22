@@ -9,6 +9,10 @@ export class Blank {
   /** Meshes handed over and not taken back. */
   held = 0;
   drawn = 0;
+  private readonly list = { add: (): number => this.drawn++ };
+  readonly cubes = this.list;
+  readonly softs = this.list;
+  readonly halos = this.list;
 
   upload(mesh: Mesh): Handle {
     this.held++;
@@ -25,8 +29,8 @@ export class Blank {
     this.drawn++;
   }
 
-  soft(): void {
-    this.drawn++;
+  far(): void {
+    // nobody looks from there
   }
 
   shows({ at }: Camera): Area {

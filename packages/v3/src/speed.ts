@@ -25,46 +25,6 @@ export function summary(ms: readonly number[]): { fps: number; slow: number } {
   };
 }
 
-/**
- * Keeps the picture steady at sixty: when frames take longer than that for a while the picture is
- * drawn a little less sharp, and sharper again when there is plenty of room. A sharpness that was
- * too much once is not tried again.
- */
-export class Steady {
-  private ms: number[] = [];
-  private rest = 60;
-  private easy = 0;
-  private most = 1;
-
-  constructor(private scale: number) {}
-
-  /** Called with how long each frame took; gives back a new sharpness when it should change. */
-  frame(ms: number): number | null {
-    // the page was away, or everything was being set up anew
-    if (this.rest-- > 0 || ms > 250) return null;
-    this.ms.push(ms);
-    if (this.ms.length < 45) return null;
-    const l = this.ms.sort((a, b) => a - b);
-    this.ms = [];
-    // most of the frames have to make it, not the middle one alone
-    const usual = l[Math.floor(l.length * 0.75)]!;
-    if (usual > 18.5 && this.scale > 0.45) {
-      this.most = this.scale - 0.05;
-      this.easy = 0;
-      return this.to(Math.max(0.45, this.scale - (usual > 26 ? 0.2 : 0.1)));
-    }
-    this.easy = usual < 12 ? this.easy + 1 : 0;
-    if (this.easy < 6 || this.scale + 0.1 > this.most) return null;
-    this.easy = 0;
-    return this.to(this.scale + 0.1);
-  }
-
-  private to(scale: number): number {
-    this.rest = 30;
-    return (this.scale = Math.round(scale * 100) / 100);
-  }
-}
-
 /** Seconds each one drives for. */
 const SECONDS = 9;
 

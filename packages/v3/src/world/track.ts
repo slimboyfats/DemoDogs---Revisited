@@ -1,8 +1,8 @@
 import { M } from '../engine/materials';
-import { cloud, dice } from '../models/kit';
+import { clouds, dice, waves } from '../models/kit';
 import { KERB } from '../models/trackside';
-import { Course, type Bend, type Corner, type Place } from './course';
-import { LEVEL, type Column, type Ground } from './ground';
+import { AWAY, Course, type Bend, type Corner, type Place } from './course';
+import { LEVEL, type Ground, type Patch } from './ground';
 
 /**
  * The forest track: which way it goes, the line that is the quickest round it, and what the ground
@@ -21,6 +21,8 @@ const CORNERS: readonly Corner[] = [
   [-2300, -1740, 420],
   [-2300, 0, 420],
 ];
+/** How thick the earth under grass is: told from all else by that. */
+const GRASS = 5;
 /** How far from the line to the first bend. */
 export const LEAD = 1100;
 
@@ -78,9 +80,24 @@ export function racingLine(course: Course): (s: number) => number {
   };
 }
 
+/** The tables a patch of the forest's ground is worked out in, `n` places a side. */
+class Sheets {
+  readonly s: Float32Array;
+  readonly d: Float32Array;
+  readonly swell: Float32Array;
+  readonly lush: Float32Array;
+  readonly fine: Float32Array;
+  readonly edge: Float32Array;
+
+  constructor(readonly n: number) {
+    const row = (): Float32Array => new Float32Array(n * n);
+    [this.s, this.d, this.swell] = [row(), row(), row()];
+    [this.lush, this.fine, this.edge] = [row(), row(), row()];
+  }
+}
+
 /** How the ground is made at each place: road, its worn edges, and the meadow and woods beyond. */
 export function forestGround(course: Course): Ground {
-  const p: Place = { s: 0, d: 0 };
   const racing = racingLine(course);
   // what goes along the road, looked up for every eighth block of the lap: whether there are
   // kerbs, how much cars turn there, and how wide the sand is where they run wide, on each side
@@ -101,64 +118,154 @@ export function forestGround(course: Course): Ground {
       if (sharp(b) && ends > 0) pit[i] = Math.max(pit[i]!, Math.sqrt(ends));
     }
   }
-  return (x: number, y: number, c: Column): void => {
-    c.crust = 4;
-    c.under = M.dirt;
-    c.deep = M.stoneDark;
-    const near = course.near(x, y, p);
-    const off = near ? Math.abs(p.d) - HALF : 999;
-    const i8 = near ? Math.floor(p.s / 8) : 0;
-    if (near && off < 0) {
-      // tarmac, brushed the way the cars go, darker where their tyres run
-      c.height = LEVEL;
-      c.under = M.asphaltDark;
-      c.crust = 3;
-      c.deep = M.dirt;
-      const line = Math.abs(Math.abs(racing(p.s) - p.d) - 12) + cloud(p.s / 60, 3, 9) * 4;
-      const worn = 0.2 + (0.35 + turning[i8]! * 0.9) * Math.max(0, 1 - line / 11);
-      const streak = dice(p.s / 11, p.d, 1) * 0.55 + dice(p.s / 3, p.d, 2) * 0.45;
-      c.top =
-        streak < worn * 0.75 - 0.24
-          ? M.rubber
-          : streak < worn * 0.62
-            ? M.asphaltDark
-            : streak > 0.88
-              ? M.asphaltLight
-              : M.asphalt;
-      if (off > -4) c.top = M.line;
-      if (Math.abs(p.d) < 2 && p.s % 84 < 42) c.top = M.line;
+  const sheets = new Map<number, Sheets>();
+  const plant: Place = { s: 0, d: 0 };
+
+  /** The road at a place: tarmac, brushed the way the cars go, darker where their tyres run. */
+  const road = (p: Patch, k: number, x: number, y: number, s: number, d: number): void => {
+    p.height[k] = LEVEL;
+    p.under[k] = M.asphaltDark;
+    p.crust[k] = 3;
+    p.deep[k] = M.dirt;
+    const roll = dice(x, y, 2);
+    if (s < 15) {
       // the line the race starts at, in squares
-      if (p.s < 15) c.top = (Math.floor(p.s / 5) + Math.floor(p.d / 5)) & 1 ? M.line : M.black;
+      p.top[k] = (Math.floor(s / 5) + Math.floor(d / 5)) & 1 ? M.line : M.black;
+      p.shade[k] = 6 + roll * 4;
       return;
     }
-    if (near && off < KERB.wide - 5 && kerbed[i8]) {
-      c.height = LEVEL;
-      c.top = M.stoneDark;
+    if (HALF - Math.abs(d) < 4 || (Math.abs(d) < 2 && s % 84 < 42)) {
+      p.top[k] = M.line;
+      p.shade[k] = 6 + roll * 5;
       return;
     }
-    const n = dice(x, y);
-    const lush = cloud(x / 16, y / 16, 5) * 0.6 + cloud(x / 5, y / 5, 9) * 0.4;
-    // the meadow swells a little away from the road
-    const swell = cloud(x / 110, y / 110, 3) * Math.min(1, Math.max(0, off - 70) / 120) * 7;
-    c.height = LEVEL + 1 + Math.floor(swell);
-    // bare earth beside the road where wheels have been, sand where cars run wide
-    const sand = pits[p.d > 0 ? 0 : 1];
-    const wide = near ? sand[i8]! + (sand[i8 + 1]! - sand[i8]!) * (p.s / 8 - i8) : 0;
-    const pit = wide && (48 + (cloud(x / 26, y / 26, 8) - 0.5) * 16) * wide;
-    if (near && off < pit) {
-      const rake = Math.floor(off + cloud(x / 30, y / 30, 2) * 6) % 5 === 0;
-      c.top = rake || n > 0.9 ? M.sandDark : M.sand;
-      c.under = M.sandDark;
-      c.height = LEVEL;
-      return;
-    }
-    if (near && off < 7 + cloud(x / 12, y / 12, 4) * 9 - 4) {
-      c.top = n > 0.6 ? M.dirtDark : M.dirt;
-      c.height = LEVEL;
-      return;
-    }
-    const tone = lush + (dice(x, y, 7) - 0.5) * 0.35;
-    c.top = tone > 0.62 ? M.grassLight : tone < 0.38 ? M.grassDark : M.grass;
-    if (n + lush > 1.25) c.height += n + lush > 1.43 ? 2 : 1;
+    // two tyres either side of the line the cars take, and the smears that left it
+    const off = Math.abs(racing(s) - d);
+    const track = Math.max(0, 1 - Math.abs(off - 12) / 12);
+    const much = 0.3 + 0.7 * turning[Math.floor(s / 8)]!;
+    const smear = waves(s / 34, d / 2.1, 1) * 0.6 + waves(s / 95, d / 5.5, 4) * 0.4;
+    const dark = Math.max(track * 0.75, 0.42 - off / 160) * much * (0.25 + 1.5 * smear);
+    p.top[k] = dark > 0.66 ? M.rubber : M.asphalt;
+    const light = 8.6 - dark * 9 + (waves(x / 38, y / 38, 6) - 0.5) * 3 + (roll - 0.5) * 2.6;
+    p.shade[k] = Math.max(0, Math.min(15, light));
+  };
+
+  /** Clumps of longer grass, a few blocks each, thicker where it is lush. */
+  const clumps = (p: Patch, f: Sheets, x0: number, y0: number): void => {
+    const { n } = p;
+    for (let b = Math.floor(y0 / 3); b * 3 < y0 + n; b++)
+      for (let a = Math.floor(x0 / 3); a * 3 < x0 + n; a++) {
+        const roll = dice(a, b, 31);
+        if (roll > 0.42) continue;
+        const i0 = a * 3 - x0;
+        const j0 = b * 3 - y0;
+        const mid = Math.max(0, Math.min(n - 1, i0 + 1)) + Math.max(0, Math.min(n - 1, j0 + 1)) * n;
+        if (roll > 0.05 + f.lush[mid]! * 0.34) continue;
+        const look = dice(a, b, 32);
+        const wide = look < 0.25 ? 1 : look < 0.7 ? 2 : 3;
+        const deep = (look * 7.3) % 1 < 0.5 ? 1 : 2;
+        const tone = (look * 13.7) % 1;
+        for (let j = Math.max(0, j0); j < Math.min(n, j0 + deep); j++)
+          for (let i = Math.max(0, i0); i < Math.min(n, i0 + wide); i++) {
+            const k = i + j * n;
+            if (p.crust[k] !== GRASS) continue;
+            p.tall[k] = tone > 0.86 ? 2 : 1;
+            p.top[k] = tone > 0.3 ? M.grassLight : M.grass;
+            p.shade[k] = 7 + tone * 6 + dice(i + x0, j + y0, 33) * 2;
+          }
+      }
+  };
+
+  /** Tufts of blades, some with flowers, here and there where there is room. */
+  const tufts = (p: Patch, x0: number, y0: number): void => {
+    const { n } = p;
+    const reach = 5;
+    for (let b = Math.floor((y0 - reach) / 16); b * 16 < y0 + n + reach; b++)
+      for (let a = Math.floor((x0 - reach) / 16); a * 16 < x0 + n + reach; a++) {
+        const roll = dice(a, b, 18);
+        if (roll > 0.55) continue;
+        const x = Math.floor((a + 0.15 + dice(a, b, 16) * 0.7) * 16);
+        const y = Math.floor((b + 0.15 + dice(a, b, 17) * 0.7) * 16);
+        if (roll > 0.12 + waves(x / 60, y / 60, 21) * 0.35) continue;
+        const near = course.near(x, y, plant);
+        if (near && Math.abs(near.d) - HALF < 14) continue;
+        const kind = Math.floor(dice(a, b, 19) * 8);
+        const flower = [M.petalWhite, M.petalYellow, M.petalRed, 0][kind % 4]!;
+        for (let i = 0; i < 9; i++) {
+          const [u, v] = [Math.floor(dice(kind, i) * 8) - 4, Math.floor(dice(kind, i, 1) * 8) - 4];
+          const [c, r] = [x + u - x0, y + v - y0];
+          if (c < 0 || r < 0 || c >= n || r >= n) continue;
+          const k = c + r * n;
+          if (p.crust[k] !== GRASS) continue;
+          const high = Math.max(2, Math.round(5.6 - Math.hypot(u, v) * 0.7 + dice(kind, i, 2) * 2));
+          const bloom = flower && i % 3 === 0;
+          p.tall[k] = bloom ? high + 1 : high;
+          p.top[k] = bloom ? flower : i % 2 ? M.leafLight : M.grassLight;
+          p.shade[k] = 6 + dice(kind, i, 3) * 6;
+        }
+      }
+  };
+
+  return (x0, y0, p) => {
+    const { n } = p;
+    let f = sheets.get(n);
+    if (!f) sheets.set(n, (f = new Sheets(n)));
+    course.over(x0, y0, n, f.s, f.d);
+    clouds(f.swell, x0, y0, n, 110, 3);
+    clouds(f.lush, x0, y0, n, 26, 5);
+    clouds(f.fine, x0, y0, n, 7, 9);
+    clouds(f.edge, x0, y0, n, 13, 4);
+    p.tall.fill(0);
+    let green = false;
+    for (let j = 0, k = 0; j < n; j++)
+      for (let i = 0; i < n; i++, k++) {
+        const x = x0 + i + 0.5;
+        const y = y0 + j + 0.5;
+        const d = f.d[k]!;
+        const s = f.s[k]!;
+        const off = Math.abs(d) - HALF;
+        if (off < 0) {
+          road(p, k, x, y, s, d);
+          continue;
+        }
+        const near = d !== AWAY;
+        const i8 = near ? Math.floor(s / 8) : 0;
+        p.under[k] = M.dirt;
+        p.crust[k] = 4;
+        p.deep[k] = M.stoneDark;
+        p.height[k] = LEVEL;
+        const roll = dice(x, y);
+        p.shade[k] = 4 + roll * 8;
+        if (off < KERB.wide - 5 && kerbed[i8]) {
+          p.top[k] = M.stoneDark;
+          continue;
+        }
+        // sand where cars run wide, raked; bare earth beside the road where wheels have been
+        const sand = pits[d > 0 ? 0 : 1];
+        const wide = near ? sand[i8]! + (sand[i8 + 1]! - sand[i8]!) * (s / 8 - i8) : 0;
+        if (wide && off < (48 + (waves(x / 26, y / 26, 8) - 0.5) * 16) * wide) {
+          const rake = (((off + waves(x / 34, y / 34, 2) * 9) % 6) + 6) % 6;
+          p.top[k] = M.sand;
+          p.under[k] = M.sandDark;
+          p.shade[k] = (rake < 1.2 ? 1 : 8.5) + f.fine[k]! * 3 + roll * 2.4;
+          continue;
+        }
+        if (off < 3 + f.edge[k]! * 9) {
+          p.top[k] = roll + f.fine[k]! > 1.05 ? M.dirtDark : M.dirt;
+          continue;
+        }
+        // the meadow: soft patches of three greens, and it swells a little away from the road
+        const swell = near ? Math.min(1, Math.max(0, off - 70) / 120) : 1;
+        p.height[k] = LEVEL + 1 + Math.floor(f.swell[k]! * swell * 7);
+        const tone = f.lush[k]! * 0.68 + f.fine[k]! * 0.32;
+        const t = tone + (roll - 0.5) * 0.1;
+        p.top[k] = t > 0.6 ? M.grassLight : t < 0.36 ? M.grassDark : M.grass;
+        p.shade[k] = Math.max(0, Math.min(15, 1.5 + tone * 11 + roll * 3));
+        p.crust[k] = GRASS;
+        green = true;
+      }
+    if (!green) return;
+    clumps(p, f, x0, y0);
+    tufts(p, x0, y0);
   };
 }

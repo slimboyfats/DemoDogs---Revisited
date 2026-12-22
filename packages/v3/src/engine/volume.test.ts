@@ -9,6 +9,34 @@ test('a shape is asked about the middle of every cell', () => {
   expect(v.get(2, 0, 0)).toBe(0);
 });
 
+test('one that says in which box it is only asked about that', () => {
+  const v = new Volume(9, 8, 7);
+  let asked = 0;
+  v.shape(
+    (x, y, z) => {
+      asked++;
+      return Math.floor(x) + Math.floor(y) * 10 + Math.floor(z);
+    },
+    [2, 3, 1, 5, 5, 4],
+  );
+  expect(asked).toBe(3 * 2 * 3);
+  expect(v.get(4, 3, 2)).toBe(4 + 30 + 2);
+  expect(v.count()).toBe(asked);
+});
+
+test('a rod is round, along any of the three ways, and ends at the edge of the box', () => {
+  const cut = (axis: 0 | 1 | 2): Volume =>
+    new Volume(12, 12, 12).rod(axis, 2, 40, 6, 6, 4, M.steel);
+  const [a, b, c] = [cut(0), cut(1), cut(2)];
+  expect(a.count()).toBe(52 * 10);
+  expect(b.count()).toBe(a.count());
+  expect(c.count()).toBe(a.count());
+  expect(a.get(1, 6, 6)).toBe(0);
+  expect(a.get(2, 6, 6)).toBe(M.steel);
+  expect(b.get(6, 11, 6)).toBe(M.steel);
+  expect(c.get(2, 2, 6)).toBe(0);
+});
+
 test('outside the box there is nothing, and nothing can be put there', () => {
   const v = new Volume(2, 2, 2);
   v.set(-1, 0, 0, M.red);

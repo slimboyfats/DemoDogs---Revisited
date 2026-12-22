@@ -40,45 +40,54 @@ function body({ paint, dark, number }: PickupPaint): Volume {
   const arch = (x: number, z: number): number =>
     Math.min(Math.hypot(x - AXLES.rear, z - 7.6), Math.hypot(x - AXLES.front, z - 7.6));
 
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - c);
-    const top = deck(x);
-    if (x > L || z < 6 || z > top) return 0;
-    const w = arch(x, z);
-    // flares over the wheels, black and square, standing out from the sides
-    if (w > 9.4 && w < 11.6 && z > 9 && a < 16.6 && a > 8) return M.coal;
-    let h = x < 1 || x > 69 ? 13 : 14.5;
-    if (z < 8) h -= 1;
-    if (z > top - 1 && x > CAB.front) h -= 1;
-    if (a > h) return 0;
-    if (w < 9.6 && a > 8) return a < 9 && z < 17 ? M.seam : 0;
-    // the bed: walls round a floor of planks
-    if (within(x, 2, CAB.back - 1) && a < 12 && z > 11) return 0;
-    if (within(x, 2, CAB.back - 1) && a < 12 && z > 10)
-      return Math.floor(y) % 4 === 0 ? M.seam : M.woodDark;
-    return z < 9 ? M.coal : paint;
-  });
+  v.shape(
+    (x, y, z) => {
+      const a = Math.abs(y - c);
+      const top = deck(x);
+      if (x > L || z < 6 || z > top) return 0;
+      const w = arch(x, z);
+      // flares over the wheels, black and square, standing out from the sides
+      if (w > 9.4 && w < 11.6 && z > 9 && a < 16.6 && a > 8) return M.coal;
+      let h = x < 1 || x > 69 ? 13 : 14.5;
+      if (z < 8) h -= 1;
+      if (z > top - 1 && x > CAB.front) h -= 1;
+      if (a > h) return 0;
+      if (w < 9.6 && a > 8) return a < 9 && z < 17 ? M.seam : 0;
+      // the bed: walls round a floor of planks
+      if (within(x, 2, CAB.back - 1) && a < 12 && z > 11) return 0;
+      if (within(x, 2, CAB.back - 1) && a < 12 && z > 10)
+        return Math.floor(y) % 4 === 0 ? M.seam : M.woodDark;
+      return z < 9 ? M.coal : paint;
+    },
+    [0, 1, 6, 70, 35, 20],
+  );
 
   // the cab, glass between its posts
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - c);
-    const top = roof(x);
-    if (was || z < BELT || z > top) return was;
-    const h = z < 23 ? 12.5 : z < 27 ? 12 : 11;
-    if (a > h) return 0;
-    if (x > 40 && z > top - 1.3) return a > h - 1.4 ? paint : M.glass;
-    if (z > CAB.roof - 1) return paint;
-    if (x < CAB.back + 2) return within(z, 21, 27) && a < 9 ? M.glass : paint;
-    if (a < h - 1) return M.seam;
-    if (z > 27) return paint;
-    return within(x, 36, 38) || x < 28 ? paint : M.glass;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - c);
+      const top = roof(x);
+      if (was || z < BELT || z > top) return was;
+      const h = z < 23 ? 12.5 : z < 27 ? 12 : 11;
+      if (a > h) return 0;
+      if (x > 40 && z > top - 1.3) return a > h - 1.4 ? paint : M.glass;
+      if (z > CAB.roof - 1) return paint;
+      if (x < CAB.back + 2) return within(z, 21, 27) && a < 9 ? M.glass : paint;
+      if (a < h - 1) return M.seam;
+      if (z > 27) return paint;
+      return within(x, 36, 38) || x < 28 ? paint : M.glass;
+    },
+    [25, 5, 20, 48, 31, 30],
+  );
   // the hatch over the driver
-  v.shape((x, y, z, was) => {
-    const d = Math.max(Math.abs(x - 33.5) * 0.9, Math.abs(y - c - DRIVER));
-    if (z < 24 || d > 5.4) return was;
-    return d < 4.6 ? 0 : was && z > CAB.roof - 1 ? M.black : was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const d = Math.max(Math.abs(x - 33.5) * 0.9, Math.abs(y - c - DRIVER));
+      if (z < 24 || d > 5.4) return was;
+      return d < 4.6 ? 0 : was && z > CAB.roof - 1 ? M.black : was;
+    },
+    [27, 18, 24, 40, 28, 30],
+  );
   v.paint((x, y, z, was) => {
     if (was !== M.glass) return was;
     const s = x > 40 ? y - c + (x - 40) * 0.6 : (x + z) % 9;
@@ -128,13 +137,16 @@ function body({ paint, dark, number }: PickupPaint): Volume {
   tube(v, [22.5, c - 10, 32], [22.5, c + 10, 32], 1.3, M.steelDark);
 
   // the face: a grille with bars, square lamps, a bar to push with and a winch in it
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - c);
-    if (x < 69 || !within(z, 10, 18) || a > 13) return was;
-    if (x > 70) return 0;
-    if (a < 8) return Math.floor(z) % 2 ? M.steelDark : M.seam;
-    return within(a, 9, 12) && within(z, 12, 16) ? M.lamp : M.black;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - c);
+      if (x < 69 || !within(z, 10, 18) || a > 13) return was;
+      if (x > 70) return 0;
+      if (a < 8) return Math.floor(z) % 2 ? M.steelDark : M.seam;
+      return within(a, 9, 12) && within(z, 12, 16) ? M.lamp : M.black;
+    },
+    [69, 5, 10, 70, 31, 18],
+  );
   v.box(69, c - 14, 6, 72, c + 14, 10, M.steelDark);
   v.box(71, c - 4, 7, 73, c + 4, 9, M.steel);
   for (const s of [-1, 1]) {
@@ -200,11 +212,14 @@ function post(gun: Volume): Volume {
   const v = new Volume(gun.sx, gun.sy, gun.sz + up);
   v.stamp(gun, 0, 0, up);
   const [x, y] = [9, gun.sy / 2];
-  v.shape((a, b, z, was) => {
-    const r = Math.hypot(a - x, b - y);
-    if (z > up) return was;
-    if (z < 2) return r < 6 ? M.steelDark : 0;
-    return r < 3 ? (z % 5 < 1 ? M.steel : M.gun) : was;
-  });
+  v.shape(
+    (a, b, z, was) => {
+      const r = Math.hypot(a - x, b - y);
+      if (z > up) return was;
+      if (z < 2) return r < 6 ? M.steelDark : 0;
+      return r < 3 ? (z % 5 < 1 ? M.steel : M.gun) : was;
+    },
+    [3, 4, 0, 15, 16, 15],
+  );
   return v;
 }

@@ -162,12 +162,15 @@ function torso(): Volume {
     [22, 13],
     [26, 9],
   ]);
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - mid);
-    if (z > 26 || x < back(z) || x > front(z)) return 0;
-    const h = half(z) - Math.max(0, x - 26) * 0.6 - Math.max(0, 10 - x) * 0.5;
-    return a > h ? 0 : M.plate;
-  });
+  v.shape(
+    (x, y, z) => {
+      const a = Math.abs(y - mid);
+      if (z > 26 || x < back(z) || x > front(z)) return 0;
+      const h = half(z) - Math.max(0, x - 26) * 0.6 - Math.max(0, 10 - x) * 0.5;
+      return a > h ? 0 : M.plate;
+    },
+    [6, 9, 0, 35, 37, 26],
+  );
   plated(v, 9, 8);
   // the cockpit: a wide pane in a red brow, with a lamp under each side
   v.paint((x, y, z, was) => {
@@ -185,34 +188,43 @@ function torso(): Volume {
   for (const s of [-1, 1]) {
     const y = mid + s * 16.5;
     v.rod(1, Math.min(y - 5, y + 5), Math.max(y - 5, y + 5), 17, 18, 5, M.gun);
-    v.shape((x, py, z, was) => {
-      const a = (py - y) * s;
-      if (!within(a, -4, 6.5) || !within(x, 9, 28) || !within(z, 15, 27)) return was;
-      const over = Math.hypot((x - 18.5) / 1.1, z - 16);
-      if (over > 9.4 || over < 6.8) return was;
-      if (a > 5.4 && over < 8) return was;
-      return a > 3 ? M.red : M.plate;
-    });
+    v.shape(
+      (x, py, z, was) => {
+        const a = (py - y) * s;
+        if (!within(a, -4, 6.5) || !within(x, 9, 28) || !within(z, 15, 27)) return was;
+        const over = Math.hypot((x - 18.5) / 1.1, z - 16);
+        if (over > 9.4 || over < 6.8) return was;
+        if (a > 5.4 && over < 8) return was;
+        return a > 3 ? M.red : M.plate;
+      },
+      [9, 0, 15, 28, 46, 25],
+    );
   }
   // the engine on its back: two pipes, a grille
   v.box(2, mid - 9, 6, 8, mid + 9, 20, M.plateDark);
   v.paint((x, y, z, was) =>
     x < 3 && was && within(z, 8, 18) ? (Math.floor(z) % 2 ? M.seam : M.gun) : was,
   );
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - mid);
-    const d = Math.hypot(x - 5, a - 7);
-    if (within(z, 18, 29) && d < 2.6)
-      return d < 1.5 && z > 27 ? M.seam : z > 25 ? M.rust : M.steelDark;
-    return was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - mid);
+      const d = Math.hypot(x - 5, a - 7);
+      if (within(z, 18, 29) && d < 2.6)
+        return d < 1.5 && z > 27 ? M.seam : z > 25 ? M.rust : M.steelDark;
+      return was;
+    },
+    [2, 13, 18, 8, 33, 29],
+  );
   // the pilot looks out on top, between a headrest and a low screen
-  v.shape((x, y, z, was) => {
-    const d = Math.hypot((x - 19) * 0.9, y - mid);
-    if (z < 21) return was;
-    if (d < 5.4) return 0;
-    return z < 27 && d < 7 && z > 24 ? (was ? M.red : 0) : was;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const d = Math.hypot((x - 19) * 0.9, y - mid);
+      if (z < 21) return was;
+      if (d < 5.4) return 0;
+      return z < 27 && d < 7 && z > 24 ? (was ? M.red : 0) : was;
+    },
+    [11, 16, 21, 27, 30, 26],
+  );
   v.box(10, mid - 5, 25, 13, mid + 5, 32, M.plateDark);
   v.box(12, mid - 4, 27, 13, mid + 4, 31, M.leather);
   v.box(25, mid - 5, 25, 26, mid + 5, 28, M.glassHi);

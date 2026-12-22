@@ -1,64 +1,19 @@
+import { facing, lit, stretches } from './facing';
+import { bind, colorTarget, depthTarget, drop, Program, texture, type Target } from './gl';
 import { materialTable } from './materials';
-import { facing, lit, sidesOf, stretches, type Sides } from './facing';
 import type { Mesh } from './mesher';
-import { apply, lookAt, mul, normalize, ortho, perspective, type Mat4, type Vec3 } from './math';
-import { Room } from './room';
+import { lookAt, mul, normalize, perspective, type Mat4, type Vec3 } from './math';
 import * as S from './shaders';
+import { PASS, Store, type Handle } from './store';
+import { Swarm } from './swarm';
+
+export { PASS, type Handle } from './store';
 
 /**
  * Draws the world of blocks. A frame is: the sun's map (what stands in its light), the world from
- * straight above in small (what stands round a place and what colour it throws back), the picture
- * itself with smoothed edges, then the glow of what is bright and the last touch on the colours.
+ * straight above in small (what stands round a place and what colour it throws back), then the
+ * picture itself, straight to the screen.
  */
-
-/** A mesh that lies ready on the graphics chip. */
-export interface Handle {
-  readonly page: Page;
-  readonly first: number;
-  readonly count: number;
-  /** Where the rectangles of each of its sides begin. */
-  readonly sides: Sides;
-  /** Where its faces lie, and how many. */
-  readonly base: number;
-  readonly faces: number;
-  /** Its middle and how far it reaches from there, in its own blocks: to leave out what is not seen. */
-  readonly middle: Vec3;
-  readonly reach: number;
-  /** Which pictures of a frame it is in: `PASS`, added up. */
-  readonly passes: number;
-}
-
-/**
- * Two tables on the graphics chip, one of rectangles and one of faces, with room for many meshes.
- * There are as many pages as it takes: a mesh that changes only touches its own, and what was
- * thrown away makes room for the next.
- */
-interface Page {
-  readonly quadTex: WebGLTexture;
-  readonly faceTex: WebGLTexture;
-  readonly quads: Room;
-  readonly faces: Room;
-}
-
-/** What a mesh is drawn into: the picture, the sun's map, the world from above. */
-export const PASS = { picture: 1, sun: 2, above: 4, all: 7 } as const;
-
-/** One mesh's instances of a frame, sixteen numbers each. The room is kept from frame to frame. */
-interface Batch {
-  readonly h: Handle;
-  list: Float32Array;
-  n: number;
-}
-
-/** A run of one mesh's instances in the buffer of a frame. */
-interface Run {
-  readonly h: Handle;
-  readonly from: number;
-  readonly n: number;
-  /** Which of its sides are drawn. */
-  readonly bits: number;
-}
-
 export interface Camera {
   /** The place on the ground the picture is about. */
   readonly at: Vec3;
@@ -72,23 +27,6 @@ export interface Camera {
   readonly lens: number;
 }
 
-/** The planes that shut in what a matrix shows: left, right, bottom, top, near. */
-function sides(m: Mat4): number[][] {
-  const row = (i: number): number[] => [m[i]!, m[4 + i]!, m[8 + i]!, m[12 + i]!];
-  const w = row(3);
-  return [
-    [0, 1],
-    [0, -1],
-    [1, 1],
-    [1, -1],
-    [2, 1],
-  ].map(([i, sign]) => {
-    const r = row(i!).map((v, k) => w[k]! + v * sign!);
-    const l = Math.hypot(r[0]!, r[1]!, r[2]!);
-    return r.map((v) => v / l);
-  });
-}
-
 /** A stretch of the ground. */
 export interface Area {
   readonly x0: number;
@@ -97,289 +35,279 @@ export interface Area {
   readonly y1: number;
 }
 
-const ROW = 2048;
-/** Rows of a page's two tables. */
-const PAGE = { quads: 64, faces: 256 } as const;
-/** The most rectangles in one draw call. */
-const MOST = 1 << 15;
-const FLOATS = 16;
-const UP: Vec3 = [0, 0, 1];
-/** How far under the road a shadow can still fall: the deepest hole. */
-const BELOW = 12;
-/** Numbers to a see-through cube: place and size, colour and thickness, turn and tip. */
-const SOFT = 10;
-
-interface Target {
-  readonly fbo: WebGLFramebuffer;
-  readonly tex: WebGLTexture;
-  readonly w: number;
-  readonly h: number;
+export interface Options {
+  /** The sun's map: as many points as a square of this side has. */
+  readonly shadow?: number;
+  /** Smooth the edges of things. */
+  readonly smooth?: boolean;
 }
 
-export interface Options {
-  /** The sun's map, texels a side. */
-  readonly shadow?: number;
-  readonly samples?: number;
+/** The browser's way to take many draws in one call, where it has one. */
+interface Many {
+  multiDrawElementsInstancedWEBGL(
+    mode: number,
+    counts: Int32Array,
+    countsAt: number,
+    type: number,
+    offsets: Int32Array,
+    offsetsAt: number,
+    instances: Int32Array,
+    instancesAt: number,
+    draws: number,
+  ): void;
+}
+
+const UP: Vec3 = [0, 0, 1];
+/** How far under the road a shadow can still fall, and how high up: the tallest things. */
+const BELOW = 12;
+const HIGH = 110;
+/** Numbers to a thing that is drawn: three rows of its matrix. */
+const FLOATS = 12;
+/** Points across the table of things, rows at its head for where each draw's things begin. */
+const WIDE = 768;
+const HEAD = 2;
+const DRAWS = WIDE * HEAD;
+/** The ground from above: points a side, blocks to a point, and points a side of one square. */
+const FAR = { size: 512, step: 4, square: 16 } as const;
+const SLOTS = FAR.size / FAR.square;
+const AROUND = FAR.size * FAR.step;
+
+/** Which unit each texture is on, the same in every program. */
+const UNIT = {
+  u_quads: 0,
+  u_faces: 1,
+  u_mats: 2,
+  u_things: 3,
+  u_shadow: 4,
+  u_over: 5,
+  u_round: 6,
+  u_far: 7,
+} as const;
+
+/** A run of draws out of one page. */
+interface Run {
+  readonly quadTex: WebGLTexture;
+  readonly faceTex: WebGLTexture;
+  readonly first: number;
+  n: number;
 }
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  sun: Vec3 = normalize([-0.62, -0.42, 0.95]);
-  /** How far from the middle of the picture the sun's map and the one from above reach, in blocks. */
-  range = 420;
-
-  private readonly pages: Page[] = [];
-  private readonly matTex: WebGLTexture;
-  private readonly instances: WebGLBuffer;
-  private readonly vao: WebGLVertexArrayObject;
-  private readonly emptyVao: WebGLVertexArrayObject;
-  private readonly softVao: WebGLVertexArrayObject;
-  private readonly softBuffer: WebGLBuffer;
-  private softList = new Float32Array(SOFT * 256);
-  private softRoom = new Float32Array(0);
-  private softCount = 0;
-  private readonly programs = new Map<
-    string,
-    { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
-  >();
-  private readonly shadowFbo: WebGLFramebuffer;
-  private readonly shadowTex: WebGLTexture;
-  private readonly shadowSize: number;
-  private readonly over: Target;
-  private readonly samples: number;
-  private main: {
-    fbo: WebGLFramebuffer;
-    color: WebGLRenderbuffer;
-    depth: WebGLRenderbuffer;
-  } | null = null;
-  private scene: Target | null = null;
-  private bloom: Target[] = [];
-  private readonly queue = new Map<Handle, Batch>();
+  readonly sun: Vec3 = normalize([-0.62, -0.42, 0.95]);
   /** What the last frame came to, over all its passes. */
   drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
-  private room = new Float32Array(FLOATS * 1024);
+  /** How solid cubes, smoke and glow are handed over. */
+  readonly cubes: Swarm;
+  readonly softs: Swarm;
+  readonly halos: Swarm;
+
+  private readonly store: Store;
+  private readonly many: Many | null;
+  private readonly matTex: WebGLTexture;
+  private readonly farTex: WebGLTexture;
+  private readonly farOwner = new Float64Array(SLOTS * SLOTS).fill(NaN);
+  private readonly emptyVao: WebGLVertexArrayObject;
+  private readonly vao: WebGLVertexArrayObject;
+  private readonly index: WebGLBuffer;
+  private indexed = 0;
+  private readonly programs: Record<
+    'block' | 'sun' | 'above' | 'far' | 'round' | 'cube' | 'cubeSun' | 'soft' | 'halo',
+    Program
+  >;
+  private shadow: Target | null = null;
+  private over: Target | null = null;
+  private round: Target | null = null;
+  private shape = '';
+  private readonly shadowSize: number;
+
+  // everything that is drawn this frame: its matrix, its middle and how far it reaches from there
+  private count = 0;
+  private room = 1024;
+  private things = new Float32Array(this.room * FLOATS);
+  private middles = new Float32Array(this.room * 4);
+  private next = new Int32Array(this.room);
+  /** Which passes it is seen in. */
+  private seen = new Uint8Array(this.room);
+  private readonly used: Handle[] = [];
+  // the table of things as it goes to the chip, and the draws of all the passes
+  private table = new Float32Array(WIDE * 4 * (HEAD + 8));
+  private readonly tables: { tex: WebGLTexture; rows: number }[] = [];
+  private turn = 0;
+  private laid = 0;
+  private draws = 0;
+  private readonly counts = new Int32Array(DRAWS);
+  private readonly offsets = new Int32Array(DRAWS);
+  private readonly instances = new Int32Array(DRAWS);
+  private readonly stretch = new Int32Array(8);
 
   constructor(
     readonly canvas: HTMLCanvasElement,
     options: Options = {},
   ) {
     const gl = canvas.getContext('webgl2', {
-      antialias: false,
+      antialias: options.smooth ?? true,
       alpha: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
     });
     if (!gl) throw new Error('This phone cannot run WebGL2.');
-    gl.getExtension('EXT_color_buffer_float');
     this.gl = gl;
-    this.shadowSize = options.shadow ?? 2048;
-    this.samples = Math.min(options.samples ?? 4, gl.getParameter(gl.MAX_SAMPLES) as number);
-    this.matTex = this.table();
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 256, 2, 0, gl.RGBA, gl.FLOAT, materialTable());
+    this.many = gl.getExtension('WEBGL_multi_draw') as Many | null;
+    this.shadowSize = options.shadow ?? 1792;
+    const many = this.many !== null;
+    // all of them set to work at once: most phones build them side by side
+    const make = (name: string, vs: string, fs: string): Program =>
+      new Program(gl, name, vs, fs, UNIT);
+    this.programs = {
+      block: make('block', S.blockVS(many), S.BLOCK_FS),
+      sun: make('sun', S.sunVS(many), S.DEPTH_FS),
+      above: make('above', S.aboveVS(many), S.ABOVE_FS),
+      far: make('far', S.SHEET_VS, S.FAR_FS),
+      round: make('round', S.SHEET_VS, S.ROUND_FS),
+      cube: make('cube', S.CUBE_VS, S.CUBE_FS),
+      cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.DEPTH_FS),
+      soft: make('soft', S.SOFT_VS, S.SOFT_FS),
+      halo: make('halo', S.HALO_VS, S.HALO_FS),
+    };
+    this.store = new Store(gl);
+    this.cubes = new Swarm(gl);
+    this.softs = new Swarm(gl);
+    this.halos = new Swarm(gl);
 
-    this.instances = gl.createBuffer();
-    this.vao = gl.createVertexArray();
+    this.matTex = texture(gl, gl.NEAREST);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      256,
+      2,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      materialTable(),
+    );
+    this.farTex = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, FAR.size, FAR.size);
+    for (let i = 0; i < 3; i++) this.tables.push({ tex: texture(gl, gl.NEAREST), rows: 0 });
+
     this.emptyVao = gl.createVertexArray();
+    this.vao = gl.createVertexArray();
+    this.index = gl.createBuffer();
     gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
-    for (let i = 0; i < 4; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribDivisor(i, 1);
-    }
-    const index = new Uint32Array(MOST * 6);
-    for (let q = 0; q < MOST; q++)
-      index.set(
-        [0, 1, 2, 0, 2, 3].map((k) => q * 4 + k),
-        q * 6,
-      );
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.index);
     gl.bindVertexArray(null);
+  }
 
-    this.softVao = gl.createVertexArray();
-    this.softBuffer = gl.createBuffer();
-    gl.bindVertexArray(this.softVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.softBuffer);
-    for (const [i, size, at] of [
-      [0, 4, 0],
-      [1, 4, 4],
-      [2, 2, 8],
-    ] as const) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, size, gl.FLOAT, false, SOFT * 4, at * 4);
-      gl.vertexAttribDivisor(i, 1);
+  /** The corners of every rectangle a page has room for, so that a draw can begin at any of them. */
+  private corners(most: number): void {
+    if (this.indexed >= most) return;
+    const { gl } = this;
+    const l = new Uint32Array(most * 6);
+    for (let q = 0, o = 0, c = 0; q < most; q++, c += 4) {
+      l[o++] = c;
+      l[o++] = c + 1;
+      l[o++] = c + 2;
+      l[o++] = c;
+      l[o++] = c + 2;
+      l[o++] = c + 3;
     }
+    gl.bindVertexArray(this.vao);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-
-    this.shadowTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, this.shadowSize, this.shadowSize);
-    this.smooth(gl.LINEAR, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    this.shadowFbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0);
-
-    const OVER = 512;
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 10, gl.RGBA8, OVER, OVER);
-    this.smooth(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    const depth = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, OVER, OVER);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-    this.over = { fbo, tex, w: OVER, h: OVER };
+    this.indexed = most;
   }
 
   /** Put a mesh on the graphics chip. */
   upload(mesh: Mesh, passes: number = PASS.all): Handle {
-    const { quadCount: count, faceCount: faces } = mesh;
-    let page: Page | null = null;
-    let first = 0;
-    let base = 0;
-    for (const p of this.pages) {
-      first = p.quads.take(count || 1);
-      if (first < 0) continue;
-      base = p.faces.take(faces || 1);
-      if (base >= 0) {
-        page = p;
-        break;
-      }
-      p.quads.give(first, count || 1);
-    }
-    if (!page) {
-      page = this.page(count, faces);
-      first = page.quads.take(count || 1);
-      base = page.faces.take(faces || 1);
-    }
-    if (count) {
-      const quads = mesh.quads.slice();
-      for (let i = 2; i < quads.length; i += 4) quads[i] = quads[i]! + base;
-      this.write(page.quadTex, first, quads, true);
-      this.write(page.faceTex, base, mesh.faces, false);
-    }
-    const [x, y, z] = mesh.size;
-    return {
-      page,
-      first,
-      count,
-      sides: sidesOf(mesh.quads),
-      base,
-      faces,
-      middle: [x / 2, y / 2, z / 2],
-      reach: Math.hypot(x, y, z) / 2,
-      passes,
-    };
+    return this.store.upload(mesh, passes);
   }
 
   /** Forget a mesh: its place goes to the next one. Nothing may draw it after this. */
   release(h: Handle): void {
-    h.page.quads.give(h.first, h.count || 1);
-    h.page.faces.give(h.base, h.faces || 1);
-    this.queue.delete(h);
+    this.store.release(h);
+    // what was drawn of it in this frame is not
+    if (h.head < 0) return;
+    h.head = -1;
+    this.used.splice(this.used.indexOf(h), 1);
   }
 
   /** How many rectangles there is room for, and how many of those places are taken. */
   get held(): { room: number; taken: number } {
-    let room = 0;
-    let left = 0;
-    for (const { quads } of this.pages) {
-      room += quads.size;
-      left += quads.left;
-    }
-    return { room, taken: room - left };
+    return this.store.held;
   }
 
-  /** Another page, with room for a mesh that is bigger than most if there is one. */
-  private page(count: number, faces: number): Page {
+  /** The name of the chip that draws, as far as the browser tells it. */
+  get chip(): string {
     const { gl } = this;
-    const quadRows = Math.max(PAGE.quads, Math.ceil(count / ROW));
-    const faceRows = Math.max(PAGE.faces, Math.ceil(faces / ROW));
-    const quadTex = this.table();
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, ROW, quadRows);
-    const faceTex = this.table();
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, ROW, faceRows);
-    const p = {
-      quadTex,
-      faceTex,
-      quads: new Room(quadRows * ROW),
-      faces: new Room(faceRows * ROW),
-    };
-    this.pages.push(p);
-    return p;
+    const more = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   }
 
-  /** Draw a mesh in this frame, where `m` puts it. `wear` is a material to wear instead of its own. */
-  draw(h: Handle, m: Mat4, wear = 0, glow = 0): void {
-    let b = this.queue.get(h);
-    if (!b) this.queue.set(h, (b = { h, list: new Float32Array(FLOATS * 4), n: 0 }));
-    let o = b.n * FLOATS;
-    if (o === b.list.length) {
-      const more = new Float32Array(o * 2);
-      more.set(b.list);
-      b.list = more;
-    }
-    const l = b.list;
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) l[o++] = m[r + c * 4]!;
-    l[o++] = wear;
-    l[o] = glow;
-    b.n++;
-  }
-
-  /** A see-through cube in this frame, for smoke and dust. `color` is light, not paint: linear. */
-  soft(at: Vec3, size: number, color: Vec3, thick: number, turn: number, tip: number): void {
-    const o = this.softCount * SOFT;
-    if (o === this.softList.length) {
-      const more = new Float32Array(o * 2);
-      more.set(this.softList);
-      this.softList = more;
-    }
-    this.softList.set(at, o);
-    this.softList[o + 3] = size;
-    this.softList.set(color, o + 4);
-    this.softList[o + 7] = thick;
-    this.softList[o + 8] = turn;
-    this.softList[o + 9] = tip;
-    this.softCount++;
-  }
-
-  /** The see-through cubes over the finished picture, the furthest first. */
-  private drawSoft(vp: Mat4, sunVP: Mat4, texel: number, eye: Vec3): void {
-    const n = this.softCount;
-    this.softCount = 0;
-    if (!n) return;
-    const { gl, softList: l } = this;
-    const order = Array.from({ length: n }, (_, i) => i);
-    const far = order.map((i) =>
-      Math.hypot(l[i * SOFT]! - eye[0], l[i * SOFT + 1]! - eye[1], l[i * SOFT + 2]! - eye[2]),
+  /** Draw a mesh in this frame, where `m` puts it. */
+  draw(h: Handle, m: Mat4): void {
+    if (!h.count) return;
+    if (h.head < 0) this.used.push(h);
+    const i = this.count++;
+    if (i === this.room) this.grow();
+    this.next[i] = h.head;
+    h.head = i;
+    const t = this.things;
+    const o = i * FLOATS;
+    const [a, b, c] = h.middle;
+    const m0 = (t[o] = m[0]!);
+    const m4 = (t[o + 1] = m[4]!);
+    const m8 = (t[o + 2] = m[8]!);
+    const m12 = (t[o + 3] = m[12]!);
+    const m1 = (t[o + 4] = m[1]!);
+    const m5 = (t[o + 5] = m[5]!);
+    const m9 = (t[o + 6] = m[9]!);
+    const m13 = (t[o + 7] = m[13]!);
+    const m2 = (t[o + 8] = m[2]!);
+    const m6 = (t[o + 9] = m[6]!);
+    const m10 = (t[o + 10] = m[10]!);
+    const m14 = (t[o + 11] = m[14]!);
+    const k = i * 4;
+    const l = this.middles;
+    l[k] = m0 * a + m4 * b + m8 * c + m12;
+    l[k + 1] = m1 * a + m5 * b + m9 * c + m13;
+    l[k + 2] = m2 * a + m6 * b + m10 * c + m14;
+    const big = Math.max(
+      m0 * m0 + m1 * m1 + m2 * m2,
+      m4 * m4 + m5 * m5 + m6 * m6,
+      m8 * m8 + m9 * m9 + m10 * m10,
     );
-    order.sort((a, b) => far[b]! - far[a]!);
-    if (this.softRoom.length < n * SOFT) this.softRoom = new Float32Array(n * SOFT * 2);
-    order.forEach((from, to) => {
-      this.softRoom.set(l.subarray(from * SOFT, (from + 1) * SOFT), to * SOFT);
-    });
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.softBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.softRoom.subarray(0, n * SOFT), gl.STREAM_DRAW);
-    const p = this.program('soft', S.SOFT_VS, S.SOFT_FS);
-    gl.uniformMatrix4fv(this.at(p, 'u_vp'), false, vp);
-    gl.uniform3f(this.at(p, 'u_sun'), ...this.sun);
-    gl.uniformMatrix4fv(this.at(p, 'u_shadowVP'), false, sunVP);
-    gl.uniform1f(this.at(p, 'u_shadowTexel'), texel);
-    this.bind(4, this.shadowTex);
-    gl.uniform1i(this.at(p, 'u_shadow'), 4);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-    gl.bindVertexArray(this.softVao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
-    gl.bindVertexArray(null);
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
+    l[k + 3] = h.reach * Math.sqrt(big);
+  }
+
+  private grow(): void {
+    this.room *= 2;
+    const things = new Float32Array(this.room * FLOATS);
+    things.set(this.things);
+    this.things = things;
+    const middles = new Float32Array(this.room * 4);
+    middles.set(this.middles);
+    this.middles = middles;
+    const next = new Int32Array(this.room);
+    next.set(this.next);
+    this.next = next;
+    this.seen = new Uint8Array(this.room);
+  }
+
+  /**
+   * What the square of ground `a`, `b` looks like from far above. It is kept in a picture that goes
+   * round and round; a square that has lost its place there to another is put back.
+   */
+  far(a: number, b: number, tile: Uint8Array, anew = false): void {
+    const u = ((a % SLOTS) + SLOTS) % SLOTS;
+    const v = ((b % SLOTS) + SLOTS) % SLOTS;
+    const owner = a * 65536 + b;
+    if (!anew && this.farOwner[u + v * SLOTS] === owner) return;
+    this.farOwner[u + v * SLOTS] = owner;
+    const { gl } = this;
+    const n = FAR.square;
+    bind(gl, UNIT.u_far, this.farTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, u * n, v * n, n, n, gl.RGBA, gl.UNSIGNED_BYTE, tile);
   }
 
   /** Where the eye is, and the matrix that puts the world on the screen. */
@@ -392,401 +320,433 @@ export class Renderer {
       cam.at[2] + Math.sin(cam.tilt) * cam.away,
     ];
     const vp = mul(
-      perspective(cam.lens, aspect, cam.away * 0.3, cam.away * 2.4),
+      perspective(cam.lens, aspect, cam.away * 0.4, cam.away * 2.2),
       lookAt(eye, cam.at, [0, 0, 1]),
     );
     return { eye, vp };
   }
 
-  /** The name of the chip that draws, as far as the browser tells it. */
-  get chip(): string {
-    const { gl } = this;
-    const more = gl.getExtension('WEBGL_debug_renderer_info');
-    return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  /** Where the corners of the picture are on level ground `z` high: two numbers each, lowest first. */
+  private onGround(cam: Camera, aspect: number, z: number): number[] {
+    const { eye } = this.view(cam, aspect);
+    const a = cam.heading ?? 0;
+    const up = Math.tan(cam.lens / 2);
+    const c = Math.cos(cam.tilt);
+    const s = Math.sin(cam.tilt);
+    const out: number[] = [];
+    for (const v of [-up, up])
+      for (const h of [-up * aspect, up * aspect]) {
+        // the ray through a corner, down to the ground; a level one goes far, not for ever
+        const ahead = c + s * v;
+        const t = (eye[2] - z) / Math.max(s - c * v, 0.15);
+        out.push(
+          eye[0] + (Math.sin(a) * ahead + Math.cos(a) * h) * t,
+          eye[1] + (Math.cos(a) * ahead - Math.sin(a) * h) * t,
+        );
+      }
+    return out;
   }
 
   /** The stretch of level ground a camera shows, its corners taken in. */
   shows(cam: Camera): Area {
-    const aspect = this.canvas.width / this.canvas.height;
-    const { eye } = this.view(cam, aspect);
-    const a = cam.heading ?? 0;
-    const up = Math.tan(cam.lens / 2);
-    const [c, s] = [Math.cos(cam.tilt), Math.sin(cam.tilt)];
-    const xs: number[] = [];
-    const ys: number[] = [];
-    for (const v of [-up, up])
-      for (const h of [-up * aspect, up * aspect]) {
-        // the ray through a corner of the picture, down to the ground; a level one goes far, not for ever
-        const ahead = c + s * v;
-        const t = eye[2] / Math.max(s - c * v, 0.15);
-        xs.push(eye[0] + (Math.sin(a) * ahead + Math.cos(a) * h) * t);
-        ys.push(eye[1] + (Math.cos(a) * ahead - Math.sin(a) * h) * t);
-      }
+    const [ax, ay, bx, by, cx, cy, dx, dy] = this.onGround(
+      cam,
+      this.canvas.width / this.canvas.height,
+      0,
+    ) as [number, number, number, number, number, number, number, number];
     return {
-      x0: Math.min(...xs),
-      y0: Math.min(...ys),
-      x1: Math.max(...xs),
-      y1: Math.max(...ys),
+      x0: Math.min(ax, bx, cx, dx),
+      y0: Math.min(ay, by, cy, dy),
+      x1: Math.max(ax, bx, cx, dx),
+      y1: Math.max(ay, by, cy, dy),
     };
+  }
+
+  /**
+   * The sun's own view: its matrix, and how many blocks one of its points is. It takes in all that
+   * the picture shows and no more, and moves by whole points, so that shadows do not crawl as the
+   * picture moves.
+   */
+  private sunView(cam: Camera, aspect: number, w: number, h: number): { vp: Mat4; texel: number } {
+    const [ux, uy, uz] = this.sun;
+    const l = Math.hypot(ux, uz);
+    const X: Vec3 = [uz / l, 0, -ux / l];
+    const Y: Vec3 = [uy * X[2], uz * X[0] - ux * X[2], -uy * X[0]];
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const z of [-BELOW, HIGH]) {
+      const l = this.onGround(cam, aspect, z);
+      for (let i = 0; i < 8; i += 2) {
+        const x = l[i]! * X[0] + z * X[2];
+        const y = l[i]! * Y[0] + l[i + 1]! * Y[1] + z * Y[2];
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+    }
+    // a size of point out of a list, or it would change with every nudge of the picture
+    const least = Math.max((x1 - x0) / (w - 4), (y1 - y0) / (h - 4));
+    const texel = 1.04 ** Math.ceil(Math.log(least) / Math.log(1.04));
+    const cx = Math.round((x0 + x1) / 2 / texel) * texel;
+    const cy = Math.round((y0 + y1) / 2 / texel) * texel;
+    const [rx, ry] = [(w / 2) * texel, (h / 2) * texel];
+    // from high over all that throws a shadow into the picture, down to under the deepest hole
+    const mid = cam.at[0] * ux + cam.at[1] * uy + cam.at[2] * uz;
+    const deep = Math.hypot(rx, ry) + HIGH * 2;
+    const m = new Float32Array(16);
+    for (let i = 0; i < 3; i++) {
+      m[i * 4] = X[i]! / rx;
+      m[i * 4 + 1] = Y[i]! / ry;
+      m[i * 4 + 2] = -this.sun[i]! / deep;
+    }
+    m[12] = -cx / rx;
+    m[13] = -cy / ry;
+    m[14] = mid / deep;
+    m[15] = 1;
+    return { vp: m, texel };
   }
 
   /** Draw everything handed over since the last frame, and forget it. */
   frame(cam: Camera): void {
-    const { gl } = this;
+    const { gl, programs } = this;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    this.fit(w, h);
-    const { eye, vp } = this.view(cam, w / h);
-    const R = this.range;
+    const aspect = w / h;
+    this.fit(aspect);
+    const shadow = this.shadow!;
+    const over = this.over!;
+    const { eye, vp } = this.view(cam, aspect);
+    const { vp: sunVP, texel } = this.sunView(cam, aspect, shadow.w, shadow.h);
 
-    // the sun's map, moved by whole texels so that shadows do not crawl as the picture moves
-    const texel = (2 * R) / this.shadowSize;
-    const from: Vec3 = [
-      cam.at[0] + this.sun[0] * R * 2,
-      cam.at[1] + this.sun[1] * R * 2,
-      cam.at[2] + this.sun[2] * R * 2,
-    ];
-    const look = lookAt(from, cam.at, [0, 1, 0]);
-    const origin = apply(look, [0, 0, 0]);
-    const sx = origin[0] - Math.round(origin[0] / texel) * texel;
-    const sy = origin[1] - Math.round(origin[1] / texel) * texel;
-    const sunVP = mul(ortho(-R + sx, R + sx, -R + sy, R + sy, R * 0.2, R * 4), look);
+    // the one from above takes in the picture and a little more, and moves by whole points as well
+    const area = this.shows(cam);
+    const least = Math.max((area.x1 - area.x0) / over.w, (area.y1 - area.y0) / over.h);
+    const step = Math.max(1, Math.ceil(least * 4) / 4);
+    const ox = Math.round((area.x0 + area.x1) / 2 / step - over.w / 2) * step;
+    const oy = Math.round((area.y0 + area.y1) / 2 / step - over.h / 2) * step;
+    const [lx, ly] = [over.w * step, over.h * step];
+    const overVP = new Float32Array(16);
+    overVP[0] = 2 / lx;
+    overVP[5] = 2 / ly;
+    overVP[10] = -1 / 512;
+    overVP[12] = (-2 * ox) / lx - 1;
+    overVP[13] = (-2 * oy) / ly - 1;
+    overVP[15] = 1;
 
-    // the one from above, likewise
-    const step = (2 * R) / this.over.w;
-    const ox = Math.round((cam.at[0] - R) / step) * step;
-    const oy = Math.round((cam.at[1] - R) / step) * step;
-    const TOP = 128;
-    const overVP = mul(
-      ortho(ox, ox + 2 * R, oy, oy + 2 * R, 1, 600),
-      lookAt([0, 0, 500], [0, 0, 0], [0, 1, 0]),
-    );
+    this.laid = this.draws = 0;
+    this.drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
+    this.look(sides(vp), sides(sunVP), ox, oy, ox + lx, oy + ly);
+    this.used.sort(byOrder);
+    const sunlit = this.pick(PASS.sun, eye);
+    this.drawn.sun = this.drawn.rectangles;
+    const above = this.pick(PASS.above, eye);
+    this.drawn.above = this.drawn.rectangles - this.drawn.sun;
+    const seen = this.pick(PASS.picture, eye);
+    this.send();
+    this.cubes.send();
+    this.softs.sort(eye[0], eye[1], eye[2], cam.away * 0.7, cam.away * 1.5);
+    this.softs.send();
+    this.halos.send();
 
-    const { seen, sunlit, above } = this.lay(vp, eye, sunVP, cam.at, R);
+    bind(gl, UNIT.u_mats, this.matTex);
+    bind(gl, UNIT.u_far, this.farTex);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
+    gl.depthMask(true);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-    gl.viewport(0, 0, this.shadowSize, this.shadowSize);
+    // ---- the sun's map
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
+    gl.viewport(0, 0, shadow.w, shadow.h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    let p = this.program('depth', S.BLOCK_VS, S.DEPTH_FS);
-    gl.uniformMatrix4fv(this.at(p, 'u_vp'), false, sunVP);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2);
+    let p = programs.sun.use();
+    gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
     this.run(p, sunlit);
-    this.drawn.sun = this.drawn.rectangles;
+    if (this.cubes.n) {
+      gl.disable(gl.CULL_FACE);
+      p = programs.cubeSun.use();
+      gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
+      const [x, y, z] = this.sun;
+      gl.uniform3f(p.u('u_eye'), x * 1e6, y * 1e6, z * 1e6);
+      this.cubes.draw(18);
+      gl.enable(gl.CULL_FACE);
+    }
     gl.disable(gl.POLYGON_OFFSET_FILL);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.over.fbo);
-    gl.viewport(0, 0, this.over.w, this.over.h);
-    gl.clearColor(0.2, 0.3, 0.12, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    p = this.program('over', S.BLOCK_VS, S.OVER_FS);
-    gl.uniformMatrix4fv(this.at(p, 'u_vp'), false, overVP);
-    gl.uniform3f(this.at(p, 'u_sun'), ...this.sun);
-    gl.uniform1f(this.at(p, 'u_top'), TOP);
-    this.run(p, above);
-    this.drawn.above = this.drawn.rectangles - this.drawn.sun;
-    this.bind(3, this.over.tex);
-    gl.generateMipmap(gl.TEXTURE_2D);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.main!.fbo);
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0.62, 0.78, 0.95, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    p = this.program('block', S.BLOCK_VS, S.BLOCK_FS);
-    gl.uniformMatrix4fv(this.at(p, 'u_vp'), false, vp);
-    gl.uniform3f(this.at(p, 'u_sun'), ...this.sun);
-    gl.uniform3f(this.at(p, 'u_eye'), ...eye);
-    gl.uniformMatrix4fv(this.at(p, 'u_shadowVP'), false, sunVP);
-    gl.uniform1f(this.at(p, 'u_shadowTexel'), texel);
-    gl.uniform4f(this.at(p, 'u_overAt'), ox, oy, 1 / (2 * R), TOP);
-    this.bind(4, this.shadowTex);
-    gl.uniform1i(this.at(p, 'u_over'), 3);
-    gl.uniform1i(this.at(p, 'u_shadow'), 4);
-    this.run(p, seen);
-    this.drawSoft(vp, sunVP, texel, eye);
-
-    this.finish(w, h);
-    for (const b of this.queue.values()) b.n = 0;
-  }
-
-  private finish(w: number, h: number): void {
-    const { gl } = this;
-    const scene = this.scene!;
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.main!.fbo);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, scene.fbo);
-    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // ---- from above, the ground first, then what stands on it
+    gl.bindFramebuffer(gl.FRAMEBUFFER, over.fbo);
+    gl.viewport(0, 0, over.w, over.h);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    gl.bindVertexArray(this.emptyVao);
-    let p = this.program('bright', S.SCREEN_VS, S.BRIGHT_FS);
-    let src = scene;
-    for (const [i, t] of this.bloom.entries()) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
-      gl.viewport(0, 0, t.w, t.h);
-      this.bind(0, src.tex);
-      gl.uniform1i(this.at(p, 'u_src'), 0);
-      gl.uniform2f(this.at(p, 'u_step'), 1 / src.w, 1 / src.h);
-      gl.uniform1f(this.at(p, 'u_keep'), i === 0 ? 1.15 : 0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      src = t;
-    }
+    p = programs.far.use();
+    gl.uniform4f(p.u('u_at'), ox / AROUND, oy / AROUND, lx / AROUND, ly / AROUND);
+    gl.uniform1f(p.u('u_lit'), 0.55 + 1.15 * this.sun[2]);
+    this.sheet();
+    gl.enable(gl.DEPTH_TEST);
+    p = programs.above.use();
+    gl.uniformMatrix4fv(p.u('u_vp'), false, overVP);
+    gl.uniform3fv(p.u('u_sun'), this.sun);
+    this.run(p, above);
+    bind(gl, UNIT.u_over, over.tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.round!.fbo);
+    p = programs.round.use();
+    const lod = (reach: number): number => Math.max(0, Math.log2(reach / step) + 0.3);
+    gl.uniform4f(p.u('u_lods'), lod(2.5), lod(5.5), lod(12.3), lod(27.3));
+    this.sheet();
+
+    // ---- the picture
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
-    p = this.program('final', S.SCREEN_VS, S.FINAL_FS);
-    this.bind(0, scene.tex);
-    this.bind(1, this.bloom[2]!.tex);
-    this.bind(2, this.bloom[4]!.tex);
-    gl.uniform1i(this.at(p, 'u_src'), 0);
-    gl.uniform1i(this.at(p, 'u_bloom1'), 1);
-    gl.uniform1i(this.at(p, 'u_bloom2'), 2);
-    gl.uniform2f(this.at(p, 'u_texel'), 1 / w, 1 / h);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0.62, 0.78, 0.95, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    bind(gl, UNIT.u_round, this.round!.tex);
+    bind(gl, UNIT.u_shadow, shadow.tex);
+    const lights = (p: Program): void => {
+      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+      gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
+      gl.uniform4f(p.u('u_frame'), 1 / w, 1 / h, 0.5, 0.5);
+      gl.uniformMatrix4fv(p.u('u_shadowVP'), false, sunVP);
+      gl.uniform4f(p.u('u_shadowAt'), 1 / shadow.w, 1 / shadow.h, texel, 0);
+    };
+    p = programs.block.use();
+    lights(p);
+    gl.uniform4f(p.u('u_overAt'), ox, oy, 1 / lx, 1 / ly);
+    this.run(p, seen);
+    gl.disable(gl.CULL_FACE);
+    if (this.cubes.n) {
+      p = programs.cube.use();
+      lights(p);
+      this.cubes.draw(18);
+    }
+    if (this.softs.n || this.halos.n) {
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      p = programs.soft.use();
+      lights(p);
+      this.softs.draw(18);
+      gl.disable(gl.DEPTH_TEST);
+      p = programs.halo.use();
+      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+      const f = 1 / Math.tan(cam.lens / 2);
+      gl.uniform2f(p.u('u_wide'), f / aspect, f);
+      this.halos.draw(6);
+      gl.depthMask(true);
+    }
+    this.drawn.calls += (this.cubes.n ? 2 : 0) + (this.softs.n ? 1 : 0) + (this.halos.n ? 1 : 0);
+    this.cubes.n = this.softs.n = this.halos.n = 0;
+    for (const u of this.used) u.head = -1;
+    this.used.length = this.count = 0;
+  }
+
+  /** The whole of a target in one. */
+  private sheet(): void {
+    const { gl } = this;
+    gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
   }
 
   /**
-   * The instances of this frame in one buffer: those in the picture, those the sun's map takes in,
-   * those the world from above does. What is in none of them is left out.
+   * Which passes each of this frame's things is seen in. What only throws its shadow outside the
+   * picture is left out of the sun's map.
    */
-  private lay(
-    vp: Mat4,
-    eye: Vec3,
-    sunVP: Mat4,
-    at: Vec3,
-    range: number,
-  ): { seen: Run[]; sunlit: Run[]; above: Run[] } {
-    const { gl } = this;
-    const all = [...this.queue.values()].filter((b) => b.n > 0 && b.h.count > 0);
-    // the ground last: most of it lies behind what stands on it
-    all.sort(
-      (a, b) =>
-        b.h.passes - a.h.passes || this.pages.indexOf(a.h.page) - this.pages.indexOf(b.h.page),
-    );
-    let total = 0;
-    for (const b of all) total += b.n * 3;
-    if (this.room.length < total * FLOATS) this.room = new Float32Array(total * FLOATS * 1.5);
-    const { room } = this;
-    let o = 0;
+  private look(
+    picture: Float64Array,
+    light: Float64Array,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const { middles: l, seen, count } = this;
     const [ux, uy, uz] = this.sun;
-    const picture = sides(vp);
-    const pick = (pass: number, planes: readonly (readonly number[])[]): Run[] => {
-      const out: Run[] = [];
-      for (const { h, list, n } of all) {
-        if (!(h.passes & pass)) continue;
-        const from = o;
-        let bits = 0;
-        const [mx, my, mz] = h.middle;
-        for (let i = 0; i < n; i++) {
-          const k = i * FLOATS;
-          const x = list[k]! * mx + list[k + 1]! * my + list[k + 2]! * mz + list[k + 3]!;
-          const y = list[k + 4]! * mx + list[k + 5]! * my + list[k + 6]! * mz + list[k + 7]!;
-          const z = list[k + 8]! * mx + list[k + 9]! * my + list[k + 10]! * mz + list[k + 11]!;
-          const size = Math.max(
-            Math.hypot(list[k]!, list[k + 4]!, list[k + 8]!),
-            Math.hypot(list[k + 1]!, list[k + 5]!, list[k + 9]!),
-            Math.hypot(list[k + 2]!, list[k + 6]!, list[k + 10]!),
-          );
-          const edge = -h.reach * size;
-          let inside = true;
-          for (const p of planes)
-            if (p[0]! * x + p[1]! * y + p[2]! * z + p[3]! < edge) {
-              inside = false;
-              break;
-            }
-          // the way its shadow falls, down to the ground: it only counts if that comes into the picture
-          if (inside && pass === PASS.sun) {
-            const down = Math.max(z + BELOW, 0) / uz;
-            for (const p of picture) {
-              const here = p[0]! * x + p[1]! * y + p[2]! * z + p[3]!;
-              const there = here - (p[0]! * ux + p[1]! * uy + p[2]! * uz) * down;
-              if (here < edge && there < edge) {
-                inside = false;
-                break;
-              }
-            }
-          }
-          if (!inside) continue;
-          bits |=
-            pass === PASS.picture
-              ? facing(list, k, h.middle, eye[0] - x, eye[1] - y, eye[2] - z)
-              : lit(list, k, pass === PASS.sun ? this.sun : UP);
-          for (let j = 0; j < FLOATS; j++) room[o * FLOATS + j] = list[k + j]!;
-          o++;
-        }
-        if (o > from) out.push({ h, from, n: o - from, bits });
+    for (let i = 0, k = 0; i < count; i++, k += 4) {
+      const x = l[k]!;
+      const y = l[k + 1]!;
+      const z = l[k + 2]!;
+      const far = l[k + 3]!;
+      // the way its shadow falls, down to the ground: it only counts if that comes into the picture
+      const down = Math.max(z + BELOW, 0) / uz;
+      let whole = true;
+      let there = true;
+      let shades = true;
+      for (let p = 0; p < 20; p += 4) {
+        const a = picture[p]!;
+        const b = picture[p + 1]!;
+        const c = picture[p + 2]!;
+        const d = a * x + b * y + c * z + picture[p + 3]!;
+        if (d >= far) continue;
+        whole = false;
+        if (d >= -far) continue;
+        there = false;
+        if (d - (a * ux + b * uy + c * uz) * down < -far) shades = false;
       }
-      return out;
-    };
-    const seen = pick(PASS.picture, picture);
-    const sunlit = pick(PASS.sun, sides(sunVP).slice(0, 4));
-    const above = pick(PASS.above, [
-      [1, 0, 0, range - at[0]],
-      [-1, 0, 0, range + at[0]],
-      [0, 1, 0, range - at[1]],
-      [0, -1, 0, range + at[1]],
-    ]);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
-    gl.bufferData(gl.ARRAY_BUFFER, room.subarray(0, o * FLOATS), gl.STREAM_DRAW);
-    this.drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
-    return { seen, sunlit, above };
+      // what is wholly in the picture is in the two maps as well: they are cut out to take it in
+      if (whole) {
+        seen[i] = PASS.all;
+        continue;
+      }
+      let bits = there ? PASS.picture : 0;
+      if (shades) {
+        bits |= PASS.sun;
+        for (let p = 0; p < 16; p += 4)
+          if (light[p]! * x + light[p + 1]! * y + light[p + 2]! * z + light[p + 3]! < -far)
+            bits &= ~PASS.sun;
+      }
+      if (x + far > x0 && x - far < x1 && y + far > y0 && y - far < y1) bits |= PASS.above;
+      seen[i] = bits;
+    }
   }
 
-  private run(p: WebGLProgram, batches: readonly Run[]): void {
-    const { gl } = this;
-    this.bind(2, this.matTex);
-    gl.uniform1i(this.at(p, 'u_quads'), 0);
-    gl.uniform1i(this.at(p, 'u_faces'), 1);
-    gl.uniform1i(this.at(p, 'u_mats'), 2);
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
-    let page: Page | null = null;
-    for (const { h, from, n, bits } of batches) {
-      if (!h.count) continue;
-      if (h.page !== page) {
-        ({ page } = h);
-        this.bind(0, page.quadTex);
-        this.bind(1, page.faceTex);
-      }
-      for (let i = 0; i < 4; i++)
-        gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FLOATS * 4, (from * FLOATS + i * 4) * 4);
-      // the list of corners is only so long: a big mesh goes in pieces
-      stretches(h.sides, bits, (at, much) => {
-        for (let q = 0; q < much; q += MOST) {
-          gl.uniform1i(this.at(p, 'u_first'), h.first + at + q);
-          const some = Math.min(MOST, much - q);
-          gl.drawElementsInstanced(gl.TRIANGLES, some * 6, gl.UNSIGNED_INT, 0, n);
-          this.drawn.rectangles += some * n;
-          this.drawn.calls++;
+  /**
+   * The draws of one pass: what of this frame's things it takes in, each mesh's one after another
+   * in the table, those out of one page together.
+   */
+  private pick(pass: number, eye: Vec3): Run[] {
+    const { used, middles: l, things: t, next, seen, stretch } = this;
+    const runs: Run[] = [];
+    let run: Run | undefined;
+    for (const h of used) {
+      if (!(h.passes & pass)) continue;
+      const from = this.laid;
+      let bits = 0;
+      for (let i = h.head; i >= 0; i = next[i]!) {
+        if (!(seen[i]! & pass)) continue;
+        const o = i * FLOATS;
+        const k = i * 4;
+        // once all that can be is known to be seen there is no more to ask
+        if (bits !== 63)
+          bits |=
+            pass === PASS.picture
+              ? facing(t, o, h.middle, eye[0] - l[k]!, eye[1] - l[k + 1]!, eye[2] - l[k + 2]!)
+              : lit(t, o, pass === PASS.sun ? this.sun : UP);
+        let at = (HEAD * WIDE + this.laid * 3) * 4;
+        if (at + FLOATS > this.table.length) {
+          const more = new Float32Array(this.table.length * 2);
+          more.set(this.table);
+          this.table = more;
         }
-      });
+        const to = this.table;
+        for (let j = 0; j < FLOATS; j++) to[at++] = t[o + j]!;
+        this.laid++;
+      }
+      const n = this.laid - from;
+      if (!n) continue;
+      const parts = stretches(h.sides, bits, stretch);
+      const { quadTex, faceTex } = h.page;
+      if (!run || run.quadTex !== quadTex)
+        runs.push((run = { quadTex, faceTex, first: this.draws, n: 0 }));
+      for (let i = 0; i < parts && this.draws < DRAWS; i++) {
+        const d = this.draws++;
+        const much = stretch[i * 2 + 1]!;
+        this.table[d * 4] = from;
+        this.offsets[d] = (h.first + stretch[i * 2]!) * 24;
+        this.counts[d] = much * 6;
+        this.instances[d] = n;
+        this.drawn.rectangles += much * n;
+        run.n++;
+      }
+    }
+    return runs;
+  }
+
+  /** The table of this frame's things to the chip: three by turns, as it may still read the last. */
+  private send(): void {
+    const { gl } = this;
+    this.turn = (this.turn + 1) % 3;
+    const t = this.tables[this.turn]!;
+    bind(gl, UNIT.u_things, t.tex);
+    const rows = HEAD + Math.ceil(this.laid / (WIDE / 3));
+    if (t.rows < rows) {
+      t.rows = Math.max(rows + 4, t.rows * 2);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, WIDE, t.rows, 0, gl.RGBA, gl.FLOAT, null);
+    }
+    if (this.table.length < rows * WIDE * 4) {
+      const more = new Float32Array(rows * WIDE * 4);
+      more.set(this.table);
+      this.table = more;
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, rows, gl.RGBA, gl.FLOAT, this.table);
+  }
+
+  private run(p: Program, runs: readonly Run[]): void {
+    const { gl, many } = this;
+    this.corners(this.store.most);
+    gl.bindVertexArray(this.vao);
+    for (const { quadTex, faceTex, first, n } of runs) {
+      bind(gl, UNIT.u_quads, quadTex);
+      bind(gl, UNIT.u_faces, faceTex);
+      if (many) {
+        gl.uniform1i(p.u('u_draws'), first);
+        many.multiDrawElementsInstancedWEBGL(
+          gl.TRIANGLES,
+          this.counts,
+          first,
+          gl.UNSIGNED_INT,
+          this.offsets,
+          first,
+          this.instances,
+          first,
+          n,
+        );
+        this.drawn.calls++;
+        continue;
+      }
+      gl.uniform1i(p.u('u_draws'), 0);
+      for (let d = first; d < first + n; d++) {
+        gl.uniform1i(p.u('u_draw'), d);
+        gl.drawElementsInstanced(
+          gl.TRIANGLES,
+          this.counts[d]!,
+          gl.UNSIGNED_INT,
+          this.offsets[d]!,
+          this.instances[d]!,
+        );
+        this.drawn.calls++;
+      }
     }
     gl.bindVertexArray(null);
   }
 
-  private fit(w: number, h: number): void {
-    if (this.scene?.w === w && this.scene.h === h) return;
-    const { gl } = this;
-    if (this.main) {
-      gl.deleteFramebuffer(this.main.fbo);
-      gl.deleteRenderbuffer(this.main.color);
-      gl.deleteRenderbuffer(this.main.depth);
-    }
-    for (const t of [this.scene, ...this.bloom])
-      if (t) {
-        gl.deleteFramebuffer(t.fbo);
-        gl.deleteTexture(t.tex);
-      }
-    const fbo = gl.createFramebuffer();
-    const color = gl.createRenderbuffer();
-    const depth = gl.createRenderbuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, color);
-    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.R11F_G11F_B10F, w, h);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.DEPTH_COMPONENT24, w, h);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-    this.main = { fbo, color, depth };
-    this.scene = this.target(w, h);
-    this.bloom = [2, 4, 8, 16, 32].map((d) =>
-      this.target(Math.max(1, Math.round(w / d)), Math.max(1, Math.round(h / d))),
-    );
+  /** The sun's map and the one from above in the shape of the picture: broad, or tall. */
+  private fit(aspect: number): void {
+    const shape = aspect > 1.25 ? 'broad' : aspect < 0.8 ? 'tall' : 'square';
+    if (this.shape === shape) return;
+    this.shape = shape;
+    const { gl, shadowSize: n } = this;
+    for (const t of [this.shadow, this.over, this.round]) drop(gl, t);
+    const to = (v: number): number => Math.round(v / 32) * 32;
+    const [w, h] = { broad: [1.155, 0.866], tall: [0.866, 1.155], square: [1, 1] }[shape] as [
+      number,
+      number,
+    ];
+    this.shadow = depthTarget(gl, to(n * w), to(n * h));
+    const [a, b] = { broad: [512, 288], tall: [288, 512], square: [416, 416] }[shape] as [
+      number,
+      number,
+    ];
+    this.over = colorTarget(gl, a, b, { levels: 6, depth: true });
+    this.round = colorTarget(gl, a, b);
   }
+}
 
-  private target(w: number, h: number): Target {
-    const { gl } = this;
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, w, h);
-    this.smooth(gl.LINEAR, gl.LINEAR);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    return { fbo, tex, w, h };
+const byOrder = (a: Handle, b: Handle): number => a.order - b.order;
+
+/** The planes that shut in what a matrix shows, four numbers each: left, right, bottom, top, near. */
+function sides(m: Mat4): Float64Array {
+  const out = new Float64Array(20);
+  for (let p = 0; p < 5; p++) {
+    const sign = p % 2 ? -1 : 1;
+    const v = [0, 4, 8, 12].map((c) => m[c + 3]! + m[c + (p >> 1)]! * sign);
+    const l = Math.hypot(v[0]!, v[1]!, v[2]!);
+    v.forEach((n, i) => (out[p * 4 + i] = n / l));
   }
-
-  private table(): WebGLTexture {
-    const { gl } = this;
-    const t = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    this.smooth(gl.NEAREST, gl.NEAREST);
-    return t;
-  }
-
-  private smooth(min: number, mag: number): void {
-    const { gl } = this;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  }
-
-  private bind(unit: number, tex: WebGLTexture): void {
-    this.gl.activeTexture(this.gl.TEXTURE0 + unit);
-    this.gl.bindTexture(this.gl.TEXTURE_2D, tex);
-  }
-
-  /** Write entries into a table from the `at`th on, over as many rows as they take. */
-  private write(
-    tex: WebGLTexture,
-    at: number,
-    data: Uint32Array | Uint8Array,
-    wide: boolean,
-  ): void {
-    const { gl } = this;
-    const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    let from = 0;
-    const n = data.length / 4;
-    while (from < n) {
-      const x = (at + from) % ROW;
-      const y = Math.floor((at + from) / ROW);
-      const whole = x === 0 ? Math.floor((n - from) / ROW) : 0;
-      const w = whole ? ROW : Math.min(ROW - x, n - from);
-      const h = whole || 1;
-      const part = data.subarray(from * 4, (from + w * h) * 4);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA_INTEGER, type, part);
-      from += w * h;
-    }
-  }
-
-  private program(name: string, vs: string, fs: string): WebGLProgram {
-    const { gl } = this;
-    let e = this.programs.get(name);
-    if (!e) {
-      const p = gl.createProgram();
-      for (const [type, src] of [
-        [gl.VERTEX_SHADER, vs],
-        [gl.FRAGMENT_SHADER, fs],
-      ] as const) {
-        const s = gl.createShader(type)!;
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
-          throw new Error(`${name}: ${gl.getShaderInfoLog(s) ?? ''}`);
-        gl.attachShader(p, s);
-      }
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS))
-        throw new Error(`${name}: ${gl.getProgramInfoLog(p) ?? ''}`);
-      e = { p, at: new Map() };
-      this.programs.set(name, e);
-    }
-    gl.useProgram(e.p);
-    this.current = e;
-    return e.p;
-  }
-
-  private current: { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> } | null = null;
-
-  private at(p: WebGLProgram, name: string): WebGLUniformLocation | null {
-    const { at } = this.current!;
-    let l = at.get(name);
-    if (l === undefined) at.set(name, (l = this.gl.getUniformLocation(p, name)));
-    return l;
-  }
+  return out;
 }

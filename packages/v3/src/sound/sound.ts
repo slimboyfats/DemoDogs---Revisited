@@ -329,7 +329,7 @@ export class Sound {
       .sort((a, b) => b.near - a.near);
     const run = (e: Engine, v: Vehicle, loud: number, side: number): void => {
       e.tune(v.name, t);
-      const loose = !game.onRoad(v);
+      const loose = !v.paved;
       const slip = Math.abs(v.aside);
       const slide = v.flying ? 0 : Math.min(1, Math.max(0, (slip - 24) / 130));
       const skids = v.braking && v.ahead > 70 && !v.flying ? 0.35 : 0;

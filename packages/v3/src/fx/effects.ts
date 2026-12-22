@@ -2,19 +2,72 @@ import { M } from '../engine/materials';
 import type { Renderer } from '../engine/renderer';
 import { Cubes } from './cubes';
 
+/** What floats down rather than falls. */
+const LEAFY = new Set<number>([
+  M.leaf,
+  M.leafLight,
+  M.leafDark,
+  M.pine,
+  M.pineLight,
+  M.pineDark,
+  M.petalRed,
+  M.petalWhite,
+  M.petalYellow,
+]);
+
+interface Glow {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly size: number;
+  readonly much: number;
+  readonly life: number;
+  readonly m: number;
+  age: number;
+}
+
 /**
  * Everything that flies about for show: dust, smoke, sparks, flames, crumbs of what was hit. The
  * rules of the game never look at it.
  */
 export class Effects {
   readonly cubes: Cubes;
+  /** The glow in the air about what burns: where, how wide, how bright, how old, for how long. */
+  private readonly glows: Glow[] = [];
   /** How hard the picture shakes, falling off by itself. */
   shake = 0;
   /** Where the driver looks: shaking is felt less from further off. */
   eye = { x: 0, y: 0 };
 
-  constructor(r: Renderer, floor: (x: number, y: number) => number) {
-    this.cubes = new Cubes(r, 3600, floor);
+  constructor(floor: (x: number, y: number) => number) {
+    this.cubes = new Cubes(3600, floor);
+  }
+
+  clear(): void {
+    this.cubes.clear();
+    this.glows.length = 0;
+    this.shake = 0;
+  }
+
+  draw(r: Renderer): void {
+    this.cubes.draw(r);
+    for (const g of this.glows) {
+      const t = 1 - g.age / g.life;
+      r.halos.add(g.x, g.y, g.z, g.size * (0.75 + 0.25 * t), 0, 0, g.m, g.much * t * t);
+    }
+  }
+
+  /** The air glows about a place for a moment. */
+  glow(
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    much: number,
+    life: number,
+    m = M.flame,
+  ): void {
+    this.glows.push({ x, y, z, size, much, age: 0, life, m });
   }
 
   private get n(): number {
@@ -28,6 +81,10 @@ export class Effects {
   step(dt: number): void {
     this.cubes.step(dt);
     this.shake *= Math.exp(-7 * dt);
+    const { glows } = this;
+    let k = 0;
+    for (const g of glows) if ((g.age += dt) < g.life) glows[k++] = g;
+    glows.length = k;
   }
 
   jolt(x: number, y: number, much: number): void {
@@ -40,8 +97,10 @@ export class Effects {
     return Math.abs(x - this.eye.x) < 560 && Math.abs(y - this.eye.y) < 420;
   }
 
-  /** One block of something, knocked loose. */
-  chip(x: number, y: number, z: number, m: number, vx = 0, vy = 0, hard = 1): void {
+  /** One block of something, knocked loose; `big`: a side of it, if that is more than usual. */
+  chip(x: number, y: number, z: number, m: number, vx = 0, vy = 0, hard = 1, big = 1): void {
+    const size = big > 1 ? big * (0.65 + this.p * 0.35) : 1.4 + this.p * 1.7;
+    const leaf = LEAFY.has(m);
     this.cubes.add({
       x,
       y,
@@ -49,10 +108,12 @@ export class Effects {
       vx: vx + this.n * 110 * hard,
       vy: vy + this.n * 110 * hard,
       vz: 30 + this.p * 110 * hard,
-      size: 1.4 + this.p * 1.7,
-      life: 0.7 + this.p * 1.1,
+      size,
+      // a leaf is carried on the air for a while, and rocks as it comes down
+      life: leaf ? 1.1 + this.p * 1.5 : 0.7 + this.p * 1.1,
       m,
-      fall: 300,
+      fall: leaf ? 110 : 300,
+      drag: leaf ? 1.7 : 0,
     });
   }
 
@@ -291,6 +352,7 @@ export class Effects {
     this.jolt(x, y, 2 + r * 0.32);
     if (!this.seen(x, y)) return;
     const k = r / 17;
+    this.glow(x, y, z + r * 0.6, r * 4.4, 0.62, 0.55);
     const out = (much: number): [number, number, number] => {
       const a = this.p * Math.PI * 2;
       const up = this.p;

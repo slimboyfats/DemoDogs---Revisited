@@ -6,10 +6,25 @@ export interface Kept {
   loud: number;
   rivals: number;
   zoom: number;
+  /** How sharp the picture is, 0: as sharp as the phone can keep up with. */
+  sharp: number;
+  /** What that came to last time, 0: not known yet. */
+  fine: number;
+  /** How many pictures a second: 0 sixty, 1 as many as come for nothing, 2 a hundred and twenty. */
+  pace: number;
 }
 
 const NAME = 'demodogs.v3';
-const FIRST: Kept = { make: 'bruiser', laps: 3, loud: 70, rivals: 100, zoom: 100 };
+const FIRST: Kept = {
+  make: 'bruiser',
+  laps: 3,
+  loud: 70,
+  rivals: 100,
+  zoom: 100,
+  sharp: 0,
+  fine: 0,
+  pace: 1,
+};
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
@@ -17,7 +32,7 @@ export function read(text: string | null): Kept {
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
     if (typeof was.make === 'string') kept.make = was.make;
-    for (const k of ['laps', 'loud', 'rivals', 'zoom'] as const) {
+    for (const k of ['laps', 'loud', 'rivals', 'zoom', 'sharp', 'fine', 'pace'] as const) {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
     }

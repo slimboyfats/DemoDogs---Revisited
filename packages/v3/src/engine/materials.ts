@@ -43,6 +43,8 @@ const LIST = {
   lamp: { color: '#fff3c4', rough: 0.3, glow: 0.35, grain: 0.02 },
   tail: { color: '#ff2a1e', rough: 0.3, glow: 0.25, grain: 0.06 },
   go: { color: '#2dff5a', rough: 0.3, glow: 0.4, grain: 0.05 },
+  signalRed: { color: '#ff2a1e', rough: 0.8, glow: 0.85, grain: 0.04 },
+  signalGo: { color: '#2dff5a', rough: 0.8, glow: 1, grain: 0.04 },
   tongue: { color: '#e2767a', rough: 0.6, grain: 0.05 },
   amber: { color: '#ffa51e', rough: 0.3, glow: 0.7, grain: 0.05 },
   leather: { color: '#5b3a26', rough: 0.9, grain: 0.15 },
@@ -56,16 +58,16 @@ const LIST = {
   plateDark: { color: '#6c6f72', rough: 0.55, metal: 0.3, grain: 0.13, tough: 1.5 },
   bone: { color: '#d9d3c4', rough: 0.55, grain: 0.09, tough: 1.4 },
   boneDark: { color: '#a29c8f', rough: 0.6, grain: 0.12, tough: 1.4 },
-  asphalt: { color: '#64666b', rough: 0.95, grain: 0.07, groove: 0.3 },
-  asphaltDark: { color: '#595b60', rough: 0.95, grain: 0.08, groove: 0.3 },
-  rubber: { color: '#4a4c51', rough: 0.9, grain: 0.08, groove: 0.3 },
-  asphaltLight: { color: '#6b6d72', rough: 0.95, grain: 0.07, groove: 0.3 },
+  asphalt: { color: '#5f5c5a', rough: 0.95, grain: 0.13, groove: 0.22 },
+  asphaltDark: { color: '#555250', rough: 0.95, grain: 0.13, groove: 0.22 },
+  rubber: { color: '#464341', rough: 0.9, grain: 0.12, groove: 0.22 },
+  asphaltLight: { color: '#676360', rough: 0.95, grain: 0.13, groove: 0.22 },
   line: { color: '#eceae2', rough: 0.8, grain: 0.07 },
   kerbRed: { color: '#d3261f', rough: 0.6, grain: 0.09 },
   kerbWhite: { color: '#ecebe5', rough: 0.6, grain: 0.07 },
-  grass: { color: '#6a9a35', rough: 1, grain: 0.22 },
-  grassLight: { color: '#8bb945', rough: 1, grain: 0.2 },
-  grassDark: { color: '#4f7d2b', rough: 1, grain: 0.2 },
+  grass: { color: '#728c3f', rough: 1, grain: 0.22 },
+  grassLight: { color: '#8ca34c', rough: 1, grain: 0.2 },
+  grassDark: { color: '#5d7836', rough: 1, grain: 0.2 },
   dirt: { color: '#8a6238', rough: 1, grain: 0.2 },
   dirtDark: { color: '#664526', rough: 1, grain: 0.2 },
   stone: { color: '#a4a49e', rough: 0.9, grain: 0.16, tough: 1.5 },
@@ -73,12 +75,12 @@ const LIST = {
   wood: { color: '#a8743f', rough: 0.85, grain: 0.14 },
   woodDark: { color: '#75492a', rough: 0.9, grain: 0.15 },
   woodLight: { color: '#c89858', rough: 0.85, grain: 0.12 },
-  leaf: { color: '#4a9127', rough: 0.95, grain: 0.24, tough: 0.6 },
-  leafLight: { color: '#70b038', rough: 0.95, grain: 0.2, tough: 0.6 },
-  leafDark: { color: '#33701f', rough: 0.95, grain: 0.22, tough: 0.6 },
-  pine: { color: '#2f7a3c', rough: 0.95, grain: 0.22, tough: 0.6 },
-  pineLight: { color: '#4c9a48', rough: 0.95, grain: 0.2, tough: 0.6 },
-  pineDark: { color: '#1f5a30', rough: 0.95, grain: 0.22, tough: 0.6 },
+  leaf: { color: '#4e822e', rough: 0.95, grain: 0.24, tough: 0.6 },
+  leafLight: { color: '#769e42', rough: 0.95, grain: 0.2, tough: 0.6 },
+  leafDark: { color: '#376524', rough: 0.95, grain: 0.22, tough: 0.6 },
+  pine: { color: '#39703d', rough: 0.95, grain: 0.22, tough: 0.6 },
+  pineLight: { color: '#558c4a', rough: 0.95, grain: 0.2, tough: 0.6 },
+  pineDark: { color: '#285331', rough: 0.95, grain: 0.22, tough: 0.6 },
   bark: { color: '#6f4a2e', rough: 1, grain: 0.18, tough: 1.15 },
   barkDark: { color: '#4f3320', rough: 1, grain: 0.18, tough: 1.15 },
   moss: { color: '#7f9a3c', rough: 1, grain: 0.18 },
@@ -119,6 +121,8 @@ export const M = Object.fromEntries(names.map((n, i) => [n, i + 1])) as Record<
 >;
 
 export const materialOf = (n: number): Material => LIST[names[n - 1]!];
+/** How many materials there are. */
+export const MATERIALS = names.length;
 
 const toughness = Float32Array.from([1, ...names.map((n) => (LIST[n] as Material).tough ?? 1)]);
 /** How well a material holds against a blow. */
@@ -134,14 +138,18 @@ export function linear(hex: string): [number, number, number] {
   return [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)];
 }
 
-/** Every material as the shader reads it: two texels each, colour with glow, then the finish. */
-export function materialTable(): Float32Array {
-  const t = new Float32Array(256 * 2 * 4);
+/**
+ * Every material as the shader reads it, eight bits a number: a row of colours, their roots taken
+ * so that the dark ones keep their steps, with half the glow; and a row of finishes.
+ */
+export function materialTable(): Uint8Array {
+  const t = new Uint8Array(256 * 2 * 4);
   names.forEach((n, i) => {
     const m: Material = LIST[n];
-    const k = i + 1;
-    t.set([...linear(m.color), m.glow ?? 0], k * 4);
-    t.set([m.rough ?? 0.8, m.metal ?? 0, m.grain ?? 0.1, m.groove ?? 1], (256 + k) * 4);
+    const put = (row: number, ...v: number[]): void =>
+      v.forEach((x, k) => (t[(row * 256 + i + 1) * 4 + k] = Math.round(Math.min(1, x) * 255)));
+    put(0, ...linear(m.color).map(Math.sqrt), (m.glow ?? 0) / 2);
+    put(1, m.rough ?? 0.8, m.metal ?? 0, m.grain ?? 0.1, m.groove ?? 1);
   });
   return t;
 }

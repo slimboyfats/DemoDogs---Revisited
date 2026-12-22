@@ -38,21 +38,27 @@ function body({ paint, dark, number }: BuggyPaint): Volume {
     [57, 9],
   ]);
   // the tub, with a floor of plate, and the nose that slopes down to a skid
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - c);
-    if (x < 13 || z < 5 || a > half(x)) return 0;
-    if (z < 6) return M.steelDark;
-    if (x < 34) return a > half(x) - 1.6 && z < 13 ? (z < 7 ? M.coal : paint) : 0;
-    if (z > top(x) || (x > 54 && z < 6 + (x - 54) * 0.4)) return 0;
-    return z > top(x) - 1 && a < 2.2 ? M.white : paint;
-  });
+  v.shape(
+    (x, y, z) => {
+      const a = Math.abs(y - c);
+      if (x < 13 || z < 5 || a > half(x)) return 0;
+      if (z < 6) return M.steelDark;
+      if (x < 34) return a > half(x) - 1.6 && z < 13 ? (z < 7 ? M.coal : paint) : 0;
+      if (z > top(x) || (x > 54 && z < 6 + (x - 54) * 0.4)) return 0;
+      return z > top(x) - 1 && a < 2.2 ? M.white : paint;
+    },
+    [13, 7, 5, 58, 23, 15],
+  );
   // panels on the sides, wider than the tub, with a number on each
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - c);
-    if (!within(x, 17, 35) || !within(a, 8, 10.6) || !within(z, 6, 14 - Math.abs(x - 26) * 0.12))
-      return was;
-    return z < 7 || x < 18 || x > 34 ? dark : paint;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - c);
+      if (!within(x, 17, 35) || !within(a, 8, 10.6) || !within(z, 6, 14 - Math.abs(x - 26) * 0.12))
+        return was;
+      return z < 7 || x < 18 || x > 34 ? dark : paint;
+    },
+    [17, 4, 6, 35, 26, 14],
+  );
   v.paint((x, y, z, was) => {
     if (was !== paint || Math.abs(y - c) < 9.5) return was;
     const cx = Math.floor(x) - 26;

@@ -66,26 +66,32 @@ export function lit(list: ArrayLike<number>, k: number, [x, y, z]: Vec3): number
 }
 
 /** One more call costs more than this many rectangles that need not have been drawn. */
-const WORTH = 160;
+const WORTH = 120;
 
-/** The stretches of a mesh to draw for a set of sides, one after another: from, how many. */
-export function stretches(
-  sides: Sides,
-  bits: number,
-  tell: (from: number, n: number) => void,
-): void {
+/**
+ * The stretches of a mesh to draw for a set of sides, one after another: from, how many, into
+ * `out`. Gives back how many stretches there are, three at the most.
+ */
+export function stretches(sides: Sides, bits: number, out: Int32Array): number {
+  let n = 0;
   let from = -1;
   let to = 0;
   for (let i = 0; i < 6; i++) {
     if (!(bits & (1 << i))) continue;
-    const [a, b] = [sides[i]!, sides[i + 1]!];
+    const a = sides[i]!;
+    const b = sides[i + 1]!;
     if (a === b) continue;
     if (from < 0) from = a;
     else if (a - to > WORTH) {
-      tell(from, to - from);
+      out[n * 2] = from;
+      out[n * 2 + 1] = to - from;
+      n++;
       from = a;
     }
     to = b;
   }
-  if (from >= 0) tell(from, to - from);
+  if (from < 0) return n;
+  out[n * 2] = from;
+  out[n * 2 + 1] = to - from;
+  return n + 1;
 }

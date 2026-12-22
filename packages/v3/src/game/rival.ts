@@ -48,7 +48,6 @@ export class Rival {
   private back = 0;
   private dice: number;
   private bursts = 0;
-  private readonly here: Place = { s: 0, d: 0 };
   private readonly there: Place = { s: 0, d: 0 };
 
   constructor(
@@ -72,8 +71,8 @@ export class Rival {
   drive(v: Vehicle, on: Sight): Controls {
     const c = idle();
     const { course, dt } = on;
-    const here = course.near(v.x, v.y, this.here);
-    if (!here) return c;
+    if (!v.near) return c;
+    const here = v.spot;
     if (on.time >= this.next) {
       this.next = on.time + THINKS;
       this.lane = this.choose(v, here, on);
@@ -123,8 +122,8 @@ export class Rival {
     const look = 120 + v.speed * 0.75;
     for (const o of others) {
       if (o === v || !o.alive || Math.abs(o.x - v.x) > look || Math.abs(o.y - v.y) > look) continue;
-      const there = course.near(o.x, o.y, this.there);
-      if (!there) continue;
+      if (!o.near) continue;
+      const there = o.spot;
       const gap = course.gap(here.s, there.s);
       const room = v.spec.hull.wide + o.spec.hull.wide + 14 - rough * 8;
       if (gap > 0 && gap < look) {
@@ -197,11 +196,9 @@ export class Rival {
         if (far > 90 && off < 0.2 && v.rockets > 0 && this.roll() < chance) c.big = true;
       }
       // one close behind it, on its own line: leave it something
-      if (v.mines > 0 && time > 6 && off > 2.7 && far < 190 && far > 60) {
-        const there = course.near(o.x, o.y, this.there);
-        if (there && Math.abs(there.d - here.d) < 24 && this.roll() < dt * (0.5 + fierce))
+      if (v.mines > 0 && time > 6 && off > 2.7 && far < 190 && far > 60)
+        if (o.near && Math.abs(o.spot.d - here.d) < 24 && this.roll() < dt * (0.5 + fierce))
           c.mine = true;
-      }
     }
     // boost on a straight, most of it when it is behind
     const free = Math.abs(course.bend(here.s + 90)) + Math.abs(course.bend(here.s + 260)) < 0.001;

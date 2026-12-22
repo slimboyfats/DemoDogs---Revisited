@@ -17,20 +17,23 @@ export const DOG_AT: readonly [number, number, number] = [6, 6, 0];
 export function dog({ fur, mask, ears, scarf, helmet }: DogLook): Volume {
   const v = new Volume(16, 12, 14);
   const mid = 6;
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - mid);
-    // the shoulders and a scarf
-    if (z < 3) return Math.hypot(x - 5.5, (y - mid) * 0.9) < 4 ? (z > 1 ? scarf : fur) : 0;
-    // the skull, a little wider than it is high
-    const skull = Math.hypot((x - 5.5) / 4.4, (y - mid) / 4.4, (z - 7.6) / 4.6);
-    if (skull < 1) return helmet && z > 7.6 && x < 9 ? helmet : a < 1.2 && x > 7 ? mask : fur;
-    // the muzzle with its nose
-    if (within(x, 8, 14) && a < 2.1 && within(z, 4.5, 7.6)) {
-      if (x > 13 && z > 6 && a < 1.2) return M.black;
-      return z < 5.2 && a < 1 && x > 11 ? M.tongue : mask;
-    }
-    return 0;
-  });
+  v.shape(
+    (x, y, z) => {
+      const a = Math.abs(y - mid);
+      // the shoulders and a scarf
+      if (z < 3) return Math.hypot(x - 5.5, (y - mid) * 0.9) < 4 ? (z > 1 ? scarf : fur) : 0;
+      // the skull, a little wider than it is high
+      const skull = Math.hypot((x - 5.5) / 4.4, (y - mid) / 4.4, (z - 7.6) / 4.6);
+      if (skull < 1) return helmet && z > 7.6 && x < 9 ? helmet : a < 1.2 && x > 7 ? mask : fur;
+      // the muzzle with its nose
+      if (within(x, 8, 14) && a < 2.1 && within(z, 4.5, 7.6)) {
+        if (x > 13 && z > 6 && a < 1.2) return M.black;
+        return z < 5.2 && a < 1 && x > 11 ? M.tongue : mask;
+      }
+      return 0;
+    },
+    [1, 2, 0, 14, 10, 12],
+  );
   // goggles on a strap
   v.paint((x, y, z, was) => {
     if (!within(z, 7.6, 10) || was === mask) return was === mask && x > 8 ? was : was;
@@ -40,13 +43,16 @@ export function dog({ fur, mask, ears, scarf, helmet }: DogLook): Volume {
   });
   // ears: hanging, longer at the back
   for (const s of [-1, 1])
-    v.shape((x, y, z, was) => {
-      const a = (y - mid) * s;
-      const tip = 4.4 + (x - 3) * 0.2;
-      return within(a, 3.6, 5.4) && within(x, 3, 7) && z > tip && z < 11 - (a - 3.6) * 1.2
-        ? ears
-        : was;
-    });
+    v.shape(
+      (x, y, z, was) => {
+        const a = (y - mid) * s;
+        const tip = 4.4 + (x - 3) * 0.2;
+        return within(a, 3.6, 5.4) && within(x, 3, 7) && z > tip && z < 11 - (a - 3.6) * 1.2
+          ? ears
+          : was;
+      },
+      [3, 1, 5, 7, 11, 10],
+    );
   return v;
 }
 

@@ -37,7 +37,7 @@ test('what is cut off from the ground comes away in one piece', () => {
   expect(broken.bits).toHaveLength(1);
   const [head] = broken.bits;
   expect(head!.at).toEqual([2, 2, 13]);
-  expect(head!.count + broken.count).toBe(before - 48);
+  expect(head!.count + broken.weight.count).toBe(before - 48);
   // the stump is all that is left of it
   expect(v.count()).toBe(160);
   expect(broken.mesh!.size[2]).toBe(10);

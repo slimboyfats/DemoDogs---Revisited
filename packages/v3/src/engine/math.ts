@@ -97,6 +97,47 @@ export function rotation(axis: 0 | 1 | 2, a: number): Mat4 {
   return m;
 }
 
+/**
+ * How one thing hangs on another: `m` moved by a place in it, then turned by angles about z, y and
+ * x. The same as a chain of four, without making any on the way.
+ */
+export function hung(
+  m: Mat4,
+  x: number,
+  y: number,
+  z: number,
+  ax: number,
+  ay: number,
+  az: number,
+  out: Mat4,
+): Mat4 {
+  const [cx, sx] = [Math.cos(ax), Math.sin(ax)];
+  const [cy, sy] = [Math.cos(ay), Math.sin(ay)];
+  const [cz, sz] = [Math.cos(az), Math.sin(az)];
+  const u = cz * sy;
+  const w = sz * sy;
+  for (let r = 0; r < 3; r++) {
+    const a = m[r]!;
+    const b = m[4 + r]!;
+    const c = m[8 + r]!;
+    const d = m[12 + r]!;
+    out[r] = a * cz * cy + b * sz * cy - c * sy;
+    out[4 + r] = a * (u * sx - sz * cx) + b * (w * sx + cz * cx) + c * cy * sx;
+    out[8 + r] = a * (u * cx + sz * sx) + b * (w * cx - cz * sx) + c * cy * cx;
+    out[12 + r] = a * x + b * y + c * z + d;
+  }
+  out[3] = out[7] = out[11] = 0;
+  out[15] = 1;
+  return out;
+}
+
+/** `m` moved by a place in it. */
+export function moved(m: Mat4, x: number, y: number, z: number, out: Mat4): Mat4 {
+  if (out !== m) out.set(m);
+  for (let r = 0; r < 3; r++) out[12 + r] = m[r]! * x + m[4 + r]! * y + m[8 + r]! * z + m[12 + r]!;
+  return out;
+}
+
 export function chain(...ms: Mat4[]): Mat4 {
   return ms.reduce((a, b) => mul(a, b));
 }
@@ -117,11 +158,19 @@ export function spread(m: Mat4, n: number): Mat4 {
   return w;
 }
 
-/** A place in the world as a thing sees it that `m` only turns and moves. */
-export function within(m: Mat4, x: number, y: number, z: number, out: Float64Array): Float64Array {
-  const dx = x - m[12]!;
-  const dy = y - m[13]!;
-  const dz = z - m[14]!;
+/** A place in the world as a thing sees it that `m` turns and moves and makes `scale` times as big. */
+export function within(
+  m: Mat4,
+  x: number,
+  y: number,
+  z: number,
+  out: Float64Array,
+  scale = 1,
+): Float64Array {
+  const k = 1 / (scale * scale);
+  const dx = (x - m[12]!) * k;
+  const dy = (y - m[13]!) * k;
+  const dz = (z - m[14]!) * k;
   out[0] = m[0]! * dx + m[1]! * dy + m[2]! * dz;
   out[1] = m[4]! * dx + m[5]! * dy + m[6]! * dz;
   out[2] = m[8]! * dx + m[9]! * dy + m[10]! * dz;

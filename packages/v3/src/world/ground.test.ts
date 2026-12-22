@@ -1,0 +1,87 @@
+import { expect, test } from 'vitest';
+import { M } from '../engine/materials';
+import type { Mesh } from '../engine/mesher';
+import { buildSquare, DEEP, LEVEL, Patch, SQUARE, takeOut, type Dig } from './ground';
+import { forestCourse, forestGround, HALF } from './track';
+
+const course = forestCourse();
+const ground = forestGround(course);
+const line = course.stand(700);
+/** A square with a piece of the road in it, and one with none. */
+const [A, B] = [Math.floor(line.x / SQUARE), Math.floor((line.y + HALF) / SQUARE)];
+const MEADOW = [A, B + 4] as const;
+
+/** How high the picture of each column reaches, by its tops, and what is on it. */
+function tops({ quads, quadCount, faces }: Mesh): { high: Uint8Array; made: Uint8Array } {
+  const high = new Uint8Array(SQUARE * SQUARE);
+  const made = new Uint8Array(SQUARE * SQUARE);
+  for (let q = 0; q < quadCount * 4; q += 4) {
+    if (quads[q + 1]! >>> 20 !== 4) continue;
+    const [x, y, z] = [quads[q]! & 1023, (quads[q]! >> 10) & 1023, quads[q]! >>> 20];
+    const [w, h] = [quads[q + 1]! & 1023, (quads[q + 1]! >> 10) & 1023];
+    for (let i = 0; i < w * h; i++) {
+      const k = x + (i % w) + (y + Math.floor(i / w)) * SQUARE;
+      if (z < high[k]!) continue;
+      expect(z).not.toBe(high[k]! - 1);
+      high[k] = z + 1;
+      made[k] = faces[(quads[q + 2]! + i) * 4]!;
+    }
+  }
+  return { high, made };
+}
+
+test('the picture of a square is as high as the ground is, everywhere', () => {
+  for (const [a, b] of [[A, B], MEADOW] as const) {
+    const p = new Patch(SQUARE);
+    ground(a * SQUARE, b * SQUARE, p);
+    const { mesh, heights } = buildSquare(ground, a, b, []);
+    const { high, made } = tops(mesh);
+    for (let k = 0; k < high.length; k++) {
+      expect(heights[k]).toBe(p.height[k]);
+      expect(p.height[k]).toBeGreaterThan(0);
+      // the blades and flowers are only in the picture
+      expect(high[k]).toBe(p.height[k]! + p.tall[k]!);
+      expect(made[k]).toBe(p.top[k]);
+    }
+    // a few hundred rectangles, not one a column
+    expect(mesh.quadCount).toBeLessThan(a === A && b === B ? 1600 : 2600);
+  }
+});
+
+test('the road is flat, and lies at the level the wheels are told of', () => {
+  const p = new Patch(8);
+  for (let s = 0; s < course.length; s += 130) {
+    const at = course.stand(s, 20);
+    ground(Math.floor(at.x), Math.floor(at.y), p);
+    for (const h of p.height) expect(h).toBe(LEVEL);
+  }
+});
+
+test('a hole is as deep to a wheel as it is in the picture, and burnt round its edge', () => {
+  const digs: Dig[] = [
+    { x: A * SQUARE + 20, y: B * SQUARE + 30, z: 4, r: 15 },
+    { x: A * SQUARE + 60, y: B * SQUARE + 40, z: 2, r: 12 },
+  ];
+  const { mesh, heights } = buildSquare(ground, A, B, digs);
+  const { high } = tops(mesh);
+  // the wheels ask about a bit of a square at a time
+  const p = new Patch(8);
+  let lowest = DEEP;
+  let burnt = 0;
+  for (let v = 0; v < SQUARE; v += 8)
+    for (let u = 0; u < SQUARE; u += 8) {
+      const [x0, y0] = [A * SQUARE + u, B * SQUARE + v];
+      ground(x0, y0, p);
+      p.whole.set(p.height);
+      takeOut(p, x0, y0, digs);
+      for (let k = 0; k < 64; k++) {
+        const at = u + (k % 8) + (v + (k >> 3)) * SQUARE;
+        expect(heights[at]).toBe(p.height[k]);
+        expect(high[at]).toBe(p.height[k]! + p.tall[k]!);
+        lowest = Math.min(lowest, p.height[k]!);
+        if (p.top[k] === M.char || p.top[k] === M.ash) burnt++;
+      }
+    }
+  expect(LEVEL - lowest).toBeGreaterThan(8);
+  expect(burnt).toBeGreaterThan(300);
+});

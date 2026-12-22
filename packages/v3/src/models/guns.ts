@@ -71,11 +71,14 @@ export function gatling(paint: number): Volume {
 export function twin(paint: number, dark: number): Volume {
   const v = new Volume(38, 20, 15);
   const c = 10;
-  v.shape((x, y, z) => {
-    const r = Math.hypot(x - 9, y - c);
-    if (z < 2) return r < 6 ? (r > 4.6 ? M.steelDark : M.gun) : 0;
-    return z < 5 && r < 3.4 ? M.steelDark : 0;
-  });
+  v.shape(
+    (x, y, z) => {
+      const r = Math.hypot(x - 9, y - c);
+      if (z < 2) return r < 6 ? (r > 4.6 ? M.steelDark : M.gun) : 0;
+      return z < 5 && r < 3.4 ? M.steelDark : 0;
+    },
+    [3, 4, 0, 15, 16, 5],
+  );
   // the breeches side by side, a seat's worth of iron between them
   v.pair(2, 1, 5, 14, 5, 10, M.gun);
   v.pair(1, 2, 6, 3, 4, 9, M.steelDark);
@@ -84,24 +87,30 @@ export function twin(paint: number, dark: number): Volume {
   v.pair(4, 5, 9, 11, 9, 10, M.oliveDark);
   v.pair(6, 4, 10, 9, 7, 11, M.brass);
   // the shield: two plates that lean back, a slit between them to look through
-  v.shape((x, y, z, was) => {
-    const a = Math.abs(y - c);
-    const lean = 14 - (z - 3) * 0.25;
-    if (!within(x, lean, lean + 1.6) || z < 3 || a > 9 || a < 1) return was;
-    if (z > 14 - Math.max(0, a - 6)) return was;
-    return within(a, 8, 9) || z > 13 - Math.max(0, a - 6) ? dark : paint;
-  });
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(y - c);
+      const lean = 14 - (z - 3) * 0.25;
+      if (!within(x, lean, lean + 1.6) || z < 3 || a > 9 || a < 1) return was;
+      if (z > 14 - Math.max(0, a - 6)) return was;
+      return within(a, 8, 9) || z > 13 - Math.max(0, a - 6) ? dark : paint;
+    },
+    [11, 1, 3, 15, 19, 14],
+  );
   // the barrels, with sleeves and brakes at their mouths
   for (const s of [-1, 1]) {
     const y = c + s * 3;
-    v.shape((x, b, z, was) => {
-      const r = Math.hypot(b - y, z - 7.5);
-      if (!within(x, 14, 38)) return was;
-      const thick = x < 22 ? 2 : x > 33 ? 2 : 1.2;
-      if (r > thick) return was;
-      if (x > 33) return within(x, 35, 36) ? M.seam : M.gun;
-      return x < 22 ? (Math.floor(x) % 3 ? M.gun : M.steelDark) : M.steel;
-    });
+    v.shape(
+      (x, b, z, was) => {
+        const r = Math.hypot(b - y, z - 7.5);
+        if (!within(x, 14, 38)) return was;
+        const thick = x < 22 ? 2 : x > 33 ? 2 : 1.2;
+        if (r > thick) return was;
+        if (x > 33) return within(x, 35, 36) ? M.seam : M.gun;
+        return x < 22 ? (Math.floor(x) % 3 ? M.gun : M.steelDark) : M.steel;
+      },
+      [14, 5, 6, 38, 15, 9],
+    );
   }
   return v;
 }

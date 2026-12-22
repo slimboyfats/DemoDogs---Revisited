@@ -1,7 +1,7 @@
 import { chain, rotation, translation } from '../engine/math';
-import { meshVolume } from '../engine/mesher';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { CARGO, cargo, type Cargo } from '../models/pickups';
+import { CARGO, type Cargo } from '../models/pickups';
+import { thing } from '../work/shelf';
 import type { Course } from '../world/course';
 import type { Vehicle } from './vehicle';
 
@@ -31,7 +31,7 @@ export class Crates {
 
   constructor(r: Renderer, course: Course) {
     this.looks = Object.fromEntries(
-      CARGO.map((c) => [c, r.upload(meshVolume(cargo(c)), PASS.picture | PASS.sun)]),
+      CARGO.map((c) => [c, r.upload(thing(`cargo-${c}`).mesh, PASS.picture | PASS.sun)]),
     ) as Record<Cargo, Handle>;
     const n = Math.round((course.length - ROWS.first - 500) / ROWS.apart);
     for (let row = 0; row <= n; row++) {

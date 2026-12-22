@@ -1,0 +1,90 @@
+import { M } from '../engine/materials';
+import { Volume } from '../engine/volume';
+import { bush, GROWN, pine, rock, ruin, tree } from './nature';
+import { parachute } from './parachute';
+import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
+import {
+  arrows,
+  barrel,
+  barrier,
+  crate,
+  fan,
+  FANS,
+  fence,
+  flag,
+  kerb,
+  rocket,
+  stand,
+  tyres,
+} from './trackside';
+
+/** How many looks people in the crowd have, and flags, and how many pictures a flag's wave takes. */
+export const LOOKS = 10;
+export const FLAGS = 3;
+export const WAVES = 6;
+
+const SHIRTS = [M.red, M.blue, M.yellow, M.teal, M.white, M.orange, M.green, M.pink, M.purple];
+const COLOURS = [
+  [M.black, M.white],
+  [M.yellow, M.navy],
+  [M.kerbRed, M.white],
+] as const;
+
+/** One lamp of the towers at the start, its corners taken off. */
+function lamp(m: number): Volume {
+  const n = LAMPS.size;
+  return new Volume(n, 2, n).shape((x, _, z) =>
+    Math.min(x, n - x) + Math.min(z, n - z) < 1.6 ? 0 : m,
+  );
+}
+const block = (m: number): Volume => new Volume(1, 1, 1).shape(() => m);
+
+/** A few of a kind, called by its name and their number. */
+const several = (
+  name: string,
+  n: number,
+  make: (i: number) => Volume,
+): Record<string, () => Volume> =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`${name}${i}`, () => make(i)]));
+
+/** Everything there is but vehicles, by name, so that a builder can be asked for it. */
+export const THINGS: Readonly<Record<string, () => Volume>> = {
+  stand,
+  tower,
+  'lamp-red': () => lamp(M.signalRed),
+  'lamp-green': () => lamp(M.signalGo),
+  'kerb-red': () => kerb(M.kerbRed),
+  'kerb-white': () => kerb(M.kerbWhite),
+  'wall-red': () => barrier(M.kerbRed, M.redDark),
+  'wall-grey': () => barrier(M.stoneLight, M.stone),
+  'tyres-2': () => tyres(2),
+  'tyres-2-white': () => tyres(2, M.white),
+  'tyres-2-red': () => tyres(2, M.kerbRed),
+  'tyres-3': () => tyres(3),
+  'tyres-3-white': () => tyres(3, M.white),
+  crate,
+  'barrel-red': () => barrel(M.kerbRed, M.white),
+  'barrel-green': () => barrel(M.green, M.oliveDark),
+  arrows: () => arrows(true),
+  ...several('fence', 3, fence),
+  ...several('tree', 4, (i) => tree(i + 1, 0.8 + i * 0.12)),
+  ...several('pine', 4, (i) => pine(i + 1, 0.85 + i * 0.1)),
+  ...several('bush', 6, bush),
+  ...several('rock', 3, (i) => rock(i, 18 + i * 7, 11 + i * 6)),
+  ...several('ruin', 3, (i) => ruin(i + 1)),
+  ...several('fan-down', LOOKS, (i) => fan(FANS[i % FANS.length]!, SHIRTS[i % 9]!, false)),
+  ...several('fan-up', LOOKS, (i) => fan(FANS[i % FANS.length]!, SHIRTS[i % 9]!, true)),
+  ...Object.assign(
+    {},
+    ...COLOURS.map(([a, b], k) => several(`flag${k}-`, WAVES, (i) => flag(a, b, i, WAVES))),
+  ),
+  ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
+  mine,
+  'mine-lamp': () => block(M.tail),
+  round: () => block(M.fire),
+  rocket,
+  parachute,
+};
+
+/** How big the blocks of a thing are beside the usual ones, by its name. */
+export const sizeOf = (name: string): number => GROWN[name.slice(0, -1) as keyof typeof GROWN] ?? 1;

@@ -54,16 +54,20 @@ export function bite(
   return n;
 }
 
-/** A part of something that came away: its own small volume, and where that sat in the whole. */
-export interface Bit {
-  readonly at: readonly [number, number, number];
-  readonly size: readonly [number, number, number];
-  readonly cells: Uint8Array;
+/** Everything about a loose thing that has to do with its weight and where it touches the ground. */
+export interface Weight {
   readonly count: number;
   /** The middle of its weight, in its own blocks. */
   readonly middle: readonly [number, number, number];
   /** The places it can stand on: its farthest blocks every way round, three numbers each. */
   readonly feet: Float32Array;
+}
+
+/** A part of something that came away: its own small volume, and where that sat in the whole. */
+export interface Bit extends Weight {
+  readonly at: readonly [number, number, number];
+  readonly size: readonly [number, number, number];
+  readonly cells: Uint8Array;
   readonly mesh: Mesh;
 }
 
@@ -79,31 +83,43 @@ const WAYS = ((): (readonly [number, number, number])[] => {
   return w;
 })();
 
-/** Everything about a loose thing that has to do with its weight and where it touches the ground. */
-export function weigh(v: Volume): Pick<Bit, 'count' | 'middle' | 'feet'> {
+export function weigh(v: Volume): Weight {
+  const { cells, sx, sy, sz } = v;
   let count = 0;
-  let [mx, my, mz] = [0, 0, 0];
+  let mx = 0;
+  let my = 0;
+  let mz = 0;
   const best = new Float64Array(WAYS.length).fill(-Infinity);
   const feet = new Float32Array(WAYS.length * 3);
   let i = 0;
-  for (let z = 0; z < v.sz; z++)
-    for (let y = 0; y < v.sy; y++)
-      for (let x = 0; x < v.sx; x++, i++) {
-        if (!v.cells[i]) continue;
-        count++;
+  for (let z = 0; z < sz; z++)
+    for (let y = 0; y < sy; y++) {
+      // only the ends of a row can be the farthest of it
+      let first = -1;
+      let last = 0;
+      let n = 0;
+      for (let x = 0; x < sx; x++, i++) {
+        if (!cells[i]) continue;
+        if (first < 0) first = x;
+        last = x;
+        n++;
         mx += x;
-        my += y;
-        mz += z;
-        for (let w = 0; w < WAYS.length; w++) {
-          const [a, b, c] = WAYS[w]!;
-          const d = a * x + b * y + c * z;
-          if (d <= best[w]!) continue;
-          best[w] = d;
-          feet[w * 3] = x + 0.5 + a * 0.5;
-          feet[w * 3 + 1] = y + 0.5 + b * 0.5;
-          feet[w * 3 + 2] = z + 0.5 + c * 0.5;
-        }
       }
+      if (!n) continue;
+      count += n;
+      my += y * n;
+      mz += z * n;
+      for (let w = 0; w < WAYS.length; w++) {
+        const [a, b, c] = WAYS[w]!;
+        const x = a > 0 ? last : first;
+        const d = a * x + b * y + c * z;
+        if (d <= best[w]!) continue;
+        best[w] = d;
+        feet[w * 3] = x + 0.5 + a * 0.5;
+        feet[w * 3 + 1] = y + 0.5 + b * 0.5;
+        feet[w * 3 + 2] = z + 0.5 + c * 0.5;
+      }
+    }
   const n = count || 1;
   return { count, middle: [mx / n + 0.5, my / n + 0.5, mz / n + 0.5], feet };
 }
@@ -131,7 +147,7 @@ function cutOut(v: Volume, list: Int32Array | readonly number[]): Bit {
     size: [own.sx, own.sy, own.sz],
     cells: own.cells,
     ...weigh(own),
-    mesh: meshVolume(own, { look: 4 }),
+    mesh: meshVolume(own),
   };
 }
 
@@ -190,7 +206,7 @@ export interface Broken {
   readonly mesh: Mesh | null;
   /** The same in coarse, if it was asked for. */
   readonly rough: Mesh | null;
-  readonly count: number;
+  readonly weight: Weight;
   /** What came away in one piece. */
   readonly bits: readonly Bit[];
   /** Blocks that came away in crumbs: place in the whole, one number each. */
@@ -198,26 +214,26 @@ export interface Broken {
 }
 
 /** Fewer blocks than this are crumbs, not a piece. */
-const CRUMB = 28;
+export const CRUMB = 28;
 
 /**
  * Look a thing over after it was hit: what hangs on nothing comes away, and what stays is meshed
- * again. The volume handed over loses what came away.
+ * again. The volume handed over loses what came away. Less than `crumb` blocks are crumbs.
  */
-export function settle(v: Volume, root: Root, coarse = 0): Broken {
-  const { held, loose } = parts(v, root);
+export function settle(v: Volume, root: Root, coarse = 0, crumb = CRUMB): Broken {
+  const { loose } = parts(v, root);
   const bits: Bit[] = [];
   const crumbs: number[] = [];
   for (const l of loose) {
-    if (l.length < CRUMB) crumbs.push(...l);
+    if (l.length < crumb) for (const i of l) crumbs.push(i);
     else bits.push(cutOut(v, l));
     for (const i of l) v.cells[i] = 0;
   }
-  const count = held.reduce((n, l) => n + l.length, 0);
+  const weight = weigh(v);
   return {
-    mesh: count ? meshVolume(v) : null,
-    rough: count && coarse ? meshVolume(v.coarse(coarse), { look: 0 }) : null,
-    count,
+    mesh: weight.count ? meshVolume(v) : null,
+    rough: weight.count && coarse ? meshVolume(v.coarse(coarse), { plain: true }) : null,
+    weight,
     bits,
     crumbs: Int32Array.from(crumbs),
   };
