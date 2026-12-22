@@ -129,25 +129,42 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **V3 is a game of its own** (`packages/v3`): nothing in it comes from the other packages and nothing in them
   from it, so the live game stays as it is while V3 is built. A thing is `Volume`s of blocks (engine/volume.ts)
   sculpted by shape functions in `src/models/`, meshed into rectangles with a list of what each block's face looks
-  like (engine/mesher.ts) and drawn by real 3D passes (engine/renderer.ts, shaders.ts). A part that moves by itself
-  is a `Part` hung on another by its pivot (models/kit.ts), turned by name with a `Pose` (models/place.ts). What a
-  thing is drawn in (the picture, the sun's map, the map from above) is its `PASS`: small things go in the picture
-  alone. Loose bits, fire and smoke are cubes (fx/cubes.ts, fx/effects.ts), fire solid and cooling as it goes, smoke
-  see-through and sorted. A mesh keeps its rectangles one direction after another, and those that look away from the
-  eye (or the sun) are never sent to be drawn (engine/facing.ts). `?still` leaves the clock to a script
-  (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20` with `heard()` for its sound), `?scale=`, `?zoom=` and `?msaa=`
-  set how fine and from how far it is drawn.
+  like (engine/mesher.ts). A part that moves by itself is a `Part` hung on another by its pivot (models/kit.ts),
+  turned by name with a `Pose` (models/place.ts). Loose bits, fire and smoke are cubes (fx/cubes.ts, fx/effects.ts,
+  engine/swarm.ts), fire solid and cooling as it goes, smoke see-through and sorted. `?still` leaves the clock to a
+  script (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20` with `heard()` for its sound), `?scale=`, `?zoom=` and
+  `?msaa=` set how fine and from how far it is drawn.
+- **V3's picture is three passes, straight to the screen** (engine/renderer.ts, shaders.ts): the sun's map, the world
+  from straight above in small (what stands round a place, its shade and the colour it throws back), the picture.
+  There is no picture in between and no pass after it: every shader ends in `shown`, which makes light into a colour
+  of the screen, so a phone never carries the picture back and forth. What can be known for a face or a corner is
+  worked out in the vertex shader. Meshes lie in a few pages (engine/store.ts) and a pass is a handful of calls
+  (`WEBGL_multi_draw`, each mesh's things in one table); a mesh keeps its rectangles one direction after another,
+  and those that look away from the eye (or the sun) are not sent (engine/facing.ts). What a thing is drawn in is
+  its `PASS`: small things go in the picture alone; `aloft` leaves what flies out of the shade under it. Leaves are
+  bigger blocks (`scale`, `GROWN` in models/nature.ts): fewer faces, and they can fly off. A thing that stands may
+  lean (`draw(h, m, lx, ly)`), which costs nothing. Judge a change by the same moments before and after: on a
+  software chip the picture pass is most of a frame, and it is paid by the pixel.
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
   (work/jobs.ts) done by a `Pool` of workers, or on the spot where there are none (tests, `?still`); never build a
-  mesh in the game's own step. What comes off is a `Piece` (game/pieces.ts), a rigid body that falls asleep. A thing's
-  `Kind` says how it stands: `none` (not in the way), `soft` (a bush), `loose` (flies off), `fixed`; `bursts` for
-  what goes up. A mesh made for one thing is given back with `release`.
+  mesh in the game's own step. The builders also sculpt every model while the page loads (work/shelf.ts: `thing`,
+  `assembled`), so a new model is an entry in `THINGS` (models/things.ts) or in the garage. What comes off is a
+  `Piece` (game/pieces.ts), a rigid body that falls asleep. A thing's `Kind` (world/scene.ts) says how it stands:
+  `none` (not in the way), `soft` (a bush), `loose` (flies off), `fixed`; `bursts` for what goes up, `sways` for what
+  a gust bends. A mesh made for one thing is given back with `release`.
 - **V3's world** is one closed `Course` (world/course.ts: `near` for how far along and to the side a place is,
   `stand` for the way back), the track's own numbers and what its ground is made of (world/track.ts), the ground in
-  squares of 64 with the digs taken out for good (world/ground.ts, land.ts: `want` builds ahead of the picture), and
-  what stands round it (world/scenery.ts).
+  squares of 64 with the digs taken out for good (world/ground.ts, land.ts: `want` builds ahead of the picture), what
+  stands where (world/forest.ts, plain data) and the `Scene` that stands it up, finds it and draws it
+  (world/scene.ts).
+- **A V3 blast is felt by all about it.** `Game.blast` digs, bites and throws; `gust` sends a wave (world/gusts.ts)
+  worked out from the clock when a thing is drawn, so nothing is stepped: trees and flags sway away and come back,
+  what is loose hops, the crowd leaps, leaves come off (`shed`), vehicles rock on their springs, the picture is
+  knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What wheels, tracks and feet
+  leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
+  out). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
 - **V3's rules** are game/game.ts, in steps of `DT` (1/120 s), no `Math.random` and no clock in them: shots, blasts,
   crashes and what they do. What a make of vehicle is like is data (`Spec` in game/specs.ts, one entry each in
   `GARAGE`, game/garage.ts, with its dog, colour and model); how it drives and rides its springs is game/vehicle.ts. A
@@ -156,11 +173,21 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Controls` as the driver's hands (input/hands.ts). `lineUp` puts everyone on the grid (the driver last) and gives
   the forest back what it lost, `begin` starts the lights; who is where is game/race.ts, `race.entries` in the order
   of `vehicles`. `onTheRoad` and `blankGame` (game/testing.ts) run it all without a picture.
+- **V3 keeps the race about the driver.** Each rival has a `berth` near them that drifts (game/pack.ts) and a `pace`
+  that eases off or hurries to be in it, less so where it can be seen; one that is blown up far behind comes back at
+  the tail of the pack. Rivals' shots do a third of the harm (`GENTLE`), a hurt driver finds a repair in the next rows
+  (`Crates.help`), and one who gets nowhere is put back on the road (`wedged`). Boost is earned: BRAKE with the thumb
+  down in a bend is a slide (`SLIDE` in vehicle.ts) that fills the tank and shoots off when it is let go, a wake
+  (`behind`) fills it too, and blowing somebody up pays a rocket and half a tank. Judge a change to any of it over
+  whole races driven by a stand-in for a thumb, good and new, in all eight vehicles: how long one is alone on the
+  screen, limping, blown up, and where one comes in.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
-  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, hud, map, board; page.css; `keep.ts` for
-  what is remembered) and the picking screen is the grid itself seen from near (`View.near`). Sound (`src/sound/`) is
-  made of oscillators and noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by
-  `NOTES`, and a recipe a `Noise` in sound.ts.
+  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, hud, map, board, logo; page.css; `keep.ts`
+  for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). It has to fit
+  986x443, 771x306 and upright 394x712. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
+  nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
+  noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
+  recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
