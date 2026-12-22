@@ -2635,8 +2635,34 @@ export class Effects {
         last[4] = 1;
       } else last[4] = 0;
       if (!wet && c.sliding && roll() < 0.3) this.puff(c.x - cs * 9, c.y - sn * 9, 1, 'smoke');
-      if (!wet && c.offroad && Math.abs(c.vf) > 50 && roll() < 0.25)
-        this.puff(c.x - cs * 9, c.y - sn * 9, 1, 'dust');
+      // dust off loose ground, in its own colour: a plume behind anything going fast on dirt
+      if (
+        !wet &&
+        down &&
+        (c.offroad || wear) &&
+        Math.abs(c.vf) > 50 &&
+        roll() < (wear ? 0.5 : 0.3)
+      ) {
+        const [r, gr, b] = this.ground.tone(c.x, c.y);
+        const pale = (v: number) => Math.min(255, Math.round(v * 0.9 + 46));
+        this.cells.spray(
+          CKind.Wisp,
+          Math.max(1, Math.round((wear ? 11 : 7) * this.quality)),
+          c.x - cs * 10 * c.size,
+          c.y - sn * 10 * c.size,
+          1.5,
+          4 * c.size,
+          1.5,
+          c.vx * 0.15,
+          c.vy * 0.15,
+          7,
+          12,
+          5,
+          0.6,
+          1.5,
+          (pale(r) << 16) | (pale(gr) << 8) | pale(b),
+        );
+      }
       if (!c.buried && !c.haunt && !((c.sunk ?? 0) > 0) && (c.wrecked || c.hp < 45)) {
         const t = (this.smokeT[i] ?? 0) - DT;
         this.smokeT[i] = t;

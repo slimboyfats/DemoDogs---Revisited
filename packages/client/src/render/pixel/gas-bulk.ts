@@ -41,7 +41,7 @@ void main() {
   if (k == ${CKind.Fire}) hot = t < 0.42 ? 1.0 : 0.0;
   else if (k == ${CKind.Bang}) hot = 1.0;
   else if (k != ${CKind.Wisp} && k != ${CKind.Fog}) return;
-  float d = (hot > 0.5 ? 0.0 : k == ${CKind.Fog} ? 0.2 : 0.1) * fade;
+  float d = (hot > 0.5 ? 0.0 : k == ${CKind.Fog} ? 0.11 : 0.1) * fade;
   v_much = vec4(d, d * clamp(a0.z / ${HIGH}.0, 0.0, 1.0), hot * 0.045 * fade, 0.0);
   vec2 vp = toView(a0.xy);
   vec2 px = u_origin + vec2(vp.x, vp.y * u_ys - (a0.z + groundAt(a0.xy)) * u_cosP) * u_scale;
