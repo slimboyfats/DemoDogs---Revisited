@@ -1,4 +1,4 @@
-import { NEAR_Q, OFF, WILD_Q, type GroundPaint } from '../ground-paint';
+import { ARROW, NEAR_Q, OFF, WILD_Q, type GroundPaint } from '../ground-paint';
 import { Field, LEDGES } from '../terrain';
 import { SHOULDER } from '@demodogs/sim';
 import { WATER_OUT, WATER_Q } from '../water';
@@ -449,6 +449,7 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   // The bright look: one plain surface, broad whole lines, bold kerbs through every bend and a
   // tidy verge with a clean edge.
   if (d <= half_) {
+    vec4 K = sampleOf(i, 2);
 #ifdef DIRT_ROAD
     // packed earth, always a good deal darker than the country it runs through (a brown road
     // on brown ground is told by its tone), with a chalk line down each edge
@@ -473,8 +474,14 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
     // (the line along the edge is broken where a way leaves)
     if (d > half_ - 5.6 && d < half_ - 2.6 && !(g_way > 0.5 && mod(al, 14.0) < 7.0)) col = vec3(250.0, 248.0, 238.0);
 #endif
-    else if (d < 1.5 && mod(al, 30.0) < 15.0 && !lane) col = vec3(250.0, 248.0, 238.0);
+    else if (d < 1.5 && mod(al, 30.0) < 15.0 && !lane && K.g == 0.0) col = vec3(250.0, 248.0, 238.0);
 #endif
+    // three chevrons before a sharp bend, pointing the way it turns (bendArrows)
+    if (K.g != 0.0 && !lane) {
+      float q = abs(K.b + cs * dd.x + sn * dd.y);
+      float v = ac * K.g + q * 0.6 - 5.0;
+      if (q < ${f(ARROW)} && abs(v - 12.0 * clamp(floor(v / 12.0 + 0.5), -1.0, 1.0)) < 2.6) col = vec3(250.0, 248.0, 238.0);
+    }
   } else if (kerbed && d <= half_ + 9.0) {
     // chunky kerb blocks that stand up off the road: a lit lip, a seam between blocks, a darker
     // outer face, and a short shadow thrown on the verge beyond

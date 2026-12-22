@@ -64,6 +64,39 @@ export const NONE = 0xffff;
 /** A sample's bend when no road lies on the ground there (the road is up on a deck). */
 export const OFF = 99;
 
+/** How far the road turns about sample `i`, over the seven samples either side (radians). */
+export function turnAt(a: ArrayLike<number>, n: number, i: number): number {
+  const d = a[(i + 7) % n]! - a[(i - 7 + n) % n]!;
+  return Math.atan2(Math.sin(d), Math.cos(d));
+}
+
+/** How far along the road a bend's arrows reach either way from their middle (px). */
+export const ARROW = 11;
+
+/**
+ * Where the arrows before the sharp bends lie: the sample they stand at and the side they point
+ * to (1: right of the way the road runs). Only on the way into a bend, never on raised road.
+ */
+export function bendArrows(
+  T: { readonly n: number; readonly a: ArrayLike<number> },
+  up: (i: number) => boolean,
+): { i: number; side: number }[] {
+  const turn = (i: number): number => turnAt(T.a, T.n, i);
+  const out: { i: number; side: number }[] = [];
+  let last = -999;
+  for (let i = 30; i < T.n - 30; i++) {
+    const k = turn(i);
+    if (Math.abs(k) < 0.42 || i - last < 60) continue;
+    // only the way into the bend, not the middle of it
+    if (Math.abs(turn(i - 12)) > 0.3) continue;
+    last = i;
+    const j = i - 10;
+    if (up(j) || up(j - 12)) continue;
+    out.push({ i: j, side: k > 0 ? 1 : -1 });
+  }
+  return out;
+}
+
 /** For every block of `q` px: the nearest of the line's samples that `use` allows, within `reach`. */
 export function nearest(
   T: Line,
@@ -171,6 +204,15 @@ export function bakePaint(w: World, F: Fields, bright = false): GroundPaint {
           lanes = true;
         }
       samples[T.n * 8 + i * 4] = L ? L.rise[i]! : 1;
+    }
+    // the arrows before the bends: which way they point, and how far along from their middle
+    for (const A of bendArrows(T, up)) {
+      const reach = Math.ceil(ARROW / T.step) + 1;
+      for (let k = -reach; k <= reach; k++) {
+        const o = T.n * 8 + ((((A.i + k) % T.n) + T.n) % T.n) * 4;
+        samples[o + 1] = A.side;
+        samples[o + 2] = k * T.step;
+      }
     }
     let reachAll = half + VERGE;
     for (let i = 0; i < T.n; i++) reachAll = Math.max(reachAll, outer[i]! + 2);

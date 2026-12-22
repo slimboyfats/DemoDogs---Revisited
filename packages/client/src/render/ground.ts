@@ -20,7 +20,7 @@ import {
   terrainOf,
   type Rgb,
 } from './terrain';
-import { bakePaint, toneAt, type GroundPaint } from './ground-paint';
+import { ARROW, bakePaint, bendArrows, toneAt, turnAt, type GroundPaint } from './ground-paint';
 import { paintLeaps } from './leaps';
 import { WaterMap, poolTint } from './water';
 
@@ -234,7 +234,7 @@ export function makeGround(w: World): Ground {
     const road = w.road;
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    dressRoad(g, w, r, up);
+    dressRoad(g, w, r, up, bare && groundMode.bright);
     // stretches with a surface of their own: the road in that material's colour, roughened
     const S = w.roadSurface;
     if (S && bare) {
@@ -470,6 +470,7 @@ function dressRoad(
   w: World,
   r: () => number,
   up: (i: number) => boolean,
+  painted: boolean,
 ): void {
   const T = w.track!;
   const road = w.road;
@@ -487,12 +488,7 @@ function dressRoad(
     const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453;
     return v - Math.floor(v);
   };
-  const turn = (i: number): number => {
-    let d = T.a[(i + 7) % T.n]! - T.a[(i - 7 + T.n) % T.n]!;
-    while (d > Math.PI) d -= TAU;
-    while (d < -Math.PI) d += TAU;
-    return d;
-  };
+  const turn = (i: number): number => turnAt(T.a, T.n, i);
   // (the bright look keeps its roads clean: no grit, only the arrows)
   grit: {
     if (groundMode.bright) break grit;
@@ -719,32 +715,22 @@ function dressRoad(
     }
   }
   // arrows before the sharp bends: three bold chevrons across the road, pointing into the turn
-  // (cream on a dirt road, white on tarmac)
-  let last = -999;
-  for (let i = 30; i < T.n - 30; i++) {
-    const k = turn(i);
-    if (Math.abs(k) < 0.42 || i - last < 60) continue;
-    // only the way into the bend, not the middle of it
-    if (Math.abs(turn(i - 12)) > 0.3) continue;
-    last = i;
-    const j = i - 10;
-    if (up(j) || up(j - 12)) continue;
-    const side = k > 0 ? 1 : -1;
-    g.strokeStyle = dirtRoad ? 'rgba(250,240,214,0.9)' : 'rgba(246,244,236,0.95)';
-    g.lineWidth = 4;
-    g.lineCap = 'butt';
-    g.lineJoin = 'miter';
+  // (cream on a dirt road, white on tarmac). Where the shader paints the road it draws them too.
+  if (painted) return;
+  g.strokeStyle = dirtRoad ? 'rgba(250,240,214,0.9)' : 'rgba(246,244,236,0.95)';
+  g.lineWidth = 4;
+  g.lineCap = 'butt';
+  g.lineJoin = 'miter';
+  for (const { i, side } of bendArrows(T, up))
     for (let c = 0; c < 3; c++) {
-      // each chevron leans along the road and points across it, towards the inside of the bend:
-      // one stroke, so its edges are straight whichever way the road runs
+      // each chevron leans along the road and points across it, towards the inside of the bend
       g.beginPath();
-      for (const q of [-11, 0, 11]) {
-        const [x, y] = at(j, ((c - 1) * 12 + 5 - Math.abs(q) * 0.6) * side, q);
+      for (const q of [-ARROW, 0, ARROW]) {
+        const [x, y] = at(i, ((c - 1) * 12 + 5 - Math.abs(q) * 0.6) * side, q);
         g.lineTo(x, y);
       }
       g.stroke();
     }
-  }
 }
 
 /**
