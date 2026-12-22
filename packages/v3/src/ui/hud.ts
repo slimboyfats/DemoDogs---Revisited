@@ -21,7 +21,9 @@ export class Hud {
   private readonly map: TrackMap;
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
+  private readonly arrow = $('#me');
   private frame = 0;
+  private size = { w: innerWidth, h: innerHeight };
   /** What the driver's vehicle had taken when last looked at and when that was, and how much of it
    * is still felt, 0 to 1. */
   private taken = 0;
@@ -34,6 +36,7 @@ export class Hud {
     /** How many races there have been: each begins with other advice. */
     private readonly raced: () => number = () => 0,
   ) {
+    addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
     // a low screen gets a low map
     const low = Math.min(innerWidth, innerHeight) < 345;
     this.map = new TrackMap($<HTMLCanvasElement>('#map'), game.world.course, 170, low ? 76 : 96);
@@ -108,10 +111,25 @@ export class Hud {
     this.ache(Math.round(this.pain * 25) / 25);
   }
 
+  private readonly points = shows<boolean>((now) => {
+    this.arrow.style.display = now ? '' : 'none';
+  });
+
+  /** The arrow over the driver's own vehicle, clear of its roof. */
+  private point(): void {
+    const { me, pointed, time, view } = this.game;
+    this.points(pointed > 0.02);
+    if (pointed <= 0.02) return;
+    const [u, v] = view.spot(me.x, me.y, me.z + me.spec.mid + 21);
+    const y = v * this.size.h + Math.sin(time * 7) * 2.5;
+    this.arrow.style.transform = `translate(${(u * this.size.w).toFixed(1)}px, ${y.toFixed(1)}px) scale(${pointed.toFixed(2)})`;
+  }
+
   draw(): void {
     const { game, buttons } = this;
     const { me, mark, race } = game;
     this.hit();
+    this.point();
     this.place(mark.place);
     this.lap(`${race.lap(mark)}/${race.laps}`);
     this.wrong(mark.wrong > 1 && mark.time === null);

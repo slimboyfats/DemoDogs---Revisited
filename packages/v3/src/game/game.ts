@@ -192,6 +192,8 @@ export class Game {
   private readonly round: Handle;
   private readonly rocket: Handle;
   private readonly chute: Handle;
+  /** How much shows of the display's arrow over the driver's own vehicle, 0 to 1. */
+  pointed = 0;
   /** What each of the others does with its hands, and what stands about each vehicle. */
   private readonly held: (Controls | undefined)[] = [];
   private readonly about: Solid[][] = [];
@@ -426,7 +428,10 @@ export class Game {
     }
     for (let i = this.jumpers.length - 1; i >= 0; i--) this.glide(i);
     // what is only there to be looked at goes in steps twice as long
-    if (tick % 2) this.fx.step(DT * 2);
+    if (tick % 2) {
+      this.fx.step(DT * 2);
+      this.point(DT * 2);
+    }
     this.view.step(DT);
     // what is near the picture is a matter of the race, not of how often the picture is drawn
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
@@ -577,6 +582,22 @@ export class Game {
       v[what] = Math.min(most, v[what] + gives);
       say(`+${gives} ${what.toUpperCase()}`);
     }
+  }
+
+  /**
+   * The arrow over the driver's own vehicle: on the grid, when it has just come back, and whenever
+   * others are so near that one could be taken for another.
+   */
+  private point(dt: number): void {
+    const { me } = this;
+    const on =
+      !this.waiting &&
+      me.alive &&
+      this.mark.time === null &&
+      (!this.race.running ||
+        me.age < 3 ||
+        this.vehicles.some((o) => o !== me && o.alive && Math.hypot(o.x - me.x, o.y - me.y) < 150));
+    this.pointed += ((on ? 1 : 0) - this.pointed) * Math.min(1, dt * 9);
   }
 
   /** Waiting for the lights with a heavy foot: the wheels smoke. */

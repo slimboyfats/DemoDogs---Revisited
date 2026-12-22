@@ -40,6 +40,36 @@ test('a race goes the same way however often a picture of it is drawn', () => {
   expect(often).toEqual(once);
 });
 
+test('an arrow stands over the driver on the grid and in a crowd, and nowhere else', () => {
+  const { game } = blankGame('wasp', ['mule']);
+  run(game, 1);
+  expect(game.pointed).toBe(0);
+  game.begin(1);
+  run(game, 1);
+  expect(game.pointed).toBeGreaterThan(0.9);
+  const road = onTheRoad('wasp', ['mule']).game;
+  Object.assign(road.me, { age: 9 });
+  parked(road, 900);
+  run(road, 1);
+  expect(road.pointed).toBeLessThan(0.05);
+  parked(road, 100);
+  run(road, 1);
+  expect(road.pointed).toBeGreaterThan(0.9);
+});
+
+test('a place of the world is found on the picture', () => {
+  const { game } = onTheRoad();
+  run(game, DT);
+  const { at } = game.view.camera(2);
+  const [x, y, z] = at;
+  expect(game.view.spot(x, y, z)).toEqual([0.5, 0.5]);
+  const [east, north] = [game.view.spot(x + 50, y, z), game.view.spot(x, y + 50, z)];
+  expect(east[0]).toBeGreaterThan(0.53);
+  expect(east[1]).toBeCloseTo(0.5);
+  expect(north[0]).toBeCloseTo(0.5);
+  expect(north[1]).toBeLessThan(0.45);
+});
+
 test('a thumb that points along the road drives the car down it', () => {
   const { game } = onTheRoad();
   run(game, 3, { want: 0, gas: 1 });

@@ -1,7 +1,8 @@
 import type { Area, Camera } from '../engine/renderer';
 import type { Game } from './game';
 
-const TILT = (48 * Math.PI) / 180;
+/** How far down the eye looks. */
+export const TILT = (48 * Math.PI) / 180;
 const LENS = (26 * Math.PI) / 180;
 /** How far off the eye is while racing, and while a vehicle is being picked. */
 const FAR = 760;
@@ -85,6 +86,15 @@ export class View {
       tilt: TILT,
       lens: LENS,
     };
+  }
+
+  /** Where on the picture a place is: how far across it and how far down, 0 to 1. */
+  spot(x: number, y: number, z: number): [number, number] {
+    const { at, away } = this.camera();
+    const [c, s] = [Math.cos(TILT), Math.sin(TILT)];
+    const [dx, dy, dz] = [x - at[0], y - at[1], z - at[2]];
+    const k = 0.5 / ((away + dy * c - dz * s) * Math.tan(LENS / 2));
+    return [0.5 + (dx * k) / this.aspect, 0.5 - (dy * s + dz * c) * k];
   }
 
   /** The stretch of ground the picture will need soon. */

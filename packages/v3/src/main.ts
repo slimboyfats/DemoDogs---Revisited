@@ -3,6 +3,7 @@ import { DT, Game } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { Rival } from './game/rival';
 import type { Controls } from './game/vehicle';
+import { TILT } from './game/view';
 import { BUTTONS, Hands, type Button } from './input/hands';
 import { Pace, type Speed } from './pace';
 import { SpeedTest } from './speed';
@@ -77,7 +78,7 @@ const buttons = Object.fromEntries(BUTTONS.map((b) => [b, $(`#${b}`)])) as Recor
   Button,
   HTMLElement
 >;
-const hands = new Hands($('#pad'), $('#stick'), buttons, Math.sin((48 * Math.PI) / 180));
+const hands = new Hands($('#pad'), $('#stick'), buttons, Math.sin(TILT));
 
 async function play(): Promise<void> {
   const set = kept();
