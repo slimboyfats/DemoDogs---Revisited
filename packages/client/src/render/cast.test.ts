@@ -69,4 +69,31 @@ describe('ShadowMap', () => {
     expect(m.mask.some((v) => v > 0)).toBe(false);
     expect(m.dirty).not.toBeNull();
   });
+
+  it('says where the shade beyond decks can lie, and that there is none where no deck is', () => {
+    const b = block(8, 4, 4);
+    const deck = prop(40, 60, 24);
+    const m = new ShadowMap(
+      128,
+      128,
+      () => b.strip,
+      () => b.px,
+    );
+    m.build([deck, prop(100, 20)]);
+    const box = m.decksIn(0, 0, 128, 128)!;
+    // all of the deeper shade is inside it
+    let any = 0;
+    for (let y = 0; y < 128; y++)
+      for (let x = 0; x < 128; x++) {
+        if (!m.deep[y * 128 + x]) continue;
+        any++;
+        expect(x >= box[0] && x < box[2] && y >= box[1] && y < box[3]).toBe(true);
+      }
+    expect(any).toBeGreaterThan(0);
+    // no more than was asked about, and nothing by scenery that stands on the ground
+    expect(m.decksIn(0, 0, 41, 128)![2]).toBe(41);
+    expect(m.decksIn(90, 0, 128, 40)).toBeNull();
+    deck.down = true;
+    expect(m.decksIn(0, 0, 128, 128)).toBeNull();
+  });
 });

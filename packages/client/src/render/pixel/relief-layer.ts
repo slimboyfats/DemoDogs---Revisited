@@ -4,7 +4,7 @@ import { texture } from './gl';
 import { turned } from '../turn';
 
 /** A tile of the coarse look at the ground `span` answers from (art px). */
-export const LAND_TILE = 32;
+export const LAND_TILE = 16;
 
 /**
  * A venue's raised ground on the GPU: its heights as a small filtered texture (one value to the
@@ -24,6 +24,8 @@ export class ReliefLayer {
   readonly gh: number = 1;
   /** The highest the ground stands. */
   top: number = 0;
+  /** Goes up each time the ground changes. */
+  version = 0;
   /** The map as baked, kept so that a change to the ground bakes only what it changed again. */
   private readonly baked: ReliefBake | null = null;
   /** Whether the map looks at jump pieces, which are a world's own and not in the relief. */
@@ -99,6 +101,7 @@ export class ReliefLayer {
     this.top = relief.max;
     if (!changed) return true;
     this.low = null;
+    this.version++;
     const gl = this.gl;
     this.loadHeights(relief);
     const box = B.bake(relief, changed);
@@ -123,45 +126,56 @@ export class ReliefLayer {
 
   /**
    * The lowest and highest the ground could stand anywhere in tiles x0..x1 by y0..y1 (in tiles,
-   * the ends not whole ones), a little to spare. Flat ground is 0 and 0.
+   * the ends not whole ones), a little to spare; and the most it changes there from one point of
+   * the grid to the next. Flat ground is all 0.
    */
-  span(x0: number, y0: number, x1: number, y1: number, out: [number, number]): void {
+  span(x0: number, y0: number, x1: number, y1: number, out: [number, number, number]): void {
     const R = this.relief;
-    out[0] = out[1] = 0;
+    out[0] = out[1] = out[2] = 0;
     if (!R) return;
     const C = Relief.CELL;
     const per = LAND_TILE / C;
     const tw = Math.ceil(R.gw / per);
     const th = Math.ceil(R.gh / per);
     if (!this.low) {
-      const T = (this.low = new Float32Array(tw * th * 2));
+      const T = (this.low = new Float32Array(tw * th * 3));
       for (let y = 0; y < th; y++)
         for (let x = 0; x < tw; x++) {
           let lo = Infinity;
           let hi = 0;
+          let step = 0;
           // (and the row and column either side: a sheer edge stands between two points)
           for (let j = -1; j <= per + 1; j++)
             for (let i = -1; i <= per + 1; i++) {
               const v = R.at((x * per + i) * C, (y * per + j) * C);
               if (v < lo) lo = v;
               if (v > hi) hi = v;
+              step = Math.max(
+                step,
+                Math.abs(R.at((x * per + i + 1) * C, (y * per + j) * C) - v),
+                Math.abs(R.at((x * per + i) * C, (y * per + j + 1) * C) - v),
+              );
             }
-          T[(y * tw + x) * 2] = lo;
-          T[(y * tw + x) * 2 + 1] = hi;
+          T[(y * tw + x) * 3] = lo;
+          T[(y * tw + x) * 3 + 1] = hi;
+          T[(y * tw + x) * 3 + 2] = step;
         }
     }
     const T = this.low;
     const at = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(v)));
     let lo = Infinity;
     let hi = 0;
+    let step = 0;
     for (let y = at(y0, th); y <= at(y1 - 1e-6, th); y++)
       for (let x = at(x0, tw); x <= at(x1 - 1e-6, tw); x++) {
-        lo = Math.min(lo, T[(y * tw + x) * 2]!);
-        hi = Math.max(hi, T[(y * tw + x) * 2 + 1]!);
+        lo = Math.min(lo, T[(y * tw + x) * 3]!);
+        hi = Math.max(hi, T[(y * tw + x) * 3 + 1]!);
+        step = Math.max(step, T[(y * tw + x) * 3 + 2]!);
       }
     if (hi <= 0) return;
     out[0] = Math.max(0, lo - 0.5);
     out[1] = hi + 0.5;
+    out[2] = step;
   }
 
   /** How high the ground stands at (x, y). */
