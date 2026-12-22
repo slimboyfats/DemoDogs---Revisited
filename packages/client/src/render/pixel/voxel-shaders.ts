@@ -272,7 +272,7 @@ void main() {
   vec3 col;
   float lamp = 0.0;
   if (v_strip.y < 0.0) {
-    int p = int(v_strip.x + 0.5);
+    int p = int(v_strip.x);
     col = vec3(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255)) / 255.0;
   } else {
     ivec2 tx = texelOf(c);
@@ -382,7 +382,7 @@ void main() {
   vec3 glow = vec3(0.0);
   float lamp = 0.0;
   if (v_strip.y < 0.0) {
-    int p = int(v_strip.x + 0.5);
+    int p = int(v_strip.x);
     col = vec3(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255)) / 255.0;
   } else {
     col = texelFetch(u_atlas, texelOf(c), 0).rgb;
@@ -508,7 +508,7 @@ void main() {
   bool sky = nf.z > 0.5;
   float ao = 1.0;
   if (i4.y < 0.0) {
-    int p = int(i4.x + 0.5);
+    int p = int(i4.x);
     c = vec4(float((p >> 16) & 255), float((p >> 8) & 255), float(p & 255), 255.0) / 255.0;
   } else {
     ivec3 q = ivec3(cell);

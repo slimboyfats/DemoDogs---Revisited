@@ -1,13 +1,12 @@
 import type { VenueManifest } from '@demodogs/shared';
 import { sampleTrack } from '@demodogs/sim';
+import { sunnyRgb } from '../render/ground-paint';
 
 /** A colour as the bright look shows it: more colour, more light (as the ground painter's `sunny`). */
 export function sunny(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
-  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  const l = rgb[0]! * 0.3 + rgb[1]! * 0.55 + rgb[2]! * 0.15;
-  const out = rgb.map((c) => Math.round(Math.min(255, Math.max(0, l + (c - l) * 1.35) * 1.3 + 14)));
-  return `rgb(${out.join(',')})`;
+  const c = sunnyRgb([(n >> 16) & 255, (n >> 8) & 255, n & 255]);
+  return `rgb(${c.map((v) => Math.round(v)).join(',')})`;
 }
 
 export interface ThumbPlan {

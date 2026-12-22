@@ -245,14 +245,20 @@ export function bakePaint(w: World, F: Fields, bright = false): GroundPaint {
   };
 }
 
+/** The painter's `sunny` (ground-paint-glsl.ts) on a colour of 0 to 255s, in place. */
+export function sunnyRgb(c: Rgb): Rgb {
+  const l = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
+  const sat = Math.max(...c) - Math.min(...c);
+  const k = 1.35 - 0.5 * Math.min(1, Math.max(0, (sat - 60) / 80));
+  for (let i = 0; i < 3; i++) c[i] = Math.min(255, Math.max(0, l + (c[i]! - l) * k) * 1.3 + 14);
+  return c;
+}
+
 /** About what colour the ground is at (x, y): the road's own, or the country's. */
 export function toneAt(w: World, P: GroundPaint, F: Fields, x: number, y: number): Rgb {
   const out = plainTone(w, P, F, x, y);
   if (P.bright) {
-    // as the painter's `sunny` does: more colour, more light
-    const l = out[0] * 0.3 + out[1] * 0.55 + out[2] * 0.15;
-    for (let c = 0; c < 3; c++)
-      out[c] = Math.min(255, Math.max(0, l + (out[c]! - l) * 1.35) * 1.3 + 14);
+    sunnyRgb(out);
     if (P.style !== 'dirt' && w.track && !w.offroad(x, y)) out.splice(0, 3, 122, 126, 140);
   }
   return out;

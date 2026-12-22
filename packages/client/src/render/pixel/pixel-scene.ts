@@ -25,7 +25,7 @@ import { leapFaces, leapHeights } from '../leaps';
 import { ShadowMap, casts } from '../cast';
 import { pixels } from '../strips';
 import { Lights, MAX_CONES, MAX_LIGHTS } from './lighting';
-import { drawParticle, overSmoke, type Put } from './particles';
+import { blocky, drawParticle, overSmoke, tumble, type Put } from './particles';
 import { fineGrid } from '../strips';
 import { GAS_BULK_PROGRAMS } from './gas-bulk';
 import { GAS_PROGRAMS, GasGpu, type GasView } from './gas-gpu';
@@ -693,6 +693,11 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     for (const v of fx.voxels) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const v of fx.wreck.grains) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
     for (const v of fx.wreck.homing) this.stacks.voxel(v.rgb, v.x, v.y, v.z, v.rot, v.s);
+    for (const f of fx.fx) {
+      if (!blocky(f) || !this.visible(f.x, f.y, 8, f.z)) continue;
+      const s = Math.min(1, (f.life / f.max) * 5) * f.size;
+      if (s > 0.1) this.stacks.voxel(f.rgb, f.x, f.y, f.z, tumble(f), s);
+    }
     this.stacks.ready();
     // the bright look casts lighter shadows
     this.shade =
@@ -820,7 +825,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       sky.traced,
       this.showTraced,
       walked,
-      warm || fx.quality > 0.5,
+      warm || (fx.quality > 0.5 && this.scale > 1.4),
     );
     gl.disable(gl.DEPTH_TEST);
 
@@ -1142,7 +1147,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
     };
     const one = 1 / G;
     for (const f of fx.fx)
-      if (!overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
+      if (!overSmoke(f) && !blocky(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
     for (const f of fx.fx)
       if (overSmoke(f) && this.visible(f.x, f.y, 40, f.z)) drawParticle(f, normal, glow, one);
     fx.cells.draw(cellN, cellG, (x, y, z) => this.visible(x, y, 4, z));

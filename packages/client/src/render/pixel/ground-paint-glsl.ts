@@ -84,10 +84,12 @@ vec4 fieldsAt(vec2 p) {
   return texture(u_pf, (p / ${f(Field.Q)} + 0.5) / u_pfSize);
 }
 // One cell of open country (terrain.ts terrainPixel). p is the art pixel's corner, as there.
-// A colour made sunnier: lighter, and more itself.
+// A colour made sunnier: lighter, and more itself (one that is strong already is left at that, or
+// a green lawn turns neon).
 vec3 sunny(vec3 c) {
   float l = dot(c, vec3(0.3, 0.55, 0.15));
-  return clamp(l + (c - l) * 1.35, 0.0, 255.0) * 1.3 + 14.0;
+  float k = 1.35 - 0.5 * clamp((max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)) - 60.0) / 80.0, 0.0, 1.0);
+  return clamp(l + (c - l) * k, 0.0, 255.0) * 1.3 + 14.0;
 }
 vec3 country(vec2 p, ivec2 gc, vec4 F) {
 #ifdef BRIGHT
