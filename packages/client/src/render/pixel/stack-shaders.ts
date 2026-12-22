@@ -816,7 +816,10 @@ void main() {
 #endif
   vec3 c = groundPaint(gp, ivec2(floor(gp * u_grain)));
   if (g_side > 0.5) c *= 0.62;
-  vec4 mk = texture(u_tex, gp / u_size);
+  // (each texel keeps its own flat middle, with a soft edge a third of a texel wide)
+  vec2 mt = gp - 0.5;
+  vec2 mf = fract(mt);
+  vec4 mk = texture(u_tex, (floor(mt) + clamp((mf - 0.5) * 3.0 + 0.5, 0.0, 1.0) + 0.5) / u_size);
   // (planks stand over whatever lies on the ground: a pool is under them, not on them)
   if ((g_way > 1.5 && g_way < 2.5) || g_way > 4.5) mk = vec4(0.0);
   c = c * (1.0 - mk.a) + mk.rgb;

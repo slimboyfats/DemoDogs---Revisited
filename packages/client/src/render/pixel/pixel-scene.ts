@@ -27,6 +27,7 @@ import { pixels } from '../strips';
 import { Lights, MAX_CONES, MAX_LIGHTS } from './lighting';
 import { drawParticle, overSmoke, type Put } from './particles';
 import { fineGrid } from '../strips';
+import { GAS_BULK_PROGRAMS } from './gas-bulk';
 import { GAS_PROGRAMS, GasGpu, type GasView } from './gas-gpu';
 import { StackAtlas } from './stack-atlas';
 import { VoxelBatch, VOXEL_PROGRAMS, type Lie, type StackView, type VoxelSky } from './voxel-batch';
@@ -166,6 +167,7 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       ...SUN_PROGRAMS,
       ...TRACED_PROGRAMS,
       ...GAS_PROGRAMS,
+      ...GAS_BULK_PROGRAMS,
       ...SHADOW_PROGRAMS,
       ...HAZE_PROGRAMS,
       ...FOG_PROGRAMS,
@@ -873,6 +875,23 @@ export class PixelScene implements WorldRenderer, StackSink, CountSource {
       ys: this.ys,
       cosP: this.cosP,
     };
+    // (smoke is a body: lit from the sun's side, dark in its belly, with a shadow on the ground)
+    const rx = A.reach[0]! / rl;
+    const ry = A.reach[1]! / rl;
+    const sx = rx * TURN.c - ry * TURN.s;
+    const sy = rx * TURN.s + ry * TURN.c;
+    const ray: [number, number] = [-sx * 0.7 * S * 0.5, (sy * 0.5 + 0.8) * S * 0.5];
+    if (this.gas?.gather(gas, ray, fx.quality > 0.35 || warm ? 1 : 0, this.relief!)) {
+      lens.bind();
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (cast)
+        this.gas.bulk!.shadow(
+          W,
+          H,
+          [sx * rl * S, sy * rl * S * this.ys + S * this.cosP],
+          Math.min(0.5, this.shade * 0.9),
+        );
+    }
     this.gas?.draw(gas, this.lights, 0, tint, this.relief!);
     this.queueParticles(fx);
     this.queueSnow(W, H);
