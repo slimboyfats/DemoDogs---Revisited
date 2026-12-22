@@ -42,8 +42,10 @@ void main() {
       hi = max(hi, r);
       mixed = mixed || (n.b > 0.5) != face;
     }
-    if (mixed || hi - lo > 1.5) {
-      s = marchFrom(q, min(u_march.x, hi + 1.5), max(0.0, lo - 1.5), 5);
+    // (its heights are whole rows, so a slope is looked for between them too: only flat ground
+    // needs no looking for)
+    if (mixed || hi > 0.0) {
+      s = marchFrom(q, min(u_march.x, hi + 1.5), max(0.0, lo - 1.5), hi - lo > 1.5 ? 5 : 1);
       rl = reliefLook(vec2(q.x, q.y + s), s / u_march.y);
     } else if (!face && rl.a > 0.0) s = max(0.0, s + (rl.a * 255.0 - 128.0) / 127.0);
   } else {

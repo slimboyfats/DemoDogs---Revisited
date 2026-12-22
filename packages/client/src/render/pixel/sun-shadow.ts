@@ -116,8 +116,7 @@ export class SunShadow {
   }
 
   /**
-   * The ground's own heights into the map, as a sheet of `STEP` px squares lifted to the ground
-   * and pushed along the sun's rays: a hill, a terrace or a raised road throws its shadow on
+   * The ground's own heights into the map, looked for along the sun's ray of each texel: a hill, a terrace or a raised road throws its shadow on
    * the level beside it and on whatever stands or drives there. Between `begin` and `end`.
    */
   castGround(relief: ReliefLayer): void {
@@ -127,26 +126,17 @@ export class SunShadow {
       const prog = compile(gl, LAND_VS, LAND_FS);
       this.land = {
         prog,
-        u: uniforms(gl, prog, ['u_shbox', 'u_shear', 'u_grid', 'u_relief', 'u_rgrid', 'u_rface']),
+        u: uniforms(gl, prog, ['u_shbox', 'u_shear', 'u_land', 'u_relief', 'u_rgrid', 'u_rface']),
       };
     }
     const { prog, u } = this.land;
-    const [sx, sy] = this.shear as unknown as [number, number];
-    const far = relief.top;
-    // the ground whose shadow can land in the map: the map's patch, and up the rays from it
-    const x0 = Math.floor((this.box[0]! - Math.max(0, sx) * far) / STEP) * STEP;
-    const y0 = Math.floor((this.box[1]! - Math.max(0, sy) * far) / STEP) * STEP;
-    const x1 = this.box[0]! + this.box[2]! + Math.max(0, -sx) * far;
-    const y1 = this.box[1]! + this.box[3]! + Math.max(0, -sy) * far;
-    const nx = Math.ceil((x1 - x0) / STEP);
-    const ny = Math.ceil((y1 - y0) / STEP);
     gl.useProgram(prog);
     gl.uniform4fv(u.u_shbox!, this.box);
     gl.uniform3fv(u.u_shear!, this.shear);
-    gl.uniform4f(u.u_grid!, x0, y0, STEP, nx);
+    gl.uniform2f(u.u_land!, relief.top, this.w / this.box[2]!);
     relief.bind(2, u.u_relief!, u.u_rgrid!, u.u_rface!);
     gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, nx * ny * 6);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
   }
 
@@ -188,37 +178,44 @@ export class SunShadow {
   }
 }
 
-/** The side of a square of the sheet the ground is drawn into the map as (art px). */
-const STEP = 4;
+/** Steps a sun ray is walked down in before it closes in on the ground it meets. */
+const LAND_STEPS = 16;
 
 const LAND_VS = `#version 300 es
-uniform vec4 u_shbox;
-uniform vec3 u_shear;
-uniform vec4 u_grid;   // the sheet: x, y, the side of a square, squares to the row
-${RELIEF_GLSL}
 void main() {
-  int id = gl_VertexID % 6;
-  int q = gl_VertexID / 6;
-  int nx = int(u_grid.w);
-  vec2 corner = vec2(id == 1 || id == 2 || id == 4 ? 1.0 : 0.0, id == 2 || id == 4 || id == 5 ? 1.0 : 0.0);
-  vec2 p = u_grid.xy + (vec2(float(q % nx), float(q / nx)) + corner) * u_grid.z;
-  // The height grid is coarse, and an edge that runs aslant across it is stepped: thrown as it
-  // is, a wall's shadow has teeth. So the edge that is thrown is the ground smoothed over a few
-  // px, and never higher than the ground is (or the foot of a wall would shade itself).
-  float here = groundAt(p);
-  float round = (here * 2.0
-    + groundAt(p + vec2(6.0, 0.0)) + groundAt(p - vec2(6.0, 0.0))
-    + groundAt(p + vec2(0.0, 6.0)) + groundAt(p - vec2(0.0, 6.0))
-    + groundAt(p + vec2(4.5, 4.5)) + groundAt(p - vec2(4.5, 4.5))
-    + groundAt(p + vec2(4.5, -4.5)) + groundAt(p - vec2(4.5, -4.5))) / 10.0;
-  float high = max(0.0, min(here, round));
-  vec2 g = (p + high * u_shear.xy - u_shbox.xy) / u_shbox.zw;
-  gl_Position = vec4(g * 2.0 - 1.0, 1.0 - 2.0 * min(1.0, high / u_shear.z), 1.0);
+  gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);
 }`;
 
+/**
+ * How high the ground stands that a sun's ray meets first, for each texel of the map: walked down
+ * from the highest there is, as the picture's own rays are (march-map.ts), so the edge of a raised
+ * road is thrown as clean as it is seen.
+ */
 const LAND_FS = `#version 300 es
 precision highp float;
-void main() {}`;
+uniform vec4 u_shbox;
+uniform vec3 u_shear;
+uniform vec2 u_land;   // the highest the ground is; texels of the map to the art px
+${RELIEF_GLSL}
+void main() {
+  vec2 g = u_shbox.xy + gl_FragCoord.xy / u_land.y;
+  float miss = u_land.x;
+  float hit = 0.0;
+  for (int i = 0; i <= ${LAND_STEPS}; i++) {
+    float h = u_land.x * (1.0 - float(i) / ${LAND_STEPS.toFixed(1)});
+    if (groundAt(g - h * u_shear.xy) >= h) {
+      hit = h;
+      break;
+    }
+    miss = h;
+  }
+  for (int k = 0; k < 4; k++) {
+    float m = 0.5 * (hit + miss);
+    if (groundAt(g - m * u_shear.xy) >= m) hit = m;
+    else miss = m;
+  }
+  gl_FragDepth = 1.0 - min(1.0, hit / u_shear.z);
+}`;
 
 /** Every program this file draws with, to start building before any is needed (`prelink`). */
 export const SUN_PROGRAMS: readonly Sources[] = [[LAND_VS, LAND_FS]];

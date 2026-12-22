@@ -423,8 +423,13 @@ void roadOver(inout vec3 c, vec2 wp, ivec2 gc, vec4 F) {
   float climb = 1.0;
   float wide = 0.0;
 #ifdef LANES
-  vec4 Ln = sampleOf(i, 1);
-  vec2 ln = side < 0.0 ? Ln.xy : Ln.zw;
+  // (between this sample and the next one along, so a lane that narrows does it in one line)
+  float on = (cs * dd.x + sn * dd.y) / u_line.y;
+  int ij = (i + (on < 0.0 ? -1 : 1) + n) % n;
+  vec4 La = sampleOf(i, 1), Lb = sampleOf(ij, 1);
+  vec2 ln = side < 0.0 ? La.xy : La.zw;
+  vec2 lb = side < 0.0 ? Lb.xy : Lb.zw;
+  if (ln.x > 0.0 && lb.x > 0.0) ln = mix(ln, lb, clamp(abs(on), 0.0, 1.0));
   if (ln.x > 0.0 && d >= half_ - 1.0 && d <= ln.y) {
     // an on-ramp beside raised road, and the shoulder between: the road's own surface from its
     // middle out to the line along its edge, with arrows up the lane the way it runs
