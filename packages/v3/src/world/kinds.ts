@@ -20,6 +20,11 @@ export interface Kind {
   readonly brittle?: boolean;
   /** How far it leans over in the wind and before a blast, a tree being 1. */
   readonly sways?: number;
+  /** It snaps off when it is run into hard enough, and this is what each block of its trunk that is
+   * in the way takes: whoever did it goes on, slower. */
+  readonly snaps?: number;
+  /** What its blocks weigh, those of most things being 1: a tree's crown is mostly air. */
+  readonly light?: number;
   /** Water comes out of it: all the time, or once it is knocked off its foot. */
   readonly spouts?: 'always' | 'broken';
 }
@@ -27,8 +32,8 @@ export interface Kind {
 /** How things take being driven into, by the first part of their name. */
 const KINDS: readonly (readonly [string, Kind])[] = [
   ['kerb', { hold: 'none' }],
-  ['tree', { hold: 'fixed', sways: 1 }],
-  ['pine', { hold: 'fixed', sways: 0.8 }],
+  ['tree', { hold: 'fixed', sways: 1, snaps: 46, light: 0.15 }],
+  ['pine', { hold: 'fixed', sways: 0.8, snaps: 46, light: 0.15 }],
   ['bush', { hold: 'soft', sways: 1.5 }],
   ['crate', { hold: 'loose', mass: 0.16 }],
   ['barrel-red', { hold: 'loose', mass: 0.12, bursts: 16 }],

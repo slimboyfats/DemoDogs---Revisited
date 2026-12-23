@@ -86,6 +86,11 @@ const DROP = 52;
  * takes from it. */
 const BREACH = 95;
 const WALL = 5;
+/** How hard one must come at a tree to snap it off, how much of one's speed is left at the least, and
+ * for how long after its crown has hit a vehicle it does not again. */
+const SNAP = { from: 125, keeps: 0.4, again: 0.16 } as const;
+/** How fast a tree that comes down goes over, in radians a second, and how fast up first. */
+const TOPPLES = { spin: 3.1, up: 45 } as const;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
@@ -263,7 +268,7 @@ export class Game {
         // from where it is now, not from where it was when it was last drawn
         v?.settle();
         const { scale, kind } = from.model;
-        const p = this.pieces.fromBit(bit, from.m, scale, kind.brittle);
+        const p = this.pieces.fromBit(bit, from.m, scale, kind);
         const whole = from as Partial<Piece>;
         // it goes on as what it was part of went, and over the way that was hit; half a tower goes
         // where its own weight takes it
@@ -272,9 +277,14 @@ export class Game {
         p.vy = (v?.vy ?? whole.vy ?? 0) + from.blowY * light;
         p.vz = v ? 40 : (whole.vz ?? 0);
         if (p.bulk > SLAB) this.noise('crack', p.px, p.py, Math.min(1, p.bulk / 60000));
-        const k = (light * 3.14) / Math.max(14, p.reach);
-        p.wx = -from.blowY * k * 0.5;
-        p.wy = from.blowX * k * 0.5;
+        let k = (light * 1.57) / Math.max(14, p.reach);
+        if (kind.snaps && p.bulk > SLAB) {
+          // a tree does not sit down on its stump again: it goes right over
+          k = TOPPLES.spin / (Math.hypot(from.blowX, from.blowY) || 1);
+          p.vz = TOPPLES.up;
+        }
+        p.wx = -from.blowY * k;
+        p.wy = from.blowX * k;
       },
       (x, y, z, m) => {
         if (this.chance() < 0.5) this.fx.chip(x, y, z, m);
@@ -1373,13 +1383,15 @@ export class Game {
     }
     for (const s of round) {
       if (s.gone) continue;
-      const { hold, hollow } = s.model.kind;
+      const { hold, hollow, snaps } = s.model.kind;
       if (hollow) this.ruins.hold(v, s);
       const t = touch(v, s);
       if (!t) continue;
       if (hold === 'soft') this.brush(v, s, t.x, t.y, t.z);
       else if (hold === 'loose') this.shove(v, this.loosen(s), t.x, t.y, t.z, t.nx, t.ny, t.v);
-      else if (!hollow || !this.enter(v, s, t)) this.crash(v, s, t.x, t.y, t.z, t.nx, t.ny, t.v);
+      else if (hollow && this.enter(v, s, t)) continue;
+      else if (snaps && this.snap(v, s, t, snaps)) continue;
+      else this.crash(v, s, t.x, t.y, t.z, t.nx, t.ny, t.v);
     }
     for (const p of this.pieces.all) {
       if (p.gone || p.age < 0.12) continue;
@@ -1431,14 +1443,20 @@ export class Game {
     speed: number,
   ): void {
     if (speed < 4) return;
+    // a crown full of leaves is brushed through and left behind, not run into time and again
+    const { light } = p.model.kind;
+    if (light) {
+      if (p.cool > this.time) return;
+      p.cool = this.time + SNAP.again;
+    }
     const { mass } = v.spec;
     const share = p.mass / (p.mass + mass);
     v.knock(x, y, nx * speed * mass * share * 1.15, ny * speed * mass * share * 1.15);
-    const go = speed * (1 - share) * 1.2;
+    const go = speed * (1 - share) * (light ? 0.3 : 1.2);
     p.asleep = false;
     p.vx += -nx * go + (this.roll() - 0.5) * speed * 0.25;
     p.vy += -ny * go + (this.roll() - 0.5) * speed * 0.25;
-    p.vz += Math.min(150, speed * (0.25 + this.roll() * 0.4)) / (1 + p.mass);
+    p.vz += Math.min(light ? 60 : 150, speed * (0.25 + this.roll() * 0.4)) / (1 + p.mass);
     const k = speed / (p.reach * 9);
     p.wx += (this.roll() - 0.5) * 12 * k;
     p.wy += (this.roll() - 0.5) * 12 * k;
@@ -1474,6 +1492,43 @@ export class Game {
     if (v === this.me) this.felt = Math.max(this.felt, 0.2 + blow * 0.5);
     v.strain += (load * 0.4e-5) / (mass * ram);
     if (load > 900 && ram < 2) this.scrape(v, x, y, z, 2.2, v.vx * 0.3, v.vy * 0.3);
+    return true;
+  }
+
+  /** Into a tree hard enough: it snaps off over the ground, falls the way one goes, and that costs
+   * some speed. A heavy one hardly feels it, a car has half of it left. */
+  private snap(v: Vehicle, s: Solid, { x, y, z, v: speed }: Touch, each: number): boolean {
+    const { ram, mass } = v.spec;
+    if (speed * ram < SNAP.from) return false;
+    const fast = v.speed || 1;
+    // as far as its trunk, wherever its lowest leaves begin
+    const to = ((s.x - v.x) * v.vx + (s.y - v.y) * v.vy) / fast;
+    const load = this.ruins.bore(v, s, Math.max(8, to - v.spec.hull.long + 10), false);
+    if (!load) return false;
+    // over to the side it was hit on, out of the way, and a little on
+    const [c, d] = [Math.cos(v.a), Math.sin(v.a)];
+    const off = (s.y - v.y) * c - (s.x - v.x) * d;
+    const side = (off > 0 ? 0.8 : -0.8) * fast;
+    s.blowX = v.vx * 0.55 - d * side;
+    s.blowY = v.vy * 0.55 + c * side;
+    const keep = Math.sqrt(
+      Math.max(SNAP.keeps ** 2, 1 - (load * each) / (mass * ram * fast * fast)),
+    );
+    v.vx *= keep;
+    v.vy *= keep;
+    v.spin *= 0.6;
+    const lost = (1 - keep) * fast;
+    this.world.scare(x, y, 60);
+    this.world.gust(x, y, Math.min(9, 3 + speed / 45), this.time);
+    if (this.fx.seen(x, y)) {
+      this.shed(s, 26, v.vx * 0.3, v.vy * 0.3);
+      this.fx.sparks(x, y, z, 4, v.vx * 0.5, v.vy * 0.5);
+    }
+    this.fx.jolt(x, y, 1 + Math.min(4, lost * 0.025));
+    this.noise('crash', x, y, Math.min(1, 0.3 + lost / 200));
+    this.noise('leaves', x, y, 0.8);
+    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.7, 0.2 + lost / 260));
+    if (lost > 60) this.scrape(v, x, y, z, 1.6 + lost / 90, -v.vx * 0.2, -v.vy * 0.2);
     return true;
   }
 

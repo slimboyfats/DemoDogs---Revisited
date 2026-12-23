@@ -178,6 +178,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   can be driven through: `Ruins.bore` takes the hull's shape out of the wall, the speed that costs is by the blocks
   taken, and it stands for as long as somebody is in there (`Solid.prop`) and then falls behind them. Windows burst
   before a blast gets to the wall (`Ruins.shatter`), and one that is all `glass` loses its frame with its panes.
+  A tree is snapped off by whoever comes fast or heavy enough (`Kind.snaps`: what each block of its trunk costs;
+  `Game.snap`): a car keeps about a third of its speed, a tank nearly all; the crown is `light`, goes right over to the
+  side it was hit on (`TOPPLES`), and is brushed through, never a wall. Slower than that, a tree stops one.
 - **A V3 blast is felt by all about it.** `Game.blast` digs, bites and throws; `gust` sends a wave (world/gusts.ts)
   worked out from the clock when a thing is drawn, so nothing is stepped: trees and flags sway away and come back,
   what is loose hops, the crowd leaps, leaves come off (`shed`), vehicles rock on their springs, the picture is

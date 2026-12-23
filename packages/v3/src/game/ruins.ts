@@ -1,5 +1,6 @@
 import { ragged } from '../engine/breaking';
 import { clear, M, shatters } from '../engine/materials';
+import { LEAFY } from '../fx/effects';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
 import type { Piece } from './pieces';
@@ -11,8 +12,9 @@ export const SLAB = 2600;
 const LUMPS = [30000, 5200] as const;
 /** How far ahead of a hull a wall gives way, and how much wider and higher than the hull. */
 const HOLE = { ahead: 8, wide: 5, high: 8 } as const;
-/** How much of a wall's block a block of its windows weighs. */
+/** How much of a wall's block a block of its windows weighs, and a leaf. */
 const LIGHT = 0.12;
+const LEAF = 0.02;
 /** Seconds a house stands after somebody was in it, one of glass less, and how long it does at the
  * most once it has begun to give. */
 const PROP = { for: 0.42, glass: 0.13, most: 1.7 } as const;
@@ -137,7 +139,7 @@ export class Ruins {
         // the biggest go on as pieces, the rest in blocks
         const order = [...bits].sort((a, b) => b.count - a.count);
         for (const [i, b] of order.entries()) {
-          const q = pieces.fromBit(b, p.m, scale, true);
+          const q = pieces.fromBit(b, p.m, scale, p.model.kind);
           const [rx, ry, rz] = [q.px - p.px, q.py - p.py, q.pz - p.pz];
           const out = 14 + game.roll() * 46;
           const l = Math.hypot(rx, ry) || 1;
@@ -176,16 +178,17 @@ export class Ruins {
 
   /**
    * A vehicle goes through a wall: what is in the way of its hull goes, and a little round it. Gives
-   * back how much that was, in blocks of the usual size, windows counting for little.
+   * back how much that was, in blocks of the usual size, windows counting for little. `ahead`: how
+   * far before the hull it goes; `prop`: whether the rest stays up for as long as one is in there.
    */
-  bore(v: Vehicle, s: Solid): number {
+  bore(v: Vehicle, s: Solid, ahead: number = HOLE.ahead, prop = true): number {
     const { game } = this;
     const { fx, mender, time } = game;
     const { long, wide, high } = v.spec.hull;
     const [c, d] = [Math.cos(v.a), Math.sin(v.a)];
     const fast = v.speed || 1;
-    const x = v.x + (v.vx / fast) * HOLE.ahead;
-    const y = v.y + (v.vy / fast) * HOLE.ahead;
+    const x = v.x + (v.vx / fast) * ahead;
+    const y = v.y + (v.vy / fast) * ahead;
     const top = high + HOLE.high;
     const seen = fx.seen(x, y);
     const fly = this.crumbs(s, 40, v.vx * 0.75, v.vy * 0.75, 0.9);
@@ -207,21 +210,22 @@ export class Ruins {
         return across ** 4 + up ** 4 < 0.75 + rough * 0.6;
       },
       (px, py, pz, m) => {
-        load += clear(m) ? each * LIGHT : each;
+        load += each * (clear(m) ? LIGHT : LEAFY.has(m) ? LEAF : 1);
         if (shatters(m)) glass += each;
         if (seen) fly(px, py, pz, m);
       },
     );
     if (!load) return 0;
     [s.blowX, s.blowY] = [v.vx * 0.3, v.vy * 0.3];
-    s.prop = time + (s.model.kind.glass ? PROP.glass : PROP.for);
+    if (prop) s.prop = time + (s.model.kind.glass ? PROP.glass : PROP.for);
     mender.mend(s, 'floor');
     if (glass > 60) {
       const r = Math.min(PANES.hole, 14 + glass / 20);
       this.panes(s, x, y, v.z + 12, r, v.vx * 0.5, v.vy * 0.5);
       game.noise('glass', x, y, Math.min(1, glass / 900));
     }
-    if (seen && load > 300) fx.cloud(x, y, v.z + 8, this.colour(s), 14, Math.min(9, load / 300));
+    if (seen && prop && load > 300)
+      fx.cloud(x, y, v.z + 8, this.colour(s), 14, Math.min(9, load / 300));
     return load;
   }
 

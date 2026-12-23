@@ -133,3 +133,31 @@ test('water comes up where a hydrant stood, until it runs dry', () => {
   wet(12);
   expect(wet(0.2)).toBe(false);
 });
+
+test('a tree snaps off before whoever comes fast, who goes on slower, and stops one who is slow', () => {
+  /** How much of its speed a vehicle keeps at the least, and whether the tree still stands. */
+  const meets = (make: Make, speed: number, before: number): [number, boolean] => {
+    const { game } = blankGame(make, []);
+    game.begin(9);
+    game.race.clock = -0.001;
+    const { world } = game;
+    let tree: Solid | undefined;
+    world.near(0, 0, 900, (s) => {
+      if (s.model.name === 'tree3') tree ??= s;
+    });
+    const { x, y } = tree!;
+    world.near(x, y, 160, (s) => {
+      if (s !== tree) world.remove(s);
+    });
+    const least = drive(game, [x, y - before], Math.PI / 2, speed, 0.7);
+    return [least / speed, tree!.left > tree!.model.count * 0.5];
+  };
+  const [car, stands] = meets('bruiser', 290, 80);
+  expect(stands).toBe(false);
+  expect(car).toBeGreaterThan(0.3);
+  expect(car).toBeLessThan(0.75);
+  expect(meets('tank', 255, 80)[0]).toBeGreaterThan(0.8);
+  const [slow, still] = meets('bruiser', 60, 46);
+  expect(still).toBe(true);
+  expect(slow).toBeLessThan(0.15);
+});

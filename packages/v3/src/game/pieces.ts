@@ -2,6 +2,7 @@ import type { Bit, Weight } from '../engine/breaking';
 import { chain, translation, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { Volume } from '../engine/volume';
+import type { Kind } from '../world/kinds';
 import { Solid, type Model } from '../world/solid';
 
 const FALL = 300;
@@ -49,9 +50,10 @@ export class Piece extends Solid {
     this.px = m[0]! * a + m[4]! * b + m[8]! * c + m[12]!;
     this.py = m[1]! * a + m[5]! * b + m[9]! * c + m[13]!;
     this.pz = m[2]! * a + m[6]! * b + m[10]! * c + m[14]!;
-    const { scale } = model;
+    const { scale, kind } = model;
     this.mass =
-      model.kind.mass ?? Math.max(0.015, Math.min(1.4, (weight.count * scale ** 3) / 30000));
+      kind.mass ??
+      Math.max(0.015, Math.min(1.4, (weight.count * scale ** 3 * (kind.light || 1)) / 30000));
     this.lazy = 0.4 * (this.reach * 0.62) ** 2;
   }
 
@@ -193,7 +195,8 @@ export class Pieces {
   constructor(private readonly r: Renderer) {}
 
   /** A piece that came away from something, from the builders. */
-  fromBit(bit: Bit, whole: Mat4, scale = 1, brittle = false): Piece {
+  fromBit(bit: Bit, whole: Mat4, scale = 1, of: Partial<Kind> = {}): Piece {
+    const { brittle = false, light = 0 } = of;
     const vol = new Volume(...bit.size, bit.cells);
     const h = this.r.upload(bit.mesh, PASS.picture | PASS.sun);
     const model: Model = {
@@ -202,7 +205,7 @@ export class Pieces {
       h,
       rough: null,
       count: bit.count,
-      kind: { hold: 'loose', brittle },
+      kind: { hold: 'loose', brittle, light },
       scale,
     };
     return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h));

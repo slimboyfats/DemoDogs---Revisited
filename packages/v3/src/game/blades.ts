@@ -18,6 +18,8 @@ const SEEKS = { turns: 1.8, sees: 0.8, far: 520 } as const;
 const HARM = 0.36;
 const DEEP = 420;
 const AGAIN = 0.45;
+/** How fast a loose thing gets by being gone through. */
+const DRAGS = 170;
 /** So many hard blocks at once throw it back, and so often that may happen. */
 const STONE = 1500;
 const BOUNCES = 4;
@@ -106,7 +108,8 @@ export class Blades {
     for (const p of game.pieces.all) {
       if (p.gone || p.age < 0.1 || Math.hypot(p.x - b.x, p.y - b.y) > p.reach + BLADE) continue;
       if (!this.slit(b, p, met)) continue;
-      p.push(b.x, b.y, b.z, c * 40, s * 40, 12);
+      // it takes along what it goes through, as fast as that may get
+      if (p.vx * c + p.vy * s < DRAGS) p.push(b.x, b.y, b.z, c * 40, s * 40, 12);
       if (p.model.kind.bursts) p.fuse = Math.min(p.fuse, 0.06);
       else game.mender.mend(p, 'most');
     }
