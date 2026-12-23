@@ -10,6 +10,7 @@ import { turn, type Stand } from '../world/course';
 import { Scene } from '../world/scene';
 import { Mender, type Solid } from '../world/solid';
 import { HALF } from '../world/track';
+import { Arms, CALLED } from './arms';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Make } from './garage';
 import { Healing } from './healing';
@@ -149,7 +150,14 @@ export interface Noise {
     | 'go'
     | 'lap'
     | 'finish'
-    | 'bark';
+    | 'bark'
+    | 'flame'
+    | 'saw'
+    | 'cut'
+    | 'clang'
+    | 'flare'
+    | 'plane'
+    | 'whistle';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
@@ -164,6 +172,7 @@ export class Game {
   readonly mines: Mines;
   readonly tracks: Tracks;
   readonly ruins = new Ruins(this);
+  readonly arms: Arms;
   readonly view = new View(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
   readonly vehicles: Vehicle[] = [];
@@ -259,6 +268,7 @@ export class Game {
     this.bullet = r.upload(thing('round').mesh, PASS.picture);
     this.rocket = r.upload(thing('rocket').mesh, PASS.picture | PASS.sun);
     this.chute = r.upload(thing('parachute').mesh, PASS.picture | PASS.sun);
+    this.arms = new Arms(r, this);
     world.restore();
     this.lineUp(make);
   }
@@ -360,6 +370,7 @@ export class Game {
     this.tracks.clear();
     this.mender.clear();
     this.ruins.clear();
+    this.arms.clear();
     this.time = 0;
     this.crates.reset();
   }
@@ -476,6 +487,7 @@ export class Game {
     // what is only there to be looked at goes in steps twice as long
     if (tick % 2) {
       this.ruins.step();
+      this.arms.step(DT * 2);
       this.fx.step(DT * 2);
       this.point(DT * 2);
     }
@@ -617,16 +629,20 @@ export class Game {
       if (mine) this.news.push({ text, tone: 'good' });
     };
     if (what === 'repair') {
+      v.ablaze = 0;
       this.healing.mend(v, this.time);
       say('REPAIRED');
     } else if (what === 'boost') {
       v.boost = 1;
       v.surge = 1.1;
       say('BOOST');
-    } else {
+    } else if (what === 'rockets' || what === 'mines') {
       const { gives, most } = CARRY[what];
       v[what] = Math.min(most, v[what] + gives);
       say(`+${gives} ${what.toUpperCase()}`);
+    } else {
+      this.arms.give(v, what);
+      say(CALLED[what]);
     }
   }
 
@@ -692,7 +708,9 @@ export class Game {
       v.cool = spec.gun.every;
       this.fire(v, o, far, false);
     }
-    if (c.big && v.reload <= 0 && v.rockets > 0 && v.has(spec.big.part)) {
+    if (!c.big) v.spent = false;
+    else if (v.special) this.arms.hold(v);
+    else if (!v.spent && v.reload <= 0 && v.rockets > 0 && v.has(spec.big.part)) {
       v.reload = spec.big.every;
       v.rockets--;
       this.fire(v, o, far, true);
@@ -900,8 +918,16 @@ export class Game {
     this.noise('crate', c.x, c.y, 0.5);
   }
 
+  /** So much of what a vehicle's frame can take is gone, less of a heavy one's; a rival does less. */
+  harm(v: Vehicle, much: number, by: Vehicle | null): void {
+    if (!v.alive || v.safe > 0) return;
+    const hard = !by || by.name === this.me.name ? 1 : GENTLE;
+    v.strain += (much * hard) / Math.sqrt(v.spec.mass);
+    if (v.done) this.wreck(v, by);
+  }
+
   /** A part of a vehicle lost blocks: it may come off, and what is left needs a new picture. */
-  private hurt(v: Vehicle, s: RigPart): void {
+  hurt(v: Vehicle, s: RigPart): void {
     if (s.gone) return;
     const { core, vital } = v.spec;
     const main = s.part.name === core.part || vital.includes(s.part.name);
@@ -910,7 +936,7 @@ export class Game {
   }
 
   /** A part comes off and flies. What hangs on it goes with it. */
-  private tear(v: Vehicle, s: RigPart, hard = 1): void {
+  tear(v: Vehicle, s: RigPart, hard = 1): void {
     if (s.gone) return;
     v.settle();
     for (const o of v.rig.parts) if (o.on === s) this.tear(v, o, hard);
@@ -1021,7 +1047,7 @@ export class Game {
   }
 
   /** The one that drives now what this one drove, if it was blown up since. */
-  private now(v: Vehicle): Vehicle {
+  now(v: Vehicle): Vehicle {
     return this.vehicles.find((o) => o.name === v.name)!;
   }
 
@@ -1103,7 +1129,7 @@ export class Game {
   }
 
   /** Something that bursts was hit: it goes up in a moment. */
-  private goUp(s: Solid, after: number, by: Vehicle | null = null): void {
+  goUp(s: Solid, after: number, by: Vehicle | null = null): void {
     if (s.gone) return;
     this.world.remove(s);
     s.gone = true;
@@ -1666,6 +1692,7 @@ export class Game {
       v.settle().draw(r, v.running);
     }
     r.aloft = false;
+    this.arms.draw(r, area);
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {

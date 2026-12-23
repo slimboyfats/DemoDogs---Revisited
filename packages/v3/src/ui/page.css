@@ -177,6 +177,38 @@ button.slab:active {
   width: 104px;
   height: 68px;
 }
+/* a weapon out of a black crate with a gold rim: the button is that crate */
+#hud #big:not([data-arm='']) {
+  --fill: #2a2c33;
+  --foot: #b98900;
+  opacity: 1;
+  background: linear-gradient(0deg, var(--fill) calc(var(--full, 1) * 100%), #2a2c3380 0);
+  outline: 4px solid var(--yellow);
+  outline-offset: -4px;
+  color: #fff;
+  animation: armed 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+#hud #big[data-arm='flame'] {
+  --fill: #ff5a1f;
+  --foot: #8d2607;
+  color: #ffe25c;
+}
+#hud #big[data-arm='strike'] {
+  color: #ff5a3c;
+}
+#hud #big:not([data-arm='']) svg {
+  width: 40px;
+  height: 40px;
+  shape-rendering: crispEdges;
+}
+#hud #big:not([data-arm='']) .pips:empty {
+  display: none;
+}
+@keyframes armed {
+  from {
+    scale: 1.5;
+  }
+}
 #mine {
   --fill: #c9a2ff;
   --foot: #6d3fb5;
@@ -829,6 +861,10 @@ button.slab:active {
     height: 56px;
     bottom: 118px;
   }
+  #hud #big:not([data-arm='']) svg {
+    width: 32px;
+    height: 32px;
+  }
   #boost,
   #brake,
   #mine {
@@ -949,6 +985,7 @@ button.slab:active {
   #wrong,
   #board *,
   .card,
+  #hud #big,
   #hud .fills {
     animation: none !important;
   }

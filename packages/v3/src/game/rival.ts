@@ -1,3 +1,4 @@
+import type { Arm } from '../models/pickups';
 import { turn, type Course, type Place } from '../world/course';
 import type { Crates } from './crates';
 import type { Mines } from './mines';
@@ -181,6 +182,7 @@ export class Rival {
     if (what === 'repair') return Math.min(1.4, v.strain * 1.6 + v.lame * 0.6);
     if (what === 'rockets') return v.rockets < 3 ? 0.9 : 0.35;
     if (what === 'mines') return v.mines < 2 ? 0.6 : 0.2;
+    if (what === 'flame' || what === 'saw' || what === 'strike') return v.special ? 0.1 : 0.95;
     return v.boost < 0.5 ? 0.8 : 0.45;
   }
 
@@ -197,6 +199,14 @@ export class Rival {
     c.gas = 0;
   }
 
+  /** Whether what it has over its nose is of use against one `far` ahead and so much to the side. */
+  private arms(kind: Arm, far: number, off: number, dt: number): boolean {
+    if (kind === 'flame') return far < 95 && off < 0.3;
+    if (kind === 'saw')
+      return far > 40 && off < 0.22 && this.roll() < dt * (1 + this.nature.fierce);
+    return false;
+  }
+
   private fight(v: Vehicle, here: Place, c: Controls, on: Sight): void {
     const { fierce } = this.nature;
     const { course, others, time, dt, pace } = on;
@@ -210,12 +220,21 @@ export class Rival {
       if (time > CALM && off < 0.32 && far < 330 && on.fair(o)) {
         if (this.bursts > 0) c.fire = true;
         const chance = (0.14 + fierce * 0.42) * dt * (v.rockets > 3 ? 2 : 1);
-        if (far > 90 && off < 0.2 && v.rockets > 0 && this.roll() < chance) c.big = true;
+        if (v.special) c.big ||= this.arms(v.special.kind, far - o.spec.hull.long, off, dt);
+        else if (far > 90 && off < 0.2 && v.rockets > 0 && this.roll() < chance) c.big = true;
       }
       // one close behind it, on its own line: leave it something
       if (v.mines > 0 && time > 6 && off > 2.7 && far < 190 && far > 60)
         if (o.near && Math.abs(o.spot.d - here.d) < 24 && this.roll() < dt * (0.12 + fierce * 0.3))
           c.mine = true;
+    }
+    if (v.special?.kind === 'strike' && time > CALM * 2) {
+      // the plane is for those that are ahead: worth it for two of them, or for one far off the pace
+      const ahead = others.filter((o) => {
+        const gap = o !== v && o.alive && o.near ? course.gap(here.s, o.spot.s) : 0;
+        return gap > 110 && gap < 800;
+      }).length;
+      if (ahead > (pace > 1.05 ? 0 : 1) && this.roll() < dt * 0.7) c.big = true;
     }
     // boost on a straight, most of it when it is behind
     const free = Math.abs(course.bend(here.s + 90)) + Math.abs(course.bend(here.s + 260)) < 0.001;

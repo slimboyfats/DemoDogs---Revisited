@@ -21,6 +21,10 @@ const APART: Partial<Record<Noise['what'], number>> = {
   glass: 0.09,
   crack: 0.15,
   fall: 0.09,
+  flame: 0.08,
+  cut: 0.07,
+  clang: 0.06,
+  whistle: 0.12,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -30,7 +34,10 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'rocket',
   'crack',
   'fall',
+  'plane',
 ]);
+/** For how many seconds one is heard that goes on longer than others do. */
+const LONG: Partial<Record<Noise['what'], number>> = { gun: 0.5, thump: 0.5, plane: 4.5 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
 
@@ -193,6 +200,40 @@ export class Sound {
     s.stop(t + long + 0.02);
   }
 
+  /** Something that comes, is there for a moment, and is gone: a gain that rises to `vol` after
+   * `peak` seconds and has died away after `long`. */
+  private swell(to: AudioNode, vol: number, peak: number, long: number, after = 0): GainNode {
+    const t = this.now + after;
+    const g = this.ac.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + peak);
+    g.gain.exponentialRampToValueAtTime(0.001, t + long);
+    g.connect(to);
+    return g;
+  }
+
+  /** A note on its own for `long` seconds, from one pitch to another, as loud as what it is put
+   * through lets it be. */
+  private hum(
+    to: AudioNode,
+    from: number,
+    until: number,
+    long: number,
+    much: number,
+    type: OscillatorType,
+  ): void {
+    const t = this.now;
+    const o = this.ac.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(until, t + long);
+    const g = this.ac.createGain();
+    g.gain.value = much;
+    o.connect(g).connect(to);
+    o.start(t);
+    o.stop(t + long + 0.02);
+  }
+
   // ---- what there is to hear
 
   /** How loud a place is heard, and on which side. */
@@ -210,19 +251,16 @@ export class Sound {
   /** All that happened since the last time. It is taken off the list. */
   hear(noises: Noise[], ear: { x: number; y: number }): void {
     const t = this.now;
-    for (const { what, x, y, loud, voice } of noises.splice(0)) {
+    for (const { what, x, y, loud, voice = 1 } of noises.splice(0)) {
       const { near, side, far } = this.from(x, y, ear);
       const v = near * loud;
-      if (v < 0.02 || t - (this.last.get(what) ?? -1) < (APART[what] ?? 0)) continue;
+      const since = t - (this.last.get(what) ?? -9);
+      if (v < 0.02 || since < (APART[what] ?? 0)) continue;
       this.last.set(what, t);
       const pan = this.ac.createStereoPanner();
       pan.pan.value = side;
-      const [to, room] =
-        what === 'gun' || what === 'thump'
-          ? [this.guns, 0.5]
-          : GREAT.has(what)
-            ? [this.big, 2]
-            : [this.dry, 1.4];
+      const to =
+        what === 'gun' || what === 'thump' ? this.guns : GREAT.has(what) ? this.big : this.dry;
       const level = this.ac.createGain();
       level.gain.value = to === this.guns ? 0.6 : to === this.big ? 1.35 : 1;
       if (far < 160) pan.connect(level);
@@ -236,13 +274,15 @@ export class Sound {
         pan.connect(air).connect(lag).connect(level);
       }
       level.connect(to);
-      this.make(what, pan, v, voice);
+      this.make(what, pan, v, voice, since);
       // it is let go of when the last of it has died away
-      if (this.ac instanceof AudioContext) setTimeout(() => level.disconnect(), room * 1000 + 600);
+      const long = LONG[what] ?? (to === this.big ? 2 : 1.4);
+      if (this.ac instanceof AudioContext) setTimeout(() => level.disconnect(), long * 1000 + 600);
     }
   }
 
-  private make(what: Noise['what'], to: AudioNode, v: number, voice = 1): void {
+  /** `since` is how many seconds ago the last one of the kind was. */
+  private make(what: Noise['what'], to: AudioNode, v: number, voice: number, since: number): void {
     const jit = 0.94 + Math.random() * 0.12;
     const { tone, puff } = {
       tone: this.tone.bind(this, to),
@@ -380,6 +420,73 @@ export class Sound {
         }
         puff(0.8, 5200, 0.5, 0.14 * v, 'highpass', 0.6, 0.08);
         break;
+      case 'flame':
+        // it catches with a thump, then roars on, a bit of it at a time
+        if (since > 0.3) {
+          tone(70, 0.4, 1.3 * v, 'sine', 0.6);
+          puff(0.45, 1500, 0.5, 2.6 * v, 'lowpass', 0.3);
+        }
+        puff(0.34, 420 * jit, 0.6, 3 * v, 'lowpass', 1.5);
+        puff(0.26, 1250 * jit, 0.7, 1.5 * v, 'bandpass', 0.7);
+        puff(0.2, 3600 * jit, 0.6, 0.4 * v, 'highpass');
+        for (let i = 0; i < 2; i++)
+          puff(0.02, 2200 * jit, 3, 1.4 * v, 'bandpass', 1, i * 0.05 * jit);
+        break;
+      case 'saw':
+        // let go: a clank, and a whine that winds up as it flies off
+        puff(0.05, 2100, 1.4, 1.9 * v);
+        tone(260, 0.1, 0.7 * v, 'square', 0.6);
+        for (const f of [430, 437, 868])
+          tone(f, 0.75, (f > 800 ? 0.12 : 0.22) * v, 'sawtooth', 2.1, 0.02);
+        puff(0.6, 2600, 1.6, 1 * v, 'bandpass', 1.9, 0.02);
+        break;
+      case 'cut':
+        // teeth in something: it screams, never twice the same
+        for (const f of [700, 1130, 1790])
+          tone(f * (0.86 + Math.random() * 0.3), 0.13, 0.085 * v, 'sawtooth', 0.8);
+        puff(0.12, 2700 * jit, 2.4, 0.9 * v, 'bandpass', 0.75);
+        puff(0.09, 900 * jit, 1, 0.6 * v);
+        break;
+      case 'clang':
+        // a disc of steel off a wall: it rings on in notes that do not belong together
+        puff(0.03, 3400, 1, 1 * v, 'highpass');
+        [820, 1290, 2070, 2960, 4110].forEach((f, i) =>
+          tone(f * jit, 0.7 - i * 0.1, (0.2 - i * 0.03) * v, i ? 'sine' : 'triangle', 0.995),
+        );
+        break;
+      case 'flare':
+        tone(170, 0.12, 0.5 * v, 'sine', 0.5);
+        puff(0.1, 1300, 0.7, 1 * v, 'lowpass', 0.4);
+        puff(0.9, 2300, 1.1, 0.5 * v, 'bandpass', 1.7, 0.03);
+        tone(560, 0.8, 0.07 * v, 'sine', 2.4, 0.03);
+        break;
+      case 'whistle': {
+        // a bomb on its way down: lower and lower, louder and louder, until it is there
+        const g = this.swell(to, 0.34 * v, 0.84, 0.9);
+        for (const [f, much] of [
+          [1750, 1],
+          [3520, 0.18],
+        ] as const)
+          this.hum(g, f * jit, f * 0.44, 0.9, much, 'sine');
+        break;
+      }
+      case 'plane': {
+        // two engines that come up from behind, are over one, and fall in pitch as they go
+        const g = this.swell(to, 0.62 * v, 0.75, 3.6);
+        const dull = this.ac.createBiquadFilter();
+        dull.type = 'lowpass';
+        dull.frequency.value = 1500;
+        dull.connect(g);
+        for (const [f, much] of [
+          [88, 0.6],
+          [90.5, 0.6],
+          [177, 0.35],
+          [265, 0.16],
+        ] as const)
+          this.hum(dull, f * 1.16, f * 0.84, 3.6, much, 'sawtooth');
+        this.puff(g, 3.4, 640, 0.6, 1.1, 'bandpass', 0.55);
+        break;
+      }
       case 'step':
         puff(0.1, 260, 0.8, 1.2 * v, 'lowpass');
         tone(82 * jit, 0.1, 0.5 * v, 'sine', 0.6);

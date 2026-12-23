@@ -1,5 +1,6 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
+import { bomb, dish, flameTanks, plane, propeller, sawBlade, target } from './arms';
 import {
   arch,
   boulder,
@@ -136,6 +137,13 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   round: () => block(M.fire),
   rocket,
   parachute,
+  'arms-saw': sawBlade,
+  'arms-flame': flameTanks,
+  'arms-strike': dish,
+  'arms-plane': plane,
+  'arms-propeller': propeller,
+  'arms-bomb': bomb,
+  'arms-target': target,
 };
 
 const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN, ...BUILT };

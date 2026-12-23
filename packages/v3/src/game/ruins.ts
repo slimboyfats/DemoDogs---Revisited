@@ -61,17 +61,12 @@ export class Ruins {
     if (fx.seen(s.x, s.y)) {
       const v = s as Partial<Piece>;
       const every = Math.max(1, Math.floor(s.left / 50));
-      const { vol, m } = s;
+      const { vol } = s;
       for (let i = 0; i < vol.cells.length; i++) {
         const stuff = vol.cells[i]!;
         if (!stuff || n++ % every) continue;
-        const a = (i % vol.sx) + 0.5;
-        const b = (Math.floor(i / vol.sx) % vol.sy) + 0.5;
-        const c = Math.floor(i / vol.sx / vol.sy) + 0.5;
         fx.chip(
-          m[0]! * a + m[4]! * b + m[8]! * c + m[12]!,
-          m[1]! * a + m[5]! * b + m[9]! * c + m[13]!,
-          m[2]! * a + m[6]! * b + m[10]! * c + m[14]!,
+          ...s.place(i),
           stuff,
           (v.vx ?? 0) * 0.7 + s.blowX,
           (v.vy ?? 0) * 0.7 + s.blowY,
@@ -159,19 +154,11 @@ export class Ruins {
   }
 
   /** Where one of its blocks is, whichever: for what is only there to be looked at. */
-  private within(s: Solid): readonly [number, number, number] | null {
-    const { vol, m } = s;
+  within(s: Solid): readonly [number, number, number] | null {
+    const { cells } = s.vol;
     for (let i = 0; i < 24; i++) {
-      const at = Math.floor(this.game.chance() * vol.cells.length);
-      if (!vol.cells[at]) continue;
-      const a = (at % vol.sx) + 0.5;
-      const b = (Math.floor(at / vol.sx) % vol.sy) + 0.5;
-      const c = Math.floor(at / vol.sx / vol.sy) + 0.5;
-      return [
-        m[0]! * a + m[4]! * b + m[8]! * c + m[12]!,
-        m[1]! * a + m[5]! * b + m[9]! * c + m[13]!,
-        m[2]! * a + m[6]! * b + m[10]! * c + m[14]!,
-      ];
+      const at = Math.floor(this.game.chance() * cells.length);
+      if (cells[at]) return s.place(at);
     }
     return null;
   }

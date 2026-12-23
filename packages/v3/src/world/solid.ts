@@ -139,6 +139,19 @@ export class Solid {
     return within(this.m, x, y, z, out, this.model.scale);
   }
 
+  /** Where in the world the middle of one of its cells is, by its number. */
+  place(i: number): [number, number, number] {
+    const { vol, m } = this;
+    const a = (i % vol.sx) + 0.5;
+    const b = (Math.floor(i / vol.sx) % vol.sy) + 0.5;
+    const c = Math.floor(i / vol.sx / vol.sy) + 0.5;
+    return [
+      m[0]! * a + m[4]! * b + m[8]! * c + m[12]!,
+      m[1]! * a + m[5]! * b + m[9]! * c + m[13]!,
+      m[2]! * a + m[6]! * b + m[10]! * c + m[14]!,
+    ];
+  }
+
   /** Whether there is a block of it at a place in the world. */
   at(x: number, y: number, z: number): boolean {
     this.local(x, y, z);
@@ -203,10 +216,10 @@ export class Solid {
   }
 
   /**
-   * Take out of it all that `goes` picks of its blocks within `r` of a place in the world. `goes`
-   * and `out` are told where in the world each block is. Gives back how many went.
+   * Have each of its blocks within `r` of a place in the world become what `into` says, which is
+   * told where it is and what it is now: nothing at all, for one that goes. Gives back how many went.
    */
-  carve(x: number, y: number, z: number, r: number, goes: Told<boolean>, out?: Told): number {
+  alter(x: number, y: number, z: number, r: number, into: Told<number>): number {
     if (this.gone) return 0;
     const { m } = this;
     const { vol: before, model } = this;
@@ -223,17 +236,31 @@ export class Solid {
           if (!stuff) continue;
           const [u, v, w] = [i + 0.5, j + 0.5, k + 0.5];
           if ((u - a) ** 2 + (v - b) ** 2 + (w - c) ** 2 > r * r) continue;
-          const wx = m[0]! * u + m[4]! * v + m[8]! * w + m[12]!;
-          const wy = m[1]! * u + m[5]! * v + m[9]! * w + m[13]!;
-          const wz = m[2]! * u + m[6]! * v + m[10]! * w + m[14]!;
-          if (!goes(wx, wy, wz, stuff)) continue;
+          const now = into(
+            m[0]! * u + m[4]! * v + m[8]! * w + m[12]!,
+            m[1]! * u + m[5]! * v + m[9]! * w + m[13]!,
+            m[2]! * u + m[6]! * v + m[10]! * w + m[14]!,
+            stuff,
+          );
+          if (now === stuff) continue;
           this.split();
-          this.vol.cells[at] = 0;
-          n++;
-          out?.(wx, wy, wz, stuff);
+          this.vol.cells[at] = now;
+          if (!now) n++;
         }
     this.left -= n;
     return n;
+  }
+
+  /**
+   * Take out of it all that `goes` picks of its blocks within `r` of a place in the world. `goes`
+   * and `out` are told where in the world each block is. Gives back how many went.
+   */
+  carve(x: number, y: number, z: number, r: number, goes: Told<boolean>, out?: Told): number {
+    return this.alter(x, y, z, r, (u, v, w, m) => {
+      if (!goes(u, v, w, m)) return m;
+      out?.(u, v, w, m);
+      return 0;
+    });
   }
 
   /** Whether a place in the world is over the ground it stands on. */

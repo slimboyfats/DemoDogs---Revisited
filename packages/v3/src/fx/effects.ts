@@ -431,6 +431,145 @@ export class Effects {
     }
   }
 
+  /** Fire out of a hose, thrown `vx`, `vy` far: white hot at its mouth, in great blocks further on. */
+  flame(x: number, y: number, z: number, vx: number, vy: number): void {
+    for (let i = 0; i < 3; i++) {
+      const far = this.p;
+      this.cubes.add({
+        x: x + this.n * 3,
+        y: y + this.n * 3,
+        z: z + this.n * 3,
+        vx: vx * (0.8 + far * 0.35) + this.n * 90,
+        vy: vy * (0.8 + far * 0.35) + this.n * 90,
+        vz: -8 + this.p * 34,
+        size: 7 + this.p * 10,
+        life: 0.26 + this.p * 0.26,
+        m: M.fire,
+        fall: -60,
+        drag: 1.5,
+        from: 0.2,
+        burnt: this.p * 0.34,
+      });
+    }
+    if (this.p < 0.4)
+      this.cubes.add({
+        x: x + vx * 0.24,
+        y: y + vy * 0.24,
+        z: z + 12,
+        vx: vx * 0.32 + this.n * 60,
+        vy: vy * 0.32 + this.n * 60,
+        vz: 50 + this.p * 40,
+        size: 14 + this.p * 14,
+        life: 0.6 + this.p * 0.7,
+        m: M.smoke,
+        fall: -14,
+        drag: 1.6,
+        from: 0.25,
+        soft: 0.4,
+      });
+  }
+
+  /** Flames that lick up from a place on something that burns, and now and then its smoke. */
+  burn(x: number, y: number, z: number, vx = 0, vy = 0, big = 1): void {
+    this.cubes.add({
+      x: x + this.n * 5,
+      y: y + this.n * 5,
+      z,
+      vx: vx + this.n * 26,
+      vy: vy + this.n * 26,
+      vz: 34 + this.p * 46,
+      size: (4 + this.p * 6) * big,
+      life: 0.28 + this.p * 0.34,
+      m: M.fire,
+      from: 0.5,
+      burnt: 0.1 + this.p * 0.4,
+    });
+    if (this.p > 0.22) return;
+    this.cubes.add({
+      x,
+      y,
+      z: z + 8,
+      vx: vx * 0.4 + this.n * 20,
+      vy: vy * 0.4 + this.n * 20,
+      vz: 46 + this.p * 40,
+      size: (9 + this.p * 11) * big,
+      life: 0.8 + this.p * 0.9,
+      m: this.p > 0.4 ? M.smoke : M.char,
+      fall: -10,
+      drag: 1,
+      from: 0.3,
+      soft: 0.42,
+    });
+  }
+
+  /** A leaf that burns, up on the hot air and away. */
+  ember(x: number, y: number, z: number, big = 1): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: this.n * 60,
+      vy: this.n * 60,
+      vz: 40 + this.p * 70,
+      size: big * (0.7 + this.p * 0.6),
+      life: 0.8 + this.p * 1.1,
+      m: M.fire,
+      fall: 10,
+      drag: 1.1,
+      burnt: 0.25 + this.p * 0.4,
+    });
+  }
+
+  /** Dust off the ground under something that spins right over it. */
+  whirl(x: number, y: number, z: number, m: number): void {
+    const a = this.p * Math.PI * 2;
+    this.cubes.add({
+      x: x + Math.cos(a) * 12,
+      y: y + Math.sin(a) * 12,
+      z: z + 1,
+      vx: Math.cos(a) * 60 - Math.sin(a) * 110,
+      vy: Math.sin(a) * 60 + Math.cos(a) * 110,
+      vz: 8 + this.p * 18,
+      size: 3 + this.p * 4,
+      life: 0.3 + this.p * 0.3,
+      m,
+      fall: -4,
+      drag: 2.6,
+      from: 0.4,
+      soft: 0.42,
+    });
+  }
+
+  /** A red light on its way up, and what it leaves behind it. */
+  flare(x: number, y: number, z: number): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      size: 9,
+      life: 0.06,
+      m: M.signalRed,
+      glow: 0.6,
+    });
+    this.cubes.add({
+      x: x + this.n * 3,
+      y: y + this.n * 3,
+      z: z - 4,
+      vx: this.n * 20,
+      vy: this.n * 20,
+      vz: -10,
+      size: 6 + this.p * 6,
+      life: 0.8 + this.p * 0.7,
+      m: this.p > 0.4 ? M.pink : M.puff,
+      drag: 1.2,
+      from: 0.4,
+      soft: 0.5,
+    });
+  }
+
   /** Smoke and small flames off something that burns. */
   smoulder(x: number, y: number, z: number, vx = 0, vy = 0, fire = 0.4): void {
     if (this.p < fire)

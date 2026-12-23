@@ -4,11 +4,16 @@ import { dice, within } from './kit';
 
 /** What lies on the road to be picked up, or driven round. */
 
-export const CARGO = ['rockets', 'repair', 'mines', 'boost'] as const;
+/** What there is plenty of, and what is worth going out of one's way for: a weapon that takes the
+ * place of the rockets until it is spent. */
+export const PLENTY = ['rockets', 'repair', 'mines', 'boost'] as const;
+export const ARMS = ['flame', 'saw', 'strike'] as const;
+export const CARGO = [...PLENTY, ...ARMS] as const;
+export type Arm = (typeof ARMS)[number];
 export type Cargo = (typeof CARGO)[number];
 
 /** What is drawn on each side of a crate, twelve blocks square, a row a string from the top. */
-const SIGNS: Readonly<Record<Cargo, readonly string[]>> = {
+export const SIGNS: Readonly<Record<Cargo, readonly string[]>> = {
   rockets: [
     '.....##.....',
     '....####....',
@@ -65,6 +70,48 @@ const SIGNS: Readonly<Record<Cargo, readonly string[]>> = {
     '..##........',
     '..#.........',
   ],
+  flame: [
+    '......#.....',
+    '.....##.....',
+    '.....###....',
+    '..#.####....',
+    '..#######...',
+    '.########.#.',
+    '.##########.',
+    '.####.#####.',
+    '.###...####.',
+    '.###...####.',
+    '..###..###..',
+    '...######...',
+  ],
+  saw: [
+    '.....##..#..',
+    '..#.#####...',
+    '...########.',
+    '.####..####.',
+    '.###....###.',
+    '###......##.',
+    '.##......###',
+    '.###....###.',
+    '.####..####.',
+    '.########...',
+    '...#####.#..',
+    '..#..##.....',
+  ],
+  strike: [
+    '.....##.....',
+    '.....##.....',
+    '....####....',
+    '....####....',
+    '.##########.',
+    '############',
+    '############',
+    '....####....',
+    '.....##.....',
+    '...######...',
+    '..########..',
+    '.....##.....',
+  ],
 };
 
 export const CARGO_LOOKS: Readonly<Record<Cargo, { face: number; rim: number; sign: number }>> = {
@@ -72,6 +119,10 @@ export const CARGO_LOOKS: Readonly<Record<Cargo, { face: number; rim: number; si
   repair: { face: M.green, rim: M.white, sign: M.white },
   mines: { face: M.yellow, rim: M.black, sign: M.black },
   boost: { face: M.blue, rim: M.white, sign: M.petalYellow },
+  // black with a rim of gold: there is more in these
+  flame: { face: M.coal, rim: M.petalYellow, sign: M.orange },
+  saw: { face: M.coal, rim: M.petalYellow, sign: M.white },
+  strike: { face: M.coal, rim: M.petalYellow, sign: M.signalRed },
 };
 
 const N = 20;

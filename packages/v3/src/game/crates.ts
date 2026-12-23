@@ -1,16 +1,17 @@
 import { within, type Area } from '../engine/area';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { CARGO, type Cargo } from '../models/pickups';
+import { ARMS, CARGO, PLENTY, type Cargo } from '../models/pickups';
 import { thing } from '../work/shelf';
 import type { Course } from '../world/course';
 import type { Vehicle } from './vehicle';
 
 /** How far apart the rows of crates are along the lap, about, and where across the road they hang. */
 const ROWS = { first: 950, apart: 1350, lanes: [-45, -15, 15, 45] } as const;
-/** Seconds until there is a new one where one was taken, and until there is another repair there
- * while the driver is in need of one. */
+/** Seconds until there is a new one where one was taken, more until there is another weapon, and
+ * until there is another repair there while the driver is in need of one. */
 const BACK = 5;
+const RARE = 9;
 const AGAIN = 1.2;
 /** For a driver who limps a repair is hung up so far ahead, where it cannot be seen yet, if there is
  * none within reach; one that is so far behind again was missed, and is taken down. */
@@ -20,6 +21,8 @@ const HALF = 10;
 
 export interface Crate {
   what: Cargo;
+  /** What there will be one after another where it hangs. */
+  readonly among: readonly Cargo[];
   readonly s: number;
   readonly d: number;
   readonly x: number;
@@ -58,7 +61,11 @@ export class Crates {
       const s = ROWS.first + (row * (course.length - ROWS.first - 700)) / n;
       ROWS.lanes.forEach((d, i) => {
         const p = course.stand(s, d);
-        this.all.push({ what: CARGO[(i + row) % 4]!, s, d, x: p.x, y: p.y, z: 14, back: 0 });
+        // one in each row is a weapon, in another lane each time, and another weapon
+        const rare = i === (row * 3 + 1) % 4;
+        const among = rare ? ARMS : PLENTY;
+        const what = among[(rare ? row : i + row) % among.length]!;
+        this.all.push({ what, among, s, d, x: p.x, y: p.y, z: 14, back: 0 });
       });
     }
     this.rows = this.all.length;
@@ -102,7 +109,17 @@ export class Crates {
     const at = course.wrap(s + SENT.ahead);
     const d = Math.max(-45, Math.min(45, line(at)));
     const { x, y } = course.stand(at, d);
-    all.push({ what: 'repair', s: at, d, x, y, z: 14, back: time, own: true });
+    all.push({
+      what: 'repair',
+      among: ['repair'],
+      s: at,
+      d,
+      x,
+      y,
+      z: 14,
+      back: time,
+      own: true,
+    });
   }
 
   /** There is a repair in each of the next rows that cannot be seen yet. */
@@ -114,7 +131,7 @@ export class Crates {
       if (gap < 460 || gap > 460 + ROWS.apart * 2) continue;
       const row = all.slice(i, i + length);
       if (row.some((c) => c.what === 'repair' && this.there(c))) continue;
-      const c = row[1 + ((i / length) % 2)]!;
+      const c = row.find((o) => o.among === PLENTY && Math.abs(o.d) < 30)!;
       c.what = 'repair';
       c.back = Math.min(c.back, time);
     }
@@ -131,8 +148,9 @@ export class Crates {
       c.back = this.time + AGAIN;
       return what;
     }
-    c.back = this.time + BACK;
-    c.what = CARGO[(CARGO.indexOf(what) + 1) % CARGO.length]!;
+    const { among } = c;
+    c.back = this.time + (among === ARMS ? RARE : BACK);
+    c.what = among[(among.indexOf(what) + 1) % among.length]!;
     return what;
   }
 
@@ -180,7 +198,8 @@ export class Crates {
       const k = Math.min(1, since * 3 + (c.back ? 0.05 : 1));
       const m = chain(
         translation(c.x, c.y, c.z),
-        rotation(2, Math.sin(this.time * 0.9 + c.d) * 0.55),
+        // a weapon goes round and round, the others only sway
+        rotation(2, c.among === ARMS ? this.time * 1.5 : Math.sin(this.time * 0.9 + c.d) * 0.55),
         translation(-HALF * k, -HALF * k, -HALF * k),
       );
       if (k < 1) for (let i = 0; i < 12; i++) m[i]! *= k;

@@ -1,4 +1,5 @@
 import { apply, hung, identity, type Mat4, type Vec3 } from '../engine/math';
+import type { Arm } from '../models/pickups';
 import type { Pose } from '../models/place';
 import { stride } from '../models/stride';
 import { turn, type Place } from '../world/course';
@@ -106,6 +107,13 @@ export class Vehicle {
   mines = 0;
   lay = 0;
   mouth = 0;
+  /** A weapon out of one of the rarer crates, and how much is left of it: shots, or seconds. */
+  special: { readonly kind: Arm; left: number } | null = null;
+  /** The button is still down since the last of that went: no rocket goes until it was let go. */
+  spent = false;
+  /** Seconds it burns for yet, and who set it alight. */
+  ablaze = 0;
+  lit: Vehicle | null = null;
   /** What its frame has taken: at 1 it breaks up. */
   strain = 0;
   /** Seconds since it blew up; below 0 while it runs. */

@@ -72,6 +72,8 @@ export interface Spec {
   readonly frail: { readonly round: number; readonly blast: number };
   /** How high its middle is: what others aim at. */
   readonly mid: number;
+  /** Where on its core, in the blocks of that, a weapon out of a crate is bolted: over its nose. */
+  readonly nose: Vec3;
   /** Parts nothing can hurt. */
   readonly safe: readonly string[];
 }
@@ -163,6 +165,7 @@ export const MUSCLE: Spec = {
   vital: [],
   frail: { round: 0.021, blast: 0.42 },
   mid: 10,
+  nose: [55, 16, 16],
   safe: ['dog'],
 };
 
@@ -196,6 +199,7 @@ export const BUGGY: Spec = {
   },
   frail: { round: 0.025, blast: 0.48 },
   mid: 13,
+  nose: [50, 15, 14],
 };
 
 /** High, strong, at home off the road, with a gun that thumps. */
@@ -240,6 +244,7 @@ export const PICKUP: Spec = {
   },
   frail: { round: 0.015, blast: 0.33 },
   mid: 14,
+  nose: [61, 18, 20],
 };
 
 /** The fastest there is, glued to the road, lost on grass, and it does not take much. */
@@ -276,6 +281,7 @@ export const RACER: Spec = {
   },
   frail: { round: 0.026, blast: 0.5 },
   mid: 9,
+  nose: [56, 17, 11],
 };
 
 /** A lorry without its load: slow to turn, hard to stop, and what it hits moves. */
@@ -324,6 +330,7 @@ export const HAULER: Spec = {
   },
   frail: { round: 0.011, blast: 0.27 },
   mid: 20,
+  nose: [68, 19, 26],
 };
 
 export const TANK: Spec = {
@@ -366,6 +373,7 @@ export const TANK: Spec = {
   vital: [],
   frail: { round: 0.008, blast: 0.21 },
   mid: 13,
+  nose: [70, 22, 16],
   safe: ['dog'],
 };
 
@@ -424,5 +432,6 @@ export const MECH: Spec = {
   vital: ['hips', 'thigh-r', 'thigh-l', 'shin-r', 'shin-l', 'foot-r', 'foot-l'],
   frail: { round: 0.015, blast: 0.27 },
   mid: 72,
+  nose: [36, 23, 24],
   safe: ['dog'],
 };

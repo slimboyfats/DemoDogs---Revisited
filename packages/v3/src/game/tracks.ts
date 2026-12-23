@@ -76,6 +76,11 @@ export class Tracks {
     }
   }
 
+  /** Fire went over the ground there. */
+  scorch(x0: number, y0: number, x1: number, y1: number, wide: number): void {
+    this.marks.lay(x0, y0, x1, y1, wide, 0.55, MARK.rubber);
+  }
+
   /** The foot of a mech came down. */
   print(x: number, y: number, a: number): void {
     const [c, s] = [Math.cos(a) * 6, Math.sin(a) * 6];

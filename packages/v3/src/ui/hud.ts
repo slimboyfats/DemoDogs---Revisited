@@ -1,6 +1,8 @@
 import type { Button } from '../input/hands';
 import { GARAGE } from '../game/garage';
+import { HOLDS, RELOAD } from '../game/arms';
 import type { Game, News } from '../game/game';
+import { SIGNS, type Arm } from '../models/pickups';
 import { worldOf } from '../world/worlds';
 import { $, el, shows } from './dom';
 import { TrackMap } from './map';
@@ -15,7 +17,16 @@ const TIPS = [
   'Close behind someone your boost fills fast',
   'Blow someone up: you get a rocket and boost',
   'Hurt? A green crate puts you back together',
+  'A black crate with a gold rim holds a special weapon',
 ] as const;
+
+/** A crate's sign as the shape of a drawing twelve points wide. */
+const drawn = (what: Arm): string =>
+  SIGNS[what]
+    .flatMap((row, y) =>
+      [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1H${m.index}z`),
+    )
+    .join('');
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold. */
 export class Hud {
@@ -30,6 +41,8 @@ export class Hud {
   private taken = 0;
   private then = 0;
   private pain = 0;
+  /** What the button for rockets has on it. */
+  private rocket?: string;
 
   constructor(
     private readonly game: Game,
@@ -69,6 +82,16 @@ export class Hud {
     $('#wrong').hidden = !now;
   });
   private readonly rockets = shows<number>((n) => this.pips('big', n));
+  /** The button for rockets is the one for a special weapon as long as there is one: it wears the
+   * crate it came out of. */
+  private readonly armed = shows<Arm | ''>((now) => {
+    const { big } = this.buttons;
+    big.dataset['arm'] = now;
+    const [box, path] = [big.querySelector('svg')!, big.querySelector('path')!];
+    this.rocket ??= path.getAttribute('d')!;
+    path.setAttribute('d', now ? drawn(now) : this.rocket);
+    box.setAttribute('viewBox', now ? '0 0 12 12' : '0 0 24 24');
+  });
   private readonly mines = shows<number>((n) => {
     this.pips('mine', n);
     this.buttons.mine.hidden = !n;
@@ -145,7 +168,10 @@ export class Hud {
     this.place(mark.place);
     this.lap(`${race.lap(mark)}/${race.laps}`);
     this.wrong(mark.wrong > 1 && mark.time === null);
-    this.rockets(me.rockets);
+    const arm = me.alive ? me.special : null;
+    this.armed(arm?.kind ?? '');
+    // only blades are counted: of fire the button itself is the tank, and there is one plane
+    this.rockets(!arm ? me.rockets : arm.kind === 'saw' ? arm.left : 0);
     this.mines(me.mines);
     this.jumps(me.spec.kind === 'mech');
     this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
@@ -155,9 +181,11 @@ export class Hud {
     const full = (b: Button, much: number): void =>
       buttons[b].style.setProperty('--full', much.toFixed(2));
     full('boost', me.boost);
-    full('big', me.rockets ? 1 - Math.max(0, me.reload) / me.spec.big.every : 0);
+    const ready = (every: number): number => 1 - Math.max(0, me.reload) / every;
+    if (arm) full('big', arm.kind === 'flame' ? arm.left / HOLDS.flame : ready(RELOAD));
+    else full('big', me.rockets ? ready(me.spec.big.every) : 0);
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
-    buttons.big.classList.toggle('gone', !me.has(me.spec.big.part) || !me.rockets);
+    buttons.big.classList.toggle('gone', !arm && (!me.has(me.spec.big.part) || !me.rockets));
     this.map.draw(
       game.vehicles
         .filter((v) => v.alive || v === me)

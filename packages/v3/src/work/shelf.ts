@@ -42,6 +42,7 @@ const COMMON = [
   'round',
   'rocket',
   'parachute',
+  'arms',
 ];
 
 /** All that is needed to race in a world, what takes longest first, so that no builder is left with
