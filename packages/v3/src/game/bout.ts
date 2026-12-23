@@ -28,10 +28,21 @@ const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
 /** How many are on each side. */
 const SIDE = 4;
 /** Where each of a side stands in its dome before it begins, whoever drives first: in a wedge, that
- * one at its point, and how far apart and behind one another. Those who play together stand like
- * that while they pick, too, all of them. */
-const SEATS = [0, -1, 1, 2, -2, 3, -3, 4] as const;
+ * one at its point, and how far apart and behind one another. */
+const SEATS = [0, -1, 1, 2] as const;
 const WEDGE = { on: 98, back: 36, aside: 47 } as const;
+/** Where those who play together stand while they pick, one's own first: so far to the right of that
+ * one in the picture, and so far behind it, so that all of them are seen. */
+const BESIDE = [
+  [0, 0],
+  [-74, 48],
+  [80, 92],
+  [-34, 112],
+  [34, 150],
+  [-116, 108],
+  [128, 142],
+  [-20, 180],
+] as const;
 export const TEAMS = [
   { name: 'BLUE', color: '#2f7df0', dome: [0.16, 0.5, 1] },
   { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.5, 0.08] },
@@ -230,14 +241,12 @@ export class Bout {
     return around(i / all);
   }
 
-  /** Where whoever drives stands while a vehicle is picked: the one here at the point of a wedge,
-   * the `k`th of the others to one side of it. */
+  /** Where whoever drives stands while a vehicle is picked: the one here (0) before the others. */
   poses(k: number): Stand {
-    const { x, y, a } = this.arena.poses;
-    const seat = SEATS[k] ?? 0;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    const [back, left] = [Math.abs(seat) * WEDGE.back, seat * WEDGE.aside];
-    return { x: x - c * back - s * left, y: y - s * back + c * left, a };
+    const { x, y, a, round } = this.arena.poses;
+    const [right, behind] = BESIDE[k] ?? BESIDE[0];
+    const [c, s] = [Math.cos(a + round), Math.sin(a + round)];
+    return { x: x - s * right - c * behind, y: y + c * right - s * behind, a };
   }
 
   /** Those on the same side, by their places in the list. */

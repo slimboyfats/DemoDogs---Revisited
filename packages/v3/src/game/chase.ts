@@ -48,6 +48,9 @@ const PRESSED = {
  * side, from low down. How far off the eye is, how far it looks down and how much it takes in; and
  * how far to its side it looks, for the card that lies over the rest of the picture. */
 const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
+/** With somebody else beside it: how many times as far off, and how much higher up, on a screen that
+ * is wide and on one that is upright; and how much more of both it is for each more of them. */
+const CREW = { wide: [1.3, 0], upright: [1.75, 0.11], more: [0.12, 0.024] } as const;
 /** What is nearer than this is not in the picture, and how far one sees. */
 const NEAR = 10;
 const FAR = 16000;
@@ -161,17 +164,20 @@ export class Chase {
     const round = bout?.arena.poses.round ?? 0;
     const upright = aspect < 1;
     const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
-    const away = SHOWS.away * tall * (upright ? 1.2 : 1) * (crew > 1 ? 1.3 : 1);
+    const [off, up] = crew > 1 ? CREW[upright ? 'upright' : 'wide'] : [1, 0];
+    const more = Math.max(0, crew - 2);
+    const far = off + CREW.more[0] * more;
+    const away = SHOWS.away * tall * (upright ? 1.2 : 1) * far;
     const heading = -Math.PI / 2 - me.a - round;
     const aside = upright ? 0 : SHOWS.aside * aspect * (away / SHOWS.away);
     return {
       at: [
         me.x + Math.cos(heading) * aside,
         me.y - Math.sin(heading) * aside,
-        me.spec.mid + (upright ? -26 : 4),
+        me.spec.mid + (upright ? -26 * far : 4),
       ],
       away,
-      tilt: SHOWS.tilt,
+      tilt: SHOWS.tilt + up + CREW.more[1] * more,
       heading,
       lens: SHOWS.lens,
       near: NEAR,

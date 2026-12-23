@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, test } from 'vitest';
 import { worldOf } from '../world/worlds';
 import { DT, type Game } from './game';
+import { Leaps } from './leaps';
 import { LOT } from './scrap';
 import { blankGame } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
@@ -117,6 +118,60 @@ describe('coming straight down', () => {
     goes(on, 0.05);
     expect(on.me.up).toBeGreaterThan(40);
     expect(on.bout!.smash.below(on.me)).toBeNull();
+  });
+});
+
+describe('those nobody drives', () => {
+  let game: Game;
+  beforeEach(() => {
+    game = round();
+    goes(game, 1);
+  });
+  /** One goes somewhere as they do: where it comes down again after its first leap. */
+  const lands = (
+    leaps: Leaps,
+    to: { x: number; y: number },
+    seconds: number,
+  ): { x: number; y: number } | null => {
+    const { me } = game;
+    let high = 0;
+    for (let t = 0; t < seconds && (me.up > 2 || high < 60); t += 0.05) {
+      goes(game, 0.05, (v) => {
+        const c = { ...idle(), gas: 1, want: Math.atan2(to.y - v.y, to.x - v.x) };
+        leaps.hands(v, c, to);
+        return c;
+      });
+      high = Math.max(high, me.up);
+    }
+    return high < 60 ? null : { x: me.x, y: me.y };
+  };
+
+  it('leap over what lies between, and come down where they were going', () => {
+    const to = { x: -250, y: 700 };
+    const leaps = new Leaps(game, game.bout!);
+    let at: ReturnType<typeof lands> = null;
+    // not every time one has some way to go
+    for (let k = 0; k < 6 && !at; k++) {
+      put(game, game.me, -1500, 700, 0, 420);
+      at = lands(leaps, to, 4);
+    }
+    expect(Math.hypot(at!.x - to.x, at!.y - to.y)).toBeLessThan(90);
+  });
+
+  it('leave the rocket to whoever drives for a while, and then see what is in it', () => {
+    const { rocket } = game.bout!;
+    const rival = game.vehicles.find((v) => game.foes(game.me, v))!;
+    const { homes } = game.bout!.arena;
+    // from the side of the others it goes to its own
+    put(game, rival, -homes[rival.team]!.x / 2, 0, 0);
+    expect(rocket!.offers(rival)).toBeNull();
+    goes(game, 14);
+    put(game, rival, -homes[rival.team]!.x / 2, 0, 0);
+    const home = rocket!.offers(rival)!;
+    put(game, rival, homes[rival.team]!.x / 2, 0, 0);
+    expect(rocket!.offers(rival)!.cubes).toBeLessThan(home.cubes / 2);
+    rocket!.hit(rival);
+    expect(rocket!.offers(rival)).toMatchObject({ ...rocket!.rain, lit: true });
   });
 });
 
