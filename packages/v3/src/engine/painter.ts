@@ -1,4 +1,4 @@
-import { HEAD, heads, HIGH, LIGHTS, PLACED, SHADE, SHOWN, SHUT } from './shaders';
+import { HAZE, HEAD, heads, HIGH, LIGHTS, PLACED, PLAINLY, SHADE, SHOWN, SHUT } from './shaders';
 
 /**
  * The ground is painted once, a square at a time, and kept: a picture of it from straight above,
@@ -193,8 +193,9 @@ void main() {
   o_color = vec4(full, clamp(dot(none, EYE) / max(dot(full, EYE), 0.01), 0.0, 1.0));
 }`;
 
-/** The ground in the picture: what was painted, and the shade of what moves. */
-export const groundVS = (many: boolean): string => `${heads(many)}
+/** The ground in the picture: what was painted, and the shade of what moves. `far`: what lies further
+ * off is there as a picture of its own (engine/plain.ts), and this goes over into it. */
+export const groundVS = (many: boolean, far = false): string => `${heads(many)}
 uniform usampler2D u_quads;
 uniform sampler2D u_things;
 uniform mat4 u_vp;
@@ -206,6 +207,7 @@ out highp vec3 v_uv;           // where on which picture
 flat out float v_near;         // and which fine one, if any
 out vec4 v_shadow;             // where in the map of what moves, and how bright it is so far from the middle
 flat out float v_dusky;
+${far ? 'uniform vec3 u_eye;\nout highp vec3 v_at;' : ''}
 void main() {
   int q = gl_VertexID >> 2;
   uvec4 Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
@@ -221,10 +223,22 @@ void main() {
   v_uv = vec3((l + ${RIMS.paint.toFixed(1)}) / ${side(RIMS.paint)}, own.w - near * 4096.0);
   v_near = near - 1.0;
   v_dusky = own.z;
+  ${far ? 'v_at = vec3(p.xy, distance(p, u_eye));' : ''}
   gl_Position = u_vp * vec4(p, 1.0);
   v_shadow = vec4(moving(shadowed(p, vec3(0.0, 0.0, 1.0))), dim(gl_Position));
 }`;
-export const GROUND_FS = `${HEAD}
+export const groundFS = (far = false): string => `${HEAD}
+${
+  far
+    ? `${LIGHTS}
+${SHOWN}
+uniform vec3 u_sun;
+uniform vec4 u_fade;           // about which place, from how far off it on, and to where
+in highp vec3 v_at;            // where it is, and how far off
+${HAZE}
+${PLAINLY}`
+    : ''
+}
 uniform sampler2DArray u_paint;
 uniform sampler2DArray u_near;
 uniform sampler2DShadow u_shadow;
@@ -238,6 +252,14 @@ void main() {
   vec4 t = v_near < 0.0 ? texture(u_paint, v_uv) : texture(u_near, vec3(v_uv.xy, v_near));
   vec3 c = t.rgb * v_shadow.w;
   if (v_dusky > 0.5) c *= mix(t.a * u_dusk, vec3(1.0), texture(u_shadow, v_shadow.xyz));
+  ${
+    far
+      ? `vec2 dx = dFdx(v_at.xy), dy = dFdy(v_at.xy);
+  float gone = smoothstep(u_fade.z, u_fade.w, distance(v_at.xy, u_fade.xy));
+  if (gone > 0.0) c = mix(c, plainly(v_at.xy, dx, dy), gone);
+  c = hazed(c, v_at.z);`
+      : ''
+  }
   o_color = vec4(c, 1.0);
 }`;
 

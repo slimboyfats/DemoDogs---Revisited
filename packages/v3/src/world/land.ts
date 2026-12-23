@@ -61,7 +61,15 @@ export class Land {
     private readonly ground: Ground,
     private readonly r: Renderer,
     private readonly pool: Pool,
+    /** How far off the place one looks at any of it is ever drawn. */
+    private readonly sees = Infinity,
   ) {}
+
+  /** Whether a square is so near to a place that it is ever drawn. */
+  private within(a: number, b: number, x: number, y: number): boolean {
+    const far = this.sees + SQUARE * 0.75;
+    return sq((a + 0.5) * SQUARE - x) + sq((b + 0.5) * SQUARE - y) < far * far;
+  }
 
   private square(a: number, b: number): Square {
     const key = (a + 2048) * 4096 + (b + 2048);
@@ -154,6 +162,7 @@ export class Land {
   /** Take a ball out of the ground, for good. */
   dig(d: Dig): void {
     const far = d.r * SCORCH + 4;
+    this.r.plain.burn(d.x, d.y, d.r * SCORCH);
     for (let b = square(d.y - far); b <= square(d.y + far); b++)
       for (let a = square(d.x - far); a <= square(d.x + far); a++) {
         const s = this.square(a, b);
@@ -260,6 +269,7 @@ export class Land {
     this.middle.y = y;
     for (let b = square(y0); b <= square(y1); b++)
       for (let a = square(x0); a <= square(x1); a++) {
+        if (!this.within(a, b, x, y)) continue;
         const s = this.square(a, b);
         s.used = this.frame;
         if (!s.h) this.build(s, 'seen');
@@ -282,12 +292,13 @@ export class Land {
     }
   }
 
-  /** How much of a stretch is ready to be drawn, 0 to 1. */
-  ready({ x0, y0, x1, y1 }: Area): number {
+  /** How much of a stretch about a place is ready to be drawn, 0 to 1. */
+  ready({ x0, y0, x1, y1 }: Area, x: number, y: number): number {
     let all = 0;
     let done = 0;
     for (let b = square(y0); b <= square(y1); b++)
       for (let a = square(x0); a <= square(x1); a++) {
+        if (!this.within(a, b, x, y)) continue;
         all++;
         if (this.square(a, b).h) done++;
       }

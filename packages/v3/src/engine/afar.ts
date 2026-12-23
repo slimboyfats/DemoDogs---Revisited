@@ -2,7 +2,7 @@ import type { Area } from './area';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
 import type { Mat4, Vec3 } from './math';
-import { HEAD, LIGHTS, SHOWN } from './shaders';
+import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
 
 /**
  * What lies beyond a world that is looked at from all round: the sky with its clouds, and the land
@@ -19,6 +19,9 @@ export interface Beyond {
   readonly size: number;
   /** How many of them high it is at a place, and what of. */
   readonly land: (x: number, y: number) => readonly [high: number, m: number];
+  /** How far off the haze begins, and over how far it hides about two thirds of what there is: the
+   * bigger the world, the clearer its air. */
+  readonly haze: { readonly from: number; readonly over: number };
   /** What stands on it: boxes, their corner and their size in its blocks, `z` from its ground up. */
   readonly boxes: readonly (readonly [
     x: number,
@@ -35,12 +38,14 @@ export interface Beyond {
 const CORNER = 12;
 /** The clouds repeat after so many of their blocks. */
 const CLOUDS = 64;
+/** The air where nothing is said of it. */
+const CLEAR = { from: 700, over: 2600 } as const;
 /** How big those are, how thick a cloud is, and how high it is up. */
 const CLOUD = { size: 110, thick: 60, high: 760 } as const;
 
 const SKY = `
+${HAZE}
 const vec3 TOP_SKY = vec3(0.17, 0.52, 0.93);
-const vec3 LOW_SKY = vec3(0.70, 0.89, 0.99);
 // the sky's own colour one way, as the screen shows it
 vec3 heaven(vec3 way) {
   float up = clamp(way.z, 0.0, 1.0);
@@ -125,7 +130,7 @@ void main() {
 }`;
 const LAND_FS = `${HEAD}
 ${SHOWN}
-uniform vec3 u_size;           // how big its blocks are; how far one sees, and how much of it stays
+uniform float u_size;          // how big its blocks are
 flat in vec3 v_lit;
 flat in vec3 v_n;
 in vec3 v_p;
@@ -134,17 +139,14 @@ out vec4 o_color;
 ${SKY}
 void main() {
   // each block a little lighter or darker than the next, and a groove about it
-  vec3 at = v_p / u_size.x;
+  vec3 at = v_p / u_size;
   vec3 cell = floor(at - v_n * 0.5);
   float roll = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.547);
   vec3 f = abs(fract(at) - 0.5) + abs(v_n);
   vec3 px = max(fwidth(at), 1e-4);
   vec3 line = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), f) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
   vec3 c = v_lit * (0.86 + 0.28 * roll) * (1.0 - 0.3 * max(line.x, max(line.y, line.z)));
-  float far = length(v_way);
-  vec3 way = v_way / far;
-  float haze = 1.0 - exp(-max(far - u_size.y, 0.0) / u_size.z);
-  o_color = vec4(mix(shown(c, vec2(0.5)), heaven(vec3(way.xy, 0.0)), haze), 1.0);
+  o_color = vec4(hazed(shown(c, vec2(0.5)), length(v_way)), 1.0);
 }`;
 
 export class Afar {
@@ -156,6 +158,7 @@ export class Afar {
   private buffers: WebGLBuffer[] = [];
   private count = 0;
   private size = 16;
+  haze: Beyond['haze'] = CLEAR;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -179,6 +182,7 @@ export class Afar {
     const { corners, order, n } = landOf(b, sun);
     this.count = n;
     this.size = b.size;
+    this.haze = b.haze;
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     const [v, e] = [gl.createBuffer(), gl.createBuffer()];
@@ -222,7 +226,8 @@ export class Afar {
       gl.uniform3fv(p.u('u_light'), day);
       gl.uniform3fv(p.u('u_sun'), sun);
       gl.uniform3fv(p.u('u_eye'), eye);
-      gl.uniform3f(p.u('u_size'), this.size, 700, 2600);
+      gl.uniform1f(p.u('u_size'), this.size);
+      gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
       gl.enable(gl.CULL_FACE);
       gl.bindVertexArray(this.vao);
       gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);

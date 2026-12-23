@@ -1,6 +1,6 @@
 import { Afar, type Beyond } from './afar';
 import { Domes } from './domes';
-import { about, type Area } from './area';
+import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, type Many, type Run } from './batch';
 import { pow } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
@@ -12,7 +12,8 @@ import { lookAt, mul, perspective, type Mat4, type Vec3 } from './math';
 import type { Mesh } from './mesher';
 import { COAT_ROWS } from './coats';
 import { Dusky } from './dusky';
-import { COAT_FS, coatVS, GROUND_FS, groundVS, LIGHT_FS, PAINT_FS, SQUARE } from './painter';
+import { COAT_FS, coatVS, groundFS, groundVS, LIGHT_FS, PAINT_FS, SQUARE } from './painter';
+import { Plain } from './plain';
 import { POOL_FS, POOL_VS, Pools } from './pools';
 import * as S from './shaders';
 import { PASS, Store, type Handle } from './store';
@@ -68,6 +69,12 @@ const FROM = [70, 140, 220, 330, 480, 700, 1000] as const;
  * the picture is about: what is further off is too small for one to miss them. */
 const MOVING = { ahead: 190, about: 300 } as const;
 
+/** In a big world what is further off than this from the eye is seen from afar whatever is known of
+ * it; the ground goes over into the picture of it from so much of the way out on, and to where. */
+const OVER = { from: 0.72, to: 0.93 } as const;
+/** A block takes in no less than this many points of the screen, or bigger ones are drawn. */
+const LEAST = 1.1;
+
 /** What draws things of blocks: lit there and then, or painted before. */
 type Blocks = 'block' | 'thing' | 'sun' | 'pane';
 
@@ -122,6 +129,8 @@ export class Renderer {
   private readonly programs: Record<
     | Blocks
     | 'ground'
+    | 'lawn'
+    | 'far'
     | 'water'
     | 'mark'
     | 'pool'
@@ -141,10 +150,15 @@ export class Renderer {
    * nothing else is drawn with them. */
   private readonly holed: Record<Blocks, Program>;
   private readonly afar: Afar;
+  /** The ground of a big world as it is from afar. */
+  readonly plain: Plain;
   /** The domes over the homes of an arena, for this frame. */
   readonly domes: Domes;
-  /** Where the eye was when what is kept was last seen to. */
+  /** Where the eye was when what is kept was last seen to, the place the picture was about, and how
+   * many points of the screen a block a thousand off is broad. */
   private from: Vec3 = [0, 0, 0];
+  private at: Vec3 = [0, 0, 0];
+  private broad = 1;
   private shadow: Target | null = null;
   private shape = '';
   private readonly shadowSize: number;
@@ -179,7 +193,9 @@ export class Renderer {
     });
     this.programs = {
       ...blocks(false),
-      ground: make('ground', groundVS(many), GROUND_FS),
+      ground: make('ground', groundVS(many), groundFS()),
+      lawn: make('lawn', groundVS(many, true), groundFS(true)),
+      far: make('far', S.farVS(many), S.FAR_FS),
       water: make('water', waterVS(many), WATER_FS),
       mark: make('mark', S.MARK_VS, S.MARK_FS),
       pool: make('pool', POOL_VS, POOL_FS),
@@ -197,6 +213,7 @@ export class Renderer {
     this.holed = blocks(true);
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
+    this.plain = new Plain(gl, UNIT);
     this.store = new Store(gl);
     this.all = new Batch(gl, this.store, takes, 0);
     this.kept = new Kept(gl, this.store, takes, this.programs);
@@ -269,6 +286,7 @@ export class Renderer {
     return (
       this.afar.done &&
       this.domes.done &&
+      this.plain.done &&
       [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
     );
   }
@@ -306,10 +324,29 @@ export class Renderer {
     );
   }
 
+  /** Whether all is known about a stretch that has something so high on it: else it is to be drawn
+   * as from afar. */
+  knows(area: Area, high: number): boolean {
+    return this.kept.knows(area, high);
+  }
+
+  /** How big the blocks have to be of what is so far off, seen from the eye. */
+  size(x: number, y: number): number {
+    const far = Math.hypot(x - this.from[0], y - this.from[1]);
+    return (LEAST * far) / (this.broad * 1000);
+  }
+
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
    * `ly` for each block it is high, its foot staying where it is. */
   draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
     const { all } = this;
+    if (this.kept.reach < Infinity) {
+      const [x, y, z, r] = [m[12]!, m[13]!, m[14]!, h.reach];
+      if (!this.kept.knows(about(x, y, Math.min(r, 32)), Math.max(z, 0) + 32)) {
+        this.far(h, m, lx, ly);
+        return;
+      }
+    }
     all.may = PASS.picture | PASS.glass | PASS.sun | this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
@@ -327,6 +364,13 @@ export class Renderer {
     if (coat) all.own.set(PLAIN);
   }
 
+  /** The same for what is so far off that nothing is kept about it: lit by the sun and the sky, in
+   * no shade at all, and with the air there is in between. */
+  far(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+    this.all.may = PASS.far;
+    this.all.draw(h, m, lx, ly);
+  }
+
   private holes(): number {
     if (!this.cut) return 0;
     this.cuts = true;
@@ -335,8 +379,15 @@ export class Renderer {
 
   /** Draw a square of the ground, as it was painted if it was. */
   ground(h: Handle, m: Mat4, a: number, b: number): void {
-    const { all } = this;
+    const { all, still } = this;
     const layer = this.kept.layer(a, b);
+    if (still.sees !== undefined) {
+      // where it is not painted yet it is seen as from afar
+      if (layer < 0) return;
+      const far = Math.hypot((a + 0.5) * SQUARE - this.at[0], (b + 0.5) * SQUARE - this.at[1]);
+      if (far > this.kept.reach * OVER.to + SQUARE * 0.75) return;
+      this.plain.leave(a, b);
+    }
     all.may = (layer < 0 ? PASS.bare : PASS.back) | PASS.water;
     all.own.set([m[12]!, m[13]!, 0, layer]);
     all.draw(h, m);
@@ -387,14 +438,16 @@ export class Renderer {
   /** The stretch of the ground a camera shows, its corners taken in: down at the lower edge of the
    * picture that of a rise begins before level ground does. */
   shows(cam: Camera): Area {
-    return this.still.whole ?? round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
+    const { whole, sees } = this.still;
+    if (whole && sees !== undefined) return clip(about(cam.at[0], cam.at[1], sees), whole);
+    return whole ?? round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
   }
 
   /** The stretch of level ground the shadows of all a camera shows fall on, that and whatever
    * stands there. */
   private cast(cam: Camera): Area {
     const [ux, uy, uz] = this.sun;
-    const { whole } = this.still;
+    const whole = this.still.whole && this.shows(cam);
     return round(
       [-BELOW, this.still.high].flatMap((z) =>
         (whole
@@ -435,9 +488,11 @@ export class Renderer {
       (2 * Math.tan(cam.lens / 2) * Math.hypot(...eye.map((v, i) => v - cam.at[i]!)));
     bind(this.gl, UNIT.u_mats, this.matTex);
     this.from = eye;
+    this.at = cam.at;
+    this.broad = this.canvas.height / (2 * Math.tan(cam.lens / 2) * 1000);
     this.kept.step(
       this.still,
-      { view: this.shows(cam), within, cast: this.cast(cam), fine, eye },
+      { view: this.shows(cam), within, cast: this.cast(cam), fine, eye, at: cam.at },
       this.day,
       this.sun,
       this.thorough,
@@ -498,11 +553,15 @@ export class Renderer {
     const bare = all.pick(PASS.bare, { at: eye }, { plain: true });
     const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
     const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
+    const afar = [0, 1500, 3000].map((from, i, l) =>
+      all.pick(PASS.far, { at: eye }, { from: i ? from : -Infinity, to: l[i + 1] ?? Infinity }),
+    );
     const glass = pick(PASS.glass);
     const water = all.pick(PASS.water, { at: eye });
     all.send(UNIT.u_things);
     this.cubes.send();
-    const [first, last] = whole ? [20, 1000] : [cam.away * 0.7, cam.away * 1.5];
+    const some = this.kept.reach < Infinity;
+    const [first, last] = whole ? [20, some ? 2400 : 1000] : [cam.away * 0.7, cam.away * 1.5];
     this.softs.sort(eye[0], eye[1], eye[2], first, last);
     this.softs.send();
     this.halos.send();
@@ -562,7 +621,10 @@ export class Renderer {
     gl.clearColor(0.62, 0.78, 0.95, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     kept.offer();
+    this.plain.send(UNIT.u_plain);
     bind(gl, UNIT.u_shadow, shadow.tex);
+    const { at: about, afar: beyond, plain } = this;
+    const { reach } = kept;
     const lit = (p: Program): void => {
       gl.uniform3fv(p.u('u_light'), this.day);
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
@@ -574,15 +636,26 @@ export class Renderer {
       gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
       gl.uniform4f(p.u('u_shadowAt'), ox, oy, 1 / lx, 1 / ly);
       gl.uniform3fv(p.u('u_dusk'), this.dusk);
+      gl.uniform3f(p.u('u_known'), about[0], about[1], some ? reach - SQUARE * 1.5 : 1e9);
+      gl.uniform2f(p.u('u_haze'), beyond.haze.from, 1 / beyond.haze.over);
+      if (!some) return;
+      gl.uniform4f(p.u('u_fade'), about[0], about[1], reach * OVER.from, reach * OVER.to);
+      gl.uniform4fv(p.u('u_whole'), plain.at);
     };
     blocks('block', [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
     if (tops.length) {
-      p = programs.ground.use();
+      p = (some ? programs.lawn : programs.ground).use();
       lit(p);
       gl.uniform1f(p.u('u_level'), this.still.level);
       all.run(p, tops, UNIT.u_quads, UNIT.u_faces);
+    }
+    if (some) {
+      p = programs.far.use();
+      lit(p);
+      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+      plain.draw(lit);
     }
     gl.disable(gl.CULL_FACE);
     if (this.marks.n) {

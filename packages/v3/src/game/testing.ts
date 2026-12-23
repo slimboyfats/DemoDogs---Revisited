@@ -25,7 +25,14 @@ export class Blank {
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
   readonly domes = { add: nothing };
   readonly pools = { shade: nothing, light: nothing };
-  readonly kept = { spoil: nothing, came: nothing, coats: { drop: nothing } };
+  readonly kept = {
+    spoil: nothing,
+    came: nothing,
+    coats: { drop: nothing },
+    slope: [0.4, 0.4],
+    falls: (area: Area): Area => area,
+  };
+  readonly plain = { lay: nothing, put: nothing, shade: nothing, burn: nothing };
 
   upload(mesh: Mesh): Handle {
     this.held++;
@@ -44,6 +51,18 @@ export class Blank {
 
   stand(): void {
     this.drawn++;
+  }
+
+  far(): void {
+    this.drawn++;
+  }
+
+  knows(): boolean {
+    return true;
+  }
+
+  size(): number {
+    return 1;
   }
 
   place(): void {

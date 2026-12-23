@@ -52,6 +52,7 @@ import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './natur
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
+import { CROWDED, HUGE, STADIUM } from './stadium';
 import { banner, cage } from './taken';
 import {
   arrows,
@@ -175,6 +176,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'camp-cage': cage,
   'camp-banner': banner,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
+  ...STADIUM,
   mine,
   'mine-lamp': () => block(M.tail),
   round: tracer,
@@ -193,6 +195,9 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-target': target,
 };
 
-const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN, ...BUILT, ...CAMPED };
+/** Those that are more from afar than from near: who sits there is drawn one by one only near by. */
+export const FULL = CROWDED;
+
+const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN, ...BUILT, ...CAMPED, ...HUGE };
 /** How big the blocks of a thing are beside the usual ones, by its name. */
 export const sizeOf = (name: string): number => BIG[name.replace(/\d+$/, '')] ?? 1;

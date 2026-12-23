@@ -1,6 +1,7 @@
-import { about, grown, type Area } from './area';
+import { about, clip, grown, type Area } from './area';
 import { Batch, SIDES, type Brush, type Many, type Run } from './batch';
 import { bind, bindArray, colorTarget, drop, type Program, type Target, texture } from './gl';
+import { sq } from './exact';
 import type { Vec3 } from './math';
 import { Coats } from './coats';
 import { FINE, PAD, RIMS, SQUARE } from './painter';
@@ -27,6 +28,9 @@ export interface Still {
   /** All there is of a small world that is looked at from every side: the whole of it is kept, and
    * nothing is made anew as the eye turns round. */
   readonly whole?: Area;
+  /** Where that is too much: how far off the place the picture is about anything is kept. What is
+   * further off is seen from afar (engine/plain.ts, `Renderer.far`). */
+  readonly sees?: number;
 }
 
 /** Which unit each texture is on, the same in every program. */
@@ -45,6 +49,7 @@ export const UNIT = {
   u_tops: 11,
   u_coats: 12,
   u_near: 13,
+  u_plain: 14,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
@@ -54,8 +59,11 @@ export type Tools = Readonly<
   Record<'sun' | 'above' | 'floor' | 'round' | 'light' | 'paint' | 'coat', Program>
 >;
 
-/** What it does for a frame, over and above what that frame cannot do without. */
-const SPARE = { sun: 5, round: 4, paint: 2, near: 3 } as const;
+/** What it does for a frame, over and above what that frame cannot do without. `some`: squares of a
+ * world that comes into sight as one goes. */
+const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4 } as const;
+/** There what lies nearer than this is painted at once. */
+const AT_ONCE = 230;
 /** Points to a square of the sun's map at the most, and how broad the whole of it may be. */
 const SHARP = 192;
 const BROAD = 4096;
@@ -244,8 +252,9 @@ export interface Look {
   readonly cast: Area;
   /** How many points of the screen a block is broad. */
   readonly fine: number;
-  /** Where the eye is. */
+  /** Where the eye is, and the place on the ground the picture is about. */
   readonly eye: Vec3;
+  readonly at: Vec3;
 }
 
 export class Kept {
@@ -258,6 +267,8 @@ export class Kept {
 
   /** What stands still, painted. */
   readonly coats: Coats;
+  /** How far off the place the picture is about anything is kept. */
+  reach = Infinity;
 
   private readonly batch: Batch;
   private frame = 0;
@@ -354,7 +365,7 @@ export class Kept {
   }
 
   /** Where the shadows of what stands on a stretch fall, that and all it stands on. */
-  private falls({ x0, y0, x1, y1 }: Area, high: number): Area {
+  falls({ x0, y0, x1, y1 }: Area, high: number): Area {
     const [x, y] = [-this.slope[0]! * high, -this.slope[1]! * high];
     return {
       x0: x0 + Math.min(0, x),
@@ -378,11 +389,15 @@ export class Kept {
     this.frame++;
     const { view, cast } = look;
     const whole = still.whole !== undefined;
+    // of a big world only what lies about a place: that comes square by square, with all it takes
+    const some = still.sees !== undefined;
     this.coats.round = whole;
-    this.fit(look, whole);
+    this.fit(look, still);
     const { maps, frame } = this;
     const { sun: suns, over: overs, round: rounds } = maps!;
-    const paint = this.choose(this.sheet!, still, look, view, all ? Infinity : SPARE.paint, !all);
+    const paint = some
+      ? this.nearest(this.sheet!, still, look, all)
+      : this.choose(this.sheet!, still, look, view, all ? Infinity : SPARE.paint, !all);
     const close = this.near ? this.closest(this.near, still, look, all) : [];
     const lists = { sun: [] as Spot[], over: [] as Spot[], round: [] as Spot[] };
 
@@ -395,7 +410,7 @@ export class Kept {
     const { x0, y0, x1, y1 } = view;
     for (const { a, b } of paint) {
       const own = { x0: a * SQUARE, y0: b * SQUARE, x1: (a + 1) * SQUARE, y1: (b + 1) * SQUARE };
-      each(grown(this.falls(own, SWELL), 8), (i, j) => {
+      each(grown(this.falls(own, some ? still.high : SWELL), 8), (i, j) => {
         have(suns, lists.sun, i, j, true, 0);
       });
       have(rounds, lists.round, a, b, true, 0);
@@ -404,10 +419,10 @@ export class Kept {
           if (!rounds.has(i, j)) have(rounds, lists.round, i, j, true, 0);
     }
     each(cast, (a, b) => {
-      have(suns, lists.sun, a, b, false, SPARE.sun);
+      if (!some || suns.has(a, b)) have(suns, lists.sun, a, b, false, SPARE.sun);
     });
     each(grown(view, 4), (a, b) => {
-      have(rounds, lists.round, a, b, false, SPARE.round);
+      if (!some || rounds.has(a, b)) have(rounds, lists.round, a, b, false, SPARE.round);
     });
     // what comes into the picture next, a square all round, so that it need not come all at once
     const ahead = (r: Rounds, l: Spot[], area: Area, most: number): void => {
@@ -422,9 +437,10 @@ export class Kept {
       for (let j = b - 1; j <= b + 1; j++)
         for (let i = a - 1; i <= a + 1; i++) have(overs, lists.over, i, j, true, 0);
     // what looks to the side sees the ground some way off
-    each({ x0: x0 - 20, y0: y0 - 20, x1: x1 + 20, y1: y1 + 20 }, (a, b) => {
-      if (!overs.has(a, b)) have(overs, lists.over, a, b, true, 0);
-    });
+    if (!some)
+      each({ x0: x0 - 20, y0: y0 - 20, x1: x1 + 20, y1: y1 + 20 }, (a, b) => {
+        if (!overs.has(a, b)) have(overs, lists.over, a, b, true, 0);
+      });
 
     this.drawn.sun = lists.sun.length;
     this.drawn.over = lists.over.length;
@@ -482,16 +498,33 @@ export class Kept {
     return this.stillAt;
   }
 
+  /** Whether all is known about what stands on a stretch and is so high: where its shadow falls and
+   * what stands about it. Only in a big world there are places of which it is not. */
+  knows(area: Area, high: number): boolean {
+    if (this.reach === Infinity) return true;
+    const { sun, round } = this.maps!;
+    const all = (r: Rounds, { x0, y0, x1, y1 }: Area): boolean => {
+      for (let b = square(y0); b <= square(y1); b++)
+        for (let a = square(x0); a <= square(x1); a++) if (!r.has(a, b)) return false;
+      return true;
+    };
+    return all(round, area) && all(sun, this.falls(area, high));
+  }
+
   // ---- how big all this is
 
-  private fit({ view, cast, fine }: Look, whole: boolean): void {
-    // of a whole world as many as it has, with those about them that they are worked out from
-    const many = (a0: number, a1: number, b0: number, b1: number): number =>
-      whole
-        ? Math.max(square(a1) - square(a0) + 5, square(b1) - square(b0) + 3)
-        : Math.ceil((b1 - b0) / SQUARE) + 4;
-    const cols = many(view.x0, view.x1, cast.x0, cast.x1);
-    const rows = many(view.y0, view.y1, cast.y0, cast.y1);
+  private fit({ view, cast, fine }: Look, { whole: all, sees, high }: Still): void {
+    const whole = all !== undefined;
+    // of a whole world as many as it has, with those about them that they are worked out from; of a
+    // big one always as many, as far as one sees and the shadows of what stands there fall
+    const many = (a0: number, a1: number, b0: number, b1: number, i: 0 | 1): number =>
+      sees !== undefined
+        ? Math.ceil((sees * 2) / SQUARE) + Math.ceil(Math.abs(this.slope[i]! * high) / SQUARE) + 4
+        : whole
+          ? Math.max(square(a1) - square(a0) + 5, square(b1) - square(b0) + 3)
+          : Math.ceil((b1 - b0) / SQUARE) + 4;
+    const cols = many(view.x0, view.x1, cast.x0, cast.x1, 0);
+    const rows = many(view.y0, view.y1, cast.y0, cast.y1, 1);
     const { maps, gl } = this;
     if (
       !maps ||
@@ -504,7 +537,10 @@ export class Kept {
     const k = whole ? 2 : fine > 2.15 ? 4 : fine > 1.5 ? 3 : 2;
     const rim = whole ? 0 : 2.5;
     const most =
-      Math.ceil((view.x1 - view.x0) / SQUARE + rim) * Math.ceil((view.y1 - view.y0) / SQUARE + rim);
+      sees !== undefined
+        ? Math.ceil(Math.PI * sq(sees / SQUARE + 1))
+        : Math.ceil((view.x1 - view.x0) / SQUARE + rim) *
+          Math.ceil((view.y1 - view.y0) / SQUARE + rim);
     const top = whole ? (gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number) : 256;
     const halves = whole ? 5 : 1;
     const s = this.sheet;
@@ -513,6 +549,11 @@ export class Kept {
     this.near?.drop();
     this.sheet = new Sheet(gl, UNIT.u_paint, k, Math.min(top, Math.ceil(most / 8) * 8), halves);
     this.near = whole ? new Sheet(gl, UNIT.u_near, 4, CLOSEST, halves) : null;
+    // as far as there is room for on this chip
+    this.reach =
+      sees === undefined
+        ? Infinity
+        : Math.min(sees, (Math.sqrt(this.sheet.layers / Math.PI) - 1) * SQUARE);
   }
 
   private lay(cols: number, rows: number): void {
@@ -753,6 +794,27 @@ export class Kept {
         if (now.length < most && still.soil(a, b) && !painted.has(keyOf(a, b))) now.push({ a, b });
       });
     return now.filter(({ a, b }) => sheet.room(a, b, frame));
+  }
+
+  /** The squares of a big world to paint now: those near the place the picture is about at once, of
+   * the others some, those in the picture first and the nearest of them before all. */
+  private nearest(sheet: Sheet, still: Still, { within, at: [x, y] }: Look, all: boolean): Spot[] {
+    const { frame, reach } = this;
+    const l: (Spot & { far: number; now: boolean })[] = [];
+    each(clip(about(x, y, reach), still.whole!), (a, b) => {
+      const far = Math.hypot((a + 0.5) * SQUARE - x, (b + 0.5) * SQUARE - y);
+      if (far > reach || !still.soil(a, b)) return;
+      const p = sheet.painted.get(keyOf(a, b));
+      if (p) {
+        p.used = frame;
+        if (!p.old || (!all && frame - p.since < REST)) return;
+      }
+      const now = all || (!p && far < AT_ONCE);
+      l.push({ a, b, far: within(a, b) ? far : far + reach, now });
+    });
+    l.sort((p, q) => p.far - q.far);
+    let n = 0;
+    return l.filter(({ a, b, now }) => (now || n++ < SPARE.some) && sheet.room(a, b, frame));
   }
 
   /** The squares near the eye to paint finely now, those nearest to it first: they look well enough

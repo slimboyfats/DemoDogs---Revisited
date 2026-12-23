@@ -63,6 +63,8 @@ export interface Laid {
   readonly cats: readonly Posted[];
   /** Birds, and where each flock of them is at home. */
   readonly flocks: readonly Roost[];
+  /** What is only there to be looked at from afar: nobody gets to it, and no shot either. */
+  readonly scenery?: readonly Spot[];
 }
 
 /** What the ground is like where something is to stand. */
@@ -88,7 +90,8 @@ export class Yard {
     poles: Pole[];
     cats: Posted[];
     flocks: Roost[];
-  } = { spots: [], crowd: [], poles: [], cats: [], flocks: [] };
+    scenery: Spot[];
+  } = { spots: [], crowd: [], poles: [], cats: [], flocks: [], scenery: [] };
   /** What stands beside the road and is not to be hidden or stood on. */
   private readonly loose = new Map<number, Spot[]>();
 
@@ -298,35 +301,11 @@ export class Yard {
 
   /** Grandstands with their crowd and flags, and more of them on the grass at the bends. */
   protected stands(seats: readonly Seats[], face: (k: number) => number): void {
-    const { course, land, laid } = this;
-    const add = (n: number, x: number, y: number, z: number, a: number, own: number): void => {
-      laid.crowd.push({ look: Math.floor(n * LOOKS), x, y, z, a, own });
-    };
+    const { course, land } = this;
     for (const [k, { s, side }] of seats.entries()) {
       const a = course.stand(s, side * (HALF + 74)).a + (side > 0 ? 0 : Math.PI);
       const mid = course.stand(s + STAND.long / 2, side * (HALF + 74 + STAND.deep / 2));
-      const { z } = this.put('stand', mid.x, mid.y, a);
-      const [c, n] = [Math.cos(a), Math.sin(a)];
-      /** A place on the stand, from its front left corner. */
-      const on = (u: number, v: number): [number, number] => {
-        const [p, q] = [u - STAND.long / 2, v - STAND.deep / 2];
-        return [mid.x + p * c - q * n, mid.y + p * n + q * c];
-      };
-      for (let row = 0; row < STAND.rows; row++)
-        for (let i = 0; i < 20; i++) {
-          const who = dice(i + k * 40, row, 11);
-          const at = 9 + i * 10 + (dice(i, row, k) - 0.5) * 3;
-          if (who > 0.86 || (at > 58 && at < 74) || (at > 134 && at < 150)) continue;
-          const up = seat(row);
-          const [x, y] = on(at, up.y - 3);
-          add(dice(i, row, 20 + k), x, y, z + up.z, a - Math.PI / 2, dice(i, row, 30 + k));
-        }
-      for (const u of [6, 72, 134, 200]) {
-        const [x, y] = on(u, STAND.deep - 2);
-        const seed = k + u;
-        const look = Math.floor(dice(seed, 9) * FLAGS);
-        laid.poles.push({ look, x, y, z: z + 46, own: dice(seed, 4) });
-      }
+      this.terrace(k, mid.x, mid.y, a);
     }
     // more of them on the grass behind the walls of the bends
     for (const [k, b] of course.bends.entries()) {
@@ -336,8 +315,41 @@ export class Yard {
         const s = b.from - 90 + i * 9.5 + (k ? 160 : 0);
         const p = course.stand(s, -b.way * (HALF + 76 + dice(i, 5, k) * 18));
         const face = p.a + (b.way * Math.PI) / 2;
-        add(((i + k) % 10) / 10, p.x, p.y, land.height(p.x, p.y), face, dice(i, 41, k));
+        this.watcher(((i + k) % 10) / 10, p.x, p.y, land.height(p.x, p.y), face, dice(i, 41, k));
       }
+    }
+  }
+
+  private watcher(n: number, x: number, y: number, z: number, a: number, own: number): void {
+    this.laid.crowd.push({ look: Math.floor(n * LOOKS), x, y, z, a, own });
+  }
+
+  /** The `k`th grandstand, its middle at a place, with its crowd and flags. `r`: it is one of those
+   * that are broader at the back, its front so far from the middle they stand round. */
+  protected terrace(k: number, mx: number, my: number, a: number, r = 0): void {
+    const { z } = this.put(r ? 'corner-stand' : 'stand', mx, my, a);
+    const [c, n] = [Math.cos(a), Math.sin(a)];
+    /** A place on the stand, from its front left corner. */
+    const on = (u: number, v: number): [number, number] => {
+      const p = (u - STAND.long / 2) * (r ? 1 + v / r : 1);
+      const q = v - STAND.deep / 2;
+      return [mx + p * c - q * n, my + p * n + q * c];
+    };
+    for (let row = 0; row < STAND.rows; row++)
+      for (let i = 0; i < 20; i++) {
+        const who = dice(i + k * 40, row, 11);
+        const at = 9 + i * 10 + (dice(i, row, k) - 0.5) * 3;
+        if (who > 0.86 || (at > 58 && at < 74) || (at > 134 && at < 150)) continue;
+        const up = seat(row);
+        const [x, y] = on(at, up.y - 3);
+        const own = dice(i, row, 30 + k);
+        this.watcher(dice(i, row, 20 + k), x, y, z + up.z, a - Math.PI / 2, own);
+      }
+    for (const u of [6, 72, 134, 200]) {
+      const [x, y] = on(u, STAND.deep - 2);
+      const seed = k + u;
+      const look = Math.floor(dice(seed, 9) * FLAGS);
+      this.laid.poles.push({ look, x, y, z: z + 46, own: dice(seed, 4) });
     }
   }
 

@@ -134,7 +134,8 @@ async function play(): Promise<void> {
   const lay = async (name: WorldName, told: Told): Promise<Scene> => {
     const all = needs(name);
     let made = 0;
-    const done = fill(pool, all, () => told((++made / all.length) * 0.8));
+    const far = worldOf(name).arena?.sees !== undefined;
+    const done = fill(pool, all, () => told((++made / all.length) * 0.8), far);
     await shown();
     const world = new Scene(r, pool, name);
     await done;
@@ -203,10 +204,11 @@ async function play(): Promise<void> {
   /** Until the ground about the grid is built. */
   const ground = async (told: Told): Promise<void> => {
     for (;;) {
-      game.prepare(view());
-      const ready = game.world.land.ready(r.shows(view()));
+      const cam = view();
+      game.prepare(cam);
+      const ready = game.world.land.ready(r.shows(cam), cam.at[0], cam.at[1]);
       told(0.8 + ready * 0.2);
-      if (ready === 1 && r.built) break;
+      if (ready === 1 && r.built && game.world.seen) break;
       await shown();
     }
     // the first picture takes longer than any other: nobody has to look at an empty one meanwhile

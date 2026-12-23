@@ -5,6 +5,17 @@ import type { Volume } from './volume';
 
 /** How many blocks to one of what is only looked at from far above. */
 export const COARSE = 4;
+/** How big the blocks are, in usual ones, of what is looked at from further and further away. */
+export const FAR = [2, 4, 8] as const;
+
+/** A thing as it is seen from afar in a big world: the pictures of it with its blocks bigger and
+ * bigger, `size` how big those of each are, `n` how many of its own go to one along each side; and
+ * what throws its shadow on the ground there. */
+export interface Distant {
+  readonly looks: readonly { readonly size: number; readonly n: number; readonly mesh: Mesh }[];
+  /** Where each of those blocks is that show: three numbers one after another. */
+  readonly casts: { readonly n: number; readonly cells: Uint8Array };
+}
 
 /** A thing made ready to be stood in the world: its blocks and the pictures of them. */
 export interface Shaped {
@@ -18,6 +29,8 @@ export interface Shaped {
   readonly bears: number;
   /** Whether there is glass in it that a blast breaks. */
   readonly windows: boolean;
+  /** What it is from afar, where one sees so far. */
+  readonly distant: Distant | null;
 }
 
 /** What is known of how a thing stands: `bears` as it is, or `frail` to have it worked out. */
@@ -27,8 +40,14 @@ export interface Strength {
   readonly frail?: number;
 }
 
-/** `scale`: how big its blocks are beside the usual ones. */
-export function shaped(vol: Volume, scale = 1, { bears = 0, frail }: Strength = {}): Shaped {
+/** `scale`: how big its blocks are beside the usual ones. `afar`: what it is to be from afar, if one
+ * ever sees it from there. */
+export function shaped(
+  vol: Volume,
+  scale = 1,
+  { bears = 0, frail }: Strength = {},
+  afar: Volume | null = null,
+): Shaped {
   // from far above a big thing in coarse does as well
   const big = scale === 1 && Math.min(vol.sx, vol.sy) > 16;
   return {
@@ -38,5 +57,29 @@ export function shaped(vol: Volume, scale = 1, { bears = 0, frail }: Strength = 
     count: vol.count(),
     bears: frail ? carries(vol, frail) : bears,
     windows: vol.cells.some(shatters),
+    distant: afar && distant(afar, scale),
   };
+}
+
+/** The pictures of a thing with its blocks bigger and bigger. */
+export function distant(vol: Volume, scale: number): Distant {
+  const looks: { size: number; n: number; mesh: Mesh }[] = [];
+  let casts: Distant['casts'] | null = null;
+  let v = vol;
+  for (let n = 2; n * scale <= FAR.at(-1)!; n *= 2) {
+    v = v.halved();
+    looks.push({ size: n * scale, n, mesh: meshVolume(v) });
+    if (!casts || n * scale <= COARSE) casts = { n, cells: skin(v) };
+  }
+  return { looks, casts: casts ?? { n: 1, cells: skin(v) } };
+}
+
+/** Where the blocks are that show. */
+function skin(v: Volume): Uint8Array {
+  const out: number[] = [];
+  for (let z = 0; z < v.sz; z++)
+    for (let y = 0; y < v.sy; y++)
+      for (let x = 0; x < v.sx; x++)
+        if (v.cells[v.index(x, y, z)] && v.bare(x, y, z)) out.push(x, y, z);
+  return Uint8Array.from(out);
 }

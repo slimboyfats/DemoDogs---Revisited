@@ -1,5 +1,5 @@
 import { sq } from './exact';
-import { clear } from './materials';
+import { clear, M } from './materials';
 
 /**
  * Where the middle of each cell is. The numbers are kept as things of their own, not as a row of
@@ -143,6 +143,39 @@ export class Volume {
       const m = this.get(a + mid, b + mid, c + mid) || this.get(a, b, c);
       return clear(m) ? 0 : m;
     });
+  }
+
+  /** The same thing half as fine, eight blocks to one: each lump that has two of them in it is one,
+   * of what most of it is made that shows from outside; so what is thin gets thicker, but nothing
+   * has holes. What one sees through is the sky that is in it. */
+  halved(): Volume {
+    const { sx, sy, cells } = this;
+    const [w, d, h] = [Math.ceil(sx / 2), Math.ceil(sy / 2), Math.ceil(this.sz / 2)];
+    const v = new Volume(w, d, h);
+    const row = sx * sy;
+    const seen = new Uint8Array(8);
+    for (let z = 0, o = 0; z < h; z++)
+      for (let y = 0; y < d; y++)
+        for (let x = 0; x < w; x++, o++) {
+          let n = 0;
+          // from the top down, as that is what is mostly seen of it
+          for (let k = 7; k >= 0; k--) {
+            const [a, b, c] = [x * 2 + (k & 1), y * 2 + ((k >> 1) & 1), z * 2 + (k >> 2)];
+            if (a >= sx || b >= sy || c >= this.sz) continue;
+            const m = cells[a + b * sx + c * row]!;
+            if (m) seen[n++] = m;
+          }
+          if (n < 2) continue;
+          let best = seen[0]!;
+          let most = 0;
+          for (let i = 0; i < n; i++) {
+            let same = 0;
+            for (let j = i; j < n; j++) if (seen[j] === seen[i]) same++;
+            if (same > most) [best, most] = [seen[i]!, same];
+          }
+          v.cells[o] = clear(best) ? M.sky : best;
+        }
+    return v;
   }
 
   /** Put another volume into this one with its corner at a place; its empty cells change nothing. */

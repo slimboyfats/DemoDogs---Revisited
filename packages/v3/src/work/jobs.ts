@@ -1,10 +1,11 @@
 import { settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
 import type { Mesh } from '../engine/mesher';
-import { shaped, type Shaped } from '../engine/shaped';
+import { rowsOf, type Rows } from '../engine/plain';
+import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
 import { GARAGE, type Kin } from '../game/garage';
 import type { Vehicle } from '../models/kit';
-import { sizeOf, THINGS } from '../models/things';
+import { FULL, sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
 import type { Waters } from '../world/water';
@@ -16,7 +17,12 @@ import { worldOf, type WorldName } from '../world/worlds';
  * that go to pieces. Each job says all there is to know, so any builder can do it.
  */
 export type Job =
-  | { kind: 'thing'; name: string }
+  /** `afar`: with what it looks like from there. */
+  | { kind: 'thing'; name: string; afar?: boolean }
+  /** What a thing that lost blocks looks like from afar. */
+  | { kind: 'distant'; cells: Uint8Array; size: Size; scale: number }
+  /** The ground of a big world as it looks from afar, a stretch of its rows. */
+  | { kind: 'plain'; world: WorldName; from: number; rows: number }
   | { kind: 'vehicle'; make: Kin }
   | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
   | {
@@ -35,6 +41,8 @@ export type Size = readonly [number, number, number];
 
 export interface Done {
   thing: Shaped;
+  distant: Distant;
+  plain: Rows;
   vehicle: Assembled;
   square: SquareMade;
   settle: Broken;
@@ -68,8 +76,17 @@ let ground: {
 export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
     switch (job.kind) {
-      case 'thing':
-        return shaped(THINGS[job.name]!(), sizeOf(job.name), kindOf(job.name));
+      case 'thing': {
+        const vol = THINGS[job.name]!();
+        const afar = job.afar ? (FULL[job.name]?.() ?? vol) : null;
+        return shaped(vol, sizeOf(job.name), kindOf(job.name), afar);
+      }
+      case 'distant':
+        return distant(volumeOf(job.cells, job.size), job.scale);
+      case 'plain': {
+        const { floor, arena } = worldOf(job.world);
+        return rowsOf(floor!, arena!.whole, job.from, job.rows);
+      }
       case 'vehicle':
         return assemble(GARAGE[job.make].model());
       case 'square':
@@ -111,12 +128,19 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
     give(m.faces);
     mesh(m.glass);
   };
+  const far = (d: Distant): void => {
+    for (const l of d.looks) mesh(l.mesh);
+    give(d.casts.cells);
+  };
   const shape = (s: Shaped): void => {
     give(s.vol.cells);
     mesh(s.mesh);
     mesh(s.rough);
+    if (s.distant) far(s.distant);
   };
   if ('vol' in done) shape(done);
+  else if ('looks' in done) far(done);
+  else if ('colours' in done) give(done.colours);
   else if ('vehicle' in done) done.shaped.forEach(shape);
   else if ('soil' in done) {
     mesh(done.mesh);

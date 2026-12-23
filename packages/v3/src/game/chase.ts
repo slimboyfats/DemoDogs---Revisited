@@ -9,10 +9,10 @@ import { FULL } from './load';
  * that swings about makes one sick.
  */
 const TILT = (19 * Math.PI) / 180;
-const LENS = (46 * Math.PI) / 180;
+const LENS = (58 * Math.PI) / 180;
 /** How far off the eye is, and how high over the vehicle's middle and how far before it the place is
  * that it looks at. */
-const AWAY = 235;
+const AWAY = 176;
 const OVER = 26;
 const BEFORE = 34;
 /** How much further back it is when they go as fast as `fast`, and in a boost; how much more the
@@ -28,7 +28,7 @@ const GOES = 60;
 const LOADED = { off: 0.55, tilt: 0.1, in: 1.3 } as const;
 /** What is nearer than this is not in the picture, and how far one sees. */
 const NEAR = 10;
-const FAR = 3400;
+const FAR = 16000;
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 

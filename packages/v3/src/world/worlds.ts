@@ -1,8 +1,17 @@
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
-import { ARENA, ARENA_DAY, arenaCourse, arenaGround, layArena, type Arena } from './arena';
+import {
+  ARENA,
+  ARENA_DAY,
+  arenaCourse,
+  arenaFloor,
+  arenaGround,
+  layArena,
+  type Arena,
+} from './arena';
 import { CATNAPPED, catnapGround, layCatnap } from './catnap';
 import { convoyGround, layConvoy, MILK_RUN } from './convoy';
+import type { Floor } from '../engine/plain';
 import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
 import { FOREST_WATERS, forestCourse, forestGround, layForest } from './forest';
@@ -26,6 +35,8 @@ export interface World {
   readonly course: () => Course;
   /** What the ground is made of at every place. */
   readonly ground: (course: Course) => Ground;
+  /** The same from afar, where one sees so far: what is on top at a place. */
+  readonly floor?: Floor;
   /** What stands where, and by what their names begin, all but what every track has. */
   readonly lay: (course: Course, land: Lie) => Laid;
   readonly things: readonly string[];
@@ -189,9 +200,16 @@ const ARENAS = {
     says: 'Blow it all up, and carry the blocks home.',
     course: arenaCourse,
     ground: arenaGround,
+    floor: arenaFloor,
     lay: layArena,
-    things: [...STREETS, 'pine', 'tnt'],
-    hard: [...PAVED, M.grass, M.grassLight, M.coral, M.sky, M.orange, M.line],
+    things: [
+      ...[...STREETS, 'pine', 'tnt', 'fence', 'crane', 'logs'],
+      ...['fuel', 'derrick', 'water-tower', 'arch0'],
+    ],
+    hard: [
+      ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
+      ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
+    ],
     day: ARENA_DAY,
     high: 146,
     tyres: TOWN_TYRES,

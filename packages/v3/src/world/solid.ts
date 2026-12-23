@@ -13,7 +13,8 @@ import { cube, sq } from '../engine/exact';
 import { apply, within, type Mat4 } from '../engine/math';
 import type { Brush } from '../engine/batch';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { COARSE, type Shaped } from '../engine/shaped';
+import type { Area } from '../engine/area';
+import { COARSE, type Distant, type Shaped } from '../engine/shaped';
 import type { Volume } from '../engine/volume';
 import type { Errands } from '../work/errands';
 import type { Kind } from './kinds';
@@ -33,12 +34,30 @@ export interface Model {
   readonly bears?: number;
   /** There is glass in it that a blast breaks. */
   readonly windows?: boolean;
+  /** What it is from afar, where one sees so far. */
+  readonly distant?: Afar | null;
 }
+
+/** What a thing is from afar: the pictures of it in bigger and bigger blocks, how big those are and
+ * how many of its own go to one of them along each side, and what throws its shadow there. */
+export interface Afar {
+  readonly looks: readonly { readonly size: number; readonly n: number; readonly h: Handle }[];
+  readonly casts: Distant['casts'];
+}
+
+/** Put what a thing is from afar on the graphics chip, and take it back. */
+export const farOff = (r: Renderer, { looks, casts }: Distant): Afar => ({
+  looks: looks.map(({ size, n, mesh }) => ({ size, n, h: r.upload(mesh, PASS.far) })),
+  casts,
+});
+export const letGo = (r: Renderer, a: Afar | null | undefined): void => {
+  for (const l of a?.looks ?? []) r.release(l.h);
+};
 
 export function makeModel(
   r: Renderer,
   name: string,
-  { vol, mesh, rough, count, bears, windows }: Shaped,
+  { vol, mesh, rough, count, bears, windows, distant }: Shaped,
   kind: Kind,
   scale = 1,
 ): Model {
@@ -52,6 +71,7 @@ export function makeModel(
     scale,
     bears,
     windows,
+    distant: distant && farOff(r, distant),
   };
 }
 
@@ -106,6 +126,14 @@ export class Solid {
    * it has lost since the last of those (game/scrap.ts). */
   per = 0;
   due = 0;
+  /** What it is from afar since it was hurt, as of which picture of it, and whether a builder is at
+   * another. */
+  distant: Afar | null = null;
+  asOf: Handle | null = null;
+  asked = false;
+  /** The stretch of the ground it is over, and how high it goes. */
+  readonly floor: { -readonly [K in keyof Area]: Area[K] };
+  top = 0;
   /** What it weighs and where it can stand, as it was when it was last looked over. */
   private known: Weight | null = null;
   /** Where its coarse picture goes, worked out when it is drawn after it moved. */
@@ -118,6 +146,7 @@ export class Solid {
   ) {
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
     this.reach = model.h.reach * model.scale;
+    this.floor = { x0: 0, y0: 0, x1: 0, y1: 0 };
     this.moved();
   }
 
@@ -145,6 +174,11 @@ export class Solid {
     this.y = m[1]! * a + m[5]! * b + m[9]! * c + m[13]!;
     this.z = m[2]! * a + m[6]! * b + m[10]! * c + m[14]!;
     this.shifted = true;
+    const w = Math.abs(m[0]!) * a + Math.abs(m[4]!) * b + Math.abs(m[8]!) * c;
+    const d = Math.abs(m[1]!) * a + Math.abs(m[5]!) * b + Math.abs(m[9]!) * c;
+    const { floor, x, y } = this;
+    [floor.x0, floor.x1, floor.y0, floor.y1] = [x - w, x + w, y - d, y + d];
+    this.top = this.z + Math.abs(m[2]!) * a + Math.abs(m[6]!) * b + Math.abs(m[10]!) * c;
   }
 
   /** A place in the world in its own blocks. The array given back is used again by the next call. */
@@ -301,12 +335,7 @@ export class Solid {
 
   /** It looks another way now, or is gone: so do its shadow and the ground about it. */
   spoil(r: Renderer): void {
-    const { m, vol } = this;
-    const half = (i: number): number =>
-      (Math.abs(m[i]!) * vol.sx + Math.abs(m[i + 4]!) * vol.sy + Math.abs(m[i + 8]!) * vol.sz) / 2;
-    const [w, d] = [half(0), half(1)];
-    const { x, y } = this;
-    r.kept.spoil({ x0: x - w, y0: y - d, x1: x + w, y1: y + d }, this.z + half(2));
+    r.kept.spoil(this.floor, this.top);
     if (this.gone) r.kept.coats.drop(this);
   }
 
@@ -315,6 +344,8 @@ export class Solid {
     this.gone = true;
     if (this.h !== this.model.h) r.release(this.h);
     if (this.rough && this.rough !== this.model.rough) r.release(this.rough);
+    letGo(r, this.distant);
+    this.distant = this.asOf = null;
   }
 
   /** Every block it ever lost is back: it is what its model is again. */

@@ -65,6 +65,34 @@ vec3 shown(vec3 c, vec2 at) {
 }
 `;
 
+/** The air between the eye and what is far off: it goes over into the sky low down. */
+export const HAZE = `
+uniform vec2 u_haze;           // from how far off there is any, and one over how far it takes
+const vec3 LOW_SKY = vec3(0.70, 0.89, 0.99);
+float haze(float far) {
+  return 1.0 - exp(-max(far - u_haze.x, 0.0) * u_haze.y);
+}
+vec3 hazed(vec3 c, float far) {
+  return mix(c, LOW_SKY, haze(far));
+}
+`;
+
+/** The ground from afar at a place, for whoever has its picture: `at` that place, `dx` and `dy` how
+ * far it is from one point of the screen to the next. */
+export const PLAINLY = `
+uniform sampler2D u_plain;
+uniform vec4 u_whole;          // the corner of the world, and one over its size
+vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
+  vec4 t = textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw);
+  // its blocks, for as long as one can be told from the next
+  vec2 wide = abs(dx) + abs(dy);
+  float roll = fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.547) - 0.5;
+  vec3 color = t.rgb * t.rgb * (1.0 + 0.3 * roll * clamp(1.6 - max(wide.x, wide.y), 0.0, 1.0));
+  vec3 fill = (color + 0.035) * SKY;
+  return shown((color + 0.022) * SUN * u_sun.z * t.a + fill, vec2(0.5));
+}
+`;
+
 /** Where a rectangle's corner is in the world. */
 export const PLACED = `
 uniform usampler2D u_quads;
@@ -133,6 +161,7 @@ export const SHADE = `
 uniform vec2 u_slope;          // how far a shadow falls to both sides for each block of height
 uniform vec2 u_stillAt;        // one over the size of the first, in blocks
 uniform vec4 u_shadowAt;       // the corner of the second, and one over its size
+uniform vec3 u_known;          // about which place, and how far from it, there is anything in the first
 uniform sampler2DShadow u_still;
 uniform sampler2DShadow u_shadow;
 vec3 throws(vec3 p) {
@@ -145,6 +174,7 @@ vec3 moving(vec3 at) {
   return vec3((at.xy - u_shadowAt.xy) * u_shadowAt.zw, at.z);
 }
 float sunlit(vec3 at) {
+  if (distance(at.xy, u_known.xy) > u_known.z) return 1.0;
   return textureLod(u_still, vec3(at.xy * u_stillAt, at.z), 0.0) * textureLod(u_shadow, moving(at), 0.0);
 }
 // a little darker towards the corners of the picture, where that is known corner by corner
@@ -418,6 +448,52 @@ void main() {
   c *= (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit)) * v_shadow.w;
   if (v_dusky > 0.5) c *= mix(stays * u_dusk, vec3(1.0), texture(u_shadow, v_shadow.xyz));
   o_color = vec4(c, 1.0);
+}`;
+
+/**
+ * What is so far off that nothing is kept about it: the sun on each side of it and the sky, its own
+ * blocks and how much of the sky each of them sees, and the air there is between it and the eye.
+ */
+export const farVS = (many: boolean): string => `${heads(many)}
+${LIGHTS}
+${PLACED}
+uniform vec3 u_sun;
+uniform vec3 u_eye;
+${HAZE}
+flat out uvec2 v_face;
+flat out mediump vec3 v_lit;   // the sun on it, and the light of the sky
+flat out mediump vec3 v_fill;
+out vec2 v_uv;
+out mediump float v_haze;
+void main() {
+  Corner c = corner();
+  v_face = c.face;
+  v_uv = c.uv;
+  v_lit = SUN * max(dot(c.n, u_sun), 0.0);
+  v_fill = mix(vec3(0.2, 0.25, 0.12), SKY, 0.5 + 0.5 * c.n.z);
+  v_haze = haze(distance(u_eye, c.p));
+  gl_Position = u_vp * vec4(c.p, 1.0);
+}`;
+export const FAR_FS = `${HEAD}
+${SHOWN}
+${FACE}
+${HAZE}
+flat in mediump vec3 v_lit;
+flat in mediump vec3 v_fill;
+in mediump float v_haze;
+out vec4 o_color;
+void main() {
+  ivec2 cell;
+  uvec4 F = face(cell);
+  vec4 paint = texelFetch(u_mats, ivec2(F.r, 3u + (F.b & 15u)), 0);
+  vec3 color = paint.rgb * paint.rgb;
+  // what stands close about a block, all four of its corners at once
+  uvec4 k = uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u;
+  float dark = float(k.x + k.y + k.z + k.w) / 12.0;
+  float sky = float(F.b >> 4) / 15.0 * (1.0 - 0.55 * dark);
+  vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
+  if (paint.a > 0.5) c += color * texelFetch(u_mats, ivec2(F.r, 0), 0).a * 4.4;
+  o_color = vec4(mix(shown(c, vec2(0.5)), LOW_SKY, v_haze), 1.0);
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */

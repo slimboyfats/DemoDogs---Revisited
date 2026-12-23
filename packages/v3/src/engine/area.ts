@@ -22,3 +22,11 @@ export const grown = ({ x0, y0, x1, y1 }: Area, by: number): Area => ({
 
 export const within = ({ x0, y0, x1, y1 }: Area, x: number, y: number): boolean =>
   x > x0 && x < x1 && y > y0 && y < y1;
+
+/** What two stretches have in common. */
+export const clip = (a: Area, b: Area): Area => ({
+  x0: Math.max(a.x0, b.x0),
+  y0: Math.max(a.y0, b.y0),
+  x1: Math.min(a.x1, b.x1),
+  y1: Math.min(a.y1, b.y1),
+});

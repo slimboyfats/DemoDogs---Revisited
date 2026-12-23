@@ -14,9 +14,10 @@ import type { Pool } from './pool';
 const things = new Map<string, Shaped>();
 const vehicles = new Map<Kin, Assembled>();
 
-export function thing(name: string): Shaped {
+/** `afar`: it is to be seen from there as well. */
+export function thing(name: string, afar = false): Shaped {
   let s = things.get(name);
-  if (!s) things.set(name, (s = work({ kind: 'thing', name })));
+  if (!s || (afar && !s.distant)) things.set(name, (s = work({ kind: 'thing', name, afar })));
   return s;
 }
 
@@ -29,25 +30,33 @@ export function assembled(make: Kin): Assembled {
 /** What there is in every world, by what its name begins with, and what on every track besides. */
 const COMMON = ['crate', 'barrel', 'cargo', 'mine', 'round', 'rocket', 'parachute', 'arms'];
 const RACED = ['stand', 'tower', 'lamp', 'kerb', 'wall', 'tyres', 'arrows', 'fan', 'flag'];
+const WATCHED = ['stand', 'corner-stand', 'tier', 'mast', 'board', 'fan', 'flag'];
 
 /** All that is needed to race in a world, what takes longest first, so that no builder is left with
  * that at the end. */
 export function needs(world: WorldName): readonly string[] {
-  const { things, orders } = worldOf(world);
-  const l = [...(orders ? [] : RACED), ...COMMON, ...things];
+  const { things, orders, arena } = worldOf(world);
+  const l = [...(orders ? [] : arena ? WATCHED : RACED), ...COMMON, ...things];
   const all = Object.keys(THINGS).filter((n) => l.some((p) => n.startsWith(p)));
-  // the grandstand has more blocks than anything else
-  const big = (n: string): boolean => /^(stand|camp-(hq|dairy))$/.test(n);
+  // the grandstands have more blocks than anything else
+  const big = (n: string): boolean => /^(stand|corner-stand|tier-.*|camp-(hq|dairy))$/.test(n);
   const cats = orders ? catsWith(orders.big) : [];
   return [...all.filter(big), ...MAKES, ...cats, ...all.filter((n) => !big(n))];
 }
 
 let order = 0;
 
-/** Have the builders make these, one after another and before all else; `told` of each. */
-export function fill(pool: Pool, names: readonly string[], told: () => void): Promise<void> {
+/** Have the builders make these, one after another and before all else; `told` of each. `afar`: as
+ * they look from there as well. */
+export function fill(
+  pool: Pool,
+  names: readonly string[],
+  told: () => void,
+  afar = false,
+): Promise<void> {
   const one = (name: string): Promise<void> => {
-    if (things.has(name) || vehicles.has(name as Kin)) {
+    const s = things.get(name);
+    if ((s && (s.distant || !afar)) || vehicles.has(name as Kin)) {
       told();
       return Promise.resolve();
     }
@@ -61,7 +70,7 @@ export function fill(pool: Pool, names: readonly string[], told: () => void): Pr
       };
       if (name in THINGS)
         pool.do(
-          { kind: 'thing', name },
+          { kind: 'thing', name, afar },
           (s) => got(() => things.set(name, { ...s, vol: volume(s.vol) })),
           () => rank,
         );

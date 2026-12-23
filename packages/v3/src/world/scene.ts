@@ -12,13 +12,14 @@ import { Gusts } from './gusts';
 import { Land } from './land';
 import { kindOf } from './kinds';
 import type { Orders } from './orders';
-import { makeModel, Solid, type Model } from './solid';
+import { farOff, letGo, makeModel, Solid, type Model } from './solid';
 import { racingLine } from './track';
 import { SURFACE, type Waters } from './water';
 import { worldOf, type WorldName } from './worlds';
 import type { Laid, Pole, Spot, Watcher } from './yard';
 import type { Course } from './course';
 import { Flocks } from './flocks';
+import { POINT, pointsOf, type Rows } from '../engine/plain';
 
 /**
  * The world as it is raced in: the ground, and all that stands on it, each thing blocks that can be
@@ -37,6 +38,9 @@ const FIRST = 117;
 
 /** Seconds a ring on the water is seen for. */
 const LASTS = 1.9;
+
+/** In how many stretches the ground of a big world is looked over for its picture from afar. */
+const STRIPS = 6;
 
 /** How far a blast has to lean a tree over, for each block it is high, before its shade moves. */
 const THROWN = 0.07;
@@ -125,8 +129,17 @@ export class Scene implements Still {
   private towers: Solid[] = [];
   readonly level = LEVEL;
   readonly high: number;
-  /** All there is of it, where it is looked at from every side. */
+  /** All there is of it, where it is looked at from every side, and how far off anything is kept of
+   * it where that is too much. */
   readonly whole?: Area;
+  readonly sees?: number;
+  /** What the ground of a big one is like from afar, as far as that was looked over, and where its
+   * shadows are to be seen to. */
+  private readonly strips: Rows[] = [];
+  private readonly dim: Area[] = [];
+  /** What is only looked at: which model, and where. */
+  private readonly scenery: { model: Model; m: Mat4; x: number; y: number }[] = [];
+  private readonly bigger: Mat4 = new Float32Array(16);
   /** What a mission is about. */
   readonly marked: Solid[] = [];
   /** Where water comes up out of a fountain. */
@@ -136,22 +149,74 @@ export class Scene implements Still {
   /** Lays the world out; the builders are at the ground about the line meanwhile. */
   constructor(
     private readonly r: Renderer,
-    pool: Pool,
+    private readonly pool: Pool,
     readonly name: WorldName = 'forest',
   ) {
     const world = worldOf(name);
     this.flocks = new Flocks(r, (x, y) => this.surface(x, y));
     this.high = world.high;
     if (world.arena) this.whole = world.arena.whole;
+    if (world.arena?.sees) this.sees = world.arena.sees;
     this.course = world.course();
     this.racing = racingLine(this.course);
     this.hard = new Set(world.hard);
     this.waters = world.waters ?? null;
-    this.land = new Land(name, world.ground(this.course), r, pool);
+    this.land = new Land(name, world.ground(this.course), r, pool, this.sees);
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
     this.laid = world.lay(this.course, this.land.untouched);
-    this.seats = this.laid.spots.filter((s) => s.name === 'stand');
+    this.seats = this.laid.spots.filter((s) => s.name.endsWith('stand'));
+    if (this.sees) this.lookOver();
+  }
+
+  /** Have the ground looked over as it is from afar, strip by strip. */
+  private lookOver(): void {
+    const [, high] = pointsOf(this.whole!);
+    const rows = Math.ceil(high / STRIPS);
+    for (let from = 0; from < high; from += rows)
+      this.pool.do(
+        { kind: 'plain', world: this.name, from, rows: Math.min(rows, high - from) },
+        (strip) => {
+          this.strips.push(strip);
+          if (this.r.still === this) this.spread(strip);
+        },
+        () => (this.left ? Infinity : -2),
+      );
+  }
+
+  /** Whether all of the ground is known from afar, where it is ever seen from there. */
+  get seen(): boolean {
+    return !this.sees || this.strips.length === STRIPS;
+  }
+
+  /** Some rows of the ground from afar, with the shadows on them. */
+  private spread(strip: Rows): void {
+    const { x0, x1, y0 } = this.whole!;
+    this.r.plain.put(strip);
+    const from = y0 + strip.from * POINT;
+    const [wide] = pointsOf(this.whole!);
+    this.shade({ x0, x1, y0: from, y1: from + (strip.colours.length / 4 / wide) * POINT });
+  }
+
+  /** Work out the shadows on a stretch of the ground as it is from afar. */
+  private shade(area: Area): void {
+    this.r.plain.shade(this.r.kept.slope, area, (on, to) => {
+      this.things.each(grown(on, FAR + this.high), (s) => {
+        if (s.gone) return;
+        const casts = (s.distant ?? s.model.distant)?.casts;
+        if (casts) to(casts, s.m);
+      });
+    });
+  }
+
+  /** What stood there throws another shadow now, or none. */
+  private dims(s: Solid): void {
+    if (!this.sees) return;
+    const f = this.r.kept.falls(s.floor, s.top);
+    const last = this.dim.at(-1);
+    // one shot after another at the same thing
+    if (last && last.x0 <= f.x0 && last.y0 <= f.y0 && last.x1 >= f.x1 && last.y1 >= f.y1) return;
+    this.dim.push(f);
   }
 
   /** The crowd's looks, paws down and up, and the flags' as they wave. */
@@ -165,8 +230,8 @@ export class Scene implements Still {
 
   /** The squares of country a lap shows, from those about the line on. */
   private along(): (readonly [number, number])[] {
-    const { course, whole } = this;
-    if (whole) {
+    const { course, whole, sees } = this;
+    if (whole && !sees) {
       const all: (readonly [number, number])[] = [];
       for (let b = whole.y0 / SQUARE; b < whole.y1 / SQUARE; b++)
         for (let a = whole.x0 / SQUARE; a < whole.x1 / SQUARE; a++) all.push([a, b]);
@@ -174,6 +239,8 @@ export class Scene implements Still {
     }
     const seen = new Set<number>();
     const out: (readonly [number, number])[] = [];
+    // in a big world whatever one comes to is built as one does
+    if (sees) return out;
     for (let s = 0; s < course.length; s += SQUARE) {
       const p = course.stand(s);
       const [a, b] = [Math.floor(p.x / SQUARE), Math.floor(p.y / SQUARE)];
@@ -190,14 +257,19 @@ export class Scene implements Still {
 
   /** Everything in it back to the renderer: the race goes on somewhere else. */
   leave(): void {
+    this.left = true;
     this.things.clear((s) => {
       s.free(this.r);
     });
     this.land.leave();
-    for (const { h, rough } of this.made.values())
+    for (const { h, rough, distant } of this.made.values()) {
       for (const p of [h, rough]) if (p) this.r.release(p);
+      letGo(this.r, distant);
+    }
     this.made.clear();
   }
+
+  private left = false;
 
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
@@ -205,12 +277,14 @@ export class Scene implements Still {
     this.r.still = this;
     this.r.place(day, ...tyres);
     this.r.beyond(arena?.beyond ?? null);
+    this.r.plain.lay(this.sees ? this.whole! : null);
     this.things.clear((s) => {
       s.free(this.r);
     });
     for (const g of [this.fans, this.flags, this.gusts]) g.clear();
     this.towers = [];
     this.springs.length = this.marked.length = this.rings.length = 0;
+    this.dim.length = this.scenery.length = 0;
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
       s.stood = true;
@@ -231,12 +305,23 @@ export class Scene implements Still {
     for (const f of this.laid.poles) this.flags.add(f);
     this.flocks.settle(this.laid.flocks, (name) => this.model(name).h);
     this.land.heal();
+    for (const spot of this.laid.scenery ?? [])
+      this.scenery.push({
+        model: this.model(spot.name),
+        m: this.stood(spot),
+        x: spot.x,
+        y: spot.y,
+      });
+    for (const strip of this.strips) this.spread(strip);
   }
 
   private model(name: string): Model {
     let m = this.made.get(name);
     if (!m)
-      this.made.set(name, (m = makeModel(this.r, name, thing(name), kindOf(name), sizeOf(name))));
+      this.made.set(
+        name,
+        (m = makeModel(this.r, name, thing(name, !!this.sees), kindOf(name), sizeOf(name))),
+      );
     return m;
   }
 
@@ -307,6 +392,7 @@ export class Scene implements Still {
     this.things.remove(s);
     s.gone = true;
     s.spoil(this.r);
+    this.dims(s);
     s.free(this.r);
   }
 
@@ -399,12 +485,23 @@ export class Scene implements Still {
     this.ripples(t, area);
     const blown = gusts.any(t);
     this.land.draw(area);
-    this.things.each(grown(area, ROOM + FAR), (s) => {
+    const { sees } = this;
+    const all = sees ? this.whole! : area;
+    if (sees) {
+      const dim = this.dim.pop();
+      if (dim) this.shade(dim);
+      for (const { model, m, x, y } of this.scenery) this.afar(model, model.h, m, x, y);
+    }
+    this.things.each(grown(all, ROOM + FAR), (s) => {
       const far = s.reach + ROOM;
-      if (s.x < area.x0 - far || s.x > area.x1 + far || s.y < area.y0 - far || s.y > area.y1 + far)
+      if (s.x < all.x0 - far || s.x > all.x1 + far || s.y < all.y0 - far || s.y > all.y1 + far)
         return;
       if (s.gone) {
         this.remove(s);
+        return;
+      }
+      if (sees && !r.knows(s.floor, s.top)) {
+        this.afar(s.model, s.h, s.m, s.x, s.y, s);
         return;
       }
       const { sways, hold, mass } = s.model.kind;
@@ -436,6 +533,8 @@ export class Scene implements Still {
     });
     r.cut = false;
     this.fans.each(grown(area, ROOM), (f) => {
+      // those in a stand that is seen from afar are part of it
+      if (sees && !r.knows(about(f.x, f.y, 1), f.z)) return;
       if (f.fled) {
         this.flee(f, t - f.fled.at);
         return;
@@ -458,7 +557,7 @@ export class Scene implements Still {
       const up = start > 1 || (on && beat < 0.62);
       this.watcher(f, up, f.x, f.y, f.z + Math.max(jump, start), f.a + (f.own - 0.5) * 0.7);
     });
-    this.flags.each(grown(area, ROOM), (f) => {
+    this.flags.each(grown(all, ROOM), (f) => {
       const n = Math.floor(t * 9 + f.own * WAVES) % WAVES;
       gusts.feel(f.x, f.y, t, f.own);
       r.draw(this.banners[f.look]![n]!, this.at(f.x, f.y, f.z, 0, 0, 0), gusts.x, gusts.y);
@@ -466,6 +565,51 @@ export class Scene implements Still {
     this.flocks.draw(t, area, (x, y) => {
       this.ripple(x, y, 13, 0.5, t);
     });
+  }
+
+  /** Draw something as it is from afar: in blocks as big as they may be there without one noticing.
+   * `s`: it may be hurt. */
+  private afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
+    const { r, bigger } = this;
+    const least = r.size(x, y);
+    const hurt = h !== model.h;
+    if (hurt && s!.asOf !== h) this.asks(s!);
+    const looks = (hurt ? s!.distant : model.distant)?.looks;
+    if (!looks?.length || least <= model.scale) {
+      r.far(h, m);
+      return;
+    }
+    const l = looks.find((o) => o.size >= least) ?? looks.at(-1)!;
+    bigger.set(m);
+    for (let i = 0; i < 12; i++) bigger[i]! *= l.n;
+    r.far(l.h, bigger);
+  }
+
+  /** Have a builder work out what something that was hurt is from afar. */
+  private asks(s: Solid): void {
+    if (s.asked) return;
+    s.asked = true;
+    const { h, vol, model } = s;
+    this.pool.do(
+      {
+        kind: 'distant',
+        cells: vol.cells.slice(),
+        size: [vol.sx, vol.sy, vol.sz],
+        scale: model.scale,
+      },
+      (done) => {
+        s.asked = false;
+        if (s.gone || this.left || s.h === model.h) return;
+        letGo(this.r, s.distant);
+        s.distant = farOff(this.r, done);
+        s.asOf = h;
+        this.dims(s);
+      },
+      () => (this.left ? Infinity : 5),
+      () => {
+        s.asked = false;
+      },
+    );
   }
 
   /** One of the crowd on its way: a leap, then off through the grass and out of the story. */
