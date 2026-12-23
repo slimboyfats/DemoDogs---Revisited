@@ -136,6 +136,10 @@ const LIST = {
   tarDark: { color: '#5a5e64', rough: 0.95, grain: 0.22, groove: 0.22 },
   tarWorn: { color: '#484b51', rough: 0.9, grain: 0.2, groove: 0.22 },
   water: { color: '#6fcdf6', rough: 0.4, grain: 0.1 },
+  waterDark: { color: '#2f9ad6', rough: 0.4, grain: 0.1 },
+  foam: { color: '#eaf8ff', rough: 0.6, grain: 0.04, groove: 0, glow: 0.1 },
+  bed: { color: '#d8c79a', rough: 1, grain: 0.2 },
+  bedDark: { color: '#8fa08a', rough: 1, grain: 0.2 },
   shard: { color: '#d4f3ff', rough: 0.15, glow: 0.12, grain: 0.12 },
   navy: { color: '#1c3f8f', rough: 0.5, grain: 0.08 },
   blue: { color: '#2f7fe0', rough: 0.45, grain: 0.08 },
@@ -228,6 +232,8 @@ const LAYS: Partial<Record<MaterialName, 'grass' | 'smooth'>> = {
   desert: 'smooth',
   desertLight: 'smooth',
   desertDark: 'smooth',
+  bed: 'smooth',
+  bedDark: 'smooth',
 };
 
 const spreads = Uint8Array.from([0, ...names.map((n) => (LAYS[n] ? 1 : 0))]);

@@ -1,4 +1,4 @@
-import { about, grown } from '../engine/area';
+import { about, grown, within } from '../engine/area';
 import { sq } from '../engine/exact';
 import type { Brush } from '../engine/batch';
 import { mul, translation, type Mat4 } from '../engine/math';
@@ -14,9 +14,11 @@ import { kindOf } from './kinds';
 import type { Orders } from './orders';
 import { makeModel, Solid, type Model } from './solid';
 import { racingLine } from './track';
+import { SURFACE, type Waters } from './water';
 import { worldOf, type WorldName } from './worlds';
 import type { Laid, Pole, Spot, Watcher } from './yard';
 import type { Course } from './course';
+import { Flocks } from './flocks';
 
 /**
  * The world as it is raced in: the ground, and all that stands on it, each thing blocks that can be
@@ -32,6 +34,9 @@ const CELL = 128;
 const FAR = 152;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
 const FIRST = 117;
+
+/** Seconds a ring on the water is seen for. */
+const LASTS = 1.9;
 
 /** How far a blast has to lean a tree over, for each block it is high, before its shade moves. */
 const THROWN = 0.07;
@@ -105,6 +110,7 @@ export class Scene implements Still {
   readonly racing: (s: number) => number;
   readonly land: Land;
   private readonly hard: ReadonlySet<number>;
+  private readonly waters: Waters | null;
   /** Where everything stands, for each race anew. */
   private readonly laid: Laid;
   private readonly seats: readonly Spot[];
@@ -114,6 +120,8 @@ export class Scene implements Still {
   private readonly made = new Map<string, Model>();
   private readonly scratch: Mat4 = new Float32Array(16);
   private readonly gusts = new Gusts();
+  private readonly flocks: Flocks;
+  private readonly rings: { x: number; y: number; wide: number; much: number; at: number }[] = [];
   private towers: Solid[] = [];
   readonly level = LEVEL;
   readonly high: number;
@@ -130,10 +138,12 @@ export class Scene implements Still {
     readonly name: WorldName = 'forest',
   ) {
     const world = worldOf(name);
+    this.flocks = new Flocks(r, (x, y) => this.surface(x, y));
     this.high = world.high;
     this.course = world.course();
     this.racing = racingLine(this.course);
     this.hard = new Set(world.hard);
+    this.waters = world.waters ?? null;
     this.land = new Land(name, world.ground(this.course), r, pool);
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
@@ -190,7 +200,7 @@ export class Scene implements Still {
     });
     for (const g of [this.fans, this.flags, this.gusts]) g.clear();
     this.towers = [];
-    this.springs.length = this.marked.length = 0;
+    this.springs.length = this.marked.length = this.rings.length = 0;
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
       s.stood = true;
@@ -209,6 +219,7 @@ export class Scene implements Still {
       this.banners = Array.from({ length: FLAGS }, (_, k) => this.several(`flag${k}-`, WAVES));
     for (const f of this.laid.crowd) this.fans.add({ ...f, big: f.held ? HELD : 1 });
     for (const f of this.laid.poles) this.flags.add(f);
+    this.flocks.settle(this.laid.flocks, (name) => this.model(name).h);
     this.land.heal();
   }
 
@@ -253,6 +264,19 @@ export class Scene implements Still {
 
   height(x: number, y: number): number {
     return this.land.height(x, y);
+  }
+
+  /** How high what one comes upon first stands at a place: the ground, or the water over it. */
+  surface(x: number, y: number): number {
+    return this.wet(x, y) ? SURFACE : this.land.height(x, y);
+  }
+
+  /** How deep the water is at a place, 0 where there is none. */
+  wet(x: number, y: number): number {
+    const { waters } = this;
+    if (!waters) return 0;
+    const deep = SURFACE - this.land.height(x, y);
+    return deep > 0 && waters.wet(waters.inside(x, y)) ? deep : 0;
   }
 
   /** Whether the ground there is as good to drive on as the road, though it is none. */
@@ -328,15 +352,41 @@ export class Scene implements Still {
     return n;
   }
 
+  /** Birds within `r` of a place fly up at the time `t`; where from, if any did. */
+  startle(x: number, y: number, r: number, t: number): { x: number; y: number } | null {
+    return this.flocks.startle(x, y, r, t);
+  }
+
   /** A wave of air goes out from a place at the time `t`: all that stands about feels it. */
   gust(x: number, y: number, r: number, t: number): void {
     this.gusts.add(x, y, r, t);
   }
 
+  /** A ring goes out over the water from a place at the time `t`, so wide in the end and so bold,
+   * 0 to 1. */
+  ripple(x: number, y: number, wide: number, much: number, t: number): void {
+    if (this.rings.length < 200) this.rings.push({ x, y, wide, much, at: t });
+  }
+
+  /** The rings there are now: quick at first, slower and fainter as they get wide. */
+  private ripples(t: number, area: Area): void {
+    const { rings, r } = this;
+    let k = 0;
+    for (const g of rings) {
+      const on = (t - g.at) / LASTS;
+      if (on >= 1 || on < 0) continue;
+      rings[k++] = g;
+      if (within(grown(area, g.wide), g.x, g.y))
+        r.rings.add(g.x, g.y, 3 + g.wide * (1 - sq(1 - on)), g.much * (1 - on));
+    }
+    rings.length = k;
+  }
+
   /** Draw what the picture shows of the world, `cheer` (0 to 1) saying how wild the crowd is. */
   draw(t: number, area: Area, cheer: number): void {
     const { r, gusts } = this;
-    this.now = t;
+    this.now = r.time = t;
+    this.ripples(t, area);
     const blown = gusts.any(t);
     this.land.draw(area);
     this.things.each(grown(area, ROOM + FAR), (s) => {
@@ -402,6 +452,9 @@ export class Scene implements Still {
       const n = Math.floor(t * 9 + f.own * WAVES) % WAVES;
       gusts.feel(f.x, f.y, t, f.own);
       r.draw(this.banners[f.look]![n]!, this.at(f.x, f.y, f.z, 0, 0, 0), gusts.x, gusts.y);
+    });
+    this.flocks.draw(t, area, (x, y) => {
+      this.ripple(x, y, 13, 0.5, t);
     });
   }
 

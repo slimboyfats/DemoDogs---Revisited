@@ -4,6 +4,7 @@ import { PASS, type Area, type Camera, type Handle, type Renderer } from '../eng
 import { grown, within } from '../engine/area';
 import { cube, pow, sq } from '../engine/exact';
 import { glitter, quake, spit, splat } from '../fx/cats';
+import { SURFACE } from '../engine/water';
 import { Effects, LEAFY } from '../fx/effects';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
@@ -33,9 +34,10 @@ import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
-import { FALL, idle, STRIDE, Vehicle, type Controls, type Prey } from './vehicle';
+import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
 import { Veil } from './veil';
 import { View } from './view';
+import { Wading } from './wading';
 
 /** The game goes in steps, each of them this many seconds for whoever looks at it, however often the
  * picture is drawn. */
@@ -222,6 +224,9 @@ export interface Noise {
     | 'roar'
     | 'rumble'
     | 'splash'
+    | 'wade'
+    | 'hiss'
+    | 'flutter'
     | 'freed';
   readonly x: number;
   readonly y: number;
@@ -251,6 +256,7 @@ export class Game {
   readonly tracks: Tracks;
   readonly ruins = new Ruins(this);
   readonly rolling = new Rolling(this);
+  private readonly wading = new Wading(this);
   private readonly veil = new Veil(this);
   readonly arms: Arms;
   readonly lobs: Lobs;
@@ -331,7 +337,8 @@ export class Game {
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.pieces = new Pieces(r);
-    this.crates = new Crates(r, this.world.course, this.world.orders?.crates);
+    const wet = (x: number, y: number): number => this.world.wet(x, y);
+    this.crates = new Crates(r, this.world.course, wet, this.world.orders?.crates);
     this.mines = new Mines(r);
     this.tracks = new Tracks(r.marks, (x, y) => this.world.land.top(x, y));
     this.healing = new Healing(r, this.fx);
@@ -560,7 +567,7 @@ export class Game {
     this.sweep();
     this.world.leave();
     this.world = world;
-    this.crates.follow(world.course, world.orders?.crates);
+    this.crates.follow(world.course, (x, y) => world.wet(x, y), world.orders?.crates);
     world.restore();
     this.fresh = true;
     this.lineUp(make);
@@ -705,6 +712,7 @@ export class Game {
   }
 
   private readonly floor = (x: number, y: number): number => this.world.height(x, y);
+  private readonly afloat = (x: number, y: number): number => this.world.surface(x, y);
   private readonly onStruck = (p: Piece, x: number, y: number, z: number, speed: number): void => {
     this.ruins.struck(p, x, y, z, speed);
   };
@@ -744,7 +752,7 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
-      const thump = v.step(this.dt, c, this.rolling.under(v, this.floor));
+      const thump = v.step(this.dt, c, this.footing(v));
       this.find(v);
       if (v === this.me) this.ahead.step();
       if (!running) v.gas = foot;
@@ -752,6 +760,8 @@ export class Game {
       this.spray(v, this.shown(v));
       if ((tick + i) % ROUND === 0) v.wake = this.behind(v);
       if (tick % 2) this.tracks.step(this.shown(v));
+      if ((tick + i) % 16 === 0 && v.speed > 60)
+        this.startle(v.x + v.vx * 0.2, v.y + v.vy * 0.2, 62);
       this.aim(v, c, (tick + i) % 4 === 0);
       this.lean(v, i, (tick + i) % ROUND === 0);
       if (!running || v.cat) continue;
@@ -806,6 +816,13 @@ export class Game {
   private find(v: Vehicle): void {
     v.near = this.world.course.near(v.x, v.y, v.spot) !== null;
     v.paved = v.near && (Math.abs(v.spot.d) < HALF + 14 || this.world.paved(v.x, v.y));
+    this.wading.step(v);
+  }
+
+  /** What the wheels of one stand on: the ground, or whoever is under them; the water, if it is one
+   * that floats. */
+  footing(v: Vehicle): Floor {
+    return this.rolling.under(v, v.spec.kind === 'hover' ? this.afloat : this.floor);
   }
 
   /** Whether one is close behind another that goes the same way. */
@@ -1150,7 +1167,7 @@ export class Game {
       }
     }
     if (!best && bz <= 12) {
-      const floor = this.world.height(bx, by);
+      const floor = this.world.surface(bx, by);
       if (bz <= floor)
         best = { t: az > bz ? Math.max(0, (az - floor) / (az - bz)) : 1, kind: 'ground' };
     }
@@ -1219,6 +1236,11 @@ export class Game {
     }
     if (met.kind === 'ground') {
       if (!seen) return;
+      if (this.world.wet(x, y)) {
+        this.fx.plop(x, y, z);
+        this.world.ripple(x, y, 15, 0.6, this.time);
+        return;
+      }
       const m = this.world.land.top(x, y);
       for (let i = 0; i < 2; i++) this.fx.dust(x, y, z, m, 4, 0.45);
       this.fx.chip(x, y, z, m, dx * 40, dy * 40, 0.7);
@@ -1537,16 +1559,47 @@ export class Game {
     by: Vehicle | null = null,
     not?: Vehicle,
   ): void {
-    this.fx.blast(x, y, z, r, this.world.land.top(x, y));
+    // in water it is that which flies
+    const wet = z < r && this.world.wet(x, y) > 0;
+    this.fx.blast(x, y, z, r, wet ? M.foam : this.world.land.top(x, y));
     this.noise('blast', x, y, Math.min(1, r / 22));
+    if (wet) this.spout(x, y, r);
     this.blow(x, y, z, r, by, not);
+  }
+
+  /** Something goes up near the driver, only to be looked at: for a test of what a phone can draw. */
+  staged(): void {
+    const { me, world } = this;
+    const a = this.chance() * Math.PI * 2;
+    const far = 45 + this.chance() * 130;
+    const [x, y] = [me.x + Math.cos(a) * far, me.y + Math.sin(a) * far];
+    this.fx.blast(x, y, world.surface(x, y), 17, world.land.top(x, y));
+    this.noise('blast', x, y, 0.8);
+  }
+
+  /** Birds fly up from whatever comes near or goes up. */
+  private startle(x: number, y: number, r: number): void {
+    const off = this.world.startle(x, y, r, this.time);
+    if (off && this.fx.seen(off.x, off.y)) this.noise('flutter', off.x, off.y);
+  }
+
+  /** Water is thrown up there. */
+  private spout(x: number, y: number, r: number): void {
+    if (this.fx.seen(x, y)) this.fx.spout(x, y, SURFACE, r);
+    for (const [wide, late] of [
+      [r * 6, 0],
+      [r * 4.4, 0.22],
+    ] as const)
+      this.world.ripple(x, y, wide, 1, this.time + late);
+    this.noise('splash', x, y, Math.min(1, r / 22));
   }
 
   /** Somebody who weighs a great deal comes down there: all that a blast does, without the fire. */
   stomp(x: number, y: number, r: number, by: Vehicle): void {
     const { world, fx } = this;
     const z = world.height(x, y);
-    quake(fx, x, y, z, r, world.land.top(x, y));
+    if (world.wet(x, y)) this.spout(x, y, r);
+    else quake(fx, x, y, z, r, world.land.top(x, y));
     fx.jolt(x, y, 3 + r * 0.32);
     this.noise('land', x, y);
     this.noise('fall', x, y);
@@ -1571,6 +1624,7 @@ export class Game {
       this.r.marks.rub(x, y, r);
     }
     world.scare(x, y, r * 5);
+    this.startle(x, y, r * 15);
     this.gust(x, y, r);
     this.ruins.shatter(x, y, z, r);
     let crumbs = 70;
@@ -2081,7 +2135,9 @@ export class Game {
     ];
     const { kind } = v.spec;
     const n = is.tick;
-    if (kind === 'car') {
+    if (this.wading.shows(is, v)) {
+      // no dust in there
+    } else if (kind === 'car') {
       const slip = Math.abs(v.aside);
       const locked = v.braking && v.ahead > 60;
       const road = v.paved;

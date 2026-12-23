@@ -4,12 +4,13 @@ import { CATNAPPED, catnapGround, layCatnap } from './catnap';
 import { convoyGround, layConvoy, MILK_RUN } from './convoy';
 import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
-import { forestCourse, forestGround, layForest } from './forest';
+import { FOREST_WATERS, forestCourse, forestGround, layForest } from './forest';
 import type { Ground } from './ground';
 import { layMilk, milkGround, SPILT_MILK } from './milk';
 import type { Orders } from './orders';
 import { CUT } from './streets';
 import { layTown, TOWN_DAY, townCourse, townGround } from './town';
+import type { Waters } from './water';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -31,6 +32,8 @@ export interface World {
   readonly cut?: readonly (readonly [number, number])[];
   /** What there is beside the road that is as good to drive on. */
   readonly hard?: readonly number[];
+  /** Where there is water in it. */
+  readonly waters?: Waters;
   /** The light of its day, and how high the tallest thing stands that throws a shadow in it. */
   readonly day: Light;
   readonly high: number;
@@ -41,9 +44,21 @@ export interface World {
   readonly orders?: Orders;
 }
 
-const WOOD = ['tree', 'pine', 'bush', 'rock', 'ruin', 'fence'] as const;
+const WOOD = [
+  ...['tree', 'pine', 'bush', 'rock', 'ruin', 'fence', 'reeds', 'lily'],
+  ...['bird-dove', 'bird-duck', 'bird-hen', 'bird-chick'],
+] as const;
 const WOOD_TYRES = [M.asphalt, M.rubber, M.sand, M.dirt] as const;
-const ROCKS = ['cliff', 'mesa', 'spire', 'arch', 'boulder', 'cactus', 'tnt'] as const;
+const ROCKS = [
+  'cliff',
+  'mesa',
+  'spire',
+  'arch',
+  'boulder',
+  'cactus',
+  'tnt',
+  'bird-vulture',
+] as const;
 const CANYON_TYRES = [M.pitch, M.pitchWorn, M.desert, M.desertDark] as const;
 
 const STREETS = [
@@ -59,6 +74,7 @@ const STREETS = [
   'bench',
   'tree',
   'bush',
+  'bird-pigeon',
 ] as const;
 const THROUGH = [CUT.at(-CUT.long, 0), CUT.at(CUT.long, 0)] as const;
 const PAVED = [
@@ -87,6 +103,7 @@ const TRACKS = {
     ground: forestGround,
     lay: layForest,
     things: WOOD,
+    waters: FOREST_WATERS,
     day: NOON,
     high: 110,
     tyres: WOOD_TYRES,
@@ -139,6 +156,7 @@ const MISSIONS = {
     ground: convoyGround,
     lay: layConvoy,
     things: [...WOOD, 'stump', 'logs', 'camp'],
+    waters: FOREST_WATERS,
     hard: CONCRETE,
     day: NOON,
     high: 148,

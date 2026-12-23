@@ -15,6 +15,7 @@ import { POOL_FS, POOL_VS, Pools } from './pools';
 import * as S from './shaders';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
+import { Rings, WATER_FS, waterVS } from './water';
 
 export type { Area } from './area';
 export type { Still } from './kept';
@@ -90,6 +91,9 @@ export class Renderer {
   readonly marks = new Marks();
   /** Shade and light on the ground for this frame. */
   readonly pools = new Pools();
+  /** What o'clock it is, in seconds: water runs by it; and the rings on it. */
+  time = 0;
+  readonly rings = new Rings();
   /** Whether what is handed over now is in the sun whatever stands before that. */
   sunned = false;
   /** A place that is to be seen whatever stands before it, and how wide a hole that takes. */
@@ -107,6 +111,7 @@ export class Renderer {
   private readonly programs: Record<
     | Blocks
     | 'ground'
+    | 'water'
     | 'mark'
     | 'pool'
     | 'cube'
@@ -159,6 +164,7 @@ export class Renderer {
     this.programs = {
       ...blocks(false),
       ground: make('ground', groundVS(many), GROUND_FS),
+      water: make('water', waterVS(many), WATER_FS),
       mark: make('mark', S.MARK_VS, S.MARK_FS),
       pool: make('pool', POOL_VS, POOL_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
@@ -246,6 +252,12 @@ export class Renderer {
     return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   }
 
+  /** Wait until the chip has drawn all it was given: only to find out how long that takes. */
+  wait(): void {
+    const { gl } = this;
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
   /** Whether something there that reaches so far may stand before the place that is to be seen. */
   before(x: number, y: number, reach: number): boolean {
     const { hole } = this;
@@ -288,7 +300,7 @@ export class Renderer {
   ground(h: Handle, m: Mat4, a: number, b: number): void {
     const { all } = this;
     const layer = this.kept.layer(a, b);
-    all.may = layer < 0 ? PASS.bare : PASS.back;
+    all.may = (layer < 0 ? PASS.bare : PASS.back) | PASS.water;
     all.own.set([m[12]!, m[13]!, 0, layer]);
     all.draw(h, m);
     all.own.set(PLAIN);
@@ -435,6 +447,7 @@ export class Renderer {
     const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
     const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
     const glass = pick(PASS.glass);
+    const water = all.pick(PASS.water, { at: eye });
     all.send(UNIT.u_things);
     this.cubes.send();
     this.softs.sort(eye[0], eye[1], eye[2], cam.away * 0.7, cam.away * 1.5);
@@ -533,6 +546,14 @@ export class Renderer {
     gl.depthMask(false);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.CULL_FACE);
+    if (water.length) {
+      p = programs.water.use();
+      lit(p);
+      gl.uniform1f(p.u('u_time'), this.time);
+      gl.uniform1i(p.u('u_ringed'), this.rings.n);
+      if (this.rings.n) gl.uniform4fv(p.u('u_rings'), this.rings.all);
+      all.run(p, water, UNIT.u_quads, UNIT.u_faces);
+    }
     blocks('pane', [glass], lit);
     gl.disable(gl.CULL_FACE);
     if (this.softs.n || this.halos.n) {
@@ -552,7 +573,7 @@ export class Renderer {
     const more = (this.cubes.n ? 2 : 0) + (this.softs.n ? 1 : 0) + (this.halos.n ? 1 : 0);
     const { rectangles, calls } = all.tally;
     this.drawn = { rectangles, calls: calls + more, sun: casts, above: 0 };
-    this.cubes.n = this.softs.n = this.halos.n = 0;
+    this.cubes.n = this.softs.n = this.halos.n = this.rings.n = 0;
     all.clear();
     this.cuts = false;
   }

@@ -115,6 +115,16 @@ export class Town extends Yard {
       this.stand(`tree${(u + 200) % 3}`, x + u, y + v, 0, 8);
   }
 
+  /** Pigeons on the square, and by the road. */
+  protected pigeons(): void {
+    const { laid, course } = this;
+    const { x, y } = SQUARE;
+    laid.flocks.push({ kind: 'pigeon', x: x - 96, y: y + 40, r: 30, n: 11 });
+    laid.flocks.push({ kind: 'pigeon', x: x + 110, y: y + 44, r: 24, n: 8 });
+    for (const [i, b] of course.bends.entries())
+      this.roost('pigeon', b.to + 220 + dice(i, 81) * 200, (i % 2 ? 1 : -1) * (HALF + 40), 20, 7);
+  }
+
   /** People who are on the square for the shops. */
   protected shoppers(): void {
     const { x, y } = SQUARE;
@@ -264,6 +274,7 @@ class Race extends Town {
     this.stands(this.seats, (k) => (k === 0 ? 40 : 14));
     this.houses();
     this.square();
+    this.pigeons();
     this.shoppers();
     this.site(course.bends[4]!.to + 420);
     this.cut();

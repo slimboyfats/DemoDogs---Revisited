@@ -1,7 +1,9 @@
 import { goesOn, M } from '../engine/materials';
 import { Fours, LEVEL_WITH, shadeOf, type Mesh } from '../engine/mesher';
 import { PAD, SQUARE } from '../engine/painter';
+import { DRY } from '../engine/water';
 import { dice, waves } from '../models/kit';
+import { Reaches, SURFACE, type Waters } from './water';
 
 /**
  * What the ground is made of. It is solid blocks all the way down to the bottom of the deepest
@@ -108,12 +110,14 @@ export interface SquareMade {
 
 const N = SQUARE + PAD * 2;
 const patch = new Patch(N);
+const reaches = new Reaches(N);
 
 export function buildSquare(
   ground: Ground,
   a: number,
   b: number,
   digs: readonly Dig[],
+  waters: Waters | null = null,
 ): SquareMade {
   const [x0, y0] = [a * SQUARE - PAD, b * SQUARE - PAD];
   ground(x0, y0, patch);
@@ -129,7 +133,79 @@ export function buildSquare(
     const k = PAD + (j + PAD) * N;
     heights.set(patch.height.subarray(k, k + SQUARE), j * SQUARE);
   }
-  return { mesh: meshPatch(patch, digs.length > 0), heights, tops, soil: soilOf(patch) };
+  const mesh = meshPatch(patch, digs.length > 0);
+  if (waters?.over(x0, y0, N, reaches)) {
+    const glass = waterOf(patch.height, reaches, waters);
+    if (glass) return { mesh: { ...mesh, glass }, heights, tops, soil: soilOf(patch) };
+  }
+  return { mesh, heights, tops, soil: soilOf(patch) };
+}
+
+/** The top block of the water, and how far from the shore that is told. */
+const STANDS = Math.ceil(LEVEL + SURFACE) - 1;
+const SHORE = 7;
+
+/** The water over a patch, wherever that lies lower than the water stands: one sheet of blocks, as
+ * the ground hides what of it is in there (engine/water.ts says what is told of each). */
+function waterOf(
+  height: Uint8Array,
+  { inside, along, aside, runs }: Reaches,
+  w: Waters,
+): Mesh | null {
+  // how far off dry land each column is: once there, and once back
+  const off = new Float32Array(N * N);
+  for (let k = 0; k < N * N; k++) off[k] = height[k]! <= STANDS && w.wet(inside[k]!) ? SHORE : 0;
+  const least = (k: number, next: number, more: number): void => {
+    if (off[next]! + more < off[k]!) off[k] = off[next]! + more;
+  };
+  for (let j = 1; j < N - 1; j++)
+    for (let i = 1, k = 1 + j * N; i < N - 1; i++, k++) {
+      least(k, k - 1, 1);
+      least(k, k - N, 1);
+      least(k, k - N - 1, 1.41);
+      least(k, k - N + 1, 1.41);
+    }
+  for (let j = N - 2; j > 0; j--)
+    for (let i = N - 2, k = i + j * N; i > 0; i--, k--) {
+      least(k, k + 1, 1);
+      least(k, k + N, 1);
+      least(k, k + N + 1, 1.41);
+      least(k, k + N - 1, 1.41);
+    }
+  let [ax, ay, bx, by] = [SQUARE, SQUARE, -1, -1];
+  for (let j = 0; j < SQUARE; j++)
+    for (let i = 0, k = PAD + (j + PAD) * N; i < SQUARE; i++, k++)
+      if (off[k]) {
+        [ax, ay] = [Math.min(ax, i), Math.min(ay, j)];
+        [bx, by] = [Math.max(bx, i), Math.max(by, j)];
+      }
+  if (bx < 0) return null;
+  const [long, wide] = [bx - ax + 1, by - ay + 1];
+  const faces = new Uint8Array(long * wide * 4);
+  for (let j = 0, o = 0; j < wide; j++)
+    for (let i = 0, k = PAD + ax + (j + ay + PAD) * N; i < long; i++, k++, o += 4) {
+      if (!off[k]) {
+        faces[o + 3] = DRY;
+        continue;
+      }
+      faces[o] = Math.floor(along[k]!) & 255;
+      faces[o + 1] = (Math.floor(aside[k]!) + 128) & 255;
+      faces[o + 2] =
+        (Math.min(15, STANDS + 1 - height[k]!) << 4) | Math.min(15, Math.round(off[k]! * 2));
+      faces[o + 3] = Math.round(runs[k]! * 254);
+    }
+  return {
+    quads: Uint32Array.of(
+      (ax | (ay << 10) | (STANDS << 20)) >>> 0,
+      (long | (wide << 10) | (4 << 20)) >>> 0,
+      0,
+      0,
+    ),
+    quadCount: 1,
+    faces,
+    faceCount: long * wide,
+    size: [SQUARE, SQUARE, STANDS + 1],
+  };
 }
 
 /** What the painter of the ground is told of a patch: four bytes a column (`Still.soil`). */

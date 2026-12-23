@@ -3,7 +3,7 @@ import { M } from '../engine/materials';
 import type { Mesh } from '../engine/mesher';
 import { PAD } from '../engine/painter';
 import { buildSquare, DEEP, LEVEL, Patch, SQUARE, takeOut, type Dig } from './ground';
-import { forestCourse, forestGround } from './forest';
+import { FOREST_WATERS, forestCourse, forestGround } from './forest';
 import { HALF } from './track';
 
 const course = forestCourse();
@@ -77,13 +77,23 @@ test('a place is as high whichever piece of country it is worked out with', () =
   }
 });
 
-test('the road is flat, and lies at the level the wheels are told of', () => {
+test('the road is flat, and lies at the level the wheels are told of, but where a brook goes over it', () => {
   const p = new Patch(8);
-  for (let s = 0; s < course.length; s += 130) {
+  let wet = 0;
+  for (let s = 0; s < course.length; s += 65) {
     const at = course.stand(s, 20);
     ground(Math.floor(at.x), Math.floor(at.y), p);
-    for (const h of p.height) expect(h).toBe(LEVEL);
+    const dips = p.height.some((h) => h !== LEVEL);
+    if (!dips) continue;
+    wet++;
+    // it goes down gently, and never so far that one would have to swim
+    expect(FOREST_WATERS.inside(at.x, at.y)).toBeGreaterThan(-24);
+    expect(Math.min(...p.height)).toBeGreaterThanOrEqual(LEVEL - 5);
+    expect(Math.max(...p.height)).toBeLessThanOrEqual(LEVEL);
+    expect(Math.max(...p.height) - Math.min(...p.height)).toBeLessThan(4);
   }
+  expect(wet).toBeGreaterThan(1);
+  expect(wet).toBeLessThan(6);
 });
 
 test('a hole is as deep to a wheel as it is in the picture, and burnt round its edge', () => {

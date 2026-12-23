@@ -189,6 +189,7 @@ class Taken extends Town {
     this.put('camp-banner', x + 192, y + 118, FRONT);
     this.heap(x + 30, y - 44, 1);
     this.square();
+    this.pigeons();
   }
 
   /** Down the hill to where the first street crosses the road, and the camp behind it. */

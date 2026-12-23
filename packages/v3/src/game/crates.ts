@@ -21,13 +21,23 @@ const SENT = { ahead: 540, reach: 640, missed: 220, back: 330 } as const;
 /** Half as wide as a crate is. */
 const HALF = 10;
 
-/** Where the rows of crates of a race hang along the lap. */
-function round({ length }: Course): readonly number[] {
+/** Whether there is water at a place. */
+type Wet = (x: number, y: number) => number;
+
+/** Where the rows of crates of a race hang along the lap: well before a ford, not in it. */
+function round(course: Course, wet: Wet): readonly number[] {
+  const { length } = course;
   const n = Math.round((length - ROWS.first - 500) / ROWS.apart);
-  return Array.from(
-    { length: n + 1 },
-    (_, i) => ROWS.first + (i * (length - ROWS.first - 700)) / n,
-  );
+  const over = (s: number): boolean =>
+    [-90, 0, 90].some((by) => {
+      const { x, y } = course.stand(s + by);
+      return wet(x, y) > 0;
+    });
+  return Array.from({ length: n + 1 }, (_, i) => {
+    let s = ROWS.first + (i * (length - ROWS.first - 700)) / n;
+    while (over(s)) s -= 30;
+    return s;
+  });
 }
 
 export interface Crate {
@@ -59,20 +69,21 @@ export class Crates {
   constructor(
     r: Renderer,
     private course: Course,
+    wet: Wet,
     rows?: readonly number[],
   ) {
     this.looks = Object.fromEntries(
       CARGO.map((c) => [c, r.upload(thing(`cargo-${c}`).mesh, PASS.picture | PASS.sun)]),
     ) as Record<Cargo, Handle>;
-    this.follow(course, rows);
+    this.follow(course, wet, rows);
   }
 
   /** Hung up anew along another road: all round it, or in rows where it says, which end there. */
-  follow(course: Course, rows?: readonly number[]): void {
+  follow(course: Course, wet: Wet, rows?: readonly number[]): void {
     this.course = course;
     this.all.length = 0;
     this.end = rows?.at(-1) ?? null;
-    (rows ?? round(course)).forEach((s, row) => {
+    (rows ?? round(course, wet)).forEach((s, row) => {
       ROWS.lanes.forEach((d, i) => {
         const p = course.stand(s, d);
         // one in each row is a weapon, in another lane each time, and another weapon

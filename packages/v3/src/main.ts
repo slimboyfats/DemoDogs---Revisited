@@ -74,8 +74,9 @@ const r = new Renderer(canvas, {
   smooth: query.get('msaa') !== '0',
   thorough: query.has('still'),
 });
-/** Points of the picture to one of the page's when it is as sharp as it gets. */
-const finest = Math.min(devicePixelRatio || 1, 2.5);
+/** Points of the picture to one of the page's when it is as sharp as it gets: one for each of the
+ * screen's, or everything is blurred a little as it is stretched to fit. */
+const finest = Math.min(devicePixelRatio || 1, 3);
 /** How much of that is made use of. */
 let scale = Number(query.get('scale') ?? Math.min(1, 2 / finest));
 
@@ -510,12 +511,21 @@ async function play(): Promise<void> {
     again();
     test.start();
   });
-  const test = new SpeedTest($('#speed'), r.chip, sharpen, (on) => {
-    game.autopilot = on ? auto(game) : null;
-    pace.free = on;
-    // what it came to is what it goes on from
-    if (!on) hurry(set.pace);
-    if (!on && set.sharp) sharpen(set.sharp / 100);
+  const test = new SpeedTest($('#speed'), r.chip, {
+    sharpen,
+    told: (on) => {
+      game.autopilot = on ? auto(game) : null;
+      pace.free = on;
+      // what it came to is what it goes on from
+      if (!on) hurry(set.pace);
+      if (!on && set.sharp) sharpen(set.sharp / 100);
+    },
+    bang: () => game.staged(),
+    draw: () => {
+      game.draw(view());
+      r.wait();
+    },
+    screen: () => pace.screen,
   });
   $('#speed').addEventListener('click', () => {
     if (!test.running) $('#speed').hidden = true;

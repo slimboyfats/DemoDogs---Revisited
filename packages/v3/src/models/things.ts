@@ -47,7 +47,8 @@ import {
   stall,
 } from './town';
 import { dairy, logs, stump } from './dairy';
-import { bush, GROWN, pine, rock, ruin, tree, TREES } from './nature';
+import { bird, FLOCKS, POSES, type Bird } from './birds';
+import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
@@ -120,6 +121,13 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...several('pine', 4, (i) => pine(i + 1, 0.85 + i * 0.1)),
   ...several('bush', 6, bush),
   ...several('rock', 3, (i) => rock(i, 18 + i * 7, 11 + i * 6)),
+  ...several('reeds', 4, reeds),
+  ...several('lily', 5, lily),
+  ...Object.fromEntries(
+    (Object.keys(FLOCKS) as Bird[]).flatMap((b) =>
+      POSES.map((p) => [`bird-${b}-${p}`, () => bird(b, p)]),
+    ),
+  ),
   ...several('ruin', 3, (i) => ruin(i + 1)),
   ...several('stump', 3, stump),
   logs,

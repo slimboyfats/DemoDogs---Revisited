@@ -2,12 +2,15 @@ import type { Area } from '../engine/area';
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Giant, Small } from '../game/cats';
-import { dice } from '../models/kit';
+import type { Bird } from '../models/birds';
+import { cloud, dice } from '../models/kit';
 import { FLAGS, LOOKS } from '../models/things';
 import { KERB, seat, STAND } from '../models/trackside';
 import type { Box } from './box';
 import type { Bend, Course, Place } from './course';
+import type { Roost } from './flocks';
 import { HALF, kerbRuns, sharp } from './track';
+import { SURFACE, type Waters } from './water';
 
 /**
  * What stands round a track, laid out along the road: what every world has, kerbs and walls at the
@@ -58,6 +61,8 @@ export interface Laid {
   readonly poles: readonly Pole[];
   /** Where nobody races: who holds the land. */
   readonly cats: readonly Posted[];
+  /** Birds, and where each flock of them is at home. */
+  readonly flocks: readonly Roost[];
 }
 
 /** What the ground is like where something is to stand. */
@@ -77,12 +82,13 @@ const CELL = 64;
 const WIDE = 20;
 
 export class Yard {
-  readonly laid: { spots: Spot[]; crowd: Watcher[]; poles: Pole[]; cats: Posted[] } = {
-    spots: [],
-    crowd: [],
-    poles: [],
-    cats: [],
-  };
+  readonly laid: {
+    spots: Spot[];
+    crowd: Watcher[];
+    poles: Pole[];
+    cats: Posted[];
+    flocks: Roost[];
+  } = { spots: [], crowd: [], poles: [], cats: [], flocks: [] };
   /** What stands beside the road and is not to be hidden or stood on. */
   private readonly loose = new Map<number, Spot[]>();
 
@@ -91,7 +97,14 @@ export class Yard {
     protected readonly land: Lie,
     /** The stretch of country things are scattered over. */
     private readonly wild: Area = round(course),
+    /** Where there is water. */
+    private readonly waters: Waters | null = null,
   ) {}
+
+  /** Whether a place is on dry land, and so far from the water or more. */
+  protected dry(x: number, y: number, far: number): boolean {
+    return !this.waters || this.waters.inside(x, y) < -far;
+  }
 
   protected put(name: string, x: number, y: number, a = 0, sink = 0, tag?: string): Spot {
     const s = { name, x, y, z: this.land.height(x, y) - sink, a, ...(tag && { tag }) };
@@ -107,6 +120,7 @@ export class Yard {
   /** Whether there is room for something so big, clear of all that is as big; `take`: it has it now. */
   protected space(x: number, y: number, r: number, take = true): boolean {
     for (const b of this.floors) if (b.off(x, y) < r) return false;
+    if (!this.dry(x, y, r * 0.4)) return false;
     for (const o of this.big) if (sq(o.x - x) + sq(o.y - y) < sq(o.r + r)) return false;
     if (take) this.big.push({ x, y, r });
     return true;
@@ -128,6 +142,7 @@ export class Yard {
   /** Something beside the road: `s` along it, `d` to its left. */
   protected beside(s: number, d: number, name: string, a = 0): void {
     const p = this.course.stand(s, d);
+    if (!this.dry(p.x, p.y, 8)) return;
     const spot = this.put(name, p.x, p.y, p.a + a);
     const k = cell(p.x, p.y);
     const l = this.loose.get(k);
@@ -155,6 +170,42 @@ export class Yard {
         for (const o of this.loose.get(cell(u, v)) ?? [])
           if (sq(o.x - x) + sq(o.y - y) < far * far) return false;
     return true;
+  }
+
+  /** A flock of birds beside the road, by the one that is nearest to `s` where they have room. */
+  protected roost(kind: Bird, s: number, d: number, r: number, n: number): void {
+    for (let by = 0; by < 400; by = by > 0 ? -by : 40 - by) {
+      const { x, y } = this.course.stand(s + by, d);
+      if (this.away(x, y) < HALF + r || !this.dry(x, y, r) || !this.free(x, y, r)) continue;
+      if (!this.space(x, y, r + 8)) continue;
+      this.laid.flocks.push({ kind, x, y, r, n });
+      return;
+    }
+  }
+
+  /** What grows in the water, and at its edge: reeds in the shallows, lilies further out, a rock
+   * here and there. */
+  protected banks(): void {
+    const { waters } = this;
+    if (!waters) return;
+    const { x0, y0, x1, y1 } = waters.about;
+    const step = 13;
+    for (let v = Math.floor(y0 / step); v < y1 / step; v++)
+      for (let u = Math.floor(x0 / step); u < x1 / step; u++) {
+        const n = (k: number): number => dice(u, v, k + 51);
+        const [x, y] = [(u + 0.1 + n(0) * 0.8) * step, (v + 0.1 + n(1) * 0.8) * step];
+        const inside = waters.inside(x, y);
+        if (inside < -3 || inside > 46 || this.away(x, y) < HALF + 26) continue;
+        const turned = Math.floor(n(2) * 4) * (Math.PI / 2);
+        if (inside < 7) {
+          if (cloud(x / 44, y / 44, 31) > 0.53 && n(3) < 0.8)
+            this.put(`reeds${Math.floor(n(4) * 4)}`, x, y, turned, 1);
+          else if (n(3) > 0.95) this.put(`rock${Math.floor(n(4) * 2)}`, x, y, turned, 2);
+        } else if (inside > 15 && cloud(x / 50, y / 50, 33) > 0.6 && n(3) < 0.3) {
+          const i = Math.floor(n(4) * 5);
+          this.laid.spots.push({ name: `lily${i}`, x, y, z: SURFACE - 0.3, a: turned });
+        }
+      }
   }
 
   /** Two towers with lamps, one each side of the line. */

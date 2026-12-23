@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { settle } from '../engine/breaking';
 import { shaped } from '../engine/shaped';
+import { SURFACE } from '../engine/water';
 import { sizeOf, THINGS } from '../models/things';
 import { STAND } from '../models/trackside';
 import { needs } from '../work/shelf';
@@ -77,9 +78,21 @@ describe.each(WORLD_NAMES)('%s', (name) => {
   });
 
   test('all of it stands on the ground', () => {
-    for (const { name, x, y, z } of laid.spots)
-      if (!/^(kerb|arch|crane|bunting)/.test(name))
-        expect(Math.abs(z - land.height(x, y)), name).toBeLessThan(4);
+    for (const { name, x, y, z } of laid.spots) {
+      if (/^(kerb|arch|crane|bunting)/.test(name)) continue;
+      // or on the water, if that is where it belongs
+      const floats = name.startsWith('lily') && (world.waters?.inside(x, y) ?? 0) > 0;
+      const on = floats ? Math.max(SURFACE, land.height(x, y)) : land.height(x, y);
+      expect(Math.abs(z - on), name).toBeLessThan(4);
+    }
+  });
+
+  test('only what belongs there stands in the water', () => {
+    const { waters } = world;
+    if (!waters) return;
+    const all = laid.spots.filter(({ x, y }) => waters.inside(x, y) > 6);
+    for (const { name } of all) expect(name).toMatch(/^(lily|reeds|rock)/);
+    expect(all.length).toBeGreaterThan(8);
   });
 
   test('what can come down stands by itself as long as it is whole', () => {

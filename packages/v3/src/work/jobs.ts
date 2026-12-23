@@ -7,6 +7,7 @@ import type { Vehicle } from '../models/kit';
 import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
+import type { Waters } from '../world/water';
 import { worldOf, type WorldName } from '../world/worlds';
 
 /**
@@ -56,7 +57,7 @@ function assemble(vehicle: Vehicle): Assembled {
 }
 
 /** What the ground of a world is made of, for the one last asked about. */
-let ground: { world: WorldName; made: Ground } | null = null;
+let ground: { world: WorldName; made: Ground; waters: Waters | null } | null = null;
 
 export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
@@ -68,9 +69,9 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
       case 'square':
         if (ground?.world !== job.world) {
           const w = worldOf(job.world);
-          ground = { world: job.world, made: w.ground(w.course()) };
+          ground = { world: job.world, made: w.ground(w.course()), waters: w.waters ?? null };
         }
-        return buildSquare(ground.made, job.a, job.b, job.digs);
+        return buildSquare(ground.made, job.a, job.b, job.digs, ground.waters);
       case 'settle':
         return settle(
           volumeOf(job.cells, job.size),

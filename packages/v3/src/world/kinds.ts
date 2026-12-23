@@ -42,6 +42,8 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['tree', { hold: 'fixed', sways: 1, snaps: 46, light: 0.15 }],
   ['pine', { hold: 'fixed', sways: 0.8, snaps: 46, light: 0.15 }],
   ['bush', { hold: 'soft', sways: 1.5 }],
+  ['reeds', { hold: 'soft', sways: 2.4 }],
+  ['lily', { hold: 'none' }],
   ['stump', { hold: 'loose', mass: 0.3 }],
   ['logs', { hold: 'fixed', hollow: true, frail: 0.35, brittle: true }],
   ['crate', { hold: 'loose', mass: 0.16 }],

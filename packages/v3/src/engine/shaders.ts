@@ -110,7 +110,7 @@ Corner corner() {
 `;
 
 /** Which block's face a point is on. */
-const FACE = `
+export const FACE = `
 uniform usampler2D u_faces;
 uniform sampler2D u_mats;
 flat in uvec2 v_face;          // its first face; how many go each way

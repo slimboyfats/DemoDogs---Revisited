@@ -4,7 +4,8 @@ import { TREES } from '../models/nature';
 import { Course, type Corner } from './course';
 import { Meadow } from './grass';
 import type { Ground } from './ground';
-import { HALF, LEAD, sharp, trackGround } from './track';
+import { HALF, LEAD, sharp, trackGround, type Look } from './track';
+import { Waters, type Bed } from './water';
 import { Yard, type Laid, type Lie, type Seats } from './yard';
 
 /** The forest: a sunny meadow between woods, grandstands on the straights. */
@@ -23,8 +24,41 @@ const CORNERS: readonly Corner[] = [
 
 export const forestCourse = (): Course => new Course(CORNERS, HALF, 520, LEAD);
 
+/** A lake beside the straight that goes up on the left, and the brook out of it, over the road and
+ * away through the wood. */
+export const FOREST_WATERS = new Waters(
+  [
+    { x: -2076, y: -930, r: 96 },
+    { x: -2050, y: -800, r: 104 },
+    { x: -2020, y: -1030, r: 84 },
+    { x: -1950, y: -880, r: 90 },
+  ],
+  [
+    [
+      [-2110, -905, 60],
+      [-2210, -908, 66],
+      [-2300, -911, 74],
+      [-2390, -920, 66],
+      [-2450, -960, 34],
+      [-2510, -1060, 21],
+      [-2610, -1110, 20],
+      [-2700, -1060, 22],
+      [-2900, -1130, 22],
+    ],
+  ],
+);
+const BED: Bed = {
+  shore: [M.sand, M.sandDark],
+  wide: 11,
+  bottom: [M.bed, M.bedDark],
+  stones: [M.stoneLight, M.stoneDark],
+  ford: [M.cobble, M.cobbleDark],
+};
+export const FOREST_WATER: NonNullable<Look['water']> = { in: FOREST_WATERS, bed: BED };
+
 export const forestGround = (course: Course): Ground =>
   trackGround(course, {
+    water: FOREST_WATER,
     road: { top: M.asphalt, worn: M.rubber, under: M.asphaltDark, deep: M.dirt },
     lines: { edge: M.line, middle: M.line },
     verge: { wide: 3, some: M.dirtDark, most: M.dirt },
@@ -40,11 +74,21 @@ const WILD = { x0: -2860, y0: -2700, x1: 1900, y1: 560 } as const;
 /** What the forest is made of, whoever has it. */
 export class Forest extends Yard {
   constructor(course: Course, land: Lie) {
-    super(course, land, WILD);
+    super(course, land, WILD, FOREST_WATERS);
   }
 
   /** Whether the trees there have been cut down. */
   protected felled?(x: number, y: number): boolean;
+
+  /** The lake, what grows about it and who swims in it. */
+  protected lake(): void {
+    this.banks();
+    for (const [x, y, r] of [
+      [-2068, -905, 44],
+      [-2030, -790, 40],
+    ] as const)
+      this.laid.flocks.push({ kind: 'duck', x, y, r, n: 6, does: 'swims' });
+  }
 
   /** The wood: trees in groups, bushes at their feet, rocks, flowers everywhere there is room. */
   protected wood(): void {
@@ -92,6 +136,10 @@ class Race extends Forest {
     this.kerbs();
     this.walls();
     this.stands(this.seats, (k) => (k === 0 ? 46 : 16));
+    this.lake();
+    // doves on the grass, one flock or two on the way from each bend to the next
+    for (const [i, b] of course.bends.entries())
+      this.roost('dove', b.to + 260 + dice(i, 81) * 300, (i % 2 ? 1 : -1) * (HALF + 82), 30, 9);
     this.wood();
   }
 

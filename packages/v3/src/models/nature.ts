@@ -199,6 +199,64 @@ export function bush(seed: number): Volume {
   return v;
 }
 
+/** Reeds: stalks close together in the shallows, some with a brown head on them. */
+export function reeds(seed: number): Volume {
+  const [wide, high] = [18, 26];
+  const v = new Volume(wide, wide, high);
+  const c = wide / 2;
+  for (let i = 0; i < 34; i++) {
+    const a = dice(seed, i) * Math.PI * 2;
+    const far = Math.sqrt(dice(seed, i, 1));
+    const x = Math.floor(c + Math.cos(a) * far * (c - 2));
+    const y = Math.floor(c + Math.sin(a) * far * (c - 2));
+    const top = Math.round(high * (0.94 - far * 0.4) * (0.66 + 0.34 * dice(seed, i, 2)));
+    const thick = i % 3 ? 1 : 2;
+    v.box(x, y, 0, x + thick, y + 1, Math.round(top * 0.3), M.leafDark);
+    v.box(x, y, Math.round(top * 0.3), x + thick, y + 1, Math.round(top * 0.72), M.leaf);
+    v.box(x, y, Math.round(top * 0.72), x + 1, y + 1, top, i % 2 ? M.leafLight : M.leafPale);
+    if (i % 5 === 0) v.box(x, y, top - 7, x + 2, y + 2, top - 1, M.bark);
+  }
+  return v;
+}
+
+/** A few leaves of a water lily, round with a slit in them, and a flower on some. */
+export function lily(seed: number): Volume {
+  const wide = 30;
+  const v = new Volume(wide, wide, 5);
+  const pads = Array.from({ length: 5 }, (_, i) => ({
+    x: 7 + (i % 2) * 14 + dice(seed, i) * 4 - (i > 3 ? 8 : 0),
+    y: 6 + Math.floor(i / 2) * 11 + dice(seed, i, 1) * 3 - 3,
+    r: 3.6 + dice(seed, i, 2) * 2.6,
+    slit: dice(seed, i, 3) * Math.PI * 2,
+  }));
+  v.shape(
+    (x, y) => {
+      for (const p of pads) {
+        const [dx, dy] = [x - p.x, y - p.y];
+        const far = Math.hypot(dx, dy);
+        if (far > p.r) continue;
+        const [c, s] = [Math.cos(p.slit), Math.sin(p.slit)];
+        if (dx * c + dy * s > 0 && Math.abs(dy * c - dx * s) < 0.7) continue;
+        return far > p.r - 1.1 ? M.leafPale : dice(x, y, seed) > 0.75 ? M.leafLight : M.leaf;
+      }
+      return 0;
+    },
+    [0, 0, 0, wide, wide, 1],
+  );
+  if (seed % 3 === 1) return v;
+  const [m, p] = [seed % 2 ? M.white : M.pink, pads[seed % 5]!];
+  v.shape(
+    (x, y, z, was) => {
+      const a = Math.abs(x - Math.floor(p.x) - 0.5);
+      const b = Math.abs(y - Math.floor(p.y) - 0.5);
+      if (z > 3) return Math.max(a, b) < 0.6 ? M.yellow : 0;
+      return z > 1 && a + b < (z > 2 ? 2.6 : 3.6) ? m : was;
+    },
+    [0, 0, 1, wide, wide, 4],
+  );
+  return v;
+}
+
 /** A rock: a heap of hewn lumps, moss on top of some of it. */
 export function rock(seed: number, wide = 26, high = 18): Volume {
   const v = new Volume(wide, wide, high);

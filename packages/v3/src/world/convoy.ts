@@ -3,7 +3,7 @@ import { dice } from '../models/kit';
 import { Box } from './box';
 import { Poured, type Floor } from './camps';
 import type { Course } from './course';
-import { Forest } from './forest';
+import { Forest, FOREST_WATER } from './forest';
 import { Meadow } from './grass';
 import type { Ground } from './ground';
 import type { Orders } from './orders';
@@ -67,6 +67,7 @@ const floors = (course: Course): readonly Floor[] => {
 export const convoyGround = (course: Course): Ground =>
   trackGround(course, {
     open: true,
+    water: FOREST_WATER,
     road: { top: M.asphalt, worn: M.rubber, under: M.asphaltDark, deep: M.dirt },
     lines: { edge: M.line, middle: M.line },
     verge: { wide: 5, some: M.dirtDark, most: M.dirt },
@@ -88,6 +89,9 @@ class Convoy extends Forest {
     this.lorries(4720);
     this.dairy(c);
     this.fences();
+    this.lake();
+    for (const [i, s] of [900, 1900, 3600, 5200].entries())
+      this.roost('dove', s, (i % 2 ? 1 : -1) * (HALF + 88), 30, 8);
     this.wood();
   }
 

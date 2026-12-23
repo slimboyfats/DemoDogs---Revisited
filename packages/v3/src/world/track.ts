@@ -3,6 +3,7 @@ import { clouds, dice, waves } from '../models/kit';
 import { KERB } from '../models/trackside';
 import { AWAY, type Bend, type Course } from './course';
 import { LEVEL, type Ground, type Patch } from './ground';
+import { lay, Reaches, type Bed, type Waters } from './water';
 
 /**
  * What every track has: a road so wide, kerbs round its bends, the line that is the quickest round
@@ -107,6 +108,8 @@ export interface Look {
   readonly open?: boolean;
   /** Something painted on the road at a place, or 0. */
   readonly painted?: (s: number, d: number) => number;
+  /** The water in it, and what that lies in. */
+  readonly water?: { readonly in: Waters; readonly bed: Bed };
   /** The country the road goes through, asked for once by everyone who makes ground of it. */
   readonly country: (course: Course) => Country;
 }
@@ -127,10 +130,12 @@ class Sheets {
   readonly d: Float32Array;
   readonly fine: Float32Array;
   readonly edge: Float32Array;
+  readonly wet: Reaches;
 
   constructor(readonly n: number) {
     const row = (): Float32Array => new Float32Array(n * n);
     [this.s, this.d, this.fine, this.edge] = [row(), row(), row(), row()];
+    this.wet = new Reaches(n);
   }
 }
 
@@ -224,6 +229,52 @@ export function trackGround(course: Course, look: Look): Ground {
     p.shade[k] = Math.max(0, Math.min(15, light));
   };
 
+  /** The land beside the road at a place, `off` blocks from its edge. */
+  const beside = (p: Patch, f: Sheets, k: number, x: number, y: number, off: number): void => {
+    const d = f.d[k]!;
+    const s = f.s[k]!;
+    const near = d !== AWAY;
+    const i8 = near ? Math.floor(s / 8) : 0;
+    p.under[k] = M.dirt;
+    p.crust[k] = 4;
+    p.deep[k] = M.stoneDark;
+    p.height[k] = LEVEL;
+    const roll = dice(x, y);
+    p.shade[k] = 4 + roll * 8;
+    if (off < KERB.wide - 5 && kerbed[i8]) {
+      p.top[k] = M.stoneDark;
+      return;
+    }
+    // sand where cars run wide, raked; bare earth beside the road where wheels have been
+    const sand = pits[d > 0 ? 0 : 1];
+    const wide = near ? sand[i8]! + (sand[i8 + 1]! - sand[i8]!) * (s / 8 - i8) : 0;
+    if (pit.band && wide && off < 50 * wide) {
+      p.top[k] = off % 16 < 5 ? pit.band : pit.top;
+      p.under[k] = pit.under;
+      p.shade[k] = 6 + f.fine[k]! * 3 + roll * 3;
+      return;
+    }
+    const ragged = (waves(x / 26, y / 26, 8) - 0.5) * 16 + (dice(x >> 1, y >> 1, 3) - 0.5) * 5;
+    if (!pit.band && wide && off < (48 + ragged) * wide) {
+      const rake = (((off + waves(x / 34, y / 34, 2) * 9) % 6) + 6) % 6;
+      p.top[k] = pit.top;
+      p.under[k] = pit.under;
+      p.shade[k] = (rake < 1.2 ? 1 : 7.5) + f.fine[k]! * 5 + roll * 2.4;
+      // stones in it that the rake left lying
+      const stone = dice(x >> 1, y >> 1, 4);
+      if (stone > 0.985) {
+        p.top[k] = stone > 0.995 ? M.stoneDark : M.stoneLight;
+        p.tall[k] = 1;
+      }
+      return;
+    }
+    if (off < verge.wide + f.edge[k]! * verge.wide * 3) {
+      p.top[k] = roll + f.fine[k]! > 1.05 ? verge.some : verge.most;
+      return;
+    }
+    country.column(k, x, y, off, near);
+  };
+
   return (x0, y0, p) => {
     const { n } = p;
     let f = sheets.get(n);
@@ -233,57 +284,16 @@ export function trackGround(course: Course, look: Look): Ground {
     clouds(f.edge, x0, y0, n, 13, 4);
     country.begin(p, x0, y0, f.s, f.d);
     p.tall.fill(0);
+    const { water } = look;
+    const wet = water?.in.over(x0, y0, n, f.wet) ? water.bed : null;
     for (let j = 0, k = 0; j < n; j++)
       for (let i = 0; i < n; i++, k++) {
         const x = x0 + i + 0.5;
         const y = y0 + j + 0.5;
-        const d = f.d[k]!;
-        const s = f.s[k]!;
-        const off = Math.abs(d) - HALF;
-        if (off < 0) {
-          road(p, k, x, y, s, d);
-          continue;
-        }
-        const near = d !== AWAY;
-        const i8 = near ? Math.floor(s / 8) : 0;
-        p.under[k] = M.dirt;
-        p.crust[k] = 4;
-        p.deep[k] = M.stoneDark;
-        p.height[k] = LEVEL;
-        const roll = dice(x, y);
-        p.shade[k] = 4 + roll * 8;
-        if (off < KERB.wide - 5 && kerbed[i8]) {
-          p.top[k] = M.stoneDark;
-          continue;
-        }
-        // sand where cars run wide, raked; bare earth beside the road where wheels have been
-        const sand = pits[d > 0 ? 0 : 1];
-        const wide = near ? sand[i8]! + (sand[i8 + 1]! - sand[i8]!) * (s / 8 - i8) : 0;
-        if (pit.band && wide && off < 50 * wide) {
-          p.top[k] = off % 16 < 5 ? pit.band : pit.top;
-          p.under[k] = pit.under;
-          p.shade[k] = 6 + f.fine[k]! * 3 + roll * 3;
-          continue;
-        }
-        const ragged = (waves(x / 26, y / 26, 8) - 0.5) * 16 + (dice(x >> 1, y >> 1, 3) - 0.5) * 5;
-        if (!pit.band && wide && off < (48 + ragged) * wide) {
-          const rake = (((off + waves(x / 34, y / 34, 2) * 9) % 6) + 6) % 6;
-          p.top[k] = pit.top;
-          p.under[k] = pit.under;
-          p.shade[k] = (rake < 1.2 ? 1 : 7.5) + f.fine[k]! * 5 + roll * 2.4;
-          // stones in it that the rake left lying
-          const stone = dice(x >> 1, y >> 1, 4);
-          if (stone > 0.985) {
-            p.top[k] = stone > 0.995 ? M.stoneDark : M.stoneLight;
-            p.tall[k] = 1;
-          }
-          continue;
-        }
-        if (off < verge.wide + f.edge[k]! * verge.wide * 3) {
-          p.top[k] = roll + f.fine[k]! > 1.05 ? verge.some : verge.most;
-          continue;
-        }
-        country.column(k, x, y, off, near);
+        const off = Math.abs(f.d[k]!) - HALF;
+        if (off < 0) road(p, k, x, y, f.s[k]!, f.d[k]!);
+        else beside(p, f, k, x, y, off);
+        if (wet) lay(p, k, x, y, f.wet.inside[k]!, off, wet);
       }
     country.end();
   };

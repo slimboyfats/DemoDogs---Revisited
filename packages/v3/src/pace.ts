@@ -66,6 +66,11 @@ export class Pace {
     return Math.round(1000 / (this.every * this.period));
   }
 
+  /** Milliseconds from one picture of the screen to the next. */
+  get screen(): number {
+    return this.period;
+  }
+
   /** Whether the screen can show more than sixty a second. */
   get fast(): boolean {
     return this.period < SIXTY * 0.8;

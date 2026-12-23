@@ -186,6 +186,13 @@ export class Canyon extends Yard {
 
   /** All there is by nature: walls of rock, tables and needles of it out in the sand, cacti. */
   protected wilds(): void {
+    // vultures: they are up there all the time, and wait
+    for (const [i, b] of this.course.bends.entries()) {
+      // over the rocks, never over the road
+      const { x, y } = this.course.stand(b.mid + 240, -b.way * 250);
+      if (i % 2 === 0)
+        this.laid.flocks.push({ kind: 'vulture', x, y, r: 105, n: 3 + (i % 3), does: 'soars' });
+    }
     this.walls();
     this.rocks();
     this.sands();

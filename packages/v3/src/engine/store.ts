@@ -19,7 +19,7 @@ export interface Page {
 
 /** What a mesh is drawn into: the picture, lit there and then or with a coat of its own
  * (engine/coats.ts); the sun's map, the world from above; the ground, painted or `bare`, behind all
- * else in the picture; and glass, over it. */
+ * else in the picture; and what one sees through, over it: glass, and the water on the ground. */
 export const PASS = {
   picture: 1,
   sun: 2,
@@ -29,6 +29,7 @@ export const PASS = {
   glass: 16,
   bare: 32,
   coat: 64,
+  water: 256,
 } as const;
 
 /** A mesh that lies ready on the graphics chip. */
@@ -138,7 +139,9 @@ export class Store {
       reach: Math.hypot(x, y, z) / 2,
       passes: passes & PASS.picture ? passes | PASS.coat : passes,
       order: page.id,
-      glass: mesh.glass ? this.upload(mesh.glass, PASS.glass) : null,
+      glass: mesh.glass
+        ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass)
+        : null,
       heads: new Int32Array(BATCHES).fill(-1),
       near: 0,
     };

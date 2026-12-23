@@ -45,7 +45,7 @@ export class Tracks {
     if (kind === 'mech' || kind === 'hover') return;
     let l = this.traces.get(v);
     if (!l) this.traces.set(v, (l = [null, null, null, null]));
-    if (!v.alive || v.flying || v.z > 3 || v.z < -3) {
+    if (!v.alive || v.flying || v.wet || v.z > 3 || v.z < -3) {
       l.fill(null);
       return;
     }

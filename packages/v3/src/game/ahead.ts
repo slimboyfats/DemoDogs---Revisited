@@ -53,7 +53,7 @@ export class Ahead {
    * last asked. Nothing at all: it is shown where it is. */
   looks(coming: readonly Does[], dt: number): void {
     const { game, off } = this;
-    const { me, world, race } = game;
+    const { me, race } = game;
     if (!coming.length || !me.alive || !me.driven || game.autopilot || game.waiting) {
       this.clear();
       return;
@@ -65,7 +65,7 @@ export class Ahead {
     }
     const t = this.twin!;
     t.copies(me);
-    const floor = game.rolling.under(me, (x, y) => world.height(x, y));
+    const floor = game.footing(me);
     let steps = 0;
     if (race.running)
       for (const [hands, n] of coming)

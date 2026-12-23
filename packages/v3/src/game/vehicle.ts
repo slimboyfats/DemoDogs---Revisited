@@ -77,6 +77,8 @@ export interface Hook {
   readonly front: number;
 }
 
+/** How much of its speed water takes for each block it is deep, and the most it does. */
+const WADES = { holds: 0.05, most: 0.36 } as const;
 const WORLD = identity();
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
@@ -103,8 +105,9 @@ export class Vehicle {
   /** Where along the lap it is and how far beside the road's middle, if it is anywhere near. */
   readonly spot: Place = { s: 0, d: 0 };
   near = false;
-  /** Whether it is on the road. */
+  /** Whether it is on the road, and how deep the water is it goes through. */
   paved = true;
+  wet = 0;
   /** Forward and to its left, blocks a second. */
   ahead = 0;
   aside = 0;
@@ -315,7 +318,8 @@ export class Vehicle {
     this.spin += (rate * rolling - this.spin) * Math.min(1, dt * spec.nimble * firm);
 
     // the engine
-    const slow = (road ? 1 : spec.rough) * (1 - Math.min(0.5, lame * 0.13));
+    const wades = floats ? 0 : Math.min(WADES.most, this.wet * WADES.holds);
+    const slow = (road ? 1 : spec.rough) * (1 - Math.min(0.5, lame * 0.13)) * (1 - wades);
     if (spec.kind === 'mech') u += this.leap(c, u);
     else {
       const asked = c.boost && this.boost > 0;
@@ -332,7 +336,7 @@ export class Vehicle {
       else if (c.gas > 0) {
         const force = spec.push * (this.boosting ? 2.1 : 1) * c.gas;
         if (u < top) u += force * (1 - sq(Math.max(0, u / top)) * 0.86) * dt;
-        if (u > top) u -= (u - top) * 1.5 * dt;
+        if (u > top) u -= (u - top) * (wades ? 3 : 1.5) * dt;
       } else u *= Math.exp(-0.75 * dt);
       if (!road) u *= Math.exp((spec.rough - 1) * 0.66 * dt);
       if (lame) u *= Math.exp(-0.12 * lame * dt);
@@ -564,8 +568,9 @@ export class Vehicle {
   /** Shown there, turned and leaning as if hands had already done what they will: all the ground
    * and others do to it is as it is with that one. */
   poses(v: Vehicle, x: number, y: number, a: number, lean: number): void {
-    const { z, vz, pitch, flying, paved, near, ran, dip, gape, age, whirl } = v;
-    Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, near, ran, dip, gape, age, whirl });
+    const { z, vz, pitch, flying, paved, wet, near, ran, dip, gape, age, whirl } = v;
+    Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, wet, near, ran });
+    Object.assign(this, { dip, gape, age, whirl });
     this.roll = v.roll + lean;
     // its gun points where it points, whichever way its nose is shown
     this.aim = v.aim - turn(v.a, a);

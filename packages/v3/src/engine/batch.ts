@@ -99,8 +99,8 @@ export class Batch implements Brush {
   private leans = new Float32Array(this.room * 2);
   private next = new Int32Array(this.room);
   private near = new Float32Array(this.room);
-  private mays = new Uint8Array(this.room);
-  private seen = new Uint8Array(this.room);
+  private mays = new Uint16Array(this.room);
+  private seen = new Uint16Array(this.room);
   /** Of one mesh, those that a pass takes in, and which sides each of them shows. */
   private taken = new Int32Array(this.room);
   private shows = new Uint8Array(this.room);
@@ -184,7 +184,10 @@ export class Batch implements Brush {
 
   private grow(): void {
     this.room *= 2;
-    const more = <T extends Float32Array | Int32Array | Uint8Array>(was: T, each: number): T => {
+    const more = <T extends Float32Array | Int32Array | Uint16Array | Uint8Array>(
+      was: T,
+      each: number,
+    ): T => {
       const all = new (was.constructor as new (n: number) => T)(this.room * each);
       all.set(was);
       return all;
@@ -227,7 +230,7 @@ export class Batch implements Brush {
       const far = l[k + 3]!;
       // the way its shadow falls, down to the ground: it only counts if that comes into the picture
       const down = Math.max(z + below, 0) / uz;
-      let bits = 255;
+      let bits = 0xffff;
       for (let p = 0; p < 20; p += 4) {
         const a = planes[p]!;
         const b = planes[p + 1]!;

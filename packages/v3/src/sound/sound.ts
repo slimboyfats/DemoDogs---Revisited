@@ -30,6 +30,9 @@ const APART: Partial<Record<Noise['what'], number>> = {
   squeak: 0.06,
   roar: 0.6,
   splash: 0.1,
+  wade: 0.09,
+  hiss: 0.5,
+  flutter: 0.4,
   boost: 0.12,
 };
 /** What is heard through the wall, and comes back from afar. */
@@ -698,6 +701,29 @@ export class Sound {
           const f = 320 + Math.random() * 700;
           tone(f, 0.055, 0.17 * v, 'sine', 1.9, 0.12 + Math.random() ** 1.4 * 0.85);
         }
+        break;
+      case 'wade':
+        // wheels through water: a hiss that falls, and a slap under it
+        puff(0.34, 2600 * jit, 0.5, 1.1 * v, 'lowpass', 0.3);
+        puff(0.24, 5200, 0.5, 0.34 * v, 'highpass', 0.7, 0.02);
+        puff(0.12, 420 * jit, 0.8, 0.9 * v, 'bandpass', 0.6);
+        break;
+      case 'flutter':
+        // a good many wings at once, each beat a little weaker
+        for (let i = 0; i < 9; i++)
+          puff(
+            0.05,
+            (1500 + Math.random() * 900) * jit,
+            0.9,
+            (0.85 - i * 0.075) * v,
+            'bandpass',
+            0.7,
+            i * 0.062,
+          );
+        break;
+      case 'hiss':
+        puff(1.1, 4200, 0.6, 0.7 * v, 'highpass', 0.6);
+        puff(0.7, 1800, 0.7, 0.5 * v, 'bandpass', 0.6, 0.03);
         break;
       case 'step':
         puff(0.1, 260, 0.8, 1.2 * v, 'lowpass');

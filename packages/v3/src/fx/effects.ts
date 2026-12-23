@@ -31,6 +31,10 @@ interface Glow {
 /** How far outside the picture small stuff still counts: it may fly into it. */
 const ROOM = 110;
 
+/** What water that is thrown up looks like, by a dice: white for the most part. */
+const sprayed = (dice: number): number =>
+  dice > 0.5 ? M.foam : dice > 0.14 ? M.water : M.waterDark;
+
 /**
  * Everything that flies about for show: dust, smoke, sparks, flames, crumbs of what was hit. The
  * rules of the game never look at it.
@@ -299,6 +303,273 @@ export class Effects {
         life: 0.9 + this.p * 0.5,
         m: this.p > 0.4 ? M.water : M.white,
         fall: 260,
+      });
+  }
+
+  /** A front wheel goes through water and throws a wing of it up, out to its own side `ox`, `oy`:
+   * the faster (`much`, 0 to 1), the wider and the higher. */
+  wing(
+    x: number,
+    y: number,
+    z: number,
+    ox: number,
+    oy: number,
+    vx: number,
+    vy: number,
+    much: number,
+  ): void {
+    for (let n = 0.5 + much * 4.6; n > this.p; n--) {
+      const out = this.p;
+      const go = 24 + (70 + 150 * out) * much;
+      const back = 0.5 - 0.32 * out;
+      this.cubes.add({
+        x: x + ox * 4 + this.n * 5,
+        y: y + oy * 4 + this.n * 5,
+        z: z + 1,
+        vx: vx * back + ox * go + this.n * 26,
+        vy: vy * back + oy * go + this.n * 26,
+        vz: 22 + (56 + 92 * (1 - out * 0.6)) * much + this.p * 26,
+        size: 1.3 + this.p * (1.3 + 1.5 * much),
+        life: 0.3 + this.p * 0.36,
+        m: sprayed(this.p),
+        fall: 330,
+        from: 0.7,
+      });
+    }
+    if (this.p > 0.1 + much * 0.3) return;
+    this.cubes.add({
+      x: x + ox * 9,
+      y: y + oy * 9,
+      z: z + 5,
+      vx: vx * 0.34 + ox * (30 + 90 * much) + this.n * 30,
+      vy: vy * 0.34 + oy * (30 + 90 * much) + this.n * 30,
+      vz: 18 + 46 * much,
+      size: 7 + this.p * 9,
+      life: 0.35 + this.p * 0.4,
+      m: M.foam,
+      fall: 60,
+      drag: 1.8,
+      from: 0.4,
+      soft: 0.42,
+    });
+  }
+
+  /** What a wheel at the back throws up behind it. */
+  tail(x: number, y: number, z: number, vx: number, vy: number, much: number): void {
+    for (let n = 0.2 + much * 1.5; n > this.p; n--)
+      this.cubes.add({
+        x: x + this.n * 5,
+        y: y + this.n * 5,
+        z: z + 1,
+        vx: vx * (0.12 + this.p * 0.5) + this.n * 50,
+        vy: vy * (0.12 + this.p * 0.5) + this.n * 50,
+        vz: 26 + this.p * 130 * much,
+        size: 1.4 + this.p * 2.6,
+        life: 0.3 + this.p * 0.45,
+        m: sprayed(this.p),
+        fall: 320,
+        from: 0.7,
+      });
+  }
+
+  /** Foam that a wheel leaves on the water: it lies there for a while and drifts apart; `long`:
+   * how much longer than that. */
+  foam(
+    x: number,
+    y: number,
+    z: number,
+    ox: number,
+    oy: number,
+    vx: number,
+    vy: number,
+    long = 1,
+  ): void {
+    const go = 6 + this.p * 22;
+    this.cubes.add({
+      x: x + this.n * 7,
+      y: y + this.n * 7,
+      z: z - 0.4,
+      vx: vx * 0.05 + ox * go + this.n * 10,
+      vy: vy * 0.05 + oy * go + this.n * 10,
+      vz: 0,
+      size: 1.8 + this.p * 2.2,
+      life: (0.7 + this.p * 1.1) * long,
+      m: M.foam,
+      drag: 1.6,
+      from: 0.8,
+    });
+  }
+
+  /** One comes into the water with a splash: it parts before it, and closes again behind. */
+  plunge(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    much: number,
+    wide: number,
+  ): void {
+    const v = Math.hypot(vx, vy) || 1;
+    const [dx, dy] = [vx / v, vy / v];
+    const n = Math.round(26 + 64 * much);
+    for (let i = 0; i < n; i++) {
+      // a fan of it, from one side round before the nose to the other
+      const a = (this.p - 0.5) * 2.9;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const [ux, uy] = [dx * c - dy * s, dy * c + dx * s];
+      const go = (60 + this.p * 130) * (0.35 + 0.65 * much);
+      this.cubes.add({
+        x: x + dx * 16 + ux * wide,
+        y: y + dy * 16 + uy * wide,
+        z: z + 1,
+        vx: vx * 0.42 + ux * go,
+        vy: vy * 0.42 + uy * go,
+        vz: 40 + (40 + this.p * 150) * much,
+        size: 1.7 + this.p * 3.6,
+        life: 0.4 + this.p * 0.5,
+        m: sprayed(this.p),
+        fall: 330,
+        from: 0.7,
+      });
+    }
+    for (let i = 0; i < 4 + 7 * much; i++)
+      this.cubes.add({
+        x: x + dx * 14 + this.n * wide * 2,
+        y: y + dy * 14 + this.n * wide * 2,
+        z: z + 6,
+        vx: vx * 0.3 + this.n * 110,
+        vy: vy * 0.3 + this.n * 110,
+        vz: 24 + this.p * 50,
+        size: 9 + this.p * 11,
+        life: 0.45 + this.p * 0.5,
+        m: M.foam,
+        fall: 40,
+        drag: 2,
+        from: 0.35,
+        soft: 0.45,
+      });
+  }
+
+  /** A blast, or something heavy, in water: a column of it goes up, and a crown all round. */
+  spout(x: number, y: number, z: number, r: number): void {
+    const k = r / 17;
+    const big = Math.sqrt(k);
+    for (let i = 0; i < 150 * k; i++) {
+      // the nearer the middle, the higher
+      const far = this.p;
+      const a = this.p * Math.PI * 2;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const go = (16 + 46 * far) * big;
+      this.cubes.add({
+        x: x + c * r * 0.5 * far,
+        y: y + s * r * 0.5 * far,
+        z: z + this.p * 6,
+        vx: c * go,
+        vy: s * go,
+        vz: (120 + (1 - far) * 250 * (0.5 + this.p * 0.5)) * big,
+        size: (2 + (1 - far) * 3.4 + this.p * 2.4) * big,
+        life: 0.8 + this.p * 0.7,
+        m: sprayed(this.p),
+        fall: 330,
+        from: 0.6,
+      });
+    }
+    for (let i = 0; i < 84 * k; i++) {
+      const a = this.p * Math.PI * 2;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const go = (90 + this.p * 110) * big;
+      this.cubes.add({
+        x: x + c * r * 0.8,
+        y: y + s * r * 0.8,
+        z,
+        vx: c * go,
+        vy: s * go,
+        vz: (70 + this.p * 110) * big,
+        size: 1.6 + this.p * 3.2,
+        life: 0.5 + this.p * 0.6,
+        m: sprayed(this.p),
+        fall: 330,
+      });
+    }
+    // the mist that hangs over it, and the foam that is left
+    for (let i = 0; i < 20 * k; i++) {
+      const a = this.p * Math.PI * 2;
+      const far = r * this.p;
+      this.cubes.add({
+        x: x + Math.cos(a) * far,
+        y: y + Math.sin(a) * far,
+        z: z + 8 + this.p * 34 * big,
+        vx: Math.cos(a) * 34,
+        vy: Math.sin(a) * 34,
+        vz: 40 + this.p * 60,
+        size: (10 + this.p * 12) * big,
+        life: 0.8 + this.p * 0.9,
+        m: M.foam,
+        fall: 26,
+        drag: 1.4,
+        from: 0.3,
+        soft: 0.4,
+      });
+    }
+    for (let i = 0; i < 70 * k; i++) {
+      const a = this.p * Math.PI * 2;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const far = r * (0.3 + this.p * 1.5);
+      this.foam(x + c * far, y + s * far, z, c, s, c * 200, s * 200, 1.8);
+    }
+  }
+
+  /** A shot goes into the water, or a stone. */
+  plop(x: number, y: number, z: number): void {
+    for (let i = 0; i < 7; i++)
+      this.cubes.add({
+        x: x + this.n * 3,
+        y: y + this.n * 3,
+        z,
+        vx: this.n * 60,
+        vy: this.n * 60,
+        vz: 60 + this.p * 90,
+        size: 1.4 + this.p * 1.8,
+        life: 0.3 + this.p * 0.3,
+        m: sprayed(this.p),
+        fall: 330,
+      });
+  }
+
+  /** Water that runs off somebody. */
+  drop(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: vx * 0.8 + this.n * 16,
+      vy: vy * 0.8 + this.n * 16,
+      vz: 0,
+      size: 1.2 + this.p * 1.1,
+      life: 0.4 + this.p * 0.2,
+      m: this.p > 0.4 ? M.water : M.foam,
+      fall: 300,
+    });
+  }
+
+  /** Fire that is put out: a cloud of white. */
+  steam(x: number, y: number, z: number, vx: number, vy: number): void {
+    for (let i = 0; i < 16; i++)
+      this.cubes.add({
+        x: x + this.n * 34,
+        y: y + this.n * 34,
+        z: z + this.n * 8,
+        vx: vx * 0.6 + this.n * 50,
+        vy: vy * 0.6 + this.n * 50,
+        vz: 30 + this.p * 60,
+        size: 8 + this.p * 12,
+        life: 0.6 + this.p * 0.8,
+        m: M.foam,
+        fall: -20,
+        drag: 1.6,
+        from: 0.3,
+        soft: 0.55,
       });
   }
 
@@ -734,6 +1005,8 @@ export class Effects {
     this.jolt(x, y, 2 + r * 0.32);
     if (!this.seen(x, y)) return;
     const k = r / 17;
+    // water swallows most of the smoke
+    const wet = earth === M.foam;
     // what is in the air already is blown out of the way
     this.cubes.push(x, y, z, r * 6.5, 210 * k);
     this.glow(x, y, z + r * 0.6, r * 4.6, 0.7, 0.6);
@@ -789,7 +1062,7 @@ export class Effects {
       }
     }
     // black smoke that boils up out of it, in blocks as well
-    for (let i = 0; i < 46 * k; i++) {
+    for (let i = 0; i < (wet ? 12 : 46) * k; i++) {
       const a = this.p * Math.PI * 2;
       const far = r * (0.1 + this.p * 0.75);
       this.cubes.add({
@@ -853,7 +1126,7 @@ export class Effects {
         vz: 24 + this.p * 60,
         size: (7 + this.p * 9) * big,
         life: 1 + this.p * 1.5,
-        m: this.p > 0.4 ? M.smoke : M.puffDark,
+        m: wet ? M.foam : this.p > 0.4 ? M.smoke : M.puffDark,
         fall: -8,
         drag: 1.5,
         from: 0.3,
