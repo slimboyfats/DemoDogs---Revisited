@@ -40,10 +40,12 @@ const BELT = {
 } as const;
 /** So far outside the picture it still throws a shadow into it. */
 const THROWS = 130;
-/** What hides the vehicle here from the eye is not there: as wide a hole as that is in it, and it gets
- * smaller over so many blocks about that. Nor is what is right before the eye: nothing of it as near
- * as `near`, and all of it so much further off. */
-const SEEN = { r: 30, edge: 14, near: 120, more: 90 } as const;
+/** Where it is between the eye and the vehicle here one sees through it: its cubes draw together to so
+ * much of their size, all of them alike, so that it stays the ball it is. It does so once the way from
+ * the one to the other goes by as near as `from` of how far it reaches, and is itself again `over` of
+ * that further off. Nothing of it is right before the eye: none as near as `near`, and all of it so
+ * much further off. */
+const SEEN = { least: 0.27, from: 0.95, over: 0.6, near: 80, more: 80 } as const;
 const TAU = Math.PI * 2;
 
 /** The places on a planet, from its middle outwards. */
@@ -326,11 +328,12 @@ export class Planet implements Prey {
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    const left = leaves(eye, me);
     const put: Put = (x, y, z, size, turn, tip, m, glow, tone) => {
-      const big = size * left(x, y, z);
+      const far = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
+      const big = size * Math.min(1, (far - SEEN.near) / SEEN.more);
       if (big > 0.3) r.cubes.add(x, y, z, big, turn, tip, m, glow, tone);
     };
+    const thin = SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz);
     const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
     for (let k = 0; k < this.top; k++) {
       const core = k < CORE.n;
@@ -342,12 +345,23 @@ export class Planet implements Prey {
       else {
         // no two of them lie quite the same
         const turn = a + ((own & 7) - 3.5) * 0.03;
-        put(wx, wy, mz + z, Math.max(EDGE * 1.02, sizeOf(own)), turn, 0, this.m[k]!, 0, own & 3);
+        const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin;
+        put(wx, wy, mz + z, size, turn, 0, this.m[k]!, 0, own & 3);
       }
     }
     this.arrives(put, mz);
     this.belt(put, mz);
     r.halos.add(mx, my, mz, this.r * 2.5 + 34, 0, 0, this.light, 0.2 + 0.05 * beats);
+  }
+
+  /** How far it is out of the way between an eye and what that is to see, 0 to 1. */
+  private clears(eye: Vec3, me: Vec3, mz: number): number {
+    const [dx, dy, dz] = [me[0] - eye[0], me[1] - eye[1], me[2] - eye[2]];
+    const [ex, ey, ez] = [this.x - eye[0], this.y - eye[1], mz - eye[2]];
+    const long = sq(dx) + sq(dy) + sq(dz) || 1;
+    const t = Math.max(0, Math.min(1, (ex * dx + ey * dy + ez * dz) / long));
+    const off = Math.hypot(ex - dx * t, ey - dy * t, ez - dz * t) / this.r;
+    return smooth((off - SEEN.from) / SEEN.over);
   }
 
   /** How high over its middle what goes round it is, that way from it, for each block it is off. */
@@ -421,20 +435,3 @@ const smooth = (k: number): number => {
   const t = Math.max(0, Math.min(1, k));
   return t * t * (3 - 2 * t);
 };
-
-/** How much is left of a cube at a place: nothing where it is between an eye and what that is to
- * see. */
-function leaves(eye: Vec3, me: Vec3): (x: number, y: number, z: number) => number {
-  const [dx, dy, dz] = [me[0] - eye[0], me[1] - eye[1], me[2] - eye[2]];
-  const long = sq(dx) + sq(dy) + sq(dz) || 1;
-  return (x, y, z) => {
-    const [ex, ey, ez] = [x - eye[0], y - eye[1], z - eye[2]];
-    const far = sq(ex) + sq(ey) + sq(ez);
-    const all = far > sq(SEEN.near + SEEN.more) ? 1 : (Math.sqrt(far) - SEEN.near) / SEEN.more;
-    const t = (ex * dx + ey * dy + ez * dz) / long;
-    if (all <= 0 || t < 0 || t > 1) return Math.max(0, all);
-    const off = sq(ex - dx * t) + sq(ey - dy * t) + sq(ez - dz * t);
-    if (off > sq(SEEN.r + SEEN.edge)) return all;
-    return Math.max(0, Math.min(all, (Math.sqrt(off) - SEEN.r) / SEEN.edge));
-  };
-}

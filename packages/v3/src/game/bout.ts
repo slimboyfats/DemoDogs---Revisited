@@ -615,7 +615,8 @@ export class Bout {
   }
 
   /** So many cubes are knocked off a vehicle about a place, away from it. If that was somebody's
-   * work, such a part of them comes to that one. */
+   * work, such a part of them comes to that one. Under one's own dome nothing comes off: and if one is
+   * blown up there, all of it is home. */
   sheds(
     v: Vehicle,
     n: number,
@@ -628,11 +629,12 @@ export class Bout {
   ): void {
     const { game, scrap } = this;
     const { load } = v;
-    if (!load) return;
-    const [who, to] = [game.who(v), game.who(by)];
+    const safe = this.housed(v, v.x, v.y);
+    if (!load || (safe && v.alive)) return;
+    const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
     let theirs = 0;
-    if (v === game.me) this.sums.add('lost', Math.min(n, load.n));
+    if (v === game.me && !safe) this.sums.add('lost', Math.min(n, load.n));
     for (let k = Math.min(n, load.n); k > 0; k--) {
       const i = load.loosest(v, x, y, z, roll);
       const at = load.place(v, i);
@@ -651,7 +653,7 @@ export class Bout {
         ],
         m,
         own,
-        mine ? scrap.shies() : 0.5,
+        mine ? scrap.shies() : safe ? 0.15 : 0.5,
         who,
         mine ? to : -1,
       );
@@ -713,6 +715,10 @@ export class Bout {
     const foe = by && this.foes(v, by) ? by : null;
     for (const s of v.rig.parts) s.by = game.who(foe);
     if (!load?.n) return;
+    if (this.housed(v, v.x, v.y)) {
+      this.sheds(v, load.n, v.x, v.y, v.z + 40, 90);
+      return;
+    }
     if (v === game.me) game.news.push({ text: `${load.n} LOST`, tone: 'bad' });
     else if (foe === game.me && load.n >= JACKPOT) {
       game.news.push({ text: `JACKPOT! ${load.n}`, big: true, tone: 'good' });

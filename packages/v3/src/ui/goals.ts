@@ -11,8 +11,10 @@ const ASIDE = { left: 52, right: 262, top: 106, bottom: 52 } as const;
 const UPRIGHT = { left: 44, right: 44, top: 210, bottom: 330 } as const;
 /** Where the picture is from behind the vehicle it goes round that instead, flat on the ground: how
  * far off its end is, by the lesser side of the page, and how much of that up and down it; how long it
- * is itself, as it must not lie over the vehicle; and how near its tip may come to the lower edge. */
-const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14 } as const;
+ * is itself, as it must not lie over the vehicle; how near its tip may come to the lower edge; and how
+ * far under the vehicle's foot it is at the least, by the lesser side of the page: what is counted
+ * beside it stands over that. */
+const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const;
 /** How far down the page the tip of one that stands over something is at the least, and how much
  * further while there are words where it would be: in an arena those stand in the middle, so far to
  * both sides. */
@@ -140,7 +142,8 @@ export class Goals {
       const [u, v] = view.spot(me.x, me.y, me.z);
       const r = Math.min(w, h) * ROUND.far;
       const long = ROUND.long + beat;
-      const y = v * h + s * (r * ROUND.flat + long);
+      const down = Math.max(ROUND.under * Math.min(w, h), s * (r * ROUND.flat + long));
+      const y = v * h + down;
       this.put(this.way, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned);
       return;
     }

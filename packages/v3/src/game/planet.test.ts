@@ -131,6 +131,59 @@ describe('a thief', () => {
   });
 });
 
+describe('two magnets that pull at each other', () => {
+  /** The driver and somebody else nose to nose, with so many on each, for a second and a half. */
+  const tug = (mine: number, theirs: number): readonly [number, number] => {
+    const stage = alone();
+    const { me, game } = stage;
+    const foe = game.vehicles.find((v) => v.team !== me.team)!;
+    stage.loads(me, mine);
+    stage.loads(foe, theirs);
+    for (let i = 0; i < 180; i++) {
+      for (const [k, v] of game.vehicles.entries())
+        if (v !== me && v !== foe) stage.put(v, -300 + k * 80, 2230, 0);
+      stage.put(me, 0, 700, 0);
+      stage.put(foe, 100, 700, Math.PI);
+      game.step(idle());
+      const [a, b] = [me, foe].map((v) => game.bout!.thieves.robs(game.who(v)));
+      expect(a && b).toBeNull();
+    }
+    return [me.load!.n - mine, foe.load!.n - theirs];
+  };
+
+  it('have a winner: whoever pulls harder gets it all', () => {
+    const [mine, theirs] = tug(100, 600);
+    expect(mine).toBeGreaterThan(100);
+    expect(theirs).toBeLessThan(-100);
+    // one who drives pulls harder than one that nobody drives, until there is far more to be had
+    const [less, more] = tug(1400, 60);
+    expect(less).toBeLessThan(0);
+    expect(more).toBeGreaterThan(0);
+  });
+});
+
+describe('under their own dome', () => {
+  it('nobody can take anything off somebody, whatever they do', () => {
+    const stage = alone();
+    const { me, game } = stage;
+    const bout = game.bout!;
+    const home = bout.home(me)!;
+    stage.put(me, home.x, home.y, 0);
+    stage.loads(me, 300);
+    const foe = game.vehicles.find((v) => v.team !== me.team)!;
+    bout.sheds(me, 90, me.x, me.y, 30, 200, foe, 0.6);
+    bout.blown(me, me.x + 10, me.y, 10, 40, foe);
+    expect(me.load!.n).toBe(300);
+    // nor is anything lost to one who is blown up there
+    game.news.length = 0;
+    game.wreck(me, foe);
+    expect(me.load!.n).toBe(0);
+    expect(game.news.map((n) => n.text)).not.toContain('300 LOST');
+    stage.goes(4, () => ({}));
+    expect(bout.score(me.team)).toBeGreaterThan(290);
+  });
+});
+
 describe('everyone for themselves', () => {
   it('has no planets, and those nobody drives get on without', () => {
     const { game } = blankGame('wasp', undefined, 'solo');

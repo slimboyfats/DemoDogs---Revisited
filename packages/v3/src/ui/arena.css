@@ -356,7 +356,8 @@
 #sums .got span {
   translate: 0 -50%;
 }
-#sums .lost span {
+#sums .lost span,
+#sums .home span {
   translate: -100% -50%;
 }
 /* what is done with goes up, and is gone */

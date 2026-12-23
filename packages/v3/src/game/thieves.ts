@@ -17,6 +17,9 @@ const HOLD = { driver: 220, other: 165, side: 0.95, high: 64, waits: 0.3 } as co
 const PULLS = { least: 45, part: 0.5, most: 330, far: 0.35 } as const;
 /** What is left of it where nobody drives the thief, and where it is somebody who drives that it robs. */
 const MILD = { others: 0.7, driver: 0.3 } as const;
+/** Two that have hold of each other pull against each other: only the stronger of them has anything of
+ * it, what it pulls more; and to become that it takes so many a second more. */
+const STRONGER = 20;
 /** How much faster one goes that has hold of somebody, or all they had to do was to drive on. */
 const HANGS = 1.09;
 /** So many seconds after the last of them it is told how many they were, if they were as many. */
@@ -32,6 +35,8 @@ interface Grip {
   due: number;
   /** It has been told that it has. */
   told: boolean;
+  /** Something comes of it. */
+  wins: boolean;
 }
 
 /** What one had of another of late. */
@@ -64,7 +69,7 @@ export class Thieves {
   /** Whom one has hold of now, once cubes come off that one. */
   robs(who: number): Vehicle | null {
     const g = this.grips[who];
-    return g && this.game.time >= g.since + HOLD.waits ? g.on : null;
+    return g?.wins ? g.on : null;
   }
 
   /** Who has hold of one now: the first of them. */
@@ -98,20 +103,31 @@ export class Thieves {
       grips[who] = null;
       return;
     }
-    const g = was?.on === on ? was : (grips[who] = { on, since: game.time, due: 0, told: false });
-    if (game.time < g.since + HOLD.waits) return;
+    const { time } = game;
+    const g: Grip =
+      was?.on === on ? was : (grips[who] = { on, since: time, due: 0, told: false, wins: false });
+    if (time < g.since + HOLD.waits) return;
+    const back = grips[game.who(on)];
+    const against = back?.on === v && time >= back.since + HOLD.waits ? this.pull(on, v) : 0;
+    const much = this.pull(v, on) - against;
+    g.wins = much > (g.wins ? 0 : STRONGER);
+    if (!g.wins) return;
     if (!g.told) this.grabs(v, on, g);
-    const load = on.load!;
-    const k = 1 - Math.hypot(on.x - v.x, on.y - v.y) / this.reach(v);
-    const near = PULLS.far + (1 - PULLS.far) * Math.min(1, k * 1.7);
-    const mild = v.driven ? 1 : on.driven ? MILD.driver : MILD.others;
-    const kind = mild * bout.evens.robs(on, v);
-    g.due += Math.min(PULLS.most, PULLS.least + PULLS.part * load.n) * near * kind * dt;
-    const n = Math.min(load.n, Math.floor(g.due));
+    g.due += much * dt;
+    const n = Math.min(on.load!.n, Math.floor(g.due));
     if (!n) return;
     g.due -= n;
     bout.pulls(on, n, v);
     this.takes(v, on, n);
+  }
+
+  /** How many a second one pulls off another that it has hold of. */
+  private pull(v: Vehicle, on: Vehicle): number {
+    const k = 1 - Math.hypot(on.x - v.x, on.y - v.y) / this.reach(v);
+    const near = PULLS.far + (1 - PULLS.far) * Math.max(0, Math.min(1, k * 1.7));
+    const mild = v.driven ? 1 : on.driven ? MILD.driver : MILD.others;
+    const much = Math.min(PULLS.most, PULLS.least + PULLS.part * on.load!.n);
+    return much * near * mild * this.bout.evens.robs(on, v);
   }
 
   /** The first cubes are about to give: that is heard, and the one they are taken off is told. */

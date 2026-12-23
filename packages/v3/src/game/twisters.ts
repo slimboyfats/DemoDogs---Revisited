@@ -32,8 +32,8 @@ const TAKES = {
   high: 115,
   round: 280,
   spin: 15,
-  sheds: 110,
-  part: 0.6,
+  sheds: 90,
+  part: 0.4,
   spoils: 0.6,
 } as const;
 /** The wind about it: from how far off it draws vehicles in, and how hard. */
