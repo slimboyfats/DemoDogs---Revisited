@@ -107,8 +107,9 @@ async function play(): Promise<void> {
       if (query.has('auto')) game.autopilot = auto();
     }
     let now = 0;
-    // `?tape=20`: that many seconds of sound are taken down as the game goes
+    // `?tape=20`: that many seconds of sound are taken down as the game goes, `&from=30` on
     const long = Number(query.get('tape') ?? 0);
+    const from = Number(query.get('from') ?? 0);
     const tape = long ? new OfflineAudioContext(2, long * 44100, 44100) : null;
     const sound = tape && new Sound(tape);
     const draw = (t: number, controls?: Partial<Controls>): void => {
@@ -117,7 +118,11 @@ async function play(): Promise<void> {
         now += DT / game.tempo;
         game.step({ ...hands.read(), ...controls });
         if (!sound) continue;
-        sound.at(now);
+        if (now < from) {
+          game.noises.length = 0;
+          continue;
+        }
+        sound.at(now - from);
         sound.hear(game.noises, game.me);
         if (game.waiting) sound.quiet();
         else if (i % 2 === 0) sound.engines(game, game.me);

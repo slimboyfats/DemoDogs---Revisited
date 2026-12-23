@@ -132,7 +132,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   like (engine/mesher.ts). A part that moves by itself is a `Part` hung on another by its pivot (models/kit.ts),
   turned by name with a `Pose` (models/place.ts). Loose bits, fire and smoke are cubes (fx/cubes.ts, fx/effects.ts,
   engine/swarm.ts), fire solid and cooling as it goes, smoke see-through and sorted. `?still` leaves the clock to a
-  script (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20` with `heard()` for its sound), `?scale=`, `?zoom=` and
+  script (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20&from=30` with `heard()` for its sound), `?scale=`, `?zoom=` and
   `?msaa=` set how fine and from how far it is drawn.
 - **V3's picture is three passes, straight to the screen** (engine/renderer.ts, shaders.ts): the sun's map, the world
   from straight above in small (what stands round a place, its shade and the colour it throws back), the picture.
