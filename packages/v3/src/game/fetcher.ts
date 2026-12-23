@@ -7,7 +7,7 @@ import { FULL } from './load';
 import type { Mind } from './minds';
 import { Planet } from './planet';
 import type { Sight } from './rival';
-import { idle, type Controls, type Vehicle } from './vehicle';
+import { idle, type Controls, type Prey, type Vehicle } from './vehicle';
 import { Way } from './way';
 
 /** What one is about to do: bring home what it has, gather what lies there, drive through something,
@@ -35,7 +35,7 @@ const WORK = {
 } as const;
 /** What there is to be had of a foe besides its pile, the most a planet gives at one go, and what
  * crates and plates are worth, in cubes. */
-const WORTH = { foe: 45, planet: 1500, arms: 110, pad: 40 } as const;
+const WORTH = { foe: 45, planet: 1100, arms: 110, pad: 40 } as const;
 /** How far off it still thinks of somebody, of things, and of crates and plates; and how fast it
  * gets anywhere, about, in blocks a second. */
 const SEES = { foe: 1500, thing: 1100, crate: 1300, fast: 380 } as const;
@@ -56,6 +56,9 @@ const FLEES = { least: 40, minds: 0.7, more: 1.1, hops: 0.8 } as const;
  * wants some of what the others have there comes flat out, and jumps so far off, right into it. */
 const HOME = { fast: 330, from: 420 } as const;
 const JUMPS = { from: 190, to: 330 } as const;
+/** How much one dares go there, with something out of a crate and without; and what is left of that
+ * for each of its side that is on its way there already. */
+const RAIDS = { armed: 1, bare: 0.65, share: 0.25 } as const;
 
 /** Whatever stands there gives way to whoever comes fast enough: that is hardly in the way. */
 const bars = ({ model }: Solid, v: Vehicle): number =>
@@ -119,12 +122,19 @@ export class Fetcher implements Mind {
     if (game.time >= this.next || this.done(v)) {
       this.next = game.time + THINKS.every;
       this.goal = this.thinks(v);
-      this.bout.thieves.goes(this.own, this.goal?.kind === 'foe' ? this.goal.v : null);
+      this.bout.thieves.goes(this.own, this.after(v));
     }
     const c = this.goes(v, on);
     if (v.special) c.big = this.works(v, on);
     this.flees(v, c, on.dt);
     return c;
+  }
+
+  /** Whom it is after, or whose planet. */
+  private after(v: Vehicle): Prey | null {
+    const { goal, bout } = this;
+    if (goal?.kind === 'foe') return goal.v;
+    return goal?.kind === 'planet' ? bout.planets[1 - v.team]! : null;
   }
 
   /** One that has somebody on its tail gets away from them, once it has noticed. */
@@ -213,7 +223,9 @@ export class Fetcher implements Mind {
     for (const p of bout.planets) {
       if (p.k === v.team || !p.alive) continue;
       const ahead = p.n > bout.planets[v.team]!.n ? 1.3 : 1;
-      const armed = (v.special ? 1.2 : 0.8) * bout.evens.raids(v);
+      // not all of a side at once
+      const alone = pow(RAIDS.share, bout.thieves.after(this.own, p));
+      const armed = (v.special ? RAIDS.armed : RAIDS.bare) * bout.evens.raids(v) * alone;
       weigh(
         { kind: 'planet', x: p.x, y: p.y },
         p.x,

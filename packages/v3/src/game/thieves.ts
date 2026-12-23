@@ -2,7 +2,7 @@ import { sq } from '../engine/exact';
 import { turn } from '../world/course';
 import type { Bout } from './bout';
 import type { Game } from './game';
-import type { Vehicle } from './vehicle';
+import type { Prey, Vehicle } from './vehicle';
 
 /** Whoever has somebody before its nose has hold of what that one carries: from so near, if it is
  * driven and if not, no further to the side of its nose, and no further up or down than that; and it
@@ -43,8 +43,8 @@ interface Loot {
 export class Thieves {
   /** By the thief's place in the list. */
   private readonly grips: (Grip | null)[] = [];
-  /** Whom each of those that nobody drives is after. */
-  private readonly prey: (Vehicle | null)[] = [];
+  /** Whom, or whose planet, each of those that nobody drives is after. */
+  private readonly prey: (Prey | null)[] = [];
   private loots: Loot[] = [];
 
   constructor(
@@ -64,13 +64,14 @@ export class Thieves {
     return this.game.vehicles[i] ?? null;
   }
 
-  /** One of those that nobody drives makes up its mind to go for somebody, or for nobody. */
-  goes(who: number, on: Vehicle | null): void {
+  /** One of those that nobody drives makes up its mind to go for somebody, or for what a side has
+   * brought home, or for neither. */
+  goes(who: number, on: Prey | null): void {
     this.prey[who] = on;
   }
 
-  /** How many others are after one already. */
-  after(who: number, on: Vehicle): number {
+  /** How many others are after that already. */
+  after(who: number, on: Prey): number {
     return this.prey.reduce((n, v, k) => n + Number(v === on && k !== who), 0);
   }
 
