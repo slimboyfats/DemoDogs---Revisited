@@ -269,12 +269,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   inside, that others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and peel with a great
   magnet or a whirlwind; what they knock out is owed to them, and trails them until they are out of that dome. Each
   phone counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN"
-  beside the vehicle, and nowhere else: the lines at the top are for what others do). Rivals do all of it too: at most one a side raids at a time (`RAIDS` in fetcher.ts), and whoever
-  drives and is behind is robbed less (`Evens.robs`). What keeps it from being unfair: nothing comes off anybody under
-  their own dome, of two magnets that pull at each other only the stronger one gets something (`Grip.wins`), a
-  whirlwind or a punch takes half of a pile and no more. In `solo` there are no homes and so no planets. Judge it by: how
-  much of a broken thing is on whoever broke it after 3 s (nearly all), how long it takes a thumb that has picked
-  somebody to have their blocks (about 2 s), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
+  beside the vehicle, and nowhere else: the lines at the top are for what others do). Rivals do all of it too: at most
+  one a side raids at a time (`RAIDS` in fetcher.ts), and whoever drives and is behind is robbed less (`Evens.robs`).
+  What keeps it from being unfair: nothing comes off anybody under their own dome, of two magnets that pull at each
+  other only the stronger one gets something (`Grip.wins`), a whirlwind or a punch takes half of a pile and no more. In
+  `solo` there are no homes and so no planets. Judge it by: how much of a broken thing is on whoever broke it after 3 s
+  (nearly all), how long it takes a thumb that has picked somebody to have their blocks (about 2 s), what a raid brings
+  (300 to 500 of 3,000), and how often the lead changes.
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium and
   the moon base, each a world in teams and one for `solo`; `RULES` for what the ways to play are called). What they all
   have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates and pads, and whatever stands in one
