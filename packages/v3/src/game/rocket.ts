@@ -15,9 +15,12 @@ const LIGHTS = { from: 90, back: 260 } as const;
  * further off than `reach`, harder and harder; and as it goes whoever is still near to it loses such
  * a part of what they have on. */
 const BURNS = { for: 1.9, reach: 230, hard: 900, sheds: 0.22, near: 120 } as const;
-/** It flies off the way it was pushed: how far, how high, and for how many seconds. It never gets
- * nearer to the edge than `off`, nor to the skin of a dome than `dome`. */
-const FLIES = { far: 1000, high: 235, takes: 3, off: 420, dome: 330, turns: 5 } as const;
+/** It flies off the way it was pushed: how far, how high, and for how many seconds. That is so low
+ * that the picture has it in it, for whoever rammed it and comes after it too. It never gets nearer
+ * to the edge than `off`, nor to the skin of a dome than `dome`. */
+const FLIES = { far: 1000, high: 110, takes: 2.7, off: 420, dome: 330, turns: 5 } as const;
+/** What stands in its way is blown apart: so big a blast, and the next one so many seconds later. */
+const PLOUGHS = { r: 26, every: 0.14 } as const;
 /** How many cubes come out of it, how far about they come down, and for about how many seconds that
  * goes on. */
 const RAINS = { n: 600, wide: 430, for: 7 } as const;
@@ -54,6 +57,8 @@ export class Rocket {
   private a = 0;
   private far = 0;
   private rained = -99;
+  /** From when on it may blow the next thing apart that is in its way. */
+  private ploughs = 0;
 
   constructor(
     private readonly game: Game,
@@ -176,7 +181,9 @@ export class Rocket {
         this.bursts();
         return;
       }
-      const [[px, py, pz], [ux, uy, uz]] = this.flight(k);
+      const [foot, up] = this.flight(k);
+      const [[px, py, pz], [ux, uy, uz]] = [foot, up];
+      if (t > this.ploughs) this.clears(foot, up);
       if (tick % 2) thrust(fx, px, py, pz + FLAME, [-ux, -uy, -uz], 80);
       if (tick % 4 === 0) wake(fx, px - ux * 40, py - uy * 40, pz - uz * 40, 34);
       if (tick % 4 === 1 && k < 0.35) billows(fx, x, y, 0, 1 - k * 2);
@@ -213,6 +220,28 @@ export class Rocket {
     ];
   }
 
+  /** It is there with its foot, and points that way: if something stands in it that goes to pieces. */
+  private clears([x, y, z]: Vec3, [ux, uy, uz]: Vec3): void {
+    const { game } = this;
+    const long = SHIP.high * this.scale;
+    const [dx, dy, dz] = [ux * long, uy * long, uz * long];
+    // through its middle and along both of its sides
+    const wide = SHIP.r * this.scale * 0.8;
+    const [c, s] = [Math.cos(this.a) * wide, Math.sin(this.a) * wide];
+    let first = 2;
+    let side = 0;
+    game.world.near(x + dx / 2, y + dy / 2, long / 2, (o) => {
+      for (const k of [0, -1, 1]) {
+        const [ax, ay] = [x - s * k, y + c * k];
+        const met = o.way(ax, ay, z, ax + dx, ay + dy, z + dz);
+        if (met && met.t < first) [first, side] = [met.t, k];
+      }
+    });
+    if (first > 1) return;
+    this.ploughs = this.t + PLOUGHS.every;
+    game.blast(x - s * side + dx * first, y + c * side + dy * first, z + dz * first, PLOUGHS.r);
+  }
+
   /** Its flame strikes the ground: it blows everybody there away. */
   private blows(dt: number, tick: number, much: number): void {
     const { game, x, y } = this;
@@ -233,6 +262,7 @@ export class Rocket {
   private leaves(): void {
     const { game, bout, x, y } = this;
     this.to('flies');
+    this.ploughs = 0;
     bout.scrap.blast(x, y, 0, 40, null);
     this.hurls(BURNS.near, BURNS.sheds);
     bang(game.fx, x, y, 10, 1.8);

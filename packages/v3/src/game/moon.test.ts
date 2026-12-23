@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, test } from 'vitest';
+import type { Solid } from '../world/solid';
 import { worldOf } from '../world/worlds';
 import { DT, type Game } from './game';
 import { Leaps } from './leaps';
@@ -224,6 +225,28 @@ describe('the rocket', () => {
     expect(lie(x, y, 330)).toBeGreaterThan(100);
     goes(game, 24);
     expect(rocket().ready).toBe(true);
+  });
+
+  /** What part of its tower still stands once it was pushed that way and is gone. */
+  const tower = (way: number): number => {
+    let s: Solid | undefined;
+    game.world.near(0, 104, 30, (o) => {
+      if (o.model.name === 'gantry') s = o;
+    });
+    put(game, game.me, -Math.cos(way) * 150, -Math.sin(way) * 150, way, 420);
+    goes(game, 0.5, () => ({ gas: 1 }));
+    put(game, game.me, -200, -1900, 0);
+    goes(game, 5);
+    expect(rocket().does).toBe('away');
+    return s!.gone ? 0 : s!.left / s!.model.count;
+  };
+
+  it('leaves its tower alone if it goes another way', () => {
+    expect(tower(Math.PI)).toBe(1);
+  });
+
+  it('takes that along if it is in its way', () => {
+    expect(tower(Math.PI / 2)).toBeLessThan(0.7);
   });
 });
 

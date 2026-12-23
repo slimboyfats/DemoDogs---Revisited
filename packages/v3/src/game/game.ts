@@ -122,6 +122,9 @@ const TOPPLES = { spin: 3.1, up: 45 } as const;
  * of what one set off oneself there one feels. */
 const WHOLE = 2.4;
 const OWN = 0.25;
+/** How wide a way to the eye behind it the driver's own vehicle has to itself, for each block of its
+ * length: no loose cube or smoke gets into the picture there. */
+const CLEAR = 1.3;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
@@ -2479,7 +2482,13 @@ export class Game {
     r.prepare(cam);
     const { me } = this;
     const mine = this.shown();
-    Object.assign(r.hole, { x: mine.x, y: mine.y, z: mine.z + mine.spec.mid, r: this.veil.r });
+    Object.assign(r.hole, {
+      x: mine.x,
+      y: mine.y,
+      z: mine.z + mine.spec.mid,
+      r: this.veil.r,
+      clear: this.view.behind ? mine.spec.hull.long * CLEAR : 0,
+    });
     this.world.draw(this.time, area, this.cheer);
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
     const near = grown(area, 60);
