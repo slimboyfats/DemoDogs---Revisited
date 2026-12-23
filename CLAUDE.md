@@ -10,6 +10,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `pnpm dev:v3`; `/?ride=tank` (GARAGE), `&auto`, `/?show=all`    | V3, the new game on a new block engine (`packages/v3`), port 5174: an armed race of eight; `auto`: by itself     |
 | `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
+| `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm v3:shots [out-dir] [--only=town,milk] [--big]`            | V3: takes the pictures on the track and mission cards out of the game, each staged in a fight (`src/ui/shots/`)  |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
@@ -157,8 +158,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
   (work/jobs.ts) done by a `Pool` of workers, or on the spot where there are none (tests, `?still`); never build a
   mesh in the game's own step. The builders also sculpt every model while the page loads (work/shelf.ts: `thing`,
-  `assembled`), so a new model is an entry in `THINGS` (models/things.ts) or in the garage. What comes off is a
-  `Piece` (game/pieces.ts), a rigid body that falls asleep. A thing's `Kind` (world/scene.ts) says how it stands:
+  `assembled`), so a new model is an entry in `THINGS` (models/things.ts) or in the garage. The `Pool` takes jobs by
+  rank, the lowest first: under 0 is what is missing in the picture already, and what gets `Infinity` nobody wants
+  any more. What comes off is a `Piece` (game/pieces.ts), a rigid body that falls asleep. A thing's `Kind` (world/scene.ts) says how it stands:
   `none` (not in the way), `soft` (a bush), `loose` (flies off), `fixed`; `bursts` for what goes up, `sways` for what
   a gust bends. A mesh made for one thing is given back with `release`.
 - **V3's worlds** are entries in `WORLDS` (world/worlds.ts: forest, canyon, town), each worked out from nothing but
@@ -193,7 +195,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `GARAGE`, game/garage.ts, with its dog, colour and model); how it drives and rides its springs is game/vehicle.ts. A
   part under 60 per cent comes off and what it did goes with it; `strain`, the engine or the fuel shot out, or too few
   blocks left ends it, and a repair (game/healing.ts) flies the blocks back. Rivals (game/rival.ts) use the same
-  `Controls` as the driver's hands (input/hands.ts). `lineUp` puts everyone on the grid (the driver last) and gives
+  `Controls` as the driver's hands (input/hands.ts). `lineUp` puts everyone on the grid (who drives last) and gives
   the forest back what it lost, `begin` starts the lights; who is where is game/race.ts, `race.entries` in the order
   of `vehicles`. A race goes the same way however often it is drawn and on whatever screen (a test holds it to that):
   the rules throw `roll`, what is only there to be looked at throws `chance`; the rules never ask what is on the
@@ -237,8 +239,29 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   its hands for a step, `yield*` another act; `waits`, `roars`, `charges`, `sees` stars, which is when to shoot): king.ts,
   train.ts, boots.ts. A new one is such a file, its `Spec`, its model, a line in `BIGS` and its `NOTES`; `stands` has the
   picture be of both it and the driver, and as it comes apart (`Mission.falls`) `View` looks at it most of all.
+- **People play V3 together by each phone working out the same race** (`src/net/`): all that goes between them is
+  what their hands did, turn by turn (`TURN` in match.ts, 30 a second; log.ts). So whatever the rules do has to come
+  out the same on every phone, to the last bit: no `**` and no `Math` browsers differ in (engine/exact.ts puts our own
+  in its place; `sq`, `cube`, `pow`; ESLint watches), heavy work a rule waits for is an errand, which counts so many
+  steps after it was asked for (work/errands.ts), nothing is left over from the race before (`Game.sweep`), and no
+  rule asks who of `game.people` is `game.me`, nor for a setting. A `Party` in `lineUp` says who drives what, who of
+  them is the one here, and the seed; `seat` has the dog drive for one who is gone. `game.print` is one number for all
+  there is: party.test.ts holds phones of other sizes and speeds to the same one, and a phone that comes to another
+  works the race out anew.
+- **One of those who play together has the say** (net/gathering.ts: whoever has been there longest): what is driven
+  next, and in which turn everyone's hands count; the others follow, each at its own pace, and nobody waits for a bad
+  connection but the one who has it. If that one goes, the rest tell each other the last turns they know and the next
+  takes over. A `Wire` (net/wire.ts) is all this needs: tell everyone the latest (any word may get lost), and say
+  something to one of them. There are two: between windows of one browser (tabs.ts) and between pages on claude.ai
+  (page-room.ts, 4 KB at most in all that one tells of oneself). A server of our own would be a third. Judge a change
+  with `Air` (net/testing.ts): phones that lose words, are put away, come back and leave, by dice; then with real
+  windows, as a page nobody looks at stands still.
+- **What hands do online counts a moment later, but is seen at once** (game/ahead.ts): the own vehicle is shown turned
+  and moved as it will be by then (`game.shown()`: the picture, its smoke and its sound go by that; who is hit, and
+  where, goes by `game.me`), and a thumb means a lane of the road, not a way to point (`means`), or one would run wide
+  of every bend. Judge it by laps of a stand-in for a thumb at 0, 100 and 250 ms.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
-  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, tracks, sheet, hud, map, board, logo; page.css;
+  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, tracks, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). A track's
   card is a picture out of the game (`pnpm v3:shots`, take it again when the track or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
