@@ -2,8 +2,8 @@
 export interface Kept {
   make: string;
   world: string;
-  /** Where they were last, whatever is done there: a track, a mission or an arena. */
-  last: string;
+  /** Which arena they were in last: that is where the game opens. */
+  arena: string;
   /** What the driver is called by others, nothing: as their dog. */
   name: string;
   /** The room on the web they were last in, nothing: none yet. */
@@ -37,7 +37,7 @@ const ME = `${NAME}.me`;
 const FIRST: Kept = {
   make: 'bruiser',
   world: 'forest',
-  last: 'arena',
+  arena: 'arena',
   name: '',
   room: '',
   laps: 3,
@@ -75,7 +75,7 @@ export function read(text: string | null): Kept {
   const kept: Kept = { ...FIRST, bones: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
-    for (const k of ['make', 'world', 'last', 'name', 'room'] as const)
+    for (const k of ['make', 'world', 'arena', 'name', 'room'] as const)
       if (typeof was[k] === 'string') kept[k] = was[k];
     for (const k of NUMBERS) {
       const v = was[k];

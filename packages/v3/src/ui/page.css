@@ -620,14 +620,19 @@ kbd {
   background: linear-gradient(90deg, var(--yellow) var(--much), #14264f8c 0);
   transition: --much 0.25s ease-out;
 }
-#laps .slab {
+/* the arena comes first; the other side has the races and the missions */
+#picker:not(.roads) :is(#track, #laps, #less, #race, #mission),
+.roads :is(#sides, #play, #online, #more) {
+  display: none;
+}
+:is(#laps, #sides) .slab {
   --fill: #ffffff33;
   --foot: #0f2f78;
   color: #fff;
   height: 38px;
   box-shadow: 0 4px 0 var(--foot);
 }
-#laps .slab.on {
+:is(#laps, #sides) .slab.on {
   --fill: #fff;
   --foot: #aab4cc;
   color: var(--navy);
@@ -637,31 +642,46 @@ kbd {
   height: clamp(52px, 17vh, 76px);
   gap: 3px;
   min-width: 0;
-  font-size: 26px;
+  color: #fff;
+  font-size: 17px;
+}
+#ways :is(#play, #race) {
+  color: var(--navy);
+  font-size: 34px;
+}
+#ways #play {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 9px;
+  flex: 1.9;
 }
 #ways #race {
   --fill: #7fd24a;
   --foot: #3f8420;
-  flex: 0.74;
-  font-size: 22px;
+  flex: 1.5;
 }
 #ways #mission {
   --fill: var(--violet);
   --foot: #56259f;
-  flex: 1;
-  color: #fff;
-  font-size: 17px;
 }
 #ways #online {
   --fill: var(--pink);
   --foot: #96124a;
-  flex: 0.86;
-  color: #fff;
-  font-size: 17px;
+}
+/* to the other side and back */
+#ways :is(#more, #less) {
+  --fill: #ffffff33;
+  --foot: #0f2f78;
+  font-size: 15px;
+  line-height: 1.15;
 }
 #ways .cube {
   width: 30px;
   height: 30px;
+}
+#ways #play .cube {
+  width: 38px;
+  height: 40px;
 }
 #ways .sign {
   width: 33px;
@@ -1344,15 +1364,19 @@ kbd {
   #ways {
     gap: 7px;
   }
-  #ways .slab {
-    font-size: 18px;
+  #ways :is(#play, #race) {
+    font-size: 27px;
   }
-  #ways #race {
-    font-size: 18px;
-  }
-  #ways #mission,
-  #ways #online {
+  #ways :is(#mission, #online, #more, #less) {
     font-size: 12px;
+  }
+  #ways .cube {
+    width: 22px;
+    height: 23px;
+  }
+  #ways #play .cube {
+    width: 30px;
+    height: 32px;
   }
   #ways .sign,
   #ways #online .sign {
@@ -1422,7 +1446,7 @@ kbd {
   }
 }
 /* a short phone on its side: the track's button has to fit between the name and the card */
-@media (max-width: 740px) and (orientation: landscape) {
+@media (max-width: 800px) and (orientation: landscape) {
   #track {
     height: 46px;
     padding: 0 8px;
@@ -1456,15 +1480,8 @@ kbd {
   #ways {
     gap: 8px;
   }
-  #ways .slab {
-    font-size: 21px;
-  }
-  #ways #race {
-    font-size: 20px;
-  }
-  #ways #mission,
-  #ways #online {
-    font-size: 15px;
+  #ways :is(#mission, #online, #more, #less) {
+    font-size: 14px;
   }
   #track {
     left: auto;

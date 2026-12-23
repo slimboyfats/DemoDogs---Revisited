@@ -223,7 +223,7 @@ const ARENAS = {
   },
   solo: {
     ...PITCH,
-    title: 'ON YOUR OWN',
+    title: 'FREE FOR ALL',
     says: 'Eight dogs and no home. Whoever has the biggest pile at the end wins.',
     lay: layArena('solo'),
     rules: 'solo',

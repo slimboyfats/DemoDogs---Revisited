@@ -35,6 +35,7 @@ import {
   TRACK_NAMES,
   WORLD_NAMES,
   worldOf,
+  type ArenaName,
   type TrackName,
   type WorldName,
 } from './world/worlds';
@@ -145,7 +146,8 @@ async function play(): Promise<void> {
   };
   /** The track that races are on, wherever else one is. */
   const track = (): TrackName => TRACK_NAMES.find((n) => n === set.world) ?? 'forest';
-  const first = WORLD_NAMES.find((n) => n === (query.get('world') ?? set.last)) ?? track();
+  const arena = (): ArenaName => ARENA_NAMES.find((n) => n === set.arena) ?? 'arena';
+  const first = WORLD_NAMES.find((n) => n === query.get('world')) ?? arena();
   curtain(first);
   const game = new Game(r, pool, ride, undefined, await lay(first, builds));
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
@@ -254,8 +256,8 @@ async function play(): Promise<void> {
       await ground(told);
       away = false;
     }
-    set.last = name;
-    if (!game.mission && !game.bout) set.world = name;
+    if (game.bout) set.arena = name;
+    else if (!game.mission) set.world = name;
     keep(set);
   };
   /** The same with nothing else to be seen meanwhile. */
@@ -270,6 +272,8 @@ async function play(): Promise<void> {
     settings.hidden = true;
     board.close();
     $('#hud').hidden = $('#gear').hidden = true;
+    picker.arena = arena();
+    picker.roads = !game.bout;
     picker.open = true;
   };
   const drives = (): void => {
@@ -296,6 +300,10 @@ async function play(): Promise<void> {
     if (!game.waiting || game.mark.make !== make) game.lineUp(make);
     game.begin(laps);
     if (query.has('auto')) game.autopilot = auto(game);
+  };
+  const play = async (make: Make, name: ArenaName): Promise<void> => {
+    if (game.world.name !== name) await hop(name);
+    start(make, set.laps);
   };
   /** Nobody races where the cats are, or in an arena. */
   const race = async (make: Make, laps: number): Promise<void> => {
@@ -346,14 +354,12 @@ async function play(): Promise<void> {
     },
     () => void further(),
   );
-  const picker = new Picker(
-    ride,
-    laps,
-    (m) => (online ? online.drives(m) : game.lineUp(m)),
-    (make, laps) => void race(make, laps),
-    () => (missions.open = true),
-    () => (arenas.open = true),
-  );
+  const picker = new Picker(ride, laps, arena(), {
+    look: (m) => (online ? online.drives(m) : game.lineUp(m)),
+    play: (make, name) => void play(make, name),
+    race: (make, laps) => void race(make, laps),
+    missions: () => (missions.open = true),
+  });
   seats();
 
   // ---- together with others who have the page open now

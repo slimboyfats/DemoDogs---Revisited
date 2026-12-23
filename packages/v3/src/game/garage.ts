@@ -46,6 +46,8 @@ export interface Garaged {
   /** What it is called, and one line on what it is like. */
   readonly name: string;
   readonly says: string;
+  /** The same for an arena, where nobody has a gun, if it is another one there. */
+  readonly smashes?: string;
   /** Who drives it, and how high its voice is, Rex's being 1. */
   readonly dog: string;
   readonly voice: number;
@@ -69,6 +71,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
   wasp: {
     name: 'WASP',
     says: 'Lighter, livelier, stings.',
+    smashes: 'Light, lively and quick off the mark.',
     dog: 'BISCUIT',
     voice: 1.35,
     color: '#ffc61a',
@@ -79,6 +82,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
   skitter: {
     name: 'SKITTER',
     says: 'Cuts over the grass as fast as the road.',
+    smashes: 'Turns sharper than any of them.',
     dog: 'PICKLE',
     voice: 1.7,
     color: '#14b8ad',
@@ -88,6 +92,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
   mule: {
     name: 'MULE',
     says: 'Two big guns, four rockets, any ground.',
+    smashes: 'Strong, and still quick enough.',
     dog: 'MOOSE',
     voice: 0.72,
     color: '#ff8a1c',
@@ -116,6 +121,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
   tank: {
     name: 'IRONSIDE',
     says: 'Drives through walls and trees.',
+    smashes: 'The heaviest. Nobody shoves it aside.',
     dog: 'MAJOR',
     voice: 0.8,
     color: '#8f9a5b',
@@ -125,6 +131,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
   mech: {
     name: 'STOMPER',
     says: 'Boost makes it jump over things.',
+    smashes: 'Heavy, and quick on its feet.',
     dog: 'RUSTY',
     voice: 1.12,
     color: '#d9d3c4',
@@ -150,6 +157,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
   puffer: {
     name: 'PUFFER',
     says: 'Floats over holes and mines.',
+    smashes: 'Floats, and slides a long way.',
     dog: 'BUBBLES',
     voice: 1.25,
     color: '#ff8cc6',
@@ -165,15 +173,21 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
   },
 };
 
-/** What the gauges on the picking screen show, 0 to 1. */
-export function gauges({ spec }: Garaged): readonly { name: string; full: number }[] {
-  const { top, push, turn, frail, gun, big } = spec;
+/** What the gauges on the picking screen show, 0 to 1; in an arena its weight is what it has to
+ * fight with. */
+export function gauges(
+  { spec }: Garaged,
+  arena = false,
+): readonly { name: string; full: number }[] {
+  const { top, push, turn, frail, gun, big, mass } = spec;
   const span = (v: number, a: number, b: number): number =>
     Math.max(0.08, Math.min(1, (v - a) / (b - a)));
   return [
     { name: 'SPEED', full: span(top + push * 0.08, 262, 340) },
     { name: 'TURNING', full: span(turn, 1.7, 3.4) },
     { name: 'ARMOUR', full: pow(span(1 / frail.round, 12, 125), 0.6) },
-    { name: 'GUNS', full: span(gun.hurt / gun.every + big.holds * 1.2, 9, 20) },
+    arena
+      ? { name: 'WEIGHT', full: pow(span(mass, 0.4, 3.4), 0.7) }
+      : { name: 'GUNS', full: span(gun.hurt / gun.every + big.holds * 1.2, 9, 20) },
   ];
 }
