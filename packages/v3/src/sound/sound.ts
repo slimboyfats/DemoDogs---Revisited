@@ -749,13 +749,13 @@ export class Sound {
       }
       case 'burst':
         // a great dull boom up in the sky, sparks that crackle on their way down, and a tinkle
-        puff(0.08, 2400, 0.7, 1.3 * v, 'highpass');
-        puff(0.9, 1500, 0.5, 1.6 * v, 'lowpass', 0.1);
-        tone(92 * jit, 0.8, 0.9 * v, 'sine', 0.35);
-        puff(2.4, 380, 0.4, 0.6 * v, 'bandpass', 0.5, 0.1);
-        this.crackles(to, 40, 0.25, 2, 0.34 * v);
+        puff(0.08, 2400, 0.7, 2 * v, 'highpass');
+        puff(0.9, 1500, 0.5, 2.8 * v, 'lowpass', 0.1);
+        tone(92 * jit, 0.9, 1.5 * v, 'sine', 0.35);
+        puff(2.6, 380, 0.4, 1.2 * v, 'bandpass', 0.5, 0.1);
+        this.crackles(to, 64, 0.2, 2.3, 0.8 * v);
         for (let i = 0; i < 14; i++)
-          tone(hertz(12 + [0, 4, 7, 12][i % 4]!) * jit, 0.2, 0.09 * v, 'sine', 1, 0.5 + i * 0.13);
+          tone(hertz(12 + [0, 4, 7, 12][i % 4]!) * jit, 0.2, 0.17 * v, 'sine', 1, 0.5 + i * 0.13);
         break;
       case 'splash':
         // a tank full of milk, all at once, and then drop after drop

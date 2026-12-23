@@ -3,6 +3,7 @@ import type { Solid } from '../world/solid';
 import { turn } from '../world/course';
 import { RIM, type Bout } from './bout';
 import type { Game } from './game';
+import { Leaps, type Aim } from './leaps';
 import { FULL } from './load';
 import type { Mind } from './minds';
 import { Planet } from './planet';
@@ -11,10 +12,11 @@ import { idle, type Controls, type Prey, type Vehicle } from './vehicle';
 import { Way } from './way';
 
 /** What one is about to do: bring home what it has, gather what lies there, drive through something,
- * go for somebody, for the planet of the others, for a crate, or for something for the tank. */
+ * go for somebody, for the planet of the others, for a crate, for something for the tank, or set off
+ * the rocket. */
 type Goal =
   | {
-      readonly kind: 'home' | 'lot' | 'planet' | 'crate' | 'pad';
+      readonly kind: 'home' | 'lot' | 'planet' | 'crate' | 'pad' | 'rocket';
       readonly x: number;
       readonly y: number;
     }
@@ -32,6 +34,7 @@ const WORK = {
   planet: { takes: 1.6, gets: 0.2 },
   crate: { takes: 0.4, gets: 1 },
   pad: { takes: 0.4, gets: 1 },
+  rocket: { takes: 0.5, gets: 0.6 },
 } as const;
 /** What there is to be had of a foe besides its pile, the most a planet gives at one go, and what
  * crates and plates are worth, in cubes. */
@@ -51,6 +54,8 @@ const TAILS = { least: 40, back: 74, from: 240, share: 0.4 } as const;
 /** And one that is robbed itself, of as many, has had enough after some time: it shoots off with what
  * is in the tank, and hops about so many times a second. */
 const FLEES = { least: 40, minds: 0.7, more: 1.1, hops: 0.8 } as const;
+/** What part of that where a jump takes one out of everybody's reach. */
+const SOARS = 0.25;
 
 /** Who brings something home drives right under what hangs there, about so fast from so near on. Who
  * wants some of what the others have there comes flat out, and jumps so far off, right into it. */
@@ -88,6 +93,8 @@ export class Fetcher implements Mind {
   /** For how many seconds somebody has had hold of it, and how many of those it puts up with. */
   private robbed = 0;
   private readonly bears: number;
+  /** How it leaps, where there is hardly anything to pull it down. */
+  private readonly leaps: Leaps | null;
 
   constructor(
     private readonly game: Game,
@@ -95,6 +102,7 @@ export class Fetcher implements Mind {
     private readonly own: number,
   ) {
     this.way = new Way(game, bars);
+    this.leaps = game.world.air.slams ? new Leaps(game, bout) : null;
     const roll = (): number => 0.6 + game.roll() * 0.8;
     this.taste = {
       home: 0.8 + game.roll() * 0.5,
@@ -104,6 +112,7 @@ export class Fetcher implements Mind {
       planet: roll(),
       crate: roll(),
       pad: 1,
+      rocket: roll(),
     };
     this.bears = FLEES.minds + game.roll() * FLEES.more;
     this.next = own * 0.05;
@@ -127,7 +136,15 @@ export class Fetcher implements Mind {
     const c = this.goes(v, on);
     if (v.special) c.big = this.works(v, on);
     this.flees(v, c, on.dt);
+    this.leaps?.hands(v, c, this.aims());
     return c;
+  }
+
+  /** Where it is going. */
+  private aims(): Aim | null {
+    const { goal } = this;
+    if (goal?.kind === 'thing') return goal.s;
+    return goal?.kind === 'foe' ? { x: goal.v.x, y: goal.v.y, who: goal.v } : goal;
   }
 
   /** Whom it is after, or whose planet. */
@@ -144,7 +161,7 @@ export class Fetcher implements Mind {
     this.robbed = held ? this.robbed + dt : Math.max(0, this.robbed - dt * 0.5);
     if (this.robbed < this.bears) return;
     if (v.boost > 0.03 && !c.brake) c.boost = true;
-    if (held && game.roll() < dt * FLEES.hops) c.jump = true;
+    if (held && game.roll() < dt * FLEES.hops * (this.leaps ? SOARS : 1)) c.jump = true;
   }
 
   /** Whether there is nothing more to what it is at. */
@@ -154,6 +171,7 @@ export class Fetcher implements Mind {
     if (goal.kind === 'thing') return goal.s.gone;
     if (goal.kind === 'foe') return !goal.v.alive;
     if (goal.kind === 'home') return !v.load?.n;
+    if (goal.kind === 'rocket') return !this.bout.rocket?.ready;
     if (goal.kind === 'crate' && v.special) return true;
     return Math.hypot(goal.x - v.x, goal.y - v.y) < (goal.kind === 'lot' ? 20 : 30);
   }
@@ -217,6 +235,11 @@ export class Fetcher implements Mind {
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
     });
+    const rocket = bout.rocket?.offers(v);
+    if (rocket) {
+      const { x, y, cubes, lit } = rocket;
+      weigh({ kind: lit ? 'lot' : 'rocket', x, y }, x, y, Math.min(room, cubes));
+    }
     const { prize } = bout.drops;
     if (prize) weigh({ kind: 'thing', s: prize }, prize.x, prize.y, scrap.worth(prize));
     if (!best && !home) best = { kind: 'lot', x: 0, y: 0 };
@@ -262,7 +285,8 @@ export class Fetcher implements Mind {
     const c = this.way.go(v, x, y, Math.min(top * 1.5, round(v, x, y)), on.dt);
     c.jump = this.way.held;
     const a = Math.atan2(y - v.y, x - v.x);
-    const straight = goal.kind === 'foe' ? 300 : goal.kind === 'thing' ? STRAIGHT : 0;
+    const { kind } = goal;
+    const straight = kind === 'foe' ? 300 : kind === 'thing' || kind === 'rocket' ? STRAIGHT : 0;
     if (off < straight && !c.brake && Math.abs(turn(v.a, a)) < 1) c.want = a;
     c.boost =
       v.boost > (v.boosting ? 0.03 : 0.55) &&

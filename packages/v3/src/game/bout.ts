@@ -150,7 +150,7 @@ export class Bout {
     private readonly people: number,
   ) {
     this.tuned = { ...TUNED, air: game.world.air };
-    this.scrap = new Scrap(game, arena);
+    this.scrap = new Scrap(game, arena, this.teams ? arena.homes : []);
     this.pads = new Pads(game.r, game, arena.pads);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);

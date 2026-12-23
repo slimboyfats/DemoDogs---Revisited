@@ -18,9 +18,12 @@ const BURNS = { for: 1.9, reach: 230, hard: 900, sheds: 0.22, near: 120 } as con
 /** It flies off the way it was pushed: how far, how high, and for how many seconds. It never gets
  * nearer to the edge than `off`, nor to the skin of a dome than `dome`. */
 const FLIES = { far: 1000, high: 235, takes: 3, off: 420, dome: 330, turns: 5 } as const;
-/** How many cubes come out of it, what part of those rivals see in it, how far about they come down,
- * and for about how many seconds that goes on. */
-const RAINS = { n: 260, seems: 0.34, wide: 430, for: 7 } as const;
+/** How many cubes come out of it, how far about they come down, and for about how many seconds that
+ * goes on. */
+const RAINS = { n: 600, wide: 430, for: 7 } as const;
+/** What part of those they see in it whom nobody drives, and what of that if they went to the others;
+ * and for how many seconds they leave it to whoever drives. */
+const SEEMS = { all: 0.34, astray: 0.25, waits: 14 } as const;
 /** How many seconds after that the next one comes, from how high, and how many that takes. */
 const COMES = { after: 26, from: 1300, takes: 4.4 } as const;
 /** How many blocks the flame comes out over its foot. */
@@ -76,9 +79,18 @@ export class Rocket {
     return this.does === 'stands';
   }
 
-  /** How many cubes are to be had by setting it off, as a rival sees it. */
-  get worth(): number {
-    return RAINS.n * RAINS.seems;
+  /** What there is to be had of it, as those see it whom nobody drives: by setting it off, which is
+   * worth less if it would go to the others from where one comes from; or of what comes down. */
+  offers(v: Vehicle): { x: number; y: number; cubes: number; lit: boolean } | null {
+    const { x, y, bout, rain } = this;
+    const cubes = RAINS.n * SEEMS.all;
+    if (rain) return { ...rain, cubes, lit: true };
+    if (!this.ready || this.t < SEEMS.waits) return null;
+    const home = bout.home(v);
+    if (!home) return { x, y, cubes, lit: false };
+    const a = Math.atan2(y - v.y, x - v.x);
+    const ours = Math.cos(a) * (home.x - x) + Math.sin(a) * (home.y - y) > 0;
+    return { x, y, cubes: cubes * (ours ? 1 : SEEMS.astray), lit: false };
   }
 
   /** Where all of it comes down, from when it is lit until about when it is down. */
