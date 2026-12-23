@@ -12,6 +12,10 @@ const SEES = { far: 1300, rich: 260, least: 25 } as const;
 /** How big what stands over somebody is, near by and far off, and how far off that is; and how far
  * from the top of the page it stays. */
 const SIZES = { near: 1, far: 0.72, by: 1300, top: 46 } as const;
+/** So near to one another on the page the further one of two is not told, and one that was not has to
+ * get so much further out of the way first, or it would come and go. Words in the middle at the top,
+ * as wide as that to both sides, have their place to themselves. */
+const APART = { x: 30, y: 15, again: 1.4, words: 140 } as const;
 /** How many stand on the list where everyone is for themselves. */
 const BEST = 3;
 
@@ -74,6 +78,11 @@ class Tag {
     this.seen = false;
   }
 
+  /** How much room it has to have about it to be there. */
+  get room(): number {
+    return this.seen ? 1 : APART.again;
+  }
+
   put(x: number, y: number, size: number, n: number): void {
     if (!this.seen) this.box.style.display = '';
     this.seen = true;
@@ -91,11 +100,14 @@ export class Round {
   private readonly score = $('#score');
   private readonly haul = $('#haul');
   private readonly aim: Element = $('#aim');
+  private readonly words = [$('#tip'), $('#tells')] as const;
   private readonly sides = [new Side(), new Side()] as const;
   private readonly clock = el('span');
   /** One for each of them, by its place in the list; none for the one here. */
   private tags: (Tag | null)[] = [];
   private aims = false;
+  /** How far down the page there are words now. */
+  private low = 0;
   /** Which round they are of. */
   private of: Bout | null = null;
 
@@ -122,6 +134,11 @@ export class Round {
     chip.textContent = now;
     chip.hidden = !now;
     this.haul.classList.toggle('full', now.startsWith('FULL'));
+  });
+  private readonly told = shows<string>(() => {
+    this.low = Math.max(
+      ...this.words.map((e) => (e.textContent ? e.offsetTop + e.offsetHeight : 0)),
+    );
   });
   private readonly best = shows<string>((now) => {
     const list = this.haul.querySelector('ol')!;
@@ -205,10 +222,13 @@ export class Round {
   private names(w: number, h: number): void {
     const { game } = this;
     const { me } = game;
-    for (const [i, tag] of this.tags.entries()) {
-      if (!tag) continue;
+    this.told(this.words.map((e) => e.childNodes.length).join());
+    const near = this.tags.flatMap((tag, i) => {
       const v = game.vehicles[i]!;
-      const far = Math.hypot(v.x - me.x, v.y - me.y);
+      return tag ? [{ tag, v, far: Math.hypot(v.x - me.x, v.y - me.y) }] : [];
+    });
+    const there: (readonly [x: number, y: number])[] = [];
+    for (const { tag, v, far } of near.sort((a, b) => a.far - b.far)) {
       const n = v.load?.n ?? 0;
       if (!v.alive || (far > SEES.far && n < SEES.rich)) {
         tag.hide();
@@ -216,10 +236,18 @@ export class Round {
       }
       const up = Math.max(v.spec.hull.high, v.load?.box[3] ?? 0) + 9;
       const [u, t] = game.view.spot(v.x, v.y, v.z + up);
-      if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1) tag.hide();
+      const [x, y] = [u * w, Math.max(t * h, SIZES.top)];
+      const { room } = tag;
+      const clear =
+        (y - APART.y * room > this.low || Math.abs(x - w / 2) > APART.words * room) &&
+        !there.some(
+          ([a, b]) => Math.abs(x - a) < APART.x * room && Math.abs(y - b) < APART.y * room,
+        );
+      if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1 || !clear) tag.hide();
       else {
         const k = Math.max(0, 1 - far / SIZES.by);
-        tag.put(u * w, Math.max(t * h, SIZES.top), SIZES.far + (SIZES.near - SIZES.far) * k, n);
+        tag.put(x, y, SIZES.far + (SIZES.near - SIZES.far) * k, n);
+        there.push([x, y]);
       }
     }
   }

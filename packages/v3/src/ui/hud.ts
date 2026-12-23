@@ -37,10 +37,18 @@ const HINTS = [
   'Every cat you blow up gives you a rocket',
   'You cannot hurt the dogs who come along',
 ] as const;
-/** And of these in an arena. */
+/** And of these in an arena: how one drives there, by thumb or by keys, and then what it is about,
+ * which is not the same for teams and for those who are all for themselves. */
+const DRIVES = {
+  thumb: 'Left thumb: point where you want to go',
+  keys: 'Drive with the arrows or W A S D',
+} as const;
+const SCORES = {
+  teams: 'Bring them home to score',
+  solo: 'The biggest pile at the end wins',
+} as const;
 const ROUNDS = [
   'Smash things: the blocks stick to you',
-  'Bring them home to score',
   'Hit others at full BOOST to blow them up',
   'Yellow cans fill your BOOST',
   'JUMP twice, hold BOOST: you fly',
@@ -324,7 +332,10 @@ export class Hud {
     if (bout) {
       // the first three rounds all of them one after another, then one each time
       if (n > 2) return race.clock < READS ? ROUNDS[n % ROUNDS.length]! : '';
-      return ROUNDS[Math.floor((race.clock + 3) / READS)] ?? '';
+      const [first, ...more] = ROUNDS;
+      const how = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'keys' : 'thumb';
+      const all = [DRIVES[how], first, SCORES[bout.rules], ...more];
+      return all[Math.floor((race.clock + 3) / READS)] ?? '';
     }
     if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';
     if (race.clock < 4.5) return HINTS[0];

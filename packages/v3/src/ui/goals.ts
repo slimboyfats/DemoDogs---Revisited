@@ -10,8 +10,9 @@ const ARROW = '<path d="M10 2h10v10h8L15 26 2 12h8z"/><path d="M10 2h10v10h8L15 
 const ASIDE = { left: 52, right: 262, top: 106, bottom: 52 } as const;
 const UPRIGHT = { left: 44, right: 44, top: 210, bottom: 330 } as const;
 /** Where the picture is from behind the vehicle it goes round that instead, flat on the ground: how
- * far off, by the lesser side of the page, and how much of that up and down it. */
-const ROUND = { far: 0.3, flat: 0.52 } as const;
+ * far off its end is, by the lesser side of the page, and how much of that up and down it; how long it
+ * is itself, as it must not lie over the vehicle; and how near its tip may come to the lower edge. */
+const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14 } as const;
 /** How far down the page the tip of one that stands over something is at the least, and how much
  * further while there are words where it would be: in an arena those stand in the middle, so far to
  * both sides. */
@@ -129,8 +130,10 @@ export class Goals {
     const turned = (Math.atan2(s, c) * 180) / Math.PI - 90;
     if (view.behind) {
       const [u, v] = view.spot(me.x, me.y, me.z);
-      const r = Math.min(w, h) * ROUND.far + beat;
-      this.put(this.way, u * w + c * r, v * h + s * r * ROUND.flat, turned);
+      const r = Math.min(w, h) * ROUND.far;
+      const long = ROUND.long + beat;
+      const y = v * h + s * (r * ROUND.flat + long);
+      this.put(this.way, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned);
       return;
     }
     const box = w < h ? UPRIGHT : ASIDE;

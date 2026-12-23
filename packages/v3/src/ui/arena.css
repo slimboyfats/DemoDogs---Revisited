@@ -342,6 +342,12 @@
 .arena .goal {
   fill: var(--yellow);
 }
+.arena .goal.way {
+  left: -22px;
+  top: -39px;
+  width: 44px;
+  height: 41px;
+}
 .arena #map {
   right: calc(var(--right) + 50px);
   top: 6px;

@@ -204,7 +204,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   what is loose hops, the crowd leaps, leaves come off (`shed`), vehicles rock on their springs, the picture is
   knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
-  out). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
+  out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`).
+  A loose cube never looks bigger than a small part of the picture, however near to the eye it flies (`CUBE` in
+  shaders.ts). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
 - **V3's rules** are game/game.ts, in steps of 1/120 s (`STEP`; the game's own time goes 1.15 times as fast, `DT`),
   no `Math.random` and no clock in them: shots, blasts,
   crashes and what they do. What a make of vehicle is like is data (`Spec` in game/specs.ts, one entry each in
@@ -304,7 +306,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, tracks, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`; in the arena
-  `Chase.shows`, which goes round until nobody stands between). A track's
+  `Chase.shows`, which goes round until nobody stands between). It has two sides (`Picker.roads`): the arena, which the
+  page opens with, and races and missions behind it. A track's
   card is a picture out of the game (`pnpm v3:shots`, take it again when the track or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It

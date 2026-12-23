@@ -702,7 +702,9 @@ vec3 cube(out vec3 n) {
   R[1] *= to.y < 0.0 ? -1.0 : 1.0;
   R[2] *= to.z < 0.0 ? -1.0 : 1.0;
   n = R[max(gl_VertexID - 4, 0)];
-  return a_at.xyz + R * (CORNERS[gl_VertexID] * (a_at.w * 0.5));
+  // one that flies right past the eye hides nothing: none looks bigger than so much of the picture
+  float side = min(a_at.w, distance(u_eye, a_at.xyz) * 0.06);
+  return a_at.xyz + R * (CORNERS[gl_VertexID] * (side * 0.5));
 }
 // what is the same all over a side is told by its own corner: the others need not work it out
 const int OWN = 4;
