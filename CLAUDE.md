@@ -10,6 +10,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `pnpm dev:v3`; `/?ride=tank` (GARAGE), `&auto`, `/?show=all`    | V3, the new game on a new block engine (`packages/v3`), port 5174: an armed race of eight; `auto`: by itself     |
 | `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
 | `/?world=arena`, `/?world=solo`; `&auto`                        | V3: the arena, seen from behind the vehicle: two teams and their domes, or everyone for themselves               |
+| `/?world=moon`, `/?world=moon-solo`                             | V3: the moon base: the same two ways to play with hardly any gravity, leaps, slams and a rocket to ram           |
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
@@ -271,6 +272,25 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   drives and is behind is robbed less (`Evens.robs`). In `solo` there are no homes and so no planets. Judge it by: how
   much of a broken thing is on whoever broke it after 3 s (nearly all), how long it takes a thumb that has picked
   somebody to have their blocks (about 2 s), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
+- **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium and
+  the moon base, each a world in teams and one for `solo`; `RULES` for what the ways to play are called). What they all
+  have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates and pads, and whatever stands in one
+  half stands in the other turned half round, so that neither is the better one. What is its own is what stands there,
+  the land about it (`Beyond`), how it is looked at (`looks`), its `air` and its `poses`: where one's own vehicle stands
+  on the first screen, with the best of the arena behind it and friends beside it. A new one is its file, its models, a
+  row in `PLACES`, a scene in `scripts/v3-shots.mjs` and that picture in ui/where.ts. The rules never ask which arena it
+  is, only what it has: `world.air`, `bout.rocket`.
+- **The moon base** (world/moon.ts, models/moon.ts; Joel picked "Hardly any gravity. You jump over half the pitch, and
+  blocks fly high and come down slowly") is its `Air` (world/air.ts: how hard it pulls, how a jump goes up, how cubes
+  fly). Where that `slams`, JUMP is SLAM once one is up there: straight down (`SLAM` in game/vehicle.ts), led to whoever
+  is under one (`Smash.below`), who sees a red ring close on them, as the driver sees where they come down (`Below`,
+  game/below.ts). In the middle stands a `Rocket` (game/rocket.ts, fx/moon.ts): it flies off the way it is rammed,
+  bursts and rains cubes where one pushed it, and half a minute later the next one lands. Rivals do it all too: how they
+  leap over what is in the way and when they let themselves fall is `Leaps` (game/leaps.ts), what the rocket is worth to
+  them `Rocket.offers`, and they leave it alone at first, so that whoever drives has a go at it. The ground is in
+  heights (`Lies` in world/ground.ts), the sky has no air in it (engine/space.ts: stars, and the earth, laid out of
+  squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
+  time, and a slam from up there is seen coming.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows
