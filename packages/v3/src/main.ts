@@ -147,7 +147,14 @@ async function play(): Promise<void> {
   /** The track that races are on, wherever else one is. */
   const track = (): TrackName => TRACK_NAMES.find((n) => n === set.world) ?? 'forest';
   const arena = (): ArenaName => ARENA_NAMES.find((n) => n === set.arena) ?? 'arena';
+  /** This is the arena, or the track, that one goes to from now on. */
+  const likes = (name: WorldName): void => {
+    const { arena, orders } = worldOf(name);
+    if (arena) set.arena = name;
+    else if (!orders) set.world = name;
+  };
   const first = WORLD_NAMES.find((n) => n === query.get('world')) ?? arena();
+  likes(first);
   curtain(first);
   const game = new Game(r, pool, ride, undefined, await lay(first, builds));
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
@@ -256,8 +263,7 @@ async function play(): Promise<void> {
       await ground(told);
       away = false;
     }
-    if (game.bout) set.arena = name;
-    else if (!game.mission) set.world = name;
+    likes(name);
     keep(set);
   };
   /** The same with nothing else to be seen meanwhile. */
@@ -594,9 +600,13 @@ async function play(): Promise<void> {
   /** It is over: the display makes room for how it went, and what was won is kept. */
   const ends = (): void => {
     $('#hud').hidden = $('#gear').hidden = true;
-    const { mission, world } = game;
-    if (!mission) return;
-    set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
+    const { mission, bout, world } = game;
+    if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
+    if (bout) {
+      const n = bout.share(game.vehicles.indexOf(game.me));
+      board.best = set.bests[world.name] ?? 0;
+      set.bests[world.name] = Math.max(n, board.best);
+    }
     keep(set);
   };
   let owed = 0;

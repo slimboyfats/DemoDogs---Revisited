@@ -155,6 +155,46 @@ describe('an arena', () => {
     expect(scrap.held[me.team]).toBeLessThanOrEqual(135);
   });
 
+  it('goes by what everyone had when the time was up, and by nothing after that', () => {
+    stage.again('bruiser');
+    const { me, game } = stage;
+    const bout = game.bout!;
+    const home = bout.home(me)!;
+    const foe = game.vehicles.find((v) => v.team !== me.team)!;
+    // one is home just in time with all of it on, the other never gets there
+    stage.put(me, home.x + 330, 60, Math.PI);
+    bout.left = 0.2;
+    stage.goes(0.1, () => ({}));
+    stage.put(me, home.x + 20, home.y, 0);
+    for (let i = 0; i < 150; i++) me.load!.takes(me, 3, i, me.x, me.y, 20);
+    for (let i = 0; i < 200; i++) foe.load!.takes(foe, 3, i, foe.x, foe.y, 20);
+    stage.goes(0.3, () => ({}));
+    expect(bout.over).toBe(true);
+    expect(bout.won).toBe(true);
+    const [ours, theirs] = [bout.score(me.team), bout.score(foe.team)];
+    expect(ours).toBe(150);
+    expect(theirs).toBe(0);
+    expect(bout.share(game.vehicles.indexOf(me))).toBe(150);
+    stage.goes(2, () => ({}));
+    expect([bout.score(me.team), bout.score(foe.team)]).toEqual([ours, theirs]);
+  });
+
+  it('keeps the place of one who is blown up right after it is over, each for themselves', () => {
+    const { me, game } = alone('bruiser', 'solo');
+    const bout = game.bout!;
+    const own = game.vehicles.indexOf(me);
+    for (let i = 0; i < 90; i++) me.load!.takes(me, 3, i, me.x, me.y, 20);
+    bout.left = 0.01;
+    game.step(idle());
+    game.step(idle());
+    expect(bout.over).toBe(true);
+    expect(bout.order[0]).toBe(own);
+    bout.sheds(me, 80, me.x, me.y, me.z, 1);
+    expect(me.load!.n).toBe(10);
+    expect(bout.order[0]).toBe(own);
+    expect(bout.score(own)).toBe(90);
+  });
+
   it('never has a vehicle carry more than there is room for', () => {
     stage.again('bruiser');
     const { load } = stage.me;

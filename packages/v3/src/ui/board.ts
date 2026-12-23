@@ -29,6 +29,8 @@ export interface Company {
 export class Board {
   /** The others, if one does not play alone. */
   company: Company | null = null;
+  /** The most the one here ever had in this arena before the round that is over. */
+  best = 0;
   private readonly box = $('#board');
   private was = '';
 
@@ -93,7 +95,7 @@ export class Board {
   private rounds(b: Bout): void {
     if (!this.news('round')) return;
     const { vehicles, race, names, me } = this.game;
-    const has = (i: number): number => (b.teams ? b.brings[i]! : b.score(i));
+    const has = (i: number): number => b.share(i);
     const order = vehicles.map((_, i) => i).sort((p, q) => has(q) - has(p));
     const lines = order.map((i, at) => {
       const e = race.entries[i]!;
@@ -110,14 +112,17 @@ export class Board {
     });
     const own = vehicles.indexOf(me);
     const place = order.indexOf(own) + 1;
+    const mine = has(own);
+    const { best } = this;
+    const beat = mine > best ? 'Your best yet!' : best ? `Your best: ${best}.` : '';
     if (!b.teams) {
       const says =
-        place === 1 ? 'The biggest pile of them all.' : `${has(order[0]!) - has(own)} more to win.`;
-      this.show(nth(place), says, 'ONCE MORE', lines);
+        place === 1 ? 'The biggest pile of them all.' : `${has(order[0]!) - mine} more to win.`;
+      this.show(nth(place), `${says} ${beat}`, 'ONCE MORE', lines);
       return;
     }
     const [ours, theirs] = [b.score(me.team), b.score(1 - me.team)];
-    const says = `${ours} blocks to ${theirs}. ${has(own)} of them you brought home.`;
+    const says = `${ours} blocks to ${theirs}, ${mine || 'none'} of them yours. ${beat}`;
     const lost = ours > theirs * CLOSE ? 'SO CLOSE!' : `${TEAMS[1 - me.team]!.name} WINS`;
     this.show(b.won ? 'YOU WIN!' : b.even ? 'A DRAW!' : lost, says, 'ONCE MORE', lines);
   }

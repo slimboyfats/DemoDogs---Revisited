@@ -30,6 +30,8 @@ export interface Kept {
   rounds: number;
   /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
   bones: Record<string, number>;
+  /** The most blocks they ever brought home, or had on, in a round of each arena. */
+  bests: Record<string, number>;
 }
 
 const NAME = 'demodogs.v3';
@@ -53,6 +55,7 @@ const FIRST: Kept = {
   raced: 0,
   rounds: 0,
   bones: {},
+  bests: {},
 };
 
 const NUMBERS = [
@@ -72,7 +75,7 @@ const NUMBERS = [
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
-  const kept: Kept = { ...FIRST, bones: {} };
+  const kept: Kept = { ...FIRST, bones: {}, bests: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
     for (const k of ['make', 'world', 'arena', 'name', 'room'] as const)
@@ -83,6 +86,8 @@ export function read(text: string | null): Kept {
     }
     for (const [k, v] of Object.entries(was.bones ?? {}))
       if (typeof v === 'number') kept.bones[k] = v & 7;
+    for (const [k, v] of Object.entries(was.bests ?? {}))
+      if (typeof v === 'number' && v > 0) kept.bests[k] = v;
   } catch {
     // not ours, or spoilt: begin again
   }

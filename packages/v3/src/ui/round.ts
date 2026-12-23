@@ -184,7 +184,8 @@ export class Round {
     this.time(minutes(bout.left));
     this.late(bout.left < 30);
     const n = me.alive ? (me.load?.n ?? 0) : 0;
-    this.own(n);
+    // where that is what counts, what one had when it was over stays there
+    this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
     if (bout.teams)
       this.sides.forEach((s, i) => {
         const team = i ? 1 - me.team : me.team;

@@ -12,6 +12,7 @@ test('what was kept is read back, and nonsense in it is left out', () => {
   });
   expect(read('{"laps":"many","zoom":null}')).toMatchObject({ laps: 3, zoom: 100 });
   expect(read('spoilt')).toMatchObject({ make: 'bruiser' });
+  expect(read('{"bests":{"arena":412,"solo":"lots"}}').bests).toEqual({ arena: 412 });
 });
 
 test('a time is said in minutes and tenths', () => {

@@ -115,6 +115,8 @@ export class Bout {
   /** Seconds since it was over. */
   after = 0;
   over = false;
+  /** What each side had when the time was up: whatever flies about after that changes nothing. */
+  private had: readonly number[] | null = null;
   readonly heaps: readonly Heap[];
   /** How much harm was done to each when something last was, and when that was. */
   private readonly sores = new WeakMap<Vehicle, { much: number; at: number }>();
@@ -259,9 +261,15 @@ export class Bout {
 
   // ---- how it stands
 
-  /** What a side has: what lies in its dome, or is on that vehicle. */
+  /** What a side has: what lies in its dome, or is on that vehicle; or had when it was over. */
   score(team: number): number {
+    if (this.had) return this.had[team]!;
     return this.teams ? this.scrap.held[team]! : (this.game.vehicles[team]?.load?.n ?? 0);
+  }
+
+  /** What one of them has done for that: what they brought home, or have on. */
+  share(i: number): number {
+    return this.teams ? this.brings[i]! : this.score(i);
   }
 
   /** The sides, the one that has the most first. */
@@ -356,8 +364,23 @@ export class Bout {
     }
   }
 
+  /** The time is up: what counts is counted. One who has made it home by then has brought all of
+   * that home, whether it has come off them yet or not. */
+  private counts(): void {
+    const { vehicles } = this.game;
+    const has = Array.from({ length: this.teams ? 2 : this.all }, (_, k) => this.score(k));
+    if (this.teams)
+      for (const [i, v] of vehicles.entries()) {
+        if (!v.alive || !v.load || !this.housed(v, v.x, v.y)) continue;
+        has[v.team]! += v.load.n;
+        this.brings[i]! += v.load.n;
+      }
+    this.had = has;
+  }
+
   private ends(): void {
     const { game } = this;
+    this.counts();
     this.over = true;
     game.rest((i) => this.mind(i));
     const { won, even } = this;

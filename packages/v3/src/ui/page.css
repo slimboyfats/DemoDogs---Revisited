@@ -1189,6 +1189,11 @@ kbd {
   height: 54px;
   font-size: 19px;
 }
+/* the one with more to say has more of the room */
+#board .row .slab {
+  flex: 1 1 auto;
+  padding: 0 10px;
+}
 
 #gear {
   position: fixed;
