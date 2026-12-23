@@ -40,6 +40,9 @@ const APART: Partial<Record<Noise['what'], number>> = {
   cell: 0.06,
   punch: 0.08,
   storm: 0.3,
+  liftoff: 1,
+  landing: 1,
+  burst: 0.5,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -55,7 +58,12 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'alarm',
   'punch',
   'storm',
+  'liftoff',
+  'landing',
+  'burst',
 ]);
+/** What is heard so many times as far off as anything else. */
+const WIDE: Partial<Record<Noise['what'], number>> = { liftoff: 3.4, landing: 2.6, burst: 3.4 };
 /** For how many seconds one is heard that goes on longer than others do. */
 const LONG: Partial<Record<Noise['what'], number>> = {
   gun: 0.5,
@@ -65,6 +73,9 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   rumble: 3.4,
   alarm: 3,
   magnet: 7,
+  liftoff: 5.6,
+  landing: 5.2,
+  burst: 3.2,
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
@@ -265,6 +276,14 @@ export class Sound {
     o.stop(t + long + 0.02);
   }
 
+  /** So many small cracks, now here, now there over so many seconds from `after` on. */
+  private crackles(to: AudioNode, n: number, after: number, long: number, vol: number): void {
+    for (let i = 0; i < n; i++) {
+      const at = after + Math.random() * long;
+      this.puff(to, 0.035, 1500 + Math.random() * 3600, 1.6, vol, 'bandpass', 0.6, at);
+    }
+  }
+
   /** One bark: a throat that opens and shuts. */
   private barks(to: AudioNode, voice: number, v: number, at: number): void {
     const throat = this.ac.createBiquadFilter();
@@ -348,9 +367,10 @@ export class Sound {
     x: number,
     y: number,
     ear: { x: number; y: number },
+    wide = 1,
   ): { near: number; side: number; far: number } {
     const [dx, dy] = [x - ear.x, y - ear.y];
-    const far = Math.hypot(dx, dy);
+    const far = Math.hypot(dx, dy) / wide;
     const near = far > FAR ? 0 : (1 / (1 + (far / HALF) ** 2)) * Math.min(1, (FAR - far) / 200);
     return { near, side: Math.max(-0.8, Math.min(0.8, dx / 420)), far };
   }
@@ -359,7 +379,7 @@ export class Sound {
   hear(noises: Noise[], ear: { x: number; y: number }): void {
     const t = this.now;
     for (const { what, x, y, loud, voice = 1 } of noises.splice(0)) {
-      const { near, side, far } = this.from(x, y, ear);
+      const { near, side, far } = this.from(x, y, ear, WIDE[what]);
       const v = near * loud;
       const since = t - (this.last.get(what) ?? -9);
       if (v < 0.02 || since < (APART[what] ?? 0)) continue;
@@ -707,6 +727,36 @@ export class Sound {
         }
         break;
       }
+      case 'liftoff': {
+        // it catches, roars louder and louder, tears itself off the ground and is gone
+        puff(0.3, 700, 0.6, 1.4 * v, 'lowpass', 0.4);
+        const g = this.swell(to, 1.5 * v, 2.1, 5.2);
+        this.puff(g, 5.2, 90, 0.7, 1.3, 'lowpass', 2.4);
+        this.puff(g, 5.2, 420, 0.5, 1.2, 'bandpass', 2.2);
+        this.puff(g, 5.2, 1700, 0.6, 0.35, 'bandpass', 0.8);
+        this.hum(g, 38, 74, 5.2, 0.3, 'sawtooth');
+        this.crackles(to, 26, 0.3, 3.4, 0.4 * v);
+        break;
+      }
+      case 'landing': {
+        // the same from high up: a hiss at first, and a roar by the time it is there
+        const g = this.swell(to, 1.2 * v, 4.1, 5);
+        this.puff(g, 5, 900, 0.5, 0.9, 'bandpass', 0.35);
+        this.puff(g, 5, 260, 0.6, 1.2, 'lowpass', 0.5);
+        this.hum(g, 96, 46, 5, 0.22, 'sawtooth');
+        this.crackles(to, 14, 2, 2.3, 0.35 * v);
+        break;
+      }
+      case 'burst':
+        // a great dull boom up in the sky, sparks that crackle on their way down, and a tinkle
+        puff(0.08, 2400, 0.7, 1.3 * v, 'highpass');
+        puff(0.9, 1500, 0.5, 1.6 * v, 'lowpass', 0.1);
+        tone(92 * jit, 0.8, 0.9 * v, 'sine', 0.35);
+        puff(2.4, 380, 0.4, 0.6 * v, 'bandpass', 0.5, 0.1);
+        this.crackles(to, 40, 0.25, 2, 0.34 * v);
+        for (let i = 0; i < 14; i++)
+          tone(hertz(12 + [0, 4, 7, 12][i % 4]!) * jit, 0.2, 0.09 * v, 'sine', 1, 0.5 + i * 0.13);
+        break;
       case 'splash':
         // a tank full of milk, all at once, and then drop after drop
         puff(0.5, 2400, 0.6, 1.3 * v, 'lowpass', 0.22);

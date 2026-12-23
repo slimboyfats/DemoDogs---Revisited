@@ -11,6 +11,7 @@ import { TRACER } from '../models/shots';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
 import { assembled, thing } from '../work/shelf';
+import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
 import { Scene } from '../world/scene';
 import { Mender, type Solid, type Told } from '../world/solid';
@@ -245,6 +246,9 @@ export interface Noise {
     | 'cell'
     | 'spring'
     | 'dive'
+    | 'liftoff'
+    | 'landing'
+    | 'burst'
     | 'punch'
     | 'magnet'
     | 'storm';
@@ -561,6 +565,7 @@ export class Game {
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length) : null;
     this.tracks.lawn = this.bout !== null;
+    this.fx.cubes.pull = this.world.air.fall / EARTH.fall;
     this.waiting = true;
     this.view.near = true;
     this.vehicles.length = 0;
@@ -1751,7 +1756,11 @@ export class Game {
       const [dx, dy] = [s.x - x, s.y - y];
       const far = Math.hypot(dx, dy) || 1;
       [s.blowX, s.blowY] = [(dx / far) * 160, (dy / far) * 160];
-      const { hold, bursts } = s.model.kind;
+      const { hold, bursts, launches } = s.model.kind;
+      if (launches) {
+        this.ruins.batter(s, 1, by);
+        return;
+      }
       big = s.model.scale;
       const told = this.scraps(s, x, y, z, hard, fling);
       const lost = s.bite(x, y, z, r * (hold === 'soft' ? 1.7 : 1.25), told);

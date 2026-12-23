@@ -475,7 +475,7 @@ function slim(z: number): number {
   return r * Math.max(0, 1 - pow((t - 0.34) / 0.66, 2.1));
 }
 
-/** The rocket on its three fins: white and orange, a red nose, a dog at the round window. */
+/** The rocket on its four fins: white and orange, a red nose, a dog at the round window. */
 export function ship(): Volume {
   const { high, foot, wide } = SHIP;
   const v = new Volume(wide, wide, high + 6);
@@ -508,8 +508,8 @@ export function ship(): Volume {
   });
   // its name goes up two sides
   for (const s of [-1, 1])
-    write('WOOF', 1, (u, w) => {
-      const y = s > 0 ? c + 11 - u + 0 : c - 12 + u;
+    write('DOG', 1, (u, w) => {
+      const y = s > 0 ? c + 8 - u : c - 9 + u;
       const x = s > 0 ? c + 13 : c - 14;
       for (let k = 0; k < 4; k++) {
         const px = Math.round(x - s * k);
@@ -518,8 +518,8 @@ export function ship(): Volume {
         return;
       }
     });
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * TURN + TURN / 12;
+  for (let k = 0; k < 4; k++) {
+    const a = ((k + 0.5) / 4) * TURN;
     const [s, t] = [Math.cos(a), Math.sin(a)];
     v.shape((x, y, z, was) => {
       if (was || z > 46) return was;

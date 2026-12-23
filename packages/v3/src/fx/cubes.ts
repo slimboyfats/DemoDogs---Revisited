@@ -62,6 +62,9 @@ const CLUSTER = Array.from({ length: 14 }, (_, i) => {
   };
 });
 
+/** How much longer a cube that falls is there where it hardly pulls. */
+const SLOW = 1.7;
+
 const FIELDS = 18;
 const enum F {
   X,
@@ -88,6 +91,9 @@ export class Cubes {
   private readonly all: Float32Array;
   private n = 0;
   private dice = 1;
+  /** How hard it pulls here, 1 being as everywhere: where it is less all that falls is there for
+   * longer, or it would be gone before it is down. */
+  pull = 1;
 
   constructor(
     private readonly most = 3000,
@@ -118,6 +124,7 @@ export class Cubes {
     const { all } = this;
     const o = i * FIELDS;
     const soft = c.soft ?? 0;
+    const slow = this.pull < 1 && (c.fall ?? 0) > 0;
     all[o + F.X] = c.x;
     all[o + F.Y] = c.y;
     all[o + F.Z] = c.z;
@@ -126,9 +133,9 @@ export class Cubes {
     all[o + F.VZ] = c.vz;
     all[o + F.SIZE] = c.size;
     all[o + F.AGE] = 0;
-    all[o + F.LIFE] = c.life;
+    all[o + F.LIFE] = slow ? c.life * SLOW : c.life;
     all[o + F.M] = c.m;
-    all[o + F.FALL] = c.fall ?? 0;
+    all[o + F.FALL] = (c.fall ?? 0) * (slow ? this.pull : 1);
     all[o + F.DRAG] = c.drag ?? 0;
     all[o + F.FROM] = c.from ?? 1;
     all[o + F.GLOW] = c.glow ?? 0;

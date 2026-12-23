@@ -212,7 +212,11 @@ export class Ruins {
    */
   batter(s: Solid, much: number, by: Vehicle | null): boolean {
     if (s.gone) return true;
-    const { tough = 1 } = s.model.kind;
+    const { tough = 1, launches } = s.model.kind;
+    if (launches) {
+      this.game.bout?.rocket?.hit(by);
+      return s.gone;
+    }
     s.strain += (much * (by?.cat ? 0.1 : 1)) / tough;
     if (s.strain < 1 && s.left > s.model.count * FALLS) return false;
     this.raze(s, by);

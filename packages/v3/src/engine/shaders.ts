@@ -741,7 +741,8 @@ export const CUBE_SUN_VS = `${HEAD}
 ${CUBE}
 void main() {
   vec3 n;
-  gl_Position = u_vp * vec4(cube(n), 1.0);
+  // what burns throws no shadow
+  gl_Position = a_paint.a > 0.2 ? vec4(2.0, 2.0, 2.0, 1.0) : u_vp * vec4(cube(n), 1.0);
 }`;
 
 /** Smoke and dust: see-through cubes, lit softly. */

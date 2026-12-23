@@ -77,6 +77,13 @@
   width: 30px;
   height: 27px;
 }
+/* up there it is the one to come straight down with */
+#hud.arena #mine.slams {
+  --fill: #ff5a3c;
+}
+#hud.arena #mine.slams svg {
+  transform: rotate(180deg);
+}
 .arena #mine .pips {
   display: none;
 }
