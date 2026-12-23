@@ -1,4 +1,4 @@
-import { cube, sq } from '../engine/exact';
+import { cube, pow, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
 import type { Arena } from '../world/pitch';
@@ -8,28 +8,34 @@ import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
 /** A side of a loose cube, in blocks. */
-export const EDGE = 4;
+export const EDGE = 5;
 /** How many there may be at once, those in the domes among them. */
-const MOST = 6500;
-/** How many cubes there are in anything at all, and how many blocks of a bigger one are worth one
- * more: were it all of them, a house would bury everybody. */
-const WORTH = { any: 16, more: 900 } as const;
+const MOST = 12000;
+/** How many cubes there are in a thing goes by how much of it one sees: by its blocks to the two
+ * thirds, so many of that. A crate has 36 of them, a house near three hundred. */
+const WORTH = 0.083;
 /** Seconds one lies about outside the domes until it is gone, and for how many at the end of that it
  * gets smaller; and how many are looked at in a step. */
-const STAYS = { for: 28, fades: 2.5, looks: 110 } as const;
-/** How far off a magnet reaches, and how much further up and down; and how far off one that is on
- * its way is let go again. */
-export const MAGNET = { reach: 92, over: 40, lets: 160 } as const;
+const STAYS = { for: 28, fades: 2.5, looks: 200 } as const;
+/** How far off a magnet reaches, how much further for each block that the pile on it does, and how
+ * much further up and down; and how far off one that is on its way is let go again. */
+export const MAGNET = { reach: 150, grows: 0.9, over: 40, lets: 330 } as const;
 /** The same for a big magnet out of a crate; how much faster they come to it; and how many it has out
  * of a heap that is not its own side's at a time. */
-export const GREAT = { reach: 290, lets: 420, hurries: 2.1, rips: 5 } as const;
+export const GREAT = { reach: 380, lets: 620, hurries: 1.7, rips: 12 } as const;
 /** Seconds no magnet gets hold of one that was just knocked off: it is seen to fly first. */
 const SHY = 0.42;
 /** And seconds until one that somebody lost can come back to that vehicle: others have it first. */
 const LOST = 2.6;
-/** How fast one comes to a vehicle that pulls it, on top of how fast that goes itself: from afar,
- * and when it is all but there; how soon it has turned that way; and how near is there. */
-const COMES = { far: 210, near: 420, turns: 9, there: 21 } as const;
+/** What somebody knocks loose is theirs: it comes to them after `shy` seconds, or up to `late` more,
+ * one after another, from so far off, and nobody else's magnet has it for so many seconds. */
+const OWED = { shy: 0.1, late: 0.22, reach: 1100, for: 3.4 } as const;
+/** What stands up to whoever runs into it is for all of them: so many of its cubes are nobody's. */
+const SHARED = 0.5;
+/** How fast one comes to a vehicle that pulls it, on top of how fast that goes itself, and how much
+ * faster for each block that it is further off, up to `most`: so it is there within a second from
+ * wherever it was. How soon it has turned that way; and how near is there. */
+const COMES = { by: 460, more: 2, most: 1300, turns: 16, there: 21 } as const;
 /** What is left of its speed when it strikes the ground, up and along; slower than that it lies. */
 const BOUNCE = { up: 0.34, on: 0.62, least: 62 } as const;
 /** How fast one rolls off a heap that is too steep, and hops as it does. */
@@ -70,6 +76,9 @@ export class Scrap {
   private readonly whose = new Int8Array(MOST);
   private readonly until = new Float32Array(MOST);
   private readonly since = new Float32Array(MOST);
+  /** Whoever has the first call on it, or -1, and until when. */
+  private readonly owed = new Int8Array(MOST);
+  private readonly due = new Float32Array(MOST);
   private look = 0;
   /** For those that lie: where, and the one under it. */
   private readonly cell = new Int32Array(MOST);
@@ -102,8 +111,8 @@ export class Scrap {
     const { x0, y0, x1, y1 } = arena.whole;
     this.air = game.world.air;
     this.slow = this.air.fall / EARTH.fall;
-    this.wide = (x1 - x0) / EDGE;
-    this.deep = (y1 - y0) / EDGE;
+    this.wide = Math.ceil((x1 - x0) / EDGE);
+    this.deep = Math.ceil((y1 - y0) / EDGE);
     this.top = new Int16Array(this.wide * this.deep);
     this.tall = new Uint8Array(this.wide * this.deep);
     this.lotsWide = Math.ceil((x1 - x0) / LOT);
@@ -129,7 +138,7 @@ export class Scrap {
     if (!s.per) {
       const { count, scale } = s.model;
       const bulk = count * cube(scale);
-      s.per = bulk / Math.min(bulk / cube(EDGE), WORTH.any + count / WORTH.more);
+      s.per = bulk / Math.min(bulk / cube(EDGE), WORTH * pow(bulk, 2 / 3));
     }
     return s.per;
   }
@@ -140,17 +149,25 @@ export class Scrap {
   }
 
   /** Told of every block that a thing loses: every so many of them are a cube, that flies off as
-   * `way` says. `looks` is told of all of them too. */
-  off(s: Solid, way: (x: number, y: number, z: number) => Vec3, looks?: Told): Told {
-    const each = cube(s.model.scale);
+   * `way` says. `looks` is told of all of them too; `much`: how much more than usual each counts. */
+  off(s: Solid, way: (x: number, y: number, z: number) => Vec3, looks?: Told, much = 1): Told {
+    const { game } = this;
+    const each = cube(s.model.scale) * much;
     const per = this.per(s);
     return (x, y, z, m) => {
       looks?.(x, y, z, m);
       s.due += each;
       if (s.due < per) return;
       s.due -= per;
-      this.throws([x, y, z], way(x, y, z), m, undefined, SHY, s.whose);
+      const to = s.model.kind.tough && game.roll() < SHARED ? -1 : s.by;
+      const shy = to < 0 ? SHY : this.shies();
+      this.throws([x, y, z], way(x, y, z), m, undefined, shy, s.whose, to);
     };
+  }
+
+  /** Seconds until one is on its way to whoever it is owed to. */
+  shies(): number {
+    return OWED.shy + this.game.roll() * OWED.late;
   }
 
   /** The same for blocks that are knocked away from a place, so hard. */
@@ -174,7 +191,7 @@ export class Scrap {
   }
 
   /** And for those that something drives out of it: on with that, and a little any way. */
-  along(s: Solid, vx: number, vy: number, looks?: Told): Told {
+  along(s: Solid, vx: number, vy: number, looks?: Told, much?: number): Told {
     const { game } = this;
     const v = Math.hypot(vx, vy);
     return this.off(
@@ -189,6 +206,7 @@ export class Scrap {
         ];
       },
       looks,
+      much,
     );
   }
 
@@ -217,8 +235,9 @@ export class Scrap {
     own?: number,
     shy?: number,
     whose?: number,
+    to?: number,
   ): void {
-    this.add(x, y, z, vx, vy, vz * this.air.tall, m, own, shy, whose);
+    this.add(x, y, z, vx, vy, vz * this.air.tall, m, own, shy, whose, to);
   }
 
   /** One is sent to a place, and is there after `t` seconds. */
@@ -229,6 +248,7 @@ export class Scrap {
     this.add(x, y, z, (tx - x) * by, (ty - y) * by, (tz - z) / t + (fall / 2) * t, m, own);
   }
 
+  /** `shy`: seconds until a magnet may have it; `whose`: who lost it; `to`: whom it is owed to. */
   add(
     x: number,
     y: number,
@@ -240,6 +260,7 @@ export class Scrap {
     own = Math.floor(this.game.roll() * 256),
     shy = SHY,
     whose = -1,
+    to = -1,
   ): void {
     const i = this.spare.pop() ?? this.oldest();
     if (i < 0) return;
@@ -257,8 +278,15 @@ export class Scrap {
     this.until[i] = this.game.time + LOST;
     this.is[i] = Is.Flying;
     this.by[i] = this.home[i] = -1;
+    this.owes(i, to);
     this.awake.push(i);
     this.dwells(i);
+  }
+
+  /** Somebody has the first call on it for a while. */
+  private owes(i: number, to: number): void {
+    this.owed[i] = to;
+    this.due[i] = this.game.time + OWED.for;
   }
 
   /** There is no room: one that lies about and that nobody has a dome over goes. */
@@ -488,19 +516,19 @@ export class Scrap {
     const [dx, dy, dz] = [v.x - this.x[i]!, v.y - this.y[i]!, v.z + v.spec.mid + 4 - this.z[i]!];
     const far = Math.hypot(dx, dy, dz) || 1;
     const great = pullsHard(v);
-    if (far > (great ? GREAT : MAGNET).lets + v.load!.reach) return lets();
+    const mine = this.owed[i] === this.by[i];
+    if (far > (mine ? OWED.reach * 1.3 : (great ? GREAT : MAGNET).lets) + v.load!.reach)
+      return lets();
     if (far < COMES.there + v.load!.reach * 0.7) {
       v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!);
-      game.bout?.got(v);
+      game.bout?.got(v, this.by[i]!, this.whose[i]!);
       this.is[i] = Is.Gone;
       if (this.home[i]! >= 0) this.held[this.home[i]!]!--;
       this.spare.push(i);
       this.n--;
       return false;
     }
-    const fast =
-      (COMES.near + (COMES.far - COMES.near) * Math.min(1, far / MAGNET.reach)) *
-      (great ? GREAT.hurries : 1);
+    const fast = (COMES.by + Math.min(COMES.most, far * COMES.more)) * (great ? GREAT.hurries : 1);
     const k = Math.min(1, dt * COMES.turns);
     this.vx[i]! += (v.vx + (dx / far) * fast - this.vx[i]!) * k;
     this.vy[i]! += (v.vy + (dy / far) * fast - this.vy[i]!) * k;
@@ -512,54 +540,47 @@ export class Scrap {
       game.world.height(this.x[i]!, this.y[i]!) + EDGE / 2,
     );
     this.dwells(i);
-    // what flies into a dome on its way belongs there, but for a big magnet that is not of that side
-    const home = this.home[i]!;
-    return home >= 0 && (!great || home === v.team) ? lets() : true;
+    // what gets into its own side's dome on its way is home; through the others' it only goes
+    return this.home[i]! >= 0 && this.home[i] === v.team ? lets() : true;
   }
 
   // ---- what is done to them
 
-  /** The magnet of a vehicle gets hold of all it reaches that is nobody's. */
+  /** The magnet of a vehicle gets hold of all it reaches that is nobody's, and of what is owed to it
+   * wherever that is. */
   pull(v: Vehicle, who: number): void {
     const { load } = v;
     if (!load || load.full) return;
     const { time } = this.game;
     const great = pullsHard(v);
-    const r = great ? GREAT.reach : MAGNET.reach + load.reach * 0.6;
+    const r = great ? GREAT.reach : MAGNET.reach + load.reach * MAGNET.grows;
     let rips: number = great ? GREAT.rips : 0;
-    const take = (i: number): void => {
+    let { room } = load;
+    const mine = (i: number): boolean => this.owed[i] === who && this.due[i]! > time;
+    const take = (i: number): boolean => {
       const home = this.home[i]!;
-      if (home >= 0 && (home === v.team || rips-- <= 0)) return;
-      if (this.shy[i]! > time || (this.whose[i] === who && this.until[i]! > time)) return;
+      if (home >= 0 && (home === v.team || rips-- <= 0)) return false;
+      if (this.shy[i]! > time || (this.whose[i] === who && this.until[i]! > time)) return false;
+      if (this.owed[i]! >= 0 && this.due[i]! > time && !mine(i)) return false;
       if (this.is[i] === Is.Lying) this.lift(i);
       this.is[i] = Is.Pulled;
       this.by[i] = who;
+      room--;
+      return true;
     };
     // what flies far over it, or lies far under one that flies, is out of its reach
     const high = r + (great ? 0 : MAGNET.over);
-    for (const i of this.awake)
-      if (
-        this.is[i] === Is.Flying &&
-        sq(this.x[i]! - v.x) + sq(this.y[i]! - v.y) < r * r &&
-        Math.abs(this.z[i]! - v.z) < high
-      )
+    for (const i of this.awake) {
+      if (this.is[i] !== Is.Flying) continue;
+      const far = sq(this.x[i]! - v.x) + sq(this.y[i]! - v.y);
+      if (far < r * r ? Math.abs(this.z[i]! - v.z) < high || mine(i) : far < REACH && mine(i))
         take(i);
+    }
     if (v.up > high) return;
-    let room = load.room;
     this.each(v.x, v.y, r, (c) => {
-      // the top one of each heap first; the rest have their turn
-      if (room-- > 0) take(this.top[c]!);
+      // all of a heap that lies there, from the top down
+      while (room > 0 && this.top[c]! >= 0 && take(this.top[c]!));
     });
-  }
-
-  /** One that is torn off somebody flies straight to whoever has a magnet for it. */
-  sends(who: number, x: number, y: number, z: number, m: number, own: number): void {
-    const n = this.awake.length;
-    this.add(x, y, z, 0, 0, 40, m, own, 0);
-    if (this.awake.length === n) return;
-    const i = this.awake.at(-1)!;
-    this.is[i] = Is.Pulled;
-    this.by[i] = who;
   }
 
   /** A whirlwind has got hold of all about a place: round it goes and up, and out at the top. Nobody's
@@ -573,6 +594,7 @@ export class Scrap {
       if (far > r * 1.3 || this.z[i]! > high + 30) continue;
       const up = this.z[i]! / high;
       this.is[i] = Is.Flying;
+      if (this.owed[i]! >= 0) this.owes(i, this.owed[i]!);
       this.shy[i] = Math.max(this.shy[i]!, game.time + 0.12);
       const [c, s] = [dx / far, dy / far];
       if (up > 0.86) {
@@ -732,6 +754,8 @@ export class Scrap {
   }
 }
 
+const REACH = sq(OWED.reach);
+
 /** Whether a vehicle has a big magnet, and it is on. */
 const pullsHard = (v: Vehicle): boolean => v.special?.kind === 'magnet' && v.special.on;
 
@@ -742,8 +766,11 @@ const BESIDE = [
   [0, -1],
 ] as const;
 
-/** They are not all quite as big as each other. */
-export const sizeOf = (own: number): number => EDGE * (0.9 + ((own >> 4) & 3) * 0.035);
+/** How big each is, by its own number: a few of them are lumps, and no two others quite the same. */
+const SIZES = [
+  0.86, 0.9, 0.94, 0.98, 1.02, 0.88, 0.92, 0.96, 1, 1.04, 0.9, 0.95, 1.18, 1.3, 1.5, 1.8,
+];
+export const sizeOf = (own: number): number => EDGE * SIZES[own >> 4]!;
 
 /** Which way the arena lies from a place at its rim. */
 function inward(inside: Arena['inside'], x: number, y: number): readonly [number, number] {

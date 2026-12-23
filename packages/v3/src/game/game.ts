@@ -385,7 +385,7 @@ export class Game {
         v?.settle();
         const { scale, kind } = from.model;
         const p = this.pieces.fromBit(bit, from.m, scale, kind);
-        p.per = from.per;
+        [p.per, p.by] = [from.per, from.by];
         const whole = from as Partial<Piece>;
         // it goes on as what it was part of went, and over the way that was hit; half a tower goes
         // where its own weight takes it
@@ -1469,7 +1469,7 @@ export class Game {
     v.dead = 0;
     if (by && by !== v && !by.cat) this.entry(this.now(by)).wrecks++;
     this.mission?.felled(v, by);
-    this.bout?.spills(v);
+    this.bout?.spills(v, by);
     if (v === this.me) {
       this.felt = Math.max(this.felt, 1);
       const who = by && by !== v ? ` BY ${this.called(by)}` : '';
@@ -1523,7 +1523,7 @@ export class Game {
         body.gone = true;
         for (const b of bits) {
           const p = this.pieces.fromBit(b, at);
-          p.per = body.per;
+          [p.per, p.by] = [body.per, body.by];
           const [ox, oy] = [p.px - x, p.py - y];
           const l = Math.hypot(ox, oy) || 1;
           const out = 40 + this.roll() * 95;
@@ -1635,9 +1635,15 @@ export class Game {
     this.blast(m.x, m.y, m.z + 2, 14, m.by);
   }
 
+  /** The place in the list of whoever did something, for what comes of that; -1 for nobody. */
+  who(by: Vehicle | null): number {
+    return by ? this.vehicles.indexOf(by) : -1;
+  }
+
   /** Something that bursts was hit: it goes up in a moment. */
   goUp(s: Solid, after: number, by: Vehicle | null = null): void {
     if (s.gone) return;
+    if (by) s.by = this.who(by);
     this.bout?.scrap.all(s, 0, 0);
     this.world.remove(s);
     s.gone = true;
@@ -1652,7 +1658,9 @@ export class Game {
   private burst(p: Piece): void {
     this.bout?.scrap.all(p, p.vx, p.vy);
     p.gone = true;
-    this.blast(p.x, p.y, p.z, p.model.kind.bursts ?? 16);
+    // in an arena it is still the work of whoever set it off
+    const by = this.bout ? this.vehicles[p.by] : null;
+    this.blast(p.x, p.y, p.z, p.model.kind.bursts ?? 16, by ?? null);
   }
 
   /** A blast: fire, and all that comes of it. */
@@ -1747,10 +1755,12 @@ export class Game {
       const v = 60 + this.chance() * 120;
       fx.chip(px, py, pz, m, ((px - x) / l) * v, ((py - y) / l) * v, 1.3, big);
     };
+    const who = this.who(by);
     world.near(x, y, r * 1.8, (s) => {
       const [dx, dy] = [s.x - x, s.y - y];
       const far = Math.hypot(dx, dy) || 1;
       [s.blowX, s.blowY] = [(dx / far) * 160, (dy / far) * 160];
+      s.by = who;
       const { hold, bursts } = s.model.kind;
       big = s.model.scale;
       const told = this.scraps(s, x, y, z, hard, fling);
@@ -1776,6 +1786,7 @@ export class Game {
     for (const p of this.pieces.all) {
       if (p.gone || Math.hypot(p.px - x, p.py - y, p.pz - z) > r * 2.6) continue;
       big = p.model.scale;
+      if (by) p.by = who;
       if (p.bite(x, y, z, r * 0.8, this.scraps(p, x, y, z, hard, fling)))
         this.mender.mend(p, 'most');
       this.throwOff(p, x, y, z, r);
@@ -1803,12 +1814,13 @@ export class Game {
       const tall = Math.max(80, v.spec.hull.high);
       if ((!bears && !own) || far > r + 90 || Math.abs(v.z + v.spec.mid - z) > tall) continue;
       if (!own) {
-        this.bout?.blown(v, x, y, z, r);
+        this.bout?.blown(v, x, y, z, r, by);
         const bite = r * (v.driven ? deep : 0.62) * (this.bout?.covers(v) ?? 1);
         let lost = 0;
         for (const s of v.settle().parts) {
           if (s.gone || v.spec.safe.includes(s.part.name)) continue;
           [s.blowX, s.blowY] = [(dx / far) * 90, (dy / far) * 90];
+          s.by = who;
           const n = s.bite(x, y, z, bite, this.scraps(s, x, y, z, hard, fling));
           lost += n;
           if (n) this.hurt(v, s);
@@ -1966,6 +1978,7 @@ export class Game {
     v.vy *= keep;
     if (s.cool > this.time || v.speed < 40) return;
     s.cool = this.time + 0.05;
+    s.by = this.who(v);
     const fly = this.fx.seen(x, y)
       ? this.ruins.crumbs(s, 9, v.vx * 0.5, v.vy * 0.5, 0.7)
       : undefined;
@@ -2097,6 +2110,7 @@ export class Game {
     const bites = r > 1 && s.cool <= this.time;
     if (bites) {
       s.cool = this.time + 0.04;
+      s.by = this.who(v);
       [s.blowX, s.blowY] = [-nx * speed * 0.5, -ny * speed * 0.5];
       const fly = this.fx.seen(x, y) ? this.ruins.crumbs(s, 8, v.vx * 0.4, v.vy * 0.4) : undefined;
       const told = this.drives(s, v.vx * 0.5 + nx * 60, v.vy * 0.5 + ny * 60, fly);
@@ -2140,6 +2154,7 @@ export class Game {
     if (blow > 25) this.noise('crash', x, y, Math.min(1, blow / 260));
     if (v === this.me && blow > 30) this.felt = Math.max(this.felt, Math.min(0.7, blow / 260));
     if (p && speed > 130 && p.bulk > 200) {
+      p.by = this.who(v);
       const fly = this.fx.seen(x, y) ? this.ruins.crumbs(p, 9, v.vx * 0.6, v.vy * 0.6) : undefined;
       if (p.bite(x, y, z, 2 + speed / 60, this.drives(p, v.vx, v.vy, fly)))
         this.mender.mend(p, 'most');
@@ -2166,6 +2181,7 @@ export class Game {
       if (s.gone || v.spec.safe.includes(s.part.name)) continue;
       s.blowX = vx;
       s.blowY = vy;
+      s.by = this.who(by);
       const fly = this.fx.seen(x, y) ? this.ruins.crumbs(s, 6, vx, vy) : undefined;
       if (s.bite(x, y, z, r, this.scraps(s, x, y, z - 8, 90, fly))) this.hurt(v, s);
     }

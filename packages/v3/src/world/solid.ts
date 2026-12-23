@@ -128,6 +128,8 @@ export class Solid {
   due = 0;
   /** The same: which of the vehicles it is a part of, in the order of the game's; -1 for none. */
   whose = -1;
+  /** The same: which of them broke it, and has the first call on what comes out of it; -1 for none. */
+  by = -1;
   /** What it is from afar since it was hurt, as of which picture of it, and whether a builder is at
    * another. */
   distant: Afar | null = null;

@@ -90,6 +90,7 @@ export class Smash {
   /** A vehicle drives into something: whether that gave way. */
   through(v: Vehicle, s: Solid, t: Touch): boolean {
     const { hold, bursts, snaps, tough } = s.model.kind;
+    s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
     if (bursts) this.sets(v, s, t);
@@ -299,6 +300,7 @@ export class Smash {
       if (!RIM.test(s.model.name) && (hold === 'loose' || snaps || bursts)) under.push(s);
     });
     for (const s of under) {
+      s.by = game.who(v);
       [s.blowX, s.blowY] = [(s.x - v.x) * 2, (s.y - v.y) * 2];
       if (s.model.kind.bursts) game.goUp(s, 0.06 + game.roll() * 0.1, v);
       else game.ruins.crumble(s);
