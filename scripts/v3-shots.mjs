@@ -1,6 +1,7 @@
-// The pictures on V3's track cards, taken by the game itself in the middle of a fight: the
-// vehicles are set down at a place of each track, driven and blown up for a moment, and shot from
-// nearer than one races. A new track needs a scene here.
+// The pictures on V3's track and mission cards, taken by the game itself in the middle of a fight:
+// the vehicles are set down at a place of each, driven and blown up for a moment, and shot from
+// nearer than one races. A mission's picture is of the big one it ends with. A new track or mission
+// needs a scene here.
 // `pnpm v3:shots [out-dir] [--only=town,canyon] [--big]` (default packages/v3/src/ui/shots/):
 // <track>.webp, 560x400; `--big` leaves them as large as they were drawn.
 import { createServer } from 'node:http';
@@ -21,8 +22,9 @@ const SIZE = { width: 560, height: 400 };
 /**
  * Where it is: so far along the lap (`s`), or a place and a way (`from`: x, y, a). How far off and
  * how far from there the eye looks (`eye`: east, north). Who is there, how far ahead of it, how far
- * to the left and how fast. What goes up: when, how far ahead, to the left and up, how big. And how
- * long it all goes on for.
+ * to the left and how fast. The big one of a mission: where, how fast, how high up, and which way it
+ * looks if not along the road. What goes up: when, how far ahead, to the left and up, how big. And
+ * how long it all goes on for.
  */
 const SCENES = {
   forest: {
@@ -52,6 +54,36 @@ const SCENES = {
     blasts: [],
     at: 0.66,
   },
+  milk: {
+    from: [-1420, 60, 0.35],
+    away: 610,
+    eye: [-14, 68],
+    ride: 'bruiser',
+    cars: { bruiser: [40, -20, 240], mule: [-90, 0, 230], skitter: [120, -70, 230] },
+    big: { ahead: 20, d: 120, fast: 0, looks: -Math.PI / 2 },
+    blasts: [],
+    at: 0.44,
+  },
+  convoy: {
+    s: 9880,
+    away: 700,
+    eye: [70, 46],
+    ride: 'bruiser',
+    cars: { bruiser: [50, -40, 250], skitter: [-110, -44, 250], mule: [150, -34, 262] },
+    big: { ahead: 100, d: 26, fast: 250 },
+    blasts: [[0.2, -50, 20, 50, 20]],
+    at: 0.34,
+  },
+  catnap: {
+    s: 1010,
+    away: 700,
+    eye: [0, 50],
+    ride: 'bruiser',
+    cars: { bruiser: [-70, -44, 230], mule: [-190, -20, 230], skitter: [130, -52, 240] },
+    big: { ahead: 0, d: 30, fast: 0, up: 130, looks: -Math.PI / 2 },
+    blasts: [],
+    at: 1.34,
+  },
 };
 
 /** Set the stage in the page and draw the one picture. */
@@ -67,15 +99,34 @@ function shoot({ scene, size, big }) {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     return { x: x + c * ahead - s * d, y: y + s * ahead + c * d, a };
   };
+  const put = (v, p, speed = 0) => {
+    const z = game.world.height(p.x, p.y);
+    const go = { vx: Math.cos(p.a) * speed, vy: Math.sin(p.a) * speed, vz: 0 };
+    Object.assign(v, { x: p.x, y: p.y, z, a: p.a, spin: 0, ...go });
+  };
   game.vehicles.forEach((v, i) => {
+    // cats stay where they are
+    if (v.cat) return;
     const [ahead, d, speed] = scene.cars[v.name] ?? [];
     const p = speed ? stand(ahead, d) : course.stand(-300 - i * 90, 0);
-    const z = game.world.height(p.x, p.y);
-    const go = { vx: Math.cos(p.a) * (speed ?? 0), vy: Math.sin(p.a) * (speed ?? 0), vz: 0 };
-    Object.assign(v, { x: p.x, y: p.y, z, a: p.a, spin: 0, ...go });
+    put(v, p, speed);
     const { s } = course.near(p.x, p.y) ?? { s: 0 };
     Object.assign(game.entry(v), { s, run: s });
   });
+  if (scene.big) {
+    const { big } = game.mission;
+    const { ahead, d, fast, up = 0, looks } = scene.big;
+    big.comes();
+    game.lobs.clear();
+    // a train is as long as it is
+    let back = 0;
+    for (const v of [big.v, ...(big.wagons ?? [])]) {
+      if (v.hook) back += v.hook.back + v.hook.front;
+      const p = stand(ahead - back, d);
+      put(v, { ...p, a: looks ?? p.a }, fast);
+      v.z += up;
+    }
+  }
   for (const [after, ahead, d, z, r] of scene.blasts) {
     const p = stand(ahead, d);
     game.blasts.push({ at: game.time + after, x: p.x, y: p.y, z, r, by: null });

@@ -1055,6 +1055,27 @@ button.slab:active {
   #ways #mission {
     font-size: 17px;
   }
+  /* the words lie over the lower half of a card: what its picture is of is in the upper one */
+  .card {
+    background-size: 100% auto;
+    background-position: 50% 0;
+  }
+  .card canvas {
+    scale: 0.8;
+    transform-origin: 100% 0;
+  }
+  .card .bones {
+    left: 8px;
+    top: 10px;
+    gap: 3px;
+  }
+  .card .bones .sign {
+    width: 27px;
+    height: 15px;
+  }
+  .card small {
+    font-size: 12px;
+  }
   #settings > div {
     gap: 8px;
     padding: 9px 16px 16px;
@@ -1102,6 +1123,9 @@ button.slab:active {
   }
   .sheet > div {
     flex-direction: column;
+  }
+  .card {
+    background-position: 50% 76%;
   }
   #picker .step {
     top: 27%;

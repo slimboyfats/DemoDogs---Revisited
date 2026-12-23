@@ -9,7 +9,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
 | `pnpm dev:v3`; `/?ride=tank` (GARAGE), `&auto`, `/?show=all`    | V3, the new game on a new block engine (`packages/v3`), port 5174: an armed race of eight; `auto`: by itself     |
 | `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
-| `pnpm v3:shots [out-dir] [--only=town,canyon] [--big]`          | V3: takes the pictures on the track cards out of the game, each staged in a fight (`src/ui/shots/`)              |
+| `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
+| `pnpm v3:shots [out-dir] [--only=town,milk] [--big]`            | V3: takes the pictures on the track and mission cards out of the game, each staged in a fight (`src/ui/shots/`)  |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
 | `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
@@ -219,8 +220,25 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   somebody up pays a rocket and half a tank. Judge a change to any of it over whole races driven by a stand-in for a
   thumb, good and new, in all ten vehicles: how long one is alone on the screen, limping, blown up, and where one
   comes in.
+- **V3's missions are worlds with `Orders`** (`MISSIONS` in world/worlds.ts: milk, convoy, catnap; world/orders.ts):
+  tasks one after another, each about whatever bears its `tag`, crates along the road, the big one it ends with. Each
+  lies in the country of a track, laid out anew: what only a race needs is split off in `Forest`, `Canyon` and `Town`
+  (`planOf` gives the town without houses where a camp's `grounds` are), and `lay` also says where the cats are
+  (`laid.cats`: `later` for one that is not there yet, `lurks` for one behind a front door). What they build is
+  models/camp.ts, floors poured in world/camps.ts; `Kind.tough` is how many hits it takes, `opens` lets out the
+  `held` crowd. game/mission.ts runs it (`game.mission`, null in a race): who wakes when a dog comes near (one that
+  sleeps costs nothing), what counts, three lives, three bones, and who hurts whom (`bears`: dogs never each other,
+  cats a third). Judge one by whole missions driven by a stand-in for a thumb, good and new, in all ten vehicles: all
+  of them win, a good one within `quick` or near it, about one vehicle lost, and never long with nothing to fight.
+- **The cats are vehicles** (`CATS` in game/cats.ts: `Spec`s; `kind: 'post'` for what stands still) with a `Mind`
+  (game/minds.ts; the driver's mates in mates.ts): what it does with its hands, step by step, as a rival does. All that
+  hurts is seen coming: a gun lights up before it shoots (`Paw`), what is thrown high has a ring where it comes down
+  (game/lobs.ts). The big one is a `Big` (game/boss.ts) and what it does is a generator, act after act (`lives`: `yield`
+  its hands for a step, `yield*` another act; `waits`, `roars`, `charges`, `sees` stars, which is when to shoot): king.ts,
+  train.ts, boots.ts. A new one is such a file, its `Spec`, its model, a line in `BIGS` and its `NOTES`; `stands` has the
+  picture be of both it and the driver.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
-  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, tracks, hud, map, board, logo; page.css;
+  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, tracks, sheet, hud, map, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). A track's
   card is a picture out of the game (`pnpm v3:shots`, take it again when the track or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
