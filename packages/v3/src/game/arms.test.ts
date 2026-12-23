@@ -5,12 +5,9 @@ import { ARMS } from '../models/pickups';
 import type { Solid } from '../world/solid';
 import { HOLDS } from './arms';
 import { DT, type Game, type Noise } from './game';
-import { blankGame, onTheRoad } from './testing';
-import { idle, type Controls, type Vehicle } from './vehicle';
+import { blankGame, onTheRoad, run } from './testing';
+import type { Vehicle } from './vehicle';
 
-const run = (g: Game, seconds: number, c: Partial<Controls> = {}): void => {
-  for (let i = 0; i < seconds / DT; i++) g.step({ ...idle(), ...c });
-};
 /** Another one parked so far ahead of the driver. */
 const parked = (g: Game, ahead: number): Vehicle =>
   Object.assign(g.vehicles[0]!, { x: g.me.x + ahead, y: 0, vx: 0, vy: 0 });

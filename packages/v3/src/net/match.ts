@@ -1,5 +1,5 @@
 import type { Does } from '../game/ahead';
-import { DT, type Game } from '../game/game';
+import { STEP, type Game } from '../game/game';
 import type { Make } from '../game/garage';
 import { idle, type Controls } from '../game/vehicle';
 import type { WorldName } from '../world/worlds';
@@ -8,7 +8,7 @@ import { GONE, lasting, Log, merged, pack, unpack } from './log';
 /** Steps of the rules in a turn: once a turn everyone's hands are looked at. */
 export const TURN = 4;
 /** Turns in a second. */
-export const SECOND = Math.round(1 / DT / TURN);
+export const SECOND = Math.round(1 / STEP / TURN);
 
 /** Turns without a word from somebody until their dog drives by itself. */
 const AWAY = 3 * SECOND;

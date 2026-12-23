@@ -745,9 +745,9 @@ export class Sound {
    * others, and the crowd. */
   engines(game: Game, ear: { x: number; y: number }): void {
     const t = this.now;
-    const { me, tempo } = game;
+    const { me, stands } = game;
     // while time all but stands still it is as if one were under water
-    this.ears.frequency.setTargetAtTime(tempo < 1 ? SHUT : OPEN, t, tempo < 1 ? 0.03 : 0.16);
+    this.ears.frequency.setTargetAtTime(stands ? SHUT : OPEN, t, stands ? 0.03 : 0.16);
     const seat = game.world.stand(ear.x, ear.y);
     if (seat) {
       const { near, side } = this.from(seat.x, seat.y, ear);

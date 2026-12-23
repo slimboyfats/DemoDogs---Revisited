@@ -69,7 +69,7 @@ export class Paw {
     if (this.quiet > 0) return false;
     this.quiet = 0.15;
     if (!v.armed || !game.mission?.sees(v, on)) return false;
-    this.quiet = (how.rests * (0.8 + game.roll() * 0.5)) / game.rivals;
+    this.quiet = (how.rests * (0.8 + game.roll() * 0.5)) / game.skill;
     this.warm = how.warms;
     // a dog!
     if (!this.said) game.bark(v, 0.8);

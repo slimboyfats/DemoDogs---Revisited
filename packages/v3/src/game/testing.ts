@@ -5,7 +5,7 @@ import { work, type Job } from '../work/jobs';
 import { Pool } from '../work/pool';
 import { Scene } from '../world/scene';
 import type { WorldName } from '../world/worlds';
-import { DT, Game } from './game';
+import { Game } from './game';
 import type { Make } from './garage';
 import type { Mission } from './mission';
 import { idle, type Controls, type Vehicle } from './vehicle';
@@ -136,9 +136,11 @@ export function onTheRoad(make?: Make, others: readonly Make[] = []): { game: Ga
   return made;
 }
 
-/** So many seconds on, the driver's hands in the lap. */
-export function run(game: Game, seconds: number): void {
-  for (let i = 0; i < seconds / DT; i++) game.step(idle());
+/** So many seconds of the race on, however slowly they go by just then: with these hands, else in
+ * the lap. */
+export function run(game: Game, seconds: number, hands: Partial<Controls> = {}): void {
+  for (const till = game.time + seconds - 1e-6; game.time < till;)
+    game.step({ ...idle(), ...hands });
 }
 
 // ---- on a mission

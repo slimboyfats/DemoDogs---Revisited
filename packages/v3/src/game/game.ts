@@ -36,8 +36,12 @@ import { FALL, idle, STRIDE, Vehicle, type Controls, type Prey } from './vehicle
 import { Veil } from './veil';
 import { View } from './view';
 
-/** The game goes in steps of this many seconds, however often the picture is drawn. */
-export const DT = 1 / 120;
+/** The game goes in steps, each of them this many seconds for whoever looks at it, however often the
+ * picture is drawn. */
+export const STEP = 1 / 120;
+/** How much time goes by in the game in one of them: a little more, so everything is brisker than it
+ * says it is. */
+export const DT = STEP * 1.15;
 
 /** How they stand on the grid, the first of them in front; whoever the driver is stands last. */
 const GRID: readonly Make[] = [
@@ -265,6 +269,11 @@ export class Game {
   rivals = 1;
   /** Seconds the world still goes slowly for: the driver blew someone up, or was. */
   private slow = 0;
+  /** How fast the driver wants time to go, 1 being as it always does. Those who play together have no
+   * say in it. */
+  pace = 1;
+  /** How much time goes by in the step that is taken now. */
+  private dt = DT;
   /** When it last did for someone the driver blew up. */
   private slowed = -9;
   /** Which of the vehicles is the one that is driven here, and which is the first of all that people
@@ -430,7 +439,18 @@ export class Game {
   get tempo(): number {
     const { slow } = this;
     if (this.party) return 1;
-    return slow > 0.34 ? 0.25 : slow > 0 ? 0.5 : 1;
+    return (slow > 0.34 ? 0.25 : slow > 0 ? 0.5 : 1) * this.pace;
+  }
+
+  /** How good the others are: for those who play together as whoever leads them wants it, whatever
+   * is set on this phone. */
+  get skill(): number {
+    return (this.party ?? this).rivals;
+  }
+
+  /** Whether it all but stands still now. */
+  get stands(): boolean {
+    return this.slow > 0 && !this.party;
   }
 
   entry(v: Vehicle): Entry {
@@ -688,8 +708,9 @@ export class Game {
   step(hands: Controls | readonly Controls[]): void {
     const all: readonly Controls[] = 'gas' in hands ? [hands] : hands;
     this.errands.step();
-    this.slow = Math.max(0, this.slow - DT / this.tempo);
-    this.time += DT;
+    this.dt = DT * this.tempo;
+    this.slow = Math.max(0, this.slow - STEP);
+    this.time += this.dt;
     const tick = this.tick++;
     if (!this.waiting) this.count();
     const running = !this.waiting && this.race.running;
@@ -697,7 +718,7 @@ export class Game {
       const v = this.vehicles[i]!;
       if (v.asleep) continue;
       if (!v.alive) {
-        if (!v.away) v.dead += DT;
+        if (!v.away) v.dead += this.dt;
         // a cat has only the one life here
         if (v.cat || this.mission?.over) continue;
         if (v.dead > (v.driven ? 2.2 : 3)) this.revive(i);
@@ -716,7 +737,7 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
-      const thump = v.step(DT, c, this.rolling.under(v, this.floor));
+      const thump = v.step(this.dt, c, this.rolling.under(v, this.floor));
       this.find(v);
       if (v === this.me) this.ahead.step();
       if (!running) v.gas = foot;
@@ -731,7 +752,7 @@ export class Game {
       this.wedged(i, c);
       if (c.tow) this.tow(v);
     }
-    this.mission?.step(DT, tick);
+    this.mission?.step(this.dt, tick);
     this.bumps();
     if (tick % 2) {
       this.crates.step(this.time, this.floor);
@@ -746,10 +767,10 @@ export class Game {
         this.trip(m);
     }
     // a shot's way is looked along from end to end, so it may as well be a long one
-    if (tick % 2) this.fly(DT * 2);
+    if (tick % 2) this.fly(this.dt * 2);
     this.mender.step(this.time);
     for (const p of this.pieces.all) {
-      p.step(DT, this.floor, this.onStruck);
+      p.step(this.dt, this.floor, this.onStruck);
       if (p.fuse <= 0 && !p.gone) this.burst(p);
     }
     for (const p of this.pieces.spare) this.ruins.crumble(p);
@@ -764,13 +785,13 @@ export class Game {
     // what is only there to be looked at goes in steps twice as long
     if (tick % 2) {
       this.ruins.step();
-      this.arms.step(DT * 2);
-      this.lobs.step(DT * 2);
-      this.fx.step(DT * 2);
-      this.point(DT * 2);
-      this.veil.step(DT * 2);
+      this.arms.step(this.dt * 2);
+      this.lobs.step(this.dt * 2);
+      this.fx.step(this.dt * 2);
+      this.point(this.dt * 2);
+      this.veil.step(this.dt * 2);
     }
-    this.view.step(DT);
+    this.view.step(this.dt);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
   }
 
@@ -799,7 +820,7 @@ export class Game {
   private count(): void {
     const { race } = this;
     const [lamps, ran] = [race.lamps, race.running];
-    race.clock += DT;
+    race.clock += this.dt;
     const { x, y } = this.me;
     if (race.running && !ran) {
       this.noise('go', x, y);
@@ -809,7 +830,7 @@ export class Game {
       this.noise('lamp', x, y);
       this.news.push({ text: String(4 - race.lamps), big: true });
     }
-    if (Math.floor(this.time * 10) !== Math.floor((this.time - DT) * 10)) race.rank();
+    if (Math.floor(this.time * 10) !== Math.floor((this.time - this.dt) * 10)) race.rank();
   }
 
   /** Where each last got anywhere, and for how many seconds there was no more to it. */
@@ -821,7 +842,7 @@ export class Game {
     const stay = (this.stays[i] ??= { x: v.x, y: v.y, for: 0 });
     if (Math.hypot(v.x - stay.x, v.y - stay.y) > STUCK.far)
       [stay.x, stay.y, stay.for] = [v.x, v.y, 0];
-    else if (gas > 0 || brake) stay.for += DT;
+    else if (gas > 0 || brake) stay.for += this.dt;
     if (stay.for < (v.driven ? STUCK.driver : STUCK.other)) return;
     this.tow(v);
     if (v === this.me && !this.mission?.over) this.news.push({ text: 'BACK ON THE ROAD' });
@@ -834,7 +855,7 @@ export class Game {
     const { race, world } = this;
     const e = race.entries[i]!;
     const way = v.speed > 40 ? Math.cos(turn(world.course.stand(e.s).a, v.a)) : 1;
-    const crossed = race.follow(e, v.near ? v.spot : null, way, DT);
+    const crossed = race.follow(e, v.near ? v.spot : null, way, this.dt);
     if (e.lost > 2) this.tow(v);
     // on a mission all of them are for those who drive
     const c = this.mission && !v.driven ? null : this.crates.met(v, v.driven);
@@ -881,8 +902,8 @@ export class Game {
       mines: this.mines,
       driver,
       time: race.clock,
-      dt: DT * HANDS,
-      pace: home ? 0.62 : driven ? 1 : band * (this.party ?? this).rivals,
+      dt: this.dt * HANDS,
+      pace: home ? 0.62 : driven ? 1 : band * this.skill,
       fair: (o) => !home && this.fair(i, o),
     };
   }
@@ -996,13 +1017,13 @@ export class Game {
       want = turn(v.a, Math.atan2(y - v.y, x - v.x));
     }
     const arc = gun.arc ?? Math.PI;
-    const most = (gun.swings ?? SWINGS) * DT;
+    const most = (gun.swings ?? SWINGS) * this.dt;
     const by = turn(v.aim, Math.max(-arc, Math.min(arc, want)));
     v.aim = turn(0, v.aim + Math.max(-most, Math.min(most, by)));
     // what stands high up looks down on them
     if (LOOKS_DOWN.has(spec.kind) || spec.stride) {
       const down = o ? Math.atan2(v.z + spec.mid - o.z - o.spec.mid, Math.max(40, far)) : 0.05;
-      v.dip += (Math.max(-0.2, Math.min(0.9, down)) - v.dip) * Math.min(1, DT * 6);
+      v.dip += (Math.max(-0.2, Math.min(0.9, down)) - v.dip) * Math.min(1, this.dt * 6);
     }
     if (c.fire && v.cool <= 0 && v.armed) {
       v.cool = spec.gun.every;
@@ -1301,15 +1322,15 @@ export class Game {
 
   private glide(i: number): void {
     const j = this.jumpers[i]!;
-    j.age += DT;
+    j.age += this.dt;
     const open = j.age > 0.4;
-    j.vz = open ? Math.max(j.vz - FALL * DT * 0.7, -38) : j.vz - FALL * DT;
-    const keep = Math.exp(-1.2 * DT);
+    j.vz = open ? Math.max(j.vz - FALL * this.dt * 0.7, -38) : j.vz - FALL * this.dt;
+    const keep = Math.exp(-1.2 * this.dt);
     j.vx *= keep;
     j.vy *= keep;
-    j.x += j.vx * DT;
-    j.y += j.vy * DT;
-    j.z += j.vz * DT;
+    j.x += j.vx * this.dt;
+    j.y += j.vy * this.dt;
+    j.z += j.vz * this.dt;
     if (j.z > this.world.height(j.x, j.y) + 2) return;
     for (let k = 0; k < 6; k++) this.fx.dust(j.x, j.y, 3, M.puff, 6, 0.5);
     this.jumpers.splice(i, 1);
@@ -1760,7 +1781,7 @@ export class Game {
 
   /** Through a bush: leaves fly, and it is thinner after. */
   private brush(v: Vehicle, s: Solid, x: number, y: number, z: number): void {
-    const keep = Math.exp(-0.9 * DT);
+    const keep = Math.exp(-0.9 * this.dt);
     v.vx *= keep;
     v.vy *= keep;
     if (s.cool > this.time || v.speed < 40) return;
@@ -2099,7 +2120,7 @@ export class Game {
     } else if (kind === 'mech') {
       const { stride = STRIDE, feet } = v.spec;
       const step = Math.floor((is.ran / stride) * 2);
-      const before = Math.floor(((is.ran - is.ahead * DT) / stride) * 2);
+      const before = Math.floor(((is.ran - is.ahead * this.dt) / stride) * 2);
       if (step !== before && !v.flying) {
         const big = stride / STRIDE;
         const [x, y] = at(8 * big, (step % 2 ? 1 : -1) * (feet[1]!.y + 2));
@@ -2237,7 +2258,7 @@ export class Game {
     const [l, w] = lump ? [lump, lump] : s.rocket ? [1, 1] : [16, 1.5];
     m.set([dx * l, dy * l, dz * l, 0, sx * w, sy * w, 0, 0, ux * w, uy * w, uz * w, 0]);
     // shots go every other step: in between they are on their way
-    const back = (lump ? lump * 3 : s.rocket ? 7 : l) - (this.tick % 2 ? v * DT : 0);
+    const back = (lump ? lump * 3 : s.rocket ? 7 : l) - (this.tick % 2 ? v * this.dt : 0);
     const half = lump ? lump * 2 : s.rocket ? 2.5 : w / 2;
     m[12] = s.x + s.offX - dx * back - (sx + ux) * half;
     m[13] = s.y + s.offY - dy * back - (sy + uy) * half;

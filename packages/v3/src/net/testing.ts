@@ -1,4 +1,4 @@
-import { DT, type Game } from '../game/game';
+import { STEP, type Game } from '../game/game';
 import { MAKES } from '../game/garage';
 import { blankGame, thumb } from '../game/testing';
 import { idle, type Controls } from '../game/vehicle';
@@ -180,7 +180,7 @@ export class Phone {
       match.run(n, this.hands);
       return;
     }
-    onward(match, real, n, thumb(real, match.mine, Math.round(now / 1000 / DT)));
+    onward(match, real, n, thumb(real, match.mine, Math.round(now / 1000 / STEP)));
     real.news.length = real.noises.length = 0;
   }
 

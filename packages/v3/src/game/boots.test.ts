@@ -81,14 +81,17 @@ describe('General Boots', () => {
   });
   /** On until something is so, the driver whole all the time; how many seconds that took. */
   function until(is: () => boolean, most = 20, each?: () => void): number {
-    for (let t = 0; t < most; t += 1 / 120) {
-      if (is()) return t;
+    const since = game.time;
+    while (game.time - since < most) {
+      if (is()) return game.time - since;
       Object.assign(game.me, { strain: 0 });
       each?.();
       game.step(idle());
     }
     return Infinity;
   }
+  /** The driver stays where they are. */
+  const still = (): void => void Object.assign(game.me, { vx: 0, vy: 0 });
 
   /** He is on his way up: a step over the edge of a hole is no jump. */
   const jumping = (): boolean => he.vz > 200;
@@ -108,7 +111,6 @@ describe('General Boots', () => {
   test('jumps on whoever it is, and sees stars after', () => {
     until(() => !he.flying);
     // the driver stands still, so that is where he comes down
-    const still = (): void => void Object.assign(game.me, { vx: 0, vy: 0 });
     expect(until(jumping, 6, still)).toBeLessThan(6);
     const [x, y] = [game.me.x, game.me.y];
     until(() => !he.flying);
@@ -129,6 +131,9 @@ describe('General Boots', () => {
     let jumps = 0;
     let was = false;
     const counts = (): void => {
+      still();
+      // nobody is left to jump at if the first one flattens them
+      game.me.safe = 0.5;
       if (jumping() && !was) jumps++;
       was = jumping();
     };

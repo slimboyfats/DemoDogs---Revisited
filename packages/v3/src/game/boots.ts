@@ -18,8 +18,9 @@ const ANGRY = 0.5;
  * and for how long he sees stars after. Once he is angry he jumps so many times before that. */
 const LEAPS = { warns: 0.62, again: 0.28, up: 290, far: 620, leads: 0.8, r: 30, dazed: 2.4 };
 const ANGRY_LEAPS = 3;
-/** How far round the place he comes down on everybody is thrown, how high and how far. */
-const WAVE = { far: 185, up: 135, out: 210 } as const;
+/** How far round the place he comes down on everybody is thrown, how high and how far; and how fast
+ * at the most, for whoever is right under him: out of the way, but not out of the fight. */
+const WAVE = { far: 185, up: 135, out: 210, most: { up: 270, out: 340 } } as const;
 /** How he comes: from so high above the road, so fast, and so far ahead of the driver; from how far
  * off he comes after them that way, and how fast he goes up for it. */
 const COMES = { high: 560, fast: 240, ahead: 165, far: 660, leaves: 560 } as const;
@@ -201,6 +202,10 @@ export class General extends Big {
       const push = WAVE.out * k * o.spec.mass;
       o.toss(WAVE.up * k, (game.roll() - 0.5) * 3 * k, (game.roll() - 0.5) * 3 * k);
       o.knock(o.x, o.y, (dx / far) * push, (dy / far) * push);
+      const slow = Math.min(1, WAVE.most.out / (o.speed || 1));
+      o.vx *= slow;
+      o.vy *= slow;
+      o.vz = Math.min(o.vz, WAVE.most.up);
     }
   }
 

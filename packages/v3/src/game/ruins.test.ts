@@ -4,7 +4,7 @@ import type { Solid } from '../world/solid';
 import { CUT } from '../world/streets';
 import { DT, type Game } from './game';
 import type { Make } from './garage';
-import { blankGame } from './testing';
+import { blankGame, run } from './testing';
 import { idle } from './vehicle';
 
 /** The driver alone in the town, the lights just green. */
@@ -124,7 +124,7 @@ test('water comes up where a hydrant stood, until it runs dry', () => {
   };
   const wet = (seconds: number): boolean => {
     const before = water;
-    for (let i = 0; i < seconds / DT; i++) game.step(idle());
+    run(game, seconds);
     return water > before;
   };
   expect(wet(0.2)).toBe(false);

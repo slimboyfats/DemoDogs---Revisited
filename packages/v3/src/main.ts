@@ -1,6 +1,6 @@
 import './engine/exact';
 import { Renderer } from './engine/renderer';
-import { DT, Game } from './game/game';
+import { Game, STEP } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { Scout } from './game/mates';
 import type { Mind } from './game/minds';
@@ -160,9 +160,8 @@ async function play(): Promise<void> {
     const tape = long ? new OfflineAudioContext(2, long * 44100, 44100) : null;
     const sound = tape && new Sound(tape);
     const draw = (t: number, controls?: Partial<Controls>): void => {
-      // by the clock of whoever looks at it: in slow motion a step lasts longer
       for (let i = 0; now < t; i++) {
-        now += DT / game.tempo;
+        now += STEP;
         game.step({ ...hands.read(), ...controls });
         if (!sound) continue;
         if (now < from) {
@@ -487,6 +486,12 @@ async function play(): Promise<void> {
   };
   slide('#rivals', set.rivals, good);
   good(set.rivals);
+  const brisk = (v: number): void => {
+    game.pace = (set.brisk = v) / 100;
+    $('#brisk + b').textContent = `${v}%`;
+  };
+  slide('#brisk', set.brisk, brisk);
+  brisk(set.brisk);
   const press = (id: string, does: () => void): void =>
     $(id).addEventListener('click', () => {
       settings.hidden = true;
@@ -541,11 +546,10 @@ async function play(): Promise<void> {
   /** How many steps are due after so many milliseconds. A page that was away does not catch up, but
    * where others go on meanwhile it does not lose as much. */
   const dueAfter = (ms: number): number => {
-    const { tempo } = game;
-    owed = Math.min(owed + (ms / 1000 / DT) * tempo, online ? 60 : 7);
+    owed = Math.min(owed + ms / 1000 / STEP, online ? 60 : 7);
     // as many steps each frame on a screen that keeps time: one that comes a little early or late
     // is made good when that has come to a whole step
-    const usual = Math.round(tempo / DT / pace.rate);
+    const usual = Math.round(1 / STEP / pace.rate);
     const n = Math.abs(owed - usual) < 0.9 ? usual : Math.max(0, Math.round(owed));
     owed -= n;
     return n;

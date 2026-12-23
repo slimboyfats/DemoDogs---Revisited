@@ -53,7 +53,8 @@ describe('hands that only count later', () => {
         if (then === null || n++ < 200) return;
         most = Math.max(most, Math.abs(turn(then, game.me.a)));
       };
-      drives(game, 700, (i) => goes(a0 + 0.35 * Math.sign(Math.cos(i / 55))), { each });
+      const sways = (i: number): Controls => goes(a0 + 0.35 * Math.sign(Math.cos(i * DT * 2.2)));
+      drives(game, 5.8 / DT, sways, { each });
       expect(most, make).toBeLessThan(0.1);
     }
   });

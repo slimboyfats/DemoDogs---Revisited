@@ -7,10 +7,12 @@ export interface Kept {
   /** The room on the web they were last in, nothing: none yet. */
   room: string;
   laps: number;
-  /** Per cent: how loud, how good the others are, how far off the picture is taken from. */
+  /** Per cent: how loud, how good the others are, how far off the picture is taken from, how fast
+   * it all goes. */
   loud: number;
   rivals: number;
   zoom: number;
+  brisk: number;
   /** How sharp the picture is, 0: as sharp as the phone can keep up with. */
   sharp: number;
   /** What that came to last time, 0: not known yet. */
@@ -34,6 +36,7 @@ const FIRST: Kept = {
   loud: 70,
   rivals: 100,
   zoom: 100,
+  brisk: 100,
   sharp: 0,
   fine: 0,
   pace: 1,
@@ -41,7 +44,17 @@ const FIRST: Kept = {
   bones: {},
 };
 
-const NUMBERS = ['laps', 'loud', 'rivals', 'zoom', 'sharp', 'fine', 'pace', 'raced'] as const;
+const NUMBERS = [
+  'laps',
+  'loud',
+  'rivals',
+  'zoom',
+  'brisk',
+  'sharp',
+  'fine',
+  'pace',
+  'raced',
+] as const;
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {

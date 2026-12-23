@@ -1,13 +1,10 @@
 import { expect, test } from 'vitest';
 import type { Area } from '../engine/area';
-import { DT, nth, type Game } from './game';
+import { DT, nth, STEP, type Game } from './game';
 import { Rival } from './rival';
-import { blankGame, onTheRoad } from './testing';
-import { idle, type Controls, type Vehicle } from './vehicle';
+import { blankGame, onTheRoad, run } from './testing';
+import { idle, type Vehicle } from './vehicle';
 
-const run = (g: Game, seconds: number, c: Partial<Controls> = {}): void => {
-  for (let i = 0; i < seconds / DT; i++) g.step({ ...idle(), ...c });
-};
 /** Another one parked so far ahead of the driver. */
 const parked = (g: Game, ahead: number): Vehicle => {
   const v = g.vehicles[0]!;
@@ -271,9 +268,23 @@ test('time all but stops for a moment when the driver blows someone up', () => {
   expect(game.tempo).toBeLessThan(0.5);
   // so many seconds of whoever looks at it, not of the game
   let t = 0;
-  for (; game.tempo < 1 && t < 5; t += DT / game.tempo) run(game, DT);
+  for (; game.tempo < 1 && t < 5; t += STEP) game.step(idle());
   expect(t).toBeGreaterThan(0.4);
   expect(t).toBeLessThan(0.7);
+});
+
+test('whoever drives alone has time go as fast as they like, and those who play together do not', () => {
+  const { game } = onTheRoad();
+  const goes = (): number => {
+    const since = game.time;
+    for (let i = 0; i < 24; i++) game.step(idle());
+    return game.time - since;
+  };
+  const usual = goes();
+  game.pace = 1.4;
+  expect(goes()).toBeCloseTo(usual * 1.4, 6);
+  game.lineUp({ crew: ['bruiser', 'wasp'], mine: 0, seed: 1, rivals: 1 });
+  expect(goes()).toBeCloseTo(usual, 6);
 });
 
 test('a part that is shot to bits comes off with what it did, and a repair brings it back', () => {
@@ -331,8 +342,8 @@ test('a mine goes up under whoever comes after', () => {
   expect(game.mines.all.length).toBe(1);
   run(game, 1, { want: 0, gas: 1 });
   expect(o.strain).toBe(0);
-  o.vx = 260;
-  run(game, 1);
+  o.vx = 200;
+  run(game, 1.3);
   expect(game.mines.all.length).toBe(0);
   expect(o.lame).toBe(1);
   expect(o.strain).toBeGreaterThan(0);
