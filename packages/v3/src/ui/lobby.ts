@@ -146,7 +146,7 @@ export class Lobby {
     if (room.asking) this.says('Looking who is there');
     else if (start) this.says(`They are racing. You come along in the next one.`);
     else if (members.length < 2) this.says(how);
-    else if (mine) this.says('You pick where to. All there? Then off you go!');
+    else if (mine) this.says('You pick where to, and when.');
     else this.says(`${boss ? nameOf(boss) : 'Somebody'} picks where to, and when.`);
   }
 

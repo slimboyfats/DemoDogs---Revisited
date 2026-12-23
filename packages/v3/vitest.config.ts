@@ -5,6 +5,7 @@ export default defineProject({
     name: 'v3',
     environment: 'node',
     testTimeout: 60_000,
+    hookTimeout: 60_000,
     // the same sums as on the page
     setupFiles: './src/engine/exact.ts',
   },

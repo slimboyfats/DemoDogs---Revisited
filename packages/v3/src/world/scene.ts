@@ -387,6 +387,13 @@ export class Scene implements Still {
     });
   }
 
+  /** Every flag that is still up within `r` of a place. */
+  poles(x: number, y: number, r: number, f: (p: Pole) => void): void {
+    this.flags.each(about(x, y, r), (p) => {
+      if (Math.hypot(p.x - x, p.y - y) < r) f(p);
+    });
+  }
+
   /** Take a thing out of the world: it is somewhere else now, or nowhere. */
   remove(s: Solid): void {
     this.things.remove(s);

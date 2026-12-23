@@ -14,6 +14,9 @@ const MOST = { far: 34, steps: 66 } as const;
  * mean one at all, and to surely do (the cosine of what is between). */
 const LANE = { look: 50, fast: 0.3, wide: HALF + 42, least: 0.36, sure: 0.7 } as const;
 
+/** How wide a way one clears that drives through things, and how far on from its middle. */
+const PATH = { wide: 26, on: 24 } as const;
+
 /** What a pair of hands does, and for how many steps. */
 export type Does = readonly [hands: Controls, steps: number];
 
@@ -114,6 +117,22 @@ export class Ahead {
     return [t.x + dx * c - dy * s, t.y + dx * s + dy * c];
   }
 
+  /** Out in an arena there are no lanes, but things, and others: whoever points at one means to get
+   * there, and that is another way from where the vehicle will be by then. */
+  private goes(hands: Controls, then: { readonly x: number; readonly y: number }): Controls {
+    const { shown } = this;
+    const [x, y] = [then.x - shown.x, then.y - shown.y];
+    const far = Math.hypot(x, y) || 1;
+    // what lies on the way there is gone by then
+    const gone = (tx: number, ty: number): boolean => {
+      const [dx, dy] = [tx - shown.x, ty - shown.y];
+      const along = (dx * x + dy * y) / far;
+      return along > 0 && along < far + PATH.on && Math.abs(dx * y - dy * x) / far < PATH.wide;
+    };
+    const to = this.game.bout!.smash.goal(shown, hands, gone);
+    return to ? { ...hands, want: Math.atan2(to.y - then.y, to.x - then.x) } : hands;
+  }
+
   /**
    * What hands mean that will only count when the vehicle is further on. Whoever points along the
    * road means to be in a lane of it some way ahead: from where the vehicle will be by then that
@@ -123,8 +142,8 @@ export class Ahead {
     const { game, then } = this;
     const { me, world } = game;
     const { want } = hands;
-    // out in an arena there are no lanes: that way is the one that is meant
-    if (want === null || !then || this.own !== me || game.bout) return hands;
+    if (want === null || !then || this.own !== me) return hands;
+    if (game.bout) return this.goes(hands, then);
     const { course } = world;
     const { x, y } = this.shown;
     const from = course.near(x, y);

@@ -299,10 +299,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **What hands do online counts a moment later, but is seen at once** (game/ahead.ts): the own vehicle is shown turned
   and moved as it will be by then (`game.shown()`: the picture, its smoke and its sound go by that; who is hit, and
   where, goes by `game.me`), and a thumb means a lane of the road, not a way to point (`means`), or one would run wide
-  of every bend. Judge it by laps of a stand-in for a thumb at 0, 100 and 250 ms.
+  of every bend; in the arena it means the thing it points at, gone for from where the vehicle will be (`goes`). Judge it
+  by laps of a stand-in for a thumb at 0, 100 and 250 ms, and in the arena by whether it gets to things at all.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, tracks, sheet, hud, map, names, board, logo; page.css;
-  `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). A track's
+  `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`; in the arena
+  `Chase.shows`, which goes round until nobody stands between). A track's
   card is a picture out of the game (`pnpm v3:shots`, take it again when the track or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It

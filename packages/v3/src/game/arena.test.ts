@@ -3,6 +3,7 @@ import { Pointer, type Behind } from '../input/hands';
 import { turn } from '../world/course';
 import { ARENA } from '../world/arena';
 import type { Solid } from '../world/solid';
+import type { Does } from './ahead';
 import { RIM } from './bout';
 import { Chase } from './chase';
 import { FULL } from './load';
@@ -68,7 +69,8 @@ function thumb(game: Game, at: { readonly x: number; readonly y: number }): () =
   let way = 0;
   let n = 0;
   return () => {
-    const { me: v, time } = game;
+    const { time } = game;
+    const v = game.shown();
     chase.step(DT);
     if (n++ % 12 === 0)
       says.push({
@@ -77,9 +79,22 @@ function thumb(game: Game, at: { readonly x: number; readonly y: number }): () =
       });
     while (says[0] && says[0].when <= time) way = says.shift()!.way;
     const c = idle();
-    const behind = { time, looks: chase.seen, faces: v.a, ahead: v.ahead };
+    const behind = { time, looks: chase.seen, faces: v.a, ahead: game.me.ahead };
     pointer.tells(c, Math.sin(way) * 40, -Math.cos(way) * 40 * 0.62, behind);
     return c;
+  };
+}
+
+/** The same hands with others on other phones: what they do counts so many steps later, and the
+ * picture goes ahead of that. */
+function later(game: Game, steps: number, hands: () => Controls): () => Controls {
+  const due: Controls[] = [];
+  let n = 0;
+  return () => {
+    due.push(game.ahead.means(hands()));
+    const coming = due.map((c): Does => [c, 1]);
+    if (n++ % 2) game.ahead.looks(coming, 2 * DT);
+    return due.length > steps ? due.shift()! : { ...idle(), ...gas };
   };
 }
 
@@ -207,8 +222,12 @@ describe('driving in an arena', () => {
     }
   });
 
-  it('gets to what a thumb points at, near or far and wherever it faces, and never circles round it', () => {
-    for (const make of ['bruiser', 'tank'] as const) {
+  it.each([
+    ['', 0, 3.6, ['bruiser', 'tank'], [0.9, 1.7, 2.6]],
+    [', and with friends on other phones', 30, 4.2, ['bruiser', 'hauler'], [0.5, 0.7, 2.6]],
+  ] as const)('gets to what a thumb points at and never circles round it%s', (...of) => {
+    const [, late, most, makes, offs] = of;
+    for (const make of makes) {
       stage.again(make);
       const { game, me } = stage;
       const all: Solid[] = [];
@@ -221,18 +240,20 @@ describe('driving in an arena', () => {
         Math.min(...all.map((o) => (o === s ? Infinity : Math.hypot(o.x - s.x, o.y - s.y))));
       const some = [...all].sort((p, q) => alone(q) - alone(p));
       for (const far of [150, 300, 600])
-        for (const off of [0.9, 1.7, 2.6]) {
+        for (const off of offs) {
           const thing = some.shift()!;
           const { x, y } = thing;
           const a = Math.atan2(y, x) + off;
           stage.put(me, x - Math.cos(a) * far, y - Math.sin(a) * far, a - off, 380);
-          const hands = thumb(game, { x, y });
+          game.ahead.clear();
+          const points = thumb(game, { x, y });
+          const hands = late ? later(game, late, points) : points;
           // right at it, or it went over the one beside it
           const there = (): boolean =>
             thing.gone || Math.hypot(me.x - x, me.y - y) < me.spec.hull.long + 18;
           let t = 0;
           for (; t < 6 && !there(); t += 0.1) stage.goes(0.1, hands);
-          expect(t, `${make} ${far} ${off}`).toBeLessThan(3.6);
+          expect(t, `${make} ${far} ${off}`).toBeLessThan(most);
         }
     }
   });

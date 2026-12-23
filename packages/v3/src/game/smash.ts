@@ -48,6 +48,12 @@ const MEANS = {
   off: 0.12,
   drifts: 0.25,
 } as const;
+/** Something one goes for: where it is or will be, and which way to go for that. */
+interface Goal {
+  readonly x: number;
+  readonly y: number;
+  readonly a: number;
+}
 /** The boards lead one round, as if their foot were a curve: of the speed that goes at them so much
  * comes back and so much goes on along them, and the nose comes round with it at once if that was
  * more than `from`; else by and by, so soon. */
@@ -152,45 +158,52 @@ export class Smash {
   /** What hands mean that point about at something, or hold the boost and point about at somebody:
    * right at it, or at where that one will be. Thumbs are not that exact. */
   aims(v: Vehicle, c: Controls): Controls {
-    if (!v.driven || c.brake) return c;
-    if (!c.boost || v.boost <= 0) return c.want === null ? c : this.means(v, c, c.want);
-    if (c.want === null && c.steer) return c;
+    const to = v.driven && !c.brake ? this.goal(v, c) : null;
+    return to ? { ...c, want: to.a } : c;
+  }
+
+  /** What hands mean: whom they go for on a boost, or the thing they point at. Nothing of which
+   * `but` says so. */
+  goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
+    if (!c.boost || v.boost <= 0) return c.want === null ? null : this.thing(v, c.want, but);
+    if (c.want === null && c.steer) return null;
     const to = c.want ?? v.a;
     let least: number = c.want === null ? AIMS.nose : AIMS.points;
-    let want: number | null = null;
+    let is: Goal | null = null;
     for (const o of this.game.vehicles) {
       if (!o.alive || o.safe > 0 || !this.bout.foes(v, o)) continue;
       const far = Math.hypot(o.x - v.x, o.y - v.y);
       if (far > AIMS.far) continue;
       const t = far / Math.max(260, v.speed);
-      const a = Math.atan2(o.y + o.vy * t - v.y, o.x + o.vx * t - v.x);
+      const [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
+      const a = Math.atan2(y - v.y, x - v.x);
       let off = Math.abs(turn(to, a));
       // of somebody near a thumb is far beside
       if (c.want !== null && off < 1.3)
         off = Math.min(off, (Math.sin(off) * far * AIMS.points) / AIMS.wide);
-      if (off < least) [want, least] = [a, off];
+      if (off < least) [is, least] = [{ x, y, a }, off];
     }
-    return want === null ? c : { ...c, want };
+    return is;
   }
 
   /** Whoever points that `way` is led to the thing they mean. */
-  private means(v: Vehicle, c: Controls, way: number): Controls {
+  private thing(v: Vehicle, way: number, but?: (x: number, y: number) => boolean): Goal | null {
     const [cw, sw] = [Math.cos(way), Math.sin(way)];
     const off = turn(v.a, way);
     const turns = Math.max(0, Math.min(1, (Math.abs(off) - MEANS.from) / MEANS.over));
     const wide = MEANS.near + (MEANS.wide - MEANS.near) * turns;
     let least = Infinity;
-    let want = way;
+    let is: Goal | null = null;
     this.lies(v.x, v.y, MEANS.far, (x, y, far) => {
-      const t = Math.min(MEANS.drifts, (0.45 * far) / Math.max(60, v.speed));
-      const [dx, dy] = [x - v.x - v.vx * t, y - v.y - v.vy * t];
+      const [dx, dy] = [x - v.x, y - v.y];
       const across = Math.abs(dx * sw - dy * cw);
       const much = across + far * MEANS.off;
-      if (much >= least || across > wide || dx * cw + dy * sw < 0) return;
-      const a = Math.atan2(dy, dx);
-      if (across < MEANS.near || off * turn(v.a, a) > 0) [least, want] = [much, a];
+      if (much >= least || across > wide || dx * cw + dy * sw < 0 || but?.(x, y)) return;
+      const t = Math.min(MEANS.drifts, (0.45 * far) / Math.max(60, v.speed));
+      const a = Math.atan2(dy - v.vy * t, dx - v.vx * t);
+      if (across < MEANS.near || off * turn(v.a, a) > 0) [least, is] = [much, { x, y, a }];
     });
-    return want === way ? c : { ...c, want };
+    return is;
   }
 
   /** Where there is something to get within `r` of a place, and how far off. */
