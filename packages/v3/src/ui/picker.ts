@@ -1,17 +1,13 @@
 import { GARAGE, gauges, MAKES, type Make } from '../game/garage';
 import { ARENA_NAMES, worldOf, type ArenaName } from '../world/worlds';
-import { $, CAT, cube, el, PAW, sign } from './dom';
-
-const LAPS = [1, 3, 5];
+import { $, cube, el, PAW, sign } from './dom';
 
 /** What can be done on the picking screen. */
 export interface Picks {
   /** Another vehicle is looked at. */
   look(make: Make): void;
-  /** Off into an arena. */
-  play(make: Make, name: ArenaName): void;
-  race(make: Make, laps: number): void;
-  missions(): void;
+  /** Off into an arena, or nothing: into the world that is there. */
+  play(make: Make, name: ArenaName | null): void;
 }
 
 /** A row of slabs of which one is picked. */
@@ -21,7 +17,6 @@ class Choice<T> {
   constructor(
     row: HTMLElement,
     private readonly all: readonly T[],
-    now: T,
     says: (one: T) => string,
     picked: (one: T) => void,
   ) {
@@ -34,7 +29,6 @@ class Choice<T> {
       return b;
     });
     row.append(...this.slabs);
-    this.now = now;
   }
 
   set now(one: T) {
@@ -42,8 +36,8 @@ class Choice<T> {
   }
 }
 
-/** Before it begins: which vehicle, and what to do with it. The arena comes first; races and
- * missions are behind it, on the other side. The vehicle itself stands in the picture. */
+/** Before it begins: which vehicle, and what to do with it. The vehicle itself stands in the
+ * picture. */
 export class Picker {
   private readonly box = $('#picker');
   private readonly bars: { readonly name: HTMLElement; readonly bar: HTMLElement }[] = [];
@@ -54,8 +48,7 @@ export class Picker {
 
   constructor(
     private make: Make,
-    private laps: number,
-    private side: ArenaName,
+    private side: ArenaName | null,
     private readonly picks: Picks,
   ) {
     for (const b of this.box.querySelectorAll<HTMLElement>('.step'))
@@ -76,31 +69,19 @@ export class Picker {
       this.bars.push({ name: says, bar });
       $('#gauges').append(says, bar);
     }
-    if (!LAPS.includes(laps)) this.laps = 3;
-    new Choice(
-      $('#laps'),
-      LAPS,
-      this.laps,
-      (n) => (n === 1 ? '1 LAP' : `${n} LAPS`),
-      (n) => (this.laps = n),
-    );
     this.sides = new Choice(
       $('#sides'),
       ARENA_NAMES,
-      side,
       (n) => worldOf(n).title,
       (n) => (this.side = n),
     );
+    this.arena = side;
     const press = (id: string, does: () => void, first?: SVGElement): void => {
       const b = $(id);
       if (first) b.prepend(first);
       b.addEventListener('click', does);
     };
     press('#play', () => this.goes(), cube());
-    press('#race', () => this.goes());
-    press('#mission', () => picks.missions(), sign(CAT));
-    press('#more', () => (this.roads = true));
-    press('#less', () => (this.roads = false), cube());
     $('#online').prepend(sign(PAW));
     addEventListener('keydown', (e) => {
       if (this.box.hidden || document.querySelector('.sheet:not([hidden])')) return;
@@ -110,26 +91,19 @@ export class Picker {
       else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement) && this.alone)
         this.goes();
     });
-    this.show();
   }
 
   set open(on: boolean) {
     this.box.hidden = !on;
   }
 
-  /** Whether the side with the races and the missions is up. */
-  get roads(): boolean {
-    return this.box.classList.contains('roads');
-  }
-
-  set roads(on: boolean) {
-    this.box.classList.toggle('roads', on);
+  /** Which arena one was in last; nothing: a race or a mission is there, and that is what is
+   * played. */
+  set arena(name: ArenaName | null) {
+    this.side = name;
+    if (name) this.sides.now = name;
+    $('#sides').hidden = !name;
     this.show();
-  }
-
-  /** Which arena one was in last. */
-  set arena(name: ArenaName) {
-    this.sides.now = this.side = name;
   }
 
   /** One is driven now, without a tap here, or somebody else has another. */
@@ -155,9 +129,7 @@ export class Picker {
 
   /** Off they go. */
   private goes(): void {
-    const { make, picks } = this;
-    if (this.roads) picks.race(make, this.laps);
-    else picks.play(make, this.side);
+    this.picks.play(this.make, this.side);
   }
 
   /** Whether nobody else is on the grid. */
@@ -167,10 +139,10 @@ export class Picker {
 
   private show(): void {
     const g = GARAGE[this.make];
-    const { roads } = this;
+    const arena = this.side !== null;
     this.box.querySelector('h1')!.textContent = g.name;
-    $('#says').textContent = `${g.dog} drives. ${roads ? g.says : (g.smashes ?? g.says)}`;
-    gauges(g, !roads).forEach((is, i) => {
+    $('#says').textContent = `${g.dog} drives. ${(arena && g.smashes) || g.says}`;
+    gauges(g, arena).forEach((is, i) => {
       const { name, bar } = this.bars[i]!;
       name.textContent = is.name;
       bar.style.setProperty('--much', `${Math.round(is.full * 100)}%`);

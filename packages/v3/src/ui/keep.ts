@@ -1,14 +1,12 @@
 /** What the driver set, kept on the phone for next time where the page is let to. */
 export interface Kept {
   make: string;
-  world: string;
   /** Which arena they were in last: that is where the game opens. */
   arena: string;
   /** What the driver is called by others, nothing: as their dog. */
   name: string;
   /** The room on the web they were last in, nothing: none yet. */
   room: string;
-  laps: number;
   /** Per cent: how loud, how good the others are, how far off the picture is taken from, how fast
    * it all goes. */
   loud: number;
@@ -38,11 +36,9 @@ const NAME = 'demodogs.v3';
 const ME = `${NAME}.me`;
 const FIRST: Kept = {
   make: 'bruiser',
-  world: 'forest',
   arena: 'arena',
   name: '',
   room: '',
-  laps: 3,
   loud: 70,
   rivals: 100,
   zoom: 100,
@@ -59,7 +55,6 @@ const FIRST: Kept = {
 };
 
 const NUMBERS = [
-  'laps',
   'loud',
   'rivals',
   'zoom',
@@ -78,7 +73,7 @@ export function read(text: string | null): Kept {
   const kept: Kept = { ...FIRST, bones: {}, bests: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
-    for (const k of ['make', 'world', 'arena', 'name', 'room'] as const)
+    for (const k of ['make', 'arena', 'name', 'room'] as const)
       if (typeof was[k] === 'string') kept[k] = was[k];
     for (const k of NUMBERS) {
       const v = was[k];
@@ -138,8 +133,7 @@ let me: Promise<string> | null = null;
  * windows of one browser are two people, so only the first goes by what is kept for good. */
 export const whoami = (): Promise<string> => (me ??= finds());
 
-/** The bones a number stands for, and those there are now with a few more. */
-export const bonesOf = (n = 0): boolean[] => [1, 2, 4].map((bit) => (n & bit) > 0);
+/** Those there are now with a few more. */
 export const withBones = (n = 0, more: readonly boolean[]): number =>
   more.reduce((all, has, i) => (has ? all | (1 << i) : all), n);
 

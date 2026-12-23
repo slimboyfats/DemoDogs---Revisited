@@ -18,25 +18,21 @@ import { Online, type Told } from './online';
 import { Board } from './ui/board';
 import { $, shows } from './ui/dom';
 import { Hud } from './ui/hud';
-import { bonesOf, keep, kept, whoami, withBones } from './ui/keep';
+import { keep, kept, whoami, withBones } from './ui/keep';
 import { Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
 import { fills, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Sheet } from './ui/sheet';
-import { Tracks } from './ui/tracks';
 import { Pool } from './work/pool';
 import { fill, needs } from './work/shelf';
 import { Scene } from './world/scene';
 import {
   after,
   ARENA_NAMES,
-  MISSION_NAMES,
-  TRACK_NAMES,
   WORLD_NAMES,
   worldOf,
   type ArenaName,
-  type TrackName,
   type WorldName,
 } from './world/worlds';
 import Builder from './work/builder?worker&inline';
@@ -128,7 +124,7 @@ async function play(): Promise<void> {
   const set = kept();
   const asked = query.get('ride') ?? set.make;
   const ride = MAKES.find((m) => m === asked) ?? 'bruiser';
-  const laps = Number(query.get('laps') ?? set.laps);
+  const laps = Number(query.get('laps') ?? 3);
   // a page on the web finds others by a server, which may have to wake up first
   const server = serverOf(location);
   if (server && (roomOf(location) ?? set.room)) wakes(server);
@@ -144,15 +140,12 @@ async function play(): Promise<void> {
     await done;
     return world;
   };
-  /** The track that races are on, wherever else one is. */
-  const track = (): TrackName => TRACK_NAMES.find((n) => n === set.world) ?? 'forest';
   const arena = (): ArenaName => ARENA_NAMES.find((n) => n === set.arena) ?? 'arena';
-  /** This is the arena, or the track, that one goes to from now on. */
+  /** This is the arena one goes to from now on. */
   const likes = (name: WorldName): void => {
-    const { arena, orders } = worldOf(name);
-    if (arena) set.arena = name;
-    else if (!orders) set.world = name;
+    if (worldOf(name).arena) set.arena = name;
   };
+  // the races and the missions are on no screen, but whoever knows their address gets there
   const first = WORLD_NAMES.find((n) => n === query.get('world')) ?? arena();
   likes(first);
   curtain(first);
@@ -240,7 +233,7 @@ async function play(): Promise<void> {
   await ground(builds);
   loading.hidden = true;
 
-  // ---- the screens: picking a vehicle and a track, racing, and the results over the race's end
+  // ---- the screens: picking a vehicle, playing, and the results over the end of it
 
   const hud = new Hud(game, buttons, () => (game.bout ? set.rounds : set.raced) - 1);
   /** Another world may be another kind of game. */
@@ -278,8 +271,7 @@ async function play(): Promise<void> {
     settings.hidden = true;
     board.close();
     $('#hud').hidden = $('#gear').hidden = true;
-    picker.arena = arena();
-    picker.roads = !game.bout;
+    picker.arena = game.bout && arena();
     picker.open = true;
   };
   const drives = (): void => {
@@ -299,39 +291,28 @@ async function play(): Promise<void> {
     game.lineUp(make);
   };
   /** Off they go in the world that is there: so many laps of it, or what there is to do in it. */
-  const start = (make: Make, laps: number): void => {
-    Object.assign(set, { make, laps });
+  const start = (make: Make): void => {
+    set.make = make;
     drives();
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make);
     game.begin(laps);
     if (query.has('auto')) game.autopilot = auto(game);
   };
-  const play = async (make: Make, name: ArenaName): Promise<void> => {
+  const play = async (make: Make, name: WorldName): Promise<void> => {
     if (game.world.name !== name) await hop(name);
-    start(make, set.laps);
-  };
-  /** Nobody races where the cats are, or in an arena. */
-  const race = async (make: Make, laps: number): Promise<void> => {
-    if (game.mission || game.bout) await hop(track());
-    start(make, laps);
+    start(make);
   };
   const again = (): void => {
     if (online) online.soon(() => online?.room.begin());
-    else start(game.mark.make, set.laps);
+    else start(game.mark.make);
   };
   /** Off to what was picked on a sheet, and there it begins at once. */
   const goes = async (name: WorldName, told: Told): Promise<void> => {
-    if (online) return online.plans({ world: name, laps: 1 }, told);
+    if (online) return online.plans({ world: name, laps }, told);
     await travel(name, told);
     again();
   };
-  const tracks = new Tracks(track(), (name, told) =>
-    online ? online.plans({ world: name, laps: set.laps }, told) : travel(name, told),
-  );
-  const missions = new Sheet($('#missions'), MISSION_NAMES, MISSION_NAMES[0]!, goes, (name) =>
-    bonesOf(set.bones[name]),
-  );
   const arenas = new Sheet($('#arenas'), ARENA_NAMES, ARENA_NAMES[0]!, goes);
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
@@ -345,9 +326,7 @@ async function play(): Promise<void> {
       return;
     }
     await hop(to);
-    if (game.mission) missions.at = to;
-    else if (game.bout) arenas.at = to;
-    else tracks.at = to;
+    if (game.bout) arenas.at = to;
     again();
   };
   const board = new Board(
@@ -360,11 +339,9 @@ async function play(): Promise<void> {
     },
     () => void further(),
   );
-  const picker = new Picker(ride, laps, arena(), {
+  const picker = new Picker(ride, arena(), {
     look: (m) => (online ? online.drives(m) : game.lineUp(m)),
-    play: (make, name) => void play(make, name),
-    race: (make, laps) => void race(make, laps),
-    missions: () => (missions.open = true),
+    play: (make, name) => void play(make, name ?? game.world.name),
   });
   seats();
 
@@ -377,14 +354,7 @@ async function play(): Promise<void> {
       keep(set);
       online?.room.be({ name });
     },
-    tracks: () => tracks.show(),
-    missions: () => (missions.open = true),
     arenas: () => (arenas.open = true),
-    laps: (n) => {
-      set.laps = n;
-      keep(set);
-      if (online) online.room.plans({ ...online.room.plan, laps: n });
-    },
     start: again,
     leave: () => apart(),
     anew: () => {
@@ -404,7 +374,7 @@ async function play(): Promise<void> {
     if (!lobby.open) return wire.leave();
     if (wire.link) history.replaceState(null, '', placeOf(location, set.room));
     const me = { key, name: set.name, make: game.mark.make };
-    online = new Online(game, wire, me, { world: game.world.name, laps: set.laps }, lobby, {
+    online = new Online(game, wire, me, { world: game.world.name, laps }, lobby, {
       travel,
       gathers: () => {
         parks();
@@ -434,8 +404,7 @@ async function play(): Promise<void> {
     online = null;
     $('#quit').textContent = 'PICK ANOTHER';
     $('#settings h1 span').textContent = 'PAUSED';
-    if (game.mission) void hop(track()).then(() => pick());
-    else pick();
+    pick();
   };
   $('#online').addEventListener('click', () => void together());
   addEventListener('pagehide', () => online?.room.leave());
@@ -448,7 +417,7 @@ async function play(): Promise<void> {
   }, 1000);
   addEventListener('pointerup', fills, { once: true });
 
-  if (query.has('auto')) start(ride, laps);
+  if (query.has('auto')) start(ride);
   else pick(ride);
   if (server && roomOf(location)) void together();
 

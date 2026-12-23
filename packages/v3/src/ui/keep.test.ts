@@ -3,14 +3,14 @@ import { clock } from './board';
 import { read } from './keep';
 
 test('what was kept is read back, and nonsense in it is left out', () => {
-  expect(read(null).laps).toBe(3);
-  expect(read('{"make":"tank","laps":5,"loud":0}')).toMatchObject({
+  expect(read(null).zoom).toBe(100);
+  expect(read('{"make":"tank","zoom":120,"loud":0}')).toMatchObject({
     make: 'tank',
-    laps: 5,
+    zoom: 120,
     loud: 0,
-    zoom: 100,
+    calm: 100,
   });
-  expect(read('{"laps":"many","zoom":null}')).toMatchObject({ laps: 3, zoom: 100 });
+  expect(read('{"calm":"very","zoom":null}')).toMatchObject({ calm: 100, zoom: 100 });
   expect(read('spoilt')).toMatchObject({ make: 'bruiser' });
   expect(read('{"bests":{"arena":412,"solo":"lots"}}').bests).toEqual({ arena: 412 });
 });

@@ -1,9 +1,10 @@
-// The pictures on V3's track and mission cards, taken by the game itself in the middle of a fight:
-// the vehicles are set down at a place of each, driven and blown up for a moment, and shot from
-// nearer than one races. A mission's picture is of the big one it ends with. A new track or mission
-// needs a scene here. `link` is the picture that comes with a link to the game (public/link.jpg).
-// `pnpm v3:shots [out-dir] [--only=town,canyon] [--big]` (default packages/v3/src/ui/shots/):
-// <track>.webp, 560x400; `--big` leaves them as large as they were drawn.
+// The pictures on the cards of V3's arenas, taken by the game itself in the middle of a fight: the
+// vehicles are set down at a place of each, driven and blown up for a moment, and shot from nearer
+// than one plays. A new arena needs a scene here. `link` is the picture that comes with a link to the
+// game (public/link.jpg). The tracks and the missions have no cards now, but their scenes are here,
+// each taken if it is asked for by its name; a mission's is of the big one it ends with.
+// `pnpm v3:shots [out-dir] [--only=arena,town] [--big]` (default packages/v3/src/ui/shots/):
+// <world>.webp, 560x400; `--big` leaves them as large as they were drawn.
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -85,21 +86,6 @@ const SCENES = {
     blasts: [],
     at: 1.34,
   },
-  link: {
-    world: 'forest',
-    s: 1090,
-    away: 480,
-    eye: [50, 0],
-    ride: 'bruiser',
-    cars: {
-      bruiser: [0, 6, 250],
-      wasp: [70, -26, 236],
-      bigpaw: [-100, 24, 262],
-      tank: [-200, -8, 230],
-    },
-    blasts: [[0.44, 60, 60, 4, 18]],
-    at: 0.54,
-  },
 };
 
 /**
@@ -129,6 +115,20 @@ const ARENAS = {
     blasts: [],
     at: 0.66,
     camera: { at: [1310, 652, 32], away: 200, tilt: 0.2, heading: -0.85, lens: 0.92 },
+  },
+  link: {
+    world: 'arena',
+    ride: 'bruiser',
+    cars: {
+      bruiser: [-1690, 30, Math.PI + 0.1, 430, 420],
+      skitter: [-1960, -140, 1.2, 160, 90],
+      wasp: [-1560, 150, 2.9, 420, 60],
+      mule: [-1420, -40, 3.1, 420, 260],
+    },
+    heaps: [[-2130, 0, 760, 96]],
+    blasts: [[0.14, -1954, -146, 8, 21]],
+    at: 0.34,
+    camera: { at: [-1900, 0, 40], away: 175, tilt: 0.2, heading: -Math.PI / 2 + 0.34, lens: 0.95 },
   },
 };
 
@@ -239,7 +239,7 @@ await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch();
 const all = { ...SCENES, ...ARENAS };
-const only = flag('only', Object.keys(all).join()).split(',');
+const only = flag('only', Object.keys(ARENAS).join()).split(',');
 await Promise.all(
   only.map(async (name) => {
     const scene = all[name];

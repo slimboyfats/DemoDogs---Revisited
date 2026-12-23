@@ -13,7 +13,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
-| `pnpm v3:shots [out-dir] [--only=town,milk] [--big]`            | V3: takes the pictures on the track and mission cards out of the game, each staged in a fight (`src/ui/shots/`)  |
+| `pnpm v3:shots [out-dir] [--only=arena,town] [--big]`           | V3: takes the pictures on the arenas' cards out of the game, each staged in a fight (`src/ui/shots/`)            |
 | `DRY=/tmp/site pnpm deploy:pages`                               | lays out what would be published (today's game, V3 at `v3/`) and publishes nothing                               |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
@@ -309,11 +309,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   of every bend; in the arena it means the thing it points at, gone for from where the vehicle will be (`goes`). Judge it
   by laps of a stand-in for a thumb at 0, 100 and 250 ms, and in the arena by whether it gets to things at all.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
-  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, tracks, sheet, hud, map, names, board, logo; page.css;
+  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`; in the arena
-  `Chase.shows`, which goes round until nobody stands between). It has two sides (`Picker.roads`): the arena, which the
-  page opens with, and races and missions behind it. A track's
-  card is a picture out of the game (`pnpm v3:shots`, take it again when the track or the light changes) and its map. `View.spot` tells
+  `Chase.shows`, which goes round until nobody stands between). **The arena is the game** (Joel, 2026-12-23): races and
+  missions are on no screen, nothing new goes into them, but all of them still work by their address (`/?world=canyon`,
+  then PLAY) and are tested, as he may want them back; the screens they had are in git before commit "V3: the arena is
+  the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306 and upright 394x712. `Pace` (src/pace.ts) draws every picture of the screen or every other one,

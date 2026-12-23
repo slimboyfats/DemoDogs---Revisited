@@ -2,28 +2,13 @@ import { TEAMS } from '../game/bout';
 import { GARAGE } from '../game/garage';
 import type { Arena, Rules } from '../world/arena';
 import { worldOf, type WorldName } from '../world/worlds';
-import { bones, el } from './dom';
+import { el } from './dom';
 import { chartOf, NAVY, type Dot } from './map';
 import arena from './shots/arena.webp';
-import canyon from './shots/canyon.webp';
-import catnap from './shots/catnap.webp';
-import convoy from './shots/convoy.webp';
-import forest from './shots/forest.webp';
-import milk from './shots/milk.webp';
 import solo from './shots/solo.webp';
-import town from './shots/town.webp';
 
 /** What each looks like, taken by the game itself (scripts/v3-shots.mjs). */
-const SHOTS: Partial<Record<WorldName, string>> = {
-  forest,
-  canyon,
-  town,
-  milk,
-  convoy,
-  catnap,
-  arena,
-  solo,
-};
+const SHOTS: Partial<Record<WorldName, string>> = { arena, solo };
 
 /** Who is there on the map of an arena: two homes and those who hold with each, or everyone for
  * themselves. */
@@ -65,8 +50,6 @@ export class Sheet {
     names: readonly WorldName[],
     private now: WorldName,
     private readonly go: Go,
-    /** Which of the three bones there are to be had there the driver has. */
-    private readonly has?: (name: WorldName) => readonly boolean[],
   ) {
     for (const name of names) this.cards.set(name, this.card(name));
     box.querySelector('div')!.append(...this.cards.values());
@@ -133,11 +116,6 @@ export class Sheet {
   }
 
   private show(): void {
-    for (const [name, card] of this.cards) {
-      card.classList.toggle('on', name === this.now);
-      if (!this.has) continue;
-      card.querySelector('.bones')?.remove();
-      card.append(bones(this.has(name)));
-    }
+    for (const [name, card] of this.cards) card.classList.toggle('on', name === this.now);
   }
 }

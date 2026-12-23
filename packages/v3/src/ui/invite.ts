@@ -4,7 +4,7 @@ export async function invites(link: string): Promise<string> {
   const { share } = navigator as Partial<Navigator>;
   if (share)
     try {
-      await share.call(navigator, { title: 'DEMODOGS', text: 'Race me!', url: link });
+      await share.call(navigator, { title: 'DEMODOGS', text: 'Smash me if you can!', url: link });
       return '';
     } catch (e) {
       // they thought better of it

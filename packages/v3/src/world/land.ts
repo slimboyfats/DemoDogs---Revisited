@@ -110,7 +110,7 @@ export class Land {
     let s = this.recent[at];
     if (s?.a !== a || s.b !== b) this.recent[at] = s = this.square(a, b);
     this.i = (cx & 63) + (cy & 63) * SQUARE;
-    if (s.heights[this.i] === UNKNOWN) this.survey(s, !this.flat);
+    if (s.heights[this.i] === UNKNOWN) this.survey(s);
     return s;
   }
 
@@ -139,26 +139,32 @@ export class Land {
   /** What the top block at a place is made of, as it was before anything was dug. */
   top(x: number, y: number): number {
     const s = this.find(x, y);
-    if (!s.tops[this.i]) this.survey(s, true);
-    return s.tops[this.i]!;
+    const { i, one } = this;
+    if (!s.tops[i]) {
+      this.ground(s.a * SQUARE + (i % SQUARE), s.b * SQUARE + Math.floor(i / SQUARE), one);
+      s.tops[i] = one.tall[0] ? one.root : one.top[0]!;
+    }
+    return s.tops[i]!;
   }
 
-  /** Look over the bit of a square that `i` is in, as no builder has done that yet. How high flat
-   * ground is needs no looking at what it is `made` of, which takes a hundred times as long: cubes
-   * fly over all of an arena, and ask for no more than that. */
-  private survey(s: Square, made: boolean): void {
+  private readonly one = new Patch(1);
+
+  /** Look over the bit of a square that `i` is in, as no builder has done that yet. Of flat ground
+   * that is only how high it is: cubes fly all over an arena and ask for no more, and what it is
+   * made of takes a hundred times as long. Whoever does want that asks for it column by column. */
+  private survey(s: Square): void {
     const p = this.bit;
     const u = (this.i % SQUARE) >> 3;
     const v = Math.floor(this.i / SQUARE) >> 3;
     const x0 = s.a * SQUARE + u * BIT;
     const y0 = s.b * SQUARE + v * BIT;
-    if (made) {
+    if (this.flat) {
+      p.height.fill(LEVEL);
+      p.tall.fill(0);
+    } else {
       this.ground(x0, y0, p);
       this.note(s, p, u * BIT, v * BIT);
       if (!s.digs.length) return;
-    } else {
-      p.height.fill(LEVEL);
-      p.tall.fill(0);
     }
     if (s.digs.length) {
       p.whole.set(p.height);

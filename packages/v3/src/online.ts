@@ -123,7 +123,7 @@ export class Online {
     const world = room.match ? room.match.start.world : room.plan.world;
     if (this.to) return;
     if (world !== game.world.name) {
-      void this.goes(world, (done) => this.lobby.built(world, done));
+      void this.goes(world, (done) => this.lobby.built(done));
       return;
     }
     if (room.match !== this.match) this.turns(room.match);
@@ -141,7 +141,7 @@ export class Online {
     await this.page.travel(world, told);
     this.to = null;
     this.stood = '';
-    this.lobby.built(world, 1);
+    this.lobby.built(1);
   }
 
   /** A race begins here, or it is over. */

@@ -620,19 +620,14 @@ kbd {
   background: linear-gradient(90deg, var(--yellow) var(--much), #14264f8c 0);
   transition: --much 0.25s ease-out;
 }
-/* the arena comes first; the other side has the races and the missions */
-#picker:not(.roads) :is(#track, #laps, #less, #race, #mission),
-.roads :is(#sides, #play, #online, #more) {
-  display: none;
-}
-:is(#laps, #sides) .slab {
+#sides .slab {
   --fill: #ffffff33;
   --foot: #0f2f78;
   color: #fff;
   height: 38px;
   box-shadow: 0 4px 0 var(--foot);
 }
-:is(#laps, #sides) .slab.on {
+#sides .slab.on {
   --fill: #fff;
   --foot: #aab4cc;
   color: var(--navy);
@@ -645,50 +640,25 @@ kbd {
   color: #fff;
   font-size: 17px;
 }
-#ways :is(#play, #race) {
-  color: var(--navy);
-  font-size: 34px;
-}
 #ways #play {
   grid-auto-flow: column;
   align-items: center;
-  gap: 9px;
-  flex: 1.9;
-}
-#ways #race {
-  --fill: #7fd24a;
-  --foot: #3f8420;
-  flex: 1.5;
-}
-#ways #mission {
-  --fill: var(--violet);
-  --foot: #56259f;
+  gap: 12px;
+  flex: 2.2;
+  color: var(--navy);
+  font-size: 40px;
 }
 #ways #online {
   --fill: var(--pink);
   --foot: #96124a;
 }
-/* to the other side and back */
-#ways :is(#more, #less) {
-  --fill: #ffffff33;
-  --foot: #0f2f78;
-  font-size: 15px;
-  line-height: 1.15;
-}
 #ways .cube {
-  width: 30px;
-  height: 30px;
-}
-#ways #play .cube {
-  width: 38px;
-  height: 40px;
+  width: 44px;
+  height: 46px;
 }
 #ways .sign {
   width: 33px;
   height: 26px;
-  fill: #ffe36e;
-}
-#ways #online .sign {
   fill: #fff;
 }
 #picker .logo {
@@ -699,7 +669,7 @@ kbd {
 
 /* ---- those who play together: who is there on the card, and all of them on the grid */
 #card.together > :not(#lobby),
-.together :is(#track, .logo) {
+.together .logo {
   display: none;
 }
 #lobby {
@@ -809,22 +779,6 @@ kbd {
   font-size: 15px;
   font-weight: 900;
 }
-#plan #next-race.on {
-  --fill: #7fd24a;
-  --foot: #3f8420;
-  color: var(--navy);
-}
-#plan #next-mission.on {
-  --fill: var(--violet);
-  --foot: #56259f;
-}
-#plan #next-laps {
-  --fill: #fff;
-  --foot: #aab4cc;
-  flex: 0.8;
-  color: var(--navy);
-  font-size: 15px;
-}
 /* only one of them picks */
 #lobby:not(.mine) :is(#plan .slab, #set-off) {
   pointer-events: none;
@@ -881,29 +835,6 @@ kbd {
   text-transform: uppercase;
   pointer-events: none;
 }
-/* where the race is, beside the logo */
-#track {
-  position: fixed;
-  left: calc(var(--left) + min(300px, 29vw) + 20px);
-  top: 12px;
-  height: 64px;
-  max-width: calc(25vw - 10px);
-  padding: 0 12px 0 6px;
-  grid-auto-flow: column;
-  align-items: center;
-  gap: 6px;
-  --fill: #7fd24a;
-  --foot: #3f8420;
-}
-#track span {
-  text-align: left;
-  font-size: 11px;
-}
-#track b {
-  display: block;
-  font-size: 19px;
-  font-weight: 900;
-}
 #picker .step {
   position: fixed;
   top: 50%;
@@ -947,8 +878,7 @@ kbd {
   border-color: #fff;
 }
 
-/* ---- picking a track or a mission: a card for each, with what it looks like and which way it
- * goes */
+/* ---- picking an arena: a card for each, with what it looks like and a map of it */
 .sheet {
   position: fixed;
   inset: 0;
@@ -958,9 +888,6 @@ kbd {
   gap: 10px;
   padding: 12px calc(var(--right) + 4px) 24px calc(var(--left) + 4px);
   background: repeating-linear-gradient(115deg, #ffffff0f 0 46px, #0000 0 128px), #1f56c9f2;
-}
-#missions {
-  background: repeating-linear-gradient(115deg, #ffffff0f 0 46px, #0000 0 128px), #5b2bb0f2;
 }
 #arenas {
   background: repeating-linear-gradient(115deg, #ffffff0f 0 46px, #0000 0 128px), #b3470bf2;
@@ -1019,7 +946,7 @@ kbd {
   border-radius: 9px;
   background: #14264f9c;
 }
-.card > span:not(.bones) {
+.card > span {
   position: absolute;
   left: 0;
   right: 0;
@@ -1038,28 +965,6 @@ kbd {
   font-size: 13px;
   line-height: 1.2;
   color: #cfe0ff;
-}
-/* what one has won there */
-.bones {
-  display: flex;
-  gap: 5px;
-}
-.bones .sign {
-  width: 36px;
-  height: 20px;
-  overflow: visible;
-  fill: #8d93b5;
-  stroke: var(--navy);
-  stroke-width: 2.4;
-  paint-order: stroke;
-}
-.bones .on {
-  fill: var(--yellow);
-}
-.card .bones {
-  position: absolute;
-  left: 10px;
-  top: 12px;
 }
 /* how much of it is built */
 .card i {
@@ -1369,22 +1274,17 @@ kbd {
   #ways {
     gap: 7px;
   }
-  #ways :is(#play, #race) {
-    font-size: 27px;
+  #ways #play {
+    font-size: 34px;
   }
-  #ways :is(#mission, #online, #more, #less) {
-    font-size: 12px;
+  #ways #online {
+    font-size: 13px;
   }
   #ways .cube {
-    width: 22px;
-    height: 23px;
+    width: 36px;
+    height: 38px;
   }
-  #ways #play .cube {
-    width: 30px;
-    height: 32px;
-  }
-  #ways .sign,
-  #ways #online .sign {
+  #ways .sign {
     height: 20px;
   }
   #lobby h1 {
@@ -1401,15 +1301,6 @@ kbd {
   .card canvas {
     scale: 0.8;
     transform-origin: 100% 0;
-  }
-  .card .bones {
-    left: 8px;
-    top: 10px;
-    gap: 3px;
-  }
-  .card .bones .sign {
-    width: 27px;
-    height: 15px;
   }
   .card small {
     font-size: 12px;
@@ -1450,22 +1341,6 @@ kbd {
     height: 40px;
   }
 }
-/* a short phone on its side: the track's button has to fit between the name and the card */
-@media (max-width: 800px) and (orientation: landscape) {
-  #track {
-    height: 46px;
-    padding: 0 8px;
-  }
-  #track canvas {
-    zoom: 0.7;
-  }
-  #track span {
-    font-size: 0;
-  }
-  #track b {
-    font-size: 15px;
-  }
-}
 /* held upright: the vehicle over its card, the results over their buttons */
 @media (orientation: portrait) {
   #card {
@@ -1485,22 +1360,8 @@ kbd {
   #ways {
     gap: 8px;
   }
-  #ways :is(#mission, #online, #more, #less) {
+  #ways #online {
     font-size: 14px;
-  }
-  #track {
-    left: auto;
-    right: var(--right);
-    height: 88px;
-    max-width: 32vw;
-    padding: 0 8px;
-    grid-auto-flow: row;
-    align-content: center;
-    gap: 2px;
-  }
-  #track span {
-    text-align: center;
-    font-size: 0;
   }
   .sheet > div {
     flex-direction: column;

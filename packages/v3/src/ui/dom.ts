@@ -119,23 +119,3 @@ export const PAW = [
   '..########..',
   '..###..###..',
 ] as const;
-/** Who is to be driven out on one. */
-export const CAT = [
-  '##........##',
-  '###......###',
-  '############',
-  '############',
-  '##..####..##',
-  '##..####..##',
-  '############',
-  '#####..#####',
-  '.##########.',
-  '..########..',
-] as const;
-
-/** Three bones in a row, those the driver has filled. */
-export function bones(has: readonly boolean[]): HTMLElement {
-  const row = el('span', '', 'bones');
-  row.append(...has.map((b) => sign(BONE, b ? 'on' : '')));
-  return row;
-}

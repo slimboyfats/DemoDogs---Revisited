@@ -98,9 +98,6 @@
 
     <div id="picker" hidden>
       <canvas class="logo"></canvas>
-      <button class="slab" id="track" aria-label="Pick a track">
-        <canvas></canvas><span>TRACK<b></b></span>
-      </button>
       <button class="slab step" data-by="-1" aria-label="The one before">
         <svg viewBox="0 0 24 24"><path d="M16 3v18L5 12z" /></svg>
       </button>
@@ -115,14 +112,9 @@
         </div>
         <div id="gauges"></div>
         <div id="sides" class="row"></div>
-        <div id="laps" class="row"></div>
         <div class="row" id="ways">
           <button class="slab go" id="play">PLAY</button>
           <button class="slab" id="online">ONLINE</button>
-          <button class="slab" id="more">RACES<br />MISSIONS</button>
-          <button class="slab" id="less">ARENA</button>
-          <button class="slab" id="race">RACE</button>
-          <button class="slab" id="mission">MISSIONS</button>
         </div>
         <div id="lobby" hidden>
           <h1>TOGETHER</h1>
@@ -130,9 +122,6 @@
           <ol id="there"></ol>
           <div class="row" id="plan">
             <button class="slab" id="next-arena">ARENA<b></b></button>
-            <button class="slab" id="next-race">RACE<b></b></button>
-            <button class="slab" id="next-laps"></button>
-            <button class="slab" id="next-mission">MISSION<b></b></button>
           </div>
           <div class="row">
             <button class="slab" id="leave">LEAVE</button>
@@ -147,7 +136,7 @@
       <div>
         <h1></h1>
         <p></p>
-        <button class="slab go" id="again">RACE AGAIN</button>
+        <button class="slab go" id="again">ONCE MORE</button>
         <div class="row">
           <button class="slab" id="next"></button>
           <button class="slab" id="other">PICK ANOTHER</button>
@@ -155,14 +144,6 @@
       </div>
     </div>
 
-    <div class="sheet" id="tracks" hidden>
-      <h1>WHERE TO?</h1>
-      <div></div>
-    </div>
-    <div class="sheet" id="missions" hidden>
-      <h1>MISSIONS</h1>
-      <div></div>
-    </div>
     <div class="sheet" id="arenas" hidden>
       <h1>ARENA</h1>
       <div></div>
@@ -196,7 +177,7 @@
         </div>
       </div>
     </div>
-    <div id="loading"><canvas class="logo"></canvas><span>Building the track</span><i></i></div>
+    <div id="loading"><canvas class="logo"></canvas><span>Building the arena</span><i></i></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
