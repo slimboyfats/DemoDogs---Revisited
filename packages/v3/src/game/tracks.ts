@@ -18,6 +18,9 @@ interface Trace {
 const LONG = 40;
 const SHORT = 4;
 const LOOSE = new Set<number>([M.sand, M.sandDark, M.dirt, M.dirtDark]);
+/** Grass is only pressed down: a mark is so much fainter on it. */
+const GRASS = new Set<number>([M.grass, M.grassLight, M.grassDark]);
+const PRESSED = 0.5;
 /** Where a tank's tracks run, how broad they are and how far behind its middle they end. */
 const TREAD = { off: 17, wide: 6, back: -30 } as const;
 
@@ -111,9 +114,9 @@ export class Tracks {
       marks.drag(t.stretch, x, y);
       if (far < LONG && !(bent && far > SHORT * 2) && Math.abs(dark - t.dark) < 0.2) return;
     }
-    const loose = LOOSE.has(this.top(x, y));
-    const is = loose ? MARK.earth : what;
-    const stretch = marks.lay(x, y, x, y, wide, dark, is);
+    const top = this.top(x, y);
+    const is = LOOSE.has(top) ? MARK.earth : what;
+    const stretch = marks.lay(x, y, x, y, wide, GRASS.has(top) ? dark * PRESSED : dark, is);
     l[i] = { stretch, x, y, dark, what: is, way: null };
   }
 }

@@ -223,9 +223,12 @@ export class Hud {
       if (big && !races) {
         const s = el('span', text, `${tone ?? ''} ${text.length > 3 ? 'long' : ''}`);
         s.addEventListener('animationend', () => s.remove());
-        this.shout.replaceChildren(s);
+        this.clear();
+        this.shout.append(s);
         continue;
       }
+      // they have the page to themselves
+      if (!races && this.shout.childElementCount) continue;
       // the same thing once more while it still stands there is counted, not said again
       const same = [...this.tells.children].find((d) => (d as HTMLElement).dataset.says === text);
       const n = same ? Number((same as HTMLElement).dataset.times) + 1 : 1;

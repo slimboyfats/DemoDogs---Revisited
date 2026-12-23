@@ -12,6 +12,10 @@ const UPRIGHT = { left: 44, right: 44, top: 210, bottom: 330 } as const;
 /** Where the picture is from behind the vehicle it goes round that instead, flat on the ground: how
  * far off, by the lesser side of the page, and how much of that up and down it. */
 const ROUND = { far: 0.3, flat: 0.52 } as const;
+/** How far down the page the tip of one that stands over something is at the least, and how much
+ * further while there are words where it would be: in an arena those stand in the middle, so far to
+ * both sides. */
+const DOWN = { least: 62, words: 26, wide: 130 } as const;
 
 function arrow(is: string): HTMLElement | SVGElement {
   const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -41,6 +45,9 @@ export class Goals {
   private readonly over = Array.from({ length: MOST }, () => arrow('over'));
   private readonly way = arrow('way');
   private readonly on = new Set<Element>();
+  private readonly tells = $('#tells');
+  /** How much of the way down out of the way of words they are. */
+  private clear = 0;
 
   constructor(private readonly game: Game) {
     $('#goals').append(...this.over, this.way);
@@ -91,14 +98,17 @@ export class Goals {
   }
 
   draw(w: number, h: number): void {
-    const { me, view, time } = this.game;
+    const { me, view, time, bout } = this.game;
+    const words = bout !== null && this.tells.childElementCount > 0;
+    this.clear += (Number(words) - this.clear) * 0.25;
     let n = 0;
     for (const t of this.places) {
       if (n === MOST) break;
       const [u, foot] = view.spot(t.x, t.y, t.z);
       if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
       const [, top] = view.spot(t.x, t.y, t.z + t.high + 5);
-      const y = Math.max(top * h, 62) + Math.sin(time * 6 + n) * 4;
+      const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
+      const y = Math.max(top * h, DOWN.least + under) + Math.sin(time * 6 + n) * 4;
       this.put(this.over[n++]!, u * w, y);
     }
     for (let i = n; i < MOST; i++) this.none(this.over[i]!);

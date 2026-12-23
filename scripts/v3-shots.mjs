@@ -108,31 +108,27 @@ const SCENES = {
  * what goes up, and the camera.
  */
 const ARENAS = {
+  // home with all one can carry, past somebody who goes up before the dome
   arena: {
     ride: 'bruiser',
     cars: {
-      bruiser: [-1806, 0, Math.PI, 330, 380],
-      wasp: [-1842, 62, 3.3, 300, 170],
-      tank: [-1812, -92, 2.9, 240, 190],
-      skitter: [-1990, 120, 3.9, 200, 200],
+      bruiser: [-1690, 30, Math.PI + 0.1, 430, 420],
+      skitter: [-1960, -140, 1.2, 160, 90],
+      wasp: [-1560, 150, 2.9, 420, 60],
     },
-    heaps: [[-2120, 0, 700, 100]],
-    blasts: [[0.22, -1900, -66, 6, 19]],
-    at: 0.42,
-    camera: { at: [-1960, 4, 34], away: 150, tilt: 0.2, heading: -Math.PI / 2 - 0.12, lens: 0.92 },
+    heaps: [[-2130, 0, 760, 96]],
+    blasts: [[0.14, -1954, -146, 8, 21]],
+    at: 0.34,
+    camera: { at: [-1900, 0, 40], away: 175, tilt: 0.2, heading: -Math.PI / 2 + 0.34, lens: 0.95 },
   },
+  // right through a house, with what it was made of coming along
   solo: {
-    ride: 'tank',
-    cars: {
-      tank: [96, -84, 0.5, 200, 330],
-      bruiser: [196, -8, 3.5, 260, 260],
-      wasp: [120, 74, 4.4, 300, 140],
-      mech: [250, 96, 3.8, 120, 220],
-    },
-    heaps: [[150, -10, 260, 130]],
-    blasts: [[0.16, 158, -26, 8, 22]],
-    at: 0.36,
-    camera: { at: [150, 0, 26], away: 230, tilt: 0.24, heading: 0.62, lens: 0.88 },
+    ride: 'bruiser',
+    cars: { bruiser: [1050, 636, 0, 480, 260] },
+    heaps: [],
+    blasts: [],
+    at: 0.66,
+    camera: { at: [1310, 652, 32], away: 200, tilt: 0.2, heading: -0.85, lens: 0.92 },
   },
 };
 
