@@ -80,6 +80,13 @@ test('a party gets the same mission on every phone', () => {
   expect(three).toEqual(one);
 });
 
+test('a party gets the same round in the arena on every phone', () => {
+  const [one, two, three] = phones('arena', ['bruiser', 'mule', 'mech'], 7);
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
 /** A party on its way, seen by its first. */
 function off(world: WorldName, crew: readonly Make[]): Game {
   const { game } = blankGame('wasp', undefined, world);
