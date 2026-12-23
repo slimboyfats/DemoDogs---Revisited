@@ -79,6 +79,10 @@ const LEAST = 1.1;
 /** What draws things of blocks: lit there and then, or painted before. */
 type Blocks = 'block' | 'thing' | 'sun' | 'pane';
 
+/** How bright what tyres leave is, and the ground they leave it on, beside the materials of `place`:
+ * rubber on the road, trodden earth, pressed grass. */
+const TREADS = [1, 0.72, 1, 1, 1.15, 0.6] as const;
+
 /** No world at all. */
 const NOWHERE: Still = {
   stands: () => undefined,
@@ -99,7 +103,7 @@ export class Renderer {
   private day = lights(NOON);
   /** What colour shade is beside the light it is taken out of. */
   private dusk: Vec3 = [1, 1, 1];
-  private readonly earth = new Float32Array(12);
+  private readonly earth = new Float32Array(18);
   /** What the last frame came to, over all its passes. */
   drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
   /** How solid cubes, smoke and glow are handed over. */
@@ -251,9 +255,9 @@ export class Renderer {
   place(day: Light, road: number, worn: number, earth: number, trodden: number): void {
     this.sun = day.from;
     this.day = lights(day);
-    [road, worn, earth, trodden].forEach((m, i) => {
-      const dark = i === 1 ? 0.72 : 1;
-      linear(materialOf(m).color).forEach((c, k) => (this.earth[i * 3 + k] = c * dark));
+    [road, worn, earth, trodden, M.grassLight, M.grassDark].forEach((m, i) => {
+      const much = TREADS[i]!;
+      linear(materialOf(m).color).forEach((c, k) => (this.earth[i * 3 + k] = c * much));
     });
     // the sky alone beside sky and sun, on a level place: how much of each colour is left there
     const left = [0, 1, 2].map((c) => {
@@ -676,6 +680,7 @@ export class Renderer {
       gl.uniform3fv(p.u('u_ground'), this.earth);
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       gl.uniform3fv(p.u('u_sun'), this.sun);
+      gl.uniform2f(p.u('u_age'), ...this.marks.age);
       this.marks.draw(gl);
     }
     if (this.pools.n) {

@@ -16,6 +16,15 @@ test('the oldest make room for the newest', () => {
   expect([0, 1, 2, 3].map((i) => m.at(i)[0])).toEqual([4, 5, 2, 3]);
 });
 
+test('where grass gets up again fewer of them stay', () => {
+  const m = new Marks(8);
+  m.lasts = 3;
+  for (let i = 0; i < 5; i++) m.lay(i, 0, i, 9, 1, 1);
+  expect(m.n).toBe(3);
+  expect([0, 1, 2].map((i) => m.at(i)[0])).toEqual([3, 4, 2]);
+  expect(m.age).toEqual([2, 3]);
+});
+
 test('where a hole is dug nothing is left of them, and what sticks out of it stays', () => {
   const m = new Marks();
   const inside = m.lay(-3, 0, 4, 0, 2, 1);

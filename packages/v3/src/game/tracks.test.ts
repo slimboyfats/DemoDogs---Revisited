@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { DT } from './game';
-import { onTheRoad } from './testing';
+import { blankGame, onTheRoad } from './testing';
 import { idle, type Controls } from './vehicle';
 
 const go = (c: Partial<Controls>): Controls => ({ ...idle(), ...c });
@@ -51,4 +51,11 @@ test('a blast digs them up, and a new race begins on a clean road', () => {
   expect(near()).toBe(0);
   game.lineUp('bruiser');
   expect(r.marks.n).toBe(0);
+});
+
+test('they are there for the whole race, but not for a whole round on a lawn', () => {
+  const road = onTheRoad().r.marks;
+  expect(road.lasts).toBe(road.most);
+  const lawn = blankGame('bruiser', undefined, 'arena').r.marks;
+  expect(lawn.lasts).toBeLessThan(lawn.most / 4);
 });

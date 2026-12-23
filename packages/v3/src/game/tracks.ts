@@ -20,7 +20,10 @@ const SHORT = 4;
 const LOOSE = new Set<number>([M.sand, M.sandDark, M.dirt, M.dirtDark]);
 /** Grass is only pressed down: a mark is so much fainter on it. */
 const GRASS = new Set<number>([M.grass, M.grassLight, M.grassDark]);
-const PRESSED = 0.5;
+const PRESSED = 0.8;
+/** On the lawn of an arena it gets up again: so many of them there are at the most. Eight who turn
+ * and slide on it all the while would have it bare in a minute. */
+const LAWN = 1500;
 /** Where a tank's tracks run, how broad they are and how far behind its middle they end. */
 const TREAD = { off: 17, wide: 6, back: -30 } as const;
 
@@ -40,6 +43,11 @@ export class Tracks {
   clear(): void {
     this.traces.clear();
     this.marks.clear();
+  }
+
+  /** Whether it is all on a lawn, before anybody leaves anything there. */
+  set lawn(is: boolean) {
+    this.marks.lasts = is ? LAWN : this.marks.most;
   }
 
   /** A vehicle has gone a little further. */
@@ -115,8 +123,9 @@ export class Tracks {
       if (far < LONG && !(bent && far > SHORT * 2) && Math.abs(dark - t.dark) < 0.2) return;
     }
     const top = this.top(x, y);
-    const is = LOOSE.has(top) ? MARK.earth : what;
-    const stretch = marks.lay(x, y, x, y, wide, GRASS.has(top) ? dark * PRESSED : dark, is);
+    const grass = GRASS.has(top);
+    const is = LOOSE.has(top) ? MARK.earth : grass ? what + MARK.grass : what;
+    const stretch = marks.lay(x, y, x, y, wide, grass ? dark * PRESSED : dark, is);
     l[i] = { stretch, x, y, dark, what: is, way: null };
   }
 }

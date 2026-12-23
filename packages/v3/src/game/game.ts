@@ -559,6 +559,7 @@ export class Game {
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length) : null;
+    this.tracks.lawn = this.bout !== null;
     this.waiting = true;
     this.view.near = true;
     this.vehicles.length = 0;

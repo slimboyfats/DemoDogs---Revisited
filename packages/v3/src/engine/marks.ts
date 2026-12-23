@@ -1,7 +1,8 @@
 import { sq } from './exact';
 
-/** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth. */
-export const MARK = { rubber: 0, tread: 1, earth: 2 } as const;
+/** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth; and with
+ * `grass` added to it, grass that was pressed down by that. */
+export const MARK = { rubber: 0, tread: 1, earth: 2, grass: 4 } as const;
 
 /** Bytes to one stretch: its two ends in quarters of a block, then half its breadth in
  * sixteenths, how dark it is and what it is. */
@@ -11,7 +12,7 @@ const SIZE = 12;
  * What tyres leave on the ground, for as long as the race lasts: short straight stretches one after
  * another, all of them drawn in one go right after the ground, cut to its blocks in their shader.
  * A place where two lie over each other is no darker than the darker of them. When there is no more
- * room the oldest go.
+ * room the oldest go, and are fainter by then.
  */
 export class Marks {
   /** How many there are. */
@@ -25,7 +26,11 @@ export class Marks {
   private to = -1;
   private on: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer } | null = null;
 
-  constructor(private readonly most = 8192) {
+  /** How many of them stay: as many as there is room for, or fewer. To be set while there are none. */
+  lasts: number;
+
+  constructor(readonly most = 8192) {
+    this.lasts = most;
     this.data = new ArrayBuffer(most * SIZE);
     this.ends = new Int16Array(this.data);
     this.looks = new Uint8Array(this.data);
@@ -42,7 +47,7 @@ export class Marks {
     what: number = MARK.rubber,
   ): number {
     const i = this.next;
-    this.next = (i + 1) % this.most;
+    this.next = (i + 1) % this.lasts;
     this.n = Math.max(this.n, i + 1);
     const e = i * (SIZE / 2);
     this.ends[e] = Math.round(x0 * 4);
@@ -99,6 +104,11 @@ export class Marks {
   at(i: number): readonly [number, number, number, number, number] {
     const e = this.ends.subarray(i * (SIZE / 2), i * (SIZE / 2) + 4);
     return [e[0]! / 4, e[1]! / 4, e[2]! / 4, e[3]! / 4, this.looks[i * SIZE + 8]! / 16];
+  }
+
+  /** Which of them is laid next, and how many stay: how old each is comes from that. */
+  get age(): readonly [number, number] {
+    return [this.next, this.lasts];
   }
 
   clear(): void {

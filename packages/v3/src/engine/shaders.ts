@@ -631,13 +631,14 @@ ${SHOWN}
 layout(location=0) in vec4 a_ends;     // where it begins and ends, in quarters of a block
 layout(location=1) in vec4 a_look;     // half its breadth in sixteenths, how dark, what it is
 uniform mat4 u_vp;
+uniform vec2 u_age;                    // which of them is laid next, and how many stay
 uniform vec3 u_sun;
 out vec2 v_p;
 flat out vec4 v_ends;
 flat out vec3 v_look;
 flat out vec3 v_light;                 // the ground as it is without it, and the mark at its darkest
 flat out vec3 v_dark;
-uniform vec3 u_ground[4];              // the road, what tyres leave on it; earth, and it trodden
+uniform vec3 u_ground[6];              // the road, what tyres leave on it; earth, grass, and it trodden
 vec3 lit(vec3 color) {
   return shown((color + 0.022) * SUN * u_sun.z + (color + 0.035) * SKY, vec2(0.5));
 }
@@ -651,12 +652,14 @@ void main() {
     + vec2(-along.y, along.x) * (k >= 2 ? wide : -wide);
   gl_Position = a_look.x > 0.0 ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   v_ends = vec4(a, b);
-  v_look = vec3(a_look.x / 16.0, a_look.y / 255.0, a_look.z);
+  // the last two in five of them fade, so none is gone at once
+  float old = mod(u_age.x - 1.0 - float(gl_InstanceID) + u_age.y, u_age.y) / u_age.y;
+  v_look = vec3(a_look.x / 16.0, a_look.y / 255.0 * min(1.0, (1.0 - old) * 2.5), mod(a_look.z, 4.0));
   v_light = v_dark = vec3(0.0);
   ${LAST}
-  bool earth = a_look.z > 1.5;
-  v_light = lit(u_ground[earth ? 2 : 0]);
-  v_dark = lit(u_ground[earth ? 3 : 1]);
+  int on = a_look.z > 3.5 ? 4 : a_look.z > 1.5 ? 2 : 0;
+  v_light = lit(u_ground[on]);
+  v_dark = lit(u_ground[on + 1]);
 }`;
 export const MARK_FS = `${HEAD}
 in vec2 v_p;
