@@ -9,7 +9,7 @@ const LAPS = [1, 3, 5] as const;
 
 /** What one is called who gave no name: as the dog who drives. */
 export const nameOf = ({ name, make }: Pick<Member, 'name' | 'make'>): string =>
-  name || GARAGE[make].dog;
+  (name || GARAGE[make].dog).toUpperCase();
 
 /** What can be done on it. */
 export interface Asks {

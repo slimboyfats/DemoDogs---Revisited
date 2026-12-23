@@ -28,6 +28,9 @@ interface Square {
 
 /** The most squares kept ready: a whole lap of them. Those longest out of sight make room. */
 const MOST = 1500;
+/** How near to the middle of the picture there must be ground, in blocks: a square that is still
+ * missing there comes before everything else, as one would look through the world. */
+const SEEN = 480;
 /** Columns a side of the bits a square is looked over in where no picture of it is built yet. */
 const BIT = 8;
 const BITS = SQUARE / BIT;
@@ -218,6 +221,7 @@ export class Land {
           (s.a + 0.5) * SQUARE - this.middle.x,
           (s.b + 0.5) * SQUARE - this.middle.y,
         );
+        if (far < SEEN) return far / SEEN - 1;
         // what has gone out of the picture again comes after all that is in it
         return s.used < this.frame - 30 ? 1e5 + far : 10 + far;
       },
