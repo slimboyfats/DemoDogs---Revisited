@@ -98,10 +98,11 @@ export class Online {
     return { mine: this.room.mine, boss: this.boss, waits };
   }
 
-  /** The others who are still out on the track, by name. */
+  /** The others who are still out on the track, by name: a mission or a round in an arena is over
+   * for all of them at once. */
   private get out(): string[] {
     const { game, match } = this;
-    if (!match || game.mission) return [];
+    if (!match || game.mission || game.bout) return [];
     return game.people.filter((v) => v !== game.me && !game.home(v)).map((v) => game.called(v));
   }
 
@@ -217,7 +218,8 @@ export class Online {
           game.news.push({ text: `${game.called(v)} IS BACK`, tone: 'good' });
     }
     this.there = now;
-    this.names.draw(now);
+    // in a round everybody has a sign over them already, and that says it
+    this.names.draw(game.bout && !game.waiting ? [] : now);
   }
 
   leave(): void {

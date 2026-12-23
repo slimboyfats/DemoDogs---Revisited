@@ -231,7 +231,8 @@ export class Round {
     const there: (readonly [x: number, y: number])[] = [];
     for (const { tag, v, far } of near.sort((a, b) => a.far - b.far)) {
       const n = v.load?.n ?? 0;
-      if (!v.alive || (far > SEES.far && n < SEES.rich)) {
+      // where one's friends are one sees from anywhere
+      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven)) {
         tag.hide();
         continue;
       }
