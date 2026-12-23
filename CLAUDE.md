@@ -243,9 +243,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   comes in.
 - **V3's arena** (`arena`, two teams; `solo`, each for themselves: world/arena.ts, `Rules`) is a round of three minutes
   (game/bout.ts): whatever loses blocks loses them as cubes (`Scrap`, part of the rules and the same on every phone),
-  every vehicle is a magnet for them, and they cling to it all over (`Load`: seats filled one after another) without
-  ever making it bigger. What lies in one's own dome counts and is safe there; it can be rammed or blown loose, and is
-  anybody's once it is outside. Joel's own words are the brief: driven from behind like Rocket League, no shooting at
+  every vehicle is a magnet for them, and they cling to it all over (`Load`: seats filled one after another, a heap on
+  the roof that grows into a hill; beyond `FULL` they count and are not seen) without ever making it bigger. Joel's own
+  words are the brief: driven from behind like Rocket League, no shooting at
   all, few and simple buttons (a stick, BOOST, JUMP, the item while one is held: ui/arena.css), few things on a massive
   lawn, and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and
   anybody is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which
@@ -258,6 +258,19 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   on both sides. Sides are mixed by weight (`Bout.side`). Judge a change to it over whole rounds by a stand-in for a
   thumb, a new one and a good one, with other makes and fields each time: how much they gather and bring home, how long
   they stand still, and who wins (a new one a little more than half of them in teams, and about 4th on one's own).
+- **In the arena blocks are easy to get and easy to lose** (Joel: "the pick up of debree is to hard, it build to little
+  to the car and there is too hard to steal"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
+  game/scrap.ts): it flies after them wherever they go, and nobody else gets it on the way. Whoever stays close behind
+  somebody pulls their blocks over (`Thieves`, game/thieves.ts; the noose and the stream are fx/theft.ts), a ram knocks
+  a part of the pile over to whoever rammed (`Bout.rammed`). What a side brings home is its `Planet` (game/planet.ts,
+  Joel: "like a floating ball of debree like a planet"): a ball of cubes over the middle of its dome, filled from the
+  inside, that others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and peel with a great
+  magnet or a whirlwind; what they knock out is owed to them, and trails them until they are out of that dome. Each
+  phone counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN"
+  beside the vehicle). Rivals do all of it too: at most one a side raids at a time (`RAIDS` in fetcher.ts), and whoever
+  drives and is behind is robbed less (`Evens.robs`). In `solo` there are no homes and so no planets. Judge it by: how
+  much of a broken thing is on whoever broke it after 3 s (nearly all), how long it takes a thumb that has picked
+  somebody to have their blocks (about 2 s), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows

@@ -9,68 +9,9 @@ import { Chase } from './chase';
 import { MOST } from './load';
 import { DT, type Game } from './game';
 import type { Gloves } from './gloves';
-import { MAKES, type Make } from './garage';
-import type { Planet } from './planet';
-import { blankGame } from './testing';
+import { MAKES } from './garage';
+import { alone, blankGame, type Stage } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
-
-/** An arena at the moment the lights go green, with nobody in it who does anything but the driver:
- * the others are far off where nobody goes. */
-function alone(make: Make = 'bruiser', world: 'arena' | 'solo' = 'arena'): Stage {
-  const { game } = blankGame(make, undefined, world);
-  return new Stage(game, make);
-}
-
-class Stage {
-  constructor(
-    readonly game: Game,
-    make: Make,
-  ) {
-    this.again(make);
-  }
-
-  /** From the beginning, in another vehicle. */
-  again(make: Make): void {
-    const { game } = this;
-    game.lineUp(make);
-    game.begin(1);
-    while (!game.race.running) game.step(idle());
-  }
-
-  get me(): Vehicle {
-    return this.game.me;
-  }
-
-  /** So many seconds of it, with these hands. */
-  goes(seconds: number, hands: (v: Vehicle) => Partial<Controls>, others = true): void {
-    const { game } = this;
-    for (let i = 0; i < seconds * 120; i++) {
-      if (others)
-        for (const [k, v] of game.vehicles.entries())
-          if (v !== game.me) Object.assign(v, { x: -300 + k * 80, y: 2230, vx: 0, vy: 0, safe: 1 });
-      game.step({ ...idle(), ...hands(game.me) });
-      game.news.length = game.noises.length = 0;
-    }
-  }
-
-  put(v: Vehicle, x: number, y: number, a: number, speed = 0): void {
-    const go = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0 };
-    Object.assign(v, { x, y, a, spin: 0, ahead: speed, safe: 0, ...go });
-  }
-
-  /** So many are on a vehicle. */
-  loads(v: Vehicle, n: number): void {
-    for (let i = 0; i < n; i++) v.load!.takes(v, 3, i & 255, v.x, v.y, v.z + 20);
-  }
-
-  /** A side has brought home so many. */
-  has(team: number, n: number): Planet {
-    const planet = this.game.bout!.planets[team]!;
-    planet.clear();
-    for (let i = 0; i < n; i++) planet.takes(planet.x + 60, planet.y, 40, 3, i & 255);
-    return planet;
-  }
-}
 
 const gas = { gas: 1 } as const;
 
