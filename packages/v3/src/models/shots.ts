@@ -2,7 +2,23 @@ import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { dice } from './kit';
 
-/** What the cats shoot with. */
+/** What is shot with. */
+
+/** How many blocks a round of a machine gun is long and wide, as it is modelled. */
+export const TRACER = { long: 10, wide: 3 } as const;
+
+/** A round that is all fire: a white hot head, gold behind it, and a thin red tail. */
+export function tracer(): Volume {
+  const { long, wide } = TRACER;
+  return new Volume(long, wide, wide).shape((x, y, z) => {
+    const mid = Math.abs(y - wide / 2) < 0.6 ? 0 : 1;
+    const out = mid + (Math.abs(z - wide / 2) < 0.6 ? 0 : 1);
+    if (out > (x > 4 && x < long - 1 ? 1 : 0)) return 0;
+    if (x > 7) return M.fireHot;
+    if (x > 4) return out ? M.fireGold : M.fireHot;
+    return x > 2 ? M.fire : M.flame;
+  });
+}
 
 /** A lump that flies along x, white hot in front: slow enough to be seen, and driven round. */
 export function slug(): Volume {

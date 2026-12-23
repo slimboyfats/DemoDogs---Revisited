@@ -203,7 +203,7 @@ export class Cubes {
       if (soft) {
         // smoke swells and thins out: a heap of small cubes that drift apart as they go
         const wide = all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t));
-        const n = Math.max(4, Math.min(CLUSTER.length, Math.round(2 + wide * 0.5)));
+        const n = all[o + F.SIZE]! < 3 ? 1 : Math.max(4, Math.min(14, Math.round(2 + wide * 0.5)));
         const size = wide * Math.sqrt(1.25 / n) * Math.min(1, (1 - t) * 1.7);
         const thick = Math.min(0.92, soft * 1.5) * Math.min(1, t * 9) * pow(1 - t, 0.6);
         const c = Math.cos(turn) * wide * 0.62;

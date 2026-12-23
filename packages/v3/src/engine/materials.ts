@@ -230,6 +230,10 @@ const LAYS: Partial<Record<MaterialName, 'grass' | 'smooth'>> = {
   desertDark: 'smooth',
 };
 
+const spreads = Uint8Array.from([0, ...names.map((n) => (LAYS[n] ? 1 : 0))]);
+/** Whether a material goes on and on over the ground, no block of it to be told from the next. */
+export const goesOn = (n: number): boolean => spreads[n] === 1;
+
 /** How many rows the table of materials has: colours, finishes, how the ground is laid in them, and
  * for each of the sixteen steps a block may be lighter or darker its colour once more. */
 export const MATERIAL_ROWS = 19;

@@ -6,6 +6,7 @@ import { cube, pow, sq } from '../engine/exact';
 import { glitter, quake, spit, splat } from '../fx/cats';
 import { Effects, LEAFY } from '../fx/effects';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
+import { TRACER } from '../models/shots';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
 import { assembled, thing } from '../work/shelf';
@@ -85,6 +86,8 @@ const NIBBLE = 0.7;
 const SAFE = 1.8;
 /** How long and how wide the thin air behind a vehicle is, half of it. */
 const WAKE = { long: 190, wide: 24 } as const;
+/** How big a round of a machine gun is to look at. */
+const ROUND_IS = { long: 21, wide: 3.2 } as const;
 /** How far behind the driver one that was blown up comes back at the most. */
 const LEFT = 640;
 /** One who has not got this far in so many seconds, foot down, is stuck: the driver, and the others,
@@ -196,6 +199,7 @@ export interface Noise {
     | 'mend'
     | 'mine'
     | 'jump'
+    | 'boost'
     | 'land'
     | 'leaves'
     | 'step'
@@ -276,6 +280,8 @@ export class Game {
   private dt = DT;
   /** When it last did for someone the driver blew up. */
   private slowed = -9;
+  /** When flames were last seen out of a vehicle's pipes. */
+  private readonly flared = new Map<Vehicle, number>();
   /** Which of the vehicles is the one that is driven here, and which is the first of all that people
    * drive: they stand one after another. */
   private mine = 0;
@@ -591,6 +597,7 @@ export class Game {
     const { fx, tracks, mender, errands, healing, mines, ruins, rolling, veil, arms, lobs } = this;
     for (const l of [fx, tracks, mender, errands, healing, mines, ruins, rolling, veil, arms, lobs])
       l.clear();
+    this.flared.clear();
     this.time = 0;
     this.crates.reset();
   }
@@ -1091,7 +1098,7 @@ export class Game {
     if (!big) {
       // a spent case, over the side
       const s = this.chance() * 30 + 40;
-      this.fx.chip(px - dx * 14, py - dy * 14, z, M.brass, v.vx + dy * s, v.vy - dx * s, 0.2);
+      this.fx.shell(px - dx * 14, py - dy * 14, z, v.vx + dy * s, v.vy - dx * s);
       return;
     }
     v.knock(v.x, v.y, -dx * 22 * v.spec.mass, -dy * 22 * v.spec.mass);
@@ -2089,6 +2096,8 @@ export class Game {
         if (f.x > 0) continue;
         if (road && (slip > 34 || locked) && this.chance() < Math.min(0.5, slip / 170 + 0.12))
           fx.skid(x, y, v.z, v.vx, v.vy);
+        // at speed the road dusts behind them
+        else if (road && this.chance() < (v.speed - 130) * 0.0007) fx.stirs(x, y, v.z, v.vx, v.vy);
         // a slide that will pay when it is let go throws fire
         if (v.pays) fx.grind(x, y, v.z, v.vx, v.vy);
         else if (!road && v.speed > 50 && this.chance() < 0.24) {
@@ -2132,13 +2141,30 @@ export class Game {
         if (big > 1) fx.jolt(x, y, 2.6);
       }
     }
-    if (v.boosting)
+    if (v.boosting) {
       for (const [px, py, pz] of v.spec.pipes) {
         const [x, y] = at(px, py);
         // a mech's look down out of its feet
-        if (kind === 'mech') fx.jet(x, y, v.z + pz, 0, 0, v.vx, v.vy);
-        fx.jet(x, y, v.z + pz, -c, -s, v.vx, v.vy);
+        fx.jet(
+          x,
+          y,
+          v.z + pz,
+          -c * Number(kind !== 'mech'),
+          -s * Number(kind !== 'mech'),
+          v.vx,
+          v.vy,
+        );
       }
+      // it goes off with a bang, unless it has only just let go
+      if (this.time - (this.flared.get(is) ?? -9) > 0.5 && v.spec.pipes.length) {
+        const [px, , pz] = v.spec.pipes[0]!;
+        const [x, y] = at(px, 0);
+        fx.kick(x, y, v.z + pz * 0.6, -c, -s, v.vx, v.vy);
+        this.noise('boost', x, y, is === this.me ? 1 : 0.7);
+      }
+      this.flared.set(is, this.time);
+    }
+    if (is === this.me) this.streams(v);
     const torn = v.boosting ? v.ahead > 240 : is === this.me && v.wake;
     if (torn && kind !== 'mech' && n % 2 === 0) {
       const side = (this.chance() < 0.5 ? -1 : 1) * v.spec.hull.wide;
@@ -2153,6 +2179,25 @@ export class Game {
       const up = kind === 'post' || kind === 'beast' ? v.spec.mid : 15;
       fx.smoulder(x, y, v.z + up, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
     }
+  }
+
+  /** The faster the driver goes, the more there is to be seen of the air: it streams by to both
+   * sides, in short lines. */
+  private streams(v: Vehicle): void {
+    const { speed } = v;
+    const much = Math.min(1, (speed - 215) / 110) + Number(v.boosting) * 0.8;
+    if (much <= 0 || this.chance() > much * 0.24) return;
+    const [dx, dy] = [v.vx / speed, v.vy / speed];
+    const side = (this.chance() < 0.5 ? -1 : 1) * (32 + this.chance() * 170);
+    const on = this.chance() * 480 - 90;
+    this.fx.wind(
+      v.x + dx * on - dy * side,
+      v.y + dy * on + dx * side,
+      v.z + 8 + this.chance() * 54,
+      dx,
+      dy,
+      speed,
+    );
   }
 
   /** The air that holds one up comes out from under it all round, and takes along what lies there:
@@ -2214,6 +2259,7 @@ export class Game {
       const is = this.shown(v);
       is.settle().draw(r, v.running);
       this.under(is);
+      if (is.boosting) this.flares(is);
     }
     this.arms.draw(r, area);
     // its parts are where the picture had them: the rules put them back where they are
@@ -2245,6 +2291,17 @@ export class Game {
     this.r.pools.shade(v.x, v.y, floor + 0.15, v.a, long * 0.8, wide * 0.72, 6 + up * 0.4, much);
   }
 
+  /** The fire at its pipes glows. */
+  private flares(v: Vehicle): void {
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    for (const [i, [px, py, pz]] of v.spec.pipes.entries()) {
+      const back = px - 7;
+      const much = 0.42 + 0.1 * Math.sin(this.time * 47 + i * 2);
+      const [x, y] = [v.x + c * back - s * py, v.y + s * back + c * py];
+      this.r.halos.add(x, y, v.z + pz, 21, 0, 0, M.fireGold, much);
+    }
+  }
+
   private readonly bar = new Float32Array(16);
 
   private streak(s: Shot): void {
@@ -2255,16 +2312,34 @@ export class Game {
     const [ux, uy, uz] = [-dz * sy, dz * sx, dx * sy - dy * sx];
     const m = this.bar;
     const lump = s.slug / 4;
-    const [l, w] = lump ? [lump, lump] : s.rocket ? [1, 1] : [16, 1.5];
+    const [l, w] = lump
+      ? [lump, lump]
+      : s.rocket
+        ? [1, 1]
+        : [ROUND_IS.long / TRACER.long, ROUND_IS.wide / TRACER.wide];
     m.set([dx * l, dy * l, dz * l, 0, sx * w, sy * w, 0, 0, ux * w, uy * w, uz * w, 0]);
     // shots go every other step: in between they are on their way
-    const back = (lump ? lump * 3 : s.rocket ? 7 : l) - (this.tick % 2 ? v * this.dt : 0);
-    const half = lump ? lump * 2 : s.rocket ? 2.5 : w / 2;
+    const long = lump ? lump * 3 : s.rocket ? 7 : ROUND_IS.long;
+    const back = long - (this.tick % 2 ? v * this.dt : 0);
+    const half = lump ? lump * 2 : s.rocket ? 2.5 : ROUND_IS.wide / 2;
     m[12] = s.x + s.offX - dx * back - (sx + ux) * half;
     m[13] = s.y + s.offY - dy * back - (sy + uy) * half;
     m[14] = s.z - dz * back - uz * half;
     m[15] = 1;
     this.r.draw(lump ? this.slug : s.rocket ? this.rocket : this.bullet, m);
+    if (lump) return;
+    // the air glows about what burns: a round at its point, a rocket at its tail
+    const on = s.rocket ? back + 3 : back - long * 0.75;
+    this.r.halos.add(
+      s.x + s.offX - dx * on,
+      s.y + s.offY - dy * on,
+      s.z - dz * on,
+      s.rocket ? 22 : 12,
+      0,
+      0,
+      M.fireGold,
+      s.rocket ? 0.6 : 0.42,
+    );
   }
 }
 

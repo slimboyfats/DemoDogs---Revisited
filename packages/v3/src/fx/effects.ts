@@ -160,6 +160,25 @@ export class Effects {
     });
   }
 
+  /** What wheels stir up off the road at speed: it hangs low behind them, thin and light. */
+  stirs(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x: x + this.n * 6,
+      y: y + this.n * 6,
+      z: z + 2 + this.p * 2,
+      vx: vx * 0.42 + this.n * 34,
+      vy: vy * 0.42 + this.n * 34,
+      vz: 5 + this.p * 14,
+      size: 5 + this.p * 7,
+      life: 0.4 + this.p * 0.5,
+      m: M.puff,
+      fall: -6,
+      drag: 2.6,
+      from: 0.25,
+      soft: 0.34,
+    });
+  }
+
   /** Dust off the ground, in its colour. */
   dust(x: number, y: number, z: number, m: number, size = 5, thick = 0.4): void {
     this.cubes.add({
@@ -283,19 +302,44 @@ export class Effects {
       });
   }
 
+  /** The fire out of a gun's mouth, there and gone: a star with one long point, along `dx`, `dy`. */
   flash(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
-    for (let i = 0; i < 4; i++)
+    const put = (on: number, off: number, up: number, size: number, m: number): void =>
       this.cubes.add({
-        x: x + dx * i * 2.6,
-        y: y + dy * i * 2.6,
-        z: z + this.n * 1.5,
+        x: x + dx * on - dy * off,
+        y: y + dy * on + dx * off,
+        z: z + up,
         vx,
         vy,
         vz: 0,
-        size: 5.2 - i * 0.9,
+        size: size * (0.85 + this.p * 0.4),
         life: 0.05,
-        m: i < 2 ? M.fireHot : M.fire,
+        m,
       });
+    put(1, 0, 0, 6.4, M.fireHot);
+    for (let i = 1; i < 4; i++)
+      put(1 + i * 3.6, this.n, this.n, 5.4 - i * 1.1, i < 2 ? M.fireHot : M.fireGold);
+    const wide = 3.6 + this.p * 2;
+    put(2.5, wide, 0, 3, M.fireGold);
+    put(2.5, -wide, 0, 3, M.fireGold);
+    put(2.5, 0, wide, 2.6, M.fireGold);
+    this.glow(x + dx * 5, y + dy * 5, z, 22, 0.6, 0.06, M.fireGold);
+  }
+
+  /** The empty case of a round, thrown out of the side of a gun. */
+  shell(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: vx + this.n * 24,
+      vy: vy + this.n * 24,
+      vz: 50 + this.p * 50,
+      size: 1.5 + this.p * 0.5,
+      life: 0.6 + this.p * 0.5,
+      m: M.brass,
+      fall: 300,
+    });
   }
 
   sparks(x: number, y: number, z: number, n: number, vx = 0, vy = 0): void {
@@ -314,21 +358,83 @@ export class Effects {
       });
   }
 
-  /** Flames out of a pipe. */
+  /** Flames out of a pipe that points along `dx`, `dy`: white at its mouth, then gold, then red. */
   jet(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
-    this.cubes.add({
-      x,
-      y,
-      z,
-      vx: vx + dx * 130 + this.n * 20,
-      vy: vy + dy * 130 + this.n * 20,
-      vz: this.n * 14,
-      size: 4 + this.p * 3,
-      life: 0.11 + this.p * 0.1,
-      m: M.fire,
-      from: 0.8,
-      burnt: this.p * 0.4,
-    });
+    for (let i = 0; i < 2; i++) {
+      const go = 60 + this.p * 200;
+      this.cubes.add({
+        x,
+        y,
+        z,
+        vx: vx + dx * go + this.n * 30,
+        vy: vy + dy * go + this.n * 30,
+        vz: 4 + this.n * 24,
+        size: 3.2 + this.p * 4.6,
+        life: 0.1 + this.p * 0.16,
+        m: M.fireHot,
+        from: 0.7,
+        burnt: this.p * 0.35,
+      });
+    }
+  }
+
+  /** One shoots off: a ring of fire flies out from behind it and is left there, and dust with it. */
+  kick(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
+    const n = 28;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const out = 105 + this.p * 25;
+      const side = Math.cos(a) * out;
+      this.cubes.add({
+        x,
+        y,
+        z: z + 5,
+        vx: vx * 0.5 + dx * 40 - dy * side,
+        vy: vy * 0.5 + dy * 40 + dx * side,
+        vz: Math.sin(a) * out * 0.8 + 24,
+        size: 3.2 + this.p * 3,
+        life: 0.2 + this.p * 0.18,
+        m: M.fireHot,
+        drag: 2.2,
+        burnt: this.p * 0.4,
+      });
+      if (i % 4) continue;
+      this.cubes.add({
+        x: x + this.n * 14,
+        y: y + this.n * 14,
+        z: z + 1,
+        vx: vx * 0.3 + dx * 70 + this.n * 110,
+        vy: vy * 0.3 + dy * 70 + this.n * 110,
+        vz: 10 + this.p * 26,
+        size: 10 + this.p * 10,
+        life: 0.5 + this.p * 0.5,
+        m: M.puff,
+        fall: -8,
+        drag: 2.4,
+        from: 0.3,
+        soft: 0.5,
+      });
+    }
+    this.glow(x, y, z + 5, 58, 0.7, 0.16, M.fireGold);
+  }
+
+  /** The air streams by whoever goes fast along `dx`, `dy`: a short line of it. */
+  wind(x: number, y: number, z: number, dx: number, dy: number, speed: number): void {
+    const n = 10 + Math.floor(this.p * 8);
+    const go = speed * (0.3 + this.p * 0.25);
+    for (let i = 0; i < n; i++)
+      this.cubes.add({
+        x: x + dx * i * 3.1,
+        y: y + dy * i * 3.1,
+        z,
+        vx: -dx * go,
+        vy: -dy * go,
+        vz: 0,
+        size: 3.3 - (i / n) * 2.2,
+        life: 0.3 - (i / n) * 0.12,
+        m: M.white,
+        soft: 0.62,
+      });
   }
 
   /** Fire from under a tyre that has slid for a while: bold, it says that there is something in it. */

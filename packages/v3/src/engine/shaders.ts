@@ -1,3 +1,5 @@
+import { LEVEL_WITH } from './mesher';
+
 /**
  * The engine's shaders. Everything solid goes through one pair: the vertex shader reads a
  * rectangle out of a table (engine/mesher.ts) and the fragment shader looks up which block's face
@@ -217,6 +219,7 @@ ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;            // towards the sun
 uniform vec3 u_eye;
+uniform usampler2D u_faces;
 uniform vec2 u_overAt;         // one over the size of the two pictures from above, in blocks
 uniform sampler2D u_over;
 uniform sampler2D u_round;     // how high things stand on the whole about a place, from near to far
@@ -236,6 +239,8 @@ ${cut ? 'flat out float v_big;' : ''}
 void main() {
   Corner c = corner();
   ${cut ? 'v_big = c.big;' : ''}
+  // the side of a small step in grass or sand is lit as the ground is that it leads up to
+  if (texelFetch(u_faces, ivec2(c.face.x & 2047u, c.face.x >> 11), 0).a == ${LEVEL_WITH}u) c.n = vec3(0.0, 0.0, 1.0);
   v_face = c.face;
   v_uv = c.uv;
   v_own = texelFetch(u_things, c.own, 0);

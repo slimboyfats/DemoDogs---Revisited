@@ -50,7 +50,7 @@ import { dairy, logs, stump } from './dairy';
 import { bush, GROWN, pine, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
-import { bombe, hairball, slug, yarn } from './shots';
+import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { banner, cage } from './taken';
 import {
   arrows,
@@ -169,7 +169,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   mine,
   'mine-lamp': () => block(M.tail),
-  round: () => block(M.fire),
+  round: tracer,
   'round-slug': slug,
   'round-hairball': hairball,
   'round-wool': yarn,

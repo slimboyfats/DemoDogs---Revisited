@@ -30,6 +30,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   squeak: 0.06,
   roar: 0.6,
   splash: 0.1,
+  boost: 0.12,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -500,6 +501,12 @@ export class Sound {
       case 'jump':
         puff(0.55, 700, 0.6, 0.8 * v, 'bandpass', 2.4);
         tone(95, 0.5, 0.25 * v, 'sawtooth', 2.2);
+        break;
+      case 'boost':
+        // it catches with a thump, and the air is sucked along
+        tone(66, 0.32, 0.9 * v, 'sine', 0.6);
+        puff(0.55, 420, 0.5, 1.6 * v, 'bandpass', 3.4);
+        puff(0.24, 2800, 0.6, 0.4 * v, 'highpass', 0.6);
         break;
       case 'land':
         puff(0.28, 210, 0.7, 1.4 * v, 'lowpass');

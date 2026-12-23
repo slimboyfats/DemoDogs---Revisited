@@ -2,7 +2,7 @@ import type { Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, type Many, type Run } from './batch';
 import { pow } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
-import { Kept, UNIT, type Still } from './kept';
+import { Kept, SWELL, UNIT, type Still } from './kept';
 import { lights, NOON, type Light } from './light';
 import { Marks } from './marks';
 import { linear, M, MATERIAL_ROWS, materialOf, materialTable } from './materials';
@@ -335,9 +335,10 @@ export class Renderer {
     return out;
   }
 
-  /** The stretch of level ground a camera shows, its corners taken in. */
+  /** The stretch of the ground a camera shows, its corners taken in: down at the lower edge of the
+   * picture that of a rise begins before level ground does. */
   shows(cam: Camera): Area {
-    return round(this.onGround(cam, 0));
+    return round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
   }
 
   /** The stretch of level ground the shadows of all a camera shows fall on, that and whatever

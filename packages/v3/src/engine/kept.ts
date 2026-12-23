@@ -61,7 +61,7 @@ const HALVES = 6;
 /** Points to a square of the map of what stands about. */
 const ROUND = SQUARE / 2;
 /** How far the ground's own swells and what lies on it reach up. */
-const SWELL = 22;
+export const SWELL = 22;
 /** How long a square that is painted stays as it is, in frames, however much happens on it. */
 const REST = 5;
 

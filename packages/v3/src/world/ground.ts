@@ -1,5 +1,5 @@
-import { M } from '../engine/materials';
-import { Fours, shadeOf, type Mesh } from '../engine/mesher';
+import { goesOn, M } from '../engine/materials';
+import { Fours, LEVEL_WITH, shadeOf, type Mesh } from '../engine/mesher';
 import { PAD, SQUARE } from '../engine/painter';
 import { dice, waves } from '../models/kit';
 
@@ -185,6 +185,9 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
 
   // ---- the sides of every step, one direction after another, joined where neighbours are alike
 
+  /** Whether grass goes on in grass over a step, or sand in sand: then that is hardly to be seen. */
+  const slightly = (k: number, next: number): boolean => goesOn(top[k]!) && goesOn(top[k + next]!);
+
   const sides = (dir: 0 | 1 | 3): void => {
     const next = dir === 0 ? 1 : dir === 1 ? -1 : -N;
     const run = dir === 3 ? 1 : N;
@@ -195,14 +198,23 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
         const z = full[k + next]!;
         // a single block's step to the side is not to be told from the sheet under it
         if (z >= h || (dir !== 3 && h - z === 1 && z === low)) continue;
+        const slight = h - z === 1 && slightly(k, next);
         let long = 1;
-        for (let e = k + run; u + long < last && full[e] === h && full[e + next] === z; e += run)
+        for (let e = k + run; u + long < last && full[e] === h && full[e + next] === z; e += run) {
+          if (h - z === 1 && slightly(e, next) !== slight) break;
           long++;
+        }
         const up = h - z;
         const x = dir === 3 ? u : v;
         const y = dir === 3 ? v : u;
         // for the ones that look west, up comes before along
         const f = dir === 1 ? rect(x, y, z, up, long, dir) : rect(x, y, z, long, up, dir);
+        if (slight) {
+          for (let s = 0, c = k; s < long; s++, c += run)
+            faces.all.set([top[c]!, 0, (15 << 4) | shade[c]!, LEVEL_WITH], f + s * 4);
+          u += long - 1;
+          continue;
+        }
         for (let s = 0, c = k; s < long; s++, c += run)
           for (let l = 0; l < up; l++)
             step(

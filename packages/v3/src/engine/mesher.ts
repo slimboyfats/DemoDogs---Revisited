@@ -2,6 +2,10 @@ import { ORDER } from './facing';
 import { clear, leafy } from './materials';
 import { Volume } from './volume';
 
+/** What a face of the ground has in place of its edges when it is lit as the ground above it is: the
+ * side of a step of one block, that is not to be seen. */
+export const LEVEL_WITH = 255;
+
 /**
  * Turns blocks into faces to draw. Faces that lie in one plane are joined into as few rectangles
  * as will do, whatever they are made of; what each block's face looks like goes into a list beside
