@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION, ServerMessageSchema, type ServerMessage } from '@demodogs/shared';
+import { HALL_VERSION } from './halls';
 import { startServer, type SignalServer } from './server';
 
 let srv: SignalServer;
@@ -74,5 +75,29 @@ describe('signal server', () => {
     expect(await host.next('relay')).toEqual({ type: 'relay', from: gw.id, data: 'hi' });
     host.ws.close();
     guest.ws.close();
+  });
+
+  it('has a hall for V3 beside it, where one hears of the other and what they say', async () => {
+    const enter = (me: string) => {
+      const ws = new WebSocket(`ws://localhost:${srv.port}/hall`);
+      const heard: string[] = [];
+      ws.onmessage = (e) => heard.push(String(e.data));
+      ws.onopen = () =>
+        ws.send(JSON.stringify({ v: HALL_VERSION, hall: 'ABCDEF', me, key: `key-${me}` }));
+      return { ws, heard };
+    };
+    const a = enter('phone-one');
+    await expect.poll(() => a.heard).toEqual(['{"here":[]}']);
+    const b = enter('phone-two');
+    await expect.poll(() => a.heard).toHaveLength(2);
+    a.ws.send(JSON.stringify({ to: ['phone-two'], what: { told: 1 } }));
+    await expect
+      .poll(() => b.heard)
+      .toEqual(['{"here":["phone-one"]}', '{"from":"phone-one","what":{"told":1}}']);
+    const stats = await fetch(`http://localhost:${srv.port}/stats`);
+    expect(await stats.json()).toMatchObject({ halls: { halls: 1, guests: 2 } });
+    a.ws.close();
+    await expect.poll(() => b.heard.at(-1)).toBe('{"here":[]}');
+    b.ws.close();
   });
 });

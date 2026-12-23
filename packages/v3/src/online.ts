@@ -167,7 +167,7 @@ export class Online {
   /** Between two races all who are there stand on the grid. */
   private stands(): void {
     const { room, game, lobby, wire } = this;
-    lobby.show(room, wire.how);
+    lobby.show(room, wire.how, wire.link);
     const crew = room.members.slice(0, MOST);
     const mine = Math.max(
       0,

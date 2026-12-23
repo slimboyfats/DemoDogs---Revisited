@@ -13,8 +13,7 @@ import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
 import { wav } from './sound/tape';
-import { pageRoom, shut } from './net/page-room';
-import { Tabs } from './net/tabs';
+import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
 import { Online, type Told } from './online';
 import { Board } from './ui/board';
 import { $, shows } from './ui/dom';
@@ -22,6 +21,7 @@ import { Hud } from './ui/hud';
 import { bonesOf, keep, kept, whoami, withBones } from './ui/keep';
 import { Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
+import { fills, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Sheet } from './ui/sheet';
 import { Tracks } from './ui/tracks';
@@ -121,6 +121,9 @@ async function play(): Promise<void> {
   const asked = query.get('ride') ?? set.make;
   const ride = MAKES.find((m) => m === asked) ?? 'bruiser';
   const laps = Number(query.get('laps') ?? set.laps);
+  // a page on the web finds others by a server, which may have to wake up first
+  const server = serverOf(location);
+  if (server && (roomOf(location) ?? set.room)) wakes(server);
   const pool = builders();
   /** The builders sculpt everything there is in a world while it is laid out here. */
   const lay = async (name: WorldName, told: Told): Promise<Scene> => {
@@ -244,6 +247,7 @@ async function play(): Promise<void> {
   const drives = (): void => {
     set.raced++;
     keep(set);
+    fills();
     settings.hidden = true;
     picker.open = false;
     board.close();
@@ -339,17 +343,23 @@ async function play(): Promise<void> {
     },
     start: again,
     leave: () => apart(),
+    anew: () => {
+      apart();
+      set.room = '';
+      void together();
+    },
   });
+  const watch = new Watch();
   const together = async (): Promise<void> => {
-    lobby.open = true;
+    lobby.open = watch.on = true;
     lobby.says('Looking for a way to the others');
-    // where the page itself knows of nobody there are the other windows of this browser
-    const [delay, jitter, loses] = (query.get('lag') ?? '40,20,0').split(',').map(Number);
-    const wire =
-      (await pageRoom()) ??
-      new Tabs({ delay: delay ?? 0, jitter: jitter ?? 0, loses: loses ?? 0 }, shut());
+    // those who were in one room once meet there again without a link
+    set.room = roomOf(location) ?? (isRoom(set.room) ? set.room : newRoom());
+    keep(set);
+    const [key, wire] = await Promise.all([whoami(), wayOut(location, server, set.room)]);
     if (!lobby.open) return wire.leave();
-    const me = { key: whoami(), name: set.name, make: game.mark.make };
+    if (wire.link) history.replaceState(null, '', placeOf(location, set.room));
+    const me = { key, name: set.name, make: game.mark.make };
     online = new Online(game, wire, me, { world: game.world.name, laps: set.laps }, lobby, {
       travel,
       gathers: () => {
@@ -371,7 +381,8 @@ async function play(): Promise<void> {
   };
   /** One drives alone again. */
   const apart = (): void => {
-    lobby.open = false;
+    lobby.open = watch.on = false;
+    if (roomOf(location)) history.replaceState(null, '', placeOf(location, null));
     loading.hidden = true;
     $('#held').hidden = true;
     if (!online) return;
@@ -384,9 +395,18 @@ async function play(): Promise<void> {
   };
   $('#online').addEventListener('click', () => void together());
   addEventListener('pagehide', () => online?.room.leave());
+  // a page that was left and is come back to is as it was, but nobody is there any more
+  addEventListener('pageshow', (e) => {
+    if (e.persisted && online) location.reload();
+  });
+  setInterval(() => {
+    if (document.hidden) online?.room.rests();
+  }, 1000);
+  addEventListener('pointerup', fills, { once: true });
 
   if (query.has('auto')) start(ride, laps);
   else pick(ride);
+  if (server && roomOf(location)) void together();
 
   // ---- sound: a phone lets a page make none before it was touched
 

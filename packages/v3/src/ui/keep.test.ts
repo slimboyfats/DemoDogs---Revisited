@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { clock } from './board';
 import { read } from './keep';
 
@@ -18,4 +18,65 @@ test('a time is said in minutes and tenths', () => {
   expect(clock(73.46)).toBe('1:13.5');
   expect(clock(59.96)).toBe('1:00.0');
   expect(clock(8.04)).toBe('0:08.0');
+});
+
+/** What windows of one browser share, and what each has of its own. */
+class Browser {
+  private readonly kept = new Map<string, string>();
+  private readonly held = new Set<string>();
+
+  private static store(all: Map<string, string>): object {
+    return {
+      getItem: (k: string) => all.get(k) ?? null,
+      setItem: (k: string, v: string) => all.set(k, v),
+    };
+  }
+
+  /** Who one is in a window: `own` is what it has of its own, and is still there when the page is
+   * loaded anew. */
+  async window(own = new Map<string, string>()): Promise<{ me: string; shut: () => void }> {
+    let shut = (): void => undefined;
+    vi.stubGlobal('localStorage', Browser.store(this.kept));
+    vi.stubGlobal('sessionStorage', Browser.store(own));
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (name: string, _: object, has: (lock: object | null) => unknown) => {
+          const free = !this.held.has(name);
+          has(free ? {} : null);
+          if (free) this.held.add(name);
+          if (free) shut = () => this.held.delete(name);
+          return Promise.resolve();
+        },
+      },
+    });
+    vi.resetModules();
+    const { whoami } = await import('./keep');
+    const me = await whoami();
+    expect(await whoami()).toBe(me);
+    return { me, shut: () => shut() };
+  }
+}
+afterEach(() => vi.unstubAllGlobals());
+
+test('one is the same after the page was shut, but two windows are two people', async () => {
+  const browser = new Browser();
+  const one = await browser.window();
+  const own = new Map<string, string>();
+  const two = await browser.window(own);
+  expect(two.me).not.toBe(one.me);
+  // a copy of the first has all that the first has
+  const copy = await browser.window(new Map([['demodogs.v3.me', one.me]]));
+  expect(copy.me).not.toBe(one.me);
+  // the second is loaded anew
+  expect((await browser.window(own)).me).toBe(two.me);
+  // the first is shut and opened again on another day
+  one.shut();
+  expect((await browser.window()).me).toBe(one.me);
+});
+
+test('a page that may keep nothing is somebody all the same', async () => {
+  vi.stubGlobal('navigator', {});
+  vi.resetModules();
+  const { whoami } = await import('./keep');
+  expect((await whoami()).length).toBeGreaterThan(8);
 });

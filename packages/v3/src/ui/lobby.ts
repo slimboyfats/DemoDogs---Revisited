@@ -1,11 +1,14 @@
 import { GARAGE } from '../game/garage';
-import type { Gathering, Member, Plan } from '../net/gathering';
+import { MOST, type Gathering, type Member, type Plan } from '../net/gathering';
 import { TRACK_NAMES, worldOf, type WorldName } from '../world/worlds';
 import { $, CROWN, el, shows, sign } from './dom';
+import { invites } from './invite';
 
 /** How long a name may be. */
 export const LETTERS = 12;
 const LAPS = [1, 3, 5] as const;
+/** For how many milliseconds it says what became of an invitation. */
+const SAYS = 2500;
 
 /** What one is called who gave no name: as the dog who drives. */
 export const nameOf = ({ name, make }: Pick<Member, 'name' | 'make'>): string =>
@@ -19,6 +22,8 @@ export interface Asks {
   laps(n: number): void;
   start(): void;
   leave(): void;
+  /** To a room that nobody has the link to. */
+  anew(): void;
 }
 
 /** Who is there to drive together, what is next, and who picks that: on the card of the picking
@@ -28,6 +33,11 @@ export class Lobby {
   private readonly box = $('#lobby');
   private readonly list = $('#there');
   private readonly name = el('input');
+  /** The next free place, for somebody one asks along, and what is to be sent to them; and the way
+   * to another room. */
+  private readonly free = el('li', '', 'free');
+  private readonly other = el('li', '', 'free other');
+  private link: string | undefined;
   private plan: Plan | null = null;
 
   constructor(name: string, asks: Asks) {
@@ -52,6 +62,18 @@ export class Lobby {
     });
     press('#set-off', () => asks.start());
     press('#leave', () => asks.leave());
+    const invite = el('button', 'INVITE', 'slab');
+    this.free.append(invite);
+    invite.addEventListener('click', () => {
+      input.blur();
+      void invites(this.link ?? '').then((said) => {
+        invite.textContent = said || 'INVITE';
+        setTimeout(() => (invite.textContent = 'INVITE'), SAYS);
+      });
+    });
+    const anew = el('button', 'NEW ROOM', 'slab');
+    this.other.append(anew);
+    anew.addEventListener('click', () => asks.anew());
   }
 
   get open(): boolean {
@@ -96,15 +118,17 @@ export class Lobby {
         return li;
       }),
     );
+    if (this.link && all.length < MOST) this.list.append(this.free);
+    if (this.link && all.length === 1) this.list.append(this.other);
     // to be moved takes a thing out of one's hands
     if (typing) this.name.focus();
   });
 
-  /** How it is now. `how`: what another has to do to come along; `far`: how much of the next world
-   * is built. */
-  show(room: Gathering, how: string): void {
+  /** How it is now. `how`: what another has to do to come along; `link`: what they have to open. */
+  show(room: Gathering, how: string, link?: string): void {
     const { members, plan, mine, start } = room;
     this.plan = plan;
+    this.link = link;
     this.next(`${plan.world} ${plan.laps}`);
     this.there(JSON.stringify(members));
     this.box.classList.toggle('mine', mine);

@@ -199,9 +199,10 @@ export class Gathering {
   }
 
   /** Nobody looks at this page any more, and before long nothing will go on in it: somebody else has
-   * to have the say, and has to know all that is known here. */
+   * to have the say, and has to know all that is known here. For as long as anything still goes on
+   * in it this is said again and again, so that the others know that one is still there. */
   rests(): void {
-    if (this.mine && this.heard.size) {
+    if (this.mine && (this.heard.size || this.wire.peers.length)) {
       this.leads = 0;
       this.match?.follow();
     }

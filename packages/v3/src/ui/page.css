@@ -707,6 +707,27 @@ button.slab:active {
   font-weight: 700;
   opacity: 0.62;
 }
+/* the next place, for whoever is asked along */
+#there li.free {
+  display: flex;
+  padding: 0;
+  background: none;
+}
+#there .free .slab {
+  --fill: #7fd24a;
+  --foot: #3f8420;
+  flex: 1;
+  min-height: 36px;
+  margin-bottom: 4px;
+  box-shadow: 0 4px 0 var(--foot);
+  font-size: 16px;
+}
+#there .other .slab {
+  --fill: #ffffff33;
+  --foot: #0f2f78;
+  color: #fff;
+  font-size: 14px;
+}
 #plan .slab {
   --fill: #ffffff33;
   --foot: #0f2f78;

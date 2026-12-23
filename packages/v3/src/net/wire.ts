@@ -10,8 +10,10 @@ export interface Wire {
   readonly peers: readonly Peer[];
   /** Whether one is in touch with the others at all. */
   readonly up: boolean;
-  /** What another has to do to come along, in words. */
+  /** What another has to do to come along, in words; and what they have to open for it, if it is a
+   * link that can be sent. */
   readonly how: string;
+  readonly link?: string;
   /** Milliseconds there should be between two things told. */
   readonly every: number;
   /** Tell everyone of oneself. Only the last word counts: any before it may never be heard. */

@@ -4,6 +4,8 @@ export interface Kept {
   world: string;
   /** What the driver is called by others, nothing: as their dog. */
   name: string;
+  /** The room on the web they were last in, nothing: none yet. */
+  room: string;
   laps: number;
   /** Per cent: how loud, how good the others are, how far off the picture is taken from. */
   loud: number;
@@ -22,10 +24,12 @@ export interface Kept {
 }
 
 const NAME = 'demodogs.v3';
+const ME = `${NAME}.me`;
 const FIRST: Kept = {
   make: 'bruiser',
   world: 'forest',
   name: '',
+  room: '',
   laps: 3,
   loud: 70,
   rivals: 100,
@@ -44,7 +48,7 @@ export function read(text: string | null): Kept {
   const kept: Kept = { ...FIRST, bones: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
-    for (const k of ['make', 'world', 'name'] as const)
+    for (const k of ['make', 'world', 'name', 'room'] as const)
       if (typeof was[k] === 'string') kept[k] = was[k];
     for (const k of NUMBERS) {
       const v = was[k];
@@ -66,19 +70,41 @@ export function kept(): Kept {
   }
 }
 
-/** A name for this window that no other has, the same after it was loaded anew. */
-export function whoami(): string {
-  const { random } = Math;
-  const made = (): string =>
-    Array.from({ length: 3 }, () => random().toString(36).slice(2, 8)).join('');
+/** A name nobody else has. */
+const made = (): string =>
+  Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 8)).join('');
+
+/** Whether this is the only window of the browser that asks: it stays so for as long as it is open. */
+const alone = (): Promise<boolean> =>
+  new Promise((is) => {
+    const { locks } = navigator as Partial<Navigator>;
+    if (!locks) return is(false);
+    const has = (lock: Lock | null): Promise<void> | undefined => {
+      is(lock !== null);
+      return lock ? new Promise(() => undefined) : undefined;
+    };
+    locks.request(ME, { ifAvailable: true }, has).catch(() => is(false));
+  });
+
+async function finds(): Promise<string> {
+  const first = await alone();
   try {
-    const was = sessionStorage.getItem(NAME) ?? made();
-    sessionStorage.setItem(NAME, was);
-    return was;
+    const [mine, kept] = [sessionStorage.getItem(ME), localStorage.getItem(ME)];
+    // a window that was made as a copy of the first is not the same one
+    const was = first ? (mine ?? kept) : mine === kept ? null : mine;
+    const me = was ?? made();
+    sessionStorage.setItem(ME, me);
+    if (first) localStorage.setItem(ME, me);
+    return me;
   } catch {
     return made();
   }
 }
+
+let me: Promise<string> | null = null;
+/** Who the one here is to others: the same after the page was loaded anew, and on another day. Two
+ * windows of one browser are two people, so only the first goes by what is kept for good. */
+export const whoami = (): Promise<string> => (me ??= finds());
 
 /** The bones a number stands for, and those there are now with a few more. */
 export const bonesOf = (n = 0): boolean[] => [1, 2, 4].map((bit) => (n & bit) > 0);
