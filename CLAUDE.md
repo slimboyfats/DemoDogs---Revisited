@@ -8,6 +8,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
 | `pnpm dev:v3`; `/?ride=tank` (GARAGE), `&auto`, `/?show=all`    | V3, the new game on a new block engine (`packages/v3`), port 5174: an armed race of eight; `auto`: by itself     |
+| `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
+| `pnpm v3:shots [out-dir] [--only=town,canyon] [--big]`          | V3: takes the pictures on the track cards out of the game, each staged in a fight (`src/ui/shots/`)              |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
 | `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
@@ -143,7 +145,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   and those that look away from the eye (or the sun) are not sent (engine/facing.ts). What a thing is drawn in is
   its `PASS`: small things go in the picture alone; `aloft` leaves what flies out of the shade under it. Leaves are
   bigger blocks (`scale`, `GROWN` in models/nature.ts): fewer faces, and they can fly off. A thing that stands may
-  lean (`draw(h, m, lx, ly)`), which costs nothing. Judge a change by the same moments before and after: on a
+  lean (`draw(h, m, lx, ly)`), which costs nothing. Glass is a mesh of its own beside the thing's (`Handle.glass`),
+  drawn last, see-through and with the sky in it; a material is glass by `clear`, and bursts by `shatters`. Judge a change by the same moments before and after: on a
   software chip the picture pass is most of a frame, and it is paid by the pixel.
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
@@ -154,11 +157,24 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Piece` (game/pieces.ts), a rigid body that falls asleep. A thing's `Kind` (world/scene.ts) says how it stands:
   `none` (not in the way), `soft` (a bush), `loose` (flies off), `fixed`; `bursts` for what goes up, `sways` for what
   a gust bends. A mesh made for one thing is given back with `release`.
-- **V3's world** is one closed `Course` (world/course.ts: `near` for how far along and to the side a place is,
-  `stand` for the way back), the track's own numbers and what its ground is made of (world/track.ts), the ground in
-  squares of 64 with the digs taken out for good (world/ground.ts, land.ts: `want` builds ahead of the picture), what
-  stands where (world/forest.ts, plain data) and the `Scene` that stands it up, finds it and draws it
-  (world/scene.ts).
+- **V3's worlds** are entries in `WORLDS` (world/worlds.ts: forest, canyon, town), each worked out from nothing but
+  its own numbers, so the page and the builders have the same one; the game names none of them. One is a closed
+  `Course` (world/course.ts: `near` for how far along and to the side a place is, `stand` for the way back), what its
+  ground is made of (`trackGround` in world/track.ts paints the road, a `Country` what lies beside it), what stands
+  where (`lay`, plain data; `Yard` in world/yard.ts has what every track has: kerbs, walls, grandstands), which things
+  the builders must sculpt for it, the light of its day, and maybe a short cut (`cut` for the map, `hard` for the
+  blocks beside the road that are as good to drive on). The ground is squares of 64 with the digs taken out for good
+  (world/ground.ts, land.ts: `want` builds ahead of the picture), and the `Scene` stands it all up, finds it and draws
+  it (world/scene.ts). The town is laid out by one `Plan` (world/streets.ts: streets, the square, a lot a house), so
+  the ground and what stands on it are of one mind. `Game.visit` goes to another world. Judge a new one with races on
+  it (who gets stuck where, how often one leaves the road) and by what a frame of it costs beside the forest's.
+- **What stands in V3 comes down by its own weight** (engine/breaking.ts `snaps`, world/kinds.ts, game/ruins.ts): a
+  thing's `Kind` says how much each block of it can carry (`bears`) or what part of it may go (`frail`), and once
+  what is left is too weak, or the load leans out over it, what is above comes down as a `Piece`; `brittle` ones go
+  to pieces on the ground, and those to smaller ones, until nothing bars the road. A `hollow` one (`house`, `hall`)
+  can be driven through: `Ruins.bore` takes the hull's shape out of the wall, the speed that costs is by the blocks
+  taken, and it stands for as long as somebody is in there (`Solid.prop`) and then falls behind them. Windows burst
+  before a blast gets to the wall (`Ruins.shatter`), and one that is all `glass` loses its frame with its panes.
 - **A V3 blast is felt by all about it.** `Game.blast` digs, bites and throws; `gust` sends a wave (world/gusts.ts)
   worked out from the clock when a thing is drawn, so nothing is stepped: trees and flags sway away and come back,
   what is loose hops, the crowd leaps, leaves come off (`shed`), vehicles rock on their springs, the picture is
@@ -177,17 +193,30 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   screen (`fx.seen`) but `about`, nor where a part of a vehicle is without `settle` first, and a place of the ground
   is the same whichever piece of country it was worked out with (`Course.over`).
   `onTheRoad` and `blankGame` (game/testing.ts) run it all without a picture.
+- **A V3 weapon out of a crate** is an `Arm` (models/pickups.ts `ARMS`; game/arms.ts): black and gold crates hold one,
+  it is bolted over the nose for all to see (`Spec.nose`), and the button for rockets works it until it is spent
+  (`HOLDS`). Each is a file of its own: `fires.ts` (what grows or is of wood catches and burns on), `blades.ts` (fly
+  flat over the ground at whoever is ahead, cut trees off, glance off stone), `raids.ts` (a plane that drops nine bombs up the road).
+  Rivals say when to use one in `Rival`. A new one is a name in `ARMS`, its sign, its model and its file.
+- **Ten makes and a field of eight** (`GRID`, `FIELD` in game/game.ts): two sit out, others with each race. A make may
+  have wheels as high as a car (`climbs`, how high a hull it goes up on; game/rolling.ts makes the roof of the one
+  below ground for its wheels, holds that one down and grinds blocks out of it) or none (`kind: 'hover'`: it rests on
+  a cushion over the two highest corners of what is under it, so holes, mines and going off the road do not matter,
+  and it slides). A new make needs its `Spec`, an entry in `GARAGE`, a place in `GRID`, its `NOTES`, and a race by a
+  stand-in for a thumb on every track.
 - **V3 keeps the race about the driver.** Each rival has a `berth` near them that drifts (game/pack.ts) and a `pace`
   that eases off or hurries to be in it, less so where it can be seen; one that is blown up far behind comes back at
   the tail of the pack. Rivals' shots do a third of the harm (`GENTLE`), a hurt driver finds a repair in the next rows
-  and one on three wheels is sent one of their own just out of sight (`Crates.mind`), and one who gets nowhere is put back on the road (`wedged`). Boost is earned: BRAKE with the thumb
-  down in a bend is a slide (`SLIDE` in vehicle.ts) that fills the tank and shoots off when it is let go, a wake
-  (`behind`) fills it too, and blowing somebody up pays a rocket and half a tank. Judge a change to any of it over
-  whole races driven by a stand-in for a thumb, good and new, in all eight vehicles: how long one is alone on the
-  screen, limping, blown up, and where one comes in.
+  and one on three wheels is sent one of their own just out of sight (`Crates.mind`). Whoever gets nowhere, driver or
+  rival, is put back on the road (`wedged`). Boost is earned: BRAKE with the thumb down in a bend is a slide (`SLIDE`
+  in vehicle.ts) that fills the tank and shoots off when it is let go, a wake (`behind`) fills it too, and blowing
+  somebody up pays a rocket and half a tank. Judge a change to any of it over whole races driven by a stand-in for a
+  thumb, good and new, in all ten vehicles: how long one is alone on the screen, limping, blown up, and where one
+  comes in.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
-  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, hud, map, board, logo; page.css; `keep.ts`
-  for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). `View.spot` tells
+  a frame. The screens are plain DOM over the picture (`src/ui/`: picker, tracks, hud, map, board, logo; page.css;
+  `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). A track's
+  card is a picture out of the game (`pnpm v3:shots`, take it again when the track or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`). It
   has to fit 986x443, 771x306 and upright 394x712. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and

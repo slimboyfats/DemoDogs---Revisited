@@ -46,7 +46,7 @@ const SCENES = {
   town: {
     from: [583.5, -2015, -2.4017],
     away: 570,
-    eye: [-66, -44],
+    eye: [-66, -110],
     ride: 'tank',
     cars: { skitter: [46, 14, 280], bruiser: [-26, -12, 280], tank: [-200, 0, 262] },
     blasts: [],
