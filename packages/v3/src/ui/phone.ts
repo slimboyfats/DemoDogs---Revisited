@@ -1,12 +1,86 @@
+import { $ } from './dom';
+import { copies } from './invite';
+
 const quiet = (): undefined => undefined;
 
-/** A phone's browser has its bars in the way: with a finger on the page they may be sent off. Not
- * where the page is only a part of another. */
-export function fills(): void {
-  if (self !== top || !matchMedia('(pointer: coarse)').matches || document.fullscreenElement)
-    return;
-  const { requestFullscreen } = document.documentElement as Partial<HTMLElement>;
-  void requestFullscreen?.call(document.documentElement).catch(quiet);
+/** What was said of all of the screen: nothing yet, that it is to be had, or that it is not. */
+export const WANTS = { unsaid: 0, all: 1, less: 2 } as const;
+
+/** Why there is no more of the screen to be had, and what to do about it. */
+function why(): string {
+  if (self !== top)
+    return 'This app keeps its own bars round the game. Copy the link and open it in Chrome: there it can have the full screen.';
+  if (/iP(hone|od)/.test(navigator.userAgent))
+    return 'On an iPhone tap Share, then Add to Home Screen. From there the game has the full screen.';
+  return 'This browser does not give a page the full screen.';
+}
+
+/** The game on all of the screen, without the bars of the browser or of the app it is shown in. That
+ * takes a finger on the page each time, so what was once asked for is asked for again with the next
+ * one there is; and there are apps that never let a page have it. */
+export class Full {
+  constructor(
+    private wants: number,
+    /** Told what is wanted from now on. */
+    private readonly keeps: (wants: number) => void,
+  ) {
+    for (const b of document.querySelectorAll('[data-full]'))
+      b.addEventListener('click', () => void this.turns());
+    document.addEventListener('fullscreenchange', () => {
+      document.body.classList.toggle('full', this.on);
+      // sent off with a swipe it is not to come back by itself
+      if (!this.on && !document.hidden) this.says(WANTS.less);
+    });
+    $('#so-be-it').addEventListener('click', () => ($('#refused').hidden = true));
+    $('#copies').addEventListener('click', () => {
+      const { href } = document.querySelector<HTMLLinkElement>('link[rel=canonical]') ?? location;
+      // where a page may copy nothing there is the link to be read
+      void copies(href).then((done) => {
+        if (done) $('#copies').textContent = 'LINK COPIED';
+        else $('#refused p').textContent = href;
+      });
+    });
+  }
+
+  private get on(): boolean {
+    return Boolean(document.fullscreenElement);
+  }
+
+  private says(wants: number): void {
+    if (wants !== this.wants) this.keeps((this.wants = wants));
+  }
+
+  /** There is a finger on the page. On a phone a page of its own has all of the screen unless they
+   * said otherwise; one that is a part of another only once they asked for it. */
+  goes(): void {
+    const own = self === top && matchMedia('(pointer: coarse)').matches;
+    if (this.on || this.wants === WANTS.less || (this.wants === WANTS.unsaid && !own)) return;
+    void this.fills();
+  }
+
+  /** Whether it was let to. */
+  private async fills(): Promise<boolean> {
+    const page = document.documentElement as Partial<HTMLElement>;
+    try {
+      await page.requestFullscreen!.call(document.documentElement, { navigationUI: 'hide' });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async turns(): Promise<void> {
+    if (this.on) {
+      this.says(WANTS.less);
+      await document.exitFullscreen().catch(quiet);
+    } else if (await this.fills()) this.says(WANTS.all);
+    else {
+      $('#refused p').textContent = why();
+      $('#copies').textContent = 'COPY THE LINK';
+      $('#copies').hidden = self === top;
+      $('#refused').hidden = false;
+    }
+  }
 }
 
 /** Keeps the phone from putting itself to sleep while somebody only waits for others. */

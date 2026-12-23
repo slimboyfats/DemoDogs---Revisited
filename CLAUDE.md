@@ -317,7 +317,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
-  has to fit 986x443, 771x306 and upright 394x712. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
+  has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. FULL SCREEN is `Full` (ui/phone.ts):
+  whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow.

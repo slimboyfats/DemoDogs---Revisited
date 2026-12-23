@@ -152,6 +152,15 @@
     <button class="slab" id="gear" aria-label="Settings" hidden>
       <svg viewBox="0 0 24 24"><path d="M3 4h18v3H3zM3 10.5h18v3H3zM3 17h18v3H3z" /></svg>
     </button>
+    <button class="slab" id="full" data-full aria-label="Full screen">
+      <svg class="in" viewBox="0 0 24 24">
+        <path d="M2 2h8v3H5v5H2zM14 2h8v8h-3V5h-5zM2 14h3v5h5v3H2zM19 14h3v8h-8v-3h5z" />
+      </svg>
+      <svg class="out" viewBox="0 0 24 24">
+        <path d="M7 2h3v8H2V7h5zM14 2h3v5h5v3h-8zM2 14h8v8H7v-5H2zM14 14h8v3h-5v5h-3z" />
+      </svg>
+      <span class="in">FULL<br />SCREEN</span><span class="out">SMALL<br />SCREEN</span>
+    </button>
     <div id="speed" hidden></div>
     <div id="settings" hidden>
       <div>
@@ -173,8 +182,18 @@
         </div>
         <div class="row">
           <button class="slab" id="test">SPEED TEST <small id="rate"></small></button>
+          <button class="slab" id="wide" data-full>
+            <span class="in">FULL SCREEN</span><span class="out">SMALL SCREEN</span>
+          </button>
           <button class="slab go" id="on">DRIVE ON</button>
         </div>
+      </div>
+    </div>
+    <div id="refused" hidden>
+      <p></p>
+      <div class="row">
+        <button class="slab" id="copies">COPY THE LINK</button>
+        <button class="slab go" id="so-be-it">OK</button>
       </div>
     </div>
     <div id="loading"><canvas class="logo"></canvas><span>Building the arena</span><i></i></div>

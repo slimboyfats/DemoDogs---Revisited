@@ -1,3 +1,13 @@
+/** Have a link copied, where a page may do that. */
+export async function copies(link: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(link);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Give a friend a link by whatever the phone has for that, or have it copied where it has nothing.
  * Gives back what there is to say about it, in a word or two. */
 export async function invites(link: string): Promise<string> {
@@ -10,10 +20,5 @@ export async function invites(link: string): Promise<string> {
       // they thought better of it
       if (e instanceof DOMException && e.name === 'AbortError') return '';
     }
-  try {
-    await navigator.clipboard.writeText(link);
-    return 'LINK COPIED';
-  } catch {
-    return 'COPY THE ADDRESS';
-  }
+  return (await copies(link)) ? 'LINK COPIED' : 'COPY THE ADDRESS';
 }

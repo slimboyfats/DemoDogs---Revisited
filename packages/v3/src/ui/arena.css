@@ -358,6 +358,11 @@
   height: 36px;
   top: 7px;
 }
+.arena ~ #gear:not([hidden]) ~ #full {
+  width: 40px;
+  height: 36px;
+  top: 52px;
+}
 
 /* ---- words */
 .arena #tells {
@@ -472,6 +477,9 @@
   .arena #map {
     right: var(--right);
     top: 50px;
+  }
+  .arena ~ #gear:not([hidden]) ~ #full {
+    top: 122px;
   }
   .arena #tip,
   .arena #tells {

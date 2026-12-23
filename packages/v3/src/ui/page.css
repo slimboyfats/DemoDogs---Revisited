@@ -1111,6 +1111,69 @@ kbd {
   width: 24px;
   height: 24px;
 }
+/* all of the screen for the game: with its name where there is room for it, a sign while they play,
+ * and nothing at all once they have it */
+.full .in,
+body:not(.full) .out {
+  display: none;
+}
+#full {
+  position: fixed;
+  right: calc(var(--right) + 4px);
+  top: 13px;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  height: 40px;
+  font-size: 12px;
+  text-align: left;
+}
+#full svg {
+  width: 22px;
+  height: 22px;
+}
+/* those who play together have more to read there, and no name of the game */
+.together ~ #full {
+  right: auto;
+  left: var(--left);
+}
+#gear:not([hidden]) ~ #full {
+  right: var(--right);
+  top: 66px;
+  width: 48px;
+  height: 42px;
+  padding: 0;
+}
+#gear:not([hidden]) ~ #full span,
+.full #gear:not([hidden]) ~ #full,
+#board:not([hidden]) ~ #full {
+  display: none;
+}
+#refused {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  background: #0b173499;
+}
+#refused > * {
+  width: min(440px, 88vw);
+  padding: 18px 20px;
+  background: var(--blue);
+}
+#refused p {
+  border-radius: 16px 16px 0 0;
+  padding-bottom: 4px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#refused .row {
+  border-radius: 0 0 16px 16px;
+}
 #settings {
   position: fixed;
   inset: 0;

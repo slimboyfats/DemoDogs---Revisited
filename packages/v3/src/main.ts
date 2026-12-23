@@ -21,7 +21,7 @@ import { Hud } from './ui/hud';
 import { keep, kept, whoami, withBones } from './ui/keep';
 import { Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
-import { fills, Watch } from './ui/phone';
+import { Full, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Sheet } from './ui/sheet';
 import { Pool } from './work/pool';
@@ -266,6 +266,10 @@ async function play(): Promise<void> {
     loading.hidden = true;
   };
   const settings = $('#settings');
+  const full = new Full(set.full, (wants) => {
+    set.full = wants;
+    keep(set);
+  });
   /** The screen on which a vehicle is picked, or the display that lies over a race. */
   const parks = (): void => {
     settings.hidden = true;
@@ -278,7 +282,7 @@ async function play(): Promise<void> {
     if (game.bout) set.rounds++;
     else set.raced++;
     keep(set);
-    fills();
+    full.goes();
     settings.hidden = true;
     picker.open = false;
     board.close();
@@ -415,7 +419,10 @@ async function play(): Promise<void> {
   setInterval(() => {
     if (document.hidden) online?.room.rests();
   }, 1000);
-  addEventListener('pointerup', fills, { once: true });
+  const touched = (e: Event): void => {
+    if (!(e.target as Element).closest('[data-full]')) full.goes();
+  };
+  addEventListener('pointerup', touched, { once: true });
 
   if (query.has('auto')) start(ride);
   else pick(ride);

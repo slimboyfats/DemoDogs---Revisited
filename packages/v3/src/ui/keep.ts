@@ -23,6 +23,8 @@ export interface Kept {
    * a wheel there: 0 it points the way to go, 1 it steers. */
   calm: number;
   wheel: number;
+  /** Whether the game is to have all of the screen (`WANTS` in phone.ts). */
+  full: number;
   /** How many races were begun, and how many rounds in an arena. */
   raced: number;
   rounds: number;
@@ -48,6 +50,7 @@ const FIRST: Kept = {
   pace: 1,
   calm: 100,
   wheel: 0,
+  full: 0,
   raced: 0,
   rounds: 0,
   bones: {},
@@ -64,6 +67,7 @@ const NUMBERS = [
   'pace',
   'calm',
   'wheel',
+  'full',
   'raced',
   'rounds',
 ] as const;
