@@ -1,121 +1,86 @@
-import { TEAMS } from '../game/bout';
-import { GARAGE } from '../game/garage';
-import type { Arena, Rules } from '../world/pitch';
-import { worldOf, type WorldName } from '../world/worlds';
+import type { Rules } from '../world/pitch';
+import { PLACES, RULES, worldOf, type ArenaName, type WorldName } from '../world/worlds';
 import { el } from './dom';
-import { chartOf, NAVY, type Dot } from './map';
-import arena from './shots/arena.webp';
-import solo from './shots/solo.webp';
-
-/** What each looks like, taken by the game itself (scripts/v3-shots.mjs). */
-const SHOTS: Partial<Record<WorldName, string>> = { arena, solo };
-
-/** Who is there on the map of an arena: two homes and those who hold with each, or everyone for
- * themselves. */
-function whoPlays({ homes }: Arena, rules: Rules | undefined): Dot[] {
-  const dot = (x: number, y: number, r: number, color: string): Dot => ({
-    x,
-    y,
-    r,
-    color,
-    edge: NAVY,
-  });
-  if (rules === 'teams')
-    return homes.flatMap(({ x, y }, i) => {
-      const { color } = TEAMS[i]!;
-      const four = [-1, -0.4, 0.4, 1].map((k) =>
-        dot(x * (0.42 + Math.abs(k) * 0.2), y + k * 1300, 3, color),
-      );
-      return [dot(x, y, 9, color), ...four];
-    });
-  return Object.values(GARAGE)
-    .slice(0, 8)
-    .map(({ color }, i) => {
-      const a = (i / 8) * Math.PI * 2 + 0.3;
-      return dot(Math.cos(a) * 1500, Math.sin(a) * 1150, 3.5, color);
-    });
-}
+import { pictured } from './where';
 
 /** Goes there, telling how much of it is built. */
-export type Go = (name: WorldName, told: (done: number) => void) => Promise<void>;
+export type Go = (name: ArenaName, told: (done: number) => void) => Promise<void>;
 
-/** A sheet over the picking screen with a card for each world there is of a kind. The one that is
- * picked is built while its card shows how far that is. */
+/** A sheet over the picking screen with a card for each place there is, and on it a slab for each
+ * way to play there. The one that is picked is built while its card shows how far that is. */
 export class Sheet {
-  private readonly cards = new Map<WorldName, HTMLButtonElement>();
+  /** The slab for each arena, and the card it is on. */
+  private readonly slabs = new Map<ArenaName, readonly [HTMLElement, HTMLElement]>();
   private busy = false;
 
   constructor(
     private readonly box: HTMLElement,
-    names: readonly WorldName[],
-    private now: WorldName,
     private readonly go: Go,
   ) {
-    for (const name of names) this.cards.set(name, this.card(name));
-    box.querySelector('div')!.append(...this.cards.values());
+    box.querySelector('div')!.append(...PLACES.map((p) => this.card(p)));
     // beside the cards is out again
     box.addEventListener('click', (e) => {
-      if (!(e.target as HTMLElement).closest('.card')) this.open = false;
+      if (!(e.target as HTMLElement).closest('.card')) this.close();
     });
     addEventListener('keydown', (e) => {
-      if (!this.open) return;
-      if (e.code === 'Escape') this.open = false;
+      if (box.hidden) return;
+      if (e.code === 'Escape') this.close();
       const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code];
       if (!by) return;
-      const all = [...this.cards.values()];
-      const at = all.findIndex((c) => c === document.activeElement);
+      const all = [...this.slabs.values()].map(([slab]) => slab);
+      const at = all.findIndex((s) => s === document.activeElement);
       all[(at + by + all.length) % all.length]!.focus();
     });
-    this.show();
   }
 
-  get open(): boolean {
-    return !this.box.hidden;
-  }
-
-  set open(on: boolean) {
+  /** Where one is now is the one that is picked. */
+  open(now: WorldName): void {
     if (this.busy) return;
-    this.box.hidden = !on;
-    if (!on) return;
-    this.show();
-    this.cards.get(this.now)?.focus();
+    this.box.hidden = false;
+    this.shows(now);
+    this.slabs.get(now as ArenaName)?.[0].focus();
   }
 
-  /** One is somewhere else now. */
-  set at(name: WorldName) {
-    this.now = name;
-    this.show();
+  private close(): void {
+    if (!this.busy) this.box.hidden = true;
   }
 
-  private card(name: WorldName): HTMLButtonElement {
-    const { title, says, arena, rules } = worldOf(name);
-    const b = el('button', '', 'card');
-    b.style.setProperty('--shot', `url(${SHOTS[name]})`);
-    const map = el('canvas');
-    const chart = chartOf(name, 118, 84, 5);
-    const pen = chart.sheet(map);
-    chart.paint(pen);
-    if (arena) for (const d of whoPlays(arena, rules)) chart.dot(pen, d);
-    const words = el('span');
-    words.append(el('b', title), el('small', says));
-    b.append(map, words, el('i'));
-    b.addEventListener('click', () => void this.pick(name));
-    return b;
+  private card(place: Readonly<Record<Rules, ArenaName>>): HTMLElement {
+    const { title, says } = worldOf(place.teams);
+    const card = el('div', '', 'card');
+    pictured(card, place.teams);
+    const [words, ways] = [el('span'), el('div', '', 'row')];
+    words.append(el('b', title), el('small', says), ways);
+    for (const by of ['teams', 'solo'] as const) {
+      const name = place[by];
+      const slab = el('button', '', 'slab');
+      slab.append(el('b', RULES[by].title), el('small', RULES[by].says));
+      slab.addEventListener('click', () => void this.pick(name));
+      ways.append(slab);
+      this.slabs.set(name, [slab, card]);
+    }
+    card.append(words, el('i'));
+    return card;
   }
 
-  private async pick(name: WorldName): Promise<void> {
+  private async pick(name: ArenaName): Promise<void> {
     if (this.busy) return;
-    const card = this.cards.get(name)!;
     this.busy = true;
-    this.at = name;
+    this.shows(name);
     this.box.classList.add('busy');
+    const [, card] = this.slabs.get(name)!;
     await this.go(name, (done) => card.style.setProperty('--done', done.toFixed(3)));
+    card.style.removeProperty('--done');
     this.box.classList.remove('busy');
     this.busy = false;
-    this.open = false;
+    this.close();
   }
 
-  private show(): void {
-    for (const [name, card] of this.cards) card.classList.toggle('on', name === this.now);
+  private shows(now: WorldName): void {
+    const on = this.slabs.get(now as ArenaName);
+    for (const [slab, card] of this.slabs.values()) {
+      slab.classList.toggle('on', slab === on?.[0]);
+      card.classList.toggle('on', card === on?.[1]);
+    }
   }
 }

@@ -27,14 +27,7 @@ import { Sheet } from './ui/sheet';
 import { Pool } from './work/pool';
 import { fill, needs } from './work/shelf';
 import { Scene } from './world/scene';
-import {
-  after,
-  ARENA_NAMES,
-  WORLD_NAMES,
-  worldOf,
-  type ArenaName,
-  type WorldName,
-} from './world/worlds';
+import { after, ARENA_NAMES, WORLD_NAMES, worldOf, type WorldName } from './world/worlds';
 import Builder from './work/builder?worker&inline';
 
 /** What hangs over everything while a world is built, and how much of it there is. */
@@ -46,9 +39,8 @@ function hang(says: string): void {
 }
 function curtain(name: WorldName): void {
   builds(0);
-  const { title, orders, arena } = worldOf(name);
-  const what = arena ? 'arena' : title.toLowerCase();
-  hang(orders ? `On the way: ${title}` : `Building the ${what}`);
+  const { title, orders } = worldOf(name);
+  hang(orders ? `On the way: ${title}` : `Building the ${title.toLowerCase()}`);
 }
 
 /** Say on the screen what went wrong: a phone has no console to look in. */
@@ -140,13 +132,15 @@ async function play(): Promise<void> {
     await done;
     return world;
   };
-  const arena = (): ArenaName => ARENA_NAMES.find((n) => n === set.arena) ?? 'arena';
-  /** This is the arena one goes to from now on. */
+  /** This is the arena one is in the next time the page is opened. */
   const likes = (name: WorldName): void => {
     if (worldOf(name).arena) set.arena = name;
   };
   // the races and the missions are on no screen, but whoever knows their address gets there
-  const first = WORLD_NAMES.find((n) => n === query.get('world')) ?? arena();
+  const first =
+    WORLD_NAMES.find((n) => n === query.get('world')) ??
+    ARENA_NAMES.find((n) => n === set.arena) ??
+    'arena';
   likes(first);
   curtain(first);
   const game = new Game(r, pool, ride, undefined, await lay(first, builds));
@@ -275,7 +269,7 @@ async function play(): Promise<void> {
     settings.hidden = true;
     board.close();
     $('#hud').hidden = $('#gear').hidden = true;
-    picker.arena = game.bout && arena();
+    picker.at = game.world.name;
     picker.open = true;
   };
   const drives = (): void => {
@@ -303,21 +297,18 @@ async function play(): Promise<void> {
     game.begin(laps);
     if (query.has('auto')) game.autopilot = auto(game);
   };
-  const play = async (make: Make, name: WorldName): Promise<void> => {
-    if (game.world.name !== name) await hop(name);
-    start(make);
-  };
   const again = (): void => {
     if (online) online.soon(() => online?.room.begin());
     else start(game.mark.make);
   };
-  /** Off to what was picked on a sheet, and there it begins at once. */
-  const goes = async (name: WorldName, told: Told): Promise<void> => {
+  /** To the arena that was picked: whoever drives alone stands in it, and those who play together
+   * are all told. */
+  const arenas = new Sheet($('#arenas'), async (name, told) => {
     if (online) return online.plans({ world: name, laps }, told);
     await travel(name, told);
-    again();
-  };
-  const arenas = new Sheet($('#arenas'), ARENA_NAMES, ARENA_NAMES[0]!, goes);
+    picker.at = name;
+  });
+  const elsewhere = (): void => arenas.open(online?.room.plan.world ?? game.world.name);
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
     const to = after(game.world.name);
@@ -330,7 +321,6 @@ async function play(): Promise<void> {
       return;
     }
     await hop(to);
-    if (game.bout) arenas.at = to;
     again();
   };
   const board = new Board(
@@ -343,9 +333,10 @@ async function play(): Promise<void> {
     },
     () => void further(),
   );
-  const picker = new Picker(ride, arena(), {
+  const picker = new Picker(ride, {
     look: (m) => (online ? online.drives(m) : game.lineUp(m)),
-    play: (make, name) => void play(make, name ?? game.world.name),
+    elsewhere,
+    play: start,
   });
   seats();
 
@@ -358,7 +349,7 @@ async function play(): Promise<void> {
       keep(set);
       online?.room.be({ name });
     },
-    arenas: () => (arenas.open = true),
+    elsewhere,
     start: again,
     leave: () => apart(),
     anew: () => {

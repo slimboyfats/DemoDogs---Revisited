@@ -104,6 +104,7 @@ export const ARENA: Arena = {
   whole: WHOLE,
   sees: 640,
   homes: HOMES,
+  poses: { x: 719, y: 355, a: Math.PI, round: 0.5 },
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
   crates: spots(true, [

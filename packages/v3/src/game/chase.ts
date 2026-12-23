@@ -44,15 +44,10 @@ const PRESSED = {
   by: 16,
   out: 40,
 } as const;
-/** One's own vehicle while it is picked: seen from before it and a little to its side, from low
- * down, the stands behind it. How far round it the eye is, how far off, how far it looks down and
- * how much it takes in; and how far to its side it looks, for the card that lies over the rest of
- * the picture. */
-const SHOWS = { round: 0.56, away: 112, tilt: 0.25, lens: 0.94, aside: 16 } as const;
-/** Between it and the eye there may be somebody, or a flag, the cloth of which hangs so far beside its
- * pole: as wide as that to both sides, and there is a vehicle to be seen so wide. Then the eye goes
- * another way round it: the first of these from where there is nothing in between. */
-const HIDES = { wide: 16, shown: 26, cloth: 24, round: [SHOWS.round, -0.3, 0.12, -0.12] } as const;
+/** One's own vehicle while it is picked (`Arena.poses`): seen from before it and a little to its
+ * side, from low down. How far off the eye is, how far it looks down and how much it takes in; and
+ * how far to its side it looks, for the card that lies over the rest of the picture. */
+const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
 /** What is nearer than this is not in the picture, and how far one sees. */
 const NEAR = 10;
 const FAR = 16000;
@@ -159,33 +154,10 @@ export class Chase {
     });
   }
 
-  /** The picture on which a vehicle is picked. */
+  /** The picture on which a vehicle is picked: one's own, seen from so far round it. */
   shows(aspect: number): Camera {
-    const { vehicles, world, me } = this.game;
-    const all: { readonly x: number; readonly y: number }[] = [...vehicles];
-    world.poles(me.x, me.y, SHOWS.away * 2, (p) => all.push(p, { x: p.x + HIDES.cloth, y: p.y }));
-    const free = HIDES.round.find((round) => {
-      const [x, y] = this.eyes(this.beside(aspect, round));
-      const far = Math.hypot(x - me.x, y - me.y);
-      const [c, s] = [(x - me.x) / far, (y - me.y) / far];
-      return !all.some((o) => {
-        const on = (o.x - me.x) * c + (o.y - me.y) * s;
-        const off = Math.abs((o.y - me.y) * c - (o.x - me.x) * s);
-        return on > 8 && on < far && off < HIDES.wide + HIDES.shown * (1 - on / far);
-      });
-    });
-    return this.beside(aspect, free ?? SHOWS.round);
-  }
-
-  /** Where the eye of a picture is. */
-  private eyes({ at, away, tilt, heading = 0 }: Camera): readonly [x: number, y: number] {
-    const flat = away * Math.cos(tilt);
-    return [at[0] - Math.sin(heading) * flat, at[1] - Math.cos(heading) * flat];
-  }
-
-  /** One's own vehicle seen from so far round it. */
-  private beside(aspect: number, round: number): Camera {
-    const { me, crew } = this.game;
+    const { me, crew, bout } = this.game;
+    const round = bout?.arena.poses.round ?? 0;
     const upright = aspect < 1;
     const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
     const away = SHOWS.away * tall * (upright ? 1.2 : 1) * (crew > 1 ? 1.3 : 1);
