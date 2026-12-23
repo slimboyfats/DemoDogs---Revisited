@@ -20,8 +20,14 @@ export interface Kind {
   readonly hold: 'none' | 'soft' | 'loose' | 'fixed';
   /** How heavy it is, a car being 1. Only for what flies off. */
   readonly mass?: number;
-  /** It goes up in flames when it is shot. */
-  readonly bursts?: boolean;
+  /** It goes up in flames when it is shot, in a blast of this size. */
+  readonly bursts?: number;
+  /** How many blocks each of its blocks can carry: where more rests on it, or not right over it any
+   * more, it snaps, and what is above comes down. What does not say holds as long as it hangs
+   * together. */
+  readonly bears?: number;
+  /** It goes to pieces when it comes down, and so do they, until nothing is left that bars a road. */
+  readonly brittle?: boolean;
   /** How far it leans over in the wind and before a blast, a tree being 1. */
   readonly sways?: number;
 }
@@ -291,7 +297,15 @@ export class Mender {
     const size = [vol.sx, vol.sy, vol.sz] as const;
     const crumb = s.model.scale > 1 ? TWIG : CRUMB;
     this.pool.do(
-      { kind: 'settle', cells: vol.cells.slice(), size, root, coarse: s.rough ? COARSE : 0, crumb },
+      {
+        kind: 'settle',
+        cells: vol.cells.slice(),
+        size,
+        root,
+        coarse: s.rough ? COARSE : 0,
+        crumb,
+        bears: root === 'floor' ? (s.model.kind.bears ?? 0) : 0,
+      },
       (done) => {
         // it is gone meanwhile, or whole again
         if (s.gone || s.vol !== vol) return;

@@ -18,7 +18,18 @@ const APART: Partial<Record<Noise['what'], number>> = {
   step: 0.12,
   land: 0.1,
   leaves: 0.12,
+  crack: 0.15,
+  fall: 0.09,
 };
+/** What is heard through the wall, and comes back from afar. */
+const GREAT: ReadonlySet<Noise['what']> = new Set([
+  'blast',
+  'crash',
+  'land',
+  'rocket',
+  'crack',
+  'fall',
+]);
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
 
@@ -208,7 +219,7 @@ export class Sound {
       const [to, room] =
         what === 'gun' || what === 'thump'
           ? [this.guns, 0.5]
-          : what === 'blast' || what === 'crash' || what === 'land' || what === 'rocket'
+          : GREAT.has(what)
             ? [this.big, 2]
             : [this.dry, 1.4];
       const level = this.ac.createGain();
@@ -283,6 +294,29 @@ export class Sound {
         tone(100 * jit, 0.16, 0.5 * v, 'sine', 0.5);
         tone(410 * jit, 0.09, 0.14 * v, 'square', 0.8);
         tone(861 * jit, 0.25, 0.07 * v, 'triangle', 0.99);
+        break;
+      case 'crack':
+        // something huge gives way: a few sharp cracks, then it groans as it leans over
+        for (let i = 0; i < 5; i++) {
+          const after = i * 0.07 + Math.random() * 0.05;
+          puff(0.05, 2600 * jit, 1.4, 1.1 * v, 'bandpass', 0.6, after);
+          tone(210 + Math.random() * 160, 0.05, 0.3 * v, 'square', 0.5, after);
+        }
+        tone(74 * jit, 0.9, 0.4 * v, 'sawtooth', 0.55, 0.12);
+        puff(0.9, 320, 0.8, 0.7 * v, 'lowpass', 0.6, 0.1);
+        break;
+      case 'fall':
+        // and comes down: a blow that is felt, and rubble rolling for a while
+        tone(58 * jit, 0.8, 0.95 * v, 'sine', 0.45);
+        puff(0.5, 420, 0.6, 1.7 * v, 'lowpass', 0.3);
+        puff(0.12, 1700 * jit, 0.8, 0.9 * v, 'bandpass', 0.5);
+        puff(1.7, 230, 0.6, 1 * v, 'lowpass', 0.55, 0.05);
+        for (let i = 0; i < 14 * v; i++) {
+          const after = 0.08 + Math.random() * 1.2;
+          const f = 170 + Math.random() * 520;
+          puff(0.06, f * 2.4, 1.6, 0.5 * v * (1.3 - after), 'bandpass', 0.7, after);
+          tone(f, 0.05, 0.16 * v, 'triangle', 0.6, after);
+        }
         break;
       case 'hit':
         // a round through plate

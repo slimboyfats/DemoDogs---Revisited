@@ -5,12 +5,14 @@ import { LAMPS } from '../models/pickups';
 import { FLAGS, LOOKS, sizeOf, WAVES } from '../models/things';
 import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
-import { layForest, type Laid, type Pole, type Spot, type Watcher } from './forest';
 import { SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
 import { makeModel, Solid, type Kind, type Model } from './solid';
-import { forestCourse, forestGround, racingLine } from './track';
+import { racingLine } from './track';
+import { worldOf, type WorldName } from './worlds';
+import type { Laid, Pole, Spot, Watcher } from './yard';
+import type { Course } from './course';
 
 /**
  * The world as it is raced in: the ground, and all that stands on it, each thing blocks that can be
@@ -25,22 +27,31 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['pine', { hold: 'fixed', sways: 0.8 }],
   ['bush', { hold: 'soft', sways: 1.5 }],
   ['crate', { hold: 'loose', mass: 0.16 }],
-  ['barrel-red', { hold: 'loose', mass: 0.12, bursts: true }],
+  ['barrel-red', { hold: 'loose', mass: 0.12, bursts: 16 }],
   ['barrel', { hold: 'loose', mass: 0.12 }],
   ['tyres', { hold: 'loose', mass: 0.14 }],
   ['fence', { hold: 'loose', mass: 0.07 }],
   ['arrows', { hold: 'loose', mass: 0.08 }],
   ['wall', { hold: 'loose', mass: 0.8 }],
+  ['cactus', { hold: 'loose', mass: 0.3 }],
+  ['tnt', { hold: 'loose', mass: 0.2, bursts: 34 }],
+  ['fuel', { hold: 'fixed', bursts: 30 }],
+  ['arch', { hold: 'fixed', bears: 110, brittle: true }],
+  ['derrick', { hold: 'fixed', bears: 130, brittle: true }],
+  ['water-tower', { hold: 'fixed', bears: 800, brittle: true }],
+  ['spire', { hold: 'fixed', bears: 90, brittle: true }],
+  ['cliff', { hold: 'fixed', brittle: true }],
+  ['mesa', { hold: 'fixed', brittle: true }],
 ];
 const FIXED: Kind = { hold: 'fixed' };
-const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;
+export const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;
 
 /** How far outside the picture a thing may stand and still throw a shadow into it. */
 const ROOM = 80;
 /** The squares things are sorted into, to find those about a place. */
 const CELL = 128;
 /** The furthest any thing reaches from its middle. */
-const FAR = 130;
+const FAR = 152;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
 const FIRST = 117;
 
@@ -95,8 +106,8 @@ class Grid<T extends { readonly x: number; readonly y: number }> {
 const ownOf = (s: Solid): number => (((s.x * 0.37 + s.y * 0.71) % 1) + 1) % 1;
 
 export class Scene {
-  readonly course = forestCourse();
-  readonly racing = racingLine(this.course);
+  readonly course: Course;
+  readonly racing: (s: number) => number;
   readonly land: Land;
   /** Where everything stands, for each race anew. */
   private readonly laid: Laid;
@@ -114,11 +125,15 @@ export class Scene {
   constructor(
     private readonly r: Renderer,
     pool: Pool,
+    readonly name: WorldName = 'forest',
   ) {
-    this.land = new Land(forestGround(this.course), r, pool);
+    const world = worldOf(name);
+    this.course = world.course();
+    this.racing = racingLine(this.course);
+    this.land = new Land(name, world.ground(this.course), r, pool);
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
-    this.laid = layForest(this.course, this.land.untouched);
+    this.laid = world.lay(this.course, this.land.untouched);
     this.seats = this.laid.spots.filter((s) => s.name === 'stand');
   }
 
@@ -150,8 +165,21 @@ export class Scene {
     return out;
   }
 
+  /** Everything in it back to the renderer: the race goes on somewhere else. */
+  leave(): void {
+    this.things.clear((s) => {
+      s.free(this.r);
+    });
+    this.land.leave();
+    for (const { h, rough } of this.made.values())
+      for (const p of [h, rough]) if (p) this.r.release(p);
+    this.made.clear();
+  }
+
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
+    const { day, high, tyres } = worldOf(this.name);
+    this.r.place(day, high, ...tyres);
     this.things.clear((s) => {
       s.free(this.r);
     });

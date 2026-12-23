@@ -217,11 +217,68 @@ export interface Broken {
 export const CRUMB = 28;
 
 /**
- * Look a thing over after it was hit: what hangs on nothing comes away, and what stays is meshed
- * again. The volume handed over loses what came away. Less than `crumb` blocks are crumbs.
+ * Whether a load whose middle is at `c` can rest on a row of blocks when it takes `need` of them to
+ * carry it: as many of them from either end must reach past its middle, or it tips over the other.
  */
-export function settle(v: Volume, root: Root, coarse = 0, crumb = CRUMB): Broken {
-  const { loose } = parts(v, root);
+function rests(row: Int32Array, need: number, c: number): boolean {
+  const n = row.length;
+  for (const back of [false, true]) {
+    let [left, sum] = [need, 0];
+    for (let i = 0; i < n && left > 0; i++) {
+      const at = back ? n - 1 - i : i;
+      const some = Math.min(left, row[at]!);
+      left -= some;
+      sum += some * at;
+    }
+    if (left > 0 || (back ? sum < c * need : sum > c * need)) return false;
+  }
+  return true;
+}
+
+/**
+ * How high up a part that stands gives way: where too little of it is left for all that rests on it
+ * (`bears`: how many blocks each block can carry), or its load leans out over what is left. 0 where
+ * it holds.
+ */
+function snaps(v: Volume, part: Int32Array, bears: number): number {
+  const { sx, sy, sz } = v;
+  const layer = sx * sy;
+  // the blocks of each level, by how far they are along it and across it
+  const along = new Int32Array(sz * sx);
+  const across = new Int32Array(sz * sy);
+  for (const i of part) {
+    const z = Math.floor(i / layer);
+    along[z * sx + (i % sx)]!++;
+    across[z * sy + Math.floor((i % layer) / sx)]!++;
+  }
+  let [load, mx, my] = [0, 0, 0];
+  let [weak, least] = [0, Infinity];
+  for (let z = sz - 1; z > 0; z--) {
+    const [xs, ys] = [along.subarray(z * sx, (z + 1) * sx), across.subarray(z * sy, (z + 1) * sy)];
+    const own = xs.reduce((a, n) => a + n, 0);
+    if (load > part.length * 0.2 && own < least) {
+      const need = load / bears;
+      if (!rests(xs, need, mx / load) || !rests(ys, need, my / load)) [weak, least] = [z, own];
+    }
+    load += own;
+    xs.forEach((n, x) => (mx += n * x));
+    ys.forEach((n, y) => (my += n * y));
+  }
+  return weak;
+}
+
+/**
+ * Look a thing over after it was hit: what hangs on nothing comes away, and what stays is meshed
+ * again. The volume handed over loses what came away. Less than `crumb` blocks are crumbs. With
+ * `bears` what stands comes down too, where it is too weak for what rests on it.
+ */
+export function settle(v: Volume, root: Root, coarse = 0, crumb = CRUMB, bears = 0): Broken {
+  const { held, loose } = parts(v, root);
+  if (bears)
+    for (const h of held) {
+      const z = snaps(v, h, bears);
+      if (z) loose.push(h.filter((i) => i >= (z + 1) * v.sx * v.sy));
+    }
   const bits: Bit[] = [];
   const crumbs: number[] = [];
   for (const l of loose) {

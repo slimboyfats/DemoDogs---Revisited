@@ -203,6 +203,32 @@ export class Effects {
     }
   }
 
+  /** The cloud where something as big as a house came down, in the colour of what it is made of: it
+   * rolls outwards low over the ground and hangs there for a while. */
+  cloud(x: number, y: number, z: number, m: number, wide: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = this.p * Math.PI * 2;
+      const far = Math.sqrt(this.p) * wide;
+      const v = 30 + this.p * 90;
+      const soft = i % 3 > 0;
+      this.cubes.add({
+        x: x + Math.cos(a) * far,
+        y: y + Math.sin(a) * far,
+        z: z + 3 + this.p * 14,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: 14 + this.p * 46,
+        size: soft ? 16 + this.p * 26 : 5 + this.p * 10,
+        life: 0.9 + this.p * 1.7,
+        m: this.p > 0.4 ? m : M.puffDark,
+        fall: -4,
+        drag: 2.1,
+        from: 0.3,
+        ...(soft ? { soft: 0.5 } : {}),
+      });
+    }
+  }
+
   flash(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
     for (let i = 0; i < 4; i++)
       this.cubes.add({

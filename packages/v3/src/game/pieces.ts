@@ -193,7 +193,7 @@ export class Pieces {
   constructor(private readonly r: Renderer) {}
 
   /** A piece that came away from something, from the builders. */
-  fromBit(bit: Bit, whole: Mat4, scale = 1): Piece {
+  fromBit(bit: Bit, whole: Mat4, scale = 1, brittle = false): Piece {
     const vol = new Volume(...bit.size, bit.cells);
     const h = this.r.upload(bit.mesh, PASS.picture | PASS.sun);
     const model: Model = {
@@ -202,7 +202,7 @@ export class Pieces {
       h,
       rough: null,
       count: bit.count,
-      kind: { hold: 'loose' },
+      kind: { hold: 'loose', brittle },
       scale,
     };
     return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h));

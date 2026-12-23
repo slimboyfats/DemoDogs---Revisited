@@ -1,6 +1,3 @@
-import { linear, M, materialOf } from './materials';
-import type { Vec3 } from './math';
-
 /**
  * The engine's shaders. Everything solid goes through one pair: the vertex shader reads a
  * rectangle out of a table (engine/mesher.ts) and the fragment shader looks up which block's face
@@ -26,31 +23,18 @@ const heads = (many: boolean): string =>
       '#define DRAW gl_DrawID\n'
     : `${HEAD}uniform int u_draw;\n#define DRAW u_draw\n`;
 
-const n3 = ([x, y, z]: Vec3, k = 1): string =>
-  `vec3(${[x, y, z].map((v) => (v * k).toFixed(5)).join(', ')})`;
-
-/** Light, not paint: linear. */
-export const LIGHT = {
-  sun: [1, 0.92, 0.77] as Vec3,
-  zenith: [0.315, 0.546, 0.9975] as Vec3,
-  horizon: [1.075, 1.1625, 1.25] as Vec3,
-  /** The sun's strength on what lies square to it, and in what shines. */
-  bright: 1.7368,
-  glint: 3.3,
-} as const;
-/** Halfway up the sky or so: what a level roof is filled in with. */
-const over = (k: number): Vec3 =>
-  LIGHT.horizon.map((h, i) => h + (LIGHT.zenith[i]! - h) * k) as unknown as Vec3;
-
 /** The height above the road that is 1 in the picture from above. */
 export const TOP = 128;
 
+/** The light of the day (engine/light.ts): the sun on what lies square to it, and in what shines;
+ * the sky straight up and low down; and what of it fills in a level roof. */
 const LIGHTS = `
-const vec3 SUN = ${n3(LIGHT.sun, LIGHT.bright)};
-const vec3 GLINT = ${n3(LIGHT.sun, LIGHT.glint)};
-const vec3 ZENITH = ${n3(LIGHT.zenith)};
-const vec3 HORIZON = ${n3(LIGHT.horizon)};
-const vec3 SKY = ${n3(over(0.38), 0.66)};
+uniform vec3 u_light[5];
+#define SUN u_light[0]
+#define GLINT u_light[1]
+#define ZENITH u_light[2]
+#define HORIZON u_light[3]
+#define SKY u_light[4]
 const float TOP = ${TOP.toFixed(1)};
 `;
 
@@ -336,10 +320,7 @@ flat out vec4 v_ends;
 flat out vec3 v_look;
 flat out vec3 v_light;                 // the ground as it is without it, and the mark at its darkest
 flat out vec3 v_dark;
-const vec3 ROAD = ${n3(linear(materialOf(M.asphalt).color))};
-const vec3 RUBBER = ${n3(linear(materialOf(M.rubber).color), 0.72)};
-const vec3 EARTH = ${n3(linear(materialOf(M.sand).color))};
-const vec3 TRODDEN = ${n3(linear(materialOf(M.dirt).color))};
+uniform vec3 u_ground[4];              // the road, what tyres leave on it; earth, and it trodden
 vec3 lit(vec3 color) {
   return shown((color + 0.022) * SUN * u_sun.z + (color + 0.035) * SKY, vec2(0.5));
 }
@@ -354,8 +335,8 @@ void main() {
   v_ends = vec4(a, b);
   v_look = vec3(a_look.x / 16.0, a_look.y / 255.0, a_look.z);
   bool earth = a_look.z > 1.5;
-  v_light = lit(earth ? EARTH : ROAD);
-  v_dark = lit(earth ? TRODDEN : RUBBER);
+  v_light = lit(u_ground[earth ? 2 : 0]);
+  v_dark = lit(u_ground[earth ? 3 : 1]);
   gl_Position = a_look.x > 0.0 ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 export const MARK_FS = `${HEAD}

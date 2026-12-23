@@ -2,6 +2,8 @@ import { Marks } from '../engine/marks';
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
 import { Pool } from '../work/pool';
+import { Scene } from '../world/scene';
+import type { WorldName } from '../world/worlds';
 import { Game } from './game';
 import type { Make } from './garage';
 
@@ -31,6 +33,10 @@ export class Blank {
     this.drawn++;
   }
 
+  place(): void {
+    // it has no light
+  }
+
   far(): void {
     // nobody looks from there
   }
@@ -48,9 +54,12 @@ export class Blank {
 export function blankGame(
   make: Make = 'bruiser',
   others?: readonly Make[],
+  world: WorldName = 'forest',
 ): { game: Game; r: Blank } {
   const r = new Blank();
-  return { game: new Game(r as unknown as Renderer, new Pool(), make, others), r };
+  const to = r as unknown as Renderer;
+  const pool = new Pool();
+  return { game: new Game(to, pool, make, others, new Scene(to, pool, world)), r };
 }
 
 /** The driver down on the road in the middle of the straight, the lights just green; others stand

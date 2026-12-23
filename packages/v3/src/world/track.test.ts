@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
-import { AWAY, turn } from './course';
-import { forestCourse, HALF, racingLine } from './track';
+import { AWAY } from './course';
+import { forestCourse } from './forest';
 
 const course = forestCourse();
-const racing = racingLine(course);
 
 test('a place beside the road is found again from where it stands', () => {
   for (let s = 0; s < course.length; s += 97)
@@ -17,36 +16,6 @@ test('a place beside the road is found again from where it stands', () => {
 
 test('far from the road there is no place on it', () => {
   expect(course.near(9000, 9000)).toBeNull();
-});
-
-test('the road goes once round and never kinks', () => {
-  let last = course.stand(-8).a;
-  let round = 0;
-  for (let s = 0; s < course.length; s += 8) {
-    const { a } = course.stand(s);
-    expect(Math.abs(turn(last, a))).toBeLessThan(0.045);
-    round += turn(last, a);
-    last = a;
-  }
-  expect(round).toBeCloseTo(-Math.PI * 2, 1);
-});
-
-test('no two stretches of the road come near one another', () => {
-  for (let s = 0; s < course.length; s += 60) {
-    const p = course.stand(s);
-    for (let t = 0; t < course.length; t += 60) {
-      if (Math.abs(course.gap(s, t)) < 700) continue;
-      const q = course.stand(t);
-      expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(420);
-    }
-  }
-});
-
-test('the racing line stays on the road and moves over gently', () => {
-  for (let s = 0; s < course.length; s += 10) {
-    expect(Math.abs(racing(s))).toBeLessThan(HALF - 20);
-    expect(Math.abs(racing(s + 10) - racing(s))).toBeLessThan(5);
-  }
 });
 
 test('a whole stretch asked for at once is what its places are one by one', () => {

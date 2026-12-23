@@ -5,8 +5,8 @@ import { Volume } from '../engine/volume';
 import { GARAGE, type Make } from '../game/garage';
 import type { Vehicle } from '../models/kit';
 import { sizeOf, THINGS } from '../models/things';
-import { buildSquare, type Dig, type SquareMade } from '../world/ground';
-import { forestCourse, forestGround } from '../world/track';
+import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
+import { worldOf, type WorldName } from '../world/worlds';
 
 /**
  * The heavy work of the world, done away from the picture on the phone's other cores: sculpting
@@ -16,8 +16,16 @@ import { forestCourse, forestGround } from '../world/track';
 export type Job =
   | { kind: 'thing'; name: string }
   | { kind: 'vehicle'; make: Make }
-  | { kind: 'square'; a: number; b: number; digs: readonly Dig[] }
-  | { kind: 'settle'; cells: Uint8Array; size: Size; root: Root; coarse: number; crumb: number }
+  | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
+  | {
+      kind: 'settle';
+      cells: Uint8Array;
+      size: Size;
+      root: Root;
+      coarse: number;
+      crumb: number;
+      bears: number;
+    }
   | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number };
 
 export type Size = readonly [number, number, number];
@@ -45,7 +53,8 @@ function assemble(vehicle: Vehicle): Assembled {
   return { vehicle, shaped: all };
 }
 
-let ground: ReturnType<typeof forestGround> | null = null;
+/** What the ground of a world is made of, for the one last asked about. */
+let ground: { world: WorldName; made: Ground } | null = null;
 
 export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
@@ -55,10 +64,13 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
       case 'vehicle':
         return assemble(GARAGE[job.make].model());
       case 'square':
-        ground ??= forestGround(forestCourse());
-        return buildSquare(ground, job.a, job.b, job.digs);
+        if (ground?.world !== job.world) {
+          const w = worldOf(job.world);
+          ground = { world: job.world, made: w.ground(w.course()) };
+        }
+        return buildSquare(ground.made, job.a, job.b, job.digs);
       case 'settle':
-        return settle(volumeOf(job.cells, job.size), job.root, job.coarse, job.crumb);
+        return settle(volumeOf(job.cells, job.size), job.root, job.coarse, job.crumb, job.bears);
       case 'shatter':
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
     }

@@ -1,6 +1,7 @@
 /** What the driver set, kept on the phone for next time where the page is let to. */
 export interface Kept {
   make: string;
+  world: string;
   laps: number;
   /** Per cent: how loud, how good the others are, how far off the picture is taken from. */
   loud: number;
@@ -19,6 +20,7 @@ export interface Kept {
 const NAME = 'demodogs.v3';
 const FIRST: Kept = {
   make: 'bruiser',
+  world: 'forest',
   laps: 3,
   loud: 70,
   rivals: 100,
@@ -36,7 +38,7 @@ export function read(text: string | null): Kept {
   const kept = { ...FIRST };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
-    if (typeof was.make === 'string') kept.make = was.make;
+    for (const k of ['make', 'world'] as const) if (typeof was[k] === 'string') kept[k] = was[k];
     for (const k of NUMBERS) {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;

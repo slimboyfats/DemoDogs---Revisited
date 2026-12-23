@@ -1,5 +1,18 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
+import {
+  arch,
+  boulder,
+  cactus,
+  cliff,
+  derrick,
+  fuel,
+  HEWN,
+  mesa,
+  spire,
+  tnt,
+  waterTower,
+} from './canyon';
 import { bush, GROWN, pine, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
@@ -78,6 +91,16 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
     {},
     ...COLOURS.map(([a, b], k) => several(`flag${k}-`, WAVES, (i) => flag(a, b, i, WAVES))),
   ),
+  ...several('cliff', 6, cliff),
+  ...several('mesa', 3, mesa),
+  ...several('spire', 3, spire),
+  ...several('arch', 2, arch),
+  ...several('boulder', 3, boulder),
+  ...several('cactus', 4, cactus),
+  derrick,
+  fuel,
+  tnt,
+  'water-tower': waterTower,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   mine,
   'mine-lamp': () => block(M.tail),
@@ -86,5 +109,6 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   parachute,
 };
 
+const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN };
 /** How big the blocks of a thing are beside the usual ones, by its name. */
-export const sizeOf = (name: string): number => GROWN[name.slice(0, -1) as keyof typeof GROWN] ?? 1;
+export const sizeOf = (name: string): number => BIG[name.replace(/\d+$/, '')] ?? 1;

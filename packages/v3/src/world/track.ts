@@ -1,34 +1,17 @@
 import { M } from '../engine/materials';
 import { clouds, dice, waves } from '../models/kit';
 import { KERB } from '../models/trackside';
-import { AWAY, Course, type Bend, type Corner, type Place } from './course';
+import { AWAY, type Bend, type Course } from './course';
 import { LEVEL, type Ground, type Patch } from './ground';
 
 /**
- * The forest track: which way it goes, the line that is the quickest round it, and what the ground
- * is made of at every place. Nothing here is drawn or stood up; that is scenery.ts.
+ * What every track has: a road so wide, kerbs round its bends, the line that is the quickest round
+ * it, and the ground it lies in. What a world makes that of, and what lies beyond the road, it says
+ * itself (`Look`); nothing here is drawn or stood up.
  */
 export const HALF = 68;
-
-/** The track's corners, clockwise from the end of the straight past the grandstand. */
-const CORNERS: readonly Corner[] = [
-  [340, 0, 340],
-  [340, -1250, 330],
-  [1350, -1250, 360],
-  [1350, -2150, 400],
-  [-100, -2150, 460],
-  [-650, -1740, 460],
-  [-2300, -1740, 420],
-  [-2300, 0, 420],
-];
-/** How thick the earth under grass is: told from all else by that. */
-const GRASS = 5;
 /** How far from the line to the first bend. */
 export const LEAD = 1100;
-
-export function forestCourse(): Course {
-  return new Course(CORNERS, HALF, 520, LEAD);
-}
 
 /** Bends that go round far enough to need everything a bend has. */
 export const sharp = (b: Bend): boolean => b.angle > 1;
@@ -108,24 +91,47 @@ function streaks(course: Course): readonly (readonly Streak[])[] {
   return all;
 }
 
-/** The tables a patch of the forest's ground is worked out in, `n` places a side. */
+/** What a world's ground is made of along the road, and who says what lies beyond it. */
+export interface Look {
+  /** Tarmac as it is, where tyres run, and under its skin; the ground deep under it. */
+  readonly road: Readonly<Record<'top' | 'worn' | 'under' | 'deep', number>>;
+  /** The lines along its edges, and those down its middle. */
+  readonly lines: Readonly<Record<'edge' | 'middle', number>>;
+  /** Bare ground beside the road, of two kinds, and how much it reaches out here and there. */
+  readonly verge: { readonly wide: number; readonly some: number; readonly most: number };
+  /** Where cars run wide of a bend: what they are caught in, and what lies under that. */
+  readonly pit: Readonly<Record<'top' | 'under', number>>;
+  /** Something painted on the road at a place, or 0. */
+  readonly painted?: (s: number, d: number) => number;
+  /** The country the road goes through, asked for once by everyone who makes ground of it. */
+  readonly country: (course: Course) => Country;
+}
+
+/** What lies beyond the road's edge and what grows there, a patch at a time. */
+export interface Country {
+  /** A patch is to be filled in: `s` and `d` say where along the road each column of it is. */
+  begin(p: Patch, x0: number, y0: number, s: Float32Array, d: Float32Array): void;
+  /** One column of it, `off` blocks from the road's edge. */
+  column(k: number, x: number, y: number, off: number, near: boolean): void;
+  /** What stands on it, now that all columns are there. */
+  end(): void;
+}
+
+/** The tables a patch of ground is worked out in, `n` places a side. */
 class Sheets {
   readonly s: Float32Array;
   readonly d: Float32Array;
-  readonly swell: Float32Array;
-  readonly lush: Float32Array;
   readonly fine: Float32Array;
   readonly edge: Float32Array;
 
   constructor(readonly n: number) {
     const row = (): Float32Array => new Float32Array(n * n);
-    [this.s, this.d, this.swell] = [row(), row(), row()];
-    [this.lush, this.fine, this.edge] = [row(), row(), row()];
+    [this.s, this.d, this.fine, this.edge] = [row(), row(), row(), row()];
   }
 }
 
-/** How the ground is made at each place: road, its worn edges, and the meadow and woods beyond. */
-export function forestGround(course: Course): Ground {
+/** How the ground is made at each place: road, its worn edges, and the country beyond. */
+export function trackGround(course: Course, look: Look): Ground {
   const racing = racingLine(course);
   // what goes along the road, looked up for every eighth block of the lap: whether there are
   // kerbs, how much cars turn there, and how wide the sand is where they run wide, on each side
@@ -147,7 +153,8 @@ export function forestGround(course: Course): Ground {
     }
   }
   const sheets = new Map<number, Sheets>();
-  const plant: Place = { s: 0, d: 0 };
+  const { road: tar, lines, verge, pit, painted } = look;
+  const country = look.country(course);
   const left = streaks(course);
   /** How black the road is there from tyres that slid over it. */
   const slid = (s: number, d: number, off: number): number => {
@@ -166,9 +173,9 @@ export function forestGround(course: Course): Ground {
   /** The road at a place: tarmac, brushed the way the cars go, darker where their tyres run. */
   const road = (p: Patch, k: number, x: number, y: number, s: number, d: number): void => {
     p.height[k] = LEVEL;
-    p.under[k] = M.asphaltDark;
+    p.under[k] = tar.under;
     p.crust[k] = 3;
-    p.deep[k] = M.dirt;
+    p.deep[k] = tar.deep;
     const roll = dice(x, y, 2);
     if (s < 15) {
       // the line the race starts at, in squares
@@ -176,8 +183,14 @@ export function forestGround(course: Course): Ground {
       p.shade[k] = 6 + roll * 4;
       return;
     }
-    if (HALF - Math.abs(d) < 4 || (Math.abs(d) < 2 && s % 84 < 42)) {
-      p.top[k] = M.line;
+    const edge = HALF - Math.abs(d) < 4;
+    const paint = edge
+      ? lines.edge
+      : Math.abs(d) < 2 && s % 84 < 42
+        ? lines.middle
+        : (painted?.(s, d) ?? 0);
+    if (paint) {
+      p.top[k] = paint;
       p.shade[k] = 6 + roll * 5;
       return;
     }
@@ -190,65 +203,9 @@ export function forestGround(course: Course): Ground {
     const worn = Math.max(track * 0.75, 0.42 - off / 160) * much * (0.25 + 1.5 * smear);
     const slide = slid(s, d, d - line);
     const dark = Math.max(worn, slide * (0.7 + 0.3 * smear + roll * 0.25));
-    p.top[k] = dark > 0.6 ? M.rubber : M.asphalt;
+    p.top[k] = dark > 0.6 ? tar.worn : tar.top;
     const light = 8.6 - dark * 9 + (waves(x / 38, y / 38, 6) - 0.5) * 3 + (roll - 0.5) * 2.6;
     p.shade[k] = Math.max(0, Math.min(15, light));
-  };
-
-  /** Clumps of longer grass, a few blocks each, thicker where it is lush. */
-  const clumps = (p: Patch, f: Sheets, x0: number, y0: number): void => {
-    const { n } = p;
-    for (let b = Math.floor(y0 / 3); b * 3 < y0 + n; b++)
-      for (let a = Math.floor(x0 / 3); a * 3 < x0 + n; a++) {
-        const roll = dice(a, b, 31);
-        if (roll > 0.42) continue;
-        const i0 = a * 3 - x0;
-        const j0 = b * 3 - y0;
-        const mid = Math.max(0, Math.min(n - 1, i0 + 1)) + Math.max(0, Math.min(n - 1, j0 + 1)) * n;
-        if (roll > 0.05 + f.lush[mid]! * 0.34) continue;
-        const look = dice(a, b, 32);
-        const wide = look < 0.25 ? 1 : look < 0.7 ? 2 : 3;
-        const deep = (look * 7.3) % 1 < 0.5 ? 1 : 2;
-        const tone = (look * 13.7) % 1;
-        for (let j = Math.max(0, j0); j < Math.min(n, j0 + deep); j++)
-          for (let i = Math.max(0, i0); i < Math.min(n, i0 + wide); i++) {
-            const k = i + j * n;
-            if (p.crust[k] !== GRASS) continue;
-            p.tall[k] = tone > 0.86 ? 2 : 1;
-            p.top[k] = tone > 0.3 ? M.grassLight : M.grass;
-            p.shade[k] = 7 + tone * 6 + dice(i + x0, j + y0, 33) * 2;
-          }
-      }
-  };
-
-  /** Tufts of blades, some with flowers, here and there where there is room. */
-  const tufts = (p: Patch, x0: number, y0: number): void => {
-    const { n } = p;
-    const reach = 5;
-    for (let b = Math.floor((y0 - reach) / 16); b * 16 < y0 + n + reach; b++)
-      for (let a = Math.floor((x0 - reach) / 16); a * 16 < x0 + n + reach; a++) {
-        const roll = dice(a, b, 18);
-        if (roll > 0.55) continue;
-        const x = Math.floor((a + 0.15 + dice(a, b, 16) * 0.7) * 16);
-        const y = Math.floor((b + 0.15 + dice(a, b, 17) * 0.7) * 16);
-        if (roll > 0.12 + waves(x / 60, y / 60, 21) * 0.35) continue;
-        const near = course.near(x, y, plant);
-        if (near && Math.abs(near.d) - HALF < 14) continue;
-        const kind = Math.floor(dice(a, b, 19) * 8);
-        const flower = [M.petalWhite, M.petalYellow, M.petalRed, 0][kind % 4]!;
-        for (let i = 0; i < 9; i++) {
-          const [u, v] = [Math.floor(dice(kind, i) * 8) - 4, Math.floor(dice(kind, i, 1) * 8) - 4];
-          const [c, r] = [x + u - x0, y + v - y0];
-          if (c < 0 || r < 0 || c >= n || r >= n) continue;
-          const k = c + r * n;
-          if (p.crust[k] !== GRASS) continue;
-          const high = Math.max(2, Math.round(5.6 - Math.hypot(u, v) * 0.7 + dice(kind, i, 2) * 2));
-          const bloom = flower && i % 3 === 0;
-          p.tall[k] = bloom ? high + 1 : high;
-          p.top[k] = bloom ? flower : i % 2 ? M.leafLight : M.grassLight;
-          p.shade[k] = 6 + dice(kind, i, 3) * 6;
-        }
-      }
   };
 
   return (x0, y0, p) => {
@@ -256,12 +213,10 @@ export function forestGround(course: Course): Ground {
     let f = sheets.get(n);
     if (!f) sheets.set(n, (f = new Sheets(n)));
     course.over(x0, y0, n, f.s, f.d);
-    clouds(f.swell, x0, y0, n, 110, 3);
-    clouds(f.lush, x0, y0, n, 26, 5);
     clouds(f.fine, x0, y0, n, 7, 9);
     clouds(f.edge, x0, y0, n, 13, 4);
+    country.begin(p, x0, y0, f.s, f.d);
     p.tall.fill(0);
-    let green = false;
     for (let j = 0, k = 0; j < n; j++)
       for (let i = 0; i < n; i++, k++) {
         const x = x0 + i + 0.5;
@@ -290,27 +245,17 @@ export function forestGround(course: Course): Ground {
         const wide = near ? sand[i8]! + (sand[i8 + 1]! - sand[i8]!) * (s / 8 - i8) : 0;
         if (wide && off < (48 + (waves(x / 26, y / 26, 8) - 0.5) * 16) * wide) {
           const rake = (((off + waves(x / 34, y / 34, 2) * 9) % 6) + 6) % 6;
-          p.top[k] = M.sand;
-          p.under[k] = M.sandDark;
+          p.top[k] = pit.top;
+          p.under[k] = pit.under;
           p.shade[k] = (rake < 1.2 ? 1 : 8.5) + f.fine[k]! * 3 + roll * 2.4;
           continue;
         }
-        if (off < 3 + f.edge[k]! * 9) {
-          p.top[k] = roll + f.fine[k]! > 1.05 ? M.dirtDark : M.dirt;
+        if (off < verge.wide + f.edge[k]! * verge.wide * 3) {
+          p.top[k] = roll + f.fine[k]! > 1.05 ? verge.some : verge.most;
           continue;
         }
-        // the meadow: soft patches of three greens, and it swells a little away from the road
-        const swell = near ? Math.min(1, Math.max(0, off - 70) / 120) : 1;
-        p.height[k] = LEVEL + 1 + Math.floor(f.swell[k]! * swell * 7);
-        const tone = f.lush[k]! * 0.68 + f.fine[k]! * 0.32;
-        const t = tone + (roll - 0.5) * 0.1;
-        p.top[k] = t > 0.6 ? M.grassLight : t < 0.36 ? M.grassDark : M.grass;
-        p.shade[k] = Math.max(0, Math.min(15, 1.5 + tone * 11 + roll * 3));
-        p.crust[k] = GRASS;
-        green = true;
+        country.column(k, x, y, off, near);
       }
-    if (!green) return;
-    clumps(p, f, x0, y0);
-    tufts(p, x0, y0);
+    country.end();
   };
 }

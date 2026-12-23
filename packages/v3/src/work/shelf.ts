@@ -1,8 +1,9 @@
 import type { Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import type { Make } from '../game/garage';
+import { MAKES, type Make } from '../game/garage';
 import { THINGS } from '../models/things';
 import { work, type Assembled } from './jobs';
+import { worldOf, type WorldName } from '../world/worlds';
 import type { Pool } from './pool';
 
 /**
@@ -24,25 +25,41 @@ export function assembled(make: Make): Assembled {
   return a;
 }
 
-/** Everything there is, what takes longest first, so that no builder is left with that at the end. */
-export const ALL: readonly string[] = [
-  'stand',
-  'hauler',
-  'tank',
-  'mech',
-  'streak',
-  'mule',
-  'bruiser',
-  'wasp',
-  'skitter',
-  ...Object.keys(THINGS).filter((n) => n !== 'stand'),
+/** What stands on every track, by what its name begins with. */
+const COMMON = [
+  'tower',
+  'lamp',
+  'kerb',
+  'wall',
+  'tyres',
+  'crate',
+  'barrel',
+  'arrows',
+  'fan',
+  'flag',
+  'cargo',
+  'mine',
+  'round',
+  'rocket',
+  'parachute',
 ];
+
+/** All that is needed to race in a world, what takes longest first, so that no builder is left with
+ * that at the end. */
+export function needs(world: WorldName): readonly string[] {
+  const l = [...COMMON, ...worldOf(world).things];
+  return ['stand', ...MAKES, ...Object.keys(THINGS).filter((n) => l.some((p) => n.startsWith(p)))];
+}
 
 let order = 0;
 
 /** Have the builders make these, one after another and before all else; `told` of each. */
 export function fill(pool: Pool, names: readonly string[], told: () => void): Promise<void> {
   const one = (name: string): Promise<void> => {
+    if (things.has(name) || vehicles.has(name as Make)) {
+      told();
+      return Promise.resolve();
+    }
     // what was asked for first is wanted first
     const rank = order++ - 1e6;
     return new Promise((ready) => {

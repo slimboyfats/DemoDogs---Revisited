@@ -2,9 +2,10 @@ import type { Area } from './area';
 import { facing, lit, stretches } from './facing';
 import { Marks } from './marks';
 import { bind, colorTarget, depthTarget, drop, Program, texture, type Target } from './gl';
-import { materialTable } from './materials';
+import { lights, NOON, type Light } from './light';
+import { linear, M, materialOf, materialTable } from './materials';
 import type { Mesh } from './mesher';
-import { lookAt, mul, normalize, perspective, type Mat4, type Vec3 } from './math';
+import { lookAt, mul, perspective, type Mat4, type Vec3 } from './math';
 import * as S from './shaders';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
@@ -52,9 +53,8 @@ interface Many {
   ): void;
 }
 
-/** How far under the road a shadow can still fall, and how high up: the tallest things. */
+/** How far under the road a shadow can still fall. */
 const BELOW = 12;
-const HIGH = 110;
 /** Numbers to a thing that is drawn: three rows of its matrix. */
 const FLOATS = 12;
 /** Points across the table of things, rows at its head for where each draw's things begin. */
@@ -88,7 +88,12 @@ interface Run {
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
-  readonly sun: Vec3 = normalize([-0.62, -0.42, 0.95]);
+  /** Towards the sun, and the light of the day as the shaders are given it. */
+  private sun: Vec3 = NOON.from;
+  /** How high the tallest thing is that throws a shadow. */
+  private high = 110;
+  private day = lights(NOON);
+  private earth = new Float32Array(12);
   /** What the last frame came to, over all its passes. */
   drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
   /** How solid cubes, smoke and glow are handed over. */
@@ -174,6 +179,7 @@ export class Renderer {
       halo: make('halo', S.HALO_VS, S.HALO_FS),
     };
     this.store = new Store(gl);
+    this.place(NOON, 110, M.asphalt, M.rubber, M.sand, M.dirt);
     this.cubes = new Swarm(gl);
     this.softs = new Swarm(gl);
     this.halos = new Swarm(gl);
@@ -219,6 +225,28 @@ export class Renderer {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     this.indexed = most;
+  }
+
+  /**
+   * Where all this is: the light of the day, how high the tallest thing there is, and what tyres run
+   * on, material by material: the road, what they leave on it, the earth beside it, and that when it
+   * is trodden.
+   */
+  place(
+    day: Light,
+    high: number,
+    road: number,
+    worn: number,
+    earth: number,
+    trodden: number,
+  ): void {
+    this.sun = day.from;
+    this.high = high;
+    this.day = lights(day);
+    [road, worn, earth, trodden].forEach((m, i) => {
+      const dark = i === 1 ? 0.72 : 1;
+      linear(materialOf(m).color).forEach((c, k) => (this.earth[i * 3 + k] = c * dark));
+    });
   }
 
   /** Put a mesh on the graphics chip. */
@@ -391,7 +419,7 @@ export class Renderer {
     const X: Vec3 = [uz / l, 0, -ux / l];
     const Y: Vec3 = [uy * X[2], uz * X[0] - ux * X[2], -uy * X[0]];
     let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const z of [-BELOW, HIGH]) {
+    for (const z of [-BELOW, this.high]) {
       const l = this.onGround(cam, aspect, z);
       for (let i = 0; i < 8; i += 2) {
         const x = l[i]! * X[0] + z * X[2];
@@ -410,7 +438,7 @@ export class Renderer {
     const [rx, ry] = [(w / 2) * texel, (h / 2) * texel];
     // from high over all that throws a shadow into the picture, down to under the deepest hole
     const mid = cam.at[0] * ux + cam.at[1] * uy + cam.at[2] * uz;
-    const deep = Math.hypot(rx, ry) + HIGH * 2;
+    const deep = Math.hypot(rx, ry) + this.high * 2;
     const m = new Float32Array(16);
     for (let i = 0; i < 3; i++) {
       m[i * 4] = X[i]! / rx;
@@ -504,6 +532,7 @@ export class Renderer {
     this.sheet();
     gl.enable(gl.DEPTH_TEST);
     p = programs.above.use();
+    gl.uniform3fv(p.u('u_light'), this.day);
     gl.uniformMatrix4fv(p.u('u_vp'), false, overVP);
     gl.uniform3fv(p.u('u_sun'), this.sun);
     this.run(p, above);
@@ -524,7 +553,8 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     bind(gl, UNIT.u_round, this.round!.tex);
     bind(gl, UNIT.u_shadow, shadow.tex);
-    const lights = (p: Program): void => {
+    const lit = (p: Program): void => {
+      gl.uniform3fv(p.u('u_light'), this.day);
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       gl.uniform3fv(p.u('u_sun'), this.sun);
       gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
@@ -533,19 +563,21 @@ export class Renderer {
       gl.uniform4f(p.u('u_shadowAt'), 1 / shadow.w, 1 / shadow.h, texel, 0);
     };
     p = programs.block.use();
-    lights(p);
+    lit(p);
     gl.uniform4f(p.u('u_overAt'), ox, oy, 1 / lx, 1 / ly);
     this.run(p, seen);
     gl.disable(gl.CULL_FACE);
     if (this.marks.n) {
       p = programs.mark.use();
+      gl.uniform3fv(p.u('u_light'), this.day);
+      gl.uniform3fv(p.u('u_ground'), this.earth);
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       gl.uniform3fv(p.u('u_sun'), this.sun);
       this.marks.draw(gl);
     }
     if (this.cubes.n) {
       p = programs.cube.use();
-      lights(p);
+      lit(p);
       this.cubes.draw(18);
     }
     if (this.softs.n || this.halos.n) {
@@ -553,7 +585,7 @@ export class Renderer {
       gl.depthMask(false);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       p = programs.soft.use();
-      lights(p);
+      lit(p);
       this.softs.draw(18);
       gl.disable(gl.DEPTH_TEST);
       p = programs.halo.use();

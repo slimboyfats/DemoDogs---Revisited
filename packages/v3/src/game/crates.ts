@@ -35,17 +35,24 @@ export interface Crate {
 export class Crates {
   /** The rows, one after another, and after them what was sent to a driver who limps. */
   readonly all: Crate[] = [];
-  private readonly rows: number;
+  private rows = 0;
   private readonly looks: Readonly<Record<Cargo, Handle>>;
   private time = 0;
 
   constructor(
     r: Renderer,
-    private readonly course: Course,
+    private course: Course,
   ) {
     this.looks = Object.fromEntries(
       CARGO.map((c) => [c, r.upload(thing(`cargo-${c}`).mesh, PASS.picture | PASS.sun)]),
     ) as Record<Cargo, Handle>;
+    this.follow(course);
+  }
+
+  /** Hung up anew along another road. */
+  follow(course: Course): void {
+    this.course = course;
+    this.all.length = 0;
     const n = Math.round((course.length - ROWS.first - 500) / ROWS.apart);
     for (let row = 0; row <= n; row++) {
       const s = ROWS.first + (row * (course.length - ROWS.first - 700)) / n;

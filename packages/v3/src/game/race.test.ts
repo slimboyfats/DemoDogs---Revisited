@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { forestCourse } from '../world/track';
+import { forestCourse } from '../world/forest';
 import { COUNT, Race } from './race';
 
 const course = forestCourse();

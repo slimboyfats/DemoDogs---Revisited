@@ -2,7 +2,8 @@ import { expect, test } from 'vitest';
 import { M } from '../engine/materials';
 import type { Mesh } from '../engine/mesher';
 import { buildSquare, DEEP, LEVEL, Patch, SQUARE, takeOut, type Dig } from './ground';
-import { forestCourse, forestGround, HALF } from './track';
+import { forestCourse, forestGround } from './forest';
+import { HALF } from './track';
 
 const course = forestCourse();
 const ground = forestGround(course);

@@ -17,8 +17,9 @@ import { keep, kept } from './ui/keep';
 import { logo } from './ui/logo';
 import { Picker } from './ui/picker';
 import { Pool } from './work/pool';
-import { ALL, fill } from './work/shelf';
+import { fill, needs } from './work/shelf';
 import { Scene } from './world/scene';
+import { WORLD_NAMES } from './world/worlds';
 import Builder from './work/builder?worker&inline';
 
 const loading = $('#loading');
@@ -91,10 +92,12 @@ async function play(): Promise<void> {
   const told = (done: number): void => loading.style.setProperty('--done', done.toFixed(3));
   // the builders sculpt everything there is while the world is laid out here
   let made = 0;
-  const all = fill(pool, ALL, () => told((++made / ALL.length) * 0.8));
+  const track = WORLD_NAMES.find((n) => n === (query.get('world') ?? set.world)) ?? 'forest';
+  const all = needs(track);
+  const done = fill(pool, all, () => told((++made / all.length) * 0.8));
   await shown();
-  const world = new Scene(r, pool);
-  await all;
+  const world = new Scene(r, pool, track);
+  await done;
   const game = new Game(r, pool, ride, undefined, world);
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>

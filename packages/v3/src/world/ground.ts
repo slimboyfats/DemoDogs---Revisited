@@ -34,6 +34,9 @@ export class Patch {
   readonly deep: Uint8Array;
   /** How high it stood before anything was dug out of it. */
   readonly whole: Uint8Array;
+  /** What the stalks of what grows here are made of, and what is under them when they are gone. */
+  stem: number = M.grass;
+  root: number = M.grass;
 
   constructor(readonly n: number) {
     const row = (): Uint8Array => new Uint8Array(n * n);
@@ -58,7 +61,7 @@ export const SCORCH = 1.75;
 
 /** Take the digs out of a patch: what is in a hole is gone, what is near it is burnt. */
 export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]): void {
-  const { n, height, whole, top, tall, under, deep, crust, shade } = p;
+  const { n, height, whole, top, tall, under, deep, crust, shade, root } = p;
   for (const d of digs) {
     const far = d.r * SCORCH + 1;
     const from = (v: number, at: number): number => Math.max(0, Math.floor(v - far - at));
@@ -79,7 +82,7 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
         if (black <= 0) continue;
         if (tall[k]) {
           tall[k] = 0;
-          top[k] = M.grass;
+          top[k] = root;
         }
         // the edge of a hole is ragged, block by block
         const r = d.r + (dice(x, y, 3) - 0.5) * 2.2;
@@ -131,7 +134,7 @@ export function buildSquare(
   // never mind the flowers
   for (let j = 0, o = 0; j < SQUARE; j++)
     for (let k = PAD + (j + PAD) * N, e = k + SQUARE; k < e; k++)
-      tops[o++] = patch.tall[k] ? M.grass : patch.top[k]!;
+      tops[o++] = patch.tall[k] ? patch.root : patch.top[k]!;
   takeOut(patch, x0, y0, digs);
   for (let j = 0; j < SQUARE; j++) {
     const k = PAD + (j + PAD) * N;
@@ -167,7 +170,7 @@ const dark = (a: number, b: number, c: number): number => (a & b ? 3 : a + b + c
 export function meshPatch(p: Patch, holes: boolean): Mesh {
   const quads = new Fours((n) => new Uint32Array(n));
   const faces = new Fours((n) => new Uint8Array(n));
-  const { height, tall, top, shade, whole, under, crust, deep } = p;
+  const { height, tall, top, shade, whole, under, crust, deep, stem } = p;
   const last = PAD + SQUARE;
   let low = DEEP;
   let high = 0;
@@ -238,13 +241,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
     const F = faces.all;
     const grown = height[c]!;
     F[o] =
-      l === h - 1
-        ? top[c]!
-        : l >= grown
-          ? M.grass
-          : l >= whole[c]! - crust[c]!
-            ? under[c]!
-            : deep[c]!;
+      l === h - 1 ? top[c]! : l >= grown ? stem : l >= whole[c]! - crust[c]! ? under[c]! : deep[c]!;
     // what stands in front of it, to both sides and under it
     const back = full[c + next - run]!;
     const on = full[c + next + run]!;

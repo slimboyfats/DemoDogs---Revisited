@@ -1,8 +1,8 @@
 import { translation, type Mat4 } from '../engine/math';
-import { M } from '../engine/materials';
 import { PASS, type Area, type Handle, type Renderer } from '../engine/renderer';
 import type { Pool } from '../work/pool';
-import type { Country } from './forest';
+import type { WorldName } from './worlds';
+import type { Lie } from './yard';
 import { LEVEL, Patch, SCORCH, SQUARE, takeOut, type Dig, type Ground } from './ground';
 
 /** One square of country: what is known of it, and its picture once that is built. */
@@ -51,6 +51,7 @@ export class Land {
   private sooner = 0;
 
   constructor(
+    private readonly world: WorldName,
     private readonly ground: Ground,
     private readonly r: Renderer,
     private readonly pool: Pool,
@@ -99,7 +100,7 @@ export class Land {
 
   /** The ground as it was made, before anything happens to it: for laying things out. A place at a
    * time, and nothing is kept of it. */
-  readonly untouched: Country = {
+  readonly untouched: Lie = {
     height: (x, y) => {
       this.ground(Math.floor(x), Math.floor(y), this.spot);
       return this.spot.height[0]! - LEVEL;
@@ -140,7 +141,7 @@ export class Land {
       for (let c = 0, at = i + (j + r) * SQUARE; c < n; c++, k++, at++) {
         s.heights[at] = p.height[k]!;
         // never mind the flowers
-        s.tops[at] = p.tall[k] ? M.grass : p.top[k]!;
+        s.tops[at] = p.tall[k] ? p.root : p.top[k]!;
       }
   }
 
@@ -175,13 +176,23 @@ export class Land {
     }
   }
 
+  /** Give every square back: nobody looks at it again. */
+  leave(): void {
+    this.left = true;
+    for (const s of this.squares.values()) if (s.h) this.r.release(s.h);
+    this.squares.clear();
+  }
+
+  private left = false;
+
   private build(s: Square, pressing: boolean): void {
     if (s.busy) return;
     s.busy = true;
     const digs = s.digs.slice();
     this.pool.do(
-      { kind: 'square', a: s.a, b: s.b, digs },
+      { kind: 'square', world: this.world, a: s.a, b: s.b, digs },
       (done) => {
+        if (this.left) return;
         s.busy = false;
         const old = s.h;
         s.h = this.r.upload(done.mesh, PASS.picture | PASS.back);
@@ -200,6 +211,7 @@ export class Land {
         s.tops.set(done.tops);
       },
       () => {
+        if (this.left) return Infinity;
         if (pressing || s.h) return 1;
         const far = Math.hypot(
           (s.a + 0.5) * SQUARE - this.middle.x,

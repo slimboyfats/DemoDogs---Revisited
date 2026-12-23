@@ -69,6 +69,10 @@ const STUCK = { far: 45, for: 2.8 } as const;
 const ABOUT = { side: 470, down: 240, up: 310 } as const;
 /** From how high a vehicle that was picked comes down on the grid. */
 const DROP = 52;
+/** How many blocks a brittle thing must have to go to pieces when it comes down, and how many to a
+ * piece of it, before those come down themselves and after. */
+const SLAB = 2600;
+const LUMPS = [30000, 5200] as const;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
@@ -129,6 +133,8 @@ export interface Noise {
     | 'rocket'
     | 'blast'
     | 'crash'
+    | 'crack'
+    | 'fall'
     | 'hit'
     | 'crate'
     | 'mend'
@@ -209,7 +215,7 @@ export class Game {
     make: Make = 'bruiser',
     /** Who is raced against. */
     private readonly others: readonly Make[] = GRID,
-    readonly world = new Scene(r, pool),
+    public world = new Scene(r, pool),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.pieces = new Pieces(r);
@@ -229,13 +235,17 @@ export class Game {
         const v = this.owners.get(from);
         // from where it is now, not from where it was when it was last drawn
         v?.settle();
-        const p = this.pieces.fromBit(bit, from.m, from.model.scale);
+        const { scale, kind } = from.model;
+        const p = this.pieces.fromBit(bit, from.m, scale, kind.brittle);
         const whole = from as Partial<Piece>;
-        // it goes on as what it was part of went, and over the way that was hit
-        p.vx = (v?.vx ?? whole.vx ?? 0) + from.blowX * 0.35;
-        p.vy = (v?.vy ?? whole.vy ?? 0) + from.blowY * 0.35;
+        // it goes on as what it was part of went, and over the way that was hit; half a tower goes
+        // where its own weight takes it
+        const light = kind.brittle ? Math.min(0.35, 700 / p.bulk) : 0.35;
+        p.vx = (v?.vx ?? whole.vx ?? 0) + from.blowX * light;
+        p.vy = (v?.vy ?? whole.vy ?? 0) + from.blowY * light;
         p.vz = v ? 40 : (whole.vz ?? 0);
-        const k = 1.1 / Math.max(14, p.reach);
+        if (p.bulk > SLAB) this.noise('crack', p.px, p.py, Math.min(1, p.bulk / 60000));
+        const k = (light * 3.14) / Math.max(14, p.reach);
         p.wx = -from.blowY * k * 0.5;
         p.wy = from.blowX * k * 0.5;
       },
@@ -304,6 +314,20 @@ export class Game {
     this.view.jump();
   }
 
+  /** Off to race in another world, everyone on its grid. */
+  visit(world: Scene): void {
+    const { name } = this.me;
+    for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
+    this.vehicles.length = 0;
+    this.sweep();
+    this.world.leave();
+    this.world = world;
+    this.crates.follow(world.course);
+    world.restore();
+    this.fresh = true;
+    this.lineUp(name);
+  }
+
   /** Off to the lights. */
   begin(laps: number): void {
     this.race = new Race(
@@ -318,6 +342,13 @@ export class Game {
 
   /** Nothing is left of what went on: every block is back, every hole filled. */
   private clear(): void {
+    this.sweep();
+    this.world.restore();
+    this.fresh = true;
+  }
+
+  /** Whatever flies or lies about is gone, and it is early in the day again. */
+  private sweep(): void {
     for (const p of this.pieces.all) p.gone = true;
     this.pieces.tidy();
     for (const l of [this.shots, this.jumpers, this.blasts, this.mines.all, this.noises])
@@ -325,10 +356,8 @@ export class Game {
     this.fx.clear();
     this.tracks.clear();
     this.mender.clear();
-    this.world.restore();
     this.time = 0;
     this.crates.reset();
-    this.fresh = true;
   }
 
   /** The same dice every time the game is played through. */
@@ -1089,12 +1118,19 @@ export class Game {
     if (s.gone) return;
     this.world.remove(s);
     s.gone = true;
-    this.blasts.push({ at: this.time + after, x: s.x, y: s.y, z: s.z, r: 16, by });
+    this.blasts.push({
+      at: this.time + after,
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      r: s.model.kind.bursts ?? 16,
+      by,
+    });
   }
 
   private burst(p: Piece): void {
     p.gone = true;
-    this.blast(p.x, p.y, p.z, 16);
+    this.blast(p.x, p.y, p.z, p.model.kind.bursts ?? 16);
   }
 
   /** Gone to blocks where it stands. */
@@ -1119,6 +1155,7 @@ export class Game {
           (v.vx ?? 0) * 0.7 + s.blowX,
           (v.vy ?? 0) * 0.7 + s.blowY,
           0.8,
+          s.model.scale,
         );
       }
     }
@@ -1132,12 +1169,104 @@ export class Game {
   /** Something struck the ground hard: a bit of it breaks off there. */
   private struck(p: Piece, x: number, y: number, z: number, speed: number): void {
     if (p.gone) return;
+    if (p.model.kind.brittle && p.bulk > SLAB) {
+      this.smash(p, x, y, z, speed);
+      return;
+    }
     const seen = this.fx.seen(x, y);
     if (seen) for (let i = 0; i < 4; i++) this.fx.dust(x, y, z, M.puffDark, 5.5, 0.45);
     this.fx.jolt(x, y, Math.min(3, speed * p.mass * 0.012));
     if (p.bulk < 260) return;
     const fly = seen ? this.crumbs(p, 5, p.vx * 0.5, p.vy * 0.5, 0.7) : undefined;
     if (p.bite(x, y, z + 0.5, 1.6 + speed / 75, fly)) this.mender.mend(p, 'most');
+  }
+
+  /** Half an arch or a tower came down: it goes to pieces with a great cloud, and those to smaller
+   * ones as they land, until nothing is left that bars the road. */
+  private smash(p: Piece, x: number, y: number, z: number, speed: number): void {
+    if (p.busy) return;
+    p.busy = true;
+    const { fx } = this;
+    const { bulk } = p;
+    const huge = bulk > LUMPS[0];
+    const much = Math.min(1, bulk / 90000) * Math.min(1, speed / 160);
+    fx.jolt(x, y, 2 + much * 9);
+    this.noise('fall', x, y, 0.25 + much * 0.75);
+    if (huge) this.world.scare(x, y, 150);
+    if (fx.seen(x, y)) {
+      // all along what lies there, not only where it struck first
+      const n = huge ? 7 : 1;
+      for (let i = 0; i < n; i++) {
+        const k = n > 1 ? i / (n - 1) : 0;
+        const at = this.within(p);
+        const [u, v] = at ?? [x, y];
+        fx.cloud(
+          x + (u - x) * k,
+          y + (v - y) * k,
+          z,
+          this.colour(p),
+          huge ? 30 : 12,
+          huge ? 16 : 7,
+        );
+      }
+    }
+    const { vol } = p;
+    this.pool.do(
+      {
+        kind: 'shatter',
+        cells: vol.cells.slice(),
+        size: [vol.sx, vol.sy, vol.sz],
+        n: Math.max(3, Math.min(15, Math.round(bulk / LUMPS[huge ? 0 : 1]))),
+        seed: Math.floor(this.time * 100),
+      },
+      ({ bits }) => {
+        if (p.gone) return;
+        p.gone = true;
+        const { scale } = p.model;
+        // the biggest go on as pieces, the rest in blocks
+        const order = [...bits].sort((a, b) => b.count - a.count);
+        for (const [i, b] of order.entries()) {
+          const q = this.pieces.fromBit(b, p.m, scale, true);
+          const [rx, ry, rz] = [q.px - p.px, q.py - p.py, q.pz - p.pz];
+          const out = 14 + this.roll() * 46;
+          const l = Math.hypot(rx, ry) || 1;
+          q.vx = (p.vx + p.wy * rz - p.wz * ry) * 0.7 + (rx / l) * out;
+          q.vy = (p.vy + p.wz * rx - p.wx * rz) * 0.7 + (ry / l) * out;
+          q.vz = Math.max(-140, p.vz + p.wx * ry - p.wy * rx) * 0.6 + this.roll() * 50;
+          q.wx = p.wx * 0.5 + (this.roll() - 0.5) * 5;
+          q.wy = p.wy * 0.5 + (this.roll() - 0.5) * 5;
+          q.wz = (this.roll() - 0.5) * 4;
+          if (!huge && i > 2) this.crumble(q);
+        }
+      },
+    );
+  }
+
+  /** Where one of its blocks is, whichever: for what is only there to be looked at. */
+  private within(s: Solid): readonly [number, number, number] | null {
+    const { vol, m } = s;
+    for (let i = 0; i < 24; i++) {
+      const at = Math.floor(this.chance() * vol.cells.length);
+      if (!vol.cells[at]) continue;
+      const a = (at % vol.sx) + 0.5;
+      const b = (Math.floor(at / vol.sx) % vol.sy) + 0.5;
+      const c = Math.floor(at / vol.sx / vol.sy) + 0.5;
+      return [
+        m[0]! * a + m[4]! * b + m[8]! * c + m[12]!,
+        m[1]! * a + m[5]! * b + m[9]! * c + m[13]!,
+        m[2]! * a + m[6]! * b + m[10]! * c + m[14]!,
+      ];
+    }
+    return null;
+  }
+
+  /** What dust off it is made of: one of its own blocks, whichever. */
+  private colour({ vol }: Solid): number {
+    for (let i = 0; i < 24; i++) {
+      const m = vol.cells[Math.floor(this.chance() * vol.cells.length)]!;
+      if (m) return m;
+    }
+    return M.puffDark;
   }
 
   /** A blast: a hole in the ground, blocks out of all that stands about, what is loose thrown off. */
@@ -1338,8 +1467,26 @@ export class Game {
     for (const p of this.pieces.all) {
       if (p.gone || p.age < 0.12) continue;
       const t = touch(v, p);
-      if (t) this.shove(v, p, t.x, t.y, t.z, t.nx, t.ny, t.v);
+      if (!t) continue;
+      if (p.model.kind.brittle && p.vz < -70 && p.bulk > SLAB) this.bury(v, p, t.x, t.y, t.z);
+      else this.shove(v, p, t.x, t.y, t.z, t.nx, t.ny, t.v);
     }
+  }
+
+  /** Under something that comes down: it goes to pieces on the vehicle, which has blocks fewer. */
+  private bury(v: Vehicle, p: Piece, x: number, y: number, z: number): void {
+    if (p.busy) return;
+    const much = Math.min(1, p.bulk / 60000) * Math.min(1, -p.vz / 200);
+    this.smash(p, x, y, z, -p.vz);
+    if (v.safe > 0) return;
+    v.strain += (0.1 + 0.3 * much) / Math.sqrt(v.spec.mass);
+    const keep = 1 - 0.5 * much;
+    v.vx *= keep;
+    v.vy *= keep;
+    v.toss(-60 * much, (this.roll() - 0.5) * 2 * much, (this.roll() - 0.5) * 2 * much);
+    this.scrape(v, x, y, z, 3 + 5 * much, 0, 0);
+    if (v === this.me) this.felt = Math.max(this.felt, 0.5 + much * 0.5);
+    if (v.done) this.wreck(v);
   }
 
   /** Through a bush: leaves fly, and it is thinner after. */
@@ -1378,6 +1525,12 @@ export class Game {
     p.wy += (this.roll() - 0.5) * 12 * k;
     p.wz += (this.roll() - 0.5) * 9 * k;
     if (speed < 90) return;
+    // rubble gives way to whoever drives into it
+    if (p.model.kind.brittle && p.bulk > 200) {
+      this.dent(v, null, x, y, z, speed * 0.6, p.mass);
+      this.crumble(p);
+      return;
+    }
     if (p.model.kind.bursts && speed > 170) p.fuse = Math.min(p.fuse, 0.16);
     this.dent(v, p, x, y, z, speed, p.mass);
   }
