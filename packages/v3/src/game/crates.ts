@@ -1,4 +1,5 @@
 import { within, type Area } from '../engine/area';
+import { sq } from '../engine/exact';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { ARMS, CARGO, PLENTY, type Cargo } from '../models/pickups';
@@ -31,7 +32,8 @@ function round({ length }: Course): readonly number[] {
 
 export interface Crate {
   what: Cargo;
-  /** What there will be one after another where it hangs. */
+  /** What was in it first, and what there will be one after another where it hangs. */
+  readonly first: Cargo;
   readonly among: readonly Cargo[];
   readonly s: number;
   readonly d: number;
@@ -40,7 +42,7 @@ export interface Crate {
   z: number;
   /** When it is there again; below the time of day it is there now. */
   back: number;
-  /** Whether it hangs there for the driver alone. */
+  /** Whether it hangs there only for those who drive. */
   readonly own?: boolean;
 }
 
@@ -77,7 +79,7 @@ export class Crates {
         const rare = i === (row * 3 + 1) % 4;
         const among = rare ? ARMS : PLENTY;
         const what = among[(rare ? row : i + row) % among.length]!;
-        this.all.push({ what, among, s, d, x: p.x, y: p.y, z: 14, back: 0 });
+        this.all.push({ what, first: what, among, s, d, x: p.x, y: p.y, z: 14, back: 0 });
       });
     });
     this.rows = this.all.length;
@@ -86,7 +88,9 @@ export class Crates {
   /** All of them back in their places. */
   reset(): void {
     this.all.length = this.rows;
-    for (const c of this.all) c.back = 0;
+    this.time = 0;
+    this.needed = false;
+    for (const c of this.all) [c.back, c.what] = [0, c.first];
   }
 
   there(c: Crate): boolean {
@@ -99,17 +103,23 @@ export class Crates {
       c.z = Math.max(0, height(c.x, c.y)) + 6 + HALF + Math.sin(time * 2.4 + c.d) * 1.6;
   }
 
-  /** Whether the driver is hurt: a repair that somebody takes is soon there again. */
+  /** Whether somebody who drives is hurt: a repair that is taken is soon there again. */
   private needed = false;
 
-  /** See to what the driver needs, who is `s` along the lap; `line` is where cars go best there. */
-  mind({ hurt, lame }: Vehicle, s: number, line: (s: number) => number): void {
-    this.needed = hurt;
+  /** See to what those need who drive, each `s` along the lap; `line` is where cars go best there. */
+  mind(
+    people: readonly { readonly v: Vehicle; readonly s: number }[],
+    line: (s: number) => number,
+  ): void {
+    this.needed = people.some(({ v }) => v.hurt);
+    const missed = (c: Crate): boolean =>
+      people.every(({ s }) => this.course.gap(c.s, s) > SENT.missed);
     for (let i = this.all.length - 1; i >= this.rows; i--)
-      if (this.end === null && this.course.gap(this.all[i]!.s, s) > SENT.missed)
-        this.all.splice(i, 1);
-    if (hurt) this.help(s);
-    if (lame) this.send(s, line);
+      if (this.end === null && missed(this.all[i]!)) this.all.splice(i, 1);
+    for (const { v, s } of people) {
+      if (v.hurt) this.help(s);
+      if (v.lame) this.send(s, line);
+    }
   }
 
   /** On three wheels it is a long way to the next row: a repair on the road just out of sight. */
@@ -126,6 +136,7 @@ export class Crates {
     const { x, y } = course.stand(at, d);
     all.push({
       what: 'repair',
+      first: 'repair',
       among: ['repair'],
       s: at,
       d,
@@ -198,7 +209,7 @@ export class Crates {
       if (Math.abs(c.x - ax) > 60 || Math.abs(c.y - ay) > 60 || !this.there(c)) continue;
       const t = ((c.x - ax) * dx + (c.y - ay) * dy + (c.z - az) * dz) / l;
       if (t < 0 || t > 1) continue;
-      const far = (ax + dx * t - c.x) ** 2 + (ay + dy * t - c.y) ** 2 + (az + dz * t - c.z) ** 2;
+      const far = sq(ax + dx * t - c.x) + sq(ay + dy * t - c.y) + sq(az + dz * t - c.z);
       if (far < 11 * 11) return { t, crate: c };
     }
     return null;

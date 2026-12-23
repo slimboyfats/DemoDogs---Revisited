@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Handle, type Renderer } from '../engine/renderer';
 import type { Pool } from '../work/pool';
@@ -158,7 +159,7 @@ export class Land {
           for (let u = 0; u < BITS; u++) {
             const dx = Math.max(x0 + u * BIT - d.x, 0, d.x - x0 - (u + 1) * BIT);
             const dy = Math.max(y0 + v * BIT - d.y, 0, d.y - y0 - (v + 1) * BIT);
-            if (dx * dx + dy * dy > (d.r + 2) ** 2) continue;
+            if (dx * dx + dy * dy > sq(d.r + 2)) continue;
             for (let j = v * BIT; j < (v + 1) * BIT; j++)
               s.heights.fill(UNKNOWN, u * BIT + j * SQUARE, (u + 1) * BIT + j * SQUARE);
           }

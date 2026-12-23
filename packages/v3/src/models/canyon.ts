@@ -1,4 +1,5 @@
 import { parts } from '../engine/breaking';
+import { cube, pow } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { cloud, dice, tube, within } from './kit';
@@ -111,10 +112,10 @@ export function arch(seed: number): Volume {
     const a = Math.abs(y - wide / 2);
     // the opening: a flat round, a little ragged
     const rag = (dice(Math.floor(y / 4), Math.floor(z / 3), seed) - 0.5) * 2;
-    const up = inside * Math.sqrt(Math.max(0, 1 - (a / (open / 2 + 0.5)) ** 2.6));
+    const up = inside * Math.sqrt(Math.max(0, 1 - pow(a / (open / 2 + 0.5), 2.6)));
     if (a < open / 2 && z < up + rag) return 0;
     // the outside falls off to both ends, and its sides lie back as they go up
-    const top = high - (a / (wide / 2)) ** 3 * 13 - dice(Math.floor(y / 5), seed, 3) * 2.4;
+    const top = high - cube(a / (wide / 2)) * 13 - dice(Math.floor(y / 5), seed, 3) * 2.4;
     if (z > top) return 0;
     const back = l.back * 0.8 + dice(Math.floor(y / 4), Math.floor(z / 4), seed + 1) * 1.5;
     if (Math.min(x, deep - x) < back) return 0;

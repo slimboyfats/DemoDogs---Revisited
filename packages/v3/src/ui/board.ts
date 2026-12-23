@@ -1,6 +1,6 @@
 import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
-import { LIVES, type Mission } from '../game/mission';
+import type { Mission } from '../game/mission';
 import { after, worldOf } from '../world/worlds';
 import { $, BONE, el, sign, TICK } from './dom';
 
@@ -98,8 +98,8 @@ export class Board {
       li.append(sign(is, has ? 'on' : ''), el('span', what), el('span', came));
       return li;
     };
-    const { orders, clock: took, downed, lives } = m;
-    const boom = `${downed} blown up by you.`;
+    const { orders, clock: took, hearts, lives } = m;
+    const boom = `${this.game.mark.wrecks} blown up by you.`;
     if (m.over === 'lost') {
       const lines = orders.tasks.map((t) => {
         const [gone, all] = m.done(t);
@@ -109,7 +109,7 @@ export class Board {
       return;
     }
     const [done, quick, whole] = m.bones;
-    const lost = LIVES - lives;
+    const lost = hearts - lives;
     this.show('GOOD DOGS!', boom, 'ONCE MORE', [
       line(BONE, done, `${worldOf(this.game.world.name).title} DONE`, ''),
       line(BONE, quick, `FASTER THAN ${about(orders.quick)}`, about(took)),

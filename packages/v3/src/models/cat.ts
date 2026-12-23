@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import { Volume } from '../engine/volume';
@@ -155,7 +156,7 @@ export function eyes(
     const a = Math.abs(y - mid) - out;
     if (Math.abs(a) > size + 1) return was;
     const up = pz - z - a * 0.42;
-    const half = size * 0.62 * Math.sqrt(Math.max(0, 1 - (a / size) ** 2));
+    const half = size * 0.62 * Math.sqrt(Math.max(0, 1 - sq(a / size)));
     if (Math.abs(up) < half) return Math.abs(a) < size * 0.17 ? M.black : M.catEye;
     // a brow over each, and a dark rim
     return Math.abs(up) < half + size * 0.3 ? M.catDark : was;

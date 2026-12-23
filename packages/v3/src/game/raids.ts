@@ -1,4 +1,5 @@
 import { grown, within, type Area } from '../engine/area';
+import { pow } from '../engine/exact';
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { PLANE_AT, PROPS } from '../models/arms';
@@ -14,8 +15,8 @@ const PLANE = { high: 150, fast: 600, behind: 380, after: 0.4, reach: 95, stays:
 /** What it drops: how many, how many seconds apart, for how long one falls, how big a blast it is,
  * and from how far behind its caller on: they come down well ahead of that one. */
 const DROPS = { n: 9, every: 0.17, falls: 0.9, r: 16, from: -130 } as const;
-/** How far along the road a bomb may be sent to somebody, and how far it misses them by: the
- * driver by more. */
+/** How far along the road a bomb may be sent to somebody, and how far it misses them by: somebody
+ * who drives by more. */
 const AIM = { far: 140, off: 20, driver: 36 } as const;
 
 interface Raid {
@@ -133,7 +134,7 @@ export class Raids {
     p.a += off * Math.min(1, dt * 6);
     p.bank += (Math.max(-0.75, Math.min(0.75, -off * 2.4)) - p.bank) * Math.min(1, dt * 5);
     const far = Math.hypot(to.x - p.x, to.y - p.y);
-    const v = PLANE.fast * (far / PLANE.reach) ** 0.5;
+    const v = PLANE.fast * pow(far / PLANE.reach, 0.5);
     p.x += Math.cos(p.a) * v * dt;
     p.y += Math.sin(p.a) * v * dt;
     p.z = PLANE.high + Math.sin(game.time * 2.1) * 3;
@@ -162,7 +163,7 @@ export class Raids {
       [best, least, along] = [v, gap, there];
     }
     const wild = (much: number): number => (game.roll() - 0.5) * 2 * much;
-    const off = best === game.me ? AIM.driver : AIM.off;
+    const off = best?.driven ? AIM.driver : AIM.off;
     const to = best
       ? course.stand(along + wild(off), best.spot.d + wild(off * 0.6))
       : course.stand(s, wild(44));

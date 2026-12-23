@@ -1,4 +1,5 @@
 import { ragged } from '../engine/breaking';
+import { cube, pow } from '../engine/exact';
 import { clear, M, shatters } from '../engine/materials';
 import { splash } from '../fx/cats';
 import { LEAFY } from '../fx/effects';
@@ -58,7 +59,7 @@ export class Ruins {
   /** What flies off as a bite is taken: one block of `every`, or each of them where they are big. */
   crumbs(s: Solid, every: number, vx: number, vy: number, hard = 1): Told {
     const { scale } = s.model;
-    const per = Math.max(1, Math.round(every / scale ** 3));
+    const per = Math.max(1, Math.round(every / cube(scale)));
     let n = 0;
     return (x, y, z, m) => {
       if (n++ % per === 0) this.game.fx.chip(x, y, z, m, vx, vy, hard, scale);
@@ -116,7 +117,7 @@ export class Ruins {
     if (p.busy) return;
     p.busy = true;
     const { game } = this;
-    const { fx, world, pieces, pool } = game;
+    const { fx, world, pieces, errands } = game;
     const { bulk } = p;
     const huge = bulk > LUMPS[0];
     const much = Math.min(1, bulk / 90000) * Math.min(1, speed / 160);
@@ -134,7 +135,7 @@ export class Ruins {
       }
     }
     const { vol } = p;
-    pool.do(
+    errands.do(
       {
         kind: 'shatter',
         cells: vol.cells.slice(),
@@ -247,7 +248,7 @@ export class Ruins {
     const fly = this.crumbs(s, 40, v.vx * 0.75, v.vy * 0.75, 0.9);
     let load = 0;
     let glass = 0;
-    const each = s.model.scale ** 3;
+    const each = cube(s.model.scale);
     s.carve(
       x,
       y,
@@ -260,7 +261,7 @@ export class Ruins {
         const across = (a * d - b * c) / (wide + HOLE.wide);
         const up = (pz - v.z) / top;
         const rough = ragged(Math.floor(px / 3), Math.floor(py / 3), Math.floor(pz / 3));
-        return across ** 4 + up ** 4 < 0.75 + rough * 0.6;
+        return pow(across, 4) + pow(up, 4) < 0.75 + rough * 0.6;
       },
       (px, py, pz, m) => {
         load += each * (clear(m) ? LIGHT : LEAFY.has(m) ? LEAF : 1);
@@ -331,7 +332,7 @@ export class Ruins {
         fx.shard(px, py, pz, vx + ((px - x) / l) * 80, vy + ((py - y) / l) * 80);
       }
     }
-    return n * s.model.scale ** 3;
+    return n * cube(s.model.scale);
   }
 
   /** A hydrant is off its foot: water comes up there for a while. */

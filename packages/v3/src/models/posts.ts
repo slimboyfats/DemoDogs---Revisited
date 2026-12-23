@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { cat, CAT_AT, HEAD, head, SCRATCH, snout, SOOT } from './cat';
@@ -209,7 +210,7 @@ function dish(): Volume {
       // its tail, then its head with a red eye to each side
       if (within(z, 9, 15)) return a < (15 - z) * 1.1 + 0.5 && a > (12 - z) * 0.9 ? M.line : was;
       if (!within(z, 38, 47)) return was;
-      if (a > 6 * Math.sqrt(1 - ((z - 40) / 7.2) ** 2 || 0)) return was;
+      if (a > 6 * Math.sqrt(1 - sq((z - 40) / 7.2) || 0)) return was;
       return within(z, 40, 43) && within(a, 2, 4) ? M.signalRed : M.line;
     },
     [20, cy - 9, 8, 26, cy + 9, 48],

@@ -1,3 +1,4 @@
+import './engine/exact';
 import { Renderer } from './engine/renderer';
 import { DT, Game } from './game/game';
 import { MAKES, type Make } from './game/garage';
@@ -380,7 +381,7 @@ async function play(): Promise<void> {
     hands.drop();
   });
   press('#on', () => undefined);
-  press('#tow', () => game.tow());
+  press('#tow', () => (hands.tow = true));
   press('#over', again);
   press('#quit', () => pick());
   press('#test', () => {

@@ -1,4 +1,5 @@
 import { about, grown } from '../engine/area';
+import { sq } from '../engine/exact';
 import { mul, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
@@ -254,7 +255,7 @@ export class Scene {
   near(x: number, y: number, r: number, f: (s: Solid) => void): void {
     this.things.each(about(x, y, r + FAR), (s) => {
       const far = r + s.reach;
-      if (!s.gone && (s.x - x) ** 2 + (s.y - y) ** 2 < far * far) f(s);
+      if (!s.gone && sq(s.x - x) + sq(s.y - y) < far * far) f(s);
     });
   }
 

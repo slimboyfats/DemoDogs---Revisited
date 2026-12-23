@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { ears, eyes, whiskers } from './cat';
@@ -42,7 +43,7 @@ function bottle(): Volume {
         : M.catPink;
   });
   ears(v, c, 5, 64, 9, 5);
-  const front = (z: number, a = 0): number => c + Math.sqrt(Math.max(0, wide(z) ** 2 - a * a));
+  const front = (z: number, a = 0): number => c + Math.sqrt(Math.max(0, sq(wide(z)) - a * a));
   eyes(v, front, 5.6, 25, 4.6);
   // a nose, and a mouth that goes up at both ends
   v.shape(

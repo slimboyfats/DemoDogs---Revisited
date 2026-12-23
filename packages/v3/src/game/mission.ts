@@ -3,7 +3,7 @@ import type { Orders, Task } from '../world/orders';
 import type { Solid } from '../world/solid';
 import { turn } from '../world/course';
 import { General } from './boots';
-import type { Big } from './boss';
+import { FEELS, type Big } from './boss';
 import { GARAGE, type Make } from './garage';
 import type { Giant, Small } from './cats';
 import type { Game, News } from './game';
@@ -14,24 +14,28 @@ import type { Sight } from './rival';
 import { Train } from './train';
 import type { Prey, Vehicle } from './vehicle';
 
-/** Who comes along: the first two of these that the driver is not in. */
-const MATES: readonly Make[] = ['mule', 'skitter', 'wasp'];
-export const LIVES = 3;
+/** How many dogs set out, and who comes along if they are not all driven by somebody: the first of
+ * these that nobody drives. */
+export const TROOP = 3;
+const MATES: readonly Make[] = ['mule', 'skitter', 'wasp', 'bruiser', 'tank'];
+/** How many vehicles there are to lose, by how many of them people drive. */
+const HEARTS = [3, 5, 6] as const;
 /** How much of the harm it could do a cat's round or rocket does, how much one of a mate's, what the
- * cats' own blasts do to them, and the driver's own to the driver. */
+ * cats' own blasts do to them, and that of somebody who drives to themselves. */
 const HARM = { cats: 0.36, mates: 0.5, own: 0.3, self: 0.35 } as const;
 /** And how much of it the houses and buildings do that come down on somebody's head: there are many. */
 export const FALLS = 0.4;
 /** From how near a dog a cat is awake, one that lurks in a house, and beyond where they sleep again. */
 const NEAR = { wakes: 690, lurks: 330, sleeps: 1080 } as const;
-/** How far a cat sees, and how far to the side and up and down it sees the driver: no further than
- * the picture shows. */
+/** How far a cat sees, and how far to the side and up and down it sees somebody who drives: no
+ * further than the picture shows. */
 const SEES = { far: 440, big: 1200, x: 400, y: 262 } as const;
 /** How far a dog's gun looks for something, and by how much rather it stays with what it has. */
 const LOOKS = { far: 440, keeps: 0.14, things: 0.3 } as const;
 /** From how far off one goes to something by the road. */
 const BY_ROAD = 520;
-/** How far from anybody awake a dog is put back, and how far behind the driver one of the others. */
+/** How far from anybody awake a dog is put back, and how far behind whoever drives one of the
+ * others. */
 const BACK = { room: 250, step: 60, behind: 330 } as const;
 /** How far a mate may fall behind before it is brought up again, out of the picture. */
 const LOST = 760;
@@ -101,17 +105,20 @@ export type Target = Prey & { readonly tag: string; readonly high: number };
 
 /**
  * What goes on in a world nobody races in: the cats at their posts, who wakes when somebody comes
- * near, one task after another, and how it ends. The dogs have three lives, all of them the
- * driver's: the others are always back.
+ * near, one task after another, and how it ends. The vehicles the dogs may lose are those that
+ * people drive, for all of them together: the others are always back.
  */
 export class Mission {
-  lives = LIVES;
+  /** How many vehicles they had to lose when they set out, and how many they still have. */
+  readonly hearts: number;
+  lives: number;
+  /** How much of what one of them does to the big one counts: less when there are more people, so
+   * that it lasts about as long. */
+  readonly share: number;
   over: 'won' | 'lost' | null = null;
   /** Seconds since they set out, and since it was over. */
   clock = 0;
   after = 0;
-  /** How many the driver has blown up. */
-  downed = 0;
   /** Which task it is at; between two of them, how many seconds until the next is asked for. */
   private at = 0;
   private pause = 0;
@@ -130,15 +137,20 @@ export class Mission {
   constructor(
     private readonly game: Game,
     readonly orders: Orders,
+    /** How many of the dogs people drive. */
+    people = 1,
   ) {
     const { world } = game;
+    this.lives = this.hearts = HEARTS[Math.min(people, HEARTS.length) - 1]!;
+    const all = (n: number): number => n + Math.max(0, TROOP - n) * FEELS.mates;
+    this.share = all(1) / all(people);
     this.sites = world.marked.map((s) => new Site(s, world.height(s.x, s.y)));
   }
 
   // ---- who is there
 
-  mates(make: Make): Make[] {
-    return MATES.filter((m) => m !== make).slice(0, 2);
+  mates(crew: readonly Make[]): Make[] {
+    return MATES.filter((m) => !crew.includes(m)).slice(0, Math.max(0, TROOP - crew.length));
   }
 
   mate(i: number): Mind {
@@ -236,7 +248,7 @@ export class Mission {
    * loss of a vehicle. */
   get bones(): readonly [boolean, boolean, boolean] {
     const won = this.over === 'won';
-    return [won, won && this.clock <= this.orders.quick, won && this.lives === LIVES];
+    return [won, won && this.clock <= this.orders.quick, won && this.lives === this.hearts];
   }
 
   /** How far it is along the road from one place to another, less than 0 for back: the shorter way
@@ -341,7 +353,7 @@ export class Mission {
     game.news.push({ text: task.done, big: true, tone: 'good' });
     game.noise('finish', game.me.x, game.me.y);
     this.pause = next.comes ? RUMBLES.for : PAUSE;
-    if (task.gives) game.give(game.me, task.gives);
+    if (task.gives) for (const v of game.people) game.give(v, task.gives);
     // nobody meets the big one with a wheel off
     if (next.comes) for (const v of game.vehicles) if (!v.cat && v.alive) game.give(v, 'repair');
   }
@@ -350,7 +362,7 @@ export class Mission {
     const { game } = this;
     this.over = 'won';
     // they come to rest where they are
-    game.autopilot = new Scout(game, 0);
+    game.rest(() => new Scout(game, 0));
     game.news.push({ text: task.done, big: true, tone: 'good' });
     game.noise('finish', game.me.x, game.me.y);
     for (const v of game.vehicles) {
@@ -363,7 +375,7 @@ export class Mission {
   /** The rest of them go up, one after another: those that are near enough to be seen. */
   private last(was: number): void {
     const { game, after } = this;
-    const { me, vehicles } = game;
+    const { people, vehicles } = game;
     const n = Math.floor((after - LAST.first) / LAST.every);
     if (after < LAST.first || n >= LAST.most || n === Math.floor((was - LAST.first) / LAST.every))
       return;
@@ -371,7 +383,7 @@ export class Mission {
     let least: number = LAST.far;
     for (const v of vehicles) {
       if (!v.cat || !v.alive) continue;
-      const far = Math.hypot(v.x - me.x, v.y - me.y);
+      const far = Math.min(...people.map((o) => Math.hypot(v.x - o.x, v.y - o.y)));
       if (far < least) [near, least] = [v, far];
     }
     if (near) game.wreck(near, null);
@@ -427,20 +439,21 @@ export class Mission {
   /** The others are never far: one that was left behind is brought up where nobody looks. */
   private gather(): void {
     const { game } = this;
-    const { me, vehicles } = game;
-    if (!me.alive) return;
-    for (const v of vehicles) {
+    for (const v of game.vehicles) {
       if (v.cat) break;
-      if (v !== me && v.alive && Math.hypot(v.x - me.x, v.y - me.y) > LOST) game.tow(v);
+      if (v.driven || !v.alive) continue;
+      const o = game.nearest(v.x, v.y);
+      if (o.alive && Math.hypot(v.x - o.x, v.y - o.y) > LOST) game.tow(v);
     }
   }
 
   /** While the hangar stands more of them come out of it. */
   private hatch(dt: number): void {
-    const { me } = this.game;
     const tag = this.task?.hatch;
     const shed = tag && this.sites.find((s) => s.tag === tag && s.alive);
-    if (!shed || Math.hypot(shed.x - me.x, shed.y - me.y) > SHED.near) return;
+    if (!shed) return;
+    const near = ({ x, y }: Vehicle): boolean => Math.hypot(shed.x - x, shed.y - y) <= SHED.near;
+    if (!this.game.people.some(near)) return;
     this.shed -= dt;
     if (this.shed > 0) return;
     this.shed = SHED.every;
@@ -454,26 +467,26 @@ export class Mission {
 
   // ---- who sees whom, and what that does to them
 
-  /** The dog nearest to a cat, no further off than so far: the driver, if there is not much in it. */
+  /** The dog nearest to a cat, no further off than so far: somebody who drives, if there is not much
+   * in it. */
   nearest(v: Vehicle, most: number): Vehicle | null {
     let best: Vehicle | null = null;
     let least = most;
     for (const o of this.game.vehicles) {
       if (o.cat) break;
       if (!o.alive || o.safe > 0.6) continue;
-      const far = Math.hypot(o.x - v.x, o.y - v.y) * (o === this.game.me ? 0.75 : 1);
+      const far = Math.hypot(o.x - v.x, o.y - v.y) * (o.driven ? 0.75 : 1);
       if (far < least) [best, least] = [o, far];
     }
     return best;
   }
 
-  /** Whom a cat could shoot at now, if anybody: near enough, in the picture if it is the driver, and
-   * not already shot at by too many others. */
+  /** Whom a cat could shoot at now, if anybody: near enough, in the picture if it is somebody who
+   * drives, and not already shot at by too many others. */
   sees(v: Vehicle, on: Sight): Vehicle | null {
     const o = this.nearest(v, SEES.far);
     if (!o) return null;
-    const mine = o === this.game.me;
-    if (mine && (Math.abs(o.x - v.x) > SEES.x || Math.abs(o.y - v.y) > SEES.y)) return null;
+    if (o.driven && (Math.abs(o.x - v.x) > SEES.x || Math.abs(o.y - v.y) > SEES.y)) return null;
     return on.fair(o) ? o : null;
   }
 
@@ -513,10 +526,10 @@ export class Mission {
     if (!by) return 1;
     if (!v.cat) {
       if (by.cat) return HARM.cats;
-      return v === this.game.me && this.game.now(by) === v ? HARM.self : 0;
+      return v.driven && this.game.now(by) === v ? HARM.self : 0;
     }
     if (by.cat) return v === by ? 1 : HARM.own;
-    return this.open(v, by) * (this.game.now(by) === this.game.me ? 1 : HARM.mates);
+    return this.open(v, by) * (by.driven ? 1 : HARM.mates);
   }
 
   /** How much more than another in its place one feels what it is hit by. */
@@ -546,33 +559,34 @@ export class Mission {
   felled(v: Vehicle, by: Vehicle | null): void {
     const { game } = this;
     if (!v.cat) {
-      if (v !== game.me || this.over) return;
+      if (!v.driven || this.over) return;
       this.lives--;
       if (this.lives > 0) return;
       this.over = 'lost';
       game.news.push({ text: 'THE CATS WIN THIS ONE', big: true, tone: 'bad' });
       return;
     }
-    const mine = by !== null && !by.cat && game.now(by) === game.me;
     this.big?.loses?.(v, by);
     if (v.name === 'cat-truck') this.spill(v, 20, 0.9);
     if (v.name !== 'cat-mouse') game.bark(v, 0.9);
-    if (mine) this.pays();
-    this.counts(v.tag, `${GARAGE[v.name].name} DOWN`, mine);
+    if (by?.driven) this.pays(game.now(by));
+    this.counts(v.tag, `${GARAGE[v.name].name} DOWN`, this.mine(by));
+  }
+
+  /** Whether it was the one who drives here. */
+  private mine(by: Vehicle | null): boolean {
+    return by !== null && !by.cat && this.game.now(by) === this.game.me;
   }
 
   /** What one gets for one of them: a rocket, and something in the tank. */
-  private pays(): void {
-    const { me } = this.game;
-    this.downed++;
-    me.rockets = Math.min(9, me.rockets + 1);
-    me.boost = Math.min(1, me.boost + 0.35);
+  private pays(v: Vehicle): void {
+    v.rockets = Math.min(9, v.rockets + 1);
+    v.boost = Math.min(1, v.boost + 0.35);
   }
 
   /** A building that was to go is gone. */
   razed(s: Solid, by: Vehicle | null): void {
-    const mine = by !== null && !by.cat && this.game.now(by) === this.game.me;
-    this.counts(s.tag, GONE[s.model.name] ?? '', mine);
+    this.counts(s.tag, GONE[s.model.name] ?? '', this.mine(by));
   }
 
   /** Say what went down, and how many of them if it was one of those that are to. */
@@ -593,13 +607,14 @@ export class Mission {
   // ---- back on the road
 
   /** Where along the road a dog is put back: about where it was, with nobody near who would shoot at
-   * it at once; the driver's mates where the driver does not look. */
+   * it at once; those nobody drives where the ones do not look who do. */
   back(i: number): number {
     const { game, orders } = this;
-    const { vehicles, race } = game;
+    const { vehicles } = game;
     const { course } = game.world;
-    const mine = vehicles[i] === game.me;
-    const { s } = race.entries[mine ? i : vehicles.indexOf(game.me)]!;
+    const v = vehicles[i]!;
+    const mine = v.driven;
+    const { s } = game.entry(mine ? v : game.nearest(v.x, v.y));
     const near = (at: number): boolean => {
       const p = course.stand(course.wrap(orders.start + at));
       return vehicles.some(

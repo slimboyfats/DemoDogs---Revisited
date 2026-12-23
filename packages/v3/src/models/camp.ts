@@ -1,3 +1,4 @@
+import { pow } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { ears, eyes } from './cat';
@@ -46,7 +47,7 @@ export function gate(): Volume {
   const [deep, wide, high] = [13, 78, 54];
   const v = new Volume(deep, wide, high);
   const mid = wide / 2;
-  const top = (a: number): number => 36 - Math.max(0, a - 26) ** 1.5 * 0.16;
+  const top = (a: number): number => 36 - pow(Math.max(0, a - 26), 1.5) * 0.16;
   v.shape((x, y, z) => {
     const a = Math.abs(y - mid);
     if (z > top(a) || a > 38.5) return 0;

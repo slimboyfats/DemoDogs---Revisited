@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { dice, tube, within } from './kit';
@@ -818,7 +819,7 @@ function glasshouse(): Volume {
   const v = new Volume(long, wide, 46);
   const c = wide / 2;
   /** How high the roof is above a place so far from the middle. */
-  const roof = (a: number): number => 13 + 23 * Math.sqrt(Math.max(0, 1 - (a / c) ** 2));
+  const roof = (a: number): number => 13 + 23 * Math.sqrt(Math.max(0, 1 - sq(a / c)));
   const beds = [M.petalRed, M.petalYellow, M.pink, M.petalWhite, M.purple, M.orange];
   v.shape((x, y, z) => {
     const a = Math.abs(y - c);
@@ -1037,7 +1038,7 @@ export function fountain(): Volume {
     // a good dog, in gold: it sits, its nose to the south
     const [a, b, h] = [Math.abs(x - c), y - c, z - 15];
     const ball = (y0: number, z0: number, rx: number, ry: number, rz: number, x0 = 0): boolean =>
-      ((a - x0) / rx) ** 2 + ((b - y0) / ry) ** 2 + ((h - z0) / rz) ** 2 < 1;
+      sq((a - x0) / rx) + sq((b - y0) / ry) + sq((h - z0) / rz) < 1;
     if (h > 9 && b < -3 && b > -4.2 && within(a, 1, 2.2) && within(h, 12, 13.2)) return M.black;
     if (within(b, -8.6, -7) && a < 1.6 && within(h, 10.6, 12)) return M.black;
     if (within(a, 3.2, 4.6) && within(b, -2.5, 1) && within(h, 8.6, 14)) return M.yellowDark;

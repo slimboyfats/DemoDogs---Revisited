@@ -1,3 +1,4 @@
+import { pow } from '../engine/exact';
 import { M } from '../engine/materials';
 import { buggy } from '../models/buggy';
 import { car } from '../models/car';
@@ -172,7 +173,7 @@ export function gauges({ spec }: Garaged): readonly { name: string; full: number
   return [
     { name: 'SPEED', full: span(top + push * 0.08, 262, 340) },
     { name: 'TURNING', full: span(turn, 1.7, 3.4) },
-    { name: 'ARMOUR', full: span(1 / frail.round, 12, 125) ** 0.6 },
+    { name: 'ARMOUR', full: pow(span(1 / frail.round, 12, 125), 0.6) },
     { name: 'GUNS', full: span(gun.hurt / gun.every + big.holds * 1.2, 9, 20) },
   ];
 }

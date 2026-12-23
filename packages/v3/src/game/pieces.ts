@@ -1,4 +1,5 @@
 import type { Bit, Weight } from '../engine/breaking';
+import { cube, sq } from '../engine/exact';
 import { chain, translation, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { Volume } from '../engine/volume';
@@ -53,8 +54,8 @@ export class Piece extends Solid {
     const { scale, kind } = model;
     this.mass =
       kind.mass ??
-      Math.max(0.015, Math.min(1.4, (weight.count * scale ** 3 * (kind.light || 1)) / 30000));
-    this.lazy = 0.4 * (this.reach * 0.62) ** 2;
+      Math.max(0.015, Math.min(1.4, (weight.count * cube(scale) * (kind.light || 1)) / 30000));
+    this.lazy = 0.4 * sq(this.reach * 0.62);
   }
 
   /** Push it at a place in the world: it moves off, and turns if it was not hit in its middle. */
@@ -136,10 +137,10 @@ export class Piece extends Solid {
       this.wy *= keep;
       this.wz *= keep;
       const stir =
-        this.vx ** 2 +
-        this.vy ** 2 +
-        this.vz ** 2 +
-        (this.wx ** 2 + this.wy ** 2 + this.wz ** 2) * this.reach ** 2 * 0.3;
+        sq(this.vx) +
+        sq(this.vy) +
+        sq(this.vz) +
+        (sq(this.wx) + sq(this.wy) + sq(this.wz)) * sq(this.reach) * 0.3;
       this.still = stir < 90 ? this.still + dt : 0;
       if (this.still > 0.35) this.sleep();
     }

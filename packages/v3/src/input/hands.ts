@@ -47,6 +47,8 @@ export class Hands {
   private readonly keys = new Set<string>();
   /** A vehicle keeps going the way it was pointed for as long as the thumb rests. */
   private last: number | null = null;
+  /** The driver is stuck and asked to be put back on the road: the next who reads this is told. */
+  tow = false;
 
   constructor(
     private readonly pad: HTMLElement,
@@ -167,6 +169,8 @@ export class Hands {
     c.brake = this.holds('brake');
     // boost alone is asking to go, too
     if (c.boost && !c.brake) c.gas = 1;
+    c.tow = this.tow;
+    this.tow = false;
     return c;
   }
 }

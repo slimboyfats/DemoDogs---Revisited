@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { curve, tube, wheel, within, type Part, type Vehicle } from './kit';
@@ -26,7 +27,7 @@ function body(): Volume {
   v.shape((x, y, z) => {
     if (!within(x, 8, 38.5) || z < 3 || z > top(x)) return 0;
     const a = Math.abs(y - mid);
-    const h = half(x) * Math.sqrt(Math.max(0, 1 - ((z - 7) / (top(x) - 5.5)) ** 2));
+    const h = half(x) * Math.sqrt(Math.max(0, 1 - sq((z - 7) / (top(x) - 5.5))));
     if (a > h) return 0;
     if (x > 37) return M.signalRed;
     // a band of warning round its middle: there is powder in there

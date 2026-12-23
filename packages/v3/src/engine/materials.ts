@@ -1,3 +1,5 @@
+import { pow } from './exact';
+
 /**
  * What blocks are made of: a colour as it is painted (sRGB hex), how rough and how metallic it is,
  * whether it gives light off, and how much its blocks differ from one another (`grain`), so that a
@@ -193,7 +195,7 @@ export function linear(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
   const f = (c: number): number => {
     const s = c / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4);
   };
   return [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)];
 }

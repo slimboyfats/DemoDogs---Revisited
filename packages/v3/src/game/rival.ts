@@ -12,6 +12,7 @@ export interface Sight {
   readonly others: readonly Vehicle[];
   readonly crates: Crates;
   readonly mines: Mines;
+  /** Whoever drives that it keeps near. */
   readonly driver: Vehicle;
   /** Seconds since the race began. */
   readonly time: number;
@@ -128,7 +129,7 @@ export class Rival {
 
   /** The lane with the least against it. */
   private choose(v: Vehicle, here: Place, on: Sight): number {
-    const { course, others, crates, mines, height, racing, driver } = on;
+    const { course, others, crates, mines, height, racing } = on;
     const { sharp, rough } = this.nature;
     const cost = LANES.map((l) => {
       const off = Math.abs(l - racing(here.s + 150 + v.ahead * 0.3));
@@ -144,8 +145,8 @@ export class Rival {
     for (const o of others) {
       if (o === v || !o.alive || Math.abs(o.x - v.x) > look || Math.abs(o.y - v.y) > look) continue;
       if (!o.near) continue;
-      // in nobody's way that it can roll over; it keeps its wheels off the driver if it can
-      if (o !== driver && o.spec.hull.high < v.spec.climbs && o.spec.mass < v.spec.mass) continue;
+      // in nobody's way that it can roll over; it keeps its wheels off those who drive if it can
+      if (!o.driven && o.spec.hull.high < v.spec.climbs && o.spec.mass < v.spec.mass) continue;
       const there = o.spot;
       const gap = course.gap(here.s, there.s);
       const room = v.spec.hull.wide + o.spec.hull.wide + 14 - rough * 8;

@@ -1,3 +1,4 @@
+import { pow } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { BISCUIT, dog } from './dog';
@@ -42,7 +43,7 @@ export function flameTanks(): Volume {
       (x, y, z, was) => {
         const r = Math.hypot(y - y0, z - 5);
         // round at both ends
-        const out = 4.4 - Math.max(0, 2 - x, x - 16) ** 1.5 * 0.7;
+        const out = 4.4 - pow(Math.max(0, 2 - x, x - 16), 1.5) * 0.7;
         if (r > out) return was;
         if (within(x, 6, 9) || within(x, 12, 13)) return M.black;
         return x > 17 || x < 1 ? M.brass : M.petalYellow;
@@ -156,8 +157,8 @@ export function plane(): Volume {
     (x, y, z) => {
       const a = Math.abs(y - c);
       const k = a / c;
-      const lead = 69 - k * 9 - Math.max(0, a - 60) ** 1.4 * 0.7;
-      const trail = 37 + k * 5 + Math.max(0, a - 61) ** 1.4 * 0.6;
+      const lead = 69 - k * 9 - pow(Math.max(0, a - 60), 1.4) * 0.7;
+      const trail = 37 + k * 5 + pow(Math.max(0, a - 61), 1.4) * 0.6;
       if (!within(x, trail, lead)) return 0;
       const up = 12 + a * 0.045;
       const deep = (4.6 - k * 2.6) * (x > lead - 3 ? 0.6 : 1);

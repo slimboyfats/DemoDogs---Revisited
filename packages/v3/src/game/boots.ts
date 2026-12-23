@@ -1,3 +1,4 @@
+import { pow, sq } from '../engine/exact';
 import { quake } from '../fx/cats';
 import { M } from '../engine/materials';
 import { turn } from '../world/course';
@@ -54,18 +55,18 @@ export class General extends Big {
     this.drops();
   }
 
-  /** Down out of the sky, on to the road ahead of the driver. */
+  /** Down out of the sky, on to the road ahead of whoever drives and is nearest. */
   private drops(): void {
-    const { game, v } = this;
-    const { me, world } = game;
+    const { game, v, driver: o } = this;
+    const { world } = game;
     const { fast, high, ahead } = COMES;
-    const takes = (Math.sqrt(fast ** 2 + 2 * FALL * high) - fast) / FALL;
-    const go = Math.max(0, me.ahead) * takes + ahead;
-    const { x, y } = me.near
-      ? world.course.stand(me.spot.s + go)
-      : { x: me.x + Math.cos(me.a) * go, y: me.y + Math.sin(me.a) * go };
+    const takes = (Math.sqrt(sq(fast) + 2 * FALL * high) - fast) / FALL;
+    const go = Math.max(0, o.ahead) * takes + ahead;
+    const { x, y } = o.near
+      ? world.course.stand(o.spot.s + go)
+      : { x: o.x + Math.cos(o.a) * go, y: o.y + Math.sin(o.a) * go };
     Object.assign(v, { x, y, z: world.height(x, y) + high, vx: 0, vy: 0, vz: -fast });
-    v.a = Math.atan2(me.y - y, me.x - x);
+    v.a = Math.atan2(o.y - y, o.x - x);
     v.safe = takes + 0.4;
     game.lobs.marks(x, y, takes, LEAPS.r * 1.5);
     game.noise('whistle', x, y);
@@ -97,10 +98,10 @@ export class General extends Big {
     }
   }
 
-  /** Whether the driver has gone off and left him. */
+  /** Whether all who drive have gone off and left him. */
   private get alone(): boolean {
-    const { me } = this.game;
-    return me.alive && Math.hypot(me.x - this.v.x, me.y - this.v.y) > COMES.far;
+    const { alive, x, y } = this.driver;
+    return alive && Math.hypot(x - this.v.x, y - this.v.y) > COMES.far;
   }
 
   /** Nobody gets rid of him like that: up he goes, out of the picture, and there he is again. */
@@ -177,7 +178,7 @@ export class General extends Big {
     const { game, v } = this;
     do {
       const high = v.z - game.world.height(v.x, v.y);
-      const soon = (Math.sqrt(Math.max(0, v.vz ** 2 + 2 * FALL * high)) + v.vz) / FALL;
+      const soon = (Math.sqrt(Math.max(0, sq(v.vz) + 2 * FALL * high)) + v.vz) / FALL;
       this.knees = soon > 0.3 ? 0.7 : 0.1;
       yield idle();
     } while (v.flying);
@@ -254,8 +255,8 @@ export class General extends Big {
     if (o) {
       const { mass } = o.spec;
       const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
-      o.knock(o.x - s * 6, o.y + c * 6, c * out * mass ** 0.6, s * out * mass ** 0.6);
-      o.toss(up / mass ** 0.5, 2.4, 1.2);
+      o.knock(o.x - s * 6, o.y + c * 6, c * out * pow(mass, 0.6), s * out * pow(mass, 0.6));
+      o.toss(up / pow(mass, 0.5), 2.4, 1.2);
       game.scrape(o, o.x - c * 14, o.y - s * 14, o.z + 14, 6, c * 90, s * 90, v);
       game.fx.jolt(o.x, o.y, 8);
       game.noise('crash', o.x, o.y);

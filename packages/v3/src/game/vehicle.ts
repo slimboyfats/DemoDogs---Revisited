@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { apply, hung, identity, type Mat4, type Vec3 } from '../engine/math';
 import type { Arm } from '../models/pickups';
 import type { Pose } from '../models/place';
@@ -19,6 +20,8 @@ export interface Controls {
   fire: boolean;
   big: boolean;
   mine: boolean;
+  /** Stuck, and asks to be put back on the road. */
+  tow: boolean;
 }
 
 export const idle = (): Controls => ({
@@ -30,6 +33,7 @@ export const idle = (): Controls => ({
   fire: false,
   big: false,
   mine: false,
+  tow: false,
 });
 
 /** What pulls things down: more than on earth, or blocks this small would seem to float. */
@@ -149,6 +153,8 @@ export class Vehicle {
   /** Seconds since it was put on the road, and seconds nothing hurts it yet. */
   age = 0;
   safe = 0;
+  /** Whether a person drives it, here or on another phone. */
+  driven = false;
   /** One of the cats: whether it waits for somebody to come near, whether its time has not come
    * yet, and what it is to the mission. */
   readonly cat: boolean;
@@ -325,7 +331,7 @@ export class Vehicle {
       else if (c.brake) u = this.brake(dt, c, u);
       else if (c.gas > 0) {
         const force = spec.push * (this.boosting ? 2.1 : 1) * c.gas;
-        if (u < top) u += force * (1 - Math.max(0, u / top) ** 2 * 0.86) * dt;
+        if (u < top) u += force * (1 - sq(Math.max(0, u / top)) * 0.86) * dt;
         if (u > top) u -= (u - top) * 1.5 * dt;
       } else u *= Math.exp(-0.75 * dt);
       if (!road) u *= Math.exp((spec.rough - 1) * 0.66 * dt);
@@ -461,7 +467,7 @@ export class Vehicle {
         this.vz *= 0.45;
         this.pitching += (Math.abs(this.pitch) > 0.05 ? -Math.sign(this.pitch) : 1) * thump * 0.012;
       }
-      const k = spec.spring ** 2;
+      const k = sq(spec.spring);
       this.vz += (k * (mean - this.z) - 2 * spec.damp * spec.spring * this.vz) * dt;
       // down into a hole it runs, out of it it labours
       const slope = clamp(climb, -0.7, 0.7) * FALL * 0.85;
@@ -526,7 +532,7 @@ export class Vehicle {
     if (kind === 'post') return;
     this.vx += ix / mass;
     this.vy += iy / mass;
-    const lazy = (hull.long ** 2 + hull.wide ** 2) * 0.45 * mass;
+    const lazy = (sq(hull.long) + sq(hull.wide)) * 0.45 * mass;
     const twist = ((x - this.x) * iy - (y - this.y) * ix) / lazy;
     this.spin = clamp(this.spin + twist, -5, 5);
   }

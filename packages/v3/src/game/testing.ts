@@ -1,13 +1,14 @@
 import { Marks } from '../engine/marks';
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
+import { work, type Job } from '../work/jobs';
 import { Pool } from '../work/pool';
 import { Scene } from '../world/scene';
 import type { WorldName } from '../world/worlds';
 import { DT, Game } from './game';
 import type { Make } from './garage';
 import type { Mission } from './mission';
-import { idle, type Vehicle } from './vehicle';
+import { idle, type Controls, type Vehicle } from './vehicle';
 
 /** A renderer that draws nothing but keeps count, so that the game can run without a picture. */
 export class Blank {
@@ -57,16 +58,57 @@ export class Blank {
   }
 }
 
-/** A game with no picture, everything that is built built on the spot. */
+/** A game with no picture, everything that is built built on the spot unless there are builders. */
 export function blankGame(
   make: Make = 'bruiser',
   others?: readonly Make[],
   world: WorldName = 'forest',
+  pool = new Pool(),
 ): { game: Game; r: Blank } {
   const r = new Blank();
   const to = r as unknown as Renderer;
-  const pool = new Pool();
   return { game: new Game(to, pool, make, others, new Scene(to, pool, world)), r };
+}
+
+/** A builder that takes its time, as one on a phone with too much to do: of all that it was given
+ * it does one thing each time it is told to work. */
+export class Slow {
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  private readonly jobs: { id: number; job: Job }[] = [];
+
+  postMessage(m: { id: number; job: Job }): void {
+    this.jobs.push(structuredClone(m));
+  }
+
+  works(): void {
+    const next = this.jobs.shift();
+    if (!next) return;
+    this.onmessage?.({ data: { id: next.id, done: structuredClone(work(next.job)) } });
+  }
+}
+
+// ---- several who drive
+
+/** The one of a party that has this number in it, whoever drives it now. */
+export const member = (game: Game, k: number): Vehicle =>
+  game.vehicles[game.race.entries.length - game.crew + k]!;
+
+/** What a thumb might do for one of a party: along the road in a lane of its own, all the buttons
+ * now and then. */
+export function thumb(game: Game, k: number, step: number): Controls {
+  const v = member(game, k);
+  const to = game.world.course.stand(v.spot.s + 80 + v.ahead * 0.4, (k - 1) * 30);
+  const n = step + k * 77;
+  return {
+    ...idle(),
+    want: Math.atan2(to.y - v.y, to.x - v.x),
+    gas: 1,
+    fire: n % 240 < 150,
+    big: n % 400 < 10,
+    mine: n % 900 === 5,
+    boost: n % 500 < 100,
+    brake: n % 700 < 60,
+  };
 }
 
 /** The driver down on the road in the middle of the straight, the lights just green; others stand

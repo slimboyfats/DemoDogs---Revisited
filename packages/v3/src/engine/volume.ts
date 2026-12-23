@@ -1,3 +1,4 @@
+import { sq } from './exact';
 import { clear } from './materials';
 
 /**
@@ -100,7 +101,7 @@ export class Volume {
     const from = (v: number): number => Math.max(0, Math.floor(v - 0.5));
     for (let v = from(c2 - r); v + 0.5 < c2 + r && v < size[V]; v++)
       for (let u = from(c1 - r); u + 0.5 < c1 + r && u < size[U]; u++) {
-        if ((u + 0.5 - c1) ** 2 + (v + 0.5 - c2) ** 2 >= r * r) continue;
+        if (sq(u + 0.5 - c1) + sq(v + 0.5 - c2) >= r * r) continue;
         for (let k = from(a); k + 0.5 < b && k < size[A]; k++)
           if (k + 0.5 > a) this.cells[k * step[A] + u * step[U] + v * step[V]] = m;
       }

@@ -197,14 +197,16 @@ export class Train extends Big {
     return this.wagons.at(-1) ?? this.v;
   }
 
-  /** From behind the driver, as long as he is. */
+  /** From behind whoever is the last of those who drive, as long as he is. */
   override comes(): void {
     const { game, v } = this;
     const { course } = game.world;
-    const from = game.mark.s - PASSES.behind;
+    const at = (o: Vehicle): number => game.entry(o).s;
+    const last = game.people.reduce((a, b) => (course.gap(at(a), at(b)) < 0 ? b : a));
+    const from = at(last) - PASSES.behind;
     const fast = PASSES.least;
-    // on the side of the road where they are not
-    this.lane = this.free();
+    // on the side of the road where that one is not
+    this.lane = this.free(last);
     let back = 0;
     for (const w of [v, ...this.wagons]) {
       back += w === v ? 0 : w.hook!.back + w.hook!.front;
@@ -215,11 +217,10 @@ export class Train extends Big {
     }
   }
 
-  /** The side of the road the driver is not on. */
-  private free(): number {
-    const { me } = this.game;
-    if (!me.near || Math.abs(me.spot.d) > HALF + 30) return 0;
-    return me.spot.d > 0 ? -LEANS.far : LEANS.far;
+  /** The side of the road that somebody is not on. */
+  private free({ near, spot }: Vehicle): number {
+    if (!near || Math.abs(spot.d) > HALF + 30) return 0;
+    return spot.d > 0 ? -LEANS.far : LEANS.far;
   }
 
   override feels(v: Vehicle, by: Vehicle): number {
@@ -286,15 +287,20 @@ export class Train extends Big {
     }
   }
 
-  /** Past the driver, until all of him is ahead. */
+  /** Past all who drive, until the whole of him is ahead. */
   private *passes(): Act {
     const { game, v } = this;
     const { course } = game.world;
     game.noise('roar', game.me.x, game.me.y);
     for (let t: number = PASSES.most; t > 0; t -= this.on.dt) {
-      const { me } = game;
-      if (course.gap(me.near ? me.spot.s : game.mark.s, this.last.spot.s) > PASSES.ahead) return;
-      const along = me.near ? me.vx * Math.cos(v.a) + me.vy * Math.sin(v.a) : 0;
+      let past = true;
+      let along = 0;
+      for (const o of game.people) {
+        const s = o.near ? o.spot.s : game.entry(o).s;
+        if (course.gap(s, this.last.spot.s) <= PASSES.ahead) past = false;
+        if (o.near) along = Math.max(along, o.vx * Math.cos(v.a) + o.vy * Math.sin(v.a));
+      }
+      if (past) return;
       yield this.goes(Math.max(PASSES.least, along + PASSES.faster));
     }
   }
@@ -312,27 +318,28 @@ export class Train extends Big {
     return c;
   }
 
-  /** With the driver behind him, beside him or before him. */
+  /** With whoever is after him behind him, beside him or before him. */
   private pulls(): Controls {
     const { game, v, on } = this;
-    const { me, time } = game;
+    const { time } = game;
     const { course } = game.world;
-    const { top } = me.spec;
+    const it = game.nearest(this.last.x, this.last.y);
+    const { top } = it.spec;
     let much: number = FLEES.at(-1)![1];
     let beside = false;
-    if (me.alive && me.near) {
-      const far = course.gap(me.spot.s, this.last.spot.s);
-      const past = course.gap(v.spot.s, me.spot.s);
-      const off = Math.abs(me.spot.d) > HALF * 2.4;
+    if (it.alive && it.near) {
+      const far = course.gap(it.spot.s, this.last.spot.s);
+      const past = course.gap(v.spot.s, it.spot.s);
+      const off = Math.abs(it.spot.d) > HALF * 2.4;
       beside = !off && far < 40 && past < 60;
       much = past > 60 && !off ? CHASES.fast : by(far) * (off && far > 100 ? CHASES.off : 1);
     }
     this.leans -= on.dt;
     if (this.leans < 0 && beside) {
       this.leans = LEANS.warns + LEANS.for + LEANS.rests * (0.7 + game.roll() * 0.6);
-      this.side = Math.sign(me.spot.d - v.spot.d) || 1;
-      game.noise('alarm', me.x, me.y, 0.8);
-      game.mission?.warns('leans', { text: 'HE LEANS ON YOU!', tone: 'bad' });
+      this.side = Math.sign(it.spot.d - v.spot.d) || 1;
+      game.noise('alarm', it.x, it.y, 0.8);
+      if (it === game.me) game.mission?.warns('leans', { text: 'HE LEANS ON YOU!', tone: 'bad' });
     }
     const left = this.leans - LEANS.rests * 1.3;
     const want =

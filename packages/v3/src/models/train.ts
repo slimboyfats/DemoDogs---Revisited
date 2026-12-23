@@ -1,3 +1,4 @@
+import { cube, pow } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { cat, CAT_AT, ears, eyes, GINGER, HEAD, head, SCRATCH, tabby, whiskers } from './cat';
@@ -33,7 +34,7 @@ function trunk(v: Volume, from: number, to: number, seed: number, high = 40): vo
       const h = high - Math.max(0, 8 - end) * 0.9;
       if (z < 8 || z > h) return was;
       const up = Math.max(0, (z - 20) / (h - 19));
-      if ((a / w) ** 3.4 + up ** 3 > 1) return was;
+      if (pow(a / w, 3.4) + cube(up) > 1) return was;
       return z < 10 ? M.steelDark : M.cat;
     },
     [from, 0, 8, to, W, high],
@@ -76,7 +77,7 @@ function joint(v: Volume, from: number, to: number): void {
     (x, y, z, was) => {
       if (was) return was;
       const a = Math.abs(y - mid);
-      if ((a / 13) ** 3 + Math.abs((z - 22) / 11) ** 3 > (Math.floor(x) % 3 ? 1 : 0.72)) return 0;
+      if (cube(a / 13) + cube(Math.abs((z - 22) / 11)) > (Math.floor(x) % 3 ? 1 : 0.72)) return 0;
       return Math.floor(x) % 3 ? M.gun : M.seam;
     },
     [from, 0, 8, to, W, 36],
@@ -265,7 +266,7 @@ export function rearWagon(): Vehicle {
   v.shape(
     (x, y, z, was) => {
       const a = Math.abs(y - mid);
-      const top = back(x) - (a / 20) ** 3 * 12;
+      const top = back(x) - cube(a / 20) * 12;
       return z >= 14 && z < top && a < 21.5 && within(x, 4, 52) ? was || M.cat : was;
     },
     [4, 0, 14, 52, W, 50],
@@ -321,7 +322,7 @@ function hood(): Volume {
   v.shape(
     (x, y, z, was) => {
       const a = Math.abs(y - mid);
-      const top = 50 - Math.abs(x - 44) * 0.42 - (a / 17) ** 3 * 9;
+      const top = 50 - Math.abs(x - 44) * 0.42 - cube(a / 17) * 9;
       return within(x, 26, 64) && a < 18 && within(z, 30, top) ? was || M.cat : was;
     },
     [26, 0, 30, 64, W, 52],
@@ -368,7 +369,7 @@ function face(): Volume {
   v.shape((x, y, z) => {
     if (z < 5 || z > 51 || x < 4 + Math.max(0, z - 34) * 0.4) return 0;
     const a = Math.abs(y - c);
-    const h = half(z) - Math.max(0, x - 26) ** 1.4 * 0.16 - Math.max(0, 10 - x) * 0.7;
+    const h = half(z) - pow(Math.max(0, x - 26), 1.4) * 0.16 - Math.max(0, 10 - x) * 0.7;
     return a > h || x > front(z) ? 0 : M.cat;
   });
   tabby(v, 6, 13, 0.6);
@@ -387,7 +388,7 @@ function face(): Volume {
   v.shape(
     (x, y, z, was) => {
       const a = Math.abs(y - c);
-      const bow = 56 - (a / 27) ** 2.4 * 13;
+      const bow = 56 - pow(a / 27, 2.4) * 13;
       if (a > 27 || z < 2 || z > 18 || x > bow || x < bow - 10) return was;
       const lip = Math.max(0, z - 15) + Math.max(0, 4 - z);
       if (lip > 0) return x < bow - lip ? M.catLight : was;

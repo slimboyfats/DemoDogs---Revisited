@@ -56,6 +56,7 @@ export class Fires {
 
   clear(): void {
     this.all.clear();
+    this.n = 0;
   }
 
   private share({ model }: Solid): number {

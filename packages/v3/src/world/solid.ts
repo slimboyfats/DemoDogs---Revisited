@@ -4,15 +4,17 @@ import {
   march,
   weigh,
   type Bit,
+  type Broken,
   type Hit,
   type Root,
   type Weight,
 } from '../engine/breaking';
+import { cube, sq } from '../engine/exact';
 import { apply, within, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { COARSE, type Shaped } from '../engine/shaped';
 import type { Volume } from '../engine/volume';
-import type { Pool } from '../work/pool';
+import type { Errands } from '../work/errands';
 import type { Kind } from './kinds';
 
 /** What many things that look the same share, for as long as they are whole. */
@@ -125,7 +127,7 @@ export class Solid {
 
   /** How much of it is left, in blocks of the usual size. */
   get bulk(): number {
-    return this.left * this.model.scale ** 3;
+    return this.left * cube(this.model.scale);
   }
 
   /** Called when `m` changed: where its middle is now. */
@@ -173,8 +175,7 @@ export class Solid {
       0,
       Math.min(1, ((this.x - ax) * dx + (this.y - ay) * dy + (this.z - az) * dz) / l),
     );
-    const far =
-      (ax + dx * t - this.x) ** 2 + (ay + dy * t - this.y) ** 2 + (az + dz * t - this.z) ** 2;
+    const far = sq(ax + dx * t - this.x) + sq(ay + dy * t - this.y) + sq(az + dz * t - this.z);
     if (far > this.reach * this.reach) return null;
     this.local(ax, ay, az, p);
     this.local(bx, by, bz, q);
@@ -239,7 +240,7 @@ export class Solid {
           const stuff = before.cells[at]!;
           if (!stuff) continue;
           const [u, v, w] = [i + 0.5, j + 0.5, k + 0.5];
-          if ((u - a) ** 2 + (v - b) ** 2 + (w - c) ** 2 > r * r) continue;
+          if (sq(u - a) + sq(v - b) + sq(w - c) > r * r) continue;
           const now = into(
             m[0]! * u + m[4]! * v + m[8]! * w + m[12]!,
             m[1]! * u + m[5]! * v + m[9]! * w + m[13]!,
@@ -328,7 +329,7 @@ export class Mender {
 
   constructor(
     private readonly r: Renderer,
-    private readonly pool: Pool,
+    private readonly errands: Errands,
     private readonly seen: (s: Solid) => boolean,
     private readonly fell: Fell,
     private readonly crumb: (x: number, y: number, z: number, m: number) => void,
@@ -352,6 +353,7 @@ export class Mender {
   clear(): void {
     this.waiting.clear();
     this.propped.clear();
+    this.now = 0;
   }
 
   private pause(s: Solid): number {
@@ -374,7 +376,21 @@ export class Mender {
     const size = [vol.sx, vol.sy, vol.sz] as const;
     const crumb = s.model.scale > 1 ? TWIG : CRUMB;
     const propped = this.now < s.prop;
-    this.pool.do(
+    /** Whether what came back is of a thing that is gone meanwhile, or whole again. */
+    const late = (): boolean => s.gone || s.vol !== vol;
+    let shown = false;
+    const shows = (done: Broken): void => {
+      shown = true;
+      const old = [s.h, s.rough];
+      const { model } = s;
+      // it keeps its own blocks' middle, or it would jump on the screen
+      s.h = done.mesh
+        ? this.r.upload(done.mesh, model.h.passes)
+        : this.r.upload(NOTHING, model.h.passes);
+      if (s.rough) s.rough = this.r.upload(done.rough ?? NOTHING, PASS.above);
+      for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
+    };
+    this.errands.do(
       {
         kind: 'settle',
         cells: vol.cells.slice(),
@@ -386,8 +402,7 @@ export class Mender {
         propped,
       },
       (done) => {
-        // it is gone meanwhile, or whole again
-        if (s.gone || s.vol !== vol) return;
+        if (late()) return;
         s.busy = false;
         // take out here what came away there
         let off = 0;
@@ -408,20 +423,17 @@ export class Mender {
           if (m) this.crumb(...apply(s.m, [at[0]! + 0.5, at[1]! + 0.5, at[2]! + 0.5]), m);
         }
         s.left -= off;
-        const old = [s.h, s.rough];
-        const { model } = s;
-        // it keeps its own blocks' middle, or it would jump on the screen
-        s.h = done.mesh
-          ? this.r.upload(done.mesh, model.h.passes)
-          : this.r.upload(NOTHING, model.h.passes);
-        if (s.rough) s.rough = this.r.upload(done.rough ?? NOTHING, PASS.above);
-        for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
+        if (!shown) shows(done);
         for (const b of done.bits) this.fell(b, s);
         s.weight = done.weight;
         if (propped) this.propped.add(s);
         s.weak = propped && done.weak ? s.weak || this.now : 0;
         if (!done.weight.count) s.gone = true;
         else if (s.stale) this.mend(s, root);
+      },
+      (done) => {
+        // what fell off it is seen where it was until it is there as a piece of its own
+        if (!late() && !done.bits.length) shows(done);
       },
     );
   }

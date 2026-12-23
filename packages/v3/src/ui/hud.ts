@@ -2,7 +2,7 @@ import type { Button } from '../input/hands';
 import { GARAGE } from '../game/garage';
 import { HOLDS, RELOAD } from '../game/arms';
 import type { Game, News } from '../game/game';
-import { LIVES, type Mission } from '../game/mission';
+import type { Mission } from '../game/mission';
 import { SIGNS, type Arm } from '../models/pickups';
 import { $, blocks, el, HEART, shows, sign } from './dom';
 import { Goals } from './goals';
@@ -107,8 +107,9 @@ export class Hud {
   private readonly what = shows<string>((now) => {
     $('#what').textContent = now;
   });
-  private readonly lives = shows<number>((now) => {
-    const l = Array.from({ length: LIVES }, (_, i) => sign(HEART, i < now ? 'on' : ''));
+  private readonly lives = shows<string>((says) => {
+    const [now, all] = says.split('/').map(Number);
+    const l = Array.from({ length: all! }, (_, i) => sign(HEART, i < now! ? 'on' : ''));
     $('#lives').replaceChildren(...l);
   });
   private readonly boss = shows<number | null>((now) => {
@@ -128,7 +129,7 @@ export class Hud {
     const { shown } = m;
     this.count(m.done(shown).join('/'));
     this.what(shown.what);
-    this.lives(m.lives);
+    this.lives(`${m.lives}/${m.hearts}`);
     this.boss(m.boss);
     this.named(m.big?.name ?? '');
     this.dazed(m.dazed);

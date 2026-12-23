@@ -1,3 +1,5 @@
+import { sq } from '../engine/exact';
+
 /**
  * The way a road goes: once round, straights with rounds between them, walked in even steps.
  * Everything beside the road is laid out by it: how far along a place is (`s`) and how far to the
@@ -142,13 +144,13 @@ export class Course {
     const y = (b + 0.5) * CELL;
     let best = Infinity;
     for (let i = 0; i < xs.length; i++) {
-      const d = (far[i] = (xs[i]! - x) ** 2 + (ys[i]! - y) ** 2);
+      const d = (far[i] = sq(xs[i]! - x) + sq(ys[i]! - y));
       if (d < best) best = d;
     }
     const nearest = Math.sqrt(best);
     const l: number[] = [];
     if (nearest < this.reach + CELL) {
-      const room = (nearest + CELL * 1.42 + this.step) ** 2;
+      const room = sq(nearest + CELL * 1.42 + this.step);
       for (let i = 0; i < xs.length; i++) if (far[i]! <= room) l.push(i);
     }
     const steps = Int32Array.from(l);

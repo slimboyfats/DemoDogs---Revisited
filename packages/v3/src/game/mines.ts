@@ -1,4 +1,5 @@
 import { within, type Area } from '../engine/area';
+import { sq } from '../engine/exact';
 import { chain, rotation, translation, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { thing } from '../work/shelf';
@@ -33,6 +34,10 @@ export class Mines {
   constructor(r: Renderer) {
     this.look = r.upload(thing('mine').mesh, PASS.picture | PASS.sun);
     this.lamp = r.upload(thing('mine-lamp').mesh, PASS.picture);
+  }
+
+  clear(): void {
+    this.all.length = this.time = 0;
   }
 
   lay(x: number, y: number, z: number, by: Vehicle): void {
@@ -89,8 +94,7 @@ export class Mines {
     for (const m of this.all) {
       const t = ((m.x - ax) * dx + (m.y - ay) * dy + (m.z + 3 - az) * dz) / l;
       if (t < 0 || t > 1) continue;
-      const far =
-        (ax + dx * t - m.x) ** 2 + (ay + dy * t - m.y) ** 2 + (az + dz * t - m.z - 3) ** 2;
+      const far = sq(ax + dx * t - m.x) + sq(ay + dy * t - m.y) + sq(az + dz * t - m.z - 3);
       if (far < 64) return { t, mine: m };
     }
     return null;

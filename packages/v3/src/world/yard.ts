@@ -1,4 +1,5 @@
 import type { Area } from '../engine/area';
+import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Giant, Small } from '../game/cats';
 import { dice } from '../models/kit';
@@ -106,7 +107,7 @@ export class Yard {
   /** Whether there is room for something so big, clear of all that is as big; `take`: it has it now. */
   protected space(x: number, y: number, r: number, take = true): boolean {
     for (const b of this.floors) if (b.off(x, y) < r) return false;
-    for (const o of this.big) if ((o.x - x) ** 2 + (o.y - y) ** 2 < (o.r + r) ** 2) return false;
+    for (const o of this.big) if (sq(o.x - x) + sq(o.y - y) < sq(o.r + r)) return false;
     if (take) this.big.push({ x, y, r });
     return true;
   }
@@ -152,7 +153,7 @@ export class Yard {
     for (let v = y - CELL; v <= y + CELL; v += CELL)
       for (let u = x - CELL; u <= x + CELL; u += CELL)
         for (const o of this.loose.get(cell(u, v)) ?? [])
-          if ((o.x - x) ** 2 + (o.y - y) ** 2 < far * far) return false;
+          if (sq(o.x - x) + sq(o.y - y) < far * far) return false;
     return true;
   }
 

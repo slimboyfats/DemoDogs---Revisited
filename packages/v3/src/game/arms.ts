@@ -55,6 +55,7 @@ export class Arms {
   }
 
   clear(): void {
+    this.n = 0;
     this.held.clear();
     for (const l of [this.fires, this.blades, this.raids]) l.clear();
   }

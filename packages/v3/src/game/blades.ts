@@ -1,4 +1,5 @@
 import { within, type Area } from '../engine/area';
+import { cube, sq } from '../engine/exact';
 import { tough } from '../engine/materials';
 import { chain, rotation, translation, type Mat4 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
@@ -161,7 +162,7 @@ export class Blades {
   ): number {
     const { game } = this;
     const { scale } = s.model;
-    const each = scale ** 3;
+    const each = cube(scale);
     // whatever the size of its blocks, a row of them goes
     const half = Math.max(GOES.thick, scale * 0.52);
     const [c, d] = [Math.cos(b.a) * 90, Math.sin(b.a) * 90];
@@ -173,7 +174,7 @@ export class Blades {
       b.z,
       BLADE + 1,
       (x, y, z) =>
-        left > 0 && Math.abs(z - b.z) < half && (x - b.x) ** 2 + (y - b.y) ** 2 < BLADE * BLADE,
+        left > 0 && Math.abs(z - b.z) < half && sq(x - b.x) + sq(y - b.y) < BLADE * BLADE,
       (x, y, z, m) => {
         left--;
         met.n += each;

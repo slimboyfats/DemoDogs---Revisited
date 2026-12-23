@@ -6,8 +6,8 @@ import type { Sight } from './rival';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
 /** How much more one of them feels while it sees stars, and how much of the harm a mate does: it is
- * the driver's. */
-const FEELS = { dazed: 1.9, mates: 0.35 } as const;
+ * for those who drive to bring it down. */
+export const FEELS = { dazed: 1.9, mates: 0.35 } as const;
 /** Seconds one takes to come apart, and those nothing hurts it yet when it has just come. */
 const FALLS = 2.7;
 const COMES = 1.6;
@@ -100,8 +100,8 @@ export abstract class Big implements Mind {
 
   /** How much more than another in its place a part of it feels what it is hit by. */
   feels(_v: Vehicle, by: Vehicle): number {
-    const theirs = by.cat || this.game.now(by) === this.game.me ? 1 : FEELS.mates;
-    return theirs * (this.dazed ? FEELS.dazed : 1);
+    const theirs = by.cat || by.driven ? 1 : FEELS.mates;
+    return theirs * (this.dazed ? FEELS.dazed : 1) * (this.game.mission?.share ?? 1);
   }
 
   /** One of theirs was blown up, maybe a part of it. */
@@ -146,7 +146,12 @@ export abstract class Big implements Mind {
 
   // ---- what all of them can do
 
-  /** Whom it is after: the driver, unless another is much nearer. */
+  /** Whoever of those who drive is nearest to it. */
+  protected get driver(): Vehicle {
+    return this.game.nearest(this.v.x, this.v.y);
+  }
+
+  /** Whom it is after: somebody who drives, unless another is much nearer. */
   protected prey(): Vehicle | null {
     return this.game.mission?.nearest(this.v, 1200) ?? null;
   }

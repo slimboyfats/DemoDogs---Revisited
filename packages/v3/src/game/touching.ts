@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import type { Solid } from '../world/solid';
 import type { Vehicle } from './vehicle';
 
@@ -34,7 +35,7 @@ function rim(long: number, wide: number): readonly (readonly [number, number])[]
 export function touch(v: Vehicle, s: Solid): Touch | null {
   const { long, wide, low, high } = v.spec.hull;
   const far = Math.hypot(long, wide) + s.reach;
-  if ((s.x - v.x) ** 2 + (s.y - v.y) ** 2 > far * far) return null;
+  if (sq(s.x - v.x) + sq(s.y - v.y) > far * far) return null;
   const c = Math.cos(v.a);
   const d = Math.sin(v.a);
   let n = 0;
@@ -84,7 +85,7 @@ export function bump(
   higher = 14,
 ): (Touch & { readonly deep: number }) | null {
   const far = a.spec.hull.long + b.spec.hull.long;
-  if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 > far * far || Math.abs(a.z - b.z) > higher) return null;
+  if (sq(a.x - b.x) + sq(a.y - b.y) > far * far || Math.abs(a.z - b.z) > higher) return null;
   const rounds = (v: Vehicle): [number, number][] => {
     const { long, wide } = v.spec.hull;
     const d = Math.max(0, long - wide);

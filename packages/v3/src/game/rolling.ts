@@ -9,9 +9,9 @@ const FLAT = 0.86;
 const CLIMB = { goes: 45, comes: 9, straight: 0.6 } as const;
 /** What it does to the one below: at once, and how hard each wheel holds it down and back. */
 const LOAD = { harm: 0.2, down: 260, back: 0.5 } as const;
-/** How often blocks are ground out of it, and how big a bite; less out of the driver's own. */
+/** How often blocks are ground out of it, and how big a bite; less out of one that somebody drives. */
 const GRIND = { every: 0.09, bite: 4.4, driver: 2.9 } as const;
-/** Seconds before the driver is driven over again. */
+/** Seconds before somebody who drives is driven over again. */
 const MERCY = 10;
 
 /** How high a wheel that is so big stands on a vehicle at a place: on its roof, or on its way up
@@ -33,14 +33,15 @@ function roof(o: Vehicle, wheel: number, x: number, y: number): number {
  * squashes it and comes down on the other side.
  */
 export class Rolling {
-  /** When the driver was last driven over, and when anybody last lost blocks to a wheel. */
-  private last = -99;
+  /** When whoever drives in it was last driven over, by what it is called; and when a vehicle last
+   * lost blocks to a wheel. */
+  private readonly last = new Map<Vehicle['name'], number>();
   private readonly cool = new Map<Vehicle, number>();
 
   constructor(private readonly game: Game) {}
 
   clear(): void {
-    this.last = -99;
+    this.last.clear();
     this.cool.clear();
   }
 
@@ -59,9 +60,9 @@ export class Rolling {
     if (!game.foes(v, o)) return false;
     if (v.ahead < CLIMB.goes || speed < CLIMB.comes) return false;
     if (-(nx * Math.cos(v.a) + ny * Math.sin(v.a)) < CLIMB.straight) return false;
-    if (o === game.me) {
-      if (game.time - this.last < MERCY) return false;
-      this.last = game.time;
+    if (o.driven) {
+      if (game.time - (this.last.get(o.name) ?? -MERCY) < MERCY) return false;
+      this.last.set(o.name, game.time);
     }
     v.over = o;
     const mine = v === game.me;
@@ -108,7 +109,7 @@ export class Rolling {
     o.vz -= LOAD.down * on * DT;
     if (game.time < (this.cool.get(o) ?? 0)) return true;
     this.cool.set(o, game.time + GRIND.every);
-    const { fx, me } = game;
+    const { fx } = game;
     if (fx.seen(px, py)) fx.sparks(px, py, pz, 5, v.vx * 0.4, v.vy * 0.4);
     fx.jolt(px, py, 1.2);
     game.noise('crash', px, py, 0.45);
@@ -118,7 +119,7 @@ export class Rolling {
       px + (o.x - px) * 0.3,
       py + (o.y - py) * 0.3,
       pz,
-      o === me ? GRIND.driver : GRIND.bite,
+      o.driven ? GRIND.driver : GRIND.bite,
       v.vx * 0.35,
       v.vy * 0.35,
       v,

@@ -1,3 +1,4 @@
+import { cube, pow, sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { cat, CAT_AT, ears, eyes, SCRATCH, tabby, whiskers } from './cat';
@@ -93,7 +94,7 @@ function foot(): Volume {
       return a < h + 0.8 ? (z < 1.2 && Math.floor(x) % 4 < 2 ? M.tread : M.tyre) : 0;
     }
     const up = (z - 5) / Math.max(1, top(x) - 5);
-    if (z > top(x) || a > h * Math.sqrt(Math.max(0.12, 1 - up ** 3 * 0.75))) return 0;
+    if (z > top(x) || a > h * Math.sqrt(Math.max(0.12, 1 - cube(up) * 0.75))) return 0;
     if (x > 45) return x < 47 ? M.gun : Math.floor(x) % 7 === 0 && a > h - 3 ? M.steel : M.chrome;
     if (z < 7) return M.petalYellow;
     return Math.abs(x - 30) < 1 ? M.redDark : M.red;
@@ -141,7 +142,7 @@ function hips(): Volume {
   // on ribbons, in front, where all can see them
   for (const [i, m] of [M.kerbRed, M.sky, M.green, M.orange, M.white].entries()) {
     const y = cy - 12 + i * 6;
-    const x = cx + Math.sqrt(19 ** 2 - (y - cy) ** 2);
+    const x = cx + Math.sqrt(sq(19) - sq(y - cy));
     const at = Math.floor(x);
     v.box(at - 2, y - 2, 11, at + 1, y + 2, 17, m);
     v.box(at - 2, y - 1, 11, at + 1, y + 1, 17, M.white);
@@ -183,7 +184,7 @@ function head(): Volume {
     if (z > 56) return 0;
     const a = Math.abs(y - c);
     if (z < 2) return Math.hypot(x - FACE.rear, a) < 17 ? M.gun : 0;
-    const h = half(z) - Math.max(0, x - 42) ** 1.35 * 0.32 - Math.max(0, 22 - x) * 0.75;
+    const h = half(z) - pow(Math.max(0, x - 42), 1.35) * 0.32 - Math.max(0, 22 - x) * 0.75;
     return a > h || x < rear(z) || x > front(z) ? 0 : M.cat;
   });
   tabby(v, 11, 17);
@@ -228,8 +229,8 @@ function head(): Volume {
   for (const s of [-1, 1])
     for (let i = 0; i <= 40; i++) {
       const k = i / 40;
-      const r = 5.2 * (1 - k ** 1.7) + 0.9;
-      const [x, y, z] = [72 - k * k * 16, c + s * (5 + k * 40), 14.5 - k * 5 + k ** 3 * 22];
+      const r = 5.2 * (1 - pow(k, 1.7)) + 0.9;
+      const [x, y, z] = [72 - k * k * 16, c + s * (5 + k * 40), 14.5 - k * 5 + cube(k) * 22];
       v.shape(
         (px, py, pz, was) =>
           Math.hypot(px - x, py - y, (pz - z) * 1.15) < r
@@ -281,7 +282,7 @@ function cap(): Volume {
     // the crown leans back and is wider than his head
     const tilt = z - 12 - u * 0.1;
     if (tilt < 0 || tilt > 10) return 0;
-    const wide = 31 - Math.max(0, tilt - 6) ** 2 * 0.28 - Math.max(0, 3 - tilt) * 2.6;
+    const wide = 31 - sq(Math.max(0, tilt - 6)) * 0.28 - Math.max(0, 3 - tilt) * 2.6;
     if (r > wide) return 0;
     if (tilt < 1.6 && r < 18) return 0;
     return r > wide - 1.4 && within(tilt, 3, 5) ? M.petalYellow : M.catDark;
@@ -314,7 +315,7 @@ function jaw(): Volume {
   const c = 21;
   v.shape((x, y, z) => {
     const a = Math.abs(y - c);
-    const h = 18 - Math.max(0, x - 30) ** 2 * 0.046;
+    const h = 18 - sq(Math.max(0, x - 30)) * 0.046;
     if (a > h) return 0;
     if (z < 7) return z < 1 && a > h - 1 ? 0 : M.catLight;
     if (z < 8) return a < 7 ? M.tongue : a < h - 3 ? M.seam : M.catLight;

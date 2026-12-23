@@ -1,4 +1,5 @@
 import type { Area } from './area';
+import { pow } from './exact';
 import { facing, lit, stretches } from './facing';
 import { Marks } from './marks';
 import { bind, colorTarget, depthTarget, drop, Program, texture, type Target } from './gl';
@@ -474,7 +475,7 @@ export class Renderer {
     }
     // a size of point out of a list, or it would change with every nudge of the picture
     const least = Math.max((x1 - x0) / (w - 4), (y1 - y0) / (h - 4));
-    const texel = 1.04 ** Math.ceil(Math.log(least) / Math.log(1.04));
+    const texel = pow(1.04, Math.ceil(Math.log(least) / Math.log(1.04)));
     const cx = Math.round((x0 + x1) / 2 / texel) * texel;
     const cy = Math.round((y0 + y1) / 2 / texel) * texel;
     const [rx, ry] = [(w / 2) * texel, (h / 2) * texel];
@@ -604,7 +605,7 @@ export class Renderer {
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.round!.fbo);
     p = programs.round.use();
-    const lod = (reach: number): number => Math.max(0, Math.log2(reach / step) + 0.3);
+    const lod = (reach: number): number => Math.max(0, Math.log(reach / step) * Math.LOG2E + 0.3);
     gl.uniform4f(p.u('u_lods'), lod(2.5), lod(5.5), lod(12.3), lod(27.3));
     this.sheet();
 

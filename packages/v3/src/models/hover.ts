@@ -1,3 +1,4 @@
+import { pow } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { dog, DOG_AT, type DogLook } from './dog';
@@ -29,7 +30,7 @@ export interface HoverPaint {
 const out = (x: number, a: number, k: number): number => {
   const u = Math.abs((x - mid) / (mid * k));
   const w = Math.abs(a / ((W / 2) * k));
-  return (u ** 3.2 + w ** 2.6) ** (1 / 2.9);
+  return pow(pow(u, 3.2) + pow(w, 2.6), 1 / 2.9);
 };
 
 /** Half of the cushion: `s` is -1 for the right one. Fingers of black rubber, blown up. */

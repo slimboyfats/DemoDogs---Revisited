@@ -1,3 +1,5 @@
+import { sq } from './exact';
+
 /** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth. */
 export const MARK = { rubber: 0, tread: 1, earth: 2 } as const;
 
@@ -76,7 +78,7 @@ export class Marks {
       // how far along it the hole's middle is, how far beside it, and so where it runs into it
       const mid = -(ax * bx + ay * by) / long;
       const beside2 = ax * ax + ay * ay - mid * mid;
-      if (beside2 > (r + looks[l]! / 16) ** 2) continue;
+      if (beside2 > sq(r + looks[l]! / 16)) continue;
       const half = Math.sqrt(Math.max(0, r * r - beside2));
       if (mid + half < 0 || mid - half > long) continue;
       // what sticks out of it stays, the longer end of it if there are two

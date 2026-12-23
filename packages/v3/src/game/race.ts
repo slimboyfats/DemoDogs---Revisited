@@ -4,7 +4,7 @@ import type { Make } from './garage';
 /** Seconds the lights take: red, red, red, and then they are green. */
 export const COUNT = 3.4;
 /** How far from the line the first of the grid stands, how far behind it the next, and how much more
- * room there is before the last, who is looked at before the race. */
+ * room there is before the last, who is looked at before a race that nobody else drives in. */
 const GRID = { first: 52, next: 50, side: 30, last: 40 } as const;
 /** Where those stand who set out on a mission together, about whoever leads them, and how many
  * seconds they wait: there are no lights. */
@@ -46,6 +46,8 @@ export class Race {
     makes: readonly Make[],
     /** Nobody races: where along the road they set out. */
     private readonly from?: number,
+    /** How many of them people drive. */
+    people = 1,
   ) {
     if (from !== undefined) this.clock = -TROOP.waits;
     this.entries = makes.map((make, i) => {
@@ -53,7 +55,7 @@ export class Race {
       const wide = from === undefined ? GRID.side : last ? 0 : TROOP.side;
       const run =
         from === undefined
-          ? -GRID.first - i * GRID.next - (last ? GRID.last : 0)
+          ? -GRID.first - i * GRID.next - (last && people === 1 ? GRID.last : 0)
           : from - (last ? 0 : TROOP.behind + i * 12);
       const d = i % 2 ? -wide : wide;
       return {

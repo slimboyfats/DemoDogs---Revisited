@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import { DT } from './game';
 import { Scout } from './mates';
-import { LIVES, type Mission } from './mission';
+import type { Mission } from './mission';
 import { blankGame, called, does, mates, onward, run, setOut, stand } from './testing';
 import { idle, type Vehicle } from './vehicle';
 
@@ -15,7 +15,7 @@ describe('who is there', () => {
     expect(new Set(dogs.map((v) => v.name)).size).toBe(3);
     expect(dogs.includes(game.me)).toBe(true);
     expect(game.vehicles.length).toBeGreaterThan(30);
-    expect(m.lives).toBe(LIVES);
+    expect(m.lives).toBe(m.hearts);
     expect(m.task?.tag).toBe('radar');
   });
 
@@ -120,7 +120,7 @@ describe('what there is to do', () => {
     game.wreck(radar as unknown as Vehicle, game.me);
     expect(m.done(m.task!)).toEqual([1, 3]);
     expect(game.news.map((n) => n.text)).toContain('RADAR DOWN: 1 OF 3');
-    expect(m.downed).toBe(1);
+    expect(game.mark.wrecks).toBe(1);
   });
 
   test('blowing up a cat pays a rocket and fills the boost, for the driver alone', () => {
@@ -134,7 +134,7 @@ describe('what there is to do', () => {
   });
 
   test('three vehicles are the driver’s to lose, and then the cats have won', () => {
-    for (let left = LIVES - 1; left >= 0; left--) {
+    for (let left = m.hearts - 1; left >= 0; left--) {
       expect(m.over).toBeNull();
       game.wreck(game.me, called(game, 'cat-tower'));
       expect(m.lives).toBe(left);
@@ -150,7 +150,7 @@ describe('what there is to do', () => {
   test('a mate that is blown up costs nothing and is back', () => {
     const [name] = mates(game).map((v) => v.name);
     game.wreck(mates(game)[0]!, called(game, 'cat-tower'));
-    expect(m.lives).toBe(LIVES);
+    expect(m.lives).toBe(m.hearts);
     run(game, 3.4);
     expect(mates(game).some((v) => v.name === name && v.alive)).toBe(true);
   });

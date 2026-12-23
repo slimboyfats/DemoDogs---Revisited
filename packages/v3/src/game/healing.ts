@@ -26,6 +26,10 @@ export class Healing {
     private readonly fx: Effects,
   ) {}
 
+  clear(): void {
+    this.coming.length = 0;
+  }
+
   /** Every part of it that lost anything is to be as it was. */
   mend(v: Vehicle, time: number): void {
     v.strain = 0;

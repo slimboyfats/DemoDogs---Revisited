@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import { Volume } from '../engine/volume';
@@ -159,7 +160,7 @@ export function wheel({ r, wide, rim, lugs = 0, hub = M.steel }: WheelLook): Vol
 /** A rod from one point to another, its ends round; only where nothing is yet if `under`. */
 export function tube(v: Volume, a: Vec3, b: Vec3, r: number, m: number, under = false): void {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
-  const l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1;
+  const l = sq(d[0]) + sq(d[1]) + sq(d[2]) || 1;
   const from = (i: 0 | 1 | 2): number => Math.floor(Math.min(a[i], b[i]) - r);
   const to = (i: 0 | 1 | 2): number => Math.ceil(Math.max(a[i], b[i]) + r);
   for (let z = from(2); z < to(2); z++)
@@ -167,7 +168,7 @@ export function tube(v: Volume, a: Vec3, b: Vec3, r: number, m: number, under = 
       for (let x = from(0); x < to(0); x++) {
         const p = [x + 0.5 - a[0], y + 0.5 - a[1], z + 0.5 - a[2]] as const;
         const t = Math.max(0, Math.min(1, (p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) / l));
-        const far = (p[0] - d[0] * t) ** 2 + (p[1] - d[1] * t) ** 2 + (p[2] - d[2] * t) ** 2;
+        const far = sq(p[0] - d[0] * t) + sq(p[1] - d[1] * t) + sq(p[2] - d[2] * t);
         if (far < r * r && !(under && v.get(x, y, z))) v.set(x, y, z, m);
       }
 }

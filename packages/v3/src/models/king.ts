@@ -1,3 +1,4 @@
+import { pow, sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { cat, CAT_AT, ears, eyes, KING, tabby, whiskers } from './cat';
@@ -42,7 +43,7 @@ function body(): Volume {
     const [h, w] = [back(x), flank(x)];
     if (z < 4 || z > h) return 0;
     const up = (z - 14) / (h - 13);
-    const q = (a / w) ** 2.6 + Math.max(0, up) ** 3.2;
+    const q = pow(a / w, 2.6) + pow(Math.max(0, up), 3.2);
     if (q > 1 || (z < 14 && a > w - (14 - z) * 0.9)) return 0;
     return z < 6 ? M.steelDark : M.cat;
   });
@@ -205,7 +206,7 @@ function jaw(): Volume {
   const c = 19;
   v.shape((x, y, z) => {
     const a = Math.abs(y - c);
-    const h = 16 - Math.max(0, x - 28) ** 2 * 0.045;
+    const h = 16 - sq(Math.max(0, x - 28)) * 0.045;
     if (a > h) return 0;
     if (z < 6) return z < 1 && a > h - 1 ? 0 : M.catLight;
     if (z < 7) return a < 6 ? M.tongue : a < h - 3 ? M.seam : M.catLight;
@@ -252,7 +253,7 @@ function paw(on: number): Volume {
   v.shape((x, y, z) => {
     const a = Math.abs(y - c);
     // the paw over it, round, in the cat's own fur
-    const top = 25 - Math.max(0, x - 30) ** 2 * 0.036 - Math.max(0, 10 - x) * 0.7;
+    const top = 25 - sq(Math.max(0, x - 30)) * 0.036 - Math.max(0, 10 - x) * 0.7;
     if (z > 11 && z < top && a < 11.4 - Math.max(0, z - 20) * 0.6 && within(x, 2, 47))
       return x > 40 && within(a, 3.2, 4.4) ? M.catDark : M.cat;
     const d = loop(x, z);
