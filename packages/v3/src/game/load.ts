@@ -1,4 +1,4 @@
-import { sq } from '../engine/exact';
+import { cube, sq } from '../engine/exact';
 import { apply, hung, identity, type Mat4 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { dice } from '../models/kit';
@@ -7,16 +7,21 @@ import { EDGE, sizeOf } from './scrap';
 import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
-/** The most a vehicle can carry. */
-export const FULL = 600;
+/** The most a vehicle can carry: a hill on wheels. */
+export const FULL = 1500;
 /** The cells about a vehicle there is room in, to both sides of its middle and up from the ground. */
 const ROOM = { x: 26, y: 20, z: 32 } as const;
 const [NX, NY, NZ] = [ROOM.x * 2, ROOM.y * 2, ROOM.z];
-/** What a cell further away from the vehicle costs: the pile grows up more than to its sides, more to
- * the back than over the nose, where one looks; and how uneven it gets. */
-const COSTS = { up: 1, side: 1.7, back: 1.45, front: 2.5, down: 2.6, rough: 1.1 } as const;
-/** So many blocks of the vehicle in a cell, and there is no room for a cube in it. */
-const TAKEN = 22;
+/** How far away a cell is to the pile that way: it grows up more than to its sides, more to the back
+ * than over the nose, where one looks; and how uneven it gets. */
+const FAR = { up: 1, side: 1.5, back: 1.3, front: 2.3, down: 1.9, rough: 0.55 } as const;
+/** It begins as a heap on the roof, so far behind the vehicle's middle, and comes down over the
+ * rest by and by: what a block further away from there costs, and one nearer to the nose. */
+const HEAPS = { back: 7, away: 0.085, nose: 0.11 } as const;
+/** So much of its length stays free at the front, up to as high as its hull. */
+const NOSE = 11;
+/** So much of a cell is the vehicle's own, and there is no room for a cube in it. */
+const TAKEN = 0.34 * cube(EDGE);
 /** Seconds a cube takes from where it was to where it stays. */
 const SNAPS = 0.17;
 
@@ -30,6 +35,8 @@ interface Rider {
 /** Where the cubes go on a make of vehicle, one after another. */
 interface Seats {
   readonly at: Float32Array;
+  /** From how many cubes on nothing is to be seen of each. */
+  readonly hides: Float32Array;
   readonly riders: readonly Rider[];
   /** How far the pile reaches from the vehicle's middle, forward and back, to its sides, and up,
    * for each number of them. */
@@ -42,6 +49,64 @@ interface Seats {
 }
 
 const known = new WeakMap<Stock, Seats>();
+
+/** The cells all about one, and how far off each is. */
+const ABOUT = [-1, 0, 1].flatMap((dx) =>
+  [-1, 0, 1].flatMap((dy) =>
+    [-1, 0, 1].flatMap((dz) => {
+      const far = Math.sqrt(
+        sq(dx * (dx > 0 ? FAR.front : FAR.back)) +
+          sq(dy * FAR.side) +
+          sq(dz * (dz > 0 ? FAR.up : FAR.down)),
+      );
+      return far ? [{ dx, dy, dz, far }] : [];
+    }),
+  ),
+);
+
+/** Cells in the order of what they cost, the cheapest first; one may get cheaper while it waits. */
+class Nearest {
+  private readonly heap: { c: number; at: number }[] = [];
+
+  constructor(private readonly cost: Float32Array) {}
+
+  push(c: number): void {
+    const { heap } = this;
+    const e = { c, at: this.cost[c]! };
+    let i = heap.push(e) - 1;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (heap[up]!.at <= e.at) break;
+      heap[i] = heap[up]!;
+      i = up;
+    }
+    heap[i] = e;
+  }
+
+  /** The next one, or -1. */
+  pop(): number {
+    const { heap, cost } = this;
+    for (;;) {
+      const first = heap[0];
+      if (!first) return -1;
+      const e = heap.pop()!;
+      if (heap.length) {
+        let i = 0;
+        for (;;) {
+          let k = i * 2 + 1;
+          if (k >= heap.length) break;
+          if (k + 1 < heap.length && heap[k + 1]!.at < heap[k]!.at) k++;
+          if (heap[k]!.at >= e.at) break;
+          heap[i] = heap[k]!;
+          i = k;
+        }
+        heap[i] = e;
+      }
+      // it was there before, at a higher cost, or is taken by now
+      if (first.at === cost[first.c]) return first.c;
+    }
+  }
+}
 
 /** The parts that ride on what is stacked up. */
 function riding(rig: Rig, spec: Spec): RigPart[] {
@@ -87,8 +152,10 @@ function seatsOf(stock: Stock, spec: Spec): Seats {
 
   // wheels and tracks go on turning, and nothing drags along the ground
   const shut = (i: number, j: number, k: number): boolean => {
-    if (k < 1) return true;
+    if (k < 2) return true;
     const [x, y, z] = [(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, k * EDGE];
+    // however much there is on it, its nose looks out: one sees who it is, and which way it goes
+    if (spec.kind !== 'mech' && x > spec.hull.long - NOSE && z < spec.hull.high) return true;
     if (spec.kind === 'mech') return z < 34 && Math.abs(x) < 22;
     if (spec.kind === 'tank') return z < 13;
     if (spec.kind === 'hover') return z < 7;
@@ -98,39 +165,48 @@ function seatsOf(stock: Stock, spec: Spec): Seats {
     );
   };
 
+  // from cell to cell, all about each: so it gets round, and not a diamond
   const cost = new Float32Array(filled.length).fill(Infinity);
-  const front: number[] = [];
-  const offer = (i: number, j: number, k: number, much: number): void => {
-    if (i < 1 || j < 1 || k < 1 || i >= NX - 1 || j >= NY - 1 || k >= NZ - 1) return;
-    const c = index(i, j, k);
-    if (filled[c]! >= TAKEN || much >= cost[c]! || shut(i, j, k)) return;
-    if (cost[c] === Infinity) front.push(c);
-    cost[c] = much;
-  };
+  const next = new Nearest(cost);
   const beside = (i: number, j: number, k: number, much: number): void => {
-    const rough = dice(i, j, k) * COSTS.rough;
-    offer(i, j, k + 1, much + COSTS.up + rough);
-    offer(i, j, k - 1, much + COSTS.down + rough);
-    offer(i, j + 1, k, much + COSTS.side + rough);
-    offer(i, j - 1, k, much + COSTS.side + rough);
-    offer(i + 1, j, k, much + COSTS.front + rough);
-    offer(i - 1, j, k, much + COSTS.back + rough);
+    for (const { dx, dy, dz, far } of ABOUT) {
+      const [a, b, d] = [i + dx, j + dy, k + dz];
+      if (a < 1 || b < 1 || d < 1 || a >= NX - 1 || b >= NY - 1 || d >= NZ - 1) continue;
+      const c = index(a, b, d);
+      const to = much + far + dice(a, b, d) * FAR.rough;
+      if (filled[c]! >= TAKEN || to >= cost[c]! || shut(a, b, d)) continue;
+      cost[c] = to;
+      next.push(c);
+    }
   };
   for (let k = 0; k < NZ; k++)
     for (let j = 0; j < NY; j++)
-      for (let i = 0; i < NX; i++) if (filled[index(i, j, k)]! >= TAKEN) beside(i, j, k, 0);
+      for (let i = 0; i < NX; i++) {
+        if (filled[index(i, j, k)]! < TAKEN) continue;
+        const [x, y] = [(i + 0.5 - ROOM.x) * EDGE + HEAPS.back, (j + 0.5 - ROOM.y) * EDGE];
+        beside(i, j, k, Math.hypot(x, y) * HEAPS.away + Math.max(0, x) * HEAPS.nose);
+      }
 
   const at = new Float32Array(FULL * 3);
-  for (let n = 0; n < FULL && front.length; n++) {
-    let best = 0;
-    for (let q = 1; q < front.length; q++) if (cost[front[q]!]! < cost[front[best]!]!) best = q;
-    const c = front[best]!;
-    front[best] = front.at(-1)!;
-    front.pop();
+  const seat = new Int32Array(filled.length).fill(-1);
+  for (let n = 0; n < FULL; n++) {
+    const c = next.pop();
+    if (c < 0) break;
     const [i, j, k] = [c % NX, Math.floor(c / NX) % NY, Math.floor(c / NX / NY)];
     at.set([(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, (k + 0.5) * EDGE], n * 3);
+    seat[c] = n;
     beside(i, j, k, cost[c]!);
     cost[c] = -1;
+  }
+  // from how many of them on there is something on every side of one
+  const hides = new Float32Array(FULL);
+  for (const [c, n] of seat.entries()) {
+    if (n < 0) continue;
+    for (const d of [1, -1, NX, -NX, NX * NY, -NX * NY]) {
+      if (filled[c + d]! >= TAKEN) continue;
+      const by = seat[c + d]!;
+      hides[n] = Math.max(hides[n]!, by < 0 ? Infinity : by + 1);
+    }
   }
 
   const reaches = (f: (x: number, y: number, z: number) => number, least: number): Float32Array => {
@@ -143,6 +219,7 @@ function seatsOf(stock: Stock, spec: Spec): Seats {
   const { hull } = spec;
   const seats: Seats = {
     at,
+    hides,
     riders: on.map((p) => lifted(p, at)),
     front: reaches((x) => x, hull.long),
     back: reaches((x) => -x, hull.long),
@@ -255,15 +332,18 @@ export class Load {
     return [v.x + c * x - s * y, v.y + s * x + c * y, v.z + at[k * 3 + 2]!];
   }
 
-  /** The one that sits nearest to a place in the world. */
-  nearest(v: Vehicle, x: number, y: number, z: number): number {
+  /** One on the outside of the pile, about where something has hold of it: of a few, whichever, it is
+   * the one that is nearest to that place. */
+  loosest(v: Vehicle, x: number, y: number, z: number, roll: () => number): number {
     const { at } = this.seats;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     const [dx, dy, dz] = [x - v.x, y - v.y, z - v.z];
     const [u, w] = [dx * c + dy * s, dy * c - dx * s];
-    let best = -1;
+    let best = this.n - 1;
     let least = Infinity;
-    for (let k = 0; k < this.n; k++) {
+    for (let q = 0; q < 6; q++) {
+      // the seats that were filled last are the outermost
+      const k = this.n - 1 - Math.floor(sq(roll()) * 0.6 * this.n);
       const far = sq(at[k * 3]! - u) + sq(at[k * 3 + 1]! - w) + sq(at[k * 3 + 2]! - dz);
       if (far < least) [best, least] = [k, far];
     }
@@ -308,8 +388,10 @@ export class Load {
     const { n, seats, was, age, lean, at: to } = this;
     if (!n) return;
     hung(WORLD, v.x, v.y, v.z, v.roll, v.pitch, v.a, to);
-    const { at } = seats;
+    const { at, hides } = seats;
     for (let k = 0; k < n; k++) {
+      const left = 1 - age[k]! / SNAPS;
+      if (left <= 0 && n >= hides[k]!) continue;
       const o = k * 3;
       let [x, y, z] = [at[o]!, at[o + 1]!, at[o + 2]!];
       // the higher it is the more it leans over
@@ -318,7 +400,6 @@ export class Load {
       y += lean.y * up * 14;
       const own = this.own[k]!;
       let turn = (own - 128) * 0.0016;
-      const left = 1 - age[k]! / SNAPS;
       if (left > 0) {
         const f = left * left;
         x += was[o]! * f;

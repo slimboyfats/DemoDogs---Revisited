@@ -11,8 +11,16 @@ import type { Vehicle } from './vehicle';
  * up it comes down to this over the ground: low ones are hit, too. */
 const PUNCH = { out: 0.15, stays: 0.1, back: 0.36, reach: 230, r: 29, low: 26 } as const;
 /** What it does to whoever it finds: how fast they fly on and up, what part of what they carry comes
- * off, and what their frame has of it. */
-const HITS = { on: 620, up: 150, sheds: 0.8, least: 24, harm: 0.3, bite: 21 } as const;
+ * off and what part of that is for whoever threw it, and what their frame has of it. */
+const HITS = {
+  on: 620,
+  up: 150,
+  sheds: 0.8,
+  least: 24,
+  spoils: 0.75,
+  harm: 0.3,
+  bite: 21,
+} as const;
 
 interface Punch {
   readonly by: Vehicle;
@@ -93,7 +101,7 @@ export class Gloves {
       v.knock(x, y, c * hard, s * hard);
       v.toss(HITS.up / Math.sqrt(mass), (game.roll() - 0.5) * 4, (game.roll() - 0.5) * 5);
       const n = Math.floor((v.load?.n ?? 0) * HITS.sheds) + HITS.least;
-      bout?.sheds(v, n, x, y, z, 330);
+      bout?.sheds(v, n, x, y, z, 330, p.by, HITS.spoils);
       this.bangs(p, v.x, v.y, z);
       if (v === game.me) {
         game.felt = 1;
@@ -112,6 +120,7 @@ export class Gloves {
       }
       if (hold === 'loose') {
         const q = game.loosen(o);
+        q.by = game.who(p.by);
         p.hit.add(q);
         q.vx = c * 560;
         q.vy = s * 560;
@@ -120,6 +129,7 @@ export class Gloves {
         this.bangs(p, x, y, z);
         return;
       }
+      o.by = game.who(p.by);
       const told = bout?.scrap.from(o, x - c * 14, y - s * 14, z, 260);
       if (!o.bite(x, y, z, HITS.bite, told)) return;
       game.mender.mend(o, 'floor');

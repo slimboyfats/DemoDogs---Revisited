@@ -10,6 +10,7 @@ import { FULL } from './load';
 import { DT, type Game } from './game';
 import type { Gloves } from './gloves';
 import { MAKES, type Make } from './garage';
+import type { Planet } from './planet';
 import { blankGame } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
@@ -55,6 +56,19 @@ class Stage {
   put(v: Vehicle, x: number, y: number, a: number, speed = 0): void {
     const go = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0 };
     Object.assign(v, { x, y, a, spin: 0, ahead: speed, safe: 0, ...go });
+  }
+
+  /** So many are on a vehicle. */
+  loads(v: Vehicle, n: number): void {
+    for (let i = 0; i < n; i++) v.load!.takes(v, 3, i & 255, v.x, v.y, v.z + 20);
+  }
+
+  /** A side has brought home so many. */
+  has(team: number, n: number): Planet {
+    const planet = this.game.bout!.planets[team]!;
+    planet.clear();
+    for (let i = 0; i < n; i++) planet.takes(planet.x + 60, planet.y, 40, 3, i & 255);
+    return planet;
   }
 }
 
@@ -156,8 +170,8 @@ describe('an arena', () => {
     /** How fast each goes once the one side has so many cubes more than the other. */
     const goes = (mine: number, theirs: number): { mates: number; foes: number } => {
       stage.again('bruiser');
-      const { scrap } = game.bout!;
-      [scrap.held[0], scrap.held[1]] = [mine, theirs];
+      stage.has(0, mine);
+      stage.has(1, theirs);
       stage.goes(0.6, () => ({}));
       expect(stage.me.help).toBe(1);
       const [mate, foe] = [of(0).find((v) => v !== stage.me)!, of(1)[0]!];
@@ -183,7 +197,7 @@ describe('an arena', () => {
     });
     game.begin(1);
     while (!game.race.running) game.step(idle());
-    game.bout!.scrap.held[1] = 1200;
+    stage.has(1, 1200);
     for (let i = 0; i < 80; i++) game.step(idle());
     for (const v of game.vehicles) if (!v.driven && !v.load!.n) expect(v.help).toBe(1);
   });
@@ -191,21 +205,21 @@ describe('an arena', () => {
   it('counts what is brought home, and no more', () => {
     stage.again('bruiser');
     const { me, game } = stage;
-    const { scrap } = game.bout!;
+    const planet = game.bout!.planets[me.team]!;
     const home = game.bout!.home(me)!;
     stage.put(me, home.x + 330, 60, Math.PI);
-    for (let i = 0; i < 120; i++) me.load!.takes(me, 3, i, me.x, me.y, 20);
+    stage.loads(me, 120);
     const { n } = me.load!;
     expect(n).toBe(120);
     stage.goes(1, () => ({}));
-    expect(scrap.held[me.team]).toBe(0);
+    expect(planet.n).toBe(0);
     stage.goes(6, (v) => {
       const off = Math.hypot(v.x - home.x, v.y - home.y);
       return off < 90 ? { brake: true } : { ...gas, want: Math.atan2(home.y - v.y, home.x - v.x) };
     });
     expect(me.load!.n).toBe(0);
-    expect(scrap.held[me.team]).toBeGreaterThan(105);
-    expect(scrap.held[me.team]).toBeLessThanOrEqual(135);
+    expect(planet.n).toBeGreaterThan(105);
+    expect(planet.n).toBeLessThanOrEqual(135);
   });
 
   it('goes by what everyone had when the time was up, and by nothing after that', () => {

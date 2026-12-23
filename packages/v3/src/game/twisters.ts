@@ -24,8 +24,18 @@ const GOES = {
 /** How far about it cubes go round with it, and how high it is. */
 const WHIRL = { r: 105, high: 250 } as const;
 /** What it does to a vehicle: from how near, how fast it lifts it and how far up, how it takes it
- * round, and how many cubes a second it has off it. */
-const TAKES = { r: 96, lift: 300, high: 115, round: 280, spin: 15, sheds: 110 } as const;
+ * round, and how many cubes a second it has off it, and what part of all there are; and what part of
+ * those come down to whoever let it go. */
+const TAKES = {
+  r: 96,
+  lift: 300,
+  high: 115,
+  round: 280,
+  spin: 15,
+  sheds: 110,
+  part: 0.6,
+  spoils: 0.6,
+} as const;
 /** The wind about it: from how far off it draws vehicles in, and how hard. */
 const WIND = { r: 330, pull: 640 } as const;
 /** Every so many seconds it has a bite of what stands there, so big, and up to so high. */
@@ -77,7 +87,7 @@ export class Twisters {
       }
       this.wanders(t, dt);
       const k = grown(age);
-      game.bout?.scrap.whirl(t.x, t.y, WHIRL.r * k, WHIRL.high * k, dt);
+      game.bout?.scrap.whirl(t.x, t.y, WHIRL.r * k, WHIRL.high * k, dt, t.by);
       for (const v of game.vehicles) this.takes(t, v, k, dt);
       for (const p of game.pieces.all) {
         const [dx, dy] = [p.px - t.x, p.py - t.y];
@@ -151,8 +161,9 @@ export class Twisters {
     v.vz += (up - v.vz) * Math.min(1, dt * 9 * hold) + game.world.air.fall * hold * dt;
     if (!v.flying && v.vz > 0) v.z += 2;
     v.spin += TAKES.spin * hold * dt;
-    const n = Math.floor(TAKES.sheds * hold * dt + game.roll());
-    game.bout?.sheds(v, n, t.x, t.y, v.z + 30, 60);
+    const all = TAKES.sheds + TAKES.part * (v.load?.n ?? 0);
+    const n = Math.floor(all * hold * dt + game.roll());
+    game.bout?.sheds(v, n, t.x, t.y, v.z + 30, 60, t.by, TAKES.spoils);
     if (v === game.me) game.fx.shake = Math.max(game.fx.shake, 2.2 * hold);
   }
 
@@ -171,6 +182,7 @@ export class Twisters {
       const h = s.way(t.x, t.y, z, s.x, s.y, z);
       if (!h) return;
       const [x, y] = [t.x + (s.x - t.x) * h.t, t.y + (s.y - t.y) * h.t];
+      s.by = game.who(t.by);
       const told = game.bout?.scrap.from(s, x, y, z, 120);
       if (!s.bite(x, y, z, GNAWS.r, told)) return;
       if (bursts) game.goUp(s, 0.1, t.by);

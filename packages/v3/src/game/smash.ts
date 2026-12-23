@@ -48,6 +48,9 @@ const MEANS = {
   off: 0.12,
   drifts: 0.25,
 } as const;
+/** And to somebody who carries as many cubes, if that is no further off, and rather than to anything
+ * else by so much for each of them, up to `most`. */
+const LOOT = { least: 25, far: 460, each: 0.16, most: 70 } as const;
 /** Something one goes for: where it is or will be, and which way to go for that. */
 interface Goal {
   readonly x: number;
@@ -97,6 +100,7 @@ export class Smash {
   through(v: Vehicle, s: Solid, t: Touch): boolean {
     const { hold, bursts, snaps, tough, launches } = s.model.kind;
     if (launches) return this.bout.rocket?.rammed(v, t.v) ?? false;
+    s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
     if (bursts) this.sets(v, s, t);
@@ -212,15 +216,26 @@ export class Smash {
     const wide = MEANS.near + (MEANS.wide - MEANS.near) * turns;
     let least = Infinity;
     let is: Goal | null = null;
-    this.lies(v.x, v.y, MEANS.far, (x, y, far) => {
+    const weigh = (x: number, y: number, far: number, more = 0): void => {
       const [dx, dy] = [x - v.x, y - v.y];
       const across = Math.abs(dx * sw - dy * cw);
-      const much = across + far * MEANS.off;
+      const much = across + far * MEANS.off - more;
       if (much >= least || across > wide || dx * cw + dy * sw < 0 || but?.(x, y)) return;
       const t = Math.min(MEANS.drifts, (0.45 * far) / Math.max(60, v.speed));
       const a = Math.atan2(dy - v.vy * t, dx - v.vx * t);
       if (across < MEANS.near || off * turn(v.a, a) > 0) [least, is] = [much, { x, y, a }];
-    });
+    };
+    this.lies(v.x, v.y, MEANS.far, weigh);
+    const { bout, game } = this;
+    for (const o of game.vehicles) {
+      const n = o.load?.n ?? 0;
+      if (n < LOOT.least || !o.alive || o.safe > 0 || !bout.foes(v, o)) continue;
+      const far = Math.hypot(o.x - v.x, o.y - v.y);
+      if (far > LOOT.far || bout.housed(o, o.x, o.y)) continue;
+      // at where that one will be
+      const t = Math.min(0.5, far / Math.max(300, v.speed));
+      weigh(o.x + o.vx * t, o.y + o.vy * t, far, Math.min(LOOT.most, n * LOOT.each));
+    }
     return is;
   }
 
@@ -281,7 +296,7 @@ export class Smash {
       if (o.alive && o.safe <= 0 && bout.foes(v, o) && o.up < v.up)
         near(o.x + o.vx * t, o.y + o.vy * t, o);
     if (!to && bout.teams)
-      for (const h of bout.heaps) if (h.k !== v.team && h.alive) near(h.x, h.y);
+      for (const p of bout.planets) if (p.k !== v.team && p.alive) near(p.x, p.y);
     if (!to) {
       least = leads.thing;
       this.lies(v.x, v.y, leads.thing, (x, y) => near(x, y));
@@ -316,6 +331,7 @@ export class Smash {
       if (!RIM.test(s.model.name) && (hold === 'loose' || snaps || bursts)) under.push(s);
     });
     for (const s of under) {
+      s.by = game.who(v);
       [s.blowX, s.blowY] = [(s.x - v.x) * 2, (s.y - v.y) * 2];
       if (s.model.kind.bursts) game.goUp(s, 0.06 + game.roll() * 0.1, v);
       else game.ruins.crumble(s);

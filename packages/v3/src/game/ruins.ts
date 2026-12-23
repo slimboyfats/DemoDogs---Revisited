@@ -13,8 +13,9 @@ import type { Vehicle } from './vehicle';
  * piece of it, before those come down themselves and after. */
 export const SLAB = 2600;
 const LUMPS = [30000, 5200] as const;
-/** How far ahead of a hull a wall gives way, and how much wider and higher than the hull. */
-const HOLE = { ahead: 8, wide: 5, high: 8 } as const;
+/** How far ahead of a hull a wall gives way, and how much wider and higher than the hull; and in an
+ * arena, how much more than any other of its blocks each that goes there gives. */
+const HOLE = { ahead: 8, wide: 5, high: 8, gives: 3 } as const;
 /** How much of a wall's block a block of its windows weighs, and a leaf. */
 const LIGHT = 0.12;
 const LEAF = 0.02;
@@ -169,7 +170,7 @@ export class Ruins {
         const order = [...bits].sort((a, b) => b.count - a.count);
         for (const [i, b] of order.entries()) {
           const q = pieces.fromBit(b, p.m, scale, p.model.kind);
-          q.per = p.per;
+          [q.per, q.by] = [p.per, p.by];
           const [rx, ry, rz] = [q.px - p.px, q.py - p.py, q.pz - p.pz];
           const out = 14 + game.roll() * 46;
           const l = Math.hypot(rx, ry) || 1;
@@ -275,7 +276,8 @@ export class Ruins {
     const top = high + HOLE.high;
     const seen = fx.seen(x, y);
     const fly = this.crumbs(s, 40, v.vx * 0.75, v.vy * 0.75, 0.9);
-    const cubes = game.bout?.scrap.along(s, v.vx * 0.9, v.vy * 0.9);
+    s.by = game.who(v);
+    const cubes = game.bout?.scrap.along(s, v.vx * 0.9, v.vy * 0.9, undefined, HOLE.gives);
     let load = 0;
     let glass = 0;
     const each = cube(s.model.scale);
