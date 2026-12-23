@@ -62,6 +62,23 @@ export interface Tuned {
 /** How fast a jump goes up, and the second one out of the air; how hard the boost pushes up there, a
  * part of what it does on the ground, and what it holds against the fall; how well it turns. */
 const HOP = { up: 205, again: 165, push: 0.9, holds: 190, turns: 0.55 } as const;
+/** Told to go back with the brake and the foot down, one there comes round on the spot in no time: if
+ * it goes no faster than `under`, and the way to go is more than `from` off its nose. How much faster
+ * it turns, and how soon it has stopped for that. */
+const WHIPS = { under: 200, from: 1, turns: 1.55, stops: 5 } as const;
+/** Pointed far to the side of its nose, it lets go of some of its speed there, down to `least`, and
+ * comes round the sharper for it: or it would drive round and round whatever it is to get to. From
+ * so far round on, and wholly so `over` more; in a boost not before it is `boosts` further round.
+ * So much of the foot on the gas is taken off meanwhile. */
+const CUTS = {
+  from: 0.5,
+  over: 0.4,
+  boosts: 0.6,
+  least: 140,
+  slows: 6,
+  turns: 0.5,
+  gas: 0.8,
+} as const;
 /** How far a mech gets with a step of each foot. */
 export const STRIDE = 96;
 
@@ -152,6 +169,8 @@ export class Vehicle {
   help = 1;
   /** Made for an arena: it is faster, and it can jump. */
   tuned: Tuned | null = null;
+  /** Whether it comes round on the spot now. */
+  whips = false;
   /** How often it can still jump before it is back on the ground, and whether the button is still
    * down since the last time. */
   hops = 0;
@@ -322,28 +341,41 @@ export class Vehicle {
     this.whirl += this.whirls * dt;
 
     // the wheel: turned to where the thumb points, or as the keys say
+    const { tuned } = this;
     let steer = c.steer;
+    let cuts = 0;
+    this.whips = false;
     if (c.want !== null) {
       const off = turn(this.a, c.want);
+      const from = CUTS.from + (this.boosting ? CUTS.boosts : 0);
+      if (tuned) cuts = clamp((Math.abs(off) - from) / CUTS.over, 0, 1);
       steer = clamp(off * 3.4 - this.spin * 0.16, -1, 1);
+      const back = c.brake && Math.abs(off) > WHIPS.from && !this.flying;
+      this.whips = back && tuned !== null && c.gas > 0 && u < WHIPS.under;
       // pointed backwards with the brake held it goes back straight
-      if (c.brake && u < 20 && Math.abs(off) > 2) steer = 0;
+      if (back && !this.whips && u < 20 && Math.abs(off) > 2) steer = 0;
     }
     this.steer += (steer - this.steer) * Math.min(1, dt * 14);
+    const { whips } = this;
     const slides = this.slides(dt, c, u, steer);
-    const { tuned } = this;
+    if (whips) {
+      this.braking = false;
+      this.gas = c.gas;
+    }
     const zip = tuned?.zip ?? 1;
     if (tuned) this.jumps(c.jump);
     const firm = this.flying ? (tuned ? HOP.turns : 0.12) : 1;
     // standing with a foot down it comes round on the spot, its wheels spinning
     const spins = u < 30 && u > -6 && this.gas > 0 ? 0.42 : 0;
-    const rolling = Math.max(spins, clamp(u / 75, -1, 1));
+    const rolling = whips ? 1 : Math.max(spins, clamp(u / 75, -1, 1));
     // a wheel gone pulls it over to that side, half a cushion not so much
     let pull = 0;
     for (const f of spec.feet)
       if (f.part && !this.has(f.part))
         pull += Math.sign(f.y) * (floats ? 0.1 : 0.3) * Math.min(1, Math.abs(u) / 90);
-    const sharp = slides ? SLIDE.turns : c.brake && u > 60 ? 1.18 : 1;
+    const sharp =
+      (whips ? WHIPS.turns : slides ? SLIDE.turns : c.brake && u > 60 ? 1.18 : 1) +
+      cuts * CUTS.turns;
     const rate = (steer * sharp * (1 - lame * 0.12) + pull) * spec.turn;
     this.spin += (rate * rolling - this.spin) * Math.min(1, dt * spec.nimble * firm);
 
@@ -361,13 +393,16 @@ export class Vehicle {
     const top = spec.top * zip * slow * this.help * (this.boosting ? 1.42 : this.wake ? 1.06 : 1);
     const before = u;
     if (!this.flying) {
-      if (slides) u -= SLIDE.slows * dt;
+      if (whips) u *= Math.exp(-WHIPS.stops * dt);
+      else if (slides) u -= SLIDE.slows * dt;
       else if (c.brake) u = this.brake(dt, c, u);
       else if (c.gas > 0) {
-        const force = spec.push * zip * (this.boosting ? 2.1 : 1) * c.gas;
+        const gas = c.gas * (1 - cuts * CUTS.gas);
+        const force = spec.push * zip * (this.boosting ? 2.1 : 1) * gas;
         if (u < top) u += force * (1 - sq(Math.max(0, u / top)) * 0.86) * dt;
         if (u > top) u -= (u - top) * (wades ? 3 : 1.5) * dt;
       } else u *= Math.exp(-0.75 * dt);
+      if (cuts && u > CUTS.least) u -= (u - CUTS.least) * CUTS.slows * cuts * dt;
       if (!road) u *= Math.exp((spec.rough - 1) * 0.66 * dt);
       if (lame) u *= Math.exp(-0.12 * lame * dt);
     } else if (tuned && this.boosting) {
@@ -434,7 +469,7 @@ export class Vehicle {
     // once it slides it goes on sliding while the wheel is straightened to catch it
     const turned = Math.abs(steer) > (slid > 0 ? 0.04 : 0.14) || Math.abs(this.aside) > 40;
     const can = this.spec.kind === 'car' || this.spec.kind === 'hover';
-    const on = can && c.brake && c.gas > 0 && !this.flying && u > 110 && turned;
+    const on = can && c.brake && c.gas > 0 && !this.flying && !this.whips && u > 110 && turned;
     if (on) this.slid += dt;
     else {
       if (this.pays && !this.flying && u > 90)

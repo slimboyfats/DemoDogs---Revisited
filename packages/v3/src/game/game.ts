@@ -2175,10 +2175,10 @@ export class Game {
         if (a.asleep || b.asleep) continue;
         if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
         if (!a.alive || !b.alive || a.hook?.to === b || b.hook?.to === a) continue;
+        if (this.bout?.smash.strikes(a, b)) continue;
         const t = bump(a, b);
         if (!t) continue;
         const { x, y, nx, ny } = t;
-        if (this.bout?.smash.strikes(a, b, x, y, t.z)) continue;
         if (this.rolling.begins(a, b, t)) continue;
         if (this.rolling.begins(b, a, { ...t, nx: -nx, ny: -ny })) continue;
         const [p, q] = [a.spec.mass, b.spec.mass];
@@ -2276,6 +2276,7 @@ export class Game {
           continue;
         }
         if (f.x > 0) continue;
+        if (v.whips && n % 3 === 0) fx.skid(x, y, v.z, v.vx - c * 60, v.vy - s * 60);
         if (road && (slip > 34 || locked) && this.chance() < Math.min(0.5, slip / 170 + 0.12))
           fx.skid(x, y, v.z, v.vx, v.vy);
         // at speed the road dusts behind them

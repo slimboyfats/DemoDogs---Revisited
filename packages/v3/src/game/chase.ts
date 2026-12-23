@@ -25,6 +25,8 @@ const BOOSTS = { off: 0.95, lens: 1.12, in: 4.6, out: 2 } as const;
  * better stand still while they steer clear of something. One with a wheel wants to see where the
  * nose points. */
 const TURNS = { points: { by: 1.5, most: 1.9 }, wheel: { by: 2.7, most: 2.5 } } as const;
+/** So many seconds go by from when whoever drives sees something until their thumb has said so. */
+const SEES = 0.2;
 /** From this speed on it is the way one goes that counts, and not where the nose points. */
 const GOES = 60;
 /** What a vehicle that is piled up to the top does to it: how much further off it is, how much more
@@ -68,6 +70,9 @@ export class Chase {
   private z = 0;
   /** Which way it looks, as a vehicle's nose does: 0 along x, on round to its left. */
   a = 0;
+  /** The same as it was a moment ago: what a thumb says is about that picture, and if it was taken
+   * for the one there is now, whoever drives would miss all they point at while it turns. */
+  seen = 0;
   private there = false;
   private rush = 0;
   private open = 0;
@@ -89,6 +94,7 @@ export class Chase {
     const me = this.game.shown();
     if (!this.there) {
       [this.x, this.y, this.z, this.a] = [me.x, me.y, me.z, me.a];
+      this.seen = this.a;
       this.there = true;
     }
     // the place it looks from goes along with the vehicle at once, up and down it comes after
@@ -105,6 +111,7 @@ export class Chase {
       const most = turns.most / this.calm;
       this.a = wrap(this.a + Math.max(-most, Math.min(most, by)) * dt);
     }
+    this.seen = wrap(this.seen + wrap(this.a - this.seen) * Math.min(1, dt / SEES));
     const { load } = this.game.me;
     this.load += ((load?.n ?? 0) / FULL - this.load) * Math.min(1, dt * LOADED.in);
     const boosts = me.boosting && me.ahead > 150;

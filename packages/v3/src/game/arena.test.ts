@@ -1,0 +1,352 @@
+import { beforeAll, describe, expect, it, test } from 'vitest';
+import { Pointer, type Behind } from '../input/hands';
+import { turn } from '../world/course';
+import { ARENA } from '../world/arena';
+import type { Solid } from '../world/solid';
+import { RIM } from './bout';
+import { Chase } from './chase';
+import { FULL } from './load';
+import { DT, type Game } from './game';
+import type { Gloves } from './gloves';
+import { MAKES, type Make } from './garage';
+import { blankGame } from './testing';
+import { idle, type Controls, type Vehicle } from './vehicle';
+
+/** An arena at the moment the lights go green, with nobody in it who does anything but the driver:
+ * the others are far off where nobody goes. */
+function alone(make: Make = 'bruiser', world: 'arena' | 'solo' = 'arena'): Stage {
+  const { game } = blankGame(make, undefined, world);
+  return new Stage(game, make);
+}
+
+class Stage {
+  constructor(
+    readonly game: Game,
+    make: Make,
+  ) {
+    this.again(make);
+  }
+
+  /** From the beginning, in another vehicle. */
+  again(make: Make): void {
+    const { game } = this;
+    game.lineUp(make);
+    game.begin(1);
+    while (!game.race.running) game.step(idle());
+  }
+
+  get me(): Vehicle {
+    return this.game.me;
+  }
+
+  /** So many seconds of it, with these hands. */
+  goes(seconds: number, hands: (v: Vehicle) => Partial<Controls>, others = true): void {
+    const { game } = this;
+    for (let i = 0; i < seconds * 120; i++) {
+      if (others)
+        for (const [k, v] of game.vehicles.entries())
+          if (v !== game.me) Object.assign(v, { x: -300 + k * 80, y: 2230, vx: 0, vy: 0, safe: 1 });
+      game.step({ ...idle(), ...hands(game.me) });
+      game.news.length = game.noises.length = 0;
+    }
+  }
+
+  put(v: Vehicle, x: number, y: number, a: number, speed = 0): void {
+    const go = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0 };
+    Object.assign(v, { x, y, a, spin: 0, ahead: speed, safe: 0, ...go });
+  }
+}
+
+const gas = { gas: 1 } as const;
+
+/** A thumb on the picture from behind, that points at a place all the while: by what is to be seen
+ * there, and late as thumbs are. */
+function thumb(game: Game, at: { readonly x: number; readonly y: number }): () => Controls {
+  const chase = new Chase(game);
+  const pointer = new Pointer();
+  const says: { when: number; way: number }[] = [];
+  let way = 0;
+  let n = 0;
+  return () => {
+    const { me: v, time } = game;
+    chase.step(DT);
+    if (n++ % 12 === 0)
+      says.push({
+        when: time + 0.2,
+        way: turn(Math.atan2(at.y - v.y, at.x - v.x), chase.a),
+      });
+    while (says[0] && says[0].when <= time) way = says.shift()!.way;
+    const c = idle();
+    const behind = { time, looks: chase.seen, faces: v.a, ahead: v.ahead };
+    pointer.tells(c, Math.sin(way) * 40, -Math.cos(way) * 40 * 0.62, behind);
+    return c;
+  };
+}
+
+describe('an arena', () => {
+  let stage: Stage;
+  beforeAll(() => {
+    stage = alone();
+  });
+
+  it('is the same from both homes', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    const all: Solid[] = [];
+    game.world.near(0, 0, 4000, (o) => all.push(o));
+    expect(all.length).toBeGreaterThan(200);
+    const key = (name: string, x: number, y: number): string =>
+      `${name} ${Math.round(x)} ${Math.round(y)}`;
+    // the boards, the stands and the flags are their own
+    const own = all.filter((s) => ARENA.inside(s.x, s.y) > 20);
+    const there = new Set(own.map((s) => key(s.model.name, s.x, s.y)));
+    for (const s of own) expect(there).toContain(key(s.model.name, -s.x, -s.y));
+  });
+
+  it('has something to smash right before everyone who sets out', () => {
+    for (const make of ['bruiser', 'mech', 'puffer'] as const) {
+      stage.again(make);
+      const { a } = stage.me;
+      stage.goes(3.2, () => ({ ...gas, want: a }));
+      expect(stage.me.load!.n, make).toBeGreaterThan(8);
+    }
+  });
+
+  it('is played without a gun', () => {
+    stage.again('tank');
+    const shots = Reflect.get(stage.game, 'shots') as unknown[];
+    for (let i = 0; i < 10; i++) {
+      stage.goes(0.15, () => ({ ...gas, fire: true, big: true }));
+      expect(shots.length).toBe(0);
+    }
+  });
+
+  it('counts what is brought home, and no more', () => {
+    stage.again('bruiser');
+    const { me, game } = stage;
+    const { scrap } = game.bout!;
+    const home = game.bout!.home(me)!;
+    stage.put(me, home.x + 330, 60, Math.PI);
+    for (let i = 0; i < 120; i++) me.load!.takes(me, 3, i, me.x, me.y, 20);
+    const { n } = me.load!;
+    expect(n).toBe(120);
+    stage.goes(1, () => ({}));
+    expect(scrap.held[me.team]).toBe(0);
+    stage.goes(6, (v) => {
+      const off = Math.hypot(v.x - home.x, v.y - home.y);
+      return off < 90 ? { brake: true } : { ...gas, want: Math.atan2(home.y - v.y, home.x - v.x) };
+    });
+    expect(me.load!.n).toBe(0);
+    expect(scrap.held[me.team]).toBeGreaterThan(105);
+    expect(scrap.held[me.team]).toBeLessThanOrEqual(135);
+  });
+
+  it('never has a vehicle carry more than there is room for', () => {
+    stage.again('bruiser');
+    const { load } = stage.me;
+    for (let i = 0; i < FULL + 200; i++) load!.takes(stage.me, 3, i & 255, 0, 0, 20);
+    expect(load!.n).toBeLessThanOrEqual(FULL);
+  });
+
+  test.each([
+    ['flat out on a boost blows up whoever it hits', 1.42, true],
+    ['only knocks them when it is not that fast', 0.9, false],
+  ])('one that is %s', (_, much, blown) => {
+    stage.again('bruiser');
+    const { game, me } = stage;
+    const foe = game.vehicles.find((v) => v.team !== me.team)!;
+    const top = me.spec.top * me.tuned!.zip * much;
+    stage.put(me, 200, 600, 0, top);
+    stage.put(foe, 330, 600, 1.4);
+    me.boost = 1;
+    for (let i = 0; i < 60; i++) game.step({ ...idle(), ...gas, want: 0, boost: blown });
+    expect(foe.alive).toBe(!blown);
+    expect(me.alive).toBe(true);
+  });
+
+  it('has a golden bone that stands up to a few rams, and then goes to hundreds of blocks', () => {
+    stage.again('mule');
+    const { game } = stage;
+    const { drops } = game.bout!;
+    game.bout!.left = 128.02;
+    stage.goes(4.5, () => ({}));
+    const prize = drops.prize!;
+    expect(prize).toBeTruthy();
+    stage.put(stage.me, prize.x - 420, prize.y, 0);
+    const hands = thumb(game, prize);
+    let took = 0;
+    for (; took < 25 && !prize.gone; took++) stage.goes(1, hands);
+    expect(prize.gone).toBe(true);
+    expect(took).toBeGreaterThan(3);
+    expect(took).toBeLessThan(20);
+    stage.goes(4, hands);
+    expect(stage.me.load!.n).toBeGreaterThan(60);
+  });
+});
+
+describe('driving in an arena', () => {
+  let stage: Stage;
+  beforeAll(() => {
+    stage = alone();
+  });
+  const back = (v: Vehicle, a: number): Partial<Controls> => ({
+    ...gas,
+    want: a,
+    brake: Math.abs(turn(v.a, a)) > 1.05,
+  });
+
+  it('turns round on the spot, whatever one drives, even with the nose at the boards', () => {
+    for (const make of MAKES) {
+      stage.again(make);
+      const { me } = stage;
+      const { long } = me.spec.hull;
+      stage.put(me, 0, -2267 + long + 6, -Math.PI / 2);
+      stage.goes(1.7, (v) => back(v, Math.PI / 2 - 0.05));
+      expect(Math.abs(turn(me.a, Math.PI / 2)), make).toBeLessThan(0.5);
+      stage.goes(1, (v) => back(v, Math.PI / 2 - 0.05));
+      expect(me.y, make).toBeGreaterThan(-2267 + long + 60);
+    }
+  });
+
+  it('gets to what a thumb points at, near or far and wherever it faces, and never circles round it', () => {
+    for (const make of ['bruiser', 'tank'] as const) {
+      stage.again(make);
+      const { game, me } = stage;
+      const all: Solid[] = [];
+      game.world.near(0, 0, 1800, (s) => {
+        const { kind, name } = s.model;
+        if (kind.hold === 'loose' && !RIM.test(name) && Math.abs(s.y) < 1300) all.push(s);
+      });
+      // those that stand most by themselves
+      const alone = (s: Solid): number =>
+        Math.min(...all.map((o) => (o === s ? Infinity : Math.hypot(o.x - s.x, o.y - s.y))));
+      const some = [...all].sort((p, q) => alone(q) - alone(p));
+      for (const far of [150, 300, 600])
+        for (const off of [0.9, 1.7, 2.6]) {
+          const thing = some.shift()!;
+          const { x, y } = thing;
+          const a = Math.atan2(y, x) + off;
+          stage.put(me, x - Math.cos(a) * far, y - Math.sin(a) * far, a - off, 380);
+          const hands = thumb(game, { x, y });
+          // right at it, or it went over the one beside it
+          const there = (): boolean =>
+            thing.gone || Math.hypot(me.x - x, me.y - y) < me.spec.hull.long + 18;
+          let t = 0;
+          for (; t < 6 && !there(); t += 0.1) stage.goes(0.1, hands);
+          expect(t, `${make} ${far} ${off}`).toBeLessThan(3.6);
+        }
+    }
+  });
+
+  it('is led round by the boards instead of stopped by them', () => {
+    for (const make of MAKES) {
+      stage.again(make);
+      const { me } = stage;
+      const fast = me.spec.top * me.tuned!.zip;
+      stage.put(me, 400, -2267 + 260, -Math.PI / 2 + 0.05, fast);
+      // straight at them all the while, as one does who looks elsewhere
+      stage.goes(0.45, () => ({ ...gas, want: -Math.PI / 2 + 0.05 }));
+      let least = Infinity;
+      for (let i = 0; i < 8; i++) {
+        stage.goes(0.1, () => gas);
+        least = Math.min(least, me.speed);
+      }
+      expect(least, make).toBeGreaterThan(fast * 0.3);
+      expect(ARENA.inside(me.x, me.y), make).toBeGreaterThan(0);
+      expect(Math.abs(me.vx), make).toBeGreaterThan(Math.abs(me.vy));
+    }
+  });
+
+  it('is thrown about by a glove, however tall whoever punches, and no faster than one can follow', () => {
+    for (const tall of ['mech', 'bigpaw', 'bruiser'] as const) {
+      const { game } = stage;
+      const there = (): Vehicle | undefined => game.vehicles.find((v) => v.name === tall);
+      // two sit out, others each time
+      do stage.again('wasp');
+      while (!there());
+      const { me } = stage;
+      const foe = there()!;
+      foe.team = 1 - me.team;
+      stage.put(me, 260, 600, 0, 420);
+      stage.put(foe, 130, 600, 0, 420);
+      for (let i = 0; i < 100; i++) me.load!.takes(me, 3, i, me.x, me.y, 20);
+      (Reflect.get(game.arms, 'gloves') as Gloves).throws(foe, 0);
+      let most = 0;
+      for (let i = 0; i < 40; i++) {
+        game.step({ ...idle(), ...gas, want: 0 });
+        most = Math.max(most, me.speed);
+      }
+      expect(me.load!.n, tall).toBeLessThan(50);
+      expect(most, tall).toBeGreaterThan(560);
+      expect(most, tall).toBeLessThan(760);
+    }
+  });
+});
+
+describe('a thumb that points on the picture from behind', () => {
+  const tells = (p: Pointer, way: number, behind: Behind): Controls => {
+    const c = idle();
+    p.tells(c, Math.sin(way) * 40, -Math.cos(way) * 40 * 0.62, behind);
+    return c;
+  };
+
+  it('drives straight on until it has moved', () => {
+    const c = idle();
+    new Pointer().tells(c, 2, 3, { time: 1, looks: 1, faces: 1, ahead: 300 });
+    expect(c).toMatchObject({ gas: 1, want: null, brake: false });
+  });
+
+  it('points a way on the ground, by where the picture looks', () => {
+    const c = tells(new Pointer(), 0.8, { time: 1, looks: 1, faces: 1, ahead: 300 });
+    expect(c.want).toBeCloseTo(0.2);
+    expect(c.brake).toBe(false);
+  });
+
+  it('means one and the same way back while the picture comes round after the vehicle', () => {
+    const p = new Pointer();
+    let time = 1;
+    const first = tells(p, Math.PI - 0.1, { time, looks: 0, faces: 0, ahead: 300 });
+    expect(first.brake).toBe(true);
+    for (const looks of [-0.6, -1.4, -2.4, -2.8]) {
+      const faces = looks - 0.2;
+      const c = tells(p, Math.PI - 0.1, { time: (time += 0.3), looks, faces, ahead: 100 });
+      expect(c.want).toBeCloseTo(first.want!);
+    }
+    // it lies where the nose points by now: on with it
+    const on = { looks: -2.8, faces: first.want!, ahead: 100 };
+    expect(tells(p, Math.PI, { time: (time += 0.1), ...on }).brake).toBe(false);
+    // to the side is to the side again
+    const aside = tells(p, 0.5, { time: time + 0.3, looks: -2.8, faces: -2.8, ahead: 300 });
+    expect(aside.want).toBeCloseTo(-3.3);
+  });
+
+  it('goes back once more when it is held back until the picture has come round, or moves', () => {
+    const p = new Pointer();
+    const back = Math.PI - 0.1;
+    const { want } = tells(p, back, { time: 1, looks: 0, faces: 0, ahead: 300 });
+    const there = { looks: want! + 0.05, faces: want!, ahead: 300 };
+    const again = tells(p, back, { time: 4, ...there });
+    expect(Math.abs(turn(want!, again.want!))).toBeGreaterThan(2.8);
+    expect(again.brake).toBe(true);
+    const moved = tells(p, back - 0.5, { time: 4.3, looks: 1, faces: 1, ahead: 300 });
+    expect(turn(moved.want!, 1 - back + 0.5)).toBeCloseTo(0);
+  });
+
+  it('is a moment late, and what goes round has gone on since', () => {
+    const p = new Pointer();
+    let c = idle();
+    for (let i = 0; i < 40; i++)
+      c = tells(p, 0.3 + i * 0.02, { time: 1 + i / 60, looks: 0, faces: -0.5, ahead: 300 });
+    // at 1.2 a second, for 0.2 of one
+    expect(c.want).toBeCloseTo(-(0.3 + 39 * 0.02) - 0.24, 2);
+    // somewhere else all of a sudden is not on
+    c = tells(p, -0.4, { time: 1 + 40 / 60, looks: 0, faces: 0, ahead: 300 });
+    expect(c.want).toBeCloseTo(0.4);
+  });
+
+  it('throws the vehicle round sooner the slower it is', () => {
+    const at = (ahead: number): boolean =>
+      tells(new Pointer(), 1.1, { time: 1, looks: 0, faces: 0, ahead }).brake;
+    expect(at(60)).toBe(true);
+    expect(at(400)).toBe(false);
+  });
+});

@@ -3,7 +3,7 @@ import { RINGS } from '../engine/domes';
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
-import type { Arena, Home, Rules } from '../world/arena';
+import { around, type Arena, type Home, type Rules } from '../world/arena';
 import { turn, type Stand } from '../world/course';
 import { Fetcher } from './fetcher';
 import type { Game } from './game';
@@ -19,8 +19,6 @@ import type { Prey, Tuned, Vehicle } from './vehicle';
 const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
 /** How many are on each side. */
 const SIDE = 4;
-/** Where they stand who are all for themselves: about the middle, so far off it. */
-const AROUND = { x: 2300, y: 1750 } as const;
 /** Where each of a side stands in its dome before it begins, whoever drives first: in a wedge, that
  * one at its point, and how far apart and behind one another. */
 const SEATS = [0, -1, 1, 2] as const;
@@ -209,9 +207,7 @@ export class Bout {
         a: on > 0 ? 0 : Math.PI,
       };
     }
-    const a = (i / all) * Math.PI * 2 + 0.3;
-    const [x, y] = [Math.cos(a) * AROUND.x, Math.sin(a) * AROUND.y];
-    return { x, y, a: Math.atan2(-y, -x) };
+    return around(i / all);
   }
 
   /** Those on the same side, by their places in the list. */

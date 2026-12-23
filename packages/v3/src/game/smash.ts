@@ -3,10 +3,10 @@ import { M } from '../engine/materials';
 import { bang, clap, ribbon } from '../fx/arena';
 import { turn } from '../world/course';
 import type { Solid } from '../world/solid';
-import type { Bout } from './bout';
+import { RIM, type Bout } from './bout';
 import type { Game } from './game';
 import type { Piece } from './pieces';
-import type { Touch } from './touching';
+import { bump, type Touch } from './touching';
 import type { Controls, Vehicle } from './vehicle';
 
 /** From how fast on things give way to whoever drives into them. */
@@ -27,14 +27,31 @@ const RAMS = { all: 8, flat: 2, from: 110, every: 0.5, gives: 14, r: 10, back: 2
 const BLOWS = 0.85;
 /** One that goes this much faster than it can without a boost is a rocket itself: whoever it hits
  * with its nose, so far to the side of that at the most, is blown to bits, and it goes on with so
- * much of its speed. */
-const HOT = { from: 1.2, side: 0.9, keeps: 0.9 } as const;
+ * much of its speed. It need not quite touch them: `wide` blocks off will do, and so much higher up
+ * or lower down. A rival has to touch those who drive themselves. */
+const HOT = { from: 1.2, side: 0.9, keeps: 0.9, wide: 14, higher: 22 } as const;
 /** Whoever goes for somebody on a boost is helped to: if that is no more than so far beside the way
- * they point, or beside their nose if they do not, and so many blocks off at the most. */
-const AIMS = { points: 0.45, nose: 0.2, far: 640 } as const;
-/** Along the boards one slides: so much of what goes at them comes back, and so soon the nose has
- * turned along them, if it does not point at them more than so much. */
-const BOARDS = { back: 0.22, turns: 7, most: 1.15 } as const;
+ * they point, or so many blocks, or beside their nose if they do not point; and so many blocks off
+ * at the most. */
+const AIMS = { points: 0.45, wide: 120, nose: 0.2, far: 640 } as const;
+/** Whoever points the way with a thumb means something, and points no better than beside it: a
+ * vehicle is led to what lies there, `near` blocks beside that way or `wide` ones if it is on the
+ * side they want to turn to, by more than `from` and wholly so by `over` more. No further off than
+ * `far`; of two it is the one that lies nearer to that way, how far off it is counting for so much.
+ * One that drifts to the side aims from where that takes it in so many seconds. */
+const MEANS = {
+  near: 36,
+  wide: 90,
+  from: 0.05,
+  over: 0.2,
+  far: 330,
+  off: 0.12,
+  drifts: 0.25,
+} as const;
+/** The boards lead one round, as if their foot were a curve: of the speed that goes at them so much
+ * comes back and so much goes on along them, and the nose comes round with it at once if that was
+ * more than `from`; else by and by, so soon. */
+const BOARDS = { back: 0.16, on: 0.62, from: 110, turns: 7 } as const;
 
 /**
  * There is no gun in an arena: what one has is the vehicle itself. Nothing there stops anybody who
@@ -132,10 +149,11 @@ export class Smash {
     return v.ahead > v.spec.top * (v.tuned?.zip ?? 1) * HOT.from;
   }
 
-  /** What hands mean that hold the boost and point about at somebody: right at where that one will
-   * be. Thumbs are not that exact. */
+  /** What hands mean that point about at something, or hold the boost and point about at somebody:
+   * right at it, or at where that one will be. Thumbs are not that exact. */
   aims(v: Vehicle, c: Controls): Controls {
-    if (!v.driven || !c.boost || c.brake || v.boost <= 0) return c;
+    if (!v.driven || c.brake) return c;
+    if (!c.boost || v.boost <= 0) return c.want === null ? c : this.means(v, c, c.want);
     if (c.want === null && c.steer) return c;
     const to = c.want ?? v.a;
     let least: number = c.want === null ? AIMS.nose : AIMS.points;
@@ -146,10 +164,51 @@ export class Smash {
       if (far > AIMS.far) continue;
       const t = far / Math.max(260, v.speed);
       const a = Math.atan2(o.y + o.vy * t - v.y, o.x + o.vx * t - v.x);
-      const off = Math.abs(turn(to, a));
+      let off = Math.abs(turn(to, a));
+      // of somebody near a thumb is far beside
+      if (c.want !== null && off < 1.3)
+        off = Math.min(off, (Math.sin(off) * far * AIMS.points) / AIMS.wide);
       if (off < least) [want, least] = [a, off];
     }
     return want === null ? c : { ...c, want };
+  }
+
+  /** Whoever points that `way` is led to the thing they mean. */
+  private means(v: Vehicle, c: Controls, way: number): Controls {
+    const [cw, sw] = [Math.cos(way), Math.sin(way)];
+    const off = turn(v.a, way);
+    const turns = Math.max(0, Math.min(1, (Math.abs(off) - MEANS.from) / MEANS.over));
+    const wide = MEANS.near + (MEANS.wide - MEANS.near) * turns;
+    let least = Infinity;
+    let want = way;
+    this.lies(v.x, v.y, MEANS.far, (x, y, far) => {
+      const t = Math.min(MEANS.drifts, (0.45 * far) / Math.max(60, v.speed));
+      const [dx, dy] = [x - v.x - v.vx * t, y - v.y - v.vy * t];
+      const across = Math.abs(dx * sw - dy * cw);
+      const much = across + far * MEANS.off;
+      if (much >= least || across > wide || dx * cw + dy * sw < 0) return;
+      const a = Math.atan2(dy, dx);
+      if (across < MEANS.near || off * turn(v.a, a) > 0) [least, want] = [much, a];
+    });
+    return want === way ? c : { ...c, want };
+  }
+
+  /** Where there is something to get within `r` of a place, and how far off. */
+  private lies(
+    x: number,
+    y: number,
+    r: number,
+    tell: (x: number, y: number, far: number) => void,
+  ): void {
+    const { world, crates } = this.game;
+    const is = (o: { readonly x: number; readonly y: number }): void => {
+      const far = Math.hypot(o.x - x, o.y - y);
+      if (far < r) tell(o.x, o.y, far);
+    };
+    world.near(x, y, r, (s) => {
+      if (s.model.kind.hold !== 'none' && !RIM.test(s.model.name)) is(s);
+    });
+    for (const o of crates.all) if (crates.there(o)) is(o);
   }
 
   /** What there is to see of one that is that fast: a clap as it gets there, and then two bright
@@ -173,11 +232,14 @@ export class Smash {
   }
 
   /** Two of them meet: whether that was the end of one. */
-  strikes(a: Vehicle, b: Vehicle, x: number, y: number, z: number): boolean {
+  strikes(a: Vehicle, b: Vehicle): boolean {
     const [p, q] = [this.at(a, b), this.at(b, a)];
     if (!p && !q) return false;
     // of two that come at each other like that the faster one has it
     const [by, hit] = p && (!q || a.speed >= b.speed) ? [a, b] : [b, a];
+    const t = bump(by, hit, HOT.higher, by.driven || !hit.driven ? HOT.wide : 0);
+    if (!t) return false;
+    const { x, y, z } = t;
     const { game } = this;
     if (game.fx.seen(x, y)) {
       bang(game.fx, x, y, z + 8, 1.3);
@@ -218,18 +280,23 @@ export class Smash {
     if (deep > 0) return;
     v.x -= c * deep * 0.3;
     v.y -= s * deep * 0.3;
+    // the way along them that is nearer to where one was going
+    const one = turn(v.a, Math.atan2(c, -s));
+    const more = v.spin * 0.12;
+    const on = Math.abs(one - more) < Math.PI / 2 ? 1 : -1;
+    const along = on > 0 ? one : turn(v.a, Math.atan2(-c, s));
     const out = v.vx * c + v.vy * s;
     if (out < 0) {
-      v.vx -= c * out * (1 + BOARDS.back);
-      v.vy -= s * out * (1 + BOARDS.back);
+      const goes = out < -BOARDS.from && nose < 0 ? -out * BOARDS.on * on : 0;
+      v.vx -= c * out * (1 + BOARDS.back) + s * goes;
+      v.vy -= s * out * (1 + BOARDS.back) - c * goes;
+      if (goes) v.spin = along * v.spec.nimble;
       if (out < -120) {
         this.game.noise('crash', v.x, v.y, Math.min(1, -out / 500));
         this.game.fx.jolt(v.x, v.y, Math.min(4, -out * 0.01));
         this.bout.jarred(v, v.x - c * long, v.y - s * long, v.z + 10, -out);
       }
     }
-    const along = turn(v.a, Math.atan2(c, -s));
-    const by = Math.abs(along) < Math.PI / 2 ? along : turn(v.a, Math.atan2(-c, s));
-    if (nose < 0 && Math.abs(by) < BOARDS.most) v.a += by * Math.min(1, dt * BOARDS.turns);
+    if (nose < 0) v.a += along * Math.min(1, dt * BOARDS.turns);
   }
 }

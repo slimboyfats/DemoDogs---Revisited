@@ -78,20 +78,21 @@ export function touch(v: Vehicle, s: Solid): Touch | null {
 }
 
 /** Two vehicles that bump: each is three rounds in a row along its middle. One that is so much
- * higher up than the other goes over it. */
+ * higher up than the other goes over it. With `more` they need not quite touch. */
 export function bump(
   a: Vehicle,
   b: Vehicle,
   higher = 14,
+  more = 0,
 ): (Touch & { readonly deep: number }) | null {
-  const far = a.spec.hull.long + b.spec.hull.long;
+  const far = a.spec.hull.long + b.spec.hull.long + more;
   if (sq(a.x - b.x) + sq(a.y - b.y) > far * far || Math.abs(a.z - b.z) > higher) return null;
   const rounds = (v: Vehicle): [number, number][] => {
     const { long, wide } = v.spec.hull;
     const d = Math.max(0, long - wide);
     return [-d, 0, d].map((k) => [v.x + Math.cos(v.a) * k, v.y + Math.sin(v.a) * k]);
   };
-  const r = a.spec.hull.wide + b.spec.hull.wide;
+  const r = a.spec.hull.wide + b.spec.hull.wide + more;
   let best: (Touch & { deep: number }) | null = null;
   for (const [px, py] of rounds(a))
     for (const [qx, qy] of rounds(b)) {

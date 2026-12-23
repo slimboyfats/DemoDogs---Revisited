@@ -151,7 +151,18 @@ async function play(): Promise<void> {
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
     game.view.camera(canvas.width / canvas.height, zoom);
+  /** Where the picture is from behind the vehicle one drives by that. */
+  const sits = (): void => {
+    const behind = (): Behind => ({
+      time: game.time,
+      looks: game.view.chase.seen,
+      faces: game.shown().a,
+      ahead: game.me.ahead,
+    });
+    hands.behind = game.bout ? behind : null;
+  };
   if (still) {
+    sits();
     // `?pick` stays with the picking of a vehicle, else the race is on
     if (!query.has('pick')) {
       game.begin(laps);
@@ -168,6 +179,7 @@ async function play(): Promise<void> {
       for (let i = 0; now < t; i++) {
         now += STEP;
         game.step({ ...hands.read(), ...controls });
+        game.view.chase.points = hands.points;
         if (!sound) continue;
         if (now < from) {
           game.noises.length = 0;
@@ -222,14 +234,10 @@ async function play(): Promise<void> {
   // ---- the screens: picking a vehicle and a track, racing, and the results over the race's end
 
   const hud = new Hud(game, buttons, () => (game.bout ? set.rounds : set.raced) - 1);
-  /** Where the picture is from behind the vehicle one drives by that. */
+  /** Another world may be another kind of game. */
   const seats = (): void => {
     const { bout } = game;
-    const behind = (): Behind => ({
-      looks: game.view.chase.a,
-      ahead: game.me.ahead,
-    });
-    hands.behind = bout ? behind : null;
+    sits();
     settings.classList.toggle('arena', bout !== null);
     $('#tow').textContent = bout ? 'TOW ME' : 'BACK TO ROAD';
   };

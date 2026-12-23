@@ -199,7 +199,6 @@ const PITCH = {
   course: arenaCourse,
   ground: arenaGround,
   floor: arenaFloor,
-  lay: layArena,
   things: [
     ...['house', 'hall', 'tree', 'pine', 'crate', 'barrel', 'tnt', 'fuel', 'parked', 'crane'],
     'prize',
@@ -219,12 +218,14 @@ const ARENAS = {
     ...PITCH,
     title: 'TEAMS',
     says: 'Four against four. Fill your dome with blocks, and blow theirs out of it.',
+    lay: layArena('teams'),
     rules: 'teams',
   },
   solo: {
     ...PITCH,
     title: 'ON YOUR OWN',
     says: 'Eight dogs and no home. Whoever has the biggest pile at the end wins.',
+    lay: layArena('solo'),
     rules: 'solo',
   },
 } as const satisfies Record<string, World>;

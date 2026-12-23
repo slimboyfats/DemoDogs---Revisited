@@ -7,8 +7,9 @@ import type { Solid } from '../world/solid';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
-/** How a punch goes: seconds out, there, and back; how far out, and how big the glove is. */
-const PUNCH = { out: 0.15, stays: 0.1, back: 0.36, reach: 230, r: 29 } as const;
+/** How a punch goes: seconds out, there, and back; how far out, and how big the glove is. From high
+ * up it comes down to this over the ground: low ones are hit, too. */
+const PUNCH = { out: 0.15, stays: 0.1, back: 0.36, reach: 230, r: 29, low: 26 } as const;
 /** What it does to whoever it finds: how fast they fly on and up, what part of what they carry comes
  * off, and what their frame has of it. */
 const HITS = { on: 620, up: 150, sheds: 0.8, least: 24, harm: 0.3, bite: 21 } as const;
@@ -53,6 +54,14 @@ export class Gloves {
     return Math.max(0, 1 - Math.max(0, t - PUNCH.out - PUNCH.stays) / PUNCH.back);
   }
 
+  /** Where one starts from, and how far on and down it is. */
+  private lies(p: Punch, shown: boolean): readonly [from: Vec3, on: number, down: number] {
+    const from = this.nose(p.by, shown);
+    const far = this.far(p);
+    const { z } = shown ? this.game.shown(p.by) : p.by;
+    return [from, far * PUNCH.reach, Math.max(0, from[2] - z - PUNCH.low) * far];
+  }
+
   step(): void {
     const { game } = this;
     for (let i = this.all.length - 1; i >= 0; i--) {
@@ -63,10 +72,9 @@ export class Gloves {
         continue;
       }
       if (t > PUNCH.out + PUNCH.stays) continue;
-      const [x, y, z] = this.nose(p.by, false);
-      const far = this.far(p) * PUNCH.reach;
+      const [[x, y, z], far, down] = this.lies(p, false);
       const [c, s] = [Math.cos(p.a), Math.sin(p.a)];
-      this.meets(p, x + c * far, y + s * far, z + 6, c, s);
+      this.meets(p, x + c * far, y + s * far, z - down + 6, c, s);
     }
   }
 
@@ -80,7 +88,8 @@ export class Gloves {
       if (Math.hypot(v.x - x, v.y - y) > room || Math.abs(v.z + v.spec.mid - z) > 62) continue;
       p.hit.add(v);
       const { mass } = v.spec;
-      const hard = HITS.on * Math.sqrt(mass);
+      // that fast and no faster, whichever way it went before
+      const hard = Math.max(0, HITS.on / Math.sqrt(mass) - v.vx * c - v.vy * s) * mass;
       v.knock(x, y, c * hard, s * hard);
       v.toss(HITS.up / Math.sqrt(mass), (game.roll() - 0.5) * 4, (game.roll() - 0.5) * 5);
       const n = Math.floor((v.load?.n ?? 0) * HITS.sheds) + HITS.least;
@@ -89,6 +98,7 @@ export class Gloves {
       if (v === game.me) {
         game.felt = 1;
         fx.shake += 9;
+        game.news.push({ text: `PUNCHED BY ${game.called(p.by)}`, tone: 'bad' });
       }
       game.harm(v, HITS.harm, p.by);
     }
@@ -126,18 +136,18 @@ export class Gloves {
 
   draw(r: Renderer): void {
     for (const p of this.all) {
-      const [x, y, z] = this.nose(p.by, true);
-      const far = this.far(p) * PUNCH.reach;
+      const [[x, y, z], far, down] = this.lies(p, true);
       const [c, s] = [Math.cos(p.a), Math.sin(p.a)];
       // the spring: links that lie one across the other
       const n = 15;
       for (let i = 0; i < n; i++) {
-        const at = ((i + 0.5) / n) * far;
+        const k = (i + 0.5) / n;
+        const at = k * far;
         const side = i % 2 ? 5 : -5;
         r.cubes.add(
           x + c * at - s * side,
           y + s * at + c * side,
-          z + 9,
+          z - down * k + 9,
           6.4,
           p.a,
           0.8,
@@ -148,7 +158,7 @@ export class Gloves {
       }
       // it is drawn longer as it flies out
       const k = 1 + 0.22 * Math.max(0, 1 - (this.game.time - p.at) / PUNCH.out);
-      r.draw(this.look, stands(x + c * far, y + s * far, z - 2, p.a, k));
+      r.draw(this.look, stands(x + c * far, y + s * far, z - down - 2, p.a, k));
     }
   }
 }

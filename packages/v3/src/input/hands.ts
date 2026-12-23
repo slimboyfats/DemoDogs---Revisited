@@ -1,5 +1,6 @@
 import type { Controls } from '../game/vehicle';
 import { idle } from '../game/vehicle';
+import { turn } from '../world/course';
 
 /** The buttons under the right thumb. */
 export const BUTTONS = ['fire', 'big', 'mine', 'boost', 'brake'] as const;
@@ -44,11 +45,26 @@ const REACH = 46;
  * round, and so far down it wants to go back. */
 const WHEEL = { dead: 4, full: 54, back: 34 } as const;
 /** One that points the way to go on a picture from behind the vehicle: how much shorter the ground is
- * drawn up and down that picture; from how far round it slides the vehicle about; and from where on,
- * nearly straight down, it wants to go back, until it points further to the side again than that. */
-const BEHIND = { flat: 0.62, slides: 1.9, back: 2.5, till: 2.2 } as const;
-/** As slow as this nothing slides. */
-const SLIDES = 140;
+ * drawn up and down that picture; how far off its nose that way must be for the vehicle to be thrown
+ * about, sliding, or on the spot where it goes no faster than `slow`; from where on, nearly
+ * straight down, it wants to go back, until it points further to the side again than that. It says
+ * so anew when it has moved by so much down there, and when the picture has come round but for so
+ * much and it is there still. */
+const BEHIND = {
+  flat: 0.62,
+  slides: 1.2,
+  whips: 1.05,
+  slow: 190,
+  back: 2.4,
+  till: 2,
+  anew: 0.4,
+  round: 0.15,
+} as const;
+/** A thumb is late. If the way it points goes round, as it does when it is after something that one
+ * drives past, that has gone round further since: so many seconds of it are made up for, by how fast
+ * it went round over the last so many. That is no faster than `most`, and starts anew when the thumb
+ * jumps by so much or has not been there for so long. */
+const LATE = { by: 0.2, over: 0.12, most: 4, jumps: 0.35, after: 0.2 } as const;
 /** The buttons of a gamepad, as its makers number them, and what each does; and in an arena. */
 const PADS: Readonly<Partial<Record<Button, readonly number[]>>> = {
   fire: [2, 5],
@@ -81,9 +97,69 @@ export const veering = (dx: number, dy: number): number => Math.atan2(dx, -dy / 
 
 /** What there is to know of a picture from behind the vehicle for hands to drive by it. */
 export interface Behind {
-  /** Which way it looks, and how fast the vehicle goes ahead. */
+  /** The game's clock. */
+  readonly time: number;
+  /** Which way it looked when the thumb was told where to go, which is a moment ago; which way the
+   * vehicle's nose points, and how fast that goes ahead. */
   readonly looks: number;
+  readonly faces: number;
   readonly ahead: number;
+}
+
+/**
+ * A thumb that points somewhere on a picture from behind the vehicle: that is where it goes, and if
+ * it has to turn round for that it does, at once and wherever it stands. Nobody has to back out of
+ * anything.
+ */
+export class Pointer {
+  /** Pointed back, it goes the `way` that was then, for as long as the thumb stays where it was `at`:
+   * the picture comes round after it, so that what is back on it is another way every moment, and it
+   * would never have done with turning. */
+  private back: { at: number; way: number } | null = null;
+  /** The way it said last, and when; and how fast that goes round. */
+  private said = 0;
+  private when = -1;
+  private turns = 0;
+
+  /** The thumb is gone. */
+  drop(): void {
+    this.back = null;
+    this.when = -1;
+  }
+
+  /** What it says: `dx` and `dy` are how far it has gone from where it came down. */
+  tells(c: Controls, dx: number, dy: number, { time, looks, faces, ahead }: Behind): void {
+    c.gas = 1;
+    // until it has moved it is straight on
+    if (Math.hypot(dx, dy) < DEAD) return;
+    const way = veering(dx, dy);
+    const { slides, whips, slow, back, till, anew, round } = BEHIND;
+    if (Math.abs(way) < (this.back ? till : back)) this.back = null;
+    else if (
+      !this.back ||
+      Math.abs(turn(this.back.at, way)) > anew ||
+      Math.abs(turn(looks, this.back.way)) < round
+    )
+      this.back = { at: way, way: looks - way };
+    const says = this.back?.way ?? looks - way;
+    this.follows(time, says);
+    c.want = says + this.turns * LATE.by;
+    c.brake = Math.abs(turn(faces, c.want)) > (ahead > slow ? slides : whips);
+  }
+
+  /** How fast the way it says goes round. */
+  private follows(time: number, says: number): void {
+    const dt = time - this.when;
+    if (dt <= 0) return;
+    const by = turn(this.said, says);
+    const { most } = LATE;
+    if (this.when < 0 || dt > LATE.after || Math.abs(by) > LATE.jumps) this.turns = 0;
+    else {
+      const rate = Math.max(-most, Math.min(most, by / dt));
+      this.turns += (rate - this.turns) * Math.min(1, dt / LATE.over);
+    }
+    [this.said, this.when] = [says, time];
+  }
 }
 
 /**
@@ -107,8 +183,7 @@ export class Hands {
   wheel = false;
   /** Whether it was last steered by pointing the way, and not with a wheel or keys. */
   points = true;
-  /** Whether a thumb has it go back. */
-  private backs = false;
+  private readonly pointer = new Pointer();
   /** Which buttons of a mouse are down. */
   private mouse = 0;
   /** Whether a gamepad was plugged in. */
@@ -153,7 +228,7 @@ export class Hands {
     else {
       this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       this.last = null;
-      this.backs = false;
+      this.pointer.drop();
     }
     this.show();
   };
@@ -254,23 +329,6 @@ export class Hands {
     c.brake ||= c.gas > 0 && c.steer !== 0;
   }
 
-  /** A thumb points somewhere on a picture from behind the vehicle. */
-  private heads(c: Controls, dx: number, dy: number, { looks, ahead }: Behind): void {
-    c.gas = 1;
-    // until it has moved it is straight on
-    if (Math.hypot(dx, dy) < DEAD) return;
-    const off = Math.abs(Math.atan2(dx, -dy));
-    this.backs = off > (this.backs ? BEHIND.till : BEHIND.back);
-    if (this.backs) {
-      c.gas = 0;
-      c.brake = true;
-      c.steer = -turning(dx);
-      return;
-    }
-    c.want = looks - veering(dx, dy);
-    c.brake = off > BEHIND.slides && ahead > SLIDES;
-  }
-
   read(): Controls {
     const c = idle();
     const s = this.stick;
@@ -280,7 +338,7 @@ export class Hands {
       // pulled down it slows down, and then it goes back
       c.brake = s.dy > WHEEL.back && s.dy > Math.abs(s.dx) * 0.8;
       c.gas = c.brake ? 0 : 1;
-    } else if (s && behind) this.heads(c, s.dx, s.dy, behind);
+    } else if (s && behind) this.pointer.tells(c, s.dx, s.dy, behind);
     else if (s) {
       this.last = pointing(s.dx, s.dy, this.flat) ?? this.last;
       c.want = this.last;

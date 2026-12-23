@@ -78,6 +78,14 @@ export const arenaCourse = (): Course => new Course(CORNERS, HALF, 640, 400);
 const HOME = { x: 2130, r: 176 } as const;
 const HOMES: readonly Home[] = [-1, 1].map((k) => ({ x: k * HOME.x, y: 0, r: HOME.r }));
 
+/** Where they set out who are all for themselves: about the middle, so far off it, looking there. */
+const AROUND = { x: 2300, y: 1750 } as const;
+export function around(k: number): { x: number; y: number; a: number } {
+  const a = k * Math.PI * 2 + 0.3;
+  const [x, y] = [Math.cos(a) * AROUND.x, Math.sin(a) * AROUND.y];
+  return { x, y, a: Math.atan2(-y, -x) };
+}
+
 /** How far outside of the edge a place lies, less than nothing inside of it. */
 function out(x: number, y: number): number {
   const u = Math.abs(x) - EDGE.x + EDGE.r;
@@ -120,6 +128,10 @@ const GROVES = [
   [1560, 1130],
   [1520, -1290],
 ] as const;
+
+/** Crates right before the noses of those who set out, so far off, two rows of them or one: nobody
+ * has to look for what it is all about. */
+const FIRST = { teams: 440, solo: 350, apart: 47, behind: 42 } as const;
 
 /** Where the tank is filled up: all of it in the corners of the road that goes round and in the
  * middle of its long sides, some of it on the way from one place to the next. */
@@ -332,16 +344,20 @@ export const arenaGround = (): Ground => (x0, y0, p) => {
 
 // ---- what stands on it
 
-export const layArena = (course: Course, land: Lie): Laid => new Stadium(course, land).laid;
+export const layArena =
+  (rules: Rules) =>
+  (course: Course, land: Lie): Laid =>
+    new Stadium(course, land, rules).laid;
 
 class Stadium extends Yard {
-  constructor(course: Course, land: Lie) {
+  constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.ring();
     this.village();
     this.yards();
     this.green();
     this.stacks();
+    this.first(rules);
     for (const [k, h] of HOMES.entries())
       for (let i = 0; i < 8; i++) {
         const a = ((i + 0.5) / 8) * Math.PI * 2;
@@ -468,6 +484,30 @@ class Stadium extends Yard {
     for (const [k, [x, y]] of STACKS.entries())
       for (const [i, name] of l.entries())
         this.both(name, x - 60 + (i % 4) * 40, y - 20 + (i >> 2) * 40, (dice(k, i) - 0.5) * 0.5);
+  }
+
+  /** The crates before those who set out. */
+  private first(rules: Rules): void {
+    const { teams, solo, apart, behind } = FIRST;
+    const turned = (i: number, k: number): number => (dice(i, k, 6) - 0.5) * 0.5;
+    if (rules === 'teams')
+      for (let i = 0; i < 9; i++) {
+        const [row, y] = i < 5 ? [0, (i - 2) * apart] : [1, (i - 6.5) * apart];
+        const name = i === 2 ? 'barrel-green' : 'crate';
+        this.both(name, HOME.x - teams - row * behind, y, turned(i, 0));
+      }
+    else
+      for (let k = 0; k < 8; k++) {
+        const { x, y, a } = around(k / 8);
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        for (const i of [-1, 0, 1])
+          this.put(
+            'crate',
+            x + c * solo - s * i * apart,
+            y + s * solo + c * i * apart,
+            a + turned(i, k),
+          );
+      }
   }
 }
 
