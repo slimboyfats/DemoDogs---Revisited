@@ -34,8 +34,8 @@ for (const v of all) {
         v.parts.some((p) => p.name === name),
         name,
       ).toBe(true);
-    // but for the mice, which run by themselves
-    if (v.make !== 'cat-mouse') has('dog');
+    // but for the mice, which run by themselves, and a wagon full of milk
+    if (v.make !== 'cat-mouse' && v.make !== 'cat-tanker') has('dog');
     const { spec } = GARAGE[v.make];
     for (const name of [spec.gun.part, spec.big.part, spec.core.part, ...spec.vital, ...spec.safe])
       has(name);

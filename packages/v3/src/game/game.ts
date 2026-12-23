@@ -1767,7 +1767,7 @@ export class Game {
         const [a, b] = [l[i]!, l[k]!];
         if (a.asleep || b.asleep) continue;
         if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
-        if (!a.alive || !b.alive) continue;
+        if (!a.alive || !b.alive || a.hook?.to === b || b.hook?.to === a) continue;
         const t = bump(a, b);
         if (!t) continue;
         const { x, y, nx, ny } = t;

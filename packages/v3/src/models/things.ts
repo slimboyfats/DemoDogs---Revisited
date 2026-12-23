@@ -46,10 +46,11 @@ import {
   parked,
   stall,
 } from './town';
+import { dairy, logs, stump } from './dairy';
 import { bush, GROWN, pine, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
-import { hairball, slug } from './shots';
+import { hairball, slug, yarn } from './shots';
 import {
   arrows,
   barrel,
@@ -119,6 +120,8 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...several('bush', 6, bush),
   ...several('rock', 3, (i) => rock(i, 18 + i * 7, 11 + i * 6)),
   ...several('ruin', 3, (i) => ruin(i + 1)),
+  ...several('stump', 3, stump),
+  logs,
   ...several('fan-down', LOOKS, (i) => fan(FANS[i % FANS.length]!, SHIRTS[i % 9]!, false)),
   ...several('fan-up', LOOKS, (i) => fan(FANS[i % FANS.length]!, SHIRTS[i % 9]!, true)),
   ...Object.assign(
@@ -152,6 +155,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'camp-wall': wall,
   'camp-hq': hq,
   'camp-shed': shed,
+  'camp-dairy': dairy,
   'camp-silo': silo,
   'camp-fish': fish,
   'camp-tent': tent,
@@ -165,6 +169,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   round: () => block(M.fire),
   'round-slug': slug,
   'round-hairball': hairball,
+  'round-wool': yarn,
   rocket,
   parachute,
   'arms-saw': sawBlade,

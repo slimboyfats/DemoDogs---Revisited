@@ -218,7 +218,7 @@ function jaw(): Volume {
 }
 
 /** A gun for each of its shoulders: a round shield with a claw's stripes, two barrels. */
-function claw(): Volume {
+export function claw(): Volume {
   const v = new Volume(52, 22, 20);
   const c = 11;
   v.shape((x, y, z) => {
@@ -282,7 +282,7 @@ function paw(on: number): Volume {
 }
 
 /** One joint of its tail; the last has a ball of spikes at its end. */
-function tail(last: boolean): Volume {
+export function tail(last: boolean): Volume {
   const v = new Volume(38, 20, 20);
   v.shape((x, y, z) => {
     const r = Math.hypot(y - 10, z - 10);

@@ -3,6 +3,7 @@ import { king } from '../models/king';
 import { lorry } from '../models/lorry';
 import { mouse } from '../models/mouse';
 import { catRadar, catTower, catTurret } from '../models/posts';
+import { gunWagon, milkWagon, rearWagon, rig, woolWagon } from '../models/train';
 import type { Garaged } from './garage';
 import { BUGGY, MECH, MUSCLE, TANK, type GunSpec, type Spec } from './specs';
 
@@ -20,11 +21,29 @@ export const CATS = [
   'cat-truck',
   'cat-mouse',
   'cat-king',
+  'cat-rig',
+  'cat-wagon',
+  'cat-tanker',
+  'cat-woolly',
+  'cat-rear',
 ] as const;
 export type Cat = (typeof CATS)[number];
-/** The big ones, of which a mission has one, at its end; and all the others. */
-export type Giant = 'cat-king';
-export type Small = Exclude<Cat, Giant>;
+/** The big ones, of which a mission has one, at its end; what the longest of them pulls; and all the
+ * others. */
+export type Giant = 'cat-king' | 'cat-rig';
+export type Wagon = 'cat-wagon' | 'cat-tanker' | 'cat-woolly' | 'cat-rear';
+export type Small = Exclude<Cat, Giant | Wagon>;
+/** What is needed for each of the big ones. */
+const BIGS: Readonly<Record<Giant, readonly Cat[]>> = {
+  'cat-king': ['cat-king'],
+  'cat-rig': ['cat-rig', 'cat-wagon', 'cat-tanker', 'cat-woolly', 'cat-rear'],
+};
+const ALL_BIG = Object.values(BIGS).flat();
+/** The cats there are on a mission that ends with one of the big ones. */
+export const catsWith = (big: Giant): readonly Cat[] => [
+  ...BIGS[big],
+  ...CATS.filter((c) => !ALL_BIG.includes(c)),
+];
 
 /** How well they aim, all of them: they turn their guns slowly, and shoot a little behind whoever
  * keeps moving. */
@@ -80,6 +99,73 @@ const HEAD: Spec['core'] = {
   boxes: [{ from: [7, 16, 3], to: [21, 30, 15] }],
   heart: 0.5,
   whole: 0.55,
+};
+
+/** A gun on the shoulder of a big one: two barrels under a round shield. */
+const CLAW: GunSpec = {
+  part: 'claw-r',
+  twin: 'claw-l',
+  mouths: [
+    [53, 7.4, 9],
+    [53, 14.6, 9],
+  ],
+  every: 0.14,
+  bite: 3.4,
+  hurt: 3,
+  speed: 300,
+  stray: 0.05,
+  slug: 4,
+  swings: 1.6,
+  arc: 1.3,
+  leads: 0.7,
+};
+/** The same on the road train, by itself and all the way round. */
+const NECK: GunSpec = {
+  part: 'gun',
+  mouths: CLAW.mouths,
+  every: 0.15,
+  bite: 3,
+  hurt: 3,
+  speed: 310,
+  stray: 0.04,
+  slug: 3.6,
+  ...AIMS,
+  swings: 2.4,
+};
+
+/** A length of the road train: as heavy as nine cars, and it goes where it is pulled. */
+const WAGON: Spec = {
+  ...MUSCLE,
+  mass: 9,
+  rough: 1,
+  push: 170,
+  stop: 220,
+  turn: 1.6,
+  nimble: 4,
+  ram: 6,
+  hull: { long: 46, wide: 23, low: 5, high: 42 },
+  feet: [
+    { part: 'wheel-fr', x: 29, y: -19 },
+    { part: 'wheel-fl', x: 29, y: 19 },
+    { part: 'wheel-rr', x: -20, y: -19 },
+    { part: 'wheel-rl', x: -20, y: 19 },
+  ],
+  wheel: 9.5,
+  pipes: [],
+  spring: 9,
+  damp: 0.5,
+  travel: 4,
+  gun: NECK,
+  big: NONE,
+  core: {
+    part: 'body',
+    boxes: [{ from: [20, 12, 12], to: [72, 36, 34] }],
+    heart: 0.4,
+    whole: 0.5,
+  },
+  frail: { round: 0.0052, blast: 0.125 },
+  mid: 28,
+  nose: [90, 24, 30],
 };
 
 const SPECS: Readonly<Record<Cat, Spec>> = {
@@ -247,23 +333,7 @@ const SPECS: Readonly<Record<Cat, Spec>> = {
     ],
     spring: 7,
     damp: 0.5,
-    gun: {
-      part: 'claw-r',
-      twin: 'claw-l',
-      mouths: [
-        [53, 7.4, 9],
-        [53, 14.6, 9],
-      ],
-      every: 0.14,
-      bite: 3.4,
-      hurt: 3,
-      speed: 300,
-      stray: 0.05,
-      slug: 4,
-      swings: 1.6,
-      arc: 1.3,
-      leads: 0.7,
-    },
+    gun: CLAW,
     big: {
       part: 'head',
       mouths: [[60, 39, 6]],
@@ -285,6 +355,59 @@ const SPECS: Readonly<Record<Cat, Spec>> = {
     nose: [60, 39, 6],
     safe: ['dog', 'track-rr', 'track-rl', 'track-fr', 'track-fl'],
   },
+  'cat-rig': {
+    ...WAGON,
+    push: 240,
+    // he keeps to the road at any speed, as if there were rails on it
+    turn: 2.6,
+    nimble: 8,
+    grip: 15,
+    hull: { long: 58, wide: 27, low: 5, high: 50 },
+    feet: [
+      { part: 'wheel-fr', x: 32, y: -19 },
+      { part: 'wheel-fl', x: 32, y: 19 },
+      { part: 'wheel-rr', x: -32, y: -19 },
+      { part: 'wheel-rl', x: -32, y: 19 },
+    ],
+    pipes: [
+      [-34, -17, 60],
+      [-34, 17, 60],
+    ],
+    core: {
+      part: 'body',
+      boxes: [{ from: [16, 12, 12], to: [64, 36, 36] }],
+      heart: 0.4,
+      whole: 0.5,
+    },
+    frail: { round: 0.0058, blast: 0.13 },
+    mid: 32,
+  },
+  'cat-wagon': {
+    ...WAGON,
+    gun: {
+      ...NECK,
+      mouths: [
+        [52, 20.4, 6],
+        [52, 25.6, 6],
+      ],
+    },
+  },
+  'cat-tanker': {
+    ...WAGON,
+    core: {
+      part: 'load',
+      boxes: [{ from: [6, 8, 8], to: [62, 26, 26] }],
+      heart: 0.6,
+      whole: 0.6,
+    },
+    vital: ['body'],
+    safe: [],
+    gun: { ...NECK, part: 'body' },
+    frail: { round: 0.007, blast: 0.17 },
+    mid: 36,
+  },
+  'cat-woolly': { ...WAGON, gun: { ...NECK, mouths: [[30, 17, 36]], swings: 1.8 } },
+  'cat-rear': WAGON,
 };
 
 const one = (
@@ -306,4 +429,9 @@ export const CATTERY: Readonly<Record<Cat, Garaged>> = {
   'cat-truck': one('cat-truck', 'MILK LORRY', 'CREAM', 1.2, '#ffffff', lorry),
   'cat-mouse': one('cat-mouse', 'CLOCKWORK MOUSE', 'SQUEAK', 2.4, '#d0d0d0', mouse),
   'cat-king': one('cat-king', 'KING MITTENS', 'KING MITTENS', 0.55, '#ff2f7e', king),
+  'cat-rig': one('cat-rig', 'LONG TOM', 'LONG TOM', 0.5, '#ff2f7e', rig),
+  'cat-wagon': one('cat-wagon', 'GUN WAGON', 'LONG TOM', 0.7, '#ff2f7e', gunWagon),
+  'cat-tanker': one('cat-tanker', 'MILK WAGON', 'LONG TOM', 0.7, '#ffffff', milkWagon),
+  'cat-woolly': one('cat-woolly', 'WOOL THROWER', 'LONG TOM', 0.7, '#ff2f7e', woolWagon),
+  'cat-rear': one('cat-rear', 'TAIL END', 'LONG TOM', 0.7, '#ff2f7e', rearWagon),
 };

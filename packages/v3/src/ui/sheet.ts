@@ -2,12 +2,13 @@ import { worldOf, type WorldName } from '../world/worlds';
 import { bones, el } from './dom';
 import { chartOf } from './map';
 import canyon from './shots/canyon.webp';
+import convoy from './shots/convoy.webp';
 import forest from './shots/forest.webp';
 import milk from './shots/milk.webp';
 import town from './shots/town.webp';
 
 /** What each looks like, taken by the game itself (scripts/v3-shots.mjs). */
-const SHOTS: Readonly<Record<WorldName, string>> = { forest, canyon, town, milk };
+const SHOTS: Readonly<Record<WorldName, string>> = { forest, canyon, town, milk, convoy };
 
 /** Goes there, telling how much of it is built. */
 export type Go = (name: WorldName, told: (done: number) => void) => Promise<void>;

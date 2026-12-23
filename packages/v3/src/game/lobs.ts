@@ -6,8 +6,12 @@ import { thing } from '../work/shelf';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
+/** What can be thrown. */
+type Ball = 'hairball' | 'wool';
+
 /** Something thrown in a high arc: it comes down where there is a ring on the ground. */
 interface Lob {
+  readonly ball: Ball;
   readonly by: Vehicle;
   readonly from: Vec3;
   readonly to: Vec3;
@@ -43,17 +47,19 @@ export function ring(
   r.draw(look, lies);
 }
 
-/** What the cats throw over everything that stands between: hairballs, and they go off. */
+/** What the cats throw over everything that stands between: hairballs and wool, and they go off. */
 export class Lobs {
   private readonly all: Lob[] = [];
-  private readonly ball: Handle;
+  private readonly balls: Readonly<Record<Ball, Handle>>;
   private readonly target: Handle;
 
   constructor(
     r: Renderer,
     private readonly game: Game,
   ) {
-    this.ball = r.upload(thing('round-hairball').mesh, PASS.picture | PASS.sun);
+    const ball = (name: Ball): Handle =>
+      r.upload(thing(`round-${name}`).mesh, PASS.picture | PASS.sun);
+    this.balls = { hairball: ball('hairball'), wool: ball('wool') };
     this.target = r.upload(thing('arms-target').mesh, PASS.picture);
   }
 
@@ -62,10 +68,18 @@ export class Lobs {
   }
 
   /** One is on its way: `takes` seconds from here to there. */
-  throw(by: Vehicle, from: Vec3, x: number, y: number, takes: number, r: number): void {
+  throw(
+    by: Vehicle,
+    from: Vec3,
+    x: number,
+    y: number,
+    takes: number,
+    r: number,
+    ball: Ball = 'hairball',
+  ): void {
     const { game } = this;
     const to: Vec3 = [x, y, game.world.height(x, y)];
-    this.all.push({ by, from, to, up: 40 + takes * 70, takes, r, t: 0 });
+    this.all.push({ ball, by, from, to, up: 40 + takes * 70, takes, r, t: 0 });
   }
 
   step(dt: number): void {
@@ -109,7 +123,7 @@ export class Lobs {
         translation(-HALF * big, -HALF * big, -HALF * big),
       );
       for (let i = 0; i < 12; i++) m[i]! *= big;
-      r.draw(this.ball, m);
+      r.draw(this.balls[l.ball], m);
     }
   }
 }

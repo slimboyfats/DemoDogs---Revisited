@@ -1,3 +1,4 @@
+import type { Giant } from '../game/cats';
 import type { Arm } from '../models/pickups';
 
 /** What there is to do in a world nobody races in: one thing after another, to its end. */
@@ -24,6 +25,8 @@ export interface Orders {
   readonly crates: readonly number[];
   /** Whether the road goes round and round; if not it ends where one sets out. */
   readonly round?: boolean;
+  /** Who it ends with. */
+  readonly big: Giant;
   readonly tasks: readonly Task[];
   /** Whoever is done within so many seconds gets a bone for it. */
   readonly quick: number;

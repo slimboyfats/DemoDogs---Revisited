@@ -12,9 +12,10 @@ import type { Laid, Lie } from './yard';
  * SPILT MILK: the canyon again, but the cats have it. Up the road past three camps, each with a
  * radar, through their gate, and into the base where they keep the milk.
  */
-export const MILK_RUN: Orders = {
+export const SPILT_MILK: Orders = {
   start: 420,
   crates: [1330, 2620, 3860, 5080, 6250, 7340, 8420, 9720, 10380],
+  big: 'cat-king',
   tasks: [
     {
       tag: 'radar',

@@ -64,7 +64,7 @@ function body(): Volume {
 }
 
 /** What it carries: a tank of milk on its side, patched like the cow it came from. */
-function milk(): Volume {
+export function milk(): Volume {
   const [l, w, h] = [68, 34, 33];
   const v = new Volume(l, w, h);
   v.shape((x, y, z) => {

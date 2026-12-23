@@ -33,3 +33,17 @@ export function hairball(): Volume {
     return wild > 0.55 ? M.catLight : wild > 0.2 ? M.cat : M.catDark;
   });
 }
+
+/** What the road train throws: a ball of wool as they come, square and wound, and it goes off. */
+export function yarn(): Volume {
+  const n = 15;
+  return new Volume(n, n, n).shape((x, y, z) => {
+    const rims = [x, y, z].filter((v) => v < 2 || v > n - 2).length;
+    const corners = [x, y, z].filter((v) => v < 1 || v > n - 1).length;
+    if (corners > 1 || rims === 3) return 0;
+    // each side is wound another way
+    const way = x < 1.6 || x > n - 1.6 ? y + z : y < 1.6 || y > n - 1.6 ? x - z + n : x + y * 0.4;
+    const k = way % 4;
+    return k < 1.1 ? M.catShot : k < 2.6 ? M.pink : M.white;
+  });
+}

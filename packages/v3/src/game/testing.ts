@@ -4,8 +4,10 @@ import type { Mesh } from '../engine/mesher';
 import { Pool } from '../work/pool';
 import { Scene } from '../world/scene';
 import type { WorldName } from '../world/worlds';
-import { Game } from './game';
+import { DT, Game } from './game';
 import type { Make } from './garage';
+import type { Mission } from './mission';
+import { idle, type Vehicle } from './vehicle';
 
 /** A renderer that draws nothing but keeps count, so that the game can run without a picture. */
 export class Blank {
@@ -78,4 +80,58 @@ export function onTheRoad(make?: Make, others: readonly Make[] = []): { game: Ga
   // nobody drives them
   Object.assign(game, { drivers: [] });
   return made;
+}
+
+/** So many seconds on, the driver's hands in the lap. */
+export function run(game: Game, seconds: number): void {
+  for (let i = 0; i < seconds / DT; i++) game.step(idle());
+}
+
+// ---- on a mission
+
+/** Whoever is on the driver's side, and not the driver. */
+export const mates = (game: Game): Vehicle[] =>
+  game.vehicles.filter((v) => !v.cat && v !== game.me);
+
+/** The first there is of a kind. */
+export const called = (game: Game, name: string): Vehicle =>
+  game.vehicles.find((v) => v.name === name)!;
+
+/** The driver stands so far along the road, the others behind, and nobody is safe any more. */
+export function stand(game: Game, s: number, d = 0): void {
+  for (const [i, v] of [game.me, ...mates(game)].entries()) {
+    const p = game.world.course.stand(s - i * 70, d);
+    const z = game.world.height(p.x, p.y);
+    Object.assign(v, { x: p.x, y: p.y, z, a: p.a, vx: 0, vy: 0, safe: 0 });
+    Object.assign(game.entry(v), { s: s - i * 70, run: s });
+  }
+}
+
+/** Every cat at its post again and the dogs off. */
+export function setOut(game: Game, s?: number): Mission {
+  game.lineUp('bruiser');
+  game.begin(1);
+  game.race.clock = 0.5;
+  if (s !== undefined) stand(game, s);
+  run(game, 0.3);
+  return game.mission!;
+}
+
+/** Whatever is to go for what is asked now is gone, by the driver's own hand. */
+export function does(game: Game, tag: string): void {
+  for (const t of [...game.mission!.targets(tag)]) {
+    const s = game.world.marked.find((o) => o.x === t.x && o.y === t.y && o.tag === tag);
+    if (s) game.ruins.batter(s, 1e6, game.me);
+    else game.wreck(t as unknown as Vehicle, game.me);
+  }
+}
+
+/** All that is asked for before that is done, and it is asked for now. */
+export function onward(game: Game, tag: string): void {
+  const m = game.mission!;
+  for (let i = 0; i < 60 && m.task?.tag !== tag; i++) {
+    if (m.task) does(game, m.task.tag);
+    Object.assign(game.me, { strain: 0, safe: 1 });
+    run(game, 0.5);
+  }
 }

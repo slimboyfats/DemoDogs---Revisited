@@ -13,6 +13,7 @@ export const CAMPED = {
   'camp-wall': 2,
   'camp-hq': 2,
   'camp-shed': 2,
+  'camp-dairy': 2,
   'camp-silo': 2,
   'camp-fish': 2,
   'camp-tent': 2,

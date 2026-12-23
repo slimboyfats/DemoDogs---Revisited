@@ -32,14 +32,61 @@ export const forestGround = (course: Course): Ground =>
     country: (course) => new Meadow(course),
   });
 
-export const layForest = (course: Course, land: Lie): Laid => new Forest(course, land).laid;
+export const layForest = (course: Course, land: Lie): Laid => new Race(course, land).laid;
 
 /** The country trees are planted in. */
 const WILD = { x0: -2860, y0: -2700, x1: 1900, y1: 560 } as const;
 
-class Forest extends Yard {
+/** What the forest is made of, whoever has it. */
+export class Forest extends Yard {
   constructor(course: Course, land: Lie) {
     super(course, land, WILD);
+  }
+
+  /** Whether the trees there have been cut down. */
+  protected felled?(x: number, y: number): boolean;
+
+  /** The wood: trees in groups, bushes at their feet, rocks, flowers everywhere there is room. */
+  protected wood(): void {
+    this.scatter(48, (x, y, n) => {
+      if (n(2) > 0.25 + cloud(x / 170, y / 170, 6) * 0.75) return;
+      const off = this.room(x, y);
+      if (off < 0) return;
+      const i = Math.floor(n(3) * 4);
+      if (this.felled?.(x, y)) {
+        if (n(7) < 0.7 && this.space(x, y, 16, false) && this.bare(x, y))
+          this.put(`stump${i % 3}`, x, y, n(4) * 6);
+        return;
+      }
+      const pines = cloud(x / 260, y / 260, 12) > 0.56;
+      if (!this.clear(off, pines ? 20 : 28, pines ? 90 : 76) || !this.bare(x, y)) return;
+      if (!this.space(x, y, 26, false)) return;
+      const turned = Math.floor(n(4) * 4) * (Math.PI / 2);
+      if (pines) {
+        this.put(`pine${i}`, x, y, turned);
+        return;
+      }
+      // young ones stand together, one in bloom by itself here and there
+      const { green, young, all } = TREES;
+      const lone = n(6) < 0.045 ? all - 1 : null;
+      const light = cloud(x / 130, y / 130, 15) > 0.6 ? green + Math.floor(n(3) * young) : null;
+      this.put(`tree${lone ?? light ?? i}`, x, y, turned);
+    });
+    this.scatter(32, (x, y, n) => {
+      if (n(2) > 0.3) return;
+      const off = this.room(x, y);
+      if (off < 0 || !this.clear(off, 14, 16) || !this.space(x, y, 16, false)) return;
+      const i = Math.floor(n(3) * 6);
+      if (n(5) > 0.78) this.put(`rock${i % 3}`, x, y, 0, 1);
+      else this.put(`bush${i}`, x, y);
+    });
+  }
+}
+
+/** The forest as it is raced in. */
+class Race extends Forest {
+  constructor(course: Course, land: Lie) {
+    super(course, land);
     this.seats = this.benches();
     this.start();
     this.kerbs();
@@ -90,35 +137,5 @@ class Forest extends Yard {
       ...[back, back + 230].map((s) => ({ s, side: -1 as const })),
       { s: bends[5]!.to + 420, side: -1 },
     ];
-  }
-
-  /** The wood: trees in groups, bushes at their feet, rocks, flowers everywhere there is room. */
-  private wood(): void {
-    this.scatter(48, (x, y, n) => {
-      if (n(2) > 0.25 + cloud(x / 170, y / 170, 6) * 0.75) return;
-      const off = this.room(x, y);
-      if (off < 0) return;
-      const pines = cloud(x / 260, y / 260, 12) > 0.56;
-      if (!this.clear(off, pines ? 20 : 28, pines ? 90 : 76) || !this.bare(x, y)) return;
-      const i = Math.floor(n(3) * 4);
-      const turned = Math.floor(n(4) * 4) * (Math.PI / 2);
-      if (pines) {
-        this.put(`pine${i}`, x, y, turned);
-        return;
-      }
-      // young ones stand together, one in bloom by itself here and there
-      const { green, young, all } = TREES;
-      const lone = n(6) < 0.045 ? all - 1 : null;
-      const light = cloud(x / 130, y / 130, 15) > 0.6 ? green + Math.floor(n(3) * young) : null;
-      this.put(`tree${lone ?? light ?? i}`, x, y, turned);
-    });
-    this.scatter(32, (x, y, n) => {
-      if (n(2) > 0.3) return;
-      const off = this.room(x, y);
-      if (off < 0 || !this.clear(off, 14, 16)) return;
-      const i = Math.floor(n(3) * 6);
-      if (n(5) > 0.78) this.put(`rock${i % 3}`, x, y, 0, 1);
-      else this.put(`bush${i}`, x, y);
-    });
   }
 }

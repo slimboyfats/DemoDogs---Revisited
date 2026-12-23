@@ -6,7 +6,7 @@ import { cloud, dice, within } from './kit';
  * What grows and lies about: every one built from a number, so no two trees need be the same. What
  * grows is made of bigger blocks than the rest, so that a leaf is something one sees fly.
  */
-export const GROWN = { tree: 3, pine: 2, bush: 2 } as const;
+export const GROWN = { tree: 3, pine: 2, bush: 2, stump: 3 } as const;
 
 const LEAVES = [M.leafDark, M.leaf, M.leafLight] as const;
 /** Young leaves, and those of a tree in bloom. */

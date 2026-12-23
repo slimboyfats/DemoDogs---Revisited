@@ -1,6 +1,6 @@
 import type { Area } from '../engine/area';
 import { M } from '../engine/materials';
-import type { Cat } from '../game/cats';
+import type { Giant, Small } from '../game/cats';
 import { dice } from '../models/kit';
 import { FLAGS, LOOKS } from '../models/things';
 import { KERB, seat, STAND } from '../models/trackside';
@@ -27,7 +27,7 @@ export interface Spot {
 
 /** One of the cats' machines, where it waits for whoever comes. */
 export interface Posted extends Omit<Spot, 'name' | 'z'> {
-  readonly cat: Cat;
+  readonly cat: Giant | Small;
   /** It is not there before its turn has come: the task it is all about. */
   readonly later?: boolean;
 }
@@ -129,7 +129,7 @@ export class Yard {
 
   /** One of the cats, at a place, looking the way `a`; nothing that grows or lies about comes near. */
   protected cat(
-    cat: Cat,
+    cat: Giant | Small,
     x: number,
     y: number,
     a: number,
@@ -140,7 +140,12 @@ export class Yard {
   }
 
   /** One of them by the road, looking at whoever comes along it. */
-  protected guard(cat: Cat, s: number, d: number, more: Pick<Posted, 'tag' | 'later'> = {}): void {
+  protected guard(
+    cat: Giant | Small,
+    s: number,
+    d: number,
+    more: Pick<Posted, 'tag' | 'later'> = {},
+  ): void {
     const p = this.course.stand(s, d);
     this.cat(cat, p.x, p.y, p.a + Math.PI, more);
   }

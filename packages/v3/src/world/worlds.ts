@@ -1,10 +1,11 @@
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
+import { convoyGround, layConvoy, MILK_RUN } from './convoy';
 import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
 import { forestCourse, forestGround, layForest } from './forest';
 import type { Ground } from './ground';
-import { layMilk, MILK_RUN, milkGround } from './milk';
+import { layMilk, milkGround, SPILT_MILK } from './milk';
 import type { Orders } from './orders';
 import { CUT } from './streets';
 import { layTown, TOWN_DAY, townCourse, townGround } from './town';
@@ -39,8 +40,13 @@ export interface World {
   readonly orders?: Orders;
 }
 
+const WOOD = ['tree', 'pine', 'bush', 'rock', 'ruin', 'fence'] as const;
+const WOOD_TYRES = [M.asphalt, M.rubber, M.sand, M.dirt] as const;
 const ROCKS = ['cliff', 'mesa', 'spire', 'arch', 'boulder', 'cactus', 'tnt'] as const;
 const CANYON_TYRES = [M.pitch, M.pitchWorn, M.desert, M.desertDark] as const;
+
+/** The floors of the cats' camps. */
+const CONCRETE = [M.paving, M.pavingDark, M.stoneLight, M.cat, M.line] as const;
 
 /** Those to race in. */
 const TRACKS = {
@@ -50,10 +56,10 @@ const TRACKS = {
     course: forestCourse,
     ground: forestGround,
     lay: layForest,
-    things: ['tree', 'pine', 'bush', 'rock', 'ruin', 'fence'],
+    things: WOOD,
     day: NOON,
     high: 110,
-    tyres: [M.asphalt, M.rubber, M.sand, M.dirt],
+    tyres: WOOD_TYRES,
   },
   canyon: {
     title: 'CANYON',
@@ -117,10 +123,23 @@ const MISSIONS = {
     ground: milkGround,
     lay: layMilk,
     things: [...ROCKS, 'camp'],
-    hard: [M.paving, M.pavingDark, M.stoneLight, M.cat, M.line],
+    hard: CONCRETE,
     day: CANYON_DAY,
     high: 148,
     tyres: CANYON_TYRES,
+    orders: SPILT_MILK,
+  },
+  convoy: {
+    title: 'MILK RUN',
+    says: 'Stop the lorries, blow up the dairy, and mind what comes from behind.',
+    course: forestCourse,
+    ground: convoyGround,
+    lay: layConvoy,
+    things: [...WOOD, 'stump', 'logs', 'camp'],
+    hard: CONCRETE,
+    day: NOON,
+    high: 148,
+    tyres: WOOD_TYRES,
     orders: MILK_RUN,
   },
 } as const satisfies Record<string, World>;

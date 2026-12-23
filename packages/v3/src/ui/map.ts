@@ -122,9 +122,11 @@ export class TrackMap {
 }
 
 /** The road of a world as large as goes into so much of the page: all the way round to race on, and
- * as far as one goes on a mission. */
+ * as far as one goes on a mission, if that is not all the way as well. */
 export function chartOf(name: WorldName, wide: number, high: number, road?: number): Chart {
   const { course, cut, orders } = worldOf(name);
-  const way = orders && ([orders.start, orders.crates.at(-1)!] as const);
-  return new Chart(course(), cut, wide, high, road, way);
+  const way = course();
+  const from = orders?.start ?? 0;
+  const to = orders?.round ? from + way.length : orders?.crates.at(-1);
+  return new Chart(way, cut, wide, high, road, orders && [from, to!]);
 }

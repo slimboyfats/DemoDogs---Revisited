@@ -16,7 +16,7 @@ export interface Mind {
 
 /** How a cat shoots: the seconds it takes to make up its mind, those its muzzle lights up for, how
  * long it shoots then, and how long it is quiet after. */
-interface Manner {
+export interface Manner {
   readonly sees: number;
   readonly warms: number;
   readonly bursts: number;
@@ -324,11 +324,16 @@ class Hunter implements Mind {
 
 /** How near one must come before a lorry sets off, and which part of its speed it goes at. */
 const FLEES = { near: 430, pace: 0.96 } as const;
+/** What it lets go behind it for whoever follows it so near: a mouse every so many seconds, while
+ * fewer than so many of its own are about. */
+const DROPS = { near: 260, every: 3.2, most: 2, behind: 62 } as const;
 
-/** Drives the milk along the road, faster once somebody is after it. */
+/** Drives the milk along the road once somebody is after it, and lets mice go behind it. */
 class Carter implements Mind {
   private readonly rival: Rival;
   private off = false;
+  private next = 1.2;
+  private mice: Vehicle[] = [];
 
   constructor(
     private readonly game: Game,
@@ -347,9 +352,28 @@ class Carter implements Mind {
       this.off = true;
       this.game.bark(v);
     }
+    this.lets(v, on.dt);
     const c = this.rival.drive(v, { ...on, pace: FLEES.pace });
     c.fire = c.big = c.mine = false;
     return c;
+  }
+
+  private lets(v: Vehicle, dt: number): void {
+    const { mission } = this.game;
+    this.next -= dt;
+    if (this.next > 0) return;
+    this.next = 0.4;
+    const o = mission?.nearest(v, DROPS.near);
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    if (!o || v.ahead < 90 || (o.x - v.x) * c + (o.y - v.y) * s > -50) return;
+    this.mice = this.mice.filter((m) => m.alive);
+    if (this.mice.length >= DROPS.most) return;
+    this.next = DROPS.every * (0.8 + this.game.roll() * 0.5);
+    const m = mission!.adds('cat-mouse', v.x - c * DROPS.behind, v.y - s * DROPS.behind, v.a);
+    // it is not to be run over by who lets it go, nor to be there all at once
+    m.vx = v.vx * 0.6;
+    m.vy = v.vy * 0.6;
+    this.mice.push(m);
   }
 }
 

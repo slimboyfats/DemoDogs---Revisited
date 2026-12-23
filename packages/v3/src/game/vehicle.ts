@@ -65,6 +65,14 @@ export interface Prey {
 /** How high the ground is at a place. */
 export type Floor = (x: number, y: number) => number;
 
+/** What pulls one that does not go by itself: how far behind that one's middle the hook is, and how
+ * far before its own. */
+export interface Hook {
+  readonly to: Vehicle;
+  readonly back: number;
+  readonly front: number;
+}
+
 const WORLD = identity();
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
@@ -111,6 +119,8 @@ export class Vehicle {
   wake = false;
   /** Whom it is rolling over now: that one's roof is the ground to it. */
   over: Vehicle | null = null;
+  /** What it is hooked on to: it goes where that one goes. */
+  hook: Hook | null = null;
   braking = false;
   /** How far down the foot is, 0 to 1. */
   gas = 0;
@@ -158,6 +168,7 @@ export class Vehicle {
   /** How high each foot stands, as the picture shows it. */
   private readonly lifts: Record<string, number> = {};
   private readonly core: readonly number[];
+  private readonly tailed: boolean;
   /** Which step its parts were last put in place for. */
   private placed = -1;
   tick = 0;
@@ -174,6 +185,7 @@ export class Vehicle {
     this.core = this.cores();
     this.rockets = spec.big.holds;
     this.cat = name.startsWith('cat-');
+    this.tailed = stock.vehicle.parts.some((p) => p.name === 'tail');
   }
 
   get alive(): boolean {
@@ -256,6 +268,7 @@ export class Vehicle {
       this.z = Math.max(...spec.feet.map((f) => floor(this.x + f.x, this.y + f.y)));
       return 0;
     }
+    if (this.hook) return this.follows(dt, this.hook, floor);
     const fx = Math.cos(this.a);
     const fy = Math.sin(this.a);
     let u = this.vx * fx + this.vy * fy;
@@ -336,6 +349,29 @@ export class Vehicle {
     const thump = this.ride(dt, gx, gy, push, floor);
     this.x += this.vx * dt;
     this.y += this.vy * dt;
+    this.ran += u * dt;
+    return thump;
+  }
+
+  /** Pulled along: its nose is where the tail of the one in front is, and the rest of it comes
+   * after, as a trailer does. */
+  private follows(dt: number, { to, back, front }: Hook, floor: Floor): number {
+    const [tx, ty] = [Math.cos(to.a), Math.sin(to.a)];
+    const [hx, hy] = [to.x - tx * back, to.y - ty * back];
+    // how fast the hook goes, which is what this one goes by: where it is may be off by a knock
+    const [vx, vy] = [to.vx + to.spin * ty * back, to.vy - to.spin * tx * back];
+    this.a += turn(this.a, Math.atan2(hy - this.y, hx - this.x));
+    const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
+    const u = vx * c + vy * s;
+    const push = (u - this.ahead) / dt;
+    this.spin = (vy * c - vx * s) / front;
+    this.ahead = u;
+    this.aside = 0;
+    this.vx = c * u;
+    this.vy = s * u;
+    const thump = this.ride(dt, c, s, clamp(push, -300, 300), floor);
+    this.x = hx - c * front;
+    this.y = hy - s * front;
     this.ran += u * dt;
     return thump;
   }
@@ -544,6 +580,7 @@ export class Vehicle {
         key: [this.ran * 0.07, 0, 0],
         'wheel-fr': [0, roll[1], steer],
         'wheel-fl': [0, roll[1], steer],
+        ...(this.tailed && this.wags()),
       };
     }
     if (kind === 'tank')
@@ -580,7 +617,7 @@ export class Vehicle {
 
   /** The king's great cat: its head turned to whom it is after, its tail never still. */
   private prowls(): Pose {
-    const { age, aim, dip, gape, lash } = this;
+    const { age, aim, dip, gape } = this;
     const look = clamp(aim, -0.75, 0.75);
     const claw: Vec3 = [0, dip, aim];
     return {
@@ -589,6 +626,14 @@ export class Vehicle {
       dog: [0, 0, aim - look],
       'claw-r': claw,
       'claw-l': claw,
+      ...this.wags(),
+    };
+  }
+
+  /** A tail is never still, and it swings when somebody comes up from behind. */
+  private wags(): Pose {
+    const { age, lash } = this;
+    return {
       tail: [0, 0.3 - Math.abs(lash) * 0.16, 0.3 * Math.sin(age * 1.3 + 0.7) + lash * 0.5],
       'tail-2': [0, 0.25 - Math.abs(lash) * 0.12, 0.4 * Math.sin(age * 1.3) + lash * 0.35],
       'tail-3': [0, -0.2, 0.5 * Math.sin(age * 1.3 - 0.8) + lash * 0.3],

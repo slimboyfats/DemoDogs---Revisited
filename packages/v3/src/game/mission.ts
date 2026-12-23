@@ -10,6 +10,7 @@ import { King } from './king';
 import { Mate, Scout } from './mates';
 import { mindOf, type Mind } from './minds';
 import type { Sight } from './rival';
+import { Train } from './train';
 import type { Prey, Vehicle } from './vehicle';
 
 /** Who comes along: the first two of these that the driver is not in. */
@@ -47,7 +48,10 @@ const BEHIND = 2500;
 const LAST = { most: 9, first: 0.7, every: 0.27, far: 900 } as const;
 
 /** Who sits in the big ones; what the others do is in minds.ts. */
-const BIGS: Readonly<Record<Giant, new (game: Game, v: Vehicle) => Big>> = { 'cat-king': King };
+const BIGS: Readonly<Record<Giant, new (game: Game, v: Vehicle) => Big>> = {
+  'cat-king': King,
+  'cat-rig': Train,
+};
 const giant = (cat: string): cat is Giant => cat in BIGS;
 
 /** A building that is to go, as whoever aims at it sees it. */
@@ -523,6 +527,7 @@ export class Mission {
       return;
     }
     const mine = by !== null && !by.cat && game.now(by) === game.me;
+    this.big?.loses?.(v, by);
     if (v.name === 'cat-truck') this.spill(v, 20, 0.9);
     if (v.name !== 'cat-mouse') game.bark(v, 0.9);
     if (mine) this.pays();
@@ -590,4 +595,5 @@ const NAMES: Readonly<Record<string, string>> = {
   'camp-fish': 'ROCKET',
   'camp-hq': 'HEADQUARTERS',
   'camp-shed': 'HANGAR',
+  'camp-dairy': 'DAIRY',
 };

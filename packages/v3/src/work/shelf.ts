@@ -1,6 +1,6 @@
 import type { Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { CATS } from '../game/cats';
+import { catsWith } from '../game/cats';
 import { MAKES, type Kin } from '../game/garage';
 import { THINGS } from '../models/things';
 import { work, type Assembled } from './jobs';
@@ -37,8 +37,8 @@ export function needs(world: WorldName): readonly string[] {
   const l = [...(orders ? [] : RACED), ...COMMON, ...things];
   const all = Object.keys(THINGS).filter((n) => l.some((p) => n.startsWith(p)));
   // the grandstand has more blocks than anything else
-  const big = (n: string): boolean => n === 'stand' || n === 'camp-hq';
-  const cats = orders ? CATS : [];
+  const big = (n: string): boolean => /^(stand|camp-(hq|dairy))$/.test(n);
+  const cats = orders ? catsWith(orders.big) : [];
   return [...all.filter(big), ...MAKES, ...cats, ...all.filter((n) => !big(n))];
 }
 

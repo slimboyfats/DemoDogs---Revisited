@@ -85,13 +85,14 @@ export function cat({ fur, stripe, mask, scarf, crown }: CatLook): Volume {
   return v;
 }
 
-/** A tiger's stripes over whatever is violet: bands across it from above, thin where they end. */
-export function tabby(v: Volume, seed: number, wide = 10): void {
+/** A tiger's stripes over whatever is violet: bands across it from above, thin where they end;
+ * `wild` is how far they bend. */
+export function tabby(v: Volume, seed: number, wide = 10, wild = 1.3): void {
   const mid = v.sy / 2;
   v.paint((x, y, z, was) => {
     if (was !== M.cat) return was;
     const a = Math.abs(y - mid);
-    const bend = cloud(x / 13 + seed, a / 7, z / 9) * wide * 1.3;
+    const bend = cloud(x / 13 + seed, a / 7, z / 9) * wide * wild;
     const at = (((x + bend + a * 0.35) % wide) + wide) % wide;
     const thick = wide * (0.42 - 0.2 * Math.min(1, a / (mid || 1)));
     return at < thick ? M.catDark : was;
@@ -143,14 +144,14 @@ export function ears(
  */
 export function eyes(
   v: Volume,
-  front: (z: number) => number,
+  front: (z: number, a: number) => number,
   out: number,
   z: number,
   size: number,
 ): void {
   const mid = v.sy / 2;
   v.paint((x, y, pz, was) => {
-    if (x < front(pz) - 2.4) return was;
+    if (x < front(pz, Math.abs(y - mid)) - 2.4) return was;
     const a = Math.abs(y - mid) - out;
     if (Math.abs(a) > size + 1) return was;
     const up = pz - z - a * 0.42;
