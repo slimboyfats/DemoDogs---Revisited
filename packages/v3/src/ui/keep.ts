@@ -15,6 +15,8 @@ export interface Kept {
   pace: number;
   /** How many races were begun. */
   raced: number;
+  /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
+  bones: Record<string, number>;
 }
 
 const NAME = 'demodogs.v3';
@@ -29,13 +31,14 @@ const FIRST: Kept = {
   fine: 0,
   pace: 1,
   raced: 0,
+  bones: {},
 };
 
 const NUMBERS = ['laps', 'loud', 'rivals', 'zoom', 'sharp', 'fine', 'pace', 'raced'] as const;
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
-  const kept = { ...FIRST };
+  const kept: Kept = { ...FIRST, bones: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
     for (const k of ['make', 'world'] as const) if (typeof was[k] === 'string') kept[k] = was[k];
@@ -43,6 +46,8 @@ export function read(text: string | null): Kept {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
     }
+    for (const [k, v] of Object.entries(was.bones ?? {}))
+      if (typeof v === 'number') kept.bones[k] = v & 7;
   } catch {
     // not ours, or spoilt: begin again
   }
@@ -53,9 +58,14 @@ export function kept(): Kept {
   try {
     return read(localStorage.getItem(NAME));
   } catch {
-    return { ...FIRST };
+    return read(null);
   }
 }
+
+/** The bones a number stands for, and those there are now with a few more. */
+export const bonesOf = (n = 0): boolean[] => [1, 2, 4].map((bit) => (n & bit) > 0);
+export const withBones = (n = 0, more: readonly boolean[]): number =>
+  more.reduce((all, has, i) => (has ? all | (1 << i) : all), n);
 
 export function keep(what: Kept): void {
   try {

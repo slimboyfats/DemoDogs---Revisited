@@ -1,6 +1,8 @@
 import { Renderer } from './engine/renderer';
 import { DT, Game } from './game/game';
 import { MAKES, type Make } from './game/garage';
+import { Scout } from './game/mates';
+import type { Mind } from './game/minds';
 import { Rival } from './game/rival';
 import type { Controls } from './game/vehicle';
 import { TILT } from './game/view';
@@ -13,14 +15,23 @@ import { wav } from './sound/tape';
 import { Board } from './ui/board';
 import { $, shows } from './ui/dom';
 import { Hud } from './ui/hud';
-import { keep, kept } from './ui/keep';
+import { bonesOf, keep, kept, withBones } from './ui/keep';
 import { logo } from './ui/logo';
 import { Picker } from './ui/picker';
+import { Sheet } from './ui/sheet';
 import { Tracks } from './ui/tracks';
 import { Pool } from './work/pool';
 import { fill, needs } from './work/shelf';
 import { Scene } from './world/scene';
-import { after, WORLD_NAMES, worldOf, type WorldName } from './world/worlds';
+import {
+  after,
+  MISSION_NAMES,
+  TRACK_NAMES,
+  WORLD_NAMES,
+  worldOf,
+  type TrackName,
+  type WorldName,
+} from './world/worlds';
 import Builder from './work/builder?worker&inline';
 
 /** Hears how much of something is done, 0 to 1. */
@@ -28,10 +39,13 @@ type Told = (done: number) => void;
 
 /** What hangs over everything while a world is built, and how much of it there is. */
 const loading = $('#loading');
-const told: Told = (done) => loading.style.setProperty('--done', done.toFixed(3));
+const builds: Told = (done) => loading.style.setProperty('--done', done.toFixed(3));
 function curtain(name: WorldName): void {
-  told(0);
-  loading.querySelector('span')!.textContent = `Building the ${worldOf(name).title.toLowerCase()}`;
+  builds(0);
+  const { title, orders } = worldOf(name);
+  loading.querySelector('span')!.textContent = orders
+    ? `On the way: ${title}`
+    : `Building the ${title.toLowerCase()}`;
   loading.hidden = false;
 }
 
@@ -71,7 +85,12 @@ fit();
 /** Leave the clock to a script: `window.v3.draw(t)`. */
 const still = query.has('still');
 /** Let the driver's own vehicle be driven by one who knows how. */
-const auto = (): Rival => new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 });
+const auto = (game: Game): Mind =>
+  game.mission ? new Scout(game, 0) : new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 });
+
+/** Whether how it went is to be shown: the last of it is looked at first, a victory longer. */
+const settled = ({ over, mission }: Game): boolean =>
+  over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
 
 /** The builders: other cores of the phone that work out what breaks and what comes into view. */
 function builders(): Pool {
@@ -110,9 +129,11 @@ async function play(): Promise<void> {
     await done;
     return world;
   };
-  const track = WORLD_NAMES.find((n) => n === (query.get('world') ?? set.world)) ?? 'forest';
-  curtain(track);
-  const game = new Game(r, pool, ride, undefined, await lay(track, told));
+  /** The track that races are on, wherever else one is. */
+  const track = (): TrackName => TRACK_NAMES.find((n) => n === set.world) ?? 'forest';
+  const first = WORLD_NAMES.find((n) => n === query.get('world')) ?? track();
+  curtain(first);
+  const game = new Game(r, pool, ride, undefined, await lay(first, builds));
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
     game.view.camera(canvas.width / canvas.height, zoom);
@@ -121,7 +142,7 @@ async function play(): Promise<void> {
     if (!query.has('pick')) {
       game.begin(laps);
       game.view.jump();
-      if (query.has('auto')) game.autopilot = auto();
+      if (query.has('auto')) game.autopilot = auto(game);
     }
     let now = 0;
     // `?tape=20`: that many seconds of sound are taken down as the game goes, `&from=30` on
@@ -148,8 +169,7 @@ async function play(): Promise<void> {
       game.draw(view());
       over?.say(game.news);
       over?.draw();
-      const { time } = game.mark;
-      if (!over || time === null || game.race.clock < time + 2.6) return;
+      if (!over || !settled(game)) return;
       racing(false);
       end.draw();
     };
@@ -182,7 +202,7 @@ async function play(): Promise<void> {
     // the first picture takes longer than any other: nobody has to look at an empty one meanwhile
     game.draw(view());
   };
-  await ground(told);
+  await ground(builds);
   loading.hidden = true;
 
   // ---- the screens: picking a vehicle and a track, racing, and the results over the race's end
@@ -192,17 +212,26 @@ async function play(): Promise<void> {
   let away = false;
   /** Off to another world; the old one is looked at until everything in the new one is made. */
   const travel = async (name: WorldName, told: Told): Promise<void> => {
-    const world = await lay(name, told);
-    away = true;
-    game.visit(world);
-    hud.visit();
-    await ground(told);
-    away = false;
+    if (name !== game.world.name) {
+      const world = await lay(name, told);
+      away = true;
+      game.visit(world);
+      hud.visit();
+      await ground(told);
+      away = false;
+    }
+    if (game.mission) return;
     set.world = name;
     keep(set);
   };
+  /** The same with nothing else to be seen meanwhile. */
+  const hop = async (name: WorldName): Promise<void> => {
+    curtain(name);
+    await travel(name, builds);
+    loading.hidden = true;
+  };
   const settings = $('#settings');
-  const pick = (make: Make = game.me.name): void => {
+  const pick = (make: Make = game.mark.make): void => {
     settings.hidden = true;
     board.close();
     $('#hud').hidden = true;
@@ -210,7 +239,8 @@ async function play(): Promise<void> {
     picker.open = true;
     game.lineUp(make);
   };
-  const race = (make: Make, laps: number): void => {
+  /** Off they go in the world that is there: so many laps of it, or what there is to do in it. */
+  const start = (make: Make, laps: number): void => {
     Object.assign(set, { make, laps, raced: set.raced + 1 });
     keep(set);
     settings.hidden = true;
@@ -221,21 +251,34 @@ async function play(): Promise<void> {
     $('#hud').hidden = false;
     $('#gear').hidden = false;
     // what was fought over is made good; a grid that has not moved is as it should be
-    if (!game.waiting || game.me.name !== make) game.lineUp(make);
+    if (!game.waiting || game.mark.make !== make) game.lineUp(make);
     game.begin(laps);
-    if (query.has('auto')) game.autopilot = auto();
+    if (query.has('auto')) game.autopilot = auto(game);
   };
-  const again = (): void => race(game.me.name, game.race.laps);
-  const tracks = new Tracks(track, travel);
-  /** The same vehicle, as many laps, on the track after this one. */
+  /** Nobody races where the cats are. */
+  const race = async (make: Make, laps: number): Promise<void> => {
+    if (game.mission) await hop(track());
+    start(make, laps);
+  };
+  const again = (): void => start(game.mark.make, set.laps);
+  const tracks = new Tracks(track(), travel);
+  const missions = new Sheet(
+    $('#missions'),
+    MISSION_NAMES,
+    MISSION_NAMES[0]!,
+    async (name, told) => {
+      await travel(name, told);
+      again();
+    },
+    (name) => bonesOf(set.bones[name]),
+  );
+  /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
-    const [{ name }, { laps }] = [game.me, game.race];
     const to = after(game.world.name);
-    curtain(to);
-    await travel(to, told);
-    tracks.at = to;
-    loading.hidden = true;
-    race(name, laps);
+    await hop(to);
+    if (game.mission) missions.at = to;
+    else tracks.at = to;
+    again();
   };
   const board = new Board(
     game,
@@ -243,8 +286,14 @@ async function play(): Promise<void> {
     () => pick(),
     () => void further(),
   );
-  const picker = new Picker(ride, laps, (m) => game.lineUp(m), race);
-  if (query.has('auto')) race(ride, laps);
+  const picker = new Picker(
+    ride,
+    laps,
+    (m) => game.lineUp(m),
+    (make, laps) => void race(make, laps),
+    () => (missions.open = true),
+  );
+  if (query.has('auto')) start(ride, laps);
   else pick(ride);
 
   // ---- sound: a phone lets a page make none before it was touched
@@ -339,7 +388,7 @@ async function play(): Promise<void> {
     test.start();
   });
   const test = new SpeedTest($('#speed'), r.chip, sharpen, (on) => {
-    game.autopilot = on ? auto() : null;
+    game.autopilot = on ? auto(game) : null;
     pace.free = on;
     // what it came to is what it goes on from
     if (!on) hurry(set.pace);
@@ -355,9 +404,15 @@ async function play(): Promise<void> {
   const rate = shows<number>((n) => {
     $('#rate').textContent = `${n} a second`;
   });
+  /** It is over: the display makes room for how it went, and what was won is kept. */
+  const ends = (): void => {
+    $('#hud').hidden = $('#gear').hidden = true;
+    const { mission, world } = game;
+    if (!mission) return;
+    set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
+    keep(set);
+  };
   let owed = 0;
-  /** Seconds since the driver came home. */
-  let home = 0;
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
     const ms = pace.due(t);
@@ -397,10 +452,8 @@ async function play(): Promise<void> {
     sound?.engines(game, game.me);
     hud.say(game.news);
     hud.draw();
-    home = game.mark.time === null ? 0 : home + ms / 1000;
-    if (home <= 2.6) return;
-    $('#hud').hidden = true;
-    $('#gear').hidden = true;
+    if (!settled(game)) return;
+    if (!$('#hud').hidden) ends();
     board.draw();
   };
   requestAnimationFrame(loop);

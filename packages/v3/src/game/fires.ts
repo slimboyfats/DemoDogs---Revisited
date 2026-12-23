@@ -29,6 +29,8 @@ const BITES = 0.12;
 const MOST = 12;
 /** What a second in the fire does to a frame, and a second of burning after it. */
 const HARM = { in: 0.5, after: 0.13 } as const;
+/** How many rounds a second in the fire is worth against what is built to last. */
+const MELTS = 9;
 /** For how long a vehicle burns on once it is out of the fire. */
 const AFTER = 1.8;
 
@@ -71,7 +73,7 @@ export class Fires {
   heat(s: Solid, x: number, y: number, z: number, dt: number, by: Vehicle): void {
     const { game, all } = this;
     const { time } = game;
-    const { bursts, hold } = s.model.kind;
+    const { bursts, hold, tough } = s.model.kind;
     let f = all.get(s);
     if (!f) {
       f = { heat: 0, until: 0, next: 0 };
@@ -80,7 +82,9 @@ export class Fires {
       if (all.size > MOST) all.delete(all.keys().next().value!);
     }
     f.heat += dt;
-    if (bursts) {
+    if (tough) {
+      if (game.ruins.batter(s, dt * MELTS, by)) return;
+    } else if (bursts) {
       if (f.heat > CATCHES.bursts) game.goUp(s, 0.05, by);
       return;
     }

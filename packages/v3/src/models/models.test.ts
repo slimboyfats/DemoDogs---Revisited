@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { M } from '../engine/materials';
 import { car } from './car';
+import { CATS } from '../game/cats';
 import { GARAGE, MAKES } from '../game/garage';
 import { figure } from './kit';
 import { CARGO, cargo, mine } from './pickups';
@@ -8,7 +9,7 @@ import { CARGO, cargo, mine } from './pickups';
 /** Material numbers run from 1 up. */
 const MOST = Math.max(...Object.values(M)) + 1;
 
-const all = MAKES.map((make) => ({ ...GARAGE[make].model(), make }));
+const all = [...MAKES, ...CATS].map((make) => ({ ...GARAGE[make].model(), make }));
 
 for (const v of all) {
   test(`${v.make}: every part has blocks, of materials there are, and hangs on one before it`, () => {
@@ -27,13 +28,14 @@ for (const v of all) {
     }
   });
 
-  test(`${v.make}: a dog sits in it, and all its rules speak of is there`, () => {
+  test(`${v.make}: somebody sits in it, and all its rules speak of is there`, () => {
     const has = (name: string): void =>
       expect(
         v.parts.some((p) => p.name === name),
         name,
       ).toBe(true);
-    has('dog');
+    // but for the mice, which run by themselves
+    if (v.make !== 'cat-mouse') has('dog');
     const { spec } = GARAGE[v.make];
     for (const name of [spec.gun.part, spec.big.part, spec.core.part, ...spec.vital, ...spec.safe])
       has(name);

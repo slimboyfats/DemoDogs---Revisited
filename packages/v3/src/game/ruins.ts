@@ -1,6 +1,8 @@
 import { ragged } from '../engine/breaking';
 import { clear, M, shatters } from '../engine/materials';
+import { splash } from '../fx/cats';
 import { LEAFY } from '../fx/effects';
+import type { Kind } from '../world/kinds';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
 import type { Piece } from './pieces';
@@ -21,6 +23,14 @@ const PROP = { for: 0.42, glass: 0.13, most: 1.7 } as const;
 /** How far a blast breaks windows, in its own size; how far round a hole in a glass wall the panes
  * go with it, and how many pieces are seen to fly at the most. */
 const PANES = { blast: 3.4, hole: 52, seen: 170 } as const;
+/** What is built to last goes up in so many blasts, one every so many seconds. */
+const RAZED = { blasts: 5, every: 0.13, r: 15 } as const;
+/** What is left of it is only stones. */
+const RUBBLE: Kind = { hold: 'loose', brittle: true };
+/** How many blocks taken out of it by whoever drives through it are worth a round. */
+const BORED = 220;
+/** How much of what is built to last may go before it is over with it, whatever it was that took it. */
+const FALLS = 0.55;
 /** How many seconds water runs from a hydrant. */
 const RUNS = 11;
 
@@ -174,6 +184,42 @@ export class Ruins {
     return M.puffDark;
   }
 
+  // ---- what a mission is after
+
+  /**
+   * What is built to last takes a good many rounds, wherever they hit it: `much` more of them.
+   * Gives back whether that was the end of it. What the cats do to it themselves hardly counts.
+   */
+  batter(s: Solid, much: number, by: Vehicle | null): boolean {
+    if (s.gone) return true;
+    const { tough = 1 } = s.model.kind;
+    s.strain += (much * (by?.cat ? 0.1 : 1)) / tough;
+    if (s.strain < 1 && s.left > s.model.count * FALLS) return false;
+    this.raze(s, by);
+    return true;
+  }
+
+  /** Up it goes, blast after blast, and comes down in pieces. */
+  private raze(s: Solid, by: Vehicle | null): void {
+    const { game } = this;
+    const { bursts, milk } = s.model.kind;
+    const { x, y, z, reach } = s;
+    const p = game.loosen(s, RUBBLE);
+    game.mission?.razed(s, by);
+    for (let i = 0; i < RAZED.blasts; i++) {
+      const [a, far] = [game.roll() * Math.PI * 2, reach * (0.2 + game.roll() * 0.4)];
+      const [px, py] = [x + Math.cos(a) * far, y + Math.sin(a) * far * 0.7];
+      const up = game.world.height(px, py) + 6 + game.roll() * z;
+      game.later(0.04 + i * RAZED.every, px, py, up, RAZED.r + game.roll() * 4, by);
+    }
+    if (bursts) game.later(0.02, x, y, Math.min(z, bursts), bursts, by);
+    if (milk) {
+      splash(game.fx, x, y, z, 1.5);
+      game.noise('splash', x, y);
+    }
+    this.smash(p, x, y, z, 260);
+  }
+
   // ---- in through the wall
 
   /**
@@ -218,6 +264,7 @@ export class Ruins {
     if (!load) return 0;
     [s.blowX, s.blowY] = [v.vx * 0.3, v.vy * 0.3];
     if (prop) s.prop = time + (s.model.kind.glass ? PROP.glass : PROP.for);
+    if (s.model.kind.tough && this.batter(s, load / BORED, v)) return load;
     mender.mend(s, 'floor');
     if (glass > 60) {
       const r = Math.min(PANES.hole, 14 + glass / 20);

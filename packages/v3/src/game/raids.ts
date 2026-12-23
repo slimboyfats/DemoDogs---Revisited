@@ -1,10 +1,11 @@
 import { grown, within, type Area } from '../engine/area';
-import { chain, rotation, translation, type Mat4 } from '../engine/math';
+import { chain, rotation, translation, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { PLANE_AT, PROPS } from '../models/arms';
 import { thing } from '../work/shelf';
 import { turn } from '../world/course';
 import type { Game } from './game';
+import { ring } from './lobs';
 import type { Vehicle } from './vehicle';
 
 /** The plane: how high over the ground, how fast, how far behind whoever called it it comes in, how
@@ -42,7 +43,7 @@ interface Bomb {
   z: number;
   readonly from: number;
   /** Where it comes down, how far that is from the place it was let go, and since when it falls. */
-  readonly to: readonly [number, number, number];
+  readonly to: Vec3;
   readonly vx: number;
   readonly vy: number;
   t: number;
@@ -151,9 +152,10 @@ export class Raids {
     let best: Vehicle | null = null;
     let least: number = AIM.far;
     let along = s;
+    const by = game.now(p.by);
     for (const v of game.vehicles) {
-      if (v === game.now(p.by) || !v.alive || !v.near || v.safe > 0) continue;
-      if (p.sent.filter((o) => o === v).length > 1 || game.entry(v).time !== null) continue;
+      if (!game.foes(by, v) || !v.alive || !v.near || v.safe > 0) continue;
+      if (p.sent.filter((o) => o === v).length > 1 || game.home(v)) continue;
       const there = course.wrap(v.spot.s + v.speed * late);
       const gap = course.gap(s, there);
       if (Math.abs(gap) > Math.abs(least)) continue;
@@ -233,20 +235,7 @@ export class Raids {
         );
       }
       if (!within(near, b.to[0], b.to[1])) continue;
-      // the ring draws in as it comes nearer
-      const wide = 1 + (1 - Math.min(1, k * 1.4)) * 0.9;
-      r.draw(looks.target, this.flat(b.to, wide, time * 1.6));
+      ring(r, looks.target, b.to, k, time);
     }
-  }
-
-  private readonly lies: Mat4 = new Float32Array(16);
-
-  private flat([x, y, z]: Bomb['to'], wide: number, a: number): Mat4 {
-    const m = this.lies;
-    const [c, s] = [Math.cos(a) * wide, Math.sin(a) * wide];
-    m.set([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0]);
-    const half = 18.5;
-    m.set([x - (c - s) * half, y - (s + c) * half, z + 0.4, 1], 12);
-    return m;
   }
 }

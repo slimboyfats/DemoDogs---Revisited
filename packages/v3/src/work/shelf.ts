@@ -1,6 +1,7 @@
 import type { Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { MAKES, type Make } from '../game/garage';
+import { CATS } from '../game/cats';
+import { MAKES, type Kin } from '../game/garage';
 import { THINGS } from '../models/things';
 import { work, type Assembled } from './jobs';
 import { worldOf, type WorldName } from '../world/worlds';
@@ -11,7 +12,7 @@ import type { Pool } from './pool';
  * page loads (`fill`), or there and then when something is asked for that is not here yet.
  */
 const things = new Map<string, Shaped>();
-const vehicles = new Map<Make, Assembled>();
+const vehicles = new Map<Kin, Assembled>();
 
 export function thing(name: string): Shaped {
   let s = things.get(name);
@@ -19,37 +20,26 @@ export function thing(name: string): Shaped {
   return s;
 }
 
-export function assembled(make: Make): Assembled {
+export function assembled(make: Kin): Assembled {
   let a = vehicles.get(make);
   if (!a) vehicles.set(make, (a = work({ kind: 'vehicle', make })));
   return a;
 }
 
-/** What stands on every track, by what its name begins with. */
-const COMMON = [
-  'tower',
-  'lamp',
-  'kerb',
-  'wall',
-  'tyres',
-  'crate',
-  'barrel',
-  'arrows',
-  'fan',
-  'flag',
-  'cargo',
-  'mine',
-  'round',
-  'rocket',
-  'parachute',
-  'arms',
-];
+/** What there is in every world, by what its name begins with, and what on every track besides. */
+const COMMON = ['crate', 'barrel', 'cargo', 'mine', 'round', 'rocket', 'parachute', 'arms'];
+const RACED = ['stand', 'tower', 'lamp', 'kerb', 'wall', 'tyres', 'arrows', 'fan', 'flag'];
 
 /** All that is needed to race in a world, what takes longest first, so that no builder is left with
  * that at the end. */
 export function needs(world: WorldName): readonly string[] {
-  const l = [...COMMON, ...worldOf(world).things];
-  return ['stand', ...MAKES, ...Object.keys(THINGS).filter((n) => l.some((p) => n.startsWith(p)))];
+  const { things, orders } = worldOf(world);
+  const l = [...(orders ? [] : RACED), ...COMMON, ...things];
+  const all = Object.keys(THINGS).filter((n) => l.some((p) => n.startsWith(p)));
+  // the grandstand has more blocks than anything else
+  const big = (n: string): boolean => n === 'stand' || n === 'camp-hq';
+  const cats = orders ? CATS : [];
+  return [...all.filter(big), ...MAKES, ...cats, ...all.filter((n) => !big(n))];
 }
 
 let order = 0;
@@ -57,7 +47,7 @@ let order = 0;
 /** Have the builders make these, one after another and before all else; `told` of each. */
 export function fill(pool: Pool, names: readonly string[], told: () => void): Promise<void> {
   const one = (name: string): Promise<void> => {
-    if (things.has(name) || vehicles.has(name as Make)) {
+    if (things.has(name) || vehicles.has(name as Kin)) {
       told();
       return Promise.resolve();
     }
@@ -76,7 +66,7 @@ export function fill(pool: Pool, names: readonly string[], told: () => void): Pr
           () => rank,
         );
       else {
-        const make = name as Make;
+        const make = name as Kin;
         pool.do(
           { kind: 'vehicle', make },
           (a) => got(() => vehicles.set(make, whole(a))),

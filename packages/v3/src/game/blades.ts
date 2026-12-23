@@ -18,6 +18,8 @@ const SEEKS = { turns: 1.8, sees: 0.8, far: 520 } as const;
 const HARM = 0.36;
 const DEEP = 420;
 const AGAIN = 0.45;
+/** How many rounds a step through it is worth against what is built to last. */
+const SAWS = 1.4;
 /** How fast a loose thing gets by being gone through. */
 const DRAGS = 170;
 /** So many hard blocks at once throw it back, and so often that may happen. */
@@ -99,10 +101,11 @@ export class Blades {
       this.back(b, up(-6, 0) - up(6, 0), up(0, -6) - up(0, 6));
     const met = { n: 0, hard: 0, x: 0, y: 0 };
     world.near(b.x, b.y, BLADE + 1, (t) => {
-      const { hold, bursts } = t.model.kind;
+      const { hold, bursts, tough: lasts } = t.model.kind;
       if (hold === 'none') return;
       if (!this.slit(b, t, met)) return;
-      if (bursts) game.goUp(t, 0.06, b.by);
+      if (lasts && game.ruins.batter(t, SAWS, b.by)) return;
+      if (bursts && !lasts) game.goUp(t, 0.06, b.by);
       else game.mender.mend(t, 'floor');
     });
     for (const p of game.pieces.all) {
@@ -134,7 +137,7 @@ export class Blades {
     let best: number | null = null;
     let least: number = SEEKS.far;
     for (const v of this.game.vehicles) {
-      if (v === b.by || !v.alive || v.safe > 0 || this.rests(b, v)) continue;
+      if (!this.game.foes(b.by, v) || !v.alive || v.safe > 0 || this.rests(b, v)) continue;
       const far = Math.hypot(v.x - b.x, v.y - b.y);
       const t = far / b.fast;
       const off = turn(b.a, Math.atan2(v.y + v.vy * t - b.y, v.x + v.vx * t - b.x));
@@ -187,7 +190,7 @@ export class Blades {
   /** Into a vehicle: wheels come off, a notch in its side, and the blade glances off. */
   private through(b: Blade, v: Vehicle): void {
     const { game } = this;
-    if (v === b.by || !v.alive || v.safe > 0 || this.rests(b, v)) return;
+    if (!game.foes(b.by, v) || !v.alive || v.safe > 0 || this.rests(b, v)) return;
     const { long, high } = v.spec.hull;
     if (Math.hypot(v.x - b.x, v.y - b.y) > long + BLADE + 12) return;
     if (b.z < v.z - 2 || b.z > v.z + Math.max(high, v.spec.mid) + 10) return;

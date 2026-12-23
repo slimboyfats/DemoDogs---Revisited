@@ -23,6 +23,9 @@ export const CATS = [
 ] as const;
 export type Cat = (typeof CATS)[number];
 
+/** How well they aim, all of them: they turn their guns slowly, and shoot a little behind whoever
+ * keeps moving. */
+const AIMS = { swings: 3, leads: 0.6 } as const;
 /** The two barrels out of a cat's mouth, on their towers and in their pits. */
 const SNOUT: GunSpec = {
   part: 'gun',
@@ -36,6 +39,8 @@ const SNOUT: GunSpec = {
   speed: 300,
   stray: 0.035,
   slug: 3.4,
+  ...AIMS,
+  swings: 2.2,
 };
 const NONE: Spec['big'] = {
   part: 'body',
@@ -111,7 +116,7 @@ const SPECS: Readonly<Record<Cat, Spec>> = {
     top: 150,
     push: 120,
     turn: 1.5,
-    gun: { ...TANK.gun, every: 0.2, bite: 3, hurt: 3, speed: 300, stray: 0.03, slug: 3.4 },
+    gun: { ...TANK.gun, every: 0.2, bite: 3, hurt: 3, speed: 300, stray: 0.03, slug: 3.4, ...AIMS },
     big: { ...TANK.big, every: 2.6, speed: 330, r: 17, holds: 999, slug: 6 },
     frail: { round: 0.014, blast: 0.4 },
   },
@@ -120,14 +125,32 @@ const SPECS: Readonly<Record<Cat, Spec>> = {
     top: 165,
     push: 200,
     turn: 1.8,
-    gun: { ...MECH.gun, every: 0.12, bite: 3, hurt: 2.4, speed: 310, stray: 0.05, slug: 3 },
+    gun: {
+      ...MECH.gun,
+      every: 0.12,
+      bite: 3,
+      hurt: 2.4,
+      speed: 310,
+      stray: 0.05,
+      slug: 3,
+      ...AIMS,
+    },
     big: { ...MECH.big, every: 0.5, speed: 260, r: 13, holds: 999, slug: 5 },
     frail: { round: 0.014, blast: 0.38 },
   },
   'cat-buggy': {
     ...BUGGY,
     top: 285,
-    gun: { ...BUGGY.gun, every: 0.13, bite: 2.6, hurt: 2, speed: 330, stray: 0.05, slug: 2.8 },
+    gun: {
+      ...BUGGY.gun,
+      every: 0.13,
+      bite: 2.6,
+      hurt: 2,
+      speed: 330,
+      stray: 0.05,
+      slug: 2.8,
+      ...AIMS,
+    },
     frail: { round: 0.045, blast: 1 },
   },
   'cat-truck': {
@@ -234,6 +257,9 @@ const SPECS: Readonly<Record<Cat, Spec>> = {
       speed: 300,
       stray: 0.05,
       slug: 4,
+      swings: 1.6,
+      arc: 1.3,
+      leads: 0.7,
     },
     big: {
       part: 'head',
@@ -251,7 +277,7 @@ const SPECS: Readonly<Record<Cat, Spec>> = {
       whole: 0.45,
     },
     vital: ['body'],
-    frail: { round: 0.0017, blast: 0.05 },
+    frail: { round: 0.0015, blast: 0.042 },
     mid: 52,
     nose: [60, 39, 6],
     safe: ['dog', 'track-rr', 'track-rl', 'track-fr', 'track-fl'],

@@ -14,10 +14,20 @@ const BACK = 5;
 const RARE = 9;
 const AGAIN = 1.2;
 /** For a driver who limps a repair is hung up so far ahead, where it cannot be seen yet, if there is
- * none within reach; one that is so far behind again was missed, and is taken down. */
-const SENT = { ahead: 540, reach: 640, missed: 220 } as const;
+ * none within reach; one that is so far behind again was missed, and is taken down. Where the road
+ * ends it hangs that far back. */
+const SENT = { ahead: 540, reach: 640, missed: 220, back: 330 } as const;
 /** Half as wide as a crate is. */
 const HALF = 10;
+
+/** Where the rows of crates of a race hang along the lap. */
+function round({ length }: Course): readonly number[] {
+  const n = Math.round((length - ROWS.first - 500) / ROWS.apart);
+  return Array.from(
+    { length: n + 1 },
+    (_, i) => ROWS.first + (i * (length - ROWS.first - 700)) / n,
+  );
+}
 
 export interface Crate {
   what: Cargo;
@@ -39,26 +49,28 @@ export class Crates {
   /** The rows, one after another, and after them what was sent to a driver who limps. */
   readonly all: Crate[] = [];
   private rows = 0;
+  /** Where along the road there is nothing more to come, if that is so anywhere. */
+  private end: number | null = null;
   private readonly looks: Readonly<Record<Cargo, Handle>>;
   private time = 0;
 
   constructor(
     r: Renderer,
     private course: Course,
+    rows?: readonly number[],
   ) {
     this.looks = Object.fromEntries(
       CARGO.map((c) => [c, r.upload(thing(`cargo-${c}`).mesh, PASS.picture | PASS.sun)]),
     ) as Record<Cargo, Handle>;
-    this.follow(course);
+    this.follow(course, rows);
   }
 
-  /** Hung up anew along another road. */
-  follow(course: Course): void {
+  /** Hung up anew along another road: all round it, or in rows where it says, which end there. */
+  follow(course: Course, rows?: readonly number[]): void {
     this.course = course;
     this.all.length = 0;
-    const n = Math.round((course.length - ROWS.first - 500) / ROWS.apart);
-    for (let row = 0; row <= n; row++) {
-      const s = ROWS.first + (row * (course.length - ROWS.first - 700)) / n;
+    this.end = rows?.at(-1) ?? null;
+    (rows ?? round(course)).forEach((s, row) => {
       ROWS.lanes.forEach((d, i) => {
         const p = course.stand(s, d);
         // one in each row is a weapon, in another lane each time, and another weapon
@@ -67,7 +79,7 @@ export class Crates {
         const what = among[(rare ? row : i + row) % among.length]!;
         this.all.push({ what, among, s, d, x: p.x, y: p.y, z: 14, back: 0 });
       });
-    }
+    });
     this.rows = this.all.length;
   }
 
@@ -94,7 +106,8 @@ export class Crates {
   mind({ hurt, lame }: Vehicle, s: number, line: (s: number) => number): void {
     this.needed = hurt;
     for (let i = this.all.length - 1; i >= this.rows; i--)
-      if (this.course.gap(this.all[i]!.s, s) > SENT.missed) this.all.splice(i, 1);
+      if (this.end === null && this.course.gap(this.all[i]!.s, s) > SENT.missed)
+        this.all.splice(i, 1);
     if (hurt) this.help(s);
     if (lame) this.send(s, line);
   }
@@ -104,9 +117,11 @@ export class Crates {
     const { all, course, time } = this;
     for (const c of all) {
       const gap = course.gap(s, c.s);
-      if (c.what === 'repair' && this.there(c) && gap > 30 && gap < SENT.reach) return;
+      if (c.what !== 'repair' || !this.there(c)) continue;
+      if ((gap > 30 && gap < SENT.reach) || (this.end !== null && c.own)) return;
     }
-    const at = course.wrap(s + SENT.ahead);
+    let at = course.wrap(s + SENT.ahead);
+    if (this.end !== null && at > this.end) at = s < this.end - 150 ? this.end : s - SENT.back;
     const d = Math.max(-45, Math.min(45, line(at)));
     const { x, y } = course.stand(at, d);
     all.push({

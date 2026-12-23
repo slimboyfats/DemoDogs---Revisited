@@ -2,10 +2,11 @@ import type { Button } from '../input/hands';
 import { GARAGE } from '../game/garage';
 import { HOLDS, RELOAD } from '../game/arms';
 import type { Game, News } from '../game/game';
+import { LIVES, type Mission } from '../game/mission';
 import { SIGNS, type Arm } from '../models/pickups';
-import { worldOf } from '../world/worlds';
-import { $, el, shows } from './dom';
-import { TrackMap } from './map';
+import { $, blocks, el, HEART, shows, sign } from './dom';
+import { Goals } from './goals';
+import { chartOf, NAVY, TrackMap, type Dot } from './map';
 
 /** How many of the lesser words stand on the screen at once. */
 const TELLS = 3;
@@ -19,18 +20,23 @@ const TIPS = [
   'Hurt? A green crate puts you back together',
   'A black crate with a gold rim holds a special weapon',
 ] as const;
+/** And of these on a mission. */
+const HINTS = [
+  'Blow up whatever has a pink arrow over it',
+  'Their shots are slow: keep moving and they miss',
+  'A ring on the ground? Get out of it',
+  'Every cat you blow up gives you a rocket',
+  'You cannot hurt the dogs who come along',
+] as const;
+/** What the cats, and what is to be blown up, are on the map. */
+const CATS = '#b05cff';
+const GOAL = '#ff2f7e';
 
-/** A crate's sign as the shape of a drawing twelve points wide. */
-const drawn = (what: Arm): string =>
-  SIGNS[what]
-    .flatMap((row, y) =>
-      [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1H${m.index}z`),
-    )
-    .join('');
-
-/** What lies over the picture while racing: place, lap, map, words, and what the buttons hold. */
+/** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
+ * mission what there is to do, where, and how many lives are left. */
 export class Hud {
   private map: TrackMap;
+  private readonly goals: Goals;
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
   private readonly arrow = $('#me');
@@ -52,14 +58,16 @@ export class Hud {
   ) {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
     this.map = this.chart();
+    this.goals = new Goals(game);
   }
 
   /** The map of the world the game is in now; a low screen gets a low one. */
   private chart(): TrackMap {
     const low = Math.min(innerWidth, innerHeight) < 345;
-    const { course, name } = this.game.world;
-    const { cut } = worldOf(name);
-    return new TrackMap($<HTMLCanvasElement>('#map'), course, cut, 170, low ? 76 : 96);
+    const { name, orders } = this.game.world;
+    $('#stand').hidden = Boolean(orders);
+    $('#job').hidden = !orders;
+    return new TrackMap($<HTMLCanvasElement>('#map'), chartOf(name, 170, low ? 76 : 96));
   }
 
   /** The race goes on in another world. */
@@ -81,6 +89,51 @@ export class Hud {
   private readonly wrong = shows<boolean>((now) => {
     $('#wrong').hidden = !now;
   });
+
+  // ---- on a mission
+
+  /** So many of so many are gone; of a single thing there is nothing to count. */
+  private readonly count = shows<string>((now, before) => {
+    const box = $('#count');
+    const [gone, all] = now.split('/');
+    box.hidden = all === '1';
+    box.querySelector('b')!.textContent = gone!;
+    box.querySelector('i')!.textContent = `/${all}`;
+    box.classList.remove('up');
+    if (!before || !Number(gone)) return;
+    void box.offsetWidth;
+    box.classList.add('up');
+  });
+  private readonly what = shows<string>((now) => {
+    $('#what').textContent = now;
+  });
+  private readonly lives = shows<number>((now) => {
+    const l = Array.from({ length: LIVES }, (_, i) => sign(HEART, i < now ? 'on' : ''));
+    $('#lives').replaceChildren(...l);
+  });
+  private readonly boss = shows<number | null>((now) => {
+    const box = $('#boss');
+    box.hidden = now === null;
+    $('#hud').classList.toggle('bossed', now !== null);
+    if (now === null) return;
+    box.style.setProperty('--much', `${(now * 100).toFixed(1)}%`);
+    box.querySelector('b')!.textContent ||= GARAGE['cat-king'].name;
+  });
+  private readonly dazed = shows<boolean>((now) => {
+    $('#boss').classList.toggle('dazed', now);
+  });
+
+  private job(m: Mission): void {
+    const { shown } = m;
+    this.count(m.done(shown).join('/'));
+    this.what(shown.what);
+    this.lives(m.lives);
+    this.boss(m.boss);
+    this.dazed(m.dazed);
+  }
+
+  // ---- the buttons
+
   private readonly rockets = shows<number>((n) => this.pips('big', n));
   /** The button for rockets is the one for a special weapon as long as there is one: it wears the
    * crate it came out of. */
@@ -89,7 +142,7 @@ export class Hud {
     big.dataset['arm'] = now;
     const [box, path] = [big.querySelector('svg')!, big.querySelector('path')!];
     this.rocket ??= path.getAttribute('d')!;
-    path.setAttribute('d', now ? drawn(now) : this.rocket);
+    path.setAttribute('d', now ? blocks(SIGNS[now]) : this.rocket);
     box.setAttribute('viewBox', now ? '0 0 12 12' : '0 0 24 24');
   });
   private readonly mines = shows<number>((n) => {
@@ -116,9 +169,9 @@ export class Hud {
 
   /** What was there to say goes on the screen. */
   say(news: News[]): void {
-    const { race, mark } = this.game;
+    const { race, over } = this.game;
     // who is racing has it at the top of the picture, clear of the road and their own vehicle
-    const races = race.clock > 1 && mark.time === null;
+    const races = race.clock > 1 && over === null;
     for (const { text, tone, big } of news.splice(0)) {
       if (big && !races) {
         const s = el('span', text, `${tone ?? ''} ${text.length > 3 ? 'long' : ''}`);
@@ -165,12 +218,17 @@ export class Hud {
 
   draw(): void {
     const { game, buttons } = this;
-    const { me, mark, race } = game;
+    const { me, mark, race, mission } = game;
     this.hit();
     this.point();
-    this.place(mark.place);
-    this.lap(`${race.lap(mark)}/${race.laps}`);
-    this.wrong(mark.wrong > 1 && mark.time === null);
+    this.goals.draw(this.size.w, this.size.h);
+    if (mission) this.job(mission);
+    else {
+      this.place(mark.place);
+      this.lap(`${race.lap(mark)}/${race.laps}`);
+      this.boss(null);
+    }
+    this.wrong(!mission && mark.wrong > 1 && mark.time === null);
     const arm = me.alive ? me.special : null;
     this.armed(arm?.kind ?? '');
     // only blades are counted: of fire the button itself is the tank, and there is one plane
@@ -178,7 +236,7 @@ export class Hud {
     this.mines(me.mines);
     this.jumps(me.spec.kind === 'mech');
     this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
-    this.tip(race.clock < 2 ? TIPS[this.raced() % TIPS.length]! : '');
+    this.tip(this.advice());
     // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
     if (this.frame++ % 3) return;
     const full = (b: Button, much: number): void =>
@@ -189,15 +247,42 @@ export class Hud {
     else full('big', me.rockets ? ready(me.spec.big.every) : 0);
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
     buttons.big.classList.toggle('gone', !arm && (!me.has(me.spec.big.part) || !me.rockets));
-    this.map.draw(
-      game.vehicles
-        .filter((v) => v.alive || v === me)
-        .map((v) => ({
+    this.map.draw(this.dots());
+  }
+
+  /** What there is to know as they set out: on a mission what it is about, and then something
+   * more. */
+  private advice(): string {
+    const { mission, race } = this.game;
+    const n = this.raced();
+    if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';
+    if (race.clock < 4.5) return HINTS[0];
+    return race.clock < 9 ? HINTS[1 + (n % (HINTS.length - 1))]! : '';
+  }
+
+  /** Who is where: the cats that are awake, what is to go, and on top of them the dogs. */
+  private *dots(): Generator<Dot> {
+    const { vehicles, me, mission, time } = this.game;
+    if (mission) {
+      for (const { cat, alive, asleep, x, y } of vehicles)
+        if (cat && alive && !asleep) yield { x, y, r: 2, color: CATS, edge: NAVY };
+      const r = 4 + Math.sin(time * 6);
+      const { task } = mission;
+      if (task)
+        for (const { x, y } of mission.targets(task.tag))
+          yield { x, y, r, color: GOAL, edge: '#fff' };
+    }
+    for (const v of vehicles) {
+      if (v.cat) break;
+      const mine = v === me;
+      if (v.alive || mine)
+        yield {
           x: v.x,
           y: v.y,
+          r: mine ? 5.5 : 3.5,
           color: GARAGE[v.name].color,
-          me: v === me,
-        })),
-    );
+          edge: mine ? '#fff' : NAVY,
+        };
+    }
   }
 }

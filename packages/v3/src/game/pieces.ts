@@ -211,10 +211,11 @@ export class Pieces {
     return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h));
   }
 
-  /** A whole thing that comes loose as it is: what it was is gone from where it stood. */
-  fromSolid(s: Solid): Piece {
+  /** A whole thing that comes loose as it is: what it was is gone from where it stood. `kind`: how
+   * it behaves from now on, if not as before. */
+  fromSolid(s: Solid, kind = s.model.kind): Piece {
     const mine = s.own && s.h !== s.model.h ? s.h : null;
-    const model: Model = { ...s.model, vol: s.vol, h: s.h, rough: null, count: s.left };
+    const model: Model = { ...s.model, vol: s.vol, h: s.h, rough: null, count: s.left, kind };
     const p = new Piece(model, s.m, s.weight, mine);
     // the picture of it goes with the piece; what is left behind has nothing of its own
     if (s.rough && s.rough !== s.model.rough) this.r.release(s.rough);

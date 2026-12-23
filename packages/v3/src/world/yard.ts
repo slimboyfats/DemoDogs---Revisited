@@ -1,8 +1,10 @@
 import type { Area } from '../engine/area';
 import { M } from '../engine/materials';
+import type { Cat } from '../game/cats';
 import { dice } from '../models/kit';
 import { FLAGS, LOOKS } from '../models/things';
 import { KERB, seat, STAND } from '../models/trackside';
+import type { Box } from './box';
 import type { Bend, Course, Place } from './course';
 import { HALF, kerbRuns, sharp } from './track';
 
@@ -19,6 +21,15 @@ export interface Spot {
   readonly y: number;
   readonly z: number;
   readonly a: number;
+  /** What it is to a mission: all that is called the same is one thing to do. */
+  readonly tag?: string;
+}
+
+/** One of the cats' machines, where it waits for whoever comes. */
+export interface Posted extends Omit<Spot, 'name' | 'z'> {
+  readonly cat: Cat;
+  /** It is not there before its turn has come: the task it is all about. */
+  readonly later?: boolean;
 }
 
 /** Someone in the crowd: which of the looks there are, and a number of their own, 0 to 1. */
@@ -37,6 +48,8 @@ export interface Laid {
   readonly spots: readonly Spot[];
   readonly crowd: readonly Watcher[];
   readonly poles: readonly Pole[];
+  /** Where nobody races: who holds the land. */
+  readonly cats: readonly Posted[];
 }
 
 /** What the ground is like where something is to stand. */
@@ -56,10 +69,11 @@ const CELL = 64;
 const WIDE = 20;
 
 export class Yard {
-  readonly laid: { spots: Spot[]; crowd: Watcher[]; poles: Pole[] } = {
+  readonly laid: { spots: Spot[]; crowd: Watcher[]; poles: Pole[]; cats: Posted[] } = {
     spots: [],
     crowd: [],
     poles: [],
+    cats: [],
   };
   /** What stands beside the road and is not to be hidden or stood on. */
   private readonly loose = new Map<number, Spot[]>();
@@ -71,17 +85,20 @@ export class Yard {
     private readonly wild: Area = round(course),
   ) {}
 
-  protected put(name: string, x: number, y: number, a = 0, sink = 0): Spot {
-    const s = { name, x, y, z: this.land.height(x, y) - sink, a };
+  protected put(name: string, x: number, y: number, a = 0, sink = 0, tag?: string): Spot {
+    const s = { name, x, y, z: this.land.height(x, y) - sink, a, ...(tag && { tag }) };
     this.laid.spots.push(s);
     return s;
   }
 
   /** The big things that stand about, each with the room it takes. */
   private readonly big: { x: number; y: number; r: number }[] = [];
+  /** Floors nothing that grows or lies about may be on. */
+  protected floors: readonly Box[] = [];
 
   /** Whether there is room for something so big, clear of all that is as big; `take`: it has it now. */
   protected space(x: number, y: number, r: number, take = true): boolean {
+    for (const b of this.floors) if (b.off(x, y) < r) return false;
     for (const o of this.big) if ((o.x - x) ** 2 + (o.y - y) ** 2 < (o.r + r) ** 2) return false;
     if (take) this.big.push({ x, y, r });
     return true;
@@ -108,6 +125,24 @@ export class Yard {
     const l = this.loose.get(k);
     if (l) l.push(spot);
     else this.loose.set(k, [spot]);
+  }
+
+  /** One of the cats, at a place, looking the way `a`; nothing that grows or lies about comes near. */
+  protected cat(
+    cat: Cat,
+    x: number,
+    y: number,
+    a: number,
+    more: Pick<Posted, 'tag' | 'later'> = {},
+  ): void {
+    this.laid.cats.push({ cat, x, y, a, ...more });
+    this.space(x, y, 46);
+  }
+
+  /** One of them by the road, looking at whoever comes along it. */
+  protected guard(cat: Cat, s: number, d: number, more: Pick<Posted, 'tag' | 'later'> = {}): void {
+    const p = this.course.stand(s, d);
+    this.cat(cat, p.x, p.y, p.a + Math.PI, more);
   }
 
   /** Whether nothing beside the road is within `r` of a place. */

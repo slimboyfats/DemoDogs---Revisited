@@ -56,6 +56,7 @@ export class Rolling {
     const { game } = this;
     const { climbs, mass } = v.spec;
     if (o.spec.hull.high > climbs || o.spec.mass >= mass || v.over || o.safe > 0) return false;
+    if (!game.foes(v, o)) return false;
     if (v.ahead < CLIMB.goes || speed < CLIMB.comes) return false;
     if (-(nx * Math.cos(v.a) + ny * Math.sin(v.a)) < CLIMB.straight) return false;
     if (o === game.me) {

@@ -1,7 +1,7 @@
 import type { Course } from '../world/course';
-import type { World } from '../world/worlds';
+import { worldOf, type World, type WorldName } from '../world/worlds';
 
-const NAVY = '#14264f';
+export const NAVY = '#14264f';
 
 /** A track from above, as large as goes into so much of the page: its road, the way across where it
  * has one, and the line. */
@@ -20,13 +20,17 @@ export class Chart {
     high: number,
     /** How thick the road is drawn, its edges not counted. */
     private readonly road = 6,
+    /** From where to where along it one goes, when that is not all the way round. */
+    private readonly stretch?: readonly [from: number, to: number],
   ) {
     const n = 160;
-    this.way = Array.from({ length: n }, (_, i) => course.stand((i / n) * course.length));
+    const [from, to] = stretch ?? [0, course.length];
+    this.way = Array.from({ length: n }, (_, i) => course.stand(from + (i / n) * (to - from)));
     const [xs, ys] = [this.way.map((p) => p.x), this.way.map((p) => p.y)];
     const [x0, y1] = [Math.min(...xs), Math.max(...ys)];
     const [w, h] = [Math.max(...xs) - x0, y1 - Math.min(...ys)];
-    const edge = road / 2 + 6;
+    // on a mission there is something to be found beside the road as well
+    const edge = road / 2 + (stretch ? 14 : 6);
     const k = (this.k = Math.min((wide - edge * 2) / w, (high - edge * 2) / h));
     this.x0 = x0 - edge / k;
     this.y1 = y1 + edge / k;
@@ -57,7 +61,7 @@ export class Chart {
     const line = (l: readonly (readonly [number, number])[], thick: number, is: string): void => {
       c.beginPath();
       for (const [x, y] of l) c.lineTo(...this.at(x, y));
-      if (l.length > 2) c.closePath();
+      if (l.length > 2 && !this.stretch) c.closePath();
       c.lineWidth = thick;
       c.strokeStyle = is;
       c.stroke();
@@ -68,6 +72,7 @@ export class Chart {
     line(round, road + 5, edge);
     if (cut) line(cut, road * 0.6, '#ffd21f');
     line(round, road, color);
+    if (this.stretch) return;
     // the line, across the road
     const across = [1.7, -1.7].map((d) => {
       const p = course.stand(0, course.half * d);
@@ -78,31 +83,48 @@ export class Chart {
   }
 }
 
+/** Somebody or something on the map, `r` half as wide as it is drawn. */
+export interface Dot {
+  readonly x: number;
+  readonly y: number;
+  readonly color: string;
+  readonly r: number;
+  readonly edge: string;
+}
+
 /** The lap from above, small, and a dot for everyone on it. */
 export class TrackMap {
-  private readonly chart: Chart;
   private readonly c: CanvasRenderingContext2D;
   /** The road by itself, drawn once and laid under the dots. */
   private readonly road = document.createElement('canvas');
 
-  constructor(canvas: HTMLCanvasElement, course: Course, cut: World['cut'], w: number, h: number) {
-    this.chart = new Chart(course, cut, w, h);
-    this.c = this.chart.sheet(canvas);
-    this.chart.paint(this.chart.sheet(this.road));
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly chart: Chart,
+  ) {
+    this.c = chart.sheet(canvas);
+    chart.paint(chart.sheet(this.road));
   }
 
   /** The last of the dots lies on top. */
-  draw(dots: readonly { x: number; y: number; color: string; me: boolean }[]): void {
+  draw(dots: Iterable<Dot>): void {
     const { c, chart } = this;
     c.clearRect(0, 0, chart.wide, chart.high);
     c.drawImage(this.road, 0, 0, chart.wide, chart.high);
-    for (const d of dots) {
+    for (const { r, color, edge, ...d } of dots) {
       const [x, y] = chart.at(d.x, d.y);
-      const r = d.me ? 5.5 : 3.5;
-      c.fillStyle = d.me ? '#fff' : NAVY;
+      c.fillStyle = edge;
       c.fillRect(x - r - 1.5, y - r - 1.5, r * 2 + 3, r * 2 + 3);
-      c.fillStyle = d.color;
+      c.fillStyle = color;
       c.fillRect(x - r, y - r, r * 2, r * 2);
     }
   }
+}
+
+/** The road of a world as large as goes into so much of the page: all the way round to race on, and
+ * as far as one goes on a mission. */
+export function chartOf(name: WorldName, wide: number, high: number, road?: number): Chart {
+  const { course, cut, orders } = worldOf(name);
+  const way = orders && ([orders.start, orders.crates.at(-1)!] as const);
+  return new Chart(course(), cut, wide, high, road, way);
 }

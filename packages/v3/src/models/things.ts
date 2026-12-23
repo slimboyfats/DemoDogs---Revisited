@@ -49,6 +49,7 @@ import {
 import { bush, GROWN, pine, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
+import { hairball, slug } from './shots';
 import {
   arrows,
   barrel,
@@ -162,6 +163,8 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   mine,
   'mine-lamp': () => block(M.tail),
   round: () => block(M.fire),
+  'round-slug': slug,
+  'round-hairball': hairball,
   rocket,
   parachute,
   'arms-saw': sawBlade,

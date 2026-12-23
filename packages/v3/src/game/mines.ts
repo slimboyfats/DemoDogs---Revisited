@@ -45,13 +45,14 @@ export class Mines {
     time: number,
     vehicles: readonly Vehicle[],
     height: (x: number, y: number) => number,
+    trips = (m: Mine, v: Vehicle): boolean => this.under(m, v),
   ): Mine[] {
     this.time = time;
     const up: Mine[] = [];
     for (const m of this.all) {
       // the road may have gone from under it
       m.z = Math.min(m.z, Math.max(height(m.x, m.y), m.z - 0.6));
-      if (m.fuse <= time || vehicles.some((v) => this.under(m, v))) up.push(m);
+      if (m.fuse <= time || vehicles.some((v) => trips(m, v))) up.push(m);
     }
     for (const m of up) this.all.splice(this.all.indexOf(m), 1);
     return up;

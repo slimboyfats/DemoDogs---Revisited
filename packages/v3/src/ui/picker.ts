@@ -1,9 +1,10 @@
 import { GARAGE, gauges, MAKES, type Make } from '../game/garage';
-import { $, el } from './dom';
+import { $, CAT, el, sign } from './dom';
 
 const LAPS = [1, 3, 5];
 
-/** Before the race: which vehicle, how many laps. The vehicle itself stands in the picture. */
+/** Before the race: which vehicle, how many laps, or a mission instead. The vehicle itself stands
+ * in the picture. */
 export class Picker {
   private readonly box = $('#picker');
   private readonly bars: HTMLElement[] = [];
@@ -15,6 +16,7 @@ export class Picker {
     /** Another vehicle is looked at. */
     private readonly look: (make: Make) => void,
     race: (make: Make, laps: number) => void,
+    missions: () => void,
   ) {
     const to = (m: Make): void => {
       if (m === this.make) return;
@@ -53,8 +55,11 @@ export class Picker {
     mark();
     $('#laps').append(...picks);
     $('#race').addEventListener('click', () => race(this.make, this.laps));
+    const cats = $('#mission');
+    cats.prepend(sign(CAT));
+    cats.addEventListener('click', missions);
     addEventListener('keydown', (e) => {
-      if (this.box.hidden || !$('#tracks').hidden) return;
+      if (this.box.hidden || document.querySelector('.sheet:not([hidden])')) return;
       if (e.code === 'ArrowLeft') this.step(-1, to);
       else if (e.code === 'ArrowRight') this.step(1, to);
       else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement))

@@ -8,10 +8,12 @@ import { turn } from './course';
 import { LEVEL, Patch } from './ground';
 import { kindOf } from './kinds';
 import { HALF, racingLine } from './track';
-import { after, WORLD_NAMES, worldOf } from './worlds';
+import { after, MISSION_NAMES, TRACK_NAMES, WORLD_NAMES, worldOf, type WorldName } from './worlds';
 import type { Lie } from './yard';
 
-describe.each(WORLD_NAMES)('%s', (name) => {
+/** A world as it is laid out: what it is, how its ground lies, what stands in it, and half of how
+ * wide each of those things is where it is narrowest. */
+function whole(name: WorldName) {
   const world = worldOf(name);
   const course = world.course();
   const ground = world.ground(course);
@@ -26,6 +28,17 @@ describe.each(WORLD_NAMES)('%s', (name) => {
   };
   const laid = world.lay(course, land);
   const kinds = [...new Set(laid.spots.map((s) => s.name))];
+  const wide = new Map(
+    kinds.map((k) => {
+      const { sx, sy } = THINGS[k]!();
+      return [k, (Math.min(sx, sy) / 2) * sizeOf(k)];
+    }),
+  );
+  return { world, course, land, laid, kinds, wide };
+}
+
+describe.each(WORLD_NAMES)('%s', (name) => {
+  const { world, course, land, laid, kinds } = whole(name);
 
   test('the road goes once round, never kinks and never comes near itself', () => {
     let last = course.stand(-8).a;
@@ -61,37 +74,12 @@ describe.each(WORLD_NAMES)('%s', (name) => {
       expect(THINGS, k).toHaveProperty(k);
       expect(made, k).toContain(k);
     }
-    expect(laid.crowd.length).toBeGreaterThan(200);
   });
 
-  test('the road is clear, and all of it stands on the ground', () => {
-    const wide = new Map(
-      kinds.map((k) => {
-        const { sx, sy } = THINGS[k]!();
-        return [k, (Math.min(sx, sy) / 2) * sizeOf(k)];
-      }),
-    );
-    for (const { name, x, y, z } of laid.spots) {
-      if (/^(kerb|arch|crane|bunting)/.test(name)) continue;
-      const on = course.near(x, y);
-      if (on) expect(Math.abs(on.d), name).toBeGreaterThan(HALF + 12 + wide.get(name)! * 0.7);
-      expect(Math.abs(z - land.height(x, y)), name).toBeLessThan(4);
-    }
-  });
-
-  test('nothing tall hides the crowd from the road', () => {
-    const seats = laid.spots.filter((s) => s.name === 'stand');
-    expect(seats.length).toBeGreaterThan(2);
-    for (const s of seats) {
-      const front = course.near(s.x, s.y)!;
-      for (const t of laid.spots) {
-        if (!/^(tree|pine|cliff|mesa|spire|house)/.test(t.name)) continue;
-        const on = course.near(t.x, t.y);
-        if (!on || Math.sign(on.d) !== Math.sign(front.d)) continue;
-        if (Math.abs(course.gap(front.s, on.s)) > STAND.long / 2) continue;
-        expect(Math.abs(on.d)).toBeGreaterThan(Math.abs(front.d) + STAND.deep / 2);
-      }
-    }
+  test('all of it stands on the ground', () => {
+    for (const { name, x, y, z } of laid.spots)
+      if (!/^(kerb|arch|crane|bunting)/.test(name))
+        expect(Math.abs(z - land.height(x, y)), name).toBeLessThan(4);
   });
 
   test('what can come down stands by itself as long as it is whole', () => {
@@ -106,11 +94,89 @@ describe.each(WORLD_NAMES)('%s', (name) => {
   });
 });
 
-test('one race after another goes through every world', () => {
-  const seen = WORLD_NAMES.map(() => 'forest' as (typeof WORLD_NAMES)[number]);
-  for (let i = 1; i < seen.length; i++) seen[i] = after(seen[i - 1]!);
-  expect(new Set(seen).size).toBe(WORLD_NAMES.length);
-  expect(after(seen.at(-1)!)).toBe('forest');
+describe.each(TRACK_NAMES)('%s to race on', (name) => {
+  const { course, laid, wide } = whole(name);
+
+  test('the road is clear', () => {
+    for (const { name, x, y } of laid.spots) {
+      if (/^(kerb|arch|crane|bunting)/.test(name)) continue;
+      const on = course.near(x, y);
+      if (on) expect(Math.abs(on.d), name).toBeGreaterThan(HALF + 12 + wide.get(name)! * 0.7);
+    }
+  });
+
+  test('there is a crowd, and nothing tall hides it from the road', () => {
+    expect(laid.crowd.length).toBeGreaterThan(200);
+    const seats = laid.spots.filter((s) => s.name === 'stand');
+    expect(seats.length).toBeGreaterThan(2);
+    for (const s of seats) {
+      const front = course.near(s.x, s.y)!;
+      for (const t of laid.spots) {
+        if (!/^(tree|pine|cliff|mesa|spire|house)/.test(t.name)) continue;
+        const on = course.near(t.x, t.y);
+        if (!on || Math.sign(on.d) !== Math.sign(front.d)) continue;
+        if (Math.abs(course.gap(front.s, on.s)) > STAND.long / 2) continue;
+        expect(Math.abs(on.d)).toBeGreaterThan(Math.abs(front.d) + STAND.deep / 2);
+      }
+    }
+  });
+});
+
+describe.each(MISSION_NAMES)('%s to be freed', (name) => {
+  const { world, course, laid, wide } = whole(name);
+  const orders = world.orders!;
+  const end = orders.crates.at(-1)!;
+
+  test('there is something to do for every task, and a machine for every cat', () => {
+    expect(laid.cats.length).toBeGreaterThan(12);
+    for (const { tag, what } of orders.tasks) {
+      expect(what.length, tag).toBeLessThan(11);
+      expect(
+        [...laid.spots, ...laid.cats].some((s) => s.tag === tag),
+        tag,
+      ).toBe(true);
+    }
+    for (const c of laid.cats) expect(needs(name)).toContain(c.cat);
+  });
+
+  test('from its start to its end one can always get by, but at a gate', () => {
+    const inWay = laid.spots.filter((s) => {
+      const on = course.near(s.x, s.y);
+      return on && Math.abs(on.d) < HALF + 30 && !/^(arch|kerb)/.test(s.name) && s.tag !== 'gate';
+    });
+    for (let s = orders.start; s < end; s += 20) {
+      let free = false;
+      for (let d = 24 - HALF; d <= HALF - 24 && !free; d += 6) {
+        const p = course.stand(s, d);
+        free = inWay.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > wide.get(o.name)! + 20);
+      }
+      expect(free, `at ${s}`).toBe(true);
+    }
+  });
+
+  test('crates hang over the road all the way, and none stands in a cat', () => {
+    let last = orders.start;
+    for (const s of orders.crates) {
+      expect(s - last).toBeGreaterThan(400);
+      expect(s - last).toBeLessThan(1500);
+      last = s;
+    }
+    for (const c of laid.cats)
+      for (const s of laid.spots)
+        if (/^(camp-(hq|silo|shed|fish|tent|wall)|cliff|mesa)/.test(s.name) && !c.later)
+          expect(Math.hypot(s.x - c.x, s.y - c.y), `${s.name} ${c.cat}`).toBeGreaterThan(
+            wide.get(s.name)! + 8,
+          );
+  });
+});
+
+test('one after another goes through every track, and through every mission', () => {
+  for (const names of [TRACK_NAMES, MISSION_NAMES]) {
+    const seen: WorldName[] = [names[0]!];
+    while (seen.length < names.length) seen.push(after(seen.at(-1)!));
+    expect(new Set(seen)).toEqual(new Set(names));
+    expect(after(seen.at(-1)!)).toBe(names[0]);
+  }
 });
 
 test('a short cut leaves the road and is back on it, and is shorter', () => {

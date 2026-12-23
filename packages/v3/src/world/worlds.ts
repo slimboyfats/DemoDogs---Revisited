@@ -4,12 +4,14 @@ import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
 import { forestCourse, forestGround, layForest } from './forest';
 import type { Ground } from './ground';
+import { layMilk, MILK_RUN, milkGround } from './milk';
+import type { Orders } from './orders';
 import { CUT } from './streets';
 import { layTown, TOWN_DAY, townCourse, townGround } from './town';
 import type { Laid, Lie } from './yard';
 
 /**
- * The worlds there are to race in. Each is a track and all that lies and stands about it, worked
+ * The worlds there are: to race in, and to go through on a mission. Each is a road and all that lies and stands about it, worked
  * out from nothing but its own numbers, so that the page and the builders have the same one.
  */
 export interface World {
@@ -33,9 +35,15 @@ export interface World {
   /** What tyres run on there: the road, what they leave on it, the earth beside it, and that when it
    * is trodden. */
   readonly tyres: readonly [number, number, number, number];
+  /** What there is to do in it, where nobody races. */
+  readonly orders?: Orders;
 }
 
-export const WORLDS = {
+const ROCKS = ['cliff', 'mesa', 'spire', 'arch', 'boulder', 'cactus', 'tnt'] as const;
+const CANYON_TYRES = [M.pitch, M.pitchWorn, M.desert, M.desertDark] as const;
+
+/** Those to race in. */
+const TRACKS = {
   forest: {
     title: 'FOREST',
     says: 'Broad bends through a sunny wood.',
@@ -53,21 +61,10 @@ export const WORLDS = {
     course: canyonCourse,
     ground: canyonGround,
     lay: layCanyon,
-    things: [
-      'cliff',
-      'mesa',
-      'spire',
-      'arch',
-      'boulder',
-      'cactus',
-      'derrick',
-      'fuel',
-      'tnt',
-      'water-tower',
-    ],
+    things: [...ROCKS, 'derrick', 'fuel', 'water-tower'],
     day: CANYON_DAY,
     high: 134,
-    tyres: [M.pitch, M.pitchWorn, M.desert, M.desertDark],
+    tyres: CANYON_TYRES,
   },
   town: {
     title: 'TOWN',
@@ -111,9 +108,33 @@ export const WORLDS = {
   },
 } as const satisfies Record<string, World>;
 
-export type WorldName = keyof typeof WORLDS;
-export const WORLD_NAMES = Object.keys(WORLDS) as WorldName[];
+/** Those the cats hold. */
+const MISSIONS = {
+  milk: {
+    title: 'SPILT MILK',
+    says: 'The cats have the canyon. Up the road, through their gate, and flatten the base.',
+    course: canyonCourse,
+    ground: milkGround,
+    lay: layMilk,
+    things: [...ROCKS, 'camp'],
+    hard: [M.paving, M.pavingDark, M.stoneLight, M.cat, M.line],
+    day: CANYON_DAY,
+    high: 148,
+    tyres: CANYON_TYRES,
+    orders: MILK_RUN,
+  },
+} as const satisfies Record<string, World>;
+
+const WORLDS = { ...TRACKS, ...MISSIONS };
+export type TrackName = keyof typeof TRACKS;
+export type MissionName = keyof typeof MISSIONS;
+export type WorldName = TrackName | MissionName;
+export const TRACK_NAMES = Object.keys(TRACKS) as TrackName[];
+export const MISSION_NAMES = Object.keys(MISSIONS) as MissionName[];
+export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES];
 export const worldOf = (name: WorldName): World => WORLDS[name];
-/** The one to race in after this. */
-export const after = (name: WorldName): WorldName =>
-  WORLD_NAMES[(WORLD_NAMES.indexOf(name) + 1) % WORLD_NAMES.length]!;
+/** The one of its kind that comes after this. */
+export const after = (name: WorldName): WorldName => {
+  const l: readonly WorldName[] = worldOf(name).orders ? MISSION_NAMES : TRACK_NAMES;
+  return l[(l.indexOf(name) + 1) % l.length]!;
+};

@@ -1,4 +1,4 @@
-import type { Make } from '../game/garage';
+import type { Kin } from '../game/garage';
 
 /**
  * A vehicle's engine and its tyres, built from oscillators and noise. The engine has gears: the
@@ -51,8 +51,10 @@ const note = (
   tracks = 0,
 ): Note => ({ pitch, lump, rasp, whine, weight, tracks });
 
-export const NOTES: Readonly<Record<Make, Note>> = {
-  bruiser: note(0.95, 0.75, 0.55, 0, 0.45),
+const FIRST = note(0.95, 0.75, 0.55, 0, 0.45);
+/** Whatever drives has one; what stands where it was built does not. */
+export const NOTES: Readonly<Partial<Record<Kin, Note>>> = {
+  bruiser: FIRST,
   wasp: note(1.12, 0.5, 0.65, 0, 0.3),
   skitter: note(1.38, 0.3, 0.75, 0.15, 0.15),
   mule: note(0.86, 0.8, 0.4, 0, 0.55),
@@ -62,6 +64,12 @@ export const NOTES: Readonly<Record<Make, Note>> = {
   mech: note(0.74, 0.4, 0.25, 0.85, 0.6),
   bigpaw: note(0.8, 1, 0.7, 0.4, 0.8),
   puffer: note(1.22, 0.05, 0.2, 0.75, 0.5),
+  'cat-tank': note(0.66, 0.7, 0.45, 0.5, 0.7, 0.9),
+  'cat-mech': note(0.82, 0.3, 0.3, 1, 0.5),
+  'cat-buggy': note(1.62, 0.2, 0.85, 0.4, 0.1),
+  'cat-truck': note(0.72, 0.95, 0.3, 0.1, 0.7),
+  'cat-mouse': note(2.3, 0, 0.6, 1, 0),
+  'cat-king': note(0.42, 1, 0.6, 0.6, 1, 1),
 };
 
 /** A soft wall: what is pushed into it gets fuller, not louder. */
@@ -108,7 +116,7 @@ export class Engine {
   private readonly out: GainNode;
   private readonly all: GainNode;
   private readonly pan: StereoPannerNode;
-  private note: Note = NOTES.bruiser;
+  private note = FIRST;
   private gear = 0;
 
   /** `off` sets two engines of one kind apart. */
@@ -200,9 +208,9 @@ export class Engine {
   }
 
   /** Whose engine this is from now on. */
-  tune(make: Make, t: number): void {
+  tune(make: Kin, t: number): void {
     const n = NOTES[make];
-    if (n === this.note) return;
+    if (!n || n === this.note) return;
     this.note = n;
     this.sub.gain.setTargetAtTime(0.05 + n.weight * 0.25, t, 0.05);
     this.edge.gain.setTargetAtTime(0.06 + n.rasp * 0.22, t, 0.05);

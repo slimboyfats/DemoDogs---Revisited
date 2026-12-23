@@ -4,7 +4,7 @@ import type { Pose } from '../models/place';
 import { stride } from '../models/stride';
 import { turn, type Place } from '../world/course';
 import { Rig, type RigPart, type Stock } from './rig';
-import type { Make } from './garage';
+import type { Kin } from './garage';
 import type { GunSpec, Spec } from './specs';
 
 /** What a driver asks for. */
@@ -51,6 +51,17 @@ const STRIDE = 96;
 /** How fast the fan of one that floats goes round, in radians a second, standing and flat out. */
 const FAN = { idle: 8, most: 27 } as const;
 
+/** What a gun can be turned to: somebody, or something that is to be blown up. */
+export interface Prey {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly alive: boolean;
+  readonly spec: { readonly mid: number };
+}
+
 /** How high the ground is at a place. */
 export type Floor = (x: number, y: number) => number;
 
@@ -87,7 +98,7 @@ export class Vehicle {
   aside = 0;
   /** Where its gun points, from its nose, and what it is after. */
   aim = 0;
-  prey: Vehicle | null = null;
+  prey: Prey | null = null;
   /** How far down the gun looks. */
   dip = 0.05;
   boost = 1;
@@ -126,6 +137,15 @@ export class Vehicle {
   /** Seconds since it was put on the road, and seconds nothing hurts it yet. */
   age = 0;
   safe = 0;
+  /** One of the cats: whether it waits for somebody to come near, whether its time has not come
+   * yet, and what it is to the mission. */
+  readonly cat: boolean;
+  asleep = false;
+  away = false;
+  tag = '';
+  /** How far it opens its mouth, 0 to 1, and how far round its tail is swung, in radians. */
+  gape = 0;
+  lash = 0;
   private steer = 0;
   /** How far a fan has gone round, and how fast it goes. */
   private whirl = 0;
@@ -143,7 +163,7 @@ export class Vehicle {
   tick = 0;
 
   constructor(
-    readonly name: Make,
+    readonly name: Kin,
     readonly spec: Spec,
     readonly stock: Stock,
     public x: number,
@@ -153,6 +173,7 @@ export class Vehicle {
     this.rig = new Rig(stock);
     this.core = this.cores();
     this.rockets = spec.big.holds;
+    this.cat = name.startsWith('cat-');
   }
 
   get alive(): boolean {
@@ -161,6 +182,11 @@ export class Vehicle {
 
   get speed(): number {
     return Math.hypot(this.vx, this.vy);
+  }
+
+  /** How high it stands, whole. */
+  get high(): number {
+    return this.stock.vehicle.size[2];
   }
 
   /** The blocks of its engine and of its fuel that are still there. */
@@ -192,6 +218,12 @@ export class Vehicle {
     return !this.rig.part(part).gone;
   }
 
+  /** Whether it has a gun left to shoot with. */
+  get armed(): boolean {
+    const { part, twin } = this.spec.gun;
+    return this.has(part) || (twin !== undefined && this.has(twin));
+  }
+
   /** How many of its wheels are gone. */
   get lame(): number {
     let n = 0;
@@ -206,7 +238,7 @@ export class Vehicle {
 
   /** Whether it is in need of repair: a wheel or its gun gone, or not much more that it can take. */
   get hurt(): boolean {
-    return this.lame > 0 || this.strain > 0.55 || !this.has(this.spec.gun.part);
+    return this.lame > 0 || this.strain > 0.55 || !this.armed;
   }
 
   /** One step of driving. Gives back how hard it came down, if it did. */
@@ -219,6 +251,11 @@ export class Vehicle {
     this.lay -= dt;
     this.safe = Math.max(0, this.safe - dt);
     this.surge = Math.max(0, this.surge - dt);
+    if (spec.kind === 'post') {
+      // it stands on what there is left to stand on
+      this.z = Math.max(...spec.feet.map((f) => floor(this.x + f.x, this.y + f.y)));
+      return 0;
+    }
     const fx = Math.cos(this.a);
     const fy = Math.sin(this.a);
     let u = this.vx * fx + this.vy * fy;
@@ -444,7 +481,8 @@ export class Vehicle {
 
   /** A knock from outside: its way changes, and it is spun by where it was hit. */
   knock(x: number, y: number, ix: number, iy: number): void {
-    const { mass, hull } = this.spec;
+    const { mass, hull, kind } = this.spec;
+    if (kind === 'post') return;
     this.vx += ix / mass;
     this.vy += iy / mass;
     const lazy = (hull.long ** 2 + hull.wide ** 2) * 0.45 * mass;
@@ -454,6 +492,7 @@ export class Vehicle {
 
   /** Thrown up and tipped, by a blast beside it. */
   toss(up: number, pitch: number, roll: number): void {
+    if (this.spec.kind === 'post') return;
     this.vz += up;
     this.z += up > 60 ? 1.6 : 0;
     this.pitching += pitch;
@@ -500,6 +539,9 @@ export class Vehicle {
         dog: [0, 0, steer * 0.9 + this.aim * 0.2],
         'wheel-rr': this.braking ? [0, 0, 0] : roll,
         'wheel-rl': this.braking ? [0, 0, 0] : roll,
+        'wheel-mr': roll,
+        'wheel-ml': roll,
+        key: [this.ran * 0.07, 0, 0],
         'wheel-fr': [0, roll[1], steer],
         'wheel-fl': [0, roll[1], steer],
       };
@@ -517,24 +559,61 @@ export class Vehicle {
         gun: [0, this.dip, this.aim],
         dog: [0, 0, this.steer * 0.38 + this.aim * 0.2],
       };
+    if (kind === 'post') {
+      // a gun has a head that looks where it shoots; on a radar it goes round and round
+      const guns = this.spec.gun.part === 'gun';
+      return {
+        head: guns ? [0, this.dip, this.aim] : [0, 0, this.age * 1.5],
+        dog: [0, 0, Math.sin(this.age * 1.1) * 0.4],
+      };
+    }
+    if (kind === 'beast') return this.prowls();
     const t = this.ran / STRIDE;
     const sway = Math.sin(t * Math.PI * 2);
     return {
       ...stride(t),
-      torso: [0, 0.1, clamp(this.aim, -1, 1) + sway * 0.05],
+      torso: [0, 0.1, this.aim + sway * 0.05],
       'arm-r': [0, -0.1 + sway * 0.1, 0],
       'arm-l': [0, this.dip - 0.1, 0],
     };
   }
 
+  /** The king's great cat: its head turned to whom it is after, its tail never still. */
+  private prowls(): Pose {
+    const { age, aim, dip, gape, lash } = this;
+    const look = clamp(aim, -0.75, 0.75);
+    const claw: Vec3 = [0, dip, aim];
+    return {
+      head: [0, 0.03 + Math.sin(age * 2.1) * 0.03 - gape * 0.16, look],
+      jaw: [0, 0.06 + gape * 0.62, 0],
+      dog: [0, 0, aim - look],
+      'claw-r': claw,
+      'claw-l': claw,
+      tail: [0, 0.3 - Math.abs(lash) * 0.16, 0.3 * Math.sin(age * 1.3 + 0.7) + lash * 0.5],
+      'tail-2': [0, 0.25 - Math.abs(lash) * 0.12, 0.4 * Math.sin(age * 1.3) + lash * 0.35],
+      'tail-3': [0, -0.2, 0.5 * Math.sin(age * 1.3 - 0.8) + lash * 0.3],
+    };
+  }
+
   /** How far the parts that run round have run. */
   get running(): Readonly<Record<string, number>> {
-    return { 'track-r': this.ran + this.spin * 4, 'track-l': -this.ran + this.spin * 4 };
+    const { ran, spin } = this;
+    const [r, l] = [ran + spin * 4, -ran + spin * 4];
+    return {
+      'track-r': r,
+      'track-l': l,
+      'track-fr': r,
+      'track-rr': r,
+      'track-fl': ran - spin * 4,
+      'track-rl': ran - spin * 4,
+    };
   }
 
   /** Where the next shot of a gun leaves it. */
-  muzzle(gun: Pick<GunSpec, 'part' | 'mouths'>): Vec3 {
-    const p: RigPart = this.settle().part(gun.part);
-    return apply(p.m, gun.mouths[this.mouth++ % gun.mouths.length]!);
+  muzzle({ part, twin, mouths }: Pick<GunSpec, 'part' | 'mouths' | 'twin'>): Vec3 {
+    const n = this.mouth++;
+    const other = twin && this.has(twin) && (n % 2 || !this.has(part));
+    const p: RigPart = this.settle().part(other ? twin : part);
+    return apply(p.m, mouths[(twin ? n >> 1 : n) % mouths.length]!);
   }
 }

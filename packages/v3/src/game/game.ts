@@ -2,6 +2,7 @@ import { M, tough } from '../engine/materials';
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
 import { grown, within } from '../engine/area';
+import { glitter, spit, splat } from '../fx/cats';
 import { Effects, LEAFY } from '../fx/effects';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import type { Pool } from '../work/pool';
@@ -12,9 +13,12 @@ import { Mender, type Solid } from '../world/solid';
 import { HALF } from '../world/track';
 import { Arms, CALLED } from './arms';
 import { Crates, type Crate } from './crates';
-import { GARAGE, type Make } from './garage';
+import { GARAGE, type Kin, type Make } from './garage';
 import { Healing } from './healing';
+import { Lobs } from './lobs';
 import { Mines, type Mine } from './mines';
+import { Mission } from './mission';
+import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Race, type Entry } from './race';
@@ -25,7 +29,7 @@ import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
-import { FALL, idle, Vehicle, type Controls } from './vehicle';
+import { FALL, idle, Vehicle, type Controls, type Prey } from './vehicle';
 import { Veil } from './veil';
 import { View } from './view';
 
@@ -65,6 +69,7 @@ const NATURES: Readonly<Record<Make, Nature>> = {
 const CARRY = { rockets: { gives: 3, most: 9 }, mines: { gives: 2, most: 6 } } as const;
 /** How many may shoot at the driver at once: a race is not a firing squad. */
 const AT_ONCE = 2;
+const CATS_AT_ONCE = 3;
 /** How much of its harm a rival's round or rocket does, and how big a bite one of its rounds takes:
  * they shoot a great deal, and a race is to be driven, not to be got through on three wheels. */
 const GENTLE = 0.34;
@@ -95,6 +100,18 @@ const TOPPLES = { spin: 3.1, up: 45 } as const;
 const HANDS = 3;
 const ROUND = 6;
 const IDLE = idle();
+/** How fast a gun is turned as a rule, in radians a second, and who points one down at people. */
+const SWINGS = 7;
+const LOOKS_DOWN = new Set<Vehicle['spec']['kind']>(['post', 'beast']);
+/** How hard a vehicle must run into what is built to last for it to be worth a round. */
+const RAMS = 45;
+/** How many rounds a blast beside it is worth against what is built to last. */
+const BLOWN = 18;
+/** How fast one must run into a post of the cats' to bring it down, the car's weight behind it, if
+ * a rocket would do for it. */
+const FELLS = 225;
+/** How far a lump that one can see coming flies. */
+const LOBBED = 440;
 
 /** Something in flight: a round from a gun, or a rocket, that goes up where it hits. */
 interface Shot {
@@ -111,7 +128,9 @@ interface Shot {
   /** How much of a round's harm it does. */
   readonly hurt: number;
   readonly rocket: boolean;
-  readonly target: Vehicle | null;
+  readonly target: Prey | null;
+  /** How big a lump it is, if it is one. */
+  readonly slug: number;
 }
 
 /** A dog that got out in time, on its way down. */
@@ -173,7 +192,14 @@ export interface Noise {
     | 'clang'
     | 'flare'
     | 'plane'
-    | 'whistle';
+    | 'whistle'
+    | 'slug'
+    | 'meow'
+    | 'squeak'
+    | 'alarm'
+    | 'roar'
+    | 'rumble'
+    | 'splash';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
@@ -191,10 +217,13 @@ export class Game {
   private readonly rolling = new Rolling(this);
   private readonly veil = new Veil(this);
   readonly arms: Arms;
+  readonly lobs: Lobs;
   readonly view = new View(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
   readonly vehicles: Vehicle[] = [];
   race!: Race;
+  /** What there is to do, in a world nobody races in. */
+  mission: Mission | null = null;
   /** Whether they are still being looked at, before anything begins. */
   waiting = true;
   time = 0;
@@ -210,7 +239,7 @@ export class Game {
   /** When it last did for someone the driver blew up. */
   private slowed = -9;
   private mine = 0;
-  private drivers: (Rival | null)[] = [];
+  private drivers: (Mind | null)[] = [];
   /** When each of the others last shot at the driver. */
   private shotAt: number[] = [];
   private readonly shots: Shot[] = [];
@@ -226,9 +255,10 @@ export class Game {
   readonly mender: Mender;
   private readonly healing: Healing;
   private readonly owners = new WeakMap<Solid, Vehicle>();
-  private readonly stocks = new Map<Make, Stock>();
+  private readonly stocks = new Map<Kin, Stock>();
   private readonly bullet: Handle;
   private readonly rocket: Handle;
+  private readonly slug: Handle;
   private readonly chute: Handle;
   /** How much shows of the display's arrow over the driver's own vehicle, 0 to 1. */
   pointed = 0;
@@ -251,7 +281,7 @@ export class Game {
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.pieces = new Pieces(r);
-    this.crates = new Crates(r, this.world.course);
+    this.crates = new Crates(r, this.world.course, this.world.orders?.crates);
     this.mines = new Mines(r);
     this.tracks = new Tracks(r.marks, (x, y) => this.world.land.top(x, y));
     this.healing = new Healing(r, this.fx);
@@ -292,8 +322,10 @@ export class Game {
     );
     this.bullet = r.upload(thing('round').mesh, PASS.picture);
     this.rocket = r.upload(thing('rocket').mesh, PASS.picture | PASS.sun);
+    this.slug = r.upload(thing('round-slug').mesh, PASS.picture | PASS.sun);
     this.chute = r.upload(thing('parachute').mesh, PASS.picture | PASS.sun);
     this.arms = new Arms(r, this);
+    this.lobs = new Lobs(r, this);
     world.restore();
     this.lineUp(make);
   }
@@ -317,6 +349,29 @@ export class Game {
     return this.race.entries[this.vehicles.indexOf(v)]!;
   }
 
+  /** For how many seconds it has been over for the driver, one way or the other; null: it is not. */
+  get over(): number | null {
+    const { mission, race, mark } = this;
+    if (mission) return mission.over && mission.after;
+    return mark.time === null ? null : race.clock - mark.time;
+  }
+
+  /** Whether one has crossed the line for the last time. */
+  home(v: Vehicle): boolean {
+    return !v.cat && this.entry(v).time !== null;
+  }
+
+  /** Whether two are against each other: in a race everyone is, on a mission dogs and cats are. */
+  foes(a: Vehicle, b: Vehicle): boolean {
+    return a !== b && (!this.mission || a.cat !== b.cat);
+  }
+
+  /** How much of the harm it could do a blow by one of them does to another. */
+  private bears(v: Vehicle, by: Vehicle | null): number {
+    if (this.mission) return this.mission.bears(v, by);
+    return !by || by.name === this.me.name ? 1 : GENTLE;
+  }
+
   /** How wild the crowd is where the driver is, 0 to 1: more so near a fight, and at the finish. */
   get cheer(): number {
     const { me, fx, race } = this;
@@ -330,8 +385,10 @@ export class Game {
   lineUp(make: Make): void {
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     if (!this.fresh) this.clear();
-    const makes = [...this.field(make), make];
-    this.race = new Race(this.world.course, 1, makes);
+    const { orders } = this.world;
+    this.mission = orders ? new Mission(this, orders) : null;
+    const makes = [...(this.mission?.mates(make) ?? this.field(make)), make];
+    this.race = new Race(this.world.course, 1, makes, orders?.start);
     this.waiting = true;
     this.view.near = true;
     this.mine = makes.length - 1;
@@ -344,7 +401,10 @@ export class Game {
     });
     // the driver's own is let down out of the air, on to its springs
     this.me.z += DROP;
-    this.drivers = makes.map((m, i) => (i === this.mine ? null : new Rival(i + 1, NATURES[m])));
+    this.drivers = makes.map((m, i) =>
+      i === this.mine ? null : (this.mission?.mate(i) ?? new Rival(i + 1, NATURES[m])),
+    );
+    this.mission?.post();
     this.held.length = this.round.length = this.stays.length = this.tick = this.slow = 0;
     this.slowed = -9;
     this.autopilot = null;
@@ -366,16 +426,16 @@ export class Game {
 
   /** Off to race in another world, everyone on its grid. */
   visit(world: Scene): void {
-    const { name } = this.me;
+    const { make } = this.mark;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     this.vehicles.length = 0;
     this.sweep();
     this.world.leave();
     this.world = world;
-    this.crates.follow(world.course);
+    this.crates.follow(world.course, world.orders?.crates);
     world.restore();
     this.fresh = true;
-    this.lineUp(name);
+    this.lineUp(make);
   }
 
   /** Off to the lights. */
@@ -384,6 +444,7 @@ export class Game {
       this.world.course,
       laps,
       this.race.entries.map((e) => e.make),
+      this.world.orders?.start,
     );
     this.waiting = false;
     this.fresh = false;
@@ -411,6 +472,7 @@ export class Game {
     this.rolling.clear();
     this.veil.clear();
     this.arms.clear();
+    this.lobs.clear();
     this.time = 0;
     this.crates.reset();
   }
@@ -434,7 +496,17 @@ export class Game {
     return this.fx.cubes.roll();
   }
 
-  private build(make: Make, x: number, y: number, a: number): Vehicle {
+  /** One more of the cats is there, or one takes the seat of another that is gone for good. */
+  enlist(v: Vehicle, mind: Mind, seat = this.vehicles.length): void {
+    const was = this.vehicles[seat];
+    if (was) for (const q of was.rig.parts) q.free(this.r);
+    this.vehicles[seat] = v;
+    this.drivers[seat] = mind;
+    this.held[seat] = undefined;
+    if (this.round[seat]) this.round[seat].length = 0;
+  }
+
+  build(make: Kin, x: number, y: number, a: number): Vehicle {
     let stock = this.stocks.get(make);
     if (!stock) this.stocks.set(make, (stock = makeStock(this.r, assembled(make))));
     const v = new Vehicle(make, GARAGE[make].spec, stock, x, y, a);
@@ -448,13 +520,13 @@ export class Game {
     if (this.noises.length < 60) this.noises.push({ what, x, y, loud });
   }
 
-  /** A dog says what it thinks of it. */
-  private bark({ name, x, y }: Vehicle, loud = 1): void {
-    this.noises.push({ what: 'bark', x, y, loud, voice: GARAGE[name].voice });
+  /** A dog says what it thinks of it, or a cat does. */
+  bark({ name, x, y, cat }: Vehicle, loud = 1): void {
+    this.noises.push({ what: cat ? 'meow' : 'bark', x, y, loud, voice: GARAGE[name].voice });
   }
 
   /** Let the rivals drive the driver's own vehicle too: for a look at the game by itself. */
-  autopilot: Rival | null = null;
+  autopilot: Mind | null = null;
 
   private readonly floor = (x: number, y: number): number => this.world.height(x, y);
   private readonly onStruck = (p: Piece, x: number, y: number, z: number, speed: number): void => {
@@ -470,8 +542,11 @@ export class Game {
     const running = !this.waiting && this.race.running;
     for (let i = 0; i < this.vehicles.length; i++) {
       const v = this.vehicles[i]!;
+      if (v.asleep) continue;
       if (!v.alive) {
-        v.dead += DT;
+        if (!v.away) v.dead += DT;
+        // a cat has only the one life here
+        if (v.cat || this.mission?.over) continue;
         if (v.dead > (v === this.me ? 2.2 : 3)) this.revive(i);
         continue;
       }
@@ -497,16 +572,19 @@ export class Game {
       if (tick % 2) this.tracks.step(v);
       this.aim(v, c, (tick + i) % 4 === 0);
       this.lean(v, i, (tick + i) % ROUND === 0);
-      if (running) this.along(i);
-      if (running) this.wedged(i, c);
+      if (!running || v.cat) continue;
+      this.along(i);
+      this.wedged(i, c);
     }
+    this.mission?.step(DT, tick);
     this.bumps();
     if (tick % 2) {
       this.crates.step(this.time, this.floor);
       // the driver who is hurt finds what it takes before long
       if (tick % 64 === 1) this.crates.mind(this.me, this.mark.s, this.world.racing);
       this.healing.step(this.time);
-      for (const m of this.mines.step(this.time, this.vehicles, this.floor)) this.trip(m);
+      for (const m of this.mines.step(this.time, this.vehicles, this.floor, this.trips))
+        this.trip(m);
     }
     // a shot's way is looked along from end to end, so it may as well be a long one
     if (tick % 2) this.fly(DT * 2);
@@ -528,6 +606,7 @@ export class Game {
     if (tick % 2) {
       this.ruins.step();
       this.arms.step(DT * 2);
+      this.lobs.step(DT * 2);
       this.fx.step(DT * 2);
       this.point(DT * 2);
       this.veil.step(DT * 2);
@@ -547,7 +626,7 @@ export class Game {
     if (v.ahead < 150) return false;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     return this.vehicles.some((o) => {
-      if (o === v || !o.alive || o.speed < 150) return false;
+      if (o === v || !o.alive || o.asleep || o.speed < 150) return false;
       const [dx, dy] = [o.x - v.x, o.y - v.y];
       const far = dx * c + dy * s;
       if (far < 40 || far > WAKE.long || Math.abs(dy * c - dx * s) > WAKE.wide) return false;
@@ -565,7 +644,8 @@ export class Game {
     const { x, y } = this.me;
     if (race.running && !ran) {
       this.noise('go', x, y);
-      this.news.push({ text: 'GO!', big: true, tone: 'good' });
+      if (this.mission) this.mission.begin();
+      else this.news.push({ text: 'GO!', big: true, tone: 'good' });
     } else if (race.lamps > lamps && !race.running) {
       this.noise('lamp', x, y);
       this.news.push({ text: String(4 - race.lamps), big: true });
@@ -586,7 +666,7 @@ export class Game {
     const mine = v === this.me;
     if (stay.for < (mine ? STUCK.driver : STUCK.other)) return;
     this.tow(v);
-    if (mine) this.news.push({ text: 'BACK ON THE ROAD' });
+    if (mine && !this.mission?.over) this.news.push({ text: 'BACK ON THE ROAD' });
   }
 
   /** How one is getting on round the lap. */
@@ -598,9 +678,10 @@ export class Game {
     const way = v.speed > 40 ? Math.cos(turn(world.course.stand(e.s).a, v.a)) : 1;
     const crossed = race.follow(e, v.near ? v.spot : null, way, DT);
     if (e.lost > 2) this.tow(v);
-    const c = this.crates.met(v, v === this.me);
+    // on a mission all of them are the driver's
+    const c = this.mission && v !== this.me ? null : this.crates.met(v, v === this.me);
     if (c) this.open(v, c);
-    if (!crossed) return;
+    if (!crossed || this.mission) return;
     race.rank();
     const mine = v === this.me;
     if (crossed === 'finish') {
@@ -626,12 +707,12 @@ export class Game {
   }
 
   private sight(i: number): Sight {
-    const { world, race, vehicles } = this;
-    const e = race.entries[i]!;
+    const { world, race, vehicles, mission } = this;
+    const e = race.entries[i];
     const { x, y } = vehicles[i]!;
     const want = berth(i, vehicles.length - 1, race.clock);
-    const band = pace(e.run - this.mark.run, want, this.about(x, y));
-    const home = e.time !== null;
+    const band = e && !mission ? pace(e.run - this.mark.run, want, this.about(x, y)) : 1;
+    const home = Boolean(e && e.time !== null);
     return {
       course: world.course,
       racing: world.racing,
@@ -649,12 +730,13 @@ export class Game {
 
   /** Whether one may shoot at another now. */
   private fair(i: number, o: Vehicle): boolean {
-    if (o.safe > 0 || this.entry(o).time !== null) return false;
+    if (o.safe > 0 || !this.foes(this.vehicles[i]!, o)) return false;
+    if (this.home(o)) return false;
     if (o !== this.me) return true;
     const { time, shotAt } = this;
     let n = 0;
     for (let k = 0; k < shotAt.length; k++) if (k !== i && time - shotAt[k]! < 0.9) n++;
-    if (n >= AT_ONCE) return false;
+    if (n >= (this.mission ? CATS_AT_ONCE : AT_ONCE)) return false;
     shotAt[i] = time;
     return true;
   }
@@ -702,7 +784,10 @@ export class Game {
       this.mark.time === null &&
       (!this.race.running ||
         me.age < 3 ||
-        this.vehicles.some((o) => o !== me && o.alive && Math.hypot(o.x - me.x, o.y - me.y) < 150));
+        (!this.mission &&
+          this.vehicles.some(
+            (o) => o !== me && o.alive && Math.hypot(o.x - me.x, o.y - me.y) < 150,
+          )));
     this.pointed += ((on ? 1 : 0) - this.pointed) * Math.min(1, dt * 9);
   }
 
@@ -718,7 +803,8 @@ export class Game {
   // ---- shooting
 
   /** Whom a vehicle's gun turns to: the one that is most nearly ahead of it and not far off. */
-  private target(v: Vehicle): Vehicle | null {
+  private target(v: Vehicle): Prey | null {
+    if (this.mission) return this.mission.prey(v);
     let best: Vehicle | null = null;
     let least = 1;
     for (const o of this.vehicles) {
@@ -738,18 +824,27 @@ export class Game {
     if (this.waiting) return;
     if (look || !v.prey?.alive) v.prey = this.target(v);
     const o = v.prey;
+    const { gun } = spec;
     let want = 0;
     let far = 300;
     if (o) {
       far = Math.hypot(o.x - v.x, o.y - v.y);
       // where it will be by the time a round is there
-      const t = far / spec.gun.speed;
+      const t = (far / gun.speed) * (gun.leads ?? 1);
       const x = o.x + (o.vx - v.vx) * t;
       const y = o.y + (o.vy - v.vy) * t;
       want = turn(v.a, Math.atan2(y - v.y, x - v.x));
     }
-    v.aim += Math.max(-7 * DT, Math.min(7 * DT, turn(v.aim, want)));
-    if (c.fire && v.cool <= 0 && v.has(spec.gun.part)) {
+    const arc = gun.arc ?? Math.PI;
+    const most = (gun.swings ?? SWINGS) * DT;
+    const by = turn(v.aim, Math.max(-arc, Math.min(arc, want)));
+    v.aim = turn(0, v.aim + Math.max(-most, Math.min(most, by)));
+    // what stands high up looks down on them
+    if (LOOKS_DOWN.has(spec.kind)) {
+      const down = o ? Math.atan2(v.z + spec.mid - o.z - o.spec.mid, Math.max(40, far)) : 0.05;
+      v.dip += (Math.max(-0.2, Math.min(0.9, down)) - v.dip) * Math.min(1, DT * 6);
+    }
+    if (c.fire && v.cool <= 0 && v.armed) {
       v.cool = spec.gun.every;
       this.fire(v, o, far, false);
     }
@@ -770,11 +865,19 @@ export class Game {
     }
   }
 
-  private fire(v: Vehicle, o: Vehicle | null, far: number, big: boolean): void {
+  private fire(v: Vehicle, o: Prey | null, far: number, big: boolean): void {
     const g = big ? v.spec.big : v.spec.gun;
+    const slug = g.slug ?? 0;
+    const stray = big ? 0 : v.spec.gun.stray * (v === this.me || slug ? 1 : 2);
+    this.shoot(v, o, far, big, v.a + v.aim + (this.roll() - 0.5) * 2 * stray);
+  }
+
+  /** A round or a rocket leaves a vehicle that way. */
+  shoot(v: Vehicle, o: Prey | null, far: number, big: boolean, a: number): void {
+    const g = big ? v.spec.big : v.spec.gun;
+    const slug = g.slug ?? 0;
     const [x, y, z] = v.muzzle(g);
-    const stray = big ? 0 : v.spec.gun.stray * (v === this.me ? 1 : 2);
-    const a = v.a + v.aim + (this.roll() - 0.5) * 2 * stray;
+    const stray = big ? 0 : v.spec.gun.stray;
     const [dx, dy] = [Math.cos(a), Math.sin(a)];
     // down to the middle of what it aims at, or to the road some way off
     const to = o ? o.z + o.spec.mid : v.z + 9;
@@ -786,20 +889,20 @@ export class Game {
       vx: dx * g.speed + v.vx,
       vy: dy * g.speed + v.vy,
       vz: drop * g.speed,
-      life: big ? 1.3 : 0.5,
+      life: slug ? LOBBED / g.speed : big ? 1.3 : 0.5,
       from: v,
-      r: big ? v.spec.big.r : v.spec.gun.bite * (v === this.me ? 1 : NIBBLE),
-      hurt: big ? 0 : v.spec.gun.hurt * (v === this.me ? 1 : GENTLE),
+      r: big ? v.spec.big.r : v.spec.gun.bite * (v === this.me || slug ? 1 : NIBBLE),
+      hurt: big ? 0 : v.spec.gun.hurt * this.power(v),
       rocket: big,
       target: big && v.spec.kind !== 'tank' ? o : null,
+      slug,
     });
-    this.fx.flash(x, y, z, dx, dy, v.vx, v.vy);
-    this.noise(
-      big ? 'rocket' : v.spec.gun.hurt > 1.5 ? 'thump' : 'gun',
-      x,
-      y,
-      v === this.me ? 1 : 0.42,
-    );
+    if (slug) spit(this.fx, x, y, z, dx, dy, slug);
+    else this.fx.flash(x, y, z, dx, dy, v.vx, v.vy);
+    const loud = v === this.me ? 1 : 0.42;
+    if (big) this.noise('rocket', x, y, loud);
+    else this.noise(slug ? 'slug' : v.spec.gun.hurt > 1.5 ? 'thump' : 'gun', x, y, loud);
+    if (slug && !big) return;
     if (!big) {
       // a spent case, over the side
       const s = this.chance() * 30 + 40;
@@ -809,6 +912,12 @@ export class Game {
     v.knock(v.x, v.y, -dx * 22 * v.spec.mass, -dy * 22 * v.spec.mass);
     if (v === this.me) this.fx.shake += 1.6;
     for (let i = 0; i < 6; i++) this.fx.skid(x - dx * 6, y - dy * 6, z - 6, v.vx - dx * 90, v.vy);
+  }
+
+  /** How much of a round's harm those of a vehicle do: rivals and cats shoot a great deal. */
+  private power(v: Vehicle): number {
+    if (v === this.me) return 1;
+    return this.mission ? this.mission.power(v) : GENTLE;
   }
 
   /** The first thing on the way from one place to another. */
@@ -840,7 +949,8 @@ export class Game {
     const mine = this.mines.way(ax, ay, az, bx, by, bz);
     if (mine && nearer(mine.t)) best = { ...mine, kind: 'mine' };
     for (const v of this.vehicles) {
-      if (v === from || !v.alive || Math.hypot(v.x - mx, v.y - my) > long + 70) continue;
+      if (!v.alive || v.away || !this.foes(from, v)) continue;
+      if (Math.hypot(v.x - mx, v.y - my) > long + 70 + v.spec.hull.wide) continue;
       for (const s of v.settle().parts) {
         if (s.gone || v.spec.safe.includes(s.part.name)) continue;
         const h = s.way(ax, ay, az, bx, by, bz);
@@ -878,11 +988,15 @@ export class Game {
       ];
       if (s.rocket) this.blast(...at, s.r, s.from);
       else if (met) this.hit(met, at, dx, dy, s);
+      if (s.slug && !s.rocket) splat(this.fx, ...at, s.slug);
     }
   }
 
   private seek(s: Shot, dt: number): void {
-    if (this.fx.seen(s.x, s.y)) this.fx.trail(s.x, s.y, s.z);
+    if (this.fx.seen(s.x, s.y)) {
+      if (s.slug) glitter(this.fx, s.x, s.y, s.z, s.slug);
+      else this.fx.trail(s.x, s.y, s.z);
+    }
     const o = s.target;
     if (!o?.alive) return;
     const v = Math.hypot(s.vx, s.vy);
@@ -931,7 +1045,7 @@ export class Game {
     solid.blowX = dx * 60;
     solid.blowY = dy * 60;
     if (met.kind === 'part') {
-      met.v.strain += met.v.spec.frail.round * s.hurt;
+      met.v.strain += met.v.spec.frail.round * s.hurt * (this.mission?.open(met.v, s.from) ?? 1);
       if (met.v === this.me || s.from === this.me) this.noise('hit', x, y, 0.6);
       this.hurt(met.v, met.s);
       if (met.v.done) this.wreck(met.v, s.from);
@@ -939,7 +1053,9 @@ export class Game {
     }
     const { model } = solid;
     if (met.kind === 'piece') met.s.push(x, y, z, dx * 1.4, dy * 1.4, 0.4);
-    if (model.kind.bursts && solid.left < model.count * 0.94) {
+    if (model.kind.tough) {
+      if (met.kind === 'thing' && this.ruins.batter(solid, s.hurt, s.from)) return;
+    } else if (model.kind.bursts && solid.left < model.count * 0.94) {
       this.goUp(solid, met.kind === 'piece' ? 0 : 0.05, s.from);
       return;
     }
@@ -966,8 +1082,7 @@ export class Game {
   /** So much of what a vehicle's frame can take is gone, less of a heavy one's; a rival does less. */
   harm(v: Vehicle, much: number, by: Vehicle | null): void {
     if (!v.alive || v.safe > 0) return;
-    const hard = !by || by.name === this.me.name ? 1 : GENTLE;
-    v.strain += (much * hard) / Math.sqrt(v.spec.mass);
+    v.strain += (much * this.bears(v, by)) / Math.sqrt(v.spec.mass);
     if (v.done) this.wreck(v, by);
   }
 
@@ -985,7 +1100,7 @@ export class Game {
     if (s.gone) return;
     v.settle();
     for (const o of v.rig.parts) if (o.on === s) this.tear(v, o, hard);
-    if (v.spec.safe.includes(s.part.name)) {
+    if (s.part.name === 'dog') {
       this.jump(v, s);
       return;
     }
@@ -1033,17 +1148,18 @@ export class Game {
   }
 
   /** A vehicle goes up: pieces everywhere, wheels bowling off, a dog under a parachute. */
-  private wreck(v: Vehicle, by: Vehicle | null = null): void {
-    if (!v.alive) return;
+  wreck(v: Vehicle, by: Vehicle | null = null): void {
+    if (!v.alive || this.mission?.holds(v, by)) return;
     v.dead = 0;
-    if (by && by !== v) this.entry(this.now(by)).wrecks++;
+    if (by && by !== v && !by.cat) this.entry(this.now(by)).wrecks++;
+    this.mission?.felled(v, by);
     if (v === this.me) {
       this.felt = Math.max(this.felt, 1);
       const who = by && by !== v ? ` BY ${GARAGE[by.name].dog}` : '';
       this.news.push({ text: `BLOWN UP${who}`, tone: 'bad' });
       this.slow = 0.85;
       if (who) this.bark(this.now(by!), 0.7);
-    } else if (by && by === this.me) {
+    } else if (by && by === this.me && !this.mission) {
       // it pays: a rocket for the one it took, and something in the tank
       by.rockets = Math.min(CARRY.rockets.most, by.rockets + 1);
       by.boost = Math.min(1, by.boost + 0.5);
@@ -1058,9 +1174,19 @@ export class Game {
     }
     v.settle();
     const { x, y } = v;
+    const { core, vital, mass, kind } = v.spec;
+    // what is built as high as a house does not fly off in one: that goes to pieces too
+    const lumps = kind === 'post' || kind === 'beast' ? [core.part, ...vital] : [core.part];
     for (const s of v.rig.parts)
-      if (s.part.name !== v.spec.core.part && !s.gone) this.tear(v, s, 1.8);
-    const body = v.rig.part(v.spec.core.part);
+      if (!lumps.includes(s.part.name) && !s.gone) this.tear(v, s, kind === 'post' ? 1 : 1.8);
+    for (const name of lumps) this.smash(v, v.rig.part(name), kind === 'beast' ? 16 : 11);
+    this.blast(x, y, v.z + 9, mass < 1 ? 15 : mass < 3 ? 23 : 28, by, v);
+  }
+
+  /** A part of a vehicle goes to so many pieces, all over the place. */
+  private smash(v: Vehicle, body: RigPart, n: number): void {
+    if (body.gone) return;
+    const { x, y } = v;
     const [vx, vy] = [v.vx, v.vy];
     const { vol } = body;
     const at = body.m.slice();
@@ -1069,7 +1195,7 @@ export class Game {
         kind: 'shatter',
         cells: vol.cells.slice(),
         size: [vol.sx, vol.sy, vol.sz],
-        n: 11,
+        n,
         seed: Math.floor(this.time * 100),
       },
       ({ bits }) => {
@@ -1088,18 +1214,24 @@ export class Game {
         }
       },
     );
-    this.blast(x, y, v.z + 9, v.spec.mass < 3 ? 23 : 28, by, v);
   }
 
-  /** The one that drives now what this one drove, if it was blown up since. */
+  /** The one that drives now what this one drove, if it was blown up since. A cat never is. */
   now(v: Vehicle): Vehicle {
-    return this.vehicles.find((o) => o.name === v.name)!;
+    return v.cat ? v : this.vehicles.find((o) => o.name === v.name)!;
+  }
+
+  /** It is a moment to look at: time all but stops. */
+  behold(much: number): void {
+    this.slow = Math.max(this.slow, much);
+    this.slowed = this.time;
   }
 
   /** Where one is put back: on the racing line, or beside it where someone is there already. */
   private spare(i: number): Stand {
     const { course, racing } = this.world;
-    const { s } = this.race.entries[i]!;
+    const e = this.race.entries[i]!;
+    const s = (e.s = this.mission?.back(i) ?? e.s);
     const lanes = [racing(s), -34, 0, 34];
     const room = (d: number): number => {
       const p = course.stand(s, d);
@@ -1120,13 +1252,13 @@ export class Game {
     const v = this.vehicles[i]!;
     const e = this.race.entries[i]!;
     const { run } = this.mark;
-    if (e.time === null && e.run < run - LEFT) {
+    if (!this.mission && e.time === null && e.run < run - LEFT) {
       e.run = run - LEFT;
       e.s = this.world.course.wrap(e.run);
     }
     for (const s of v.rig.parts) s.free(this.r);
     const p = this.spare(i);
-    const n = this.build(v.name, p.x, p.y, p.a);
+    const n = this.build(e.make, p.x, p.y, p.a);
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
     n.vy = Math.sin(p.a) * 110;
@@ -1156,10 +1288,14 @@ export class Game {
 
   // ---- blasts
 
+  /** Whether one sets a mine off: no dog does those of its friends. */
+  private readonly trips = (m: Mine, v: Vehicle): boolean =>
+    (!this.mission || this.foes(m.by, v)) && this.mines.under(m, v);
+
   /** A mine goes up: whoever drove over it loses the wheel that is nearest, and jumps. */
   private trip(m: Mine): void {
     for (const v of this.vehicles) {
-      if (!v.alive || v.safe > 0 || !this.mines.under(m, v)) continue;
+      if (!v.alive || v.safe > 0 || !this.trips(m, v)) continue;
       let near: RigPart | null = null;
       let least = Infinity;
       for (const f of v.spec.feet) {
@@ -1178,14 +1314,12 @@ export class Game {
     if (s.gone) return;
     this.world.remove(s);
     s.gone = true;
-    this.blasts.push({
-      at: this.time + after,
-      x: s.x,
-      y: s.y,
-      z: s.z,
-      r: s.model.kind.bursts ?? 16,
-      by,
-    });
+    this.later(after, s.x, s.y, s.z, s.model.kind.bursts ?? 16, by);
+  }
+
+  /** There is a blast there in so many seconds. */
+  later(after: number, x: number, y: number, z: number, r: number, by: Vehicle | null): void {
+    this.blasts.push({ at: this.time + after, x, y, z, r, by });
   }
 
   private burst(p: Piece): void {
@@ -1231,7 +1365,11 @@ export class Game {
       const { hold, bursts } = s.model.kind;
       big = s.model.scale;
       const lost = s.bite(x, y, z, r * (hold === 'soft' ? 1.7 : 1.25), fling);
-      if (bursts) {
+      if (s.model.kind.tough) {
+        // so near to it, and so big: a rocket is worth a good many rounds
+        const near = Math.max(0, 1 - Math.max(0, far - s.reach * 0.6) / (r * 1.8));
+        if (this.ruins.batter(s, BLOWN * (r / 17) * near, by)) return;
+      } else if (bursts) {
         if (far < r * 2.4) this.goUp(s, 0.08 + this.roll() * 0.14, by);
         return;
       }
@@ -1256,7 +1394,8 @@ export class Game {
     // a rival's bites less out of the driver, as its rounds do
     const deep = by && by.name !== this.me.name ? 0.62 * 0.8 : 0.62;
     for (const v of this.vehicles) {
-      if (v === not || !v.alive || v.safe > 0) continue;
+      if (v === not || !v.alive || v.away || v.safe > 0) continue;
+      const hard = this.bears(v, by);
       const [dx, dy] = [v.x - x, v.y - y];
       const far = Math.hypot(dx, dy) || 1;
       const reach = r * 1.5 + v.spec.hull.long;
@@ -1268,7 +1407,7 @@ export class Game {
       const rock = (Math.max(0, 1 - far / (r * 9)) ** 1.5 * (r / 17)) / Math.sqrt(v.spec.mass);
       if (rock > 0) v.toss(40 * rock, -front * 4.4 * rock, side * 5.4 * rock);
       // a tank's barrel reaches far out of it, and a mech is tall
-      if (far > r + 90 || Math.abs(v.z + v.spec.mid - z) > 80) continue;
+      if (!hard || far > r + 90 || Math.abs(v.z + v.spec.mid - z) > 80) continue;
       let lost = 0;
       for (const s of v.settle().parts) {
         if (s.gone || v.spec.safe.includes(s.part.name)) continue;
@@ -1277,7 +1416,6 @@ export class Game {
         lost += n;
         if (n) this.hurt(v, s);
       }
-      const hard = !by || by.name === this.me.name ? 1 : GENTLE;
       v.strain += v.spec.frail.blast * hard * (r / 17) * Math.min(1, lost / 300);
       const k = Math.max(0, 1 - far / reach) * (r / 17);
       v.knock(x, y, (dx / far) * 170 * k, (dy / far) * 170 * k);
@@ -1347,9 +1485,9 @@ export class Game {
   }
 
   /** What stood there is loose from now on. */
-  private loosen(s: Solid): Piece {
+  loosen(s: Solid, kind = s.model.kind): Piece {
     if (s.model.kind.spouts) this.ruins.spout(s);
-    const p = this.pieces.fromSolid(s);
+    const p = this.pieces.fromSolid(s, kind);
     this.world.remove(s);
     return p;
   }
@@ -1372,7 +1510,7 @@ export class Game {
 
   /** A vehicle against everything that stands or lies about it; `look`: see anew what that is. */
   private lean(v: Vehicle, i: number, look: boolean): void {
-    if (v.z > 45) return;
+    if (v.z > 45 || v.spec.kind === 'post') return;
     const { long, wide } = v.spec.hull;
     const round = (this.round[i] ??= []);
     if (look) {
@@ -1556,6 +1694,7 @@ export class Game {
       [s.blowX, s.blowY] = [-nx * speed * 0.5, -ny * speed * 0.5];
       const fly = this.fx.seen(x, y) ? this.ruins.crumbs(s, 8, v.vx * 0.4, v.vy * 0.4) : undefined;
       if (s.bite(x - nx * r * 0.45, y - ny * r * 0.45, z + 3, r, fly)) this.mender.mend(s, 'floor');
+      if (s.model.kind.tough && this.ruins.batter(s, hard / RAMS, v)) return;
       this.world.scare(x, y, 50);
       if (s.model.kind.sways && speed > 60) {
         // the wave begins a little before it, so that it goes over the way it was hit
@@ -1626,6 +1765,7 @@ export class Game {
     for (let i = 0; i < l.length; i++)
       for (let k = i + 1; k < l.length; k++) {
         const [a, b] = [l[i]!, l[k]!];
+        if (a.asleep || b.asleep) continue;
         if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
         if (!a.alive || !b.alive) continue;
         const t = bump(a, b);
@@ -1634,27 +1774,46 @@ export class Game {
         if (this.rolling.begins(a, b, t)) continue;
         if (this.rolling.begins(b, a, { ...t, nx: -nx, ny: -ny })) continue;
         const [p, q] = [a.spec.mass, b.spec.mass];
+        const friends = !this.foes(a, b);
+        // what was built there stays where it is, and friends make room for the driver
+        const [stands, stood] = [a, b].map(
+          (v) => v.spec.kind === 'post' || (friends && v === this.me),
+        );
         // apart again, the lighter one further
         const out = Math.min(3, t.deep * 0.4);
-        a.x += (nx * out * q) / (p + q);
-        a.y += (ny * out * q) / (p + q);
-        b.x -= (nx * out * p) / (p + q);
-        b.y -= (ny * out * p) / (p + q);
+        const gives = stands ? 0 : stood ? 1 : q / (p + q);
+        a.x += nx * out * gives;
+        a.y += ny * out * gives;
+        b.x -= nx * out * (1 - gives);
+        b.y -= ny * out * (1 - gives);
         if (t.v <= 0) continue;
+        if (this.rams(b, a, t.v) || this.rams(a, b, t.v)) continue;
         const j = (1.35 * t.v * p * q) / (p + q);
-        a.knock(x, y, nx * j, ny * j);
-        b.knock(x, y, -nx * j, -ny * j);
+        if (!stands) a.knock(x, y, nx * j, ny * j);
+        if (!stood) b.knock(x, y, -nx * j, -ny * j);
         if (t.v < 60) continue;
         if (this.fx.seen(x, y)) this.fx.sparks(x, y, t.z, 6, a.vx, a.vy);
         this.fx.jolt(x, y, Math.min(5, t.v * 0.025));
         this.noise('crash', x, y, Math.min(1, t.v / 240));
         if (a === this.me || b === this.me)
           this.felt = Math.max(this.felt, Math.min(0.8, t.v / 260));
-        if (t.v < 110) continue;
+        if (t.v < 110 || friends) continue;
         const r = (much: number): number => Math.min(5, 1.2 + (t.v * much) / 80);
         this.scrape(a, x, y, t.z, r(q / (p + q)), nx * 40, ny * 40, b);
         this.scrape(b, x, y, t.z, r(p / (p + q)), -nx * 40, -ny * 40, a);
       }
+  }
+
+  /** Into a post of the cats' with so much speed: a heavy or a fast one goes right through it. */
+  private rams(v: Vehicle, post: Vehicle, speed: number): boolean {
+    if (post.spec.kind !== 'post' || speed < 60 || !this.foes(v, post)) return false;
+    post.strain += (post.spec.frail.blast * speed * v.spec.ram) / FELLS;
+    if (!post.done) return false;
+    this.wreck(post, v);
+    const keep = Math.max(0.35, 1 - 0.8 / v.spec.ram ** 2);
+    v.vx *= keep;
+    v.vy *= keep;
+    return true;
   }
 
   // ---- what wheels and springs throw up
@@ -1670,7 +1829,7 @@ export class Game {
     this.world.scare(v.x, v.y, 110);
     this.world.gust(v.x, v.y, 11, this.time);
     for (const o of this.vehicles) {
-      if (o === v || !o.alive || Math.abs(o.z - v.z) > 30) continue;
+      if (!this.foes(v, o) || !o.alive || Math.abs(o.z - v.z) > 30) continue;
       const [dx, dy] = [o.x - v.x, o.y - v.y];
       const far = Math.hypot(dx, dy) || 1;
       if (far > 62) continue;
@@ -1714,11 +1873,12 @@ export class Game {
           if (this.chance() < 0.4) fx.chip(x, y, v.z + 1, m, -v.vx * 0.15, -v.vy * 0.15, 0.6);
         }
       }
-    } else if (kind === 'tank') {
+    } else if (kind === 'tank' || kind === 'beast') {
       if (n % 5 === 0 && v.speed > 40)
-        for (const side of [-17, 17]) {
-          const [x, y] = at(-36, side);
-          fx.dust(x, y, v.z, world.land.top(x, y), 5.5, 0.45);
+        for (const f of v.spec.feet) {
+          if (f.x > 0) continue;
+          const [x, y] = at(f.x * 1.33, f.y);
+          fx.dust(x, y, v.z, world.land.top(x, y), kind === 'beast' ? 11 : 5.5, 0.45);
         }
     } else if (kind === 'hover') {
       this.wash(v, v.flying ? 0 : 0.35 + Math.min(1.2, v.speed / 200));
@@ -1733,7 +1893,7 @@ export class Game {
         const [x, y] = at(-38, (this.chance() - 0.5) * 26);
         fx.rush(x, y, v.z + 14 + this.chance() * 28, v.vx - c * 330, v.vy - s * 330);
       }
-    } else {
+    } else if (kind === 'mech') {
       const step = Math.floor((v.ran / 96) * 2);
       const before = Math.floor(((v.ran - v.ahead * DT) / 96) * 2);
       if (step !== before && !v.flying) {
@@ -1762,7 +1922,8 @@ export class Game {
     const well = Math.min(1 - v.strain, (body.left / body.model.count - 0.6) / 0.4);
     if (well < 0.62 && n % (well < 0.3 ? 4 : 9) === 0) {
       const [x, y] = at(kind === 'car' ? 18 : -10, 0);
-      fx.smoulder(x, y, v.z + 15, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
+      const up = kind === 'post' || kind === 'beast' ? v.spec.mid : 15;
+      fx.smoulder(x, y, v.z + up, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
     }
   }
 
@@ -1815,8 +1976,9 @@ export class Game {
     this.crates.draw(r, near);
     this.mines.draw(r, near);
     for (const v of this.vehicles) {
+      if (v.away) continue;
       // one that nothing can hurt yet flickers
-      if (v.safe > 0 && (this.time * 9) % 1 < 0.35) continue;
+      if (v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35) continue;
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;
       r.aloft = v.z - this.floor(v.x, v.y) > 9;
@@ -1824,6 +1986,7 @@ export class Game {
     }
     r.aloft = false;
     this.arms.draw(r, area);
+    this.lobs.draw(r, area);
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
@@ -1849,16 +2012,17 @@ export class Game {
     const [sx, sy] = [-dy / flat, dx / flat];
     const [ux, uy, uz] = [-dz * sy, dz * sx, dx * sy - dy * sx];
     const m = this.bar;
-    const [l, w] = s.rocket ? [1, 1] : [16, 1.5];
+    const lump = s.slug / 4;
+    const [l, w] = lump ? [lump, lump] : s.rocket ? [1, 1] : [16, 1.5];
     m.set([dx * l, dy * l, dz * l, 0, sx * w, sy * w, 0, 0, ux * w, uy * w, uz * w, 0]);
     // shots go every other step: in between they are on their way
-    const back = (s.rocket ? 7 : l) - (this.tick % 2 ? v * DT : 0);
-    const half = s.rocket ? 2.5 : w / 2;
+    const back = (lump ? lump * 3 : s.rocket ? 7 : l) - (this.tick % 2 ? v * DT : 0);
+    const half = lump ? lump * 2 : s.rocket ? 2.5 : w / 2;
     m[12] = s.x - dx * back - (sx + ux) * half;
     m[13] = s.y - dy * back - (sy + uy) * half;
     m[14] = s.z - dz * back - uz * half;
     m[15] = 1;
-    this.r.draw(s.rocket ? this.rocket : this.bullet, m);
+    this.r.draw(lump ? this.slug : s.rocket ? this.rocket : this.bullet, m);
   }
 }
 

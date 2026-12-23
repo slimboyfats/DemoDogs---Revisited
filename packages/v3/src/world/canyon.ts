@@ -45,7 +45,7 @@ export const canyonGround = (course: Course): Ground =>
 
 /** Sand in dunes no higher than a wheel, rippled by the wind here, baked hard there, a pebble or a
  * tuft of dry grass on it now and then. */
-class Desert implements Country {
+export class Desert implements Country {
   private readonly sheets = new Map<number, readonly [Float32Array, Float32Array, Float32Array]>();
   private readonly plant: Place = { s: 0, d: 0 };
   private p!: Patch;
@@ -141,52 +141,15 @@ class Desert implements Country {
   }
 }
 
-export const layCanyon = (course: Course, land: Lie): Laid => new Canyon(course, land).laid;
+export const layCanyon = (course: Course, land: Lie): Laid => new Race(course, land).laid;
 
 /** How far apart the lengths of the walls are along the road, and how far each reaches. */
 const WALL = { step: 112, r: 52 } as const;
 
-class Canyon extends Yard {
-  constructor(course: Course, land: Lie) {
-    super(course, land);
-    const { bends } = course;
-    this.seats = [
-      ...[300, 530, 780].map((s) => ({ s, side: 1 as const })),
-      { s: bends[2]!.to + 420, side: -1 },
-    ];
-    this.start();
-    this.kerbs();
-    this.bends();
-    this.stands(this.seats, (k) => (k === 0 ? 40 : 12));
-    for (const k of [1, 6]) this.arch(this.between(k), k);
-    this.camp(bends[3]!.to + 330, 1);
-    this.camp(bends[7]!.from - 420, -1);
-    this.camp(bends[4]!.to + 260, -1);
-    this.walls();
-    this.rocks();
-    this.sands();
-  }
-
-  /** Halfway from one bend to the next. */
-  private between(k: number): number {
-    const { bends } = this.course;
-    return (bends[k]!.to + bends[k + 1]!.from) / 2;
-  }
-
-  private bends(): void {
-    for (const [i, b] of this.course.bends.entries()) {
-      const out = -b.way as 1 | -1;
-      if (sharp(b)) {
-        this.run(b, out, b.from - 160, b.to + 280, i * 7);
-        this.boards(b);
-      } else this.run(b, out, b.from, b.to + 60, i * 7);
-      this.inside(b, i, 'boulder');
-    }
-    this.run(this.course.bends[0]!, 1, 80, LEAD - 200, 100);
-  }
-
+/** What the canyon is made of, whatever goes on in it: rock, sand, oil. */
+export class Canyon extends Yard {
   /** An arch over the road, what brings it down at its feet. */
-  private arch(s: number, seed: number): void {
+  protected arch(s: number, seed: number): void {
     const p = this.course.stand(s);
     this.put(`arch${seed % 2}`, p.x, p.y, p.a);
     const [half, leg] = [(ARCH.deep * HEWN.arch) / 2, ((ARCH.open + ARCH.leg) / 2) * HEWN.arch];
@@ -198,7 +161,7 @@ class Canyon extends Yard {
   }
 
   /** Where people get at the oil: a tower or two, tanks full of fuel, water high up. */
-  private camp(s: number, side: 1 | -1): void {
+  protected oil(s: number, side: 1 | -1): void {
     const low = this.below(s, side);
     const stand = (u: number, off: number, name: string, r: number, a = 0): void => {
       const d = side * (HALF + off + low * 90);
@@ -219,6 +182,13 @@ class Canyon extends Yard {
       [228, 40, 'crate'],
     ] as const)
       this.beside(s + u, side * (HALF + off), name, dice(u, 4) - 0.5);
+  }
+
+  /** All there is by nature: walls of rock, tables and needles of it out in the sand, cacti. */
+  protected wilds(): void {
+    this.walls();
+    this.rocks();
+    this.sands();
   }
 
   /** The walls of the canyon: a low row of rock beside the road, a higher one behind it, wherever
@@ -282,5 +252,44 @@ class Canyon extends Yard {
         if (this.clear(off, 12, 48)) this.put(`cactus${i}`, x, y, (n(4) - 0.5) * 1.2);
       } else if (this.clear(off, 14, 18)) this.put(`boulder${i % 3}`, x, y, n(4) * 6, 2);
     });
+  }
+}
+
+/** The canyon as it is raced in. */
+class Race extends Canyon {
+  constructor(course: Course, land: Lie) {
+    super(course, land);
+    const { bends } = course;
+    this.seats = [
+      ...[300, 530, 780].map((s) => ({ s, side: 1 as const })),
+      { s: bends[2]!.to + 420, side: -1 },
+    ];
+    this.start();
+    this.kerbs();
+    this.bends();
+    this.stands(this.seats, (k) => (k === 0 ? 40 : 12));
+    for (const k of [1, 6]) this.arch(this.between(k), k);
+    this.oil(bends[3]!.to + 330, 1);
+    this.oil(bends[7]!.from - 420, -1);
+    this.oil(bends[4]!.to + 260, -1);
+    this.wilds();
+  }
+
+  /** Halfway from one bend to the next. */
+  private between(k: number): number {
+    const { bends } = this.course;
+    return (bends[k]!.to + bends[k + 1]!.from) / 2;
+  }
+
+  private bends(): void {
+    for (const [i, b] of this.course.bends.entries()) {
+      const out = -b.way as 1 | -1;
+      if (sharp(b)) {
+        this.run(b, out, b.from - 160, b.to + 280, i * 7);
+        this.boards(b);
+      } else this.run(b, out, b.from, b.to + 60, i * 7);
+      this.inside(b, i, 'boulder');
+    }
+    this.run(this.course.bends[0]!, 1, 80, LEAD - 200, 100);
   }
 }

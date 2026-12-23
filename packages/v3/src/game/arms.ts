@@ -155,7 +155,7 @@ export class Arms {
         : 1 - 0.45 * Math.max(0, along / r);
     };
     for (const o of game.vehicles) {
-      if (o === v || !o.alive || o.safe > 0 || o.z > v.z + 40) continue;
+      if (!game.foes(v, o) || !o.alive || o.safe > 0 || o.z > v.z + 40) continue;
       const k = deep(o.x, o.y, o.spec.hull.wide);
       if (k > 0) fires.singe(o, k * 0.05, v);
     }

@@ -9,6 +9,7 @@ import { SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
 import { kindOf } from './kinds';
+import type { Orders } from './orders';
 import { makeModel, Solid, type Model } from './solid';
 import { racingLine } from './track';
 import { worldOf, type WorldName } from './worlds';
@@ -103,6 +104,8 @@ export class Scene {
   private readonly scratch: Mat4 = new Float32Array(16);
   private readonly gusts = new Gusts();
   private towers: Solid[] = [];
+  /** What a mission is about. */
+  readonly marked: Solid[] = [];
   /** Where water comes up out of a fountain. */
   readonly springs: { x: number; y: number; z: number }[] = [];
   private now = 0;
@@ -172,16 +175,22 @@ export class Scene {
     });
     for (const g of [this.fans, this.flags, this.gusts]) g.clear();
     this.towers = [];
-    this.springs.length = 0;
+    this.springs.length = this.marked.length = 0;
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
       this.things.add(s);
       if (s.model.kind.spouts === 'always')
         for (const [a, b] of JETS) this.springs.push({ x: s.x + a, y: s.y + b, z: spot.z + 5 });
       if (spot.name === 'tower') this.towers.push(s);
+      if (spot.tag) {
+        s.tag = spot.tag;
+        this.marked.push(s);
+      }
     }
-    this.watchers = ['fan-down', 'fan-up'].map((name) => this.several(name, LOOKS));
-    this.banners = Array.from({ length: FLAGS }, (_, k) => this.several(`flag${k}-`, WAVES));
+    if (this.laid.crowd.length) {
+      this.watchers = ['fan-down', 'fan-up'].map((name) => this.several(name, LOOKS));
+      this.banners = Array.from({ length: FLAGS }, (_, k) => this.several(`flag${k}-`, WAVES));
+    }
     for (const f of this.laid.crowd) this.fans.add({ ...f });
     for (const f of this.laid.poles) this.flags.add(f);
     this.land.heal();
@@ -192,6 +201,15 @@ export class Scene {
     if (!m)
       this.made.set(name, (m = makeModel(this.r, name, thing(name), kindOf(name), sizeOf(name))));
     return m;
+  }
+
+  /** What there is to do where nobody races, and who holds the land. */
+  get orders(): Orders | undefined {
+    return worldOf(this.name).orders;
+  }
+
+  get cats(): Laid['cats'] {
+    return this.laid.cats;
   }
 
   /** The grandstand nearest to a place. */

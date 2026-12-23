@@ -17,6 +17,12 @@ export interface GunSpec {
   readonly twin?: string;
   /** What it shoots is a slow, bright lump, so many blocks across, that one can see coming. */
   readonly slug?: number;
+  /** How fast it is turned, in radians a second, how far round to either side it goes, and how much
+   * of the way whoever it aims at will go meanwhile it reckons with, 0 to 1. None said: very fast,
+   * all the way round, and all of it. */
+  readonly swings?: number;
+  readonly arc?: number;
+  readonly leads?: number;
 }
 
 /** What a make of vehicle is like to drive and to fight with. Lengths are blocks, times seconds. */

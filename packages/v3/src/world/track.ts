@@ -102,6 +102,9 @@ export interface Look {
   /** Where cars run wide of a bend: what they are caught in, and what lies under that; `band`: it
    * is no sand but tarmac, painted, and the other colour of its stripes. */
   readonly pit: { readonly top: number; readonly under: number; readonly band?: number };
+  /** Nobody races on it: no line to start at, no kerbs, nothing beside it to be caught in, and
+   * what lies beside it has blown in over its edges. */
+  readonly open?: boolean;
   /** Something painted on the road at a place, or 0. */
   readonly painted?: (s: number, d: number) => number;
   /** The country the road goes through, asked for once by everyone who makes ground of it. */
@@ -140,7 +143,8 @@ export function trackGround(course: Course, look: Look): Ground {
   const kerbed = new Uint8Array(n8);
   const turning = new Float32Array(n8);
   const pits = [new Float32Array(n8), new Float32Array(n8)] as const;
-  for (const { from, to } of kerbRuns(course))
+  const { open } = look;
+  for (const { from, to } of open ? [] : kerbRuns(course))
     for (let v = Math.ceil(from / 8); v <= to / 8; v++) kerbed[course.wrap(v * 8) / 8] = 1;
   for (const b of course.bends) {
     const half = (b.to - b.from) / 2;
@@ -150,13 +154,13 @@ export function trackGround(course: Course, look: Look): Ground {
       turning[i] = Math.max(turning[i]!, busy);
       const ends = Math.min(1, (rel + half - 190) / 130, (half + 260 - rel) / 170);
       const pit = pits[b.way > 0 ? 1 : 0];
-      if (sharp(b) && ends > 0) pit[i] = Math.max(pit[i]!, Math.sqrt(ends));
+      if (sharp(b) && ends > 0 && !open) pit[i] = Math.max(pit[i]!, Math.sqrt(ends));
     }
   }
   const sheets = new Map<number, Sheets>();
   const { road: tar, lines, verge, pit, painted } = look;
   const country = look.country(course);
-  const left = streaks(course);
+  const left = open ? [] : streaks(course);
   /** How black the road is there from tyres that slid over it. */
   const slid = (s: number, d: number, off: number): number => {
     let much = 0;
@@ -178,18 +182,25 @@ export function trackGround(course: Course, look: Look): Ground {
     p.crust[k] = 3;
     p.deep[k] = tar.deep;
     const roll = dice(x, y, 2);
-    if (s < 15) {
+    const edge = HALF - Math.abs(d);
+    if (open) {
+      if (edge < 15 && edge < waves(x / 19, y / 19, 5) * 19 - 4 + roll * 2) {
+        p.top[k] = roll > 0.7 ? verge.some : verge.most;
+        p.shade[k] = 4 + roll * 7;
+        return;
+      }
+    } else if (s < 15) {
       // the line the race starts at, in squares
       p.top[k] = (Math.floor(s / 5) + Math.floor(d / 5)) & 1 ? M.line : M.black;
       p.shade[k] = 6 + roll * 4;
       return;
     }
-    const edge = HALF - Math.abs(d) < 4;
-    const paint = edge
-      ? lines.edge
-      : Math.abs(d) < 2 && s % 84 < 42
-        ? lines.middle
-        : (painted?.(s, d) ?? 0);
+    const paint =
+      edge < 4 && !open
+        ? lines.edge
+        : Math.abs(d) < 2 && s % 84 < 42
+          ? lines.middle
+          : (painted?.(s, d) ?? 0);
     if (paint) {
       p.top[k] = paint;
       p.shade[k] = 6 + roll * 5;

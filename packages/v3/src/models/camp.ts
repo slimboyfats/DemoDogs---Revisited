@@ -306,7 +306,7 @@ export function silo(): Volume {
     if (r > wide(z)) return within(z, 38, 39) && r < 13.6 ? M.steelDark : was;
     if (within(z, 11, 13) || within(z, 35, 37)) return M.catPink;
     // its name is on the side that is looked at, and no patch lies there
-    const named = within(z, 19, 29) && x > c;
+    const named = within(z, 17, 31) && x > c - 2;
     return !named && cloud(x / 6, y / 6 + 3, z / 6) > 0.56 ? M.black : M.white;
   });
   write('MILK', 1, (u, w) => {

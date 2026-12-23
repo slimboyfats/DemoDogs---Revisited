@@ -1,0 +1,35 @@
+import { M } from '../engine/materials';
+import { Volume } from '../engine/volume';
+import { dice } from './kit';
+
+/** What the cats shoot with. */
+
+/** A lump that flies along x, white hot in front: slow enough to be seen, and driven round. */
+export function slug(): Volume {
+  return new Volume(6, 4, 4).shape((x, y, z) => {
+    const rims = [Math.min(y, 4 - y), Math.min(z, 4 - z)].filter((d) => d < 1).length;
+    if (rims === 2 && (x < 1 || x > 5)) return 0;
+    if (x > 4.9) return M.fireHot;
+    return x < 1 ? M.catPink : M.catShot;
+  });
+}
+
+/** What a very big cat coughs up: a matted cube of its own hair, and it goes off. */
+export function hairball(): Volume {
+  const n = 15;
+  const [from, to] = [2, n - 2];
+  return new Volume(n, n, n).shape((x, y, z) => {
+    const at = [x, y, z].map((v) => (v < from ? from - v : v > to ? v - to : 0));
+    const out = at.filter((v) => v > 0).length;
+    const wild = dice(x, y, z);
+    // hairs that stand off it, and its corners rubbed off
+    if (out > 1) return 0;
+    if (out === 1) return wild > 0.72 ? (wild > 0.9 ? M.catPink : M.catDark) : 0;
+    const rims = [x, y, z].filter((v) => v < from + 1 || v > to - 1).length;
+    if (rims === 3) return 0;
+    // it glows out of its cracks
+    if (rims && dice(Math.floor(x / 2), Math.floor(y / 2) + 9, Math.floor(z / 2)) > 0.8)
+      return M.catShot;
+    return wild > 0.55 ? M.catLight : wild > 0.2 ? M.cat : M.catDark;
+  });
+}

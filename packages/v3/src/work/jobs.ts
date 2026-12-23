@@ -2,7 +2,7 @@ import { settle, shatter, type Bit, type Broken, type Root } from '../engine/bre
 import type { Mesh } from '../engine/mesher';
 import { shaped, type Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { GARAGE, type Make } from '../game/garage';
+import { GARAGE, type Kin } from '../game/garage';
 import type { Vehicle } from '../models/kit';
 import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
@@ -16,7 +16,7 @@ import { worldOf, type WorldName } from '../world/worlds';
  */
 export type Job =
   | { kind: 'thing'; name: string }
-  | { kind: 'vehicle'; make: Make }
+  | { kind: 'vehicle'; make: Kin }
   | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
   | {
       kind: 'settle';

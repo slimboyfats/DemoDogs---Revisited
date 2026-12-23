@@ -545,7 +545,7 @@ export class Sound {
       this.crowd.run(near, side, game.cheer, t);
     }
     const others = game.vehicles
-      .filter((v) => v !== me && v.alive)
+      .filter((v) => v !== me && v.alive && !v.asleep && v.spec.kind !== 'post')
       .map((v) => ({ v, ...this.from(v.x, v.y, ear) }))
       .sort((a, b) => b.near - a.near);
     const run = (e: Engine, v: Vehicle, loud: number, side: number): void => {

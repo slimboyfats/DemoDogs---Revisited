@@ -93,6 +93,10 @@ export class Solid {
   weak = 0;
   /** Nothing in it bears anything any more. */
   shaken = false;
+  /** What it is to a mission, and how much of what it can take it has taken (`Kind.tough`): at 1 it
+   * is over with it. */
+  tag = '';
+  strain = 0;
   /** What it weighs and where it can stand, as it was when it was last looked over. */
   private known: Weight | null = null;
   /** Where its coarse picture goes, worked out when it is drawn after it moved. */
@@ -296,7 +300,7 @@ export class Solid {
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
     this.own = this.gone = this.busy = this.stale = false;
     this.since = -1;
-    this.prop = this.weak = 0;
+    this.prop = this.weak = this.strain = 0;
     this.shaken = false;
     this.known = null;
   }

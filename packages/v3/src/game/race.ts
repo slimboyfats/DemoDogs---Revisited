@@ -6,6 +6,9 @@ export const COUNT = 3.4;
 /** How far from the line the first of the grid stands, how far behind it the next, and how much more
  * room there is before the last, who is looked at before the race. */
 const GRID = { first: 52, next: 50, side: 30, last: 40 } as const;
+/** Where those stand who set out on a mission together, about whoever leads them, and how many
+ * seconds they wait: there are no lights. */
+const TROOP = { behind: 62, side: 34, waits: 1.3 } as const;
 /** The furthest one may come along the lap in a moment (a short cut comes out so much further on),
  * and how far off the road one may be: more, and it is on another piece of road, or lost. */
 const LEAP = 700;
@@ -41,10 +44,18 @@ export class Race {
     private readonly course: Course,
     readonly laps: number,
     makes: readonly Make[],
+    /** Nobody races: where along the road they set out. */
+    private readonly from?: number,
   ) {
+    if (from !== undefined) this.clock = -TROOP.waits;
     this.entries = makes.map((make, i) => {
-      const run = -GRID.first - i * GRID.next - (i === makes.length - 1 ? GRID.last : 0);
-      const d = i % 2 ? -GRID.side : GRID.side;
+      const last = i === makes.length - 1;
+      const wide = from === undefined ? GRID.side : last ? 0 : TROOP.side;
+      const run =
+        from === undefined
+          ? -GRID.first - i * GRID.next - (last ? GRID.last : 0)
+          : from - (last ? 0 : TROOP.behind + i * 12);
+      const d = i % 2 ? -wide : wide;
       return {
         make,
         run,
@@ -65,6 +76,7 @@ export class Race {
 
   /** How many lamps are lit: 1 to 3 red ones, and after that green. */
   get lamps(): number {
+    if (this.from !== undefined) return 0;
     return Math.min(3, Math.max(0, Math.floor((this.clock + COUNT) / 0.8)));
   }
 

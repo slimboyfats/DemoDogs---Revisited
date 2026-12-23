@@ -27,6 +27,11 @@ export interface Kind {
   readonly light?: number;
   /** Water comes out of it: all the time, or once it is knocked off its foot. */
   readonly spouts?: 'always' | 'broken';
+  /** It is full of milk, and that goes everywhere when it bursts. */
+  readonly milk?: boolean;
+  /** What somebody is sent to blow up takes this much, a round of a car's gun being 1, and then all
+   * of it goes up at once, whatever is left of it. */
+  readonly tough?: number;
 }
 
 /** How things take being driven into, by the first part of their name. */
@@ -62,6 +67,18 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['hydrant', { hold: 'loose', mass: 0.12, spouts: 'broken' }],
   ['fountain', { hold: 'fixed', spouts: 'always' }],
   ['bench', { hold: 'loose', mass: 0.08 }],
+  ['camp-gate', { hold: 'fixed', frail: 0.3, brittle: true, tough: 60 }],
+  ['camp-pillar', { hold: 'fixed', frail: 0.4, brittle: true }],
+  ['camp-wall', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true }],
+  ['camp-hq', { hold: 'fixed', hollow: true, frail: 0.2, brittle: true, tough: 110 }],
+  ['camp-shed', { hold: 'fixed', hollow: true, frail: 0.25, brittle: true, tough: 110 }],
+  ['camp-silo', { hold: 'fixed', bursts: 30, milk: true, tough: 45 }],
+  ['camp-fish', { hold: 'fixed', bursts: 46, tough: 70 }],
+  ['camp-tent', { hold: 'loose', mass: 0.25 }],
+  ['camp-post', { hold: 'fixed', snaps: 40, brittle: true }],
+  ['camp-sign', { hold: 'loose', mass: 0.1 }],
+  ['camp-cross', { hold: 'loose', mass: 0.9 }],
+  ['camp-crate', { hold: 'loose', mass: 0.16 }],
 ];
 const FIXED: Kind = { hold: 'fixed' };
 export const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;
