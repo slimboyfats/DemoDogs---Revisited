@@ -2,6 +2,8 @@
 export interface Kept {
   make: string;
   world: string;
+  /** What the driver is called by others, nothing: as their dog. */
+  name: string;
   laps: number;
   /** Per cent: how loud, how good the others are, how far off the picture is taken from. */
   loud: number;
@@ -23,6 +25,7 @@ const NAME = 'demodogs.v3';
 const FIRST: Kept = {
   make: 'bruiser',
   world: 'forest',
+  name: '',
   laps: 3,
   loud: 70,
   rivals: 100,
@@ -41,7 +44,8 @@ export function read(text: string | null): Kept {
   const kept: Kept = { ...FIRST, bones: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
-    for (const k of ['make', 'world'] as const) if (typeof was[k] === 'string') kept[k] = was[k];
+    for (const k of ['make', 'world', 'name'] as const)
+      if (typeof was[k] === 'string') kept[k] = was[k];
     for (const k of NUMBERS) {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
@@ -59,6 +63,20 @@ export function kept(): Kept {
     return read(localStorage.getItem(NAME));
   } catch {
     return read(null);
+  }
+}
+
+/** A name for this window that no other has, the same after it was loaded anew. */
+export function whoami(): string {
+  const { random } = Math;
+  const made = (): string =>
+    Array.from({ length: 3 }, () => random().toString(36).slice(2, 8)).join('');
+  try {
+    const was = sessionStorage.getItem(NAME) ?? made();
+    sessionStorage.setItem(NAME, was);
+    return was;
+  } catch {
+    return made();
   }
 }
 

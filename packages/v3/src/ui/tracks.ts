@@ -10,20 +10,25 @@ export class Tracks {
 
   constructor(now: WorldName, go: Go) {
     this.sheet = new Sheet($('#tracks'), TRACK_NAMES, now, (name, told) => {
-      this.show(name);
+      this.shows(name);
       return go(name, told);
     });
-    this.slab.addEventListener('click', () => (this.sheet.open = true));
-    this.show(now);
+    this.slab.addEventListener('click', () => this.show());
+    this.shows(now);
   }
 
   /** The race is somewhere else now. */
   set at(name: WorldName) {
     this.sheet.at = name;
-    this.show(name);
+    this.shows(name);
   }
 
-  private show(name: WorldName): void {
+  /** Let one be picked. */
+  show(): void {
+    this.sheet.open = true;
+  }
+
+  private shows(name: WorldName): void {
     const chart = chartOf(name, 84, 54, 4);
     chart.paint(chart.sheet(this.slab.querySelector('canvas')!));
     this.slab.querySelector('b')!.textContent = worldOf(name).title;

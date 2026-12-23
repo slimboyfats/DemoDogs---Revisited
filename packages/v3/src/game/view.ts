@@ -7,6 +7,8 @@ const LENS = (26 * Math.PI) / 180;
 /** How far off the eye is while racing, and while a vehicle is being picked. */
 const FAR = 760;
 const NEAR = 285;
+/** How much further it is off when there are others beside it that friends drive. */
+const FRIENDS = 1.35;
 /** How far ahead of the driver the picture is, in seconds of the way they go. */
 const AHEAD = 0.42;
 /** Where there is a big one about the picture is of both of them: how much of the way from the driver
@@ -33,10 +35,15 @@ export class View {
 
   constructor(private readonly game: Game) {}
 
+  /** How far off it is while a vehicle is being picked. */
+  private get close(): number {
+    return this.game.crew > 1 ? NEAR * FRIENDS : NEAR;
+  }
+
   /** Be there at once, not on the way. */
   jump(): void {
     this.at = null;
-    this.away = this.near ? NEAR : FAR;
+    this.away = this.near ? this.close : FAR;
     Object.assign(this.off, { x: 0, y: 0, vx: 0, vy: 0 });
   }
 
@@ -79,7 +86,9 @@ export class View {
     this.at.x += (to.x - this.at.x) * k;
     this.at.y += (to.y - this.at.y) * k;
     // it falls back a little from one that boosts
-    const far = this.near ? NEAR : FAR * Math.max(back, me.boosting && me.ahead > 200 ? 1.07 : 1);
+    const far = this.near
+      ? this.close
+      : FAR * Math.max(back, me.boosting && me.ahead > 200 ? 1.07 : 1);
     this.away += (far - this.away) * Math.min(1, dt * 2.6);
     fx.eye = this.at;
     const { off } = this;
@@ -98,7 +107,8 @@ export class View {
     const s = fx.shake;
     // beside the card that says what it is, or over it on a phone held upright
     const upright = aspect < 1;
-    const [asideX, asideY] = !this.near ? [0, 0] : upright ? [0, -84] : [aspect * 30, 0];
+    const k = this.near ? this.close / NEAR : 0;
+    const [asideX, asideY] = upright ? [0, -84 * k] : [aspect * 30 * k, 0];
     return {
       at: [
         f.x + asideX + off.x + Math.sin(t * 71) * s * 0.55,

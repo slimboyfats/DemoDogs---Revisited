@@ -51,6 +51,7 @@ export class Air {
       up: true,
       peers: [],
       every: 50,
+      how: '',
       hears: null,
       tell: (what) => {
         for (const to of this.radios.keys())

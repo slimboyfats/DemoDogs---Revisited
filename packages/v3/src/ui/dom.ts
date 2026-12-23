@@ -77,6 +77,29 @@ export const TICK = [
   '...###......',
   '....#.......',
 ] as const;
+/** Who has the say among those who play together. */
+export const CROWN = [
+  '#....##....#',
+  '##...##...##',
+  '###.####.###',
+  '############',
+  '############',
+  '.##########.',
+  '............',
+  '.##########.',
+] as const;
+/** A paw, for the dogs of others. */
+export const PAW = [
+  '...##..##...',
+  '...##..##...',
+  '##.##..##.##',
+  '##........##',
+  '##..####..##',
+  '...######...',
+  '..########..',
+  '..########..',
+  '..###..###..',
+] as const;
 /** Who is to be driven out on one. */
 export const CAT = [
   '##........##',

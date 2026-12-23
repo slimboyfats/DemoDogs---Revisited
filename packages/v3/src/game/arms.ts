@@ -8,7 +8,6 @@ import { makeModel } from '../world/solid';
 import { Blades } from './blades';
 import { Fires } from './fires';
 import type { Game } from './game';
-import { GARAGE } from './garage';
 import { Raids } from './raids';
 import type { Vehicle } from './vehicle';
 
@@ -121,7 +120,7 @@ export class Arms {
     game.noise('flare', from[0], from[1], v === game.me ? 1 : 0.7);
     if (v === game.me) game.news.push({ text: 'AIR STRIKE!', big: true, tone: 'good' });
     else if (Math.hypot(v.x - game.me.x, v.y - game.me.y) < 900)
-      game.news.push({ text: `AIR STRIKE BY ${GARAGE[v.name].dog}`, tone: 'bad' });
+      game.news.push({ text: `AIR STRIKE BY ${game.called(v)}`, tone: 'bad' });
   }
 
   /** Fire out of both mouths; all that is in it gets hotter. */

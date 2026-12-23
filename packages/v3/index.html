@@ -11,6 +11,7 @@
   </head>
   <body>
     <canvas id="view"></canvas>
+    <div id="names"></div>
 
     <div id="hud" hidden>
       <div id="ache"></div>
@@ -30,6 +31,7 @@
       <canvas id="map"></canvas>
       <div id="boss" hidden><b></b></div>
       <div id="wrong" hidden>WRONG WAY</div>
+      <div id="held" hidden></div>
       <div id="shout"></div>
       <div id="tells"></div>
       <div id="tip"></div>
@@ -78,6 +80,21 @@
         <div class="row" id="ways">
           <button class="slab go" id="race">RACE</button>
           <button class="slab" id="mission">MISSIONS</button>
+          <button class="slab" id="online">ONLINE</button>
+        </div>
+        <div id="lobby" hidden>
+          <h1>TOGETHER</h1>
+          <p></p>
+          <ol id="there"></ol>
+          <div class="row" id="plan">
+            <button class="slab" id="next-race">RACE<b></b></button>
+            <button class="slab" id="next-laps"></button>
+            <button class="slab" id="next-mission">MISSION<b></b></button>
+          </div>
+          <div class="row">
+            <button class="slab" id="leave">LEAVE</button>
+            <button class="slab go" id="set-off">START</button>
+          </div>
         </div>
       </div>
     </div>
@@ -110,7 +127,7 @@
     <div id="speed" hidden></div>
     <div id="settings" hidden>
       <div>
-        <h1>PAUSED</h1>
+        <h1><span>PAUSED</span><small id="lag"></small></h1>
         <label>SOUND <input id="loud" type="range" min="0" max="100" /></label>
         <label>RIVALS <input id="rivals" type="range" min="80" max="115" /><b></b></label>
         <label>CAMERA <input id="zoom" type="range" min="65" max="150" /></label>

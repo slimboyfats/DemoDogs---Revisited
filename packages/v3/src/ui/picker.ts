@@ -1,5 +1,5 @@
 import { GARAGE, gauges, MAKES, type Make } from '../game/garage';
-import { $, CAT, el, sign } from './dom';
+import { $, CAT, el, PAW, sign } from './dom';
 
 const LAPS = [1, 3, 5];
 
@@ -9,6 +9,8 @@ export class Picker {
   private readonly box = $('#picker');
   private readonly bars: HTMLElement[] = [];
   private readonly dots: HTMLElement[] = [];
+  /** Whether one cannot be had, as somebody else is in it. */
+  taken: (make: Make) => boolean = () => false;
 
   constructor(
     private make: Make,
@@ -31,7 +33,9 @@ export class Picker {
       b.ariaLabel = GARAGE[m].name;
       b.append(el('i'));
       b.style.setProperty('--c', GARAGE[m].color);
-      b.addEventListener('click', () => to(m));
+      b.addEventListener('click', () => {
+        if (!this.taken(m)) to(m);
+      });
       this.dots.push(b);
     }
     $('#dots').append(...this.dots);
@@ -55,14 +59,16 @@ export class Picker {
     mark();
     $('#laps').append(...picks);
     $('#race').addEventListener('click', () => race(this.make, this.laps));
+    $('#online').prepend(sign(PAW));
     const cats = $('#mission');
     cats.prepend(sign(CAT));
     cats.addEventListener('click', missions);
     addEventListener('keydown', (e) => {
       if (this.box.hidden || document.querySelector('.sheet:not([hidden])')) return;
+      if (e.target instanceof HTMLInputElement) return;
       if (e.code === 'ArrowLeft') this.step(-1, to);
       else if (e.code === 'ArrowRight') this.step(1, to);
-      else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement))
+      else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement) && this.alone)
         race(this.make, this.laps);
     });
     this.show();
@@ -72,8 +78,23 @@ export class Picker {
     this.box.hidden = !on;
   }
 
+  /** One is driven now, without a tap here, or somebody else has another. */
+  shows(make = this.make): void {
+    this.make = make;
+    this.show();
+  }
+
   private step(by: number, to: (m: Make) => void): void {
-    to(MAKES[(MAKES.indexOf(this.make) + by + MAKES.length) % MAKES.length]!);
+    const { length } = MAKES;
+    let at = MAKES.indexOf(this.make);
+    do at = (at + by + length) % length;
+    while (this.taken(MAKES[at]!));
+    to(MAKES[at]!);
+  }
+
+  /** Whether nobody else is on the grid. */
+  private get alone(): boolean {
+    return !this.box.classList.contains('together');
   }
 
   private show(): void {
@@ -83,6 +104,9 @@ export class Picker {
     gauges(g).forEach((b, i) =>
       this.bars[i]!.style.setProperty('--much', `${Math.round(b.full * 100)}%`),
     );
-    this.dots.forEach((d, i) => d.classList.toggle('on', MAKES[i] === this.make));
+    this.dots.forEach((d, i) => {
+      d.classList.toggle('on', MAKES[i] === this.make);
+      d.classList.toggle('taken', this.taken(MAKES[i]!));
+    });
   }
 }

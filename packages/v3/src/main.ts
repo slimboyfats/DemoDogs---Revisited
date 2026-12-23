@@ -13,10 +13,14 @@ import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
 import { wav } from './sound/tape';
+import { pageRoom } from './net/page-room';
+import { Tabs } from './net/tabs';
+import { Online, type Told } from './online';
 import { Board } from './ui/board';
 import { $, shows } from './ui/dom';
 import { Hud } from './ui/hud';
-import { bonesOf, keep, kept, withBones } from './ui/keep';
+import { bonesOf, keep, kept, whoami, withBones } from './ui/keep';
+import { Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
 import { Picker } from './ui/picker';
 import { Sheet } from './ui/sheet';
@@ -35,19 +39,17 @@ import {
 } from './world/worlds';
 import Builder from './work/builder?worker&inline';
 
-/** Hears how much of something is done, 0 to 1. */
-type Told = (done: number) => void;
-
 /** What hangs over everything while a world is built, and how much of it there is. */
 const loading = $('#loading');
 const builds: Told = (done) => loading.style.setProperty('--done', done.toFixed(3));
+function hang(says: string): void {
+  loading.querySelector('span')!.textContent = says;
+  loading.hidden = false;
+}
 function curtain(name: WorldName): void {
   builds(0);
   const { title, orders } = worldOf(name);
-  loading.querySelector('span')!.textContent = orders
-    ? `On the way: ${title}`
-    : `Building the ${title.toLowerCase()}`;
-  loading.hidden = false;
+  hang(orders ? `On the way: ${title}` : `Building the ${title.toLowerCase()}`);
 }
 
 /** Say on the screen what went wrong: a phone has no console to look in. */
@@ -232,25 +234,31 @@ async function play(): Promise<void> {
     loading.hidden = true;
   };
   const settings = $('#settings');
-  const pick = (make: Make = game.mark.make): void => {
+  /** The screen on which a vehicle is picked, or the display that lies over a race. */
+  const parks = (): void => {
     settings.hidden = true;
     board.close();
-    $('#hud').hidden = true;
-    $('#gear').hidden = true;
+    $('#hud').hidden = $('#gear').hidden = true;
     picker.open = true;
-    game.lineUp(make);
   };
-  /** Off they go in the world that is there: so many laps of it, or what there is to do in it. */
-  const start = (make: Make, laps: number): void => {
-    Object.assign(set, { make, laps, raced: set.raced + 1 });
+  const drives = (): void => {
+    set.raced++;
     keep(set);
     settings.hidden = true;
     picker.open = false;
     board.close();
     hud.clear();
     hands.drop();
-    $('#hud').hidden = false;
-    $('#gear').hidden = false;
+    $('#hud').hidden = $('#gear').hidden = false;
+  };
+  const pick = (make: Make = game.mark.make): void => {
+    parks();
+    game.lineUp(make);
+  };
+  /** Off they go in the world that is there: so many laps of it, or what there is to do in it. */
+  const start = (make: Make, laps: number): void => {
+    Object.assign(set, { make, laps });
+    drives();
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make);
     game.begin(laps);
@@ -261,13 +269,19 @@ async function play(): Promise<void> {
     if (game.mission) await hop(track());
     start(make, laps);
   };
-  const again = (): void => start(game.mark.make, set.laps);
-  const tracks = new Tracks(track(), travel);
+  const again = (): void => {
+    if (online) online.room.begin();
+    else start(game.mark.make, set.laps);
+  };
+  const tracks = new Tracks(track(), (name, told) =>
+    online ? online.plans({ world: name, laps: set.laps }, told) : travel(name, told),
+  );
   const missions = new Sheet(
     $('#missions'),
     MISSION_NAMES,
     MISSION_NAMES[0]!,
     async (name, told) => {
+      if (online) return online.plans({ world: name, laps: 1 }, told);
       await travel(name, told);
       again();
     },
@@ -276,6 +290,11 @@ async function play(): Promise<void> {
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
     const to = after(game.world.name);
+    if (online) {
+      online.room.plans({ world: to, laps: online.room.plan.laps });
+      online.room.begin();
+      return;
+    }
     await hop(to);
     if (game.mission) missions.at = to;
     else tracks.at = to;
@@ -284,16 +303,86 @@ async function play(): Promise<void> {
   const board = new Board(
     game,
     again,
-    () => pick(),
+    () => {
+      if (!online) pick();
+      else if (online.room.mine) online.room.end();
+      else apart();
+    },
     () => void further(),
   );
   const picker = new Picker(
     ride,
     laps,
-    (m) => game.lineUp(m),
+    (m) => (online ? online.drives(m) : game.lineUp(m)),
     (make, laps) => void race(make, laps),
     () => (missions.open = true),
   );
+
+  // ---- together with others who have the page open now
+
+  let online: Online | null = null;
+  const lobby = new Lobby(set.name, {
+    named: (name) => {
+      set.name = name;
+      keep(set);
+      online?.room.be({ name });
+    },
+    tracks: () => tracks.show(),
+    missions: () => (missions.open = true),
+    laps: (n) => {
+      set.laps = n;
+      keep(set);
+      if (online) online.room.plans({ ...online.room.plan, laps: n });
+    },
+    start: again,
+    leave: () => apart(),
+  });
+  const together = async (): Promise<void> => {
+    lobby.open = true;
+    lobby.says('Looking for a way to the others');
+    // where the page itself knows of nobody there are the other windows of this browser
+    const [delay, jitter, loses] = (query.get('lag') ?? '40,20,0').split(',').map(Number);
+    const wire =
+      (await pageRoom()) ?? new Tabs({ delay: delay ?? 0, jitter: jitter ?? 0, loses: loses ?? 0 });
+    if (!lobby.open) return wire.leave();
+    const me = { key: whoami(), name: set.name, make: game.mark.make };
+    online = new Online(game, wire, me, { world: game.world.name, laps: set.laps }, lobby, {
+      travel,
+      gathers: () => {
+        parks();
+        lobby.open = true;
+        loading.hidden = true;
+      },
+      begins: drives,
+      drives: (m) => {
+        set.make = m ?? set.make;
+        keep(set);
+        picker.shows(m);
+      },
+    });
+    online.room.rivals = set.rivals / 100;
+    picker.taken = (m) => online?.room.taken(m) ?? false;
+    settings.classList.add('together');
+    $('#quit').textContent = 'LEAVE';
+    $('#settings h1 span').textContent = 'SETTINGS';
+  };
+  /** One drives alone again. */
+  const apart = (): void => {
+    lobby.open = false;
+    loading.hidden = true;
+    $('#held').hidden = true;
+    if (!online) return;
+    online.leave();
+    online = null;
+    settings.classList.remove('together');
+    $('#quit').textContent = 'PICK ANOTHER';
+    $('#settings h1 span').textContent = 'PAUSED';
+    if (game.mission) void hop(track()).then(() => pick());
+    else pick();
+  };
+  $('#online').addEventListener('click', () => void together());
+  addEventListener('pagehide', () => online?.room.leave());
+
   if (query.has('auto')) start(ride, laps);
   else pick(ride);
 
@@ -310,8 +399,10 @@ async function play(): Promise<void> {
   };
   for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, wake);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) void speaker?.suspend();
-    else if (speaker) wake();
+    if (document.hidden) {
+      void speaker?.suspend();
+      online?.room.rests();
+    } else if (speaker) wake();
   });
 
   // ---- the settings
@@ -365,6 +456,7 @@ async function play(): Promise<void> {
   });
   const good = (v: number): void => {
     game.rivals = (set.rivals = v) / 100;
+    if (online) online.room.rivals = v / 100;
     $('#rivals + b').textContent =
       v < 92 ? 'EASY' : v < 104 ? 'NORMAL' : v < 111 ? 'HARD' : 'FIERCE';
   };
@@ -383,7 +475,7 @@ async function play(): Promise<void> {
   press('#on', () => undefined);
   press('#tow', () => (hands.tow = true));
   press('#over', again);
-  press('#quit', () => pick());
+  press('#quit', () => (online ? apart() : pick()));
   press('#test', () => {
     again();
     test.start();
@@ -398,7 +490,7 @@ async function play(): Promise<void> {
   $('#speed').addEventListener('click', () => {
     if (!test.running) $('#speed').hidden = true;
   });
-  Object.assign(window, { v3: { r, game, pace } });
+  Object.assign(window, { v3: { r, game, pace, hands, online: () => online } });
 
   // ---- frame after frame
 
@@ -414,32 +506,57 @@ async function play(): Promise<void> {
     keep(set);
   };
   let owed = 0;
-  const loop = (t: number): void => {
-    requestAnimationFrame(loop);
-    const ms = pace.due(t);
-    if (!ms || away) return;
-    if (!settings.hidden) {
-      sound?.quiet();
-      rate(test.fps);
-      return;
-    }
-    test.frame(t);
-    if (!test.running && !game.waiting && pace.frame(ms)) {
-      sharpen(pace.scale);
-      set.fine = Math.round(pace.scale * 100);
-      keep(set);
-    }
-    // a page that was away does not catch up
+  /** How many steps are due after so many milliseconds. A page that was away does not catch up, but
+   * where others go on meanwhile it does not lose as much. */
+  const dueAfter = (ms: number): number => {
     const { tempo } = game;
-    owed = Math.min(owed + (ms / 1000 / DT) * tempo, 7);
+    owed = Math.min(owed + (ms / 1000 / DT) * tempo, online ? 60 : 7);
     // as many steps each frame on a screen that keeps time: one that comes a little early or late
     // is made good when that has come to a whole step
     const usual = Math.round(tempo / DT / pace.rate);
     const n = Math.abs(owed - usual) < 0.9 ? usual : Math.max(0, Math.round(owed));
     owed -= n;
+    return n;
+  };
+  /** What there is to be seen of others who are waited for, or are far ahead. */
+  const held = shows<string>((says) => {
+    $('#held').textContent = says;
+    $('#held').hidden = !says;
+  });
+  const lost = shows<boolean>((now) => {
+    if (now) hang('Catching up with the others');
+    else loading.hidden = true;
+  });
+  const loop = (t: number): void => {
+    requestAnimationFrame(loop);
+    const ms = pace.due(t);
+    if (!ms) return;
+    online?.frame(t);
+    if (!settings.hidden && !online) {
+      sound?.quiet();
+      rate(test.fps);
+      return;
+    }
+    test.frame(t);
+    if (!test.running && !game.waiting && !away && pace.frame(ms)) {
+      sharpen(pace.scale);
+      set.fine = Math.round(pace.scale * 100);
+      keep(set);
+    }
+    const n = dueAfter(ms);
     const c = hands.read();
-    for (let i = 0; i < n; i++) game.step(c);
+    if (online) {
+      online.run(n, c);
+      const { behind } = online;
+      lost(behind !== null);
+      if (behind !== null) builds(behind);
+      held(online.trouble);
+      if (behind !== null) return;
+    }
+    if (away) return;
+    if (!online) for (let i = 0; i < n; i++) game.step(c);
     game.draw(view());
+    online?.draw();
     if (game.felt > 0.05) {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
       game.felt = 0;

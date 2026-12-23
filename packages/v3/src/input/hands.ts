@@ -61,7 +61,8 @@ export class Hands {
     for (const e of ['pointerup', 'pointercancel'] as const) pad.addEventListener(e, this.up);
     pad.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => {
-      if (!(e.code in KEYS)) return;
+      // what is typed is no driving
+      if (!(e.code in KEYS) || e.target instanceof HTMLInputElement) return;
       e.preventDefault();
       this.keys.add(e.code);
     });

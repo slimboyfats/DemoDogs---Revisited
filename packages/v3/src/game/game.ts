@@ -365,6 +365,14 @@ export class Game {
     return this.race.entries.length - this.first;
   }
 
+  /** What those who drive along on other phones call themselves, by what they drive. */
+  names: ReadonlyMap<string, string> = new Map();
+
+  /** What one is called: whoever drives it by the name they gave, or its dog by its own. */
+  called({ name }: Vehicle): string {
+    return this.names.get(name) ?? GARAGE[name].dog;
+  }
+
   /** The one that is driven here. The rules ask for it only to say and to show something here:
    * online every phone has another one, and the race is the same on all of them. What is to be for
    * whoever drives goes by `Vehicle.driven`. */
@@ -1295,7 +1303,7 @@ export class Game {
     this.mission?.felled(v, by);
     if (v === this.me) {
       this.felt = Math.max(this.felt, 1);
-      const who = by && by !== v ? ` BY ${GARAGE[by.name].dog}` : '';
+      const who = by && by !== v ? ` BY ${this.called(by)}` : '';
       this.news.push({ text: `BLOWN UP${who}`, tone: 'bad' });
       this.slow = 0.85;
       if (who) this.bark(this.now(by!), 0.7);
@@ -1306,7 +1314,7 @@ export class Game {
       by.boost = Math.min(1, by.boost + 0.5);
     }
     if (by && by !== v && by === this.me && !this.mission) {
-      this.news.push({ text: `${GARAGE[v.name].dog} BLOWN UP`, tone: 'good' });
+      this.news.push({ text: `${this.called(v)} BLOWN UP`, tone: 'good' });
       this.bark(by);
       // time holds its breath, when it is near enough to look at and not every time
       const near = Math.hypot(v.x - by.x, v.y - by.y) < 330;

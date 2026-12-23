@@ -1,4 +1,3 @@
-import { GARAGE } from './garage';
 import { DT, type Game } from './game';
 import { bump, type Touch } from './touching';
 import type { Floor, Vehicle } from './vehicle';
@@ -67,7 +66,7 @@ export class Rolling {
     v.over = o;
     const mine = v === game.me;
     if (mine || o === game.me) {
-      const [up, low] = [GARAGE[v.name].dog, GARAGE[o.name].dog];
+      const [up, low] = [game.called(v), game.called(o)];
       game.news.push(
         mine
           ? { text: `${low} SQUASHED`, tone: 'good' }
