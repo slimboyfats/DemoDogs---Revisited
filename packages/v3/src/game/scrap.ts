@@ -1,10 +1,12 @@
 import { cube, pow, sq } from '../engine/exact';
+import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
 import type { Arena } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
+import { Planet } from './planet';
 import type { Vehicle } from './vehicle';
 
 /** A side of a loose cube, in blocks. */
@@ -13,16 +15,22 @@ export const EDGE = 5;
 const MOST = 12000;
 /** How many cubes there are in a thing goes by how much of it one sees: by its blocks to the two
  * thirds, so many of that. A crate has 36 of them, a house near three hundred. */
-const WORTH = 0.083;
+const WORTH = 0.056;
 /** Seconds one lies about outside the domes until it is gone, and for how many at the end of that it
  * gets smaller; and how many are looked at in a step. */
 const STAYS = { for: 28, fades: 2.5, looks: 200 } as const;
 /** How far off a magnet reaches, how much further for each block that the pile on it does, and how
  * much further up and down; and how far off one that is on its way is let go again. */
 export const MAGNET = { reach: 150, grows: 0.9, over: 40, lets: 330 } as const;
-/** The same for a big magnet out of a crate; how much faster they come to it; and how many it has out
- * of a heap that is not its own side's at a time. */
+/** The same for a big magnet out of a crate; how much faster they come to it; and how many it has at a
+ * time off what the others have brought home. */
 export const GREAT = { reach: 380, lets: 620, hurries: 1.7, rips: 12 } as const;
+/** Whoever drives into that, or no more than `over` blocks under it, has a bite of it: as big as `r`
+ * as fast as `fast`, less the slower one is, and none under `least`; `near` is near enough. */
+const RAIDS = { over: 16, near: 7, r: 25, fast: 600, least: 150, most: 260 } as const;
+/** What a blast has of it, in its own size and as many cubes at the most; and a whirlwind, a step. */
+const BLASTS = { r: 1.15, most: 240 } as const;
+const WHIRLS = 5;
 /** Seconds no magnet gets hold of one that was just knocked off: it is seen to fly first. */
 const SHY = 0.42;
 /** And seconds until one that somebody lost can come back to that vehicle: others have it first. */
@@ -34,12 +42,18 @@ const OWED = { shy: 0.1, late: 0.22, reach: 1100, for: 3.4 } as const;
 const SHARED = 0.5;
 /** How fast one comes to a vehicle that pulls it, on top of how fast that goes itself, and how much
  * faster for each block that it is further off, up to `most`: so it is there within a second from
- * wherever it was. How soon it has turned that way; and how near is there. */
-const COMES = { by: 460, more: 2, most: 1300, turns: 16, there: 21 } as const;
+ * wherever it was. How soon it has turned that way; how near is there; and how far behind one it
+ * keeps that is not out of the others' dome yet. */
+const COMES = { by: 460, more: 2, most: 1300, turns: 16, there: 21, trails: 70 } as const;
 /** What is left of its speed when it strikes the ground, up and along; slower than that it lies. */
 const BOUNCE = { up: 0.34, on: 0.62, least: 62 } as const;
-/** How fast one rolls off a heap that is too steep, and hops as it does. */
-const ROLLS = { on: 40, up: 30 } as const;
+/** How fast one hops that rolls off a heap that is too steep, and how much higher one may lie than what
+ * is beside it, in cubes. */
+const ROLLS = { up: 30, steep: 2.4 } as const;
+/** How fast one that got into a heap comes up out of it again. */
+const LIFTS = 220;
+/** What glows in the middle of what is brought home, for each side. */
+const LIGHTS = [M.blue, M.orange] as const;
 /** The squares in which it is known how many lie about: for those who look for a good many. */
 export const LOT = 64;
 
@@ -99,9 +113,9 @@ export class Scrap {
   /** What it is like up there where they fly, and how much more slowly all of it falls. */
   private readonly air: Air;
   private readonly slow: number;
-  /** How many are in each of the domes. */
-  readonly held: number[];
-  /** How many there are. */
+  /** What has been brought home into each of the domes. */
+  readonly planets: readonly Planet[];
+  /** How many there are, but for those. */
   n = 0;
 
   constructor(
@@ -117,7 +131,7 @@ export class Scrap {
     this.tall = new Uint8Array(this.wide * this.deep);
     this.lotsWide = Math.ceil((x1 - x0) / LOT);
     this.lots = new Uint16Array(this.lotsWide * Math.ceil((y1 - y0) / LOT));
-    this.held = arena.homes.map(() => 0);
+    this.planets = arena.homes.map((h, k) => new Planet(game, h, k, LIGHTS[k]!));
     this.clear();
   }
 
@@ -128,7 +142,7 @@ export class Scrap {
     this.top.fill(-1);
     this.tall.fill(0);
     this.lots.fill(0);
-    this.held.fill(0);
+    for (const p of this.planets) p.clear();
   }
 
   // ---- where they come from
@@ -293,7 +307,7 @@ export class Scrap {
   private oldest(): number {
     for (let k = 0; k < 60; k++) {
       const i = Math.floor(this.game.roll() * MOST);
-      if (this.is[i] !== Is.Lying || this.home[i]! >= 0) continue;
+      if (this.is[i] !== Is.Lying) continue;
       this.lift(i);
       this.gone(i);
       return this.spare.pop()!;
@@ -303,7 +317,6 @@ export class Scrap {
 
   private gone(i: number): void {
     this.is[i] = Is.Gone;
-    if (this.home[i]! >= 0) this.held[this.home[i]!]!--;
     const at = this.awake.indexOf(i);
     if (at >= 0) this.awake.splice(at, 1);
     this.spare.push(i);
@@ -322,8 +335,6 @@ export class Scrap {
       if (far < sq(was === k ? r : r - EDGE)) now = k;
     }
     if (now === was) return;
-    if (was >= 0) this.held[was]!--;
-    if (now >= 0) this.held[now]!++;
     this.home[i] = now;
     this.game.bout?.crossed(Math.max(was, now), this.x[i]!, this.y[i]!, this.z[i]!);
   }
@@ -373,7 +384,7 @@ export class Scrap {
     this.top[c] = i;
     this.tall[c]!++;
     this.dwells(i);
-    if (this.home[i]! < 0) this.lots[this.lot(this.x[i]!, this.y[i]!)]!++;
+    this.lots[this.lot(this.x[i]!, this.y[i]!)]!++;
   }
 
   /** One that lay is loose again, and all that lay on it. */
@@ -383,7 +394,7 @@ export class Scrap {
       const k = this.top[c]!;
       this.top[c] = this.under[k]!;
       this.tall[c]!--;
-      if (this.home[k]! < 0) this.lots[this.lot(this.x[k]!, this.y[k]!)]!--;
+      this.lots[this.lot(this.x[k]!, this.y[k]!)]!--;
       this.is[k] = Is.Flying;
       this.vx[k] = this.vy[k] = this.vz[k] = 0;
       this.awake.push(k);
@@ -398,12 +409,22 @@ export class Scrap {
     for (const [dx, dy] of BESIDE) {
       const n = c + dy * this.wide + dx;
       const i = this.top[n] ?? -1;
-      if (i < 0 || this.z[i]! + EDGE / 2 < roof + EDGE * 2.4) continue;
+      if (i < 0 || this.z[i]! + EDGE / 2 < roof + EDGE * ROLLS.steep) continue;
       this.lift(i);
-      this.vx[i] = -dx * ROLLS.on;
-      this.vy[i] = -dy * ROLLS.on;
-      this.vz[i] = ROLLS.up * 0.5 * this.slow;
+      this.hops(i, c);
     }
+  }
+
+  /** One hops down into a cell beside the one it is on, and not over it. */
+  private hops(i: number, c: number): void {
+    const { x0, y0 } = this.arena.whole;
+    const { fall } = this.air;
+    const up = ROLLS.up * this.slow;
+    const down = Math.max(0, this.z[i]! - EDGE / 2 - this.roof(c));
+    const t = (up + Math.sqrt(up * up + 2 * fall * down)) / fall;
+    this.vx[i] = (x0 + ((c % this.wide) + 0.5) * EDGE - this.x[i]!) / t;
+    this.vy[i] = (y0 + (Math.floor(c / this.wide) + 0.5) * EDGE - this.y[i]!) / t;
+    this.vz[i] = up;
   }
 
   // ---- so many seconds on
@@ -411,6 +432,7 @@ export class Scrap {
   step(dt: number): void {
     const { awake } = this;
     this.fades();
+    for (const p of this.planets) p.step();
     // some come to lie and leave the list, some that they set rolling join it
     for (let k = awake.length - 1; k >= 0; k--) {
       const i = awake[k]!;
@@ -426,7 +448,7 @@ export class Scrap {
     const old = this.game.time - STAYS.for;
     for (let k = 0; k < STAYS.looks; k++) {
       const i = (this.look = (this.look + 1) % MOST);
-      if (this.is[i] !== Is.Lying || this.home[i]! >= 0 || this.since[i]! > old) continue;
+      if (this.is[i] !== Is.Lying || this.since[i]! > old) continue;
       this.lift(i);
       this.gone(i);
     }
@@ -459,19 +481,26 @@ export class Scrap {
     this.x[i] = x;
     this.y[i] = y;
     this.dwells(i);
+    if (this.rises(i)) return false;
     const c = this.at(x, y);
     if (c < 0) return true;
     const roof = this.roof(c);
     if (z - EDGE / 2 > roof) return true;
     if (this.vz[i]! > 0 && roof - z < EDGE) return true;
-    // up against the side of a heap: it stays before it, or goes over it where that is low
-    if (roof - z > EDGE * 1.6) {
-      this.x[i] = x - this.vx[i]! * dt;
-      this.y[i] = y - this.vy[i]! * dt;
-      this.vx[i]! *= -0.3;
-      this.vy[i]! *= -0.3;
-      // it was born in there: up it goes
-      if (roof - z > EDGE * 3) this.z[i]! += 60 * dt;
+    // up against the side of a heap, not down on it: it stays before it, or goes over it where that
+    // is low
+    if (roof - z > EDGE * 1.6 && roof - z + this.vz[i]! * dt > EDGE * 1.6) {
+      const [px, py] = [x - this.vx[i]! * dt, y - this.vy[i]! * dt];
+      const b = this.at(px, py);
+      if (b !== c && b >= 0 && this.roof(b) - z < EDGE * 1.6) {
+        [this.x[i], this.y[i]] = [px, py];
+        this.vx[i]! *= -0.3;
+        this.vy[i]! *= -0.3;
+        return true;
+      }
+      // it is in there: it comes up
+      this.z[i] = z + (LIFTS - this.vz[i]!) * dt;
+      this.vz[i] = 0;
       return true;
     }
     this.z[i] = roof + EDGE / 2;
@@ -483,25 +512,43 @@ export class Scrap {
       return true;
     }
     const way = this.lower(c, roof, this.own[i]!);
-    if (way) {
-      this.vx[i] = way[0] * ROLLS.on;
-      this.vy[i] = way[1] * ROLLS.on;
-      this.vz[i] = ROLLS.up * this.slow;
+    if (way >= 0) {
+      this.hops(i, way);
       return true;
     }
     this.lies(i, c, roof);
     return false;
   }
 
-  /** The way down off a cell, if one beside it is that much lower. */
-  private lower(c: number, roof: number, own: number): readonly [number, number] | null {
-    if (!this.tall[c]) return null;
+  /** What is in a dome flies up to what is there already, but for what somebody who is not of that side
+   * has just knocked off it, and has a moment to get it out. */
+  private rises(i: number): boolean {
+    const { time } = this.game;
+    const k = this.home[i]!;
+    if (k < 0 || this.shy[i]! > time) return false;
+    const by = this.owed[i]!;
+    if (by >= 0 && this.due[i]! > time && this.game.vehicles[by]!.team !== k) return false;
+    this.planets[k]!.takes(this.x[i]!, this.y[i]!, this.z[i]!, this.m[i]!, this.own[i]!);
+    this.leaves(i);
+    return true;
+  }
+
+  /** One is somewhere else now, and no longer on the list of those that fly. */
+  private leaves(i: number): void {
+    this.is[i] = Is.Gone;
+    this.spare.push(i);
+    this.n--;
+  }
+
+  /** The cell beside one that is that much lower, or -1. */
+  private lower(c: number, roof: number, own: number): number {
+    if (!this.tall[c]) return -1;
     for (let k = 0; k < 4; k++) {
-      const way = BESIDE[(k + own) & 3]!;
-      const n = c + way[1] * this.wide + way[0];
-      if (n >= 0 && n < this.tall.length && this.roof(n) < roof - EDGE * 1.5) return way;
+      const [dx, dy] = BESIDE[(k + own) & 3]!;
+      const n = c + dy * this.wide + dx;
+      if (n >= 0 && n < this.tall.length && this.roof(n) < roof - EDGE * 1.5) return n;
     }
-    return null;
+    return -1;
   }
 
   /** To whoever pulls it. Gives back whether it is still on its way. */
@@ -519,16 +566,17 @@ export class Scrap {
     const mine = this.owed[i] === this.by[i];
     if (far > (mine ? OWED.reach * 1.3 : (great ? GREAT : MAGNET).lets) + v.load!.reach)
       return lets();
-    if (far < COMES.there + v.load!.reach * 0.7) {
+    // out of the others' dome it has to get first: until then it flies along behind
+    const out = this.home[i]! < 0;
+    if (!out && this.due[i]! < game.time) return lets();
+    if (out && far < COMES.there + v.load!.reach * 0.7) {
       v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!);
       game.bout?.got(v, this.by[i]!, this.whose[i]!);
-      this.is[i] = Is.Gone;
-      if (this.home[i]! >= 0) this.held[this.home[i]!]!--;
-      this.spare.push(i);
-      this.n--;
+      this.leaves(i);
       return false;
     }
-    const fast = (COMES.by + Math.min(COMES.most, far * COMES.more)) * (great ? GREAT.hurries : 1);
+    const pulls = (COMES.by + Math.min(COMES.most, far * COMES.more)) * (great ? GREAT.hurries : 1);
+    const fast = out ? pulls : (far - COMES.trails) * COMES.more * 2;
     const k = Math.min(1, dt * COMES.turns);
     this.vx[i]! += (v.vx + (dx / far) * fast - this.vx[i]!) * k;
     this.vy[i]! += (v.vy + (dy / far) * fast - this.vy[i]!) * k;
@@ -554,12 +602,11 @@ export class Scrap {
     const { time } = this.game;
     const great = pullsHard(v);
     const r = great ? GREAT.reach : MAGNET.reach + load.reach * MAGNET.grows;
-    let rips: number = great ? GREAT.rips : 0;
     let { room } = load;
     const mine = (i: number): boolean => this.owed[i] === who && this.due[i]! > time;
     const take = (i: number): boolean => {
       const home = this.home[i]!;
-      if (home >= 0 && (home === v.team || rips-- <= 0)) return false;
+      if (home >= 0 && (home === v.team || !mine(i))) return false;
       if (this.shy[i]! > time || (this.whose[i] === who && this.until[i]! > time)) return false;
       if (this.owed[i]! >= 0 && this.due[i]! > time && !mine(i)) return false;
       if (this.is[i] === Is.Lying) this.lift(i);
@@ -581,11 +628,46 @@ export class Scrap {
       // all of a heap that lies there, from the top down
       while (room > 0 && this.top[c]! >= 0 && take(this.top[c]!));
     });
+    if (!great) return;
+    for (const p of this.planets)
+      if (p.k !== v.team && Math.hypot(p.x - v.x, p.y - v.y) < GREAT.reach)
+        p.peels(v.x, v.y, v.z, GREAT.rips, (at, m, own) => this.torn(at, [0, 0, 60], m, own, who));
+  }
+
+  /** One comes off what others have brought home: it is whoever's that did that, once it is outside. */
+  private torn(at: Vec3, v: Vec3, m: number, own: number, who: number): void {
+    this.throws(at, v, m, own, this.shies(), undefined, who);
+  }
+
+  /** A vehicle goes into what is not its own side's, or close under it: pieces of that fly on ahead,
+   * and after it. Gives back how many cubes that were. */
+  raids(v: Vehicle, who: number): number {
+    const { game } = this;
+    let n = 0;
+    if (v.speed < RAIDS.least) return 0;
+    for (const p of this.planets) {
+      if (p.k === v.team || !p.n) continue;
+      const top = v.z + Math.max(v.spec.hull.high, v.load?.box[3] ?? 0) + RAIDS.over;
+      const z = Math.max(v.z, Math.min(top, p.high));
+      const [dx, dy, dz] = [v.x - p.x, v.y - p.y, z - p.high];
+      const far = Math.hypot(dx, dy, dz) || 1;
+      if (far > p.r + RAIDS.near) continue;
+      // not deeper than to its skin from below, wherever it goes in from in the air
+      const k = Math.min(1, p.r / far);
+      const r = RAIDS.r * Math.min(1, v.speed / RAIDS.fast);
+      n += p.bite(p.x + dx * k, p.y + dy * k, p.high + dz * k, r, RAIDS.most, (at, m, own) => {
+        const on = 0.7 + game.roll() * 0.6;
+        const wild = (): number => (game.roll() - 0.5) * 160;
+        const up = 40 + game.roll() * 140;
+        this.torn(at, [v.vx * on + wild(), v.vy * on + wild(), up], m, own, who);
+      });
+    }
+    return n;
   }
 
   /** A whirlwind has got hold of all about a place: round it goes and up, and out at the top. Nobody's
    * magnet has any of it as long as it does. */
-  whirl(x: number, y: number, r: number, high: number, dt: number): void {
+  whirl(x: number, y: number, r: number, high: number, dt: number, by: Vehicle): void {
     const { game } = this;
     const k = Math.min(1, dt * 7);
     for (const i of this.awake) {
@@ -617,6 +699,11 @@ export class Scrap {
         this.lift(this.top[c]!);
       }
     });
+    for (const p of this.planets)
+      if (p.k !== by.team && Math.hypot(p.x - x, p.y - y) < p.r + r)
+        p.peels(x, y, high * 0.6, WHIRLS, (at, m, own) =>
+          this.torn(at, [0, 0, 80], m, own, game.who(by)),
+        );
   }
 
   /** Every cell within `r` of a place in which something lies. */
@@ -634,7 +721,7 @@ export class Scrap {
       }
   }
 
-  /** A blast sends all that lies near it flying, but nobody blows up a heap of their own. */
+  /** A blast sends all that lies near it flying, but nobody blows up what is their own side's. */
   blast(x: number, y: number, z: number, r: number, by: Vehicle | null): void {
     const { game } = this;
     const reach = r * 2.1;
@@ -651,20 +738,33 @@ export class Scrap {
       this.shy[i] = Math.max(this.shy[i]!, game.time + SHY);
     };
     const safe = (i: number): boolean => this.home[i]! >= 0 && by?.team === this.home[i];
-    for (const i of this.awake)
-      if (sq(this.x[i]! - x) + sq(this.y[i]! - y) + sq(this.z[i]! - z) < reach * reach && !safe(i))
-        throws(i);
+    const near = (i: number): number =>
+      sq(this.x[i]! - x) + sq(this.y[i]! - y) + sq(this.z[i]! - z);
+    for (const i of this.awake) if (near(i) < reach * reach && !safe(i)) throws(i);
     this.each(x, y, reach, (c) => {
       // from the top down, as far as the blast gets
       while (this.top[c]! >= 0) {
         const i = this.top[c]!;
-        if (safe(i)) return;
-        const near = sq(this.x[i]! - x) + sq(this.y[i]! - y) + sq(this.z[i]! - z);
-        if (near > reach * reach && this.z[i]! < z) return;
+        if (near(i) > reach * reach && this.z[i]! < z) return;
         this.lift(i);
-        if (near < reach * reach) throws(i);
+        if (near(i) < reach * reach) throws(i);
       }
     });
+    for (const p of this.planets) {
+      if (p.k === by?.team) continue;
+      p.bite(x, y, z, r * BLASTS.r, BLASTS.most, (at, m, own) => {
+        const [dx, dy, dz] = [at[0] - p.x, at[1] - p.y, at[2] - p.high];
+        const far = Math.hypot(dx, dy, dz) || 1;
+        const v = 300 + game.roll() * 380;
+        this.torn(
+          at,
+          [(dx / far) * v, (dy / far) * v, (dz / far) * v * 0.5 + 90],
+          m,
+          own,
+          game.who(by),
+        );
+      });
+    }
   }
 
   /** What a vehicle drives into and has no use for flies off before it. Gives back how many. */
@@ -679,20 +779,16 @@ export class Scrap {
       const on = dx * c + dy * s;
       const side = dy * c - dx * s;
       if (Math.abs(on) > long + 2 || Math.abs(side) > wide + 2) return;
-      const own = v.team >= 0 && this.home[first] === v.team;
       while (this.top[k]! >= 0) {
         const i = this.top[k]!;
         if (this.z[i]! < v.z - 1) return;
         const over = this.z[i]! > v.z + high + EDGE;
         this.lift(i);
         n++;
-        // through their own they only wade: it hops, and falls back
-        const hard = own ? 0.12 : 0.55 + game.roll() * 0.55;
-        const out = own ? 0.1 : 0.5;
-        this.vx[i] = v.vx * hard - s * side * out * 5 + (game.roll() - 0.5) * 40;
-        this.vy[i] = v.vy * hard + c * side * out * 5 + (game.roll() - 0.5) * 40;
-        const up = (own ? 60 : 80) + game.roll() * (over ? 30 : 40 + v.speed * 0.45);
-        this.vz[i] = up * this.air.tall;
+        const hard = 0.55 + game.roll() * 0.55;
+        this.vx[i] = v.vx * hard - s * side * 2.5 + (game.roll() - 0.5) * 40;
+        this.vy[i] = v.vy * hard + c * side * 2.5 + (game.roll() - 0.5) * 40;
+        this.vz[i] = (80 + game.roll() * (over ? 30 : 40 + v.speed * 0.45)) * this.air.tall;
       }
     });
     return n;
@@ -727,7 +823,7 @@ export class Scrap {
   *print(): Generator<number> {
     yield this.n;
     yield this.awake.length;
-    for (const n of this.held) yield n;
+    for (const p of this.planets) yield* p.print();
     for (const i of this.awake) yield this.x[i]! + this.z[i]!;
   }
 
@@ -747,7 +843,7 @@ export class Scrap {
       const lies = is === Is.Lying;
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
-      const stays = lies && this.home[i]! < 0 ? this.since[i]! + STAYS.for - time : STAYS.fades;
+      const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
       const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
       r.cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
     }

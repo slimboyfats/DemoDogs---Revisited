@@ -87,7 +87,7 @@ export class Twisters {
       }
       this.wanders(t, dt);
       const k = grown(age);
-      game.bout?.scrap.whirl(t.x, t.y, WHIRL.r * k, WHIRL.high * k, dt);
+      game.bout?.scrap.whirl(t.x, t.y, WHIRL.r * k, WHIRL.high * k, dt, t.by);
       for (const v of game.vehicles) this.takes(t, v, k, dt);
       for (const p of game.pieces.all) {
         const [dx, dy] = [p.px - t.x, p.py - t.y];

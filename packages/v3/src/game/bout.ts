@@ -3,14 +3,17 @@ import { RINGS } from '../engine/domes';
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
+import { bang } from '../fx/arena';
 import { around, type Arena, type Home, type Rules } from '../world/pitch';
 import { turn, type Stand } from '../world/course';
+import { eyeOf } from './chase';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
 import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
 import { Pads } from './pads';
+import type { Planet } from './planet';
 import { EDGE, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Rocket } from './rocket';
@@ -45,9 +48,11 @@ const HEAVY = 0.72;
 const PLOUGHS = 0.0032;
 /** So many seconds after the last harm that was done to a vehicle it is whole again, by itself. */
 const MENDS = 3.5;
-/** How many cubes a second leave a vehicle in its own dome, and what part of all it has; how long
- * each flies, and how far beside the middle of the heap it comes down. */
-const UNLOADS = { rate: 260, part: 0.9, takes: 0.5, by: 430, wide: 26 } as const;
+/** How many cubes a second leave a vehicle in its own dome, and what part of all it has. */
+const UNLOADS = { rate: 260, part: 0.9 } as const;
+/** Seconds between two bites one has out of what the others have brought home, and what part of its
+ * speed one keeps at the least. */
+const RAIDS = { every: 0.09, keeps: 0.82 } as const;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
  * goes, in its own size. */
 const LOSES = { blast: 0.42, least: 20, reach: 3.4 } as const;
@@ -84,38 +89,6 @@ export const RIM =
  * have; and how near that is. */
 const RIPS = { rate: 90, part: 0.5, reach: 340 } as const;
 
-/** What lies in a dome, as those see it who would rather have it themselves. */
-export class Heap implements Prey {
-  readonly vx = 0;
-  readonly vy = 0;
-  readonly z = 0;
-
-  constructor(
-    private readonly bout: Bout,
-    readonly k: number,
-  ) {}
-
-  private get home(): Home {
-    return this.bout.arena.homes[this.k]!;
-  }
-
-  get x(): number {
-    return this.home.x;
-  }
-
-  get y(): number {
-    return this.home.y;
-  }
-
-  get spec(): Prey['spec'] {
-    return { mid: Math.max(6, this.bout.scrap.heap(this.x, this.y) * 0.5) };
-  }
-
-  get alive(): boolean {
-    return this.bout.scrap.held[this.k]! > 30;
-  }
-}
-
 /**
  * A round in an arena: everything that blows up goes to cubes, every vehicle is a magnet for them,
  * and whoever has the most of them when the time is up has won.
@@ -127,7 +100,6 @@ export class Bout {
   over = false;
   /** What each side had when the time was up: whatever flies about after that changes nothing. */
   private had: readonly number[] | null = null;
-  readonly heaps: readonly Heap[];
   /** How much harm was done to each when something last was, and when that was. */
   private readonly sores = new WeakMap<Vehicle, { much: number; at: number }>();
   /** How many each has brought home; and how many it got in all, and how many of those were on
@@ -148,8 +120,10 @@ export class Bout {
   private readonly below: Below;
   /** The rocket that stands in the middle, where there is one. */
   readonly rocket: Rocket | null;
-  /** Until when each is left alone after a ram. */
+  /** Until when each is left alone after a ram; and from when on each has another bite out of what the
+   * others have brought home. */
   private readonly spared = new WeakMap<Vehicle, number>();
+  private readonly raided: number[] = [];
   /** Where something went through each of the domes and when, and when each last got something: to be
    * looked at. */
   private readonly knocks: { x: number; y: number; z: number; at: number }[][];
@@ -173,7 +147,6 @@ export class Bout {
     this.rocket = Rocket.in(game, this);
     this.below = new Below(game.r, game, this);
     this.left = LASTS[rules];
-    this.heaps = arena.homes.map((_, k) => new Heap(this, k));
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals] = [0, 1, 2].map(() =>
@@ -183,6 +156,11 @@ export class Bout {
 
   get teams(): boolean {
     return this.rules === 'teams';
+  }
+
+  /** What each side has brought home. */
+  get planets(): readonly Planet[] {
+    return this.scrap.planets;
   }
 
   // ---- who is there
@@ -295,7 +273,7 @@ export class Bout {
   /** What a side has: what lies in its dome, or is on that vehicle; or had when it was over. */
   score(team: number): number {
     if (this.had) return this.had[team]!;
-    return this.teams ? this.scrap.held[team]! : (this.game.vehicles[team]?.load?.n ?? 0);
+    return this.teams ? this.planets[team]!.n : (this.game.vehicles[team]?.load?.n ?? 0);
   }
 
   /** What one of them has done for that: what they brought home, or have on. */
@@ -376,6 +354,7 @@ export class Bout {
         const n = scrap.plough(v);
         if (n) this.wades(v, n);
         this.unloads(v, i, dt * 2);
+        this.raids(v, i);
       }
     }
     if (game.waiting || !game.race.running) return;
@@ -503,8 +482,7 @@ export class Bout {
 
   /** Through a heap: it takes some speed. */
   private wades(v: Vehicle, n: number): void {
-    const own = this.housed(v, v.x, v.y, 0);
-    const keep = Math.max(0.6, 1 - (n * PLOUGHS * (own ? 0.3 : 1)) / v.spec.mass);
+    const keep = Math.max(0.6, 1 - (n * PLOUGHS) / v.spec.mass);
     v.vx *= keep;
     v.vy *= keep;
     this.game.noise('stick', v.x, v.y, 0.6);
@@ -522,23 +500,18 @@ export class Bout {
     }
   }
 
-  /** At home all that is on it flies on to the heap. */
+  /** At home all that is on it flies up to what is there already. */
   private unloads(v: Vehicle, who: number, dt: number): void {
     const { load } = v;
-    const { game, scrap } = this;
-    if (!load || !this.housed(v, v.x, v.y)) return;
-    if (!load.n) return;
-    const h = this.home(v)!;
+    const { game } = this;
+    if (!load?.n || !this.housed(v, v.x, v.y)) return;
+    const planet = this.planets[v.team]!;
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
     for (let k = 0; k < n; k++) {
       const at = load.place(v, load.n - 1);
       const { m, own } = load.loses(load.n - 1);
-      const a = game.roll() * Math.PI * 2;
-      const far = Math.sqrt(game.roll()) * UNLOADS.wide;
-      const to = [h.x + Math.cos(a) * far, h.y + Math.sin(a) * far] as const;
-      const t = UNLOADS.takes + Math.hypot(to[0] - at[0], to[1] - at[1]) / UNLOADS.by;
-      scrap.sent(at, [...to, scrap.heap(h.x, h.y) + EDGE], t, m, own);
+      planet.takes(...at, m, own);
     }
     this.flared[v.team] = game.time;
     this.brings[who]! += n;
@@ -546,6 +519,24 @@ export class Bout {
     this.brought += n;
     this.quiet = 0.5;
     game.noise('stack', v.x, v.y, 0.5);
+  }
+
+  /** One goes for what the others have brought home: it costs some speed, and is felt. */
+  private raids(v: Vehicle, who: number): void {
+    const { game } = this;
+    if (!this.teams || game.time < (this.raided[who] ?? 0)) return;
+    const n = this.scrap.raids(v, who);
+    if (!n) return;
+    this.raided[who] = game.time + RAIDS.every;
+    const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
+    v.vx *= keep;
+    v.vy *= keep;
+    const { x, y, z } = v;
+    game.noise('crash', x, y, Math.min(1, 0.4 + n / 200));
+    game.noise('spill', x, y, Math.min(0.8, n / 200));
+    game.fx.jolt(x, y, Math.min(7, 1 + n * 0.04));
+    if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 34, 0.8);
+    if (v === game.me) game.felt = 1;
   }
 
   // ---- what is done to those who carry
@@ -681,7 +672,7 @@ export class Bout {
       if (score < least) [best, least] = [o, score];
     };
     for (const o of this.game.vehicles) if (this.foes(v, o) && o.alive && o.safe <= 0) weigh(o, 0);
-    if (this.teams) for (const h of this.heaps) if (h.k !== v.team && h.alive) weigh(h, 0.15);
+    for (const p of this.planets) if (p.k !== v.team && p.alive) weigh(p, 0.15);
     return best;
   }
 
@@ -725,7 +716,7 @@ export class Bout {
     return from < till ? from : Infinity;
   }
 
-  /** The same for a heap that is not one's own side's. */
+  /** The same for what others have brought home, and for a heap that lies there. */
   piled(
     by: Vehicle,
     ax: number,
@@ -735,6 +726,9 @@ export class Bout {
     y: number,
     bz: number,
   ): number {
+    let least = Infinity;
+    for (const p of this.planets)
+      if (p.k !== by.team) least = Math.min(least, p.meets(ax, ay, az, bx, y, bz));
     const { scrap } = this;
     const long = Math.hypot(bx - ax, y - ay, bz - az);
     const n = Math.max(1, Math.ceil(long / EDGE));
@@ -744,9 +738,9 @@ export class Bout {
       if (pz > 90 || this.housed(by, px, py, -8)) continue;
       const top = scrap.heap(px, py);
       // a single one that lies there stops nothing
-      if (top > pz && top > EDGE * 2) return t;
+      if (top > pz && top > EDGE * 2) return Math.min(least, t);
     }
-    return Infinity;
+    return least;
   }
 
   // ---- the picture
@@ -771,9 +765,10 @@ export class Bout {
     const { game } = this;
     const { time } = game;
     const me = game.shown();
-    const { at, away, tilt, heading = 0 } = cam;
-    const back = away * Math.cos(tilt);
-    const eye = { x: at[0] - Math.sin(heading) * back, y: at[1] - Math.cos(heading) * back };
+    const from = eyeOf(cam);
+    const eye = { x: from[0], y: from[1] };
+    const up = me.spec.hull.high * 0.6 + (me.load?.box[3] ?? 0) * 0.3;
+    for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
     for (const [k, h] of this.arena.homes.entries()) {
       const near = Math.min(...[me, eye].map((p) => Math.hypot(p.x - h.x, p.y - h.y))) - h.r;
       const thin = Math.max(0, Math.min(1, near / THIN.by));

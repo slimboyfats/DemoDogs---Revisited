@@ -43,6 +43,8 @@ interface Loot {
 export class Thieves {
   /** By the thief's place in the list. */
   private readonly grips: (Grip | null)[] = [];
+  /** Whom each of those that nobody drives is after. */
+  private readonly prey: (Vehicle | null)[] = [];
   private loots: Loot[] = [];
 
   constructor(
@@ -62,6 +64,16 @@ export class Thieves {
     return this.game.vehicles[i] ?? null;
   }
 
+  /** One of those that nobody drives makes up its mind to go for somebody, or for nobody. */
+  goes(who: number, on: Vehicle | null): void {
+    this.prey[who] = on;
+  }
+
+  /** How many others are after one already. */
+  after(who: number, on: Vehicle): number {
+    return this.prey.reduce((n, v, k) => n + Number(v === on && k !== who), 0);
+  }
+
   /** How much faster one goes for it. */
   pace(who: number): number {
     return this.robs(who) ? HANGS : 1;
@@ -71,7 +83,7 @@ export class Thieves {
   step(v: Vehicle, who: number, dt: number): void {
     const { game, bout, grips } = this;
     const was = grips[who];
-    const on = v.load!.full ? null : this.before(v, was?.on);
+    const on = v.load!.full ? null : this.before(v, who, was?.on);
     if (!on) {
       grips[who] = null;
       return;
@@ -94,9 +106,10 @@ export class Thieves {
     return v.driven ? HOLD.driver : HOLD.other;
   }
 
-  /** Whom one has before its nose, near enough, with something on them. */
-  private before(v: Vehicle, was?: Vehicle): Vehicle | null {
-    const { game, bout } = this;
+  /** Whom one has before its nose, near enough, with something on them. Of those that nobody drives
+   * no more than one at a time has hold of somebody who does. */
+  private before(v: Vehicle, who: number, was?: Vehicle): Vehicle | null {
+    const { game, bout, grips } = this;
     const reach = this.reach(v);
     if (v.safe > 0) return null;
     let best: Vehicle | null = null;
@@ -107,6 +120,7 @@ export class Thieves {
       if (sq(dx) + sq(dy) > sq(reach) || Math.abs(o.z - v.z) > HOLD.high) continue;
       const off = Math.abs(turn(v.a, Math.atan2(dy, dx)));
       if (off > HOLD.side || bout.housed(o, o.x, o.y)) continue;
+      if (o.driven && !v.driven && grips.some((g, k) => g?.on === o && k !== who)) continue;
       // it stays with the one it has
       const much = Math.hypot(dx, dy) * (1 + off) * (o === was ? 0.7 : 1);
       if (much < least) [best, least] = [o, much];
