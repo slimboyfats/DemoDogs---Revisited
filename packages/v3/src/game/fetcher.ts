@@ -4,7 +4,6 @@ import { turn } from '../world/course';
 import { RIM, type Bout } from './bout';
 import type { Game } from './game';
 import { Leaps, type Aim } from './leaps';
-import { FULL } from './load';
 import type { Mind } from './minds';
 import { Planet } from './planet';
 import type { Sight } from './rival';
@@ -51,6 +50,8 @@ const FLAT = { tank: 0.42, load: 420, from: 760 } as const;
  * off than `from` as fast as it can. How much less one goes for somebody for each of the others that
  * is after them already. */
 const TAILS = { least: 40, back: 74, from: 240, share: 0.4 } as const;
+/** Where everyone is against everyone one goes for others that much less: there are so many of them. */
+const ALONE = 0.45;
 /** And one that is robbed itself, of as many, has had enough after some time: it shoots off with what
  * is in the tank, and hops about so many times a second. */
 const FLEES = { least: 40, minds: 0.7, more: 1.1, hops: 0.8 } as const;
@@ -63,7 +64,7 @@ const HOME = { fast: 330, from: 420 } as const;
 const JUMPS = { from: 190, to: 330 } as const;
 /** How much one dares go there, with something out of a crate and without; and what is left of that
  * for each of its side that is on its way there already. */
-const RAIDS = { armed: 1, bare: 0.65, share: 0.25 } as const;
+const RAIDS = { armed: 1.1, bare: 0.9, share: 0.25 } as const;
 
 /** Whatever stands there gives way to whoever comes fast enough: that is hardly in the way. */
 const bars = ({ model }: Solid, v: Vehicle): number =>
@@ -200,7 +201,7 @@ export class Fetcher implements Mind {
       if (much > most) [best, most] = [goal, much];
     };
     const far = (x: number, y: number): number => Math.hypot(x - v.x, y - v.y);
-    const room = FULL - n;
+    const room = v.load?.room ?? 0;
 
     const home = bout.home(v);
     if (home && n > 6) {
@@ -219,7 +220,8 @@ export class Fetcher implements Mind {
       const by = flat || v.special ? 1 : has < TAILS.least ? 0.3 : 0.8;
       const alone = pow(TAILS.share, bout.thieves.after(this.own, o));
       const much = Math.min(room, has) + WORTH.foe;
-      weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * bout.evens.hunts(o));
+      const wants = bout.evens.hunts(o) * (bout.teams ? 1 : ALONE);
+      weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants);
     }
     if (!v.special)
       for (const c of game.crates.all)

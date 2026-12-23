@@ -8,6 +8,8 @@ import type { Game } from './game';
 import { EDGE, sizeOf } from './scrap';
 import type { Prey } from './vehicle';
 
+/** The colour of each side's light: in the middle of its planet, about it, and of its thieves. */
+export const LIGHTS = [M.blue, M.orange] as const;
 /** For so many cubes there is a place on it: whatever comes after that counts, and is not seen. */
 const ROOM = 12000;
 /** How far over the ground it hangs, how fast it turns, and how far and how fast it goes up and down

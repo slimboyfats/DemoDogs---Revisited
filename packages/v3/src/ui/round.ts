@@ -3,12 +3,13 @@ import { GARAGE } from '../game/garage';
 import type { Game } from '../game/game';
 import { FULL } from '../game/load';
 import { $, cube, el, shows } from './dom';
+import { Counts } from './sums';
 
 /** From how many cubes on they are worth a trip home, and it says so. */
-const PLENTY = 220;
+const PLENTY = 400;
 /** How far off one still sees whose side somebody is on, and from how many cubes on that is seen from
  * anywhere; fewer than `least` are not told. */
-const SEES = { far: 1300, rich: 260, least: 25 } as const;
+const SEES = { far: 1300, rich: 400, least: 25 } as const;
 /** How big what stands over somebody is, near by and far off, and how far off that is; and how far
  * from the top of the page it stays. */
 const SIZES = { near: 1, far: 0.72, by: 1300, top: 46 } as const;
@@ -103,6 +104,7 @@ export class Round {
   private readonly words = [$('#tip'), $('#tells')] as const;
   private readonly sides = [new Side(), new Side()] as const;
   private readonly clock = el('span');
+  private readonly counts: Counts;
   /** One for each of them, by its place in the list; none for the one here. */
   private tags: (Tag | null)[] = [];
   private aims = false;
@@ -115,6 +117,7 @@ export class Round {
     const [ours, theirs] = this.sides;
     this.score.append(ours.box, this.clock, theirs.box);
     this.haul.querySelector('.count')!.prepend(cube());
+    this.counts = new Counts(game, $('#sums'));
   }
 
   private readonly time = shows<string>((now) => {
@@ -126,14 +129,14 @@ export class Round {
   private readonly own = shows<number>((now, before = 0) => {
     const box = this.haul.querySelector<HTMLElement>('.count')!;
     box.querySelector('b')!.textContent = String(now);
-    this.haul.style.setProperty('--load', `${((now / FULL) * 100).toFixed(1)}%`);
+    this.haul.style.setProperty('--load', `${(Math.min(1, now / FULL) * 100).toFixed(1)}%`);
     if (now > before + 5) again(box, 'up');
   });
   private readonly says = shows<string>((now) => {
     const chip = this.haul.querySelector<HTMLElement>('.chip')!;
     chip.textContent = now;
     chip.hidden = !now;
-    this.haul.classList.toggle('full', now.startsWith('FULL'));
+    this.haul.classList.toggle('full', now.startsWith('HUGE'));
   });
   private readonly told = shows<string>(() => {
     this.low = Math.max(
@@ -196,13 +199,14 @@ export class Round {
     this.says(this.advice(bout, n));
     this.names(w, h);
     this.locks(w, h);
+    this.counts.draw(w, h);
   }
 
   private advice(bout: Bout, n: number): string {
     if (bout.over || !this.game.me.alive) return '';
-    if (!bout.teams) return n >= FULL ? 'FULL' : '';
+    if (!bout.teams) return '';
     if (bout.housed(this.game.me, this.game.me.x, this.game.me.y)) return '';
-    return n >= FULL ? 'FULL! TAKE IT HOME' : n >= PLENTY ? 'TAKE IT HOME' : '';
+    return n >= FULL ? 'HUGE! TAKE IT HOME' : n >= PLENTY ? 'TAKE IT HOME' : '';
   }
 
   /** The first few, and whoever is here. */

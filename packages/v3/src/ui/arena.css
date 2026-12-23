@@ -329,6 +329,70 @@
   background: var(--c);
   outline: 2px solid var(--yellow);
 }
+/* ---- what comes to one's own vehicle and what goes from it, counted right beside it */
+#sums {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 var(--navy);
+}
+#sums b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  color: var(--yellow);
+  font-size: 30px;
+  line-height: 1;
+  white-space: nowrap;
+}
+#sums b.on {
+  opacity: 1;
+}
+/* what is done with goes up, and is gone */
+#sums b:not(.on) {
+  translate: 0 -34px;
+  transition:
+    translate 0.4s ease-out,
+    opacity 0.4s;
+}
+#sums span {
+  display: grid;
+  justify-items: center;
+  translate: -50% -50%;
+  -webkit-text-stroke: 6px var(--navy);
+  paint-order: stroke fill;
+}
+#sums i {
+  font-style: inherit;
+}
+#sums small {
+  font-size: 13px;
+  -webkit-text-stroke-width: 4px;
+}
+#sums small:empty {
+  display: none;
+}
+#sums .stole {
+  color: #ff9dd0;
+}
+#sums .lost {
+  color: #ff5a4a;
+}
+#sums .home {
+  color: #8dff7a;
+}
+#sums .up {
+  animation: counts 0.16s ease-out;
+}
+@keyframes counts {
+  30% {
+    transform: scale(1.22);
+  }
+}
 /* whom a glove or a rocket would go for */
 #aim {
   position: fixed;
