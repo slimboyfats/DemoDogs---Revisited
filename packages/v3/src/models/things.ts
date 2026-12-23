@@ -13,6 +13,23 @@ import {
   tnt,
   waterTower,
 } from './canyon';
+import {
+  bench,
+  BUILT,
+  bunting,
+  clock,
+  crane,
+  fountain,
+  hall,
+  hedge,
+  house,
+  HOUSES,
+  hydrant,
+  LENGTHS,
+  lampPost,
+  parked,
+  stall,
+} from './town';
 import { bush, GROWN, pine, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
@@ -101,6 +118,18 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   fuel,
   tnt,
   'water-tower': waterTower,
+  ...several('house', HOUSES, house),
+  ...several('hall', LENGTHS.length - 1, hall),
+  clock,
+  crane,
+  fountain,
+  ...several('hedge', 3, hedge),
+  ...several('stall', 4, stall),
+  ...several('parked', 6, parked),
+  'street-lamp': lampPost,
+  bunting,
+  hydrant,
+  bench,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   mine,
   'mine-lamp': () => block(M.tail),
@@ -109,6 +138,6 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   parachute,
 };
 
-const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN };
+const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN, ...BUILT };
 /** How big the blocks of a thing are beside the usual ones, by its name. */
 export const sizeOf = (name: string): number => BIG[name.replace(/\d+$/, '')] ?? 1;

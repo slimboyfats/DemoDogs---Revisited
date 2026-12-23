@@ -116,7 +116,17 @@ export class Renderer {
   private readonly index: WebGLBuffer;
   private indexed = 0;
   private readonly programs: Record<
-    'block' | 'sun' | 'above' | 'far' | 'round' | 'mark' | 'cube' | 'cubeSun' | 'soft' | 'halo',
+    | 'block'
+    | 'sun'
+    | 'above'
+    | 'far'
+    | 'round'
+    | 'mark'
+    | 'cube'
+    | 'cubeSun'
+    | 'pane'
+    | 'soft'
+    | 'halo',
     Program
   >;
   private shadow: Target | null = null;
@@ -175,6 +185,7 @@ export class Renderer {
       mark: make('mark', S.MARK_VS, S.MARK_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
       cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.DEPTH_FS),
+      pane: make('pane', S.blockVS(many), S.PANE_FS),
       soft: make('soft', S.SOFT_VS, S.SOFT_FS),
       halo: make('halo', S.HALO_VS, S.HALO_FS),
     };
@@ -258,9 +269,11 @@ export class Renderer {
   release(h: Handle): void {
     this.store.release(h);
     // what was drawn of it in this frame is not
-    if (h.head < 0) return;
-    h.head = -1;
-    this.used.splice(this.used.indexOf(h), 1);
+    for (const p of [h, h.glass]) {
+      if (!p || p.head < 0) continue;
+      p.head = -1;
+      this.used.splice(this.used.indexOf(p), 1);
+    }
   }
 
   /** How many rectangles there is room for, and how many of those places are taken. */
@@ -283,6 +296,7 @@ export class Renderer {
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
    * `ly` for each block it is high, its foot staying where it is. */
   draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+    if (h.glass) this.draw(h.glass, m, lx, ly);
     if (!h.count) return;
     if (h.head < 0) this.used.push(h);
     const i = this.count++;
@@ -317,7 +331,7 @@ export class Renderer {
     l[k + 3] = h.reach * Math.sqrt(big) * (1 + Math.abs(lx) + Math.abs(ly));
     this.leans[i * 2] = lx;
     this.leans[i * 2 + 1] = ly;
-    this.may[i] = this.aloft ? PASS.picture | PASS.sun : PASS.all;
+    this.may[i] = PASS.glass | (this.aloft ? PASS.picture | PASS.sun : PASS.all);
   }
 
   private grow(): void {
@@ -488,6 +502,7 @@ export class Renderer {
     const above = this.pick(PASS.above, eye);
     this.drawn.above = this.drawn.rectangles - this.drawn.sun;
     const seen = this.pick(PASS.picture, eye);
+    const glass = this.pick(PASS.glass, eye);
     this.send();
     this.cubes.send();
     this.softs.sort(eye[0], eye[1], eye[2], cam.away * 0.7, cam.away * 1.5);
@@ -562,10 +577,12 @@ export class Renderer {
       gl.uniformMatrix4fv(p.u('u_shadowVP'), false, sunVP);
       gl.uniform4f(p.u('u_shadowAt'), 1 / shadow.w, 1 / shadow.h, texel, 0);
     };
-    p = programs.block.use();
-    lit(p);
-    gl.uniform4f(p.u('u_overAt'), ox, oy, 1 / lx, 1 / ly);
-    this.run(p, seen);
+    const blocks = (p: Program, runs: readonly Run[]): void => {
+      lit(p);
+      gl.uniform4f(p.u('u_overAt'), ox, oy, 1 / lx, 1 / ly);
+      this.run(p, runs);
+    };
+    blocks(programs.block.use(), seen);
     gl.disable(gl.CULL_FACE);
     if (this.marks.n) {
       p = programs.mark.use();
@@ -580,10 +597,15 @@ export class Renderer {
       lit(p);
       this.cubes.draw(18);
     }
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (glass.length) {
+      gl.enable(gl.CULL_FACE);
+      blocks(programs.pane.use(), glass);
+      gl.disable(gl.CULL_FACE);
+    }
     if (this.softs.n || this.halos.n) {
-      gl.enable(gl.BLEND);
-      gl.depthMask(false);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       p = programs.soft.use();
       lit(p);
       this.softs.draw(18);
@@ -593,8 +615,8 @@ export class Renderer {
       const f = 1 / Math.tan(cam.lens / 2);
       gl.uniform2f(p.u('u_wide'), f / aspect, f);
       this.halos.draw(6);
-      gl.depthMask(true);
     }
+    gl.depthMask(true);
     this.drawn.calls += (this.cubes.n ? 2 : 0) + (this.softs.n ? 1 : 0) + (this.halos.n ? 1 : 0);
     this.cubes.n = this.softs.n = this.halos.n = 0;
     for (const u of this.used) u.head = -1;
@@ -649,7 +671,7 @@ export class Renderer {
         seen[i] = may[i]!;
         continue;
       }
-      let bits = there ? PASS.picture : 0;
+      let bits = there ? PASS.picture | PASS.glass : 0;
       if (shades) {
         bits |= PASS.sun;
         for (let p = 0; p < 16; p += 4)
@@ -683,7 +705,7 @@ export class Renderer {
           // to one that leans it is as if the eye, or the sun, had moved over the other way
           const lx = leans[i * 2]!;
           const ly = leans[i * 2 + 1]!;
-          if (pass === PASS.picture) {
+          if (pass & (PASS.picture | PASS.glass)) {
             const z = eye[2] - l[k + 2]!;
             const x = eye[0] - l[k]! - lx * z;
             const y = eye[1] - l[k + 1]! - ly * z;

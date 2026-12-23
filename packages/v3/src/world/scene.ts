@@ -8,7 +8,8 @@ import { thing } from '../work/shelf';
 import { SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
-import { makeModel, Solid, type Kind, type Model } from './solid';
+import { kindOf } from './kinds';
+import { makeModel, Solid, type Model } from './solid';
 import { racingLine } from './track';
 import { worldOf, type WorldName } from './worlds';
 import type { Laid, Pole, Spot, Watcher } from './yard';
@@ -20,32 +21,6 @@ import type { Course } from './course';
  * found, drawn, and put back for the next race.
  */
 
-/** How things take being driven into, by the first part of their name. */
-const KINDS: readonly (readonly [string, Kind])[] = [
-  ['kerb', { hold: 'none' }],
-  ['tree', { hold: 'fixed', sways: 1 }],
-  ['pine', { hold: 'fixed', sways: 0.8 }],
-  ['bush', { hold: 'soft', sways: 1.5 }],
-  ['crate', { hold: 'loose', mass: 0.16 }],
-  ['barrel-red', { hold: 'loose', mass: 0.12, bursts: 16 }],
-  ['barrel', { hold: 'loose', mass: 0.12 }],
-  ['tyres', { hold: 'loose', mass: 0.14 }],
-  ['fence', { hold: 'loose', mass: 0.07 }],
-  ['arrows', { hold: 'loose', mass: 0.08 }],
-  ['wall', { hold: 'loose', mass: 0.8 }],
-  ['cactus', { hold: 'loose', mass: 0.3 }],
-  ['tnt', { hold: 'loose', mass: 0.2, bursts: 34 }],
-  ['fuel', { hold: 'fixed', bursts: 30 }],
-  ['arch', { hold: 'fixed', bears: 110, brittle: true }],
-  ['derrick', { hold: 'fixed', bears: 130, brittle: true }],
-  ['water-tower', { hold: 'fixed', bears: 800, brittle: true }],
-  ['spire', { hold: 'fixed', bears: 90, brittle: true }],
-  ['cliff', { hold: 'fixed', brittle: true }],
-  ['mesa', { hold: 'fixed', brittle: true }],
-];
-const FIXED: Kind = { hold: 'fixed' };
-export const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;
-
 /** How far outside the picture a thing may stand and still throw a shadow into it. */
 const ROOM = 80;
 /** The squares things are sorted into, to find those about a place. */
@@ -54,6 +29,14 @@ const CELL = 128;
 const FAR = 152;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
 const FIRST = 117;
+
+/** Where the jets of a fountain are, from its middle. */
+const JETS = [
+  [22, 0],
+  [-22, 0],
+  [0, 22],
+  [0, -22],
+] as const;
 
 interface Fan extends Watcher {
   /** When it took to its heels, and which way. */
@@ -109,6 +92,7 @@ export class Scene {
   readonly course: Course;
   readonly racing: (s: number) => number;
   readonly land: Land;
+  private readonly hard: ReadonlySet<number>;
   /** Where everything stands, for each race anew. */
   private readonly laid: Laid;
   private readonly seats: readonly Spot[];
@@ -119,6 +103,8 @@ export class Scene {
   private readonly scratch: Mat4 = new Float32Array(16);
   private readonly gusts = new Gusts();
   private towers: Solid[] = [];
+  /** Where water comes up out of a fountain. */
+  readonly springs: { x: number; y: number; z: number }[] = [];
   private now = 0;
 
   /** Lays the world out; the builders are at the ground about the line meanwhile. */
@@ -130,6 +116,7 @@ export class Scene {
     const world = worldOf(name);
     this.course = world.course();
     this.racing = racingLine(this.course);
+    this.hard = new Set(world.hard);
     this.land = new Land(name, world.ground(this.course), r, pool);
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
@@ -185,9 +172,12 @@ export class Scene {
     });
     for (const g of [this.fans, this.flags, this.gusts]) g.clear();
     this.towers = [];
+    this.springs.length = 0;
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
       this.things.add(s);
+      if (s.model.kind.spouts === 'always')
+        for (const [a, b] of JETS) this.springs.push({ x: s.x + a, y: s.y + b, z: spot.z + 5 });
       if (spot.name === 'tower') this.towers.push(s);
     }
     this.watchers = ['fan-down', 'fan-up'].map((name) => this.several(name, LOOKS));
@@ -229,6 +219,11 @@ export class Scene {
 
   height(x: number, y: number): number {
     return this.land.height(x, y);
+  }
+
+  /** Whether the ground there is as good to drive on as the road, though it is none. */
+  paved(x: number, y: number): boolean {
+    return this.hard.size > 0 && this.hard.has(this.land.top(x, y));
   }
 
   /** Every thing that may touch a place or come within `r` of it. */
@@ -287,6 +282,11 @@ export class Scene {
         gusts.feel(s.x, s.y, t, own);
         gusts.wind(s.x, s.y, t, own);
         s.draw(r, gusts.x * sways, gusts.y * sways);
+        return;
+      }
+      if (s.weak) {
+        // it trembles before it comes down
+        s.draw(r, Math.sin(t * 53) * 0.012, Math.cos(t * 41) * 0.012);
         return;
       }
       if (!blown || hold !== 'loose') {

@@ -4,6 +4,7 @@ import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
 import { forestCourse, forestGround, layForest } from './forest';
 import type { Ground } from './ground';
+import { layTown, TOWN_DAY, townCourse, townGround } from './town';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -21,6 +22,8 @@ export interface World {
   /** What stands where, and by what their names begin, all but what every track has. */
   readonly lay: (course: Course, land: Lie) => Laid;
   readonly things: readonly string[];
+  /** What there is beside the road that is as good to drive on. */
+  readonly hard?: readonly number[];
   /** The light of its day, and how high the tallest thing stands that throws a shadow in it. */
   readonly day: Light;
   readonly high: number;
@@ -62,6 +65,45 @@ export const WORLDS = {
     day: CANYON_DAY,
     high: 134,
     tyres: [M.pitch, M.pitchWorn, M.desert, M.desertDark],
+  },
+  town: {
+    title: 'TOWN',
+    says: 'Houses to drive through, and a hall of glass.',
+    course: townCourse,
+    ground: townGround,
+    lay: layTown,
+    things: [
+      'house',
+      'hall',
+      'clock',
+      'crane',
+      'fountain',
+      'hedge',
+      'stall',
+      'parked',
+      'street-lamp',
+      'hydrant',
+      'bench',
+      'bunting',
+      'tnt',
+      'tree',
+      'bush',
+    ],
+    hard: [
+      M.paving,
+      M.pavingDark,
+      M.stoneLight,
+      M.cobble,
+      M.cobbleDark,
+      M.butter,
+      M.sand,
+      M.brick,
+      M.blue,
+      M.white,
+    ],
+    day: TOWN_DAY,
+    high: 146,
+    tyres: [M.tar, M.tarWorn, M.grass, M.dirtDark],
   },
 } as const satisfies Record<string, World>;
 

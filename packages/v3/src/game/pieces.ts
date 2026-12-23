@@ -103,7 +103,7 @@ export class Piece extends Solid {
       touch++;
       const vz = this.vz + this.wx * ry - this.wy * rx;
       if (vz < 0) {
-        if (vz < -120 && this.chipped <= 0) {
+        if (vz < (this.model.kind.brittle ? -40 : -120) && this.chipped <= 0) {
           this.chipped = 0.3;
           hard(this, this.px + rx, this.py + ry, z, -vz);
         }

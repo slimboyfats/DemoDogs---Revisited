@@ -235,6 +235,39 @@ void main() {
   o_color = vec4(shown(c + color * paint.a * 4.4, gl_FragCoord.xy * u_frame.xy), 1.0);
 }`;
 
+/** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */
+export const PANE_FS = `${HEAD}
+${LIGHTS}
+${SHOWN}
+${FACE}
+uniform vec3 u_sun;
+flat in mediump vec3 v_n;
+in mediump vec3 v_fill;
+in vec3 v_view;
+out vec4 o_color;
+float stroke(float t, float from, float to) {
+  float w = max(fwidth(t), 0.004);
+  return smoothstep(from - w, from + w, t) - smoothstep(to - w, to + w, t);
+}
+void main() {
+  ivec2 cell;
+  uvec4 F = face(cell);
+  vec3 color = texelFetch(u_mats, ivec2(F.r, 0), 0).rgb;
+  float hides = texelFetch(u_mats, ivec2(F.r, 1), 0).g;
+  vec3 v = normalize(v_view);
+  vec3 r = reflect(-v, v_n);
+  float s = 1.0 - max(dot(v_n, v), 0.0);
+  float shine = 0.05 + 0.95 * (s * s) * (s * s) * s;
+  vec2 size = vec2(v_face.y & 1023u, v_face.y >> 10);
+  float t = dot(v_uv / size, vec2(0.7, 1.0));
+  float light = min(size.x, size.y) > 2.5 ? stroke(t, 0.72, 1.0) + 0.7 * stroke(t, 1.1, 1.18) : 0.0;
+  vec3 sky = mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55));
+  float glint = pow(max(dot(v_n, normalize(v + u_sun)), 0.0), 160.0);
+  float thick = min(1.0, hides + 0.7 * shine + 0.2 * light + glint);
+  vec3 c = mix(color * color * (v_fill * 0.6 + SUN * 0.4), sky, min(1.0, shine * 2.0 + 0.3 * light)) + SUN * (0.12 * light + 2.0 * glint);
+  o_color = vec4(shown(c, gl_FragCoord.xy * u_frame.xy) * thick, thick);
+}`;
+
 /** The sun's map: only how far things are. */
 export const sunVS = (many: boolean): string => `${heads(many)}
 ${PLACED}

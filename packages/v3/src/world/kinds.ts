@@ -1,0 +1,62 @@
+/** How a thing takes a blow from something that drives into it. */
+export interface Kind {
+  /** Nothing touches it; it gives way (a bush); it flies off whole (a crate); it stands (a tree). */
+  readonly hold: 'none' | 'soft' | 'loose' | 'fixed';
+  /** How heavy it is, a car being 1. Only for what flies off. */
+  readonly mass?: number;
+  /** It goes up in flames when it is shot, in a blast of this size. */
+  readonly bursts?: number;
+  /** How many blocks each of its blocks can carry: where more rests on it, or not right over it any
+   * more, it snaps, and what is above comes down. What does not say holds as long as it hangs
+   * together. */
+  readonly bears?: number;
+  /** Instead of `bears`: how much of what holds it up may go before it comes down, 0 to 1. */
+  readonly frail?: number;
+  /** There are rooms in it: whoever is fast or heavy enough goes in through the wall. */
+  readonly hollow?: boolean;
+  /** It is all glass: once something bursts its panes its frame comes down too. */
+  readonly glass?: boolean;
+  /** It goes to pieces when it comes down, and so do they, until nothing is left that bars a road. */
+  readonly brittle?: boolean;
+  /** How far it leans over in the wind and before a blast, a tree being 1. */
+  readonly sways?: number;
+  /** Water comes out of it: all the time, or once it is knocked off its foot. */
+  readonly spouts?: 'always' | 'broken';
+}
+
+/** How things take being driven into, by the first part of their name. */
+const KINDS: readonly (readonly [string, Kind])[] = [
+  ['kerb', { hold: 'none' }],
+  ['tree', { hold: 'fixed', sways: 1 }],
+  ['pine', { hold: 'fixed', sways: 0.8 }],
+  ['bush', { hold: 'soft', sways: 1.5 }],
+  ['crate', { hold: 'loose', mass: 0.16 }],
+  ['barrel-red', { hold: 'loose', mass: 0.12, bursts: 16 }],
+  ['barrel', { hold: 'loose', mass: 0.12 }],
+  ['tyres', { hold: 'loose', mass: 0.14 }],
+  ['fence', { hold: 'loose', mass: 0.07 }],
+  ['arrows', { hold: 'loose', mass: 0.08 }],
+  ['wall', { hold: 'loose', mass: 0.8 }],
+  ['cactus', { hold: 'loose', mass: 0.3 }],
+  ['tnt', { hold: 'loose', mass: 0.2, bursts: 34 }],
+  ['fuel', { hold: 'fixed', bursts: 30 }],
+  ['arch', { hold: 'fixed', bears: 110, brittle: true }],
+  ['derrick', { hold: 'fixed', bears: 130, brittle: true }],
+  ['water-tower', { hold: 'fixed', bears: 800, brittle: true }],
+  ['spire', { hold: 'fixed', bears: 90, brittle: true }],
+  ['cliff', { hold: 'fixed', brittle: true }],
+  ['mesa', { hold: 'fixed', brittle: true }],
+  ['house', { hold: 'fixed', hollow: true, frail: 0.22, brittle: true }],
+  ['hall', { hold: 'fixed', hollow: true, glass: true, brittle: true }],
+  ['clock', { hold: 'fixed', frail: 0.25, brittle: true }],
+  ['crane', { hold: 'fixed', frail: 0.3, brittle: true }],
+  ['hedge', { hold: 'soft', sways: 0.5 }],
+  ['stall', { hold: 'loose', mass: 0.22 }],
+  ['parked', { hold: 'loose', mass: 0.7, bursts: 18 }],
+  ['street-lamp', { hold: 'loose', mass: 0.12 }],
+  ['hydrant', { hold: 'loose', mass: 0.12, spouts: 'broken' }],
+  ['fountain', { hold: 'fixed', spouts: 'always' }],
+  ['bench', { hold: 'loose', mass: 0.08 }],
+];
+const FIXED: Kind = { hold: 'fixed' };
+export const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;

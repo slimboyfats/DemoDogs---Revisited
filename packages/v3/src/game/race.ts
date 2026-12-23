@@ -6,8 +6,10 @@ export const COUNT = 3.4;
 /** How far from the line the first of the grid stands, how far behind it the next, and how much more
  * room there is before the last, who is looked at before the race. */
 const GRID = { first: 52, next: 50, side: 30, last: 40 } as const;
-/** The furthest one may come along the lap in a moment: more, and it is on another piece of road. */
-const LEAP = 520;
+/** The furthest one may come along the lap in a moment (a short cut comes out so much further on),
+ * and how far off the road one may be: more, and it is on another piece of road, or lost. */
+const LEAP = 700;
+const FAR = 430;
 
 /** One of those in a race: how far it has come, and where that puts it. */
 export interface Entry {
@@ -79,7 +81,7 @@ export class Race {
       e.lost += dt;
       return null;
     }
-    e.lost = Math.abs(p.d) > 330 ? e.lost + dt : 0;
+    e.lost = Math.abs(p.d) > FAR ? e.lost + dt : 0;
     e.wrong = way < -0.3 ? e.wrong + dt : 0;
     const before = Math.floor(e.run / this.course.length);
     e.run += on;

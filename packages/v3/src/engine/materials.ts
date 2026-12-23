@@ -15,6 +15,10 @@ export interface Material {
   readonly groove?: number;
   /** How well it holds against a blow: 1 is wood or a car's skin, more breaks off less. */
   readonly tough?: number;
+  /** One sees through it: how much of what is behind it it hides, 0 to 1. */
+  readonly clear?: number;
+  /** It flies out of its frame when something goes up nearby. */
+  readonly shatters?: boolean;
 }
 
 const LIST = {
@@ -38,8 +42,8 @@ const LIST = {
   brass: { color: '#d6a03a', rough: 0.35, metal: 0.8, grain: 0.12 },
   tyre: { color: '#2c2d31', rough: 0.95, grain: 0.18, tough: 1.25 },
   tread: { color: '#1f2023', rough: 1, grain: 0.15, tough: 1.25 },
-  glass: { color: '#27404f', rough: 0.08, metal: 0.25, grain: 0.05, tough: 0.8 },
-  glassHi: { color: '#7fb2c9', rough: 0.08, metal: 0.25, grain: 0.05, tough: 0.8 },
+  glass: { color: '#27404f', rough: 0.08, metal: 0.25, grain: 0.05, tough: 0.8, shatters: true },
+  glassHi: { color: '#7fb2c9', rough: 0.08, metal: 0.25, grain: 0.05, tough: 0.8, shatters: true },
   lamp: { color: '#fff3c4', rough: 0.3, glow: 0.35, grain: 0.02 },
   tail: { color: '#ff2a1e', rough: 0.3, glow: 0.25, grain: 0.06 },
   go: { color: '#2dff5a', rough: 0.3, glow: 0.4, grain: 0.05 },
@@ -107,9 +111,32 @@ const LIST = {
   pitchDark: { color: '#454042', rough: 0.95, grain: 0.13, groove: 0.22 },
   pitchWorn: { color: '#383335', rough: 0.9, grain: 0.12, groove: 0.22 },
   lineYellow: { color: '#f3c22b', rough: 0.8, grain: 0.07 },
+  pane: { color: '#a5dcec', rough: 0.05, grain: 0.03, tough: 0.45, clear: 0.2, shatters: true },
+  pool: { color: '#2fc4ea', rough: 0.06, grain: 0.08, tough: 0.5, clear: 0.55 },
+  cream: { color: '#f3e0b8', rough: 0.85, grain: 0.07, tough: 1.1 },
+  coral: { color: '#ee7d5e', rough: 0.85, grain: 0.08, tough: 1.1 },
+  mint: { color: '#8ed2aa', rough: 0.85, grain: 0.07, tough: 1.1 },
+  sky: { color: '#83bfeb', rough: 0.85, grain: 0.07, tough: 1.1 },
+  butter: { color: '#f8cf58', rough: 0.85, grain: 0.07, tough: 1.1 },
+  brick: { color: '#b84c31', rough: 0.9, grain: 0.16, tough: 1.15 },
+  brickDark: { color: '#933a26', rough: 0.9, grain: 0.16, tough: 1.15 },
+  tile: { color: '#d44c2c', rough: 0.75, grain: 0.13 },
+  tileDark: { color: '#ab3a22', rough: 0.75, grain: 0.13 },
+  slate: { color: '#5f7387', rough: 0.7, grain: 0.13 },
+  slateDark: { color: '#4b5c6e', rough: 0.7, grain: 0.13 },
+  paving: { color: '#d3ccbf', rough: 0.95, grain: 0.08, groove: 0.3 },
+  pavingDark: { color: '#bdb5a6', rough: 0.95, grain: 0.1, groove: 0.3 },
+  cobble: { color: '#a59d8f', rough: 0.95, grain: 0.18, groove: 0.6 },
+  cobbleDark: { color: '#857d70', rough: 0.95, grain: 0.18, groove: 0.6 },
+  tar: { color: '#606469', rough: 0.95, grain: 0.11, groove: 0.22 },
+  tarDark: { color: '#55595e', rough: 0.95, grain: 0.11, groove: 0.22 },
+  tarWorn: { color: '#44474c', rough: 0.9, grain: 0.11, groove: 0.22 },
+  water: { color: '#6fcdf6', rough: 0.4, grain: 0.1 },
+  shard: { color: '#d4f3ff', rough: 0.15, glow: 0.12, grain: 0.12 },
   navy: { color: '#1c3f8f', rough: 0.5, grain: 0.08 },
   blue: { color: '#2f7fe0', rough: 0.45, grain: 0.08 },
   green: { color: '#2fae55', rough: 0.5, grain: 0.08 },
+  greenDark: { color: '#1f7d3c', rough: 0.55, grain: 0.09 },
   purple: { color: '#8a4bd0', rough: 0.5, grain: 0.08 },
   pink: { color: '#f27bb0', rough: 0.5, grain: 0.07 },
   denim: { color: '#3b5a86', rough: 0.9, grain: 0.12 },
@@ -141,6 +168,13 @@ export const materialOf = (n: number): Material => LIST[names[n - 1]!];
 /** How many materials there are. */
 export const MATERIALS = names.length;
 
+const clears = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).clear ? 1 : 0))]);
+/** Whether one sees through a material. */
+export const clear = (n: number): boolean => clears[n] === 1;
+
+const panes = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).shatters ? 1 : 0))]);
+export const shatters = (n: number): boolean => panes[n] === 1;
+
 const toughness = Float32Array.from([1, ...names.map((n) => (LIST[n] as Material).tough ?? 1)]);
 /** How well a material holds against a blow. */
 export const tough = (n: number): number => toughness[n]!;
@@ -166,7 +200,8 @@ export function materialTable(): Uint8Array {
     const put = (row: number, ...v: number[]): void =>
       v.forEach((x, k) => (t[(row * 256 + i + 1) * 4 + k] = Math.round(Math.min(1, x) * 255)));
     put(0, ...linear(m.color).map(Math.sqrt), (m.glow ?? 0) / 2);
-    put(1, m.rough ?? 0.8, m.metal ?? 0, m.grain ?? 0.1, m.groove ?? 1);
+    // glass is no metal: how much it hides has that place
+    put(1, m.rough ?? 0.8, m.clear ?? m.metal ?? 0, m.grain ?? 0.1, m.groove ?? 1);
   });
   return t;
 }

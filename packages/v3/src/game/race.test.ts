@@ -75,7 +75,7 @@ test('whoever is home is before whoever is not, and the rest by how far they are
 test('one who is far from the road is lost, and one who turns round is told', () => {
   const r = race();
   const e = r.entries[0]!;
-  const p = course.stand(e.s, 420);
+  const p = course.stand(e.s, 470);
   r.follow(e, course.near(p.x, p.y), 1, 0.5);
   expect(e.lost).toBe(0.5);
   const q = course.stand(e.s);

@@ -229,6 +229,39 @@ export class Effects {
     }
   }
 
+  /** A piece of a pane that burst: it glints as it flies. */
+  shard(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: vx + this.n * 110,
+      vy: vy + this.n * 110,
+      vz: 20 + this.p * 150,
+      size: 1.6 + this.p * 2.4,
+      life: 0.7 + this.p * 1,
+      m: this.p > 0.3 ? M.shard : M.white,
+      fall: 300,
+    });
+  }
+
+  /** Water that comes up out of a pipe, `much` (0 to 1) of it, and splashes about. */
+  water(x: number, y: number, z: number, much: number): void {
+    for (let i = 0; i < 2; i++)
+      this.cubes.add({
+        x: x + this.n * 5,
+        y: y + this.n * 5,
+        z: z + 3,
+        vx: this.n * 44,
+        vy: this.n * 44,
+        vz: (120 + this.p * 90) * (0.4 + 0.6 * much),
+        size: 2.2 + this.p * 3.4,
+        life: 0.9 + this.p * 0.5,
+        m: this.p > 0.4 ? M.water : M.white,
+        fall: 260,
+      });
+  }
+
   flash(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
     for (let i = 0; i < 4; i++)
       this.cubes.add({

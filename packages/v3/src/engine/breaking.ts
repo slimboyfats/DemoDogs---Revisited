@@ -1,4 +1,4 @@
-import { tough } from './materials';
+import { shatters, tough } from './materials';
 import { meshVolume, type Mesh } from './mesher';
 import { Volume } from './volume';
 
@@ -9,7 +9,7 @@ import { Volume } from './volume';
  */
 
 /** Steady dice for a block: the same ragged edge whoever works it out. */
-function ragged(x: number, y: number, z: number): number {
+export function ragged(x: number, y: number, z: number): number {
   let n =
     Math.imul(x + 71, 374761393) ^ Math.imul(y + 13, 668265263) ^ Math.imul(z + 5, 2147483629);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -211,6 +211,8 @@ export interface Broken {
   readonly bits: readonly Bit[];
   /** Blocks that came away in crumbs: place in the whole, one number each. */
   readonly crumbs: Int32Array;
+  /** The level where what is left is too weak for what rests on it; 0 where it holds. */
+  readonly weak: number;
 }
 
 /** Fewer blocks than this are crumbs, not a piece. */
@@ -243,10 +245,13 @@ function rests(row: Int32Array, need: number, c: number): boolean {
 function snaps(v: Volume, part: Int32Array, bears: number): number {
   const { sx, sy, sz } = v;
   const layer = sx * sy;
-  // the blocks of each level, by how far they are along it and across it
+  // the blocks of each level, by how far they are along it and across it; a pane bears nothing
   const along = new Int32Array(sz * sx);
   const across = new Int32Array(sz * sy);
+  let all = 0;
   for (const i of part) {
+    if (shatters(v.cells[i]!)) continue;
+    all++;
     const z = Math.floor(i / layer);
     along[z * sx + (i % sx)]!++;
     across[z * sy + Math.floor((i % layer) / sx)]!++;
@@ -256,7 +261,7 @@ function snaps(v: Volume, part: Int32Array, bears: number): number {
   for (let z = sz - 1; z > 0; z--) {
     const [xs, ys] = [along.subarray(z * sx, (z + 1) * sx), across.subarray(z * sy, (z + 1) * sy)];
     const own = xs.reduce((a, n) => a + n, 0);
-    if (load > part.length * 0.2 && own < least) {
+    if (load > all * 0.2 && own < least) {
       const need = load / bears;
       if (!rests(xs, need, mx / load) || !rests(ys, need, my / load)) [weak, least] = [z, own];
     }
@@ -268,16 +273,51 @@ function snaps(v: Volume, part: Int32Array, bears: number): number {
 }
 
 /**
+ * How many blocks each block of a thing must be able to carry for it to stand, and to go on
+ * standing until `frail` (0 to 1) of what holds it up is gone, where there is least of that.
+ */
+export function carries(v: Volume, frail: number): number {
+  const layer = v.sx * v.sy;
+  const all: number[] = [];
+  const level = new Int32Array(v.sz);
+  for (let i = 0; i < v.cells.length; i++) {
+    if (!v.cells[i] || shatters(v.cells[i]!)) continue;
+    all.push(i);
+    level[Math.floor(i / layer)]!++;
+  }
+  let [load, most] = [0, 1];
+  for (let z = v.sz - 1; z > 0; z--) {
+    if (load > all.length * 0.2 && level[z]) most = Math.max(most, load / level[z]!);
+    load += level[z]!;
+  }
+  // its weight need not be over the middle of what is under it
+  const part = Int32Array.from(all);
+  let bears = most / (1 - frail);
+  for (let i = 0; i < 12 && snaps(v, part, bears * (1 - frail * 0.5)); i++) bears *= 1.2;
+  return bears;
+}
+
+/**
  * Look a thing over after it was hit: what hangs on nothing comes away, and what stays is meshed
  * again. The volume handed over loses what came away. Less than `crumb` blocks are crumbs. With
- * `bears` what stands comes down too, where it is too weak for what rests on it.
+ * `bears` what stands comes down too, where it is too weak for what rests on it; `propped`: not
+ * yet, it is only told that it will.
  */
-export function settle(v: Volume, root: Root, coarse = 0, crumb = CRUMB, bears = 0): Broken {
+export function settle(
+  v: Volume,
+  root: Root,
+  coarse = 0,
+  crumb = CRUMB,
+  bears = 0,
+  propped = false,
+): Broken {
   const { held, loose } = parts(v, root);
+  let weak = 0;
   if (bears)
     for (const h of held) {
       const z = snaps(v, h, bears);
-      if (z) loose.push(h.filter((i) => i >= (z + 1) * v.sx * v.sy));
+      weak ||= z;
+      if (z && !propped) loose.push(h.filter((i) => i >= (z + 1) * v.sx * v.sy));
     }
   const bits: Bit[] = [];
   const crumbs: number[] = [];
@@ -293,6 +333,7 @@ export function settle(v: Volume, root: Root, coarse = 0, crumb = CRUMB, bears =
     weight,
     bits,
     crumbs: Int32Array.from(crumbs),
+    weak,
   };
 }
 

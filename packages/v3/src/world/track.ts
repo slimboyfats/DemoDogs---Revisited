@@ -99,8 +99,9 @@ export interface Look {
   readonly lines: Readonly<Record<'edge' | 'middle', number>>;
   /** Bare ground beside the road, of two kinds, and how much it reaches out here and there. */
   readonly verge: { readonly wide: number; readonly some: number; readonly most: number };
-  /** Where cars run wide of a bend: what they are caught in, and what lies under that. */
-  readonly pit: Readonly<Record<'top' | 'under', number>>;
+  /** Where cars run wide of a bend: what they are caught in, and what lies under that; `band`: it
+   * is no sand but tarmac, painted, and the other colour of its stripes. */
+  readonly pit: { readonly top: number; readonly under: number; readonly band?: number };
   /** Something painted on the road at a place, or 0. */
   readonly painted?: (s: number, d: number) => number;
   /** The country the road goes through, asked for once by everyone who makes ground of it. */
@@ -243,7 +244,13 @@ export function trackGround(course: Course, look: Look): Ground {
         // sand where cars run wide, raked; bare earth beside the road where wheels have been
         const sand = pits[d > 0 ? 0 : 1];
         const wide = near ? sand[i8]! + (sand[i8 + 1]! - sand[i8]!) * (s / 8 - i8) : 0;
-        if (wide && off < (48 + (waves(x / 26, y / 26, 8) - 0.5) * 16) * wide) {
+        if (pit.band && wide && off < 50 * wide) {
+          p.top[k] = off % 16 < 5 ? pit.band : pit.top;
+          p.under[k] = pit.under;
+          p.shade[k] = 6 + f.fine[k]! * 3 + roll * 3;
+          continue;
+        }
+        if (!pit.band && wide && off < (48 + (waves(x / 26, y / 26, 8) - 0.5) * 16) * wide) {
           const rake = (((off + waves(x / 34, y / 34, 2) * 9) % 6) + 6) % 6;
           p.top[k] = pit.top;
           p.under[k] = pit.under;

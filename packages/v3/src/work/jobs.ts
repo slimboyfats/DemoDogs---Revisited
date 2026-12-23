@@ -6,6 +6,7 @@ import { GARAGE, type Make } from '../game/garage';
 import type { Vehicle } from '../models/kit';
 import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
+import { kindOf } from '../world/kinds';
 import { worldOf, type WorldName } from '../world/worlds';
 
 /**
@@ -25,6 +26,7 @@ export type Job =
       coarse: number;
       crumb: number;
       bears: number;
+      propped: boolean;
     }
   | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number };
 
@@ -60,7 +62,7 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
     switch (job.kind) {
       case 'thing':
-        return shaped(THINGS[job.name]!(), sizeOf(job.name));
+        return shaped(THINGS[job.name]!(), sizeOf(job.name), kindOf(job.name));
       case 'vehicle':
         return assemble(GARAGE[job.make].model());
       case 'square':
@@ -70,7 +72,14 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         }
         return buildSquare(ground.made, job.a, job.b, job.digs);
       case 'settle':
-        return settle(volumeOf(job.cells, job.size), job.root, job.coarse, job.crumb, job.bears);
+        return settle(
+          volumeOf(job.cells, job.size),
+          job.root,
+          job.coarse,
+          job.crumb,
+          job.bears,
+          job.propped,
+        );
       case 'shatter':
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
     }
@@ -84,10 +93,11 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   const give = (...l: readonly Uint8Array[]): void => {
     for (const a of l) out.push(a.buffer as ArrayBuffer);
   };
-  const mesh = (m: Mesh | null): void => {
+  const mesh = (m?: Mesh | null): void => {
     if (!m) return;
     out.push(m.quads.buffer as ArrayBuffer);
     give(m.faces);
+    mesh(m.glass);
   };
   const shape = (s: Shaped): void => {
     give(s.vol.cells);

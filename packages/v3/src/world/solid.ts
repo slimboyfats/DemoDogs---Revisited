@@ -13,24 +13,7 @@ import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { COARSE, type Shaped } from '../engine/shaped';
 import type { Volume } from '../engine/volume';
 import type { Pool } from '../work/pool';
-
-/** How a thing takes a blow from something that drives into it. */
-export interface Kind {
-  /** Nothing touches it; it gives way (a bush); it flies off whole (a crate); it stands (a tree). */
-  readonly hold: 'none' | 'soft' | 'loose' | 'fixed';
-  /** How heavy it is, a car being 1. Only for what flies off. */
-  readonly mass?: number;
-  /** It goes up in flames when it is shot, in a blast of this size. */
-  readonly bursts?: number;
-  /** How many blocks each of its blocks can carry: where more rests on it, or not right over it any
-   * more, it snaps, and what is above comes down. What does not say holds as long as it hangs
-   * together. */
-  readonly bears?: number;
-  /** It goes to pieces when it comes down, and so do they, until nothing is left that bars a road. */
-  readonly brittle?: boolean;
-  /** How far it leans over in the wind and before a blast, a tree being 1. */
-  readonly sways?: number;
-}
+import type { Kind } from './kinds';
 
 /** What many things that look the same share, for as long as they are whole. */
 export interface Model {
@@ -43,12 +26,16 @@ export interface Model {
   readonly kind: Kind;
   /** How big its blocks are: 1 as a rule, 2 or 3 for what grows. */
   readonly scale: number;
+  /** How many blocks each of its blocks can carry; none said: any number. */
+  readonly bears?: number;
+  /** There is glass in it that a blast breaks. */
+  readonly windows?: boolean;
 }
 
 export function makeModel(
   r: Renderer,
   name: string,
-  { vol, mesh, rough, count }: Shaped,
+  { vol, mesh, rough, count, bears, windows }: Shaped,
   kind: Kind,
   scale = 1,
 ): Model {
@@ -60,11 +47,16 @@ export function makeModel(
     count,
     kind,
     scale,
+    bears,
+    windows,
   };
 }
 
 const p = new Float64Array(3);
 const q = new Float64Array(3);
+/** Something told of a block: where in the world it is, or was, and what it is made of. */
+export type Told<T = void> = (x: number, y: number, z: number, m: number) => T;
+
 /** What whole things weigh, by their blocks. */
 const weights = new WeakMap<Volume, Weight>();
 
@@ -95,6 +87,12 @@ export class Solid {
   blowX = 0;
   blowY = 0;
   cool = 0;
+  /** Until when it stays up whatever is left under it: someone is in there. */
+  prop = 0;
+  /** It is about to come down: since when. */
+  weak = 0;
+  /** Nothing in it bears anything any more. */
+  shaken = false;
   /** What it weighs and where it can stand, as it was when it was last looked over. */
   private known: Weight | null = null;
   /** Where its coarse picture goes, worked out when it is drawn after it moved. */
@@ -170,13 +168,7 @@ export class Solid {
    * Take a ball of blocks out of it round a place in the world. `out` is told where in the world
    * each block was and what it was made of. Gives back how many went.
    */
-  bite(
-    x: number,
-    y: number,
-    z: number,
-    r: number,
-    out?: (x: number, y: number, z: number, m: number) => void,
-  ): number {
+  bite(x: number, y: number, z: number, r: number, out?: Told): number {
     if (this.gone) return 0;
     this.local(x, y, z);
     const a = p[0]!;
@@ -185,10 +177,7 @@ export class Solid {
     r /= this.model.scale;
     const { sx, sy, sz } = this.vol;
     if (a < -r || b < -r || c < -r || a > sx + r || b > sy + r || c > sz + r) return 0;
-    if (!this.own) {
-      this.own = true;
-      this.vol = this.vol.clone();
-    }
+    this.split();
     const { m } = this;
     const n = bite(this.vol, a, b, c, r, (i, j, k, stuff) => {
       if (!out) return;
@@ -204,6 +193,53 @@ export class Solid {
     });
     this.left -= n;
     return n;
+  }
+
+  /** Its blocks are its own from now on. */
+  private split(): void {
+    if (this.own) return;
+    this.own = true;
+    this.vol = this.vol.clone();
+  }
+
+  /**
+   * Take out of it all that `goes` picks of its blocks within `r` of a place in the world. `goes`
+   * and `out` are told where in the world each block is. Gives back how many went.
+   */
+  carve(x: number, y: number, z: number, r: number, goes: Told<boolean>, out?: Told): number {
+    if (this.gone) return 0;
+    const { m } = this;
+    const { vol: before, model } = this;
+    this.local(x, y, z);
+    const [a, b, c] = [p[0]!, p[1]!, p[2]!];
+    r /= model.scale;
+    const { sx, sy, sz } = before;
+    let n = 0;
+    for (let k = Math.max(0, Math.floor(c - r)); k < Math.min(sz, c + r); k++)
+      for (let j = Math.max(0, Math.floor(b - r)); j < Math.min(sy, b + r); j++)
+        for (let i = Math.max(0, Math.floor(a - r)); i < Math.min(sx, a + r); i++) {
+          const at = before.index(i, j, k);
+          const stuff = before.cells[at]!;
+          if (!stuff) continue;
+          const [u, v, w] = [i + 0.5, j + 0.5, k + 0.5];
+          if ((u - a) ** 2 + (v - b) ** 2 + (w - c) ** 2 > r * r) continue;
+          const wx = m[0]! * u + m[4]! * v + m[8]! * w + m[12]!;
+          const wy = m[1]! * u + m[5]! * v + m[9]! * w + m[13]!;
+          const wz = m[2]! * u + m[6]! * v + m[10]! * w + m[14]!;
+          if (!goes(wx, wy, wz, stuff)) continue;
+          this.split();
+          this.vol.cells[at] = 0;
+          n++;
+          out?.(wx, wy, wz, stuff);
+        }
+    this.left -= n;
+    return n;
+  }
+
+  /** Whether a place in the world is over the ground it stands on. */
+  over(x: number, y: number): boolean {
+    this.local(x, y, this.z);
+    return p[0]! > 0 && p[1]! > 0 && p[0]! < this.vol.sx && p[1]! < this.vol.sy;
   }
 
   /** `lx`, `ly`: how far it leans over for each block it is high. */
@@ -233,6 +269,8 @@ export class Solid {
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
     this.own = this.gone = this.busy = this.stale = false;
     this.since = -1;
+    this.prop = this.weak = 0;
+    this.shaken = false;
     this.known = null;
   }
 }
@@ -254,6 +292,8 @@ const PAUSE = { seen: 0.08, unseen: 0.6 } as const;
 export class Mender {
   private now = 0;
   private readonly waiting = new Map<Solid, Root>();
+  /** Those that are to be looked over again when nobody is in there any more. */
+  readonly propped = new Set<Solid>();
 
   constructor(
     private readonly r: Renderer,
@@ -271,10 +311,16 @@ export class Mender {
       this.waiting.delete(s);
       this.look(s, root);
     }
+    for (const s of this.propped) {
+      if (!s.gone && (now < s.prop || s.busy)) continue;
+      this.propped.delete(s);
+      if (s.weak) this.look(s, 'floor');
+    }
   }
 
   clear(): void {
     this.waiting.clear();
+    this.propped.clear();
   }
 
   private pause(s: Solid): number {
@@ -296,6 +342,7 @@ export class Mender {
     const { vol } = s;
     const size = [vol.sx, vol.sy, vol.sz] as const;
     const crumb = s.model.scale > 1 ? TWIG : CRUMB;
+    const propped = this.now < s.prop;
     this.pool.do(
       {
         kind: 'settle',
@@ -304,7 +351,8 @@ export class Mender {
         root,
         coarse: s.rough ? COARSE : 0,
         crumb,
-        bears: root === 'floor' ? (s.model.kind.bears ?? 0) : 0,
+        bears: root === 'floor' ? (s.shaken ? 1e-3 : (s.model.bears ?? 0)) : 0,
+        propped,
       },
       (done) => {
         // it is gone meanwhile, or whole again
@@ -339,6 +387,8 @@ export class Mender {
         for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
         for (const b of done.bits) this.fell(b, s);
         s.weight = done.weight;
+        if (propped) this.propped.add(s);
+        s.weak = propped && done.weak ? s.weak || this.now : 0;
         if (!done.weight.count) s.gone = true;
         else if (s.stale) this.mend(s, root);
       },

@@ -1,3 +1,5 @@
+import { clear } from './materials';
+
 /**
  * Where the middle of each cell is. The numbers are kept as things of their own, not as a row of
  * doubles (it starts out holding something else for that): a double handed to a shape is made
@@ -130,13 +132,15 @@ export class Volume {
     );
   }
 
-  /** The same thing in coarse, `n` blocks to one: whatever the middle of each lump is made of. */
+  /** The same thing in coarse, `n` blocks to one: whatever the middle of each lump is made of. What
+   * one sees through is not there. */
   coarse(n: number): Volume {
     const v = new Volume(Math.ceil(this.sx / n), Math.ceil(this.sy / n), Math.ceil(this.sz / n));
     const mid = n >> 1;
     return v.shape((x, y, z) => {
       const [a, b, c] = [Math.floor(x) * n, Math.floor(y) * n, Math.floor(z) * n];
-      return this.get(a + mid, b + mid, c + mid) || this.get(a, b, c);
+      const m = this.get(a + mid, b + mid, c + mid) || this.get(a, b, c);
+      return clear(m) ? 0 : m;
     });
   }
 

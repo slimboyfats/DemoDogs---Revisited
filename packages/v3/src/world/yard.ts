@@ -195,7 +195,7 @@ export class Yard {
   }
 
   /** On a bend's inner side: an old wall, tyres where cars would cut the corner. */
-  protected inside(b: Bend, seed: number, old: 'ruin' | 'boulder' = 'ruin'): void {
+  protected inside(b: Bend, seed: number, old: 'ruin' | 'boulder' | 'stall' = 'ruin'): void {
     const w = b.way;
     const n = Math.min(12, Math.floor((b.to - b.from - 240) / 24));
     for (let i = 0; i < n; i++)

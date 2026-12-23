@@ -17,8 +17,9 @@ export interface Page {
   readonly faces: Room;
 }
 
-/** What a mesh is drawn into: the picture, the sun's map, the world from above. */
-export const PASS = { picture: 1, sun: 2, above: 4, all: 7, back: 8 } as const;
+/** What a mesh is drawn into: the picture, the sun's map, the world from above; and glass, over the
+ * picture. */
+export const PASS = { picture: 1, sun: 2, above: 4, all: 7, back: 8, glass: 16 } as const;
 
 /** A mesh that lies ready on the graphics chip. */
 export interface Handle {
@@ -37,6 +38,8 @@ export interface Handle {
   readonly passes: number;
   /** Which are drawn first: those that share a page together, the ground last. */
   readonly order: number;
+  /** What of it one sees through: it goes wherever the rest goes. */
+  readonly glass: Handle | null;
   /** The first of the places it is drawn at in the frame that is being put together, or -1. */
   head: number;
 }
@@ -93,6 +96,7 @@ export class Store {
       reach: Math.hypot(x, y, z) / 2,
       passes,
       order: (passes & PASS.back ? 1000 : 0) + page.id,
+      glass: mesh.glass ? this.upload(mesh.glass, PASS.glass) : null,
       head: -1,
     };
   }
@@ -101,6 +105,7 @@ export class Store {
   release(h: Handle): void {
     h.page.quads.give(h.first, h.count || 1);
     h.page.faces.give(h.base, h.faces || 1);
+    if (h.glass) this.release(h.glass);
   }
 
   /** How many rectangles there is room for, and how many of those places are taken. */

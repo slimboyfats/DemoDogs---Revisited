@@ -8,6 +8,8 @@ import { GARAGE, MAKES, type Make } from './game/garage';
 import { cloud, dice } from './models/kit';
 import { stride } from './models/stride';
 import { Built, type Pose } from './models/place';
+import { sizeOf, THINGS } from './models/things';
+import { thing } from './work/shelf';
 
 /** A piece of road to stand models on and look at them as the game will show them. */
 export function stageGround(): Volume {
@@ -37,12 +39,33 @@ export function stageGround(): Volume {
   return v;
 }
 
+/** Things side by side on their piece of road, by name: `?show=house0,tree1`. */
+function showThings(r: Renderer, names: readonly string[], cam: Camera, turn: number): () => void {
+  const ground: Handle = r.upload(meshVolume(stageGround()));
+  const all = names.map((name) => {
+    const { mesh } = thing(name);
+    return { h: r.upload(mesh), scale: sizeOf(name), wide: mesh.size[0] * sizeOf(name) + 14 };
+  });
+  const long = all.reduce((a, { wide }) => a + wide, 0);
+  return () => {
+    for (let i = -1; i < 2; i++) r.draw(ground, translation(-320 + i * 640, -300, -6));
+    let x = -long / 2;
+    for (const { h, scale, wide } of all) {
+      const at = chain(translation(x + wide / 2, 0, 0), rotation(2, turn));
+      for (let i = 0; i < 12; i++) at[i]! *= scale;
+      r.draw(h, chain(at, translation(-h.middle[0], -h.middle[1], 0)));
+      x += wide;
+    }
+    r.frame(cam);
+  };
+}
+
 /** The vehicles on their piece of road: `show` picks one, `spin` turns them on the spot. */
 export function showModels(r: Renderer, query: URLSearchParams): (t: number) => void {
   const n = (k: string, d: number): number => Number(query.get(k) ?? d);
   const which = query.get('show') || 'all';
+  const names = which.split(',').filter((name) => name in THINGS);
   const all = !MAKES.includes(which as Make);
-  const ground: Handle = r.upload(meshVolume(stageGround()));
   const shown = MAKES.filter((name) => all || name === which).map((name, i) => ({
     name,
     built: new Built(r, GARAGE[name].model()),
@@ -58,6 +81,8 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
     lens: (n('lens', 26) * Math.PI) / 180,
     heading: (n('look', 0) * Math.PI) / 180,
   };
+  if (names.length) return showThings(r, names, cam, (n('turn', 0) * Math.PI) / 180);
+  const ground: Handle = r.upload(meshVolume(stageGround()));
   const spin = n('spin', 0);
   return (t) => {
     r.draw(ground, translation(-320, -300, -6));

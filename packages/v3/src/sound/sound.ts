@@ -18,6 +18,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   step: 0.12,
   land: 0.1,
   leaves: 0.12,
+  glass: 0.09,
   crack: 0.15,
   fall: 0.09,
 };
@@ -294,6 +295,22 @@ export class Sound {
         tone(100 * jit, 0.16, 0.5 * v, 'sine', 0.5);
         tone(410 * jit, 0.09, 0.14 * v, 'square', 0.8);
         tone(861 * jit, 0.25, 0.07 * v, 'triangle', 0.99);
+        break;
+      case 'glass':
+        // panes burst, and the pieces ring on the ground
+        puff(0.12, 5200 * jit, 0.9, 1 * v, 'highpass');
+        puff(0.3, 3800 * jit, 1.6, 0.6 * v, 'bandpass', 0.8, 0.02);
+        for (let i = 0; i < 12; i++) {
+          const after = 0.03 + Math.random() ** 1.6 * 0.7;
+          tone(
+            2300 + Math.random() * 4200,
+            0.05 + Math.random() * 0.09,
+            0.09 * v,
+            'sine',
+            1,
+            after,
+          );
+        }
         break;
       case 'crack':
         // something huge gives way: a few sharp cracks, then it groans as it leans over

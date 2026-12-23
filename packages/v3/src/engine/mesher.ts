@@ -1,5 +1,6 @@
 import { ORDER } from './facing';
-import type { Volume } from './volume';
+import { clear } from './materials';
+import { Volume } from './volume';
 
 /**
  * Turns blocks into faces to draw. Faces that lie in one plane are joined into as few rectangles
@@ -21,6 +22,8 @@ export interface Mesh {
   readonly faces: Uint8Array;
   readonly faceCount: number;
   readonly size: readonly [number, number, number];
+  /** What of it one sees through, by itself: it is drawn over all the rest. */
+  readonly glass?: Mesh;
 }
 
 /** For each direction: its normal's axis and sign, and the axes its rectangles run along (u × v = n). */
@@ -95,7 +98,30 @@ const lists = ORDER.map(() => ({ all: new Int32Array(4096), n: 0 }));
 let sorted = new Int32Array(4096);
 let layers = new Int32Array(64);
 
-export function meshVolume(vol: Volume, { floor = true, plain = false }: MeshOptions = {}): Mesh {
+/** A volume's glass and all the rest of it, each by itself; null when it has none. */
+function parted(vol: Volume): readonly [glass: Volume, rest: Volume] | null {
+  const { cells, sx, sy, sz } = vol;
+  let rest: Uint8Array | null = null;
+  let glass: Uint8Array | null = null;
+  for (let i = 0; i < cells.length; i++) {
+    if (!clear(cells[i]!)) continue;
+    rest ??= cells.slice();
+    glass ??= new Uint8Array(cells.length);
+    glass[i] = cells[i]!;
+    rest[i] = 0;
+  }
+  return glass && rest && [new Volume(sx, sy, sz, glass), new Volume(sx, sy, sz, rest)];
+}
+
+export function meshVolume(vol: Volume, options: MeshOptions = {}): Mesh {
+  const both = parted(vol);
+  if (!both) return meshSolid(vol, options);
+  const [glass, rest] = both;
+  const mesh = meshSolid(rest, options);
+  return { ...mesh, glass: meshSolid(glass, { ...options, plain: true }) };
+}
+
+function meshSolid(vol: Volume, { floor = true, plain = false }: MeshOptions): Mesh {
   const { cells, sx, sy } = vol;
   const layer = sx * sy;
   let top = vol.sz;

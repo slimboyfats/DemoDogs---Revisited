@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { settle } from '../engine/breaking';
+import { shaped } from '../engine/shaped';
 import { sizeOf, THINGS } from '../models/things';
 import { STAND } from '../models/trackside';
 import { needs } from '../work/shelf';
 import { turn } from './course';
 import { LEVEL, Patch } from './ground';
-import { kindOf } from './scene';
+import { kindOf } from './kinds';
 import { HALF, racingLine } from './track';
 import { WORLD_NAMES, worldOf } from './worlds';
 import type { Lie } from './yard';
@@ -71,7 +72,7 @@ describe.each(WORLD_NAMES)('%s', (name) => {
       }),
     );
     for (const { name, x, y, z } of laid.spots) {
-      if (/^(kerb|arch)/.test(name)) continue;
+      if (/^(kerb|arch|crane|bunting)/.test(name)) continue;
       const on = course.near(x, y);
       if (on) expect(Math.abs(on.d), name).toBeGreaterThan(HALF + 12 + wide.get(name)! * 0.7);
       expect(Math.abs(z - land.height(x, y)), name).toBeLessThan(4);
@@ -95,8 +96,8 @@ describe.each(WORLD_NAMES)('%s', (name) => {
 
   test('what can come down stands by itself as long as it is whole', () => {
     for (const k of kinds) {
-      const { bears } = kindOf(k);
-      if (bears) expect(settle(THINGS[k]!(), 'floor', 0, 28, bears).bits, k).toHaveLength(0);
+      const { bears } = shaped(THINGS[k]!(), sizeOf(k), kindOf(k));
+      if (bears) expect(settle(THINGS[k]!(), 'floor', 0, 28, bears).weak, k).toBe(0);
     }
   });
 
