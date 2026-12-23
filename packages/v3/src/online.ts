@@ -15,6 +15,8 @@ export type Told = (done: number) => void;
 
 /** For how many milliseconds a frame one who is far behind works at that. */
 const CATCHES = 30;
+/** How many steps the race has stood still when one is told why: a hiccup needs no words. */
+const WAITED = 80;
 
 /** What the page does for those who play together. */
 export interface Page {
@@ -68,10 +70,10 @@ export class Online {
     return match?.lost ? 1 - match.behind / match.log.length : null;
   }
 
-  /** What whoever has the say is called. */
+  /** What whoever has the say is called; for a moment that may be nobody. */
   private get boss(): string {
     const boss = this.room.members.find((m) => m.leads);
-    return boss ? nameOf(boss) : 'somebody';
+    return boss ? nameOf(boss) : 'the others';
   }
 
   /** Why it does not go on, if it does not. */
@@ -79,7 +81,7 @@ export class Online {
     const { match, wire } = this;
     if (!match) return '';
     if (!wire.up) return 'NO CONNECTION';
-    return match.waits > 40 ? `WAITING FOR ${this.boss}` : '';
+    return match.waits > WAITED ? `WAITING FOR ${this.boss}` : '';
   }
 
   /** How many are there, and after how long what the one here does counts. */

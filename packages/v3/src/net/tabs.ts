@@ -19,14 +19,16 @@ type Post =
 /** Windows of one browser that hear of each other: for trying out what several phones do. */
 export class Tabs implements Wire {
   readonly every = 33;
-  readonly how = 'Nobody else yet. Open this in another window and press ONLINE there too.';
   hears: Wire['hears'] = null;
   private readonly me = crypto.randomUUID();
   private readonly channel = new BroadcastChannel('demodogs.v3');
   private readonly heard = new Map<string, Peer & { n: number; at: number }>();
   private n = 0;
 
-  constructor(private readonly lag: Lag) {
+  constructor(
+    private readonly lag: Lag,
+    readonly how = 'Nobody else yet. Open this in another window and press ONLINE there too.',
+  ) {
     this.channel.onmessage = ({ data }: MessageEvent<Post>) => {
       if (data.kind === 'gone') this.heard.delete(data.from);
       else if (data.kind === 'said') {

@@ -36,6 +36,9 @@ interface Letter {
 }
 
 const quiet = (): undefined => undefined;
+const bytes = new TextEncoder();
+/** How many bytes something takes up on its way: some letters are more than one. */
+const long = (what: object): number => bytes.encode(JSON.stringify(what)).length;
 
 /** Phones that hear of each other through the page itself. All that is said goes in what one tells
  * of oneself, as nobody has to be allowed to do that. */
@@ -76,10 +79,10 @@ class RoomWire implements Wire {
   }
 
   tell(what: object): void {
-    const room = MOST - JSON.stringify(what).length;
+    const room = MOST - long(what);
     let letter: Letter | null = null;
     for (const [to, l] of this.letters) {
-      if (JSON.stringify(l.letter).length > room) continue;
+      if (long(l.letter) > room) continue;
       letter = l.letter;
       if (++l.sent >= TIMES) this.letters.delete(to);
       break;
@@ -96,6 +99,13 @@ class RoomWire implements Wire {
     this.room.leave?.().catch(quiet);
   }
 }
+
+/** What there is to say on such a page when it has no way to others after all: it is not let, or
+ * whoever has it open is not. */
+export const shut = (): string | undefined =>
+  'claude' in globalThis
+    ? 'This page finds no way to other phones. Load it anew, signed in to Claude, and try again.'
+    : undefined;
 
 /** A way to all who have this page open and want to play together, if it is a page that has one. */
 export async function pageRoom(): Promise<Wire | null> {

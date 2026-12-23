@@ -13,7 +13,7 @@ import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
 import { wav } from './sound/tape';
-import { pageRoom } from './net/page-room';
+import { pageRoom, shut } from './net/page-room';
 import { Tabs } from './net/tabs';
 import { Online, type Told } from './online';
 import { Board } from './ui/board';
@@ -346,7 +346,8 @@ async function play(): Promise<void> {
     // where the page itself knows of nobody there are the other windows of this browser
     const [delay, jitter, loses] = (query.get('lag') ?? '40,20,0').split(',').map(Number);
     const wire =
-      (await pageRoom()) ?? new Tabs({ delay: delay ?? 0, jitter: jitter ?? 0, loses: loses ?? 0 });
+      (await pageRoom()) ??
+      new Tabs({ delay: delay ?? 0, jitter: jitter ?? 0, loses: loses ?? 0 }, shut());
     if (!lobby.open) return wire.leave();
     const me = { key: whoami(), name: set.name, make: game.mark.make };
     online = new Online(game, wire, me, { world: game.world.name, laps: set.laps }, lobby, {

@@ -166,7 +166,7 @@ export class Land {
             for (let j = v * BIT; j < (v + 1) * BIT; j++)
               s.heights.fill(UNKNOWN, u * BIT + j * SQUARE, (u + 1) * BIT + j * SQUARE);
           }
-        if (s.h) this.build(s, true);
+        if (s.h) this.build(s, 'hit');
       }
   }
 
@@ -176,7 +176,7 @@ export class Land {
       if (!s.digs.length) continue;
       s.digs.length = 0;
       s.heights.fill(UNKNOWN);
-      if (s.shown) this.build(s, true);
+      if (s.shown) this.build(s, 'hit');
     }
   }
 
@@ -189,7 +189,9 @@ export class Land {
 
   private left = false;
 
-  private build(s: Square, pressing: boolean): void {
+  /** `hit`: it looks another way now; `seen`: for as long as it is in the picture, or soon will be;
+   * `spare`: for some day. */
+  private build(s: Square, why: 'hit' | 'seen' | 'spare'): void {
     if (s.busy) return;
     s.busy = true;
     const digs = s.digs.slice();
@@ -208,7 +210,7 @@ export class Land {
         // it was hit again while this was being built, or everything was mended
         const same = s.digs.length === digs.length && s.digs[0] === digs[0];
         if (!same) {
-          this.build(s, true);
+          this.build(s, 'hit');
           return;
         }
         s.heights.set(done.heights);
@@ -216,14 +218,18 @@ export class Land {
       },
       () => {
         if (this.left) return Infinity;
-        if (pressing || s.h) return 1;
+        if (why === 'hit' || s.h) return 1;
         const far = Math.hypot(
           (s.a + 0.5) * SQUARE - this.middle.x,
           (s.b + 0.5) * SQUARE - this.middle.y,
         );
         if (far < SEEN) return far / SEEN - 1;
-        // what has gone out of the picture again comes after all that is in it
-        return s.used < this.frame - 30 ? 1e5 + far : 10 + far;
+        if (s.used >= this.frame - 8) return 10 + far;
+        // what has gone out of the picture again is not built any more
+        return why === 'spare' ? 1e5 + far : Infinity;
+      },
+      () => {
+        s.busy = false;
       },
     );
   }
@@ -239,7 +245,7 @@ export class Land {
 
   private next(): void {
     const s = this.square(...this.later[this.sooner++]!);
-    if (!s.h) this.build(s, false);
+    if (!s.h) this.build(s, 'spare');
   }
 
   /** Have the squares of a stretch ready soon, those nearest to a place first. */
@@ -251,7 +257,7 @@ export class Land {
       for (let a = square(x0); a <= square(x1); a++) {
         const s = this.square(a, b);
         s.used = this.frame;
-        if (!s.h) this.build(s, false);
+        if (!s.h) this.build(s, 'seen');
       }
     // nothing to do: one that nobody has asked for yet
     while (this.pool.many && this.pool.load < 2 && this.sooner < this.later.length) this.next();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pageRoom } from './page-room';
+import { pageRoom, shut } from './page-room';
 
 type Presence = Record<string, unknown>;
 
@@ -96,8 +96,10 @@ describe('phones that hear of each other through the page', () => {
 
   it('are on their own where the page knows of nobody', async () => {
     expect(await pageRoom()).toBe(null);
+    expect(shut()).toBe(undefined);
     vi.stubGlobal('claude', { use: () => Promise.resolve(null) });
     expect(await pageRoom()).toBe(null);
+    expect(shut()).toMatch(/no way to other phones/);
     vi.stubGlobal('claude', { use: () => Promise.reject(new Error('not here')) });
     expect(await pageRoom()).toBe(null);
   });
