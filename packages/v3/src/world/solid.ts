@@ -102,6 +102,10 @@ export class Solid {
    * is over with it. */
   tag = '';
   strain = 0;
+  /** In an arena: how many of its blocks are worth a loose cube, once that was asked for, and how many
+   * it has lost since the last of those (game/scrap.ts). */
+  per = 0;
+  due = 0;
   /** What it weighs and where it can stand, as it was when it was last looked over. */
   private known: Weight | null = null;
   /** Where its coarse picture goes, worked out when it is drawn after it moved. */
@@ -351,7 +355,7 @@ export class Mender {
     private readonly errands: Errands,
     private readonly seen: (s: Solid) => boolean,
     private readonly fell: Fell,
-    private readonly crumb: (x: number, y: number, z: number, m: number) => void,
+    private readonly crumb: (x: number, y: number, z: number, m: number, from: Solid) => void,
   ) {}
 
   /** Those whose turn has come. */
@@ -440,7 +444,7 @@ export class Mender {
         for (const i of done.crumbs) {
           const at = [i % vol.sx, Math.floor(i / vol.sx) % vol.sy, Math.floor(i / vol.sx / vol.sy)];
           const m = clear(i);
-          if (m) this.crumb(...apply(s.m, [at[0]! + 0.5, at[1]! + 0.5, at[2]! + 0.5]), m);
+          if (m) this.crumb(...apply(s.m, [at[0]! + 0.5, at[1]! + 0.5, at[2]! + 0.5]), m, s);
         }
         s.left -= off;
         if (!shown) shows(done);

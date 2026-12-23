@@ -1,4 +1,5 @@
 import { Afar, type Beyond } from './afar';
+import { Domes } from './domes';
 import { about, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, type Many, type Run } from './batch';
 import { pow } from './exact';
@@ -140,6 +141,8 @@ export class Renderer {
    * nothing else is drawn with them. */
   private readonly holed: Record<Blocks, Program>;
   private readonly afar: Afar;
+  /** The domes over the homes of an arena, for this frame. */
+  readonly domes: Domes;
   /** Where the eye was when what is kept was last seen to. */
   private from: Vec3 = [0, 0, 0];
   private shadow: Target | null = null;
@@ -193,6 +196,7 @@ export class Renderer {
     };
     this.holed = blocks(true);
     this.afar = new Afar(gl, UNIT);
+    this.domes = new Domes(gl, UNIT);
     this.store = new Store(gl);
     this.all = new Batch(gl, this.store, takes, 0);
     this.kept = new Kept(gl, this.store, takes, this.programs);
@@ -264,6 +268,7 @@ export class Renderer {
   get built(): boolean {
     return (
       this.afar.done &&
+      this.domes.done &&
       [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
     );
   }
@@ -624,6 +629,7 @@ export class Renderer {
       all.run(p, water, UNIT.u_quads, UNIT.u_faces);
     }
     blocks('pane', [glass], lit);
+    this.domes.draw(vp, eye, this.time);
     gl.disable(gl.CULL_FACE);
     if (this.softs.n || this.halos.n) {
       p = programs.soft.use();

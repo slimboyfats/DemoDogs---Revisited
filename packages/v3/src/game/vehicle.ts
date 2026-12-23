@@ -6,6 +6,7 @@ import { sinks, stride } from '../models/stride';
 import { turn, type Place } from '../world/course';
 import { Rig, type RigPart, type Stock } from './rig';
 import type { Kin } from './garage';
+import type { Load } from './load';
 import type { GunSpec, Spec } from './specs';
 
 /** What a driver asks for. */
@@ -108,6 +109,8 @@ export class Vehicle {
   /** Whether it is on the road, and how deep the water is it goes through. */
   paved = true;
   wet = 0;
+  /** Whether it is as fast there as on the road. */
+  firm = true;
   /** Forward and to its left, blocks a second. */
   ahead = 0;
   aside = 0;
@@ -164,6 +167,9 @@ export class Vehicle {
   asleep = false;
   away = false;
   tag = '';
+  /** In an arena: which side it is on, and what it carries. */
+  team = -1;
+  load: Load | null = null;
   /** How far it opens its mouth, 0 to 1; how far round its tail is swung, or a leg to a kick, in
    * radians; how far its knees are bent, 0 to 1; and how giddy it is. */
   gape = 0;
@@ -287,7 +293,7 @@ export class Vehicle {
     const fy = Math.sin(this.a);
     let u = this.vx * fx + this.vy * fy;
     let w = -this.vx * fy + this.vy * fx;
-    const { lame, paved: road } = this;
+    const { lame, firm: road } = this;
     const floats = spec.kind === 'hover';
     this.braking = c.brake;
     this.gas = c.brake ? 0 : c.gas;
@@ -576,6 +582,12 @@ export class Vehicle {
     this.aim = v.aim - turn(v.a, a);
     Object.assign(this.lifts, v.lifts);
     this.placed = -1;
+  }
+
+  /** A part of it stands on something: so far up, once it has got there. */
+  raise(part: string, up: number, dt: number): void {
+    const now = this.lifts[part] ?? 0;
+    this.lifts[part] = now + (up - now) * Math.min(1, dt * 12);
   }
 
   /** Somebody else has put its parts elsewhere. */

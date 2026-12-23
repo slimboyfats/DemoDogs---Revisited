@@ -218,6 +218,7 @@ export class Pieces {
     const mine = s.own && s.h !== s.model.h ? s.h : null;
     const model: Model = { ...s.model, vol: s.vol, h: s.h, rough: null, count: s.left, kind };
     const p = new Piece(model, s.m, s.weight, mine);
+    [p.per, p.due] = [s.per, s.due];
     // the picture of it goes with the piece; what is left behind has nothing of its own
     if (s.rough && s.rough !== s.model.rough) this.r.release(s.rough);
     s.gone = true;

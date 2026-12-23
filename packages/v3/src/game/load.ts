@@ -1,0 +1,324 @@
+import { sq } from '../engine/exact';
+import { hung, identity, type Mat4 } from '../engine/math';
+import type { Renderer } from '../engine/renderer';
+import { dice } from '../models/kit';
+import { Rig, type RigPart, type Stock } from './rig';
+import { EDGE, sizeOf } from './scrap';
+import type { Spec } from './specs';
+import type { Vehicle } from './vehicle';
+
+/** The most a vehicle can carry. */
+export const FULL = 600;
+/** The cells about a vehicle there is room in, to both sides of its middle and up from the ground. */
+const ROOM = { x: 26, y: 20, z: 32 } as const;
+const [NX, NY, NZ] = [ROOM.x * 2, ROOM.y * 2, ROOM.z];
+/** What a cell further away from the vehicle costs: the pile grows up more than to its sides, more to
+ * the back than over the nose, where one looks; and how uneven it gets. */
+const COSTS = { up: 1, side: 1.7, back: 1.45, front: 2.5, down: 2.6, rough: 1.1 } as const;
+/** So many blocks of the vehicle in a cell, and there is no room for a cube in it. */
+const TAKEN = 22;
+/** Seconds a cube takes from where it was to where it stays. */
+const SNAPS = 0.17;
+
+/** What stands on top of it all: the dog and the gun, lifted by what is under them. */
+interface Rider {
+  readonly part: string;
+  /** How far it is up for each number of cubes. */
+  readonly up: Float32Array;
+}
+
+/** Where the cubes go on a make of vehicle, one after another. */
+interface Seats {
+  readonly at: Float32Array;
+  readonly riders: readonly Rider[];
+  /** How far the pile reaches from the vehicle's middle, forward and back, to its sides, and up,
+   * for each number of them. */
+  readonly front: Float32Array;
+  readonly back: Float32Array;
+  readonly side: Float32Array;
+  readonly high: Float32Array;
+}
+
+const known = new WeakMap<Stock, Seats>();
+
+/** The parts that ride on what is stacked up. */
+function riding(rig: Rig, spec: Spec): RigPart[] {
+  if (spec.kind === 'mech') return [];
+  const names = ['dog', 'gun', 'turret'];
+  return rig.parts.filter(
+    (p) => names.includes(p.part.name) && !(p.on && names.includes(p.on.part.name)),
+  );
+}
+
+/**
+ * Cell by cell, the one that is nearest to the vehicle first: so whatever number of cubes there are,
+ * they hang together, and the vehicle under them stays as big as it is.
+ */
+function seatsOf(stock: Stock, spec: Spec): Seats {
+  const was = known.get(stock);
+  if (was) return was;
+  const rig = new Rig(stock);
+  rig.place(identity(), {}, {});
+  const on = riding(rig, spec);
+  const rides = (p: RigPart | null): boolean => p !== null && (on.includes(p) || rides(p.on));
+
+  const index = (i: number, j: number, k: number): number => (k * NY + j) * NX + i;
+  const filled = new Uint8Array(NX * NY * NZ);
+  const cellOf = (x: number, y: number, z: number): number => {
+    const [i, j, k] = [
+      Math.floor(x / EDGE) + ROOM.x,
+      Math.floor(y / EDGE) + ROOM.y,
+      Math.floor(z / EDGE),
+    ];
+    return i < 0 || j < 0 || k < 0 || i >= NX || j >= NY || k >= NZ ? -1 : index(i, j, k);
+  };
+  for (const p of rig.parts) {
+    if (rides(p)) continue;
+    const { cells } = p.vol;
+    for (let i = 0; i < cells.length; i++) {
+      if (!cells[i]) continue;
+      const c = cellOf(...p.place(i));
+      if (c >= 0) filled[c] = Math.min(255, filled[c]! + 1);
+    }
+  }
+
+  // wheels and tracks go on turning, and nothing drags along the ground
+  const shut = (i: number, j: number, k: number): boolean => {
+    if (k < 1) return true;
+    const [x, y, z] = [(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, k * EDGE];
+    if (spec.kind === 'mech') return z < 34 && Math.abs(x) < 22;
+    if (spec.kind === 'tank') return z < 13;
+    if (spec.kind === 'hover') return z < 7;
+    return spec.feet.some(
+      (f) =>
+        Math.abs(x - f.x) < spec.wheel + 4 && Math.abs(y) > Math.abs(f.y) - 5 && z < spec.wheel * 2,
+    );
+  };
+
+  const cost = new Float32Array(filled.length).fill(Infinity);
+  const front: number[] = [];
+  const offer = (i: number, j: number, k: number, much: number): void => {
+    if (i < 1 || j < 1 || k < 1 || i >= NX - 1 || j >= NY - 1 || k >= NZ - 1) return;
+    const c = index(i, j, k);
+    if (filled[c]! >= TAKEN || much >= cost[c]! || shut(i, j, k)) return;
+    if (cost[c] === Infinity) front.push(c);
+    cost[c] = much;
+  };
+  const beside = (i: number, j: number, k: number, much: number): void => {
+    const rough = dice(i, j, k) * COSTS.rough;
+    offer(i, j, k + 1, much + COSTS.up + rough);
+    offer(i, j, k - 1, much + COSTS.down + rough);
+    offer(i, j + 1, k, much + COSTS.side + rough);
+    offer(i, j - 1, k, much + COSTS.side + rough);
+    offer(i + 1, j, k, much + COSTS.front + rough);
+    offer(i - 1, j, k, much + COSTS.back + rough);
+  };
+  for (let k = 0; k < NZ; k++)
+    for (let j = 0; j < NY; j++)
+      for (let i = 0; i < NX; i++) if (filled[index(i, j, k)]! >= TAKEN) beside(i, j, k, 0);
+
+  const at = new Float32Array(FULL * 3);
+  for (let n = 0; n < FULL && front.length; n++) {
+    let best = 0;
+    for (let q = 1; q < front.length; q++) if (cost[front[q]!]! < cost[front[best]!]!) best = q;
+    const c = front[best]!;
+    front[best] = front.at(-1)!;
+    front.pop();
+    const [i, j, k] = [c % NX, Math.floor(c / NX) % NY, Math.floor(c / NX / NY)];
+    at.set([(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, (k + 0.5) * EDGE], n * 3);
+    beside(i, j, k, cost[c]!);
+    cost[c] = -1;
+  }
+
+  const reaches = (f: (x: number, y: number, z: number) => number, least: number): Float32Array => {
+    const l = new Float32Array(FULL + 1);
+    l[0] = least;
+    for (let n = 0; n < FULL; n++)
+      l[n + 1] = Math.max(l[n]!, f(at[n * 3]!, at[n * 3 + 1]!, at[n * 3 + 2]!) + EDGE / 2);
+    return l;
+  };
+  const { hull } = spec;
+  const seats: Seats = {
+    at,
+    riders: on.map((p) => lifted(p, at)),
+    front: reaches((x) => x, hull.long),
+    back: reaches((x) => -x, hull.long),
+    side: reaches((_x, y) => Math.abs(y), hull.wide),
+    high: reaches((_x, _y, z) => z, hull.high),
+  };
+  known.set(stock, seats);
+  return seats;
+}
+
+/** How far up one that rides on it is, by how many cubes there are under its foot. */
+function lifted(p: RigPart, at: Float32Array): Rider {
+  const { cells } = p.vol;
+  let base = Infinity;
+  for (let i = 0; i < cells.length; i++) if (cells[i]) base = Math.min(base, p.place(i)[2]);
+  base -= 0.5;
+  const foot = new Set<number>();
+  const key = (x: number, y: number): number =>
+    (Math.floor(y / EDGE) + 64) * 128 + Math.floor(x / EDGE) + 64;
+  for (let i = 0; i < cells.length; i++) {
+    if (!cells[i]) continue;
+    const [x, y, z] = p.place(i);
+    if (z < base + EDGE) foot.add(key(x, y));
+  }
+  const up = new Float32Array(FULL + 1);
+  for (let n = 0; n < FULL; n++) {
+    const [x, y, z] = [at[n * 3]!, at[n * 3 + 1]!, at[n * 3 + 2]!];
+    up[n + 1] = Math.max(up[n]!, foot.has(key(x, y)) ? z + EDGE / 2 - base : 0);
+  }
+  return { part: p.part.name, up };
+}
+
+/**
+ * What a vehicle carries: cubes that cling to it all over, on its roof, its sides and its back. They
+ * sit in seats that are filled one after another, so whatever is knocked off, the rest closes up.
+ */
+export class Load {
+  n = 0;
+  private readonly m = new Uint8Array(FULL);
+  private readonly own = new Uint8Array(FULL);
+  /** Where each was, beside its seat, when it got it, and how many seconds ago that is: to look at. */
+  private readonly was = new Float32Array(FULL * 3);
+  private readonly age = new Float32Array(FULL);
+  private readonly seats: Seats;
+  /** How far the pile leans and how fast that goes: it is loose stuff, and comes after. */
+  private readonly lean = { x: 0, y: 0, vx: 0, vy: 0, u: 0, w: 0 };
+  private readonly at: Mat4 = identity();
+
+  constructor({ stock, spec }: Pick<Vehicle, 'stock' | 'spec'>) {
+    this.seats = seatsOf(stock, spec);
+  }
+
+  get full(): boolean {
+    return this.n >= FULL;
+  }
+
+  get room(): number {
+    return FULL - this.n;
+  }
+
+  /** How far it reaches beyond the vehicle, about. */
+  get reach(): number {
+    const { side, back } = this.seats;
+    return Math.max(side[this.n]! - side[0]!, back[this.n]! - back[0]!);
+  }
+
+  /** How far it reaches from the vehicle's middle, to its front and back, its sides and up. */
+  get box(): readonly [front: number, back: number, side: number, high: number] {
+    const { n, seats } = this;
+    return [seats.front[n]!, seats.back[n]!, seats.side[n]!, seats.high[n]!];
+  }
+
+  /** One more, that comes from there. */
+  takes(v: Vehicle, m: number, own: number, x: number, y: number, z: number): void {
+    if (this.full) return;
+    const k = this.n++;
+    this.m[k] = m;
+    this.own[k] = own;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const [dx, dy] = [x - v.x, y - v.y];
+    const { at } = this.seats;
+    this.was[k * 3] = dx * c + dy * s - at[k * 3]!;
+    this.was[k * 3 + 1] = dy * c - dx * s - at[k * 3 + 1]!;
+    this.was[k * 3 + 2] = z - v.z - at[k * 3 + 2]!;
+    this.age[k] = 0;
+  }
+
+  /** Where in the world the seat of one of them is. */
+  place(v: Vehicle, k: number): [number, number, number] {
+    const { at } = this.seats;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const [x, y] = [at[k * 3]!, at[k * 3 + 1]!];
+    return [v.x + c * x - s * y, v.y + s * x + c * y, v.z + at[k * 3 + 2]!];
+  }
+
+  /** The one that sits nearest to a place in the world. */
+  nearest(v: Vehicle, x: number, y: number, z: number): number {
+    const { at } = this.seats;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const [dx, dy, dz] = [x - v.x, y - v.y, z - v.z];
+    const [u, w] = [dx * c + dy * s, dy * c - dx * s];
+    let best = -1;
+    let least = Infinity;
+    for (let k = 0; k < this.n; k++) {
+      const far = sq(at[k * 3]! - u) + sq(at[k * 3 + 1]! - w) + sq(at[k * 3 + 2]! - dz);
+      if (far < least) [best, least] = [k, far];
+    }
+    return best;
+  }
+
+  /** One of them is off: the last one takes its seat. Gives back what it was. */
+  loses(k: number): { m: number; own: number } {
+    const gone = { m: this.m[k]!, own: this.own[k]! };
+    const last = --this.n;
+    if (k === last) return gone;
+    const { at } = this.seats;
+    this.m[k] = this.m[last]!;
+    this.own[k] = this.own[last]!;
+    for (let i = 0; i < 3; i++) this.was[k * 3 + i] = at[last * 3 + i]! - at[k * 3 + i]!;
+    this.age[k] = 0;
+    return gone;
+  }
+
+  /** How far from its place a rider is, by its part's name. */
+  *lifts(): Generator<readonly [part: string, up: number]> {
+    for (const { part, up } of this.seats.riders) yield [part, up[this.n]!];
+  }
+
+  /** So many seconds on, for the picture: what comes settles, what is piled up sways. */
+  step(v: Vehicle, dt: number): void {
+    for (let k = 0; k < this.n; k++) if (this.age[k]! < SNAPS) this.age[k]! += dt;
+    const { lean } = this;
+    // it stays behind when the vehicle pulls away, and leans out of a bend
+    const push = (v.ahead - lean.u) / dt;
+    const side = v.spin * v.ahead;
+    lean.u = v.ahead;
+    const most = (n: number, by: number): number => Math.max(-by, Math.min(by, n));
+    const to = { x: most(-push * 0.0004, 0.3), y: most(-side * 0.00032, 0.34) };
+    lean.vx += ((to.x - lean.x) * 190 - lean.vx * 9) * dt;
+    lean.vy += ((to.y - lean.y) * 190 - lean.vy * 9) * dt;
+    lean.x += lean.vx * dt;
+    lean.y += lean.vy * dt;
+  }
+
+  draw(r: Renderer, v: Vehicle): void {
+    const { n, seats, was, age, lean, at: to } = this;
+    if (!n) return;
+    hung(WORLD, v.x, v.y, v.z, v.roll, v.pitch, v.a, to);
+    const { at } = seats;
+    for (let k = 0; k < n; k++) {
+      const o = k * 3;
+      let [x, y, z] = [at[o]!, at[o + 1]!, at[o + 2]!];
+      // the higher it is the more it leans over
+      const up = sq(z / 30);
+      x += lean.x * up * 14;
+      y += lean.y * up * 14;
+      const own = this.own[k]!;
+      let turn = (own - 128) * 0.0016;
+      const left = 1 - age[k]! / SNAPS;
+      if (left > 0) {
+        const f = left * left;
+        x += was[o]! * f;
+        y += was[o + 1]! * f;
+        z += was[o + 2]! * f;
+        turn += f * 3;
+      }
+      r.cubes.add(
+        to[0]! * x + to[4]! * y + to[8]! * z + to[12]!,
+        to[1]! * x + to[5]! * y + to[9]! * z + to[13]!,
+        to[2]! * x + to[6]! * y + to[10]! * z + to[14]!,
+        sizeOf(own),
+        v.a + turn,
+        v.pitch,
+        this.m[k]!,
+        0,
+        own & 3,
+      );
+    }
+  }
+}
+
+const WORLD = identity();

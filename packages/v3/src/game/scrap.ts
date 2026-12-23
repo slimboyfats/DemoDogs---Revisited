@@ -1,0 +1,637 @@
+import { cube, sq } from '../engine/exact';
+import type { Vec3 } from '../engine/math';
+import type { Camera, Renderer } from '../engine/renderer';
+import type { Arena } from '../world/arena';
+import type { Solid, Told } from '../world/solid';
+import type { Game } from './game';
+import { FALL, type Vehicle } from './vehicle';
+
+/** A side of a loose cube, in blocks. */
+export const EDGE = 4;
+/** How many there may be at once, those in the domes among them. */
+const MOST = 6500;
+/** How big a thing must be for all of it to become cubes; of the rest of a bigger one only every so
+ * many blocks are worth one more, or a house would bury everybody. */
+const WORTH = { all: 40, more: 600 } as const;
+/** How far off a magnet reaches, and how far off one that is on its way is let go again. */
+export const MAGNET = { reach: 76, lets: 130 } as const;
+/** Seconds no magnet gets hold of one that was just knocked off: it is seen to fly first. */
+const SHY = 0.42;
+/** How fast one comes to a vehicle that pulls it, on top of how fast that goes itself: from afar,
+ * and when it is all but there; how soon it has turned that way; and how near is there. */
+const COMES = { far: 210, near: 420, turns: 9, there: 21 } as const;
+/** What is left of its speed when it strikes the ground, up and along; slower than that it lies. */
+const BOUNCE = { up: 0.34, on: 0.62, least: 62 } as const;
+/** How fast one rolls off a heap that is too steep, and hops as it does. */
+const ROLLS = { on: 40, up: 30 } as const;
+/** The squares in which it is known how many lie about: for those who look for a good many. */
+export const LOT = 64;
+
+/** What one of them does. */
+const enum Is {
+  Gone,
+  Flying,
+  Lying,
+  Pulled,
+}
+
+/**
+ * The cubes everybody is after in an arena: whatever loses blocks loses them as cubes, which fly,
+ * bounce and come to lie on one another in heaps. They are part of the rules and the same on every
+ * phone. Those that lie are kept by the cell they lie in, one on top of the other, so that nothing is
+ * done for them until something happens to them.
+ */
+export class Scrap {
+  readonly x = new Float32Array(MOST);
+  readonly y = new Float32Array(MOST);
+  readonly z = new Float32Array(MOST);
+  private readonly vx = new Float32Array(MOST);
+  private readonly vy = new Float32Array(MOST);
+  private readonly vz = new Float32Array(MOST);
+  /** What it is made of, and a number of its own: how it lies and how light it is. */
+  readonly m = new Uint8Array(MOST);
+  readonly own = new Uint8Array(MOST);
+  private readonly is = new Uint8Array(MOST);
+  /** Which vehicle pulls it, in the order of the game's; when one may; and in whose dome it is. */
+  private readonly by = new Int8Array(MOST);
+  private readonly shy = new Float32Array(MOST);
+  private readonly home = new Int8Array(MOST);
+  /** For those that lie: where, and the one under it. */
+  private readonly cell = new Int32Array(MOST);
+  private readonly under = new Int16Array(MOST);
+  /** Those there is room for, and those that do not lie. */
+  private readonly spare: number[] = [];
+  private readonly awake: number[] = [];
+
+  /** The cells of the arena: the one on top in each, and how many lie in it. */
+  private readonly wide: number;
+  private readonly deep: number;
+  private readonly top: Int16Array;
+  private readonly tall: Uint8Array;
+  /** How many that anybody may take lie in each lot. */
+  readonly lots: Uint16Array;
+  readonly lotsWide: number;
+
+  /** How many are in each of the domes. */
+  readonly held: number[];
+  /** How many there are. */
+  n = 0;
+
+  constructor(
+    private readonly game: Game,
+    readonly arena: Arena,
+  ) {
+    const { x0, y0, x1, y1 } = arena.whole;
+    this.wide = (x1 - x0) / EDGE;
+    this.deep = (y1 - y0) / EDGE;
+    this.top = new Int16Array(this.wide * this.deep);
+    this.tall = new Uint8Array(this.wide * this.deep);
+    this.lotsWide = Math.ceil((x1 - x0) / LOT);
+    this.lots = new Uint16Array(this.lotsWide * Math.ceil((y1 - y0) / LOT));
+    this.held = arena.homes.map(() => 0);
+    this.clear();
+  }
+
+  clear(): void {
+    this.n = this.awake.length = this.spare.length = 0;
+    for (let i = MOST - 1; i >= 0; i--) this.spare.push(i);
+    this.is.fill(Is.Gone);
+    this.top.fill(-1);
+    this.tall.fill(0);
+    this.lots.fill(0);
+    this.held.fill(0);
+  }
+
+  // ---- where they come from
+
+  /** How many blocks of a thing, of the usual size, are worth a cube. */
+  private per(s: Solid): number {
+    if (!s.per) {
+      const bulk = s.model.count * cube(s.model.scale);
+      s.per = bulk / Math.min(bulk / cube(EDGE), WORTH.all + bulk / WORTH.more);
+    }
+    return s.per;
+  }
+
+  /** How many cubes there still are in a thing. */
+  worth(s: Solid): number {
+    return (s.left * cube(s.model.scale)) / this.per(s);
+  }
+
+  /** Told of every block that a thing loses: every so many of them are a cube, that flies off as
+   * `way` says. `looks` is told of all of them too. */
+  off(s: Solid, way: (x: number, y: number, z: number) => Vec3, looks?: Told): Told {
+    const each = cube(s.model.scale);
+    const per = this.per(s);
+    return (x, y, z, m) => {
+      looks?.(x, y, z, m);
+      s.due += each;
+      if (s.due < per) return;
+      s.due -= per;
+      const [vx, vy, vz] = way(x, y, z);
+      this.add(x, y, z, vx, vy, vz, m);
+    };
+  }
+
+  /** The same for blocks that are knocked away from a place, so hard. */
+  from(s: Solid, x: number, y: number, z: number, hard: number, looks?: Told): Told {
+    const { game } = this;
+    return this.off(
+      s,
+      (px, py, pz) => {
+        const [dx, dy, dz] = [px - x, py - y, pz - z];
+        const l = Math.hypot(dx, dy, dz) || 1;
+        const v = hard * (0.45 + game.roll() * 0.75);
+        const side = hard * 0.35;
+        return [
+          (dx / l) * v + (game.roll() - 0.5) * side,
+          (dy / l) * v + (game.roll() - 0.5) * side,
+          Math.abs(dz / l) * v * 0.5 + hard * (0.45 + game.roll() * 0.6),
+        ];
+      },
+      looks,
+    );
+  }
+
+  /** And for those that something drives out of it: on with that, and a little any way. */
+  along(s: Solid, vx: number, vy: number, looks?: Told): Told {
+    const { game } = this;
+    const v = Math.hypot(vx, vy);
+    return this.off(
+      s,
+      () => {
+        const on = 0.25 + game.roll() * 0.75;
+        const wild = 24 + v * 0.35;
+        return [
+          vx * on + (game.roll() - 0.5) * wild,
+          vy * on + (game.roll() - 0.5) * wild,
+          50 + game.roll() * (50 + v * 0.35),
+        ];
+      },
+      looks,
+    );
+  }
+
+  /** A block came off it by itself, and only falls. */
+  drops(s: Solid, x: number, y: number, z: number, m: number): void {
+    const { game } = this;
+    const beside = (): number => (game.roll() - 0.5) * 50;
+    this.off(s, () => [beside(), beside(), 20])(x, y, z, m);
+  }
+
+  /** All that is left of a thing goes to cubes where it is. */
+  all(s: Solid, vx: number, vy: number): void {
+    const { cells } = s.vol;
+    const told = this.along(s, vx, vy);
+    for (let i = 0; i < cells.length; i++) {
+      const m = cells[i]!;
+      if (m) told(...s.place(i), m);
+    }
+  }
+
+  add(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    m: number,
+    own = Math.floor(this.game.roll() * 256),
+    shy = SHY,
+  ): void {
+    const i = this.spare.pop() ?? this.oldest();
+    if (i < 0) return;
+    this.n++;
+    this.x[i] = x;
+    this.y[i] = y;
+    this.z[i] = z;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.vz[i] = vz;
+    this.m[i] = m;
+    this.own[i] = own;
+    this.shy[i] = this.game.time + shy;
+    this.is[i] = Is.Flying;
+    this.by[i] = this.home[i] = -1;
+    this.awake.push(i);
+    this.dwells(i);
+  }
+
+  /** There is no room: one that lies about and that nobody has a dome over goes. */
+  private oldest(): number {
+    for (let k = 0; k < 60; k++) {
+      const i = Math.floor(this.game.roll() * MOST);
+      if (this.is[i] !== Is.Lying || this.home[i]! >= 0) continue;
+      this.lift(i);
+      this.gone(i);
+      return this.spare.pop()!;
+    }
+    return -1;
+  }
+
+  private gone(i: number): void {
+    this.is[i] = Is.Gone;
+    if (this.home[i]! >= 0) this.held[this.home[i]!]!--;
+    const at = this.awake.indexOf(i);
+    if (at >= 0) this.awake.splice(at, 1);
+    this.spare.push(i);
+    this.n--;
+  }
+
+  /** Whose dome it is in now, if anybody's. */
+  private dwells(i: number): void {
+    const { homes } = this.arena;
+    const was = this.home[i]!;
+    let now = -1;
+    for (let k = 0; k < homes.length; k++) {
+      const { x, y, r } = homes[k]!;
+      const far = sq(this.x[i]! - x) + sq(this.y[i]! - y) + sq(this.z[i]!);
+      // one that is in is so to the last bit of it, or it would be in and out at the rim
+      if (far < sq(was === k ? r : r - EDGE)) now = k;
+    }
+    if (now === was) return;
+    if (was >= 0) this.held[was]!--;
+    if (now >= 0) this.held[now]!++;
+    this.home[i] = now;
+    this.game.bout?.crossed(Math.max(was, now), this.x[i]!, this.y[i]!, this.z[i]!);
+  }
+
+  // ---- how they lie
+
+  private at(x: number, y: number): number {
+    const { x0, y0 } = this.arena.whole;
+    const a = Math.floor((x - x0) / EDGE);
+    const b = Math.floor((y - y0) / EDGE);
+    return a < 0 || b < 0 || a >= this.wide || b >= this.deep ? -1 : b * this.wide + a;
+  }
+
+  private lot(x: number, y: number): number {
+    const { x0, y0 } = this.arena.whole;
+    return Math.floor((y - y0) / LOT) * this.lotsWide + Math.floor((x - x0) / LOT);
+  }
+
+  /** How high what lies in a cell comes: its uppermost cube, or the ground. */
+  private roof(c: number): number {
+    const i = this.top[c]!;
+    if (i >= 0) return this.z[i]! + EDGE / 2;
+    const { x0, y0 } = this.arena.whole;
+    const [a, b] = [c % this.wide, Math.floor(c / this.wide)];
+    return this.game.world.height(x0 + (a + 0.5) * EDGE, y0 + (b + 0.5) * EDGE);
+  }
+
+  /** How high the cubes come that lie at a place, over nothing: 0 where there are none. */
+  heap(x: number, y: number): number {
+    const c = this.at(x, y);
+    const i = c < 0 ? -1 : this.top[c]!;
+    return i < 0 ? 0 : this.z[i]! + EDGE / 2;
+  }
+
+  private lies(i: number, c: number, roof: number): void {
+    const { x0, y0 } = this.arena.whole;
+    const [a, b] = [c % this.wide, Math.floor(c / this.wide)];
+    // not quite in the middle of its cell: they were not laid there by hand
+    const own = this.own[i]!;
+    this.x[i] = x0 + (a + 0.5) * EDGE + ((own & 7) - 3.5) * 0.09;
+    this.y[i] = y0 + (b + 0.5) * EDGE + (((own >> 3) & 7) - 3.5) * 0.09;
+    this.z[i] = roof + EDGE / 2;
+    this.is[i] = Is.Lying;
+    this.cell[i] = c;
+    this.under[i] = this.top[c]!;
+    this.top[c] = i;
+    this.tall[c]!++;
+    this.dwells(i);
+    if (this.home[i]! < 0) this.lots[this.lot(this.x[i]!, this.y[i]!)]!++;
+  }
+
+  /** One that lay is loose again, and all that lay on it. */
+  private lift(i: number): void {
+    const c = this.cell[i]!;
+    for (;;) {
+      const k = this.top[c]!;
+      this.top[c] = this.under[k]!;
+      this.tall[c]!--;
+      if (this.home[k]! < 0) this.lots[this.lot(this.x[k]!, this.y[k]!)]!--;
+      this.is[k] = Is.Flying;
+      this.vx[k] = this.vy[k] = this.vz[k] = 0;
+      this.awake.push(k);
+      if (k === i) break;
+    }
+    this.slumps(c);
+  }
+
+  /** What lay beside it higher than it can now rolls down there. */
+  private slumps(c: number): void {
+    const roof = this.roof(c);
+    for (const [dx, dy] of BESIDE) {
+      const n = c + dy * this.wide + dx;
+      const i = this.top[n] ?? -1;
+      if (i < 0 || this.z[i]! + EDGE / 2 < roof + EDGE * 2.4) continue;
+      this.lift(i);
+      this.vx[i] = -dx * ROLLS.on;
+      this.vy[i] = -dy * ROLLS.on;
+      this.vz[i] = ROLLS.up * 0.5;
+    }
+  }
+
+  // ---- so many seconds on
+
+  step(dt: number): void {
+    const { awake } = this;
+    // some come to lie and leave the list, some that they set rolling join it
+    for (let k = awake.length - 1; k >= 0; k--) {
+      const i = awake[k]!;
+      const stays = this.is[i] === Is.Pulled ? this.comes(i, dt) : this.flies(i, dt);
+      if (stays) continue;
+      const last = awake.pop()!;
+      if (k < awake.length) awake[k] = last;
+    }
+  }
+
+  /** Through the air, and down. Gives back whether it goes on. */
+  private flies(i: number, dt: number): boolean {
+    const { inside } = this.arena;
+    this.vz[i]! -= FALL * dt;
+    let x = this.x[i]! + this.vx[i]! * dt;
+    let y = this.y[i]! + this.vy[i]! * dt;
+    const z = (this.z[i]! += this.vz[i]! * dt);
+    if (inside(x, y) < EDGE) {
+      // off the wall that shuts the arena in, however high it flies: or nobody would get it again
+      const [c, s] = inward(inside, x, y);
+      const out = this.vx[i]! * c + this.vy[i]! * s;
+      if (out < 0) {
+        this.vx[i]! -= c * out * 1.5;
+        this.vy[i]! -= s * out * 1.5;
+      }
+      const deep = EDGE - inside(x, y);
+      x += c * deep;
+      y += s * deep;
+    }
+    this.x[i] = x;
+    this.y[i] = y;
+    this.dwells(i);
+    const c = this.at(x, y);
+    if (c < 0) return true;
+    const roof = this.roof(c);
+    if (z - EDGE / 2 > roof) return true;
+    if (this.vz[i]! > 0 && roof - z < EDGE) return true;
+    // up against the side of a heap: it stays before it, or goes over it where that is low
+    if (roof - z > EDGE * 1.6) {
+      this.x[i] = x - this.vx[i]! * dt;
+      this.y[i] = y - this.vy[i]! * dt;
+      this.vx[i]! *= -0.3;
+      this.vy[i]! *= -0.3;
+      // it was born in there: up it goes
+      if (roof - z > EDGE * 3) this.z[i]! += 60 * dt;
+      return true;
+    }
+    this.z[i] = roof + EDGE / 2;
+    const down = -this.vz[i]!;
+    if (down > BOUNCE.least || sq(this.vx[i]!) + sq(this.vy[i]!) > sq(BOUNCE.least)) {
+      this.vz[i] = Math.max(24, down * BOUNCE.up);
+      this.vx[i]! *= BOUNCE.on;
+      this.vy[i]! *= BOUNCE.on;
+      return true;
+    }
+    const way = this.lower(c, roof, this.own[i]!);
+    if (way) {
+      this.vx[i] = way[0] * ROLLS.on;
+      this.vy[i] = way[1] * ROLLS.on;
+      this.vz[i] = ROLLS.up;
+      return true;
+    }
+    this.lies(i, c, roof);
+    return false;
+  }
+
+  /** The way down off a cell, if one beside it is that much lower. */
+  private lower(c: number, roof: number, own: number): readonly [number, number] | null {
+    if (!this.tall[c]) return null;
+    for (let k = 0; k < 4; k++) {
+      const way = BESIDE[(k + own) & 3]!;
+      const n = c + way[1] * this.wide + way[0];
+      if (n >= 0 && n < this.tall.length && this.roof(n) < roof - EDGE * 1.5) return way;
+    }
+    return null;
+  }
+
+  /** To whoever pulls it. Gives back whether it is still on its way. */
+  private comes(i: number, dt: number): boolean {
+    const { game } = this;
+    const v = game.vehicles[this.by[i]!];
+    const lets = (): boolean => {
+      this.is[i] = Is.Flying;
+      return true;
+    };
+    if (!v?.alive || v.load?.full || v.away) return lets();
+    const [dx, dy, dz] = [v.x - this.x[i]!, v.y - this.y[i]!, v.z + v.spec.mid + 4 - this.z[i]!];
+    const far = Math.hypot(dx, dy, dz) || 1;
+    if (far > MAGNET.lets + v.load!.reach) return lets();
+    if (far < COMES.there + v.load!.reach * 0.7) {
+      v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!);
+      game.bout?.got(v);
+      this.is[i] = Is.Gone;
+      if (this.home[i]! >= 0) this.held[this.home[i]!]!--;
+      this.spare.push(i);
+      this.n--;
+      return false;
+    }
+    const fast = COMES.near + (COMES.far - COMES.near) * Math.min(1, far / MAGNET.reach);
+    const k = Math.min(1, dt * COMES.turns);
+    this.vx[i]! += (v.vx + (dx / far) * fast - this.vx[i]!) * k;
+    this.vy[i]! += (v.vy + (dy / far) * fast - this.vy[i]!) * k;
+    this.vz[i]! += ((dz / far) * fast - this.vz[i]!) * k;
+    this.x[i]! += this.vx[i]! * dt;
+    this.y[i]! += this.vy[i]! * dt;
+    this.z[i] = Math.max(
+      this.z[i]! + this.vz[i]! * dt,
+      game.world.height(this.x[i]!, this.y[i]!) + EDGE / 2,
+    );
+    this.dwells(i);
+    // what flies into a dome on its way belongs there
+    return this.home[i]! >= 0 ? lets() : true;
+  }
+
+  // ---- what is done to them
+
+  /** The magnet of a vehicle gets hold of all it reaches that is nobody's. */
+  pull(v: Vehicle, who: number): void {
+    const { load } = v;
+    if (!load || load.full) return;
+    const { time } = this.game;
+    const r = MAGNET.reach + load.reach * 0.6;
+    const take = (i: number): void => {
+      if (this.home[i]! >= 0 || this.shy[i]! > time) return;
+      if (this.is[i] === Is.Lying) this.lift(i);
+      this.is[i] = Is.Pulled;
+      this.by[i] = who;
+    };
+    for (const i of this.awake)
+      if (this.is[i] === Is.Flying && sq(this.x[i]! - v.x) + sq(this.y[i]! - v.y) < r * r) take(i);
+    let room = load.room;
+    this.each(v.x, v.y, r, (c) => {
+      // the top one of each heap first; the rest have their turn
+      if (room-- > 0) take(this.top[c]!);
+    });
+  }
+
+  /** Every cell within `r` of a place in which something lies. */
+  private each(x: number, y: number, r: number, f: (c: number) => void): void {
+    const { x0, y0 } = this.arena.whole;
+    const a0 = Math.max(0, Math.floor((x - r - x0) / EDGE));
+    const a1 = Math.min(this.wide - 1, Math.floor((x + r - x0) / EDGE));
+    const b0 = Math.max(0, Math.floor((y - r - y0) / EDGE));
+    const b1 = Math.min(this.deep - 1, Math.floor((y + r - y0) / EDGE));
+    for (let b = b0; b <= b1; b++)
+      for (let a = a0; a <= a1; a++) {
+        const c = b * this.wide + a;
+        if (this.top[c]! < 0) continue;
+        if (sq(x0 + (a + 0.5) * EDGE - x) + sq(y0 + (b + 0.5) * EDGE - y) < r * r) f(c);
+      }
+  }
+
+  /** A blast sends all that lies near it flying, but nobody blows up a heap of their own. */
+  blast(x: number, y: number, z: number, r: number, by: Vehicle | null): void {
+    const { game } = this;
+    const reach = r * 2.1;
+    const throws = (i: number): void => {
+      const [dx, dy, dz] = [this.x[i]! - x, this.y[i]! - y, this.z[i]! - z];
+      const far = Math.hypot(dx, dy, dz) || 1;
+      const k = Math.max(0.12, 1 - far / (reach * 1.15)) * (0.7 + game.roll() * 0.6);
+      const v = 330 * k;
+      this.vx[i]! += (dx / far) * v + (game.roll() - 0.5) * 50;
+      this.vy[i]! += (dy / far) * v + (game.roll() - 0.5) * 50;
+      this.vz[i] = Math.max(this.vz[i]!, 0) + Math.max(0, dz / far) * v * 0.5 + 70 + 190 * k;
+      if (this.is[i] === Is.Pulled) this.is[i] = Is.Flying;
+      this.shy[i] = Math.max(this.shy[i]!, game.time + SHY);
+    };
+    const safe = (i: number): boolean => this.home[i]! >= 0 && by?.team === this.home[i];
+    for (const i of this.awake)
+      if (sq(this.x[i]! - x) + sq(this.y[i]! - y) + sq(this.z[i]! - z) < reach * reach && !safe(i))
+        throws(i);
+    this.each(x, y, reach, (c) => {
+      // from the top down, as far as the blast gets
+      while (this.top[c]! >= 0) {
+        const i = this.top[c]!;
+        if (safe(i)) return;
+        const near = sq(this.x[i]! - x) + sq(this.y[i]! - y) + sq(this.z[i]! - z);
+        if (near > reach * reach && this.z[i]! < z) return;
+        this.lift(i);
+        if (near < reach * reach) throws(i);
+      }
+    });
+  }
+
+  /** So many of a heap fly off where a round strikes it. */
+  chip(x: number, y: number, z: number, n: number, dx: number, dy: number): void {
+    const { game } = this;
+    this.each(x, y, EDGE * 2.4, (c) => {
+      const i = this.top[c]!;
+      if (n <= 0 || this.z[i]! < z - EDGE * 2) return;
+      n--;
+      this.lift(i);
+      this.vx[i] = -dx * 60 + (game.roll() - 0.5) * 190;
+      this.vy[i] = -dy * 60 + (game.roll() - 0.5) * 190;
+      this.vz[i] = 110 + game.roll() * 110;
+    });
+  }
+
+  /** What a vehicle drives into and has no use for flies off before it. Gives back how many. */
+  plough(v: Vehicle): number {
+    const { game } = this;
+    const { long, wide, high } = v.spec.hull;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    let n = 0;
+    this.each(v.x, v.y, Math.hypot(long, wide) + 2, (k) => {
+      const first = this.top[k]!;
+      const [dx, dy] = [this.x[first]! - v.x, this.y[first]! - v.y];
+      const on = dx * c + dy * s;
+      const side = dy * c - dx * s;
+      if (Math.abs(on) > long + 2 || Math.abs(side) > wide + 2) return;
+      const own = v.team >= 0 && this.home[first] === v.team;
+      while (this.top[k]! >= 0) {
+        const i = this.top[k]!;
+        if (this.z[i]! < v.z - 1) return;
+        const over = this.z[i]! > v.z + high + EDGE;
+        this.lift(i);
+        n++;
+        // through their own they only wade: it hops, and falls back
+        const hard = own ? 0.12 : 0.55 + game.roll() * 0.55;
+        const out = own ? 0.1 : 0.5;
+        this.vx[i] = v.vx * hard - s * side * out * 5 + (game.roll() - 0.5) * 40;
+        this.vy[i] = v.vy * hard + c * side * out * 5 + (game.roll() - 0.5) * 40;
+        this.vz[i] = (own ? 60 : 80) + game.roll() * (over ? 30 : 40 + v.speed * 0.45);
+      }
+    });
+    return n;
+  }
+
+  /** The ground is not what it was there. */
+  wake(x: number, y: number, r: number): void {
+    this.each(x, y, r, (c) => {
+      let i = this.top[c]!;
+      while (this.under[i]! >= 0) i = this.under[i]!;
+      this.lift(i);
+    });
+  }
+
+  /** The lot with the most in it that is worth the way there from a place, and how good that is. */
+  best(x: number, y: number, but = 1): { x: number; y: number; n: number; worth: number } | null {
+    const { x0, y0 } = this.arena.whole;
+    let best: { x: number; y: number; n: number; worth: number } | null = null;
+    for (let i = 0; i < this.lots.length; i++) {
+      const n = this.lots[i]!;
+      if (n < 6) continue;
+      const u = x0 + ((i % this.lotsWide) + 0.5) * LOT;
+      const v = y0 + (Math.floor(i / this.lotsWide) + 0.5) * LOT;
+      const worth = Math.min(n, 90) / (90 + Math.hypot(u - x, v - y) * but);
+      if (!best || worth > best.worth) best = { x: u, y: v, n, worth };
+    }
+    return best;
+  }
+
+  /** A few numbers that say how it all lies. */
+  *print(): Generator<number> {
+    yield this.n;
+    yield this.awake.length;
+    for (const n of this.held) yield n;
+    for (const i of this.awake) yield this.x[i]! + this.z[i]!;
+  }
+
+  // ---- the picture
+
+  draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
+    const { time } = this.game;
+    const [fx, fy] = [Math.sin(heading), Math.cos(heading)];
+    // what is behind the eye need not be sent
+    const back = -away * Math.cos(tilt) - 12;
+    for (let i = 0; i < MOST; i++) {
+      const is = this.is[i]!;
+      if (is === Is.Gone) continue;
+      const [x, y] = [this.x[i]!, this.y[i]!];
+      if ((x - at[0]) * fx + (y - at[1]) * fy < back) continue;
+      const own = this.own[i]!;
+      const lies = is === Is.Lying;
+      const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
+      const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
+      r.cubes.add(x, y, this.z[i]!, sizeOf(own), turn, tip, this.m[i]!, 0, own & 3);
+    }
+  }
+}
+
+const BESIDE = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+] as const;
+
+/** They are not all quite as big as each other. */
+export const sizeOf = (own: number): number => EDGE * (0.9 + ((own >> 4) & 3) * 0.035);
+
+/** Which way the arena lies from a place at its rim. */
+function inward(inside: Arena['inside'], x: number, y: number): readonly [number, number] {
+  const [dx, dy] = [inside(x + 1, y) - inside(x - 1, y), inside(x, y + 1) - inside(x, y - 1)];
+  const l = Math.hypot(dx, dy) || 1;
+  return [dx / l, dy / l];
+}

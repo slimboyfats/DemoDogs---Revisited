@@ -13,10 +13,12 @@ import type { Pool } from '../work/pool';
 import { assembled, thing } from '../work/shelf';
 import { turn, type Stand } from '../world/course';
 import { Scene } from '../world/scene';
-import { Mender, type Solid } from '../world/solid';
+import { Mender, type Solid, type Told } from '../world/solid';
 import { HALF } from '../world/track';
+import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
+import { Bout, type Rules } from './bout';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
 import { Healing } from './healing';
@@ -115,10 +117,16 @@ const SNAP = { from: 125, keeps: 0.4, again: 0.16 } as const;
 const BURIES = { least: 0.1, more: 0.3, next: 0.25, for: 1.2 } as const;
 /** How fast a tree that comes down goes over, in radians a second, and how fast up first. */
 const TOPPLES = { spin: 3.1, up: 45 } as const;
+/** How many seconds what came off something is still one piece in an arena; and from how fast on what
+ * is loose there goes to cubes when somebody drives into it, and what part of the speed its weight
+ * would cost one that does. */
+const WHOLE = 2.4;
+const BURSTS = { from: 70, costs: 0.5 } as const;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
 const IDLE = idle();
+const NOBODY: Told = () => {};
 /** How fast a gun is turned as a rule, in radians a second, and who points one down at people. */
 const SWINGS = 7;
 const LOOKS_DOWN = new Set<Vehicle['spec']['kind']>(['post', 'beast']);
@@ -174,6 +182,8 @@ type Met =
   | { t: number; kind: 'thing'; s: Solid }
   | { t: number; kind: 'piece'; s: Piece }
   | { t: number; kind: 'part'; s: RigPart; v: Vehicle }
+  | { t: number; kind: 'load'; v: Vehicle }
+  | { t: number; kind: 'heap' }
   | { t: number; kind: 'crate'; crate: Crate }
   | { t: number; kind: 'mine'; mine: Mine };
 
@@ -227,11 +237,14 @@ export interface Noise {
     | 'wade'
     | 'hiss'
     | 'flutter'
-    | 'freed';
+    | 'freed'
+    | 'stick'
+    | 'stack'
+    | 'spill';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
-  /** How high a dog's voice is. */
+  /** How high a dog's voice is, or how high up a click. */
   readonly voice?: number;
 }
 
@@ -267,6 +280,9 @@ export class Game {
   race!: Race;
   /** What there is to do, in a world nobody races in. */
   mission: Mission | null = null;
+  /** The round that is played, in an arena, and what the next one goes by. */
+  bout: Bout | null = null;
+  rules: Rules = 'teams';
   /** Whether they are still being looked at, before anything begins. */
   waiting = true;
   time = 0;
@@ -357,6 +373,7 @@ export class Game {
         v?.settle();
         const { scale, kind } = from.model;
         const p = this.pieces.fromBit(bit, from.m, scale, kind);
+        p.per = from.per;
         const whole = from as Partial<Piece>;
         // it goes on as what it was part of went, and over the way that was hit; half a tower goes
         // where its own weight takes it
@@ -374,8 +391,9 @@ export class Game {
         p.wx = -from.blowY * k;
         p.wy = from.blowX * k;
       },
-      (x, y, z, m) => {
+      (x, y, z, m, from) => {
         if (this.chance() < 0.5) this.fx.chip(x, y, z, m);
+        this.bout?.scrap.drops(from, x, y, z, m);
       },
     );
     this.bullet = r.upload(thing('round').mesh, PASS.picture);
@@ -472,7 +490,8 @@ export class Game {
 
   /** For how many seconds it has been over for the driver, one way or the other; null: it is not. */
   get over(): number | null {
-    const { mission, race, mark } = this;
+    const { bout, mission, race, mark } = this;
+    if (bout) return bout.over ? bout.after : null;
     if (mission) return mission.over && mission.after;
     return mark.time === null ? null : race.clock - mark.time;
   }
@@ -482,13 +501,16 @@ export class Game {
     return !v.cat && this.entry(v).time !== null;
   }
 
-  /** Whether two are against each other: in a race everyone is, on a mission dogs and cats are. */
+  /** Whether two are against each other: in a race everyone is, on a mission dogs and cats are, in an
+   * arena those of two sides. */
   foes(a: Vehicle, b: Vehicle): boolean {
+    if (this.bout) return this.bout.foes(a, b);
     return a !== b && (!this.mission || a.cat !== b.cat);
   }
 
   /** How much of the harm it could do a blow by one of them does to another. */
   private bears(v: Vehicle, by: Vehicle | null): number {
+    if (this.bout) return this.bout.bears(v, by);
     if (this.mission) return this.mission.bears(v, by);
     return !by || by.driven ? 1 : GENTLE;
   }
@@ -517,12 +539,15 @@ export class Game {
       this.races = party.seed % GRID.length;
     }
     const { orders } = this.world;
+    const { arena } = worldOf(this.world.name);
+    this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
     const others = this.mission?.mates(crew) ?? this.field(crew);
     const makes = [...others, ...crew];
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
+    this.bout = arena ? new Bout(this, arena, this.rules, makes.length, crew.length) : null;
     this.waiting = true;
     this.view.near = true;
     this.vehicles.length = 0;
@@ -530,15 +555,18 @@ export class Game {
     this.shotAt = [];
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
-      const p = this.world.course.stand(e.s, e.d);
+      const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
       const v = this.build(m, p.x, p.y, p.a);
       v.driven = i >= this.first;
+      this.bout?.joins(v, i);
       this.vehicles.push(v);
     });
     // the driver's own is let down out of the air, on to its springs
     for (const v of this.people) v.z += DROP;
     this.drivers = makes.map((m, i) =>
-      i >= this.first ? null : (this.mission?.mate(i) ?? new Rival(i + 1, NATURES[m])),
+      i >= this.first
+        ? null
+        : (this.bout?.mind(i) ?? this.mission?.mate(i) ?? new Rival(i + 1, NATURES[m])),
     );
     this.mission?.post();
     this.held.length = this.round.length = this.stays.length = this.tick = this.slow = 0;
@@ -616,8 +644,10 @@ export class Game {
   }
 
   /** Whether a place is about where somebody looks who drives. The rules ask this and never what is
-   * truly on the screen (`fx.seen`): a race goes the same way on every phone. */
+   * truly on the screen (`fx.seen`): a race goes the same way on every phone. In an arena one sees
+   * all of it. */
   private about(x: number, y: number): boolean {
+    if (this.bout) return true;
     const { side, down, up, ahead } = ABOUT;
     for (let i = this.first; i < this.race.entries.length; i++) {
       const v = this.vehicles[i];
@@ -653,8 +683,8 @@ export class Game {
     return v;
   }
 
-  noise(what: Noise['what'], x: number, y: number, loud = 1): void {
-    if (this.noises.length < 60) this.noises.push({ what, x, y, loud });
+  noise(what: Noise['what'], x: number, y: number, loud = 1, voice?: number): void {
+    if (this.noises.length < 60) this.noises.push({ what, x, y, loud, ...(voice && { voice }) });
   }
 
   /** A dog says what it thinks of it, or a cat does. */
@@ -673,8 +703,8 @@ export class Game {
   }
 
   /** It is over: from now on somebody else has the wheel of whatever people drive. */
-  rest(mind: () => Mind): void {
-    for (const [i, v] of this.vehicles.entries()) if (v.driven) this.drivers[i] = mind();
+  rest(mind: (i: number) => Mind): void {
+    for (const [i, v] of this.vehicles.entries()) if (v.driven) this.drivers[i] = mind(i);
   }
 
   /** One of a party is gone, by their number in it, or back again: as long as they are away their
@@ -685,9 +715,11 @@ export class Game {
     if (!v || v.driven === there) return;
     v.driven = there;
     this.held[i] = undefined;
-    if (this.mission?.over || this.home(v)) return;
+    if (this.bout?.over || this.mission?.over || this.home(v)) return;
     const alone = (): Mind =>
-      this.mission ? this.mission.mate(k) : new Rival(i + 1, NATURES[this.race.entries[i]!.make]);
+      this.bout?.mind(i) ??
+      this.mission?.mate(k) ??
+      new Rival(i + 1, NATURES[this.race.entries[i]!.make]);
     this.drivers[i] = there ? null : alone();
   }
 
@@ -706,6 +738,7 @@ export class Game {
     for (const s of shots) for (const n of [s.x, s.y, s.z]) print(n);
     for (const c of crates.all) print(c.back);
     for (const m of mines.all) print(m.x);
+    for (const n of this.bout?.print() ?? []) print(n);
     print(this.dice);
     print(this.time);
     return printed[0];
@@ -735,7 +768,7 @@ export class Game {
       if (!v.alive) {
         if (!v.away) v.dead += this.dt;
         // a cat has only the one life here
-        if (v.cat || this.mission?.over) continue;
+        if (v.cat || this.mission?.over || this.bout?.over) continue;
         if (v.dead > (v.driven ? 2.2 : 3)) this.revive(i);
         continue;
       }
@@ -765,16 +798,18 @@ export class Game {
       this.aim(v, c, (tick + i) % 4 === 0);
       this.lean(v, i, (tick + i) % ROUND === 0);
       if (!running || v.cat) continue;
-      this.along(i);
+      if (this.bout) this.finds(v);
+      else this.along(i);
       this.wedged(i, c);
       if (c.tow) this.tow(v);
     }
     this.mission?.step(this.dt, tick);
+    this.bout?.step(this.dt, tick);
     this.bumps();
     if (tick % 2) {
       this.crates.step(this.time, this.floor);
       // whoever drives and is hurt finds what it takes before long
-      if (tick % 64 === 1)
+      if (tick % 64 === 1 && !this.bout)
         this.crates.mind(
           this.people.map((v) => ({ v, s: this.entry(v).s })),
           this.world.racing,
@@ -789,6 +824,8 @@ export class Game {
     for (const p of this.pieces.all) {
       p.step(this.dt, this.floor, this.onStruck);
       if (p.fuse <= 0 && !p.gone) this.burst(p);
+      // in an arena nothing lies about but cubes
+      else if (this.bout && (p.asleep || p.age > WHOLE)) this.ruins.crumble(p);
     }
     for (const p of this.pieces.spare) this.ruins.crumble(p);
     this.pieces.tidy();
@@ -816,6 +853,8 @@ export class Game {
   private find(v: Vehicle): void {
     v.near = this.world.course.near(v.x, v.y, v.spot) !== null;
     v.paved = v.near && (Math.abs(v.spot.d) < HALF + 14 || this.world.paved(v.x, v.y));
+    // on the lawn of an arena one is as fast as on the road
+    v.firm = v.paved || this.bout !== null;
     this.wading.step(v);
   }
 
@@ -869,7 +908,8 @@ export class Game {
     else if (gas > 0 || brake) stay.for += this.dt;
     if (stay.for < (v.driven ? STUCK.driver : STUCK.other)) return;
     this.tow(v);
-    if (v === this.me && !this.mission?.over) this.news.push({ text: 'BACK ON THE ROAD' });
+    if (v === this.me && !this.mission?.over)
+      this.news.push({ text: this.bout ? 'FREE AGAIN' : 'BACK ON THE ROAD' });
   }
 
   /** How one is getting on round the lap. */
@@ -882,8 +922,7 @@ export class Game {
     const crossed = race.follow(e, v.near ? v.spot : null, way, this.dt);
     if (e.lost > 2) this.tow(v);
     // on a mission all of them are for those who drive
-    const c = this.mission && !v.driven ? null : this.crates.met(v, v.driven);
-    if (c) this.open(v, c);
+    if (!this.mission || v.driven) this.finds(v);
     if (!crossed || this.mission) return;
     race.rank();
     const mine = v === this.me;
@@ -901,6 +940,12 @@ export class Game {
     }
   }
 
+  /** A crate, if there is one where a vehicle is. */
+  private finds(v: Vehicle): void {
+    const c = v.alive && this.crates.met(v, v.driven);
+    if (c) this.open(v, c);
+  }
+
   /** Paper out of both towers at the line. */
   private flag(n: number): void {
     for (const d of [-1, 1]) {
@@ -915,7 +960,10 @@ export class Game {
     const { x, y, driven } = vehicles[i]!;
     const driver = this.leads(i);
     const want = berth(i, vehicles.length - 1, race.clock);
-    const band = e && !mission ? pace(e.run - this.entry(driver).run, want, this.about(x, y)) : 1;
+    const band =
+      e && !mission && !this.bout
+        ? pace(e.run - this.entry(driver).run, want, this.about(x, y))
+        : 1;
     const home = Boolean(e && e.time !== null);
     return {
       course: world.course,
@@ -990,6 +1038,7 @@ export class Game {
       (!this.race.running ||
         me.age < 3 ||
         (!this.mission &&
+          !this.bout &&
           this.vehicles.some(
             (o) => o !== me && o.alive && Math.hypot(o.x - me.x, o.y - me.y) < 150,
           )));
@@ -1009,6 +1058,7 @@ export class Game {
 
   /** Whom a vehicle's gun turns to: the one that is most nearly ahead of it and not far off. */
   private target(v: Vehicle): Prey | null {
+    if (this.bout) return this.bout.prey(v);
     if (this.mission) return this.mission.prey(v);
     let best: Vehicle | null = null;
     let least = 1;
@@ -1126,7 +1176,7 @@ export class Game {
   /** How much of a round's harm those of a vehicle do: rivals and cats shoot a great deal. */
   private power(v: Vehicle): number {
     if (v.driven) return 1;
-    return this.mission ? this.mission.power(v) : GENTLE;
+    return this.bout ? this.bout.power : this.mission ? this.mission.power(v) : GENTLE;
   }
 
   /** The first thing on the way from one place to another. */
@@ -1160,12 +1210,16 @@ export class Game {
     for (const v of this.vehicles) {
       if (!v.alive || v.away || !this.foes(from, v)) continue;
       if (Math.hypot(v.x - mx, v.y - my) > long + 70 + v.spec.hull.wide) continue;
+      const load = this.bout?.meets(v, ax, ay, az, bx, by, bz) ?? Infinity;
+      if (load <= 1 && nearer(load)) best = { t: load, kind: 'load', v };
       for (const s of v.settle().parts) {
         if (s.gone || v.spec.safe.includes(s.part.name)) continue;
         const h = s.way(ax, ay, az, bx, by, bz);
         if (h && nearer(h.t)) best = { t: h.t, kind: 'part', s, v };
       }
     }
+    const heap = this.bout?.piled(from, ax, ay, az, bx, by, bz) ?? Infinity;
+    if (heap <= 1 && nearer(heap)) best = { t: heap, kind: 'heap' };
     if (!best && bz <= 12) {
       const floor = this.world.surface(bx, by);
       if (bz <= floor)
@@ -1246,17 +1300,26 @@ export class Game {
       this.fx.chip(x, y, z, m, dx * 40, dy * 40, 0.7);
       return;
     }
-    const { s: solid } = met;
-    if (met.kind === 'part' && met.v.safe > 0) {
+    if (met.kind === 'heap') {
+      this.bout!.chips(x, y, z, dx, dy, s.hurt);
+      return;
+    }
+    if ((met.kind === 'part' || met.kind === 'load') && met.v.safe > 0) {
       this.fx.sparks(x, y, z, 2, -dx * 60, -dy * 60);
       return;
     }
+    if (met.kind === 'load') {
+      this.bout!.shot(met.v, x, y, z, s.hurt, s.from);
+      return;
+    }
+    const { s: solid } = met;
     const fly = this.ruins.crumbs(solid, 7, -dx * 50, -dy * 50);
     let metal = false;
-    const lost = solid.bite(x, y, z, s.r, (px, py, pz, m) => {
+    const told: Told = (px, py, pz, m) => {
       metal ||= tough(m) > 1.2;
       if (seen) fly(px, py, pz, m);
-    });
+    };
+    const lost = solid.bite(x, y, z, s.r, this.scraps(solid, x + dx * 5, y + dy * 5, z, 80, told));
     if (seen && (metal || !lost)) this.fx.sparks(x, y, z, 4, -dx * 60, -dy * 60);
     if (!lost) return;
     solid.blowX = dx * 60;
@@ -1282,6 +1345,16 @@ export class Game {
       return;
     }
     this.mender.mend(solid, met.kind === 'piece' ? 'most' : 'floor');
+  }
+
+  /** What a thing loses, that `told` is told of, is cubes in an arena, that fly so hard from there. */
+  private scraps(s: Solid, x: number, y: number, z: number, hard: number, told?: Told): Told {
+    return this.bout?.scrap.from(s, x, y, z, hard, told) ?? told ?? NOBODY;
+  }
+
+  /** The same for what a vehicle drives out of it, and takes along. */
+  private drives(s: Solid, vx: number, vy: number, told?: Told): Told {
+    return this.bout?.scrap.along(s, vx, vy, told) ?? told ?? NOBODY;
   }
 
   /** A crate was shot: nobody gets what is in it, unless it goes up. */
@@ -1371,6 +1444,7 @@ export class Game {
     v.dead = 0;
     if (by && by !== v && !by.cat) this.entry(this.now(by)).wrecks++;
     this.mission?.felled(v, by);
+    this.bout?.spills(v);
     if (v === this.me) {
       this.felt = Math.max(this.felt, 1);
       const who = by && by !== v ? ` BY ${this.called(by)}` : '';
@@ -1424,6 +1498,7 @@ export class Game {
         body.gone = true;
         for (const b of bits) {
           const p = this.pieces.fromBit(b, at);
+          p.per = body.per;
           const [ox, oy] = [p.px - x, p.py - y];
           const l = Math.hypot(ox, oy) || 1;
           const out = 40 + this.roll() * 95;
@@ -1474,14 +1549,15 @@ export class Game {
     const v = this.vehicles[i]!;
     const e = this.race.entries[i]!;
     const { run } = v.driven ? e : this.entry(this.leads(i));
-    if (!this.mission && e.time === null && e.run < run - LEFT) {
+    if (!this.mission && !this.bout && e.time === null && e.run < run - LEFT) {
       e.run = run - LEFT;
       e.s = this.world.course.wrap(e.run);
     }
     for (const s of v.rig.parts) s.free(this.r);
-    const p = this.spare(i);
+    const p = this.bout?.back(i) ?? this.spare(i);
     const n = this.build(e.make, p.x, p.y, p.a);
     n.driven = v.driven;
+    this.bout?.joins(n, i);
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
     n.vy = Math.sin(p.a) * 110;
@@ -1500,7 +1576,7 @@ export class Game {
   tow(v: Vehicle): void {
     if (!v.alive) return;
     const i = this.vehicles.indexOf(v);
-    const p = this.spare(i);
+    const p = this.bout?.beside(v) ?? this.spare(i);
     Object.assign(v, { x: p.x, y: p.y, a: p.a, vx: 0, vy: 0, vz: 0, spin: 0, safe: SAFE });
     v.z = this.world.height(p.x, p.y) + 10;
     if (this.stays[i]) this.stays[i].for = 0;
@@ -1513,7 +1589,7 @@ export class Game {
 
   /** Whether one sets a mine off: no dog does those of its friends. */
   private readonly trips = (m: Mine, v: Vehicle): boolean =>
-    (!this.mission || this.foes(m.by, v)) && this.mines.under(m, v);
+    ((!this.mission && !this.bout) || this.foes(m.by, v)) && this.mines.under(m, v);
 
   /** A mine goes up: whoever drove over it loses the wheel that is nearest, and jumps. */
   private trip(m: Mine): void {
@@ -1535,6 +1611,7 @@ export class Game {
   /** Something that bursts was hit: it goes up in a moment. */
   goUp(s: Solid, after: number, by: Vehicle | null = null): void {
     if (s.gone) return;
+    this.bout?.scrap.all(s, 0, 0);
     this.world.remove(s);
     s.gone = true;
     this.later(after, s.x, s.y, s.z, s.model.kind.bursts ?? 16, by);
@@ -1546,6 +1623,7 @@ export class Game {
   }
 
   private burst(p: Piece): void {
+    this.bout?.scrap.all(p, p.vx, p.vy);
     p.gone = true;
     this.blast(p.x, p.y, p.z, p.model.kind.bursts ?? 16);
   }
@@ -1626,7 +1704,9 @@ export class Game {
     world.scare(x, y, r * 5);
     this.startle(x, y, r * 15);
     this.gust(x, y, r);
+    this.bout?.scrap.blast(x, y, z, r, by);
     this.ruins.shatter(x, y, z, r);
+    const hard = 110 + r * 5;
     let crumbs = 70;
     let big = 1;
     const seen = fx.seen(x, y);
@@ -1643,7 +1723,8 @@ export class Game {
       [s.blowX, s.blowY] = [(dx / far) * 160, (dy / far) * 160];
       const { hold, bursts } = s.model.kind;
       big = s.model.scale;
-      const lost = s.bite(x, y, z, r * (hold === 'soft' ? 1.7 : 1.25), fling);
+      const told = this.scraps(s, x, y, z, hard, fling);
+      const lost = s.bite(x, y, z, r * (hold === 'soft' ? 1.7 : 1.25), told);
       if (s.model.kind.tough) {
         // so near to it, and so big: a rocket is worth a good many rounds
         const near = Math.max(0, 1 - Math.max(0, far - s.reach * 0.6) / (r * 1.8));
@@ -1665,7 +1746,8 @@ export class Game {
     for (const p of this.pieces.all) {
       if (p.gone || Math.hypot(p.px - x, p.py - y, p.pz - z) > r * 2.6) continue;
       big = p.model.scale;
-      if (p.bite(x, y, z, r * 0.8, fling)) this.mender.mend(p, 'most');
+      if (p.bite(x, y, z, r * 0.8, this.scraps(p, x, y, z, hard, fling)))
+        this.mender.mend(p, 'most');
       this.throwOff(p, x, y, z, r);
       if (p.model.kind.bursts) p.fuse = Math.min(p.fuse, 0.1 + this.roll() * 0.2);
     }
@@ -1674,7 +1756,7 @@ export class Game {
     const deep = by && !by.driven ? 0.62 * 0.8 : 0.62;
     for (const v of this.vehicles) {
       if (v === not || !v.alive || v.away || v.safe > 0) continue;
-      const hard = this.bears(v, by);
+      const bears = this.bears(v, by);
       const [dx, dy] = [v.x - x, v.y - y];
       const far = Math.hypot(dx, dy) || 1;
       const reach = r * 1.5 + v.spec.hull.long;
@@ -1687,16 +1769,18 @@ export class Game {
       if (rock > 0) v.toss(40 * rock, -front * 4.4 * rock, side * 5.4 * rock);
       // a tank's barrel reaches far out of it, and a mech is tall
       const tall = Math.max(80, v.spec.hull.high);
-      if (!hard || far > r + 90 || Math.abs(v.z + v.spec.mid - z) > tall) continue;
+      if (!bears || far > r + 90 || Math.abs(v.z + v.spec.mid - z) > tall) continue;
+      this.bout?.blown(v, x, y, z, r);
+      const bite = r * (v.driven ? deep : 0.62) * (this.bout?.covers(v) ?? 1);
       let lost = 0;
       for (const s of v.settle().parts) {
         if (s.gone || v.spec.safe.includes(s.part.name)) continue;
         [s.blowX, s.blowY] = [(dx / far) * 90, (dy / far) * 90];
-        const n = s.bite(x, y, z, r * (v.driven ? deep : 0.62), fling);
+        const n = s.bite(x, y, z, bite, this.scraps(s, x, y, z, hard, fling));
         lost += n;
         if (n) this.hurt(v, s);
       }
-      v.strain += v.spec.frail.blast * hard * (r / 17) * Math.min(1, lost / 300);
+      v.strain += v.spec.frail.blast * bears * (r / 17) * Math.min(1, lost / 300);
       const k = Math.max(0, 1 - far / reach) * (r / 17);
       v.knock(x, y, (dx / far) * 170 * k, (dy / far) * 170 * k);
       v.toss(
@@ -1806,8 +1890,9 @@ export class Game {
       const t = touch(v, s);
       if (!t) continue;
       if (hold === 'soft') this.brush(v, s, t.x, t.y, t.z);
-      else if (hold === 'loose') this.shove(v, this.loosen(s), t.x, t.y, t.z, t.nx, t.ny, t.v);
-      else if (hollow && this.enter(v, s, t)) continue;
+      else if (hold === 'loose') {
+        if (!this.scatter(v, s, t)) this.shove(v, this.loosen(s), t.x, t.y, t.z, t.nx, t.ny, t.v);
+      } else if (hollow && this.enter(v, s, t)) continue;
       else if (snaps && this.snap(v, s, t, snaps)) continue;
       else this.crash(v, s, t.x, t.y, t.z, t.nx, t.ny, t.v);
     }
@@ -1816,8 +1901,24 @@ export class Game {
       const t = touch(v, p);
       if (!t) continue;
       if (p.model.kind.brittle && p.vz < -70 && p.bulk > SLAB) this.bury(v, p, t.x, t.y, t.z);
-      else this.shove(v, p, t.x, t.y, t.z, t.nx, t.ny, t.v);
+      else if (!this.scatter(v, p, t)) this.shove(v, p, t.x, t.y, t.z, t.nx, t.ny, t.v);
     }
+  }
+
+  /** In an arena what is loose goes to cubes as somebody drives into it, and those fly on ahead. */
+  private scatter(v: Vehicle, s: Solid, { x, y, z, v: speed }: Touch): boolean {
+    if (!this.bout || speed < BURSTS.from || s.model.kind.bursts) return false;
+    const mass = (s as Partial<Piece>).mass ?? Math.min(1.4, s.bulk / 30000);
+    const keep = 1 - (BURSTS.costs * mass) / (mass + v.spec.mass);
+    [s.blowX, s.blowY] = [v.vx * 0.6, v.vy * 0.6];
+    v.vx *= keep;
+    v.vy *= keep;
+    this.fx.jolt(x, y, 1 + mass * 3);
+    this.noise('crash', x, y, Math.min(1, 0.3 + mass));
+    if (this.fx.seen(x, y)) this.fx.sparks(x, y, z, 3, v.vx * 0.5, v.vy * 0.5);
+    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.6, 0.2 + mass * 0.4));
+    this.ruins.crumble(s);
+    return true;
   }
 
   /** Under something that comes down: it goes to pieces on the vehicle, which has blocks fewer. */
@@ -1850,7 +1951,7 @@ export class Game {
     const fly = this.fx.seen(x, y)
       ? this.ruins.crumbs(s, 9, v.vx * 0.5, v.vy * 0.5, 0.7)
       : undefined;
-    if (s.bite(x, y, z, 4.5, fly)) this.mender.mend(s, 'floor');
+    if (s.bite(x, y, z, 4.5, this.drives(s, v.vx, v.vy, fly))) this.mender.mend(s, 'floor');
   }
 
   /** Into something loose: off it flies, and the vehicle feels its weight. */
@@ -1977,7 +2078,9 @@ export class Game {
       s.cool = this.time + 0.04;
       [s.blowX, s.blowY] = [-nx * speed * 0.5, -ny * speed * 0.5];
       const fly = this.fx.seen(x, y) ? this.ruins.crumbs(s, 8, v.vx * 0.4, v.vy * 0.4) : undefined;
-      if (s.bite(x - nx * r * 0.45, y - ny * r * 0.45, z + 3, r, fly)) this.mender.mend(s, 'floor');
+      const told = this.drives(s, v.vx * 0.5 + nx * 60, v.vy * 0.5 + ny * 60, fly);
+      if (s.bite(x - nx * r * 0.45, y - ny * r * 0.45, z + 3, r, told))
+        this.mender.mend(s, 'floor');
       if (s.model.kind.tough && this.ruins.batter(s, hard / RAMS, v)) return;
       this.world.scare(x, y, 50);
       if (s.model.kind.sways && speed > 60) {
@@ -1992,6 +2095,7 @@ export class Game {
       const back = speed * mass * holds * 1.22;
       v.knock(x, y, nx * back, ny * back);
       if (speed > 80) this.dent(v, null, x, y, z, speed, holds);
+      this.bout?.jarred(v, x, y, z, speed * holds);
     }
     v.x += nx * 1.3 * holds;
     v.y += ny * 1.3 * holds;
@@ -2015,7 +2119,8 @@ export class Game {
     if (v === this.me && blow > 30) this.felt = Math.max(this.felt, Math.min(0.7, blow / 260));
     if (p && speed > 130 && p.bulk > 200) {
       const fly = this.fx.seen(x, y) ? this.ruins.crumbs(p, 9, v.vx * 0.6, v.vy * 0.6) : undefined;
-      if (p.bite(x, y, z, 2 + speed / 60, fly)) this.mender.mend(p, 'most');
+      if (p.bite(x, y, z, 2 + speed / 60, this.drives(p, v.vx, v.vy, fly)))
+        this.mender.mend(p, 'most');
     }
     if (blow < 95) return;
     this.scrape(v, x, y, z, Math.min(5, 1.4 + blow / 90), -v.vx * 0.2, -v.vy * 0.2);
@@ -2033,13 +2138,14 @@ export class Game {
     by: Vehicle | null = null,
   ): void {
     if (v.safe > 0) return;
+    r *= this.bout?.covers(v) ?? 1;
     v.strain += v.spec.frail.blast * r * 0.011;
     for (const s of v.settle().parts) {
       if (s.gone || v.spec.safe.includes(s.part.name)) continue;
       s.blowX = vx;
       s.blowY = vy;
       const fly = this.fx.seen(x, y) ? this.ruins.crumbs(s, 6, vx, vy) : undefined;
-      if (s.bite(x, y, z, r, fly)) this.hurt(v, s);
+      if (s.bite(x, y, z, r, this.scraps(s, x, y, z - 8, 90, fly))) this.hurt(v, s);
     }
     if (v.done) this.wreck(v, by);
   }
@@ -2081,7 +2187,9 @@ export class Game {
         this.noise('crash', x, y, Math.min(1, t.v / 240));
         if (a === this.me || b === this.me)
           this.felt = Math.max(this.felt, Math.min(0.8, t.v / 260));
-        if (t.v < 110 || friends) continue;
+        if (friends) continue;
+        this.bout?.rammed(a, b, x, y, t.z, t.v);
+        if (t.v < 110) continue;
         const r = (much: number): number => Math.min(5, 1.2 + (t.v * much) / 80);
         this.scrape(a, x, y, t.z, r(q / (p + q)), nx * 40, ny * 40, b);
         this.scrape(b, x, y, t.z, r(p / (p + q)), -nx * 40, -ny * 40, a);
@@ -2314,6 +2422,7 @@ export class Game {
       if (!within(grown(area, 130), v.x, v.y)) continue;
       const is = this.shown(v);
       is.settle().draw(r, v.running);
+      v.load?.draw(r, is);
       this.under(is);
       if (is.boosting) this.flares(is);
     }
@@ -2321,6 +2430,7 @@ export class Game {
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);
+    this.bout?.draw(r, cam);
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {

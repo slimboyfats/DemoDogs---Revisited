@@ -93,7 +93,8 @@ fit();
 const still = query.has('still');
 /** Let the driver's own vehicle be driven by one who knows how. */
 const auto = (game: Game): Mind =>
-  game.mission ? new Scout(game, 0) : new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 });
+  game.bout?.mind(game.vehicles.indexOf(game.me)) ??
+  (game.mission ? new Scout(game, 0) : new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 }));
 
 /** Whether how it went is to be shown: the last of it is looked at first, a victory longer. */
 const settled = ({ over, mission }: Game): boolean =>

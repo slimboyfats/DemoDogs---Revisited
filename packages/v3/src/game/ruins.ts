@@ -88,6 +88,8 @@ export class Ruins {
         );
       }
     }
+    const { vx = 0, vy = 0 } = s as Partial<Piece>;
+    this.game.bout?.scrap.all(s, vx * 0.7 + s.blowX, vy * 0.7 + s.blowY);
     if (!pieces.all.includes(s as Piece)) {
       if (s.model.kind.spouts) this.spout(s);
       world.remove(s);
@@ -98,6 +100,10 @@ export class Ruins {
   /** Something struck the ground hard: a bit of it breaks off there. */
   struck(p: Piece, x: number, y: number, z: number, speed: number): void {
     if (p.gone) return;
+    if (this.game.bout && p.bulk < LUMPS[0]) {
+      this.falls(p, x, y, z, speed);
+      return;
+    }
     if (p.model.kind.brittle && p.bulk > SLAB) {
       this.smash(p, x, y, z, speed);
       return;
@@ -109,6 +115,18 @@ export class Ruins {
     if (p.bulk < 260 || speed < 120) return;
     const fly = seen ? this.crumbs(p, 5, p.vx * 0.5, p.vy * 0.5, 0.7) : undefined;
     if (p.bite(x, y, z + 0.5, 1.6 + speed / 75, fly)) mender.mend(p, 'most');
+  }
+
+  /** In an arena whatever comes down goes to cubes where it does. */
+  private falls(p: Piece, x: number, y: number, z: number, speed: number): void {
+    const { fx } = this.game;
+    const much = Math.min(1, p.bulk / 20000);
+    fx.jolt(x, y, much * 3);
+    if (p.bulk > SLAB) this.game.noise('fall', x, y, 0.2 + much * 0.5);
+    if (fx.seen(x, y)) for (let i = 0; i < 3; i++) fx.dust(x, y, z, this.colour(p), 9, 0.5);
+    [p.blowX, p.blowY] = [0, 0];
+    p.vz = speed * 0.4;
+    this.crumble(p);
   }
 
   /** Half an arch or a tower came down: it goes to pieces with a great cloud, and those to smaller
@@ -151,6 +169,7 @@ export class Ruins {
         const order = [...bits].sort((a, b) => b.count - a.count);
         for (const [i, b] of order.entries()) {
           const q = pieces.fromBit(b, p.m, scale, p.model.kind);
+          q.per = p.per;
           const [rx, ry, rz] = [q.px - p.px, q.py - p.py, q.pz - p.pz];
           const out = 14 + game.roll() * 46;
           const l = Math.hypot(rx, ry) || 1;
@@ -246,6 +265,7 @@ export class Ruins {
     const top = high + HOLE.high;
     const seen = fx.seen(x, y);
     const fly = this.crumbs(s, 40, v.vx * 0.75, v.vy * 0.75, 0.9);
+    const cubes = game.bout?.scrap.along(s, v.vx * 0.9, v.vy * 0.9);
     let load = 0;
     let glass = 0;
     const each = cube(s.model.scale);
@@ -265,6 +285,7 @@ export class Ruins {
       },
       (px, py, pz, m) => {
         load += each * (clear(m) ? LIGHT : LEAFY.has(m) ? LEAF : 1);
+        cubes?.(px, py, pz, m);
         if (shatters(m)) glass += each;
         if (seen) fly(px, py, pz, m);
       },
