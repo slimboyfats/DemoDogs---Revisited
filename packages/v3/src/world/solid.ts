@@ -11,6 +11,7 @@ import {
 } from '../engine/breaking';
 import { cube, sq } from '../engine/exact';
 import { apply, within, type Mat4 } from '../engine/math';
+import type { Brush } from '../engine/batch';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { COARSE, type Shaped } from '../engine/shaped';
 import type { Volume } from '../engine/volume';
@@ -80,6 +81,8 @@ export class Solid {
   /** Whether its blocks and its picture are its own by now. */
   own = false;
   gone = false;
+  /** Whether it is part of the world as it stands: what is kept of that has it in it. */
+  stood = false;
   /** Whether a builder is looking it over, whether it was hit again meanwhile, and since when it
    * looks as it does. */
   busy = false;
@@ -275,8 +278,13 @@ export class Solid {
   }
 
   /** `lx`, `ly`: how far it leans over for each block it is high. */
-  draw(r: Renderer, lx = 0, ly = 0): void {
+  draw(r: Brush, lx = 0, ly = 0): void {
     r.draw(this.h, this.m, lx, ly);
+  }
+
+  /** Hand it over as it stands, for what is kept of it: its shadow, and how it looks from above. */
+  stands(to: Brush): void {
+    this.draw(to);
     if (!this.rough) return;
     this.coarser ??= new Float32Array(16);
     if (this.shifted) {
@@ -284,7 +292,18 @@ export class Solid {
       this.coarser.set(this.m);
       for (let i = 0; i < 12; i++) this.coarser[i]! *= COARSE;
     }
-    r.draw(this.rough, this.coarser);
+    to.draw(this.rough, this.coarser);
+  }
+
+  /** It looks another way now, or is gone: so do its shadow and the ground about it. */
+  spoil(r: Renderer): void {
+    const { m, vol } = this;
+    const half = (i: number): number =>
+      (Math.abs(m[i]!) * vol.sx + Math.abs(m[i + 4]!) * vol.sy + Math.abs(m[i + 8]!) * vol.sz) / 2;
+    const [w, d] = [half(0), half(1)];
+    const { x, y } = this;
+    r.kept.spoil({ x0: x - w, y0: y - d, x1: x + w, y1: y + d }, this.z + half(2));
+    if (this.gone) r.kept.coats.drop(this);
   }
 
   /** Give its own picture back to the renderer: it is not drawn any more. */
@@ -389,6 +408,7 @@ export class Mender {
         : this.r.upload(NOTHING, model.h.passes);
       if (s.rough) s.rough = this.r.upload(done.rough ?? NOTHING, PASS.above);
       for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
+      if (s.stood) s.spoil(this.r);
     };
     this.errands.do(
       {

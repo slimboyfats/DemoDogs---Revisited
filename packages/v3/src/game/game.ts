@@ -2175,6 +2175,7 @@ export class Game {
   draw(cam: Camera): void {
     const { r } = this;
     const area = this.prepare(cam);
+    r.prepare(cam);
     const { me } = this;
     const mine = this.shown();
     Object.assign(r.hole, { x: mine.x, y: mine.y, z: mine.z + mine.spec.mid, r: this.veil.r });
@@ -2189,10 +2190,10 @@ export class Game {
       if (v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35) continue;
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;
-      r.aloft = v.z - this.floor(v.x, v.y) > 9;
-      this.shown(v).settle().draw(r, v.running);
+      const is = this.shown(v);
+      is.settle().draw(r, v.running);
+      this.under(is);
     }
-    r.aloft = false;
     this.arms.draw(r, area);
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
@@ -2211,6 +2212,16 @@ export class Game {
     }
     this.fx.draw(r);
     r.frame(cam);
+  }
+
+  /** It is dark under a vehicle: the darker, the nearer it is to the ground. */
+  private under(v: Vehicle): void {
+    const floor = this.floor(v.x, v.y);
+    const up = Math.max(v.z - floor, 0);
+    if (up > 60) return;
+    const { long, wide } = v.spec.hull;
+    const much = 0.42 + 0.58 * (up / 60);
+    this.r.pools.shade(v.x, v.y, floor + 0.15, v.a, long * 0.8, wide * 0.72, 6 + up * 0.4, much);
   }
 
   private readonly bar = new Float32Array(16);

@@ -10,6 +10,8 @@ import type { Make } from './garage';
 import type { Mission } from './mission';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
+const nothing = (): void => undefined;
+
 /** A renderer that draws nothing but keeps count, so that the game can run without a picture. */
 export class Blank {
   /** Meshes handed over and not taken back. */
@@ -21,6 +23,8 @@ export class Blank {
   readonly halos = this.list;
   readonly marks = new Marks();
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
+  readonly pools = { shade: nothing, light: nothing };
+  readonly kept = { spoil: nothing, came: nothing, coats: { drop: nothing } };
 
   upload(mesh: Mesh): Handle {
     this.held++;
@@ -37,6 +41,10 @@ export class Blank {
     this.drawn++;
   }
 
+  stand(): void {
+    this.drawn++;
+  }
+
   place(): void {
     // it has no light
   }
@@ -45,8 +53,12 @@ export class Blank {
     return false;
   }
 
-  far(): void {
-    // nobody looks from there
+  prepare(): void {
+    // it keeps nothing
+  }
+
+  ground(): void {
+    this.drawn++;
   }
 
   shows({ at }: Camera): Area {

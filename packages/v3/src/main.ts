@@ -70,7 +70,10 @@ canvas.addEventListener('webglcontextlost', () => {
   addEventListener('pointerup', () => location.reload(), { once: true });
 });
 const query = new URLSearchParams(location.search);
-const r = new Renderer(canvas, { smooth: query.get('msaa') !== '0' });
+const r = new Renderer(canvas, {
+  smooth: query.get('msaa') !== '0',
+  thorough: query.has('still'),
+});
 /** Points of the picture to one of the page's when it is as sharp as it gets. */
 const finest = Math.min(devicePixelRatio || 1, 2.5);
 /** How much of that is made use of. */

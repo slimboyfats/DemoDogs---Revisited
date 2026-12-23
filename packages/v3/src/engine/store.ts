@@ -17,9 +17,19 @@ export interface Page {
   readonly faces: Room;
 }
 
-/** What a mesh is drawn into: the picture, the sun's map, the world from above; and glass, over the
- * picture. */
-export const PASS = { picture: 1, sun: 2, above: 4, all: 7, back: 8, glass: 16 } as const;
+/** What a mesh is drawn into: the picture, lit there and then or with a coat of its own
+ * (engine/coats.ts); the sun's map, the world from above; the ground, painted or `bare`, behind all
+ * else in the picture; and glass, over it. */
+export const PASS = {
+  picture: 1,
+  sun: 2,
+  above: 4,
+  all: 7,
+  back: 8,
+  glass: 16,
+  bare: 32,
+  coat: 64,
+} as const;
 
 /** A mesh that lies ready on the graphics chip. */
 export interface Handle {
@@ -34,15 +44,20 @@ export interface Handle {
   /** Its middle and how far it reaches from there, in its own blocks: to leave out what is not seen. */
   readonly middle: Vec3;
   readonly reach: number;
-  /** Which pictures of a frame it is in: `PASS`, added up; `back` is behind all else, and drawn last. */
+  /** Which pictures of a frame it is in: `PASS`, added up. */
   readonly passes: number;
-  /** Which are drawn first: those that share a page together, the ground last. */
+  /** Which are drawn first: those that share a page together. */
   readonly order: number;
   /** What of it one sees through: it goes wherever the rest goes. */
   readonly glass: Handle | null;
-  /** The first of the places it is drawn at in the frame that is being put together, or -1. */
-  head: number;
+  /** The first of the places it is drawn at in each batch that is being put together, or -1, and
+   * how near to the eye that is. */
+  readonly heads: Int32Array;
+  near: number;
 }
+
+/** How many batches (engine/batch.ts) may be put together at a time. */
+export const BATCHES = 2;
 
 export const ROW = 2048;
 /** Rows of a page's two tables. */
@@ -51,9 +66,36 @@ const PAGE = { quads: 64, faces: 256 } as const;
 export class Store {
   readonly pages: Page[] = [];
   /** The most rectangles there are on one page. */
-  most = 0;
+  private most = 0;
+  private readonly vao: WebGLVertexArrayObject;
+  private indexed = 0;
 
-  constructor(private readonly gl: WebGL2RenderingContext) {}
+  constructor(private readonly gl: WebGL2RenderingContext) {
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindVertexArray(null);
+  }
+
+  /** The corners of every rectangle a page has room for, so that a draw can begin at any of them. */
+  corners(): WebGLVertexArrayObject {
+    const { gl, vao, most } = this;
+    if (this.indexed >= most) return vao;
+    const l = new Uint32Array(most * 6);
+    for (let q = 0, o = 0, c = 0; q < most; q++, c += 4) {
+      l[o++] = c;
+      l[o++] = c + 1;
+      l[o++] = c + 2;
+      l[o++] = c;
+      l[o++] = c + 2;
+      l[o++] = c + 3;
+    }
+    gl.bindVertexArray(vao);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    this.indexed = most;
+    return vao;
+  }
 
   /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */
   upload(mesh: Mesh, passes: number): Handle {
@@ -94,10 +136,11 @@ export class Store {
       faces,
       middle: [x / 2, y / 2, z / 2],
       reach: Math.hypot(x, y, z) / 2,
-      passes,
-      order: (passes & PASS.back ? 1000 : 0) + page.id,
+      passes: passes & PASS.picture ? passes | PASS.coat : passes,
+      order: page.id,
       glass: mesh.glass ? this.upload(mesh.glass, PASS.glass) : null,
-      head: -1,
+      heads: new Int32Array(BATCHES).fill(-1),
+      near: 0,
     };
   }
 

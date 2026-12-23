@@ -5,11 +5,10 @@ import type { Vec3 } from './math';
  * side, one direction after another, so that whole directions that look away can be left out
  * before the graphics chip hears of them: about half of everything.
  *
- * This is the order they are kept in, by their number in `DIRS`. The eye is up and to the south, so
- * the top and the south side lie together, and east or west next to them: for whatever stands
- * square to the picture, what is seen is one stretch.
+ * This is the order they are kept in, by their number in `DIRS`. The eye is high up, so the tops
+ * come first: what a roof hides need not be lit then. The south side, east and west come next.
  */
-export const ORDER = [0, 4, 3, 1, 2, 5] as const;
+export const ORDER = [4, 3, 0, 1, 2, 5] as const;
 
 /** Where each side's rectangles begin, in the order above, and where the last ones end. */
 export type Sides = readonly number[];
@@ -24,8 +23,10 @@ export function sidesOf(quads: Uint32Array): Sides {
 }
 
 /** Bits for a direction and its opposite, by axis: its place in the order. */
-const PLUS = [1 << 0, 1 << 4, 1 << 1] as const;
-const MINUS = [1 << 3, 1 << 2, 1 << 5] as const;
+const PLUS = [1 << 2, 1 << 4, 1 << 0] as const;
+const MINUS = [1 << 3, 1 << 1, 1 << 5] as const;
+/** The tops alone. */
+export const TOPS = 1 << 0;
 
 /**
  * Which sides of a thing may be seen from a place, one bit each. The thing's matrix is at `k` in a
@@ -65,14 +66,12 @@ export function lit(list: ArrayLike<number>, k: number, x: number, y: number, z:
   return bits;
 }
 
-/** One more call costs more than this many rectangles that need not have been drawn. */
-const WORTH = 120;
-
 /**
  * The stretches of a mesh to draw for a set of sides, one after another: from, how many, into
- * `out`. Gives back how many stretches there are, three at the most.
+ * `out`. Gives back how many stretches there are, three at the most. Up to `room` rectangles in
+ * between are drawn along with them, where that is cheaper than another call.
  */
-export function stretches(sides: Sides, bits: number, out: Int32Array): number {
+export function stretches(sides: Sides, bits: number, out: Int32Array, room: number): number {
   let n = 0;
   let from = -1;
   let to = 0;
@@ -82,7 +81,7 @@ export function stretches(sides: Sides, bits: number, out: Int32Array): number {
     const b = sides[i + 1]!;
     if (a === b) continue;
     if (from < 0) from = a;
-    else if (a - to > WORTH) {
+    else if (a - to > room) {
       out[n * 2] = from;
       out[n * 2 + 1] = to - from;
       n++;

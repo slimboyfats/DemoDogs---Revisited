@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { M } from '../engine/materials';
 import type { Mesh } from '../engine/mesher';
+import { PAD } from '../engine/painter';
 import { buildSquare, DEEP, LEVEL, Patch, SQUARE, takeOut, type Dig } from './ground';
 import { forestCourse, forestGround } from './forest';
 import { HALF } from './track';
@@ -35,17 +36,25 @@ test('the picture of a square is as high as the ground is, everywhere', () => {
   for (const [a, b] of [[A, B], MEADOW] as const) {
     const p = new Patch(SQUARE);
     ground(a * SQUARE, b * SQUARE, p);
-    const { mesh, heights } = buildSquare(ground, a, b, []);
+    const { mesh, heights, soil } = buildSquare(ground, a, b, []);
     const { high, made } = tops(mesh);
+    const wide = SQUARE + PAD * 2;
+    let grown = 0;
     for (let k = 0; k < high.length; k++) {
       expect(heights[k]).toBe(p.height[k]);
       expect(p.height[k]).toBeGreaterThan(0);
-      // the blades and flowers are only in the picture
-      expect(high[k]).toBe(p.height[k]! + p.tall[k]!);
+      expect(high[k]).toBe(p.height[k]);
       expect(made[k]).toBe(p.top[k]);
+      // the blades and flowers are only painted on: the painter is told how high each of them is
+      const at = ((k % SQUARE) + PAD + (((k / SQUARE) | 0) + PAD) * wide) * 4;
+      expect(soil[at]).toBe(p.top[k]);
+      expect(soil[at + 1]! >> 4).toBe(p.tall[k]);
+      expect(soil[at + 2]).toBe(p.height[k]);
+      grown = Math.max(grown, p.tall[k]!);
     }
+    expect(soil[3]).toBeGreaterThanOrEqual(grown);
     // a few hundred rectangles, not one a column
-    expect(mesh.quadCount).toBeLessThan(a === A && b === B ? 1600 : 2600);
+    expect(mesh.quadCount).toBeLessThan(900);
   }
 });
 
@@ -97,7 +106,7 @@ test('a hole is as deep to a wheel as it is in the picture, and burnt round its 
       for (let k = 0; k < 64; k++) {
         const at = u + (k % 8) + (v + (k >> 3)) * SQUARE;
         expect(heights[at]).toBe(p.height[k]);
-        expect(high[at]).toBe(p.height[k]! + p.tall[k]!);
+        expect(high[at]).toBe(p.height[k]);
         lowest = Math.min(lowest, p.height[k]!);
         if (p.top[k] === M.char || p.top[k] === M.ash) burnt++;
       }

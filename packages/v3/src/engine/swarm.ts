@@ -1,3 +1,4 @@
+import type { Shades } from './batch';
 import { linear, MATERIALS, materialOf } from './materials';
 
 /** Numbers to one: its middle and side, turn and tip, and its colour in one. */
@@ -108,6 +109,15 @@ export class Swarm {
     this.floats = this.sorted;
     this.sorted = was;
     this.bytes = new Uint32Array(this.floats.buffer);
+  }
+
+  /** Tell of all their shadows. */
+  shade(g: Shades): void {
+    const f = this.floats;
+    for (let i = 0, o = 0; i < this.n; i++, o += SIZE) {
+      const half = f[o + 3]! * 0.7;
+      g.put(f[o]!, f[o + 1]!, f[o + 2]!, half, half, half);
+    }
   }
 
   /** Hand the list to the graphics chip: `draw` may then be called for each pass. */

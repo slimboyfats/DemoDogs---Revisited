@@ -65,7 +65,8 @@ export class Program {
   }
 }
 
-/** A new texture, bound, that reads smoothly or block by block and ends at its edges or goes on. */
+/** A new texture, bound to the first unit, that reads smoothly or block by block and ends at its
+ * edges or goes on. */
 export function texture(
   gl: WebGL2RenderingContext,
   min: number,
@@ -73,7 +74,7 @@ export function texture(
   wrap: number = gl.CLAMP_TO_EDGE,
 ): WebGLTexture {
   const t = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, t);
+  bind(gl, 0, t);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
@@ -84,6 +85,11 @@ export function texture(
 export function bind(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, tex);
+}
+
+export function bindArray(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
 }
 
 /** Forget a target and what it holds. */
@@ -105,23 +111,17 @@ export function depthTarget(gl: WebGL2RenderingContext, w: number, h: number): T
   return { fbo, tex, w, h };
 }
 
-/** A picture of colours to draw into, with coarser and coarser copies of itself, or depth, if asked. */
+/** A picture of colours to draw into, that reads smoothly and ends at its edges or goes on. */
 export function colorTarget(
   gl: WebGL2RenderingContext,
   w: number,
   h: number,
-  { levels = 1, depth = false } = {},
+  { wrap }: { wrap?: number } = {},
 ): Target {
-  const tex = texture(gl, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR, gl.LINEAR);
-  gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
+  const tex = texture(gl, gl.LINEAR, gl.LINEAR, wrap);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  if (depth) {
-    const d = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, d);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
-  }
   return { fbo, tex, w, h };
 }

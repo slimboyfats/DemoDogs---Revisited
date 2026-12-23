@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { facing, lit, ORDER, sidesOf, stretches } from './facing';
+import { facing, lit, ORDER, sidesOf, stretches, TOPS } from './facing';
 import { DIRS, meshVolume } from './mesher';
 import { Volume } from './volume';
 
@@ -20,11 +20,16 @@ test('a mesh keeps its rectangles one direction after another', () => {
   });
 });
 
-test('from up in the south one sees the top, the south and the nearer flank, all in a row', () => {
-  expect(names(facing(square, 0, [10, 10, 5], 200, -400, 450))).toBe('+x +z -y');
+test('from up in the south one sees the top, the south and the nearer flank', () => {
+  expect(names(facing(square, 0, [10, 10, 5], 200, -400, 450))).toBe('+z -y +x');
   expect(names(facing(square, 0, [10, 10, 5], -200, -400, 450))).toBe('+z -y -x');
   // right above it no side can be ruled out: faces inside it may show
-  expect(names(facing(square, 0, [10, 10, 5], 0, 0, 450))).toBe('+x +z -y -x +y');
+  expect(names(facing(square, 0, [10, 10, 5], 0, 0, 450))).toBe('+z -y +x -x +y');
+});
+
+test('the tops come first of all, and can be drawn by themselves', () => {
+  expect(names(TOPS)).toBe('+z');
+  expect(ORDER[0]).toBe(4);
 });
 
 test('a thing that is turned shows its other sides', () => {
@@ -37,7 +42,7 @@ test('a thing that is turned shows its other sides', () => {
 test('what lies together is drawn together, and a small gap with it', () => {
   const said = (sides: number[], bits: number): number[][] => {
     const out = new Int32Array(8);
-    const n = stretches(sides, bits, out);
+    const n = stretches(sides, bits, out, 120);
     return Array.from({ length: n }, (_, i) => [out[i * 2]!, out[i * 2 + 1]!]);
   };
   expect(said([0, 10, 30, 60, 100, 150, 210], 0b000111)).toEqual([[0, 60]]);

@@ -106,9 +106,9 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   };
   if ('vol' in done) shape(done);
   else if ('vehicle' in done) done.shaped.forEach(shape);
-  else if ('tile' in done) {
+  else if ('soil' in done) {
     mesh(done.mesh);
-    give(done.heights, done.tops, done.tile);
+    give(done.heights, done.tops, done.soil);
   } else {
     for (const b of done.bits) {
       give(b.cells);

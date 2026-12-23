@@ -1,12 +1,13 @@
 import { about, grown } from '../engine/area';
 import { sq } from '../engine/exact';
+import type { Brush } from '../engine/batch';
 import { mul, translation, type Mat4 } from '../engine/math';
-import type { Area, Handle, Renderer } from '../engine/renderer';
+import type { Area, Handle, Renderer, Still } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
 import { FLAGS, LOOKS, sizeOf, WAVES } from '../models/things';
 import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
-import { SQUARE } from './ground';
+import { LEVEL, SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
 import { kindOf } from './kinds';
@@ -31,6 +32,9 @@ const CELL = 128;
 const FAR = 152;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
 const FIRST = 117;
+
+/** How far a blast has to lean a tree over, for each block it is high, before its shade moves. */
+const THROWN = 0.07;
 
 /** Those who are locked up are drawn a little bigger than the rest of the crowd: one is to see them. */
 const HELD = 1.4;
@@ -96,7 +100,7 @@ class Grid<T extends { readonly x: number; readonly y: number }> {
 /** A number of its own for a thing that stands, 0 to 1, by where it does. */
 const ownOf = (s: Solid): number => (((s.x * 0.37 + s.y * 0.71) % 1) + 1) % 1;
 
-export class Scene {
+export class Scene implements Still {
   readonly course: Course;
   readonly racing: (s: number) => number;
   readonly land: Land;
@@ -111,6 +115,8 @@ export class Scene {
   private readonly scratch: Mat4 = new Float32Array(16);
   private readonly gusts = new Gusts();
   private towers: Solid[] = [];
+  readonly level = LEVEL;
+  readonly high: number;
   /** What a mission is about. */
   readonly marked: Solid[] = [];
   /** Where water comes up out of a fountain. */
@@ -124,6 +130,7 @@ export class Scene {
     readonly name: WorldName = 'forest',
   ) {
     const world = worldOf(name);
+    this.high = world.high;
     this.course = world.course();
     this.racing = racingLine(this.course);
     this.hard = new Set(world.hard);
@@ -175,8 +182,9 @@ export class Scene {
 
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
-    const { day, high, tyres } = worldOf(this.name);
-    this.r.place(day, high, ...tyres);
+    const { day, tyres } = worldOf(this.name);
+    this.r.still = this;
+    this.r.place(day, ...tyres);
     this.things.clear((s) => {
       s.free(this.r);
     });
@@ -185,6 +193,7 @@ export class Scene {
     this.springs.length = this.marked.length = 0;
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
+      s.stood = true;
       this.things.add(s);
       if (s.model.kind.spouts === 'always')
         for (const [a, b] of JETS) this.springs.push({ x: s.x + a, y: s.y + b, z: spot.z + 5 });
@@ -262,7 +271,24 @@ export class Scene {
   /** Take a thing out of the world: it is somewhere else now, or nowhere. */
   remove(s: Solid): void {
     this.things.remove(s);
+    s.gone = true;
+    s.spoil(this.r);
     s.free(this.r);
+  }
+
+  /** All that stands still over a stretch of the ground, and that itself where it is dug up. */
+  stands(area: Area, to: Brush): void {
+    this.land.holes(area, to);
+    const { x0, y0, x1, y1 } = area;
+    this.things.each(grown(area, FAR), (s) => {
+      const { reach, x, y } = s;
+      if (s.gone || x < x0 - reach || x > x1 + reach || y < y0 - reach || y > y1 + reach) return;
+      s.stands(to);
+    });
+  }
+
+  soil(a: number, b: number): Uint8Array | null {
+    return this.land.soil(a, b);
   }
 
   /** The crowd near a blast leaps out of the way, and flags near it come down. */
@@ -326,24 +352,26 @@ export class Scene {
       if (sways) {
         const own = ownOf(s);
         gusts.feel(s.x, s.y, t, own);
+        // the shade of one that is thrown about by a blast goes along with it
+        const thrown = sq(gusts.x) + sq(gusts.y) > sq(THROWN);
         gusts.wind(s.x, s.y, t, own);
-        s.draw(r, gusts.x * sways, gusts.y * sways);
+        r.stand(s, s.h, s.m, gusts.x * sways, gusts.y * sways, thrown);
         return;
       }
       if (s.weak) {
         // it trembles before it comes down
-        s.draw(r, Math.sin(t * 53) * 0.012, Math.cos(t * 41) * 0.012);
+        r.stand(s, s.h, s.m, Math.sin(t * 53) * 0.012, Math.cos(t * 41) * 0.012);
         return;
       }
       if (!blown || hold !== 'loose') {
-        s.draw(r);
+        r.stand(s, s.h, s.m);
         return;
       }
       // what lies loose hops, the lighter the higher
       gusts.feel(s.x, s.y, t, 0.5);
       const foot = s.m[14]!;
       s.m[14] = foot + (gusts.hop * 13) / (1 + (mass ?? 1) * 7);
-      s.draw(r, gusts.x * 0.3, gusts.y * 0.3);
+      r.stand(s, s.h, s.m, gusts.x * 0.3, gusts.y * 0.3);
       s.m[14] = foot;
     });
     r.cut = false;

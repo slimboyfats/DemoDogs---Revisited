@@ -1,10 +1,12 @@
+import { about } from '../engine/area';
+import type { Brush } from '../engine/batch';
 import { sq } from '../engine/exact';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Handle, type Renderer } from '../engine/renderer';
 import type { Pool } from '../work/pool';
 import type { WorldName } from './worlds';
 import type { Lie } from './yard';
-import { LEVEL, Patch, SCORCH, SQUARE, takeOut, type Dig, type Ground } from './ground';
+import { DEEP, LEVEL, Patch, SCORCH, SQUARE, takeOut, type Dig, type Ground } from './ground';
 
 /** One square of country: what is known of it, and its picture once that is built. */
 interface Square {
@@ -16,8 +18,8 @@ interface Square {
   readonly tops: Uint8Array;
   readonly digs: Dig[];
   h: Handle | null;
-  /** What it looks like from far above. */
-  tile: Uint8Array | null;
+  /** What it is painted from. */
+  soil: Uint8Array | null;
   /** When it was last wanted, in frames. */
   used: number;
   /** How many of its digs the picture of it shows, and whether a new one is on its way. */
@@ -73,7 +75,7 @@ export class Land {
         tops: new Uint8Array(SQUARE * SQUARE),
         digs: [],
         h: null,
-        tile: null,
+        soil: null,
         used: 0,
         shown: 0,
         busy: false,
@@ -201,12 +203,15 @@ export class Land {
         if (this.left) return;
         s.busy = false;
         const old = s.h;
-        s.h = this.r.upload(done.mesh, PASS.picture | PASS.back);
+        const changed = s.shown + digs.length > 0;
+        // only a hole throws a shadow worth the while
+        s.h = this.r.upload(done.mesh, PASS.back | PASS.bare | (digs.length ? PASS.sun : 0));
         if (old) this.r.release(old);
         else this.built++;
-        s.tile = done.tile;
-        this.r.far(s.a, s.b, done.tile, true);
+        s.soil = done.soil;
         s.shown = digs.length;
+        if (changed) this.r.kept.spoil(about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31), DEEP);
+        else this.r.kept.came(s.a, s.b);
         // it was hit again while this was being built, or everything was mended
         const same = s.digs.length === digs.length && s.digs[0] === digs[0];
         if (!same) {
@@ -271,7 +276,7 @@ export class Land {
       .sort((p, q) => p.used - q.used);
     for (const s of old.slice(0, this.built - MOST + 50)) {
       this.r.release(s.h!);
-      s.h = s.tile = null;
+      s.h = s.soil = null;
       s.shown = 0;
       this.built--;
     }
@@ -289,14 +294,26 @@ export class Land {
     return done / all;
   }
 
+  /** What a square is painted from, or null while it is not built yet. */
+  soil(a: number, b: number): Uint8Array | null {
+    return this.squares.get((a + 2048) * 4096 + (b + 2048))?.soil ?? null;
+  }
+
+  /** Hand over the squares about a stretch that have holes in them: those throw shadows. */
+  holes({ x0, y0, x1, y1 }: Area, to: Brush): void {
+    for (let b = square(y0); b <= square(y1); b++)
+      for (let a = square(x0); a <= square(x1); a++) {
+        const { h, shown, at } = this.square(a, b);
+        if (h && shown) to.draw(h, at);
+      }
+  }
+
   /** Draw the squares that a stretch of the world touches. */
   draw({ x0, y0, x1, y1 }: Area): void {
     for (let b = square(y0); b <= square(y1); b++)
       for (let a = square(x0); a <= square(x1); a++) {
         const s = this.square(a, b);
-        if (!s.h) continue;
-        this.r.draw(s.h, s.at);
-        this.r.far(a, b, s.tile!);
+        if (s.h) this.r.ground(s.h, s.at, a, b);
       }
   }
 }

@@ -1,5 +1,6 @@
-import { linear, M, MATERIALS, materialOf } from '../engine/materials';
+import { M } from '../engine/materials';
 import { Fours, shadeOf, type Mesh } from '../engine/mesher';
+import { PAD, SQUARE } from '../engine/painter';
 import { dice, waves } from '../models/kit';
 
 /**
@@ -10,14 +11,10 @@ import { dice, waves } from '../models/kit';
  * builders of the picture.
  */
 
-/** Blocks a side of one square of ground, how deep it goes, and the level the road lies on. */
-export const SQUARE = 64;
+export { SQUARE };
+/** How deep the ground goes, and the level the road lies on. */
 export const DEEP = 28;
 export const LEVEL = 12;
-/** How many columns of its neighbours a square is meshed with, for the light along its sides. */
-const PAD = 6;
-/** How many blocks to one point of the ground as it is looked at from far above. */
-export const ROUGH = 4;
 
 /** A stretch of ground, `n` columns a side, row after row. */
 export class Patch {
@@ -100,22 +97,14 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
   }
 }
 
-/** One square as it is drawn, and as it is asked about: every block of it, how high each column
- * stands without its grass, what its top is, and a small picture of it from far above. */
+/** One square as it is drawn, and as it is asked about: every step of it, how high each column
+ * stands without its grass, what its top is, and what its painter is told (engine/kept.ts). */
 export interface SquareMade {
   readonly mesh: Mesh;
   readonly heights: Uint8Array;
   readonly tops: Uint8Array;
-  readonly tile: Uint8Array;
+  readonly soil: Uint8Array;
 }
-
-/** Each material as light (linear), its root taken, so that eight bits do for the dark ones too. */
-const paints = ((): Uint8Array => {
-  const t = new Uint8Array(256 * 3);
-  for (let m = 1; m <= MATERIALS; m++)
-    linear(materialOf(m).color).forEach((c, i) => (t[m * 3 + i] = Math.round(Math.sqrt(c) * 255)));
-  return t;
-})();
 
 const N = SQUARE + PAD * 2;
 const patch = new Patch(N);
@@ -140,41 +129,44 @@ export function buildSquare(
     const k = PAD + (j + PAD) * N;
     heights.set(patch.height.subarray(k, k + SQUARE), j * SQUARE);
   }
-  const n = SQUARE / ROUGH;
-  const tile = new Uint8Array(n * n * 4);
-  for (let j = 0, o = 0; j < n; j++)
-    for (let i = 0; i < n; i++, o += 4) {
-      const k = i * ROUGH + 1 + (j * ROUGH + 1) * SQUARE;
-      const at = PAD + i * ROUGH + 1 + (PAD + j * ROUGH + 1) * N;
-      const m = patch.tall[at] ? tops[k]! : patch.top[at]!;
-      for (let c = 0; c < 3; c++) tile[o + c] = paints[m * 3 + c]!;
-      const high =
-        heights[k]! + heights[k + 2]! + heights[k + SQUARE * 2]! + heights[k + SQUARE * 2 + 2]!;
-      tile[o + 3] = Math.max(0, high / 4 - LEVEL) * 2;
-    }
-  return { mesh: meshPatch(patch, digs.length > 0), heights, tops, tile };
+  return { mesh: meshPatch(patch, digs.length > 0), heights, tops, soil: soilOf(patch) };
 }
 
-/** How high each column stands with what grows on it, and which tops are in a sheet by now. */
-const full = new Uint8Array(N * N);
+/** What the painter of the ground is told of a patch: four bytes a column (`Still.soil`). */
+function soilOf({ top, shade, tall, height, stem }: Patch): Uint8Array {
+  const soil = new Uint8Array(N * N * 4);
+  let most = 0;
+  for (let k = 0, o = 0; k < N * N; k++, o += 4) {
+    const high = Math.min(15, tall[k]!);
+    if (high > most) most = high;
+    soil[o] = top[k]!;
+    soil[o + 1] = shade[k]! | (high << 4);
+    soil[o + 2] = height[k]!;
+  }
+  soil[3] = most;
+  soil[7] = stem;
+  return soil;
+}
+
+/** Which tops are in a sheet by now. */
 const done = new Uint8Array(N * N);
 
 /** How dark the corner between two sides is, `c` being what stands across from it. */
 const dark = (a: number, b: number, c: number): number => (a & b ? 3 : a + b + c);
 
 /**
- * The faces of a patch without its rim. Seen from above it is flat ground at a few heights with
- * small things on it, so each height is one big sheet that goes on under whatever stands on it,
- * and the sides of every step. Those that look north are left out: the picture never shows them.
+ * The faces of a patch without its rim. Seen from above it is flat ground at a few heights, so each
+ * height is one big sheet that goes on under whatever stands on it, and the sides of every step.
+ * Those that look north are left out: the picture never shows them. What grows on it is no blocks:
+ * that is painted (engine/painter.ts).
  */
 export function meshPatch(p: Patch, holes: boolean): Mesh {
   const quads = new Fours((n) => new Uint32Array(n));
   const faces = new Fours((n) => new Uint8Array(n));
-  const { height, tall, top, shade, whole, under, crust, deep, stem } = p;
+  const { height: full, top, shade, whole, under, crust, deep } = p;
   const last = PAD + SQUARE;
   let low = DEEP;
   let high = 0;
-  for (let k = 0; k < full.length; k++) full[k] = height[k]! + tall[k]!;
   for (let j = PAD; j < last; j++)
     for (let i = PAD; i < last; i++) {
       const h = full[i + j * N]!;
@@ -239,9 +231,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
     h: number,
   ): void => {
     const F = faces.all;
-    const grown = height[c]!;
-    F[o] =
-      l === h - 1 ? top[c]! : l >= grown ? stem : l >= whole[c]! - crust[c]! ? under[c]! : deep[c]!;
+    F[o] = l === h - 1 ? top[c]! : l >= whole[c]! - crust[c]! ? under[c]! : deep[c]!;
     // what stands in front of it, to both sides and under it
     const back = full[c + next - run]!;
     const on = full[c + next + run]!;
@@ -291,7 +281,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
         bx = Math.min(last - 1, bx + 1);
         by = Math.min(last - 1, by + 1);
       }
-      if (h === low || !lower(ax, ay, bx, by, h)) {
+      if (h === low || !lower(full, ax, ay, bx, by, h)) {
         sheet(ax, ay, bx - ax + 1, by - ay + 1, h);
         continue;
       }
@@ -336,7 +326,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
           (dark(E, S, full[k + 1 - N]! > h ? 1 : 0) << 2) |
           (dark(W, O, full[k - 1 + N]! > h ? 1 : 0) << 4) |
           (dark(E, O, full[k + 1 + N]! > h ? 1 : 0) << 6);
-        F[o + 2] = ((holes ? skyOver(k, h) : 15) << 4) | shade[k]!;
+        F[o + 2] = ((holes ? skyOver(full, k, h) : 15) << 4) | shade[k]!;
         F[o + 3] =
           (W ? 2 : we < h ? 1 : 0) |
           ((E ? 2 : ea < h ? 1 : 0) << 2) |
@@ -345,10 +335,10 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
       }
   };
 
-  // in the order `sidesOf` has them: east, tops, south, west
-  sides(0);
+  // in the order `sidesOf` has them: tops, south, east, west
   sheets();
   sides(3);
+  sides(0);
   sides(1);
   return {
     quads: quads.done,
@@ -360,7 +350,14 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
 }
 
 /** Whether any column of a stretch is lower than `h`. */
-function lower(ax: number, ay: number, bx: number, by: number, h: number): boolean {
+function lower(
+  full: Uint8Array,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  h: number,
+): boolean {
   for (let j = ay; j <= by; j++)
     for (let k = ax + j * N, e = bx + j * N; k <= e; k++) if (full[k]! < h) return true;
   return false;
@@ -369,7 +366,7 @@ function lower(ax: number, ay: number, bx: number, by: number, h: number): boole
 const ROUND = [1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1] as const;
 
 /** How much of the sky the bottom of a hole sees, 0 to 15, by how steeply its sides go up. */
-function skyOver(k: number, h: number): number {
+function skyOver(full: Uint8Array, k: number, h: number): number {
   let shut = 0;
   for (let i = 0; i < 8; i++) {
     const way = ROUND[i]!;

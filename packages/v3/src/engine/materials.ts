@@ -200,19 +200,59 @@ export function linear(hex: string): [number, number, number] {
   return [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)];
 }
 
+/** How the ground's painter (engine/painter.ts) lays a material: block by block, as grass, or as one
+ * smooth sheet with a grain to it. */
+const LAYS: Partial<Record<MaterialName, 'grass' | 'smooth'>> = {
+  grass: 'grass',
+  grassLight: 'grass',
+  grassDark: 'grass',
+  asphalt: 'smooth',
+  asphaltDark: 'smooth',
+  asphaltLight: 'smooth',
+  rubber: 'smooth',
+  pitch: 'smooth',
+  pitchDark: 'smooth',
+  pitchWorn: 'smooth',
+  tar: 'smooth',
+  tarDark: 'smooth',
+  tarWorn: 'smooth',
+  sand: 'smooth',
+  sandDark: 'smooth',
+  desert: 'smooth',
+  desertLight: 'smooth',
+  desertDark: 'smooth',
+};
+
+/** How many rows the table of materials has: colours, finishes, how the ground is laid in them, and
+ * for each of the sixteen steps a block may be lighter or darker its colour once more. */
+export const MATERIAL_ROWS = 19;
+
 /**
  * Every material as the shader reads it, eight bits a number: a row of colours, their roots taken
- * so that the dark ones keep their steps, with half the glow; and a row of finishes.
+ * so that the dark ones keep their steps, with half the glow; a row of finishes; how the ground is
+ * laid in it; and the colour of a block by how light or dark it is among its kind, with how deep
+ * the groove about it is: over a half in all, it shines or glows.
  */
 export function materialTable(): Uint8Array {
-  const t = new Uint8Array(256 * 2 * 4);
+  const t = new Uint8Array(256 * MATERIAL_ROWS * 4);
   names.forEach((n, i) => {
     const m: Material = LIST[n];
     const put = (row: number, ...v: number[]): void =>
       v.forEach((x, k) => (t[(row * 256 + i + 1) * 4 + k] = Math.round(Math.min(1, x) * 255)));
-    put(0, ...linear(m.color).map(Math.sqrt), (m.glow ?? 0) / 2);
+    const color = linear(m.color);
+    const { rough = 0.8, grain = 0.1, groove = 1, glow = 0 } = m;
+    put(0, ...color.map(Math.sqrt), glow / 2);
     // glass is no metal: how much it hides has that place
-    put(1, m.rough ?? 0.8, m.clear ?? m.metal ?? 0, m.grain ?? 0.1, m.groove ?? 1);
+    put(1, rough, m.clear ?? m.metal ?? 0, grain, groove);
+    const lay = LAYS[n];
+    put(2, lay === 'grass' ? 1 : lay === 'smooth' ? 0.5 : 0, grain, groove, 0);
+    const shines = rough <= 0.75 || glow > 0;
+    for (let s = 0; s < 16; s++)
+      put(
+        3 + s,
+        ...color.map((c) => Math.sqrt(c * (1 + (s / 7.5 - 1) * grain))),
+        groove * 0.45 + (shines ? 0.55 : 0),
+      );
   });
   return t;
 }
