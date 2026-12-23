@@ -1,6 +1,7 @@
 import type { Button } from '../input/hands';
 import { GARAGE } from '../game/garage';
 import type { Game, News } from '../game/game';
+import { worldOf } from '../world/worlds';
 import { $, el, shows } from './dom';
 import { TrackMap } from './map';
 
@@ -18,7 +19,7 @@ const TIPS = [
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold. */
 export class Hud {
-  private readonly map: TrackMap;
+  private map: TrackMap;
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
   private readonly arrow = $('#me');
@@ -37,9 +38,20 @@ export class Hud {
     private readonly raced: () => number = () => 0,
   ) {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
-    // a low screen gets a low map
+    this.map = this.chart();
+  }
+
+  /** The map of the world the game is in now; a low screen gets a low one. */
+  private chart(): TrackMap {
     const low = Math.min(innerWidth, innerHeight) < 345;
-    this.map = new TrackMap($<HTMLCanvasElement>('#map'), game.world.course, 170, low ? 76 : 96);
+    const { course, name } = this.game.world;
+    const { cut } = worldOf(name);
+    return new TrackMap($<HTMLCanvasElement>('#map'), course, cut, 170, low ? 76 : 96);
+  }
+
+  /** The race goes on in another world. */
+  visit(): void {
+    this.map = this.chart();
   }
 
   private readonly place = shows<number>((now, before) => {

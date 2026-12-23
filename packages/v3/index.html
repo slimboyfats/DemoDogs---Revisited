@@ -49,6 +49,9 @@
 
     <div id="picker" hidden>
       <canvas class="logo"></canvas>
+      <button class="slab" id="track" aria-label="Pick a track">
+        <canvas></canvas><span>TRACK<b></b></span>
+      </button>
       <button class="slab step" data-by="-1" aria-label="The one before">
         <svg viewBox="0 0 24 24"><path d="M16 3v18L5 12z" /></svg>
       </button>
@@ -73,8 +76,16 @@
         <h1></h1>
         <p></p>
         <button class="slab go" id="again">RACE AGAIN</button>
-        <button class="slab" id="other">PICK ANOTHER</button>
+        <div class="row">
+          <button class="slab" id="next"></button>
+          <button class="slab" id="other">PICK ANOTHER</button>
+        </div>
       </div>
+    </div>
+
+    <div id="tracks" hidden>
+      <h1>WHERE TO?</h1>
+      <div></div>
     </div>
 
     <button class="slab" id="gear" aria-label="Settings" hidden>
@@ -100,7 +111,7 @@
         </div>
       </div>
     </div>
-    <div id="loading"><canvas class="logo"></canvas>Building the forest<i></i></div>
+    <div id="loading"><canvas class="logo"></canvas><span>Building the track</span><i></i></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

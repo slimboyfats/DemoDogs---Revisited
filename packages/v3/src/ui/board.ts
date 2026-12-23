@@ -1,5 +1,6 @@
 import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
+import { after, worldOf } from '../world/worlds';
 import { $, el } from './dom';
 
 export const clock = (s: number): string => {
@@ -16,7 +17,9 @@ export class Board {
     private readonly game: Game,
     again: () => void,
     other: () => void,
+    next: () => void,
   ) {
+    $('#next').addEventListener('click', next);
     $('#again').addEventListener('click', again);
     $('#other').addEventListener('click', other);
   }
@@ -37,6 +40,7 @@ export class Board {
     list.classList.toggle('new', this.box.hidden !== false);
     this.box.hidden = false;
     this.box.querySelector('h1')!.textContent = nth(mark.place);
+    $('#next').textContent = `NEXT: ${worldOf(after(this.game.world.name)).title}`;
     this.box.querySelector('p')!.textContent =
       mark.place === 1 ? 'First home. Good dog!' : `${mark.place - 1} to catch next time.`;
     list.replaceChildren(

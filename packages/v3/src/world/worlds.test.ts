@@ -8,7 +8,7 @@ import { turn } from './course';
 import { LEVEL, Patch } from './ground';
 import { kindOf } from './kinds';
 import { HALF, racingLine } from './track';
-import { WORLD_NAMES, worldOf } from './worlds';
+import { after, WORLD_NAMES, worldOf } from './worlds';
 import type { Lie } from './yard';
 
 describe.each(WORLD_NAMES)('%s', (name) => {
@@ -104,4 +104,25 @@ describe.each(WORLD_NAMES)('%s', (name) => {
   test('laid out twice it is the same', () => {
     expect(world.lay(course, land)).toEqual(laid);
   });
+});
+
+test('one race after another goes through every world', () => {
+  const seen = WORLD_NAMES.map(() => 'forest' as (typeof WORLD_NAMES)[number]);
+  for (let i = 1; i < seen.length; i++) seen[i] = after(seen[i - 1]!);
+  expect(new Set(seen).size).toBe(WORLD_NAMES.length);
+  expect(after(seen.at(-1)!)).toBe('forest');
+});
+
+test('a short cut leaves the road and is back on it, and is shorter', () => {
+  for (const name of WORLD_NAMES) {
+    const { cut, course } = worldOf(name);
+    if (!cut) continue;
+    const way = course();
+    const [from, to] = [cut[0]!, cut.at(-1)!].map(([x, y]) => way.near(x, y)!);
+    for (const end of [from!, to!]) expect(Math.abs(end.d)).toBeLessThan(HALF + 30);
+    const long = cut
+      .slice(1)
+      .reduce((a, [x, y], i) => a + Math.hypot(x - cut[i]![0], y - cut[i]![1]), 0);
+    expect(way.gap(from!.s, to!.s)).toBeGreaterThan(long * 1.1);
+  }
 });

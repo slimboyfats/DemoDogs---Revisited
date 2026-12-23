@@ -16,18 +16,29 @@ import { Hud } from './ui/hud';
 import { keep, kept } from './ui/keep';
 import { logo } from './ui/logo';
 import { Picker } from './ui/picker';
+import { Tracks } from './ui/tracks';
 import { Pool } from './work/pool';
 import { fill, needs } from './work/shelf';
 import { Scene } from './world/scene';
-import { WORLD_NAMES } from './world/worlds';
+import { after, WORLD_NAMES, worldOf, type WorldName } from './world/worlds';
 import Builder from './work/builder?worker&inline';
 
+/** Hears how much of something is done, 0 to 1. */
+type Told = (done: number) => void;
+
+/** What hangs over everything while a world is built, and how much of it there is. */
 const loading = $('#loading');
+const told: Told = (done) => loading.style.setProperty('--done', done.toFixed(3));
+function curtain(name: WorldName): void {
+  told(0);
+  loading.querySelector('span')!.textContent = `Building the ${worldOf(name).title.toLowerCase()}`;
+  loading.hidden = false;
+}
 
 /** Say on the screen what went wrong: a phone has no console to look in. */
 function sorry(what: string): void {
   loading.textContent = what;
-  document.body.append(loading);
+  loading.hidden = false;
 }
 addEventListener('error', (e) => sorry(e.message));
 addEventListener('unhandledrejection', (e) => sorry(String(e.reason)));
@@ -89,16 +100,19 @@ async function play(): Promise<void> {
   const ride = MAKES.find((m) => m === asked) ?? 'bruiser';
   const laps = Number(query.get('laps') ?? set.laps);
   const pool = builders();
-  const told = (done: number): void => loading.style.setProperty('--done', done.toFixed(3));
-  // the builders sculpt everything there is while the world is laid out here
-  let made = 0;
+  /** The builders sculpt everything there is in a world while it is laid out here. */
+  const lay = async (name: WorldName, told: Told): Promise<Scene> => {
+    const all = needs(name);
+    let made = 0;
+    const done = fill(pool, all, () => told((++made / all.length) * 0.8));
+    await shown();
+    const world = new Scene(r, pool, name);
+    await done;
+    return world;
+  };
   const track = WORLD_NAMES.find((n) => n === (query.get('world') ?? set.world)) ?? 'forest';
-  const all = needs(track);
-  const done = fill(pool, all, () => told((++made / all.length) * 0.8));
-  await shown();
-  const world = new Scene(r, pool, track);
-  await done;
-  const game = new Game(r, pool, ride, undefined, world);
+  curtain(track);
+  const game = new Game(r, pool, ride, undefined, await lay(track, told));
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
     game.view.camera(canvas.width / canvas.height, zoom);
@@ -145,6 +159,7 @@ async function play(): Promise<void> {
       game,
       () => undefined,
       () => undefined,
+      () => undefined,
     );
     const racing = (on: boolean): void => {
       $('#hud').hidden = $('#gear').hidden = !on;
@@ -152,23 +167,40 @@ async function play(): Promise<void> {
     if (over) racing(true);
     const heard = async (): Promise<string> => (tape ? wav(await tape.startRendering()) : '');
     Object.assign(window, { v3: { r, game, draw, heard } });
-    loading.remove();
+    loading.hidden = true;
     return;
   }
-  for (;;) {
-    game.prepare(view());
-    const ready = game.world.land.ready(r.shows(view()));
-    told(0.8 + ready * 0.2);
-    if (ready === 1 && r.built) break;
-    await shown();
-  }
-  // the first picture takes longer than any other: nobody has to look at an empty one meanwhile
-  game.draw(view());
-  loading.remove();
+  /** Until the ground about the grid is built. */
+  const ground = async (told: Told): Promise<void> => {
+    for (;;) {
+      game.prepare(view());
+      const ready = game.world.land.ready(r.shows(view()));
+      told(0.8 + ready * 0.2);
+      if (ready === 1 && r.built) break;
+      await shown();
+    }
+    // the first picture takes longer than any other: nobody has to look at an empty one meanwhile
+    game.draw(view());
+  };
+  await ground(told);
+  loading.hidden = true;
 
-  // ---- the screens: picking a vehicle, racing, and the results over the end of the race
+  // ---- the screens: picking a vehicle and a track, racing, and the results over the race's end
 
   const hud = new Hud(game, buttons, () => set.raced - 1);
+  /** Between two worlds, when there is nothing to be drawn. */
+  let away = false;
+  /** Off to another world; the old one is looked at until everything in the new one is made. */
+  const travel = async (name: WorldName, told: Told): Promise<void> => {
+    const world = await lay(name, told);
+    away = true;
+    game.visit(world);
+    hud.visit();
+    await ground(told);
+    away = false;
+    set.world = name;
+    keep(set);
+  };
   const settings = $('#settings');
   const pick = (make: Make = game.me.name): void => {
     settings.hidden = true;
@@ -194,7 +226,23 @@ async function play(): Promise<void> {
     if (query.has('auto')) game.autopilot = auto();
   };
   const again = (): void => race(game.me.name, game.race.laps);
-  const board = new Board(game, again, () => pick());
+  const tracks = new Tracks(track, travel);
+  /** The same vehicle, as many laps, on the track after this one. */
+  const further = async (): Promise<void> => {
+    const [{ name }, { laps }] = [game.me, game.race];
+    const to = after(game.world.name);
+    curtain(to);
+    await travel(to, told);
+    tracks.at = to;
+    loading.hidden = true;
+    race(name, laps);
+  };
+  const board = new Board(
+    game,
+    again,
+    () => pick(),
+    () => void further(),
+  );
   const picker = new Picker(ride, laps, (m) => game.lineUp(m), race);
   if (query.has('auto')) race(ride, laps);
   else pick(ride);
@@ -313,7 +361,7 @@ async function play(): Promise<void> {
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
     const ms = pace.due(t);
-    if (!ms) return;
+    if (!ms || away) return;
     if (!settings.hidden) {
       sound?.quiet();
       rate(test.fps);
@@ -360,7 +408,7 @@ async function play(): Promise<void> {
 
 if (query.has('show')) {
   const draw = showModels(r, query);
-  loading.remove();
+  loading.hidden = true;
   Object.assign(window, { v3: { r, draw } });
   const loop = (t: number): void => {
     draw(t / 1000);

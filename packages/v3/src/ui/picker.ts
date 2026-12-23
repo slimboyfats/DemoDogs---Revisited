@@ -54,7 +54,7 @@ export class Picker {
     $('#laps').append(...picks);
     $('#race').addEventListener('click', () => race(this.make, this.laps));
     addEventListener('keydown', (e) => {
-      if (this.box.hidden) return;
+      if (this.box.hidden || !$('#tracks').hidden) return;
       if (e.code === 'ArrowLeft') this.step(-1, to);
       else if (e.code === 'ArrowRight') this.step(1, to);
       else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement))

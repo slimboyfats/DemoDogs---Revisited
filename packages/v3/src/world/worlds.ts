@@ -4,6 +4,7 @@ import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
 import { forestCourse, forestGround, layForest } from './forest';
 import type { Ground } from './ground';
+import { CUT } from './streets';
 import { layTown, TOWN_DAY, townCourse, townGround } from './town';
 import type { Laid, Lie } from './yard';
 
@@ -22,6 +23,8 @@ export interface World {
   /** What stands where, and by what their names begin, all but what every track has. */
   readonly lay: (course: Course, land: Lie) => Laid;
   readonly things: readonly string[];
+  /** A short cut, from where it leaves the road to where it is back on it: for the map. */
+  readonly cut?: readonly (readonly [number, number])[];
   /** What there is beside the road that is as good to drive on. */
   readonly hard?: readonly number[];
   /** The light of its day, and how high the tallest thing stands that throws a shadow in it. */
@@ -89,6 +92,7 @@ export const WORLDS = {
       'tree',
       'bush',
     ],
+    cut: [CUT.at(-CUT.long, 0), CUT.at(CUT.long, 0)],
     hard: [
       M.paving,
       M.pavingDark,
@@ -110,3 +114,6 @@ export const WORLDS = {
 export type WorldName = keyof typeof WORLDS;
 export const WORLD_NAMES = Object.keys(WORLDS) as WorldName[];
 export const worldOf = (name: WorldName): World => WORLDS[name];
+/** The one to race in after this. */
+export const after = (name: WorldName): WorldName =>
+  WORLD_NAMES[(WORLD_NAMES.indexOf(name) + 1) % WORLD_NAMES.length]!;
