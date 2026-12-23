@@ -13,6 +13,7 @@ import { turn, type Stand } from '../world/course';
 import { Scene } from '../world/scene';
 import { Mender, type Solid } from '../world/solid';
 import { HALF } from '../world/track';
+import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
@@ -140,6 +141,10 @@ interface Shot {
   readonly target: Prey | null;
   /** How big a lump it is, if it is one. */
   readonly slug: number;
+  /** How far beside its way it is shown, less and less: it comes out of a gun that is shown where it
+   * will be. */
+  offX: number;
+  offY: number;
 }
 
 /** A dog that got out in time, on its way down. */
@@ -237,11 +242,12 @@ export class Game {
   readonly mines: Mines;
   readonly tracks: Tracks;
   readonly ruins = new Ruins(this);
-  private readonly rolling = new Rolling(this);
+  readonly rolling = new Rolling(this);
   private readonly veil = new Veil(this);
   readonly arms: Arms;
   readonly lobs: Lobs;
   readonly view = new View(this);
+  readonly ahead = new Ahead(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
   readonly vehicles: Vehicle[] = [];
   race!: Race;
@@ -380,6 +386,11 @@ export class Game {
     return this.vehicles[this.mine]!;
   }
 
+  /** A vehicle as the picture has it: the one that is driven here may be a little ahead of itself. */
+  shown(v = this.me): Vehicle {
+    return v === this.me ? this.ahead.shown : v;
+  }
+
   /** How the one here is doing in the race. */
   get mark(): Entry {
     return this.race.entries[this.mine]!;
@@ -482,6 +493,7 @@ export class Game {
     this.waiting = true;
     this.view.near = true;
     this.vehicles.length = 0;
+    this.ahead.clear();
     this.shotAt = [];
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
@@ -706,11 +718,12 @@ export class Game {
       }
       const thump = v.step(DT, c, this.rolling.under(v, this.floor));
       this.find(v);
+      if (v === this.me) this.ahead.step();
       if (!running) v.gas = foot;
       if (thump > 0) this.landed(v, thump);
-      this.spray(v);
+      this.spray(v, this.shown(v));
       if ((tick + i) % ROUND === 0) v.wake = this.behind(v);
-      if (tick % 2) this.tracks.step(v);
+      if (tick % 2) this.tracks.step(this.shown(v));
       this.aim(v, c, (tick + i) % 4 === 0);
       this.lean(v, i, (tick + i) % ROUND === 0);
       if (!running || v.cat) continue;
@@ -1024,6 +1037,8 @@ export class Game {
     const g = big ? v.spec.big : v.spec.gun;
     const slug = g.slug ?? 0;
     const [x, y, z] = v.muzzle(g);
+    // for show it leaves the gun where that is seen
+    const [px, py] = v === this.me ? this.ahead.at(x, y) : [x, y];
     const stray = big ? 0 : v.spec.gun.stray;
     const [dx, dy] = [Math.cos(a), Math.sin(a)];
     // down to the middle of what it aims at, or to the road some way off
@@ -1043,9 +1058,11 @@ export class Game {
       rocket: big,
       target: big && v.spec.kind !== 'tank' ? o : null,
       slug,
+      offX: px - x,
+      offY: py - y,
     });
-    if (slug) spit(this.fx, x, y, z, dx, dy, slug);
-    else this.fx.flash(x, y, z, dx, dy, v.vx, v.vy);
+    if (slug) spit(this.fx, px, py, z, dx, dy, slug);
+    else this.fx.flash(px, py, z, dx, dy, v.vx, v.vy);
     const loud = v === this.me ? 1 : 0.42;
     if (big) this.noise('rocket', x, y, loud);
     else this.noise(slug ? 'slug' : v.spec.gun.hurt > 1.5 ? 'thump' : 'gun', x, y, loud);
@@ -1053,12 +1070,12 @@ export class Game {
     if (!big) {
       // a spent case, over the side
       const s = this.chance() * 30 + 40;
-      this.fx.chip(x - dx * 14, y - dy * 14, z, M.brass, v.vx + dy * s, v.vy - dx * s, 0.2);
+      this.fx.chip(px - dx * 14, py - dy * 14, z, M.brass, v.vx + dy * s, v.vy - dx * s, 0.2);
       return;
     }
     v.knock(v.x, v.y, -dx * 22 * v.spec.mass, -dy * 22 * v.spec.mass);
     if (v === this.me) this.fx.shake += 1.6;
-    for (let i = 0; i < 6; i++) this.fx.skid(x - dx * 6, y - dy * 6, z - 6, v.vx - dx * 90, v.vy);
+    for (let i = 0; i < 6; i++) this.fx.skid(px - dx * 6, py - dy * 6, z - 6, v.vx - dx * 90, v.vy);
   }
 
   /** How much of a round's harm those of a vehicle do: rivals and cats shoot a great deal. */
@@ -1122,6 +1139,8 @@ export class Game {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
+      s.offX *= 0.8;
+      s.offY *= 0.8;
       const met = this.meet(x, y, z, s.x, s.y, s.z, s.from);
       if (!met && s.life > 0) continue;
       this.shots.splice(i, 1);
@@ -1141,8 +1160,9 @@ export class Game {
 
   private seek(s: Shot, dt: number): void {
     if (this.fx.seen(s.x, s.y)) {
-      if (s.slug) glitter(this.fx, s.x, s.y, s.z, s.slug);
-      else this.fx.trail(s.x, s.y, s.z);
+      const [x, y] = [s.x + s.offX, s.y + s.offY];
+      if (s.slug) glitter(this.fx, x, y, s.z, s.slug);
+      else this.fx.trail(x, y, s.z);
     }
     const o = s.target;
     if (!o?.alive) return;
@@ -2021,7 +2041,8 @@ export class Game {
     }
   }
 
-  private spray(v: Vehicle): void {
+  /** `v`: the vehicle as the picture has it; `is`: as it is. */
+  private spray(is: Vehicle, v: Vehicle): void {
     if (!this.fx.seen(v.x, v.y)) return;
     const { fx, world } = this;
     const c = Math.cos(v.a);
@@ -2031,7 +2052,7 @@ export class Game {
       v.y + s * x + c * y,
     ];
     const { kind } = v.spec;
-    const n = v.tick;
+    const n = is.tick;
     if (kind === 'car') {
       const slip = Math.abs(v.aside);
       const locked = v.braking && v.ahead > 60;
@@ -2077,14 +2098,14 @@ export class Game {
       }
     } else if (kind === 'mech') {
       const { stride = STRIDE, feet } = v.spec;
-      const step = Math.floor((v.ran / stride) * 2);
-      const before = Math.floor(((v.ran - v.ahead * DT) / stride) * 2);
+      const step = Math.floor((is.ran / stride) * 2);
+      const before = Math.floor(((is.ran - is.ahead * DT) / stride) * 2);
       if (step !== before && !v.flying) {
         const big = stride / STRIDE;
         const [x, y] = at(8 * big, (step % 2 ? 1 : -1) * (feet[1]!.y + 2));
         fx.thump(x, y, v.z, 40 * big * big);
         if (v.paved) this.tracks.print(x, y, v.a);
-        if (v === this.me) fx.shake += 0.5;
+        if (is === this.me) fx.shake += 0.5;
         this.noise('step', x, y, 0.5 * big);
         // some of them one feels coming
         if (big > 1) fx.jolt(x, y, 2.6);
@@ -2097,7 +2118,7 @@ export class Game {
         if (kind === 'mech') fx.jet(x, y, v.z + pz, 0, 0, v.vx, v.vy);
         fx.jet(x, y, v.z + pz, -c, -s, v.vx, v.vy);
       }
-    const torn = v.boosting ? v.ahead > 240 : v === this.me && v.wake;
+    const torn = v.boosting ? v.ahead > 240 : is === this.me && v.wake;
     if (torn && kind !== 'mech' && n % 2 === 0) {
       const side = (this.chance() < 0.5 ? -1 : 1) * v.spec.hull.wide;
       const [x, y] = at(this.chance() * 40 - 34, side);
@@ -2155,7 +2176,8 @@ export class Game {
     const { r } = this;
     const area = this.prepare(cam);
     const { me } = this;
-    Object.assign(r.hole, { x: me.x, y: me.y, z: me.z + me.spec.mid, r: this.veil.r });
+    const mine = this.shown();
+    Object.assign(r.hole, { x: mine.x, y: mine.y, z: mine.z + mine.spec.mid, r: this.veil.r });
     this.world.draw(this.time, area, this.cheer);
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
     const near = grown(area, 60);
@@ -2168,10 +2190,12 @@ export class Game {
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;
       r.aloft = v.z - this.floor(v.x, v.y) > 9;
-      v.settle().draw(r, v.running);
+      this.shown(v).settle().draw(r, v.running);
     }
     r.aloft = false;
     this.arms.draw(r, area);
+    // its parts are where the picture had them: the rules put them back where they are
+    if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);
@@ -2204,8 +2228,8 @@ export class Game {
     // shots go every other step: in between they are on their way
     const back = (lump ? lump * 3 : s.rocket ? 7 : l) - (this.tick % 2 ? v * DT : 0);
     const half = lump ? lump * 2 : s.rocket ? 2.5 : w / 2;
-    m[12] = s.x - dx * back - (sx + ux) * half;
-    m[13] = s.y - dy * back - (sy + uy) * half;
+    m[12] = s.x + s.offX - dx * back - (sx + ux) * half;
+    m[13] = s.y + s.offY - dy * back - (sy + uy) * half;
     m[14] = s.z - dz * back - uz * half;
     m[15] = 1;
     this.r.draw(lump ? this.slug : s.rocket ? this.rocket : this.bullet, m);

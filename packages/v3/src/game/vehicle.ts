@@ -436,8 +436,7 @@ export class Vehicle {
       h[i] = floor(this.x + gx * f.x - gy * f.y, this.y + gy * f.x + gx * f.y);
       if (f.part && !this.has(f.part)) h[i]! -= 5;
     }
-    const floats = spec.kind === 'hover';
-    if (floats) {
+    if (spec.kind === 'hover') {
       // a hole is hardly there for a cushion of air, as long as two of its corners are beside it
       let [most, next] = [-Infinity, -Infinity];
       for (const up of h) {
@@ -478,11 +477,8 @@ export class Vehicle {
     // how it would lie at rest, and how it leans: back when it pulls away, out of a bend; what
     // floats lies into it, like a boat
     const nose = this.flying ? this.pitch : -Math.atan(climb) - clamp(push * 0.00022, -0.09, 0.06);
-    const side = this.flying
-      ? this.roll
-      : Math.atan(slant) +
-        clamp(this.spin * this.ahead * (floats ? -0.0003 : 0.00024), -0.15, 0.15);
-    if (!floats) thump = Math.max(thump, this.jars(dt, h));
+    const side = this.flying ? this.roll : Math.atan(slant) + this.leans;
+    if (spec.kind !== 'hover') thump = Math.max(thump, this.jars(dt, h));
     const s = spec.spring * 0.9;
     this.pitching += (s * s * (nose - this.pitch) - 2 * spec.damp * s * this.pitching) * dt;
     this.rolling += (s * s * (side - this.roll) - 2 * spec.damp * s * this.rolling) * dt;
@@ -498,6 +494,12 @@ export class Vehicle {
       this.lifts[part] = now + (want - now) * Math.min(1, dt * 40);
     }
     return thump;
+  }
+
+  /** How far a bend would have it lean at rest. */
+  get leans(): number {
+    const { spec, spin, ahead } = this;
+    return clamp(spin * ahead * (spec.kind === 'hover' ? -0.0003 : 0.00024), -0.15, 0.15);
   }
 
   /**
@@ -544,6 +546,36 @@ export class Vehicle {
     this.z += up > 60 ? 1.6 : 0;
     this.pitching += pitch;
     this.rolling += roll;
+  }
+
+  /** Everything about it is as it is with that one, of the same make, whose parts it shares: to see
+   * where that one will be without touching it. */
+  copies(v: Vehicle): void {
+    const { stand, under, lifts, spot, stood } = this;
+    Object.assign(this, v, { stand, under, lifts, spot, stood });
+    stand.set(v.stand);
+    under.length = 0;
+    under.push(...v.under);
+    Object.assign(lifts, v.lifts);
+    Object.assign(spot, v.spot);
+    this.placed = -1;
+  }
+
+  /** Shown there, turned and leaning as if hands had already done what they will: all the ground
+   * and others do to it is as it is with that one. */
+  poses(v: Vehicle, x: number, y: number, a: number, lean: number): void {
+    const { z, vz, pitch, flying, paved, near, ran, dip, gape, age, whirl } = v;
+    Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, near, ran, dip, gape, age, whirl });
+    this.roll = v.roll + lean;
+    // its gun points where it points, whichever way its nose is shown
+    this.aim = v.aim - turn(v.a, a);
+    Object.assign(this.lifts, v.lifts);
+    this.placed = -1;
+  }
+
+  /** Somebody else has put its parts elsewhere. */
+  unsettle(): void {
+    this.placed = -1;
   }
 
   /** Its parts where they are at this step. */

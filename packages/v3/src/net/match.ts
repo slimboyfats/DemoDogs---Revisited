@@ -1,3 +1,4 @@
+import type { Does } from '../game/ahead';
 import { DT, type Game } from '../game/game';
 import type { Make } from '../game/garage';
 import { idle, type Controls } from '../game/vehicle';
@@ -290,6 +291,22 @@ export class Match {
   }
 
   // ---- turn after turn
+
+  /** What the hands here did that has yet to happen: what each look at them came to, one after
+   * another, and for how many steps. What hands do where the race is led counts at once. */
+  coming(now: Controls): Does[] {
+    const { log, own, mine, turn } = this;
+    const out: Does[] = [];
+    if (this.leads) return out;
+    for (let t = turn; t < log.length; t++) {
+      const n = log.at(t, mine);
+      if (n === GONE) return [];
+      out.push([unpack(n), t === turn ? TURN - this.step : TURN]);
+    }
+    for (let i = this.used[mine]!; i < own.length; i++) out.push([unpack(own.at(i, 0)), TURN]);
+    out.push([now, this.clock]);
+    return out;
+  }
 
   /** So many steps are due by the clock, and this is what the hands here do. Gives back how many
    * steps were taken. */

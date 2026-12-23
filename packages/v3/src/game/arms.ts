@@ -197,7 +197,7 @@ export class Arms {
   private bolted(r: Renderer, v: Vehicle, { kind, left }: { kind: Arm; left: number }): void {
     const { time } = this.game;
     const { core, nose } = v.spec;
-    const on: Mat4 = chain(v.settle().part(core.part).m, translation(...nose));
+    const on: Mat4 = chain(this.game.shown(v).settle().part(core.part).m, translation(...nose));
     const h = this.looks[kind];
     if (kind === 'flame') r.draw(h, chain(on, translation(-12, -10, 0)));
     else if (kind === 'strike')

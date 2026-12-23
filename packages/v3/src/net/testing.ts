@@ -6,6 +6,7 @@ import type { WorldName } from '../world/worlds';
 import { Gathering } from './gathering';
 import { pack } from './log';
 import type { Match, Played } from './match';
+import { onward } from './onward';
 import type { Peer, Wire } from './wire';
 
 /** Dice for a test: the same each time. */
@@ -165,21 +166,26 @@ export class Phone {
     if (match !== this.match) {
       this.match = match;
       this.built = now + this.builds;
-      this.game = null;
+      this.game = this.real = null;
     }
     if (!match) return;
     if (!this.game && now >= this.built) {
       const real = this.world && blankGame('wasp', undefined, this.world).game;
       this.game = real ?? new Sums();
       match.play(this.game);
-      if (real) this.thumbs = (step) => thumb(real, match.mine, step);
+      this.real = real ?? null;
     }
-    match.run(n, this.thumbs?.(Math.round(now / 1000 / DT)) ?? this.hands);
-    const { news, noises } = this.game as Partial<Game>;
-    if (news && noises) news.length = noises.length = 0;
+    const { real } = this;
+    if (!real) {
+      match.run(n, this.hands);
+      return;
+    }
+    onward(match, real, n, thumb(real, match.mine, Math.round(now / 1000 / DT)));
+    real.news.length = real.noises.length = 0;
   }
 
-  private thumbs: ((step: number) => Controls) | null = null;
+  /** The race, if it is a real one. */
+  private real: Game | null = null;
 }
 
 /** So many seconds for all of these, sixty pictures a second. */

@@ -776,7 +776,7 @@ export class Sound {
         t,
       );
     };
-    if (me.alive) run(this.own, me, 0.2, 0);
+    if (me.alive) run(this.own, game.shown(), 0.2, 0);
     else this.own.quiet(t);
     this.others.forEach((e, i) => {
       const o = others[i];

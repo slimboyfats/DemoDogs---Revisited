@@ -218,10 +218,11 @@ export class Hud {
 
   /** The arrow over the driver's own vehicle, clear of its roof. */
   private point(): void {
-    const { me, pointed, time, view } = this.game;
+    const { pointed, time, view } = this.game;
     this.points(pointed > 0.02);
     if (pointed <= 0.02) return;
-    const [u, v] = view.spot(me.x, me.y, me.z + me.spec.mid + 21);
+    const { x, y: at, z, spec } = this.game.shown();
+    const [u, v] = view.spot(x, at, z + spec.mid + 21);
     const y = v * this.size.h + Math.sin(time * 7) * 2.5;
     this.arrow.style.transform = `translate(${(u * this.size.w).toFixed(1)}px, ${y.toFixed(1)}px) scale(${pointed.toFixed(2)})`;
   }

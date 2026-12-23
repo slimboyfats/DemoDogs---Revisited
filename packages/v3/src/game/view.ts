@@ -64,7 +64,8 @@ export class View {
    * driver needs more of it for the road ahead.
    */
   step(dt: number): void {
-    const { me, fx, mission } = this.game;
+    const { fx, mission } = this.game;
+    const me = this.game.shown();
     const falls = mission?.falls;
     const big = falls ?? mission?.stands;
     const { by, x, y, off: out, within, ahead } = falls ? LAST : BOTH;

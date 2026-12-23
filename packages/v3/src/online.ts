@@ -3,6 +3,7 @@ import type { Make } from './game/garage';
 import { idle, type Controls } from './game/vehicle';
 import { Gathering, MOST, type Plan } from './net/gathering';
 import type { Match } from './net/match';
+import { onward } from './net/onward';
 import type { Wire } from './net/wire';
 import { nameOf, type Lobby } from './ui/lobby';
 import { Names } from './ui/names';
@@ -152,7 +153,7 @@ export class Online {
       else for (let i = 0; i < due; i++) game.step(hands);
       return;
     }
-    match.run(due, hands);
+    onward(match, game, due, hands);
     const t = performance.now();
     while (match.lost && performance.now() - t < CATCHES) match.run(0, hands);
   }
