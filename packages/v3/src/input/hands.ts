@@ -5,8 +5,9 @@ import { idle } from '../game/vehicle';
 export const BUTTONS = ['fire', 'big', 'mine', 'boost', 'brake'] as const;
 export type Button = (typeof BUTTONS)[number];
 
+type Does = Button | 'left' | 'right' | 'gas';
 /** Which key does what. */
-const KEYS: Readonly<Record<string, Button | 'left' | 'right' | 'gas'>> = {
+const KEYS: Readonly<Record<string, Does>> = {
   ArrowLeft: 'left',
   KeyA: 'left',
   ArrowRight: 'right',
@@ -16,6 +17,7 @@ const KEYS: Readonly<Record<string, Button | 'left' | 'right' | 'gas'>> = {
   ArrowDown: 'brake',
   KeyS: 'brake',
   Space: 'fire',
+  KeyF: 'fire',
   KeyX: 'big',
   KeyE: 'big',
   KeyC: 'mine',
@@ -24,10 +26,25 @@ const KEYS: Readonly<Record<string, Button | 'left' | 'right' | 'gas'>> = {
   ShiftRight: 'boost',
 };
 
+/** Where one jumps, that is what the thumb on the longest key does. */
+const JUMPS: Readonly<Record<string, Does>> = { ...KEYS, Space: 'mine' };
+
 /** How far a thumb has to go from where it came down before it points somewhere, in points. */
 const DEAD = 9;
 /** How far the knob goes with it. */
 const REACH = 46;
+/** A thumb on a wheel: so little of it to the side is still straight on, so far is all the way
+ * round, and so far down it wants to go back. */
+const WHEEL = { dead: 4, full: 54, back: 34 } as const;
+/** The buttons of a gamepad, as its makers number them, and what each does. */
+const PADS: Readonly<Partial<Record<Button, readonly number[]>>> = {
+  fire: [2, 5],
+  big: [3],
+  mine: [0],
+  boost: [1],
+  brake: [4],
+};
+const TRIGGERS = { brake: 6, gas: 7 } as const;
 
 /**
  * Which way a thumb points on the ground. The picture looks down at a slant, so up and down the
@@ -37,9 +54,19 @@ export const pointing = (dx: number, dy: number, flat: number): number | null =>
   Math.hypot(dx, dy) < DEAD ? null : Math.atan2(-dy / flat, dx);
 
 /**
+ * How far a wheel is turned by a thumb that far to the side of where it came down, -1 to 1: near the
+ * middle it does little, so that one can go straight.
+ */
+export function turning(dx: number): number {
+  const much = Math.min(1, Math.max(0, Math.abs(dx) - WHEEL.dead) / WHEEL.full);
+  return Math.sign(dx) * much * (0.45 + 0.55 * much);
+}
+
+/**
  * What the driver's hands do: a thumb anywhere on the left points the way to go, and the car goes
  * there while it is down; the right thumb has the buttons, and may slide from one to the next.
- * Keys do the same on a computer.
+ * Where the picture is from behind the vehicle and turns with it, that thumb has a wheel instead.
+ * Keys, a mouse and a gamepad do the same on a computer.
  */
 export class Hands {
   private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null;
@@ -49,6 +76,12 @@ export class Hands {
   private last: number | null = null;
   /** The driver is stuck and asked to be put back on the road: the next who reads this is told. */
   tow = false;
+  /** Whether it is a wheel, and the button for mines is for jumping. */
+  wheel = false;
+  /** Which buttons of a mouse are down. */
+  private mouse = 0;
+  /** Whether a gamepad was plugged in. */
+  private pads = false;
 
   constructor(
     private readonly pad: HTMLElement,
@@ -68,6 +101,7 @@ export class Hands {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.drop());
+    addEventListener('gamepadconnected', () => (this.pads = true));
   }
 
   /** Let go of everything. */
@@ -75,6 +109,7 @@ export class Hands {
     this.keys.clear();
     this.thumbs.clear();
     this.stick = null;
+    this.mouse = 0;
     this.show();
   }
 
@@ -82,7 +117,8 @@ export class Hands {
     e.preventDefault();
     this.pad.setPointerCapture(e.pointerId);
     const on = this.under(e);
-    if (on || e.clientX > innerWidth * 0.6) this.thumbs.set(e.pointerId, on);
+    if (this.wheel && !on && e.pointerType === 'mouse') this.mouse = e.buttons;
+    else if (on || e.clientX > innerWidth * 0.6) this.thumbs.set(e.pointerId, on);
     else {
       this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       this.last = null;
@@ -91,6 +127,11 @@ export class Hands {
   };
 
   private readonly move = (e: PointerEvent): void => {
+    if (this.mouse) {
+      this.mouse = e.buttons;
+      this.show();
+      return;
+    }
     const s = this.stick;
     if (s?.id === e.pointerId) {
       s.dx = e.clientX - s.x;
@@ -111,6 +152,7 @@ export class Hands {
 
   private readonly up = (e: PointerEvent): void => {
     this.thumbs.delete(e.pointerId);
+    this.mouse = 0;
     if (this.stick?.id === e.pointerId) this.stick = null;
     this.show();
   };
@@ -144,18 +186,42 @@ export class Hands {
 
   private holds(b: Button): boolean {
     for (const t of this.thumbs.values()) if (t === b) return true;
+    if ((b === 'fire' && this.mouse & 1) || (b === 'big' && this.mouse & 2)) return true;
     return this.pressed(b);
   }
 
-  private pressed(what: string): boolean {
-    for (const k of this.keys) if (KEYS[k] === what) return true;
+  private pressed(what: Does): boolean {
+    const does = this.wheel ? JUMPS : KEYS;
+    for (const k of this.keys) if (does[k] === what) return true;
     return false;
+  }
+
+  /** What is done with a gamepad comes on top. */
+  private plays(c: Controls): void {
+    const g = navigator.getGamepads().find((p) => p?.mapping === 'standard');
+    if (!g) return;
+    const down = (i: number): boolean => (g.buttons[i]?.value ?? 0) > 0.3;
+    const [x = 0, y = 0] = g.axes;
+    if (this.wheel) {
+      if (Math.abs(x) > 0.12) c.steer = -turning(x * (WHEEL.full + WHEEL.dead));
+    } else if (Math.hypot(x, y) > 0.35) {
+      c.want = Math.atan2(-y / this.flat, x);
+      c.gas = 1;
+    }
+    if (down(TRIGGERS.gas)) c.gas = 1;
+    if (down(TRIGGERS.brake)) c.brake = true;
+    for (const [b, all] of Object.entries(PADS)) if (all.some(down)) c[b as Button] = true;
   }
 
   read(): Controls {
     const c = idle();
     const s = this.stick;
-    if (s) {
+    if (s && this.wheel) {
+      c.steer = -turning(s.dx);
+      // pulled down it slows down, and then it goes back
+      c.brake = s.dy > WHEEL.back && s.dy > Math.abs(s.dx) * 0.8;
+      c.gas = c.brake ? 0 : 1;
+    } else if (s) {
       this.last = pointing(s.dx, s.dy, this.flat) ?? this.last;
       c.want = this.last;
       c.gas = 1;
@@ -163,12 +229,10 @@ export class Hands {
       c.steer = Number(this.pressed('left')) - Number(this.pressed('right'));
       c.gas = this.pressed('gas') ? 1 : 0;
     }
-    c.fire = this.holds('fire');
-    c.big = this.holds('big');
+    for (const b of BUTTONS) c[b] ||= this.holds(b);
+    if (this.pads) this.plays(c);
     // the same button: in an arena one jumps, and lays no mines
-    c.mine = c.jump = this.holds('mine');
-    c.boost = this.holds('boost');
-    c.brake = this.holds('brake');
+    c.jump = c.mine;
     // boost alone is asking to go, too
     if (c.boost && !c.brake) c.gas = 1;
     c.tow = this.tow;

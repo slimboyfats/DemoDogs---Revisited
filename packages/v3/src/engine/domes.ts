@@ -73,6 +73,8 @@ void main() {
   ring = min(ring, 1.2);
   float a = 0.11 + 0.07 * roll + rim * 0.46 + seam * 0.2 + sweep * 0.12;
   a = a * mix(1.0, u_how.z, face) + foot * 0.34 + ring * 0.6 + u_how.y * (0.18 + 0.2 * roll);
+  // what is right before the eye is hardly there: one looks out of it, not at it
+  a *= smoothstep(40.0, 330.0, length(v_way)) * 0.86 + 0.14;
   a = clamp(a, 0.0, 0.94);
   float white = clamp(seam * 0.55 + rim * 0.3 + ring * 0.6 + u_how.y * 0.4 + sweep * 0.3, 0.0, 0.9);
   vec3 c = mix(u_color, vec3(1.0), white) * (0.86 + 0.14 * v_n.z);

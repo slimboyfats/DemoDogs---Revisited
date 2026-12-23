@@ -38,6 +38,10 @@ export interface Spot {
   readonly big: boolean;
 }
 
+/** The two ways to play in an arena: two teams that each fill a dome, or everyone for themselves,
+ * where what counts is what is on one's own vehicle when the time is up. */
+export type Rules = 'teams' | 'solo';
+
 /** What a world has that is an arena. */
 export interface Arena {
   /** All there is of it, a multiple of 64 each way. */

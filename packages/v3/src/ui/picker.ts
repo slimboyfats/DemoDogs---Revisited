@@ -1,5 +1,5 @@
 import { GARAGE, gauges, MAKES, type Make } from '../game/garage';
-import { $, CAT, el, PAW, sign } from './dom';
+import { $, CAT, cube, el, PAW, sign } from './dom';
 
 const LAPS = [1, 3, 5];
 
@@ -19,6 +19,7 @@ export class Picker {
     private readonly look: (make: Make) => void,
     race: (make: Make, laps: number) => void,
     missions: () => void,
+    arenas: () => void,
   ) {
     const to = (m: Make): void => {
       if (m === this.make) return;
@@ -63,13 +64,16 @@ export class Picker {
     const cats = $('#mission');
     cats.prepend(sign(CAT));
     cats.addEventListener('click', missions);
+    const cubes = $('#arena');
+    cubes.prepend(cube());
+    cubes.addEventListener('click', arenas);
     addEventListener('keydown', (e) => {
       if (this.box.hidden || document.querySelector('.sheet:not([hidden])')) return;
       if (e.target instanceof HTMLInputElement) return;
       if (e.code === 'ArrowLeft') this.step(-1, to);
       else if (e.code === 'ArrowRight') this.step(1, to);
       else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement) && this.alone)
-        race(this.make, this.laps);
+        arenas();
     });
     this.show();
   }

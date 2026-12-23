@@ -8,6 +8,7 @@ import {
   arenaGround,
   layArena,
   type Arena,
+  type Rules,
 } from './arena';
 import { CATNAPPED, catnapGround, layCatnap } from './catnap';
 import { convoyGround, layConvoy, MILK_RUN } from './convoy';
@@ -54,8 +55,9 @@ export interface World {
   readonly tyres: readonly [number, number, number, number];
   /** What there is to do in it, where nobody races. */
   readonly orders?: Orders;
-  /** Its walls and its homes, where it is an arena. */
+  /** Its walls and its homes, where it is an arena, and what a round in it is about. */
   readonly arena?: Arena;
+  readonly rules?: Rules;
 }
 
 const WOOD = [
@@ -193,27 +195,37 @@ const MISSIONS = {
   },
 } as const satisfies Record<string, World>;
 
-/** Those to gather blocks in. */
+const PITCH = {
+  course: arenaCourse,
+  ground: arenaGround,
+  floor: arenaFloor,
+  lay: layArena,
+  things: [
+    ...[...STREETS, 'pine', 'tnt', 'fence', 'crane', 'logs'],
+    ...['fuel', 'derrick', 'water-tower', 'arch0', 'arch1'],
+  ],
+  hard: [
+    ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
+    ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
+  ],
+  day: ARENA_DAY,
+  high: 146,
+  tyres: TOWN_TYRES,
+  arena: ARENA,
+} as const;
+/** Those to gather blocks in: the same pitch, played in two ways. */
 const ARENAS = {
   arena: {
-    title: 'ARENA',
-    says: 'Blow it all up, and carry the blocks home.',
-    course: arenaCourse,
-    ground: arenaGround,
-    floor: arenaFloor,
-    lay: layArena,
-    things: [
-      ...[...STREETS, 'pine', 'tnt', 'fence', 'crane', 'logs'],
-      ...['fuel', 'derrick', 'water-tower', 'arch0', 'arch1'],
-    ],
-    hard: [
-      ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
-      ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
-    ],
-    day: ARENA_DAY,
-    high: 146,
-    tyres: TOWN_TYRES,
-    arena: ARENA,
+    ...PITCH,
+    title: 'TEAMS',
+    says: 'Four against four. Fill your dome with blocks, and blow theirs out of it.',
+    rules: 'teams',
+  },
+  solo: {
+    ...PITCH,
+    title: 'ON YOUR OWN',
+    says: 'Eight dogs and no home. Whoever has the biggest pile at the end wins.',
+    rules: 'solo',
   },
 } as const satisfies Record<string, World>;
 
@@ -229,6 +241,7 @@ export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAM
 export const worldOf = (name: WorldName): World => WORLDS[name];
 /** The one of its kind that comes after this. */
 export const after = (name: WorldName): WorldName => {
-  const l: readonly WorldName[] = worldOf(name).orders ? MISSION_NAMES : TRACK_NAMES;
+  const { orders, arena } = worldOf(name);
+  const l: readonly WorldName[] = orders ? MISSION_NAMES : arena ? ARENA_NAMES : TRACK_NAMES;
   return l[(l.indexOf(name) + 1) % l.length]!;
 };

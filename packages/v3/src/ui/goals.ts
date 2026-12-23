@@ -9,6 +9,8 @@ const ARROW = '<path d="M10 2h10v10h8L15 26 2 12h8z"/><path d="M10 2h10v10h8L15 
  * for one held upright: clear of the buttons, the map and the count. */
 const ASIDE = { left: 52, right: 262, top: 106, bottom: 52 } as const;
 const UPRIGHT = { left: 44, right: 44, top: 210, bottom: 330 } as const;
+/** The same where the picture is from behind the vehicle, which is low in it then. */
+const BEHIND = { left: 70, right: 70, top: 120, bottom: 12 } as const;
 
 function arrow(is: string): HTMLElement | SVGElement {
   const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -19,9 +21,20 @@ function arrow(is: string): HTMLElement | SVGElement {
   return e;
 }
 
+/** A place an arrow stands over, and how high up. */
+interface Place {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly high: number;
+}
+/** How many cubes on one's vehicle it takes for the way home to be shown. */
+const LOADED = 60;
+
 /**
- * Shows where the things are that have to go on a mission: an arrow over each that is in the
- * picture, and while none is, one near its edge that points the way there.
+ * Shows where the things are that have to go on a mission, or where home is with what one carries:
+ * an arrow over each that is in the picture, and while none is, one near its edge that points the
+ * way there.
  */
 export class Goals {
   private readonly over = Array.from({ length: MOST }, () => arrow('over'));
@@ -46,31 +59,55 @@ export class Goals {
     if (this.on.delete(a)) a.style.display = 'none';
   }
 
+  /** Home, for one that carries enough to go there. */
+  private get home(): Place | null {
+    const { bout, me } = this.game;
+    const home = bout?.home(me);
+    if (!home || bout!.over || !me.alive || bout!.housed(me, me.x, me.y, 0)) return null;
+    if ((me.load?.n ?? 0) < LOADED) return null;
+    return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
+  }
+
+  /** What there is to go for now. */
+  private get places(): Iterable<Place> {
+    const { mission, bout } = this.game;
+    if (bout) return this.home ? [this.home] : [];
+    return mission?.task && !mission.over ? mission.targets(mission.task.tag) : [];
+  }
+
+  /** Where the one that points the way points to. */
+  private get lead(): { readonly x: number; readonly y: number } | null {
+    const { mission, bout, me } = this.game;
+    if (bout) return this.home;
+    return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
+  }
+
   draw(w: number, h: number): void {
-    const { game } = this;
-    const { mission, me, view, time } = game;
-    const task = mission?.task;
+    const { me, view, time } = this.game;
     let n = 0;
-    if (task && !mission.over)
-      for (const t of mission.targets(task.tag)) {
-        if (n === MOST) break;
-        const [u, foot] = view.spot(t.x, t.y, t.z);
-        if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
-        const [, top] = view.spot(t.x, t.y, t.z + t.high + 5);
-        const y = Math.max(top * h, 62) + Math.sin(time * 6 + n) * 4;
-        this.put(this.over[n++]!, u * w, y);
-      }
+    for (const t of this.places) {
+      if (n === MOST) break;
+      const [u, foot] = view.spot(t.x, t.y, t.z);
+      if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
+      const [, top] = view.spot(t.x, t.y, t.z + t.high + 5);
+      const y = Math.max(top * h, 62) + Math.sin(time * 6 + n) * 4;
+      this.put(this.over[n++]!, u * w, y);
+    }
     for (let i = n; i < MOST; i++) this.none(this.over[i]!);
-    const to = !n && task && !mission.over && me.alive ? mission.lead(me) : null;
+    const to = n ? null : this.lead;
     if (!to) {
       this.none(this.way);
       return;
     }
-    // the picture looks down at a slant: up and down it things are nearer than they are
-    const [dx, dy] = [to.x - me.x, (me.y - to.y) * 0.74];
+    // which way it is on the picture, which may have turned
+    const [ex, ey] = [to.x - me.x, to.y - me.y];
+    const a = view.behind ? view.chase.a : Math.PI / 2;
+    // it looks down at a slant: up and down it things are nearer than they are
+    const dx = ex * Math.sin(a) - ey * Math.cos(a);
+    const dy = -(ex * Math.cos(a) + ey * Math.sin(a)) * 0.74;
     const far = Math.hypot(dx, dy) || 1;
     const [c, s] = [dx / far, dy / far];
-    const box = w > h ? ASIDE : UPRIGHT;
+    const box = w < h ? UPRIGHT : view.behind ? BEHIND : ASIDE;
     const [x0, x1, y0, y1] = [box.left, w - box.right, box.top, h - box.bottom];
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
     // from the middle of what is free as far as its edge

@@ -30,6 +30,7 @@ import { fill, needs } from './work/shelf';
 import { Scene } from './world/scene';
 import {
   after,
+  ARENA_NAMES,
   MISSION_NAMES,
   TRACK_NAMES,
   WORLD_NAMES,
@@ -48,8 +49,9 @@ function hang(says: string): void {
 }
 function curtain(name: WorldName): void {
   builds(0);
-  const { title, orders } = worldOf(name);
-  hang(orders ? `On the way: ${title}` : `Building the ${title.toLowerCase()}`);
+  const { title, orders, arena } = worldOf(name);
+  const what = arena ? 'arena' : title.toLowerCase();
+  hang(orders ? `On the way: ${title}` : `Building the ${what}`);
 }
 
 /** Say on the screen what went wrong: a phone has no console to look in. */
@@ -143,7 +145,7 @@ async function play(): Promise<void> {
   };
   /** The track that races are on, wherever else one is. */
   const track = (): TrackName => TRACK_NAMES.find((n) => n === set.world) ?? 'forest';
-  const first = WORLD_NAMES.find((n) => n === query.get('world')) ?? track();
+  const first = WORLD_NAMES.find((n) => n === (query.get('world') ?? set.last)) ?? track();
   curtain(first);
   const game = new Game(r, pool, ride, undefined, await lay(first, builds));
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
@@ -219,7 +221,14 @@ async function play(): Promise<void> {
 
   // ---- the screens: picking a vehicle and a track, racing, and the results over the race's end
 
-  const hud = new Hud(game, buttons, () => set.raced - 1);
+  const hud = new Hud(game, buttons, () => (game.bout ? set.rounds : set.raced) - 1);
+  /** Where the picture turns with the vehicle the left thumb has a wheel. */
+  const seats = (): void => {
+    const { bout } = game;
+    hands.wheel = bout !== null;
+    settings.classList.toggle('arena', bout !== null);
+    $('#tow').textContent = bout ? 'TOW ME' : 'BACK TO ROAD';
+  };
   /** Between two worlds, when there is nothing to be drawn. */
   let away = false;
   /** Off to another world; the old one is looked at until everything in the new one is made. */
@@ -229,11 +238,12 @@ async function play(): Promise<void> {
       away = true;
       game.visit(world);
       hud.visit();
+      seats();
       await ground(told);
       away = false;
     }
-    if (game.mission) return;
-    set.world = name;
+    set.last = name;
+    if (!game.mission && !game.bout) set.world = name;
     keep(set);
   };
   /** The same with nothing else to be seen meanwhile. */
@@ -251,7 +261,8 @@ async function play(): Promise<void> {
     picker.open = true;
   };
   const drives = (): void => {
-    set.raced++;
+    if (game.bout) set.rounds++;
+    else set.raced++;
     keep(set);
     fills();
     settings.hidden = true;
@@ -274,29 +285,28 @@ async function play(): Promise<void> {
     game.begin(laps);
     if (query.has('auto')) game.autopilot = auto(game);
   };
-  /** Nobody races where the cats are. */
+  /** Nobody races where the cats are, or in an arena. */
   const race = async (make: Make, laps: number): Promise<void> => {
-    if (game.mission) await hop(track());
+    if (game.mission || game.bout) await hop(track());
     start(make, laps);
   };
   const again = (): void => {
     if (online) online.soon(() => online?.room.begin());
     else start(game.mark.make, set.laps);
   };
+  /** Off to what was picked on a sheet, and there it begins at once. */
+  const goes = async (name: WorldName, told: Told): Promise<void> => {
+    if (online) return online.plans({ world: name, laps: 1 }, told);
+    await travel(name, told);
+    again();
+  };
   const tracks = new Tracks(track(), (name, told) =>
     online ? online.plans({ world: name, laps: set.laps }, told) : travel(name, told),
   );
-  const missions = new Sheet(
-    $('#missions'),
-    MISSION_NAMES,
-    MISSION_NAMES[0]!,
-    async (name, told) => {
-      if (online) return online.plans({ world: name, laps: 1 }, told);
-      await travel(name, told);
-      again();
-    },
-    (name) => bonesOf(set.bones[name]),
+  const missions = new Sheet($('#missions'), MISSION_NAMES, MISSION_NAMES[0]!, goes, (name) =>
+    bonesOf(set.bones[name]),
   );
+  const arenas = new Sheet($('#arenas'), ARENA_NAMES, ARENA_NAMES[0]!, goes);
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
     const to = after(game.world.name);
@@ -310,6 +320,7 @@ async function play(): Promise<void> {
     }
     await hop(to);
     if (game.mission) missions.at = to;
+    else if (game.bout) arenas.at = to;
     else tracks.at = to;
     again();
   };
@@ -329,7 +340,9 @@ async function play(): Promise<void> {
     (m) => (online ? online.drives(m) : game.lineUp(m)),
     (make, laps) => void race(make, laps),
     () => (missions.open = true),
+    () => (arenas.open = true),
   );
+  seats();
 
   // ---- together with others who have the page open now
 
@@ -342,6 +355,7 @@ async function play(): Promise<void> {
     },
     tracks: () => tracks.show(),
     missions: () => (missions.open = true),
+    arenas: () => (arenas.open = true),
     laps: (n) => {
       set.laps = n;
       keep(set);
@@ -478,6 +492,12 @@ async function play(): Promise<void> {
   slide('#pace', set.pace, hurry);
   hurry(set.pace);
   slide('#zoom', zoom * 100, (v) => (zoom = (set.zoom = v) / 100));
+  const calms = (v: number): void => {
+    set.calm = v;
+    game.view.chase.calm = v / 100;
+  };
+  slide('#calm', set.calm, calms);
+  calms(set.calm);
   slide('#loud', set.loud, (v) => {
     set.loud = v;
     if (sound) sound.loud = v / 100;

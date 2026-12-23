@@ -1,3 +1,4 @@
+import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
 import type { Game } from './game';
 import { FULL } from './load';
@@ -26,11 +27,37 @@ const GOES = 60;
 /** What a vehicle that is piled up to the top does to it: how much further off it is, how much more
  * it looks down, to see over all that, and how soon it has got there. */
 const LOADED = { off: 0.55, tilt: 0.1, in: 1.3 } as const;
+/** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
+ * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
+ * higher, it may stand over the heads of those behind them, as far out as that. */
+const PRESSED = {
+  tilt: 0.95,
+  off: 0.42,
+  boards: 16,
+  over: 92,
+  by: 16,
+  out: 40,
+} as const;
+/** One's own vehicle while it is picked: seen from before it and a little to its side, from low
+ * down, the stands behind it. How far round it the eye is, how far off, how far it looks down and
+ * how much it takes in; and how far to its side it looks, for the card that lies over the rest of
+ * the picture. */
+const SHOWS = { round: 0.56, away: 112, tilt: 0.25, lens: 0.94, aside: 16 } as const;
 /** What is nearer than this is not in the picture, and how far one sees. */
 const NEAR = 10;
 const FAR = 16000;
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Where the eye of a camera is. */
+export function eyeOf({ at, away, tilt, heading = 0 }: Camera): Vec3 {
+  const flat = Math.cos(tilt) * away;
+  return [
+    at[0] - Math.sin(heading) * flat,
+    at[1] - Math.cos(heading) * flat,
+    at[2] + Math.sin(tilt) * away,
+  ];
+}
 
 export class Chase {
   private x = 0;
@@ -92,7 +119,7 @@ export class Chase {
       (1 + LOADED.off * full);
     // a phone held upright sees little to the sides: it stands further off
     const wide = Math.max(1, 1.15 / aspect);
-    return {
+    return this.pressed({
       at: [
         this.x + c * BEFORE * k + off.x * 0.5 + Math.sin(t * 71) * shake * 0.4,
         this.y + s * BEFORE * k + off.y * 0.5 + Math.sin(t * 83 + 1) * shake * 0.4,
@@ -104,6 +131,54 @@ export class Chase {
       lens: LENS * (1 + (BOOSTS.lens - 1) * this.rush),
       near: NEAR,
       far: FAR,
+    });
+  }
+
+  /** The picture on which a vehicle is picked. */
+  shows(aspect: number): Camera {
+    const { me, crew } = this.game;
+    const upright = aspect < 1;
+    const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
+    const away = SHOWS.away * tall * (upright ? 1.2 : 1) * (crew > 1 ? 1.3 : 1);
+    const heading = -Math.PI / 2 - me.a - SHOWS.round;
+    const aside = upright ? 0 : SHOWS.aside * aspect * (away / SHOWS.away);
+    return {
+      at: [
+        me.x + Math.cos(heading) * aside,
+        me.y - Math.sin(heading) * aside,
+        me.spec.mid + (upright ? -26 : 4),
+      ],
+      away,
+      tilt: SHOWS.tilt,
+      heading,
+      lens: SHOWS.lens,
+      near: NEAR,
+      far: FAR,
     };
+  }
+
+  /** The same camera with its eye inside of what shuts the arena in: as much up and nearer as that
+   * takes, and no more. */
+  private pressed(cam: Camera): Camera {
+    const inside = this.game.bout?.arena.inside;
+    if (!inside) return cam;
+    const by = (k: number): Camera => ({
+      ...cam,
+      tilt: cam.tilt + PRESSED.tilt * k,
+      away: cam.away * (1 - PRESSED.off * k),
+    });
+    const fits = (c: Camera): boolean => {
+      const [x, y, z] = eyeOf(c);
+      const over = Math.max(0, Math.min(1, (z - PRESSED.over) / PRESSED.by));
+      return inside(x, y) > PRESSED.boards - (PRESSED.boards + PRESSED.out) * over;
+    };
+    if (fits(cam)) return cam;
+    let [low, high] = [0, 1];
+    for (let i = 0; i < 7; i++) {
+      const k = (low + high) / 2;
+      if (fits(by(k))) high = k;
+      else low = k;
+    }
+    return by(high);
   }
 }

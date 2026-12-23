@@ -39,7 +39,7 @@ export const HOLDS: Readonly<Record<Arm, number>> = {
 };
 /** Seconds between two blades, two rockets out of the rack, and two punches. */
 export const RELOAD = 0.5;
-const NEXT = { salvo: 0.085, glove: 0.75 } as const;
+export const NEXT = { salvo: 0.085, glove: 0.75 } as const;
 /** How far beside the middle each of the rockets out of the rack goes off, in radians. */
 const FAN = [0, 0.09, -0.09, 0.24, -0.24, 0.02] as const;
 /** How far fire is thrown, how wide it is where it comes out (half of it), and how much wider for

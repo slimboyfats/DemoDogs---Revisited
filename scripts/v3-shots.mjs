@@ -102,11 +102,66 @@ const SCENES = {
   },
 };
 
+/**
+ * The same in an arena, where the picture is from low down: who is there (`cars`: x, y, which way,
+ * how fast, how many blocks it carries), heaps of blocks (x, y, how many, over how wide a place),
+ * what goes up, and the camera.
+ */
+const ARENAS = {
+  arena: {
+    ride: 'bruiser',
+    cars: {
+      bruiser: [-1806, 0, Math.PI, 330, 380],
+      wasp: [-1842, 62, 3.3, 300, 170],
+      tank: [-1812, -92, 2.9, 240, 190],
+      skitter: [-1990, 120, 3.9, 200, 200],
+    },
+    heaps: [[-2120, 0, 700, 100]],
+    blasts: [[0.22, -1900, -66, 6, 19]],
+    at: 0.42,
+    camera: { at: [-1960, 4, 34], away: 150, tilt: 0.2, heading: -Math.PI / 2 - 0.12, lens: 0.92 },
+  },
+  solo: {
+    ride: 'tank',
+    cars: {
+      tank: [96, -84, 0.5, 200, 330],
+      bruiser: [196, -8, 3.5, 260, 260],
+      wasp: [120, 74, 4.4, 300, 140],
+      mech: [250, 96, 3.8, 120, 220],
+    },
+    heaps: [[150, -10, 260, 130]],
+    blasts: [[0.16, 158, -26, 8, 22]],
+    at: 0.36,
+    camera: { at: [150, 0, 26], away: 230, tilt: 0.24, heading: 0.62, lens: 0.88 },
+  },
+};
+
 /** Set the stage in the page and draw the one picture. */
 function shoot({ scene, size, big, link }) {
   const { game, draw, logo } = window.v3;
   draw(0.05);
   game.race.clock = 6;
+  if (scene.camera) {
+    const { bout } = game;
+    game.vehicles.forEach((v, i) => {
+      const [x, y, a, speed, n] = scene.cars[v.name] ?? [2300, -900 + i * 80, 0, 0, 0];
+      const go = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0 };
+      Object.assign(v, { x, y, a, spin: 0, safe: 0, ...go });
+      for (let k = 0; k < n; k++) v.load.takes(v, stuff(k), (k * 37) & 255, x, y, 20);
+    });
+    for (const [x, y, n, wide] of scene.heaps)
+      for (let k = 0; k < n; k++) {
+        const [a, r] = [k * 2.399, Math.sqrt((k % 97) / 97) * wide * (1 - (k / n) * 0.6)];
+        const z = 6 + Math.floor(k / 97) * 9;
+        const [u, w] = [x + Math.cos(a) * r, y + Math.sin(a) * r];
+        bout.scrap.add(u, w, z, 0, 0, 0, stuff(k), k & 255, 0);
+      }
+    for (const [after, x, y, z, r] of scene.blasts)
+      game.blasts.push({ at: game.time + after, x, y, z, r, by: null });
+    game.view.camera = () => ({ near: 10, far: 16000, ...scene.camera });
+    draw(0.05 + scene.at);
+    return taken();
+  }
   const { course } = game.world;
   /** So far ahead of the place, and so far to its left. */
   const stand = (ahead, d) => {
@@ -153,17 +208,25 @@ function shoot({ scene, size, big, link }) {
   game.view.camera = (...q) => ({ ...camera(...q), at, away: scene.away });
   game.pointed = 0;
   draw(0.05 + scene.at);
-  const from = window.v3.r.gl.canvas;
-  const to = document.createElement('canvas');
-  [to.width, to.height] = big ? [from.width, from.height] : [size.width, size.height];
-  const c = to.getContext('2d');
-  c.imageSmoothingQuality = 'high';
-  c.drawImage(from, 0, 0, to.width, to.height);
-  if (!link) return to.toDataURL('image/webp', 0.86);
-  const name = document.createElement('canvas');
-  logo(name, (to.width * 0.5) / Math.min(devicePixelRatio, 3));
-  c.drawImage(name, to.width * 0.03, to.width * 0.03);
-  return to.toDataURL('image/jpeg', 0.86);
+  return taken();
+
+  /** What this block is made of: a bit of everything there is in an arena. */
+  function stuff(k) {
+    return [1, 3, 7, 9, 88, 90, 92, 40][(k * 7) % 8];
+  }
+  function taken() {
+    const from = window.v3.r.gl.canvas;
+    const to = document.createElement('canvas');
+    [to.width, to.height] = big ? [from.width, from.height] : [size.width, size.height];
+    const c = to.getContext('2d');
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(from, 0, 0, to.width, to.height);
+    if (!link) return to.toDataURL('image/webp', 0.86);
+    const name = document.createElement('canvas');
+    logo(name, (to.width * 0.5) / Math.min(devicePixelRatio, 3));
+    c.drawImage(name, to.width * 0.03, to.width * 0.03);
+    return to.toDataURL('image/jpeg', 0.86);
+  }
 }
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -179,10 +242,11 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch();
-const only = flag('only', Object.keys(SCENES).join()).split(',');
+const all = { ...SCENES, ...ARENAS };
+const only = flag('only', Object.keys(all).join()).split(',');
 await Promise.all(
   only.map(async (name) => {
-    const scene = SCENES[name];
+    const scene = all[name];
     const link = name === 'link';
     const size = link ? LINK : SIZE;
     const page = await browser.newPage({ viewport: size, deviceScaleFactor: 2 });

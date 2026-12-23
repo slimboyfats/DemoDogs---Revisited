@@ -377,6 +377,253 @@ button.slab:active {
   stroke-width: 1.6;
   paint-order: stroke;
 }
+/* ---- a round in an arena: what both sides have, and how long it goes on */
+#score {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: stretch;
+  height: 46px;
+  pointer-events: none;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+#score b {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 132px;
+  padding: 0 30px 0 14px;
+  margin-right: -18px;
+  background: linear-gradient(0deg, #0003 5px, #0000 0), var(--c);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 17px) 100%, 10px 100%);
+  font-size: 29px;
+  line-height: 1;
+}
+#score b:last-child {
+  flex-direction: row-reverse;
+  padding: 0 14px 0 30px;
+  margin: 0 0 0 -18px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 17px 100%);
+}
+#score b i {
+  font-size: 12px;
+}
+#score b span {
+  flex: 1;
+  text-align: right;
+}
+#score b:last-child span {
+  text-align: left;
+}
+#score > span {
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  min-width: 106px;
+  background: var(--navy);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 17px) 100%, 17px 100%);
+  font-size: 27px;
+  line-height: 1;
+}
+#score .late {
+  color: var(--yellow);
+}
+#score .up {
+  animation: gains 0.4s;
+}
+@keyframes gains {
+  25% {
+    filter: brightness(1.45);
+  }
+}
+#score.solo b {
+  display: none;
+}
+#score.solo > span {
+  grid-column: 2;
+}
+/* what one carries oneself, with a groove under it for how much more there is room for */
+#haul {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+#haul .count {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.cube {
+  width: 42px;
+  height: 45px;
+  overflow: visible;
+}
+#haul .count b {
+  font-size: 54px;
+}
+#haul::after {
+  content: '';
+  grid-row: 2;
+  width: 148px;
+  height: 14px;
+  border: 3px solid var(--navy);
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--yellow) var(--load, 0%), #0b1734b3 0);
+}
+#haul.full::after {
+  background: var(--pink);
+  animation: fills 0.2s infinite alternate;
+}
+#haul .chip {
+  background: var(--yellow);
+  color: var(--navy);
+  font-size: 15px;
+  animation: tell 0.4s reverse;
+}
+#haul.full .chip {
+  background: var(--pink);
+  color: #fff;
+}
+#haul ol {
+  list-style: none;
+  display: grid;
+  gap: 3px;
+  width: 168px;
+}
+#haul ol:empty {
+  display: none;
+}
+#haul li {
+  display: grid;
+  grid-template-columns: 15px 1fr auto;
+  gap: 5px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--c) 5px, #14264fc7 0);
+  padding-left: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-shadow: none;
+}
+#haul li.me {
+  background: linear-gradient(90deg, var(--c) 5px, var(--yellow) 0);
+  color: var(--navy);
+}
+/* over each of the others: who it is, and how much there is to be had */
+#tags {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+#tags b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 6px;
+  translate: -50% -100%;
+  transform-origin: 50% 100%;
+  padding: 3px 7px 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 82%, #0000);
+  color: #ffffffd9;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  align-items: baseline;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#tags span {
+  font-size: 19px;
+  font-weight: 900;
+  color: #fff;
+}
+#tags span:empty {
+  display: none;
+}
+#tags .rich:not(.mate) {
+  background: var(--c);
+  outline: 3px solid var(--yellow);
+}
+#tags .mate {
+  opacity: 0.8;
+}
+/* what the gun is on */
+#aim {
+  position: fixed;
+  left: -30px;
+  top: -30px;
+  width: 60px;
+  height: 60px;
+  overflow: visible;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 4;
+  pointer-events: none;
+}
+#aim path:first-child {
+  stroke: #14264fa6;
+  stroke-width: 9;
+}
+.arena #tells {
+  top: 56px;
+}
+.arena #shout {
+  top: 104px;
+}
+/* one jumps more than anything else there */
+.arena #mine {
+  --fill: #7fd24a;
+  --foot: #3f8420;
+  right: calc(var(--right) + 210px);
+  bottom: 24px;
+  width: 88px;
+  height: 84px;
+  gap: 4px;
+  font-size: 15px;
+}
+.arena #mine svg {
+  height: 30px;
+}
+.arena #tip {
+  right: var(--left);
+  bottom: auto;
+  top: 56px;
+}
+.arena:has(#tip:not(:empty)) #tells {
+  top: 98px;
+}
+.arena .goal {
+  fill: var(--yellow);
+}
+/* where there are keys, what each does is on its button */
+kbd {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  #hud kbd {
+    display: block;
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--navy);
+    color: #fff;
+    font:
+      italic 800 10px/1.1 'Rubik',
+      system-ui;
+  }
+}
 /* and how much is left of the giant cat at the end of it */
 #boss {
   position: fixed;
@@ -613,24 +860,36 @@ button.slab:active {
   --foot: #aab4cc;
   color: var(--navy);
 }
+/* as wide as their words are long */
 #ways .slab {
   height: clamp(52px, 17vh, 76px);
   gap: 3px;
-  font-size: 28px;
+  min-width: 0;
+  font-size: 26px;
+}
+#ways #race {
+  --fill: #7fd24a;
+  --foot: #3f8420;
+  flex: 0.74;
+  font-size: 22px;
 }
 #ways #mission {
   --fill: var(--violet);
   --foot: #56259f;
-  flex: 1.2;
+  flex: 1;
   color: #fff;
-  font-size: 19px;
+  font-size: 17px;
 }
 #ways #online {
   --fill: var(--pink);
   --foot: #96124a;
-  flex: 1.1;
+  flex: 0.86;
   color: #fff;
-  font-size: 19px;
+  font-size: 17px;
+}
+#ways .cube {
+  width: 30px;
+  height: 30px;
 }
 #ways .sign {
   width: 33px;
@@ -910,6 +1169,9 @@ button.slab:active {
 }
 #missions {
   background: repeating-linear-gradient(115deg, #ffffff0f 0 46px, #0000 0 128px), #5b2bb0f2;
+}
+#arenas {
+  background: repeating-linear-gradient(115deg, #ffffff0f 0 46px, #0000 0 128px), #b3470bf2;
 }
 .sheet h1 {
   font-size: 34px;
@@ -1286,9 +1548,73 @@ button.slab:active {
     right: calc(var(--right) + 98px);
     width: 72px;
   }
-  #boost {
+  #boost,
+  .arena #mine {
     height: 68px;
     bottom: 16px;
+  }
+  .arena #mine {
+    right: calc(var(--right) + 180px);
+    width: 74px;
+    font-size: 13px;
+  }
+  .arena #mine svg {
+    height: 24px;
+  }
+  #score {
+    height: 38px;
+  }
+  #score b {
+    min-width: 118px;
+    font-size: 24px;
+  }
+  #score > span {
+    min-width: 92px;
+    font-size: 23px;
+  }
+  .arena #tip,
+  .arena #tells {
+    top: 45px;
+  }
+  .arena #shout {
+    top: 76px;
+  }
+  .arena #tip {
+    padding: 5px 11px;
+    font-size: 13px;
+  }
+  .arena:has(#tip:not(:empty)) #tells {
+    top: 78px;
+  }
+  .arena #tells {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  #haul {
+    gap: 5px;
+  }
+  .cube {
+    width: 34px;
+    height: 37px;
+  }
+  #haul .count b {
+    font-size: 44px;
+  }
+  #haul::after {
+    width: 118px;
+    height: 12px;
+  }
+  #haul .chip {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+  #haul ol {
+    width: 146px;
+    gap: 2px;
+  }
+  #haul li {
+    font-size: 11px;
+    padding-block: 2px;
   }
   #brake {
     height: 46px;
@@ -1307,12 +1633,18 @@ button.slab:active {
     padding-top: 8px;
     padding-bottom: 14px;
   }
+  #ways {
+    gap: 7px;
+  }
   #ways .slab {
-    font-size: 23px;
+    font-size: 18px;
+  }
+  #ways #race {
+    font-size: 18px;
   }
   #ways #mission,
   #ways #online {
-    font-size: 14px;
+    font-size: 12px;
   }
   #ways .sign,
   #ways #online .sign {
@@ -1345,6 +1677,27 @@ button.slab:active {
   .card small {
     font-size: 12px;
   }
+  #board {
+    gap: 16px;
+    padding-block: 8px;
+  }
+  #board > div {
+    gap: 9px;
+  }
+  #board h1 {
+    font-size: 46px;
+  }
+  #board p {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  #board > div > .slab {
+    height: 48px;
+  }
+  #board .row .slab {
+    height: 40px;
+    font-size: 12px;
+  }
   #settings > div {
     gap: 8px;
     padding: 9px 16px 16px;
@@ -1375,9 +1728,6 @@ button.slab:active {
   #track b {
     font-size: 15px;
   }
-  #ways .slab:first-child {
-    font-size: 20px;
-  }
 }
 /* held upright: the vehicle over its card, the results over their buttons */
 @media (orientation: portrait) {
@@ -1394,6 +1744,19 @@ button.slab:active {
   }
   #card h1 {
     font-size: 46px;
+  }
+  #ways {
+    gap: 8px;
+  }
+  #ways .slab {
+    font-size: 21px;
+  }
+  #ways #race {
+    font-size: 20px;
+  }
+  #ways #mission,
+  #ways #online {
+    font-size: 15px;
   }
   #track {
     left: auto;
@@ -1449,6 +1812,45 @@ button.slab:active {
     top: 164px;
     left: 40px;
     right: 40px;
+  }
+  /* the board has the top but for the corner of the settings, what one carries hangs under it, and
+   * the colours say which side is which */
+  #score {
+    height: 38px;
+    right: 62px;
+  }
+  #score b {
+    min-width: 0;
+    gap: 6px;
+    padding: 0 26px 0 12px;
+    font-size: 23px;
+  }
+  #score b:last-child {
+    padding: 0 12px 0 26px;
+  }
+  #score b i {
+    display: none;
+  }
+  #score > span {
+    min-width: 88px;
+    font-size: 21px;
+  }
+  .arena .stand {
+    top: 52px;
+  }
+  .arena #mine {
+    right: calc(var(--right) + 116px);
+    bottom: 196px;
+    width: 82px;
+    height: 74px;
+  }
+  .arena #tip {
+    top: 178px;
+    font-size: 14px;
+  }
+  .arena #tells,
+  .arena:has(#tip:not(:empty)) #tells {
+    top: 214px;
   }
   .bossed #tells {
     top: 200px;

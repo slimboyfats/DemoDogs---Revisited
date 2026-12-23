@@ -52,9 +52,13 @@ export class View {
     this.chase = new Chase(game);
   }
 
+  private get arena(): boolean {
+    return worldOf(this.game.world.name).arena !== undefined;
+  }
+
   /** Whether the picture is from behind the driver's vehicle now, and turns with it. */
   get behind(): boolean {
-    return !this.near && worldOf(this.game.world.name).arena !== undefined;
+    return !this.near && this.arena;
   }
 
   /** How far off it is while a vehicle is being picked. */
@@ -149,6 +153,7 @@ export class View {
     const { off } = this;
     const s = fx.shake;
     if (this.behind) return this.chase.camera(aspect, zoom, off, s);
+    if (this.near && this.arena) return this.chase.shows(aspect);
     // beside the card that says what it is, or over it on a phone held upright
     const upright = aspect < 1;
     const k = this.near ? this.close / NEAR : 0;

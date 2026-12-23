@@ -254,7 +254,8 @@ export class Land {
     this.later = squares;
     this.sooner = 0;
     this.middle = { x, y };
-    while (this.pool.many && this.sooner < first) this.next();
+    const soon = Math.min(first, squares.length);
+    while (this.pool.many && this.sooner < soon) this.next();
   }
 
   private next(): void {

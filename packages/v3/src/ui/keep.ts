@@ -2,6 +2,8 @@
 export interface Kept {
   make: string;
   world: string;
+  /** Where they were last, whatever is done there: a track, a mission or an arena. */
+  last: string;
   /** What the driver is called by others, nothing: as their dog. */
   name: string;
   /** The room on the web they were last in, nothing: none yet. */
@@ -19,8 +21,11 @@ export interface Kept {
   fine: number;
   /** How many pictures a second: 0 sixty, 1 as many as come for nothing, 2 a hundred and twenty. */
   pace: number;
-  /** How many races were begun. */
+  /** How calmly the picture turns with the vehicle in an arena, per cent. */
+  calm: number;
+  /** How many races were begun, and how many rounds in an arena. */
   raced: number;
+  rounds: number;
   /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
   bones: Record<string, number>;
 }
@@ -30,6 +35,7 @@ const ME = `${NAME}.me`;
 const FIRST: Kept = {
   make: 'bruiser',
   world: 'forest',
+  last: 'arena',
   name: '',
   room: '',
   laps: 3,
@@ -40,7 +46,9 @@ const FIRST: Kept = {
   sharp: 0,
   fine: 0,
   pace: 1,
+  calm: 100,
   raced: 0,
+  rounds: 0,
   bones: {},
 };
 
@@ -53,7 +61,9 @@ const NUMBERS = [
   'sharp',
   'fine',
   'pace',
+  'calm',
   'raced',
+  'rounds',
 ] as const;
 
 /** What was kept, put right where it makes no sense. */
@@ -61,7 +71,7 @@ export function read(text: string | null): Kept {
   const kept: Kept = { ...FIRST, bones: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
-    for (const k of ['make', 'world', 'name', 'room'] as const)
+    for (const k of ['make', 'world', 'last', 'name', 'room'] as const)
       if (typeof was[k] === 'string') kept[k] = was[k];
     for (const k of NUMBERS) {
       const v = was[k];

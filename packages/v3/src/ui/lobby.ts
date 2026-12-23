@@ -1,6 +1,6 @@
 import { GARAGE } from '../game/garage';
 import { MOST, type Gathering, type Member, type Plan } from '../net/gathering';
-import { TRACK_NAMES, worldOf, type WorldName } from '../world/worlds';
+import { worldOf, type WorldName } from '../world/worlds';
 import { $, CROWN, el, shows, sign } from './dom';
 import { invites } from './invite';
 
@@ -14,11 +14,18 @@ const SAYS = 2500;
 export const nameOf = ({ name, make }: Pick<Member, 'name' | 'make'>): string =>
   (name || GARAGE[make].dog).toUpperCase();
 
+/** The slab for worlds of that kind. */
+const slabOf = (name: WorldName): '#next-arena' | '#next-race' | '#next-mission' => {
+  const { orders, arena } = worldOf(name);
+  return orders ? '#next-mission' : arena ? '#next-arena' : '#next-race';
+};
+
 /** What can be done on it. */
 export interface Asks {
   named(name: string): void;
   tracks(): void;
   missions(): void;
+  arenas(): void;
   laps(n: number): void;
   start(): void;
   leave(): void;
@@ -56,6 +63,7 @@ export class Lobby {
       });
     press('#next-race', () => asks.tracks());
     press('#next-mission', () => asks.missions());
+    press('#next-arena', () => asks.arenas());
     press('#next-laps', () => {
       const at = LAPS.findIndex((n) => n === this.plan?.laps);
       asks.laps(LAPS[(at + 1) % LAPS.length]!);
@@ -93,13 +101,13 @@ export class Lobby {
 
   private readonly next = shows<string>(() => {
     const { world, laps } = this.plan!;
-    const race = TRACK_NAMES.some((n) => n === world);
     const { title } = worldOf(world);
-    $('#next-race').classList.toggle('on', race);
-    $('#next-mission').classList.toggle('on', !race);
-    $('#next-race b').textContent = race ? title : 'PICK A TRACK';
-    $('#next-mission b').textContent = race ? 'PICK ONE' : title;
-    $('#next-laps').hidden = !race;
+    const is = slabOf(world);
+    for (const slab of ['#next-arena', '#next-race', '#next-mission'] as const) {
+      $(slab).classList.toggle('on', slab === is);
+      $(`${slab} b`).textContent = slab === is ? title : 'PICK';
+    }
+    $('#next-laps').hidden = is !== '#next-race';
     $('#next-laps').textContent = laps === 1 ? '1 LAP' : `${laps} LAPS`;
   });
 
@@ -144,8 +152,6 @@ export class Lobby {
 
   /** How much of a world that is to be built is there. */
   built(name: WorldName, done: number): void {
-    const race = TRACK_NAMES.some((n) => n === name);
-    const slab = $(race ? '#next-race' : '#next-mission');
-    slab.style.setProperty('--full', done.toFixed(3));
+    $(slabOf(name)).style.setProperty('--full', done.toFixed(3));
   }
 }

@@ -1,13 +1,22 @@
 import type { Button } from '../input/hands';
+import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import { HOLDS, RELOAD } from '../game/arms';
+import { HOLDS, NEXT, RELOAD } from '../game/arms';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
 import { SIGNS, type Arm } from '../models/pickups';
 import { $, blocks, el, HEART, shows, sign } from './dom';
 import { Goals } from './goals';
+import { worldOf } from '../world/worlds';
 import { chartOf, NAVY, TrackMap, type Dot } from './map';
+import { Round } from './round';
 
+/** What is on the button for mines, and on the same one where one jumps instead. */
+const MINE = 'M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z';
+const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
+/** Of which weapons it is said how many there are left, and seconds between two of them. */
+const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove']);
+const RELOADS: Partial<Record<Arm, number>> = NEXT;
 /** How many of the lesser words stand on the screen at once. */
 const TELLS = 3;
 /** One of these stands under the lights of each race, one after another. */
@@ -28,15 +37,28 @@ const HINTS = [
   'Every cat you blow up gives you a rocket',
   'You cannot hurt the dogs who come along',
 ] as const;
+/** And of these in an arena. */
+const ROUNDS = [
+  'Blow things up: your car pulls the blocks in',
+  'Drive home with a full load to score',
+  'Shoot others: what they carry falls off, and it is yours',
+  'JUMP twice, and hold BOOST in the air to fly',
+  'Yellow cans on the ground fill your boost',
+  'Black crates: a big magnet, a whirlwind, rockets, a glove',
+] as const;
+/** For how many seconds one stands there. */
+const READS = 3.6;
 /** What the cats, and what is to be blown up, are on the map. */
 const CATS = '#b05cff';
 const GOAL = '#ff2f7e';
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
- * mission what there is to do, where, and how many lives are left. */
+ * mission what there is to do, where, and how many lives are left; in an arena how the round
+ * stands. */
 export class Hud {
   private map: TrackMap;
   private readonly goals: Goals;
+  private readonly round: Round;
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
   private readonly arrow = $('#me');
@@ -59,14 +81,18 @@ export class Hud {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
     this.map = this.chart();
     this.goals = new Goals(game);
+    this.round = new Round(game);
   }
 
   /** The map of the world the game is in now; a low screen gets a low one. */
   private chart(): TrackMap {
     const low = Math.min(innerWidth, innerHeight) < 345;
     const { name, orders } = this.game.world;
-    $('#stand').hidden = Boolean(orders);
+    const arena = worldOf(name).arena !== undefined;
+    $('#stand').hidden = Boolean(orders) || arena;
     $('#job').hidden = !orders;
+    $('#hud').classList.toggle('arena', arena);
+    this.wheels(arena);
     return new TrackMap($<HTMLCanvasElement>('#map'), chartOf(name, 170, low ? 76 : 96));
   }
 
@@ -152,6 +178,17 @@ export class Hud {
     this.pips('mine', n);
     this.buttons.mine.hidden = !n;
   });
+  /** In an arena the button for mines is the one to jump with, and it is always there. */
+  private readonly wheels = shows<boolean>((now) => {
+    const { mine } = this.buttons;
+    mine.hidden = !now;
+    mine.querySelector('b')!.textContent = now ? 'JUMP' : '';
+    mine.querySelector('path')!.setAttribute('d', now ? UP : MINE);
+    // the longest key is to jump with there
+    mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
+    this.buttons.fire.querySelector('kbd')!.textContent = now ? 'F, CLICK' : 'SPACE';
+  });
+  private readonly hops = shows<number>((n) => this.pips('mine', n));
   private readonly fills = shows<boolean>((now) => {
     this.buttons.boost.classList.toggle('fills', now);
   });
@@ -229,23 +266,25 @@ export class Hud {
 
   draw(): void {
     const { game, buttons } = this;
-    const { me, mark, race, mission } = game;
+    const { me, mark, race, mission, bout } = game;
     this.hit();
     this.point();
     this.goals.draw(this.size.w, this.size.h);
+    this.round.draw(this.size.w, this.size.h);
     if (mission) this.job(mission);
-    else {
+    else if (!bout) {
       this.place(mark.place);
       this.lap(`${race.lap(mark)}/${race.laps}`);
       this.boss(null);
     }
-    this.wrong(!mission && mark.wrong > 1 && mark.time === null);
+    this.wrong(!mission && !bout && mark.wrong > 1 && mark.time === null);
     const arm = me.alive ? me.special : null;
     this.armed(arm?.kind ?? '');
-    // only blades are counted: of fire the button itself is the tank, and there is one plane
-    this.rockets(!arm ? me.rockets : arm.kind === 'saw' ? arm.left : 0);
-    this.mines(me.mines);
-    this.jumps(me.spec.kind === 'mech');
+    // only some are counted: of fire the button itself is the tank, and there is one plane
+    this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
+    if (bout) this.hops(me.alive ? me.hops : 0);
+    else this.mines(me.mines);
+    this.jumps(me.spec.kind === 'mech' && !me.tuned);
     this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
     this.tip(this.advice());
     // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
@@ -254,7 +293,8 @@ export class Hud {
       buttons[b].style.setProperty('--full', much.toFixed(2));
     full('boost', me.boost);
     const ready = (every: number): number => 1 - Math.max(0, me.reload) / every;
-    if (arm) full('big', arm.kind === 'flame' ? arm.left / HOLDS.flame : ready(RELOAD));
+    const lasts = arm?.kind === 'flame' || arm?.kind === 'magnet';
+    if (arm) full('big', lasts ? arm.left / HOLDS[arm.kind] : ready(RELOADS[arm.kind] ?? RELOAD));
     else full('big', me.rockets ? ready(me.spec.big.every) : 0);
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
     buttons.big.classList.toggle('gone', !arm && (!me.has(me.spec.big.part) || !me.rockets));
@@ -264,16 +304,42 @@ export class Hud {
   /** What there is to know as they set out: on a mission what it is about, and then something
    * more. */
   private advice(): string {
-    const { mission, race } = this.game;
+    const { mission, race, bout } = this.game;
     const n = this.raced();
+    if (bout) {
+      // the first three rounds all of them one after another, then one each time
+      if (n > 2) return race.clock < READS ? ROUNDS[n % ROUNDS.length]! : '';
+      return ROUNDS[Math.floor((race.clock + 3) / READS)] ?? '';
+    }
     if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';
     if (race.clock < 4.5) return HINTS[0];
     return race.clock < 9 ? HINTS[1 + (n % (HINTS.length - 1))]! : '';
   }
 
+  /** Who is where in an arena, in the colours of the two sides, with their domes under them. */
+  private *sides(bout: Bout): Generator<Dot> {
+    const { vehicles, me } = this.game;
+    const { homes } = bout.arena;
+    if (bout.teams)
+      for (const [k, { x, y }] of homes.entries())
+        yield { x, y, r: 8, color: TEAMS[k]!.color, edge: '#fff' };
+    for (const v of vehicles) {
+      if (!v.alive || v === me) continue;
+      const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
+      // the more one has, the bigger it is
+      const r = 2.4 + 2.2 * Math.min(1, (v.load?.n ?? 0) / 300);
+      yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
+    }
+    yield { x: me.x, y: me.y, r: 4.5, color: '#fff', edge: NAVY, a: me.a };
+  }
+
   /** Who is where: the cats that are awake, what is to go, and on top of them the dogs. */
   private *dots(): Generator<Dot> {
-    const { vehicles, me, mission, time } = this.game;
+    const { vehicles, me, mission, time, bout } = this.game;
+    if (bout) {
+      yield* this.sides(bout);
+      return;
+    }
     if (mission) {
       for (const { cat, alive, asleep, x, y } of vehicles)
         if (cat && alive && !asleep) yield { x, y, r: 2, color: CATS, edge: NAVY };

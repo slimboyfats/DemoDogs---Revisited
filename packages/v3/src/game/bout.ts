@@ -3,7 +3,7 @@ import { RINGS } from '../engine/domes';
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
-import type { Arena, Home } from '../world/arena';
+import type { Arena, Home, Rules } from '../world/arena';
 import { turn, type Stand } from '../world/course';
 import type { Solid } from '../world/solid';
 import { Fetcher } from './fetcher';
@@ -14,17 +14,16 @@ import { Pads } from './pads';
 import { EDGE, Scrap } from './scrap';
 import type { Prey, Tuned, Vehicle } from './vehicle';
 
-/** The two ways to play in an arena: two teams that each fill a dome, or everyone for themselves,
- * where what counts is what is on one's own vehicle when the time is up. */
-export type Rules = 'teams' | 'solo';
 /** Seconds a round goes on for. */
 const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
 /** How many are on each side. */
 const SIDE = 4;
 /** Where they stand who are all for themselves: about the middle, so far off it. */
 const AROUND = { x: 2300, y: 1750 } as const;
-/** Where each of a side stands in its dome before it begins, whoever drives first. */
-const SEATS = [-0.5, 0.5, -1.5, 1.5] as const;
+/** Where each of a side stands in its dome before it begins, whoever drives first: in a wedge, that
+ * one at its point, and how far apart and behind one another. */
+const SEATS = [0, -1, 1, 2] as const;
+const WEDGE = { on: 98, back: 36, aside: 47 } as const;
 export const TEAMS = [
   { name: 'BLUE', color: '#2f7df0', dome: [0.16, 0.5, 1] },
   { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.5, 0.08] },
@@ -143,6 +142,8 @@ export class Bout {
   private readonly loads: number[] = [];
   /** When each was last mended at home. */
   private readonly mended = new WeakMap<Vehicle, number>();
+  /** How many each has brought home. */
+  readonly brings: number[];
   private brought = 0;
   private quiet = 0;
   private clicked = 0;
@@ -167,6 +168,7 @@ export class Bout {
     this.heaps = arena.homes.map((_, k) => new Heap(this, k));
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
+    this.brings = Array.from({ length: all }, () => 0);
   }
 
   get teams(): boolean {
@@ -215,12 +217,11 @@ export class Bout {
     if (this.teams) {
       const h = this.arena.homes[team]!;
       const on = h.x < 0 ? 1 : -1;
-      // whoever drives stands in the middle, those beside them a little further back
       const mates = this.mates(i);
       const seat = SEATS[mates.length - 1 - mates.indexOf(i)] ?? 0;
       return {
-        x: h.x + on * (70 - Math.abs(seat) * 8),
-        y: h.y + seat * 46,
+        x: h.x + on * (WEDGE.on - Math.abs(seat) * WEDGE.back),
+        y: h.y + seat * WEDGE.aside,
         a: on > 0 ? 0 : Math.PI,
       };
     }
@@ -289,9 +290,15 @@ export class Bout {
     return Array.from({ length: n }, (_, k) => k).sort((a, b) => this.score(b) - this.score(a));
   }
 
+  /** Whether the first two have as much as one another. */
+  get even(): boolean {
+    const [a, b] = this.order;
+    return this.score(a!) === this.score(b!);
+  }
+
   /** Whether the one here is on the side that has the most. */
   get won(): boolean {
-    return this.order[0] === this.game.me.team;
+    return !this.even && this.order[0] === this.game.me.team;
   }
 
   /** Who carries the most: everybody knows. */
@@ -336,7 +343,7 @@ export class Bout {
       if ((tick + i) % 2 === 0) {
         const n = scrap.plough(v);
         if (n) this.wades(v, n);
-        this.unloads(v, dt * 2);
+        this.unloads(v, i, dt * 2);
       }
       this.arms(v, i, dt);
     }
@@ -372,16 +379,18 @@ export class Bout {
     const { game } = this;
     this.over = true;
     game.rest((i) => this.mind(i));
-    const { won } = this;
-    const says = this.teams
-      ? `${TEAMS[this.order[0]!]!.name} WINS`
-      : won
-        ? 'TOP DOG!'
-        : `${game.called(game.vehicles[this.order[0]!]!)} WINS`;
+    const { won, even } = this;
+    const says = even
+      ? 'A DRAW!'
+      : this.teams
+        ? `${TEAMS[this.order[0]!]!.name} WINS`
+        : won
+          ? 'TOP DOG!'
+          : `${game.called(game.vehicles[this.order[0]!]!)} WINS`;
     game.news.push({ text: says, big: true, tone: won ? 'good' : 'bad' });
     game.noise('finish', game.me.x, game.me.y);
     for (const v of game.vehicles)
-      if (v.team === this.order[0] && v.alive) game.fx.confetti(v.x, v.y, v.z + 40, 60);
+      if (!even && v.team === this.order[0] && v.alive) game.fx.confetti(v.x, v.y, v.z + 40, 60);
   }
 
   /** Nobody gets out, wall or no wall. */
@@ -455,7 +464,7 @@ export class Bout {
   }
 
   /** At home all that is on it flies on to the heap, and it is mended. */
-  private unloads(v: Vehicle, dt: number): void {
+  private unloads(v: Vehicle, who: number, dt: number): void {
     const { load } = v;
     const { game, scrap } = this;
     if (!load || !this.housed(v, v.x, v.y)) return;
@@ -477,6 +486,7 @@ export class Bout {
       scrap.add(...at, dx / t, dy / t, (top - at[2]) / t + 150 * t, m, own);
     }
     this.flared[v.team] = game.time;
+    this.brings[who]! += n;
     if (v !== game.me) return;
     this.brought += n;
     this.quiet = 0.5;

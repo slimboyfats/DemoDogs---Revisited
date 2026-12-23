@@ -81,6 +81,29 @@ export class Chart {
     c.lineCap = 'butt';
     line(across, 3, edge);
   }
+
+  /** Somebody or something on it: a square, or an arrow. */
+  dot(c: CanvasRenderingContext2D, { r, color, edge, ...d }: Dot): void {
+    const [x, y] = this.at(d.x, d.y);
+    if (d.a !== undefined) {
+      const [u, v] = [Math.cos(d.a) * r, -Math.sin(d.a) * r];
+      c.beginPath();
+      c.moveTo(x + u * 1.7, y + v * 1.7);
+      c.lineTo(x - u * 1.2 - v * 1.15, y - v * 1.2 + u * 1.15);
+      c.lineTo(x - u * 1.2 + v * 1.15, y - v * 1.2 - u * 1.15);
+      c.closePath();
+      c.strokeStyle = edge;
+      c.lineWidth = 4;
+      c.stroke();
+      c.fillStyle = color;
+      c.fill();
+      return;
+    }
+    c.fillStyle = edge;
+    c.fillRect(x - r - 1.5, y - r - 1.5, r * 2 + 3, r * 2 + 3);
+    c.fillStyle = color;
+    c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
 }
 
 /** Somebody or something on the map, `r` half as wide as it is drawn. */
@@ -90,6 +113,8 @@ export interface Dot {
   readonly color: string;
   readonly r: number;
   readonly edge: string;
+  /** Which way it goes, for one that is an arrow. */
+  readonly a?: number;
 }
 
 /** The lap from above, small, and a dot for everyone on it. */
@@ -111,13 +136,7 @@ export class TrackMap {
     const { c, chart } = this;
     c.clearRect(0, 0, chart.wide, chart.high);
     c.drawImage(this.road, 0, 0, chart.wide, chart.high);
-    for (const { r, color, edge, ...d } of dots) {
-      const [x, y] = chart.at(d.x, d.y);
-      c.fillStyle = edge;
-      c.fillRect(x - r - 1.5, y - r - 1.5, r * 2 + 3, r * 2 + 3);
-      c.fillStyle = color;
-      c.fillRect(x - r, y - r, r * 2, r * 2);
-    }
+    for (const d of dots) chart.dot(c, d);
   }
 }
 

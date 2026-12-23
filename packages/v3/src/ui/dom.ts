@@ -43,6 +43,25 @@ export function sign(rows: readonly string[], is = ''): SVGSVGElement {
   return e;
 }
 
+/** What there is to be had in an arena: a cube, seen from a corner, each side in a light of its
+ * own. */
+export function cube(): SVGSVGElement {
+  const e = document.createElementNS(SVG, 'svg');
+  e.setAttribute('viewBox', '0 0 24 26');
+  e.setAttribute('class', 'cube');
+  for (const [d, fill] of [
+    ['M12 1 23 7v12l-11 6L1 19V7z', '#14264f'],
+    ['M12 3 20.6 7.7 12 12.4 3.4 7.7z', '#fff3a8'],
+    ['M2.8 9.3 11 13.8v8.6l-8.2-4.5z', '#ffd21f'],
+    ['M21.2 9.3 13 13.8v8.6l8.2-4.5z', '#e08f00'],
+  ] as const) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', fill);
+    e.append(path);
+  }
+  return e;
+}
 /** What a mission is worth. */
 export const BONE = [
   '.##.......##.',

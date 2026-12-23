@@ -177,10 +177,11 @@ float sunlit(vec3 at) {
   if (distance(at.xy, u_known.xy) > u_known.z) return 1.0;
   return textureLod(u_still, vec3(at.xy * u_stillAt, at.z), 0.0) * textureLod(u_shadow, moving(at), 0.0);
 }
-// a little darker towards the corners of the picture, where that is known corner by corner
+// a little darker towards the corners of the picture, where that is known corner by corner; a corner
+// may lie far outside of it, or behind the eye
 float dim(vec4 at) {
-  vec2 q = at.xy / at.w * 0.5;
-  return 1.0 - dot(q, q) * 0.15;
+  vec2 q = at.xy / max(at.w, 1.0) * 0.5;
+  return 1.0 - min(dot(q, q), 0.6) * 0.15;
 }
 `;
 

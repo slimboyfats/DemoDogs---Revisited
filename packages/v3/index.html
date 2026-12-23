@@ -37,7 +37,12 @@
 
     <div id="hud" hidden>
       <div id="ache"></div>
+      <div id="tags"></div>
       <div id="goals"></div>
+      <svg id="aim" viewBox="0 0 60 60" hidden>
+        <path d="M4 18V4h14M42 4h14v14M56 42v14H42M18 56H4V42" />
+        <path d="M4 18V4h14M42 4h14v14M56 42v14H42M18 56H4V42" />
+      </svg>
       <svg id="me" viewBox="0 0 30 28"><path d="M10 2h10v10h8L15 26 2 12h8z" /></svg>
       <div class="stand" id="stand">
         <div class="count" id="place"><b>8</b><i>/8</i></div>
@@ -50,6 +55,12 @@
           <div class="chip" id="what"></div>
         </div>
       </div>
+      <div class="stand" id="haul" hidden>
+        <div class="count"><b>0</b></div>
+        <div class="chip" hidden></div>
+        <ol></ol>
+      </div>
+      <div id="score" hidden></div>
       <canvas id="map"></canvas>
       <div id="boss" hidden><b></b></div>
       <div id="wrong" hidden>WRONG WAY</div>
@@ -59,23 +70,26 @@
       <div id="tip"></div>
 
       <div class="slab" id="mine" hidden>
+        <kbd>C</kbd>
         <svg viewBox="0 0 24 24">
           <path d="M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z" /></svg
-        ><span class="pips"></span>
+        ><b></b><span class="pips"></span>
       </div>
       <div class="slab" id="big" data-arm="">
-        <svg viewBox="0 0 24 24"><path d="M3 9h11l7 3-7 3H3l-2 3V6z" /></svg
+        <kbd>E</kbd> <svg viewBox="0 0 24 24"><path d="M3 9h11l7 3-7 3H3l-2 3V6z" /></svg
         ><span class="pips"></span>
       </div>
       <div class="slab" id="fire">
+        <kbd>SPACE</kbd>
         <svg viewBox="0 0 24 24">
           <path d="M11 1h2v5h-2zM11 18h2v5h-2zM1 11h5v2H1zM18 11h5v2h-5zM9 9h6v6H9z" /></svg
         >FIRE
       </div>
       <div class="slab" id="boost">
-        <svg viewBox="0 0 24 24"><path d="M13 1 4 14h6l-1 9 10-14h-6z" /></svg><span>BOOST</span>
+        <kbd>SHIFT</kbd> <svg viewBox="0 0 24 24"><path d="M13 1 4 14h6l-1 9 10-14h-6z" /></svg
+        ><span>BOOST</span>
       </div>
-      <div class="slab" id="brake">BRAKE</div>
+      <div class="slab" id="brake"><kbd>&darr;</kbd>BRAKE</div>
       <div id="stick" hidden><i></i></div>
       <div id="pad"></div>
     </div>
@@ -100,7 +114,8 @@
         <div id="gauges"></div>
         <div id="laps" class="row"></div>
         <div class="row" id="ways">
-          <button class="slab go" id="race">RACE</button>
+          <button class="slab go" id="arena">ARENA</button>
+          <button class="slab" id="race">RACE</button>
           <button class="slab" id="mission">MISSIONS</button>
           <button class="slab" id="online">ONLINE</button>
         </div>
@@ -109,6 +124,7 @@
           <p></p>
           <ol id="there"></ol>
           <div class="row" id="plan">
+            <button class="slab" id="next-arena">ARENA<b></b></button>
             <button class="slab" id="next-race">RACE<b></b></button>
             <button class="slab" id="next-laps"></button>
             <button class="slab" id="next-mission">MISSION<b></b></button>
@@ -142,6 +158,10 @@
       <h1>MISSIONS</h1>
       <div></div>
     </div>
+    <div class="sheet" id="arenas" hidden>
+      <h1>ARENA</h1>
+      <div></div>
+    </div>
 
     <button class="slab" id="gear" aria-label="Settings" hidden>
       <svg viewBox="0 0 24 24"><path d="M3 4h18v3H3zM3 10.5h18v3H3zM3 17h18v3H3z" /></svg>
@@ -154,6 +174,7 @@
           <label>SPEED <input id="brisk" type="range" min="70" max="150" step="5" /><b></b></label>
           <label>RIVALS <input id="rivals" type="range" min="80" max="115" /><b></b></label>
           <label>CAMERA <input id="zoom" type="range" min="65" max="150" /></label>
+          <label>CALM TURNS <input id="calm" type="range" min="60" max="260" /></label>
           <label>SOUND <input id="loud" type="range" min="0" max="100" /></label>
           <label>SHARPNESS <input id="sharp" type="range" min="40" max="100" /></label>
           <label>PICTURES <input id="pace" type="range" min="0" max="2" /><b></b></label>

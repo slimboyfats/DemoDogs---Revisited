@@ -18,7 +18,7 @@ import { HALF } from '../world/track';
 import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
-import { Bout, type Rules } from './bout';
+import { Bout } from './bout';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
 import { Healing } from './healing';
@@ -287,9 +287,8 @@ export class Game {
   race!: Race;
   /** What there is to do, in a world nobody races in. */
   mission: Mission | null = null;
-  /** The round that is played, in an arena, and what the next one goes by. */
+  /** The round that is played, in an arena. */
   bout: Bout | null = null;
-  rules: Rules = 'teams';
   /** Whether they are still being looked at, before anything begins. */
   waiting = true;
   time = 0;
@@ -552,7 +551,7 @@ export class Game {
       this.races = party.seed % GRID.length;
     }
     const { orders } = this.world;
-    const { arena } = worldOf(this.world.name);
+    const { arena, rules = 'teams' } = worldOf(this.world.name);
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
     const others = this.mission?.mates(crew) ?? this.field(crew);
@@ -560,7 +559,7 @@ export class Game {
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
-    this.bout = arena ? new Bout(this, arena, this.rules, makes.length, crew.length) : null;
+    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length) : null;
     this.waiting = true;
     this.view.near = true;
     this.vehicles.length = 0;

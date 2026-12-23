@@ -1,0 +1,239 @@
+import { TEAMS, type Bout } from '../game/bout';
+import { GARAGE } from '../game/garage';
+import type { Game } from '../game/game';
+import { FULL } from '../game/load';
+import { $, cube, el, shows } from './dom';
+
+/** From how many cubes on they are worth a trip home, and it says so. */
+const PLENTY = 220;
+/** How far off one still sees what somebody carries, and from how many cubes on from anywhere. */
+const SEES = { far: 1500, rich: 260 } as const;
+/** How big what stands over somebody is, near by and far off, and how far off that is. */
+const SIZES = { near: 1.1, far: 0.62, by: 1300 } as const;
+/** How many stand on the list where everyone is for themselves. */
+const BEST = 3;
+
+const minutes = (s: number): string => {
+  const t = Math.ceil(s);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const thousands = (n: number): string => n.toLocaleString('en-US');
+
+/** Do it again from the start. */
+function again(e: Element, is: string): void {
+  e.classList.remove(is);
+  void (e as HTMLElement).offsetWidth;
+  e.classList.add(is);
+}
+
+/** One of the two halves of the board over the picture: what a side has. */
+class Side {
+  readonly box = el('b');
+  private readonly name = el('i');
+  private readonly n = el('span', '0');
+
+  constructor() {
+    this.box.append(this.name, this.n);
+  }
+
+  readonly is = shows<number>((team) => {
+    const { name, color } = TEAMS[team]!;
+    this.name.textContent = name;
+    this.box.style.setProperty('--c', color);
+  });
+
+  readonly has = shows<number>((now, before = 0) => {
+    this.n.textContent = thousands(now);
+    // it comes in cube after cube: a flash now and then says as much
+    const t = performance.now();
+    if (now <= before || t < this.next) return;
+    this.next = t + 420;
+    again(this.box, 'up');
+  });
+  private next = 0;
+}
+
+/** What somebody carries, over them. */
+class Tag {
+  readonly box = el('b');
+  private readonly n = el('span');
+  private seen = true;
+
+  constructor(name: string, color: string, friend: boolean) {
+    this.box.className = friend ? 'mate' : '';
+    this.box.style.setProperty('--c', color);
+    this.box.append(name, this.n);
+  }
+
+  private readonly has = shows<number>((n) => {
+    this.n.textContent = n ? String(n) : '';
+    this.box.classList.toggle('rich', n >= PLENTY);
+  });
+
+  hide(): void {
+    if (this.seen) this.box.style.display = 'none';
+    this.seen = false;
+  }
+
+  put(x: number, y: number, size: number, n: number): void {
+    if (!this.seen) this.box.style.display = '';
+    this.seen = true;
+    this.has(n);
+    this.box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(2)})`;
+  }
+}
+
+/**
+ * What lies over the picture of a round in an arena: what both sides have and how long it goes on,
+ * what one carries oneself, what the others carry over each of them, and what the gun is on.
+ */
+export class Round {
+  private readonly score = $('#score');
+  private readonly haul = $('#haul');
+  private readonly aim: Element = $('#aim');
+  private readonly sides = [new Side(), new Side()] as const;
+  private readonly clock = el('span');
+  /** One for each of them, by its place in the list; none for the one here. */
+  private tags: (Tag | null)[] = [];
+  private aims = false;
+  /** Which round they are of. */
+  private of: Bout | null = null;
+
+  constructor(private readonly game: Game) {
+    const [ours, theirs] = this.sides;
+    this.score.append(ours.box, this.clock, theirs.box);
+    this.haul.querySelector('.count')!.prepend(cube());
+  }
+
+  private readonly time = shows<string>((now) => {
+    this.clock.textContent = now;
+  });
+  private readonly late = shows<boolean>((now) => {
+    this.clock.classList.toggle('late', now);
+  });
+  private readonly own = shows<number>((now, before = 0) => {
+    const box = this.haul.querySelector<HTMLElement>('.count')!;
+    box.querySelector('b')!.textContent = String(now);
+    this.haul.style.setProperty('--load', `${((now / FULL) * 100).toFixed(1)}%`);
+    if (now > before + 5) again(box, 'up');
+  });
+  private readonly says = shows<string>((now) => {
+    const chip = this.haul.querySelector<HTMLElement>('.chip')!;
+    chip.textContent = now;
+    chip.hidden = !now;
+    this.haul.classList.toggle('full', now.startsWith('FULL'));
+  });
+  private readonly best = shows<string>((now) => {
+    const list = this.haul.querySelector('ol')!;
+    list.replaceChildren(
+      ...now
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => {
+          const [place, name, n, color, mine] = l.split('\t');
+          const li = el('li', '', mine ? 'me' : '');
+          li.style.setProperty('--c', color!);
+          li.append(el('b', place), el('span', name), el('i', n));
+          return li;
+        }),
+    );
+  });
+
+  /** Another round, or none: nothing of the old one is left. */
+  private begins(bout: Bout | null): void {
+    this.of = bout;
+    this.tags = [];
+    $('#tags').replaceChildren();
+    this.score.hidden = this.haul.hidden = !bout;
+    this.score.classList.toggle('solo', Boolean(bout && !bout.teams));
+    this.aim.toggleAttribute('hidden', true);
+    this.aims = false;
+    if (!bout) return;
+    const { game } = this;
+    this.tags = game.vehicles.map((v) => {
+      if (v === game.me) return null;
+      const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
+      return new Tag(game.called(v), color, v.team === game.me.team);
+    });
+    $('#tags').append(...this.tags.flatMap((t) => (t ? [t.box] : [])));
+  }
+
+  draw(w: number, h: number): void {
+    const { bout, me } = this.game;
+    if (bout !== this.of) this.begins(bout);
+    if (!bout) return;
+    this.time(minutes(bout.left));
+    this.late(bout.left < 30);
+    const n = me.alive ? (me.load?.n ?? 0) : 0;
+    this.own(n);
+    if (bout.teams)
+      this.sides.forEach((s, i) => {
+        const team = i ? 1 - me.team : me.team;
+        s.is(team);
+        s.has(bout.score(team));
+      });
+    else this.best(this.ladder(bout));
+    this.says(this.advice(bout, n));
+    this.names(w, h);
+    this.locks(w, h);
+  }
+
+  private advice(bout: Bout, n: number): string {
+    if (bout.over || !this.game.me.alive) return '';
+    if (!bout.teams) return n >= FULL ? 'FULL' : '';
+    if (bout.housed(this.game.me, this.game.me.x, this.game.me.y)) return '';
+    return n >= FULL ? 'FULL! TAKE IT HOME' : n >= PLENTY ? 'TAKE IT HOME' : '';
+  }
+
+  /** The first few, and whoever is here. */
+  private ladder(bout: Bout): string {
+    const { game } = this;
+    const { order } = bout;
+    return order
+      .map((k, i) => ({ v: game.vehicles[k]!, k, i }))
+      .filter(({ v, i }) => i < BEST || v === game.me)
+      .map(({ v, k, i }) =>
+        [i + 1, game.called(v), bout.score(k), GARAGE[v.name].color, v === game.me ? 1 : ''].join(
+          '\t',
+        ),
+      )
+      .join('\n');
+  }
+
+  private names(w: number, h: number): void {
+    const { game } = this;
+    const { me } = game;
+    for (const [i, tag] of this.tags.entries()) {
+      if (!tag) continue;
+      const v = game.vehicles[i]!;
+      const far = Math.hypot(v.x - me.x, v.y - me.y);
+      const n = v.load?.n ?? 0;
+      if (!v.alive || (far > SEES.far && n < SEES.rich)) {
+        tag.hide();
+        continue;
+      }
+      const up = Math.max(v.spec.hull.high, v.load?.box[3] ?? 0) + 9;
+      const [u, t] = game.view.spot(v.x, v.y, v.z + up);
+      if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1) tag.hide();
+      else {
+        const k = Math.max(0, 1 - far / SIZES.by);
+        tag.put(u * w, Math.max(t * h, 74), SIZES.far + (SIZES.near - SIZES.far) * k, n);
+      }
+    }
+  }
+
+  /** What the gun is on has corners round it. */
+  private locks(w: number, h: number): void {
+    const { game, aim } = this;
+    const { me } = game;
+    const to = me.alive && !game.waiting && !game.bout!.over ? me.prey : null;
+    const at = to?.alive ? game.view.spot(to.x, to.y, to.z + to.spec.mid) : null;
+    const seen = at !== null && at[0] > 0 && at[0] < 1 && at[1] > 0 && at[1] < 1;
+    if (seen !== this.aims) aim.toggleAttribute('hidden', !(this.aims = seen));
+    if (!seen || !to) return;
+    const far = Math.hypot(to.x - me.x, to.y - me.y);
+    const size = Math.max(0.45, Math.min(1.5, 260 / (far + 90)));
+    (aim as SVGElement).style.transform =
+      `translate(${(at[0] * w).toFixed(1)}px, ${(at[1] * h).toFixed(1)}px) scale(${size.toFixed(2)})`;
+  }
+}

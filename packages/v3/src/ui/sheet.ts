@@ -1,11 +1,16 @@
+import { TEAMS } from '../game/bout';
+import { GARAGE } from '../game/garage';
+import type { Arena, Rules } from '../world/arena';
 import { worldOf, type WorldName } from '../world/worlds';
 import { bones, el } from './dom';
-import { chartOf } from './map';
+import { chartOf, NAVY, type Dot } from './map';
+import arena from './shots/arena.webp';
 import canyon from './shots/canyon.webp';
 import catnap from './shots/catnap.webp';
 import convoy from './shots/convoy.webp';
 import forest from './shots/forest.webp';
 import milk from './shots/milk.webp';
+import solo from './shots/solo.webp';
 import town from './shots/town.webp';
 
 /** What each looks like, taken by the game itself (scripts/v3-shots.mjs). */
@@ -16,7 +21,35 @@ const SHOTS: Partial<Record<WorldName, string>> = {
   milk,
   convoy,
   catnap,
+  arena,
+  solo,
 };
+
+/** Who is there on the map of an arena: two homes and those who hold with each, or everyone for
+ * themselves. */
+function whoPlays({ homes }: Arena, rules: Rules | undefined): Dot[] {
+  const dot = (x: number, y: number, r: number, color: string): Dot => ({
+    x,
+    y,
+    r,
+    color,
+    edge: NAVY,
+  });
+  if (rules === 'teams')
+    return homes.flatMap(({ x, y }, i) => {
+      const { color } = TEAMS[i]!;
+      const four = [-1, -0.4, 0.4, 1].map((k) =>
+        dot(x * (0.42 + Math.abs(k) * 0.2), y + k * 1300, 3, color),
+      );
+      return [dot(x, y, 9, color), ...four];
+    });
+  return Object.values(GARAGE)
+    .slice(0, 8)
+    .map(({ color }, i) => {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      return dot(Math.cos(a) * 1500, Math.sin(a) * 1150, 3.5, color);
+    });
+}
 
 /** Goes there, telling how much of it is built. */
 export type Go = (name: WorldName, told: (done: number) => void) => Promise<void>;
@@ -72,12 +105,14 @@ export class Sheet {
   }
 
   private card(name: WorldName): HTMLButtonElement {
-    const { title, says } = worldOf(name);
+    const { title, says, arena, rules } = worldOf(name);
     const b = el('button', '', 'card');
     b.style.setProperty('--shot', `url(${SHOTS[name]})`);
     const map = el('canvas');
     const chart = chartOf(name, 118, 84, 5);
-    chart.paint(chart.sheet(map));
+    const pen = chart.sheet(map);
+    chart.paint(pen);
+    if (arena) for (const d of whoPlays(arena, rules)) chart.dot(pen, d);
     const words = el('span');
     words.append(el('b', title), el('small', says));
     b.append(map, words, el('i'));
