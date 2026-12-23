@@ -92,23 +92,24 @@ const SCENES = {
 
 /**
  * The same in an arena, where the picture is from low down: who is there (`cars`: x, y, which way,
- * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), heaps of
- * blocks (x, y, how many, over how wide a place), what goes up, for how long the rocket of the moon
+ * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), how many
+ * blocks each side has brought home (`planets`), what goes up, for how long the rocket of the moon
  * burns already, and the camera.
  */
 const ARENAS = {
-  // home with all one can carry, past somebody who goes up before the dome
+  // home with all one carries, past somebody who goes up before the dome, and somebody after one; a
+  // card may show no more than the upper half of it
   arena: {
     ride: 'bruiser',
     cars: {
-      bruiser: [-1690, 30, Math.PI + 0.1, 430, 420],
-      skitter: [-1960, -140, 1.2, 160, 90],
-      wasp: [-1560, 150, 2.9, 420, 60],
+      bruiser: [-1744, 80, Math.PI + 0.25, 430, 210],
+      skitter: [-1985, -145, 1.2, 160, 60],
+      wasp: [-1720, -110, 2.6, 430, 90],
     },
-    heaps: [[-2130, 0, 760, 96]],
-    blasts: [[0.14, -1954, -146, 8, 21]],
-    at: 0.34,
-    camera: { at: [-1900, 0, 40], away: 175, tilt: 0.2, heading: -Math.PI / 2 + 0.34, lens: 0.95 },
+    planets: [6000, 400],
+    blasts: [[0.16, -1989, -155, 8, 21]],
+    at: 0.36,
+    camera: { at: [-1975, 5, -10], away: 285, tilt: 0.2, heading: -Math.PI / 2 + 0.28, lens: 0.95 },
   },
   // over the moon, and somebody down there who had better look up
   moon: {
@@ -117,7 +118,6 @@ const ARENAS = {
       bruiser: [-111, -103, -1.5, 260, 130, 48, 20],
       wasp: [-112, -200, -1.2, 60, 60],
     },
-    heaps: [],
     blasts: [],
     burns: 0.9,
     at: 0.2,
@@ -127,22 +127,28 @@ const ARENAS = {
     world: 'arena',
     ride: 'bruiser',
     cars: {
-      bruiser: [-1690, 30, Math.PI + 0.1, 430, 420],
-      skitter: [-1960, -140, 1.2, 160, 90],
-      wasp: [-1560, 150, 2.9, 420, 60],
-      mule: [-1420, -40, 3.1, 420, 260],
+      bruiser: [-1745, 60, Math.PI + 0.25, 430, 210],
+      skitter: [-1985, -120, 1.2, 160, 60],
     },
-    heaps: [[-2130, 0, 760, 96]],
-    blasts: [[0.14, -1954, -146, 8, 21]],
-    at: 0.34,
-    camera: { at: [-1900, 0, 40], away: 175, tilt: 0.2, heading: -Math.PI / 2 + 0.34, lens: 0.95 },
+    planets: [6000, 400],
+    blasts: [[0.16, -1989, -130, 8, 21]],
+    at: 0.36,
+    camera: { at: [-1980, 40, 66], away: 235, tilt: 0.02, heading: -Math.PI / 2 + 0.1, lens: 0.9 },
   },
 };
 
 /** Set the stage in the page and draw the one picture. */
 function shoot({ scene, size, big, link }) {
   const { game, draw, logo } = window.v3;
-  draw(0.05);
+  let now = 0.05;
+  draw(now);
+  scene.planets?.forEach((n, i) => {
+    const p = game.bout.planets[i];
+    for (let k = 0; k < n; k++) p.takes(p.x, p.y, p.high, stuff(k), (k * 37) & 255);
+    // they take their time to get there
+    now = 1.6;
+  });
+  draw(now);
   game.race.clock = 6;
   if (scene.camera) {
     const { bout } = game;
@@ -157,21 +163,19 @@ function shoot({ scene, size, big, link }) {
       Object.assign(v, { x, y, z, a, spin: 0, safe: 0, surge: up ? 1 : 0, ...go });
       for (let k = 0; k < n; k++) v.load.takes(v, stuff(k), (k * 37) & 255, x, y, 20);
     });
-    for (const [x, y, n, wide] of scene.heaps)
-      for (let k = 0; k < n; k++) {
-        const [a, r] = [k * 2.399, Math.sqrt((k % 97) / 97) * wide * (1 - (k / n) * 0.6)];
-        const z = 6 + Math.floor(k / 97) * 9;
-        const [u, w] = [x + Math.cos(a) * r, y + Math.sin(a) * r];
-        bout.scrap.add(u, w, z, 0, 0, 0, stuff(k), k & 255, 0);
-      }
     for (const [after, x, y, z, r] of scene.blasts)
       game.blasts.push({ at: game.time + after, x, y, z, r, by: null });
     if (scene.burns) {
       bout.rocket.hit(null);
       bout.rocket.t = scene.burns;
     }
+    // everybody keeps straight on
+    const on = { want: null, steer: 0, gas: 1 };
+    const step = game.step.bind(game);
+    game.autopilot = null;
+    game.step = () => step(on);
     game.view.camera = () => ({ near: 10, far: 16000, ...scene.camera });
-    draw(0.05 + scene.at);
+    draw(now + scene.at);
     return taken();
   }
   const { course } = game.world;
@@ -219,7 +223,7 @@ function shoot({ scene, size, big, link }) {
   const at = [x + scene.eye[0], y + scene.eye[1], 0];
   game.view.camera = (...q) => ({ ...camera(...q), at, away: scene.away });
   game.pointed = 0;
-  draw(0.05 + scene.at);
+  draw(now + scene.at);
   return taken();
 
   /** What this block is made of: a bit of everything there is in an arena. */
