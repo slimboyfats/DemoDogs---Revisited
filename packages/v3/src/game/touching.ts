@@ -76,10 +76,15 @@ export function touch(v: Vehicle, s: Solid): Touch | null {
   return { x, y, z, nx, ny, v: -(vx * nx + vy * ny) };
 }
 
-/** Two vehicles that bump: each is three rounds in a row along its middle. */
-export function bump(a: Vehicle, b: Vehicle): (Touch & { readonly deep: number }) | null {
+/** Two vehicles that bump: each is three rounds in a row along its middle. One that is so much
+ * higher up than the other goes over it. */
+export function bump(
+  a: Vehicle,
+  b: Vehicle,
+  higher = 14,
+): (Touch & { readonly deep: number }) | null {
   const far = a.spec.hull.long + b.spec.hull.long;
-  if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 > far * far || Math.abs(a.z - b.z) > 14) return null;
+  if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 > far * far || Math.abs(a.z - b.z) > higher) return null;
   const rounds = (v: Vehicle): [number, number][] => {
     const { long, wide } = v.spec.hull;
     const d = Math.max(0, long - wide);

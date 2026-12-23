@@ -136,6 +136,25 @@ test('a driver who gets nowhere with the foot down is put back on the road', () 
   expect(me.paved).toBe(true);
 });
 
+test('and so are the others, who get a little longer to find their own way out', () => {
+  const { game } = onTheRoad('bruiser', ['wasp']);
+  const o = game.vehicles[0]!;
+  const { x } = o;
+  const back = { ...idle(), want: 0, gas: 1 };
+  Object.assign(game, { drivers: [{ drive: () => back, reset: () => undefined }, null] });
+  const until = (seconds: number): void => {
+    for (let i = 0; i < seconds / DT; i++) {
+      if (game.race.clock < 4.4) Object.assign(o, { x, y: 200, vx: 0, vy: 0 });
+      run(game, DT);
+    }
+  };
+  until(4.2);
+  expect(o.paved).toBe(false);
+  until(0.6);
+  expect(o.paved).toBe(true);
+  expect(game.news.map((n) => n.text)).not.toContain('BACK ON THE ROAD');
+});
+
 test('a driver who is hurt finds a repair in the rows ahead', () => {
   const { game } = onTheRoad();
   const { me, crates, mark } = game;
@@ -346,6 +365,8 @@ test('a mech jumps over what a car runs into', () => {
 function pack(short: number): ReturnType<typeof blankGame> {
   const made = blankGame();
   const { game } = made;
+  // everybody has been looked at, those who sit this one out too
+  for (const m of ['mule', 'hauler', 'bruiser'] as const) game.lineUp(m);
   game.begin(1);
   game.race.clock = -0.001;
   game.autopilot = new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 });

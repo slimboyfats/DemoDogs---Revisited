@@ -17,7 +17,7 @@ export interface GunSpec {
 
 /** What a make of vehicle is like to drive and to fight with. Lengths are blocks, times seconds. */
 export interface Spec {
-  readonly kind: 'car' | 'tank' | 'mech';
+  readonly kind: 'car' | 'tank' | 'mech' | 'hover';
   /** How heavy it is, the car being 1. */
   readonly mass: number;
   readonly top: number;
@@ -33,6 +33,8 @@ export interface Spec {
   readonly loose: number;
   /** How hard it goes through what it hits, the car being 1. */
   readonly ram: number;
+  /** How high another may be for it to roll right over it, if it is lighter too; 0: it never does. */
+  readonly climbs: number;
   /** Half its length and width, and between which heights it bumps into things. */
   readonly hull: {
     readonly long: number;
@@ -49,6 +51,8 @@ export interface Spec {
   /** How stiff it is on its springs, and how soon it stops bouncing. */
   readonly spring: number;
   readonly damp: number;
+  /** How far its wheels go up and down under it. */
+  readonly travel: number;
   readonly gun: GunSpec;
   /** What it throws rockets with, and how many it has to begin with. */
   readonly big: Omit<GunSpec, 'stray' | 'bite' | 'hurt'> & {
@@ -142,6 +146,7 @@ export const MUSCLE: Spec = {
   grip: 7.5,
   loose: 1.7,
   ram: 1,
+  climbs: 0,
   hull: { long: 32, wide: 14.5, low: 6, high: 14 },
   feet: four(18, 20, 12),
   wheel: 6.5,
@@ -151,6 +156,7 @@ export const MUSCLE: Spec = {
   ],
   spring: 15,
   damp: 0.36,
+  travel: 5,
   gun: ROOF_GUN,
   big: { part: 'gun', mouths: [[14, 6, 7]], every: 0.7, speed: 620, r: 17, holds: 3 },
   core: {
@@ -333,6 +339,113 @@ export const HAULER: Spec = {
   nose: [68, 19, 26],
 };
 
+/** On wheels as high as a car: slow to turn over, soft on its springs, and it drives right over
+ * whoever is lower than it is. */
+export const MONSTER: Spec = {
+  ...MUSCLE,
+  mass: 2.2,
+  top: 284,
+  rough: 0.98,
+  push: 225,
+  stop: 380,
+  turn: 2.7,
+  nimble: 7,
+  grip: 7,
+  ram: 2.4,
+  climbs: 17.5,
+  hull: { long: 34, wide: 20, low: 7, high: 27 },
+  feet: four(21, 21, 16),
+  wheel: 13.5,
+  pipes: [
+    [-34, -7, 26],
+    [-34, 7, 26],
+  ],
+  spring: 9,
+  damp: 0.26,
+  travel: 10,
+  gun: GATLING,
+  big: {
+    part: 'pod',
+    mouths: [
+      [19, 3, 8],
+      [19, 8, 8],
+      [19, 3, 3],
+      [19, 8, 3],
+    ],
+    every: 0.55,
+    speed: 610,
+    r: 17,
+    holds: 4,
+  },
+  core: {
+    part: 'body',
+    boxes: [
+      { from: [43, 13, 27], to: [56, 33, 36] },
+      { from: [22, 13, 24], to: [36, 33, 33] },
+    ],
+    heart: 0.5,
+    whole: 0.6,
+  },
+  frail: { round: 0.013, blast: 0.3 },
+  mid: 33,
+  nose: [58, 23, 37],
+};
+
+/** On a cushion of air: as fast over grass as over the road, over holes and mines as if they were
+ * not there, and round a bend it goes wide. */
+export const HOVER: Spec = {
+  ...MUSCLE,
+  kind: 'hover',
+  mass: 1.15,
+  top: 298,
+  rough: 1,
+  push: 200,
+  stop: 300,
+  turn: 3.2,
+  nimble: 8,
+  grip: 3.4,
+  loose: 1.3,
+  ram: 0.9,
+  hull: { long: 33, wide: 19, low: 6, high: 15 },
+  feet: [
+    { part: 'skirt-r', x: 22, y: -14 },
+    { part: 'skirt-l', x: 22, y: 14 },
+    { part: 'skirt-r', x: -22, y: -14 },
+    { part: 'skirt-l', x: -22, y: 14 },
+  ],
+  wheel: 0,
+  pipes: [
+    [-34, -13, 20],
+    [-34, 13, 20],
+  ],
+  spring: 8,
+  damp: 0.4,
+  gun: GATLING,
+  big: {
+    part: 'pod',
+    mouths: [
+      [19, 3, 3],
+      [19, 8, 3],
+    ],
+    every: 0.65,
+    speed: 620,
+    r: 17,
+    holds: 3,
+  },
+  core: {
+    part: 'body',
+    boxes: [
+      { from: [15, 17, 14], to: [27, 25, 25] },
+      { from: [40, 13, 9], to: [56, 29, 18] },
+    ],
+    heart: 0.5,
+    whole: 0.6,
+  },
+  frail: { round: 0.018, blast: 0.38 },
+  mid: 15,
+  nose: [54, 21, 16],
+};
+
 export const TANK: Spec = {
   kind: 'tank',
   mass: 3.4,
@@ -345,6 +458,7 @@ export const TANK: Spec = {
   grip: 8,
   loose: 3,
   ram: 3,
+  climbs: 0,
   hull: { long: 38, wide: 21, low: 7, high: 17 },
   feet: [
     { part: 'track-r', x: 27, y: -17 },
@@ -359,6 +473,7 @@ export const TANK: Spec = {
   ],
   spring: 11,
   damp: 0.42,
+  travel: 5,
   gun: {
     part: 'turret',
     mouths: [[34, 12, 13]],
@@ -389,6 +504,7 @@ export const MECH: Spec = {
   grip: 12,
   loose: 6,
   ram: 2.2,
+  climbs: 0,
   hull: { long: 15, wide: 21, low: 7, high: 40 },
   feet: [
     { x: 9, y: -12 },
@@ -403,6 +519,7 @@ export const MECH: Spec = {
   ],
   spring: 12,
   damp: 0.7,
+  travel: 5,
   gun: {
     part: 'arm-l',
     mouths: [[42, 7, 8]],

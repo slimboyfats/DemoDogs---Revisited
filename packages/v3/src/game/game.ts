@@ -21,6 +21,7 @@ import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
 import { makeStock, type Stock } from './rig';
 import { Rival, type Nature, type Sight } from './rival';
+import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
@@ -33,14 +34,20 @@ export const DT = 1 / 120;
 /** How they stand on the grid, the first of them in front; whoever the driver is stands last. */
 const GRID: readonly Make[] = [
   'streak',
+  'puffer',
   'wasp',
   'bruiser',
   'skitter',
+  'bigpaw',
   'mech',
   'mule',
   'hauler',
   'tank',
 ];
+/** How many there is room for, the driver among them; and of those there is none for, who sits out
+ * the first race, and how much further along the grid it is with every race. */
+const FIELD = 8;
+const OUT = { first: 7, next: 3 } as const;
 const NATURES: Readonly<Record<Make, Nature>> = {
   bruiser: { fierce: 0.6, rough: 0.6, sharp: 0.7 },
   wasp: { fierce: 0.8, rough: 0.3, sharp: 0.8 },
@@ -50,6 +57,8 @@ const NATURES: Readonly<Record<Make, Nature>> = {
   hauler: { fierce: 0.5, rough: 1, sharp: 0.4 },
   tank: { fierce: 0.9, rough: 1, sharp: 0.5 },
   mech: { fierce: 0.8, rough: 0.8, sharp: 0.6 },
+  bigpaw: { fierce: 0.7, rough: 1, sharp: 0.5 },
+  puffer: { fierce: 0.4, rough: 0.3, sharp: 0.8 },
 };
 /** What a crate holds, and the most of it one can carry. */
 const CARRY = { rockets: { gives: 3, most: 9 }, mines: { gives: 2, most: 6 } } as const;
@@ -65,8 +74,9 @@ const SAFE = 1.8;
 const WAKE = { long: 190, wide: 24 } as const;
 /** How far behind the driver one that was blown up comes back at the most. */
 const LEFT = 640;
-/** The driver who has not got this far in so many seconds, foot down, is stuck. */
-const STUCK = { far: 45, for: 2.8 } as const;
+/** One who has not got this far in so many seconds, foot down, is stuck: the driver, and the others,
+ * who most often get out by themselves. */
+const STUCK = { far: 45, driver: 2.8, other: 4.5 } as const;
 /** How far about the place the picture is about a thing may well be seen, to both sides, down and up. */
 const ABOUT = { side: 470, down: 240, up: 310 } as const;
 /** From how high a vehicle that was picked comes down on the grid. */
@@ -172,6 +182,7 @@ export class Game {
   readonly mines: Mines;
   readonly tracks: Tracks;
   readonly ruins = new Ruins(this);
+  private readonly rolling = new Rolling(this);
   readonly arms: Arms;
   readonly view = new View(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
@@ -220,6 +231,8 @@ export class Game {
   private dice = 12345;
   /** Whether the world is as it was made. */
   private fresh = true;
+  /** How many races there have been. */
+  private races = 0;
 
   constructor(
     private readonly r: Renderer,
@@ -305,7 +318,7 @@ export class Game {
   lineUp(make: Make): void {
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     if (!this.fresh) this.clear();
-    const makes = [...this.others.filter((m) => m !== make), make];
+    const makes = [...this.field(make), make];
     this.race = new Race(this.world.course, 1, makes);
     this.waiting = true;
     this.view.near = true;
@@ -320,11 +333,23 @@ export class Game {
     // the driver's own is let down out of the air, on to its springs
     this.me.z += DROP;
     this.drivers = makes.map((m, i) => (i === this.mine ? null : new Rival(i + 1, NATURES[m])));
-    this.held.length = this.round.length = this.tick = this.slow = 0;
+    this.held.length = this.round.length = this.stays.length = this.tick = this.slow = 0;
     this.slowed = -9;
     this.autopilot = null;
     this.news.length = 0;
     this.view.jump();
+  }
+
+  /** Who is raced against. There is not room for everyone: a few sit out, others with each race, and
+   * the same ones for as long as the driver is still picking. */
+  private field(make: Make): Make[] {
+    const { others } = this;
+    const all = others.filter((m) => m !== make);
+    for (let i = OUT.first + this.races * OUT.next; all.length >= FIELD; i++) {
+      const at = all.indexOf(others[i % others.length]!);
+      if (at >= 0) all.splice(at, 1);
+    }
+    return all;
   }
 
   /** Off to race in another world, everyone on its grid. */
@@ -351,6 +376,7 @@ export class Game {
     this.waiting = false;
     this.fresh = false;
     this.view.near = false;
+    this.races++;
   }
 
   /** Nothing is left of what went on: every block is back, every hole filled. */
@@ -370,6 +396,7 @@ export class Game {
     this.tracks.clear();
     this.mender.clear();
     this.ruins.clear();
+    this.rolling.clear();
     this.arms.clear();
     this.time = 0;
     this.crates.reset();
@@ -448,7 +475,7 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
-      const thump = v.step(DT, c, this.floor);
+      const thump = v.step(DT, c, this.rolling.under(v, this.floor));
       this.find(v);
       if (!running) v.gas = foot;
       if (thump > 0) this.landed(v, thump);
@@ -458,7 +485,7 @@ export class Game {
       this.aim(v, c, (tick + i) % 4 === 0);
       this.lean(v, i, (tick + i) % ROUND === 0);
       if (running) this.along(i);
-      if (running && v === this.me) this.wedged(c);
+      if (running) this.wedged(i, c);
     }
     this.bumps();
     if (tick % 2) {
@@ -532,18 +559,20 @@ export class Game {
     if (Math.floor(this.time * 10) !== Math.floor((this.time - DT) * 10)) race.rank();
   }
 
-  /** Where the driver last got anywhere, and for how many seconds there was no more to it. */
-  private readonly stay = { x: 0, y: 0, for: 0 };
+  /** Where each last got anywhere, and for how many seconds there was no more to it. */
+  private readonly stays: { x: number; y: number; for: number }[] = [];
 
-  /** A driver who gets nowhere with the foot down is put back on the road. */
-  private wedged({ gas, brake }: Controls): void {
-    const { me, stay } = this;
-    if (Math.hypot(me.x - stay.x, me.y - stay.y) > STUCK.far)
-      [stay.x, stay.y, stay.for] = [me.x, me.y, 0];
+  /** One who gets nowhere with the foot down is put back on the road. */
+  private wedged(i: number, { gas, brake }: Controls): void {
+    const v = this.vehicles[i]!;
+    const stay = (this.stays[i] ??= { x: v.x, y: v.y, for: 0 });
+    if (Math.hypot(v.x - stay.x, v.y - stay.y) > STUCK.far)
+      [stay.x, stay.y, stay.for] = [v.x, v.y, 0];
     else if (gas > 0 || brake) stay.for += DT;
-    if (stay.for < STUCK.for) return;
-    this.tow();
-    this.news.push({ text: 'BACK ON THE ROAD' });
+    const mine = v === this.me;
+    if (stay.for < (mine ? STUCK.driver : STUCK.other)) return;
+    this.tow(v);
+    if (mine) this.news.push({ text: 'BACK ON THE ROAD' });
   }
 
   /** How one is getting on round the lap. */
@@ -596,6 +625,7 @@ export class Game {
       others: vehicles,
       crates: this.crates,
       mines: this.mines,
+      driver: this.me,
       time: race.clock,
       dt: DT * HANDS,
       pace: home ? 0.62 : i === this.mine ? 1 : band * this.rivals,
@@ -664,6 +694,7 @@ export class Game {
 
   /** Waiting for the lights with a heavy foot: the wheels smoke. */
   private rev(v: Vehicle): void {
+    if (v.spec.kind === 'hover') this.wash(v, 0.5);
     if (this.chance() > 0.12 || v.spec.kind !== 'car') return;
     const f = v.spec.feet[2 + Math.floor(this.chance() * 2)]!;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
@@ -1043,7 +1074,7 @@ export class Game {
         }
       },
     );
-    this.blast(x, y, v.z + 9, v.spec.kind === 'car' ? 23 : 28, by, v);
+    this.blast(x, y, v.z + 9, v.spec.mass < 3 ? 23 : 28, by, v);
   }
 
   /** The one that drives now what this one drove, if it was blown up since. */
@@ -1103,7 +1134,7 @@ export class Game {
     const p = this.spare(i);
     Object.assign(v, { x: p.x, y: p.y, a: p.a, vx: 0, vy: 0, vz: 0, spin: 0, safe: SAFE });
     v.z = this.world.height(p.x, p.y) + 10;
-    this.stay.for = 0;
+    if (this.stays[i]) this.stays[i].for = 0;
     this.race.entries[i]!.lost = 0;
     this.drivers[i]?.reset();
     if (v === this.me) this.view.jump();
@@ -1509,7 +1540,7 @@ export class Game {
   }
 
   /** Blocks out of whichever part of a vehicle is at a place. */
-  private scrape(
+  scrape(
     v: Vehicle,
     x: number,
     y: number,
@@ -1536,10 +1567,13 @@ export class Game {
     for (let i = 0; i < l.length; i++)
       for (let k = i + 1; k < l.length; k++) {
         const [a, b] = [l[i]!, l[k]!];
+        if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
         if (!a.alive || !b.alive) continue;
         const t = bump(a, b);
         if (!t) continue;
         const { x, y, nx, ny } = t;
+        if (this.rolling.begins(a, b, t)) continue;
+        if (this.rolling.begins(b, a, { ...t, nx: -nx, ny: -ny })) continue;
         const [p, q] = [a.spec.mass, b.spec.mass];
         // apart again, the lighter one further
         const out = Math.min(3, t.deep * 0.4);
@@ -1627,6 +1661,19 @@ export class Game {
           const [x, y] = at(-36, side);
           fx.dust(x, y, v.z, world.land.top(x, y), 5.5, 0.45);
         }
+    } else if (kind === 'hover') {
+      this.wash(v, v.flying ? 0 : 0.35 + Math.min(1.2, v.speed / 200));
+      for (const f of v.spec.feet) {
+        const [x, y] = at(f.x, f.y);
+        if (v.pays && f.x < 0) fx.grind(x, y, v.z, v.vx, v.vy);
+        if (!v.has(f.part!) && n % 3 === 0 && v.speed > 40)
+          fx.sparks(x, y, v.z + 1, 1, v.vx * 0.5, v.vy * 0.5);
+      }
+      // the wind behind the fan
+      if (v.gas > 0 && n % 3 === 0) {
+        const [x, y] = at(-38, (this.chance() - 0.5) * 26);
+        fx.rush(x, y, v.z + 14 + this.chance() * 28, v.vx - c * 330, v.vy - s * 330);
+      }
     } else {
       const step = Math.floor((v.ran / 96) * 2);
       const before = Math.floor(((v.ran - v.ahead * DT) / 96) * 2);
@@ -1657,6 +1704,29 @@ export class Game {
     if (well < 0.62 && n % (well < 0.3 ? 4 : 9) === 0) {
       const [x, y] = at(kind === 'car' ? 18 : -10, 0);
       fx.smoulder(x, y, v.z + 15, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
+    }
+  }
+
+  /** The air that holds one up comes out from under it all round, and takes along what lies there:
+   * so many puffs of it, on the average. */
+  private wash(v: Vehicle, much: number): void {
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const { long, wide } = v.spec.hull;
+    for (let n = much; n > this.chance(); n--) {
+      const a = this.chance() * Math.PI * 2;
+      const [u, w] = [Math.cos(a), Math.sin(a)];
+      const [x, y] = [v.x + c * u * long - s * w * wide, v.y + s * u * long + c * w * wide];
+      const [ox, oy] = [c * u - s * w, s * u + c * w];
+      const go = 70 + this.chance() * 60;
+      this.fx.wash(
+        x,
+        y,
+        v.z,
+        v.paved ? M.puff : this.world.land.top(x, y),
+        v.vx * 0.3 + ox * go,
+        v.vy * 0.3 + oy * go,
+        !v.paved,
+      );
     }
   }
 

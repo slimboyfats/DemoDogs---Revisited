@@ -12,6 +12,7 @@ export interface Sight {
   readonly others: readonly Vehicle[];
   readonly crates: Crates;
   readonly mines: Mines;
+  readonly driver: Vehicle;
   /** Seconds since the race began. */
   readonly time: number;
   readonly dt: number;
@@ -90,6 +91,9 @@ export class Rival {
     c.gas = v.ahead < most ? 1 : 0;
     c.brake = v.ahead > most * 1.14;
     this.slide(v, here.s, c, course);
+    // what floats goes on where it went for a while: its nose is a little ahead of the bend
+    if (v.spec.kind === 'hover' && !v.slid)
+      c.want -= 0.5 * Math.atan2(v.aside, Math.max(80, v.ahead));
     this.free(v, c, on);
     this.fight(v, here, c, on);
     return c;
@@ -124,7 +128,7 @@ export class Rival {
 
   /** The lane with the least against it. */
   private choose(v: Vehicle, here: Place, on: Sight): number {
-    const { course, others, crates, mines, height, racing } = on;
+    const { course, others, crates, mines, height, racing, driver } = on;
     const { sharp, rough } = this.nature;
     const cost = LANES.map((l) => {
       const off = Math.abs(l - racing(here.s + 150 + v.ahead * 0.3));
@@ -140,6 +144,8 @@ export class Rival {
     for (const o of others) {
       if (o === v || !o.alive || Math.abs(o.x - v.x) > look || Math.abs(o.y - v.y) > look) continue;
       if (!o.near) continue;
+      // in nobody's way that it can roll over; it keeps its wheels off the driver if it can
+      if (o !== driver && o.spec.hull.high < v.spec.climbs && o.spec.mass < v.spec.mass) continue;
       const there = o.spot;
       const gap = course.gap(here.s, there.s);
       const room = v.spec.hull.wide + o.spec.hull.wide + 14 - rough * 8;
@@ -149,7 +155,8 @@ export class Rival {
         if (closing > 0) add(there.d, room, (1 - gap / look) * Math.min(1.6, 0.5 + closing / 90));
       } else if (Math.abs(gap) < v.spec.hull.long + o.spec.hull.long) add(there.d, room, 0.9);
     }
-    const care = 0.4 + sharp * 0.6;
+    // over holes and mines one goes on a cushion of air that is not worth a thought
+    const care = v.spec.kind === 'hover' ? 0 : 0.4 + sharp * 0.6;
     for (const m of mines.all) {
       if (Math.abs(m.x - v.x) > look || Math.abs(m.y - v.y) > look) continue;
       const there = course.near(m.x, m.y, this.there);

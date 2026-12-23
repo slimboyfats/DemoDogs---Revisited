@@ -60,6 +60,8 @@ export const NOTES: Readonly<Record<Make, Note>> = {
   hauler: note(0.68, 0.9, 0.35, 0.25, 0.75),
   tank: note(0.6, 0.85, 0.3, 0.1, 0.85, 1),
   mech: note(0.74, 0.4, 0.25, 0.85, 0.6),
+  bigpaw: note(0.8, 1, 0.7, 0.4, 0.8),
+  puffer: note(1.22, 0.05, 0.2, 0.75, 0.5),
 };
 
 /** A soft wall: what is pushed into it gets fuller, not louder. */

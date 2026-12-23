@@ -103,6 +103,7 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
             : {
                 gun: [0, 0, look + 0.15],
                 dog: [0, 0, -look],
+                fan: [t * 12, 0, 0],
                 'wheel-rr': roll,
                 'wheel-rl': roll,
                 'wheel-fr': roll,

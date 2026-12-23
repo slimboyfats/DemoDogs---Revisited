@@ -57,8 +57,9 @@ export class Mines {
     return up;
   }
 
-  /** Whether something is on top of one that is awake. */
+  /** Whether something is on top of one that is awake; what floats on air does not press on it. */
   under(m: Mine, v: Vehicle): boolean {
+    if (v.spec.kind === 'hover') return false;
     const [dx, dy] = [m.x - v.x, m.y - v.y];
     if (Math.abs(dx) > 70 || Math.abs(dy) > 70 || !v.alive || v.z > m.z + 14) return false;
     if (this.time - m.laid < WAKES) return false;

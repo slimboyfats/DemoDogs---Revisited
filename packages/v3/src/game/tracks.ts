@@ -42,7 +42,7 @@ export class Tracks {
   /** A vehicle has gone a little further. */
   step(v: Vehicle): void {
     const { kind, feet } = v.spec;
-    if (kind === 'mech') return;
+    if (kind === 'mech' || kind === 'hover') return;
     let l = this.traces.get(v);
     if (!l) this.traces.set(v, (l = [null, null, null, null]));
     if (!v.alive || v.flying || v.z > 3 || v.z < -3) {

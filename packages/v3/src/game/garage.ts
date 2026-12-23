@@ -1,14 +1,27 @@
 import { M } from '../engine/materials';
 import { buggy } from '../models/buggy';
 import { car } from '../models/car';
-import { BISCUIT, DUKE, MOOSE, PEPPER, PICKLE } from '../models/dog';
+import { BISCUIT, BUBBLES, DUKE, MOOSE, PEPPER, PICKLE, TINY } from '../models/dog';
 import { hauler } from '../models/hauler';
+import { hover } from '../models/hover';
 import type { Vehicle as Model } from '../models/kit';
 import { mech } from '../models/mech';
+import { monster } from '../models/monster';
 import { pickup } from '../models/pickup';
 import { racer } from '../models/racer';
 import { tank } from '../models/tank';
-import { BUGGY, HAULER, MECH, MUSCLE, PICKUP, RACER, TANK, type Spec } from './specs';
+import {
+  BUGGY,
+  HAULER,
+  HOVER,
+  MECH,
+  MONSTER,
+  MUSCLE,
+  PICKUP,
+  RACER,
+  TANK,
+  type Spec,
+} from './specs';
 
 /** Everything there is to race with, each with its dog. Whoever is not picked drives against you. */
 export const MAKES = [
@@ -20,6 +33,8 @@ export const MAKES = [
   'hauler',
   'tank',
   'mech',
+  'bigpaw',
+  'puffer',
 ] as const;
 export type Make = (typeof MAKES)[number];
 
@@ -110,6 +125,38 @@ export const GARAGE: Readonly<Record<Make, Garaged>> = {
     color: '#d9d3c4',
     spec: MECH,
     model: mech,
+  },
+  bigpaw: {
+    name: 'BIGPAW',
+    says: 'Rolls right over the others.',
+    dog: 'TINY',
+    voice: 1.9,
+    color: '#7ddb2a',
+    spec: MONSTER,
+    model: () =>
+      monster({
+        paint: M.lime,
+        dark: M.limeDark,
+        second: M.purple,
+        number: 9,
+        driver: TINY,
+      }),
+  },
+  puffer: {
+    name: 'PUFFER',
+    says: 'Floats over holes and mines.',
+    dog: 'BUBBLES',
+    voice: 1.25,
+    color: '#ff8cc6',
+    spec: HOVER,
+    model: () =>
+      hover({
+        paint: M.pink,
+        dark: M.pinkDark,
+        second: M.white,
+        number: 6,
+        driver: BUBBLES,
+      }),
   },
 };
 

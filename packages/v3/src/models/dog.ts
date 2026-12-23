@@ -10,12 +10,14 @@ export interface DogLook {
   readonly scarf: number;
   /** A helmet instead of a bare head. */
   readonly helmet?: number;
+  /** Its ears stand up. */
+  readonly up?: boolean;
 }
 
 export const DOG_AT: readonly [number, number, number] = [6, 6, 0];
 
-export function dog({ fur, mask, ears, scarf, helmet }: DogLook): Volume {
-  const v = new Volume(16, 12, 14);
+export function dog({ fur, mask, ears, scarf, helmet, up }: DogLook): Volume {
+  const v = new Volume(16, 12, up ? 18 : 14);
   const mid = 6;
   v.shape(
     (x, y, z) => {
@@ -41,6 +43,20 @@ export function dog({ fur, mask, ears, scarf, helmet }: DogLook): Volume {
     if (x > 7.4 && within(a, 0.6, 3.2)) return z > 8 ? M.glassHi : M.black;
     return within(z, 8, 9) ? M.leather : was;
   });
+  if (up) {
+    // big ones, pointed, pink inside
+    for (const s of [-1, 1])
+      v.shape(
+        (x, y, z, was) => {
+          const a = (y - mid) * s;
+          const out = Math.abs(a - 3.2 - (z - 10) * 0.18);
+          if (z < 9.5 || out > 2.4 - (z - 10) * 0.28 || !within(x, 3, 6)) return was;
+          return x > 5 && out < 1.2 - (z - 10) * 0.12 ? M.tongue : ears;
+        },
+        [3, 0, 9, 7, 12, 18],
+      );
+    return v;
+  }
   // ears: hanging, longer at the back
   for (const s of [-1, 1])
     v.shape(
@@ -94,4 +110,18 @@ export const DUKE: DogLook = {
   mask: M.fur,
   ears: M.black,
   scarf: M.red,
+};
+export const TINY: DogLook = {
+  fur: M.fur,
+  mask: M.furLight,
+  ears: M.fur,
+  scarf: M.purple,
+  up: true,
+};
+export const BUBBLES: DogLook = {
+  fur: M.white,
+  mask: M.furLight,
+  ears: M.fur,
+  scarf: M.blue,
+  helmet: M.petalYellow,
 };

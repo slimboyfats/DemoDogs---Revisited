@@ -179,6 +179,27 @@ export class Effects {
     });
   }
 
+  /** What a cushion of air blows out from under itself, low over the ground: haze in the colour of
+   * what lies there, and some of that itself. */
+  wash(x: number, y: number, z: number, m: number, vx: number, vy: number, loose: boolean): void {
+    const soft = this.p < 0.6;
+    this.cubes.add({
+      x,
+      y,
+      z: z + 1 + this.p * 3,
+      vx: vx + this.n * 44,
+      vy: vy + this.n * 44,
+      vz: 8 + this.p * 22,
+      size: soft ? 5 + this.p * 7 : 1.8 + this.p * 3,
+      life: soft ? 0.4 + this.p * 0.5 : 0.25 + this.p * 0.4,
+      m: loose || this.p > 0.3 ? m : M.puffDark,
+      fall: soft ? -6 : 40,
+      drag: 2.8,
+      from: 0.4,
+      ...(soft ? { soft: 0.45 } : {}),
+    });
+  }
+
   /** A ring of dust where something heavy came down. */
   thump(x: number, y: number, z: number, much: number): void {
     const n = Math.round(8 + much * 0.08);

@@ -48,6 +48,9 @@ const JUMP = { takes: 0.34, up: 190, on: 55 } as const;
 /** How far a mech gets with a step of each foot. */
 const STRIDE = 96;
 
+/** How fast the fan of one that floats goes round, in radians a second, standing and flat out. */
+const FAN = { idle: 8, most: 27 } as const;
+
 /** How high the ground is at a place. */
 export type Floor = (x: number, y: number) => number;
 
@@ -95,6 +98,8 @@ export class Vehicle {
   slid = 0;
   /** Whether it is close behind another: the air is thin there. */
   wake = false;
+  /** Whom it is rolling over now: that one's roof is the ground to it. */
+  over: Vehicle | null = null;
   braking = false;
   /** How far down the foot is, 0 to 1. */
   gas = 0;
@@ -122,6 +127,9 @@ export class Vehicle {
   age = 0;
   safe = 0;
   private steer = 0;
+  /** How far a fan has gone round, and how fast it goes. */
+  private whirl = 0;
+  private whirls = FAN.idle;
   /** How high the ground is under each foot, the same less its grain, and how hard it has been
    * jarred lately. */
   private readonly stand = new Float64Array(4);
@@ -216,8 +224,11 @@ export class Vehicle {
     let u = this.vx * fx + this.vy * fy;
     let w = -this.vx * fy + this.vy * fx;
     const { lame, paved: road } = this;
+    const floats = spec.kind === 'hover';
     this.braking = c.brake;
     this.gas = c.brake ? 0 : c.gas;
+    this.whirls += (FAN.idle + (FAN.most - FAN.idle) * c.gas - this.whirls) * Math.min(1, dt * 4);
+    this.whirl += this.whirls * dt;
 
     // the wheel: turned to where the thumb points, or as the keys say
     let steer = c.steer;
@@ -233,10 +244,11 @@ export class Vehicle {
     // standing with a foot down it comes round on the spot, its wheels spinning
     const spins = u < 30 && u > -6 && this.gas > 0 ? 0.42 : 0;
     const rolling = Math.max(spins, clamp(u / 75, -1, 1));
-    // a wheel gone pulls it over to that side
+    // a wheel gone pulls it over to that side, half a cushion not so much
     let pull = 0;
     for (const f of spec.feet)
-      if (f.part && !this.has(f.part)) pull += Math.sign(f.y) * 0.3 * Math.min(1, Math.abs(u) / 90);
+      if (f.part && !this.has(f.part))
+        pull += Math.sign(f.y) * (floats ? 0.1 : 0.3) * Math.min(1, Math.abs(u) / 90);
     const sharp = slides ? SLIDE.turns : c.brake && u > 60 ? 1.18 : 1;
     const rate = (steer * sharp * (1 - lame * 0.12) + pull) * spec.turn;
     this.spin += (rate * rolling - this.spin) * Math.min(1, dt * spec.nimble * firm);
@@ -270,7 +282,8 @@ export class Vehicle {
     if (!this.flying) {
       const sliding = slides || (c.brake && u > 60 && Math.abs(steer) > 0.25);
       const load = Math.min(1, Math.abs(this.spin * u) / 900);
-      const grip = (sliding ? spec.loose : spec.grip * (1 - 0.4 * load)) * (road ? 1 : 0.62);
+      const firmly = road || floats ? 1 : 0.62;
+      const grip = (sliding ? spec.loose : spec.grip * (1 - 0.4 * load)) * firmly;
       const was = w;
       w *= Math.exp(-grip * dt);
       if (u > 20) u = Math.sqrt(u * u + (was * was - w * w) * (slides ? SLIDE.keeps : 0.62));
@@ -298,8 +311,8 @@ export class Vehicle {
     const { slid } = this;
     // once it slides it goes on sliding while the wheel is straightened to catch it
     const turned = Math.abs(steer) > (slid > 0 ? 0.04 : 0.14) || Math.abs(this.aside) > 40;
-    const on =
-      this.spec.kind === 'car' && c.brake && c.gas > 0 && !this.flying && u > 110 && turned;
+    const can = this.spec.kind === 'car' || this.spec.kind === 'hover';
+    const on = can && c.brake && c.gas > 0 && !this.flying && u > 110 && turned;
     if (on) this.slid += dt;
     else {
       if (this.pays && !this.flying && u > 90)
@@ -339,6 +352,17 @@ export class Vehicle {
       h[i] = floor(this.x + gx * f.x - gy * f.y, this.y + gy * f.x + gx * f.y);
       if (f.part && !this.has(f.part)) h[i]! -= 5;
     }
+    const floats = spec.kind === 'hover';
+    if (floats) {
+      // a hole is hardly there for a cushion of air, as long as two of its corners are beside it
+      let [most, next] = [-Infinity, -Infinity];
+      for (const up of h) {
+        next = Math.max(next, Math.min(most, up));
+        most = Math.max(most, up);
+      }
+      const lid = (most + next) / 2 - 1.5;
+      for (let i = 0; i < 4; i++) h[i] = Math.max(h[i]!, lid);
+    }
     const fr = h[0]!;
     const fl = h[1]!;
     const rr = h[2]!;
@@ -367,12 +391,14 @@ export class Vehicle {
       this.vy -= gy * slope * dt;
     }
     this.z = Math.max(this.z + this.vz * dt, mean - 7);
-    // how it would lie at rest, and how it leans: back when it pulls away, out of a bend
+    // how it would lie at rest, and how it leans: back when it pulls away, out of a bend; what
+    // floats lies into it, like a boat
     const nose = this.flying ? this.pitch : -Math.atan(climb) - clamp(push * 0.00022, -0.09, 0.06);
     const side = this.flying
       ? this.roll
-      : Math.atan(slant) + clamp(this.spin * this.ahead * 0.00024, -0.15, 0.15);
-    thump = Math.max(thump, this.jars(dt, h));
+      : Math.atan(slant) +
+        clamp(this.spin * this.ahead * (floats ? -0.0003 : 0.00024), -0.15, 0.15);
+    if (!floats) thump = Math.max(thump, this.jars(dt, h));
     const s = spec.spring * 0.9;
     this.pitching += (s * s * (nose - this.pitch) - 2 * spec.damp * s * this.pitching) * dt;
     this.rolling += (s * s * (side - this.roll) - 2 * spec.damp * s * this.rolling) * dt;
@@ -383,7 +409,7 @@ export class Vehicle {
     for (let i = 0; i < 4; i++) {
       const { part } = feet[i]!;
       if (!part) continue;
-      const want = clamp(h[i]! - this.z, -5, 5);
+      const want = clamp(h[i]! - this.z, -spec.travel, spec.travel);
       const now = this.lifts[part] ?? 0;
       this.lifts[part] = now + (want - now) * Math.min(1, dt * 40);
     }
@@ -448,8 +474,9 @@ export class Vehicle {
     const { kind } = this.spec;
     // these lean as a whole, on their feet; a car's body does on its wheels
     const k = kind === 'car' ? 0 : kind === 'mech' ? 0.5 : 1;
-    const bob =
-      kind === 'mech' ? Math.abs(Math.sin((this.ran / STRIDE) * Math.PI * 2)) * 3.5 - 4 : 0;
+    let bob = 0;
+    if (kind === 'mech') bob = Math.abs(Math.sin((this.ran / STRIDE) * Math.PI * 2)) * 3.5 - 4;
+    else if (kind === 'hover') bob = 1 + Math.sin(this.age * 2.9) * 0.9;
     return hung(
       WORLD,
       this.x,
@@ -482,6 +509,13 @@ export class Vehicle {
         turret: [0, 0, this.aim],
         barrel: [0, this.dip, 0],
         dog: [0, 0, Math.sin(this.age * 0.7) * 0.3],
+      };
+    if (kind === 'hover')
+      return {
+        fan: [this.whirl, 0, 0],
+        fins: [0, 0, -this.steer * 0.6],
+        gun: [0, this.dip, this.aim],
+        dog: [0, 0, this.steer * 0.38 + this.aim * 0.2],
       };
     const t = this.ran / STRIDE;
     const sway = Math.sin(t * Math.PI * 2);
