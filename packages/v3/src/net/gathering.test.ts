@@ -1,0 +1,270 @@
+import { describe, expect, it } from 'vitest';
+import { idle } from '../game/vehicle';
+import type { WorldName } from '../world/worlds';
+import { GONE } from './log';
+import { TURN } from './match';
+import { Air, BAD, dicing, GOOD, pass, Phone, type Link } from './testing';
+
+/** Some who came together to race, one after another, each with hands that do this and that. */
+class Party {
+  readonly air: Air;
+  readonly phones: Phone[] = [];
+  private readonly moves: (() => void)[] = [];
+  /** What the race had come to at last on each phone, by each second of it. */
+  private readonly came = new Map<Phone, Map<number, number>>();
+
+  constructor(
+    n: number,
+    link: Link = GOOD,
+    private readonly world?: WorldName,
+  ) {
+    this.air = new Air(link);
+    for (const name of ['a0', 'b1', 'c2', 'd3', 'e4'].slice(0, n)) this.comes(name);
+    this.pass(3);
+  }
+
+  comes(name: string, id = name): Phone {
+    const phone = new Phone(name, this.air, this.world, id);
+    const roll = dicing(name.charCodeAt(0));
+    let next = 0;
+    this.moves.push(() => {
+      if (this.air.now < next) return;
+      next = this.air.now + roll() * 600;
+      phone.hands = { ...idle(), want: roll() * 6 - 3, gas: 1, fire: roll() < 0.5 };
+    });
+    this.phones.push(phone);
+    this.came.set(phone, new Map());
+    return phone;
+  }
+
+  /** One goes, and what they saw at last nobody else ever will. */
+  goes(phone: Phone): void {
+    phone.room.leave();
+    this.phones.splice(this.phones.indexOf(phone), 1);
+    this.came.delete(phone);
+  }
+
+  /** So many seconds. */
+  pass(seconds: number): void {
+    pass(this.air, this.phones, seconds, () => {
+      for (const m of this.moves) m();
+      for (const p of this.phones)
+        for (const [turn, print] of p.prints) this.came.get(p)!.set(turn, print);
+    });
+  }
+
+  begin(seconds = 0): void {
+    this.boss.room.begin();
+    this.pass(seconds);
+  }
+
+  get boss(): Phone {
+    return this.phones.find((p) => p.room.mine)!;
+  }
+
+  /** Whom each of them takes for the one who has the say, and who each of them sees there. */
+  get say(): string {
+    return this.phones.map((p) => p.room.members.find((m) => m.leads)?.name).join(' ');
+  }
+
+  get seen(): string[] {
+    return this.phones.map((p) => p.room.members.map((m) => m.name).join(' '));
+  }
+
+  /** The seconds at which not all had come to the same. */
+  get odd(): number[] {
+    const by = new Map<number, Set<number>>();
+    for (const came of this.came.values())
+      for (const [turn, print] of came) by.set(turn, (by.get(turn) ?? new Set()).add(print));
+    return [...by].filter(([, prints]) => prints.size > 1).map(([turn]) => (turn * TURN) / 120);
+  }
+
+  /** How many seconds of the race are behind each of them. */
+  get at(): number[] {
+    return this.phones.map(({ room: { match: m } }) =>
+      m ? ((m.log.length - m.behind) * TURN) / 120 : -1,
+    );
+  }
+
+  /** How often each of them had to work it out from its beginning. */
+  get plays(): number[] {
+    return this.phones.map((p) => p.match?.plays ?? 0);
+  }
+}
+
+describe('those who come together', () => {
+  it('see each other, and whoever came first has the say', () => {
+    const p = new Party(3);
+    expect(p.seen).toEqual(['a0 b1 c2', 'a0 b1 c2', 'a0 b1 c2']);
+    expect(p.say).toBe('a0 a0 a0');
+    // the plan is that of whoever has the say
+    p.phones[0]!.room.plans({ world: 'town', laps: 5 });
+    p.phones[1]!.room.plans({ world: 'canyon', laps: 1 });
+    p.pass(1);
+    expect(p.phones.map((q) => q.room.plan.world)).toEqual(['town', 'town', 'town']);
+  });
+
+  it('go on when somebody leaves, or is out of reach', () => {
+    const p = new Party(3);
+    p.goes(p.phones[0]!);
+    p.pass(2);
+    expect(p.say).toBe('b1 b1');
+    p.air.deaf.add('b1');
+    p.pass(12);
+    expect(p.seen).toEqual(['b1', 'c2']);
+    expect(p.say).toBe('b1 c2');
+    // and are together again once they hear each other
+    p.air.deaf.clear();
+    p.pass(4);
+    expect(p.seen).toEqual(['b1 c2', 'b1 c2']);
+    expect(p.say).toBe('b1 b1');
+  });
+
+  it('never drive the same', () => {
+    const p = new Party(3);
+    p.phones[2]!.room.be({ make: 'wasp' });
+    p.phones[1]!.room.be({ make: 'wasp' });
+    p.pass(2);
+    const makes = p.phones.map((q) => q.room.members.map((m) => m.make));
+    expect(new Set(makes[0]).size).toBe(3);
+    expect(makes[1]).toEqual(makes[0]);
+    expect(makes[2]).toEqual(makes[0]);
+    expect(makes[0]![1]).toBe('wasp');
+  });
+});
+
+describe('a race of several phones', () => {
+  it('is the same on all of them', () => {
+    const p = new Party(3, GOOD, 'canyon');
+    p.begin(7);
+    expect(p.odd).toEqual([]);
+    expect(Math.min(...p.at)).toBeGreaterThan(6.6);
+    expect(p.phones.map((q) => q.match!.wrongs)).toEqual([0, 0, 0]);
+  });
+
+  it('is the same over a bad connection', () => {
+    const p = new Party(4, BAD);
+    p.begin(60);
+    expect(p.odd).toEqual([]);
+    expect(Math.min(...p.at)).toBeGreaterThan(59);
+    expect(p.plays).toEqual([1, 1, 1, 1]);
+  });
+
+  it('goes on when whoever has the say leaves', () => {
+    for (const link of [GOOD, BAD]) {
+      const p = new Party(4, link);
+      p.begin(10);
+      p.goes(p.phones[0]!);
+      p.pass(10);
+      expect(p.say).toBe('b1 b1 b1');
+      expect(p.odd).toEqual([]);
+      // it stood still for a moment, and nobody had to begin anew
+      expect(Math.min(...p.at)).toBeGreaterThan(18.8);
+      expect(p.plays).toEqual([1, 1, 1]);
+    }
+  });
+
+  it('goes on when nobody looks at the page of whoever has the say, and with them again', () => {
+    const p = new Party(3);
+    p.begin(10);
+    const [a] = p.phones;
+    a!.room.rests();
+    a!.awake = false;
+    p.pass(2);
+    expect(p.say).toBe('a0 b1 b1');
+    expect(p.phones[1]!.room.members.map((m) => m.away)).toEqual([true, false, false]);
+    p.pass(8);
+    expect(p.at[1]).toBeGreaterThan(19.3);
+    // a dog drives for whoever is not there
+    const at = p.phones[1]!.match!.log.length - 10;
+    const seat = (q: Phone): number => p.phones[1]!.match!.log.at(at, q.match!.mine);
+    expect(p.phones.map((q) => seat(q) === GONE)).toEqual([true, false, false]);
+    a!.awake = true;
+    p.pass(5);
+    expect(p.say).toBe('b1 b1 b1');
+    expect(p.at[0]).toBeGreaterThan(24);
+    expect(p.plays).toEqual([1, 1, 1]);
+    expect(p.odd).toEqual([]);
+  });
+
+  it('waits for nobody, and whoever was cut off is soon with the others again', () => {
+    const p = new Party(3);
+    p.begin(10);
+    p.air.deaf.add('c2');
+    p.pass(6);
+    expect(p.at[1]).toBeGreaterThan(15.8);
+    expect(p.at[2]).toBeLessThan(10);
+    p.air.deaf.clear();
+    p.pass(1.5);
+    expect(p.at[2]).toBeGreaterThan(17);
+    expect(p.plays).toEqual([1, 1, 1]);
+    expect(p.odd).toEqual([]);
+  });
+
+  it('goes on when whoever has the say was cut off, and with them again', () => {
+    const p = new Party(3);
+    p.begin(10);
+    p.air.deaf.add('a0');
+    p.pass(6);
+    expect(p.say).toBe('a0 b1 b1');
+    p.air.deaf.clear();
+    p.pass(6);
+    expect(p.say).toBe('b1 b1 b1');
+    // what one did alone never was
+    expect(p.plays).toEqual([2, 1, 1]);
+    expect(p.at[0]).toBeGreaterThan(18.5);
+    expect(p.odd).toEqual([]);
+  });
+
+  it('is worth coming back to with a page loaded anew', () => {
+    const p = new Party(3);
+    p.begin(20);
+    p.goes(p.phones[2]!);
+    p.comes('c2', 'again');
+    p.pass(5);
+    expect(p.seen[0]).toBe('a0 b1 c2');
+    expect(p.at[2]).toBeGreaterThan(24.5);
+    expect(p.odd).toEqual([]);
+  });
+
+  it('is over for one who comes when all who were in it are gone', () => {
+    const p = new Party(2);
+    p.begin(5);
+    p.comes('e4');
+    p.pass(3);
+    const e = p.phones[2]!;
+    expect(e.room.start).not.toBeNull();
+    expect(e.room.match).toBeNull();
+    p.goes(p.phones[1]!);
+    p.goes(p.phones[0]!);
+    p.pass(3);
+    expect(e.room.mine).toBe(true);
+    expect(e.room.start).toBeNull();
+  });
+
+  it('comes through anything', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const roll = dicing(seed * 7919);
+      const p = new Party(2 + seed, seed % 2 ? GOOD : BAD);
+      p.begin(5);
+      const all = [...p.phones];
+      for (let i = 0; i < 25; i++) {
+        const one = all[Math.floor(roll() * all.length)]!;
+        const dice = roll();
+        if (dice < 0.3) p.air.deaf.add(one.name);
+        else if (dice < 0.6) p.air.deaf.clear();
+        else if (dice < 0.8 && one.awake) {
+          one.room.rests();
+          one.awake = false;
+        } else for (const q of all) q.awake = true;
+        p.pass(roll() * 8);
+      }
+      p.air.deaf.clear();
+      for (const q of all) q.awake = true;
+      p.pass(20);
+      expect(new Set(p.say.split(' ')).size).toBe(1);
+      expect(Math.max(...p.at) - Math.min(...p.at)).toBeLessThan(1);
+      expect(p.odd).toEqual([]);
+    }
+  });
+});
