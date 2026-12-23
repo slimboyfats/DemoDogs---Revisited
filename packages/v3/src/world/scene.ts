@@ -161,7 +161,7 @@ export class Scene implements Still {
     this.racing = racingLine(this.course);
     this.hard = new Set(world.hard);
     this.waters = world.waters ?? null;
-    this.land = new Land(name, world.ground(this.course), r, pool, this.sees);
+    this.land = new Land(name, world.ground(this.course), r, pool, this.sees, world.flat);
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
     this.laid = world.lay(this.course, this.land.untouched);

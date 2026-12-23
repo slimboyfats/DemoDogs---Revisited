@@ -148,14 +148,16 @@ export class Drops {
     );
   }
 
-  /** The golden bone is on its way: as near to the one side as to the other. */
+  /** The golden bone is on its way: as near to the one side as to the other, or nearer to whichever
+   * is behind. */
   private great(): void {
     const { game, bout } = this;
     if (this.prize && !this.prize.gone) return;
     const off = PRIZE.off[bout.rules];
     let [x, y] = [0, 0];
     for (let k = 0; k < 24; k++) {
-      [x, y] = [(game.roll() * 2 - 1) * off.x, (game.roll() * 2 - 1) * off.y];
+      x = bout.evens.bone + (game.roll() * 2 - 1) * off.x;
+      y = (game.roll() * 2 - 1) * off.y;
       let room = true;
       game.world.near(x, y, PRIZE.room, (s) => {
         if (s.model.kind.hold === 'fixed') room = false;

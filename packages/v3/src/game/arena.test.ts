@@ -135,6 +135,59 @@ describe('an arena', () => {
     }
   });
 
+  it('has light ones and heavy ones on both sides, whatever one drives', () => {
+    for (const make of MAKES) {
+      stage.again(make);
+      const { me, game } = stage;
+      const others = game.vehicles.filter((v) => v !== me);
+      const heavy = (team: number): number => {
+        const all = others.filter((v) => v.team === team);
+        expect(all.length).toBe(team === me.team ? 3 : 4);
+        return all.reduce((n, v) => n + v.spec.mass, 0) / all.length;
+      };
+      const [ours, theirs] = [heavy(me.team), heavy(1 - me.team)];
+      expect(Math.max(ours, theirs) / Math.min(ours, theirs), make).toBeLessThan(1.5);
+    }
+  });
+
+  it('is kept close by those that nobody drives, and by nobody else', () => {
+    const { game } = stage;
+    const of = (team: number): Vehicle[] => game.vehicles.filter((v) => v.team === team);
+    /** How fast each goes once the one side has so many cubes more than the other. */
+    const goes = (mine: number, theirs: number): { mates: number; foes: number } => {
+      stage.again('bruiser');
+      const { scrap } = game.bout!;
+      [scrap.held[0], scrap.held[1]] = [mine, theirs];
+      stage.goes(0.6, () => ({}));
+      expect(stage.me.help).toBe(1);
+      const [mate, foe] = [of(0).find((v) => v !== stage.me)!, of(1)[0]!];
+      return { mates: mate.help, foes: foe.help };
+    };
+    const [behind, ahead] = [goes(100, 1200), goes(1200, 100)];
+    expect(behind.foes).toBeLessThan(0.9);
+    expect(behind.mates).toBeGreaterThan(1.1);
+    expect(ahead.foes).toBeGreaterThan(1.1);
+    expect(ahead.mates).toBeLessThan(0.9);
+    // and those against one are as good as they are set to be
+    game.rivals = 0.8;
+    const easy = goes(100, 1200);
+    game.rivals = 1;
+    expect(easy.foes).toBeCloseTo(behind.foes * 0.8, 5);
+    expect(easy.mates).toBe(behind.mates);
+    // people against people: that is up to them
+    game.lineUp({
+      crew: ['bruiser', 'wasp', 'mule', 'tank', 'mech'],
+      mine: 0,
+      seed: 3,
+      rivals: 1,
+    });
+    game.begin(1);
+    while (!game.race.running) game.step(idle());
+    game.bout!.scrap.held[1] = 1200;
+    for (let i = 0; i < 80; i++) game.step(idle());
+    for (const v of game.vehicles) if (!v.driven && !v.load!.n) expect(v.help).toBe(1);
+  });
+
   it('counts what is brought home, and no more', () => {
     stage.again('bruiser');
     const { me, game } = stage;

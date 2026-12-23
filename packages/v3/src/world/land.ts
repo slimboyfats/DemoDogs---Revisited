@@ -65,6 +65,8 @@ export class Land {
     private readonly pool: Pool,
     /** How far off the place one looks at any of it is ever drawn. */
     private readonly sees = Infinity,
+    /** Whether it lies at the road's level everywhere, but for its holes. */
+    private readonly flat = false,
   ) {}
 
   /** Whether a square is so near to a place that it is ever drawn. */
@@ -97,7 +99,8 @@ export class Land {
     return s;
   }
 
-  /** The square a column is in, that part of it looked over, and `i` set to where the column is. */
+  /** The square a column is in, how high that part of it is known, and `i` set to where the column
+   * is. */
   private find(x: number, y: number): Square {
     const cx = Math.floor(x);
     const cy = Math.floor(y);
@@ -107,7 +110,7 @@ export class Land {
     let s = this.recent[at];
     if (s?.a !== a || s.b !== b) this.recent[at] = s = this.square(a, b);
     this.i = (cx & 63) + (cy & 63) * SQUARE;
-    if (s.heights[this.i] === UNKNOWN) this.survey(s, (cx & 63) >> 3, (cy & 63) >> 3);
+    if (s.heights[this.i] === UNKNOWN) this.survey(s, !this.flat);
     return s;
   }
 
@@ -135,19 +138,32 @@ export class Land {
 
   /** What the top block at a place is made of, as it was before anything was dug. */
   top(x: number, y: number): number {
-    return this.find(x, y).tops[this.i]!;
+    const s = this.find(x, y);
+    if (!s.tops[this.i]) this.survey(s, true);
+    return s.tops[this.i]!;
   }
 
-  /** Look over a bit of a square that no builder has looked at yet. */
-  private survey(s: Square, u: number, v: number): void {
+  /** Look over the bit of a square that `i` is in, as no builder has done that yet. How high flat
+   * ground is needs no looking at what it is `made` of, which takes a hundred times as long: cubes
+   * fly over all of an arena, and ask for no more than that. */
+  private survey(s: Square, made: boolean): void {
     const p = this.bit;
+    const u = (this.i % SQUARE) >> 3;
+    const v = Math.floor(this.i / SQUARE) >> 3;
     const x0 = s.a * SQUARE + u * BIT;
     const y0 = s.b * SQUARE + v * BIT;
-    this.ground(x0, y0, p);
-    this.note(s, p, u * BIT, v * BIT);
-    if (!s.digs.length) return;
-    p.whole.set(p.height);
-    takeOut(p, x0, y0, s.digs);
+    if (made) {
+      this.ground(x0, y0, p);
+      this.note(s, p, u * BIT, v * BIT);
+      if (!s.digs.length) return;
+    } else {
+      p.height.fill(LEVEL);
+      p.tall.fill(0);
+    }
+    if (s.digs.length) {
+      p.whole.set(p.height);
+      takeOut(p, x0, y0, s.digs);
+    }
     for (let j = 0; j < BIT; j++)
       s.heights.set(p.height.subarray(j * BIT, (j + 1) * BIT), u * BIT + (v * BIT + j) * SQUARE);
   }

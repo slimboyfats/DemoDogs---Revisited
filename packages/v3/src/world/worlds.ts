@@ -38,6 +38,8 @@ export interface World {
   readonly ground: (course: Course) => Ground;
   /** The same from afar, where one sees so far: what is on top at a place. */
   readonly floor?: Floor;
+  /** Whether all of it lies at the road's level. */
+  readonly flat?: true;
   /** What stands where, and by what their names begin, all but what every track has. */
   readonly lay: (course: Course, land: Lie) => Laid;
   readonly things: readonly string[];
@@ -199,6 +201,7 @@ const PITCH = {
   course: arenaCourse,
   ground: arenaGround,
   floor: arenaFloor,
+  flat: true,
   things: [
     ...['house', 'hall', 'tree', 'pine', 'crate', 'barrel', 'tnt', 'fuel', 'parked', 'crane'],
     'prize',

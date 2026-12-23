@@ -185,7 +185,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   where (`lay`, plain data; `Yard` in world/yard.ts has what every track has: kerbs, walls, grandstands), which things
   the builders must sculpt for it, the light of its day, and maybe a short cut (`cut` for the map, `hard` for the
   blocks beside the road that are as good to drive on). The ground is squares of 64 with the digs taken out for good
-  (world/ground.ts, land.ts: `want` builds ahead of the picture), and the `Scene` stands it all up, finds it and draws
+  (world/ground.ts, land.ts: `want` builds ahead of the picture; a world that is `flat` tells how high it is without
+  working out what it is made of), and the `Scene` stands it all up, finds it and draws
   it (world/scene.ts). The town is laid out by one `Plan` (world/streets.ts: streets, the square, a lot a house), so
   the ground and what stands on it are of one mind. `Game.visit` goes to another world. Judge a new one with races on
   it (who gets stuck where, how often one leaves the road) and by what a frame of it costs beside the forest's.
@@ -251,8 +252,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Drops` lets down twice a round, as it does whatever was destroyed). One that is left alone is whole again by itself.
   Rivals are `Fetcher`s, the boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS` (gloves, a whirlwind,
   a great magnet, rockets, a raid). Things stand in few places with open lawn between them; `FIRST` has something to
-  smash before everybody's nose at the start. Judge a change to it over whole rounds by a stand-in for a thumb, a new
-  one and a good one (how much they gather and bring home, how long they stand still), and by who wins without one.
+  smash before everybody's nose at the start. What a round comes to is settled as its time is up
+  (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are ahead,
+  hurry and raid more while behind, and the golden bone comes down nearer to whoever is behind; never where people are
+  on both sides. Sides are mixed by weight (`Bout.side`). Judge a change to it over whole rounds by a stand-in for a
+  thumb, a new one and a good one, with other makes and fields each time: how much they gather and bring home, how long
+  they stand still, and who wins (a new one a little more than half of them in teams, and about 4th on one's own).
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows

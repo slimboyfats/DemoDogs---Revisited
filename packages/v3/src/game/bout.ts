@@ -5,6 +5,7 @@ import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
 import { around, type Arena, type Home, type Rules } from '../world/arena';
 import { turn, type Stand } from '../world/course';
+import { Evens } from './evens';
 import { Fetcher } from './fetcher';
 import type { Game } from './game';
 import { FULL, Load } from './load';
@@ -50,8 +51,8 @@ const LOSES = { blast: 0.42, least: 14, reach: 3.4 } as const;
 /** How much of the harm it could do something does to one that is covered all over, by how many
  * cubes that is so, and from what part of them on hardly a rocket gets through between them. */
 const COVER = { least: 0.35, by: 170, gaps: 1.6 } as const;
-/** How much of its harm a rival's blast does, and what of that is left if it is somebody at the wheel
- * that it is done to. */
+/** How much of its harm a rival's blast does, and what of that, or of what it loosens as it runs into
+ * them, is left if it is somebody at the wheel that it is done to. */
 const GENTLE = 0.55;
 const KIND = 0.62;
 /** How much more of it than in a race a blast does: one is to be blown up here now and then, and is
@@ -129,6 +130,7 @@ export class Bout {
   readonly pads: Pads;
   readonly drops: Drops;
   readonly smash: Smash;
+  readonly evens: Evens;
   /** Where something went through each of the domes and when, and when each last got something: to be
    * looked at. */
   private readonly knocks: { x: number; y: number; z: number; at: number }[][];
@@ -146,6 +148,7 @@ export class Bout {
     this.pads = new Pads(game.r, game, arena.pads);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
+    this.evens = new Evens(game, this);
     this.left = LASTS[rules];
     this.heaps = arena.homes.map((_, k) => new Heap(this, k));
     this.knocks = arena.homes.map(() => []);
@@ -165,7 +168,10 @@ export class Bout {
     const first = this.all - this.people;
     // those who play together are on one side, or on both if they are too many
     if (i >= first) return Math.floor((i - first) / SIDE) % 2;
-    return i < SIDE - this.people ? 0 : 1;
+    // the others stand in the list by how heavy they are: some of each go to both
+    const mates = Math.max(0, SIDE - this.people);
+    const by = (k: number): number => Math.floor((k * mates) / first + 0.5);
+    return by(i + 1) > by(i) ? 0 : 1;
   }
 
   /** A vehicle joins, or is back: it has a side, and room for cubes. */
@@ -321,7 +327,7 @@ export class Bout {
       if (!v.alive) continue;
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
-      v.help = 1 - (1 - HEAVY) * (load.n / FULL);
+      v.help = (1 - (1 - HEAVY) * (load.n / FULL)) * this.evens.pace(v);
       if (v.leapt) this.leaps(v);
       if (v.strain) this.mends(v);
       if ((tick + i) % 4 === 0) {
@@ -342,6 +348,7 @@ export class Bout {
     }
     const was = this.left;
     this.left = Math.max(0, was - dt);
+    this.evens.step();
     this.drops.step(dt, was);
     this.tells(was, dt);
     if (this.left <= 0) this.ends();
@@ -540,11 +547,12 @@ export class Bout {
     if (speed < RAMS.from) return;
     const hard = Math.min(RAMS.most, (speed - RAMS.from) / RAMS.all);
     const [p, q] = [a.spec.mass * (40 + a.speed), b.spec.mass * (40 + b.speed)];
-    for (const [v, k] of [
-      [a, (2 * q) / (p + q)],
-      [b, (2 * p) / (p + q)],
+    for (const [v, by, k] of [
+      [a, b, (2 * q) / (p + q)],
+      [b, a, (2 * p) / (p + q)],
     ] as const) {
-      const n = Math.floor((v.load!.n * hard + 3) * Math.min(1.6, k * k));
+      const kind = v.driven && !by.driven ? KIND : 1;
+      const n = Math.floor((v.load!.n * hard * kind + 3) * Math.min(1.6, k * k));
       this.sheds(v, n, x, y, z, 120 + speed * 0.4);
     }
   }

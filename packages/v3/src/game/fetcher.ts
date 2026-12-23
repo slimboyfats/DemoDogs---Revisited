@@ -41,9 +41,8 @@ const SEES = { foe: 1500, thing: 1100, crate: 1300, fast: 380 } as const;
 /** From how near one drives straight at what it is after, whatever it is. */
 const STRAIGHT = 230;
 /** To blow somebody up one has to be flat out: with so much in the tank, and not much on it, one goes
- * for that, from so far off. What it is worth to go for one who has a driver, who is to have a good
- * time of it. */
-const FLAT = { tank: 0.42, load: 270, from: 760, driver: 0.9 } as const;
+ * for that, from so far off. */
+const FLAT = { tank: 0.42, load: 270, from: 760 } as const;
 
 /** Whatever stands there gives way to whoever comes fast enough: that is hardly in the way. */
 const bars = ({ model }: Solid, v: Vehicle): number =>
@@ -161,7 +160,7 @@ export class Fetcher implements Mind {
       if (!bout.foes(v, o) || !o.alive || o.safe > 0.5) continue;
       if (far(o.x, o.y) > SEES.foe) continue;
       const has = (o.load?.n ?? 0) + WORTH.foe;
-      const by = (flat ? 1.1 : v.special ? 0.8 : 0.3) * (o.driven ? FLAT.driver : 1);
+      const by = (flat ? 1.1 : v.special ? 0.8 : 0.3) * bout.evens.hunts(o);
       weigh({ kind: 'foe', v: o }, o.x, o.y, has * by);
     }
     if (!v.special)
@@ -185,7 +184,7 @@ export class Fetcher implements Mind {
       if (h.k === v.team || !h.alive) continue;
       const lies = scrap.held[h.k]!;
       const ahead = lies > scrap.held[v.team]! ? 1.3 : 1;
-      const armed = v.special ? 1.2 : 0.6;
+      const armed = (v.special ? 1.2 : 0.6) * bout.evens.raids(v);
       const back = far(h.x, h.y) + Math.hypot(h.x - home!.x, h.y - home!.y);
       weigh(
         { kind: 'heap', x: h.x, y: h.y },
