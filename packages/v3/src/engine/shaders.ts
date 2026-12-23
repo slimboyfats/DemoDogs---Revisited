@@ -609,17 +609,23 @@ layout(location=1) in vec2 a_turn;     // turned about z, tipped
 layout(location=2) in vec4 a_paint;    // the root of its colour, and its glow or how thick it is
 uniform mat4 u_vp;
 uniform vec3 u_eye;
-// the three sides that look this way, two triangles each
+// its seven corners that are seen (engine/swarm.ts): the one nearest to the eye, the three next to
+// it, and three that belong to one of its three sides alone and speak for it
+const vec3 CORNERS[7] = vec3[7](vec3(1, 1, 1), vec3(-1, 1, 1), vec3(1, -1, 1), vec3(1, 1, -1),
+  vec3(1, -1, -1), vec3(-1, 1, -1), vec3(-1, -1, 1));
 vec3 cube(out vec3 n) {
-  int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID % 6];
-  vec2 q = vec2(k == 1 || k == 2 ? 0.5 : -0.5, k >= 2 ? 0.5 : -0.5);
   float c = cos(a_turn.x), s = sin(a_turn.x), d = cos(a_turn.y), t = sin(a_turn.y);
   mat3 R = mat3(c * d, s * d, -t, -s, c, 0.0, c * t, s * t, d);
-  int a = gl_VertexID / 6;
-  n = R[a];
-  if (dot(n, u_eye - a_at.xyz) < 0.0) n = -n;
-  return a_at.xyz + (n * 0.5 + R[(a + 1) % 3] * q.x + R[(a + 2) % 3] * q.y) * a_at.w;
+  // each of its ways is turned to this side
+  vec3 to = (u_eye - a_at.xyz) * R;
+  R[0] *= to.x < 0.0 ? -1.0 : 1.0;
+  R[1] *= to.y < 0.0 ? -1.0 : 1.0;
+  R[2] *= to.z < 0.0 ? -1.0 : 1.0;
+  n = R[max(gl_VertexID - 4, 0)];
+  return a_at.xyz + R * (CORNERS[gl_VertexID] * (a_at.w * 0.5));
 }
+// what is the same all over a side is told by its own corner: the others need not work it out
+const int OWN = 4;
 `;
 
 export const CUBE_VS = `${HEAD}
@@ -633,7 +639,7 @@ void main() {
   vec3 n;
   gl_Position = u_vp * vec4(cube(n), 1.0);
   v_color = vec3(0.0);
-  ${LAST}
+  if (gl_VertexID < OWN) return;
   vec3 color = a_paint.rgb * a_paint.rgb;
   float sun = max(dot(n, u_sun), 0.0);
   if (sun > 0.0) sun *= sunlit(shadowed(a_at.xyz + n * a_at.w * 0.5, n));
@@ -668,7 +674,7 @@ void main() {
   vec3 n;
   gl_Position = u_vp * vec4(cube(n), 1.0);
   v_color = vec4(0.0);
-  ${LAST}
+  if (gl_VertexID < OWN) return;
   float sun = sunlit(shadowed(a_at.xyz, vec3(0.0, 0.0, 1.0)));
   vec3 light = SUN * (0.3 + 0.34 * max(dot(n, u_sun), 0.0)) * sun + mix(HORIZON, ZENITH, 0.3) * (0.42 + 0.14 * n.z);
   v_color = vec4(shown(a_paint.rgb * a_paint.rgb * light, vec2(0.5)) * a_paint.a, a_paint.a);

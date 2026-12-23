@@ -224,8 +224,10 @@ function soilOf({ top, shade, tall, height, stem }: Patch): Uint8Array {
   return soil;
 }
 
-/** Which tops are in a sheet by now. */
+/** Which tops are in a sheet by now, and which sheets go on under a column: a bit for each height
+ * above the lowest. */
 const done = new Uint8Array(N * N);
+const floors = new Uint32Array(N * N);
 
 /** How dark the corner between two sides is, `c` being what stands across from it. */
 const dark = (a: number, b: number, c: number): number => (a & b ? 3 : a + b + c);
@@ -233,8 +235,9 @@ const dark = (a: number, b: number, c: number): number => (a & b ? 3 : a + b + c
 /**
  * The faces of a patch without its rim. Seen from above it is flat ground at a few heights, so each
  * height is one big sheet that goes on under whatever stands on it, and the sides of every step.
- * Those that look north are left out: the picture never shows them. What grows on it is no blocks:
- * that is painted (engine/painter.ts).
+ * Those that look north are left out: the picture never shows them. So are those of a step of one
+ * block in grass or sand, as the sheet under it is painted like what is over it and goes on in
+ * there. What grows on it is no blocks: that is painted (engine/painter.ts).
  */
 export function meshPatch(p: Patch, holes: boolean): Mesh {
   const quads = new Fours((n) => new Uint32Array(n));
@@ -264,6 +267,15 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
   /** Whether grass goes on in grass over a step, or sand in sand: then that is hardly to be seen. */
   const slightly = (k: number, next: number): boolean => goesOn(top[k]!) && goesOn(top[k + next]!);
 
+  /** Whether the sheet at a step's foot goes on under it, as far in as one looks. */
+  const floored = (k: number, z: number, dir: 0 | 1 | 3): boolean => {
+    const bit = z - low < 32 ? 1 << (z - low) : 0;
+    if (!(floors[k]! & bit)) return false;
+    if (dir !== 3) return true;
+    // from the south one looks in under it for more than a block
+    return k + N < last * N && (full[k + N]! <= z || (floors[k + N]! & bit) !== 0);
+  };
+
   const sides = (dir: 0 | 1 | 3): void => {
     const next = dir === 0 ? 1 : dir === 1 ? -1 : -N;
     const run = dir === 3 ? 1 : N;
@@ -275,9 +287,11 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
         // a single block's step to the side is not to be told from the sheet under it
         if (z >= h || (dir !== 3 && h - z === 1 && z === low)) continue;
         const slight = h - z === 1 && slightly(k, next);
+        if (slight && floored(k, z, dir)) continue;
         let long = 1;
         for (let e = k + run; u + long < last && full[e] === h && full[e + next] === z; e += run) {
           if (h - z === 1 && slightly(e, next) !== slight) break;
+          if (slight && floored(e, z, dir)) break;
           long++;
         }
         const up = h - z;
@@ -347,6 +361,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
 
   const sheets = (): void => {
     done.fill(0);
+    floors.fill(0);
     for (let h = high; h >= low; h--) {
       // the stretch in which there is any at this height, and whether anything there is lower
       let ax = last;
@@ -362,15 +377,8 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
             by = j;
           }
       if (ax > bx) continue;
-      if (h === low) {
-        // a block more all round, under the small steps whose sides are left out
-        ax = Math.max(PAD, ax - 1);
-        ay = Math.max(PAD, ay - 1);
-        bx = Math.min(last - 1, bx + 1);
-        by = Math.min(last - 1, by + 1);
-      }
-      if (h === low || !lower(full, ax, ay, bx, by, h)) {
-        sheet(ax, ay, bx - ax + 1, by - ay + 1, h);
+      if (!lower(full, ax, ay, bx, by, h)) {
+        spread(ax, ay, bx, by, h);
         continue;
       }
       for (let j = ay; j <= by; j++)
@@ -390,9 +398,48 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
             else if (e - l > 6) break;
           }
           for (let e = 0; e < l; e++) done.fill(1, k + e * N, k + e * N + w);
-          sheet(i, j, w, l, h);
+          spread(i, j, i + w - 1, j + l - 1, h);
         }
     }
+    for (const dir of [3, 0, 1] as const) seams(dir);
+  };
+
+  /** A sheet that goes on under the steps all round it, where nothing is lower: there it is hidden,
+   * but for what one sees of it in under a step. */
+  const spread = (ax: number, ay: number, bx: number, by: number, h: number): void => {
+    let [x0, x1, y1] = [ax, bx, by];
+    while (y1 < last - 1 && y1 < by + 2 && !lower(full, x0, y1 + 1, x1, y1 + 1, h)) y1++;
+    if (x0 > PAD && !lower(full, x0 - 1, ay, x0 - 1, y1, h)) x0--;
+    if (x1 < last - 1 && !lower(full, x1 + 1, ay, x1 + 1, y1, h)) x1++;
+    sheet(x0, ay, x1 - x0 + 1, y1 - ay + 1, h);
+  };
+
+  /** Pieces of sheet under those steps of one block that no sheet goes on under yet. */
+  const seams = (dir: 0 | 1 | 3): void => {
+    const next = dir === 0 ? 1 : dir === 1 ? -1 : -N;
+    const run = dir === 3 ? 1 : N;
+    const deep = dir === 3 ? 2 : 1;
+    const open = (k: number): boolean => {
+      const h = full[k]!;
+      const z = h - 1;
+      return full[k + next] === z && slightly(k, next) && !floored(k, z, dir);
+    };
+    for (let v = PAD; v <= last - deep; v++)
+      for (let u = PAD; u < last; u++) {
+        const k = dir === 3 ? u + v * N : v + u * N;
+        if (!open(k)) continue;
+        const z = full[k]! - 1;
+        let long = 1;
+        for (let e = k + run; u + long < last && full[e] === z + 1 && open(e); e += run) long++;
+        // one that is lower there needs no floor, and may not have one
+        let two = deep === 2;
+        for (let e = 0; two && e < long; e++) two = full[k + e + N]! >= z;
+        if (dir === 3) {
+          if (!two) continue;
+          sheet(u, v, long, 2, z);
+        } else sheet(v, u, 1, long, z);
+        u += long - 1;
+      }
   };
 
   const sheet = (x: number, y: number, w: number, l: number, h: number): void => {
@@ -400,6 +447,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
     const F = faces.all;
     for (let j = y; j < y + l; j++)
       for (let i = x, k = x + j * N; i < x + w; i++, k++, o += 4) {
+        if (full[k]! > h && h - low < 32) floors[k]! |= 1 << (h - low);
         const we = full[k - 1]!;
         const ea = full[k + 1]!;
         const so = full[k - N]!;

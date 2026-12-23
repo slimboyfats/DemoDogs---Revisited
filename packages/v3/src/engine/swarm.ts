@@ -24,6 +24,14 @@ const glows = Float32Array.from({ length: MATERIALS + 1 }, (_, m) =>
 );
 
 /**
+ * No more than three sides of a cube are ever seen, and seven of its corners: the nearest one, three
+ * next to it, and three that only one of the sides has. Those are the last of both its triangles, as
+ * the chip takes what is the same all over a triangle from there. So a cube is seven corners to work
+ * out and not eighteen.
+ */
+const SEEN = Uint8Array.of(0, 2, 4, 3, 0, 4, 0, 3, 5, 1, 0, 5, 0, 1, 6, 2, 0, 6);
+
+/**
  * Loose cubes by the thousand, all drawn in one go: a list that is filled anew each frame, every
  * one a few numbers and nothing to look up. Solid ones, see-through ones, and the glow in the air
  * about what burns are three lists of the same make.
@@ -38,7 +46,12 @@ export class Swarm {
   private readonly vaos: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
   private turn = 0;
 
-  constructor(private readonly gl: WebGL2RenderingContext) {
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    /** They are no cubes but flat, and always look this way. */
+    private readonly flat = false,
+  ) {
+    const seen = flat ? null : gl.createBuffer();
     // three buffers, so that none is written to while the chip still draws from it
     for (let i = 0; i < 3; i++) {
       const vao = gl.createVertexArray();
@@ -52,6 +65,10 @@ export class Swarm {
       gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, 0);
       gl.vertexAttribPointer(1, 2, gl.FLOAT, false, SIZE * 4, 16);
       gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, 24);
+      if (seen) {
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
+        if (!i) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
+      }
       this.vaos.push({ vao, buffer });
     }
     gl.bindVertexArray(null);
@@ -137,12 +154,13 @@ export class Swarm {
     gl.bufferData(gl.ARRAY_BUFFER, this.floats, gl.DYNAMIC_DRAW, 0, this.n * SIZE);
   }
 
-  /** Draw them all, so many corners each. */
-  draw(corners: number): void {
+  /** Draw them all. */
+  draw(): void {
     if (!this.n) return;
     const { gl } = this;
     gl.bindVertexArray(this.vaos[this.turn]!.vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, corners, this.n);
+    if (this.flat) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
+    else gl.drawElementsInstanced(gl.TRIANGLES, SEEN.length, gl.UNSIGNED_BYTE, 0, this.n);
     gl.bindVertexArray(null);
   }
 }

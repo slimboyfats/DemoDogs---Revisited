@@ -184,7 +184,7 @@ export class Renderer {
     this.kept = new Kept(gl, this.store, takes, this.programs);
     this.cubes = new Swarm(gl);
     this.softs = new Swarm(gl);
-    this.halos = new Swarm(gl);
+    this.halos = new Swarm(gl, true);
 
     this.matTex = texture(gl, gl.NEAREST);
     gl.texImage2D(
@@ -491,7 +491,7 @@ export class Renderer {
       gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
       const [x, y, z] = this.sun;
       gl.uniform3f(p.u('u_eye'), x * 1e6, y * 1e6, z * 1e6);
-      this.cubes.draw(18);
+      this.cubes.draw();
       gl.enable(gl.CULL_FACE);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -540,7 +540,7 @@ export class Renderer {
     if (this.cubes.n) {
       p = programs.cube.use();
       lit(p);
-      this.cubes.draw(18);
+      this.cubes.draw();
     }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
@@ -559,7 +559,7 @@ export class Renderer {
     if (this.softs.n || this.halos.n) {
       p = programs.soft.use();
       lit(p);
-      this.softs.draw(18);
+      this.softs.draw();
       // light laid over light: it fills up what is missing to white, and never goes past it
       gl.disable(gl.DEPTH_TEST);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
@@ -567,7 +567,7 @@ export class Renderer {
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       const f = 1 / Math.tan(cam.lens / 2);
       gl.uniform2f(p.u('u_wide'), f / aspect, f);
-      this.halos.draw(6);
+      this.halos.draw();
     }
     gl.depthMask(true);
     const more = (this.cubes.n ? 2 : 0) + (this.softs.n ? 1 : 0) + (this.halos.n ? 1 : 0);
