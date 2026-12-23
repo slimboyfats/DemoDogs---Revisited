@@ -27,13 +27,19 @@ function plays(game: Game, seconds: number, each?: (step: number) => void): numb
   return out;
 }
 
-/** The same party on phones that have little in common. */
-function phones(world: WorldName, crew: readonly Make[], seconds: number, laps = 1): number[][] {
+/** The same party on phones that have little in common, `sets` being done to it as it sets out. */
+function phones(
+  world: WorldName,
+  crew: readonly Make[],
+  seconds: number,
+  sets: (game: Game) => void = () => undefined,
+): number[][] {
   // the first draws nothing, and has just been opened
   const first = blankGame('wasp', undefined, world).game;
   const off = (game: Game, mine: number): void => {
     game.lineUp(party(crew, mine));
-    game.begin(laps);
+    game.begin(1);
+    sets(game);
     // the lights are the same for all of them, too
     game.race.clock = -0.5;
   };
@@ -82,6 +88,20 @@ test('a party gets the same mission on every phone', () => {
 
 test('a party gets the same round in the arena on every phone', () => {
   const [one, two, three] = phones('arena', ['bruiser', 'mule', 'mech'], 7);
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and on the moon, with the rocket up there and its cubes coming down', () => {
+  let over = 0;
+  const [one, two, three] = phones('moon', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const { rocket } = game.bout!;
+    rocket!.hit(null);
+    expect(rocket!.does).toBe('burns');
+    over++;
+  });
+  expect(over).toBe(3);
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

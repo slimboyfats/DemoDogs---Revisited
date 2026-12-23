@@ -620,17 +620,52 @@ kbd {
   background: linear-gradient(90deg, var(--yellow) var(--much), #14264f8c 0);
   transition: --much 0.25s ease-out;
 }
-#sides .slab {
-  --fill: #ffffff33;
+/* where to: what the place is called and how one plays there, on a picture of it */
+.where {
   --foot: #0f2f78;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: clamp(46px, 17vh, 70px);
+  padding: 0 9px 0 12px;
+  overflow: hidden;
+  border: 3px solid #fff;
+  background:
+    linear-gradient(90deg, #14264fe6 30%, #14264f26 78%),
+    var(--shot) 50% var(--strip) / cover var(--navy);
   color: #fff;
-  height: 38px;
-  box-shadow: 0 4px 0 var(--foot);
+  text-align: left;
 }
-#sides .slab.on {
-  --fill: #fff;
-  --foot: #aab4cc;
+.where span {
+  display: grid;
+  gap: 4px;
+}
+.where b {
+  font-size: 20px;
+  font-weight: 900;
+}
+.where small {
+  font-size: 12px;
+  color: var(--yellow);
+}
+.where em {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: #fff;
   color: var(--navy);
+  font-size: 11px;
+}
+/* how much of it is built */
+.where::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--full, 0) * 100%);
+  height: 6px;
+  background: var(--yellow);
 }
 /* as wide as their words are long */
 #ways .slab {
@@ -766,23 +801,15 @@ kbd {
   color: #fff;
   font-size: 14px;
 }
-#plan .slab {
-  --fill: #ffffff33;
-  --foot: #0f2f78;
-  flex: 1.3;
-  gap: 3px;
-  height: clamp(42px, 14vh, 58px);
-  color: #fff;
-  font-size: 11px;
-}
-#plan b {
-  font-size: 15px;
-  font-weight: 900;
-}
 /* only one of them picks */
-#lobby:not(.mine) :is(#plan .slab, #set-off) {
+#lobby:not(.mine) :is(.where, #set-off) {
   pointer-events: none;
+}
+#lobby:not(.mine) #set-off {
   opacity: 0.6;
+}
+#lobby:not(.mine) .where em {
+  display: none;
 }
 #lobby #leave {
   flex: 0.6;
@@ -907,14 +934,11 @@ kbd {
   position: relative;
   flex: 1;
   min-width: 0;
-  padding: 0;
   overflow: hidden;
   border: 5px solid #fff;
   border-radius: 14px;
-  box-shadow: 0 7px 0 #0f2f78;
-  background: var(--shot) 50% 50% / cover var(--navy);
-  color: #fff;
-  text-align: left;
+  box-shadow: 0 7px 0 #7c2c04;
+  background: var(--shot) 50% 40% / cover var(--navy);
   animation: card 0.28s both cubic-bezier(0.2, 1.3, 0.5, 1);
 }
 .card:nth-child(2) {
@@ -929,42 +953,54 @@ kbd {
     opacity: 0;
   }
 }
-.card:active {
-  transform: translateY(5px);
-  box-shadow: 0 2px 0 #0f2f78;
-}
-.card:focus {
-  outline: 0;
-}
 .card.on {
   border-color: var(--yellow);
-}
-.card canvas {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  border-radius: 9px;
-  background: #14264f9c;
 }
 .card > span {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 16px 12px 10px;
+  padding: 18px 12px 18px;
   background: var(--navy);
   clip-path: polygon(0 12px, 100% 0, 100% 100%, 0 100%);
 }
-.card b {
+.card > span > b {
   display: block;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 900;
   line-height: 1;
 }
-.card small {
+.card > span > small {
+  display: block;
+  margin: 4px 0 10px;
   font-size: 13px;
   line-height: 1.2;
   color: #cfe0ff;
+}
+/* how one plays there: a tap and off */
+.card .slab {
+  --fill: #1f56c9;
+  --foot: #0b1734;
+  gap: 4px;
+  height: 50px;
+  color: #fff;
+  font-size: 17px;
+}
+.card .slab.on {
+  --fill: var(--yellow);
+  --foot: #b98a00;
+  color: var(--navy);
+}
+.card .slab small {
+  font-size: 11px;
+  opacity: 0.85;
+}
+.card .slab:focus {
+  outline: 0;
+}
+.card .slab:focus-visible {
+  outline: 3px solid #fff;
 }
 /* how much of it is built */
 .card i {
@@ -1353,20 +1389,54 @@ body:not(.full) .out {
   #lobby h1 {
     display: none;
   }
+  .where b {
+    font-size: 18px;
+  }
+  .where span {
+    gap: 2px;
+  }
+  /* beside the name, and no lower than that: there is something to read under it */
+  #gear[hidden] ~ #full {
+    top: 9px;
+    gap: 6px;
+    padding: 0 9px;
+    height: 32px;
+    font-size: 11px;
+    box-shadow: 0 4px 0 var(--foot, #aab4cc);
+  }
+  #gear[hidden] ~ #full svg {
+    width: 18px;
+    height: 18px;
+  }
+  #gear[hidden] ~ #full br,
+  .full #gear[hidden] ~ #full span {
+    display: none;
+  }
   #lobby p {
     font-size: 13px;
+  }
+  /* the pictures say what the sheet is for */
+  .sheet h1 {
+    display: none;
+  }
+  .sheet {
+    grid-template-rows: 1fr;
   }
   /* the words lie over the lower half of a card: what its picture is of is in the upper one */
   .card {
     background-size: 100% auto;
     background-position: 50% 0;
   }
-  .card canvas {
-    scale: 0.8;
-    transform-origin: 100% 0;
+  .card > span > b {
+    font-size: 24px;
   }
-  .card small {
+  .card > span > small {
+    margin: 2px 0 8px;
     font-size: 12px;
+  }
+  .card .slab {
+    height: 44px;
+    font-size: 15px;
   }
   #board {
     gap: 16px;
@@ -1430,7 +1500,7 @@ body:not(.full) .out {
     flex-direction: column;
   }
   .card {
-    background-position: 50% 76%;
+    background-position: 50% 30%;
   }
   #picker .step {
     top: 27%;
@@ -1439,9 +1509,12 @@ body:not(.full) .out {
     left: auto;
     right: var(--right);
   }
+  .where {
+    height: 58px;
+  }
   #dots {
     width: 100%;
-    top: 41%;
+    top: 39.5%;
     bottom: auto;
   }
   #board {

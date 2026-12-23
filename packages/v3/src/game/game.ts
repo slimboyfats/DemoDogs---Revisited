@@ -579,8 +579,10 @@ export class Game {
       this.bout?.joins(v, i);
       this.vehicles.push(v);
     });
-    // the driver's own is let down out of the air, on to its springs
-    for (const v of this.people) v.z += DROP;
+    // in an arena those who drive stand where they are seen best, until it begins
+    const { bout, me, people } = this;
+    const l = [me, ...people.filter((v) => v !== me)];
+    for (const [k, v] of l.entries()) this.lets(v, bout?.poses(k) ?? v);
     this.drivers = makes.map((m, i) =>
       i >= this.first
         ? null
@@ -591,6 +593,12 @@ export class Game {
     this.slowed = -9;
     this.news.length = 0;
     this.view.jump();
+  }
+
+  /** One is let down out of the air at a place, on to its springs. */
+  private lets(v: Vehicle, { x, y, a }: Stand): void {
+    Object.assign(v, { x, y, a, vx: 0, vy: 0, vz: 0, spin: 0 });
+    v.z = this.world.height(x, y) + DROP;
   }
 
   /** Who is raced against. There is not room for everyone: a few sit out, others with each race, and
@@ -639,6 +647,10 @@ export class Game {
     this.fresh = false;
     this.view.near = false;
     this.races++;
+    const { bout, vehicles } = this;
+    if (!bout) return;
+    for (const [i, v] of vehicles.entries()) if (v.driven) this.lets(v, bout.starts(i));
+    this.view.jump();
   }
 
   /** Nothing is left of what went on: every block is back, every hole filled. */

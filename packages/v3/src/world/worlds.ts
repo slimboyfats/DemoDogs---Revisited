@@ -194,6 +194,8 @@ const MISSIONS = {
 } as const satisfies Record<string, World>;
 
 const PITCH = {
+  title: 'STADIUM',
+  says: 'A giant lawn, and houses to drive right through.',
   course: arenaCourse,
   ground: arenaGround,
   floor: arenaFloor,
@@ -212,6 +214,8 @@ const PITCH = {
   arena: ARENA,
 } as const;
 const MOONS = {
+  title: 'MOON BASE',
+  says: 'Jump over half of it, and slam down on the others.',
   course: moonCourse,
   ground: moonGround,
   floor: moonFloor,
@@ -228,36 +232,12 @@ const MOONS = {
   tyres: [M.moon, M.moonDark, M.moon, M.moonDark],
   arena: MOON_BASE,
 } as const;
-/** Those to gather blocks in: the same pitch, played in two ways. */
+/** Those to gather blocks in: each place is played in two ways. */
 const ARENAS = {
-  arena: {
-    ...PITCH,
-    title: 'TEAMS',
-    says: 'Four against four. Fill your dome with blocks, and blow theirs out of it.',
-    lay: layArena('teams'),
-    rules: 'teams',
-  },
-  solo: {
-    ...PITCH,
-    title: 'FREE FOR ALL',
-    says: 'Eight dogs and no home. Whoever has the biggest pile at the end wins.',
-    lay: layArena('solo'),
-    rules: 'solo',
-  },
-  moon: {
-    ...MOONS,
-    title: 'TEAMS',
-    says: 'Hardly anything pulls up here: jump over half the moon, and slam down on them.',
-    lay: layMoon('teams'),
-    rules: 'teams',
-  },
-  'moon-solo': {
-    ...MOONS,
-    title: 'FREE FOR ALL',
-    says: 'Eight dogs on the moon. Blocks fly high, and whoever catches most of them wins.',
-    lay: layMoon('solo'),
-    rules: 'solo',
-  },
+  arena: { ...PITCH, lay: layArena('teams'), rules: 'teams' },
+  solo: { ...PITCH, lay: layArena('solo'), rules: 'solo' },
+  moon: { ...MOONS, lay: layMoon('teams'), rules: 'teams' },
+  'moon-solo': { ...MOONS, lay: layMoon('solo'), rules: 'solo' },
 } as const satisfies Record<string, World>;
 
 const WORLDS = { ...TRACKS, ...MISSIONS, ...ARENAS };
@@ -267,18 +247,27 @@ export type ArenaName = keyof typeof ARENAS;
 export type WorldName = TrackName | MissionName | ArenaName;
 export const TRACK_NAMES = Object.keys(TRACKS) as TrackName[];
 export const MISSION_NAMES = Object.keys(MISSIONS) as MissionName[];
-/** Those on the screens. The moon is played by its address until one can choose a place there. */
-export const ARENA_NAMES: readonly ArenaName[] = ['arena', 'solo'];
-export const WORLD_NAMES: readonly WorldName[] = [
-  ...TRACK_NAMES,
-  ...MISSION_NAMES,
-  ...(Object.keys(ARENAS) as ArenaName[]),
+/** The arenas there are, a place each, by how they are played. */
+export const PLACES: readonly Readonly<Record<Rules, ArenaName>>[] = [
+  { teams: 'arena', solo: 'solo' },
+  { teams: 'moon', solo: 'moon-solo' },
 ];
+/** What that is called, and in a few words what it is. */
+export const RULES = {
+  teams: { title: 'TEAMS', says: '4 against 4' },
+  solo: { title: 'FREE FOR ALL', says: '8 dogs, no home' },
+} as const satisfies Record<Rules, { readonly title: string; readonly says: string }>;
+export const ARENA_NAMES = Object.keys(ARENAS) as ArenaName[];
+export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES, ...ARENA_NAMES];
 export const worldOf = (name: WorldName): World => WORLDS[name];
 export const airOf = (name: WorldName): Air => worldOf(name).air ?? EARTH;
-/** The one of its kind that comes after this. */
+/** The one of its kind that comes after this: of the arenas the next place, played in the same way. */
 export const after = (name: WorldName): WorldName => {
-  const { orders, arena } = worldOf(name);
-  const l: readonly WorldName[] = orders ? MISSION_NAMES : arena ? ARENA_NAMES : TRACK_NAMES;
+  const { orders, rules } = worldOf(name);
+  const l: readonly WorldName[] = orders
+    ? MISSION_NAMES
+    : rules
+      ? PLACES.map((p) => p[rules])
+      : TRACK_NAMES;
   return l[(l.indexOf(name) + 1) % l.length]!;
 };

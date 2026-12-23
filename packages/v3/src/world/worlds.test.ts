@@ -9,7 +9,16 @@ import { turn } from './course';
 import { LEVEL, Patch } from './ground';
 import { kindOf } from './kinds';
 import { HALF, racingLine } from './track';
-import { after, MISSION_NAMES, TRACK_NAMES, WORLD_NAMES, worldOf, type WorldName } from './worlds';
+import {
+  after,
+  ARENA_NAMES,
+  MISSION_NAMES,
+  PLACES,
+  TRACK_NAMES,
+  WORLD_NAMES,
+  worldOf,
+  type WorldName,
+} from './worlds';
 import type { Lie } from './yard';
 
 /** A world as it is laid out: what it is, how its ground lies, what stands in it, and half of how
@@ -183,12 +192,22 @@ describe.each(MISSION_NAMES)('%s to be freed', (name) => {
   });
 });
 
-test('one after another goes through every track, and through every mission', () => {
-  for (const names of [TRACK_NAMES, MISSION_NAMES]) {
+test('one after another goes through every track, every mission and every place to play', () => {
+  const [teams, solo] = (['teams', 'solo'] as const).map((by) => PLACES.map((p) => p[by]));
+  for (const names of [TRACK_NAMES, MISSION_NAMES, teams!, solo!]) {
     const seen: WorldName[] = [names[0]!];
     while (seen.length < names.length) seen.push(after(seen.at(-1)!));
     expect(new Set(seen)).toEqual(new Set(names));
     expect(after(seen.at(-1)!)).toBe(names[0]);
+  }
+});
+
+test('every arena is in one of the places, once, played as that place says', () => {
+  expect(PLACES.flatMap((p) => Object.values(p)).sort()).toEqual([...ARENA_NAMES].sort());
+  for (const p of PLACES) {
+    expect(worldOf(p.teams).rules).toBe('teams');
+    expect(worldOf(p.solo).rules).toBe('solo');
+    expect(worldOf(p.teams).title).toBe(worldOf(p.solo).title);
   }
 });
 

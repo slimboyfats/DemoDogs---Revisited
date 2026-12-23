@@ -1,0 +1,51 @@
+import { RULES, worldOf, type WorldName } from '../world/worlds';
+import { el, shows } from './dom';
+import arena from './shots/arena.webp';
+import moon from './shots/moon.webp';
+
+/** What each place looks like, taken by the game itself (scripts/v3-shots.mjs), and how far down
+ * that picture, in per cent, a strip of it shows the most. */
+const STADIUM = [arena, 34] as const;
+const MOON = [moon, 22] as const;
+const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
+  arena: STADIUM,
+  solo: STADIUM,
+  moon: MOON,
+  'moon-solo': MOON,
+};
+
+/** A picture of it for what stands on this to lie on. */
+export function pictured(e: HTMLElement, name: WorldName): void {
+  const [shot, strip] = SHOTS[name] ?? [];
+  e.style.setProperty('--shot', shot ? `url(${shot})` : 'none');
+  e.style.setProperty('--strip', `${strip ?? 50}%`);
+}
+
+/** A slab that says where to: a picture of the place, what it is called and how one plays there. A
+ * tap is for somewhere else. */
+export class Where {
+  private readonly place = el('b');
+  private readonly rules = el('small');
+
+  constructor(
+    private readonly slab: HTMLElement,
+    change: () => void,
+  ) {
+    const words = el('span');
+    words.append(this.place, this.rules);
+    slab.append(words, el('em', 'CHANGE'));
+    slab.addEventListener('click', change);
+  }
+
+  readonly at = shows<WorldName>((name) => {
+    const { title, rules } = worldOf(name);
+    this.place.textContent = title;
+    this.rules.textContent = rules ? RULES[rules].title : '';
+    pictured(this.slab, name);
+  });
+
+  /** How much of a place that is to be built is there. */
+  built(done: number): void {
+    this.slab.style.setProperty('--full', done < 1 ? done.toFixed(3) : '0');
+  }
+}

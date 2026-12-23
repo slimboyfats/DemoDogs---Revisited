@@ -1,8 +1,8 @@
 import { GARAGE } from '../game/garage';
 import { MOST, type Gathering, type Member } from '../net/gathering';
-import { worldOf, type WorldName } from '../world/worlds';
 import { $, CROWN, el, shows, sign } from './dom';
 import { invites } from './invite';
+import { Where } from './where';
 
 /** How long a name may be. */
 export const LETTERS = 12;
@@ -16,7 +16,8 @@ export const nameOf = ({ name, make }: Pick<Member, 'name' | 'make'>): string =>
 /** What can be done on it. */
 export interface Asks {
   named(name: string): void;
-  arenas(): void;
+  /** To another arena than the one that is next. */
+  elsewhere(): void;
   start(): void;
   leave(): void;
   /** To a room that nobody has the link to. */
@@ -30,6 +31,7 @@ export class Lobby {
   private readonly box = $('#lobby');
   private readonly list = $('#there');
   private readonly name = el('input');
+  private readonly next: Where;
   /** The next free place, for somebody one asks along, and what is to be sent to them; and the way
    * to another room. */
   private readonly free = el('li', '', 'free');
@@ -50,7 +52,10 @@ export class Lobby {
         input.blur();
         does();
       });
-    press('#next-arena', () => asks.arenas());
+    this.next = new Where($('#next-arena'), () => {
+      input.blur();
+      asks.elsewhere();
+    });
     press('#set-off', () => asks.start());
     press('#leave', () => asks.leave());
     const invite = el('button', 'INVITE', 'slab');
@@ -82,10 +87,6 @@ export class Lobby {
     this.box.querySelector('p')!.textContent = text;
   });
 
-  private readonly next = shows<WorldName>((name) => {
-    $('#next-arena b').textContent = worldOf(name).title;
-  });
-
   private readonly there = shows<string>((is) => {
     const all = JSON.parse(is) as Member[];
     const typing = document.activeElement === this.name;
@@ -111,7 +112,7 @@ export class Lobby {
   show(room: Gathering, how: string, link?: string): void {
     const { members, plan, mine, start } = room;
     this.link = link;
-    this.next(plan.world);
+    this.next.at(plan.world);
     this.there(JSON.stringify(members));
     this.box.classList.toggle('mine', mine);
     const boss = members.find((m) => m.leads);
@@ -126,6 +127,6 @@ export class Lobby {
 
   /** How much of a world that is to be built is there. */
   built(done: number): void {
-    $('#next-arena').style.setProperty('--full', done.toFixed(3));
+    this.next.built(done);
   }
 }

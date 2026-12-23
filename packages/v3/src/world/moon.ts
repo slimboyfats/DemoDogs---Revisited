@@ -106,6 +106,7 @@ export const MOON_BASE: Arena = {
   whole: WHOLE,
   sees: 640,
   homes: HOMES,
+  poses: { x: -492, y: 206, a: 2.03, round: 0.6 },
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
   // a strip of the black sky stands over the rim, and whoever jumps goes up into it

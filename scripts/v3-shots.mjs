@@ -1,6 +1,8 @@
 // The pictures on the cards of V3's arenas, taken by the game itself in the middle of a fight: the
 // vehicles are set down at a place of each, driven and blown up for a moment, and shot from nearer
-// than one plays. A new arena needs a scene here. `link` is the picture that comes with a link to the
+// than one plays. A new place for an arena needs a scene here, by the name of the world that has two
+// teams in it: the same picture stands for both ways to play there. The upper half of it is what a
+// card shows, the words lie over the rest. `link` is the picture that comes with a link to the
 // game (public/link.jpg). The tracks and the missions have no cards now, but their scenes are here,
 // each taken if it is asked for by its name; a mission's is of the big one it ends with.
 // `pnpm v3:shots [out-dir] [--only=arena,town] [--big]` (default packages/v3/src/ui/shots/):
@@ -90,8 +92,9 @@ const SCENES = {
 
 /**
  * The same in an arena, where the picture is from low down: who is there (`cars`: x, y, which way,
- * how fast, how many blocks it carries), heaps of blocks (x, y, how many, over how wide a place),
- * what goes up, and the camera.
+ * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), heaps of
+ * blocks (x, y, how many, over how wide a place), what goes up, for how long the rocket of the moon
+ * burns already, and the camera.
  */
 const ARENAS = {
   // home with all one can carry, past somebody who goes up before the dome
@@ -107,14 +110,18 @@ const ARENAS = {
     at: 0.34,
     camera: { at: [-1900, 0, 40], away: 175, tilt: 0.2, heading: -Math.PI / 2 + 0.34, lens: 0.95 },
   },
-  // right through a house, with what it was made of coming along
-  solo: {
+  // over the moon, and somebody down there who had better look up
+  moon: {
     ride: 'bruiser',
-    cars: { bruiser: [1050, 636, 0, 480, 260] },
+    cars: {
+      bruiser: [-111, -103, -1.5, 260, 130, 48, 20],
+      wasp: [-112, -200, -1.2, 60, 60],
+    },
     heaps: [],
     blasts: [],
-    at: 0.66,
-    camera: { at: [1310, 652, 32], away: 200, tilt: 0.2, heading: -0.85, lens: 0.92 },
+    burns: 0.9,
+    at: 0.2,
+    camera: { at: [-165, -208, 34], away: 90, tilt: 0.02, heading: Math.PI / 2 - 0.488, lens: 0.8 },
   },
   link: {
     world: 'arena',
@@ -140,9 +147,14 @@ function shoot({ scene, size, big, link }) {
   if (scene.camera) {
     const { bout } = game;
     game.vehicles.forEach((v, i) => {
-      const [x, y, a, speed, n] = scene.cars[v.name] ?? [2300, -900 + i * 80, 0, 0, 0];
-      const go = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz: 0 };
-      Object.assign(v, { x, y, a, spin: 0, safe: 0, ...go });
+      const [x, y, a, speed, n, up = 0, vz = 0] = scene.cars[v.name] ?? [
+        2300,
+        -900 + i * 80,
+        ...[0, 0, 0],
+      ];
+      const go = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz };
+      const z = game.world.height(x, y) + up;
+      Object.assign(v, { x, y, z, a, spin: 0, safe: 0, surge: up ? 1 : 0, ...go });
       for (let k = 0; k < n; k++) v.load.takes(v, stuff(k), (k * 37) & 255, x, y, 20);
     });
     for (const [x, y, n, wide] of scene.heaps)
@@ -154,6 +166,10 @@ function shoot({ scene, size, big, link }) {
       }
     for (const [after, x, y, z, r] of scene.blasts)
       game.blasts.push({ at: game.time + after, x, y, z, r, by: null });
+    if (scene.burns) {
+      bout.rocket.hit(null);
+      bout.rocket.t = scene.burns;
+    }
     game.view.camera = () => ({ near: 10, far: 16000, ...scene.camera });
     draw(0.05 + scene.at);
     return taken();

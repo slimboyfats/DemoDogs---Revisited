@@ -3,7 +3,7 @@ import type { Area } from '../engine/area';
 import { M } from '../engine/materials';
 import { dice, waves } from '../models/kit';
 import { BOARD, BOARDS } from '../models/stadium';
-import { Course, type Corner } from './course';
+import { Course, type Corner, type Stand } from './course';
 import { HALF } from './track';
 import { Yard } from './yard';
 
@@ -35,7 +35,6 @@ export interface Spot {
  * where what counts is what is on one's own vehicle when the time is up. */
 export type Rules = 'teams' | 'solo';
 
-/** What a world has that is an arena. */
 /** How an arena is looked at: how far the eye looks down on it and how much it takes in, both in
  * degrees, and how much of the way up it goes along with somebody who jumps. */
 export interface Looks {
@@ -44,12 +43,16 @@ export interface Looks {
   readonly climbs: number;
 }
 
+/** What a world has that is an arena. */
 export interface Arena {
   /** All there is of it, a multiple of 64 each way. */
   readonly whole: Area;
   /** How far off anything of it is kept, where it is too big for all of it to be (engine/kept.ts). */
   readonly sees?: number;
   readonly homes: readonly Home[];
+  /** Where one's own vehicle stands while it is picked, those who play together beside it, and from
+   * how far round its nose it is looked at: with the best there is to see behind it. */
+  readonly poses: Stand & { readonly round: number };
   /** How far a place lies inside of what shuts it in, less than nothing for one that is outside. */
   readonly inside: (x: number, y: number) => number;
   /** The land round it. */
