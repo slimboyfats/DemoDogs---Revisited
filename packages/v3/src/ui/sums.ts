@@ -41,12 +41,12 @@ class Count {
   });
   private readonly says = shows<string>((now) => {
     this.word.textContent = now;
-    this.box.classList.toggle('stole', now === 'STOLEN');
+    this.box.classList.toggle('stole', now === 'STOLEN' || now === 'RAID');
   });
 
   draw(game: Game, x: number, y: number, page: number): void {
     const { sums } = game.bout!;
-    const { n, stolen } = sums.all[this.kind];
+    const { n, stolen, raided } = sums.all[this.kind];
     const on = sums.on(this.kind) && n >= LEAST;
     if (on !== this.there) {
       this.there = on;
@@ -54,7 +54,8 @@ class Count {
     }
     if (!on) return;
     this.has(n);
-    this.says(this.kind === 'home' ? 'HOME' : stolen * 2 > n ? 'STOLEN' : '');
+    const from = stolen * 2 > n ? 'STOLEN' : raided * 2 > n ? 'RAID' : '';
+    this.says(this.kind === 'home' ? 'HOME' : from);
     const [side, up] = PLACES[this.kind];
     const size = GROWS.from + (GROWS.to - GROWS.from) * Math.min(1, n / GROWS.by);
     const [px, py] = [x + side * page, Math.max(70, y - up * page)];

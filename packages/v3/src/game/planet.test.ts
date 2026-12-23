@@ -77,8 +77,15 @@ describe('a raid', () => {
     expect(took).toBeLessThan(700);
     // out of there again: it is on the raider once it is outside of their dome
     const out = me.team ? 0 : Math.PI;
-    stage.goes(3.5, () => ({ ...gas, want: out }));
+    const { got } = game.bout!.sums.all;
+    let told = 0;
+    stage.goes(3.5, () => {
+      if (got.raided * 2 > got.n) told = Math.max(told, got.n);
+      return { ...gas, want: out };
+    });
     expect(stage.me.load!.n).toBeGreaterThan(took * 0.8);
+    // and that is what one is told
+    expect(told).toBeGreaterThan(took * 0.6);
     expect(game.bout!.score(1 - me.team)).toBe(3000 - took);
   });
 

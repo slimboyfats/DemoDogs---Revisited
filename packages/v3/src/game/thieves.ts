@@ -39,10 +39,9 @@ interface Grip {
   wins: boolean;
 }
 
-/** What one had of another of late. */
+/** What somebody had of late of whoever drives here. */
 interface Loot {
   readonly by: Vehicle;
-  readonly from: Vehicle;
   n: number;
   at: number;
 }
@@ -169,27 +168,22 @@ export class Thieves {
     return best;
   }
 
-  /** So many cubes were taken off one by another, in whatever way: that is told in one go. */
+  /** So many cubes were taken off one by another, in whatever way: who drives here is told in one
+   * go who had theirs. What they take themselves is counted beside their vehicle. */
   takes(by: Vehicle, from: Vehicle, n: number): void {
     const { me, time } = this.game;
-    if (n <= 0 || (by !== me && from !== me)) return;
-    const loot = this.loots.find((l) => l.by === by && l.from === from);
-    if (!loot) this.loots.push({ by, from, n, at: time });
+    if (n <= 0 || from !== me) return;
+    const loot = this.loots.find((l) => l.by === by);
+    if (!loot) this.loots.push({ by, n, at: time });
     else [loot.n, loot.at] = [loot.n + n, time];
   }
 
   /** What there is to say about it. */
   tells(): void {
     const { game } = this;
-    const { me, time } = game;
-    this.loots = this.loots.filter(({ by, from, n, at }) => {
-      if (time < at + TELLS.after) return true;
-      if (n >= TELLS.least)
-        game.news.push(
-          by === me
-            ? { text: `${n} STOLEN FROM ${game.called(from)}`, tone: 'good' }
-            : { text: `${game.called(by)} STOLE ${n}`, tone: 'bad' },
-        );
+    this.loots = this.loots.filter(({ by, n, at }) => {
+      if (game.time < at + TELLS.after) return true;
+      if (n >= TELLS.least) game.news.push({ text: `${game.called(by)} STOLE ${n}`, tone: 'bad' });
       return false;
     });
   }

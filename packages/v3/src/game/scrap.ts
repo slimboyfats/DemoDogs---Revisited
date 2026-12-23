@@ -44,6 +44,8 @@ const SHARED = 0.5;
  * wherever it was. How soon it has turned that way; how near is there; and how far behind one it
  * keeps that is not out of the others' dome yet. */
 const COMES = { by: 460, more: 2, most: 1300, turns: 16, there: 21, trails: 70 } as const;
+/** Whom one of them was on, if that was no vehicle: it was in what a side has brought home. */
+export const PLANETS = -2;
 /** What is left of its speed when it strikes the ground, up and along; slower than that it lies. */
 const BOUNCE = { up: 0.34, on: 0.62, least: 62 } as const;
 /** How fast one hops that rolls off a heap that is too steep, and how much higher one may lie than what
@@ -635,7 +637,7 @@ export class Scrap {
 
   /** One comes off what others have brought home: it is whoever's that did that, once it is outside. */
   private torn(at: Vec3, v: Vec3, m: number, own: number, who: number): void {
-    this.throws(at, v, m, own, this.shies(), undefined, who);
+    this.throws(at, v, m, own, this.shies(), PLANETS, who);
   }
 
   /** A vehicle goes into what is not its own side's, or close under it: pieces of that fly on ahead,

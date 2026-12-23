@@ -14,7 +14,7 @@ import { FULL, Load } from './load';
 import type { Mind } from './minds';
 import { Pads } from './pads';
 import type { Planet } from './planet';
-import { EDGE, Scrap } from './scrap';
+import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Rocket } from './rocket';
 import { Below } from './below';
@@ -340,15 +340,15 @@ export class Bout {
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
-  /** One more cube is on a vehicle, that somebody lost, or nobody (-1): a click, the higher the more
-   * it has. */
+  /** One more cube is on a vehicle, that somebody lost, or nobody (-1), or that was in a planet: a
+   * click, the higher the more it has. */
   got(v: Vehicle, who: number, from: number): void {
     const { game } = this;
     this.gets[who]!++;
     const stolen = from >= 0 && from !== who;
     if (stolen) this.steals[who]!++;
     if (v !== game.me) return;
-    this.sums.add('got', 1, stolen);
+    this.sums.add('got', 1, stolen ? 'stolen' : from === PLANETS ? 'raided' : null);
     if (game.time < this.clicked + CLICKS) return;
     this.clicked = game.time;
     // the longer it goes on, the higher
@@ -583,10 +583,9 @@ export class Bout {
     const { game } = this;
     const v = game.vehicles[who]!;
     if (n < RAIDS.least) return;
-    if (v === game.me) {
-      game.news.push({ text: `RAID! +${n}`, big: true, tone: 'good' });
-      game.noise('jackpot', v.x, v.y);
-    } else if (v.team !== game.me.team) {
+    // how many one has oneself is counted beside one's vehicle
+    if (v === game.me) game.noise('jackpot', v.x, v.y);
+    else if (v.team !== game.me.team) {
       game.news.push({ text: `${game.called(v)} TOOK ${n} OF IT`, tone: 'bad' });
       this.hunted = { v, till: game.time + RAIDS.hunted };
     }
