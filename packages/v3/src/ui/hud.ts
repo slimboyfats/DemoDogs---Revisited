@@ -115,9 +115,10 @@ export class Hud {
     const box = $('#boss');
     box.hidden = now === null;
     $('#hud').classList.toggle('bossed', now !== null);
-    if (now === null) return;
-    box.style.setProperty('--much', `${(now * 100).toFixed(1)}%`);
-    box.querySelector('b')!.textContent ||= GARAGE['cat-king'].name;
+    if (now !== null) box.style.setProperty('--much', `${(now * 100).toFixed(1)}%`);
+  });
+  private readonly named = shows<string>((now) => {
+    $('#boss b').textContent = now;
   });
   private readonly dazed = shows<boolean>((now) => {
     $('#boss').classList.toggle('dazed', now);
@@ -129,6 +130,7 @@ export class Hud {
     this.what(shown.what);
     this.lives(m.lives);
     this.boss(m.boss);
+    this.named(m.big?.name ?? '');
     this.dazed(m.dazed);
   }
 

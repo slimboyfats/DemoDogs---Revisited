@@ -1,6 +1,6 @@
 import { charge } from '../fx/cats';
 import { turn } from '../world/course';
-import type { Cat } from './cats';
+import type { Small } from './cats';
 import type { Game } from './game';
 import { Rival, type Sight } from './rival';
 import type { GunSpec } from './specs';
@@ -37,6 +37,7 @@ export class Paw {
   private quiet: number;
   private warm = 0;
   private left = 0;
+  private said = false;
 
   constructor(
     private readonly game: Game,
@@ -70,6 +71,9 @@ export class Paw {
     if (!v.armed || !game.mission?.sees(v, on)) return false;
     this.quiet = (how.rests * (0.8 + game.roll() * 0.5)) / game.rivals;
     this.warm = how.warms;
+    // a dog!
+    if (!this.said) game.bark(v, 0.8);
+    this.said = true;
     return false;
   }
 }
@@ -394,8 +398,8 @@ class Clockwork implements Mind {
   }
 }
 
-/** Who sits in one of the cats' machines; the king is somebody else (king.ts). */
-export function mindOf(cat: Exclude<Cat, 'cat-king'>, game: Game, v: Vehicle, seed: number): Mind {
+/** Who sits in one of the cats' machines; what the big ones do is in files of their own (boss.ts). */
+export function mindOf(cat: Small, game: Game, v: Vehicle, seed: number): Mind {
   const own = (((seed * 0.618 + 0.2) % 1) + 1) % 1;
   switch (cat) {
     case 'cat-tower':

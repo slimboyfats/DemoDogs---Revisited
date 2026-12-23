@@ -1,7 +1,8 @@
-import { stars } from '../fx/cats';
+import { splash, stars } from '../fx/cats';
 import { turn } from '../world/course';
+import { Big } from './boss';
 import type { Game } from './game';
-import { lights, type Mind } from './minds';
+import { lights } from './minds';
 import type { Sight } from './rival';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
@@ -40,10 +41,7 @@ const TAIL = { near: 150, warns: 0.45, swings: 0.28, reach: 128, rests: 2.6 } as
 type Act = Generator<Controls, void, void>;
 
 /** King Mittens, in the biggest cat there is. */
-export class King implements Mind {
-  /** Whether he sees stars: he takes more harm then. */
-  dazed = false;
-  private v!: Vehicle;
+export class King extends Big {
   private on!: Sight;
   private life: Act = this.lives();
   private jaw = 0;
@@ -51,23 +49,29 @@ export class King implements Mind {
   private tail = TAIL.rests;
   private readonly home: readonly [number, number];
 
-  constructor(
-    private readonly game: Game,
-    { x, y }: Vehicle,
-  ) {
-    this.home = [x, y];
+  constructor(game: Game, v: Vehicle) {
+    super(game, v);
+    this.home = [v.x, v.y];
   }
 
-  reset(): void {}
+  /** Out of the hangar, right through its roof. */
+  override comes(): void {
+    this.game.mission?.razes('shed');
+    super.comes();
+  }
 
-  /** He has had enough: from now on he only comes apart. */
-  falls(): void {
+  protected falls(): void {
     this.life = this.dies();
     this.dazed = true;
   }
 
+  protected override bursts(): void {
+    const { v, game } = this;
+    splash(game.fx, v.x, v.y, v.z + 40, 2.2);
+    game.noise('splash', v.x, v.y);
+  }
+
   drive(v: Vehicle, on: Sight): Controls {
-    this.v = v;
     this.on = on;
     const c = this.life.next().value ?? idle();
     v.gape += (this.jaw - v.gape) * Math.min(1, on.dt * 9);

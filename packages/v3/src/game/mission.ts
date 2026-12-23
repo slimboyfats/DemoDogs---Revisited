@@ -2,8 +2,9 @@ import { splash } from '../fx/cats';
 import type { Orders, Task } from '../world/orders';
 import type { Solid } from '../world/solid';
 import { turn } from '../world/course';
+import type { Big } from './boss';
 import { GARAGE, type Make } from './garage';
-import type { Cat } from './cats';
+import type { Giant, Small } from './cats';
 import type { Game, News } from './game';
 import { King } from './king';
 import { Mate, Scout } from './mates';
@@ -17,14 +18,11 @@ export const LIVES = 3;
 /** How much of the harm it could do a cat's round or rocket does, how much one of a mate's, what the
  * cats' own blasts do to them, and the driver's own to the driver. */
 const HARM = { cats: 0.36, mates: 0.5, own: 0.3, self: 0.35 } as const;
-/** The king is the driver's: how much of a mate's harm he feels, and how much more he does from
- * anybody while he sees stars. */
-const KING = { mates: 0.35, dazed: 1.9 } as const;
 /** From how near a dog a cat is awake, and beyond where it sleeps again. */
 const NEAR = { wakes: 690, sleeps: 1080 } as const;
 /** How far a cat sees, and how far to the side and up and down it sees the driver: no further than
  * the picture shows. */
-const SEES = { far: 440, x: 400, y: 262 } as const;
+const SEES = { far: 440, big: 1200, x: 400, y: 262 } as const;
 /** How far a dog's gun looks for something, and by how much rather it stays with what it has. */
 const LOOKS = { far: 440, keeps: 0.14, things: 0.3 } as const;
 /** From how far off one goes to something by the road. */
@@ -33,17 +31,24 @@ const BY_ROAD = 520;
 const BACK = { room: 250, step: 60, behind: 330 } as const;
 /** How far a mate may fall behind before it is brought up again, out of the picture. */
 const LOST = 760;
-/** What comes out of the hangar, one every so many seconds while fewer than so many of them are
- * about and somebody is near. */
-const SHED = { every: 8, most: 2, near: 760 } as const;
+/** What comes out of a hangar, one every so many seconds while fewer than so many of them are about
+ * and somebody is near, and how far in front of it. */
+const SHED = { every: 8, most: 2, near: 760, out: 96 } as const;
 /** Seconds until nothing of one that is gone for good lies about as part of it any more. */
 const SWEPT = 3;
-/** Seconds from one thing being done to the next being asked for; longer before the king, and what
- * goes on meanwhile: the ground shakes, an alarm, and there he is. */
+/** Seconds from one thing being done to the next being asked for; longer before the big one, and
+ * what goes on meanwhile: the ground shakes, an alarm, and there it is. */
 const PAUSE = 2.4;
 const RUMBLES = { for: 4.8, first: 3.6, again: 2.6, alarm: 2.2, there: 1.5 } as const;
-/** Seconds the king takes to come apart. */
-const FALLS = 2.7;
+/** What one went by is this much further off than it is: one looks ahead first. */
+const BEHIND = 2500;
+/** Once it is won the cats that are still about go up one after another, so many of them, one every
+ * so many seconds. */
+const LAST = { most: 9, first: 0.7, every: 0.27, far: 900 } as const;
+
+/** Who sits in the big ones; what the others do is in minds.ts. */
+const BIGS: Readonly<Record<Giant, new (game: Game, v: Vehicle) => Big>> = { 'cat-king': King };
+const giant = (cat: string): cat is Giant => cat in BIGS;
 
 /** A building that is to go, as whoever aims at it sees it. */
 class Site implements Prey {
@@ -103,10 +108,8 @@ export class Mission {
   /** The cats that are to go, those that come later among them. */
   private wanted: Vehicle[] = [];
   private readonly totals = new Map<string, number>();
-  private king: Vehicle | null = null;
-  private mittens: King | null = null;
-  private falling = 0;
-  private felledBy: Vehicle | null = null;
+  /** The one it ends with. */
+  big: Big | null = null;
   private shed = 3;
   private hatched: Vehicle[] = [];
   private readonly told = new Set<string>();
@@ -132,29 +135,32 @@ export class Mission {
   /** Every cat at its post, asleep until somebody comes. */
   post(): void {
     const { game } = this;
-    this.wanted = [];
-    for (const [i, p] of game.world.cats.entries()) {
-      const v = game.build(p.cat, p.x, p.y, p.a);
+    for (const [i, { cat, x, y, a, tag = '', later }] of game.world.cats.entries()) {
+      const v = game.build(cat, x, y, a);
       v.asleep = true;
-      v.tag = p.tag ?? '';
-      if (p.later) {
-        v.away = true;
-        v.dead = 0;
+      v.tag = tag;
+      if (later) this.hides(v);
+      if (!giant(cat)) {
+        game.enlist(v, mindOf(cat, game, v, i));
+        continue;
       }
-      let mind: Mind;
-      if (p.cat === 'cat-king') {
-        this.king = v;
-        mind = this.mittens = new King(game, v);
-      } else mind = mindOf(p.cat, game, v, i);
-      game.enlist(v, mind);
-      if (v.tag) this.wanted.push(v);
+      this.big = new BIGS[cat](game, v);
+      game.enlist(v, this.big);
+      this.big.brings();
     }
+    this.wanted = game.vehicles.filter((v) => v.cat && v.tag);
     this.totals.clear();
     for (const t of this.targets()) this.totals.set(t.tag, (this.totals.get(t.tag) ?? 0) + 1);
   }
 
+  /** Its time has not come yet: nobody sees it, and nothing hurts it. */
+  hides(v: Vehicle): void {
+    v.away = true;
+    v.dead = 0;
+  }
+
   /** One more of them, out of nowhere with a puff: where one that is gone for good was, if any. */
-  adds(cat: Exclude<Cat, 'cat-king'>, x: number, y: number, a: number): Vehicle {
+  adds(cat: Small, x: number, y: number, a: number): Vehicle {
     const { game } = this;
     const { vehicles, fx } = game;
     const v = game.build(cat, x, y, a);
@@ -185,11 +191,9 @@ export class Mission {
     return [all - [...this.targets(tag)].length, all];
   }
 
-  /** How much is left of the king, 0 to 1, once he is there. */
+  /** How much is left of the big one, 0 to 1, once it is there. */
   get boss(): number | null {
-    const { king } = this;
-    if (!king || king.away || this.over) return null;
-    return this.falling || !king.alive ? 0 : Math.max(0, 1 - king.strain);
+    return this.over ? null : (this.big?.left ?? null);
   }
 
   /** The task to be shown: what was just done is looked at for a moment. */
@@ -198,9 +202,9 @@ export class Mission {
     return tasks[this.at - (this.pause > 0 || this.over === 'won' ? 1 : 0)]!;
   }
 
-  /** Whether the king sees stars. */
+  /** Whether the big one sees stars. */
   get dazed(): boolean {
-    return this.mittens?.dazed ?? false;
+    return this.big?.dazed ?? false;
   }
 
   /** What there is a bone for, and whether the driver has it: it is done, soon, and without the
@@ -210,6 +214,22 @@ export class Mission {
     return [won, won && this.clock <= this.orders.quick, won && this.lives === LIVES];
   }
 
+  /** How far it is along the road from one place to another, less than 0 for back: the shorter way
+   * round, but where the road ends nobody goes past its end. */
+  private along(from: number, to: number): number {
+    const { course } = this.game.world;
+    if (this.orders.round) return course.gap(from, to);
+    return this.come(to) - this.come(from);
+  }
+
+  /** How far a place along the road is from where they set out. */
+  private come(s: number): number {
+    const { course } = this.game.world;
+    const come = course.wrap(s - this.orders.start);
+    // a little way behind it, and not nearly round
+    return come > course.length - 300 ? come - course.length : come;
+  }
+
   /** Where to go for what is to be done next: along the road for as long as that is far off. */
   lead(v: Vehicle): { readonly x: number; readonly y: number } | null {
     const to = this.next(v);
@@ -217,7 +237,7 @@ export class Mission {
     const { course } = this.game.world;
     const there = course.near(to.x, to.y);
     if (!there) return to;
-    const on = Math.sign(course.gap(v.spot.s, there.s));
+    const on = Math.sign(this.along(v.spot.s, there.s));
     return course.stand(v.spot.s + on * BY_ROAD * 0.6);
   }
 
@@ -231,9 +251,9 @@ export class Mission {
     for (const t of this.targets(task.tag)) {
       const far = Math.hypot(t.x - v.x, t.y - v.y);
       const there = far > BY_ROAD && v.near ? course.near(t.x, t.y) : null;
-      const gap = there ? course.gap(v.spot.s, there.s) : 0;
+      const gap = there ? this.along(v.spot.s, there.s) : 0;
       // what one went by is further than what is to come
-      const way = there ? (gap > 0 ? gap : 2500 - gap) : far;
+      const way = there ? (gap > 0 ? gap : BEHIND - gap) : far;
       if (way < least) [best, least] = [t, way];
     }
     return best;
@@ -264,13 +284,15 @@ export class Mission {
     const { game } = this;
     if (game.waiting || !game.race.running) return;
     if (this.over) {
+      const was = this.after;
       this.after += dt;
+      if (this.over === 'won') this.last(was);
       return;
     }
     this.clock += dt;
     if (tick % 16 === 0) this.wake();
     if (tick % 48 === 7) this.gather();
-    if (this.falling > 0) this.crumbles(dt, tick);
+    this.big?.step(dt, tick);
     this.hatch(dt);
     if (this.pause > 0) {
       this.rumbles(dt);
@@ -293,9 +315,8 @@ export class Mission {
     }
     game.news.push({ text: task.done, big: true, tone: 'good' });
     game.noise('finish', game.me.x, game.me.y);
-    this.pause = next.tag === this.king?.tag ? RUMBLES.for : PAUSE;
-    // blind, they do not see what comes
-    if (task.tag === 'radar') game.give(game.me, 'strike');
+    this.pause = next.comes ? RUMBLES.for : PAUSE;
+    if (task.gives) game.give(game.me, task.gives);
   }
 
   private won(task: Task): void {
@@ -312,30 +333,53 @@ export class Mission {
     }
   }
 
-  /** The ground shakes, and what they kept in the hangar comes out of it. */
+  /** The rest of them go up, one after another: those that are near enough to be seen. */
+  private last(was: number): void {
+    const { game, after } = this;
+    const { me, vehicles } = game;
+    const n = Math.floor((after - LAST.first) / LAST.every);
+    if (after < LAST.first || n >= LAST.most || n === Math.floor((was - LAST.first) / LAST.every))
+      return;
+    let near: Vehicle | null = null;
+    let least: number = LAST.far;
+    for (const v of vehicles) {
+      if (!v.cat || !v.alive) continue;
+      const far = Math.hypot(v.x - me.x, v.y - me.y);
+      if (far < least) [near, least] = [v, far];
+    }
+    if (near) game.wreck(near, null);
+  }
+
+  /** The ground shakes, and there it is, the big one. */
   private rumbles(dt: number): void {
-    const { game, king, orders } = this;
+    const { game, big, orders } = this;
     const was = this.pause;
     this.pause -= dt;
-    if (!king?.away || orders.tasks[this.at]?.tag !== king.tag) return;
+    const comes = orders.tasks[this.at]?.comes;
+    if (!big || !comes) return;
     const at = (t: number): boolean => was > t && this.pause <= t;
+    const { x, y } = game.me;
     if (this.pause < RUMBLES.first && Math.floor(was * 9) !== Math.floor(this.pause * 9))
-      game.fx.jolt(game.me.x, game.me.y, 1.6);
-    if (at(RUMBLES.first) || at(RUMBLES.again)) game.noise('rumble', king.x, king.y);
-    if (at(RUMBLES.alarm)) game.noise('alarm', king.x, king.y);
+      game.fx.jolt(x, y, 1.6);
+    if (at(RUMBLES.first) || at(RUMBLES.again)) game.noise('rumble', x, y);
+    if (at(RUMBLES.alarm)) game.noise('alarm', x, y);
     if (!at(RUMBLES.there)) return;
-    for (const s of this.sites) if (s.tag === 'shed' && s.alive) game.ruins.batter(s.s, 1e6, null);
-    king.away = king.asleep = false;
-    king.dead = -1;
-    king.safe = 1.6;
-    game.news.push({ text: `${GARAGE[king.name].name} IS AWAKE!`, big: true, tone: 'bad' });
+    big.comes();
+    game.news.push({ text: comes, big: true, tone: 'bad' });
+  }
+
+  /** Whatever of their buildings is called that comes down at once. */
+  razes(tag: string): void {
+    for (const s of this.sites)
+      if (s.tag === tag && s.alive) this.game.ruins.batter(s.s, 1e6, null);
   }
 
   /** Those near a dog are awake, those far from all of them sleep. */
   private wake(): void {
     const { vehicles } = this.game;
     for (const v of vehicles) {
-      if (!v.cat || !v.alive) continue;
+      // the big one is never tired
+      if (!v.cat || !v.alive || this.big?.owns(v)) continue;
       let near = Infinity;
       for (const o of vehicles) {
         if (o.cat) break;
@@ -363,16 +407,18 @@ export class Mission {
   /** While the hangar stands more of them come out of it. */
   private hatch(dt: number): void {
     const { me } = this.game;
-    const shed = this.sites.find((s) => s.tag === 'shed');
-    if (!shed?.alive || this.orders.tasks[this.at]?.tag !== 'base') return;
-    if (Math.hypot(shed.x - me.x, shed.y - me.y) > SHED.near) return;
+    const tag = this.task?.hatch;
+    const shed = tag && this.sites.find((s) => s.tag === tag && s.alive);
+    if (!shed || Math.hypot(shed.x - me.x, shed.y - me.y) > SHED.near) return;
     this.shed -= dt;
     if (this.shed > 0) return;
     this.shed = SHED.every;
     this.hatched = this.hatched.filter((v) => v.alive);
     if (this.hatched.length >= SHED.most) return;
-    const a = -Math.PI / 2;
-    this.hatched.push(this.adds('cat-buggy', shed.x, shed.y - 96, a));
+    const { m } = shed.s;
+    const a = Math.atan2(m[1]!, m[0]!);
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    this.hatched.push(this.adds('cat-buggy', shed.x + c * SHED.out, shed.y + s * SHED.out, a));
   }
 
   // ---- who sees whom, and what that does to them
@@ -414,7 +460,7 @@ export class Mission {
 
   /** What a gun turns to. */
   prey(v: Vehicle): Prey | null {
-    if (v.cat) return this.nearest(v, v === this.king ? 1200 : SEES.far);
+    if (v.cat) return this.nearest(v, this.big?.owns(v) ? SEES.big : SEES.far);
     let best: Prey | null = null;
     let least = Infinity;
     const weigh = (o: Prey, more: number): void => {
@@ -442,11 +488,10 @@ export class Mission {
     return this.open(v, by) * (this.game.now(by) === this.game.me ? 1 : HARM.mates);
   }
 
-  /** How much more than another in its place one feels what it is hit by: that is about the king. */
+  /** How much more than another in its place one feels what it is hit by. */
   open(v: Vehicle, by: Vehicle): number {
-    if (v !== this.king) return 1;
-    const theirs = by.cat || this.game.now(by) === this.game.me ? 1 : KING.mates;
-    return theirs * (this.mittens?.dazed ? KING.dazed : 1);
+    const { big } = this;
+    return big?.owns(v) ? big.feels(v, by) : 1;
   }
 
   power(v: Vehicle): number {
@@ -455,37 +500,9 @@ export class Mission {
 
   // ---- what goes down
 
-  /** Whether one that has had enough does not go up yet: the king takes his time. */
+  /** Whether one that has had enough does not go up yet: the big one takes its time. */
   holds(v: Vehicle, by: Vehicle | null): boolean {
-    if (v !== this.king || this.falling < 0) return false;
-    if (!this.falling) {
-      this.falling = FALLS;
-      this.felledBy = by;
-      const { game } = this;
-      this.mittens?.falls();
-      game.noise('roar', v.x, v.y);
-      game.behold(0.7);
-    }
-    return true;
-  }
-
-  /** Blast after blast, and then all of him. */
-  private crumbles(dt: number, tick: number): void {
-    const { game, king } = this;
-    if (!king) return;
-    this.falling -= dt;
-    if (tick % 26 === 0) {
-      const [a, far] = [game.roll() * Math.PI * 2, 14 + game.roll() * 44];
-      const [x, y] = [king.x + Math.cos(a) * far, king.y + Math.sin(a) * far];
-      game.blast(x, y, king.z + 14 + game.roll() * 60, 11 + game.roll() * 5, king);
-    }
-    if (this.falling > 0) return;
-    this.falling = -1;
-    game.wreck(king, this.felledBy);
-    game.behold(1.1);
-    for (const [i, r] of [34, 26, 26].entries())
-      game.later(0.1 + i * 0.22, king.x + (i - 1) * 40, king.y + i * 14, king.z + 20, r, king);
-    this.spill(king, 40, 2.2);
+    return this.big?.holds(v, by) ?? false;
   }
 
   /** What somebody carried goes everywhere. */
@@ -507,6 +524,7 @@ export class Mission {
     }
     const mine = by !== null && !by.cat && game.now(by) === game.me;
     if (v.name === 'cat-truck') this.spill(v, 20, 0.9);
+    if (v.name !== 'cat-mouse') game.bark(v, 0.9);
     if (mine) this.pays();
     this.counts(v.tag, GARAGE[v.name].name, mine);
   }
@@ -550,17 +568,17 @@ export class Mission {
     const { course } = game.world;
     const mine = vehicles[i] === game.me;
     const { s } = race.entries[mine ? i : vehicles.indexOf(game.me)]!;
-    // nobody goes round a second time: how far they have come from where they set out
-    const come = course.wrap(s - orders.start);
-    const from = (come > course.length - 300 ? 0 : come) - (mine ? 0 : BACK.behind + i * 50);
     const near = (at: number): boolean => {
       const p = course.stand(course.wrap(orders.start + at));
       return vehicles.some(
         (o) => o.cat && o.alive && !o.asleep && Math.hypot(o.x - p.x, o.y - p.y) < BACK.room,
       );
     };
-    let at = Math.max(0, from);
-    for (let k = 0; mine && k < 14 && at > BACK.step && near(at); k++) at -= BACK.step;
+    // how far they have come from where they set out: where the road ends nobody is put back
+    // before its beginning
+    const least = orders.round ? -Infinity : 0;
+    let at = Math.max(least, this.come(s) - (mine ? 0 : BACK.behind + i * 50));
+    for (let k = 0; mine && k < 14 && at > least + BACK.step && near(at); k++) at -= BACK.step;
     return course.wrap(orders.start + at);
   }
 }

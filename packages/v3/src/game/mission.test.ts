@@ -264,9 +264,9 @@ test('the giant cat takes many hits, more to heart while he sees stars, and fall
   expect(m.boss).toBeCloseTo(1, 1);
   king.safe = 0;
   const usual = m.open(king, game.me);
-  Object.assign((m as unknown as { mittens: object }).mittens, { dazed: true });
+  m.big!.dazed = true;
   expect(m.open(king, game.me)).toBeGreaterThan(usual * 1.5);
-  Object.assign((m as unknown as { mittens: object }).mittens, { dazed: false });
+  m.big!.dazed = false;
   let n = 0;
   for (; n < 200 && king.strain < 1; n++) {
     const [a, up] = [n * 2.4, king.spec.mid + ((n % 5) - 2) * 9];

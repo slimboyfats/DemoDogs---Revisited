@@ -22,6 +22,9 @@ export const CATS = [
   'cat-king',
 ] as const;
 export type Cat = (typeof CATS)[number];
+/** The big ones, of which a mission has one, at its end; and all the others. */
+export type Giant = 'cat-king';
+export type Small = Exclude<Cat, Giant>;
 
 /** How well they aim, all of them: they turn their guns slowly, and shoot a little behind whoever
  * keeps moving. */

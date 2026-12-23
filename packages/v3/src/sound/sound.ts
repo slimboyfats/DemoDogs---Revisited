@@ -25,6 +25,11 @@ const APART: Partial<Record<Noise['what'], number>> = {
   cut: 0.07,
   clang: 0.06,
   whistle: 0.12,
+  slug: 0.035,
+  meow: 0.3,
+  squeak: 0.06,
+  roar: 0.6,
+  splash: 0.1,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -35,15 +40,28 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'crack',
   'fall',
   'plane',
+  'roar',
+  'rumble',
+  'alarm',
 ]);
 /** For how many seconds one is heard that goes on longer than others do. */
-const LONG: Partial<Record<Noise['what'], number>> = { gun: 0.5, thump: 0.5, plane: 4.5 };
+const LONG: Partial<Record<Noise['what'], number>> = {
+  gun: 0.5,
+  thump: 0.5,
+  plane: 4.5,
+  roar: 3.2,
+  rumble: 3.4,
+  alarm: 3,
+};
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
 
 /** What ears hear up to, and what gets through while time all but stands still. */
 const OPEN = 19000;
 const SHUT = 620;
+
+/** Where something is after so many seconds: a pitch, or how open a mouth is. */
+type Path = readonly (readonly [after: number, hertz: number])[];
 
 /** Where in the scale a note is, in half steps from the A above the middle C. */
 const hertz = (half: number): number => 440 * 2 ** (half / 12);
@@ -232,6 +250,68 @@ export class Sound {
     o.connect(g).connect(to);
     o.start(t);
     o.stop(t + long + 0.02);
+  }
+
+  /** A throat: a note that goes its way, through a mouth that opens and shuts, for as long as the
+   * way is. `rough`: how much of a growl is in it. */
+  private voice(
+    to: AudioNode,
+    pitch: Path,
+    mouth: Path,
+    vol: number,
+    { rough = 0, q = 1.6, after = 0 }: { rough?: number; q?: number; after?: number } = {},
+  ): void {
+    const { ac } = this;
+    const t = this.now + after;
+    const long = pitch.at(-1)![0];
+    const goes = (p: AudioParam, way: Path, k = 1): void =>
+      way.forEach(([at, f], i) => {
+        if (i) p.exponentialRampToValueAtTime(f * k, t + at);
+        else p.setValueAtTime(f * k, t);
+      });
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + long * 0.14);
+    g.gain.setValueAtTime(vol, t + long * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.001, t + long);
+    g.connect(to);
+    const lips = ac.createBiquadFilter();
+    lips.type = 'bandpass';
+    lips.Q.value = q;
+    goes(lips.frequency, mouth);
+    lips.connect(g);
+    // a little of it goes by, or there is nothing under it
+    const chest = ac.createBiquadFilter();
+    chest.type = 'lowpass';
+    goes(chest.frequency, mouth, 0.6);
+    const body = ac.createGain();
+    body.gain.value = 0.4;
+    chest.connect(body).connect(g);
+    for (const [k, much, type] of [
+      [1, 0.8, 'sawtooth'],
+      [1.007, 0.5, 'square'],
+    ] as const) {
+      const o = ac.createOscillator();
+      o.type = type;
+      goes(o.frequency, pitch, k);
+      const level = ac.createGain();
+      level.gain.value = much;
+      o.connect(level);
+      level.connect(lips);
+      level.connect(chest);
+      if (rough) {
+        // it flutters
+        const f = ac.createOscillator();
+        f.frequency.value = 31 * k;
+        const deep = ac.createGain();
+        deep.gain.value = much * rough;
+        f.connect(deep).connect(level.gain);
+        f.start(t);
+        f.stop(t + long);
+      }
+      o.start(t);
+      o.stop(t + long + 0.02);
+    }
   }
 
   // ---- what there is to hear
@@ -487,6 +567,117 @@ export class Sound {
         this.puff(g, 3.4, 640, 0.6, 1.1, 'bandpass', 0.55);
         break;
       }
+      case 'slug':
+        // a lump spat out of a round mouth: hollow, and higher than any dog's gun
+        tone(700 * jit, 0.13, 0.62 * v, 'triangle', 0.26);
+        tone(1050 * jit, 0.07, 0.15 * v, 'square', 0.35);
+        tone(150, 0.1, 0.5 * v, 'sine', 0.5);
+        puff(0.07, 1500 * jit, 1.1, 1.3 * v, 'bandpass', 0.4);
+        break;
+      case 'meow': {
+        const f = 470 * voice * jit;
+        const [a, b, c] = [f * 0.82, f * 1.5, f * 0.72];
+        this.voice(
+          to,
+          [
+            [0, a],
+            [0.13, b],
+            [0.3, b * 0.94],
+            [0.58, c],
+          ],
+          [
+            [0, 520],
+            [0.15, 2300],
+            [0.32, 1500],
+            [0.58, 560],
+          ],
+          0.62 * v,
+          { after: this.now - (this.last.get('blast') ?? -9) < 0.2 ? 0.4 : 0.05 },
+        );
+        break;
+      }
+      case 'squeak':
+        // a spring, and a wheel that wants oil
+        tone(2350 * jit, 0.06, 0.3 * v, 'sine', 1.4);
+        tone(3300 * jit, 0.07, 0.26 * v, 'sine', 0.72, 0.06);
+        for (let i = 0; i < 3; i++) puff(0.014, 3400, 3, 1.3 * v, 'bandpass', 1, i * 0.034);
+        break;
+      case 'roar':
+        // a cat as big as a house
+        this.voice(
+          to,
+          [
+            [0, 92 * jit],
+            [0.35, 178 * jit],
+            [0.9, 150 * jit],
+            [1.7, 64],
+          ],
+          [
+            [0, 300],
+            [0.35, 1150],
+            [0.95, 850],
+            [1.7, 260],
+          ],
+          1.3 * v,
+          { rough: 0.75, q: 1.1 },
+        );
+        puff(1.5, 700, 0.7, 0.9 * v, 'bandpass', 0.5, 0.12);
+        puff(1.1, 2600, 0.8, 0.22 * v, 'bandpass', 0.6, 0.2);
+        tone(72, 1.5, 0.6 * v, 'sine', 0.55, 0.08);
+        break;
+      case 'alarm': {
+        // up and down, and up and down again
+        const g = this.swell(to, 0.21 * v, 0.06, 1.7);
+        const horn = this.ac.createBiquadFilter();
+        horn.type = 'lowpass';
+        horn.frequency.value = 2100;
+        horn.connect(g);
+        const t = this.now;
+        for (const [k, type] of [
+          [1, 'sawtooth'],
+          [1.011, 'square'],
+        ] as const) {
+          const o = this.ac.createOscillator();
+          o.type = type;
+          o.frequency.setValueAtTime(330 * k, t);
+          for (const [at, f] of [
+            [0.4, 700],
+            [0.8, 350],
+            [1.2, 700],
+            [1.7, 300],
+          ] as const)
+            o.frequency.exponentialRampToValueAtTime(f * k, t + at);
+          o.connect(horn);
+          o.start(t);
+          o.stop(t + 1.72);
+        }
+        break;
+      }
+      case 'rumble': {
+        // something under the ground: felt first, then heard
+        const g = this.swell(to, 1.3 * v, 0.7, 2.2);
+        this.puff(g, 2.2, 120, 0.7, 0.9, 'lowpass', 1.6);
+        this.puff(g, 2.2, 300, 0.8, 1.3, 'bandpass', 0.8);
+        this.puff(g, 2.2, 760, 1, 0.5, 'bandpass', 0.6);
+        this.hum(g, 44, 62, 2.2, 0.35, 'sawtooth');
+        for (let i = 0; i < 16; i++) {
+          const after = 0.2 + Math.random() * 1.7;
+          const f = 240 + Math.random() * 620;
+          puff(0.05, f * 2.2, 1.8, 0.45 * v, 'bandpass', 0.7, after);
+          tone(f, 0.045, 0.1 * v, 'triangle', 0.6, after);
+        }
+        break;
+      }
+      case 'splash':
+        // a tank full of milk, all at once, and then drop after drop
+        puff(0.5, 2400, 0.6, 1.3 * v, 'lowpass', 0.22);
+        puff(0.7, 900, 0.9, 0.7 * v, 'bandpass', 0.5, 0.05);
+        tone(95, 0.3, 0.5 * v, 'sine', 0.6);
+        for (let i = 0; i < 11; i++) {
+          const f = 320 + Math.random() * 700;
+          tone(f, 0.055, 0.17 * v, 'sine', 1.9, 0.12 + Math.random() ** 1.4 * 0.85);
+        }
+        break;
       case 'step':
         puff(0.1, 260, 0.8, 1.2 * v, 'lowpass');
         tone(82 * jit, 0.1, 0.5 * v, 'sine', 0.6);

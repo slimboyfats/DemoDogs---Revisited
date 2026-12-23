@@ -16,12 +16,31 @@ export const MILK_RUN: Orders = {
   start: 420,
   crates: [1330, 2620, 3860, 5080, 6250, 7340, 8420, 9720, 10380],
   tasks: [
-    { tag: 'radar', what: 'RADARS', says: 'BLOW UP THE RADARS', done: 'THEY ARE BLIND NOW!' },
+    {
+      tag: 'radar',
+      what: 'RADARS',
+      says: 'BLOW UP THE RADARS',
+      done: 'THEY ARE BLIND NOW!',
+      // blind, they do not see what comes
+      gives: 'strike',
+    },
     { tag: 'gate', what: 'GATE', says: 'BREAK THROUGH THE GATE', done: 'WE ARE IN!' },
-    { tag: 'base', what: 'BASE', says: 'FLATTEN THE BASE', done: 'WHAT IS THAT RUMBLE?' },
-    { tag: 'king', what: 'KING', says: 'STOP KING MITTENS', done: 'GOOD DOGS!' },
+    {
+      tag: 'base',
+      what: 'BASE',
+      says: 'FLATTEN THE BASE',
+      done: 'WHAT IS THAT RUMBLE?',
+      hatch: 'shed',
+    },
+    {
+      tag: 'king',
+      what: 'KING',
+      says: 'STOP KING MITTENS',
+      done: 'GOOD DOGS!',
+      comes: 'KING MITTENS IS AWAKE!',
+    },
   ],
-  quick: 240,
+  quick: 180,
 };
 
 const UP = Math.PI / 2;
