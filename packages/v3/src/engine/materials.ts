@@ -21,6 +21,8 @@ export interface Material {
   readonly clear?: number;
   /** It flies out of its frame when something goes up nearby. */
   readonly shatters?: boolean;
+  /** Leaves: its blocks look as if some stood out and some lay deeper, and the sun comes through. */
+  readonly leafy?: boolean;
 }
 
 const LIST = {
@@ -64,13 +66,13 @@ const LIST = {
   plateDark: { color: '#6c6f72', rough: 0.55, metal: 0.3, grain: 0.13, tough: 1.5 },
   bone: { color: '#d9d3c4', rough: 0.55, grain: 0.09, tough: 1.4 },
   boneDark: { color: '#a29c8f', rough: 0.6, grain: 0.12, tough: 1.4 },
-  asphalt: { color: '#5f5c5a', rough: 0.95, grain: 0.13, groove: 0.22 },
-  asphaltDark: { color: '#555250', rough: 0.95, grain: 0.13, groove: 0.22 },
-  rubber: { color: '#464341', rough: 0.9, grain: 0.12, groove: 0.22 },
-  asphaltLight: { color: '#676360', rough: 0.95, grain: 0.13, groove: 0.22 },
+  asphalt: { color: '#696562', rough: 0.95, grain: 0.26, groove: 0.22 },
+  asphaltDark: { color: '#5a5755', rough: 0.95, grain: 0.24, groove: 0.22 },
+  rubber: { color: '#4a4745', rough: 0.9, grain: 0.22, groove: 0.22 },
+  asphaltLight: { color: '#726e6b', rough: 0.95, grain: 0.24, groove: 0.22 },
   line: { color: '#eceae2', rough: 0.8, grain: 0.07 },
-  kerbRed: { color: '#d3261f', rough: 0.6, grain: 0.09 },
-  kerbWhite: { color: '#ecebe5', rough: 0.6, grain: 0.07 },
+  kerbRed: { color: '#d02a22', rough: 0.8, grain: 0.2 },
+  kerbWhite: { color: '#e9e7e0', rough: 0.8, grain: 0.15 },
   grass: { color: '#728c3f', rough: 1, grain: 0.22 },
   grassLight: { color: '#8ca34c', rough: 1, grain: 0.2 },
   grassDark: { color: '#5d7836', rough: 1, grain: 0.2 },
@@ -81,14 +83,14 @@ const LIST = {
   wood: { color: '#a8743f', rough: 0.85, grain: 0.14 },
   woodDark: { color: '#75492a', rough: 0.9, grain: 0.15 },
   woodLight: { color: '#c89858', rough: 0.85, grain: 0.12 },
-  leaf: { color: '#437a2b', rough: 0.95, grain: 0.24, tough: 0.6 },
-  leafLight: { color: '#659439', rough: 0.95, grain: 0.2, tough: 0.6 },
-  leafPale: { color: '#8fae45', rough: 0.95, grain: 0.18, tough: 0.6 },
-  blossom: { color: '#f3b6cf', rough: 0.9, grain: 0.07, tough: 0.6 },
-  leafDark: { color: '#2f5b22', rough: 0.95, grain: 0.22, tough: 0.6 },
-  pine: { color: '#33693b', rough: 0.95, grain: 0.22, tough: 0.6 },
-  pineLight: { color: '#4b8246', rough: 0.95, grain: 0.2, tough: 0.6 },
-  pineDark: { color: '#244c2e', rough: 0.95, grain: 0.22, tough: 0.6 },
+  leaf: { color: '#4a7a33', rough: 0.95, grain: 0.4, tough: 0.6, leafy: true },
+  leafLight: { color: '#6c9443', rough: 0.95, grain: 0.34, tough: 0.6, leafy: true },
+  leafPale: { color: '#92ac50', rough: 0.95, grain: 0.3, tough: 0.6, leafy: true },
+  blossom: { color: '#f3b6cf', rough: 0.9, grain: 0.14, tough: 0.6, leafy: true },
+  leafDark: { color: '#365b29', rough: 0.95, grain: 0.42, tough: 0.6, leafy: true },
+  pine: { color: '#376840', rough: 0.95, grain: 0.38, tough: 0.6, leafy: true },
+  pineLight: { color: '#4f814d', rough: 0.95, grain: 0.34, tough: 0.6, leafy: true },
+  pineDark: { color: '#284c33', rough: 0.95, grain: 0.4, tough: 0.6, leafy: true },
   bark: { color: '#6f4a2e', rough: 1, grain: 0.18, tough: 1.15 },
   barkDark: { color: '#4f3320', rough: 1, grain: 0.18, tough: 1.15 },
   moss: { color: '#7f9a3c', rough: 1, grain: 0.18 },
@@ -96,11 +98,11 @@ const LIST = {
   petalWhite: { color: '#fdf6ec', rough: 0.8, grain: 0.04 },
   petalYellow: { color: '#ffce2e', rough: 0.8, grain: 0.06 },
   stoneLight: { color: '#c3c2bb', rough: 0.9, grain: 0.13, tough: 1.45 },
-  sand: { color: '#dcbd84', rough: 1, grain: 0.12 },
-  sandDark: { color: '#c4a068', rough: 1, grain: 0.14 },
-  desert: { color: '#d69a58', rough: 1, grain: 0.13 },
-  desertLight: { color: '#e6b574', rough: 1, grain: 0.12 },
-  desertDark: { color: '#bf7f43', rough: 1, grain: 0.15 },
+  sand: { color: '#d9ba82', rough: 1, grain: 0.2 },
+  sandDark: { color: '#c4a068', rough: 1, grain: 0.2 },
+  desert: { color: '#d69a58', rough: 1, grain: 0.19 },
+  desertLight: { color: '#e6b574', rough: 1, grain: 0.18 },
+  desertDark: { color: '#bf7f43', rough: 1, grain: 0.2 },
   rust1: { color: '#b2532b', rough: 0.95, grain: 0.13, tough: 1.15 },
   rust2: { color: '#c9713a', rough: 0.95, grain: 0.13, tough: 1.15 },
   rust3: { color: '#de9852', rough: 0.95, grain: 0.12, tough: 1.15 },
@@ -109,9 +111,9 @@ const LIST = {
   dryGrass: { color: '#d8b552', rough: 1, grain: 0.16, tough: 0.6 },
   cactus: { color: '#4f9440', rough: 0.9, grain: 0.14, tough: 0.8 },
   cactusDark: { color: '#357030', rough: 0.9, grain: 0.14, tough: 0.8 },
-  pitch: { color: '#4f4a4b', rough: 0.95, grain: 0.13, groove: 0.22 },
-  pitchDark: { color: '#454042', rough: 0.95, grain: 0.13, groove: 0.22 },
-  pitchWorn: { color: '#383335', rough: 0.9, grain: 0.12, groove: 0.22 },
+  pitch: { color: '#585254', rough: 0.95, grain: 0.26, groove: 0.22 },
+  pitchDark: { color: '#4a4547', rough: 0.95, grain: 0.24, groove: 0.22 },
+  pitchWorn: { color: '#3b3638', rough: 0.9, grain: 0.22, groove: 0.22 },
   lineYellow: { color: '#f3c22b', rough: 0.8, grain: 0.07 },
   pane: { color: '#a5dcec', rough: 0.05, grain: 0.03, tough: 0.45, clear: 0.2, shatters: true },
   pool: { color: '#2fc4ea', rough: 0.06, grain: 0.08, tough: 0.5, clear: 0.55 },
@@ -130,9 +132,9 @@ const LIST = {
   pavingDark: { color: '#bdb5a6', rough: 0.95, grain: 0.1, groove: 0.3 },
   cobble: { color: '#a59d8f', rough: 0.95, grain: 0.18, groove: 0.6 },
   cobbleDark: { color: '#857d70', rough: 0.95, grain: 0.18, groove: 0.6 },
-  tar: { color: '#606469', rough: 0.95, grain: 0.11, groove: 0.22 },
-  tarDark: { color: '#55595e', rough: 0.95, grain: 0.11, groove: 0.22 },
-  tarWorn: { color: '#44474c', rough: 0.9, grain: 0.11, groove: 0.22 },
+  tar: { color: '#686c72', rough: 0.95, grain: 0.24, groove: 0.22 },
+  tarDark: { color: '#5a5e64', rough: 0.95, grain: 0.22, groove: 0.22 },
+  tarWorn: { color: '#484b51', rough: 0.9, grain: 0.2, groove: 0.22 },
   water: { color: '#6fcdf6', rough: 0.4, grain: 0.1 },
   shard: { color: '#d4f3ff', rough: 0.15, glow: 0.12, grain: 0.12 },
   navy: { color: '#1c3f8f', rough: 0.5, grain: 0.08 },
@@ -159,7 +161,9 @@ const LIST = {
   smoke: { color: '#5d5a58', rough: 1, grain: 0.04, groove: 0 },
   flame: { color: '#ff8a10', rough: 1, glow: 0.6, grain: 0.05 },
   fire: { color: '#ffbe1e', rough: 1, glow: 0.8, grain: 0.05 },
-  fireHot: { color: '#ffee90', rough: 1, glow: 1.4, grain: 0.02 },
+  fireHot: { color: '#fff0b4', rough: 1, glow: 1.4, grain: 0.02 },
+  fireGold: { color: '#ffd04a', rough: 1, glow: 1.05, grain: 0.02 },
+  cinder: { color: '#8e2c12', rough: 1, glow: 0.22, grain: 0.1 },
   fur: { color: '#c98a4b', rough: 0.95, grain: 0.14 },
   furLight: { color: '#f0dcb8', rough: 0.95, grain: 0.1 },
   furDark: { color: '#5d3b22', rough: 0.95, grain: 0.14 },
@@ -185,6 +189,9 @@ export const clear = (n: number): boolean => clears[n] === 1;
 
 const panes = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).shatters ? 1 : 0))]);
 export const shatters = (n: number): boolean => panes[n] === 1;
+
+const leaves = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).leafy ? 1 : 0))]);
+export const leafy = (n: number): boolean => leaves[n] === 1;
 
 const toughness = Float32Array.from([1, ...names.map((n) => (LIST[n] as Material).tough ?? 1)]);
 /** How well a material holds against a blow. */
@@ -245,7 +252,7 @@ export function materialTable(): Uint8Array {
     // glass is no metal: how much it hides has that place
     put(1, rough, m.clear ?? m.metal ?? 0, grain, groove);
     const lay = LAYS[n];
-    put(2, lay === 'grass' ? 1 : lay === 'smooth' ? 0.5 : 0, grain, groove, 0);
+    put(2, lay === 'grass' ? 1 : lay === 'smooth' ? 0.5 : 0, grain, groove, m.leafy ? 1 : 0);
     const shines = rough <= 0.75 || glow > 0;
     for (let s = 0; s < 16; s++)
       put(

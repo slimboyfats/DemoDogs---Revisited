@@ -101,14 +101,19 @@ test('mice come out of the last of them only for whoever is behind it', () => {
   const last = called(game, 'cat-rear');
   const mice = (): number =>
     game.vehicles.filter((v) => v.name === 'cat-mouse' && v.alive && !v.away).length;
+  // the driver's mates may not come near it either
+  for (const v of game.vehicles)
+    if (!v.cat && v !== game.me) Object.assign(v, { dead: 0, away: true });
   run(game, 3);
   const before = mice();
+  let most = 0;
   for (let i = 0; i < 12; i++) {
     stand(game, last.spot.s - 300);
     game.me.safe = 0.3;
     run(game, 0.5);
+    most = Math.max(most, mice());
   }
   expect(before).toBe(0);
-  expect(mice()).toBeGreaterThan(0);
-  expect(mice()).toBeLessThan(4);
+  expect(most).toBeGreaterThan(0);
+  expect(most).toBeLessThan(4);
 });

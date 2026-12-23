@@ -34,14 +34,33 @@ export interface Loose {
 const COOLING = [
   M.fireHot,
   M.fireHot,
-  M.fire,
+  M.fireGold,
+  M.fireGold,
   M.fire,
   M.fire,
   M.flame,
   M.flame,
   M.ember,
+  M.ember,
+  M.cinder,
   M.char,
 ] as const;
+
+/** What a puff of smoke is made of: small cubes about its middle, each with its place, how big it is
+ * beside the others and its tone, the lowest dark and the highest light. */
+const CLUSTER = Array.from({ length: 14 }, (_, i) => {
+  const z = 1 - (2 * ((i * 5) % 14) + 1) / 14;
+  const far = 0.45 + 0.55 * (((i * 9) % 14) / 14);
+  const a = i * 2.39996;
+  const flat = Math.sqrt(1 - z * z) * far;
+  return {
+    x: Math.cos(a) * flat,
+    y: Math.sin(a) * flat,
+    z: z * far * 0.8,
+    size: 0.72 + 0.56 * (((i * 11) % 14) / 14),
+    tone: z < -0.45 ? 0 : z < 0.05 ? 1 : z < 0.6 ? 2 : 3,
+  };
+});
 
 const FIELDS = 18;
 const enum F {
@@ -182,11 +201,27 @@ export class Cubes {
       const soft = all[o + F.SOFT]!;
       const [x, y, z] = [all[o + F.X]!, all[o + F.Y]!, all[o + F.Z]!];
       if (soft) {
-        // smoke swells and thins out, and goes in small blocks rather than as a pale big one
-        const size =
-          all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t)) * Math.min(1, (1 - t) * 2.2);
-        const thick = soft * Math.min(1, t * 8) * pow(1 - t, 0.7);
-        r.softs.add(x, y, z, size, turn, turn * 0.4, all[o + F.M]!, thick);
+        // smoke swells and thins out: a heap of small cubes that drift apart as they go
+        const wide = all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t));
+        const n = Math.max(4, Math.min(CLUSTER.length, Math.round(2 + wide * 0.5)));
+        const size = wide * Math.sqrt(1.25 / n) * Math.min(1, (1 - t) * 1.7);
+        const thick = Math.min(0.92, soft * 1.5) * Math.min(1, t * 9) * pow(1 - t, 0.6);
+        const c = Math.cos(turn) * wide * 0.62;
+        const s = Math.sin(turn) * wide * 0.62;
+        for (let k = 0; k < n; k++) {
+          const q = CLUSTER[k]!;
+          r.softs.add(
+            x + q.x * c - q.y * s,
+            y + q.x * s + q.y * c,
+            z + q.z * wide * 0.62,
+            size * q.size,
+            turn + k,
+            turn * 0.4 + k * 0.7,
+            all[o + F.M]!,
+            thick,
+            q.tone,
+          );
+        }
         continue;
       }
       // swells quickly, stays, and is gone small
@@ -197,7 +232,17 @@ export class Cubes {
         burnt < 0
           ? all[o + F.M]!
           : COOLING[Math.floor((burnt + t * (1 - burnt)) * COOLING.length)]!;
-      r.cubes.add(x, y, z, size, turn, 0.35, m, (Swarm.glow(m) + all[o + F.GLOW]!) / 2);
+      r.cubes.add(
+        x,
+        y,
+        z,
+        size,
+        turn,
+        0.35,
+        m,
+        (Swarm.glow(m) + all[o + F.GLOW]!) / 2,
+        1 + (i % 3),
+      );
     }
   }
 }

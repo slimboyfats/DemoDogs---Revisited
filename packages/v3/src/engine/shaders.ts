@@ -268,7 +268,7 @@ in mediump vec4 v_fill;
 in mediump vec3 v_back;
 in vec3 v_view;
 out vec4 o_color;
-${cut ? HOLED : ''}
+${cut ? HOLED : 'uniform vec3 u_eye;'}
 void main() {
   ivec2 cell;
   uvec4 F = face(cell);
@@ -326,6 +326,11 @@ void main() {
       + GLINT * sun * fr * min(r2 * r2 / (d * d) * 0.3, 6.0)
       + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x)
       + color * glow * 4.4;
+    // light lies across paint and glass in two strokes, still over the ground: whoever drives has
+    // them run over the roof
+    float at = sin(dot(u_eye.xy - v_view.xy, vec2(0.036, 0.047)) + r.x * 2.6 + r.y * 1.7);
+    float light = smoothstep(0.66, 0.8, at) + 0.55 * smoothstep(0.28, 0.36, at) * smoothstep(0.52, 0.44, at);
+    c += HORIZON * light * max(0.82 - finish.x * 1.4, 0.0) * (0.3 + 0.7 * sky) * max(n.z, 0.2);
   }
   o_color = vec4(shown(c, gl_FragCoord.xy * u_frame.xy), 1.0);
 }`;
@@ -340,8 +345,7 @@ ${PLACED}
 uniform vec3 u_sun;
 uniform vec3 u_eye;
 ${SHADE}
-flat out uvec2 v_face;
-flat out highp int v_coat;     // where its first face is in the table of coats
+flat out highp ivec3 v_coat;   // where its first face is in the table of coats, how many go each way
 flat out mediump vec4 v_edge;  // how much brighter its edges are in the sun, to its four sides
 flat out float v_dusky;        // whether anything that moves throws a shadow on it
 out vec2 v_uv;
@@ -357,8 +361,7 @@ out vec3 v_view;`
 void main() {
   Corner c = corner();
   vec4 own = texelFetch(u_things, c.own, 0);
-  v_face = c.face;
-  v_coat = int(c.face.x) + int(own.x);
+  v_coat = ivec3(int(c.face.x) + int(own.x), c.face.y & 1023u, c.face.y >> 10);
   v_dusky = own.y;
   v_uv = c.uv;
   float nl = max(dot(c.n, u_sun), 0.0);
@@ -369,12 +372,10 @@ void main() {
   v_shadow = vec4(moving(shadowed(c.p - vec3(c.still, 0.0), c.n)), dim(gl_Position));
 }`;
 export const thingFS = (cut = false): string => `${HEAD}
-uniform usampler2D u_faces;
-uniform sampler2D u_coats;
+uniform usampler2D u_coats;
 uniform sampler2DShadow u_shadow;
 uniform vec3 u_dusk;
-flat in uvec2 v_face;
-flat in highp int v_coat;
+flat in highp ivec3 v_coat;
 flat in mediump vec4 v_edge;
 flat in float v_dusky;
 in vec2 v_uv;
@@ -388,31 +389,28 @@ in vec3 v_view;${HOLED}`
     : ''
 }
 void main() {
-  ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
-  ivec2 cell = clamp(ivec2(v_uv), ivec2(0), size - 1);
-  int i = cell.y * size.x + cell.x;
-  int a = int(v_face.x) + i, b = v_coat + i;
-  uvec4 F = texelFetch(u_faces, ivec2(a & 2047, a >> 11), 0);
-  vec4 coat = texelFetch(u_coats, ivec2(b & 2047, b >> 11), 0);
+  ivec2 cell = clamp(ivec2(v_uv), ivec2(0), v_coat.yz - 1);
+  int i = v_coat.x + cell.y * v_coat.y + cell.x;
+  uvec4 K = texelFetch(u_coats, ivec2(i & 2047, i >> 11), 0);
+  vec3 c = vec3(K.r & 255u, K.r >> 8, K.g & 255u) / 255.0;
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
   vec2 px = max(fwidth(v_uv), 1e-4);
-  ${cut ? 'if (holed(v_u, f, F.b)) { discard; return; }' : ''}
-  int code = int(coat.a * 255.0 + 0.5);
-  float stays = float(code >> 2) / 63.0;       // how bright it still is without the sun
-  float groove = float(code & 3) * 0.04;
+  ${cut ? 'if (holed(v_u, f, K.a)) { discard; return; }' : ''}
+  float stays = float(K.g >> 10) / 63.0;       // how bright it still is without the sun
+  float groove = float((K.g >> 8) & 3u) * 0.04;
 
   // the corners between blocks are dark, and so is what stands close under something
-  vec4 k = vec4(uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u);
+  vec4 k = vec4(uvec4(K.b, K.b >> 2, K.b >> 4, K.b >> 6) & 3u);
   float dark = mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y) * (0.035 + 0.07 * stays);
 
   // every block has a worn edge: a fine groove to the next one, a bright bevel where it ends
   bvec2 far = greaterThan(f, vec2(0.5));
-  uvec2 e = uvec2(F.a >> (far.x ? 2 : 0), F.a >> (far.y ? 6 : 4)) & 3u;
+  uvec2 e = uvec2(K.b >> (far.x ? 10 : 8), K.b >> (far.y ? 14 : 12)) & 3u;
   vec2 near = clamp((max(vec2(0.13), px * 0.9) - min(f, 1.0 - f)) / max(vec2(0.13), px * 0.9) * 1.6, 0.0, 1.0) * min(vec2(1.0), 0.42 / px);
   vec2 outer = near * vec2(equal(e, uvec2(1u)));
   vec2 level = near * vec2(equal(e, uvec2(0u))) * groove;
   vec2 lit = mix(vec2(far.x ? v_edge.y : v_edge.x, far.y ? v_edge.w : v_edge.z), vec2(0.0), stays) + 0.095;
-  vec3 c = coat.rgb * (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit)) * v_shadow.w;
+  c *= (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit)) * v_shadow.w;
   if (v_dusky > 0.5) c *= mix(stays * u_dusk, vec3(1.0), texture(u_shadow, v_shadow.xyz));
   o_color = vec4(c, 1.0);
 }`;
@@ -540,6 +538,10 @@ void main() {
   o_color = vec4(about(at, LODS.x), about(at, LODS.y), about(at, LODS.z), about(at, LODS.w));
 }`;
 
+/** What is the same all over a triangle is taken from its last corner: the others need not work it
+ * out. */
+const LAST = 'if (gl_VertexID % 3 != 2) return;';
+
 /** What tyres left on the ground (engine/marks.ts), block by block of it. */
 export const MARK_VS = `${HEAD}
 ${LIGHTS}
@@ -565,12 +567,14 @@ void main() {
   int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID];
   v_p = (k == 1 || k == 2 ? b + along * wide : a - along * wide)
     + vec2(-along.y, along.x) * (k >= 2 ? wide : -wide);
+  gl_Position = a_look.x > 0.0 ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   v_ends = vec4(a, b);
   v_look = vec3(a_look.x / 16.0, a_look.y / 255.0, a_look.z);
+  v_light = v_dark = vec3(0.0);
+  ${LAST}
   bool earth = a_look.z > 1.5;
   v_light = lit(u_ground[earth ? 2 : 0]);
   v_dark = lit(u_ground[earth ? 3 : 1]);
-  gl_Position = a_look.x > 0.0 ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 export const MARK_FS = `${HEAD}
 in vec2 v_p;
@@ -622,7 +626,9 @@ ${SHADE}
 flat out vec3 v_color;
 void main() {
   vec3 n;
-  vec3 p = cube(n);
+  gl_Position = u_vp * vec4(cube(n), 1.0);
+  v_color = vec3(0.0);
+  ${LAST}
   vec3 color = a_paint.rgb * a_paint.rgb;
   float sun = max(dot(n, u_sun), 0.0);
   if (sun > 0.0) sun *= sunlit(shadowed(a_at.xyz + n * a_at.w * 0.5, n));
@@ -630,7 +636,6 @@ void main() {
   float side = 1.0 - max(n.z, 0.0);
   vec3 fire = color * a_paint.a * (4.4 - 2.3 * side) * (1.0 - side * vec3(0.0, 0.16, 0.3));
   vec3 c = (color + 0.02) * (SUN * sun + SKY * (0.7 + 0.24 * n.z)) + fire;
-  gl_Position = u_vp * vec4(p, 1.0);
   v_color = shown(c, (u_vp * vec4(a_at.xyz, 1.0)).xy / gl_Position.w * 0.5 + 0.5);
 }`;
 export const CUBE_FS = `${HEAD}
@@ -656,10 +661,11 @@ ${SHADE}
 flat out vec4 v_color;
 void main() {
   vec3 n;
-  vec3 p = cube(n);
+  gl_Position = u_vp * vec4(cube(n), 1.0);
+  v_color = vec4(0.0);
+  ${LAST}
   float sun = sunlit(shadowed(a_at.xyz, vec3(0.0, 0.0, 1.0)));
   vec3 light = SUN * (0.3 + 0.34 * max(dot(n, u_sun), 0.0)) * sun + mix(HORIZON, ZENITH, 0.3) * (0.42 + 0.14 * n.z);
-  gl_Position = u_vp * vec4(p, 1.0);
   v_color = vec4(shown(a_paint.rgb * a_paint.rgb * light, vec2(0.5)) * a_paint.a, a_paint.a);
 }`;
 export const SOFT_FS = `${HEAD}

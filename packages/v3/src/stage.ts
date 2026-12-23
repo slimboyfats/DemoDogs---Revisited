@@ -49,6 +49,7 @@ function showThings(r: Renderer, names: readonly string[], cam: Camera, turn: nu
   });
   const long = all.reduce((a, { wide }) => a + wide, 0);
   return () => {
+    r.prepare(cam);
     for (let i = -1; i < 2; i++) r.draw(ground, translation(-320 + i * 640, -300, -6));
     let x = -long / 2;
     for (const { h, scale, wide } of all) {
@@ -134,6 +135,7 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
   const ground: Handle = r.upload(meshVolume(stageGround()));
   const spin = n('spin', 0);
   return (t) => {
+    r.prepare(cam);
     for (let i = -1; i < 2; i++) r.draw(ground, translation(-320 + i * 640, -300, -6));
     for (const { name, built, at } of shown) {
       const turn = ((n('turn', -24) + t * spin) * Math.PI) / 180;

@@ -538,7 +538,9 @@ export class Renderer {
       p = programs.soft.use();
       lit(p);
       this.softs.draw(18);
+      // light laid over light: it fills up what is missing to white, and never goes past it
       gl.disable(gl.DEPTH_TEST);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
       p = programs.halo.use();
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       const f = 1 / Math.tan(cam.lens / 2);

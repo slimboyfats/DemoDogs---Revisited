@@ -1,5 +1,5 @@
 import { ORDER } from './facing';
-import { clear } from './materials';
+import { clear, leafy } from './materials';
 import { Volume } from './volume';
 
 /**
@@ -77,6 +77,13 @@ const SHADES = ((): Uint8Array => {
 
 export const shadeOf = (x: number, y: number, z: number): number =>
   SHADES[((x + z * 23) & 63) | (((y + z * 37) & 63) << 6)]!;
+
+/** How far a leaf seems to stand out among those round it, 0 to 2: nothing does, but it is lit as if
+ * it did, and a crown of a few smooth clumps looks like leaves all over. */
+const outOf = (x: number, y: number, z: number): number => {
+  const n = SHADES[((x * 7 + z * 31 + 11) & 63) | (((y * 5 + z * 19) & 63) << 6)]!;
+  return n < 4 ? 0 : n < 11 ? 1 : 2;
+};
 
 export interface MeshOptions {
   /** Leave out the faces that look down, for what lies on the ground for good. */
@@ -214,30 +221,46 @@ function meshSolid(vol: Volume, { floor = true, plain = false }: MeshOptions): M
           need[c]! &= ~bit;
           const e = c + out;
           // the eight cells round it, one step out: what stands there darkens its corners
-          const we = g[e - su] ? 1 : 0;
-          const ea = g[e + su] ? 1 : 0;
-          const so = g[e - sv] ? 1 : 0;
-          const no = g[e + sv] ? 1 : 0;
-          const sw = g[e - su - sv] ? 1 : 0;
-          const se = g[e + su - sv] ? 1 : 0;
-          const nw = g[e - su + sv] ? 1 : 0;
-          const ne = g[e + su + sv] ? 1 : 0;
+          let we = g[e - su] ? 1 : 0;
+          let ea = g[e + su] ? 1 : 0;
+          let so = g[e - sv] ? 1 : 0;
+          let no = g[e + sv] ? 1 : 0;
+          let sw = g[e - su - sv] ? 1 : 0;
+          let se = g[e + su - sv] ? 1 : 0;
+          let nw = g[e - su + sv] ? 1 : 0;
+          let ne = g[e + su + sv] ? 1 : 0;
           F[o] = g[c] || g[e]!;
+          let tone = shadeOf(cx, cy, cz);
+          let drops = 0;
+          if (!plain && leafy(F[o]!)) {
+            const me = outOf(cx, cy, cz);
+            tone = Math.min(15, Math.round(tone * 0.62 + me * 3));
+            const by = (a: number, b: number): number =>
+              outOf(cx + a * ux + b * vx, cy + a * uy + b * vy, cz + a * uz + b * vz);
+            const [w1, e1, s1, n1] = [by(-1, 0), by(1, 0), by(0, -1), by(0, 1)];
+            drops = (w1 < me ? 1 : 0) | (e1 < me ? 2 : 0) | (s1 < me ? 4 : 0) | (n1 < me ? 8 : 0);
+            if (g[c - su] && w1 > me) we = 1;
+            if (g[c + su] && e1 > me) ea = 1;
+            if (g[c - sv] && s1 > me) so = 1;
+            if (g[c + sv] && n1 > me) no = 1;
+            if (g[c - su - sv] && by(-1, -1) > me) sw = 1;
+            if (g[c + su - sv] && by(1, -1) > me) se = 1;
+            if (g[c - su + sv] && by(-1, 1) > me) nw = 1;
+            if (g[c + su + sv] && by(1, 1) > me) ne = 1;
+          }
           if (we | ea | so | no | sw | se | nw | ne)
             F[o + 1] =
               (we & so ? 3 : we + so + sw) |
               ((ea & so ? 3 : ea + so + se) << 2) |
               ((we & no ? 3 : we + no + nw) << 4) |
               ((ea & no ? 3 : ea + no + ne) << 6);
-          F[o + 2] =
-            ((plain ? 15 : openness(cx, cy, cz, axis, sign, X, Y, top + 2)) << 4) |
-            shadeOf(cx, cy, cz);
+          F[o + 2] = ((plain ? 15 : openness(cx, cy, cz, axis, sign, X, Y, top + 2)) << 4) | tone;
           // each side: 2 where a wall goes up from it, 1 where it is the edge of a drop
           F[o + 3] =
-            (we ? 2 : g[c - su] ? 0 : 1) |
-            ((ea ? 2 : g[c + su] ? 0 : 1) << 2) |
-            ((so ? 2 : g[c - sv] ? 0 : 1) << 4) |
-            ((no ? 2 : g[c + sv] ? 0 : 1) << 6);
+            (we ? 2 : g[c - su] ? drops & 1 : 1) |
+            ((ea ? 2 : g[c + su] ? (drops >> 1) & 1 : 1) << 2) |
+            ((so ? 2 : g[c - sv] ? (drops >> 2) & 1 : 1) << 4) |
+            ((no ? 2 : g[c + sv] ? drops >> 3 : 1) << 6);
           cx += ux;
           cy += uy;
           cz += uz;

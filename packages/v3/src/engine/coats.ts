@@ -57,7 +57,7 @@ export class Coats {
   ) {
     this.batch = new Batch(gl, store, many, 1);
     this.tex = texture(gl, gl.NEAREST);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, ROW, COAT_ROWS);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16UI, ROW, COAT_ROWS);
     this.fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);

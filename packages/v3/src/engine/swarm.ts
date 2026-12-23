@@ -4,13 +4,19 @@ import { linear, MATERIALS, materialOf } from './materials';
 /** Numbers to one: its middle and side, turn and tip, and its colour in one. */
 const SIZE = 7;
 
-/** Each material's colour in one number, a byte each, red lowest: the root of it as light. */
+/** How light or dark a cube may be beside what it is made of: no two next to each other are alike. */
+export const TONES = [0.74, 0.88, 1, 1.12] as const;
+/** Each material's colour in one number, a byte each, red lowest: the root of it as light. One for
+ * each of its tones. */
 const paints = ((): Uint32Array => {
-  const t = new Uint32Array(MATERIALS + 1);
-  for (let m = 1; m <= MATERIALS; m++) {
-    const [r, g, b] = linear(materialOf(m).color).map((c) => Math.round(Math.sqrt(c) * 255));
-    t[m] = (r! | (g! << 8) | (b! << 16)) >>> 0;
-  }
+  const t = new Uint32Array((MATERIALS + 1) * 4);
+  for (let m = 1; m <= MATERIALS; m++)
+    TONES.forEach((tone, k) => {
+      const [r, g, b] = linear(materialOf(m).color).map((c) =>
+        Math.round(Math.sqrt(Math.min(1, c * tone)) * 255),
+      );
+      t[m * 4 + k] = (r! | (g! << 8) | (b! << 16)) >>> 0;
+    });
   return t;
 })();
 const glows = Float32Array.from({ length: MATERIALS + 1 }, (_, m) =>
@@ -52,7 +58,7 @@ export class Swarm {
   }
 
   /** One more: `m` its material, `much` its glow (0 to 2, over the material's own) or how thick
-   * it is (0 to 1), halved here or not by who draws it. */
+   * it is (0 to 1), halved here or not by who draws it; `tone` which of `TONES` it has. */
   add(
     x: number,
     y: number,
@@ -62,6 +68,7 @@ export class Swarm {
     tip: number,
     m: number,
     much: number,
+    tone = 2,
   ): void {
     const o = this.n++ * SIZE;
     if (o === this.floats.length) {
@@ -77,7 +84,8 @@ export class Swarm {
     f[o + 3] = size;
     f[o + 4] = turn;
     f[o + 5] = tip;
-    this.bytes[o + 6] = (paints[m]! | (Math.max(0, Math.min(255, much * 255)) << 24)) >>> 0;
+    this.bytes[o + 6] =
+      (paints[m * 4 + tone]! | (Math.max(0, Math.min(255, much * 255)) << 24)) >>> 0;
   }
 
   /** How much light a material gives off by itself. */

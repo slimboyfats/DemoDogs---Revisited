@@ -12,15 +12,17 @@ class Sheets {
   readonly swell: Float32Array;
   readonly lush: Float32Array;
   readonly fine: Float32Array;
+  /** How much shorter it is, towards the road. */
+  readonly short: Float32Array;
 
   constructor(n: number) {
     const row = (): Float32Array => new Float32Array(n * n);
-    [this.swell, this.lush, this.fine] = [row(), row(), row()];
+    [this.swell, this.lush, this.fine, this.short] = [row(), row(), row(), row()];
   }
 }
 
-/** Grass that swells a little away from the road, in soft patches of three greens, with clumps of
- * it that stand higher and flowers. */
+/** Grass that swells a little away from the road, in soft patches of three greens, longer here and
+ * shorter there, with flowers in it. */
 export class Meadow implements Country {
   private readonly sheets = new Map<number, Sheets>();
   private readonly plant: Place = { s: 0, d: 0 };
@@ -54,40 +56,35 @@ export class Meadow implements Country {
     p.top[k] = t > 0.6 ? M.grassLight : t < 0.36 ? M.grassDark : M.grass;
     p.shade[k] = Math.max(0, Math.min(15, 1.5 + tone * 11 + roll * 3));
     p.crust[k] = GRASS;
+    f.short[k] = near ? Math.max(0, 0.7 - off / 40) : 0;
     this.green = true;
   }
 
   end(): void {
     if (!this.green) return;
-    this.clumps();
+    this.blades();
     this.tufts();
   }
 
-  /** Clumps of longer grass, a few blocks each, thicker where it is lush. */
-  private clumps(): void {
+  /** The grass itself: every two by two blocks of it stand so high, higher where it is lush, and
+   * the higher the more sun it gets. */
+  private blades(): void {
     const { p, x0, y0 } = this;
-    const { lush } = this.f;
+    const { lush, fine, short } = this.f;
     const { n } = p;
-    for (let b = Math.floor(y0 / 3); b * 3 < y0 + n; b++)
-      for (let a = Math.floor(x0 / 3); a * 3 < x0 + n; a++) {
+    for (let j = 0, k = 0; j < n; j++)
+      for (let i = 0; i < n; i++, k++) {
+        if (p.crust[k] !== GRASS) continue;
+        const a = (x0 + i) >> 1;
+        const b = (y0 + j) >> 1;
         const roll = dice(a, b, 31);
-        if (roll > 0.42) continue;
-        const i0 = a * 3 - x0;
-        const j0 = b * 3 - y0;
-        const mid = Math.max(0, Math.min(n - 1, i0 + 1)) + Math.max(0, Math.min(n - 1, j0 + 1)) * n;
-        if (roll > 0.05 + lush[mid]! * 0.34) continue;
-        const look = dice(a, b, 32);
-        const wide = look < 0.25 ? 1 : look < 0.7 ? 2 : 3;
-        const deep = (look * 7.3) % 1 < 0.5 ? 1 : 2;
-        const tone = (look * 13.7) % 1;
-        for (let j = Math.max(0, j0); j < Math.min(n, j0 + deep); j++)
-          for (let i = Math.max(0, i0); i < Math.min(n, i0 + wide); i++) {
-            const k = i + j * n;
-            if (p.crust[k] !== GRASS) continue;
-            p.tall[k] = tone > 0.86 ? 2 : 1;
-            p.top[k] = tone > 0.3 ? M.grassLight : M.grass;
-            p.shade[k] = 7 + tone * 6 + dice(i + x0, j + y0, 33) * 2;
-          }
+        const t = roll + lush[k]! * 0.75 + fine[k]! * 0.45 - short[k]!;
+        const high = t > 1.62 ? 3 : t > 1.36 ? 2 : t > 0.98 ? 1 : 0;
+        p.tall[k] = high;
+        p.shade[k] = Math.max(0, Math.min(15, p.shade[k]! * 0.62 + high * 2.6 + roll * 2.4 - 0.6));
+        const tone = dice(a, b, 32);
+        if (tone > 0.9) p.top[k] = M.grassLight;
+        else if (tone < 0.1) p.top[k] = M.grassDark;
       }
   }
 

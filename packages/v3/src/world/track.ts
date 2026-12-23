@@ -217,7 +217,10 @@ export function trackGround(course: Course, look: Look): Ground {
     const slide = slid(s, d, d - line);
     const dark = Math.max(worn, slide * (0.7 + 0.3 * smear + roll * 0.25));
     p.top[k] = dark > 0.6 ? tar.worn : tar.top;
-    const light = 8.6 - dark * 9 + (waves(x / 38, y / 38, 6) - 0.5) * 3 + (roll - 0.5) * 2.6;
+    // and brushed all over, the way everyone goes
+    const brush = waves(s / 90, d / 1.7, 11) * 0.5 + waves(s / 230, d / 4.6, 12) * 0.5 - 0.5;
+    const patch = waves(x / 38, y / 38, 6) - 0.5;
+    const light = 8.8 - dark * 8 + brush * 8 + patch * 3 + (roll - 0.5) * 1.6;
     p.shade[k] = Math.max(0, Math.min(15, light));
   };
 
@@ -262,11 +265,18 @@ export function trackGround(course: Course, look: Look): Ground {
           p.shade[k] = 6 + f.fine[k]! * 3 + roll * 3;
           continue;
         }
-        if (!pit.band && wide && off < (48 + (waves(x / 26, y / 26, 8) - 0.5) * 16) * wide) {
+        const ragged = (waves(x / 26, y / 26, 8) - 0.5) * 16 + (dice(x >> 1, y >> 1, 3) - 0.5) * 5;
+        if (!pit.band && wide && off < (48 + ragged) * wide) {
           const rake = (((off + waves(x / 34, y / 34, 2) * 9) % 6) + 6) % 6;
           p.top[k] = pit.top;
           p.under[k] = pit.under;
-          p.shade[k] = (rake < 1.2 ? 1 : 8.5) + f.fine[k]! * 3 + roll * 2.4;
+          p.shade[k] = (rake < 1.2 ? 1 : 7.5) + f.fine[k]! * 5 + roll * 2.4;
+          // stones in it that the rake left lying
+          const stone = dice(x >> 1, y >> 1, 4);
+          if (stone > 0.985) {
+            p.top[k] = stone > 0.995 ? M.stoneDark : M.stoneLight;
+            p.tall[k] = 1;
+          }
           continue;
         }
         if (off < verge.wide + f.edge[k]! * verge.wide * 3) {

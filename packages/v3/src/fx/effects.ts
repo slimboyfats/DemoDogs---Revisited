@@ -126,37 +126,37 @@ export class Effects {
     });
   }
 
-  /** Tyre smoke: white blocks tumbling out from under the wheel, and the haze they leave. */
+  /** Tyre smoke: it rolls out from under the wheel thick and white, and hangs over the road. */
   skid(x: number, y: number, z: number, vx: number, vy: number): void {
     for (let i = 0; i < 2; i++)
       this.cubes.add({
-        x: x + this.n * 7,
-        y: y + this.n * 7,
-        z: z + 2 + this.p * 4,
-        vx: vx * 0.36 + this.n * 60,
-        vy: vy * 0.36 + this.n * 60,
-        vz: 18 + this.p * 40,
-        size: 2.4 + this.p * 4.2,
-        life: 0.28 + this.p * 0.5,
+        x: x + this.n * 6,
+        y: y + this.n * 6,
+        z: z + 1.5 + this.p * 3,
+        vx: vx * 0.34 + this.n * 62,
+        vy: vy * 0.34 + this.n * 62,
+        vz: 14 + this.p * 34,
+        size: 1.8 + this.p * 3.2,
+        life: 0.25 + this.p * 0.5,
         m: M.puff,
-        fall: 12,
+        fall: 8,
         drag: 2.6,
         from: 0.5,
       });
     this.cubes.add({
-      x: x + this.n * 8,
-      y: y + this.n * 8,
-      z: z + 2 + this.p * 4,
-      vx: vx * 0.28 + this.n * 44,
-      vy: vy * 0.28 + this.n * 44,
-      vz: 12 + this.p * 26,
-      size: 5 + this.p * 8,
+      x: x + this.n * 7,
+      y: y + this.n * 7,
+      z: z + 3 + this.p * 3,
+      vx: vx * 0.26 + this.n * 40,
+      vy: vy * 0.26 + this.n * 40,
+      vz: 10 + this.p * 22,
+      size: 9 + this.p * 11,
       life: 0.7 + this.p * 0.9,
       m: M.puff,
       fall: -12,
       drag: 2.2,
       from: 0.3,
-      soft: 0.42,
+      soft: 0.52,
     });
   }
 
@@ -630,57 +630,80 @@ export class Effects {
     const k = r / 17;
     // what is in the air already is blown out of the way
     this.cubes.push(x, y, z, r * 6.5, 210 * k);
-    this.glow(x, y, z + r * 0.6, r * 4.4, 0.62, 0.55);
+    this.glow(x, y, z + r * 0.6, r * 4.6, 0.7, 0.6);
+    this.glow(x, y, z + r * 0.7, r * 2.2, 1, 0.13, M.white);
     const out = (much: number): [number, number, number] => {
       const a = this.p * Math.PI * 2;
       const up = this.p;
       const flat = Math.sqrt(1 - up * up) * much;
       return [Math.cos(a) * flat, Math.sin(a) * flat, up * much];
     };
+    const big = Math.sqrt(k);
     // the ball: solid blocks of flame, hottest in the middle, that shrink as they cool
-    for (let i = 0; i < 74 * k; i++) {
+    for (let i = 0; i < 130 * k; i++) {
       const far = this.p;
-      const [ox, oy, oz] = out(r * 0.75 * far);
-      const [vx, vy, vz] = out((70 + 130 * far) * Math.sqrt(k));
+      const [ox, oy, oz] = out(r * 0.85 * far);
+      const [vx, vy, vz] = out((60 + 150 * far) * big);
       this.cubes.add({
         x: x + ox,
         y: y + oy,
         z: z + 3 + oz,
         vx: vx * 0.6 + ox * 7,
         vy: vy * 0.6 + oy * 7,
-        vz: vz * 0.7 + 26,
-        size: (13 - far * 7 + this.p * this.p * 7) * Math.sqrt(k),
-        life: 0.3 + this.p * 0.42,
+        vz: vz * 0.7 + 30,
+        size: (9.5 - far * 5 + this.p * this.p * 4) * big,
+        life: 0.32 + this.p * 0.5,
         m: M.fire,
-        fall: -30,
+        fall: -34,
         drag: 4.5,
         from: 0.6,
         // white hot in the middle, red already at its edge
-        burnt: far * (0.3 + this.p * 0.42),
+        burnt: far * (0.25 + this.p * 0.4),
       });
     }
+    // tongues of it that shoot out further than the rest
+    for (let i = 0; i < 7; i++) {
+      const [ux, uy, uz] = out(1);
+      for (let j = 0; j < 7; j++) {
+        const v = (90 + j * 34) * big;
+        this.cubes.add({
+          x: x + ux * r * 0.4,
+          y: y + uy * r * 0.4,
+          z: z + 4 + uz * r * 0.4,
+          vx: ux * v + this.n * 24,
+          vy: uy * v + this.n * 24,
+          vz: uz * v + 34 + this.n * 24,
+          size: (7.4 - j * 0.72) * big,
+          life: 0.24 + j * 0.035 + this.p * 0.12,
+          m: M.fire,
+          fall: 40,
+          drag: 2.6,
+          burnt: 0.08 + j * 0.05,
+        });
+      }
+    }
     // black smoke that boils up out of it, in blocks as well
-    for (let i = 0; i < 20 * k; i++) {
+    for (let i = 0; i < 46 * k; i++) {
       const a = this.p * Math.PI * 2;
-      const far = r * (0.2 + this.p * 0.6);
+      const far = r * (0.1 + this.p * 0.75);
       this.cubes.add({
         x: x + Math.cos(a) * far,
         y: y + Math.sin(a) * far,
-        z: z + 8 + this.p * r * 0.8,
-        vx: Math.cos(a) * (30 + this.p * 70),
-        vy: Math.sin(a) * (30 + this.p * 70),
-        vz: 60 + this.p * 90,
-        size: (5 + this.p * 8) * Math.sqrt(k),
-        life: 0.55 + this.p * 0.8,
-        m: this.p > 0.45 ? M.char : M.smoke,
+        z: z + 8 + this.p * r * 0.9,
+        vx: Math.cos(a) * (24 + this.p * 64),
+        vy: Math.sin(a) * (24 + this.p * 64),
+        vz: 52 + this.p * 96,
+        size: (3.6 + this.p * this.p * 6.4) * big,
+        life: 0.6 + this.p * 1.1,
+        m: this.p > 0.5 ? M.char : M.smoke,
         fall: -6,
-        drag: 2.4,
+        drag: 2.3,
         from: 0.12,
       });
     }
     // what it throws about, burning, down to the road where it goes out
-    for (let i = 0; i < 38 * k; i++) {
-      const [vx, vy, vz] = out((80 + this.p * 190) * Math.sqrt(k));
+    for (let i = 0; i < 44 * k; i++) {
+      const [vx, vy, vz] = out((80 + this.p * 200) * big);
       this.cubes.add({
         x,
         y,
@@ -688,15 +711,15 @@ export class Effects {
         vx,
         vy,
         vz: vz * 0.8 + 70,
-        size: 2.4 + this.p * 3.6,
+        size: 1.8 + this.p * 3.2,
         life: 0.7 + this.p * 0.9,
         m: M.fire,
         fall: 300,
         burnt: 0.12 + this.p * 0.45,
       });
     }
-    for (let i = 0; i < 20 * k; i++) {
-      const [vx, vy, vz] = out((80 + this.p * 170) * Math.sqrt(k));
+    for (let i = 0; i < 26 * k; i++) {
+      const [vx, vy, vz] = out((80 + this.p * 170) * big);
       this.cubes.add({
         x,
         y,
@@ -704,37 +727,39 @@ export class Effects {
         vx,
         vy,
         vz: vz + 90,
-        size: 2 + this.p * 3.4,
+        size: 1.6 + this.p * 3.2,
         life: 1.1 + this.p * 1.6,
         m: this.p > 0.4 ? earth : M.char,
         fall: 300,
       });
     }
-    for (let i = 0; i < 13 * k; i++) {
+    // the haze that hangs there for a while
+    for (let i = 0; i < 26 * k; i++) {
       const a = this.p * Math.PI * 2;
-      const v = 20 + this.p * 40;
+      const v = 14 + this.p * 40;
+      const far = r * this.p * 0.8;
       this.cubes.add({
-        x: x + Math.cos(a) * r * 0.4,
-        y: y + Math.sin(a) * r * 0.4,
-        z: z + 6 + this.p * r * 0.6,
+        x: x + Math.cos(a) * far,
+        y: y + Math.sin(a) * far,
+        z: z + 6 + this.p * r,
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
-        vz: 30 + this.p * 60,
-        size: (15 + this.p * 17) * Math.sqrt(k),
-        life: 1.1 + this.p * 1.3,
-        m: this.p > 0.35 ? M.smoke : M.puffDark,
+        vz: 24 + this.p * 60,
+        size: (7 + this.p * 9) * big,
+        life: 1 + this.p * 1.5,
+        m: this.p > 0.4 ? M.smoke : M.puffDark,
         fall: -8,
         drag: 1.5,
-        from: 0.25,
-        soft: 0.48,
+        from: 0.3,
+        soft: 0.42,
       });
     }
     this.thump(x, y, z, 160 * k);
     // the wave itself, low over the ground: dust that is swept outwards, thinning as it goes
-    const n = Math.round(34 * Math.sqrt(k));
+    const n = Math.round(52 * big);
     for (let i = 0; i < n; i++) {
       const a = ((i + this.p) / n) * Math.PI * 2;
-      const v = (300 + this.p * 90) * Math.sqrt(k);
+      const v = (310 + this.p * 70) * big;
       this.cubes.add({
         x: x + Math.cos(a) * r,
         y: y + Math.sin(a) * r,
@@ -742,12 +767,12 @@ export class Effects {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         vz: 6 + this.p * 8,
-        size: 4 + this.p * this.p * 9,
-        life: 0.42 + this.p * 0.3,
+        size: 3 + this.p * this.p * 6,
+        life: 0.4 + this.p * 0.3,
         m: M.puff,
         drag: 3.4,
         from: 0.45,
-        soft: 0.55,
+        ...(i % 3 ? { soft: 0.6 } : {}),
       });
     }
   }

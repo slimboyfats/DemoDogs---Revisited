@@ -102,6 +102,13 @@ float dice(ivec2 p) {
   return float((h ^ (h >> 16)) & 65535u) / 65535.0;
 }
 float tall(uvec4 s) { return float(s.g >> 4); }
+// how much higher the ground is there: where grass goes on in grass, or sand in sand, a step of one
+// block hardly shows
+float higher(uvec4 s, uvec4 than, bool soft) {
+  float d = float(s.b) - float(than.b);
+  if (!soft || d == 0.0 || texelFetch(u_mats, ivec2(s.r, 2), 0).r < 0.25) return d;
+  return sign(d) * max(abs(d) - 0.8, 0.0);
+}
 
 void main() {
   vec2 g = v_uv * ${side(RIMS.paint)} + ${(PAD - RIMS.paint).toFixed(1)};
@@ -130,6 +137,7 @@ void main() {
   vec4 lay = texelFetch(u_mats, ivec2(m, 2), 0);  // how it is laid, its grain, its grooves
   float shade = float(S.g & 15u);
   float grain = dice(w);
+  bool soft = lay.r > 0.25;
   vec2 lit;
   float dark = 0.0, edge = 0.0;
   if (lay.r > 0.25 && lay.r < 0.75 && high == 0.0) {
@@ -141,8 +149,8 @@ void main() {
     float d = float(soil(i + ivec2(0, 1)).g & 15u), e = float(soil(i + ivec2(1, 1)).g & 15u);
     shade = mix(mix(a, b, k.x), mix(d, e, k.x), k.y);
     float speck = dice(ivec2(floor((g + u_at) * 2.0)) + 977);
-    shade += (grain - 0.5) * 3.0 + (speck - 0.5) * 2.0;
-  } else shade += (grain - 0.5) * (lay.r > 0.75 ? 5.0 : 2.0);
+    shade += (grain - 0.5) * 2.4 + (speck - 0.5) * 1.6;
+  } else shade += (grain - 0.5) * (soft ? 5.0 : 2.0);
   vec3 color = texelFetch(u_mats, ivec2(m, 0), 0).rgb;
   color = color * color * (1.0 + (shade / 7.5 - 1.0) * lay.g);
 
@@ -151,9 +159,8 @@ void main() {
     ivec2 k = ivec2(floor(at));
     ivec2 to = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
     vec2 off = abs(f - 0.5) * 2.0;               // 0 in its middle, 1 at its edge
-    float own = float(S.b) + high;
     uvec4 X = soil(k + ivec2(to.x, 0)), Y = soil(k + ivec2(0, to.y)), D = soil(k + to);
-    vec3 up = vec3(float(X.b) + tall(X), float(Y.b) + tall(Y), float(D.b) + tall(D)) - own;
+    vec3 up = vec3(higher(X, S, soft), higher(Y, S, soft), higher(D, S, soft)) + vec3(tall(X), tall(Y), tall(D)) - high;
     vec3 more = clamp(up, 0.0, 2.0) * 0.5;
     dark = max(max(more.x * off.x, more.y * off.y), more.z * off.x * off.y);
     vec2 less = step(up.xy, vec2(-0.5)) * step(0.5, off);
@@ -171,11 +178,10 @@ void main() {
   // small things throw small shadows
   vec2 way = normalize(u_sun.xy);
   float rise = u_sun.z / length(u_sun.xy);
-  float own = float(S.b) + z;
   for (int i = 1; i <= 4; i++) {
     float r = float(i) * 0.75 - 0.2;
     uvec4 T = soil(ivec2(floor(at + way * r)));
-    if (float(T.b) + tall(T) > own + r * rise + 0.12) { lit.x *= 0.12; break; }
+    if (higher(T, S, soft) + tall(T) > z + r * rise + 0.12) { lit.x *= 0.12; break; }
   }
   float nl = face ? max(-u_sun.y, 0.0) : u_sun.z;
   float sky = lit.y * (1.0 - 0.5 * dark);
@@ -233,7 +239,9 @@ void main() {
 /**
  * What stands still (engine/coats.ts): each face of each of its blocks is one point of a table,
  * and each rectangle a run of them. `own` says how far from a face's place on its page its place
- * in that table is.
+ * in that table is. A point holds all there is to know to draw the face, so that is one look-up:
+ * its colour as lit, eight bits a part; how bright it still is without the sun (6 bits) and how deep
+ * its grooves are (2 bits); then its corners, its edges and its sky and shade as the face has them.
  */
 export const coatVS = (many: boolean, rows: number): string => `${heads(many)}
 ${PLACED}
@@ -242,8 +250,12 @@ flat out vec3 v_from;          // its corner, the ways its faces go, and where i
 flat out vec3 v_du;
 flat out vec3 v_dv;
 flat out vec3 v_n;
+flat out vec3 v_tint;          // what the green of its leaves is times: no two trees are quite alike
 void main() {
   Corner c = corner();
+  vec2 foot = vec2(texelFetch(u_things, c.own - ivec2(3, 0), 0).w, texelFetch(u_things, c.own - ivec2(2, 0), 0).w);
+  vec2 roll = fract(sin(vec2(dot(foot, vec2(12.9898, 78.233)), dot(foot, vec2(39.346, 11.135)))) * 43758.547);
+  v_tint = mix(vec3(0.84, 0.95, 0.98), vec3(1.16, 1.04, 0.84), roll.x) * (0.86 + 0.26 * roll.y);
   ivec2 size = ivec2(c.face.y & 1023u, c.face.y >> 10);
   int first = int(c.face.x) + int(texelFetch(u_things, c.own, 0).x);
   int n = size.x * size.y;
@@ -274,7 +286,8 @@ flat in vec3 v_from;
 flat in vec3 v_du;
 flat in vec3 v_dv;
 flat in vec3 v_n;
-out vec4 o_color;
+flat in vec3 v_tint;
+out uvec4 o_coat;
 const vec2 LOOK[8] = ${spread(8)};
 void main() {
   int i = int(gl_FragCoord.x) + int(gl_FragCoord.y) * 2048 - v_run.x;
@@ -285,6 +298,8 @@ void main() {
   bool plain = paint.a < 0.5;
   float groove = (plain ? paint.a : paint.a - 0.55) * 2.222;
   vec3 color = paint.rgb * paint.rgb;
+  bool leafy = texelFetch(u_mats, ivec2(F.r, 2), 0).a > 0.5;
+  if (leafy) color *= v_tint;
   vec3 mid = v_from + v_du * (float(i % v_run.y) + 0.5) + v_dv * (float(i / v_run.y) + 0.5);
 
   // ---- the sun: looked for all over the face, and wider the higher above it what is in the way is
@@ -312,6 +327,8 @@ void main() {
   vec3 full, none;
   if (plain) {
     none = (color + 0.035) * fill;
+    // some of the sun comes through the leaves, warmer than it went in
+    if (leafy) none += color * vec3(1.15, 1.0, 0.55) * SUN * 0.13 * sky;
     full = (color + 0.022) * SUN * sun + none;
   } else {
     // what shines: as it is seen from the middle of the picture
@@ -335,5 +352,7 @@ void main() {
   full = shown(full, vec2(0.5));
   const vec3 EYE = vec3(0.3, 0.55, 0.15);
   float stays = clamp(dot(shown(none, vec2(0.5)), EYE) / max(dot(full, EYE), 0.01), 0.0, 1.0);
-  o_color = vec4(full, (floor(stays * 63.0 + 0.5) * 4.0 + floor(clamp(groove, 0.0, 1.0) * 3.0 + 0.5)) / 255.0);
+  uvec3 c = uvec3(clamp(full, 0.0, 1.0) * 255.0 + 0.5);
+  uint code = uint(stays * 63.0 + 0.5) << 2 | uint(clamp(groove, 0.0, 1.0) * 3.0 + 0.5);
+  o_coat = uvec4(c.r | c.g << 8, c.b | code << 8, F.g | F.a << 8, F.b);
 }`;

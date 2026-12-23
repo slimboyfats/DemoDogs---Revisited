@@ -26,18 +26,27 @@ test('a bit falls, comes to lie on the ground, and is gone after its time', () =
   expect(cubes.count).toBe(0);
 });
 
-test('smoke goes to the see-through cubes and swells', () => {
+test('smoke is a heap of see-through cubes that drift apart and thin out', () => {
   const { r, solid, soft } = counter();
   const cubes = new Cubes();
-  cubes.add({ ...bit, soft: 0.3, from: 0.2 });
-  for (let i = 0; i < 3; i++) {
-    cubes.step(0.2);
+  cubes.add({ ...bit, size: 12, soft: 0.3, from: 0.2 });
+  const heaps = [0, 1, 2].map(() => {
+    soft.length = 0;
+    cubes.step(0.3);
     cubes.draw(r);
-  }
+    return {
+      n: soft.length,
+      wide: Math.max(...soft.map(([x, y]) => Math.hypot(x!, y!))),
+      thick: soft[0]![7]!,
+    };
+  });
   expect(solid).toHaveLength(0);
-  const sizes = soft.map((s) => s[3]!);
-  expect(sizes[1]).toBeGreaterThan(sizes[0]!);
-  expect(sizes[2]).toBeGreaterThan(sizes[1]!);
+  const [a, b, c] = heaps as [(typeof heaps)[0], (typeof heaps)[0], (typeof heaps)[0]];
+  expect(a.n).toBeGreaterThan(3);
+  expect(b.wide).toBeGreaterThan(a.wide);
+  expect(c.wide).toBeGreaterThan(b.wide);
+  expect(b.thick).toBeLessThan(a.thick);
+  expect(c.thick).toBeLessThan(b.thick);
 });
 
 test('a full house makes room for new ones', () => {
