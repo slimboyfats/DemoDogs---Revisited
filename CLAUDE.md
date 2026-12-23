@@ -207,8 +207,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
   out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`).
-  A loose cube never looks bigger than a small part of the picture, however near to the eye it flies (`CUBE` in
-  shaders.ts). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
+  A loose cube never looks bigger than a small part of the picture, however near to the eye it flies, and from behind none
+  of them, nor any smoke, hides the driver's own vehicle: what flies between that and the eye gets small (`CUBE` in
+  shaders.ts, `Renderer.hole.clear`). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
 - **V3's rules** are game/game.ts, in steps of 1/120 s (`STEP`; the game's own time goes 1.15 times as fast, `DT`),
   no `Math.random` and no clock in them: shots, blasts,
   crashes and what they do. What a make of vehicle is like is data (`Spec` in game/specs.ts, one entry each in
@@ -284,8 +285,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   blocks fly high and come down slowly") is its `Air` (world/air.ts: how hard it pulls, how a jump goes up, how cubes
   fly). Where that `slams`, JUMP is SLAM once one is up there: straight down (`SLAM` in game/vehicle.ts), led to whoever
   is under one (`Smash.below`), who sees a red ring close on them, as the driver sees where they come down (`Below`,
-  game/below.ts). In the middle stands a `Rocket` (game/rocket.ts, fx/moon.ts): it flies off the way it is rammed,
-  bursts and rains cubes where one pushed it, and half a minute later the next one lands. Rivals do it all too: how they
+  game/below.ts). In the middle stands a `Rocket` (game/rocket.ts, fx/moon.ts): it flies off the way it is rammed, so low
+  that the picture has all of it in it (the eye looks down: what is higher than that is never seen from near), takes
+  along what stands in its way, bursts and rains cubes where one pushed it, and half a minute later the next one lands. Rivals do it all too: how they
   leap over what is in the way and when they let themselves fall is `Leaps` (game/leaps.ts), what the rocket is worth to
   them `Rocket.offers`, and they leave it alone at first, so that whoever drives has a go at it. The ground is in
   heights (`Lies` in world/ground.ts), the sky has no air in it (engine/space.ts: stars, and the earth, laid out of

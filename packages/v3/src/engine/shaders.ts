@@ -689,6 +689,7 @@ layout(location=1) in vec2 a_turn;     // turned about z, tipped
 layout(location=2) in vec4 a_paint;    // the root of its colour, and its glow or how thick it is
 uniform mat4 u_vp;
 uniform vec3 u_eye;
+uniform vec4 u_own;            // a place that is to be seen, and how wide a way to it is left free
 // its seven corners that are seen (engine/swarm.ts): the one nearest to the eye, the three next to
 // it, and three that belong to one of its three sides alone and speak for it
 const vec3 CORNERS[7] = vec3[7](vec3(1, 1, 1), vec3(-1, 1, 1), vec3(1, -1, 1), vec3(1, 1, -1),
@@ -704,6 +705,14 @@ vec3 cube(out vec3 n) {
   n = R[max(gl_VertexID - 4, 0)];
   // one that flies right past the eye hides nothing: none looks bigger than so much of the picture
   float side = min(a_at.w, distance(u_eye, a_at.xyz) * 0.06);
+  if (u_own.w > 0.0) {
+    // nor does any hide the vehicle one drives: what flies between that and the eye gets small
+    vec3 way = u_eye - u_own.xyz, off = a_at.xyz - u_own.xyz;
+    float t = dot(off, way) / dot(way, way);
+    float wide = u_own.w * (1.0 - 0.8 * t);
+    float near = 1.0 - smoothstep(wide * 0.6, wide * 1.3, length(off - way * t));
+    side *= 1.0 - 0.94 * near * smoothstep(0.24, 0.42, t);
+  }
   return a_at.xyz + R * (CORNERS[gl_VertexID] * (side * 0.5));
 }
 // what is the same all over a side is told by its own corner: the others need not work it out

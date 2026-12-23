@@ -119,8 +119,9 @@ export class Renderer {
   readonly rings = new Rings();
   /** Whether what is handed over now is in the sun whatever stands before that. */
   sunned = false;
-  /** A place that is to be seen whatever stands before it, and how wide a hole that takes. */
-  readonly hole = { x: 0, y: 0, z: 0, r: 0 };
+  /** A place that is to be seen whatever stands before it, and how wide a hole that takes; and how
+   * wide a way from there to the eye loose cubes leave free. */
+  readonly hole = { x: 0, y: 0, z: 0, r: 0, clear: 0 };
   /** Whether what is handed over now has that hole cut into it. */
   cut = false;
   /** The planes that shut in the picture there is to be. */
@@ -614,6 +615,12 @@ export class Renderer {
       }
     };
 
+    /** Loose cubes do not hide that place. */
+    const leaves = (p: Program): void => {
+      const { hole } = this;
+      gl.uniform4f(p.u('u_own'), hole.x, hole.y, hole.z, hole.clear);
+    };
+
     // ---- the shadows of what moves
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
     gl.viewport(0, 0, shadow.w, shadow.h);
@@ -703,6 +710,7 @@ export class Renderer {
     if (this.cubes.n) {
       p = programs.cube.use();
       lit(p);
+      leaves(p);
       this.cubes.draw();
     }
     if (whole) {
@@ -737,6 +745,7 @@ export class Renderer {
     if (this.softs.n || this.halos.n) {
       p = programs.soft.use();
       lit(p);
+      leaves(p);
       this.softs.draw();
       // light laid over light: it fills up what is missing to white, and never goes past it
       // (from behind, what it is about may be hidden, and it with that)
