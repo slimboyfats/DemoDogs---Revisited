@@ -37,6 +37,13 @@ export class Program {
     gl.linkProgram(this.p);
   }
 
+  /** Whether it is ready to draw, as far as the browser can tell without waiting for it. */
+  get done(): boolean {
+    const { gl, p } = this;
+    const tells = gl.getExtension('KHR_parallel_shader_compile');
+    return !tells || gl.getProgramParameter(p, tells.COMPLETION_STATUS_KHR) !== false;
+  }
+
   /** Have it draw what comes next. Only here is it asked whether it came out well: asking waits. */
   use(): this {
     const { gl, p } = this;

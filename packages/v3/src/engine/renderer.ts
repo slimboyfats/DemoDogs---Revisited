@@ -240,6 +240,11 @@ export class Renderer {
     return this.store.held;
   }
 
+  /** Whether all that draws has been made ready: before that the first picture has to wait for it. */
+  get built(): boolean {
+    return Object.values(this.programs).every((p) => p.done);
+  }
+
   /** The name of the chip that draws, as far as the browser tells it. */
   get chip(): string {
     const { gl } = this;

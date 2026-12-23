@@ -252,7 +252,7 @@ export class Mender {
   constructor(
     private readonly r: Renderer,
     private readonly pool: Pool,
-    private readonly seen: (x: number, y: number) => boolean,
+    private readonly seen: (s: Solid) => boolean,
     private readonly fell: Fell,
     private readonly crumb: (x: number, y: number, z: number, m: number) => void,
   ) {}
@@ -272,7 +272,7 @@ export class Mender {
   }
 
   private pause(s: Solid): number {
-    return this.seen(s.x, s.y) ? PAUSE.seen : PAUSE.unseen;
+    return this.seen(s) ? PAUSE.seen : PAUSE.unseen;
   }
 
   mend(s: Solid, root: Root): void {

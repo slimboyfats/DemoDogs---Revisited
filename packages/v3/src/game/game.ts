@@ -65,6 +65,8 @@ const WAKE = { long: 190, wide: 24 } as const;
 const LEFT = 640;
 /** The driver who has not got this far in so many seconds, foot down, is stuck. */
 const STUCK = { far: 45, for: 2.8 } as const;
+/** How far about the place the picture is about a thing may well be seen, to both sides, down and up. */
+const ABOUT = { side: 470, down: 240, up: 310 } as const;
 /** From how high a vehicle that was picked comes down on the grid. */
 const DROP = 52;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
@@ -189,14 +191,14 @@ export class Game {
   private readonly healing: Healing;
   private readonly owners = new WeakMap<Solid, Vehicle>();
   private readonly stocks = new Map<Make, Stock>();
-  private readonly round: Handle;
+  private readonly bullet: Handle;
   private readonly rocket: Handle;
   private readonly chute: Handle;
   /** How much shows of the display's arrow over the driver's own vehicle, 0 to 1. */
   pointed = 0;
   /** What each of the others does with its hands, and what stands about each vehicle. */
   private readonly held: (Controls | undefined)[] = [];
-  private readonly about: Solid[][] = [];
+  private readonly round: Solid[][] = [];
   private dice = 12345;
   /** Whether the world is as it was made. */
   private fresh = true;
@@ -218,10 +220,16 @@ export class Game {
     this.mender = new Mender(
       r,
       pool,
-      (x, y) => this.fx.seen(x, y),
+      (s) => {
+        // where the parts of a vehicle are is only worked out when somebody asks
+        const { x, y } = this.owners.get(s) ?? s;
+        return this.about(x, y);
+      },
       (bit, from) => {
-        const p = this.pieces.fromBit(bit, from.m, from.model.scale);
         const v = this.owners.get(from);
+        // from where it is now, not from where it was when it was last drawn
+        v?.settle();
+        const p = this.pieces.fromBit(bit, from.m, from.model.scale);
         const whole = from as Partial<Piece>;
         // it goes on as what it was part of went, and over the way that was hit
         p.vx = (v?.vx ?? whole.vx ?? 0) + from.blowX * 0.35;
@@ -235,7 +243,7 @@ export class Game {
         if (this.chance() < 0.5) this.fx.chip(x, y, z, m);
       },
     );
-    this.round = r.upload(thing('round').mesh, PASS.picture);
+    this.bullet = r.upload(thing('round').mesh, PASS.picture);
     this.rocket = r.upload(thing('rocket').mesh, PASS.picture | PASS.sun);
     this.chute = r.upload(thing('parachute').mesh, PASS.picture | PASS.sun);
     world.restore();
@@ -289,7 +297,7 @@ export class Game {
     // the driver's own is let down out of the air, on to its springs
     this.me.z += DROP;
     this.drivers = makes.map((m, i) => (i === this.mine ? null : new Rival(i + 1, NATURES[m])));
-    this.held.length = this.about.length = this.tick = this.slow = 0;
+    this.held.length = this.round.length = this.tick = this.slow = 0;
     this.slowed = -9;
     this.autopilot = null;
     this.news.length = 0;
@@ -327,6 +335,14 @@ export class Game {
   private roll(): number {
     this.dice = (Math.imul(this.dice, 1103515245) + 12345) & 0x7fffffff;
     return (this.dice >>> 8) / 0x7fffff;
+  }
+
+  /** Whether a place is about where the picture is. The rules ask this and never what is truly on
+   * the screen (`fx.seen`): a race goes the same way on every phone. */
+  private about(x: number, y: number): boolean {
+    const { eye } = this.fx;
+    const up = y - eye.y;
+    return Math.abs(x - eye.x) < ABOUT.side && up > -ABOUT.down && up < ABOUT.up;
   }
 
   /** Other dice, for what is only there to be looked at: how a race goes is not up to them. */
@@ -403,11 +419,8 @@ export class Game {
     this.bumps();
     if (tick % 2) {
       this.crates.step(this.time, this.floor);
-      // the driver who limps finds what it takes in the next row that comes into view
-      if (tick % 64 === 1) {
-        this.crates.needed = this.me.hurt;
-        if (this.me.hurt) this.crates.help(this.mark.s);
-      }
+      // the driver who is hurt finds what it takes before long
+      if (tick % 64 === 1) this.crates.mind(this.me, this.mark.s, this.world.racing);
       this.healing.step(this.time);
       for (const m of this.mines.step(this.time, this.vehicles, this.floor)) this.trip(m);
     }
@@ -433,7 +446,6 @@ export class Game {
       this.point(DT * 2);
     }
     this.view.step(DT);
-    // what is near the picture is a matter of the race, not of how often the picture is drawn
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
   }
 
@@ -497,7 +509,7 @@ export class Game {
     const way = v.speed > 40 ? Math.cos(turn(world.course.stand(e.s).a, v.a)) : 1;
     const crossed = race.follow(e, v.near ? v.spot : null, way, DT);
     if (e.lost > 2) this.tow(v);
-    const c = this.crates.met(v);
+    const c = this.crates.met(v, v === this.me);
     if (c) this.open(v, c);
     if (!crossed) return;
     race.rank();
@@ -529,7 +541,7 @@ export class Game {
     const e = race.entries[i]!;
     const { x, y } = vehicles[i]!;
     const want = berth(i, vehicles.length - 1, race.clock);
-    const band = pace(e.run - this.mark.run, want, this.fx.seen(x, y));
+    const band = pace(e.run - this.mark.run, want, this.about(x, y));
     const home = e.time !== null;
     return {
       course: world.course,
@@ -1187,6 +1199,8 @@ export class Game {
       if (p.model.kind.bursts) p.fuse = Math.min(p.fuse, 0.1 + this.roll() * 0.2);
     }
     big = 1;
+    // a rival's bites less out of the driver, as its rounds do
+    const deep = by && by.name !== this.me.name ? 0.62 * 0.8 : 0.62;
     for (const v of this.vehicles) {
       if (v === not || !v.alive || v.safe > 0) continue;
       const [dx, dy] = [v.x - x, v.y - y];
@@ -1205,7 +1219,7 @@ export class Game {
       for (const s of v.settle().parts) {
         if (s.gone || v.spec.safe.includes(s.part.name)) continue;
         [s.blowX, s.blowY] = [(dx / far) * 90, (dy / far) * 90];
-        const n = s.bite(x, y, z, r * 0.62, fling);
+        const n = s.bite(x, y, z, r * (v === this.me ? deep : 0.62), fling);
         lost += n;
         if (n) this.hurt(v, s);
       }
@@ -1305,7 +1319,7 @@ export class Game {
   private lean(v: Vehicle, i: number, look: boolean): void {
     if (v.z > 45) return;
     const { long, wide } = v.spec.hull;
-    const round = (this.about[i] ??= []);
+    const round = (this.round[i] ??= []);
     if (look) {
       round.length = 0;
       this.world.near(v.x, v.y, Math.hypot(long, wide) + ROUND * 6, (s) => {
@@ -1652,7 +1666,7 @@ export class Game {
     m[13] = s.y - dy * back - (sy + uy) * half;
     m[14] = s.z - dz * back - uz * half;
     m[15] = 1;
-    this.r.draw(s.rocket ? this.rocket : this.round, m);
+    this.r.draw(s.rocket ? this.rocket : this.bullet, m);
   }
 }
 

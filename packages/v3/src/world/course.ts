@@ -211,10 +211,13 @@ export class Course {
    * The nearest place on the line for each column of a square stretch of country, `n` a side, row
    * after row; `d` is `AWAY` where the road is out of reach. The line is so even that every eighth
    * column will do, and between them the rule of three; only where two parts of the road are about
-   * as near as one another is each column asked about.
+   * as near as one another is each column asked about. They are the same eighth columns whichever
+   * stretch is asked for, so a place never lies a little otherwise in another one.
    */
   over(x0: number, y0: number, n: number, s: Float32Array, d: Float32Array): void {
-    const m = Math.ceil(n / EIGHT) + 1;
+    const [a0, b0] = [Math.floor(x0 / EIGHT), Math.floor(y0 / EIGHT)];
+    const [i0, j0] = [a0 * EIGHT - x0, b0 * EIGHT - y0];
+    const m = Math.floor((n - 1 - Math.min(i0, j0)) / EIGHT) + 2;
     if (this.ks.length < m * m) {
       this.ks = new Float64Array(m * m);
       this.kd = new Float64Array(m * m);
@@ -222,7 +225,7 @@ export class Course {
     const { ks, kd, p } = this;
     for (let b = 0; b < m; b++)
       for (let a = 0; a < m; a++) {
-        const on = this.near(x0 + a * EIGHT + 0.5, y0 + b * EIGHT + 0.5, p);
+        const on = this.near((a0 + a) * EIGHT + 0.5, (b0 + b) * EIGHT + 0.5, p);
         ks[a + b * m] = on ? p.s : 0;
         kd[a + b * m] = on ? p.d : AWAY;
       }
@@ -239,12 +242,13 @@ export class Course {
         const even =
           Math.max(Math.abs(s1), Math.abs(s2), Math.abs(s3)) < 26 &&
           Math.max(Math.abs(d1 - d0), Math.abs(d2 - d0), Math.abs(d3 - d0)) < 14;
-        for (let j = b * EIGHT; j < Math.min(n, b * EIGHT + EIGHT); j++)
-          for (let i = a * EIGHT; i < Math.min(n, a * EIGHT + EIGHT); i++) {
+        const [x1, y1] = [i0 + a * EIGHT, j0 + b * EIGHT];
+        for (let j = Math.max(0, y1); j < Math.min(n, y1 + EIGHT); j++)
+          for (let i = Math.max(0, x1); i < Math.min(n, x1 + EIGHT); i++) {
             const at = i + j * n;
             if (even) {
-              const u = i / EIGHT - a;
-              const v = j / EIGHT - b;
+              const u = (i - x1) / EIGHT;
+              const v = (j - y1) / EIGHT;
               const r = (1 - u) * v;
               const q = u * (1 - v);
               const t = from + s1 * q + s2 * r + s3 * u * v;

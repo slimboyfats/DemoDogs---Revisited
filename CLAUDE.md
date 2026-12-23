@@ -172,13 +172,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   blocks left ends it, and a repair (game/healing.ts) flies the blocks back. Rivals (game/rival.ts) use the same
   `Controls` as the driver's hands (input/hands.ts). `lineUp` puts everyone on the grid (the driver last) and gives
   the forest back what it lost, `begin` starts the lights; who is where is game/race.ts, `race.entries` in the order
-  of `vehicles`. A race goes the same way however often a picture of it is drawn: the rules throw `roll`, what is
-  only there to be looked at throws `chance`, and what is near the picture (`fx.seen`) is worked out in the steps.
+  of `vehicles`. A race goes the same way however often it is drawn and on whatever screen (a test holds it to that):
+  the rules throw `roll`, what is only there to be looked at throws `chance`; the rules never ask what is on the
+  screen (`fx.seen`) but `about`, nor where a part of a vehicle is without `settle` first, and a place of the ground
+  is the same whichever piece of country it was worked out with (`Course.over`).
   `onTheRoad` and `blankGame` (game/testing.ts) run it all without a picture.
 - **V3 keeps the race about the driver.** Each rival has a `berth` near them that drifts (game/pack.ts) and a `pace`
   that eases off or hurries to be in it, less so where it can be seen; one that is blown up far behind comes back at
   the tail of the pack. Rivals' shots do a third of the harm (`GENTLE`), a hurt driver finds a repair in the next rows
-  (`Crates.help`), and one who gets nowhere is put back on the road (`wedged`). Boost is earned: BRAKE with the thumb
+  and one on three wheels is sent one of their own just out of sight (`Crates.mind`), and one who gets nowhere is put back on the road (`wedged`). Boost is earned: BRAKE with the thumb
   down in a bend is a slide (`SLIDE` in vehicle.ts) that fills the tank and shoots off when it is let go, a wake
   (`behind`) fills it too, and blowing somebody up pays a rocket and half a tank. Judge a change to any of it over
   whole races driven by a stand-in for a thumb, good and new, in all eight vehicles: how long one is alone on the

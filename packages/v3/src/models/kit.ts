@@ -93,10 +93,11 @@ export function clouds(
     for (let a = 0; a < m; a++)
       line[a] = dice(first + a, iy, z) * (1 - v) + dice(first + a, iy + 1, z) * v;
     for (let i = 0, k = j * n; i < n; i++, k++) {
-      const x = (x0 + i + 0.5) / size - first;
+      const x = (x0 + i + 0.5) / size;
       const ix = Math.floor(x);
       const e = x - ix;
-      out[k] = line[ix]! + (line[ix + 1]! - line[ix]!) * e * e * (3 - 2 * e);
+      const a = line[ix - first]!;
+      out[k] = a + (line[ix - first + 1]! - a) * e * e * (3 - 2 * e);
     }
   }
 }

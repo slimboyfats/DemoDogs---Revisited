@@ -48,6 +48,25 @@ test('the picture of a square is as high as the ground is, everywhere', () => {
   }
 });
 
+test('a place is as high whichever piece of country it is worked out with', () => {
+  const bit = new Patch(8);
+  for (const [a, b] of [[A, B], MEADOW, [A - 2, B - 1]] as const) {
+    const { heights } = buildSquare(ground, a, b, []);
+    for (const [u, v] of [
+      [0, 0],
+      [24, 40],
+      [56, 56],
+    ] as const) {
+      ground(a * SQUARE + u, b * SQUARE + v, bit);
+      const there = Uint8Array.from(
+        bit.height,
+        (_, k) => heights[u + (k % 8) + (v + (k >> 3)) * SQUARE]!,
+      );
+      expect(bit.height).toEqual(there);
+    }
+  }
+});
+
 test('the road is flat, and lies at the level the wheels are told of', () => {
   const p = new Patch(8);
   for (let s = 0; s < course.length; s += 130) {

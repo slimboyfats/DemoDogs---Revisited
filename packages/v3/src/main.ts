@@ -35,9 +35,11 @@ for (const c of document.querySelectorAll<HTMLCanvasElement>('.logo'))
   logo(c, Math.min(300, innerWidth * (innerWidth > innerHeight ? 0.29 : 0.62)));
 
 const canvas = $<HTMLCanvasElement>('#view');
-canvas.addEventListener('webglcontextlost', () =>
-  sorry('The phone ran out of room for the picture'),
-);
+// a phone takes the picture away from a page that was left for a while
+canvas.addEventListener('webglcontextlost', () => {
+  sorry('The picture is gone. Tap to start again');
+  addEventListener('pointerup', () => location.reload(), { once: true });
+});
 const query = new URLSearchParams(location.search);
 const r = new Renderer(canvas, { smooth: query.get('msaa') !== '0' });
 /** Points of the picture to one of the page's when it is as sharp as it gets. */
@@ -149,9 +151,11 @@ async function play(): Promise<void> {
     game.prepare(view());
     const ready = game.world.land.ready(r.shows(view()));
     told(0.8 + ready * 0.2);
-    if (ready === 1) break;
+    if (ready === 1 && r.built) break;
     await shown();
   }
+  // the first picture takes longer than any other: nobody has to look at an empty one meanwhile
+  game.draw(view());
   loading.remove();
 
   // ---- the screens: picking a vehicle, racing, and the results over the end of the race

@@ -157,6 +157,7 @@ export class Rival {
     }
     for (const o of crates.all) {
       if (Math.abs(o.x - v.x) > 340 || Math.abs(o.y - v.y) > 340 || !crates.there(o)) continue;
+      if (o.own) continue;
       const gap = course.gap(here.s, o.s);
       if (gap > 20 && gap < 340) add(o.d, 18, -this.wants(v, o.what) * (1 - gap / 700));
     }

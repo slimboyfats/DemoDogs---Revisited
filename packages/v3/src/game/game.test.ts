@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { Area } from '../engine/area';
 import { DT, nth, type Game } from './game';
 import { Rival } from './rival';
 import { blankGame, onTheRoad } from './testing';
@@ -26,9 +27,11 @@ test('nobody goes before the lights are green', () => {
   expect(game.news.map((n) => n.text)).toEqual(['GO!']);
 });
 
-test('a race goes the same way however often a picture of it is drawn', () => {
+test('a race goes the same way however often it is drawn, on whatever screen', () => {
   const [once, often] = [30, 1].map((every) => {
-    const { game } = blankGame();
+    const { game, r } = blankGame();
+    // one of them has nothing at all in its picture
+    if (every === 1) r.shows = (): Area => ({ x0: 1e6, y0: 1e6, x1: 1e6 + 1, y1: 1e6 + 1 });
     game.begin(1);
     game.autopilot = new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 });
     for (let i = 0; i < 12 / DT; i++) {
@@ -145,6 +148,28 @@ test('a driver who is hurt finds a repair in the rows ahead', () => {
   expect(gaps.length).toBeGreaterThan(1);
   // but none where the driver would see it turn into one
   for (const g of gaps) expect(g).toBeGreaterThan(440);
+});
+
+test('a driver on three wheels is sent a repair, just out of sight', () => {
+  const { game } = onTheRoad();
+  const { me, crates, mark, world } = game;
+  const { course } = world;
+  const p = course.stand(1100);
+  Object.assign(me, { x: p.x, y: p.y, a: p.a });
+  Object.assign(mark, { s: 1100, run: 1100 });
+  const rows = crates.all.length;
+  me.rig.part('wheel-fl').gone = true;
+  run(game, 1);
+  const sent = crates.all[rows]!;
+  expect(sent.what).toBe('repair');
+  expect(course.gap(mark.s, sent.s)).toBeGreaterThan(500);
+  // one is enough
+  run(game, 1);
+  expect(crates.all.length).toBe(rows + 1);
+  Object.assign(me, { x: sent.x, y: sent.y });
+  run(game, 1);
+  expect(crates.all.length).toBe(rows);
+  expect(me.lame).toBe(0);
 });
 
 test('one that was blown up far behind is let in again at the back of the pack', () => {

@@ -12,6 +12,9 @@ const ROWS = { first: 950, apart: 1350, lanes: [-45, -15, 15, 45] } as const;
  * while the driver is in need of one. */
 const BACK = 5;
 const AGAIN = 1.2;
+/** For a driver who limps a repair is hung up so far ahead, where it cannot be seen yet, if there is
+ * none within reach; one that is so far behind again was missed, and is taken down. */
+const SENT = { ahead: 540, reach: 640, missed: 220 } as const;
 /** Half as wide as a crate is. */
 const HALF = 10;
 
@@ -24,11 +27,15 @@ export interface Crate {
   z: number;
   /** When it is there again; below the time of day it is there now. */
   back: number;
+  /** Whether it hangs there for the driver alone. */
+  readonly own?: boolean;
 }
 
 /** Crates that hang over the road: whoever drives through one has what is in it. */
 export class Crates {
+  /** The rows, one after another, and after them what was sent to a driver who limps. */
   readonly all: Crate[] = [];
+  private readonly rows: number;
   private readonly looks: Readonly<Record<Cargo, Handle>>;
   private time = 0;
 
@@ -47,10 +54,12 @@ export class Crates {
         this.all.push({ what: CARGO[(i + row) % 4]!, s, d, x: p.x, y: p.y, z: 14, back: 0 });
       });
     }
+    this.rows = this.all.length;
   }
 
   /** All of them back in their places. */
   reset(): void {
+    this.all.length = this.rows;
     for (const c of this.all) c.back = 0;
   }
 
@@ -65,14 +74,35 @@ export class Crates {
   }
 
   /** Whether the driver is hurt: a repair that somebody takes is soon there again. */
-  needed = false;
+  private needed = false;
 
-  /** For a driver who is hurt, `s` along the lap: there is a repair in each of the next rows that
-   * cannot be seen yet. */
-  help(s: number): void {
-    const { all, time } = this;
+  /** See to what the driver needs, who is `s` along the lap; `line` is where cars go best there. */
+  mind({ hurt, lame }: Vehicle, s: number, line: (s: number) => number): void {
+    this.needed = hurt;
+    for (let i = this.all.length - 1; i >= this.rows; i--)
+      if (this.course.gap(this.all[i]!.s, s) > SENT.missed) this.all.splice(i, 1);
+    if (hurt) this.help(s);
+    if (lame) this.send(s, line);
+  }
+
+  /** On three wheels it is a long way to the next row: a repair on the road just out of sight. */
+  private send(s: number, line: (s: number) => number): void {
+    const { all, course, time } = this;
+    for (const c of all) {
+      const gap = course.gap(s, c.s);
+      if (c.what === 'repair' && this.there(c) && gap > 30 && gap < SENT.reach) return;
+    }
+    const at = course.wrap(s + SENT.ahead);
+    const d = Math.max(-45, Math.min(45, line(at)));
+    const { x, y } = course.stand(at, d);
+    all.push({ what: 'repair', s: at, d, x, y, z: 14, back: time, own: true });
+  }
+
+  /** There is a repair in each of the next rows that cannot be seen yet. */
+  private help(s: number): void {
+    const { all, rows, time } = this;
     const { length } = ROWS.lanes;
-    for (let i = 0; i < all.length; i += length) {
+    for (let i = 0; i < rows; i += length) {
       const gap = this.course.gap(s, all[i]!.s);
       if (gap < 460 || gap > 460 + ROWS.apart * 2) continue;
       const row = all.slice(i, i + length);
@@ -86,6 +116,10 @@ export class Crates {
   /** Take one away for a while. What comes back in its place is something else. */
   take(c: Crate): Cargo {
     const { what } = c;
+    if (c.own) {
+      this.all.splice(this.all.indexOf(c), 1);
+      return what;
+    }
     if (what === 'repair' && this.needed) {
       c.back = this.time + AGAIN;
       return what;
@@ -96,12 +130,13 @@ export class Crates {
   }
 
   /** The one a vehicle is driving through, if there is one. */
-  met(v: Vehicle): Crate | null {
+  met(v: Vehicle, driver: boolean): Crate | null {
     const { long, wide } = v.spec.hull;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     for (const o of this.all) {
       const [dx, dy] = [o.x - v.x, o.y - v.y];
       if (Math.abs(dx) > 60 || Math.abs(dy) > 60 || !this.there(o) || v.z > o.z + 6) continue;
+      if (o.own && !driver) continue;
       if (Math.abs(dx * c + dy * s) < long + HALF && Math.abs(dy * c - dx * s) < wide + HALF)
         return o;
     }
