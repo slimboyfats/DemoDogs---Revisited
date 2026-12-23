@@ -69,7 +69,7 @@ uniform int u_draws;
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[6] = vec3[6](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(0,1,0));
 const vec3 V[6] = vec3[6](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0), vec3(1,0,0));
-struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; };
+struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; };
 Corner corner() {
   int q = gl_VertexID >> 2;
   uvec4 Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
@@ -93,7 +93,9 @@ Corner corner() {
   o.p = vec3(dot(a.xyz, l) + a.w, dot(b.xyz, l) + b.w, dot(e.xyz, l) + e.w);
   mat3 R = transpose(mat3(a.xyz, b.xyz, e.xyz));
   o.n = normalize(R * o.n);
-  o.u = normalize(R * o.u);
+  o.u = R * o.u;
+  o.big = length(o.u);
+  o.u /= o.big;
   o.v = normalize(R * o.v);
   return o;
 }
@@ -122,7 +124,35 @@ vec3 shadowed(vec3 p, vec3 n) {
 }
 `;
 
-export const blockVS = (many: boolean): string => `${heads(many)}
+/**
+ * A hole through what stands before a place that is to be seen: a round one, from there towards the
+ * eye, and more of them towards the sun and straight up, or it would be dark in there. The foot of
+ * a wall stays.
+ */
+const HOLE = `
+uniform vec4 u_hole;           // that place, and how wide the hole is
+bool gone(vec3 at, vec3 way, float wide) {
+  vec3 q = at - u_hole.xyz;
+  float along = dot(q, way);
+  bool foot = q.z < -4.0;
+  q -= way * along;
+  float r = u_hole.w * wide;
+  return along > 12.0 && !foot && dot(q, q) < r * r;
+}
+`;
+/** The same for a point of the picture. Blocks go whole, so that the hole has the steps of what it
+ * is cut into, and its edge is a ragged one. */
+const HOLED = `
+uniform vec3 u_eye;
+flat in float v_big;           // how big its blocks are
+${HOLE}
+bool holed(vec3 u, vec2 f, uint own) {
+  vec3 mid = (u * (0.5 - f.x) + cross(v_n, u) * (0.5 - f.y) - v_n * 0.5) * v_big;
+  return gone(u_eye - v_view + mid, normalize(u_eye - u_hole.xyz), 0.9 + 0.2 * float(own & 15u) / 15.0);
+}
+`;
+
+export const blockVS = (many: boolean, cut = false): string => `${heads(many)}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;            // towards the sun
@@ -140,8 +170,10 @@ out vec3 v_round;              // its place in the picture from above, its heigh
 out mediump vec3 v_fill;       // the light of the sky, and what the ground throws back
 out mediump vec3 v_back;
 out vec3 v_view;
+${cut ? 'flat out float v_big;' : ''}
 void main() {
   Corner c = corner();
+  ${cut ? 'v_big = c.big;' : ''}
   v_face = c.face;
   v_uv = c.uv;
   v_sun = vec3(dot(c.n, u_sun), dot(c.u, u_sun), dot(c.v, u_sun));
@@ -156,7 +188,7 @@ void main() {
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
 
-export const BLOCK_FS = `${HEAD}
+export const blockFS = (cut = false): string => `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${FACE}
@@ -173,6 +205,7 @@ in mediump vec3 v_fill;
 in mediump vec3 v_back;
 in vec3 v_view;
 out vec4 o_color;
+${cut ? HOLED : ''}
 const vec4 REACH = vec4(2.5, 5.5, 12.3, 27.3);
 
 float sunlight() {
@@ -188,6 +221,7 @@ void main() {
   vec4 finish = texelFetch(u_mats, ivec2(F.r, 1), 0);    // rough, metal, grain, groove
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
   vec2 px = max(fwidth(v_uv), 1e-4);
+  ${cut ? 'if (holed(v_u, f, F.b)) { discard; return; }' : ''}
   // each block a little lighter or darker than the next
   vec3 color = paint.rgb * paint.rgb * (1.0 + (float(F.b & 15u) / 7.5 - 1.0) * finish.z);
 
@@ -236,7 +270,7 @@ void main() {
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */
-export const PANE_FS = `${HEAD}
+export const paneFS = (cut = false): string => `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${FACE}
@@ -245,6 +279,7 @@ flat in mediump vec3 v_n;
 in mediump vec3 v_fill;
 in vec3 v_view;
 out vec4 o_color;
+${cut ? `flat in mediump vec3 v_u;${HOLED}` : ''}
 float stroke(float t, float from, float to) {
   float w = max(fwidth(t), 0.004);
   return smoothstep(from - w, from + w, t) - smoothstep(to - w, to + w, t);
@@ -252,6 +287,7 @@ float stroke(float t, float from, float to) {
 void main() {
   ivec2 cell;
   uvec4 F = face(cell);
+  ${cut ? 'if (holed(v_u, clamp(v_uv - vec2(cell), 0.0, 1.0), F.b)) { discard; return; }' : ''}
   vec3 color = texelFetch(u_mats, ivec2(F.r, 0), 0).rgb;
   float hides = texelFetch(u_mats, ivec2(F.r, 1), 0).g;
   vec3 v = normalize(v_view);
@@ -269,34 +305,49 @@ void main() {
 }`;
 
 /** The sun's map: only how far things are. */
-export const sunVS = (many: boolean): string => `${heads(many)}
+export const sunVS = (many: boolean, cut = false): string => `${heads(many)}
 ${PLACED}
+${cut ? 'out vec3 v_at;' : ''}
 void main() {
-  gl_Position = u_vp * vec4(corner().p, 1.0);
+  vec3 at = corner().p;
+  ${cut ? 'v_at = at;' : ''}
+  gl_Position = u_vp * vec4(at, 1.0);
 }`;
-export const DEPTH_FS = `${HEAD}
-void main() {}`;
+export const depthFS = (cut = false): string => `${HEAD}
+${
+  cut
+    ? `in vec3 v_at;
+uniform vec3 u_sun;${HOLE}`
+    : ''
+}
+void main() {
+  ${cut ? 'if (gone(v_at, u_sun, 1.0)) discard;' : ''}
+}`;
 
 /** The world from straight above, for what lies round a point: its colour as lit, its height. */
-export const aboveVS = (many: boolean): string => `${heads(many)}
+export const aboveVS = (many: boolean, cut = false): string => `${heads(many)}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;
 flat out uvec2 v_face;
 out vec2 v_uv;
 out vec2 v_lit;
+${cut ? 'out vec3 v_at;' : ''}
 void main() {
   Corner c = corner();
+  ${cut ? 'v_at = c.p;' : ''}
   v_face = c.face;
   v_uv = c.uv;
   v_lit = vec2(0.55 + 1.15 * max(dot(c.n, u_sun), 0.0), c.p.z / TOP);
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
-export const ABOVE_FS = `${HEAD}
+export const aboveFS = (cut = false): string => `${HEAD}
 ${FACE}
 in vec2 v_lit;
 out vec4 o_color;
+${cut ? `in vec3 v_at;${HOLE}` : ''}
 void main() {
+  ${cut ? 'if (gone(v_at, vec3(0.0, 0.0, 1.0), 1.2)) { discard; return; }' : ''}
   ivec2 cell;
   vec4 paint = texelFetch(u_mats, ivec2(face(cell).r, 0), 0);
   o_color = vec4(paint.rgb * paint.rgb * (v_lit.x + paint.a * 2.0), clamp(v_lit.y, 0.0, 1.0));

@@ -384,6 +384,11 @@ button.slab:active {
 #tells div {
   animation: tell 2.2s both;
 }
+/* what is big news in the middle of a race, clear of the road and the driver's own vehicle */
+#tells .big {
+  font-size: 40px;
+  line-height: 1.05;
+}
 @keyframes tell {
   0% {
     transform: translateY(-16px);

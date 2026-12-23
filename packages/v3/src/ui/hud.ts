@@ -116,14 +116,17 @@ export class Hud {
 
   /** What was there to say goes on the screen. */
   say(news: News[]): void {
+    const { race, mark } = this.game;
+    // who is racing has it at the top of the picture, clear of the road and their own vehicle
+    const races = race.clock > 1 && mark.time === null;
     for (const { text, tone, big } of news.splice(0)) {
-      if (big) {
+      if (big && !races) {
         const s = el('span', text, `${tone ?? ''} ${text.length > 3 ? 'long' : ''}`);
         s.addEventListener('animationend', () => s.remove());
         this.shout.replaceChildren(s);
         continue;
       }
-      const d = el('div', text, tone);
+      const d = el('div', text, `${tone ?? ''} ${big ? 'big' : ''}`);
       d.addEventListener('animationend', () => d.remove());
       this.tells.append(d);
       while (this.tells.children.length > TELLS) this.tells.firstElementChild!.remove();

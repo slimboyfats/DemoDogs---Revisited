@@ -146,8 +146,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   its `PASS`: small things go in the picture alone; `aloft` leaves what flies out of the shade under it. Leaves are
   bigger blocks (`scale`, `GROWN` in models/nature.ts): fewer faces, and they can fly off. A thing that stands may
   lean (`draw(h, m, lx, ly)`), which costs nothing. Glass is a mesh of its own beside the thing's (`Handle.glass`),
-  drawn last, see-through and with the sky in it; a material is glass by `clear`, and bursts by `shatters`. Judge a change by the same moments before and after: on a
-  software chip the picture pass is most of a frame, and it is paid by the pixel.
+  drawn last, see-through and with the sky in it; a material is glass by `clear`, and bursts by `shatters`. What hides
+  the driver's own vehicle off the road (a house one drives through, a tree) has a hole cut into it (game/veil.ts says
+  how wide, `Renderer.hole` where, `r.cut` for what may get it), with the sun let in; only what has the hole goes
+  through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a phone much. Judge a change by
+  the same moments before and after: on a software chip the picture pass is most of a frame, and it is paid by the pixel.
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
@@ -217,7 +220,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, tracks, hud, map, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). A track's
   card is a picture out of the game (`pnpm v3:shots`, take it again when the track or the light changes) and its map. `View.spot` tells
-  where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`). It
+  where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
+  Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306 and upright 394x712. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a

@@ -277,6 +277,7 @@ export class Scene {
         return;
       }
       const { sways, hold, mass } = s.model.kind;
+      r.cut = hold !== 'loose' && hold !== 'none' && r.before(s.x, s.y, s.reach);
       if (sways) {
         const own = ownOf(s);
         gusts.feel(s.x, s.y, t, own);
@@ -300,6 +301,7 @@ export class Scene {
       s.draw(r, gusts.x * 0.3, gusts.y * 0.3);
       s.m[14] = foot;
     });
+    r.cut = false;
     this.fans.each(grown(area, ROOM), (f) => {
       if (f.fled) {
         this.flee(f, t - f.fled.at);

@@ -247,6 +247,11 @@ export class Pieces {
   }
 
   draw(r: Renderer): void {
-    for (const p of this.all) if (!p.gone) p.draw(r);
+    for (const p of this.all) {
+      if (p.gone) continue;
+      r.cut = p.reach > 24 && r.before(p.x, p.y, p.reach);
+      p.draw(r);
+    }
+    r.cut = false;
   }
 }

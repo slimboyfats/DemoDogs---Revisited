@@ -17,6 +17,7 @@ export class Blank {
   readonly softs = this.list;
   readonly halos = this.list;
   readonly marks = new Marks();
+  readonly hole = { x: 0, y: 0, z: 0, r: 0 };
 
   upload(mesh: Mesh): Handle {
     this.held++;
@@ -35,6 +36,10 @@ export class Blank {
 
   place(): void {
     // it has no light
+  }
+
+  before(): boolean {
+    return false;
   }
 
   far(): void {

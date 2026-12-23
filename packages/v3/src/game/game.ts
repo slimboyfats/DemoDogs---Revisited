@@ -26,6 +26,7 @@ import { Ruins, SLAB } from './ruins';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
 import { FALL, idle, Vehicle, type Controls } from './vehicle';
+import { Veil } from './veil';
 import { View } from './view';
 
 /** The game goes in steps of this many seconds, however often the picture is drawn. */
@@ -183,6 +184,7 @@ export class Game {
   readonly tracks: Tracks;
   readonly ruins = new Ruins(this);
   private readonly rolling = new Rolling(this);
+  private readonly veil = new Veil(this);
   readonly arms: Arms;
   readonly view = new View(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
@@ -397,6 +399,7 @@ export class Game {
     this.mender.clear();
     this.ruins.clear();
     this.rolling.clear();
+    this.veil.clear();
     this.arms.clear();
     this.time = 0;
     this.crates.reset();
@@ -517,6 +520,7 @@ export class Game {
       this.arms.step(DT * 2);
       this.fx.step(DT * 2);
       this.point(DT * 2);
+      this.veil.step(DT * 2);
     }
     this.view.step(DT);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
@@ -1748,6 +1752,8 @@ export class Game {
   draw(cam: Camera): void {
     const { r } = this;
     const area = this.prepare(cam);
+    const { me } = this;
+    Object.assign(r.hole, { x: me.x, y: me.y, z: me.z + me.spec.mid, r: this.veil.r });
     this.world.draw(this.time, area, this.cheer);
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
     const near = grown(area, 60);

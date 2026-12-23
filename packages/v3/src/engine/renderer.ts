@@ -66,6 +66,9 @@ const FAR = { size: 512, step: 4, square: 16 } as const;
 const SLOTS = FAR.size / FAR.square;
 const AROUND = FAR.size * FAR.step;
 
+/** What draws things of blocks. */
+type Blocks = 'block' | 'sun' | 'above' | 'pane';
+
 /** Which unit each texture is on, the same in every program. */
 const UNIT = {
   u_quads: 0,
@@ -78,6 +81,11 @@ const UNIT = {
   u_far: 7,
 } as const;
 
+/** The mark of what has a hole cut into it, beside the passes it is seen in. */
+const CUT = 128;
+/** How far down the picture what stands before a place may be. */
+const VEIL = 170;
+
 /** A run of draws out of one page. */
 interface Run {
   readonly quadTex: WebGLTexture;
@@ -85,6 +93,9 @@ interface Run {
   readonly first: number;
   n: number;
 }
+
+/** What one pass takes in: what is whole, and what has a hole in it. */
+type Picked = readonly [readonly Run[], readonly Run[]];
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
@@ -105,6 +116,10 @@ export class Renderer {
   /** Whether what is handed over now is up in the air: it throws its shadow, but what is under it
    * is not dark because of it. */
   aloft = false;
+  /** A place that is to be seen whatever stands before it, and how wide a hole that takes. */
+  readonly hole = { x: 0, y: 0, z: 0, r: 0 };
+  /** Whether what is handed over now has that hole cut into it. */
+  cut = false;
 
   private readonly store: Store;
   private readonly many: Many | null;
@@ -116,19 +131,12 @@ export class Renderer {
   private readonly index: WebGLBuffer;
   private indexed = 0;
   private readonly programs: Record<
-    | 'block'
-    | 'sun'
-    | 'above'
-    | 'far'
-    | 'round'
-    | 'mark'
-    | 'cube'
-    | 'cubeSun'
-    | 'pane'
-    | 'soft'
-    | 'halo',
+    Blocks | 'far' | 'round' | 'mark' | 'cube' | 'cubeSun' | 'soft' | 'halo',
     Program
   >;
+  /** The same for what has a hole in it. They leave points out, which costs a phone much, so
+   * nothing else is drawn with them. */
+  private readonly holed: Record<Blocks, Program>;
   private shadow: Target | null = null;
   private over: Target | null = null;
   private round: Target | null = null;
@@ -137,6 +145,8 @@ export class Renderer {
 
   // everything that is drawn this frame: its matrix, its middle and how far it reaches from there
   private count = 0;
+  /** Whether any of it has a hole in it. */
+  private cuts = false;
   private room = 1024;
   private things = new Float32Array(this.room * FLOATS);
   private middles = new Float32Array(this.room * 4);
@@ -176,19 +186,23 @@ export class Renderer {
     // all of them set to work at once: most phones build them side by side
     const make = (name: string, vs: string, fs: string): Program =>
       new Program(gl, name, vs, fs, UNIT);
+    const blocks = (cut: boolean): Record<Blocks, Program> => ({
+      block: make('block', S.blockVS(many, cut), S.blockFS(cut)),
+      sun: make('sun', S.sunVS(many, cut), S.depthFS(cut)),
+      above: make('above', S.aboveVS(many, cut), S.aboveFS(cut)),
+      pane: make('pane', S.blockVS(many, cut), S.paneFS(cut)),
+    });
     this.programs = {
-      block: make('block', S.blockVS(many), S.BLOCK_FS),
-      sun: make('sun', S.sunVS(many), S.DEPTH_FS),
-      above: make('above', S.aboveVS(many), S.ABOVE_FS),
+      ...blocks(false),
       far: make('far', S.SHEET_VS, S.FAR_FS),
       round: make('round', S.SHEET_VS, S.ROUND_FS),
       mark: make('mark', S.MARK_VS, S.MARK_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
-      cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.DEPTH_FS),
-      pane: make('pane', S.blockVS(many), S.PANE_FS),
+      cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.depthFS()),
       soft: make('soft', S.SOFT_VS, S.SOFT_FS),
       halo: make('halo', S.HALO_VS, S.HALO_FS),
     };
+    this.holed = blocks(true);
     this.store = new Store(gl);
     this.place(NOON, 110, M.asphalt, M.rubber, M.sand, M.dirt);
     this.cubes = new Swarm(gl);
@@ -283,7 +297,7 @@ export class Renderer {
 
   /** Whether all that draws has been made ready: before that the first picture has to wait for it. */
   get built(): boolean {
-    return Object.values(this.programs).every((p) => p.done);
+    return [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done));
   }
 
   /** The name of the chip that draws, as far as the browser tells it. */
@@ -291,6 +305,17 @@ export class Renderer {
     const { gl } = this;
     const more = gl.getExtension('WEBGL_debug_renderer_info');
     return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
+
+  /** Whether something there that reaches so far may stand before the place that is to be seen. */
+  before(x: number, y: number, reach: number): boolean {
+    const { hole } = this;
+    return (
+      hole.r > 1 &&
+      Math.abs(x - hole.x) < reach + hole.r &&
+      y - reach < hole.y &&
+      y + reach > hole.y - VEIL
+    );
   }
 
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
@@ -331,7 +356,10 @@ export class Renderer {
     l[k + 3] = h.reach * Math.sqrt(big) * (1 + Math.abs(lx) + Math.abs(ly));
     this.leans[i * 2] = lx;
     this.leans[i * 2 + 1] = ly;
-    this.may[i] = PASS.glass | (this.aloft ? PASS.picture | PASS.sun : PASS.all);
+    this.may[i] =
+      PASS.glass |
+      (this.aloft ? PASS.picture | PASS.sun : PASS.all) |
+      (this.cut ? ((this.cuts = true), CUT) : 0);
   }
 
   private grow(): void {
@@ -497,12 +525,16 @@ export class Renderer {
     this.drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
     this.look(sides(vp), sides(sunVP), ox, oy, ox + lx, oy + ly);
     this.used.sort(byOrder);
-    const sunlit = this.pick(PASS.sun, eye);
+    const pick = (pass: number): Picked => [
+      this.pick(pass, 0, eye),
+      this.cuts ? this.pick(pass, CUT, eye) : [],
+    ];
+    const sunlit = pick(PASS.sun);
     this.drawn.sun = this.drawn.rectangles;
-    const above = this.pick(PASS.above, eye);
+    const above = pick(PASS.above);
     this.drawn.above = this.drawn.rectangles - this.drawn.sun;
-    const seen = this.pick(PASS.picture, eye);
-    const glass = this.pick(PASS.glass, eye);
+    const seen = pick(PASS.picture);
+    const glass = pick(PASS.glass);
     this.send();
     this.cubes.send();
     this.softs.sort(eye[0], eye[1], eye[2], cam.away * 0.7, cam.away * 1.5);
@@ -516,15 +548,31 @@ export class Renderer {
     gl.disable(gl.BLEND);
     gl.depthMask(true);
 
+    /** Draw what a pass takes in, what is whole and what has a hole in it. */
+    const blocks = (name: Blocks, [whole, holed]: Picked, set: (p: Program) => void): void => {
+      for (const [p, runs] of [
+        [programs[name], whole],
+        [this.holed[name], holed],
+      ] as const) {
+        if (!runs.length) continue;
+        set(p.use());
+        const { hole } = this;
+        if (runs === holed) gl.uniform4f(p.u('u_hole'), hole.x, hole.y, hole.z, hole.r);
+        this.run(p, runs);
+      }
+    };
+
     // ---- the sun's map
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
     gl.viewport(0, 0, shadow.w, shadow.h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2);
-    let p = programs.sun.use();
-    gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
-    this.run(p, sunlit);
+    blocks('sun', sunlit, (p) => {
+      gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+    });
+    let p: Program;
     if (this.cubes.n) {
       gl.disable(gl.CULL_FACE);
       p = programs.cubeSun.use();
@@ -546,11 +594,11 @@ export class Renderer {
     gl.uniform1f(p.u('u_lit'), 0.55 + 1.15 * this.sun[2]);
     this.sheet();
     gl.enable(gl.DEPTH_TEST);
-    p = programs.above.use();
-    gl.uniform3fv(p.u('u_light'), this.day);
-    gl.uniformMatrix4fv(p.u('u_vp'), false, overVP);
-    gl.uniform3fv(p.u('u_sun'), this.sun);
-    this.run(p, above);
+    blocks('above', above, (p) => {
+      gl.uniform3fv(p.u('u_light'), this.day);
+      gl.uniformMatrix4fv(p.u('u_vp'), false, overVP);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+    });
     bind(gl, UNIT.u_over, over.tex);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.disable(gl.DEPTH_TEST);
@@ -577,12 +625,11 @@ export class Renderer {
       gl.uniformMatrix4fv(p.u('u_shadowVP'), false, sunVP);
       gl.uniform4f(p.u('u_shadowAt'), 1 / shadow.w, 1 / shadow.h, texel, 0);
     };
-    const blocks = (p: Program, runs: readonly Run[]): void => {
+    const about = (p: Program): void => {
       lit(p);
       gl.uniform4f(p.u('u_overAt'), ox, oy, 1 / lx, 1 / ly);
-      this.run(p, runs);
     };
-    blocks(programs.block.use(), seen);
+    blocks('block', seen, about);
     gl.disable(gl.CULL_FACE);
     if (this.marks.n) {
       p = programs.mark.use();
@@ -600,11 +647,9 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (glass.length) {
-      gl.enable(gl.CULL_FACE);
-      blocks(programs.pane.use(), glass);
-      gl.disable(gl.CULL_FACE);
-    }
+    gl.enable(gl.CULL_FACE);
+    blocks('pane', glass, about);
+    gl.disable(gl.CULL_FACE);
     if (this.softs.n || this.halos.n) {
       p = programs.soft.use();
       lit(p);
@@ -621,6 +666,7 @@ export class Renderer {
     this.cubes.n = this.softs.n = this.halos.n = 0;
     for (const u of this.used) u.head = -1;
     this.used.length = this.count = 0;
+    this.cuts = false;
   }
 
   /** The whole of a target in one. */
@@ -671,7 +717,7 @@ export class Renderer {
         seen[i] = may[i]!;
         continue;
       }
-      let bits = there ? PASS.picture | PASS.glass : 0;
+      let bits = CUT | (there ? PASS.picture | PASS.glass : 0);
       if (shades) {
         bits |= PASS.sun;
         for (let p = 0; p < 16; p += 4)
@@ -684,10 +730,10 @@ export class Renderer {
   }
 
   /**
-   * The draws of one pass: what of this frame's things it takes in, each mesh's one after another
-   * in the table, those out of one page together.
+   * The draws of one pass: what of this frame's things it takes in, those with a hole in them (`CUT`)
+   * or the others, each mesh's one after another in the table, those out of one page together.
    */
-  private pick(pass: number, eye: Vec3): Run[] {
+  private pick(pass: number, cut: number, eye: Vec3): Run[] {
     const { used, middles: l, things: t, leans, next, seen, stretch } = this;
     const { sun } = this;
     const runs: Run[] = [];
@@ -697,7 +743,7 @@ export class Renderer {
       const from = this.laid;
       let bits = 0;
       for (let i = h.head; i >= 0; i = next[i]!) {
-        if (!(seen[i]! & pass)) continue;
+        if ((seen[i]! & (pass | CUT)) !== (pass | cut)) continue;
         const o = i * FLOATS;
         const k = i * 4;
         // once all that can be is known to be seen there is no more to ask
