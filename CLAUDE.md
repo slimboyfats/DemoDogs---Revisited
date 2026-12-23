@@ -9,6 +9,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
 | `pnpm dev:v3`; `/?ride=tank` (GARAGE), `&auto`, `/?show=all`    | V3, the new game on a new block engine (`packages/v3`), port 5174: an armed race of eight; `auto`: by itself     |
 | `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
+| `/?world=arena`, `/?world=solo`; `&auto`                        | V3: the arena, seen from behind the vehicle: two teams and their domes, or everyone for themselves               |
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
@@ -140,21 +141,33 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   engine/swarm.ts), fire solid and cooling as it goes, smoke see-through and sorted. `?still` leaves the clock to a
   script (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20&from=30` with `heard()` for its sound), `?scale=`, `?zoom=` and
   `?msaa=` set how fine and from how far it is drawn.
-- **V3's picture is three passes, straight to the screen** (engine/renderer.ts, shaders.ts): the sun's map, the world
-  from straight above in small (what stands round a place, its shade and the colour it throws back), the picture.
-  There is no picture in between and no pass after it: every shader ends in `shown`, which makes light into a colour
-  of the screen, so a phone never carries the picture back and forth. What can be known for a face or a corner is
-  worked out in the vertex shader. Meshes lie in a few pages (engine/store.ts) and a pass is a handful of calls
-  (`WEBGL_multi_draw`, each mesh's things in one table); a mesh keeps its rectangles one direction after another,
-  and those that look away from the eye (or the sun) are not sent (engine/facing.ts). What a thing is drawn in is
-  its `PASS`: small things go in the picture alone; `aloft` leaves what flies out of the shade under it. Leaves are
-  bigger blocks (`scale`, `GROWN` in models/nature.ts): fewer faces, and they can fly off. A thing that stands may
-  lean (`draw(h, m, lx, ly)`), which costs nothing. Glass is a mesh of its own beside the thing's (`Handle.glass`),
-  drawn last, see-through and with the sky in it; a material is glass by `clear`, and bursts by `shatters`. What hides
-  the driver's own vehicle off the road (a house one drives through, a tree) has a hole cut into it (game/veil.ts says
-  how wide, `Renderer.hole` where, `r.cut` for what may get it), with the sun let in; only what has the hole goes
-  through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a phone much. Judge a change by
-  the same moments before and after: on a software chip the picture pass is most of a frame, and it is paid by the pixel.
+- **V3's picture goes straight to the screen, and what stays as it is is kept** (engine/renderer.ts, shaders.ts). A
+  frame draws the shadows of what moves and then the picture. All else is worked out once, a square of the world at a
+  time, and kept until something there changes (engine/kept.ts, from what the scene hands over as `Still`): the shadows
+  of what stands, how high all is and what colour it throws back (seen from above), the ground painted with its light
+  and all that grows on it (painter.ts), and how each face of a thing that stands looks where it stands, its `Coat`
+  (coats.ts; `stand` is for those, `draw` for what moves). So those can look as good as they like: a frame only looks
+  them up. A script has it all done at once (`thorough`). There is no picture in between and no pass after it: every
+  shader ends in `shown`, which makes light into a colour of the screen, so a phone never carries the picture back and
+  forth. What can be known for a face or a corner is worked out in the vertex shader. Meshes lie in a few pages
+  (engine/store.ts) and a pass is a handful of calls (`WEBGL_multi_draw`, each mesh's things in one table); a mesh
+  keeps its rectangles one direction after another, and those that look away from the eye (or the sun) are not sent
+  (engine/facing.ts). What a thing is drawn in is its `PASS`: small things go in the picture alone. Leaves are bigger
+  blocks (`scale`, `GROWN` in models/nature.ts): fewer faces, and they can fly off. A thing that stands may lean
+  (`lx`, `ly`), which costs nothing. Glass is a mesh of its own beside the thing's (`Handle.glass`), drawn last,
+  see-through and with the sky in it; a material is glass by `clear`, and bursts by `shatters`. Water is a sheet over
+  its bed (engine/water.ts). What hides the driver's own vehicle off the road (a house one drives through, a tree) has
+  a hole cut into it (game/veil.ts says how wide, `Renderer.hole` where, `r.cut` for what may get it), with the sun let
+  in; only what has the hole goes through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a
+  phone much. Judge a change by the same moments before and after: on a software chip the picture pass is most of a
+  frame, and it is paid by the pixel. A phone tells how fast it is by SPEED TEST in the settings (speed.ts).
+- **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
+  painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
+  one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
+  world lies land in slices and a sky with clouds of blocks (engine/afar.ts), and all of it fades into the haze. What
+  is painted at a slant is read out of copies, each half as fine: `Halves` makes them and tries out once what the chip
+  at hand lets it do. **Never copy or draw from one level or page of a texture into another of the same one**: Joel's
+  phone leaves that black and says nothing. The eye is `Chase` (game/chase.ts): far off, high up, level, turning softly.
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
@@ -192,7 +205,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
   out). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
-- **V3's rules** are game/game.ts, in steps of `DT` (1/120 s), no `Math.random` and no clock in them: shots, blasts,
+- **V3's rules** are game/game.ts, in steps of 1/120 s (`STEP`; the game's own time goes 1.15 times as fast, `DT`),
+  no `Math.random` and no clock in them: shots, blasts,
   crashes and what they do. What a make of vehicle is like is data (`Spec` in game/specs.ts, one entry each in
   `GARAGE`, game/garage.ts, with its dog, colour and model); how it drives and rides its springs is game/vehicle.ts. A
   part under 60 per cent comes off and what it did goes with it; `strain`, the engine or the fuel shot out, or too few
@@ -224,6 +238,27 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   somebody up pays a rocket and half a tank. Judge a change to any of it over whole races driven by a stand-in for a
   thumb, good and new, in all ten vehicles: how long one is alone on the screen, limping, blown up, and where one
   comes in.
+- **V3's arena** (`arena`, two teams; `solo`, each for themselves: world/arena.ts, `Rules`) is a round of three minutes
+  (game/bout.ts): whatever loses blocks loses them as cubes (`Scrap`, part of the rules and the same on every phone),
+  every vehicle is a magnet for them, and they cling to it all over (`Load`: seats filled one after another) without
+  ever making it bigger. What lies in one's own dome counts and is safe there; it can be rammed or blown loose, and is
+  anybody's once it is outside. Joel's own words are the brief: driven from behind like Rocket League, no shooting at
+  all, few and simple buttons (a stick, BOOST, JUMP, the item while one is held: ui/arena.css), few things on a massive
+  lawn, and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and
+  anybody is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which
+  `Drops` lets down twice a round, as it does whatever was destroyed). One that is left alone is whole again by itself.
+  Rivals are `Fetcher`s, the boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS` (gloves, a whirlwind,
+  a great magnet, rockets, a raid). Things stand in few places with open lawn between them; `FIRST` has something to
+  smash before everybody's nose at the start. Judge a change to it over whole rounds by a stand-in for a thumb, a new
+  one and a good one (how much they gather and bring home, how long they stand still), and by who wins without one.
+- **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
+  of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
+  pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows
+  down and turns sharper for what is far off its nose (`CUTS`), whips round on the spot when it stands (`WHIPS`, in
+  vehicle.ts), is led to the thing that is meant (`MEANS` in smash.ts, `AIMS` for whom one goes for on a boost), and
+  the boards lead it round (`BOARDS`). Without all that it drove round and round what it was pointed at, which is what
+  "hard to drive" was. Judge it by how long a thumb that is 0.2 s late takes to get to a place at every angle and at
+  several distances: 1 to 3 s.
 - **V3's missions are worlds with `Orders`** (`MISSIONS` in world/worlds.ts: milk, convoy, catnap; world/orders.ts):
   tasks one after another, each about whatever bears its `tag`, crates along the road, the big one it ends with. Each
   lies in the country of a track, laid out anew: what only a race needs is split off in `Forest`, `Canyon` and `Town`
