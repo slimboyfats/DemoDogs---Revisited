@@ -1,4 +1,5 @@
 import { turn } from '../world/course';
+import type { Solid } from '../world/solid';
 import type { Game } from './game';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
@@ -11,17 +12,30 @@ const EVERY = 0.12;
 /** What has this much room round a post is past it. */
 const ROOM = 8;
 
+/** How much something that stands there is in the way of a vehicle, 0 to 1. */
+export type Bars = (s: Solid, v: Vehicle) => number;
+const wholly: Bars = () => 1;
+
 /** How much of the way that way is free, 0 to 1, `long` blocks of it, for something so wide. */
-export function free(game: Game, v: Vehicle, a: number, long: number, wide: number): number {
+export function free(
+  game: Game,
+  v: Vehicle,
+  a: number,
+  long: number,
+  wide: number,
+  bars = wholly,
+): number {
   const [c, s] = [Math.cos(a), Math.sin(a)];
   const z = v.z + 12;
   let least = 1;
   game.world.near(v.x + (c * long) / 2, v.y + (s * long) / 2, long / 2 + wide, (o) => {
     if (o.model.kind.hold !== 'fixed') return;
+    const much = bars(o, v);
+    if (!much) return;
     for (const side of [-wide, 0, wide]) {
       const [x, y] = [v.x - s * side, v.y + c * side];
       const h = o.way(x, y, z, x + c * long, y + s * long, z);
-      if (h) least = Math.min(least, h.t);
+      if (h) least = Math.min(least, 1 - (1 - h.t) * much);
     }
   });
   // nor through those that do not give way
@@ -46,10 +60,18 @@ export class Way {
   private stuck = 0;
   private back = 0;
 
-  constructor(private readonly game: Game) {}
+  constructor(
+    private readonly game: Game,
+    private readonly bars: Bars = wholly,
+  ) {}
 
   reset(): void {
     this.off = this.stuck = this.back = 0;
+  }
+
+  /** Whether it has not got on for a while with its foot down. */
+  get held(): boolean {
+    return this.stuck > 0.45;
   }
 
   /** The controls that take one towards a place at up to so many blocks a second. */
@@ -85,7 +107,7 @@ export class Way {
     const wide = v.spec.hull.wide + 4;
     let [best, least] = [0, Infinity];
     for (const off of TURNS) {
-      const clear = free(this.game, v, want + off, long, wide);
+      const clear = free(this.game, v, want + off, long, wide, this.bars);
       if (!off && clear >= 1) return 0;
       const cost = Math.abs(off) * 0.4 + Math.abs(off - this.off) * 0.12 + (1 - clear) * 2.4;
       if (cost < least) [best, least] = [off, cost];

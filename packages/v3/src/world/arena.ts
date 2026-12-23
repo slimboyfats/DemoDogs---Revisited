@@ -31,6 +31,13 @@ export interface Home {
   readonly r: number;
 }
 
+/** Where something hangs that is good to have: `big` for a weapon, or a tank full of boost. */
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly big: boolean;
+}
+
 /** What a world has that is an arena. */
 export interface Arena {
   /** All there is of it, a multiple of 64 each way. */
@@ -42,6 +49,9 @@ export interface Arena {
   readonly inside: (x: number, y: number) => number;
   /** The land round it. */
   readonly beyond: Beyond;
+  /** The crates, and the plates with something for the tank. */
+  readonly crates: readonly Spot[];
+  readonly pads: readonly Spot[];
 }
 
 /** Its edge, where the boards are: half its length and breadth, and how round its corners are. Each
@@ -72,12 +82,77 @@ function out(x: number, y: number): number {
   return Math.max(u, v) - EDGE.r;
 }
 
+/** The same places in both halves. */
+function spots(big: boolean, l: readonly (readonly [number, number])[]): Spot[] {
+  return l.flatMap(([x, y]) => [
+    { x, y, big },
+    { x: -x, y: -y, big },
+  ]);
+}
+
+/** Where the tank is filled up: all of it in the corners of the road that goes round and in the
+ * middle of its long sides, some of it along the streets and over the lawns. */
+const BIG_PADS = [
+  [2443, 1920],
+  [2443, -1920],
+  [0, 2153],
+] as const;
+const SMALL_PADS = [
+  [560, 0],
+  [860, 0],
+  [1440, 0],
+  [0, 620],
+  [0, 960],
+  [1150, 640],
+  [1150, -640],
+  [2676, 700],
+  [2676, -700],
+  [1800, 2153],
+  [1800, -2153],
+  [760, 2153],
+  [760, -2153],
+  [600, 900],
+  [600, -900],
+  [1640, 980],
+  [1640, -980],
+  [2360, 760],
+  [2360, -760],
+  [560, 1560],
+  [560, -1560],
+] as const;
+/** How far it is from the middle of a plate to its rim. */
+const PLATES = { small: 23, big: 42 } as const;
+
 export const ARENA: Arena = {
   whole: WHOLE,
   sees: 640,
   homes: HOMES,
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
+  crates: [
+    ...spots(true, [
+      [128, 0],
+      [0, 128],
+      [1150, 210],
+      [1150, -210],
+      [1110, 1000],
+      [1110, -1080],
+      [2010, 1100],
+      [1690, -1340],
+      [170, 1340],
+      [2443, 600],
+      [1300, 2153],
+    ]),
+    ...spots(false, [
+      [760, 560],
+      [760, -560],
+      [1800, 640],
+      [1800, -640],
+      [400, 1750],
+      [2676, 0],
+    ]),
+  ],
+  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
 };
 
 /** A bright morning, the sun high enough to leave no side of the arena in the shade. */
@@ -157,6 +232,32 @@ function quarter(x: number, y: number, roll: number): number {
   return 0;
 }
 
+/** The plates under what fills the tank, let into the ground: steel in a rim of black and yellow.
+ * They are looked up by the square of 64 a place is in, as this is asked of every block there is. */
+const plates = new Map<number, Spot[]>();
+const squareOf = (x: number, y: number): number =>
+  (Math.floor(y / 64) + 64) * 128 + Math.floor(x / 64) + 64;
+for (const p of ARENA.pads) {
+  const r = p.big ? PLATES.big : PLATES.small;
+  const seen = new Set<number>();
+  for (const dx of [-r, 0, r]) for (const dy of [-r, 0, r]) seen.add(squareOf(p.x + dx, p.y + dy));
+  for (const k of seen) plates.set(k, [...(plates.get(k) ?? []), p]);
+}
+function plate(x: number, y: number, roll: number): number {
+  for (const p of plates.get(squareOf(x, y)) ?? []) {
+    const r = Math.hypot(x - p.x, y - p.y) / (p.big ? PLATES.big : PLATES.small);
+    if (r > 1) continue;
+    if (r > 0.94) return of(M.steelDark, 0.4 + roll * 0.3);
+    if (r > 0.72) {
+      const turn = (Math.atan2(y - p.y, x - p.x) / Math.PI + 1) * (p.big ? 14 : 8);
+      return of((turn + r * 2) % 2 < 1 ? M.petalYellow : M.coal, 0.4 + roll * 0.3);
+    }
+    if (r > 0.66) return of(M.chrome, 0.5 + roll * 0.2);
+    return of(((x >> 2) + (y >> 2)) & 1 ? M.steel : M.steelDark, 0.4 + roll * 0.3);
+  }
+  return 0;
+}
+
 /** Whether a place is in the woods, where grass grows as it likes: how far in, less than nothing
  * outside. */
 const wild = (x: number, y: number): number =>
@@ -166,6 +267,8 @@ const wild = (x: number, y: number): number =>
 export const arenaFloor: Floor = (px, py) => {
   const [x, y] = [Math.floor(px) + 0.5, Math.floor(py) + 0.5];
   const roll = dice(x, y);
+  const pad = plate(x, y, roll);
+  if (pad) return pad;
   const edge = out(x, y);
   if (edge > -LAP.off + LAP.half + 6) return slabs(x, y, roll);
   const lap = Math.abs(edge + LAP.off);
@@ -427,8 +530,9 @@ class Stadium extends Yard {
 
   /** The woods, trees along the streets, and a few by themselves on the lawn. */
   private green(): void {
-    // two arches of rock over the street, as gates to the homes
-    this.both('arch0', 1690, 0, 0, 1);
+    // arches of rock out on the lawns, where nobody has to go through them
+    this.both('arch0', 640, 1240, 0.5, 1);
+    this.both('arch1', 640, -1270, -0.4, 1);
     for (let i = 0, n = 0; i < 90 && n < 30; i++) {
       const [r, a] = [Math.sqrt(dice(i, 1, 71)) * GROVE.r, dice(i, 2, 71) * Math.PI * 2];
       const [x, y] = [GROVE.x + Math.cos(a) * r, GROVE.y + Math.sin(a) * r];

@@ -2,8 +2,9 @@ import { within, type Area } from '../engine/area';
 import { sq } from '../engine/exact';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { ARMS, CARGO, PLENTY, type Cargo } from '../models/pickups';
+import { ARENA_ARMS, ARENA_PLENTY, CARGO, PLENTY, ROAD_ARMS, type Cargo } from '../models/pickups';
 import { thing } from '../work/shelf';
+import type { Spot } from '../world/arena';
 import type { Course } from '../world/course';
 import type { Vehicle } from './vehicle';
 
@@ -14,6 +15,8 @@ const ROWS = { first: 950, apart: 1350, lanes: [-45, -15, 15, 45] } as const;
 const BACK = 5;
 const RARE = 9;
 const AGAIN = 1.2;
+/** The same in an arena, where they hang far apart. */
+const LATER = 14;
 /** For a driver who limps a repair is hung up so far ahead, where it cannot be seen yet, if there is
  * none within reach; one that is so far behind again was missed, and is taken down. Where the road
  * ends it hangs that far back. */
@@ -71,28 +74,44 @@ export class Crates {
     private course: Course,
     wet: Wet,
     rows?: readonly number[],
+    spots?: readonly Spot[],
   ) {
     this.looks = Object.fromEntries(
       CARGO.map((c) => [c, r.upload(thing(`cargo-${c}`).mesh, PASS.picture | PASS.sun)]),
     ) as Record<Cargo, Handle>;
-    this.follow(course, wet, rows);
+    this.follow(course, wet, rows, spots);
   }
 
-  /** Hung up anew along another road: all round it, or in rows where it says, which end there. */
-  follow(course: Course, wet: Wet, rows?: readonly number[]): void {
+  /** Hung up anew along another road: all round it, or in rows where it says, which end there; or in
+   * an arena, one at each of these places. */
+  follow(course: Course, wet: Wet, rows?: readonly number[], spots?: readonly Spot[]): void {
     this.course = course;
     this.all.length = 0;
     this.end = rows?.at(-1) ?? null;
+    if (spots) {
+      this.hang(spots);
+      return;
+    }
     (rows ?? round(course, wet)).forEach((s, row) => {
       ROWS.lanes.forEach((d, i) => {
         const p = course.stand(s, d);
         // one in each row is a weapon, in another lane each time, and another weapon
         const rare = i === (row * 3 + 1) % 4;
-        const among = rare ? ARMS : PLENTY;
+        const among = rare ? ROAD_ARMS : PLENTY;
         const what = among[(rare ? row : i + row) % among.length]!;
         this.all.push({ what, first: what, among, s, d, x: p.x, y: p.y, z: 14, back: 0 });
       });
     });
+    this.rows = this.all.length;
+  }
+
+  private hang(spots: readonly Spot[]): void {
+    let [arms, rest] = [0, 0];
+    for (const { x, y, big } of spots) {
+      const among = big ? ARENA_ARMS : ARENA_PLENTY;
+      const what = among[(big ? arms++ : rest++) % among.length]!;
+      this.all.push({ what, first: what, among, s: 0, d: 0, x, y, z: 14, back: 0 });
+    }
     this.rows = this.all.length;
   }
 
@@ -186,7 +205,7 @@ export class Crates {
       return what;
     }
     const { among } = c;
-    c.back = this.time + (among === ARMS ? RARE : BACK);
+    c.back = this.time + (among === ARENA_ARMS ? LATER : among === ROAD_ARMS ? RARE : BACK);
     c.what = among[(among.indexOf(what) + 1) % among.length]!;
     return what;
   }
@@ -236,7 +255,12 @@ export class Crates {
       const m = chain(
         translation(c.x, c.y, c.z),
         // a weapon goes round and round, the others only sway
-        rotation(2, c.among === ARMS ? this.time * 1.5 : Math.sin(this.time * 0.9 + c.d) * 0.55),
+        rotation(
+          2,
+          c.among === ROAD_ARMS || c.among === ARENA_ARMS
+            ? this.time * 1.5
+            : Math.sin(this.time * 0.9 + c.d) * 0.55,
+        ),
         translation(-HALF * k, -HALF * k, -HALF * k),
       );
       if (k < 1) for (let i = 0; i < 12; i++) m[i]! *= k;

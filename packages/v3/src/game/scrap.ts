@@ -12,9 +12,12 @@ export const EDGE = 4;
 const MOST = 6500;
 /** How big a thing must be for all of it to become cubes; of the rest of a bigger one only every so
  * many blocks are worth one more, or a house would bury everybody. */
-const WORTH = { all: 40, more: 600 } as const;
+const WORTH = { all: 30, more: 750 } as const;
 /** How far off a magnet reaches, and how far off one that is on its way is let go again. */
-export const MAGNET = { reach: 76, lets: 130 } as const;
+export const MAGNET = { reach: 92, lets: 160 } as const;
+/** The same for a big magnet out of a crate; how much faster they come to it; and how many it has out
+ * of a heap that is not its own side's at a time. */
+export const GREAT = { reach: 290, lets: 420, hurries: 2.1, rips: 5 } as const;
 /** Seconds no magnet gets hold of one that was just knocked off: it is seen to fly first. */
 const SHY = 0.42;
 /** How fast one comes to a vehicle that pulls it, on top of how fast that goes itself: from afar,
@@ -426,7 +429,8 @@ export class Scrap {
     if (!v?.alive || v.load?.full || v.away) return lets();
     const [dx, dy, dz] = [v.x - this.x[i]!, v.y - this.y[i]!, v.z + v.spec.mid + 4 - this.z[i]!];
     const far = Math.hypot(dx, dy, dz) || 1;
-    if (far > MAGNET.lets + v.load!.reach) return lets();
+    const great = pullsHard(v);
+    if (far > (great ? GREAT : MAGNET).lets + v.load!.reach) return lets();
     if (far < COMES.there + v.load!.reach * 0.7) {
       v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!);
       game.bout?.got(v);
@@ -436,7 +440,9 @@ export class Scrap {
       this.n--;
       return false;
     }
-    const fast = COMES.near + (COMES.far - COMES.near) * Math.min(1, far / MAGNET.reach);
+    const fast =
+      (COMES.near + (COMES.far - COMES.near) * Math.min(1, far / MAGNET.reach)) *
+      (great ? GREAT.hurries : 1);
     const k = Math.min(1, dt * COMES.turns);
     this.vx[i]! += (v.vx + (dx / far) * fast - this.vx[i]!) * k;
     this.vy[i]! += (v.vy + (dy / far) * fast - this.vy[i]!) * k;
@@ -448,8 +454,9 @@ export class Scrap {
       game.world.height(this.x[i]!, this.y[i]!) + EDGE / 2,
     );
     this.dwells(i);
-    // what flies into a dome on its way belongs there
-    return this.home[i]! >= 0 ? lets() : true;
+    // what flies into a dome on its way belongs there, but for a big magnet that is not of that side
+    const home = this.home[i]!;
+    return home >= 0 && (!great || home === v.team) ? lets() : true;
   }
 
   // ---- what is done to them
@@ -459,9 +466,13 @@ export class Scrap {
     const { load } = v;
     if (!load || load.full) return;
     const { time } = this.game;
-    const r = MAGNET.reach + load.reach * 0.6;
+    const great = pullsHard(v);
+    const r = great ? GREAT.reach : MAGNET.reach + load.reach * 0.6;
+    let rips: number = great ? GREAT.rips : 0;
     const take = (i: number): void => {
-      if (this.home[i]! >= 0 || this.shy[i]! > time) return;
+      const home = this.home[i]!;
+      if (home >= 0 && (home === v.team || rips-- <= 0)) return;
+      if (this.shy[i]! > time) return;
       if (this.is[i] === Is.Lying) this.lift(i);
       this.is[i] = Is.Pulled;
       this.by[i] = who;
@@ -472,6 +483,51 @@ export class Scrap {
     this.each(v.x, v.y, r, (c) => {
       // the top one of each heap first; the rest have their turn
       if (room-- > 0) take(this.top[c]!);
+    });
+  }
+
+  /** One that is torn off somebody flies straight to whoever has a magnet for it. */
+  sends(who: number, x: number, y: number, z: number, m: number, own: number): void {
+    const n = this.awake.length;
+    this.add(x, y, z, 0, 0, 40, m, own, 0);
+    if (this.awake.length === n) return;
+    const i = this.awake.at(-1)!;
+    this.is[i] = Is.Pulled;
+    this.by[i] = who;
+  }
+
+  /** A whirlwind has got hold of all about a place: round it goes and up, and out at the top. Nobody's
+   * magnet has any of it as long as it does. */
+  whirl(x: number, y: number, r: number, high: number, dt: number): void {
+    const { game } = this;
+    const k = Math.min(1, dt * 7);
+    for (const i of this.awake) {
+      const [dx, dy] = [this.x[i]! - x, this.y[i]! - y];
+      const far = Math.hypot(dx, dy) || 1;
+      if (far > r * 1.3 || this.z[i]! > high + 30) continue;
+      const up = this.z[i]! / high;
+      this.is[i] = Is.Flying;
+      this.shy[i] = Math.max(this.shy[i]!, game.time + 0.12);
+      const [c, s] = [dx / far, dy / far];
+      if (up > 0.86) {
+        this.vx[i] = c * 170 - s * 200;
+        this.vy[i] = s * 170 + c * 200;
+        this.vz[i] = 60 + game.roll() * 90;
+        this.shy[i] = game.time + 0.7;
+        continue;
+      }
+      // it is as wide as it is high up there
+      const out = (r * (0.14 + 0.8 * up) - far) * 3.4;
+      this.vx[i]! += (c * out - s * 330 - this.vx[i]!) * k;
+      this.vy[i]! += (s * out + c * 330 - this.vy[i]!) * k;
+      this.vz[i]! += (170 + 130 * up - this.vz[i]!) * k + FALL * dt;
+    }
+    let n = 12;
+    this.each(x, y, r * 0.8, (c) => {
+      if (n > 0 && this.own[this.top[c]!]! % 3 === n % 3) {
+        n--;
+        this.lift(this.top[c]!);
+      }
     });
   }
 
@@ -618,6 +674,9 @@ export class Scrap {
     }
   }
 }
+
+/** Whether a vehicle has a big magnet, and it is on. */
+const pullsHard = (v: Vehicle): boolean => v.special?.kind === 'magnet' && v.special.on;
 
 const BESIDE = [
   [1, 0],

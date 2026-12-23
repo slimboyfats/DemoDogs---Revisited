@@ -4,7 +4,7 @@ import { chain, rotation, translation, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { PLANE_AT, PROPS } from '../models/arms';
 import { thing } from '../work/shelf';
-import { turn } from '../world/course';
+import { turn, type Stand } from '../world/course';
 import type { Game } from './game';
 import { ring } from './lobs';
 import type { Vehicle } from './vehicle';
@@ -18,11 +18,55 @@ const DROPS = { n: 9, every: 0.17, falls: 0.9, r: 16, from: -130 } as const;
 /** How far along the road a bomb may be sent to somebody, and how far it misses them by: somebody
  * who drives by more. */
 const AIM = { far: 140, off: 20, driver: 36 } as const;
+/** Over an arena it flies straight on: how far to the side of where its caller looks it may, in so
+ * many tries; how long and how wide to both sides the strip is that it reaches, how far along that
+ * a bomb may be sent to somebody, and how big a blast one is: there is a lot more room there. */
+const OVER = { turns: 0.7, tries: 7, long: 1150, wide: 430, far: 300, r: 21 } as const;
+
+/** The way it flies: up the road, or straight on. */
+interface Line {
+  stand(s: number, d?: number): Stand;
+  wrap(s: number): number;
+  gap(from: number, to: number): number;
+  /** Where whoever called it is along it now. */
+  caller(): number;
+  /** Where somebody will be, so many seconds on: how far along it, and how far beside it; null for
+   * one that is nowhere near it. */
+  spot(v: Vehicle, late: number): { readonly s: number; readonly d: number } | null;
+}
+
+function road(game: Game, by: Vehicle): Line {
+  const { course } = game.world;
+  return {
+    stand: (s, d) => course.stand(s, d),
+    wrap: (s) => course.wrap(s),
+    gap: (from, to) => course.gap(from, to),
+    // the one that called it may have been blown up since: its place in the race goes on
+    caller: () => game.entry(game.now(by)).s,
+    spot: (v, late) => (v.near ? { s: course.wrap(v.spot.s + v.speed * late), d: v.spot.d } : null),
+  };
+}
+
+function straight(x: number, y: number, a: number): Line {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  return {
+    stand: (u, d = 0) => ({ x: x + c * u - s * d, y: y + s * u + c * d, a }),
+    wrap: (u) => u,
+    gap: (from, to) => to - from,
+    caller: () => 0,
+    spot: (v, late) => {
+      const [dx, dy] = [v.x + v.vx * late - x, v.y + v.vy * late - y];
+      const d = dy * c - dx * s;
+      return Math.abs(d) < OVER.wide ? { s: dx * c + dy * s, d } : null;
+    },
+  };
+}
 
 interface Raid {
   readonly by: Vehicle;
   readonly since: number;
-  /** Where along the lap the plane is, once it is there. */
+  readonly line: Line;
+  /** Where along its way the plane is, once it is there. */
   s: number;
   here: boolean;
   left: number;
@@ -51,8 +95,9 @@ interface Bomb {
 }
 
 /**
- * Somebody called for the plane: it follows the road over them and drops a row of bombs on whoever
- * is ahead. Where one will come down is on the road before it does.
+ * Somebody called for the plane: it follows the road over them, or goes straight on over an arena,
+ * and drops a row of bombs on whoever is ahead. Where one will come down is there to be seen before
+ * it does.
  */
 export class Raids {
   private readonly all: Raid[] = [];
@@ -82,6 +127,7 @@ export class Raids {
     this.all.push({
       by,
       since: time,
+      line: this.way(by),
       s: 0,
       here: false,
       left: DROPS.n,
@@ -94,6 +140,27 @@ export class Raids {
       from,
       sent: [],
     });
+  }
+
+  /** Up the road; in an arena straight on, over whoever ahead carries the most. */
+  private way(by: Vehicle): Line {
+    const { game } = this;
+    if (!game.bout) return road(game, by);
+    let best = straight(by.x, by.y, by.a);
+    let most = 0;
+    for (let k = 0; k < OVER.tries; k++) {
+      // the middle one first: with nobody there at all it is that one
+      const off = ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * OVER.turns) / ((OVER.tries - 1) / 2);
+      const line = straight(by.x, by.y, by.a + off);
+      let much = 0;
+      for (const v of game.vehicles) {
+        if (!game.foes(by, v) || !v.alive) continue;
+        const { s } = line.spot(v, 1.6) ?? { s: 0 };
+        if (s > 60 && s < OVER.long) much += 100 + (v.load?.n ?? 0);
+      }
+      if (much > most) [best, most] = [line, much];
+    }
+    return best;
   }
 
   step(dt: number): void {
@@ -115,21 +182,20 @@ export class Raids {
 
   private fly(p: Raid, dt: number): void {
     const { game } = this;
-    const { course } = game.world;
-    // the one that called it may have been blown up since: its place in the race goes on
-    const caller = game.entry(game.now(p.by)).s;
+    const { line } = p;
+    const caller = line.caller();
     if (!p.here) {
       p.here = true;
-      p.s = course.wrap(caller - PLANE.behind);
-      const at = course.stand(p.s);
+      p.s = line.wrap(caller - PLANE.behind);
+      const at = line.stand(p.s);
       [p.x, p.y, p.a] = [at.x, at.y, at.a];
       // it is heard where it goes over, not where it comes from
       const { x, y } = game.now(p.by);
       game.noise('plane', x, y);
     }
-    p.s = course.wrap(p.s + PLANE.fast * dt);
+    p.s = line.wrap(p.s + PLANE.fast * dt);
     // it cuts the corners: it goes for a place well ahead of it
-    const to = course.stand(p.s + PLANE.reach);
+    const to = line.stand(p.s + PLANE.reach);
     const off = turn(p.a, Math.atan2(to.y - p.y, to.x - p.x));
     p.a += off * Math.min(1, dt * 6);
     p.bank += (Math.max(-0.75, Math.min(0.75, -off * 2.4)) - p.bank) * Math.min(1, dt * 5);
@@ -138,7 +204,7 @@ export class Raids {
     p.x += Math.cos(p.a) * v * dt;
     p.y += Math.sin(p.a) * v * dt;
     p.z = PLANE.high + Math.sin(game.time * 2.1) * 3;
-    if (!p.left || game.time < p.next || course.gap(caller, p.s) < DROPS.from) return;
+    if (!p.left || game.time < p.next || line.gap(caller, p.s) < DROPS.from) return;
     p.next = game.time + DROPS.every;
     p.left--;
     this.drop(p);
@@ -146,27 +212,28 @@ export class Raids {
 
   private drop(p: Raid): void {
     const { game } = this;
-    const { course } = game.world;
-    const s = course.wrap(p.s + PLANE.fast * DROPS.falls);
+    const { line } = p;
     const late = DROPS.falls;
+    const s = line.wrap(p.s + PLANE.fast * late);
     // whoever will be nearest to where it would come down has it sent to them, twice at the most
     let best: Vehicle | null = null;
-    let least: number = AIM.far;
-    let along = s;
+    let least: number = game.bout ? OVER.far : AIM.far;
+    let [along, aside] = [s, 0];
     const by = game.now(p.by);
     for (const v of game.vehicles) {
-      if (!game.foes(by, v) || !v.alive || !v.near || v.safe > 0) continue;
+      if (!game.foes(by, v) || !v.alive || v.safe > 0) continue;
       if (p.sent.filter((o) => o === v).length > 1 || game.home(v)) continue;
-      const there = course.wrap(v.spot.s + v.speed * late);
-      const gap = course.gap(s, there);
+      const there = line.spot(v, late);
+      if (!there) continue;
+      const gap = line.gap(s, there.s);
       if (Math.abs(gap) > Math.abs(least)) continue;
-      [best, least, along] = [v, gap, there];
+      [best, least, along, aside] = [v, gap, there.s, there.d];
     }
     const wild = (much: number): number => (game.roll() - 0.5) * 2 * much;
     const off = best?.driven ? AIM.driver : AIM.off;
     const to = best
-      ? course.stand(along + wild(off), best.spot.d + wild(off * 0.6))
-      : course.stand(s, wild(44));
+      ? line.stand(along + wild(off), aside + wild(off * 0.6))
+      : line.stand(s, wild(44));
     if (best) p.sent.push(best);
     const from = p.z - 8;
     this.bombs.push({
@@ -193,7 +260,8 @@ export class Raids {
     b.z = b.from + (b.to[2] - b.from) * k * k;
     if (k < 1) return;
     this.bombs.splice(i, 1);
-    game.blast(b.to[0], b.to[1], b.to[2] + 4, DROPS.r, game.now(b.by));
+    const r = game.bout ? OVER.r : DROPS.r;
+    game.blast(b.to[0], b.to[1], b.to[2] + 4, r, game.now(b.by));
   }
 
   draw(r: Renderer, area: Area): void {

@@ -125,6 +125,8 @@ const BURSTS = { from: 70, costs: 0.5 } as const;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
+/** Over this nothing stands in the way of those who fly in an arena. */
+const HIGHEST = 150;
 const IDLE = idle();
 const NOBODY: Told = () => {};
 /** How fast a gun is turned as a rule, in radians a second, and who points one down at people. */
@@ -240,7 +242,12 @@ export interface Noise {
     | 'freed'
     | 'stick'
     | 'stack'
-    | 'spill';
+    | 'spill'
+    | 'cell'
+    | 'spring'
+    | 'punch'
+    | 'magnet'
+    | 'storm';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
@@ -344,7 +351,7 @@ export class Game {
   private races = 0;
 
   constructor(
-    private readonly r: Renderer,
+    readonly r: Renderer,
     pool: Pool,
     make: Make = 'bruiser',
     /** Who is raced against. */
@@ -354,7 +361,13 @@ export class Game {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.pieces = new Pieces(r);
     const wet = (x: number, y: number): number => this.world.wet(x, y);
-    this.crates = new Crates(r, this.world.course, wet, this.world.orders?.crates);
+    this.crates = new Crates(
+      r,
+      this.world.course,
+      wet,
+      this.world.orders?.crates,
+      worldOf(this.world.name).arena?.crates,
+    );
     this.mines = new Mines(r);
     this.tracks = new Tracks(r.marks, (x, y) => this.world.land.top(x, y));
     this.healing = new Healing(r, this.fx);
@@ -595,7 +608,12 @@ export class Game {
     this.sweep();
     this.world.leave();
     this.world = world;
-    this.crates.follow(world.course, (x, y) => world.wet(x, y), world.orders?.crates);
+    this.crates.follow(
+      world.course,
+      (x, y) => world.wet(x, y),
+      world.orders?.crates,
+      worldOf(world.name).arena?.crates,
+    );
     world.restore();
     this.fresh = true;
     this.lineUp(make);
@@ -1110,7 +1128,7 @@ export class Game {
       v.rockets--;
       this.fire(v, o, far, true);
     }
-    if (c.mine && v.lay <= 0 && v.mines > 0) {
+    if (c.mine && v.lay <= 0 && v.mines > 0 && !this.bout) {
       v.lay = 0.7;
       v.mines--;
       const back = spec.hull.long + 13;
@@ -1874,7 +1892,7 @@ export class Game {
 
   /** A vehicle against everything that stands or lies about it; `look`: see anew what that is. */
   private lean(v: Vehicle, i: number, look: boolean): void {
-    if (v.z > 45 || v.spec.kind === 'post') return;
+    if (v.spec.kind === 'post' || v.z > (v.tuned ? HIGHEST : 45)) return;
     const { long, wide } = v.spec.hull;
     const round = (this.round[i] ??= []);
     if (look) {
@@ -2430,7 +2448,7 @@ export class Game {
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);
-    this.bout?.draw(r, cam);
+    this.bout?.draw(r, area, cam);
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {

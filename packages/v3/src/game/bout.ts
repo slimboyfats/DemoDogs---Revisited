@@ -1,5 +1,7 @@
-import { sq } from '../engine/exact';
+import type { Area } from '../engine/area';
 import { RINGS } from '../engine/domes';
+import { sq } from '../engine/exact';
+import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
 import type { Arena, Home } from '../world/arena';
 import { turn, type Stand } from '../world/course';
@@ -8,8 +10,9 @@ import { Fetcher } from './fetcher';
 import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
+import { Pads } from './pads';
 import { EDGE, Scrap } from './scrap';
-import type { Prey, Vehicle } from './vehicle';
+import type { Prey, Tuned, Vehicle } from './vehicle';
 
 /** The two ways to play in an arena: two teams that each fill a dome, or everyone for themselves,
  * where what counts is what is on one's own vehicle when the time is up. */
@@ -18,6 +21,8 @@ export type Rules = 'teams' | 'solo';
 const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
 /** How many are on each side. */
 const SIDE = 4;
+/** Where they stand who are all for themselves: about the middle, so far off it. */
+const AROUND = { x: 2300, y: 1750 } as const;
 /** Where each of a side stands in its dome before it begins, whoever drives first. */
 const SEATS = [-0.5, 0.5, -1.5, 1.5] as const;
 export const TEAMS = [
@@ -29,10 +34,15 @@ export const TEAMS = [
 const THIN = { least: 0.3, by: 70 } as const;
 const FLARES = 0.5;
 
+/** It is a long way from one end to the other: how much faster they are than on a road, and in how
+ * many seconds a tank is full again if one finds nothing for it. */
+const TUNED: Tuned = { zip: 1.75, fills: 24 };
 /** How much of its speed a vehicle that is piled up to the top still has. */
 const HEAVY = 0.72;
 /** What each cube takes of its speed that it has to push out of its way. */
 const PLOUGHS = 0.0032;
+/** So many seconds after one was mended at home it is again, if it has to be. */
+const MENDS = 3;
 /** How many cubes a second leave a vehicle in its own dome, how long each flies, and how far beside
  * the middle of the heap it comes down. */
 const UNLOADS = { rate: 190, takes: 0.5, by: 430, wide: 15 } as const;
@@ -49,15 +59,18 @@ const GENTLE = 0.6;
 const RAMS = { from: 85, all: 640, most: 0.5 } as const;
 const JARS = { from: 130, all: 2600, most: 0.12 } as const;
 /** How many cubes there are in a whole vehicle. */
-const MADE_OF = 84;
+const MADE_OF = 64;
 /** Seconds between two clicks of cubes that come to a vehicle: more of them are one noise. */
 const CLICKS = 0.05;
 /** Seconds until one has another rocket. */
 const ROCKET = 3.4;
 /** How far off, and how far to the side, a gun looks for something to shoot at: somebody, a thing. */
-const LOOKS = { far: 430, side: 0.8, things: 250, aside: 0.45 } as const;
+const LOOKS = { far: 560, side: 0.8, things: 340, aside: 0.45 } as const;
 /** What stands in an arena and is of no use to shoot at. */
-const RIM = /^(wall|tyres|kerb|stand|fan|flag|tower|street|bench|hydrant)/;
+export const RIM =
+  /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge)/;
+/** How many cubes a second a big magnet has off somebody who is near, and how near that is. */
+const RIPS = { rate: 70, reach: 250 } as const;
 
 /** Something that is not a vehicle, as whoever aims at it sees it. */
 export class Mark implements Prey {
@@ -128,10 +141,13 @@ export class Bout {
   readonly heaps: readonly Heap[];
   /** Seconds until each has another rocket, and how many cubes each has got since it was last said. */
   private readonly loads: number[] = [];
+  /** When each was last mended at home. */
+  private readonly mended = new WeakMap<Vehicle, number>();
   private brought = 0;
   private quiet = 0;
   private clicked = 0;
   readonly scrap: Scrap;
+  readonly pads: Pads;
   /** Where something went through each of the domes and when, and when each last got something: to be
    * looked at. */
   private readonly knocks: { x: number; y: number; z: number; at: number }[][];
@@ -146,6 +162,7 @@ export class Bout {
     private readonly people: number,
   ) {
     this.scrap = new Scrap(game, arena);
+    this.pads = new Pads(game.r, game, arena.pads);
     this.left = LASTS[rules];
     this.heaps = arena.homes.map((_, k) => new Heap(this, k));
     this.knocks = arena.homes.map(() => []);
@@ -171,6 +188,7 @@ export class Bout {
   joins(v: Vehicle, i: number): void {
     v.team = this.side(i);
     v.load = new Load(v);
+    v.tuned = TUNED;
     const { parts } = v.rig;
     const all = parts.reduce((n, p) => n + p.model.count, 0);
     for (const p of parts) p.per = all / MADE_OF;
@@ -207,7 +225,7 @@ export class Bout {
       };
     }
     const a = (i / all) * Math.PI * 2 + 0.3;
-    const [x, y] = [Math.cos(a) * 470, Math.sin(a) * 330];
+    const [x, y] = [Math.cos(a) * AROUND.x, Math.sin(a) * AROUND.y];
     return { x, y, a: Math.atan2(-y, -x) };
   }
 
@@ -309,7 +327,12 @@ export class Bout {
       this.keeps(v);
       if (game.waiting || !game.race.running || this.over) continue;
       v.help = 1 - (1 - HEAVY) * (load.n / FULL);
-      if ((tick + i) % 4 === 0) scrap.pull(v, i);
+      if (v.leapt) this.leaps(v);
+      if ((tick + i) % 4 === 0) {
+        scrap.pull(v, i);
+        this.rips(v, i, dt * 4);
+        this.pads.meets(v);
+      }
       if ((tick + i) % 2 === 0) {
         const n = scrap.plough(v);
         if (n) this.wades(v, n);
@@ -387,6 +410,40 @@ export class Bout {
     if (v.rockets < v.spec.big.holds) v.rockets++;
   }
 
+  /** One goes up into the air. */
+  private leaps(v: Vehicle): void {
+    v.leapt = false;
+    const { game } = this;
+    game.noise('jump', v.x, v.y, v === game.me ? 0.9 : 0.4);
+    if (!game.fx.seen(v.x, v.y)) return;
+    const m = game.world.land.top(v.x, v.y);
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2;
+      const r = v.spec.hull.wide;
+      game.fx.dust(v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, v.z, v.z < 8 ? m : M.puff, 7, 0.5);
+    }
+  }
+
+  /** A big magnet that is on has what others carry off them, a cube at a time. */
+  private rips(v: Vehicle, who: number, dt: number): void {
+    if (v.special?.kind !== 'magnet' || !v.special.on || v.load!.full) return;
+    const { game, scrap } = this;
+    for (const o of game.vehicles) {
+      const { load } = o;
+      if (!load?.n || !o.alive || o.safe > 0 || !this.foes(v, o)) continue;
+      const far = Math.hypot(o.x - v.x, o.y - v.y);
+      const near = 1 - far / (RIPS.reach + load.reach);
+      if (near <= 0) continue;
+      const rate = RIPS.rate * Math.min(1, near * 2.2 + 0.25) * (v.driven ? 1 : GENTLE);
+      for (let n = Math.min(load.n, Math.floor(rate * dt + game.roll())); n > 0; n--) {
+        const i = load.nearest(o, v.x, v.y, v.z + 30);
+        const at = load.place(o, i);
+        const { m, own } = load.loses(i);
+        scrap.sends(who, ...at, m, own);
+      }
+    }
+  }
+
   /** Through a heap: it takes some speed. */
   private wades(v: Vehicle, n: number): void {
     const own = this.housed(v, v.x, v.y, 0);
@@ -402,7 +459,10 @@ export class Bout {
     const { load } = v;
     const { game, scrap } = this;
     if (!load || !this.housed(v, v.x, v.y)) return;
-    if (v.hurt) game.give(v, 'repair');
+    if (v.hurt && game.time > (this.mended.get(v) ?? -9) + MENDS) {
+      this.mended.set(v, game.time);
+      game.give(v, 'repair');
+    }
     if (!load.n) return;
     const h = this.home(v)!;
     const n = Math.min(load.n, Math.max(1, Math.round(UNLOADS.rate * dt * (0.5 + game.roll()))));
@@ -634,8 +694,9 @@ export class Bout {
     if (l.length > 6) l.shift();
   }
 
-  draw(r: Renderer, cam: Camera): void {
+  draw(r: Renderer, area: Area, cam: Camera): void {
     this.scrap.draw(r, cam);
+    this.pads.draw(r, area);
     if (!this.teams) return;
     const { game } = this;
     const { time } = game;
@@ -661,6 +722,7 @@ export class Bout {
 
   *print(): Generator<number> {
     yield this.left;
+    for (const p of this.pads.all) yield p.back;
     yield* this.scrap.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }

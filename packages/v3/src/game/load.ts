@@ -1,5 +1,5 @@
 import { sq } from '../engine/exact';
-import { hung, identity, type Mat4 } from '../engine/math';
+import { apply, hung, identity, type Mat4 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { dice } from '../models/kit';
 import { Rig, type RigPart, type Stock } from './rig';
@@ -37,6 +37,8 @@ interface Seats {
   readonly back: Float32Array;
   readonly side: Float32Array;
   readonly high: Float32Array;
+  /** How far up that lifts what is bolted on over its nose. */
+  readonly over: Float32Array;
 }
 
 const known = new WeakMap<Stock, Seats>();
@@ -145,9 +147,21 @@ function seatsOf(stock: Stock, spec: Spec): Seats {
     back: reaches((x) => -x, hull.long),
     side: reaches((_x, y) => Math.abs(y), hull.wide),
     high: reaches((_x, _y, z) => z, hull.high),
+    over: nosed(rig, spec, at),
   };
   known.set(stock, seats);
   return seats;
+}
+
+/** The same for a weapon over the nose, whose foot is as wide as a hand is long. */
+function nosed(rig: Rig, { core, nose }: Spec, at: Float32Array): Float32Array {
+  const [x, y, z] = apply(rig.part(core.part).m, [...nose]);
+  const up = new Float32Array(FULL + 1);
+  for (let n = 0; n < FULL; n++) {
+    const on = Math.abs(at[n * 3]! - x) < 9 && Math.abs(at[n * 3 + 1]! - y) < 9;
+    up[n + 1] = Math.max(up[n]!, on ? at[n * 3 + 2]! + EDGE / 2 - z : 0);
+  }
+  return up;
 }
 
 /** How far up one that rides on it is, by how many cubes there are under its foot. */
@@ -198,6 +212,11 @@ export class Load {
 
   get room(): number {
     return FULL - this.n;
+  }
+
+  /** How far up it lifts what is bolted on over the vehicle's nose. */
+  get over(): number {
+    return this.seats.over[this.n]!;
   }
 
   /** How far it reaches beyond the vehicle, about. */

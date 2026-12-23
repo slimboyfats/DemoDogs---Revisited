@@ -165,7 +165,8 @@ export class Hands {
     }
     c.fire = this.holds('fire');
     c.big = this.holds('big');
-    c.mine = this.holds('mine');
+    // the same button: in an arena one jumps, and lays no mines
+    c.mine = c.jump = this.holds('mine');
     c.boost = this.holds('boost');
     c.brake = this.holds('brake');
     // boost alone is asking to go, too

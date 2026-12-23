@@ -204,7 +204,7 @@ const ARENAS = {
     lay: layArena,
     things: [
       ...[...STREETS, 'pine', 'tnt', 'fence', 'crane', 'logs'],
-      ...['fuel', 'derrick', 'water-tower', 'arch0'],
+      ...['fuel', 'derrick', 'water-tower', 'arch0', 'arch1'],
     ],
     hard: [
       ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],

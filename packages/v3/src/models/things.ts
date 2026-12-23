@@ -50,6 +50,7 @@ import { dairy, logs, stump } from './dairy';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
+import { bigGlove, bigMagnet, cell, rack, rackTip, whirler } from './gadgets';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { CROWDED, HUGE, STADIUM } from './stadium';
@@ -193,6 +194,13 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-propeller': propeller,
   'arms-bomb': bomb,
   'arms-target': target,
+  'arms-magnet': bigMagnet,
+  'arms-twister': whirler,
+  'arms-salvo': rack,
+  'arms-salvo-tip': rackTip,
+  'arms-glove': bigGlove,
+  'cell-small': () => cell(false),
+  'cell-big': () => cell(true),
 };
 
 /** Those that are more from afar than from near: who sits there is drawn one by one only near by. */

@@ -1,8 +1,10 @@
 import { idle, type Controls } from '../game/vehicle';
 
-/** Which way a thumb points is told in so many steps all round. */
+/** Which way a thumb points is told in so many steps all round, and how far a wheel is turned that
+ * no thumb points anywhere with in so many to either side. */
 const WAYS = 256;
 const STEP = (Math.PI * 2) / WAYS;
+const WHEEL = 100;
 
 const HAS = 1 << 8;
 const [GAS, BRAKE, BOOST, FIRE, BIG, MINE, TOW] = [11, 12, 13, 14, 15, 16, 17].map(
@@ -14,19 +16,22 @@ const PRESSED = BRAKE | BOOST | FIRE | BIG | MINE | TOW;
 /** Nobody has the wheel. No hands could do what this would say. */
 export const GONE = (1 << 18) - 1;
 
-/** What a pair of hands does, in one number of 18 bits. */
+/** What a pair of hands does, in one number of 18 bits, of which two are never set. */
 export function pack(c: Controls): number {
-  const way = c.want === null ? 0 : HAS | (Math.round(c.want / STEP) & (WAYS - 1));
+  const way =
+    c.want === null
+      ? Math.round((Math.max(-1, Math.min(1, c.steer)) + 1) * WHEEL)
+      : HAS | (Math.round(c.want / STEP) & (WAYS - 1));
   const on = (is: boolean, bit: number): number => (is ? bit : 0);
   return (
     way |
-    ((Math.round(c.steer) + 1) << 9) |
     on(c.gas > 0.5, GAS) |
     on(c.brake, BRAKE) |
     on(c.boost, BOOST) |
     on(c.fire, FIRE) |
     on(c.big, BIG) |
-    on(c.mine, MINE) |
+    // where one can jump there are no mines: it is the same button
+    on(c.mine || c.jump, MINE) |
     on(c.tow, TOW)
   );
 }
@@ -34,15 +39,17 @@ export function pack(c: Controls): number {
 export function unpack(n: number): Controls {
   if (n === GONE) return idle();
   const way = n & (WAYS - 1);
+  const points = Boolean(n & HAS);
   return {
-    want: n & HAS ? (way < WAYS / 2 ? way : way - WAYS) * STEP : null,
-    steer: ((n >> 9) & 3) - 1,
+    want: points ? (way < WAYS / 2 ? way : way - WAYS) * STEP : null,
+    steer: points ? 0 : way / WHEEL - 1,
     gas: n & GAS ? 1 : 0,
     brake: Boolean(n & BRAKE),
     boost: Boolean(n & BOOST),
     fire: Boolean(n & FIRE),
     big: Boolean(n & BIG),
     mine: Boolean(n & MINE),
+    jump: Boolean(n & MINE),
     tow: Boolean(n & TOW),
   };
 }

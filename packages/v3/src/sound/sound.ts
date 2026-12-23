@@ -34,6 +34,12 @@ const APART: Partial<Record<Noise['what'], number>> = {
   hiss: 0.5,
   flutter: 0.4,
   boost: 0.12,
+  stick: 0.045,
+  stack: 0.055,
+  spill: 0.2,
+  cell: 0.06,
+  punch: 0.08,
+  storm: 0.3,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -47,6 +53,8 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'roar',
   'rumble',
   'alarm',
+  'punch',
+  'storm',
 ]);
 /** For how many seconds one is heard that goes on longer than others do. */
 const LONG: Partial<Record<Noise['what'], number>> = {
@@ -56,6 +64,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   roar: 3.2,
   rumble: 3.4,
   alarm: 3,
+  magnet: 7,
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
@@ -725,6 +734,72 @@ export class Sound {
         puff(1.1, 4200, 0.6, 0.7 * v, 'highpass', 0.6);
         puff(0.7, 1800, 0.7, 0.5 * v, 'bandpass', 0.6, 0.03);
         break;
+      case 'stick': {
+        // a cube snaps on: a click, the higher the more there are already
+        const f = 430 * 2 ** (voice * 2.2) * jit;
+        tone(f, 0.05, 0.2 * v, 'triangle', 1.12);
+        tone(f * 2.4, 0.022, 0.08 * v, 'square', 0.8);
+        puff(0.016, 3100, 1.6, 0.6 * v);
+        break;
+      }
+      case 'stack':
+        // and off again, on to the heap at home: wood on wood, and a bell a little way up
+        puff(0.03, 1500 * jit, 2.2, 1 * v);
+        tone(330 * jit, 0.05, 0.22 * v, 'triangle', 0.7);
+        tone(hertz([3, 7, 10, 15][Math.floor(Math.random() * 4)]!), 0.16, 0.075 * v, 'sine', 1);
+        break;
+      case 'spill':
+        // a whole pile goes to pieces and comes down all over the place
+        puff(0.35, 1100, 0.7, 1.2 * v, 'bandpass', 0.5);
+        for (let i = 0; i < 26; i++) {
+          const after = 0.04 + Math.random() ** 0.8 * 1.1;
+          const f = 300 + Math.random() * 1100;
+          tone(f, 0.045, 0.17 * v * (1.35 - after), 'triangle', 0.7, after);
+          puff(0.025, f * 2.6, 1.8, 0.4 * v * (1.35 - after), 'bandpass', 1, after);
+        }
+        break;
+      case 'cell':
+        // the tank gulps it down
+        tone(300, 0.2, 0.26 * v, 'square', 3.2);
+        tone(620, 0.24, 0.16 * v, 'sine', 2.6, 0.03);
+        puff(0.22, 1400, 0.7, 0.7 * v, 'bandpass', 3);
+        break;
+      case 'spring':
+        // it winds up in no time, and wobbles after
+        tone(150, 0.12, 0.6 * v, 'square', 3.4);
+        for (let i = 0; i < 7; i++)
+          tone(330 - i * 18, 0.07, (0.3 - i * 0.036) * v, 'triangle', i % 2 ? 1.5 : 0.7, i * 0.05);
+        puff(0.12, 900, 0.8, 0.9 * v, 'bandpass', 2.2);
+        break;
+      case 'punch':
+        // leather on plate: a slap, and a blow under it that is felt
+        puff(0.06, 2300 * jit, 0.8, 1.9 * v, 'lowpass', 0.3);
+        puff(0.16, 620 * jit, 0.7, 1.7 * v, 'bandpass', 0.5);
+        tone(150 * jit, 0.3, 1.2 * v, 'sine', 0.3);
+        tone(74, 0.42, 0.8 * v, 'sine', 0.55, 0.01);
+        break;
+      case 'magnet': {
+        // it winds up and hums, and the hum beats
+        const long = 6.6;
+        const g = this.swell(to, 0.36 * v, 0.6, long);
+        for (const [f, much] of [
+          [96, 0.55],
+          [103, 0.5],
+          [192, 0.3],
+          [391, 0.12],
+        ] as const)
+          this.hum(g, f * 0.7, f * 1.22, long, much, 'sawtooth');
+        tone(210, 0.6, 0.3 * v, 'square', 2.6);
+        break;
+      }
+      case 'storm': {
+        // wind that howls, now higher and now lower
+        const g = this.swell(to, 0.75 * v, 0.35, 1.2);
+        this.puff(g, 1.2, 330 * jit, 1.6, 2.2, 'bandpass', 1.5);
+        this.puff(g, 1.2, 860 * jit, 3.2, 1.4, 'bandpass', 0.7);
+        this.puff(g, 1.2, 190, 0.7, 2, 'lowpass', 1.2);
+        break;
+      }
       case 'step':
         puff(0.1, 260, 0.8, 1.2 * v, 'lowpass');
         tone(82 * jit, 0.1, 0.5 * v, 'sine', 0.6);

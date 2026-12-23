@@ -9,9 +9,11 @@ test('what hands do comes out of the number as it went in', () => {
     hands({}),
     hands({ steer: -1, gas: 1 }),
     hands({ steer: 1, brake: true }),
+    // a thumb on a wheel turns it as little as it likes
+    hands({ steer: -0.35, gas: 1 }),
     hands({ want: 0, gas: 1, fire: true, tow: true }),
     hands({ want: Math.PI / 2, boost: true, big: true }),
-    hands({ want: -Math.PI / 4, mine: true }),
+    hands({ want: -Math.PI / 4, mine: true, jump: true }),
   ])
     expect(unpack(pack(c))).toEqual(c);
   // any way to point, to a degree or so, wherever round it is counted from

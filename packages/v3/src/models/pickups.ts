@@ -7,7 +7,20 @@ import { dice, within } from './kit';
 /** What there is plenty of, and what is worth going out of one's way for: a weapon that takes the
  * place of the rockets until it is spent. */
 export const PLENTY = ['rockets', 'repair', 'mines', 'boost'] as const;
-export const ARMS = ['flame', 'saw', 'strike'] as const;
+export const ARMS = ['flame', 'saw', 'strike', 'magnet', 'twister', 'salvo', 'glove'] as const;
+/** Those that hang over the road in a race, and all that hang in an arena, where there is another
+ * way to fill the tank. */
+export const ROAD_ARMS = ['flame', 'saw', 'strike'] as const;
+export const ARENA_ARMS = [
+  'magnet',
+  'salvo',
+  'twister',
+  'glove',
+  'saw',
+  'strike',
+  'flame',
+] as const satisfies readonly (typeof ARMS)[number][];
+export const ARENA_PLENTY = ['rockets', 'repair'] as const;
 export const CARGO = [...PLENTY, ...ARMS] as const;
 export type Arm = (typeof ARMS)[number];
 export type Cargo = (typeof CARGO)[number];
@@ -112,6 +125,62 @@ export const SIGNS: Readonly<Record<Cargo, readonly string[]>> = {
     '..########..',
     '.....##.....',
   ],
+  magnet: [
+    '.####..####.',
+    '.####..####.',
+    '..###..###..',
+    '..###..###..',
+    '..###..###..',
+    '..###..###..',
+    '..###..###..',
+    '..###..###..',
+    '..########..',
+    '...######...',
+    '....####....',
+    '............',
+  ],
+  twister: [
+    '############',
+    '............',
+    '.##########.',
+    '............',
+    '...########.',
+    '............',
+    '...######...',
+    '............',
+    '....####....',
+    '............',
+    '.....##.....',
+    '.....##.....',
+  ],
+  salvo: [
+    '..#...#...#.',
+    '.###.###.###',
+    '.###.###.###',
+    '.###.###.###',
+    '.###.###.###',
+    '.#.#.#.#.#.#',
+    '............',
+    '..#...#...#.',
+    '.###.###.###',
+    '.###.###.###',
+    '.###.###.###',
+    '.#.#.#.#.#.#',
+  ],
+  glove: [
+    '...#####....',
+    '..#######...',
+    '.#########..',
+    '.#########..',
+    '.##########.',
+    '.##########.',
+    '.##########.',
+    '..#########.',
+    '...######...',
+    '............',
+    '...######...',
+    '...######...',
+  ],
 };
 
 export const CARGO_LOOKS: Readonly<Record<Cargo, { face: number; rim: number; sign: number }>> = {
@@ -123,6 +192,10 @@ export const CARGO_LOOKS: Readonly<Record<Cargo, { face: number; rim: number; si
   flame: { face: M.coal, rim: M.petalYellow, sign: M.orange },
   saw: { face: M.coal, rim: M.petalYellow, sign: M.white },
   strike: { face: M.coal, rim: M.petalYellow, sign: M.signalRed },
+  magnet: { face: M.coal, rim: M.petalYellow, sign: M.red },
+  twister: { face: M.coal, rim: M.petalYellow, sign: M.sky },
+  salvo: { face: M.coal, rim: M.petalYellow, sign: M.coral },
+  glove: { face: M.coal, rim: M.petalYellow, sign: M.pink },
 };
 
 const N = 20;

@@ -21,6 +21,8 @@ export interface Controls {
   fire: boolean;
   big: boolean;
   mine: boolean;
+  /** Up into the air, where one can. */
+  jump: boolean;
   /** Stuck, and asks to be put back on the road. */
   tow: boolean;
 }
@@ -34,6 +36,7 @@ export const idle = (): Controls => ({
   fire: false,
   big: false,
   mine: false,
+  jump: false,
   tow: false,
 });
 
@@ -50,6 +53,15 @@ const SLIDE = { slows: 34, turns: 1.3, keeps: 0.93, pays: 0.55, least: 0.45, mos
 const CRAWL = 60;
 /** What a mech's jump takes out of the tank, and how fast it goes up. */
 const JUMP = { takes: 0.34, up: 190, on: 55 } as const;
+/** What is different about one in an arena, where the ways are long and there are things to be got
+ * over: how much faster it goes, and how many seconds its tank takes to fill by itself. */
+export interface Tuned {
+  readonly zip: number;
+  readonly fills: number;
+}
+/** How fast a jump goes up, and the second one out of the air; how hard the boost pushes up there, a
+ * part of what it does on the ground, and what it holds against the fall; how well it turns. */
+const HOP = { up: 205, again: 165, push: 0.9, holds: 190, turns: 0.55 } as const;
 /** How far a mech gets with a step of each foot. */
 export const STRIDE = 96;
 
@@ -138,13 +150,22 @@ export class Vehicle {
   reload = 0;
   /** How much better than its make it goes now: rivals far behind find a little more. */
   help = 1;
+  /** Made for an arena: it is faster, and it can jump. */
+  tuned: Tuned | null = null;
+  /** How often it can still jump before it is back on the ground, and whether the button is still
+   * down since the last time. */
+  hops = 0;
+  private hopped = false;
+  /** It has just gone up: whoever shows it takes note. */
+  leapt = false;
   /** What it has with it, and when it may lay the next mine. */
   rockets: number;
   mines = 0;
   lay = 0;
   mouth = 0;
-  /** A weapon out of one of the rarer crates, and how much is left of it: shots, or seconds. */
-  special: { readonly kind: Arm; left: number } | null = null;
+  /** A weapon out of one of the rarer crates, how much is left of it, shots or seconds, and whether
+   * it goes on by itself by now. */
+  special: { readonly kind: Arm; left: number; on: boolean } | null = null;
   /** The button is still down since the last of that went: no rocket goes until it was let go. */
   spent = false;
   /** Seconds it burns for yet, and who set it alight. */
@@ -310,7 +331,10 @@ export class Vehicle {
     }
     this.steer += (steer - this.steer) * Math.min(1, dt * 14);
     const slides = this.slides(dt, c, u, steer);
-    const firm = this.flying ? 0.12 : 1;
+    const { tuned } = this;
+    const zip = tuned?.zip ?? 1;
+    if (tuned) this.jumps(c.jump);
+    const firm = this.flying ? (tuned ? HOP.turns : 0.12) : 1;
     // standing with a foot down it comes round on the spot, its wheels spinning
     const spins = u < 30 && u > -6 && this.gas > 0 ? 0.42 : 0;
     const rolling = Math.max(spins, clamp(u / 75, -1, 1));
@@ -326,26 +350,30 @@ export class Vehicle {
     // the engine
     const wades = floats ? 0 : Math.min(WADES.most, this.wet * WADES.holds);
     const slow = (road ? 1 : spec.rough) * (1 - Math.min(0.5, lame * 0.13)) * (1 - wades);
-    if (spec.kind === 'mech') u += this.leap(c, u);
+    if (spec.kind === 'mech' && !tuned) u += this.leap(c, u);
     else {
       const asked = c.boost && this.boost > 0;
-      this.boosting = (asked || this.surge > 0) && c.gas > 0 && !this.flying;
+      this.boosting = (asked || this.surge > 0) && c.gas > 0 && (tuned !== null || !this.flying);
       if (this.boosting && this.surge <= 0) this.boost = Math.max(0, this.boost - dt / TANK.lasts);
     }
-    const fills = slides ? TANK.slide : this.wake ? TANK.wake : TANK.fills;
+    const fills = slides ? TANK.slide : this.wake ? TANK.wake : (tuned?.fills ?? TANK.fills);
     if (!c.boost) this.boost = Math.min(1, this.boost + dt / fills);
-    const top = spec.top * slow * this.help * (this.boosting ? 1.42 : this.wake ? 1.06 : 1);
+    const top = spec.top * zip * slow * this.help * (this.boosting ? 1.42 : this.wake ? 1.06 : 1);
     const before = u;
     if (!this.flying) {
       if (slides) u -= SLIDE.slows * dt;
       else if (c.brake) u = this.brake(dt, c, u);
       else if (c.gas > 0) {
-        const force = spec.push * (this.boosting ? 2.1 : 1) * c.gas;
+        const force = spec.push * zip * (this.boosting ? 2.1 : 1) * c.gas;
         if (u < top) u += force * (1 - sq(Math.max(0, u / top)) * 0.86) * dt;
         if (u > top) u -= (u - top) * (wades ? 3 : 1.5) * dt;
       } else u *= Math.exp(-0.75 * dt);
       if (!road) u *= Math.exp((spec.rough - 1) * 0.66 * dt);
       if (lame) u *= Math.exp(-0.12 * lame * dt);
+    } else if (tuned && this.boosting) {
+      // up there it is a rocket: along its nose, and it falls more slowly
+      if (u < top) u += spec.push * zip * 2.1 * HOP.push * dt;
+      this.vz += HOP.holds * dt;
     }
     const push = (u - before) / dt;
 
@@ -419,9 +447,10 @@ export class Vehicle {
   /** Slower, and then backwards; but one that is pointed ahead all the while only slows down. */
   private brake(dt: number, c: Controls, u: number): number {
     const { stop, push } = this.spec;
-    if (u <= 6) return Math.max(-95, u - push * dt);
+    const zip = this.tuned?.zip ?? 1;
+    if (u <= 6) return Math.max(-95 * zip, u - push * zip * dt);
     const ahead = c.gas > 0 && c.want !== null && Math.abs(turn(this.a, c.want)) < 2;
-    return Math.max(ahead && u > CRAWL - 1 ? CRAWL : 0, u - stop * dt);
+    return Math.max(ahead && u > CRAWL - 1 ? CRAWL : 0, u - stop * zip * dt);
   }
 
   /** A mech has no boost, it has jets in its feet: up it goes, over whatever is in the way. */
@@ -435,6 +464,22 @@ export class Vehicle {
     this.z += 2;
     this.boosting = true;
     return u < this.spec.top * 1.2 ? JUMP.on : 0;
+  }
+
+  /** Up into the air by its springs, and once more from there. */
+  private jumps(down: boolean): void {
+    if (!this.flying && this.vz < 60) this.hops = 2;
+    const now = down && !this.hopped;
+    this.hopped = down;
+    if (!now || !this.hops) return;
+    const again = this.flying;
+    this.hops = again ? 0 : 1;
+    this.vz = Math.max(this.vz, 0) * (again ? 0.4 : 0) + (again ? HOP.again : HOP.up);
+    this.z += 2;
+    // level again, whichever way it lay
+    this.pitching = -this.pitch * 3 - (again ? 0.6 : 0.25);
+    this.rolling = -this.roll * 3;
+    this.leapt = true;
   }
 
   /** The springs: how high it stands and how it lies on the ground under its feet. */
