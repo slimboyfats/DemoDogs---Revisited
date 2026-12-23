@@ -1,6 +1,7 @@
 import { about, clip, grown, type Area } from './area';
 import { Batch, SIDES, type Brush, type Many, type Run } from './batch';
 import { bind, bindArray, colorTarget, drop, type Program, type Target, texture } from './gl';
+import { Halves, pages, type Way } from './halves';
 import { sq } from './exact';
 import type { Vec3 } from './math';
 import { Coats } from './coats';
@@ -50,13 +51,18 @@ export const UNIT = {
   u_coats: 12,
   u_near: 13,
   u_plain: 14,
+  u_from: 15,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
 
 /** The programs it works with. */
 export type Tools = Readonly<
-  Record<'sun' | 'above' | 'floor' | 'round' | 'light' | 'paint' | 'coat', Program>
+  Record<
+    | ('sun' | 'above' | 'floor' | 'round' | 'light' | 'paint' | 'coat')
+    | ('half' | 'tryFlat' | 'tryBook'),
+    Program
+  >
 >;
 
 /** What it does for a frame, over and above what that frame cannot do without. `some`: squares of a
@@ -74,8 +80,6 @@ const HALVES = 6;
 const ROUND = SQUARE / 2;
 /** How far the ground's own swells and what lies on it reach up. */
 export const SWELL = 22;
-/** How often ground seen at a slant is read, at the most. */
-const SLANT = 6;
 /** How far from the eye the ground of a whole world is painted a second time, as fine as it goes,
  * and how many squares there is room for. */
 const CLOSE = 340;
@@ -193,18 +197,7 @@ class Sheet {
     readonly halves: number,
   ) {
     this.size = (SQUARE + RIMS.paint * 2) * k;
-    this.tex = gl.createTexture();
-    bindArray(gl, unit, this.tex);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, halves, gl.RGBA8, this.size, this.size, layers);
-    const set = (what: number, to: number): void => {
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, what, to);
-    };
-    set(gl.TEXTURE_MIN_FILTER, halves > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-    set(gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    set(gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    set(gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const slant = halves > 1 ? gl.getExtension('EXT_texture_filter_anisotropic') : null;
-    if (slant) set(slant.TEXTURE_MAX_ANISOTROPY_EXT, SLANT);
+    this.tex = pages(gl, unit, this.size, layers, halves);
     for (let i = layers - 1; i >= 0; i--) this.free.push(i);
   }
 
@@ -281,7 +274,7 @@ export class Kept {
     readonly sunTex: WebGLTexture;
     readonly sunFbo: WebGLFramebuffer;
     readonly overTex: WebGLTexture;
-    readonly overFbos: readonly WebGLFramebuffer[];
+    readonly overFbo: WebGLFramebuffer;
     readonly depth: WebGLRenderbuffer;
     readonly roundMap: Target;
   } | null = null;
@@ -291,7 +284,7 @@ export class Kept {
   private readonly soilTex: WebGLTexture;
   private readonly light: Target;
   private readonly fbo: WebGLFramebuffer;
-  private readonly from: WebGLFramebuffer;
+  private readonly halves: Halves;
   private readonly empty: WebGLVertexArrayObject;
   private readonly matrix = new Float32Array(16);
 
@@ -310,7 +303,7 @@ export class Kept {
     const l = (SQUARE + RIMS.light * 2) * FINE;
     this.light = colorTarget(gl, l, l);
     this.fbo = gl.createFramebuffer();
-    this.from = gl.createFramebuffer();
+    this.halves = new Halves(gl, tools, { from: UNIT.u_from, book: UNIT.u_paint });
     // the sun's map once more, not asked whether a place lies behind it but how high things are
     const raw = gl.createSampler();
     gl.samplerParameteri(raw, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -493,6 +486,11 @@ export class Kept {
     return all;
   };
 
+  /** How coarser copies of pictures are made on this chip, those of the ground and those of maps. */
+  get ways(): readonly [Way, Way] {
+    return [this.halves.way(true), this.halves.way(false)];
+  }
+
   /** One over the size of the maps from above, in blocks. */
   get overAt(): Float32Array {
     return this.stillAt;
@@ -542,7 +540,7 @@ export class Kept {
         : Math.ceil((view.x1 - view.x0) / SQUARE + rim) *
           Math.ceil((view.y1 - view.y0) / SQUARE + rim);
     const top = whole ? (gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number) : 256;
-    const halves = whole ? 5 : 1;
+    const halves = whole && this.halves.way(true) !== 'none' ? 5 : 1;
     const s = this.sheet;
     if (s?.k === k && s.halves === halves && s.layers >= Math.min(most, top) * 0.86) return;
     s?.drop();
@@ -563,9 +561,7 @@ export class Kept {
       gl.deleteFramebuffer(maps.sunFbo);
       gl.deleteTexture(maps.overTex);
       gl.deleteRenderbuffer(maps.depth);
-      maps.overFbos.forEach((f) => {
-        gl.deleteFramebuffer(f);
-      });
+      gl.deleteFramebuffer(maps.overFbo);
       drop(gl, maps.roundMap);
     }
     const sharp = Math.min(SHARP, Math.floor(BROAD / Math.max(cols, rows) / 16) * 16);
@@ -584,14 +580,10 @@ export class Kept {
     const depth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-    const overFbos = Array.from({ length: HALVES }, (_, l) => {
-      const f = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, overTex, l);
-      if (!l)
-        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      return f;
-    });
+    const overFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, overFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, overTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     const roundMap = colorTarget(gl, cols * ROUND, rows * ROUND, { wrap: gl.REPEAT });
     this.stillAt[0] = 1 / (cols * SQUARE);
     this.stillAt[1] = 1 / (rows * SQUARE);
@@ -603,7 +595,7 @@ export class Kept {
       sunTex,
       sunFbo,
       overTex,
-      overFbos,
+      overFbo,
       depth,
       roundMap,
     };
@@ -669,13 +661,14 @@ export class Kept {
   private rise(still: Still, l: readonly Spot[], day: Float32Array, sun: Vec3): void {
     if (!l.length) return;
     const { gl, batch, tools, matrix: m } = this;
-    const { over: rounds, overFbos } = this.maps!;
+    const { over: rounds, overFbo, overTex } = this.maps!;
+    const all = [rounds.cols * OVER, rounds.rows * OVER] as const;
     let todo: { strip: Strip; runs: Run[] }[] = [];
     const flush = (): void => {
       batch.send(UNIT.u_things);
       for (const { strip, runs } of todo) {
         const [x, y] = [mod(strip.a, rounds.cols) * OVER, mod(strip.b, rounds.rows) * OVER];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, overFbos[0]!);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, overFbo);
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(x, y, OVER * strip.n, OVER);
         gl.clearColor(0.1, 0.12, 0.04, 0);
@@ -706,24 +699,10 @@ export class Kept {
         gl.uniformMatrix4fv(p.u('u_vp'), false, m);
         batch.run(p, runs, UNIT.u_quads, UNIT.u_faces);
         gl.disable(gl.SCISSOR_TEST);
-        for (let h = 1; h < HALVES; h++) {
-          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, overFbos[h - 1]!);
-          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, overFbos[h]!);
-          const [u, v] = [x >> (h - 1), y >> (h - 1)];
-          const [w, d] = [(OVER * strip.n) >> (h - 1), OVER >> (h - 1)];
-          gl.blitFramebuffer(
-            u,
-            v,
-            u + w,
-            v + d,
-            u >> 1,
-            v >> 1,
-            (u + w) >> 1,
-            (v + d) >> 1,
-            gl.COLOR_BUFFER_BIT,
-            gl.LINEAR,
-          );
-        }
+        gl.disable(gl.DEPTH_TEST);
+        const into = { tex: overTex, unit: UNIT.u_over, x, y, page: null };
+        this.halves.flat(into, OVER * strip.n, OVER, all, HALVES);
+        gl.enable(gl.DEPTH_TEST);
       }
       todo = [];
     };
@@ -836,7 +815,7 @@ export class Kept {
   }
 
   private paint(
-    { size, halves, tex, painted }: Sheet,
+    { size, halves, tex, unit, painted }: Sheet,
     still: Still,
     a: number,
     b: number,
@@ -867,25 +846,19 @@ export class Kept {
     gl.uniform2fv(p.u('u_stillAt'), stillAt);
     gl.uniform2fv(p.u('u_overAt'), stillAt);
     this.whole();
-    // its colours
+    // its colours: where it is, or on a sheet first that its copies are made from
     bind(gl, UNIT.u_lit, this.light.tex);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, own.layer);
+    if (halves > 1) gl.bindFramebuffer(gl.FRAMEBUFFER, this.halves.sheet(size, size).fbo);
+    else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, own.layer);
+    }
     gl.viewport(0, 0, size, size);
     p = told(tools.paint.use());
     gl.uniform1i(p.u('u_stem'), soil[7]!);
     gl.uniform1i(p.u('u_tall'), soil[3]!);
     this.whole();
-    for (let h = 1; h < halves; h++) {
-      const layer = (what: number, fbo: WebGLFramebuffer, level: number): void => {
-        gl.bindFramebuffer(what, fbo);
-        gl.framebufferTextureLayer(what, gl.COLOR_ATTACHMENT0, tex, level, own.layer);
-      };
-      layer(gl.READ_FRAMEBUFFER, this.from, h - 1);
-      layer(gl.DRAW_FRAMEBUFFER, this.fbo, h);
-      const [n, m] = [size >> (h - 1), size >> h];
-      gl.blitFramebuffer(0, 0, n, n, 0, 0, m, m, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-    }
+    if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
   }
 
   /** The columns of a square to the chip. */

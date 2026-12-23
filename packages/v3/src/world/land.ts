@@ -22,7 +22,9 @@ interface Square {
   soil: Uint8Array | null;
   /** When it was last wanted, in frames. */
   used: number;
-  /** How many of its digs the picture of it shows, and whether a new one is on its way. */
+  /** How often it was dug or filled in, how many of its digs the picture of it shows, and whether a
+   * new one is on its way. */
+  turns: number;
   shown: number;
   busy: boolean;
   readonly at: Mat4;
@@ -82,6 +84,7 @@ export class Land {
         heights: new Uint8Array(SQUARE * SQUARE).fill(UNKNOWN),
         tops: new Uint8Array(SQUARE * SQUARE),
         digs: [],
+        turns: 0,
         h: null,
         soil: null,
         used: 0,
@@ -167,6 +170,7 @@ export class Land {
       for (let a = square(d.x - far); a <= square(d.x + far); a++) {
         const s = this.square(a, b);
         s.digs.push(d);
+        s.turns++;
         // the wheels drop into it at once: what the hole touches is looked over anew when asked
         const [x0, y0] = [a * SQUARE, b * SQUARE];
         for (let v = 0; v < BITS; v++)
@@ -181,11 +185,29 @@ export class Land {
       }
   }
 
+  /** Fill in what was dug out about a place, as something is to stand there again. */
+  fill(x: number, y: number, r: number): void {
+    const goes = (d: Dig): boolean => sq(d.x - x) + sq(d.y - y) < sq(r + d.r * 0.6);
+    const far = r + DEEP * SCORCH * 2;
+    for (let b = square(y - far); b <= square(y + far); b++)
+      for (let a = square(x - far); a <= square(x + far); a++) {
+        const s = this.square(a, b);
+        const stays = s.digs.filter((d) => !goes(d));
+        if (stays.length === s.digs.length) continue;
+        for (const d of s.digs) if (goes(d)) this.r.plain.mend(d.x, d.y, d.r * SCORCH);
+        s.digs.splice(0, s.digs.length, ...stays);
+        s.turns++;
+        s.heights.fill(UNKNOWN);
+        if (s.h) this.build(s, 'hit');
+      }
+  }
+
   /** Mend everything. */
   heal(): void {
     for (const s of this.squares.values()) {
       if (!s.digs.length) continue;
       s.digs.length = 0;
+      s.turns++;
       s.heights.fill(UNKNOWN);
       if (s.shown) this.build(s, 'hit');
     }
@@ -206,6 +228,7 @@ export class Land {
     if (s.busy) return;
     s.busy = true;
     const digs = s.digs.slice();
+    const { turns } = s;
     this.pool.do(
       { kind: 'square', world: this.world, a: s.a, b: s.b, digs },
       (done) => {
@@ -222,8 +245,7 @@ export class Land {
         if (changed) this.r.kept.spoil(about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31), DEEP);
         else this.r.kept.came(s.a, s.b);
         // it was hit again while this was being built, or everything was mended
-        const same = s.digs.length === digs.length && s.digs[0] === digs[0];
-        if (!same) {
+        if (s.turns !== turns) {
           this.build(s, 'hit');
           return;
         }

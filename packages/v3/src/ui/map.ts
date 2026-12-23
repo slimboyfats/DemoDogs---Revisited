@@ -22,6 +22,8 @@ export class Chart {
     private readonly road = 6,
     /** From where to where along it one goes, when that is not all the way round. */
     private readonly stretch?: readonly [from: number, to: number],
+    /** It is an arena: what lies inside of the road counts, and the road is only its edge. */
+    private readonly arena = false,
   ) {
     const n = 160;
     const [from, to] = stretch ?? [0, course.length];
@@ -58,6 +60,17 @@ export class Chart {
   paint(c: CanvasRenderingContext2D, color = '#fff', edge = NAVY): void {
     c.lineJoin = 'round';
     c.lineCap = 'round';
+    if (this.arena) {
+      c.beginPath();
+      for (const { x, y } of this.way) c.lineTo(...this.at(x, y));
+      c.closePath();
+      c.fillStyle = '#0b173480';
+      c.fill();
+      c.lineWidth = this.road;
+      c.strokeStyle = color;
+      c.stroke();
+      return;
+    }
     const line = (l: readonly (readonly [number, number])[], thick: number, is: string): void => {
       c.beginPath();
       for (const [x, y] of l) c.lineTo(...this.at(x, y));
@@ -93,14 +106,15 @@ export class Chart {
       c.lineTo(x - u * 1.2 + v * 1.15, y - v * 1.2 - u * 1.15);
       c.closePath();
       c.strokeStyle = edge;
-      c.lineWidth = 4;
+      c.lineWidth = this.arena ? 2.4 : 4;
       c.stroke();
       c.fillStyle = color;
       c.fill();
       return;
     }
+    const rim = this.arena ? 0.8 : 1.5;
     c.fillStyle = edge;
-    c.fillRect(x - r - 1.5, y - r - 1.5, r * 2 + 3, r * 2 + 3);
+    c.fillRect(x - r - rim, y - r - rim, (r + rim) * 2, (r + rim) * 2);
     c.fillStyle = color;
     c.fillRect(x - r, y - r, r * 2, r * 2);
   }
@@ -143,8 +157,9 @@ export class TrackMap {
 /** The road of a world as large as goes into so much of the page: all the way round to race on, and
  * as far as one goes on a mission, if that is not all the way as well. */
 export function chartOf(name: WorldName, wide: number, high: number, road?: number): Chart {
-  const { course, cut, orders } = worldOf(name);
+  const { course, cut, orders, arena } = worldOf(name);
   const way = course();
+  if (arena) return new Chart(way, undefined, wide, high, 1.6, undefined, true);
   const from = orders?.start ?? 0;
   const to = orders?.round ? from + way.length : orders?.crates.at(-1);
   return new Chart(way, cut, wide, high, road, orders && [from, to!]);

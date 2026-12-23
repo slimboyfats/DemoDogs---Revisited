@@ -68,8 +68,10 @@ export class Ahead {
     const floor = game.footing(me);
     let steps = 0;
     if (race.running)
-      for (const [hands, n] of coming)
-        for (let i = 0; i < n && steps < MOST.steps; i++, steps++) t.step(DT, hands, floor);
+      for (const [hands, n] of coming) {
+        const c = game.bout?.smash.aims(me, hands) ?? hands;
+        for (let i = 0; i < n && steps < MOST.steps; i++, steps++) t.step(DT, c, floor);
+      }
     const within = (seconds: number): number => 1 - Math.exp(-dt / seconds);
     const ahead = steps * DT;
     this.then = { x: t.x, y: t.y };
@@ -121,7 +123,8 @@ export class Ahead {
     const { game, then } = this;
     const { me, world } = game;
     const { want } = hands;
-    if (want === null || !then || this.own !== me) return hands;
+    // out in an arena there are no lanes: that way is the one that is meant
+    if (want === null || !then || this.own !== me || game.bout) return hands;
     const { course } = world;
     const { x, y } = this.shown;
     const from = course.near(x, y);

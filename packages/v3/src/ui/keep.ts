@@ -21,8 +21,10 @@ export interface Kept {
   fine: number;
   /** How many pictures a second: 0 sixty, 1 as many as come for nothing, 2 a hundred and twenty. */
   pace: number;
-  /** How calmly the picture turns with the vehicle in an arena, per cent. */
+  /** How calmly the picture turns with the vehicle in an arena, per cent, and whether the thumb has
+   * a wheel there: 0 it points the way to go, 1 it steers. */
   calm: number;
+  wheel: number;
   /** How many races were begun, and how many rounds in an arena. */
   raced: number;
   rounds: number;
@@ -47,6 +49,7 @@ const FIRST: Kept = {
   fine: 0,
   pace: 1,
   calm: 100,
+  wheel: 0,
   raced: 0,
   rounds: 0,
   bones: {},
@@ -62,6 +65,7 @@ const NUMBERS = [
   'fine',
   'pace',
   'calm',
+  'wheel',
   'raced',
   'rounds',
 ] as const;

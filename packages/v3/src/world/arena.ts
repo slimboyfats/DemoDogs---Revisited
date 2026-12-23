@@ -14,11 +14,11 @@ import { HALF } from './track';
 import { Yard, type Laid, type Lie } from './yard';
 
 /**
- * The arena: a stadium as long as eighty-seven cars, with a home at each end and a small country
- * between them to be blown to bits: a town about its middle, two villages, halls of glass, fuel
- * yards, car parks, a building site and woods. What is knocked off things here is what everyone is
- * after (game/bout.ts). It is seen from behind one's own vehicle, so it is looked at from every
- * side, and from one end of it to the other.
+ * The arena: a stadium as long as eighty-seven cars, with a home at each end and a wide open lawn
+ * between them. There is little on it, in few places, and all of it is there to be driven through:
+ * two villages, halls of glass, fuel yards, car parks, building sites, avenues and stacks of crates.
+ * What is knocked off things here is what everyone is after (game/bout.ts). It is seen from behind
+ * one's own vehicle, so it is looked at from every side, and from one end of it to the other.
  *
  * Neither half may be the better one: whatever stands in one stands in the other, turned half round
  * about the middle.
@@ -94,35 +94,59 @@ function spots(big: boolean, l: readonly (readonly [number, number])[]): Spot[] 
   ]);
 }
 
+// ---- where things are in one half of it; the other has the same, turned
+
+/** Two rows of houses with a lane between them. */
+const VILLAGE = { x: 980, y: 760, row: 124, gap: 205 } as const;
+/** A hall of glass, to be driven through from end to end. */
+const GLASS = { x: 1080, y: -820 } as const;
+/** Tanks and barrels: whoever drives into one sets them all off. */
+const FUEL = { x: 2050, y: -1330 } as const;
+const PARK = { x: 2040, y: 1370, row: 64, bay: 90 } as const;
+/** A crane among crates. */
+const SITE = { x: 950, y: 1720, r: 185 } as const;
+/** Trees on both sides of a path. */
+const AVENUE = { x: 900, y: -1720, row: 78, gap: 160, n: 5 } as const;
+/** Crates and barrels, side by side; and trees, three and three. */
+const STACKS = [
+  [500, 340],
+  [500, -340],
+  [1610, 470],
+  [1610, -470],
+] as const;
+const GROVES = [
+  [420, 1180],
+  [420, -1230],
+  [1560, 1130],
+  [1520, -1290],
+] as const;
+
 /** Where the tank is filled up: all of it in the corners of the road that goes round and in the
- * middle of its long sides, some of it along the streets and over the lawns. */
+ * middle of its long sides, some of it on the way from one place to the next. */
 const BIG_PADS = [
   [2443, 1920],
   [2443, -1920],
   [0, 2153],
 ] as const;
 const SMALL_PADS = [
-  [560, 0],
-  [860, 0],
-  [1440, 0],
-  [0, 620],
-  [0, 960],
-  [1150, 640],
-  [1150, -640],
+  [420, 0],
+  [840, 0],
+  [1260, 0],
+  [VILLAGE.x - 400, VILLAGE.y],
+  [VILLAGE.x + 400, VILLAGE.y],
+  [GLASS.x - 320, GLASS.y],
+  [GLASS.x + 320, GLASS.y],
+  [AVENUE.x - 470, AVENUE.y],
+  [AVENUE.x + 470, AVENUE.y],
+  [PARK.x - 340, PARK.y],
+  [2360, 420],
+  [2360, -420],
   [2676, 700],
   [2676, -700],
-  [1800, 2153],
-  [1800, -2153],
-  [760, 2153],
-  [760, -2153],
-  [600, 900],
-  [600, -900],
-  [1640, 980],
-  [1640, -980],
-  [2360, 760],
-  [2360, -760],
-  [560, 1560],
-  [560, -1560],
+  [1300, 2153],
+  [1300, -2153],
+  [0, 850],
+  [0, 1500],
 ] as const;
 /** How far it is from the middle of a plate to its rim. */
 const PLATES = { small: 23, big: 42 } as const;
@@ -133,29 +157,15 @@ export const ARENA: Arena = {
   homes: HOMES,
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
-  crates: [
-    ...spots(true, [
-      [128, 0],
-      [0, 128],
-      [1150, 210],
-      [1150, -210],
-      [1110, 1000],
-      [1110, -1080],
-      [2010, 1100],
-      [1690, -1340],
-      [170, 1340],
-      [2443, 600],
-      [1300, 2153],
-    ]),
-    ...spots(false, [
-      [760, 560],
-      [760, -560],
-      [1800, 640],
-      [1800, -640],
-      [400, 1750],
-      [2676, 0],
-    ]),
-  ],
+  crates: spots(true, [
+    [0, 420],
+    [1560, 0],
+    [VILLAGE.x, VILLAGE.y],
+    [GLASS.x, GLASS.y - 260],
+    [2443, 850],
+    [2443, -850],
+    [PARK.x - 620, PARK.y + 200],
+  ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
 };
 
@@ -167,17 +177,6 @@ export const ARENA_DAY: Light = {
 };
 
 // ---- the ground
-
-/** The middles of what lies in one half of it; the other has the same, turned. */
-const VILLAGE = { x: 1150, y: 0 } as const;
-const GLASS = { x: 1110, y: 1180 } as const;
-const FUEL = { x: 1110, y: -1250 } as const;
-const PARK = { x: 2010, y: 1340 } as const;
-const GROVE = { x: 2020, y: -1340, r: 360 } as const;
-const SITE = { x: 0, y: 1520 } as const;
-/** Half the width of the streets, and of the walks beside them. */
-const STREET = { half: 46, walk: 66 } as const;
-const PLAZA = 300;
 
 /** A floor of this, so light: 0 to 1 is dark to bright among its own kind. */
 const of = (m: number, light: number): number =>
@@ -204,35 +203,52 @@ function road(
   return of(worn + roll * 0.22 > 0.86 ? M.tarWorn : M.tar, 0.22 + worn * 0.24 + roll * 0.25);
 }
 
-/** What the ground is at a place of the lawn and the quarters on it: where that is lawn, what is
- * told as 0. `x`, `y` are of the half that is described; `roll` is a number of the place's own. */
-function quarter(x: number, y: number, roll: number): number {
-  // where cars are parked: tar with white bays
-  let [u, v] = [Math.abs(x - PARK.x), Math.abs(y - PARK.y)];
-  if (u < 300 && v < 236) {
-    if (u > 292 || v > 228) return of(M.stoneLight, 0.4 + roll * 0.3);
-    const row = (y - PARK.y + 236) % 118;
-    const bay = (x - PARK.x + 300) % 62;
-    if (row < 74 && bay < 3) return of(M.line, 0.4 + roll * 0.3);
-    return of(M.tar, 0.25 + waves(x / 30, y / 30, 3) * 0.3 + roll * 0.25);
+/** How far inside of an oblong of this half size a place is. */
+const within = (u: number, v: number, w: number, h: number): number =>
+  Math.min(w - Math.abs(u), h - Math.abs(v));
+
+/** What the ground is where something stands on it: where that is lawn, what is told as 0. `x`, `y`
+ * are of the half that is described; `roll` is a number of the place's own. */
+function floors(x: number, y: number, roll: number): number {
+  // the village: slabs, and a road through it
+  let [u, v] = [x - VILLAGE.x, y - VILLAGE.y];
+  let deep = within(u, v, 316, 196);
+  if (deep > 0) {
+    if (deep < 9) return of(M.stoneLight, 0.45 + roll * 0.25);
+    return Math.abs(v) < 40 ? road(x, y, Math.abs(v), 40, Math.abs(u), roll) : slabs(x, y, roll);
   }
-  // about the halls of glass: broad slabs
-  [u, v] = [Math.abs(x - GLASS.x), Math.abs(y - GLASS.y)];
-  if (u < 330 && v < 210) return u > 320 || v > 200 ? of(M.stoneLight, 0.5) : slabs(x, y, roll, 16);
+  // about the hall of glass: broad slabs
+  [u, v] = [x - GLASS.x, y - GLASS.y];
+  deep = within(u, v, 216, 124);
+  if (deep > 0) return deep < 9 ? of(M.stoneLight, 0.5) : slabs(x, y, roll, 16);
+  // where cars are parked: tar with white bays
+  [u, v] = [x - PARK.x, y - PARK.y];
+  deep = within(u, v, 214, 122);
+  if (deep > 0) {
+    if (deep < 7) return of(M.stoneLight, 0.4 + roll * 0.3);
+    const bay = Math.abs(((u + PARK.bay * 8) % PARK.bay) - 0) < 3 && Math.abs(v) > 26;
+    if (bay && Math.abs(v) < 104) return of(M.line, 0.4 + roll * 0.3);
+    return of(M.tar, 0.25 + waves(x / 30, y / 30, 3) * 0.3 + roll * 0.2);
+  }
   // the fuel yard: concrete, a warning about its edge
-  [u, v] = [Math.abs(x - FUEL.x), Math.abs(y - FUEL.y)];
-  if (u < 330 && v < 220) {
-    if (u > 316 || v > 206)
-      return of((Math.floor((x + y) / 12) & 1) === 0 ? M.yellow : M.black, 0.4 + roll * 0.3);
-    const slab = (x - FUEL.x + 400) % 48 < 1 || (y - FUEL.y + 400) % 48 < 1;
-    return of(slab ? M.stoneDark : M.stone, 0.3 + waves(x / 22, y / 22, 9) * 0.3 + roll * 0.25);
+  [u, v] = [x - FUEL.x, y - FUEL.y];
+  deep = within(u, v, 246, 142);
+  if (deep > 0) {
+    if (deep < 13)
+      return of((Math.floor((x + y) / 12) & 1) === 0 ? M.yellow : M.black, 0.4 + roll * 0.25);
+    const slab = (u + 480) % 48 < 1 || (v + 480) % 48 < 1;
+    return of(slab ? M.stoneDark : M.stone, 0.32 + waves(x / 22, y / 22, 9) * 0.25 + roll * 0.2);
   }
   // the building site: trodden earth
-  const rough = waves(x / 26, y / 26, 13) * 60;
-  if (Math.abs(x - SITE.x) < 270 + rough && Math.abs(Math.abs(y) - SITE.y) < 190 + rough) {
-    const wet = waves(x / 18, y / 18, 14) + roll * 0.2;
-    return of(wet > 0.72 ? M.dirtDark : wet > 0.34 ? M.dirt : M.sand, 0.25 + roll * 0.5);
+  const rough = waves(x / 40, y / 40, 13) * 46;
+  if (Math.hypot(x - SITE.x, y - SITE.y) < SITE.r + rough) {
+    const wet = waves(x / 26, y / 26, 14) + roll * 0.15;
+    return of(wet > 0.72 ? M.dirtDark : wet > 0.3 ? M.dirt : M.sand, 0.3 + roll * 0.35);
   }
+  // the path between the trees
+  [u, v] = [x - AVENUE.x, y - AVENUE.y];
+  deep = within(u, v, AVENUE.gap * 2.5, 34 + waves(x / 50, 0, 15) * 8);
+  if (deep > 0) return of(deep < 4 ? M.dirt : M.sand, 0.4 + roll * 0.35);
   return 0;
 }
 
@@ -262,11 +278,6 @@ function plate(x: number, y: number, roll: number): number {
   return 0;
 }
 
-/** Whether a place is in the woods, where grass grows as it likes: how far in, less than nothing
- * outside. */
-const wild = (x: number, y: number): number =>
-  GROVE.r + waves(x / 60, y / 60, 21) * 90 - Math.hypot(x - GROVE.x, y - GROVE.y);
-
 /** What the ground is made of at a place: one sum for what is near and for what is far off. */
 export const arenaFloor: Floor = (px, py) => {
   const [x, y] = [Math.floor(px) + 0.5, Math.floor(py) + 0.5];
@@ -286,38 +297,20 @@ export const arenaFloor: Floor = (px, py) => {
     const ring = Math.floor(home / 21) & 1;
     return of(ring ? M.paving : x < 0 ? M.sky : M.coral, 0.32 + roll * 0.36);
   }
-  const mid = Math.hypot(x, y);
-  const [ax, ay] = [Math.abs(x), Math.abs(y)];
-  // the square in the middle
-  if (mid < PLAZA) {
-    if (mid > PLAZA - 9) return of(M.stoneLight, 0.45 + roll * 0.3);
-    if (Math.floor(mid / 36) & 1)
-      return of(M.cobble, 0.2 + ((((x >> 2) + (y >> 2)) & 1) as number) * 0.25 + roll * 0.3);
-    return slabs(x, y, roll);
-  }
-  // the streets: from home to home, across the middle, and through the villages
-  if (ay < STREET.walk && ax < HOME.x)
-    return ay < STREET.half ? road(x, y, ay, STREET.half, ax, roll) : slabs(x, y, roll);
-  if (ax < STREET.walk && ay < SITE.y - 170)
-    return ax < STREET.half ? road(x, y, ax, STREET.half, ay, roll) : slabs(x, y, roll);
-  const [u, v] = x < 0 ? [-x, -y] : [x, y];
-  const lane = Math.abs(u - VILLAGE.x);
-  if (lane < 48 && v < GLASS.y - 200 && v > FUEL.y + 210)
-    return lane < 34 ? road(x, y, lane, 34, ay, roll) : slabs(x, y, roll);
-  const made = quarter(u, v, roll);
+  // what is the same in both halves, turned
+  const made = x < 0 ? floors(-x, -y, roll) : floors(x, y, roll);
   if (made) return made;
-  // the lines of a pitch
-  if (Math.abs(mid - 640) < 4 || Math.abs(home - 540) < 4) return of(M.line, 0.4 + roll * 0.3);
-  const soft = waves(x / 34, y / 34, 5);
-  if (wild(u, v) > 0)
-    return of(soft > 0.6 ? M.grassDark : M.grass, 0.15 + soft * 0.35 + roll * 0.3);
+  // the lines of a pitch: across its middle, round that, and before each home
+  const mid = Math.hypot(x, y);
+  if (Math.abs(x) < 5 || Math.abs(mid - 420) < 5 || mid < 20 || Math.abs(home - 560) < 5)
+    return of(M.line, 0.45 + roll * 0.25);
   // mown in broad bands
-  const band = Math.floor((x + 4096) / 128) & 1;
-  return of(band ? M.grassLight : M.grass, 0.22 + band * 0.12 + soft * 0.3 + roll * 0.2);
+  const soft = waves(x / 60, y / 60, 5);
+  const band = Math.floor((x + 4096) / 160) & 1;
+  return of(band ? M.grassLight : M.grass, 0.26 + band * 0.12 + soft * 0.18 + roll * 0.14);
 };
 
 const SOFT: ReadonlySet<number> = new Set([M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark]);
-const FLOWERS = [M.white, M.yellow, M.pink, M.red] as const;
 
 export const arenaGround = (): Ground => (x0, y0, p) => {
   const { n, top, shade, tall, under } = p;
@@ -334,13 +327,6 @@ export const arenaGround = (): Ground => (x0, y0, p) => {
       shade[k] = f >> 8;
       under[k] = SOFT.has(m) ? M.dirt : M.sand;
       tall[k] = 0;
-      if (m !== M.grass && m !== M.grassDark) continue;
-      const deep = wild(...((x < 0 ? [-x, -y] : [x, y]) as [number, number]));
-      if (deep < 6) continue;
-      const roll = dice(x, y, 31);
-      if (roll > 0.16) continue;
-      tall[k] = 1 + Math.floor(dice(x, y, 32) * 3);
-      if (roll < 0.012) top[k] = FLOWERS[Math.floor(dice(x >> 4, y >> 4, 33) * 4)]!;
     }
 };
 
@@ -352,9 +338,8 @@ class Stadium extends Yard {
   constructor(course: Course, land: Lie) {
     super(course, land);
     this.ring();
-    this.town();
-    this.villages();
-    this.quarters();
+    this.village();
+    this.yards();
     this.green();
     this.stacks();
     for (const [k, h] of HOMES.entries())
@@ -432,188 +417,57 @@ class Stadium extends Yard {
     }
   }
 
-  /** Eight houses about a square with a clock on it, and a market. */
-  private town(): void {
-    this.put('clock', 0, 0, 0, 1);
-    for (let k = 0; k < 8; k++) {
-      const a = ((k + 0.5) / 8) * Math.PI * 2;
-      const [c, s] = [Math.cos(a), Math.sin(a)];
-      this.put(`house${[0, 7, 10, 5][k % 4]!}`, c * 408, s * 408, a - Math.PI / 2, 1);
-      this.put(`tree${k % 6}`, c * 540 - s * 60, s * 540 + c * 60, k);
-      this.put(`bush${k % 6}`, c * 520 + s * 74, s * 520 - c * 74);
-      const b = (k / 8) * Math.PI * 2 + (k % 2 ? 0.22 : -0.22);
-      this.put('street-lamp', Math.cos(b) * 276, Math.sin(b) * 276, b + Math.PI / 2);
+  /** Six houses along a lane, and the hall of glass. */
+  private village(): void {
+    const { x, y, row, gap } = VILLAGE;
+    for (const [i, house] of [2, 6, 11, 3, 8, 1].entries()) {
+      const up = i < 3 ? 1 : -1;
+      this.both(`house${house}`, x + ((i % 3) - 1) * gap, y + up * row, up > 0 ? 0 : Math.PI, 1);
     }
-    for (let k = 0; k < 4; k++) {
-      const a = ((k + 0.5) / 4) * Math.PI * 2;
-      const at = (r: number, by = 0): [number, number, number] => [
-        Math.cos(a) * r - Math.sin(a) * by,
-        Math.sin(a) * r + Math.cos(a) * by,
-        a - Math.PI / 2,
-      ];
-      this.put(`stall${k}`, ...at(196, -38));
-      this.put(`stall${(k + 1) % 4}`, ...at(196, 38));
-      this.put('bench', ...at(112));
-      this.put('hydrant', ...at(258, 70));
-      this.put('crate', ...at(150, 60));
-    }
-  }
-
-  /** A village in each half, where the street from home to home meets one across it. */
-  private villages(): void {
-    const { x } = VILLAGE;
-    const l = [2, 6, 11, 3, 8, 1, 13, 9, 4, 12, 0, 5] as const;
-    let i = 0;
-    for (const up of [1, -1])
-      for (const u of [-318, -134, 134, 318]) {
-        this.both(`house${l[i++ % l.length]!}`, x + u, up * 130, up > 0 ? 0 : Math.PI, 1);
-        this.both('hedge1', x + u - 70 * Math.sign(u), up * 96, Math.PI / 2);
-        this.both('street-lamp', x + u + 90, up * 58, up > 0 ? 0 : Math.PI);
-        if (Math.abs(u) < 200) {
-          this.both(`house${l[i++ % l.length]!}`, x + u, up * 340, u > 0 ? -1.571 : 1.571, 1);
-          this.both(`tree${(i * 5) % 6}`, x + u * 1.9, up * 330, i);
-          this.both(`tree${(i * 7) % 6}`, x + u * 1.5, up * 460, i);
-          this.both(`parked${i % 6}`, x + Math.sign(u) * 62, up * 230, (up * Math.PI) / 2);
-        }
-        this.both(`parked${(i + 3) % 6}`, x + u + 40, up * 60, up > 0 ? 0 : Math.PI);
-      }
-  }
-
-  /** The halls of glass, the fuel yard, the car park and the building site. */
-  private quarters(): void {
     for (let i = 0; i + 1 < LENGTHS.length; i++) {
       const u = (LENGTHS[i]! + LENGTHS[i + 1]! - HALL.long) * (BUILT.hall / 2);
-      this.both(`hall${i}`, GLASS.x + u, GLASS.y, 0);
+      this.both(`hall${i}`, GLASS.x + u, GLASS.y);
     }
-    for (const k of [-1, 1]) {
-      this.both(`stall${k + 1}`, GLASS.x + k * 90, GLASS.y - 132, Math.PI);
-      this.both(`stall${k + 2}`, GLASS.x + k * 90, GLASS.y + 132, 0);
-      this.both('fountain', GLASS.x + k * 240, GLASS.y, 0, 1);
+  }
+
+  /** The fuel yard, the car park and the building site. */
+  private yards(): void {
+    for (let i = 0; i < 4; i++) this.both('fuel', FUEL.x - 123 + i * 82, FUEL.y, 1.571);
+    for (let i = 0; i < 10; i++)
+      this.both('barrel-red', FUEL.x - 164 + (i % 5) * 82, FUEL.y + (i < 5 ? 84 : -84), i);
+    for (const k of [-1, 1]) this.both('tnt', FUEL.x + k * 205, FUEL.y, 0.2 * k);
+    for (let i = 0; i < 8; i++) {
+      const up = i < 4 ? 1 : -1;
+      const u = PARK.x + ((i % 4) - 1.5) * PARK.bay;
+      this.both(`parked${(i * 5) % 6}`, u, PARK.y + up * PARK.row, up * 1.571);
     }
-    // fuel, in two rows
-    for (let i = 0; i < 8; i++)
-      this.both('fuel', FUEL.x - 120 + (i % 4) * 82, FUEL.y - 40 + Math.floor(i / 4) * 74, 1.571);
-    this.both('water-tower', FUEL.x - 240, FUEL.y + 110, 0, 1);
-    this.both('derrick', FUEL.x + 240, FUEL.y + 120, 0, 1);
-    this.both('derrick', FUEL.x + 250, FUEL.y - 90, 0, 1);
-    this.both('derrick', FUEL.x - 240, FUEL.y - 110, 0, 1);
-    for (let i = 0; i < 14; i++)
-      this.both(
-        i % 5 === 4 ? 'tnt' : 'barrel-red',
-        FUEL.x - 170 + (i % 7) * 22 + (i > 6 ? 190 : 0),
-        FUEL.y + (i > 6 ? -160 : 150) + (i % 2) * 18,
-      );
-    for (let row = 0; row < 4; row++)
-      for (let i = 0; i < 9; i++) {
-        if (dice(row, i, 61) < 0.2) continue;
-        this.both(
-          `parked${Math.floor(dice(row, i, 62) * 6)}`,
-          PARK.x - 266 + i * 62,
-          PARK.y - 197 + row * 118,
-          (row % 2 ? 1 : -1) * 1.571,
-        );
-      }
     const { x, y } = SITE;
-    this.both('crane', x + 40, y - 10, 0.35, 1);
-    for (const [u, v, a] of [
-      [-190, 70, 0],
-      [-140, 74, 0.1],
-      [190, -96, 1.571],
-    ] as const)
-      this.both('logs', x + u, y + v, a);
-    for (let i = 0; i < 18; i++)
-      this.both(
-        ['crate', 'crate', 'tnt', 'crate', 'barrel-green', 'crate'][i % 6]!,
-        x - 200 + (i % 6) * 26 + (i % 3) * 2,
-        y - 130 + Math.floor(i / 6) * 27,
-        (dice(i, 1, 63) - 0.5) * 0.4,
-      );
-    for (let i = 0; i < 6; i++) this.both(`fence${i % 3}`, x - 240 + i * 44, y + 176, 0);
-    for (let i = 0; i < 5; i++) this.both('tnt', x + 100 + (i % 3) * 24, y + 40 + (i >> 1) * 24);
+    this.both('crane', x, y - 40, 0.35, 1);
+    for (let i = 0; i < 8; i++)
+      this.both(i % 4 === 2 ? 'tnt' : 'crate', x - 105 + (i % 4) * 62, y + 50 + (i >> 2) * 44, i);
   }
 
-  /** The woods, trees along the streets, and a few by themselves on the lawn. */
+  /** The avenue, and trees by themselves on the lawn. */
   private green(): void {
-    // arches of rock out on the lawns, where nobody has to go through them
-    this.both('arch0', 640, 1240, 0.5, 1);
-    this.both('arch1', 640, -1270, -0.4, 1);
-    for (let i = 0, n = 0; i < 90 && n < 30; i++) {
-      const [r, a] = [Math.sqrt(dice(i, 1, 71)) * GROVE.r, dice(i, 2, 71) * Math.PI * 2];
-      const [x, y] = [GROVE.x + Math.cos(a) * r, GROVE.y + Math.sin(a) * r];
-      if (!this.space(x, y, 34)) continue;
-      const kind = dice(i, 3, 71);
-      n++;
-      this.both(kind > 0.55 ? `pine${i % 4}` : `tree${i % 6}`, x, y, (i % 4) * 1.571);
-      if (n % 2) this.both(`bush${i % 6}`, x + 30, y - 24);
+    const { x, y, row, gap, n } = AVENUE;
+    for (let i = 0; i < n * 2; i++) {
+      const up = i < n ? 1 : -1;
+      this.both(`tree${(i * 5) % 6}`, x + ((i % n) - (n - 1) / 2) * gap, y + up * row, i);
     }
-    for (const [u, v] of [
-      [700, 40],
-      [700, -40],
-      [1500, 40],
-      [1500, -40],
-      [1880, 40],
-      [1880, -40],
-    ] as const)
-      for (const by of [-60, 60]) this.both(`tree${(u + by) % 6}`, u + by, v * 2.6, by);
-    for (const [k, [x, y]] of (
-      [
-        [420, 760],
-        [420, -760],
-        [760, 1420],
-        [760, -1560],
-        [1560, 640],
-        [1560, -640],
-        [1600, 1480],
-        [1620, -1560],
-        [2340, 640],
-        [2340, -640],
-        [330, 1900],
-        [-420, 1880],
-        [1180, 1800],
-        [1180, -1830],
-      ] as const
-    ).entries()) {
-      const n = 3 + (k % 3);
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + dice(k, i, 72);
-        const r = 34 + dice(k, i, 73) * 34;
-        const [u, v] = [x + Math.cos(a) * r, y + Math.sin(a) * r];
-        this.both(dice(k, i, 74) > 0.6 ? `pine${i % 4}` : `tree${(i + k) % 6}`, u, v, i);
-        this.both(`bush${(i + k) % 6}`, x + Math.cos(a + 1) * 84, y + Math.sin(a + 1) * 84);
+    for (const [k, [u, v]] of GROVES.entries())
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + k;
+        const name = k & 1 ? `pine${(i + k) % 4}` : `tree${(i + k) % 6}`;
+        this.both(name, u + Math.cos(a) * 46, v + Math.sin(a) * 46, i);
       }
-    }
   }
 
-  /** What lies about to be blown up: crates, barrels, and what sets them off. */
+  /** Crates in rows, and what sets them off in the middle. */
   private stacks(): void {
-    const l = ['crate', 'crate', 'barrel-red', 'crate', 'tnt', 'crate', 'barrel-green'] as const;
-    for (const [k, [x, y]] of (
-      [
-        [620, 330],
-        [620, -330],
-        [330, 1130],
-        [330, -1130],
-        [820, 760],
-        [820, -760],
-        [1820, 330],
-        [1820, -330],
-        [1620, 1050],
-        [1620, -1050],
-        [2400, 420],
-        [2400, -420],
-        [760, 1700],
-        [760, -1900],
-      ] as const
-    ).entries())
-      for (let i = 0; i < 8; i++) {
-        const [u, v] = [(i % 3) - 1, Math.floor(i / 3) - 1];
-        this.both(
-          l[(i * 3 + k) % l.length]!,
-          x + u * 27 + (dice(k, i) - 0.5) * 5,
-          y + v * 28 + (dice(k, i, 1) - 0.5) * 5,
-          (dice(k, i, 2) - 0.5) * 0.4,
-        );
-      }
+    const l = ['crate', 'barrel-red', 'crate', 'crate', 'tnt', 'crate', 'crate', 'barrel-green'];
+    for (const [k, [x, y]] of STACKS.entries())
+      for (const [i, name] of l.entries())
+        this.both(name, x - 60 + (i % 4) * 40, y - 20 + (i >> 2) * 40, (dice(k, i) - 0.5) * 0.5);
   }
 }
 

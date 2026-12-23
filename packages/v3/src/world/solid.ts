@@ -126,6 +126,8 @@ export class Solid {
    * it has lost since the last of those (game/scrap.ts). */
   per = 0;
   due = 0;
+  /** The same: which of the vehicles it is a part of, in the order of the game's; -1 for none. */
+  whose = -1;
   /** What it is from afar since it was hurt, as of which picture of it, and whether a builder is at
    * another. */
   distant: Afar | null = null;

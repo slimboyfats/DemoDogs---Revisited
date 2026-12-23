@@ -4,6 +4,7 @@ import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, type Many, type Run } from './batch';
 import { pow } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
+import { HALF_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
 import { lights, NOON, type Light } from './light';
 import { Marks } from './marks';
@@ -143,7 +144,10 @@ export class Renderer {
     | 'round'
     | 'light'
     | 'paint'
-    | 'coat',
+    | 'coat'
+    | 'half'
+    | 'tryFlat'
+    | 'tryBook',
     Program
   >;
   /** The same for what has a hole in it. They leave points out, which costs a phone much, so
@@ -209,6 +213,9 @@ export class Renderer {
       light: make('light', S.SHEET_VS, LIGHT_FS),
       paint: make('paint', S.SHEET_VS, PAINT_FS),
       coat: make('coat', coatVS(many, COAT_ROWS), COAT_FS),
+      half: make('half', S.SHEET_VS, HALF_FS),
+      tryFlat: make('try', S.SHEET_VS, tryFS(false)),
+      tryBook: make('try', S.SHEET_VS, tryFS(true)),
     };
     this.holed = blocks(true);
     this.afar = new Afar(gl, UNIT);
@@ -296,6 +303,11 @@ export class Renderer {
     const { gl } = this;
     const more = gl.getExtension('WEBGL_debug_renderer_info');
     return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
+
+  /** How coarser copies of pictures are made on it. */
+  get ways(): string {
+    return this.kept.ways.join(' and ');
   }
 
   /** Wait until the chip has drawn all it was given: only to find out how long that takes. */

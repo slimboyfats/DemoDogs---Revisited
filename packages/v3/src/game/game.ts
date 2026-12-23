@@ -34,6 +34,7 @@ import { makeStock, type Stock } from './rig';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
+import { WALLS } from './smash';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
 import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
@@ -107,8 +108,7 @@ const WORKS = 12;
 const DROP = 52;
 /** How hard one must come at a wall to go through it, and how much of its way each block of the wall
  * takes from it. */
-const BREACH = 95;
-const WALL = 5;
+const HOUSES = { breach: 95, each: 5 } as const;
 /** How hard one must come at a tree to snap it off, how much of one's speed is left at the least, and
  * for how long after its crown has hit a vehicle it does not again. */
 const SNAP = { from: 125, keeps: 0.4, again: 0.16 } as const;
@@ -117,11 +117,10 @@ const SNAP = { from: 125, keeps: 0.4, again: 0.16 } as const;
 const BURIES = { least: 0.1, more: 0.3, next: 0.25, for: 1.2 } as const;
 /** How fast a tree that comes down goes over, in radians a second, and how fast up first. */
 const TOPPLES = { spin: 3.1, up: 45 } as const;
-/** How many seconds what came off something is still one piece in an arena; and from how fast on what
- * is loose there goes to cubes when somebody drives into it, and what part of the speed its weight
- * would cost one that does. */
+/** How many seconds what came off something is still one piece in an arena; and how much of the push
+ * of what one set off oneself there one feels. */
 const WHOLE = 2.4;
-const BURSTS = { from: 70, costs: 0.5 } as const;
+const OWN = 0.25;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
@@ -791,6 +790,7 @@ export class Game {
       }
       const rival = this.drivers[i];
       let c = (v.driven && all[i - this.first]) || IDLE;
+      if (this.bout) c = this.bout.smash.aims(v, c);
       let foot = 0;
       if (!running) {
         // before the lights are green all one can do is make a noise, and the others do
@@ -1019,14 +1019,19 @@ export class Game {
     this.give(v, what);
   }
 
+  /** All that a vehicle lost flies back to it. */
+  mends(v: Vehicle): void {
+    v.ablaze = 0;
+    this.healing.mend(v, this.time);
+  }
+
   give(v: Vehicle, what: Cargo): void {
     const mine = v === this.me;
     const say = (text: string): void => {
       if (mine) this.news.push({ text, tone: 'good' });
     };
     if (what === 'repair') {
-      v.ablaze = 0;
-      this.healing.mend(v, this.time);
+      this.mends(v);
       say('REPAIRED');
     } else if (what === 'boost') {
       v.boost = 1;
@@ -1116,7 +1121,8 @@ export class Game {
       const down = o ? Math.atan2(v.z + spec.mid - o.z - o.spec.mid, Math.max(40, far)) : 0.05;
       v.dip += (Math.max(-0.2, Math.min(0.9, down)) - v.dip) * Math.min(1, this.dt * 6);
     }
-    if (c.fire && v.cool <= 0 && v.armed) {
+    // there are no guns in an arena
+    if (c.fire && v.cool <= 0 && v.armed && !this.bout) {
       v.cool = spec.gun.every;
       this.fire(v, o, far, false);
     }
@@ -1193,7 +1199,7 @@ export class Game {
   /** How much of a round's harm those of a vehicle do: rivals and cats shoot a great deal. */
   private power(v: Vehicle): number {
     if (v.driven) return 1;
-    return this.bout ? this.bout.power : this.mission ? this.mission.power(v) : GENTLE;
+    return this.mission ? this.mission.power(v) : GENTLE;
   }
 
   /** The first thing on the way from one place to another. */
@@ -1317,16 +1323,10 @@ export class Game {
       this.fx.chip(x, y, z, m, dx * 40, dy * 40, 0.7);
       return;
     }
-    if (met.kind === 'heap') {
-      this.bout!.chips(x, y, z, dx, dy, s.hurt);
-      return;
-    }
-    if ((met.kind === 'part' || met.kind === 'load') && met.v.safe > 0) {
+    // these are only there where nothing flies but rockets
+    if (met.kind === 'heap' || met.kind === 'load') return;
+    if (met.kind === 'part' && met.v.safe > 0) {
       this.fx.sparks(x, y, z, 2, -dx * 60, -dy * 60);
-      return;
-    }
-    if (met.kind === 'load') {
-      this.bout!.shot(met.v, x, y, z, s.hurt, s.from);
       return;
     }
     const { s: solid } = met;
@@ -1342,7 +1342,8 @@ export class Game {
     solid.blowX = dx * 60;
     solid.blowY = dy * 60;
     if (met.kind === 'part') {
-      met.v.strain += met.v.spec.frail.round * s.hurt * (this.mission?.open(met.v, s.from) ?? 1);
+      const open = this.mission?.open(met.v, s.from) ?? 1;
+      met.v.strain += met.v.spec.frail.round * s.hurt * open;
       if (met.v === this.me || s.from === this.me) this.noise('hit', x, y, 0.6);
       this.hurt(met.v, met.s);
       if (met.v.done) this.wreck(met.v, s.from);
@@ -1396,8 +1397,13 @@ export class Game {
   /** A part of a vehicle lost blocks: it may come off, and what is left needs a new picture. */
   hurt(v: Vehicle, s: RigPart): void {
     if (s.gone) return;
-    const { core, vital } = v.spec;
-    const main = s.part.name === core.part || vital.includes(s.part.name);
+    const { core, vital, feet } = v.spec;
+    const { name } = s.part;
+    // nobody limps in an arena: wheels stay on there
+    const main =
+      name === core.part ||
+      vital.includes(name) ||
+      (this.bout !== null && feet.some((f) => f.part === name));
     if (!main && s.left < s.model.count * 0.6) this.tear(v, s);
     else this.mender.mend(s, 'most');
   }
@@ -1471,7 +1477,7 @@ export class Game {
     }
     if (by?.driven && by !== v && !this.mission) {
       // it pays: a rocket for the one it took, and something in the tank
-      by.rockets = Math.min(CARRY.rockets.most, by.rockets + 1);
+      if (!this.bout) by.rockets = Math.min(CARRY.rockets.most, by.rockets + 1);
       by.boost = Math.min(1, by.boost + 0.5);
     }
     if (by && by !== v && by === this.me && !this.mission) {
@@ -1582,10 +1588,12 @@ export class Game {
     n.surge = 0.7;
     n.safe = SAFE;
     // what it had left it has still, and one to begin with
-    n.rockets = Math.max(1, Math.min(v.rockets, v.spec.big.holds));
+    if (!this.bout) n.rockets = Math.max(1, Math.min(v.rockets, v.spec.big.holds));
     n.mines = v.mines;
     this.vehicles[i] = n;
     this.drivers[i]?.reset();
+    // from behind it another way is looked at, too
+    if (this.bout && i === this.mine) this.view.jump();
     for (let k = 0; k < 10; k++) this.fx.dust(p.x, p.y, 4, M.puff, 11, 0.5);
   }
 
@@ -1774,6 +1782,8 @@ export class Game {
     for (const v of this.vehicles) {
       if (v === not || !v.alive || v.away || v.safe > 0) continue;
       const bears = this.bears(v, by);
+      // in an arena one drives right into what goes up: that only throws one about
+      const own = this.bout !== null && by === v;
       const [dx, dy] = [v.x - x, v.y - y];
       const far = Math.hypot(dx, dy) || 1;
       const reach = r * 1.5 + v.spec.hull.long;
@@ -1786,19 +1796,21 @@ export class Game {
       if (rock > 0) v.toss(40 * rock, -front * 4.4 * rock, side * 5.4 * rock);
       // a tank's barrel reaches far out of it, and a mech is tall
       const tall = Math.max(80, v.spec.hull.high);
-      if (!bears || far > r + 90 || Math.abs(v.z + v.spec.mid - z) > tall) continue;
-      this.bout?.blown(v, x, y, z, r);
-      const bite = r * (v.driven ? deep : 0.62) * (this.bout?.covers(v) ?? 1);
-      let lost = 0;
-      for (const s of v.settle().parts) {
-        if (s.gone || v.spec.safe.includes(s.part.name)) continue;
-        [s.blowX, s.blowY] = [(dx / far) * 90, (dy / far) * 90];
-        const n = s.bite(x, y, z, bite, this.scraps(s, x, y, z, hard, fling));
-        lost += n;
-        if (n) this.hurt(v, s);
+      if ((!bears && !own) || far > r + 90 || Math.abs(v.z + v.spec.mid - z) > tall) continue;
+      if (!own) {
+        this.bout?.blown(v, x, y, z, r);
+        const bite = r * (v.driven ? deep : 0.62) * (this.bout?.covers(v) ?? 1);
+        let lost = 0;
+        for (const s of v.settle().parts) {
+          if (s.gone || v.spec.safe.includes(s.part.name)) continue;
+          [s.blowX, s.blowY] = [(dx / far) * 90, (dy / far) * 90];
+          const n = s.bite(x, y, z, bite, this.scraps(s, x, y, z, hard, fling));
+          lost += n;
+          if (n) this.hurt(v, s);
+        }
+        v.strain += v.spec.frail.blast * bears * (r / 17) * Math.min(1, lost / 300);
       }
-      v.strain += v.spec.frail.blast * bears * (r / 17) * Math.min(1, lost / 300);
-      const k = Math.max(0, 1 - far / reach) * (r / 17);
+      const k = Math.max(0, 1 - far / reach) * (r / 17) * (own ? OWN : 1);
       v.knock(x, y, (dx / far) * 170 * k, (dy / far) * 170 * k);
       v.toss(
         (130 * k) / v.spec.mass,
@@ -1902,14 +1914,14 @@ export class Game {
     }
     for (const s of round) {
       if (s.gone) continue;
-      const { hold, hollow, snaps } = s.model.kind;
+      const { hold, hollow, snaps, tough } = s.model.kind;
       if (hollow) this.ruins.hold(v, s);
       const t = touch(v, s);
       if (!t) continue;
       if (hold === 'soft') this.brush(v, s, t.x, t.y, t.z);
-      else if (hold === 'loose') {
-        if (!this.scatter(v, s, t)) this.shove(v, this.loosen(s), t.x, t.y, t.z, t.nx, t.ny, t.v);
-      } else if (hollow && this.enter(v, s, t)) continue;
+      else if (this.bout?.smash.through(v, s, t)) continue;
+      else if (hold === 'loose') this.shove(v, this.loosen(s), t.x, t.y, t.z, t.nx, t.ny, t.v);
+      else if ((hollow || (this.bout && !tough)) && this.enter(v, s, t)) continue;
       else if (snaps && this.snap(v, s, t, snaps)) continue;
       else this.crash(v, s, t.x, t.y, t.z, t.nx, t.ny, t.v);
     }
@@ -1918,24 +1930,8 @@ export class Game {
       const t = touch(v, p);
       if (!t) continue;
       if (p.model.kind.brittle && p.vz < -70 && p.bulk > SLAB) this.bury(v, p, t.x, t.y, t.z);
-      else if (!this.scatter(v, p, t)) this.shove(v, p, t.x, t.y, t.z, t.nx, t.ny, t.v);
+      else if (!this.bout?.smash.through(v, p, t)) this.shove(v, p, t.x, t.y, t.z, t.nx, t.ny, t.v);
     }
-  }
-
-  /** In an arena what is loose goes to cubes as somebody drives into it, and those fly on ahead. */
-  private scatter(v: Vehicle, s: Solid, { x, y, z, v: speed }: Touch): boolean {
-    if (!this.bout || speed < BURSTS.from || s.model.kind.bursts) return false;
-    const mass = (s as Partial<Piece>).mass ?? Math.min(1.4, s.bulk / 30000);
-    const keep = 1 - (BURSTS.costs * mass) / (mass + v.spec.mass);
-    [s.blowX, s.blowY] = [v.vx * 0.6, v.vy * 0.6];
-    v.vx *= keep;
-    v.vy *= keep;
-    this.fx.jolt(x, y, 1 + mass * 3);
-    this.noise('crash', x, y, Math.min(1, 0.3 + mass));
-    if (this.fx.seen(x, y)) this.fx.sparks(x, y, z, 3, v.vx * 0.5, v.vy * 0.5);
-    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.6, 0.2 + mass * 0.4));
-    this.ruins.crumble(s);
-    return true;
   }
 
   /** Under something that comes down: it goes to pieces on the vehicle, which has blocks fewer. */
@@ -2017,11 +2013,12 @@ export class Game {
    * nose. One that is too slow is stopped by it, as by anything that stands. */
   private enter(v: Vehicle, s: Solid, { x, y, z, v: speed }: Touch): boolean {
     const { ram, mass } = v.spec;
-    if (Math.max(speed, v.flying ? -v.vz : 0) * ram < BREACH) return false;
+    const { breach, each } = this.bout ? WALLS : HOUSES;
+    if (Math.max(speed, v.flying ? -v.vz : 0) * ram < breach) return false;
     const load = this.ruins.bore(v, s);
     if (!load) return false;
     const fast = v.speed;
-    const keep = Math.sqrt(Math.max(0.16, 1 - (load * WALL) / (mass * ram * fast * fast)));
+    const keep = Math.sqrt(Math.max(0.16, 1 - (load * each) / (mass * ram * fast * fast)));
     v.vx *= keep;
     v.vy *= keep;
     v.spin *= 0.6;
@@ -2030,6 +2027,7 @@ export class Game {
     this.fx.jolt(x, y, 1 + blow * 5);
     if (load > 250) this.noise('crash', x, y, 0.3 + blow * 0.7);
     if (v === this.me) this.felt = Math.max(this.felt, 0.2 + blow * 0.5);
+    if (this.bout) return true;
     v.strain += (load * 0.4e-5) / (mass * ram);
     if (load > 900 && ram < 2) this.scrape(v, x, y, z, 2.2, v.vx * 0.3, v.vy * 0.3);
     return true;
@@ -2088,8 +2086,9 @@ export class Game {
     // a heavy one leans on it and grinds on, too, however slowly it goes
     const grinds = ram > 1.5 && speed > 1 ? 8 + ram : 0;
     const r = Math.max(grinds, Math.min(13, (hard - 70) / 26));
-    // a heavy one goes through what a car stops at
-    const holds = Math.max(0.12, Math.min(1, 1.25 - ram * 0.36));
+    // a heavy one goes through what a car stops at; what does not give way in an arena is for all of
+    // them to bounce off
+    const holds = this.bout ? 1 : Math.max(0.12, Math.min(1, 1.25 - ram * 0.36));
     const bites = r > 1 && s.cool <= this.time;
     if (bites) {
       s.cool = this.time + 0.04;
@@ -2098,7 +2097,8 @@ export class Game {
       const told = this.drives(s, v.vx * 0.5 + nx * 60, v.vy * 0.5 + ny * 60, fly);
       if (s.bite(x - nx * r * 0.45, y - ny * r * 0.45, z + 3, r, told))
         this.mender.mend(s, 'floor');
-      if (s.model.kind.tough && this.ruins.batter(s, hard / RAMS, v)) return;
+      // what it takes to bring down the golden bone is counted by `Smash`
+      if (s.model.kind.tough && !this.bout && this.ruins.batter(s, hard / RAMS, v)) return;
       this.world.scare(x, y, 50);
       if (s.model.kind.sways && speed > 60) {
         // the wave begins a little before it, so that it goes over the way it was hit
@@ -2139,7 +2139,7 @@ export class Game {
       if (p.bite(x, y, z, 2 + speed / 60, this.drives(p, v.vx, v.vy, fly)))
         this.mender.mend(p, 'most');
     }
-    if (blow < 95) return;
+    if (blow < 95 || this.bout) return;
     this.scrape(v, x, y, z, Math.min(5, 1.4 + blow / 90), -v.vx * 0.2, -v.vy * 0.2);
   }
 
@@ -2178,6 +2178,7 @@ export class Game {
         const t = bump(a, b);
         if (!t) continue;
         const { x, y, nx, ny } = t;
+        if (this.bout?.smash.strikes(a, b, x, y, t.z)) continue;
         if (this.rolling.begins(a, b, t)) continue;
         if (this.rolling.begins(b, a, { ...t, nx: -nx, ny: -ny })) continue;
         const [p, q] = [a.spec.mass, b.spec.mass];
@@ -2345,6 +2346,7 @@ export class Game {
       }
       this.flared.set(is, this.time);
     }
+    this.bout?.smash.trails(is, v);
     if (is === this.me) this.streams(v);
     const torn = v.boosting ? v.ahead > 240 : is === this.me && v.wake;
     if (torn && kind !== 'mech' && n % 2 === 0) {

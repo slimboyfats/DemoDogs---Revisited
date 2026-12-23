@@ -48,7 +48,7 @@ function riding(rig: Rig, spec: Spec): RigPart[] {
   if (spec.kind === 'mech') return [];
   const names = ['dog', 'gun', 'turret'];
   return rig.parts.filter(
-    (p) => names.includes(p.part.name) && !(p.on && names.includes(p.on.part.name)),
+    (p) => !p.off && names.includes(p.part.name) && !(p.on && names.includes(p.on.part.name)),
   );
 }
 
@@ -60,6 +60,7 @@ function seatsOf(stock: Stock, spec: Spec): Seats {
   const was = known.get(stock);
   if (was) return was;
   const rig = new Rig(stock);
+  rig.bare();
   rig.place(identity(), {}, {});
   const on = riding(rig, spec);
   const rides = (p: RigPart | null): boolean => p !== null && (on.includes(p) || rides(p.on));
@@ -75,7 +76,7 @@ function seatsOf(stock: Stock, spec: Spec): Seats {
     return i < 0 || j < 0 || k < 0 || i >= NX || j >= NY || k >= NZ ? -1 : index(i, j, k);
   };
   for (const p of rig.parts) {
-    if (rides(p)) continue;
+    if (p.off || rides(p)) continue;
     const { cells } = p.vol;
     for (let i = 0; i < cells.length; i++) {
       if (!cells[i]) continue;

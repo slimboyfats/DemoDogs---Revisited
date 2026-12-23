@@ -225,6 +225,20 @@ export class Plain {
     if (x0 < x1 && y0 < y1) this.changed(x0, y0, x1, y1);
   }
 
+  /** It is as it was before that. */
+  mend(x: number, y: number, r: number): void {
+    const { whole, wide, high, points, clean } = this;
+    if (!whole) return;
+    const [u, v, n] = [(x - whole.x0) / POINT, (y - whole.y0) / POINT, r / POINT + 1];
+    const [x0, y0] = [Math.max(0, Math.floor(u - n)), Math.max(0, Math.floor(v - n))];
+    const [x1, y1] = [Math.min(wide, Math.ceil(u + n)), Math.min(high, Math.ceil(v + n))];
+    if (x0 >= x1 || y0 >= y1) return;
+    for (let j = y0; j < y1; j++)
+      for (let k = (x0 + j * wide) * 4, e = (x1 + j * wide) * 4; k < e; k += 4)
+        for (let c = 0; c < 3; c++) points[k + c] = clean[k + c]!;
+    this.changed(x0, y0, x1, y1);
+  }
+
   private changed(x0: number, y0: number, x1: number, y1: number): void {
     const l = this.late;
     this.late = l

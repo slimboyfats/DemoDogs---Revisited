@@ -39,17 +39,18 @@ const HINTS = [
 ] as const;
 /** And of these in an arena. */
 const ROUNDS = [
-  'Blow things up: your car pulls the blocks in',
-  'Drive home with a full load to score',
-  'Shoot others: what they carry falls off, and it is yours',
-  'JUMP twice, and hold BOOST in the air to fly',
-  'Yellow cans on the ground fill your boost',
-  'Black crates: a big magnet, a whirlwind, rockets, a glove',
+  'Smash things: the blocks stick to you',
+  'Bring them home to score',
+  'Hit others at full BOOST to blow them up',
+  'Yellow cans fill your BOOST',
+  'JUMP twice, hold BOOST: you fly',
+  'Black crates hold an item',
 ] as const;
 /** For how many seconds one stands there. */
 const READS = 3.6;
 /** What the cats, and what is to be blown up, are on the map. */
 const CATS = '#b05cff';
+const GOLD = '#ffd23a';
 const GOAL = '#ff2f7e';
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
@@ -93,7 +94,8 @@ export class Hud {
     $('#job').hidden = !orders;
     $('#hud').classList.toggle('arena', arena);
     this.wheels(arena);
-    return new TrackMap($<HTMLCanvasElement>('#map'), chartOf(name, 170, low ? 76 : 96));
+    const [w, h] = arena ? [110, low ? 60 : 78] : [170, low ? 76 : 96];
+    return new TrackMap($<HTMLCanvasElement>('#map'), chartOf(name, w, h));
   }
 
   /** The race goes on in another world. */
@@ -186,9 +188,14 @@ export class Hud {
     mine.querySelector('path')!.setAttribute('d', now ? UP : MINE);
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
-    this.buttons.fire.querySelector('kbd')!.textContent = now ? 'F, CLICK' : 'SPACE';
   });
-  private readonly hops = shows<number>((n) => this.pips('mine', n));
+  /** Whether there is a jump left, and how full the tank is, of a hundred: only told in an arena. */
+  private readonly hops = shows<boolean>((now) => {
+    this.buttons.mine.classList.toggle('gone', !now);
+  });
+  private readonly tank = shows<number>((now) => {
+    this.buttons.boost.querySelector('u')!.textContent = String(now);
+  });
   private readonly fills = shows<boolean>((now) => {
     this.buttons.boost.classList.toggle('fills', now);
   });
@@ -282,8 +289,13 @@ export class Hud {
     this.armed(arm?.kind ?? '');
     // only some are counted: of fire the button itself is the tank, and there is one plane
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
-    if (bout) this.hops(me.alive ? me.hops : 0);
-    else this.mines(me.mines);
+    if (bout) {
+      this.hops(me.alive && me.hops > 0);
+      this.tank(Math.round(me.boost * 100));
+    } else {
+      this.hops(true);
+      this.mines(me.mines);
+    }
     this.jumps(me.spec.kind === 'mech' && !me.tuned);
     this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
     this.tip(this.advice());
@@ -318,19 +330,29 @@ export class Hud {
 
   /** Who is where in an arena, in the colours of the two sides, with their domes under them. */
   private *sides(bout: Bout): Generator<Dot> {
-    const { vehicles, me } = this.game;
+    const { vehicles, me, time } = this.game;
     const { homes } = bout.arena;
     if (bout.teams)
       for (const [k, { x, y }] of homes.entries())
-        yield { x, y, r: 8, color: TEAMS[k]!.color, edge: '#fff' };
+        yield { x, y, r: 5.5, color: TEAMS[k]!.color, edge: '#fff' };
+    const { prize } = bout.drops;
+    // it beats, so that nobody has to look for it
+    if (prize)
+      yield {
+        x: prize.x,
+        y: prize.y,
+        r: 4.6 + 1.3 * Math.sin(time * 7),
+        color: GOLD,
+        edge: '#fff',
+      };
     for (const v of vehicles) {
       if (!v.alive || v === me) continue;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       // the more one has, the bigger it is
-      const r = 2.4 + 2.2 * Math.min(1, (v.load?.n ?? 0) / 300);
+      const r = 1.9 + 1.8 * Math.min(1, (v.load?.n ?? 0) / 300);
       yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
     }
-    yield { x: me.x, y: me.y, r: 4.5, color: '#fff', edge: NAVY, a: me.a };
+    yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };
   }
 
   /** Who is where: the cats that are awake, what is to go, and on top of them the dogs. */

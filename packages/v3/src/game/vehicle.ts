@@ -291,7 +291,7 @@ export class Vehicle {
 
   /** Whether it is in need of repair: a wheel or its gun gone, or not much more that it can take. */
   get hurt(): boolean {
-    return this.lame > 0 || this.strain > 0.55 || !this.armed;
+    return this.lame > 0 || this.strain > 0.55 || (!this.tuned && !this.armed);
   }
 
   /** One step of driving. Gives back how hard it came down, if it did. */

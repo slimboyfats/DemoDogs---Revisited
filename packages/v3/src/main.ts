@@ -7,7 +7,7 @@ import type { Mind } from './game/minds';
 import { Rival } from './game/rival';
 import type { Controls } from './game/vehicle';
 import { TILT } from './game/view';
-import { BUTTONS, Hands, type Button } from './input/hands';
+import { BUTTONS, Hands, type Behind, type Button } from './input/hands';
 import { Pace, type Speed } from './pace';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
@@ -222,10 +222,14 @@ async function play(): Promise<void> {
   // ---- the screens: picking a vehicle and a track, racing, and the results over the race's end
 
   const hud = new Hud(game, buttons, () => (game.bout ? set.rounds : set.raced) - 1);
-  /** Where the picture turns with the vehicle the left thumb has a wheel. */
+  /** Where the picture is from behind the vehicle one drives by that. */
   const seats = (): void => {
     const { bout } = game;
-    hands.wheel = bout !== null;
+    const behind = (): Behind => ({
+      looks: game.view.chase.a,
+      ahead: game.me.ahead,
+    });
+    hands.behind = bout ? behind : null;
     settings.classList.toggle('arena', bout !== null);
     $('#tow').textContent = bout ? 'TOW ME' : 'BACK TO ROAD';
   };
@@ -498,6 +502,12 @@ async function play(): Promise<void> {
   };
   slide('#calm', set.calm, calms);
   calms(set.calm);
+  const thumbs = (v: number): void => {
+    hands.wheel = (set.wheel = v) === 1;
+    $('#thumb + b').textContent = v ? 'STEERS' : 'POINTS';
+  };
+  slide('#thumb', set.wheel, thumbs);
+  thumbs(set.wheel);
   slide('#loud', set.loud, (v) => {
     set.loud = v;
     if (sound) sound.loud = v / 100;
@@ -534,7 +544,7 @@ async function play(): Promise<void> {
     again();
     test.start();
   });
-  const test = new SpeedTest($('#speed'), r.chip, {
+  const test = new SpeedTest($('#speed'), () => `${r.chip}, copies ${r.ways}`, {
     sharpen,
     told: (on) => {
       game.autopilot = on ? auto(game) : null;
@@ -615,6 +625,7 @@ async function play(): Promise<void> {
     }
     const n = dueAfter(ms);
     const c = hands.read();
+    game.view.chase.points = hands.points;
     if (online) {
       online.run(n, c);
       const { behind } = online;

@@ -35,7 +35,7 @@ export class Healing {
     v.strain = 0;
     let n = 0;
     for (const part of v.rig.parts) {
-      if (!part.own && !part.gone) continue;
+      if (part.off || (!part.own && !part.gone)) continue;
       const sets = time + n++ * APART;
       this.coming.push({ v, part, sets, whole: sets + FLIGHT });
     }

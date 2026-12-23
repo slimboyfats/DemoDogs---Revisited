@@ -74,6 +74,7 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['hydrant', { hold: 'loose', mass: 0.12, spouts: 'broken' }],
   ['fountain', { hold: 'fixed', spouts: 'always' }],
   ['bench', { hold: 'loose', mass: 0.08 }],
+  ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],
   ['camp-gate', { hold: 'fixed', frail: 0.3, brittle: true, tough: 60 }],
   ['camp-pillar', { hold: 'fixed', frail: 0.4, brittle: true }],
   ['camp-wall', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true }],

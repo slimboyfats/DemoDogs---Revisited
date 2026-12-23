@@ -224,6 +224,12 @@ export class Ruins {
     const { game } = this;
     const { bursts, milk, opens } = s.model.kind;
     const { x, y, z, reach } = s;
+    if (game.bout && bursts) {
+      // in an arena it is what everybody is there for: all of it flies off
+      game.goUp(s, 0.02, by);
+      game.fx.confetti(x, y, z, 70);
+      return;
+    }
     const p = game.loosen(s, RUBBLE);
     game.mission?.razed(s, by);
     if (opens) {

@@ -201,8 +201,8 @@ const PITCH = {
   floor: arenaFloor,
   lay: layArena,
   things: [
-    ...[...STREETS, 'pine', 'tnt', 'fence', 'crane', 'logs'],
-    ...['fuel', 'derrick', 'water-tower', 'arch0', 'arch1'],
+    ...['house', 'hall', 'tree', 'pine', 'crate', 'barrel', 'tnt', 'fuel', 'parked', 'crane'],
+    'prize',
   ],
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],

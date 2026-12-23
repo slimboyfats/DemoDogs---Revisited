@@ -32,7 +32,7 @@ export class Blank {
     slope: [0.4, 0.4],
     falls: (area: Area): Area => area,
   };
-  readonly plain = { lay: nothing, put: nothing, shade: nothing, burn: nothing };
+  readonly plain = { lay: nothing, put: nothing, shade: nothing, burn: nothing, mend: nothing };
 
   upload(mesh: Mesh): Handle {
     this.held++;

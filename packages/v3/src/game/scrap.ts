@@ -10,9 +10,12 @@ import { FALL, type Vehicle } from './vehicle';
 export const EDGE = 4;
 /** How many there may be at once, those in the domes among them. */
 const MOST = 6500;
-/** How big a thing must be for all of it to become cubes; of the rest of a bigger one only every so
- * many blocks are worth one more, or a house would bury everybody. */
-const WORTH = { all: 30, more: 750 } as const;
+/** How many cubes there are in anything at all, and how many blocks of a bigger one are worth one
+ * more: were it all of them, a house would bury everybody. */
+const WORTH = { any: 16, more: 900 } as const;
+/** Seconds one lies about outside the domes until it is gone, and for how many at the end of that it
+ * gets smaller; and how many are looked at in a step. */
+const STAYS = { for: 28, fades: 2.5, looks: 110 } as const;
 /** How far off a magnet reaches, and how far off one that is on its way is let go again. */
 export const MAGNET = { reach: 92, lets: 160 } as const;
 /** The same for a big magnet out of a crate; how much faster they come to it; and how many it has out
@@ -20,6 +23,8 @@ export const MAGNET = { reach: 92, lets: 160 } as const;
 export const GREAT = { reach: 290, lets: 420, hurries: 2.1, rips: 5 } as const;
 /** Seconds no magnet gets hold of one that was just knocked off: it is seen to fly first. */
 const SHY = 0.42;
+/** And seconds until one that somebody lost can come back to that vehicle: others have it first. */
+const LOST = 2.6;
 /** How fast one comes to a vehicle that pulls it, on top of how fast that goes itself: from afar,
  * and when it is all but there; how soon it has turned that way; and how near is there. */
 const COMES = { far: 210, near: 420, turns: 9, there: 21 } as const;
@@ -59,6 +64,11 @@ export class Scrap {
   private readonly by = new Int8Array(MOST);
   private readonly shy = new Float32Array(MOST);
   private readonly home = new Int8Array(MOST);
+  /** Whose it was, and until when it does not go back there; and since when it lies where it does. */
+  private readonly whose = new Int8Array(MOST);
+  private readonly until = new Float32Array(MOST);
+  private readonly since = new Float32Array(MOST);
+  private look = 0;
   /** For those that lie: where, and the one under it. */
   private readonly cell = new Int32Array(MOST);
   private readonly under = new Int16Array(MOST);
@@ -110,8 +120,9 @@ export class Scrap {
   /** How many blocks of a thing, of the usual size, are worth a cube. */
   private per(s: Solid): number {
     if (!s.per) {
-      const bulk = s.model.count * cube(s.model.scale);
-      s.per = bulk / Math.min(bulk / cube(EDGE), WORTH.all + bulk / WORTH.more);
+      const { count, scale } = s.model;
+      const bulk = count * cube(scale);
+      s.per = bulk / Math.min(bulk / cube(EDGE), WORTH.any + count / WORTH.more);
     }
     return s.per;
   }
@@ -132,7 +143,7 @@ export class Scrap {
       if (s.due < per) return;
       s.due -= per;
       const [vx, vy, vz] = way(x, y, z);
-      this.add(x, y, z, vx, vy, vz, m);
+      this.add(x, y, z, vx, vy, vz, m, undefined, SHY, s.whose);
     };
   }
 
@@ -202,6 +213,7 @@ export class Scrap {
     m: number,
     own = Math.floor(this.game.roll() * 256),
     shy = SHY,
+    whose = -1,
   ): void {
     const i = this.spare.pop() ?? this.oldest();
     if (i < 0) return;
@@ -215,6 +227,8 @@ export class Scrap {
     this.m[i] = m;
     this.own[i] = own;
     this.shy[i] = this.game.time + shy;
+    this.whose[i] = whose;
+    this.until[i] = this.game.time + LOST;
     this.is[i] = Is.Flying;
     this.by[i] = this.home[i] = -1;
     this.awake.push(i);
@@ -299,6 +313,7 @@ export class Scrap {
     this.y[i] = y0 + (b + 0.5) * EDGE + (((own >> 3) & 7) - 3.5) * 0.09;
     this.z[i] = roof + EDGE / 2;
     this.is[i] = Is.Lying;
+    this.since[i] = this.game.time;
     this.cell[i] = c;
     this.under[i] = this.top[c]!;
     this.top[c] = i;
@@ -341,6 +356,7 @@ export class Scrap {
 
   step(dt: number): void {
     const { awake } = this;
+    this.fades();
     // some come to lie and leave the list, some that they set rolling join it
     for (let k = awake.length - 1; k >= 0; k--) {
       const i = awake[k]!;
@@ -348,6 +364,17 @@ export class Scrap {
       if (stays) continue;
       const last = awake.pop()!;
       if (k < awake.length) awake[k] = last;
+    }
+  }
+
+  /** What nobody came for is gone after a while. */
+  private fades(): void {
+    const old = this.game.time - STAYS.for;
+    for (let k = 0; k < STAYS.looks; k++) {
+      const i = (this.look = (this.look + 1) % MOST);
+      if (this.is[i] !== Is.Lying || this.home[i]! >= 0 || this.since[i]! > old) continue;
+      this.lift(i);
+      this.gone(i);
     }
   }
 
@@ -472,7 +499,7 @@ export class Scrap {
     const take = (i: number): void => {
       const home = this.home[i]!;
       if (home >= 0 && (home === v.team || rips-- <= 0)) return;
-      if (this.shy[i]! > time) return;
+      if (this.shy[i]! > time || (this.whose[i] === who && this.until[i]! > time)) return;
       if (this.is[i] === Is.Lying) this.lift(i);
       this.is[i] = Is.Pulled;
       this.by[i] = who;
@@ -578,20 +605,6 @@ export class Scrap {
     });
   }
 
-  /** So many of a heap fly off where a round strikes it. */
-  chip(x: number, y: number, z: number, n: number, dx: number, dy: number): void {
-    const { game } = this;
-    this.each(x, y, EDGE * 2.4, (c) => {
-      const i = this.top[c]!;
-      if (n <= 0 || this.z[i]! < z - EDGE * 2) return;
-      n--;
-      this.lift(i);
-      this.vx[i] = -dx * 60 + (game.roll() - 0.5) * 190;
-      this.vy[i] = -dy * 60 + (game.roll() - 0.5) * 190;
-      this.vz[i] = 110 + game.roll() * 110;
-    });
-  }
-
   /** What a vehicle drives into and has no use for flies off before it. Gives back how many. */
   plough(v: Vehicle): number {
     const { game } = this;
@@ -631,8 +644,9 @@ export class Scrap {
     });
   }
 
-  /** The lot with the most in it that is worth the way there from a place, and how good that is. */
-  best(x: number, y: number, but = 1): { x: number; y: number; n: number; worth: number } | null {
+  /** The lot with the most in it that is worth the way there from a place, and how good that is: the
+   * smaller `near` is, the less one with a great many counts that is further off. */
+  best(x: number, y: number, near = 90): { x: number; y: number; n: number; worth: number } | null {
     const { x0, y0 } = this.arena.whole;
     let best: { x: number; y: number; n: number; worth: number } | null = null;
     for (let i = 0; i < this.lots.length; i++) {
@@ -640,7 +654,7 @@ export class Scrap {
       if (n < 6) continue;
       const u = x0 + ((i % this.lotsWide) + 0.5) * LOT;
       const v = y0 + (Math.floor(i / this.lotsWide) + 0.5) * LOT;
-      const worth = Math.min(n, 90) / (90 + Math.hypot(u - x, v - y) * but);
+      const worth = Math.min(n, 90) / (near + Math.hypot(u - x, v - y));
       if (!best || worth > best.worth) best = { x: u, y: v, n, worth };
     }
     return best;
@@ -670,7 +684,9 @@ export class Scrap {
       const lies = is === Is.Lying;
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
-      r.cubes.add(x, y, this.z[i]!, sizeOf(own), turn, tip, this.m[i]!, 0, own & 3);
+      const stays = lies && this.home[i]! < 0 ? this.since[i]! + STAYS.for - time : STAYS.fades;
+      const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
+      r.cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
     }
   }
 }

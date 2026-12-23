@@ -4,29 +4,32 @@ import type { Game } from './game';
 import { FULL } from './load';
 
 /**
- * The picture from behind one's own vehicle, as an arena is seen. It stands further off and higher
- * than one would sit, so that there is a lot to see and the vehicle hides little of it; it never
- * rolls or nods with the vehicle, only turns after the way that goes, and that softly: a picture
- * that swings about makes one sick.
+ * The picture from behind one's own vehicle, as an arena is seen. It stands far off and high up, so
+ * that there is a lot to see: what is ahead, what is to both sides, and all of it laid out on the
+ * ground rather than one thing behind another. It never rolls or nods with the vehicle, only turns
+ * after the way that goes, and that softly: a picture that swings about makes one sick.
  */
-const TILT = (19 * Math.PI) / 180;
-const LENS = (58 * Math.PI) / 180;
+const TILT = (29 * Math.PI) / 180;
+const LENS = (56 * Math.PI) / 180;
 /** How far off the eye is, and how high over the vehicle's middle and how far before it the place is
  * that it looks at. */
-const AWAY = 176;
-const OVER = 26;
-const BEFORE = 34;
+const AWAY = 310;
+const OVER = 16;
+const BEFORE = 62;
 /** How much further back it is when they go as fast as `fast`, and in a boost; how much more the
  * lens takes in then. */
-const OPENS = { by: 0.1, fast: 340 } as const;
-const BOOSTS = { off: 0.94, lens: 1.16, in: 4.6, out: 2 } as const;
-/** How soon the picture has turned after the vehicle, a second, and how fast it turns at the most. */
-const TURNS = { by: 3.1, most: 2.9 } as const;
+const OPENS = { by: 0.08, fast: 340 } as const;
+const BOOSTS = { off: 0.95, lens: 1.12, in: 4.6, out: 2 } as const;
+/** How soon the picture has turned after the vehicle, a second, and how fast it turns at the most.
+ * For one who points the way to go it takes its time: that way is one on the picture, so it had
+ * better stand still while they steer clear of something. One with a wheel wants to see where the
+ * nose points. */
+const TURNS = { points: { by: 1.5, most: 1.9 }, wheel: { by: 2.7, most: 2.5 } } as const;
 /** From this speed on it is the way one goes that counts, and not where the nose points. */
 const GOES = 60;
 /** What a vehicle that is piled up to the top does to it: how much further off it is, how much more
  * it looks down, to see over all that, and how soon it has got there. */
-const LOADED = { off: 0.55, tilt: 0.1, in: 1.3 } as const;
+const LOADED = { off: 0.34, tilt: 0.05, in: 1.3 } as const;
 /** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
  * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
  * higher, it may stand over the heads of those behind them, as far out as that. */
@@ -72,6 +75,8 @@ export class Chase {
   private load = 0;
   /** How calmly it turns: the driver's own setting, 1 as it comes. */
   calm = 1;
+  /** Whether whoever drives points the way to go, or has a wheel. */
+  points = true;
 
   constructor(private readonly game: Game) {}
 
@@ -95,8 +100,9 @@ export class Chase {
       const goes = Math.atan2(me.vy, me.vx);
       const to = me.a + wrap(goes - me.a) * on * 0.55;
       const off = wrap(to - this.a);
-      const by = (off * TURNS.by) / this.calm;
-      const most = TURNS.most / this.calm;
+      const turns = this.points ? TURNS.points : TURNS.wheel;
+      const by = (off * turns.by) / this.calm;
+      const most = turns.most / this.calm;
       this.a = wrap(this.a + Math.max(-most, Math.min(most, by)) * dt);
     }
     const { load } = this.game.me;

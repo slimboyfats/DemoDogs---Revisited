@@ -171,6 +171,8 @@ const LIST = {
   fur: { color: '#c98a4b', rough: 0.95, grain: 0.14 },
   furLight: { color: '#f0dcb8', rough: 0.95, grain: 0.1 },
   furDark: { color: '#5d3b22', rough: 0.95, grain: 0.14 },
+  gold: { color: '#ffc21a', rough: 0.24, metal: 0.3, glow: 0.14, grain: 0.05, groove: 0.6 },
+  goldLight: { color: '#fff0a0', rough: 0.2, metal: 0.2, glow: 0.2, grain: 0.03, groove: 0.6 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;

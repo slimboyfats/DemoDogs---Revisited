@@ -72,8 +72,8 @@ export class SpeedTest {
 
   constructor(
     private readonly box: HTMLElement,
-    /** What draws the picture, to say beside the numbers. */
-    private readonly chip: string,
+    /** What draws the picture, and how, to say beside the numbers. */
+    private readonly chip: () => string,
     private readonly course: Course,
   ) {}
 
@@ -147,7 +147,7 @@ export class SpeedTest {
     });
     this.lap = -1;
     this.frames = [];
-    this.say(...out, room(each.slice(3), course.screen()), this.chip);
+    this.say(...out, room(each.slice(3), course.screen()), this.chip());
     course.told(false);
   }
 }

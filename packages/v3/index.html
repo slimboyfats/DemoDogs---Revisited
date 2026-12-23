@@ -30,6 +30,7 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/src/ui/page.css" />
+    <link rel="stylesheet" href="/src/ui/arena.css" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -87,9 +88,10 @@
       </div>
       <div class="slab" id="boost">
         <kbd>SHIFT</kbd> <svg viewBox="0 0 24 24"><path d="M13 1 4 14h6l-1 9 10-14h-6z" /></svg
-        ><span>BOOST</span>
+        ><u></u><span>BOOST</span>
       </div>
       <div class="slab" id="brake"><kbd>&darr;</kbd>BRAKE</div>
+      <div id="rest"></div>
       <div id="stick" hidden><i></i></div>
       <div id="pad"></div>
     </div>
@@ -175,6 +177,7 @@
           <label>RIVALS <input id="rivals" type="range" min="80" max="115" /><b></b></label>
           <label>CAMERA <input id="zoom" type="range" min="65" max="150" /></label>
           <label>CALM TURNS <input id="calm" type="range" min="60" max="260" /></label>
+          <label>THUMB <input id="thumb" type="range" min="0" max="1" /><b></b></label>
           <label>SOUND <input id="loud" type="range" min="0" max="100" /></label>
           <label>SHARPNESS <input id="sharp" type="range" min="40" max="100" /></label>
           <label>PICTURES <input id="pace" type="range" min="0" max="2" /><b></b></label>

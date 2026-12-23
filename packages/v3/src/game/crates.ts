@@ -2,7 +2,7 @@ import { within, type Area } from '../engine/area';
 import { sq } from '../engine/exact';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { ARENA_ARMS, ARENA_PLENTY, CARGO, PLENTY, ROAD_ARMS, type Cargo } from '../models/pickups';
+import { ARENA_ARMS, CARGO, PLENTY, ROAD_ARMS, type Cargo } from '../models/pickups';
 import { thing } from '../work/shelf';
 import type { Spot } from '../world/arena';
 import type { Course } from '../world/course';
@@ -106,11 +106,9 @@ export class Crates {
   }
 
   private hang(spots: readonly Spot[]): void {
-    let [arms, rest] = [0, 0];
-    for (const { x, y, big } of spots) {
-      const among = big ? ARENA_ARMS : ARENA_PLENTY;
-      const what = among[(big ? arms++ : rest++) % among.length]!;
-      this.all.push({ what, first: what, among, s: 0, d: 0, x, y, z: 14, back: 0 });
+    for (const [i, { x, y }] of spots.entries()) {
+      const what = ARENA_ARMS[i % ARENA_ARMS.length]!;
+      this.all.push({ what, first: what, among: ARENA_ARMS, s: 0, d: 0, x, y, z: 14, back: 0 });
     }
     this.rows = this.all.length;
   }

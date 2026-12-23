@@ -28,9 +28,14 @@ export function makeStock(r: Renderer, { vehicle, shaped }: Assembled): Stock {
   };
 }
 
+/** What a car has on its roof to shoot with. */
+const GUNS: ReadonlySet<string> = new Set(['gun', 'pod']);
+
 /** One part of a vehicle on the road: it has blocks to lose, and can come off. */
 export class RigPart extends Solid {
   readonly joint: Mat4 = translation(0, 0, 0);
+  /** Left at home: it is not there, and does not come back. */
+  off = false;
 
   constructor(
     model: Model,
@@ -61,6 +66,11 @@ export class Rig {
 
   part(name: string): RigPart {
     return this.named.get(name)!;
+  }
+
+  /** Where nobody shoots, cars come without their guns. */
+  bare(): void {
+    for (const p of this.parts) if (GUNS.has(p.part.name)) p.off = p.gone = true;
   }
 
   /** Put every part in its place: the vehicle at `at`, its parts turned by `pose`, moved up by `lift`. */

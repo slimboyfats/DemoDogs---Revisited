@@ -315,7 +315,7 @@ export class Scene implements Still {
     for (const strip of this.strips) this.spread(strip);
   }
 
-  private model(name: string): Model {
+  model(name: string): Model {
     let m = this.made.get(name);
     if (!m)
       this.made.set(
@@ -394,6 +394,14 @@ export class Scene implements Still {
     s.spoil(this.r);
     this.dims(s);
     s.free(this.r);
+  }
+
+  /** Something stands there from now on that did not before. */
+  adds(s: Solid): void {
+    s.stood = true;
+    this.things.add(s);
+    s.spoil(this.r);
+    this.dims(s);
   }
 
   /** All that stands still over a stretch of the ground, and that itself where it is dug up. */
@@ -569,7 +577,7 @@ export class Scene implements Still {
 
   /** Draw something as it is from afar: in blocks as big as they may be there without one noticing.
    * `s`: it may be hurt. */
-  private afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
+  afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
     const { r, bigger } = this;
     const least = r.size(x, y);
     const hurt = h !== model.h;

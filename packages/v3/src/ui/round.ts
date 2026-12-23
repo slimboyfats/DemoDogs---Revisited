@@ -6,10 +6,12 @@ import { $, cube, el, shows } from './dom';
 
 /** From how many cubes on they are worth a trip home, and it says so. */
 const PLENTY = 220;
-/** How far off one still sees what somebody carries, and from how many cubes on from anywhere. */
-const SEES = { far: 1500, rich: 260 } as const;
-/** How big what stands over somebody is, near by and far off, and how far off that is. */
-const SIZES = { near: 1.1, far: 0.62, by: 1300 } as const;
+/** How far off one still sees whose side somebody is on, and from how many cubes on that is seen from
+ * anywhere; fewer than `least` are not told. */
+const SEES = { far: 1300, rich: 260, least: 25 } as const;
+/** How big what stands over somebody is, near by and far off, and how far off that is; and how far
+ * from the top of the page it stays. */
+const SIZES = { near: 1, far: 0.72, by: 1300, top: 46 } as const;
 /** How many stand on the list where everyone is for themselves. */
 const BEST = 3;
 
@@ -29,21 +31,13 @@ function again(e: Element, is: string): void {
 /** One of the two halves of the board over the picture: what a side has. */
 class Side {
   readonly box = el('b');
-  private readonly name = el('i');
-  private readonly n = el('span', '0');
-
-  constructor() {
-    this.box.append(this.name, this.n);
-  }
 
   readonly is = shows<number>((team) => {
-    const { name, color } = TEAMS[team]!;
-    this.name.textContent = name;
-    this.box.style.setProperty('--c', color);
+    this.box.style.setProperty('--c', TEAMS[team]!.color);
   });
 
   readonly has = shows<number>((now, before = 0) => {
-    this.n.textContent = thousands(now);
+    this.box.textContent = thousands(now);
     // it comes in cube after cube: a flash now and then says as much
     const t = performance.now();
     if (now <= before || t < this.next) return;
@@ -53,13 +47,17 @@ class Side {
   private next = 0;
 }
 
-/** What somebody carries, over them. */
+/** Over somebody: whose side they are on, what they carry, and who it is if that is a person. */
 class Tag {
   readonly box = el('b');
   private readonly n = el('span');
   private seen = true;
 
-  constructor(name: string, color: string, friend: boolean) {
+  constructor(
+    private readonly name: string,
+    color: string,
+    friend: boolean,
+  ) {
     this.box.className = friend ? 'mate' : '';
     this.box.style.setProperty('--c', color);
     this.box.append(name, this.n);
@@ -67,6 +65,7 @@ class Tag {
 
   private readonly has = shows<number>((n) => {
     this.n.textContent = n ? String(n) : '';
+    this.box.classList.toggle('bare', !n && !this.name);
     this.box.classList.toggle('rich', n >= PLENTY);
   });
 
@@ -78,14 +77,15 @@ class Tag {
   put(x: number, y: number, size: number, n: number): void {
     if (!this.seen) this.box.style.display = '';
     this.seen = true;
-    this.has(n);
+    this.has(n < SEES.least ? 0 : n);
     this.box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(2)})`;
   }
 }
 
 /**
  * What lies over the picture of a round in an arena: what both sides have and how long it goes on,
- * what one carries oneself, what the others carry over each of them, and what the gun is on.
+ * what one carries oneself, what the others carry over each of them, and whom what came out of a
+ * crate would go for.
  */
 export class Round {
   private readonly score = $('#score');
@@ -146,6 +146,8 @@ export class Round {
     $('#tags').replaceChildren();
     this.score.hidden = this.haul.hidden = !bout;
     this.score.classList.toggle('solo', Boolean(bout && !bout.teams));
+    // the list of where everyone is for themselves is not there where there are two sides
+    this.best('');
     this.aim.toggleAttribute('hidden', true);
     this.aims = false;
     if (!bout) return;
@@ -153,7 +155,7 @@ export class Round {
     this.tags = game.vehicles.map((v) => {
       if (v === game.me) return null;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
-      return new Tag(game.called(v), color, v.team === game.me.team);
+      return new Tag(v.driven ? game.called(v) : '', color, v.team === game.me.team);
     });
     $('#tags').append(...this.tags.flatMap((t) => (t ? [t.box] : [])));
   }
@@ -217,12 +219,12 @@ export class Round {
       if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1) tag.hide();
       else {
         const k = Math.max(0, 1 - far / SIZES.by);
-        tag.put(u * w, Math.max(t * h, 74), SIZES.far + (SIZES.near - SIZES.far) * k, n);
+        tag.put(u * w, Math.max(t * h, SIZES.top), SIZES.far + (SIZES.near - SIZES.far) * k, n);
       }
     }
   }
 
-  /** What the gun is on has corners round it. */
+  /** Whoever a rocket or a glove would go for has corners round it. */
   private locks(w: number, h: number): void {
     const { game, aim } = this;
     const { me } = game;

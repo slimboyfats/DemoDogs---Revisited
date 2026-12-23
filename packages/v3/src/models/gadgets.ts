@@ -29,6 +29,31 @@ export function bigMagnet(): Volume {
   return v;
 }
 
+/** The great prize: a golden bone that stands on end, in blocks as big as a tree's. */
+export const PRIZE = { wide: 42, deep: 16, high: 66 } as const;
+export const PRIZED: Readonly<Record<string, number>> = { 'prize-bone': 2 };
+export function goldenBone(): Volume {
+  const { wide, deep, high } = PRIZE;
+  const v = new Volume(wide, deep, high);
+  const [cx, cy] = [wide / 2, deep / 2];
+  v.shape((x, y, z) => {
+    const [a, b] = [Math.abs(x - cx), Math.abs(y - cy)];
+    const end = Math.min(z, high - z);
+    // two knobs at each end, and between them a shaft that is thinnest in its middle
+    const knob = Math.hypot(a - 10.2, (end - 11) * 0.98, b * 1.25) - 10.6;
+    const slim = 7.2 + (Math.abs(z - high / 2) / high) * 3.4;
+    const shaft = end > 9 ? Math.hypot(a, b * 1.1) - slim : 9;
+    const d = Math.min(knob, shaft);
+    if (d > 0) return 0;
+    // a band about its middle, and a light slanting over it, as on something that is polished
+    const mid = Math.abs(z - high / 2);
+    if (mid < 4) return mid < 1.5 ? M.white : M.red;
+    const shine = (x + z * 0.55 + 60) % 24;
+    return shine < 3 || within(shine, 4.5, 6) ? M.goldLight : M.gold;
+  });
+  return v;
+}
+
 /** What sets a whirlwind off: a great humming top in stripes that wind about it. */
 export const TOP = { wide: 26, high: 30 } as const;
 export function whirler(): Volume {

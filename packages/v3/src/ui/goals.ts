@@ -9,8 +9,9 @@ const ARROW = '<path d="M10 2h10v10h8L15 26 2 12h8z"/><path d="M10 2h10v10h8L15 
  * for one held upright: clear of the buttons, the map and the count. */
 const ASIDE = { left: 52, right: 262, top: 106, bottom: 52 } as const;
 const UPRIGHT = { left: 44, right: 44, top: 210, bottom: 330 } as const;
-/** The same where the picture is from behind the vehicle, which is low in it then. */
-const BEHIND = { left: 70, right: 70, top: 120, bottom: 12 } as const;
+/** Where the picture is from behind the vehicle it goes round that instead, flat on the ground: how
+ * far off, by the lesser side of the page, and how much of that up and down it. */
+const ROUND = { far: 0.3, flat: 0.52 } as const;
 
 function arrow(is: string): HTMLElement | SVGElement {
   const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -68,17 +69,24 @@ export class Goals {
     return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
   }
 
+  /** The golden bone, on its way or there. */
+  private get prize(): Place | null {
+    const { bout, me } = this.game;
+    const p = bout?.drops.prize;
+    return p && me.alive && !bout!.over ? { x: p.x, y: p.y, z: 0, high: p.top } : null;
+  }
+
   /** What there is to go for now. */
   private get places(): Iterable<Place> {
     const { mission, bout } = this.game;
-    if (bout) return this.home ? [this.home] : [];
+    if (bout) return [this.home, this.prize].filter((p) => p !== null);
     return mission?.task && !mission.over ? mission.targets(mission.task.tag) : [];
   }
 
   /** Where the one that points the way points to. */
   private get lead(): { readonly x: number; readonly y: number } | null {
     const { mission, bout, me } = this.game;
-    if (bout) return this.home;
+    if (bout) return this.home ?? this.prize;
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
   }
 
@@ -107,13 +115,19 @@ export class Goals {
     const dy = -(ex * Math.cos(a) + ey * Math.sin(a)) * 0.74;
     const far = Math.hypot(dx, dy) || 1;
     const [c, s] = [dx / far, dy / far];
-    const box = w < h ? UPRIGHT : view.behind ? BEHIND : ASIDE;
+    const beat = Math.sin(time * 8) * 5;
+    const turned = (Math.atan2(s, c) * 180) / Math.PI - 90;
+    if (view.behind) {
+      const [u, v] = view.spot(me.x, me.y, me.z);
+      const r = Math.min(w, h) * ROUND.far + beat;
+      this.put(this.way, u * w + c * r, v * h + s * r * ROUND.flat, turned);
+      return;
+    }
+    const box = w < h ? UPRIGHT : ASIDE;
     const [x0, x1, y0, y1] = [box.left, w - box.right, box.top, h - box.bottom];
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
     // from the middle of what is free as far as its edge
     const k = Math.min((x1 - x0) / 2 / Math.abs(c || 1e-6), (y1 - y0) / 2 / Math.abs(s || 1e-6));
-    const beat = Math.sin(time * 8) * 5;
-    const turned = (Math.atan2(s, c) * 180) / Math.PI - 90;
     this.put(this.way, mx + c * (k + beat), my + s * (k + beat), turned);
   }
 }

@@ -12,15 +12,12 @@ export const ARMS = ['flame', 'saw', 'strike', 'magnet', 'twister', 'salvo', 'gl
  * way to fill the tank. */
 export const ROAD_ARMS = ['flame', 'saw', 'strike'] as const;
 export const ARENA_ARMS = [
-  'magnet',
   'salvo',
-  'twister',
+  'magnet',
   'glove',
-  'saw',
+  'twister',
   'strike',
-  'flame',
 ] as const satisfies readonly (typeof ARMS)[number][];
-export const ARENA_PLENTY = ['rockets', 'repair'] as const;
 export const CARGO = [...PLENTY, ...ARMS] as const;
 export type Arm = (typeof ARMS)[number];
 export type Cargo = (typeof CARGO)[number];

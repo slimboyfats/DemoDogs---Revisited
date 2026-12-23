@@ -5,13 +5,14 @@ import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
 import type { Arena, Home, Rules } from '../world/arena';
 import { turn, type Stand } from '../world/course';
-import type { Solid } from '../world/solid';
 import { Fetcher } from './fetcher';
 import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
 import { Pads } from './pads';
 import { EDGE, Scrap } from './scrap';
+import { Drops } from './drops';
+import { Smash } from './smash';
 import type { Prey, Tuned, Vehicle } from './vehicle';
 
 /** Seconds a round goes on for. */
@@ -35,66 +36,45 @@ const FLARES = 0.5;
 
 /** It is a long way from one end to the other: how much faster they are than on a road, and in how
  * many seconds a tank is full again if one finds nothing for it. */
-const TUNED: Tuned = { zip: 1.75, fills: 24 };
+const TUNED: Tuned = { zip: 1.5, fills: 24 };
 /** How much of its speed a vehicle that is piled up to the top still has. */
 const HEAVY = 0.72;
 /** What each cube takes of its speed that it has to push out of its way. */
 const PLOUGHS = 0.0032;
-/** So many seconds after one was mended at home it is again, if it has to be. */
-const MENDS = 3;
+/** So many seconds after the last harm that was done to a vehicle it is whole again, by itself. */
+const MENDS = 3.5;
 /** How many cubes a second leave a vehicle in its own dome, how long each flies, and how far beside
  * the middle of the heap it comes down. */
 const UNLOADS = { rate: 190, takes: 0.5, by: 430, wide: 15 } as const;
-/** How many cubes a round knocks off, what a blast right beside it does to a pile (a part of it, and
- * so many more), and how far that goes, in its own size. */
-const LOSES = { round: 1.7, blast: 0.42, least: 14, reach: 3.4 } as const;
-/** How much of the harm it could do something does to one that is covered all over, and by how many
- * cubes that is so. */
-const COVER = { least: 0.3, by: 170 } as const;
-/** How much of its harm a rival's round or blast does. */
-const GENTLE = 0.6;
+/** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
+ * goes, in its own size. */
+const LOSES = { blast: 0.42, least: 14, reach: 3.4 } as const;
+/** How much of the harm it could do something does to one that is covered all over, by how many
+ * cubes that is so, and from what part of them on hardly a rocket gets through between them. */
+const COVER = { least: 0.35, by: 170, gaps: 1.6 } as const;
+/** How much of its harm a rival's blast does, and what of that is left if it is somebody at the wheel
+ * that it is done to. */
+const GENTLE = 0.55;
+const KIND = 0.62;
+/** How much more of it than in a race a blast does: one is to be blown up here now and then, and is
+ * back at once. */
+const SORE = 1.9;
 /** From how fast a ram on cubes fly, and what part of them a very hard one takes; the same for one
  * that runs into what stands there. */
 const RAMS = { from: 85, all: 640, most: 0.5 } as const;
 const JARS = { from: 130, all: 2600, most: 0.12 } as const;
 /** How many cubes there are in a whole vehicle. */
-const MADE_OF = 64;
+const MADE_OF = 50;
 /** Seconds between two clicks of cubes that come to a vehicle: more of them are one noise. */
 const CLICKS = 0.05;
-/** Seconds until one has another rocket. */
-const ROCKET = 3.4;
-/** How far off, and how far to the side, a gun looks for something to shoot at: somebody, a thing. */
-const LOOKS = { far: 560, side: 0.8, things: 340, aside: 0.45 } as const;
-/** What stands in an arena and is of no use to shoot at. */
+/** How far off, and how far to the side, whoever has something to let go looks for somebody to let it
+ * go at. */
+const LOOKS = { far: 700, side: 0.8 } as const;
+/** What stands in an arena and nobody is after. */
 export const RIM =
   /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge)/;
 /** How many cubes a second a big magnet has off somebody who is near, and how near that is. */
 const RIPS = { rate: 70, reach: 250 } as const;
-
-/** Something that is not a vehicle, as whoever aims at it sees it. */
-export class Mark implements Prey {
-  readonly vx = 0;
-  readonly vy = 0;
-  readonly z = 0;
-
-  constructor(readonly s: Solid) {}
-
-  get x(): number {
-    return this.s.x;
-  }
-
-  get y(): number {
-    return this.s.y;
-  }
-
-  get spec(): Prey['spec'] {
-    return { mid: Math.min(40, Math.max(8, this.s.z)) };
-  }
-
-  get alive(): boolean {
-    return !this.s.gone;
-  }
-}
 
 /** What lies in a dome, as those see it who would rather have it themselves. */
 export class Heap implements Prey {
@@ -138,10 +118,8 @@ export class Bout {
   after = 0;
   over = false;
   readonly heaps: readonly Heap[];
-  /** Seconds until each has another rocket, and how many cubes each has got since it was last said. */
-  private readonly loads: number[] = [];
-  /** When each was last mended at home. */
-  private readonly mended = new WeakMap<Vehicle, number>();
+  /** How much harm was done to each when something last was, and when that was. */
+  private readonly sores = new WeakMap<Vehicle, { much: number; at: number }>();
   /** How many each has brought home. */
   readonly brings: number[];
   private brought = 0;
@@ -149,6 +127,8 @@ export class Bout {
   private clicked = 0;
   readonly scrap: Scrap;
   readonly pads: Pads;
+  readonly drops: Drops;
+  readonly smash: Smash;
   /** Where something went through each of the domes and when, and when each last got something: to be
    * looked at. */
   private readonly knocks: { x: number; y: number; z: number; at: number }[][];
@@ -164,6 +144,8 @@ export class Bout {
   ) {
     this.scrap = new Scrap(game, arena);
     this.pads = new Pads(game.r, game, arena.pads);
+    this.drops = new Drops(game.r, game, this);
+    this.smash = new Smash(game, this);
     this.left = LASTS[rules];
     this.heaps = arena.homes.map((_, k) => new Heap(this, k));
     this.knocks = arena.homes.map(() => []);
@@ -191,9 +173,11 @@ export class Bout {
     v.team = this.side(i);
     v.load = new Load(v);
     v.tuned = TUNED;
+    v.rockets = 0;
+    v.rig.bare();
     const { parts } = v.rig;
-    const all = parts.reduce((n, p) => n + p.model.count, 0);
-    for (const p of parts) p.per = all / MADE_OF;
+    const all = parts.reduce((n, p) => n + (p.off ? 0 : p.model.count), 0);
+    for (const p of parts) [p.per, p.whose] = [all / MADE_OF, i];
   }
 
   mind(i: number): Mind {
@@ -331,10 +315,11 @@ export class Bout {
         for (const [part, up] of load.lifts()) v.raise(part, up, dt * 2);
       }
       if (!v.alive) continue;
-      this.keeps(v);
+      this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
       v.help = 1 - (1 - HEAVY) * (load.n / FULL);
       if (v.leapt) this.leaps(v);
+      if (v.strain) this.mends(v);
       if ((tick + i) % 4 === 0) {
         scrap.pull(v, i);
         this.rips(v, i, dt * 4);
@@ -345,7 +330,6 @@ export class Bout {
         if (n) this.wades(v, n);
         this.unloads(v, i, dt * 2);
       }
-      this.arms(v, i, dt);
     }
     if (game.waiting || !game.race.running) return;
     if (this.over) {
@@ -354,6 +338,7 @@ export class Bout {
     }
     const was = this.left;
     this.left = Math.max(0, was - dt);
+    this.drops.step(dt, was);
     this.tells(was, dt);
     if (this.left <= 0) this.ends();
   }
@@ -391,32 +376,6 @@ export class Bout {
     game.noise('finish', game.me.x, game.me.y);
     for (const v of game.vehicles)
       if (!even && v.team === this.order[0] && v.alive) game.fx.confetti(v.x, v.y, v.z + 40, 60);
-  }
-
-  /** Nobody gets out, wall or no wall. */
-  private keeps(v: Vehicle): void {
-    const { inside } = this.arena;
-    const deep = inside(v.x, v.y) - v.spec.hull.wide;
-    if (deep > 0) return;
-    const [dx, dy] = [
-      inside(v.x + 1, v.y) - inside(v.x - 1, v.y),
-      inside(v.x, v.y + 1) - inside(v.x, v.y - 1),
-    ];
-    const l = Math.hypot(dx, dy) || 1;
-    const [c, s] = [dx / l, dy / l];
-    v.x -= c * deep * 0.3;
-    v.y -= s * deep * 0.3;
-    const out = v.vx * c + v.vy * s;
-    if (out >= 0) return;
-    v.vx -= c * out * 1.2;
-    v.vy -= s * out * 1.2;
-  }
-
-  private arms(v: Vehicle, i: number, dt: number): void {
-    this.loads[i] = (this.loads[i] ?? ROCKET) - dt;
-    if (this.loads[i]! > 0) return;
-    this.loads[i] = ROCKET;
-    if (v.rockets < v.spec.big.holds) v.rockets++;
   }
 
   /** One goes up into the air. */
@@ -463,15 +422,22 @@ export class Bout {
     if (v === this.game.me && n > 6) this.game.fx.jolt(v.x, v.y, Math.min(3, n * 0.06));
   }
 
-  /** At home all that is on it flies on to the heap, and it is mended. */
+  /** One that is left alone for a while is whole again. */
+  private mends(v: Vehicle): void {
+    const { game, sores } = this;
+    const last = sores.get(v);
+    if (!last || v.strain > last.much) sores.set(v, { much: v.strain, at: game.time });
+    else if (game.time > last.at + MENDS) {
+      sores.delete(v);
+      game.mends(v);
+    }
+  }
+
+  /** At home all that is on it flies on to the heap. */
   private unloads(v: Vehicle, who: number, dt: number): void {
     const { load } = v;
     const { game, scrap } = this;
     if (!load || !this.housed(v, v.x, v.y)) return;
-    if (v.hurt && game.time > (this.mended.get(v) ?? -9) + MENDS) {
-      this.mended.set(v, game.time);
-      game.give(v, 'repair');
-    }
     if (!load.n) return;
     const h = this.home(v)!;
     const n = Math.min(load.n, Math.max(1, Math.round(UNLOADS.rate * dt * (0.5 + game.roll()))));
@@ -500,15 +466,12 @@ export class Bout {
     return 1 - (1 - COVER.least) * Math.min(1, (v.load?.n ?? 0) / COVER.by);
   }
 
-  /** The same for a blow by somebody: nobody hurts those of their own side. */
+  /** The same for a blow by somebody: nobody hurts themselves, nor those of their own side. */
   bears(v: Vehicle, by: Vehicle | null): number {
-    if (by && by !== v && !this.foes(v, by)) return 0;
-    return this.covers(v) * (by && !by.driven ? GENTLE : 1);
-  }
-
-  /** How much of its harm a round of those does whom nobody drives. */
-  get power(): number {
-    return GENTLE;
+    if (!by) return this.covers(v);
+    if (!this.foes(v, by)) return 0;
+    const kind = by.driven ? 1 : v.driven ? GENTLE * KIND : GENTLE;
+    return this.covers(v) * SORE * kind;
   }
 
   /** So many cubes are knocked off a vehicle about a place, away from it. */
@@ -516,6 +479,7 @@ export class Bout {
     const { game, scrap } = this;
     const { load } = v;
     if (!load) return;
+    const who = game.vehicles.indexOf(v);
     for (let k = Math.min(n, load.n); k > 0; k--) {
       const i = load.nearest(v, x, y, z);
       const at = load.place(v, i);
@@ -531,22 +495,9 @@ export class Bout {
         m,
         own,
         0.6,
+        who,
       );
     }
-  }
-
-  /** A round strikes what a vehicle carries. */
-  shot(v: Vehicle, x: number, y: number, z: number, hurt: number, by: Vehicle): void {
-    const { game } = this;
-    const n = LOSES.round * Math.max(0.6, hurt);
-    this.sheds(v, Math.floor(n + game.roll()), x, y, z, 90);
-    if (v === game.me || by === game.me) game.noise('hit', x, y, 0.4);
-  }
-
-  /** A round strikes a heap: some of it hops off. */
-  chips(x: number, y: number, z: number, dx: number, dy: number, hurt: number): void {
-    const n = LOSES.round * Math.max(0.6, hurt);
-    this.scrap.chip(x, y, z, Math.floor(n + this.game.roll()), dx, dy);
   }
 
   /** A blast near it takes a good part of it. */
@@ -596,36 +547,22 @@ export class Bout {
     this.sheds(v, load.n, v.x, v.y, v.z + 40, 230);
   }
 
-  // ---- whom and what a gun turns to
+  // ---- whom what one lets go is for
 
-  /** Whoever is most nearly ahead, or what stands there and is worth something. */
+  /** Whoever is most nearly ahead of one that has something to let go. */
   prey(v: Vehicle): Prey | null {
     let best: Prey | null = null;
-    let least = 1.2;
-    const weigh = (o: Prey, far: number, more: number, side: number): void => {
+    let least = 1.4;
+    if (!v.special) return null;
+    const weigh = (o: Prey, more: number): void => {
+      const far = Math.hypot(o.x - v.x, o.y - v.y);
       const off = Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
-      if (off > side) return;
+      if (off > LOOKS.side || far > LOOKS.far) return;
       const score = off * 0.9 + far / 900 + more - (o === v.prey ? 0.12 : 0);
       if (score < least) [best, least] = [o, score];
     };
-    for (const o of this.game.vehicles) {
-      if (!this.foes(v, o) || !o.alive || o.safe > 0) continue;
-      const far = Math.hypot(o.x - v.x, o.y - v.y);
-      if (far < LOOKS.far) weigh(o, far, 0, LOOKS.side);
-    }
-    for (const h of this.teams ? this.heaps : []) {
-      const far = Math.hypot(h.x - v.x, h.y - v.y);
-      if (h.k !== v.team && h.alive && far < LOOKS.far) weigh(h, far, 0.15, LOOKS.side);
-    }
-    if (best) return best;
-    if (v.prey instanceof Mark && v.prey.alive) weigh(v.prey, 0, 0.3, LOOKS.aside);
-    const [c, s] = [Math.cos(v.a) * 130, Math.sin(v.a) * 130];
-    this.game.world.near(v.x + c, v.y + s, LOOKS.things - 130, (o) => {
-      if (RIM.test(o.model.name) || this.housed(v, o.x, o.y)) return;
-      const far = Math.hypot(o.x - v.x, o.y - v.y);
-      const off = Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
-      if (off < LOOKS.aside && off * 0.9 + far / 900 + 0.5 < least) weigh(new Mark(o), far, 0.5, 9);
-    });
+    for (const o of this.game.vehicles) if (this.foes(v, o) && o.alive && o.safe <= 0) weigh(o, 0);
+    if (this.teams) for (const h of this.heaps) if (h.k !== v.team && h.alive) weigh(h, 0.15);
     return best;
   }
 
@@ -640,7 +577,8 @@ export class Bout {
     bz: number,
   ): number {
     const { load } = v;
-    if (!load || load.n < 12) return Infinity;
+    // the fewer there are, the more often one gets through between them
+    if (!load?.n || load.n < COVER.by * COVER.gaps * this.game.roll()) return Infinity;
     const [front, back, side, high] = load.box;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     const to = (x: number, y: number): [number, number] => {
@@ -707,6 +645,7 @@ export class Bout {
   draw(r: Renderer, area: Area, cam: Camera): void {
     this.scrap.draw(r, cam);
     this.pads.draw(r, area);
+    this.drops.draw(r);
     if (!this.teams) return;
     const { game } = this;
     const { time } = game;
@@ -734,6 +673,7 @@ export class Bout {
     yield this.left;
     for (const p of this.pads.all) yield p.back;
     yield* this.scrap.print();
+    yield* this.drops.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

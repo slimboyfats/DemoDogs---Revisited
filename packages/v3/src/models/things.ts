@@ -50,7 +50,7 @@ import { dairy, logs, stump } from './dairy';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { parachute } from './parachute';
-import { bigGlove, bigMagnet, cell, rack, rackTip, whirler } from './gadgets';
+import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { CROWDED, HUGE, STADIUM } from './stadium';
@@ -201,11 +201,19 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-glove': bigGlove,
   'cell-small': () => cell(false),
   'cell-big': () => cell(true),
+  'prize-bone': goldenBone,
 };
 
 /** Those that are more from afar than from near: who sits there is drawn one by one only near by. */
 export const FULL = CROWDED;
 
-const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN, ...BUILT, ...CAMPED, ...HUGE };
+const BIG: Readonly<Record<string, number>> = {
+  ...GROWN,
+  ...HEWN,
+  ...BUILT,
+  ...CAMPED,
+  ...HUGE,
+  ...PRIZED,
+};
 /** How big the blocks of a thing are beside the usual ones, by its name. */
 export const sizeOf = (name: string): number => BIG[name.replace(/\d+$/, '')] ?? 1;
