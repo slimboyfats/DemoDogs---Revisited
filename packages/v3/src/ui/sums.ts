@@ -2,11 +2,11 @@ import type { Game } from '../game/game';
 import type { Kind } from '../game/sums';
 import { el, shows } from './dom';
 
-/** Where each of them stands beside the vehicle: how far to the side of it, and how far over its
- * top, by the lesser side of the page. */
+/** Where each of them stands beside the vehicle: how far to the side of it it begins, and how far
+ * over its top, by the lesser side of the page. What is ahead of the vehicle stays to be seen. */
 const PLACES: Readonly<Record<Kind, readonly [side: number, up: number]>> = {
-  got: [0.17, 0.02],
-  lost: [-0.17, 0.02],
+  got: [0.13, -0.04],
+  lost: [-0.13, -0.04],
   home: [0, 0.16],
 };
 /** From how few on it is said at all, and how many it takes to be as big as it gets. */

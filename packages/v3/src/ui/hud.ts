@@ -44,26 +44,29 @@ const DRIVES = {
   keys: 'Drive with the arrows or W A S D',
 } as const;
 const SCORES = {
-  teams: 'Bring them home to score',
-  solo: 'The biggest pile at the end wins',
+  teams: ['Bring them home: your planet grows', 'Crash into THEIR planet: take a chunk of it'],
+  solo: ['The biggest pile at the end wins'],
 } as const;
 const ROUNDS = [
-  'Smash things: the blocks stick to you',
+  'Smash things: the blocks fly to you',
+  'Tail someone: their blocks fly over to you',
   'Hit others at full BOOST to blow them up',
   'Yellow cans fill your BOOST',
   'JUMP twice, hold BOOST: you fly',
-  'Black crates hold an item',
 ] as const;
 /** The same where one stays up for so long that it is worth coming down on somebody. */
 const LIGHT = [
-  'Smash things: the blocks stick to you',
+  'Smash things: the blocks fly to you',
+  'Tail someone: their blocks fly over to you',
   'JUMP, then press again: you SLAM down on them',
   'Ram the rocket: blocks rain where you push it',
-  'Hit others at full BOOST to blow them up',
   'Yellow cans fill your BOOST',
 ] as const;
 /** For how many seconds one stands there. */
 const READS = 3.6;
+/** Of how many blocks a planet, and what one carries, is as big on the map as it gets. */
+const PLANETS = 12000;
+const PILES = 800;
 /** What the cats, and what is to be blown up, are on the map. */
 const CATS = '#b05cff';
 const GOLD = '#ffd23a';
@@ -341,10 +344,14 @@ export class Hud {
     const n = this.raced();
     if (bout) {
       // the first three rounds all of them one after another, then one each time
-      if (n > 2) return race.clock < READS ? ROUNDS[n % ROUNDS.length]! : '';
-      const [first, ...more] = this.game.world.air.slams ? LIGHT : ROUNDS;
+      const [first, steal, ...more] = this.game.world.air.slams ? LIGHT : ROUNDS;
+      const [scores, ...raids] = SCORES[bout.rules];
+      if (n > 2) {
+        const some = [steal, ...raids, ...more];
+        return race.clock < READS ? some[n % some.length]! : '';
+      }
       const how = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'keys' : 'thumb';
-      const all = [DRIVES[how], first, SCORES[bout.rules], ...more];
+      const all = [DRIVES[how], first, scores, steal, ...raids, ...more];
       return all[Math.floor((race.clock + 3) / READS)] ?? '';
     }
     if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';
@@ -357,8 +364,11 @@ export class Hud {
     const { vehicles, me, time } = this.game;
     const { homes } = bout.arena;
     if (bout.teams)
-      for (const [k, { x, y }] of homes.entries())
-        yield { x, y, r: 5.5, color: TEAMS[k]!.color, edge: '#fff' };
+      for (const [k, { x, y }] of homes.entries()) {
+        // as its planet grows, so does this
+        const r = 4.6 + 2.6 * Math.min(1, bout.score(k) / PLANETS);
+        yield { x, y, r, color: TEAMS[k]!.color, edge: '#fff' };
+      }
     const { gold } = bout;
     // it beats, so that nobody has to look for it
     if (gold)
@@ -373,7 +383,7 @@ export class Hud {
       if (!v.alive || v === me) continue;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       // the more one has, the bigger it is
-      const r = 1.9 + 1.8 * Math.min(1, (v.load?.n ?? 0) / 300);
+      const r = 1.9 + 2 * Math.min(1, (v.load?.n ?? 0) / PILES);
       yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
     }
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };

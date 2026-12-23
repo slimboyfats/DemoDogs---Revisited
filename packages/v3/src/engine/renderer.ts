@@ -123,6 +123,8 @@ export class Renderer {
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
   /** Whether what is handed over now has that hole cut into it. */
   cut = false;
+  /** The planes that shut in the picture there is to be. */
+  private planes: Float64Array = new Float64Array(0);
 
   readonly kept: Kept;
   private readonly store: Store;
@@ -459,6 +461,16 @@ export class Renderer {
     return whole ?? round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
   }
 
+  /** Whether any of a ball is in the picture there is to be, for what is handed over block by block.
+   * After `prepare`. */
+  sees(x: number, y: number, z: number, r: number): boolean {
+    const { planes } = this;
+    for (let p = 0; p < planes.length; p += 4)
+      if (planes[p]! * x + planes[p + 1]! * y + planes[p + 2]! * z + planes[p + 3]! < -r)
+        return false;
+    return true;
+  }
+
   /** The stretch of level ground the shadows of all a camera shows fall on, that and whatever
    * stands there. */
   private cast(cam: Camera): Area {
@@ -491,7 +503,7 @@ export class Renderer {
    */
   prepare(cam: Camera): void {
     const { eye, vp } = this.view(cam, this.aspect);
-    const planes = sides(vp);
+    const planes = (this.planes = sides(vp));
     const within = (a: number, b: number): boolean => {
       const [x, y] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
       for (let p = 0; p < 16; p += 4)

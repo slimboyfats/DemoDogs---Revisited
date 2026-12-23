@@ -6,10 +6,10 @@ import type { Renderer } from '../engine/renderer';
 
 /** The stream between them: so many lights, how fast they go over, how far it arches up and winds
  * to both sides. */
-const STREAM = { n: 22, fast: 1.7, up: 16, winds: 7 } as const;
-/** What lies round the one that is robbed: as many lights in two rings, how fast they go round, and
- * how much it beats. */
-const NOOSE = { n: 22, turns: 4.6, beats: 5 } as const;
+const STREAM = { n: 28, fast: 1.7, up: 34, winds: 11 } as const;
+/** What lies round the one that is robbed: as many lights in two rings, how big they are, how fast
+ * they go round, and how much it beats. */
+const NOOSE = { n: 32, size: 7, turns: 4.6, beats: 5 } as const;
 
 /** Lights in the colour `m` of a thief go over to it from `from`, and lie about there `r` far off. */
 export function theft(r: Renderer, from: Vec3, to: Vec3, wide: number, m: number, t: number): void {
@@ -24,7 +24,7 @@ export function theft(r: Renderer, from: Vec3, to: Vec3, wide: number, m: number
       from[0] + dx * k + sx * side,
       from[1] + dy * k + sy * side,
       from[2] + dz * k + arch * STREAM.up,
-      3 + arch * 3.4,
+      4 + arch * 5,
       i + t * 9,
       i + t * 7,
       i % 3 ? m : M.white,
@@ -35,13 +35,13 @@ export function theft(r: Renderer, from: Vec3, to: Vec3, wide: number, m: number
   for (let i = 0; i < NOOSE.n; i++) {
     const ring = i % 2;
     const a = (i / NOOSE.n) * Math.PI * 2 + t * NOOSE.turns * (ring ? 1 : -1);
-    const far = wide + 7 + NOOSE.beats * Math.sin(t * 11 + ring * 1.6);
+    const far = wide + 12 + NOOSE.beats * Math.sin(t * 11 + ring * 1.6);
     const z = from[2] - 12 + ring * 20 + 5 * Math.sin(a * 2 + t * 5);
     r.cubes.add(
       from[0] + Math.cos(a) * far,
       from[1] + Math.sin(a) * far,
       Math.max(3, z),
-      4.4,
+      i % 4 < 2 ? NOOSE.size : NOOSE.size * 0.6,
       a,
       t * 4 + i,
       m,
@@ -49,5 +49,5 @@ export function theft(r: Renderer, from: Vec3, to: Vec3, wide: number, m: number
       2,
     );
   }
-  r.halos.add(from[0], from[1], from[2], wide * 2.6 + 30, 0, 0, m, 0.22);
+  r.halos.add(from[0], from[1], from[2], wide * 2.8 + 40, 0, 0, m, 0.34);
 }

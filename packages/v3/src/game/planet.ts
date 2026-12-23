@@ -38,6 +38,8 @@ const BELT = {
   turns: 0.5,
   stones: 3,
 } as const;
+/** So far outside the picture it still throws a shadow into it. */
+const THROWS = 130;
 /** What hides the vehicle here from the eye is not there: as wide a hole as that is in it, and it gets
  * smaller over so many blocks about that. Nor is what is right before the eye: nothing of it as near
  * as `near`, and all of it so much further off. */
@@ -322,6 +324,7 @@ export class Planet implements Prey {
     const { at } = this.globe;
     const { x: mx, y: my, a } = this;
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
+    if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const left = leaves(eye, me);
     const put: Put = (x, y, z, size, turn, tip, m, glow, tone) => {

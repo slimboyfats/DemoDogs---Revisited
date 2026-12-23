@@ -348,9 +348,16 @@
   font-size: 30px;
   line-height: 1;
   white-space: nowrap;
+  transform-origin: 0 0;
 }
 #sums b.on {
   opacity: 1;
+}
+#sums .got span {
+  translate: 0 -50%;
+}
+#sums .lost span {
+  translate: -100% -50%;
 }
 /* what is done with goes up, and is gone */
 #sums b:not(.on) {
