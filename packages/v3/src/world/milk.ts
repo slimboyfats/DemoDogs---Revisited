@@ -41,7 +41,7 @@ export const SPILT_MILK: Orders = {
       comes: 'KING MITTENS IS AWAKE!',
     },
   ],
-  quick: 180,
+  quick: 165,
 };
 
 const UP = Math.PI / 2;

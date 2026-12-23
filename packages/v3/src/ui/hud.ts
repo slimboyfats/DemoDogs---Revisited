@@ -181,7 +181,14 @@ export class Hud {
         this.shout.replaceChildren(s);
         continue;
       }
-      const d = el('div', text, `${tone ?? ''} ${big ? 'big' : ''}`);
+      // the same thing once more while it still stands there is counted, not said again
+      const same = [...this.tells.children].find((d) => (d as HTMLElement).dataset.says === text);
+      const n = same ? Number((same as HTMLElement).dataset.times) + 1 : 1;
+      same?.remove();
+      const d = el('div', n > 1 ? `${text} \u00d7${n}` : text, `${tone ?? ''} ${big ? 'big' : ''}`);
+      Object.assign(d.dataset, { says: text, times: String(n) });
+      // big news takes the place of the big news before it
+      if (big) for (const old of this.tells.querySelectorAll('.big')) old.remove();
       d.addEventListener('animationend', () => d.remove());
       this.tells.append(d);
       while (this.tells.children.length > TELLS) this.tells.firstElementChild!.remove();

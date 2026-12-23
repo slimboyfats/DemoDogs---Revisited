@@ -82,8 +82,8 @@ export abstract class Big implements Mind {
     return Math.max(0, 1 - this.v.strain);
   }
 
-  /** Whether it has had enough. */
-  protected get gone(): boolean {
+  /** Whether it has had enough: it comes apart, or has done so. */
+  get gone(): boolean {
     return this.falling !== 0 || !this.v.alive;
   }
 

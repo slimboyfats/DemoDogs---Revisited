@@ -93,6 +93,9 @@ class Site implements Prey {
   }
 }
 
+/** Seconds the picture stays with the big one once it has gone up. */
+const STAYS = 2.4;
+
 /** Something that is to go: what it is to the mission, and how high it stands. */
 export type Target = Prey & { readonly tag: string; readonly high: number };
 
@@ -210,6 +213,12 @@ export class Mission {
   /** The big one, where the picture is to be of both it and the driver. */
   get stands(): Vehicle | null {
     return this.big?.stands ?? null;
+  }
+
+  /** The big one as it comes apart, and for a moment after: nobody is to miss the end of it. */
+  get falls(): Vehicle | null {
+    const { big, after } = this;
+    return big && !big.v.away && big.gone && after < STAYS ? big.v : null;
   }
 
   /** The task to be shown: what was just done is looked at for a moment. */

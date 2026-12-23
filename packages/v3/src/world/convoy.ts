@@ -36,7 +36,7 @@ export const MILK_RUN: Orders = {
       comes: 'LONG TOM IS BEHIND YOU!',
     },
   ],
-  quick: 140,
+  quick: 120,
 };
 
 const UP = Math.PI / 2;

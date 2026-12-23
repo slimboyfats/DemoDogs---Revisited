@@ -476,6 +476,9 @@ button.slab:active {
   font-size: 40px;
   line-height: 1.05;
 }
+.bossed #tells .big {
+  font-size: 35px;
+}
 @keyframes tell {
   0% {
     transform: translateY(-16px);
@@ -1010,6 +1013,9 @@ button.slab:active {
   }
   #tells .big {
     font-size: 31px;
+  }
+  .bossed #tells .big {
+    font-size: 27px;
   }
   #fire {
     width: 88px;

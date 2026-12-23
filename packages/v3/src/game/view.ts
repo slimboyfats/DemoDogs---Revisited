@@ -7,9 +7,15 @@ const LENS = (26 * Math.PI) / 180;
 /** How far off the eye is while racing, and while a vehicle is being picked. */
 const FAR = 760;
 const NEAR = 285;
+/** How far ahead of the driver the picture is, in seconds of the way they go. */
+const AHEAD = 0.42;
 /** Where there is a big one about the picture is of both of them: how much of the way from the driver
  * to it, how far to the side and up at the most, and how much further off the eye is then. */
-const BOTH = { by: 0.36, x: 100, y: 84, off: 1.07, within: 700 } as const;
+const BOTH = { by: 0.36, x: 100, y: 84, off: 1.07, within: 700, ahead: AHEAD } as const;
+/** The same while one comes apart: that is looked at. */
+const LAST = { by: 0.68, x: 230, y: 130, off: 1.07, within: 700, ahead: 0.15 } as const;
+/** How much of the way to its edges the driver may be from the middle of the picture. */
+const EDGE = 0.7;
 const most = (v: number, much: number): number => Math.max(-much, Math.min(much, v));
 
 /** The place the picture is about, and how far off it is looked at from. It never turns. */
@@ -51,16 +57,22 @@ export class View {
    * driver needs more of it for the road ahead.
    */
   step(dt: number): void {
-    const { me, fx } = this.game;
-    const ahead = this.near ? 0 : 0.42;
-    const to = { x: me.x + me.vx * ahead, y: me.y + me.vy * ahead };
-    const big = this.game.mission?.stands;
-    let back = 1;
-    if (big && Math.hypot(big.x - me.x, big.y - me.y) < BOTH.within) {
-      to.x += most((big.x - me.x) * BOTH.by, BOTH.x);
+    const { me, fx, mission } = this.game;
+    const falls = mission?.falls;
+    const big = falls ?? mission?.stands;
+    const { by, x, y, off: out, within, ahead } = falls ? LAST : BOTH;
+    const both = big && Math.hypot(big.x - me.x, big.y - me.y) < within;
+    const lead = this.near ? 0 : both ? ahead : AHEAD;
+    const to = { x: me.x + me.vx * lead, y: me.y + me.vy * lead };
+    const back = both ? out : 1;
+    if (both) {
+      to.x += most((big.x - me.x) * by, x);
       // what is high stands further up on the picture
-      to.y += most((big.y + big.spec.hull.high * 0.6 - me.y) * BOTH.by, BOTH.y);
-      back = BOTH.off;
+      to.y += most((big.y + big.spec.hull.high * 0.6 - me.y) * by, y);
+      // a phone held upright shows little to the sides
+      const [wide, deep] = this.reach();
+      to.x = me.x + most(to.x - me.x, wide * EDGE);
+      to.y = me.y + most(to.y - me.y, deep * EDGE);
     }
     this.at ??= to;
     const k = Math.min(1, dt * 3.4);
@@ -93,11 +105,22 @@ export class View {
         f.y + asideY + off.y + Math.sin(t * 83 + 1) * s * 0.55,
         Math.sin(t * 97 + 2) * s * 0.3 + (this.near ? me.spec.mid : 0),
       ],
-      // a phone held upright stands further back, to see as much of the road to both sides
-      away: this.away * (this.near ? 1 : zoom) * Math.max(1, (this.near ? 0.95 : 1.1) / aspect),
+      away: this.far(aspect, zoom),
       tilt: TILT,
       lens: LENS,
     };
+  }
+
+  /** How far off the eye is for a screen of that shape: a phone held upright stands further back, to
+   * see as much of the road to both sides. */
+  private far(aspect: number, zoom: number): number {
+    return this.away * (this.near ? 1 : zoom) * Math.max(1, (this.near ? 0.95 : 1.1) / aspect);
+  }
+
+  /** How far the picture reaches over the ground from its middle, to the sides and up and down. */
+  private reach(): readonly [wide: number, deep: number] {
+    const high = this.far(this.aspect, this.zoom) * Math.tan(LENS / 2);
+    return [high * this.aspect, high / Math.sin(TILT)];
   }
 
   /** Where on the picture a place is: how far across it and how far down, 0 to 1. */

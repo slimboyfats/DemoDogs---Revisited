@@ -236,7 +236,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (game/lobs.ts). The big one is a `Big` (game/boss.ts) and what it does is a generator, act after act (`lives`: `yield`
   its hands for a step, `yield*` another act; `waits`, `roars`, `charges`, `sees` stars, which is when to shoot): king.ts,
   train.ts, boots.ts. A new one is such a file, its `Spec`, its model, a line in `BIGS` and its `NOTES`; `stands` has the
-  picture be of both it and the driver.
+  picture be of both it and the driver, and as it comes apart (`Mission.falls`) `View` looks at it most of all.
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, tracks, sheet, hud, map, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`). A track's
