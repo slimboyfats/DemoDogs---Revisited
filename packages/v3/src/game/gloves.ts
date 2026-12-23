@@ -15,7 +15,7 @@ const PUNCH = { out: 0.15, stays: 0.1, back: 0.36, reach: 230, r: 29, low: 26 } 
 const HITS = {
   on: 620,
   up: 150,
-  sheds: 0.8,
+  sheds: 0.5,
   least: 24,
   spoils: 0.75,
   harm: 0.3,

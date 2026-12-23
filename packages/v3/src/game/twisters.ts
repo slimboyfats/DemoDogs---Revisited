@@ -25,7 +25,8 @@ const GOES = {
 const WHIRL = { r: 105, high: 250 } as const;
 /** What it does to a vehicle: from how near, how fast it lifts it and how far up, how it takes it
  * round, and how many cubes a second it has off it, and what part of all there are; and what part of
- * those come down to whoever let it go. */
+ * those come down to whoever let it go. It lets go of one it has had for `had` seconds, or `most` of
+ * what was on it, and does not come back for that one. */
 const TAKES = {
   r: 96,
   lift: 300,
@@ -35,6 +36,8 @@ const TAKES = {
   sheds: 90,
   part: 0.4,
   spoils: 0.6,
+  had: 2.4,
+  most: 0.5,
 } as const;
 /** The wind about it: from how far off it draws vehicles in, and how hard. */
 const WIND = { r: 330, pull: 640 } as const;
@@ -53,7 +56,23 @@ interface Twister {
   /** How fast it goes. */
   v: number;
   gnaws: number;
+  /** Whom it has had so far. */
+  readonly had: Held[];
 }
+
+/** One that it got hold of: for how long, with how much on it, and how much of that it took. */
+interface Held {
+  readonly v: Vehicle;
+  readonly n: number;
+  for: number;
+  took: number;
+}
+
+/** Whether it is done with somebody. */
+const done = (t: Twister, v: Vehicle): boolean => {
+  const h = t.had.find((o) => o.v === v);
+  return h !== undefined && (h.for > TAKES.had || (h.n > 20 && h.took >= h.n * TAKES.most));
+};
 
 /**
  * Whirlwinds that somebody lets go: one wanders off over the arena, after whoever carries the most,
@@ -72,7 +91,7 @@ export class Twisters {
   lets(by: Vehicle, a: number): void {
     const far = GOES.first;
     const [x, y] = [by.x + Math.cos(a) * far, by.y + Math.sin(a) * far];
-    this.all.push({ by, since: this.game.time, x, y, a, v: GOES.fast, gnaws: 0 });
+    this.all.push({ by, since: this.game.time, x, y, a, v: GOES.fast, gnaws: 0, had: [] });
     this.game.noise('storm', x, y);
   }
 
@@ -115,7 +134,7 @@ export class Twisters {
     let most = 0;
     let far = 0;
     for (const v of game.vehicles) {
-      if (!game.foes(t.by, v) || !v.alive || v.safe > 0) continue;
+      if (!game.foes(t.by, v) || !v.alive || v.safe > 0 || done(t, v)) continue;
       const off = Math.hypot(v.x - t.x, v.y - t.y);
       if (off > GOES.sees) continue;
       const much = (60 + (v.load?.n ?? 0)) / (180 + off);
@@ -138,10 +157,11 @@ export class Twisters {
     if (bout && bout.arena.inside(t.x, t.y) < 60) t.a += 2.6 * dt;
   }
 
-  /** A vehicle that it comes over: up it goes, round and round, and leaves all it has. */
+  /** A vehicle that it comes over: up it goes, round and round, and leaves a good part of what it
+   * has. */
   private takes(t: Twister, v: Vehicle, k: number, dt: number): void {
     const { game } = this;
-    if (!game.foes(t.by, v) || !v.alive || v.safe > 0) return;
+    if (!game.foes(t.by, v) || !v.alive || v.safe > 0 || done(t, v)) return;
     const [dx, dy] = [v.x - t.x, v.y - t.y];
     const far = Math.hypot(dx, dy) || 1;
     if (v.z > WHIRL.high) return;
@@ -161,9 +181,14 @@ export class Twisters {
     v.vz += (up - v.vz) * Math.min(1, dt * 9 * hold) + game.world.air.fall * hold * dt;
     if (!v.flying && v.vz > 0) v.z += 2;
     v.spin += TAKES.spin * hold * dt;
-    const all = TAKES.sheds + TAKES.part * (v.load?.n ?? 0);
-    const n = Math.floor(all * hold * dt + game.roll());
+    const has = v.load?.n ?? 0;
+    let held = t.had.find((o) => o.v === v);
+    if (!held) t.had.push((held = { v, n: has, for: 0, took: 0 }));
+    held.for += dt;
+    const all = TAKES.sheds + TAKES.part * has;
+    const n = Math.min(has, Math.floor(all * hold * dt + game.roll()));
     game.bout?.sheds(v, n, t.x, t.y, v.z + 30, 60, t.by, TAKES.spoils);
+    held.took += has - (v.load?.n ?? 0);
     if (v === game.me) game.fx.shake = Math.max(game.fx.shake, 2.2 * hold);
   }
 

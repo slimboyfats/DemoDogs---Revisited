@@ -184,6 +184,36 @@ describe('under their own dome', () => {
   });
 });
 
+describe('what comes out of a crate', () => {
+  /** The driver uses it on somebody who carries 600, right ahead: how many are left on them. */
+  const uses = (kind: 'twister' | 'glove', far: number, seconds: number): number => {
+    const stage = alone('bruiser');
+    const { me, game } = stage;
+    const foe = game.vehicles.find((v) => v.team !== me.team)!;
+    stage.put(me, 0, 700, 0);
+    stage.put(foe, far, 700, 0);
+    stage.loads(foe, 600);
+    game.arms.give(me, kind);
+    let least = 600;
+    for (let i = 0; i < seconds * 120; i++) {
+      for (const [k, v] of game.vehicles.entries())
+        if (v !== me && v !== foe) stage.put(v, -300 + k * 80, 2230, 0);
+      // it stays where it is, or what flies about would be a theft as well
+      if (i > 60) stage.put(me, -700, 700, 0);
+      game.step({ ...idle(), big: i > 40 && i < 50 });
+      least = Math.min(least, foe.load!.n);
+    }
+    return least;
+  };
+
+  it('has about half of what somebody carries, and leaves them the rest', () => {
+    for (const left of [uses('glove', 200, 1.5), uses('twister', 330, 7.5)]) {
+      expect(left).toBeGreaterThan(200);
+      expect(left).toBeLessThan(420);
+    }
+  });
+});
+
 describe('everyone for themselves', () => {
   it('has no planets, and those nobody drives get on without', () => {
     const { game } = blankGame('wasp', undefined, 'solo');
