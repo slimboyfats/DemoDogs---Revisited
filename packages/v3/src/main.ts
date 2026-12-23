@@ -192,7 +192,7 @@ async function play(): Promise<void> {
     };
     if (over) racing(true);
     const heard = async (): Promise<string> => (tape ? wav(await tape.startRendering()) : '');
-    Object.assign(window, { v3: { r, game, draw, heard } });
+    Object.assign(window, { v3: { r, game, draw, heard, logo } });
     loading.hidden = true;
     return;
   }

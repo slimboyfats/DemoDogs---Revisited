@@ -1,7 +1,7 @@
 // The pictures on V3's track and mission cards, taken by the game itself in the middle of a fight:
 // the vehicles are set down at a place of each, driven and blown up for a moment, and shot from
 // nearer than one races. A mission's picture is of the big one it ends with. A new track or mission
-// needs a scene here.
+// needs a scene here. `link` is the picture that comes with a link to the game (public/link.jpg).
 // `pnpm v3:shots [out-dir] [--only=town,canyon] [--big]` (default packages/v3/src/ui/shots/):
 // <track>.webp, 560x400; `--big` leaves them as large as they were drawn.
 import { createServer } from 'node:http';
@@ -13,18 +13,19 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('../packages/v3/dist/', import.meta.url).pathname;
 const args = process.argv.slice(2);
 const flag = (name, d) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? d;
-const out =
-  args.find((a) => !a.startsWith('--')) ??
-  new URL('../packages/v3/src/ui/shots/', import.meta.url).pathname;
+const own = (path) => new URL(`../packages/v3/${path}/`, import.meta.url).pathname;
+const asked = args.find((a) => !a.startsWith('--'));
 const big = args.includes('--big');
 const SIZE = { width: 560, height: 400 };
+/** What an app that shows a link asks for. */
+const LINK = { width: 1200, height: 630 };
 
 /**
  * Where it is: so far along the lap (`s`), or a place and a way (`from`: x, y, a). How far off and
  * how far from there the eye looks (`eye`: east, north). Who is there, how far ahead of it, how far
  * to the left and how fast. The big one of a mission: where, how fast, how high up, and which way it
- * looks if not along the road. What goes up: when, how far ahead, to the left and up, how big. And
- * how long it all goes on for.
+ * looks if not along the road. What goes up: when, how far ahead, to the left and up, how big. How
+ * long it all goes on for. And the track, where that is not the scene's own name.
  */
 const SCENES = {
   forest: {
@@ -84,11 +85,26 @@ const SCENES = {
     blasts: [],
     at: 1.34,
   },
+  link: {
+    world: 'forest',
+    s: 1090,
+    away: 480,
+    eye: [50, 0],
+    ride: 'bruiser',
+    cars: {
+      bruiser: [0, 6, 250],
+      wasp: [70, -26, 236],
+      bigpaw: [-100, 24, 262],
+      tank: [-200, -8, 230],
+    },
+    blasts: [[0.44, 60, 60, 4, 18]],
+    at: 0.54,
+  },
 };
 
 /** Set the stage in the page and draw the one picture. */
-function shoot({ scene, size, big }) {
-  const { game, draw } = window.v3;
+function shoot({ scene, size, big, link }) {
+  const { game, draw, logo } = window.v3;
   draw(0.05);
   game.race.clock = 6;
   const { course } = game.world;
@@ -143,7 +159,11 @@ function shoot({ scene, size, big }) {
   const c = to.getContext('2d');
   c.imageSmoothingQuality = 'high';
   c.drawImage(from, 0, 0, to.width, to.height);
-  return to.toDataURL('image/webp', 0.86);
+  if (!link) return to.toDataURL('image/webp', 0.86);
+  const name = document.createElement('canvas');
+  logo(name, (to.width * 0.5) / Math.min(devicePixelRatio, 3));
+  c.drawImage(name, to.width * 0.03, to.width * 0.03);
+  return to.toDataURL('image/jpeg', 0.86);
 }
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -158,20 +178,24 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
-await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 const only = flag('only', Object.keys(SCENES).join()).split(',');
 await Promise.all(
   only.map(async (name) => {
     const scene = SCENES[name];
-    const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2 });
+    const link = name === 'link';
+    const size = link ? LINK : SIZE;
+    const page = await browser.newPage({ viewport: size, deviceScaleFactor: 2 });
     page.setDefaultTimeout(180000);
     page.on('pageerror', (e) => console.error(name, String(e)));
-    await page.goto(`${base}?still&auto&laps=3&world=${name}&ride=${scene.ride}`);
+    await page.goto(`${base}?still&auto&laps=3&world=${scene.world ?? name}&ride=${scene.ride}`);
     await page.waitForFunction(() => window.v3);
-    const url = await page.evaluate(shoot, { scene, size: SIZE, big });
-    await writeFile(join(out, `${name}.webp`), Buffer.from(url.split(',')[1], 'base64'));
-    console.log(`${name}.webp`);
+    const url = await page.evaluate(shoot, { scene, size, big, link });
+    const out = asked ?? own(link ? 'public' : 'src/ui/shots');
+    const file = link ? 'link.jpg' : `${name}.webp`;
+    await mkdir(out, { recursive: true });
+    await writeFile(join(out, file), Buffer.from(url.split(',')[1], 'base64'));
+    console.log(file);
     await page.close();
   }),
 );

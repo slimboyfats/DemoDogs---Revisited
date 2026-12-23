@@ -24,6 +24,7 @@ export class Tabs implements Wire {
   private readonly channel = new BroadcastChannel('demodogs.v3');
   private readonly heard = new Map<string, Peer & { n: number; at: number }>();
   private n = 0;
+  private left = false;
 
   constructor(
     private readonly lag: Lag,
@@ -38,7 +39,6 @@ export class Tabs implements Wire {
         this.heard.set(id, { id, told, n, at: performance.now() });
       }
     };
-    addEventListener('pagehide', () => this.channel.postMessage({ from: this.me, kind: 'gone' }));
   }
 
   get up(): boolean {
@@ -54,7 +54,13 @@ export class Tabs implements Wire {
   private post(what: Post): void {
     const { delay, jitter, loses } = this.lag;
     if (Math.random() < loses || !this.up) return;
-    setTimeout(() => this.channel.postMessage(what), delay + Math.random() * jitter);
+    setTimeout(
+      () => {
+        // a word may still be on its way when one leaves
+        if (!this.left) this.channel.postMessage(what);
+      },
+      delay + Math.random() * jitter,
+    );
   }
 
   tell(what: object): void {
@@ -66,6 +72,8 @@ export class Tabs implements Wire {
   }
 
   leave(): void {
+    if (this.left) return;
+    this.left = true;
     this.channel.postMessage({ from: this.me, kind: 'gone' });
     this.channel.close();
   }

@@ -1329,6 +1329,25 @@ button.slab:active {
     height: 40px;
   }
 }
+/* a short phone on its side: the track's button has to fit between the name and the card */
+@media (max-width: 740px) and (orientation: landscape) {
+  #track {
+    height: 46px;
+    padding: 0 8px;
+  }
+  #track canvas {
+    zoom: 0.7;
+  }
+  #track span {
+    font-size: 0;
+  }
+  #track b {
+    font-size: 15px;
+  }
+  #ways .slab:first-child {
+    font-size: 20px;
+  }
+}
 /* held upright: the vehicle over its card, the results over their buttons */
 @media (orientation: portrait) {
   #card {
@@ -1413,6 +1432,14 @@ button.slab:active {
   #map {
     right: var(--right);
     top: 64px;
+  }
+}
+/* a small one has no room for a word between the vehicle and the thumbs, only beside the map */
+@media (orientation: portrait) and (max-height: 640px) {
+  #tip {
+    right: calc(var(--right) + 150px);
+    top: 80px;
+    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

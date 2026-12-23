@@ -11,7 +11,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
+| `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
 | `pnpm v3:shots [out-dir] [--only=town,milk] [--big]`            | V3: takes the pictures on the track and mission cards out of the game, each staged in a fight (`src/ui/shots/`)  |
+| `DRY=/tmp/site pnpm deploy:pages`                               | lays out what would be published (today's game, V3 at `v3/`) and publishes nothing                               |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
 | `pnpm dev`, then `/?dev`                                        | the test range: fire weapons at parked cars and props, slow time, read the counters                              |
@@ -252,10 +254,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   next, and in which turn everyone's hands count; the others follow, each at its own pace, and nobody waits for a bad
   connection but the one who has it. If that one goes, the rest tell each other the last turns they know and the next
   takes over. A `Wire` (net/wire.ts) is all this needs: tell everyone the latest (any word may get lost), and say
-  something to one of them. There are two: between windows of one browser (tabs.ts) and between pages on claude.ai
-  (page-room.ts, 4 KB at most in all that one tells of oneself). A server of our own would be a third. Judge a change
-  with `Air` (net/testing.ts): phones that lose words, are put away, come back and leave, by dice; then with real
-  windows, as a page nobody looks at stands still.
+  something to one of them. There are three, and `wayOut` (net/ways.ts) picks: between windows of one browser (tabs.ts),
+  between pages on claude.ai (page-room.ts, 4 KB at most in all that one tells of oneself), and on the web (hall.ts):
+  straight from phone to phone where they find a way (line.ts), else by the lobby server (`/hall` in packages/signal,
+  halls.ts, which hands on what it is given and knows nothing of the game). A room there is a name in the address
+  (`?room=`) and belongs to nobody: it is there for whoever has its link, a phone keeps the name (`kept().room`), and a
+  server that is asleep or gone ends no race. Judge a change with `Air` (net/testing.ts): phones that lose words, are
+  put away, come back and leave, by dice; then with real windows, as a page nobody looks at stands still.
 - **What hands do online counts a moment later, but is seen at once** (game/ahead.ts): the own vehicle is shown turned
   and moved as it will be by then (`game.shown()`: the picture, its smoke and its sound go by that; who is hit, and
   where, goes by `game.me`), and a thumb means a lane of the road, not a way to point (`means`), or one would run wide
