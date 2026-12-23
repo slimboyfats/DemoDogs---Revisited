@@ -1006,6 +1006,9 @@ button.slab:active {
   font-weight: 800;
   font-size: 16px;
 }
+#board li.friend {
+  background: #cfe0ff;
+}
 #board li.me {
   background: var(--yellow);
 }
@@ -1136,7 +1139,7 @@ button.slab:active {
   font-size: 13px;
 }
 /* together nothing stops when one looks at the settings */
-#settings.together #over,
+#settings.together:not(.say) #over,
 #settings.together #test {
   display: none;
 }

@@ -1,10 +1,11 @@
 import type { Game } from './game/game';
 import type { Make } from './game/garage';
-import { idle, type Controls } from './game/vehicle';
+import { idle, type Controls, type Vehicle } from './game/vehicle';
 import { Gathering, MOST, type Plan } from './net/gathering';
 import type { Match } from './net/match';
 import { onward } from './net/onward';
 import type { Wire } from './net/wire';
+import type { Company } from './ui/board';
 import { nameOf, type Lobby } from './ui/lobby';
 import { Names } from './ui/names';
 import type { WorldName } from './world/worlds';
@@ -37,6 +38,10 @@ export class Online {
   private to: WorldName | null = null;
   /** Who stands on the grid. */
   private stood = '';
+  /** What comes once everyone is home. */
+  private next: (() => void) | null = null;
+  /** Those of the others who are there in the race. */
+  private there: readonly Vehicle[] = [];
   private make: Make;
 
   constructor(
@@ -63,19 +68,55 @@ export class Online {
     return match?.lost ? 1 - match.behind / match.log.length : null;
   }
 
+  /** What whoever has the say is called. */
+  private get boss(): string {
+    const boss = this.room.members.find((m) => m.leads);
+    return boss ? nameOf(boss) : 'somebody';
+  }
+
   /** Why it does not go on, if it does not. */
   get trouble(): string {
-    const { match, room, wire } = this;
+    const { match, wire } = this;
     if (!match) return '';
     if (!wire.up) return 'NO CONNECTION';
-    const boss = room.members.find((m) => m.leads);
-    return match.waits > 40 ? `WAITING FOR ${boss ? nameOf(boss) : 'THE OTHERS'}` : '';
+    return match.waits > 40 ? `WAITING FOR ${this.boss}` : '';
+  }
+
+  /** How many are there, and after how long what the one here does counts. */
+  get far(): string {
+    const { room, game } = this;
+    const late = Math.round(game.ahead.late * 100) * 10;
+    return `${room.members.length} HERE${this.match && !room.mine ? ` · ${late} MS` : ''}`;
+  }
+
+  // ---- once it is over
+
+  get company(): Company {
+    const waits = this.next ? this.out.join(' and ') : '';
+    return { mine: this.room.mine, boss: this.boss, waits };
+  }
+
+  /** The others who are still out on the track, by name. */
+  private get out(): string[] {
+    const { game, match } = this;
+    if (!match || game.mission) return [];
+    return game.people.filter((v) => v !== game.me && !game.home(v)).map((v) => game.called(v));
+  }
+
+  /** What whoever has the say picked: it comes once everyone is home, or at once if it is asked for
+   * again. */
+  soon(does: () => void): void {
+    if (!this.room.mine) return;
+    const now = this.next !== null || !this.out.length;
+    this.next = now ? null : does;
+    if (now) does();
   }
 
   /** Once a frame; `now` in milliseconds. */
   frame(now: number): void {
     const { room, game } = this;
     room.step(now);
+    if (this.next && !this.out.length) this.soon(this.next);
     const world = room.match ? room.match.start.world : room.plan.world;
     if (this.to) return;
     if (world !== game.world.name) {
@@ -104,6 +145,8 @@ export class Online {
   private turns(match: Match | null): void {
     this.match = match;
     this.stood = '';
+    this.next = null;
+    this.there = [];
     this.names.clear();
     if (!match) {
       this.page.gathers();
@@ -158,12 +201,21 @@ export class Online {
     while (match.lost && performance.now() - t < CATCHES) match.run(0, hands);
   }
 
-  /** Put the names over those who drive along. */
+  /** Put the names over those who drive along, and say who does not any more. */
   draw(): void {
-    const { game } = this;
-    const first = game.race.entries.length - game.crew;
-    const crew = game.vehicles.slice(first, first + game.crew);
-    this.names.draw(crew.filter((v) => v !== game.me && v.driven));
+    const { game, there } = this;
+    const now = game.people.filter((v) => v !== game.me);
+    if (this.match && game.over === null) {
+      // one that was blown up comes back in another
+      const is = (l: readonly Vehicle[], v: Vehicle): boolean => l.some((o) => o.name === v.name);
+      for (const v of there)
+        if (!is(now, v)) game.news.push({ text: `${game.called(v)} IS GONE`, tone: 'bad' });
+      for (const v of now)
+        if (there.length && !is(there, v))
+          game.news.push({ text: `${game.called(v)} IS BACK`, tone: 'good' });
+    }
+    this.there = now;
+    this.names.draw(now);
   }
 
   leave(): void {

@@ -108,47 +108,37 @@ describe('hands that only count later', () => {
 });
 
 describe('what hands mean that only count further on', () => {
-  /** On the road at a place, on its way along it, with hands that count later. */
-  const at = (s: number, looks = true): Game => {
+  /** How far off the middle of the road one gets who points along it from where the vehicle is seen,
+   * on the average. */
+  const strays = (means: boolean): number => {
     const { game } = onTheRoad('wasp');
-    game.step(idle());
-    const { course } = game.world;
-    const p = course.stand(s);
-    const [vx, vy] = [Math.cos(p.a) * 280, Math.sin(p.a) * 280];
-    Object.assign(game.me, { x: p.x, y: p.y, a: p.a, vx, vy });
-    course.near(p.x, p.y, game.me.spot);
-    game.me.near = true;
-    const due = Array.from({ length: LATE }, (): Does => [goes(p.a), 1]);
-    if (looks) for (let i = 0; i < 200; i++) game.ahead.looks(due, 2 * DT);
-    return game;
-  };
-  /** Somewhere the road bends well. */
-  const bend = (): number => {
-    const { course } = onTheRoad('wasp').game.world;
-    let s = 0;
-    while (Math.abs(course.bend(s)) < 0.002) s += 20;
-    return s;
+    const { me, ahead } = game;
+    let [sum, n] = [0, 0];
+    const hands = (): Controls => {
+      const { x, y } = game.shown();
+      const to = game.world.course.stand(me.spot.s + 200);
+      const c = goes(Math.atan2(to.y - y, to.x - x));
+      return means ? ahead.means(c) : c;
+    };
+    const each = (): void => {
+      sum += Math.abs(me.spot.d);
+      n++;
+    };
+    drives(game, 25 / DT, hands, { each });
+    return sum / n;
   };
 
-  it('is along the road there, for whoever points along it here', () => {
-    const s = bend();
-    const game = at(s);
-    const { course } = game.world;
-    const here = course.stand(s).a;
-    const there = course.stand(s + 280 * LATE * DT).a;
-    expect(Math.abs(turn(here, there))).toBeGreaterThan(0.08);
-    expect(turn(there, game.ahead.means(goes(here)).want!)).toBeCloseTo(0, 1);
-    // as much to one side of it as they point
-    expect(turn(there, game.ahead.means(goes(here + 0.3)).want!)).toBeCloseTo(0.3, 1);
+  it('is the lane of the road they point at', () => {
+    const without = strays(false);
+    expect(strays(true)).toBeLessThan(without * 0.7);
   });
 
-  it('is what it is for whoever points across it, or whose hands count at once', () => {
-    const s = bend();
-    const game = at(s);
-    const across = game.world.course.stand(s).a + Math.PI / 2;
-    expect(game.ahead.means(goes(across)).want).toBe(across);
+  it('is what it is for whoever points across the road, or whose hands count at once', () => {
+    const { game } = onTheRoad('wasp');
     const { a } = game.me;
-    expect(at(s, false).ahead.means(goes(a)).want).toBe(a);
+    expect(game.ahead.means(goes(a + 0.2)).want).toBe(a + 0.2);
+    drives(game, 200, () => goes(a));
+    expect(game.ahead.means(goes(a + Math.PI / 2)).want).toBe(a + Math.PI / 2);
     expect(game.ahead.means(idle()).want).toBe(null);
   });
 });

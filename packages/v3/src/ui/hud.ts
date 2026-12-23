@@ -290,9 +290,10 @@ export class Hud {
         yield {
           x: v.x,
           y: v.y,
-          r: mine ? 5.5 : 3.5,
+          // the driver's own is the biggest; a friend's stands out as well
+          r: mine ? 5.5 : v.driven ? 4.5 : 3.5,
           color: GARAGE[v.name].color,
-          edge: mine ? '#fff' : NAVY,
+          edge: v.driven ? '#fff' : NAVY,
         };
     }
   }

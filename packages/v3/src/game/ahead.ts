@@ -9,9 +9,10 @@ const EASES = { turn: 0.09, place: 0.07, late: 0.5 } as const;
 /** The furthest the vehicle is shown from where it is, in blocks, and the most steps one looks
  * ahead. */
 const MOST = { far: 34, steps: 66 } as const;
-/** Whoever points no further off the road's way than this goes along it, all the more so by `sure`;
- * and how far beside the middle of the road one may be for that. */
-const ALONG = { most: 1.3, sure: 0.9, beside: HALF + 40 } as const;
+/** Which lane of the road a thumb points at is seen so far ahead, and so many seconds further; how
+ * far beside the road's middle that may be; and how nearly along the road it has to point for it to
+ * mean one at all, and to surely do (the cosine of what is between). */
+const LANE = { look: 50, fast: 0.3, wide: HALF + 42, least: 0.36, sure: 0.7 } as const;
 
 /** What a pair of hands does, and for how many steps. */
 export type Does = readonly [hands: Controls, steps: number];
@@ -30,8 +31,10 @@ export class Ahead {
   private own: Vehicle | null = null;
   /** How far off its place it is shown, which way its nose points, and how much more it leans. */
   private readonly off = { x: 0, y: 0, a: 0, lean: 0 };
-  /** After how many seconds hands count, as a rule. */
-  private late = 0;
+  /** After how many seconds hands count, as a rule, and where the vehicle will be when those of now
+   * do. */
+  late = 0;
+  private then: { readonly x: number; readonly y: number } | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -42,7 +45,8 @@ export class Ahead {
   }
 
   clear(): void {
-    this.own = null;
+    this.own = this.then = null;
+    this.late = 0;
   }
 
   /** What hands do here that does not count yet, one after another, `dt` seconds after this was
@@ -68,6 +72,7 @@ export class Ahead {
         for (let i = 0; i < n && steps < MOST.steps; i++, steps++) t.step(DT, hands, floor);
     const within = (seconds: number): number => 1 - Math.exp(-dt / seconds);
     const ahead = steps * DT;
+    this.then = { x: t.x, y: t.y };
     this.late += (ahead - this.late) * within(EASES.late);
     // how far that takes it off its way, and round
     const dx = most(t.x - me.x - me.vx * ahead, MOST.far);
@@ -108,23 +113,33 @@ export class Ahead {
   }
 
   /**
-   * What hands mean that will only count when the vehicle is further on: whoever points along the
-   * road here means to go along it there, where it may have bent. Without this one runs wide of
-   * every bend.
+   * What hands mean that will only count when the vehicle is further on. Whoever points along the
+   * road means to be in a lane of it some way ahead: from where the vehicle will be by then that
+   * is another way to go. Without this one runs wide of every bend, and swings from side to side.
    */
   means(hands: Controls): Controls {
-    const { me, world } = this.game;
+    const { game, then } = this;
+    const { me, world } = game;
     const { want } = hands;
-    if (want === null || this.own !== me || !me.near) return hands;
-    const { s, d } = me.spot;
-    if (Math.abs(d) > ALONG.beside) return hands;
-    const here = world.course.stand(s).a;
-    // the other way along it is along it as well
-    const off = Math.abs(turn(here, want));
-    const apart = Math.min(off, Math.PI - off);
-    const sure = Math.min(1, (ALONG.most - apart) / (ALONG.most - ALONG.sure));
+    if (want === null || !then || this.own !== me) return hands;
+    const { course } = world;
+    const { x, y } = this.shown;
+    const from = course.near(x, y);
+    const to = from && course.near(then.x, then.y);
+    if (!to) return hands;
+    const look = LANE.look + Math.max(0, me.ahead) * LANE.fast;
+    const back = Math.cos(turn(course.stand(from.s).a, want)) < 0 ? -1 : 1;
+    // where in the road they point to
+    const there = course.stand(from.s + look * back);
+    const [c, s] = [Math.cos(want), Math.sin(want)];
+    const along = (Math.cos(there.a) * c + Math.sin(there.a) * s) * back;
+    const sure = Math.min(1, (along - LANE.least) / (LANE.sure - LANE.least));
     if (sure <= 0) return hands;
-    const far = (me.vx * Math.cos(here) + me.vy * Math.sin(here)) * this.late;
-    return { ...hands, want: want + turn(here, world.course.stand(s + far).a) * sure };
+    const lane = most((((y - there.y) * c - (x - there.x) * s) / along) * back, LANE.wide);
+    const way = (at: { x: number; y: number }, now: number): number => {
+      const p = course.stand(now + look * back, lane);
+      return Math.atan2(p.y - at.y, p.x - at.x);
+    };
+    return { ...hands, want: want + turn(way({ x, y }, from.s), way(then, to.s)) * sure };
   }
 }

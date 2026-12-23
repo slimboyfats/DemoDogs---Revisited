@@ -270,7 +270,7 @@ async function play(): Promise<void> {
     start(make, laps);
   };
   const again = (): void => {
-    if (online) online.room.begin();
+    if (online) online.soon(() => online?.room.begin());
     else start(game.mark.make, set.laps);
   };
   const tracks = new Tracks(track(), (name, told) =>
@@ -291,8 +291,11 @@ async function play(): Promise<void> {
   const further = async (): Promise<void> => {
     const to = after(game.world.name);
     if (online) {
-      online.room.plans({ world: to, laps: online.room.plan.laps });
-      online.room.begin();
+      const { room } = online;
+      online.soon(() => {
+        room.plans({ world: to, laps: room.plan.laps });
+        room.begin();
+      });
       return;
     }
     await hop(to);
@@ -305,7 +308,7 @@ async function play(): Promise<void> {
     again,
     () => {
       if (!online) pick();
-      else if (online.room.mine) online.room.end();
+      else if (online.room.mine) online.soon(() => online?.room.end());
       else apart();
     },
     () => void further(),
@@ -362,7 +365,6 @@ async function play(): Promise<void> {
     });
     online.room.rivals = set.rivals / 100;
     picker.taken = (m) => online?.room.taken(m) ?? false;
-    settings.classList.add('together');
     $('#quit').textContent = 'LEAVE';
     $('#settings h1 span').textContent = 'SETTINGS';
   };
@@ -374,7 +376,6 @@ async function play(): Promise<void> {
     if (!online) return;
     online.leave();
     online = null;
-    settings.classList.remove('together');
     $('#quit').textContent = 'PICK ANOTHER';
     $('#settings h1 span').textContent = 'PAUSED';
     if (game.mission) void hop(track()).then(() => pick());
@@ -474,7 +475,7 @@ async function play(): Promise<void> {
   });
   press('#on', () => undefined);
   press('#tow', () => (hands.tow = true));
-  press('#over', again);
+  press('#over', () => (online ? online.room.end() : again()));
   press('#quit', () => (online ? apart() : pick()));
   press('#test', () => {
     again();
@@ -496,6 +497,13 @@ async function play(): Promise<void> {
 
   const rate = shows<number>((n) => {
     $('#rate').textContent = `${n} a second`;
+  });
+  /** Those who play together have settings of their own: whoever has the say can end it for all. */
+  const theirs = shows<string>((far) => {
+    $('#lag').textContent = far;
+    settings.classList.toggle('together', Boolean(online));
+    settings.classList.toggle('say', Boolean(online?.room.mine));
+    $('#over').textContent = online ? 'END IT FOR ALL' : 'START OVER';
   });
   /** It is over: the display makes room for how it went, and what was won is kept. */
   const ends = (): void => {
@@ -532,6 +540,7 @@ async function play(): Promise<void> {
     const ms = pace.due(t);
     if (!ms) return;
     online?.frame(t);
+    if (!settings.hidden) theirs(online?.far ?? '');
     if (!settings.hidden && !online) {
       sound?.quiet();
       rate(test.fps);
@@ -551,7 +560,11 @@ async function play(): Promise<void> {
       lost(behind !== null);
       if (behind !== null) builds(behind);
       held(online.trouble);
-      if (behind !== null) return;
+      if (behind !== null) {
+        // nobody wants to hear of all that was missed
+        game.news.length = game.noises.length = 0;
+        return;
+      }
     }
     if (away) return;
     if (!online) for (let i = 0; i < n; i++) game.step(c);
@@ -572,6 +585,7 @@ async function play(): Promise<void> {
     hud.draw();
     if (!settled(game)) return;
     if (!$('#hud').hidden) ends();
+    board.company = online?.company ?? null;
     board.draw();
   };
   requestAnimationFrame(loop);

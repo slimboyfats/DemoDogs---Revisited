@@ -11,9 +11,20 @@ export const clock = (s: number): string => {
 /** The same without the tenths: for what is to be done in so many. */
 const about = (s: number): string => clock(s).slice(0, -2);
 
+/** What there is to know of those who play together once it is over here. */
+export interface Company {
+  /** Whether the one here picks what is next, and what whoever does is called. */
+  readonly mine: boolean;
+  readonly boss: string;
+  /** Who is waited for until it goes on, now that it is picked. */
+  readonly waits: string;
+}
+
 /** Who came in where, those still out on the track filled in as they come home; or how a mission
  * went. */
 export class Board {
+  /** The others, if one does not play alone. */
+  company: Company | null = null;
   private readonly box = $('#board');
   private was = '';
 
@@ -41,34 +52,51 @@ export class Board {
 
   /** What stands on it, its lines coming in one after another as it opens, and only then. */
   private show(head: string, says: string, again: string, lines: readonly HTMLElement[]): void {
-    const list = this.box.querySelector('ol')!;
-    list.classList.toggle('new', this.box.hidden !== false);
-    this.box.hidden = false;
-    this.box.querySelector('h1')!.textContent = head;
-    this.box.querySelector('p')!.textContent = says;
-    $('#again').textContent = again;
+    const { box, company } = this;
+    const list = box.querySelector('ol')!;
+    list.classList.toggle('new', box.hidden !== false);
+    box.hidden = false;
+    box.querySelector('h1')!.textContent = head;
+    // of several who play together one picks what is next
+    const picks = !company || company.mine;
+    const waits = company?.waits;
+    box.querySelector('p')!.textContent = waits
+      ? `On it goes as soon as ${waits} is home.`
+      : picks
+        ? says
+        : `${says} ${company.boss} picks what is next.`;
+    $('#again').textContent = waits ? 'GO NOW' : again;
+    $('#again').hidden = !picks;
     const { name } = this.game.world;
     const to = after(name);
-    $('#next').hidden = to === name;
+    $('#next').hidden = to === name || !picks;
     $('#next').textContent = `NEXT: ${worldOf(to).title}`;
+    $('#other').textContent = picks ? 'PICK ANOTHER' : 'LEAVE';
     lines.forEach((li, i) => li.style.setProperty('--i', String(i)));
     list.replaceChildren(...lines);
   }
 
+  /** Whether what is to stand on it is something else than what stands on it. */
+  private news(is: string): boolean {
+    const now = is + JSON.stringify(this.company);
+    if (now === this.was) return false;
+    this.was = now;
+    return true;
+  }
+
   private places(): void {
-    const { mark, race } = this.game;
+    const { mark, race, names } = this.game;
     const order = race.rank();
-    const is = order.map((e) => `${e.make}${e.time ?? ''}${e.wrecks}`).join();
-    if (is === this.was) return;
-    this.was = is;
+    if (!this.news(order.map((e) => `${e.make}${e.time ?? ''}${e.wrecks}`).join())) return;
     const says =
       mark.place === 1 ? 'First home. Good dog!' : `${mark.place - 1} to catch next time.`;
     const lines = order.map((e) => {
       const { name, dog, color } = GARAGE[e.make];
-      const li = el('li', '', e === mark ? 'me' : '');
+      const friend = names.get(e.make);
+      const li = el('li', '', e === mark ? 'me' : friend ? 'friend' : '');
       const chip = el('i');
       chip.style.setProperty('--c', color);
-      const who = el('span', `${dog} `);
+      const who = el('span', `${friend ?? dog} `);
       who.append(el('small', name));
       const wrecks = e.wrecks ? `${e.wrecks} WRECKED` : '';
       li.append(
@@ -86,8 +114,7 @@ export class Board {
   /** The three bones there are to be had, and what for; or, of one that was lost, how far it
    * went. */
   private tells(m: Mission): void {
-    if (this.was) return;
-    this.was = 'told';
+    if (!this.news('told')) return;
     const line = (
       is: typeof BONE | typeof TICK,
       has: boolean,
@@ -99,7 +126,10 @@ export class Board {
       return li;
     };
     const { orders, clock: took, hearts, lives } = m;
-    const boom = `${this.game.mark.wrecks} blown up by you.`;
+    const { mark, race, names } = this.game;
+    const theirs = race.entries.filter((e) => e !== mark && names.has(e.make));
+    const by = theirs.map((e) => `, ${e.wrecks} by ${names.get(e.make)!}`).join('');
+    const boom = `${mark.wrecks} blown up by you${by}.`;
     if (m.over === 'lost') {
       const lines = orders.tasks.map((t) => {
         const [gone, all] = m.done(t);
