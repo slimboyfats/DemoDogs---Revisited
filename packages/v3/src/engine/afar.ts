@@ -1,7 +1,7 @@
 import type { Area } from './area';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
-import type { Mat4, Vec3 } from './math';
+import { sides, type Mat4, type Vec3 } from './math';
 import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
 
 /**
@@ -13,6 +13,9 @@ import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
 export interface Beyond {
   /** The stretch the world itself takes up: there is none of it there. */
   readonly inner: Area;
+  /** How high an eye ever gets in there. No more is made of the land than can be seen from there:
+   * of a mountain that is what looks this way. */
+  readonly eyes: number;
   /** How far out it goes on every side. */
   readonly out: number;
   /** How big its blocks are. */
@@ -36,6 +39,8 @@ export interface Beyond {
 
 /** Bytes a corner takes: its place and which way its side looks, then its colour and its sun. */
 const CORNER = 12;
+/** It is cut like a cake into so many slices: only what the picture shows of them is drawn. */
+const CAKE = 24;
 /** The clouds repeat after so many of their blocks. */
 const CLOUDS = 64;
 /** The air where nothing is said of it. */
@@ -156,7 +161,7 @@ export class Afar {
   private readonly empty: WebGLVertexArrayObject;
   private vao: WebGLVertexArrayObject | null = null;
   private buffers: WebGLBuffer[] = [];
-  private count = 0;
+  private cake: readonly Slice[] = [];
   private size = 16;
   haze: Beyond['haze'] = CLEAR;
 
@@ -179,8 +184,8 @@ export class Afar {
   lay(b: Beyond, sun: Vec3): void {
     const { gl } = this;
     this.clear();
-    const { corners, order, n } = landOf(b, sun);
-    this.count = n;
+    const { corners, order, cake } = landOf(b, sun);
+    this.cake = cake;
     this.size = b.size;
     this.haze = b.haze;
     this.vao = gl.createVertexArray();
@@ -205,7 +210,7 @@ export class Afar {
     for (const b of this.buffers) gl.deleteBuffer(b);
     this.vao = null;
     this.buffers = [];
-    this.count = 0;
+    this.cake = [];
   }
 
   /** Draw it, after all that may stand before it. `ways`: to the right, up and ahead, as far as the
@@ -230,7 +235,16 @@ export class Afar {
       gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
       gl.enable(gl.CULL_FACE);
       gl.bindVertexArray(this.vao);
-      gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_INT, 0);
+      const planes = sides(vp);
+      for (let i = 0; i < this.cake.length; i++) {
+        if (!shows(planes, this.cake[i]!.box)) continue;
+        // those side by side go in one call
+        const { from } = this.cake[i]!;
+        let n = this.cake[i]!.n;
+        while (i + 1 < this.cake.length && shows(planes, this.cake[i + 1]!.box))
+          n += this.cake[++i]!.n;
+        gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4);
+      }
     }
     const p = this.sky.use();
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
@@ -245,6 +259,24 @@ export class Afar {
     gl.bindVertexArray(null);
     gl.depthFunc(gl.LESS);
   }
+}
+
+/** One slice of the land: which of the numbers that say what belongs together are its own, and the
+ * box it lies in, its lowest corner first. */
+export interface Slice {
+  readonly from: number;
+  readonly n: number;
+  readonly box: readonly [number, number, number, number, number, number];
+}
+
+/** Whether any of a box may be in the picture. */
+function shows(planes: Float64Array, box: Slice['box']): boolean {
+  for (let p = 0; p < planes.length; p += 4) {
+    const [a, b, c, d] = [planes[p]!, planes[p + 1]!, planes[p + 2]!, planes[p + 3]!];
+    const x = a * box[a > 0 ? 3 : 0]!;
+    if (x + b * box[b > 0 ? 4 : 1]! + c * box[c > 0 ? 5 : 2]! + d < 0) return false;
+  }
+  return true;
 }
 
 /** A number that belongs to a place, 0 to 1. */
@@ -285,11 +317,12 @@ const SIDES = [
   { n: [0, 0, 1], u: 0, v: 1 },
 ] as const;
 
-/** All that is to be drawn of the land: its corners, and which of them belong together. */
+/** All that is to be drawn of the land: its corners, and which of them belong together, slice after
+ * slice. */
 export function landOf(
-  { inner, out, size, land, boxes }: Beyond,
+  { inner, eyes, out, size, land, boxes }: Beyond,
   sun: Vec3,
-): { corners: ArrayBuffer; order: Uint32Array; n: number } {
+): { corners: ArrayBuffer; order: Uint32Array; cake: Slice[] } {
   const [ax, ay] = [Math.round(inner.x0 / size), Math.round(inner.y0 / size)];
   const [bx, by] = [Math.round(inner.x1 / size), Math.round(inner.y1 / size)];
   const more = Math.round(out / size);
@@ -341,6 +374,12 @@ export function landOf(
     m: number,
     lit: number,
   ): void => {
+    // nobody ever sees the back of a hill, nor what is on top of what is higher than all eyes
+    if (dir === 0 && at[0] >= bx - x0) return;
+    if (dir === 1 && at[0] <= ax - x0) return;
+    if (dir === 2 && at[1] >= by - y0) return;
+    if (dir === 3 && at[1] <= ay - y0) return;
+    if (dir === 4 && at[2] * size >= eyes) return;
     if (n === room) {
       room *= 2;
       const bigger = new DataView(new ArrayBuffer(room * 4 * CORNER));
@@ -425,11 +464,36 @@ export function landOf(
     side(3, [i, j, z], long, up, m, 1);
     side(4, [i, j, z + up], long, wide, m, sunny(i + long / 2, j + wide / 2, z + up));
   }
+  // slice by slice, by where the middle of each side lies as seen from the middle of the world
+  const [mx, my] = [((inner.x0 + inner.x1) / 2) | 0, ((inner.y0 + inner.y1) / 2) | 0];
+  const slices = Array.from({ length: CAKE }, () => ({
+    all: [] as number[],
+    box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ],
+  }));
+  for (let i = 0; i < n; i++) {
+    const at = (k: number, c: number): number => data.getInt16((i * 4 + k) * CORNER + c * 2, true);
+    const a = Math.atan2(at(0, 1) + at(2, 1) - my * 2, at(0, 0) + at(2, 0) - mx * 2);
+    const { all, box } = slices[Math.floor((a / Math.PI + 1) * (CAKE / 2)) % CAKE]!;
+    all.push(i);
+    for (const k of [0, 2])
+      for (const c of [0, 1, 2]) {
+        box[c] = Math.min(box[c]!, at(k, c));
+        box[c + 3] = Math.max(box[c + 3]!, at(k, c));
+      }
+  }
   const order = new Uint32Array(n * 6);
-  for (let i = 0; i < n; i++)
-    order.set(
-      [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k),
-      i * 6,
-    );
-  return { corners: data.buffer.slice(0, n * 4 * CORNER), order, n: n * 6 };
+  const cake: Slice[] = [];
+  let o = 0;
+  for (const { all, box } of slices) {
+    if (all.length) cake.push({ from: o, n: all.length * 6, box });
+    for (const i of all) for (const k of [0, 1, 2, 0, 2, 3]) order[o++] = i * 4 + k;
+  }
+  return { corners: data.buffer.slice(0, n * 4 * CORNER), order, cake };
 }

@@ -183,7 +183,7 @@ export class Halves {
 type Part = readonly [number, number, number, number];
 
 /** How often what is seen at a slant is read, at the most. */
-const SLANT = 6;
+const SLANT = 4;
 
 /** A book of square pictures, each with its copies, that are read smoothly. */
 export function pages(

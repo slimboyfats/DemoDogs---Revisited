@@ -499,12 +499,14 @@ function beyond(): Beyond {
     }
   return {
     inner: WHOLE,
+    // as high as one flies, and the eye over that
+    eyes: 520,
     out: 9000,
     size,
     haze: { from: 900, over: 9500 },
     land: (x, y) => {
       const h = high(x, y);
-      const tone = cloud(x / 500, y / 500, 6) * 0.7 + dice(x / size, y / size, 7) * 0.3;
+      const tone = 0.15 + cloud(x / 500, y / 500, 6) * 0.7;
       const rock = 11 + tone * 7;
       if (h > 20 + tone * 8) return [h, M.white];
       if (h > rock) return [h, tone > 0.5 ? M.stone : M.stoneDark];

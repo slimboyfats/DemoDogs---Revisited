@@ -176,3 +176,15 @@ export function within(
   out[2] = m[8]! * dx + m[9]! * dy + m[10]! * dz;
   return out;
 }
+
+/** The planes that shut in what a matrix shows, four numbers each: left, right, bottom, top, near. */
+export function sides(m: Mat4): Float64Array {
+  const out = new Float64Array(20);
+  for (let p = 0; p < 5; p++) {
+    const sign = p % 2 ? -1 : 1;
+    const v = [0, 4, 8, 12].map((c) => m[c + 3]! + m[c + (p >> 1)]! * sign);
+    const l = Math.hypot(v[0]!, v[1]!, v[2]!);
+    v.forEach((n, i) => (out[p * 4 + i] = n / l));
+  }
+  return out;
+}

@@ -9,7 +9,7 @@ import { Kept, SWELL, UNIT, type Still } from './kept';
 import { lights, NOON, type Light } from './light';
 import { Marks } from './marks';
 import { linear, M, MATERIAL_ROWS, materialOf, materialTable } from './materials';
-import { lookAt, mul, perspective, type Mat4, type Vec3 } from './math';
+import { lookAt, mul, perspective, sides, type Mat4, type Vec3 } from './math';
 import type { Mesh } from './mesher';
 import { COAT_ROWS } from './coats';
 import { Dusky } from './dusky';
@@ -763,16 +763,4 @@ const REACH = SQUARE * 0.71 + 10;
 function round(l: readonly (readonly [number, number])[]): Area {
   const [x, y] = [l.map((p) => p[0]), l.map((p) => p[1])];
   return { x0: Math.min(...x), y0: Math.min(...y), x1: Math.max(...x), y1: Math.max(...y) };
-}
-
-/** The planes that shut in what a matrix shows, four numbers each: left, right, bottom, top, near. */
-function sides(m: Mat4): Float64Array {
-  const out = new Float64Array(20);
-  for (let p = 0; p < 5; p++) {
-    const sign = p % 2 ? -1 : 1;
-    const v = [0, 4, 8, 12].map((c) => m[c + 3]! + m[c + (p >> 1)]! * sign);
-    const l = Math.hypot(v[0]!, v[1]!, v[2]!);
-    v.forEach((n, i) => (out[p * 4 + i] = n / l));
-  }
-  return out;
 }
