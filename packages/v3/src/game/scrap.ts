@@ -720,7 +720,8 @@ export class Scrap {
       }
   }
 
-  /** A blast sends all that lies near it flying, but nobody blows up what is their own side's. */
+  /** A blast sends all that lies near it flying, but for what is in a dome and on its way up there,
+   * and nobody blows up what is their own side's. */
   blast(x: number, y: number, z: number, r: number, by: Vehicle | null): void {
     const { game } = this;
     const reach = r * 2.1;
@@ -736,7 +737,8 @@ export class Scrap {
       if (this.is[i] === Is.Pulled) this.is[i] = Is.Flying;
       this.shy[i] = Math.max(this.shy[i]!, game.time + SHY);
     };
-    const safe = (i: number): boolean => this.home[i]! >= 0 && by?.team === this.home[i];
+    const safe = (i: number): boolean =>
+      this.home[i]! >= 0 && (this.owed[i]! < 0 || by?.team === this.home[i]);
     const near = (i: number): number =>
       sq(this.x[i]! - x) + sq(this.y[i]! - y) + sq(this.z[i]! - z);
     for (const i of this.awake) if (near(i) < reach * reach && !safe(i)) throws(i);
