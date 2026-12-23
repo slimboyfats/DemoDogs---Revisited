@@ -1,5 +1,6 @@
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
+import { ARENA, ARENA_DAY, arenaCourse, arenaGround, layArena, type Arena } from './arena';
 import { CATNAPPED, catnapGround, layCatnap } from './catnap';
 import { convoyGround, layConvoy, MILK_RUN } from './convoy';
 import type { Course } from './course';
@@ -42,6 +43,8 @@ export interface World {
   readonly tyres: readonly [number, number, number, number];
   /** What there is to do in it, where nobody races. */
   readonly orders?: Orders;
+  /** Its walls and its homes, where it is an arena. */
+  readonly arena?: Arena;
 }
 
 const WOOD = [
@@ -179,13 +182,32 @@ const MISSIONS = {
   },
 } as const satisfies Record<string, World>;
 
-const WORLDS = { ...TRACKS, ...MISSIONS };
+/** Those to gather blocks in. */
+const ARENAS = {
+  arena: {
+    title: 'ARENA',
+    says: 'Blow it all up, and carry the blocks home.',
+    course: arenaCourse,
+    ground: arenaGround,
+    lay: layArena,
+    things: [...STREETS, 'pine', 'tnt'],
+    hard: [...PAVED, M.grass, M.grassLight, M.coral, M.sky, M.orange, M.line],
+    day: ARENA_DAY,
+    high: 146,
+    tyres: TOWN_TYRES,
+    arena: ARENA,
+  },
+} as const satisfies Record<string, World>;
+
+const WORLDS = { ...TRACKS, ...MISSIONS, ...ARENAS };
 export type TrackName = keyof typeof TRACKS;
 export type MissionName = keyof typeof MISSIONS;
-export type WorldName = TrackName | MissionName;
+export type ArenaName = keyof typeof ARENAS;
+export type WorldName = TrackName | MissionName | ArenaName;
 export const TRACK_NAMES = Object.keys(TRACKS) as TrackName[];
 export const MISSION_NAMES = Object.keys(MISSIONS) as MissionName[];
-export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES];
+export const ARENA_NAMES = Object.keys(ARENAS) as ArenaName[];
+export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES, ...ARENA_NAMES];
 export const worldOf = (name: WorldName): World => WORLDS[name];
 /** The one of its kind that comes after this. */
 export const after = (name: WorldName): WorldName => {

@@ -203,6 +203,7 @@ uniform vec3 u_sun;
 uniform float u_level;
 ${SHADE}
 out highp vec3 v_uv;           // where on which picture
+flat out float v_near;         // and which fine one, if any
 out vec4 v_shadow;             // where in the map of what moves, and how bright it is so far from the middle
 flat out float v_dusky;
 void main() {
@@ -216,21 +217,25 @@ void main() {
   // the square's corner, whether anything that moves throws a shadow on it, and its own picture
   vec4 own = texelFetch(u_things, ivec2((i & 255) * 4 + 3, (i >> 8) + 2), 0);
   vec3 p = vec3(own.xy + l, float(Q.x >> 20) + 1.0 - u_level);
-  v_uv = vec3((l + ${RIMS.paint.toFixed(1)}) / ${side(RIMS.paint)}, own.w);
+  float near = floor(own.w / 4096.0);
+  v_uv = vec3((l + ${RIMS.paint.toFixed(1)}) / ${side(RIMS.paint)}, own.w - near * 4096.0);
+  v_near = near - 1.0;
   v_dusky = own.z;
   gl_Position = u_vp * vec4(p, 1.0);
   v_shadow = vec4(moving(shadowed(p, vec3(0.0, 0.0, 1.0))), dim(gl_Position));
 }`;
 export const GROUND_FS = `${HEAD}
 uniform sampler2DArray u_paint;
+uniform sampler2DArray u_near;
 uniform sampler2DShadow u_shadow;
 uniform vec3 u_dusk;           // what colour shade is beside the light it is taken out of
 in highp vec3 v_uv;
+flat in float v_near;
 in vec4 v_shadow;
 flat in float v_dusky;
 out vec4 o_color;
 void main() {
-  vec4 t = texture(u_paint, v_uv);
+  vec4 t = v_near < 0.0 ? texture(u_paint, v_uv) : texture(u_near, vec3(v_uv.xy, v_near));
   vec3 c = t.rgb * v_shadow.w;
   if (v_dusky > 0.5) c *= mix(t.a * u_dusk, vec3(1.0), texture(u_shadow, v_shadow.xyz));
   o_color = vec4(c, 1.0);

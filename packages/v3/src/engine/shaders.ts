@@ -675,9 +675,11 @@ void main() {
   gl_Position = u_vp * vec4(cube(n), 1.0);
   v_color = vec4(0.0);
   if (gl_VertexID < OWN) return;
+  // right before the eye it thins out, or one would drive blind
+  float thick = a_paint.a * clamp(distance(u_eye, a_at.xyz) / 90.0 - 0.35, 0.0, 1.0);
   float sun = sunlit(shadowed(a_at.xyz, vec3(0.0, 0.0, 1.0)));
   vec3 light = SUN * (0.3 + 0.34 * max(dot(n, u_sun), 0.0)) * sun + mix(HORIZON, ZENITH, 0.3) * (0.42 + 0.14 * n.z);
-  v_color = vec4(shown(a_paint.rgb * a_paint.rgb * light, vec2(0.5)) * a_paint.a, a_paint.a);
+  v_color = vec4(shown(a_paint.rgb * a_paint.rgb * light, vec2(0.5)) * thick, thick);
 }`;
 export const SOFT_FS = `${HEAD}
 flat in vec4 v_color;
@@ -693,6 +695,7 @@ layout(location=1) in vec2 a_turn;
 layout(location=2) in vec4 a_paint;
 uniform mat4 u_vp;
 uniform vec2 u_wide;           // what a block comes to across the picture and up it
+uniform vec3 u_eye;
 flat out vec3 v_color;
 out vec2 v_q;
 void main() {
@@ -701,6 +704,9 @@ void main() {
   v_color = a_paint.rgb * a_paint.a;
   gl_Position = u_vp * vec4(a_at.xyz, 1.0);
   gl_Position.xy += v_q * a_at.w * u_wide;
+  // it is as deep in the picture as its near side is
+  vec4 near = u_vp * vec4(a_at.xyz + normalize(u_eye - a_at.xyz) * a_at.w * 0.7, 1.0);
+  gl_Position.z = near.z / max(near.w, 1.0) * gl_Position.w;
 }`;
 export const HALO_FS = `${HEAD}
 flat in vec3 v_color;

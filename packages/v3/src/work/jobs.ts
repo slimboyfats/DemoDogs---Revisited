@@ -57,7 +57,13 @@ function assemble(vehicle: Vehicle): Assembled {
 }
 
 /** What the ground of a world is made of, for the one last asked about. */
-let ground: { world: WorldName; made: Ground; waters: Waters | null } | null = null;
+let ground: {
+  world: WorldName;
+  made: Ground;
+  waters: Waters | null;
+  /** Whether it is looked at from every side. */
+  round: boolean;
+} | null = null;
 
 export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
@@ -69,9 +75,14 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
       case 'square':
         if (ground?.world !== job.world) {
           const w = worldOf(job.world);
-          ground = { world: job.world, made: w.ground(w.course()), waters: w.waters ?? null };
+          ground = {
+            world: job.world,
+            made: w.ground(w.course()),
+            waters: w.waters ?? null,
+            round: w.arena !== undefined,
+          };
         }
-        return buildSquare(ground.made, job.a, job.b, job.digs, ground.waters);
+        return buildSquare(ground.made, job.a, job.b, job.digs, ground.waters, ground.round);
       case 'settle':
         return settle(
           volumeOf(job.cells, job.size),

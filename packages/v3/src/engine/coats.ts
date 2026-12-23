@@ -42,6 +42,8 @@ export class Coats {
   readonly tex: WebGLTexture;
   /** How many were painted last time. */
   painted = 0;
+  /** Whether they are looked at from every side: else what looks north or down is never seen. */
+  round = false;
   private readonly fbo: WebGLFramebuffer;
   private readonly room = new Room((COAT_ROWS * ROW) / BY);
   private readonly coats = new Map<object, Coat>();
@@ -146,7 +148,12 @@ export class Coats {
     if (!this.painted) return;
     batch.group();
     batch.all(PASS.coat);
-    const runs = batch.pick(PASS.coat, { at: [0.5, -1, 1], far: true, both: true });
+    const runs = batch.pick(PASS.coat, {
+      at: [0.5, -1, 1],
+      far: true,
+      both: true,
+      all: this.round,
+    });
     batch.send(units.things);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, ROW, COAT_ROWS);

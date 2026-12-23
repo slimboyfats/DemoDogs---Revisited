@@ -63,6 +63,8 @@ export interface From {
   readonly at: Vec3;
   readonly far?: boolean;
   readonly both?: boolean;
+  /** Every side, whichever way it looks. */
+  readonly all?: boolean;
 }
 
 /** Where on level ground the shadows of some things fall: of each one its middle, and how far it
@@ -336,7 +338,7 @@ export class Batch implements Brush {
    */
   pick(
     pass: number,
-    { at: [ex, ey, ez], far, both }: From,
+    { at: [ex, ey, ez], far, both, all }: From,
     { cut = 0, sides = 63, from = -Infinity, to = Infinity, plain = false } = {},
   ): Run[] {
     const { used, middles: l, things: t, leans, next, near, seen, taken, shows, id } = this;
@@ -354,11 +356,11 @@ export class Batch implements Brush {
         // to one that leans it is as if the eye had moved over the other way
         const lx = leans[i * 2]!;
         const ly = leans[i * 2 + 1]!;
-        let bits: number;
-        if (far) {
+        let bits = 63;
+        if (far && !all) {
           bits = lit(t, o, ex - lx * ez, ey - ly * ez, ez);
           if (both) bits |= lit(t, o, -ex - lx * ez, ey - ly * ez, ez);
-        } else {
+        } else if (!all) {
           const z = ez - l[k + 2]!;
           bits = facing(t, o, h.middle, ex - l[k]! - lx * z, ey - l[k + 1]! - ly * z, z);
         }

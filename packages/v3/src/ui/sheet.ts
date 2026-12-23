@@ -9,7 +9,7 @@ import milk from './shots/milk.webp';
 import town from './shots/town.webp';
 
 /** What each looks like, taken by the game itself (scripts/v3-shots.mjs). */
-const SHOTS: Readonly<Record<WorldName, string>> = {
+const SHOTS: Partial<Record<WorldName, string>> = {
   forest,
   canyon,
   town,

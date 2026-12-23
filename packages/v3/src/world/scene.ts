@@ -125,6 +125,8 @@ export class Scene implements Still {
   private towers: Solid[] = [];
   readonly level = LEVEL;
   readonly high: number;
+  /** All there is of it, where it is looked at from every side. */
+  readonly whole?: Area;
   /** What a mission is about. */
   readonly marked: Solid[] = [];
   /** Where water comes up out of a fountain. */
@@ -140,6 +142,7 @@ export class Scene implements Still {
     const world = worldOf(name);
     this.flocks = new Flocks(r, (x, y) => this.surface(x, y));
     this.high = world.high;
+    if (world.arena) this.whole = world.arena.whole;
     this.course = world.course();
     this.racing = racingLine(this.course);
     this.hard = new Set(world.hard);
@@ -162,7 +165,13 @@ export class Scene implements Still {
 
   /** The squares of country a lap shows, from those about the line on. */
   private along(): (readonly [number, number])[] {
-    const { course } = this;
+    const { course, whole } = this;
+    if (whole) {
+      const all: (readonly [number, number])[] = [];
+      for (let b = whole.y0 / SQUARE; b < whole.y1 / SQUARE; b++)
+        for (let a = whole.x0 / SQUARE; a < whole.x1 / SQUARE; a++) all.push([a, b]);
+      return all;
+    }
     const seen = new Set<number>();
     const out: (readonly [number, number])[] = [];
     for (let s = 0; s < course.length; s += SQUARE) {
@@ -192,9 +201,10 @@ export class Scene implements Still {
 
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
-    const { day, tyres } = worldOf(this.name);
+    const { day, tyres, arena } = worldOf(this.name);
     this.r.still = this;
     this.r.place(day, ...tyres);
+    this.r.beyond(arena?.beyond ?? null);
     this.things.clear((s) => {
       s.free(this.r);
     });

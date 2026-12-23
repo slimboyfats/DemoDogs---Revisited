@@ -49,6 +49,10 @@ export class Blank {
     // it has no light
   }
 
+  beyond(): void {
+    // nor anything far off
+  }
+
   before(): boolean {
     return false;
   }

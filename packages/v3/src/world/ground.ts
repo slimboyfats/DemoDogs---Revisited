@@ -112,12 +112,14 @@ const N = SQUARE + PAD * 2;
 const patch = new Patch(N);
 const reaches = new Reaches(N);
 
+/** `round`: it is looked at from every side and not from the south alone. */
 export function buildSquare(
   ground: Ground,
   a: number,
   b: number,
   digs: readonly Dig[],
   waters: Waters | null = null,
+  round = false,
 ): SquareMade {
   const [x0, y0] = [a * SQUARE - PAD, b * SQUARE - PAD];
   ground(x0, y0, patch);
@@ -133,7 +135,7 @@ export function buildSquare(
     const k = PAD + (j + PAD) * N;
     heights.set(patch.height.subarray(k, k + SQUARE), j * SQUARE);
   }
-  const mesh = meshPatch(patch, digs.length > 0);
+  const mesh = meshPatch(patch, digs.length > 0, round);
   if (waters?.over(x0, y0, N, reaches)) {
     const glass = waterOf(patch.height, reaches, waters);
     if (glass) return { mesh: { ...mesh, glass }, heights, tops, soil: soilOf(patch) };
@@ -237,9 +239,10 @@ const dark = (a: number, b: number, c: number): number => (a & b ? 3 : a + b + c
  * height is one big sheet that goes on under whatever stands on it, and the sides of every step.
  * Those that look north are left out: the picture never shows them. So are those of a step of one
  * block in grass or sand, as the sheet under it is painted like what is over it and goes on in
- * there. What grows on it is no blocks: that is painted (engine/painter.ts).
+ * there. In a world that is looked at from all `round` nothing is left out. What grows on it is no
+ * blocks: that is painted (engine/painter.ts).
  */
-export function meshPatch(p: Patch, holes: boolean): Mesh {
+export function meshPatch(p: Patch, holes: boolean, round = false): Mesh {
   const quads = new Fours((n) => new Uint32Array(n));
   const faces = new Fours((n) => new Uint8Array(n));
   const { height: full, top, shade, whole, under, crust, deep } = p;
@@ -276,29 +279,33 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
     return k + N < last * N && (full[k + N]! <= z || (floors[k + N]! & bit) !== 0);
   };
 
-  const sides = (dir: 0 | 1 | 3): void => {
-    const next = dir === 0 ? 1 : dir === 1 ? -1 : -N;
-    const run = dir === 3 ? 1 : N;
+  const sides = (dir: 0 | 1 | 2 | 3): void => {
+    const next = [1, -1, N, -N][dir]!;
+    // along x for those that look north or south; for some, up comes before along
+    const across = dir > 1;
+    const run = across ? 1 : N;
+    const first = dir === 1 || dir === 2;
     for (let v = PAD; v < last; v++)
       for (let u = PAD; u < last; u++) {
-        const k = dir === 3 ? u + v * N : v + u * N;
+        const k = across ? u + v * N : v + u * N;
         const h = full[k]!;
         const z = full[k + next]!;
+        if (z >= h) continue;
         // a single block's step to the side is not to be told from the sheet under it
-        if (z >= h || (dir !== 3 && h - z === 1 && z === low)) continue;
+        if (!round && dir !== 3 && h - z === 1 && z === low) continue;
         const slight = h - z === 1 && slightly(k, next);
-        if (slight && floored(k, z, dir)) continue;
+        const hidden = (c: number): boolean => slight && !round && dir !== 2 && floored(c, z, dir);
+        if (hidden(k)) continue;
         let long = 1;
         for (let e = k + run; u + long < last && full[e] === h && full[e + next] === z; e += run) {
           if (h - z === 1 && slightly(e, next) !== slight) break;
-          if (slight && floored(e, z, dir)) break;
+          if (hidden(e)) break;
           long++;
         }
         const up = h - z;
-        const x = dir === 3 ? u : v;
-        const y = dir === 3 ? v : u;
-        // for the ones that look west, up comes before along
-        const f = dir === 1 ? rect(x, y, z, up, long, dir) : rect(x, y, z, long, up, dir);
+        const x = across ? u : v;
+        const y = across ? v : u;
+        const f = first ? rect(x, y, z, up, long, dir) : rect(x, y, z, long, up, dir);
         if (slight) {
           for (let s = 0, c = k; s < long; s++, c += run)
             faces.all.set([top[c]!, 0, (15 << 4) | shade[c]!, LEVEL_WITH], f + s * 4);
@@ -307,23 +314,15 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
         }
         for (let s = 0, c = k; s < long; s++, c += run)
           for (let l = 0; l < up; l++)
-            step(
-              dir === 1,
-              f + (dir === 1 ? s * up + l : l * long + s) * 4,
-              c,
-              next,
-              run,
-              z + l,
-              z,
-              h,
-            );
+            step(first, f + (first ? s * up + l : l * long + s) * 4, c, next, run, z + l, z, h);
         u += long - 1;
       }
   };
 
-  /** One face of a step's side: `c` its column, `l` how high it is, from `z` up to `h`. */
+  /** One face of a step's side: `c` its column, `l` how high it is, from `z` up to `h`; `first`: up
+   * comes before along. */
   const step = (
-    west: boolean,
+    first: boolean,
     o: number,
     c: number,
     next: number,
@@ -348,11 +347,11 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
     const en = n ? 2 : full[c + run]! > l ? 0 : 1;
     const ed = foot * 2;
     const eu = l === h - 1 ? 1 : 0;
-    F[o + 1] = west
+    F[o + 1] = first
       ? lb | (ub << 2) | (ln << 4) | (un << 6)
       : lb | (ln << 2) | (ub << 4) | (un << 6);
     F[o + 2] = (Math.max(6, 15 - (h - 1 - l)) << 4) | shadeOf(c % N, (c / N) | 0, l);
-    F[o + 3] = west
+    F[o + 3] = first
       ? ed | (eu << 2) | (eb << 4) | (en << 6)
       : eb | (en << 2) | (ed << 4) | (eu << 6);
   };
@@ -401,7 +400,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
           spread(i, j, i + w - 1, j + l - 1, h);
         }
     }
-    for (const dir of [3, 0, 1] as const) seams(dir);
+    if (!round) for (const dir of [3, 0, 1] as const) seams(dir);
   };
 
   /** A sheet that goes on under the steps all round it, where nothing is lower: there it is hidden,
@@ -476,6 +475,7 @@ export function meshPatch(p: Patch, holes: boolean): Mesh {
   sides(3);
   sides(0);
   sides(1);
+  if (round) sides(2);
   return {
     quads: quads.done,
     quadCount: quads.n / 4,

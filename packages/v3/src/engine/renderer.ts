@@ -1,4 +1,5 @@
-import type { Area } from './area';
+import { Afar, type Beyond } from './afar';
+import { about, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, type Many, type Run } from './batch';
 import { pow } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
@@ -38,6 +39,10 @@ export interface Camera {
   readonly heading?: number;
   /** The lens: how much it takes in up and down, in radians. */
   readonly lens: number;
+  /** What is nearer to the eye than this, or further from it, is not in the picture: where nothing
+   * is said, that goes by how far away the eye is. */
+  readonly near?: number;
+  readonly far?: number;
 }
 
 export interface Options {
@@ -54,8 +59,13 @@ export interface Options {
 const BELOW = 12;
 /** How far down the picture what stands before a place may be. */
 const VEIL = 170;
-/** The picture is drawn in slices from the eye on, as what is near hides what is far: how many. */
+/** The picture is drawn in slices from the eye on, as what is near hides what is far: how many, and
+ * where they begin in a world that is looked at from all round. */
 const SLICES = 8;
+const FROM = [70, 140, 220, 330, 480, 700, 1000] as const;
+/** There the shadows of what moves are worked out for so far about a place this far before the one
+ * the picture is about: what is further off is too small for one to miss them. */
+const MOVING = { ahead: 190, about: 300 } as const;
 
 /** What draws things of blocks: lit there and then, or painted before. */
 type Blocks = 'block' | 'thing' | 'sun' | 'pane';
@@ -129,6 +139,9 @@ export class Renderer {
   /** The same for what has a hole in it. They leave points out, which costs a phone much, so
    * nothing else is drawn with them. */
   private readonly holed: Record<Blocks, Program>;
+  private readonly afar: Afar;
+  /** Where the eye was when what is kept was last seen to. */
+  private from: Vec3 = [0, 0, 0];
   private shadow: Target | null = null;
   private shape = '';
   private readonly shadowSize: number;
@@ -179,6 +192,7 @@ export class Renderer {
       coat: make('coat', coatVS(many, COAT_ROWS), COAT_FS),
     };
     this.holed = blocks(true);
+    this.afar = new Afar(gl, UNIT);
     this.store = new Store(gl);
     this.all = new Batch(gl, this.store, takes, 0);
     this.kept = new Kept(gl, this.store, takes, this.programs);
@@ -223,6 +237,12 @@ export class Renderer {
     this.kept.clear(this.sun);
   }
 
+  /** What lies beyond the world, or that nothing does. After `place`. */
+  beyond(b: Beyond | null): void {
+    if (b) this.afar.lay(b, this.sun);
+    else this.afar.clear();
+  }
+
   /** Put a mesh on the graphics chip. */
   upload(mesh: Mesh, passes: number = PASS.all): Handle {
     return this.store.upload(mesh, passes);
@@ -242,7 +262,10 @@ export class Renderer {
 
   /** Whether all that draws has been made ready: before that the first picture has to wait for it. */
   get built(): boolean {
-    return [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done));
+    return (
+      this.afar.done &&
+      [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
+    );
   }
 
   /** The name of the chip that draws, as far as the browser tells it. */
@@ -261,6 +284,15 @@ export class Renderer {
   /** Whether something there that reaches so far may stand before the place that is to be seen. */
   before(x: number, y: number, reach: number): boolean {
     const { hole } = this;
+    if (this.still.whole) {
+      // somewhere on the way from the eye to it
+      if (hole.r <= 1) return false;
+      const [ex, ey] = this.from;
+      const [dx, dy] = [ex - hole.x, ey - hole.y];
+      const l = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - hole.x) * dx + (y - hole.y) * dy) / l));
+      return Math.hypot(hole.x + dx * t - x, hole.y + dy * t - y) < reach + hole.r;
+    }
     return (
       hole.r > 1 &&
       Math.abs(x - hole.x) < reach + hole.r &&
@@ -316,7 +348,7 @@ export class Renderer {
       cam.at[2] + Math.sin(cam.tilt) * cam.away,
     ];
     const vp = mul(
-      perspective(cam.lens, aspect, cam.away * 0.4, cam.away * 2.2),
+      perspective(cam.lens, aspect, cam.near ?? cam.away * 0.4, cam.far ?? cam.away * 2.2),
       lookAt(eye, cam.at, [0, 0, 1]),
     );
     return { eye, vp };
@@ -350,17 +382,32 @@ export class Renderer {
   /** The stretch of the ground a camera shows, its corners taken in: down at the lower edge of the
    * picture that of a rise begins before level ground does. */
   shows(cam: Camera): Area {
-    return round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
+    return this.still.whole ?? round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
   }
 
   /** The stretch of level ground the shadows of all a camera shows fall on, that and whatever
    * stands there. */
   private cast(cam: Camera): Area {
     const [ux, uy, uz] = this.sun;
+    const { whole } = this.still;
     return round(
       [-BELOW, this.still.high].flatMap((z) =>
-        this.onGround(cam, z).map(([x, y]) => [x - (z * ux) / uz, y - (z * uy) / uz] as const),
+        (whole
+          ? ([[whole.x0, whole.y0] as const, [whole.x1, whole.y1] as const] as const)
+          : this.onGround(cam, z)
+        ).map(([x, y]) => [x - (z * ux) / uz, y - (z * uy) / uz] as const),
       ),
+    );
+  }
+
+  /** The stretch of it the shadows of what moves are worked out for. */
+  private stirs(cam: Camera): Area {
+    if (!this.still.whole) return this.cast(cam);
+    const a = cam.heading ?? 0;
+    return about(
+      cam.at[0] + Math.sin(a) * MOVING.ahead,
+      cam.at[1] + Math.cos(a) * MOVING.ahead,
+      MOVING.about,
     );
   }
 
@@ -382,12 +429,10 @@ export class Renderer {
       this.canvas.height /
       (2 * Math.tan(cam.lens / 2) * Math.hypot(...eye.map((v, i) => v - cam.at[i]!)));
     bind(this.gl, UNIT.u_mats, this.matTex);
+    this.from = eye;
     this.kept.step(
       this.still,
-      this.shows(cam),
-      within,
-      this.cast(cam),
-      fine,
+      { view: this.shows(cam), within, cast: this.cast(cam), fine, eye },
       this.day,
       this.sun,
       this.thorough,
@@ -400,13 +445,14 @@ export class Renderer {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const { aspect } = this;
-    this.fit(aspect);
+    const whole = this.still.whole !== undefined;
+    this.fit(whole ? 1 : aspect);
     const shadow = this.shadow!;
     const { eye, vp } = this.view(cam, aspect);
 
     // the map of what moves takes in all the picture shows and moves by whole points, its points of
     // a size out of a list: or shadows would crawl
-    const area = this.cast(cam);
+    const area = this.stirs(cam);
     const least = Math.max(
       (area.x1 - area.x0) / (shadow.w - 4),
       (area.y1 - area.y0) / (shadow.h - 4),
@@ -440,7 +486,8 @@ export class Renderer {
     // as deep as the picture is from its lower edge to its upper one
     const movers = pick(PASS.picture);
     const slices = Array.from({ length: SLICES }, (_, i) => {
-      const at = (k: number): number => cam.away * (0.72 + (0.5 * k) / SLICES);
+      const at = (k: number): number =>
+        whole ? FROM[k - 1]! : cam.away * (0.72 + (0.5 * k) / SLICES);
       return pick(PASS.coat, i ? at(i) : -Infinity, i < SLICES - 1 ? at(i + 1) : Infinity);
     });
     const bare = all.pick(PASS.bare, { at: eye }, { plain: true });
@@ -450,7 +497,8 @@ export class Renderer {
     const water = all.pick(PASS.water, { at: eye });
     all.send(UNIT.u_things);
     this.cubes.send();
-    this.softs.sort(eye[0], eye[1], eye[2], cam.away * 0.7, cam.away * 1.5);
+    const [first, last] = whole ? [20, 1000] : [cam.away * 0.7, cam.away * 1.5];
+    this.softs.sort(eye[0], eye[1], eye[2], first, last);
     this.softs.send();
     this.halos.send();
 
@@ -478,6 +526,11 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
     gl.viewport(0, 0, shadow.w, shadow.h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (whole) {
+      // its rim stays empty: what lies outside it reads that, and is in the sun
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(2, 2, shadow.w - 4, shadow.h - 4);
+    }
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2);
     blocks('sun', [low], (p) => {
@@ -495,10 +548,12 @@ export class Renderer {
       gl.enable(gl.CULL_FACE);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.disable(gl.SCISSOR_TEST);
 
     // ---- the picture
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
+    gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.62, 0.78, 0.95, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     kept.offer();
@@ -542,6 +597,20 @@ export class Renderer {
       lit(p);
       this.cubes.draw();
     }
+    if (whole) {
+      const up = Math.tan(cam.lens / 2);
+      const across = up * aspect;
+      const flat = Math.hypot(way[0], way[1]) || 1;
+      const right: Vec3 = [way[1] / flat, -way[0] / flat, 0];
+      const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
+      const ways = Float32Array.of(
+        ...right.map((v) => v * across),
+        ...over.map((v) => v * up),
+        ...way,
+      );
+      this.afar.draw(vp, eye, ways, this.day, this.sun, this.time, UNIT.u_things);
+      bind(gl, UNIT.u_things, all.tex);
+    }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -561,10 +630,12 @@ export class Renderer {
       lit(p);
       this.softs.draw();
       // light laid over light: it fills up what is missing to white, and never goes past it
-      gl.disable(gl.DEPTH_TEST);
+      // (from behind, what it is about may be hidden, and it with that)
+      if (!whole) gl.disable(gl.DEPTH_TEST);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
       p = programs.halo.use();
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+      gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
       const f = 1 / Math.tan(cam.lens / 2);
       gl.uniform2f(p.u('u_wide'), f / aspect, f);
       this.halos.draw();

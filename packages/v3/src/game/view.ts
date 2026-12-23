@@ -1,4 +1,6 @@
 import type { Area, Camera } from '../engine/renderer';
+import { worldOf } from '../world/worlds';
+import { Chase } from './chase';
 import type { Game } from './game';
 
 /** How far down the eye looks. */
@@ -43,7 +45,17 @@ export class View {
   private aspect = 2.2;
   private zoom = 1;
 
-  constructor(private readonly game: Game) {}
+  /** The same from behind the driver's vehicle, for an arena. */
+  readonly chase: Chase;
+
+  constructor(private readonly game: Game) {
+    this.chase = new Chase(game);
+  }
+
+  /** Whether the picture is from behind the driver's vehicle now, and turns with it. */
+  get behind(): boolean {
+    return !this.near && worldOf(this.game.world.name).arena !== undefined;
+  }
 
   /** How far off it is while a vehicle is being picked. */
   private get close(): number {
@@ -53,6 +65,7 @@ export class View {
   /** Be there at once, not on the way. */
   jump(): void {
     this.at = null;
+    this.chase.jump();
     this.away = this.near ? this.close : FAR * OPENS.stands;
     this.rush = 0;
     Object.assign(this.off, { x: 0, y: 0, vx: 0, vy: 0 });
@@ -77,6 +90,12 @@ export class View {
   step(dt: number): void {
     const { fx, mission } = this.game;
     const me = this.game.shown();
+    if (this.behind) {
+      this.chase.step(dt);
+      fx.eye = me;
+      this.swings(dt);
+      return;
+    }
     const falls = mission?.falls;
     const big = falls ?? mission?.stands;
     const { by, x, y, off: out, within, ahead } = falls ? LAST : BOTH;
@@ -110,6 +129,11 @@ export class View {
     this.boosted = boosts;
     this.rush += (Number(boosts) - this.rush) * Math.min(1, dt * (boosts ? BOOSTS.in : BOOSTS.out));
     fx.eye = this.at;
+    this.swings(dt);
+  }
+
+  /** What a blow threw out of its place swings back. */
+  private swings(dt: number): void {
     const { off } = this;
     off.vx += (-260 * off.x - 19 * off.vx) * dt;
     off.vy += (-260 * off.y - 19 * off.vy) * dt;
@@ -124,6 +148,7 @@ export class View {
     const f = this.at ?? me;
     const { off } = this;
     const s = fx.shake;
+    if (this.behind) return this.chase.camera(aspect, zoom, off, s);
     // beside the card that says what it is, or over it on a phone held upright
     const upright = aspect < 1;
     const k = this.near ? this.close / NEAR : 0;
@@ -161,11 +186,16 @@ export class View {
 
   /** Where on the picture a place is: how far across it and how far down, 0 to 1. */
   spot(x: number, y: number, z: number): [number, number] {
-    const { at, away, lens } = this.camera();
-    const [c, s] = [Math.cos(TILT), Math.sin(TILT)];
-    const [dx, dy, dz] = [x - at[0], y - at[1], z - at[2]];
-    const k = 0.5 / ((away + dy * c - dz * s) * Math.tan(lens / 2));
-    return [0.5 + (dx * k) / this.aspect, 0.5 - (dy * s + dz * c) * k];
+    const { at, away, lens, tilt, heading = 0 } = this.camera();
+    const [c, s] = [Math.cos(tilt), Math.sin(tilt)];
+    const [u, v] = [Math.cos(heading), Math.sin(heading)];
+    const [ex, ey, dz] = [x - at[0], y - at[1], z - at[2]];
+    const [dx, dy] = [ex * u - ey * v, ex * v + ey * u];
+    const deep = away + dy * c - dz * s;
+    // what is behind the eye is off to that side
+    const k = 0.5 / (Math.max(deep, 20) * Math.tan(lens / 2));
+    const side = deep < 20 ? Math.sign(dx || 1) * 3 : 0;
+    return [0.5 + side + (dx * k) / this.aspect, 0.5 - (dy * s + dz * c) * k];
   }
 
   /** The stretch of ground the picture will need soon. */
