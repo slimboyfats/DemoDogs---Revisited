@@ -127,8 +127,8 @@ export const MOON_DAY: Light = {
   ...NOON,
   from: normalize([-0.72, -0.58, 0.7]),
   sun: [1, 0.97, 0.92],
-  zenith: [0.17, 0.22, 0.4],
-  horizon: [0.3, 0.36, 0.56],
+  zenith: [0.2, 0.22, 0.35],
+  horizon: [0.33, 0.35, 0.51],
   bright: 2.2,
   glint: 3.6,
 };
@@ -525,7 +525,7 @@ function beyond(): Beyond {
     size,
     sky: 'space',
     // there is no air, but what is far off had better look it
-    haze: { from: 1100, over: 9500, air: [0.33, 0.36, 0.5] },
+    haze: { from: 1100, over: 6500, air: [0.34, 0.36, 0.49] },
     land: (x, y) => [high(x, y), tones[Math.min(2, Math.floor(cloud(x / 900, y / 900, 6) * 3))]!],
     boxes: [],
   };

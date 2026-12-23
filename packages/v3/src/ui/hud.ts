@@ -54,6 +54,14 @@ const ROUNDS = [
   'JUMP twice, hold BOOST: you fly',
   'Black crates hold an item',
 ] as const;
+/** The same where one stays up for so long that it is worth coming down on somebody. */
+const LIGHT = [
+  'Smash things: the blocks stick to you',
+  'JUMP, then press again: you SLAM down on them',
+  'Ram the rocket: blocks rain where you push it',
+  'Hit others at full BOOST to blow them up',
+  'Yellow cans fill your BOOST',
+] as const;
 /** For how many seconds one stands there. */
 const READS = 3.6;
 /** What the cats, and what is to be blown up, are on the map. */
@@ -101,7 +109,7 @@ export class Hud {
     $('#stand').hidden = Boolean(orders) || arena;
     $('#job').hidden = !orders;
     $('#hud').classList.toggle('arena', arena);
-    this.wheels(arena);
+    this.wheels(arena ? 'JUMP' : '');
     const [w, h] = arena ? [110, low ? 60 : 78] : [170, low ? 76 : 96];
     return new TrackMap($<HTMLCanvasElement>('#map'), chartOf(name, w, h));
   }
@@ -189,10 +197,11 @@ export class Hud {
     this.buttons.mine.hidden = !n;
   });
   /** In an arena the button for mines is the one to jump with, and it is always there. */
-  private readonly wheels = shows<boolean>((now) => {
+  private readonly wheels = shows<'' | 'JUMP' | 'SLAM'>((now) => {
     const { mine } = this.buttons;
     mine.hidden = !now;
-    mine.querySelector('b')!.textContent = now ? 'JUMP' : '';
+    mine.classList.toggle('slams', now === 'SLAM');
+    mine.querySelector('b')!.textContent = now;
     mine.querySelector('path')!.setAttribute('d', now ? UP : MINE);
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
@@ -302,6 +311,7 @@ export class Hud {
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
     if (bout) {
       this.hops(me.alive && me.hops > 0);
+      this.wheels(game.world.air.slams && me.flying && me.hops ? 'SLAM' : 'JUMP');
       this.tank(Math.round(me.boost * 100));
     } else {
       this.hops(true);
@@ -332,7 +342,7 @@ export class Hud {
     if (bout) {
       // the first three rounds all of them one after another, then one each time
       if (n > 2) return race.clock < READS ? ROUNDS[n % ROUNDS.length]! : '';
-      const [first, ...more] = ROUNDS;
+      const [first, ...more] = this.game.world.air.slams ? LIGHT : ROUNDS;
       const how = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'keys' : 'thumb';
       const all = [DRIVES[how], first, SCORES[bout.rules], ...more];
       return all[Math.floor((race.clock + 3) / READS)] ?? '';
@@ -349,12 +359,12 @@ export class Hud {
     if (bout.teams)
       for (const [k, { x, y }] of homes.entries())
         yield { x, y, r: 5.5, color: TEAMS[k]!.color, edge: '#fff' };
-    const { prize } = bout.drops;
+    const { gold } = bout;
     // it beats, so that nobody has to look for it
-    if (prize)
+    if (gold)
       yield {
-        x: prize.x,
-        y: prize.y,
+        x: gold.x,
+        y: gold.y,
         r: 4.6 + 1.3 * Math.sin(time * 7),
         color: GOLD,
         edge: '#fff',

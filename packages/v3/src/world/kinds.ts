@@ -32,6 +32,8 @@ export interface Kind {
   /** What somebody is sent to blow up takes this much, a round of a car's gun being 1, and then all
    * of it goes up at once, whatever is left of it. */
   readonly tough?: number;
+  /** It is a rocket: nothing breaks it, but whatever would sets it off, and away it flies. */
+  readonly launches?: boolean;
   /** Somebody is locked up in it: nothing burns when it goes, its bars fly off and out they come. */
   readonly opens?: boolean;
 }
@@ -81,6 +83,7 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['lander', { hold: 'fixed', frail: 0.3, brittle: true }],
   ['radar', { hold: 'fixed', frail: 0.3, brittle: true }],
   ['gantry', { hold: 'fixed', frail: 0.3, brittle: true }],
+  ['ship', { hold: 'fixed', tough: 1, launches: true }],
   ['moonrock', { hold: 'loose', mass: 0.6 }],
   ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],
   ['camp-gate', { hold: 'fixed', frail: 0.3, brittle: true, tough: 60 }],

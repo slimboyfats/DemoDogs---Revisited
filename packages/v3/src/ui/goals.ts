@@ -77,10 +77,10 @@ export class Goals {
     return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
   }
 
-  /** The golden bone, on its way or there. */
+  /** What everybody goes for now: the golden bone, on its way or there. */
   private get prize(): Place | null {
     const { bout, me } = this.game;
-    const p = bout?.drops.prize;
+    const p = bout?.gold;
     return p && me.alive && !bout!.over ? { x: p.x, y: p.y, z: 0, high: p.top } : null;
   }
 

@@ -1,6 +1,6 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
-import { bomb, dish, flameTanks, plane, propeller, sawBlade, target } from './arms';
+import { below, bomb, dish, flameTanks, plane, propeller, sawBlade, target } from './arms';
 import {
   CAMPED,
   cross,
@@ -196,6 +196,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-propeller': propeller,
   'arms-bomb': bomb,
   'arms-target': target,
+  'arms-below': below,
   'arms-magnet': bigMagnet,
   'arms-twister': whirler,
   'arms-salvo': rack,

@@ -4,6 +4,7 @@ import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { glints } from '../fx/arena';
 import { quake } from '../fx/cats';
 import { thing } from '../work/shelf';
+import { EARTH } from '../world/air';
 import type { Rules } from '../world/pitch';
 import { Solid } from '../world/solid';
 import { RIM, type Bout } from './bout';
@@ -69,6 +70,8 @@ export class Drops {
   /** The golden bone, on its way or there. */
   prize: Solid | null = null;
   private readonly target: Handle;
+  /** For how many seconds one falls here. */
+  private readonly takes: number;
   /** How many cubes there were in all of it, and in what is missing. */
   private whole = 0;
   private lost = 0;
@@ -82,8 +85,9 @@ export class Drops {
     private readonly bout: Bout,
   ) {
     this.target = r.upload(thing('arms-target').mesh, PASS.picture);
+    this.takes = FALLS.takes * Math.sqrt(EARTH.fall / game.world.air.fall);
     game.world.near(0, 0, 1e4, (s) => {
-      if (RIM.test(s.model.name)) return;
+      if (RIM.test(s.model.name) || s.model.kind.launches) return;
       const worth = bout.scrap.worth(s);
       this.whole += worth;
       this.all.push({ s, m: s.m.slice(), worth, gone: -1, comes: false });
@@ -116,7 +120,7 @@ export class Drops {
     for (let i = falling.length - 1; i >= 0; i--) {
       const f = falling[i]!;
       f.t += dt;
-      if (f.t < (f.place ? FALLS : COMES).takes) continue;
+      if (f.t < (f.place ? this.takes : COMES.takes)) continue;
       falling.splice(i, 1);
       this.lands(f);
     }
@@ -238,8 +242,8 @@ export class Drops {
     const { world, time } = this.game;
     for (const { s, place, t } of this.falling) {
       const { model, m, x, y, floor } = s;
-      const { from, takes } = place ? FALLS : COMES;
-      const k = t / takes;
+      const { from } = place ? FALLS : COMES;
+      const k = t / (place ? this.takes : COMES.takes);
       at.set(m);
       at[14]! += from * (1 - k * k);
       const big = Math.max(floor.x1 - floor.x0, floor.y1 - floor.y0) / 2 / RING;

@@ -54,6 +54,12 @@ interface Goal {
   readonly y: number;
   readonly a: number;
 }
+/** Where one comes straight down, and on whom if it is on somebody. */
+interface Under {
+  readonly x: number;
+  readonly y: number;
+  readonly who: Vehicle | undefined;
+}
 /** Straight down out of the sky: how far beside the place under it one that does so is led to
  * somebody (less so if nobody drives it), or to something; how big a blow it is where it comes down,
  * from low and from high up; how near to the middle of that one is blown to bits; how much higher up
@@ -89,7 +95,8 @@ export class Smash {
 
   /** A vehicle drives into something: whether that gave way. */
   through(v: Vehicle, s: Solid, t: Touch): boolean {
-    const { hold, bursts, snaps, tough } = s.model.kind;
+    const { hold, bursts, snaps, tough, launches } = s.model.kind;
+    if (launches) return this.bout.rocket?.rammed(v, t.v) ?? false;
     s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
@@ -258,28 +265,38 @@ export class Smash {
 
   // ---- straight down
 
-  /** One begins to come straight down: on to somebody who is about under it, or on to something. */
-  dives(v: Vehicle): void {
-    v.dives = false;
+  /** Where one that comes straight down now is led to: somebody who is about under it (`who`), or
+   * something. Null if there is only the ground. */
+  below(v: Vehicle): Under | null {
     const { game, bout } = this;
+    if (!game.world.air.slams) return null;
     const { leads } = SLAMS;
     const t = Math.max(0.05, v.up / SLAM.down);
     let least: number = v.driven ? leads.driver : leads.other;
-    let to: { readonly x: number; readonly y: number } | null = null;
-    const near = (x: number, y: number): void => {
+    let to: Under | null = null;
+    const near = (x: number, y: number, who?: Vehicle): void => {
       const far = Math.hypot(x - v.x, y - v.y);
-      if (far < least) [least, to] = [far, { x, y }];
+      if (far < least) [least, to] = [far, { x, y, who }];
     };
     for (const o of game.vehicles)
       if (o.alive && o.safe <= 0 && bout.foes(v, o) && o.up < v.up)
-        near(o.x + o.vx * t, o.y + o.vy * t);
+        near(o.x + o.vx * t, o.y + o.vy * t, o);
     if (!to && bout.teams)
       for (const h of bout.heaps) if (h.k !== v.team && h.alive) near(h.x, h.y);
     if (!to) {
       least = leads.thing;
-      this.lies(v.x, v.y, leads.thing, near);
+      this.lies(v.x, v.y, leads.thing, (x, y) => near(x, y));
     }
-    if (to) [v.vx, v.vy] = [((to as Goal).x - v.x) / t, ((to as Goal).y - v.y) / t];
+    return to;
+  }
+
+  /** One begins to come straight down. */
+  dives(v: Vehicle): void {
+    v.dives = false;
+    const { game } = this;
+    const to = this.below(v);
+    const t = Math.max(0.05, v.up / SLAM.down);
+    if (to) [v.vx, v.vy] = [(to.x - v.x) / t, (to.y - v.y) / t];
     game.noise('dive', v.x, v.y, v === game.me ? 1 : 0.6);
   }
 

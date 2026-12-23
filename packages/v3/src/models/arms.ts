@@ -115,6 +115,19 @@ export function target(): Volume {
   });
 }
 
+/** The ring on the ground under one who is up in the air: four pieces of it, and its middle. */
+export function below(): Volume {
+  const n = 37;
+  const c = n / 2;
+  return new Volume(n, n, 1).shape((x, y) => {
+    const [a, b] = [x - c, y - c];
+    const r = Math.hypot(a, b);
+    if (r < 2.4) return M.white;
+    if (!within(r, 13, 18) || Math.min(Math.abs(a), Math.abs(b)) < 3) return 0;
+    return r > 14.8 ? M.white : M.sky;
+  });
+}
+
 const SPAN = 132;
 /** Where its propellers turn, from its own middle: ahead, to the side, up. */
 export const PROPS = { x: 82, y: 27, z: 14 } as const;

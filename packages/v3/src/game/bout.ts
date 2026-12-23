@@ -13,6 +13,8 @@ import type { Mind } from './minds';
 import { Pads } from './pads';
 import { EDGE, Scrap } from './scrap';
 import { Drops } from './drops';
+import { Rocket } from './rocket';
+import { Below } from './below';
 import { Smash } from './smash';
 import { Thieves } from './thieves';
 import type { Prey, Tuned, Vehicle } from './vehicle';
@@ -143,6 +145,9 @@ export class Bout {
   readonly smash: Smash;
   readonly thieves: Thieves;
   readonly evens: Evens;
+  private readonly below: Below;
+  /** The rocket that stands in the middle, where there is one. */
+  readonly rocket: Rocket | null;
   /** Until when each is left alone after a ram. */
   private readonly spared = new WeakMap<Vehicle, number>();
   /** Where something went through each of the domes and when, and when each last got something: to be
@@ -165,6 +170,8 @@ export class Bout {
     this.smash = new Smash(game, this);
     this.thieves = new Thieves(game, this);
     this.evens = new Evens(game, this);
+    this.rocket = Rocket.in(game, this);
+    this.below = new Below(game.r, game, this);
     this.left = LASTS[rules];
     this.heaps = arena.homes.map((_, k) => new Heap(this, k));
     this.knocks = arena.homes.map(() => []);
@@ -320,6 +327,13 @@ export class Bout {
     return best;
   }
 
+  /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
+   * a rocket rains down. */
+  get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
+    const rain = this.rocket?.rain;
+    return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
+  }
+
   /** One more cube is on a vehicle, that somebody lost, or nobody (-1): a click, the higher the more
    * it has. */
   got(v: Vehicle, who: number, from: number): void {
@@ -365,6 +379,7 @@ export class Bout {
       }
     }
     if (game.waiting || !game.race.running) return;
+    this.rocket?.step(dt);
     if (this.over) {
       this.after += dt;
       return;
@@ -750,6 +765,8 @@ export class Bout {
     this.scrap.draw(r, cam);
     this.pads.draw(r, area);
     this.drops.draw(r);
+    this.rocket?.draw();
+    this.below.draw(r);
     if (!this.teams) return;
     const { game } = this;
     const { time } = game;
@@ -779,6 +796,7 @@ export class Bout {
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.thieves.print();
+    if (this.rocket) yield* this.rocket.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }
