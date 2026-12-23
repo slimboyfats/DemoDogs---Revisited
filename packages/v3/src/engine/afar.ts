@@ -3,6 +3,7 @@ import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
 import { sides, type Mat4, type Vec3 } from './math';
 import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
+import { GLOBE, globe, SPACE_FS } from './space';
 
 /**
  * What lies beyond a world that is looked at from all round: the sky with its clouds, and the land
@@ -10,6 +11,14 @@ import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
  * would be seen of them from there; nobody ever gets to it, so its shadows are worked out once and
  * nothing of it changes.
  */
+/** What lies in the air: from how far off there is any, and how far it takes to hide what is behind. */
+export interface Haze {
+  readonly from: number;
+  readonly over: number;
+  /** What colour it has, that of a blue sky low down unless this says so. */
+  readonly air?: Vec3;
+}
+
 export interface Beyond {
   /** The stretch the world itself takes up: there is none of it there. */
   readonly inner: Area;
@@ -24,7 +33,9 @@ export interface Beyond {
   readonly land: (x: number, y: number) => readonly [high: number, m: number];
   /** How far off the haze begins, and over how far it hides about two thirds of what there is: the
    * bigger the world, the clearer its air. */
-  readonly haze: { readonly from: number; readonly over: number };
+  readonly haze: Haze;
+  /** What sky there is over it: a blue one with clouds, or the black of space. */
+  readonly sky?: 'space';
   /** What stands on it: boxes, their corner and their size in its blocks, `z` from its ground up. */
   readonly boxes: readonly (readonly [
     x: number,
@@ -44,7 +55,9 @@ const CAKE = 24;
 /** The clouds repeat after so many of their blocks. */
 const CLOUDS = 64;
 /** The air where nothing is said of it. */
-const CLEAR = { from: 700, over: 2600 } as const;
+const CLEAR: Haze = { from: 700, over: 2600 };
+/** A blue sky low down, as the screen shows it, and what is far off with it. */
+export const LOW: Vec3 = [0.7, 0.89, 0.99];
 /** How big those are, how thick a cloud is, and how high it is up. */
 const CLOUD = { size: 110, thick: 60, high: 760 } as const;
 
@@ -54,7 +67,7 @@ const vec3 TOP_SKY = vec3(0.17, 0.52, 0.93);
 // the sky's own colour one way, as the screen shows it
 vec3 heaven(vec3 way) {
   float up = clamp(way.z, 0.0, 1.0);
-  return mix(LOW_SKY, TOP_SKY, 1.0 - pow(1.0 - up, 2.6));
+  return mix(vec3(${LOW.join()}), TOP_SKY, 1.0 - pow(1.0 - up, 2.6));
 }
 `;
 
@@ -156,28 +169,36 @@ void main() {
 
 export class Afar {
   private readonly sky: Program;
+  private readonly space: Program;
   private readonly land: Program;
   private readonly clouds: WebGLTexture;
+  private readonly earth: WebGLTexture;
+  /** Whether it is the black one now. */
+  private black = false;
   private readonly empty: WebGLVertexArrayObject;
   private vao: WebGLVertexArrayObject | null = null;
   private buffers: WebGLBuffer[] = [];
   private cake: readonly Slice[] = [];
   private size = 16;
-  haze: Beyond['haze'] = CLEAR;
+  haze = CLEAR;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly units: Readonly<Record<string, number>>,
   ) {
     this.sky = new Program(gl, 'sky', SKY_VS, SKY_FS, units);
+    this.space = new Program(gl, 'space', SKY_VS, SPACE_FS, units);
     this.land = new Program(gl, 'land', LAND_VS, LAND_FS, units);
     this.empty = gl.createVertexArray();
     this.clouds = texture(gl, gl.NEAREST, gl.NEAREST, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, CLOUDS, CLOUDS, 0, gl.RED, gl.UNSIGNED_BYTE, cloudy());
+    this.earth = texture(gl, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
+    const { round, high } = GLOBE;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, round, high, 0, gl.RG, gl.UNSIGNED_BYTE, globe());
   }
 
   get done(): boolean {
-    return this.sky.done && this.land.done;
+    return this.sky.done && this.space.done && this.land.done;
   }
 
   /** Have the land there is from now on. */
@@ -188,6 +209,7 @@ export class Afar {
     this.cake = cake;
     this.size = b.size;
     this.haze = b.haze;
+    this.black = b.sky === 'space';
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     const [v, e] = [gl.createBuffer(), gl.createBuffer()];
@@ -211,6 +233,7 @@ export class Afar {
     this.vao = null;
     this.buffers = [];
     this.cake = [];
+    this.black = false;
   }
 
   /** Draw it, after all that may stand before it. `ways`: to the right, up and ahead, as far as the
@@ -233,6 +256,7 @@ export class Afar {
       gl.uniform3fv(p.u('u_eye'), eye);
       gl.uniform1f(p.u('u_size'), this.size);
       gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
+      gl.uniform3fv(p.u('u_air'), this.haze.air ?? LOW);
       gl.enable(gl.CULL_FACE);
       gl.bindVertexArray(this.vao);
       const planes = sides(vp);
@@ -246,12 +270,12 @@ export class Afar {
         gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4);
       }
     }
-    const p = this.sky.use();
+    const p = (this.black ? this.space : this.sky).use();
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
-    gl.uniform3fv(p.u('u_eye'), eye);
+    if (!this.black) gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
-    bind(gl, unit, this.clouds);
+    bind(gl, unit, this.black ? this.earth : this.clouds);
     gl.disable(gl.CULL_FACE);
     gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(this.empty);

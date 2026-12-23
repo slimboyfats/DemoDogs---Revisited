@@ -1,22 +1,16 @@
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
-import {
-  ARENA,
-  ARENA_DAY,
-  arenaCourse,
-  arenaFloor,
-  arenaGround,
-  layArena,
-  type Arena,
-  type Rules,
-} from './arena';
+import { ARENA, ARENA_DAY, arenaCourse, arenaFloor, arenaGround, layArena } from './arena';
+import type { Arena, Rules } from './pitch';
+import { EARTH, MOON, type Air } from './air';
+import { layMoon, MOON_BASE, MOON_DAY, moonCourse, moonFloor, moonGround, moonLies } from './moon';
 import { CATNAPPED, catnapGround, layCatnap } from './catnap';
 import { convoyGround, layConvoy, MILK_RUN } from './convoy';
 import type { Floor } from '../engine/plain';
 import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
 import { FOREST_WATERS, forestCourse, forestGround, layForest } from './forest';
-import type { Ground } from './ground';
+import { LEVEL, type Ground, type Lies } from './ground';
 import { layMilk, milkGround, SPILT_MILK } from './milk';
 import type { Orders } from './orders';
 import { CUT } from './streets';
@@ -38,8 +32,8 @@ export interface World {
   readonly ground: (course: Course) => Ground;
   /** The same from afar, where one sees so far: what is on top at a place. */
   readonly floor?: Floor;
-  /** Whether all of it lies at the road's level. */
-  readonly flat?: true;
+  /** How high it is there, for a world one may know that of at once. */
+  readonly lies?: Lies;
   /** What stands where, and by what their names begin, all but what every track has. */
   readonly lay: (course: Course, land: Lie) => Laid;
   readonly things: readonly string[];
@@ -57,6 +51,8 @@ export interface World {
   readonly tyres: readonly [number, number, number, number];
   /** What there is to do in it, where nobody races. */
   readonly orders?: Orders;
+  /** What it is like off the ground there, where that is not as everywhere. */
+  readonly air?: Air;
   /** Its walls and its homes, where it is an arena, and what a round in it is about. */
   readonly arena?: Arena;
   readonly rules?: Rules;
@@ -201,10 +197,10 @@ const PITCH = {
   course: arenaCourse,
   ground: arenaGround,
   floor: arenaFloor,
-  flat: true,
+  lies: () => LEVEL,
   things: [
     ...['house', 'hall', 'tree', 'pine', 'crate', 'barrel', 'tnt', 'fuel', 'parked', 'crane'],
-    'prize',
+    ...['prize', 'corner-stand', 'tier', 'mast'],
   ],
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
@@ -214,6 +210,23 @@ const PITCH = {
   high: 146,
   tyres: TOWN_TYRES,
   arena: ARENA,
+} as const;
+const MOONS = {
+  course: moonCourse,
+  ground: moonGround,
+  floor: moonFloor,
+  lies: moonLies,
+  air: MOON,
+  things: [
+    ...['dome', 'tunnel', 'hall', 'solar', 'rover', 'lander', 'radar', 'moonrock', 'crag', 'ship'],
+    ...['gantry', 'barrel', 'tnt', 'fuel', 'prize'],
+  ],
+  // it is as good to drive on anywhere
+  hard: Object.values(M),
+  day: MOON_DAY,
+  high: 220,
+  tyres: [M.moon, M.moonDark, M.moon, M.moonDark],
+  arena: MOON_BASE,
 } as const;
 /** Those to gather blocks in: the same pitch, played in two ways. */
 const ARENAS = {
@@ -231,6 +244,20 @@ const ARENAS = {
     lay: layArena('solo'),
     rules: 'solo',
   },
+  moon: {
+    ...MOONS,
+    title: 'TEAMS',
+    says: 'Hardly anything pulls up here: jump over half the moon, and slam down on them.',
+    lay: layMoon('teams'),
+    rules: 'teams',
+  },
+  'moon-solo': {
+    ...MOONS,
+    title: 'FREE FOR ALL',
+    says: 'Eight dogs on the moon. Blocks fly high, and whoever catches most of them wins.',
+    lay: layMoon('solo'),
+    rules: 'solo',
+  },
 } as const satisfies Record<string, World>;
 
 const WORLDS = { ...TRACKS, ...MISSIONS, ...ARENAS };
@@ -240,9 +267,15 @@ export type ArenaName = keyof typeof ARENAS;
 export type WorldName = TrackName | MissionName | ArenaName;
 export const TRACK_NAMES = Object.keys(TRACKS) as TrackName[];
 export const MISSION_NAMES = Object.keys(MISSIONS) as MissionName[];
-export const ARENA_NAMES = Object.keys(ARENAS) as ArenaName[];
-export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES, ...ARENA_NAMES];
+/** Those on the screens. The moon is played by its address until one can choose a place there. */
+export const ARENA_NAMES: readonly ArenaName[] = ['arena', 'solo'];
+export const WORLD_NAMES: readonly WorldName[] = [
+  ...TRACK_NAMES,
+  ...MISSION_NAMES,
+  ...(Object.keys(ARENAS) as ArenaName[]),
+];
 export const worldOf = (name: WorldName): World => WORLDS[name];
+export const airOf = (name: WorldName): Air => worldOf(name).air ?? EARTH;
 /** The one of its kind that comes after this. */
 export const after = (name: WorldName): WorldName => {
   const { orders, arena } = worldOf(name);

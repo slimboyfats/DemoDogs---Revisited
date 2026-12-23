@@ -124,8 +124,8 @@ const OWN = 0.25;
 /** Every so many steps a rival decides anew, and a vehicle sees what there is about it. */
 const HANDS = 3;
 const ROUND = 6;
-/** Over this nothing stands in the way of those who fly in an arena. */
-const HIGHEST = 150;
+/** So much over the highest thing nothing is in the way any more of those who fly in an arena. */
+const HIGHER = 4;
 const IDLE = idle();
 const NOBODY: Told = () => {};
 /** How fast a gun is turned as a rule, in radians a second, and who points one down at people. */
@@ -244,6 +244,7 @@ export interface Noise {
     | 'spill'
     | 'cell'
     | 'spring'
+    | 'dive'
     | 'punch'
     | 'magnet'
     | 'storm';
@@ -840,7 +841,7 @@ export class Game {
     if (tick % 2) this.fly(this.dt * 2);
     this.mender.step(this.time);
     for (const p of this.pieces.all) {
-      p.step(this.dt, this.floor, this.onStruck);
+      p.step(this.dt, this.floor, this.onStruck, this.world.air);
       if (p.fuse <= 0 && !p.gone) this.burst(p);
       // in an arena nothing lies about but cubes
       else if (this.bout && (p.asleep || p.age > WHOLE)) this.ruins.crumble(p);
@@ -1698,8 +1699,9 @@ export class Game {
     this.noise('splash', x, y, Math.min(1, r / 22));
   }
 
-  /** Somebody who weighs a great deal comes down there: all that a blast does, without the fire. */
-  stomp(x: number, y: number, r: number, by: Vehicle): void {
+  /** Somebody who weighs a great deal comes down there: all that a blast does, without the fire.
+   * `pressed`: the hole is a bowl, so much flatter than one a blast makes. */
+  stomp(x: number, y: number, r: number, by: Vehicle, pressed?: number): void {
     const { world, fx } = this;
     const z = world.height(x, y);
     if (world.wet(x, y)) this.spout(x, y, r);
@@ -1707,7 +1709,7 @@ export class Game {
     fx.jolt(x, y, 3 + r * 0.32);
     this.noise('land', x, y);
     this.noise('fall', x, y);
-    this.blow(x, y, z + 4, r, by, by);
+    this.blow(x, y, z + 4, r, by, by, pressed);
   }
 
   /** What a blow of any kind does: a hole in the ground, blocks out of all that stands about, what
@@ -1719,12 +1721,14 @@ export class Game {
     r: number,
     by: Vehicle | null,
     not?: Vehicle,
+    pressed?: number,
   ): void {
     const floor = this.world.height(x, y);
     const { world, fx } = this;
     this.mines.shake(x, y, r * 2);
     if (z - floor < r * 0.8) {
-      world.land.dig({ x, y, z: floor + r * 0.42, r });
+      const dig = { x, y, z: floor + r * 0.42 * (pressed ?? 1), r };
+      world.land.dig(pressed ? { ...dig, pressed } : dig);
       this.r.marks.rub(x, y, r);
     }
     world.scare(x, y, r * 5);
@@ -1904,7 +1908,7 @@ export class Game {
 
   /** A vehicle against everything that stands or lies about it; `look`: see anew what that is. */
   private lean(v: Vehicle, i: number, look: boolean): void {
-    if (v.spec.kind === 'post' || v.z > (v.tuned ? HIGHEST : 45)) return;
+    if (v.spec.kind === 'post' || v.z > (v.tuned ? this.world.high + HIGHER : 45)) return;
     const { long, wide } = v.spec.hull;
     const round = (this.round[i] ??= []);
     if (look) {
@@ -2230,6 +2234,12 @@ export class Game {
   // ---- what wheels and springs throw up
 
   private landed(v: Vehicle, thump: number): void {
+    if (v.slammed) {
+      const high = v.slammed;
+      v.slammed = 0;
+      this.bout?.smash.lands(v, high);
+      return;
+    }
     if (this.fx.seen(v.x, v.y)) this.fx.thump(v.x, v.y, v.z, thump);
     this.fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
     if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));

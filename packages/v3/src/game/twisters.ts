@@ -6,7 +6,7 @@ import { dice } from '../models/kit';
 import { turn } from '../world/course';
 import type { Solid } from '../world/solid';
 import type { Game } from './game';
-import { FALL, type Vehicle } from './vehicle';
+import type { Vehicle } from './vehicle';
 
 /** How a whirlwind goes: how fast at its prey and how fast on the way there, from how far off that
  * is so, how sharply it turns to it, for how long it goes on, how far off it looks for somebody, how
@@ -148,7 +148,7 @@ export class Twisters {
     v.vy += ((dx / far) * TAKES.round - (dy / far) * 90 + Math.sin(t.a) * t.v - v.vy) * q;
     // up it goes, and is held there for as long as it has it
     const up = Math.max(-80, Math.min(TAKES.lift, (TAKES.high - v.z) * 4));
-    v.vz += (up - v.vz) * Math.min(1, dt * 9 * hold) + FALL * hold * dt;
+    v.vz += (up - v.vz) * Math.min(1, dt * 9 * hold) + game.world.air.fall * hold * dt;
     if (!v.flying && v.vz > 0) v.z += 2;
     v.spin += TAKES.spin * hold * dt;
     const n = Math.floor(TAKES.sheds * hold * dt + game.roll());

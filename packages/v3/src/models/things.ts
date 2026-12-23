@@ -49,6 +49,7 @@ import {
 import { dairy, logs, stump } from './dairy';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
+import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
@@ -178,6 +179,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'camp-banner': banner,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   ...STADIUM,
+  ...MOON,
   mine,
   'mine-lamp': () => block(M.tail),
   round: tracer,
@@ -213,6 +215,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...BUILT,
   ...CAMPED,
   ...HUGE,
+  ...LUNAR,
   ...PRIZED,
 };
 /** How big the blocks of a thing are beside the usual ones, by its name. */

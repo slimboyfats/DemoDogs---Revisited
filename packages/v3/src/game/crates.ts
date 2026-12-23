@@ -4,7 +4,7 @@ import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { ARENA_ARMS, CARGO, PLENTY, ROAD_ARMS, type Cargo } from '../models/pickups';
 import { thing } from '../work/shelf';
-import type { Spot } from '../world/arena';
+import type { Spot } from '../world/pitch';
 import type { Course } from '../world/course';
 import type { Vehicle } from './vehicle';
 

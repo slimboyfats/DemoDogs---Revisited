@@ -1,5 +1,6 @@
 import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
+import type { Looks } from '../world/pitch';
 import type { Game } from './game';
 import { FULL } from './load';
 
@@ -9,8 +10,8 @@ import { FULL } from './load';
  * ground rather than one thing behind another. It never rolls or nods with the vehicle, only turns
  * after the way that goes, and that softly: a picture that swings about makes one sick.
  */
-const TILT = (29 * Math.PI) / 180;
-const LENS = (56 * Math.PI) / 180;
+const LOOKS: Looks = { tilt: 29, lens: 56, climbs: 1 };
+const RADS = Math.PI / 180;
 /** How far off the eye is, and how high over the vehicle's middle and how far before it the place is
  * that it looks at. */
 const AWAY = 310;
@@ -94,16 +95,22 @@ export class Chase {
     this.rush = 0;
   }
 
+  private get looks(): Looks {
+    return this.game.bout?.arena.looks ?? LOOKS;
+  }
+
   step(dt: number): void {
     const me = this.game.shown();
+    const { mid } = me.spec;
+    const z = mid + (me.z - mid) * this.looks.climbs;
     if (!this.there) {
-      [this.x, this.y, this.z, this.a] = [me.x, me.y, me.z, me.a];
+      [this.x, this.y, this.z, this.a] = [me.x, me.y, z, me.a];
       this.seen = this.a;
       this.there = true;
     }
     // the place it looks from goes along with the vehicle at once, up and down it comes after
     [this.x, this.y] = [me.x, me.y];
-    this.z += (me.z - this.z) * Math.min(1, dt * 5);
+    this.z += (z - this.z) * Math.min(1, dt * 5);
     if (me.alive) {
       // backwards one still looks to the front
       const on = Math.max(0, Math.min(1, (me.ahead - GOES * 0.4) / GOES));
@@ -126,6 +133,7 @@ export class Chase {
   /** `off`: how far a blow has thrown it out of its place; `shake`: how much it trembles. */
   camera(aspect: number, zoom: number, off: { x: number; y: number }, shake: number): Camera {
     const { time: t } = this.game;
+    const { tilt, lens } = this.looks;
     const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
     // the first few of them do the most to it
     const full = this.load * (1.6 - 0.6 * this.load);
@@ -143,9 +151,9 @@ export class Chase {
         this.z + OVER * k + Math.sin(t * 97 + 2) * shake * 0.4,
       ],
       away: AWAY * k * wide,
-      tilt: TILT + (zoom - 1) * 0.12 + LOADED.tilt * full,
+      tilt: tilt * RADS + (zoom - 1) * 0.12 + LOADED.tilt * full,
       heading: Math.PI / 2 - this.a,
-      lens: LENS * (1 + (BOOSTS.lens - 1) * this.rush),
+      lens: lens * RADS * (1 + (BOOSTS.lens - 1) * this.rush),
       near: NEAR,
       far: FAR,
     });

@@ -47,12 +47,18 @@ export class Patch {
 /** Fills in a patch whose first column is at a place, all of it but `whole`. */
 export type Ground = (x0: number, y0: number, p: Patch) => void;
 
+/** How high it stands at a column, from the bottom of it all, before anything is dug: where that is
+ * known without working out what it is made of. */
+export type Lies = (x: number, y: number) => number;
+
 /** A ball taken out of the ground: its middle (`z` over the road's level) and its size. */
 export interface Dig {
   readonly x: number;
   readonly y: number;
   readonly z: number;
   readonly r: number;
+  /** Something heavy came down there and nothing burnt: it is a bowl, so much flatter than a ball. */
+  readonly pressed?: number;
 }
 
 /** How far past its edge a dig still blackens the ground, at the most. */
@@ -62,6 +68,7 @@ export const SCORCH = 1.75;
 export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]): void {
   const { n, height, whole, top, tall, under, deep, crust, shade, root } = p;
   for (const d of digs) {
+    const { pressed = 1 } = d;
     const far = d.r * SCORCH + 1;
     const from = (v: number, at: number): number => Math.max(0, Math.floor(v - far - at));
     const to = (v: number, at: number): number => Math.min(n - 1, Math.floor(v + far - at));
@@ -77,15 +84,16 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
         const out = Math.sqrt(flat) / d.r;
         const l = Math.sqrt(flat) || 1;
         const ray = waves((dx / l) * 2.4 + d.x, (dy / l) * 2.4 + d.y, 8);
-        const black = Math.min(1, (SCORCH - 0.62 * ray - out) / 0.7);
-        if (black <= 0) continue;
+        const near = Math.min(1, (SCORCH - 0.62 * ray - out) / 0.7);
+        if (near <= 0) continue;
+        const black = d.pressed ? 0 : near;
         if (tall[k]) {
           tall[k] = 0;
           top[k] = root;
         }
         // the edge of a hole is ragged, block by block
         const r = d.r + (dice(x, y, 3) - 0.5) * 2.2;
-        const h = r > 0 && flat < r * r ? LEVEL + d.z - Math.sqrt(r * r - flat) : DEEP;
+        const h = r > 0 && flat < r * r ? LEVEL + d.z - Math.sqrt(r * r - flat) * pressed : DEEP;
         const cut = h < height[k]!;
         if (cut) {
           height[k] = Math.max(1, Math.round(h));

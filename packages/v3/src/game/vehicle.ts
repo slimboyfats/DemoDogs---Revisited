@@ -3,6 +3,7 @@ import { apply, hung, identity, type Mat4, type Vec3 } from '../engine/math';
 import type { Arm } from '../models/pickups';
 import type { Pose } from '../models/place';
 import { sinks, stride } from '../models/stride';
+import { EARTH, type Air } from '../world/air';
 import { turn, type Place } from '../world/course';
 import { Rig, type RigPart, type Stock } from './rig';
 import type { Kin } from './garage';
@@ -40,8 +41,8 @@ export const idle = (): Controls => ({
   tow: false,
 });
 
-/** What pulls things down: more than on earth, or blocks this small would seem to float. */
-export const FALL = 300;
+/** What pulls one down that drives: it is held to the ground alike in every world. */
+export const FALL = EARTH.fall;
 /** Seconds of boost in a full tank, and how many it takes to fill: by itself, in a slide, and in the
  * wake of someone ahead. */
 const TANK = { lasts: 2.4, fills: 9, slide: 2, wake: 3 } as const;
@@ -58,10 +59,18 @@ const JUMP = { takes: 0.34, up: 190, on: 55 } as const;
 export interface Tuned {
   readonly zip: number;
   readonly fills: number;
+  /** What it is like up there once one has jumped. */
+  readonly air: Air;
 }
-/** How fast a jump goes up, and the second one out of the air; how hard the boost pushes up there, a
- * part of what it does on the ground, and what it holds against the fall; how well it turns. */
-const HOP = { up: 205, again: 165, push: 0.9, holds: 190, turns: 0.55 } as const;
+/** How fast the second jump out of the air goes up; how hard the boost pushes up there, a part of
+ * what it does on the ground; how well it turns. */
+const HOP = { again: 165, push: 0.9, turns: 0.55 } as const;
+/** What goes up faster than this is off the ground for good, and as light as its world has it; what
+ * only runs over a bump is not. */
+const LIGHT = 50;
+/** Straight down out of the air: how fast, from how far up on at the least, and what part of the way
+ * it was going it still goes; and how far it goes down on its springs at the end of it. */
+export const SLAM = { down: 680, least: 24, along: 0.3, sits: 70 } as const;
 /** Told to go back with the brake and the foot down, one there comes round on the spot in no time: if
  * it goes no faster than `under`, and the way to go is more than `from` off its nose. How much faster
  * it turns, and how soon it has stopped for that. */
@@ -175,8 +184,16 @@ export class Vehicle {
    * down since the last time. */
   hops = 0;
   private hopped = false;
-  /** It has just gone up: whoever shows it takes note. */
+  /** It has just gone up, or begun to come straight down: whoever shows it takes note. */
   leapt = false;
+  dives = false;
+  /** How far over the ground it is; and whether it is up there for good, and light. */
+  up = 0;
+  private light = false;
+  /** From how far up it comes straight down now, 0 if it does not; and from how far up it did, until
+   * somebody has seen to what that does. */
+  slams = 0;
+  slammed = 0;
   /** What it has with it, and when it may lay the next mine. */
   rockets: number;
   mines = 0;
@@ -363,7 +380,7 @@ export class Vehicle {
       this.gas = c.gas;
     }
     const zip = tuned?.zip ?? 1;
-    if (tuned) this.jumps(c.jump);
+    if (tuned) this.jumps(c.jump, tuned.air);
     const firm = this.flying ? (tuned ? HOP.turns : 0.12) : 1;
     // standing with a foot down it comes round on the spot, its wheels spinning
     const spins = u < 30 && u > -6 && this.gas > 0 ? 0.42 : 0;
@@ -385,7 +402,8 @@ export class Vehicle {
     if (spec.kind === 'mech' && !tuned) u += this.leap(c, u);
     else {
       const asked = c.boost && this.boost > 0;
-      this.boosting = (asked || this.surge > 0) && c.gas > 0 && (tuned !== null || !this.flying);
+      const can = tuned ? !this.slams : !this.flying;
+      this.boosting = (asked || this.surge > 0) && c.gas > 0 && can;
       if (this.boosting && this.surge <= 0) this.boost = Math.max(0, this.boost - dt / TANK.lasts);
     }
     const fills = slides ? TANK.slide : this.wake ? TANK.wake : (tuned?.fills ?? TANK.fills);
@@ -408,7 +426,7 @@ export class Vehicle {
     } else if (tuned && this.boosting) {
       // up there it is a rocket: along its nose, and it falls more slowly
       if (u < top) u += spec.push * zip * 2.1 * HOP.push * dt;
-      this.vz += HOP.holds * dt;
+      this.vz += tuned.air.holds * dt;
     }
     const push = (u - before) / dt;
 
@@ -501,15 +519,24 @@ export class Vehicle {
     return u < this.spec.top * 1.2 ? JUMP.on : 0;
   }
 
-  /** Up into the air by its springs, and once more from there. */
-  private jumps(down: boolean): void {
+  /** Up into the air by its springs; and once more from there, or straight down. */
+  private jumps(down: boolean, { up, slams }: Air): void {
     if (!this.flying && this.vz < 60) this.hops = 2;
     const now = down && !this.hopped;
     this.hopped = down;
     if (!now || !this.hops) return;
     const again = this.flying;
+    if (again && slams) {
+      if (this.up < SLAM.least) return;
+      this.hops = 0;
+      this.slams = this.up;
+      this.vx *= SLAM.along;
+      this.vy *= SLAM.along;
+      this.dives = true;
+      return;
+    }
     this.hops = again ? 0 : 1;
-    this.vz = Math.max(this.vz, 0) * (again ? 0.4 : 0) + (again ? HOP.again : HOP.up);
+    this.vz = Math.max(this.vz, 0) * (again ? 0.4 : 0) + (again ? HOP.again : up);
     this.z += 2;
     // level again, whichever way it lay
     this.pitching = -this.pitch * 3 - (again ? 0.6 : 0.25);
@@ -546,11 +573,19 @@ export class Vehicle {
     const climb = (fr + fl - rr - rl) / 2 / long;
     const slant = (fl + rl - fr - rr) / 2 / wide;
     const was = this.flying;
-    this.flying = this.z > mean + 1.4;
+    this.up = this.z - mean;
+    this.flying = this.up > 1.4;
     let thump = 0;
-    if (this.flying) this.vz -= FALL * dt;
+    this.light = this.flying && (this.light || this.vz > LIGHT);
+    if (this.slams && this.flying) this.vz = -SLAM.down;
+    else if (this.flying) this.vz -= (this.light && this.tuned ? this.tuned.air.fall : FALL) * dt;
     else {
-      if (was && this.vz < -70) {
+      if (this.slams) {
+        this.slammed = this.slams;
+        this.slams = 0;
+        thump = SLAM.down;
+        this.vz = -SLAM.sits;
+      } else if (was && this.vz < -70) {
         thump = -this.vz;
         // the springs take most of it, the rest throws it up again a little
         this.vz *= 0.45;

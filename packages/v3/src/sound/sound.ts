@@ -514,6 +514,12 @@ export class Sound {
         puff(0.55, 700, 0.6, 0.8 * v, 'bandpass', 2.4);
         tone(95, 0.5, 0.25 * v, 'sawtooth', 2.2);
         break;
+      case 'dive':
+        // it lets itself fall, and the air screams past it
+        tone(330 * jit, 0.1, 0.5 * v, 'square', 1.7);
+        puff(0.42, 2900, 0.7, 1.1 * v, 'bandpass', 0.28, 0.03);
+        tone(1500 * jit, 0.4, 0.22 * v, 'sawtooth', 0.24, 0.03);
+        break;
       case 'boost':
         // it catches with a thump, and the air is sucked along
         tone(66, 0.32, 0.9 * v, 'sine', 0.6);

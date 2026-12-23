@@ -7,7 +7,7 @@ import { RIM, type Bout } from './bout';
 import type { Game } from './game';
 import type { Piece } from './pieces';
 import { bump, type Touch } from './touching';
-import type { Controls, Vehicle } from './vehicle';
+import { SLAM, type Controls, type Vehicle } from './vehicle';
 
 /** From how fast on things give way to whoever drives into them. */
 const LEAST = 60;
@@ -54,6 +54,17 @@ interface Goal {
   readonly y: number;
   readonly a: number;
 }
+/** Straight down out of the sky: how far beside the place under it one that does so is led to
+ * somebody (less so if nobody drives it), or to something; how big a blow it is where it comes down,
+ * from low and from high up; how near to the middle of that one is blown to bits; how much higher up
+ * or lower down one may be to be under it at all; and how flat a bowl it leaves. */
+const SLAMS = {
+  leads: { driver: 125, other: 60, thing: 70 },
+  r: { least: 15, more: 12, from: 150 },
+  on: { driver: 22, other: 12 },
+  higher: 34,
+  pressed: 0.34,
+} as const;
 /** The boards lead one round, as if their foot were a curve: of the speed that goes at them so much
  * comes back and so much goes on along them, and the nose comes round with it at once if that was
  * more than `from`; else by and by, so soon. */
@@ -80,7 +91,7 @@ export class Smash {
   through(v: Vehicle, s: Solid, t: Touch): boolean {
     const { hold, bursts, snaps, tough } = s.model.kind;
     if (tough) return this.rams(v, s, t, tough);
-    if (hold === 'soft' || t.v < LEAST) return false;
+    if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
     if (bursts) this.sets(v, s, t);
     else if (hold === 'loose' || snaps) this.strews(v, s, t);
     else return false;
@@ -93,12 +104,12 @@ export class Smash {
     const { fx, ruins } = game;
     if (game.time < (rests.get(v) ?? 0)) return false;
     rests.set(v, game.time + RAMS.every);
-    const much = this.hot(v) ? RAMS.flat : 1;
+    const much = this.hot(v) || v.slams ? RAMS.flat : 1;
     const [ox, oy] = [v.vx * 0.3 + nx * 120, v.vy * 0.3 + ny * 120];
     const back = RAMS.back - (v.vx * nx + v.vy * ny);
     v.vx += nx * back;
     v.vy += ny * back;
-    if (speed < RAMS.from) return true;
+    if (speed < RAMS.from && !v.slams) return true;
     const fly = fx.seen(x, y) ? ruins.crumbs(s, 12, ox, oy) : undefined;
     // of the blocks that go now the first few are a cube each
     s.due += s.per * RAMS.gives * much;
@@ -244,8 +255,80 @@ export class Smash {
       ribbon(fx, v.x - c * long * 0.8 - s * side, v.y - s * long * 0.8 + c * side, v.z + 4, m);
   }
 
+  // ---- straight down
+
+  /** One begins to come straight down: on to somebody who is about under it, or on to something. */
+  dives(v: Vehicle): void {
+    v.dives = false;
+    const { game, bout } = this;
+    const { leads } = SLAMS;
+    const t = Math.max(0.05, v.up / SLAM.down);
+    let least: number = v.driven ? leads.driver : leads.other;
+    let to: { readonly x: number; readonly y: number } | null = null;
+    const near = (x: number, y: number): void => {
+      const far = Math.hypot(x - v.x, y - v.y);
+      if (far < least) [least, to] = [far, { x, y }];
+    };
+    for (const o of game.vehicles)
+      if (o.alive && o.safe <= 0 && bout.foes(v, o) && o.up < v.up)
+        near(o.x + o.vx * t, o.y + o.vy * t);
+    if (!to && bout.teams)
+      for (const h of bout.heaps) if (h.k !== v.team && h.alive) near(h.x, h.y);
+    if (!to) {
+      least = leads.thing;
+      this.lies(v.x, v.y, leads.thing, near);
+    }
+    if (to) [v.vx, v.vy] = [((to as Goal).x - v.x) / t, ((to as Goal).y - v.y) / t];
+    game.noise('dive', v.x, v.y, v === game.me ? 1 : 0.6);
+  }
+
+  /** It is down, from so high up: whoever is under it is blown to bits, what is small goes to cubes,
+   * and all about it is thrown up. */
+  lands(v: Vehicle, high: number): void {
+    const { game, bout } = this;
+    const { r: size, on, higher, pressed } = SLAMS;
+    const r = size.least + size.more * Math.min(1, high / size.from);
+    for (const o of game.vehicles) {
+      if (!o.alive || o.safe > 0 || !bout.foes(v, o) || Math.abs(o.z - v.z) > higher) continue;
+      const near = (v.driven || !o.driven ? on.driver : on.other) + o.spec.hull.wide;
+      if (Math.hypot(o.x - v.x, o.y - v.y) < near) this.flattens(v, o);
+    }
+    const under: Solid[] = [];
+    game.world.near(v.x, v.y, r, (s) => {
+      const { hold, bursts, snaps } = s.model.kind;
+      if (!RIM.test(s.model.name) && (hold === 'loose' || snaps || bursts)) under.push(s);
+    });
+    for (const s of under) {
+      [s.blowX, s.blowY] = [(s.x - v.x) * 2, (s.y - v.y) * 2];
+      if (s.model.kind.bursts) game.goUp(s, 0.06 + game.roll() * 0.1, v);
+      else game.ruins.crumble(s);
+    }
+    game.stomp(v.x, v.y, r, v, pressed);
+    if (v === game.me) game.felt = 1;
+  }
+
+  /** One came down on another out of the sky. */
+  private flattens(by: Vehicle, o: Vehicle): void {
+    const { game } = this;
+    if (game.fx.seen(o.x, o.y)) bang(game.fx, o.x, o.y, o.z + 10, 1.3);
+    game.noise('punch', o.x, o.y, by === game.me || o === game.me ? 1 : 0.6);
+    game.wreck(o, by);
+  }
+
+  /** Whether one that comes straight down is on another now. */
+  private under(v: Vehicle, o: Vehicle): boolean {
+    if (!v.slams || o.safe > 0 || o.z > v.z || !this.bout.foes(v, o)) return false;
+    return bump(v, o, SLAMS.higher) !== null;
+  }
+
   /** Two of them meet: whether that was the end of one. */
   strikes(a: Vehicle, b: Vehicle): boolean {
+    if (a.slams || b.slams) {
+      const by = this.under(a, b) ? a : this.under(b, a) ? b : null;
+      if (by) this.flattens(by, by === a ? b : a);
+      // it goes through whoever is on its own side
+      return true;
+    }
     const [p, q] = [this.at(a, b), this.at(b, a)];
     if (!p && !q) return false;
     // of two that come at each other like that the faster one has it

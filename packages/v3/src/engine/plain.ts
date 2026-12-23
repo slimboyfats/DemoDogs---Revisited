@@ -26,6 +26,8 @@ export interface Rows {
 
 /** How many blocks broad a point of it is. */
 export const POINT = 4;
+/** How far down its sides go: deeper than any hollow or hole the ground next to it has. */
+const DOWN = 16;
 /** How often ground seen at a slant is read, at the most. */
 const SLANT = 4;
 
@@ -64,13 +66,18 @@ export function rowsOf(floor: Floor, whole: Area, from: number, rows: number): R
 }
 
 const VS = `${HEAD}
-layout(location=0) in vec4 a_run;      // a run of squares: its first, how many there are
+// a run of squares: its first, how many there are; or, with none across or up, the side of some,
+// where the ground next to them may lie lower
+layout(location=0) in vec4 a_run;
 uniform mat4 u_vp;
 out highp vec2 v_at;
 void main() {
   int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID];
-  v_at = (a_run.xy + vec2(k == 1 || k == 2 ? 1.0 : 0.0, k >= 2 ? 1.0 : 0.0) * a_run.zw) * ${SQUARE.toFixed(1)};
-  gl_Position = u_vp * vec4(v_at, 0.0, 1.0);
+  bool on = k == 1 || k == 2;
+  bool up = k >= 2;
+  v_at = (a_run.xy + vec2(on, up) * a_run.zw) * ${SQUARE.toFixed(1)};
+  bool down = a_run.z == 0.0 ? on : a_run.w == 0.0 && up;
+  gl_Position = u_vp * vec4(v_at, down ? -${DOWN.toFixed(1)} : 0.0, 1.0);
 }`;
 const FS = `${HEAD}
 ${LIGHTS}
@@ -296,20 +303,33 @@ export class Plain {
     if (!whole) return;
     const [a0, b0] = [whole.x0 / SQUARE, whole.y0 / SQUARE];
     let n = 0;
-    for (let k = 0; k < own.length;) {
-      if (own[k]) {
-        k++;
-        continue;
-      }
-      const i = k % cols;
-      let long = 1;
-      while (i + long < cols && !own[k + long]) long++;
+    const run = (a: number, b: number, wide: number, high: number): void => {
       if ((n + 1) * 4 > this.list.length) {
         const more = new Int16Array(this.list.length * 2);
         more.set(this.list);
         this.list = more;
       }
-      this.list.set([a0 + i, b0 + Math.floor(k / cols), long, 1], n++ * 4);
+      const o = n++ * 4;
+      this.list[o] = a;
+      this.list[o + 1] = b;
+      this.list[o + 2] = wide;
+      this.list[o + 3] = high;
+    };
+    for (let k = 0; k < own.length;) {
+      const i = k % cols;
+      const [a, b] = [a0 + i, b0 + Math.floor(k / cols)];
+      if (own[k]) {
+        // its sides, each seen from this one
+        if (i + 1 < cols && !own[k + 1]) run(a + 1, b + 1, 0, -1);
+        if (i > 0 && !own[k - 1]) run(a, b, 0, 1);
+        if (own[k + cols] === 0) run(a + 1, b + 1, -1, 0);
+        if (own[k - cols] === 0) run(a, b, 1, 0);
+        k++;
+        continue;
+      }
+      let long = 1;
+      while (i + long < cols && !own[k + long]) long++;
+      run(a, b, long, 1);
       k += long;
     }
     own.fill(0);

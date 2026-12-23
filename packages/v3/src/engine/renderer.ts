@@ -1,4 +1,4 @@
-import { Afar, type Beyond } from './afar';
+import { Afar, LOW, type Beyond } from './afar';
 import { Domes } from './domes';
 import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, type Many, type Run } from './batch';
@@ -654,6 +654,7 @@ export class Renderer {
       gl.uniform3fv(p.u('u_dusk'), this.dusk);
       gl.uniform3f(p.u('u_known'), about[0], about[1], some ? reach - SQUARE * 1.5 : 1e9);
       gl.uniform2f(p.u('u_haze'), beyond.haze.from, 1 / beyond.haze.over);
+      gl.uniform3fv(p.u('u_air'), beyond.haze.air ?? LOW);
       if (!some) return;
       gl.uniform4f(p.u('u_fade'), about[0], about[1], reach * OVER.from, reach * OVER.to);
       gl.uniform4fv(p.u('u_whole'), plain.at);

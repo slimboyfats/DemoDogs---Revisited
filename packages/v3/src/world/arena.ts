@@ -1,17 +1,32 @@
 import type { Beyond } from '../engine/afar';
-import type { Area } from '../engine/area';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { normalize } from '../engine/math';
 import type { Floor } from '../engine/plain';
 import { cloud, dice, waves } from '../models/kit';
-import { BEHIND, BEND, BOARD, BOARDS, depthOf, ROUND, TIER, TIERS } from '../models/stadium';
+import { BEHIND, BEND, depthOf, ROUND, TIER, TIERS } from '../models/stadium';
 import { BUILT, HALL, LENGTHS } from '../models/town';
 import { STAND } from '../models/trackside';
-import { Course, type Corner } from './course';
+import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
-import { HALF } from './track';
-import { Yard, type Laid, type Lie } from './yard';
+import {
+  homely,
+  HOMES,
+  lap,
+  lined,
+  oblong,
+  of,
+  outside,
+  Pitch,
+  plates,
+  road,
+  slabs,
+  spots,
+  WHOLE,
+  type Arena,
+  type Rules,
+} from './pitch';
+import type { Laid, Lie } from './yard';
 
 /**
  * The arena: a stadium as long as eighty-seven cars, with a home at each end and a wide open lawn
@@ -19,88 +34,17 @@ import { Yard, type Laid, type Lie } from './yard';
  * two villages, halls of glass, fuel yards, car parks, building sites, avenues and stacks of crates.
  * What is knocked off things here is what everyone is after (game/bout.ts). It is seen from behind
  * one's own vehicle, so it is looked at from every side, and from one end of it to the other.
- *
- * Neither half may be the better one: whatever stands in one stands in the other, turned half round
- * about the middle.
  */
-
-/** Where a team brings what it has gathered: a dome on the ground, its middle and its size. */
-export interface Home {
-  readonly x: number;
-  readonly y: number;
-  readonly r: number;
-}
-
-/** Where something hangs that is good to have: `big` for a weapon, or a tank full of boost. */
-export interface Spot {
-  readonly x: number;
-  readonly y: number;
-  readonly big: boolean;
-}
-
-/** The two ways to play in an arena: two teams that each fill a dome, or everyone for themselves,
- * where what counts is what is on one's own vehicle when the time is up. */
-export type Rules = 'teams' | 'solo';
-
-/** What a world has that is an arena. */
-export interface Arena {
-  /** All there is of it, a multiple of 64 each way. */
-  readonly whole: Area;
-  /** How far off anything of it is kept, where it is too big for all of it to be (engine/kept.ts). */
-  readonly sees?: number;
-  readonly homes: readonly Home[];
-  /** How far a place lies inside of what shuts it in, less than nothing for one that is outside. */
-  readonly inside: (x: number, y: number) => number;
-  /** The land round it. */
-  readonly beyond: Beyond;
-  /** The crates, and the plates with something for the tank. */
-  readonly crates: readonly Spot[];
-  readonly pads: readonly Spot[];
-}
 
 /** Its edge, where the boards are: half its length and breadth, and how round its corners are. Each
  * side is as long as a number of grandstands. */
 const EDGE = { x: 2790, y: 2267, r: 909 } as const;
 const SIDES = { long: 18, short: 13, each: 209 } as const;
-const WHOLE: Area = { x0: -2944, y0: -2432, x1: 2944, y1: 2432 };
 
 /** The road that goes round it: how far its middle is from the edge, and half its width. */
 const LAP = { off: 114, half: 84 } as const;
-const [LONG, WIDE, TURN] = [EDGE.x - LAP.off, EDGE.y - LAP.off, EDGE.r - LAP.off];
-const CORNERS: readonly Corner[] = [
-  [LONG, -WIDE, TURN],
-  [LONG, WIDE, TURN],
-  [-LONG, WIDE, TURN],
-  [-LONG, -WIDE, TURN],
-];
-export const arenaCourse = (): Course => new Course(CORNERS, HALF, 640, 400);
-
-const HOME = { x: 2130, r: 176 } as const;
-const HOMES: readonly Home[] = [-1, 1].map((k) => ({ x: k * HOME.x, y: 0, r: HOME.r }));
-
-/** Where they set out who are all for themselves: about the middle, so far off it, looking there. */
-const AROUND = { x: 2300, y: 1750 } as const;
-export function around(k: number): { x: number; y: number; a: number } {
-  const a = k * Math.PI * 2 + 0.3;
-  const [x, y] = [Math.cos(a) * AROUND.x, Math.sin(a) * AROUND.y];
-  return { x, y, a: Math.atan2(-y, -x) };
-}
-
-/** How far outside of the edge a place lies, less than nothing inside of it. */
-function out(x: number, y: number): number {
-  const u = Math.abs(x) - EDGE.x + EDGE.r;
-  const v = Math.abs(y) - EDGE.y + EDGE.r;
-  if (u > 0 && v > 0) return Math.hypot(u, v) - EDGE.r;
-  return Math.max(u, v) - EDGE.r;
-}
-
-/** The same places in both halves. */
-function spots(big: boolean, l: readonly (readonly [number, number])[]): Spot[] {
-  return l.flatMap(([x, y]) => [
-    { x, y, big },
-    { x: -x, y: -y, big },
-  ]);
-}
+export const arenaCourse = (): Course => lap(EDGE, LAP.off);
+const out = outside(EDGE);
 
 // ---- where things are in one half of it; the other has the same, turned
 
@@ -129,10 +73,6 @@ const GROVES = [
   [1520, -1290],
 ] as const;
 
-/** Crates right before the noses of those who set out, so far off, two rows of them or one: nobody
- * has to look for what it is all about. */
-const FIRST = { teams: 440, solo: 350, apart: 47, behind: 42 } as const;
-
 /** Where the tank is filled up: all of it in the corners of the road that goes round and in the
  * middle of its long sides, some of it on the way from one place to the next. */
 const BIG_PADS = [
@@ -160,9 +100,6 @@ const SMALL_PADS = [
   [0, 850],
   [0, 1500],
 ] as const;
-/** How far it is from the middle of a plate to its rim. */
-const PLATES = { small: 23, big: 42 } as const;
-
 export const ARENA: Arena = {
   whole: WHOLE,
   sees: 640,
@@ -190,52 +127,23 @@ export const ARENA_DAY: Light = {
 
 // ---- the ground
 
-/** A floor of this, so light: 0 to 1 is dark to bright among its own kind. */
-const of = (m: number, light: number): number =>
-  m + (Math.max(0, Math.min(15, Math.floor(light * 16))) << 8);
-
-/** Slabs of stone, laid in a pattern. */
-function slabs(x: number, y: number, roll: number, big = 10): number {
-  const [a, b] = [Math.floor(x / big), Math.floor(y / big)];
-  return of((a + b) & 1 ? M.paving : M.pavingDark, 0.25 + dice(a, b, 3) * 0.3 + roll * 0.2);
-}
-
-/** A road: tar, its edges white; `off`: how far from its middle, `along` for the dashes there. */
-function road(
-  x: number,
-  y: number,
-  off: number,
-  half: number,
-  along: number,
-  roll: number,
-): number {
-  if (off > half - 7) return of(M.line, 0.45 + roll * 0.3);
-  if (off < 3.5 && Math.floor(along / 44) & 1) return of(M.line, 0.4 + roll * 0.3);
-  const worn = waves(x / 34, y / 34, 7) * 0.6 + waves(x / 9, y / 9, 8) * 0.4;
-  return of(worn + roll * 0.22 > 0.86 ? M.tarWorn : M.tar, 0.22 + worn * 0.24 + roll * 0.25);
-}
-
-/** How far inside of an oblong of this half size a place is. */
-const within = (u: number, v: number, w: number, h: number): number =>
-  Math.min(w - Math.abs(u), h - Math.abs(v));
-
 /** What the ground is where something stands on it: where that is lawn, what is told as 0. `x`, `y`
  * are of the half that is described; `roll` is a number of the place's own. */
 function floors(x: number, y: number, roll: number): number {
   // the village: slabs, and a road through it
   let [u, v] = [x - VILLAGE.x, y - VILLAGE.y];
-  let deep = within(u, v, 316, 196);
+  let deep = oblong(u, v, 316, 196);
   if (deep > 0) {
     if (deep < 9) return of(M.stoneLight, 0.45 + roll * 0.25);
     return Math.abs(v) < 40 ? road(x, y, Math.abs(v), 40, Math.abs(u), roll) : slabs(x, y, roll);
   }
   // about the hall of glass: broad slabs
   [u, v] = [x - GLASS.x, y - GLASS.y];
-  deep = within(u, v, 216, 124);
+  deep = oblong(u, v, 216, 124);
   if (deep > 0) return deep < 9 ? of(M.stoneLight, 0.5) : slabs(x, y, roll, 16);
   // where cars are parked: tar with white bays
   [u, v] = [x - PARK.x, y - PARK.y];
-  deep = within(u, v, 214, 122);
+  deep = oblong(u, v, 214, 122);
   if (deep > 0) {
     if (deep < 7) return of(M.stoneLight, 0.4 + roll * 0.3);
     const bay = Math.abs(((u + PARK.bay * 8) % PARK.bay) - 0) < 3 && Math.abs(v) > 26;
@@ -244,7 +152,7 @@ function floors(x: number, y: number, roll: number): number {
   }
   // the fuel yard: concrete, a warning about its edge
   [u, v] = [x - FUEL.x, y - FUEL.y];
-  deep = within(u, v, 246, 142);
+  deep = oblong(u, v, 246, 142);
   if (deep > 0) {
     if (deep < 13)
       return of((Math.floor((x + y) / 12) & 1) === 0 ? M.yellow : M.black, 0.4 + roll * 0.25);
@@ -259,36 +167,12 @@ function floors(x: number, y: number, roll: number): number {
   }
   // the path between the trees
   [u, v] = [x - AVENUE.x, y - AVENUE.y];
-  deep = within(u, v, AVENUE.gap * 2.5, 34 + waves(x / 50, 0, 15) * 8);
+  deep = oblong(u, v, AVENUE.gap * 2.5, 34 + waves(x / 50, 0, 15) * 8);
   if (deep > 0) return of(deep < 4 ? M.dirt : M.sand, 0.4 + roll * 0.35);
   return 0;
 }
 
-/** The plates under what fills the tank, let into the ground: steel in a rim of black and yellow.
- * They are looked up by the square of 64 a place is in, as this is asked of every block there is. */
-const plates = new Map<number, Spot[]>();
-const squareOf = (x: number, y: number): number =>
-  (Math.floor(y / 64) + 64) * 128 + Math.floor(x / 64) + 64;
-for (const p of ARENA.pads) {
-  const r = p.big ? PLATES.big : PLATES.small;
-  const seen = new Set<number>();
-  for (const dx of [-r, 0, r]) for (const dy of [-r, 0, r]) seen.add(squareOf(p.x + dx, p.y + dy));
-  for (const k of seen) plates.set(k, [...(plates.get(k) ?? []), p]);
-}
-function plate(x: number, y: number, roll: number): number {
-  for (const p of plates.get(squareOf(x, y)) ?? []) {
-    const r = Math.hypot(x - p.x, y - p.y) / (p.big ? PLATES.big : PLATES.small);
-    if (r > 1) continue;
-    if (r > 0.94) return of(M.steelDark, 0.4 + roll * 0.3);
-    if (r > 0.72) {
-      const turn = (Math.atan2(y - p.y, x - p.x) / Math.PI + 1) * (p.big ? 14 : 8);
-      return of((turn + r * 2) % 2 < 1 ? M.petalYellow : M.coal, 0.4 + roll * 0.3);
-    }
-    if (r > 0.66) return of(M.chrome, 0.5 + roll * 0.2);
-    return of(((x >> 2) + (y >> 2)) & 1 ? M.steel : M.steelDark, 0.4 + roll * 0.3);
-  }
-  return 0;
-}
+const plate = plates(ARENA.pads);
 
 /** What the ground is made of at a place: one sum for what is near and for what is far off. */
 export const arenaFloor: Floor = (px, py) => {
@@ -300,22 +184,12 @@ export const arenaFloor: Floor = (px, py) => {
   if (edge > -LAP.off + LAP.half + 6) return slabs(x, y, roll);
   const lap = Math.abs(edge + LAP.off);
   if (lap < LAP.half) return road(x, y, lap, LAP.half, Math.abs(x) + Math.abs(y), roll);
-  // the homes: rings in the team's colour
-  const home = Math.hypot(Math.abs(x) - HOME.x, y);
-  if (home < HOME.r + 16) {
-    const team = x < 0 ? M.blue : M.orange;
-    if (home > HOME.r + 5) return of(M.line, 0.45 + roll * 0.3);
-    if (home > HOME.r - 6) return of(team, 0.35 + roll * 0.35);
-    const ring = Math.floor(home / 21) & 1;
-    return of(ring ? M.paving : x < 0 ? M.sky : M.coral, 0.32 + roll * 0.36);
-  }
+  const home = homely(x, y, roll);
+  if (home) return home;
   // what is the same in both halves, turned
   const made = x < 0 ? floors(-x, -y, roll) : floors(x, y, roll);
   if (made) return made;
-  // the lines of a pitch: across its middle, round that, and before each home
-  const mid = Math.hypot(x, y);
-  if (Math.abs(x) < 5 || Math.abs(mid - 420) < 5 || mid < 20 || Math.abs(home - 560) < 5)
-    return of(M.line, 0.45 + roll * 0.25);
+  if (lined(x, y)) return of(M.line, 0.45 + roll * 0.25);
   // mown in broad bands
   const soft = waves(x / 60, y / 60, 5);
   const band = Math.floor((x + 4096) / 160) & 1;
@@ -349,7 +223,7 @@ export const layArena =
   (course: Course, land: Lie): Laid =>
     new Stadium(course, land, rules).laid;
 
-class Stadium extends Yard {
+class Stadium extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.ring();
@@ -358,38 +232,13 @@ class Stadium extends Yard {
     this.green();
     this.stacks();
     this.first(rules);
-    for (const [k, h] of HOMES.entries())
-      for (let i = 0; i < 8; i++) {
-        const a = ((i + 0.5) / 8) * Math.PI * 2;
-        const [x, y] = [h.x + Math.cos(a) * (h.r + 26), h.y + Math.sin(a) * (h.r + 26)];
-        this.laid.poles.push({ look: (i + k) % 3, x, y, z: 0, own: dice(i, k, 4) });
-      }
-  }
-
-  /** The same in both halves. */
-  private both(name: string, x: number, y: number, a = 0, sink = 0): void {
-    this.put(name, x, y, a, sink);
-    this.put(name, -x, -y, a + Math.PI, sink);
+    this.flags();
   }
 
   /** Boards along the edge, stands behind them, and the tiers over those: `n` of them follow one
    * another along each side and round each corner. */
   private ring(): void {
-    const [lx, ly] = [EDGE.x - EDGE.r, EDGE.y - EDGE.r];
-    /** Something `off` outside of the edge, `at` along a side, 0 being its middle, or round a corner
-     * by so much of it. */
-    const side = (k: number, at: number, off: number): [number, number, number] => {
-      const way = (k * Math.PI) / 2;
-      const [c, s] = [Math.round(Math.cos(way)), Math.round(Math.sin(way))];
-      const far = (k % 2 ? EDGE.y : EDGE.x) + off;
-      return [c * far - s * at, s * far + c * at, way - Math.PI / 2];
-    };
-    const corner = (k: number, t: number, off: number): [number, number, number] => {
-      const way = (k + t) * (Math.PI / 2);
-      const [sx, sy] = [k === 0 || k === 3 ? 1 : -1, k < 2 ? 1 : -1];
-      const r = EDGE.r + off;
-      return [sx * lx + Math.cos(way) * r, sy * ly + Math.sin(way) * r, way - Math.PI / 2];
-    };
+    this.boarded(EDGE);
     const { scenery } = this.laid;
     /** How far the front of the stands is from the edge: in a corner, where they are straight. */
     const front = BEND - EDGE.r;
@@ -397,22 +246,12 @@ class Stadium extends Yard {
     for (let k = 0; k < 4; k++) {
       const n = k % 2 ? SIDES.long : SIDES.short;
       const long = n * SIDES.each;
-      const boards = Math.round(long / (BOARD.long + 1));
-      for (let i = 0; i < boards; i++) {
-        const [x, y, a] = side(k, ((i + 0.5) / boards - 0.5) * long, BOARD.deep / 2);
-        this.put(`board${(i + k) % BOARDS}`, x, y, a);
-      }
-      const round = 9;
-      for (let i = 0; i < round; i++) {
-        const [x, y, a] = corner(k, (i + 0.5) / round, BOARD.deep / 2 + 1);
-        this.put(`board${(i + k + 1) % BOARDS}`, x, y, a);
-      }
       for (let i = 0; i < n + ROUND; i++) {
         const bend = i >= n;
         const at = (off: number): [number, number, number] =>
           bend
-            ? corner(k, (i - n + 0.5) / ROUND, front + off)
-            : side(k, ((i + 0.5) / n - 0.5) * long, front + off);
+            ? this.corner(EDGE, k, (i - n + 0.5) / ROUND, front + off)
+            : this.side(EDGE, k, ((i + 0.5) / n - 0.5) * long, front + off);
         this.terrace(seats++, ...at(STAND.deep / 2), bend ? BEND : 0);
         const team = at(0)[0] < 0 ? 'blue' : 'orange';
         for (const [name, t] of Object.entries(TIERS)) {
@@ -428,7 +267,7 @@ class Stadium extends Yard {
           });
         }
       }
-      const [x, y, a] = corner(k, 0.5, BEHIND + depthOf(TIERS.low) * TIER + 60);
+      const [x, y, a] = this.corner(EDGE, k, 0.5, BEHIND + depthOf(TIERS.low) * TIER + 60);
       scenery.push({ name: 'mast', x, y, z: 0, a });
     }
   }
@@ -484,30 +323,6 @@ class Stadium extends Yard {
     for (const [k, [x, y]] of STACKS.entries())
       for (const [i, name] of l.entries())
         this.both(name, x - 60 + (i % 4) * 40, y - 20 + (i >> 2) * 40, (dice(k, i) - 0.5) * 0.5);
-  }
-
-  /** The crates before those who set out. */
-  private first(rules: Rules): void {
-    const { teams, solo, apart, behind } = FIRST;
-    const turned = (i: number, k: number): number => (dice(i, k, 6) - 0.5) * 0.5;
-    if (rules === 'teams')
-      for (let i = 0; i < 9; i++) {
-        const [row, y] = i < 5 ? [0, (i - 2) * apart] : [1, (i - 6.5) * apart];
-        const name = i === 2 ? 'barrel-green' : 'crate';
-        this.both(name, HOME.x - teams - row * behind, y, turned(i, 0));
-      }
-    else
-      for (let k = 0; k < 8; k++) {
-        const { x, y, a } = around(k / 8);
-        const [c, s] = [Math.cos(a), Math.sin(a)];
-        for (const i of [-1, 0, 1])
-          this.put(
-            'crate',
-            x + c * solo - s * i * apart,
-            y + s * solo + c * i * apart,
-            a + turned(i, k),
-          );
-      }
   }
 }
 

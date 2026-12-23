@@ -173,6 +173,22 @@ const LIST = {
   furDark: { color: '#5d3b22', rough: 0.95, grain: 0.14 },
   gold: { color: '#ffc21a', rough: 0.24, metal: 0.3, glow: 0.14, grain: 0.05, groove: 0.6 },
   goldLight: { color: '#fff0a0', rough: 0.2, metal: 0.2, glow: 0.2, grain: 0.03, groove: 0.6 },
+  moon: { color: '#a2a4b4', rough: 1, grain: 0.13 },
+  moonLight: { color: '#bcbecb', rough: 1, grain: 0.11 },
+  moonPale: { color: '#d6d8e2', rough: 1, grain: 0.09 },
+  moonSea: { color: '#85889c', rough: 1, grain: 0.14 },
+  moonDark: { color: '#666980', rough: 1, grain: 0.15 },
+  moonDeep: { color: '#4a4c61', rough: 1, grain: 0.16 },
+  crag: { color: '#86889c', rough: 0.95, grain: 0.13, tough: 1.1 },
+  cragLight: { color: '#a6a8b9', rough: 0.95, grain: 0.12, tough: 1.1 },
+  cragPale: { color: '#c4c6d3', rough: 0.95, grain: 0.1, tough: 1.1 },
+  cragDark: { color: '#62647a', rough: 0.95, grain: 0.15, tough: 1.1 },
+  solar: { color: '#2350b8', rough: 0.14, metal: 0.35, grain: 0.1, tough: 0.7 },
+  solarLight: { color: '#3d78e0', rough: 0.14, metal: 0.3, grain: 0.08, tough: 0.7 },
+  foil: { color: '#e9a62c', rough: 0.32, metal: 0.55, grain: 0.2, tough: 0.7 },
+  foilDark: { color: '#b87416', rough: 0.36, metal: 0.55, grain: 0.2, tough: 0.7 },
+  hull: { color: '#f4f4f2', rough: 0.35, grain: 0.05, tough: 1.1 },
+  hullDark: { color: '#c9ccd3', rough: 0.4, grain: 0.07, tough: 1.1 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;
@@ -236,6 +252,12 @@ const LAYS: Partial<Record<MaterialName, 'grass' | 'smooth'>> = {
   desertDark: 'smooth',
   bed: 'smooth',
   bedDark: 'smooth',
+  moon: 'smooth',
+  moonLight: 'smooth',
+  moonPale: 'smooth',
+  moonSea: 'smooth',
+  moonDark: 'smooth',
+  moonDeep: 'smooth',
 };
 
 const spreads = Uint8Array.from([0, ...names.map((n) => (LAYS[n] ? 1 : 0))]);

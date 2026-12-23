@@ -1,10 +1,11 @@
 import { cube, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
-import type { Arena } from '../world/arena';
+import type { Arena } from '../world/pitch';
+import { EARTH, type Air } from '../world/air';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
-import { FALL, type Vehicle } from './vehicle';
+import type { Vehicle } from './vehicle';
 
 /** A side of a loose cube, in blocks. */
 export const EDGE = 4;
@@ -16,8 +17,9 @@ const WORTH = { any: 16, more: 900 } as const;
 /** Seconds one lies about outside the domes until it is gone, and for how many at the end of that it
  * gets smaller; and how many are looked at in a step. */
 const STAYS = { for: 28, fades: 2.5, looks: 110 } as const;
-/** How far off a magnet reaches, and how far off one that is on its way is let go again. */
-export const MAGNET = { reach: 92, lets: 160 } as const;
+/** How far off a magnet reaches, and how much further up and down; and how far off one that is on
+ * its way is let go again. */
+export const MAGNET = { reach: 92, over: 40, lets: 160 } as const;
 /** The same for a big magnet out of a crate; how much faster they come to it; and how many it has out
  * of a heap that is not its own side's at a time. */
 export const GREAT = { reach: 290, lets: 420, hurries: 2.1, rips: 5 } as const;
@@ -85,6 +87,9 @@ export class Scrap {
   readonly lots: Uint16Array;
   readonly lotsWide: number;
 
+  /** What it is like up there where they fly, and how much more slowly all of it falls. */
+  private readonly air: Air;
+  private readonly slow: number;
   /** How many are in each of the domes. */
   readonly held: number[];
   /** How many there are. */
@@ -95,6 +100,8 @@ export class Scrap {
     readonly arena: Arena,
   ) {
     const { x0, y0, x1, y1 } = arena.whole;
+    this.air = game.world.air;
+    this.slow = this.air.fall / EARTH.fall;
     this.wide = (x1 - x0) / EDGE;
     this.deep = (y1 - y0) / EDGE;
     this.top = new Int16Array(this.wide * this.deep);
@@ -142,8 +149,7 @@ export class Scrap {
       s.due += each;
       if (s.due < per) return;
       s.due -= per;
-      const [vx, vy, vz] = way(x, y, z);
-      this.add(x, y, z, vx, vy, vz, m, undefined, SHY, s.whose);
+      this.throws([x, y, z], way(x, y, z), m, undefined, SHY, s.whose);
     };
   }
 
@@ -201,6 +207,26 @@ export class Scrap {
       const m = cells[i]!;
       if (m) told(...s.place(i), m);
     }
+  }
+
+  /** One flies off that way, as high as it does in this world. */
+  throws(
+    [x, y, z]: Vec3,
+    [vx, vy, vz]: Vec3,
+    m: number,
+    own?: number,
+    shy?: number,
+    whose?: number,
+  ): void {
+    this.add(x, y, z, vx, vy, vz * this.air.tall, m, own, shy, whose);
+  }
+
+  /** One is sent to a place, and is there after `t` seconds. */
+  sent([x, y, z]: Vec3, [tx, ty, tz]: Vec3, t: number, m: number, own: number): void {
+    const { fall, drag } = this.air;
+    // what the air takes of its speed it has more of as it sets out
+    const by = drag ? drag / (1 - Math.exp(-drag * t)) : 1 / t;
+    this.add(x, y, z, (tx - x) * by, (ty - y) * by, (tz - z) / t + (fall / 2) * t, m, own);
   }
 
   add(
@@ -348,7 +374,7 @@ export class Scrap {
       this.lift(i);
       this.vx[i] = -dx * ROLLS.on;
       this.vy[i] = -dy * ROLLS.on;
-      this.vz[i] = ROLLS.up * 0.5;
+      this.vz[i] = ROLLS.up * 0.5 * this.slow;
     }
   }
 
@@ -381,7 +407,12 @@ export class Scrap {
   /** Through the air, and down. Gives back whether it goes on. */
   private flies(i: number, dt: number): boolean {
     const { inside } = this.arena;
-    this.vz[i]! -= FALL * dt;
+    const { fall, drag } = this.air;
+    this.vz[i]! -= fall * dt;
+    if (drag) {
+      this.vx[i]! *= 1 - drag * dt;
+      this.vy[i]! *= 1 - drag * dt;
+    }
     let x = this.x[i]! + this.vx[i]! * dt;
     let y = this.y[i]! + this.vy[i]! * dt;
     const z = (this.z[i]! += this.vz[i]! * dt);
@@ -418,7 +449,7 @@ export class Scrap {
     this.z[i] = roof + EDGE / 2;
     const down = -this.vz[i]!;
     if (down > BOUNCE.least || sq(this.vx[i]!) + sq(this.vy[i]!) > sq(BOUNCE.least)) {
-      this.vz[i] = Math.max(24, down * BOUNCE.up);
+      this.vz[i] = Math.max(24 * this.slow, down * BOUNCE.up);
       this.vx[i]! *= BOUNCE.on;
       this.vy[i]! *= BOUNCE.on;
       return true;
@@ -427,7 +458,7 @@ export class Scrap {
     if (way) {
       this.vx[i] = way[0] * ROLLS.on;
       this.vy[i] = way[1] * ROLLS.on;
-      this.vz[i] = ROLLS.up;
+      this.vz[i] = ROLLS.up * this.slow;
       return true;
     }
     this.lies(i, c, roof);
@@ -504,8 +535,16 @@ export class Scrap {
       this.is[i] = Is.Pulled;
       this.by[i] = who;
     };
+    // what flies far over it, or lies far under one that flies, is out of its reach
+    const high = r + (great ? 0 : MAGNET.over);
     for (const i of this.awake)
-      if (this.is[i] === Is.Flying && sq(this.x[i]! - v.x) + sq(this.y[i]! - v.y) < r * r) take(i);
+      if (
+        this.is[i] === Is.Flying &&
+        sq(this.x[i]! - v.x) + sq(this.y[i]! - v.y) < r * r &&
+        Math.abs(this.z[i]! - v.z) < high
+      )
+        take(i);
+    if (v.up > high) return;
     let room = load.room;
     this.each(v.x, v.y, r, (c) => {
       // the top one of each heap first; the rest have their turn
@@ -539,7 +578,7 @@ export class Scrap {
       if (up > 0.86) {
         this.vx[i] = c * 170 - s * 200;
         this.vy[i] = s * 170 + c * 200;
-        this.vz[i] = 60 + game.roll() * 90;
+        this.vz[i] = (60 + game.roll() * 90) * this.air.tall;
         this.shy[i] = game.time + 0.7;
         continue;
       }
@@ -547,7 +586,7 @@ export class Scrap {
       const out = (r * (0.14 + 0.8 * up) - far) * 3.4;
       this.vx[i]! += (c * out - s * 330 - this.vx[i]!) * k;
       this.vy[i]! += (s * out + c * 330 - this.vy[i]!) * k;
-      this.vz[i]! += (170 + 130 * up - this.vz[i]!) * k + FALL * dt;
+      this.vz[i]! += (170 + 130 * up - this.vz[i]!) * k + this.air.fall * dt;
     }
     let n = 12;
     this.each(x, y, r * 0.8, (c) => {
@@ -584,7 +623,8 @@ export class Scrap {
       const v = 330 * k;
       this.vx[i]! += (dx / far) * v + (game.roll() - 0.5) * 50;
       this.vy[i]! += (dy / far) * v + (game.roll() - 0.5) * 50;
-      this.vz[i] = Math.max(this.vz[i]!, 0) + Math.max(0, dz / far) * v * 0.5 + 70 + 190 * k;
+      const up = Math.max(0, dz / far) * v * 0.5 + 70 + 190 * k;
+      this.vz[i] = Math.max(this.vz[i]!, 0) + up * this.air.tall;
       if (this.is[i] === Is.Pulled) this.is[i] = Is.Flying;
       this.shy[i] = Math.max(this.shy[i]!, game.time + SHY);
     };
@@ -629,7 +669,8 @@ export class Scrap {
         const out = own ? 0.1 : 0.5;
         this.vx[i] = v.vx * hard - s * side * out * 5 + (game.roll() - 0.5) * 40;
         this.vy[i] = v.vy * hard + c * side * out * 5 + (game.roll() - 0.5) * 40;
-        this.vz[i] = (own ? 60 : 80) + game.roll() * (over ? 30 : 40 + v.speed * 0.45);
+        const up = (own ? 60 : 80) + game.roll() * (over ? 30 : 40 + v.speed * 0.45);
+        this.vz[i] = up * this.air.tall;
       }
     });
     return n;

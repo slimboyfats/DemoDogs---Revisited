@@ -6,7 +6,17 @@ import { PASS, type Area, type Handle, type Renderer } from '../engine/renderer'
 import type { Pool } from '../work/pool';
 import type { WorldName } from './worlds';
 import type { Lie } from './yard';
-import { DEEP, LEVEL, Patch, SCORCH, SQUARE, takeOut, type Dig, type Ground } from './ground';
+import {
+  DEEP,
+  LEVEL,
+  Patch,
+  SCORCH,
+  SQUARE,
+  takeOut,
+  type Dig,
+  type Ground,
+  type Lies,
+} from './ground';
 
 /** One square of country: what is known of it, and its picture once that is built. */
 interface Square {
@@ -65,8 +75,8 @@ export class Land {
     private readonly pool: Pool,
     /** How far off the place one looks at any of it is ever drawn. */
     private readonly sees = Infinity,
-    /** Whether it lies at the road's level everywhere, but for its holes. */
-    private readonly flat = false,
+    /** How high it is anywhere, but for its holes, where that is known. */
+    private readonly lies?: Lies,
   ) {}
 
   /** Whether a square is so near to a place that it is ever drawn. */
@@ -149,17 +159,18 @@ export class Land {
 
   private readonly one = new Patch(1);
 
-  /** Look over the bit of a square that `i` is in, as no builder has done that yet. Of flat ground
-   * that is only how high it is: cubes fly all over an arena and ask for no more, and what it is
-   * made of takes a hundred times as long. Whoever does want that asks for it column by column. */
+  /** Look over the bit of a square that `i` is in, as no builder has done that yet. In an arena that
+   * is only how high it is: cubes fly all over it and ask for no more, and what it is made of takes
+   * a hundred times as long. Whoever does want that asks for it column by column. */
   private survey(s: Square): void {
     const p = this.bit;
     const u = (this.i % SQUARE) >> 3;
     const v = Math.floor(this.i / SQUARE) >> 3;
     const x0 = s.a * SQUARE + u * BIT;
     const y0 = s.b * SQUARE + v * BIT;
-    if (this.flat) {
-      p.height.fill(LEVEL);
+    if (this.lies) {
+      for (let j = 0, k = 0; j < BIT; j++)
+        for (let i = 0; i < BIT; i++, k++) p.height[k] = this.lies(x0 + i, y0 + j);
       p.tall.fill(0);
     } else {
       this.ground(x0, y0, p);
@@ -187,7 +198,7 @@ export class Land {
   /** Take a ball out of the ground, for good. */
   dig(d: Dig): void {
     const far = d.r * SCORCH + 4;
-    this.r.plain.burn(d.x, d.y, d.r * SCORCH);
+    if (!d.pressed) this.r.plain.burn(d.x, d.y, d.r * SCORCH);
     for (let b = square(d.y - far); b <= square(d.y + far); b++)
       for (let a = square(d.x - far); a <= square(d.x + far); a++) {
         const s = this.square(a, b);

@@ -30,7 +30,7 @@ export function assembled(make: Kin): Assembled {
 /** What there is in every world, by what its name begins with, and what on every track besides. */
 const COMMON = ['crate', 'barrel', 'cargo', 'mine', 'round', 'rocket', 'parachute', 'arms', 'cell'];
 const RACED = ['stand', 'tower', 'lamp', 'kerb', 'wall', 'tyres', 'arrows', 'fan', 'flag'];
-const WATCHED = ['stand', 'corner-stand', 'tier', 'mast', 'board', 'fan', 'flag'];
+const WATCHED = ['stand', 'board', 'fan', 'flag'];
 
 /** All that is needed to race in a world, what takes longest first, so that no builder is left with
  * that at the end. */

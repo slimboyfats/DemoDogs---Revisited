@@ -3,7 +3,7 @@ import { RINGS } from '../engine/domes';
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
-import { around, type Arena, type Home, type Rules } from '../world/arena';
+import { around, type Arena, type Home, type Rules } from '../world/pitch';
 import { turn, type Stand } from '../world/course';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
@@ -35,7 +35,7 @@ const FLARES = 0.5;
 
 /** It is a long way from one end to the other: how much faster they are than on a road, and in how
  * many seconds a tank is full again if one finds nothing for it. */
-const TUNED: Tuned = { zip: 1.5, fills: 24 };
+const TUNED = { zip: 1.5, fills: 24 } as const;
 /** How much of its speed a vehicle that is piled up to the top still has. */
 const HEAVY = 0.72;
 /** What each cube takes of its speed that it has to push out of its way. */
@@ -71,7 +71,7 @@ const CLICKS = 0.05;
 const LOOKS = { far: 700, side: 0.8 } as const;
 /** What stands in an arena and nobody is after. */
 export const RIM =
-  /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge)/;
+  /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge|crag)/;
 /** How many cubes a second a big magnet has off somebody who is near, and how near that is. */
 const RIPS = { rate: 70, reach: 250 } as const;
 
@@ -126,6 +126,7 @@ export class Bout {
   private brought = 0;
   private quiet = 0;
   private clicked = 0;
+  private readonly tuned: Tuned;
   readonly scrap: Scrap;
   readonly pads: Pads;
   readonly drops: Drops;
@@ -144,6 +145,7 @@ export class Bout {
     private readonly all: number,
     private readonly people: number,
   ) {
+    this.tuned = { ...TUNED, air: game.world.air };
     this.scrap = new Scrap(game, arena);
     this.pads = new Pads(game.r, game, arena.pads);
     this.drops = new Drops(game.r, game, this);
@@ -178,7 +180,7 @@ export class Bout {
   joins(v: Vehicle, i: number): void {
     v.team = this.side(i);
     v.load = new Load(v);
-    v.tuned = TUNED;
+    v.tuned = this.tuned;
     v.rockets = 0;
     v.rig.bare();
     const { parts } = v.rig;
@@ -329,6 +331,7 @@ export class Bout {
       if (game.waiting || !game.race.running || this.over) continue;
       v.help = (1 - (1 - HEAVY) * (load.n / FULL)) * this.evens.pace(v);
       if (v.leapt) this.leaps(v);
+      if (v.dives) this.smash.dives(v);
       if (v.strain) this.mends(v);
       if ((tick + i) % 4 === 0) {
         scrap.pull(v, i);
@@ -472,10 +475,9 @@ export class Bout {
       const { m, own } = load.loses(load.n - 1);
       const a = game.roll() * Math.PI * 2;
       const far = Math.sqrt(game.roll()) * UNLOADS.wide;
-      const [dx, dy] = [h.x + Math.cos(a) * far - at[0], h.y + Math.sin(a) * far - at[1]];
-      const top = scrap.heap(h.x, h.y) + EDGE;
-      const t = UNLOADS.takes + Math.hypot(dx, dy) / UNLOADS.by;
-      scrap.add(...at, dx / t, dy / t, (top - at[2]) / t + 150 * t, m, own);
+      const to = [h.x + Math.cos(a) * far, h.y + Math.sin(a) * far] as const;
+      const t = UNLOADS.takes + Math.hypot(to[0] - at[0], to[1] - at[1]) / UNLOADS.by;
+      scrap.sent(at, [...to, scrap.heap(h.x, h.y) + EDGE], t, m, own);
     }
     this.flared[v.team] = game.time;
     this.brings[who]! += n;
@@ -513,11 +515,13 @@ export class Bout {
       const [dx, dy] = [at[0] - v.x, at[1] - v.y];
       const l = Math.hypot(dx, dy) || 1;
       const out = hard * (0.4 + game.roll() * 0.8);
-      scrap.add(
-        ...at,
-        v.vx * 0.55 + (dx / l) * out + (game.roll() - 0.5) * 60,
-        v.vy * 0.55 + (dy / l) * out + (game.roll() - 0.5) * 60,
-        70 + game.roll() * (60 + hard * 0.6),
+      scrap.throws(
+        at,
+        [
+          v.vx * 0.55 + (dx / l) * out + (game.roll() - 0.5) * 60,
+          v.vy * 0.55 + (dy / l) * out + (game.roll() - 0.5) * 60,
+          70 + game.roll() * (60 + hard * 0.6),
+        ],
         m,
         own,
         0.6,

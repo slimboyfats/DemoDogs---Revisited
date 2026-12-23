@@ -4,7 +4,7 @@ import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { glints } from '../fx/arena';
 import { quake } from '../fx/cats';
 import { thing } from '../work/shelf';
-import type { Rules } from '../world/arena';
+import type { Rules } from '../world/pitch';
 import { Solid } from '../world/solid';
 import { RIM, type Bout } from './bout';
 import type { Game } from './game';

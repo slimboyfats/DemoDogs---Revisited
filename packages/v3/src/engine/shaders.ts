@@ -65,15 +65,15 @@ vec3 shown(vec3 c, vec2 at) {
 }
 `;
 
-/** The air between the eye and what is far off: it goes over into the sky low down. */
+/** The air between the eye and what is far off: that goes over into the colour of the sky low down. */
 export const HAZE = `
 uniform vec2 u_haze;           // from how far off there is any, and one over how far it takes
-const vec3 LOW_SKY = vec3(0.70, 0.89, 0.99);
+uniform vec3 u_air;            // what colour it has
 float haze(float far) {
   return 1.0 - exp(-max(far - u_haze.x, 0.0) * u_haze.y);
 }
 vec3 hazed(vec3 c, float far) {
-  return mix(c, LOW_SKY, haze(far));
+  return mix(c, u_air, haze(far));
 }
 `;
 
@@ -494,7 +494,7 @@ void main() {
   float sky = float(F.b >> 4) / 15.0 * (1.0 - 0.55 * dark);
   vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   if (paint.a > 0.5) c += color * texelFetch(u_mats, ivec2(F.r, 0), 0).a * 4.4;
-  o_color = vec4(mix(shown(c, vec2(0.5)), LOW_SKY, v_haze), 1.0);
+  o_color = vec4(mix(shown(c, vec2(0.5)), u_air, v_haze), 1.0);
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */

@@ -15,7 +15,8 @@ import type { Orders } from './orders';
 import { farOff, letGo, makeModel, Solid, type Model } from './solid';
 import { racingLine } from './track';
 import { SURFACE, type Waters } from './water';
-import { worldOf, type WorldName } from './worlds';
+import type { Air } from './air';
+import { airOf, worldOf, type WorldName } from './worlds';
 import type { Laid, Pole, Spot, Watcher } from './yard';
 import type { Course } from './course';
 import { Flocks } from './flocks';
@@ -129,6 +130,8 @@ export class Scene implements Still {
   private towers: Solid[] = [];
   readonly level = LEVEL;
   readonly high: number;
+  /** What it is like off the ground. */
+  readonly air: Air;
   /** All there is of it, where it is looked at from every side, and how far off anything is kept of
    * it where that is too much. */
   readonly whole?: Area;
@@ -155,13 +158,14 @@ export class Scene implements Still {
     const world = worldOf(name);
     this.flocks = new Flocks(r, (x, y) => this.surface(x, y));
     this.high = world.high;
+    this.air = airOf(name);
     if (world.arena) this.whole = world.arena.whole;
     if (world.arena?.sees) this.sees = world.arena.sees;
     this.course = world.course();
     this.racing = racingLine(this.course);
     this.hard = new Set(world.hard);
     this.waters = world.waters ?? null;
-    this.land = new Land(name, world.ground(this.course), r, pool, this.sees, world.flat);
+    this.land = new Land(name, world.ground(this.course), r, pool, this.sees, world.lies);
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
     this.laid = world.lay(this.course, this.land.untouched);

@@ -1,6 +1,6 @@
 import { TEAMS } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import type { Arena, Rules } from '../world/arena';
+import type { Arena, Rules } from '../world/pitch';
 import { worldOf, type WorldName } from '../world/worlds';
 import { el } from './dom';
 import { chartOf, NAVY, type Dot } from './map';

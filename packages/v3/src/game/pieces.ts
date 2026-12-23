@@ -3,10 +3,10 @@ import { cube, sq } from '../engine/exact';
 import { chain, translation, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { Volume } from '../engine/volume';
+import { EARTH, type Air } from '../world/air';
 import type { Kind } from '../world/kinds';
 import { Solid, type Model } from '../world/solid';
 
-const FALL = 300;
 /** How many pieces lie about at once; the oldest crumble to make room. */
 const MOST = 70;
 
@@ -77,12 +77,13 @@ export class Piece extends Solid {
     dt: number,
     height: (x: number, y: number) => number,
     hard: (p: Piece, x: number, y: number, z: number, v: number) => void,
+    { fall }: Air = EARTH,
   ): void {
     this.age += dt;
     this.fuse -= dt;
     this.chipped -= dt;
     if (this.asleep) return;
-    this.vz -= FALL * dt;
+    this.vz -= fall * dt;
     this.px += this.vx * dt;
     this.py += this.vy * dt;
     this.pz += this.vz * dt;

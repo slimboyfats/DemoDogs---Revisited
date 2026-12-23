@@ -17,7 +17,10 @@ interface Trace {
 /** The longest stretch laid in one, and the shortest that is worth another. */
 const LONG = 40;
 const SHORT = 4;
-const LOOSE = new Set<number>([M.sand, M.sandDark, M.dirt, M.dirtDark]);
+const LOOSE = new Set<number>([
+  ...[M.sand, M.sandDark, M.dirt, M.dirtDark],
+  ...[M.moon, M.moonLight, M.moonPale, M.moonSea, M.moonDark, M.moonDeep],
+]);
 /** Grass is only pressed down: a mark is so much fainter on it. */
 const GRASS = new Set<number>([M.grass, M.grassLight, M.grassDark]);
 const PRESSED = 0.8;

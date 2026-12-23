@@ -3,33 +3,35 @@ import type { Renderer } from '../engine/renderer';
 import { Blank } from '../game/testing';
 import { Pool } from '../work/pool';
 import { arenaCourse } from './arena';
-import { LEVEL, Patch, SQUARE } from './ground';
+import { LEVEL, Patch, SQUARE, type Lies } from './ground';
 import { Land } from './land';
 import { WORLD_NAMES, worldOf } from './worlds';
 
 const course = arenaCourse();
 const { ground } = worldOf('arena');
 
-const land = (flat: boolean): Land =>
-  new Land('arena', ground(course), new Blank() as unknown as Renderer, new Pool(), 400, flat);
+const land = (lies?: Lies): Land =>
+  new Land('arena', ground(course), new Blank() as unknown as Renderer, new Pool(), 400, lies);
 
-describe.each(WORLD_NAMES.filter((name) => worldOf(name).flat))('%s', (name) => {
-  test('is flat all over, as it says, and nothing grows on it', () => {
-    const { arena, ground, course } = worldOf(name);
+describe.each(WORLD_NAMES.filter((name) => worldOf(name).lies))('%s', (name) => {
+  test('is as high everywhere as it says, and nothing grows on it', () => {
+    const { arena, ground, course, lies } = worldOf(name);
     const p = new Patch(SQUARE);
     const lay = ground(course());
     const { x0, y0, x1, y1 } = arena!.whole;
     for (let y = y0; y < y1; y += SQUARE * 3)
       for (let x = x0; x < x1; x += SQUARE * 3) {
         lay(x, y, p);
-        expect(p.height.every((h) => h === LEVEL)).toBe(true);
+        expect(
+          p.height.every((h, k) => h === lies!(x + (k % SQUARE), y + Math.floor(k / SQUARE))),
+        ).toBe(true);
         expect(p.tall.every((h) => h === 0)).toBe(true);
       }
   });
 });
 
 test('flat ground is told of as it is, whether its height is asked for first or what it is made of', () => {
-  const [told, looked] = [land(true), land(false)];
+  const [told, looked] = [land(() => LEVEL), land()];
   for (const l of [told, looked]) {
     l.dig({ x: 40, y: 30, z: 4, r: 17 });
     l.dig({ x: 70.5, y: 41, z: 2, r: 9 });
