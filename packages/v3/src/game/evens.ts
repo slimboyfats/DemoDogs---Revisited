@@ -11,15 +11,18 @@ import type { Vehicle } from './vehicle';
  */
 
 /** By how many cubes one has to be ahead for all of it: a side, and one who is on its own. */
-const FAR = { teams: 500, solo: 260 } as const;
+const FAR = { teams: 2600, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind. */
-const GIVES = 150;
+const GIVES = 700;
 /** How much slower those go then that nobody drives, or faster if they are as far behind; how much
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
  * after somebody who drives. */
 const PACE = 0.16;
 const RAIDS = 0.8;
 const HUNTS = 0.5;
+/** What those that nobody drives have off somebody who does goes by that as well, and `least` of it is
+ * left at the least. */
+const SPARES = { much: 0.7, least: 0.35 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 420;
 /** Every so many seconds it looks how things stand. */
@@ -80,6 +83,12 @@ export class Evens {
   /** How much the others are after one. */
   hunts(v: Vehicle): number {
     return v.driven ? 1 + HUNTS * this.lead(v) : 1;
+  }
+
+  /** How much of what `by` would knock or pull off one it does: whoever is behind is robbed less, and
+   * whoever leads more. */
+  robs(v: Vehicle, by: Vehicle): number {
+    return v.driven && !by.driven ? Math.max(SPARES.least, 1 + SPARES.much * this.lead(v)) : 1;
   }
 
   /** How far along the pitch from its middle the golden bone comes down. */

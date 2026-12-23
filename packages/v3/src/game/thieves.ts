@@ -1,22 +1,28 @@
 import { sq } from '../engine/exact';
+import { M } from '../engine/materials';
+import type { Renderer } from '../engine/renderer';
+import { theft } from '../fx/theft';
 import { turn } from '../world/course';
 import type { Bout } from './bout';
 import type { Game } from './game';
+import { LIGHTS } from './planet';
 import type { Prey, Vehicle } from './vehicle';
 
 /** Whoever has somebody before its nose has hold of what that one carries: from so near, if it is
  * driven and if not, no further to the side of its nose, and no further up or down than that; and it
  * takes so many seconds until the first cube gives. */
 const HOLD = { driver: 220, other: 165, side: 0.95, high: 64, waits: 0.3 } as const;
-/** How many cubes a second come off then: so many, and such a part of all there are; and what is left
- * of that from as far off as it goes. */
-const PULLS = { least: 45, part: 0.5, far: 0.35 } as const;
+/** How many cubes a second come off then: so many, and such a part of all there are, but no more than
+ * `most`; and what is left of that from as far off as it goes. */
+const PULLS = { least: 45, part: 0.5, most: 330, far: 0.35 } as const;
 /** What is left of it where nobody drives the thief, and where it is somebody who drives that it robs. */
 const MILD = { others: 0.7, driver: 0.3 } as const;
 /** How much faster one goes that has hold of somebody, or all they had to do was to drive on. */
 const HANGS = 1.09;
 /** So many seconds after the last of them it is told how many they were, if they were as many. */
 const TELLS = { after: 0.9, least: 12 } as const;
+/** And whoever is robbed is told of it as it begins, but not again within as many. */
+const WARNS = 3.5;
 
 /** One that has hold of another, and since when. */
 interface Grip {
@@ -24,6 +30,8 @@ interface Grip {
   readonly since: number;
   /** What is due to come off, less than a cube. */
   due: number;
+  /** It has been told that it has. */
+  told: boolean;
 }
 
 /** What one had of another of late. */
@@ -46,6 +54,7 @@ export class Thieves {
   /** Whom, or whose planet, each of those that nobody drives is after. */
   private readonly prey: (Prey | null)[] = [];
   private loots: Loot[] = [];
+  private warned = -9;
 
   constructor(
     private readonly game: Game,
@@ -89,18 +98,33 @@ export class Thieves {
       grips[who] = null;
       return;
     }
-    const g = was?.on === on ? was : (grips[who] = { on, since: game.time, due: 0 });
+    const g = was?.on === on ? was : (grips[who] = { on, since: game.time, due: 0, told: false });
     if (game.time < g.since + HOLD.waits) return;
+    if (!g.told) this.grabs(v, on, g);
     const load = on.load!;
     const k = 1 - Math.hypot(on.x - v.x, on.y - v.y) / this.reach(v);
     const near = PULLS.far + (1 - PULLS.far) * Math.min(1, k * 1.7);
-    const kind = v.driven ? 1 : on.driven ? MILD.driver : MILD.others;
-    g.due += (PULLS.least + PULLS.part * load.n) * near * kind * dt;
+    const mild = v.driven ? 1 : on.driven ? MILD.driver : MILD.others;
+    const kind = mild * bout.evens.robs(on, v);
+    g.due += Math.min(PULLS.most, PULLS.least + PULLS.part * load.n) * near * kind * dt;
     const n = Math.min(load.n, Math.floor(g.due));
     if (!n) return;
     g.due -= n;
     bout.pulls(on, n, v);
     this.takes(v, on, n);
+  }
+
+  /** The first cubes are about to give: that is heard, and the one they are taken off is told. */
+  private grabs(v: Vehicle, on: Vehicle, g: Grip): void {
+    const { game } = this;
+    const { me, time } = game;
+    g.told = true;
+    game.noise('grip', on.x, on.y, v === me || on === me ? 1 : 0.4, on === me ? 0.6 : 1);
+    if (on !== me) return;
+    game.felt = Math.max(game.felt, 0.5);
+    if (time < this.warned + WARNS) return;
+    this.warned = time;
+    game.news.push({ text: `${game.called(v)} IS ROBBING YOU!`, tone: 'bad' });
   }
 
   private reach(v: Vehicle): number {
@@ -152,6 +176,24 @@ export class Thieves {
         );
       return false;
     });
+  }
+
+  /** Everybody sees who robs whom. */
+  draw(r: Renderer): void {
+    const { game, bout } = this;
+    const { me, time, vehicles } = game;
+    const at = (v: Vehicle): Vehicle => (v === me ? game.shown() : v);
+    for (const [who, g] of this.grips.entries()) {
+      const by = this.robs(who) && vehicles[who];
+      if (!g || !by || !by.alive || !g.on.alive || !g.on.load!.n) continue;
+      const [a, b] = [at(g.on), at(by)];
+      const high = Math.max(a.spec.hull.high, a.load!.box[3] * 0.6);
+      const wide = Math.max(a.spec.hull.long, a.load!.reach);
+      const nose = b.spec.hull.long * 0.8;
+      const m = bout.teams ? LIGHTS[by.team]! : by === me ? M.fireGold : M.catShot;
+      const to = [b.x + Math.cos(b.a) * nose, b.y + Math.sin(b.a) * nose, b.z + 16] as const;
+      theft(r, [a.x, a.y, a.z + high * 0.7], [...to], wide, m, time);
+    }
   }
 
   *print(): Generator<number> {

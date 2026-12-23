@@ -36,6 +36,9 @@ const APART: Partial<Record<Noise['what'], number>> = {
   boost: 0.12,
   stick: 0.045,
   stack: 0.055,
+  snatch: 0.05,
+  grip: 0.25,
+  jackpot: 0.6,
   spill: 0.2,
   cell: 0.06,
   punch: 0.08,
@@ -86,6 +89,9 @@ const SHUT = 620;
 
 /** Where something is after so many seconds: a pitch, or how open a mouth is. */
 type Path = readonly (readonly [after: number, hertz: number])[];
+
+/** The steps of a tune that goes up and never sounds wrong, in half steps. */
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28] as const;
 
 /** Where in the scale a note is, in half steps from the A above the middle C. */
 const hertz = (half: number): number => 440 * 2 ** (half / 12);
@@ -798,11 +804,35 @@ export class Sound {
         puff(0.016, 3100, 1.6, 0.6 * v);
         break;
       }
-      case 'stack':
-        // and off again, on to the heap at home: wood on wood, and a bell a little way up
+      case 'stack': {
+        // and off again, up to what there is at home: wood on wood, and a bell that climbs
         puff(0.03, 1500 * jit, 2.2, 1 * v);
         tone(330 * jit, 0.05, 0.22 * v, 'triangle', 0.7);
-        tone(hertz([3, 7, 10, 15][Math.floor(Math.random() * 4)]!), 0.16, 0.075 * v, 'sine', 1);
+        const up = SCALE[Math.floor(voice * (SCALE.length - 1))]!;
+        tone(hertz(up + 3), 0.2, 0.1 * v, 'sine', 1);
+        break;
+      }
+      case 'snatch': {
+        // it was somebody else's: a coin, and the next one higher
+        const f = hertz(SCALE[Math.floor(voice * (SCALE.length - 1))]! + 8);
+        tone(f, 0.05, 0.1 * v, 'square');
+        tone(f * 1.5, 0.13, 0.1 * v, 'square', 1, 0.035);
+        puff(0.014, 4200, 1.6, 0.4 * v);
+        break;
+      }
+      case 'grip':
+        // the magnet gets hold: it snaps on, and the pull goes up; down, for whom it is done to
+        tone(130, 0.09, 0.7 * v, 'square', 0.6);
+        puff(0.05, 1900, 1.2, 1 * v);
+        tone(voice < 1 ? 900 : 210, 0.34, 0.3 * v, 'sawtooth', voice < 1 ? 0.3 : 4.2, 0.04);
+        tone(voice < 1 ? 906 : 214, 0.34, 0.2 * v, 'square', voice < 1 ? 0.3 : 4.2, 0.04);
+        break;
+      case 'jackpot':
+        // coin upon coin, and a chord to end on
+        for (let i = 0; i < 9; i++)
+          tone(hertz(SCALE[i]! + 3), 0.1, 0.16 * v, 'square', 1, 0.05 + i * 0.05);
+        for (const h of [15, 19, 22, 27]) tone(hertz(h), 0.7, 0.1 * v, 'triangle', 1, 0.52);
+        puff(0.6, 6200, 0.8, 0.3 * v, 'highpass', 0.8, 0.5);
         break;
       case 'spill':
         // a whole pile goes to pieces and comes down all over the place

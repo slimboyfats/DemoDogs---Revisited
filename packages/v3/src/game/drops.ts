@@ -13,8 +13,8 @@ import { ring } from './lobs';
 
 /** Seconds a place is left empty at the least, and between two things that come down: when little is
  * missing, and when nearly all of it is. */
-const RESTS = 9;
-const EVERY = { few: 1.8, many: 0.4 } as const;
+const RESTS = 8;
+const EVERY = { few: 1.1, many: 0.22 } as const;
 /** What part of all there is may be missing before anything comes; and what is left of a thing, when
  * it is as good as gone. */
 const MISSED = 0.04;
@@ -34,7 +34,7 @@ const RING = 18.5;
  * far off the middle it comes down, and how much room it has about it if there is any. */
 const PRIZE = {
   at: { teams: [128, 62], solo: [106, 48] } satisfies Record<Rules, readonly number[]>,
-  worth: 200,
+  worth: 500,
   off: { teams: { x: 130, y: 1450 }, solo: { x: 1500, y: 1250 } } satisfies Record<Rules, object>,
   room: 120,
 } as const;

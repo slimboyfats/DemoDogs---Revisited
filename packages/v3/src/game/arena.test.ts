@@ -6,7 +6,7 @@ import type { Solid } from '../world/solid';
 import type { Does } from './ahead';
 import { RIM } from './bout';
 import { Chase } from './chase';
-import { FULL } from './load';
+import { MOST } from './load';
 import { DT, type Game } from './game';
 import type { Gloves } from './gloves';
 import { MAKES, type Make } from './garage';
@@ -177,14 +177,14 @@ describe('an arena', () => {
       const [mate, foe] = [of(0).find((v) => v !== stage.me)!, of(1)[0]!];
       return { mates: mate.help, foes: foe.help };
     };
-    const [behind, ahead] = [goes(100, 1200), goes(1200, 100)];
+    const [behind, ahead] = [goes(400, 3600), goes(3600, 400)];
     expect(behind.foes).toBeLessThan(0.9);
     expect(behind.mates).toBeGreaterThan(1.1);
     expect(ahead.foes).toBeGreaterThan(1.1);
     expect(ahead.mates).toBeLessThan(0.9);
     // and those against one are as good as they are set to be
     game.rivals = 0.8;
-    const easy = goes(100, 1200);
+    const easy = goes(400, 3600);
     game.rivals = 1;
     expect(easy.foes).toBeCloseTo(behind.foes * 0.8, 5);
     expect(easy.mates).toBe(behind.mates);
@@ -197,7 +197,7 @@ describe('an arena', () => {
     });
     game.begin(1);
     while (!game.race.running) game.step(idle());
-    stage.has(1, 1200);
+    stage.has(1, 3600);
     for (let i = 0; i < 80; i++) game.step(idle());
     for (const v of game.vehicles) if (!v.driven && !v.load!.n) expect(v.help).toBe(1);
   });
@@ -265,8 +265,12 @@ describe('an arena', () => {
   it('never has a vehicle carry more than there is room for', () => {
     stage.again('bruiser');
     const { load } = stage.me;
-    for (let i = 0; i < FULL + 200; i++) load!.takes(stage.me, 3, i & 255, 0, 0, 20);
-    expect(load!.n).toBeLessThanOrEqual(FULL);
+    for (let i = 0; i < MOST + 200; i++) load!.takes(stage.me, 3, i & 255, 0, 0, 20);
+    expect(load!.n).toBe(MOST);
+    // and all of it can be had off it again
+    const roll = (): number => stage.game.roll();
+    while (load!.n) load!.loses(load!.loosest(stage.me, 0, 0, 20, roll));
+    expect(load!.reach).toBe(0);
   });
 
   test.each([

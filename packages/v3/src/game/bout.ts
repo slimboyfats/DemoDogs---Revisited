@@ -19,6 +19,7 @@ import { Drops } from './drops';
 import { Rocket } from './rocket';
 import { Below } from './below';
 import { Smash } from './smash';
+import { Sums } from './sums';
 import { Thieves } from './thieves';
 import type { Prey, Tuned, Vehicle } from './vehicle';
 
@@ -52,8 +53,9 @@ const MENDS = 3.5;
 /** How many cubes a second leave a vehicle in its own dome, and what part of all it has. */
 const UNLOADS = { rate: 260, part: 0.9 } as const;
 /** Seconds between two bites one has out of what the others have brought home, and what part of its
- * speed one keeps at the least. */
-const RAIDS = { every: 0.09, keeps: 0.82 } as const;
+ * speed one keeps at the least; after how many without another one it is over, and from how many cubes
+ * on it is told; and for how long whoever did it is pointed out to those it was done to. */
+const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12 } as const;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
  * goes, in its own size. */
 const LOSES = { blast: 0.42, least: 20, reach: 3.4 } as const;
@@ -78,8 +80,12 @@ const SPOILS = { ram: 0.8, blast: 0.6, wreck: 0.75 } as const;
 const JARS = { from: 130, all: 3400, most: 0.08 } as const;
 /** How many cubes there are in a whole vehicle. */
 const MADE_OF = 70;
-/** Seconds between two clicks of cubes that come to a vehicle: more of them are one noise. */
+/** Seconds between two clicks of cubes that come to a vehicle: more of them are one noise. They get
+ * higher as it goes on, up to so many at one go. */
 const CLICKS = 0.05;
+const STREAK = 320;
+/** So many at one go off somebody, or out of what the others have at home, are worth a fanfare. */
+const JACKPOT = 100;
 /** How far off, and how far to the side, whoever has something to let go looks for somebody to let it
  * go at. */
 const LOOKS = { far: 700, side: 0.8 } as const;
@@ -108,8 +114,8 @@ export class Bout {
   readonly brings: number[];
   readonly gets: number[];
   readonly steals: number[];
-  private brought = 0;
-  private quiet = 0;
+  /** What comes to the one here and what goes: to be looked at. */
+  readonly sums: Sums;
   private clicked = 0;
   private readonly tuned: Tuned;
   readonly scrap: Scrap;
@@ -121,10 +127,11 @@ export class Bout {
   private readonly below: Below;
   /** The rocket that stands in the middle, where there is one. */
   readonly rocket: Rocket | null;
-  /** Until when each is left alone after a ram; and from when on each has another bite out of what the
-   * others have brought home. */
+  /** Until when each is left alone after a ram. */
   private readonly spared = new WeakMap<Vehicle, number>();
-  private readonly raided: number[] = [];
+  /** What each has had just now out of what the others have brought home, and when it last did. */
+  private readonly loots: ({ readonly n: number; readonly at: number } | undefined)[] = [];
+  private hunted: { readonly v: Vehicle; readonly till: number } | null = null;
   /** Where something went through each of the domes and when, and when each last got something: to be
    * looked at. */
   private readonly knocks: { x: number; y: number; z: number; at: number }[][];
@@ -139,7 +146,7 @@ export class Bout {
     private readonly people: number,
   ) {
     this.tuned = { ...TUNED, air: game.world.air };
-    this.scrap = new Scrap(game, arena);
+    this.scrap = new Scrap(game, arena, rules === 'teams' ? arena.homes : []);
     this.pads = new Pads(game.r, game, arena.pads);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
@@ -147,6 +154,7 @@ export class Bout {
     this.evens = new Evens(game, this);
     this.rocket = Rocket.in(game, this);
     this.below = new Below(game.r, game, this);
+    this.sums = new Sums(game);
     this.left = LASTS[rules];
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
@@ -328,10 +336,15 @@ export class Bout {
   got(v: Vehicle, who: number, from: number): void {
     const { game } = this;
     this.gets[who]!++;
-    if (from >= 0 && from !== who) this.steals[who]!++;
-    if (v !== game.me || game.time < this.clicked + CLICKS) return;
+    const stolen = from >= 0 && from !== who;
+    if (stolen) this.steals[who]!++;
+    if (v !== game.me) return;
+    this.sums.add('got', 1, stolen);
+    if (game.time < this.clicked + CLICKS) return;
     this.clicked = game.time;
-    game.noise('stick', v.x, v.y, 0.7, v.load!.n / FULL);
+    // the longer it goes on, the higher
+    const { n } = this.sums.all.got;
+    game.noise(stolen ? 'snatch' : 'stick', v.x, v.y, 0.7, Math.min(1, n / STREAK));
   }
 
   // ---- so many seconds on
@@ -351,7 +364,8 @@ export class Bout {
       if (!v.alive) continue;
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
-      v.help = (1 - (1 - HEAVY) * (load.n / FULL)) * this.evens.pace(v) * this.thieves.pace(i);
+      v.help =
+        (1 - (1 - HEAVY) * Math.min(1, load.n / FULL)) * this.evens.pace(v) * this.thieves.pace(i);
       if (v.leapt) this.leaps(v);
       if (v.dives) this.smash.dives(v);
       if (v.strain) this.mends(v);
@@ -379,12 +393,12 @@ export class Bout {
     this.evens.step();
     this.thieves.tells();
     this.drops.step(dt, was);
-    this.tells(was, dt);
+    this.tells(was);
     if (this.left <= 0) this.ends();
   }
 
   /** What there is to say about it. */
-  private tells(was: number, dt: number): void {
+  private tells(was: number): void {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
     if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true });
@@ -393,11 +407,11 @@ export class Bout {
       game.noise('lamp', game.me.x, game.me.y);
       game.news.push({ text: String(Math.ceil(left)), big: true });
     }
-    this.quiet -= dt;
-    if (this.brought > 0 && this.quiet < 0) {
-      game.news.push({ text: `+${this.brought} HOME`, tone: 'good' });
-      this.brought = 0;
-    }
+    for (const [who, r] of this.loots.entries())
+      if (r && game.time > r.at + RAIDS.over) {
+        this.loots[who] = undefined;
+        this.raided(who, r.n);
+      }
   }
 
   /** The time is up: what counts is counted. One who has made it home by then has brought all of
@@ -478,6 +492,7 @@ export class Bout {
       const i = load.loosest(v, by.x, by.y, by.z + 40, roll);
       const at = load.place(v, i);
       const { m, own } = load.loses(i);
+      if (v === game.me) this.sums.add('lost', 1);
       const wild = (): number => (game.roll() - 0.5) * 130;
       scrap.throws(
         at,
@@ -527,18 +542,19 @@ export class Bout {
     this.flared[v.team] = game.time;
     this.brings[who]! += n;
     if (v !== game.me) return;
-    this.brought += n;
-    this.quiet = 0.5;
-    game.noise('stack', v.x, v.y, 0.5);
+    this.sums.add('home', n);
+    game.noise('stack', v.x, v.y, 0.5, Math.min(1, this.sums.all.home.n / STREAK));
   }
 
   /** One goes for what the others have brought home: it costs some speed, and is felt. */
   private raids(v: Vehicle, who: number): void {
-    const { game } = this;
-    if (!this.teams || game.time < (this.raided[who] ?? 0)) return;
+    const { game, loots } = this;
+    const { me, time } = game;
+    const loot = loots[who];
+    if (!this.teams || (loot && time < loot.at + RAIDS.every)) return;
     const n = this.scrap.raids(v, who);
     if (!n) return;
-    this.raided[who] = game.time + RAIDS.every;
+    loots[who] = { n: (loot?.n ?? 0) + n, at: time };
     const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
     v.vx *= keep;
     v.vy *= keep;
@@ -547,7 +563,31 @@ export class Bout {
     game.noise('spill', x, y, Math.min(0.8, n / 200));
     game.fx.jolt(x, y, Math.min(7, 1 + n * 0.04));
     if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 34, 0.8);
-    if (v === game.me) game.felt = 1;
+    if (v === me) game.felt = 1;
+    if (loot || v.team === me.team) return;
+    game.noise('alarm', me.x, me.y, 0.7);
+    game.news.push({ text: 'THEY RAID YOUR PLANET!', big: true, tone: 'bad' });
+  }
+
+  /** One is done with that, and has had so many cubes out of it. */
+  private raided(who: number, n: number): void {
+    const { game } = this;
+    const v = game.vehicles[who]!;
+    if (n < RAIDS.least) return;
+    if (v === game.me) {
+      game.news.push({ text: `RAID! +${n}`, big: true, tone: 'good' });
+      game.noise('jackpot', v.x, v.y);
+    } else if (v.team !== game.me.team) {
+      game.news.push({ text: `${game.called(v)} TOOK ${n} OF IT`, tone: 'bad' });
+      this.hunted = { v, till: game.time + RAIDS.hunted };
+    }
+  }
+
+  /** Whoever has just had a piece of the planet at home, for as long as it can still be had back. */
+  get thief(): Vehicle | null {
+    const { v, till } = this.hunted ?? {};
+    if (!v?.alive || this.game.time > till! || v.load!.n < RAIDS.least) return null;
+    return this.housed(v, v.x, v.y) ? null : v;
   }
 
   // ---- what is done to those who carry
@@ -583,6 +623,7 @@ export class Bout {
     const [who, to] = [game.who(v), game.who(by)];
     const roll = (): number => game.roll();
     let theirs = 0;
+    if (v === game.me) this.sums.add('lost', Math.min(n, load.n));
     for (let k = Math.min(n, load.n); k > 0; k--) {
       const i = load.loosest(v, x, y, z, roll);
       const at = load.place(v, i);
@@ -642,7 +683,7 @@ export class Bout {
       spared.set(v, game.time + RAMS.spares);
       const nose = Math.cos(turn(by.a, Math.atan2(v.y - by.y, v.x - by.x)));
       const on = Math.max(RAMS.beside, Math.min(1, nose * 1.6 - 0.2));
-      const kind = v.driven && !by.driven ? KIND : 1;
+      const kind = (v.driven && !by.driven ? KIND : 1) * this.evens.robs(v, by);
       const n = Math.floor((v.load!.n * hard * kind + 6) * Math.max(0.5, Math.min(1.4, k)) * on);
       this.sheds(v, n, x, y, z, 120 + speed * 0.4, by, SPOILS.ram * on);
     }
@@ -664,6 +705,10 @@ export class Bout {
     for (const s of v.rig.parts) s.by = game.who(foe);
     if (!load?.n) return;
     if (v === game.me) game.news.push({ text: `${load.n} LOST`, tone: 'bad' });
+    else if (foe === game.me && load.n >= JACKPOT) {
+      game.news.push({ text: `JACKPOT! ${load.n}`, big: true, tone: 'good' });
+      game.noise('jackpot', foe.x, foe.y);
+    }
     game.noise('spill', v.x, v.y, Math.min(1, 0.3 + load.n / 300));
     this.sheds(v, load.n, v.x, v.y, v.z + 40, 230, foe, SPOILS.wreck);
   }
@@ -772,6 +817,7 @@ export class Bout {
     this.drops.draw(r);
     this.rocket?.draw();
     this.below.draw(r);
+    this.thieves.draw(r);
     if (!this.teams) return;
     const { game } = this;
     const { time } = game;

@@ -35,7 +35,7 @@ interface Place {
   readonly high: number;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
-const LOADED = 60;
+const LOADED = 150;
 
 /**
  * Shows where the things are that have to go on a mission, or where home is with what one carries:
@@ -84,17 +84,25 @@ export class Goals {
     return p && me.alive && !bout!.over ? { x: p.x, y: p.y, z: 0, high: p.top } : null;
   }
 
+  /** Whoever gets away with a piece of the planet at home. */
+  private get thief(): Place | null {
+    const v = this.game.bout?.thief;
+    return v
+      ? { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 16 }
+      : null;
+  }
+
   /** What there is to go for now. */
   private get places(): Iterable<Place> {
     const { mission, bout } = this.game;
-    if (bout) return [this.home, this.prize].filter((p) => p !== null);
+    if (bout) return [this.home, this.thief, this.prize].filter((p) => p !== null);
     return mission?.task && !mission.over ? mission.targets(mission.task.tag) : [];
   }
 
   /** Where the one that points the way points to. */
   private get lead(): { readonly x: number; readonly y: number } | null {
     const { mission, bout, me } = this.game;
-    if (bout) return this.home ?? this.prize;
+    if (bout) return this.home ?? this.thief ?? this.prize;
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
   }
 

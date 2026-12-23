@@ -119,7 +119,8 @@ export class Chase {
     }
     this.seen = wrap(this.seen + wrap(this.a - this.seen) * Math.min(1, dt / SEES));
     const { load } = this.game.me;
-    this.load += ((load?.n ?? 0) / FULL - this.load) * Math.min(1, dt * LOADED.in);
+    const now = Math.min(1, (load?.n ?? 0) / FULL);
+    this.load += (now - this.load) * Math.min(1, dt * LOADED.in);
     const boosts = me.boosting && me.ahead > 150;
     this.rush += (Number(boosts) - this.rush) * Math.min(1, dt * (boosts ? BOOSTS.in : BOOSTS.out));
     this.open += (Math.min(1, me.speed / OPENS.fast) - this.open) * Math.min(1, dt * 1.6);

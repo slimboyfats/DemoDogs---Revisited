@@ -1,12 +1,11 @@
 import { cube, pow, sq } from '../engine/exact';
-import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
-import type { Arena } from '../world/pitch';
+import type { Arena, Home } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
-import { Planet } from './planet';
+import { LIGHTS, Planet } from './planet';
 import type { Vehicle } from './vehicle';
 
 /** A side of a loose cube, in blocks. */
@@ -52,8 +51,6 @@ const BOUNCE = { up: 0.34, on: 0.62, least: 62 } as const;
 const ROLLS = { up: 30, steep: 2.4 } as const;
 /** How fast one that got into a heap comes up out of it again. */
 const LIFTS = 220;
-/** What glows in the middle of what is brought home, for each side. */
-const LIGHTS = [M.blue, M.orange] as const;
 /** The squares in which it is known how many lie about: for those who look for a good many. */
 export const LOT = 64;
 
@@ -121,6 +118,8 @@ export class Scrap {
   constructor(
     private readonly game: Game,
     readonly arena: Arena,
+    /** The domes: there are none where everyone is for themselves. */
+    private readonly homes: readonly Home[],
   ) {
     const { x0, y0, x1, y1 } = arena.whole;
     this.air = game.world.air;
@@ -131,7 +130,7 @@ export class Scrap {
     this.tall = new Uint8Array(this.wide * this.deep);
     this.lotsWide = Math.ceil((x1 - x0) / LOT);
     this.lots = new Uint16Array(this.lotsWide * Math.ceil((y1 - y0) / LOT));
-    this.planets = arena.homes.map((h, k) => new Planet(game, h, k, LIGHTS[k]!));
+    this.planets = homes.map((h, k) => new Planet(game, h, k, LIGHTS[k]!));
     this.clear();
   }
 
@@ -325,7 +324,7 @@ export class Scrap {
 
   /** Whose dome it is in now, if anybody's. */
   private dwells(i: number): void {
-    const { homes } = this.arena;
+    const { homes } = this;
     const was = this.home[i]!;
     let now = -1;
     for (let k = 0; k < homes.length; k++) {

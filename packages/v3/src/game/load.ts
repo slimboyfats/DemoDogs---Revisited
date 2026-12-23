@@ -7,8 +7,12 @@ import { EDGE, sizeOf } from './scrap';
 import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
-/** The most a vehicle can carry: a hill on wheels. */
+/** So many cubes have a seat on a vehicle: a hill on wheels. It can carry more, up to `MOST`, but those
+ * are inside of the hill, where nobody sees them. */
 export const FULL = 1500;
+export const MOST = 6000;
+/** As many of the outermost seats those come and go by. */
+const DOORS = 300;
 /** The cells about a vehicle there is room in, to both sides of its middle and up from the ground. */
 const ROOM = { x: 26, y: 20, z: 32 } as const;
 const [NX, NY, NZ] = [ROOM.x * 2, ROOM.y * 2, ROOM.z];
@@ -270,8 +274,8 @@ function lifted(p: RigPart, at: Float32Array): Rider {
  */
 export class Load {
   n = 0;
-  private readonly m = new Uint8Array(FULL);
-  private readonly own = new Uint8Array(FULL);
+  private readonly m = new Uint8Array(MOST);
+  private readonly own = new Uint8Array(MOST);
   /** Where each was, beside its seat, when it got it, and how many seconds ago that is: to look at. */
   private readonly was = new Float32Array(FULL * 3);
   private readonly age = new Float32Array(FULL);
@@ -285,28 +289,34 @@ export class Load {
   }
 
   get full(): boolean {
-    return this.n >= FULL;
+    return this.n >= MOST;
   }
 
   get room(): number {
-    return FULL - this.n;
+    return MOST - this.n;
+  }
+
+  /** How many have a seat. */
+  private get sits(): number {
+    return Math.min(this.n, FULL);
   }
 
   /** How far up it lifts what is bolted on over the vehicle's nose. */
   get over(): number {
-    return this.seats.over[this.n]!;
+    return this.seats.over[this.sits]!;
   }
 
   /** How far it reaches beyond the vehicle, about. */
   get reach(): number {
+    const { sits } = this;
     const { side, back } = this.seats;
-    return Math.max(side[this.n]! - side[0]!, back[this.n]! - back[0]!);
+    return Math.max(side[sits]! - side[0]!, back[sits]! - back[0]!);
   }
 
   /** How far it reaches from the vehicle's middle, to its front and back, its sides and up. */
   get box(): readonly [front: number, back: number, side: number, high: number] {
-    const { n, seats } = this;
-    return [seats.front[n]!, seats.back[n]!, seats.side[n]!, seats.high[n]!];
+    const { sits, seats } = this;
+    return [seats.front[sits]!, seats.back[sits]!, seats.side[sits]!, seats.high[sits]!];
   }
 
   /** One more, that comes from there. */
@@ -315,6 +325,7 @@ export class Load {
     const k = this.n++;
     this.m[k] = m;
     this.own[k] = own;
+    if (k >= FULL) return;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     const [dx, dy] = [x - v.x, y - v.y];
     const { at } = this.seats;
@@ -324,12 +335,13 @@ export class Load {
     this.age[k] = 0;
   }
 
-  /** Where in the world the seat of one of them is. */
+  /** Where in the world the seat of one of them is, or where one that has none comes out. */
   place(v: Vehicle, k: number): [number, number, number] {
     const { at } = this.seats;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
-    const [x, y] = [at[k * 3]!, at[k * 3 + 1]!];
-    return [v.x + c * x - s * y, v.y + s * x + c * y, v.z + at[k * 3 + 2]!];
+    const o = (k < FULL ? k : FULL - 1 - (k % DOORS)) * 3;
+    const [x, y] = [at[o]!, at[o + 1]!];
+    return [v.x + c * x - s * y, v.y + s * x + c * y, v.z + at[o + 2]!];
   }
 
   /** One on the outside of the pile, about where something has hold of it: of a few, whichever, it is
@@ -339,11 +351,12 @@ export class Load {
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     const [dx, dy, dz] = [x - v.x, y - v.y, z - v.z];
     const [u, w] = [dx * c + dy * s, dy * c - dx * s];
-    let best = this.n - 1;
+    const { sits } = this;
+    let best = sits - 1;
     let least = Infinity;
     for (let q = 0; q < 6; q++) {
       // the seats that were filled last are the outermost
-      const k = this.n - 1 - Math.floor(sq(roll()) * 0.6 * this.n);
+      const k = sits - 1 - Math.floor(sq(roll()) * 0.6 * sits);
       const far = sq(at[k * 3]! - u) + sq(at[k * 3 + 1]! - w) + sq(at[k * 3 + 2]! - dz);
       if (far < least) [best, least] = [k, far];
     }
@@ -358,6 +371,8 @@ export class Load {
     const { at } = this.seats;
     this.m[k] = this.m[last]!;
     this.own[k] = this.own[last]!;
+    // what was under it is seen now
+    if (last >= FULL) return gone;
     for (let i = 0; i < 3; i++) this.was[k * 3 + i] = at[last * 3 + i]! - at[k * 3 + i]!;
     this.age[k] = 0;
     return gone;
@@ -365,12 +380,12 @@ export class Load {
 
   /** How far from its place a rider is, by its part's name. */
   *lifts(): Generator<readonly [part: string, up: number]> {
-    for (const { part, up } of this.seats.riders) yield [part, up[this.n]!];
+    for (const { part, up } of this.seats.riders) yield [part, up[this.sits]!];
   }
 
   /** So many seconds on, for the picture: what comes settles, what is piled up sways. */
   step(v: Vehicle, dt: number): void {
-    for (let k = 0; k < this.n; k++) if (this.age[k]! < SNAPS) this.age[k]! += dt;
+    for (let k = 0; k < this.sits; k++) if (this.age[k]! < SNAPS) this.age[k]! += dt;
     const { lean } = this;
     // it stays behind when the vehicle pulls away, and leans out of a bend
     const push = (v.ahead - lean.u) / dt;
@@ -385,7 +400,7 @@ export class Load {
   }
 
   draw(r: Renderer, v: Vehicle): void {
-    const { n, seats, was, age, lean, at: to } = this;
+    const { sits: n, seats, was, age, lean, at: to } = this;
     if (!n) return;
     hung(WORLD, v.x, v.y, v.z, v.roll, v.pitch, v.a, to);
     const { at, hides } = seats;
