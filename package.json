@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @demodogs/client --filter @demodogs/signal dev",
     "dev:v3": "pnpm --filter @demodogs/v3 dev",
+    "v3:shots": "pnpm --filter @demodogs/v3 build && node scripts/v3-shots.mjs",
     "build": "pnpm --filter @demodogs/client build",
     "preview": "pnpm --filter @demodogs/client preview",
     "typecheck": "pnpm -r typecheck",

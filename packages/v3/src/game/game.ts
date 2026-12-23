@@ -1468,7 +1468,7 @@ export class Game {
     this.fx.jolt(x, y, 1 + blow * 5);
     if (load > 250) this.noise('crash', x, y, 0.3 + blow * 0.7);
     if (v === this.me) this.felt = Math.max(this.felt, 0.2 + blow * 0.5);
-    v.strain += (load * 0.7e-5) / (mass * ram);
+    v.strain += (load * 0.4e-5) / (mass * ram);
     if (load > 900 && ram < 2) this.scrape(v, x, y, z, 2.2, v.vx * 0.3, v.vy * 0.3);
     return true;
   }
@@ -1551,7 +1551,7 @@ export class Game {
     by: Vehicle | null = null,
   ): void {
     if (v.safe > 0) return;
-    v.strain += v.spec.frail.blast * r * 0.016;
+    v.strain += v.spec.frail.blast * r * 0.011;
     for (const s of v.settle().parts) {
       if (s.gone || v.spec.safe.includes(s.part.name)) continue;
       s.blowX = vx;
