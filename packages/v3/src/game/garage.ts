@@ -10,6 +10,7 @@ import { monster } from '../models/monster';
 import { pickup } from '../models/pickup';
 import { racer } from '../models/racer';
 import { tank } from '../models/tank';
+import { CATTERY, type Cat } from './cats';
 import {
   BUGGY,
   HAULER,
@@ -37,6 +38,8 @@ export const MAKES = [
   'puffer',
 ] as const;
 export type Make = (typeof MAKES)[number];
+/** Whatever there is a spec and a model of: what one can pick, and what the cats have. */
+export type Kin = Make | Cat;
 
 export interface Garaged {
   /** What it is called, and one line on what it is like. */
@@ -51,7 +54,8 @@ export interface Garaged {
   readonly model: () => Model;
 }
 
-export const GARAGE: Readonly<Record<Make, Garaged>> = {
+export const GARAGE: Readonly<Record<Kin, Garaged>> = {
+  ...CATTERY,
   bruiser: {
     name: 'BRUISER',
     says: 'Does everything well.',

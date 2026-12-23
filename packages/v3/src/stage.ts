@@ -4,7 +4,8 @@ import { meshVolume } from './engine/mesher';
 import type { Renderer } from './engine/renderer';
 import { type Camera, type Handle } from './engine/renderer';
 import { Volume } from './engine/volume';
-import { GARAGE, MAKES, type Make } from './game/garage';
+import { CATS } from './game/cats';
+import { GARAGE, MAKES, type Kin } from './game/garage';
 import { cloud, dice } from './models/kit';
 import { stride } from './models/stride';
 import { Built, type Pose } from './models/place';
@@ -60,23 +61,71 @@ function showThings(r: Renderer, names: readonly string[], cam: Camera, turn: nu
   };
 }
 
-/** The vehicles on their piece of road: `show` picks one, `spin` turns them on the spot. */
+/** How a model holds itself while it is looked at, `look` being where its head and its gun turn. */
+function posing(name: Kin, t: number, look: number, spin: number): Pose {
+  const roll: Vec3 = [0, t * 5 * Math.sign(spin), 0];
+  switch (GARAGE[name].spec.kind) {
+    case 'tank':
+      return { turret: [0, 0, look + 0.2], barrel: [0, -0.05, 0], dog: [0, 0, look] };
+    case 'mech':
+      return {
+        ...stride(spin ? t * 0.55 : 0.12),
+        torso: [0, 0.04, look * 0.6],
+        dog: [0, 0, look],
+        'arm-r': [0, -0.08, 0],
+      };
+    case 'post':
+      return { head: [0, 0, look], dog: [0, 0, -look] };
+    case 'beast':
+      return {
+        head: [0, 0.04, look],
+        jaw: [0, 0.3 + 0.2 * Math.sin(t * 2), 0],
+        'claw-r': [0, 0.02, look + 0.1],
+        'claw-l': [0, 0.02, look - 0.1],
+        tail: [0, 0.3, 0.3 * Math.sin(t * 1.3 + 0.7)],
+        'tail-2': [0, 0.25, 0.4 * Math.sin(t * 1.3)],
+        'tail-3': [0, -0.2, 0.5 * Math.sin(t * 1.3 - 0.8)],
+      };
+    default:
+      return {
+        gun: [0, 0, look + 0.15],
+        dog: [0, 0, -look],
+        fan: [t * 12, 0, 0],
+        'wheel-rr': roll,
+        'wheel-rl': roll,
+        'wheel-mr': roll,
+        'wheel-ml': roll,
+        'wheel-fr': roll,
+        'wheel-fl': roll,
+      };
+  }
+}
+
+/** Whom to show: everyone one can pick, all of the cats, or those that are named. */
+function whom(which: string): readonly Kin[] {
+  if (which === 'cats') return CATS;
+  const named = which.split(',').filter((name): name is Kin => name in GARAGE);
+  return named.length ? named : MAKES;
+}
+
+/** The vehicles on their piece of road: `show` picks some, `spin` turns them on the spot. */
 export function showModels(r: Renderer, query: URLSearchParams): (t: number) => void {
   const n = (k: string, d: number): number => Number(query.get(k) ?? d);
   const which = query.get('show') || 'all';
   const names = which.split(',').filter((name) => name in THINGS);
-  const all = !MAKES.includes(which as Make);
-  const shown = MAKES.filter((name) => all || name === which).map((name, i) => ({
+  const them = whom(which);
+  // four in a row, as deep as it takes, all alike askew
+  const across = n('gap', 105);
+  const shown = them.map((name, i) => ({
     name,
     built: new Built(r, GARAGE[name].model()),
-    // four in a row, two rows deep, all alike askew
-    at: all
-      ? ([(i % 4) * 105 - 160, 52 - Math.floor(i / 4) * 108, 0] as Vec3)
-      : ([0, 0, 0] as Vec3),
+    at: (them.length > 1
+      ? [(i % 4) * across - across * 1.52, 52 - Math.floor(i / 4) * across, 0]
+      : [0, 0, 0]) as Vec3,
   }));
   const cam: Camera = {
-    at: [n('x', 0), n('y', 0), n('z', all ? 14 : 14)],
-    away: n('away', all ? 660 : 230),
+    at: [n('x', 0), n('y', 0), n('z', 14)],
+    away: n('away', them.length > 1 ? 660 : 230),
     tilt: (n('tilt', 46) * Math.PI) / 180,
     lens: (n('lens', 26) * Math.PI) / 180,
     heading: (n('look', 0) * Math.PI) / 180,
@@ -85,31 +134,11 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
   const ground: Handle = r.upload(meshVolume(stageGround()));
   const spin = n('spin', 0);
   return (t) => {
-    r.draw(ground, translation(-320, -300, -6));
+    for (let i = -1; i < 2; i++) r.draw(ground, translation(-320 + i * 640, -300, -6));
     for (const { name, built, at } of shown) {
       const turn = ((n('turn', -24) + t * spin) * Math.PI) / 180;
       const look = Math.sin(t * 0.9 + at[0]) * 0.35;
-      const roll: Vec3 = [0, t * 5 * Math.sign(spin), 0];
-      const pose: Pose =
-        name === 'tank'
-          ? { turret: [0, 0, look + 0.2], barrel: [0, -0.05, 0], dog: [0, 0, look] }
-          : name === 'mech'
-            ? {
-                ...stride(spin ? t * 0.55 : 0.12),
-                torso: [0, 0.04, look * 0.6],
-                dog: [0, 0, look],
-                'arm-r': [0, -0.08, 0],
-              }
-            : {
-                gun: [0, 0, look + 0.15],
-                dog: [0, 0, -look],
-                fan: [t * 12, 0, 0],
-                'wheel-rr': roll,
-                'wheel-rl': roll,
-                'wheel-fr': roll,
-                'wheel-fl': roll,
-              };
-      built.draw(r, chain(translation(...at), rotation(2, turn)), pose);
+      built.draw(r, chain(translation(...at), rotation(2, turn)), posing(name, t, look, spin));
     }
     r.frame(cam);
   };

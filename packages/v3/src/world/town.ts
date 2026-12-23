@@ -4,9 +4,10 @@ import { normalize } from '../engine/math';
 import { dice } from '../models/kit';
 import { TREES } from '../models/nature';
 import { BUILT, CRANE, HALL, LENGTHS } from '../models/town';
+import type { Box } from './box';
 import { Course, type Corner } from './course';
 import type { Ground } from './ground';
-import { CUT, Floor, FOUNTAIN, painted, planOf, SQUARE, type Box, type Plan } from './streets';
+import { CUT, Floor, FOUNTAIN, painted, planOf, SQUARE, type Plan } from './streets';
 import { HALF, LEAD, sharp, trackGround } from './track';
 import { Yard, type Laid, type Lie } from './yard';
 

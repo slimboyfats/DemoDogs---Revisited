@@ -2,6 +2,21 @@ import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { bomb, dish, flameTanks, plane, propeller, sawBlade, target } from './arms';
 import {
+  CAMPED,
+  cross,
+  fish,
+  fishCrate,
+  gate,
+  hq,
+  pillar,
+  post,
+  shed,
+  sign,
+  silo,
+  tent,
+  wall,
+} from './camp';
+import {
   arch,
   boulder,
   cactus,
@@ -131,6 +146,18 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   bunting,
   hydrant,
   bench,
+  'camp-gate': gate,
+  'camp-pillar': pillar,
+  'camp-wall': wall,
+  'camp-hq': hq,
+  'camp-shed': shed,
+  'camp-silo': silo,
+  'camp-fish': fish,
+  'camp-tent': tent,
+  'camp-post': post,
+  'camp-sign': sign,
+  'camp-cross': cross,
+  'camp-crate': fishCrate,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   mine,
   'mine-lamp': () => block(M.tail),
@@ -146,6 +173,6 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-target': target,
 };
 
-const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN, ...BUILT };
+const BIG: Readonly<Record<string, number>> = { ...GROWN, ...HEWN, ...BUILT, ...CAMPED };
 /** How big the blocks of a thing are beside the usual ones, by its name. */
 export const sizeOf = (name: string): number => BIG[name.replace(/\d+$/, '')] ?? 1;

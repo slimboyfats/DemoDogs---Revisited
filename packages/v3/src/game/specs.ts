@@ -13,11 +13,16 @@ export interface GunSpec {
   readonly speed: number;
   /** How far it strays, in radians. */
   readonly stray: number;
+  /** Another part that has the same gun: the two take turns. */
+  readonly twin?: string;
+  /** What it shoots is a slow, bright lump, so many blocks across, that one can see coming. */
+  readonly slug?: number;
 }
 
 /** What a make of vehicle is like to drive and to fight with. Lengths are blocks, times seconds. */
 export interface Spec {
-  readonly kind: 'car' | 'tank' | 'mech' | 'hover';
+  /** How it goes: on wheels, tracks, legs, air, not at all, or on four paws. */
+  readonly kind: 'car' | 'tank' | 'mech' | 'hover' | 'post' | 'beast';
   /** How heavy it is, the car being 1. */
   readonly mass: number;
   readonly top: number;

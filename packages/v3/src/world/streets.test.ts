@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { Box, CUT, FOUNTAIN, planOf, SQUARE } from './streets';
+import { Box } from './box';
+import { CUT, FOUNTAIN, planOf, SQUARE } from './streets';
 import { HALF } from './track';
 import { townCourse } from './town';
 
