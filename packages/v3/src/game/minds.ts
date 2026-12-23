@@ -422,6 +422,46 @@ class Clockwork implements Mind {
   }
 }
 
+/** How one breaks out of the house it hid in: how big a hole it blows in the front of it, how far
+ * from its own middle that is, how fast it comes then, and for how many seconds it only drives on. */
+const LURKS = { hole: 16, front: 44, fast: 165, on: 0.75 } as const;
+
+/** Behind a front door until somebody is near enough (mission.ts): then out it comes through the wall,
+ * and once it is out it is as any other. */
+export class Lurker implements Mind {
+  private left: number = LURKS.on;
+  private then: Mind | null = null;
+
+  constructor(
+    private readonly game: Game,
+    private readonly cat: Small,
+    private readonly seed: number,
+  ) {}
+
+  reset(): void {
+    this.then?.reset();
+  }
+
+  drive(v: Vehicle, on: Sight): Controls {
+    const { game } = this;
+    if (this.then) return this.then.drive(v, on);
+    if (this.left === LURKS.on) {
+      game.bark(v);
+      const { hole, front } = LURKS;
+      const [x, y] = [v.x + Math.cos(v.a) * front, v.y + Math.sin(v.a) * front];
+      game.blast(x, y, v.z + hole, hole, v, v);
+      game.mission?.warns('hidden', { text: 'THEY HIDE IN THE HOUSES!', tone: 'bad' });
+    }
+    this.left -= on.dt;
+    if (this.left <= 0) this.then = mindOf(this.cat, game, v, this.seed);
+    // a wall takes some of it, not all
+    const fast = Math.max(LURKS.fast * 0.75, v.speed);
+    v.vx = Math.cos(v.a) * fast;
+    v.vy = Math.sin(v.a) * fast;
+    return { ...idle(), gas: 1, want: v.a };
+  }
+}
+
 /** Who sits in one of the cats' machines; what the big ones do is in files of their own (boss.ts). */
 export function mindOf(cat: Small, game: Game, v: Vehicle, seed: number): Mind {
   const own = (((seed * 0.618 + 0.2) % 1) + 1) % 1;

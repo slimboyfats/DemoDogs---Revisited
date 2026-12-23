@@ -252,6 +252,20 @@ export class Sound {
     o.stop(t + long + 0.02);
   }
 
+  /** One bark: a throat that opens and shuts. */
+  private barks(to: AudioNode, voice: number, v: number, at: number): void {
+    const throat = this.ac.createBiquadFilter();
+    throat.type = 'bandpass';
+    throat.frequency.value = 860 * voice ** 0.7;
+    throat.Q.value = 0.8;
+    throat.connect(to);
+    const f = 250 * voice;
+    this.tone(throat, f, 0.05, 0.6 * v, 'sawtooth', 2, at);
+    this.tone(throat, f * 1.95, 0.15, 1.5 * v, 'sawtooth', 0.4, at + 0.03);
+    this.tone(throat, f * 1.93, 0.13, 0.8 * v, 'square', 0.42, at + 0.035);
+    this.puff(throat, 0.11, 1300 * voice, 0.7, 1.1 * v, 'bandpass', 0.6, at + 0.02);
+  }
+
   /** A throat: a note that goes its way, through a mouth that opens and shuts, for as long as the
    * way is. `rough`: how much of a growl is in it. */
   private voice(
@@ -694,22 +708,26 @@ export class Sound {
         [7, 12, 19].forEach((h, i) => tone(hertz(h - 5), 0.3, 0.16 * v, 'square', 1, i * 0.09));
         break;
       case 'bark': {
-        // a throat that opens and shuts, twice; after a blast it waits until one can hear it again
-        const throat = this.ac.createBiquadFilter();
-        throat.type = 'bandpass';
-        throat.frequency.value = 860 * voice ** 0.7;
-        throat.Q.value = 0.8;
-        throat.connect(to);
+        // after a blast it waits until one can hear it again
         const from = this.now - (this.last.get('blast') ?? -9) < 0.2 ? 0.55 : 0.18;
-        for (const at of [from, from + 0.23]) {
-          const f = 250 * voice * jit;
-          this.tone(throat, f, 0.05, 0.6 * v, 'sawtooth', 2, at);
-          this.tone(throat, f * 1.95, 0.15, 1.5 * v, 'sawtooth', 0.4, at + 0.03);
-          this.tone(throat, f * 1.93, 0.13, 0.8 * v, 'square', 0.42, at + 0.035);
-          this.puff(throat, 0.11, 1300 * voice, 0.7, 1.1 * v, 'bandpass', 0.6, at + 0.02);
-        }
+        this.barks(to, voice * jit, v, from);
+        this.barks(to, voice * jit, v, from + 0.23);
         break;
       }
+      case 'freed':
+        // bars that fall on one another, and then all of them at once
+        for (const [i, f] of [1310, 1730, 980, 2210, 1480].entries()) {
+          const at = 0.02 + i * 0.075 * jit;
+          tone(f * jit, 0.32, 0.11 * v, 'square', 0.97, at);
+          tone(f * 2.76, 0.18, 0.08 * v, 'triangle', 0.98, at);
+          puff(0.05, 3400, 1.2, 0.5 * v, 'bandpass', 0.7, at);
+        }
+        for (let i = 0; i < 13; i++) {
+          const at = 0.35 + i * 0.13 + Math.random() * 0.1;
+          this.barks(to, 0.7 + Math.random() * 1.1, (0.62 - i * 0.03) * v, at);
+        }
+        puff(2.3, 1250, 0.7, 0.42 * v, 'bandpass', 1.25, 0.4);
+        break;
       case 'finish':
         for (const [h, at, long] of FANFARE) {
           tone(hertz(h), long, 0.15 * v, 'square', 1, at);

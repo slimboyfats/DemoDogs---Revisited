@@ -32,6 +32,8 @@ export interface Kind {
   /** What somebody is sent to blow up takes this much, a round of a car's gun being 1, and then all
    * of it goes up at once, whatever is left of it. */
   readonly tough?: number;
+  /** Somebody is locked up in it: nothing burns when it goes, its bars fly off and out they come. */
+  readonly opens?: boolean;
 }
 
 /** How things take being driven into, by the first part of their name. */
@@ -93,6 +95,8 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['camp-sign', { hold: 'loose', mass: 0.1 }],
   ['camp-cross', { hold: 'loose', mass: 0.9 }],
   ['camp-crate', { hold: 'loose', mass: 0.16 }],
+  ['camp-cage', { hold: 'fixed', brittle: true, tough: 24, opens: true }],
+  ['camp-banner', { hold: 'loose', mass: 0.1 }],
 ];
 const FIXED: Kind = { hold: 'fixed' };
 export const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;

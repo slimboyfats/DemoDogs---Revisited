@@ -64,6 +64,8 @@ export interface Spec {
   readonly damp: number;
   /** How far its wheels go up and down under it. */
   readonly travel: number;
+  /** How far one on two legs gets with a step of each, if that is not what a mech does. */
+  readonly stride?: number;
   readonly gun: GunSpec;
   /** What it throws rockets with, and how many it has to begin with. */
   readonly big: Omit<GunSpec, 'stray' | 'bite' | 'hurt'> & {

@@ -1,5 +1,6 @@
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
+import { CATNAPPED, catnapGround, layCatnap } from './catnap';
 import { convoyGround, layConvoy, MILK_RUN } from './convoy';
 import type { Course } from './course';
 import { CANYON_DAY, canyonCourse, canyonGround, layCanyon } from './canyon';
@@ -45,6 +46,35 @@ const WOOD_TYRES = [M.asphalt, M.rubber, M.sand, M.dirt] as const;
 const ROCKS = ['cliff', 'mesa', 'spire', 'arch', 'boulder', 'cactus', 'tnt'] as const;
 const CANYON_TYRES = [M.pitch, M.pitchWorn, M.desert, M.desertDark] as const;
 
+const STREETS = [
+  'house',
+  'hall',
+  'clock',
+  'fountain',
+  'hedge',
+  'stall',
+  'parked',
+  'street-lamp',
+  'hydrant',
+  'bench',
+  'tree',
+  'bush',
+] as const;
+const THROUGH = [CUT.at(-CUT.long, 0), CUT.at(CUT.long, 0)] as const;
+const PAVED = [
+  M.paving,
+  M.pavingDark,
+  M.stoneLight,
+  M.cobble,
+  M.cobbleDark,
+  M.butter,
+  M.sand,
+  M.brick,
+  M.blue,
+  M.white,
+] as const;
+const TOWN_TYRES = [M.tar, M.tarWorn, M.grass, M.dirtDark] as const;
+
 /** The floors of the cats' camps. */
 const CONCRETE = [M.paving, M.pavingDark, M.stoneLight, M.cat, M.line] as const;
 
@@ -78,39 +108,12 @@ const TRACKS = {
     course: townCourse,
     ground: townGround,
     lay: layTown,
-    things: [
-      'house',
-      'hall',
-      'clock',
-      'crane',
-      'fountain',
-      'hedge',
-      'stall',
-      'parked',
-      'street-lamp',
-      'hydrant',
-      'bench',
-      'bunting',
-      'tnt',
-      'tree',
-      'bush',
-    ],
-    cut: [CUT.at(-CUT.long, 0), CUT.at(CUT.long, 0)],
-    hard: [
-      M.paving,
-      M.pavingDark,
-      M.stoneLight,
-      M.cobble,
-      M.cobbleDark,
-      M.butter,
-      M.sand,
-      M.brick,
-      M.blue,
-      M.white,
-    ],
+    things: [...STREETS, 'crane', 'bunting', 'tnt'],
+    cut: THROUGH,
+    hard: PAVED,
     day: TOWN_DAY,
     high: 146,
-    tyres: [M.tar, M.tarWorn, M.grass, M.dirtDark],
+    tyres: TOWN_TYRES,
   },
 } as const satisfies Record<string, World>;
 
@@ -141,6 +144,20 @@ const MISSIONS = {
     high: 148,
     tyres: WOOD_TYRES,
     orders: MILK_RUN,
+  },
+  catnap: {
+    title: 'CATNAPPED',
+    says: 'Your fans sit in cages, and there are tanks behind the front doors. Free the town.',
+    course: townCourse,
+    ground: catnapGround,
+    lay: layCatnap,
+    things: [...STREETS, 'camp', 'fan'],
+    cut: THROUGH,
+    hard: [...PAVED, ...CONCRETE],
+    day: TOWN_DAY,
+    high: 190,
+    tyres: TOWN_TYRES,
+    orders: CATNAPPED,
   },
 } as const satisfies Record<string, World>;
 

@@ -8,7 +8,7 @@ import type { Box } from './box';
 import { Course, type Corner } from './course';
 import type { Ground } from './ground';
 import { CUT, Floor, FOUNTAIN, painted, planOf, SQUARE, type Plan } from './streets';
-import { HALF, LEAD, sharp, trackGround } from './track';
+import { HALF, LEAD, sharp, trackGround, type Look } from './track';
 import { Yard, type Laid, type Lie } from './yard';
 
 /** The town: a race through its streets, houses one can drive right through on both sides, and a
@@ -35,17 +35,19 @@ export const TOWN_DAY: Light = {
   sun: [1, 0.95, 0.84],
 };
 
-export const townGround = (course: Course): Ground =>
-  trackGround(course, {
-    road: { top: M.tar, worn: M.tarWorn, under: M.tarDark, deep: M.dirtDark },
-    lines: { edge: M.line, middle: M.line },
-    verge: { wide: 0, some: M.paving, most: M.paving },
-    pit: { top: M.blue, under: M.tarDark, band: M.white },
-    painted: painted(course),
-    country: (course) => new Floor(course),
-  });
+/** What the road through it is like, and what lies beside it. */
+export const townRoad = (course: Course): Look => ({
+  road: { top: M.tar, worn: M.tarWorn, under: M.tarDark, deep: M.dirtDark },
+  lines: { edge: M.line, middle: M.line },
+  verge: { wide: 0, some: M.paving, most: M.paving },
+  pit: { top: M.blue, under: M.tarDark, band: M.white },
+  painted: painted(course),
+  country: (course) => new Floor(course),
+});
 
-export const layTown = (course: Course, land: Lie): Laid => new Town(course, land).laid;
+export const townGround = (course: Course): Ground => trackGround(course, townRoad(course));
+
+export const layTown = (course: Course, land: Lie): Laid => new Race(course, land).laid;
 
 /** What may stand on the pavement beside the road: how far from its edge, how much room it takes
  * along it, and how often it comes up; `tall`: not where it would hide the road. */
@@ -57,31 +59,26 @@ const ROADSIDE = [
   { name: 'hydrant', kinds: 0, off: 18, long: 26, often: 0.13 },
 ] as const;
 
-class Town extends Yard {
-  private readonly plan: Plan;
+/** What the town is made of, whoever has it. */
+export class Town extends Yard {
+  protected readonly plan: Plan;
 
   constructor(course: Course, land: Lie) {
     super(course, land);
-    const plan = (this.plan = planOf(course));
-    this.seats = plan.seats;
-    this.start();
-    this.kerbs();
-    this.bends();
-    this.stands(this.seats, (k) => (k === 0 ? 40 : 14));
-    for (const { house, x, y, a } of plan.lots) this.put(`house${house}`, x, y, a, 1);
+    this.plan = planOf(course);
+    this.seats = this.plan.seats;
+  }
+
+  /** A house on every lot, and the hall of glass over the short cut. */
+  protected houses(): void {
+    for (const { house, x, y, a } of this.plan.lots) this.put(`house${house}`, x, y, a, 1);
     for (let i = 0; i + 1 < LENGTHS.length; i++) {
       const u = (LENGTHS[i]! + LENGTHS[i + 1]! - HALL.long) * (BUILT.hall / 2);
       this.put(`hall${i}`, ...CUT.at(u, 0), CUT.a);
     }
-    this.square();
-    this.site(course.bends[4]!.to + 420);
-    this.cut();
-    this.pavements();
-    this.streets();
-    this.gardens();
   }
 
-  private bends(): void {
+  protected bends(): void {
     for (const [i, b] of this.course.bends.entries()) {
       const out = -b.way as 1 | -1;
       if (sharp(b)) {
@@ -94,15 +91,15 @@ class Town extends Yard {
   }
 
   /** Something on the ground by the points of the compass, out of the way of what stands there. */
-  private stand(name: string, x: number, y: number, a: number, r: number): void {
+  protected stand(name: string, x: number, y: number, a: number, r: number): void {
     if (!this.free(x, y, r)) return;
     const p = this.course.near(x, y, this.p);
     if (p) this.beside(p.s, p.d, name, a - this.course.stand(p.s).a);
     else this.put(name, x, y, a);
   }
 
-  /** The square: a fountain, the clock over it, a market, and people who are here for the shops. */
-  private square(): void {
+  /** The square: a fountain, the clock over it, a market. */
+  protected square(): void {
     const { x, y } = SQUARE;
     this.put('fountain', FOUNTAIN.x, FOUNTAIN.y);
     this.put('clock', x - 150, y - 16);
@@ -116,6 +113,11 @@ class Town extends Yard {
       [-60, -112],
     ] as const)
       this.stand(`tree${(u + 200) % 3}`, x + u, y + v, 0, 8);
+  }
+
+  /** People who are on the square for the shops. */
+  protected shoppers(): void {
+    const { x, y } = SQUARE;
     for (let i = 0; i < 26; i++) {
       const [px, py] = [x - 100 + dice(i, 1, 91) * 270, y - 60 + dice(i, 2, 91) * 150];
       if (Math.hypot(px - FOUNTAIN.x, py - FOUNTAIN.y) < 54 || !this.free(px, py, 0)) continue;
@@ -131,7 +133,7 @@ class Town extends Yard {
 
   /** Where something is being built: a crane whose arm hangs over the road, and what would bring it
    * down at its foot. */
-  private site(s: number): void {
+  protected site(s: number): void {
     const side = 1;
     const mast = side * (HALF + 44);
     const middle = (CRANE.long / 2 - CRANE.mast) * BUILT.crane;
@@ -151,7 +153,7 @@ class Town extends Yard {
   }
 
   /** The way in and the way out of the short cut: boards, flowers and trees along it. */
-  private cut(): void {
+  protected cut(): void {
     const { long, wide } = CUT;
     for (const k of [1, -1])
       for (let u = 44 - long; u < long - 40; u += 54) {
@@ -163,7 +165,7 @@ class Town extends Yard {
   }
 
   /** What stands along the road on its pavements, now this, now that, and lamps in between. */
-  private pavements(): void {
+  protected pavements(): void {
     const { course, plan } = this;
     for (const side of [1, -1]) {
       const face = side > 0 ? 0 : Math.PI;
@@ -189,8 +191,6 @@ class Town extends Yard {
         last = name;
       }
     }
-    // flags from one side of the road to the other
-    for (const s of [200, 2280, 4420, 7000, 9400]) this.beside(s, 0, 'bunting');
   }
 
   /** Something beside the road, if there is room for it. */
@@ -210,7 +210,7 @@ class Town extends Yard {
   }
 
   /** Cars left at the side of the streets; barriers where one leads out of the town. */
-  private streets(): void {
+  protected streets(): void {
     for (const [i, b] of this.plan.streets.entries()) {
       for (let u = 130 - b.long, k = 0; u < b.long - 130; u += 74, k++) {
         if (dice(k, i, 20) > 0.42) continue;
@@ -234,7 +234,7 @@ class Town extends Yard {
   }
 
   /** Trees, hedges and bushes wherever there is a lawn. */
-  private gardens(): void {
+  protected gardens(): void {
     const { plan } = this;
     this.scatter(46, (x, y, n) => {
       if (n(2) > 0.5) return;
@@ -251,5 +251,26 @@ class Town extends Yard {
       if (off < 54 || !plan.open(x, y, 14) || !this.free(x, y, 6)) return;
       this.put(`bush${Math.floor(n(3) * 6)}`, x, y);
     });
+  }
+}
+
+/** The town as it is raced in. */
+class Race extends Town {
+  constructor(course: Course, land: Lie) {
+    super(course, land);
+    this.start();
+    this.kerbs();
+    this.bends();
+    this.stands(this.seats, (k) => (k === 0 ? 40 : 14));
+    this.houses();
+    this.square();
+    this.shoppers();
+    this.site(course.bends[4]!.to + 420);
+    this.cut();
+    this.pavements();
+    // flags from one side of the road to the other
+    for (const s of [200, 2280, 4420, 7000, 9400]) this.beside(s, 0, 'bunting');
+    this.streets();
+    this.gardens();
   }
 }

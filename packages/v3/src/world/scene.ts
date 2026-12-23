@@ -31,6 +31,9 @@ const FAR = 152;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
 const FIRST = 117;
 
+/** Those who are locked up are drawn a little bigger than the rest of the crowd: one is to see them. */
+const HELD = 1.4;
+
 /** Where the jets of a fountain are, from its middle. */
 const JETS = [
   [22, 0],
@@ -40,8 +43,11 @@ const JETS = [
 ] as const;
 
 interface Fan extends Watcher {
-  /** When it took to its heels, and which way. */
-  fled?: { at: number; vx: number; vy: number };
+  held?: boolean;
+  /** How big it is drawn. */
+  big: number;
+  /** When it took to its heels, or will, and which way; `glad`: it jumps for joy until then. */
+  fled?: { at: number; vx: number; vy: number; glad?: boolean };
 }
 
 /** Things kept by where they are. */
@@ -187,11 +193,11 @@ export class Scene {
         this.marked.push(s);
       }
     }
-    if (this.laid.crowd.length) {
+    if (this.laid.crowd.length)
       this.watchers = ['fan-down', 'fan-up'].map((name) => this.several(name, LOOKS));
+    if (this.laid.poles.length)
       this.banners = Array.from({ length: FLAGS }, (_, k) => this.several(`flag${k}-`, WAVES));
-    }
-    for (const f of this.laid.crowd) this.fans.add({ ...f });
+    for (const f of this.laid.crowd) this.fans.add({ ...f, big: f.held ? HELD : 1 });
     for (const f of this.laid.poles) this.flags.add(f);
     this.land.heal();
   }
@@ -263,7 +269,7 @@ export class Scene {
     this.fans.each(about(x, y, r), (f) => {
       const [dx, dy] = [f.x - x, f.y - y];
       const far = Math.hypot(dx, dy) || 1;
-      if (far > r || f.fled) return;
+      if (far > r || f.fled || f.held) return;
       f.fled = {
         at: this.now + f.own * 0.12,
         vx: (dx / far) * (60 + f.own * 70),
@@ -273,6 +279,26 @@ export class Scene {
     this.flags.each(about(x, y, r * 0.8), (f) => {
       if (Math.hypot(f.x - x, f.y - y) < r * 0.8) this.flags.remove(f);
     });
+  }
+
+  /** Whoever is locked up within so far of a place is let out: they jump for joy, all of them, and
+   * then they are off home. It says how many they are. */
+  free(x: number, y: number, r: number): number {
+    let n = 0;
+    this.fans.each(about(x, y, r), (f) => {
+      if (!f.held || Math.hypot(f.x - x, f.y - y) > r) return;
+      n++;
+      f.held = false;
+      const a = Math.atan2(f.y - y, f.x - x) + (f.own - 0.5);
+      const fast = 90 + f.own * 60;
+      f.fled = {
+        at: this.now + 1.5 + f.own * 1.4,
+        vx: Math.cos(a) * fast,
+        vy: Math.sin(a) * fast,
+        glad: true,
+      };
+    });
+    return n;
   }
 
   /** A wave of air goes out from a place at the time `t`: all that stands about feels it. */
@@ -325,6 +351,14 @@ export class Scene {
         this.flee(f, t - f.fled.at);
         return;
       }
+      if (f.held) {
+        // they shake their paws at whoever comes, and hop
+        const k = t * (1.5 + f.own * 0.5) + f.own * 9;
+        const turned = Math.sin(t * 0.9 + f.own * 20) * 0.8;
+        const hop = Math.max(0, Math.sin(k * Math.PI * 2)) * 5;
+        this.watcher(f, Math.sin(k * 2.2) > -0.4, f.x, f.y, f.z + hop, f.a + turned);
+        return;
+      }
       // each jumps to a beat of its own, higher the nearer the cars are
       const beat = (t * (1.7 + f.own * 0.9) + f.own * 7) % 1;
       const on = f.own < 0.25 + cheer * 0.75;
@@ -344,9 +378,14 @@ export class Scene {
 
   /** One of the crowd on its way: a leap, then off through the grass and out of the story. */
   private flee(f: Fan, t: number): void {
-    const { vx, vy } = f.fled!;
+    const { vx, vy, glad } = f.fled!;
     if (t > 2.6) {
       this.fans.remove(f);
+      return;
+    }
+    if (glad && t < 0) {
+      const high = Math.abs(Math.sin(t * 6 + f.own * 6)) * 17;
+      this.watcher(f, true, f.x, f.y, this.height(f.x, f.y) + high, f.a + t * (3 + f.own * 4));
       return;
     }
     const s = Math.max(0, t);
@@ -362,7 +401,9 @@ export class Scene {
   /** One of the crowd at a place, its paws up in the air or not. */
   private watcher(f: Fan, up: boolean, x: number, y: number, z: number, a: number): void {
     const h = this.watchers[up ? 1 : 0]![f.look % LOOKS]!;
-    this.r.draw(h, this.at(x, y, z, a, h.middle[0], h.middle[1]));
+    const m = this.at(x, y, z, a, h.middle[0] * f.big, h.middle[1] * f.big);
+    if (f.big !== 1) for (let i = 0; i < 12; i++) m[i]! *= f.big;
+    this.r.draw(h, m);
   }
 
   /** Where a thing's blocks go when its middle stands on a spot. */

@@ -202,10 +202,17 @@ export class Ruins {
   /** Up it goes, blast after blast, and comes down in pieces. */
   private raze(s: Solid, by: Vehicle | null): void {
     const { game } = this;
-    const { bursts, milk } = s.model.kind;
+    const { bursts, milk, opens } = s.model.kind;
     const { x, y, z, reach } = s;
     const p = game.loosen(s, RUBBLE);
     game.mission?.razed(s, by);
+    if (opens) {
+      game.world.free(x, y, reach);
+      game.fx.confetti(x, y, z, 90);
+      game.noise('freed', x, y);
+      this.smash(p, x, y, z, 160);
+      return;
+    }
     for (let i = 0; i < RAZED.blasts; i++) {
       const [a, far] = [game.roll() * Math.PI * 2, reach * (0.2 + game.roll() * 0.4)];
       const [px, py] = [x + Math.cos(a) * far, y + Math.sin(a) * far * 0.7];

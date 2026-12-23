@@ -1,7 +1,7 @@
 import { apply, hung, identity, type Mat4, type Vec3 } from '../engine/math';
 import type { Arm } from '../models/pickups';
 import type { Pose } from '../models/place';
-import { stride } from '../models/stride';
+import { sinks, stride } from '../models/stride';
 import { turn, type Place } from '../world/course';
 import { Rig, type RigPart, type Stock } from './rig';
 import type { Kin } from './garage';
@@ -46,7 +46,7 @@ const CRAWL = 60;
 /** What a mech's jump takes out of the tank, and how fast it goes up. */
 const JUMP = { takes: 0.34, up: 190, on: 55 } as const;
 /** How far a mech gets with a step of each foot. */
-const STRIDE = 96;
+export const STRIDE = 96;
 
 /** How fast the fan of one that floats goes round, in radians a second, standing and flat out. */
 const FAN = { idle: 8, most: 27 } as const;
@@ -142,6 +142,8 @@ export class Vehicle {
   lit: Vehicle | null = null;
   /** What its frame has taken: at 1 it breaks up. */
   strain = 0;
+  /** Until when what comes down on it is of the house that already has. */
+  buried = 0;
   /** Seconds since it blew up; below 0 while it runs. */
   dead = -1;
   /** Seconds since it was put on the road, and seconds nothing hurts it yet. */
@@ -153,9 +155,12 @@ export class Vehicle {
   asleep = false;
   away = false;
   tag = '';
-  /** How far it opens its mouth, 0 to 1, and how far round its tail is swung, in radians. */
+  /** How far it opens its mouth, 0 to 1; how far round its tail is swung, or a leg to a kick, in
+   * radians; how far its knees are bent, 0 to 1; and how giddy it is. */
   gape = 0;
   lash = 0;
+  bend = 0;
+  giddy = 0;
   private steer = 0;
   /** How far a fan has gone round, and how fast it goes. */
   private whirl = 0;
@@ -550,8 +555,11 @@ export class Vehicle {
     // these lean as a whole, on their feet; a car's body does on its wheels
     const k = kind === 'car' ? 0 : kind === 'mech' ? 0.5 : 1;
     let bob = 0;
-    if (kind === 'mech') bob = Math.abs(Math.sin((this.ran / STRIDE) * Math.PI * 2)) * 3.5 - 4;
-    else if (kind === 'hover') bob = 1 + Math.sin(this.age * 2.9) * 0.9;
+    if (kind === 'mech') {
+      const { stride: far = STRIDE } = this.spec;
+      const up = Math.abs(Math.sin((this.ran / far) * Math.PI * 2)) * 3.5 - 4;
+      bob = (up * far) / STRIDE - sinks(this.bend);
+    } else if (kind === 'hover') bob = 1 + Math.sin(this.age * 2.9) * 0.9;
     return hung(
       WORLD,
       this.x,
@@ -605,6 +613,7 @@ export class Vehicle {
       };
     }
     if (kind === 'beast') return this.prowls();
+    if (this.spec.stride) return this.struts(this.ran / this.spec.stride);
     const t = this.ran / STRIDE;
     const sway = Math.sin(t * Math.PI * 2);
     return {
@@ -627,6 +636,29 @@ export class Vehicle {
       'claw-r': claw,
       'claw-l': claw,
       ...this.wags(),
+    };
+  }
+
+  /** The general on his boots, `t` steps along: he sways as he walks, more so when he sees stars. */
+  private struts(t: number): Pose {
+    const { age, aim, dip, gape, giddy, lash, bend } = this;
+    const sway = Math.sin(t * Math.PI * 2);
+    const legs = stride(t, bend);
+    const kicks = legs['thigh-r']!;
+    const gun: Vec3 = [0, dip, 0];
+    return {
+      ...legs,
+      'thigh-r': [0, kicks[1] - lash, 0],
+      hips: [sway * 0.05 + Math.sin(age * 3.1) * 0.1 * giddy, 0, 0],
+      torso: [
+        Math.sin(age * 4.3) * 0.13 * giddy,
+        Math.cos(age * 3.7) * 0.11 * giddy - gape * 0.1 + bend * 0.1,
+        aim + sway * 0.05,
+      ],
+      jaw: [0, 0.04 + gape * 0.6, 0],
+      dog: [0, 0, Math.sin(age * 1.3) * 0.4],
+      'arm-r': gun,
+      'arm-l': gun,
     };
   }
 

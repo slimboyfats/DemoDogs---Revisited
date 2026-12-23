@@ -71,6 +71,7 @@ export const NOTES: Readonly<Partial<Record<Kin, Note>>> = {
   'cat-mouse': note(2.3, 0, 0.6, 1, 0),
   'cat-king': note(0.42, 1, 0.6, 0.6, 1, 1),
   'cat-rig': note(0.5, 1, 0.8, 0.5, 1),
+  'cat-boots': note(0.52, 0.5, 0.3, 1, 0.9),
 };
 
 /** A soft wall: what is pushed into it gets fuller, not louder. */

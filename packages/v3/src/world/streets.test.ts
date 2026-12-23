@@ -37,6 +37,19 @@ test('every house stands on ground of its own, clear of the road, the streets an
   expect(SQUARE.off(FOUNTAIN.x, FOUNTAIN.y)).toBeLessThan(-40);
 });
 
+test('who does not race there has it without grandstands, and with no house on their own ground', () => {
+  const raced = plan.lots.length;
+  const own = [new Box(770, -1420, 0, 130, 130), new Box(-2370, -200, 0, 150, 150)];
+  // each road has a town of its own
+  const theirs = planOf(townCourse(), { raced: false, grounds: own });
+  expect(plan.seats.length).toBeGreaterThan(2);
+  expect(theirs.seats.length).toBe(0);
+  expect(theirs.lots.length).toBeGreaterThan(200);
+  for (const { box } of theirs.lots) for (const o of own) expect(box.apart(o)).toBe(true);
+  expect(planOf(course) === plan).toBe(true);
+  expect(plan.lots.length).toBe(raced);
+});
+
 test('the short cut leaves the road where the arrows are, comes back to it further on, and is shorter', () => {
   const [into, out] = [course.near(...CUT.at(-CUT.long, 0))!, course.near(...CUT.at(CUT.long, 0))!];
   for (const p of [into, out]) expect(Math.abs(p.d)).toBeLessThan(HALF + 60);

@@ -30,12 +30,19 @@ export interface Posted extends Omit<Spot, 'name' | 'z'> {
   readonly cat: Giant | Small;
   /** It is not there before its turn has come: the task it is all about. */
   readonly later?: boolean;
+  /** It lurks in a house until somebody is right in front of it. */
+  readonly lurks?: boolean;
 }
+
+/** What there may be to say about one of them. */
+type More = Pick<Posted, 'tag' | 'later' | 'lurks'>;
 
 /** Someone in the crowd: which of the looks there are, and a number of their own, 0 to 1. */
 export interface Watcher extends Omit<Spot, 'name'> {
   readonly look: number;
   readonly own: number;
+  /** Locked up, and waiting for somebody to let them out. */
+  readonly held?: boolean;
 }
 
 /** The foot of a flag's pole. */
@@ -128,24 +135,13 @@ export class Yard {
   }
 
   /** One of the cats, at a place, looking the way `a`; nothing that grows or lies about comes near. */
-  protected cat(
-    cat: Giant | Small,
-    x: number,
-    y: number,
-    a: number,
-    more: Pick<Posted, 'tag' | 'later'> = {},
-  ): void {
+  protected cat(cat: Giant | Small, x: number, y: number, a: number, more: More = {}): void {
     this.laid.cats.push({ cat, x, y, a, ...more });
     this.space(x, y, 46);
   }
 
   /** One of them by the road, looking at whoever comes along it. */
-  protected guard(
-    cat: Giant | Small,
-    s: number,
-    d: number,
-    more: Pick<Posted, 'tag' | 'later'> = {},
-  ): void {
+  protected guard(cat: Giant | Small, s: number, d: number, more: More = {}): void {
     const p = this.course.stand(s, d);
     this.cat(cat, p.x, p.y, p.a + Math.PI, more);
   }

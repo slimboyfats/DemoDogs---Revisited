@@ -85,6 +85,13 @@ const HALLED = new Box(
 /** How much of what is high the picture shows further up than where it stands. */
 const RISES = 0.72;
 
+/** What somebody wants of the town besides houses: grandstands where one races, or grounds of their
+ * own. */
+export interface Wants {
+  readonly raced?: boolean;
+  readonly grounds?: readonly Box[];
+}
+
 export class Plan {
   readonly streets: readonly Box[] = STREETS.map(([a, b]) => Box.between(a, b, STREET));
   readonly lots: readonly Lot[];
@@ -97,12 +104,17 @@ export class Plan {
   private readonly taken: Box[];
   private readonly p: Place = { s: 0, d: 0 };
 
-  constructor(private readonly course: Course) {
+  constructor(
+    private readonly course: Course,
+    { raced = true, grounds = [] }: Wants = {},
+  ) {
     const { bends } = course;
-    this.seats = [
-      ...[300, 530, 780].map((s) => ({ s, side: 1 as const })),
-      { s: bends[3]!.to + 110, side: -1 },
-    ];
+    this.seats = raced
+      ? [
+          ...[300, 530, 780].map((s) => ({ s, side: 1 as const })),
+          { s: bends[3]!.to + 110, side: -1 },
+        ]
+      : [];
     this.entry = { ...course.near(...CUT.at(-CUT.long, 0))! };
     this.zebras = [
       SQUARE.x + 440 - 330,
@@ -113,6 +125,7 @@ export class Plan {
       SQUARE.grown(8),
       CUT.grown(22),
       HALLED.grown(24),
+      ...grounds,
       ...this.seats.map(({ s, side }) => {
         const { x, y, a } = course.stand(s + STAND.long / 2, side * (HALF + 92));
         return new Box(x, y, a, STAND.long / 2 + 16, 92);
@@ -257,10 +270,10 @@ export class Plan {
 }
 
 const plans = new WeakMap<Course, Plan>();
-/** The town round a course, planned once. */
-export function planOf(course: Course): Plan {
+/** The town round a course, planned once: whoever asks first says what else it is to have. */
+export function planOf(course: Course, wants?: Wants): Plan {
   let p = plans.get(course);
-  if (!p) plans.set(course, (p = new Plan(course)));
+  if (!p) plans.set(course, (p = new Plan(course, wants)));
   return p;
 }
 

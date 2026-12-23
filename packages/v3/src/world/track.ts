@@ -102,8 +102,8 @@ export interface Look {
   /** Where cars run wide of a bend: what they are caught in, and what lies under that; `band`: it
    * is no sand but tarmac, painted, and the other colour of its stripes. */
   readonly pit: { readonly top: number; readonly under: number; readonly band?: number };
-  /** Nobody races on it: no line to start at, no kerbs, nothing beside it to be caught in, and
-   * what lies beside it has blown in over its edges. */
+  /** Nobody races on it: no line to start at, no kerbs, nothing beside it to be caught in, and the
+   * bare ground beside it, if there is any, has blown in over its edges. */
   readonly open?: boolean;
   /** Something painted on the road at a place, or 0. */
   readonly painted?: (s: number, d: number) => number;
@@ -144,6 +144,7 @@ export function trackGround(course: Course, look: Look): Ground {
   const turning = new Float32Array(n8);
   const pits = [new Float32Array(n8), new Float32Array(n8)] as const;
   const { open } = look;
+  const blown = open && look.verge.wide > 0;
   for (const { from, to } of open ? [] : kerbRuns(course))
     for (let v = Math.ceil(from / 8); v <= to / 8; v++) kerbed[course.wrap(v * 8) / 8] = 1;
   for (const b of course.bends) {
@@ -183,20 +184,20 @@ export function trackGround(course: Course, look: Look): Ground {
     p.deep[k] = tar.deep;
     const roll = dice(x, y, 2);
     const edge = HALF - Math.abs(d);
-    if (open) {
+    if (blown) {
       if (edge < 15 && edge < waves(x / 19, y / 19, 5) * 19 - 4 + roll * 2) {
         p.top[k] = roll > 0.7 ? verge.some : verge.most;
         p.shade[k] = 4 + roll * 7;
         return;
       }
-    } else if (s < 15) {
+    } else if (s < 15 && !open) {
       // the line the race starts at, in squares
       p.top[k] = (Math.floor(s / 5) + Math.floor(d / 5)) & 1 ? M.line : M.black;
       p.shade[k] = 6 + roll * 4;
       return;
     }
     const paint =
-      edge < 4 && !open
+      edge < 4 && !blown
         ? lines.edge
         : Math.abs(d) < 2 && s % 84 < 42
           ? lines.middle

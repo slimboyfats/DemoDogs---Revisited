@@ -2,13 +2,14 @@ import { splash } from '../fx/cats';
 import type { Orders, Task } from '../world/orders';
 import type { Solid } from '../world/solid';
 import { turn } from '../world/course';
+import { General } from './boots';
 import type { Big } from './boss';
 import { GARAGE, type Make } from './garage';
 import type { Giant, Small } from './cats';
 import type { Game, News } from './game';
 import { King } from './king';
 import { Mate, Scout } from './mates';
-import { mindOf, type Mind } from './minds';
+import { Lurker, mindOf, type Mind } from './minds';
 import type { Sight } from './rival';
 import { Train } from './train';
 import type { Prey, Vehicle } from './vehicle';
@@ -19,8 +20,10 @@ export const LIVES = 3;
 /** How much of the harm it could do a cat's round or rocket does, how much one of a mate's, what the
  * cats' own blasts do to them, and the driver's own to the driver. */
 const HARM = { cats: 0.36, mates: 0.5, own: 0.3, self: 0.35 } as const;
-/** From how near a dog a cat is awake, and beyond where it sleeps again. */
-const NEAR = { wakes: 690, sleeps: 1080 } as const;
+/** And how much of it the houses and buildings do that come down on somebody's head: there are many. */
+export const FALLS = 0.4;
+/** From how near a dog a cat is awake, one that lurks in a house, and beyond where they sleep again. */
+const NEAR = { wakes: 690, lurks: 330, sleeps: 1080 } as const;
 /** How far a cat sees, and how far to the side and up and down it sees the driver: no further than
  * the picture shows. */
 const SEES = { far: 440, big: 1200, x: 400, y: 262 } as const;
@@ -51,6 +54,7 @@ const LAST = { most: 9, first: 0.7, every: 0.27, far: 900 } as const;
 const BIGS: Readonly<Record<Giant, new (game: Game, v: Vehicle) => Big>> = {
   'cat-king': King,
   'cat-rig': Train,
+  'cat-boots': General,
 };
 const giant = (cat: string): cat is Giant => cat in BIGS;
 
@@ -116,6 +120,8 @@ export class Mission {
   big: Big | null = null;
   private shed = 3;
   private hatched: Vehicle[] = [];
+  /** Those nobody knows of yet, in houses. */
+  private readonly lurking = new Set<Vehicle>();
   private readonly told = new Set<string>();
 
   constructor(
@@ -139,13 +145,14 @@ export class Mission {
   /** Every cat at its post, asleep until somebody comes. */
   post(): void {
     const { game } = this;
-    for (const [i, { cat, x, y, a, tag = '', later }] of game.world.cats.entries()) {
+    for (const [i, { cat, x, y, a, tag = '', later, lurks }] of game.world.cats.entries()) {
       const v = game.build(cat, x, y, a);
       v.asleep = true;
       v.tag = tag;
       if (later) this.hides(v);
+      if (lurks) this.lurking.add(v);
       if (!giant(cat)) {
-        game.enlist(v, mindOf(cat, game, v, i));
+        game.enlist(v, lurks ? new Lurker(game, cat, i) : mindOf(cat, game, v, i));
         continue;
       }
       this.big = new BIGS[cat](game, v);
@@ -198,6 +205,11 @@ export class Mission {
   /** How much is left of the big one, 0 to 1, once it is there. */
   get boss(): number | null {
     return this.over ? null : (this.big?.left ?? null);
+  }
+
+  /** The big one, where the picture is to be of both it and the driver. */
+  get stands(): Vehicle | null {
+    return this.big?.stands ?? null;
   }
 
   /** The task to be shown: what was just done is looked at for a moment. */
@@ -321,6 +333,8 @@ export class Mission {
     game.noise('finish', game.me.x, game.me.y);
     this.pause = next.comes ? RUMBLES.for : PAUSE;
     if (task.gives) game.give(game.me, task.gives);
+    // nobody meets the big one with a wheel off
+    if (next.comes) for (const v of game.vehicles) if (!v.cat && v.alive) game.give(v, 'repair');
   }
 
   private won(task: Task): void {
@@ -389,8 +403,12 @@ export class Mission {
         if (o.cat) break;
         if (o.alive) near = Math.min(near, Math.hypot(o.x - v.x, o.y - v.y));
       }
-      if (near < NEAR.wakes) v.asleep = false;
-      else if (near > NEAR.sleeps && !v.asleep) {
+      // one in a house waits until somebody is in front of it, or shoots at it through the wall
+      const lurks = this.lurking.has(v) && !v.strain;
+      if (near < (lurks ? NEAR.lurks : NEAR.wakes)) {
+        v.asleep = false;
+        this.lurking.delete(v);
+      } else if (near > NEAR.sleeps && !v.asleep) {
         v.asleep = true;
         v.vx = v.vy = v.spin = 0;
       }
@@ -531,7 +549,7 @@ export class Mission {
     if (v.name === 'cat-truck') this.spill(v, 20, 0.9);
     if (v.name !== 'cat-mouse') game.bark(v, 0.9);
     if (mine) this.pays();
-    this.counts(v.tag, GARAGE[v.name].name, mine);
+    this.counts(v.tag, `${GARAGE[v.name].name} DOWN`, mine);
   }
 
   /** What one gets for one of them: a rocket, and something in the tank. */
@@ -545,22 +563,22 @@ export class Mission {
   /** A building that was to go is gone. */
   razed(s: Solid, by: Vehicle | null): void {
     const mine = by !== null && !by.cat && this.game.now(by) === this.game.me;
-    this.counts(s.tag, NAMES[s.model.name] ?? '', mine);
+    this.counts(s.tag, GONE[s.model.name] ?? '', mine);
   }
 
-  /** Say what went down, and how many are left if it was one of those that are to. */
-  private counts(tag: string, name: string, mine: boolean): void {
+  /** Say what went down, and how many of them if it was one of those that are to. */
+  private counts(tag: string, says: string, mine: boolean): void {
     const { game } = this;
     const asked = this.orders.tasks.find((t) => t.tag === tag);
     if (!asked) {
-      if (mine && name) game.news.push({ text: `${name} DOWN`, tone: 'good' });
+      if (mine && says) game.news.push({ text: says, tone: 'good' });
       return;
     }
     const [gone, all] = this.done(asked);
     game.bark(game.me);
     game.behold(0.4);
     if (gone >= all) return;
-    game.news.push({ text: `${name} DOWN: ${gone} OF ${all}`, tone: 'good' });
+    game.news.push({ text: `${says}: ${gone} OF ${all}`, tone: 'good' });
   }
 
   // ---- back on the road
@@ -588,12 +606,13 @@ export class Mission {
   }
 }
 
-/** What their buildings are called. */
-const NAMES: Readonly<Record<string, string>> = {
-  'camp-gate': 'GATE',
-  'camp-silo': 'MILK TANK',
-  'camp-fish': 'ROCKET',
-  'camp-hq': 'HEADQUARTERS',
-  'camp-shed': 'HANGAR',
-  'camp-dairy': 'DAIRY',
+/** What is said when one of their buildings is gone. */
+const GONE: Readonly<Record<string, string>> = {
+  'camp-gate': 'GATE DOWN',
+  'camp-silo': 'MILK TANK DOWN',
+  'camp-fish': 'ROCKET DOWN',
+  'camp-hq': 'HEADQUARTERS DOWN',
+  'camp-shed': 'HANGAR DOWN',
+  'camp-dairy': 'DAIRY DOWN',
+  'camp-cage': 'CAGE OPEN',
 };

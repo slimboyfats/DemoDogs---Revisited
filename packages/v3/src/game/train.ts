@@ -178,6 +178,10 @@ export class Train extends Big {
     }
   }
 
+  override get stands(): null {
+    return null;
+  }
+
   override owns(v: Vehicle): boolean {
     return v === this.v || this.all.includes(v);
   }

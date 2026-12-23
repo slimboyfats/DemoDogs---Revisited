@@ -18,6 +18,7 @@ export const CAMPED = {
   'camp-fish': 2,
   'camp-tent': 2,
   'camp-post': 2,
+  'camp-cage': 2,
 } as const;
 
 /** Yellow and black, slanting: do not come any nearer. */

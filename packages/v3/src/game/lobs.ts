@@ -7,12 +7,13 @@ import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
 /** What can be thrown. */
-type Ball = 'hairball' | 'wool';
+type Ball = 'hairball' | 'wool' | 'bomb';
 
 /** Something thrown in a high arc: it comes down where there is a ring on the ground. */
 interface Lob {
-  readonly ball: Ball;
-  readonly by: Vehicle;
+  /** None: somebody will come down there himself, and there is only the ring. */
+  readonly ball: Ball | null;
+  readonly by: Vehicle | null;
   readonly from: Vec3;
   readonly to: Vec3;
   /** How high it goes over the straight way, how many seconds it takes, and how big a blast it is. */
@@ -59,7 +60,7 @@ export class Lobs {
   ) {
     const ball = (name: Ball): Handle =>
       r.upload(thing(`round-${name}`).mesh, PASS.picture | PASS.sun);
-    this.balls = { hairball: ball('hairball'), wool: ball('wool') };
+    this.balls = { hairball: ball('hairball'), wool: ball('wool'), bomb: ball('bomb') };
     this.target = r.upload(thing('arms-target').mesh, PASS.picture);
   }
 
@@ -82,6 +83,12 @@ export class Lobs {
     this.all.push({ ball, by, from, to, up: 40 + takes * 70, takes, r, t: 0 });
   }
 
+  /** Something so big comes down there in so many seconds, and it is not one of these. */
+  marks(x: number, y: number, takes: number, r: number): void {
+    const to: Vec3 = [x, y, this.game.world.height(x, y)];
+    this.all.push({ ball: null, by: null, from: to, to, up: 0, takes, r, t: 0 });
+  }
+
   step(dt: number): void {
     const { game } = this;
     for (let i = this.all.length - 1; i >= 0; i--) {
@@ -91,11 +98,11 @@ export class Lobs {
       if (heard && l.takes - l.t <= 0.8) game.noise('whistle', l.to[0], l.to[1], 0.7);
       if (l.t < l.takes) {
         const [x, y, z] = this.at(l);
-        if (game.fx.seen(x, y)) glitter(game.fx, x, y, z, l.r * 0.5);
+        if (l.ball && game.fx.seen(x, y)) glitter(game.fx, x, y, z, l.r * 0.5);
         continue;
       }
       this.all.splice(i, 1);
-      game.blast(l.to[0], l.to[1], l.to[2] + 4, l.r, l.by);
+      if (l.ball) game.blast(l.to[0], l.to[1], l.to[2] + 4, l.r, l.by);
     }
   }
 
@@ -113,6 +120,7 @@ export class Lobs {
     const { time } = this.game;
     for (const l of this.all) {
       if (within(near, l.to[0], l.to[1])) ring(r, this.target, l.to, l.t / l.takes, time, l.r / 15);
+      if (!l.ball) continue;
       const [x, y, z] = this.at(l);
       if (!within(near, x, y)) continue;
       const big = Math.max(0.7, l.r * BIG);

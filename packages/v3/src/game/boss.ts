@@ -73,6 +73,11 @@ export abstract class Big implements Mind {
     return this.gone ? 0 : this.whole;
   }
 
+  /** Who is to be in the picture beside the driver; nobody where it drives along with them. */
+  get stands(): Vehicle | null {
+    return this.v.away || !this.v.alive ? null : this.v;
+  }
+
   protected get whole(): number {
     return Math.max(0, 1 - this.v.strain);
   }
@@ -200,7 +205,7 @@ export abstract class Big implements Mind {
     const { hull, mid } = v.spec;
     for (let t = long; t > 0; t -= this.on.dt) {
       const [c, s] = [Math.cos(v.a) * hull.long, Math.sin(v.a) * hull.long];
-      stars(game.fx, v.x + c, v.y + s, v.z + mid + 44, 24, t);
+      stars(game.fx, v.x + c, v.y + s, v.z + Math.max(mid + 44, v.high - 14), 24, t);
       yield { ...idle(), brake: v.ahead > 20 };
     }
     this.dazed = false;

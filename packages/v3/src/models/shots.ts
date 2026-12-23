@@ -47,3 +47,29 @@ export function yarn(): Volume {
     return k < 1.1 ? M.catShot : k < 2.6 ? M.pink : M.white;
   });
 }
+
+/** What the general throws: a black block of a bomb with a paw on every side, its fuse alight. */
+export function bombe(): Volume {
+  const n = 15;
+  const top = n - 3;
+  return new Volume(n, n, n).shape((x, y, z) => {
+    const [ox, oy] = [Math.abs(x - n / 2), Math.abs(y - n / 2)];
+    if (z > top) {
+      if (ox > 2 || oy > 2) return 0;
+      if (z < top + 1) return M.steelDark;
+      return ox < 1 && oy < 1 ? (z > n - 1 ? M.fireHot : M.fire) : 0;
+    }
+    const near = [Math.min(x, n - x), Math.min(y, n - y), Math.min(z, top - z)].filter(
+      (d) => d < 2,
+    );
+    if (near.length === 3) return 0;
+    if (near.length === 2 && near.every((d) => d < 1)) return 0;
+    // the paw: a pad and three toes, on each of the four sides
+    const side = oy > ox ? x - n / 2 : y - n / 2;
+    const up = z - top / 2;
+    const pad = Math.abs(side) < 2.6 && up > -3.6 && up < -0.4;
+    const toes = [-3, 0, 3].some((a) => Math.abs(side - a) < 1.1 && up > 0.9 && up < 3.4);
+    if (Math.max(ox, oy) > n / 2 - 1 && (pad || toes)) return M.catPink;
+    return near.length ? M.steelDark : M.black;
+  });
+}

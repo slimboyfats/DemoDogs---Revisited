@@ -163,6 +163,65 @@ export function splash(fx: Effects, x: number, y: number, z: number, much: numbe
   }
 }
 
+/** So many tons came down there: the ground jumps up all round and falls back, and what lay on it is
+ * swept out in a ring. */
+export function quake(
+  fx: Effects,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  earth: number,
+): void {
+  if (!fx.seen(x, y)) return;
+  fx.thump(x, y, z, r * 14);
+  const n = Math.round(r * 2.6);
+  for (let i = 0; i < n; i++) {
+    const a = ((i + some(fx)) / n) * Math.PI * 2;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const v = 60 + some(fx) * 190;
+    fx.cubes.add({
+      x: x + c * r * 0.8,
+      y: y + s * r * 0.8,
+      z: z + 2,
+      vx: c * v,
+      vy: s * v,
+      vz: 90 + some(fx) * 170,
+      size: 2.5 + some(fx) * some(fx) * 8,
+      life: 0.9 + some(fx) * 0.8,
+      m: some(fx) > 0.25 ? earth : M.char,
+      fall: 300,
+    });
+  }
+  for (const [fast, size] of [
+    [430, 9],
+    [300, 13],
+    [170, 17],
+  ] as const) {
+    const m = Math.round(r * 1.5);
+    for (let i = 0; i < m; i++) {
+      const a = ((i + some(fx)) / m) * Math.PI * 2;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const v = fast * (0.85 + some(fx) * 0.3);
+      fx.cubes.add({
+        x: x + c * r,
+        y: y + s * r,
+        z: z + 2 + some(fx) * 4,
+        vx: c * v,
+        vy: s * v,
+        vz: 8 + some(fx) * 22,
+        size: size * (0.5 + some(fx) * 0.8),
+        life: 0.55 + some(fx) * 0.6,
+        m: some(fx) > 0.5 ? M.puff : M.puffDark,
+        fall: -3,
+        drag: 3.1,
+        from: 0.4,
+        ...(i % 3 ? { soft: 0.55 } : {}),
+      });
+    }
+  }
+}
+
 /** Milk that runs out of a hole in what carries it. */
 export function leak(fx: Effects, x: number, y: number, z: number, vx: number, vy: number): void {
   for (let i = 0; i < 2; i++)

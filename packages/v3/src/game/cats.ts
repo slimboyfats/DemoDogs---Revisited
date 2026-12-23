@@ -1,3 +1,4 @@
+import { boots } from '../models/boots';
 import { catBuggy, catMech, catTank } from '../models/cats';
 import { king } from '../models/king';
 import { lorry } from '../models/lorry';
@@ -26,17 +27,19 @@ export const CATS = [
   'cat-tanker',
   'cat-woolly',
   'cat-rear',
+  'cat-boots',
 ] as const;
 export type Cat = (typeof CATS)[number];
 /** The big ones, of which a mission has one, at its end; what the longest of them pulls; and all the
  * others. */
-export type Giant = 'cat-king' | 'cat-rig';
+export type Giant = 'cat-king' | 'cat-rig' | 'cat-boots';
 export type Wagon = 'cat-wagon' | 'cat-tanker' | 'cat-woolly' | 'cat-rear';
 export type Small = Exclude<Cat, Giant | Wagon>;
 /** What is needed for each of the big ones. */
 const BIGS: Readonly<Record<Giant, readonly Cat[]>> = {
   'cat-king': ['cat-king'],
   'cat-rig': ['cat-rig', 'cat-wagon', 'cat-tanker', 'cat-woolly', 'cat-rear'],
+  'cat-boots': ['cat-boots'],
 };
 const ALL_BIG = Object.values(BIGS).flat();
 /** The cats there are on a mission that ends with one of the big ones. */
@@ -408,6 +411,49 @@ const SPECS: Readonly<Record<Cat, Spec>> = {
   },
   'cat-woolly': { ...WAGON, gun: { ...NECK, mouths: [[30, 17, 36]], swings: 1.8 } },
   'cat-rear': WAGON,
+  'cat-boots': {
+    ...MECH,
+    mass: 18,
+    top: 92,
+    push: 120,
+    stop: 200,
+    turn: 1.5,
+    nimble: 4,
+    grip: 9,
+    ram: 6,
+    hull: { long: 32, wide: 42, low: 0, high: 150 },
+    feet: [
+      { x: 26, y: -26 },
+      { x: 26, y: 26 },
+      { x: -16, y: -26 },
+      { x: -16, y: 26 },
+    ],
+    pipes: [],
+    spring: 9,
+    damp: 0.8,
+    stride: 170,
+    gun: { ...CLAW, part: 'arm-r', twin: 'arm-l' },
+    big: {
+      part: 'torso',
+      mouths: [[74, 56, 8]],
+      every: 0.24,
+      speed: 230,
+      r: 15,
+      holds: 999,
+      slug: 7,
+    },
+    core: {
+      part: 'torso',
+      boxes: [{ from: [22, 40, 12], to: [52, 72, 44] }],
+      heart: 0.4,
+      whole: 0.45,
+    },
+    vital: [],
+    frail: { round: 0.0013, blast: 0.036 },
+    mid: 118,
+    nose: [70, 56, 30],
+    safe: ['dog', 'hips', 'thigh-r', 'thigh-l', 'shin-r', 'shin-l', 'foot-r', 'foot-l'],
+  },
 };
 
 const one = (
@@ -434,4 +480,5 @@ export const CATTERY: Readonly<Record<Cat, Garaged>> = {
   'cat-tanker': one('cat-tanker', 'MILK WAGON', 'LONG TOM', 0.7, '#ffffff', milkWagon),
   'cat-woolly': one('cat-woolly', 'WOOL THROWER', 'LONG TOM', 0.7, '#ff2f7e', woolWagon),
   'cat-rear': one('cat-rear', 'TAIL END', 'LONG TOM', 0.7, '#ff2f7e', rearWagon),
+  'cat-boots': one('cat-boots', 'GENERAL BOOTS', 'GENERAL BOOTS', 0.5, '#ff2f7e', boots),
 };

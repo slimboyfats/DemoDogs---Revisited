@@ -7,6 +7,10 @@ const LENS = (26 * Math.PI) / 180;
 /** How far off the eye is while racing, and while a vehicle is being picked. */
 const FAR = 760;
 const NEAR = 285;
+/** Where there is a big one about the picture is of both of them: how much of the way from the driver
+ * to it, how far to the side and up at the most, and how much further off the eye is then. */
+const BOTH = { by: 0.36, x: 100, y: 84, off: 1.07, within: 700 } as const;
+const most = (v: number, much: number): number => Math.max(-much, Math.min(much, v));
 
 /** The place the picture is about, and how far off it is looked at from. It never turns. */
 export class View {
@@ -50,12 +54,20 @@ export class View {
     const { me, fx } = this.game;
     const ahead = this.near ? 0 : 0.42;
     const to = { x: me.x + me.vx * ahead, y: me.y + me.vy * ahead };
+    const big = this.game.mission?.stands;
+    let back = 1;
+    if (big && Math.hypot(big.x - me.x, big.y - me.y) < BOTH.within) {
+      to.x += most((big.x - me.x) * BOTH.by, BOTH.x);
+      // what is high stands further up on the picture
+      to.y += most((big.y + big.spec.hull.high * 0.6 - me.y) * BOTH.by, BOTH.y);
+      back = BOTH.off;
+    }
     this.at ??= to;
     const k = Math.min(1, dt * 3.4);
     this.at.x += (to.x - this.at.x) * k;
     this.at.y += (to.y - this.at.y) * k;
     // it falls back a little from one that boosts
-    const far = this.near ? NEAR : me.boosting && me.ahead > 200 ? FAR * 1.07 : FAR;
+    const far = this.near ? NEAR : FAR * Math.max(back, me.boosting && me.ahead > 200 ? 1.07 : 1);
     this.away += (far - this.away) * Math.min(1, dt * 2.6);
     fx.eye = this.at;
     const { off } = this;
