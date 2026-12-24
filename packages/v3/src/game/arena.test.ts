@@ -183,9 +183,10 @@ describe('an arena', () => {
     expect(bout.over).toBe(true);
     expect(bout.won).toBe(true);
     const [ours, theirs] = [bout.score(me.team), bout.score(foe.team)];
-    expect(ours).toBe(150);
+    // and as late as that each of them counts twice
+    expect(ours).toBe(300);
     expect(theirs).toBe(0);
-    expect(bout.share(game.vehicles.indexOf(me))).toBe(150);
+    expect(bout.share(game.vehicles.indexOf(me))).toBe(300);
     stage.goes(2, () => ({}));
     expect([bout.score(me.team), bout.score(foe.team)]).toEqual([ours, theirs]);
     expect([game.deeds.of('round'), game.deeds.of('win')]).toEqual([1, 1]);

@@ -28,8 +28,9 @@ import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
 const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
-/** The last so many seconds are what a round is about: whatever is brought home then counts double, and
- * where there are no homes whatever comes to a vehicle. */
+/** The last so many seconds are what a round is about: whatever is brought home then counts double. Where
+ * there are no homes all that is smashed does, and not what was somebody's: or it would be twice as
+ * much each time it goes from one to another, and all of them would end with as much as they can hold. */
 const FINALE = { left: 30, times: 2 } as const;
 /** So many brought home at one go are a feast there, and how many it takes for the greatest. */
 const FEAST = { least: 120, most: 1100 } as const;
@@ -219,7 +220,7 @@ export class Bout {
     return this.rules === 'teams';
   }
 
-  /** How many each one counts for that is brought home now, or comes to a vehicle on its own. */
+  /** How many each one counts for that is brought home now, or smashed where there are no homes. */
   get times(): number {
     return this.left <= FINALE.left ? FINALE.times : 1;
   }
@@ -391,11 +392,16 @@ export class Bout {
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
+  /** How many one counts for that comes to a vehicle, by whose it was. */
+  smashed(from: number): number {
+    return this.teams || from >= 0 ? 1 : this.times;
+  }
+
   /** One more cube is on a vehicle, that somebody lost, or nobody (-1), or that was in a planet: a
    * click, the higher the more it has. */
   got(v: Vehicle, who: number, from: number): void {
     const { game } = this;
-    const n = this.teams ? 1 : this.times;
+    const n = this.smashed(from);
     this.gets[who]! += n;
     const stolen = from >= 0 && from !== who;
     if (stolen) this.steals[who]! += n;
@@ -452,9 +458,7 @@ export class Bout {
     }
     const was = this.left;
     this.left = Math.max(0, was - dt);
-    const { times, teams } = this;
-    for (const p of this.planets) p.times = times;
-    if (!teams) for (const v of vehicles) v.load!.times = times;
+    for (const p of this.planets) p.times = this.times;
     this.evens.step();
     this.drops.step(dt, was);
     this.tells(was);
@@ -467,7 +471,7 @@ export class Bout {
     const at = (t: number): boolean => was > t && left <= t;
     if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true });
     if (at(FINALE.left)) {
-      const what = this.teams ? 'HOME COUNTS' : 'BLOCKS COUNT';
+      const what = this.teams ? 'HOME COUNTS' : 'SMASHING COUNTS';
       game.news.push({ text: `${what} DOUBLE!`, big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
     }
