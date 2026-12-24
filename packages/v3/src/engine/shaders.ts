@@ -101,14 +101,20 @@ vec3 hazed(vec3 c, float far) {
 export const PLAINLY = `
 uniform mediump sampler2D u_plain;
 uniform vec4 u_whole;          // the corner of the world, and one over its size
-vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
-  vec4 t = textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw);
+vec3 plainly(vec4 t, vec2 at, vec2 dx, vec2 dy) {
   // its blocks, for as long as one can be told from the next
   vec2 wide = abs(dx) + abs(dy);
   float roll = fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.547) - 0.5;
   vec3 color = t.rgb * t.rgb * (1.0 + 0.3 * roll * clamp(1.6 - max(wide.x, wide.y), 0.0, 1.0));
   vec3 fill = (color + 0.035) * SKY;
   return shown((color + 0.022) * SUN * u_sun.z * t.a + fill);
+}
+// (whoever asks for it at every point need not say how far apart those are: that way it is read faster)
+vec3 plainly(vec2 at) {
+  return plainly(texture(u_plain, (at - u_whole.xy) * u_whole.zw), at, dFdx(at), dFdy(at));
+}
+vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
+  return plainly(textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw), at, dx, dy);
 }
 `;
 
@@ -147,9 +153,9 @@ vec3 living(vec3 c, vec2 at, vec3 way, float wide) {
   }
   if (u_living.z > 0.0 && wide < 1.4) {
     vec2 cell = floor(at);
-    vec3 roll = fract(sin(vec3(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)), dot(cell, vec2(73.156, 52.235)))) * 43758.547);
-    if (roll.z > 0.97) {
-      vec3 n = normalize(vec3((roll.xy - 0.5) * 1.5, 1.0));
+    if (fract(sin(dot(cell, vec2(73.156, 52.235))) * 43758.547) > 0.97) {
+      vec2 roll = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.547);
+      vec3 n = normalize(vec3((roll - 0.5) * 1.5, 1.0));
       float k = dot(n, normalize(u_sun - normalize(way)));
       c += (vec3(1.0) - c) * u_living.z * smoothstep(0.985, 0.996, k) * smoothstep(1.4, 0.7, wide);
     }
@@ -687,7 +693,7 @@ flat in mediump float v_calm;
 flat in uint v_shirt;
 out vec4 o_color;
 const vec3 MANY = vec3(0.24, 0.2, 0.2);
-/** One of its blocks, as the screen shows it, and how much light that gives off. */
+/** One of its blocks, the root of its light, and how much of that it gives off by itself. */
 vec4 block(ivec2 cell, int across) {
   int i = int(v_face.x) + cell.y * across + cell.x;
   uvec4 F = texelFetch(u_faces, ivec2(i & 2047, i >> 11), 0);
@@ -701,7 +707,7 @@ vec4 block(ivec2 cell, int across) {
   vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   float glow = paint.a > 0.5 ? texelFetch(u_mats, ivec2(F.r, 0), 0).a : 0.0;
   c += color * glow * 4.4;
-  return vec4(shown(c), glow);
+  return vec4(sqrt(c), glow);
 }
 void main() {
   // a point has as much of each block in it as that takes up of the point, or all that is chequered
@@ -719,7 +725,8 @@ void main() {
     if (a.x != b.x) d = mix(d, block(b, size.x), much.x);
     c = mix(c, d, much.y);
   }
-  o_color = vec4(aired(c.rgb, v_haze), c.a * 0.9 * (1.0 - v_haze));
+  // (roots mix as what the screen shows does, near enough, and so that is worked out only once)
+  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), c.a * 0.9 * (1.0 - v_haze));
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */

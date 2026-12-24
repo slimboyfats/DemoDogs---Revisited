@@ -314,6 +314,10 @@ void main() {
   vec2 foot = a_square.xy + l, by = foot - u_under[0].xy;
   if (all(lessThan(abs(vec2(dot(by, u_under[0].zw), dot(by, vec2(-u_under[0].w, u_under[0].z)))), u_under[1].xy))) return;
   float far = distance(vec3(foot, 0.0), u_eye);
+  // of those beside the picture nothing more is worked out: it is a square that is in it, and not all of that
+  vec4 on_ = u_vp * vec4(foot, 0.0, 1.0);
+  float room = on_.w + 24.0 + 24.0 * max(length(vec3(u_vp[0].x, u_vp[1].x, u_vp[2].x)), length(vec3(u_vp[0].y, u_vp[1].y, u_vp[2].y)));
+  if (max(abs(on_.x), abs(on_.y)) > room) return;
   float stays = (1.0 - smoothstep(0.5, 1.0, far / u_blades.w)) * 1.25 * (tufts ? 1.0 : u_many)
     - fract(dot(vec2(q), vec2(${RANK[0]}, ${RANK[1]})));
   if (stays <= 0.0) return;

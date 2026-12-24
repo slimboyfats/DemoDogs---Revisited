@@ -827,6 +827,14 @@ export class Renderer {
     blocks('block', [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
+    if (some) {
+      // (before the ground: that lies under them, and is not worked out where they hide it)
+      p = programs.far.use();
+      lit(p);
+      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
+      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
+      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+    }
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
       const below = (p: Program): void => this.tells(p, mirror.vp, mirror.eye);
@@ -856,16 +864,7 @@ export class Renderer {
       gl.uniform1f(p.u('u_level'), this.still.level);
       all.run(p, tops, UNIT.u_quads, UNIT.u_faces);
     }
-    if (some) {
-      p = programs.far.use();
-      lit(p);
-      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
-      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      gl.disable(gl.BLEND);
-      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
-      if (mirror) gl.enable(gl.BLEND);
-      plain.draw(lit);
-    }
+    if (some) plain.draw(lit);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     if (some) {
