@@ -223,6 +223,11 @@ export function onward(game: Game, tag: string): void {
 
 // ---- in an arena
 
+/** Somebody is kept where nobody goes, and has nothing to let go at anybody. */
+export function aside(v: Vehicle, k: number, y = 2230): void {
+  Object.assign(v, { x: -300 + k * 80, y, vx: 0, vy: 0, safe: 1, special: null });
+}
+
 /** An arena at the moment the lights go green, with nobody in it who does anything but the driver:
  * the others are far off where nobody goes. */
 export function alone(make: Make = 'bruiser', world: ArenaName = 'arena'): Stage {
@@ -244,6 +249,8 @@ export class Stage {
     game.lineUp(make);
     game.begin(1);
     while (!game.race.running) game.step(idle());
+    // a test is about what it is about, not about who lets go a missile meanwhile
+    for (const v of game.vehicles) if (v !== game.me) v.special = null;
   }
 
   get me(): Vehicle {
@@ -254,9 +261,7 @@ export class Stage {
   goes(seconds: number, hands: (v: Vehicle) => Partial<Controls>, others = true): void {
     const { game } = this;
     for (let i = 0; i < seconds * 120; i++) {
-      if (others)
-        for (const [k, v] of game.vehicles.entries())
-          if (v !== game.me) Object.assign(v, { x: -300 + k * 80, y: 2230, vx: 0, vy: 0, safe: 1 });
+      if (others) for (const [k, v] of game.vehicles.entries()) if (v !== game.me) aside(v, k);
       game.step({ ...idle(), ...hands(game.me) });
       game.news.length = game.noises.length = 0;
     }

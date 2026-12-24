@@ -21,17 +21,15 @@ const STAYS = { for: 28, fades: 2.5, looks: 200 } as const;
 /** How far off a magnet reaches, how much further for each block that the pile on it does, and how
  * much further up and down; and how far off one that is on its way is let go again. */
 export const MAGNET = { reach: 150, grows: 0.9, over: 40, lets: 330 } as const;
-/** The same for a big magnet out of a crate; how much faster they come to it; and how many it has at a
- * time off what the others have brought home. */
-export const GREAT = { reach: 380, lets: 620, hurries: 1.7, rips: 12 } as const;
 /** Whoever drives into that, or no more than `over` blocks under it, has a bite of it: as big as `r`
  * as fast as `fast`, less the slower one is, and none under `least`; `near` is near enough. */
 const RAIDS = { over: 16, near: 7, r: 25, fast: 600, least: 150, most: 260 } as const;
 /** What a blast has of it, in its own size and as many cubes at the most; and a whirlwind, a step. */
-const BLASTS = { r: 1.15, most: 240 } as const;
+const BLASTS = { r: 1.15, most: 170 } as const;
 const WHIRLS = 5;
-/** How fast that flies which something great knocks out of it. */
+/** How fast that flies which something great knocks out of it, and what something gets hold of. */
 const BOWLED = { least: 200, more: 380 } as const;
+const GRABBED = { least: 140, more: 260 } as const;
 /** Seconds no magnet gets hold of one that was just knocked off: it is seen to fly first. */
 const SHY = 0.42;
 /** And seconds until one that somebody lost can come back to that vehicle: others have it first. */
@@ -566,10 +564,8 @@ export class Scrap {
     if (!v?.alive || v.load?.full || v.away) return lets();
     const [dx, dy, dz] = [v.x - this.x[i]!, v.y - this.y[i]!, v.z + v.spec.mid + 4 - this.z[i]!];
     const far = Math.hypot(dx, dy, dz) || 1;
-    const great = pullsHard(v);
     const mine = this.owed[i] === this.by[i];
-    if (far > (mine ? OWED.reach * 1.3 : (great ? GREAT : MAGNET).lets) + v.load!.reach)
-      return lets();
+    if (far > (mine ? OWED.reach * 1.3 : MAGNET.lets) + v.load!.reach) return lets();
     // out of the others' dome it has to get first: until then it flies along behind
     const out = this.home[i]! < 0;
     if (!out && this.due[i]! < game.time) return lets();
@@ -579,7 +575,7 @@ export class Scrap {
       this.leaves(i);
       return false;
     }
-    const pulls = (COMES.by + Math.min(COMES.most, far * COMES.more)) * (great ? GREAT.hurries : 1);
+    const pulls = COMES.by + Math.min(COMES.most, far * COMES.more);
     const fast = out ? pulls : (far - COMES.trails) * COMES.more * 2;
     const k = Math.min(1, dt * COMES.turns);
     this.vx[i]! += (v.vx + (dx / far) * fast - this.vx[i]!) * k;
@@ -604,8 +600,7 @@ export class Scrap {
     const { load } = v;
     if (!load || load.full) return;
     const { time } = this.game;
-    const great = pullsHard(v);
-    const r = great ? GREAT.reach : MAGNET.reach + load.reach * MAGNET.grows;
+    const r = MAGNET.reach + load.reach * MAGNET.grows;
     let { room } = load;
     const mine = (i: number): boolean => this.owed[i] === who && this.due[i]! > time;
     const take = (i: number): boolean => {
@@ -620,7 +615,7 @@ export class Scrap {
       return true;
     };
     // what flies far over it, or lies far under one that flies, is out of its reach
-    const high = r + (great ? 0 : MAGNET.over);
+    const high = r + MAGNET.over;
     for (const i of this.awake) {
       if (this.is[i] !== Is.Flying) continue;
       const far = sq(this.x[i]! - v.x) + sq(this.y[i]! - v.y);
@@ -632,10 +627,6 @@ export class Scrap {
       // all of a heap that lies there, from the top down
       while (room > 0 && this.top[c]! >= 0 && take(this.top[c]!));
     });
-    if (!great) return;
-    for (const p of this.planets)
-      if (p.k !== v.team && Math.hypot(p.x - v.x, p.y - v.y) < GREAT.reach)
-        p.peels(v.x, v.y, v.z, GREAT.rips, (at, m, own) => this.torn(at, [0, 0, 60], m, own, who));
   }
 
   /** One comes off what others have brought home: it is whoever's that did that, once it is outside. */
@@ -664,6 +655,24 @@ export class Scrap {
         const wild = (): number => (game.roll() - 0.5) * 160;
         const up = 40 + game.roll() * 140;
         this.torn(at, [v.vx * on + wild(), v.vy * on + wild(), up], m, own, who);
+      });
+    }
+    return n;
+  }
+
+  /** Something of somebody's has got to a place: all that others have brought home within `r` of that,
+   * and no more than `most`, flies out of there and is theirs. Gives back how many cubes that were. */
+  grabs(x: number, y: number, z: number, r: number, most: number, by: Vehicle): number {
+    const { game } = this;
+    let n = 0;
+    for (const p of this.planets) {
+      if (p.k === by.team || !p.n) continue;
+      n += p.bite(x, y, z, r, most, (at, m, own) => {
+        const [dx, dy] = [at[0] - p.x, at[1] - p.y];
+        const far = Math.hypot(dx, dy) || 1;
+        const v = GRABBED.least + game.roll() * GRABBED.more;
+        const up = 60 + game.roll() * 150;
+        this.torn(at, [(dx / far) * v, (dy / far) * v, up], m, own, game.who(by));
       });
     }
     return n;
@@ -881,9 +890,6 @@ export class Scrap {
 }
 
 const REACH = sq(OWED.reach);
-
-/** Whether a vehicle has a big magnet, and it is on. */
-const pullsHard = (v: Vehicle): boolean => v.special?.kind === 'magnet' && v.special.on;
 
 const BESIDE = [
   [1, 0],

@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Catfish } from './catfish';
-import { alone, type Stage } from './testing';
+import { alone, aside, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
 /** Flat out, straight on. */
@@ -47,9 +47,7 @@ describe('the catfish under the ice', () => {
         stage.put(v, to.x, to.y, 0);
         v.z = 0;
       }
-      for (const [k, o] of stage.game.vehicles.entries())
-        if (o !== v && o !== me)
-          Object.assign(o, { x: -300 + k * 80, y: 2230, vx: 0, vy: 0, safe: 1 });
+      for (const [k, o] of stage.game.vehicles.entries()) if (o !== v && o !== me) aside(o, k);
       stage.goes(0.05, hands, false);
     }
   };

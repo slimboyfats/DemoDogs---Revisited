@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import type { Arm } from '../models/pickups';
+import { HOLDS } from './arms';
+import { alone, aside, type Stage } from './testing';
+import { idle, type Controls, type Vehicle } from './vehicle';
+
+/** What is let go in an arena, by the driver at somebody who carries 600 and stands so far ahead of
+ * them; everybody else is far off. */
+class Range {
+  readonly stage: Stage;
+  readonly foe: Vehicle;
+  /** Where they stand who do not fly. */
+  private readonly spots = new Map<Vehicle, readonly [x: number, y: number, a: number]>();
+
+  constructor(
+    kind: Arm | null,
+    readonly far: number,
+    world: 'arena' | 'moon' | 'solo' = 'arena',
+    y = 700,
+  ) {
+    this.stage = alone('bruiser', world);
+    const { me, game } = this.stage;
+    this.foe = game.vehicles.find((v) => game.foes(me, v))!;
+    this.spots.set(me, [0, y, 0]);
+    this.spots.set(this.foe, [far, y, 0]);
+    this.stage.loads(this.foe, 600);
+    me.special = null;
+    if (kind) game.arms.give(me, kind);
+    this.steps(30, {});
+  }
+
+  get left(): number {
+    return this.foe.load!.n;
+  }
+
+  /** So many steps on. Both are held where they stand, and whoever it is for stays on the ground
+   * unless `theirs` is what they do. */
+  steps(n: number, hands: Partial<Controls>, theirs?: () => void): void {
+    const { game, me } = this.stage;
+    for (let i = 0; i < n; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== this.foe) aside(v, k);
+      for (const [v, [x, y, a]] of this.spots) {
+        const { z, vz } = v;
+        this.stage.put(v, x, y, a);
+        Object.assign(v, v === this.foe && !theirs ? { z: 0, vz: 0 } : { z, vz });
+      }
+      theirs?.();
+      game.step({ ...idle(), ...hands });
+    }
+  }
+
+  /** The button is pressed once, and so many seconds go by: what they still carry then. */
+  uses(seconds: number, theirs?: () => void): number {
+    this.steps(4, { big: true }, theirs);
+    this.steps(Math.round(seconds * 104), {}, theirs);
+    return this.left;
+  }
+}
+
+describe('what is let go at somebody in an arena', () => {
+  it.each([
+    ['missile', 420, 1.4],
+    ['hook', 240, 0.8],
+    ['wave', 180, 0.8],
+    ['laser', 320, 2.4],
+    ['ball', 88, 1.4],
+    ['glove', 190, 0.8],
+  ] as const)('a %s has a good part of what they carry, and not all', (kind, far, seconds) => {
+    const range = new Range(kind, far);
+    const left = range.uses(seconds);
+    expect(left).toBeGreaterThan(120);
+    expect(left).toBeLessThan(420);
+    expect(range.foe.alive).toBe(true);
+    // most of that is on whoever let it go before long
+    range.steps(200, {});
+    expect(range.stage.me.load!.n).toBeGreaterThan((600 - left) * 0.5);
+  });
+
+  it('is gone after so many, or so many seconds', () => {
+    const range = new Range('missile', 1500);
+    const { me } = range.stage;
+    expect(me.special!.left).toBe(HOLDS.missile);
+    for (let i = HOLDS.missile - 1; i > 0; i--) {
+      range.uses(0.8);
+      expect(me.special!.left).toBe(i);
+    }
+    range.uses(0.8);
+    expect(me.special).toBeNull();
+    // a second crate of the same adds to it, up to what one holds
+    const { arms } = range.stage.game;
+    arms.give(me, 'missile', 1);
+    arms.give(me, 'missile', 1);
+    expect(me.special!.left).toBe(2);
+    arms.give(me, 'missile');
+    expect(me.special!.left).toBe(HOLDS.missile);
+    arms.give(me, 'laser');
+    range.steps(30, {});
+    range.uses(HOLDS.laser + 0.2);
+    expect(me.special).toBeNull();
+  });
+
+  it('does nothing to somebody at home, nor to those of the same side', () => {
+    for (const kind of ['missile', 'hook', 'laser', 'ball', 'wave'] as const) {
+      const range = new Range(kind, 200);
+      const { me, game } = range.stage;
+      range.foe.team = me.team;
+      range.uses(1.6);
+      expect(range.left, kind).toBe(600);
+      expect(range.foe.strain, kind).toBe(0);
+      expect(game.vehicles.every((v) => v.alive)).toBe(true);
+    }
+  });
+});
+
+describe('a missile', () => {
+  it('comes round after one who drives off to the side', () => {
+    const range = new Range('missile', 380);
+    const { stage, foe } = range;
+    let t = 0;
+    range.steps(4, { big: true });
+    range.steps(180, {}, () => {
+      t += 1 / 104;
+      stage.put(foe, 380 + t * 150, 700 + t * 280, 1.1, 320);
+    });
+    expect(range.left).toBeLessThan(400);
+  });
+
+  it.each([
+    ['is jumped over by one who does so as it gets there', 0.25, true],
+    ['and by one who does so as soon as they are told', 0.95, true],
+    ['but not by one who does so far too late', 0.04, false],
+  ])('%s', (_, before, dodges) => {
+    const range = new Range('missile', 700);
+    const { foe, stage } = range;
+    const { arms } = stage.game;
+    let up = false;
+    range.uses(2, () => {
+      const comes = arms.comes(foe);
+      if (up) return;
+      // they do not jump before that by themselves
+      up = !!comes && comes.in < before;
+      Object.assign(foe, { z: 0, vz: up ? 205 : 0 });
+    });
+    expect(up).toBe(true);
+    if (dodges) expect(range.left).toBe(600);
+    else expect(range.left).toBeLessThan(420);
+  });
+
+  it('goes up in the air if there is a blast beside it', () => {
+    const range = new Range('missile', 900);
+    const { game, me } = range.stage;
+    range.steps(4, { big: true });
+    range.steps(40, {});
+    expect(game.arms.comes(range.foe)).not.toBeNull();
+    const at = game.arms.comes(range.foe)!;
+    game.blast(at.x, at.y + 20, 20, 17, me);
+    expect(game.arms.comes(range.foe)).toBeNull();
+    range.steps(150, {});
+    expect(range.left).toBe(600);
+  });
+
+  it('has a piece out of what others have brought home', () => {
+    const range = new Range('missile', 1500);
+    const { me, game } = range.stage;
+    const planet = range.stage.has(1 - me.team, 3000);
+    const a = planet.x > 0 ? 0 : Math.PI;
+    range.stage.put(me, planet.x - Math.cos(a) * 480, planet.y, a);
+    for (let i = 0; i < 260; i++) {
+      range.stage.put(me, planet.x - Math.cos(a) * 480, planet.y, a);
+      range.stage.put(range.foe, 0, 2100, 0);
+      game.step({ ...idle(), big: i > 30 && i < 34 });
+    }
+    expect(3000 - planet.n).toBeGreaterThan(40);
+    expect(3000 - planet.n).toBeLessThan(260);
+  });
+});
+
+describe('a ram', () => {
+  /** The driver runs into somebody who stands there with 600 on, that fast: what those lose, and what
+   * the driver has of it. */
+  const rams = (speed: number): readonly [lost: number, got: number] => {
+    const stage = alone('bruiser');
+    const { me, game } = stage;
+    const foe = game.vehicles.find((v) => game.foes(me, v))!;
+    stage.loads(foe, 600);
+    stage.put(me, 0, 700, 0, speed);
+    for (let i = 0; i < 260; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
+      // side on in the way, until it has happened
+      if (i < 30) stage.put(foe, 75, 700, Math.PI / 2);
+      if (i > 60) stage.put(foe, 700, 1500, 0);
+      game.step(idle());
+    }
+    return [600 - foe.load!.n, me.load!.n];
+  };
+
+  it('that is hard has a great part of what somebody carries, and one that is not nothing', () => {
+    expect(rams(140)).toEqual([0, 0]);
+    const [lost, got] = rams(420);
+    expect(lost).toBeGreaterThan(200);
+    expect(lost).toBeLessThan(480);
+    expect(got).toBeGreaterThan(lost * 0.6);
+  });
+
+  it('is all it takes: whoever only stays close behind somebody has nothing', () => {
+    const stage = alone('bruiser');
+    const { me, game } = stage;
+    const foe = game.vehicles.find((v) => game.foes(me, v))!;
+    stage.loads(foe, 500);
+    for (let i = 0; i < 240; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
+      stage.put(foe, -600 + i * 2.6, 700, 0, 310);
+      stage.put(me, -695 + i * 2.6, 700, 0, 310);
+      game.step({ ...idle(), gas: 1, want: 0 });
+    }
+    expect(foe.load!.n).toBe(500);
+    expect(me.load!.n).toBe(0);
+  });
+});

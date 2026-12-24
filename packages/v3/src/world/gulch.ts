@@ -143,12 +143,12 @@ export const GULCH: Arena = {
   // the towers, the train and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420],
-    [1560, 0],
+    [0, 420, 3],
+    [1560, 0, 3],
     [RING.x, RING.y],
     [STREET.x, STREET.y],
-    [2443, 850],
-    [2443, -850],
+    [2443, 850, 2],
+    [2443, -850, 2],
     [CAMP.x - 420, CAMP.y - 60],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],

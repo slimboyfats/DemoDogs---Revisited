@@ -112,12 +112,12 @@ export const MOON_BASE: Arena = {
   // a strip of the black sky stands over the rim, and whoever jumps goes up into it
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420],
-    [1560, 0],
+    [0, 420, 3],
+    [1560, 0, 3],
     [BASE.x, BASE.y - 130],
     [GLASS.x, GLASS.y - 260],
-    [2443, 850],
-    [2443, -850],
+    [2443, 850, 2],
+    [2443, -850, 2],
     [FUEL.x - 560, FUEL.y + 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],

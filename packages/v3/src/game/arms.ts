@@ -3,43 +3,85 @@ import { M } from '../engine/materials';
 import { chain, rotation, translation, apply, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { BLADE } from '../models/arms';
-import { MAGNET, MOUTHS, RACK, TOP } from '../models/gadgets';
+import { DRUM, LASER, MISSILE, RAILS } from '../models/arsenal';
+import { MOUTHS, RACK, TOP } from '../models/gadgets';
 import type { Arm } from '../models/pickups';
 import { thing } from '../work/shelf';
 import { turn } from '../world/course';
 import { makeModel } from '../world/solid';
+import { Balls, hangs } from './balls';
 import { Blades } from './blades';
 import { Fires } from './fires';
 import type { Game } from './game';
 import { Gloves, stands } from './gloves';
+import { Hooks, lies } from './hooks';
+import { Lasers } from './lasers';
+import { Missiles } from './missiles';
 import { Raids } from './raids';
 import { Twisters } from './twisters';
 import type { Prey, Vehicle } from './vehicle';
+import { Waves } from './waves';
+import type { Coming } from './wonder';
 
 /** What they are called. */
 export const CALLED: Readonly<Record<Arm, string>> = {
   flame: 'FLAMETHROWER',
   saw: 'SAW BLADES',
   strike: 'AIR STRIKE',
-  magnet: 'BIG MAGNET',
   twister: 'WHIRLWIND',
   salvo: 'SIX ROCKETS',
   glove: 'BIG GLOVE',
+  missile: 'MISSILES',
+  hook: 'MAGNET HOOK',
+  wave: 'SHOCKWAVE',
+  laser: 'LASER',
+  ball: 'WRECKING BALL',
 };
-/** What one crate is good for: seconds of fire or of the big magnet, so many blades, rockets or
- * punches, one flight of the plane. */
+/** What one crate is good for: seconds of what is in `LASTS`, and of anything else so many. */
 export const HOLDS: Readonly<Record<Arm, number>> = {
   flame: 3.2,
   saw: 3,
   strike: 1,
-  magnet: 7,
   twister: 1,
   salvo: 6,
   glove: 3,
+  missile: 3,
+  hook: 2,
+  wave: 2,
+  laser: 2.1,
+  ball: 7,
 };
-/** Seconds between two blades, two rockets out of the rack, and two punches. */
-export const RELOAD = 0.5;
-export const NEXT = { salvo: 0.085, glove: 0.75 } as const;
+/** What goes on for so many seconds; and what goes on by itself once it was set off, until there is
+ * nothing left of it. */
+export const LASTS: ReadonlySet<Arm> = new Set(['flame', 'laser', 'ball']);
+const RUNS: ReadonlySet<Arm> = new Set(['salvo', 'laser', 'ball']);
+/** Seconds between one and the next of them. */
+export const NEXT: Readonly<Record<Arm, number>> = {
+  flame: 0.5,
+  saw: 0.5,
+  strike: 0.5,
+  twister: 0.5,
+  salvo: 0.085,
+  glove: 0.75,
+  missile: 0.6,
+  hook: 0.9,
+  wave: 0.7,
+  laser: 0.5,
+  ball: 0.5,
+};
+/** How far off each of them finds somebody it is let go at; nobody where it is not for one alone. */
+export const FINDS: Readonly<Partial<Record<Arm, number>>> = {
+  missile: 2100,
+  hook: 480,
+  laser: 900,
+  salvo: 900,
+  twister: 800,
+  glove: 330,
+  strike: 700,
+};
+/** In an arena nobody is without anything for more than so many seconds: then there is a missile on
+ * their rail. */
+const LOADS = 10;
 /** How far beside the middle each of the rockets out of the rack goes off, in radians. */
 const FAN = [0, 0.09, -0.09, 0.24, -0.24, 0.02] as const;
 /** How far fire is thrown, how wide it is where it comes out (half of it), and how much wider for
@@ -48,8 +90,13 @@ const FLAME = { reach: 145, wide: 9, spreads: 0.25, turns: 0.5 } as const;
 /** How far to the side of a flame's middle it is felt, a part of its width each. */
 const TONGUES = [-0.8, 0, 0.8] as const;
 
-/** What is drawn in by a big magnet, to be looked at: so many streaks, from so far, from so high. */
-const STREAKS = { n: 40, far: 190, up: 120 } as const;
+/** How high over the nose the magnet on a chain lies; how far behind its lens the laser turns on its
+ * foot, and so how far ahead of that the lens is. */
+const CLAMPS = 12;
+const FOOT = 14;
+const LENS = LASER.long - FOOT;
+/** How big the ball hangs over the nose before it is let go: it would hide all there is behind it. */
+const TUCKED = 0.72;
 
 /**
  * The weapons out of the black crates. Whoever has one has it bolted over the nose for all to see,
@@ -61,10 +108,18 @@ export class Arms {
   private readonly raids: Raids;
   private readonly twisters: Twisters;
   private readonly gloves: Gloves;
+  readonly missiles: Missiles;
+  private readonly waves: Waves;
+  private readonly hooks: Hooks;
+  private readonly lasers: Lasers;
+  private readonly balls: Balls;
   private readonly tip: Handle;
+  private readonly rail: Handle;
   private readonly looks: Readonly<Record<Arm, Handle>>;
   /** Those that hold the button down in this step. */
   private readonly held = new Set<Vehicle>();
+  /** For how many seconds each of them has had nothing. */
+  private readonly bare: number[] = [];
   private n = 0;
 
   constructor(
@@ -78,17 +133,28 @@ export class Arms {
       flame: look('flame'),
       saw: saw.h,
       strike: look('strike'),
-      magnet: look('magnet'),
       twister: look('twister'),
       salvo: look('salvo'),
       glove: look('glove'),
+      missile: look('missile'),
+      hook: look('hook'),
+      wave: look('wave'),
+      laser: look('laser'),
+      ball: look('ball'),
     };
     this.tip = r.upload(thing('arms-salvo-tip').mesh, PASS.picture);
+    this.rail = r.upload(thing('arms-rail').mesh, PASS.picture);
     this.twisters = new Twisters(game);
-    this.gloves = new Gloves(game, this.looks.glove, (v, shown) => {
+    const nose = (v: Vehicle, shown: boolean, on = 0, up = 0): Vec3 => {
       const o = shown ? game.shown(v) : v;
-      return this.at(o, 0, 0, o.load?.over ?? 0);
-    });
+      return this.at(o, on, 0, (o.load?.over ?? 0) + up);
+    };
+    this.gloves = new Gloves(game, this.looks.glove, nose);
+    this.missiles = new Missiles(game, this.looks.missile);
+    this.waves = new Waves(game);
+    this.hooks = new Hooks(game, this.looks.hook, (v, shown) => nose(v, shown, 0, CLAMPS));
+    this.lasers = new Lasers(game, (v, shown) => nose(v, shown, LENS, LASER.eye));
+    this.balls = new Balls(game, this.looks.ball);
     this.fires = new Fires(game);
     this.blades = new Blades(game, saw);
     this.raids = new Raids(r, game);
@@ -97,12 +163,24 @@ export class Arms {
   clear(): void {
     this.n = 0;
     this.held.clear();
-    for (const l of [this.fires, this.blades, this.raids, this.twisters, this.gloves]) l.clear();
+    this.bare.length = 0;
+    const { fires, blades, raids, twisters, gloves, missiles, waves, hooks, lasers, balls } = this;
+    for (const l of [fires, blades, raids, twisters, gloves, missiles, waves, hooks, lasers, balls])
+      l.clear();
   }
 
-  give(v: Vehicle, kind: Arm): void {
-    v.special = { kind, left: HOLDS[kind], on: false };
+  /** One has that now, in place of what it had; or `more` of the same, if it was that. */
+  give(v: Vehicle, kind: Arm, more = HOLDS[kind]): void {
+    const s = v.special;
+    const had = s?.kind === kind && !s.on ? s.left : 0;
+    v.special = { kind, left: Math.min(HOLDS[kind], had + more), on: false };
     v.reload = Math.max(v.reload, 0.25);
+  }
+
+  /** What was let go at somebody and is there first: where from, and in how many seconds. */
+  comes(v: Vehicle): Coming | null {
+    const [a, b] = [this.missiles.comes(v), this.waves.comes(v)];
+    return a && b ? (a.in < b.in ? a : b) : (a ?? b);
   }
 
   /** The button is down. */
@@ -125,25 +203,47 @@ export class Arms {
     this.raids.step(dt);
     this.twisters.step(dt);
     this.gloves.step();
+    if (!this.game.bout) return;
+    this.loads(dt);
+    this.missiles.step(dt);
+    this.waves.step();
+    this.hooks.step(dt);
+    this.lasers.step(dt);
+    this.balls.step();
+  }
+
+  /** Whoever has had nothing for long has a missile. */
+  private loads(dt: number): void {
+    const { game, bare } = this;
+    for (const [i, v] of game.vehicles.entries()) {
+      bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
+      if (bare[i]! < LOADS) continue;
+      this.give(v, 'missile', 1);
+      if (v === game.me) game.noise('crate', v.x, v.y, 0.7);
+    }
   }
 
   private work(v: Vehicle, dt: number): void {
     const s = v.special!;
-    if (s.kind === 'flame') {
+    const { kind } = s;
+    if (kind === 'flame') {
       s.left -= dt;
       this.spew(v);
     } else if (v.reload <= 0) {
-      if (s.kind === 'magnet' || s.kind === 'salvo') {
-        // these go on by themselves until there is nothing left of them
+      if (RUNS.has(kind)) {
         s.on = true;
-        if (s.kind === 'magnet') this.game.noise('magnet', v.x, v.y, v === this.game.me ? 1 : 0.7);
+        if (kind === 'laser') this.lasers.starts(v);
+        else if (kind === 'ball') this.balls.starts(v);
         return;
       }
-      v.reload = s.kind === 'glove' ? NEXT.glove : RELOAD;
+      v.reload = NEXT[kind];
       s.left--;
-      if (s.kind === 'saw') this.saw(v);
-      else if (s.kind === 'strike') this.call(v);
-      else if (s.kind === 'glove') this.gloves.throws(v, this.way(v));
+      if (kind === 'saw') this.saw(v);
+      else if (kind === 'strike') this.call(v);
+      else if (kind === 'glove') this.gloves.throws(v, this.way(v));
+      else if (kind === 'missile') this.sends(v, s.left);
+      else if (kind === 'hook') this.hooks.throws(v, this.way(v));
+      else if (kind === 'wave') this.waves.lets(v);
       else this.lets(v);
     }
     this.spends(v);
@@ -152,7 +252,7 @@ export class Arms {
   /** What goes on once it was set off, whatever its driver does. */
   private runs(v: Vehicle, dt: number): void {
     const s = v.special!;
-    if (s.kind === 'magnet') s.left -= dt;
+    if (LASTS.has(s.kind)) s.left -= dt;
     else if (v.reload <= 0) {
       v.reload = NEXT.salvo;
       s.left--;
@@ -186,6 +286,19 @@ export class Arms {
     all.sort((a, b) => a.off + a.far / 700 - b.off - b.far / 700);
     const { o = v.prey, far = 320 } = all[k % Math.max(1, all.length)] ?? {};
     game.shoot(v, o, far, true, this.way(v) + FAN[k % FAN.length]!);
+  }
+
+  /** One of the missiles leaves the rail, `left` are still on it. */
+  private sends(v: Vehicle, left: number): void {
+    const { game } = this;
+    const [y, z] = RAILS[left + 1]?.at(-1) ?? [0, 0];
+    const from = this.at(v, MISSILE.long / 2, y, (v.load?.over ?? 0) + z + MISSILE.wide / 2);
+    const a = this.way(v);
+    this.missiles.lets(v, from, a, v.prey);
+    v.knock(v.x, v.y, -Math.cos(a) * 26 * v.spec.mass, -Math.sin(a) * 26 * v.spec.mass);
+    for (let i = 0; i < 6; i++)
+      game.fx.dust(from[0] - Math.cos(a) * 26, from[1] - Math.sin(a) * 26, from[2], M.puff, 9, 0.5);
+    if (v === game.me) [game.fx.shake, game.felt] = [game.fx.shake + 3, Math.max(game.felt, 0.5)];
   }
 
   private lets(v: Vehicle): void {
@@ -296,7 +409,13 @@ export class Arms {
     this.blades.draw(r, near);
     this.raids.draw(r, area);
     this.twisters.draw(r, grown(area, 200));
-    this.gloves.draw(r);
+    for (const l of [this.gloves, this.missiles, this.waves, this.hooks, this.lasers, this.balls])
+      l.draw(r);
+  }
+
+  *print(): Generator<number> {
+    for (const l of [this.missiles, this.waves, this.hooks, this.lasers, this.balls])
+      yield* l.print();
   }
 
   /** What one has over its nose. */
@@ -311,13 +430,31 @@ export class Arms {
       translation(nx, ny, nz + (v.load?.over ?? 0)),
     );
     const h = this.looks[kind];
-    if (kind === 'magnet') this.pulls(r, v, on, s.on);
-    else if (kind === 'twister')
+    if (kind === 'twister')
       r.draw(h, chain(on, rotation(2, time * 7), translation(-TOP.wide / 2, -TOP.wide / 2, 0)));
     else if (kind === 'salvo') {
       r.draw(h, chain(on, translation(-RACK.long / 2, -RACK.wide / 2, 0)));
       for (const [y, z] of MOUTHS.slice(0, left))
         r.draw(this.tip, chain(on, translation(2, y - 3.5, z)));
+    } else if (kind === 'missile') {
+      r.draw(this.rail, chain(on, translation(-11, -15, 0)));
+      for (const [y, z] of RAILS[Math.min(left, RAILS.length - 1)]!)
+        r.draw(h, chain(on, translation(-MISSILE.long / 2, y - MISSILE.wide / 2, z)));
+    } else if (kind === 'hook') {
+      if (this.hooks.out(v)) return;
+      const [x, y, z] = apply(on, [-10, 0, CLAMPS]);
+      r.draw(h, lies(x, y, z, this.game.shown(v).a));
+    } else if (kind === 'wave')
+      r.draw(h, chain(on, rotation(2, time * 0.8), translation(-DRUM.wide / 2, -DRUM.wide / 2, 0)));
+    else if (kind === 'laser')
+      r.draw(
+        h,
+        chain(on, rotation(2, this.lasers.points(v)), translation(-FOOT, -LASER.wide / 2, 0)),
+      );
+    else if (kind === 'ball') {
+      if (s.on) return;
+      const [x, y, z] = apply(on, [0, 0, 13]);
+      r.draw(h, hangs(x, y, z, this.game.shown(v).a, time * 0.9, TUCKED));
     } else if (kind === 'glove') {
       if (this.gloves.out(v)) return;
       const [x, y, z] = apply(on, [0, 0, -2]);
@@ -336,44 +473,5 @@ export class Arms {
             translation(-BLADE, -BLADE, 0),
           ),
         );
-  }
-
-  /** The great magnet: it stands over the nose, and when it is on it spins, and all about it is drawn
-   * in, streak after streak. */
-  private pulls(r: Renderer, v: Vehicle, on: Mat4, works: boolean): void {
-    const { time } = this.game;
-    const spin = works ? time * 9 : Math.sin(time * 1.4) * 0.25;
-    const swell = works ? 1.18 + Math.sin(time * 26) * 0.06 : 1;
-    const m = chain(
-      on,
-      rotation(2, spin),
-      translation((-MAGNET.thick / 2) * swell, (-MAGNET.wide / 2) * swell, 0),
-    );
-    for (let i = 0; i < 12; i++) m[i]! *= swell;
-    r.draw(this.looks.magnet, m);
-    if (!works) return;
-    const [x, y, z] = apply(on, [0, 0, 26]);
-    for (let i = 0; i < STREAKS.n; i++) {
-      // each comes in from its own side, faster and faster, and begins again
-      const a = i * 2.399 + (i % 7) * 0.3;
-      const t = (time * 1.35 + i * 0.381) % 1;
-      const far = STREAKS.far * (1 - t * t);
-      const up = (((i * 7) % 11) / 11 - 0.25) * STREAKS.up * (1 - t);
-      const size = 2.2 + 3.4 * t;
-      for (let k = 0; k < 4; k++) {
-        const on = far + k * (3 + 14 * t);
-        r.cubes.add(
-          x + Math.cos(a) * on,
-          y + Math.sin(a) * on,
-          Math.max(3, z + up),
-          size * (1 - k * 0.2),
-          a,
-          0,
-          i % 3 ? M.white : i % 2 ? M.sky : M.coral,
-          0,
-          3,
-        );
-      }
-    }
   }
 }

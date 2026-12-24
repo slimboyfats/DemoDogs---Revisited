@@ -1,0 +1,206 @@
+import { M } from '../engine/materials';
+import type { Vec3 } from '../engine/math';
+import type { Renderer } from '../engine/renderer';
+import type { Effects } from './effects';
+
+/** What there is to be seen of what is let go at one another in an arena: each of them can be told
+ * from afar, and whose it is by its colour. */
+
+/** How far apart the links of a chain are, for each block one is big. */
+const LINKS = 1.3;
+/** The wall that a wave is: so many cubes high, each so much further back than the one under it and a
+ * little smaller; how far apart they are round it; and how much lower it is at the end of its way. */
+const WALL = { high: 4, up: 10, back: 8, size: 16, less: 2.5, apart: 15, ends: 0.35 } as const;
+/** What winds round a beam: how far apart they are along it, how far off it, how fast they turn. */
+const WINDS = { every: 13, off: 8, turns: 17 } as const;
+
+const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
+
+/** Behind a missile: fire, a fat white line that stays for a while, and in it the colour `m` of whoever
+ * let it go. It leaves a bit of all that each step, so far apart: `gap` blocks. */
+export function burns(
+  fx: Effects,
+  [x, y, z]: Vec3,
+  dx: number,
+  dy: number,
+  gap: number,
+  m: number,
+): void {
+  const { cubes } = fx;
+  for (let i = 0; i < 2; i++)
+    cubes.add({
+      x: x - dx * i * 6,
+      y: y - dy * i * 6,
+      z,
+      vx: -dx * 190 + half(fx) * 80,
+      vy: -dy * 190 + half(fx) * 80,
+      vz: half(fx) * 80,
+      size: 12 + cubes.roll() * 8,
+      life: 0.14 + cubes.roll() * 0.13,
+      m: M.fire,
+      from: 0.7,
+      burnt: cubes.roll() * 0.3,
+    });
+  // so fast it goes that one a step would leave a dotted line
+  for (let on = 0; on < gap; on += 9)
+    cubes.add({
+      x: x - dx * (10 + on),
+      y: y - dy * (10 + on),
+      z: z + half(fx) * 4,
+      vx: half(fx) * 26,
+      vy: half(fx) * 26,
+      vz: 8 + cubes.roll() * 14,
+      size: 18 + cubes.roll() * 11,
+      life: 1 + cubes.roll() * 0.6,
+      m: M.puff,
+      fall: -9,
+      drag: 1.3,
+      from: 0.45,
+      soft: 0.6,
+    });
+  cubes.add({
+    x: x - dx * 8 + half(fx) * 12,
+    y: y - dy * 8 + half(fx) * 12,
+    z: z + half(fx) * 12,
+    vx: 0,
+    vy: 0,
+    vz: 5,
+    size: 10,
+    life: 0.7,
+    m,
+    glow: 0.6,
+  });
+}
+
+/** It goes off in the air, a good way from anybody. */
+export function pops(fx: Effects, x: number, y: number, z: number): void {
+  if (!fx.seen(x, y)) return;
+  fx.blast(x, y, z, 10, M.puff);
+}
+
+/** A chain from one place to another. */
+export function chainOf(r: Renderer, a: Vec3, b: Vec3, size = 6): void {
+  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const long = Math.hypot(dx, dy, dz);
+  const n = Math.max(1, Math.round(long / (size * LINKS)));
+  const way = Math.atan2(dy, dx);
+  for (let i = 0; i < n; i++) {
+    const k = (i + 0.5) / n;
+    const flat = i % 2;
+    r.cubes.add(
+      a[0] + dx * k,
+      a[1] + dy * k,
+      a[2] + dz * k,
+      flat ? size : size * 0.78,
+      way,
+      flat ? 0.8 : 0,
+      flat ? M.steel : M.chrome,
+      0,
+      flat ? 1 : 3,
+    );
+  }
+}
+
+/** The wave a drum sends out, `far` from its middle: a wall of light that leans back, and gets lower
+ * as it goes (`k` of its way, 0 to 1). `m`: the colour of whoever struck it. */
+export function wall(
+  r: Renderer,
+  [x, y]: readonly [number, number],
+  floor: (x: number, y: number) => number,
+  far: number,
+  k: number,
+  m: number,
+): void {
+  const low = 1 - k * WALL.ends;
+  const n = Math.max(18, Math.round((far * Math.PI * 2) / WALL.apart));
+  for (let i = 0; i < n; i++) {
+    const a = ((i + (i % 2) * 0.12) / n) * Math.PI * 2;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const foot = floor(x + c * far, y + s * far);
+    for (let j = 0; j < WALL.high; j++) {
+      const back = far - j * WALL.back;
+      if (back < 4) break;
+      const size = (WALL.size - j * WALL.less) * low;
+      const up = foot + size / 2 + j * WALL.up * low;
+      r.cubes.add(x + c * back, y + s * back, up, size, a, 0, j ? m : M.white, 1, 3);
+    }
+    if (i % 6 === 0) r.halos.add(x + c * far, y + s * far, foot + 12, 90 * low, 0, 0, m, 0.36);
+  }
+}
+
+/** Dust that a wave drives before it. */
+export function sweeps(fx: Effects, x: number, y: number, z: number, m: number, a: number): void {
+  const { cubes } = fx;
+  const v = 230 + cubes.roll() * 160;
+  cubes.add({
+    x,
+    y,
+    z: z + 3 + cubes.roll() * 6,
+    vx: Math.cos(a) * v,
+    vy: Math.sin(a) * v,
+    vz: 30 + cubes.roll() * 80,
+    size: 6 + cubes.roll() * 8,
+    life: 0.4 + cubes.roll() * 0.35,
+    m,
+    drag: 3,
+    fall: 120,
+    from: 0.6,
+  });
+}
+
+/** Where a laser will burn in a moment: a thin line of lights, that get brighter (`k`, 0 to 1). */
+export function warns(r: Renderer, a: Vec3, b: Vec3, k: number, m: number, t: number): void {
+  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const n = Math.max(1, Math.round(Math.hypot(dx, dy, dz) / 16));
+  for (let i = 0; i < n; i++) {
+    const on = (i + ((t * 6) % 1)) / n;
+    const size = 2.2 + 2.8 * k;
+    r.cubes.add(a[0] + dx * on, a[1] + dy * on, a[2] + dz * on, size, i, 0, m, 1, 3);
+  }
+  r.halos.add(...a, 26 + 60 * k, 0, 0, m, 0.35 + 0.5 * k);
+}
+
+/** A laser's beam: white, with its owner's colour wound round it, and a star where it ends. */
+export function beam(r: Renderer, a: Vec3, b: Vec3, m: number, t: number, thick = 1): void {
+  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const long = Math.hypot(dx, dy, dz) || 1;
+  const way = Math.atan2(dy, dx);
+  const [sx, sy] = [-Math.sin(way), Math.cos(way)];
+  const n = Math.max(1, Math.ceil(long / WINDS.every));
+  const beats = (1 + 0.16 * Math.sin(t * 60)) * thick;
+  for (let i = 0; i < n * 2; i++) {
+    const k = (i + 0.5) / (n * 2);
+    r.cubes.add(a[0] + dx * k, a[1] + dy * k, a[2] + dz * k, 9.5 * beats, way, 0, M.fireHot, 1, 3);
+  }
+  for (let i = 0; i < n * 2; i++) {
+    const k = (i + 0.5) / (n * 2);
+    const on = i * 0.9 - t * WINDS.turns + (i % 2) * Math.PI;
+    const [side, up] = [Math.cos(on) * WINDS.off * beats, Math.sin(on) * WINDS.off * beats];
+    const [x, y, z] = [a[0] + dx * k + sx * side, a[1] + dy * k + sy * side, a[2] + dz * k + up];
+    r.cubes.add(x, y, z, 7 * beats, way, on, m, 1, 3);
+    if (i % 7 === 0) r.halos.add(a[0] + dx * k, a[1] + dy * k, a[2] + dz * k, 58, 0, 0, m, 0.4);
+  }
+  r.halos.add(...a, 74 * beats, 0, 0, m, 0.7);
+  r.halos.add(...b, 110 * beats, 0, 0, M.fireGold, 0.8);
+}
+
+/** Where a beam cuts: sparks that fly back to where it comes from. */
+export function cuts(fx: Effects, [x, y, z]: Vec3, dx: number, dy: number, m: number): void {
+  const { cubes } = fx;
+  for (let i = 0; i < 3; i++) {
+    const v = 90 + cubes.roll() * 210;
+    cubes.add({
+      x,
+      y,
+      z,
+      vx: -dx * v + half(fx) * 260,
+      vy: -dy * v + half(fx) * 260,
+      vz: 60 + cubes.roll() * 190,
+      size: 3 + cubes.roll() * 5,
+      life: 0.3 + cubes.roll() * 0.4,
+      m: i ? M.fireGold : m,
+      fall: 380,
+      glow: 0.6,
+    });
+  }
+}

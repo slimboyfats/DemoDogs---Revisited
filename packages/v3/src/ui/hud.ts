@@ -1,7 +1,7 @@
 import type { Button } from '../input/hands';
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import { HOLDS, NEXT, RELOAD } from '../game/arms';
+import { HOLDS, LASTS, NEXT } from '../game/arms';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
 import { SIGNS, type Arm } from '../models/pickups';
@@ -14,9 +14,11 @@ import { Round } from './round';
 /** What is on the button for mines, and on the same one where one jumps instead. */
 const MINE = 'M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z';
 const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
-/** Of which weapons it is said how many there are left, and seconds between two of them. */
-const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove']);
-const RELOADS: Partial<Record<Arm, number>> = NEXT;
+/** Of which weapons it is said how many there are left. */
+const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', 'hook', 'wave']);
+/** The time to jump over what somebody has let go: so soon it is there, and no sooner than that, where
+ * it pulls as hard as on earth. */
+const JUMPS = { from: 0.9, to: 0.17 } as const;
 /** How many words stand on the screen at once: fewer in an arena, where one is to see far. */
 const TELLS = { race: 3, arena: 2 } as const;
 /** One of these stands under the lights of each race, one after another. */
@@ -48,7 +50,10 @@ const SCORES = {
   solo: ['The biggest pile at the end wins'],
 } as const;
 const SMASH = 'Smash things: the blocks fly to you';
-const TAIL = 'Tail someone: their blocks fly over to you';
+const SHOOT = 'Missile: turn to someone and press, their blocks fly to you';
+const RAM = 'Crash into someone HARD: their blocks fly to you';
+const CRATES = 'Black crates hold weapons';
+const DODGE = 'A missile after you? JUMP as it gets there';
 const CANS = 'Yellow cans fill your BOOST';
 const FALLS = ['Hit others at full BOOST to blow them up', CANS, 'JUMP twice, hold BOOST: you fly'];
 /** The same where one stays up for so long that it is worth coming down on somebody. */
@@ -204,6 +209,10 @@ export class Hud {
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
   });
+  /** Whether it is time to jump: over a missile, or over a wave. */
+  private readonly now = shows<boolean>((is) => {
+    this.buttons.mine.classList.toggle('now', is);
+  });
   /** Whether there is a jump left, and how full the tank is, of a hundred: only told in an arena. */
   private readonly hops = shows<boolean>((now) => {
     this.buttons.mine.classList.toggle('gone', !now);
@@ -313,6 +322,9 @@ export class Hud {
     if (bout) {
       this.hops(me.alive && me.hops > 0);
       this.wheels(game.world.air.slams && me.flying && me.hops ? 'SLAM' : 'JUMP');
+      const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
+      const soon = comes ? comes.in / game.world.air.slow : Infinity;
+      this.now(soon < JUMPS.from && soon > JUMPS.to);
       this.tank(Math.round(me.boost * 100));
     } else {
       this.hops(true);
@@ -327,9 +339,10 @@ export class Hud {
       buttons[b].style.setProperty('--full', much.toFixed(2));
     full('boost', me.boost);
     const ready = (every: number): number => 1 - Math.max(0, me.reload) / every;
-    const lasts = arm?.kind === 'flame' || arm?.kind === 'magnet';
-    if (arm) full('big', lasts ? arm.left / HOLDS[arm.kind] : ready(RELOADS[arm.kind] ?? RELOAD));
-    else full('big', me.rockets ? ready(me.spec.big.every) : 0);
+    if (arm) {
+      const { kind, left } = arm;
+      full('big', LASTS.has(kind) ? left / HOLDS[kind] : ready(NEXT[kind]));
+    } else full('big', me.rockets ? ready(me.spec.big.every) : 0);
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
     buttons.big.classList.toggle('gone', !arm && (!me.has(me.spec.big.part) || !me.rockets));
     this.map.draw(this.dots());
@@ -346,13 +359,13 @@ export class Hud {
       const more = this.game.world.air.slams ? FLOATS : FALLS;
       const [scores, ...raids] = SCORES[bout.rules];
       if (n > 2) {
-        const some = [TAIL, ...raids, ...tips, ...more];
+        const some = [RAM, ...raids, DODGE, ...tips, CRATES, ...more];
         return race.clock < READS ? some[n % some.length]! : '';
       }
       if (urges) return urges;
       const how = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'keys' : 'thumb';
-      const all = [DRIVES[how], SMASH, ...tips.slice(0, 1), scores, TAIL, ...raids];
-      all.push(...tips.slice(1), ...more);
+      const all = [DRIVES[how], SMASH, SHOOT, ...tips.slice(0, 1), scores, RAM, ...raids];
+      all.push(CRATES, DODGE, ...tips.slice(1), ...more);
       return all[Math.floor((race.clock + 3) / READS)] ?? '';
     }
     if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';

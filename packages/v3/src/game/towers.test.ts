@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Tower } from './tower';
 import type { Towers } from './towers';
-import { alone, type Stage } from './testing';
+import { alone, aside, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
 /** Flat out, straight on. */
@@ -55,8 +55,7 @@ describe('the towers of rock', () => {
   const waits = (v: Vehicle, x: number, y: number, seconds: number): void => {
     for (let t = 0; t < seconds && v.alive && v.z < 4; t += 0.05) {
       stage.put(v, x, y, 0);
-      for (const [k, o] of stage.game.vehicles.entries())
-        if (o !== v) Object.assign(o, { x: -300 + k * 80, y: 2230, vx: 0, vy: 0, safe: 1 });
+      for (const [k, o] of stage.game.vehicles.entries()) if (o !== v) aside(o, k);
       stage.goes(0.05, still, false);
     }
   };

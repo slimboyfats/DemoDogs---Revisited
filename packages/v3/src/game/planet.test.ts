@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Vec3 } from '../engine/math';
 import { FULL } from './load';
-import { alone, blankGame, type Stage } from './testing';
-import { idle, type Vehicle } from './vehicle';
+import { alone, aside, blankGame, type Stage } from './testing';
+import { idle } from './vehicle';
 
 const gas = { gas: 1 } as const;
 const print = (stage: Stage): number[] => [...stage.game.bout!.print()];
@@ -98,79 +98,6 @@ describe('a raid', () => {
   });
 });
 
-describe('a thief', () => {
-  let stage: Stage;
-  let foe: Vehicle;
-  beforeAll(() => {
-    stage = alone();
-  });
-
-  /** The driver stays so far behind somebody who carries 500, for so many seconds. */
-  const tails = (far: number, seconds: number, x = -600): void => {
-    stage.again('bruiser');
-    const { me, game } = stage;
-    foe = game.vehicles.find((v) => v.team !== me.team)!;
-    stage.loads(foe, 500);
-    for (let i = 0; i < seconds * 120; i++) {
-      for (const [k, v] of game.vehicles.entries())
-        if (v !== me && v !== foe) stage.put(v, -300 + k * 80, 2230, 0);
-      const at = x + i * 2.6;
-      stage.put(foe, at, 700, 0, 310);
-      stage.put(me, at - far, 700, 0, 310);
-      game.step({ ...idle(), ...gas, want: 0 });
-      game.news.length = game.noises.length = 0;
-    }
-  };
-
-  it('has the cubes of whoever it stays behind come over, one after another', () => {
-    tails(95, 2);
-    expect(foe.load!.n).toBeLessThan(330);
-    expect(stage.me.load!.n).toBeGreaterThan(130);
-    // none is lost on the way, and none comes out of nowhere
-    expect(foe.load!.n + stage.me.load!.n).toBeLessThanOrEqual(501);
-    const { deeds, bout } = stage.game;
-    expect(bout!.sums.all.got.stolen).toBeGreaterThan(100);
-    expect(deeds.of('stolen')).toBeGreaterThan(100);
-    expect(deeds.of('got')).toBeGreaterThanOrEqual(deeds.of('stolen'));
-  });
-
-  it('has none of them from far off', () => {
-    tails(420, 1.5);
-    expect(foe.load!.n).toBe(500);
-  });
-});
-
-describe('two magnets that pull at each other', () => {
-  /** The driver and somebody else nose to nose, with so many on each, for a second and a half. */
-  const tug = (mine: number, theirs: number): readonly [number, number] => {
-    const stage = alone();
-    const { me, game } = stage;
-    const foe = game.vehicles.find((v) => v.team !== me.team)!;
-    stage.loads(me, mine);
-    stage.loads(foe, theirs);
-    for (let i = 0; i < 180; i++) {
-      for (const [k, v] of game.vehicles.entries())
-        if (v !== me && v !== foe) stage.put(v, -300 + k * 80, 2230, 0);
-      stage.put(me, 0, 700, 0);
-      stage.put(foe, 100, 700, Math.PI);
-      game.step(idle());
-      const [a, b] = [me, foe].map((v) => game.bout!.thieves.robs(game.who(v)));
-      expect(a && b).toBeNull();
-    }
-    return [me.load!.n - mine, foe.load!.n - theirs];
-  };
-
-  it('have a winner: whoever pulls harder gets it all', () => {
-    const [mine, theirs] = tug(100, 600);
-    expect(mine).toBeGreaterThan(100);
-    expect(theirs).toBeLessThan(-100);
-    // one who drives pulls harder than one that nobody drives, until there is far more to be had
-    const [less, more] = tug(1400, 60);
-    expect(less).toBeLessThan(0);
-    expect(more).toBeGreaterThan(0);
-  });
-});
-
 describe('under their own dome', () => {
   it('nobody can take anything off somebody, whatever they do', () => {
     const stage = alone();
@@ -205,9 +132,8 @@ describe('what comes out of a crate', () => {
     game.arms.give(me, kind);
     let least = 600;
     for (let i = 0; i < seconds * 120; i++) {
-      for (const [k, v] of game.vehicles.entries())
-        if (v !== me && v !== foe) stage.put(v, -300 + k * 80, 2230, 0);
-      // it stays where it is, or what flies about would be a theft as well
+      for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
+      // whoever let it go is off, or what lies about would be theirs as well
       if (i > 60) stage.put(me, -700, 700, 0);
       game.step({ ...idle(), big: i > 40 && i < 50 });
       least = Math.min(least, foe.load!.n);

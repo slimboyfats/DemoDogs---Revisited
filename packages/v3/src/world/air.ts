@@ -14,9 +14,27 @@ export interface Air {
    * in a second: where it is up there for so long it would be gone for good. */
   readonly tall: number;
   readonly drag: number;
+  /** How many times as soon one has to jump to be over something as it comes by below. */
+  readonly slow: number;
 }
 
 /** As everywhere: it pulls harder than on earth, or blocks this small would seem to float. */
-export const EARTH: Air = { fall: 300, up: 205, holds: 190, slams: false, tall: 1, drag: 0 };
+export const EARTH: Air = {
+  fall: 300,
+  up: 205,
+  holds: 190,
+  slams: false,
+  tall: 1,
+  drag: 0,
+  slow: 1,
+};
 /** On the moon a jump goes over half of the arena, and what flies takes its time to come down. */
-export const MOON: Air = { fall: 80, up: 165, holds: 50, slams: true, tall: 0.75, drag: 1.1 };
+export const MOON: Air = {
+  fall: 80,
+  up: 165,
+  holds: 50,
+  slams: true,
+  tall: 0.75,
+  drag: 1.1,
+  slow: 1.8,
+};

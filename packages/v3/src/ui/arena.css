@@ -87,6 +87,17 @@
 .arena #mine .pips {
   display: none;
 }
+/* something is there in a moment that one can jump over */
+#hud.arena #mine.now {
+  border-color: #fff;
+  background: #ff3b30;
+  animation: now 0.16s ease-in-out infinite alternate;
+}
+@keyframes now {
+  to {
+    transform: scale(1.16);
+  }
+}
 #hud.arena #big {
   --size: 74px;
   --fill: var(--yellow);
@@ -421,22 +432,31 @@
     transform: scale(1.22);
   }
 }
-/* whom a glove or a rocket would go for */
+/* whom what one has would go for: whoever has this round them is near enough */
 #aim {
   position: fixed;
-  left: -30px;
-  top: -30px;
-  width: 60px;
-  height: 60px;
+  left: -36px;
+  top: -36px;
+  width: 72px;
+  height: 72px;
   overflow: visible;
   fill: none;
-  stroke: #fff;
-  stroke-width: 3;
+  stroke: #ff2f3f;
+  stroke-width: 5;
   pointer-events: none;
 }
+#aim path {
+  transform-origin: 50% 50%;
+  animation: locks 0.5s ease-in-out infinite alternate;
+}
 #aim path:first-child {
-  stroke: #14264f8c;
-  stroke-width: 7;
+  stroke: #fff;
+  stroke-width: 9;
+}
+@keyframes locks {
+  to {
+    transform: scale(0.86);
+  }
 }
 .arena .goal {
   fill: var(--yellow);
@@ -446,6 +466,10 @@
   top: -39px;
   width: 44px;
   height: 41px;
+}
+/* somebody to let go at what one has: as pink as what is stolen is counted */
+.arena .goal.loots {
+  fill: #ff7fc0;
 }
 /* something comes rolling at one */
 .arena .goal.beware {

@@ -70,6 +70,7 @@ import { FROZEN, LAKE } from './lake';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
+import { drum, ironBall, laser, missile, rail } from './arsenal';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
@@ -257,11 +258,16 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-bomb': bomb,
   'arms-target': target,
   'arms-below': below,
-  'arms-magnet': bigMagnet,
   'arms-twister': whirler,
   'arms-salvo': rack,
   'arms-salvo-tip': rackTip,
   'arms-glove': bigGlove,
+  'arms-missile': missile,
+  'arms-rail': rail,
+  'arms-hook': bigMagnet,
+  'arms-wave': drum,
+  'arms-laser': laser,
+  'arms-ball': ironBall,
   'cell-small': () => cell(false),
   'cell-big': () => cell(true),
   'prize-bone': goldenBone,

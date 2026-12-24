@@ -140,12 +140,22 @@ export function around(k: number): { x: number; y: number; a: number } {
   return { x, y, a: Math.atan2(-y, -x) };
 }
 
-/** The same places in both halves. */
-export function spots(big: boolean, l: readonly (readonly [number, number])[]): Spot[] {
-  return l.flatMap(([x, y]) => [
-    { x, y, big },
-    { x: -x, y: -y, big },
-  ]);
+/** How far apart they hang where there are several side by side. */
+const BESIDE = 66;
+
+/** The same places in both halves; where a third number says so, that many side by side, across the
+ * way to the middle. */
+export function spots(
+  big: boolean,
+  l: readonly (readonly [x: number, y: number, n?: number])[],
+): Spot[] {
+  return l.flatMap(([x, y, n = 1]) => {
+    const far = Math.hypot(x, y);
+    return Array.from({ length: n }, (_, i) => {
+      const off = (i - (n - 1) / 2) * BESIDE;
+      return { x: x - (y / far) * off, y: y + (x / far) * off, big };
+    }).flatMap((p) => [p, { ...p, x: -p.x, y: -p.y }]);
+  });
 }
 
 // ---- the ground

@@ -11,14 +11,14 @@ import type { Vehicle } from './vehicle';
  */
 
 /** By how many cubes one has to be ahead for all of it: a side, and one who is on its own. */
-const FAR = { teams: 2600, solo: 700 } as const;
+const FAR = { teams: 2000, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind: before they stop
  * easing off, and before they are after whoever drives more than they are after anybody. */
-const GIVES = { pace: 1700, minds: 700 } as const;
+const GIVES = { pace: 500, minds: 700 } as const;
 /** How much slower those go then that nobody drives, or faster if they are as far behind; how much
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
  * after somebody who drives. */
-const PACE = 0.16;
+const PACE = 0.2;
 const RAIDS = 0.8;
 const HUNTS = 0.5;
 /** What those that nobody drives have off somebody who does goes by that as well, and `least` of it is
@@ -26,6 +26,10 @@ const HUNTS = 0.5;
 const SPARES = { much: 0.7, least: 0.35 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 420;
+/** It is a wide pitch, and nobody can be shot at or run into where there is nobody: whatever is near
+ * somebody who drives is worth so much more to those that nobody does, against them or with them, less
+ * and less up to so far off. */
+const DRAWS = { foes: 1.1, mates: 0.7, solo: 0.5, far: 1700 } as const;
 /** Every so many seconds it looks how things stand. */
 const LOOKS = 0.5;
 
@@ -87,6 +91,15 @@ export class Evens {
   /** How much the others are after one. */
   hunts(v: Vehicle): number {
     return v.driven ? 1 + HUNTS * this.lead(v, GIVES.minds) : 1;
+  }
+
+  /** How much more a place is worth to one because somebody who drives is there. */
+  draws(v: Vehicle, x: number, y: number): number {
+    const { game, bout, theirs } = this;
+    let near = 0;
+    for (const o of game.people)
+      if (o.alive) near = Math.max(near, 1 - Math.hypot(o.x - x, o.y - y) / DRAWS.far);
+    return 1 + near * DRAWS[bout.teams ? (theirs.has(v.team) ? 'mates' : 'foes') : 'solo'];
   }
 
   /** How much of what `by` would knock or pull off one it does: whoever is behind is robbed less, and
