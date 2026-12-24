@@ -28,8 +28,8 @@ const WANTED = {
 /** What the price is: so much, and such a part of what they had, up to `most`. */
 const PRICE = { least: 150, part: 0.3, most: 400 } as const;
 /** What part of what one carries, or of so many if that is less, has to come off for one to be
- * struck. */
-const STRUCK = { part: 0.12, room: 40 } as const;
+ * struck; and `hard` for somebody nobody drives to have a price by it, as they strike all the time. */
+const STRUCK = { part: 0.12, room: 40, hard: 0.45 } as const;
 /** Every so many seconds it is looked at who leads; by what part and by how many one has to; how often
  * in a row that has to be so, and for how many seconds it is not told again. */
 const LEADS = { every: 0.5, part: 0.05, least: 40, times: 3, rests: 8 } as const;
@@ -180,19 +180,21 @@ export class Stakes {
    * pieces: it has to begin anew, and if there was a price on it, that is had now. */
   struck(v: Vehicle, by: Vehicle, n: number, had: number, gone = false): void {
     const { game, wanted } = this;
-    if (!gone && n < STRUCK.part * Math.max(had, STRUCK.room)) return;
+    const part = gone ? 1 : n / Math.max(had, STRUCK.room);
+    if (part < STRUCK.part) return;
     const [who, whose] = [game.who(v), game.who(by)];
+    const mine = by === game.me;
+    if (wanted?.who === who && !by.driven && part < STRUCK.hard) return;
     this.took[who] = 0;
     if (wanted?.who !== who || whose < 0 || !this.bout.foes(v, by)) return;
     this.ends();
     this.tales[whose]!.prices++;
     this.gives(v, whose, wanted.price);
-    const [mine, own] = [by === game.me, v === game.me];
     // what others have of one another the price that is gone tells by itself
     if (mine) {
       game.news.push({ text: `BOUNTY! +${wanted.price}`, big: true, tone: 'good' });
       game.noise('jackpot', by.x, by.y);
-    } else if (own)
+    } else if (v === game.me)
       game.news.push({ text: `${game.called(by)} GOT YOUR ${wanted.price}`, tone: 'bad' });
   }
 

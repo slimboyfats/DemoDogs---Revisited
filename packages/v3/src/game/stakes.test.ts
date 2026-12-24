@@ -65,6 +65,18 @@ describe('what is at stake', () => {
     expect(me.load!.n - had).toBeGreaterThan(price * 0.8);
   });
 
+  it('is not lost to a small blow by somebody nobody drives, only to a hard one', () => {
+    const { game, me } = stage;
+    const { stakes } = game.bout!;
+    const mate = game.vehicles.find((v) => v !== me && v.team === me.team)!;
+    robbed(foe, 500);
+    stakes.struck(foe, mate, 20, 100);
+    expect(stakes.wanted?.who).toBe(who(foe));
+    stakes.struck(foe, mate, 60, 100);
+    expect(stakes.wanted).toBeNull();
+    expect(stakes.tales[who(mate)]!.prices).toBe(1);
+  });
+
   it('is had by the one it is on if nobody gets them in time, and not for waiting at home', () => {
     const { game, me } = stage;
     const { stakes } = game.bout!;
