@@ -215,11 +215,13 @@ export class Arms {
   /** Whoever has had nothing for long has a missile. */
   private loads(dt: number): void {
     const { game, bare } = this;
-    const { evens, rules } = game.bout!;
+    const { evens, rules, twists } = game.bout!;
+    const { armed } = twists;
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
-      if (bare[i]! < LOADS[rules] * evens.waits(v)) continue;
-      this.give(v, 'missile', 1);
+      if (bare[i]! < (armed ? twists.again : LOADS[rules] * evens.waits(v))) continue;
+      if (armed) this.give(v, armed);
+      else this.give(v, 'missile', 1);
       if (v === game.me) game.noise('crate', v.x, v.y, 0.7);
     }
   }

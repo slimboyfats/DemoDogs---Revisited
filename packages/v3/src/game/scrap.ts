@@ -110,8 +110,12 @@ export class Scrap {
   readonly lotsWide: number;
 
   /** What it is like up there where they fly, and how much more slowly all of it falls. */
-  private readonly air: Air;
-  private readonly slow: number;
+  private get air(): Air {
+    return this.game.world.air;
+  }
+  private get slow(): number {
+    return this.air.fall / EARTH.fall;
+  }
   /** What has been brought home into each of the domes. */
   readonly planets: readonly Planet[];
   /** How many there are, but for those. */
@@ -124,8 +128,6 @@ export class Scrap {
     private readonly homes: readonly Home[],
   ) {
     const { x0, y0, x1, y1 } = arena.whole;
-    this.air = game.world.air;
-    this.slow = this.air.fall / EARTH.fall;
     this.wide = Math.ceil((x1 - x0) / EDGE);
     this.deep = Math.ceil((y1 - y0) / EDGE);
     this.top = new Int16Array(this.wide * this.deep);
@@ -641,7 +643,7 @@ export class Scrap {
 
   /** A vehicle goes into what is not its own side's, or close under it: pieces of that fly on ahead,
    * and after it. Gives back how many cubes that were. */
-  raids(v: Vehicle, who: number): number {
+  raids(v: Vehicle, who: number, times = 1): number {
     const { game } = this;
     let n = 0;
     if (v.speed < RAIDS.least) return 0;
@@ -655,12 +657,19 @@ export class Scrap {
       // not deeper than to its skin from below, wherever it goes in from in the air
       const k = Math.min(1, p.r / far);
       const r = RAIDS.r * Math.min(1, v.speed / RAIDS.fast);
-      n += p.bite(p.x + dx * k, p.y + dy * k, p.high + dz * k, r, RAIDS.most, (at, m, own) => {
-        const on = 0.7 + game.roll() * 0.6;
-        const wild = (): number => (game.roll() - 0.5) * 160;
-        const up = 40 + game.roll() * 140;
-        this.torn(at, [v.vx * on + wild(), v.vy * on + wild(), up], m, own, who);
-      });
+      n += p.bite(
+        p.x + dx * k,
+        p.y + dy * k,
+        p.high + dz * k,
+        r,
+        RAIDS.most * times,
+        (at, m, own) => {
+          const on = 0.7 + game.roll() * 0.6;
+          const wild = (): number => (game.roll() - 0.5) * 160;
+          const up = 40 + game.roll() * 140;
+          this.torn(at, [v.vx * on + wild(), v.vy * on + wild(), up], m, own, who);
+        },
+      );
     }
     return n;
   }

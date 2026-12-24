@@ -210,7 +210,7 @@ export class Scene implements Still {
   readonly level = LEVEL;
   readonly high: number;
   /** What it is like off the ground. */
-  readonly air: Air;
+  air: Air;
   /** All there is of it, where it is looked at from every side, and how far off anything is kept of
    * it where that is too much. */
   readonly whole?: Area;

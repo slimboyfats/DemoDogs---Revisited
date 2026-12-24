@@ -112,6 +112,8 @@ export class Round {
   private readonly words = [$('#tip'), $('#tells')] as const;
   private readonly sides = [new Side(), new Side()] as const;
   private readonly clock = el('span');
+  /** What goes on just now that does not in every round, and for how much longer. */
+  private readonly twist = el('em');
   private readonly counts: Counts;
   /** One for each of them, by its place in the list; none for the one here. */
   private tags: (Tag | null)[] = [];
@@ -126,13 +128,17 @@ export class Round {
     private readonly tops: Clear,
   ) {
     const [ours, theirs] = this.sides;
-    this.score.append(ours.box, this.clock, theirs.box);
+    this.score.append(ours.box, this.clock, theirs.box, this.twist);
     this.haul.querySelector('.count')!.prepend(cube());
     this.counts = new Counts(game, $('#sums'));
   }
 
   private readonly time = shows<string>((now) => {
     this.clock.textContent = now;
+  });
+  private readonly twists = shows<string>((now) => {
+    this.twist.textContent = now;
+    this.twist.hidden = !now;
   });
   private readonly late = shows<boolean>((now) => {
     this.clock.classList.toggle('late', now);
@@ -200,6 +206,8 @@ export class Round {
     if (!bout) return;
     this.time(minutes(bout.left));
     this.late(bout.left < 30);
+    this.twists(bout.twists.name);
+    if (bout.twists.on) this.twist.style.setProperty('--left', bout.twists.part.toFixed(2));
     const n = me.alive ? (me.load?.n ?? 0) : 0;
     // where that is what counts, what one had when it was over stays there
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
@@ -219,7 +227,7 @@ export class Round {
   private advice(bout: Bout, n: number): string {
     if (bout.over || !this.game.me.alive) return '';
     if (!bout.teams) return '';
-    if (bout.housed(this.game.me, this.game.me.x, this.game.me.y)) return '';
+    if (bout.domed(this.game.me, this.game.me.x, this.game.me.y)) return '';
     // the arrow has shown the way for long
     return n >= FULL ? 'HUGE! TAKE IT HOME' : '';
   }

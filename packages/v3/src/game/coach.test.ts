@@ -87,9 +87,11 @@ describe('who has played a few rounds', () => {
     expect(known(2)).toEqual([]);
     const knows = new Set(known(3));
     const { game } = blankGame('bruiser', undefined, 'arena');
+    game.twist = ['none'];
     begins(game);
     expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;
+    lake.twist = ['none'];
     begins(lake);
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips, urges } = lake.bout!.wonder!;
