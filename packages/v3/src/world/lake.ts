@@ -343,7 +343,8 @@ function pit(x: number, y: number): number {
     return Math.min(WET.mid, Math.ceil((HOLE.r - jag) * WET.steep));
   }
   const s = x < 0 ? -1 : 1;
-  const [u, v] = [x * s - HUTS.x, y * s - HUTS.y];
+  const u = x * s - HUTS.x;
+  const v = y * s - HUTS.y;
   if (Math.abs(u) > WET.r || Math.abs(v) > WET.r) return 0;
   return Math.min(WET.hut, Math.ceil((WET.r - Math.hypot(u, v)) * WET.steep));
 }

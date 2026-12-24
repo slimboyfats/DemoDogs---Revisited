@@ -10,6 +10,8 @@ export interface Target {
 export class Program {
   private readonly at = new Map<string, WebGLUniformLocation | null>();
   private ready = false;
+  /** As of when it knows what hardly ever changes (`tells` in renderer.ts). */
+  told = -1;
   private readonly shaders: readonly WebGLShader[];
   readonly p: WebGLProgram;
 
@@ -47,7 +49,8 @@ export class Program {
   /** Have it draw what comes next. Only here is it asked whether it came out well: asking waits. */
   use(): this {
     const { gl, p } = this;
-    gl.useProgram(p);
+    speaks(gl);
+    if (held.program !== p) gl.useProgram((held.program = p));
     if (this.ready) return this;
     this.ready = true;
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -82,14 +85,40 @@ export function texture(
   return t;
 }
 
+/** Which program draws, what each unit has bound to it, flat pictures and stacks of them, and which unit
+ * was spoken of last: most of what a picture asks for is so already. All that changes any of it goes by
+ * here. */
+const held = {
+  gl: null as WebGL2RenderingContext | null,
+  program: null as WebGLProgram | null,
+  unit: -1,
+  flat: [] as WebGLTexture[],
+  stack: [] as WebGLTexture[],
+};
+
+/** Nothing is known of a chip that was not spoken to before. */
+function speaks(gl: WebGL2RenderingContext): void {
+  if (held.gl === gl) return;
+  held.gl = gl;
+  held.program = null;
+  held.unit = -1;
+  held.flat.length = held.stack.length = 0;
+}
+
+function speak(gl: WebGL2RenderingContext, unit: number): void {
+  speaks(gl);
+  if (held.unit !== unit) gl.activeTexture(gl.TEXTURE0 + (held.unit = unit));
+}
+
+/** Have a texture at that unit, and whatever is done to one next be done to it. */
 export function bind(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
+  speak(gl, unit);
+  if (held.flat[unit] !== tex) gl.bindTexture(gl.TEXTURE_2D, (held.flat[unit] = tex));
 }
 
 export function bindArray(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+  speak(gl, unit);
+  if (held.stack[unit] !== tex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, (held.stack[unit] = tex));
 }
 
 /** Forget a target and what it holds. */

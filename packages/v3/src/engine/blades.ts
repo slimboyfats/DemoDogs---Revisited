@@ -25,6 +25,8 @@ const FINE = 760;
 /** Where it grows in tufts, one is so many of them by as many, and so many of those go to a side of a
  * square; and these are the numbers that say where there are more of them. */
 const TUFT = 5;
+/** More squares than there ever are. */
+const ROOMY = 1 << 14;
 const TUFTS = SIDE / TUFT;
 const GROUPS = [0.013, 0.008, -0.006, 0.011] as const;
 /** What is told of each square, or tuft: its corner, which picture of the ground is its own, and which
@@ -92,8 +94,9 @@ export class Blades {
   private list: WebGLBuffer | null = null;
   /** The squares of ground there are to be some on, four numbers each: its corner, its picture, how far
    * off it is; and what is told of them, those furthest off first. */
-  private readonly squares: number[] = [];
-  private readonly order: number[] = [];
+  private squares = new Float64Array(EACH * 64);
+  private many = 0;
+  private order = new Float64Array(64);
   private told = new Float32Array(EACH * 256);
   /** Which tufts each square has, those of them that were asked for. */
   private readonly tufts = new Map<string, readonly number[]>();
@@ -115,12 +118,23 @@ export class Blades {
   /** Begin a picture whose eye is so far away from what it is about. */
   begin(away: number, tufts = false): void {
     this.reach = (REACH.least + away * REACH.more) * (tufts ? FURTHER : 1);
-    this.squares.length = 0;
+    this.many = 0;
   }
 
   /** There is a square of the ground, `far` off, painted on that page. */
   square(x: number, y: number, page: number, far: number): void {
-    if (far < this.reach + HALF) this.squares.push(x, y, page % NEARER, far);
+    if (far >= this.reach + HALF) return;
+    const o = this.many++ * EACH;
+    if (o === this.squares.length) {
+      const more = new Float64Array(o * 2);
+      more.set(this.squares);
+      this.squares = more;
+    }
+    const { squares } = this;
+    squares[o] = x;
+    squares[o + 1] = y;
+    squares[o + 2] = page % NEARER;
+    squares[o + 3] = far;
   }
 
   /** None are to grow through what lies there, `a` being the way it goes. */
@@ -139,8 +153,8 @@ export class Blades {
     all: boolean,
     tufts?: Tufts,
   ): void {
-    const { gl, squares, order, units } = this;
-    if (!squares.length) return;
+    const { gl, squares, units, many: count } = this;
+    if (!count) return;
     this.trodden.send(gl, units['u_trodden']!, now, all);
     const p = this.p.use();
     lit(p);
@@ -161,9 +175,11 @@ export class Blades {
       gl.uniform1fv(p.u('u_far'), this.far);
     }
     // those far off first, and of those there are fewer blades: how many squares go by each list
-    order.length = squares.length / EACH;
-    for (let i = 0; i < order.length; i++) order[i] = i * EACH;
-    order.sort((a, b) => squares[b + 3]! - squares[a + 3]!);
+    if (this.order.length < count) this.order = new Float64Array(count * 2);
+    const order = this.order.subarray(0, count);
+    // how near and which, as one number
+    for (let i = 0; i < count; i++) order[i] = i - Math.round(squares[i * EACH + 3]! * 64) * ROOMY;
+    order.sort();
     const goes = new Array<number>(LISTS + 1).fill(0);
     let n = 0;
     const tell = (o: number, tuft: number): void => {
@@ -172,16 +188,23 @@ export class Blades {
         more.set(this.told);
         this.told = more;
       }
-      this.told.set([squares[o]!, squares[o + 1]!, squares[o + 2]!, tuft], n++ * EACH);
+      const { told } = this;
+      const at = n++ * EACH;
+      told[at] = squares[o]!;
+      told[at + 1] = squares[o + 1]!;
+      told[at + 2] = squares[o + 2]!;
+      told[at + 3] = tuft;
     };
-    for (const o of order)
-      if (tufts) for (const k of this.on(squares[o]!, squares[o + 1]!, tufts.many)) tell(o, k);
+    for (const k of order) {
+      const o = (((k % ROOMY) + ROOMY) % ROOMY) * EACH;
+      if (tufts) for (const t of this.on(squares[o]!, squares[o + 1]!, tufts.many)) tell(o, t);
       else {
         const stays = many * left(Math.max(0, squares[o + 3]! - HALF) / this.reach);
         if (stays <= 0) continue;
         goes[Math.min(LISTS - 1, Math.max(0, 31 - Math.clz32(1 / stays)))]!++;
         tell(o, 0);
       }
+    }
     if (!n) return;
     if (tufts) goes[LISTS] = n;
     this.vao ??= this.lay();
@@ -246,7 +269,7 @@ export class Blades {
 
   /** Forget what was told of this picture. */
   end(): void {
-    this.squares.length = 0;
+    this.many = 0;
     this.blows = 0;
     this.under.fill(0);
   }

@@ -20,8 +20,7 @@ export function identity(): Mat4 {
   return m;
 }
 
-export function mul(a: Mat4, b: Mat4): Mat4 {
-  const m = new Float32Array(16);
+export function mul(a: Mat4, b: Mat4, m: Mat4 = new Float32Array(16)): Mat4 {
   for (let c = 0; c < 4; c++)
     for (let r = 0; r < 4; r++) {
       let s = 0;
@@ -141,8 +140,13 @@ export function moved(m: Mat4, x: number, y: number, z: number, out: Mat4): Mat4
   return out;
 }
 
+/** What `chain` puts by while it is at it. */
+const LINKS = [new Float32Array(16), new Float32Array(16)] as const;
 export function chain(...ms: Mat4[]): Mat4 {
-  return ms.reduce((a, b) => mul(a, b));
+  let m = ms[0]!;
+  const last = ms.length - 1;
+  for (let i = 1; i <= last; i++) m = mul(m, ms[i]!, i < last ? LINKS[i & 1] : undefined);
+  return m;
 }
 
 export function apply(m: Mat4, p: Vec3): Vec3 {

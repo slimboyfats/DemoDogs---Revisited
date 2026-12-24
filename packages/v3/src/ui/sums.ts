@@ -1,6 +1,6 @@
 import type { Game } from '../game/game';
 import type { Kind } from '../game/sums';
-import { el, shows } from './dom';
+import { again, el, shows } from './dom';
 
 /** Where each of them stands beside the vehicle: how far to the side of it it begins, and how far
  * over its top, by the lesser side of the page. What is ahead of the vehicle stays to be seen. */
@@ -35,9 +35,7 @@ class Count {
     const t = performance.now();
     if (t < this.next) return;
     this.next = t + BEATS;
-    this.beat.classList.remove('up');
-    void this.beat.offsetWidth;
-    this.beat.classList.add('up');
+    again(this.beat, 'up');
   });
   private readonly says = shows<string>((now) => {
     this.word.textContent = now;

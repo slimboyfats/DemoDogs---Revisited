@@ -27,6 +27,8 @@ const PLUS = [1 << 2, 1 << 4, 1 << 0] as const;
 const MINUS = [1 << 3, 1 << 1, 1 << 5] as const;
 /** The tops alone. */
 export const TOPS = 1 << 0;
+const [EAST, NORTH] = PLUS;
+const [WEST, SOUTH, UNDER] = MINUS;
 
 /**
  * Which sides of a thing may be seen from a place, one bit each. The thing's matrix is at `k` in a
@@ -42,17 +44,30 @@ export function facing(
   y: number,
   z: number,
 ): number {
-  let bits = 0;
-  for (let a = 0; a < 3; a++) {
-    const cx = list[k + a]!;
-    const cy = list[k + 4 + a]!;
-    const cz = list[k + 8 + a]!;
-    const to = cx * x + cy * y + cz * z;
-    const out = middle[a]! * (cx * cx + cy * cy + cz * cz);
-    if (to > -out) bits |= PLUS[a]!;
-    if (to < out) bits |= MINUS[a]!;
-  }
-  return bits;
+  // (written out, axis by axis: it is asked for everything there is in every picture)
+  const ax = list[k]!;
+  const ay = list[k + 4]!;
+  const az = list[k + 8]!;
+  const bx = list[k + 1]!;
+  const by = list[k + 5]!;
+  const bz = list[k + 9]!;
+  const cx = list[k + 2]!;
+  const cy = list[k + 6]!;
+  const cz = list[k + 10]!;
+  const ta = ax * x + ay * y + az * z;
+  const tb = bx * x + by * y + bz * z;
+  const tc = cx * x + cy * y + cz * z;
+  const oa = middle[0] * (ax * ax + ay * ay + az * az);
+  const ob = middle[1] * (bx * bx + by * by + bz * bz);
+  const oc = middle[2] * (cx * cx + cy * cy + cz * cz);
+  return (
+    (ta > -oa ? EAST : 0) |
+    (ta < oa ? WEST : 0) |
+    (tb > -ob ? NORTH : 0) |
+    (tb < ob ? SOUTH : 0) |
+    (tc > -oc ? TOPS : 0) |
+    (tc < oc ? UNDER : 0)
+  );
 }
 
 /** Which sides light from far away falls on. */

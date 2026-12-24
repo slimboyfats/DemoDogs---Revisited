@@ -206,18 +206,15 @@ export class Plain {
   shade(slope: ArrayLike<number>, area: Area, each: (area: Area, to: Throws) => void): void {
     const { whole, wide, high, points } = this;
     if (!whole) return;
-    const [x0, y0] = [
-      Math.max(0, Math.floor((area.x0 - whole.x0) / POINT)),
-      Math.max(0, Math.floor((area.y0 - whole.y0) / POINT)),
-    ];
-    const [x1, y1] = [
-      Math.min(wide, Math.ceil((area.x1 - whole.x0) / POINT)),
-      Math.min(high, Math.ceil((area.y1 - whole.y0) / POINT)),
-    ];
+    const x0 = Math.max(0, Math.floor((area.x0 - whole.x0) / POINT));
+    const y0 = Math.max(0, Math.floor((area.y0 - whole.y0) / POINT));
+    const x1 = Math.min(wide, Math.ceil((area.x1 - whole.x0) / POINT));
+    const y1 = Math.min(high, Math.ceil((area.y1 - whole.y0) / POINT));
     if (x0 >= x1 || y0 >= y1) return;
     for (let j = y0; j < y1; j++)
       for (let k = (x0 + j * wide) * 4 + 3, e = (x1 + j * wide) * 4; k < e; k += 4) points[k] = 255;
-    const [sx, sy] = [slope[0]!, slope[1]!];
+    const sx = slope[0]!;
+    const sy = slope[1]!;
     each(area, ({ n, cells }, m) => {
       // its middle and its steps, right in points of the picture where the shadow of each falls
       const to = (i: number): readonly [number, number] => [
@@ -229,11 +226,9 @@ export class Plain {
       const [cx, cy] = to(8);
       const [ox, oy] = to(12);
       for (let i = 0; i < cells.length; i += 3) {
-        const [a, b, c] = [
-          (cells[i]! + 0.5) * n,
-          (cells[i + 1]! + 0.5) * n,
-          (cells[i + 2]! + 0.5) * n,
-        ];
+        const a = (cells[i]! + 0.5) * n;
+        const b = (cells[i + 1]! + 0.5) * n;
+        const c = (cells[i + 2]! + 0.5) * n;
         const u = Math.floor(ox + ax * a + bx * b + cx * c - whole.x0 / POINT - 0.5);
         const v = Math.floor(oy + ay * a + by * b + cy * c - whole.y0 / POINT - 0.5);
         for (let q = Math.max(v, y0); q <= v + 1 && q < y1; q++)
@@ -333,7 +328,8 @@ export class Plain {
   draw(lit: (p: Program) => void): void {
     const { gl, whole, cols, own } = this;
     if (!whole) return;
-    const [a0, b0] = [whole.x0 / SQUARE, whole.y0 / SQUARE];
+    const a0 = whole.x0 / SQUARE;
+    const b0 = whole.y0 / SQUARE;
     let n = 0;
     const run = (a: number, b: number, wide: number, high: number): void => {
       if ((n + 1) * 4 > this.list.length) {
@@ -349,7 +345,8 @@ export class Plain {
     };
     for (let k = 0; k < own.length;) {
       const i = k % cols;
-      const [a, b] = [a0 + i, b0 + Math.floor(k / cols)];
+      const a = a0 + i;
+      const b = b0 + Math.floor(k / cols);
       if (own[k]) {
         // its sides, each seen from this one
         if (i + 1 < cols && !own[k + 1]) run(a + 1, b + 1, 0, -1);
