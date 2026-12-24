@@ -185,7 +185,7 @@ export class Hooks {
       const at: Vec3 = [x - Math.cos(way) * 16, y - Math.sin(way) * 16, z];
       chainOf(r, [nose[0], nose[1], nose[2] + 10], at);
       r.draw(this.look, lies(...at, way));
-      r.halos.add(x, y, z, 60, 0, 0, game.bout!.colour(by), 0.45);
+      r.halos.add(x, y, z, 44, 0, 0, game.bout!.colour(by), 0.28);
     }
   }
 

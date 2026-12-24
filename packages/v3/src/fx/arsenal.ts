@@ -12,7 +12,7 @@ const LINKS = 1.3;
  * little smaller; how far apart they are round it; and how much lower it is at the end of its way. */
 const WALL = { high: 4, up: 10, back: 8, size: 16, less: 2.5, apart: 15, ends: 0.35 } as const;
 /** The ground is pressed down before it: how broad that is, and how much brighter its crest. */
-const PRESSED = { wide: 44, much: 0.75 } as const;
+const PRESSED = { wide: 34, much: 0.6 } as const;
 /** What winds round a beam: how far apart they are along it, how far off it, how fast they turn. */
 const WINDS = { every: 13, off: 8, turns: 17 } as const;
 
@@ -127,7 +127,6 @@ export function wall(
       const up = foot + size / 2 + j * WALL.up * low;
       r.cubes.add(x + c * back, y + s * back, up, size, a, 0, j ? m : M.white, 1, 3);
     }
-    if (i % 6 === 0) r.halos.add(x + c * far, y + s * far, foot + 12, 90 * low, 0, 0, m, 0.36);
   }
 }
 
@@ -181,9 +180,9 @@ export function beam(r: Renderer, a: Vec3, b: Vec3, m: number, t: number, thick 
     const [side, up] = [Math.cos(on) * WINDS.off * beats, Math.sin(on) * WINDS.off * beats];
     const [x, y, z] = [a[0] + dx * k + sx * side, a[1] + dy * k + sy * side, a[2] + dz * k + up];
     r.cubes.add(x, y, z, 7 * beats, way, on, m, 1, 3);
-    if (i % 7 === 0) r.halos.add(a[0] + dx * k, a[1] + dy * k, a[2] + dz * k, 58, 0, 0, m, 0.4);
   }
-  r.halos.add(...a, 74 * beats, 0, 0, m, 0.7);
+  // it lights nothing up on the way: by day that is a pale patch on the ground
+  r.halos.add(...a, 40 * beats, 0, 0, m, 0.5);
   r.halos.add(...b, 110 * beats, 0, 0, M.fireGold, 0.8);
 }
 

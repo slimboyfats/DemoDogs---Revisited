@@ -43,10 +43,11 @@ export class Pools {
   }
 
   /** A wave that runs through what lies there: its crest `r` blocks out from a place and `wide`
-   * from there to where nothing is left of it, brighter by so much, with the dark of a hollow
-   * behind it. */
+   * from there to where nothing is left of it, paler by so much (grass that is pressed flat shows its
+   * silver side; it is never brighter, as by day nothing on the ground glows), with the dark of a
+   * hollow behind it. */
   wave(x: number, y: number, z: number, r: number, wide: number, much: number): void {
-    this.put(x, y, z, 0, r, r, wide * 2, 2, much, much, much);
+    this.put(x, y, z, 0, r, r, wide * 2, 2, much * 0.3, much * 0.36, much);
   }
 
   private put(...of: readonly number[]): void {
@@ -124,7 +125,7 @@ void main() {
   if (v_size.w > 1.5) {
     float d = (length(v_p) - v_size.x) / v_size.z;   // from its crest, -1 to 1 for as wide as it is
     float crest = max(1.0 - d * d * 4.0, 0.0), hollow = max(1.0 - (d + 0.6) * (d + 0.6) * 4.0, 0.0);
-    o_color = vec4(v_color * crest * crest, 1.0 - 0.35 * v_color.g * hollow);
+    o_color = vec4(v_color * crest * crest, 1.0 - 0.35 * v_color.b * hollow);
     return;
   }
   // a box with round corners, and what is as broad as it is long is as good as a circle

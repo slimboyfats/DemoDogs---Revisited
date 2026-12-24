@@ -167,7 +167,6 @@ export class Balls {
       chainOf(r, [v.x, v.y, roof], [v.x + dx * k, v.y + dy * k, roof + (z - roof) * k], 7);
       r.draw(this.look, hangs(x, y, z, Math.atan2(dy, dx), game.time * 3));
       r.pools.shade(x, y, game.world.surface(x, y) + 0.15, 0, 20, 20, 10, 0.5);
-      r.halos.add(x, y, z, 74, 0, 0, game.bout!.colour(w.by), 0.3);
     }
   }
 
