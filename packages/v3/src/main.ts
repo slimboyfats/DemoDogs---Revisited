@@ -22,6 +22,7 @@ import { Rival } from './game/rival';
 import type { Controls } from './game/vehicle';
 import { TILT } from './game/view';
 import { BUTTONS, Hands, type Behind, type Button } from './input/hands';
+import { Beat } from './beat';
 import { Pace, type Speed } from './pace';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
@@ -137,13 +138,21 @@ canvas.addEventListener('webglcontextlost', () => {
 });
 /** Points of the screen's picture to one of the page's: one for each of the screen's, or everything is
  * blurred a little as it is stretched to fit. */
-const finest = Math.min(devicePixelRatio || 1, 3);
+let finest = 1;
+/** So many points are drawn at most, as sharp as it gets: a screen of four times as many as a big one
+ * has shows no more of these blocks, and few chips keep up with that. */
+const POINTS = 4e6;
+function fine(): void {
+  finest = Math.min(devicePixelRatio || 1, 3, Math.sqrt(POINTS / (innerWidth * innerHeight)));
+}
+fine();
 /** How much of that is drawn, where whoever drives has set it by hand; until they do it looks after
  * itself (`Pace`), and begins with what came of that the last time. */
 const asSet = Number(query.get('scale') ?? (still ? 0 : set.sharp / 100));
 const begins = asSet || (still ? 0 : set.fine / 100) || Math.min(1, 2.2 / finest);
 
 function fit(): void {
+  fine();
   const [w, h] = [Math.round(innerWidth * finest), Math.round(innerHeight * finest)];
   // even the same size once more is a new picture, and an empty one
   if (canvas.width !== w) canvas.width = w;
@@ -849,18 +858,9 @@ async function play(open: Site): Promise<void> {
     dressing.cup(now, game.mark.make);
     keep(set);
   };
-  let owed = 0;
-  /** How many steps are due after so many milliseconds. A page that was away does not catch up, but
-   * where others go on meanwhile it does not lose as much. */
-  const dueAfter = (ms: number): number => {
-    owed = Math.min(owed + ms / 1000 / STEP, online ? 60 : 7);
-    // as many steps each frame on a screen that keeps time: one that comes a little early or late
-    // is made good when that has come to a whole step
-    const usual = Math.round(1 / STEP / pace.rate);
-    const n = Math.abs(owed - usual) < 0.9 ? usual : Math.max(0, Math.round(owed));
-    owed -= n;
-    return n;
-  };
+  /** How many steps are due with each picture, and how far they are ahead of the clock then. A page
+   * that was away does not catch up, but where others go on meanwhile it does not lose as much. */
+  const beat = new Beat();
   /** What there is to be seen of others who are waited for, or are far ahead. */
   const held = shows<string>((says) => {
     $('#held').textContent = says;
@@ -893,14 +893,17 @@ async function play(open: Site): Promise<void> {
       rate(test.fps);
       return;
     }
-    test.frame(t);
-    if (!test.running && !game.waiting && !away) pace.frame(ms, own);
+    test.frame(t, own);
+    // nothing is gained by more of them while there is only something to pick or to read
+    const rests = !test.running && (game.waiting || Boolean($('#hud').hidden));
+    pace.rests = rests;
+    if (!test.running && !rests && !away) pace.frame(ms, own);
     r.scale = pace.scale;
-    const n = dueAfter(ms);
+    const n = beat.due(ms, pace.screen, online ? 60 : 7);
     const c = hands.read();
     game.view.chase.points = hands.points;
     if (online) {
-      online.run(n, c);
+      beat.took(online.run(n, c));
       const { behind } = online;
       lost(behind !== null);
       if (behind !== null) builds(behind);
@@ -912,9 +915,18 @@ async function play(open: Site): Promise<void> {
       }
     }
     if (away) return;
-    if (!online) for (let i = 0; i < n; i++) game.step(c);
-    game.draw(view());
-    online?.draw();
+    if (!online) {
+      for (let i = 0; i < n; i++) game.step(c);
+      beat.took(n);
+    }
+    // what lies over the picture goes with it
+    game.between.shows(beat.ahead, () => {
+      game.draw(view());
+      online?.draw();
+      if (game.waiting) return;
+      hud.say(game.news);
+      hud.draw();
+    });
     if (game.felt > 0.05) {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
       game.felt = 0;
@@ -928,8 +940,6 @@ async function play(open: Site): Promise<void> {
     }
     sound?.engines(game, game.ear);
     dressing.step(ms);
-    hud.say(game.news);
-    hud.draw();
     if (!settled(game)) return;
     if (!$('#hud').hidden) ends();
     online?.counts();

@@ -44,7 +44,8 @@ const GOES = 60;
 const LOADED = { off: 0.34, tilt: 0.05, in: 1.3 } as const;
 /** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
  * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
- * higher, it may stand over the heads of those behind them, as far out as that. */
+ * higher, it may stand over the heads of those behind them, as far out as that. So many seconds
+ * ahead it looks for the wall, and that stiffly it goes after what that takes. */
 const PRESSED = {
   tilt: 0.95,
   off: 0.42,
@@ -52,6 +53,8 @@ const PRESSED = {
   over: 92,
   by: 16,
   out: 40,
+  sooner: 0.12,
+  stiff: 13,
 } as const;
 /** One's own vehicle while it is picked (`Arena.poses`): seen from before it and a little to its
  * side, from low down. How far off the eye is, how far it looks down and how much it takes in; and
@@ -71,6 +74,10 @@ const FITS: Readonly<Record<Sort, { readonly off: number; readonly up: number }>
 };
 const FITS_IN = 5;
 const ROOMY = 48;
+/** How far the picture trembles with a blow, in blocks: at the most, and how strong a blow is for half
+ * of that; and how fast, along x, y and up: slower than it can be drawn, or it only flickers. */
+const TREMBLES = { most: 4.4, half: 9, x: 43, y: 50, z: 58 } as const;
+const STILL = { x: 0, y: 0 } as const;
 /** What is nearer than this is not in the picture, and how far one sees. */
 const NEAR = 10;
 const FAR = 16000;
@@ -110,6 +117,12 @@ export class Chase {
   private open = 0;
   /** How much of a full load it shows now. */
   private load = 0;
+  /** How much the wall behind has it up and nearer, 0 to 1, and how fast that changes; the shape of
+   * the screen and how far out the driver wants it, as last asked for. */
+  private press = 0;
+  private pressing = 0;
+  private aspect = 2.2;
+  private zoom = 1;
   /** How calmly it turns: the driver's own setting, 1 as it comes. */
   calm = 1;
   /** Whether whoever drives points the way to go, or has a wheel. */
@@ -122,7 +135,7 @@ export class Chase {
 
   jump(): void {
     this.there = false;
-    this.rush = this.turns = this.held = 0;
+    this.rush = this.turns = this.held = this.press = this.pressing = 0;
   }
 
   private get looks(): Looks {
@@ -163,6 +176,7 @@ export class Chase {
     const boosts = me.boosting && me.ahead > 150;
     this.rush += (Number(boosts) - this.rush) * Math.min(1, dt * (boosts ? BOOSTS.in : BOOSTS.out));
     this.open += (Math.min(1, me.speed / OPENS.fast) - this.open) * Math.min(1, dt * 1.6);
+    this.presses(dt, me.vx, me.vy);
   }
 
   /** Which way it looked `SEES` ago. */
@@ -179,8 +193,19 @@ export class Chase {
 
   /** `off`: how far a blow has thrown it out of its place; `shake`: how much it trembles. */
   camera(aspect: number, zoom: number, off: { x: number; y: number }, shake: number): Camera {
+    [this.aspect, this.zoom] = [aspect, zoom];
+    return this.pressed(this.sees(aspect, zoom, off, shake));
+  }
+
+  private sees(
+    aspect: number,
+    zoom: number,
+    off: { readonly x: number; readonly y: number },
+    shake: number,
+  ): Camera {
     const { time: t } = this.game;
     const { tilt, lens } = this.looks;
+    const much = (TREMBLES.most * shake) / (shake + TREMBLES.half);
     const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
     // the first few of them do the most to it
     const full = this.load * (1.6 - 0.6 * this.load);
@@ -191,11 +216,11 @@ export class Chase {
       (1 + LOADED.off * full);
     // a phone held upright sees little to the sides: it stands further off
     const wide = Math.max(1, 1.15 / aspect);
-    return this.pressed({
+    return {
       at: [
-        this.x + c * BEFORE * k + off.x * 0.5 + Math.sin(t * 71) * shake * 0.4,
-        this.y + s * BEFORE * k + off.y * 0.5 + Math.sin(t * 83 + 1) * shake * 0.4,
-        Math.max(this.z, this.high - ROOM * k) + OVER * k + Math.sin(t * 97 + 2) * shake * 0.4,
+        this.x + c * BEFORE * k + off.x * 0.5 + Math.sin(t * TREMBLES.x) * much,
+        this.y + s * BEFORE * k + off.y * 0.5 + Math.sin(t * TREMBLES.y + 1) * much,
+        Math.max(this.z, this.high - ROOM * k) + OVER * k + Math.sin(t * TREMBLES.z + 2) * much,
       ],
       away: AWAY * k * wide,
       tilt: tilt * RADS + (zoom - 1) * 0.12 + LOADED.tilt * full,
@@ -203,7 +228,7 @@ export class Chase {
       lens: lens * RADS * (1 + (BOOSTS.lens - 1) * this.rush),
       near: NEAR,
       far: FAR,
-    });
+    };
   }
 
   /** The picture on which a vehicle is picked goes nearer to it, or back. */
@@ -244,28 +269,44 @@ export class Chase {
     };
   }
 
-  /** The same camera with its eye inside of what shuts the arena in: as much up and nearer as that
-   * takes, and no more. */
-  private pressed(cam: Camera): Camera {
-    const inside = this.game.bout?.arena.inside;
-    if (!inside) return cam;
-    const by = (k: number): Camera => ({
+  /** The same camera as much up and nearer as it is by now for the wall behind it. */
+  private pressed(cam: Camera, k = this.press): Camera {
+    if (k <= 0) return cam;
+    return {
       ...cam,
       tilt: cam.tilt + PRESSED.tilt * k,
       away: cam.away * (1 - PRESSED.off * k),
-    });
-    const fits = (c: Camera): boolean => {
-      const [x, y, z] = eyeOf(c);
+    };
+  }
+
+  /** How much of that it takes for the eye to be inside of what shuts the arena in, and no more. */
+  private needs(cam: Camera): number {
+    const inside = this.game.bout?.arena.inside;
+    if (!inside) return 0;
+    const fits = (k: number): boolean => {
+      const [x, y, z] = eyeOf(this.pressed(cam, k));
       const over = Math.max(0, Math.min(1, (z - PRESSED.over) / PRESSED.by));
       return inside(x, y) > PRESSED.boards - (PRESSED.boards + PRESSED.out) * over;
     };
-    if (fits(cam)) return cam;
+    if (fits(0)) return 0;
     let [low, high] = [0, 1];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 10; i++) {
       const k = (low + high) / 2;
-      if (fits(by(k))) high = k;
+      if (fits(k)) high = k;
       else low = k;
     }
-    return by(high);
+    return high;
+  }
+
+  /** It goes up there and down again softly, and in time: it looks where the eye will be in a
+   * moment. */
+  private presses(dt: number, vx: number, vy: number): void {
+    const cam = this.sees(this.aspect, this.zoom, STILL, 0);
+    const soon = PRESSED.sooner;
+    const at: Vec3 = [cam.at[0] + vx * soon, cam.at[1] + vy * soon, cam.at[2]];
+    const to = Math.max(this.needs(cam), this.needs({ ...cam, at }));
+    const { stiff } = PRESSED;
+    this.pressing += (stiff * stiff * (to - this.press) - 2 * stiff * this.pressing) * dt;
+    this.press = Math.max(0, this.press + this.pressing * dt);
   }
 }

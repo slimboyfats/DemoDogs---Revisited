@@ -295,18 +295,19 @@ export class Online {
     this.room.be({ make });
   }
 
-  /** So many steps are due, and this is what the hands here do. */
-  run(due: number, hands: Controls): void {
+  /** So many steps are due, and this is what the hands here do. Gives back how many were taken. */
+  run(due: number, hands: Controls): number {
     const { room, match, game } = this;
     if (!room.match || room.match !== match) {
       // the world is still being built: whoever leads goes on, whoever does not says they are here
       if (room.match) room.match.run(due, idle());
       else for (let i = 0; i < due; i++) game.step(hands);
-      return;
+      return due;
     }
-    onward(match, game, due, hands);
+    const n = onward(match, game, due, hands);
     const t = performance.now();
     while (match.lost && performance.now() - t < CATCHES) match.run(0, hands);
+    return n;
   }
 
   /** Put the names over those who drive along, and say who does not any more. */

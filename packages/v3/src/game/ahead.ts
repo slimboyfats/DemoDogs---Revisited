@@ -6,6 +6,9 @@ import { Vehicle, type Controls } from './vehicle';
 /** Within how many seconds the picture takes in what could not be known: that it was knocked, or
  * that hands counted a little sooner or later than they were thought to. */
 const EASES = { turn: 0.09, place: 0.07, late: 0.5 } as const;
+/** How stiff the spring is that takes it to another place: it sets off softly. Drawn there by a part of
+ * the way each time it hopped as somebody hit it. */
+const STIFF = 26;
 /** The furthest the vehicle is shown from where it is, in blocks, and the most steps one looks
  * ahead. */
 const MOST = { far: 34, steps: 66 } as const;
@@ -45,6 +48,8 @@ export class Ahead {
   private own: Vehicle | null = null;
   /** How far off its place it is shown, which way its nose points, and how much more it leans. */
   private readonly off = { x: 0, y: 0, a: 0, lean: 0 };
+  /** How fast that place moves. */
+  private readonly goesBy = { x: 0, y: 0 };
   /** After how many seconds hands count, as a rule, and where the vehicle will be when those of now
    * do. */
   late = 0;
@@ -78,6 +83,7 @@ export class Ahead {
       if (this.twin?.name !== me.name) this.twin = new Vehicle(me.name, me.spec, me.stock, 0, 0, 0);
       this.own = me;
       Object.assign(off, { x: 0, y: 0, a: me.a, lean: 0 });
+      Object.assign(this.goesBy, { x: 0, y: 0 });
     }
     const t = this.twin!;
     t.copies(me);
@@ -96,13 +102,23 @@ export class Ahead {
     const dx = most(t.x - me.x - me.vx * ahead, MOST.far);
     const dy = most(t.y - me.y - me.vy * ahead, MOST.far);
     const k = within(EASES.place);
-    off.x += (dx - off.x) * k;
-    off.y += (dy - off.y) * k;
+    this.slides('x', dx, dt);
+    this.slides('y', dy, dt);
     off.lean += (t.leans - me.leans - off.lean) * k;
-    // put back on the road it is there at once
+    // put back on the road it is there at once; in an arena nobody is, and it comes round softly
     const by = turn(off.a, game.bout ? this.nose(t) : t.a);
-    off.a += Math.abs(by) > 1.6 ? by : by * within(EASES.turn);
+    off.a += !game.bout && Math.abs(by) > 1.6 ? by : by * within(EASES.turn);
     this.poses(me, t);
+  }
+
+  /** On to where it is to be shown, as on a spring that never swings past it. */
+  private slides(k: 'x' | 'y', to: number, dt: number): void {
+    const { off, goesBy } = this;
+    const from = off[k] - to;
+    const much = (goesBy[k] + STIFF * from) * dt;
+    const left = Math.exp(-STIFF * dt);
+    goesBy[k] = (goesBy[k] - STIFF * much) * left;
+    off[k] = to + (from + much) * left;
   }
 
   /** Which way its nose points in the picture. It is not shown where it will be by then, as things
@@ -125,6 +141,18 @@ export class Ahead {
     if (!twin || this.own !== me) return;
     off.a += twin.spin * DT;
     this.poses(me, twin);
+  }
+
+  /** Between two steps it is shown that much of one further on than after the last, and the one it
+   * goes by is there already. */
+  glides(by: number): void {
+    const { me } = this.game;
+    const { twin, off } = this;
+    if (!twin || this.own !== me) return;
+    const { a } = off;
+    off.a = a + twin.spin * DT * by;
+    this.poses(me, twin);
+    off.a = a;
   }
 
   private poses(me: Vehicle, t: Vehicle): void {
