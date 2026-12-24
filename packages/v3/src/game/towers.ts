@@ -353,7 +353,8 @@ export class Towers implements Wonder {
     else if (bout.teams && row.to === me.team && !ours && row.goes.length > 1) {
       news.push({ text: 'TOWERS COMING!', big: true, tone: 'bad' });
       game.noise('alarm', me.x, me.y, 0.8);
-    } else if (by === me)
+    } else if (by === me && !rows.some((o) => o !== row && o.whose === who))
+      // said once, however many of them one drives into along the row
       news.push({ text: row.goes.length ? 'DOMINO!' : 'TIMBER!', big: true, tone: 'good' });
   }
 

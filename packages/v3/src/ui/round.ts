@@ -199,7 +199,7 @@ export class Round {
     this.says(this.advice(bout, n));
     this.names(w, h);
     this.locks(w, h);
-    this.counts.draw(w, h);
+    this.counts.draw(w, h, this.low);
   }
 
   private advice(bout: Bout, n: number): string {

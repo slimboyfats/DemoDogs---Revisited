@@ -246,6 +246,36 @@ function sandy(x: number, y: number, roll: number, edge: number): number {
   return of(M.desert, 0.76 - (band - 0.44) * 0.5 + soft + roll * 0.12);
 }
 
+/** About each of the domes was a lake once, and salt is what is left of it: so bright that the domes
+ * and all that goes on there stand out from afar. How far it goes from the middle of a dome, how
+ * uneven its edge is, and how broad the plates are that it broke into as it dried. */
+const SALT = { r: 610, uneven: 190, shore: 34, plate: 46 } as const;
+
+/** How far in from the edge of the salt a place is. */
+const salted = (x: number, y: number): number =>
+  SALT.r -
+  Math.hypot(Math.abs(x) - HOME.x, y * 0.86) -
+  (waves(x / 130, y / 130, 37) - 0.5) * SALT.uneven;
+
+/** Plates of salt, with cracks between them. */
+function salty(x: number, y: number, roll: number): number {
+  const big = SALT.plate;
+  const [i, j] = [Math.floor(x / big), Math.floor(y / big)];
+  // how far it is to the middle of the plate it is a part of, and to that of the next one
+  let [own, next, tone] = [9999, 9999, 0];
+  for (let q = j - 1; q <= j + 1; q++)
+    for (let p = i - 1; p <= i + 1; p++) {
+      const far = Math.hypot(
+        (p + 0.14 + dice(p, q, 41) * 0.72) * big - x,
+        (q + 0.14 + dice(p, q, 42) * 0.72) * big - y,
+      );
+      if (far < own) [own, next, tone] = [far, own, dice(p, q, 43)];
+      else if (far < next) next = far;
+    }
+  if (next - own < 2.6) return of(M.rust4, 0.1 + roll * 0.2);
+  return of(tone > 0.45 ? M.petalWhite : M.cream, 0.2 + tone * 0.34 + roll * 0.14);
+}
+
 const plate = plates(GULCH.pads);
 
 /** What the ground is made of at a place: one sum for what is near and for what is far off. */
@@ -268,7 +298,10 @@ export const gulchFloor: Floor = (px, py) => {
   // what is the same in both halves, turned
   const made = x < 0 ? floors(-x, -y, roll) : floors(x, y, roll);
   if (made) return made;
-  if (lined(x, y)) return of(M.white, 0.35 + roll * 0.25);
+  const salt = salted(x, y);
+  if (lined(x, y)) return of(salt > 0 ? M.rust1 : M.white, 0.35 + roll * 0.25);
+  if (salt > SALT.shore) return salty(x, y, roll);
+  if (salt > 0) return of(M.rust4, 0.34 + (salt / SALT.shore) * 0.3 + roll * 0.16);
   return sandy(x, y, roll, out(x, y));
 };
 

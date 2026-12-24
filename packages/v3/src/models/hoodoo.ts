@@ -60,8 +60,22 @@ export const HOODOOS = PILES.length;
 export const TOWER = { high: 84, r: 13 } as const;
 export const GIANT = { high: 126, r: 20 } as const;
 
+/** What the whole town came for is in the heart of them, a sort of its own in each, and comes to the
+ * light here and there: so what flies out of one that breaks is not all of one colour. */
+const ORES = [
+  [M.gold, M.goldLight, M.gold],
+  [M.teal, M.sky, M.mint],
+  [M.purple, M.catLight, M.pink],
+  [M.gold, M.butter, M.goldLight],
+] as const;
+/** How far out that goes, by how far it is to the face of the rock; how big a spot of it is that one
+ * sees, more or less; and on what part of the rocks there is none. */
+const HEART = 0.56;
+const SPOT = { r: 1.9, more: 2.1, none: 0.3 } as const;
+
 /** Rocks one on top of the other, each a little off the middle of the one under it. */
 function pile(rocks: readonly Rock[], high: number, r: number, seed: number): Volume {
+  const ores = ORES[(seed - 1) % ORES.length]!;
   const n = r * 2 + 6;
   const v = new Volume(n, n, high + 1);
   const c = n / 2;
@@ -71,7 +85,12 @@ function pile(rocks: readonly Rock[], high: number, r: number, seed: number): Vo
     from += tall;
     const off = (k: number): number => (i ? (dice(i, seed, k) - 0.5) * r * 0.46 : 0);
     const squash = 1 + (dice(i, seed, 3) - 0.5) * 0.2;
+    // where it comes to the light on this one: on two sides of it
+    const a = dice(i, seed, 4) * Math.PI;
     return {
+      way: [Math.cos(a), Math.sin(a)] as const,
+      spot: Math.round((from - tall * (0.3 + dice(i, seed, 5) * 0.4)) * high),
+      wide: dice(i, seed, 6) < SPOT.none ? 0 : SPOT.r + dice(i, seed, 7) * SPOT.more,
       z0,
       z1: Math.round(from * high),
       x: c + off(1),
@@ -93,7 +112,11 @@ function pile(rocks: readonly Rock[], high: number, r: number, seed: number): Vo
     const far = Math.max(Math.max(u, w), (u + w) * 0.73);
     const chip = dice(Math.floor(x / 4), Math.floor(y / 4), Math.floor(z / 4) + seed * 9);
     if (far + chip * 0.17 > 1.04) return 0;
-    if (far < 0.5) return k.m;
+    const ore = ores[Math.floor(dice(x, y, z + seed) * ores.length)]!;
+    if (far < HEART) return ore;
+    const [c, s] = k.way;
+    const beside = (x - k.x) * s - (y - k.y) * c;
+    if (Math.hypot(beside, z - k.spot) < k.wide * (0.6 + chip * 0.6)) return ore;
     if (edge > 0.9) return M.rustDark;
     // water ran down it here and there, and it lies in layers
     if (k.m !== M.rust4 && chip > 0.86) return M.rustDark;

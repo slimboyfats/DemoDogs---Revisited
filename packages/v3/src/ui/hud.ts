@@ -17,8 +17,8 @@ const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
 /** Of which weapons it is said how many there are left, and seconds between two of them. */
 const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove']);
 const RELOADS: Partial<Record<Arm, number>> = NEXT;
-/** How many of the lesser words stand on the screen at once. */
-const TELLS = 3;
+/** How many words stand on the screen at once: fewer in an arena, where one is to see far. */
+const TELLS = { race: 3, arena: 2 } as const;
 /** One of these stands under the lights of each race, one after another. */
 const TIPS = [
   'Left thumb down: it points the way to go',
@@ -254,7 +254,10 @@ export class Hud {
       if (big) for (const old of this.tells.querySelectorAll('.big')) old.remove();
       d.addEventListener('animationend', () => d.remove());
       this.tells.append(d);
-      while (this.tells.children.length > TELLS) this.tells.firstElementChild!.remove();
+      // the oldest go first, big news last of all
+      const most = this.game.bout ? TELLS.arena : TELLS.race;
+      while (this.tells.children.length > most)
+        (this.tells.querySelector(':not(.big)') ?? this.tells.firstElementChild!).remove();
     }
   }
 

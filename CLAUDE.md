@@ -271,7 +271,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   inside, that others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and peel with a great
   magnet or a whirlwind; what they knock out is owed to them, and trails them until they are out of that dome. Each
   phone counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN"
-  beside the vehicle, and nowhere else: the lines at the top are for what others do). Rivals do all of it too: at most
+  beside the vehicle and under the words at the top, and nowhere else: those lines, two at most, are for what others
+  do). Rivals do all of it too: at most
   one a side raids at a time (`RAIDS` in fetcher.ts), and whoever drives and is behind is robbed less (`Evens.robs`).
   What keeps it from being unfair: nothing comes off anybody under their own dome, of two magnets that pull at each
   other only the stronger one gets something (`Grip.wins`), a whirlwind or a punch takes half of a pile and no more. In
@@ -326,7 +327,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   edge of the picture says when it comes at one. Half a minute later a tower is pushed up out of the ground again. For
   whom nobody drives a tower is a rock like any other unless they mean it (`means`): first they brought down twenty-five
   rows a round by running into them; now a side goes for one of those that hit a planet or somebody, and then rests
-  (`RESTS`). A steam train goes round it all. Judge a change by whole rounds: ROWS.
+  (`RESTS`). All is one red there, so what is to be seen is not: gold and gems in the hearts of the towers (`ORES`), a
+  lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all. Judge a change
+  by whole rounds: about 22 rows in one, half of them by whoever drives, 120 towers down, two vehicles squashed, two or
+  three rows that hit a planet.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows

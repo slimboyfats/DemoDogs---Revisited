@@ -7,6 +7,13 @@ const some = (fx: Effects): number => fx.cubes.roll();
 /** What rocks as high as a house are made of, and what dust that makes. */
 const STUFF = [M.rust1, M.rust2, M.rust2, M.rust3, M.rust4, M.rustDark] as const;
 const DUST = [M.desertLight, M.puff, M.desert] as const;
+/** And what is in the heart of them, so many times in a hundred. */
+const ORE = [M.gold, M.teal, M.purple, M.goldLight, M.gold] as const;
+const ORES = 22;
+const stuff = (fx: Effects): number => {
+  const all = some(fx) * 100 < ORES ? ORE : STUFF;
+  return all[Math.floor(some(fx) * all.length)]!;
+};
 
 /** One of them gives way at its foot, that goes off that way: stones fly out from under it, and dust. */
 export function gives(fx: Effects, x: number, y: number, r: number, a: number, much = 1): void {
@@ -24,7 +31,7 @@ export function gives(fx: Effects, x: number, y: number, r: number, a: number, m
       vz: 60 + some(fx) * 190,
       size: 3 + some(fx) * some(fx) * 11,
       life: 0.7 + some(fx) * 0.6,
-      m: STUFF[Math.floor(some(fx) * STUFF.length)]!,
+      m: stuff(fx),
       fall: 330,
     });
   }
@@ -60,7 +67,7 @@ export function comesDown(
       vz: (70 + some(fx) * 260) * hard,
       size: 5 + some(fx) * some(fx) * 20,
       life: 0.9 + some(fx) * 0.8,
-      m: STUFF[Math.floor(some(fx) * STUFF.length)]!,
+      m: stuff(fx),
       fall: 360,
     });
   }

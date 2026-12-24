@@ -44,7 +44,8 @@ class Count {
     this.box.classList.toggle('stole', now === 'STOLEN' || now === 'RAID');
   });
 
-  draw(game: Game, x: number, y: number, page: number): void {
+  /** Beside the vehicle that is there on the page, and never in the words that go down so `low`. */
+  draw(game: Game, x: number, y: number, page: number, low: number): void {
     const { sums } = game.bout!;
     const { n, stolen, raided } = sums.all[this.kind];
     const on = sums.on(this.kind) && n >= LEAST;
@@ -58,7 +59,8 @@ class Count {
     this.says(this.kind === 'home' ? 'HOME' : from);
     const [side, up] = PLACES[this.kind];
     const size = GROWS.from + (GROWS.to - GROWS.from) * Math.min(1, n / GROWS.by);
-    const [px, py] = [x + side * page, Math.max(70, y - up * page)];
+    const half = (this.word.textContent ? 24 : 17) * size;
+    const [px, py] = [x + side * page, Math.max(70, low + half, y - up * page)];
     this.box.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) scale(${size.toFixed(2)})`;
   }
 }
@@ -74,11 +76,11 @@ export class Counts {
     box.append(...this.all.map((c) => c.box));
   }
 
-  draw(w: number, h: number): void {
+  draw(w: number, h: number, low: number): void {
     const { game } = this;
     const v = game.shown();
     const high = Math.max(v.spec.hull.high, v.load?.box[3] ?? 0);
     const [u, t] = game.view.spot(v.x, v.y, v.z + high * 0.7);
-    for (const c of this.all) c.draw(game, u * w, t * h, Math.min(w, h));
+    for (const c of this.all) c.draw(game, u * w, t * h, Math.min(w, h), low);
   }
 }
