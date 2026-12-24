@@ -536,7 +536,11 @@ export class Catfish implements Wonder {
     bout.rolled(this.has, GOLD.home);
     game.noise('jackpot', p.x, p.y);
     if (!bout.foes(v, game.me))
-      game.news.push({ text: `GOLDEN FISH HOME! +${GOLD.home}`, big: true, tone: 'good' });
+      game.news.push({
+        text: `GOLDEN FISH HOME! +${GOLD.home * bout.times}`,
+        big: true,
+        tone: 'good',
+      });
     this.loses();
   }
 

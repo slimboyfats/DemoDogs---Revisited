@@ -238,6 +238,13 @@
 #score .late {
   color: var(--yellow);
 }
+/* what comes home then counts double */
+#score .late::after {
+  content: '\00d7 2';
+  margin-left: 5px;
+  font-size: 0.72em;
+  color: #fff;
+}
 #score .up {
   animation: gains 0.4s;
 }

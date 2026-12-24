@@ -84,3 +84,37 @@ export function ribbon(fx: Effects, x: number, y: number, z: number, m: number):
   if (!fx.seen(x, y)) return;
   fx.cubes.add({ x, y, z, vx: 0, vy: 0, vz: 6, size: 5.4, life: 0.42, m, glow: 0.5 });
 }
+
+/** Somebody has brought a lot home, `big` up to 1: cubes in the colour of that side and golden ones go up
+ * out of what is there like a fountain, and a wave runs out from under it. */
+export function feast(
+  fx: Effects,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  m: number,
+  big: number,
+): void {
+  if (!fx.seen(x, y)) return;
+  const n = Math.round(24 + 90 * big);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 * 5 + fx.cubes.roll() * 0.4;
+    const out = 60 + fx.cubes.roll() * (110 + 130 * big);
+    fx.cubes.add({
+      x: x + Math.cos(a) * r * 0.6,
+      y: y + Math.sin(a) * r * 0.6,
+      z: z + r * 0.8,
+      vx: Math.cos(a) * out,
+      vy: Math.sin(a) * out,
+      vz: 130 + fx.cubes.roll() * (130 + 130 * big),
+      size: 4 + fx.cubes.roll() * (4 + 4 * big),
+      life: 1 + fx.cubes.roll() * 0.9,
+      m: i % 3 ? m : i % 2 ? M.goldLight : M.white,
+      glow: 0.3,
+      fall: 260,
+      drag: 0.5,
+    });
+  }
+  fx.ring(x, y, 4, 90 + 170 * big, 0.5 + 0.3 * big);
+}
