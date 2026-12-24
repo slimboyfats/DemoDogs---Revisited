@@ -29,6 +29,13 @@ test('the cups one is in the middle of are kept, each with what is driven in it'
   });
 });
 
+test('what was won to wear is kept, and nobody has any of it at first', () => {
+  expect(read(null).stash).toEqual({ has: [], fresh: [], far: {}, wears: '0000', chose: '0000' });
+  const stash = { has: ['duck'], fresh: [], far: { tiger: 12 }, wears: '0007', chose: '0001' };
+  expect(read(JSON.stringify({ stash })).stash).toEqual(stash);
+  expect(read(JSON.stringify({ stash: { ...stash, has: 'all' } })).stash.wears).toBe('0000');
+});
+
 test('a time is said in minutes and tenths', () => {
   expect(clock(73.46)).toBe('1:13.5');
   expect(clock(59.96)).toBe('1:00.0');

@@ -3,8 +3,9 @@ import { GARAGE } from '../game/garage';
 import type { Vehicle } from '../game/vehicle';
 import { $, el } from './dom';
 
-/** How far over the middle of a vehicle its name is, in blocks. */
+/** How far over the middle of a vehicle its name is, in blocks, and how far over a hat. */
 const OVER = 30;
+const HAT = 5;
 
 /** What those are called who drive along, over their vehicles. */
 export class Names {
@@ -36,7 +37,8 @@ export class Names {
     const [w, h] = [innerWidth, innerHeight];
     for (const [i, v] of there.entries()) {
       const tag = tags[i]!;
-      const [u, t] = game.view.spot(v.x, v.y, v.z + v.spec.mid + OVER);
+      const up = Math.max(v.spec.mid + OVER, game.finery.top(v) + HAT);
+      const [u, t] = game.view.spot(v.x, v.y, v.z + up);
       const seen = v.alive && u > -0.05 && u < 1.05 && t > 0 && t < 1.1;
       tag.style.display = seen ? '' : 'none';
       if (!seen) continue;

@@ -128,8 +128,10 @@ describe('a thief', () => {
     expect(stage.me.load!.n).toBeGreaterThan(130);
     // none is lost on the way, and none comes out of nowhere
     expect(foe.load!.n + stage.me.load!.n).toBeLessThanOrEqual(501);
-    const { sums } = stage.game.bout!;
-    expect(sums.all.got.stolen).toBeGreaterThan(100);
+    const { deeds, bout } = stage.game;
+    expect(bout!.sums.all.got.stolen).toBeGreaterThan(100);
+    expect(deeds.of('stolen')).toBeGreaterThan(100);
+    expect(deeds.of('got')).toBeGreaterThanOrEqual(deeds.of('stolen'));
   });
 
   it('has none of them from far off', () => {

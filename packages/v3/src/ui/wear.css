@@ -42,6 +42,10 @@
 #picker.dressing ~ #full {
   display: none;
 }
+/* also while others are there, whose names are on that card then */
+.dressing #card > #wardrobe {
+  display: grid;
+}
 #wardrobe {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

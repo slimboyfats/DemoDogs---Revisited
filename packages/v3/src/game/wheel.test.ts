@@ -65,6 +65,7 @@ describe('the giant wheel', () => {
     expect(Math.atan2(vy, vx)).toBeCloseTo(1, 1);
     expect(speed).toBeGreaterThan(400);
     expect(stage.game.vehicles[whose]!.name).toBe(me.name);
+    expect(stage.game.deeds.of('rolls')).toBe(1);
   });
 
   it('is led into the dome it is pushed at, and takes a good part of what is in there, once', () => {
@@ -88,6 +89,8 @@ describe('the giant wheel', () => {
     rams(me, a);
     waits(foe, a, 800, 3);
     expect(foe.alive).toBe(false);
+    const { deeds } = stage.game;
+    expect([deeds.of('flat'), deeds.of('wreck')]).toEqual([1, 1]);
   });
 
   it('only shoves its own out of its way', () => {
@@ -131,6 +134,7 @@ describe('the giant wheel', () => {
     expect(pins()).toHaveLength(10);
     stage.goes(2.6, still);
     expect(pins()).toHaveLength(0);
+    expect(game.deeds.of('strike')).toBe(1);
   });
 
   it('is worth all that it is made of at home', () => {

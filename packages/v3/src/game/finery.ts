@@ -52,9 +52,10 @@ const SHOWS = { long: 1.1, every: 110, fast: 250 } as const;
 /** What a hat is doing on somebody, or that there is none. */
 interface Worn {
   hat: Hat | null;
-  /** How high it is, and how fast it goes up. */
+  /** How high it is, and how fast it goes up; and how high the head is that it belongs on. */
   z: number;
   vz: number;
+  head: number;
   /** How much of the way from its perch to the dog it is on, 0 to 1. */
   over: number;
   /** How far round its propeller is. */
@@ -168,7 +169,10 @@ export class Finery {
     const { hat } = this.of(v);
     const perch = PERCH[v.name];
     let worn = this.on.get(v);
-    if (!worn) this.on.set(v, (worn = { hat, z: -Infinity, vz: 0, over: perch ? 0 : 1, turn: 0 }));
+    if (!worn) {
+      worn = { hat, z: -Infinity, vz: 0, head: v.z, over: perch ? 0 : 1, turn: 0 };
+      this.on.set(v, worn);
+    }
     // one that has just been put on comes down on the head it is for
     if (worn.hat !== hat)
       Object.assign(worn, { hat, z: is.z + is.spec.hull.high + LOOSE.from, vz: 0 });
@@ -197,6 +201,15 @@ export class Finery {
     this.puts(hat, at, worn.turn, worn.over);
   }
 
+  /** How high over the ground one of them goes up to, hat and all; without one it is nothing. */
+  top(v: Vehicle): number {
+    const worn = this.on.get(v);
+    const { hat } = this.of(v);
+    if (!hat || worn?.hat !== hat) return 0;
+    const high = thing(`hat-${hat}`).mesh.size[2] - HEADS[hat][2];
+    return worn.head - v.z + high * BIG;
+  }
+
   /** The hat of somebody who is out of their seat, `m` being where the picture has the dog. */
   floating(hat: Hat, m: Mat4, turn: number): void {
     this.puts(hat, chain(m, translation(...HEAD)), turn);
@@ -205,7 +218,7 @@ export class Finery {
   /** It is on the head, or in the air over it, when that goes down faster than hats do. */
   private floats(worn: Worn, at: Mat4): void {
     const { dt, game } = this;
-    const head = at[14]!;
+    const head = (worn.head = at[14]!);
     worn.vz -= game.world.air.fall * LOOSE.falls * dt;
     worn.z = Math.min(worn.z + worn.vz * dt, Math.max(head + LOOSE.most, worn.z));
     if (worn.z <= head) {

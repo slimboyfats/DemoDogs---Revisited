@@ -134,6 +134,27 @@ describe('those who come together', () => {
   });
 });
 
+describe('what those who play together have on', () => {
+  const seen = (p: Party): (string | undefined)[][] =>
+    p.phones.map((q) => q.room.members.map((m) => m.wears));
+
+  it('is known to all of them, and none of it may be nonsense', () => {
+    const p = new Party(3);
+    expect(seen(p)).toEqual([
+      ['', '', ''],
+      ['', '', ''],
+      ['', '', ''],
+    ]);
+    p.phones[1]!.room.be({ wears: '4431' });
+    p.pass(1);
+    for (const all of seen(p)) expect(all).toEqual(['', '4431', '']);
+    // of whoever says what cannot be the others know what they said before that
+    p.phones[2]!.room.be({ wears: 'x'.repeat(4000) });
+    p.pass(6);
+    expect(seen(p)[0]).toEqual(['', '4431', '']);
+  });
+});
+
 describe('a cup of several phones', () => {
   const round: Result = {
     who: '43210567',

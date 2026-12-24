@@ -136,6 +136,8 @@ describe('the catfish under the ice', () => {
     expect(me.alive).toBe(true);
     stage.goes(1.5, dodges);
     expect(me.load!.n).toBeGreaterThan(had + 35);
+    const { deeds } = stage.game;
+    expect([deeds.of('bait'), deeds.of('dodge')]).toEqual([1, 1]);
   });
 
   it('comes up again and again, sooner each time', () => {
@@ -159,6 +161,7 @@ describe('the catfish under the ice', () => {
     kept(foe, 1.4, () => fish().lunge, dodges);
     expect([foe.alive, me.alive]).toEqual([false, true]);
     expect(stage.game.mark.wrecks).toBe(1);
+    expect(stage.game.deeds.of('swallow')).toBe(1);
   });
 
   it('is after whoever one runs into, if that is no friend', () => {

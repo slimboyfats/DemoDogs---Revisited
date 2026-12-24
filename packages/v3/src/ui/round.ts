@@ -258,7 +258,8 @@ export class Round {
         tag.hide();
         continue;
       }
-      const up = Math.max(v.spec.hull.high, v.load?.box[3] ?? 0) + 9;
+      const { high } = v.spec.hull;
+      const up = Math.max(high + 9, (v.load?.box[3] ?? 0) + 9, game.finery.top(v) + 5);
       const [u, t] = game.view.spot(v.x, v.y, v.z + up);
       const [x, y] = [u * w, Math.max(t * h, SIZES.top)];
       const { room } = tag;

@@ -86,6 +86,8 @@ describe('the towers of rock', () => {
     // all but the one that was behind it, and none of those that stand elsewhere
     expect(way.filter((w) => w.does === 'stands')).toHaveLength(1);
     expect(towers().busy).toHaveLength(way.length - 1);
+    const { deeds } = stage.game;
+    expect([deeds.of('topple'), deeds.of('row')]).toEqual([1, way.length - 1]);
   });
 
   it('knock the more out of a planet the longer the row was, and never most of it', () => {
@@ -115,6 +117,7 @@ describe('the towers of rock', () => {
     rams(way[5]!, from(way[5]!, a));
     waits(foe, x, y, 2.5);
     expect(foe.alive).toBe(false);
+    expect(stage.game.deeds.of('squash')).toBe(1);
 
     stage.again('bruiser');
     me = stage.game.me;

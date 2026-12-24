@@ -18,6 +18,8 @@ export class Portraits {
   put(on: HTMLCanvasElement, who: Sitter, w: number, h: number): void {
     const fine = Math.min(devicePixelRatio || 1, 3);
     const [wide, high] = [Math.round(w * fine), Math.round(h * fine)];
+    // there is no room for it where nobody sees it
+    if (wide < 1 || high < 1) return;
     // only what is on a vehicle, or comes out of it, is another one for each of them
     const name = `${who.of} ${who.make} ${wide} ${high}`;
     if (this.wants.get(on) === name) return;

@@ -188,6 +188,7 @@ describe('an arena', () => {
     expect(bout.share(game.vehicles.indexOf(me))).toBe(150);
     stage.goes(2, () => ({}));
     expect([bout.score(me.team), bout.score(foe.team)]).toEqual([ours, theirs]);
+    expect([game.deeds.of('round'), game.deeds.of('win')]).toEqual([1, 1]);
   });
 
   it('keeps the place of one who is blown up right after it is over, each for themselves', () => {

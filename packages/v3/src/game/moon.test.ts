@@ -100,6 +100,8 @@ describe('coming straight down', () => {
     slams([foe]);
     expect(foe.alive).toBe(false);
     expect(me.alive).toBe(true);
+    expect(game.deeds.of('slam')).toBe(1);
+    expect(game.deeds.of('air')).toBeGreaterThan(0.5);
     // what they were made of comes down again, for whoever is there first
     goes(game, 2.5, undefined, [foe]);
     expect(game.bout!.scrap.n + me.load!.n).toBeGreaterThan(n + 40);
@@ -213,6 +215,7 @@ describe('the rocket', () => {
     put(game, game.me, -Math.cos(way) * 150, -Math.sin(way) * 150, way, 420);
     goes(game, 0.5, () => ({ gas: 1 }));
     expect(rocket().does).toBe('burns');
+    expect(game.deeds.of('liftoff')).toBe(1);
     const { x, y } = rocket().rain!;
     expect(Math.atan2(y, x)).toBeCloseTo(way, 0);
     expect(Math.hypot(x, y)).toBeGreaterThan(600);

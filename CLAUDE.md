@@ -373,6 +373,19 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`Online.counts`), and `seated` keeps everyone on their side. Judge a change by whole cups, all five rounds, a dozen
   of each way and vehicle: before the last round first and third are 1 to 10 points apart, more than half of those who
   lead then do not win, and a new driver comes in 3rd or 4th.
+- **What there is to win in V3 is worn and does nothing** (game/prizes.ts: `LIST`, four sorts of seven things, each with the
+  place and the deed it is had by). Hats are models/hats.ts, coats of paint models/paints.ts (what is painted is the same
+  vehicle, block for block, with a `Stock` of its own), trails fx/trails.ts, horns sound/horns.ts, which one also sees
+  (`blares` in fx/cheers.ts). No rule asks for any of it: a round goes the same way with and without (finery.test.ts). What
+  whoever drives here does is counted in `game.deeds`, by a `game.did(v, 'strike')` where it happens; the `Locker`
+  (game/locker.ts, kept as `kept().stash`) makes prizes of that; `Dressing` (ui/dressing.ts) tells it beside the count, has
+  it on them there and then, and owns the wardrobe on the first screen (ui/wardrobe.ts), where all of it can be tried on.
+  `Finery` (game/finery.ts) knows what everybody has on: the one here, friends by what they say (`Seat.wears`, four
+  letters), and some of the rivals. The small pictures are made out of the models by the builders (engine/portrait.ts).
+  A new thing is its name, its `Row` in `LIST`, its model or recipe, for a trail or a horn what stands for it (`CHARMS`), and
+  a `Deed` if nothing counts that yet. `?still&wears=1234` puts one of each on, `/?show=bruiser&paint=all` shows the coats.
+  Judge what it takes by whole rounds of a stand-in for a thumb: a horn in the first round in its arena or the second, a
+  coat of paint in two or three, a hat with some luck or practice.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows
