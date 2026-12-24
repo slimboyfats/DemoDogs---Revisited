@@ -118,6 +118,17 @@ function even(m: Mesh): Mesh {
   return m;
 }
 
+/** The same mesh without the sides that are turned to whoever sits close by, to the right (+x) or to the
+ * left of one: from so far off there is hardly a point of the picture in between. */
+function without(m: Mesh, right: boolean, left: boolean): Mesh {
+  if (!right && !left) return m;
+  const quads: number[] = [];
+  for (let i = 0; i < m.quadCount * 4; i += 4) {
+    const dir = m.quads[i + 1]! >>> 20;
+    if (!(right && dir === 0) && !(left && dir === 1)) quads.push(...m.quads.subarray(i, i + 4));
+  }
+  return { ...m, quads: Uint32Array.from(quads), quadCount: quads.length / 4 };
+}
 /** How big the blocks of other things may be, for each of its own, where each of the looks does. */
 const DOES = { whole: 0.6, painted: 1.3, mere: Infinity } as const;
 
@@ -128,29 +139,49 @@ export function crowded(
   [long, deep, high]: readonly [number, number, number],
   size = 2,
 ): Crowd {
-  const all = [long, deep, high + 24].map((n) => Math.ceil(n / size));
-  const seen = (does: number, make: (look: number, shirt: number, up: boolean) => Mesh) => {
+  const room = [long, deep, high + 24].map((n) => Math.ceil(n / size));
+  const places = l.map(({ x, y, z }) => [x, y, z].map((n) => Math.round(n / size)));
+  /** Who has somebody no further to the right and to the left than that, from middle to middle. */
+  const beside = (close: number): boolean[][] =>
+    places.map(([x, y, z]) =>
+      [1, -1].map((to) =>
+        places.some((o) => o[1] === y && o[2] === z && within((o[0]! - x!) * to, 1, close + 0.5)),
+      ),
+    );
+  const seen = (
+    does: number,
+    make: (look: number, shirt: number, up: boolean) => Mesh,
+    close = 0,
+  ) => {
+    const next = beside(close);
     const kinds = new Map<string, Mesh>();
-    const kind = (...who: readonly [look: number, shirt: number, up: boolean]): Mesh => {
+    const kind = (...who: readonly [number, number, boolean, boolean, boolean]): Mesh => {
+      const [look, shirt, up, right, left] = who;
       const k = who.join();
       let m = kinds.get(k);
-      if (!m) kinds.set(k, (m = make(...who)));
+      if (!m) kinds.set(k, (m = without(make(look, shirt, up), right, left)));
       return m;
     };
-    const at = l.map(
-      ({ x, y, z, look, shirt = SHIRTS[look % SHIRTS.length]!, up, own }): Placed => ({
-        mesh: kind(look % FANS.length, shirt, up),
-        x: Math.round(x / size) - 3,
-        y: Math.round(y / size) - 3,
-        z: Math.round(z / size),
+    const at = l.map(({ look, shirt = SHIRTS[look % SHIRTS.length]!, up, own }, i): Placed => {
+      const [x, y, z] = places[i] as [number, number, number];
+      const [right, left] = next[i]!;
+      return {
+        mesh: kind(look % FANS.length, shirt, up, !!right, !!left),
+        x: x - 3,
+        y: y - 3,
+        z,
         own: 1 + Math.floor(own * 254),
-      }),
-    );
-    return { does: does * size, size, mesh: joined(at, all as unknown as Mesh['size']) };
+      };
+    });
+    return { does: does * size, size, mesh: joined(at, room as unknown as Mesh['size']) };
   };
   return [
     seen(DOES.whole, (...who) => meshVolume(whole(...who), { floor: false })),
-    seen(DOES.painted, (look, shirt) => even(meshVolume(painted(look, shirt), { floor: false }))),
-    seen(DOES.mere, (look, shirt) => even(meshVolume(mere(look, shirt), { floor: false }))),
+    seen(
+      DOES.painted,
+      (look, shirt) => even(meshVolume(painted(look, shirt), { floor: false })),
+      6,
+    ),
+    seen(DOES.mere, (look, shirt) => even(meshVolume(mere(look, shirt), { floor: false })), 7),
   ];
 }

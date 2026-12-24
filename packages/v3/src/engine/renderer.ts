@@ -457,20 +457,22 @@ export class Renderer {
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
    * `ly` for each block it is high, its foot staying where it is. */
   draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
-    if (this.kept.reach < Infinity) {
-      const [x, y, z, r] = [m[12]!, m[13]!, m[14]!, h.reach];
-      if (!this.kept.knows(about(x, y, Math.min(r, 32)), Math.max(z, 0) + 32)) {
-        this.far(h, m, lx, ly);
-        return;
-      }
-    }
-    this.put(h, m, lx, ly);
+    if (this.about(h, m)) this.put(h, m, lx, ly);
+    else this.far(h, m, lx, ly);
   }
 
-  /** The same where one knows that all is known about the place. */
-  put(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+  /** Whether all is known about the place of a mesh that `m` puts there, so that it is not far off. */
+  about(h: Handle, m: Mat4): boolean {
+    const { kept } = this;
+    if (kept.reach === Infinity) return true;
+    return kept.knows(about(m[12]!, m[13]!, Math.min(h.reach, 32)), Math.max(m[14]!, 0) + 32);
+  }
+
+  /** The same where one knows that all is known about the place. `shades`: it throws a shadow. */
+  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true): void {
     const { all } = this;
-    all.may = PASS.picture | PASS.glass | PASS.sun | (this.sunk ? SUNK : 0) | this.holes();
+    all.may =
+      PASS.picture | PASS.glass | (shades ? PASS.sun : 0) | (this.sunk ? SUNK : 0) | this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
   }
