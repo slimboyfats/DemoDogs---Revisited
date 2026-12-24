@@ -139,7 +139,8 @@ describe('the catfish under the ice', () => {
   });
 
   it('comes up again and again, sooner each time', () => {
-    grabs();
+    // a way on which this driver, who never looks, is not stopped by the grandstands
+    grabs(2.58);
     const rings: { at: number; takes: number }[] = [];
     for (let t = 0; t < 14 && me.alive; t += 0.05) {
       stage.goes(0.05, dodges);

@@ -501,6 +501,36 @@
 #sums .home {
   color: #8dff7a;
 }
+#sums .back {
+  color: #8dff7a;
+}
+/* how many times as much the next smash is worth, and how long there is for it */
+#sums .chain {
+  font-size: 34px;
+  color: #fff;
+}
+#sums .chain.most {
+  color: #ffb02e;
+}
+#sums .chain span {
+  translate: 0 -50%;
+}
+#sums .chain.soon {
+  animation: soon 0.24s steps(2, jump-none) infinite alternate;
+}
+#sums u {
+  width: 44px;
+  height: 7px;
+  margin-top: 2px;
+  border: 2px solid var(--navy);
+  background: currentColor;
+  transform-origin: 0 50%;
+}
+@keyframes soon {
+  to {
+    opacity: 0.45;
+  }
+}
 #sums .up {
   animation: counts 0.16s ease-out;
 }

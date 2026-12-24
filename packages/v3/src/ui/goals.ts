@@ -103,9 +103,10 @@ export class Goals {
     return p && me.alive && !bout!.over ? { x: p.x, y: p.y, z: 0, high: p.top } : null;
   }
 
-  /** Whoever gets away with a piece of the planet at home. */
+  /** Whoever gets away with what was on one's own vehicle, or with a piece of the planet at home. */
   private get thief(): Place | null {
-    const v = this.game.bout?.thief;
+    const { bout, me } = this.game;
+    const v = me.alive && !bout?.over ? (bout?.robber ?? bout?.thief) : null;
     return v
       ? { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 16 }
       : null;
@@ -121,7 +122,7 @@ export class Goals {
   /** Where the one that points the way points to. */
   private get lead(): { readonly x: number; readonly y: number } | null {
     const { mission, bout, me } = this.game;
-    if (bout) return this.home ?? this.thief ?? this.prize;
+    if (bout) return (bout.robber ? this.thief : null) ?? this.home ?? this.thief ?? this.prize;
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
   }
 

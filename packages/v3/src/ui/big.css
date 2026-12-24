@@ -67,6 +67,9 @@
 #sums b {
   font-size: calc(30px * var(--big, 1));
 }
+#sums .chain {
+  font-size: calc(34px * var(--big, 1));
+}
 #sums small {
   font-size: calc(13px * var(--big, 1));
 }

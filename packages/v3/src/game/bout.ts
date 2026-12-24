@@ -22,6 +22,8 @@ import { LIGHTS, type Planet } from './planet';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
+import { Chains } from './chains';
+import { Debts } from './debts';
 import { Smash } from './smash';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
@@ -100,21 +102,44 @@ const KEEPS = 0.6;
 const SORE = 1.9;
 /** Whoever comes hard has something off somebody, and nobody else: from how fast a ram on cubes fly,
  * what part of them that is then, and by how much faster it is all of them, and `most` at the most;
- * how much of its way one must have its nose in the other, or it only rubs along them; for how many
- * seconds after one is left alone; and for how many time all but stops for whoever drives. */
+ * how much of its way one must have its nose in the other, or it only rubs along them, and by how much
+ * more it is right in them; what part of that speed must be its own; how much of the speed counts at
+ * which the other one goes ahead of it, if it comes up at least `bumps` faster than that; for how many
+ * seconds after one is left alone; and for how many time all but stops for whoever drives, at the least and by how much more
+ * if a great part of a pile goes. */
 const RAMS = {
   from: 240,
   least: 0.2,
   all: 750,
   most: 0.7,
-  nose: 0.4,
+  nose: 0.45,
+  square: 0.35,
+  own: 0.35,
+  flees: 0.6,
+  bumps: 110,
   spares: 0.6,
-  stalls: 0.09,
+  stalls: 0.05,
+  more: 0.12,
 } as const;
+/** Where one is struck counts for as much: into the side of somebody or from behind it is worth the
+ * most. Nose to nose only the slower one loses anything, unless they are about as fast as one another
+ * (by that part). */
+const AIMED = { back: 1.6, side: 1.35, front: 0.8, even: 0.06 } as const;
+/** Whoever drives has a thumb for it against those that nobody does: nose to nose they may be slower by
+ * such a part of the speed. */
+const EASES = 0.2;
+/** Nose to nose both are thrown back, but nobody who drives faster than that. */
+const BACK = 110;
+/** And where nobody has a home, and all one has can be struck at any time, only so much of that. */
+const ROAMS = 0.6;
+/** What part of its own way whoever strikes goes on with, and the other one is sent off with at the
+ * least; a little less of that if somebody drives it. */
+const SENDS = { on: 0.55, off: 0.85, kind: 0.6 } as const;
 /** Whoever was struck has a moment to get away, or one who is down is robbed again and again. What has
  * begun goes on for so long yet, as a laser burns on and one rocket comes after another; then nothing
- * is done to them for so long. It takes such a part of what they carry, all in all, to count. */
-const MERCY = { goes: 0.8, lasts: 2.2, part: 0.12, room: 40 } as const;
+ * is done to them for so long. It takes such a part of what they carry, all in all, to count, or
+ * `alone` where less comes off as nobody has a home. */
+const MERCY = { goes: 0.8, lasts: 2.2, part: 0.12, alone: 0.05, room: 40 } as const;
 /** What part of what one loses goes to whoever did that: to one who ran them down, or let something
  * go at them, or blew them up. The rest is for whoever comes first. */
 const SPOILS = { ram: 0.85, blast: 0.65, wreck: 0.8 } as const;
@@ -171,6 +196,9 @@ export class Bout {
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
+  /** Who smashes one thing after another, and who owes whom. */
+  readonly chains: Chains;
+  readonly debts: Debts;
   readonly evens: Evens;
   /** What happens in this round and did not in the last one. */
   readonly twists: Twists;
@@ -211,6 +239,8 @@ export class Bout {
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
+    this.chains = new Chains(game, this);
+    this.debts = new Debts(game);
     this.evens = new Evens(game, this);
     this.wonder = wonderIn(game, this);
     this.twists = new Twists(game, this);
@@ -258,6 +288,7 @@ export class Bout {
   joins(v: Vehicle, i: number): void {
     v.team = this.side(i);
     v.load = new Load(v);
+    this.chains.joins(i);
     v.tuned = this.tuned;
     v.rockets = 0;
     v.rig.bare();
@@ -429,7 +460,8 @@ export class Bout {
     if (stolen) this.steals[who]! += n;
     if (v !== game.me) return;
     const raided = from === PLANETS;
-    this.sums.add('got', n, stolen ? 'stolen' : raided ? 'raided' : null);
+    const back = stolen && this.debts.paid(who, from);
+    this.sums.add('got', n, back ? 'back' : stolen ? 'stolen' : raided ? 'raided' : null);
     game.did(v, 'got');
     if (stolen || raided) game.did(v, 'stolen');
     if (game.time < this.clicked + CLICKS) return;
@@ -576,7 +608,7 @@ export class Bout {
     const s = was && time < was.last + MERCY.goes ? was : { part: 0, last: 0, ends: 0 };
     s.part += part;
     s.last = time;
-    if (!s.ends && s.part > MERCY.part) s.ends = time + MERCY.goes;
+    if (!s.ends && s.part > (this.teams ? MERCY.part : MERCY.alone)) s.ends = time + MERCY.goes;
     this.struck.set(v, s);
   }
 
@@ -686,6 +718,12 @@ export class Bout {
     }
   }
 
+  /** Whoever has what the one here had until just now, for as long as it can best be had back. */
+  get robber(): Vehicle | null {
+    const by = this.debts.robber(this.game.me);
+    return by && !this.housed(by, by.x, by.y) ? by : null;
+  }
+
   /** Whoever has just had a piece of the planet at home, for as long as it can still be had back. */
   get thief(): Vehicle | null {
     const { v, till } = this.hunted ?? {};
@@ -753,6 +791,7 @@ export class Bout {
         mine ? to : -1,
       );
     }
+    if (by && !safe) this.debts.owes(v, by, theirs);
     if (by && v === game.me) this.sums.takes(by, theirs);
   }
 
@@ -799,37 +838,119 @@ export class Bout {
   }
 
   /** Two that are against each other ran into one another: if that was hard, whoever had its nose in
-   * the other knocks a great part of what that one carried loose, and has most of it. */
-  rammed(a: Vehicle, b: Vehicle, x: number, y: number, z: number, speed: number): void {
+   * the other knocks a great part of what that one carried loose, and has most of it. `came`: how fast
+   * each of them came at the other. */
+  rammed(
+    a: Vehicle,
+    b: Vehicle,
+    x: number,
+    y: number,
+    z: number,
+    speed: number,
+    came: readonly [number, number],
+  ): void {
     const { spared, game } = this;
     const { me, time } = game;
     for (const v of [a, b]) this.thieves.meets(v, time);
-    if (speed < RAMS.from) return;
-    const hard = Math.min(RAMS.most, RAMS.least + (speed - RAMS.from) / RAMS.all);
-    const [p, q] = [a.spec.mass * (40 + a.speed), b.spec.mass * (40 + b.speed)];
-    let felt = false;
-    for (const [v, by, heavy] of [
-      [a, b, (2 * q) / (p + q)],
-      [b, a, (2 * p) / (p + q)],
+    if (speed < RAMS.bumps) return;
+    const [p, q] = came.map((v, k) => [a, b][k]!.spec.mass * (40 + Math.max(0, v))) as [
+      number,
+      number,
+    ];
+    /** How much of its way one has its nose in the other. */
+    const nose = (v: Vehicle, o: Vehicle): number =>
+      Math.cos(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
+    const noses = [nose(a, b), nose(b, a)] as const;
+    const both = noses[0] > RAMS.nose && noses[1] > RAMS.nose;
+    let felt = -1;
+    for (const [v, by, heavy, on, its, own, other] of [
+      [a, b, (2 * q) / (p + q), noses[1], noses[0], came[1], came[0]],
+      [b, a, (2 * p) / (p + q), noses[0], noses[1], came[0], came[1]],
     ] as const) {
-      const nose = Math.cos(turn(by.a, Math.atan2(v.y - by.y, v.x - by.x)));
-      if (nose < RAMS.nose || v.safe > 0 || time < (spared.get(v) ?? 0)) continue;
+      // from behind it is a hard one, too, though the other is on the way there itself
+      const fast = speed + Math.max(0, -other) * RAMS.flees;
+      const eased = by.driven && !v.driven;
+      const spoilt = v.driven && !by.driven;
+      if (fast < RAMS.from || on < RAMS.nose || own < speed * RAMS.own) continue;
+      const even = spoilt ? -EASES : eased ? EASES : AIMED.even;
+      if (both && own < other - speed * even) continue;
+      if (v.safe > 0 || time < (spared.get(v) ?? 0)) continue;
       spared.set(v, time + RAMS.spares);
-      felt = true;
-      const on = Math.min(1, nose * 1.6 - 0.2) * Math.max(0.5, Math.min(1.4, heavy));
-      const k = on * this.mild(v, by);
-      const n = Math.floor(v.load!.n * Math.min(RAMS.most, hard * k) + 10 * k);
+      const { back, side, front } = AIMED;
+      const aimed = its < 0 ? side + (back - side) * -its : side + (front - side) * its;
+      const square = Math.min(1, 0.25 + (on - RAMS.nose) / RAMS.square);
+      const where = square * aimed * (this.teams ? 1 : ROAMS);
+      const k = where * Math.max(0.5, Math.min(1.4, heavy)) * this.mild(v, by);
+      const hard = Math.min(RAMS.most, RAMS.least + Math.max(0, fast - RAMS.from) / RAMS.all);
+      const { n: had } = v.load!;
+      const part = Math.min(RAMS.most, hard * k * this.debts.settles(by, v));
+      const n = Math.min(Math.ceil(had * RAMS.most), Math.floor(had * part + 10 * k));
       this.sheds(v, n, x, y, z, 130 + speed * 0.5, by, SPOILS.ram);
+      this.pays(by, v, n);
+      if (!both) this.sends(v, by, own);
+      felt = Math.max(felt, part);
     }
-    if (!felt) return;
+    if (both)
+      for (const [v, o] of [
+        [a, b],
+        [b, a],
+      ] as const)
+        if (v.driven) this.holds(v, o);
+    if (felt < 0) return;
     // it is to be seen, heard and felt that this was one of those
     const mine = a === me || b === me;
     game.noise('punch', x, y, mine ? 1 : 0.6);
-    game.fx.jolt(x, y, 3 + speed * 0.008);
-    if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 10, 0.5 + hard * 0.8);
+    game.fx.jolt(x, y, 2 + speed * 0.005 + felt * 5);
+    if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 10, 0.5 + felt * 1.3);
     if (!mine) return;
     game.felt = 1;
-    game.stalls(RAMS.stalls);
+    game.stalls(RAMS.stalls + RAMS.more * felt);
+  }
+
+  /** Whoever struck another goes on through, and the other one is sent off that way: so it is plain
+   * who it was that hit whom. `own`: how fast it came. */
+  private sends(v: Vehicle, by: Vehicle, own: number): void {
+    const far = Math.hypot(v.x - by.x, v.y - by.y) || 1;
+    const [c, s] = [(v.x - by.x) / far, (v.y - by.y) / far];
+    const off = v.vx * c + v.vy * s;
+    const more = Math.max(0, own * SENDS.off * (v.driven ? SENDS.kind : 1) - off);
+    v.vx += c * more;
+    v.vy += s * more;
+    // and never so fast that it runs into it again right away
+    const on = Math.min(own * SENDS.on, off + more - 20) - (by.vx * c + by.vy * s);
+    if (on <= 0) return;
+    by.vx += c * on;
+    by.vy += s * on;
+  }
+
+  /** One that ran into another goes no faster away from it than so. */
+  private holds(v: Vehicle, o: Vehicle): void {
+    const far = Math.hypot(v.x - o.x, v.y - o.y) || 1;
+    const [c, s] = [(v.x - o.x) / far, (v.y - o.y) / far];
+    const more = v.vx * c + v.vy * s - BACK;
+    if (more <= 0) return;
+    v.vx -= c * more;
+    v.vy -= s * more;
+  }
+
+  /** Whoever smashed one with `n` cubes on it has some of gold on top, if that was not the first smash
+   * in a row. */
+  pays(by: Vehicle, v: Vehicle, n: number): void {
+    const { game, scrap } = this;
+    const to = game.who(by);
+    for (let k = this.chains.foe(by, n); k > 0; k--) {
+      const a = game.roll() * Math.PI * 2;
+      const out = 60 + game.roll() * 220;
+      scrap.throws(
+        [v.x, v.y, v.z + 14 + game.roll() * 12],
+        [v.vx * 0.5 + Math.cos(a) * out, v.vy * 0.5 + Math.sin(a) * out, 120 + game.roll() * 160],
+        M.gold,
+        undefined,
+        scrap.shies(),
+        -1,
+        to,
+      );
+    }
   }
 
   /** One is blown up: all that was on it, and it itself, goes everywhere, and most of that to whoever
@@ -1006,6 +1127,8 @@ export class Bout {
     yield* this.drops.print();
     yield* this.twists.print();
     if (this.wonder) yield* this.wonder.print();
+    yield* this.chains.print();
+    yield* this.debts.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

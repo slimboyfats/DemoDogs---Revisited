@@ -175,6 +175,11 @@ export class Scrap {
     return (s.left * cube(s.model.scale)) / this.per(s);
   }
 
+  /** There are so many times as many cubes in a thing from now on. */
+  enriches(s: Solid, much: number): void {
+    s.per = this.per(s) / much;
+  }
+
   /** Told of every block that a thing loses: every so many of them are a cube, that flies off as
    * `way` says. `looks` is told of all of them too; `much`: how much more than usual each counts. */
   off(s: Solid, way: (x: number, y: number, z: number) => Vec3, looks?: Told, much = 1): Told {
