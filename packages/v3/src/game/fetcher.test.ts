@@ -1,12 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Solid } from '../world/solid';
+import { CHARACTERS } from './characters';
+import { MAKES } from './garage';
 import { alone, aside, type Stage } from './testing';
+import { Thieves } from './thieves';
 import { idle, type Vehicle } from './vehicle';
 
 /** What one of those that nobody drives is at, as it keeps that to itself. */
 interface Mindful {
-  goal: { kind: string; s?: Solid } | null;
+  goal: { kind: string; s?: Solid; v?: Vehicle } | null;
   next: number;
+  thinks: (v: Vehicle) => Mindful['goal'];
 }
 
 describe('those that nobody drives in an arena', () => {
@@ -69,5 +73,73 @@ describe('those that nobody drives in an arena', () => {
       again ||= at();
     });
     expect(again).toBe(false);
+  });
+});
+
+describe('what those that nobody drives are like', () => {
+  it('all of them have a way of their own to play', () => {
+    const ways = MAKES.map((m) => JSON.stringify(CHARACTERS[m]));
+    expect(ways.every(Boolean)).toBe(true);
+    expect(new Set(ways).size).toBe(MAKES.length);
+  });
+
+  it('what another one of the side is on its way to is taken, and what it is after itself is not', () => {
+    const thieves = new Thieves();
+    thieves.goes(2, null, { x: 100, y: 50 });
+    const all = (): boolean => true;
+    expect(thieves.taken(1, 110, 60, all)).toBe(true);
+    expect(thieves.taken(2, 110, 60, all)).toBe(false);
+    expect(thieves.taken(1, 200, 60, all)).toBe(false);
+    expect(thieves.taken(1, 110, 60, (k) => k !== 2)).toBe(false);
+    thieves.goes(2, null);
+    expect(thieves.taken(1, 110, 60, all)).toBe(false);
+  });
+});
+
+describe('two of them, and whoever drives', () => {
+  const stage = alone('bruiser');
+  const { game, me } = stage;
+  const { drivers } = game as unknown as { drivers: Mindful[] };
+  const mate = game.vehicles.find((v) => v !== me && v.team === me.team)!;
+  const foe = game.vehicles.find((v) => v.team !== me.team)!;
+  const mindOf = (v: Vehicle): Mindful => drivers[game.vehicles.indexOf(v)]!;
+
+  it('nose to nose and neither gets on, they let go of each other', () => {
+    const mind = mindOf(foe);
+    let other = false;
+    for (let i = 0; i < 2.5 * 120; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (v !== foe && v !== mate) aside(v, k);
+      stage.put(foe, 0, 900, 0);
+      stage.put(mate, 50, 900, Math.PI);
+      foe.special = mate.special = null;
+      if (i < 60) [mind.goal, mind.next] = [{ kind: 'foe', v: mate }, game.time + 1.8];
+      game.step(idle());
+      other = !(mind.goal?.kind === 'foe' && mind.goal.v === mate);
+    }
+    expect(other).toBe(true);
+  });
+
+  it('a mate leaves what is big to whoever drives, if they are nearer to it', () => {
+    const big: Solid[] = [];
+    game.world.near(0, 0, 1500, (s) => {
+      if (s.model.kind.hold === 'fixed' && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 90)
+        big.push(s);
+    });
+    expect(big.length).toBeGreaterThan(3);
+    /** How many of them it goes for from beside them, with whoever drives that near. */
+    const goes = (near: number): number => {
+      let n = 0;
+      for (const s of big) {
+        for (const [k, v] of game.vehicles.entries()) aside(v, k);
+        stage.put(me, s.x + near, s.y, Math.PI);
+        stage.put(mate, s.x, s.y - 300, Math.PI / 2, 200);
+        mindOf(mate).goal = null;
+        const goal = mindOf(mate).thinks(mate);
+        n += Number(goal?.kind === 'thing' && goal.s === s);
+      }
+      return n;
+    };
+    const mine = goes(200);
+    expect(mine).toBeLessThan(goes(900));
   });
 });
