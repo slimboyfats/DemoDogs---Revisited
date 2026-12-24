@@ -106,6 +106,13 @@ export function fence(seed: number): Volume {
 const SEAT = { deep: 13, high: 9 } as const;
 export const STAND = { rows: 6, long: 208, front: 14, deep: 14 + 6 * SEAT.deep + 4 } as const;
 
+/** Its blocks of benches, from where to where along it, and their colour: between them one goes up. */
+export const BENCHES = [
+  [4, 58, M.red],
+  [74, 134, M.white],
+  [150, 204, M.blue],
+] as const;
+
 /** Where someone stands on the stand: `row` from the front, `x` along it. */
 export const seat = (row: number): { y: number; z: number } => ({
   y: STAND.front + row * SEAT.deep + 7,
@@ -149,11 +156,7 @@ export function stand(): Volume {
   for (let row = 0; row < rows; row++) {
     const y = front + row * SEAT.deep;
     const z = 15 + row * SEAT.high;
-    for (const [a, b, m] of [
-      [4, 58, M.red],
-      [74, 134, M.white],
-      [150, 204, M.blue],
-    ] as const) {
+    for (const [a, b, m] of BENCHES) {
       v.box(a, y + 9, z, b, y + 13, z + 4, m);
       v.box(a, y + 12, z + 4, b, y + 13, z + 7, m);
     }

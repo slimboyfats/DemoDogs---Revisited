@@ -72,10 +72,11 @@ import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
 import { drum, ironBall, laser, missile, rail } from './arsenal';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
+import { LOOKS, SHIRTS } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
-import { CROWDED, HUGE, STADIUM } from './stadium';
+import { HUGE, STADIUM } from './stadium';
 import { engine, STEAM, steamPuff, tender, truck, TRUCKS } from './steam';
 import { banner, cage } from './taken';
 import {
@@ -106,12 +107,10 @@ import {
   wheelStand,
 } from './wheel';
 
-/** How many looks people in the crowd have, and flags, and how many pictures a flag's wave takes. */
-export const LOOKS = 10;
+/** How many looks flags have, and how many pictures a flag's wave takes. */
 export const FLAGS = 3;
 export const WAVES = 6;
 
-const SHIRTS = [M.red, M.blue, M.yellow, M.teal, M.white, M.orange, M.green, M.pink, M.purple];
 const COLOURS = [
   [M.black, M.white],
   [M.yellow, M.navy],
@@ -274,9 +273,6 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...PODIUM,
   ...WORN,
 };
-
-/** Those that are more from afar than from near: who sits there is drawn one by one only near by. */
-export const FULL = CROWDED;
 
 const BIG: Readonly<Record<string, number>> = {
   ...GROWN,

@@ -17,6 +17,14 @@ export interface Distant {
   readonly casts: { readonly n: number; readonly cells: Uint8Array };
 }
 
+/** Who sits on a thing, as seen from afar: the pictures of them all, simpler and simpler. `size`: how
+ * big the blocks of each are, `does`: how big those of other things may be there for it to do. */
+export type Crowd = readonly {
+  readonly does: number;
+  readonly size: number;
+  readonly mesh: Mesh;
+}[];
+
 /** A thing made ready to be stood in the world: its blocks and the pictures of them. */
 export interface Shaped {
   readonly vol: Volume;
@@ -29,8 +37,9 @@ export interface Shaped {
   readonly bears: number;
   /** Whether there is glass in it that a blast breaks. */
   readonly windows: boolean;
-  /** What it is from afar, where one sees so far. */
+  /** What it is from afar, where one sees so far, and who sits on it. */
   readonly distant: Distant | null;
+  readonly crowd: Crowd | null;
 }
 
 /** What is known of how a thing stands: `bears` as it is, or `frail` to have it worked out. */
@@ -40,13 +49,14 @@ export interface Strength {
   readonly frail?: number;
 }
 
-/** `scale`: how big its blocks are beside the usual ones. `afar`: what it is to be from afar, if one
- * ever sees it from there. */
+/** `scale`: how big its blocks are beside the usual ones. `afar`: whether one ever sees it from there,
+ * and `crowd` who sits on it then. */
 export function shaped(
   vol: Volume,
   scale = 1,
   { bears = 0, frail }: Strength = {},
-  afar: Volume | null = null,
+  afar = false,
+  crowd: Crowd | null = null,
 ): Shaped {
   // from far above a big thing in coarse does as well
   const big = scale === 1 && Math.min(vol.sx, vol.sy) > 16;
@@ -57,7 +67,8 @@ export function shaped(
     count: vol.count(),
     bears: frail ? carries(vol, frail) : bears,
     windows: vol.cells.some(shatters),
-    distant: afar && distant(afar, scale),
+    distant: afar ? distant(vol, scale) : null,
+    crowd,
   };
 }
 

@@ -14,7 +14,7 @@ import { apply, within, type Mat4 } from '../engine/math';
 import type { Brush } from '../engine/batch';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import type { Area } from '../engine/area';
-import { COARSE, type Distant, type Shaped } from '../engine/shaped';
+import { COARSE, type Crowd, type Distant, type Shaped } from '../engine/shaped';
 import type { Volume } from '../engine/volume';
 import type { Errands } from '../work/errands';
 import type { Kind } from './kinds';
@@ -36,8 +36,9 @@ export interface Model {
   readonly bears?: number;
   /** There is glass in it that a blast breaks. */
   readonly windows?: boolean;
-  /** What it is from afar, where one sees so far. */
+  /** What it is from afar, where one sees so far, and who sits on it then. */
   readonly distant?: Afar | null;
+  readonly crowd?: Afar['looks'] | null;
 }
 
 /** What a thing is from afar: the pictures of it in bigger and bigger blocks, how big those are and
@@ -56,10 +57,18 @@ export const letGo = (r: Renderer, a: Afar | null | undefined): void => {
   for (const l of a?.looks ?? []) r.release(l.h);
 };
 
+/** Put those who sit on a thing on the graphics chip, whose blocks are `scale` big. */
+const seated = (r: Renderer, crowd: Crowd, scale: number): Afar['looks'] =>
+  crowd.map(({ does, size, mesh }) => ({
+    size: does,
+    n: size / scale,
+    h: r.upload(mesh, PASS.far),
+  }));
+
 export function makeModel(
   r: Renderer,
   name: string,
-  { vol, mesh, rough, count, bears, windows, distant }: Shaped,
+  { vol, mesh, rough, count, bears, windows, distant, crowd }: Shaped,
   kind: Kind,
   scale = 1,
   under?: Volume,
@@ -76,6 +85,7 @@ export function makeModel(
     bears,
     windows,
     distant: distant && farOff(r, distant),
+    crowd: crowd && seated(r, crowd, scale),
   };
 }
 

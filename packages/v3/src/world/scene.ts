@@ -5,7 +5,8 @@ import type { Ice } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
-import { FLAGS, LOOKS, sizeOf, WAVES } from '../models/things';
+import { LOOKS } from '../models/crowd';
+import { FLAGS, sizeOf, WAVES } from '../models/things';
 import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
 import { LEVEL, SQUARE } from './ground';
@@ -13,7 +14,7 @@ import { Gusts } from './gusts';
 import { Land } from './land';
 import { kindOf } from './kinds';
 import type { Orders } from './orders';
-import { farOff, letGo, makeModel, Solid, type Model } from './solid';
+import { farOff, letGo, makeModel, Solid, type Afar, type Model } from './solid';
 import { racingLine } from './track';
 import { SURFACE, type Waters } from './water';
 import type { Air } from './air';
@@ -348,9 +349,10 @@ export class Scene implements Still {
       s.free(this.r);
     });
     this.land.leave();
-    for (const { h, rough, distant } of this.made.values()) {
+    for (const { h, rough, distant, crowd } of this.made.values()) {
       for (const p of [h, rough]) if (p) this.r.release(p);
       letGo(this.r, distant);
+      for (const c of crowd ?? []) this.r.release(c.h);
     }
     this.made.clear();
   }
@@ -580,7 +582,9 @@ export class Scene implements Still {
   /** Draw what the picture shows of the world, `cheer` (0 to 1) saying how wild the crowd is. */
   draw(t: number, area: Area, cheer: number): void {
     const { r, gusts } = this;
+    const { cheers } = r;
     this.now = r.time = t;
+    cheers.now(t, cheer, this.sees !== undefined);
     this.ripples(t, area);
     const blown = gusts.any(t);
     this.land.draw(area);
@@ -670,15 +674,12 @@ export class Scene implements Still {
         this.watcher(f, Math.sin(k * 2.2) > -0.4, f.x, f.y, f.z + hop, f.a + turned);
         return;
       }
-      // each jumps to a beat of its own, higher the nearer the cars are
-      const beat = (t * (1.7 + f.own * 0.9) + f.own * 7) % 1;
-      const on = f.own < 0.25 + cheer * 0.75;
-      const jump = on ? Math.max(0, Math.sin(beat * Math.PI)) * (1 + cheer * 4) : 0;
+      cheers.of(f.x, f.y, f.own);
       // a blast makes all of them jump, as it gets to them
       if (blown) gusts.feel(f.x, f.y, t, f.own);
       const start = blown ? gusts.hop * 16 : 0;
-      const up = start > 1 || (on && beat < 0.62);
-      this.watcher(f, up, f.x, f.y, f.z + Math.max(jump, start), f.a + (f.own - 0.5) * 0.7);
+      const z = f.z + Math.max(cheers.z, start);
+      this.watcher(f, cheers.up || start > 1, f.x, f.y, z, f.a + (f.own - 0.5) * 0.7);
     };
     const flag = (f: Pole): void => {
       if (sees && !r.sees(f.x, f.y, f.z, FLAG)) return;
@@ -706,14 +707,17 @@ export class Scene implements Still {
     const hurt = h !== model.h;
     if (hurt && s!.asOf !== h) this.asks(s!);
     const looks = (hurt ? s!.distant : model.distant)?.looks;
-    if (!looks?.length || least <= model.scale) {
-      r.far(h, m);
-      return;
-    }
-    const l = looks.find((o) => o.size >= least) ?? looks.at(-1)!;
-    bigger.set(m);
-    for (let i = 0; i < 12; i++) bigger[i]! *= l.n;
-    r.far(l.h, bigger);
+    const as = ({ h, n }: Afar['looks'][number]): void => {
+      bigger.set(m);
+      for (let i = 0; i < 12; i++) bigger[i]! *= n;
+      r.far(h, bigger);
+    };
+    if (looks?.length && least > model.scale)
+      as(looks.find((o) => o.size >= least) ?? looks.at(-1)!);
+    else r.far(h, m);
+    // who sits there is gone once anything happened to it
+    const { crowd } = model;
+    if (crowd && !hurt) as(crowd.find((o) => o.size >= least) ?? crowd.at(-1)!);
   }
 
   /** Have a builder work out what something that was hurt is from afar. */

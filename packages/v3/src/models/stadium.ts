@@ -1,8 +1,10 @@
 import { M } from '../engine/materials';
+import type { Crowd } from '../engine/shaped';
 import { Volume } from '../engine/volume';
+import { along, crowded, SEATS, SHIRTS, type Seated } from './crowd';
 import { dice, within } from './kit';
 import { write } from './letters';
-import { fan, FANS, seat, stand, STAND } from './trackside';
+import { FANS, stand, STAND } from './trackside';
 
 /**
  * What shuts an arena in: boards along its edge, a ring of grandstands behind them, and over those
@@ -29,8 +31,8 @@ interface Tier {
   /** How far the roof comes forward over it, 0 for none. */
   readonly roof: number;
 }
-const LOW: Tier = { rows: 14, deep: 6, high: 5, foot: 54, from: 0, roof: 0 };
-const TOP: Tier = { rows: 15, deep: 6, high: 7, foot: 24, from: 122, roof: 46 };
+const LOW: Tier = { rows: 9, deep: 9, high: 8, foot: 54, from: 0, roof: 0 };
+const TOP: Tier = { rows: 10, deep: 9, high: 10, foot: 24, from: 122, roof: 46 };
 /** What stands before the first row, and behind the last. */
 const RIM = { front: 5, back: 6 } as const;
 export const depthOf = (t: Tier): number => RIM.front + t.rows * t.deep + RIM.back;
@@ -41,14 +43,19 @@ export const TIERS = {
 
 const LONG = STAND.long / TIER;
 
-/** The same thing for a round corner: what is `r` from the middle of that is as broad as it was,
- * and all of it broader the further out it is. Its front is `at`, its blocks are `n` big. */
+/** How much broader than one for a side a thing for a round corner is, `y` behind its front: what is
+ * `r` from the middle of the corner is as broad as that, and its front is `at` from there. */
+const wider = (y: number, r: number, at = r): number => (at + y) / r;
+/** How long one gets that is `long` and `deep`, in its blocks, `n` big. */
+const spread = (long: number, deep: number, r: number, at = r, n = 1): number =>
+  Math.ceil((long * wider(deep * n, r, at)) / 2) * 2;
+
+/** The same thing for a round corner. */
 export function splayed(v: Volume, r: number, at = r, n = 1): Volume {
-  const wide = (y: number): number => (at + y * n) / r;
-  const long = Math.ceil((v.sx * wide(v.sy)) / 2) * 2;
+  const long = spread(v.sx, v.sy, r, at, n);
   const out = new Volume(long, v.sy, v.sz);
   for (let y = 0; y < v.sy; y++) {
-    const k = wide(y + 0.5);
+    const k = wider((y + 0.5) * n, r, at);
     for (let x = 0; x < long; x++) {
       const from = Math.floor((x + 0.5 - long / 2) / k + v.sx / 2);
       if (from < 0 || from >= v.sx) continue;
@@ -58,39 +65,55 @@ export function splayed(v: Volume, r: number, at = r, n = 1): Volume {
   return out;
 }
 
-const dogs = new Map<string, Volume>();
-/** Someone in the crowd, looking to the front, where y is 0; `half`: in blocks twice as big. */
-function dog(look: number, shirt: number, up: boolean, half: boolean): Volume {
-  const k = `${look} ${shirt} ${up} ${half}`;
-  let v = dogs.get(k);
-  if (!v) {
-    const f = fan(FANS[look % FANS.length]!, shirt, up);
-    const turned = new Volume(f.sy, f.sx, f.sz);
-    for (let z = 0; z < f.sz; z++)
-      for (let y = 0; y < f.sy; y++)
-        for (let x = 0; x < f.sx; x++) turned.set(y, f.sx - 1 - x, z, f.get(x, y, z));
-    dogs.set(k, (v = half ? turned.halved() : turned));
-  }
-  return v;
+/** Everyone on a grandstand, `r`: one of those for a corner. */
+function onStand(r = 0): Crowd {
+  const long = r ? spread(STAND.long, STAND.deep, r) : STAND.long;
+  const all = SEATS.map(({ u, ...s }) => ({ ...s, x: long / 2 + along(u, s.y, r) }));
+  return crowded(all, [long, STAND.deep, 100]);
 }
 
-const SHIRTS = [M.red, M.blue, M.yellow, M.teal, M.white, M.orange, M.green, M.pink, M.purple];
+/** How far apart they sit on a tier and how big a block of one is: they are bigger than those on the
+ * stands before it, or one would not know them for dogs so far off. Between which of the blocks along
+ * it one goes up. */
+const APART = 20;
+const BIG = 2.5;
+const UPS = [25, 77] as const;
 
-/** The grandstand with its crowd on it, as one sees it from afar. */
-export function filled(): Volume {
-  const v = stand();
-  for (let row = 0; row < STAND.rows; row++)
-    for (let i = 0; i < 20; i++) {
-      const x = 9 + i * 10;
-      if (dice(i, row, 11) > 0.86 || within(x, 58, 74) || within(x, 134, 150)) continue;
-      const { y, z } = seat(row);
-      const n = Math.floor(dice(i, row, 21) * 9);
-      v.stamp(dog(n, SHIRTS[n]!, dice(i, row, 5) > 0.45, false), x - 6, y - 8, z);
+/** Who sits on a tier: most of them hold with one team, `main` being its colour. `r`: it is one for a
+ * corner, its front `at` from the middle of that, and there are more of them the further up. */
+function onTier(t: Tier, main: number, r = 0, at = r): Crowd {
+  const { rows, deep, high, foot } = t;
+  const long = (r ? spread(LONG, depthOf(t), r, at, TIER) : LONG) * TIER;
+  const l: Seated[] = [];
+  for (let row = 0; row < rows; row++) {
+    const y = (RIM.front + (row + 0.5) * deep) * TIER;
+    const wide = r ? wider(y, r, at) : 1;
+    const n = Math.floor((LONG * TIER * wide) / APART);
+    for (let i = 0; i < n; i++) {
+      const off = (i - (n - 1) / 2) * APART + (dice(i, row, foot) - 0.5) * 3;
+      // the ways up are left free, and a seat here and there
+      const u = off / TIER / wide + LONG / 2;
+      if (UPS.some((k) => within(u, k - 3, k + 7)) || dice(i, row, foot + 1) > 0.92) continue;
+      const k = dice(i, row, foot + 2);
+      const own = dice(i, row, foot + 3);
+      const shirt = k < 0.62 ? main : k < 0.8 ? M.white : SHIRTS[Math.floor(k * 45) % 9]!;
+      const look = Math.floor(k * 97);
+      l.push({
+        x: long / 2 + off,
+        y,
+        z: (foot + row * high) * TIER,
+        // nobody all in white
+        look: shirt === FANS[look % FANS.length]!.fur ? look + 1 : look,
+        shirt,
+        up: own > 0.55,
+        own,
+      });
     }
-  return v;
+  }
+  return crowded(l, [long, depthOf(t) * TIER, (foot + rows * high) * TIER], BIG);
 }
 
-/** One tier of seats full of those who hold with a team: `main` its colour, `dark` the seats'. */
+/** One tier of seats of those who hold with a team: `main` its colour, `dark` the seats'. */
 function tier(t: Tier, main: number, dark: number, says: string): Volume {
   const { rows, deep, high, foot, roof } = t;
   const back = RIM.front + rows * deep;
@@ -107,22 +130,13 @@ function tier(t: Tier, main: number, dark: number, says: string): Volume {
   for (let row = 0; row < rows; row++) {
     const y = RIM.front + row * deep;
     const z = foot + row * high;
-    v.box(0, y, 0, LONG, y + deep, z, M.stoneDark);
-    v.box(0, y, z - 1, LONG, y + deep, z, M.stone);
-    v.box(0, y + deep - 1, z, LONG, y + deep, z + 3, row % 5 === 4 ? M.white : dark);
-    // the ways up
-    for (const x of [25, 77]) {
-      v.box(x, y, z - 1, x + 4, y + deep, z, M.stoneLight);
-      v.box(x, y + deep - 1, z, x + 4, y + deep, z + 3, 0);
-      v.box(x, y + deep / 2, z, x + 4, y + deep, z + (high >> 1), M.stoneLight);
-    }
-    for (let i = 0; i < 13; i++) {
-      const x = i * 8 + (dice(i, row, foot) > 0.5 ? 1 : 0);
-      if (within(x + 3, 22, 32) || within(x + 3, 74, 84) || dice(i, row, foot + 1) > 0.9) continue;
-      const n = dice(i, row, foot + 2);
-      const shirt = n < 0.62 ? main : n < 0.8 ? M.white : SHIRTS[Math.floor(n * 45) % 9]!;
-      const up = dice(i, row, foot + 3) > 0.5;
-      v.stamp(dog(Math.floor(n * 97) % 5, shirt, up, true), x, y, z);
+    v.box(0, y, 0, LONG, y + deep, z, dark);
+    v.box(0, y + deep - 1, z, LONG, y + deep, z + 4, dark);
+    // the ways up, in steps half as high
+    for (const x of UPS) {
+      v.box(x, y, z, x + 4, y + deep, z + 4, 0);
+      v.box(x, y, 0, x + 4, y + deep, z, M.stone);
+      v.box(x, y + (deep >> 1), z, x + 4, y + deep, z + (high >> 1), M.stone);
     }
   }
   // the wall behind them, and what is over their heads
@@ -201,28 +215,36 @@ const TEAMS = {
   orange: [M.orange, M.orangeDark, 'WOOF WOOF'],
 } as const;
 
-/** All of it, by name; `-bend`: the one for a corner. */
+/** Something of each tier there is, by its name: for a side, and for a corner (`-bend`), where its
+ * front is so far from the middle of that. */
+const tiers = <T>(
+  make: (t: Tier, team: (typeof TEAMS)[keyof typeof TEAMS], r: number, at: number) => T,
+): Record<string, () => T> =>
+  Object.fromEntries(
+    Object.entries(TEAMS).flatMap(([name, team]) =>
+      Object.entries(TIERS).flatMap(([which, t]) => [
+        [`tier-${which}-${name}`, () => make(t, team, 0, 0)],
+        [`tier-${which}-${name}-bend`, () => make(t, team, BEND, BEND + t.at)],
+      ]),
+    ),
+  );
+
+/** All of it, by name. */
 export const STADIUM: Readonly<Record<string, () => Volume>> = {
   'corner-stand': () => splayed(stand(), BEND),
-  ...Object.fromEntries(
-    Object.entries(TEAMS).flatMap(([team, [main, dark, says]]) =>
-      Object.entries(TIERS).flatMap(([name, t]) => {
-        const make = (): Volume => tier(t, main, dark, says);
-        return [
-          [`tier-${name}-${team}`, make],
-          [`tier-${name}-${team}-bend`, () => splayed(make(), BEND, BEND + t.at, TIER)],
-        ] as const;
-      }),
-    ),
-  ),
+  ...tiers((t, [main, dark, says], r, at) => {
+    const v = tier(t, main, dark, says);
+    return r ? splayed(v, r, at, TIER) : v;
+  }),
   mast,
   ...Object.fromEntries(PAINTS.map((_, i) => [`board${i}`, () => board(i)])),
 };
 
-/** Those that look another way from afar. */
-export const CROWDED: Readonly<Record<string, () => Volume>> = {
-  stand: filled,
-  'corner-stand': () => splayed(filled(), BEND),
+/** Who sits on those that have a crowd on them, as one sees them from afar. */
+export const CROWDS: Readonly<Record<string, () => Crowd>> = {
+  stand: () => onStand(),
+  'corner-stand': () => onStand(BEND),
+  ...tiers((t, [main], r, at) => onTier(t, main, r, at)),
 };
 
 /** How big the blocks of those are that have bigger ones. */
