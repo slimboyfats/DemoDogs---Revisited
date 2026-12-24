@@ -30,6 +30,10 @@ export interface Loose {
   burnt?: number;
   /** Which way round it is, and stays: any other tumbles. */
   turn?: number;
+  /** Seconds until it is there. */
+  wait?: number;
+  /** It burns, and leaves a trail of that behind it as it flies: how big the bits of it are. */
+  trail?: number;
 }
 
 /** What something burning looks like as it cools. */
@@ -72,8 +76,10 @@ const SHADE = 40;
 
 /** How much longer a cube that falls is there where it hardly pulls. */
 const SLOW = 1.7;
+/** How many bits a second a trail is made of. */
+const BITS = 30;
 
-const FIELDS = 18;
+const FIELDS = 19;
 const enum F {
   X,
   Y,
@@ -93,6 +99,7 @@ const enum F {
   SPIN,
   SOFT,
   BURNT,
+  TRAIL,
 }
 
 export class Cubes {
@@ -140,7 +147,7 @@ export class Cubes {
     all[o + F.VY] = c.vy;
     all[o + F.VZ] = c.vz;
     all[o + F.SIZE] = c.size;
-    all[o + F.AGE] = 0;
+    all[o + F.AGE] = -(c.wait ?? 0);
     all[o + F.LIFE] = slow ? c.life * SLOW : c.life;
     all[o + F.M] = c.m;
     all[o + F.FALL] = (c.fall ?? 0) * (slow ? this.pull : 1);
@@ -151,6 +158,26 @@ export class Cubes {
     all[o + F.SPIN] = c.turn === undefined ? (this.roll() - 0.5) * (soft ? 2 : 8) : 0;
     all[o + F.SOFT] = soft;
     all[o + F.BURNT] = c.burnt ?? -1;
+    all[o + F.TRAIL] = c.trail ?? 0;
+  }
+
+  /** One more bit of the trail of what burns as it flies: that cools to soot, and hangs there. */
+  private leave(o: number): void {
+    const { all } = this;
+    const t = all[o + F.AGE]! / all[o + F.LIFE]!;
+    this.add({
+      x: all[o + F.X]!,
+      y: all[o + F.Y]!,
+      z: all[o + F.Z]!,
+      vx: all[o + F.VX]! * 0.08,
+      vy: all[o + F.VY]! * 0.08,
+      vz: 8 + this.roll() * 10,
+      size: all[o + F.TRAIL]! * (1.1 - 0.6 * t) * (0.75 + this.roll() * 0.5),
+      life: 0.45 + this.roll() * 0.3,
+      m: M.fire,
+      burnt: 0.3 + 0.5 * t,
+      drag: 1.5,
+    });
   }
 
   /** A blast blows whatever is loose within `reach` of it away, smoke more than stones. */
@@ -176,6 +203,7 @@ export class Cubes {
     for (let i = 0; i < this.n; i++) {
       const o = i * FIELDS;
       const age = (all[o + F.AGE]! += dt);
+      if (age < 0) continue;
       if (age >= all[o + F.LIFE]!) {
         this.n--;
         all.copyWithin(o, this.n * FIELDS, (this.n + 1) * FIELDS);
@@ -190,6 +218,7 @@ export class Cubes {
       all[o + F.Y]! += all[o + F.VY]! * dt;
       all[o + F.Z]! += all[o + F.VZ]! * dt;
       all[o + F.TURN]! += all[o + F.SPIN]! * dt;
+      if (all[o + F.TRAIL] && Math.floor(age * BITS) > Math.floor((age - dt) * BITS)) this.leave(o);
       let low = all[o + F.SIZE]! / 2;
       // over the highest meadow there is nothing to fall on
       if (all[o + F.FALL]! > 0 && all[o + F.Z]! < low + 11 && all[o + F.VZ]! < 0)
@@ -211,6 +240,7 @@ export class Cubes {
     for (let i = 0; i < this.n; i++) {
       const o = i * FIELDS;
       const t = all[o + F.AGE]! / all[o + F.LIFE]!;
+      if (t < 0) continue;
       const from = all[o + F.FROM]!;
       const turn = all[o + F.TURN]!;
       const soft = all[o + F.SOFT]!;
@@ -257,7 +287,8 @@ export class Cubes {
         z,
         size,
         turn,
-        all[o + F.SPIN] ? 0.35 : 0,
+        // what swells is smoke or fire, and that has no worn edges: told by tipping it the other way
+        from < 1 ? -0.35 : all[o + F.SPIN] ? 0.35 : 0,
         m,
         (Swarm.glow(m) + all[o + F.GLOW]!) / 2,
         1 + (i % 3),

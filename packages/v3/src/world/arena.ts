@@ -124,6 +124,7 @@ export const ARENA_DAY: Light = {
   ...NOON,
   from: normalize([-0.56, -0.5, 0.98]),
   sun: [1, 0.94, 0.82],
+  breeze: 0.09,
 };
 
 // ---- the ground

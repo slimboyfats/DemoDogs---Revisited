@@ -17,6 +17,17 @@ export const LEAFY: ReadonlySet<number> = new Set<number>([
   M.petalYellow,
 ]);
 
+/** A wave of pressed air that runs out over the ground: where from, how far, how hard. */
+interface Wave {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly far: number;
+  readonly much: number;
+  readonly life: number;
+  age: number;
+}
+
 interface Glow {
   readonly x: number;
   readonly y: number;
@@ -43,6 +54,9 @@ export class Effects {
   readonly cubes: Cubes;
   /** The glow in the air about what burns: where, how wide, how bright, how old, for how long. */
   private readonly glows: Glow[] = [];
+  private readonly waves: Wave[] = [];
+  /** How much is going up just now: each blast adds one, and that is forgotten within two seconds. */
+  private busy = 0;
   /** How hard the picture shakes, falling off by itself. */
   shake = 0;
   /** Where the driver looks: shaking is felt less from further off. */
@@ -51,13 +65,13 @@ export class Effects {
   shown: Area | null = null;
 
   constructor(floor: (x: number, y: number) => number) {
-    this.cubes = new Cubes(3600, floor);
+    this.cubes = new Cubes(4000, floor);
   }
 
   clear(): void {
     this.cubes.clear();
-    this.glows.length = 0;
-    this.shake = 0;
+    this.glows.length = this.waves.length = 0;
+    this.shake = this.busy = 0;
   }
 
   draw(r: Renderer): void {
@@ -65,6 +79,12 @@ export class Effects {
     for (const g of this.glows) {
       const t = 1 - g.age / g.life;
       r.halos.add(g.x, g.y, g.z, g.size * (0.75 + 0.25 * t), 0, 0, g.m, g.much * t * t);
+    }
+    for (const w of this.waves) {
+      const t = w.age / w.life;
+      // quick at first, and weaker the wider it gets
+      const out = 1 - (1 - t) * (1 - t);
+      r.pools.wave(w.x, w.y, w.z, w.far * (0.18 + 0.82 * out), w.far * 0.11, w.much * (1 - t));
     }
   }
 
@@ -92,10 +112,15 @@ export class Effects {
   step(dt: number): void {
     this.cubes.step(dt);
     this.shake *= Math.exp(-7 * dt);
+    this.busy *= Math.exp(-1.6 * dt);
     const { glows } = this;
     let k = 0;
     for (const g of glows) if ((g.age += dt) < g.life) glows[k++] = g;
     glows.length = k;
+    const { waves } = this;
+    k = 0;
+    for (const w of waves) if ((w.age += dt) < w.life) waves[k++] = w;
+    waves.length = k;
   }
 
   jolt(x: number, y: number, much: number): void {
@@ -1000,158 +1025,177 @@ export class Effects {
     });
   }
 
-  /** A blast: a ball of flame, burning blocks thrown out of it, smoke that rises, dust all round. */
+  /**
+   * A blast: a flash, a ball of fire that pops up in lumps and stands there for a moment, burning
+   * bits that fly off in long arcs with a trail behind them, a column of smoke, and a wave that runs
+   * out over the ground. All that is in the ball cools at one pace, white in the middle and red at
+   * its rim: thrown together by a dice it was a heap of confetti.
+   */
   blast(x: number, y: number, z: number, r: number, earth: number): void {
     this.jolt(x, y, 2 + r * 0.32);
     if (!this.seen(x, y)) return;
     const k = r / 17;
-    // water swallows most of the smoke
+    const big = Math.sqrt(k);
+    // where a lot goes up at once each has its ball of fire, but less that flies about
+    const calm = 1 / (1 + this.busy * 1.4);
+    this.busy++;
+    // water swallows most of the fire and the smoke
     const wet = earth === M.foam;
     // what is in the air already is blown out of the way
     this.cubes.push(x, y, z, r * 6.5, 210 * k);
-    this.glow(x, y, z + r * 0.6, r * 4.6, 0.7, 0.6);
-    this.glow(x, y, z + r * 0.7, r * 2.2, 1, 0.13, M.white);
-    const out = (much: number): [number, number, number] => {
-      const a = this.p * Math.PI * 2;
-      const up = this.p;
-      const flat = Math.sqrt(1 - up * up) * much;
-      return [Math.cos(a) * flat, Math.sin(a) * flat, up * much];
-    };
-    const big = Math.sqrt(k);
-    // the ball: solid blocks of flame, hottest in the middle, that shrink as they cool
-    for (let i = 0; i < 130 * k; i++) {
-      const far = this.p;
-      const [ox, oy, oz] = out(r * 0.85 * far);
-      const [vx, vy, vz] = out((60 + 150 * far) * big);
-      this.cubes.add({
-        x: x + ox,
-        y: y + oy,
-        z: z + 3 + oz,
-        vx: vx * 0.6 + ox * 7,
-        vy: vy * 0.6 + oy * 7,
-        vz: vz * 0.7 + 30,
-        size: (9.5 - far * 5 + this.p * this.p * 4) * big,
-        life: 0.32 + this.p * 0.5,
-        m: M.fire,
-        fall: -34,
-        drag: 4.5,
-        from: 0.6,
-        // white hot in the middle, red already at its edge
-        burnt: far * (0.25 + this.p * 0.4),
-      });
-    }
-    // tongues of it that shoot out further than the rest
-    for (let i = 0; i < 7; i++) {
-      const [ux, uy, uz] = out(1);
-      for (let j = 0; j < 7; j++) {
-        const v = (90 + j * 34) * big;
-        this.cubes.add({
-          x: x + ux * r * 0.4,
-          y: y + uy * r * 0.4,
-          z: z + 4 + uz * r * 0.4,
-          vx: ux * v + this.n * 24,
-          vy: uy * v + this.n * 24,
-          vz: uz * v + 34 + this.n * 24,
-          size: (7.4 - j * 0.72) * big,
-          life: 0.24 + j * 0.035 + this.p * 0.12,
-          m: M.fire,
-          fall: 40,
-          drag: 2.6,
-          burnt: 0.08 + j * 0.05,
-        });
-      }
-    }
-    // black smoke that boils up out of it, in blocks as well
-    for (let i = 0; i < (wet ? 12 : 46) * k; i++) {
-      const a = this.p * Math.PI * 2;
-      const far = r * (0.1 + this.p * 0.75);
-      this.cubes.add({
-        x: x + Math.cos(a) * far,
-        y: y + Math.sin(a) * far,
-        z: z + 8 + this.p * r * 0.9,
-        vx: Math.cos(a) * (24 + this.p * 64),
-        vy: Math.sin(a) * (24 + this.p * 64),
-        vz: 52 + this.p * 96,
-        size: (3.6 + this.p * this.p * 6.4) * big,
-        life: 0.6 + this.p * 1.1,
-        m: this.p > 0.5 ? M.char : M.smoke,
-        fall: -6,
-        drag: 2.3,
-        from: 0.12,
-      });
-    }
-    // what it throws about, burning, down to the road where it goes out
-    for (let i = 0; i < 44 * k; i++) {
-      const [vx, vy, vz] = out((80 + this.p * 200) * big);
+    this.glow(x, y, z + r * 0.8, r * 6.5, 1, 0.17, M.white);
+    this.glow(x, y, z + r * 0.8, r * 5.2, 0.8, 0.62);
+    this.waves.push({ x, y, z, far: r * 6.4, much: 0.3 + 0.6 * calm, life: 0.42, age: 0 });
+    this.ball(x, y, z, r * 2, wet ? 0.5 : 1);
+    this.column(x, y, z, r * 2, wet, 0.35 + 0.65 * calm);
+    // bits of it that shoot off burning
+    const bits = Math.round((3 + 3 * k) * calm * calm);
+    for (let i = 0; i < bits; i++) {
+      const a = ((i + this.p * 0.8) / bits) * Math.PI * 2;
+      const v = (95 + this.p * 110) * big;
       this.cubes.add({
         x,
         y,
-        z: z + 4,
-        vx,
-        vy,
-        vz: vz * 0.8 + 70,
-        size: 1.8 + this.p * 3.2,
-        life: 0.7 + this.p * 0.9,
-        m: M.fire,
-        fall: 300,
-        burnt: 0.12 + this.p * 0.45,
-      });
-    }
-    for (let i = 0; i < 26 * k; i++) {
-      const [vx, vy, vz] = out((80 + this.p * 170) * big);
-      this.cubes.add({
-        x,
-        y,
-        z: z + 3,
-        vx,
-        vy,
-        vz: vz + 90,
-        size: 1.6 + this.p * 3.2,
-        life: 1.1 + this.p * 1.6,
-        m: this.p > 0.4 ? earth : M.char,
-        fall: 300,
-      });
-    }
-    // the haze that hangs there for a while
-    for (let i = 0; i < 26 * k; i++) {
-      const a = this.p * Math.PI * 2;
-      const v = 14 + this.p * 40;
-      const far = r * this.p * 0.8;
-      this.cubes.add({
-        x: x + Math.cos(a) * far,
-        y: y + Math.sin(a) * far,
-        z: z + 6 + this.p * r,
+        z: z + r * 0.5,
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
-        vz: 24 + this.p * 60,
-        size: (7 + this.p * 9) * big,
-        life: 1 + this.p * 1.5,
-        m: wet ? M.foam : this.p > 0.4 ? M.smoke : M.puffDark,
-        fall: -8,
-        drag: 1.5,
-        from: 0.3,
-        soft: 0.42,
+        vz: (120 + this.p * 110) * big,
+        size: (3 + this.p * 2.4) * big,
+        life: 0.95 + this.p * 0.5,
+        m: M.fire,
+        fall: 300,
+        burnt: 0.1,
+        trail: 4.2 * big,
+      });
+    }
+    // sparks, gone at once
+    for (let i = 0; i < 26 * calm; i++) {
+      const a = this.p * Math.PI * 2;
+      const up = 0.1 + this.p * 0.8;
+      const v = (240 + this.p * 200) * big;
+      this.cubes.add({
+        x,
+        y,
+        z: z + r * 0.4,
+        vx: Math.cos(a) * v * (1 - up * 0.5),
+        vy: Math.sin(a) * v * (1 - up * 0.5),
+        vz: v * up,
+        size: 1.4 + this.p * 1.6,
+        life: 0.22 + this.p * 0.25,
+        m: M.fireGold,
+        drag: 1.6,
+        glow: 0.6,
+      });
+    }
+    // the ground it stood on
+    for (let i = 0; i < 24 * k * calm; i++) {
+      const a = this.p * Math.PI * 2;
+      const v = (50 + this.p * 130) * big;
+      this.cubes.add({
+        x: x + Math.cos(a) * r * 0.5,
+        y: y + Math.sin(a) * r * 0.5,
+        z: z + 3,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        vz: (110 + this.p * 130) * big,
+        size: 1.8 + this.p * 3.4,
+        life: 1.1 + this.p * 1.2,
+        m: this.p > 0.3 ? earth : M.char,
+        fall: 300,
       });
     }
     this.thump(x, y, z, 160 * k);
-    // the wave itself, low over the ground: dust that is swept outwards, thinning as it goes
-    const n = Math.round(52 * big);
+    // dust that is swept along by the wave
+    const n = Math.round(48 * big * calm);
     for (let i = 0; i < n; i++) {
       const a = ((i + this.p) / n) * Math.PI * 2;
-      const v = (310 + this.p * 70) * big;
+      const v = (620 + this.p * 160) * big;
       this.cubes.add({
         x: x + Math.cos(a) * r,
         y: y + Math.sin(a) * r,
-        z: z + 1 + this.p * 3,
+        z: z + 1.5 + this.p * 3,
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
-        vz: 6 + this.p * 8,
+        vz: 8 + this.p * 14,
         size: 3 + this.p * this.p * 6,
-        life: 0.4 + this.p * 0.3,
+        life: 0.4 + this.p * 0.35,
         m: M.puff,
-        drag: 3.4,
+        drag: 7,
         from: 0.45,
-        ...(i % 3 ? { soft: 0.6 } : {}),
+      });
+    }
+  }
+
+  /** The ball of fire of a blast, out to `r`: lumps all over it, each of them a heap of blocks. */
+  private ball(x: number, y: number, z: number, r: number, much: number): void {
+    const lumps = 13;
+    const each = Math.round((6 + r * 0.14) * much);
+    const round = this.p * 6.3;
+    /** How soon it is as big as it gets. */
+    const pops = 9;
+    for (let i = 0; i < lumps; i++) {
+      // the first right on top, the others round about it lower and lower
+      const up = 1 - (i / lumps) * 0.96;
+      const a = round + i * 2.39996;
+      const flat = Math.sqrt(1 - up * up);
+      const [lx, ly, lz] = [Math.cos(a) * flat * 0.6, Math.sin(a) * flat * 0.6, up * 0.62];
+      // some of them are hotter than others, or one would not tell one from the next
+      const cool = (((i * 5) % lumps) / lumps) * 0.24;
+      for (let j = 0; j < each; j++) {
+        const b = this.p * Math.PI * 2;
+        const h = this.n * 2;
+        const w = Math.sqrt(1 - h * h) * (0.25 + this.p * 0.2);
+        const [ox, oy, oz] = [
+          lx + Math.cos(b) * w,
+          ly + Math.sin(b) * w,
+          Math.max(lz + h * 0.42, 0),
+        ];
+        // how far out in it: white hot in the middle, red at its rim
+        const far = Math.min(1, Math.hypot(ox, oy, oz * 0.85));
+        this.cubes.add({
+          x: x + ox * r * 0.2,
+          y: y + oy * r * 0.2,
+          z: z + 3 + oz * r * 0.2,
+          vx: ox * r * 0.8 * pops,
+          vy: oy * r * 0.8 * pops,
+          vz: oz * r * 0.8 * pops,
+          size: r * (0.33 - far * 0.13 + this.p * 0.07),
+          life: 0.56 + (1 - far) * 0.16 + this.p * 0.1,
+          m: M.fire,
+          fall: -190,
+          drag: pops,
+          from: 0.55,
+          burnt: far * far * 0.24 + cool + this.p * 0.04,
+        });
+      }
+    }
+  }
+
+  /** The smoke of a blast: it boils up out of the ball as that goes out, black at first, and rises. */
+  private column(x: number, y: number, z: number, r: number, wet: boolean, much: number): void {
+    const n = Math.round((wet ? 0.6 : 1.7) * r * much);
+    for (let i = 0; i < n; i++) {
+      const late = i / n;
+      const a = i * 2.39996 + this.p;
+      const out = Math.sqrt(this.p);
+      const wide = r * (0.66 - 0.3 * late) * out;
+      // every third is a heap of small ones that one sees through, to hold them together
+      const soft = i % 3 === 0;
+      this.cubes.add({
+        x: x + Math.cos(a) * wide,
+        y: y + Math.sin(a) * wide,
+        z: z + r * (0.95 - 0.55 * out + 0.2 * this.p),
+        vx: Math.cos(a) * out * 34,
+        vy: Math.sin(a) * out * 34,
+        vz: 62 + (1 - out) * 46 + late * 34,
+        size: r * (soft ? 0.5 + this.p * 0.25 : 0.12 + this.p * 0.13),
+        life: 1 + this.p * 0.9,
+        m: wet ? M.foam : late < 0.4 && !soft ? M.char : late < 0.8 ? M.smoke : M.puffDark,
+        fall: -12,
+        drag: 1.4,
+        from: 0.3,
+        wait: 0.2 + late * 0.4,
+        ...(soft ? { soft: 0.5 } : {}),
       });
     }
   }

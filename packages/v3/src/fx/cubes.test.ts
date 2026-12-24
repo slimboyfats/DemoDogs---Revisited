@@ -74,3 +74,35 @@ test('a full house makes room for new ones', () => {
   for (let i = 0; i < 25; i++) cubes.add(bit);
   expect(cubes.count).toBe(10);
 });
+
+test('what has to wait is neither there nor moves until it is its turn, and then has all its time', () => {
+  const { r, solid } = counter();
+  const cubes = new Cubes();
+  cubes.add({ ...bit, vx: 10, wait: 0.5 });
+  const there = Array.from({ length: 16 }, () => {
+    solid.length = 0;
+    cubes.step(0.1);
+    cubes.draw(r);
+    return solid[0]?.[0] ?? null;
+  });
+  expect(there.slice(0, 4)).toEqual([null, null, null, null]);
+  // it starts from where it was put, a second later it is gone
+  expect(there[5]).toBeLessThan(3);
+  expect(there[13]).toBeGreaterThan(there[5]!);
+  expect(there[15]).toBeNull();
+});
+
+test('what burns leaves a trail of smaller bits behind it, in the air it came through', () => {
+  const { r, solid } = counter();
+  const cubes = new Cubes();
+  cubes.add({ ...bit, size: 3, life: 2, vx: 100, burnt: 0, trail: 2 });
+  for (let i = 0; i < 60; i++) cubes.step(1 / 120);
+  cubes.draw(r);
+  const [first, ...rest] = solid as [number[], ...number[][]];
+  expect(rest.length).toBeGreaterThan(10);
+  expect(Math.max(...rest.map((c) => c[0]!))).toBeLessThanOrEqual(first[0]!);
+  expect(Math.max(...rest.map((c) => c[3]!))).toBeLessThan(first[3]!);
+  // it goes out, and so does all it left
+  for (let i = 0; i < 400; i++) cubes.step(1 / 120);
+  expect(cubes.count).toBe(0);
+});

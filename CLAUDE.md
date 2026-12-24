@@ -176,7 +176,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   world lies land in slices and a sky with clouds of blocks (engine/afar.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
   on the way there; a coat is lit as looked at from right before it (`u_about` in painter.ts), not from the south as in a
-  race; and how much light the ground gives back is the world's own (`Light.back`: more of it on the moon). What
+  race; and how much light the ground gives back is the world's own (`Light.back`: more of it on the moon). `LIVING` (shaders.ts) has wind and light run through the grass and ice glitter,
+  as much as the world's `Light.breeze` and `glitter` say; the ground near by and far off both call it. What
   is painted at a slant is read out of copies, each half as fine: `Halves` makes them and tries out once what the chip
   at hand lets it do. **Never copy or draw from one level or page of a texture into another of the same one**: Joel's
   phone leaves that black and says nothing. The eye is `Chase` (game/chase.ts): far off, high up, level, turning softly.
@@ -215,7 +216,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **A V3 blast is felt by all about it.** `Game.blast` digs, bites and throws; `gust` sends a wave (world/gusts.ts)
   worked out from the clock when a thing is drawn, so nothing is stepped: trees and flags sway away and come back,
   what is loose hops, the crowd leaps, leaves come off (`shed`), vehicles rock on their springs, the picture is
-  knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What wheels, tracks and feet
+  knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What one sees of the blast is
+  `Effects.blast`: a flash, a ball of fire in lumps whose blocks all cool at one pace (a dice for each of them made a heap
+  of confetti), burning bits that leave a trail (`Loose.trail`), black smoke that comes a moment later (`Loose.wait`), a
+  ring of pressed air over the ground (`Pools.wave`); where a lot goes up at once each has its ball and less of the rest
+  (`calm`). What swells (`from` under 1) is fire or smoke and has no worn edges. What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
   out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`).
   A loose cube never looks bigger than a small part of the picture, however near to the eye it flies, and from behind none

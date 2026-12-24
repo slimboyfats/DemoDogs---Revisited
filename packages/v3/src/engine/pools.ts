@@ -42,6 +42,13 @@ export class Pools {
     this.put(x, y, z, 0, 0, 0, r, 1, red, green, blue);
   }
 
+  /** A wave that runs through what lies there: its crest `r` blocks out from a place and `wide`
+   * from there to where nothing is left of it, brighter by so much, with the dark of a hollow
+   * behind it. */
+  wave(x: number, y: number, z: number, r: number, wide: number, much: number): void {
+    this.put(x, y, z, 0, r, r, wide * 2, 2, much, much, much);
+  }
+
   private put(...of: readonly number[]): void {
     const o = this.n++ * SIZE;
     if (o === this.data.length) {
@@ -114,6 +121,12 @@ flat in vec4 v_size;
 flat in vec3 v_color;
 out vec4 o_color;
 void main() {
+  if (v_size.w > 1.5) {
+    float d = (length(v_p) - v_size.x) / v_size.z;   // from its crest, -1 to 1 for as wide as it is
+    float crest = max(1.0 - d * d * 4.0, 0.0), hollow = max(1.0 - (d + 0.6) * (d + 0.6) * 4.0, 0.0);
+    o_color = vec4(v_color * crest * crest, 1.0 - 0.35 * v_color.g * hollow);
+    return;
+  }
   vec2 e = max(abs(v_p) - v_size.xy, 0.0) / v_size.z;
   float k = max(1.0 - dot(e, e), 0.0);
   k *= k;

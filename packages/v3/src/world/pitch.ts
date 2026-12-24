@@ -181,8 +181,10 @@ export function road(
 ): number {
   if (off > half - 7) return of(M.line, 0.45 + roll * 0.3);
   if (off < 3.5 && Math.floor(along / 44) & 1) return of(M.line, 0.4 + roll * 0.3);
-  const worn = waves(x / 34, y / 34, 7) * 0.6 + waves(x / 9, y / 9, 8) * 0.4;
-  return of(worn + roll * 0.22 > 0.86 ? M.tarWorn : M.tar, 0.22 + worn * 0.24 + roll * 0.25);
+  // a little darker where the wheels go
+  const lane = Math.max(0, 1 - Math.abs(off / half - 0.52) * 5);
+  const soft = waves(x / 50, y / 50, 7);
+  return of(M.tar, 0.4 + soft * 0.16 - lane * 0.16 + roll * 0.2);
 }
 
 /** How far inside of an oblong of this half size a place is. */

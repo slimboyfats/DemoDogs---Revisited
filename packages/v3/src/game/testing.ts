@@ -25,7 +25,7 @@ export class Blank {
   readonly marks = new Marks();
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
   readonly domes = { add: nothing };
-  readonly pools = { shade: nothing, light: nothing };
+  readonly pools = { shade: nothing, light: nothing, wave: nothing };
   readonly kept = {
     spoil: nothing,
     came: nothing,
