@@ -92,6 +92,9 @@ export type Tools = Readonly<
  * of them a second. `some`: squares of a world that comes into sight as one goes, `behind` if many of
  * those in the picture are missing; `again`: such as look another way by now. */
 const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4, behind: 8, again: 2 } as const;
+/** Squares of shadows a frame at the most for the sake of those: where the sun is low one of them may
+ * take a dozen. */
+const SHADES = 20;
 /** So many that are missing are many. */
 const MANY = 8;
 /** Milliseconds to a frame there; and one that comes after so many times that long does no more. */
@@ -194,6 +197,14 @@ function each({ x0, y0, x1, y1 }: Area, f: (a: number, b: number) => void): void
   for (let b = square(y0); b <= square(y1); b++)
     for (let a = square(x0); a <= square(x1); a++) f(a, b);
 }
+
+/** The stretch a square is. */
+const ownOf = (a: number, b: number): Area => ({
+  x0: a * SQUARE,
+  y0: b * SQUARE,
+  x1: (a + 1) * SQUARE,
+  y1: (b + 1) * SQUARE,
+});
 
 /** Whether a square is one of them. */
 const touches = ({ x0, y0, x1, y1 }: Area, a: number, b: number): boolean =>
@@ -511,8 +522,7 @@ export class Kept {
     };
     const { x0, y0, x1, y1 } = view;
     for (const { a, b } of paint) {
-      const own = { x0: a * SQUARE, y0: b * SQUARE, x1: (a + 1) * SQUARE, y1: (b + 1) * SQUARE };
-      each(grown(this.falls(own, some ? still.high : SWELL), 8), (i, j) => {
+      each(grown(this.falls(ownOf(a, b), some ? still.high : SWELL), 8), (i, j) => {
         have(suns, lists.sun, i, j, true, 0);
       });
       have(rounds, lists.round, a, b, true, 0);
@@ -929,9 +939,25 @@ export class Kept {
       [old, SPARE.again],
     ] as const) {
       l.sort((p, q) => p.far - q.far);
-      now.push(...l.slice(0, this.much(most)));
+      const shades = new Set<number>();
+      let n = this.much(most);
+      for (const s of l) {
+        if (!n--) break;
+        // the first of them comes whatever it takes
+        this.shades(s, still, (i, j) => shades.add(keyOf(i, j)));
+        if (shades.size > this.much(SHADES) && n < this.much(most) - 1) break;
+        now.push(s);
+      }
     }
     return now.filter((s) => sheet.place(s));
+  }
+
+  /** The squares of shadows that are to be drawn before one of a big world is painted. */
+  private shades({ a, b }: Spot, { high }: Still, f: (a: number, b: number) => void): void {
+    const { sun } = this.maps!;
+    each(grown(this.falls(ownOf(a, b), high), 8), (i, j) => {
+      if (!sun.fresh(i, j)) f(i, j);
+    });
   }
 
   /** So many of something a frame, as long as this one is. */
