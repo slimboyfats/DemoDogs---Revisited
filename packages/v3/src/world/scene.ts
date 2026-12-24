@@ -739,22 +739,26 @@ export class Scene implements Still {
   /** Draw something as it is from afar: in blocks as big as they may be there without one noticing.
    * `s`: it may be hurt. */
   afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
-    const { r, bigger } = this;
+    const { r } = this;
     const least = r.size(x, y);
     const hurt = h !== model.h;
     if (hurt && s!.asOf !== h) this.asks(s!);
     const looks = (hurt ? s!.distant : model.distant)?.looks;
-    const as = ({ h, n }: Afar['looks'][number]): void => {
-      bigger.set(m);
-      for (let i = 0; i < 12; i++) bigger[i]! *= n;
-      r.far(h, bigger);
-    };
-    if (looks?.length && least > model.scale)
-      as(looks.find((o) => o.size >= least) ?? looks.at(-1)!);
+    if (looks?.length && least > model.scale) this.as(looks, least, m);
     else r.far(h, m);
     // who sits there is gone once anything happened to it
-    const { crowd } = model;
-    if (crowd && !hurt) as(crowd.find((o) => o.size >= least) ?? crowd.at(-1)!);
+    if (model.crowd && !hurt) this.as(model.crowd, least, m);
+  }
+
+  /** Draw that one of its looks whose blocks are as big as they may be. */
+  private as(looks: Afar['looks'], least: number, m: Mat4): void {
+    const { bigger } = this;
+    let k = 0;
+    while (k < looks.length - 1 && looks[k]!.size < least) k++;
+    const { h, n } = looks[k]!;
+    for (let i = 0; i < 12; i++) bigger[i] = m[i]! * n;
+    for (let i = 12; i < 16; i++) bigger[i] = m[i]!;
+    this.r.far(h, bigger);
   }
 
   /** Have a builder work out what something that was hurt is from afar. */

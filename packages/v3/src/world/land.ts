@@ -1,6 +1,7 @@
 import { about } from '../engine/area';
 import type { Brush } from '../engine/batch';
 import { sq } from '../engine/exact';
+import type { Mesh } from '../engine/mesher';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
 import type { Pool } from '../work/pool';
@@ -56,6 +57,12 @@ const TAKES_IN = 1.45;
 /** How far a square reaches from its middle, with all that swells or grows on it. */
 const REACH = SQUARE * 0.71 + 30;
 
+/** So many squares to a side are found by their place in a table. */
+const TABLE = 128;
+/** So many to a side are looked at together, whether any of them is in the picture. */
+const LOT = 4;
+
+const keyOf = (a: number, b: number): number => (a + 2048) * 4096 + b + 2048;
 const square = (v: number): number => Math.floor(v / SQUARE);
 
 /** From where one looks at it, and which way. */
@@ -67,6 +74,8 @@ export type Looks = Pick<Camera, 'at' | 'away' | 'heading'>;
  */
 export class Land {
   private readonly squares = new Map<number, Square>();
+  /** The same by where they are, for those about the middle of the world: that is nearly all. */
+  private readonly table = new Array<Square | undefined>(TABLE * TABLE).fill(undefined);
   private readonly bit = new Patch(BIT);
   private frame = 0;
   private readonly middle = { x: 0, y: 0 };
@@ -75,6 +84,8 @@ export class Land {
   /** Squares by the last bits of where they are: most questions are about one of a few. */
   private readonly recent: (Square | undefined)[] = new Array<undefined>(1024).fill(undefined);
   private built = 0;
+  /** Which lots of them (`LOT`) are in the picture, for the rows that are drawn just now. */
+  private readonly lots: boolean[] = [];
   /** Squares nobody has seen yet, built while the builders have nothing else to do. */
   private later: readonly (readonly [number, number])[] = [];
   private sooner = 0;
@@ -109,7 +120,20 @@ export class Land {
   }
 
   private square(a: number, b: number): Square {
-    const key = (a + 2048) * 4096 + (b + 2048);
+    const u = a + TABLE / 2;
+    const v = b + TABLE / 2;
+    // (one that is less than nothing is more than all of them that way)
+    if (u >>> 0 >= TABLE || v >>> 0 >= TABLE) return this.other(a, b);
+    return (this.table[v * TABLE + u] ??= this.other(a, b));
+  }
+
+  /** The same if it was ever asked for. */
+  private known(a: number, b: number): Square | undefined {
+    return this.squares.get(keyOf(a, b));
+  }
+
+  private other(a: number, b: number): Square {
+    const key = keyOf(a, b);
     let s = this.squares.get(key);
     if (!s) {
       s = {
@@ -269,11 +293,32 @@ export class Land {
   /** Give every square back: nobody looks at it again. */
   leave(): void {
     this.left = true;
-    for (const s of this.squares.values()) if (s.h) this.r.release(s.h);
+    for (const s of this.squares.values()) if (s.h) this.gives(s.h);
+    if (this.even) this.r.release(this.even);
+    this.even = null;
     this.squares.clear();
+    this.table.fill(undefined);
   }
 
   private left = false;
+
+  /** What a square looks like that is as level as a table, once for all of them: in an arena those are
+   * nearly all there are. */
+  private even: Handle | null = null;
+
+  /** Put the picture of a square on the graphics chip. In a big world it is only ever drawn as it was
+   * painted, so what its blocks are made of does not matter; and only a hole throws a shadow worth the
+   * while. */
+  private laid(mesh: Mesh, dug: boolean): Handle {
+    const passes = PASS.back | PASS.bare | (dug ? PASS.sun : 0);
+    if (dug || this.sees === Infinity || mesh.quadCount !== 1 || mesh.glass)
+      return this.r.upload(mesh, passes);
+    return (this.even ??= this.r.upload(mesh, passes));
+  }
+
+  private gives(h: Handle): void {
+    if (h !== this.even) this.r.release(h);
+  }
 
   /** `hit`: it looks another way now; `seen`: for as long as it is in the picture, or soon will be;
    * `spare`: for some day. */
@@ -289,9 +334,8 @@ export class Land {
         s.busy = false;
         const old = s.h;
         const changed = s.shown + digs.length > 0;
-        // only a hole throws a shadow worth the while
-        s.h = this.r.upload(done.mesh, PASS.back | PASS.bare | (digs.length ? PASS.sun : 0));
-        if (old) this.r.release(old);
+        s.h = this.laid(done.mesh, digs.length > 0);
+        if (old) this.gives(old);
         else this.built++;
         s.soil = done.soil;
         s.shown = digs.length;
@@ -386,7 +430,7 @@ export class Land {
       .filter((s) => s.used < this.frame && s.h && !s.busy)
       .sort((p, q) => p.used - q.used);
     for (const s of old.slice(0, this.built - MOST + 50)) {
-      this.r.release(s.h!);
+      this.gives(s.h!);
       s.h = s.soil = null;
       s.shown = 0;
       this.built--;
@@ -408,26 +452,41 @@ export class Land {
 
   /** What a square is painted from, or null while it is not built yet. */
   soil(a: number, b: number): Uint8Array | null {
-    return this.squares.get((a + 2048) * 4096 + (b + 2048))?.soil ?? null;
+    return this.known(a, b)?.soil ?? null;
   }
 
   /** Hand over the squares about a stretch that have holes in them: those throw shadows. */
   holes({ x0, y0, x1, y1 }: Area, to: Brush): void {
     for (let b = square(y0); b <= square(y1); b++)
       for (let a = square(x0); a <= square(x1); a++) {
-        const { h, shown, at } = this.square(a, b);
-        if (h && shown) to.draw(h, at);
+        const s = this.known(a, b);
+        if (s?.h && s.shown) to.draw(s.h, s.at);
       }
   }
 
   /** Draw the squares that a stretch of the world touches, as far as they are in the picture. */
   draw({ x0, y0, x1, y1 }: Area): void {
-    const [a1, b1] = [square(x1), square(y1)];
-    for (let b = square(y0); b <= b1; b++)
-      for (let a = square(x0); a <= a1; a++) {
-        if (!this.r.sees((a + 0.5) * SQUARE, (b + 0.5) * SQUARE, 0, REACH)) continue;
-        const s = this.square(a, b);
-        if (s.h) this.r.ground(s.h, s.at, a, b);
+    const { r, lots } = this;
+    const a0 = square(x0);
+    const b0 = square(y0);
+    const a1 = square(x1);
+    const b1 = square(y1);
+    const wide = SQUARE * LOT;
+    const reach = REACH + (wide - SQUARE) * Math.SQRT1_2;
+    for (let b = b0; b <= b1; b++) {
+      // a few of them at a time first: most of a big world lies behind the eye
+      if ((b - b0) % LOT === 0)
+        for (let a = a0, k = 0; a <= a1; a += LOT, k++)
+          lots[k] = r.sees(a * SQUARE + wide / 2, b * SQUARE + wide / 2, 0, reach);
+      for (let a = a0; a <= a1; a++) {
+        if (!lots[((a - a0) / LOT) | 0]) {
+          a += LOT - 1;
+          continue;
+        }
+        if (!r.sees((a + 0.5) * SQUARE, (b + 0.5) * SQUARE, 0, REACH)) continue;
+        const s = this.known(a, b);
+        if (s?.h) r.ground(s.h, s.at, a, b);
       }
+    }
   }
 }

@@ -34,6 +34,22 @@ export class Dusky implements Shades {
     this.over(x, y, z, w, d, h, true);
   }
 
+  /** The same for a loose cube or a puff, which reaches so far every way: there are thousands. */
+  dot(x: number, y: number, z: number, r: number): void {
+    const { cells, cols, rows, sx, sy } = this;
+    const u = x - z * sx - this.x0;
+    const v = y - z * sy - this.y0;
+    const wide = r + r * Math.abs(sx) + 1;
+    const deep = r + r * Math.abs(sy) + 1;
+    if (u + wide < 0 || v + deep < 0) return;
+    // (cut off at the point it is as good as rounded down: neither is less than nothing)
+    const i0 = u > wide ? ((u - wide) / CELL) | 0 : 0;
+    const j0 = v > deep ? ((v - deep) / CELL) | 0 : 0;
+    const i1 = Math.min(cols - 1, ((u + wide) / CELL) | 0);
+    const j1 = Math.min(rows - 1, ((v + deep) / CELL) | 0);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[j * cols + i] = 1;
+  }
+
   any(x: number, y: number, z: number, w: number, d: number, h: number): boolean {
     return this.over(x, y, z, w, d, h, false);
   }

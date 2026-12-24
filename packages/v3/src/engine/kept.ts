@@ -147,9 +147,18 @@ class Rounds {
 
   /** Whether it has every square a stretch touches. */
   all(x0: number, y0: number, x1: number, y1: number): boolean {
-    const [a1, b1] = [square(x1), square(y1)];
-    for (let b = square(y0); b <= b1; b++)
-      for (let a = square(x0); a <= a1; a++) if (!this.has(a, b)) return false;
+    const { cols, rows, owner } = this;
+    const a0 = square(x0);
+    const a1 = square(x1);
+    const b1 = square(y1);
+    const from = mod(a0, cols);
+    for (let b = square(y0); b <= b1; b++) {
+      const row = mod(b, rows) * cols;
+      for (let a = a0, i = from; a <= a1; a++) {
+        if (owner[row + i] !== keyOf(a, b)) return false;
+        if (++i === cols) i = 0;
+      }
+    }
     return true;
   }
 
@@ -609,7 +618,8 @@ export class Kept {
     if (this.reach === Infinity) return true;
     const { sun, round } = this.maps!;
     if (!round.all(x0, y0, x1, y1)) return false;
-    const [x, y] = [-this.slope[0]! * high, -this.slope[1]! * high];
+    const x = -this.slope[0]! * high;
+    const y = -this.slope[1]! * high;
     return sun.all(
       x0 + Math.min(0, x),
       y0 + Math.min(0, y),

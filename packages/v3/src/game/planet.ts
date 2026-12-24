@@ -328,19 +328,27 @@ export class Planet implements Prey {
     const { x: mx, y: my, a } = this;
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const { cubes } = r;
+    // as a rule none of it is so near to the eye that it has to be smaller for that
+    const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
+    const clear = off > SEEN.near + SEEN.more + COMES.out;
     const put: Put = (x, y, z, size, turn, tip, m, glow, tone) => {
-      const far = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
+      const far = clear ? Infinity : Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
       const big = size * Math.min(1, (far - SEEN.near) / SEEN.more);
-      if (big > 0.3) r.cubes.add(x, y, z, big, turn, tip, m, glow, tone);
+      if (big > 0.3) cubes.add(x, y, z, big, turn, tip, m, glow, tone);
     };
     const thin = SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz);
     const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
     for (let k = 0; k < this.top; k++) {
       const core = k < CORE.n;
       if (!this.open[k] || !(core || this.here[k])) continue;
-      const [x, y, z] = [at[k * 3]! * EDGE, at[k * 3 + 1]! * EDGE, at[k * 3 + 2]! * EDGE];
-      const [wx, wy] = [mx + x * c - y * s, my + x * s + y * c];
+      const x = at[k * 3]! * EDGE;
+      const y = at[k * 3 + 1]! * EDGE;
+      const z = at[k * 3 + 2]! * EDGE;
+      const wx = mx + x * c - y * s;
+      const wy = my + x * s + y * c;
       const own = this.own[k]!;
       if (core) put(wx, wy, mz + z, CORE.size, a, 0, this.light, 0.8 * beats, 3);
       else {
@@ -405,19 +413,28 @@ export class Planet implements Prey {
     const { time } = this.game;
     const n = Math.min(BELT.most, Math.floor(Math.sqrt(this.n) * BELT.each));
     const way = this.k ? -1 : 1;
+    const out = this.r * BELT.out + BELT.more;
     for (let i = 0; i < n; i++) {
-      const [p, q, w] = [dice(i, 1, 7), dice(i, 2, 7), dice(i, 3, 7)];
-      const far = this.r * BELT.out + BELT.more + (p - 0.5) * 2 * BELT.wide;
+      const p = BELTED[i * 3]!;
+      const q = BELTED[i * 3 + 1]!;
+      const w = BELTED[i * 3 + 2]!;
+      const far = out + (p - 0.5) * 2 * BELT.wide;
       const b = i * 2.39996 + time * BELT.turns * way * (1.1 - p * 0.2);
       const z = mz + this.tilts(b) * far + (q - 0.5) * 2 * BELT.high;
       const lit = i % BELT.stones > 0;
       const m = lit ? this.light : this.m[Math.floor(w * this.top)]! || M.stone;
-      const [x, y] = [this.x + Math.cos(b) * far, this.y + Math.sin(b) * far];
+      const x = this.x + Math.cos(b) * far;
+      const y = this.y + Math.sin(b) * far;
       const size = lit ? 2.4 + w * 1.4 : 2 + sq(w) * 4;
       put(x, y, z, size, i + time * 2, i + time * 1.7, m, lit ? 0.6 : 0, i & 3);
     }
   }
 }
+
+/** Three dice for each that goes round it. */
+const BELTED = Float64Array.from({ length: BELT.most * 3 }, (_, i) =>
+  dice(Math.floor(i / 3), (i % 3) + 1, 7),
+);
 
 type Put = (
   x: number,

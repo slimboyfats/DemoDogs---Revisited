@@ -10,6 +10,8 @@ export interface Target {
 export class Program {
   private readonly at = new Map<string, WebGLUniformLocation | null>();
   private ready = false;
+  /** As of when it knows what hardly ever changes (`tells` in renderer.ts). */
+  told = -1;
   private readonly shaders: readonly WebGLShader[];
   readonly p: WebGLProgram;
 

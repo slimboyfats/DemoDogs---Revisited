@@ -241,6 +241,9 @@ export class Renderer {
   /** The corner of the map of what moves, and one over its size. */
   private readonly shadowAt = new Float32Array(4);
   private readonly dusky = new Dusky();
+  /** All that hardly ever changes of what the programs are told, and how often it has. */
+  private readonly known = new Float32Array(64).fill(NaN);
+  private told = 0;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -817,6 +820,7 @@ export class Renderer {
     const { afar: beyond, plain } = this;
     beyond.drifts(this.sun, this.time);
     bind(gl, UNIT.u_clouds, beyond.clouds);
+    this.facts();
     const lit = (p: Program): void => this.tells(p, vp, eye);
     const up = Math.tan(cam.lens / 2);
     const flat = Math.hypot(way[0], way[1]) || 1;
@@ -948,25 +952,48 @@ export class Renderer {
     this.cuts = false;
   }
 
+  /** See whether any of what hardly ever changes is not as it was: then every program is told. */
+  private facts(): void {
+    const { known, kept, afar, mirror } = this;
+    const { from, over, air = LOW } = afar.haze;
+    let i = 0;
+    let same = true;
+    for (const l of [this.day, this.sun, kept.slope, kept.stillAt, this.dusk, air, mirror.walls])
+      for (let k = 0; k < l.length; k++, i++) {
+        const v = Math.fround(l[k]!);
+        if (known[i] === v) continue;
+        known[i] = v;
+        same = false;
+      }
+    for (const v of [from, over]) {
+      if (known[i] !== Math.fround(v)) same = false;
+      known[i++] = v;
+    }
+    if (!same) this.told++;
+  }
+
   /** What a program has to know of where all this is, by what light, and who looks at it. */
   private tells(p: Program, vp: Mat4, eye: Vec3): void {
     const { gl, kept, afar, plain, still, at } = this;
     const { reach } = kept;
     const some = reach < Infinity;
-    gl.uniform3fv(p.u('u_light'), this.day);
+    if (p.told !== this.told) {
+      p.told = this.told;
+      gl.uniform3fv(p.u('u_light'), this.day);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+      gl.uniform2fv(p.u('u_slope'), kept.slope);
+      gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
+      gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
+      gl.uniform3fv(p.u('u_dusk'), this.dusk);
+      gl.uniform2f(p.u('u_haze'), afar.haze.from, 1 / afar.haze.over);
+      gl.uniform3fv(p.u('u_air'), afar.haze.air ?? LOW);
+      gl.uniform3fv(p.u('u_walls'), this.mirror.walls);
+    }
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-    gl.uniform3fv(p.u('u_sun'), this.sun);
     gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
-    gl.uniform2fv(p.u('u_slope'), kept.slope);
-    gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
-    gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
     gl.uniform4fv(p.u('u_shadowAt'), this.shadowAt);
-    gl.uniform3fv(p.u('u_dusk'), this.dusk);
     gl.uniform3f(p.u('u_known'), at[0], at[1], some ? reach - SQUARE * 1.5 : 1e9);
-    gl.uniform2f(p.u('u_haze'), afar.haze.from, 1 / afar.haze.over);
-    gl.uniform3fv(p.u('u_air'), afar.haze.air ?? LOW);
     gl.uniform4fv(p.u('u_drift'), afar.drift);
-    gl.uniform3fv(p.u('u_walls'), this.mirror.walls);
     if (!some) return;
     gl.uniform4f(p.u('u_fade'), at[0], at[1], reach * OVER.from, reach * OVER.to);
     gl.uniform4fv(p.u('u_whole'), plain.at);
@@ -995,6 +1022,7 @@ export class Renderer {
     bind(gl, UNIT.u_mats, this.matTex);
     afar.drifts(this.sun, this.time);
     this.mirror.make(eye, (vp, side, points) => {
+      this.facts();
       this.planes = sides(vp);
       this.from = eye;
       this.ahead = side.way;

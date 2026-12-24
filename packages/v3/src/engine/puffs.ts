@@ -205,8 +205,7 @@ export class Puffs {
   shade(g: Shades): void {
     const f = this.floats;
     for (let i = 0, o = 0; i < this.n; i++, o += SIZE) {
-      const wide = f[o + 3]! * 1.3;
-      g.put(f[o]!, f[o + 1]!, f[o + 2]!, wide, wide, wide);
+      g.dot(f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]! * 1.3);
     }
   }
 

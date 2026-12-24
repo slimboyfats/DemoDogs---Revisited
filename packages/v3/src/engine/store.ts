@@ -147,8 +147,8 @@ export class Store {
         ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass | PASS.far)
         : null,
       heads: new Int32Array(BATCHES).fill(-1),
-      near: 0,
-      most: 0,
+      near: -Infinity,
+      most: Infinity,
       seen: 0,
     };
   }

@@ -143,8 +143,7 @@ export class Swarm {
   shade(g: Shades): void {
     const f = this.floats;
     for (let i = 0, o = 0; i < this.n; i++, o += SIZE) {
-      const half = f[o + 3]! * 0.7 + f[o + 6]! * 0.5;
-      g.put(f[o]!, f[o + 1]!, f[o + 2]!, half, half, half);
+      g.dot(f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]! * 0.7 + f[o + 6]! * 0.5);
     }
   }
 

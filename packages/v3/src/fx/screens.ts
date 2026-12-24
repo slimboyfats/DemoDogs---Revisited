@@ -76,6 +76,8 @@ export class Showing {
   private readonly gone = new Set<Vehicle>();
   private word = { says: '', till: 0 };
   private last = -1;
+  /** Which of the pictures are to be seen. */
+  private readonly seen: boolean[] = [];
 
   constructor(
     private readonly game: Game,
@@ -97,23 +99,32 @@ export class Showing {
     const { screens, game, bout } = this;
     const { time } = game;
     const z = (LAMPS.high * LAMPS.big) / 2;
-    if (!screens.all.some((s) => r.sees(s.x, s.y, s.z + z, REACH))) return;
-    if (this.last >= 0 && time >= this.last && time - this.last < 1 / RATE) return;
+    const { seen } = this;
+    let any = false;
+    // whether one comes into the picture just now whose lamps are as they were when it was last there
+    let late = false;
+    for (let k = 0; k < SHOWS; k++) {
+      const was = seen[k];
+      const is = screens.all.some((s) => s.shows === k && r.sees(s.x, s.y, s.z + z, REACH));
+      seen[k] = is;
+      any ||= is;
+      late ||= is && !was;
+    }
+    if (!any) return;
+    if (!late && this.last >= 0 && time >= this.last && time - this.last < 1 / RATE) return;
     this.counts(this.last < 0 ? 1 : Math.max(0, time - this.last));
     this.last = time;
     screens.fresh = true;
-    const [first, second, long] = this.papers as [Paper, Paper, Paper];
-    if (game.waiting && !game.podium) {
-      this.greets(first, 0);
-      this.greets(second, 1);
-      this.names(long);
-    } else if (bout.over) for (const p of this.papers) this.ends(p);
-    else if (bout.left < LAST) for (const p of this.papers) this.nearly(p);
-    else {
-      const { order } = bout;
-      this.side(first, bout.teams ? 0 : order[0]!);
-      this.side(second, bout.teams ? 1 : order[0]!);
-      this.long(long);
+    for (const [k, p] of this.papers.entries()) {
+      // nobody sees what is on the others
+      if (!seen[k]) continue;
+      if (game.waiting && !game.podium) {
+        if (k < 2) this.greets(p, k);
+        else this.names(p);
+      } else if (bout.over) this.ends(p);
+      else if (bout.left < LAST) this.nearly(p);
+      else if (k < 2) this.side(p, bout.teams ? k : bout.order[0]!);
+      else this.long(p);
     }
   }
 
