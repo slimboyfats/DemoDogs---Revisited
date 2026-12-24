@@ -139,18 +139,26 @@ describe('the catfish under the ice', () => {
   });
 
   it('comes up again and again, sooner each time', () => {
-    grabs();
-    const rings: { at: number; takes: number }[] = [];
-    for (let t = 0; t < 14 && me.alive; t += 0.05) {
-      stage.goes(0.05, dodges);
-      const { lunge, does } = fish();
-      if (does === 'lunges' && lunge!.takes !== rings.at(-1)?.takes)
-        rings.push({ at: t, takes: lunge!.takes });
+    const all: number[] = [];
+    // whoever only ever dodges is caught by the edge now and then, so out of the middle three ways
+    for (const way of [FREE, 0.2, 0.37]) {
+      stage.again('bruiser');
+      me = stage.game.me;
+      grabs(way);
+      const takes: number[] = [];
+      for (let t = 0; t < 14 && me.alive; t += 0.05) {
+        stage.goes(0.05, dodges);
+        const { lunge, does } = fish();
+        if (does === 'lunges' && lunge!.takes !== takes.at(-1)) takes.push(lunge!.takes);
+      }
+      for (const [i, s] of takes.entries()) if (i > 0) expect(s).toBeLessThan(takes[i - 1]!);
+      all.push(takes.length);
+      if (takes.length > 3) expect(takes.at(-1)!).toBeLessThan(takes[0]! * 0.75);
+      // there is no place along the edge where it does not get at one
+      expect(fish().trail.back(0)[0]).toBeLessThan(2900);
     }
-    expect(rings.length).toBeGreaterThan(3);
-    expect(rings.at(-1)!.takes).toBeLessThan(rings[0]!.takes * 0.75);
-    // there is no place along the edge where it does not get at one
-    expect(fish().trail.back(0)[0]).toBeLessThan(2900);
+    expect(Math.max(...all)).toBeGreaterThan(3);
+    expect(Math.min(...all)).toBeGreaterThan(2);
   });
 
   it('swallows whoever else is in the ring, for whoever led it there', () => {

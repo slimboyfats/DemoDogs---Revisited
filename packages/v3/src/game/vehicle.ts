@@ -52,8 +52,18 @@ const TANK = { lasts: 2.4, fills: 9, slide: 2, wake: 3 } as const;
 const SLIDE = { slows: 34, turns: 1.3, keeps: 0.93, pays: 0.55, least: 0.45, most: 1 } as const;
 /** In an arena a thumb that is held to the side is a drift as well, and nobody has to brake for it:
  * whoever comes round by so much of what it can, no slower than `fast`, for as long as `least`, flies
- * along once it is straight again, and the tank fills so soon meanwhile. */
-const SWINGS = { turn: 0.36, fast: 130, least: 0.75, fills: 4.5 } as const;
+ * along once it is straight again (`round`: about that), for a part (`pays`) of that time and no longer than `most`, and the
+ * tank fills so soon meanwhile. Keys have one of their own to slide with: held for a turn they mean
+ * no more than that, and flew by what they turned to. */
+const SWINGS = {
+  round: 0.5,
+  turn: 0.36,
+  fast: 130,
+  least: 0.75,
+  pays: 0.32,
+  most: 0.6,
+  fills: 4.5,
+} as const;
 /** As slow as the brake makes one that is pointed ahead with the foot down: to stop, let go. */
 const CRAWL = 60;
 /** What a mech's jump takes out of the tank, and how fast it goes up. */
@@ -231,6 +241,8 @@ export class Vehicle {
   surge = 0;
   /** Seconds it has been sliding round a bend, the brake held with the foot down. */
   slid = 0;
+  /** Whether that is a thumb held to the side. */
+  private swings = false;
   /** Whether it is close behind another: the air is thin there. */
   wake = false;
   /** Whom it is rolling over now: that one's roof is the ground to it. */
@@ -410,7 +422,7 @@ export class Vehicle {
 
   /** Whether it has slid for long enough to fly along when it lets go. */
   get pays(): boolean {
-    return this.slid > (this.tuned ? SWINGS.least : SLIDE.least);
+    return this.slid > (this.swings ? SWINGS : SLIDE).least;
   }
 
   /** Whether it is in need of repair: a wheel or its gun gone, or not much more that it can take. */
@@ -632,17 +644,28 @@ export class Vehicle {
     const on = can && c.brake && c.gas > 0 && !this.flying && !this.whips && u > 110 && turned;
     const swings =
       this.tuned !== null &&
+      c.want !== null &&
       c.gas > 0 &&
       !this.flying &&
       !this.whips &&
       u > CRAWL - 1 &&
       this.speed > SWINGS.fast &&
       Math.abs(this.spin) > this.spec.turn * SWINGS.turn;
+    if (swings) this.swings = true;
     if (on || swings) this.slid += dt;
     else {
-      if (this.pays && !this.flying && u > (this.tuned ? CRAWL / 2 : 90))
-        this.surge = Math.max(this.surge, Math.min(SLIDE.most, slid * SLIDE.pays));
+      const how = this.swings ? SWINGS : SLIDE;
+      // one that was let go before it was round would only be sent off the wrong way
+      const round = c.want === null || Math.abs(turn(this.a, c.want)) < SWINGS.round;
+      if (
+        this.pays &&
+        !this.flying &&
+        u > (this.swings ? CRAWL / 2 : 90) &&
+        (round || !this.swings)
+      )
+        this.surge = Math.max(this.surge, Math.min(how.most, slid * how.pays));
       this.slid = 0;
+      this.swings = false;
     }
     return on;
   }

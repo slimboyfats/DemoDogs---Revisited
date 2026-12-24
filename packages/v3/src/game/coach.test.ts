@@ -55,10 +55,9 @@ describe('who has never played', () => {
       'Smash things: the blocks fly to you',
     ]);
     expect(new Set(says).size).toBe(says.length);
-    for (const { secs } of told) {
-      expect(secs).toBeGreaterThan(1);
-      expect(secs).toBeLessThan(6.5);
-    }
+    for (const { secs } of told) expect(secs).toBeLessThan(6.5);
+    // the last one may still stand there as the minute is over
+    for (const { secs } of told.slice(0, -1)) expect(secs).toBeGreaterThan(1);
   });
 
   it('has nothing to read for a good part of the first minute', () => {
