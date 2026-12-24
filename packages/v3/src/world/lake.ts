@@ -126,12 +126,12 @@ export const LAKE: Arena = {
   // the mountains and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420],
-    [1560, 0],
+    [0, 420, 3],
+    [1560, 0, 3],
     [HUTS.x, HUTS.y],
     [SHIP.x + 60, SHIP.y - 330],
-    [2443, 900],
-    [2443, -900],
+    [2443, 900, 2],
+    [2443, -900, 2],
     [TREE.x - 300, TREE.y - 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],

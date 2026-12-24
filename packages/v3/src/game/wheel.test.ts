@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PINS } from '../world/fair';
 import type { Solid } from '../world/solid';
 import { Shuns } from './shuns';
-import { alone, type Stage } from './testing';
+import { alone, aside, type Stage } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 import type { Wheel } from './wheel';
 
@@ -50,8 +50,7 @@ describe('the giant wheel', () => {
       // until it is thrown out of there
       if (t < 0.1 || Math.hypot(v.vx, v.vy) < 100)
         stage.put(v, Math.cos(a) * far, Math.sin(a) * far, a);
-      for (const [k, o] of stage.game.vehicles.entries())
-        if (o !== v) Object.assign(o, { x: -300 + k * 80, y: 2230, vx: 0, vy: 0, safe: 1 });
+      for (const [k, o] of stage.game.vehicles.entries()) if (o !== v) aside(o, k);
       stage.goes(0.05, still, false);
     }
   };
@@ -243,9 +242,7 @@ describe('where everybody is for themselves', () => {
     stage.put(me, -175, 0, 0, 480);
     for (let t = 0; t < 2.4; t += 0.05) {
       stage.goes(0.05, () => ({ gas: t < 0.5 ? 1 : 0, brake: t > 0.5 }), false);
-      for (const [k, v] of game.vehicles.entries())
-        if (v !== me && v !== one)
-          Object.assign(v, { x: -300 + k * 80, y: 2230, vx: 0, vy: 0, safe: 1 });
+      for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== one) aside(v, k);
       if (one!.alive) stage.put(one!, 700, 120, 1);
     }
     expect(one!.alive).toBe(false);

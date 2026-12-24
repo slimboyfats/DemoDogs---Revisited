@@ -424,7 +424,6 @@ export class Smash {
       if (out < -120) {
         this.game.noise('crash', v.x, v.y, Math.min(1, -out / 500));
         this.game.fx.jolt(v.x, v.y, Math.min(4, -out * 0.01));
-        this.bout.jarred(v, v.x - c * long, v.y - s * long, v.z + 10, -out);
       }
     }
     if (nose < 0) v.a += along * Math.min(1, dt * BOARDS.turns);

@@ -123,7 +123,7 @@ describe('an arena', () => {
     expect(ahead.foes).toBeGreaterThan(1.1);
     expect(ahead.mates).toBeLessThan(0.9);
     // a lead that is not much yet is left to the side that people are on
-    const little = goes(2000, 400);
+    const little = goes(800, 400);
     expect(little.foes).toBeLessThanOrEqual(1);
     expect(little.mates).toBeGreaterThanOrEqual(1);
     // and those against one are as good as they are set to be

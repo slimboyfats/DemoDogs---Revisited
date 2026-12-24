@@ -1,5 +1,6 @@
 import { within, type Area } from '../engine/area';
 import { sq } from '../engine/exact';
+import { M } from '../engine/materials';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { ARENA_ARMS, CARGO, PLENTY, ROAD_ARMS, type Cargo } from '../models/pickups';
@@ -16,13 +17,15 @@ const BACK = 5;
 const RARE = 9;
 const AGAIN = 1.2;
 /** The same in an arena, where they hang far apart. */
-const LATER = 14;
+const LATER = 6;
 /** For a driver who limps a repair is hung up so far ahead, where it cannot be seen yet, if there is
  * none within reach; one that is so far behind again was missed, and is taken down. Where the road
  * ends it hangs that far back. */
 const SENT = { ahead: 540, reach: 640, missed: 220, back: 330 } as const;
-/** Half as wide as a crate is. */
+/** Half as wide as a crate is; and how many times that in an arena, where they are to be seen from far
+ * off and driven into by a thumb that is late. */
 const HALF = 10;
+const BIG = 1.7;
 
 /** Whether there is water at a place. */
 type Wet = (x: number, y: number) => number;
@@ -45,9 +48,10 @@ function round(course: Course, wet: Wet): readonly number[] {
 
 export interface Crate {
   what: Cargo;
-  /** What was in it first, and what there will be one after another where it hangs. */
-  readonly first: Cargo;
+  /** What there will be one after another where it hangs; which of those is in it, and was first. */
   readonly among: readonly Cargo[];
+  nth: number;
+  readonly first: number;
   readonly s: number;
   readonly d: number;
   readonly x: number;
@@ -64,6 +68,7 @@ export class Crates {
   /** The rows, one after another, and after them what was sent to a driver who limps. */
   readonly all: Crate[] = [];
   private rows = 0;
+  private half: number = HALF;
   /** Where along the road there is nothing more to come, if that is so anywhere. */
   private end: number | null = null;
   private readonly looks: Readonly<Record<Cargo, Handle>>;
@@ -88,6 +93,7 @@ export class Crates {
     this.course = course;
     this.all.length = 0;
     this.end = rows?.at(-1) ?? null;
+    this.half = spots ? HALF * BIG : HALF;
     if (spots) {
       this.hang(spots);
       return;
@@ -98,8 +104,9 @@ export class Crates {
         // one in each row is a weapon, in another lane each time, and another weapon
         const rare = i === (row * 3 + 1) % 4;
         const among = rare ? ROAD_ARMS : PLENTY;
-        const what = among[(rare ? row : i + row) % among.length]!;
-        this.all.push({ what, first: what, among, s, d, x: p.x, y: p.y, z: 14, back: 0 });
+        const nth = (rare ? row : i + row) % among.length;
+        const { x, y } = p;
+        this.all.push({ what: among[nth]!, among, nth, first: nth, s, d, x, y, z: 14, back: 0 });
       });
     });
     this.rows = this.all.length;
@@ -107,8 +114,10 @@ export class Crates {
 
   private hang(spots: readonly Spot[]): void {
     for (const [i, { x, y }] of spots.entries()) {
-      const what = ARENA_ARMS[i % ARENA_ARMS.length]!;
-      this.all.push({ what, first: what, among: ARENA_ARMS, s: 0, d: 0, x, y, z: 14, back: 0 });
+      const nth = i % ARENA_ARMS.length;
+      const what = ARENA_ARMS[nth]!;
+      const at = { x, y, z: 14, s: 0, d: 0, back: 0 };
+      this.all.push({ what, among: ARENA_ARMS, nth, first: nth, ...at });
     }
     this.rows = this.all.length;
   }
@@ -118,7 +127,7 @@ export class Crates {
     this.all.length = this.rows;
     this.time = 0;
     this.needed = false;
-    for (const c of this.all) [c.back, c.what] = [0, c.first];
+    for (const c of this.all) [c.back, c.nth, c.what] = [0, c.first, c.among[c.first]!];
   }
 
   there(c: Crate): boolean {
@@ -128,7 +137,7 @@ export class Crates {
   step(time: number, height: (x: number, y: number) => number): void {
     this.time = time;
     for (const c of this.all)
-      c.z = Math.max(0, height(c.x, c.y)) + 6 + HALF + Math.sin(time * 2.4 + c.d) * 1.6;
+      c.z = Math.max(0, height(c.x, c.y)) + 6 + this.half + Math.sin(time * 2.4 + c.d) * 1.6;
   }
 
   /** Whether somebody who drives is hurt: a repair that is taken is soon there again. */
@@ -164,8 +173,9 @@ export class Crates {
     const { x, y } = course.stand(at, d);
     all.push({
       what: 'repair',
-      first: 'repair',
       among: ['repair'],
+      nth: 0,
+      first: 0,
       s: at,
       d,
       x,
@@ -204,19 +214,24 @@ export class Crates {
     }
     const { among } = c;
     c.back = this.time + (among === ARENA_ARMS ? LATER : among === ROAD_ARMS ? RARE : BACK);
-    c.what = among[(among.indexOf(what) + 1) % among.length]!;
+    // some of them come more than once
+    const at = among[c.nth] === what ? c.nth : among.indexOf(what);
+    c.nth = (at + 1) % among.length;
+    c.what = among[c.nth]!;
     return what;
   }
 
   /** The one a vehicle is driving through, if there is one. */
   met(v: Vehicle, driver: boolean): Crate | null {
     const { long, wide } = v.spec.hull;
+    const { half } = this;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     for (const o of this.all) {
       const [dx, dy] = [o.x - v.x, o.y - v.y];
-      if (Math.abs(dx) > 60 || Math.abs(dy) > 60 || !this.there(o) || v.z > o.z + 6) continue;
+      if (Math.abs(dx) > 80 || Math.abs(dy) > 80 || !this.there(o) || v.z > o.z + half - 4)
+        continue;
       if (o.own && !driver) continue;
-      if (Math.abs(dx * c + dy * s) < long + HALF && Math.abs(dy * c - dx * s) < wide + HALF)
+      if (Math.abs(dx * c + dy * s) < long + half && Math.abs(dy * c - dx * s) < wide + half)
         return o;
     }
     return null;
@@ -238,7 +253,7 @@ export class Crates {
       const t = ((c.x - ax) * dx + (c.y - ay) * dy + (c.z - az) * dz) / l;
       if (t < 0 || t > 1) continue;
       const far = sq(ax + dx * t - c.x) + sq(ay + dy * t - c.y) + sq(az + dz * t - c.z);
-      if (far < 11 * 11) return { t, crate: c };
+      if (far < sq(this.half + 1)) return { t, crate: c };
     }
     return null;
   }
@@ -249,7 +264,7 @@ export class Crates {
       // it grows into its place when it comes back
       const since = this.time - c.back;
       if (since < 0) continue;
-      const k = Math.min(1, since * 3 + (c.back ? 0.05 : 1));
+      const k = (Math.min(1, since * 3 + (c.back ? 0.05 : 1)) * this.half) / HALF;
       const m = chain(
         translation(c.x, c.y, c.z),
         // a weapon goes round and round, the others only sway
@@ -261,8 +276,9 @@ export class Crates {
         ),
         translation(-HALF * k, -HALF * k, -HALF * k),
       );
-      if (k < 1) for (let i = 0; i < 12; i++) m[i]! *= k;
+      if (k !== 1) for (let i = 0; i < 12; i++) m[i]! *= k;
       r.draw(this.looks[c.what], m);
+      if (this.half > HALF) r.halos.add(c.x, c.y, c.z, 62 * k, 0, 0, M.petalYellow, 0.17);
     }
   }
 }

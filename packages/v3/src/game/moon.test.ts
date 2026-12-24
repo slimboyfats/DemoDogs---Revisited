@@ -5,7 +5,7 @@ import { DT, type Game } from './game';
 import { Leaps } from './leaps';
 import type { Rocket } from './rocket';
 import { LOT } from './scrap';
-import { blankGame } from './testing';
+import { aside, blankGame } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
 type Where = 'arena' | 'moon' | 'fair';
@@ -35,8 +35,7 @@ function goes(
 ): void {
   for (let i = 0; i < seconds / DT; i++) {
     for (const [k, v] of game.vehicles.entries())
-      if (v !== game.me && !but.includes(v))
-        Object.assign(v, { x: -300 + k * 80, y: 2160, vx: 0, vy: 0, safe: 1 });
+      if (v !== game.me && !but.includes(v)) aside(v, k, 2160);
     game.step({ ...idle(), ...hands(game.me) });
     game.noises.length = 0;
   }

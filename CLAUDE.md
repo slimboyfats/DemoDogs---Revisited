@@ -176,7 +176,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   world lies land in slices and a sky with clouds of blocks (engine/afar.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
   on the way there; a coat is lit as looked at from right before it (`u_about` in painter.ts), not from the south as in a
-  race; and how much light the ground gives back is the world's own (`Light.back`: more of it on the moon). What
+  race; and how much light the ground gives back is the world's own (`Light.back`: more of it on the moon). `LIVING` (shaders.ts) has wind and light run through the grass and ice glitter,
+  as much as the world's `Light.breeze` and `glitter` say; the ground near by and far off both call it. What
   is painted at a slant is read out of copies, each half as fine: `Halves` makes them and tries out once what the chip
   at hand lets it do. **Never copy or draw from one level or page of a texture into another of the same one**: Joel's
   phone leaves that black and says nothing. The eye is `Chase` (game/chase.ts): far off, high up, level, turning softly.
@@ -215,7 +216,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **A V3 blast is felt by all about it.** `Game.blast` digs, bites and throws; `gust` sends a wave (world/gusts.ts)
   worked out from the clock when a thing is drawn, so nothing is stepped: trees and flags sway away and come back,
   what is loose hops, the crowd leaps, leaves come off (`shed`), vehicles rock on their springs, the picture is
-  knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What wheels, tracks and feet
+  knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What one sees of the blast is
+  `Effects.blast`: a flash, a ball of fire in lumps whose blocks all cool at one pace (a dice for each of them made a heap
+  of confetti), burning bits that leave a trail (`Loose.trail`), black smoke that comes a moment later (`Loose.wait`), a
+  ring of pressed air over the ground (`Pools.wave`); where a lot goes up at once each has its ball and less of the rest
+  (`calm`). What swells (`from` under 1) is fire or smoke and has no worn edges. What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
   out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`).
   A loose cube never looks bigger than a small part of the picture, however near to the eye it flies, and from behind none
@@ -258,16 +263,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (game/bout.ts): whatever loses blocks loses them as cubes (`Scrap`, part of the rules and the same on every phone),
   every vehicle is a magnet for them, and they cling to it all over (`Load`: seats filled one after another, a heap on
   the roof that grows into a hill; beyond `FULL` they count and are not seen) without ever making it bigger. Joel's own
-  words are the brief: driven from behind like Rocket League, no shooting at
-  all, few and simple buttons (a stick, BOOST, JUMP, the item while one is held: ui/arena.css), few things on a massive
+  words are the brief: driven from behind like Rocket League, no gun that fires all the time, few and simple buttons (a
+  stick, BOOST, JUMP, and one for what is out of a crate while one has it: ui/arena.css), few things on a massive
   lawn, and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and
   anybody is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which
   `Drops` lets down twice a round, as it does whatever was destroyed). One that is left alone is whole again by itself.
   Rivals are `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a
   while what they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute;
   a new thing of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their
-  time). The boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS` (gloves, a whirlwind, a great magnet,
-  rockets, a raid). Things stand in few places with open lawn between them; `FIRST` has something to
+  time). The boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between them; `FIRST` has something to
   smash before everybody's nose at the start. What a round comes to is settled as its time is up
   (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are ahead,
   hurry and raid more while behind (`GIVES`: how far a side with people may be ahead first; turn that when rivals got
@@ -276,23 +280,38 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   and a good one, with other makes and fields each time, thirty or more of them (of two rounds one may well end 2,000
   apart, so sixteen tell little): how much they gather and bring home, how long they stand still, and who wins (a new
   one a little more than half of them in teams, and about 4th on one's own).
-- **In the arena blocks are easy to get and easy to lose** (Joel: "the pick up of debree is to hard, it build to little
-  to the car and there is too hard to steal"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
-  game/scrap.ts): it flies after them wherever they go, and nobody else gets it on the way. Whoever stays close behind
-  somebody pulls their blocks over (`Thieves`, game/thieves.ts; the noose and the stream are fx/theft.ts), a ram knocks
-  a part of the pile over to whoever rammed (`Bout.rammed`). What a side brings home is its `Planet` (game/planet.ts,
-  Joel: "like a floating ball of debree like a planet"): a ball of cubes over the middle of its dome, filled from the
-  inside, that others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and peel with a great
-  magnet or a whirlwind; what they knock out is owed to them, and trails them until they are out of that dome. Each
+- **In the arena blocks are easy to get, and lost only by a hard smash or a shot** (Joel: "the pick up of debree is to
+  hard, it build to little to the car", then "you should only be able to steal when someone smashes hard or shoot you ,
+  add missiles and other fitting weapons"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
+  game/scrap.ts): it flies after them wherever they go, and nobody else gets it on the way. Whoever is only followed,
+  bumped into, or runs into something themselves loses nothing. A ram counts from `RAMS.from` on, and for whoever has
+  their nose in the other (`Bout.rammed`); what is let go at somebody says in a `Hit` what part of a pile comes off and
+  how much of that flies over (`Bout.hits`). What a side brings home is its `Planet` (game/planet.ts, Joel: "like a
+  floating ball of debree like a planet"): a ball of cubes over the middle of its dome, filled from the inside, that
+  others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and shoot pieces out of
+  (`Scrap.grabs`); what they knock out is owed to them, and trails them until they are out of that dome. Each
   phone counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN"
   beside the vehicle and under the words at the top, and nowhere else: those lines, two at most, are for what others
   do). Rivals do all of it too: at most
   one a side raids at a time (`RAIDS` in fetcher.ts), and whoever drives and is behind is robbed less (`Evens.robs`).
-  What keeps it from being unfair: nothing comes off anybody under their own dome, of two magnets that pull at each
-  other only the stronger one gets something (`Grip.wins`), a whirlwind or a punch takes half of a pile and no more. In
-  `solo` there are no homes and so no planets. Judge it by: how much of a broken thing is on whoever broke it after 3 s
-  (nearly all), how long it takes a thumb that has picked somebody to have their blocks (about 2 s), what a raid brings
+  What keeps it from being unfair: nothing comes off anybody under their own dome, no hit takes much more than half of
+  a pile, and one that nobody drives takes less off somebody who does (`KIND`). In `solo` there are no homes and so no
+  planets. Judge it by: how much of a broken thing is on whoever broke it after 3 s (nearly all), what a raid brings
   (300 to 500 of 3,000), and how often the lead changes.
+- **What is let go at one another in an arena** is one button and always to be had: crates hang in rows across the way
+  to the middle (`spots` in world/pitch.ts), bigger than those of a race and back after `LATER` s, and whoever has had
+  nothing for `LOADS` s has a missile. Each is a file of its own with its numbers at the top (missiles.ts, hooks.ts: a
+  magnet on a chain, waves.ts: a ring that runs over the ground, lasers.ts, balls.ts: a wrecking ball; gloves.ts,
+  twisters.ts, the rockets and raids.ts are older), and what one sees of them is fx/arsenal.ts, in the colour of
+  whoever let it go. All of them are seen and heard to come, and there is something to be done about it: one jumps over
+  a missile or a wave as it gets there (`Arms.comes`; JUMP turns red then: `JUMPS` in ui/hud.ts; `Ducks` is how rivals
+  do it), any blast, wave or ball sets a missile off in the air (`Missiles.shaken`), a laser is a thin red line before
+  it burns, and one is safe at home. A missile keeps low and gets over what stands in its way (`CLEARS`), else half of
+  them ended in a tree. `FINDS` says how far off each finds somebody: it is a wide pitch, so missiles go far, those
+  nobody drives are drawn to where somebody does (`Evens.draws`), and a pink arrow shows the way to somebody
+  (`Goals.loot`). A new one is a name in `ARMS` and `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and
+  its line in `HOLDS`, `NEXT`, `FINDS`. Judge a change by whole rounds: how often there is somebody to shoot at while one
+  has something (about a third of the time), how many shots are let go at whoever drives and how many strike.
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all

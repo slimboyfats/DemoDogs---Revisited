@@ -136,6 +136,12 @@ const TOPPLES = { spin: 3.1, up: 45 } as const;
  * of what one set off oneself there one feels. */
 const WHOLE = 2.4;
 const OWN = 0.25;
+/** How many missiles everybody sets out with in an arena, and with how many one comes back; and how
+ * far a blast reaches, in its own size, for those it sets off in the air. */
+const ARMED = { first: 2, again: 1 } as const;
+const SETS_OFF = 2.3;
+/** How fast time goes for the blink of an eye after a blow that is to be felt. */
+const STALLED = 0.16;
 /** How wide a way to the eye behind it the driver's own vehicle has to itself, for each block of its
  * length: no loose cube or smoke gets into the picture there. */
 const CLEAR = 1.3;
@@ -197,7 +203,7 @@ interface Jumper {
 }
 
 /** The first thing on a shot's way. */
-type Met =
+export type Met =
   | { t: number; kind: 'ground' }
   | { t: number; kind: 'thing'; s: Solid }
   | { t: number; kind: 'piece'; s: Piece }
@@ -228,7 +234,13 @@ export interface Noise {
     | 'fall'
     | 'hit'
     | 'crate'
-    | 'grip'
+    | 'lock'
+    | 'missile'
+    | 'hook'
+    | 'shock'
+    | 'charge'
+    | 'laser'
+    | 'swing'
     | 'snatch'
     | 'jackpot'
     | 'mend'
@@ -274,7 +286,6 @@ export interface Noise {
     | 'landing'
     | 'burst'
     | 'punch'
-    | 'magnet'
     | 'storm'
     | 'gong'
     | 'rolls'
@@ -355,6 +366,8 @@ export class Game {
   rivals = 1;
   /** Seconds the world still goes slowly for: the driver blew someone up, or was. */
   private slow = 0;
+  /** And for how many it all but stands still, after a blow. */
+  private stalled = 0;
   /** How fast the driver wants time to go, 1 being as it always does. Those who play together have no
    * say in it. */
   pace = 1;
@@ -540,6 +553,7 @@ export class Game {
   get tempo(): number {
     const { slow } = this;
     if (this.party) return 1;
+    if (this.stalled > 0) return STALLED * this.pace;
     return (slow > 0.34 ? 0.25 : slow > 0 ? 0.5 : 1) * this.pace;
   }
 
@@ -653,7 +667,8 @@ export class Game {
         : (this.bout?.mind(i) ?? this.mission?.mate(i) ?? new Rival(i + 1, NATURES[m])),
     );
     this.mission?.post();
-    this.held.length = this.round.length = this.stays.length = this.tick = this.slow = 0;
+    this.held.length = this.round.length = this.stays.length = this.tick = 0;
+    this.slow = this.stalled = 0;
     this.slowed = -9;
     this.news.length = 0;
     this.view.jump();
@@ -729,7 +744,10 @@ export class Game {
     this.races++;
     const { bout, vehicles } = this;
     if (!bout) return;
-    for (const [i, v] of vehicles.entries()) if (v.driven) this.lets(v, bout.starts(i));
+    for (const [i, v] of vehicles.entries()) {
+      if (v.driven) this.lets(v, bout.starts(i));
+      this.arms.give(v, 'missile', ARMED.first);
+    }
     this.view.jump();
   }
 
@@ -894,6 +912,7 @@ export class Game {
     for (const c of crates.all) print(c.back);
     for (const m of mines.all) print(m.x);
     for (const n of this.bout?.print() ?? []) print(n);
+    for (const n of this.arms.print()) print(n);
     print(this.dice);
     print(this.time);
     return printed[0];
@@ -913,6 +932,7 @@ export class Game {
     this.errands.step();
     this.dt = DT * this.tempo;
     this.slow = Math.max(0, this.slow - STEP);
+    this.stalled = Math.max(0, this.stalled - STEP);
     this.time += this.dt;
     const tick = this.tick++;
     if (!this.waiting) this.count();
@@ -1356,7 +1376,7 @@ export class Game {
   }
 
   /** The first thing on the way from one place to another. */
-  private meet(
+  meet(
     ax: number,
     ay: number,
     az: number,
@@ -1529,7 +1549,7 @@ export class Game {
   }
 
   /** A crate was shot: nobody gets what is in it, unless it goes up. */
-  private spoil(c: Crate, by: Vehicle): void {
+  spoil(c: Crate, by: Vehicle): void {
     const what = this.crates.take(c);
     const { face, rim, sign } = CARGO_LOOKS[what];
     if (what === 'rockets' || what === 'mines') {
@@ -1708,6 +1728,11 @@ export class Game {
     this.slowed = this.time;
   }
 
+  /** A blow that whoever drives is to feel: time all but stands still for the blink of an eye. */
+  stalls(much: number): void {
+    this.stalled = Math.max(this.stalled, much);
+  }
+
   /** Where one is put back: on the racing line, or beside it where someone is there already. */
   private spare(i: number): Stand {
     const { course, racing } = this.world;
@@ -1741,7 +1766,10 @@ export class Game {
     const p = this.bout?.back(i) ?? this.spare(i);
     const n = this.build(e.make, p.x, p.y, p.a);
     n.driven = v.driven;
-    this.bout?.joins(n, i);
+    if (this.bout) {
+      this.bout.joins(n, i);
+      this.arms.give(n, 'missile', ARMED.again);
+    }
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
     n.vy = Math.sin(p.a) * 110;
@@ -1912,6 +1940,7 @@ export class Game {
     this.startle(x, y, r * 15);
     this.gust(x, y, r);
     this.bout?.scrap.blast(x, y, z, r, by);
+    this.arms.missiles.shaken(x, y, z, r * SETS_OFF);
     this.ruins.shatter(x, y, z, r);
     const hard = 110 + r * 5;
     let crumbs = 70;
@@ -2304,7 +2333,6 @@ export class Game {
       const back = speed * mass * holds * 1.22;
       v.knock(x, y, nx * back, ny * back);
       if (speed > 80) this.dent(v, null, x, y, z, speed, holds);
-      this.bout?.jarred(v, x, y, z, speed * holds);
     }
     v.x += nx * 1.3 * holds;
     v.y += ny * 1.3 * holds;

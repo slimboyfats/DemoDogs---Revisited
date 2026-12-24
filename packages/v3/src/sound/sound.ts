@@ -40,7 +40,13 @@ const APART: Partial<Record<Noise['what'], number>> = {
   stick: 0.045,
   stack: 0.055,
   snatch: 0.05,
-  grip: 0.25,
+  lock: 0.05,
+  missile: 0.05,
+  hook: 0.1,
+  shock: 0.1,
+  charge: 0.2,
+  laser: 0.2,
+  swing: 0.15,
   jackpot: 0.6,
   prize: 0.4,
   spill: 0.2,
@@ -71,6 +77,9 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'rumble',
   'alarm',
   'punch',
+  'missile',
+  'shock',
+  'laser',
   'storm',
   'liftoff',
   'landing',
@@ -107,7 +116,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   roar: 3.2,
   rumble: 3.4,
   alarm: 3,
-  magnet: 7,
+  laser: 2.2,
   liftoff: 5.6,
   landing: 5.2,
   burst: 3.2,
@@ -970,12 +979,70 @@ export class Sound {
         puff(0.014, 4200, 1.6, 0.4 * v);
         break;
       }
-      case 'grip':
-        // the magnet gets hold: it snaps on, and the pull goes up; down, for whom it is done to
-        tone(130, 0.09, 0.7 * v, 'square', 0.6);
-        puff(0.05, 1900, 1.2, 1 * v);
-        tone(voice < 1 ? 900 : 210, 0.34, 0.3 * v, 'sawtooth', voice < 1 ? 0.3 : 4.2, 0.04);
-        tone(voice < 1 ? 906 : 214, 0.34, 0.2 * v, 'square', voice < 1 ? 0.3 : 4.2, 0.04);
+      case 'lock':
+        // it has got one: two notes at once, and higher the sooner it is there
+        tone(1180 * 2 ** (voice * 0.7), 0.05, 0.13 * v, 'square');
+        tone(1770 * 2 ** (voice * 0.7), 0.05, 0.08 * v, 'square');
+        break;
+      case 'missile':
+        // it leaves the rail with a crack, and its roar goes off with it
+        tone(130, 0.24, 1.1 * v, 'sine', 0.4);
+        puff(0.07, 2600 * jit, 0.8, 1.5 * v, 'bandpass', 0.5);
+        puff(1, 1000 * jit, 0.6, 1.9 * v, 'bandpass', 0.35, 0.02);
+        puff(0.75, 3800, 0.5, 0.5 * v, 'highpass', 0.5, 0.03);
+        tone(290 * jit, 0.6, 0.18 * v, 'sawtooth', 2.4, 0.02);
+        break;
+      case 'hook':
+        // out it goes, and its chain rattles after it, link by link
+        tone(170, 0.1, 0.7 * v, 'square', 0.6);
+        puff(0.32, 1300, 0.8, 1.3 * v, 'bandpass', 2.4);
+        for (let i = 0; i < 11; i++) {
+          tone(1700 + Math.random() * 1100, 0.03, 0.13 * v, 'square', 0.9, i * 0.031);
+          puff(0.012, 3900, 2, 0.9 * v, 'bandpass', 1, i * 0.031);
+        }
+        break;
+      case 'shock':
+        // a drum as big as a car, and the wave that goes out from it
+        tone(118, 0.7, 1.9 * v, 'sine', 0.34);
+        tone(58, 0.9, 1.3 * v, 'sine', 0.6, 0.02);
+        puff(0.09, 900, 0.8, 2.2 * v, 'lowpass', 0.4);
+        puff(0.75, 330, 0.6, 2.4 * v, 'bandpass', 4.6, 0.03);
+        tone(200, 0.6, 0.28 * v, 'triangle', 3, 0.03);
+        break;
+      case 'charge': {
+        // it winds up, and one hears that something is about to happen
+        const g = this.swell(to, 0.3 * v, 0.4, 0.5);
+        for (const [f, much] of [
+          [190, 0.6],
+          [193, 0.5],
+          [570, 0.2],
+        ] as const)
+          this.hum(g, f, f * 6, 0.5, much, 'sawtooth');
+        break;
+      }
+      case 'laser': {
+        // a hum with an edge to it, that beats, and something that burns in it
+        const long = 1.7;
+        const g = this.swell(to, 0.42 * v, 0.03, long);
+        for (const [f, much] of [
+          [148, 0.6],
+          [151, 0.55],
+          [446, 0.3],
+          [893, 0.16],
+          [1791, 0.07],
+        ] as const)
+          this.hum(g, f * 1.25, f, long, much, 'sawtooth');
+        this.puff(g, long, 2600, 0.8, 1.2, 'bandpass', 0.8);
+        tone(1900, 0.2, 0.3 * v, 'square', 0.25);
+        tone(70, 0.4, 1.1 * v, 'sine', 0.6);
+        break;
+      }
+      case 'swing':
+        // so much iron through the air, and its chain
+        puff(0.34, 430 * jit, 1, 1.9 * v, 'bandpass', 1.9);
+        tone(84 * jit, 0.3, 0.5 * v, 'sine', 1.4);
+        for (let i = 0; i < 3; i++)
+          tone(1500 + Math.random() * 900, 0.03, 0.07 * v, 'square', 0.9, i * 0.045);
         break;
       case 'prize':
         // up a harp, and a glitter at the top of it
@@ -1023,20 +1090,6 @@ export class Sound {
         tone(150 * jit, 0.3, 1.2 * v, 'sine', 0.3);
         tone(74, 0.42, 0.8 * v, 'sine', 0.55, 0.01);
         break;
-      case 'magnet': {
-        // it winds up and hums, and the hum beats
-        const long = 6.6;
-        const g = this.swell(to, 0.36 * v, 0.6, long);
-        for (const [f, much] of [
-          [96, 0.55],
-          [103, 0.5],
-          [192, 0.3],
-          [391, 0.12],
-        ] as const)
-          this.hum(g, f * 0.7, f * 1.22, long, much, 'sawtooth');
-        tone(210, 0.6, 0.3 * v, 'square', 2.6);
-        break;
-      }
       case 'storm': {
         // wind that howls, now higher and now lower
         const g = this.swell(to, 0.75 * v, 0.35, 1.2);

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Solid } from '../world/solid';
-import { alone, type Stage } from './testing';
+import { alone, aside, type Stage } from './testing';
 import { idle, type Vehicle } from './vehicle';
 
 /** What one of those that nobody drives is at, as it keeps that to itself. */
@@ -28,8 +28,8 @@ describe('those that nobody drives in an arena', () => {
   const goes = (seconds: number, does: () => void): void => {
     const { game } = stage;
     for (let i = 0; i < seconds * 104; i++) {
-      for (const [k, v] of game.vehicles.entries())
-        if (v !== foe) Object.assign(v, { x: 900 + k * 90, y: 2230, vx: 0, vy: 0, safe: 1 });
+      for (const [k, v] of game.vehicles.entries()) if (v !== foe) aside(v, k);
+      foe.special = null;
       game.step(idle());
       does();
     }

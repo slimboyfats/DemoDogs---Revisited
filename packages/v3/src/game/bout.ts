@@ -14,7 +14,8 @@ import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
 import { Pads } from './pads';
-import type { Planet } from './planet';
+import { FINDS } from './arms';
+import { LIGHTS, type Planet } from './planet';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
@@ -81,15 +82,22 @@ const KIND = 0.62;
 /** How much more of it than in a race a blast does: one is to be blown up here now and then, and is
  * back at once. */
 const SORE = 1.9;
-/** From how fast a ram on cubes fly, what part of them that is then, and by how much faster it is all
- * of them, and `most` at the most; what is left of it for one who has the other beside or behind it,
- * and not before its nose; and for how many seconds after one is left alone. */
-const RAMS = { from: 55, least: 0.16, all: 560, most: 0.6, beside: 0.3, spares: 0.45 } as const;
-/** What part of what one loses goes to whoever did that: to one who ran them down with its nose, or
- * let something go at them, or blew them up. The rest is for whoever comes first. */
-const SPOILS = { ram: 0.8, blast: 0.6, wreck: 0.75 } as const;
-/** The same for one that runs into what stands there. */
-const JARS = { from: 130, all: 3400, most: 0.08 } as const;
+/** Whoever comes hard has something off somebody, and nobody else: from how fast a ram on cubes fly,
+ * what part of them that is then, and by how much faster it is all of them, and `most` at the most;
+ * how much of its way one must have its nose in the other, or it only rubs along them; for how many
+ * seconds after one is left alone; and for how many time all but stops for whoever drives. */
+const RAMS = {
+  from: 160,
+  least: 0.28,
+  all: 750,
+  most: 0.7,
+  nose: 0.4,
+  spares: 0.6,
+  stalls: 0.09,
+} as const;
+/** What part of what one loses goes to whoever did that: to one who ran them down, or let something
+ * go at them, or blew them up. The rest is for whoever comes first. */
+const SPOILS = { ram: 0.85, blast: 0.65, wreck: 0.8 } as const;
 /** How many cubes there are in a whole vehicle. */
 const MADE_OF = 70;
 /** Seconds between two clicks of cubes that come to a vehicle: more of them are one noise. They get
@@ -98,15 +106,21 @@ const CLICKS = 0.05;
 const STREAK = 320;
 /** So many at one go off somebody, or out of what the others have at home, are worth a fanfare. */
 const JACKPOT = 100;
-/** How far off, and how far to the side, whoever has something to let go looks for somebody to let it
- * go at. */
-const LOOKS = { far: 700, side: 0.8 } as const;
+/** How far to the side whoever has something to let go looks for somebody to let it go at; and how
+ * much rather it is one who carries a lot, a part of 1 for so many cubes, up to `most`. */
+const LOOKS = { side: 0.8, loot: 2600, most: 0.2 } as const;
 /** What stands in an arena and nobody is after. */
 const RIM =
   /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge|crag|hut)/;
-/** How many cubes a second a big magnet has off everybody who is near, and what part of all they
- * have; and how near that is. */
-const RIPS = { rate: 90, part: 0.5, reach: 340 } as const;
+
+/** What something that strikes a vehicle does to what that carries: what part of it comes off, and how
+ * many cubes more; how hard they fly; and what part of them is for whoever let it go. */
+export interface Hit {
+  readonly part: number;
+  readonly least: number;
+  readonly hard: number;
+  readonly spoils: number;
+}
 
 /**
  * A round in an arena: everything that blows up goes to cubes, every vehicle is a magnet for them,
@@ -166,7 +180,7 @@ export class Bout {
     this.pads = new Pads(game.r, game, arena.pads);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
-    this.thieves = new Thieves(game, this);
+    this.thieves = new Thieves(game);
     this.evens = new Evens(game, this);
     this.wonder = wonderIn(game, this);
     this.below = new Below(game.r, game, this);
@@ -387,15 +401,12 @@ export class Bout {
       if (!v.alive) continue;
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
-      v.help =
-        (1 - (1 - HEAVY) * Math.min(1, load.n / FULL)) * this.evens.pace(v) * this.thieves.pace(i);
+      v.help = (1 - (1 - HEAVY) * Math.min(1, load.n / FULL)) * this.evens.pace(v);
       if (v.leapt) this.leaps(v);
       if (v.dives) this.smash.dives(v);
       if (v.strain) this.mends(v);
       if ((tick + i) % 4 === 0) {
         scrap.pull(v, i);
-        this.thieves.step(v, i, dt * 4);
-        this.rips(v, dt * 4);
         this.pads.meets(v);
       }
       if ((tick + i) % 2 === 0) {
@@ -483,51 +494,6 @@ export class Bout {
       const a = (k / 7) * Math.PI * 2;
       const r = v.spec.hull.wide;
       game.fx.dust(v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, v.z, v.z < 8 ? m : M.puff, 7, 0.5);
-    }
-  }
-
-  /** A big magnet that is on has what others carry off them, a cube at a time. */
-  private rips(v: Vehicle, dt: number): void {
-    if (v.special?.kind !== 'magnet' || !v.special.on || v.load!.full) return;
-    const { game } = this;
-    for (const o of game.vehicles) {
-      const { load } = o;
-      if (!load?.n || !o.alive || o.safe > 0 || !this.foes(v, o)) continue;
-      const far = Math.hypot(o.x - v.x, o.y - v.y);
-      const near = 1 - far / (RIPS.reach + load.reach);
-      if (near <= 0) continue;
-      const rate =
-        (RIPS.rate + RIPS.part * load.n) * Math.min(1, near * 2.2 + 0.25) * (v.driven ? 1 : GENTLE);
-      const n = Math.min(load.n, Math.floor(rate * dt + game.roll()));
-      this.pulls(o, n, v);
-      this.thieves.takes(v, o, n);
-    }
-  }
-
-  /** So many cubes come off one, on the side where somebody is who has hold of them, and fly over
-   * there. */
-  pulls(v: Vehicle, n: number, by: Vehicle): void {
-    const { game, scrap } = this;
-    const load = v.load!;
-    const [who, to] = [game.who(v), game.who(by)];
-    const roll = (): number => game.roll();
-    const [dx, dy] = [by.x - v.x, by.y - v.y];
-    const far = Math.hypot(dx, dy) || 1;
-    for (let k = Math.min(n, load.n); k > 0; k--) {
-      const i = load.loosest(v, by.x, by.y, by.z + 40, roll);
-      const at = load.place(v, i);
-      const { m, own } = load.loses(i);
-      if (v === game.me) this.sums.add('lost', 1);
-      const wild = (): number => (game.roll() - 0.5) * 130;
-      scrap.throws(
-        at,
-        [v.vx + (dx / far) * 70 + wild(), v.vy + (dy / far) * 70 + wild(), 60 + game.roll() * 90],
-        m,
-        own,
-        0.03 + game.roll() * 0.09,
-        who,
-        to,
-      );
     }
   }
 
@@ -685,6 +651,27 @@ export class Bout {
     if (by) this.thieves.takes(by, v, theirs);
   }
 
+  /** Something that somebody let go strikes a vehicle: a good part of what that carries comes off,
+   * `k` times as much as is usual. */
+  hits(
+    v: Vehicle,
+    by: Vehicle,
+    { part, least, hard, spoils }: Hit,
+    x: number,
+    y: number,
+    z: number,
+    k = 1,
+  ): void {
+    const n = ((v.load?.n ?? 0) * part + least) * k * this.mild(v, by);
+    this.sheds(v, Math.floor(n + this.game.roll()), x, y, z, hard, by, spoils);
+  }
+
+  /** How much of what it could cost one something that another does costs them: less for who drives
+   * and is behind, and if it was a rival. */
+  private mild(v: Vehicle, by: Vehicle): number {
+    return (v.driven && !by.driven ? KIND : 1) * this.evens.robs(v, by);
+  }
+
   /** A blast near it takes a good part of it. */
   blown(v: Vehicle, x: number, y: number, z: number, r: number, by: Vehicle | null = null): void {
     const { load } = v;
@@ -693,7 +680,9 @@ export class Bout {
     if (!load || k <= 0) return;
     this.sheds(
       v,
-      Math.floor((load.n * LOSES.blast + LOSES.least) * Math.min(1.4, k)),
+      Math.floor(
+        (load.n * LOSES.blast + LOSES.least) * Math.min(1.4, k) * (by ? this.mild(v, by) : 1),
+      ),
       x,
       y,
       z,
@@ -703,32 +692,36 @@ export class Bout {
     );
   }
 
-  /** Two that are against each other ran into one another: whoever had its nose in the other has a
-   * good part of what that one carried, and the harder that was the more. */
+  /** Two that are against each other ran into one another: if that was hard, whoever had its nose in
+   * the other knocks a great part of what that one carried loose, and has most of it. */
   rammed(a: Vehicle, b: Vehicle, x: number, y: number, z: number, speed: number): void {
     if (speed < RAMS.from) return;
     const { spared, game } = this;
+    const { me, time } = game;
     const hard = Math.min(RAMS.most, RAMS.least + (speed - RAMS.from) / RAMS.all);
     const [p, q] = [a.spec.mass * (40 + a.speed), b.spec.mass * (40 + b.speed)];
+    let felt = false;
     for (const [v, by, k] of [
       [a, b, (2 * q) / (p + q)],
       [b, a, (2 * p) / (p + q)],
     ] as const) {
-      if (!v.load!.n || game.time < (spared.get(v) ?? 0)) continue;
-      spared.set(v, game.time + RAMS.spares);
       const nose = Math.cos(turn(by.a, Math.atan2(v.y - by.y, v.x - by.x)));
-      const on = Math.max(RAMS.beside, Math.min(1, nose * 1.6 - 0.2));
-      const kind = (v.driven && !by.driven ? KIND : 1) * this.evens.robs(v, by);
-      const n = Math.floor((v.load!.n * hard * kind + 6) * Math.max(0.5, Math.min(1.4, k)) * on);
-      this.sheds(v, n, x, y, z, 120 + speed * 0.4, by, SPOILS.ram * on);
+      if (nose < RAMS.nose || time < (spared.get(v) ?? 0)) continue;
+      spared.set(v, time + RAMS.spares);
+      felt = true;
+      const on = Math.min(1, nose * 1.6 - 0.2) * Math.max(0.5, Math.min(1.4, k));
+      const n = Math.floor((v.load!.n * hard + 10) * on * this.mild(v, by));
+      this.sheds(v, n, x, y, z, 130 + speed * 0.5, by, SPOILS.ram);
     }
-  }
-
-  /** One ran into something that stands there: some of it goes on. */
-  jarred(v: Vehicle, x: number, y: number, z: number, speed: number): void {
-    if (speed < JARS.from || !v.load?.n) return;
-    const hard = Math.min(JARS.most, (speed - JARS.from) / JARS.all);
-    this.sheds(v, Math.floor(v.load.n * hard + 2), x, y, z, 80 + speed * 0.3);
+    if (!felt) return;
+    // it is to be seen, heard and felt that this was one of those
+    const mine = a === me || b === me;
+    game.noise('punch', x, y, mine ? 1 : 0.6);
+    game.fx.jolt(x, y, 3 + speed * 0.008);
+    if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 10, 0.5 + hard * 0.8);
+    if (!mine) return;
+    game.felt = 1;
+    game.stalls(RAMS.stalls);
   }
 
   /** One is blown up: all that was on it, and it itself, goes everywhere, and most of that to whoever
@@ -754,21 +747,33 @@ export class Bout {
 
   // ---- whom what one lets go is for
 
-  /** Whoever is most nearly ahead of one that has something to let go. */
+  /** Whoever is most nearly ahead of one that has something to let go at somebody. */
   prey(v: Vehicle): Prey | null {
+    const reach = v.special && FINDS[v.special.kind];
+    if (!reach) return null;
     let best: Prey | null = null;
-    let least = 1.4;
-    if (!v.special) return null;
+    let least = Infinity;
     const weigh = (o: Prey, more: number): void => {
       const far = Math.hypot(o.x - v.x, o.y - v.y);
       const off = Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
-      if (off > LOOKS.side || far > LOOKS.far) return;
-      const score = off * 0.9 + far / 900 + more - (o === v.prey ? 0.12 : 0);
+      if (off > LOOKS.side || far > reach) return;
+      const score = off * 0.9 + far / 1100 + more - (o === v.prey ? 0.12 : 0);
       if (score < least) [best, least] = [o, score];
     };
-    for (const o of this.game.vehicles) if (this.foes(v, o) && o.alive && o.safe <= 0) weigh(o, 0);
+    for (const o of this.game.vehicles) {
+      // whoever is at home loses nothing
+      if (!this.foes(v, o) || !o.alive || o.safe > 0 || this.housed(o, o.x, o.y)) continue;
+      weigh(o, -Math.min(LOOKS.most, o.load!.n / LOOKS.loot));
+    }
     for (const p of this.planets) if (p.k !== v.team && p.alive) weigh(p, 0.15);
     return best;
+  }
+
+  /** What light whoever is on a side is known by: its own, or gold for the one here and red for all
+   * the others. */
+  colour(v: Vehicle): number {
+    if (this.teams) return LIGHTS[v.team]!;
+    return v === this.game.me ? M.fireGold : M.catShot;
   }
 
   /** How far along its way, 0 to 1, a round strikes what a vehicle carries. */
@@ -856,7 +861,6 @@ export class Bout {
     this.drops.draw(r);
     this.wonder?.draw(r);
     this.below.draw(r);
-    this.thieves.draw(r);
     if (!this.teams) return;
     const { game } = this;
     const { time } = game;
@@ -886,7 +890,6 @@ export class Bout {
     for (const p of this.pads.all) yield p.back;
     yield* this.scrap.print();
     yield* this.drops.print();
-    yield* this.thieves.print();
     if (this.wonder) yield* this.wonder.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
