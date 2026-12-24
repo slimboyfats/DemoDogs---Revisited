@@ -142,18 +142,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   sculpted by shape functions in `src/models/`, meshed into rectangles with a list of what each block's face looks
   like (engine/mesher.ts). A part that moves by itself is a `Part` hung on another by its pivot (models/kit.ts),
   turned by name with a `Pose` (models/place.ts). Loose bits, fire and smoke are cubes (fx/cubes.ts, fx/effects.ts,
-  engine/swarm.ts), fire solid and cooling as it goes, smoke see-through and sorted. `?still` leaves the clock to a
+  engine/swarm.ts), smoke, dust and fire puffs of them (engine/puffs.ts). `?still` leaves the clock to a
   script (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20&from=30` with `heard()` for its sound), `?scale=`, `?zoom=` and
   `?msaa=` set how fine and from how far it is drawn.
-- **V3's picture goes straight to the screen, and what stays as it is is kept** (engine/renderer.ts, shaders.ts). A
-  frame draws the shadows of what moves and then the picture. All else is worked out once, a square of the world at a
+- **In V3 what stays as it is is kept, and the picture goes through one lens** (engine/renderer.ts, shaders.ts). A
+  frame draws the shadows of what moves, then the picture, and that goes to the screen by the `Lens`. All else is worked out once, a square of the world at a
   time, and kept until something there changes (engine/kept.ts, from what the scene hands over as `Still`): the shadows
   of what stands, how high all is and what colour it throws back (seen from above), the ground painted with its light
   and all that grows on it (painter.ts), and how each face of a thing that stands looks where it stands, its `Coat`
   (coats.ts; `stand` is for those, `draw` for what moves). So those can look as good as they like: a frame only looks
-  them up. A script has it all done at once (`thorough`). There is no picture in between and no pass after it: every
-  shader ends in `shown`, which makes light into a colour of the screen, so a phone never carries the picture back and
-  forth. What can be known for a face or a corner is worked out in the vertex shader. Meshes lie in a few pages
+  them up. A script has it all done at once (`thorough`). Every shader ends in `shown`, which makes light into a colour
+  of the screen. What can be known for a face or a corner is worked out in the vertex shader. Meshes lie in a few pages
   (engine/store.ts) and a pass is a handful of calls (`WEBGL_multi_draw`, each mesh's things in one table); a mesh
   keeps its rectangles one direction after another, and those that look away from the eye (or the sun) are not sent
   (engine/facing.ts). What a thing is drawn in is its `PASS`: small things go in the picture alone. Leaves are bigger
@@ -165,13 +164,36 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   in; only what has the hole goes through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a
   phone much. Judge a change by the same moments before and after: on a software chip the picture pass is most of a
   frame, and it is paid by the pixel. A phone tells how fast it is by SPEED TEST in the settings (speed.ts).
+- **V3's lens** (engine/lens.ts) is the one pass after the picture, and there is to be no other. The picture is drawn as
+  sharp as the chip keeps up with (`r.scale`, 0.4 to 1, turned by `Pace`): that may change from one picture to the next
+  and nothing is made anew for it. The fourth number of what a shader puts out is how much of that is light of its own: 0
+  is nothing, and only fire, lamps, the screens and the sun on chrome have any; what has runs over into what is about it.
+  A white wall in the sun does not. At great speed the edges of the picture stream (`r.rush`), a blast bends the air
+  (`r.bend`, four at once), and edges are made crisp, but a point brighter or darker than all about it is held back:
+  that is what flickered.
+- **V3's light has deep shade, and shade has a colour** (`LIGHTS`, `SHOWN` in shaders.ts; what a world's `Light` says).
+  Before, the darkest tenth of a picture was brighter than the middle of the pictures Joel chose, and all looked flat:
+  `w/q/tone.py` in the tools tells the middle (theirs 100 to 125 of 255, ours 127 to 162), the darkest tenth (40 to 60) and
+  how crisp it is. Clouds draw their shade over the world (`clouded`: near and far, on what stands and what moves), and air
+  lies between the eye and what is far off (`hazed`: the blue goes over first, so far hills are blue before they are pale).
+  A thing that is laid over others (a mark, a pool, grass) has to ask for the same light, or it shows as a bright strip
+  in the shade. Paint, chrome and glass have the world itself in them (`Mirror`, engine/mirror.ts: taken once from the
+  middle of a world as it is seen from afar; `mirrored`, run over the paint as from where one drives), each block a little
+  `askew` in it, so they glitter and do not look like one sheet.
+- **Nothing in V3 flickers.** Where the side of one bit of the ground meets the corners of others there is a hair of a gap:
+  each rectangle is drawn a `HAIR` wider for that, and the sky is the ground where one looks down (`UNDERFOOT`). What is
+  smaller than a point is mixed, never picked: the ground from afar mixes up to four of its blocks, a crowd far off has calmer
+  colours (`MANY`). Three scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
+  `popin.mjs` (what comes late: the live picture against the finished one), `blink.mjs` (what is there for one picture only).
 - **Who sits in V3's stands are dogs, never specks.** One list says who sits where on a grandstand (`SEATS` in
   models/crowd.ts; `onTier` in models/stadium.ts for the tiers), and both ways to draw them go by it: near by each is a
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
   thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
   number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
-  the shaders are one and the same sum, the wave that goes round an arena included. So are other small things best seen
-  from afar: made anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
+  the shaders are one and the same sum, the wave that goes round an arena included. What they wear and hold is the colour
+  of the home at their end of the arena (`Place.home`; from afar the material `jersey`, `SHIRTS`), so one sees from anywhere
+  which way is home; so are the flags. Other small things best seen from afar are made that way too: anew out of a few
+  flat colours, light over dark (the firs of the lake), not cut out of the big ones.
 - **A V3 shader says how finely it reads each texture.** One that says nothing is told no more than eleven bits of a number
   by many phones (not by Joel's): roads lay across the lawn there, and trees were black. `HEAD` (engine/shaders.ts) has
   them all `highp`; only what is a colour is `mediump`, said where the texture is declared. What goes from the corners
@@ -252,10 +274,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   worked out from the clock when a thing is drawn, so nothing is stepped: trees and flags sway away and come back,
   what is loose hops, the crowd leaps, leaves come off (`shed`), vehicles rock on their springs, the picture is
   knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What one sees of the blast is
-  `Effects.blast`: a flash, a ball of fire in lumps whose blocks all cool at one pace (a dice for each of them made a heap
-  of confetti), burning bits that leave a trail (`Loose.trail`), black smoke that comes a moment later (`Loose.wait`), a
-  ring of pressed air over the ground (`Pools.wave`); where a lot goes up at once each has its ball and less of the rest
-  (`calm`). What swells (`from` under 1) is fire or smoke and has no worn edges. What wheels, tracks and feet
+  `Effects.blast`: a flash, a ball of fire, burning bits that leave a trail (`Loose.trail`), black smoke that comes a moment
+  later (`Loose.wait`), a ring of pressed air (`Pools.wave`, `r.bend`); where a lot goes up at once each has its ball and
+  less of the rest (`calm`). Fire, smoke and dust are puffs (`Loose.puff`, engine/puffs.ts): one thing to the page, a heap of
+  up to 44 solid cubes the chip makes of it, lit as one heap and light on top, that comes apart into small ones as it goes.
+  Nothing of it is see-through, so nothing has to be sorted. What burns cools from its middle outwards (`cools`: white, gold,
+  orange, red, soot, then the smoke it is made of); dust has the colour of the ground there (`fx.dusts`). What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
   out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`).
   A loose cube never looks bigger than a small part of the picture, however near to the eye it flies, and from behind none
