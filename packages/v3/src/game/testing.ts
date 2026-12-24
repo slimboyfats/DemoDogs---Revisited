@@ -9,7 +9,7 @@ import { Pool } from '../work/pool';
 import { Layout } from '../world/layout';
 import { Scene } from '../world/scene';
 import type { ArenaName, WorldName } from '../world/worlds';
-import { Game } from './game';
+import { DT, Game, type Party } from './game';
 import type { Make } from './garage';
 import type { Mission } from './mission';
 import type { Planet } from './planet';
@@ -335,4 +335,73 @@ export class Stage {
     for (let i = 0; i < n; i++) planet.takes(planet.x + 60, planet.y, 40, 3, i & 255);
     return planet;
   }
+}
+
+// ---- the same on every phone
+
+/** Who of them drives what, `mine` being the one here. */
+export const party = (crew: readonly Make[], mine = 0, seed = 4711): Party => ({
+  crew,
+  mine,
+  seed,
+  rivals: 1,
+});
+
+/** So many seconds of a party on the way, `each` being told of every step; what it all comes to,
+ * looked at every so often. */
+function plays(game: Game, seconds: number, each?: (step: number) => void): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < seconds / DT; i++) {
+    game.step(Array.from({ length: game.crew }, (_, k) => thumb(game, k, i)));
+    each?.(i);
+    game.news.length = game.noises.length = 0;
+    if (i % 60 === 59) out.push(game.print);
+  }
+  return out;
+}
+
+/** The same party on phones that have little in common, `sets` being done to it as it sets out: what
+ * it comes to on each of them, looked at every so often. */
+export function phones(
+  world: WorldName,
+  crew: readonly Make[],
+  seconds: number,
+  sets: (game: Game) => void = () => undefined,
+): number[][] {
+  // the first draws nothing, and has just been opened
+  const first = blankGame('wasp', undefined, world).game;
+  const off = (game: Game, mine: number): void => {
+    game.lineUp(party(crew, mine));
+    game.begin(1);
+    sets(game);
+    // the lights are the same for all of them, too
+    game.race.clock = -0.5;
+  };
+  off(first, 0);
+  const one = plays(first, seconds);
+
+  // the second is held upright, draws every other step, and somebody has been driving on it before
+  const second = blankGame('mule', undefined, world).game;
+  second.rivals = 1.2;
+  second.begin(3);
+  second.race.clock = 0;
+  for (let i = 0; i < 5 / DT; i++) second.step(thumb(second, 0, i));
+  second.lineUp('tank');
+  run(second, 1);
+  off(second, 1);
+  const two = plays(second, seconds, (i) => {
+    if (i % 2) second.draw(second.camera(0.5, 1.3));
+  });
+
+  // the third has builders that are never done in time, and nothing at all in its picture
+  const builders = [new Slow(), new Slow()];
+  const pool = new Pool(builders as unknown as Worker[]);
+  const { game: third, r } = blankGame('skitter', undefined, world, pool);
+  r.shows = (): Area => ({ x0: 1e6, y0: 1e6, x1: 1e6 + 1, y1: 1e6 + 1 });
+  off(third, 2);
+  const three = plays(third, seconds, (i) => {
+    if (i % 5 === 0) third.draw(third.camera(2.2));
+    if (i % 7 === 0) builders[i % 2]!.works();
+  });
+  return [one, two, three];
 }

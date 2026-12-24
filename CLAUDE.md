@@ -432,7 +432,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`CLEARS`), else half of them ended in a tree; it goes up after somebody only if they were up there before they had to
   be (`goes`), so whoever jumps when told has it go by under them, in every make: try that with a low one too. `FINDS`
   says how far off each finds somebody: it is a wide pitch, so missiles go far, those nobody drives are drawn to where
-  somebody does (`Evens.draws`), and a pink arrow shows the way to somebody (`Goals.loot`). A new one is a name in
+  somebody does (`Evens.draws`), and a pink arrow shows the way to somebody (`Goals.loot`). The ball flies at the end of its
+  time (`Balls.flings`), the six rockets are `SMALL` missiles, a wave `sweeps` what is nobody's. A new one is a name in
   `ARMS` and `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`.
   Judge a change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the
   time), how many shots are let go at whoever drives and how many strike.
@@ -521,6 +522,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a world that `freezes` has its holes shut again after so many seconds (game/freezes.ts, `Land.swap`), never over
   somebody. What things are worth is by how big they are, so what is big and of nothing much says how much less
   (`Kind.pays`): with snowmen worth as much as houses nobody robbed or raided any more.
+- **What a rival in V3's arenas is like is a row of numbers a make** (`CHARACTERS`, game/characters.ts: what it likes, whether it
+  robs, guards or hops, how well it aims), never a branch in the rules, and a new make needs one. What happens before whoever
+  drives is worth more to all the others (`DRAWS`, `STAGE` in evens.ts), mates go for whoever is after them and leave them
+  the big thing they are nearer to (`HELPS`, `LEAVES` in fetcher.ts), and `SHARED` things have one of them at a time. Judge a
+  change by thirty rounds or more with `watch.ts` in `tools/lab`: who wins, `live` (how often something goes on in sight),
+  `same` (how often two are after one thing).
 - **There is something to be won and lost in V3 at every moment of a round** (game/stakes.ts, `Stakes`; ui/stakes.ts says it),
   as rounds were "alot of the same" to Joel. Much brought home at one go pays more (`HAULS`; not while all counts double), so
   there is a reason to stay out for one more house, and something to lose by it: the bar under one's count fills up to
