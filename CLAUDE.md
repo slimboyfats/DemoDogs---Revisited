@@ -341,6 +341,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), and the lead (by a tenth or more)
   changes about ten times a minute. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
+- **How one smashes in the arena matters** (game/bout.ts `rammed`, `AIMED`; chains.ts, debts.ts). Into the side of
+  somebody or from behind it takes the most, along them next to nothing, and nose to nose only the slower one loses, both
+  are thrown back; who struck goes on through and the other one is sent off (`sends`). `rammed` gets how fast each of them
+  came (`came`), as a `knock` before it changes that. One smash after another is a chain (`CHAINS`: x2, x3, three seconds
+  for the next one): what breaks then is worth more (`Scrap.enriches`), and somebody smashed has gold on top (`Bout.pays`).
+  Whoever was robbed has some seconds to get more than that back from who has it (`DEBTS`, `Bout.robber`: the arrow, GOT BACK).
+  What a big thing costs whoever drives into it, and for how long time stops, goes by its cubes (`HEFT` in smash.ts).
 - **Whoever plays an arena for the first time can follow what happens** (what a whole evening of playing it as somebody
   new came to). A blow has one for a moment (`Vehicle.reels`): the picture stands still meanwhile, whichever way that
   spins the vehicle, and only then goes round after it (`HELD` in game/chase.ts); blows that come one upon another throw
