@@ -123,6 +123,38 @@
   gap: 2px;
   min-height: 6px;
 }
+/* what it is called, for a moment as it comes out of a crate */
+#big em {
+  display: none;
+}
+.arena #big em.new:not(:empty) {
+  display: block;
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #14161dc9;
+  font-size: 13px;
+  white-space: nowrap;
+  opacity: 0;
+  animation: names 1.9s;
+}
+@keyframes names {
+  0% {
+    transform: translate(14px, -50%);
+    opacity: 0;
+  }
+  10%,
+  80% {
+    transform: translate(0, -50%);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, -50%);
+    opacity: 0;
+  }
+}
 .arena #big .pips i {
   width: 5px;
   height: 6px;
@@ -212,6 +244,16 @@
 @keyframes gains {
   25% {
     filter: brightness(1.45);
+  }
+}
+/* somebody is at what is at home there */
+#score .down {
+  animation: goes 0.4s;
+}
+@keyframes goes {
+  25% {
+    background: #ff3b30;
+    transform: scale(1.12);
   }
 }
 #score.solo b {

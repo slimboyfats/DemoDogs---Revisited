@@ -114,7 +114,7 @@ describe('under their own dome', () => {
     game.news.length = 0;
     game.wreck(me, foe);
     expect(me.load!.n).toBe(0);
-    expect(game.news.map((n) => n.text)).not.toContain('300 LOST');
+    expect(bout.sums.now('lost')).toBe(0);
     stage.goes(4, () => ({}));
     expect(bout.score(me.team)).toBeGreaterThan(290);
   });

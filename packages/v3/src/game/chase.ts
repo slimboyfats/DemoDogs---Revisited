@@ -27,8 +27,16 @@ const BOOSTS = { off: 0.95, lens: 1.12, in: 4.6, out: 2 } as const;
  * better stand still while they steer clear of something. One with a wheel wants to see where the
  * nose points. */
 const TURNS = { points: { by: 1.5, most: 1.9 }, wheel: { by: 2.7, most: 2.5 } } as const;
+/** It takes its time to turn as fast as that, and to stop. And it stands still while a blow has the
+ * vehicle, whichever way that throws and spins it, so that whoever drives can tell where they are:
+ * how soon it does, and how soon it goes after the vehicle again. */
+const EASES = 8;
+const HELD = { in: 14, out: 2.4 } as const;
+/** However high it is thrown, it is never further over the place that is looked at than this: up
+ * there it would leave the picture. */
+const ROOM = 118;
 /** So many seconds go by from when whoever drives sees something until their thumb has said so. */
-const SEES = 0.2;
+const SEES = 0.32;
 /** From this speed on it is the way one goes that counts, and not where the nose points. */
 const GOES = 60;
 /** What a vehicle that is piled up to the top does to it: how much further off it is, how much more
@@ -88,6 +96,14 @@ export class Chase {
   /** The same as it was a moment ago: what a thumb says is about that picture, and if it was taken
    * for the one there is now, whoever drives would miss all they point at while it turns. */
   seen = 0;
+  /** Which way it has looked since then, the oldest first, by a clock of its own. */
+  private readonly past: { readonly when: number; readonly a: number }[] = [];
+  private clock = 0;
+  /** How fast it turns now, and how much a blow keeps it from that. */
+  private turns = 0;
+  private held = 0;
+  /** How high the vehicle is. */
+  private high = 0;
   private there = false;
   private rush = 0;
   private open = 0;
@@ -105,7 +121,7 @@ export class Chase {
 
   jump(): void {
     this.there = false;
-    this.rush = 0;
+    this.rush = this.turns = this.held = 0;
   }
 
   private get looks(): Looks {
@@ -118,12 +134,16 @@ export class Chase {
     const z = mid + (me.z - mid) * this.looks.climbs;
     if (!this.there) {
       [this.x, this.y, this.z, this.a] = [me.x, me.y, z, me.a];
-      this.seen = this.a;
+      this.past.length = 0;
       this.there = true;
     }
     // the place it looks from goes along with the vehicle at once, up and down it comes after
     [this.x, this.y] = [me.x, me.y];
     this.z += (z - this.z) * Math.min(1, dt * 5);
+    this.high = me.z;
+    const reels = me.reels > 0;
+    this.held += (Number(reels) - this.held) * Math.min(1, dt * (reels ? HELD.in : HELD.out));
+    let by = 0;
     if (me.alive) {
       // backwards one still looks to the front
       const on = Math.max(0, Math.min(1, (me.ahead - GOES * 0.4) / GOES));
@@ -131,17 +151,29 @@ export class Chase {
       const to = me.a + wrap(goes - me.a) * on * 0.55;
       const off = wrap(to - this.a);
       const turns = this.points ? TURNS.points : TURNS.wheel;
-      const by = (off * turns.by) / this.calm;
-      const most = turns.most / this.calm;
-      this.a = wrap(this.a + Math.max(-most, Math.min(most, by)) * dt);
+      by = Math.max(-turns.most, Math.min(turns.most, off * turns.by)) / this.calm;
     }
-    this.seen = wrap(this.seen + wrap(this.a - this.seen) * Math.min(1, dt / SEES));
+    this.turns += (by * (1 - this.held) - this.turns) * Math.min(1, dt * EASES);
+    this.a = wrap(this.a + this.turns * dt);
+    this.recalls(dt);
     const { load } = this.game.me;
     const now = Math.min(1, (load?.n ?? 0) / FULL);
     this.load += (now - this.load) * Math.min(1, dt * LOADED.in);
     const boosts = me.boosting && me.ahead > 150;
     this.rush += (Number(boosts) - this.rush) * Math.min(1, dt * (boosts ? BOOSTS.in : BOOSTS.out));
     this.open += (Math.min(1, me.speed / OPENS.fast) - this.open) * Math.min(1, dt * 1.6);
+  }
+
+  /** Which way it looked `SEES` ago. */
+  private recalls(dt: number): void {
+    const { past } = this;
+    this.clock += dt;
+    past.push({ when: this.clock, a: this.a });
+    const then = this.clock - SEES;
+    while (past.length > 1 && past[1]!.when <= then) past.shift();
+    const [last, next] = past;
+    const k = next ? Math.max(0, (then - last!.when) / (next.when - last!.when)) : 0;
+    this.seen = wrap(last!.a + (next ? wrap(next.a - last!.a) * k : 0));
   }
 
   /** `off`: how far a blow has thrown it out of its place; `shake`: how much it trembles. */
@@ -162,7 +194,7 @@ export class Chase {
       at: [
         this.x + c * BEFORE * k + off.x * 0.5 + Math.sin(t * 71) * shake * 0.4,
         this.y + s * BEFORE * k + off.y * 0.5 + Math.sin(t * 83 + 1) * shake * 0.4,
-        this.z + OVER * k + Math.sin(t * 97 + 2) * shake * 0.4,
+        Math.max(this.z, this.high - ROOM * k) + OVER * k + Math.sin(t * 97 + 2) * shake * 0.4,
       ],
       away: AWAY * k * wide,
       tilt: tilt * RADS + (zoom - 1) * 0.12 + LOADED.tilt * full,

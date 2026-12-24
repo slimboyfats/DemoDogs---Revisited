@@ -60,7 +60,7 @@ const FLAT = { tank: 0.42, load: 420, from: 760 } as const;
  * with something out of a crate, and how much less if one cannot even ram them flat out. */
 const HUNTS = { share: 0.4, armed: 1.7, bare: 0.5 } as const;
 /** Where everyone is against everyone one goes for others that much less: there are so many of them. */
-const ALONE = 0.45;
+const ALONE = 0.3;
 /** When it lets go what it has out of a crate. Of what is for one alone: how near somebody has to be,
  * and how far off at the least, how far beside its nose, and with how many cubes on; how near a
  * planet; and how many seconds, or up to `more`, it waits with the next. */
@@ -269,7 +269,7 @@ export class Fetcher implements Mind {
       const has = o.load?.n ?? 0;
       const by = v.special ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
-      const much = Math.min(room, has) + WORTH.foe;
+      const much = (Math.min(room, has) + WORTH.foe) * bout.thieves.worth(o, game.time);
       const wants = bout.evens.hunts(o) * (bout.teams ? 1 : ALONE);
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants);
     }

@@ -29,6 +29,14 @@ test('the cups one is in the middle of are kept, each with what is driven in it'
   });
 });
 
+test('what they know of how it goes is kept, and who has played for long knows all of it', () => {
+  expect(read(null).knows).toEqual([]);
+  expect(read('{"knows":["drive","smash"],"rounds":7}').knows).toEqual(['drive', 'smash']);
+  // from before there was anyone to tell them
+  expect(read('{"rounds":1}').knows).toEqual([]);
+  expect(read('{"rounds":7}').knows).toEqual(expect.arrayContaining(['drive', 'home', 'fly']));
+});
+
 test('what was won to wear is kept, and nobody has any of it at first', () => {
   expect(read(null).stash).toEqual({ has: [], fresh: [], far: {}, wears: '0000', chose: '0000' });
   const stash = { has: ['duck'], fresh: [], far: { tiger: 12 }, wears: '0007', chose: '0001' };

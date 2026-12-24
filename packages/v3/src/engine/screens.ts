@@ -4,6 +4,9 @@ import { HAZE, HEAD } from './shaders';
 
 /** The most of them there are in one picture. */
 const MOST = 8;
+/** How far a frame of bigger blocks comes out before the lamps at the most: those are that much behind
+ * its front (`FRAME.lamps` in models/screens.ts), and that is filled up then. */
+const BEFORE = LAMPS.big + 1;
 
 /** The big screens round an arena, drawn: a sheet of light to each, in a frame that is a thing like
  * any other (models/screens.ts). What is on them goes to the chip when it has changed. */
@@ -93,8 +96,10 @@ void main() {
   v_p = vec2(q.x, 1.0 - q.y) * size;
   v_from = at.w;
   v_far = distance(p, u_eye);
-  // from afar the blocks of its frame are drawn bigger, and would be before it
-  gl_Position = u_vp * vec4(mix(p, u_eye, 0.012), 1.0);
+  // where the blocks of its frame are drawn bigger they would be before it: so it goes towards the eye,
+  // where it looks the same, until it is that far before its place
+  float off = abs(dot(u_eye.xy - at.xy, vec2(-u_along[gl_InstanceID].y, u_along[gl_InstanceID].x)));
+  gl_Position = u_vp * vec4(mix(p, u_eye, clamp(${BEFORE.toFixed(1)} / max(off, 1.0), 0.012, 0.4)), 1.0);
 }`;
 /** Near by each lamp is one of its own with some dark about it, from afar they run together. */
 const SCREEN_FS = `${HEAD}

@@ -1,0 +1,100 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Coach, known } from './coach';
+import { blankGame } from './testing';
+import type { Game } from './game';
+import type { Mind } from './minds';
+import type { Sight } from './rival';
+import { idle } from './vehicle';
+
+/** What was told in a round, each with how long it stood there. */
+interface Told {
+  readonly says: string;
+  secs: number;
+}
+
+function begins(game: Game): void {
+  game.lineUp('bruiser');
+  game.begin(1);
+  while (!game.race.running) game.step(idle());
+}
+
+/** What they are told while they drive as one of the others would, but by their own hands. */
+function listens(game: Game, coach: Coach, seconds: number, keys = false): Told[] {
+  const i = game.vehicles.indexOf(game.me);
+  const mind: Mind = game.bout!.mind(i);
+  const { sight } = game as unknown as { sight: (this: Game, i: number) => Sight };
+  const told: Told[] = [];
+  let was = '';
+  for (let n = 0; n < seconds * 30; n++) {
+    const says = coach.says(keys);
+    if (says && says !== was) told.push({ says, secs: 0 });
+    if (says) told.at(-1)!.secs += 1 / 30;
+    was = says;
+    const hands = mind.drive(game.me, sight.call(game, i));
+    for (let k = 0; k < 4; k++) game.step(hands);
+    game.news.length = game.noises.length = 0;
+  }
+  return told;
+}
+
+describe('who has never played', () => {
+  let game: Game;
+  const knows = new Set<string>();
+  let told: Told[];
+  let learnt = 0;
+  beforeAll(() => {
+    ({ game } = blankGame('bruiser', undefined, 'arena'));
+    begins(game);
+    told = listens(game, new Coach(game, knows, () => learnt++), 60);
+  });
+
+  it('is told one thing after another, each once and long enough to be read', () => {
+    const says = told.map((t) => t.says);
+    expect(says.slice(0, 2)).toEqual([
+      'Left thumb: point where you want to go',
+      'Smash things: the blocks fly to you',
+    ]);
+    expect(new Set(says).size).toBe(says.length);
+    for (const { secs } of told) {
+      expect(secs).toBeGreaterThan(1);
+      expect(secs).toBeLessThan(6.5);
+    }
+  });
+
+  it('has nothing to read for a good part of the first minute', () => {
+    expect(told.length).toBeGreaterThan(3);
+    expect(told.reduce((n, t) => n + t.secs, 0)).toBeLessThan(36);
+  });
+
+  it('is never told again what they have done', () => {
+    expect([...knows]).toEqual(expect.arrayContaining(['drive', 'smash']));
+    expect(learnt).toBe(knows.size);
+    begins(game);
+    const again = listens(game, new Coach(game, knows), 12).map((t) => t.says);
+    expect(again).not.toContain('Left thumb: point where you want to go');
+    expect(again).not.toContain('Smash things: the blocks fly to you');
+  });
+
+  it('is told of the keys if those are what they have', () => {
+    begins(game);
+    const [first] = listens(game, new Coach(game, new Set()), 1, true);
+    expect(first!.says).toBe('Drive with the arrows or W A S D');
+  });
+});
+
+describe('who has played a few rounds', () => {
+  it('knows how it goes, and is told what an arena has that is there nowhere else', () => {
+    expect(known(2)).toEqual([]);
+    const knows = new Set(known(3));
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    begins(game);
+    expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
+    const lake = blankGame('bruiser', undefined, 'lake').game;
+    begins(lake);
+    const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
+    const { tips, urges } = lake.bout!.wonder!;
+    expect(says.length).toBeGreaterThan(0);
+    for (const s of says)
+      expect([...tips, urges, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+  });
+});

@@ -1,5 +1,6 @@
 import type { Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
+import type { Clear } from './clear';
 import { $ } from './dom';
 
 /** How many of them are shown at once at the most. */
@@ -20,6 +21,8 @@ const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const
  * further while there are words where it would be: in an arena those stand in the middle, so far to
  * both sides. */
 const DOWN = { least: 62, words: 26, wide: 130 } as const;
+/** How much room it takes itself, to both sides and up. */
+const TAKES = { wide: 18, high: 36 } as const;
 
 function arrow(is: string): HTMLElement | SVGElement {
   const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -63,7 +66,10 @@ export class Goals {
   private mark: Vehicle | null = null;
   private loots = false;
 
-  constructor(private readonly game: Game) {
+  constructor(
+    private readonly game: Game,
+    private readonly tops: Clear,
+  ) {
     $('#goals').append(...this.over, this.way, this.beware);
   }
 
@@ -163,7 +169,10 @@ export class Goals {
       if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
       const [, top] = view.spot(t.x, t.y, t.z + t.high + 5);
       const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
-      const y = Math.max(top * h, DOWN.least + under) + Math.sin(time * 6 + n) * 4;
+      const at = Math.max(top * h, DOWN.least + under);
+      // under what stands there, and not behind it
+      const lies = this.tops.over(u * w, at, TAKES.wide, TAKES.high);
+      const y = (lies ? lies.bottom + TAKES.high : at) + Math.sin(time * 6 + n) * 4;
       this.put(this.over[n++]!, u * w, y);
     }
     for (let i = n; i < MOST; i++) this.none(this.over[i]!);

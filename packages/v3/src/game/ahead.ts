@@ -16,6 +16,9 @@ const LANE = { look: 50, fast: 0.3, wide: HALF + 42, least: 0.36, sure: 0.7 } as
 
 /** How wide a way one clears that drives through things, and how far on from its middle. */
 const PATH = { wide: 26, on: 24 } as const;
+/** Whoever points out over a lawn with nothing there means a place so far beyond where they will be
+ * by the time their hands count. */
+const LAWN = 180;
 
 /** What a pair of hands does, and for how many steps. */
 export type Does = readonly [hands: Controls, steps: number];
@@ -118,7 +121,8 @@ export class Ahead {
   }
 
   /** Out in an arena there are no lanes, but things, and others: whoever points at one means to get
-   * there, and that is another way from where the vehicle will be by then. */
+   * there, and that is another way from where the vehicle will be by then. Out on the open lawn it is
+   * a place there: gone for as they point, one drove by it and round it for good. */
   private goes(hands: Controls, then: { readonly x: number; readonly y: number }): Controls {
     const { shown } = this;
     const [x, y] = [then.x - shown.x, then.y - shown.y];
@@ -129,8 +133,11 @@ export class Ahead {
       const along = (dx * x + dy * y) / far;
       return along > 0 && along < far + PATH.on && Math.abs(dx * y - dy * x) / far < PATH.wide;
     };
-    const to = this.game.bout!.smash.goal(shown, hands, gone);
-    return to ? { ...hands, want: Math.atan2(to.y - then.y, to.x - then.x) } : hands;
+    const to = this.game.bout!.smash.goal(shown, hands, gone) ?? {
+      x: shown.x + Math.cos(hands.want!) * (far + LAWN),
+      y: shown.y + Math.sin(hands.want!) * (far + LAWN),
+    };
+    return { ...hands, want: Math.atan2(to.y - then.y, to.x - then.x) };
   }
 
   /**

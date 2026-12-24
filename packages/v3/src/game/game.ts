@@ -24,6 +24,7 @@ import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Bout } from './bout';
+import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
 import { Finery } from './finery';
@@ -157,6 +158,10 @@ const SWINGS = 7;
 const LOOKS_DOWN = new Set<Vehicle['spec']['kind']>(['post', 'beast']);
 /** How hard a vehicle must run into what is built to last for it to be worth a round. */
 const RAMS = 45;
+/** In an arena anybody gets through what they push against, stepping on it, for so many seconds: they
+ * stood before a wall for good, too slow to break it. How slow that is, and how long they may lose
+ * touch. */
+const PUSHES = { lasts: 0.3, slow: 140, lets: 0.25 } as const;
 /** How many rounds a blast beside it is worth against what is built to last. */
 const BLOWN = 18;
 /** How fast one must run into a post of the cats' to bring it down, the car's weight behind it, if
@@ -1199,7 +1204,8 @@ export class Game {
       say(`+${gives} ${what.toUpperCase()}`);
     } else {
       this.arms.give(v, what);
-      say(CALLED[what]);
+      // in an arena it says so beside the button for it
+      if (!this.bout) say(CALLED[what]);
     }
   }
 
@@ -2275,6 +2281,15 @@ export class Game {
     return true;
   }
 
+  /** Whether somebody has pushed against what is in their way for long enough. */
+  private pushes(v: Vehicle): boolean {
+    const { time } = this;
+    if (!this.bout || v.gas <= 0 || v.speed > PUSHES.slow) return false;
+    if (time > v.pushed + PUSHES.lets) v.pushes = time;
+    v.pushed = time;
+    return time > v.pushes + PUSHES.lasts;
+  }
+
   /** Into something that stands: whoever is harder goes on. */
   private crash(
     v: Vehicle,
@@ -2289,7 +2304,7 @@ export class Game {
     const { ram, mass } = v.spec;
     const hard = Math.max(0, speed) * ram;
     // a heavy one leans on it and grinds on, too, however slowly it goes
-    const grinds = ram > 1.5 && speed > 1 ? 8 + ram : 0;
+    const grinds = (this.pushes(v) || ram > 1.5) && speed > 1 ? 8 + ram : 0;
     const r = Math.max(grinds, Math.min(13, (hard - 70) / 26));
     // a heavy one goes through what a car stops at; what does not give way in an arena is for all of
     // them to bounce off
@@ -2680,8 +2695,7 @@ export class Game {
     this.mines.draw(r, near);
     for (const v of this.vehicles) {
       if (v.away) continue;
-      // one that nothing can hurt yet flickers
-      if (v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35) continue;
+      if (this.flickers(v)) continue;
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;
       const is = this.shown(v);
@@ -2697,7 +2711,7 @@ export class Game {
     this.lobs.draw(r, area);
     this.bout?.draw(r, area, cam);
     this.podium?.draw(r);
-    this.pieces.draw(r);
+    this.pieces.draw(r, this.view.behind && !this.podium ? eyeOf(cam) : null);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
       const swing = Math.sin(j.age * 2.6) * 0.16;
@@ -2713,6 +2727,11 @@ export class Game {
     }
     this.fx.draw(r);
     r.frame(cam);
+  }
+
+  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. */
+  flickers(v: Vehicle): boolean {
+    return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
   }
 
   /** It is dark under a vehicle: the darker, the nearer it is to the ground. */

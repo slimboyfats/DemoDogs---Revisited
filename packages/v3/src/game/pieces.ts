@@ -1,6 +1,6 @@
 import type { Bit, Weight } from '../engine/breaking';
 import { cube, sq } from '../engine/exact';
-import { chain, translation, type Mat4 } from '../engine/math';
+import { chain, identity, translation, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { Volume } from '../engine/volume';
 import { EARTH, type Air } from '../world/air';
@@ -9,6 +9,10 @@ import { Solid, type Model } from '../world/solid';
 
 /** How many pieces lie about at once; the oldest crumble to make room. */
 const MOST = 70;
+/** Seen from behind one's own vehicle none of them looks bigger than this, as far from its middle to
+ * its edge as a part of how far off it is: an arm of a mech right before the eye hid half the
+ * picture. */
+const LOOMS = 0.2;
 
 /**
  * Something loose that flies, tumbles and comes to lie: a crate that was run over, a tree's crown,
@@ -193,6 +197,7 @@ export class Piece extends Solid {
 
 export class Pieces {
   readonly all: Piece[] = [];
+  private readonly small: Mat4 = identity();
 
   constructor(private readonly r: Renderer) {}
 
@@ -253,12 +258,27 @@ export class Pieces {
     this.tidy();
   }
 
-  draw(r: Renderer): void {
+  /** `eye`: where the picture is taken from, if that is from behind a vehicle. */
+  draw(r: Renderer, eye: Vec3 | null = null): void {
     for (const p of this.all) {
       if (p.gone) continue;
+      const small = eye
+        ? (Math.hypot(p.px - eye[0], p.py - eye[1], p.pz - eye[2]) * LOOMS) / p.reach
+        : 1;
       r.cut = p.reach > 24 && r.before(p.x, p.y, p.reach);
-      p.draw(r);
+      if (small < 1) r.draw(p.h, this.shrunk(p, small));
+      else p.draw(r);
     }
     r.cut = false;
+  }
+
+  /** The same one about its middle, so much smaller. */
+  private shrunk({ m, px, py, pz }: Piece, k: number): Mat4 {
+    const { small } = this;
+    for (let i = 0; i < 12; i++) small[i] = m[i]! * k;
+    small[12] = px + (m[12]! - px) * k;
+    small[13] = py + (m[13]! - py) * k;
+    small[14] = pz + (m[14]! - pz) * k;
+    return small;
   }
 }

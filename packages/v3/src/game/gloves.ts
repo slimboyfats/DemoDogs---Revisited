@@ -4,23 +4,17 @@ import { bang } from '../fx/arena';
 import type { Handle, Renderer } from '../engine/renderer';
 import { GLOVE } from '../models/gadgets';
 import type { Solid } from '../world/solid';
+import type { Hit } from './bout';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
 /** How a punch goes: seconds out, there, and back; how far out, and how big the glove is. From high
  * up it comes down to this over the ground: low ones are hit, too. */
 const PUNCH = { out: 0.15, stays: 0.1, back: 0.36, reach: 230, r: 29, low: 26 } as const;
-/** What it does to whoever it finds: how fast they fly on and up, what part of what they carry comes
- * off and what part of that is for whoever threw it, and what their frame has of it. */
-const HITS = {
-  on: 620,
-  up: 150,
-  sheds: 0.5,
-  least: 24,
-  spoils: 0.75,
-  harm: 0.3,
-  bite: 21,
-} as const;
+/** What it does to whoever it finds: how fast they fly on and up, and what their frame has of it; and
+ * what comes off them. */
+const HITS = { on: 620, up: 150, harm: 0.3, bite: 21 } as const;
+const HIT: Hit = { part: 0.45, least: 24, hard: 330, spoils: 0.75 };
 
 interface Punch {
   readonly by: Vehicle;
@@ -100,8 +94,7 @@ export class Gloves {
       const hard = Math.max(0, HITS.on / Math.sqrt(mass) - v.vx * c - v.vy * s) * mass;
       v.knock(x, y, c * hard, s * hard);
       v.toss(HITS.up / Math.sqrt(mass), (game.roll() - 0.5) * 4, (game.roll() - 0.5) * 5);
-      const n = Math.floor((v.load?.n ?? 0) * HITS.sheds) + HITS.least;
-      bout?.sheds(v, n, x, y, z, 330, p.by, HITS.spoils);
+      bout?.hits(v, p.by, HIT, x, y, z);
       this.bangs(p, v.x, v.y, z);
       if (v === game.me) {
         game.felt = 1;

@@ -94,7 +94,8 @@ const CUTS = {
  * the ice takes off its hold is there again then, and it lets go of only so much (`cuts`) of the
  * speed it would elsewhere. How much of its brakes and of its engine there is left on the slickest;
  * how much of what goes sideways turns to speed as it comes round; and going sideways faster than
- * `slides` fills the tank, in so many seconds. */
+ * `slides` fills the tank, in so many seconds. What rests on a cushion strays wherever it is, as if
+ * the ground was so slick (`floats`): without that it went round what it was pointed at. */
 const ICE = {
   past: 1.1,
   most: 0.95,
@@ -105,7 +106,12 @@ const ICE = {
   keeps: 0.8,
   slides: 70,
   fills: 3.4,
+  floats: 0.4,
 } as const;
+/** For so many seconds after a blow has thrown or spun it round it goes where that sent it; up in the
+ * air they pass more slowly. What counts as one: so much up, or so much round. Whoever drives is
+ * thrown only so much of as high as the others, and it takes so much up to have them lose speed. */
+const REELS = { lasts: 0.5, up: 45, round: 0.9, air: 0.4, driven: 0.64, hard: 100 } as const;
 /** How far a mech gets with a step of each foot. */
 export const STRIDE = 96;
 
@@ -198,6 +204,11 @@ export class Vehicle {
   help = 1;
   /** Made for an arena: it is faster, and it can jump. */
   tuned: Tuned | null = null;
+  /** Seconds in which it is a blow and not its driver that says which way it turns. */
+  reels = 0;
+  /** Since when it has been pushing against something that stands in its way, and when it last did. */
+  pushes = 0;
+  pushed = -1;
   /** Whether it comes round on the spot now. */
   whips = false;
   /** How often it can still jump before it is back on the ground, and whether the button is still
@@ -371,6 +382,7 @@ export class Vehicle {
     let u = this.vx * fx + this.vy * fy;
     let w = -this.vx * fy + this.vy * fx;
     const { lame, firm: road } = this;
+    this.reels = Math.max(0, this.reels - dt * (this.flying ? REELS.air : 1));
     const floats = spec.kind === 'hover';
     const slick = this.flying || floats ? 0 : 1 - this.holds;
     this.braking = c.brake;
@@ -385,9 +397,10 @@ export class Vehicle {
     this.whips = false;
     if (c.want !== null) {
       let off = turn(this.a, c.want);
-      if (slick && u > CRAWL && !c.brake)
+      const strays = floats && tuned ? ICE.floats : slick;
+      if (strays && u > CRAWL && !c.brake)
         off += clamp(
-          turn(Math.atan2(this.vy, this.vx), c.want) * ICE.past * slick,
+          turn(Math.atan2(this.vy, this.vx), c.want) * ICE.past * strays,
           -ICE.most,
           ICE.most,
         );
@@ -454,7 +467,9 @@ export class Vehicle {
         const gas = c.gas * (1 - lets * CUTS.gas);
         const force =
           spec.push * zip * (this.boosting ? 2.1 : 1) * gas * (1 - slick * (1 - ICE.push));
-        if (u < top) u += force * (1 - sq(Math.max(0, u / top)) * 0.86) * dt;
+        // sent rolling backwards it brakes as well, to do soon again what it is told
+        const back = tuned && u < 0 ? this.stops : 0;
+        if (u < top) u += (force * (1 - sq(Math.max(0, u / top)) * 0.86) + back) * dt;
         if (u > top) u -= (u - top) * (wades ? 3 : 1.5) * dt;
       } else u *= Math.exp(-0.75 * holds * dt);
       if (lets && u > CUTS.least) u -= (u - CUTS.least) * CUTS.slows * lets * dt;
@@ -535,14 +550,18 @@ export class Vehicle {
     return on;
   }
 
+  /** How hard its brakes hold it on what is under it. */
+  private get stops(): number {
+    const { spec, holds, tuned } = this;
+    return spec.stop * (1 - (1 - holds) * (1 - ICE.stops)) * (tuned?.zip ?? 1);
+  }
+
   /** Slower, and then backwards; but one that is pointed ahead all the while only slows down. */
   private brake(dt: number, c: Controls, u: number): number {
-    const { push } = this.spec;
-    const stop = this.spec.stop * (1 - (1 - this.holds) * (1 - ICE.stops));
     const zip = this.tuned?.zip ?? 1;
-    if (u <= 6) return Math.max(-95 * zip, u - push * zip * dt);
+    if (u <= 6) return Math.max(-95 * zip, u - this.spec.push * zip * dt);
     const ahead = c.gas > 0 && c.want !== null && Math.abs(turn(this.a, c.want)) < 2;
-    return Math.max(ahead && u > CRAWL - 1 ? CRAWL : 0, u - stop * zip * dt);
+    return Math.max(ahead && u > CRAWL - 1 ? CRAWL : 0, u - this.stops * dt);
   }
 
   /** A mech has no boost, it has jets in its feet: up it goes, over whatever is in the way. */
@@ -701,12 +720,24 @@ export class Vehicle {
     const lazy = (sq(hull.long) + sq(hull.wide)) * 0.45 * mass;
     const twist = ((x - this.x) * iy - (y - this.y) * ix) / lazy;
     this.spin = clamp(this.spin + twist, -5, 5);
+    if (Math.abs(twist) > REELS.round) this.reels = REELS.lasts;
   }
 
-  /** Thrown up and tipped, by a blast beside it. */
+  /** Thrown up and tipped, by a blast beside it. In an arena each one more does less to one that is
+   * on its way up already: a whole row of crates throws it no higher than one good blow, and nobody
+   * who drives half across the pitch. A light one takes nothing off their speed. */
   toss(up: number, pitch: number, roll: number): void {
     if (this.spec.kind === 'post') return;
-    this.vz += up;
+    const air = this.tuned?.air;
+    const most = (air?.most ?? Infinity) * (this.driven ? REELS.driven : 1);
+    const hard = Math.min(up, most);
+    this.vz += hard * (up > 0 ? clamp(1 - this.vz / most, 0, 1) : 1);
+    if (up > REELS.up) {
+      this.reels = REELS.lasts;
+      const light = Math.max(1, REELS.hard / hard);
+      const keeps = air && this.driven ? (air.along * light) / this.speed : 1;
+      if (keeps < 1) [this.vx, this.vy] = [this.vx * keeps, this.vy * keeps];
+    }
     this.z += up > 60 ? 1.6 : 0;
     this.pitching += pitch;
     this.rolling += roll;
@@ -730,7 +761,7 @@ export class Vehicle {
   poses(v: Vehicle, x: number, y: number, a: number, lean: number): void {
     const { z, vz, pitch, flying, paved, holds, wet, near, ran, dip, gape, age, whirl } = v;
     Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, holds, wet, near, ran });
-    Object.assign(this, { dip, gape, age, whirl });
+    Object.assign(this, { dip, gape, age, whirl, reels: v.reels });
     this.roll = v.roll + lean;
     // its gun points where it points, whichever way its nose is shown
     this.aim = v.aim - turn(v.a, a);

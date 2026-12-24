@@ -10,8 +10,8 @@ const PLACES: Readonly<Record<Kind, readonly [side: number, up: number]>> = {
   home: [-0.13, 0.12],
 };
 /** From how few on it is said at all, and how many it takes to be as big as it gets. */
-const LEAST = 4;
-const GROWS = { from: 0.72, to: 1.5, by: 420 } as const;
+const LEAST = 10;
+const GROWS = { from: 0.6, to: 1.05, by: 420 } as const;
 /** Milliseconds between two beats of a number that goes up. */
 const BEATS = 110;
 
@@ -56,7 +56,10 @@ class Count {
     if (!on) return;
     this.has(n);
     const from = stolen * 2 > n ? 'STOLEN' : raided * 2 > n ? 'RAID' : '';
-    this.says(this.kind === 'home' ? 'HOME' : from);
+    // of what is lost it says who has it
+    const { taker } = sums;
+    const by = taker ? game.called(taker) : '';
+    this.says({ home: 'HOME', got: from, lost: by }[this.kind]);
     const [side, up] = PLACES[this.kind];
     const size = GROWS.from + (GROWS.to - GROWS.from) * Math.min(1, n / GROWS.by);
     const half = (this.word.textContent ? 24 : 17) * size;
