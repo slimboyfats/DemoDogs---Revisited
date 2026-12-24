@@ -80,4 +80,26 @@ describe('what everyone wears', () => {
     // a propeller is a part of its own
     for (const hat of HATS) expect(draws(hat) - bare).toBe(hat === 'propeller' ? 2 : 1);
   });
+
+  it('is heard as a hat lands on a head, and not where it was on it before', () => {
+    const { game } = stage;
+    const wears = (hat: Wear['hat']): void => void (game.finery.mine = { ...NOTHING, hat });
+    const lands = (seconds: number): number => {
+      let n = 0;
+      for (let t = 0; t < seconds; t += 0.05) {
+        stage.goes(0.05, () => ({}));
+        game.draw(game.view.camera(2));
+        n += game.noises.splice(0).filter((o) => o.what === 'hat').length;
+      }
+      return n;
+    };
+    game.finery.said = new Map();
+    wears('party');
+    stage.again('bruiser');
+    expect(lands(0.6)).toBe(0);
+    wears('tophat');
+    expect(lands(2)).toBe(1);
+    wears(null);
+    expect(lands(1)).toBe(0);
+  });
 });

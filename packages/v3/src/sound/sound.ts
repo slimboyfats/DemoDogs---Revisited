@@ -604,6 +604,13 @@ export class Sound {
         tone(64, 0.22, 0.8 * v, 'sine', 0.6);
         puff(0.14, 1500, 1, 0.4 * v, 'bandpass', 1, 0.01);
         break;
+      case 'hat':
+        // felt on fur: a soft flop, and it rocks there twice
+        puff(0.12, 1100 * jit, 0.8, 3 * v, 'lowpass', 0.4);
+        tone(260 * jit, 0.12, 0.9 * v, 'sine', 0.5);
+        for (const [i, f] of [440, 530].entries())
+          tone(f * jit, 0.08, 0.42 * v, 'triangle', 0.8, 0.09 + i * 0.08);
+        break;
       case 'leaves':
         // a gust through the wood: it rises, rustles, and dies away
         for (let i = 0; i < 5; i++) {

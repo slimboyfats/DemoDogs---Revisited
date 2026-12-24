@@ -259,7 +259,7 @@ export class Dressing {
 
   private word({ head, of, won }: Word): HTMLElement {
     const { name, says } = prizeOf(of);
-    const [box, words] = [el('div', '', won ? 'won' : 'goal'), el('span')];
+    const [box, words] = [el('div', '', won ? 'won' : 'todo'), el('span')];
     words.append(el('small', head), el('b', won ? name : says));
     box.append(this.picture(of), words);
     return box;

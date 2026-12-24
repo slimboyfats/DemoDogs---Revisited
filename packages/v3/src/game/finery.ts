@@ -60,6 +60,8 @@ interface Worn {
   over: number;
   /** How far round its propeller is. */
   turn: number;
+  /** It has just been put on, and is not there yet. */
+  comes: boolean;
 }
 
 const WORLD = identity();
@@ -150,6 +152,7 @@ export class Finery {
     if (sort !== 'trail' || !this.mine.trail) return;
     this.shown = this.puffs = 0;
     ring(fx, this.mine.trail, tailOf(me, 0));
+    this.game.noise('boost', me.x, me.y, 0.7);
   }
 
   private trails(): void {
@@ -170,12 +173,18 @@ export class Finery {
     const perch = PERCH[v.name];
     let worn = this.on.get(v);
     if (!worn) {
-      worn = { hat, z: -Infinity, vz: 0, head: v.z, over: perch ? 0 : 1, turn: 0 };
+      const over = perch ? 0 : 1;
+      worn = { hat, z: -Infinity, vz: 0, head: v.z, over, turn: 0, comes: false };
       this.on.set(v, worn);
     }
     // one that has just been put on comes down on the head it is for
     if (worn.hat !== hat)
-      Object.assign(worn, { hat, z: is.z + is.spec.hull.high + LOOSE.from, vz: 0 });
+      Object.assign(worn, {
+        hat,
+        z: is.z + is.spec.hull.high + LOOSE.from,
+        vz: 0,
+        comes: hat !== null,
+      });
     const dog = is.rig.part('dog');
     if (!hat || dog.gone) return;
     const { dt } = this;
@@ -197,6 +206,10 @@ export class Finery {
       for (let i = 12; i < 15; i++) at[i] = there[i]! + (at[i]! - there[i]!) * w;
     }
     this.floats(worn, at);
+    if (worn.comes && worn.z === worn.head) {
+      worn.comes = false;
+      this.game.noise('hat', is.x, is.y, v === this.game.me ? 1 : 0.6);
+    }
     worn.turn = (worn.turn + dt * (WHIRLS.idle + is.speed * WHIRLS.by)) % (Math.PI * 2);
     this.puts(hat, at, worn.turn, worn.over);
   }

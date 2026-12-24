@@ -236,6 +236,7 @@ export interface Noise {
     | 'jump'
     | 'boost'
     | 'land'
+    | 'hat'
     | 'leaves'
     | 'step'
     | 'lamp'

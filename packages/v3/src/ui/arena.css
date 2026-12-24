@@ -602,6 +602,10 @@
   .arena:has(#score.solo):has(#tip:not(:empty)) #tells {
     top: 190px;
   }
+  /* the lights are under all of that */
+  .arena #shout {
+    top: 238px;
+  }
   .arena #rest {
     bottom: 60px;
   }
