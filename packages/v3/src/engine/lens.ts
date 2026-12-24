@@ -344,7 +344,7 @@ void main() {
       ? `// what one flies past at great speed streams by, the more the further from where one heads for
   if (u_rush.z > 0.0) {
     vec2 d = at - u_rush.xy;
-    float out_ = smoothstep(0.26, 0.7, length(d * vec2(1.0, 0.7))) * u_rush.z;
+    float out_ = smoothstep(0.3, 0.75, length(d * vec2(1.0, 0.7))) * u_rush.z;
     if (out_ > 0.0) {
       float roll = grain(gl_FragCoord.xy);
       vec3 all = c;

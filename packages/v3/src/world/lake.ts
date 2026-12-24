@@ -241,11 +241,20 @@ function snow(x: number, y: number, roll: number, deep: number): number {
   return of(M.snow, lit);
 }
 
-/** Snow that was walked on all day. */
-const trodden = (x: number, y: number, roll: number): number =>
-  dice(x >> 2, y >> 2, 55) > 0.6
-    ? of(M.snowDeep, 0.5 + roll * 0.4)
-    : of(M.snowShade, 0.25 + waves(x / 8, y / 8, 56) * 0.5 + roll * 0.2);
+/** How far apart paws tread, how many of those places have a print, and half its breadth and length. */
+const PAWS = { apart: 9, many: 0.62, wide: 1.7, long: 2.5 } as const;
+
+/** Snow that was walked on all day: soft, with prints in it. */
+function trodden(x: number, y: number, roll: number): number {
+  const { apart, many, wide, long } = PAWS;
+  const [i, j] = [Math.floor(x / apart), Math.floor(y / apart)];
+  const own = dice(i, j, 55);
+  const u = (i + 0.3 + own * 0.4) * apart - x;
+  const v = (j + 0.3 + dice(j, i, 55) * 0.4) * apart - y;
+  if (dice(i, j, 70) < many && sq(u / wide) + sq(v / long) < 1)
+    return of(M.snowDeep, 0.4 + roll * 0.3);
+  return of(M.snowShade, 0.3 + waves(x / 21, y / 13, 56) * 0.5 + roll * 0.1);
+}
 
 /** Where somebody has made themselves at home on the ice: a place, and how far that goes. */
 const TREADS = [

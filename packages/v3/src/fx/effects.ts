@@ -244,12 +244,19 @@ export class Effects {
     });
   }
 
-  /** A ring of dust where something heavy came down. */
-  thump(x: number, y: number, z: number, much: number): void {
+  /** A ring of dust where something heavy came down; on a lawn, `m`, it is bits of that more than
+   * dust. */
+  thump(x: number, y: number, z: number, much: number, m = 0): void {
     const n = Math.round(8 + much * 0.08);
+    const lawn = LAWN.has(m);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + this.n;
       const v = 40 + much * 0.35;
+      if (lawn) {
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        this.chip(x + c * 14, y + s * 14, z + 2, m, c * v, s * v, 0.8);
+        if (i % 3) continue;
+      }
       this.cubes.add({
         x: x + Math.cos(a) * 14,
         y: y + Math.sin(a) * 14,
@@ -259,7 +266,7 @@ export class Effects {
         vz: 8 + this.p * 20,
         size: 6 + this.p * 6,
         life: 0.5 + this.p * 0.5,
-        m: this.dusts[1],
+        m: lawn ? dusty(m) : this.dusts[1],
         fall: -4,
         drag: 3,
         from: 0.4,
@@ -723,12 +730,12 @@ export class Effects {
       vx: -dx * go,
       vy: -dy * go,
       vz: 0,
-      size: 0.6 + this.p * 0.4,
+      size: 0.5 + this.p * 0.35,
       life: 0.2 + this.p * 0.1,
       m: M.white,
       glow: 0.42,
       from: 0.4,
-      streak: 0.16 + this.p * 0.12,
+      streak: 0.09 + this.p * 0.07,
     });
   }
 

@@ -30,6 +30,8 @@ export class Blank {
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
   readonly domes = { add: nothing };
   readonly bend = nothing;
+  readonly mirrors = nothing;
+  readonly mirror = { there: true };
   readonly cheers = new Cheers();
   readonly screens = new Lamps();
   readonly from = [0, 0, 0];

@@ -111,15 +111,17 @@ export function depthTarget(gl: WebGL2RenderingContext, w: number, h: number): T
   return { fbo, tex, w, h };
 }
 
-/** A picture of colours to draw into, that reads smoothly and ends at its edges or goes on. */
+/** A picture of colours to draw into, that reads smoothly and ends at its edges or goes on, with room
+ * for so many copies of it, each half as fine. */
 export function colorTarget(
   gl: WebGL2RenderingContext,
   w: number,
   h: number,
-  { wrap }: { wrap?: number } = {},
+  { wrap, levels = 1 }: { wrap?: number; levels?: number } = {},
 ): Target {
-  const tex = texture(gl, gl.LINEAR, gl.LINEAR, wrap);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+  const min = levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR;
+  const tex = texture(gl, min, gl.LINEAR, wrap);
+  gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);

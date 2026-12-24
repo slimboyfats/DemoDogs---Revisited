@@ -44,6 +44,9 @@ const FAN = 24;
 const FLAG = 60;
 /** How far off its place anything is drawn as it is thrown about, or its shadow falls. */
 const STIRS = 48;
+/** How high over the ground one stands to see what is in all that shines: over the boards, under the
+ * roofs of the stands. */
+const MIRROR = 44;
 /** In how many frames all of the world is looked over for what is gone, out of the picture too. */
 const SWEEP = 8;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
@@ -581,6 +584,20 @@ export class Scene implements Still {
         r.rings.add(g.x, g.y, 3 + g.wide * (1 - sq(1 - on)), g.much * (1 - on));
     }
     rings.length = k;
+  }
+
+  /** Have what lies all round where one's own vehicle is picked in whatever shines. */
+  mirrors(): void {
+    const { r } = this;
+    const { x, y } = worldOf(this.name).arena!.poses;
+    r.mirrors([x, y, this.height(x, y) + MIRROR], () => {
+      this.scenery.seen(r, 0, ({ model, m, x, y, z, reach }) => {
+        if (r.sees(x, y, z, reach)) this.afar(model, model.h, m, x, y);
+      });
+      this.things.seen(r, STIRS, (s) => {
+        if (!s.gone && r.sees(s.x, s.y, s.z, s.reach)) this.afar(s.model, s.h, s.m, s.x, s.y, s);
+      });
+    });
   }
 
   /** Draw what the picture shows of the world, `cheer` (0 to 1) saying how wild the crowd is. */

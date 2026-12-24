@@ -2459,7 +2459,7 @@ export class Game {
       this.bout?.smash.lands(v, high);
       return;
     }
-    if (this.fx.seen(v.x, v.y)) this.fx.thump(v.x, v.y, v.z, thump);
+    if (this.fx.seen(v.x, v.y)) this.fx.thump(v.x, v.y, v.z, thump, this.world.land.top(v.x, v.y));
     this.fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
     if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
     if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
@@ -2620,19 +2620,19 @@ export class Game {
     }
   }
 
-  /** The faster the driver goes, the more there is to be seen of the air: it streams by to both
-   * sides, in short lines. */
+  /** The faster the driver goes, the more there is to be seen of the air, where there is any: it
+   * streams close by to both sides, in short lines. */
   private streams(v: Vehicle): void {
     const { speed } = v;
     const much = Math.min(1, (speed - 215) / 110) + Number(v.boosting) * 0.8;
-    if (much <= 0 || this.chance() > much * 0.24) return;
+    if (much <= 0 || this.world.air.slams || this.chance() > much * 0.16) return;
     const [dx, dy] = [v.vx / speed, v.vy / speed];
-    const side = (this.chance() < 0.5 ? -1 : 1) * (32 + this.chance() * 170);
-    const on = this.chance() * 480 - 90;
+    const side = (this.chance() < 0.5 ? -1 : 1) * (26 + this.chance() * 44);
+    const on = this.chance() * 190 - 60;
     this.fx.wind(
       v.x + dx * on - dy * side,
       v.y + dy * on + dx * side,
-      v.z + 8 + this.chance() * 54,
+      v.z + 6 + this.chance() * 34,
       dx,
       dy,
       speed,
@@ -2680,6 +2680,7 @@ export class Game {
 
   draw(cam: Camera): void {
     const { r } = this;
+    if (this.bout && !r.mirror.there) this.world.mirrors();
     const area = this.prepare(cam);
     r.prepare(cam);
     const { me } = this;

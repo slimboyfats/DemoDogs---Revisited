@@ -17,7 +17,7 @@ const OPENS = { stands: 0.94, flies: 1.04, fast: 300 } as const;
  * is there and how soon back, and how hard the start of it pushes the picture. */
 const BOOSTS = { off: 1.07, lens: 1.2, in: 4.6, out: 2, push: 7 } as const;
 /** How much of the most there is of that the edges of the picture stream by in a boost. */
-const STREAMS = 0.34;
+const STREAMS = 0.28;
 /** How much further it is off when there are others beside it that friends drive. */
 const FRIENDS = 1.35;
 /** How far ahead of the driver the picture is, in seconds of the way they go. */

@@ -174,7 +174,7 @@ void main() {
   float size = u_size;
   for (int i = 0; i < 4; i++) {
     float roll = fract(sin(dot(floor(v_p / size - v_n * 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.547) - 0.5;
-    tone += roll * (i > 0 ? 0.16 : top ? 0.12 : 0.28) * clamp(1.6 - most * 2.0 / size, 0.0, 1.0);
+    tone += roll * (i > 0 ? 0.1 : top ? 0.08 : 0.12) * clamp(1.6 - most * 2.0 / size, 0.0, 1.0);
     size *= 0.25;
   }
   // a wall has a groove about each of the big ones
@@ -185,7 +185,7 @@ void main() {
     vec3 f = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), abs(fract(at) - 0.5)) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
     line = max(f.x, max(f.y, f.z));
   }
-  vec3 c = v_lit * tone * (1.0 - 0.3 * line);
+  vec3 c = v_lit * tone * (1.0 - 0.12 * line);
   o_color = vec4(hazed(shown(c), length(v_way)), 0.0);
 }`;
 

@@ -68,9 +68,11 @@ export const UNIT = {
   u_near: 13,
   u_plain: 14,
   u_from: 15,
-  // (the same: what is copied, and what is on the big screens)
+  // (the same: what is copied, what is on the big screens, what the ground is of about a block)
   u_sheet: 15,
+  u_even: 15,
   u_clouds: 16,
+  u_mirror: 17,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
@@ -78,7 +80,7 @@ const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces 
 /** The programs it works with. */
 export type Tools = Readonly<
   Record<
-    | ('sun' | 'above' | 'floor' | 'round' | 'light' | 'paint' | 'coat')
+    | ('sun' | 'above' | 'floor' | 'round' | 'light' | 'even' | 'paint' | 'coat')
     | ('half' | 'tryFlat' | 'tryBook'),
     Program
   >
@@ -375,6 +377,7 @@ export class Kept {
   private near: Sheet | null = null;
   private readonly soilTex: WebGLTexture;
   private readonly light: Target;
+  private readonly even: Target;
   private readonly fbo: WebGLFramebuffer;
   private readonly halves: Halves;
   private readonly empty: WebGLVertexArrayObject;
@@ -394,6 +397,7 @@ export class Kept {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, n, n);
     const l = (SQUARE + RIMS.light * 2) * FINE;
     this.light = colorTarget(gl, l, l);
+    this.even = colorTarget(gl, n, n);
     this.fbo = gl.createFramebuffer();
     this.halves = new Halves(gl, tools, { from: UNIT.u_from, book: UNIT.u_paint });
     // the sun's map once more, not asked whether a place lies behind it but how high things are
@@ -562,7 +566,7 @@ export class Kept {
 
   /** Paint what was handed over since the last frame of all that stands still, as far as it needs
    * it. */
-  dress(day: Float32Array, sun: Vec3, all: boolean): void {
+  dress(day: Float32Array, sun: Vec3, walls: Float32Array, all: boolean): void {
     const { gl, tools, slope, stillAt, maps } = this;
     bind(gl, UNIT.u_still, maps!.sunTex);
     bind(gl, UNIT.u_over, maps!.overTex);
@@ -573,6 +577,7 @@ export class Kept {
     gl.uniform2fv(p.u('u_slope'), slope);
     gl.uniform2fv(p.u('u_stillAt'), stillAt);
     gl.uniform1i(p.u('u_about'), Number(this.coats.round));
+    gl.uniform3fv(p.u('u_walls'), walls);
     this.coats.paint(p, this.known, all, UNITS);
   }
 
@@ -914,7 +919,7 @@ export class Kept {
   }
 
   private paint(
-    { size, halves, tex, unit, painted, stale }: Sheet,
+    { size, k, halves, tex, unit, painted, stale }: Sheet,
     still: Still,
     a: number,
     b: number,
@@ -946,6 +951,12 @@ export class Kept {
     gl.uniform2fv(p.u('u_stillAt'), stillAt);
     gl.uniform2fv(p.u('u_overAt'), stillAt);
     this.whole();
+    // what it is of about each block, smoothly from one to the next
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.even.fbo);
+    gl.viewport(0, 0, this.even.w, this.even.h);
+    tools.even.use();
+    this.whole();
+    bind(gl, UNIT.u_even, this.even.tex);
     // its colours: where it is, or on a sheet first that its copies are made from
     bind(gl, UNIT.u_lit, this.light.tex);
     if (halves > 1) gl.bindFramebuffer(gl.FRAMEBUFFER, this.halves.sheet(size, size).fbo);
@@ -957,6 +968,7 @@ export class Kept {
     p = told(tools.paint.use());
     gl.uniform1i(p.u('u_stem'), soil[7]!);
     gl.uniform1i(p.u('u_tall'), soil[3]!);
+    gl.uniform1f(p.u('u_fine'), k);
     this.whole();
     if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
   }

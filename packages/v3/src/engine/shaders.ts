@@ -374,12 +374,36 @@ void main() {
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
 
+/** What somebody at `p` sees who looks the way `r`, as light: `dull` from 0 for something polished to
+ * 1. It is the picture of what lies all round (engine/mirror.ts) where there is one, seen as from
+ * there: whoever drives has it run over the paint. Under the horizon it knows nothing. */
+export const MIRRORED = `
+uniform mediump sampler2D u_mirror;
+uniform vec3 u_walls;          // where it was taken, and how far off what is on it is; 0 for none
+vec3 mirrored(vec3 p, vec3 r, float dull) {
+  if (u_walls.z <= 0.0) return mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55));
+  vec2 o = (p.xy - u_walls.xy) / u_walls.z;
+  float a = dot(r.xy, r.xy) + 1e-4, b = dot(o, r.xy);
+  float far = (sqrt(max(b * b - a * (dot(o, o) - 1.0), 0.0)) - b) / a;
+  vec3 w = normalize(vec3(o + r.xy * far, max(r.z, 0.0) * far));
+  vec2 at = vec2(atan(w.y, w.x) * 0.15915494, sqrt(w.z) * 0.496 + 0.002);
+  vec3 c = mix(textureLod(u_mirror, at, 0.0).rgb, textureLod(u_mirror, at + vec2(0.0, 0.5), 0.0).rgb, dull);
+  return c * c;
+}
+// bricks lie a little askew: each has its own bit of what is all round
+vec2 askew(uint rolls, ivec2 cell) {
+  uint own = rolls * 5u + uint(cell.x * 7 + cell.y * 11);
+  return vec2(float(rolls & 15u), float(own & 15u)) / 15.0 - 0.5;
+}
+`;
+
 export const blockFS = (cut = false): string => `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${FACE}
 uniform vec3 u_sun;
 ${SHADE}
+${MIRRORED}
 flat in mediump vec3 v_sun;
 flat in mediump vec3 v_n;
 flat in mediump vec3 v_u;
@@ -433,7 +457,9 @@ void main() {
     float glow = texelFetch(u_mats, ivec2(F.r, 0), 0).a;
     // from afar it is one smooth sheet: a shine that jumped from edge to edge would be noise
     float whole = 1.0 - smoothstep(0.16, 0.5, max(px.x, px.y));
-    lean *= whole;
+    float coat = max(0.8 - finish.x * 1.4, 0.0);
+    vec2 own = askew(F.b, cell) * (0.1 * whole);
+    lean = lean * whole + own;
     vec3 n = normalize(v_n + v_u * lean.x + cross(v_n, v_u) * lean.y);
     vec3 v = normalize(v_view);
     vec3 h = normalize(v + u_sun);
@@ -441,38 +467,40 @@ void main() {
     float nh = max(dot(n, h), 0.0);
     float r2 = max(finish.x * finish.x, 0.004) + 0.1 * (1.0 - whole);
     float d = nh * nh * (r2 * r2 - 1.0) + 1.0;
-    float nv = max(dot(n, v), 0.03);
     float g = 1.0 - max(dot(h, v), 0.0);
-    float s = 1.0 - nv;
     vec3 fr = f0 + (1.0 - f0) * (g * g) * (g * g) * g;
+    vec3 glint = GLINT * sun * fr * min(r2 * r2 / (d * d) * 0.3, 6.0);
+    shines = min(glow * 0.9 + max(dot(glint, vec3(0.33)) - 0.7, 0.0) * 0.35, 1.0);
+    // a side is seen as if it were round: the ground lies along its foot, the sky over that
+    vec3 at = u_eye - v_view;
+    float side = 1.0 - smoothstep(0.3, 0.6, abs(v_n.z));
+    vec3 m = normalize(n + vec3(0.0, 0.0, side * clamp((at.z - 9.0) * 0.045, -0.6, 0.9)));
+    vec3 r = reflect(-v, m);
+    float s = 1.0 - max(dot(m, v), 0.03);
     vec3 fe = f0 + (max(vec3(1.0 - finish.x), f0) - f0) * (s * s) * (s * s) * s;
-    vec3 r = reflect(-v, n);
     // metal shows less of the ground's colour than it would: it is to look like metal on any
     vec3 low = v_back * 0.75;
     low = mix(low, vec3(dot(low, vec3(0.5))), finish.y * 0.75);
-    vec3 seen = mix(low, mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55)), smoothstep(-0.12, 0.1, r.z));
-    vec3 glint = GLINT * sun * fr * min(r2 * r2 / (d * d) * 0.3, 6.0);
-    shines = min(glow * 0.9 + max(dot(glint, vec3(0.33)) - 0.7, 0.0) * 0.35, 1.0);
+    float up = smoothstep(-0.05, 0.03, r.z), lit = 0.3 + 0.7 * sky;
+    vec3 high = mirrored(at, r, clamp(finish.x * 1.8 - 0.3, 0.0, 1.0));
+    vec3 seen = mix(low, high, up);
+    // lacquer: of what is out there the clouds lie over the colour, and the sun as a broad sheen
+    float cloud = smoothstep(0.66, 0.84, dot(high, vec3(0.3, 0.45, 0.25))) * up;
+    float broad = nh * nh * (0.0144 - 1.0) + 1.0;
     c = color * (1.0 - finish.y) * (SUN * sun + fill)
       + glint
+      + GLINT * sun * coat * 0.0216 / (broad * broad)
       + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x)
+      + mix(vec3(1.0), sqrt(color), 0.25) * cloud * coat * lit * 0.8
       + color * glow * 4.4;
     // light lies across paint and glass in two strokes, still over the ground: whoever drives has
     // them run over the roof
-    vec3 sheet = reflect(-v, v_n);
-    float at = sin(dot(u_eye.xy - v_view.xy, vec2(0.046, 0.06)) + sheet.x * 2.6 + sheet.y * 1.7);
-    float light = smoothstep(0.76, 0.86, at) + 0.5 * smoothstep(0.36, 0.43, at) * smoothstep(0.58, 0.51, at);
-    float coat = max(0.8 - finish.x * 1.4, 0.0);
-    c += mix(HORIZON, HORIZON * sqrt(color), 0.35) * light * coat * (0.3 + 0.7 * sky) * max(v_n.z, 0.2);
+    vec3 sheet = reflect(-v, normalize(v_n + v_u * own.x));
+    float t = sin(dot(at.xy, vec2(0.046, 0.06)) + sheet.x * 2.6 + sheet.y * 1.7);
+    float light = smoothstep(0.76, 0.86, t) + 0.5 * smoothstep(0.36, 0.43, t) * smoothstep(0.58, 0.51, t);
+    c += mix(HORIZON, HORIZON * sqrt(color), 0.35) * light * coat * lit * max(v_n.z, 0.2) * 0.7;
     // each block's edge is polished: that has the sky in it wherever it looks up
-    c += seen * coat * 2.0 * max(outer.x, outer.y) * whole * (0.3 + 0.7 * sky);
-    // and a side is seen as if it were round: the bright line over the horizon lies along it
-    float side = 1.0 - smoothstep(0.3, 0.6, abs(v_n.z));
-    if (side * coat > 0.0) {
-      vec3 q = reflect(-v, normalize(v_n + vec3(0.0, 0.0, clamp((u_eye.z - v_view.z - 10.0) * 0.045, -0.6, 0.9))));
-      float line = smoothstep(-0.02, 0.01, q.z) * (1.0 - smoothstep(0.1, 0.13, q.z)) + 0.35 * smoothstep(0.2, 0.22, q.z) * (1.0 - smoothstep(0.25, 0.27, q.z));
-      c += HORIZON * line * side * min(coat, 0.3) * 0.9 * (0.3 + 0.7 * sky);
-    }
+    c += seen * coat * 2.2 * max(outer.x, outer.y) * whole * lit;
   }
   o_color = vec4(shown(c) * v_cloud, shines);
 }`;
@@ -637,11 +665,12 @@ ${LIGHTS}
 ${SHOWN}
 ${FACE}
 uniform vec3 u_sun;
+${MIRRORED}
 flat in mediump vec3 v_n;
 in mediump vec4 v_fill;
 in vec3 v_view;
 out vec4 o_color;
-${cut ? `flat in mediump vec3 v_u;${HOLED}` : ''}
+${cut ? `flat in mediump vec3 v_u;${HOLED}` : 'uniform vec3 u_eye;'}
 float stroke(float t, float from, float to) {
   float w = max(fwidth(t), 0.004);
   return smoothstep(from - w, from + w, t) - smoothstep(to - w, to + w, t);
@@ -653,13 +682,13 @@ void main() {
   vec3 color = texelFetch(u_mats, ivec2(F.r, 0), 0).rgb;
   float hides = texelFetch(u_mats, ivec2(F.r, 1), 0).g;
   vec3 v = normalize(v_view);
-  vec3 r = reflect(-v, v_n);
+  vec3 r = reflect(-v, normalize(v_n + vec3(askew(F.b, cell), 0.0) * 0.08));
   float s = 1.0 - max(dot(v_n, v), 0.0);
   float shine = 0.05 + 0.95 * (s * s) * (s * s) * s;
   vec2 size = vec2(v_face.y & 1023u, v_face.y >> 10);
   float t = dot(v_uv / size, vec2(0.7, 1.0));
   float light = min(size.x, size.y) > 2.5 ? stroke(t, 0.72, 1.0) + 0.7 * stroke(t, 1.1, 1.18) : 0.0;
-  vec3 sky = mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55));
+  vec3 sky = mirrored(u_eye - v_view, r, 0.0);
   float glint = pow(max(dot(v_n, normalize(v + u_sun)), 0.0), 160.0);
   float thick = min(1.0, hides + 0.7 * shine + 0.2 * light + glint);
   vec3 c = mix(color * color * (v_fill.rgb * 0.6 + SUN * 0.4), sky, min(1.0, shine * 2.0 + 0.3 * light)) + SUN * (0.12 * light + 2.0 * glint);
@@ -806,17 +835,22 @@ flat in vec3 v_dark;
 uniform float u_ice;
 out vec4 o_color;
 void main() {
-  vec2 cell = floor(v_p) + 0.5;
   vec2 ab = v_ends.zw - v_ends.xy;
-  float t = clamp(dot(cell - v_ends.xy, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
-  float off = length(cell - v_ends.xy - ab * t);
-  float roll = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.547);
-  float much = v_look.y * (0.72 + 0.4 * roll);
+  float t = clamp(dot(v_p - v_ends.xy, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
+  float off = length(v_p - v_ends.xy - ab * t);
+  float roll = fract(sin(dot(floor(v_p * 2.0), vec2(12.9898, 78.233))) * 43758.547);
+  // it is fainter towards its edges, and the finer one sees it the sharper those are
+  float soft = max(0.5, length(fwidth(v_p)) * 0.7);
+  float in_ = 1.0 - smoothstep(v_look.x - soft, v_look.x + soft * 0.5, off);
+  float much = v_look.y * (0.78 + 0.3 * roll) * in_;
   // the plates of a track
-  if (v_look.z == 1.0 && mod(floor(t * length(ab) + dot(v_ends.xy, vec2(0.7, 0.3))), 4.0) < 1.5) much *= 0.35;
+  if (v_look.z == 1.0) {
+    float on = mod(t * length(ab) + dot(v_ends.xy, vec2(0.7, 0.3)), 4.0);
+    much *= 1.0 - 0.65 * smoothstep(0.0, 0.3, on) * (1.0 - smoothstep(1.4, 1.7, on));
+  }
   // what is white leaves the ground as it is, as the darker of the two is what is seen, and on ice,
   // where it is the lighter, what is black
-  o_color = vec4(off > v_look.x + (roll - 0.5) * 0.7 ? vec3(1.0 - u_ice) : mix(v_light, v_dark, min(much, 1.0)), 1.0);
+  o_color = vec4(in_ <= 0.0 ? vec3(1.0 - u_ice) : mix(v_light, v_dark, min(much, 1.0)), 1.0);
 }`;
 
 // ---- loose cubes: no blocks on them, so each of their sides is lit once, as a whole
