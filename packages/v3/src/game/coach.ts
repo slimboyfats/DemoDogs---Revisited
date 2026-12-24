@@ -1,0 +1,240 @@
+import { turn } from '../world/course';
+import type { Rules } from '../world/pitch';
+import type { Bout } from './bout';
+import type { Game } from './game';
+import type { Deed } from './prizes';
+
+/** Seconds one of the things there are to know stands there at the most, and at the least, so that it
+ * can be read by one who has done it by then; and seconds in between with nothing said. */
+const STANDS = { most: 5.5, least: 1.8, rests: 4 } as const;
+/** One that was told so many times and never done is let be. */
+const TIMES = 2;
+/** Of how many cubes there is enough to bring home, and how many it takes to have got the knack. */
+const LOADED = 150;
+const SOME = 25;
+/** How far off somebody is worth being told about, and how many cubes they have at the least. */
+const NEAR = { far: 460, side: 0.7, has: 80 } as const;
+/** From how much is left in the tank on one is told where there is more. */
+const EMPTY = 0.12;
+/** How soon after the start the great thing of an arena is told of, wherever one is, and how near to
+ * it one is told sooner. */
+const GREAT = { after: 40, near: 700, next: 24 } as const;
+
+/** One thing there is to know. */
+interface Lesson {
+  readonly id: string;
+  readonly says: string;
+  /** In which of the ways to play it is told, if not in both. */
+  readonly only?: Rules;
+  /** Whether there is a use for it now. */
+  readonly when: (game: Game, bout: Bout) => boolean;
+  /** What goes up once they do it, by so much. */
+  readonly counts?: (game: Game, bout: Bout) => number;
+  readonly by?: number;
+}
+
+/** Who is right ahead, near by, and has something. */
+const ahead = (game: Game, bout: Bout, has: number): boolean => {
+  const { me, vehicles } = game;
+  return vehicles.some((o) => {
+    if (!o.alive || o.safe > 0 || !bout.foes(me, o) || o.load!.n < has) return false;
+    const [dx, dy] = [o.x - me.x, o.y - me.y];
+    if (Math.hypot(dx, dy) > NEAR.far || bout.housed(o, o.x, o.y)) return false;
+    return Math.abs(turn(me.a, Math.atan2(dy, dx))) < NEAR.side;
+  });
+};
+const mine = ({ vehicles, me }: Game): number => vehicles.indexOf(me);
+const loaded = ({ me }: Game): number => me.load?.n ?? 0;
+
+/** What one cannot do without, in the order in which it is told: of two there is a use for the first
+ * is. How one drives is told by the thumb or by the keys. */
+const FIRST: readonly Lesson[] = [
+  {
+    id: 'drive',
+    says: '',
+    when: () => true,
+    counts: ({ me, race }) => Number(race.clock > 1 && me.speed > 90),
+  },
+  {
+    id: 'smash',
+    says: 'Smash things: the blocks fly to you',
+    when: ({ race }) => race.clock > 0,
+    counts: ({ deeds }) => deeds.of('got'),
+    by: SOME,
+  },
+  {
+    id: 'home',
+    says: 'Follow the yellow arrow: bring them home, your planet grows',
+    only: 'teams',
+    when: (game) => loaded(game) >= LOADED,
+    counts: (game, { brings }) => brings[mine(game)] ?? 0,
+    by: SOME,
+  },
+  {
+    id: 'pile',
+    says: 'The biggest pile at the end wins',
+    only: 'solo',
+    when: (game) => loaded(game) >= LOADED / 2,
+  },
+  {
+    id: 'shoot',
+    says: 'Someone in the red corners? Press the yellow ring',
+    when: ({ me }) => me.special !== null && me.prey !== null,
+    counts: ({ me }) => -(me.special?.left ?? 0),
+  },
+];
+/** And what comes after the great thing of the arena. */
+const THEN: readonly Lesson[] = [
+  {
+    id: 'ram',
+    says: 'Crash into someone HARD: their blocks fly to you',
+    when: (game, bout) => ahead(game, bout, NEAR.has),
+    counts: ({ deeds }) => deeds.of('stolen'),
+    by: SOME,
+  },
+  {
+    id: 'raid',
+    says: 'Crash into THEIR planet: take a chunk of it',
+    only: 'teams',
+    when: (game, { brings, planets }) =>
+      Boolean(brings[mine(game)]) &&
+      loaded(game) < LOADED &&
+      planets.some((p) => p.k !== game.me.team && p.n > LOADED),
+    counts: (_, { sums }) => sums.all.got.raided,
+    by: SOME,
+  },
+  {
+    id: 'cans',
+    says: 'Yellow cans fill your BOOST',
+    when: ({ me }) => me.boost < EMPTY,
+    counts: ({ me }) => me.boost,
+    by: 0.4,
+  },
+  {
+    id: 'crates',
+    says: 'Black crates hold weapons',
+    when: ({ me, race }) => me.special === null && race.clock > 20,
+    counts: ({ me }) => Number(me.special !== null),
+  },
+  {
+    id: 'hot',
+    says: 'Hit someone at full BOOST: you blow them up',
+    when: (game, bout) => game.me.boost > 0.5 && ahead(game, bout, 0),
+    counts: ({ deeds }) => deeds.of('wreck'),
+  },
+  {
+    id: 'fly',
+    says: 'JUMP twice and hold BOOST: you fly',
+    when: ({ world, race }) => !world.air.slams && race.clock > 60,
+    counts: ({ me }) => Number(me.flying && me.boosting && me.up > 60),
+  },
+  {
+    id: 'slam',
+    says: 'JUMP, then press again: you SLAM down on them',
+    when: ({ world, race }) => world.air.slams && race.clock > 14,
+    counts: ({ me }) => Number(me.slams > 0),
+  },
+];
+/** What one has done with the great thing of an arena, once one knows what it is there for. */
+const SETS_OFF: readonly Deed[] = ['liftoff', 'rolls', 'topple', 'bait'];
+
+/** What is told now: since when, and how much there was of what they are to do. */
+interface Told {
+  readonly lesson: Lesson;
+  readonly at: number;
+  readonly from: number;
+}
+
+/**
+ * Tells whoever drives here how a round works: one thing at a time, once there is a use for it, and
+ * never again after they have done it. So a new one has little to read, and one who has played a few
+ * rounds nothing at all. Only to be read: no rule asks for it.
+ */
+export class Coach {
+  private of: Bout | null = null;
+  private told: Told | null = null;
+  private rests = 0;
+  /** What was told in this round, and how often what they never did was told in all. */
+  private readonly now = new Set<string>();
+  private readonly times = new Map<string, number>();
+
+  constructor(
+    private readonly game: Game,
+    /** What they know, by their ids: it is added to, and `learns` is told. */
+    private readonly knows: Set<string>,
+    private readonly learns: () => void = () => undefined,
+  ) {}
+
+  /** What there is to be read now, or nothing. */
+  says(keys: boolean): string {
+    const { game } = this;
+    const { bout, race } = game;
+    if (bout !== this.of) {
+      this.of = bout;
+      this.told = null;
+      this.now.clear();
+      this.rests = -9;
+    }
+    if (!bout || bout.over || !game.me.alive) return '';
+    // what the great thing of an arena asks for now comes before all else
+    if (bout.wonder?.urges) return bout.wonder.urges;
+    const { clock } = race;
+    if (this.told) this.goes(this.told, clock, bout);
+    if (!this.told && clock > this.rests) this.finds(clock, bout);
+    if (!this.told) return '';
+    const { id, says } = this.told.lesson;
+    if (id !== 'drive') return says;
+    return keys ? 'Drive with the arrows or W A S D' : 'Left thumb: point where you want to go';
+  }
+
+  /** What is told is over once they have done it, or after a while. */
+  private goes({ lesson, at, from }: Told, clock: number, bout: Bout): void {
+    const { id, counts, by = 1 } = lesson;
+    const done = counts !== undefined && counts(this.game, bout) - from >= by;
+    const for_ = clock - Math.max(at, 0);
+    if (for_ < STANDS.least || (!done && for_ < STANDS.most)) return;
+    const times = (this.times.get(id) ?? 0) + 1;
+    this.times.set(id, times);
+    this.told = null;
+    this.rests = clock + (id === 'drive' ? 0 : STANDS.rests);
+    if (!done && counts && times < TIMES) return;
+    this.knows.add(id);
+    this.learns();
+  }
+
+  private finds(clock: number, bout: Bout): void {
+    const { game, knows, now } = this;
+    const fits = (l: Lesson): boolean =>
+      !knows.has(l.id) &&
+      !now.has(l.id) &&
+      (!l.only || l.only === bout.rules) &&
+      l.when(game, bout);
+    const lesson = [...FIRST, ...this.great(clock, bout), ...THEN].find(fits);
+    if (!lesson) return;
+    now.add(lesson.id);
+    this.told = { lesson, at: clock, from: lesson.counts?.(game, bout) ?? 0 };
+  }
+
+  /** What there is to know of the great thing that is there and nowhere else: first what it is for,
+   * and the rest one after another. */
+  private great(clock: number, { wonder }: Bout): Lesson[] {
+    const { me } = this.game;
+    return (wonder?.tips ?? []).map((says, i) => {
+      if (i) return { id: says, says, when: () => clock > GREAT.after + GREAT.next * i };
+      return {
+        id: says,
+        says,
+        when: () => {
+          for (const m of wonder!.marks())
+            if (Math.hypot(m.x - me.x, m.y - me.y) < GREAT.near && clock > 8) return true;
+          return clock > GREAT.after;
+        },
+        counts: ({ deeds }) => SETS_OFF.reduce((n, d) => n + deeds.of(d), 0),
+      };
+    });
+  }
+}
+
+/** What somebody knows who has played so many rounds before there was anyone to tell them. */
+export const known = (rounds: number): string[] =>
+  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id);

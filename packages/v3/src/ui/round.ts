@@ -3,6 +3,7 @@ import { GARAGE } from '../game/garage';
 import type { Game } from '../game/game';
 import { FULL } from '../game/load';
 import type { Vehicle } from '../game/vehicle';
+import type { Clear } from './clear';
 import { $, CROWN, cube, el, shows, sign } from './dom';
 import { Counts } from './sums';
 
@@ -18,6 +19,8 @@ const SIZES = { near: 1, far: 0.72, by: 1300, top: 46 } as const;
  * get so much further out of the way first, or it would come and go. Words in the middle at the top,
  * as wide as that to both sides, have their place to themselves. */
 const APART = { x: 30, y: 15, again: 1.4, words: 140 } as const;
+/** How much room one takes itself: so far to both sides, and so high. */
+const TAKES = { wide: 26, high: 20 } as const;
 /** How many stand on the list where everyone is for themselves. */
 const BEST = 3;
 
@@ -44,11 +47,12 @@ class Side {
 
   readonly has = shows<number>((now, before = 0) => {
     this.box.textContent = thousands(now);
-    // it comes in cube after cube: a flash now and then says as much
+    // it comes in cube after cube: a flash now and then says as much, and a dark one that some go
     const t = performance.now();
-    if (now <= before || t < this.next) return;
+    if (now === before || t < this.next) return;
     this.next = t + 420;
-    again(this.box, 'up');
+    this.box.classList.remove('up', 'down');
+    again(this.box, now > before ? 'up' : 'down');
   });
   private next = 0;
 }
@@ -117,7 +121,10 @@ export class Round {
   /** Which round they are of. */
   private of: Bout | null = null;
 
-  constructor(private readonly game: Game) {
+  constructor(
+    private readonly game: Game,
+    private readonly tops: Clear,
+  ) {
     const [ours, theirs] = this.sides;
     this.score.append(ours.box, this.clock, theirs.box);
     this.haul.querySelector('.count')!.prepend(cube());
@@ -213,7 +220,8 @@ export class Round {
     if (bout.over || !this.game.me.alive) return '';
     if (!bout.teams) return '';
     if (bout.housed(this.game.me, this.game.me.x, this.game.me.y)) return '';
-    return n >= FULL ? 'HUGE! TAKE IT HOME' : n >= PLENTY ? 'TAKE IT HOME' : '';
+    // the arrow has shown the way for long
+    return n >= FULL ? 'HUGE! TAKE IT HOME' : '';
   }
 
   /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
@@ -222,16 +230,17 @@ export class Round {
     return bout?.teams === false && heat?.field[0] === v.name;
   }
 
-  /** The first few, and whoever is here. */
+  /** The first few, and whoever is here. Those who have as much as one another share a place: nobody
+   * is last before it has begun. */
   private ladder(bout: Bout): string {
     const { game } = this;
     const { order } = bout;
     return order
       .map((k, i) => ({ v: game.vehicles[k]!, k, i }))
       .filter(({ v, i }) => i < BEST || v === game.me)
-      .map(({ v, k, i }) =>
+      .map(({ v, k }) =>
         [
-          i + 1,
+          1 + order.findIndex((o) => bout.score(o) === bout.score(k)),
           game.called(v),
           bout.score(k),
           GARAGE[v.name].color,
@@ -265,6 +274,7 @@ export class Round {
       const { room } = tag;
       const clear =
         (y - APART.y * room > this.low || Math.abs(x - w / 2) > APART.words * room) &&
+        !this.tops.over(x, y, TAKES.wide * room, TAKES.high * room) &&
         !there.some(
           ([a, b]) => Math.abs(x - a) < APART.x * room && Math.abs(y - b) < APART.y * room,
         );

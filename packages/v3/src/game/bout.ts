@@ -80,6 +80,10 @@ const COVER = { least: 0.35, by: 420, gaps: 1.6 } as const;
  * them, is left if it is somebody at the wheel that it is done to. */
 const GENTLE = 0.55;
 const KIND = 0.62;
+/** Each for themselves there is no home to bring anything to. All one has is what one has on, and that
+ * has to last for more than a moment, or only the end of a round would count: of what comes off in
+ * teams so much does there. */
+const KEEPS = 0.6;
 /** How much more of it than in a race a blast does: one is to be blown up here now and then, and is
  * back at once. */
 const SORE = 1.9;
@@ -88,14 +92,18 @@ const SORE = 1.9;
  * how much of its way one must have its nose in the other, or it only rubs along them; for how many
  * seconds after one is left alone; and for how many time all but stops for whoever drives. */
 const RAMS = {
-  from: 160,
-  least: 0.28,
+  from: 240,
+  least: 0.2,
   all: 750,
   most: 0.7,
   nose: 0.4,
   spares: 0.6,
   stalls: 0.09,
 } as const;
+/** Whoever was struck has a moment to get away, or one who is down is robbed again and again. What has
+ * begun goes on for so long yet, as a laser burns on and one rocket comes after another; then nothing
+ * is done to them for so long. It takes such a part of what they carry, all in all, to count. */
+const MERCY = { goes: 0.8, lasts: 2.2, part: 0.12, room: 40 } as const;
 /** What part of what one loses goes to whoever did that: to one who ran them down, or let something
  * go at them, or blew them up. The rest is for whoever comes first. */
 const SPOILS = { ram: 0.85, blast: 0.65, wreck: 0.8 } as const;
@@ -159,6 +167,9 @@ export class Bout {
   readonly wonder: Wonder | null;
   /** Until when each is left alone after a ram. */
   private readonly spared = new WeakMap<Vehicle, number>();
+  /** What part of what they had each has lost to somebody just now, when it last was, and when there
+   * is an end to it. */
+  private readonly struck = new WeakMap<Vehicle, { part: number; last: number; ends: number }>();
   /** What each has had just now out of what the others have brought home, and when it last did. */
   private readonly loots: ({ readonly n: number; readonly at: number } | undefined)[] = [];
   private hunted: { readonly v: Vehicle; readonly till: number } | null = null;
@@ -182,7 +193,7 @@ export class Bout {
     this.pads = new Pads(game.r, game, arena.pads);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
-    this.thieves = new Thieves(game);
+    this.thieves = new Thieves();
     this.evens = new Evens(game, this);
     this.wonder = wonderIn(game, this);
     this.below = new Below(game.r, game, this);
@@ -383,8 +394,8 @@ export class Bout {
     if (game.time < this.clicked + CLICKS) return;
     this.clicked = game.time;
     // the longer it goes on, the higher
-    const { n } = this.sums.all.got;
-    game.noise(stolen ? 'snatch' : 'stick', v.x, v.y, 0.7, Math.min(1, n / STREAK));
+    const high = Math.min(1, this.sums.now('got') / STREAK);
+    game.noise(stolen ? 'snatch' : 'stick', v.x, v.y, 0.7, high);
   }
 
   // ---- so many seconds on
@@ -408,6 +419,7 @@ export class Bout {
       if (v.leapt) this.leaps(v);
       if (v.dives) this.smash.dives(v);
       if (v.strain) this.mends(v);
+      this.spares(v);
       if ((tick + i) % 4 === 0) {
         scrap.pull(v, i);
         this.pads.meets(v);
@@ -428,7 +440,6 @@ export class Bout {
     const was = this.left;
     this.left = Math.max(0, was - dt);
     this.evens.step();
-    this.thieves.tells();
     this.drops.step(dt, was);
     this.tells(was);
     if (this.left <= 0) this.ends();
@@ -509,6 +520,25 @@ export class Bout {
     if (v === this.game.me && n > 6) this.game.fx.jolt(v.x, v.y, Math.min(3, n * 0.06));
   }
 
+  /** Somebody has struck one, for such a part of what that has. */
+  private strikes(v: Vehicle, part: number): void {
+    const { time } = this.game;
+    const was = this.struck.get(v);
+    const s = was && time < was.last + MERCY.goes ? was : { part: 0, last: 0, ends: 0 };
+    s.part += part;
+    s.last = time;
+    if (!s.ends && s.part > MERCY.part) s.ends = time + MERCY.goes;
+    this.struck.set(v, s);
+  }
+
+  /** And in a moment that one is left alone. */
+  private spares(v: Vehicle): void {
+    const { ends = 0 } = this.struck.get(v) ?? {};
+    if (!ends || this.game.time < ends) return;
+    this.struck.delete(v);
+    v.safe = Math.max(v.safe, MERCY.lasts);
+  }
+
   /** One that is left alone for a while is whole again. */
   private mends(v: Vehicle): void {
     const { game, sores } = this;
@@ -537,7 +567,7 @@ export class Bout {
     this.brings[who]! += n;
     if (v !== game.me) return;
     this.sums.add('home', n);
-    game.noise('stack', v.x, v.y, 0.5, Math.min(1, this.sums.all.home.n / STREAK));
+    game.noise('stack', v.x, v.y, 0.5, Math.min(1, this.sums.now('home') / STREAK));
   }
 
   /** One had something great roll home, so many cubes of it. */
@@ -569,7 +599,6 @@ export class Bout {
     if (v === me) game.felt = 1;
     if (loot || v.team === me.team) return;
     game.noise('alarm', me.x, me.y, 0.7);
-    game.news.push({ text: 'THEY RAID YOUR PLANET!', big: true, tone: 'bad' });
   }
 
   /** One is done with that, and has had so many cubes out of it. */
@@ -580,7 +609,7 @@ export class Bout {
     // how many one has oneself is counted beside one's vehicle
     if (v === game.me) game.noise('jackpot', v.x, v.y);
     else if (v.team !== game.me.team) {
-      game.news.push({ text: `${game.called(v)} TOOK ${n} OF IT`, tone: 'bad' });
+      game.news.push({ text: `${game.called(v)} TOOK ${n} FROM YOUR PLANET`, tone: 'bad' });
       this.hunted = { v, till: game.time + RAIDS.hunted };
     }
   }
@@ -627,6 +656,7 @@ export class Bout {
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
     let theirs = 0;
+    if (by && v.alive) this.strikes(v, n / Math.max(load.n, MERCY.room));
     if (v === game.me && !safe) this.sums.add('lost', Math.min(n, load.n));
     for (let k = Math.min(n, load.n); k > 0; k--) {
       const i = load.loosest(v, x, y, z, roll);
@@ -651,7 +681,7 @@ export class Bout {
         mine ? to : -1,
       );
     }
-    if (by) this.thieves.takes(by, v, theirs);
+    if (by && v === game.me) this.sums.takes(by, theirs);
   }
 
   /** Something that somebody let go strikes a vehicle: a good part of what that carries comes off,
@@ -670,9 +700,10 @@ export class Bout {
   }
 
   /** How much of what it could cost one something that another does costs them: less for who drives
-   * and is behind, and if it was a rival. */
-  private mild(v: Vehicle, by: Vehicle): number {
-    return (v.driven && !by.driven ? KIND : 1) * this.evens.robs(v, by);
+   * and is behind, and if it was a rival; and less for everybody where nobody has a home. */
+  mild(v: Vehicle, by: Vehicle): number {
+    const kind = v.driven && !by.driven ? KIND : 1;
+    return kind * (this.teams ? 1 : KEEPS) * this.evens.robs(v, by);
   }
 
   /** A blast near it takes a good part of it. */
@@ -709,7 +740,7 @@ export class Bout {
       [b, a, (2 * p) / (p + q)],
     ] as const) {
       const nose = Math.cos(turn(by.a, Math.atan2(v.y - by.y, v.x - by.x)));
-      if (nose < RAMS.nose || time < (spared.get(v) ?? 0)) continue;
+      if (nose < RAMS.nose || v.safe > 0 || time < (spared.get(v) ?? 0)) continue;
       spared.set(v, time + RAMS.spares);
       felt = true;
       const on = Math.min(1, nose * 1.6 - 0.2) * Math.max(0.5, Math.min(1.4, heavy));
@@ -740,8 +771,7 @@ export class Bout {
       this.sheds(v, load.n, v.x, v.y, v.z + 40, 90);
       return;
     }
-    if (v === game.me) game.news.push({ text: `${load.n} LOST`, tone: 'bad' });
-    else if (foe === game.me && load.n >= JACKPOT) {
+    if (foe === game.me && load.n >= JACKPOT) {
       game.news.push({ text: `JACKPOT! ${load.n}`, big: true, tone: 'good' });
       game.noise('jackpot', foe.x, foe.y);
     }

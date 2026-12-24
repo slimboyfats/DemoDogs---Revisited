@@ -15,7 +15,11 @@ const FAR = { teams: 2000, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind: before they stop
  * easing off, and before they are after whoever drives more than they are after anybody. With what
  * they let go they make up for it before that: hands have more off others with it than they do. */
-const GIVES = { pace: 500, minds: 700, arms: -800 } as const;
+const GIVES = { pace: 300, minds: 300, arms: -1500 } as const;
+/** And on one's own: with so many less than the best of those who drive have, the others go as fast as
+ * they can go anyway. The best of seven has a lot more than most of them, so there is somebody to
+ * catch up with however well one does. */
+const ALONE = 500;
 /** How much slower those go then that nobody drives, or faster if they are as far behind; how much
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
  * after somebody who drives. */
@@ -26,8 +30,10 @@ const HUNTS = 0.5;
  * missile once they have nothing; or how much less, if they are behind. */
 const WAITS = 0.6;
 /** What those that nobody drives have off somebody who does goes by that as well, and `least` of it is
- * left at the least. */
-const SPARES = { much: 0.7, least: 0.35 } as const;
+ * left at the least. On one's own everybody is after whoever leads as it is, so all that costs them
+ * is `leads` more: with `much` more, whoever drove well had the most until the last half minute and
+ * lost it then. */
+const SPARES = { much: 0.7, least: 0.35, leads: 0.25 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 420;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: whatever is near
@@ -76,7 +82,8 @@ export class Evens {
   private lead({ team }: Pick<Vehicle, 'team'>, gives: number): number {
     if (!this.on) return 0;
     const { rules, teams } = this.bout;
-    const less = teams ? (this.theirs.has(team) ? -gives : gives) : 0;
+    const people = this.theirs.has(team);
+    const less = teams ? (people ? -gives : gives) : people ? 0 : ALONE;
     return held(((this.ahead[team] ?? 0) + less) / FAR[rules]);
   }
 
@@ -92,9 +99,11 @@ export class Evens {
     return v.driven ? 1 : 1 - RAIDS * this.lead(v, GIVES.pace);
   }
 
-  /** How much the others are after one. */
+  /** How much the others are after one. On one's own that goes for all of them: whoever has a lot has
+   * everybody after them. */
   hunts(v: Vehicle): number {
-    return v.driven ? 1 + HUNTS * this.lead(v, GIVES.minds) : 1;
+    if (this.bout.teams && !v.driven) return 1;
+    return 1 + HUNTS * this.lead(v, GIVES.minds);
   }
 
   /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is. */
@@ -115,7 +124,9 @@ export class Evens {
    * whoever leads more. */
   robs(v: Vehicle, by: Vehicle): number {
     if (!v.driven || by.driven) return 1;
-    return Math.max(SPARES.least, 1 + SPARES.much * this.lead(v, GIVES.minds));
+    const lead = this.lead(v, GIVES.minds);
+    const much = lead > 0 && !this.bout.teams ? SPARES.leads : SPARES.much;
+    return Math.max(SPARES.least, 1 + much * lead);
   }
 
   /** How far along the pitch from its middle the golden bone comes down. */

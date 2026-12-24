@@ -102,7 +102,7 @@ export class Drops {
     if (due.some((t) => was > t && bout.left <= t)) this.great();
     if (this.prize?.gone) {
       this.prize = null;
-      game.news.push({ text: 'GRAB THE GOLD!', big: true, tone: 'good' });
+      game.news.push({ text: 'GRAB THE GOLD!', tone: 'good' });
     } else if (this.prize && game.time > this.glint) {
       this.glint = game.time + 0.05;
       glints(game.fx, this.prize.x, this.prize.y, 30, this.prize.top);

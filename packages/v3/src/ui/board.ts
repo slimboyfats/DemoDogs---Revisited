@@ -78,7 +78,7 @@ export class Board {
     const to = after(name);
     $('#next').hidden = to === name || !picks;
     $('#next').textContent = `NEXT: ${worldOf(to).title}`;
-    $('#other').textContent = picks ? 'PICK ANOTHER' : 'LEAVE';
+    $('#other').textContent = picks ? 'MENU' : 'LEAVE';
     lines.forEach((li, i) => li.style.setProperty('--i', String(i)));
     list.replaceChildren(...lines);
   }

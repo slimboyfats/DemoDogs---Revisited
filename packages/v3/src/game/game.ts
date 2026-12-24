@@ -24,6 +24,7 @@ import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Bout } from './bout';
+import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
 import { Finery } from './finery';
@@ -1199,7 +1200,8 @@ export class Game {
       say(`+${gives} ${what.toUpperCase()}`);
     } else {
       this.arms.give(v, what);
-      say(CALLED[what]);
+      // in an arena it says so beside the button for it
+      if (!this.bout) say(CALLED[what]);
     }
   }
 
@@ -2697,7 +2699,7 @@ export class Game {
     this.lobs.draw(r, area);
     this.bout?.draw(r, area, cam);
     this.podium?.draw(r);
-    this.pieces.draw(r);
+    this.pieces.draw(r, this.view.behind && !this.podium ? eyeOf(cam) : null);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
       const swing = Math.sin(j.age * 2.6) * 0.16;

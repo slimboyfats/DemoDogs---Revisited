@@ -462,9 +462,10 @@ class Lake extends Pitch {
       this.both(`present${i % 4}`, x, y, a + 0.4);
     }
     this.both('sleigh', TREE.x + 60, TREE.y + TREE.sleigh, 0.3);
-    // a goal behind each dome, for snowmen
+    // a goal behind each dome, for snowmen; and behind the eye of whoever sets out from there with
+    // the phone held upright
     const goal = (GOAL.deep * FROZEN['ice-goal']) / 2;
-    this.both('ice-goal', HOME.x + HOME.r + 120 + goal, 0, Math.PI);
+    this.both('ice-goal', HOME.x + HOME.r + 200 + goal, 0, Math.PI);
     for (const [i, [x, y]] of TEAM.entries()) this.both(`snowman${i % SNOWMEN}`, x, y, Math.PI);
   }
 

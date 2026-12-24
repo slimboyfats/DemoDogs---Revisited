@@ -47,9 +47,9 @@ const WHEEL = { dead: 4, full: 54, back: 34 } as const;
 /** One that points the way to go on a picture from behind the vehicle: how much shorter the ground is
  * drawn up and down that picture; how far off its nose that way must be for the vehicle to be thrown
  * about, sliding, or on the spot where it goes no faster than `slow`; from where on, nearly
- * straight down, it wants to go back, until it points further to the side again than that. It says
- * so anew when it has moved by so much down there, and when the picture has come round but for so
- * much and it is there still. */
+ * straight down, it wants to go back, until it points further to the side again than that. If it was
+ * flicked there it means one way until it has moved by `anew`; and says so once more when the
+ * picture has come round but for so much and it is there still. */
 const BEHIND = {
   flat: 0.62,
   slides: 1.2,
@@ -57,7 +57,7 @@ const BEHIND = {
   slow: 190,
   back: 2.4,
   till: 2,
-  anew: 0.4,
+  anew: 0.25,
   round: 0.3,
 } as const;
 /** A thumb is late. If the way it points goes round, as it does when it is after something that one
@@ -65,6 +65,9 @@ const BEHIND = {
  * it went round over the last so many. That is no faster than `most`, and starts anew when the thumb
  * jumps by so much or has not been there for so long. */
 const LATE = { by: 0.2, over: 0.12, most: 4, jumps: 0.35, after: 0.2 } as const;
+/** One that follows something goes round no faster than `most`: it was flicked if it is further on
+ * than that by so much. */
+const FLICKS = { most: 5, by: 0.5 } as const;
 /** The buttons of a gamepad, as its makers number them, and what each does; and in an arena. */
 const PADS: Readonly<Partial<Record<Button, readonly number[]>>> = {
   fire: [2, 5],
@@ -112,10 +115,13 @@ export interface Behind {
  * anything.
  */
 export class Pointer {
-  /** Pointed back, it goes the `way` that was then, for as long as the thumb stays where it was `at`:
+  /** Flicked back, it goes the `way` that was then, for as long as the thumb stays where it was `at`:
    * the picture comes round after it, so that what is back on it is another way every moment, and it
-   * would never have done with turning. */
+   * would never have done with turning. One that came there after something it points at goes on
+   * after that: kept to one way, the vehicle went round and round whatever lay behind it. */
   private back: { at: number; way: number } | null = null;
+  /** Where the thumb would be if it could only follow. */
+  private goes = 0;
   /** The way it said last, and when; and how fast that goes round. */
   private said = 0;
   private when = -1;
@@ -125,6 +131,7 @@ export class Pointer {
   drop(): void {
     this.back = null;
     this.when = -1;
+    this.goes = 0;
   }
 
   /** What it says: `dx` and `dy` are how far it has gone from where it came down. */
@@ -132,19 +139,26 @@ export class Pointer {
     c.gas = 1;
     // until it has moved it is straight on
     if (Math.hypot(dx, dy) < DEAD) return;
+    if (time - this.when > LATE.after) this.drop();
     const way = veering(dx, dy);
     const { slides, whips, slow, back, till, anew, round } = BEHIND;
+    const flicked = this.flicked(time, way);
     if (Math.abs(way) < (this.back ? till : back)) this.back = null;
-    else if (
-      !this.back ||
-      Math.abs(turn(this.back.at, way)) > anew ||
-      Math.abs(turn(looks, this.back.way)) < round
-    )
+    else if (this.back && !flicked && Math.abs(turn(this.back.at, way)) > anew) this.back = null;
+    else if (flicked || (this.back && Math.abs(turn(looks, this.back.way)) < round))
       this.back = { at: way, way: looks - way };
     const says = this.back?.way ?? looks - way;
     this.follows(time, says);
     c.want = says + this.turns * LATE.by;
     c.brake = Math.abs(turn(faces, c.want)) > (ahead > slow ? slides : whips);
+  }
+
+  /** Whether it went where it is all at once. */
+  private flicked(time: number, way: number): boolean {
+    const by = turn(this.goes, way);
+    const most = this.when < 0 ? 0 : (time - this.when) * FLICKS.most;
+    this.goes += Math.max(-most, Math.min(most, by));
+    return Math.abs(by) > FLICKS.by;
   }
 
   /** How fast the way it says goes round. */
@@ -153,7 +167,7 @@ export class Pointer {
     if (dt <= 0) return;
     const by = turn(this.said, says);
     const { most } = LATE;
-    if (this.when < 0 || dt > LATE.after || Math.abs(by) > LATE.jumps) this.turns = 0;
+    if (this.when < 0 || Math.abs(by) > LATE.jumps) this.turns = 0;
     else {
       const rate = Math.max(-most, Math.min(most, by / dt));
       this.turns += (rate - this.turns) * Math.min(1, dt / LATE.over);

@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import type { Bout } from './bout';
+import { Evens } from './evens';
+import type { Game } from './game';
+import type { Vehicle } from './vehicle';
+
+/** A round that stands like this: how many cubes each side has, or each one if they are on their
+ * own; the first of them is driven. */
+function stands(has: readonly number[], teams: boolean): { evens: Evens; all: Vehicle[] } {
+  const each = teams ? [0, 0, 0, 0, 1, 1, 1, 1] : has.map((_, i) => i);
+  const all = each.map(
+    (team, i) => ({ team, driven: i === 0, alive: true, x: 0, y: 0 }) as Vehicle,
+  );
+  const game = { time: 1, vehicles: all, people: [all[0]!], skill: 1 } as unknown as Game;
+  const bout = {
+    teams,
+    rules: teams ? 'teams' : 'solo',
+    score: (k: number) => has[k]!,
+    arena: { homes: [{ x: -1000 }, { x: 1000 }] },
+  } as unknown as Bout;
+  const evens = new Evens(game, bout);
+  evens.step();
+  return { evens, all };
+}
+
+describe('each for themselves', () => {
+  it('whoever has the most has everybody after them, whether anybody drives it or not', () => {
+    const { evens, all } = stands([900, 2600, 700, 600, 400, 300, 200, 100], false);
+    const wanted = all.map((v) => evens.hunts(v));
+    expect(Math.max(...wanted)).toBe(wanted[1]);
+    expect(wanted[1]).toBeGreaterThan(1.3);
+    expect(wanted[7]).toBeLessThan(0.8);
+  });
+
+  it('the others go all out only while they have a good deal less than whoever drives', () => {
+    const { evens, all } = stands([900, 900, 200, 0, 0, 0, 0, 0], false);
+    expect(evens.pace(all[0]!)).toBe(1);
+    expect(evens.pace(all[1]!)).toBeLessThan(0.9);
+    expect(evens.pace(all[2]!)).toBeGreaterThan(1);
+  });
+
+  it('whoever drives is robbed less while they are behind, and no less once they lead', () => {
+    const behind = stands([100, 1500, 0, 0, 0, 0, 0, 0], false);
+    expect(behind.evens.robs(behind.all[0]!, behind.all[1]!)).toBeLessThan(0.5);
+    const ahead = stands([1500, 100, 0, 0, 0, 0, 0, 0], false);
+    expect(ahead.evens.robs(ahead.all[0]!, ahead.all[1]!)).toBeGreaterThan(1.2);
+  });
+});
+
+describe('in teams', () => {
+  it('nobody is after one of those that nobody drives more than after another', () => {
+    const { evens, all } = stands([3000, 200], true);
+    expect(all.slice(1).map((v) => evens.hunts(v))).toEqual(Array(7).fill(1));
+    expect(evens.hunts(all[0]!)).toBeGreaterThan(1.3);
+  });
+});

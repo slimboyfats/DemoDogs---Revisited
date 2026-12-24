@@ -392,11 +392,9 @@ export class Catfish implements Wonder {
     this.warned = false;
     if (v === me) {
       game.felt = Math.max(game.felt, 0.7);
-      const after = 'THE CATFISH IS AFTER YOU!';
+      // what to do about it is said for as long as they have it (`urges`)
       if (saved) news.push({ text: 'SAVED!', big: true, tone: 'good' });
-      else news.push({ text: after, big: true, tone: 'bad' });
-      const what = bout.teams ? 'LEAD IT INTO THEIR DOME' : 'RAM SOMEBODY TO BE RID OF IT';
-      news.push({ text: saved ? after : what, tone: saved ? 'bad' : 'good' });
+      news.push({ text: 'THE CATFISH IS AFTER YOU!', big: !saved, tone: 'bad' });
     } else if (was === me) news.push({ text: 'IT IS AFTER THEM!', big: true, tone: 'good' });
     else if (saved)
       news.push({

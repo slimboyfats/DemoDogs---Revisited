@@ -12,6 +12,7 @@ import {
   rulesOf,
   type Cup,
 } from './game/cup';
+import { Coach } from './game/coach';
 import { Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { wearOf, wornAs } from './game/prizes';
@@ -272,7 +273,7 @@ async function play(open: Site): Promise<void> {
       end.draw();
     };
     // `?hud` puts the display over the picture as well
-    const over = query.has('hud') ? new Hud(game, buttons) : null;
+    const over = query.has('hud') ? new Hud(game, buttons, new Coach(game, new Set())) : null;
     const end = new Board(
       game,
       () => undefined,
@@ -307,7 +308,12 @@ async function play(open: Site): Promise<void> {
 
   // ---- the screens: picking a vehicle, playing, and the results over the end of it
 
-  const hud = new Hud(game, buttons, () => (game.bout ? set.rounds : set.raced) - 1);
+  const knows = new Set(set.knows);
+  const coach = new Coach(game, knows, () => {
+    set.knows = [...knows];
+    keep(set);
+  });
+  const hud = new Hud(game, buttons, coach, () => set.raced - 1);
   /** Another world may be another kind of game. */
   const seats = (): void => {
     const { bout } = game;
@@ -369,7 +375,7 @@ async function play(open: Site): Promise<void> {
     hud.clear();
     hands.drop();
     settings.classList.toggle('cup', cup() !== null);
-    $('#quit').textContent = online ? 'LEAVE' : own ? 'MENU' : 'PICK ANOTHER';
+    $('#quit').textContent = online ? 'LEAVE' : 'MENU';
     $('#hud').hidden = $('#gear').hidden = false;
   };
   /** What the one here has won to wear, and wears. */
@@ -639,7 +645,7 @@ async function play(open: Site): Promise<void> {
     if (!online) return;
     online.leave();
     online = null;
-    $('#quit').textContent = 'PICK ANOTHER';
+    $('#quit').textContent = 'MENU';
     $('#settings h1 span').textContent = 'PAUSED';
     pick();
   };
@@ -731,7 +737,7 @@ async function play(open: Site): Promise<void> {
   calms(set.calm);
   const thumbs = (v: number): void => {
     hands.wheel = (set.wheel = v) === 1;
-    $('#thumb + b').textContent = v ? 'STEERS' : 'POINTS';
+    $('#thumb + b').textContent = v ? 'WHEEL' : 'POINT';
   };
   slide('#thumb', set.wheel, thumbs);
   thumbs(set.wheel);
@@ -759,9 +765,13 @@ async function play(open: Site): Promise<void> {
       hands.drop();
       does();
     });
-  $('#gear').addEventListener('click', () => {
+  const gear = $('#gear');
+  gear.addEventListener('click', () => {
     settings.hidden = !settings.hidden;
     hands.drop();
+  });
+  addEventListener('keydown', ({ code, repeat }) => {
+    if ((code === 'Escape' || code === 'KeyP') && !repeat && !gear.hidden) gear.click();
   });
   press('#on', () => undefined);
   press('#tow', () => (hands.tow = true));

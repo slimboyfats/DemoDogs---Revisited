@@ -1,3 +1,4 @@
+import { known } from '../game/coach';
 import { cupOf, type Cup } from '../game/cup';
 import { stash, stashOf, type Stash } from '../game/locker';
 import type { Rules } from '../world/pitch';
@@ -35,6 +36,8 @@ export interface Kept {
   /** How many races were begun, and how many rounds in an arena. */
   raced: number;
   rounds: number;
+  /** What they know of how a round works (`Coach`), by its ids. */
+  knows: string[];
   /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
   bones: Record<string, number>;
   /** The most blocks they ever brought home, or had on, in a round of each arena. */
@@ -67,6 +70,7 @@ const FIRST: Kept = {
   full: 0,
   raced: 0,
   rounds: 0,
+  knows: [],
   bones: {},
   bests: {},
   cups: {},
@@ -92,7 +96,10 @@ const NUMBERS = [
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
-  const kept: Kept = { ...FIRST, bones: {}, bests: {}, cups: {}, won: {}, stash: stash() };
+  const kept: Kept = {
+    ...{ ...FIRST, knows: [], bones: {}, bests: {}, cups: {}, won: {} },
+    stash: stash(),
+  };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
     for (const k of ['make', 'arena', 'name', 'room'] as const)
@@ -101,6 +108,10 @@ export function read(text: string | null): Kept {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
     }
+    // who has played before there was anybody to tell them needs no telling
+    kept.knows = Array.isArray(was.knows)
+      ? was.knows.filter((id): id is string => typeof id === 'string')
+      : known(kept.rounds);
     for (const [k, v] of Object.entries(was.bones ?? {}))
       if (typeof v === 'number') kept.bones[k] = v & 7;
     for (const [k, v] of Object.entries(was.bests ?? {}))

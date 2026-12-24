@@ -80,8 +80,8 @@ export const FINDS: Readonly<Partial<Record<Arm, number>>> = {
   strike: 700,
 };
 /** In an arena nobody is without anything for more than so many seconds: then there is a missile on
- * their rail. */
-const LOADS = 10;
+ * their rail. Later each for themselves, as there are seven to let one go at oneself. */
+const LOADS = { teams: 10, solo: 15 } as const;
 /** How far beside the middle each of the rockets out of the rack goes off, in radians. */
 const FAN = [0, 0.09, -0.09, 0.24, -0.24, 0.02] as const;
 /** How far fire is thrown, how wide it is where it comes out (half of it), and how much wider for
@@ -215,9 +215,10 @@ export class Arms {
   /** Whoever has had nothing for long has a missile. */
   private loads(dt: number): void {
     const { game, bare } = this;
+    const { evens, rules } = game.bout!;
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
-      if (bare[i]! < LOADS * game.bout!.evens.waits(v)) continue;
+      if (bare[i]! < LOADS[rules] * evens.waits(v)) continue;
       this.give(v, 'missile', 1);
       if (v === game.me) game.noise('crate', v.x, v.y, 0.7);
     }

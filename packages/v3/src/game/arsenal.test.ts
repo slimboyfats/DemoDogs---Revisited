@@ -196,9 +196,10 @@ describe('a ram', () => {
 
   it('that is hard has a great part of what somebody carries, and one that is not nothing', () => {
     expect(rams(140)).toEqual([0, 0]);
+    expect(rams(230)).toEqual([0, 0]);
     const [lost, got] = rams(420);
-    expect(lost).toBeGreaterThan(200);
-    expect(lost).toBeLessThan(480);
+    expect(lost).toBeGreaterThan(150);
+    expect(lost).toBeLessThan(400);
     expect(got).toBeGreaterThan(lost * 0.6);
   });
 
@@ -215,5 +216,89 @@ describe('a ram', () => {
     }
     expect(foe.load!.n).toBe(500);
     expect(me.load!.n).toBe(0);
+  });
+});
+
+describe('who has just been struck', () => {
+  it('is left alone for a while, and may be struck again after that', () => {
+    const range = new Range(null, 90);
+    const { game, me } = range.stage;
+    const { foe } = range;
+    const bout = game.bout!;
+    const strikes = (): number => {
+      const had = range.left;
+      bout.hits(foe, me, { part: 0.4, least: 0, hard: 200, spoils: 0 }, foe.x, foe.y, 20);
+      return had - range.left;
+    };
+    // what had begun goes on for a moment
+    expect(strikes()).toBeGreaterThan(150);
+    range.steps(24, {});
+    expect(strikes()).toBeGreaterThan(80);
+    range.stage.loads(foe, 400);
+    const safe = (): boolean => foe.safe > 0;
+    let [from, till] = [0, 0];
+    for (let i = 0; i < 360; i++) {
+      const held = foe.safe;
+      range.steps(1, {}, () => (foe.safe = Math.max(foe.safe, held - 1 / 104)));
+      if (safe() && !from) from = i;
+      if (safe()) till = i;
+    }
+    expect(from).toBeGreaterThan(20);
+    expect(from).toBeLessThan(110);
+    expect(till - from).toBeGreaterThan(100);
+    expect(till - from).toBeLessThan(280);
+    // two that run into one another while one of them is: that costs them nothing
+    const had = range.left;
+    foe.safe = 1;
+    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500);
+    expect(range.left).toBe(had);
+    foe.safe = 0;
+    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500);
+    expect(range.left).toBeLessThan(had * 0.7);
+  });
+});
+
+describe('who drives', () => {
+  /** What a blow of a rival costs them, and what one of theirs costs a rival, with 1,000 on each. */
+  const costs = (world: 'arena' | 'solo', kind: Arm): readonly [mine: number, theirs: number] => {
+    const [mine, theirs] = [true, false].map((at) => {
+      const stage = alone('bruiser', world);
+      const { game, me } = stage;
+      const foe = game.vehicles.find((v) => game.foes(me, v))!;
+      const [by, on] = at ? [foe, me] : [me, foe];
+      stage.loads(me, 1000);
+      stage.loads(foe, 1000);
+      by.special = null;
+      game.arms.give(by, kind);
+      const had = on.load!.n;
+      for (let i = 0; i < 500; i++) {
+        for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
+        const { z, vz, safe } = on;
+        stage.put(by, 0, 700, 0);
+        stage.put(on, 150, 700, 0);
+        Object.assign(on, { z, vz, safe });
+        if (i > 30 && i < 34) game.arms.hold(by);
+        else if (i > 34) by.special = null;
+        game.step(idle());
+      }
+      return had - on.load!.n;
+    });
+    return [mine!, theirs!];
+  };
+
+  it.each(['glove', 'twister'] as const)(
+    'loses less by a %s than those do whom nobody drives',
+    (kind) => {
+      const [mine, theirs] = costs('arena', kind);
+      expect(theirs).toBeGreaterThan(150);
+      expect(mine).toBeGreaterThan(20);
+      expect(mine).toBeLessThan(theirs * 0.8);
+    },
+  );
+
+  it('loses less where everyone is on their own: all they have is what they have on', () => {
+    const [teams, solo] = [costs('arena', 'glove'), costs('solo', 'glove')];
+    expect(solo[1]).toBeLessThan(teams[1] * 0.75);
+    expect(solo[1]).toBeGreaterThan(teams[1] * 0.4);
   });
 });

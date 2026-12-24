@@ -318,19 +318,38 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   hard, it build to little to the car", then "you should only be able to steal when someone smashes hard or shoot you ,
   add missiles and other fitting weapons"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
   game/scrap.ts): it flies after them wherever they go, and nobody else gets it on the way. Whoever is only followed,
-  bumped into, or runs into something themselves loses nothing. A ram counts from `RAMS.from` on, and for whoever has
-  their nose in the other (`Bout.rammed`); what is let go at somebody says in a `Hit` what part of a pile comes off and
-  how much of that flies over (`Bout.hits`). What a side brings home is its `Planet` (game/planet.ts, Joel: "like a
-  floating ball of debree like a planet"): a ball of cubes over the middle of its dome, filled from the inside, that
-  others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and shoot pieces out of
+  bumped into, or runs into something themselves loses nothing. A ram counts from `RAMS.from` on (about half of a car's
+  own speed: below that most of them happened to somebody rather than were done), and for whoever has their nose in the
+  other (`Bout.rammed`); what is let go at somebody says in a `Hit` what part of a pile comes off and how much of that
+  flies over (`Bout.hits`). Whatever takes something off somebody goes by `Bout.mild`: the glove and the whirlwind did
+  not, and cost whoever drives three times what all else did. What a side brings home is its `Planet` (game/planet.ts,
+  Joel: "like a floating ball of debree like a planet"): a ball of cubes over the middle of its dome, filled from the
+  inside, that others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and shoot pieces out of
   (`Scrap.grabs`); what they knock out is owed to them, and trails them until they are out of that dome. Each phone
   counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN" beside
   the vehicle and under the words at the top, and nowhere else: those lines, two at most, are for what others do).
   Rivals do all of it too: at most one a side raids at a time (`RAIDS` in fetcher.ts), and whoever drives and is behind
   is robbed less (`Evens.robs`). What keeps it from being unfair: nothing comes off anybody under their own dome, no
   smash takes more than 70 per cent of a pile (`RAMS.most`), and one that nobody drives takes less off somebody who does
-  (`KIND`). In `solo` there are no homes and so no planets. Judge it by: how much of a broken thing is on whoever broke
-  it after 3 s (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
+  (`KIND`). In `solo` there are no homes and so no planets: all one has is what one has on, so less comes off (`KEEPS`),
+  one waits longer for the next missile (`LOADS`), and whoever has the most has everybody after them, driven or not
+  (`Evens.hunts`), while the others go all out only once they are a good deal behind whoever drives (`ALONE`). Without
+  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck: judge it by thirty rounds of
+  a stand-in for a thumb: a new one comes in 3rd or 4th and wins one in seven, a good one 2nd or 3rd and one in five
+  (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), and the lead (by a tenth or more)
+  changes about ten times a minute. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
+  (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
+- **Whoever plays an arena for the first time can follow what happens** (what a whole evening of playing it as somebody
+  new came to). A blow has one for a moment (`Vehicle.reels`): the picture stands still meanwhile, whichever way that
+  spins the vehicle, and only then goes round after it (`HELD` in game/chase.ts); blows that come one upon another throw
+  nobody higher than one good one (`Air.most`: 670 blocks up in the canyon before that), and the picture goes up with
+  them (`ROOM`). Whoever was struck, and lost enough by it, is left alone for two seconds (`MERCY` in game/bout.ts; they
+  blink). What is said is said once and where one looks: what comes and goes beside the vehicle with the name of whoever
+  had it (`Sums`, `Sums.taker`), what one holds by its button, and in the lines at the top only what others do. What to
+  do is said by the `Coach` (game/coach.ts), one thing at a time, when there is a use for it, and never again once they
+  have done it (`kept().knows`). Names and signs over the pitch keep off what is on the screen already (`Clear` in
+  ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in game/pieces.ts). `tools/w/feel` in the shared
+  folder plays rounds as somebody new would and takes a picture every two seconds: look at those after a change.
 - **What is let go at one another in an arena** is one button and always to be had: crates hang in rows across the way
   to the middle (`spots` in world/pitch.ts), bigger than those of a race and back after `LATER` s, and whoever has had
   nothing for `LOADS` s has a missile. Each is a file of its own with its numbers at the top (missiles.ts, hooks.ts: a
@@ -450,13 +469,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Judge what it takes by whole rounds of a stand-in for a thumb: a horn in the first round in its arena or the second, a
   coat of paint in two or three, a hat with some luck or practice.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
-  of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
-  pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows
-  down and turns sharper for what is far off its nose (`CUTS`), whips round on the spot when it stands (`WHIPS`, in
-  vehicle.ts), is led to the thing that is meant (`MEANS` in smash.ts, `AIMS` for whom one goes for on a boost), and
-  the boards lead it round (`BOARDS`). Without all that it drove round and round what it was pointed at, which is what
-  "hard to drive" was. Judge it by how long a thumb that is 0.2 s late takes to get to a place at every angle and at
-  several distances: 1 to 3 s.
+  of it, on the picture as it was when the thumb was told (`Chase.seen`, a third of a second ago), led on if that way
+  goes round (`LATE`). Flicked back (`FLICKS`) it keeps to one way, as the picture comes round after it; one that got
+  back there after something it points at does not, or the vehicle goes round and round that for good, which is what one
+  in fourteen drives came to. The vehicle then does what it takes: it slows down and turns sharper for what is far off
+  its nose (`CUTS`), whips round on the spot when it stands (`WHIPS`, in vehicle.ts), points its nose past the way it is
+  to go where it slides or hovers (`ICE`), is led to the thing that is meant (`MEANS` in smash.ts, `AIMS` for whom one
+  goes for on a boost), and the boards lead it round (`BOARDS`). Without all that it drove round and round what it was
+  pointed at, which is what "hard to drive" was. Judge a change by how long thumbs of several sorts (0.15 to 0.3 s late,
+  a little wrong, moving only when that is worth it) take to get to a place at every angle, distance and speed, to
+  things, and right round, before and after it: `turns.ts`, `gets.ts` and `back.ts` in `tools/lab` of the shared folder.
+  It is 1.5 s to a place and 0.9 s to a thing, and one in five hundred takes more than 5 s.
 - **V3's missions are worlds with `Orders`** (`MISSIONS` in world/worlds.ts: milk, convoy, catnap; world/orders.ts):
   tasks one after another, each about whatever bears its `tag`, crates along the road, the big one it ends with. Each
   lies in the country of a track, laid out anew: what only a race needs is split off in `Forest`, `Canyon` and `Town`
@@ -500,8 +523,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **What hands do online counts a moment later, but is seen at once** (game/ahead.ts): the own vehicle is shown turned
   and moved as it will be by then (`game.shown()`: the picture, its smoke and its sound go by that; who is hit, and
   where, goes by `game.me`), and a thumb means a lane of the road, not a way to point (`means`), or one would run wide
-  of every bend; in the arena it means the thing it points at, gone for from where the vehicle will be (`goes`). Judge it
-  by laps of a stand-in for a thumb at 0, 100 and 250 ms, and in the arena by whether it gets to things at all.
+  of every bend; in the arena it means the thing it points at, or a place out on the lawn if there is none (`LAWN`), gone
+  for from where the vehicle will be (`goes`), or one goes round and round it. Judge it by laps of a stand-in for a thumb
+  at 0, 100 and 250 ms, and in the arena by how long it takes to things and to bare places (`LATER=30` for `gets.ts` and
+  `turns.ts` in `tools/lab` of the shared folder).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`; in the arena

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { turn } from '../world/course';
+import type { Solid } from '../world/solid';
 import type { Does } from './ahead';
 import { DT, type Game } from './game';
-import { blankGame, onTheRoad, thumb } from './testing';
+import { alone, blankGame, onTheRoad, thumb } from './testing';
 import { idle, type Controls } from './vehicle';
 
 /** After how many steps hands count in here: a quarter of a second. */
@@ -141,5 +142,23 @@ describe('what hands mean that only count further on', () => {
     drives(game, 200, () => goes(a));
     expect(game.ahead.means(goes(a + Math.PI / 2)).want).toBe(a + Math.PI / 2);
     expect(game.ahead.means(idle()).want).toBe(null);
+  });
+
+  it('is a place out on the lawn where there is nothing else, seen from where one is by then', () => {
+    for (const late of [LATE, 2 * LATE]) {
+      const stage = alone('bruiser');
+      const { game } = stage;
+      const { me, world, ahead } = game;
+      const all: Solid[] = [];
+      world.near(0, 0, 4000, (s) => all.push(s));
+      for (const s of all) world.remove(s);
+      stage.put(me, -900, 0, 0, 380);
+      drives(game, 90, () => goes(0, { boost: true }), { late });
+      // straight on is straight on, however fast one is and however late it counts
+      expect(ahead.means(goes(0)).want).toBeCloseTo(0, 1);
+      const aside = ahead.means(goes(1.2)).want! - 1.2;
+      expect(aside).toBeGreaterThan(0.2);
+      expect(aside).toBeLessThan(1);
+    }
   });
 });

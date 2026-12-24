@@ -185,7 +185,7 @@ export class Twisters {
     let held = t.had.find((o) => o.v === v);
     if (!held) t.had.push((held = { v, n: has, for: 0, took: 0 }));
     held.for += dt;
-    const all = TAKES.sheds + TAKES.part * has;
+    const all = (TAKES.sheds + TAKES.part * has) * (game.bout?.mild(v, t.by) ?? 1);
     const n = Math.min(has, Math.floor(all * hold * dt + game.roll()));
     game.bout?.sheds(v, n, t.x, t.y, v.z + 30, 60, t.by, TAKES.spoils);
     held.took += has - (v.load?.n ?? 0);

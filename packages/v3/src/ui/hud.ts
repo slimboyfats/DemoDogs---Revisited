@@ -1,10 +1,12 @@
 import type { Button } from '../input/hands';
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import { HOLDS, LASTS, NEXT } from '../game/arms';
+import { CALLED, HOLDS, LASTS, NEXT } from '../game/arms';
+import type { Coach } from '../game/coach';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
 import { SIGNS, type Arm } from '../models/pickups';
+import { Clear } from './clear';
 import { $, blocks, el, HEART, shows, sign } from './dom';
 import { Goals } from './goals';
 import { worldOf } from '../world/worlds';
@@ -39,27 +41,6 @@ const HINTS = [
   'Every cat you blow up gives you a rocket',
   'You cannot hurt the dogs who come along',
 ] as const;
-/** And of these in an arena: how one drives there, by thumb or by keys, and then what it is about,
- * which is not the same for teams and for those who are all for themselves. */
-const DRIVES = {
-  thumb: 'Left thumb: point where you want to go',
-  keys: 'Drive with the arrows or W A S D',
-} as const;
-const SCORES = {
-  teams: ['Bring them home: your planet grows', 'Crash into THEIR planet: take a chunk of it'],
-  solo: ['The biggest pile at the end wins'],
-} as const;
-const SMASH = 'Smash things: the blocks fly to you';
-const SHOOT = 'Missile: turn to someone and press, their blocks fly to you';
-const RAM = 'Crash into someone HARD: their blocks fly to you';
-const CRATES = 'Black crates hold weapons';
-const DODGE = 'A missile after you? JUMP as it gets there';
-const CANS = 'Yellow cans fill your BOOST';
-const FALLS = ['Hit others at full BOOST to blow them up', CANS, 'JUMP twice, hold BOOST: you fly'];
-/** The same where one stays up for so long that it is worth coming down on somebody. */
-const FLOATS = ['JUMP, then press again: you SLAM down on them', CANS];
-/** For how many seconds one stands there. */
-const READS = 3.6;
 /** Of how many blocks a planet, and what one carries, is as big on the map as it gets. */
 const PLANETS = 12000;
 const PILES = 800;
@@ -77,6 +58,7 @@ const GOAL = '#ff2f7e';
  * stands. */
 export class Hud {
   private map: TrackMap;
+  private readonly tops = new Clear();
   private readonly goals: Goals;
   private readonly round: Round;
   private readonly shout = $('#shout');
@@ -91,17 +73,21 @@ export class Hud {
   private pain = 0;
   /** What the button for rockets has on it. */
   private rocket?: string;
+  /** Whether they have keys and a mouse, and no thumbs on the glass. */
+  private readonly keys = matchMedia('(hover: hover) and (pointer: fine)');
 
   constructor(
     private readonly game: Game,
     private readonly buttons: Readonly<Record<Button, HTMLElement>>,
+    /** Who tells them how a round in an arena works. */
+    private readonly coach: Coach,
     /** How many races there have been: each begins with other advice. */
     private readonly raced: () => number = () => 0,
   ) {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
     this.map = this.chart();
-    this.goals = new Goals(game);
-    this.round = new Round(game);
+    this.goals = new Goals(game, this.tops);
+    this.round = new Round(game, this.tops);
   }
 
   /** The map of the world the game is in now; a low screen gets a low one. */
@@ -190,6 +176,12 @@ export class Hud {
   private readonly armed = shows<Arm | ''>((now) => {
     const { big } = this.buttons;
     big.dataset['arm'] = now;
+    // what it is called stands beside it for a moment
+    const name = big.querySelector('em')!;
+    name.textContent = now && this.game.bout ? CALLED[now] : '';
+    name.classList.remove('new');
+    void name.offsetWidth;
+    name.classList.add('new');
     const [box, path] = [big.querySelector('svg')!, big.querySelector('path')!];
     this.rocket ??= path.getAttribute('d')!;
     path.setAttribute('d', now ? blocks(SIGNS[now]) : this.rocket);
@@ -306,6 +298,7 @@ export class Hud {
     const { me, mark, race, mission, bout } = game;
     this.hit();
     this.point();
+    this.tops.looks();
     this.goals.draw(this.size.w, this.size.h);
     this.round.draw(this.size.w, this.size.h);
     if (mission) this.job(mission);
@@ -353,21 +346,7 @@ export class Hud {
   private advice(): string {
     const { mission, race, bout } = this.game;
     const n = this.raced();
-    if (bout) {
-      // the first three rounds all of them one after another, then one each time
-      const { tips = [], urges } = bout.wonder ?? {};
-      const more = this.game.world.air.slams ? FLOATS : FALLS;
-      const [scores, ...raids] = SCORES[bout.rules];
-      if (n > 2) {
-        const some = [RAM, ...raids, DODGE, ...tips, CRATES, ...more];
-        return race.clock < READS ? some[n % some.length]! : '';
-      }
-      if (urges) return urges;
-      const how = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'keys' : 'thumb';
-      const all = [DRIVES[how], SMASH, SHOOT, ...tips.slice(0, 1), scores, RAM, ...raids];
-      all.push(CRATES, DODGE, ...tips.slice(1), ...more);
-      return all[Math.floor((race.clock + 3) / READS)] ?? '';
-    }
+    if (bout) return this.coach.says(this.keys.matches);
     if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';
     if (race.clock < 4.5) return HINTS[0];
     return race.clock < 9 ? HINTS[1 + (n % (HINTS.length - 1))]! : '';
