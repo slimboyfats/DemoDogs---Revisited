@@ -322,14 +322,24 @@ export class Bits implements Flown {
       const long = (Math.abs(f[o + VX]!) + Math.abs(f[o + VY]!)) * (until - from);
       const steps = Math.min(24, Math.ceil(long / CELL) + 1);
       const half = f[o + WIDE]! * 0.7 + 1;
+      const [d, g] = [f[o + DRAG]!, f[o + FALL]!];
+      // (`where`, without a list handed back for each of thousands)
       for (let k = 0; k <= steps; k++) {
-        const [x, y, z] = this.where(i, from + ((until - from) * k) / steps);
+        const t = d === LIES ? 0 : ((until - from) * k) / steps;
+        const e = d ? (1 - Math.exp(-d * t)) / d : t;
+        const z = f[o + Z]! + f[o + VZ]! * e - (d ? (g / d) * (t - e) : (g * t * t) / 2);
         if (z > FLOWN.high) continue;
-        const [u, v] = [x - z * slope[0]!, y - z * slope[1]!];
-        for (const [p, q] of CORNERS) {
-          const at = square(u + p * half, v + q * half);
-          if (dusk[at]! < until) dusk[at] = until;
-        }
+        const u = f[o + X]! + f[o + VX]! * e - z * slope[0]!;
+        const v = f[o + Y]! + f[o + VY]! * e - z * slope[1]!;
+        const at = square(u - half, v - half);
+        if (dusk[at]! < until) dusk[at] = until;
+        const to = square(u + half, v + half);
+        if (to === at) continue;
+        if (dusk[to]! < until) dusk[to] = until;
+        const left = square(u - half, v + half);
+        if (dusk[left]! < until) dusk[left] = until;
+        const right = square(u + half, v - half);
+        if (dusk[right]! < until) dusk[right] = until;
       }
     }
     fresh.length = 0;
@@ -340,13 +350,6 @@ export class Bits implements Flown {
     return this.dusk[square(x, y)]! > this.now;
   }
 }
-
-const CORNERS = [
-  [-1, -1],
-  [1, -1],
-  [-1, 1],
-  [1, 1],
-] as const;
 
 const square = (x: number, y: number): number =>
   (Math.floor(x / CELL) & (CELLS - 1)) + (Math.floor(y / CELL) & (CELLS - 1)) * CELLS;

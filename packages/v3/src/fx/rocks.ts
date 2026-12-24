@@ -19,7 +19,7 @@ const stuff = (fx: Effects): number => {
 export function gives(fx: Effects, x: number, y: number, r: number, a: number, much = 1): void {
   if (!fx.seen(x, y)) return;
   const [c, s] = [Math.cos(a), Math.sin(a)];
-  for (let i = 0; i < 16 * much; i++) {
+  for (let i = 0; i < 44 * much; i++) {
     const side = half(fx) * 2;
     const out = 60 + some(fx) * 190;
     fx.cubes.add({
@@ -29,8 +29,8 @@ export function gives(fx: Effects, x: number, y: number, r: number, a: number, m
       vx: c * out * (some(fx) - 0.35) - s * side * out,
       vy: s * out * (some(fx) - 0.35) + c * side * out,
       vz: 60 + some(fx) * 190,
-      size: 3 + some(fx) * some(fx) * 11,
-      life: 0.7 + some(fx) * 0.6,
+      size: 1.6 + some(fx) * some(fx) * some(fx) * 12,
+      life: 0.7 + some(fx) * 1.1,
       m: stuff(fx),
       fall: 330,
     });
@@ -51,7 +51,7 @@ export function comesDown(
   const [c, s] = [Math.cos(a), Math.sin(a)];
   const [mx, my] = [x + (c * long) / 2, y + (s * long) / 2];
   if (!fx.seen(mx, my)) return;
-  const n = Math.round(long / 5);
+  const n = Math.round(long / 2);
   for (let i = 0; i < n; i++) {
     const on = ((i + some(fx)) / n) * long;
     const side = half(fx) * 2;
@@ -65,8 +65,9 @@ export function comesDown(
       vx: c * 130 * hard * some(fx) - s * out * hard,
       vy: s * 130 * hard * some(fx) + c * out * hard,
       vz: (70 + some(fx) * 260) * hard,
-      size: 5 + some(fx) * some(fx) * 20,
-      life: 0.9 + some(fx) * 0.8,
+      // a few great lumps, and a great many stones
+      size: 1.8 + (i % 3 ? some(fx) * 4 : 4 + some(fx) * some(fx) * 18),
+      life: 0.9 + some(fx) * (i % 3 ? 2 : 0.8),
       m: stuff(fx),
       fall: 360,
     });

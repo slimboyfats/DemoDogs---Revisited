@@ -1825,6 +1825,7 @@ export class Game {
     if (s.gone) return;
     if (by) s.by = this.who(by);
     this.bout?.scrap.all(s, 0, 0);
+    this.ruins.bits(s, 0, 0, 1.7);
     this.world.remove(s);
     s.gone = true;
     if (s.model.kind.sparks) this.shows.lets(s.x, s.y, s.z + 20);
@@ -1936,11 +1937,11 @@ export class Game {
     this.arms.missiles.shaken(x, y, z, r * SETS_OFF);
     this.ruins.shatter(x, y, z, r);
     const hard = 110 + r * 5;
-    let crumbs = 70;
+    let crumbs = 230;
     let big = 1;
     const seen = fx.seen(x, y);
     const fling = (px: number, py: number, pz: number, m: number): void => {
-      if (!seen || crumbs <= 0 || this.chance() > 0.05 * cube(big)) return;
+      if (!seen || crumbs <= 0 || this.chance() > 0.15 * cube(big)) return;
       crumbs--;
       const l = Math.hypot(px - x, py - y) || 1;
       const v = 60 + this.chance() * 120;
@@ -2491,6 +2492,9 @@ export class Game {
     ];
     const { kind } = v.spec;
     const n = is.tick;
+    // whoever was hit so hard that they spin leaves a trail
+    if (v.reels > 0 && v.speed > 60)
+      fx.reels(v.x, v.y, v.z + v.spec.mid, v.vx, v.vy, v.spec.hull.wide);
     if (this.wading.shows(is, v)) {
       // no dust in there
     } else if (v.holds < 1 && kind !== 'hover' && kind !== 'mech') {
