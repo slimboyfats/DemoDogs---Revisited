@@ -302,16 +302,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   to the middle (`spots` in world/pitch.ts), bigger than those of a race and back after `LATER` s, and whoever has had
   nothing for `LOADS` s has a missile. Each is a file of its own with its numbers at the top (missiles.ts, hooks.ts: a
   magnet on a chain, waves.ts: a ring that runs over the ground, lasers.ts, balls.ts: a wrecking ball; gloves.ts,
-  twisters.ts, the rockets and raids.ts are older), and what one sees of them is fx/arsenal.ts, in the colour of
-  whoever let it go. All of them are seen and heard to come, and there is something to be done about it: one jumps over
-  a missile or a wave as it gets there (`Arms.comes`; JUMP turns red then: `JUMPS` in ui/hud.ts; `Ducks` is how rivals
-  do it), any blast, wave or ball sets a missile off in the air (`Missiles.shaken`), a laser is a thin red line before
-  it burns, and one is safe at home. A missile keeps low and gets over what stands in its way (`CLEARS`), else half of
-  them ended in a tree. `FINDS` says how far off each finds somebody: it is a wide pitch, so missiles go far, those
-  nobody drives are drawn to where somebody does (`Evens.draws`), and a pink arrow shows the way to somebody
-  (`Goals.loot`). A new one is a name in `ARMS` and `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and
-  its line in `HOLDS`, `NEXT`, `FINDS`. Judge a change by whole rounds: how often there is somebody to shoot at while one
-  has something (about a third of the time), how many shots are let go at whoever drives and how many strike.
+  twisters.ts, the rockets and raids.ts are older), and what one sees of them is fx/arsenal.ts, in the colour of whoever
+  let it go. All of them are seen and heard to come, and there is something to be done about it: one jumps over a
+  missile or a wave as it gets there (`Arms.comes`; JUMP turns red then: `JUMPS` in ui/hud.ts; `Ducks` is how rivals do
+  it), any blast, wave or ball sets a missile off in the air (`Missiles.shaken`), a laser is a thin red line before it
+  burns, and one is safe at home. A missile keeps low and gets over what stands in its way (`CLEARS`), else half of them
+  ended in a tree; it goes up after somebody only if they were up there before they had to be (`goes`), so whoever jumps
+  when told has it go by under them, in every make: try that with a low one too. `FINDS` says how far off each finds
+  somebody: it is a wide pitch, so missiles go far, those nobody drives are drawn to where somebody does
+  (`Evens.draws`), and a pink arrow shows the way to somebody (`Goals.loot`). A new one is a name in `ARMS` and
+  `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`. Judge a
+  change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the time),
+  how many shots are let go at whoever drives and how many strike.
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all
