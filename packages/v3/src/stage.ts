@@ -5,8 +5,10 @@ import type { Renderer } from './engine/renderer';
 import { type Camera, type Handle } from './engine/renderer';
 import { Volume } from './engine/volume';
 import { CATS } from './game/cats';
-import { GARAGE, MAKES, type Kin } from './game/garage';
-import { cloud, dice } from './models/kit';
+import { GARAGE, MAKES, type Kin, type Make } from './game/garage';
+import { PAINTS, type Paint } from './game/prizes';
+import { cloud, dice, type Vehicle } from './models/kit';
+import { coated } from './models/paints';
 import { stride } from './models/stride';
 import { Built, type Pose } from './models/place';
 import { sizeOf, THINGS } from './models/things';
@@ -109,7 +111,8 @@ function whom(which: string): readonly Kin[] {
   return named.length ? named : MAKES;
 }
 
-/** The vehicles on their piece of road: `show` picks some, `spin` turns them on the spot. */
+/** The vehicles on their piece of road: `show` picks some, `spin` turns them on the spot, `paint` has
+ * them in a coat of it (`all`: one after another). */
 export function showModels(r: Renderer, query: URLSearchParams): (t: number) => void {
   const n = (k: string, d: number): number => Number(query.get(k) ?? d);
   const which = query.get('show') || 'all';
@@ -117,9 +120,14 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
   const them = whom(which);
   // four in a row, as deep as it takes, all alike askew
   const across = n('gap', 105);
+  const coats = PAINTS.filter((p) => query.get('paint') === 'all' || query.get('paint') === p);
+  const model = (name: Kin, i: number): Vehicle => {
+    const paint: Paint | undefined = coats[i % coats.length];
+    return paint ? coated(GARAGE[name].model(), name as Make, paint) : GARAGE[name].model();
+  };
   const shown = them.map((name, i) => ({
     name,
-    built: new Built(r, GARAGE[name].model()),
+    built: new Built(r, model(name, i)),
     at: (them.length > 1
       ? [(i % 4) * across - across * 1.52, 52 - Math.floor(i / 4) * across, 0]
       : [0, 0, 0]) as Vec3,

@@ -23,6 +23,8 @@ import type { Kind } from './kinds';
 export interface Model {
   readonly name: string;
   readonly vol: Volume;
+  /** The same without its coat of paint, if it has one: that is what its blocks can take. */
+  readonly under?: Volume | undefined;
   readonly h: Handle;
   /** The same in coarse, for the picture from above; null when the fine one does for that too. */
   readonly rough: Handle | null;
@@ -60,10 +62,12 @@ export function makeModel(
   { vol, mesh, rough, count, bears, windows, distant }: Shaped,
   kind: Kind,
   scale = 1,
+  under?: Volume,
 ): Model {
   return {
     name,
     vol,
+    under,
     h: r.upload(mesh, rough ? PASS.picture | PASS.sun : PASS.all),
     rough: rough && r.upload(rough, PASS.above),
     count,
@@ -242,7 +246,7 @@ export class Solid {
     if (a < -r || b < -r || c < -r || a > sx + r || b > sy + r || c > sz + r) return 0;
     this.split();
     const { m } = this;
-    const n = bite(this.vol, a, b, c, r, (i, j, k, stuff) => {
+    const told = (i: number, j: number, k: number, stuff: number): void => {
       if (!out) return;
       const u = i + 0.5;
       const v = j + 0.5;
@@ -253,7 +257,8 @@ export class Solid {
         m[2]! * u + m[6]! * v + m[10]! * w + m[14]!,
         stuff,
       );
-    });
+    };
+    const n = bite(this.vol, a, b, c, r, told, this.model.under);
     this.left -= n;
     return n;
   }

@@ -3,8 +3,10 @@ import type { Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { GARAGE, type Kin } from '../game/garage';
+import { GARAGE, type Kin, type Make } from '../game/garage';
+import type { Paint } from '../game/prizes';
 import type { Vehicle } from '../models/kit';
+import { coated } from '../models/paints';
 import { FULL, sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
@@ -24,6 +26,8 @@ export type Job =
   /** The ground of a big world as it looks from afar, a stretch of its rows. */
   | { kind: 'plain'; world: WorldName; from: number; rows: number }
   | { kind: 'vehicle'; make: Kin }
+  /** The same in a coat of paint one won. */
+  | { kind: 'painted'; make: Make; paint: Paint }
   | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
   | {
       kind: 'settle';
@@ -44,6 +48,7 @@ export interface Done {
   distant: Distant;
   plain: Rows;
   vehicle: Assembled;
+  painted: Assembled;
   square: SquareMade;
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
@@ -89,6 +94,8 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
       }
       case 'vehicle':
         return assemble(GARAGE[job.make].model());
+      case 'painted':
+        return assemble(coated(GARAGE[job.make].model(), job.make, job.paint));
       case 'square':
         if (ground?.world !== job.world) {
           const w = worldOf(job.world);

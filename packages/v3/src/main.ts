@@ -13,6 +13,7 @@ import {
 } from './game/cup';
 import { Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
+import { wearOf } from './game/prizes';
 import { Scout } from './game/mates';
 import type { Mind } from './game/minds';
 import { Rival } from './game/rival';
@@ -196,6 +197,11 @@ async function play(): Promise<void> {
     hands.behind = game.bout ? behind : null;
   };
   if (still) {
+    // `?wears=1234`: a hat, paint, a trail and a horn, each by its number, 0 for none
+    if (query.has('wears')) {
+      game.finery.said = new Map([[ride, wearOf(query.get('wears'))]]);
+      game.lineUp(ride);
+    }
     sits();
     // `?pick` stays with the picking of a vehicle, else the race is on
     if (!query.has('pick')) {

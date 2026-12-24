@@ -1,7 +1,8 @@
 import type { Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
 import { catsWith } from '../game/cats';
-import { MAKES, type Kin } from '../game/garage';
+import { MAKES, type Kin, type Make } from '../game/garage';
+import type { Paint } from '../game/prizes';
 import { THINGS } from '../models/things';
 import { work, type Assembled } from './jobs';
 import { worldOf, type WorldName } from '../world/worlds';
@@ -12,7 +13,7 @@ import type { Pool } from './pool';
  * page loads (`fill`), or there and then when something is asked for that is not here yet.
  */
 const things = new Map<string, Shaped>();
-const vehicles = new Map<Kin, Assembled>();
+const vehicles = new Map<string, Assembled>();
 
 /** `afar`: it is to be seen from there as well. */
 export function thing(name: string, afar = false): Shaped {
@@ -27,10 +28,20 @@ export function assembled(make: Kin): Assembled {
   return a;
 }
 
+/** What a make in a coat of paint is called among the rest. */
+export const inPaint = (make: Make, paint: Paint): string => `${make}+${paint}`;
+
+export function painted(make: Make, paint: Paint): Assembled {
+  const name = inPaint(make, paint);
+  let a = vehicles.get(name);
+  if (!a) vehicles.set(name, (a = work({ kind: 'painted', make, paint })));
+  return a;
+}
+
 /** What there is in every world, by what its name begins with, and what on every track besides. */
 const COMMON = ['crate', 'barrel', 'cargo', 'mine', 'round', 'rocket', 'parachute', 'arms', 'cell'];
 const RACED = ['stand', 'tower', 'lamp', 'kerb', 'wall', 'tyres', 'arrows', 'fan', 'flag'];
-const WATCHED = ['stand', 'board', 'fan', 'flag'];
+const WATCHED = ['stand', 'board', 'fan', 'flag', 'hat'];
 
 /** All that is needed to race in a world, what takes longest first, so that no builder is left with
  * that at the end. */
@@ -56,7 +67,7 @@ export function fill(
 ): Promise<void> {
   const one = (name: string): Promise<void> => {
     const s = things.get(name);
-    if ((s && (s.distant || !afar)) || vehicles.has(name as Kin)) {
+    if ((s && (s.distant || !afar)) || vehicles.has(name)) {
       told();
       return Promise.resolve();
     }
@@ -75,10 +86,10 @@ export function fill(
           () => rank,
         );
       else {
-        const make = name as Kin;
+        const [make, paint] = name.split('+') as [Make, Paint?];
         pool.do(
-          { kind: 'vehicle', make },
-          (a) => got(() => vehicles.set(make, whole(a))),
+          paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make },
+          (a) => got(() => vehicles.set(name, whole(a))),
           () => rank,
         );
       }

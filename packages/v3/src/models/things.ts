@@ -63,6 +63,7 @@ import {
   WESTERNS,
 } from './gulch';
 import { MUSHING, TEAM } from './huskies';
+import { WORN } from './hats';
 import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
 import { ANGLING, HOOKED } from './catfish';
 import { FROZEN, LAKE } from './lake';
@@ -265,6 +266,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'cell-big': () => cell(true),
   'prize-bone': goldenBone,
   ...PODIUM,
+  ...WORN,
 };
 
 /** Those that are more from afar than from near: who sits there is drawn one by one only near by. */

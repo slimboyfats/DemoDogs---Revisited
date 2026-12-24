@@ -14,16 +14,17 @@ export interface Stock {
   readonly frames: readonly (readonly Handle[])[];
 }
 
-export function makeStock(r: Renderer, { vehicle, shaped }: Assembled): Stock {
+/** `under`: the same make without its coat of paint, for one that has one. */
+export function makeStock(r: Renderer, { vehicle, shaped }: Assembled, under?: Vehicle): Stock {
   const seen = new Map<Volume, Model>();
-  const model = (name: string, v: Volume): Model => {
+  const model = (name: string, v: Volume, plain?: Volume): Model => {
     let m = seen.get(v);
-    if (!m) seen.set(v, (m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' })));
+    if (!m) seen.set(v, (m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' }, 1, plain)));
     return m;
   };
   return {
     vehicle,
-    models: vehicle.parts.map((p) => model(p.name, p.vol)),
+    models: vehicle.parts.map((p, i) => model(p.name, p.vol, under?.parts[i]!.vol)),
     frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v).h)),
   };
 }

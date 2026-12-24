@@ -8,11 +8,12 @@ import { SURFACE } from '../engine/water';
 import { Effects, LEAFY } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
+import { leaves, ring } from '../fx/trails';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
-import { assembled, thing } from '../work/shelf';
+import { assembled, inPaint, painted, thing } from '../work/shelf';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
 import { Scene } from '../world/scene';
@@ -24,6 +25,7 @@ import { Arms, CALLED } from './arms';
 import { Bout } from './bout';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
+import { Finery } from './finery';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
 import { Lobs } from './lobs';
@@ -32,6 +34,7 @@ import { FALLS, Mission } from './mission';
 import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
+import type { Hat } from './prizes';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
@@ -176,6 +179,7 @@ interface Shot {
 /** A dog that got out in time, on its way down. */
 interface Jumper {
   readonly h: Handle;
+  readonly hat: Hat | null;
   x: number;
   y: number;
   z: number;
@@ -373,7 +377,9 @@ export class Game {
   readonly mender: Mender;
   private readonly healing: Healing;
   private readonly owners = new WeakMap<Solid, Vehicle>();
-  private readonly stocks = new Map<Kin, Stock>();
+  /** What everyone wears. */
+  readonly finery = new Finery(this);
+  private readonly stocks = new Map<string, Stock>();
   private readonly bullet: Handle;
   private readonly rocket: Handle;
   private readonly slug: Handle;
@@ -616,6 +622,7 @@ export class Game {
     this.vehicles.length = 0;
     this.ahead.clear();
     this.shotAt = [];
+    this.finery.deals(makes, this.first, this.races);
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
       const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
@@ -761,8 +768,14 @@ export class Game {
   }
 
   build(make: Kin, x: number, y: number, a: number): Vehicle {
-    let stock = this.stocks.get(make);
-    if (!stock) this.stocks.set(make, (stock = makeStock(this.r, assembled(make))));
+    const paint = this.finery.coat(make);
+    const name = paint ? inPaint(make as Make, paint) : make;
+    let stock = this.stocks.get(name);
+    if (!stock) {
+      const bare = assembled(make);
+      const all = paint ? painted(make as Make, paint) : bare;
+      this.stocks.set(name, (stock = makeStock(this.r, all, paint ? bare.vehicle : undefined)));
+    }
     const v = new Vehicle(make, GARAGE[make].spec, stock, x, y, a);
     for (const q of v.rig.parts) this.owners.set(q, v);
     v.z = this.world.height(x, y);
@@ -1517,6 +1530,7 @@ export class Game {
   private jump(v: Vehicle, s: RigPart): void {
     this.jumpers.push({
       h: s.h,
+      hat: this.finery.of(v).hat,
       x: s.x,
       y: s.y,
       z: s.z,
@@ -2449,29 +2463,7 @@ export class Game {
         if (big > 1) fx.jolt(x, y, 2.6);
       }
     }
-    if (v.boosting) {
-      for (const [px, py, pz] of v.spec.pipes) {
-        const [x, y] = at(px, py);
-        // a mech's look down out of its feet
-        fx.jet(
-          x,
-          y,
-          v.z + pz,
-          -c * Number(kind !== 'mech'),
-          -s * Number(kind !== 'mech'),
-          v.vx,
-          v.vy,
-        );
-      }
-      // it goes off with a bang, unless it has only just let go
-      if (this.time - (this.flared.get(is) ?? -9) > 0.5 && v.spec.pipes.length) {
-        const [px, , pz] = v.spec.pipes[0]!;
-        const [x, y] = at(px, 0);
-        fx.kick(x, y, v.z + pz * 0.6, -c, -s, v.vx, v.vy);
-        this.noise('boost', x, y, is === this.me ? 1 : 0.7);
-      }
-      this.flared.set(is, this.time);
-    }
+    if (v.boosting) this.jets(is, v, at);
     this.bout?.smash.trails(is, v);
     if (is === this.me) this.streams(v);
     const torn = v.boosting ? v.ahead > 240 : is === this.me && v.wake;
@@ -2488,6 +2480,36 @@ export class Game {
       const up = kind === 'post' || kind === 'beast' ? v.spec.mid : 15;
       fx.smoulder(x, y, v.z + up, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
     }
+  }
+
+  /** It boosts: fire out of its pipes, and whatever its driver has won to leave behind them. */
+  private jets(is: Vehicle, v: Vehicle, at: (x: number, y: number) => [number, number]): void {
+    const { fx } = this;
+    const { a, vx, vy, z, spec } = v;
+    const { pipes, hull, kind } = spec;
+    // a mech's look down out of its feet
+    const back = Number(kind !== 'mech');
+    const [dx, dy] = [-Math.cos(a), -Math.sin(a)];
+    const { trail } = this.finery.of(is);
+    const [tx, ty] = at(-hull.long * 0.92, 0);
+    const make = v.name as Make;
+    const from = { x: tx, y: ty, z: z + 4, a, wide: hull.wide, vx, vy, make, n: is.tick };
+    if (trail) leaves(fx, trail, from);
+    // there is less fire to be seen where something else flies out
+    if (!trail || is.tick % 3 === 0)
+      for (const [px, py, pz] of pipes) {
+        const [x, y] = at(px, py);
+        fx.jet(x, y, z + pz, dx * back, dy * back, vx, vy);
+      }
+    // it goes off with a bang, unless it has only just let go
+    if (this.time - (this.flared.get(is) ?? -9) > 0.5 && pipes.length) {
+      const [px, , pz] = pipes[0]!;
+      const [x, y] = at(px, 0);
+      if (trail) ring(fx, trail, from);
+      else fx.kick(x, y, z + pz * 0.6, dx, dy, vx, vy);
+      this.noise('boost', x, y, is === this.me ? 1 : 0.7);
+    }
+    this.flared.set(is, this.time);
   }
 
   /** On ice wheels throw up what they scrape off it: a little as they roll, a fan of it as they
@@ -2577,6 +2599,7 @@ export class Game {
     this.world.draw(this.time, area, this.cheer);
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
     const near = grown(area, 60);
+    this.finery.begins();
     // nobody is after any of that any more
     if (!this.podium) this.crates.draw(r, near);
     this.mines.draw(r, near);
@@ -2589,6 +2612,7 @@ export class Game {
       const is = this.shown(v);
       is.settle().draw(r, v.running);
       v.load?.draw(r, is);
+      this.finery.draw(v, is);
       this.under(is);
       if (is.boosting) this.flares(is);
     }
@@ -2607,7 +2631,9 @@ export class Game {
         rotation(1, swing),
         rotation(0, swing * 0.7),
       );
-      r.draw(j.h, chain(m, rotation(2, j.age), translation(-6, -6, -40)));
+      const at = chain(m, rotation(2, j.age), translation(-6, -6, -40));
+      r.draw(j.h, at);
+      if (j.hat) this.finery.floating(j.hat, at, j.age * 9);
       if (j.age > 0.4) r.draw(this.chute, chain(m, translation(-17, -17, -26)));
     }
     this.fx.draw(r);

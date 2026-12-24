@@ -18,7 +18,8 @@ export function ragged(x: number, y: number, z: number): number {
 
 /**
  * Take a ball of blocks out of a volume, less of it where they are tough. Every block that goes is
- * told to `out`: its place and its material. Gives back how many went.
+ * told to `out`: its place and its material. Gives back how many went. `under`: the same thing as it
+ * is without its coat of paint, whose blocks say how tough they are.
  */
 export function bite(
   v: Volume,
@@ -27,6 +28,7 @@ export function bite(
   z: number,
   r: number,
   out?: (x: number, y: number, z: number, m: number) => void,
+  under = v,
 ): number {
   const far = r + 1;
   const x0 = Math.max(0, Math.floor(x - far));
@@ -45,7 +47,9 @@ export function bite(
         const dx = i + 0.5 - x;
         const dy = j + 0.5 - y;
         const dz = k + 0.5 - z;
-        const reach = (r + (ragged(i, j, k) - 0.5) * Math.min(1.6, r * 0.5)) / tough(m);
+        const reach =
+          (r + (ragged(i, j, k) - 0.5) * Math.min(1.6, r * 0.5)) /
+          tough(under === v ? m : under.cells[at]!);
         if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
         v.cells[at] = 0;
         n++;

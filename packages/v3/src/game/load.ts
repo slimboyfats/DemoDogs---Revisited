@@ -52,7 +52,7 @@ interface Seats {
   readonly over: Float32Array;
 }
 
-const known = new WeakMap<Stock, Seats>();
+const known = new WeakMap<Spec, Seats>();
 
 /** The cells all about one, and how far off each is. */
 const ABOUT = [-1, 0, 1].flatMap((dx) =>
@@ -126,7 +126,8 @@ function riding(rig: Rig, spec: Spec): RigPart[] {
  * they hang together, and the vehicle under them stays as big as it is.
  */
 function seatsOf(stock: Stock, spec: Spec): Seats {
-  const was = known.get(stock);
+  // a coat of paint makes no difference to it
+  const was = known.get(spec);
   if (was) return was;
   const rig = new Rig(stock);
   rig.bare();
@@ -231,7 +232,7 @@ function seatsOf(stock: Stock, spec: Spec): Seats {
     high: reaches((_x, _y, z) => z, hull.high),
     over: nosed(rig, spec, at),
   };
-  known.set(stock, seats);
+  known.set(spec, seats);
   return seats;
 }
 
@@ -304,6 +305,16 @@ export class Load {
   /** How far up it lifts what is bolted on over the vehicle's nose. */
   get over(): number {
     return this.seats.over[this.sits]!;
+  }
+
+  /** How high it is piled up about a place over the vehicle; 0 where it is not. */
+  high(x: number, y: number): number {
+    const { at } = this.seats;
+    let most = 0;
+    for (let o = (this.sits - 1) * 3; o >= 0; o -= 3)
+      if (Math.abs(at[o]! - x) < 7 && Math.abs(at[o + 1]! - y) < 7 && at[o + 2]! > most)
+        most = at[o + 2]!;
+    return most && most + EDGE / 2;
   }
 
   /** How far it reaches beyond the vehicle, about. */

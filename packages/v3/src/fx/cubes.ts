@@ -28,6 +28,8 @@ export interface Loose {
   soft?: number;
   /** How far burnt down it starts, 0 to 1: it cools from white hot to a cinder as it goes. */
   burnt?: number;
+  /** Which way round it is, and stays: any other tumbles. */
+  turn?: number;
 }
 
 /** What something burning looks like as it cools. */
@@ -139,8 +141,8 @@ export class Cubes {
     all[o + F.DRAG] = c.drag ?? 0;
     all[o + F.FROM] = c.from ?? 1;
     all[o + F.GLOW] = c.glow ?? 0;
-    all[o + F.TURN] = this.roll() * 6.3;
-    all[o + F.SPIN] = (this.roll() - 0.5) * (soft ? 2 : 8);
+    all[o + F.TURN] = c.turn ?? this.roll() * 6.3;
+    all[o + F.SPIN] = c.turn === undefined ? (this.roll() - 0.5) * (soft ? 2 : 8) : 0;
     all[o + F.SOFT] = soft;
     all[o + F.BURNT] = c.burnt ?? -1;
   }
@@ -245,7 +247,7 @@ export class Cubes {
         z,
         size,
         turn,
-        0.35,
+        all[o + F.SPIN] ? 0.35 : 0,
         m,
         (Swarm.glow(m) + all[o + F.GLOW]!) / 2,
         1 + (i % 3),
