@@ -1,7 +1,7 @@
 import { turn } from '../world/course';
 import type { Bout } from './bout';
 import type { Game } from './game';
-import type { Controls, Vehicle } from './vehicle';
+import { SLAM, type Controls, type Vehicle } from './vehicle';
 
 /** One takes a leap if what it is after is at least so far off and about straight ahead of the way it
  * goes, and it goes as fast; at somebody from nearer, if it will be there within so many seconds. */
@@ -77,6 +77,8 @@ export class Leaps {
     }
     this.under = null;
     if (!to || to.who) return false;
-    return ((to.x - v.x) * v.vx + (to.y - v.y) * v.vy) / (v.speed || 1) < THERE;
+    const far = ((to.x - v.x) * v.vx + (to.y - v.y) * v.vy) / (v.speed || 1);
+    // it goes on as fast as before while it comes down
+    return far < THERE + (v.speed * v.up) / SLAM.down;
   }
 }

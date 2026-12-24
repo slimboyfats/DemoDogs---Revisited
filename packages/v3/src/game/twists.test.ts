@@ -109,8 +109,10 @@ describe('twists', () => {
     const at = twists.rain!;
     expect(game.bout!.arena.inside(at.x, at.y)).toBeGreaterThan(100);
     expect(game.bout!.gold).toMatchObject({ x: at.x, y: at.y });
-    const had = scrap.n;
+    // what lies about, and what they have picked up of it by then
+    const all = (): number => game.vehicles.reduce((n, v) => n + (v.load?.n ?? 0), scrap.n);
+    const had = all();
     run(game, 5);
-    expect(scrap.n).toBeGreaterThan(had);
+    expect(all()).toBeGreaterThan(had + 200);
   });
 });
