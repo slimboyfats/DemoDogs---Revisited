@@ -63,6 +63,8 @@ export const LUNGES = {
 /** Out it shoots, so fast, and falls back so hard; and on as fast as whoever it was after went, or
  * nearly, so that it leaps along beside one that got away. Its mouth is so far before its neck. */
 const LEAPS = { up: 640, fall: 1090, on: 0.9, least: 180, most: 470, mouth: 85, over: 20 } as const;
+/** Near the edge it leaps along that and not out over it: what is tried, one after another. */
+const BENDS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8, 2.4, -2.4] as const;
 /** Under a planet it comes up so much faster, and through that so many seconds after it is out of the
  * ice: what part of it that takes off, how many cubes at the most; and from how far off its middle on
  * whoever has the bait is there. */
@@ -674,7 +676,17 @@ export class Catfish implements Wonder {
     }
     const along = Math.max(LEAPS.least, Math.min(LEAPS.most, at.speed * LEAPS.on));
     const way = at.speed > 60 ? on : Math.atan2(y - this.y, x - this.x);
-    this.aims(x, y, takes, way, along, LEAPS.up, null);
+    this.aims(x, y, takes, this.stays(x, y, way, along), along, LEAPS.up, null);
+  }
+
+  /** That way from there, or as near to it as one that leaps so fast comes down before the edge. */
+  private stays(x: number, y: number, way: number, along: number): number {
+    const { arena } = this.bout;
+    const far = (along * 2 * LEAPS.up) / LEAPS.fall + LEAPS.mouth;
+    for (const by of BENDS)
+      if (arena.inside(x + Math.cos(way + by) * far, y + Math.sin(way + by) * far) > LUNGES.inside)
+        return way + by;
+    return way;
   }
 
   /** There, or as near to it as there is room for its mouth inside the edge. */
