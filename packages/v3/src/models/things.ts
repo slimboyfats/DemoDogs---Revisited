@@ -71,6 +71,7 @@ import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
+import { PODIUM } from './podium';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { CROWDED, HUGE, STADIUM } from './stadium';
 import { engine, STEAM, steamPuff, tender, truck, TRUCKS } from './steam';
@@ -263,6 +264,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'cell-small': () => cell(false),
   'cell-big': () => cell(true),
   'prize-bone': goldenBone,
+  ...PODIUM,
 };
 
 /** Those that are more from afar than from near: who sits there is drawn one by one only near by. */

@@ -145,10 +145,16 @@ export class View {
     off.y += off.vy * dt;
   }
 
+  /** How many times as wide as it is high the picture is. */
+  get shape(): number {
+    return this.aspect;
+  }
+
   camera(aspect = this.aspect, zoom = this.zoom): Camera {
     this.aspect = aspect;
     this.zoom = zoom;
-    const { me, fx, time: t } = this.game;
+    const { me, fx, podium, time: t } = this.game;
+    if (podium) return podium.camera(fx.shake);
     const f = this.at ?? me;
     const { off } = this;
     const s = fx.shake;

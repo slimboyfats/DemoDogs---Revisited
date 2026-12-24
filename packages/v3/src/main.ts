@@ -1,6 +1,17 @@
 import './engine/exact';
 import { Renderer } from './engine/renderer';
-import { Game, STEP } from './game/game';
+import {
+  bestOf,
+  comes,
+  heatOf,
+  leads as ahead,
+  nextOf,
+  resultOf,
+  ROUNDS,
+  rulesOf,
+  type Cup,
+} from './game/cup';
+import { Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { Scout } from './game/mates';
 import type { Mind } from './game/minds';
@@ -16,6 +27,7 @@ import { wav } from './sound/tape';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
 import { Online, type Told } from './online';
 import { Board } from './ui/board';
+import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
 import { Hud } from './ui/hud';
 import { keep, kept, whoami, withBones } from './ui/keep';
@@ -23,11 +35,23 @@ import { Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
 import { Full, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
+import { Crowning } from './ui/podium';
 import { Sheet } from './ui/sheet';
+import { Standings } from './ui/standings';
+import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
 import { fill, needs } from './work/shelf';
+import type { Rules } from './world/pitch';
 import { Scene } from './world/scene';
-import { after, ARENA_NAMES, WORLD_NAMES, worldOf, type WorldName } from './world/worlds';
+import {
+  after,
+  ARENA_NAMES,
+  PLACES,
+  WORLD_NAMES,
+  worldOf,
+  type ArenaName,
+  type WorldName,
+} from './world/worlds';
 import Builder from './work/builder?worker&inline';
 
 /** What hangs over everything while a world is built, and how much of it there is. */
@@ -114,7 +138,20 @@ const hands = new Hands($('#pad'), $('#stick'), buttons, Math.sin(TILT));
 
 async function play(): Promise<void> {
   const set = kept();
-  const asked = query.get('ride') ?? set.make;
+  /** Those who play together, if there is anybody. */
+  let online: Online | null = null;
+  /** The cup one drives alone, if one does: a round in every arena there is; and the one that is on,
+   * whether that is one's own or that of all who play together. */
+  let own: Cup | null = null;
+  const cup = (): Cup | null => (online ? online.cup : own);
+  const heat = (): Heat | null => {
+    const now = cup();
+    return now && heatOf(now);
+  };
+  // one that was not over the last time goes on where it was
+  const begun = !query.has('world') && !still && set.cup ? set.cups[set.cup] : undefined;
+  if (begun) own = begun;
+  const asked = query.get('ride') ?? begun?.make ?? set.make;
   const ride = MAKES.find((m) => m === asked) ?? 'bruiser';
   const laps = Number(query.get('laps') ?? 3);
   // a page on the web finds others by a server, which may have to wake up first
@@ -138,6 +175,7 @@ async function play(): Promise<void> {
   };
   // the races and the missions are on no screen, but whoever knows their address gets there
   const first =
+    (own && nextOf(own)) ??
     WORLD_NAMES.find((n) => n === query.get('world')) ??
     ARENA_NAMES.find((n) => n === set.arena) ??
     'arena';
@@ -244,14 +282,16 @@ async function play(): Promise<void> {
     if (name !== game.world.name) {
       const world = await lay(name, told);
       away = true;
-      game.visit(world);
+      game.visit(world, heat());
       hud.visit();
       seats();
       await ground(told);
       away = false;
-    }
+    } else if (!online) game.lineUp(game.mark.make, heat());
     likes(name);
     keep(set);
+    // one may have left the others on the way there
+    if (!online && picker.open) picker.at(name, own);
   };
   /** The same with nothing else to be seen meanwhile. */
   const hop = async (name: WorldName): Promise<void> => {
@@ -268,8 +308,11 @@ async function play(): Promise<void> {
   const parks = (): void => {
     settings.hidden = true;
     board.close();
+    standings.close();
+    crowning.close();
     $('#hud').hidden = $('#gear').hidden = true;
-    picker.at = game.world.name;
+    // together one may change to something else even in the middle of a cup
+    picker.at(game.world.name, online ? null : own);
     picker.open = true;
   };
   const drives = (): void => {
@@ -280,35 +323,82 @@ async function play(): Promise<void> {
     settings.hidden = true;
     picker.open = false;
     board.close();
+    standings.close();
+    crowning.close();
     hud.clear();
     hands.drop();
+    settings.classList.toggle('cup', cup() !== null);
+    $('#quit').textContent = online ? 'LEAVE' : own ? 'MENU' : 'PICK ANOTHER';
     $('#hud').hidden = $('#gear').hidden = false;
   };
   const pick = (make: Make = game.mark.make): void => {
     parks();
-    game.lineUp(make);
+    game.lineUp(make, heat());
   };
   /** Off they go in the world that is there: so many laps of it, or what there is to do in it. */
   const start = (make: Make): void => {
     set.make = make;
     drives();
     // what was fought over is made good; a grid that has not moved is as it should be
-    if (!game.waiting || game.mark.make !== make) game.lineUp(make);
+    if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
+    announces();
     if (query.has('auto')) game.autopilot = auto(game);
+  };
+  /** Which round of the cup this is. */
+  const announces = (): void => {
+    const now = cup();
+    if (!now) return;
+    const last = now.done.length === ROUNDS - 1;
+    game.news.push({ text: last ? 'LAST ROUND COUNTS DOUBLE' : roundOf(now), big: true });
   };
   const again = (): void => {
     if (online) online.soon(() => online?.room.begin());
     else start(game.mark.make);
   };
-  /** To the arena that was picked: whoever drives alone stands in it, and those who play together
-   * are all told. */
-  const arenas = new Sheet($('#arenas'), async (name, told) => {
-    if (online) return online.plans({ world: name, laps }, told);
-    await travel(name, told);
-    picker.at = name;
+  /** Whoever drives alone is in another cup now, or in none: one that is not over is kept, to go on
+   * with. */
+  const takes = (next: Cup | null): void => {
+    own = next;
+    set.cup = next ? rulesOf(next) : '';
+    keep(set);
+  };
+  /** To the arena that was picked, or into a cup: whoever drives alone stands there, and those who
+   * play together are all told. */
+  const arenas = new Sheet($('#arenas'), {
+    arena: async (name, told) => {
+      if (online) return online.plans({ world: name, laps }, told);
+      takes(null);
+      await travel(name, told);
+    },
+    cup: async (rules, told) => {
+      const from = here(rules);
+      if (online) {
+        // the one they are in goes on
+        const on = online.cup;
+        if (on && rulesOf(on) === rules) return;
+        return online.plans({ world: from, laps, cup: { from, done: [] } }, told);
+      }
+      const was = set.cups[rules];
+      const next = was ?? { from, done: [] };
+      takes(next);
+      await travel(nextOf(next) ?? from, told);
+      const make = was && MAKES.find((m) => m === was.make);
+      if (make && make !== game.mark.make) game.lineUp(make, heat());
+      picker.shows(game.mark.make);
+    },
   });
-  const elsewhere = (): void => arenas.open(online?.room.plan.world ?? game.world.name);
+  /** The arena one is in, if it were played like this. */
+  const here = (rules: Rules): ArenaName => {
+    const { name } = game.world;
+    return (PLACES.find((p) => p.teams === name || p.solo === name) ?? PLACES[0]!)[rules];
+  };
+  const elsewhere = (): void => {
+    const now = cup();
+    const world = online?.room.plan.world ?? game.world.name;
+    const best = set.won;
+    arenas.open(world, now && rulesOf(now), online ? { on: {}, best } : { on: set.cups, best });
+  };
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
     const to = after(game.world.name);
@@ -334,15 +424,83 @@ async function play(): Promise<void> {
     () => void further(),
   );
   const picker = new Picker(ride, {
-    look: (m) => (online ? online.drives(m) : game.lineUp(m)),
+    look: (m) => (online ? online.drives(m) : game.lineUp(m, heat())),
     elsewhere,
     play: start,
+    anew: () => {
+      if (!own) return;
+      const rules = rulesOf(own);
+      Reflect.deleteProperty(set.cups, rules);
+      takes({ from: here(rules), done: [] });
+      pick();
+    },
+  });
+  /** What the podium is built of is sculpted by the builders. */
+  const blocks = (of: Cup): Promise<void> => {
+    const names = podiumOf(bestOf(of).length, ahead(of));
+    return fill(pool, names, () => undefined, worldOf(game.world.name).arena?.sees !== undefined);
+  };
+  /** The next arena of the cup is made ready while one looks at how that stands. */
+  let making: Promise<void> | null = null;
+  const ready = (): Promise<void> => {
+    const now = cup();
+    const to = now && nextOf(now);
+    if (now && !to) return blocks(now);
+    if (online) return online.arrives();
+    if (!to || to === game.world.name) return making ?? Promise.resolve();
+    return (making ??= travel(to, (done) => standings.built(done)).finally(() => (making = null)));
+  };
+  /** From there one goes on as soon as that is there. */
+  const leads = async (does: () => void): Promise<void> => {
+    standings.waits();
+    await ready();
+    if (standings.open) does();
+  };
+  const standings = new Standings(game, {
+    seen: () => void ready(),
+    onward: () => {
+      const now = cup();
+      if (now && nextOf(now)) void leads(again);
+      else void crowns();
+    },
+    leaves: () => {
+      if (online) apart();
+      else
+        void leads(() => {
+          if (own && !nextOf(own)) takes(null);
+          pick();
+        });
+    },
+  });
+  /** It is over: the best of them stand on the podium. */
+  const crowns = async (): Promise<void> => {
+    const was = cup();
+    if (!was) return;
+    standings.waits();
+    await blocks(was);
+    if (!standings.open) return;
+    const { make } = game.mark;
+    standings.close();
+    game.lineUp(make, heat());
+    game.crowns(bestOf(was), ahead(was));
+    crowning.show(was, make, online?.company ?? null);
+  };
+  const crowning = new Crowning(game, {
+    onward: () => {
+      if (online) return online.looked();
+      if (own) takes({ from: here(rulesOf(own)), done: [] });
+      pick();
+    },
+    leaves: () => {
+      if (online) return apart();
+      takes(null);
+      pick();
+    },
   });
   seats();
 
   // ---- together with others who have the page open now
 
-  let online: Online | null = null;
   const lobby = new Lobby(set.name, {
     named: (name) => {
       set.name = name;
@@ -368,15 +526,28 @@ async function play(): Promise<void> {
     const [key, wire] = await Promise.all([whoami(), wayOut(location, server, set.room)]);
     if (!lobby.open) return wire.leave();
     if (wire.link) history.replaceState(null, '', placeOf(location, set.room));
+    // the cup one drives alone waits until one is alone again
+    takes(null);
     const me = { key, name: set.name, make: game.mark.make };
     online = new Online(game, wire, me, { world: game.world.name, laps }, lobby, {
       travel,
-      gathers: () => {
-        parks();
-        lobby.open = true;
-        loading.hidden = true;
+      built: (done) => {
+        lobby.built(done);
+        standings.built(done);
       },
-      begins: drives,
+      gathers: (after) => {
+        parks();
+        loading.hidden = true;
+        lobby.open = true;
+        if (!after) return;
+        picker.open = false;
+        comesIn(after);
+        standings.show(after, game.mark.make, online?.company ?? null);
+      },
+      begins: () => {
+        drives();
+        announces();
+      },
       drives: (m) => {
         set.make = m ?? set.make;
         keep(set);
@@ -569,11 +740,30 @@ async function play(): Promise<void> {
     $('#hud').hidden = $('#gear').hidden = true;
     const { mission, bout, world } = game;
     if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
-    if (bout) {
+    if (bout && own) counts(own);
+    else if (bout && !cup()) {
       const n = bout.share(game.vehicles.indexOf(game.me));
       board.best = set.bests[world.name] ?? 0;
       set.bests[world.name] = Math.max(n, board.best);
     }
+    keep(set);
+  };
+  /** One more round of a cup is played. */
+  const counts = (was: Cup): void => {
+    const { make } = game.mark;
+    const now: Cup = { from: was.from, done: [...was.done, resultOf(game)] };
+    const rules = rulesOf(now);
+    if (nextOf(now)) set.cups[rules] = { ...now, make };
+    else Reflect.deleteProperty(set.cups, rules);
+    takes(now);
+    comesIn(now);
+    standings.show(now, make, null);
+  };
+  /** If a cup is over it is kept where the one here came in. */
+  const comesIn = (now: Cup): void => {
+    const rules = rulesOf(now);
+    if (nextOf(now)) return;
+    set.won[rules] = Math.min(set.won[rules] ?? 9, comes(now, game.mark.make));
     keep(set);
   };
   let owed = 0;
@@ -602,6 +792,9 @@ async function play(): Promise<void> {
     const ms = pace.due(t);
     if (!ms) return;
     online?.frame(t);
+    standings.step(ms);
+    if (online && standings.open) standings.along(online.company);
+    if (online && crowning.open) crowning.along(online.company);
     if (!settings.hidden) theirs(online?.far ?? '');
     if (!settings.hidden && !online) {
       sound?.quiet();
@@ -641,6 +834,7 @@ async function play(): Promise<void> {
     game.noises.length = 0;
     if (game.waiting) {
       sound?.quiet();
+      crowning.draw();
       return;
     }
     sound?.engines(game, game.ear);
@@ -648,6 +842,8 @@ async function play(): Promise<void> {
     hud.draw();
     if (!settled(game)) return;
     if (!$('#hud').hidden) ends();
+    online?.counts();
+    if (cup()) return;
     board.company = online?.company ?? null;
     board.draw();
   };

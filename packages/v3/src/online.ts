@@ -1,3 +1,4 @@
+import { heatOf, nextOf, resultOf, type Cup } from './game/cup';
 import type { Game } from './game/game';
 import type { Make } from './game/garage';
 import { idle, type Controls, type Vehicle } from './game/vehicle';
@@ -8,7 +9,7 @@ import type { Wire } from './net/wire';
 import type { Company } from './ui/board';
 import { nameOf, type Lobby } from './ui/lobby';
 import { Names } from './ui/names';
-import type { WorldName } from './world/worlds';
+import { ARENA_NAMES, type WorldName } from './world/worlds';
 
 /** Hears how much of something is done, 0 to 1. */
 export type Told = (done: number) => void;
@@ -18,12 +19,17 @@ const CATCHES = 30;
 /** How many steps the race has stood still when one is told why: a hiccup needs no words. */
 const WAITED = 80;
 
+/** Whether two phones speak of the same cup, as it stands after the same round. */
+const same = (a: Cup | undefined, b: Cup): boolean => JSON.stringify(a) === JSON.stringify(b);
+
 /** What the page does for those who play together. */
 export interface Page {
   /** Off to another world: done when everything in it is made. */
   travel(name: WorldName, told: Told): Promise<void>;
-  /** They stand on the grid together. */
-  gathers(): void;
+  /** How much of the one that is next is there. */
+  readonly built: Told;
+  /** They stand on the grid together, or look at how a cup stands after a round of it. */
+  gathers(cup: Cup | null): void;
   /** They are off. */
   begins(): void;
   /** Somebody else has what is driven here: it is this one now. */
@@ -36,8 +42,9 @@ export class Online {
   readonly room: Gathering;
   private readonly names: Names;
   private match: Match | null = null;
-  /** The world that is being built. */
+  /** The world that is being built, and until when that takes. */
   private to: WorldName | null = null;
+  private going = Promise.resolve();
   /** Who stands on the grid. */
   private stood = '';
   /** What comes once everyone is home. */
@@ -45,6 +52,10 @@ export class Online {
   /** Those of the others who are there in the race. */
   private there: readonly Vehicle[] = [];
   private make: Make;
+  /** How many rounds of a cup there had been as the one that is on began; and the cup itself for as
+   * long as the one here looks at how it stands. */
+  private rounds = 0;
+  private looks: Cup | null = null;
 
   constructor(
     private readonly game: Game,
@@ -62,6 +73,11 @@ export class Online {
   /** Whether there is a race here now, or a mission. */
   get racing(): boolean {
     return this.match !== null;
+  }
+
+  /** The cup they are in, if they are in one. */
+  get cup(): Cup | null {
+    return this.room.plan.cup ?? null;
   }
 
   /** How much of what happened without them those have seen who are far behind, 0 to 1. */
@@ -115,19 +131,52 @@ export class Online {
     if (now) does();
   }
 
+  /** A round of a cup is over here. Whoever has the say tells the others how that stands now and
+   * where it goes on, and all of them look at it. */
+  counts(): void {
+    const { cup, room, game, match } = this;
+    if (!cup || !match || !room.mine || room.match !== match) return;
+    const now: Cup = { from: cup.from, done: [...cup.done, resultOf(game)] };
+    room.plans({ world: nextOf(now) ?? game.world.name, laps: room.plan.laps, cup: now });
+    room.end();
+  }
+
+  /** The one here has seen how the cup stands. */
+  looked(): void {
+    this.looks = null;
+    this.stood = '';
+    this.page.gathers(null);
+  }
+
   /** Once a frame; `now` in milliseconds. */
   frame(now: number): void {
     const { room, game } = this;
     room.step(now);
     if (this.next && !this.out.length) this.soon(this.next);
-    const world = room.match ? room.match.start.world : room.plan.world;
+    const { match, plan } = room;
+    // what is over is left before one goes anywhere else
+    if (this.match && !match) this.turns(null);
+    const { world } = match?.start ?? plan;
+    if (this.keeps(world)) return;
     if (this.to) return;
     if (world !== game.world.name) {
-      void this.goes(world, (done) => this.lobby.built(done));
+      void this.goes(world, this.page.built);
       return;
     }
-    if (room.match !== this.match) this.turns(room.match);
-    if (!this.match) this.stands();
+    if (match !== this.match) this.turns(match);
+    if (!this.match && !this.looks) this.stands();
+  }
+
+  /** Whether one stays where one is, to look at how a cup came out: that is for as long as one
+   * likes, or until the others go on. Between two rounds of it one goes where whoever has the say
+   * goes. */
+  private keeps(world: WorldName): boolean {
+    const { looks, room, game } = this;
+    if (!looks) return false;
+    const over = !nextOf(looks);
+    if (over && !room.match) return true;
+    if (over ? world !== game.world.name : !same(room.plan.cup, looks)) this.looked();
+    return false;
   }
 
   /** To the world that is next, which the one here picked. */
@@ -136,12 +185,18 @@ export class Online {
     await this.goes(plan.world, told);
   }
 
-  private async goes(world: WorldName, told: Told): Promise<void> {
+  private goes(world: WorldName, told: Told): Promise<void> {
     this.to = world;
-    await this.page.travel(world, told);
-    this.to = null;
-    this.stood = '';
-    this.lobby.built(1);
+    return (this.going = this.page.travel(world, told).then(() => {
+      this.to = null;
+      this.stood = '';
+      this.page.built(1);
+    }));
+  }
+
+  /** Done when the world that is next is there. */
+  arrives(): Promise<void> {
+    return this.going;
   }
 
   /** A race begins here, or it is over. */
@@ -151,10 +206,16 @@ export class Online {
     this.next = null;
     this.there = [];
     this.names.clear();
+    const { cup } = this;
+    const rounds = cup?.done.length ?? 0;
     if (!match) {
-      this.page.gathers();
+      // one that was stopped on the way does not count
+      this.looks = rounds > this.rounds ? cup : null;
+      this.page.gathers(this.looks);
       return;
     }
+    this.looks = null;
+    this.rounds = rounds;
     const { crew, laps } = match.start;
     this.calls(crew);
     match.play(this.game);
@@ -168,6 +229,10 @@ export class Online {
   /** Between two races all who are there stand on the grid. */
   private stands(): void {
     const { room, game, lobby, wire } = this;
+    // one cup is over: the next one begins where that ended
+    const from = ARENA_NAMES.find((n) => n === room.plan.world);
+    if (room.mine && room.plan.cup && !nextOf(room.plan.cup) && from)
+      room.plans({ ...room.plan, cup: { from, done: [] } });
     lobby.show(room, wire.how, wire.link);
     const crew = room.members.slice(0, MOST);
     const mine = Math.max(
@@ -181,7 +246,9 @@ export class Online {
     this.stood = is;
     this.calls(crew);
     this.names.clear();
-    game.lineUp({ crew: crew.map((m) => m.make), mine, seed: 1, rivals: 1 });
+    const { cup } = this;
+    const party = { crew: crew.map((m) => m.make), mine, seed: 1, rivals: 1 };
+    game.lineUp(party, cup && heatOf(cup));
   }
 
   /** Something else to drive for the one here. */

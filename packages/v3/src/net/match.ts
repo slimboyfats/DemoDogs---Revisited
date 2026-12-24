@@ -1,5 +1,5 @@
 import type { Does } from '../game/ahead';
-import { STEP, type Game } from '../game/game';
+import { STEP, type Game, type Heat } from '../game/game';
 import type { Make } from '../game/garage';
 import { idle, type Controls } from '../game/vehicle';
 import type { WorldName } from '../world/worlds';
@@ -46,6 +46,8 @@ export interface Start {
   readonly seed: number;
   readonly rivals: number;
   readonly crew: readonly Seat[];
+  /** What it is to be like as one round of a cup, if it is one. */
+  readonly heat?: Heat;
 }
 
 /** Somebody who has been leading: by what number, which of the crew, and from which turn on. */
@@ -163,10 +165,10 @@ export class Match {
 
   /** The world is there: they are off in it, or off once more. */
   play(game: Played): void {
-    const { crew, seed, rivals, laps } = this.start;
+    const { crew, seed, rivals, laps, heat } = this.start;
     this.game = game;
     this.plays++;
-    game.lineUp({ crew: crew.map((s) => s.make), mine: this.mine, seed, rivals });
+    game.lineUp({ crew: crew.map((s) => s.make), mine: this.mine, seed, rivals }, heat);
     game.begin(laps);
     this.turn = this.step = 0;
     this.prints.clear();

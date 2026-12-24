@@ -1,3 +1,4 @@
+import { cupOf, heatOf, isHeat, seated, type Cup } from '../game/cup';
 import { MAKES, type Make } from '../game/garage';
 import { WORLD_NAMES, type WorldName } from '../world/worlds';
 import {
@@ -34,6 +35,8 @@ const QUARREL = 1200;
 export interface Plan {
   readonly world: WorldName;
   readonly laps: number;
+  /** The cup that is the next round of, if it is one, as it stands before that. */
+  readonly cup?: Cup;
 }
 
 /** Whoever has been there longest goes first. */
@@ -174,14 +177,17 @@ export class Gathering {
   begin(): void {
     if (!this.mine) return;
     this.gather();
-    const crew = this.members.slice(0, MOST).map(({ key, name, make }) => ({ key, name, make }));
+    const { cup, world, laps } = this.plan;
+    let crew = this.members.slice(0, MOST).map(({ key, name, make }) => ({ key, name, make }));
     // whoever stands last this time stands somewhere else the next
     for (let i = crew.length - 1; i > 0; i--) {
       const k = Math.floor(this.roll() * (i + 1));
       [crew[i], crew[k]] = [crew[k]!, crew[i]!];
     }
+    if (cup) crew = seated(crew, cup);
     const seed = Math.floor(this.roll() * 0x7fffffff);
-    this.enter({ no: ++this.races, ...this.plan, seed, rivals: this.rivals, crew });
+    const start = { no: ++this.races, world, laps, seed, rivals: this.rivals, crew };
+    this.enter(cup ? { ...start, heat: heatOf(cup) } : start);
     this.match?.lead(this.leads);
     this.toldAt = -Infinity;
   }
@@ -437,7 +443,10 @@ const list = (v: unknown, most: number, is: (o: unknown) => boolean): v is unkno
 const seatOf = (v: unknown): v is Seat =>
   some(v) && letters(v.key, 40) && letters(v.name, 24) && MAKES.includes(v.make as Make);
 const planOf = (v: unknown): v is Plan =>
-  some(v) && WORLD_NAMES.includes(v.world as WorldName) && count(v.laps, 20);
+  some(v) &&
+  WORLD_NAMES.includes(v.world as WorldName) &&
+  count(v.laps, 20) &&
+  (v.cup === undefined || cupOf(v.cup) !== null);
 const startOf = (v: unknown): v is Start =>
   some(v) &&
   planOf(v) &&
@@ -446,6 +455,7 @@ const startOf = (v: unknown): v is Start =>
   typeof v.rivals === 'number' &&
   v.rivals > 0.2 &&
   v.rivals < 3 &&
+  (v.heat === undefined || isHeat(v.heat)) &&
   list(v.crew, MOST, seatOf) &&
   new Set(v.crew.map((s) => (s as Seat).make)).size === Math.max(1, v.crew.length);
 const reign = (v: unknown): v is Reign => list(v, 3, (n) => count(n)) && v.length === 3;

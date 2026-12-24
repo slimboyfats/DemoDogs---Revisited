@@ -329,6 +329,26 @@
   background: var(--c);
   outline: 2px solid var(--yellow);
 }
+/* ahead of everyone in the cup: gold on navy, whatever they drive */
+#tags .leads {
+  background: var(--navy);
+  outline: 2px solid var(--yellow);
+}
+#tags .sign {
+  align-self: center;
+  width: 18px;
+  height: 12px;
+  color: var(--yellow);
+}
+#haul li .sign {
+  width: 14px;
+  height: 9px;
+  margin-left: 4px;
+  color: var(--yellow);
+}
+#haul li.me .sign {
+  color: var(--navy);
+}
 /* ---- what comes to one's own vehicle and what goes from it, counted right beside it */
 #sums {
   position: fixed;
@@ -574,6 +594,13 @@
   }
   .arena:has(#tip:not(:empty)) #tells {
     top: 162px;
+  }
+  /* the list of who has the most is in the way there */
+  .arena:has(#score.solo) :is(#tip, #tells) {
+    top: 156px;
+  }
+  .arena:has(#score.solo):has(#tip:not(:empty)) #tells {
+    top: 190px;
   }
   .arena #rest {
     bottom: 60px;

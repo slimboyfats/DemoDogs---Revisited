@@ -114,6 +114,8 @@ const RIPS = { rate: 90, part: 0.5, reach: 340 } as const;
  */
 export class Bout {
   left: number;
+  /** How long it goes on beside one that is as long as they are. */
+  readonly brief: number;
   /** Seconds since it was over. */
   after = 0;
   over = false;
@@ -156,6 +158,8 @@ export class Bout {
     /** How many there are, and how many of them people drive: the last ones. */
     private readonly all: number,
     private readonly people: number,
+    /** For how many seconds it goes on. */
+    lasts: number = LASTS[rules],
   ) {
     this.tuned = { ...TUNED, air: game.world.air };
     this.scrap = new Scrap(game, arena, rules === 'teams' ? arena.homes : []);
@@ -167,7 +171,8 @@ export class Bout {
     this.wonder = wonderIn(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
-    this.left = LASTS[rules];
+    this.left = lasts;
+    this.brief = lasts / LASTS[rules];
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals] = [0, 1, 2].map(() =>
@@ -842,7 +847,7 @@ export class Bout {
 
   draw(r: Renderer, area: Area, cam: Camera): void {
     this.scrap.draw(r, cam);
-    this.pads.draw(r, area);
+    if (!this.game.podium) this.pads.draw(r, area);
     this.drops.draw(r);
     this.wonder?.draw(r);
     this.below.draw(r);

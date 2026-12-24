@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { heatOf, type Cup, type Result } from '../game/cup';
 import { idle } from '../game/vehicle';
 import type { WorldName } from '../world/worlds';
 import { GONE } from './log';
@@ -130,6 +131,58 @@ describe('those who come together', () => {
     expect(makes[1]).toEqual(makes[0]);
     expect(makes[2]).toEqual(makes[0]);
     expect(makes[0]![1]).toBe('wasp');
+  });
+});
+
+describe('a cup of several phones', () => {
+  const round: Result = {
+    who: '43210567',
+    had: [2801, 2411, 1980, 1702, 1555, 1207, 1100, 1023],
+    on: '00001111',
+    sides: [14250, 13805],
+  };
+
+  it('is known to all, and in each round of it they are on the sides they were on', () => {
+    const p = new Party(5);
+    const cup: Cup = { from: 'arena', done: [round] };
+    p.boss.room.plans({ world: 'moon', laps: 1, cup });
+    p.begin(1);
+    for (const { room } of p.phones) {
+      expect(room.plan.cup).toEqual(cup);
+      expect(room.start).toMatchObject({ world: 'moon', heat: heatOf(cup) });
+      // the first four are on one side, and whoever came first was on the other one before
+      expect(room.start!.crew.map((s) => s.name)).toHaveLength(5);
+      expect(room.start!.crew.at(-1)!.name).toBe('a0');
+    }
+    // somebody else has the say now, and all there is to know
+    p.goes(p.phones[0]!);
+    p.pass(3);
+    expect(p.boss.name).toBe('b1');
+    for (const { room } of p.phones) expect(room.plan.cup).toEqual(cup);
+  });
+
+  it('is only believed if it can be one', () => {
+    const p = new Party(2);
+    const spoilt = { from: 'arena', done: [{ ...round, who: '00000000' }] } as Cup;
+    p.boss.room.plans({ world: 'moon', laps: 1, cup: spoilt });
+    p.pass(1);
+    expect(p.phones[1]!.room.plan.cup).toBeUndefined();
+  });
+
+  it('fits into what a page may tell of itself, with a race going on and all of them there', () => {
+    const p = new Party(5, BAD);
+    for (const name of ['f5', 'g6', 'h7']) p.comes(name);
+    for (const { room } of p.phones) room.be({ name: 'MMMMMMMMMMMM' });
+    p.pass(3);
+    p.boss.room.plans({
+      world: 'lake',
+      laps: 1,
+      cup: { from: 'arena', done: Array(4).fill(round) },
+    });
+    p.begin(12);
+    expect(p.seen[0]!.split(' ')).toHaveLength(8);
+    // that is 3,900 letters, and a page that comes late has to be told of thousands of turns as well
+    expect(p.air.longest).toBeLessThan(2000);
   });
 });
 

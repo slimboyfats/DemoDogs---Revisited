@@ -1,10 +1,13 @@
+import { nextOf, type Cup } from '../game/cup';
 import { RULES, worldOf, type WorldName } from '../world/worlds';
+import { roundOf } from './cups';
 import { el, shows } from './dom';
 import arena from './shots/arena.webp';
 import fair from './shots/fair.webp';
 import gulch from './shots/gulch.webp';
 import lake from './shots/lake.webp';
 import moon from './shots/moon.webp';
+import podium from './shots/podium.webp';
 
 /** What each place looks like, taken by the game itself (scripts/v3-shots.mjs), and how far down
  * that picture, in per cent, a strip of it shows the most. */
@@ -33,8 +36,14 @@ export function pictured(e: HTMLElement, name: WorldName): void {
   e.style.setProperty('--strip', `${strip ?? 50}%`);
 }
 
-/** A slab that says where to: a picture of the place, what it is called and how one plays there. A
- * tap is for somewhere else. */
+/** The same for what goes through all of them. */
+export function cupPictured(e: HTMLElement): void {
+  e.style.setProperty('--shot', `url(${podium})`);
+  e.style.setProperty('--strip', '22%');
+}
+
+/** A slab that says where to: a picture of the place, what it is called and how one plays there, or
+ * which round of a cup it is. A tap is for somewhere else. */
 export class Where {
   private readonly place = el('b');
   private readonly rules = el('small');
@@ -49,12 +58,18 @@ export class Where {
     slab.addEventListener('click', change);
   }
 
-  readonly at = shows<WorldName>((name) => {
+  private readonly is = shows<string>((says) => {
+    const [name, round] = says.split('\n') as [WorldName, string];
     const { title, rules } = worldOf(name);
     this.place.textContent = title;
-    this.rules.textContent = rules ? RULES[rules].title : '';
+    this.rules.textContent = round || (rules ? RULES[rules].title : '');
     pictured(this.slab, name);
   });
+
+  at(name: WorldName, cup: Cup | null = null): void {
+    const round = cup && nextOf(cup) ? `THE CUP \u00b7 ${roundOf(cup)}` : cup ? 'THE CUP' : '';
+    this.is(`${name}\n${round}`);
+  }
 
   /** How much of a place that is to be built is there. */
   built(done: number): void {

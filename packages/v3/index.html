@@ -112,10 +112,12 @@
           <p id="says"></p>
         </div>
         <div id="gauges"></div>
+        <div id="so-far"></div>
         <button class="slab where" id="where"></button>
         <div class="row" id="ways">
           <button class="slab go" id="play">PLAY</button>
           <button class="slab" id="online">ONLINE</button>
+          <button class="slab" id="anew">NEW CUP</button>
         </div>
         <div id="lobby" hidden>
           <h1>TOGETHER</h1>
@@ -132,7 +134,7 @@
       </div>
     </div>
 
-    <div id="board" hidden>
+    <div class="board" id="board" hidden>
       <ol></ol>
       <div>
         <h1></h1>
@@ -142,6 +144,29 @@
           <button class="slab" id="next"></button>
           <button class="slab" id="other">PICK ANOTHER</button>
         </div>
+      </div>
+    </div>
+
+    <div class="board" id="cup" hidden>
+      <ol></ol>
+      <div>
+        <h1></h1>
+        <p></p>
+        <div class="tally" hidden></div>
+        <div class="tour"></div>
+        <div class="row">
+          <button class="slab go" id="onward"></button>
+          <button class="slab" id="leaves">MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="podium" hidden>
+      <div class="feet"></div>
+      <h1></h1>
+      <div class="row">
+        <button class="slab go" id="another">ANOTHER CUP</button>
+        <button class="slab" id="home">MENU</button>
       </div>
     </div>
 

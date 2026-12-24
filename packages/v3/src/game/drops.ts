@@ -30,8 +30,9 @@ const UNDER = { hurts: 0.55, sheds: 0.4, throws: 210 } as const;
 const LOOKS = 6;
 /** Half a side of the ring that is drawn where it comes down. */
 const RING = 18.5;
-/** The golden bone: when it comes, by how many seconds are left; how many cubes there are in it; how
- * far off the middle it comes down, and how much room it has about it if there is any. */
+/** The golden bone: when it comes, by how many seconds are left of a round as long as they are; how
+ * many cubes there are in it; how far off the middle it comes down, and how much room it has about
+ * it if there is any. */
 const PRIZE = {
   at: { teams: [128, 62], solo: [106, 48] } satisfies Record<Rules, readonly number[]>,
   worth: 500,
@@ -97,7 +98,8 @@ export class Drops {
   /** `was`: how many seconds were left a step ago. */
   step(dt: number, was: number): void {
     const { game, all, falling, bout } = this;
-    if (PRIZE.at[bout.rules].some((t) => was > t && bout.left <= t)) this.great();
+    const due = PRIZE.at[bout.rules].map((t) => t * bout.brief);
+    if (due.some((t) => was > t && bout.left <= t)) this.great();
     if (this.prize?.gone) {
       this.prize = null;
       game.news.push({ text: 'GRAB THE GOLD!', big: true, tone: 'good' });

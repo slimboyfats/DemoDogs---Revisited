@@ -112,7 +112,7 @@ export class Lobby {
   show(room: Gathering, how: string, link?: string): void {
     const { members, plan, mine, start } = room;
     this.link = link;
-    this.next.at(plan.world);
+    this.next.at(plan.world, plan.cup);
     this.there(JSON.stringify(members));
     this.box.classList.toggle('mine', mine);
     const boss = members.find((m) => m.leads);

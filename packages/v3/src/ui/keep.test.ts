@@ -15,6 +15,20 @@ test('what was kept is read back, and nonsense in it is left out', () => {
   expect(read('{"bests":{"arena":412,"solo":"lots"}}').bests).toEqual({ arena: 412 });
 });
 
+test('the cups one is in the middle of are kept, each with what is driven in it', () => {
+  const done = [{ who: '3012', had: [4, 3, 2, 1], on: '', sides: [] }];
+  const solo = { from: 'gulch-solo', done, make: 'mule' };
+  const kept = read(JSON.stringify({ cups: { solo }, cup: 'solo', won: { solo: 2, teams: '1' } }));
+  expect(kept).toMatchObject({ cups: { solo }, cup: 'solo', won: { solo: 2 } });
+  expect(kept.won.teams).toBeUndefined();
+  // one that cannot be is gone, and so none is on
+  const spoilt = { ...solo, done: [{ ...done[0], who: '3011' }] };
+  expect(read(JSON.stringify({ cups: { solo: spoilt }, cup: 'solo' }))).toMatchObject({
+    cups: {},
+    cup: '',
+  });
+});
+
 test('a time is said in minutes and tenths', () => {
   expect(clock(73.46)).toBe('1:13.5');
   expect(clock(59.96)).toBe('1:00.0');

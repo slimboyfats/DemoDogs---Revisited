@@ -32,6 +32,7 @@ import { FALLS, Mission } from './mission';
 import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
+import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
 import { makeStock, type Stock } from './rig';
@@ -230,6 +231,8 @@ export interface Noise {
     | 'go'
     | 'lap'
     | 'finish'
+    | 'suspense'
+    | 'triumph'
     | 'bark'
     | 'flame'
     | 'saw'
@@ -289,10 +292,19 @@ export interface Party {
   readonly rivals: number;
 }
 
+/** What a round that is one of several is to be like. */
+export interface Heat {
+  /** Who drove in the one before, the best of them first: whoever is not here to drive this time has
+   * their dog do it. Nobody: this is the first. */
+  readonly field: readonly Make[];
+  /** How many seconds it goes on for. */
+  readonly lasts: number;
+}
+
 export class Game {
   readonly fx: Effects;
   /** Fireworks that somebody set off. */
-  private readonly shows: Shows;
+  readonly shows: Shows;
   readonly pieces: Pieces;
   readonly crates: Crates;
   readonly mines: Mines;
@@ -313,6 +325,10 @@ export class Game {
   mission: Mission | null = null;
   /** The round that is played, in an arena. */
   bout: Bout | null = null;
+  /** Which of several rounds it is, if it is not one by itself. */
+  heat: Heat | null = null;
+  /** What the best of a cup stand on, once that is over. */
+  podium: Podium | null = null;
   /** Whether they are still being looked at, before anything begins. */
   waiting = true;
   time = 0;
@@ -561,17 +577,19 @@ export class Game {
   /** How wild the crowd is where the driver is, 0 to 1: more so near a fight, and at the finish. */
   get cheer(): number {
     const { me, fx, race } = this;
-    if (this.waiting) return 0.2;
+    if (this.waiting) return this.podium?.won ? 1 : 0.2;
     const home = this.mark.time !== null && race.clock - this.mark.time < 6;
     if (home) return 1;
     return Math.min(1, (me.near ? 0.35 : 0) + fx.shake * 0.12 + (this.slow > 0 ? 0.4 : 0));
   }
 
   /** Everyone on the grid, those who drive last, each in the vehicle of their choice, the track as
-   * new: the one here alone, or a party. */
-  lineUp(who: Make | Party): void {
+   * new: the one here alone, or a party; for a round by itself, or for one of several. */
+  lineUp(who: Make | Party, heat: Heat | null = null): void {
     const party = typeof who === 'string' ? null : who;
     const crew = typeof who === 'string' ? [who] : who.crew;
+    this.podium = null;
+    this.heat = heat;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     if (!this.fresh || party) this.clear();
     this.party = party;
@@ -585,12 +603,12 @@ export class Game {
     const { arena, rules = 'teams' } = worldOf(this.world.name);
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
-    const others = this.mission?.mates(crew) ?? this.field(crew);
+    const others = this.mission?.mates(crew) ?? this.field(crew, heat?.field ?? []);
     const makes = [...others, ...crew];
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
-    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length) : null;
+    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
     this.tracks.lawn = this.bout !== null;
     this.fx.cubes.pull = this.world.air.fall / EARTH.fall;
     this.waiting = true;
@@ -629,10 +647,15 @@ export class Game {
   }
 
   /** Who is raced against. There is not room for everyone: a few sit out, others with each race, and
-   * the same ones for as long as the driver is still picking. */
-  private field(crew: readonly Make[]): Make[] {
+   * the same ones for as long as the driver is still picking. If there are some to go on with, it is
+   * those again, and whoever came since then sits where the last of them did. */
+  private field(crew: readonly Make[], was: readonly Make[]): Make[] {
     const { others } = this;
     const all = others.filter((m) => !crew.includes(m));
+    if (was.length) {
+      const again = was.filter((m) => all.includes(m)).slice(0, FIELD - crew.length);
+      return all.filter((m) => again.includes(m));
+    }
     for (let i = OUT.first + this.races * OUT.next; all.length > FIELD - crew.length; i++) {
       const at = all.indexOf(others[i % others.length]!);
       if (at >= 0) all.splice(at, 1);
@@ -641,7 +664,7 @@ export class Game {
   }
 
   /** Off to race in another world, everyone on its grid. */
-  visit(world: Scene): void {
+  visit(world: Scene, heat: Heat | null = null): void {
     const { make } = this.mark;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     this.vehicles.length = 0;
@@ -656,7 +679,7 @@ export class Game {
     );
     world.restore();
     this.fresh = true;
-    this.lineUp(make);
+    this.lineUp(make, heat);
   }
 
   private startsOf(laps: number, makes: readonly Make[]): Race {
@@ -870,6 +893,7 @@ export class Game {
     }
     this.mission?.step(this.dt, tick);
     this.bout?.step(this.dt, tick);
+    this.podium?.step(this.dt);
     if (this.world.freezes) this.freezes.step(tick);
     this.bumps();
     if (tick % 2) {
@@ -929,7 +953,15 @@ export class Game {
   /** What the wheels of one stand on: the ground, or whoever is under them; the water, if it is one
    * that floats. */
   footing(v: Vehicle): Floor {
-    return this.rolling.under(v, v.spec.kind === 'hover' ? this.afloat : this.floor);
+    const floor = v.spec.kind === 'hover' ? this.afloat : this.floor;
+    return this.podium?.under(v, floor) ?? this.rolling.under(v, floor);
+  }
+
+  /** The end of a cup: these are the best of all who are lined up, whoever has won it first; `side`:
+   * which side that was, where there are any. */
+  crowns(best: readonly Make[], side = -1): void {
+    this.fresh = false;
+    this.podium = new Podium(this, best, side + 1);
   }
 
   /** Whether one is close behind another that goes the same way. */
@@ -2545,7 +2577,8 @@ export class Game {
     this.world.draw(this.time, area, this.cheer);
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
     const near = grown(area, 60);
-    this.crates.draw(r, near);
+    // nobody is after any of that any more
+    if (!this.podium) this.crates.draw(r, near);
     this.mines.draw(r, near);
     for (const v of this.vehicles) {
       if (v.away) continue;
@@ -2564,6 +2597,7 @@ export class Game {
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);
     this.bout?.draw(r, area, cam);
+    this.podium?.draw(r);
     this.pieces.draw(r);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {

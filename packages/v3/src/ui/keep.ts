@@ -1,3 +1,9 @@
+import { cupOf, type Cup } from '../game/cup';
+import type { Rules } from '../world/pitch';
+
+/** A cup that was begun, and what the one here drives in it. */
+export type Begun = Cup & { readonly make: string };
+
 /** What the driver set, kept on the phone for next time where the page is let to. */
 export interface Kept {
   make: string;
@@ -32,6 +38,11 @@ export interface Kept {
   bones: Record<string, number>;
   /** The most blocks they ever brought home, or had on, in a round of each arena. */
   bests: Record<string, number>;
+  /** The cups they are in the middle of, by how they are played, and which of them is the one that
+   * is on, if any; and the best they ever came in in one, 1 for first. */
+  cups: Partial<Record<Rules, Begun>>;
+  cup: Rules | '';
+  won: Partial<Record<Rules, number>>;
 }
 
 const NAME = 'demodogs.v3';
@@ -55,6 +66,9 @@ const FIRST: Kept = {
   rounds: 0,
   bones: {},
   bests: {},
+  cups: {},
+  cup: '',
+  won: {},
 };
 
 const NUMBERS = [
@@ -74,7 +88,7 @@ const NUMBERS = [
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
-  const kept: Kept = { ...FIRST, bones: {}, bests: {} };
+  const kept: Kept = { ...FIRST, bones: {}, bests: {}, cups: {}, won: {} };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
     for (const k of ['make', 'arena', 'name', 'room'] as const)
@@ -87,6 +101,14 @@ export function read(text: string | null): Kept {
       if (typeof v === 'number') kept.bones[k] = v & 7;
     for (const [k, v] of Object.entries(was.bests ?? {}))
       if (typeof v === 'number' && v > 0) kept.bests[k] = v;
+    for (const by of ['teams', 'solo'] as const) {
+      const begun = (was.cups as Partial<Record<Rules, { make?: unknown }>> | undefined)?.[by];
+      const cup = cupOf(begun);
+      if (cup && typeof begun?.make === 'string') kept.cups[by] = { ...cup, make: begun.make };
+      if (was.cup === by && kept.cups[by]) kept.cup = by;
+      const best = (was.won as Partial<Record<Rules, unknown>> | undefined)?.[by];
+      if (typeof best === 'number' && best > 0) kept.won[by] = best;
+    }
   } catch {
     // not ours, or spoilt: begin again
   }

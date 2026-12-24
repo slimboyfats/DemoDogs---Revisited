@@ -107,6 +107,8 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   landing: 5.2,
   burst: 3.2,
   gong: 2.6,
+  finish: 2.8,
+  triumph: 6.4,
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
@@ -1064,6 +1066,36 @@ export class Sound {
         puff(2.6, 1100, 0.7, 0.5 * v, 'bandpass', 1.3, 0.1);
         puff(2.2, 2300, 1.2, 0.2 * v, 'bandpass', 0.8, 0.3);
         break;
+      case 'suspense':
+        // sticks on a drum, louder and louder
+        for (let i = 0; i < 30; i++) {
+          const up = i / 29;
+          const loud = (0.2 + 0.8 * up * up) * v;
+          const after = i * 0.042 + Math.random() * 0.006;
+          puff(0.05, 420 + Math.random() * 90, 1.4, 1.1 * loud, 'bandpass', 0.7, after);
+          puff(0.035, 3600, 0.8, 0.32 * loud, 'highpass', 1, after);
+        }
+        break;
+      case 'triumph':
+        for (const [h, at, long] of TRIUMPH) {
+          tone(hertz(h), long, 0.13 * v, 'square', 1, at);
+          tone(hertz(h) * 1.006, long, 0.08 * v, 'square', 1, at);
+          tone(hertz(h - 12), long, 0.17 * v, 'triangle', 1, at);
+        }
+        // a chord to end on, with the great drum and the cymbals under it
+        for (const h of [-9, 3, 7, 10, 15]) {
+          tone(hertz(h), 1.9, 0.09 * v, 'square', 1, 2.1);
+          tone(hertz(h - 12) * 1.004, 2.1, 0.13 * v, 'triangle', 1, 2.1);
+        }
+        for (const at of [0.45, 1.4, 2.1]) {
+          tone(96, 0.42, 0.5 * v, 'sine', 0.55, at);
+          puff(0.09, 260, 0.8, 1 * v, 'lowpass', 0.6, at);
+        }
+        puff(1.7, 5200, 0.7, 0.34 * v, 'highpass', 0.8, 2.1);
+        // and all of them are on their feet
+        puff(4.6, 1050, 0.7, 0.5 * v, 'bandpass', 1.3, 0.15);
+        puff(4, 2200, 1.2, 0.22 * v, 'bandpass', 0.8, 0.5);
+        break;
     }
   }
 
@@ -1141,4 +1173,16 @@ const FANFARE: readonly (readonly [number, number, number])[] = [
   [-2, 0.7, 0.14],
   [3, 0.85, 0.14],
   [7, 1, 0.9],
+];
+/** The same for a whole cup, up to its last chord. */
+const TRIUMPH: typeof FANFARE = [
+  [-2, 0, 0.14],
+  [-2, 0.15, 0.14],
+  [-2, 0.3, 0.14],
+  [3, 0.45, 0.46],
+  [-2, 0.93, 0.15],
+  [3, 1.08, 0.15],
+  [7, 1.24, 0.15],
+  [10, 1.4, 0.48],
+  [7, 1.92, 0.17],
 ];

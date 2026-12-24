@@ -2,7 +2,8 @@ import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
 import type { Game } from '../game/game';
 import { FULL } from '../game/load';
-import { $, cube, el, shows } from './dom';
+import type { Vehicle } from '../game/vehicle';
+import { $, CROWN, cube, el, shows, sign } from './dom';
 import { Counts } from './sums';
 
 /** From how many cubes on they are worth a trip home, and it says so. */
@@ -52,7 +53,8 @@ class Side {
   private next = 0;
 }
 
-/** Over somebody: whose side they are on, what they carry, and who it is if that is a person. */
+/** Over somebody: whose side they are on, what they carry, who it is if that is a person, and a
+ * crown if they are ahead of all the others in a cup. */
 class Tag {
   readonly box = el('b');
   private readonly n = el('span');
@@ -62,15 +64,17 @@ class Tag {
     private readonly name: string,
     color: string,
     friend: boolean,
+    readonly leads: boolean,
   ) {
-    this.box.className = friend ? 'mate' : '';
+    this.box.className = friend ? 'mate' : leads ? 'leads' : '';
     this.box.style.setProperty('--c', color);
+    if (leads) this.box.append(sign(CROWN));
     this.box.append(name, this.n);
   }
 
   private readonly has = shows<number>((n) => {
     this.n.textContent = n ? String(n) : '';
-    this.box.classList.toggle('bare', !n && !this.name);
+    this.box.classList.toggle('bare', !n && !this.name && !this.leads);
     this.box.classList.toggle('rich', n >= PLENTY);
   });
 
@@ -150,10 +154,12 @@ export class Round {
         .split('\n')
         .filter(Boolean)
         .map((l) => {
-          const [place, name, n, color, mine] = l.split('\t');
+          const [place, name, n, color, mine, leads] = l.split('\t');
           const li = el('li', '', mine ? 'me' : '');
           li.style.setProperty('--c', color!);
-          li.append(el('b', place), el('span', name), el('i', n));
+          const who = el('span', name);
+          if (leads) who.append(sign(CROWN));
+          li.append(el('b', place), who, el('i', n));
           return li;
         }),
     );
@@ -175,7 +181,8 @@ export class Round {
     this.tags = game.vehicles.map((v) => {
       if (v === game.me) return null;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
-      return new Tag(v.driven ? game.called(v) : '', color, v.team === game.me.team);
+      const name = v.driven ? game.called(v) : '';
+      return new Tag(name, color, v.team === game.me.team, this.leads(v));
     });
     $('#tags').append(...this.tags.flatMap((t) => (t ? [t.box] : [])));
   }
@@ -209,6 +216,12 @@ export class Round {
     return n >= FULL ? 'HUGE! TAKE IT HOME' : n >= PLENTY ? 'TAKE IT HOME' : '';
   }
 
+  /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
+  private leads(v: Vehicle): boolean {
+    const { bout, heat } = this.game;
+    return bout?.teams === false && heat?.field[0] === v.name;
+  }
+
   /** The first few, and whoever is here. */
   private ladder(bout: Bout): string {
     const { game } = this;
@@ -217,9 +230,14 @@ export class Round {
       .map((k, i) => ({ v: game.vehicles[k]!, k, i }))
       .filter(({ v, i }) => i < BEST || v === game.me)
       .map(({ v, k, i }) =>
-        [i + 1, game.called(v), bout.score(k), GARAGE[v.name].color, v === game.me ? 1 : ''].join(
-          '\t',
-        ),
+        [
+          i + 1,
+          game.called(v),
+          bout.score(k),
+          GARAGE[v.name].color,
+          v === game.me ? 1 : '',
+          this.leads(v) ? 1 : '',
+        ].join('\t'),
       )
       .join('\n');
   }
@@ -235,8 +253,8 @@ export class Round {
     const there: (readonly [x: number, y: number])[] = [];
     for (const { tag, v, far } of near.sort((a, b) => a.far - b.far)) {
       const n = v.load?.n ?? 0;
-      // where one's friends are one sees from anywhere
-      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven)) {
+      // where one's friends are one sees from anywhere, and where whoever leads is
+      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads)) {
         tag.hide();
         continue;
       }
