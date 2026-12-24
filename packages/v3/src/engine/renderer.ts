@@ -684,6 +684,7 @@ export class Renderer {
    */
   rehearse(draws: () => void): void {
     const { marks, pools } = this;
+    if (this.still.whole) this.store.readies();
     this.tries = this.flights.tries = true;
     for (const l of [this.cubes, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
     this.puffs.add(0, 0, 0, 0, 0, 0, 0, 1, M.ash);

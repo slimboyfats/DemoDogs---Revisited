@@ -655,6 +655,10 @@ export class Game {
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
+    if (this.bout && arena?.sees) {
+      const { x, y } = this.bout.starts(this.mine);
+      this.world.land.expects(x, y, arena.whole);
+    }
     this.tracks.onLawn(this.bout !== null);
     this.fx.cubes.pull = this.world.air.fall / EARTH.fall;
     this.waiting = true;
