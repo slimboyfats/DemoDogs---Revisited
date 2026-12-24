@@ -141,7 +141,8 @@ export const LAKE: Arena = {
 export const LAKE_DAY: Light = {
   ...NOON,
   from: normalize([-0.56, -0.62, 0.66]),
-  sun: [1, 0.95, 0.86],
+  sun: [1, 0.93, 0.8],
+  bright: 1.25,
   glitter: 1,
 };
 

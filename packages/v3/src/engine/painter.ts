@@ -1,4 +1,5 @@
 import {
+  CLOUDED,
   HAZE,
   HEAD,
   heads,
@@ -200,9 +201,9 @@ void main() {
   float nl = face ? max(-u_sun.y, 0.0) : u_sun.z;
   float sky = lit.y * (1.0 - 0.5 * dark);
   vec3 fill = (color + 0.035) * SKY * (face ? 0.72 : 1.0) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
-  vec3 full = shown((color + 0.022) * SUN * nl * lit.x + fill, vec2(0.5));
+  vec3 full = shown((color + 0.022) * SUN * nl * lit.x + fill);
   // how bright it still is when something that moves stands in its sun
-  vec3 none = shown(fill, vec2(0.5));
+  vec3 none = shown(fill);
   const vec3 EYE = vec3(0.3, 0.55, 0.15);
   o_color = vec4(full, clamp(dot(none, EYE) / max(dot(full, EYE), 0.01), 0.0, 1.0));
 }`;
@@ -219,7 +220,7 @@ uniform float u_level;
 ${SHADE}
 out highp vec3 v_uv;           // where on which picture
 flat out float v_near;         // and which fine one, if any
-out vec4 v_shadow;             // where in the map of what moves, and how bright it is so far from the middle
+out vec3 v_shadow;             // where in the map of what moves
 flat out float v_dusky;
 ${far ? 'uniform vec3 u_eye;\nout highp vec3 v_at;' : ''}
 void main() {
@@ -239,7 +240,7 @@ void main() {
   v_dusky = own.z;
   ${far ? 'v_at = vec3(p.xy, distance(p, u_eye));' : ''}
   gl_Position = u_vp * vec4(p, 1.0);
-  v_shadow = vec4(moving(shadowed(p, vec3(0.0, 0.0, 1.0))), dim(gl_Position));
+  v_shadow = moving(shadowed(p, vec3(0.0, 0.0, 1.0)));
 }`;
 export const groundFS = (far = false): string => `${HEAD}
 ${
@@ -253,6 +254,7 @@ uniform vec3 u_eye;
 ${HAZE}
 ${PLAINLY}
 ${LIVING}
+${CLOUDED}
 ${ICE}`
     : ''
 }
@@ -263,16 +265,16 @@ uniform vec4 u_shadowAt;
 uniform vec3 u_dusk;           // what colour shade is beside the light it is taken out of
 in highp vec3 v_uv;
 flat in float v_near;
-in vec4 v_shadow;
+in vec3 v_shadow;
 flat in float v_dusky;
 out vec4 o_color;
 void main() {
   vec4 t = v_near < 0.0 ? texture(u_paint, v_uv) : texture(u_near, vec3(v_uv.xy, v_near));
-  vec3 c = t.rgb * v_shadow.w;
+  vec3 c = t.rgb;
   if (v_dusky > 0.5) {
     // read at four places about it: the shadow of what moves has no steps, and as soft an edge as others
     vec4 o = vec4(0.22, 0.52, -0.22, -0.52) * u_shadowAt.zwzw;
-    vec3 at = v_shadow.xyz;
+    vec3 at = v_shadow;
     float sun = texture(u_shadow, vec3(at.xy + o.xy, at.z)) + texture(u_shadow, vec3(at.xy + o.zw, at.z))
       + texture(u_shadow, vec3(at.x + o.w, at.y + o.y * 0.42, at.z)) + texture(u_shadow, vec3(at.x - o.w, at.y - o.y * 0.42, at.z));
     c *= mix(t.a * u_dusk, vec3(1.0), sun * 0.25);
@@ -284,8 +286,9 @@ void main() {
   if (gone > 0.0) c = mix(c, plainly(v_at.xy, dx, dy), gone);
   c = living(c, v_at.xy, vec3(v_at.xy, 0.0) - u_eye, max(length(dx), length(dy)));
   float a = u_ice.y > 0.0 ? clear(c, u_eye.z / v_at.z) * (1.0 - haze(v_at.z)) : 0.0;
+  c *= clouded(v_at.xy);
   o_color = vec4(hazed(c, v_at.z) * (1.0 - a), a);`
-      : 'o_color = vec4(c, 1.0);'
+      : 'o_color = vec4(c, 0.0);'
   }
 }`;
 
@@ -380,6 +383,7 @@ void main() {
   vec3 back = v_n.z > 0.95 ? vec3(0.3) : textureLod(u_over, on + v_n.xy * 14.0 * u_stillAt, 4.2).rgb;
   vec3 fill = mix(thrown(back), SKY, 0.5 + 0.5 * v_n.z) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   vec3 full, none;
+  float glow = 0.0;
   if (plain) {
     none = (color + 0.035) * fill;
     // some of the sun comes through the leaves, warmer than it went in
@@ -388,7 +392,7 @@ void main() {
   } else {
     // what shines: as it is seen from the middle of the picture, or by whoever stands before it
     vec4 finish = texelFetch(u_mats, ivec2(F.r, 1), 0);
-    float glow = texelFetch(u_mats, ivec2(F.r, 0), 0).a;
+    glow = texelFetch(u_mats, ivec2(F.r, 0), 0).a;
     vec3 v = u_about ? normalize(vec3(v_n.xy, 0.45)) : vec3(0.0, -0.669, 0.743);
     vec3 h = normalize(v + u_sun);
     vec3 f0 = mix(vec3(0.045), color, finish.y);
@@ -404,10 +408,11 @@ void main() {
     none = color * (1.0 - finish.y) * fill + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x) + color * glow * 4.4;
     full = none + sun * (color * (1.0 - finish.y) * SUN + GLINT * fr * min(r2 * r2 / (d * d) * 0.3, 6.0));
   }
-  full = shown(full, vec2(0.5));
+  full = shown(full);
   const vec3 EYE = vec3(0.3, 0.55, 0.15);
-  float stays = clamp(dot(shown(none, vec2(0.5)), EYE) / max(dot(full, EYE), 0.01), 0.0, 1.0);
+  float stays = clamp(dot(shown(none), EYE) / max(dot(full, EYE), 0.01), 0.0, 1.0);
   uvec3 c = uvec3(clamp(full, 0.0, 1.0) * 255.0 + 0.5);
   uint code = uint(stays * 63.0 + 0.5) << 2 | uint(clamp(groove, 0.0, 1.0) * 3.0 + 0.5);
-  o_coat = uvec4(c.r | c.g << 8, c.b | code << 8, F.g | F.a << 8, F.b);
+  // the last says besides how much light it gives off by itself
+  o_coat = uvec4(c.r | c.g << 8, c.b | code << 8, F.g | F.a << 8, F.b | uint(min(glow * 0.9, 1.0) * 255.0) << 8);
 }`;

@@ -70,6 +70,7 @@ export const UNIT = {
   u_from: 15,
   // (the same: what is copied, and what is on the big screens)
   u_sheet: 15,
+  u_clouds: 16,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;

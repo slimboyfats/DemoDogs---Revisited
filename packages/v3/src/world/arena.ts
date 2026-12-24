@@ -124,8 +124,8 @@ export const ARENA: Arena = {
 /** A bright morning, the sun high enough to leave no side of the arena in the shade. */
 export const ARENA_DAY: Light = {
   ...NOON,
-  from: normalize([-0.56, -0.5, 0.98]),
-  sun: [1, 0.94, 0.82],
+  from: normalize([-0.62, -0.52, 0.86]),
+  sun: [1, 0.91, 0.72],
   breeze: 0.09,
 };
 
@@ -369,7 +369,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 700, over: 6000 },
+    haze: { from: 1100, over: 8500 },
     land: (x, y) => {
       const h = high(x, y);
       const tone = 0.15 + cloud(x / 500, y / 500, 6) * 0.7;

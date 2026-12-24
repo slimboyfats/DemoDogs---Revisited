@@ -19,15 +19,16 @@ export interface Light {
   readonly glitter?: number;
 }
 
-/** A clear day about noon. */
+/** A clear day in the afternoon: a warm sun, and shade that has the blue of the sky in it. What is white
+ * and lies in the sun is just about white on the screen, so there is room under it for all else. */
 export const NOON: Light = {
-  from: normalize([-0.62, -0.42, 0.95]),
-  sun: [1, 0.92, 0.77],
-  zenith: [0.315, 0.546, 0.9975],
-  horizon: [1.075, 1.1625, 1.25],
-  bright: 1.7368,
-  glint: 3.3,
-  back: 0.627,
+  from: normalize([-0.62, -0.5, 0.88]),
+  sun: [1, 0.9, 0.71],
+  zenith: [0.18, 0.33, 0.66],
+  horizon: [0.55, 0.66, 0.84],
+  bright: 1.6,
+  glint: 3,
+  back: 0.38,
 };
 
 /** The same as the shaders are given it: sun, glint, zenith, horizon, the sky on a level roof, which

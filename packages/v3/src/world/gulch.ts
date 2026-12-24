@@ -157,8 +157,9 @@ export const GULCH: Arena = {
 /** Some time after noon: the rock is at its reddest, and all of it throws a shadow. */
 export const GULCH_DAY: Light = {
   ...NOON,
-  from: normalize([-0.66, -0.52, 0.8]),
-  sun: [1, 0.92, 0.77],
+  from: normalize([-0.68, -0.54, 0.74]),
+  sun: [1, 0.89, 0.68],
+  bright: 1.55,
 };
 
 // ---- the ground

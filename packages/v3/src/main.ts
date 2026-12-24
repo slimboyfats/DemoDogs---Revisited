@@ -135,21 +135,19 @@ canvas.addEventListener('webglcontextlost', () => {
   sorry('The picture is gone. Tap to start again');
   addEventListener('pointerup', () => location.reload(), { once: true });
 });
-/** Points of the picture to one of the page's when it is as sharp as it gets: one for each of the
- * screen's, or everything is blurred a little as it is stretched to fit. */
+/** Points of the screen's picture to one of the page's: one for each of the screen's, or everything is
+ * blurred a little as it is stretched to fit. */
 const finest = Math.min(devicePixelRatio || 1, 3);
-/** How much of that is made use of, where whoever drives has set it by hand; until they do it looks
- * after itself, and begins with what came of that the last time. */
+/** How much of that is drawn, where whoever drives has set it by hand; until they do it looks after
+ * itself (`Pace`), and begins with what came of that the last time. */
 const asSet = Number(query.get('scale') ?? (still ? 0 : set.sharp / 100));
-let scale = asSet || (still ? 0 : set.fine / 100) || Math.min(1, 2 / finest);
+const begins = asSet || (still ? 0 : set.fine / 100) || Math.min(1, 2.2 / finest);
 
-function fit(): { w: number; h: number } {
-  const k = finest * scale;
-  const [w, h] = [Math.round(innerWidth * k), Math.round(innerHeight * k)];
+function fit(): void {
+  const [w, h] = [Math.round(innerWidth * finest), Math.round(innerHeight * finest)];
   // even the same size once more is a new picture, and an empty one
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
-  return { w, h };
 }
 addEventListener('resize', fit);
 fit();
@@ -157,6 +155,7 @@ const r = new Renderer(canvas, {
   smooth: query.get('msaa') !== '0',
   thorough: still,
 });
+r.scale = begins;
 
 /** Let the driver's own vehicle be driven by one who knows how. */
 const auto = (game: Game): Mind =>
@@ -333,6 +332,7 @@ async function play(open: Site): Promise<void> {
       seats();
       await ground(told);
       away = false;
+      pace.again();
     } else if (!online) game.lineUp(game.mark.make, heat());
     likes(name);
     keep(set);
@@ -690,7 +690,7 @@ async function play(open: Site): Promise<void> {
 
   // ---- the settings
 
-  const pace = new Pace(scale, 'auto', asSet > 0);
+  const pace = new Pace(begins, 'auto', asSet > 0);
   /** A slider is pushed there, its groove yellow as far as that. */
   const move = (s: HTMLInputElement, to: number): void => {
     s.value = String(to);
@@ -711,11 +711,11 @@ async function play(open: Site): Promise<void> {
   // a picture of another size is an empty one, and a race that is paused draws none by itself
   addEventListener('resize', () => game.draw(view()));
   const sharpen = (to: number): { w: number; h: number } => {
-    pace.scale = scale = to;
-    move(sharp, Math.round(to * 100));
-    return fit();
+    r.scale = pace.scale = to;
+    const [w, h] = r.points;
+    return { w, h };
   };
-  const sharp = slide('#sharp', scale * 100, (v) => {
+  const sharp = slide('#sharp', begins * 100, (v) => {
     set.sharp = v;
     pace.fixed = true;
     sharpen(v / 100);
@@ -768,6 +768,7 @@ async function play(open: Site): Promise<void> {
   const gear = $('#gear');
   gear.addEventListener('click', () => {
     settings.hidden = !settings.hidden;
+    move(sharp, Math.round(pace.scale * 100));
     hands.drop();
   });
   addEventListener('keydown', ({ code, repeat }) => {
@@ -817,6 +818,7 @@ async function play(open: Site): Promise<void> {
   /** It is over: the display makes room for how it went, and what was won is kept. */
   const ends = (): void => {
     $('#hud').hidden = $('#gear').hidden = true;
+    set.fine = Math.round(pace.scale * 100);
     const { mission, bout, world } = game;
     dressing.ends();
     if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
@@ -868,10 +870,19 @@ async function play(open: Site): Promise<void> {
     if (now) hang('Catching up with the others');
     else loading.hidden = true;
   });
+  /** For how long the page itself has been at work since the last picture, in milliseconds. */
+  let worked = 0;
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
+    const from = performance.now();
+    picture(t);
+    worked += performance.now() - from;
+  };
+  const picture = (t: number): void => {
     const ms = pace.due(t);
     if (!ms) return;
+    const own = worked;
+    worked = 0;
     online?.frame(t);
     standings.step(ms);
     if (online && standings.open) standings.along(online.company);
@@ -883,11 +894,8 @@ async function play(open: Site): Promise<void> {
       return;
     }
     test.frame(t);
-    if (!test.running && !game.waiting && !away && pace.frame(ms)) {
-      sharpen(pace.scale);
-      set.fine = Math.round(pace.scale * 100);
-      keep(set);
-    }
+    if (!test.running && !game.waiting && !away) pace.frame(ms, own);
+    r.scale = pace.scale;
     const n = dueAfter(ms);
     const c = hands.read();
     game.view.chase.points = hands.points;

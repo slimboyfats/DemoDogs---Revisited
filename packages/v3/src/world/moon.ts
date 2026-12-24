@@ -127,13 +127,13 @@ export const MOON_BASE: Arena = {
 export const MOON_DAY: Light = {
   ...NOON,
   from: normalize([-0.72, -0.58, 0.7]),
-  sun: [1, 0.97, 0.92],
-  zenith: [0.2, 0.22, 0.35],
-  horizon: [0.33, 0.35, 0.51],
-  bright: 2.2,
-  glint: 3.6,
+  sun: [1, 0.96, 0.89],
+  zenith: [0.1, 0.12, 0.22],
+  horizon: [0.16, 0.18, 0.3],
+  bright: 2,
+  glint: 3.4,
   // there is no sky to see a thing by on the side that is in the shade, but bright ground all about
-  back: 1.3,
+  back: 0.8,
 };
 
 // ---- the ground

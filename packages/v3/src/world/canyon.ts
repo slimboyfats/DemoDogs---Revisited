@@ -28,10 +28,10 @@ export const canyonCourse = (): Course => new Course(CORNERS, HALF, 520, LEAD);
 export const CANYON_DAY: Light = {
   ...NOON,
   from: normalize([-0.74, -0.36, 0.86]),
-  sun: [1, 0.87, 0.67],
-  zenith: [0.28, 0.5, 0.98],
-  horizon: [1.16, 1.12, 1.08],
-  bright: 1.82,
+  sun: [1, 0.87, 0.65],
+  zenith: [0.17, 0.31, 0.62],
+  horizon: [0.7, 0.68, 0.66],
+  bright: 1.6,
 };
 
 export const canyonGround = (course: Course): Ground =>

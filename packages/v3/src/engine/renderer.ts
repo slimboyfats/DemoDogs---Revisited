@@ -7,6 +7,7 @@ import { pow, sq } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
 import { HALF_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
+import { BENDS, Lens } from './lens';
 import { lights, NOON, type Light } from './light';
 import { Marks } from './marks';
 import { linear, M, MATERIAL_ROWS, materialOf, materialTable } from './materials';
@@ -29,10 +30,10 @@ export type { Still } from './kept';
 export { PASS, type Handle } from './store';
 
 /**
- * Draws the world of blocks, straight to the screen. What stays as it is from one frame to the next
- * is kept (kept.ts): the shadows of what stands still, what stands about a place, the ground with
- * all that grows on it. A frame is then the shadows of what moves, the things in the picture, those
- * near first, and the ground under them.
+ * Draws the world of blocks. What stays as it is from one frame to the next is kept (kept.ts): the
+ * shadows of what stands still, what stands about a place, the ground with all that grows on it. A
+ * frame is then the shadows of what moves, the things in the picture, those near first, the ground
+ * under them, and one look through the lens on its way to the screen (lens.ts).
  */
 export interface Camera {
   /** The place on the ground the picture is about. */
@@ -153,6 +154,14 @@ export class Renderer {
   cut = false;
   /** Whether it is under the ice, or a part of it is. */
   sunk = false;
+  /** How sharp the picture is drawn, 1 being as sharp as the screen: it may change with every one. */
+  scale = 1;
+  /** How fast all streams by, 0 to 1, for the edges of the picture. */
+  rush = 0;
+  /** Rings of pressed air this frame, five numbers each: their middle, how wide, how hard. */
+  private readonly presses: number[] = [];
+  private readonly pressed = new Float32Array(BENDS * 4);
+  readonly lens: Lens;
   /** The planes that shut in the picture there is to be. */
   private planes: Float64Array = new Float64Array(0);
 
@@ -218,7 +227,8 @@ export class Renderer {
     options: Options = {},
   ) {
     const gl = canvas.getContext('webgl2', {
-      antialias: options.smooth ?? true,
+      antialias: false,
+      depth: false,
       alpha: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
@@ -263,6 +273,7 @@ export class Renderer {
       tryBook: make('try', S.SHEET_VS, tryFS(true)),
     };
     this.holed = blocks(true);
+    this.lens = new Lens(gl, UNIT, options.smooth ?? true);
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
     this.blades = new Blades(gl, UNIT);
@@ -341,6 +352,7 @@ export class Renderer {
   get built(): boolean {
     return (
       this.afar.done &&
+      this.lens.done &&
       this.domes.done &&
       this.blades.done &&
       this.screens.done &&
@@ -359,6 +371,18 @@ export class Renderer {
   /** How coarser copies of pictures are made on it. */
   get ways(): string {
     return this.kept.ways.join(' and ');
+  }
+
+  /** The air is pressed hard there, in a ring `r` blocks wide: what is behind is seen aside. */
+  bend(x: number, y: number, z: number, r: number, hard: number): void {
+    this.presses.push(x, y, z, r, hard);
+  }
+
+  /** How many points across and up the picture is drawn. */
+  get points(): readonly [w: number, h: number] {
+    const { width, height } = this.canvas;
+    const k = Math.min(1, Math.max(0.2, this.scale));
+    return [Math.max(1, Math.round(width * k)), Math.max(1, Math.round(height * k))];
   }
 
   /** Wait until the chip has drawn all it was given: only to find out how long that takes. */
@@ -625,8 +649,7 @@ export class Renderer {
   /** Draw everything handed over since the last frame, and forget it. */
   frame(cam: Camera): void {
     const { gl, programs, all, kept } = this;
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    const [w, h] = this.points;
     const { aspect } = this;
     const whole = this.still.whole !== undefined;
     this.fit(whole ? 1 : aspect);
@@ -753,22 +776,22 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
 
     // ---- the picture
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, w, h);
+    this.lens.open(this.canvas.width, this.canvas.height, w, h);
     gl.enable(gl.DEPTH_TEST);
-    gl.clearColor(0.62, 0.78, 0.95, 1);
+    gl.clearColor(0.62, 0.78, 0.95, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     kept.offer();
     this.plain.send(UNIT.u_plain);
     bind(gl, UNIT.u_shadow, shadow.tex);
     const { at: about, afar: beyond, plain } = this;
     const { reach } = kept;
+    beyond.drifts(this.sun, this.time);
+    bind(gl, UNIT.u_clouds, beyond.clouds);
     const seen = (p: Program, vp: Mat4, eye: Vec3): void => {
       gl.uniform3fv(p.u('u_light'), this.day);
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       gl.uniform3fv(p.u('u_sun'), this.sun);
       gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
-      gl.uniform4f(p.u('u_frame'), 1 / w, 1 / h, 0.5, 0.5);
       gl.uniform2fv(p.u('u_slope'), kept.slope);
       gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
       gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
@@ -777,6 +800,7 @@ export class Renderer {
       gl.uniform3f(p.u('u_known'), about[0], about[1], some ? reach - SQUARE * 1.5 : 1e9);
       gl.uniform2f(p.u('u_haze'), beyond.haze.from, 1 / beyond.haze.over);
       gl.uniform3fv(p.u('u_air'), beyond.haze.air ?? LOW);
+      gl.uniform4fv(p.u('u_drift'), beyond.drift);
       if (!some) return;
       gl.uniform4f(p.u('u_fade'), about[0], about[1], reach * OVER.from, reach * OVER.to);
       gl.uniform4fv(p.u('u_whole'), plain.at);
@@ -819,7 +843,7 @@ export class Renderer {
       heaven();
       gl.enable(gl.CULL_FACE);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
+      gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.SRC_ALPHA);
     }
     if (tops.length) {
       p = (some ? programs.lawn : programs.ground).use();
@@ -869,7 +893,8 @@ export class Renderer {
     }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // what is seen through something shines through it as well
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.CULL_FACE);
     if (water.length) {
       p = programs.water.use();
@@ -890,7 +915,7 @@ export class Renderer {
       // light laid over light: it fills up what is missing to white, and never goes past it
       // (from behind, what it is about may be hidden, and it with that)
       if (!whole) gl.disable(gl.DEPTH_TEST);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       p = programs.halo.use();
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
@@ -899,6 +924,15 @@ export class Renderer {
       this.halos.draw();
     }
     gl.depthMask(true);
+    this.lens.close(
+      {
+        rush: this.tries ? 1 : this.rush,
+        towards: [0.5, 0.6],
+        rings: this.pressed,
+        n: this.bends(vp, cam),
+      },
+      this.tries,
+    );
     const more = (this.cubes.n ? 2 : 0) + (this.softs.n ? 1 : 0) + (this.halos.n ? 1 : 0);
     const { rectangles, calls } = all.tally;
     this.drawn = { rectangles, calls: calls + more, sun: casts, above: 0 };
@@ -906,6 +940,25 @@ export class Renderer {
     this.blades.end();
     all.clear();
     this.cuts = false;
+  }
+
+  /** Where those rings are in the picture, the hardest of them: how many. */
+  private bends(vp: Mat4, cam: Camera): number {
+    const { presses, pressed } = this;
+    const up = 2 * Math.tan(cam.lens / 2);
+    let n = 0;
+    for (let i = 0; i < presses.length && n < BENDS; i += 5) {
+      const [x, y, z] = [presses[i]!, presses[i + 1]!, presses[i + 2]!];
+      const deep = vp[3]! * x + vp[7]! * y + vp[11]! * z + vp[15]!;
+      if (deep < 40) continue;
+      const u = (vp[0]! * x + vp[4]! * y + vp[8]! * z + vp[12]!) / deep;
+      const v = (vp[1]! * x + vp[5]! * y + vp[9]! * z + vp[13]!) / deep;
+      const wide = presses[i + 3]! / (up * deep);
+      pressed.set([u * 0.5 + 0.5, v * 0.5 + 0.5, wide, presses[i + 4]!], n * 4);
+      n++;
+    }
+    presses.length = 0;
+    return n;
   }
 
   /** The map of what moves in the shape of the picture: broad, or tall. */

@@ -1,52 +1,93 @@
 import { expect, test } from 'vitest';
-import { LEAST, Pace, type Speed } from './pace';
+import { LEAST, Pace, WORTH, type Speed } from './pace';
 
 /**
- * Some seconds in front of a screen that shows `hz` pictures a second, on a phone that takes `cost`
- * milliseconds a frame at a sharpness. What it is drawn at in the end, how many a second came out
- * over the last of them, and how often the sharpness changed.
+ * Some seconds in front of a screen that shows `hz` pictures a second, on a phone whose chip takes
+ * `cost` milliseconds a picture at a sharpness and whose page is at work for `own`. How sharp it is
+ * drawn in the end, how many a second came out over the last of them, the longest step from one
+ * sharpness to the next, and how often it got less sharp.
  */
 function plays(
   hz: number,
-  cost: (scale: number) => number,
-  { speed = 'auto' as Speed, scale = 0.8, seconds = 40, fixed = false } = {},
-): { scale: number; rate: number; turns: number; pace: Pace } {
+  cost: (scale: number, t: number) => number,
+  {
+    speed = 'auto' as Speed,
+    scale = 0.8,
+    seconds = 60,
+    fixed = false,
+    own = (t: number): number => 2 + 0 * t,
+  } = {},
+): { scale: number; rate: number; jump: number; falls: number; pace: Pace } {
   const pace = new Pace(scale, speed, fixed);
   const p = 1000 / hz;
-  let turns = 0;
-  let last = 0;
+  let [last, jump, falls, worked] = [0, 0, 0, 0];
   const from = (seconds - 5) * 1000;
-  // the screen asks at its own beat, but not while more than a frame waits to be drawn
-  for (let t = p, busy = 0; t < seconds * 1000; t += p) {
-    if (busy - t >= p) continue;
+  // the screen asks at its own beat, but not while the page is busy or more than one picture waits
+  for (let t = p, chip = 0, page = 0; t < seconds * 1000; t += p) {
+    if (page > t || chip - t >= p) continue;
     const ms = pace.due(t);
     if (!ms) continue;
     if (t > from) last++;
-    busy = Math.max(busy, t) + cost(pace.scale);
-    if (pace.frame(ms)) turns++;
+    const was = pace.scale;
+    pace.frame(ms, worked);
+    jump = Math.max(jump, Math.abs(pace.scale - was));
+    if (pace.scale < was) falls++;
+    worked = own(t);
+    page = t + worked;
+    chip = Math.max(chip, page) + cost(pace.scale, t);
   }
-  return { scale: pace.scale, rate: last / 5, turns, pace };
+  return { scale: pace.scale, rate: last / 5, jump, falls, pace };
 }
 
 test('a quick phone gets the sharpest picture, as often as its screen can show one', () => {
-  const { scale, rate } = plays(120, (s) => 6 * s * s);
+  const { scale, rate } = plays(120, (s) => 5 * s * s);
   expect(scale).toBe(1);
   expect(rate).toBeCloseTo(120, 0);
 });
 
-test('one that cannot keep up with a fast screen draws a steady sixty, still sharp', () => {
-  const { scale, rate, turns } = plays(120, (s) => 13 * s * s);
+test('one that can nearly keep up with a fast screen is drawn a little less sharp for it', () => {
+  const { scale, rate, falls } = plays(120, (s) => 9 * s * s, { seconds: 90 });
+  expect(rate).toBeGreaterThan(117);
+  expect(scale).toBeGreaterThan(WORTH);
+  expect(scale).toBeLessThan(1);
+  expect(falls).toBeLessThan(9);
+});
+
+test('one that cannot draws a steady sixty, as sharp as before', () => {
+  const { scale, rate } = plays(120, (s) => 5 + 10 * s * s);
   expect(scale).toBe(1);
   expect(rate).toBeCloseTo(60, 0);
-  expect(turns).toBeLessThan(4);
 });
 
 test('a slower one gets it as sharp as it can draw in time, and is left alone then', () => {
-  const { scale, rate, turns } = plays(60, (s) => 30 * s * s, { scale: 1 });
-  expect(scale).toBeLessThan(0.8);
+  const { scale, rate, falls, jump } = plays(60, (s) => 30 * s * s, { scale: 1, seconds: 120 });
+  expect(scale).toBeLessThan(0.78);
   expect(scale).toBeGreaterThan(0.55);
+  expect(rate).toBeGreaterThan(57);
+  expect(falls).toBeLessThan(12);
+  // nobody sees it change
+  expect(jump).toBeLessThan(0.19);
+});
+
+test('it gets sharp again after something heavy is over', () => {
+  const { scale } = plays(60, (s, t) => (t > 10_000 && t < 20_000 ? 34 : 13) * s * s);
+  expect(scale).toBe(1);
+});
+
+test('a page that is late itself does not make the picture any less sharp', () => {
+  const { scale, falls, rate } = plays(60, (s) => 6 * s * s, {
+    scale: 1,
+    own: (t) => (Math.floor(t / 100) % 3 ? 5 : 20),
+  });
+  expect(scale).toBe(1);
+  expect(falls).toBe(0);
+  expect(rate).toBeLessThan(60);
+});
+
+test('nor does it try for twice as many for long, if it cannot keep up with that itself', () => {
+  const { rate, scale } = plays(120, (s) => 4 * s * s, { own: () => 9.5 });
   expect(rate).toBeCloseTo(60, 0);
-  expect(turns).toBeLessThan(6);
+  expect(scale).toBe(1);
 });
 
 test('a phone that cannot is given the softest there is', () => {
@@ -54,8 +95,8 @@ test('a phone that cannot is given the softest there is', () => {
 });
 
 test('a driver who asks for as many as there are gets them, at the price of sharpness', () => {
-  const { scale, rate } = plays(120, (s) => 13 * s * s, { speed: 120 });
-  expect(rate).toBeCloseTo(120, 0);
+  const { scale, rate } = plays(120, (s) => 13 * s * s, { speed: 120, seconds: 90 });
+  expect(rate).toBeGreaterThan(116);
   expect(scale).toBeLessThan(0.85);
 });
 

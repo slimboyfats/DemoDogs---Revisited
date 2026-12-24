@@ -148,8 +148,9 @@ export const FAIR: Arena = {
 /** A summer's morning by the sea. */
 export const FAIR_DAY: Light = {
   ...NOON,
-  from: normalize([-0.62, -0.5, 0.86]),
-  sun: [1, 0.93, 0.79],
+  from: normalize([-0.64, -0.52, 0.8]),
+  sun: [1, 0.91, 0.74],
+  bright: 1.35,
 };
 
 // ---- the ground
@@ -633,7 +634,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 700, over: 6000 },
+    haze: { from: 1000, over: 8000 },
     land,
     boxes: afloat,
   };

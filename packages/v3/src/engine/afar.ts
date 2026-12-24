@@ -61,8 +61,9 @@ const CLOUDS = 64;
 const CLEAR: Haze = { from: 700, over: 2600 };
 /** A blue sky low down, as the screen shows it, and what is far off with it. */
 export const LOW: Vec3 = [0.7, 0.89, 0.99];
-/** How big those are, how thick a cloud is, and how high it is up. */
-const CLOUD = { size: 110, thick: 60, high: 760 } as const;
+/** How big those are, how thick a cloud is, how high it is up, and how far the wind takes it in a
+ * second. */
+const CLOUD = { size: 110, thick: 60, high: 760, goes: [13, 6] } as const;
 
 const SKY = `
 ${HAZE}
@@ -106,7 +107,7 @@ void main() {
   if (way.z > 0.035) {
     float low = (${CLOUD.high.toFixed(1)} - u_eye.z) / way.z;
     float more = ${CLOUD.thick.toFixed(1)} / way.z;
-    vec2 at = (u_eye.xy + vec2(u_time * 5.0, u_time * 2.0) + way.xy * low) / ${CLOUD.size.toFixed(1)};
+    vec2 at = (u_eye.xy + vec2(${CLOUD.goes.map((v) => v.toFixed(1)).join()}) * u_time + way.xy * low) / ${CLOUD.size.toFixed(1)};
     vec2 go = way.xy / ${CLOUD.size.toFixed(1)};
     vec2 cell = floor(at);
     vec2 to = vec2(go.x > 0.0 ? 1.0 : -1.0, go.y > 0.0 ? 1.0 : -1.0);
@@ -128,7 +129,7 @@ void main() {
     }
     c = mix(c, seen, hit * 0.96 * smoothstep(0.035, 0.16, way.z));
   }
-  o_color = vec4(c, 1.0);
+  o_color = vec4(c, 0.0);
 }`;
 
 const LAND_VS = `${HEAD}
@@ -185,14 +186,17 @@ void main() {
     line = max(f.x, max(f.y, f.z));
   }
   vec3 c = v_lit * tone * (1.0 - 0.3 * line);
-  o_color = vec4(hazed(shown(c, vec2(0.5)), length(v_way)), 1.0);
+  o_color = vec4(hazed(shown(c), length(v_way)), 0.0);
 }`;
 
 export class Afar {
   private readonly sky: Program;
   private readonly space: Program;
   private readonly land: Program;
-  private readonly clouds: WebGLTexture;
+  /** Where there are clouds, and where their shade is: how far that has come, one over how far on it
+   * begins anew, and whether there is any. */
+  readonly clouds: WebGLTexture;
+  readonly drift = new Float32Array(4);
   private readonly earth: WebGLTexture;
   /** Whether it is the black one now. */
   private black = false;
@@ -211,7 +215,8 @@ export class Afar {
     this.space = new Program(gl, 'space', SKY_VS, SPACE_FS, units);
     this.land = new Program(gl, 'land', LAND_VS, LAND_FS, units);
     this.empty = gl.createVertexArray();
-    this.clouds = texture(gl, gl.NEAREST, gl.NEAREST, gl.REPEAT);
+    // (one sees its cells as they are, but their shade has soft edges)
+    this.clouds = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, CLOUDS, CLOUDS, 0, gl.RED, gl.UNSIGNED_BYTE, cloudy());
     this.earth = texture(gl, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
     const { round, high } = GLOBE;
@@ -254,6 +259,15 @@ export class Afar {
     this.buffers = [];
     this.cake = [];
     this.black = false;
+  }
+
+  /** Where the clouds throw their shade by that sun. */
+  drifts([x, y, z]: Vec3, time: number): void {
+    const round = CLOUD.size * CLOUDS;
+    const [a, b] = CLOUD.goes;
+    const on = (sun: number, goes: number): number =>
+      (((sun / z) * CLOUD.high + goes * time) / round) % 1;
+    this.drift.set([on(x, a), on(y, b), 1 / round, this.vao && !this.black ? 1 : 0]);
   }
 
   /** Draw the land, after all that may stand before it. */

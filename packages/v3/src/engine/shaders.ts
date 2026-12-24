@@ -7,9 +7,9 @@ import { LEVEL_WITH } from './mesher';
  * it is on, so a flat side costs two triangles however many blocks it has. What can be known for a
  * whole face, or a whole corner of one, is worked out there, and each point only does the rest.
  *
- * Every shader ends in `shown`, which makes light into a colour of the screen. So the picture goes
- * straight to the screen, its edges smoothed on the way, and no phone has to carry it back and
- * forth between its chip and its memory.
+ * Every shader ends in `shown`, which makes light into a colour of the screen: a picture takes no more
+ * room than the screen's own does, and all that comes after it (engine/lens.ts) is one look at each of
+ * its points. The fourth number of a colour says how much light a thing gives off by itself.
  */
 
 /** What is read out of a texture is as fine as it was put in, unless it is said to be `mediump`, as
@@ -51,9 +51,8 @@ const float TOP = ${TOP.toFixed(1)};
 
 /** From light to what the screen shows. */
 export const SHOWN = `
-uniform vec4 u_frame;      // one over the picture's size
 // keeps a colour's own hue as it gets bright, and only then lets it go white
-vec3 shown(vec3 c, vec2 at) {
+vec3 shown(vec3 c) {
   c *= 0.9;
   float x = min(c.r, min(c.g, c.b));
   c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
@@ -63,11 +62,11 @@ vec3 shown(vec3 c, vec2 at) {
     c = mix(c * (np / peak), vec3(np), 1.0 - 1.0 / (0.05 * (peak - np) + 1.0));
   }
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec2 q = at - 0.5;
-  c = max(mix(vec3(l), c, 1.06), 0.0) * (1.0 - dot(q, q) * 0.28);
-  // the screen's own curve, near enough: a root, and a little more in the middle
-  vec3 s = sqrt(c);
-  return s + s * (1.0 - s) * 0.15 * clamp(s * 4.0 - 0.3, 0.0, 1.0);
+  c = max(mix(vec3(l), c, 1.06), 0.0);
+  // the screen's own curve, near enough: a root; and what lies in the shade a little darker, what lies
+  // in the sun a little brighter than it is
+  vec3 s = min(sqrt(c), 1.0);
+  return mix(s, s * s * (3.0 - 2.0 * s), 0.45);
 }
 `;
 
@@ -79,15 +78,20 @@ vec3 thrown(vec3 back) {
 }
 `;
 
-/** The air between the eye and what is far off: that goes over into the colour of the sky low down. */
+/** The air between the eye and what is far off: that goes over into the colour of the sky low down,
+ * what the air has most of first. So a far hill is a blue one long before it is a pale one. */
 export const HAZE = `
 uniform vec2 u_haze;           // from how far off there is any, and one over how far it takes
 uniform vec3 u_air;            // what colour it has
 float haze(float far) {
   return 1.0 - exp(-max(far - u_haze.x, 0.0) * u_haze.y);
 }
+vec3 aired(vec3 c, float much) {
+  vec3 most = u_air / max(u_air.r, max(u_air.g, u_air.b));
+  return mix(c, u_air, much * most * most);
+}
 vec3 hazed(vec3 c, float far) {
-  return mix(c, u_air, haze(far));
+  return aired(c, haze(far));
 }
 `;
 
@@ -103,7 +107,7 @@ vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
   float roll = fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.547) - 0.5;
   vec3 color = t.rgb * t.rgb * (1.0 + 0.3 * roll * clamp(1.6 - max(wide.x, wide.y), 0.0, 1.0));
   vec3 fill = (color + 0.035) * SKY;
-  return shown((color + 0.022) * SUN * u_sun.z * t.a + fill, vec2(0.5));
+  return shown((color + 0.022) * SUN * u_sun.z * t.a + fill);
 }
 `;
 
@@ -132,6 +136,16 @@ vec3 living(vec3 c, vec2 at, vec3 way, float wide) {
     }
   }
   return c;
+}
+`;
+
+/** The shade of the clouds, that wanders over the world. `c` is what the screen shows of a place. */
+export const CLOUDED = `
+uniform mediump sampler2D u_clouds;
+uniform vec4 u_drift;          // how far they have come, one over how far on they begin anew, and whether there are any
+vec3 clouded(vec2 at) {
+  float k = u_drift.w * smoothstep(0.42, 0.78, textureLod(u_clouds, at * u_drift.z + u_drift.xy, 0.0).r);
+  return mix(vec3(1.0), vec3(0.78, 0.82, 0.89), k);
 }
 `;
 
@@ -250,12 +264,6 @@ float sunlit(vec3 at) {
   if (distance(at.xy, u_known.xy) > u_known.z) return 1.0;
   return textureLod(u_still, vec3(at.xy * u_stillAt, at.z), 0.0) * textureLod(u_shadow, moving(at), 0.0);
 }
-// a little darker towards the corners of the picture, where that is known corner by corner; a corner
-// may lie far outside of it, or behind the eye
-float dim(vec4 at) {
-  vec2 q = at.xy / max(at.w, 1.0) * 0.5;
-  return 1.0 - min(dot(q, q), 0.6) * 0.15;
-}
 `;
 
 /** The matrix that puts the world into one of them: the stretch of level ground from `x`, `y`, so
@@ -330,7 +338,9 @@ uniform sampler2D u_round;     // how high things stand on the whole about a pla
 ${SHADE}
 ${SHUT}
 ${THROWN}
+${CLOUDED}
 flat out uvec2 v_face;
+flat out mediump vec3 v_cloud; // what a cloud before the sun leaves of it
 flat out mediump vec3 v_sun;   // how squarely the sun falls on it, and along its two ways
 flat out mediump vec3 v_n;
 flat out mediump vec3 v_u;
@@ -360,6 +370,7 @@ void main() {
   v_back = c.n.z > 0.95 ? vec3(0.3) : textureLod(u_over, at + c.n.xy * 14.0 * u_overAt, 4.2).rgb;
   v_fill = vec4(mix(thrown(v_back), SKY, 0.5 + 0.5 * c.n.z), sky);
   v_view = u_eye - c.p;
+  v_cloud = clouded(c.p.xy);
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
 
@@ -373,6 +384,7 @@ flat in mediump vec3 v_sun;
 flat in mediump vec3 v_n;
 flat in mediump vec3 v_u;
 flat in mediump vec4 v_own;
+flat in mediump vec3 v_cloud;
 in vec3 v_shadow;
 in mediump vec4 v_fill;
 in mediump vec3 v_back;
@@ -413,6 +425,7 @@ void main() {
   }
   vec3 fill = v_fill.rgb * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   vec3 c;
+  float shines = 0.0;
   if (plain) c = (color + 0.022) * SUN * sun + (color + 0.035) * fill;
   else {
     // the shine: the sun's glint and the sky in it
@@ -438,8 +451,10 @@ void main() {
     vec3 low = v_back * 0.75;
     low = mix(low, vec3(dot(low, vec3(0.5))), finish.y * 0.75);
     vec3 seen = mix(low, mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55)), smoothstep(-0.12, 0.1, r.z));
+    vec3 glint = GLINT * sun * fr * min(r2 * r2 / (d * d) * 0.3, 6.0);
+    shines = min(glow * 0.9 + max(dot(glint, vec3(0.33)) - 0.7, 0.0) * 0.35, 1.0);
     c = color * (1.0 - finish.y) * (SUN * sun + fill)
-      + GLINT * sun * fr * min(r2 * r2 / (d * d) * 0.3, 6.0)
+      + glint
       + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x)
       + color * glow * 4.4;
     // light lies across paint and glass in two strokes, still over the ground: whoever drives has
@@ -459,7 +474,7 @@ void main() {
       c += HORIZON * line * side * min(coat, 0.3) * 0.9 * (0.3 + 0.7 * sky);
     }
   }
-  o_color = vec4(shown(c, gl_FragCoord.xy * u_frame.xy), 1.0);
+  o_color = vec4(shown(c) * v_cloud, shines);
 }`;
 
 /**
@@ -472,11 +487,13 @@ ${PLACED}
 uniform vec3 u_sun;
 uniform vec3 u_eye;
 ${SHADE}
+${CLOUDED}
+flat out mediump vec3 v_cloud;
 flat out highp ivec3 v_coat;   // where its first face is in the table of coats, how many go each way
 flat out mediump vec4 v_edge;  // how much brighter its edges are in the sun, to its four sides
 flat out float v_dusky;        // whether anything that moves throws a shadow on it
 out vec2 v_uv;
-out vec4 v_shadow;
+out vec3 v_shadow;
 ${
   cut
     ? `flat out mediump vec3 v_n;
@@ -490,13 +507,14 @@ void main() {
   vec4 own = texelFetch(u_things, c.own, 0);
   v_coat = ivec3(int(c.face.x) + int(own.x), c.face.y & 1023u, c.face.y >> 10);
   v_dusky = own.y;
+  v_cloud = clouded(c.p.xy);
   v_uv = c.uv;
   float nl = max(dot(c.n, u_sun), 0.0);
   vec4 lean = vec4(-1.0, 1.0, -1.0, 1.0) * 0.75 * vec2(dot(c.u, u_sun), dot(c.v, u_sun)).xxyy;
   v_edge = nl > 0.0 ? sqrt(max(nl + lean, 0.0) * 0.96 / nl) - 1.0 : vec4(0.0);
   ${cut ? 'v_n = c.n; v_u = c.u; v_big = c.big; v_view = u_eye - c.p;' : ''}
   gl_Position = u_vp * vec4(c.p, 1.0);
-  v_shadow = vec4(moving(shadowed(c.p - vec3(c.still, 0.0), c.n)), dim(gl_Position));
+  v_shadow = moving(shadowed(c.p - vec3(c.still, 0.0), c.n));
 }`;
 export const thingFS = (cut = false): string => `${HEAD}
 uniform usampler2D u_coats;
@@ -504,9 +522,10 @@ uniform sampler2DShadow u_shadow;
 uniform vec3 u_dusk;
 flat in highp ivec3 v_coat;
 flat in mediump vec4 v_edge;
+flat in mediump vec3 v_cloud;
 flat in float v_dusky;
 in vec2 v_uv;
-in vec4 v_shadow;
+in vec3 v_shadow;
 out vec4 o_color;
 ${
   cut
@@ -537,9 +556,9 @@ void main() {
   vec2 outer = near * vec2(equal(e, uvec2(1u)));
   vec2 level = near * vec2(equal(e, uvec2(0u))) * groove;
   vec2 lit = mix(vec2(far.x ? v_edge.y : v_edge.x, far.y ? v_edge.w : v_edge.z), vec2(0.0), stays) + 0.095;
-  c *= (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit)) * v_shadow.w;
-  if (v_dusky > 0.5) c *= mix(stays * u_dusk, vec3(1.0), texture(u_shadow, v_shadow.xyz));
-  o_color = vec4(c, 1.0);
+  c *= (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit));
+  if (v_dusky > 0.5) c *= mix(stays * u_dusk, vec3(1.0), texture(u_shadow, v_shadow));
+  o_color = vec4(c * v_cloud, float(K.a >> 8) / 255.0);
 }`;
 
 /**
@@ -550,6 +569,7 @@ export const farVS = (many: boolean): string => `${heads(many)}
 ${LIGHTS}
 ${PLACED}
 ${CROWD}
+${CLOUDED}
 uniform vec3 u_sun;
 uniform vec3 u_eye;
 uniform mediump sampler2D u_plain;
@@ -563,16 +583,20 @@ out vec2 v_uv;
 out mediump float v_haze;
 void main() {
   Corner c = corner();
-  // whoever stands up in the wave stands in the sun: that is how one sees it from the other end
+  // who sits high up sits under a roof; and whoever stands up in the wave stands in the sun: that is
+  // how one sees it from the other end
   float sunny = 1.0;
   if (c.who > 0u) {
     vec2 up = hops(c.who, c.p.xy);
+    sunny = mix(1.0, 0.62, smoothstep(95.0, 125.0, c.p.z)) + up.y * 0.9;
     c.p.z += up.x;
-    sunny += up.y * 0.8;
   }
   v_face = c.face;
   v_uv = c.uv;
-  v_lit = SUN * max(dot(c.n, u_sun), 0.0) * sunny;
+  // (as light, and not as the screen shows it)
+  vec3 cloud = clouded(c.p.xy);
+  cloud *= cloud;
+  v_lit = SUN * max(dot(c.n, u_sun), 0.0) * sunny * cloud;
   // what is near is told of its ground by the pictures from above (engine/kept.ts), and this has to
   // come to the same, or things would change their colour on the way to them
   vec3 back = vec3(0.3);
@@ -580,7 +604,7 @@ void main() {
     back = textureLod(u_plain, (c.p.xy + c.n.xy * 17.0 - u_whole.xy) * u_whole.zw, 3.2).rgb;
     back *= back * (0.55 + 1.15 * u_sun.z);
   }
-  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z) * sunny;
+  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z) * sunny * cloud;
   v_haze = haze(distance(u_eye, c.p));
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
@@ -602,8 +626,9 @@ void main() {
   float dark = float(k.x + k.y + k.z + k.w) / 12.0;
   float sky = float(F.b >> 4) / 15.0 * (1.0 - 0.55 * dark);
   vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
-  if (paint.a > 0.5) c += color * texelFetch(u_mats, ivec2(F.r, 0), 0).a * 4.4;
-  o_color = vec4(mix(shown(c, vec2(0.5)), u_air, v_haze), 1.0);
+  float glow = paint.a > 0.5 ? texelFetch(u_mats, ivec2(F.r, 0), 0).a : 0.0;
+  c += color * glow * 4.4;
+  o_color = vec4(aired(shown(c), v_haze), glow * 0.9 * (1.0 - v_haze));
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */
@@ -638,7 +663,7 @@ void main() {
   float glint = pow(max(dot(v_n, normalize(v + u_sun)), 0.0), 160.0);
   float thick = min(1.0, hides + 0.7 * shine + 0.2 * light + glint);
   vec3 c = mix(color * color * (v_fill.rgb * 0.6 + SUN * 0.4), sky, min(1.0, shine * 2.0 + 0.3 * light)) + SUN * (0.12 * light + 2.0 * glint);
-  o_color = vec4(shown(c, gl_FragCoord.xy * u_frame.xy) * thick, thick);
+  o_color = vec4(shown(c) * thick, thick);
 }`;
 
 /** The sun's map: only how far things are. */
@@ -750,7 +775,7 @@ flat out vec3 v_dark;
 uniform vec3 u_ground[8];              // the road, what tyres leave on it; earth, grass, ice, and it trodden
 uniform float u_ice;                   // whether it is those on ice that are drawn now, or all others
 vec3 lit(vec3 color) {
-  return shown((color + 0.022) * SUN * u_sun.z + (color + 0.035) * SKY, vec2(0.5));
+  return shown((color + 0.022) * SUN * u_sun.z + (color + 0.035) * SKY);
 }
 void main() {
   vec2 a = a_ends.xy * 0.25, b = a_ends.zw * 0.25;
@@ -838,14 +863,17 @@ ${SHOWN}
 ${CUBE}
 uniform vec3 u_sun;
 ${SHADE}
+${CLOUDED}
 flat out vec3 v_color;
 flat out vec3 v_edge;          // what a worn edge of it looks like
 flat out vec3 v_side;          // which way that side looks: along that no edge is ever near
+flat out float v_shines;       // how much light it gives off by itself
 out vec3 v_on;                 // where on the cube, -1 to 1
 void main() {
   vec3 n;
   gl_Position = u_vp * vec4(cube(n), 1.0);
   v_color = v_edge = v_side = vec3(0.0);
+  v_shines = min(a_paint.a * 1.2, 1.0);
   v_on = CORNERS[gl_VertexID];
   if (gl_VertexID < OWN) return;
   v_side[gl_VertexID - OWN] = 1.0;
@@ -855,8 +883,9 @@ void main() {
   // what burns is brightest on top, and redder down its sides
   float side = 1.0 - max(n.z, 0.0);
   vec3 fire = color * a_paint.a * (4.4 - 2.3 * side) * (1.0 - side * vec3(0.0, 0.16, 0.3));
-  vec3 c = (color + 0.02) * (SUN * sun + mix(BACK * 0.5, SKY, 0.5 + 0.5 * n.z)) + fire;
-  v_color = shown(c, (u_vp * vec4(a_at.xyz, 1.0)).xy / gl_Position.w * 0.5 + 0.5);
+  vec3 cloud = clouded(a_at.xy);
+  vec3 c = (color + 0.02) * (SUN * sun + mix(BACK * 0.5, SKY, 0.5 + 0.5 * n.z)) * cloud * cloud + fire;
+  v_color = shown(c);
   // but fire has no edges, nor smoke (that is tipped the other way)
   float worn = a_turn.y < 0.0 ? 0.0 : 1.0 - min(a_paint.a * 4.0, 1.0);
   v_edge = mix(v_color, vec3(1.0), (0.1 + 0.26 * dot(v_color, vec3(0.3, 0.55, 0.15))) * worn);
@@ -865,6 +894,7 @@ export const CUBE_FS = `${HEAD}
 flat in vec3 v_color;
 flat in vec3 v_edge;
 flat in vec3 v_side;
+flat in float v_shines;
 in vec3 v_on;
 out vec4 o_color;
 void main() {
@@ -873,7 +903,7 @@ void main() {
   float near = min(in_.x, min(in_.y, in_.z));
   float px = max(fwidth(near), 1e-4);
   float edge = (1.0 - smoothstep(0.17, 0.17 + px, near)) * clamp(1.5 - px * 7.0, 0.0, 1.0);
-  o_color = vec4(mix(v_color, v_edge, edge), 1.0);
+  o_color = vec4(mix(v_color, v_edge, edge), v_shines);
 }`;
 export const CUBE_SUN_VS = `${HEAD}
 ${CUBE}
@@ -901,7 +931,7 @@ void main() {
   float thick = a_paint.a * clamp(distance(u_eye, a_at.xyz) / 90.0 - 0.35, 0.0, 1.0);
   float sun = sunlit(shadowed(a_at.xyz, vec3(0.0, 0.0, 1.0)));
   vec3 light = SUN * (0.3 + 0.34 * max(dot(n, u_sun), 0.0)) * sun + mix(HORIZON, ZENITH, 0.3) * (0.42 + 0.14 * n.z);
-  v_color = vec4(shown(a_paint.rgb * a_paint.rgb * light, vec2(0.5)) * thick, thick);
+  v_color = vec4(shown(a_paint.rgb * a_paint.rgb * light) * thick, thick);
 }`;
 export const SOFT_FS = `${HEAD}
 flat in vec4 v_color;
@@ -944,5 +974,5 @@ void main() {
     vec2 c = abs(floor(v_q * 3.5 + 0.5));
     a = min(c.x, c.y) < 0.5 || c.x + c.y < 2.5 ? 1.0 : 0.0;
   }
-  o_color = vec4(v_color * a * a, 0.0);
+  o_color = vec4(v_color * a * a, a * a * 0.5);
 }`;

@@ -152,5 +152,5 @@ void main() {
   thick = max(thick, foam * 0.9);
   c += SUN * drop * 1.3;
   thick = max(thick, drop);
-  o_color = vec4(shown(c, gl_FragCoord.xy * u_frame.xy) * thick, thick);
+  o_color = vec4(shown(c) * thick, thick);
 }`;

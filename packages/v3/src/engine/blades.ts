@@ -3,7 +3,7 @@ import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
 import { RIMS, SQUARE } from './painter';
-import { HAZE, HEAD, LIGHTS, LIVING, SHADE, SHOWN } from './shaders';
+import { CLOUDED, HAZE, HEAD, LIGHTS, LIVING, SHADE, SHOWN } from './shaders';
 import { Trodden, TRODDEN } from './trodden';
 
 /** So many blades to a side of a square of the ground, one to each cell of it. */
@@ -272,6 +272,7 @@ uniform sampler2D u_trodden;
 ${SHADE}
 ${HAZE}
 ${LIVING}
+${CLOUDED}
 ${SHOWN}
 flat out mediump vec3 v_color;
 out mediump vec3 v_tone;
@@ -287,7 +288,7 @@ vec4 painted(vec2 l) {
   return textureLod(u_paint, vec3((l + ${RIMS.paint.toFixed(1)}) / ${(SQUARE + RIMS.paint * 2).toFixed(1)}, a_square.z), 1.0);
 }
 // how something level looks out in the sun, as the ground is painted (painter.ts)
-vec3 sunny(vec3 c) { return shown((c + 0.022) * SUN * u_sun.z + (c + 0.035) * SKY, vec2(0.5)); }
+vec3 sunny(vec3 c) { return shown((c + 0.022) * SUN * u_sun.z + (c + 0.035) * SKY); }
 // how unlike two colours are, whatever light there is on them
 float unlike(vec3 a, vec3 b) { return distance(a / dot(a, vec3(1.0)), b / dot(b, vec3(1.0))); }
 void main() {
@@ -360,7 +361,7 @@ void main() {
     vec3 own = sunny(u_of[fract(whose.x * 7.0 + 0.22 * more.z) < 0.5 ? 2 : 3]) * (dot(color, vec3(1.0)) / dot(on, vec3(1.0)));
     color = mix(own, color, smoothstep(0.65, 1.0, far / u_blades.w));
   }
-  v_color = hazed(color, far) * (0.95 + 0.12 * more.w);
+  v_color = hazed(color * clouded(foot), far) * (0.95 + 0.12 * more.w);
   // darker at the foot, where little light gets to, and paler at the tip: not what lies flat
   vec3 tone = mix(vec3(tufts ? 0.62 : 0.83), vec3(1.18, 1.15, 1.04), up);
   v_tone = mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands));
@@ -371,5 +372,5 @@ flat in mediump vec3 v_color;
 in mediump vec3 v_tone;
 out vec4 o_color;
 void main() {
-  o_color = vec4(v_color * v_tone, 1.0);
+  o_color = vec4(v_color * v_tone, 0.0);
 }`;

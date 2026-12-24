@@ -208,5 +208,5 @@ void main() {
       c = seen * (1.0 - 0.22 * line);
     }
   }
-  o_color = vec4(c, 1.0);
+  o_color = vec4(c, 0.0);
 }`;

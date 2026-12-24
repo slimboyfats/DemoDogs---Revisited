@@ -86,7 +86,7 @@ export class Pools {
     gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.DYNAMIC_DRAW, 0, this.n * SIZE);
     // what is there, times this; and, for light, as it was besides
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.DST_COLOR, gl.SRC_ALPHA);
+    gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.depthMask(false);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -60);
