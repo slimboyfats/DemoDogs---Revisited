@@ -127,6 +127,18 @@ export class Ahead {
     this.poses(me, twin);
   }
 
+  /** Between two steps it is shown that much of one further on than after the last, and the one it
+   * goes by is there already. */
+  glides(by: number): void {
+    const { me } = this.game;
+    const { twin, off } = this;
+    if (!twin || this.own !== me) return;
+    const { a } = off;
+    off.a = a + twin.spin * DT * by;
+    this.poses(me, twin);
+    off.a = a;
+  }
+
   private poses(me: Vehicle, t: Vehicle): void {
     const { x, y, a, lean } = this.off;
     t.poses(me, me.x + x, me.y + y, a, lean);

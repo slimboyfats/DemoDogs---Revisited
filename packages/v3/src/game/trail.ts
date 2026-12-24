@@ -10,6 +10,8 @@ export class Trail {
   /** Which of them is the newest. */
   private last = 0;
   private now: Vec3 = [0, 0, 0];
+  /** How far behind that it is shown, between two steps (`Between`). */
+  late = 0;
 
   constructor(
     private readonly each: number,
@@ -50,7 +52,7 @@ export class Trail {
   /** Where it was so many blocks ago. */
   back(far: number): Vec3 {
     let [x, y, z] = this.now;
-    let left = far;
+    let left = far + this.late;
     for (let i = 0; i < this.most; i++) {
       const [u, v, w] = this.place(i);
       const l = Math.hypot(u - x, v - y, w - z);

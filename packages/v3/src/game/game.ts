@@ -23,6 +23,7 @@ import { HALF } from '../world/track';
 import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
+import { Between } from './between';
 import { Bout } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
@@ -347,6 +348,8 @@ export class Game {
   readonly arms: Arms;
   readonly lobs: Lobs;
   readonly view = new View(this);
+  /** What there is to be seen between two steps. */
+  readonly between = new Between(this);
   readonly ahead = new Ahead(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
   readonly vehicles: Vehicle[] = [];
@@ -919,6 +922,7 @@ export class Game {
    * phones, what each of them does, in the order they stood on the grid. */
   step(hands: Controls | readonly Controls[]): void {
     const all: readonly Controls[] = 'gas' in hands ? [hands] : hands;
+    this.between.notes();
     this.errands.step();
     this.dt = DT * this.tempo;
     this.slow = Math.max(0, this.slow - STEP);
