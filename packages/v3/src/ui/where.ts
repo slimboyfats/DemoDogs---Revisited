@@ -39,7 +39,7 @@ export function pictured(e: HTMLElement, name: WorldName): void {
 /** The same for what goes through all of them. */
 export function cupPictured(e: HTMLElement): void {
   e.style.setProperty('--shot', `url(${podium})`);
-  e.style.setProperty('--strip', '22%');
+  e.style.setProperty('--strip', '0%');
 }
 
 /** A slab that says where to: a picture of the place, what it is called and how one plays there, or

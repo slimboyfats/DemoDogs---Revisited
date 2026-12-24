@@ -518,7 +518,8 @@ async function play(): Promise<void> {
   });
   const watch = new Watch();
   const together = async (): Promise<void> => {
-    lobby.open = watch.on = true;
+    lobby.open = true;
+    watch.wants(true);
     lobby.says('Looking for a way to the others');
     // those who were in one room once meet there again without a link
     set.room = roomOf(location) ?? (isRoom(set.room) ? set.room : newRoom());
@@ -561,7 +562,8 @@ async function play(): Promise<void> {
   };
   /** One drives alone again. */
   const apart = (): void => {
-    lobby.open = watch.on = false;
+    lobby.open = false;
+    watch.wants(false);
     if (roomOf(location)) history.replaceState(null, '', placeOf(location, null));
     loading.hidden = true;
     $('#held').hidden = true;
@@ -668,7 +670,7 @@ async function play(): Promise<void> {
   thumbs(set.wheel);
   slide('#loud', set.loud, (v) => {
     set.loud = v;
-    if (sound) sound.loud = v / 100;
+    sound?.volume(v / 100);
   });
   const good = (v: number): void => {
     game.rivals = (set.rivals = v) / 100;

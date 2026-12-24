@@ -73,6 +73,10 @@ export class Picker {
     });
   }
 
+  get open(): boolean {
+    return !this.box.hidden;
+  }
+
   set open(on: boolean) {
     this.box.hidden = !on;
   }
@@ -126,12 +130,12 @@ export class Picker {
   private show(): void {
     const { arena, cup, going } = this;
     const g = GARAGE[this.make];
-    this.box.querySelector('h1')!.textContent = g.name;
+    this.box.querySelector('h1')!.replaceChildren(g.name, el('small', `${g.dog} drives`));
     this.box.classList.toggle('going', going);
     $('#says').textContent =
       cup && going
         ? standing(cup, this.make, (m) => GARAGE[m].dog)
-        : `${g.dog} drives. ${(arena && g.smashes) || g.says}`;
+        : (arena && g.smashes) || g.says;
     if (cup && going) $('#so-far').replaceChildren(strip(cup, this.make));
     gauges(g, arena).forEach((is, i) => {
       const { name, bar } = this.bars[i]!;

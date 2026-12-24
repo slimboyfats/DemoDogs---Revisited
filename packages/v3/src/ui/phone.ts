@@ -93,7 +93,7 @@ export class Watch {
     document.addEventListener('visibilitychange', () => void this.takes());
   }
 
-  set on(on: boolean) {
+  wants(on: boolean): void {
     this.wanted = on;
     void this.takes();
   }

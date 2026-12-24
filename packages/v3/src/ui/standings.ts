@@ -169,7 +169,7 @@ export class Standings {
 
   private tick(up: number): void {
     const { me } = this.game;
-    this.game.noise('stack', me.x, me.y, 0.6, up);
+    this.game.noise('stack', me.x, me.y, 1.5, up);
   }
 
   private line(

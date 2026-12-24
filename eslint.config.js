@@ -108,6 +108,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
+    // what can be set can be read: a setter by itself reads as `undefined`, and TypeScript says nothing
+    files: ['packages/v3/**/*.ts'],
+    rules: { 'accessor-pairs': 'error' },
+  },
+  {
     // V3 is the same race on every phone: what each browser works out in a way of its own is either
     // replaced (packages/v3/src/engine/exact.ts) or not used. Sounds are only there to be heard.
     files: ['packages/v3/src/**/*.ts'],

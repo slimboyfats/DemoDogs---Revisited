@@ -609,7 +609,7 @@ export class Game {
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
-    this.tracks.lawn = this.bout !== null;
+    this.tracks.onLawn(this.bout !== null);
     this.fx.cubes.pull = this.world.air.fall / EARTH.fall;
     this.waiting = true;
     this.view.near = true;

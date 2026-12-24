@@ -58,7 +58,7 @@ export class Tracks {
   }
 
   /** Whether it is all on a lawn, before anybody leaves anything there. */
-  set lawn(is: boolean) {
+  onLawn(is: boolean): void {
     this.marks.lasts = is ? LAWN : this.marks.most;
   }
 

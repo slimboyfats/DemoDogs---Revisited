@@ -17,7 +17,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
-| `pnpm v3:shots [out-dir] [--only=arena,town] [--big]`           | V3: takes the pictures on the arenas' cards out of the game, each staged in a fight (`src/ui/shots/`)            |
+| `pnpm v3:shots [out-dir] [--only=arena,podium] [--big]`         | V3: takes the pictures on the arenas' cards out of the game, each staged in a fight (`src/ui/shots/`)            |
 | `DRY=/tmp/site pnpm deploy:pages`                               | lays out what would be published (today's game, V3 at `v3/`) and publishes nothing                               |
 | `pnpm check`                                                    | lint + format check + typecheck + tests with coverage. Run before every push                                     |
 | `pnpm verify`                                                   | `check`, then build and `scripts/play-smoke.mjs` (headless Chromium at 844×390, screenshots in `captures/`)      |
@@ -361,6 +361,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a world that `freezes` has its holes shut again after so many seconds (game/freezes.ts, `Land.swap`), never over
   somebody. What things are worth is by how big they are, so what is big and of nothing much says how much less
   (`Kind.pays`): with snowmen worth as much as houses nobody robbed or raided any more.
+- **The cup is a round in every arena, and the arenas know nothing of it** (game/cup.ts: pure, what is worth what).
+  A `Cup` is only where it began and how its rounds came out (`Result`); the table, who leads and who has won are worked
+  out from that, so it is kept on the phone (`kept().cup`) and told to friends in a few letters (`Plan.cup`). Everyone for
+  themselves it is points for places, in teams the rounds a side has won and then its blocks; the last round counts
+  double and a round is shorter than one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
+  eight again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
+  `crowns(best, side)` puts up the podium (game/podium.ts, models/podium.ts), which stands on any world's ground and is
+  looked at by a camera of its own. What one sees of it is ui/cups.ts (the first screen, the table), ui/standings.ts
+  (between two rounds) and ui/podium.ts. Online whoever has the say tells the next round as the last one is over
+  (`Online.counts`), and `seated` keeps everyone on their side. Judge a change by whole cups, all five rounds, a dozen
+  of each way and vehicle: before the last round first and third are 1 to 10 points apart, more than half of those who
+  lead then do not win, and a new driver comes in 3rd or 4th.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows

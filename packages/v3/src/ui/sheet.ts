@@ -101,7 +101,7 @@ export class Sheet {
   }
 
   private cup(): HTMLElement {
-    const [card, ways] = this.card('THE CUP', 'All five arenas, one round each.');
+    const [card, ways] = this.card('THE CUP', 'All five arenas.');
     card.classList.add('all');
     cupPictured(card);
     for (const by of WAYS)

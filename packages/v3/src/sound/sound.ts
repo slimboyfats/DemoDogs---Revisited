@@ -108,6 +108,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   burst: 3.2,
   gong: 2.6,
   finish: 2.8,
+  suspense: 2.3,
   triumph: 6.4,
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
@@ -201,7 +202,7 @@ export class Sound {
     );
     this.crowd = new Crowd(ac, this.dry, this.hiss);
     this.organ = new Organ(ac, this.dry);
-    this.loud = loud;
+    this.volume(loud);
   }
 
   /** What comes back from between the trees: a second and a half of dying noise, ever duller. */
@@ -222,7 +223,7 @@ export class Sound {
   }
 
   /** 0 to 1, as the slider stands. */
-  set loud(v: number) {
+  volume(v: number): void {
     this.out.gain.setTargetAtTime(v ** 1.6 * 1.6, this.now, 0.02);
   }
 
@@ -794,7 +795,9 @@ export class Sound {
         break;
       }
       case 'burst':
-        // a great dull boom up in the sky, sparks that crackle on their way down, and a tinkle
+        // a great dull boom up in the sky, sparks that crackle on their way down, and a tinkle; while
+        // a fanfare plays not as loud
+        if (this.now - (this.last.get('triumph') ?? -9) < 4) v *= 0.35;
         puff(0.08, 2400, 0.7, 2 * v, 'highpass');
         puff(0.9, 1500, 0.5, 2.8 * v, 'lowpass', 0.1);
         tone(92 * jit, 0.9, 1.5 * v, 'sine', 0.35);
@@ -1067,25 +1070,26 @@ export class Sound {
         puff(2.2, 2300, 1.2, 0.2 * v, 'bandpass', 0.8, 0.3);
         break;
       case 'suspense':
-        // sticks on a drum, louder and louder
-        for (let i = 0; i < 30; i++) {
-          const up = i / 29;
-          const loud = (0.2 + 0.8 * up * up) * v;
+        // sticks on a drum, louder and louder, until whoever has won comes down on the block
+        for (let i = 0; i < 44; i++) {
+          const up = i / 43;
+          const loud = (0.3 + 0.7 * up * up) * v;
           const after = i * 0.042 + Math.random() * 0.006;
-          puff(0.05, 420 + Math.random() * 90, 1.4, 1.1 * loud, 'bandpass', 0.7, after);
-          puff(0.035, 3600, 0.8, 0.32 * loud, 'highpass', 1, after);
+          puff(0.06, 420 + Math.random() * 90, 1.2, 4.4 * loud, 'bandpass', 0.7, after);
+          puff(0.045, 3400, 0.8, 1.3 * loud, 'highpass', 1, after);
+          tone(176, 0.06, 0.34 * loud, 'triangle', 0.8, after);
         }
         break;
       case 'triumph':
         for (const [h, at, long] of TRIUMPH) {
-          tone(hertz(h), long, 0.13 * v, 'square', 1, at);
-          tone(hertz(h) * 1.006, long, 0.08 * v, 'square', 1, at);
-          tone(hertz(h - 12), long, 0.17 * v, 'triangle', 1, at);
+          tone(hertz(h), long, 0.26 * v, 'square', 1, at);
+          tone(hertz(h) * 1.006, long, 0.16 * v, 'square', 1, at);
+          tone(hertz(h - 12), long, 0.32 * v, 'triangle', 1, at);
         }
         // a chord to end on, with the great drum and the cymbals under it
         for (const h of [-9, 3, 7, 10, 15]) {
-          tone(hertz(h), 1.9, 0.09 * v, 'square', 1, 2.1);
-          tone(hertz(h - 12) * 1.004, 2.1, 0.13 * v, 'triangle', 1, 2.1);
+          tone(hertz(h), 1.9, 0.16 * v, 'square', 1, 2.1);
+          tone(hertz(h - 12) * 1.004, 2.1, 0.22 * v, 'triangle', 1, 2.1);
         }
         for (const at of [0.45, 1.4, 2.1]) {
           tone(96, 0.42, 0.5 * v, 'sine', 0.55, at);

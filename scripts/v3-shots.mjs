@@ -97,7 +97,7 @@ const SCENES = {
  * burns already, where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who
  * pushed it), which tower of the canyon goes over (`topples`: the one nearest to x, y, which way, who
  * did that), where the catfish of the lake comes up (`leaps`: x, y, which way, and who has its bait),
- * and the camera.
+ * and the camera. Or it is over, and those stand on the podium (`best`).
  */
 const ARENAS = {
   // home with all one carries, past somebody who goes up before the dome, and somebody after one; a
@@ -159,6 +159,14 @@ const ARENAS = {
     at: 0.53,
     camera: { at: [-532, -178, -18], away: 345, tilt: 0.1, heading: -0.66, lens: 0.95 },
   },
+  // the end of a cup, as it comes down to whoever has won it: for the card that leads through all
+  podium: {
+    world: 'solo',
+    ride: 'bruiser',
+    best: ['bruiser', 'skitter', 'wasp'],
+    at: 7.4,
+    camera: { at: [719, 355, 57], away: 270, tilt: 0.08, heading: 1, lens: 0.8 },
+  },
   link: {
     world: 'arena',
     ride: 'bruiser',
@@ -177,6 +185,14 @@ const ARENAS = {
 function shoot({ scene, size, big, link }) {
   const { game, draw, logo } = window.v3;
   let now = 0.05;
+  if (scene.best) {
+    // the same eight as the first time
+    game.lineUp(scene.ride, { field: game.race.entries.map((e) => e.make), lasts: 60 });
+    game.crowns(scene.best);
+    game.podium.camera = () => ({ near: 10, far: 16000, ...scene.camera });
+    draw(scene.at);
+    return taken();
+  }
   draw(now);
   scene.planets?.forEach((n, i) => {
     const p = game.bout.planets[i];

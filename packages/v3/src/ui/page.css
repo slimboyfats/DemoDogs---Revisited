@@ -598,9 +598,17 @@ kbd {
   clip-path: polygon(26px 0, 35px 0, 9px 100%, 0 100%);
 }
 #card h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
   font-size: clamp(34px, 12vh, 58px);
   font-weight: 900;
   line-height: 0.95;
+}
+#card h1 small {
+  font-size: 13px;
+  color: var(--yellow);
 }
 #says {
   color: #cfe0ff;
@@ -624,6 +632,7 @@ kbd {
 .where {
   --foot: #0f2f78;
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1438,8 +1447,14 @@ body:not(.full) .out {
   width: 22px;
   height: 22px;
 }
+/* over the picture where one picks, beside the card */
+@media (orientation: landscape) {
+  #picker:not([hidden]) ~ #full {
+    right: calc(46% - 8px);
+  }
+}
 /* those who play together have more to read there, and no name of the game */
-.together ~ #full {
+#picker.together ~ #full {
   right: auto;
   left: var(--left);
 }
