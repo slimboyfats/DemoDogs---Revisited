@@ -1,0 +1,433 @@
+import { about } from '../engine/area';
+import type { Brush } from '../engine/batch';
+import { sq } from '../engine/exact';
+import { translation, type Mat4 } from '../engine/math';
+import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
+import type { Pool } from '../work/pool';
+import type { WorldName } from './worlds';
+import {
+  DEEP,
+  LEVEL,
+  Patch,
+  reachOf,
+  SQUARE,
+  takeOut,
+  type Dig,
+  type Ground,
+  type Lies,
+} from './ground';
+
+/** One square of country: what is known of it, and its picture once that is built. */
+interface Square {
+  readonly a: number;
+  readonly b: number;
+  readonly key: number;
+  /** How high each of its columns stands, holes and all, and what was on top before any was dug. */
+  readonly heights: Uint8Array;
+  readonly tops: Uint8Array;
+  readonly digs: Dig[];
+  h: Handle | null;
+  /** What it is painted from. */
+  soil: Uint8Array | null;
+  /** When it was last wanted, in frames. */
+  used: number;
+  /** How often it was dug or filled in, how many of its digs the picture of it shows, and whether a
+   * new one is on its way. */
+  turns: number;
+  shown: number;
+  busy: boolean;
+  readonly at: Mat4;
+}
+
+/** The most squares kept ready: a whole lap of them. Those longest out of sight make room. */
+const MOST = 1500;
+/** How near to the middle of the picture there must be ground, in blocks: a square that is still
+ * missing there comes before everything else, as one would look through the world. */
+const SEEN = 480;
+/** Columns a side of the bits a square is looked over in where no picture of it is built yet. */
+const BIT = 8;
+const BITS = SQUARE / BIT;
+const UNKNOWN = 255;
+/** So far one goes in a big world before it is looked over again for squares that are wanted. */
+const STEP = 16;
+/** How much of it one takes in to either side, for each block further off: a little more than there is
+ * room for on any screen. */
+const TAKES_IN = 1.45;
+/** How far a square reaches from its middle, with all that swells or grows on it. */
+const REACH = SQUARE * 0.71 + 30;
+
+const square = (v: number): number => Math.floor(v / SQUARE);
+
+/** From where one looks at it, and which way. */
+export type Looks = Pick<Camera, 'at' | 'away' | 'heading'>;
+
+/**
+ * The ground as the game has it: how high it stands anywhere, holes and all, and squares of it
+ * built ahead of where the picture goes.
+ */
+export class Land {
+  private readonly squares = new Map<number, Square>();
+  private readonly bit = new Patch(BIT);
+  private frame = 0;
+  private readonly middle = { x: 0, y: 0 };
+  /** Where the eye is in a big world, and which way it looks. */
+  private readonly eye = { x: 0, y: 0, dx: 0, dy: 1 };
+  /** Squares by the last bits of where they are: most questions are about one of a few. */
+  private readonly recent: (Square | undefined)[] = new Array<undefined>(1024).fill(undefined);
+  private built = 0;
+  /** Squares nobody has seen yet, built while the builders have nothing else to do. */
+  private later: readonly (readonly [number, number])[] = [];
+  private sooner = 0;
+
+  constructor(
+    private readonly world: WorldName,
+    private readonly ground: Ground,
+    private readonly r: Renderer,
+    private readonly pool: Pool,
+    /** How far off the place one looks at any of it is ever drawn. */
+    private readonly sees = Infinity,
+    /** How high it is anywhere, but for its holes, where that is known. */
+    private readonly lies?: Lies,
+    /** Whether it is ice. */
+    private readonly cold = false,
+  ) {}
+
+  /** Whether a square is so near to a place that it is ever drawn. */
+  private within(a: number, b: number, x: number, y: number): boolean {
+    const far = this.sees + SQUARE * 0.75;
+    return sq((a + 0.5) * SQUARE - x) + sq((b + 0.5) * SQUARE - y) < far * far;
+  }
+
+  /** Whether a square is in the picture, or as good as. */
+  private shows(a: number, b: number): boolean {
+    if (this.sees === Infinity) return true;
+    const { x, y, dx, dy } = this.eye;
+    const u = (a + 0.5) * SQUARE - x;
+    const v = (b + 0.5) * SQUARE - y;
+    const off = u * dx + v * dy;
+    return off > -REACH && Math.abs(u * dy - v * dx) < Math.max(0, off) * TAKES_IN + REACH;
+  }
+
+  private square(a: number, b: number): Square {
+    const key = (a + 2048) * 4096 + (b + 2048);
+    let s = this.squares.get(key);
+    if (!s) {
+      s = {
+        a,
+        b,
+        key,
+        heights: new Uint8Array(SQUARE * SQUARE).fill(UNKNOWN),
+        tops: new Uint8Array(SQUARE * SQUARE),
+        digs: [],
+        turns: 0,
+        h: null,
+        soil: null,
+        used: 0,
+        shown: 0,
+        busy: false,
+        at: translation(a * SQUARE, b * SQUARE, -LEVEL),
+      };
+      this.squares.set(key, s);
+    }
+    return s;
+  }
+
+  /** The square a column is in, how high that part of it is known, and `i` set to where the column
+   * is. */
+  private find(x: number, y: number): Square {
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    const a = cx >> 6;
+    const b = cy >> 6;
+    const at = (a & 31) | ((b & 31) << 5);
+    let s = this.recent[at];
+    if (s?.a !== a || s.b !== b) this.recent[at] = s = this.square(a, b);
+    this.i = (cx & 63) + (cy & 63) * SQUARE;
+    if (s.heights[this.i] === UNKNOWN) this.survey(s);
+    return s;
+  }
+
+  private i = 0;
+
+  /** The height of the ground at a place, the road's own level being 0. */
+  height(x: number, y: number): number {
+    return this.find(x, y).heights[this.i]! - LEVEL;
+  }
+
+  /** What the top block at a place is made of, as it was before anything was dug. */
+  top(x: number, y: number): number {
+    const s = this.find(x, y);
+    const { i, one } = this;
+    if (!s.tops[i]) {
+      this.ground(s.a * SQUARE + (i % SQUARE), s.b * SQUARE + Math.floor(i / SQUARE), one);
+      s.tops[i] = one.tall[0] ? one.root : one.top[0]!;
+    }
+    return s.tops[i]!;
+  }
+
+  private readonly one = new Patch(1);
+
+  /** Look over the bit of a square that `i` is in, as no builder has done that yet. In an arena that
+   * is only how high it is: cubes fly all over it and ask for no more, and what it is made of takes
+   * a hundred times as long. Whoever does want that asks for it column by column. */
+  private survey(s: Square): void {
+    const p = this.bit;
+    const u = (this.i % SQUARE) >> 3;
+    const v = Math.floor(this.i / SQUARE) >> 3;
+    const x0 = s.a * SQUARE + u * BIT;
+    const y0 = s.b * SQUARE + v * BIT;
+    if (this.lies) {
+      for (let j = 0, k = 0; j < BIT; j++)
+        for (let i = 0; i < BIT; i++, k++) p.height[k] = this.lies(x0 + i, y0 + j);
+      p.tall.fill(0);
+    } else {
+      this.ground(x0, y0, p);
+      this.note(s, p, u * BIT, v * BIT);
+      if (!s.digs.length) return;
+    }
+    if (s.digs.length) {
+      p.whole.set(p.height);
+      takeOut(p, x0, y0, s.digs);
+    }
+    for (let j = 0; j < BIT; j++)
+      s.heights.set(p.height.subarray(j * BIT, (j + 1) * BIT), u * BIT + (v * BIT + j) * SQUARE);
+  }
+
+  private note(s: Square, p: Patch, i: number, j: number): void {
+    const { n } = p;
+    for (let r = 0, k = 0; r < n; r++)
+      for (let c = 0, at = i + (j + r) * SQUARE; c < n; c++, k++, at++) {
+        s.heights[at] = p.height[k]!;
+        // never mind the flowers
+        s.tops[at] = p.tall[k] ? p.root : p.top[k]!;
+      }
+  }
+
+  /** Take a ball out of the ground, for good or until `swap` or `fill` say otherwise. */
+  dig(ball: Dig): Dig {
+    const { cold } = this;
+    const d = cold ? { ...ball, cold } : ball;
+    const far = reachOf(d) + 4;
+    if (cold || !d.pressed) this.r.plain.burn(d.x, d.y, reachOf(d), cold);
+    for (let b = square(d.y - far); b <= square(d.y + far); b++)
+      for (let a = square(d.x - far); a <= square(d.x + far); a++) {
+        const s = this.square(a, b);
+        s.digs.push(d);
+        s.turns++;
+        // the wheels drop into it at once: what the hole touches is looked over anew when asked
+        const [x0, y0] = [a * SQUARE, b * SQUARE];
+        for (let v = 0; v < BITS; v++)
+          for (let u = 0; u < BITS; u++) {
+            const dx = Math.max(x0 + u * BIT - d.x, 0, d.x - x0 - (u + 1) * BIT);
+            const dy = Math.max(y0 + v * BIT - d.y, 0, d.y - y0 - (v + 1) * BIT);
+            if (dx * dx + dy * dy > sq(d.r + 2)) continue;
+            for (let j = v * BIT; j < (v + 1) * BIT; j++)
+              s.heights.fill(UNKNOWN, u * BIT + j * SQUARE, (u + 1) * BIT + j * SQUARE);
+          }
+        if (s.h) this.build(s, 'hit');
+      }
+    return d;
+  }
+
+  /** Fill in what was dug out about a place, as something is to stand there again. */
+  fill(x: number, y: number, r: number): void {
+    const goes = (d: Dig): boolean => sq(d.x - x) + sq(d.y - y) < sq(r + d.r * 0.6);
+    this.fills(x, y, r + DEEP * 4, goes);
+  }
+
+  /** One hole, as `dig` gave it back, is no more; or it is a smaller one from now on. */
+  swap(d: Dig, by: Dig | null): Dig | null {
+    this.fills(d.x, d.y, reachOf(d) + 4, (o) => o === d);
+    return by && this.dig(by);
+  }
+
+  private fills(x: number, y: number, far: number, goes: (d: Dig) => boolean): void {
+    for (let b = square(y - far); b <= square(y + far); b++)
+      for (let a = square(x - far); a <= square(x + far); a++) {
+        const s = this.square(a, b);
+        const stays = s.digs.filter((d) => !goes(d));
+        if (stays.length === s.digs.length) continue;
+        for (const d of s.digs) if (goes(d)) this.r.plain.mend(d.x, d.y, reachOf(d));
+        s.digs.splice(0, s.digs.length, ...stays);
+        s.turns++;
+        s.heights.fill(UNKNOWN);
+        if (s.h) this.build(s, 'hit');
+      }
+  }
+
+  /** Mend everything. */
+  heal(): void {
+    for (const s of this.squares.values()) {
+      if (!s.digs.length) continue;
+      s.digs.length = 0;
+      s.turns++;
+      s.heights.fill(UNKNOWN);
+      if (s.shown) this.build(s, 'hit');
+    }
+  }
+
+  /** Give every square back: nobody looks at it again. */
+  leave(): void {
+    this.left = true;
+    for (const s of this.squares.values()) if (s.h) this.r.release(s.h);
+    this.squares.clear();
+  }
+
+  private left = false;
+
+  /** `hit`: it looks another way now; `seen`: for as long as it is in the picture, or soon will be;
+   * `spare`: for some day. */
+  private build(s: Square, why: 'hit' | 'seen' | 'spare'): void {
+    if (s.busy) return;
+    s.busy = true;
+    const digs = s.digs.slice();
+    const { turns } = s;
+    this.pool.do(
+      { kind: 'square', world: this.world, a: s.a, b: s.b, digs },
+      (done) => {
+        if (this.left) return;
+        s.busy = false;
+        const old = s.h;
+        const changed = s.shown + digs.length > 0;
+        // only a hole throws a shadow worth the while
+        s.h = this.r.upload(done.mesh, PASS.back | PASS.bare | (digs.length ? PASS.sun : 0));
+        if (old) this.r.release(old);
+        else this.built++;
+        s.soil = done.soil;
+        s.shown = digs.length;
+        if (changed) this.r.kept.spoil(about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31), DEEP);
+        else this.r.kept.came(s.a, s.b);
+        // it was hit again while this was being built, or everything was mended
+        if (s.turns !== turns) {
+          this.build(s, 'hit');
+          return;
+        }
+        s.heights.set(done.heights);
+        s.tops.set(done.tops);
+      },
+      () => {
+        if (this.left) return Infinity;
+        if (why === 'hit' || s.h) return 1;
+        const far = Math.hypot(
+          (s.a + 0.5) * SQUARE - this.middle.x,
+          (s.b + 0.5) * SQUARE - this.middle.y,
+        );
+        if (this.sees < Infinity && this.shows(s.a, s.b)) return far / SEEN - 2.5;
+        if (far < SEEN) return far / SEEN - 1;
+        if (s.used >= this.frame - 8) return 10 + far;
+        // what has gone out of the picture again is not built any more
+        return why === 'spare' ? 1e5 + far : Infinity;
+      },
+      () => {
+        s.busy = false;
+      },
+    );
+  }
+
+  /** Have these squares built too: the first of them at once, from `x`, `y` out, the others some
+   * day. */
+  plan(squares: readonly (readonly [number, number])[], first: number, x: number, y: number): void {
+    this.later = squares;
+    this.sooner = 0;
+    Object.assign(this.middle, { x, y });
+    const soon = Math.min(first, squares.length);
+    while (this.pool.many && this.sooner < soon) this.next();
+  }
+
+  private next(): void {
+    const s = this.square(...this.later[this.sooner++]!);
+    if (!s.h) this.build(s, 'spare');
+  }
+
+  /** Have the squares of a stretch ready soon, those nearest to a place first; in a big world those
+   * in the picture before all the others. */
+  want(area: Area, x: number, y: number, { at, away, heading = 0 }: Looks): void {
+    this.frame++;
+    const { middle, eye } = this;
+    middle.x = x;
+    middle.y = y;
+    eye.dx = Math.sin(heading);
+    eye.dy = Math.cos(heading);
+    eye.x = at[0] - eye.dx * away;
+    eye.y = at[1] - eye.dy * away;
+    // of a big world it is the same ones as long as all are there and one is about where one was
+    const { last } = this;
+    if (this.sees === Infinity || last.missing || sq(x - last.x) + sq(y - last.y) > STEP * STEP) {
+      last.missing = this.asks(area, x, y);
+      last.x = x;
+      last.y = y;
+      this.tidy();
+    }
+    // nothing to do: one that nobody has asked for yet
+    while (this.pool.many && this.pool.load < 2 && this.sooner < this.later.length) this.next();
+  }
+
+  /** Where that was last seen to, and whether any was missing then. */
+  private readonly last = { x: 0, y: 0, missing: true };
+
+  /** Ask for those squares of a stretch that are not there yet. Whether there are any. */
+  private asks({ x0, y0, x1, y1 }: Area, x: number, y: number): boolean {
+    let missing = false;
+    for (let b = square(y0); b <= square(y1); b++)
+      for (let a = square(x0); a <= square(x1); a++) {
+        if (!this.within(a, b, x, y)) continue;
+        const s = this.square(a, b);
+        s.used = this.frame;
+        if (s.h) continue;
+        missing = true;
+        this.build(s, 'seen');
+      }
+    return missing;
+  }
+
+  private tidy(): void {
+    if (this.built <= MOST) return;
+    const old = [...this.squares.values()]
+      .filter((s) => s.used < this.frame && s.h && !s.busy)
+      .sort((p, q) => p.used - q.used);
+    for (const s of old.slice(0, this.built - MOST + 50)) {
+      this.r.release(s.h!);
+      s.h = s.soil = null;
+      s.shown = 0;
+      this.built--;
+    }
+  }
+
+  /** How much of what one sees of a stretch about a place is ready to be drawn, 0 to 1. */
+  ready({ x0, y0, x1, y1 }: Area, x: number, y: number): number {
+    let all = 0;
+    let done = 0;
+    for (let b = square(y0); b <= square(y1); b++)
+      for (let a = square(x0); a <= square(x1); a++) {
+        if (!this.within(a, b, x, y) || !this.shows(a, b)) continue;
+        all++;
+        if (this.square(a, b).h) done++;
+      }
+    return done / all;
+  }
+
+  /** What a square is painted from, or null while it is not built yet. */
+  soil(a: number, b: number): Uint8Array | null {
+    return this.squares.get((a + 2048) * 4096 + (b + 2048))?.soil ?? null;
+  }
+
+  /** Hand over the squares about a stretch that have holes in them: those throw shadows. */
+  holes({ x0, y0, x1, y1 }: Area, to: Brush): void {
+    for (let b = square(y0); b <= square(y1); b++)
+      for (let a = square(x0); a <= square(x1); a++) {
+        const { h, shown, at } = this.square(a, b);
+        if (h && shown) to.draw(h, at);
+      }
+  }
+
+  /** Draw the squares that a stretch of the world touches, as far as they are in the picture. */
+  draw({ x0, y0, x1, y1 }: Area): void {
+    const [a1, b1] = [square(x1), square(y1)];
+    for (let b = square(y0); b <= b1; b++)
+      for (let a = square(x0); a <= a1; a++) {
+        if (!this.r.sees((a + 0.5) * SQUARE, (b + 0.5) * SQUARE, 0, REACH)) continue;
+        const s = this.square(a, b);
+        if (s.h) this.r.ground(s.h, s.at, a, b);
+      }
+  }
+}

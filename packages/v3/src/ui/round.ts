@@ -1,0 +1,294 @@
+import { TEAMS, type Bout } from '../game/bout';
+import { GARAGE } from '../game/garage';
+import type { Game } from '../game/game';
+import { FULL } from '../game/load';
+import type { Vehicle } from '../game/vehicle';
+import { $, CROWN, cube, el, shows, sign } from './dom';
+import { Counts } from './sums';
+
+/** From how many cubes on they are worth a trip home, and it says so. */
+const PLENTY = 400;
+/** How far off one still sees whose side somebody is on, and from how many cubes on that is seen from
+ * anywhere; fewer than `least` are not told. */
+const SEES = { far: 1300, rich: 400, least: 25 } as const;
+/** How big what stands over somebody is, near by and far off, and how far off that is; and how far
+ * from the top of the page it stays. */
+const SIZES = { near: 1, far: 0.72, by: 1300, top: 46 } as const;
+/** So near to one another on the page the further one of two is not told, and one that was not has to
+ * get so much further out of the way first, or it would come and go. Words in the middle at the top,
+ * as wide as that to both sides, have their place to themselves. */
+const APART = { x: 30, y: 15, again: 1.4, words: 140 } as const;
+/** How many stand on the list where everyone is for themselves. */
+const BEST = 3;
+
+const minutes = (s: number): string => {
+  const t = Math.ceil(s);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const thousands = (n: number): string => n.toLocaleString('en-US');
+
+/** Do it again from the start. */
+function again(e: Element, is: string): void {
+  e.classList.remove(is);
+  void (e as HTMLElement).offsetWidth;
+  e.classList.add(is);
+}
+
+/** One of the two halves of the board over the picture: what a side has. */
+class Side {
+  readonly box = el('b');
+
+  readonly is = shows<number>((team) => {
+    this.box.style.setProperty('--c', TEAMS[team]!.color);
+  });
+
+  readonly has = shows<number>((now, before = 0) => {
+    this.box.textContent = thousands(now);
+    // it comes in cube after cube: a flash now and then says as much
+    const t = performance.now();
+    if (now <= before || t < this.next) return;
+    this.next = t + 420;
+    again(this.box, 'up');
+  });
+  private next = 0;
+}
+
+/** Over somebody: whose side they are on, what they carry, who it is if that is a person, and a
+ * crown if they are ahead of all the others in a cup. */
+class Tag {
+  readonly box = el('b');
+  private readonly n = el('span');
+  private seen = true;
+
+  constructor(
+    private readonly name: string,
+    color: string,
+    friend: boolean,
+    readonly leads: boolean,
+  ) {
+    this.box.className = friend ? 'mate' : leads ? 'leads' : '';
+    this.box.style.setProperty('--c', color);
+    if (leads) this.box.append(sign(CROWN));
+    this.box.append(name, this.n);
+  }
+
+  private readonly has = shows<number>((n) => {
+    this.n.textContent = n ? String(n) : '';
+    this.box.classList.toggle('bare', !n && !this.name && !this.leads);
+    this.box.classList.toggle('rich', n >= PLENTY);
+  });
+
+  hide(): void {
+    if (this.seen) this.box.style.display = 'none';
+    this.seen = false;
+  }
+
+  /** How much room it has to have about it to be there. */
+  get room(): number {
+    return this.seen ? 1 : APART.again;
+  }
+
+  put(x: number, y: number, size: number, n: number): void {
+    if (!this.seen) this.box.style.display = '';
+    this.seen = true;
+    this.has(n < SEES.least ? 0 : n);
+    this.box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(2)})`;
+  }
+}
+
+/**
+ * What lies over the picture of a round in an arena: what both sides have and how long it goes on,
+ * what one carries oneself, what the others carry over each of them, and whom what came out of a
+ * crate would go for.
+ */
+export class Round {
+  private readonly score = $('#score');
+  private readonly haul = $('#haul');
+  private readonly aim: Element = $('#aim');
+  private readonly words = [$('#tip'), $('#tells')] as const;
+  private readonly sides = [new Side(), new Side()] as const;
+  private readonly clock = el('span');
+  private readonly counts: Counts;
+  /** One for each of them, by its place in the list; none for the one here. */
+  private tags: (Tag | null)[] = [];
+  private aims = false;
+  /** How far down the page there are words now. */
+  private low = 0;
+  /** Which round they are of. */
+  private of: Bout | null = null;
+
+  constructor(private readonly game: Game) {
+    const [ours, theirs] = this.sides;
+    this.score.append(ours.box, this.clock, theirs.box);
+    this.haul.querySelector('.count')!.prepend(cube());
+    this.counts = new Counts(game, $('#sums'));
+  }
+
+  private readonly time = shows<string>((now) => {
+    this.clock.textContent = now;
+  });
+  private readonly late = shows<boolean>((now) => {
+    this.clock.classList.toggle('late', now);
+  });
+  private readonly own = shows<number>((now, before = 0) => {
+    const box = this.haul.querySelector<HTMLElement>('.count')!;
+    box.querySelector('b')!.textContent = String(now);
+    this.haul.style.setProperty('--load', `${(Math.min(1, now / FULL) * 100).toFixed(1)}%`);
+    if (now > before + 5) again(box, 'up');
+  });
+  private readonly says = shows<string>((now) => {
+    const chip = this.haul.querySelector<HTMLElement>('.chip')!;
+    chip.textContent = now;
+    chip.hidden = !now;
+    this.haul.classList.toggle('full', now.startsWith('HUGE'));
+  });
+  private readonly told = shows<string>(() => {
+    this.low = Math.max(
+      ...this.words.map((e) => (e.textContent ? e.offsetTop + e.offsetHeight : 0)),
+    );
+  });
+  private readonly best = shows<string>((now) => {
+    const list = this.haul.querySelector('ol')!;
+    list.replaceChildren(
+      ...now
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => {
+          const [place, name, n, color, mine, leads] = l.split('\t');
+          const li = el('li', '', mine ? 'me' : '');
+          li.style.setProperty('--c', color!);
+          const who = el('span', name);
+          if (leads) who.append(sign(CROWN));
+          li.append(el('b', place), who, el('i', n));
+          return li;
+        }),
+    );
+  });
+
+  /** Another round, or none: nothing of the old one is left. */
+  private begins(bout: Bout | null): void {
+    this.of = bout;
+    this.tags = [];
+    $('#tags').replaceChildren();
+    this.score.hidden = this.haul.hidden = !bout;
+    this.score.classList.toggle('solo', Boolean(bout && !bout.teams));
+    // the list of where everyone is for themselves is not there where there are two sides
+    this.best('');
+    this.aim.toggleAttribute('hidden', true);
+    this.aims = false;
+    if (!bout) return;
+    const { game } = this;
+    this.tags = game.vehicles.map((v) => {
+      if (v === game.me) return null;
+      const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
+      const name = v.driven ? game.called(v) : '';
+      return new Tag(name, color, v.team === game.me.team, this.leads(v));
+    });
+    $('#tags').append(...this.tags.flatMap((t) => (t ? [t.box] : [])));
+  }
+
+  draw(w: number, h: number): void {
+    const { bout, me } = this.game;
+    if (bout !== this.of) this.begins(bout);
+    if (!bout) return;
+    this.time(minutes(bout.left));
+    this.late(bout.left < 30);
+    const n = me.alive ? (me.load?.n ?? 0) : 0;
+    // where that is what counts, what one had when it was over stays there
+    this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
+    if (bout.teams)
+      this.sides.forEach((s, i) => {
+        const team = i ? 1 - me.team : me.team;
+        s.is(team);
+        s.has(bout.score(team));
+      });
+    else this.best(this.ladder(bout));
+    this.says(this.advice(bout, n));
+    this.names(w, h);
+    this.locks(w, h);
+    this.counts.draw(w, h, this.low);
+  }
+
+  private advice(bout: Bout, n: number): string {
+    if (bout.over || !this.game.me.alive) return '';
+    if (!bout.teams) return '';
+    if (bout.housed(this.game.me, this.game.me.x, this.game.me.y)) return '';
+    return n >= FULL ? 'HUGE! TAKE IT HOME' : n >= PLENTY ? 'TAKE IT HOME' : '';
+  }
+
+  /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
+  private leads(v: Vehicle): boolean {
+    const { bout, heat } = this.game;
+    return bout?.teams === false && heat?.field[0] === v.name;
+  }
+
+  /** The first few, and whoever is here. */
+  private ladder(bout: Bout): string {
+    const { game } = this;
+    const { order } = bout;
+    return order
+      .map((k, i) => ({ v: game.vehicles[k]!, k, i }))
+      .filter(({ v, i }) => i < BEST || v === game.me)
+      .map(({ v, k, i }) =>
+        [
+          i + 1,
+          game.called(v),
+          bout.score(k),
+          GARAGE[v.name].color,
+          v === game.me ? 1 : '',
+          this.leads(v) ? 1 : '',
+        ].join('\t'),
+      )
+      .join('\n');
+  }
+
+  private names(w: number, h: number): void {
+    const { game } = this;
+    const { me } = game;
+    this.told(this.words.map((e) => e.childNodes.length).join());
+    const near = this.tags.flatMap((tag, i) => {
+      const v = game.vehicles[i]!;
+      return tag ? [{ tag, v, far: Math.hypot(v.x - me.x, v.y - me.y) }] : [];
+    });
+    const there: (readonly [x: number, y: number])[] = [];
+    for (const { tag, v, far } of near.sort((a, b) => a.far - b.far)) {
+      const n = v.load?.n ?? 0;
+      // where one's friends are one sees from anywhere, and where whoever leads is
+      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads)) {
+        tag.hide();
+        continue;
+      }
+      const { high } = v.spec.hull;
+      const up = Math.max(high + 9, (v.load?.box[3] ?? 0) + 9, game.finery.top(v) + 5);
+      const [u, t] = game.view.spot(v.x, v.y, v.z + up);
+      const [x, y] = [u * w, Math.max(t * h, SIZES.top)];
+      const { room } = tag;
+      const clear =
+        (y - APART.y * room > this.low || Math.abs(x - w / 2) > APART.words * room) &&
+        !there.some(
+          ([a, b]) => Math.abs(x - a) < APART.x * room && Math.abs(y - b) < APART.y * room,
+        );
+      if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1 || !clear) tag.hide();
+      else {
+        const k = Math.max(0, 1 - far / SIZES.by);
+        tag.put(x, y, SIZES.far + (SIZES.near - SIZES.far) * k, n);
+        there.push([x, y]);
+      }
+    }
+  }
+
+  /** Whoever a rocket or a glove would go for has corners round it. */
+  private locks(w: number, h: number): void {
+    const { game, aim } = this;
+    const { me } = game;
+    const to = me.alive && !game.waiting && !game.bout!.over ? me.prey : null;
+    const at = to?.alive ? game.view.spot(to.x, to.y, to.z + to.spec.mid) : null;
+    const seen = at !== null && at[0] > 0 && at[0] < 1 && at[1] > 0 && at[1] < 1;
+    if (seen !== this.aims) aim.toggleAttribute('hidden', !(this.aims = seen));
+    if (!seen || !to) return;
+    const far = Math.hypot(to.x - me.x, to.y - me.y);
+    const size = Math.max(0.45, Math.min(1.5, 260 / (far + 90)));
+    (aim as SVGElement).style.transform =
+      `translate(${(at[0] * w).toFixed(1)}px, ${(at[1] * h).toFixed(1)}px) scale(${size.toFixed(2)})`;
+  }
+}

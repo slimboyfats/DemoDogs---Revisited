@@ -1,0 +1,185 @@
+import { landOf, type Hills } from '../engine/afar';
+import { settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
+import type { Mesh } from '../engine/mesher';
+import { rowsOf, type Rows } from '../engine/plain';
+import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
+import { Volume } from '../engine/volume';
+import { GARAGE, type Kin, type Make } from '../game/garage';
+import type { Paint } from '../game/prizes';
+import type { Vehicle } from '../models/kit';
+import { coated } from '../models/paints';
+import { portrayed, type Sitter } from '../models/portraits';
+import { CROWDS } from '../models/stadium';
+import { sizeOf, THINGS } from '../models/things';
+import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
+import { kindOf } from '../world/kinds';
+import type { Waters } from '../world/water';
+import { worldOf, type WorldName } from '../world/worlds';
+
+/**
+ * The heavy work of the world, done away from the picture on the phone's other cores: sculpting
+ * everything there is while the page loads, squares of ground, things that lost blocks, things
+ * that go to pieces. Each job says all there is to know, so any builder can do it.
+ */
+export type Job =
+  /** `afar`: with what it looks like from there. */
+  | { kind: 'thing'; name: string; afar?: boolean }
+  /** What a thing that lost blocks looks like from afar. */
+  | { kind: 'distant'; cells: Uint8Array; size: Size; scale: number }
+  /** The ground of a big world as it looks from afar, a stretch of its rows; `quick`: about. */
+  | { kind: 'plain'; world: WorldName; from: number; rows: number; quick: boolean }
+  /** The land that lies beyond it. */
+  | { kind: 'beyond'; world: WorldName }
+  | { kind: 'vehicle'; make: Kin }
+  /** The same in a coat of paint one won. */
+  | { kind: 'painted'; make: Make; paint: Paint }
+  /** A small picture of something there is to win, so many points wide and high and with a line round
+   * it. */
+  | { kind: 'portrait'; who: Sitter; w: number; h: number; line: number }
+  | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
+  | {
+      kind: 'settle';
+      cells: Uint8Array;
+      size: Size;
+      root: Root;
+      coarse: number;
+      crumb: number;
+      bears: number;
+      propped: boolean;
+    }
+  | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number };
+
+export type Size = readonly [number, number, number];
+
+export interface Done {
+  thing: Shaped;
+  distant: Distant;
+  plain: Rows;
+  beyond: Hills;
+  vehicle: Assembled;
+  painted: Assembled;
+  portrait: { readonly dots: Uint8ClampedArray };
+  square: SquareMade;
+  settle: Broken;
+  shatter: { readonly bits: readonly Bit[] };
+}
+
+/** A vehicle with the pictures of all its parts, by their blocks: many a part is there twice. */
+export interface Assembled {
+  readonly vehicle: Vehicle;
+  readonly shaped: ReadonlyMap<Volume, Shaped>;
+}
+
+const volumeOf = (cells: Uint8Array, [x, y, z]: Size): Volume => new Volume(x, y, z, cells);
+
+function assemble(vehicle: Vehicle): Assembled {
+  const all = new Map<Volume, Shaped>();
+  for (const p of vehicle.parts)
+    for (const v of [p.vol, ...(p.frames ?? [])]) if (!all.has(v)) all.set(v, shaped(v));
+  return { vehicle, shaped: all };
+}
+
+/** What the ground of a world is made of, for the one last asked about. */
+let ground: {
+  world: WorldName;
+  made: Ground;
+  waters: Waters | null;
+  /** Whether it is looked at from every side. */
+  round: boolean;
+} | null = null;
+
+export function work<J extends Job>(job: J): Done[J['kind']] {
+  const done = (): Done[Job['kind']] => {
+    switch (job.kind) {
+      case 'thing': {
+        const { name, afar } = job;
+        const crowd = afar ? CROWDS[name]?.() : null;
+        return shaped(THINGS[name]!(), sizeOf(name), kindOf(name), afar, crowd);
+      }
+      case 'distant':
+        return distant(volumeOf(job.cells, job.size), job.scale);
+      case 'plain': {
+        const { floor, arena } = worldOf(job.world);
+        return rowsOf(floor!, arena!.whole, job.from, job.rows, job.quick);
+      }
+      case 'beyond': {
+        const { arena, day } = worldOf(job.world);
+        return landOf(arena!.beyond, day.from);
+      }
+      case 'vehicle':
+        return assemble(GARAGE[job.make].model());
+      case 'painted':
+        return assemble(coated(GARAGE[job.make].model(), job.make, job.paint));
+      case 'portrait':
+        return { dots: portrayed(job.who, job.w, job.h, job.line) };
+      case 'square':
+        if (ground?.world !== job.world) {
+          const w = worldOf(job.world);
+          ground = {
+            world: job.world,
+            made: w.ground(w.course()),
+            waters: w.waters ?? null,
+            round: w.arena !== undefined,
+          };
+        }
+        return buildSquare(ground.made, job.a, job.b, job.digs, ground.waters, ground.round);
+      case 'settle':
+        return settle(
+          volumeOf(job.cells, job.size),
+          job.root,
+          job.coarse,
+          job.crumb,
+          job.bears,
+          job.propped,
+        );
+      case 'shatter':
+        return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
+    }
+  };
+  return done() as Done[J['kind']];
+}
+
+/** What can be handed over for good, instead of copied, when the work is sent back. */
+export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
+  const out: ArrayBuffer[] = [];
+  const give = (...l: readonly Uint8Array[]): void => {
+    for (const a of l) out.push(a.buffer as ArrayBuffer);
+  };
+  const mesh = (m?: Mesh | null): void => {
+    if (!m) return;
+    out.push(m.quads.buffer as ArrayBuffer);
+    give(m.faces);
+    mesh(m.glass);
+  };
+  const far = (d: Distant): void => {
+    for (const l of d.looks) mesh(l.mesh);
+    give(d.casts.cells);
+  };
+  const shape = (s: Shaped): void => {
+    give(s.vol.cells);
+    mesh(s.mesh);
+    mesh(s.rough);
+    if (s.distant) far(s.distant);
+    for (const c of s.crowd ?? []) mesh(c.mesh);
+  };
+  if ('vol' in done) shape(done);
+  else if ('looks' in done) far(done);
+  else if ('colours' in done) give(done.colours);
+  else if ('dots' in done) out.push(done.dots.buffer as ArrayBuffer);
+  else if ('cake' in done) out.push(done.corners, done.order.buffer as ArrayBuffer);
+  else if ('vehicle' in done) done.shaped.forEach(shape);
+  else if ('soil' in done) {
+    mesh(done.mesh);
+    give(done.heights, done.tops, done.soil);
+  } else {
+    for (const b of done.bits) {
+      give(b.cells);
+      mesh(b.mesh);
+    }
+    if ('mesh' in done) {
+      mesh(done.mesh);
+      mesh(done.rough);
+    }
+  }
+  return out;
+}

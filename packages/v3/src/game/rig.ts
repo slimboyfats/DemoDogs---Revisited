@@ -1,0 +1,139 @@
+import type { Handle, Renderer } from '../engine/renderer';
+import type { Volume } from '../engine/volume';
+import { chain, hung, moved, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
+import type { Part, Vehicle } from '../models/kit';
+import type { Pose } from '../models/place';
+import type { Assembled } from '../work/jobs';
+import { letGo, makeModel, Solid, type Model } from '../world/solid';
+
+/** What vehicles of one make share while they are whole. */
+export interface Stock {
+  readonly vehicle: Vehicle;
+  readonly models: readonly Model[];
+  /** The later pictures of parts that run round, a track's links. */
+  readonly frames: readonly (readonly Handle[])[];
+}
+
+/** `under`: the same make without its coat of paint, for one that has one. */
+export function makeStock(r: Renderer, { vehicle, shaped }: Assembled, under?: Vehicle): Stock {
+  const seen = new Map<Volume, Model>();
+  const model = (name: string, v: Volume, plain?: Volume): Model => {
+    let m = seen.get(v);
+    if (!m) seen.set(v, (m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' }, 1, plain)));
+    return m;
+  };
+  return {
+    vehicle,
+    models: vehicle.parts.map((p, i) => model(p.name, p.vol, under?.parts[i]!.vol)),
+    frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v).h)),
+  };
+}
+
+/** Nobody drives any of these any more, nor will. */
+export function dropStock(r: Renderer, { models, frames }: Stock): void {
+  const all = new Set<Handle>(frames.flat());
+  for (const { h, rough, distant } of new Set(models)) {
+    all.add(h);
+    if (rough) all.add(rough);
+    letGo(r, distant);
+  }
+  for (const h of all) r.release(h);
+}
+
+/** What a car has on its roof to shoot with. */
+const GUNS: ReadonlySet<string> = new Set(['gun', 'pod']);
+
+/** One part of a vehicle on the road: it has blocks to lose, and can come off. */
+export class RigPart extends Solid {
+  readonly joint: Mat4 = translation(0, 0, 0);
+  /** Left at home: it is not there, and does not come back. */
+  off = false;
+
+  constructor(
+    model: Model,
+    readonly part: Part,
+    readonly on: RigPart | null,
+    readonly frames: readonly Handle[],
+  ) {
+    super(model, translation(0, 0, 0));
+  }
+}
+
+const NONE: Vec3 = [0, 0, 0];
+
+/** A vehicle's parts, each hung where it belongs. */
+export class Rig {
+  readonly parts: readonly RigPart[];
+  private readonly named: ReadonlyMap<string, RigPart>;
+
+  constructor(stock: Stock) {
+    const parts: RigPart[] = [];
+    stock.vehicle.parts.forEach((p, i) => {
+      const on = p.on ? parts.find((o) => o.part.name === p.on)! : null;
+      parts.push(new RigPart(stock.models[i]!, p, on, stock.frames[i]!));
+    });
+    this.parts = parts;
+    this.named = new Map(parts.map((p) => [p.part.name, p]));
+  }
+
+  part(name: string): RigPart {
+    return this.named.get(name)!;
+  }
+
+  /** Where nobody shoots, cars come without their guns. */
+  bare(): void {
+    for (const p of this.parts) if (GUNS.has(p.part.name)) p.off = p.gone = true;
+  }
+
+  /** Put every part in its place: the vehicle at `at`, its parts turned by `pose`, moved up by `lift`. */
+  place(at: Mat4, pose: Pose, lift: Readonly<Record<string, number>> = {}): void {
+    for (const s of this.parts) {
+      if (s.gone) continue;
+      if (s.on?.gone) {
+        s.gone = true;
+        continue;
+      }
+      const { part: p } = s;
+      const t = pose[p.name] ?? NONE;
+      const left = p.flip ?? false;
+      hung(
+        s.on ? s.on.joint : at,
+        p.at[0],
+        p.at[1],
+        p.at[2] + (lift[p.name] ?? 0),
+        t[0],
+        left ? -t[1] : t[1],
+        t[2] + (left ? Math.PI : 0),
+        s.joint,
+      );
+      moved(s.joint, -p.pivot[0], -p.pivot[1], -p.pivot[2], s.m);
+      s.moved();
+    }
+    this.at = at;
+  }
+
+  private at: Mat4 = translation(0, 0, 0);
+
+  /** Where a part belongs, whether it is there or not. */
+  hang({ part: p, on }: RigPart): Mat4 {
+    return chain(
+      on ? this.hang(on) : this.at,
+      on ? translation(...on.part.pivot) : translation(0, 0, 0),
+      translation(...p.at),
+      rotation(2, p.flip ? Math.PI : 0),
+      translation(-p.pivot[0], -p.pivot[1], -p.pivot[2]),
+    );
+  }
+
+  /** `ran`: how far each part with later pictures has run, in pictures. */
+  draw(r: Renderer, ran: Readonly<Record<string, number>> = {}): void {
+    for (const s of this.parts) {
+      if (s.gone) continue;
+      const n = s.frames.length + 1;
+      const f = ((Math.floor(ran[s.part.name] ?? 0) % n) + n) % n;
+      // one that was hit has only the picture of itself as it is now
+      if (f > 0 && !s.own) r.draw(s.frames[f - 1]!, s.m);
+      else s.draw(r);
+    }
+  }
+}

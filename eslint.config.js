@@ -104,8 +104,54 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/client/**/*.ts'],
+    files: ['packages/client/**/*.ts', 'packages/v3/**/*.ts'],
     languageOptions: { globals: globals.browser },
+  },
+  {
+    // what can be set can be read: a setter by itself reads as `undefined`, and TypeScript says nothing
+    files: ['packages/v3/**/*.ts'],
+    rules: { 'accessor-pairs': 'error' },
+  },
+  {
+    // V3 is the same race on every phone: what each browser works out in a way of its own is either
+    // replaced (packages/v3/src/engine/exact.ts) or not used. Sounds are only there to be heard.
+    files: ['packages/v3/src/**/*.ts'],
+    ignores: ['packages/v3/src/sound/**', '**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...['BinaryExpression[operator="**"]', 'AssignmentExpression[operator="**="]'].map(
+          (selector) => ({
+            selector,
+            message:
+              'Powers differ from browser to browser: use sq, cube or pow of engine/exact.ts.',
+          }),
+        ),
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...[
+          'pow',
+          'log2',
+          'log10',
+          'log1p',
+          'expm1',
+          'tanh',
+          'sinh',
+          'cosh',
+          'acos',
+          'asin',
+          'acosh',
+          'asinh',
+          'atanh',
+          'cbrt',
+        ].map((property) => ({
+          object: 'Math',
+          property,
+          message: `Math.${property} differs from browser to browser: add one of our own to packages/v3/src/engine/exact.ts.`,
+        })),
+      ],
+    },
   },
   {
     files: ['scripts/**/*.{js,mjs,ts}', '*.{js,ts}', 'packages/*/*.{js,ts}'],

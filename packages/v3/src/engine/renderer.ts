@@ -1,0 +1,934 @@
+import { Afar, LOW, type Beyond, type Hills } from './afar';
+import { about, clip, type Area } from './area';
+import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
+import { Blades } from './blades';
+import { Domes } from './domes';
+import { pow, sq } from './exact';
+import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
+import { HALF_FS, tryFS } from './halves';
+import { Kept, SWELL, UNIT, type Still } from './kept';
+import { lights, NOON, type Light } from './light';
+import { Marks } from './marks';
+import { linear, M, MATERIAL_ROWS, materialOf, materialTable } from './materials';
+import { lookAt, mul, perspective, sides, type Mat4, type Vec3 } from './math';
+import type { Mesh } from './mesher';
+import { COAT_ROWS } from './coats';
+import { Dusky } from './dusky';
+import { COAT_FS, coatVS, groundFS, groundVS, LIGHT_FS, PAINT_FS, SQUARE } from './painter';
+import { Plain } from './plain';
+import { Cheers } from './cheers';
+import { POOL_FS, POOL_VS, Pools } from './pools';
+import { Screens } from './screens';
+import * as S from './shaders';
+import { PASS, Store, type Handle } from './store';
+import { Swarm } from './swarm';
+import { Rings, WATER_FS, waterVS } from './water';
+
+export type { Area } from './area';
+export type { Still } from './kept';
+export { PASS, type Handle } from './store';
+
+/**
+ * Draws the world of blocks, straight to the screen. What stays as it is from one frame to the next
+ * is kept (kept.ts): the shadows of what stands still, what stands about a place, the ground with
+ * all that grows on it. A frame is then the shadows of what moves, the things in the picture, those
+ * near first, and the ground under them.
+ */
+export interface Camera {
+  /** The place on the ground the picture is about. */
+  readonly at: Vec3;
+  /** How far the eye is from it, in blocks. */
+  readonly away: number;
+  /** How steeply it looks down, in radians: a quarter turn is straight down. */
+  readonly tilt: number;
+  /** Which way the picture faces: 0 looks along +y. */
+  readonly heading?: number;
+  /** The lens: how much it takes in up and down, in radians. */
+  readonly lens: number;
+  /** What is nearer to the eye than this, or further from it, is not in the picture: where nothing
+   * is said, that goes by how far away the eye is. */
+  readonly near?: number;
+  readonly far?: number;
+}
+
+/** What more is wanted of a chip than all of them can do. */
+const ASKED = [
+  'WEBGL_multi_draw',
+  'KHR_parallel_shader_compile',
+  'EXT_texture_filter_anisotropic',
+] as const;
+
+export interface Options {
+  /** The map of the shadows of what moves: as many points as a square of this side has. */
+  readonly shadow?: number;
+  /** Smooth the edges of things. */
+  readonly smooth?: boolean;
+  /** Whatever changed is drawn anew at once, however long that takes, and not by and by: for who
+   * looks at single pictures. */
+  readonly thorough?: boolean;
+}
+
+/** How far under the road a shadow can still fall. */
+const BELOW = 12;
+/** How far down the picture what stands before a place may be. */
+const VEIL = 170;
+/** The picture is drawn in slices from the eye on, as what is near hides what is far: how many, and
+ * where they begin in a world that is looked at from all round. */
+const SLICES = 8;
+const FROM = [70, 140, 220, 330, 480, 700, 1000] as const;
+/** There the shadows of what moves are worked out for so far about a place this far before the one
+ * the picture is about: what is further off is too small for one to miss them. */
+const MOVING = { ahead: 190, about: 300 } as const;
+
+/** In a big world what is further off than this from the eye is seen from afar whatever is known of
+ * it; the ground goes over into the picture of it from so much of the way out on, and to where. */
+const OVER = { from: 0.72, to: 0.93 } as const;
+/** A block takes in no less than this many points of the screen, or bigger ones are drawn. */
+const LEAST = 1.7;
+/** How high up the middle of a thing is, more or less; and what is right beside the eye counts as this
+ * part of how far off it is, as nobody sees it there. */
+const MIDDLING = 40;
+const SIDEWAYS = 0.4;
+
+/** What draws things of blocks: lit there and then, or painted before. */
+type Blocks = 'block' | 'thing' | 'sun' | 'pane';
+
+/** How bright what tyres leave is, and the ground they leave it on, beside the materials of `place`:
+ * rubber on the road, trodden earth, pressed grass, scratched ice. */
+const TREADS = [1, 0.72, 1, 1, 1.15, 0.6, 1, 0.92] as const;
+
+/** No world at all. */
+const NOWHERE: Still = {
+  stands: () => undefined,
+  soil: () => null,
+  level: 12,
+  high: 0,
+};
+
+/** In ice one sees what stands on it upside down: what is no further off than this, and its loose
+ * cubes. */
+const MIRROR = 1150;
+/** The eye as far under the ice as it is over it, and the picture it has of what stands there: right
+ * where that is seen in the ice. */
+const under = (vp: Mat4, [x, y, z]: Vec3): { vp: Mat4; eye: Vec3 } => ({
+  vp: vp.map((v, i) => (i >> 2 === 2 ? -v : v)),
+  eye: [x, y, -z],
+});
+
+/** What one pass takes in: what is whole, and what has a hole in it. */
+type Picked = readonly [readonly Run[], readonly Run[]];
+
+export class Renderer {
+  readonly gl: WebGL2RenderingContext;
+  /** What stands and lies still here. */
+  still: Still = NOWHERE;
+  /** Towards the sun, and the light of the day as the shaders are given it. */
+  private sun: Vec3 = NOON.from;
+  private day = lights(NOON);
+  private living: readonly [number, number] = [0, 0];
+  /** What colour shade is beside the light it is taken out of. */
+  private dusk: Vec3 = [1, 1, 1];
+  private readonly earth = new Float32Array(24);
+  /** What the last frame came to, over all its passes. */
+  drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
+  /** How solid cubes, smoke and glow are handed over. */
+  readonly cubes: Swarm;
+  readonly softs: Swarm;
+  readonly halos: Swarm;
+  /** What tyres have left on the ground: these stay until they are cleared. */
+  readonly marks = new Marks();
+  /** Shade and light on the ground for this frame. */
+  readonly pools = new Pools();
+  /** What those who watch do just now. */
+  readonly cheers = new Cheers();
+  /** What o'clock it is, in seconds: water runs by it; and the rings on it. */
+  time = 0;
+  readonly rings = new Rings();
+  /** Whether what is handed over now is in the sun whatever stands before that. */
+  sunned = false;
+  /** A place that is to be seen whatever stands before it, and how wide a hole that takes; and how
+   * wide a way from there to the eye loose cubes leave free. */
+  readonly hole = { x: 0, y: 0, z: 0, r: 0, clear: 0 };
+  /** Whether what is handed over now has that hole cut into it. */
+  cut = false;
+  /** Whether it is under the ice, or a part of it is. */
+  sunk = false;
+  /** The planes that shut in the picture there is to be. */
+  private planes: Float64Array = new Float64Array(0);
+
+  readonly kept: Kept;
+  private readonly store: Store;
+  /** Everything that is drawn this frame. */
+  private readonly all: Batch;
+  /** Whether any of it has a hole in it. */
+  private cuts = false;
+  /** Whether all of it is to have one, as this picture is there to try everything out. */
+  private tries = false;
+  private readonly matTex: WebGLTexture;
+  private readonly programs: Record<
+    | Blocks
+    | 'ground'
+    | 'lawn'
+    | 'far'
+    | 'water'
+    | 'mark'
+    | 'pool'
+    | 'cube'
+    | 'cubeSun'
+    | 'soft'
+    | 'halo'
+    | 'above'
+    | 'floor'
+    | 'round'
+    | 'light'
+    | 'paint'
+    | 'coat'
+    | 'half'
+    | 'tryFlat'
+    | 'tryBook',
+    Program
+  >;
+  /** The same for what has a hole in it. They leave points out, which costs a phone much, so
+   * nothing else is drawn with them. */
+  private readonly holed: Record<Blocks, Program>;
+  private readonly afar: Afar;
+  /** The ground of a big world as it is from afar. */
+  readonly plain: Plain;
+  /** The grass that stands about the place the picture is about. */
+  readonly blades: Blades;
+  /** The big screens round an arena. */
+  readonly screens: Screens;
+  /** The domes over the homes of an arena, for this frame. */
+  readonly domes: Domes;
+  /** Where the eye was when what is kept was last seen to, the place the picture was about, and how
+   * many points of the screen a block a thousand off is broad. `ahead`: which way the eye looks. */
+  from: Vec3 = [0, 0, 0];
+  private at: Vec3 = [0, 0, 0];
+  private ahead: Vec3 = [0, 1, 0];
+  private broad = 1;
+  private shadow: Target | null = null;
+  private shape = '';
+  private readonly shadowSize: number;
+  private readonly thorough: boolean;
+  private readonly matrix = new Float32Array(16);
+  private readonly dusky = new Dusky();
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    options: Options = {},
+  ) {
+    const gl = canvas.getContext('webgl2', {
+      antialias: options.smooth ?? true,
+      alpha: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: false,
+    });
+    if (!gl) throw new Error('This phone cannot run WebGL2.');
+    this.gl = gl;
+    // whoever asks for something more of the chip has to wait until it is done with all it was told
+    // before: so all of that is asked for at once
+    const [takes] = ASKED.map((name) => gl.getExtension(name) as unknown) as [Many | null];
+    this.shadowSize = options.shadow ?? 1536;
+    this.thorough = options.thorough ?? false;
+    const many = takes !== null;
+    // all of them set to work at once: most phones build them side by side
+    const make = (name: string, vs: string, fs: string): Program =>
+      new Program(gl, name, vs, fs, UNIT);
+    const blocks = (cut: boolean): Record<Blocks, Program> => ({
+      block: make('block', S.blockVS(many, cut), S.blockFS(cut)),
+      thing: make('thing', S.thingVS(many, cut), S.thingFS(cut)),
+      sun: make('sun', S.sunVS(many, cut), S.depthFS(cut)),
+      pane: make('pane', S.blockVS(many, cut), S.paneFS(cut)),
+    });
+    this.programs = {
+      ...blocks(false),
+      ground: make('ground', groundVS(many), groundFS()),
+      lawn: make('lawn', groundVS(many, true), groundFS(true)),
+      far: make('far', S.farVS(many), S.FAR_FS),
+      water: make('water', waterVS(many), WATER_FS),
+      mark: make('mark', S.MARK_VS, S.MARK_FS),
+      pool: make('pool', POOL_VS, POOL_FS),
+      cube: make('cube', S.CUBE_VS, S.CUBE_FS),
+      cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.depthFS()),
+      soft: make('soft', S.SOFT_VS, S.SOFT_FS),
+      halo: make('halo', S.HALO_VS, S.HALO_FS),
+      above: make('above', S.aboveVS(many), S.ABOVE_FS),
+      floor: make('floor', S.SHEET_VS, S.FLOOR_FS),
+      round: make('round', S.SHEET_VS, S.ROUND_FS),
+      light: make('light', S.SHEET_VS, LIGHT_FS),
+      paint: make('paint', S.SHEET_VS, PAINT_FS),
+      coat: make('coat', coatVS(many, COAT_ROWS), COAT_FS),
+      half: make('half', S.SHEET_VS, HALF_FS),
+      tryFlat: make('try', S.SHEET_VS, tryFS(false)),
+      tryBook: make('try', S.SHEET_VS, tryFS(true)),
+    };
+    this.holed = blocks(true);
+    this.afar = new Afar(gl, UNIT);
+    this.domes = new Domes(gl, UNIT);
+    this.blades = new Blades(gl, UNIT);
+    this.screens = new Screens(gl, UNIT);
+    this.plain = new Plain(gl, UNIT);
+    this.store = new Store(gl);
+    this.all = new Batch(gl, this.store, takes, 0);
+    this.kept = new Kept(gl, this.store, takes, this.programs);
+    this.cubes = new Swarm(gl);
+    this.softs = new Swarm(gl);
+    this.halos = new Swarm(gl, true);
+
+    this.matTex = texture(gl, gl.NEAREST);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      256,
+      MATERIAL_ROWS,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      materialTable(),
+    );
+    this.place(NOON, M.asphalt, M.rubber, M.sand, M.dirt);
+  }
+
+  /**
+   * Where all this is: the light of the day, and what tyres run on, material by material: the road,
+   * what they leave on it, the earth beside it, and that when it is trodden. Nothing that was kept
+   * holds after this.
+   */
+  place(day: Light, road: number, worn: number, earth: number, trodden: number): void {
+    this.sun = day.from;
+    this.day = lights(day);
+    this.living = [day.breeze ?? 0, day.glitter ?? 0];
+    const all = [road, worn, earth, trodden, M.grassLight, M.grassDark, M.ice, M.iceWhite];
+    all.forEach((m, i) => {
+      const much = TREADS[i]!;
+      linear(materialOf(m).color).forEach((c, k) => (this.earth[i * 3 + k] = c * much));
+    });
+    // the sky alone beside sky and sun, on a level place: how much of each colour is left there
+    const left = [0, 1, 2].map((c) => {
+      const sky = this.day[12 + c]!;
+      return Math.sqrt(sky / (sky + this.day[c]! * day.from[2]));
+    });
+    const mean = left[0]! * 0.3 + left[1]! * 0.55 + left[2]! * 0.15;
+    this.dusk = left.map((l) => l / mean) as unknown as Vec3;
+    this.kept.clear(this.sun);
+  }
+
+  /** What lies beyond the world, as `landOf` has it, or that nothing does. */
+  beyond(b: Beyond | null, hills: Hills | null): void {
+    if (b && hills) this.afar.lay(b, hills);
+    else this.afar.clear();
+  }
+
+  /** Put a mesh on the graphics chip. */
+  upload(mesh: Mesh, passes: number = PASS.all): Handle {
+    return this.store.upload(mesh, passes);
+  }
+
+  /** Forget a mesh: its place goes to the next one. Nothing may draw it after this. */
+  release(h: Handle): void {
+    this.store.release(h);
+    // what was drawn of it in this frame is not
+    for (const p of [h, h.glass]) if (p) this.all.forget(p);
+  }
+
+  /** How many rectangles there is room for, and how many of those places are taken. */
+  get held(): { room: number; taken: number } {
+    return this.store.held;
+  }
+
+  /** Whether all that draws has been made ready: before that the first picture has to wait for it. */
+  get built(): boolean {
+    return (
+      this.afar.done &&
+      this.domes.done &&
+      this.blades.done &&
+      this.screens.done &&
+      this.plain.done &&
+      [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
+    );
+  }
+
+  /** The name of the chip that draws, as far as the browser tells it. */
+  get chip(): string {
+    const { gl } = this;
+    const more = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
+
+  /** How coarser copies of pictures are made on it. */
+  get ways(): string {
+    return this.kept.ways.join(' and ');
+  }
+
+  /** Wait until the chip has drawn all it was given: only to find out how long that takes. */
+  wait(): void {
+    const { gl } = this;
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  /** Whether something there that reaches so far may stand before the place that is to be seen. */
+  before(x: number, y: number, reach: number): boolean {
+    const { hole } = this;
+    if (this.still.whole) {
+      // somewhere on the way from the eye to it
+      if (hole.r <= 1) return false;
+      const [ex, ey] = this.from;
+      const [dx, dy] = [ex - hole.x, ey - hole.y];
+      const l = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - hole.x) * dx + (y - hole.y) * dy) / l));
+      return Math.hypot(hole.x + dx * t - x, hole.y + dy * t - y) < reach + hole.r;
+    }
+    return (
+      hole.r > 1 &&
+      Math.abs(x - hole.x) < reach + hole.r &&
+      y - reach < hole.y &&
+      y + reach > hole.y - VEIL
+    );
+  }
+
+  /** Whether all is known about a stretch that has something so high on it: else it is to be drawn
+   * as from afar. */
+  knows(area: Area, high: number): boolean {
+    return this.kept.knows(area, high);
+  }
+
+  /** How big the blocks have to be of what is so far off. What counts is how far ahead of the eye it
+   * is and not how far from it: towards its edges a picture shows all a good deal bigger. */
+  size(x: number, y: number): number {
+    const { from, ahead } = this;
+    const [dx, dy] = [x - from[0], y - from[1]];
+    const deep = dx * ahead[0] + dy * ahead[1] + (MIDDLING - from[2]) * ahead[2];
+    return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
+  }
+
+  /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
+   * `ly` for each block it is high, its foot staying where it is. */
+  draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+    if (this.kept.reach < Infinity) {
+      const [x, y, z, r] = [m[12]!, m[13]!, m[14]!, h.reach];
+      if (!this.kept.knows(about(x, y, Math.min(r, 32)), Math.max(z, 0) + 32)) {
+        this.far(h, m, lx, ly);
+        return;
+      }
+    }
+    this.put(h, m, lx, ly);
+  }
+
+  /** The same where one knows that all is known about the place. */
+  put(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+    const { all } = this;
+    all.may = PASS.picture | PASS.glass | PASS.sun | (this.sunk ? SUNK : 0) | this.holes();
+    all.own[3] = this.sunned ? 1 : 0;
+    all.draw(h, m, lx, ly);
+  }
+
+  /** The same for something that stands still, `who`: what it looks like in its light, and the
+   * shadow it throws, are kept. `thrown`: its shadow goes along with it as it leans. */
+  stand(who: object, h: Handle, m: Mat4, lx = 0, ly = 0, thrown = false): void {
+    const { all, kept } = this;
+    const coat = kept.coats.of(who, h, m, kept.slope);
+    all.may =
+      (coat ? PASS.coat : PASS.picture) | PASS.glass | (thrown ? PASS.sun : 0) | this.holes();
+    if (coat) all.own.set([coat.at - h.base, 0, 0, 0]);
+    all.draw(h, m, lx, ly);
+    if (coat) all.own.set(PLAIN);
+  }
+
+  /** The same for what is so far off that nothing is kept about it: lit by the sun and the sky, in
+   * no shade at all, and with the air there is in between. */
+  far(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+    this.all.may = PASS.far;
+    this.all.draw(h, m, lx, ly);
+  }
+
+  private holes(): number {
+    if (!this.cut && !this.tries) return 0;
+    this.cuts = true;
+    return CUT;
+  }
+
+  /** Draw a square of the ground, as it was painted if it was. */
+  ground(h: Handle, m: Mat4, a: number, b: number): void {
+    const { all, still, kept } = this;
+    if (
+      still.sees !== undefined &&
+      !this.close(
+        (a + 0.5) * SQUARE,
+        (b + 0.5) * SQUARE,
+        kept.reach * (OVER.to - 1) + SQUARE * 0.75,
+      )
+    )
+      return;
+    const layer = kept.layer(a, b);
+    if (still.sees !== undefined) {
+      // where it is not painted yet it is seen as from afar
+      if (layer < 0) return;
+      this.plain.leave(a, b);
+      if (this.living[0] || still.tufts) {
+        const [x, y, z] = this.from;
+        const [mx, my] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
+        this.blades.square(m[12]!, m[13]!, layer, Math.hypot(mx - x, my - y, z));
+      }
+    }
+    all.may = (layer < 0 ? PASS.bare : PASS.back) | PASS.water;
+    const { own } = all;
+    own[0] = m[12]!;
+    own[1] = m[13]!;
+    own[2] = 0;
+    own[3] = layer;
+    all.draw(h, m);
+    own.set(PLAIN);
+  }
+
+  /** Whether a place is so near to the one the picture is about that something may be kept there,
+   * or no more than `room` further off. */
+  close(x: number, y: number, room: number): boolean {
+    return sq(x - this.at[0]) + sq(y - this.at[1]) < sq(this.kept.reach + room);
+  }
+
+  /** Where the eye is, and the matrix that puts the world on the screen. */
+  view(cam: Camera, aspect: number): { eye: Vec3; vp: Mat4 } {
+    const a = cam.heading ?? 0;
+    const flat = Math.cos(cam.tilt) * cam.away;
+    const eye: Vec3 = [
+      cam.at[0] - Math.sin(a) * flat,
+      cam.at[1] - Math.cos(a) * flat,
+      cam.at[2] + Math.sin(cam.tilt) * cam.away,
+    ];
+    const vp = mul(
+      perspective(cam.lens, aspect, cam.near ?? cam.away * 0.4, cam.far ?? cam.away * 2.2),
+      lookAt(eye, cam.at, [0, 0, 1]),
+    );
+    return { eye, vp };
+  }
+
+  private get aspect(): number {
+    return this.canvas.width / this.canvas.height;
+  }
+
+  /** Where the corners of the picture are on level ground `z` high, the lower ones first. */
+  private onGround(cam: Camera, z: number): (readonly [number, number])[] {
+    const { eye } = this.view(cam, this.aspect);
+    const a = cam.heading ?? 0;
+    const up = Math.tan(cam.lens / 2);
+    const c = Math.cos(cam.tilt);
+    const s = Math.sin(cam.tilt);
+    const out: (readonly [number, number])[] = [];
+    for (const v of [-up, up])
+      for (const h of [-up * this.aspect, up * this.aspect]) {
+        // the ray through a corner, down to the ground; a level one goes far, not for ever
+        const ahead = c + s * v;
+        const t = (eye[2] - z) / Math.max(s - c * v, 0.15);
+        out.push([
+          eye[0] + (Math.sin(a) * ahead + Math.cos(a) * h) * t,
+          eye[1] + (Math.cos(a) * ahead - Math.sin(a) * h) * t,
+        ]);
+      }
+    return out;
+  }
+
+  /** The stretch of the ground a camera shows, its corners taken in: down at the lower edge of the
+   * picture that of a rise begins before level ground does. */
+  shows(cam: Camera): Area {
+    const { whole, sees } = this.still;
+    if (whole && sees !== undefined) return clip(about(cam.at[0], cam.at[1], sees), whole);
+    return whole ?? round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
+  }
+
+  /** Whether any of a ball is in the picture there is to be: what is not need not be handed over.
+   * After `prepare`. */
+  sees(x: number, y: number, z: number, r: number): boolean {
+    const { planes } = this;
+    for (let p = 0; p < planes.length; p += 4)
+      if (planes[p]! * x + planes[p + 1]! * y + planes[p + 2]! * z + planes[p + 3]! < -r)
+        return false;
+    return true;
+  }
+
+  /** The stretch of level ground the shadows of all a camera shows fall on, that and whatever
+   * stands there. */
+  private cast(cam: Camera): Area {
+    const [ux, uy, uz] = this.sun;
+    const whole = this.still.whole && this.shows(cam);
+    return round(
+      [-BELOW, this.still.high].flatMap((z) =>
+        (whole
+          ? ([[whole.x0, whole.y0] as const, [whole.x1, whole.y1] as const] as const)
+          : this.onGround(cam, z)
+        ).map(([x, y]) => [x - (z * ux) / uz, y - (z * uy) / uz] as const),
+      ),
+    );
+  }
+
+  /** The stretch of it the shadows of what moves are worked out for. */
+  private stirs(cam: Camera): Area {
+    if (!this.still.whole) return this.cast(cam);
+    const a = cam.heading ?? 0;
+    return about(
+      cam.at[0] + Math.sin(a) * MOVING.ahead,
+      cam.at[1] + Math.cos(a) * MOVING.ahead,
+      MOVING.about,
+    );
+  }
+
+  /**
+   * See to what is kept, for a frame that looks like this: to be called before anything is handed
+   * over for it.
+   */
+  prepare(cam: Camera): void {
+    const { eye, vp } = this.view(cam, this.aspect);
+    const planes = (this.planes = sides(vp));
+    const within = (a: number, b: number): boolean => {
+      const [x, y] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
+      for (let p = 0; p < 16; p += 4)
+        if (planes[p]! * x + planes[p + 1]! * y + planes[p + 3]! < -REACH) return false;
+      return true;
+    };
+    // how many points of the screen a block in the middle of it is broad
+    const fine =
+      this.canvas.height /
+      (2 * Math.tan(cam.lens / 2) * Math.hypot(...eye.map((v, i) => v - cam.at[i]!)));
+    bind(this.gl, UNIT.u_mats, this.matTex);
+    this.from = eye;
+    this.at = cam.at;
+    this.blades.begin(cam.away, this.still.tufts !== undefined);
+    const off = cam.at.map((v, i) => v - eye[i]!) as [number, number, number];
+    this.ahead = off.map((v) => v / Math.hypot(...off)) as [number, number, number];
+    this.broad = this.canvas.height / (2 * Math.tan(cam.lens / 2) * 1000);
+    this.kept.step(
+      this.still,
+      { view: this.shows(cam), within, cast: this.cast(cam), fine, eye, at: cam.at },
+      this.day,
+      this.sun,
+      this.thorough,
+    );
+  }
+
+  /**
+   * Have `draws` draw a frame that also has in it whatever only comes in a fight: smoke, light,
+   * loose cubes, marks, holes in things, all of no size. A chip makes a program ready for good when
+   * it first draws with it, and the picture that has to wait for that comes too late.
+   */
+  rehearse(draws: () => void): void {
+    const { marks, pools } = this;
+    this.tries = true;
+    for (const l of [this.cubes, this.softs, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
+    pools.shade(0, 0, 0, 0, 0, 0, 0, 1);
+    const none = !marks.n;
+    if (none) marks.lay(0, 0, 0, 0, 0, 0);
+    draws();
+    if (none) marks.clear();
+    this.tries = false;
+  }
+
+  /** Draw everything handed over since the last frame, and forget it. */
+  frame(cam: Camera): void {
+    const { gl, programs, all, kept } = this;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    const { aspect } = this;
+    const whole = this.still.whole !== undefined;
+    this.fit(whole ? 1 : aspect);
+    const shadow = this.shadow!;
+    const { eye, vp } = this.view(cam, aspect);
+
+    // the map of what moves takes in all the picture shows and moves by whole points, its points of
+    // a size out of a list: or shadows would crawl
+    const area = this.stirs(cam);
+    const least = Math.max(
+      (area.x1 - area.x0) / (shadow.w - 4),
+      (area.y1 - area.y0) / (shadow.h - 4),
+    );
+    const texel = pow(1.04, Math.ceil(Math.log(least) / Math.log(1.04)));
+    const [lx, ly] = [shadow.w * texel, shadow.h * texel];
+    const ox = Math.round((area.x0 + area.x1 - lx) / 2 / texel) * texel;
+    const oy = Math.round((area.y0 + area.y1 - ly) / 2 / texel) * texel;
+    const sunVP = this.matrix;
+    S.castMatrix(sunVP, kept.slope, ox, oy, lx, ly);
+
+    all.tally.rectangles = all.tally.calls = 0;
+    all.look(sides(vp), this.sun, BELOW);
+    const way: Vec3 = [cam.at[0] - eye[0], cam.at[1] - eye[1], cam.at[2] - eye[2]].map(
+      (v) => v / cam.away,
+    ) as unknown as Vec3;
+    all.sort(eye, way);
+    // most of what stands lies in the shadow of nothing that moves
+    this.dusky.begin(area, kept.slope);
+    this.cubes.shade(this.dusky);
+    all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
+    const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
+      all.pick(pass, { at: eye }, { from, to }),
+      this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, from, to }) : [],
+    ];
+    const low: Picked = [
+      all.pick(PASS.sun, { at: this.sun, far: true }),
+      this.cuts ? all.pick(PASS.sun, { at: this.sun, far: true }, { cut: CUT }) : [],
+    ];
+    const casts = all.tally.rectangles;
+    // as deep as the picture is from its lower edge to its upper one
+    const movers = pick(PASS.picture);
+    const slices = Array.from({ length: SLICES }, (_, i) => {
+      const at = (k: number): number =>
+        whole ? FROM[k - 1]! : cam.away * (0.72 + (0.5 * k) / SLICES);
+      return pick(PASS.coat, i ? at(i) : -Infinity, i < SLICES - 1 ? at(i + 1) : Infinity);
+    });
+    const bare = all.pick(PASS.bare, { at: eye }, { plain: true });
+    const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
+    const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
+    const afar = [0, 1500, 3000].map((from, i, l) =>
+      all.pick(PASS.far, { at: eye }, { from: i ? from : -Infinity, to: l[i + 1] ?? Infinity }),
+    );
+    const { ice } = this.still;
+    const mirror = ice && under(vp, eye);
+    const turned = [PASS.picture, PASS.coat].map((pass) =>
+      mirror
+        ? (this.cuts ? [0, CUT] : [0]).flatMap((cut) =>
+            all.pick(pass, { at: mirror.eye }, { cut, but: SUNK, to: MIRROR }),
+          )
+        : [],
+    );
+    const glass = pick(PASS.glass);
+    const water = all.pick(PASS.water, { at: eye });
+    all.send(UNIT.u_things);
+    this.cubes.send();
+    const some = this.kept.reach < Infinity;
+    const [first, last] = whole ? [20, some ? 2400 : 1000] : [cam.away * 0.7, cam.away * 1.5];
+    this.softs.sort(eye[0], eye[1], eye[2], first, last);
+    this.softs.send();
+    this.halos.send();
+
+    bind(gl, UNIT.u_mats, this.matTex);
+    gl.disable(gl.BLEND);
+    kept.dress(this.day, this.sun, this.thorough);
+    bind(gl, UNIT.u_things, all.tex);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.depthMask(true);
+
+    /** Draw what a pass takes in, what is whole and what has a hole in it. */
+    const blocks = (name: Blocks, l: readonly Picked[], set: (p: Program) => void): void => {
+      for (const k of [0, 1] as const) {
+        if (!l.some((p) => p[k].length)) continue;
+        const p = [programs, this.holed][k]![name].use();
+        set(p);
+        const { hole } = this;
+        if (k) gl.uniform4f(p.u('u_hole'), hole.x, hole.y, hole.z, hole.r);
+        for (const runs of l) all.run(p, runs[k], UNIT.u_quads, UNIT.u_faces);
+      }
+    };
+
+    /** Loose cubes do not hide that place. */
+    const leaves = (p: Program): void => {
+      const { hole } = this;
+      gl.uniform4f(p.u('u_own'), hole.x, hole.y, hole.z, hole.clear);
+    };
+
+    // ---- the shadows of what moves
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
+    gl.viewport(0, 0, shadow.w, shadow.h);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (whole) {
+      // its rim stays empty: what lies outside it reads that, and is in the sun
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(2, 2, shadow.w - 4, shadow.h - 4);
+    }
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.5, 2);
+    blocks('sun', [low], (p) => {
+      gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+    });
+    let p: Program;
+    if (this.cubes.n) {
+      gl.disable(gl.CULL_FACE);
+      p = programs.cubeSun.use();
+      gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
+      const [x, y, z] = this.sun;
+      gl.uniform3f(p.u('u_eye'), x * 1e6, y * 1e6, z * 1e6);
+      this.cubes.draw();
+      gl.enable(gl.CULL_FACE);
+    }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.disable(gl.SCISSOR_TEST);
+
+    // ---- the picture
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0.62, 0.78, 0.95, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    kept.offer();
+    this.plain.send(UNIT.u_plain);
+    bind(gl, UNIT.u_shadow, shadow.tex);
+    const { at: about, afar: beyond, plain } = this;
+    const { reach } = kept;
+    const seen = (p: Program, vp: Mat4, eye: Vec3): void => {
+      gl.uniform3fv(p.u('u_light'), this.day);
+      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+      gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
+      gl.uniform4f(p.u('u_frame'), 1 / w, 1 / h, 0.5, 0.5);
+      gl.uniform2fv(p.u('u_slope'), kept.slope);
+      gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
+      gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
+      gl.uniform4f(p.u('u_shadowAt'), ox, oy, 1 / lx, 1 / ly);
+      gl.uniform3fv(p.u('u_dusk'), this.dusk);
+      gl.uniform3f(p.u('u_known'), about[0], about[1], some ? reach - SQUARE * 1.5 : 1e9);
+      gl.uniform2f(p.u('u_haze'), beyond.haze.from, 1 / beyond.haze.over);
+      gl.uniform3fv(p.u('u_air'), beyond.haze.air ?? LOW);
+      if (!some) return;
+      gl.uniform4f(p.u('u_fade'), about[0], about[1], reach * OVER.from, reach * OVER.to);
+      gl.uniform4fv(p.u('u_whole'), plain.at);
+      gl.uniform3f(p.u('u_living'), this.time % 3600, ...this.living);
+      if (ice) gl.uniform2f(p.u('u_ice'), ...ice);
+    };
+    const lit = (p: Program): void => seen(p, vp, eye);
+    const up = Math.tan(cam.lens / 2);
+    /** The sky, wherever nothing is yet. */
+    const heaven = (): void => {
+      const across = up * aspect;
+      const flat = Math.hypot(way[0], way[1]) || 1;
+      const right: Vec3 = [way[1] / flat, -way[0] / flat, 0];
+      const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
+      const ways = Float32Array.of(
+        ...right.map((v) => v * across),
+        ...over.map((v) => v * up),
+        ...way,
+      );
+      beyond.heaven(eye, ways, this.sun, this.time, UNIT.u_things);
+      bind(gl, UNIT.u_things, all.tex);
+    };
+    blocks('block', [movers], lit);
+    blocks('thing', slices, lit);
+    blocks('block', [[[...bare, ...steps], []]], lit);
+    if (mirror) {
+      // what one sees in the ice, and the sky behind that: the ice is laid over it
+      const below = (p: Program): void => seen(p, mirror.vp, mirror.eye);
+      gl.frontFace(gl.CW);
+      blocks('block', [[turned[0]!, []]], below);
+      blocks('thing', [[turned[1]!, []]], below);
+      gl.disable(gl.CULL_FACE);
+      if (this.cubes.n) {
+        p = programs.cube.use();
+        below(p);
+        gl.uniform4f(p.u('u_own'), 0, 0, 0, 0);
+        this.cubes.draw();
+      }
+      gl.frontFace(gl.CCW);
+      heaven();
+      gl.enable(gl.CULL_FACE);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
+    }
+    if (tops.length) {
+      p = (some ? programs.lawn : programs.ground).use();
+      lit(p);
+      gl.uniform1f(p.u('u_level'), this.still.level);
+      all.run(p, tops, UNIT.u_quads, UNIT.u_faces);
+    }
+    if (some) {
+      p = programs.far.use();
+      lit(p);
+      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
+      gl.disable(gl.BLEND);
+      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+      if (mirror) gl.enable(gl.BLEND);
+      plain.draw(lit);
+    }
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    if (some) {
+      this.screens.draw(lit, (x, y, z, r) => this.tries || this.sees(x, y, z, r));
+      const point = 1 / (this.broad * 1000);
+      this.blades.draw(lit, way, point, h, this.time, this.thorough, this.still.tufts);
+    }
+    if (this.marks.n) {
+      p = programs.mark.use();
+      gl.uniform3fv(p.u('u_light'), this.day);
+      gl.uniform3fv(p.u('u_ground'), this.earth);
+      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+      gl.uniform2f(p.u('u_age'), ...this.marks.age);
+      this.marks.draw(gl, p.u('u_ice'));
+    }
+    if (this.pools.n) {
+      gl.uniformMatrix4fv(programs.pool.use().u('u_vp'), false, vp);
+      this.pools.draw(gl);
+    }
+    if (this.cubes.n) {
+      p = programs.cube.use();
+      lit(p);
+      leaves(p);
+      this.cubes.draw();
+    }
+    if (whole) {
+      beyond.draw(vp, eye, this.day, this.sun);
+      gl.disable(gl.CULL_FACE);
+      if (!mirror) heaven();
+    }
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.CULL_FACE);
+    if (water.length) {
+      p = programs.water.use();
+      lit(p);
+      gl.uniform1f(p.u('u_time'), this.time);
+      gl.uniform1i(p.u('u_ringed'), this.rings.n);
+      if (this.rings.n) gl.uniform4fv(p.u('u_rings'), this.rings.all);
+      all.run(p, water, UNIT.u_quads, UNIT.u_faces);
+    }
+    blocks('pane', [glass], lit);
+    this.domes.draw(vp, eye, this.time);
+    gl.disable(gl.CULL_FACE);
+    if (this.softs.n || this.halos.n) {
+      p = programs.soft.use();
+      lit(p);
+      leaves(p);
+      this.softs.draw();
+      // light laid over light: it fills up what is missing to white, and never goes past it
+      // (from behind, what it is about may be hidden, and it with that)
+      if (!whole) gl.disable(gl.DEPTH_TEST);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+      p = programs.halo.use();
+      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+      gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
+      const f = 1 / Math.tan(cam.lens / 2);
+      gl.uniform2f(p.u('u_wide'), f / aspect, f);
+      this.halos.draw();
+    }
+    gl.depthMask(true);
+    const more = (this.cubes.n ? 2 : 0) + (this.softs.n ? 1 : 0) + (this.halos.n ? 1 : 0);
+    const { rectangles, calls } = all.tally;
+    this.drawn = { rectangles, calls: calls + more, sun: casts, above: 0 };
+    this.cubes.n = this.softs.n = this.halos.n = this.rings.n = 0;
+    this.blades.end();
+    all.clear();
+    this.cuts = false;
+  }
+
+  /** The map of what moves in the shape of the picture: broad, or tall. */
+  private fit(aspect: number): void {
+    const shape = aspect > 1.25 ? 'broad' : aspect < 0.8 ? 'tall' : 'square';
+    if (this.shape === shape) return;
+    this.shape = shape;
+    const { gl, shadowSize: n } = this;
+    drop(gl, this.shadow);
+    const to = (v: number): number => Math.round(v / 32) * 32;
+    const [w, h] = { broad: [1.3, 0.77], tall: [0.77, 1.3], square: [1, 1] }[shape] as [
+      number,
+      number,
+    ];
+    this.shadow = depthTarget(gl, to(n * w), to(n * h));
+  }
+}
+
+/** How far a square of the ground reaches from its middle, with all that swells or grows on it. */
+const REACH = SQUARE * 0.71 + 10;
+
+/** The stretch that takes in some places. */
+function round(l: readonly (readonly [number, number])[]): Area {
+  const [x, y] = [l.map((p) => p[0]), l.map((p) => p[1])];
+  return { x0: Math.min(...x), y0: Math.min(...y), x1: Math.max(...x), y1: Math.max(...y) };
+}

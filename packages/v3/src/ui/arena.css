@@ -1,0 +1,636 @@
+/* What lies over the picture of a round in an arena: as little as can be, small and out of the way of
+ * what one drives at, and round buttons of dark glass under the right thumb. */
+.arena {
+  --glass: #0b173452;
+  --rim: #ffffff8c;
+}
+
+/* ---- the buttons: as big as `--size`; there is no gun there and no brake */
+.arena #fire,
+.arena #brake,
+.arena #big[data-arm=''] {
+  display: none;
+}
+#hud.arena .slab {
+  width: var(--size);
+  height: var(--size);
+  gap: 1px;
+  border: 2px solid var(--rim);
+  border-radius: 50%;
+  background: var(--glass);
+  box-shadow: none;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 1;
+}
+#hud.arena .slab.held {
+  background: #ffffff5c;
+  transform: scale(0.94);
+}
+#hud.arena .slab.gone {
+  opacity: 0.4;
+}
+/* how much there is left of it goes round it */
+#hud.arena #boost::before,
+#hud.arena #big::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--fill) calc(var(--full, 1) * 1turn), #ffffff38 0);
+  mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8px));
+}
+#hud.arena #boost {
+  --size: 96px;
+  --fill: #ffb21f;
+  right: calc(var(--right) + 6px);
+  bottom: 24px;
+  border-color: #0000;
+}
+#hud.arena #boost svg {
+  display: none;
+}
+#boost u {
+  display: none;
+  text-decoration: none;
+}
+.arena #boost u {
+  display: block;
+  font-size: 33px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.arena #boost span {
+  font-size: 11px;
+}
+#hud.arena #boost.fills {
+  animation: none;
+  --fill: #ffe45c;
+}
+#hud.arena #mine {
+  --size: 80px;
+  right: calc(var(--right) + 114px);
+  bottom: 12px;
+}
+#hud.arena #mine svg {
+  width: 30px;
+  height: 27px;
+}
+/* up there it is the one to come straight down with */
+#hud.arena #mine.slams {
+  --fill: #ff5a3c;
+}
+#hud.arena #mine.slams svg {
+  transform: rotate(180deg);
+}
+.arena #mine .pips {
+  display: none;
+}
+/* something is there in a moment that one can jump over */
+#hud.arena #mine.now {
+  border-color: #fff;
+  background: #ff3b30;
+  animation: now 0.16s ease-in-out infinite alternate;
+}
+@keyframes now {
+  to {
+    transform: scale(1.16);
+  }
+}
+#hud.arena #big {
+  --size: 74px;
+  --fill: var(--yellow);
+  right: calc(var(--right) + 17px);
+  bottom: 134px;
+  outline: 0;
+  border-color: #0000;
+  background: #14161dc9;
+}
+#hud.arena #big.held {
+  background: #5a5f70e0;
+}
+#hud.arena #big svg {
+  width: 36px;
+  height: 36px;
+}
+/* one that is counted has less room for its sign */
+#hud.arena #big:has(i) svg {
+  width: 29px;
+  height: 29px;
+}
+.arena #big .pips {
+  gap: 2px;
+  min-height: 6px;
+}
+.arena #big .pips i {
+  width: 5px;
+  height: 6px;
+}
+/* where the left thumb goes, until it is there */
+#rest {
+  display: none;
+}
+@media (pointer: coarse) {
+  .arena #rest {
+    display: grid;
+    place-content: center;
+    position: fixed;
+    left: calc(var(--left) + 24px);
+    bottom: 26px;
+    width: 104px;
+    height: 104px;
+    border: 2px solid #ffffff4d;
+    border-radius: 50%;
+    background: #0b173424;
+    pointer-events: none;
+  }
+  .arena #rest::before {
+    content: '';
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #ffffff57;
+  }
+  .arena:has(#stick:not([hidden])) #rest {
+    display: none;
+  }
+}
+.arena #stick {
+  border: 2px solid var(--rim);
+  border-radius: 50%;
+  background: var(--glass);
+}
+.arena #stick i {
+  left: 30px;
+  top: 30px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #ffffffe0;
+  box-shadow: none;
+}
+
+/* ---- what both sides have, and how long it goes on: one's own is on the left */
+#score {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: auto;
+  display: flex;
+  height: 32px;
+  pointer-events: none;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+  text-align: center;
+}
+#score b {
+  min-width: 74px;
+  padding: 0 10px 0 17px;
+  background: var(--c);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 9px 100%);
+  font-size: 21px;
+}
+#score b:last-child {
+  padding: 0 17px 0 10px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+#score > span {
+  min-width: 74px;
+  background: #0b1734d9;
+  font-size: 19px;
+}
+#score .late {
+  color: var(--yellow);
+}
+#score .up {
+  animation: gains 0.4s;
+}
+@keyframes gains {
+  25% {
+    filter: brightness(1.45);
+  }
+}
+#score.solo b {
+  display: none;
+}
+#score.solo > span {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%);
+}
+
+/* ---- what one carries oneself, with a thin line under it for how much more there is room for */
+#haul {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  text-shadow: none;
+}
+#haul .count {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  -webkit-text-stroke-width: 5px;
+}
+.cube {
+  width: 42px;
+  height: 45px;
+  overflow: visible;
+}
+#haul .cube {
+  width: 23px;
+  height: 25px;
+}
+#haul .count b {
+  font-size: 28px;
+  color: #fff;
+}
+#haul::after {
+  content: '';
+  grid-row: 2;
+  width: 96px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--yellow) var(--load, 0%), #0b17348c 0);
+}
+#haul.full::after {
+  background: var(--pink);
+}
+#haul .chip {
+  padding: 4px 7px;
+  background: var(--yellow);
+  color: var(--navy);
+  font-size: 12px;
+  animation: tell 0.4s reverse;
+}
+#haul.full .chip {
+  background: var(--pink);
+  color: #fff;
+}
+#haul ol {
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  width: 138px;
+  margin-top: 3px;
+}
+#haul ol:empty {
+  display: none;
+}
+#haul li {
+  display: grid;
+  grid-template-columns: 11px 1fr auto;
+  gap: 4px;
+  padding: 2px 7px 2px 9px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--c) 4px, #14264f9e 0);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+#haul li.me {
+  background: linear-gradient(90deg, var(--c) 4px, var(--yellow) 0);
+  color: var(--navy);
+}
+
+/* ---- over each of the others: whose side it is on, and how much there is to be had */
+#tags {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+#tags b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  translate: -50% -100%;
+  transform-origin: 50% 100%;
+  padding: 2px 6px 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--c) 86%, #0000);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#tags span {
+  font-size: 15px;
+  font-weight: 900;
+}
+#tags span:empty {
+  display: none;
+}
+/* nobody's name and nothing to be had: only a sign of its side, pointing down at it */
+#tags .bare {
+  width: 15px;
+  height: 10px;
+  padding: 0;
+  border-radius: 0;
+  background: var(--c);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+#tags .rich:not(.mate) {
+  background: var(--c);
+  outline: 2px solid var(--yellow);
+}
+/* ahead of everyone in the cup: gold on navy, whatever they drive */
+#tags .leads {
+  background: var(--navy);
+  outline: 2px solid var(--yellow);
+}
+#tags .sign {
+  align-self: center;
+  width: 18px;
+  height: 12px;
+  color: var(--yellow);
+}
+#haul li .sign {
+  width: 14px;
+  height: 9px;
+  margin-left: 4px;
+  color: var(--yellow);
+}
+#haul li.me .sign {
+  color: var(--navy);
+}
+/* ---- what comes to one's own vehicle and what goes from it, counted right beside it */
+#sums {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 var(--navy);
+}
+#sums b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  color: var(--yellow);
+  font-size: 30px;
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: 0 0;
+}
+#sums b.on {
+  opacity: 1;
+}
+#sums .got span {
+  translate: 0 -50%;
+}
+#sums .lost span,
+#sums .home span {
+  translate: -100% -50%;
+}
+/* what is done with goes up, and is gone */
+#sums b:not(.on) {
+  translate: 0 -34px;
+  transition:
+    translate 0.4s ease-out,
+    opacity 0.4s;
+}
+#sums span {
+  display: grid;
+  justify-items: center;
+  translate: -50% -50%;
+  -webkit-text-stroke: 6px var(--navy);
+  paint-order: stroke fill;
+}
+#sums i {
+  font-style: inherit;
+}
+#sums small {
+  font-size: 13px;
+  -webkit-text-stroke-width: 4px;
+}
+#sums small:empty {
+  display: none;
+}
+#sums .stole {
+  color: #ff9dd0;
+}
+#sums .lost {
+  color: #ff5a4a;
+}
+#sums .home {
+  color: #8dff7a;
+}
+#sums .up {
+  animation: counts 0.16s ease-out;
+}
+@keyframes counts {
+  30% {
+    transform: scale(1.22);
+  }
+}
+/* whom what one has would go for: whoever has this round them is near enough */
+#aim {
+  position: fixed;
+  left: -36px;
+  top: -36px;
+  width: 72px;
+  height: 72px;
+  overflow: visible;
+  fill: none;
+  stroke: #ff2f3f;
+  stroke-width: 5;
+  pointer-events: none;
+}
+#aim path {
+  transform-origin: 50% 50%;
+  animation: locks 0.5s ease-in-out infinite alternate;
+}
+#aim path:first-child {
+  stroke: #fff;
+  stroke-width: 9;
+}
+@keyframes locks {
+  to {
+    transform: scale(0.86);
+  }
+}
+.arena .goal {
+  fill: var(--yellow);
+}
+.arena .goal.way {
+  left: -22px;
+  top: -39px;
+  width: 44px;
+  height: 41px;
+}
+/* somebody to let go at what one has: as pink as what is stolen is counted */
+.arena .goal.loots {
+  fill: #ff7fc0;
+}
+/* something comes rolling at one */
+.arena .goal.beware {
+  fill: #ff3b30;
+  left: -30px;
+  top: -54px;
+  width: 60px;
+  height: 56px;
+}
+.arena #map {
+  right: calc(var(--right) + 50px);
+  top: 6px;
+  opacity: 0.86;
+}
+.arena ~ #gear {
+  width: 40px;
+  height: 36px;
+  top: 7px;
+}
+.arena ~ #gear:not([hidden]) ~ #full {
+  width: 40px;
+  height: 36px;
+  top: 52px;
+}
+
+/* ---- words */
+.arena #tells {
+  top: 40px;
+  left: 0;
+  right: 0;
+  font-size: 15px;
+  line-height: 1.25;
+  -webkit-text-stroke-width: 5px;
+}
+.arena #tells .big {
+  font-size: 23px;
+  -webkit-text-stroke-width: 6px;
+}
+.arena #shout {
+  top: 84px;
+}
+.arena #tip {
+  left: 0;
+  right: 0;
+  bottom: auto;
+  top: 40px;
+  padding: 4px 10px;
+  background: #0b1734e6;
+  font-size: 13px;
+}
+.arena:has(#tip:not(:empty)) #tells {
+  top: 76px;
+}
+
+/* a low phone on its side */
+@media (max-height: 345px) {
+  #hud.arena #boost {
+    --size: 86px;
+    bottom: 18px;
+  }
+  .arena #boost u {
+    font-size: 29px;
+  }
+  .arena #boost span {
+    font-size: 10px;
+  }
+  #hud.arena #mine {
+    --size: 72px;
+    right: calc(var(--right) + 102px);
+    bottom: 8px;
+    font-size: 12px;
+  }
+  #hud.arena #big {
+    --size: 66px;
+    right: calc(var(--right) + 16px);
+    bottom: 116px;
+  }
+  #hud.arena #big svg {
+    width: 32px;
+    height: 32px;
+  }
+  #hud.arena #big:has(i) svg {
+    width: 26px;
+    height: 26px;
+  }
+  #score {
+    height: 27px;
+    line-height: 27px;
+  }
+  #score b {
+    min-width: 62px;
+    font-size: 18px;
+  }
+  #score > span {
+    min-width: 62px;
+    font-size: 16px;
+  }
+  .cube {
+    width: 34px;
+    height: 37px;
+  }
+  #haul .cube {
+    width: 20px;
+    height: 22px;
+  }
+  #haul .count b {
+    font-size: 24px;
+  }
+  #haul::after {
+    width: 84px;
+    height: 5px;
+  }
+  .arena #tells,
+  .arena #tip {
+    top: 32px;
+    font-size: 12px;
+  }
+  .arena #tells .big {
+    font-size: 20px;
+  }
+  .arena:has(#tip:not(:empty)) #tells {
+    top: 58px;
+  }
+  .arena #shout {
+    top: 60px;
+  }
+}
+/* upright: the vehicle is in the middle, so the thumbs have all that is under it */
+@media (orientation: portrait) {
+  #score {
+    right: 52px;
+  }
+  .arena .stand {
+    top: 40px;
+  }
+  .arena #map {
+    right: var(--right);
+    top: 50px;
+  }
+  .arena ~ #gear:not([hidden]) ~ #full {
+    top: 122px;
+  }
+  .arena #tip,
+  .arena #tells {
+    top: 128px;
+  }
+  .arena:has(#tip:not(:empty)) #tells {
+    top: 162px;
+  }
+  /* the list of who has the most is in the way there */
+  .arena:has(#score.solo) :is(#tip, #tells) {
+    top: 156px;
+  }
+  .arena:has(#score.solo):has(#tip:not(:empty)) #tells {
+    top: 190px;
+  }
+  /* the lights are under all of that */
+  .arena #shout {
+    top: 238px;
+  }
+  .arena #rest {
+    bottom: 60px;
+  }
+}

@@ -1,0 +1,981 @@
+import { about, clip, grown, type Area } from './area';
+import { Batch, SIDES, type Brush, type Many, type Run } from './batch';
+import { bind, bindArray, colorTarget, drop, type Program, type Target, texture } from './gl';
+import { Halves, pages, type Way } from './halves';
+import { sq } from './exact';
+import type { Vec3 } from './math';
+import { Coats } from './coats';
+import { FINE, PAD, RIMS, SQUARE } from './painter';
+import { castMatrix } from './shaders';
+import { PASS, type Store } from './store';
+
+/**
+ * What of the picture stays as it is from one frame to the next. The sun does not move, nor the
+ * way the eye looks, nor most of what there is: so the shadows of all that stands still, how high
+ * it stands about a place, and the ground itself with its light are each worked out once, a square
+ * of the world at a time, and kept until something there changes.
+ */
+export interface Still {
+  /** Hand over all that stands still over a stretch of the ground. */
+  stands(area: Area, to: Brush): void;
+  /** The columns of a square with some of its neighbours' about it, four bytes each: what its top
+   * is; how light it is with how high what grows on it is; how high it is; and, of the first of
+   * them, how high the highest of what grows there is, of the second what its stalks are made of.
+   * Null while nobody knows. */
+  soil(a: number, b: number): Uint8Array | null;
+  /** How high level ground is, and how high the tallest thing stands that throws a shadow. */
+  readonly level: number;
+  readonly high: number;
+  /** All there is of a small world that is looked at from every side: the whole of it is kept, and
+   * nothing is made anew as the eye turns round. */
+  readonly whole?: Area;
+  /** Where that is too much: how far off the place the picture is about anything is kept. What is
+   * further off is seen from afar (engine/plain.ts, `Renderer.far`). */
+  readonly sees?: number;
+  /** Its ground is ice, wherever that is blue: so much of what stands on it is seen in it upside
+   * down, and of what is under it through it, for whoever looks straight down on it and for whoever
+   * looks along it. */
+  readonly ice?: Ice;
+  /** What grows on ground that is not green: engine/blades.ts. */
+  readonly tufts?: Tufts;
+}
+export type Ice = readonly [down: number, along: number];
+/** Tufts here and there on ground made of two materials: which two they are of themselves, and how
+ * many there are, 0 to 1. */
+export interface Tufts {
+  readonly on: readonly [number, number];
+  readonly of: readonly [number, number];
+  readonly many: number;
+}
+
+/** Which unit each texture is on, the same in every program. */
+export const UNIT = {
+  u_quads: 0,
+  u_faces: 1,
+  u_mats: 2,
+  u_things: 3,
+  u_shadow: 4,
+  u_still: 5,
+  u_over: 6,
+  u_round: 7,
+  u_paint: 8,
+  u_soil: 9,
+  u_lit: 10,
+  // (that one is only read while the ground is painted, this one only in a picture)
+  u_trodden: 10,
+  u_tops: 11,
+  u_coats: 12,
+  u_near: 13,
+  u_plain: 14,
+  u_from: 15,
+  // (the same: what is copied, and what is on the big screens)
+  u_sheet: 15,
+} as const;
+
+const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
+
+/** The programs it works with. */
+export type Tools = Readonly<
+  Record<
+    | ('sun' | 'above' | 'floor' | 'round' | 'light' | 'paint' | 'coat')
+    | ('half' | 'tryFlat' | 'tryBook'),
+    Program
+  >
+>;
+
+/** What it does for a frame, over and above what that frame cannot do without. `some`: squares of a
+ * world that comes into sight as one goes. */
+const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4 } as const;
+/** There what lies nearer than this is painted at once. */
+const AT_ONCE = 230;
+/** Points to a square of the sun's map at the most, and how broad the whole of it may be. */
+const SHARP = 192;
+const BROAD = 4096;
+/** Points to a square of the map of how high all is, and how often that is halved. */
+const OVER = SQUARE;
+const HALVES = 6;
+/** Points to a square of the map of what stands about. */
+const ROUND = SQUARE / 2;
+/** How far the ground's own swells and what lies on it reach up. */
+export const SWELL = 22;
+/** How far from the eye the ground of a whole world is painted a second time, as fine as it goes,
+ * and how many squares there is room for. */
+const CLOSE = 340;
+const CLOSEST = 104;
+/** What the number of a square's fine picture is told by, over that of its coarse one. */
+export const NEARER = 4096;
+/** How long a square that is painted stays as it is, in frames, however much happens on it. */
+const REST = 5;
+
+interface Spot {
+  readonly a: number;
+  readonly b: number;
+}
+
+const mod = (v: number, n: number): number => ((v % n) + n) % n;
+const square = (v: number): number => Math.floor(v / SQUARE);
+const keyOf = (a: number, b: number): number => (a + 2048) * 4096 + b + 2048;
+
+/** Which square of the world is where in a map that goes round and round, and whether it is still
+ * as it was drawn. */
+class Rounds {
+  /** Those that look another way by now, by their place in the map. */
+  readonly stale = new Map<number, Spot>();
+  private readonly owner: Float64Array;
+  private readonly asked: Int32Array;
+
+  constructor(
+    readonly cols: number,
+    readonly rows: number,
+  ) {
+    this.owner = new Float64Array(cols * rows).fill(NaN);
+    this.asked = new Int32Array(cols * rows);
+  }
+
+  private at(a: number, b: number): number {
+    return mod(a, this.cols) + mod(b, this.rows) * this.cols;
+  }
+
+  has(a: number, b: number): boolean {
+    return this.owner[this.at(a, b)] === keyOf(a, b);
+  }
+
+  /** Whether it has every square a stretch touches. */
+  all(x0: number, y0: number, x1: number, y1: number): boolean {
+    const [a1, b1] = [square(x1), square(y1)];
+    for (let b = square(y0); b <= b1; b++)
+      for (let a = square(x0); a <= a1; a++) if (!this.has(a, b)) return false;
+    return true;
+  }
+
+  fresh(a: number, b: number): boolean {
+    const i = this.at(a, b);
+    return this.owner[i] === keyOf(a, b) && !this.stale.has(i);
+  }
+
+  /** Whether this is the first time in a frame that it is asked for. */
+  ask(a: number, b: number, frame: number): boolean {
+    const i = this.at(a, b);
+    if (this.asked[i] === frame) return false;
+    this.asked[i] = frame;
+    return true;
+  }
+
+  done(a: number, b: number): void {
+    const i = this.at(a, b);
+    this.owner[i] = keyOf(a, b);
+    this.stale.delete(i);
+  }
+
+  spoil(a: number, b: number): void {
+    const i = this.at(a, b);
+    if (this.owner[i] === keyOf(a, b) && !this.stale.has(i)) this.stale.set(i, { a, b });
+  }
+
+  clear(): void {
+    this.owner.fill(NaN);
+    this.stale.clear();
+  }
+}
+
+/** Every square a stretch touches. */
+function each({ x0, y0, x1, y1 }: Area, f: (a: number, b: number) => void): void {
+  for (let b = square(y0); b <= square(y1); b++)
+    for (let a = square(x0); a <= square(x1); a++) f(a, b);
+}
+
+/** Whether a square is one of them. */
+const touches = ({ x0, y0, x1, y1 }: Area, a: number, b: number): boolean =>
+  a >= square(x0) && a <= square(x1) && b >= square(y0) && b <= square(y1);
+
+/** Squares side by side that lie side by side in a map as well, so that one go does for all. */
+interface Strip extends Spot {
+  n: number;
+}
+function strips(l: readonly Spot[], cols: number): Strip[] {
+  const out: Strip[] = [];
+  const all = [...l].sort((p, q) => p.b - q.b || p.a - q.a);
+  for (const { a, b } of all) {
+    const last = out.at(-1);
+    if (last?.b === b && last.a + last.n === a && mod(a, cols)) last.n++;
+    else out.push({ a, b, n: 1 });
+  }
+  return out;
+}
+
+interface Painted extends Spot {
+  readonly layer: number;
+  /** When it was last seen and last painted, and whether it looks another way by now. */
+  used: number;
+  since: number;
+  old: boolean;
+}
+
+/** A place is looked about again for squares that are to be painted once it is so far from where
+ * that was last done. */
+const STEP = 12;
+
+/** Pictures of squares of the ground, a layer of one texture each. */
+class Sheet {
+  readonly painted = new Map<number, Painted>();
+  /** Of those about a place in a big world: which are not painted yet, and which look another way by
+   * now; and where and when that was found out. */
+  readonly missing: Spot[] = [];
+  readonly stale = new Set<Painted>();
+  private x = NaN;
+  private y = NaN;
+  private when = 0;
+  /** Points a side. */
+  readonly size: number;
+  readonly tex: WebGLTexture;
+  private readonly free: number[] = [];
+
+  /** `k`: points of it to a block; `halves`: how many copies of each picture there are, every one
+   * half as fine as the one before: what is seen from afar or at a slant is read out of those. */
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    readonly unit: number,
+    readonly k: number,
+    readonly layers: number,
+    readonly halves: number,
+  ) {
+    this.size = (SQUARE + RIMS.paint * 2) * k;
+    this.tex = pages(gl, unit, this.size, layers, halves);
+    for (let i = layers - 1; i >= 0; i--) this.free.push(i);
+  }
+
+  /** Forget what is in it. */
+  clear(): void {
+    for (const p of this.painted.values()) this.free.push(p.layer);
+    this.painted.clear();
+    this.stale.clear();
+    this.x = NaN;
+  }
+
+  /** A square looks another way now. */
+  spoil(a: number, b: number): void {
+    const p = this.painted.get(keyOf(a, b));
+    if (!p) return;
+    p.old = true;
+    this.stale.add(p);
+  }
+
+  /**
+   * The squares of a big world whose middles are no further than `far` from a place and that are to
+   * be painted, or painted again: `f` is told how far off each is, and of the picture there is of
+   * it. What is there is looked over only once one has come some way.
+   */
+  about(
+    x: number,
+    y: number,
+    far: number,
+    whole: Area,
+    frame: number,
+    f: (at: Spot, far: number, p: Painted | null) => void,
+  ): void {
+    const { painted, missing, stale } = this;
+    const off = (s: Spot): number => Math.hypot((s.a + 0.5) * SQUARE - x, (s.b + 0.5) * SQUARE - y);
+    if (!(sq(x - this.x) + sq(y - this.y) < STEP * STEP)) {
+      this.x = x;
+      this.y = y;
+      this.when = frame;
+      missing.length = 0;
+      each(clip(about(x, y, far + STEP), whole), (a, b) => {
+        const s = { a, b };
+        if (off(s) > far + STEP) return;
+        const p = painted.get(keyOf(a, b));
+        if (p) p.used = frame;
+        else missing.push(s);
+      });
+    }
+    for (const s of missing) if (!painted.has(keyOf(s.a, s.b)) && off(s) <= far) f(s, off(s), null);
+    for (const p of stale) if (off(p) <= far) f(p, off(p), p);
+  }
+
+  drop(): void {
+    this.gl.deleteTexture(this.tex);
+  }
+
+  /** Which picture is a square's own, or -1. */
+  layer(a: number, b: number): number {
+    return this.painted.get(keyOf(a, b))?.layer ?? -1;
+  }
+
+  /** The same in a big world, where what is seen is looked over now and then. */
+  place({ a, b }: Spot): boolean {
+    return this.room(a, b, this.when);
+  }
+
+  /** Have a place for the picture of a square, whoever has not been seen for longest giving up
+   * theirs. */
+  room(a: number, b: number, frame: number): boolean {
+    const { painted, free } = this;
+    const key = keyOf(a, b);
+    if (painted.has(key)) return true;
+    let layer = free.pop() ?? -1;
+    if (layer < 0) {
+      let last: Painted | null = null;
+      for (const p of painted.values())
+        if (p.used < frame && (!last || p.used < last.used)) last = p;
+      if (!last) return false;
+      painted.delete(keyOf(last.a, last.b));
+      this.stale.delete(last);
+      ({ layer } = last);
+    }
+    painted.set(key, { a, b, layer, used: frame, since: frame, old: false });
+    return true;
+  }
+}
+
+/** What a frame is of. */
+export interface Look {
+  /** The stretch of ground it shows, and whether a square is really in there. */
+  readonly view: Area;
+  readonly within: (a: number, b: number) => boolean;
+  /** Where on level ground the shadows lie of all it shows. */
+  readonly cast: Area;
+  /** How many points of the screen a block is broad. */
+  readonly fine: number;
+  /** Where the eye is, and the place on the ground the picture is about. */
+  readonly eye: Vec3;
+  readonly at: Vec3;
+}
+
+export class Kept {
+  /** How many squares were drawn anew last time, of each map. */
+  readonly drawn = { sun: 0, over: 0, round: 0, paint: 0 };
+  /** One over the size of the sun's map, and of the two from above, in blocks. */
+  readonly stillAt = new Float32Array(2);
+  /** Which way and how far a shadow falls for each block of height. */
+  readonly slope = new Float32Array(2);
+
+  /** What stands still, painted. */
+  readonly coats: Coats;
+  /** How far off the place the picture is about anything is kept. */
+  reach = Infinity;
+
+  private readonly batch: Batch;
+  private frame = 0;
+  private maps: {
+    readonly sun: Rounds;
+    readonly over: Rounds;
+    readonly round: Rounds;
+    /** Points of the sun's map to a square. */
+    readonly sharp: number;
+    readonly sunTex: WebGLTexture;
+    readonly sunFbo: WebGLFramebuffer;
+    readonly overTex: WebGLTexture;
+    readonly overFbo: WebGLFramebuffer;
+    readonly depth: WebGLRenderbuffer;
+    readonly roundMap: Target;
+  } | null = null;
+  /** The ground: all that is in the picture, and in a whole world what is near once more, finer. */
+  private sheet: Sheet | null = null;
+  private near: Sheet | null = null;
+  private readonly soilTex: WebGLTexture;
+  private readonly light: Target;
+  private readonly fbo: WebGLFramebuffer;
+  private readonly halves: Halves;
+  private readonly empty: WebGLVertexArrayObject;
+  private readonly matrix = new Float32Array(16);
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    store: Store,
+    many: Many | null,
+    private readonly tools: Tools,
+  ) {
+    this.batch = new Batch(gl, store, many, 1);
+    this.coats = new Coats(gl, store, many);
+    this.empty = gl.createVertexArray();
+    this.soilTex = texture(gl, gl.NEAREST);
+    const n = SQUARE + PAD * 2;
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, n, n);
+    const l = (SQUARE + RIMS.light * 2) * FINE;
+    this.light = colorTarget(gl, l, l);
+    this.fbo = gl.createFramebuffer();
+    this.halves = new Halves(gl, tools, { from: UNIT.u_from, book: UNIT.u_paint });
+    // the sun's map once more, not asked whether a place lies behind it but how high things are
+    const raw = gl.createSampler();
+    gl.samplerParameteri(raw, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.samplerParameteri(raw, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.samplerParameteri(raw, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.samplerParameteri(raw, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.bindSampler(UNIT.u_tops, raw);
+  }
+
+  /** The sun stands somewhere else, or all the world is another: nothing of it holds any more. */
+  clear(sun: Vec3): void {
+    this.slope[0] = sun[0] / sun[2];
+    this.slope[1] = sun[1] / sun[2];
+    for (const r of this.maps ? [this.maps.sun, this.maps.over, this.maps.round] : []) r.clear();
+    this.sheet?.clear();
+    this.near?.clear();
+    this.coats.clear();
+  }
+
+  /**
+   * Something that reaches up to `high` over a stretch of the ground has changed: its shadow, how
+   * high all is there, and what the ground about it looks like are to be drawn again.
+   */
+  spoil(area: Area, high: number): void {
+    if (!this.maps) return;
+    const { sun, over, round } = this.maps;
+    const shade = this.falls(area, high);
+    each(shade, (a, b) => {
+      sun.spoil(a, b);
+    });
+    each(area, (a, b) => {
+      over.spoil(a, b);
+    });
+    each(grown(area, 28), (a, b) => {
+      round.spoil(a, b);
+    });
+    const spoilt = (a: number, b: number): void => {
+      this.sheet?.spoil(a, b);
+      this.near?.spoil(a, b);
+    };
+    each(grown(area, 10), spoilt);
+    each(grown(shade, 5), spoilt);
+    this.coats.spoil(grown(shade, 2));
+  }
+
+  /** A square of the ground is there now that was not yet. */
+  came(a: number, b: number): void {
+    this.maps?.over.spoil(a, b);
+    this.maps?.round.spoil(a, b);
+  }
+
+  /** Where the shadows of what stands on a stretch fall, that and all it stands on. */
+  falls({ x0, y0, x1, y1 }: Area, high: number): Area {
+    const [x, y] = [-this.slope[0]! * high, -this.slope[1]! * high];
+    return {
+      x0: x0 + Math.min(0, x),
+      y0: y0 + Math.min(0, y),
+      x1: x1 + Math.max(0, x),
+      y1: y1 + Math.max(0, y),
+    };
+  }
+
+  /** Which picture is a square's own, that and the fine one (`NEARER`), or -1. */
+  layer(a: number, b: number): number {
+    const layer = this.sheet?.layer(a, b) ?? -1;
+    return layer < 0 ? -1 : layer + NEARER * ((this.near?.layer(a, b) ?? -1) + 1);
+  }
+
+  /**
+   * Have all that a frame needs, and a little of what the next ones will. `all`: whatever changed
+   * is drawn at once and not by and by.
+   */
+  step(still: Still, look: Look, day: Float32Array, sun: Vec3, all: boolean): void {
+    this.frame++;
+    const { view, cast } = look;
+    const whole = still.whole !== undefined;
+    // of a big world only what lies about a place: that comes square by square, with all it takes
+    const some = still.sees !== undefined;
+    this.coats.round = whole;
+    this.fit(look, still);
+    const { maps, frame } = this;
+    const { sun: suns, over: overs, round: rounds } = maps!;
+    const paint = some
+      ? this.nearest(this.sheet!, still, look, all)
+      : this.choose(this.sheet!, still, look, view, all ? Infinity : SPARE.paint, !all);
+    const close = this.near ? this.closest(this.near, still, look, all) : [];
+    const lists = { sun: [] as Spot[], over: [] as Spot[], round: [] as Spot[] };
+
+    /** Have a square of one of the maps: `now`, or when there is time for it. */
+    const have = (r: Rounds, l: Spot[], a: number, b: number, now: boolean, most: number): void => {
+      if (r.fresh(a, b)) return;
+      if (!now && !all && r.has(a, b) && l.length >= most) return;
+      if (r.ask(a, b, frame)) l.push({ a, b });
+    };
+    const { x0, y0, x1, y1 } = view;
+    for (const { a, b } of paint) {
+      const own = { x0: a * SQUARE, y0: b * SQUARE, x1: (a + 1) * SQUARE, y1: (b + 1) * SQUARE };
+      each(grown(this.falls(own, some ? still.high : SWELL), 8), (i, j) => {
+        have(suns, lists.sun, i, j, true, 0);
+      });
+      have(rounds, lists.round, a, b, true, 0);
+      for (let j = b - 1; j <= b + 1; j++)
+        for (let i = a - 1; i <= a + 1; i++)
+          if (!rounds.has(i, j)) have(rounds, lists.round, i, j, true, 0);
+    }
+    if (some) {
+      for (const [r, l, area, most] of [
+        [suns, lists.sun, cast, SPARE.sun],
+        [rounds, lists.round, grown(view, 4), SPARE.round],
+      ] as const)
+        for (const { a, b } of r.stale.values())
+          if (touches(area, a, b)) have(r, l, a, b, false, most);
+    } else {
+      each(cast, (a, b) => {
+        have(suns, lists.sun, a, b, false, SPARE.sun);
+      });
+      each(grown(view, 4), (a, b) => {
+        have(rounds, lists.round, a, b, false, SPARE.round);
+      });
+    }
+    // what comes into the picture next, a square all round, so that it need not come all at once
+    const ahead = (r: Rounds, l: Spot[], area: Area, most: number): void => {
+      if (whole) return;
+      each(grown(area, SQUARE), (a, b) => {
+        if (l.length < most && !r.has(a, b)) have(r, l, a, b, true, most);
+      });
+    };
+    ahead(suns, lists.sun, cast, SPARE.sun);
+    ahead(rounds, lists.round, view, SPARE.round);
+    for (const { a, b } of lists.round)
+      for (let j = b - 1; j <= b + 1; j++)
+        for (let i = a - 1; i <= a + 1; i++) have(overs, lists.over, i, j, true, 0);
+    // what looks to the side sees the ground some way off
+    if (!some)
+      each({ x0: x0 - 20, y0: y0 - 20, x1: x1 + 20, y1: y1 + 20 }, (a, b) => {
+        if (!overs.has(a, b)) have(overs, lists.over, a, b, true, 0);
+      });
+
+    this.drawn.sun = lists.sun.length;
+    this.drawn.over = lists.over.length;
+    this.drawn.round = lists.round.length;
+    this.drawn.paint = paint.length;
+    if (!lists.sun.length && !lists.over.length && !paint.length && !close.length) return;
+    const { gl } = this;
+    gl.disable(gl.BLEND);
+    gl.enable(gl.CULL_FACE);
+    gl.depthMask(true);
+    this.shade(still, lists.sun, sun);
+    this.rise(still, lists.over, day, sun);
+    this.rounds(lists.round);
+    for (const { a, b } of paint) this.paint(this.sheet!, still, a, b, day, sun);
+    for (const { a, b } of close) this.paint(this.near!, still, a, b, day, sun);
+  }
+
+  /** The maps and the pictures of the ground, for others to look up. */
+  offer(): void {
+    const { gl, maps, sheet } = this;
+    bind(gl, UNIT.u_still, maps!.sunTex);
+    bind(gl, UNIT.u_over, maps!.overTex);
+    bind(gl, UNIT.u_round, maps!.roundMap.tex);
+    for (const s of [sheet, this.near]) if (s) bindArray(gl, s.unit, s.tex);
+    bind(gl, UNIT.u_coats, this.coats.tex);
+  }
+
+  /** Paint what was handed over since the last frame of all that stands still, as far as it needs
+   * it. */
+  dress(day: Float32Array, sun: Vec3, all: boolean): void {
+    const { gl, tools, slope, stillAt, maps } = this;
+    bind(gl, UNIT.u_still, maps!.sunTex);
+    bind(gl, UNIT.u_over, maps!.overTex);
+    bind(gl, UNIT.u_round, maps!.roundMap.tex);
+    const p = tools.coat.use();
+    gl.uniform3fv(p.u('u_light'), day);
+    gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
+    gl.uniform2fv(p.u('u_slope'), slope);
+    gl.uniform2fv(p.u('u_stillAt'), stillAt);
+    gl.uniform1i(p.u('u_about'), Number(this.coats.round));
+    this.coats.paint(p, this.known, all, UNITS);
+  }
+
+  /** Whether the sun's map is as it should be all over a stretch. */
+  private readonly known = (area: Area): boolean => {
+    const { sun } = this.maps!;
+    let all = true;
+    each(area, (a, b) => {
+      if (all && !sun.fresh(a, b)) all = false;
+    });
+    return all;
+  };
+
+  /** How coarser copies of pictures are made on this chip, those of the ground and those of maps. */
+  get ways(): readonly [Way, Way] {
+    return [this.halves.way(true), this.halves.way(false)];
+  }
+
+  /** One over the size of the maps from above, in blocks. */
+  get overAt(): Float32Array {
+    return this.stillAt;
+  }
+
+  /** Whether all is known about what stands on a stretch and is so high: where its shadow falls and
+   * what stands about it. Only in a big world there are places of which it is not. */
+  knows({ x0, y0, x1, y1 }: Area, high: number): boolean {
+    if (this.reach === Infinity) return true;
+    const { sun, round } = this.maps!;
+    if (!round.all(x0, y0, x1, y1)) return false;
+    const [x, y] = [-this.slope[0]! * high, -this.slope[1]! * high];
+    return sun.all(
+      x0 + Math.min(0, x),
+      y0 + Math.min(0, y),
+      x1 + Math.max(0, x),
+      y1 + Math.max(0, y),
+    );
+  }
+
+  /** Find out how a picture is copied on this chip, once the programs for that are there: that takes
+   * a moment, for which one had better not wait later on. */
+  tries(): void {
+    this.halves.way(true);
+    this.halves.way(false);
+  }
+
+  // ---- how big all this is
+
+  private fit({ view, cast, fine }: Look, { whole: all, sees, high }: Still): void {
+    const whole = all !== undefined;
+    // of a whole world as many as it has, with those about them that they are worked out from; of a
+    // big one always as many, as far as one sees and the shadows of what stands there fall
+    const many = (a0: number, a1: number, b0: number, b1: number, i: 0 | 1): number =>
+      sees !== undefined
+        ? Math.ceil((sees * 2) / SQUARE) + Math.ceil(Math.abs(this.slope[i]! * high) / SQUARE) + 4
+        : whole
+          ? Math.max(square(a1) - square(a0) + 5, square(b1) - square(b0) + 3)
+          : Math.ceil((b1 - b0) / SQUARE) + 4;
+    const cols = many(view.x0, view.x1, cast.x0, cast.x1, 0);
+    const rows = many(view.y0, view.y1, cast.y0, cast.y1, 1);
+    const { maps, gl } = this;
+    if (
+      !maps ||
+      cols > maps.sun.cols ||
+      rows > maps.sun.rows ||
+      cols * rows * 2 < maps.sun.cols * maps.sun.rows
+    )
+      this.lay(cols + 1, rows + 1);
+    // a square takes in no more points than it has on the screen, or near enough
+    const k = whole ? 2 : fine > 2.15 ? 4 : fine > 1.5 ? 3 : 2;
+    const rim = whole ? 0 : 2.5;
+    const most =
+      sees !== undefined
+        ? Math.ceil(Math.PI * sq(sees / SQUARE + 1))
+        : Math.ceil((view.x1 - view.x0) / SQUARE + rim) *
+          Math.ceil((view.y1 - view.y0) / SQUARE + rim);
+    const top = whole ? (gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number) : 256;
+    const halves = whole && this.halves.way(true) !== 'none' ? 5 : 1;
+    const s = this.sheet;
+    if (s?.k === k && s.halves === halves && s.layers >= Math.min(most, top) * 0.86) return;
+    s?.drop();
+    this.near?.drop();
+    this.sheet = new Sheet(gl, UNIT.u_paint, k, Math.min(top, Math.ceil(most / 8) * 8), halves);
+    this.near = whole ? new Sheet(gl, UNIT.u_near, 4, CLOSEST, halves) : null;
+    // as far as there is room for on this chip
+    this.reach =
+      sees === undefined
+        ? Infinity
+        : Math.min(sees, (Math.sqrt(this.sheet.layers / Math.PI) - 1) * SQUARE);
+  }
+
+  private lay(cols: number, rows: number): void {
+    const { gl, maps } = this;
+    if (maps) {
+      gl.deleteTexture(maps.sunTex);
+      gl.deleteFramebuffer(maps.sunFbo);
+      gl.deleteTexture(maps.overTex);
+      gl.deleteRenderbuffer(maps.depth);
+      gl.deleteFramebuffer(maps.overFbo);
+      drop(gl, maps.roundMap);
+    }
+    const sharp = Math.min(SHARP, Math.floor(BROAD / Math.max(cols, rows) / 16) * 16);
+    const sunTex = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT16, cols * sharp, rows * sharp);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    bind(gl, UNIT.u_tops, sunTex);
+    const sunFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sunFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sunTex, 0);
+
+    const [w, h] = [cols * OVER, rows * OVER];
+    const overTex = texture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT);
+    gl.texStorage2D(gl.TEXTURE_2D, HALVES, gl.RGBA8, w, h);
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    const overFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, overFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, overTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const roundMap = colorTarget(gl, cols * ROUND, rows * ROUND, { wrap: gl.REPEAT });
+    this.stillAt[0] = 1 / (cols * SQUARE);
+    this.stillAt[1] = 1 / (rows * SQUARE);
+    this.maps = {
+      sun: new Rounds(cols, rows),
+      over: new Rounds(cols, rows),
+      round: new Rounds(cols, rows),
+      sharp,
+      sunTex,
+      sunFbo,
+      overTex,
+      overFbo,
+      depth,
+      roundMap,
+    };
+  }
+
+  // ---- the maps
+
+  /** The shadows of all that stands still, in squares of the world they fall on. */
+  private shade(still: Still, l: readonly Spot[], sun: Vec3): void {
+    if (!l.length) return;
+    const { gl, batch, slope, matrix: m } = this;
+    const { sun: rounds, sharp: n, sunFbo } = this.maps!;
+    const [sx, sy] = [slope[0]!, slope[1]!];
+    let todo: { strip: Strip; runs: Run[] }[] = [];
+    const flush = (): void => {
+      batch.send(UNIT.u_things);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sunFbo);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.5, 2);
+      const p = this.tools.sun.use();
+      for (const { strip, runs } of todo) {
+        const [x, y] = [mod(strip.a, rounds.cols) * n, mod(strip.b, rounds.rows) * n];
+        gl.viewport(x, y, n * strip.n, n);
+        gl.scissor(x, y, n * strip.n, n);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        castMatrix(m, slope, strip.a * SQUARE, strip.b * SQUARE, SQUARE * strip.n, SQUARE);
+        gl.uniformMatrix4fv(p.u('u_vp'), false, m);
+        batch.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+      }
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.disable(gl.SCISSOR_TEST);
+      todo = [];
+    };
+    for (const strip of strips(l, rounds.cols)) {
+      const area = this.stretch(strip);
+      // whatever stands so far towards the sun, and as high as anything is
+      still.stands(
+        {
+          x0: area.x0 + Math.min(0, sx * still.high) - 4,
+          y0: area.y0 + Math.min(0, sy * still.high) - 4,
+          x1: area.x1 + Math.max(0, sx * still.high) + 4,
+          y1: area.y1 + Math.max(0, sy * still.high) + 4,
+        },
+        batch,
+      );
+      batch.group();
+      batch.over(PASS.sun, grown(area, 1), sx, sy);
+      todo.push({ strip, runs: batch.pick(PASS.sun, { at: sun, far: true }) });
+      batch.clear();
+      for (let i = 0; i < strip.n; i++) rounds.done(strip.a + i, strip.b);
+      if (batch.full) flush();
+    }
+    flush();
+  }
+
+  private stretch({ a, b, n }: Strip): Area {
+    return { x0: a * SQUARE, y0: b * SQUARE, x1: (a + n) * SQUARE, y1: (b + 1) * SQUARE };
+  }
+
+  /** How high all is and what colour, from straight above, with coarser copies. */
+  private rise(still: Still, l: readonly Spot[], day: Float32Array, sun: Vec3): void {
+    if (!l.length) return;
+    const { gl, batch, tools, matrix: m } = this;
+    const { over: rounds, overFbo, overTex } = this.maps!;
+    const all = [rounds.cols * OVER, rounds.rows * OVER] as const;
+    let todo: { strip: Strip; runs: Run[] }[] = [];
+    const flush = (): void => {
+      batch.send(UNIT.u_things);
+      for (const { strip, runs } of todo) {
+        const [x, y] = [mod(strip.a, rounds.cols) * OVER, mod(strip.b, rounds.rows) * OVER];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, overFbo);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(x, y, OVER * strip.n, OVER);
+        gl.clearColor(0.1, 0.12, 0.04, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.disable(gl.DEPTH_TEST);
+        const f = tools.floor.use();
+        gl.uniform3f(f.u('u_dirt'), PAD, still.level, 0.55 + 1.15 * sun[2]);
+        for (let i = 0; i < strip.n; i++) {
+          const soil = still.soil(strip.a + i, strip.b);
+          if (!soil) continue;
+          this.tell(soil);
+          gl.viewport(x + i * OVER, y, OVER, OVER);
+          this.whole();
+        }
+        gl.enable(gl.DEPTH_TEST);
+        gl.viewport(x, y, OVER * strip.n, OVER);
+        const wide = SQUARE * strip.n;
+        m.fill(0);
+        m[0] = 2 / wide;
+        m[5] = 2 / SQUARE;
+        m[10] = -1 / 512;
+        m[12] = (-2 * strip.a * SQUARE) / wide - 1;
+        m[13] = -2 * strip.b - 1;
+        m[15] = 1;
+        const p = tools.above.use();
+        gl.uniform3fv(p.u('u_light'), day);
+        gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
+        gl.uniformMatrix4fv(p.u('u_vp'), false, m);
+        batch.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.disable(gl.DEPTH_TEST);
+        const into = { tex: overTex, unit: UNIT.u_over, x, y, page: null };
+        this.halves.flat(into, OVER * strip.n, OVER, all, HALVES);
+        gl.enable(gl.DEPTH_TEST);
+      }
+      todo = [];
+    };
+    for (const strip of strips(l, rounds.cols)) {
+      const area = this.stretch(strip);
+      still.stands(area, batch);
+      batch.group();
+      batch.over(PASS.above, area, 0, 0);
+      todo.push({
+        strip,
+        runs: batch.pick(PASS.above, { at: UP, far: true }, { sides: SIDES.top }),
+      });
+      batch.clear();
+      for (let i = 0; i < strip.n; i++) rounds.done(strip.a + i, strip.b);
+      if (batch.full) flush();
+    }
+    flush();
+  }
+
+  /** How high things stand on the whole about each place. */
+  private rounds(l: readonly Spot[]): void {
+    if (!l.length) return;
+    const { gl, tools } = this;
+    const { round: rounds, roundMap, overTex } = this.maps!;
+    const { cols, rows } = rounds;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, roundMap.fbo);
+    gl.disable(gl.DEPTH_TEST);
+    bind(gl, UNIT.u_over, overTex);
+    const p = tools.round.use();
+    for (const { a, b, n } of strips(l, cols)) {
+      const [x, y] = [mod(a, cols), mod(b, rows)];
+      gl.viewport(x * ROUND, y * ROUND, ROUND * n, ROUND);
+      gl.uniform4f(p.u('u_at'), x / cols, y / rows, n / cols, 1 / rows);
+      this.whole();
+      for (let i = 0; i < n; i++) rounds.done(a + i, b);
+    }
+  }
+
+  // ---- the ground
+
+  /** The squares to paint now: those in the picture that never were, then those that look another
+   * way by now, then what lies about it. */
+  private choose(
+    sheet: Sheet,
+    still: Still,
+    { within }: Look,
+    view: Area,
+    most: number,
+    ahead: boolean,
+  ): Spot[] {
+    const { frame } = this;
+    const { painted } = sheet;
+    const now: Spot[] = [];
+    const old: Painted[] = [];
+    each(view, (a, b) => {
+      if (!within(a, b) || !still.soil(a, b)) return;
+      const p = painted.get(keyOf(a, b));
+      if (!p) now.push({ a, b });
+      else {
+        p.used = frame;
+        if (p.old && (!ahead || frame - p.since >= REST)) old.push(p);
+      }
+    });
+    old.sort((p, q) => p.since - q.since);
+    for (const p of old) if (now.length < most) now.push(p);
+    if (ahead)
+      each(still.whole ?? grown(view, SQUARE * 0.8), (a, b) => {
+        if (now.length < most && still.soil(a, b) && !painted.has(keyOf(a, b))) now.push({ a, b });
+      });
+    return now.filter(({ a, b }) => sheet.room(a, b, frame));
+  }
+
+  /** The squares of a big world to paint now: those near the place the picture is about at once, of
+   * the others some, those in the picture first and the nearest of them before all. */
+  private nearest(sheet: Sheet, still: Still, { within, at: [x, y] }: Look, all: boolean): Spot[] {
+    const { frame, reach } = this;
+    const l: (Spot & { far: number; now: boolean })[] = [];
+    sheet.about(x, y, reach, still.whole!, frame, ({ a, b }, far, p) => {
+      if (!still.soil(a, b) || (p && !all && frame - p.since < REST)) return;
+      const now = all || (!p && far < AT_ONCE);
+      l.push({ a, b, far: within(a, b) ? far : far + reach, now });
+    });
+    l.sort((p, q) => p.far - q.far);
+    let n = 0;
+    return l.filter((s) => (s.now || n++ < SPARE.some) && sheet.place(s));
+  }
+
+  /** The squares near the eye to paint finely now, those nearest to it first: they look well enough
+   * until it is their turn. */
+  private closest(sheet: Sheet, still: Still, { within, eye }: Look, all: boolean): Spot[] {
+    const { frame } = this;
+    const l: (Spot & { far: number })[] = [];
+    sheet.about(eye[0], eye[1], CLOSE, still.whole!, frame, ({ a, b }, far, p) => {
+      if (!still.soil(a, b) || this.sheet!.layer(a, b) < 0) return;
+      if (p && !all && frame - p.since < REST) return;
+      l.push({ a, b, far: within(a, b) ? far : far + CLOSE });
+    });
+    l.sort((p, q) => p.far - q.far);
+    return l.slice(0, all ? undefined : SPARE.near).filter((s) => sheet.place(s));
+  }
+
+  private paint(
+    { size, halves, tex, unit, painted, stale }: Sheet,
+    still: Still,
+    a: number,
+    b: number,
+    day: Float32Array,
+    sun: Vec3,
+  ): void {
+    const { gl, tools, slope, stillAt, maps } = this;
+    const soil = still.soil(a, b)!;
+    const own = painted.get(keyOf(a, b))!;
+    own.old = false;
+    stale.delete(own);
+    own.since = this.frame;
+    this.tell(soil);
+    gl.disable(gl.DEPTH_TEST);
+    bind(gl, UNIT.u_still, maps!.sunTex);
+    bind(gl, UNIT.u_round, maps!.roundMap.tex);
+    const told = (p: Program): Program => {
+      gl.uniform3fv(p.u('u_light'), day);
+      gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
+      gl.uniform2f(p.u('u_at'), a * SQUARE, b * SQUARE);
+      gl.uniform1f(p.u('u_level'), still.level);
+      return p;
+    };
+    // its light
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.light.fbo);
+    gl.viewport(0, 0, this.light.w, this.light.h);
+    let p = told(tools.light.use());
+    gl.uniform2fv(p.u('u_slope'), slope);
+    gl.uniform2fv(p.u('u_stillAt'), stillAt);
+    gl.uniform2fv(p.u('u_overAt'), stillAt);
+    this.whole();
+    // its colours: where it is, or on a sheet first that its copies are made from
+    bind(gl, UNIT.u_lit, this.light.tex);
+    if (halves > 1) gl.bindFramebuffer(gl.FRAMEBUFFER, this.halves.sheet(size, size).fbo);
+    else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, own.layer);
+    }
+    gl.viewport(0, 0, size, size);
+    p = told(tools.paint.use());
+    gl.uniform1i(p.u('u_stem'), soil[7]!);
+    gl.uniform1i(p.u('u_tall'), soil[3]!);
+    this.whole();
+    if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
+  }
+
+  /** The columns of a square to the chip. */
+  private tell(soil: Uint8Array): void {
+    const { gl } = this;
+    const n = SQUARE + PAD * 2;
+    bind(gl, UNIT.u_soil, this.soilTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, soil);
+  }
+
+  /** The whole of what is drawn into. */
+  private whole(): void {
+    const { gl } = this;
+    gl.bindVertexArray(this.empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+  }
+}
+
+const UP: Vec3 = [0, 0, 1];

@@ -105,6 +105,12 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  packages/v3:
+    devDependencies:
+      vite:
+        specifier: ^8.3.6
+        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(tsx@4.23.15)
+
 packages:
 
   '@babel/helper-string-parser@7.29.15':

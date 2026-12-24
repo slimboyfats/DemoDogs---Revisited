@@ -1,0 +1,140 @@
+import { expect, test } from 'vitest';
+import { about, type Area } from '../engine/area';
+import type { Rows } from '../engine/plain';
+import type { Renderer } from '../engine/renderer';
+import { Blank } from '../game/testing';
+import type { Done, Job } from '../work/jobs';
+import { Pool } from '../work/pool';
+import { LEVEL, SQUARE } from './ground';
+import { Land } from './land';
+import { Vista } from './vista';
+import { worldOf } from './worlds';
+
+interface Asked {
+  readonly job: Job;
+  readonly rank: () => number;
+  readonly then: (done: unknown) => void;
+}
+
+/** Builders that never do anything: what they were asked for lies here. */
+class Asks extends Pool {
+  all: Asked[] = [];
+
+  override get many(): boolean {
+    return true;
+  }
+
+  override do<J extends Job>(
+    job: J,
+    then: (done: Done[J['kind']]) => void,
+    rank: () => number = () => 0,
+  ): void {
+    this.all.push({ job, rank, then: then as (done: unknown) => void });
+  }
+
+  /** All of a kind that nobody has taken yet, and that press most first. */
+  takes(kind: Job['kind']): Asked[] {
+    const l = this.all.filter((a) => a.job.kind === kind);
+    this.all = this.all.filter((a) => a.job.kind !== kind);
+    return l.sort((a, b) => a.rank() - b.rank());
+  }
+}
+
+const arena = worldOf('arena').arena!;
+
+test('the ground in the picture is built before all that lies beside and behind it', () => {
+  const pool = new Asks();
+  const sees = 640;
+  const land = new Land(
+    'arena',
+    () => undefined,
+    new Blank() as unknown as Renderer,
+    pool,
+    sees,
+    () => LEVEL,
+  );
+  const [x, y] = [300, -200];
+  // from the west one looks east
+  const cam = { at: [x, y, 0], away: 100, heading: Math.PI / 2 } as const;
+  const all = about(x, y, sees);
+  land.want(all, x, y, cam);
+  expect(land.ready(all, x, y)).toBe(0);
+  const squares = pool.takes('square');
+  expect(squares.length).toBeGreaterThan(300);
+  /** How far before the eye a square is, and how far to a side. */
+  const seen = ({ job }: Asked): [number, number] => {
+    const { a, b } = job as Extract<Job, { kind: 'square' }>;
+    return [(a + 0.5) * SQUARE - x + 100, Math.abs((b + 0.5) * SQUARE - y)];
+  };
+  const plainly = (s: Asked): boolean => {
+    const [off, aside] = seen(s);
+    return off > 0 && aside < off * 1.3;
+  };
+  const last = squares.findLastIndex(plainly);
+  for (const s of squares.slice(0, last + 1)) {
+    const [off, aside] = seen(s);
+    expect(off).toBeGreaterThan(-SQUARE * 2);
+    expect(aside).toBeLessThan(Math.max(0, off) * 1.45 + SQUARE * 2);
+  }
+  expect(last).toBeLessThan(squares.length * 0.55);
+  // it is all there once those are, whatever is still missing behind one
+  const mesh = { size: [SQUARE, SQUARE, 8] };
+  const bytes = (): Uint8Array => new Uint8Array(SQUARE * SQUARE);
+  for (const s of squares.slice(0, last + 1))
+    s.then({ mesh, heights: bytes(), tops: bytes(), soil: bytes() });
+  expect(land.ready(all, x, y)).toBeGreaterThan(0.93);
+  // and after one has turned round the others press more
+  const press = squares.find((s) => seen(s)[0] < -300 && seen(s)[1] < 60)!;
+  const was = press.rank();
+  land.want(all, x, y, { ...cam, heading: -Math.PI / 2 });
+  expect(press.rank()).toBeLessThan(was);
+});
+
+test('a world is looked over from afar in a hurry first, and better when there is time', () => {
+  const pool = new Asks();
+  const put: number[] = [];
+  const refined: number[] = [];
+  const shaded: Area[] = [];
+  let hills: unknown = null;
+  const plain = {
+    lay: () => (put.length = 0),
+    put: ({ from }: Rows) => put.push(from),
+    refine: ({ from }: Rows) => refined.push(from),
+  };
+  const r = { plain, beyond: (_: unknown, h: unknown) => (hills = h) };
+  const vista = new Vista(r as unknown as Renderer, pool, 'arena', arena, (a) => shaded.push(a));
+  const [far] = pool.takes('beyond');
+  const quick = pool.takes('plain');
+  const jobs = quick.map((q) => q.job as Extract<Job, { kind: 'plain' }>);
+  expect(jobs.every((j) => j.quick)).toBe(true);
+  // they take turns at all of it: no row is missing and none is done twice
+  const rows = jobs.flatMap((j) => Array.from({ length: j.rows }, (_, k) => j.from + k));
+  expect(rows.sort((a, b) => a - b)).toEqual(rows.map((_, k) => k));
+  expect(rows.length * 4).toBe(arena.whole.y1 - arena.whole.y0);
+  const wide = (arena.whole.x1 - arena.whole.x0) / 4;
+  const strip = (a: Asked): void => {
+    const { from, rows } = a.job as Extract<Job, { kind: 'plain' }>;
+    a.then({ from, colours: new Uint8Array(wide * rows * 4) });
+  };
+  quick.slice(1).forEach(strip);
+  far!.then('hills');
+  expect(vista.there).toBe(false);
+  expect(pool.all.length).toBe(0);
+  strip(quick[0]!);
+  expect(vista.there).toBe(true);
+  const fine = pool.takes('plain');
+  expect(fine.map((a) => (a.job as Extract<Job, { kind: 'plain' }>).quick)).not.toContain(true);
+  expect(fine.length).toBe(quick.length);
+  // nobody waits for the better look
+  expect(Math.min(...fine.map((a) => a.rank()))).toBeGreaterThan(1000);
+  // nothing of it is on the chip before that world is the one that is looked at
+  expect([put.length, hills]).toEqual([0, null]);
+  vista.shows();
+  expect([put.length, shaded.length, hills]).toEqual([quick.length, quick.length, 'hills']);
+  strip(fine[0]!);
+  expect(refined.length).toBe(1);
+  vista.leave();
+  expect(fine[1]!.rank()).toBe(Infinity);
+  strip(fine[1]!);
+  expect(refined.length).toBe(1);
+});

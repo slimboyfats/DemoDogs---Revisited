@@ -1,0 +1,404 @@
+/* What one has won to wear: the way to the wardrobe and what is in it, what is told as something is won,
+ * and all of that in a row on the boards. */
+
+/* ---- the way in, beside the card */
+#dress {
+  position: fixed;
+  right: calc(46% - 8px);
+  top: 65px;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+#dress .sign {
+  width: 24px;
+  height: 16px;
+}
+/* so many things are new */
+#dress b {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 14px;
+  line-height: 22px;
+  animation: fills 0.45s infinite alternate;
+}
+/* those who play together have no name of the game over them */
+.together #dress {
+  top: 13px;
+}
+
+/* ---- in there it is all about what one looks at */
+.dressing :is(.logo, .step, #dots, #dress),
+.dressing #card > :not(#wardrobe),
+#picker.dressing ~ #full {
+  display: none;
+}
+/* also while others are there, whose names are on that card then */
+.dressing #card > #wardrobe {
+  display: grid;
+}
+#wardrobe {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  height: 100%;
+  max-height: 440px;
+  margin: auto 0;
+}
+#wardrobe .row {
+  gap: 6px;
+}
+#wardrobe .row .slab {
+  --fill: #ffffff2e;
+  --foot: #0f2f78;
+  position: relative;
+  gap: 4px;
+  height: 50px;
+  color: #fff;
+  font-size: 12px;
+}
+#wardrobe .row .sign {
+  width: 26px;
+  height: 18px;
+}
+#wardrobe .row .on {
+  --fill: #fff;
+  --foot: #aab4cc;
+  color: var(--navy);
+}
+#wardrobe .row .go {
+  --fill: var(--yellow);
+  --foot: #b98900;
+  flex: 1.35;
+  color: var(--navy);
+  font-size: 17px;
+}
+/* there is something new on that shelf */
+#wardrobe .row .new::before {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--pink);
+}
+.shelf {
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+  gap: 11px 7px;
+}
+.shelf .slab {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 5px 0 var(--foot, #aab4cc);
+}
+.shelf .on {
+  --fill: var(--yellow);
+  --foot: #b98900;
+}
+.shelf .at {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.shelf :is(.sign, .none canvas) {
+  display: none;
+}
+.shelf .none .nope {
+  display: block;
+  width: 30px;
+  height: 28px;
+  opacity: 0.5;
+}
+/* what is still to be won: how far one is with it is along its foot */
+.shelf .far {
+  --fill: #14264f9e;
+  --foot: #0f2f78;
+}
+.shelf .far canvas {
+  opacity: 0.62;
+}
+.shelf .far .lock {
+  display: block;
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 13px;
+  height: 14px;
+  fill: #fff;
+}
+.shelf .far::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--much);
+  height: 5px;
+  background: var(--yellow);
+}
+.shelf .new::before {
+  content: 'NEW';
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 10px;
+}
+.about {
+  display: grid;
+  gap: 5px;
+  min-height: 74px;
+  align-content: start;
+}
+.about h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+}
+.about small {
+  font-size: 12px;
+  color: var(--yellow);
+}
+.about p {
+  font-size: 14px;
+  line-height: 1.2;
+  color: #cfe0ff;
+}
+.about i {
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #6a8fe8 var(--much), #14264f8c 0);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 18px;
+}
+.about .won {
+  background: var(--yellow);
+  color: var(--navy);
+}
+
+/* ---- what there is to win in a place, on the card of that place: what one has of it is bright */
+.loot {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  display: flex;
+  gap: 3px;
+}
+.loot span {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 26px;
+  border-radius: 7px;
+  background: #14264fb8;
+}
+.loot .has {
+  background: #fff;
+}
+.loot canvas {
+  width: 29px;
+  height: 22px;
+  opacity: 0.8;
+}
+.loot .has canvas {
+  opacity: 1;
+}
+/* two to each side of the golden cup */
+.all .loot {
+  right: 7px;
+  gap: 2px;
+}
+.all .loot span {
+  width: 27px;
+  height: 23px;
+}
+.all .loot span:nth-child(3) {
+  margin-left: auto;
+}
+.all .loot canvas {
+  width: 25px;
+  height: 19px;
+}
+
+/* ---- as something is won, beside the count: a slab that comes in from the edge */
+#won {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+}
+#won div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: 236px;
+  padding: 3px 12px 3px 5px;
+  border-radius: 10px;
+  background: #14264fd1;
+  animation: comes 0.4s backwards cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+#won .won {
+  background: #fff;
+  box-shadow: 0 5px 0 #aab4cc;
+  color: var(--navy);
+}
+@keyframes comes {
+  from {
+    transform: translateX(-120%);
+  }
+}
+#won canvas {
+  width: 47px;
+  height: 36px;
+}
+#won span {
+  display: grid;
+  gap: 2px;
+}
+#won small {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--yellow);
+}
+#won b {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+#won .won small {
+  color: #d3165f;
+}
+#won .won b {
+  font-size: 17px;
+  font-weight: 900;
+}
+
+/* ---- and all of it once more when it is over */
+.wins {
+  display: flex;
+  gap: 7px;
+}
+.wins span {
+  flex: 0 1 62px;
+  position: relative;
+  min-width: 0;
+  padding: 3px;
+  border-radius: 9px;
+  background: #fff;
+  animation: armed 0.4s calc(0.5s + var(--i) * 0.14s) backwards cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.wins span::before {
+  content: 'NEW';
+  position: absolute;
+  left: -3px;
+  top: -5px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+}
+.wins canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-height: 345px) {
+  #dress {
+    top: 51px;
+    gap: 6px;
+    height: 32px;
+    padding: 0 9px;
+    font-size: 11px;
+    box-shadow: 0 4px 0 var(--foot, #aab4cc);
+  }
+  #dress .sign {
+    width: 21px;
+    height: 14px;
+  }
+  .together #dress {
+    top: 9px;
+  }
+  #wardrobe {
+    gap: 10px;
+  }
+  #wardrobe .row .slab {
+    height: 38px;
+    gap: 3px;
+    font-size: 11px;
+  }
+  #wardrobe .row .sign {
+    width: 21px;
+    height: 13px;
+  }
+  #wardrobe .row .go {
+    font-size: 15px;
+  }
+  .shelf {
+    gap: 9px 6px;
+  }
+  .about {
+    gap: 4px;
+    min-height: 58px;
+  }
+  .about h2 {
+    font-size: 18px;
+  }
+  .about p {
+    font-size: 13px;
+  }
+  .about i {
+    height: 15px;
+    font-size: 11px;
+    line-height: 15px;
+  }
+  .wins span {
+    flex-basis: 50px;
+  }
+}
+@media (orientation: portrait) {
+  #dress {
+    right: calc(var(--right) + 4px);
+  }
+  #wardrobe {
+    height: 330px;
+  }
+  /* clear of the tip, and over the lights */
+  #won .todo {
+    margin-top: 100px;
+  }
+  .arena:has(#score.solo) #won .todo {
+    margin-top: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #dress b,
+  #won div,
+  .wins span {
+    animation: none;
+  }
+}
