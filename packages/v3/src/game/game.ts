@@ -24,6 +24,7 @@ import { Arms, CALLED } from './arms';
 import { Bout } from './bout';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
+import { Freezes } from './freezes';
 import { Healing } from './healing';
 import { Lobs } from './lobs';
 import { Mines, type Mine } from './mines';
@@ -264,7 +265,9 @@ export interface Noise {
     | 'rolls'
     | 'pins'
     | 'creak'
-    | 'domino';
+    | 'domino'
+    | 'ice'
+    | 'gulp';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
@@ -296,6 +299,7 @@ export class Game {
   readonly ruins = new Ruins(this);
   readonly rolling = new Rolling(this);
   private readonly wading = new Wading(this);
+  private readonly freezes = new Freezes(this);
   private readonly veil = new Veil(this);
   readonly arms: Arms;
   readonly lobs: Lobs;
@@ -691,6 +695,7 @@ export class Game {
       l.clear();
     this.shows.clear();
     this.flared.clear();
+    this.freezes.clear();
     this.time = 0;
     this.crates.reset();
   }
@@ -864,6 +869,7 @@ export class Game {
     }
     this.mission?.step(this.dt, tick);
     this.bout?.step(this.dt, tick);
+    if (this.world.freezes) this.freezes.step(tick);
     this.bumps();
     if (tick % 2) {
       this.crates.step(this.time, this.floor);
@@ -1765,6 +1771,16 @@ export class Game {
     this.blow(x, y, z + 4, r, by, by, pressed);
   }
 
+  /** There is a hole from now on, so big, in ground that is so high; `pressed`: a bowl, so much
+   * flatter than a ball. */
+  digs(x: number, y: number, floor: number, r: number, pressed?: number): void {
+    const { land, freezes } = this.world;
+    const dig = { x, y, z: floor + r * 0.42 * (pressed ?? 1), r };
+    const is = land.dig(pressed ? { ...dig, pressed } : dig);
+    if (freezes) this.freezes.dug(is);
+    this.r.marks.rub(x, y, r);
+  }
+
   /** What a blow of any kind does: a hole in the ground, blocks out of all that stands about, what
    * is loose thrown off. */
   private blow(
@@ -1780,9 +1796,7 @@ export class Game {
     const { world, fx } = this;
     this.mines.shake(x, y, r * 2);
     if (z - floor < r * 0.8) {
-      const dig = { x, y, z: floor + r * 0.42 * (pressed ?? 1), r };
-      world.land.dig(pressed ? { ...dig, pressed } : dig);
-      this.r.marks.rub(x, y, r);
+      this.digs(x, y, floor, r, pressed);
     }
     world.scare(x, y, r * 5);
     this.startle(x, y, r * 15);

@@ -362,7 +362,7 @@ export class Scrap {
     if (i >= 0) return this.z[i]! + EDGE / 2;
     const { x0, y0 } = this.arena.whole;
     const [a, b] = [c % this.wide, Math.floor(c / this.wide)];
-    return this.game.world.height(x0 + (a + 0.5) * EDGE, y0 + (b + 0.5) * EDGE);
+    return this.game.world.surface(x0 + (a + 0.5) * EDGE, y0 + (b + 0.5) * EDGE);
   }
 
   /** How high the cubes come that lie at a place, over nothing: 0 where there are none. */
@@ -588,7 +588,7 @@ export class Scrap {
     this.y[i]! += this.vy[i]! * dt;
     this.z[i] = Math.max(
       this.z[i]! + this.vz[i]! * dt,
-      game.world.height(this.x[i]!, this.y[i]!) + EDGE / 2,
+      game.world.surface(this.x[i]!, this.y[i]!) + EDGE / 2,
     );
     this.dwells(i);
     // what gets into its own side's dome on its way is home; through the others' it only goes

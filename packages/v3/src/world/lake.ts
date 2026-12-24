@@ -1,4 +1,5 @@
 import type { Beyond } from '../engine/afar';
+import { sq } from '../engine/exact';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
@@ -9,7 +10,7 @@ import { FIRS, FROZEN, GOAL, ICEHUTS, SNOWMEN, SPIKED } from '../models/lake';
 import { BOARD } from '../models/stadium';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
-import { LEVEL, type Ground } from './ground';
+import { LEVEL, type Ground, type Lies } from './ground';
 import {
   HOME,
   homely,
@@ -52,6 +53,9 @@ const TREE = { x: 1270, y: -1400, r: 205, n: 11, sleigh: 330 } as const;
 const CAMP = { x: 2090, y: 1290, r: 205, n: 3 } as const;
 /** Huts round a hole that somebody fishes at. */
 const HUTS = { x: 480, y: -1040, r: 190, n: 5 } as const;
+/** How deep the water stands in the one hole and in the other, how big the other is, and how steeply
+ * they go down at their edge. */
+const WET = { mid: 9, hut: 6, r: 24, steep: 0.6 } as const;
 /** Snowmen, ready for the others: one before the goal, two behind, two in front. */
 const TEAM = [
   [1180, 0],
@@ -247,7 +251,8 @@ function floors(x: number, y: number, roll: number): number {
     if (i === 2) {
       // what the huts are there for
       const hole = Math.hypot(x - u, y - v);
-      if (hole < 30) return hole < 24 ? of(M.iceDark, 0.1 + roll * 0.2) : of(M.iceWhite, 0.5);
+      if (hole < WET.r) return of(M.iceDark, 0.1 + roll * 0.2);
+      if (hole < WET.r + 6) return of(M.iceWhite, 0.5);
     }
     if (i === 1 && Math.hypot(x - u, y - v) + rough * 0.3 < 30) return of(M.ash, 0.3 + roll * 0.4);
     return i > 2 ? snow(x, y, roll, deep) : deep < 4 ? of(M.snowDeep, 0.6) : trodden(x, y, roll);
@@ -287,6 +292,21 @@ function open(x: number, y: number, mid: number, roll: number): number {
     : of(roll > 0.5 ? M.snowShade : M.iceLight, 0.4 + roll * 0.3);
 }
 
+/** How far down it goes at a place where there is a hole in the ice from the start. */
+function pit(x: number, y: number): number {
+  if (sq(x) + sq(y) < sq(HOLE.rim)) {
+    const jag = Math.hypot(x, y) + (waves(x / 13, y / 13, 59) - 0.5) * 20;
+    return Math.min(WET.mid, Math.ceil((HOLE.r - jag) * WET.steep));
+  }
+  const s = x < 0 ? -1 : 1;
+  const [u, v] = [x * s - HUTS.x, y * s - HUTS.y];
+  if (Math.abs(u) > WET.r || Math.abs(v) > WET.r) return 0;
+  return Math.min(WET.hut, Math.ceil((WET.r - Math.hypot(u, v)) * WET.steep));
+}
+
+/** How high it is there. */
+export const lakeLies: Lies = (px, py) => LEVEL - Math.max(0, pit(px + 0.5, py + 0.5));
+
 const plate = plates(LAKE.pads);
 
 /** What the ground is made of at a place: one sum for what is near and for what is far off. */
@@ -311,7 +331,6 @@ export const lakeFloor: Floor = (px, py) => {
 
 export const lakeGround = (): Ground => (x0, y0, p) => {
   const { n, top, shade } = p;
-  p.height.fill(LEVEL);
   p.crust.fill(4);
   p.under.fill(M.iceDeep);
   p.deep.fill(M.iceDark);
@@ -322,6 +341,7 @@ export const lakeGround = (): Ground => (x0, y0, p) => {
       const f = lakeFloor(x0 + i, y0 + j);
       top[k] = f & 255;
       shade[k] = f >> 8;
+      p.height[k] = lakeLies(x0 + i, y0 + j);
     }
 };
 
@@ -343,7 +363,7 @@ class Lake extends Pitch {
     super(course, land);
     this.rim();
     // the poles are what the bait hangs from
-    this.put('bait-poles', 0, 0);
+    this.laid.spots.push({ name: 'bait-poles', x: 0, y: 0, z: 0, a: 0 });
     this.camps();
     this.sights();
     this.first(rules, ['present0', 'crate', 'present1', 'crate', 'present2'], 'fireworks');

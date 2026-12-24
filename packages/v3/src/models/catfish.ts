@@ -21,7 +21,7 @@ export const HOOKED = {
   'cod-fluke': COD,
   'cod-fin': COD,
   'bait-poles': 4,
-  bait: 2.4,
+  bait: 1.7,
 } as const;
 
 /** How long each of its pieces is, and how broad the volume it is cut from. Its head looks to +x and
@@ -294,6 +294,9 @@ export function baitPoles(): Volume {
   return v;
 }
 
+/** One block of the line it hangs on: as long as it has to be. */
+const line = (): Volume => new Volume(1, 1, 1).shape(() => M.cream);
+
 export const ANGLING: Readonly<Record<string, () => Volume>> = {
   'cod-head': codHead,
   'cod-jaw': codJaw,
@@ -303,4 +306,5 @@ export const ANGLING: Readonly<Record<string, () => Volume>> = {
   'cod-fin': codFin,
   bait,
   'bait-poles': baitPoles,
+  'bait-line': line,
 };

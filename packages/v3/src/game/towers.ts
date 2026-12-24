@@ -5,6 +5,7 @@ import { comesDown, gives } from '../fx/rocks';
 import { turn } from '../world/course';
 import { Solid } from '../world/solid';
 import type { Bout } from './bout';
+import { crushes } from './crushes';
 import type { Game } from './game';
 import type { Planet } from './planet';
 import { smashes } from './smashes';
@@ -497,38 +498,16 @@ export class Towers implements Wonder {
 
   /** What stands or lies there goes to pieces, and is whoever's that began the row. */
   private crushes(w: Tower, long: number, { whose }: Row): void {
-    const { game, bout } = this;
-    const { ruins, fx } = game;
     const [c, s] = [Math.cos(w.a), Math.sin(w.a)];
-    const by = game.vehicles[whose] ?? null;
-    const met: Solid[] = [];
-    const under = (x: number, y: number, half: number): boolean => {
+    const is = (x: number, y: number, half: number): boolean => {
       const [on, off] = w.sees(w.a, x, y);
       return on > 0 && on < long + half && Math.abs(off) < w.half * UNDER.wide + half;
     };
-    game.world.near(w.x + (c * long) / 2, w.y + (s * long) / 2, long / 2, (o) => {
-      const { hold, launches } = o.model.kind;
-      if (hold === 'none' || launches || bout.rim(o)) return;
-      if (under(o.x, o.y, o.reach * 0.55)) met.push(o);
+    const under = { x: w.x + (c * long) / 2, y: w.y + (s * long) / 2, r: long / 2, is };
+    crushes(this.game, whose, under, CUTS, [c * 200, s * 200], (o) => {
+      const on = Math.min(long, w.sees(w.a, o.x, o.y)[0]);
+      return [w.x + c * on, w.y + s * on];
     });
-    for (const p of game.pieces.all) if (!p.gone && under(p.px, p.py, 8)) met.push(p);
-    for (const o of met) {
-      if (o.gone) continue;
-      o.by = whose;
-      [o.blowX, o.blowY] = [c * 90, s * 90];
-      const { hold, bursts, tough, snaps } = o.model.kind;
-      if (tough) ruins.batter(o, CUTS.hard, by);
-      else if (bursts) game.goUp(o, 0.03 + game.roll() * 0.12, by);
-      else if (hold !== 'fixed' || snaps) ruins.crumble(o);
-      else {
-        // out of a house it takes a great bite, and the rest of that comes down by itself
-        const on = Math.min(long, w.sees(w.a, o.x, o.y)[0]);
-        const [px, py] = [w.x + c * on, w.y + s * on];
-        const fly = fx.seen(px, py) ? ruins.crumbs(o, 60, c * 120, s * 120) : undefined;
-        const told = bout.scrap.along(o, c * 200, s * 200, fly, 2);
-        if (o.bite(px, py, CUTS.high, CUTS.r, told)) game.mender.mend(o, 'floor');
-      }
-    }
   }
 
   /** What a side has at home, if it comes down on that. */

@@ -2,11 +2,12 @@ import { bang } from '../fx/arena';
 import type { Game } from './game';
 import type { Planet } from './planet';
 
-/** What part of what a side has at home something great knocks out of there, and how many cubes that
- * are at the most. */
+/** What part of what a side has at home something great knocks out of there, how many cubes that are
+ * at the most, and what it says to that. */
 export interface Knock {
   readonly part: number;
   readonly most: number;
+  readonly says?: string;
 }
 /** So much of that if nobody drives whoever sent it and somebody does over there; and with fewer than
  * `least` to be had there is nothing in there yet. */
@@ -22,7 +23,7 @@ export function smashes(
   who: number,
   vx: number,
   vy: number,
-  { part, most }: Knock,
+  { part, most, says = 'PLANET SMASHED!' }: Knock,
 ): number {
   const { me, fx, vehicles } = game;
   const by = vehicles[who];
@@ -46,7 +47,7 @@ export function smashes(
   const [text, tone] =
     p.k === me.team
       ? (['YOUR PLANET IS SMASHED!', 'bad'] as const)
-      : ([`PLANET SMASHED! ${n}`, 'good'] as const);
+      : ([`${says} ${n}`, 'good'] as const);
   game.news.push({ text, big: true, tone });
   return n;
 }

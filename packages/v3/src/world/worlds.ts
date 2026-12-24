@@ -11,7 +11,16 @@ import {
   gulchRuns,
   layGulch,
 } from './gulch';
-import { LAKE, LAKE_DAY, lakeCourse, lakeFloor, lakeGround, lakeRuns, layLake } from './lake';
+import {
+  LAKE,
+  LAKE_DAY,
+  lakeCourse,
+  lakeFloor,
+  lakeGround,
+  lakeLies,
+  lakeRuns,
+  layLake,
+} from './lake';
 import type { Ice } from '../engine/kept';
 import type { Mat4 } from '../engine/math';
 import type { Arena, Rules } from './pitch';
@@ -28,7 +37,7 @@ import { layMilk, milkGround, SPILT_MILK } from './milk';
 import type { Orders } from './orders';
 import { CUT } from './streets';
 import { layTown, TOWN_DAY, townCourse, townGround } from './town';
-import type { Waters } from './water';
+import { Under, type Waters } from './water';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -70,6 +79,8 @@ export interface World {
    * on it. */
   readonly ice?: Ice;
   readonly slick?: readonly number[];
+  /** After how many seconds a hole in it is frozen over again. */
+  readonly freezes?: number;
   /** What moves about in what is only there to be looked at from afar, by the clock: which things, and
    * where each of them is. */
   readonly runs?: (time: number, put: (name: string, m: Mat4) => void) => void;
@@ -298,16 +309,18 @@ const LAKES = {
   course: lakeCourse,
   ground: lakeGround,
   floor: lakeFloor,
-  lies: () => LEVEL,
+  lies: lakeLies,
   runs: lakeRuns,
   ice: [0.34, 0.62],
+  waters: new Under(),
+  freezes: 17,
   slick: [
     ...[M.ice, M.iceDeep, M.iceLight, M.iceWhite, M.iceDark, M.rinkRed, M.rinkBlue, M.snowDeep],
   ],
   things: [
     ...['icehut', 'snowman', 'igloo', 'spikes', 'whaler', 'xmas-tree', 'sleigh', 'ice-goal', 'fir'],
     ...['cabin', 'drift', 'husky', 'dogsled', 'sled-line', 'bait', 'cod', 'present', 'barrel'],
-    ...['crate', 'logs', 'prize'],
+    ...['crate', 'logs', 'prize', 'arms-target'],
   ],
   // it is as good to drive on anywhere
   hard: Object.values(M),

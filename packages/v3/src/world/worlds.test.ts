@@ -88,7 +88,8 @@ describe.each(WORLD_NAMES)('%s', (name) => {
 
   test('all of it stands on the ground', () => {
     for (const { name, x, y, z } of laid.spots) {
-      if (/^(kerb|arch|crane|bunting)/.test(name)) continue;
+      // some of them stand over what is under them
+      if (/^(kerb|arch|crane|bunting|bait-poles)/.test(name)) continue;
       // or on the water, if that is where it belongs
       const floats = name.startsWith('lily') && (world.waters?.inside(x, y) ?? 0) > 0;
       const on = floats ? Math.max(SURFACE, land.height(x, y)) : land.height(x, y);
@@ -98,7 +99,7 @@ describe.each(WORLD_NAMES)('%s', (name) => {
 
   test('only what belongs there stands in the water', () => {
     const { waters } = world;
-    if (!waters) return;
+    if (!waters?.lakes.length) return;
     const all = laid.spots.filter(({ x, y }) => waters.inside(x, y) > 6);
     for (const { name } of all) expect(name).toMatch(/^(lily|reeds|rock)/);
     expect(all.length).toBeGreaterThan(8);

@@ -35,6 +35,8 @@ const DRAWS = WIDE * HEAD;
 
 /** The mark of what has a hole cut into it, beside the passes it is seen in. */
 export const CUT = 128;
+/** And of one that is under the ice, or a part of it: that is seen through it, and never in it. */
+export const SUNK = 1024;
 /** All six sides of a block, and the top alone, as `facing` has them. */
 export const SIDES = { all: 63, top: TOPS, rest: 63 - TOPS } as const;
 
@@ -333,13 +335,13 @@ export class Batch implements Brush {
   /**
    * The draws of one pass: what of the things it takes in, those with a hole in them (`CUT`) or the
    * others, each mesh's one after another in the table, those out of one page together. Only those
-   * `sides` of them, and only what is no nearer to the eye than `from` and nearer than `to`;
-   * `plain`: what each was told of itself is left out.
+   * `sides` of them, and only what is no nearer to the eye than `from` and nearer than `to`; `but`:
+   * those that bear this mark are left out; `plain`: what each was told of itself is.
    */
   pick(
     pass: number,
     { at: [ex, ey, ez], far, both, all }: From,
-    { cut = 0, sides = 63, from = -Infinity, to = Infinity, plain = false } = {},
+    { cut = 0, but = 0, sides = 63, from = -Infinity, to = Infinity, plain = false } = {},
   ): Run[] {
     const { used, middles: l, things: t, leans, next, near, seen, taken, shows, id } = this;
     const runs: Run[] = [];
@@ -349,7 +351,7 @@ export class Batch implements Brush {
       let n = 0;
       let any = 0;
       for (let i = h.heads[id]!; i >= 0; i = next[i]!) {
-        if ((seen[i]! & (pass | CUT)) !== (pass | cut)) continue;
+        if ((seen[i]! & (pass | CUT | but)) !== (pass | cut)) continue;
         if (!every && (near[i]! < from || near[i]! >= to)) continue;
         const o = i * FLOATS;
         const k = i * 4;

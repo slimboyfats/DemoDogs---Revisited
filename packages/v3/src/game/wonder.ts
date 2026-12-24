@@ -2,6 +2,7 @@ import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import type { Solid } from '../world/solid';
 import type { Bout } from './bout';
+import { Catfish } from './catfish';
 import type { Game } from './game';
 import { Rocket } from './rocket';
 import { Towers } from './towers';
@@ -74,7 +75,8 @@ export function wonderIn(game: Game, bout: Bout): Wonder | null {
     if (s.model.kind.launches) is = s;
   });
   const s = is as Solid | null;
-  if (!s || s.model.kind.launches === 'bait') return null;
+  if (!s) return null;
+  if (s.model.kind.launches === 'bait') return new Catfish(game, bout);
   if (s.model.kind.launches === 'row') return new Towers(game, bout);
   return s.model.name === 'ship' ? new Rocket(game, bout, s) : new Wheel(game, bout, s);
 }

@@ -59,17 +59,40 @@ export interface Dig {
   readonly r: number;
   /** Something heavy came down there and nothing burnt: it is a bowl, so much flatter than a ball. */
   readonly pressed?: number;
+  /** It is a hole in ice: that is not black about it but cracked, and white. */
+  readonly cold?: boolean;
 }
 
 /** How far past its edge a dig still blackens the ground, at the most. */
-export const SCORCH = 1.75;
+const SCORCH = 1.75;
+/** The cracks about a hole in ice: how far out they go at the most, and at the least; how many there
+ * are, and how many more there may be; how broad each begins, in blocks; and how far out it is all
+ * white. */
+const CRACKS = { reach: 2.7, least: 1.35, n: 6, more: 4, broad: 3.2, rim: 1.12 } as const;
+/** How far from its middle a dig changes the ground. */
+export const reachOf = ({ r, cold }: Dig): number => r * (cold ? CRACKS.reach : SCORCH);
+
+/** Whether the ice about a hole is cracked there, `out` times as far from its middle as its edge is:
+ * they run out from it like the rays of a star, none of them quite straight. */
+function cracked({ x, y, r }: Dig, dx: number, dy: number, out: number): boolean {
+  const { reach, least, n, more, broad, rim } = CRACKS;
+  if (out < rim) return true;
+  const all = n + Math.floor(dice(x, y, 4) * (more + 1));
+  const bent = (waves((x + dx) / 13, (y + dy) / 13, 6) - 0.5) * 1.6 * (out - 1);
+  const turn = (Math.atan2(dy, dx) / (Math.PI * 2)) * all + bent;
+  const i = Math.round(turn);
+  const far = least + dice(((i % all) + all) % all, x + y, 7) * (reach - least);
+  if (out > far) return false;
+  const aside = Math.abs(turn - i) * ((Math.PI * 2) / all) * out * r;
+  return aside < 0.6 + (broad * (far - out)) / (far - 1);
+}
 
 /** Take the digs out of a patch: what is in a hole is gone, what is near it is burnt. */
 export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]): void {
   const { n, height, whole, top, tall, under, deep, crust, shade, root } = p;
   for (const d of digs) {
     const { pressed = 1 } = d;
-    const far = d.r * SCORCH + 1;
+    const far = reachOf(d) + 1;
     const from = (v: number, at: number): number => Math.max(0, Math.floor(v - far - at));
     const to = (v: number, at: number): number => Math.min(n - 1, Math.floor(v + far - at));
     for (let j = from(d.y, y0); j <= to(d.y, y0); j++)
@@ -85,7 +108,7 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
         const l = Math.sqrt(flat) || 1;
         const ray = waves((dx / l) * 2.4 + d.x, (dy / l) * 2.4 + d.y, 8);
         const near = Math.min(1, (SCORCH - 0.62 * ray - out) / 0.7);
-        if (near <= 0) continue;
+        if (near <= 0 && !d.cold) continue;
         const black = d.pressed ? 0 : near;
         if (tall[k]) {
           tall[k] = 0;
@@ -99,6 +122,13 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
           height[k] = Math.max(1, Math.round(h));
           top[k] = height[k]! > whole[k]! - crust[k]! ? under[k]! : deep[k]!;
           shade[k] = shadeOf(x, y, height[k]!);
+        }
+        if (d.cold) {
+          if (cut || !cracked(d, dx, dy, out)) continue;
+          const own = dice(x, y, 5);
+          top[k] = own < 0.25 ? M.snowShade : M.iceWhite;
+          shade[k] = 7 + own * 8;
+          continue;
         }
         const roll = waves(x / 3.1, y / 3.1, 5) * 0.72 + dice(x, y, 5 + height[k]!) * 0.28;
         if (roll < black * (cut ? 0.42 : 0.66)) top[k] = roll < black * 0.4 ? M.char : M.ash;
@@ -162,6 +192,7 @@ function waterOf(
   { inside, along, aside, runs }: Reaches,
   w: Waters,
 ): Mesh | null {
+  if (!height.some((h) => h <= STANDS)) return null;
   // how far off dry land each column is: once there, and once back
   const off = new Float32Array(N * N);
   for (let k = 0; k < N * N; k++) off[k] = height[k]! <= STANDS && w.wet(inside[k]!) ? SHORE : 0;

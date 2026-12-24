@@ -217,12 +217,14 @@ export class Plain {
     this.changed(x0, y0, x1, y1);
   }
 
-  /** Something burst on it: it is black there from now on. */
-  burn(x: number, y: number, r: number): void {
+  /** Something burst on it: it is black there from now on, or a dark hole with white about it where
+   * that is ice. */
+  burn(x: number, y: number, r: number, cold = false): void {
     const { whole, wide, high, points } = this;
     if (!whole) return;
     const [u, v, n] = [(x - whole.x0) / POINT, (y - whole.y0) / POINT, r / POINT];
     const paint = paints();
+    const [inner, outer] = cold ? [M.iceDark, M.iceWhite] : [M.dirtDark, M.ash];
     const [x0, y0] = [Math.max(0, Math.floor(u - n)), Math.max(0, Math.floor(v - n))];
     const [x1, y1] = [Math.min(wide, Math.ceil(u + n)), Math.min(high, Math.ceil(v + n))];
     for (let j = y0; j < y1; j++)
@@ -232,7 +234,7 @@ export class Plain {
         const much = Math.min(1, (1 - far) * 2.2);
         const k = (i + j * wide) * 4;
         for (let c = 0; c < 3; c++) {
-          const to = paint[(8 * 256 + (far < 0.5 ? M.dirtDark : M.ash)) * 4 + c]!;
+          const to = paint[(8 * 256 + (far < 0.5 ? inner : outer)) * 4 + c]!;
           points[k + c] = points[k + c]! + (to - points[k + c]!) * much;
         }
       }

@@ -10,7 +10,7 @@ import {
   DEEP,
   LEVEL,
   Patch,
-  SCORCH,
+  reachOf,
   SQUARE,
   takeOut,
   type Dig,
@@ -77,6 +77,8 @@ export class Land {
     private readonly sees = Infinity,
     /** How high it is anywhere, but for its holes, where that is known. */
     private readonly lies?: Lies,
+    /** Whether it is ice. */
+    private readonly cold = false,
   ) {}
 
   /** Whether a square is so near to a place that it is ever drawn. */
@@ -195,10 +197,12 @@ export class Land {
       }
   }
 
-  /** Take a ball out of the ground, for good. */
-  dig(d: Dig): void {
-    const far = d.r * SCORCH + 4;
-    if (!d.pressed) this.r.plain.burn(d.x, d.y, d.r * SCORCH);
+  /** Take a ball out of the ground, for good or until `swap` or `fill` say otherwise. */
+  dig(ball: Dig): Dig {
+    const { cold } = this;
+    const d = cold ? { ...ball, cold } : ball;
+    const far = reachOf(d) + 4;
+    if (cold || !d.pressed) this.r.plain.burn(d.x, d.y, reachOf(d), cold);
     for (let b = square(d.y - far); b <= square(d.y + far); b++)
       for (let a = square(d.x - far); a <= square(d.x + far); a++) {
         const s = this.square(a, b);
@@ -216,18 +220,28 @@ export class Land {
           }
         if (s.h) this.build(s, 'hit');
       }
+    return d;
   }
 
   /** Fill in what was dug out about a place, as something is to stand there again. */
   fill(x: number, y: number, r: number): void {
     const goes = (d: Dig): boolean => sq(d.x - x) + sq(d.y - y) < sq(r + d.r * 0.6);
-    const far = r + DEEP * SCORCH * 2;
+    this.fills(x, y, r + DEEP * 4, goes);
+  }
+
+  /** One hole, as `dig` gave it back, is no more; or it is a smaller one from now on. */
+  swap(d: Dig, by: Dig | null): Dig | null {
+    this.fills(d.x, d.y, reachOf(d) + 4, (o) => o === d);
+    return by && this.dig(by);
+  }
+
+  private fills(x: number, y: number, far: number, goes: (d: Dig) => boolean): void {
     for (let b = square(y - far); b <= square(y + far); b++)
       for (let a = square(x - far); a <= square(x + far); a++) {
         const s = this.square(a, b);
         const stays = s.digs.filter((d) => !goes(d));
         if (stays.length === s.digs.length) continue;
-        for (const d of s.digs) if (goes(d)) this.r.plain.mend(d.x, d.y, d.r * SCORCH);
+        for (const d of s.digs) if (goes(d)) this.r.plain.mend(d.x, d.y, reachOf(d));
         s.digs.splice(0, s.digs.length, ...stays);
         s.turns++;
         s.heights.fill(UNKNOWN);

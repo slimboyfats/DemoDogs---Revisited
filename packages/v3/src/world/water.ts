@@ -138,6 +138,24 @@ export class Waters {
   }
 }
 
+/** The water under a lake that is frozen over: there is none to be seen but in its holes, and those
+ * all fill up. */
+export class Under extends Waters {
+  constructor() {
+    super([], []);
+  }
+
+  override over(x0: number, y0: number, n: number, out: Reaches): boolean {
+    out.inside.fill(-1);
+    for (const row of [out.along, out.aside, out.runs]) row.fill(0);
+    return true;
+  }
+
+  override inside(): number {
+    return -1;
+  }
+}
+
 /** The further in of two, a little further still where they are alike: no corner between them. */
 function joined(a: number, b: number): number {
   const h = Math.max(0, SOFT - Math.abs(a - b));

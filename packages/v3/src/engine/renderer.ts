@@ -1,7 +1,7 @@
 import { Afar, LOW, type Beyond } from './afar';
 import { Domes } from './domes';
 import { about, clip, type Area } from './area';
-import { Batch, CUT, PLAIN, SIDES, type Many, type Run } from './batch';
+import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
 import { pow } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
 import { HALF_FS, tryFS } from './halves';
@@ -134,6 +134,8 @@ export class Renderer {
   readonly hole = { x: 0, y: 0, z: 0, r: 0, clear: 0 };
   /** Whether what is handed over now has that hole cut into it. */
   cut = false;
+  /** Whether it is under the ice, or a part of it is. */
+  sunk = false;
   /** The planes that shut in the picture there is to be. */
   private planes: Float64Array = new Float64Array(0);
 
@@ -377,7 +379,7 @@ export class Renderer {
         return;
       }
     }
-    all.may = PASS.picture | PASS.glass | PASS.sun | this.holes();
+    all.may = PASS.picture | PASS.glass | PASS.sun | (this.sunk ? SUNK : 0) | this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
   }
@@ -601,7 +603,7 @@ export class Renderer {
     const turned = [PASS.picture, PASS.coat].map((pass) =>
       mirror
         ? (this.cuts ? [0, CUT] : [0]).flatMap((cut) =>
-            all.pick(pass, { at: mirror.eye }, { cut, to: MIRROR }),
+            all.pick(pass, { at: mirror.eye }, { cut, but: SUNK, to: MIRROR }),
           )
         : [],
     );

@@ -151,6 +151,8 @@ export class Scene implements Still {
   readonly ice?: Ice;
   /** What its ground is made of where tyres find no hold. */
   private readonly slick: ReadonlySet<number> | null;
+  /** After how many seconds a hole in it is frozen over again, where that is ice. */
+  readonly freezes: number;
   /** What the ground of a big one is like from afar, as far as that was looked over, and where its
    * shadows are to be seen to. */
   private readonly strips: Rows[] = [];
@@ -182,7 +184,10 @@ export class Scene implements Still {
     this.hard = new Set(world.hard);
     this.slick = world.slick ? new Set(world.slick) : null;
     this.waters = world.waters ?? null;
-    this.land = new Land(name, world.ground(this.course), r, pool, this.sees, world.lies);
+    const { lies, freezes } = world;
+    const ground = world.ground(this.course);
+    this.land = new Land(name, ground, r, pool, this.sees, lies, freezes !== undefined);
+    this.freezes = freezes ?? 0;
     const line = this.course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
     this.laid = world.lay(this.course, this.land.untouched);

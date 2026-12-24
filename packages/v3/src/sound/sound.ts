@@ -75,6 +75,8 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'pins',
   'creak',
   'domino',
+  'ice',
+  'gulp',
 ]);
 /** What is heard so many times as far off as anything else. */
 const WIDE: Partial<Record<Noise['what'], number>> = {
@@ -86,6 +88,8 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   pins: 1.8,
   creak: 2,
   domino: 2.4,
+  ice: 1.8,
+  gulp: 1.8,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
 const TUNES = 2.2;
@@ -848,6 +852,42 @@ export class Sound {
         tone(f * 5.4, 0.06, 0.2 * v, 'sine', 0.9);
         break;
       }
+      case 'ice':
+        // it cracks: a blow that rings, runs off through all of the lake, and splinters
+        puff(0.05, 3400 * jit, 0.8, 1.5 * v, 'highpass', 0.7);
+        tone(1900 * jit, 0.32, 0.5 * v, 'sine', 0.11);
+        tone(2900 * jit, 0.5, 0.26 * v, 'sine', 0.07, 0.03);
+        tone(64, 0.5, 0.9 * v, 'sine', 0.5);
+        for (let i = 0; i < 12; i++) {
+          const after = 0.05 + Math.random() ** 1.6 * 0.9;
+          const f = 1500 + Math.random() * 3400;
+          tone(f, 0.05 + Math.random() * 0.06, 0.2 * v * (1.1 - after), 'triangle', 0.8, after);
+          puff(0.03, f * 1.4, 2, 0.5 * v * (1.1 - after), 'bandpass', 0.7, after);
+        }
+        break;
+      case 'gulp':
+        // down it goes: two jaws clap together, and then a throat as wide as a street
+        puff(0.05, 900, 0.8, 2 * v, 'lowpass', 0.4);
+        tone(240, 0.09, 1.1 * v, 'triangle', 0.5);
+        tone(170, 0.3, 1.2 * v, 'sine', 0.32, 0.12);
+        tone(92, 0.26, 1 * v, 'sine', 2.3, 0.4);
+        puff(0.2, 420, 1.2, 0.8 * v, 'bandpass', 0.5, 0.14);
+        this.voice(
+          to,
+          [
+            [0, 70],
+            [0.25, 96],
+            [0.7, 52],
+          ],
+          [
+            [0, 240],
+            [0.2, 620],
+            [0.7, 180],
+          ],
+          0.9 * v,
+          { rough: 0.9, q: 1.2, after: 0.95 },
+        );
+        break;
       case 'splash':
         // a tank full of milk, all at once, and then drop after drop
         puff(0.5, 2400, 0.6, 1.3 * v, 'lowpass', 0.22);
