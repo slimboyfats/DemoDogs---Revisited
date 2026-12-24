@@ -328,7 +328,8 @@ export class Plain {
   draw(lit: (p: Program) => void): void {
     const { gl, whole, cols, own } = this;
     if (!whole) return;
-    const [a0, b0] = [whole.x0 / SQUARE, whole.y0 / SQUARE];
+    const a0 = whole.x0 / SQUARE;
+    const b0 = whole.y0 / SQUARE;
     let n = 0;
     const run = (a: number, b: number, wide: number, high: number): void => {
       if ((n + 1) * 4 > this.list.length) {
@@ -344,7 +345,8 @@ export class Plain {
     };
     for (let k = 0; k < own.length;) {
       const i = k % cols;
-      const [a, b] = [a0 + i, b0 + Math.floor(k / cols)];
+      const a = a0 + i;
+      const b = b0 + Math.floor(k / cols);
       if (own[k]) {
         // its sides, each seen from this one
         if (i + 1 < cols && !own[k + 1]) run(a + 1, b + 1, 0, -1);

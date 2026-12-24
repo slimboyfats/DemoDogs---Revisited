@@ -365,8 +365,12 @@ export class Planet implements Prey {
 
   /** How far it is out of the way between an eye and what that is to see, 0 to 1. */
   private clears(eye: Vec3, me: Vec3, mz: number): number {
-    const [dx, dy, dz] = [me[0] - eye[0], me[1] - eye[1], me[2] - eye[2]];
-    const [ex, ey, ez] = [this.x - eye[0], this.y - eye[1], mz - eye[2]];
+    const dx = me[0] - eye[0];
+    const dy = me[1] - eye[1];
+    const dz = me[2] - eye[2];
+    const ex = this.x - eye[0];
+    const ey = this.y - eye[1];
+    const ez = mz - eye[2];
     const long = sq(dx) + sq(dy) + sq(dz) || 1;
     const t = Math.max(0, Math.min(1, (ex * dx + ey * dy + ez * dz) / long));
     const off = Math.hypot(ex - dx * t, ey - dy * t, ez - dz * t) / this.r;

@@ -449,7 +449,8 @@ export class Renderer {
    * is and not how far from it: towards its edges a picture shows all a good deal bigger. */
   size(x: number, y: number): number {
     const { from, ahead } = this;
-    const [dx, dy] = [x - from[0], y - from[1]];
+    const dx = x - from[0];
+    const dy = y - from[1];
     const deep = dx * ahead[0] + dy * ahead[1] + (MIDDLING - from[2]) * ahead[2];
     return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
   }
