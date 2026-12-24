@@ -456,6 +456,21 @@ export function landOf(
     const along = dir > 1;
     const next = [1, -1, w, -w][dir]!;
     const run = along ? 1 : w;
+    const [nx, ny] = SIDES[dir].n;
+    const faces = nx * gx + ny * gy > 0;
+    /** How much of the sun gets to one. A step on a slope that lies aslant to it gets little: with all of
+     * it a dark hill would be full of bright strokes. */
+    const light = (k: number, z: number, h: number): number => {
+      if (!faces) return 1;
+      const [i, j] = [k % w, Math.floor(k / w)];
+      if (!sunny(i + 0.5 + nx * 0.55, j + 0.5 + ny * 0.55, Math.max(z, h - 1) + 0.5)) return 0;
+      const [a, b] = [Math.max(0, i - 3), Math.min(w - 1, i + 3)];
+      const [c, e] = [Math.max(0, j - 3), Math.min(d - 1, j + 3)];
+      const [sx, sy] = [high[a + j * w]! - high[b + j * w]!, high[i + c * w]! - high[i + e * w]!];
+      const steep = Math.hypot(sx, sy);
+      if (steep < 2) return 1;
+      return Math.round(4 * Math.max(0, Math.min(1, (1.35 * (sx * gx + sy * gy)) / steep))) / 4;
+    };
     for (let v = 0; v < (along ? d : w); v++)
       for (let u = 0; u < (along ? w : d);) {
         const [i, j] = along ? [u, v] : [v, u];
@@ -467,17 +482,19 @@ export function landOf(
           u++;
           continue;
         }
+        const lit = light(k, z, h);
         let long = 1;
         while (
           u + long < (along ? w : d) &&
           high[k + run * long] === h &&
           Math.max(0, high[k + run * long + next]!) === z &&
-          of[k + run * long] === of[k]
+          of[k + run * long] === of[k] &&
+          light(k + run * long, z, h) === lit
         )
           long++;
         const at: [number, number, number] = [i + (dir === 0 ? 1 : 0), j + (dir === 2 ? 1 : 0), z];
         const first = dir === 1 || dir === 2;
-        side(dir, at, first ? h - z : long, first ? long : h - z, of[k]!, 1);
+        side(dir, at, first ? h - z : long, first ? long : h - z, of[k]!, lit);
         u += long;
       }
   };
