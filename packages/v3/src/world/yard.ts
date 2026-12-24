@@ -4,8 +4,9 @@ import { M } from '../engine/materials';
 import type { Giant, Small } from '../game/cats';
 import type { Bird } from '../models/birds';
 import { cloud, dice } from '../models/kit';
-import { FLAGS, LOOKS } from '../models/things';
-import { KERB, seat, STAND } from '../models/trackside';
+import { along, LOOKS, SEATS } from '../models/crowd';
+import { FLAGS } from '../models/things';
+import { KERB, STAND } from '../models/trackside';
 import type { Box } from './box';
 import type { Bend, Course, Place } from './course';
 import type { Roost } from './flocks';
@@ -315,13 +316,13 @@ export class Yard {
         const s = b.from - 90 + i * 9.5 + (k ? 160 : 0);
         const p = course.stand(s, -b.way * (HALF + 76 + dice(i, 5, k) * 18));
         const face = p.a + (b.way * Math.PI) / 2;
-        this.watcher(((i + k) % 10) / 10, p.x, p.y, land.height(p.x, p.y), face, dice(i, 41, k));
+        this.watcher((i + k) % LOOKS, p.x, p.y, land.height(p.x, p.y), face, dice(i, 41, k));
       }
     }
   }
 
-  private watcher(n: number, x: number, y: number, z: number, a: number, own: number): void {
-    this.laid.crowd.push({ look: Math.floor(n * LOOKS), x, y, z, a, own });
+  private watcher(look: number, x: number, y: number, z: number, a: number, own: number): void {
+    this.laid.crowd.push({ look, x, y, z, a, own });
   }
 
   /** The `k`th grandstand, its middle at a place, with its crowd and flags. `r`: it is one of those
@@ -331,20 +332,15 @@ export class Yard {
     const [c, n] = [Math.cos(a), Math.sin(a)];
     /** A place on the stand, from its front left corner. */
     const on = (u: number, v: number): [number, number] => {
-      const p = (u - STAND.long / 2) * (r ? 1 + v / r : 1);
+      const p = along(u, v, r);
       const q = v - STAND.deep / 2;
       return [mx + p * c - q * n, my + p * n + q * c];
     };
-    for (let row = 0; row < STAND.rows; row++)
-      for (let i = 0; i < 20; i++) {
-        const who = dice(i + k * 40, row, 11);
-        const at = 9 + i * 10 + (dice(i, row, k) - 0.5) * 3;
-        if (who > 0.86 || (at > 58 && at < 74) || (at > 134 && at < 150)) continue;
-        const up = seat(row);
-        const [x, y] = on(at, up.y - 3);
-        const own = dice(i, row, 30 + k);
-        this.watcher(dice(i, row, 20 + k), x, y, z + up.z, a - Math.PI / 2, own);
-      }
+    // the same as sit there for whoever sees it from afar
+    for (const { u, y: v, z: up, look, own } of SEATS) {
+      const [x, y] = on(u, v);
+      this.watcher(look, x, y, z + up, a - Math.PI / 2, own);
+    }
     for (const u of [6, 72, 134, 200]) {
       const [x, y] = on(u, STAND.deep - 2);
       const seed = k + u;

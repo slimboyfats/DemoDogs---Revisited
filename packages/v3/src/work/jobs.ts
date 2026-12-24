@@ -8,7 +8,8 @@ import type { Paint } from '../game/prizes';
 import type { Vehicle } from '../models/kit';
 import { coated } from '../models/paints';
 import { portrayed, type Sitter } from '../models/portraits';
-import { FULL, sizeOf, THINGS } from '../models/things';
+import { CROWDS } from '../models/stadium';
+import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
 import type { Waters } from '../world/water';
@@ -87,9 +88,9 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
     switch (job.kind) {
       case 'thing': {
-        const vol = THINGS[job.name]!();
-        const afar = job.afar ? (FULL[job.name]?.() ?? vol) : null;
-        return shaped(vol, sizeOf(job.name), kindOf(job.name), afar);
+        const { name, afar } = job;
+        const crowd = afar ? CROWDS[name]?.() : null;
+        return shaped(THINGS[name]!(), sizeOf(name), kindOf(name), afar, crowd);
       }
       case 'distant':
         return distant(volumeOf(job.cells, job.size), job.scale);
@@ -151,6 +152,7 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
     mesh(s.mesh);
     mesh(s.rough);
     if (s.distant) far(s.distant);
+    for (const c of s.crowd ?? []) mesh(c.mesh);
   };
   if ('vol' in done) shape(done);
   else if ('looks' in done) far(done);

@@ -15,6 +15,7 @@ import { COAT_ROWS } from './coats';
 import { Dusky } from './dusky';
 import { COAT_FS, coatVS, groundFS, groundVS, LIGHT_FS, PAINT_FS, SQUARE } from './painter';
 import { Plain } from './plain';
+import { Cheers } from './cheers';
 import { POOL_FS, POOL_VS, Pools } from './pools';
 import * as S from './shaders';
 import { PASS, Store, type Handle } from './store';
@@ -125,6 +126,8 @@ export class Renderer {
   readonly marks = new Marks();
   /** Shade and light on the ground for this frame. */
   readonly pools = new Pools();
+  /** What those who watch do just now. */
+  readonly cheers = new Cheers();
   /** What o'clock it is, in seconds: water runs by it; and the rings on it. */
   time = 0;
   readonly rings = new Rings();
@@ -792,6 +795,7 @@ export class Renderer {
     if (some) {
       p = programs.far.use();
       lit(p);
+      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
       gl.disable(gl.BLEND);
       for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
       if (mirror) gl.enable(gl.BLEND);

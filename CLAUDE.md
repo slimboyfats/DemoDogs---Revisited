@@ -165,6 +165,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   in; only what has the hole goes through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a
   phone much. Judge a change by the same moments before and after: on a software chip the picture pass is most of a
   frame, and it is paid by the pixel. A phone tells how fast it is by SPEED TEST in the settings (speed.ts).
+- **Who sits in V3's stands are dogs, never specks.** One list says who sits where on a grandstand (`SEATS` in
+  models/crowd.ts; `onTier` in models/stadium.ts for the tiers), and both ways to draw them go by it: near by each is a
+  model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
+  thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
+  number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
+  the shaders are one and the same sum, the wave that goes round an arena included. So are other small things best seen
+  from afar: made anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
 - **What is not in V3's picture is left out before it costs anything**: by whole squares of the world (`Grid.seen` in
   world/scene.ts, `Land.draw`), then by the thing (`r.sees`, `r.close`), and a mesh none of whose things is seen is
   passed over in every pass (`Handle.seen`). What looks all squares over does so only once the eye has gone some blocks

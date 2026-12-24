@@ -1,3 +1,4 @@
+import { HOPS, LOOSE, OLA } from './cheers';
 import { LEVEL_WITH } from './mesher';
 
 /**
@@ -141,6 +142,24 @@ float clear(vec3 c, float down) {
 }
 `;
 
+/** How high one of a crowd is off its seat (engine/cheers.ts), `who`: its number, `at`: where. */
+export const CROWD = `
+uniform vec4 u_crowd;          // the time, how wild they are, where the wave is, how high it goes
+const float PI = 3.14159265;
+// how high one of them is off the seat, and how far into the wave
+vec2 hops(uint who, vec2 at) {
+  float own = float(who - 1u) / 254.0;
+  float beat = fract(u_crowd.x * (${HOPS.beat.toFixed(2)} + own * ${HOPS.quicker.toFixed(2)}) + own * 7.0);
+  float z = own < ${HOPS.few.toFixed(2)} + u_crowd.y * ${HOPS.more.toFixed(2)}
+    ? max(0.0, sin(beat * PI)) * (${HOPS.high.toFixed(1)} + u_crowd.y * ${HOPS.higher.toFixed(1)}) : 0.0;
+  float off = atan(at.y, at.x) / (2.0 * PI) - u_crowd.z + (own - 0.5) * ${LOOSE.toFixed(3)};
+  float d = abs(fract(off + 0.5) - 0.5) / ${OLA.wide.toFixed(3)};
+  float rises = d < 1.0 ? u_crowd.w * (0.5 + 0.5 * cos(d * PI)) : 0.0;
+  // no two of them sit quite as high, or where they overlap one would see now this one and now that
+  return vec2(max(z, rises) + fract(own * 61.0) * 0.8, rises / ${OLA.high.toFixed(1)});
+}
+`;
+
 /** Where a rectangle's corner is in the world. */
 export const PLACED = `
 uniform usampler2D u_quads;
@@ -150,8 +169,9 @@ uniform int u_draws;
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[6] = vec3[6](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(0,1,0));
 const vec3 V[6] = vec3[6](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0), vec3(1,0,0));
-// still: how far it is from its place because it leans over; own: where the table says more of it
-struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; vec2 still; ivec2 own; };
+// still: how far it is from its place because it leans over; own: where the table says more of it; who:
+// whose it is in a mesh of many (engine/joined.ts), 1 to 255
+struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; vec2 still; ivec2 own; uint who; };
 Corner corner() {
   int q = gl_VertexID >> 2;
   uvec4 Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
@@ -165,6 +185,7 @@ Corner corner() {
   o.v = V[dir];
   o.uv = size * k;
   o.face = uvec2(Q.z, Q.y & 0xfffffu);
+  o.who = Q.w;
   vec3 l = vec3(Q.x & 1023u, (Q.x >> 10) & 1023u, Q.x >> 20) + max(o.n, 0.0) + o.u * o.uv.x + o.v * o.uv.y;
   int d = u_draws + DRAW;
   int i = int(texelFetch(u_things, ivec2(d & 1023, d >> 10), 0).x) + gl_InstanceID;
@@ -511,6 +532,7 @@ void main() {
 export const farVS = (many: boolean): string => `${heads(many)}
 ${LIGHTS}
 ${PLACED}
+${CROWD}
 uniform vec3 u_sun;
 uniform vec3 u_eye;
 uniform sampler2D u_plain;
@@ -524,9 +546,16 @@ out vec2 v_uv;
 out mediump float v_haze;
 void main() {
   Corner c = corner();
+  // whoever stands up in the wave stands in the sun: that is how one sees it from the other end
+  float sunny = 1.0;
+  if (c.who > 0u) {
+    vec2 up = hops(c.who, c.p.xy);
+    c.p.z += up.x;
+    sunny += up.y * 0.8;
+  }
   v_face = c.face;
   v_uv = c.uv;
-  v_lit = SUN * max(dot(c.n, u_sun), 0.0);
+  v_lit = SUN * max(dot(c.n, u_sun), 0.0) * sunny;
   // what is near is told of its ground by the pictures from above (engine/kept.ts), and this has to
   // come to the same, or things would change their colour on the way to them
   vec3 back = vec3(0.3);
@@ -534,7 +563,7 @@ void main() {
     back = textureLod(u_plain, (c.p.xy + c.n.xy * 17.0 - u_whole.xy) * u_whole.zw, 3.2).rgb;
     back *= back * (0.55 + 1.15 * u_sun.z);
   }
-  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z);
+  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z) * sunny;
   v_haze = haze(distance(u_eye, c.p));
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
