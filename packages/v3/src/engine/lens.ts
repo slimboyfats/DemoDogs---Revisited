@@ -289,8 +289,9 @@ ${
   own
     ? `vec3 seen(ivec2 p) { return texelFetch(u_from, clamp(p, ivec2(0), ivec2(u_point.zw) - 1), 0).rgb; }`
     : `vec3 read(vec2 at) { return texture(u_from, min(at * u_part.xy, u_part.zw)).rgb; }
-// between its points, along a curve through the nearest four each way: no corner of it gets soft
-vec3 curved(vec2 at) {
+// between its points, along a curve through the nearest four each way: no corner of it gets soft; and
+// what lies to its four sides
+vec3 curved(vec2 at, out vec3 l, out vec3 r, out vec3 o, out vec3 u) {
   vec2 p = at * u_part.xy * u_point.zw - 0.5;
   vec2 f = fract(p), i = floor(p) + 0.5;
   vec2 a = f * (-0.5 + f * (1.0 - 0.5 * f));
@@ -301,8 +302,8 @@ vec3 curved(vec2 at) {
   vec2 x = vec2(i.x + c.x / m.x, i.x), y = vec2(i.y + c.y / m.y, i.y);
   vec2 k = u_point.xy;
   vec3 mid = texture(u_from, min(vec2(x.x, y.x) * k, u_part.zw)).rgb;
-  vec3 l = texture(u_from, vec2(x.y - 1.0, y.x) * k).rgb, r = texture(u_from, min(vec2(x.y + 2.0, y.x) * k, u_part.zw)).rgb;
-  vec3 o = texture(u_from, vec2(x.x, y.y - 1.0) * k).rgb, u = texture(u_from, min(vec2(x.x, y.y + 2.0) * k, u_part.zw)).rgb;
+  l = texture(u_from, vec2(x.y - 1.0, y.x) * k).rgb; r = texture(u_from, min(vec2(x.y + 2.0, y.x) * k, u_part.zw)).rgb;
+  o = texture(u_from, vec2(x.x, y.y - 1.0) * k).rgb; u = texture(u_from, min(vec2(x.x, y.y + 2.0) * k, u_part.zw)).rgb;
   float all = m.x * m.y + (a.x + d.x) * m.y + (a.y + d.y) * m.x;
   vec3 v = (mid * m.x * m.y + (l * a.x + r * d.x) * m.y + (o * a.y + u * d.y) * m.x) / all;
   // but never brighter or darker than what is there
@@ -332,9 +333,23 @@ void main() {
     own
       ? `ivec2 p = ivec2(gl_FragCoord.xy);
   vec3 c = seen(p), l = seen(p - ivec2(1, 0)), r = seen(p + ivec2(1, 0)), o = seen(p - ivec2(0, 1)), u = seen(p + ivec2(0, 1));`
-      : `vec2 e = u_point.xy / u_part.xy;
-  vec3 c = curved(at), l = read(at - vec2(e.x, 0.0)), r = read(at + vec2(e.x, 0.0)), o = read(at - vec2(0.0, e.y)), u = read(at + vec2(0.0, e.y));`
+      : `vec3 l, r, o, u, c;`
   }
+  ${
+    bends
+      ? `// what one flies past at great speed streams by, the more the further from where one heads for:
+  // that is smeared, and has no edges to be kept
+  vec2 off = at - u_rush.xy;
+  float streams = u_rush.z > 0.0 ? smoothstep(0.3, 0.75, length(off * vec2(1.0, 0.7))) * u_rush.z : 0.0;
+  if (streams > 0.0) {
+    float roll = grain(gl_FragCoord.xy);
+    c = read(at);
+    for (int i = 1; i < 7; i++) c += read(at - off * (streams * 0.09 * (float(i) - roll) / 6.0));
+    c /= 7.0;
+  } else {`
+      : ''
+  }
+  ${own ? '' : 'c = curved(at, l, r, o, u);'}
   // a point that is brighter or darker than all about it is one that flickers with the next step: it
   // comes most of the way to them
   vec3 low = min(min(l, r), min(o, u)), high = max(max(l, r), max(o, u));
@@ -347,17 +362,7 @@ void main() {
   c = clamp((c + (l + r + o + u) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
   ${
     bends
-      ? `// what one flies past at great speed streams by, the more the further from where one heads for
-  if (u_rush.z > 0.0) {
-    vec2 d = at - u_rush.xy;
-    float out_ = smoothstep(0.3, 0.75, length(d * vec2(1.0, 0.7))) * u_rush.z;
-    if (out_ > 0.0) {
-      float roll = grain(gl_FragCoord.xy);
-      vec3 all = c;
-      for (int i = 1; i < 7; i++) all += read(at - d * (out_ * 0.09 * (float(i) - roll) / 6.0));
-      c = all / 7.0;
-    }
-  }
+      ? `}
   c += press * 0.05;`
       : ''
   }

@@ -155,7 +155,7 @@ void main() {
   float band = exp(-off * off * 22.0);
   highp vec2 q = at * 15.0;
   highp vec3 far = vec3(floor(q), side + 7.0);
-  c += band * (0.018 + 0.05 * roll(far) * roll(far + 3.0)) * vec3(0.72, 0.68, 1.0);
+  if (band > 0.02) c += band * (0.018 + 0.05 * roll(far) * roll(far + 3.0)) * vec3(0.72, 0.68, 1.0);
   q = at * 46.0;
   highp vec3 cell = vec3(floor(q), side);
   float own = roll(cell);

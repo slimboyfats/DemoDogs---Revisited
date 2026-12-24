@@ -183,8 +183,10 @@ void main() {
   float tone = 1.0;
   float size = u_size;
   for (int i = 0; i < 4; i++) {
+    float much = min(1.6 - most * 2.0 / size, 1.0);
+    if (much <= 0.0) break;
     float roll = fract(sin(dot(floor(v_p / size - v_n * 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.547) - 0.5;
-    tone += roll * (i > 0 ? 0.1 : top ? 0.08 : 0.12) * clamp(1.6 - most * 2.0 / size, 0.0, 1.0);
+    tone += roll * (i > 0 ? 0.1 : top ? 0.08 : 0.12) * much;
     size *= 0.25;
   }
   // a wall has a groove about each of the big ones
