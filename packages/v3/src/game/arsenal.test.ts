@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Arm } from '../models/pickups';
 import { HOLDS } from './arms';
 import { alone, aside, type Stage } from './testing';
@@ -301,4 +301,27 @@ describe('who drives', () => {
     expect(solo[1]).toBeLessThan(teams[1] * 0.75);
     expect(solo[1]).toBeGreaterThan(teams[1] * 0.4);
   });
+});
+
+it('comes and goes in the picture with a vehicle that nothing can hurt', () => {
+  const stage = alone('bruiser');
+  const { game, me } = stage;
+  for (const v of game.vehicles) v.special = null;
+  game.arms.give(me, 'missile');
+  const drawn = vi.spyOn(game.r, 'draw');
+  const area = game.r.shows(game.view.camera(2));
+  const draws = (): number => {
+    drawn.mockClear();
+    game.arms.draw(game.r, area);
+    return drawn.mock.calls.length;
+  };
+  expect(draws()).toBeGreaterThan(0);
+  const seen = new Set<boolean>();
+  for (let i = 0; i < 40; i++) {
+    me.safe = 1;
+    game.step(idle());
+    seen.add(draws() > 0);
+    expect(draws() > 0).toBe(!game.flickers(me));
+  }
+  expect(seen.size).toBe(2);
 });

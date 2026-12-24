@@ -406,7 +406,8 @@ export class Arms {
   draw(r: Renderer, area: Area): void {
     const near = grown(area, 60);
     for (const v of this.game.vehicles)
-      if (v.special && v.alive && within(near, v.x, v.y)) this.bolted(r, v, v.special);
+      if (v.special && v.alive && within(near, v.x, v.y) && !this.game.flickers(v))
+        this.bolted(r, v, v.special);
     this.blades.draw(r, near);
     this.raids.draw(r, area);
     this.twisters.draw(r, grown(area, 200));

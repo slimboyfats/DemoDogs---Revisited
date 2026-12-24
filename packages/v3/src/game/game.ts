@@ -2695,8 +2695,7 @@ export class Game {
     this.mines.draw(r, near);
     for (const v of this.vehicles) {
       if (v.away) continue;
-      // one that nothing can hurt yet flickers
-      if (v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35) continue;
+      if (this.flickers(v)) continue;
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;
       const is = this.shown(v);
@@ -2728,6 +2727,11 @@ export class Game {
     }
     this.fx.draw(r);
     r.frame(cam);
+  }
+
+  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. */
+  flickers(v: Vehicle): boolean {
+    return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
   }
 
   /** It is dark under a vehicle: the darker, the nearer it is to the ground. */
