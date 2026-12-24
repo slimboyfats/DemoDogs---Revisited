@@ -1,6 +1,7 @@
 import { ORDER } from './facing';
 import { clear, leafy } from './materials';
-import { Volume } from './volume';
+import { opens, sumUp } from './openness';
+import type { Volume } from './volume';
 
 /** What a face of the ground has in place of its edges when it is lit as the ground above it is: the
  * side of a step of one block, that is not to be seen. */
@@ -84,10 +85,9 @@ export const shadeOf = (x: number, y: number, z: number): number =>
 
 /** How far a leaf seems to stand out among those round it, 0 to 2: nothing does, but it is lit as if
  * it did, and a crown of a few smooth clumps looks like leaves all over. */
-const outOf = (x: number, y: number, z: number): number => {
-  const n = SHADES[((x * 7 + z * 31 + 11) & 63) | (((y * 5 + z * 19) & 63) << 6)]!;
-  return n < 4 ? 0 : n < 11 ? 1 : 2;
-};
+const JUTS = SHADES.map((n) => (n < 4 ? 0 : n < 11 ? 1 : 2));
+const outOf = (x: number, y: number, z: number): number =>
+  JUTS[((x * 7 + z * 31 + 11) & 63) | (((y * 5 + z * 19) & 63) << 6)]!;
 
 export interface MeshOptions {
   /** Leave out the faces that look down, for what lies on the ground for good. */
@@ -99,48 +99,45 @@ export interface MeshOptions {
 /** How many hidden faces in a row a rectangle may run over to reach the next one that is seen. */
 const OVER = 6;
 
-/** Room for the blocks of one thing with a rim of nothing round it, and what is worked out of
- * them. It is used again for the next, as making it anew costs more than all the rest. */
+/** Room for the blocks of one thing with a rim of nothing round it. All of this is used again for the
+ * next, as making it anew costs more than all the rest. */
 let grid = new Uint8Array(0);
+/** For each of them a bit for every side of it that is still to be drawn, and `HERE` for being there. */
 let need = new Uint8Array(0);
-let sums = new Int32Array(0);
-/** The cells with a face to be seen in each direction, in the order they lie in the grid. */
-const lists = ORDER.map(() => ({ all: new Int32Array(4096), n: 0 }));
+const HERE = 64;
+/** The rows of blocks along x in there, one after another with the rim's: in which cells the first and
+ * the last block of each are (0: it has none), and how many are missing in between. */
+let rows = new Int32Array(0);
+const ROW = 3;
+/** The faces to be seen in each direction, in the order they lie in the grid: which block's, how far
+ * along the direction's axis that is, and how many there are at each step along it. */
+const lists = DIRS.map(() => ({
+  all: new Int32Array(4096),
+  at: new Uint16Array(4096),
+  n: 0,
+  steps: new Int32Array(1026),
+}));
+type List = (typeof lists)[number];
 let sorted = new Int32Array(4096);
-let layers = new Int32Array(64);
+const quads = new Fours((n) => new Uint32Array(n));
+const faces = new Fours((n) => new Uint8Array(n));
+/** How much sky each face of a row sees. */
+const open = new Uint8Array(1024);
 
-/** A volume's glass and all the rest of it, each by itself; null when it has none. */
-function parted(vol: Volume): readonly [glass: Volume, rest: Volume] | null {
-  const { cells, sx, sy, sz } = vol;
-  let rest: Uint8Array | null = null;
-  let glass: Uint8Array | null = null;
-  for (let i = 0; i < cells.length; i++) {
-    if (!clear(cells[i]!)) continue;
-    rest ??= cells.slice();
-    glass ??= new Uint8Array(cells.length);
-    glass[i] = cells[i]!;
-    rest[i] = 0;
-  }
-  return glass && rest && [new Volume(sx, sy, sz, glass), new Volume(sx, sy, sz, rest)];
+export function meshVolume(vol: Volume, { floor = true, plain = false }: MeshOptions = {}): Mesh {
+  if (!lay(vol, null)) return meshed(vol, floor, plain);
+  lay(vol, true);
+  const glass = meshed(vol, floor, true);
+  lay(vol, false);
+  return { ...meshed(vol, floor, plain), glass };
 }
 
-export function meshVolume(vol: Volume, options: MeshOptions = {}): Mesh {
-  const both = parted(vol);
-  if (!both) return meshSolid(vol, options);
-  const [glass, rest] = both;
-  const mesh = meshSolid(rest, options);
-  return { ...mesh, glass: meshSolid(glass, { ...options, plain: true }) };
-}
-
-function meshSolid(vol: Volume, { floor = true, plain = false }: MeshOptions): Mesh {
-  const { cells, sx, sy } = vol;
-  const layer = sx * sy;
-  let top = vol.sz;
-  while (top > 0 && !cells.subarray((top - 1) * layer, top * layer).some(filled)) top--;
+/** Lay a thing's blocks into the grid: its glass, or all but that, or (null) all there is. That stops
+ * at the first pane, and says so: glass is a mesh by itself. */
+function lay({ cells, sx, sy, sz }: Volume, glass: boolean | null): boolean {
   const X = sx + 2;
-  const Y = sy + 2;
-  const L = X * Y;
-  const all = L * (top + 2);
+  const L = X * (sy + 2);
+  const all = L * (sz + 2);
   if (grid.length < all) {
     grid = new Uint8Array(all);
     need = new Uint8Array(all);
@@ -148,36 +145,96 @@ function meshSolid(vol: Volume, { floor = true, plain = false }: MeshOptions): M
     grid.fill(0, 0, all);
     need.fill(0, 0, all);
   }
-  for (let z = 0; z < top; z++)
-    for (let y = 0; y < sy; y++) {
-      const from = (y + sy * z) * sx;
-      grid.set(cells.subarray(from, from + sx), 1 + X * (y + 1) + L * (z + 1));
-    }
-  if (!plain) sumUp(X, Y, top + 2);
-
-  // which faces are to be seen at all, one bit for each direction
-  for (const l of lists) l.n = 0;
-  const g = grid;
-  for (let z = 1; z <= top; z++)
-    for (let y = 1; y <= sy; y++) {
+  const Y = sy + 2;
+  if (rows.length < Y * (sz + 2) * ROW) rows = new Int32Array(Y * (sz + 2) * ROW);
+  rows.fill(0, 0, Y * (sz + 2) * ROW);
+  for (let z = 1, k = 0; z <= sz; z++)
+    for (let y = 1, r = (z * Y + 1) * ROW; y <= sy; y++, r += ROW) {
       let i = 1 + X * y + L * z;
-      for (const end = i + sx; i < end; i++) {
+      let first = 0;
+      let last = 0;
+      let some = 0;
+      for (const end = i + sx; i < end; i++, k++) {
+        const m = cells[k]!;
+        if (!m) continue;
+        if (clear(m) !== (glass ?? false)) {
+          if (glass === null) return true;
+          continue;
+        }
+        grid[i] = m;
+        if (!some++) first = i;
+        last = i;
+      }
+      if (!some) continue;
+      rows[r] = first;
+      rows[r + 1] = last;
+      rows[r + 2] = last - first + 1 - some;
+    }
+  return false;
+}
+
+/** The blocks in the grid, turned into faces. */
+function meshed({ sx, sy, sz }: Volume, floor: boolean, plain: boolean): Mesh {
+  const X = sx + 2;
+  const Y = sy + 2;
+  const L = X * Y;
+  const g = grid;
+  const n = need;
+
+  // which faces are to be seen at all
+  let top = 0;
+  for (const l of lists) l.n = 0;
+  for (let z = 1; z <= sz; z++)
+    for (let y = 1, r = (z * Y + 1) * ROW; y <= sy; y++, r += ROW) {
+      const last = rows[r + 1]!;
+      if (!last) continue;
+      top = z;
+      const before = X * y + L * z;
+      // what most of a big thing is, blocks with others all round them, is passed over
+      let [from, to] = [0, -1];
+      const by = r - ROW;
+      const on = r + ROW;
+      const under = r - Y * ROW;
+      const over = r + Y * ROW;
+      if (!(rows[r + 2]! | rows[by + 2]! | rows[on + 2]! | rows[under + 2]! | rows[over + 2]!)) {
+        from = Math.max(
+          rows[r]! + 1,
+          rows[by]! + X,
+          rows[on]! - X,
+          rows[under]! + L,
+          rows[over]! - L,
+        );
+        to = Math.min(
+          last - 1,
+          rows[by + 1]! + X,
+          rows[on + 1]! - X,
+          rows[under + 1]! + L,
+          rows[over + 1]! - L,
+        );
+      }
+      for (let i = rows[r]!; i <= last; i++) {
+        if (i === from && to > from) {
+          n.fill(HERE, from, to + 1);
+          i = to;
+          continue;
+        }
         if (!g[i]) continue;
-        const bits =
+        let bits =
           (g[i + 1] ? 0 : 1) |
           (g[i - 1] ? 0 : 2) |
           (g[i + X] ? 0 : 4) |
           (g[i - X] ? 0 : 8) |
           (g[i + L] ? 0 : 16) |
           (g[i - L] || !floor ? 0 : 32);
-        if (!bits) continue;
-        need[i] = bits;
-        for (let d = 0; d < 6; d++) if (bits & (1 << d)) add(lists[d]!, i);
+        n[i] = bits | HERE;
+        for (let d = 0; bits; d++, bits >>= 1)
+          if (bits & 1) add(lists[d]!, i, d < 2 ? i - before : d < 4 ? y : z);
       }
     }
+  if (!plain) sumUp(n, X, Y, top + 2);
 
-  const quads = new Fours((n) => new Uint32Array(n));
-  const faces = new Fours((n) => new Uint8Array(n));
+  quads.n = 0;
+  faces.n = 0;
   const stride = [1, X, L] as const;
   for (const dir of ORDER) {
     const list = lists[dir]!;
@@ -187,23 +244,21 @@ function meshSolid(vol: Volume, { floor = true, plain = false }: MeshOptions): M
     const su = stride[u];
     const sv = stride[v];
     const out = stride[axis] * sign;
-    const [ux, uy, uz] = UNIT[u];
-    const [vx, vy, vz] = UNIT[v];
     // the layers from the outside in, so that what lies behind is not worked out in vain
-    const l = byLayer(list, axis, sign, X, L, [sx, sy, top][axis]!);
+    const order = outsideIn(list, sign, [sx, sy, top][axis]!);
     for (let k = 0; k < list.n; k++) {
-      const i = l[k]!;
-      if (!(need[i]! & bit)) continue;
+      const i = order[k]!;
+      if (!(n[i]! & bit)) continue;
       // as wide as it goes, over faces that something stands on too, but not to end on one
       let w = 1;
       for (let a = 1, at = i + su; ; a++, at += su)
-        if (need[at]! & bit) w = a + 1;
+        if (n[at]! & bit) w = a + 1;
         else if (!g[at + out] || a - w >= OVER) break;
       let h = 1;
       grow: for (let b = 1, at = i + sv; ; b++, at += sv) {
         let some = 0;
         for (let a = 0, c = at; a < w; a++, c += su)
-          if (need[c]! & bit) some = 1;
+          if (n[c]! & bit) some = 1;
           else if (!g[c + out]) break grow;
         if (some) h = b + 1;
         else if (b - h >= OVER) break;
@@ -216,55 +271,66 @@ function meshSolid(vol: Volume, { floor = true, plain = false }: MeshOptions): M
       quads.all[q] = ((x - 1) | ((y - 1) << 10) | ((z - 1) << 20)) >>> 0;
       quads.all[q + 1] = (w | (h << 10) | (dir << 20)) >>> 0;
       quads.all[q + 2] = f / 4;
+      quads.all[q + 3] = 0;
+      const [ux, uy, uz] = UNIT[u];
+      const [vx, vy, vz] = UNIT[v];
       const F = faces.all;
       for (let b = 0, o = f; b < h; b++) {
         let cx = x + b * vx;
         let cy = y + b * vy;
         let cz = z + b * vz;
+        if (plain) open.fill(15, 0, w);
+        else {
+          const at = [cx, cy, cz] as const;
+          opens(open, w, [axis, u, v], sign, [at[axis], at[u], at[v]]);
+        }
         for (let a = 0, c = i + b * sv; a < w; a++, c += su, o += 4) {
-          need[c]! &= ~bit;
+          n[c]! &= ~bit;
           const e = c + out;
+          const m = g[c] || g[e]!;
           // the eight cells round it, one step out: what stands there darkens its corners
-          let we = g[e - su] ? 1 : 0;
-          let ea = g[e + su] ? 1 : 0;
-          let so = g[e - sv] ? 1 : 0;
-          let no = g[e + sv] ? 1 : 0;
-          let sw = g[e - su - sv] ? 1 : 0;
-          let se = g[e + su - sv] ? 1 : 0;
-          let nw = g[e - su + sv] ? 1 : 0;
-          let ne = g[e + su + sv] ? 1 : 0;
-          F[o] = g[c] || g[e]!;
+          let stands =
+            (n[e - su]! >> 6) |
+            ((n[e + su]! >> 6) << 1) |
+            ((n[e - sv]! >> 6) << 2) |
+            ((n[e + sv]! >> 6) << 3) |
+            ((n[e - su - sv]! >> 6) << 4) |
+            ((n[e + su - sv]! >> 6) << 5) |
+            ((n[e - su + sv]! >> 6) << 6) |
+            ((n[e + su + sv]! >> 6) << 7);
+          // and on which of its sides it goes on flat
+          let flat =
+            (n[c - su]! >> 6) |
+            ((n[c + su]! >> 6) << 1) |
+            ((n[c - sv]! >> 6) << 2) |
+            ((n[c + sv]! >> 6) << 3);
           let tone = shadeOf(cx, cy, cz);
-          let drops = 0;
-          if (!plain && leafy(F[o]!)) {
+          if (!plain && leafy(m)) {
             const me = outOf(cx, cy, cz);
             tone = Math.min(15, Math.round(tone * 0.62 + me * 3));
+            const west = outOf(cx - ux, cy - uy, cz - uz);
+            const east = outOf(cx + ux, cy + uy, cz + uz);
+            const south = outOf(cx - vx, cy - vy, cz - vz);
+            const north = outOf(cx + vx, cy + vy, cz + vz);
+            if (flat & 1 && west > me) stands |= 1;
+            if (flat & 2 && east > me) stands |= 2;
+            if (flat & 4 && south > me) stands |= 4;
+            if (flat & 8 && north > me) stands |= 8;
             const by = (a: number, b: number): number =>
               outOf(cx + a * ux + b * vx, cy + a * uy + b * vy, cz + a * uz + b * vz);
-            const [w1, e1, s1, n1] = [by(-1, 0), by(1, 0), by(0, -1), by(0, 1)];
-            drops = (w1 < me ? 1 : 0) | (e1 < me ? 2 : 0) | (s1 < me ? 4 : 0) | (n1 < me ? 8 : 0);
-            if (g[c - su] && w1 > me) we = 1;
-            if (g[c + su] && e1 > me) ea = 1;
-            if (g[c - sv] && s1 > me) so = 1;
-            if (g[c + sv] && n1 > me) no = 1;
-            if (g[c - su - sv] && by(-1, -1) > me) sw = 1;
-            if (g[c + su - sv] && by(1, -1) > me) se = 1;
-            if (g[c - su + sv] && by(-1, 1) > me) nw = 1;
-            if (g[c + su + sv] && by(1, 1) > me) ne = 1;
+            if (g[c - su - sv] && by(-1, -1) > me) stands |= 16;
+            if (g[c + su - sv] && by(1, -1) > me) stands |= 32;
+            if (g[c - su + sv] && by(-1, 1) > me) stands |= 64;
+            if (g[c + su + sv] && by(1, 1) > me) stands |= 128;
+            if (west < me) flat &= ~1;
+            if (east < me) flat &= ~2;
+            if (south < me) flat &= ~4;
+            if (north < me) flat &= ~8;
           }
-          if (we | ea | so | no | sw | se | nw | ne)
-            F[o + 1] =
-              (we & so ? 3 : we + so + sw) |
-              ((ea & so ? 3 : ea + so + se) << 2) |
-              ((we & no ? 3 : we + no + nw) << 4) |
-              ((ea & no ? 3 : ea + no + ne) << 6);
-          F[o + 2] = ((plain ? 15 : openness(cx, cy, cz, axis, sign, X, Y, top + 2)) << 4) | tone;
-          // each side: 2 where a wall goes up from it, 1 where it is the edge of a drop
-          F[o + 3] =
-            (we ? 2 : g[c - su] ? drops & 1 : 1) |
-            ((ea ? 2 : g[c + su] ? (drops >> 1) & 1 : 1) << 2) |
-            ((so ? 2 : g[c - sv] ? (drops >> 2) & 1 : 1) << 4) |
-            ((no ? 2 : g[c + sv] ? drops >> 3 : 1) << 6);
+          F[o] = m;
+          F[o + 1] = CORNERS[stands]!;
+          F[o + 2] = (open[a]! << 4) | tone;
+          F[o + 3] = EDGES[(stands & 15) | (flat << 4)]!;
           cx += ux;
           cy += uy;
           cz += uz;
@@ -281,136 +347,54 @@ function meshSolid(vol: Volume, { floor = true, plain = false }: MeshOptions): M
   };
 }
 
-const filled = (c: number): boolean => c !== 0;
 const UNIT = [
   [1, 0, 0],
   [0, 1, 0],
   [0, 0, 1],
 ] as const;
 
-function add(l: { all: Int32Array; n: number }, i: number): void {
+/** How dark the four corners of a face are by what stands round it one step out, a bit for each of
+ * those: west, east, south, north, then the corners between them. */
+const CORNERS = Uint8Array.from({ length: 256 }, (_, k) => {
+  const bit = (n: number): number => (k >> n) & 1;
+  const dark = (a: number, b: number, c: number): number =>
+    bit(a) & bit(b) ? 3 : bit(a) + bit(b) + bit(c);
+  return dark(0, 2, 4) | (dark(1, 2, 5) << 2) | (dark(0, 3, 6) << 4) | (dark(1, 3, 7) << 6);
+});
+
+/** What the four edges of a face are: 2 where a wall goes up from it (the first four bits, as above),
+ * else 0 where it goes on flat (the next four), else 1, the edge of a drop. */
+const EDGES = Uint8Array.from({ length: 256 }, (_, k) =>
+  [0, 1, 2, 3].reduce(
+    (all, n) => all | (((k >> n) & 1 ? 2 : (k >> (n + 4)) & 1 ? 0 : 1) << (n * 2)),
+    0,
+  ),
+);
+
+function add(l: List, i: number, at: number): void {
   if (l.n === l.all.length) {
-    const more = new Int32Array(l.n * 2);
-    more.set(l.all);
-    l.all = more;
+    const all = new Int32Array(l.n * 2);
+    all.set(l.all);
+    l.all = all;
+    const ats = new Uint16Array(l.n * 2);
+    ats.set(l.at);
+    l.at = ats;
   }
-  l.all[l.n++] = i;
+  l.all[l.n] = i;
+  l.at[l.n++] = at;
+  l.steps[at]!++;
 }
 
-/** The cells of a list a layer at a time along an axis, the outermost first, else as they were. */
-function byLayer(
-  { all, n }: { readonly all: Int32Array; readonly n: number },
-  axis: number,
-  sign: number,
-  X: number,
-  L: number,
-  deep: number,
-): Int32Array {
+/** The blocks of a list a layer at a time along its axis, the outermost first, else as they were. */
+function outsideIn({ all, at, n, steps }: List, sign: number, deep: number): Int32Array {
   if (sorted.length < n) sorted = new Int32Array(n * 2);
-  if (layers.length < deep + 2) layers = new Int32Array(deep + 64);
-  layers.fill(0, 0, deep + 2);
-  const at = (i: number): number => {
-    const k = axis === 2 ? Math.floor(i / L) : axis === 1 ? Math.floor((i % L) / X) : (i % L) % X;
-    return sign > 0 ? deep - k : k - 1;
-  };
-  for (let k = 0; k < n; k++) layers[at(all[k]!) + 1]!++;
-  for (let k = 0; k < deep; k++) layers[k + 1]! += layers[k]!;
-  for (let k = 0; k < n; k++) sorted[layers[at(all[k]!)]!++] = all[k]!;
-  return sorted;
-}
-
-/** For each corner of the grid's cells how many blocks lie before it on all three axes: so how many
- * there are in any box is eight look-ups. */
-function sumUp(X: number, Y: number, Z: number): void {
-  const L = X * Y;
-  if (sums.length < L * Z) sums = new Int32Array(L * Z);
-  const s = sums;
-  const g = grid;
-  s.fill(0, 0, L);
-  // the grid's first cells along each axis are the empty rim, so they stand for the zeros
-  for (let z = 1; z < Z; z++) {
-    const from = z * L;
-    s.fill(0, from, from + X);
-    for (let y = 1; y < Y; y++) {
-      let i = from + y * X;
-      let row = 0;
-      s[i] = 0;
-      for (const end = i + X; ++i < end;) {
-        if (g[i]) row++;
-        s[i] = row + s[i - X]! + s[i - L]! - s[i - L - X]!;
-      }
-    }
+  for (let k = 0, sum = 0; k < deep; k++) {
+    const layer = sign > 0 ? deep - k : k + 1;
+    const some = steps[layer]!;
+    steps[layer] = sum;
+    sum += some;
   }
-}
-
-/** How many blocks there are from one cell of the grid to another, both taken in. */
-function count(
-  x0: number,
-  y0: number,
-  z0: number,
-  x1: number,
-  y1: number,
-  z1: number,
-  X: number,
-  Y: number,
-  Z: number,
-): number {
-  const L = X * Y;
-  const a = x0 > 1 ? x0 - 1 : 0;
-  const b = (y0 > 1 ? y0 - 1 : 0) * X;
-  const c = (z0 > 1 ? z0 - 1 : 0) * L;
-  const d = x1 < X ? x1 : X - 1;
-  const e = (y1 < Y ? y1 : Y - 1) * X;
-  const f = (z1 < Z ? z1 : Z - 1) * L;
-  if (d <= a || e <= b || f <= c) return 0;
-  const s = sums;
-  return (
-    s[d + e + f]! -
-    s[a + e + f]! -
-    s[d + b + f]! -
-    s[d + e + c]! +
-    s[a + b + f]! +
-    s[a + e + c]! +
-    s[d + b + c]! -
-    s[a + b + c]!
-  );
-}
-
-/** How much of the sky a face sees past the rest of its own thing, 0 to 15: what stands right in
- * front of it takes most away, what stands round there further off some. */
-function openness(
-  x: number,
-  y: number,
-  z: number,
-  axis: number,
-  sign: number,
-  X: number,
-  Y: number,
-  Z: number,
-): number {
-  const near = before(x, y, z, axis, sign, 3, 2, X, Y, Z) / 75;
-  const far = before(x, y, z, axis, sign, 10, 7, X, Y, Z) / 2250;
-  return Math.round(Math.max(0, 1 - near * 0.5 - far * 0.62) * 15);
-}
-
-/** How many blocks there are in a box in front of a face, so deep and so far to the sides. */
-function before(
-  x: number,
-  y: number,
-  z: number,
-  axis: number,
-  sign: number,
-  deep: number,
-  side: number,
-  X: number,
-  Y: number,
-  Z: number,
-): number {
-  const lo = sign > 0 ? 1 : -deep;
-  const hi = sign > 0 ? deep : -1;
-  return axis === 0
-    ? count(x + lo, y - side, z - side, x + hi, y + side, z + side, X, Y, Z)
-    : axis === 1
-      ? count(x - side, y + lo, z - side, x + side, y + hi, z + side, X, Y, Z)
-      : count(x - side, y - side, z + lo, x + side, y + side, z + hi, X, Y, Z);
+  for (let k = 0; k < n; k++) sorted[steps[at[k]!]!++] = all[k]!;
+  steps.fill(0, 0, deep + 1);
+  return sorted;
 }

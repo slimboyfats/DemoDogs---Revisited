@@ -272,8 +272,9 @@ export class Effects {
     }
   }
 
-  /** The cloud where something as big as a house came down, in the colour of what it is made of: it
-   * rolls outwards low over the ground and hangs there for a while. */
+  /** The cloud where something as big as a house came down: pale dust that rolls outwards low over the
+   * ground and hangs there for a while, and in it small bits of what it was made of. One sees by the
+   * bits what that was: with the dust in its colours too it all was one heap of coloured glass. */
   cloud(x: number, y: number, z: number, m: number, wide: number, n: number): void {
     for (let i = 0; i < n; i++) {
       const a = this.p * Math.PI * 2;
@@ -289,8 +290,8 @@ export class Effects {
         vz: 14 + this.p * 46,
         size: soft ? 16 + this.p * 26 : 5 + this.p * 10,
         life: 0.9 + this.p * 1.7,
-        m: this.p > 0.4 ? m : M.puffDark,
-        fall: -4,
+        m: !soft ? m : this.p > 0.45 ? M.puff : M.puffDark,
+        fall: soft ? -4 : 60,
         drag: 2.1,
         from: 0.3,
         ...(soft ? { soft: 0.5 } : {}),

@@ -1,4 +1,4 @@
-import type { Beyond } from '../engine/afar';
+import type { Beyond, Boxed } from '../engine/afar';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
@@ -204,8 +204,11 @@ function floors(x: number, y: number, roll: number): number {
     return of(M.stone, 0.2 + dice(x >> 1, y >> 1, 8) * 0.6);
   }
   // where there is a fire among the wagons: burnt ground
-  const fire = Math.hypot(x - CAMP.x, y - CAMP.y) + waves(x / 12, y / 12, 4) * 12;
-  if (fire < 34) return of(fire < 22 ? M.char : M.ash, 0.3 + roll * 0.4);
+  let fire = Math.hypot(x - CAMP.x, y - CAMP.y);
+  if (fire < 34) {
+    fire += waves(x / 12, y / 12, 4) * 12;
+    if (fire < 34) return of(fire < 22 ? M.char : M.ash, 0.3 + roll * 0.4);
+  }
   // the powder: keep off
   const deep = oblong(x - BLAST.x, y - BLAST.y, BLAST.half, BLAST.half);
   if (deep > 0) {
@@ -289,7 +292,9 @@ export const gulchFloor: Floor = (px, py) => {
   if (home) return home;
   const mid = Math.hypot(x, y);
   if (mid < MIDDLE) return sun(x, y, mid, roll);
-  for (const f of feet.at(x, y) ?? []) {
+  const by = feet.at(x, y);
+  for (let k = 0; by && k < by.length; k++) {
+    const f = by[k]!;
     // broken stones about a tower's foot, and bare rock where it stands
     const far = Math.hypot(x - f.x, y - f.y) + (waves(x / 7, y / 7, 31) - 0.5) * 22;
     if (far < FOOT.bare) return of(M.rustDark, 0.3 + roll * 0.4);
@@ -508,8 +513,6 @@ export function gulchRuns(time: number, put: (name: string, m: Mat4) => void): v
 
 // ---- the land about it
 
-type Boxed = [x: number, y: number, z: number, long: number, wide: number, high: number, m: number];
-
 /** A plain of red sand with low steps in it, and tables of rock that stand about on it, one layer on
  * the other, as high as mountains. */
 function beyond(): Beyond {
@@ -531,53 +534,56 @@ function beyond(): Beyond {
     return [step, tone > 0.58 ? M.desertLight : tone < 0.42 ? M.rust2 : M.desert];
   };
   const at = (v: number): number => Math.floor(v / size) * size;
-  const boxes: Boxed[] = [];
-  /** A table of rock: broad where it lies on the plain, then straight up in its layers. */
-  const table = (
-    x: number,
-    y: number,
-    long: number,
-    wide: number,
-    high: number,
-    n: number,
-  ): void => {
-    const adds = (g: number, z: number, h: number, m: number): void => {
-      boxes.push([at(x) - g * size, at(y) - g * size, z, long + g * 2, wide + g * 2, h, m]);
+  const tables = (): Boxed[] => {
+    const boxes: Boxed[] = [];
+    /** A table of rock: broad where it lies on the plain, then straight up in its layers. */
+    const table = (
+      x: number,
+      y: number,
+      long: number,
+      wide: number,
+      high: number,
+      n: number,
+    ): void => {
+      const adds = (g: number, z: number, h: number, m: number): void => {
+        boxes.push([at(x) - g * size, at(y) - g * size, z, long + g * 2, wide + g * 2, h, m]);
+      };
+      adds(3, 0, 1, M.rust2);
+      adds(2, 1, 1, M.rust1);
+      adds(1, 2, 1, M.rust2);
+      let z = 3;
+      const layers = [M.rust1, M.rust2, M.rust4, M.rust1, M.rust3, M.rust2, M.rust4];
+      for (let i = 0; z < high; i++) {
+        const m = layers[(i + n) % layers.length]!;
+        const h = m === M.rust4 ? 1 : 2 + Math.floor(dice(i, n, 3) * 2);
+        adds(m === M.rust4 && i % 2 ? 0 : 0, z, Math.min(h, high - z), m);
+        z += h;
+      }
+      // a thumb of rock beside some of them
+      if (n % 2) {
+        const [u, w] = [at(x) + (long + 3) * size, at(y) + Math.floor(wide / 2) * size];
+        boxes.push([u, w, 0, 2, 2, Math.round(high * 0.5), M.rust1]);
+        boxes.push([u, w, Math.round(high * 0.5), 2, 2, Math.round(high * 0.22), M.rust2]);
+      }
     };
-    adds(3, 0, 1, M.rust2);
-    adds(2, 1, 1, M.rust1);
-    adds(1, 2, 1, M.rust2);
-    let z = 3;
-    const layers = [M.rust1, M.rust2, M.rust4, M.rust1, M.rust3, M.rust2, M.rust4];
-    for (let i = 0; z < high; i++) {
-      const m = layers[(i + n) % layers.length]!;
-      const h = m === M.rust4 ? 1 : 2 + Math.floor(dice(i, n, 3) * 2);
-      adds(m === M.rust4 && i % 2 ? 0 : 0, z, Math.min(h, high - z), m);
-      z += h;
-    }
-    // a thumb of rock beside some of them
-    if (n % 2) {
-      const [u, w] = [at(x) + (long + 3) * size, at(y) + Math.floor(wide / 2) * size];
-      boxes.push([u, w, 0, 2, 2, Math.round(high * 0.5), M.rust1]);
-      boxes.push([u, w, Math.round(high * 0.5), 2, 2, Math.round(high * 0.22), M.rust2]);
-    }
+    for (const [i, [x, y, long, wide, high]] of (
+      [
+        [5400, -1500, 9, 8, 19],
+        [6900, 1700, 13, 10, 23],
+        [5200, 4100, 7, 7, 17],
+        [900, 5700, 12, 8, 19],
+        [-2700, 6300, 8, 8, 22],
+        [-5600, 3300, 10, 9, 18],
+        [-5700, -700, 8, 10, 21],
+        [-7300, -3900, 14, 11, 24],
+        [-1500, -6100, 11, 8, 20],
+        [2300, -5600, 7, 7, 18],
+        [5000, -5000, 10, 10, 22],
+      ] as const
+    ).entries())
+      table(x, y, long, wide, high, i);
+    return boxes;
   };
-  for (const [i, [x, y, long, wide, high]] of (
-    [
-      [5400, -1500, 9, 8, 19],
-      [6900, 1700, 13, 10, 23],
-      [5200, 4100, 7, 7, 17],
-      [900, 5700, 12, 8, 19],
-      [-2700, 6300, 8, 8, 22],
-      [-5600, 3300, 10, 9, 18],
-      [-5700, -700, 8, 10, 21],
-      [-7300, -3900, 14, 11, 24],
-      [-1500, -6100, 11, 8, 20],
-      [2300, -5600, 7, 7, 18],
-      [5000, -5000, 10, 10, 22],
-    ] as const
-  ).entries())
-    table(x, y, long, wide, high, i);
   return {
     inner: WHOLE,
     // as high as one flies, and the eye over that
@@ -586,6 +592,6 @@ function beyond(): Beyond {
     size,
     haze: { from: 700, over: 6000, air: [0.86, 0.83, 0.78] },
     land,
-    boxes,
+    boxes: tables,
   };
 }

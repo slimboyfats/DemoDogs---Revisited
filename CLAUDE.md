@@ -188,6 +188,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is painted at a slant is read out of copies, each half as fine: `Halves` makes them and tries out once what the chip
   at hand lets it do. **Never copy or draw from one level or page of a texture into another of the same one**: Joel's
   phone leaves that black and says nothing. The eye is `Chase` (game/chase.ts): far off, high up, level, turning softly.
+- **What opens a V3 page fast is an order** (main.ts, `site`). The builders are sent for by the page's first line
+  (work/crew.ts), and each says `HERE` before it has read the rest of the game; the page waits for that before anything
+  long, as one just sent for hears of no job while the page is busy. A world is laid out first, as plain data (`Layout` in
+  world/layout.ts), and only what stands in it is sculpted (`needs` in work/shelf.ts), the longest first: a world's `things` lists
+  what its rules put up later and nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it.
+  Each thing goes to the chip as it comes (`soon`). Of the ground, what the first picture shows is asked for first
+  (`TAKES_IN` in world/land.ts), and what lies far off comes roughly at first and finely behind the first screen (`Vista` in
+  world/vista.ts). What a vehicle looks like is made once for the whole visit (`Stocks` in game/stocks.ts). What a chip
+  has to answer keeps the page waiting, so all of that is asked at once (`ASKED` in engine/renderer.ts, `Kept.tries`).
+  Judge a change by how long it is until the curtain goes up, in turns with the one before, in the stadium and on the
+  lake, and on the way from one to the other.
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`

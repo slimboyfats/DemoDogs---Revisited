@@ -37,27 +37,42 @@ export const pointsOf = ({ x0, y0, x1, y1 }: Area): readonly [number, number] =>
   Math.round((y1 - y0) / POINT),
 ];
 
-/** Look the ground over for some of its rows: four places to a point. */
-export function rowsOf(floor: Floor, whole: Area, from: number, rows: number): Rows {
+/** Look the ground over for some of its rows: four places to a point, or, to have a picture of it
+ * soon, one place to four points. */
+export function rowsOf(floor: Floor, whole: Area, from: number, rows: number, quick = false): Rows {
   const [wide] = pointsOf(whole);
   const colours = new Uint8Array(wide * rows * 4);
   const paint = materialTable();
-  for (let j = 0, o = 0; j < rows; j++)
+  const looks = quick ? 1 : 4;
+  for (let j = 0, o = 0; j < rows; j++) {
+    if (quick && j & 1) {
+      colours.copyWithin(o, o - wide * 4, o);
+      o += wide * 4;
+      continue;
+    }
     for (let i = 0; i < wide; i++, o += 4) {
-      const [x, y] = [whole.x0 + i * POINT + 0.5, whole.y0 + (from + j) * POINT + 0.5];
-      let [r, g, b] = [0, 0, 0];
-      for (let k = 0; k < 4; k++) {
+      if (quick && i & 1) {
+        colours.copyWithin(o, o - 4, o);
+        continue;
+      }
+      const x = whole.x0 + i * POINT + 0.5;
+      const y = whole.y0 + (from + j) * POINT + 0.5;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      for (let k = 0; k < looks; k++) {
         const f = floor(x + (k & 1) * 2, y + (k >> 1) * 2);
         const at = ((3 + (f >> 8)) * 256 + (f & 255)) * 4;
         r += paint[at]!;
         g += paint[at + 1]!;
         b += paint[at + 2]!;
       }
-      colours[o] = r >> 2;
-      colours[o + 1] = g >> 2;
-      colours[o + 2] = b >> 2;
+      colours[o] = r / looks;
+      colours[o + 1] = g / looks;
+      colours[o + 2] = b / looks;
       colours[o + 3] = 255;
     }
+  }
   return { from, colours };
 }
 
@@ -100,6 +115,7 @@ export class Plain {
   private readonly p: Program;
   private readonly vao: WebGLVertexArrayObject;
   private readonly runs: WebGLBuffer;
+  private readonly slant: EXT_texture_filter_anisotropic | null;
   private list = new Int16Array(4 * 256);
   tex: WebGLTexture | null = null;
   /** The corner of the world, and one over its size, as the shaders are told. */
@@ -129,6 +145,7 @@ export class Plain {
     gl.vertexAttribPointer(0, 4, gl.SHORT, false, 0, 0);
     gl.vertexAttribDivisor(0, 1);
     gl.bindVertexArray(null);
+    this.slant = gl.getExtension('EXT_texture_filter_anisotropic');
   }
 
   get done(): boolean {
@@ -152,7 +169,7 @@ export class Plain {
     this.tex = texture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
     const halves = 32 - Math.clz32(Math.max(this.wide, this.high));
     gl.texStorage2D(gl.TEXTURE_2D, halves, gl.RGBA8, this.wide, this.high);
-    const slant = gl.getExtension('EXT_texture_filter_anisotropic');
+    const { slant } = this;
     if (slant) gl.texParameteri(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, SLANT);
   }
 
@@ -164,11 +181,22 @@ export class Plain {
     this.changed(0, from, this.wide, from + colours.length / 4 / this.wide);
   }
 
-  /** Nothing ever happened to it. */
-  renew(): void {
+  /** Better ones have come: whatever burnt on them meanwhile stays, and so do the shadows. */
+  refine({ from, colours }: Rows): void {
     if (!this.whole) return;
-    this.points.set(this.clean);
-    this.changed(0, 0, this.wide, this.high);
+    const { clean, points, wide } = this;
+    for (let i = 0, k = from * wide * 4; i < colours.length; i += 4, k += 4) {
+      const [r, g, b] = [k, k + 1, k + 2] as const;
+      if (points[r] === clean[r] && points[g] === clean[g] && points[b] === clean[b]) {
+        points[r] = colours[i]!;
+        points[g] = colours[i + 1]!;
+        points[b] = colours[i + 2]!;
+      }
+      clean[r] = colours[i]!;
+      clean[g] = colours[i + 1]!;
+      clean[b] = colours[i + 2]!;
+    }
+    this.changed(0, from, wide, from + colours.length / 4 / wide);
   }
 
   /** Work out the shadows on a stretch of it anew, or on all of it: `each` hands over what may

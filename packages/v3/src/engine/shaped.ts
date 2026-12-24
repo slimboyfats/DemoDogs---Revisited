@@ -60,13 +60,22 @@ export function shaped(
 ): Shaped {
   // from far above a big thing in coarse does as well
   const big = scale === 1 && Math.min(vol.sx, vol.sy) > 16;
+  const { cells } = vol;
+  let count = 0;
+  let windows = false;
+  for (let i = 0; i < cells.length; i++) {
+    const m = cells[i]!;
+    if (!m) continue;
+    count++;
+    if (shatters(m)) windows = true;
+  }
   return {
     vol,
     mesh: meshVolume(vol),
     rough: big ? meshVolume(vol.coarse(COARSE), { plain: true }) : null,
-    count: vol.count(),
+    count,
     bears: frail ? carries(vol, frail) : bears,
-    windows: vol.cells.some(shatters),
+    windows,
     distant: afar ? distant(vol, scale) : null,
     crowd,
   };
@@ -86,11 +95,21 @@ export function distant(vol: Volume, scale: number): Distant {
 }
 
 /** Where the blocks are that show. */
-function skin(v: Volume): Uint8Array {
+function skin({ sx, sy, sz, cells }: Volume): Uint8Array {
   const out: number[] = [];
-  for (let z = 0; z < v.sz; z++)
-    for (let y = 0; y < v.sy; y++)
-      for (let x = 0; x < v.sx; x++)
-        if (v.cells[v.index(x, y, z)] && v.bare(x, y, z)) out.push(x, y, z);
+  const layer = sx * sy;
+  for (let z = 0, i = 0; z < sz; z++)
+    for (let y = 0; y < sy; y++) {
+      const rim = z === 0 || z === sz - 1 || y === 0 || y === sy - 1;
+      for (let x = 0; x < sx; x++, i++) {
+        if (!cells[i]) continue;
+        if (!rim && x > 0 && x < sx - 1) {
+          // those with others all round them
+          const beside = cells[i - 1] && cells[i + 1] && cells[i - sx] && cells[i + sx];
+          if (beside && cells[i - layer] && cells[i + layer]) continue;
+        }
+        out.push(x, y, z);
+      }
+    }
   return Uint8Array.from(out);
 }

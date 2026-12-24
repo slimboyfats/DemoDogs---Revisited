@@ -55,24 +55,39 @@ export function dice(x: number, y = 0, z = 0): number {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
+/** The dice at the corners of the square (or cube) that was asked about last, for some of the numbers
+ * these are told apart by: where it is, that number, the corners. Who asks about one place after
+ * another stays in one for a while, and throwing the dice anew is nearly all of the work. */
+const OWN = 128;
+const cubes = new Float64Array(OWN * 12).fill(NaN);
+const squares = new Float64Array(OWN * 8).fill(NaN);
+
 /** Smooth hills of `dice`, 0 to 1: for camouflage, moss, patches of wear. */
 export function cloud(x: number, y: number, z = 0): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const iz = Math.floor(z);
-  const s = (t: number): number => t * t * (3 - 2 * t);
-  const fx = s(x - ix);
-  const fy = s(y - iy);
-  const fz = s(z - iz);
-  let sum = 0;
-  for (let k = 0; k < 8; k++) {
-    const a = k & 1;
-    const b = (k >> 1) & 1;
-    const c = k >> 2;
-    sum += dice(ix + a, iy + b, iz + c) * (a ? fx : 1 - fx) * (b ? fy : 1 - fy) * (c ? fz : 1 - fz);
+  const o = (iz & (OWN - 1)) * 12;
+  if (cubes[o] !== ix || cubes[o + 1] !== iy || cubes[o + 2] !== iz) {
+    cubes[o] = ix;
+    cubes[o + 1] = iy;
+    cubes[o + 2] = iz;
+    for (let k = 0; k < 8; k++)
+      cubes[o + 4 + k] = dice(ix + (k & 1), iy + ((k >> 1) & 1), iz + (k >> 2));
   }
+  const fx = soft(x - ix);
+  const fy = soft(y - iy);
+  const fz = soft(z - iz);
+  let sum = 0;
+  for (let k = 0; k < 8; k++)
+    sum +=
+      cubes[o + 4 + k]! *
+      (k & 1 ? fx : 1 - fx) *
+      ((k >> 1) & 1 ? fy : 1 - fy) *
+      (k >> 2 ? fz : 1 - fz);
   return sum;
 }
+const soft = (t: number): number => t * t * (3 - 2 * t);
 
 /** `cloud` for a whole stretch at once, `n` places a side from `x0`, `y0`, its hills `size` wide. */
 export function clouds(
@@ -107,14 +122,21 @@ export function clouds(
 export function waves(x: number, y: number, z: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
+  const o = (z & (OWN - 1)) * 8;
+  if (squares[o] !== ix || squares[o + 1] !== iy || squares[o + 2] !== z) {
+    squares[o] = ix;
+    squares[o + 1] = iy;
+    squares[o + 2] = z;
+    for (let k = 0; k < 4; k++) squares[o + 4 + k] = dice(ix + (k & 1), iy + (k >> 1), z);
+  }
   let u = x - ix;
   let v = y - iy;
   u *= u * (3 - 2 * u);
   v *= v * (3 - 2 * v);
-  const a = dice(ix, iy, z);
-  const b = dice(ix, iy + 1, z);
-  const low = a + (dice(ix + 1, iy, z) - a) * u;
-  return low + (b + (dice(ix + 1, iy + 1, z) - b) * u - low) * v;
+  const a = squares[o + 4]!;
+  const b = squares[o + 6]!;
+  const low = a + (squares[o + 5]! - a) * u;
+  return low + (b + (squares[o + 7]! - b) * u - low) * v;
 }
 
 export interface WheelLook {

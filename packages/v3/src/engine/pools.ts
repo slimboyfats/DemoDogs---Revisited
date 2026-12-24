@@ -127,8 +127,10 @@ void main() {
     o_color = vec4(v_color * crest * crest, 1.0 - 0.35 * v_color.g * hollow);
     return;
   }
-  vec2 e = max(abs(v_p) - v_size.xy, 0.0) / v_size.z;
-  float k = max(1.0 - dot(e, e), 0.0);
+  // a box with round corners, and what is as broad as it is long is as good as a circle
+  float round = min(v_size.x, v_size.y) * 0.6;
+  float e = max(length(max(abs(v_p) - v_size.xy + round, 0.0)) - round, 0.0) / v_size.z;
+  float k = max(1.0 - e * e, 0.0);
   k *= k;
   o_color = v_size.w > 0.5 ? vec4(v_color * k, 1.0) : vec4(mix(vec3(1.0), v_color, k), 0.0);
 }`;

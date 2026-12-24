@@ -14,6 +14,29 @@ const MID = ((): readonly number[] => {
 
 type Box = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
 
+/** The eight blocks that one is made of (`halved`), and how many of a kind there are among them. */
+const LUMP = new Uint8Array(8);
+const alike = new Uint8Array(256);
+
+/** What most of a lump is made of, the first of those there are as many of; nothing if there is no
+ * more than one block in it. */
+function mostOf(lump: Uint8Array): number {
+  let all = 0;
+  let most = 0;
+  for (let i = 0; i < 8; i++) {
+    const m = lump[i]!;
+    if (!m) continue;
+    all++;
+    const n = alike[m]! + 1;
+    alike[m] = n;
+    if (n > most) most = n;
+  }
+  let best = 0;
+  for (let i = 7; i >= 0; i--) if (lump[i] && alike[lump[i]!] === most) best = lump[i]!;
+  for (let i = 0; i < 8; i++) alike[lump[i]!] = 0;
+  return all < 2 ? 0 : best;
+}
+
 /**
  * A box of blocks. Everything in the game is made of these: a cell holds the number of its material
  * (engine/materials.ts), 0 for nothing there. x runs along a thing (a car faces +x), y to its left,
@@ -77,12 +100,22 @@ export class Volume {
     return this;
   }
 
-  /** A box from one corner up to, not with, the other. */
+  /** A box from one corner up to, not with, the other. What lies between two blocks goes to the
+   * nearer one. */
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, m: number): this {
-    for (let z = Math.max(0, z0); z < Math.min(this.sz, z1); z++)
-      for (let y = Math.max(0, y0); y < Math.min(this.sy, y1); y++)
-        for (let x = Math.max(0, x0); x < Math.min(this.sx, x1); x++)
-          this.cells[this.index(x, y, z)] = m;
+    const [a, b, c] = [x0, y0, z0].map((v) => Math.max(0, Math.round(v))) as [
+      number,
+      number,
+      number,
+    ];
+    const [d, e, f] = [Math.round(x1), Math.round(y1), Math.round(z1)];
+    const wide = Math.min(this.sx, d) - a;
+    if (wide <= 0) return this;
+    for (let z = c; z < Math.min(this.sz, f); z++)
+      for (let y = b; y < Math.min(this.sy, e); y++) {
+        const from = this.index(a, y, z);
+        this.cells.fill(m, from, from + wide);
+      }
     return this;
   }
 
@@ -149,32 +182,37 @@ export class Volume {
    * of what most of it is made that shows from outside; so what is thin gets thicker, but nothing
    * has holes. What one sees through is the sky that is in it. */
   halved(): Volume {
-    const { sx, sy, cells } = this;
-    const [w, d, h] = [Math.ceil(sx / 2), Math.ceil(sy / 2), Math.ceil(this.sz / 2)];
-    const v = new Volume(w, d, h);
-    const row = sx * sy;
-    const seen = new Uint8Array(8);
-    for (let z = 0, o = 0; z < h; z++)
-      for (let y = 0; y < d; y++)
-        for (let x = 0; x < w; x++, o++) {
-          let n = 0;
-          // from the top down, as that is what is mostly seen of it
-          for (let k = 7; k >= 0; k--) {
-            const [a, b, c] = [x * 2 + (k & 1), y * 2 + ((k >> 1) & 1), z * 2 + (k >> 2)];
-            if (a >= sx || b >= sy || c >= this.sz) continue;
-            const m = cells[a + b * sx + c * row]!;
-            if (m) seen[n++] = m;
-          }
-          if (n < 2) continue;
-          let best = seen[0]!;
-          let most = 0;
-          for (let i = 0; i < n; i++) {
-            let same = 0;
-            for (let j = i; j < n; j++) if (seen[j] === seen[i]) same++;
-            if (same > most) [best, most] = [seen[i]!, same];
-          }
-          v.cells[o] = clear(best) ? M.sky : best;
+    const { sx, sy, sz, cells } = this;
+    const v = new Volume(Math.ceil(sx / 2), Math.ceil(sy / 2), Math.ceil(sz / 2));
+    const layer = sx * sy;
+    const l = LUMP;
+    for (let z = 0, o = 0; z < sz; z += 2)
+      for (let y = 0; y < sy; y += 2) {
+        const whole = y + 1 < sy && z + 1 < sz;
+        let a = (y + z * sy) * sx;
+        for (let x = 0; x < sx; x += 2, a += 2, o++) {
+          let same = false;
+          if (whole && x + 1 < sx) {
+            // from the top down, as that is what is mostly seen of it
+            const b = a + layer;
+            const m = (l[0] = cells[b + sx + 1]!);
+            l[1] = cells[b + sx]!;
+            l[2] = cells[b + 1]!;
+            l[3] = cells[b]!;
+            l[4] = cells[a + sx + 1]!;
+            l[5] = cells[a + sx]!;
+            l[6] = cells[a + 1]!;
+            l[7] = cells[a]!;
+            // nearly all of them are of one thing: air, or the inside of something
+            same = m === l[1] && m === l[2] && m === l[3] && m === l[4];
+            same &&= m === l[5] && m === l[6] && m === l[7];
+          } else
+            for (let k = 0; k < 8; k++)
+              l[7 - k] = this.get(x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2));
+          const m = same ? l[0]! : mostOf(l);
+          if (m) v.cells[o] = clear(m) ? M.sky : m;
         }
+      }
     return v;
   }
 

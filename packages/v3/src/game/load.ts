@@ -125,7 +125,7 @@ function riding(rig: Rig, spec: Spec): RigPart[] {
  * Cell by cell, the one that is nearest to the vehicle first: so whatever number of cubes there are,
  * they hang together, and the vehicle under them stays as big as it is.
  */
-function seatsOf(stock: Stock, spec: Spec): Seats {
+export function seatsOf(stock: Stock, spec: Spec): Seats {
   // a coat of paint makes no difference to it
   const was = known.get(spec);
   if (was) return was;

@@ -54,12 +54,16 @@ const spread = (long: number, deep: number, r: number, at = r, n = 1): number =>
 export function splayed(v: Volume, r: number, at = r, n = 1): Volume {
   const long = spread(v.sx, v.sy, r, at, n);
   const out = new Volume(long, v.sy, v.sz);
+  const from = new Int16Array(long);
   for (let y = 0; y < v.sy; y++) {
     const k = wider((y + 0.5) * n, r, at);
-    for (let x = 0; x < long; x++) {
-      const from = Math.floor((x + 0.5 - long / 2) / k + v.sx / 2);
-      if (from < 0 || from >= v.sx) continue;
-      for (let z = 0; z < v.sz; z++) out.set(x, y, z, v.cells[v.index(from, y, z)]!);
+    for (let x = 0; x < long; x++) from[x] = Math.floor((x + 0.5 - long / 2) / k + v.sx / 2);
+    for (let z = 0; z < v.sz; z++) {
+      const row = v.index(0, y, z);
+      for (let x = 0, o = out.index(0, y, z); x < long; x++, o++) {
+        const x0 = from[x]!;
+        if (x0 >= 0 && x0 < v.sx) out.cells[o] = v.cells[row + x0]!;
+      }
     }
   }
   return out;

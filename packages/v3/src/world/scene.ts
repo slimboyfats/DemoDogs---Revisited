@@ -8,7 +8,7 @@ import { LAMPS } from '../models/pickups';
 import { LOOKS } from '../models/crowd';
 import { FLAGS, sizeOf, WAVES } from '../models/things';
 import type { Pool } from '../work/pool';
-import { thing } from '../work/shelf';
+import { soon, thing } from '../work/shelf';
 import { LEVEL, SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
@@ -22,7 +22,9 @@ import { airOf, worldOf, type WorldName } from './worlds';
 import type { Laid, Pole, Spot, Watcher } from './yard';
 import type { Course } from './course';
 import { Flocks } from './flocks';
-import { POINT, pointsOf, type Rows } from '../engine/plain';
+import { Layout } from './layout';
+import { looksAt } from './pitch';
+import { Vista } from './vista';
 
 /**
  * The world as it is raced in: the ground, and all that stands on it, each thing blocks that can be
@@ -52,14 +54,15 @@ const SLICK = 0.18;
 /** Seconds a ring on the water is seen for. */
 const LASTS = 1.9;
 
-/** In how many stretches the ground of a big world is looked over for its picture from afar. */
-const STRIPS = 6;
-
 /** How far a blast has to lean a tree over, for each block it is high, before its shade moves. */
 const THROWN = 0.07;
 
 /** Those who are locked up are drawn a little bigger than the rest of the crowd: one is to see them. */
 const HELD = 1.4;
+
+/** How far from one's vehicle the eye is while that is picked, about: the ground one sees from there
+ * is built before the game itself is there. */
+const POSES = 130;
 
 /** Where the jets of a fountain are, from its middle. */
 const JETS = [
@@ -212,9 +215,8 @@ export class Scene implements Still {
   private readonly slick: ReadonlySet<number> | null;
   /** After how many seconds a hole in it is frozen over again, where that is ice. */
   readonly freezes: number;
-  /** What the ground of a big one is like from afar, as far as that was looked over, and where its
-   * shadows are to be seen to. */
-  private readonly strips: Rows[] = [];
+  /** What a big one looks like from afar, and where shadows on that are to be seen to. */
+  private readonly vista: Vista | null;
   private readonly dim: Area[] = [];
   /** What is only looked at: which model, and where. */
   private readonly scenery = new Grid<Sight>((s) => s.reach);
@@ -227,62 +229,55 @@ export class Scene implements Still {
   readonly springs: { x: number; y: number; z: number }[] = [];
   private now = 0;
 
-  /** Lays the world out; the builders are at the ground about the line meanwhile. */
+  readonly name: WorldName;
+
+  /** The builders are at the ground one sees first from now on. */
   constructor(
     private readonly r: Renderer,
     private readonly pool: Pool,
-    readonly name: WorldName = 'forest',
+    layout = new Layout('forest'),
   ) {
+    const { name, course, ground, laid } = layout;
     const world = worldOf(name);
+    this.name = name;
     this.flocks = new Flocks(r, (x, y) => this.surface(x, y));
     this.high = world.high;
     this.air = airOf(name);
     if (world.arena) this.whole = world.arena.whole;
     if (world.arena?.sees) this.sees = world.arena.sees;
     if (world.ice) this.ice = world.ice;
-    this.course = world.course();
-    this.racing = racingLine(this.course);
+    this.course = course;
+    this.racing = racingLine(course);
     this.hard = new Set(world.hard);
     this.slick = world.slick ? new Set(world.slick) : null;
     this.waters = world.waters ?? null;
     const { lies, freezes } = world;
-    const ground = world.ground(this.course);
     this.land = new Land(name, ground, r, pool, this.sees, lies, freezes !== undefined);
     this.freezes = freezes ?? 0;
-    const line = this.course.stand(0);
+    const line = course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
-    this.laid = world.lay(this.course, this.land.untouched);
-    this.seats = this.laid.spots.filter((s) => s.name.endsWith('stand'));
-    if (this.sees) this.lookOver();
+    this.laid = laid;
+    this.seats = laid.spots.filter((s) => s.name.endsWith('stand'));
+    const { arena } = world;
+    this.vista =
+      arena && this.sees ? new Vista(r, pool, name, arena, (area) => this.shade(area)) : null;
+    // where whoever drives stands while a vehicle is picked
+    if (this.vista && pool.many) {
+      const { x, y, a, round } = arena!.poses;
+      const from = { at: [x, y, 0], away: POSES, heading: looksAt(a, round) } as const;
+      this.land.want(about(x, y, this.sees!), x, y, from);
+    }
+    // what stands there goes to the graphics chip as it comes, and not all of it at once at the end
+    if (pool.many)
+      for (const thing of layout.names)
+        void soon(thing, !!this.sees).then(() => {
+          if (!this.left) this.model(thing);
+        });
   }
 
-  /** Have the ground looked over as it is from afar, strip by strip. */
-  private lookOver(): void {
-    const [, high] = pointsOf(this.whole!);
-    const rows = Math.ceil(high / STRIPS);
-    for (let from = 0; from < high; from += rows)
-      this.pool.do(
-        { kind: 'plain', world: this.name, from, rows: Math.min(rows, high - from) },
-        (strip) => {
-          this.strips.push(strip);
-          if (this.r.still === this) this.spread(strip);
-        },
-        () => (this.left ? Infinity : -2),
-      );
-  }
-
-  /** Whether all of the ground is known from afar, where it is ever seen from there. */
+  /** Whether all of it is known from afar, where it is ever seen from there. */
   get seen(): boolean {
-    return !this.sees || this.strips.length === STRIPS;
-  }
-
-  /** Some rows of the ground from afar, with the shadows on them. */
-  private spread(strip: Rows): void {
-    const { x0, x1, y0 } = this.whole!;
-    this.r.plain.put(strip);
-    const from = y0 + strip.from * POINT;
-    const [wide] = pointsOf(this.whole!);
-    this.shade({ x0, x1, y0: from, y1: from + (strip.colours.length / 4 / wide) * POINT });
+    return this.vista?.there ?? true;
   }
 
   /** Work out the shadows on a stretch of the ground as it is from afar. */
@@ -345,6 +340,7 @@ export class Scene implements Still {
   /** Everything in it back to the renderer: the race goes on somewhere else. */
   leave(): void {
     this.left = true;
+    this.vista?.leave();
     this.things.clear((s) => {
       s.free(this.r);
     });
@@ -361,11 +357,9 @@ export class Scene implements Still {
 
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
-    const { day, tyres, arena } = worldOf(this.name);
+    const { day, tyres } = worldOf(this.name);
     this.r.still = this;
     this.r.place(day, ...tyres);
-    this.r.beyond(arena?.beyond ?? null);
-    this.r.plain.lay(this.sees ? this.whole! : null);
     this.things.clear((s) => {
       s.free(this.r);
     });
@@ -400,7 +394,11 @@ export class Scene implements Still {
       const z = spot.z + model.h.middle[2] * model.scale;
       this.scenery.add({ model, m: this.stood(spot), x: spot.x, y: spot.y, z, reach });
     }
-    for (const strip of this.strips) this.spread(strip);
+    if (this.vista) this.vista.shows();
+    else {
+      this.r.beyond(null, null);
+      this.r.plain.lay(null);
+    }
   }
 
   model(name: string): Model {
@@ -435,7 +433,7 @@ export class Scene implements Still {
 
   /** Light so many of the towers' lamps. */
   lamps(n: number, go: boolean): void {
-    if (!n) return;
+    if (!n || !this.towers.length) return;
     const lit = this.model(go ? 'lamp-green' : 'lamp-red').h;
     for (const t of this.towers) {
       // one that was shot to pieces lights nothing

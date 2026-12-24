@@ -3,7 +3,7 @@ import { M } from '../engine/materials';
 import { car } from './car';
 import { CATS } from '../game/cats';
 import { GARAGE, MAKES } from '../game/garage';
-import { figure } from './kit';
+import { cloud, figure, waves } from './kit';
 import { CARGO, cargo, mine } from './pickups';
 
 /** Material numbers run from 1 up. */
@@ -70,4 +70,27 @@ test('every crate is a crate, and tells what is in it by its sign', () => {
   for (const v of looks) expect([v.sx, v.sy, v.sz]).toEqual([20, 20, 20]);
   expect(new Set(looks.map((v) => v.cells.join())).size).toBe(CARGO.length);
   expect(mine().count()).toBeGreaterThan(200);
+});
+
+test('hills of dice are the same whoever asked before, and about where', () => {
+  const at = Array.from({ length: 400 }, (_, i) => {
+    const n = (i * 7919) % 400;
+    return [(n % 20) * 0.37 - 3, Math.floor(n / 20) * 0.41 - 2, n % 5] as const;
+  });
+  // square by square, and jumping about between them, with other numbers of the same rest between
+  const inOrder = [...at].sort(([a, b, c], [d, e, f]) => c - f || b - e || a - d);
+  const [one, other] = [inOrder, at].map(
+    (l) =>
+      new Map(
+        l.map(([x, y, z]) => {
+          waves(x + 40, y, z + 128);
+          cloud(x, y + 9, z + 256);
+          return [`${x} ${y} ${z}`, `${waves(x, y, z)} ${cloud(x, y, z + 0.25)}`];
+        }),
+      ),
+  );
+  expect(one!.size).toBe(400);
+  for (const [k, v] of one!) expect(other!.get(k)).toBe(v);
+  // where nothing goes up or down they are one and the same
+  for (const [x, y, z] of at) expect(cloud(x, y, z)).toBeCloseTo(waves(x, y, z), 12);
 });

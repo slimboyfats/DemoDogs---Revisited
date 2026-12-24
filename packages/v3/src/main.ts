@@ -1,4 +1,5 @@
 import './engine/exact';
+import { crew } from './work/crew';
 import { Renderer } from './engine/renderer';
 import {
   bestOf,
@@ -42,7 +43,9 @@ import { Sheet } from './ui/sheet';
 import { Standings } from './ui/standings';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
-import { fill, inPaint, needs } from './work/shelf';
+import { Stocks } from './game/stocks';
+import { fill, inPaint, needs, soon } from './work/shelf';
+import { Layout } from './world/layout';
 import type { Rules } from './world/pitch';
 import { Scene } from './world/scene';
 import {
@@ -54,7 +57,6 @@ import {
   type ArenaName,
   type WorldName,
 } from './world/worlds';
-import Builder from './work/builder?worker&inline';
 
 /** What hangs over everything while a world is built, and how much of it there is. */
 const loading = $('#loading');
@@ -77,6 +79,51 @@ function sorry(what: string): void {
 addEventListener('error', (e) => sorry(e.message));
 addEventListener('unhandledrejection', (e) => sorry(String(e.reason)));
 
+const query = new URLSearchParams(location.search);
+/** Leave the clock to a script: `window.v3.draw(t)`. */
+const still = query.has('still');
+
+/** What was kept on this phone. */
+const set = kept();
+/** A cup that was not over the last time goes on where it was. */
+const begun = !query.has('world') && !still && set.cup ? set.cups[set.cup] : undefined;
+const ride = pickOf(MAKES, query.get('ride') ?? begun?.make ?? set.make) ?? 'bruiser';
+// the races and the missions are on no screen, but whoever knows their address gets there
+const first =
+  (begun && nextOf(begun)) ??
+  pickOf(WORLD_NAMES, query.get('world')) ??
+  pickOf(ARENA_NAMES, set.arena) ??
+  'arena';
+const pool = new Pool(crew);
+
+/** The one of them that is called so. */
+function pickOf<T extends string>(all: readonly T[], name?: string | null): T | undefined {
+  return all.find((n) => n === name);
+}
+
+/** A world that is on its way: as it is laid out, and until all that stands in it is made. */
+interface Site {
+  readonly layout: Layout;
+  readonly made: Promise<void>;
+}
+
+/** Lay a world out, and have the builders sculpt everything there is in it. */
+function site(name: WorldName, told: Told): Site {
+  const layout = new Layout(name);
+  const all = needs(layout);
+  let n = 0;
+  const far = worldOf(name).arena?.sees !== undefined;
+  return { layout, made: fill(pool, all, () => told((++n / all.length) * 0.8), far) };
+}
+
+/** The one the page opens with: they are at that before there is anything to draw a picture with. */
+let opening: Site | null = null;
+if (!query.has('show')) {
+  curtain(first);
+  opening = site(first, builds);
+  await pool.there;
+}
+
 for (const c of document.querySelectorAll<HTMLCanvasElement>('.logo'))
   logo(c, Math.min(300, innerWidth * (innerWidth > innerHeight ? 0.29 : 0.62)));
 
@@ -86,28 +133,29 @@ canvas.addEventListener('webglcontextlost', () => {
   sorry('The picture is gone. Tap to start again');
   addEventListener('pointerup', () => location.reload(), { once: true });
 });
-const query = new URLSearchParams(location.search);
-const r = new Renderer(canvas, {
-  smooth: query.get('msaa') !== '0',
-  thorough: query.has('still'),
-});
 /** Points of the picture to one of the page's when it is as sharp as it gets: one for each of the
  * screen's, or everything is blurred a little as it is stretched to fit. */
 const finest = Math.min(devicePixelRatio || 1, 3);
-/** How much of that is made use of. */
-let scale = Number(query.get('scale') ?? Math.min(1, 2 / finest));
+/** How much of that is made use of, where whoever drives has set it by hand; until they do it looks
+ * after itself, and begins with what came of that the last time. */
+const asSet = Number(query.get('scale') ?? (still ? 0 : set.sharp / 100));
+let scale = asSet || (still ? 0 : set.fine / 100) || Math.min(1, 2 / finest);
 
 function fit(): { w: number; h: number } {
   const k = finest * scale;
-  canvas.width = Math.round(innerWidth * k);
-  canvas.height = Math.round(innerHeight * k);
-  return { w: canvas.width, h: canvas.height };
+  const [w, h] = [Math.round(innerWidth * k), Math.round(innerHeight * k)];
+  // even the same size once more is a new picture, and an empty one
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  return { w, h };
 }
 addEventListener('resize', fit);
 fit();
+const r = new Renderer(canvas, {
+  smooth: query.get('msaa') !== '0',
+  thorough: still,
+});
 
-/** Leave the clock to a script: `window.v3.draw(t)`. */
-const still = query.has('still');
 /** Let the driver's own vehicle be driven by one who knows how. */
 const auto = (game: Game): Mind =>
   game.bout?.mind(game.vehicles.indexOf(game.me)) ??
@@ -116,18 +164,6 @@ const auto = (game: Game): Mind =>
 /** Whether how it went is to be shown: the last of it is looked at first, a victory longer. */
 const settled = ({ over, mission }: Game): boolean =>
   over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
-
-/** The builders: other cores of the phone that work out what breaks and what comes into view. */
-function builders(): Pool {
-  // a script wants each picture whole, so there everything is built on the spot
-  if (still) return new Pool();
-  try {
-    const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 1));
-    return new Pool(() => new Builder(), n);
-  } catch {
-    return new Pool();
-  }
-}
 
 /** Wait until the page has shown what it was given. */
 const shown = (): Promise<void> => new Promise((next) => setTimeout(next, 16));
@@ -138,55 +174,46 @@ const buttons = Object.fromEntries(BUTTONS.map((b) => [b, $(`#${b}`)])) as Recor
 >;
 const hands = new Hands($('#pad'), $('#stick'), buttons, Math.sin(TILT));
 
-async function play(): Promise<void> {
-  const set = kept();
+async function play(open: Site): Promise<void> {
   /** Those who play together, if there is anybody. */
   let online: Online | null = null;
   /** The cup one drives alone, if one does: a round in every arena there is; and the one that is on,
    * whether that is one's own or that of all who play together. */
-  let own: Cup | null = null;
+  let own: Cup | null = begun ?? null;
   const cup = (): Cup | null => (online ? online.cup : own);
   const heat = (): Heat | null => {
     const now = cup();
     return now && heatOf(now);
   };
-  // one that was not over the last time goes on where it was
-  const begun = !query.has('world') && !still && set.cup ? set.cups[set.cup] : undefined;
-  if (begun) own = begun;
-  const asked = query.get('ride') ?? begun?.make ?? set.make;
-  const ride = MAKES.find((m) => m === asked) ?? 'bruiser';
   const laps = Number(query.get('laps') ?? 3);
   // a page on the web finds others by a server, which may have to wake up first
   const server = serverOf(location);
   if (server && (roomOf(location) ?? set.room)) wakes(server);
-  const pool = builders();
-  /** The builders sculpt everything there is in a world while it is laid out here. */
-  const lay = async (name: WorldName, told: Told): Promise<Scene> => {
-    const all = needs(name);
-    let made = 0;
-    const far = worldOf(name).arena?.sees !== undefined;
-    const done = fill(pool, all, () => told((++made / all.length) * 0.8), far);
-    await shown();
-    const world = new Scene(r, pool, name);
-    await done;
+  const stocks = new Stocks(r);
+  /** A world, once everything there is in it is made. */
+  const lay = async ({ layout, made }: Site): Promise<Scene> => {
+    const world = new Scene(r, pool, layout);
+    const far = world.sees !== undefined;
+    // the page does meanwhile what it can
+    if (pool.many) for (const make of MAKES) void soon(make, far).then(() => stocks.readies(make));
+    let there = false;
+    void made.then(() => (there = true));
+    while (!there && !r.built) await shown();
+    if (!there) r.kept.tries();
+    await made;
+    // to stand it all up takes a while
+    pool.floods();
     return world;
   };
   /** This is the arena one is in the next time the page is opened. */
   const likes = (name: WorldName): void => {
     if (worldOf(name).arena) set.arena = name;
   };
-  // the races and the missions are on no screen, but whoever knows their address gets there
-  const first =
-    (own && nextOf(own)) ??
-    WORLD_NAMES.find((n) => n === query.get('world')) ??
-    ARENA_NAMES.find((n) => n === set.arena) ??
-    'arena';
   likes(first);
-  curtain(first);
   // what one wears is made along with all the rest
   const { paint } = wearOf(set.stash.wears);
   const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
-  const game = new Game(r, pool, ride, undefined, await lay(first, builds));
+  const game = new Game(r, pool, ride, undefined, await lay(open), stocks);
   await painting;
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
@@ -292,7 +319,7 @@ async function play(): Promise<void> {
   /** Off to another world; the old one is looked at until everything in the new one is made. */
   const travel = async (name: WorldName, told: Told): Promise<void> => {
     if (name !== game.world.name) {
-      const world = await lay(name, told);
+      const world = await lay(site(name, told));
       away = true;
       game.visit(world, heat());
       hud.visit();
@@ -645,10 +672,6 @@ async function play(): Promise<void> {
 
   // ---- the settings
 
-  // until the driver sets the sharpness by hand it looks after itself
-  const asSet = query.has('scale') ? scale : set.sharp / 100;
-  scale = asSet || set.fine / 100 || scale;
-  fit();
   const pace = new Pace(scale, 'auto', asSet > 0);
   /** A slider is pushed there, its groove yellow as far as that. */
   const move = (s: HTMLInputElement, to: number): void => {
@@ -896,4 +919,4 @@ if (query.has('show')) {
     requestAnimationFrame(loop);
   };
   if (!still) requestAnimationFrame(loop);
-} else void play();
+} else if (opening) void play(opening);

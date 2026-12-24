@@ -1,4 +1,4 @@
-import type { Beyond } from '../engine/afar';
+import type { Beyond, Boxed } from '../engine/afar';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { normalize } from '../engine/math';
@@ -162,15 +162,17 @@ function floors(x: number, y: number, roll: number): number {
     return of(slab ? M.stoneDark : M.stone, 0.32 + waves(x / 22, y / 22, 9) * 0.25 + roll * 0.2);
   }
   // the building site: trodden earth
-  const rough = waves(x / 40, y / 40, 13) * 46;
-  if (Math.hypot(x - SITE.x, y - SITE.y) < SITE.r + rough) {
+  const site = Math.hypot(x - SITE.x, y - SITE.y) - SITE.r;
+  if (site < 46 && site < waves(x / 40, y / 40, 13) * 46) {
     const wet = waves(x / 26, y / 26, 14) + roll * 0.15;
     return of(wet > 0.72 ? M.dirtDark : wet > 0.3 ? M.dirt : M.sand, 0.3 + roll * 0.35);
   }
   // the path between the trees
   [u, v] = [x - AVENUE.x, y - AVENUE.y];
-  deep = oblong(u, v, AVENUE.gap * 2.5, 34 + waves(x / 50, 0, 15) * 8);
-  if (deep > 0) return of(deep < 4 ? M.dirt : M.sand, 0.4 + roll * 0.35);
+  if (Math.abs(v) < 42) {
+    deep = oblong(u, v, AVENUE.gap * 2.5, 34 + waves(x / 50, 0, 15) * 8);
+    if (deep > 0) return of(deep < 4 ? M.dirt : M.sand, 0.4 + roll * 0.35);
+  }
   return 0;
 }
 
@@ -339,21 +341,25 @@ function beyond(): Beyond {
     const hill = cloud(x / 2300, y / 2300, 3) * 0.7 + cloud(x / 820, y / 820, 4) * 0.3;
     return Math.floor((Math.min(1, f * f * 1.4) * (500 + Math.max(0, hill - 0.3) * 4200)) / size);
   };
-  const boxes: (readonly [number, number, number, number, number, number, number])[] = [];
-  const step = size * 3;
-  const reach = 4200;
-  for (let y = WHOLE.y0 - reach; y < WHOLE.y1 + reach; y += step)
-    for (let x = WHOLE.x0 - reach; x < WHOLE.x1 + reach; x += step) {
-      const [a, b] = [Math.floor(x / step), Math.floor(y / step)];
-      if (off(x, y) < 500 || high(x, y) > 9) continue;
-      if (cloud(x / 1100, y / 1100, 9) + dice(a, b, 3) * 0.35 < 0.72) continue;
-      const m = [M.leaf, M.pine, M.pine, M.leafDark][Math.floor(dice(a, b, 4) * 4)]!;
-      const [i, j] = [
-        Math.floor((x + dice(a, b, 1) * step) / size) * size,
-        Math.floor((y + dice(a, b, 2) * step) / size) * size,
-      ];
-      boxes.push([i, j, 0, 1, 1, 2 + Math.floor(dice(a, b, 5) * 2), m]);
-    }
+  /** Woods, a box to a tree. */
+  const woods = (): Boxed[] => {
+    const boxes: Boxed[] = [];
+    const step = size * 3;
+    const reach = 4200;
+    for (let y = WHOLE.y0 - reach; y < WHOLE.y1 + reach; y += step)
+      for (let x = WHOLE.x0 - reach; x < WHOLE.x1 + reach; x += step) {
+        const [a, b] = [Math.floor(x / step), Math.floor(y / step)];
+        if (off(x, y) < 500 || high(x, y) > 9) continue;
+        if (cloud(x / 1100, y / 1100, 9) + dice(a, b, 3) * 0.35 < 0.72) continue;
+        const m = [M.leaf, M.pine, M.pine, M.leafDark][Math.floor(dice(a, b, 4) * 4)]!;
+        const [i, j] = [
+          Math.floor((x + dice(a, b, 1) * step) / size) * size,
+          Math.floor((y + dice(a, b, 2) * step) / size) * size,
+        ];
+        boxes.push([i, j, 0, 1, 1, 2 + Math.floor(dice(a, b, 5) * 2), m]);
+      }
+    return boxes;
+  };
   return {
     inner: WHOLE,
     // as high as one flies, and the eye over that
@@ -369,6 +375,6 @@ function beyond(): Beyond {
       if (h > rock) return [h, tone > 0.5 ? M.stone : M.stoneDark];
       return [h, tone > 0.6 ? M.grassLight : tone < 0.36 ? M.grassDark : M.grass];
     },
-    boxes,
+    boxes: woods,
   };
 }

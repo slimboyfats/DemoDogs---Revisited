@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import type { Mission } from './mission';
 import { blankGame, called, onward, run, setOut, stand } from './testing';
 import { idle, type Vehicle } from './vehicle';
+import { Layout, untouched } from '../world/layout';
 
 const { game } = blankGame('bruiser', undefined, 'catnap');
 const { world } = game;
@@ -103,7 +104,8 @@ describe('General Boots', () => {
     expect(m.boss).toBeCloseTo(1, 1);
     const { s } = he.spot;
     expect(world.course.gap(500, s)).toBeGreaterThan(60);
-    expect(world.height(he.x, he.y)).toBeLessThan(world.land.untouched.height(he.x, he.y) - 8);
+    const was = untouched(new Layout('catnap').ground).height(he.x, he.y);
+    expect(world.height(he.x, he.y)).toBeLessThan(was - 8);
     // his own weight does nothing to him
     expect(he.strain).toBe(0);
   });

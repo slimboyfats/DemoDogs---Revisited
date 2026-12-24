@@ -1,3 +1,4 @@
+import { landOf, type Hills } from '../engine/afar';
 import { settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
 import type { Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
@@ -25,8 +26,10 @@ export type Job =
   | { kind: 'thing'; name: string; afar?: boolean }
   /** What a thing that lost blocks looks like from afar. */
   | { kind: 'distant'; cells: Uint8Array; size: Size; scale: number }
-  /** The ground of a big world as it looks from afar, a stretch of its rows. */
-  | { kind: 'plain'; world: WorldName; from: number; rows: number }
+  /** The ground of a big world as it looks from afar, a stretch of its rows; `quick`: about. */
+  | { kind: 'plain'; world: WorldName; from: number; rows: number; quick: boolean }
+  /** The land that lies beyond it. */
+  | { kind: 'beyond'; world: WorldName }
   | { kind: 'vehicle'; make: Kin }
   /** The same in a coat of paint one won. */
   | { kind: 'painted'; make: Make; paint: Paint }
@@ -52,6 +55,7 @@ export interface Done {
   thing: Shaped;
   distant: Distant;
   plain: Rows;
+  beyond: Hills;
   vehicle: Assembled;
   painted: Assembled;
   portrait: { readonly dots: Uint8ClampedArray };
@@ -96,7 +100,11 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         return distant(volumeOf(job.cells, job.size), job.scale);
       case 'plain': {
         const { floor, arena } = worldOf(job.world);
-        return rowsOf(floor!, arena!.whole, job.from, job.rows);
+        return rowsOf(floor!, arena!.whole, job.from, job.rows, job.quick);
+      }
+      case 'beyond': {
+        const { arena, day } = worldOf(job.world);
+        return landOf(arena!.beyond, day.from);
       }
       case 'vehicle':
         return assemble(GARAGE[job.make].model());
@@ -158,6 +166,7 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   else if ('looks' in done) far(done);
   else if ('colours' in done) give(done.colours);
   else if ('dots' in done) out.push(done.dots.buffer as ArrayBuffer);
+  else if ('cake' in done) out.push(done.corners, done.order.buffer as ArrayBuffer);
   else if ('vehicle' in done) done.shaped.forEach(shape);
   else if ('soil' in done) {
     mesh(done.mesh);

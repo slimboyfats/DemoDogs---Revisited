@@ -1,4 +1,4 @@
-import { Afar, LOW, type Beyond } from './afar';
+import { Afar, LOW, type Beyond, type Hills } from './afar';
 import { Domes } from './domes';
 import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
@@ -48,6 +48,13 @@ export interface Camera {
   readonly near?: number;
   readonly far?: number;
 }
+
+/** What more is wanted of a chip than all of them can do. */
+const ASKED = [
+  'WEBGL_multi_draw',
+  'KHR_parallel_shader_compile',
+  'EXT_texture_filter_anisotropic',
+] as const;
 
 export interface Options {
   /** The map of the shadows of what moves: as many points as a square of this side has. */
@@ -207,7 +214,9 @@ export class Renderer {
     });
     if (!gl) throw new Error('This phone cannot run WebGL2.');
     this.gl = gl;
-    const takes = gl.getExtension('WEBGL_multi_draw') as Many | null;
+    // whoever asks for something more of the chip has to wait until it is done with all it was told
+    // before: so all of that is asked for at once
+    const [takes] = ASKED.map((name) => gl.getExtension(name) as unknown) as [Many | null];
     this.shadowSize = options.shadow ?? 1536;
     this.thorough = options.thorough ?? false;
     const many = takes !== null;
@@ -292,9 +301,9 @@ export class Renderer {
     this.kept.clear(this.sun);
   }
 
-  /** What lies beyond the world, or that nothing does. After `place`. */
-  beyond(b: Beyond | null): void {
-    if (b) this.afar.lay(b, this.sun);
+  /** What lies beyond the world, as `landOf` has it, or that nothing does. */
+  beyond(b: Beyond | null, hills: Hills | null): void {
+    if (b && hills) this.afar.lay(b, hills);
     else this.afar.clear();
   }
 

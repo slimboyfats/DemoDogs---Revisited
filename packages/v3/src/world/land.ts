@@ -2,10 +2,9 @@ import { about } from '../engine/area';
 import type { Brush } from '../engine/batch';
 import { sq } from '../engine/exact';
 import { translation, type Mat4 } from '../engine/math';
-import { PASS, type Area, type Handle, type Renderer } from '../engine/renderer';
+import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
 import type { Pool } from '../work/pool';
 import type { WorldName } from './worlds';
-import type { Lie } from './yard';
 import {
   DEEP,
   LEVEL,
@@ -51,10 +50,16 @@ const BITS = SQUARE / BIT;
 const UNKNOWN = 255;
 /** So far one goes in a big world before it is looked over again for squares that are wanted. */
 const STEP = 16;
+/** How much of it one takes in to either side, for each block further off: a little more than there is
+ * room for on any screen. */
+const TAKES_IN = 1.45;
 /** How far a square reaches from its middle, with all that swells or grows on it. */
 const REACH = SQUARE * 0.71 + 30;
 
 const square = (v: number): number => Math.floor(v / SQUARE);
+
+/** From where one looks at it, and which way. */
+export type Looks = Pick<Camera, 'at' | 'away' | 'heading'>;
 
 /**
  * The ground as the game has it: how high it stands anywhere, holes and all, and squares of it
@@ -64,7 +69,9 @@ export class Land {
   private readonly squares = new Map<number, Square>();
   private readonly bit = new Patch(BIT);
   private frame = 0;
-  private middle = { x: 0, y: 0 };
+  private readonly middle = { x: 0, y: 0 };
+  /** Where the eye is in a big world, and which way it looks. */
+  private readonly eye = { x: 0, y: 0, dx: 0, dy: 1 };
   /** Squares by the last bits of where they are: most questions are about one of a few. */
   private readonly recent: (Square | undefined)[] = new Array<undefined>(1024).fill(undefined);
   private built = 0;
@@ -89,6 +96,16 @@ export class Land {
   private within(a: number, b: number, x: number, y: number): boolean {
     const far = this.sees + SQUARE * 0.75;
     return sq((a + 0.5) * SQUARE - x) + sq((b + 0.5) * SQUARE - y) < far * far;
+  }
+
+  /** Whether a square is in the picture, or as good as. */
+  private shows(a: number, b: number): boolean {
+    if (this.sees === Infinity) return true;
+    const { x, y, dx, dy } = this.eye;
+    const u = (a + 0.5) * SQUARE - x;
+    const v = (b + 0.5) * SQUARE - y;
+    const off = u * dx + v * dy;
+    return off > -REACH && Math.abs(u * dy - v * dx) < Math.max(0, off) * TAKES_IN + REACH;
   }
 
   private square(a: number, b: number): Square {
@@ -131,21 +148,6 @@ export class Land {
   }
 
   private i = 0;
-
-  private readonly spot = new Patch(2);
-
-  /** The ground as it was made, before anything happens to it: for laying things out. A place at a
-   * time, and nothing is kept of it. */
-  readonly untouched: Lie = {
-    height: (x, y) => {
-      this.ground(Math.floor(x), Math.floor(y), this.spot);
-      return this.spot.height[0]! - LEVEL;
-    },
-    top: (x, y) => {
-      this.ground(Math.floor(x), Math.floor(y), this.spot);
-      return this.spot.top[0]!;
-    },
-  };
 
   /** The height of the ground at a place, the road's own level being 0. */
   height(x: number, y: number): number {
@@ -310,6 +312,7 @@ export class Land {
           (s.a + 0.5) * SQUARE - this.middle.x,
           (s.b + 0.5) * SQUARE - this.middle.y,
         );
+        if (this.sees < Infinity && this.shows(s.a, s.b)) return far / SEEN - 2.5;
         if (far < SEEN) return far / SEEN - 1;
         if (s.used >= this.frame - 8) return 10 + far;
         // what has gone out of the picture again is not built any more
@@ -326,7 +329,7 @@ export class Land {
   plan(squares: readonly (readonly [number, number])[], first: number, x: number, y: number): void {
     this.later = squares;
     this.sooner = 0;
-    this.middle = { x, y };
+    Object.assign(this.middle, { x, y });
     const soon = Math.min(first, squares.length);
     while (this.pool.many && this.sooner < soon) this.next();
   }
@@ -336,11 +339,17 @@ export class Land {
     if (!s.h) this.build(s, 'spare');
   }
 
-  /** Have the squares of a stretch ready soon, those nearest to a place first. */
-  want(area: Area, x: number, y: number): void {
+  /** Have the squares of a stretch ready soon, those nearest to a place first; in a big world those
+   * in the picture before all the others. */
+  want(area: Area, x: number, y: number, { at, away, heading = 0 }: Looks): void {
     this.frame++;
-    this.middle.x = x;
-    this.middle.y = y;
+    const { middle, eye } = this;
+    middle.x = x;
+    middle.y = y;
+    eye.dx = Math.sin(heading);
+    eye.dy = Math.cos(heading);
+    eye.x = at[0] - eye.dx * away;
+    eye.y = at[1] - eye.dy * away;
     // of a big world it is the same ones as long as all are there and one is about where one was
     const { last } = this;
     if (this.sees === Infinity || last.missing || sq(x - last.x) + sq(y - last.y) > STEP * STEP) {
@@ -384,13 +393,13 @@ export class Land {
     }
   }
 
-  /** How much of a stretch about a place is ready to be drawn, 0 to 1. */
+  /** How much of what one sees of a stretch about a place is ready to be drawn, 0 to 1. */
   ready({ x0, y0, x1, y1 }: Area, x: number, y: number): number {
     let all = 0;
     let done = 0;
     for (let b = square(y0); b <= square(y1); b++)
       for (let a = square(x0); a <= square(x1); a++) {
-        if (!this.within(a, b, x, y)) continue;
+        if (!this.within(a, b, x, y) || !this.shows(a, b)) continue;
         all++;
         if (this.square(a, b).h) done++;
       }

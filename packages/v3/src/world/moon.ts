@@ -288,7 +288,9 @@ const hollow = new Near(
 /** How high the ground stands: in a crater it goes down along a slope to a floor. */
 export const moonLies: Lies = (x, y) => {
   let low = 0;
-  for (const c of hollow.at(x, y) ?? []) {
+  const by = hollow.at(x, y);
+  for (let k = 0; by && k < by.length; k++) {
+    const c = by[k]!;
     const [dx, dy] = [x + 0.5 - c.x, y + 0.5 - c.y];
     const t = (dx * dx + dy * dy) / (c.r * c.r);
     if (t < 1) low = Math.max(low, Math.min(c.deep, (1 - t) * 1.6 * c.deep));
@@ -340,7 +342,8 @@ function dust(x: number, y: number, roll: number, edge: number): number {
   const rut = Math.abs(Math.abs(edge + OFF) - 26);
   if (rut < 11)
     v -= (Math.floor((Math.abs(x) + Math.abs(y)) / 7) & 1 ? 0.09 : 0.04) * smooth((11 - rut) / 4);
-  for (const c of about.at(x, y) ?? []) v += struck(c, x, y, rough);
+  const by = about.at(x, y);
+  for (let k = 0; by && k < by.length; k++) v += struck(by[k]!, x, y, rough);
   // a stone here and there, and its shade
   const stone = dice(x >> 1, y >> 1, 36);
   if (stone > 0.9965) v += 0.14;
@@ -530,6 +533,6 @@ function beyond(): Beyond {
     // there is no air, but what is far off had better look it
     haze: { from: 1100, over: 6500, air: [0.34, 0.36, 0.49] },
     land: (x, y) => [high(x, y), tones[Math.min(2, Math.floor(cloud(x / 900, y / 900, 6) * 3))]!],
-    boxes: [],
+    boxes: () => [],
   };
 }

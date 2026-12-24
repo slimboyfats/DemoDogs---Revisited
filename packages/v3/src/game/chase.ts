@@ -1,6 +1,6 @@
 import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
-import type { Looks } from '../world/pitch';
+import { looksAt, type Looks } from '../world/pitch';
 import type { Game } from './game';
 import { FULL } from './load';
 import type { Sort } from './prizes';
@@ -194,7 +194,7 @@ export class Chase {
     const more = Math.max(0, crew - 2);
     const far = (off + CREW.more[0] * more) * this.fit.off;
     const away = SHOWS.away * tall * (upright ? 1.2 : 1) * far;
-    const heading = -Math.PI / 2 - me.a - round;
+    const heading = looksAt(me.a, round);
     const aside = upright ? 0 : SHOWS.aside * aspect * (away / SHOWS.away);
     return {
       at: [

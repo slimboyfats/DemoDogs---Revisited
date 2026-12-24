@@ -56,7 +56,8 @@ export interface World {
   readonly floor?: Floor;
   /** How high it is there, for a world one may know that of at once. */
   readonly lies?: Lies;
-  /** What stands where, and by what their names begin, all but what every track has. */
+  /** What stands where; and by what the names of those begin that are there now and then only, all
+   * but what there is in every world. */
   readonly lay: (course: Course, land: Lie) => Laid;
   readonly things: readonly string[];
   /** A short cut, from where it leaves the road to where it is back on it: for the map. */
@@ -231,10 +232,7 @@ const PITCH = {
   ground: arenaGround,
   floor: arenaFloor,
   lies: () => LEVEL,
-  things: [
-    ...['house', 'hall', 'tree', 'pine', 'crate', 'barrel', 'tnt', 'fuel', 'parked', 'crane'],
-    ...['prize', 'corner-stand', 'tier', 'mast'],
-  ],
+  things: ['prize'],
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
     ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
@@ -252,10 +250,7 @@ const MOONS = {
   floor: moonFloor,
   lies: moonLies,
   air: MOON,
-  things: [
-    ...['dome', 'tunnel', 'hall', 'solar', 'rover', 'lander', 'radar', 'moonrock', 'crag', 'ship'],
-    ...['gantry', 'barrel', 'tnt', 'fuel', 'prize'],
-  ],
+  things: ['ship', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: MOON_DAY,
@@ -271,11 +266,7 @@ const FAIRS = {
   floor: fairFloor,
   lies: () => LEVEL,
   runs: fairRuns,
-  things: [
-    ...['wheel', 'gondola', 'balloon', 'bigtop', 'carousel', 'slide', 'dodgem', 'booth', 'icevan'],
-    ...['fireworks', 'present', 'skittle', 'palm', 'sandcastle', 'parasol', 'hut', 'coaster'],
-    ...['train', 'gull', 'prize'],
-  ],
+  things: ['wheel', 'gondola', 'balloon', 'skittle', 'bird-gull', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: FAIR_DAY,
@@ -291,11 +282,7 @@ const GULCHES = {
   floor: gulchFloor,
   lies: () => LEVEL,
   runs: gulchRuns,
-  things: [
-    ...['hoodoo', 'bluff', 'ledge', 'western', 'digging', 'cart', 'wagon', 'shack', 'dino'],
-    ...['steam', 'cactus', 'tnt', 'water-tower', 'barrel', 'crate', 'logs', 'bird-vulture'],
-    ...['wheel-way', 'prize'],
-  ],
+  things: ['hoodoo', 'bird-vulture', 'wheel-way', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: GULCH_DAY,
@@ -317,11 +304,7 @@ const LAKES = {
   slick: [
     ...[M.ice, M.iceDeep, M.iceLight, M.iceWhite, M.iceDark, M.rinkRed, M.rinkBlue, M.snowDeep],
   ],
-  things: [
-    ...['icehut', 'snowman', 'igloo', 'spikes', 'whaler', 'xmas-tree', 'sleigh', 'ice-goal', 'fir'],
-    ...['cabin', 'drift', 'husky', 'dogsled', 'sled-line', 'bait', 'cod', 'present', 'barrel'],
-    ...['crate', 'logs', 'prize', 'arms-target'],
-  ],
+  things: ['bait', 'cod', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: LAKE_DAY,

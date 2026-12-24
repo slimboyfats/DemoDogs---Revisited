@@ -16,7 +16,7 @@ const hills: Beyond = {
     ),
     M.grass,
   ],
-  boxes: [[200, 0, 0, 2, 2, 3, M.grass]],
+  boxes: () => [[200, 0, 0, 2, 2, 3, M.grass]],
 };
 const CORNER = 12;
 
@@ -42,6 +42,27 @@ describe('the land beyond', () => {
       if (way === 3) expect(y).toBeGreaterThan(inner.y0);
       if (way === 4) expect(z).toBeLessThan(hills.eyes);
     }
+  });
+
+  it('begins a little under the edge of the world, whatever the size of its blocks', () => {
+    const odd = { x0: -170, y0: -90, x1: 170, y1: 90 };
+    const all = landOf({ ...hills, inner: odd, boxes: () => [] }, [0.5, 0.4, 0.75]);
+    const at = new DataView(all.corners);
+    const covered = (x: number, y: number): boolean => {
+      for (let o = 0; o < all.corners.byteLength; o += CORNER * 4) {
+        if (at.getInt16(o + 6, true) !== 4) continue;
+        const [a, b] = [0, 2].map((k) => [0, 2].map((c) => at.getInt16(o + k * CORNER + c, true)));
+        if (x > a![0]! && x < b![0]! && y > a![1]! && y < b![1]!) return true;
+      }
+      return false;
+    };
+    for (const k of [-40.5, 3.5, 61.5]) {
+      expect(covered(odd.x0 - 1.5, k)).toBe(true);
+      expect(covered(odd.x1 + 1.5, k)).toBe(true);
+      expect(covered(k, odd.y0 - 1.5)).toBe(true);
+      expect(covered(k, odd.y1 + 1.5)).toBe(true);
+    }
+    expect(covered(0, 0)).toBe(false);
   });
 
   it('is cut into slices that hold every side once, each in the box of its own', () => {

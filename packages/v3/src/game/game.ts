@@ -14,7 +14,7 @@ import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
-import { assembled, inPaint, painted, thing } from '../work/shelf';
+import { thing } from '../work/shelf';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
 import { Scene } from '../world/scene';
@@ -35,11 +35,11 @@ import { FALLS, Mission } from './mission';
 import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
-import { Deeds, HORNS, type Deed, type Hat, type Paint } from './prizes';
+import { Deeds, HORNS, type Deed, type Hat } from './prizes';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
-import { dropStock, makeStock, type Stock } from './rig';
+import { Stocks } from './stocks';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
@@ -403,7 +403,6 @@ export class Game {
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery = new Finery(this);
   readonly deeds = new Deeds();
-  private readonly stocks = new Map<string, Stock>();
   private readonly bullet: Handle;
   private readonly rocket: Handle;
   private readonly slug: Handle;
@@ -426,6 +425,7 @@ export class Game {
     /** Who is raced against. */
     private readonly others: readonly Make[] = GRID,
     public world = new Scene(r, pool),
+    private readonly stocks = new Stocks(r),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
@@ -672,17 +672,7 @@ export class Game {
     this.slowed = -9;
     this.news.length = 0;
     this.view.jump();
-    this.strips();
-  }
-
-  /** Coats of paint that nobody has on any more need no room on the graphics chip. */
-  private strips(): void {
-    for (const [name, stock] of this.stocks) {
-      const [make, paint] = name.split('+') as [Make, Paint?];
-      if (!paint || this.finery.coat(make) === paint) continue;
-      this.stocks.delete(name);
-      dropStock(this.r, stock);
-    }
+    this.stocks.strips((m) => this.finery.coat(m));
   }
 
   /** One is let down out of the air at a place, on to its springs. */
@@ -809,14 +799,7 @@ export class Game {
   }
 
   build(make: Kin, x: number, y: number, a: number): Vehicle {
-    const paint = this.finery.coat(make);
-    const name = paint ? inPaint(make as Make, paint) : make;
-    let stock = this.stocks.get(name);
-    if (!stock) {
-      const bare = assembled(make);
-      const all = paint ? painted(make as Make, paint) : bare;
-      this.stocks.set(name, (stock = makeStock(this.r, all, paint ? bare.vehicle : undefined)));
-    }
+    const stock = this.stocks.of(make, this.finery.coat(make));
     const v = new Vehicle(make, GARAGE[make].spec, stock, x, y, a);
     for (const q of v.rig.parts) this.owners.set(q, v);
     v.z = this.world.height(x, y);
@@ -2668,7 +2651,8 @@ export class Game {
     const { me } = this;
     const lead = me.alive ? 0.3 : 0;
     const area = this.r.shows(cam);
-    this.world.land.want(this.view.soon(area), cam.at[0] + me.vx * lead, cam.at[1] + me.vy * lead);
+    const [x, y] = [cam.at[0] + me.vx * lead, cam.at[1] + me.vy * lead];
+    this.world.land.want(this.view.soon(area), x, y, cam);
     return area;
   }
 

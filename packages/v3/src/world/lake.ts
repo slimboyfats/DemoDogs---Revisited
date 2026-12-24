@@ -179,28 +179,37 @@ const PLATES: readonly Plate[] = Array.from({ length: COLS * 2 * ROWS * 2 }, (_,
 function frozen(x: number, y: number, roll: number): number {
   const bent = (waves(x / 46, y / 46, 61) - 0.5) * 46 + (waves(x / 10, y / 10, 62) - 0.5) * 8;
   const slip = (waves(x / 46, y / 46, 63) - 0.5) * 46 + (waves(x / 10, y / 10, 64) - 0.5) * 8;
-  const [u, v] = [x + bent, y + slip];
-  const [i, j] = [Math.floor(u / PLATE.each), Math.floor(v / PLATE.each)];
-  let [own, next] = [1e9, 1e9];
+  const u = x + bent;
+  const v = y + slip;
+  const i = Math.floor(u / PLATE.each);
+  const j = Math.floor(v / PLATE.each);
+  // how far it is to the middle of the plate it is on, and to that of the next one, squared
+  let own = Infinity;
+  let next = Infinity;
   let at = PLATES[0]!;
   for (let q = j - 1; q <= j + 1; q++)
     for (let p = i - 1; p <= i + 1; p++) {
       const o = PLATES[p + COLS + (q + ROWS) * COLS * 2];
       if (!o) continue;
-      const far = Math.hypot(o.x - u, o.y - v);
-      if (far < own) [next, own, at] = [own, far, o];
-      else if (far < next) next = far;
+      const far = sq(o.x - u) + sq(o.y - v);
+      if (far < own) {
+        next = own;
+        own = far;
+        at = o;
+      } else if (far < next) next = far;
     }
-  const edge = next - own;
+  const edge = Math.sqrt(next) - Math.sqrt(own);
   if (edge < PLATE.crack) return of(M.iceWhite, 0.4 + roll * 0.4);
   if (edge < PLATE.rim && roll > 0.45) return of(M.iceLight, 0.3 + roll * 0.4);
-  const [du, dv] = [u - at.x, v - at.y];
+  const du = u - at.x;
+  const dv = v - at.y;
   const through = Math.abs(du * at.s - dv * at.c);
   const along = Math.abs(du * at.c + dv * at.s);
   if (through < 0.8 && along < at.half) return of(M.iceLight, 0.45 + roll * 0.3);
   // what skates have cut into it: long bows, here and there
-  const cut = (((x * 0.8 + y * 0.6 + waves(x / 170, y / 170, 65) * 260) % 74) + 74) % 74;
-  if (cut < 1 && waves(x / 60, y / 60, 66) > 0.6) return of(M.iceLight, 0.3 + roll * 0.2);
+  const cut = (x * 0.8 + y * 0.6 + waves(x / 170, y / 170, 65) * 260) % 74;
+  if ((cut < 0 ? cut < -73 : cut < 1) && waves(x / 60, y / 60, 66) > 0.6)
+    return of(M.iceLight, 0.3 + roll * 0.2);
   if (dice(x >> 1, y >> 1, 67) > 0.9972) return of(M.iceWhite, 0.4);
   const deep =
     at.tone * 0.42 + waves(x / 430, y / 430, 68) * 0.6 + waves(x / 52, y / 52, 69) * 0.16;
@@ -213,12 +222,13 @@ function frozen(x: number, y: number, roll: number): number {
  * one way, they lie thicker towards the edge, and there is some about each dome to get a hold on. */
 function snowed(x: number, y: number, edge: number): number {
   const home = Math.hypot(Math.abs(x) - HOME.x, y) - HOME.r;
-  const lies =
-    waves(x / 360 + y / 900, y / 170, 51) * 0.62 +
-    waves(x / 96, y / 60, 52) * 0.26 +
-    waves(x / 24, y / 17, 53) * 0.12;
   const near = Math.max(0, 1 + edge / 170) * 0.34 + Math.max(0, 1 - home / 150) * 0.52;
-  return (lies + near - 0.655) * 110;
+  // most of the lake is bare whatever the finer drifts are like, so nobody asks for those there
+  let lies = waves(x / 360 + y / 900, y / 170, 51) * 0.62;
+  if (lies + near + 0.38 < 0.655) return -1;
+  lies += waves(x / 96, y / 60, 52) * 0.26;
+  if (lies + near + 0.12 < 0.655) return -1;
+  return (lies + waves(x / 24, y / 17, 53) * 0.12 + near - 0.655) * 110;
 }
 
 /** Snow: smooth, with what the wind drew into it, bluer where it is thin. */
@@ -242,12 +252,16 @@ const TREADS = [
   [CAMP.x, CAMP.y, CAMP.r + 128],
   [HUTS.x, HUTS.y, HUTS.r + 66],
   ...ISLES,
-] as const;
+].map(([x, y, r]) => ({ x: x!, y: y!, r: r! }));
+/** Their edges are uneven: by no more than this. */
+const UNEVEN = 27;
 
 /** What was laid down where something stands: 0 where that is the lake's own. */
 function floors(x: number, y: number, roll: number): number {
-  const rough = (waves(x / 30, y / 30, 57) - 0.5) * 44 + (waves(x / 9, y / 9, 58) - 0.5) * 10;
-  for (const [i, [u, v, r]] of TREADS.entries()) {
+  for (let i = 0; i < TREADS.length; i++) {
+    const { x: u, y: v, r } = TREADS[i]!;
+    if (sq(x - u) + sq(y - v) > sq(r + UNEVEN)) continue;
+    const rough = (waves(x / 30, y / 30, 57) - 0.5) * 44 + (waves(x / 9, y / 9, 58) - 0.5) * 10;
     const deep = r + rough - Math.hypot(x - u, y - v);
     if (deep < 0) continue;
     if (i === 2) {
@@ -320,7 +334,8 @@ export const lakeFloor: Floor = (px, py) => {
   const home = homely(x, y, roll);
   if (home) return home;
   const mid = Math.hypot(x, y);
-  if (mid < HOLE.rim - 10 + waves(x / 9, y / 9, 60) * 20) return open(x, y, mid, roll);
+  if (mid < HOLE.rim + 10 && mid < HOLE.rim - 10 + waves(x / 9, y / 9, 60) * 20)
+    return open(x, y, mid, roll);
   const edge = out(x, y);
   if (edge > -6) return snow(x, y, roll, 40);
   // what is the same in both halves, turned
@@ -564,6 +579,6 @@ function beyond(): Beyond {
     size,
     haze: { from: 800, over: 6500, air: [0.84, 0.92, 0.99] },
     land,
-    boxes: [],
+    boxes: () => [],
   };
 }

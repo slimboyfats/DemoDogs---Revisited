@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { HERE } from './here';
 import type { Job } from './jobs';
 import { Pool } from './pool';
 
 /** A builder that does nothing until it is told to. */
 class Slow {
-  onmessage: ((e: { data: { id: number; done: unknown } }) => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
   readonly has: { id: number; job: { name: string } }[] = [];
   postMessage(what: { id: number; job: { name: string } }): void {
     this.has.push(what);
@@ -16,12 +17,8 @@ class Slow {
 }
 
 function pool(n: number): { pool: Pool; all: Slow[]; ask: (name: string, rank: number) => void } {
-  const all: Slow[] = [];
-  const make = (): Worker => {
-    all.push(new Slow());
-    return all.at(-1) as unknown as Worker;
-  };
-  const p = new Pool(make, n);
+  const all = Array.from({ length: n }, () => new Slow());
+  const p = new Pool(all as unknown as Worker[]);
   const ask = (name: string, rank: number): void =>
     p.do(
       { name } as unknown as Job,
@@ -74,5 +71,47 @@ describe('the pool of builders', () => {
     all[0]!.finishes();
     all[0]!.finishes();
     expect(p.load).toBe(0);
+  });
+
+  it('counts a job that takes long for more than one, so that no builder sits on a heap of them', () => {
+    const { all, ask, pool: p } = pool(2);
+    const long = (name: string): void =>
+      p.do(
+        { kind: 'thing', name } as Job,
+        () => undefined,
+        () => -1,
+      );
+    for (const name of ['a', 'b', 'c', 'd', 'e']) long(name);
+    expect(all.map(names)).toEqual([
+      ['a', 'c'],
+      ['b', 'd'],
+    ]);
+    ask('short', -2);
+    expect(all.map((b) => b.has.length)).toEqual([2, 2]);
+    all[0]!.finishes();
+    expect(names(all[0]!)).toEqual(['c', 'short', 'e']);
+  });
+
+  it('hands out all that is missed when the page will not come to it for a while', () => {
+    const { all, ask, pool: p } = pool(2);
+    for (let i = 0; i < 20; i++) ask(`m${i}`, -1);
+    for (let i = 0; i < 5; i++) ask(`later${i}`, 3);
+    p.floods();
+    expect(all.map((b) => b.has.length)).toEqual([10, 10]);
+    expect(all.flatMap(names).some((n) => n.startsWith('later'))).toBe(false);
+  });
+
+  it('tells when all of them are there', async () => {
+    const { all, pool: p } = pool(2);
+    let there = false;
+    void p.there.then(() => (there = true));
+    const nap = (): Promise<void> => new Promise((next) => setTimeout(next, 0));
+    all[0]!.onmessage!({ data: HERE });
+    await nap();
+    expect(there).toBe(false);
+    all[1]!.onmessage!({ data: HERE });
+    await nap();
+    expect(there).toBe(true);
+    await new Pool().there;
   });
 });

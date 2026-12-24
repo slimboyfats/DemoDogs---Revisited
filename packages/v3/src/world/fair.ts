@@ -1,4 +1,4 @@
-import type { Beyond } from '../engine/afar';
+import type { Beyond, Boxed } from '../engine/afar';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
@@ -517,8 +517,6 @@ export function fairRuns(time: number, put: (name: string, m: Mat4) => void): vo
 
 // ---- the sea
 
-type Boxed = [x: number, y: number, z: number, long: number, wide: number, high: number, m: number];
-
 /** Sand out to the sea, islands in that with a lighthouse on the nearest of them, boats with white
  * sails, and balloons over it all. */
 function beyond(): Beyond {
@@ -550,80 +548,84 @@ function beyond(): Beyond {
     return [0, far + cloud(x / 800, y / 800, 4) * 900 < 1150 ? M.water : M.waterDark];
   };
   const at = (v: number): number => Math.floor(v / size) * size;
-  const boxes: Boxed[] = [];
-  const adds = (x: number, y: number, ...l: readonly (readonly number[])[]): void => {
-    for (const [a, b, z, long, wide, high, m] of l)
-      boxes.push([at(x) + a! * size, at(y) + b! * size, z!, long!, wide!, high!, m!]);
-  };
-  // the lighthouse, in red and white
-  const [light] = ISLANDS;
-  adds(
-    light.x,
-    light.y,
-    ...[0, 1, 2, 3].map((i) => [0, 0, i * 2, 2, 2, 2, i % 2 ? M.kerbRed : M.white]),
-    [-1, -1, 8, 4, 4, 1, M.stoneDark],
-    [0, 0, 9, 2, 2, 1, M.lamp],
-    [0, 0, 10, 2, 2, 1, M.kerbRed],
-  );
-  // boats, all of them on the same wind: a sail in steps, and a small one before it
-  const step = 1500;
-  for (let j = -6; j < 6; j++)
-    for (let i = -7; i < 7; i++) {
-      const [x, y] = [(i + 0.15 + dice(i, j, 1) * 0.7) * step, (j + dice(i, j, 2) * 0.7) * step];
-      const far = sea(x, y);
-      if (dice(i, j, 3) > 0.62 || far < 700 || far > 5600) continue;
-      if (land(x + 224, y)[0] || land(x, y)[0]) continue;
-      const m = [M.kerbRed, M.blue, M.wood, M.teal][Math.floor(dice(i, j, 4) * 4)]!;
-      const sail = [M.white, M.white, M.white, M.coral, M.butter][Math.floor(dice(i, j, 5) * 5)]!;
-      const along = dice(i, j, 6) > 0.5;
-      const way = dice(i, j, 7) > 0.5 ? 1 : -1;
-      const at = (k: number, z: number, long: number, high: number, of: number): number[] =>
-        along
-          ? [way > 0 ? k : -k - long + 1, 0, z, long, 1, high, of]
-          : [0, way > 0 ? k : -k - long + 1, z, 1, long, high, of];
+  /** What is out there: a lighthouse, boats, balloons over the sea. */
+  const afloat = (): Boxed[] => {
+    const boxes: Boxed[] = [];
+    const adds = (x: number, y: number, ...l: readonly (readonly number[])[]): void => {
+      for (const [a, b, z, long, wide, high, m] of l)
+        boxes.push([at(x) + a! * size, at(y) + b! * size, z!, long!, wide!, high!, m!]);
+    };
+    // the lighthouse, in red and white
+    const [light] = ISLANDS;
+    adds(
+      light.x,
+      light.y,
+      ...[0, 1, 2, 3].map((i) => [0, 0, i * 2, 2, 2, 2, i % 2 ? M.kerbRed : M.white]),
+      [-1, -1, 8, 4, 4, 1, M.stoneDark],
+      [0, 0, 9, 2, 2, 1, M.lamp],
+      [0, 0, 10, 2, 2, 1, M.kerbRed],
+    );
+    // boats, all of them on the same wind: a sail in steps, and a small one before it
+    const step = 1500;
+    for (let j = -6; j < 6; j++)
+      for (let i = -7; i < 7; i++) {
+        const [x, y] = [(i + 0.15 + dice(i, j, 1) * 0.7) * step, (j + dice(i, j, 2) * 0.7) * step];
+        const far = sea(x, y);
+        if (dice(i, j, 3) > 0.62 || far < 700 || far > 5600) continue;
+        if (land(x + 224, y)[0] || land(x, y)[0]) continue;
+        const m = [M.kerbRed, M.blue, M.wood, M.teal][Math.floor(dice(i, j, 4) * 4)]!;
+        const sail = [M.white, M.white, M.white, M.coral, M.butter][Math.floor(dice(i, j, 5) * 5)]!;
+        const along = dice(i, j, 6) > 0.5;
+        const way = dice(i, j, 7) > 0.5 ? 1 : -1;
+        const at = (k: number, z: number, long: number, high: number, of: number): number[] =>
+          along
+            ? [way > 0 ? k : -k - long + 1, 0, z, long, 1, high, of]
+            : [0, way > 0 ? k : -k - long + 1, z, 1, long, high, of];
+        adds(
+          x,
+          y,
+          at(0, 0, 5, 1, m),
+          at(0, 1, 1, 1, sail),
+          at(1, 1, 1, 4, sail),
+          at(2, 1, 1, 3, sail),
+          at(3, 1, 1, 2, sail),
+        );
+      }
+    // balloons, high up
+    const colours = [
+      [M.kerbRed, M.white],
+      [M.yellow, M.orange],
+      [M.blue, M.sky],
+      [M.lime, M.yellow],
+      [M.pink, M.white],
+      [M.purple, M.yellow],
+    ] as const;
+    for (const [i, [x, y, z]] of (
+      [
+        [5200, -1500, 13],
+        [6300, 3300, 17],
+        [-5600, 700, 15],
+        [-5100, -3000, 19],
+        [900, 5300, 16],
+        [-900, -5600, 15],
+      ] as const
+    ).entries()) {
+      const [a, b] = colours[i]!;
       adds(
         x,
         y,
-        at(0, 0, 5, 1, m),
-        at(0, 1, 1, 1, sail),
-        at(1, 1, 1, 4, sail),
-        at(2, 1, 1, 3, sail),
-        at(3, 1, 1, 2, sail),
+        [1, 1, z, 1, 1, 1, M.wood],
+        [1, 1, z + 2, 1, 1, 1, b],
+        [0, 0, z + 3, 3, 3, 1, a],
+        [-1, 0, z + 4, 5, 3, 1, b],
+        [0, -1, z + 4, 3, 5, 1, b],
+        [-1, 0, z + 5, 5, 3, 1, a],
+        [0, -1, z + 5, 3, 5, 1, a],
+        [0, 0, z + 6, 3, 3, 1, b],
       );
     }
-  // balloons, high up
-  const colours = [
-    [M.kerbRed, M.white],
-    [M.yellow, M.orange],
-    [M.blue, M.sky],
-    [M.lime, M.yellow],
-    [M.pink, M.white],
-    [M.purple, M.yellow],
-  ] as const;
-  for (const [i, [x, y, z]] of (
-    [
-      [5200, -1500, 13],
-      [6300, 3300, 17],
-      [-5600, 700, 15],
-      [-5100, -3000, 19],
-      [900, 5300, 16],
-      [-900, -5600, 15],
-    ] as const
-  ).entries()) {
-    const [a, b] = colours[i]!;
-    adds(
-      x,
-      y,
-      [1, 1, z, 1, 1, 1, M.wood],
-      [1, 1, z + 2, 1, 1, 1, b],
-      [0, 0, z + 3, 3, 3, 1, a],
-      [-1, 0, z + 4, 5, 3, 1, b],
-      [0, -1, z + 4, 3, 5, 1, b],
-      [-1, 0, z + 5, 5, 3, 1, a],
-      [0, -1, z + 5, 3, 5, 1, a],
-      [0, 0, z + 6, 3, 3, 1, b],
-    );
-  }
+    return boxes;
+  };
   return {
     inner: WHOLE,
     // as high as one flies, and the eye over that
@@ -632,6 +634,6 @@ function beyond(): Beyond {
     size,
     haze: { from: 700, over: 6000 },
     land,
-    boxes,
+    boxes: afloat,
   };
 }

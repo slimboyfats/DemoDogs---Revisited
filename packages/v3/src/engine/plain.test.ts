@@ -1,0 +1,98 @@
+import { describe, expect, test } from 'vitest';
+import { M, materialTable } from './materials';
+import { Plain, POINT, pointsOf, rowsOf, type Floor, type Rows } from './plain';
+
+/** A chip that does nothing. */
+const gl = new Proxy({} as WebGL2RenderingContext, {
+  get: (_, what) => (/^[A-Z]/.test(String(what)) ? 1 : () => null),
+});
+const whole = { x0: -64, y0: 0, x1: 64, y1: 64 };
+const [WIDE, HIGH] = pointsOf(whole);
+
+/** Another thing in every block, in patches three blocks wide. */
+const floor: Floor = (x, y) =>
+  [M.grass, M.sand, M.snow][(Math.floor(x / 3) + Math.floor(y / 3) * 2 + 900) % 3]! + 8 * 256;
+
+const flat = (r: number, g: number, b: number): Rows => ({
+  from: 0,
+  colours: Uint8Array.from({ length: WIDE * HIGH * 4 }, (_, i) => [r, g, b, 255][i & 3]!),
+});
+
+/** One point of the picture: its colour, and whether the sun gets there. */
+const point = (p: Plain, i: number, j: number): number[] => {
+  const all = Reflect.get(p, 'points') as Uint8Array;
+  const o = (i + j * WIDE) * 4;
+  return [...all.subarray(o, o + 4)];
+};
+
+describe('the ground from afar', () => {
+  test('is looked over in strips, which are what a look at all of it gives', () => {
+    const all = rowsOf(floor, whole, 0, HIGH);
+    expect(all.colours.length).toBe(WIDE * HIGH * 4);
+    for (const quick of [false, true]) {
+      const once = rowsOf(floor, whole, 0, HIGH, quick);
+      const strips = [0, 6].map((from) => rowsOf(floor, whole, from, from ? HIGH - 6 : 6, quick));
+      expect([...strips[0]!.colours, ...strips[1]!.colours]).toEqual([...once.colours]);
+    }
+    // a point is what its four places are on average
+    const paint = materialTable();
+    const [i, j] = [5, 3];
+    const four = [0, 2].flatMap((v) =>
+      [0, 2].map((u) => {
+        const f = floor(whole.x0 + i * POINT + 0.5 + u, whole.y0 + j * POINT + 0.5 + v);
+        return paint[((3 + (f >> 8)) * 256 + (f & 255)) * 4]!;
+      }),
+    );
+    expect(all.colours[(i + j * WIDE) * 4]).toBe(Math.floor(four.reduce((a, b) => a + b) / 4));
+  });
+
+  test('at a quick look has one colour for four points, and that is one that is there', () => {
+    const { colours } = rowsOf(floor, whole, 0, HIGH, true);
+    const at = (i: number, j: number): string =>
+      colours.subarray((i + j * WIDE) * 4, (i + j * WIDE) * 4 + 4).join(' ');
+    const paint = materialTable();
+    const there = [M.grass, M.sand, M.snow].map((m) =>
+      [...paint.subarray((11 * 256 + m) * 4, (11 * 256 + m) * 4 + 3), 255].join(' '),
+    );
+    for (let j = 0; j < HIGH; j += 2)
+      for (let i = 0; i < WIDE; i += 2) {
+        expect(there).toContain(at(i, j));
+        for (const [a, b] of [
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ] as const)
+          expect(at(i + a, j + b)).toBe(at(i, j));
+      }
+  });
+
+  test('gets its better colours later, and keeps what happened to it meanwhile', () => {
+    const p = new Plain(gl, {});
+    p.lay(whole);
+    p.put(flat(100, 120, 90));
+    const block = { n: 2, cells: Uint8Array.from([0, 0, 0]) };
+    const at = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    at[12] = 32;
+    at[13] = 32;
+    p.shade([0, 0], whole, (_, to) => {
+      to(block, at);
+    });
+    p.burn(-30, 30, 12);
+    const [lit, dark, burnt] = [
+      [2, 2],
+      [24, 8],
+      [8, 7],
+    ] as [[number, number], [number, number], [number, number]];
+    expect(point(p, ...lit)).toEqual([100, 120, 90, 255]);
+    expect(point(p, ...dark)).toEqual([100, 120, 90, 0]);
+    const black = point(p, ...burnt);
+    expect(black[1]).toBeLessThan(90);
+    p.refine(flat(160, 170, 80));
+    expect(point(p, ...lit)).toEqual([160, 170, 80, 255]);
+    expect(point(p, ...dark)).toEqual([160, 170, 80, 0]);
+    expect(point(p, ...burnt)).toEqual(black);
+    // and under what burnt lies the better one
+    p.mend(-30, 30, 12);
+    expect(point(p, ...burnt)).toEqual([160, 170, 80, 255]);
+  });
+});

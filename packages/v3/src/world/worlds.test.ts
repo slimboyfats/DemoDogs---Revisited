@@ -6,8 +6,8 @@ import { sizeOf, THINGS } from '../models/things';
 import { STAND } from '../models/trackside';
 import { needs } from '../work/shelf';
 import { turn } from './course';
-import { LEVEL, Patch } from './ground';
 import { kindOf } from './kinds';
+import { Layout, untouched } from './layout';
 import { HALF, racingLine } from './track';
 import {
   after,
@@ -19,24 +19,14 @@ import {
   worldOf,
   type WorldName,
 } from './worlds';
-import type { Lie } from './yard';
 
 /** A world as it is laid out: what it is, how its ground lies, what stands in it, and half of how
  * wide each of those things is where it is narrowest. */
 function whole(name: WorldName) {
   const world = worldOf(name);
-  const course = world.course();
-  const ground = world.ground(course);
-  const p = new Patch(2);
-  const at = (x: number, y: number): Patch => {
-    ground(Math.floor(x), Math.floor(y), p);
-    return p;
-  };
-  const land: Lie = {
-    height: (x, y) => at(x, y).height[0]! - LEVEL,
-    top: (x, y) => at(x, y).top[0]!,
-  };
-  const laid = world.lay(course, land);
+  const layout = new Layout(name);
+  const { course, ground, laid } = layout;
+  const land = untouched(ground);
   const kinds = [...new Set(laid.spots.map((s) => s.name))];
   const wide = new Map(
     kinds.map((k) => {
@@ -44,11 +34,11 @@ function whole(name: WorldName) {
       return [k, (Math.min(sx, sy) / 2) * sizeOf(k)];
     }),
   );
-  return { world, course, land, laid, kinds, wide };
+  return { world, course, land, laid, kinds, wide, made: needs(layout) };
 }
 
 describe.each(WORLD_NAMES)('%s', (name) => {
-  const { world, course, land, laid, kinds } = whole(name);
+  const { world, course, land, laid, kinds, made } = whole(name);
 
   test('the road goes once round, never kinks and never comes near itself', () => {
     let last = course.stand(-8).a;
@@ -79,7 +69,6 @@ describe.each(WORLD_NAMES)('%s', (name) => {
   });
 
   test('all that stands there is something there is, sculpted before the race', () => {
-    const made = needs(name);
     for (const k of kinds) {
       expect(THINGS, k).toHaveProperty(k);
       expect(made, k).toContain(k);
@@ -146,7 +135,7 @@ describe.each(TRACK_NAMES)('%s to race on', (name) => {
 });
 
 describe.each(MISSION_NAMES)('%s to be freed', (name) => {
-  const { world, course, laid, wide } = whole(name);
+  const { world, course, laid, wide, made } = whole(name);
   const orders = world.orders!;
   const end = orders.crates.at(-1)!;
 
@@ -159,7 +148,7 @@ describe.each(MISSION_NAMES)('%s to be freed', (name) => {
         tag,
       ).toBe(true);
     }
-    for (const c of laid.cats) expect(needs(name)).toContain(c.cat);
+    for (const c of laid.cats) expect(made).toContain(c.cat);
   });
 
   test('from its start to its end one can always get by, but at a gate', () => {

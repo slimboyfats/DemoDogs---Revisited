@@ -64,6 +64,9 @@ export interface Arena {
   readonly pads: readonly Spot[];
 }
 
+/** Which way one looks at a vehicle that stands there to be picked: 0 is up the map. */
+export const looksAt = (a: number, round: number): number => -Math.PI / 2 - a - round;
+
 export const WHOLE: Area = { x0: -2944, y0: -2432, x1: 2944, y1: 2432 };
 
 /** Its edge, where the boards are: half its length and breadth, and how round its corners are. */
@@ -214,23 +217,20 @@ const PLATES = { small: 23, big: 42 } as const;
 
 /** Things by the square of 64 they are in, for what is asked of every block there is. */
 export class Near<T extends { readonly x: number; readonly y: number }> {
-  private readonly squares = new Map<number, T[]>();
+  private readonly squares = new Array<T[] | undefined>(128 * 128).fill(undefined);
 
   constructor(all: readonly T[], reach: (t: T) => number) {
     for (const t of all) {
       const r = reach(t);
       for (let b = Math.floor((t.y - r) / 64); b <= Math.floor((t.y + r) / 64); b++)
         for (let a = Math.floor((t.x - r) / 64); a <= Math.floor((t.x + r) / 64); a++) {
-          const k = (b + 64) * 128 + a + 64;
-          const l = this.squares.get(k);
-          if (l) l.push(t);
-          else this.squares.set(k, [t]);
+          (this.squares[(b + 64) * 128 + a + 64] ??= []).push(t);
         }
     }
   }
 
   at(x: number, y: number): readonly T[] | undefined {
-    return this.squares.get((Math.floor(y / 64) + 64) * 128 + Math.floor(x / 64) + 64);
+    return this.squares[(Math.floor(y / 64) + 64) * 128 + Math.floor(x / 64) + 64];
   }
 }
 

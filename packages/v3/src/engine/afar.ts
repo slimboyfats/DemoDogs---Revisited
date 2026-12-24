@@ -36,17 +36,20 @@ export interface Beyond {
   readonly haze: Haze;
   /** What sky there is over it: a blue one with clouds, or the black of space. */
   readonly sky?: 'space';
-  /** What stands on it: boxes, their corner and their size in its blocks, `z` from its ground up. */
-  readonly boxes: readonly (readonly [
-    x: number,
-    y: number,
-    z: number,
-    long: number,
-    wide: number,
-    high: number,
-    m: number,
-  ])[];
+  /** What stands on it. */
+  readonly boxes: () => readonly Boxed[];
 }
+
+/** A box out there: its corner, `z` from the ground up, and its size in the blocks of the land. */
+export type Boxed = readonly [
+  x: number,
+  y: number,
+  z: number,
+  long: number,
+  wide: number,
+  high: number,
+  m: number,
+];
 
 /** Bytes a corner takes: its place and which way its side looks, then its colour and its sun. */
 const CORNER = 12;
@@ -148,7 +151,8 @@ void main() {
   v_n = n;
   v_p = a_at.xyz;
   v_way = a_at.xyz - u_eye;
-  gl_Position = u_vp * vec4(a_at.xyz, 1.0);
+  // a little lower than it says, so that it stays under the world's own ground where both are
+  gl_Position = u_vp * vec4(a_at.xy, a_at.z - 2.0, 1.0);
 }`;
 const LAND_FS = `${HEAD}
 ${SHOWN}
@@ -160,14 +164,27 @@ in vec3 v_way;
 out vec4 o_color;
 ${SKY}
 void main() {
-  // each block a little lighter or darker than the next, and a groove about it
-  vec3 at = v_p / u_size;
-  vec3 cell = floor(at - v_n * 0.5);
-  float roll = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.547);
-  vec3 f = abs(fract(at) - 0.5) + abs(v_n);
-  vec3 px = max(fwidth(at), 1e-4);
-  vec3 line = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), f) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
-  vec3 c = v_lit * (0.86 + 0.28 * roll) * (1.0 - 0.3 * max(line.x, max(line.y, line.z)));
+  // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
+  // for as long as one can be told from the next: from high up it is a land and not a tiled floor
+  vec3 wide = fwidth(v_p);
+  float most = max(wide.x, max(wide.y, wide.z));
+  bool top = v_n.z > 0.5;
+  float tone = 1.0;
+  float size = u_size;
+  for (int i = 0; i < 4; i++) {
+    float roll = fract(sin(dot(floor(v_p / size - v_n * 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.547) - 0.5;
+    tone += roll * (i > 0 ? 0.16 : top ? 0.12 : 0.28) * clamp(1.6 - most * 2.0 / size, 0.0, 1.0);
+    size *= 0.25;
+  }
+  // a wall has a groove about each of the big ones
+  float line = 0.0;
+  if (!top) {
+    vec3 at = v_p / u_size;
+    vec3 px = max(wide / u_size, 1e-4);
+    vec3 f = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), abs(fract(at) - 0.5)) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
+    line = max(f.x, max(f.y, f.z));
+  }
+  vec3 c = v_lit * tone * (1.0 - 0.3 * line);
   o_color = vec4(hazed(shown(c, vec2(0.5)), length(v_way)), 1.0);
 }`;
 
@@ -206,10 +223,9 @@ export class Afar {
   }
 
   /** Have the land there is from now on. */
-  lay(b: Beyond, sun: Vec3): void {
+  lay(b: Beyond, { corners, order, cake }: Hills): void {
     const { gl } = this;
     this.clear();
-    const { corners, order, cake } = landOf(b, sun);
     this.cake = cake;
     this.size = b.size;
     this.haze = b.haze;
@@ -291,7 +307,16 @@ export class Afar {
 export interface Slice {
   readonly from: number;
   readonly n: number;
-  readonly box: readonly [number, number, number, number, number, number];
+  readonly box: Readonly<Box>;
+}
+type Box = [number, number, number, number, number, number];
+
+/** All that is to be drawn of the land: its corners, and which of them belong together, slice after
+ * slice. */
+export interface Hills {
+  readonly corners: ArrayBuffer;
+  readonly order: Uint32Array;
+  readonly cake: readonly Slice[];
 }
 
 /** Whether any of a box may be in the picture. */
@@ -342,31 +367,29 @@ const SIDES = [
   { n: [0, 0, 1], u: 0, v: 1 },
 ] as const;
 
-/** All that is to be drawn of the land: its corners, and which of them belong together, slice after
- * slice. */
-export function landOf(
-  { inner, eyes, out, size, land, boxes }: Beyond,
-  sun: Vec3,
-): { corners: ArrayBuffer; order: Uint32Array; cake: Slice[] } {
-  const [ax, ay] = [Math.round(inner.x0 / size), Math.round(inner.y0 / size)];
-  const [bx, by] = [Math.round(inner.x1 / size), Math.round(inner.y1 / size)];
+/** What there is to be drawn of the land, by the light of that sun. */
+export function landOf({ inner, eyes, out, size, land, boxes }: Beyond, sun: Vec3): Hills {
+  // it begins a little under the world's own ground: where that ends no gap is left to look through
+  const [ax, ay] = [Math.ceil(inner.x0 / size), Math.ceil(inner.y0 / size)];
+  const [bx, by] = [Math.floor(inner.x1 / size), Math.floor(inner.y1 / size)];
   const more = Math.round(out / size);
   const [w, d] = [bx - ax + more * 2, by - ay + more * 2];
   const [x0, y0] = [ax - more, ay - more];
   /** How high each of its columns is, -1 where there is none, and what of. */
   const high = new Int16Array(w * d).fill(-1);
   const of = new Uint8Array(w * d);
-  for (let j = 0; j < d; j++)
-    for (let i = 0; i < w; i++) {
-      const [x, y] = [x0 + i, y0 + j];
+  for (let j = 0, k = 0; j < d; j++)
+    for (let i = 0; i < w; i++, k++) {
+      const x = x0 + i;
+      const y = y0 + j;
       if (x >= ax && x < bx && y >= ay && y < by) continue;
-      const [h, m] = land((x + 0.5) * size, (y + 0.5) * size);
-      high[i + j * w] = h;
-      of[i + j * w] = m;
+      const l = land((x + 0.5) * size, (y + 0.5) * size);
+      high[k] = l[0];
+      of[k] = l[1];
     }
   // what stands on it is higher than it, for the shadows
-  const tops = Float32Array.from(high);
-  const placed = boxes.map(([x, y, z, long, wide, up, m]) => {
+  const tops = new Float32Array(high);
+  const placed = boxes().map(([x, y, z, long, wide, up, m]) => {
     const [i, j] = [Math.floor(x / size) - x0, Math.floor(y / size) - y0];
     const mid = high[Math.min(w - 1, i + (long >> 1)) + Math.min(d - 1, j + (wide >> 1)) * w]!;
     const top = mid + z + up;
@@ -375,57 +398,68 @@ export function landOf(
         if (a >= 0 && b >= 0 && a < w && b < d) tops[a + b * w] = Math.max(tops[a + b * w]!, top);
     return { i, j, z: mid + z, long, wide, up, m };
   });
+  let most = 0;
+  for (const h of tops) if (h > most) most = h;
   const far = Math.hypot(sun[0], sun[1]);
   const [gx, gy, gz] = [sun[0] / far, sun[1] / far, sun[2] / far];
   /** Whether the sun gets to a place. */
   const sunny = (x: number, y: number, z: number): number => {
     for (let t = 0.8; t < 24; t += 0.8) {
-      const [i, j] = [Math.floor(x + gx * t), Math.floor(y + gy * t)];
+      const ray = z + gz * t + 0.05;
+      if (ray > most) return 1;
+      const i = Math.floor(x + gx * t);
+      const j = Math.floor(y + gy * t);
       if (i < 0 || j < 0 || i >= w || j >= d) return 1;
-      if (tops[i + j * w]! > z + gz * t + 0.05) return 0;
+      if (tops[i + j * w]! > ray) return 0;
     }
     return 1;
   };
 
   let n = 0;
   let room = 1 << 14;
-  let data = new DataView(new ArrayBuffer(room * 4 * CORNER));
+  let bytes = new Uint8Array(room * 4 * CORNER);
+  let data = new Int16Array(bytes.buffer);
   const colours = new Map<number, readonly number[]>();
   const side = (
     dir: number,
-    at: readonly [number, number, number],
+    i: number,
+    j: number,
+    z: number,
     long: number,
     up: number,
     m: number,
     lit: number,
   ): void => {
     // nobody ever sees the back of a hill, nor what is on top of what is higher than all eyes
-    if (dir === 0 && at[0] >= bx - x0) return;
-    if (dir === 1 && at[0] <= ax - x0) return;
-    if (dir === 2 && at[1] >= by - y0) return;
-    if (dir === 3 && at[1] <= ay - y0) return;
-    if (dir === 4 && at[2] * size >= eyes) return;
+    if (dir === 0 && i >= bx - x0) return;
+    if (dir === 1 && i <= ax - x0) return;
+    if (dir === 2 && j >= by - y0) return;
+    if (dir === 3 && j <= ay - y0) return;
+    if (dir === 4 && z * size >= eyes) return;
     if (n === room) {
       room *= 2;
-      const bigger = new DataView(new ArrayBuffer(room * 4 * CORNER));
-      new Uint8Array(bigger.buffer).set(new Uint8Array(data.buffer));
-      data = bigger;
+      const bigger = new Uint8Array(room * 4 * CORNER);
+      bigger.set(bytes);
+      bytes = bigger;
+      data = new Int16Array(bytes.buffer);
     }
     let c = colours.get(m);
     if (!c)
       colours.set(m, (c = linear(materialOf(m).color).map((v) => Math.round(Math.sqrt(v) * 255))));
     const { u, v } = SIDES[dir]!;
+    const sunlit = Math.round(lit * 255);
     for (let k = 0; k < 4; k++) {
-      const p = [...at] as [number, number, number];
-      if (k === 1 || k === 2) p[u] += long;
-      if (k >= 2) p[v] += up;
-      const o = (n * 4 + k) * CORNER;
-      data.setInt16(o, (p[0] + x0) * size, true);
-      data.setInt16(o + 2, (p[1] + y0) * size, true);
-      data.setInt16(o + 4, p[2] * size, true);
-      data.setInt16(o + 6, dir, true);
-      for (let i = 0; i < 3; i++) data.setUint8(o + 8 + i, c[i]!);
-      data.setUint8(o + 11, Math.round(lit * 255));
+      const [a, b] = [k === 1 || k === 2 ? long : 0, k >= 2 ? up : 0];
+      const o = ((n * 4 + k) * CORNER) / 2;
+      data[o] = (i + (u === 0 ? a : 0) + (v === 0 ? b : 0) + x0) * size;
+      data[o + 1] = (j + (u === 1 ? a : 0) + (v === 1 ? b : 0) + y0) * size;
+      data[o + 2] = (z + (u === 2 ? a : 0) + (v === 2 ? b : 0)) * size;
+      data[o + 3] = dir;
+      const p = o * 2 + 8;
+      bytes[p] = c[0]!;
+      bytes[p + 1] = c[1]!;
+      bytes[p + 2] = c[2]!;
+      bytes[p + 3] = sunlit;
     }
     n++;
   };
@@ -448,7 +482,7 @@ export function landOf(
         sunny(i + long + 0.5, j + 0.5, h) === lit
       )
         long++;
-      side(4, [i, j, h], long, 1, m, lit);
+      side(4, i, j, h, long, 1, m, lit);
       i += long;
     }
   // and the sides of its steps
@@ -462,21 +496,23 @@ export function landOf(
      * it a dark hill would be full of bright strokes. */
     const light = (k: number, z: number, h: number): number => {
       if (!faces) return 1;
-      const [i, j] = [k % w, Math.floor(k / w)];
+      const i = k % w;
+      const j = Math.floor(k / w);
       if (!sunny(i + 0.5 + nx * 0.55, j + 0.5 + ny * 0.55, Math.max(z, h - 1) + 0.5)) return 0;
-      const [a, b] = [Math.max(0, i - 3), Math.min(w - 1, i + 3)];
-      const [c, e] = [Math.max(0, j - 3), Math.min(d - 1, j + 3)];
-      const [sx, sy] = [high[a + j * w]! - high[b + j * w]!, high[i + c * w]! - high[i + e * w]!];
+      const sx = high[Math.max(0, i - 3) + j * w]! - high[Math.min(w - 1, i + 3) + j * w]!;
+      const sy = high[i + Math.max(0, j - 3) * w]! - high[i + Math.min(d - 1, j + 3) * w]!;
       const steep = Math.hypot(sx, sy);
       if (steep < 2) return 1;
       return Math.round(4 * Math.max(0, Math.min(1, (1.35 * (sx * gx + sy * gy)) / steep))) / 4;
     };
-    for (let v = 0; v < (along ? d : w); v++)
-      for (let u = 0; u < (along ? w : d);) {
-        const [i, j] = along ? [u, v] : [v, u];
+    const [rows, most] = along ? [d, w] : [w, d];
+    for (let v = 0; v < rows; v++)
+      for (let u = 0; u < most;) {
+        const i = along ? u : v;
+        const j = along ? v : u;
         const k = i + j * w;
-        const edge = dir === 0 ? i + 1 >= w : dir === 1 ? i < 1 : dir === 2 ? j + 1 >= d : j < 1;
         const h = high[k]!;
+        const edge = dir === 0 ? i + 1 >= w : dir === 1 ? i < 1 : dir === 2 ? j + 1 >= d : j < 1;
         const z = edge ? h : Math.max(0, high[k + next]!);
         if (h <= z) {
           u++;
@@ -484,58 +520,60 @@ export function landOf(
         }
         const lit = light(k, z, h);
         let long = 1;
-        while (
-          u + long < (along ? w : d) &&
-          high[k + run * long] === h &&
-          Math.max(0, high[k + run * long + next]!) === z &&
-          of[k + run * long] === of[k] &&
-          light(k + run * long, z, h) === lit
-        )
-          long++;
-        const at: [number, number, number] = [i + (dir === 0 ? 1 : 0), j + (dir === 2 ? 1 : 0), z];
+        for (let o = k + run; u + long < most; long++, o += run) {
+          if (high[o] !== h || of[o] !== of[k]) break;
+          if (Math.max(0, high[o + next]!) !== z || light(o, z, h) !== lit) break;
+        }
         const first = dir === 1 || dir === 2;
-        side(dir, at, first ? h - z : long, first ? long : h - z, of[k]!, lit);
+        const [a, b] = [i + (dir === 0 ? 1 : 0), j + (dir === 2 ? 1 : 0)];
+        side(dir, a, b, z, first ? h - z : long, first ? long : h - z, of[k]!, lit);
         u += long;
       }
   };
   for (const dir of [0, 1, 2, 3] as const) step(dir);
   for (const { i, j, z, long, wide, up, m } of placed) {
-    side(0, [i + long, j, z], wide, up, m, 1);
-    side(1, [i, j, z], up, wide, m, 1);
-    side(2, [i, j + wide, z], up, long, m, 1);
-    side(3, [i, j, z], long, up, m, 1);
-    side(4, [i, j, z + up], long, wide, m, sunny(i + long / 2, j + wide / 2, z + up));
+    side(0, i + long, j, z, wide, up, m, 1);
+    side(1, i, j, z, up, wide, m, 1);
+    side(2, i, j + wide, z, up, long, m, 1);
+    side(3, i, j, z, long, up, m, 1);
+    side(4, i, j, z + up, long, wide, m, sunny(i + long / 2, j + wide / 2, z + up));
   }
   // slice by slice, by where the middle of each side lies as seen from the middle of the world
   const [mx, my] = [((inner.x0 + inner.x1) / 2) | 0, ((inner.y0 + inner.y1) / 2) | 0];
   const slices = Array.from({ length: CAKE }, () => ({
-    all: [] as number[],
-    box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ],
+    n: 0,
+    box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] as Box,
   }));
+  const which = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const at = (k: number, c: number): number => data.getInt16((i * 4 + k) * CORNER + c * 2, true);
-    const a = Math.atan2(at(0, 1) + at(2, 1) - my * 2, at(0, 0) + at(2, 0) - mx * 2);
-    const { all, box } = slices[Math.floor((a / Math.PI + 1) * (CAKE / 2)) % CAKE]!;
-    all.push(i);
-    for (const k of [0, 2])
-      for (const c of [0, 1, 2]) {
-        box[c] = Math.min(box[c]!, at(k, c));
-        box[c + 3] = Math.max(box[c + 3]!, at(k, c));
-      }
+    // two corners that lie opposite to one another
+    const p = (i * 4 * CORNER) / 2;
+    const q = p + CORNER;
+    const a = Math.atan2(data[p + 1]! + data[q + 1]! - my * 2, data[p]! + data[q]! - mx * 2);
+    const slice = slices[(which[i] = Math.floor((a / Math.PI + 1) * (CAKE / 2)) % CAKE)]!;
+    slice.n++;
+    const { box } = slice;
+    for (let c = 0; c < 3; c++) {
+      box[c] = Math.min(box[c]!, data[p + c]!, data[q + c]!);
+      box[c + 3] = Math.max(box[c + 3]!, data[p + c]!, data[q + c]!);
+    }
   }
   const order = new Uint32Array(n * 6);
   const cake: Slice[] = [];
-  let o = 0;
-  for (const { all, box } of slices) {
-    if (all.length) cake.push({ from: o, n: all.length * 6, box });
-    for (const i of all) for (const k of [0, 1, 2, 0, 2, 3]) order[o++] = i * 4 + k;
+  const next: number[] = [];
+  let from = 0;
+  for (const slice of slices) {
+    next.push(from);
+    if (slice.n) cake.push({ from, n: slice.n * 6, box: slice.box });
+    from += slice.n * 6;
   }
-  return { corners: data.buffer.slice(0, n * 4 * CORNER), order, cake };
+  for (let i = 0; i < n; i++) {
+    const o = next[which[i]!]!;
+    next[which[i]!] = o + 6;
+    for (let k = 0; k < 6; k++) order[o + k] = i * 4 + BOTH[k]!;
+  }
+  return { corners: bytes.buffer.slice(0, n * 4 * CORNER), order, cake };
 }
+
+/** The corners of the two triangles a side is drawn as. */
+const BOTH = [0, 1, 2, 0, 2, 3] as const;

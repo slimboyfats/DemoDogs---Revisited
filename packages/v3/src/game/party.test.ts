@@ -64,8 +64,7 @@ function phones(
 
   // the third has builders that are never done in time, and nothing at all in its picture
   const builders = [new Slow(), new Slow()];
-  let next = 0;
-  const pool = new Pool(() => builders[next++] as unknown as Worker, builders.length);
+  const pool = new Pool(builders as unknown as Worker[]);
   const { game: third, r } = blankGame('skitter', undefined, world, pool);
   r.shows = (): Area => ({ x0: 1e6, y0: 1e6, x1: 1e6 + 1, y1: 1e6 + 1 });
   off(third, 2);

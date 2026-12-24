@@ -597,6 +597,13 @@ export class Kept {
     );
   }
 
+  /** Find out how a picture is copied on this chip, once the programs for that are there: that takes
+   * a moment, for which one had better not wait later on. */
+  tries(): void {
+    this.halves.way(true);
+    this.halves.way(false);
+  }
+
   // ---- how big all this is
 
   private fit({ view, cast, fine }: Look, { whole: all, sees, high }: Still): void {

@@ -4,8 +4,9 @@ import { catsWith } from '../game/cats';
 import { MAKES, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
 import { THINGS } from '../models/things';
+import type { Layout } from '../world/layout';
+import { worldOf } from '../world/worlds';
 import { work, type Assembled } from './jobs';
-import { worldOf, type WorldName } from '../world/worlds';
 import type { Pool } from './pool';
 
 /**
@@ -46,12 +47,12 @@ const COMMON = ['crate', 'barrel', 'cargo', 'mine', 'round', 'rocket', 'parachut
 const RACED = ['stand', 'tower', 'lamp', 'kerb', 'wall', 'tyres', 'arrows', 'fan', 'flag'];
 const WATCHED = ['stand', 'board', 'fan', 'flag', 'hat'];
 
-/** All that is needed to race in a world, what takes longest first, so that no builder is left with
- * that at the end. */
-export function needs(world: WorldName): readonly string[] {
-  const { things, orders, arena } = worldOf(world);
+/** All that is needed to race in a world: what stands there, and what only comes in the course of
+ * it. What takes longest is first, so that no builder is left with that at the end. */
+export function needs({ name, names }: Layout): readonly string[] {
+  const { things, orders, arena } = worldOf(name);
   const l = [...(orders ? [] : arena ? WATCHED : RACED), ...COMMON, ...things];
-  const all = Object.keys(THINGS).filter((n) => l.some((p) => n.startsWith(p)));
+  const all = Object.keys(THINGS).filter((n) => names.has(n) || l.some((p) => n.startsWith(p)));
   // the grandstands have more blocks than anything else
   const big = (n: string): boolean => /^(stand|corner-stand|tier-.*|camp-(hq|dairy))$/.test(n);
   const cats = orders ? catsWith(orders.big) : [];
@@ -59,6 +60,14 @@ export function needs(world: WorldName): readonly string[] {
 }
 
 let order = 0;
+
+/** What the builders are at. */
+const coming = new Map<string, Promise<void>>();
+const called = (name: string, afar: boolean): string => (afar ? `${name} from afar` : name);
+
+/** When something that was asked for (`fill`) is there. */
+export const soon = (name: string, afar = false): Promise<void> =>
+  coming.get(called(name, afar)) ?? Promise.resolve();
 
 /** Have the builders make these, one after another and before all else; `told` of each. `afar`: as
  * they look from there as well. */
@@ -74,31 +83,38 @@ export function fill(
       told();
       return Promise.resolve();
     }
-    // what was asked for first is wanted first
-    const rank = order++ - 1e6;
-    return new Promise((ready) => {
-      const got = (put: () => void): void => {
-        put();
-        told();
-        ready();
-      };
-      if (name in THINGS)
-        pool.do(
-          { kind: 'thing', name, afar },
-          (s) => got(() => things.set(name, { ...s, vol: volume(s.vol) })),
-          () => rank,
-        );
-      else {
-        const [make, paint] = name.split('+') as [Make, Paint?];
-        pool.do(
-          paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make },
-          (a) => got(() => vehicles.set(name, whole(a))),
-          () => rank,
-        );
-      }
-    });
+    const what = called(name, afar);
+    let made = coming.get(what);
+    if (!made)
+      coming.set(what, (made = makes(pool, name, afar).finally(() => coming.delete(what))));
+    return made.then(told);
   };
   return Promise.all(names.map(one)).then(() => undefined);
+}
+
+function makes(pool: Pool, name: string, afar: boolean): Promise<void> {
+  // what was asked for first is wanted first
+  const rank = order++ - 1e6;
+  return new Promise((ready) => {
+    const got = (put: () => void): void => {
+      put();
+      ready();
+    };
+    if (name in THINGS)
+      pool.do(
+        { kind: 'thing', name, afar },
+        (s) => got(() => things.set(name, { ...s, vol: volume(s.vol) })),
+        () => rank,
+      );
+    else {
+      const [make, paint] = name.split('+') as [Make, Paint?];
+      pool.do(
+        paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make },
+        (a) => got(() => vehicles.set(name, whole(a))),
+        () => rank,
+      );
+    }
+  });
 }
 
 /** What was a volume before it was sent here is one again. */

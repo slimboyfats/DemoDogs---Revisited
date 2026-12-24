@@ -2,8 +2,9 @@ import { Cheers } from '../engine/cheers';
 import { Marks } from '../engine/marks';
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
-import { work, type Job } from '../work/jobs';
+import { work, type Done, type Job } from '../work/jobs';
 import { Pool } from '../work/pool';
+import { Layout } from '../world/layout';
 import { Scene } from '../world/scene';
 import type { ArenaName, WorldName } from '../world/worlds';
 import { Game } from './game';
@@ -35,7 +36,16 @@ export class Blank {
     slope: [0.4, 0.4],
     falls: (area: Area): Area => area,
   };
-  readonly plain = { lay: nothing, put: nothing, shade: nothing, burn: nothing, mend: nothing };
+  readonly plain = {
+    ...{
+      lay: nothing,
+      put: nothing,
+      refine: nothing,
+      shade: nothing,
+      burn: nothing,
+      mend: nothing,
+    },
+  };
 
   upload(mesh: Mesh): Handle {
     this.held++;
@@ -109,16 +119,24 @@ export class Blank {
   }
 }
 
+/** Builds everything on the spot, but nothing that is only there to be looked at from afar: that
+ * takes long, and there is no picture. */
+class Near extends Pool {
+  override do<J extends Job>(job: J, then: (done: Done[J['kind']]) => void): void {
+    if (job.kind !== 'plain' && job.kind !== 'beyond') super.do(job, then);
+  }
+}
+
 /** A game with no picture, everything that is built built on the spot unless there are builders. */
 export function blankGame(
   make: Make = 'bruiser',
   others?: readonly Make[],
   world: WorldName = 'forest',
-  pool = new Pool(),
+  pool: Pool = new Near(),
 ): { game: Game; r: Blank } {
   const r = new Blank();
   const to = r as unknown as Renderer;
-  return { game: new Game(to, pool, make, others, new Scene(to, pool, world)), r };
+  return { game: new Game(to, pool, make, others, new Scene(to, pool, new Layout(world))), r };
 }
 
 /** A builder that takes its time, as one on a phone with too much to do: of all that it was given
