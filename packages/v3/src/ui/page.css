@@ -1083,8 +1083,9 @@ kbd {
 .busy .card.on i {
   opacity: 1;
 }
+/* darker, and never see-through: the cup lies over the others */
 .busy .card:not(.on) {
-  opacity: 0.45;
+  filter: brightness(0.62) saturate(0.5);
 }
 
 /* ---- the results */
