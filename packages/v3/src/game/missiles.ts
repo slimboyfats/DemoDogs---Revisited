@@ -38,6 +38,38 @@ const HIT: Hit = { part: 0.5, least: 40, hard: 290, spoils: 0.8 };
 const BLOWS = { harm: 0.42, on: 330, up: 175, bite: 6 } as const;
 /** How big a blast it is where it strikes the ground, or something that stands there. */
 const BLAST = 18;
+
+/** What one of them is like: how big it is to be seen, what comes off whoever it strikes, what part of
+ * a great one's blows it has, how big a blast it is, how hard it comes round, how high it flies, and
+ * how many seconds it goes the way it was let go before it does. */
+interface Sort {
+  readonly size: number;
+  readonly hit: Hit;
+  readonly blows: number;
+  readonly blast: number;
+  readonly turns: number;
+  readonly high: number;
+  readonly straight: number;
+}
+const GREAT: Sort = {
+  size: 1.12,
+  hit: HIT,
+  blows: 1,
+  blast: BLAST,
+  turns: FLIES.turns,
+  high: FLIES.high,
+  straight: 0,
+};
+/** One of the six out of a rack: they fan out, and come together again on whoever they are for. */
+export const SMALL: Sort = {
+  size: 0.72,
+  hit: { part: 0.13, least: 12, hard: 280, spoils: 0.8 },
+  blows: 0.3,
+  blast: 11,
+  turns: 4.4,
+  high: 20,
+  straight: 0.16,
+};
 /** Seconds between two beeps for whoever it is for, by how soon it is there; and how soon that is as
  * they are told to jump. */
 const BEEPS = { part: 0.26, least: 0.07, most: 0.34, tells: 1 } as const;
@@ -47,6 +79,7 @@ const SPARES = 5;
 
 interface Missile {
   readonly by: Vehicle;
+  readonly sort: Sort;
   /** Whom it is for, or whose planet; and whether it still is. */
   readonly on: Prey | null;
   lost: boolean;
@@ -81,6 +114,8 @@ export class Missiles {
   private readonly all: Missile[] = [];
   /** When somebody who drives was last shot at by one whom nobody does. */
   private readonly shot = new WeakMap<Prey, number>();
+  /** From when on whoever they are for is told of the next one. */
+  private tells = 0;
 
   constructor(
     private readonly game: Game,
@@ -89,15 +124,17 @@ export class Missiles {
 
   clear(): void {
     this.all.length = 0;
+    this.tells = 0;
   }
 
   /** One leaves the rail of a vehicle, that way, after somebody. */
-  lets(by: Vehicle, [x, y, z]: Vec3, a: number, on: Prey | null): void {
+  lets(by: Vehicle, [x, y, z]: Vec3, a: number, on: Prey | null, sort = GREAT): void {
     const { game } = this;
     const [px, py] = by === game.me ? game.ahead.at(x, y) : [x, y];
     const fast = FLIES.from + Math.max(0, by.ahead);
     this.all.push({
       by,
+      sort,
       on,
       lost: false,
       x,
@@ -184,7 +221,7 @@ export class Missiles {
       const [x, y, z] = [ax + (m.x - ax) * met.t, ay + (m.y - ay) * met.t, az + (m.z - az) * met.t];
       this.ends(m);
       if (met.kind === 'load' || met.kind === 'part') this.strikes(m, met.v, x, y, z);
-      else game.blast(x, y, z, BLAST, m.by);
+      else game.blast(x, y, z, m.sort.blast, m.by);
       return;
     }
     const near = this.near(m);
@@ -198,7 +235,7 @@ export class Missiles {
     if (fx.seen(m.x, m.y)) {
       const back = MISSILE.long / 2;
       const at: Vec3 = [m.x + m.offX - c * back, m.y + m.offY - s * back, m.z];
-      burns(fx, at, c, s, m.fast * dt, game.bout!.colour(m.by));
+      burns(fx, at, c, s, m.fast * dt, game.bout!.colour(m.by), Math.min(1, m.sort.size));
     }
     this.beeps(m, dt);
   }
@@ -207,7 +244,7 @@ export class Missiles {
    * jumps as it is about to be there has it go by under them. */
   private steers(m: Missile, dt: number): void {
     const { world } = this.game;
-    const floor = world.surface(m.x, m.y) + FLIES.high;
+    const floor = world.surface(m.x, m.y) + m.sort.high;
     const o = m.lost ? null : m.on;
     const far = o?.alive ? Math.hypot(o.x - m.x, o.y - m.y) : Infinity;
     let [to, most]: [number, number] = [Math.max(floor, this.over(m, far)), FLIES.rises];
@@ -216,7 +253,7 @@ export class Missiles {
       const t = Math.min(0.7, far / m.fast);
       const off = turn(m.a, Math.atan2(dy + o.vy * t, dx + o.vx * t));
       if (Math.abs(off) > FUSE.past && m.age > 0.3) m.lost = true;
-      else m.a += clamp(off, FLIES.turns * Math.min(1, 0.35 + m.age * 3) * dt);
+      else m.a += clamp(off, this.turns(m) * dt);
       const high = o.z + o.spec.mid;
       // what hangs in a dome is aimed at from the start: that does not jump
       if (!('load' in o))
@@ -227,6 +264,11 @@ export class Missiles {
       }
     }
     m.up = clamp((to - m.z) / dt, most);
+  }
+
+  /** How hard it comes round now: hardly yet as it sets out. */
+  private turns({ sort, age }: Missile): number {
+    return age < sort.straight ? 0 : sort.turns * Math.min(1, 0.35 + (age - sort.straight) * 3);
   }
 
   /** How high it has to be to get over what stands in its way, this side of whoever it is for. */
@@ -280,16 +322,17 @@ export class Missiles {
 
   private strikes(m: Missile, v: Vehicle, x: number, y: number, z: number): void {
     const { game } = this;
-    const { by } = m;
-    game.blast(x, y, z, BLAST, by, v);
-    game.bout!.hits(v, by, HIT, x, y, z);
+    const { by, sort } = m;
+    game.blast(x, y, z, sort.blast, by, v);
+    game.bout!.hits(v, by, sort.hit, x, y, z);
     const much = Math.sqrt(v.spec.mass);
-    v.knock(x, y, Math.cos(m.a) * BLOWS.on * much, Math.sin(m.a) * BLOWS.on * much);
-    v.toss(BLOWS.up / much, (game.roll() - 0.5) * 4, (game.roll() - 0.5) * 5);
+    const on = BLOWS.on * sort.blows * much;
+    v.knock(x, y, Math.cos(m.a) * on, Math.sin(m.a) * on);
+    v.toss((BLOWS.up * sort.blows) / much, (game.roll() - 0.5) * 4, (game.roll() - 0.5) * 5);
     game.scrape(v, x, y, z, BLOWS.bite, Math.cos(m.a) * 120, Math.sin(m.a) * 120);
     if (v === game.me) game.felt = 1;
     else if (by === game.me) game.felt = Math.max(game.felt, 0.5);
-    game.harm(v, BLOWS.harm, by);
+    game.harm(v, BLOWS.harm * sort.blows, by);
   }
 
   /** Whoever it is for hears it come, the faster the nearer it is; and is told when to jump. */
@@ -297,9 +340,12 @@ export class Missiles {
     const { game } = this;
     const { me } = game;
     if (m.on !== me || m.lost || !me.alive) return;
+    // of several that come together only the first is heard
+    if (this.all.find((o) => o.on === me && o.sort === m.sort && !o.lost) !== m) return;
     const t = this.soon(m, me);
-    if (!m.told && t < BEEPS.tells * game.world.air.slow) {
+    if (!m.told && game.time > this.tells && t < BEEPS.tells * game.world.air.slow) {
       m.told = true;
+      this.tells = game.time + 1;
       game.news.push({ text: me.flying ? 'MISSILE!' : 'MISSILE! JUMP!', tone: 'bad' });
     }
     m.beep -= dt;
@@ -309,8 +355,8 @@ export class Missiles {
   }
 
   draw(r: Renderer): void {
-    for (const { x, y, z, a, up, fast, offX, offY, age } of this.all) {
-      const k = 1.12;
+    for (const { x, y, z, a, up, fast, offX, offY, age, sort } of this.all) {
+      const k = sort.size;
       const m = chain(
         translation(x + offX, y + offY, z),
         rotation(2, a),
@@ -322,7 +368,7 @@ export class Missiles {
       r.draw(this.look, m);
       // the fire at its tail lights up what is about it, and the rest of it is to be seen
       const [bx, by] = [x + offX - Math.cos(a) * 32, y + offY - Math.sin(a) * 32];
-      r.halos.add(bx, by, z, 54, 0, 0, M.fireGold, 0.6);
+      r.halos.add(bx, by, z, 48 * k, 0, 0, M.fireGold, 0.6);
     }
   }
 

@@ -73,7 +73,7 @@ interface Shot {
 }
 const SHOOTS: Readonly<Partial<Record<Arm, Shot>>> = {
   missile: { far: 1300, least: 130, off: 0.32, has: 60, planet: 700 },
-  hook: { far: 440, off: 0.2, has: 70, planet: 330 },
+  hook: { far: 540, off: 0.24, has: 70, planet: 330 },
   laser: { far: 640, off: 0.16, has: 110, planet: 420 },
   glove: { far: 215, off: 0.32, has: 0, planet: 0 },
   salvo: { far: 620, off: 0.55, has: 25, planet: 430 },
@@ -82,7 +82,7 @@ const SHOOTS: Readonly<Partial<Record<Arm, Shot>>> = {
 };
 const WAITS = { least: 0.9, more: 2.2 } as const;
 /** And of what goes out all about it: how near they have to be, and what they have to have on. */
-const ABOUT = { wave: { far: 235, has: 70 }, ball: { far: 260, has: 60 }, planet: 330 } as const;
+const ABOUT = { wave: { far: 280, has: 70 }, ball: { far: 260, has: 60 }, planet: 330 } as const;
 /** How soon a missile is there that it sets off with a wave of its own. */
 const SAVES = 0.5;
 

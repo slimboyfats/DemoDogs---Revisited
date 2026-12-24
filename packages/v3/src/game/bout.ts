@@ -15,7 +15,7 @@ import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
 import { Pads } from './pads';
-import { FINDS } from './arms';
+import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
@@ -785,7 +785,7 @@ export class Bout {
 
   /** Whoever is most nearly ahead of one that has something to let go at somebody. */
   prey(v: Vehicle): Prey | null {
-    const reach = v.special && FINDS[v.special.kind];
+    const reach = v.special && finds(v.special);
     if (!reach) return null;
     let best: Prey | null = null;
     let least = Infinity;
