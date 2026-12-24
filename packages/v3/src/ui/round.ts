@@ -205,7 +205,7 @@ export class Round {
     if (bout !== this.of) this.begins(bout);
     if (!bout) return;
     this.time(minutes(bout.left));
-    this.late(bout.left < 30);
+    this.late(bout.times > 1);
     this.twists(bout.twists.name);
     if (bout.twists.on) this.twist.style.setProperty('--left', bout.twists.part.toFixed(2));
     const n = me.alive ? (me.load?.n ?? 0) : 0;

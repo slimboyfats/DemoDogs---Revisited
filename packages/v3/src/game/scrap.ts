@@ -577,7 +577,8 @@ export class Scrap {
     const out = this.home[i]! < 0;
     if (!out && this.due[i]! < game.time) return lets();
     if (out && far < COMES.there + v.load!.reach * 0.7) {
-      v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!);
+      const times = game.bout?.smashed(this.whose[i]!);
+      v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!, times);
       game.bout?.got(v, this.by[i]!, this.whose[i]!);
       this.leaves(i);
       return false;

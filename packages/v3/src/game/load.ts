@@ -280,8 +280,6 @@ function lifted(p: RigPart, at: Float32Array): Rider {
  */
 export class Load {
   n = 0;
-  /** How many each one is that comes now. */
-  times = 1;
   private readonly m = new Uint8Array(MOST);
   private readonly own = new Uint8Array(MOST);
   /** Where each was, beside its seat, when it got it, and how many seconds ago that is: to look at. */
@@ -340,8 +338,8 @@ export class Load {
   }
 
   /** One more, that comes from there: or as many as it counts for. */
-  takes(v: Vehicle, m: number, own: number, x: number, y: number, z: number): void {
-    for (let i = 0; i < this.times; i++) this.adds(v, m, own ^ i, x, y, z);
+  takes(v: Vehicle, m: number, own: number, x: number, y: number, z: number, times = 1): void {
+    for (let i = 0; i < times; i++) this.adds(v, m, own ^ i, x, y, z);
   }
 
   private adds(v: Vehicle, m: number, own: number, x: number, y: number, z: number): void {
@@ -455,7 +453,7 @@ export class Load {
         to[0]! * x + to[4]! * y + to[8]! * z + to[12]!,
         to[1]! * x + to[5]! * y + to[9]! * z + to[13]!,
         to[2]! * x + to[6]! * y + to[10]! * z + to[14]!,
-        sizeOf(own) * (left > 0 ? 1 + POPS.size * left : 1),
+        sizeOf(own) * wide * (left > 0 ? 1 + POPS.size * left : 1),
         v.a + turn,
         v.pitch,
         this.m[k]!,
