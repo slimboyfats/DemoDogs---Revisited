@@ -19,6 +19,7 @@ import { COAT_FS, coatVS, groundFS, groundVS, LIGHT_FS, PAINT_FS, SQUARE } from 
 import { Plain } from './plain';
 import { Cheers } from './cheers';
 import { POOL_FS, POOL_VS, Pools } from './pools';
+import { PUFF_FS, PUFF_SUN_VS, PUFF_VS, Puffs } from './puffs';
 import { Screens } from './screens';
 import * as S from './shaders';
 import { PASS, Store, type Handle } from './store';
@@ -134,7 +135,8 @@ export class Renderer {
   drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
   /** How solid cubes, smoke and glow are handed over. */
   readonly cubes: Swarm;
-  readonly softs: Swarm;
+  /** Smoke, dust and fire in heaps. */
+  readonly puffs: Puffs;
   readonly halos: Swarm;
   /** What tyres have left on the ground: these stay until they are cleared. */
   readonly marks = new Marks();
@@ -184,7 +186,8 @@ export class Renderer {
     | 'pool'
     | 'cube'
     | 'cubeSun'
-    | 'soft'
+    | 'puff'
+    | 'puffSun'
     | 'halo'
     | 'above'
     | 'floor'
@@ -260,7 +263,8 @@ export class Renderer {
       pool: make('pool', POOL_VS, POOL_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
       cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.depthFS()),
-      soft: make('soft', S.SOFT_VS, S.SOFT_FS),
+      puff: make('puff', PUFF_VS, PUFF_FS),
+      puffSun: make('puffSun', PUFF_SUN_VS, S.depthFS()),
       halo: make('halo', S.HALO_VS, S.HALO_FS),
       above: make('above', S.aboveVS(many), S.ABOVE_FS),
       floor: make('floor', S.SHEET_VS, S.FLOOR_FS),
@@ -283,7 +287,7 @@ export class Renderer {
     this.all = new Batch(gl, this.store, takes, 0);
     this.kept = new Kept(gl, this.store, takes, this.programs);
     this.cubes = new Swarm(gl);
-    this.softs = new Swarm(gl);
+    this.puffs = new Puffs(gl);
     this.halos = new Swarm(gl, true);
 
     this.matTex = texture(gl, gl.NEAREST);
@@ -637,7 +641,8 @@ export class Renderer {
   rehearse(draws: () => void): void {
     const { marks, pools } = this;
     this.tries = true;
-    for (const l of [this.cubes, this.softs, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
+    for (const l of [this.cubes, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
+    this.puffs.add(0, 0, 0, 0, 0, 0, 0, 1, M.ash);
     pools.shade(0, 0, 0, 0, 0, 0, 0, 1);
     const none = !marks.n;
     if (none) marks.lay(0, 0, 0, 0, 0, 0);
@@ -679,6 +684,7 @@ export class Renderer {
     // most of what stands lies in the shadow of nothing that moves
     this.dusky.begin(area, kept.slope);
     this.cubes.shade(this.dusky);
+    this.puffs.shade(this.dusky);
     all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
     const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
       all.pick(pass, { at: eye }, { from, to }),
@@ -716,9 +722,7 @@ export class Renderer {
     all.send(UNIT.u_things);
     this.cubes.send();
     const some = this.kept.reach < Infinity;
-    const [first, last] = whole ? [20, some ? 2400 : 1000] : [cam.away * 0.7, cam.away * 1.5];
-    this.softs.sort(eye[0], eye[1], eye[2], first, last);
-    this.softs.send();
+    this.puffs.send();
     this.halos.send();
 
     bind(gl, UNIT.u_mats, this.matTex);
@@ -763,13 +767,17 @@ export class Renderer {
       gl.uniform3fv(p.u('u_sun'), this.sun);
     });
     let p: Program;
-    if (this.cubes.n) {
+    for (const [l, name] of [
+      [this.cubes, 'cubeSun'],
+      [this.puffs, 'puffSun'],
+    ] as const) {
+      if (!l.n) continue;
       gl.disable(gl.CULL_FACE);
-      p = programs.cubeSun.use();
+      p = programs[name].use();
       gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
       const [x, y, z] = this.sun;
       gl.uniform3f(p.u('u_eye'), x * 1e6, y * 1e6, z * 1e6);
-      this.cubes.draw();
+      l.draw();
       gl.enable(gl.CULL_FACE);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -833,11 +841,15 @@ export class Renderer {
       blocks('block', [[turned[0]!, []]], below);
       blocks('thing', [[turned[1]!, []]], below);
       gl.disable(gl.CULL_FACE);
-      if (this.cubes.n) {
-        p = programs.cube.use();
+      for (const [l, name] of [
+        [this.cubes, 'cube'],
+        [this.puffs, 'puff'],
+      ] as const) {
+        if (!l.n) continue;
+        p = programs[name].use();
         below(p);
         gl.uniform4f(p.u('u_own'), 0, 0, 0, 0);
-        this.cubes.draw();
+        l.draw();
       }
       gl.frontFace(gl.CCW);
       heaven();
@@ -886,6 +898,12 @@ export class Renderer {
       leaves(p);
       this.cubes.draw();
     }
+    if (this.puffs.n) {
+      p = programs.puff.use();
+      lit(p);
+      leaves(p);
+      this.puffs.draw();
+    }
     if (whole) {
       beyond.draw(vp, eye, this.day, this.sun);
       gl.disable(gl.CULL_FACE);
@@ -907,11 +925,7 @@ export class Renderer {
     blocks('pane', [glass], lit);
     this.domes.draw(vp, eye, this.time);
     gl.disable(gl.CULL_FACE);
-    if (this.softs.n || this.halos.n) {
-      p = programs.soft.use();
-      lit(p);
-      leaves(p);
-      this.softs.draw();
+    if (this.halos.n) {
       // light laid over light: it fills up what is missing to white, and never goes past it
       // (from behind, what it is about may be hidden, and it with that)
       if (!whole) gl.disable(gl.DEPTH_TEST);
@@ -933,10 +947,10 @@ export class Renderer {
       },
       this.tries,
     );
-    const more = (this.cubes.n ? 2 : 0) + (this.softs.n ? 1 : 0) + (this.halos.n ? 1 : 0);
+    const more = (this.cubes.n ? 2 : 0) + (this.puffs.n ? 2 : 0) + (this.halos.n ? 1 : 0);
     const { rectangles, calls } = all.tally;
     this.drawn = { rectangles, calls: calls + more, sun: casts, above: 0 };
-    this.cubes.n = this.softs.n = this.halos.n = this.rings.n = 0;
+    this.cubes.n = this.puffs.n = this.halos.n = this.rings.n = 0;
     this.blades.end();
     all.clear();
     this.cuts = false;

@@ -1,4 +1,3 @@
-import { pow } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Renderer } from '../engine/renderer';
 import { Swarm } from '../engine/swarm';
@@ -24,12 +23,17 @@ export interface Loose {
   /** From how big it starts, as a part of `size`. Smoke swells; a bit of metal does not. */
   from?: number;
   glow?: number;
-  /** See-through, and how thick then: 1 hides what is behind it. For smoke and dust. */
-  soft?: number;
+  /** Not one cube but a heap of small ones that breaks up as it goes, and how thick that is, 0 to 1:
+   * smoke, dust, and fire (engine/puffs.ts). `size` is then how wide it gets. */
+  puff?: number;
   /** How far burnt down it starts, 0 to 1: it cools from white hot to a cinder as it goes. */
   burnt?: number;
+  /** After how many seconds a burning puff is soot; from there on it turns to the smoke it is of. */
+  cools?: number;
   /** Which way round it is, and stays: any other tumbles. */
   turn?: number;
+  /** It flies so fast that one sees a streak of it: its way over so many seconds. */
+  streak?: number;
   /** Seconds until it is there. */
   wait?: number;
   /** It burns, and leaves a trail of that behind it as it flies: how big the bits of it are. */
@@ -52,24 +56,8 @@ const COOLING = [
   M.char,
 ] as const;
 
-/** What a puff of smoke is made of: small cubes about its middle, each with its place, how big it is
- * beside the others and its tone, the lowest dark and the highest light. */
-const CLUSTER = Array.from({ length: 14 }, (_, i) => {
-  const z = 1 - (2 * ((i * 5) % 14) + 1) / 14;
-  const far = 0.45 + 0.55 * (((i * 9) % 14) / 14);
-  const a = i * 2.39996;
-  const flat = Math.sqrt(1 - z * z) * far;
-  return {
-    x: Math.cos(a) * flat,
-    y: Math.sin(a) * flat,
-    z: z * far * 0.8,
-    size: 0.72 + 0.56 * (((i * 11) % 14) / 14),
-    tone: z < -0.45 ? 0 : z < 0.05 ? 1 : z < 0.6 ? 2 : 3,
-  };
-});
-
-/** How thick smoke still is as it goes, from when it is all there to its end. */
-const THINS = Float32Array.from({ length: 65 }, (_, i) => pow(1 - i / 64, 0.6));
+/** How many seconds soot takes to turn to smoke. */
+const CLEARS = 0.3;
 
 /** How far outside the picture a cube may throw a shadow into it. */
 const SHADE = 40;
@@ -79,7 +67,7 @@ const SLOW = 1.7;
 /** How many bits a second a trail is made of. */
 const BITS = 30;
 
-const FIELDS = 19;
+const FIELDS = 21;
 const enum F {
   X,
   Y,
@@ -97,9 +85,11 @@ const enum F {
   GLOW,
   TURN,
   SPIN,
-  SOFT,
+  PUFF,
   BURNT,
   TRAIL,
+  COOLS,
+  STREAK,
 }
 
 export class Cubes {
@@ -138,7 +128,7 @@ export class Cubes {
     const i = this.n < this.most ? this.n++ : Math.floor(this.roll() * this.most) % this.most;
     const { all } = this;
     const o = i * FIELDS;
-    const soft = c.soft ?? 0;
+    const puff = c.puff ?? 0;
     const slow = this.pull < 1 && (c.fall ?? 0) > 0;
     all[o + F.X] = c.x;
     all[o + F.Y] = c.y;
@@ -155,10 +145,12 @@ export class Cubes {
     all[o + F.FROM] = c.from ?? 1;
     all[o + F.GLOW] = c.glow ?? 0;
     all[o + F.TURN] = c.turn ?? this.roll() * 6.3;
-    all[o + F.SPIN] = c.turn === undefined ? (this.roll() - 0.5) * (soft ? 2 : 8) : 0;
-    all[o + F.SOFT] = soft;
+    all[o + F.SPIN] = c.turn === undefined && !puff ? (this.roll() - 0.5) * 8 : 0;
+    all[o + F.PUFF] = puff;
     all[o + F.BURNT] = c.burnt ?? -1;
     all[o + F.TRAIL] = c.trail ?? 0;
+    all[o + F.COOLS] = c.cools ?? c.life;
+    all[o + F.STREAK] = c.streak ?? 0;
   }
 
   /** One more bit of the trail of what burns as it flies: that cools to soot, and hangs there. */
@@ -190,7 +182,7 @@ export class Cubes {
       const far2 = dx * dx + dy * dy + dz * dz;
       if (far2 >= reach * reach) continue;
       const far = Math.sqrt(far2) + 4;
-      const light = all[o + F.SOFT]! > 0 || all[o + F.DRAG]! > 0 ? 1 : 0.45;
+      const light = all[o + F.PUFF]! > 0 || all[o + F.DRAG]! > 0 ? 1 : 0.45;
       const v = ((hard * light) / far) * (1 - far2 / (reach * reach));
       all[o + F.VX]! += dx * v;
       all[o + F.VY]! += dy * v;
@@ -243,33 +235,23 @@ export class Cubes {
       if (t < 0) continue;
       const from = all[o + F.FROM]!;
       const turn = all[o + F.TURN]!;
-      const soft = all[o + F.SOFT]!;
+      const puff = all[o + F.PUFF]!;
       const x = all[o + F.X]!;
       const y = all[o + F.Y]!;
       const z = all[o + F.Z]!;
-      if (soft) {
-        // smoke swells and thins out: a heap of small cubes that drift apart as they go
-        const wide = all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t));
-        if (!r.sees(x, y, z, wide * 1.4)) continue;
-        const n = all[o + F.SIZE]! < 3 ? 1 : Math.max(4, Math.min(14, Math.round(2 + wide * 0.5)));
-        const size = wide * Math.sqrt(1.25 / n) * Math.min(1, (1 - t) * 1.7);
-        const thick = Math.min(0.92, soft * 1.5) * Math.min(1, t * 9) * THINS[Math.floor(t * 64)]!;
-        const c = Math.cos(turn) * wide * 0.62;
-        const s = Math.sin(turn) * wide * 0.62;
-        for (let k = 0; k < n; k++) {
-          const q = CLUSTER[k]!;
-          r.softs.add(
-            x + q.x * c - q.y * s,
-            y + q.x * s + q.y * c,
-            z + q.z * wide * 0.62,
-            size * q.size,
-            turn + k,
-            turn * 0.4 + k * 0.7,
-            all[o + F.M]!,
-            thick,
-            q.tone,
-          );
+      if (puff) {
+        const wide = all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t)) * 0.6;
+        if (!r.sees(x, y, z, wide * 1.3 + SHADE)) continue;
+        let heat = all[o + F.BURNT]!;
+        if (heat >= 0) {
+          const cools = all[o + F.COOLS]!;
+          const age = all[o + F.AGE]!;
+          heat =
+            age < cools
+              ? heat + ((1 - heat) * age) / cools
+              : Math.min(2, 1 + (age - cools) / CLEARS);
         }
+        r.puffs.add(x, y, z, wide, turn / 6.3, t, heat, puff, all[o + F.M]!);
         continue;
       }
       if (!r.sees(x, y, z, all[o + F.SIZE]! + SHADE)) continue;
@@ -281,6 +263,15 @@ export class Cubes {
         burnt < 0
           ? all[o + F.M]!
           : COOLING[Math.floor((burnt + t * (1 - burnt)) * COOLING.length)]!;
+      const streak = all[o + F.STREAK]!;
+      if (streak) {
+        const [vx, vy, vz] = [all[o + F.VX]!, all[o + F.VY]!, all[o + F.VZ]!];
+        const flat = Math.hypot(vx, vy);
+        const glow = (Swarm.glow(m) + all[o + F.GLOW]!) / 2;
+        const long = Math.hypot(flat, vz) * streak * Math.min(1, (1 - t) * 2.6);
+        r.cubes.add(x, y, z, size, Math.atan2(vy, vx), -Math.atan2(vz, flat), m, glow, 2, long);
+        continue;
+      }
       r.cubes.add(
         x,
         y,

@@ -90,7 +90,7 @@ export function comesDown(
       fall: -4,
       drag: 3,
       from: 0.35,
-      ...(soft ? { soft: 0.5 } : {}),
+      ...(soft ? { puff: 0.8 } : {}),
     });
   }
 }
@@ -116,7 +116,7 @@ export function comesUp(fx: Effects, x: number, y: number, r: number): void {
       fall: soft ? -4 : 320,
       drag: soft ? 2.4 : 0,
       from: soft ? 0.4 : 1,
-      ...(soft ? { soft: 0.45 } : {}),
+      ...(soft ? { puff: 0.8 } : {}),
     });
   }
 }

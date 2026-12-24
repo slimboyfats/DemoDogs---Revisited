@@ -17,6 +17,13 @@ export const LEAFY: ReadonlySet<number> = new Set<number>([
   M.petalYellow,
 ]);
 
+/** What dust off that looks like: of a lawn only the dry bits fly, or a green cloud would be a bush. */
+export const LAWN: ReadonlySet<number> = new Set<number>([M.grass, M.grassLight, M.grassDark]);
+const dusty = (m: number): number => (LAWN.has(m) ? M.chaff : m);
+
+/** Dust as it is where nothing else is said. */
+export const PALE = [M.puff, M.puffDark] as const;
+
 /** A wave of pressed air that runs out over the ground: where from, how far, how hard. */
 interface Wave {
   readonly x: number;
@@ -61,6 +68,8 @@ export class Effects {
   shake = 0;
   /** Where the driver looks: shaking is felt less from further off. */
   eye = { x: 0, y: 0 };
+  /** What the dust is of here: where it is light, and where it is dark. */
+  dusts: readonly [light: number, dark: number] = PALE;
   /** The stretch of ground the picture shows, once there is a picture. */
   shown: Area | null = null;
 
@@ -84,7 +93,9 @@ export class Effects {
       const t = w.age / w.life;
       // quick at first, and weaker the wider it gets
       const out = 1 - (1 - t) * (1 - t);
-      r.pools.wave(w.x, w.y, w.z, w.far * (0.18 + 0.82 * out), w.far * 0.11, w.much * (1 - t));
+      const far = w.far * (0.18 + 0.82 * out);
+      r.pools.wave(w.x, w.y, w.z, far, w.far * 0.11, w.much * (1 - t));
+      r.bend(w.x, w.y, w.z + 6, far, w.much * (1 - t) * (1 - t));
     }
   }
 
@@ -157,35 +168,20 @@ export class Effects {
 
   /** Tyre smoke: it rolls out from under the wheel thick and white, and hangs over the road. */
   skid(x: number, y: number, z: number, vx: number, vy: number): void {
-    for (let i = 0; i < 2; i++)
-      this.cubes.add({
-        x: x + this.n * 6,
-        y: y + this.n * 6,
-        z: z + 1.5 + this.p * 3,
-        vx: vx * 0.34 + this.n * 62,
-        vy: vy * 0.34 + this.n * 62,
-        vz: 14 + this.p * 34,
-        size: 1.8 + this.p * 3.2,
-        life: 0.25 + this.p * 0.5,
-        m: M.puff,
-        fall: 8,
-        drag: 2.6,
-        from: 0.5,
-      });
     this.cubes.add({
       x: x + this.n * 7,
       y: y + this.n * 7,
       z: z + 3 + this.p * 3,
-      vx: vx * 0.26 + this.n * 40,
-      vy: vy * 0.26 + this.n * 40,
-      vz: 10 + this.p * 22,
-      size: 9 + this.p * 11,
-      life: 0.7 + this.p * 0.9,
-      m: M.puff,
+      vx: vx * 0.26 + this.n * 44,
+      vy: vy * 0.26 + this.n * 44,
+      vz: 10 + this.p * 24,
+      size: 11 + this.p * 11,
+      life: 0.75 + this.p * 0.8,
+      m: this.dusts[0],
       fall: -12,
       drag: 2.2,
       from: 0.3,
-      soft: 0.52,
+      puff: 0.95,
     });
   }
 
@@ -198,18 +194,18 @@ export class Effects {
       vx: vx * 0.42 + this.n * 34,
       vy: vy * 0.42 + this.n * 34,
       vz: 5 + this.p * 14,
-      size: 5 + this.p * 7,
+      size: 6 + this.p * 7,
       life: 0.4 + this.p * 0.5,
-      m: M.puff,
+      m: this.dusts[0],
       fall: -6,
       drag: 2.6,
       from: 0.25,
-      soft: 0.34,
+      puff: 0.5,
     });
   }
 
   /** Dust off the ground, in its colour. */
-  dust(x: number, y: number, z: number, m: number, size = 5, thick = 0.4): void {
+  dust(x: number, y: number, z: number, m: number, size = 5): void {
     this.cubes.add({
       x,
       y,
@@ -217,13 +213,13 @@ export class Effects {
       vx: this.n * 40,
       vy: this.n * 40,
       vz: 10 + this.p * 24,
-      size: size * (0.7 + this.p * 0.8),
-      life: 0.45 + this.p * 0.6,
-      m,
+      size: size * (0.9 + this.p * 0.9),
+      life: 0.45 + this.p * 0.55,
+      m: dusty(m),
       fall: -5,
       drag: 2.2,
       from: 0.35,
-      soft: thick,
+      puff: 0.7,
     });
   }
 
@@ -240,11 +236,11 @@ export class Effects {
       vz: 8 + this.p * 22,
       size: soft ? 5 + this.p * 7 : 1.8 + this.p * 3,
       life: soft ? 0.4 + this.p * 0.5 : 0.25 + this.p * 0.4,
-      m: loose || this.p > 0.3 ? m : M.puffDark,
+      m: loose || this.p > 0.3 ? (soft ? dusty(m) : m) : this.dusts[1],
       fall: soft ? -6 : 40,
       drag: 2.8,
       from: 0.4,
-      ...(soft ? { soft: 0.45 } : {}),
+      ...(soft ? { puff: 0.7 } : {}),
     });
   }
 
@@ -261,13 +257,13 @@ export class Effects {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         vz: 8 + this.p * 20,
-        size: 3.5 + this.p * 6,
+        size: 6 + this.p * 6,
         life: 0.5 + this.p * 0.5,
-        m: M.puffDark,
+        m: this.dusts[1],
         fall: -4,
         drag: 3,
         from: 0.4,
-        soft: 0.5,
+        puff: 0.8,
       });
     }
   }
@@ -288,13 +284,13 @@ export class Effects {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         vz: 14 + this.p * 46,
-        size: soft ? 16 + this.p * 26 : 5 + this.p * 10,
-        life: 0.9 + this.p * 1.7,
-        m: !soft ? m : this.p > 0.45 ? M.puff : M.puffDark,
+        size: soft ? 18 + this.p * 20 : 3 + this.p * 5,
+        life: 0.8 + this.p * 1.2,
+        m: !soft ? m : this.dusts[this.p > 0.45 ? 0 : 1],
         fall: soft ? -4 : 60,
         drag: 2.1,
         from: 0.3,
-        ...(soft ? { soft: 0.5 } : {}),
+        ...(soft ? { puff: 1 } : {}),
       });
     }
   }
@@ -376,7 +372,7 @@ export class Effects {
       fall: 60,
       drag: 1.8,
       from: 0.4,
-      soft: 0.42,
+      puff: 0.7,
     });
   }
 
@@ -473,7 +469,7 @@ export class Effects {
         fall: 40,
         drag: 2,
         from: 0.35,
-        soft: 0.45,
+        puff: 0.8,
       });
   }
 
@@ -535,7 +531,7 @@ export class Effects {
         fall: 26,
         drag: 1.4,
         from: 0.3,
-        soft: 0.4,
+        puff: 0.8,
       });
     }
     for (let i = 0; i < 70 * k; i++) {
@@ -595,7 +591,7 @@ export class Effects {
         fall: -20,
         drag: 1.6,
         from: 0.3,
-        soft: 0.55,
+        puff: 0.9,
       });
   }
 
@@ -648,29 +644,31 @@ export class Effects {
         vx: vx + this.n * 200,
         vy: vy + this.n * 200,
         vz: 30 + this.p * 130,
-        size: 1 + this.p * 0.9,
+        size: 1 + this.p * 0.7,
         life: 0.2 + this.p * 0.35,
         m: this.p > 0.4 ? M.fireHot : M.ember,
         fall: 300,
+        streak: 0.03,
       });
   }
 
   /** Flames out of a pipe that points along `dx`, `dy`: white at its mouth, then gold, then red. */
   jet(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
     for (let i = 0; i < 2; i++) {
-      const go = 60 + this.p * 200;
+      const go = 110 + this.p * 230;
       this.cubes.add({
-        x,
-        y,
+        x: x + dx * go * 0.012,
+        y: y + dy * go * 0.012,
         z,
-        vx: vx + dx * go + this.n * 30,
-        vy: vy + dy * go + this.n * 30,
-        vz: 4 + this.n * 24,
-        size: 3.2 + this.p * 4.6,
-        life: 0.1 + this.p * 0.16,
-        m: M.fireHot,
-        from: 0.7,
-        burnt: this.p * 0.35,
+        vx: vx + dx * go + this.n * 22,
+        vy: vy + dy * go + this.n * 22,
+        vz: 4 + this.n * 18,
+        size: 5 + this.p * 3,
+        life: 0.17 + this.p * 0.15,
+        m: M.smoke,
+        from: 1.3,
+        burnt: this.p * 0.1,
+        puff: 0.7,
       });
     }
   }
@@ -703,13 +701,13 @@ export class Effects {
         vx: vx * 0.3 + dx * 70 + this.n * 110,
         vy: vy * 0.3 + dy * 70 + this.n * 110,
         vz: 10 + this.p * 26,
-        size: 10 + this.p * 10,
+        size: 11 + this.p * 9,
         life: 0.5 + this.p * 0.5,
-        m: M.puff,
+        m: this.dusts[0],
         fall: -8,
         drag: 2.4,
         from: 0.3,
-        soft: 0.5,
+        puff: 0.85,
       });
     }
     this.glow(x, y, z + 5, 58, 0.7, 0.16, M.fireGold);
@@ -717,21 +715,21 @@ export class Effects {
 
   /** The air streams by whoever goes fast along `dx`, `dy`: a short line of it. */
   wind(x: number, y: number, z: number, dx: number, dy: number, speed: number): void {
-    const n = 10 + Math.floor(this.p * 8);
     const go = speed * (0.3 + this.p * 0.25);
-    for (let i = 0; i < n; i++)
-      this.cubes.add({
-        x: x + dx * i * 3.1,
-        y: y + dy * i * 3.1,
-        z,
-        vx: -dx * go,
-        vy: -dy * go,
-        vz: 0,
-        size: 3.3 - (i / n) * 2.2,
-        life: 0.3 - (i / n) * 0.12,
-        m: M.white,
-        soft: 0.62,
-      });
+    this.cubes.add({
+      x,
+      y,
+      z,
+      vx: -dx * go,
+      vy: -dy * go,
+      vz: 0,
+      size: 0.6 + this.p * 0.4,
+      life: 0.2 + this.p * 0.1,
+      m: M.white,
+      glow: 0.42,
+      from: 0.4,
+      streak: 0.16 + this.p * 0.12,
+    });
   }
 
   /** Fire from under a tyre that has slid for a while: bold, it says that there is something in it. */
@@ -776,13 +774,13 @@ export class Effects {
       vx: this.n * 16,
       vy: this.n * 16,
       vz: 6 + this.p * 10,
-      size: 6 + this.p * 6,
+      size: 6 + this.p * 5,
       life: 0.5 + this.p * 0.5,
       m: M.puff,
       fall: -10,
       drag: 1.5,
       from: 0.35,
-      soft: 0.34,
+      puff: 0.7,
     });
     this.cubes.add({
       x,
@@ -866,13 +864,14 @@ export class Effects {
         vx: vx * (0.8 + far * 0.35) + this.n * 90,
         vy: vy * (0.8 + far * 0.35) + this.n * 90,
         vz: -8 + this.p * 34,
-        size: 7 + this.p * 10,
+        size: 9 + this.p * 10,
         life: 0.26 + this.p * 0.26,
-        m: M.fire,
+        m: M.smoke,
         fall: -60,
         drag: 1.5,
         from: 0.2,
-        burnt: this.p * 0.34,
+        burnt: this.p * 0.25,
+        puff: 0.8,
       });
     }
     if (this.p < 0.4)
@@ -889,7 +888,7 @@ export class Effects {
         fall: -14,
         drag: 1.6,
         from: 0.25,
-        soft: 0.4,
+        puff: 0.8,
       });
   }
 
@@ -902,11 +901,12 @@ export class Effects {
       vx: vx + this.n * 26,
       vy: vy + this.n * 26,
       vz: 34 + this.p * 46,
-      size: (4 + this.p * 6) * big,
-      life: 0.28 + this.p * 0.34,
-      m: M.fire,
+      size: (6 + this.p * 6) * big,
+      life: 0.3 + this.p * 0.34,
+      m: M.smoke,
       from: 0.5,
-      burnt: 0.1 + this.p * 0.4,
+      burnt: 0.1 + this.p * 0.3,
+      puff: 0.6,
     });
     if (this.p > 0.22) return;
     this.cubes.add({
@@ -918,11 +918,11 @@ export class Effects {
       vz: 46 + this.p * 40,
       size: (9 + this.p * 11) * big,
       life: 0.8 + this.p * 0.9,
-      m: this.p > 0.4 ? M.smoke : M.char,
+      m: M.smoke,
       fall: -10,
       drag: 1,
       from: 0.3,
-      soft: 0.42,
+      puff: 0.85,
     });
   }
 
@@ -954,13 +954,13 @@ export class Effects {
       vx: Math.cos(a) * 60 - Math.sin(a) * 110,
       vy: Math.sin(a) * 60 + Math.cos(a) * 110,
       vz: 8 + this.p * 18,
-      size: 3 + this.p * 4,
+      size: 5 + this.p * 4,
       life: 0.3 + this.p * 0.3,
-      m,
+      m: dusty(m),
       fall: -4,
       drag: 2.6,
       from: 0.4,
-      soft: 0.42,
+      puff: 0.7,
     });
   }
 
@@ -990,7 +990,7 @@ export class Effects {
       m: this.p > 0.4 ? M.pink : M.puff,
       drag: 1.2,
       from: 0.4,
-      soft: 0.5,
+      puff: 0.8,
     });
   }
 
@@ -1004,10 +1004,11 @@ export class Effects {
         vx,
         vy,
         vz: 26 + this.p * 26,
-        size: 3 + this.p * 4,
+        size: 5 + this.p * 5,
         life: 0.25 + this.p * 0.25,
-        m: M.fire,
-        burnt: 0.1 + this.p * 0.4,
+        m: M.smoke,
+        burnt: 0.1 + this.p * 0.3,
+        puff: 0.6,
       });
     this.cubes.add({
       x: x + this.n * 8,
@@ -1022,7 +1023,7 @@ export class Effects {
       fall: -10,
       drag: 1,
       from: 0.3,
-      soft: 0.4,
+      puff: 0.8,
     });
   }
 
@@ -1044,10 +1045,10 @@ export class Effects {
     const wet = earth === M.foam;
     // what is in the air already is blown out of the way
     this.cubes.push(x, y, z, r * 6.5, 210 * k);
-    this.glow(x, y, z + r * 0.8, r * 6.5, 1, 0.17, M.white);
-    this.glow(x, y, z + r * 0.8, r * 5.2, 0.8, 0.62);
+    this.glow(x, y, z + r * 0.8, r * 5, 1, 0.11, M.white);
+    this.glow(x, y, z + r * 0.8, r * 4.2, 0.5, 0.5);
     this.waves.push({ x, y, z, far: r * 6.4, much: 0.3 + 0.6 * calm, life: 0.42, age: 0 });
-    this.ball(x, y, z, r * 2, wet ? 0.5 : 1);
+    this.ball(x, y, z, r * 2, wet ? 0.5 : 0.5 + 0.5 * calm, wet);
     this.column(x, y, z, r * 2, wet, 0.35 + 0.65 * calm);
     // bits of it that shoot off burning
     const bits = Math.round((3 + 3 * k) * calm * calm);
@@ -1081,11 +1082,12 @@ export class Effects {
         vx: Math.cos(a) * v * (1 - up * 0.5),
         vy: Math.sin(a) * v * (1 - up * 0.5),
         vz: v * up,
-        size: 1.4 + this.p * 1.6,
+        size: 1.2 + this.p * 1.2,
         life: 0.22 + this.p * 0.25,
         m: M.fireGold,
         drag: 1.6,
         glow: 0.6,
+        streak: 0.045,
       });
     }
     // the ground it stood on
@@ -1107,10 +1109,10 @@ export class Effects {
     }
     this.thump(x, y, z, 160 * k);
     // dust that is swept along by the wave
-    const n = Math.round(48 * big * calm);
+    const n = Math.round(22 * big * calm);
     for (let i = 0; i < n; i++) {
       const a = ((i + this.p) / n) * Math.PI * 2;
-      const v = (620 + this.p * 160) * big;
+      const v = (560 + this.p * 160) * big;
       this.cubes.add({
         x: x + Math.cos(a) * r,
         y: y + Math.sin(a) * r,
@@ -1118,85 +1120,75 @@ export class Effects {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         vz: 8 + this.p * 14,
-        size: 3 + this.p * this.p * 6,
-        life: 0.4 + this.p * 0.35,
-        m: M.puff,
+        size: 7 + this.p * 8,
+        life: 0.35 + this.p * 0.35,
+        m: dusty(earth),
         drag: 7,
-        from: 0.45,
+        from: 0.4,
+        puff: 0.4,
       });
     }
   }
 
-  /** The ball of fire of a blast, out to `r`: lumps all over it, each of them a heap of blocks. */
-  private ball(x: number, y: number, z: number, r: number, much: number): void {
-    const lumps = 13;
-    const each = Math.round((6 + r * 0.14) * much);
+  /** The ball of fire of a blast, out to `r`: lumps that shoot out from its middle and stand there,
+   * white hot, then gold, then red, and that are soot after a moment and roll up as smoke. */
+  private ball(x: number, y: number, z: number, r: number, much: number, wet: boolean): void {
+    const lumps = Math.round((10 + r * 0.24) * much);
     const round = this.p * 6.3;
     /** How soon it is as big as it gets. */
     const pops = 9;
     for (let i = 0; i < lumps; i++) {
       // the first right on top, the others round about it lower and lower
-      const up = 1 - (i / lumps) * 0.96;
+      const up = 1 - ((i + 0.3) / lumps) * 0.98;
       const a = round + i * 2.39996;
       const flat = Math.sqrt(1 - up * up);
-      const [lx, ly, lz] = [Math.cos(a) * flat * 0.6, Math.sin(a) * flat * 0.6, up * 0.62];
-      // some of them are hotter than others, or one would not tell one from the next
-      const cool = (((i * 5) % lumps) / lumps) * 0.24;
-      for (let j = 0; j < each; j++) {
-        const b = this.p * Math.PI * 2;
-        const h = this.n * 2;
-        const w = Math.sqrt(1 - h * h) * (0.25 + this.p * 0.2);
-        const [ox, oy, oz] = [
-          lx + Math.cos(b) * w,
-          ly + Math.sin(b) * w,
-          Math.max(lz + h * 0.42, 0),
-        ];
-        // how far out in it: white hot in the middle, red at its rim
-        const far = Math.min(1, Math.hypot(ox, oy, oz * 0.85));
-        this.cubes.add({
-          x: x + ox * r * 0.2,
-          y: y + oy * r * 0.2,
-          z: z + 3 + oz * r * 0.2,
-          vx: ox * r * 0.8 * pops,
-          vy: oy * r * 0.8 * pops,
-          vz: oz * r * 0.8 * pops,
-          size: r * (0.33 - far * 0.13 + this.p * 0.07),
-          life: 0.56 + (1 - far) * 0.16 + this.p * 0.1,
-          m: M.fire,
-          fall: -190,
-          drag: pops,
-          from: 0.55,
-          burnt: far * far * 0.24 + cool + this.p * 0.04,
-        });
-      }
+      const far = i % 3 ? 0.55 + this.p * 0.14 : 0.2 + this.p * 0.2;
+      const [ox, oy, oz] = [Math.cos(a) * flat * far, Math.sin(a) * flat * far, up * far];
+      const life = 1 + this.p * 0.6 + up * 0.3;
+      this.cubes.add({
+        x: x + ox * r * 0.25,
+        y: y + oy * r * 0.25,
+        z: z + 3 + oz * r * 0.25,
+        vx: ox * r * 0.76 * pops,
+        vy: oy * r * 0.76 * pops,
+        vz: oz * r * 0.76 * pops,
+        size: r * (0.7 + this.p * 0.2 - far * 0.18),
+        life,
+        m: wet ? M.foam : this.p > 0.5 ? M.smoke : M.puffDark,
+        fall: -120 - up * 90,
+        drag: pops * 0.5,
+        from: 0.45,
+        burnt: far * 0.1 + this.p * 0.2,
+        cools: 0.6 + this.p * 0.2 - far * 0.16,
+        puff: 1,
+      });
     }
   }
 
-  /** The smoke of a blast: it boils up out of the ball as that goes out, black at first, and rises. */
+  /** What boils up out of a blast's ball as that goes out: a column of smoke that rises and bends. */
   private column(x: number, y: number, z: number, r: number, wet: boolean, much: number): void {
-    const n = Math.round((wet ? 0.6 : 1.7) * r * much);
+    const n = Math.round((wet ? 0.14 : 0.24) * r * much);
     for (let i = 0; i < n; i++) {
       const late = i / n;
       const a = i * 2.39996 + this.p;
       const out = Math.sqrt(this.p);
-      const wide = r * (0.66 - 0.3 * late) * out;
-      // every third is a heap of small ones that one sees through, to hold them together
-      const soft = i % 3 === 0;
+      const wide = r * (0.5 - 0.24 * late) * out;
       this.cubes.add({
         x: x + Math.cos(a) * wide,
         y: y + Math.sin(a) * wide,
-        z: z + r * (0.95 - 0.55 * out + 0.2 * this.p),
-        vx: Math.cos(a) * out * 34,
-        vy: Math.sin(a) * out * 34,
-        vz: 62 + (1 - out) * 46 + late * 34,
-        size: r * (soft ? 0.5 + this.p * 0.25 : 0.12 + this.p * 0.13),
-        life: 1 + this.p * 0.9,
-        m: wet ? M.foam : late < 0.4 && !soft ? M.char : late < 0.8 ? M.smoke : M.puffDark,
+        z: z + r * (0.7 - 0.4 * out + 0.2 * this.p),
+        vx: Math.cos(a) * out * 30,
+        vy: Math.sin(a) * out * 30,
+        vz: 66 + (1 - out) * 50 + late * 30,
+        size: r * (0.42 + this.p * 0.2),
+        life: 0.95 + this.p * 0.8,
+        m: wet ? M.foam : late < 0.6 ? M.smoke : M.puffDark,
         fall: -12,
-        drag: 1.4,
-        from: 0.3,
-        wait: 0.2 + late * 0.4,
-        ...(soft ? { soft: 0.5 } : {}),
+        drag: 1.3,
+        from: 0.35,
+        wait: 0.24 + late * 0.36,
+        ...(wet ? {} : { burnt: 0.55 + 0.3 * late, cools: 0.22 }),
+        puff: 1,
       });
     }
   }

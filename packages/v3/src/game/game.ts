@@ -6,7 +6,7 @@ import { cube, pow, sq } from '../engine/exact';
 import { glitter, quake, spit, splat } from '../fx/cats';
 import { blares, cheers, type From } from '../fx/cheers';
 import { SURFACE } from '../engine/water';
-import { Effects, LEAFY } from '../fx/effects';
+import { Effects, LAWN, LEAFY, PALE } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
 import { leaves, ring, tailOf } from '../fx/trails';
@@ -433,6 +433,7 @@ export class Game {
     private readonly stocks = new Stocks(r),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
+    this.fx.dusts = worldOf(world.name).dust ?? PALE;
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
     this.pieces = new Pieces(r);
     const wet = (x: number, y: number): number => this.world.wet(x, y);
@@ -711,6 +712,7 @@ export class Game {
     this.sweep();
     this.world.leave();
     this.world = world;
+    this.fx.dusts = worldOf(world.name).dust ?? PALE;
     this.crates.follow(
       world.course,
       (x, y) => world.wet(x, y),
@@ -1483,7 +1485,7 @@ export class Game {
         return;
       }
       const m = this.world.land.top(x, y);
-      for (let i = 0; i < 2; i++) this.fx.dust(x, y, z, m, 4, 0.45);
+      for (let i = 0; i < 2; i++) this.fx.dust(x, y, z, m, 4);
       this.fx.chip(x, y, z, m, dx * 40, dy * 40, 0.7);
       return;
     }
@@ -1622,7 +1624,7 @@ export class Game {
     j.y += j.vy * this.dt;
     j.z += j.vz * this.dt;
     if (j.z > this.world.height(j.x, j.y) + 2) return;
-    for (let k = 0; k < 6; k++) this.fx.dust(j.x, j.y, 3, M.puff, 6, 0.5);
+    for (let k = 0; k < 6; k++) this.fx.dust(j.x, j.y, 3, M.puff, 6);
     this.jumpers.splice(i, 1);
   }
 
@@ -1774,7 +1776,7 @@ export class Game {
     this.drivers[i]?.reset();
     // from behind it another way is looked at, too
     if (this.bout && i === this.mine) this.view.jump();
-    for (let k = 0; k < 10; k++) this.fx.dust(p.x, p.y, 4, M.puff, 11, 0.5);
+    for (let k = 0; k < 10; k++) this.fx.dust(p.x, p.y, 4, M.puff, 11);
   }
 
   /** One is put back on the road: far off it for a while, or its driver asked for it. */
@@ -2515,8 +2517,11 @@ export class Game {
         if (v.pays) fx.grind(x, y, v.z, v.vx, v.vy);
         else if (!road && v.speed > 50 && this.chance() < 0.24) {
           const m = top(x, y);
-          fx.dust(x, y, v.z, m, 5, 0.5);
-          if (this.chance() < 0.4) fx.chip(x, y, v.z + 1, m, -v.vx * 0.15, -v.vy * 0.15, 0.6);
+          // off a lawn it is bits of that, and a little dust
+          const lawn = LAWN.has(m);
+          if (!lawn || this.chance() < 0.2) fx.dust(x, y, v.z, m, lawn ? 7 : 6);
+          if (this.chance() < (lawn ? 0.7 : 0.4))
+            fx.chip(x, y, v.z + 1, m, -v.vx * 0.15, -v.vy * 0.15, 0.6);
         }
       }
     } else if (kind === 'tank' || kind === 'beast') {
@@ -2524,7 +2529,7 @@ export class Game {
         for (const f of v.spec.feet) {
           if (f.x > 0) continue;
           const [x, y] = at(f.x * 1.33, f.y);
-          fx.dust(x, y, v.z, world.land.top(x, y), kind === 'beast' ? 11 : 5.5, 0.45);
+          fx.dust(x, y, v.z, world.land.top(x, y), kind === 'beast' ? 11 : 5.5);
         }
     } else if (kind === 'hover') {
       this.wash(v, v.flying ? 0 : 0.35 + Math.min(1.2, v.speed / 200));
@@ -2726,6 +2731,7 @@ export class Game {
       if (j.age > 0.4) r.draw(this.chute, chain(m, translation(-17, -17, -26)));
     }
     this.fx.draw(r);
+    r.rush = this.view.streams;
     r.frame(cam);
   }
 

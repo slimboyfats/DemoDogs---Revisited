@@ -226,7 +226,7 @@ export abstract class Big implements Mind {
     for (const { x, y } of v.spec.feet) {
       if (x > 0 && y < 0) continue;
       const [px, py] = [v.x + c * x - s * y, v.y + s * x + c * y];
-      fx.dust(px, py, v.z + 2, m, 14, 0.5);
+      fx.dust(px, py, v.z + 2, m, 14);
       fx.chip(px, py, v.z + 3, m, -c * 130, -s * 130, 1, 2);
     }
   }

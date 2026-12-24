@@ -58,7 +58,7 @@ export function burns(
       fall: -9,
       drag: 1.3,
       from: 0.45,
-      soft: 0.6,
+      puff: 0.8,
     });
   cubes.add({
     x: x - dx * 8 + half(fx) * 12,
@@ -115,6 +115,7 @@ export function wall(
 ): void {
   const low = 1 - k * WALL.ends;
   r.pools.wave(x, y, floor(x, y) + 1, far, PRESSED.wide, PRESSED.much * low);
+  r.bend(x, y, floor(x, y) + WALL.up * 2, far, 0.7 * low * (1 - k));
   const n = Math.max(18, Math.round((far * Math.PI * 2) / WALL.apart));
   for (let i = 0; i < n; i++) {
     const a = ((i + (i % 2) * 0.12) / n) * Math.PI * 2;

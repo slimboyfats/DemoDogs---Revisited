@@ -111,7 +111,7 @@ export class Ruins {
     }
     const { fx, mender } = this.game;
     const seen = fx.seen(x, y);
-    if (seen) for (let i = 0; i < 4; i++) fx.dust(x, y, z, M.puffDark, 5.5, 0.45);
+    if (seen) for (let i = 0; i < 4; i++) fx.dust(x, y, z, M.puffDark, 5.5);
     fx.jolt(x, y, Math.min(3, speed * p.mass * 0.012));
     if (p.bulk < 260 || speed < 120) return;
     const fly = seen ? this.crumbs(p, 5, p.vx * 0.5, p.vy * 0.5, 0.7) : undefined;
@@ -124,7 +124,7 @@ export class Ruins {
     const much = Math.min(1, p.bulk / 20000);
     fx.jolt(x, y, much * 3);
     if (p.bulk > SLAB) this.game.noise('fall', x, y, 0.2 + much * 0.5);
-    if (fx.seen(x, y)) for (let i = 0; i < 3; i++) fx.dust(x, y, z, this.colour(p), 9, 0.5);
+    if (fx.seen(x, y)) for (let i = 0; i < 3; i++) fx.dust(x, y, z, this.colour(p), 9);
     [p.blowX, p.blowY] = [0, 0];
     p.vz = speed * 0.4;
     this.crumble(p);
@@ -387,7 +387,7 @@ export class Ruins {
       if (!s.weak || !fx.seen(s.x, s.y)) continue;
       // dust out of every crack before it comes down
       const at = this.within(s);
-      if (at) fx.dust(...at, this.colour(s), 7, 0.5);
+      if (at) fx.dust(...at, this.colour(s), 7);
     }
     for (let i = this.springs.length - 1; i >= 0; i--) {
       const s = this.springs[i]!;

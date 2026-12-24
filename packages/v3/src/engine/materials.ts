@@ -162,7 +162,9 @@ const LIST = {
   char: { color: '#2b2a2b', rough: 1, grain: 0.3 },
   ash: { color: '#45423f', rough: 1, grain: 0.25 },
   ember: { color: '#ff5608', rough: 1, glow: 0.45, grain: 0.1 },
-  smoke: { color: '#5d5a58', rough: 1, grain: 0.04, groove: 0 },
+  smoke: { color: '#96908a', rough: 1, grain: 0.04, groove: 0 },
+  /** Dust off a lawn. */
+  chaff: { color: '#b9bd90', rough: 1, grain: 0.1, groove: 0 },
   flame: { color: '#ff8a10', rough: 1, glow: 0.6, grain: 0.05 },
   fire: { color: '#ffbe1e', rough: 1, glow: 0.8, grain: 0.05 },
   fireHot: { color: '#fff0b4', rough: 1, glow: 1.4, grain: 0.02 },

@@ -24,11 +24,12 @@ export class Blank {
   drawn = 0;
   private readonly list = { add: (): number => this.drawn++ };
   readonly cubes = this.list;
-  readonly softs = this.list;
+  readonly puffs = this.list;
   readonly halos = this.list;
   readonly marks = new Marks();
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
   readonly domes = { add: nothing };
+  readonly bend = nothing;
   readonly cheers = new Cheers();
   readonly screens = new Lamps();
   readonly from = [0, 0, 0];

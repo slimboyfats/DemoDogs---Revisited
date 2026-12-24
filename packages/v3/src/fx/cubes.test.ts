@@ -7,13 +7,13 @@ import { Cubes } from './cubes';
 function counter(sees: (x: number, y: number, z: number, r: number) => boolean = () => true): {
   r: Renderer;
   solid: number[][];
-  soft: number[][];
+  puffs: number[][];
 } {
   const solid: number[][] = [];
-  const soft: number[][] = [];
+  const puffs: number[][] = [];
   const list = (l: number[][]) => ({ add: (...one: number[]) => l.push(one) });
-  const r = { cubes: list(solid), softs: list(soft), sees } as unknown as Renderer;
-  return { r, solid, soft };
+  const r = { cubes: list(solid), puffs: list(puffs), sees } as unknown as Renderer;
+  return { r, solid, puffs };
 }
 
 const bit = { x: 0, y: 0, z: 10, vx: 0, vy: 0, vz: 0, size: 2, life: 1, m: M.red };
@@ -31,42 +31,54 @@ test('a bit falls, comes to lie on the ground, and is gone after its time', () =
   expect(cubes.count).toBe(0);
 });
 
-test('smoke is a heap of see-through cubes that drift apart and thin out', () => {
-  const { r, solid, soft } = counter();
+test('a puff is one thing that swells, always of the same dice, and says how far on it is', () => {
+  const { r, solid, puffs } = counter();
   const cubes = new Cubes();
-  cubes.add({ ...bit, size: 12, soft: 0.3, from: 0.2 });
-  const heaps = [0, 1, 2].map(() => {
-    soft.length = 0;
+  cubes.add({ ...bit, size: 12, puff: 0.3, from: 0.2 });
+  for (let i = 0; i < 3; i++) {
     cubes.step(0.3);
     cubes.draw(r);
-    return {
-      n: soft.length,
-      wide: Math.max(...soft.map(([x, y]) => Math.hypot(x!, y!))),
-      thick: soft[0]![7]!,
-    };
-  });
+  }
   expect(solid).toHaveLength(0);
-  const [a, b, c] = heaps as [(typeof heaps)[0], (typeof heaps)[0], (typeof heaps)[0]];
-  expect(a.n).toBeGreaterThan(3);
-  expect(b.wide).toBeGreaterThan(a.wide);
-  expect(c.wide).toBeGreaterThan(b.wide);
-  expect(b.thick).toBeLessThan(a.thick);
-  expect(c.thick).toBeLessThan(b.thick);
+  expect(puffs).toHaveLength(3);
+  const [a, b, c] = puffs as [number[], number[], number[]];
+  const [WIDE, DICE, AGE, HEAT] = [3, 4, 5, 6] as const;
+  expect(b[WIDE]).toBeGreaterThan(a[WIDE]!);
+  expect(c[WIDE]).toBeGreaterThan(b[WIDE]!);
+  expect(new Set(puffs.map((p) => p[DICE])).size).toBe(1);
+  expect([a[AGE], b[AGE], c[AGE]].map((t) => t!.toFixed(1))).toEqual(['0.3', '0.6', '0.9']);
+  // it never burnt
+  expect(Math.max(...puffs.map((p) => p[HEAT]!))).toBeLessThan(0);
+});
+
+test('a puff that burns cools down, is soot when it was told to be, and then turns to smoke', () => {
+  const { r, puffs } = counter();
+  const cubes = new Cubes();
+  cubes.add({ ...bit, life: 2, puff: 1, burnt: 0.2, cools: 0.5 });
+  for (let i = 0; i < 19; i++) {
+    cubes.step(0.1);
+    cubes.draw(r);
+  }
+  const heat = puffs.map((p) => p[6]!);
+  expect(heat[0]).toBeGreaterThan(0.2);
+  for (let i = 1; i < heat.length; i++) expect(heat[i]).toBeGreaterThanOrEqual(heat[i - 1]!);
+  expect(heat[3]).toBeLessThan(1);
+  expect(heat[5]).toBeGreaterThan(1);
+  expect(heat.at(-1)).toBe(2);
 });
 
 test('what is not in the picture is not handed over, but what may throw a shadow into it', () => {
   // the picture ends where x is 0
-  const { r, solid, soft } = counter((x, _y, _z, far) => x > -far);
+  const { r, solid, puffs } = counter((x, _y, _z, far) => x > -far);
   const cubes = new Cubes();
   for (const x of [5, -20, -300]) {
     cubes.add({ ...bit, x });
-    cubes.add({ ...bit, x, size: 12, soft: 0.3 });
+    cubes.add({ ...bit, x, size: 12, puff: 0.3 });
   }
   cubes.step(0.1);
   cubes.draw(r);
   expect(solid.map((c) => c[0])).toEqual([5, -20]);
-  expect(soft.length).toBeGreaterThan(3);
-  for (const [x] of soft) expect(x).toBeGreaterThan(-10);
+  expect(puffs.map((c) => c[0])).toEqual([5, -20]);
 });
 
 test('a full house makes room for new ones', () => {

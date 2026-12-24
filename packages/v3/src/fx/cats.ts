@@ -79,7 +79,7 @@ export function glitter(fx: Effects, x: number, y: number, z: number, size: numb
     m: M.puff,
     drag: 1,
     from: 0.4,
-    soft: 0.42,
+    puff: 0.8,
   });
 }
 
@@ -216,7 +216,7 @@ export function quake(
         fall: -3,
         drag: 3.1,
         from: 0.4,
-        ...(i % 3 ? { soft: 0.55 } : {}),
+        ...(i % 3 ? { puff: 0.8 } : {}),
       });
     }
   }

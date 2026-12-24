@@ -224,7 +224,7 @@ export class Twisters {
       for (let i = 0; i < 2; i++) {
         const a = game.chance() * Math.PI * 2;
         const m = game.world.land.top(t.x, t.y);
-        game.fx.dust(t.x + Math.cos(a) * 26, t.y + Math.sin(a) * 26, 3, m, 9, 0.7);
+        game.fx.dust(t.x + Math.cos(a) * 26, t.y + Math.sin(a) * 26, 3, m, 9);
       }
   }
 

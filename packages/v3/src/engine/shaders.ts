@@ -821,10 +821,8 @@ void main() {
 
 // ---- loose cubes: no blocks on them, so each of their sides is lit once, as a whole
 
-const CUBE = `
-layout(location=0) in vec4 a_at;       // its middle, and a side of it
-layout(location=1) in vec2 a_turn;     // turned about z, tipped (one way or, of smoke, the other)
-layout(location=2) in vec4 a_paint;    // the root of its colour, and its glow or how thick it is
+/** The corners of a cube, wherever it is and however it is turned: whoever has cubes makes them so. */
+export const CUBED = `
 uniform mat4 u_vp;
 uniform vec3 u_eye;
 uniform vec4 u_own;            // a place that is to be seen, and how wide a way to it is left free
@@ -832,29 +830,40 @@ uniform vec4 u_own;            // a place that is to be seen, and how wide a way
 // it, and three that belong to one of its three sides alone and speak for it
 const vec3 CORNERS[7] = vec3[7](vec3(1, 1, 1), vec3(-1, 1, 1), vec3(1, -1, 1), vec3(1, 1, -1),
   vec3(1, -1, -1), vec3(-1, 1, -1), vec3(-1, -1, 1));
-vec3 cube(out vec3 n) {
-  float c = cos(a_turn.x), s = sin(a_turn.x), d = cos(a_turn.y), t = sin(a_turn.y);
+// at: its middle; side: how long, and how much more of that it is along its first way; turn: how far
+// about z, how far tipped; k: which corner
+vec3 cubed(vec3 at, float side, float more, vec2 turn, int k, out vec3 n) {
+  float c = cos(turn.x), s = sin(turn.x), d = cos(turn.y), t = sin(turn.y);
   mat3 R = mat3(c * d, s * d, -t, -s, c, 0.0, c * t, s * t, d);
   // each of its ways is turned to this side
-  vec3 to = (u_eye - a_at.xyz) * R;
+  vec3 to = (u_eye - at) * R;
   R[0] *= to.x < 0.0 ? -1.0 : 1.0;
   R[1] *= to.y < 0.0 ? -1.0 : 1.0;
   R[2] *= to.z < 0.0 ? -1.0 : 1.0;
-  n = R[max(gl_VertexID - 4, 0)];
+  n = R[max(k - 4, 0)];
   // one that flies right past the eye hides nothing: none looks bigger than so much of the picture
-  float side = min(a_at.w, distance(u_eye, a_at.xyz) * 0.048);
+  side = min(side, distance(u_eye, at) * 0.048);
   if (u_own.w > 0.0) {
     // nor does any hide the vehicle one drives: what flies between that and the eye gets small
-    vec3 way = u_eye - u_own.xyz, off = a_at.xyz - u_own.xyz;
+    vec3 way = u_eye - u_own.xyz, off = at - u_own.xyz;
     float t = dot(off, way) / dot(way, way);
     float wide = u_own.w * (1.0 - 0.8 * t);
     float near = 1.0 - smoothstep(wide * 0.6, wide * 1.3, length(off - way * t));
     side *= 1.0 - 0.94 * near * smoothstep(0.24, 0.42, t);
   }
-  return a_at.xyz + R * (CORNERS[gl_VertexID] * (side * 0.5));
+  return at + R * (CORNERS[k] * (side * 0.5) + vec3(CORNERS[k].x * more * 0.5, 0.0, 0.0));
 }
 // what is the same all over a side is told by its own corner: the others need not work it out
 const int OWN = 4;
+`;
+const CUBE = `
+layout(location=0) in vec4 a_at;       // its middle, and a side of it
+layout(location=1) in vec3 a_turn;     // turned about z, tipped, and how much longer it is that way
+layout(location=2) in vec4 a_paint;    // the root of its colour, and its glow
+${CUBED}
+vec3 cube(out vec3 n) {
+  return cubed(a_at.xyz, a_at.w, a_turn.z, a_turn.xy, gl_VertexID, n);
+}
 `;
 
 export const CUBE_VS = `${HEAD}
@@ -912,32 +921,6 @@ void main() {
   // what burns throws no shadow, and the higher up a cube is the less is left of its shadow
   float left = a_paint.a > 0.2 ? 0.0 : clamp((150.0 - a_at.z) / 80.0, 0.0, 1.0);
   gl_Position = left > 0.0 ? u_vp * vec4(mix(a_at.xyz, cube(n), left), 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-}`;
-
-/** Smoke and dust: see-through cubes, lit softly. */
-export const SOFT_VS = `${HEAD}
-${LIGHTS}
-${SHOWN}
-${CUBE}
-uniform vec3 u_sun;
-${SHADE}
-flat out vec4 v_color;
-void main() {
-  vec3 n;
-  gl_Position = u_vp * vec4(cube(n), 1.0);
-  v_color = vec4(0.0);
-  if (gl_VertexID < OWN) return;
-  // right before the eye it thins out, or one would drive blind
-  float thick = a_paint.a * clamp(distance(u_eye, a_at.xyz) / 90.0 - 0.35, 0.0, 1.0);
-  float sun = sunlit(shadowed(a_at.xyz, vec3(0.0, 0.0, 1.0)));
-  vec3 light = SUN * (0.3 + 0.34 * max(dot(n, u_sun), 0.0)) * sun + mix(HORIZON, ZENITH, 0.3) * (0.42 + 0.14 * n.z);
-  v_color = vec4(shown(a_paint.rgb * a_paint.rgb * light) * thick, thick);
-}`;
-export const SOFT_FS = `${HEAD}
-flat in vec4 v_color;
-out vec4 o_color;
-void main() {
-  o_color = v_color;
 }`;
 
 /** The glow in the air about fire: light laid over the picture, thinning out to its edge. */

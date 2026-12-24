@@ -34,7 +34,7 @@ export function churns(
       fall: soft ? 0 : 300,
       drag: soft ? 1.6 : 0.2,
       from: soft ? 0.4 : 1,
-      ...(soft ? { soft: 0.5 } : {}),
+      ...(soft ? { puff: 0.8 } : {}),
     });
   }
 }

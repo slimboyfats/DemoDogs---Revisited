@@ -298,7 +298,7 @@ export class Arms {
     this.missiles.lets(v, from, a, v.prey);
     v.knock(v.x, v.y, -Math.cos(a) * 26 * v.spec.mass, -Math.sin(a) * 26 * v.spec.mass);
     for (let i = 0; i < 6; i++)
-      game.fx.dust(from[0] - Math.cos(a) * 26, from[1] - Math.sin(a) * 26, from[2], M.puff, 9, 0.5);
+      game.fx.dust(from[0] - Math.cos(a) * 26, from[1] - Math.sin(a) * 26, from[2], M.puff, 9);
     if (v === game.me) [game.fx.shake, game.felt] = [game.fx.shake + 3, Math.max(game.felt, 0.5)];
   }
 

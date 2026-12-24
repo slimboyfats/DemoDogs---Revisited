@@ -1,8 +1,8 @@
 import type { Shades } from './batch';
 import { linear, MATERIALS, materialOf } from './materials';
 
-/** Numbers to one: its middle and side, turn and tip, and its colour in one. */
-const SIZE = 7;
+/** Numbers to one: its middle and side, turn, tip and length, and its colour in one. */
+const SIZE = 8;
 
 /** How light or dark a cube may be beside what it is made of: no two next to each other are alike. */
 export const TONES = [0.74, 0.88, 1, 1.12] as const;
@@ -63,8 +63,8 @@ export class Swarm {
         gl.vertexAttribDivisor(k, 1);
       }
       gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, 0);
-      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, SIZE * 4, 16);
-      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, 24);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, SIZE * 4, 16);
+      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, 28);
       if (seen) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
         if (!i) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
@@ -75,7 +75,8 @@ export class Swarm {
   }
 
   /** One more: `m` its material, `much` its glow (0 to 2, over the material's own) or how thick
-   * it is (0 to 1), halved here or not by who draws it; `tone` which of `TONES` it has. */
+   * it is (0 to 1), halved here or not by who draws it; `tone` which of `TONES` it has; `more`: how
+   * many blocks longer it is along the way it is turned and tipped. */
   add(
     x: number,
     y: number,
@@ -86,6 +87,7 @@ export class Swarm {
     m: number,
     much: number,
     tone = 2,
+    more = 0,
   ): void {
     const o = this.n++ * SIZE;
     if (o === this.floats.length) {
@@ -101,7 +103,8 @@ export class Swarm {
     f[o + 3] = size;
     f[o + 4] = turn;
     f[o + 5] = tip;
-    this.bytes[o + 6] =
+    f[o + 6] = more;
+    this.bytes[o + 7] =
       (paints[m * 4 + tone]! | (Math.max(0, Math.min(255, much * 255)) << 24)) >>> 0;
   }
 
@@ -140,7 +143,7 @@ export class Swarm {
   shade(g: Shades): void {
     const f = this.floats;
     for (let i = 0, o = 0; i < this.n; i++, o += SIZE) {
-      const half = f[o + 3]! * 0.7;
+      const half = f[o + 3]! * 0.7 + f[o + 6]! * 0.5;
       g.put(f[o]!, f[o + 1]!, f[o + 2]!, half, half, half);
     }
   }

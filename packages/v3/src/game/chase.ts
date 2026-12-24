@@ -105,7 +105,8 @@ export class Chase {
   /** How high the vehicle is. */
   private high = 0;
   private there = false;
-  private rush = 0;
+  /** How far the picture has drawn back for a boost, 0 to 1. */
+  rush = 0;
   private open = 0;
   /** How much of a full load it shows now. */
   private load = 0;

@@ -507,7 +507,7 @@ export class Bout {
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2;
       const r = v.spec.hull.wide;
-      game.fx.dust(v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, v.z, v.z < 8 ? m : M.puff, 7, 0.5);
+      game.fx.dust(v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, v.z, v.z < 8 ? m : M.puff, 7);
     }
   }
 
