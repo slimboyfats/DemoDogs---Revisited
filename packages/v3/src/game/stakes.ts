@@ -14,13 +14,16 @@ export const HAULS = [
 /** Whoever has had so many off others, or out of what those have at home, without being struck has a
  * price on their head: not in the first seconds, nor so near to the end that it would run into that,
  * and so many seconds after the last one. They have it themselves if nobody strikes them for so long:
- * at home the clock stands still. */
+ * at home the clock stands still. Whoever is `driven` gets there sooner, as they lose more on the way, and
+ * for the first `alone` seconds the price draws nobody but them. */
 const WANTED = {
   from: { teams: 400, solo: 260 },
+  driven: 0.6,
   after: 20,
   before: 42,
   rests: 14,
-  lasts: 18,
+  lasts: 20,
+  alone: 8,
 } as const;
 /** What the price is: so much, and such a part of what they had, up to `most`. */
 const PRICE = { least: 150, part: 0.3, most: 400 } as const;
@@ -96,6 +99,11 @@ export class Stakes {
     return this.bout.times > 1 ? 0 : pays(n);
   }
 
+  /** What of that somebody nobody drives goes for. */
+  draws(who: number): number {
+    return this.wanted && this.wanted.left < WANTED.lasts - WANTED.alone ? this.price(who) : 0;
+  }
+
   /** One more that was somebody else's is on a vehicle. */
   has(who: number): void {
     this.took[who]!++;
@@ -130,11 +138,13 @@ export class Stakes {
     if (clock < WANTED.after || clock < this.rests || bout.left < WANTED.before * bout.brief)
       return;
     let who = -1;
-    let most: number = WANTED.from[bout.rules] - 1;
-    for (const [i, v] of game.vehicles.entries())
-      if (v.alive && took[i]! > most) [who, most] = [i, took[i]!];
+    let most = 1;
+    for (const [i, v] of game.vehicles.entries()) {
+      const much = took[i]! / (WANTED.from[bout.rules] * (v.driven ? WANTED.driven : 1));
+      if (v.alive && much >= most) [who, most] = [i, much];
+    }
     if (who < 0) return;
-    const price = Math.round(Math.min(PRICE.most, PRICE.least + most * PRICE.part) / 10) * 10;
+    const price = Math.round(Math.min(PRICE.most, PRICE.least + took[who]! * PRICE.part) / 10) * 10;
     this.wanted = { who, price, left: WANTED.lasts };
     const v = game.vehicles[who]!;
     if (v === game.me) {
@@ -142,8 +152,9 @@ export class Stakes {
       game.noise('alarm', v.x, v.y, 0.8);
       return;
     }
-    const says = bout.foes(game.me, v) ? `SMASH THEM: +${price}` : 'KEEP THEM SAFE';
-    game.news.push({ text: `${game.called(v)} IS WANTED! ${says}`, tone: 'good' });
+    if (!bout.foes(game.me, v)) return;
+    const text = `${game.called(v)} IS WANTED! SMASH THEM: +${price}`;
+    game.news.push({ text, tone: 'good' });
     game.noise('prize', game.me.x, game.me.y, 0.6);
   }
 

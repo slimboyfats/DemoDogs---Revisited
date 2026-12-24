@@ -275,7 +275,7 @@ export class Fetcher implements Mind {
       const by = v.special ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
       const much =
-        (Math.min(room, has) + WORTH.foe + bout.stakes.price(game.who(o))) *
+        (Math.min(room, has) + WORTH.foe + bout.stakes.draws(game.who(o))) *
         bout.thieves.worth(o, game.time);
       const wants = bout.evens.hunts(o) * (bout.teams ? 1 : ALONE);
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants);

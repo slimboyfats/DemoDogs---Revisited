@@ -116,7 +116,7 @@ export class Goals {
     const { bout, me, vehicles } = this.game;
     const v = vehicles[bout?.stakes.wanted?.who ?? -1];
     if (!v?.alive || bout!.over || !bout!.foes(me, v) || bout!.housed(v, v.x, v.y)) return null;
-    return { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 34 };
+    return { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 64 };
   }
 
   /** What there is to go for now. */
