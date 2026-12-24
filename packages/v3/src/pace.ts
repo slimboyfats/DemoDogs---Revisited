@@ -23,12 +23,17 @@ const REST = 20;
 /** How many of them may be late: now and then one is, whatever is drawn. */
 const FEW = 0.06;
 const MANY = 0.25;
+/** From how many times as long as it should have been on a picture is late. */
+const LATE = 1.35;
 /** What part of its time the page itself may need before being late is its own fault. */
 const OWN = 0.7;
 /** How much sharper it gets with each good look, and for how long it leaves that alone after it was
  * too much, in milliseconds: twice as long each time, up to so long. */
 const STEP = 0.03;
 const WAITS = { first: 5000, most: 160_000 } as const;
+/** What was too sharp once is not tried again so soon: it stays that far under it for so many times as
+ * long, or it goes to and fro between too much and a little less for good. */
+const UNDER = { by: 0.93, waits: 3 } as const;
 
 export class Pace {
   /** Milliseconds between two pictures of the screen: the least that was seen, sixty to begin. */
@@ -50,8 +55,14 @@ export class Pace {
   /** For how long it is not to get any sharper, and for how long the next time. */
   private waits = 0;
   private patience: number = WAITS.first;
+  /** Whether it got sharper since it was too much. */
+  private tried = false;
+  /** The sharpest it may be, and for how much longer. */
+  private top = 1;
+  private under = 0;
   /** How sharp it was with half as many. */
   private calm = 1;
+  private resting = false;
   /** Draw whenever it is asked to: for a test of what the phone can do. */
   free = false;
 
@@ -78,7 +89,7 @@ export class Pace {
   /** Something else is drawn from now on: what was too much before may not be now. */
   again(): void {
     this.failed = false;
-    this.waits = 0;
+    this.waits = this.under = 0;
     this.patience = WAITS.first;
     this.anew();
   }
@@ -98,7 +109,19 @@ export class Pace {
     return this.period < SIXTY * 0.8;
   }
 
+  get rests(): boolean {
+    return this.resting;
+  }
+
+  /** While there is only something to pick on the screen: a phone in the hand stays cool. */
+  set rests(rests: boolean) {
+    if (rests === this.resting) return;
+    this.resting = rests;
+    this.anew();
+  }
+
   private get every(): number {
+    if (this.resting && !this.free) return Math.max(1, Math.floor(SIXTY / this.period + 0.2));
     return this.free || this.quick ? 1 : Math.max(1, Math.floor(SIXTY / this.period + 0.2));
   }
 
@@ -121,11 +144,16 @@ export class Pace {
     gaps.sort((a, b) => a - b);
     // most of them are held up now and then, none comes too soon but by a hair
     const usual = gaps[12]!;
-    if (usual > 3 && usual < this.period * 0.95) {
-      this.period = usual;
+    // some say no more than whole milliseconds: what they come to is told by many of them
+    const like = gaps.filter((g) => Math.abs(g - usual) < Math.min(1.6, usual * 0.2));
+    const is = like.reduce((a, b) => a + b, 0) / like.length;
+    gaps.length = 0;
+    if (usual <= 3) return;
+    if (Math.abs(is - this.period) < this.period * 0.05) this.period += (is - this.period) * 0.3;
+    else if (is < this.period) {
+      this.period = is;
       this.anew();
     }
-    gaps.length = 0;
   }
 
   private anew(): void {
@@ -144,13 +172,15 @@ export class Pace {
     const due = this.every * this.period;
     this.frames++;
     this.long += ms;
-    if (ms > due + this.period * 0.6) {
+    // a screen that never got to say how quick it is counts by its own pictures all the same
+    if (ms > Math.min(due + this.period * 0.6, due * LATE)) {
       if (own > due * OWN) this.busy++;
       else this.late++;
     }
     if (this.long < LOOK) return;
     const [late, busy] = [this.late / this.frames, this.busy / this.frames];
     this.waits -= this.long;
+    this.under -= this.long;
     this.frames = this.late = this.busy = this.long = 0;
     // now and then one is late whatever is drawn; it has to go on for a while to mean something
     this.bad = late + busy > FEW ? this.bad + 1 : 0;
@@ -166,8 +196,13 @@ export class Pace {
 
   /** The chip cannot keep up. */
   private slower(late: number): void {
+    // only a try to be sharper that came to nothing makes it wait longer; something heavy that goes
+    // on for a while is over some day
+    if (this.tried) this.patience = Math.min(this.patience * 2, WAITS.most);
+    this.tried = false;
     this.waits = this.patience;
-    this.patience = Math.min(this.patience * 2, WAITS.most);
+    this.under = this.patience * UNDER.waits;
+    this.top = this.scale * UNDER.by;
     const next = this.scale * (late > 0.6 ? 0.82 : 0.93);
     if (this.quick && this.speed === 'auto' && (this.fixed || next < WORTH)) this.steady();
     else if (!this.fixed) this.scale = Math.max(LEAST, next);
@@ -177,13 +212,19 @@ export class Pace {
   private steady(): void {
     this.quick = false;
     this.failed = true;
+    this.under = 0;
     if (!this.fixed) this.scale = Math.max(this.scale, this.calm);
     this.anew();
   }
 
   private better(): void {
     if (!this.fixed && this.scale < 1) {
-      if (this.waits <= 0) this.scale = Math.min(1, this.scale + STEP);
+      const top = this.under > 0 ? this.top : 1;
+      const next = Math.min(top, this.scale + STEP);
+      if (this.waits <= 0 && next > this.scale) {
+        this.scale = next;
+        this.tried = true;
+      }
     } else if (this.good > 40) this.patience = WAITS.first;
     // time to spare for all we know
     const enough = this.fixed || this.scale > 0.98;
