@@ -32,7 +32,7 @@ const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
 /** The last so many seconds are what a round is about: whatever is brought home then counts double. Where
  * there are no homes all that is smashed does, and not what was somebody's: or it would be twice as
  * much each time it goes from one to another, and all of them would end with as much as they can hold. */
-const FINALE = { left: 30, times: 2 } as const;
+const FINALE = { left: 20, times: 2 } as const;
 /** So many brought home at one go are a feast there, and how many it takes for the greatest. */
 const FEAST = { least: 120, most: 1100 } as const;
 /** How many are on each side. */

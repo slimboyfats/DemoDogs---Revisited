@@ -12,15 +12,16 @@ import type { Vehicle } from './vehicle';
  */
 
 /** From how many seconds before the end on it gets hotter, and when it is as hot as it gets. */
-const HEATS = { from: 50, full: 25 } as const;
-/** What that does: how much sooner a tank is full, how much less one waits for a missile, and how much
+const HEATS = { from: 50, full: 20 } as const;
+/** What that does, the last two of them only where there are sides: on one's own everybody is after
+ * whoever has the most as it is, and more of that made a dice of the end. How much sooner a tank is full, how much less one waits for a missile, and how much
  * more those that nobody drives want what others have on them and at home. */
 const HOTTER = { tank: 1.4, loads: 0.5, dares: 0.7 } as const;
 /** In the very last seconds whoever has blocks on is on the way home with them, and there is so much
  * more in stopping them. */
 const STOPS = { from: 14, more: 2.2 } as const;
 /** A drum is struck in the last seconds, so far apart at first and at the end. */
-const DRUM = { from: 30, slow: 1.5, fast: 0.42, loud: 0.45 } as const;
+const DRUM = { from: 20, slow: 1.2, fast: 0.42, loud: 0.45 } as const;
 /** The last run: how many seconds it goes on at the most, how fast one gets home, about, and how many
  * seconds one needs there to have all of it off. */
 const RUN = { most: 8, fast: 330, off: 0.6 } as const;
@@ -49,17 +50,17 @@ export class Finish {
 
   /** What part of the time one waits for something to let go. */
   get loads(): number {
-    return 1 - HOTTER.loads * this.heat;
+    return this.bout.teams ? 1 - HOTTER.loads * this.heat : 1;
   }
 
   /** How much more those dare that nobody drives. */
   get dares(): number {
-    return 1 + HOTTER.dares * this.heat;
+    return this.bout.teams ? 1 + HOTTER.dares * this.heat : 1;
   }
 
   /** And how much more they are after somebody. */
   get hunts(): number {
-    return this.dares * (this.bout.left < STOPS.from ? STOPS.more : 1);
+    return this.dares * (this.bout.teams && this.bout.left < STOPS.from ? STOPS.more : 1);
   }
 
   step(dt: number): void {

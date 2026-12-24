@@ -358,7 +358,9 @@ export class Planet implements Prey {
       if (big > 0.3) r.cubes.add(x, y, z, big, turn, tip, m, glow, tone);
     };
     const thin = SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz);
-    const wide = EDGE * this.swells;
+    // its cubes swell with it, or one would see through between them
+    const { swells } = this;
+    const wide = EDGE * swells;
     const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
     for (let k = 0; k < this.top; k++) {
       const core = k < CORE.n;
@@ -370,7 +372,7 @@ export class Planet implements Prey {
       else {
         // no two of them lie quite the same
         const turn = a + ((own & 7) - 3.5) * 0.03;
-        const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin;
+        const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin * swells;
         put(wx, wy, mz + z, size, turn, 0, this.m[k]!, 0, own & 3);
       }
     }

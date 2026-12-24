@@ -200,7 +200,7 @@ export class Round {
     if (!bout) return;
     // the clock stands still in the last run: it says how long that goes on
     this.time(bout.finish.run < 0 ? minutes(bout.left) : `+${Math.ceil(bout.finish.run)}`);
-    this.late(bout.left < 30);
+    this.late(bout.times > 1);
     const n = me.alive ? (me.load?.n ?? 0) : 0;
     // where that is what counts, what one had when it was over stays there
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);

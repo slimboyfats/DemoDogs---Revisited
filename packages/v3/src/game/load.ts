@@ -453,7 +453,7 @@ export class Load {
         to[0]! * x + to[4]! * y + to[8]! * z + to[12]!,
         to[1]! * x + to[5]! * y + to[9]! * z + to[13]!,
         to[2]! * x + to[6]! * y + to[10]! * z + to[14]!,
-        sizeOf(own) * (left > 0 ? 1 + POPS.size * left : 1),
+        sizeOf(own) * wide * (left > 0 ? 1 + POPS.size * left : 1),
         v.a + turn,
         v.pitch,
         this.m[k]!,
