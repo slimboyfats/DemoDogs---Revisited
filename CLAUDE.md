@@ -189,6 +189,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   arena says where they stand (`Pitch.screens`) and has a frame of its own (models/screens.ts). What the crowd's cameras
   do is worked out from the clock and `game.cheer` (world/flashes.ts). The painted ground is kept as the screen shows
   it, so whatever asks what colour it has compares colours as shown.
+- **What comes into V3's picture is there by then** (engine/kept.ts, world/land.ts). What is done by and by goes by time and
+  not by picture (`Kept.much`: so much a sixtieth of a second), or a phone that draws thirty a second has it twice as
+  late. What is missing comes before what only looks another way by now, and where one is all of a sudden (`ELSEWHERE`:
+  from the first screen to the grid, a new round) all in the picture is painted in that one. Whoever knows where one
+  will be says so (`Land.expects`). A thing whose ground is not known yet is drawn as from afar, so what is to be read
+  on it is written two blocks wide, high and deep at an even place, and its `Kind` `reads`. The tables of the meshes
+  (`PAGE` in engine/store.ts) are filled by faces, not by rectangles, and `readies` makes them before the round. Ask the
+  chip nothing in a picture (`getParameter` and the like). Judge a change with builders two and a half times as slow and
+  at thirty pictures a second.
 - **What is not in V3's picture is left out before it costs anything**: by whole squares of the world (`Grid.seen` in
   world/scene.ts, `Land.draw`), then by the thing (`r.sees`, `r.close`), and a mesh none of whose things is seen is
   passed over in every pass (`Handle.seen`). What looks all squares over does so only once the eye has gone some blocks
