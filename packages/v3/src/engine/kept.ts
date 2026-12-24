@@ -4,7 +4,7 @@ import { bind, bindArray, colorTarget, drop, type Program, type Target, texture 
 import { Halves, pages, type Way } from './halves';
 import { sq } from './exact';
 import type { Vec3 } from './math';
-import { Coats } from './coats';
+import { AGAIN, Coats } from './coats';
 import { FINE, PAD, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
 import { PASS, type Store } from './store';
@@ -88,9 +88,15 @@ export type Tools = Readonly<
   >
 >;
 
-/** What it does for a frame, over and above what that frame cannot do without. `some`: squares of a
- * world that comes into sight as one goes. */
-const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4 } as const;
+/** What it does for a frame, over and above what that frame cannot do without, where there are sixty
+ * of them a second. `some`: squares of a world that comes into sight as one goes, `behind` if many of
+ * those in the picture are missing; `again`: such as look another way by now. */
+const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4, behind: 8, again: 2 } as const;
+/** So many that are missing are many. */
+const MANY = 8;
+/** Milliseconds to a frame there; and one that comes after so many times that long does no more. */
+const USUAL = 1000 / 60;
+const LONGEST = 3;
 /** There what lies nearer than this is painted at once. */
 const AT_ONCE = 230;
 /** Points to a square of the sun's map at the most, and how broad the whole of it may be. */
@@ -361,6 +367,10 @@ export class Kept {
 
   private readonly batch: Batch;
   private frame = 0;
+  /** When the last frame was, and how much of what is to be done by and by is this one's: whoever
+   * draws half as many does twice as much in each, or all comes twice as late. */
+  private when = 0;
+  private share = 1;
   private maps: {
     readonly sun: Rounds;
     readonly over: Rounds;
@@ -476,6 +486,9 @@ export class Kept {
    */
   step(still: Still, look: Look, day: Float32Array, sun: Vec3, all: boolean): void {
     this.frame++;
+    const now = performance.now();
+    this.share = Math.min(LONGEST, Math.max(0.5, (now - this.when) / USUAL));
+    this.when = now;
     const { view, cast } = look;
     const whole = still.whole !== undefined;
     // of a big world only what lies about a place: that comes square by square, with all it takes
@@ -486,7 +499,7 @@ export class Kept {
     const { sun: suns, over: overs, round: rounds } = maps!;
     const paint = some
       ? this.nearest(this.sheet!, still, look, all)
-      : this.choose(this.sheet!, still, look, view, all ? Infinity : SPARE.paint, !all);
+      : this.choose(this.sheet!, still, look, view, all ? Infinity : this.much(SPARE.paint), !all);
     const close = this.near ? this.closest(this.near, still, look, all) : [];
     const lists = { sun: [] as Spot[], over: [] as Spot[], round: [] as Spot[] };
 
@@ -509,8 +522,8 @@ export class Kept {
     }
     if (some) {
       for (const [r, l, area, most] of [
-        [suns, lists.sun, cast, SPARE.sun],
-        [rounds, lists.round, grown(view, 4), SPARE.round],
+        [suns, lists.sun, cast, this.much(SPARE.sun)],
+        [rounds, lists.round, grown(view, 4), this.much(SPARE.round)],
       ] as const)
         for (const { a, b } of r.stale.values())
           if (touches(area, a, b)) have(r, l, a, b, false, most);
@@ -580,7 +593,7 @@ export class Kept {
     gl.uniform2fv(p.u('u_stillAt'), stillAt);
     gl.uniform1i(p.u('u_about'), Number(this.coats.round));
     gl.uniform3fv(p.u('u_walls'), walls);
-    this.coats.paint(p, this.known, all, UNITS);
+    this.coats.paint(p, this.known, all ? Infinity : this.much(AGAIN), UNITS);
   }
 
   /** Whether the sun's map is as it should be all over a stretch. */
@@ -892,18 +905,38 @@ export class Kept {
   }
 
   /** The squares of a big world to paint now: those near the place the picture is about at once, of
-   * the others some, those in the picture first and the nearest of them before all. */
+   * the others some, those in the picture first and the nearest of them before all. Those that only
+   * look another way by now wait for none that is missing, nor any of these for them: where a lot is
+   * blown up there is no end of them. */
   private nearest(sheet: Sheet, still: Still, { within, at: [x, y] }: Look, all: boolean): Spot[] {
     const { frame, reach } = this;
-    const l: (Spot & { far: number; now: boolean })[] = [];
+    const now: Spot[] = [];
+    const missing: (Spot & { far: number })[] = [];
+    const old: typeof missing = [];
+    let seen = 0;
     sheet.about(x, y, reach, still.whole!, frame, ({ a, b }, far, p) => {
       if (!still.soil(a, b) || (p && !all && frame - p.since < REST)) return;
-      const now = all || (!p && far < AT_ONCE);
-      l.push({ a, b, far: within(a, b) ? far : far + reach, now });
+      if (all || (!p && far < AT_ONCE)) {
+        now.push({ a, b });
+        return;
+      }
+      const shows = within(a, b);
+      if (shows && !p) seen++;
+      (p ? old : missing).push({ a, b, far: shows ? far : far + reach });
     });
-    l.sort((p, q) => p.far - q.far);
-    let n = 0;
-    return l.filter((s) => (s.now || n++ < SPARE.some) && sheet.place(s));
+    for (const [l, most] of [
+      [missing, seen > MANY ? SPARE.behind : SPARE.some],
+      [old, SPARE.again],
+    ] as const) {
+      l.sort((p, q) => p.far - q.far);
+      now.push(...l.slice(0, this.much(most)));
+    }
+    return now.filter((s) => sheet.place(s));
+  }
+
+  /** So many of something a frame, as long as this one is. */
+  private much(n: number): number {
+    return Math.max(1, Math.round(n * this.share));
   }
 
   /** The squares near the eye to paint finely now, those nearest to it first: they look well enough
@@ -917,7 +950,7 @@ export class Kept {
       l.push({ a, b, far: within(a, b) ? far : far + CLOSE });
     });
     l.sort((p, q) => p.far - q.far);
-    return l.slice(0, all ? undefined : SPARE.near).filter((s) => sheet.place(s));
+    return l.slice(0, all ? undefined : this.much(SPARE.near)).filter((s) => sheet.place(s));
   }
 
   private paint(
