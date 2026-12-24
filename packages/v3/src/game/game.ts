@@ -2228,6 +2228,7 @@ export class Game {
     const { ram, mass } = v.spec;
     const { breach, each } = this.bout ? WALLS : HOUSES;
     if (Math.max(speed, v.flying ? -v.vz : 0) * ram < breach) return false;
+    this.bout?.smash.breaks(v, s, { x, y, z });
     const load = this.ruins.bore(v, s);
     if (!load) return false;
     const fast = v.speed;
@@ -2420,6 +2421,8 @@ export class Game {
         b.y -= ny * out * (1 - gives);
         if (t.v <= 0) continue;
         if (this.rams(b, a, t.v) || this.rams(a, b, t.v)) continue;
+        // how fast each came at the other, before that changes it
+        const came = [-(a.vx * nx + a.vy * ny), b.vx * nx + b.vy * ny] as const;
         const j = (1.35 * t.v * p * q) / (p + q);
         if (!stands) a.knock(x, y, nx * j, ny * j);
         if (!stood) b.knock(x, y, -nx * j, -ny * j);
@@ -2430,7 +2433,7 @@ export class Game {
         if (a === this.me || b === this.me)
           this.felt = Math.max(this.felt, Math.min(0.8, t.v / 260));
         if (friends) continue;
-        this.bout?.rammed(a, b, x, y, t.z, t.v);
+        this.bout?.rammed(a, b, x, y, t.z, t.v, came);
         if (t.v < 110) continue;
         const r = (much: number): number => Math.min(5, 1.2 + (t.v * much) / 80);
         this.scrape(a, x, y, t.z, r(q / (p + q)), nx * 40, ny * 40, b);

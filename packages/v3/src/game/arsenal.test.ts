@@ -199,7 +199,8 @@ describe('a ram', () => {
     expect(rams(230)).toEqual([0, 0]);
     const [lost, got] = rams(420);
     expect(lost).toBeGreaterThan(150);
-    expect(lost).toBeLessThan(400);
+    // into the side of somebody flat out is as much as there is to have
+    expect(lost).toBeLessThanOrEqual(420);
     expect(got).toBeGreaterThan(lost * 0.6);
   });
 
@@ -250,10 +251,10 @@ describe('who has just been struck', () => {
     // two that run into one another while one of them is: that costs them nothing
     const had = range.left;
     foe.safe = 1;
-    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500);
+    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500, [500, 0]);
     expect(range.left).toBe(had);
     foe.safe = 0;
-    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500);
+    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500, [500, 0]);
     expect(range.left).toBeLessThan(had * 0.7);
   });
 });
