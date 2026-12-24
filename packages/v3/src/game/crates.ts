@@ -225,9 +225,11 @@ export class Crates {
   met(v: Vehicle, driver: boolean): Crate | null {
     const { long, wide } = v.spec.hull;
     const { half } = this;
-    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const c = Math.cos(v.a);
+    const s = Math.sin(v.a);
     for (const o of this.all) {
-      const [dx, dy] = [o.x - v.x, o.y - v.y];
+      const dx = o.x - v.x;
+      const dy = o.y - v.y;
       if (Math.abs(dx) > 80 || Math.abs(dy) > 80 || !this.there(o) || v.z > o.z + half - 4)
         continue;
       if (o.own && !driver) continue;

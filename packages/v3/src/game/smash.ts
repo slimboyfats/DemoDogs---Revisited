@@ -378,7 +378,8 @@ export class Smash {
       // it goes through whoever is on its own side
       return true;
     }
-    const [p, q] = [this.at(a, b), this.at(b, a)];
+    const p = this.at(a, b);
+    const q = this.at(b, a);
     if (!p && !q) return false;
     // of two that come at each other like that the faster one has it
     const [by, hit] = p && (!q || a.speed >= b.speed) ? [a, b] : [b, a];

@@ -826,14 +826,17 @@ export class Bout {
     // the fewer there are, the more often one gets through between them
     if (!load?.n || load.n < COVER.by * COVER.gaps * this.game.roll()) return Infinity;
     const [front, back, side, high] = load.box;
-    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const c = Math.cos(v.a);
+    const s = Math.sin(v.a);
     const to = (x: number, y: number): [number, number] => {
-      const [dx, dy] = [x - v.x, y - v.y];
+      const dx = x - v.x;
+      const dy = y - v.y;
       return [dx * c + dy * s, dy * c - dx * s];
     };
     const [au, aw] = to(ax, ay);
     const [bu, bw] = to(bx, by);
-    let [from, till] = [0, 1];
+    let from = 0;
+    let till = 1;
     // the pile is round, the box about it is not: a little less of that will do
     for (const [a, b, lo, hi] of [
       [au, bu, -back * 0.92, front * 0.92],
@@ -845,7 +848,8 @@ export class Bout {
         if (a < lo || a > hi) return Infinity;
         continue;
       }
-      const [p, q] = [(lo - a) / d, (hi - a) / d];
+      const p = (lo - a) / d;
+      const q = (hi - a) / d;
       from = Math.max(from, Math.min(p, q));
       till = Math.min(till, Math.max(p, q));
     }

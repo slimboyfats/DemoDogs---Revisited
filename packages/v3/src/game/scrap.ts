@@ -575,22 +575,26 @@ export class Scrap {
     return -1;
   }
 
+  /** It flies on by itself from there on, and is still on its way. */
+  private lets(i: number): boolean {
+    this.is[i] = Is.Flying;
+    return true;
+  }
+
   /** To whoever pulls it. Gives back whether it is still on its way. */
   private comes(i: number, dt: number): boolean {
     const { game } = this;
     const v = game.vehicles[this.by[i]!];
-    const lets = (): boolean => {
-      this.is[i] = Is.Flying;
-      return true;
-    };
-    if (!v?.alive || v.load?.full || v.away) return lets();
-    const [dx, dy, dz] = [v.x - this.x[i]!, v.y - this.y[i]!, v.z + v.spec.mid + 4 - this.z[i]!];
+    if (!v?.alive || v.load?.full || v.away) return this.lets(i);
+    const dx = v.x - this.x[i]!;
+    const dy = v.y - this.y[i]!;
+    const dz = v.z + v.spec.mid + 4 - this.z[i]!;
     const far = Math.hypot(dx, dy, dz) || 1;
     const mine = this.owed[i] === this.by[i];
-    if (far > (mine ? OWED.reach * 1.3 : MAGNET.lets) + v.load!.reach) return lets();
+    if (far > (mine ? OWED.reach * 1.3 : MAGNET.lets) + v.load!.reach) return this.lets(i);
     // out of the others' dome it has to get first: until then it flies along behind
     const out = this.home[i]! < 0;
-    if (!out && this.due[i]! < game.time) return lets();
+    if (!out && this.due[i]! < game.time) return this.lets(i);
     if (out && far < COMES.there + v.load!.reach * 0.7) {
       v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!);
       game.bout?.got(v, this.by[i]!, this.whose[i]!);
@@ -611,7 +615,7 @@ export class Scrap {
     );
     this.dwells(i);
     // what gets into its own side's dome on its way is home; through the others' it only goes
-    return this.home[i]! >= 0 && this.home[i] === v.team ? lets() : true;
+    return this.home[i]! >= 0 && this.home[i] === v.team ? this.lets(i) : true;
   }
 
   // ---- what is done to them
@@ -904,13 +908,15 @@ export class Scrap {
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
     const { time } = this.game;
-    const [fx, fy] = [Math.sin(heading), Math.cos(heading)];
+    const fx = Math.sin(heading);
+    const fy = Math.cos(heading);
     // what is behind the eye need not be sent
     const back = -away * Math.cos(tilt) - 12;
     for (let i = 0; i < MOST; i++) {
       const is = this.is[i]!;
       if (is === Is.Gone) continue;
-      const [x, y] = [this.x[i]!, this.y[i]!];
+      const x = this.x[i]!;
+      const y = this.y[i]!;
       if ((x - at[0]) * fx + (y - at[1]) * fy < back) continue;
       const own = this.own[i]!;
       const lies = is === Is.Lying;

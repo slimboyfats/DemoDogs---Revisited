@@ -51,15 +51,21 @@ export class Trail {
   back(far: number): Vec3 {
     let [x, y, z] = this.now;
     let left = far;
-    for (let i = 0; i < this.most; i++) {
-      const [u, v, w] = this.place(i);
+    const { all, most, last } = this;
+    for (let i = 0; i < most; i++) {
+      const o = ((last + i) % most) * 3;
+      const u = all[o]!;
+      const v = all[o + 1]!;
+      const w = all[o + 2]!;
       const l = Math.hypot(u - x, v - y, w - z);
       if (l > left) {
         const k = left / l;
         return [x + (u - x) * k, y + (v - y) * k, z + (w - z) * k];
       }
       left -= l;
-      [x, y, z] = [u, v, w];
+      x = u;
+      y = v;
+      z = w;
     }
     return [x, y, z];
   }

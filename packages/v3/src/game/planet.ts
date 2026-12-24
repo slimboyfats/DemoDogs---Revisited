@@ -390,8 +390,12 @@ export class Planet implements Prey {
       const { k, since } = coming[i]!;
       const own = this.own[k]!;
       const u = Math.min(1, (time - since) / COMES.takes);
-      const [fx, fy, fz] = [this.from[k * 3]!, this.from[k * 3 + 1]!, this.from[k * 3 + 2]!];
-      const [sx, sy, sz] = [at[k * 3]! * EDGE, at[k * 3 + 1]! * EDGE, at[k * 3 + 2]! * EDGE];
+      const fx = this.from[k * 3]!;
+      const fy = this.from[k * 3 + 1]!;
+      const fz = this.from[k * 3 + 2]!;
+      const sx = at[k * 3]! * EDGE;
+      const sy = at[k * 3 + 1]! * EDGE;
+      const sz = at[k * 3 + 2]! * EDGE;
       const starts = Math.atan2(fy, fx);
       // where its place will have got to by then
       const ends = Math.atan2(sy, sx) + (since + COMES.takes) * HANGS.turns * way;
@@ -403,7 +407,8 @@ export class Planet implements Prey {
       const down = smooth((u - 0.52) / 0.48);
       const wide = mix(mix(Math.hypot(fx, fy), far, up), Math.hypot(sx, sy), down);
       const z = mix(mix(fz, this.tilts(b) * far, up), sz, down);
-      const [x, y] = [this.x + Math.cos(b) * wide, this.y + Math.sin(b) * wide];
+      const x = this.x + Math.cos(b) * wide;
+      const y = this.y + Math.sin(b) * wide;
       put(x, y, mz + z, sizeOf(own), own + time * 6, own + time * 5, this.m[k]!, 0, own & 3);
     }
   }

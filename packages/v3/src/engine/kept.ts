@@ -615,6 +615,10 @@ export class Kept {
   /** Whether all is known about what stands on a stretch and is so high: where its shadow falls and
    * what stands about it. Only in a big world there are places of which it is not. */
   knows({ x0, y0, x1, y1 }: Area, high: number): boolean {
+    return this.sure(x0, y0, x1, y1, high);
+  }
+
+  sure(x0: number, y0: number, x1: number, y1: number, high: number): boolean {
     if (this.reach === Infinity) return true;
     const { sun, round } = this.maps!;
     if (!round.all(x0, y0, x1, y1)) return false;

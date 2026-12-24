@@ -14,11 +14,11 @@ export interface Touch {
   readonly v: number;
 }
 
-const rims = new Map<string, readonly (readonly [number, number])[]>();
+const rims = new Map<number, Float64Array>();
 
-/** Places round a vehicle's hull, a few blocks apart. */
-function rim(long: number, wide: number): readonly (readonly [number, number])[] {
-  const k = `${long},${wide}`;
+/** Places round a vehicle's hull, a few blocks apart: two numbers one after another. */
+function rim(long: number, wide: number): Float64Array {
+  const k = long * 4096 + wide;
   let l = rims.get(k);
   if (!l) {
     const out: [number, number][] = [];
@@ -26,7 +26,7 @@ function rim(long: number, wide: number): readonly (readonly [number, number])[]
     const m = Math.ceil(wide / 2.5);
     for (let i = -n; i <= n; i++) out.push([(i / n) * long, wide], [(i / n) * long, -wide]);
     for (let i = 1 - m; i < m; i++) out.push([long, (i / m) * wide], [-long, (i / m) * wide]);
-    rims.set(k, (l = out));
+    rims.set(k, (l = Float64Array.from(out.flat())));
   }
   return l;
 }
@@ -39,18 +39,29 @@ export function touch(v: Vehicle, s: Solid): Touch | null {
   const c = Math.cos(v.a);
   const d = Math.sin(v.a);
   let n = 0;
-  let [x, y, z] = [0, 0, 0];
-  for (const [fx, fy] of rim(long, wide)) {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  const round = rim(long, wide);
+  const middle = (low + high) / 2;
+  for (let i = 0; i < round.length; i += 2) {
+    const fx = round[i]!;
+    const fy = round[i + 1]!;
     const px = v.x + c * fx - d * fy;
     const py = v.y + d * fx + c * fy;
-    for (const h of [low, (low + high) / 2, high]) {
-      if (!s.at(px, py, v.z + h)) continue;
-      n++;
-      x += px;
-      y += py;
-      z += v.z + h;
-      break;
+    // the lowest of three places one over another
+    let h = low;
+    if (!s.at(px, py, v.z + h)) {
+      h = middle;
+      if (!s.at(px, py, v.z + h)) {
+        h = high;
+        if (!s.at(px, py, v.z + h)) continue;
+      }
     }
+    n++;
+    x += px;
+    y += py;
+    z += v.z + h;
   }
   if (!n) return null;
   x /= n;
@@ -62,7 +73,8 @@ export function touch(v: Vehicle, s: Solid): Touch | null {
   let ny = ((v.y - y) / to) * 2.5;
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const [ax, ay] = [Math.cos(a), Math.sin(a)];
+    const ax = Math.cos(a);
+    const ay = Math.sin(a);
     for (const r of [3, 6.5]) {
       if (s.at(x + ax * r, y + ay * r, z)) continue;
       nx += ax;

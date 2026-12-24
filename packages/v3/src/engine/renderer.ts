@@ -465,7 +465,10 @@ export class Renderer {
   about(h: Handle, m: Mat4): boolean {
     const { kept } = this;
     if (kept.reach === Infinity) return true;
-    return kept.knows(about(m[12]!, m[13]!, Math.min(h.reach, 32)), Math.max(m[14]!, 0) + 32);
+    const x = m[12]!;
+    const y = m[13]!;
+    const r = Math.min(h.reach, 32);
+    return kept.sure(x - r, y - r, x + r, y + r, Math.max(m[14]!, 0) + 32);
   }
 
   /** The same where one knows that all is known about the place. `shades`: it throws a shadow. */
@@ -521,7 +524,8 @@ export class Renderer {
       this.plain.leave(a, b);
       if (this.living[0] || still.tufts) {
         const [x, y, z] = this.from;
-        const [mx, my] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
+        const mx = (a + 0.5) * SQUARE;
+        const my = (b + 0.5) * SQUARE;
         this.blades.square(m[12]!, m[13]!, layer, Math.hypot(mx - x, my - y, z));
       }
     }

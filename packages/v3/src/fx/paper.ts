@@ -150,7 +150,8 @@ function paint(
   const oval = (x: number, y: number, rx: number, ry: number, of: number): void => {
     for (let b = Math.floor(y - ry); b <= y + ry; b++)
       for (let a = Math.floor(x - rx); a <= x + rx; a++) {
-        const [u, v] = [(a + 0.5 - x) / rx, (b + 0.5 - y) / ry];
+        const u = (a + 0.5 - x) / rx;
+        const v = (b + 0.5 - y) / ry;
         if (u * u + v * v <= 1) put(a, b, of);
       }
   };
@@ -170,7 +171,8 @@ function paint(
   // the helmet, with a stripe
   for (let y = 0; y < 9; y++)
     for (let x = 4; x < 24; x++) {
-      const [u, v] = [(x + 0.5 - mid) / 10.4, (y + 0.5 - 10) / 10];
+      const u = (x + 0.5 - mid) / 10.4;
+      const v = (y + 0.5 - 10) / 10;
       if (u * u + v * v > 1) continue;
       put(x, y, y === 8 ? dim(c.helmet) : Math.abs(x + 0.5 - mid) < 2 ? INK.white : c.helmet);
     }

@@ -636,7 +636,8 @@ export class Vehicle {
     }
     if (spec.kind === 'hover') {
       // a hole is hardly there for a cushion of air, as long as two of its corners are beside it
-      let [most, next] = [-Infinity, -Infinity];
+      let most = -Infinity;
+      let next = -Infinity;
       for (const up of h) {
         next = Math.max(next, Math.min(most, up));
         most = Math.max(most, up);
