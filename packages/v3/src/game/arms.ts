@@ -48,7 +48,7 @@ export const HOLDS: Readonly<Record<Arm, number>> = {
   missile: 3,
   hook: 2,
   wave: 2,
-  laser: 2.1,
+  laser: 2.9,
   ball: 7,
 };
 /** What goes on for so many seconds; and what goes on by itself once it was set off, until there is
@@ -217,7 +217,7 @@ export class Arms {
     const { game, bare } = this;
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
-      if (bare[i]! < LOADS) continue;
+      if (bare[i]! < LOADS * game.bout!.evens.waits(v)) continue;
       this.give(v, 'missile', 1);
       if (v === game.me) game.noise('crate', v.x, v.y, 0.7);
     }

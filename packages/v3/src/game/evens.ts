@@ -13,14 +13,18 @@ import type { Vehicle } from './vehicle';
 /** By how many cubes one has to be ahead for all of it: a side, and one who is on its own. */
 const FAR = { teams: 2000, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind: before they stop
- * easing off, and before they are after whoever drives more than they are after anybody. */
-const GIVES = { pace: 500, minds: 700 } as const;
+ * easing off, and before they are after whoever drives more than they are after anybody. With what
+ * they let go they make up for it before that: hands have more off others with it than they do. */
+const GIVES = { pace: 500, minds: 700, arms: -800 } as const;
 /** How much slower those go then that nobody drives, or faster if they are as far behind; how much
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
  * after somebody who drives. */
 const PACE = 0.2;
 const RAIDS = 0.8;
 const HUNTS = 0.5;
+/** How much longer those that are ahead wait until they let something go at somebody, and for the next
+ * missile once they have nothing; or how much less, if they are behind. */
+const WAITS = 0.6;
 /** What those that nobody drives have off somebody who does goes by that as well, and `least` of it is
  * left at the least. */
 const SPARES = { much: 0.7, least: 0.35 } as const;
@@ -29,7 +33,7 @@ const BONE = 420;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: whatever is near
  * somebody who drives is worth so much more to those that nobody does, against them or with them, less
  * and less up to so far off. */
-const DRAWS = { foes: 1.1, mates: 0.7, solo: 0.5, far: 1700 } as const;
+const DRAWS = { foes: 1.1, mates: 0.7, solo: 0.35, far: 1700 } as const;
 /** Every so many seconds it looks how things stand. */
 const LOOKS = 0.5;
 
@@ -91,6 +95,11 @@ export class Evens {
   /** How much the others are after one. */
   hunts(v: Vehicle): number {
     return v.driven ? 1 + HUNTS * this.lead(v, GIVES.minds) : 1;
+  }
+
+  /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is. */
+  waits(v: Vehicle): number {
+    return v.driven ? 1 : 1 + WAITS * this.lead(v, GIVES.arms);
   }
 
   /** How much more a place is worth to one because somebody who drives is there. */

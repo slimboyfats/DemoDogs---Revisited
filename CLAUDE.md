@@ -282,22 +282,23 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   every vehicle is a magnet for them, and they cling to it all over (`Load`: seats filled one after another, a heap on
   the roof that grows into a hill; beyond `FULL` they count and are not seen) without ever making it bigger. Joel's own
   words are the brief: driven from behind like Rocket League, no gun that fires all the time, few and simple buttons (a
-  stick, BOOST, JUMP, and one for what is out of a crate while one has it: ui/arena.css), few things on a massive
-  lawn, and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and
-  anybody is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which
-  `Drops` lets down twice a round, as it does whatever was destroyed). One that is left alone is whole again by itself.
-  Rivals are `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a
-  while what they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute;
-  a new thing of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their
-  time). The boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between them; `FIRST` has something to
-  smash before everybody's nose at the start. What a round comes to is settled as its time is up
-  (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are ahead,
-  hurry and raid more while behind (`GIVES`: how far a side with people may be ahead first; turn that when rivals got
-  better or worse), and the golden bone comes down nearer to whoever is behind; never where people are on both sides.
-  Sides are mixed by weight (`Bout.side`). Judge a change to it over whole rounds by a stand-in for a thumb, a new one
-  and a good one, with other makes and fields each time, thirty or more of them (of two rounds one may well end 2,000
-  apart, so sixteen tell little): how much they gather and bring home, how long they stand still, and who wins (a new
-  one a little more than half of them in teams, and about 4th on one's own).
+  stick, BOOST, JUMP, and one for what is out of a crate while one has it: ui/arena.css), few things on a massive lawn,
+  and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and anybody
+  is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which `Drops` lets
+  down twice a round, as it does whatever was destroyed). One that is left alone is whole again by itself. Rivals are
+  `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a while what
+  they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute; a new thing
+  of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their time). The
+  boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between
+  them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
+  time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
+  ahead, hurry, raid more and have the next missile sooner while behind (`GIVES`: how far a side with people may be
+  ahead first; turn that when rivals got better or worse: `arms` does most, `pace` next to nothing), and the golden bone
+  comes down nearer to whoever is behind; never where people are on both sides. Sides are mixed by weight (`Bout.side`).
+  Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
+  fields each time, thirty or more of them (of two rounds one may well end 2,000 apart, so sixteen tell little): how
+  much they gather and bring home, how long they stand still, and who wins (a new one a little more than half of them in
+  teams, and about 4th on one's own).
 - **In the arena blocks are easy to get, and lost only by a hard smash or a shot** (Joel: "the pick up of debree is to
   hard, it build to little to the car", then "you should only be able to steal when someone smashes hard or shoot you ,
   add missiles and other fitting weapons"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
@@ -307,29 +308,31 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   how much of that flies over (`Bout.hits`). What a side brings home is its `Planet` (game/planet.ts, Joel: "like a
   floating ball of debree like a planet"): a ball of cubes over the middle of its dome, filled from the inside, that
   others raid by driving or jumping into it flat out (`Scrap.raids`, `Bout.raids`) and shoot pieces out of
-  (`Scrap.grabs`); what they knock out is owed to them, and trails them until they are out of that dome. Each
-  phone counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN"
-  beside the vehicle and under the words at the top, and nowhere else: those lines, two at most, are for what others
-  do). Rivals do all of it too: at most
-  one a side raids at a time (`RAIDS` in fetcher.ts), and whoever drives and is behind is robbed less (`Evens.robs`).
-  What keeps it from being unfair: nothing comes off anybody under their own dome, no hit takes much more than half of
-  a pile, and one that nobody drives takes less off somebody who does (`KIND`). In `solo` there are no homes and so no
-  planets. Judge it by: how much of a broken thing is on whoever broke it after 3 s (nearly all), what a raid brings
-  (300 to 500 of 3,000), and how often the lead changes.
+  (`Scrap.grabs`); what they knock out is owed to them, and trails them until they are out of that dome. Each phone
+  counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN" beside
+  the vehicle and under the words at the top, and nowhere else: those lines, two at most, are for what others do).
+  Rivals do all of it too: at most one a side raids at a time (`RAIDS` in fetcher.ts), and whoever drives and is behind
+  is robbed less (`Evens.robs`). What keeps it from being unfair: nothing comes off anybody under their own dome, no
+  smash takes more than 70 per cent of a pile (`RAMS.most`), and one that nobody drives takes less off somebody who does
+  (`KIND`). In `solo` there are no homes and so no planets. Judge it by: how much of a broken thing is on whoever broke
+  it after 3 s (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
 - **What is let go at one another in an arena** is one button and always to be had: crates hang in rows across the way
   to the middle (`spots` in world/pitch.ts), bigger than those of a race and back after `LATER` s, and whoever has had
   nothing for `LOADS` s has a missile. Each is a file of its own with its numbers at the top (missiles.ts, hooks.ts: a
   magnet on a chain, waves.ts: a ring that runs over the ground, lasers.ts, balls.ts: a wrecking ball; gloves.ts,
-  twisters.ts, the rockets and raids.ts are older), and what one sees of them is fx/arsenal.ts, in the colour of
-  whoever let it go. All of them are seen and heard to come, and there is something to be done about it: one jumps over
-  a missile or a wave as it gets there (`Arms.comes`; JUMP turns red then: `JUMPS` in ui/hud.ts; `Ducks` is how rivals
-  do it), any blast, wave or ball sets a missile off in the air (`Missiles.shaken`), a laser is a thin red line before
-  it burns, and one is safe at home. A missile keeps low and gets over what stands in its way (`CLEARS`), else half of
-  them ended in a tree. `FINDS` says how far off each finds somebody: it is a wide pitch, so missiles go far, those
-  nobody drives are drawn to where somebody does (`Evens.draws`), and a pink arrow shows the way to somebody
-  (`Goals.loot`). A new one is a name in `ARMS` and `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and
-  its line in `HOLDS`, `NEXT`, `FINDS`. Judge a change by whole rounds: how often there is somebody to shoot at while one
-  has something (about a third of the time), how many shots are let go at whoever drives and how many strike.
+  twisters.ts, the rockets and raids.ts are older), and what one sees of them is fx/arsenal.ts, in the colour of whoever
+  let it go. All of them are seen and heard to come, and there is something to be done about it: one jumps over a
+  missile or a wave as it gets there (`Arms.comes`; JUMP turns red then: `JUMPS` in ui/hud.ts; `Ducks` is how rivals do
+  it), any blast, wave or ball sets a missile off in the air (`Missiles.shaken`), a laser is a thin red line before it
+  burns (it stays on whoever it was set off at, goes through everybody in its line, and those of rivals come round
+  slowly enough to drive out of), and one is safe at home. A missile keeps low and gets over what stands in its way
+  (`CLEARS`), else half of them ended in a tree; it goes up after somebody only if they were up there before they had to
+  be (`goes`), so whoever jumps when told has it go by under them, in every make: try that with a low one too. `FINDS`
+  says how far off each finds somebody: it is a wide pitch, so missiles go far, those nobody drives are drawn to where
+  somebody does (`Evens.draws`), and a pink arrow shows the way to somebody (`Goals.loot`). A new one is a name in
+  `ARMS` and `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`.
+  Judge a change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the
+  time), how many shots are let go at whoever drives and how many strike.
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all

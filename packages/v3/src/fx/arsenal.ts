@@ -11,6 +11,8 @@ const LINKS = 1.3;
 /** The wall that a wave is: so many cubes high, each so much further back than the one under it and a
  * little smaller; how far apart they are round it; and how much lower it is at the end of its way. */
 const WALL = { high: 4, up: 10, back: 8, size: 16, less: 2.5, apart: 15, ends: 0.35 } as const;
+/** The ground is pressed down before it: how broad that is, and how much brighter its crest. */
+const PRESSED = { wide: 44, much: 0.75 } as const;
 /** What winds round a beam: how far apart they are along it, how far off it, how fast they turn. */
 const WINDS = { every: 13, off: 8, turns: 17 } as const;
 
@@ -112,6 +114,7 @@ export function wall(
   m: number,
 ): void {
   const low = 1 - k * WALL.ends;
+  r.pools.wave(x, y, floor(x, y) + 1, far, PRESSED.wide, PRESSED.much * low);
   const n = Math.max(18, Math.round((far * Math.PI * 2) / WALL.apart));
   for (let i = 0; i < n; i++) {
     const a = ((i + (i % 2) * 0.12) / n) * Math.PI * 2;

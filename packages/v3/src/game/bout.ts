@@ -701,7 +701,7 @@ export class Bout {
     const hard = Math.min(RAMS.most, RAMS.least + (speed - RAMS.from) / RAMS.all);
     const [p, q] = [a.spec.mass * (40 + a.speed), b.spec.mass * (40 + b.speed)];
     let felt = false;
-    for (const [v, by, k] of [
+    for (const [v, by, heavy] of [
       [a, b, (2 * q) / (p + q)],
       [b, a, (2 * p) / (p + q)],
     ] as const) {
@@ -709,8 +709,9 @@ export class Bout {
       if (nose < RAMS.nose || time < (spared.get(v) ?? 0)) continue;
       spared.set(v, time + RAMS.spares);
       felt = true;
-      const on = Math.min(1, nose * 1.6 - 0.2) * Math.max(0.5, Math.min(1.4, k));
-      const n = Math.floor((v.load!.n * hard + 10) * on * this.mild(v, by));
+      const on = Math.min(1, nose * 1.6 - 0.2) * Math.max(0.5, Math.min(1.4, heavy));
+      const k = on * this.mild(v, by);
+      const n = Math.floor(v.load!.n * Math.min(RAMS.most, hard * k) + 10 * k);
       this.sheds(v, n, x, y, z, 130 + speed * 0.5, by, SPOILS.ram);
     }
     if (!felt) return;
