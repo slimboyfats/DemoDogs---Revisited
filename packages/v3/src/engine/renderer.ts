@@ -29,6 +29,7 @@ import {
 import { Plain } from './plain';
 import { Cheers } from './cheers';
 import { POOL_FS, POOL_VS, Pools } from './pools';
+import { Flights, FLOWN_SUN_VS, FLOWN_VS } from './flights';
 import { PUFF_FS, PUFF_SUN_VS, PUFF_VS, Puffs } from './puffs';
 import { Screens } from './screens';
 import * as S from './shaders';
@@ -150,6 +151,8 @@ export class Renderer {
   /** Smoke, dust and fire in heaps. */
   readonly puffs: Puffs;
   readonly halos: Swarm;
+  /** Loose cubes that fly by themselves, if there are any (`of`). */
+  readonly flights: Flights;
   /** What tyres have left on the ground: these stay until they are cleared. */
   readonly marks = new Marks();
   /** Shade and light on the ground for this frame. */
@@ -200,6 +203,8 @@ export class Renderer {
     | 'pool'
     | 'cube'
     | 'cubeSun'
+    | 'flown'
+    | 'flownSun'
     | 'puff'
     | 'puffSun'
     | 'halo'
@@ -280,6 +285,8 @@ export class Renderer {
       pool: make('pool', POOL_VS, POOL_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
       cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.depthFS()),
+      flown: make('flown', FLOWN_VS, S.CUBE_FS),
+      flownSun: make('flownSun', FLOWN_SUN_VS, S.depthFS()),
       puff: make('puff', PUFF_VS, PUFF_FS),
       puffSun: make('puffSun', PUFF_SUN_VS, S.depthFS()),
       halo: make('halo', S.HALO_VS, S.HALO_FS),
@@ -307,6 +314,7 @@ export class Renderer {
     this.kept = new Kept(gl, this.store, takes, this.programs);
     this.cubes = new Swarm(gl);
     this.puffs = new Puffs(gl);
+    this.flights = new Flights(gl);
     this.halos = new Swarm(gl, true);
 
     this.matTex = texture(gl, gl.NEAREST);
@@ -661,7 +669,7 @@ export class Renderer {
    */
   rehearse(draws: () => void): void {
     const { marks, pools } = this;
-    this.tries = true;
+    this.tries = this.flights.tries = true;
     for (const l of [this.cubes, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
     this.puffs.add(0, 0, 0, 0, 0, 0, 0, 1, M.ash);
     pools.shade(0, 0, 0, 0, 0, 0, 0, 1);
@@ -669,7 +677,7 @@ export class Renderer {
     if (none) marks.lay(0, 0, 0, 0, 0, 0);
     draws();
     if (none) marks.clear();
-    this.tries = false;
+    this.tries = this.flights.tries = false;
   }
 
   /** Draw everything handed over since the last frame, and forget it. */
@@ -707,6 +715,11 @@ export class Renderer {
     this.dusky.begin(area, kept.slope);
     this.cubes.shade(this.dusky);
     this.puffs.shade(this.dusky);
+    const { of: flown } = this.flights;
+    if (flown?.n) {
+      flown.shades(kept.slope);
+      this.dusky.flecks(flown);
+    }
     all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
     const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
       all.pick(pass, { at: eye }, { from, to }),
@@ -744,7 +757,8 @@ export class Renderer {
     all.send(UNIT.u_things);
     this.cubes.send();
     const some = this.kept.reach < Infinity;
-    this.puffs.send();
+    this.puffs.send(eye);
+    this.flights.send();
     this.halos.send();
 
     bind(gl, UNIT.u_mats, this.matTex);
@@ -793,6 +807,7 @@ export class Renderer {
     for (const [l, name] of [
       [this.cubes, 'cubeSun'],
       [this.puffs, 'puffSun'],
+      [this.flights, 'flownSun'],
     ] as const) {
       if (!l.n) continue;
       gl.disable(gl.CULL_FACE);
@@ -800,7 +815,8 @@ export class Renderer {
       gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
       const [x, y, z] = this.sun;
       gl.uniform3f(p.u('u_eye'), x * 1e6, y * 1e6, z * 1e6);
-      l.draw();
+      if (l instanceof Flights) l.draw(p.u('u_now'));
+      else l.draw(true);
       gl.enable(gl.CULL_FACE);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -837,12 +853,14 @@ export class Renderer {
       for (const [l, name] of [
         [this.cubes, 'cube'],
         [this.puffs, 'puff'],
+        [this.flights, 'flown'],
       ] as const) {
         if (!l.n) continue;
         p = programs[name].use();
         below(p);
         gl.uniform4f(p.u('u_own'), 0, 0, 0, 0);
-        l.draw();
+        if (l instanceof Flights) l.draw(p.u('u_now'));
+        else l.draw();
       }
       gl.frontFace(gl.CCW);
       heaven();
@@ -889,6 +907,12 @@ export class Renderer {
       lit(p);
       leaves(p);
       this.cubes.draw();
+    }
+    if (this.flights.n) {
+      p = programs.flown.use();
+      lit(p);
+      leaves(p);
+      this.flights.draw(p.u('u_now'));
     }
     if (this.puffs.n) {
       p = programs.puff.use();
@@ -939,10 +963,16 @@ export class Renderer {
       },
       this.tries,
     );
-    const more = (this.cubes.n ? 2 : 0) + (this.puffs.n ? 2 : 0) + (this.halos.n ? 1 : 0);
+    const more =
+      (this.cubes.n ? 2 : 0) +
+      (this.flights.n ? 2 : 0) +
+      (this.puffs.n ? 2 : 0) +
+      (this.halos.n ? 1 : 0);
     const { rectangles, calls } = all.tally;
     this.drawn = { rectangles, calls: calls + more, sun: casts, above: 0 };
-    this.cubes.n = this.puffs.n = this.halos.n = this.rings.n = 0;
+    for (const l of [this.cubes, this.puffs, this.halos]) l.clear();
+    this.flights.of = null;
+    this.rings.n = 0;
     this.blades.end();
     all.clear();
     this.cuts = false;

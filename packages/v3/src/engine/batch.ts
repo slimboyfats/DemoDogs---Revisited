@@ -73,6 +73,8 @@ export interface From {
  * reaches from there along each axis. */
 export interface Shades {
   put(x: number, y: number, z: number, w: number, d: number, h: number): void;
+  /** The same for something small, `half` a side of it; gives back whether that is anywhere at all. */
+  speck(x: number, y: number, z: number, half: number): boolean;
   /** Whether any of them may fall on a thing. */
   any(x: number, y: number, z: number, w: number, d: number, h: number): boolean;
 }

@@ -224,6 +224,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   passed over in every pass (`Handle.seen`). What looks all squares over does so only once the eye has gone some blocks
   (`STEP`). And nothing is drawn for the first time in a fight: `Renderer.rehearse` draws one of everything behind the
   curtain, with a hole in it, so a new program or a new way to draw goes in there.
+- **V3's loose cubes fly on the chip by themselves** (fx/bits.ts, engine/flights.ts): one is told only where, when and
+  how fast it set off, and `flies` in the shader works out where it is; `Bits.where` is the same sum, so change both.
+  The page touches one again only when something happens to it (it strikes the ground, a blast pushes it, it ends), so
+  12,000 cost what 4,000 did. Fire and smoke (engine/puffs.ts) are still moved by the page, and cost the chip far more.
 - **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
   painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
   one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
