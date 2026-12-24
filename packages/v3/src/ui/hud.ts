@@ -378,6 +378,8 @@ export class Hud {
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       // the more one has, the bigger it is
       const r = 1.9 + 2 * Math.min(1, (v.load?.n ?? 0) / PILES);
+      if (bout.stakes.price(this.game.who(v)))
+        yield { x: v.x, y: v.y, r: r + 2.2 + Math.sin(time * 7), color: GOLD, edge: NAVY };
       yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
     }
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };

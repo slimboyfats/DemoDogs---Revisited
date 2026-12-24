@@ -107,6 +107,18 @@ export const CROWN = [
   '............',
   '.##########.',
 ] as const;
+/** Over whoever has a price on their head. */
+export const STAR = [
+  '.....#.....',
+  '....###....',
+  '....###....',
+  '###########',
+  '.#########.',
+  '..#######..',
+  '..#######..',
+  '.####.####.',
+  '.##.....##.',
+] as const;
 /** What there is to be won in all the arenas together. */
 export const CUP = [
   '..########..',

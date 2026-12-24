@@ -21,6 +21,7 @@ import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
 import { Smash } from './smash';
+import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
 import type { Prey, Tuned, Vehicle } from './vehicle';
@@ -166,6 +167,8 @@ export class Bout {
   readonly smash: Smash;
   readonly thieves: Thieves;
   readonly evens: Evens;
+  /** What there is to be won and lost all the while. */
+  readonly stakes: Stakes;
   private readonly below: Below;
   private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
@@ -202,6 +205,7 @@ export class Bout {
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
     this.evens = new Evens(game, this);
+    this.stakes = new Stakes(game, this, all);
     this.wonder = wonderIn(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
@@ -399,6 +403,7 @@ export class Bout {
     this.gets[who]! += n;
     const stolen = from >= 0 && from !== who;
     if (stolen) this.steals[who]! += n;
+    if (stolen || from === PLANETS) this.stakes.has(who);
     if (v !== game.me) return;
     const raided = from === PLANETS;
     this.sums.add('got', n, stolen ? 'stolen' : raided ? 'raided' : null);
@@ -456,6 +461,7 @@ export class Bout {
     for (const p of this.planets) p.times = times;
     if (!teams) for (const v of vehicles) v.load!.times = times;
     this.evens.step();
+    this.stakes.step(dt);
     this.drops.step(dt, was);
     this.tells(was);
     if (this.left <= 0) this.ends();
@@ -580,6 +586,7 @@ export class Bout {
       this.feasts(v, who);
       return;
     }
+    this.stakes.brings(who, load.n);
     const planet = this.planets[v.team]!;
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
@@ -600,6 +607,8 @@ export class Bout {
   /** All that one had is home: the more that was, the more of a feast it is there. */
   private feasts(v: Vehicle, who: number): void {
     const { game, hauls } = this;
+    const more = this.stakes.hauled(who);
+    if (more) this.adds(v, who, more);
     const n = hauls[who]!;
     hauls[who] = 0;
     if (n < FEAST.least) return;
@@ -612,6 +621,19 @@ export class Bout {
       game.noise('jackpot', x, y, 0.5 + 0.5 * big);
       game.fx.jolt(v.x, v.y, 1.5 + 2.5 * big);
     }
+  }
+
+  /** So many more are home for how many it was at one go: in gold. */
+  private adds(v: Vehicle, who: number, n: number): void {
+    const { game } = this;
+    const planet = this.planets[v.team]!;
+    for (let k = 0; k < n; k++)
+      planet.takes(v.x, v.y, v.z + 40, k % 3 ? M.gold : M.goldLight, k & 255);
+    this.brings[who]! += n;
+    this.hauls[who]! += n;
+    if (v !== game.me) return;
+    this.sums.add('home', n);
+    game.news.push({ text: `BIG HAUL! +${n}`, big: true, tone: 'good' });
   }
 
   /** One had something great roll home, so many cubes of it. */
@@ -701,7 +723,10 @@ export class Bout {
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
     let theirs = 0;
-    if (by && v.alive) this.strikes(v, n / Math.max(load.n, MERCY.room));
+    if (by && v.alive) {
+      this.strikes(v, n / Math.max(load.n, MERCY.room));
+      this.stakes.struck(v, by, n, load.n);
+    }
     if (v === game.me && !safe) this.sums.add('lost', Math.min(n, load.n));
     for (let k = Math.min(n, load.n); k > 0; k--) {
       const i = load.loosest(v, x, y, z, roll);
@@ -726,6 +751,7 @@ export class Bout {
         mine ? to : -1,
       );
     }
+    if (by) this.stakes.robs(v, by, theirs);
     if (by && v === game.me) this.sums.takes(by, theirs);
   }
 
@@ -812,6 +838,7 @@ export class Bout {
     const { game } = this;
     const foe = by && this.foes(v, by) ? by : null;
     for (const s of v.rig.parts) s.by = game.who(foe);
+    if (foe) this.stakes.struck(v, foe, 0, 0, true);
     if (!load?.n) return;
     if (this.housed(v, v.x, v.y)) {
       this.sheds(v, load.n, v.x, v.y, v.z + 40, 90);
@@ -971,6 +998,7 @@ export class Bout {
     for (const p of this.pads.all) yield p.back;
     yield* this.scrap.print();
     yield* this.drops.print();
+    yield* this.stakes.print();
     if (this.wonder) yield* this.wonder.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
