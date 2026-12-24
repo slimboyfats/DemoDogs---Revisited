@@ -117,11 +117,15 @@ describe('an arena', () => {
       const [mate, foe] = [of(0).find((v) => v !== stage.me)!, of(1)[0]!];
       return { mates: mate.help, foes: foe.help };
     };
-    const [behind, ahead] = [goes(400, 3600), goes(3600, 400)];
+    const [behind, ahead] = [goes(400, 3600), goes(5200, 400)];
     expect(behind.foes).toBeLessThan(0.9);
     expect(behind.mates).toBeGreaterThan(1.1);
     expect(ahead.foes).toBeGreaterThan(1.1);
     expect(ahead.mates).toBeLessThan(0.9);
+    // a lead that is not much yet is left to the side that people are on
+    const little = goes(2000, 400);
+    expect(little.foes).toBeLessThanOrEqual(1);
+    expect(little.mates).toBeGreaterThanOrEqual(1);
     // and those against one are as good as they are set to be
     game.rivals = 0.8;
     const easy = goes(400, 3600);

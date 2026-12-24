@@ -92,7 +92,9 @@ bool cloud(vec2 c) {
 }
 void main() {
   vec3 way = normalize(v_way);
-  // below where it meets the land one looks into a mirror, if there is anything to be seen at all
+  // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
+  // clouds have no sides in there
+  int sides = way.z < 0.0 ? 0 : 7;
   way.z = abs(way.z);
   vec3 c = heaven(way);
   float glow = max(dot(way, u_sun), 0.0);
@@ -109,7 +111,7 @@ void main() {
     vec2 next = (cell + max(to, 0.0) - at) / (go + sign(go) * 1e-6);
     float hit = cloud(cell) ? 1.0 : 0.0;
     vec3 seen = vec3(0.80, 0.88, 0.96);
-    for (int i = 0; i < 7 && hit < 0.5; i++) {
+    for (int i = 0; i < sides && hit < 0.5; i++) {
       bool x = next.x < next.y;
       float t = x ? next.x : next.y;
       if (t > more) break;

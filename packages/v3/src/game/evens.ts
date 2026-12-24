@@ -12,8 +12,9 @@ import type { Vehicle } from './vehicle';
 
 /** By how many cubes one has to be ahead for all of it: a side, and one who is on its own. */
 const FAR = { teams: 2600, solo: 700 } as const;
-/** How many a side of four that people are on may be ahead before the others mind. */
-const GIVES = 700;
+/** How many a side of four that people are on may be ahead before the others mind: before they stop
+ * easing off, and before they are after whoever drives more than they are after anybody. */
+const GIVES = { pace: 1700, minds: 700 } as const;
 /** How much slower those go then that nobody drives, or faster if they are as far behind; how much
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
  * after somebody who drives. */
@@ -31,7 +32,7 @@ const LOOKS = 0.5;
 const held = (v: number): number => Math.max(-1, Math.min(1, v));
 
 export class Evens {
-  /** How far each side is ahead, up to 1, or behind, down to -1. */
+  /** How many cubes each side is ahead, or behind if that is under 0. */
   private readonly ahead: number[] = [];
   /** Whether it is people against those that nobody drives, and which sides the people are on. */
   private on = false;
@@ -50,8 +51,7 @@ export class Evens {
     const theirs = (this.theirs = new Set(game.people.map((v) => v.team)));
     if (bout.teams) {
       this.on = theirs.size === 1;
-      const gives = this.on ? (theirs.has(0) ? GIVES : -GIVES) : 0;
-      ahead[0] = held((bout.score(0) - bout.score(1) - gives) / FAR.teams);
+      ahead[0] = bout.score(0) - bout.score(1);
       ahead[1] = -ahead[0];
       return;
     }
@@ -60,40 +60,45 @@ export class Evens {
     const best = (some: readonly number[]): number =>
       Math.max(0, ...some.map((k) => bout.score(k)));
     const [people, others] = [[...theirs], all.filter((k) => !theirs.has(k))].map(best);
-    for (const k of all)
-      ahead[k] = held((bout.score(k) - (theirs.has(k) ? others! : people!)) / FAR.solo);
+    for (const k of all) ahead[k] = bout.score(k) - (theirs.has(k) ? others! : people!);
   }
 
-  private lead(v: Vehicle): number {
-    return this.on ? (this.ahead[v.team] ?? 0) : 0;
+  /** How far the side of one is ahead, up to 1, or behind, down to -1, once people have been given
+   * so many of theirs. */
+  private lead({ team }: Pick<Vehicle, 'team'>, gives: number): number {
+    if (!this.on) return 0;
+    const { rules, teams } = this.bout;
+    const less = teams ? (this.theirs.has(team) ? -gives : gives) : 0;
+    return held(((this.ahead[team] ?? 0) + less) / FAR[rules]);
   }
 
   /** What part of its speed one goes at: those who are against people as good as they are set to be. */
   pace(v: Vehicle): number {
     if (v.driven) return 1;
     const skill = this.on && !this.theirs.has(v.team) ? this.game.skill : 1;
-    return skill * (1 - PACE * this.lead(v));
+    return skill * (1 - PACE * this.lead(v, GIVES.pace));
   }
 
   /** How much one wants what is in the dome of the others, 1 being as it is. */
   raids(v: Vehicle): number {
-    return v.driven ? 1 : 1 - RAIDS * this.lead(v);
+    return v.driven ? 1 : 1 - RAIDS * this.lead(v, GIVES.pace);
   }
 
   /** How much the others are after one. */
   hunts(v: Vehicle): number {
-    return v.driven ? 1 + HUNTS * this.lead(v) : 1;
+    return v.driven ? 1 + HUNTS * this.lead(v, GIVES.minds) : 1;
   }
 
   /** How much of what `by` would knock or pull off one it does: whoever is behind is robbed less, and
    * whoever leads more. */
   robs(v: Vehicle, by: Vehicle): number {
-    return v.driven && !by.driven ? Math.max(SPARES.least, 1 + SPARES.much * this.lead(v)) : 1;
+    if (!v.driven || by.driven) return 1;
+    return Math.max(SPARES.least, 1 + SPARES.much * this.lead(v, GIVES.minds));
   }
 
   /** How far along the pitch from its middle the golden bone comes down. */
   get bone(): number {
     const { teams, arena } = this.bout;
-    return teams ? -Math.sign(arena.homes[0]!.x) * BONE * (this.ahead[0] ?? 0) : 0;
+    return teams ? -Math.sign(arena.homes[0]!.x) * BONE * this.lead({ team: 0 }, GIVES.minds) : 0;
   }
 }

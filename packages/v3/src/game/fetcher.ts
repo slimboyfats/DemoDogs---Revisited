@@ -44,6 +44,13 @@ const WORTH = { foe: 45, planet: 1100, arms: 110, pad: 40 } as const;
 const SEES = { foe: 1500, thing: 1100, crate: 1300, fast: 380 } as const;
 /** From how near one drives straight at what it is after, whatever it is. */
 const STRAIGHT = 230;
+/** Right at the middle of something that stands there, or of a planet, one drives on: straight through
+ * and out at the other side for so many seconds, and comes again. It would go round and round in there
+ * otherwise. */
+const RUNS = { near: 46, on: 0.75, least: 40 } as const;
+/** Whoever is at something for so many seconds, that near to it, and has got no more than a few cubes
+ * in those, leaves it alone for a while, and what is right beside it. */
+const TIRES = { near: 80, after: 2.6, few: 12, rests: 13, wide: 60 } as const;
 /** To blow somebody up one has to be flat out: with so much in the tank, and not much on it, one goes
  * for that, from so far off. */
 const FLAT = { tank: 0.42, load: 420, from: 760 } as const;
@@ -99,6 +106,13 @@ export class Fetcher implements Mind {
    * what rolls about. */
   private readonly leaps: Leaps | null;
   private readonly shuns: Shuns;
+  /** Which way it drives on through something, and until when. */
+  private out = 0;
+  private until = 0;
+  /** For how long it has been at something, how many cubes it had on then, and what it leaves alone. */
+  private at = 0;
+  private had = 0;
+  private dull: { readonly x: number; readonly y: number; readonly until: number }[] = [];
 
   constructor(
     private readonly game: Game,
@@ -126,13 +140,15 @@ export class Fetcher implements Mind {
   reset(): void {
     this.way.reset();
     this.goal = null;
-    this.next = this.robbed = 0;
+    this.next = this.robbed = this.until = this.at = 0;
+    this.dull.length = 0;
     this.bout.thieves.goes(this.own, null);
   }
 
   drive(v: Vehicle, on: Sight): Controls {
     const { game } = this;
     if (this.bout.over) return { ...idle(), brake: v.ahead > 20 };
+    this.tires(v, on.dt);
     if (game.time >= this.next || this.done(v)) {
       this.next = game.time + THINKS.every;
       this.goal = this.thinks(v);
@@ -170,6 +186,22 @@ export class Fetcher implements Mind {
     if (held && game.roll() < dt * FLEES.hops * (this.leaps ? SOARS : 1)) c.jump = true;
   }
 
+  /** It has been at the same place for long, and there is nothing in that. */
+  private tires(v: Vehicle, dt: number): void {
+    const { game, goal } = this;
+    const n = v.load!.n;
+    if (n > this.had + TIRES.few || n < this.had) [this.had, this.at] = [n, 0];
+    if (!goal || goal.kind === 'home' || goal.kind === 'foe' || goal.kind === 'wonder') return;
+    const { x, y } = goal.kind === 'thing' ? goal.s : goal;
+    const near = TIRES.near + (goal.kind === 'thing' ? goal.s.reach : 0);
+    const by = Math.hypot(x - v.x, y - v.y) < near;
+    this.at = by ? this.at + dt : Math.max(0, this.at - dt);
+    if (this.at < TIRES.after) return;
+    this.dull = this.dull.filter((d) => d.until > game.time);
+    this.dull.push({ x, y, until: game.time + TIRES.rests });
+    this.at = this.next = 0;
+  }
+
   /** Whether there is nothing more to what it is at. */
   private done(v: Vehicle): boolean {
     const { goal } = this;
@@ -199,6 +231,7 @@ export class Fetcher implements Mind {
     // so many cubes for each second it takes to get them
     const weigh = (goal: Goal, x: number, y: number, cubes: number, more = 0): void => {
       const { takes, gets } = WORK[goal.kind];
+      if (this.leaves(goal, x, y)) return;
       const much =
         ((cubes * gets) / (takes + more + Math.hypot(x - v.x, y - v.y) / SEES.fast)) *
         taste[goal.kind] *
@@ -269,6 +302,24 @@ export class Fetcher implements Mind {
     return best;
   }
 
+  /** Whether it has had enough of what is there. */
+  private leaves({ kind }: Goal, x: number, y: number): boolean {
+    if (kind === 'home' || kind === 'foe') return false;
+    const { time } = this.game;
+    return this.dull.some((d) => d.until > time && Math.hypot(x - d.x, y - d.y) < TIRES.wide);
+  }
+
+  /** Whether it is on its way out of something at the other side. */
+  private runs(v: Vehicle, goal: Goal, off: number): boolean {
+    const { time } = this.game;
+    if (time < this.until) return v.speed > RUNS.least;
+    const stands = goal.kind === 'thing' && goal.s.model.kind.hold === 'fixed';
+    if (off > RUNS.near || !(stands || goal.kind === 'planet')) return false;
+    this.out = v.speed > RUNS.least ? Math.atan2(v.vy, v.vx) : v.a;
+    this.until = time + RUNS.on;
+    return true;
+  }
+
   private goes(v: Vehicle, on: Sight): Controls {
     const { goal } = this;
     const top = v.spec.top * (v.tuned?.zip ?? 1);
@@ -290,6 +341,8 @@ export class Fetcher implements Mind {
       [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
     }
     const off = Math.hypot(x - v.x, y - v.y);
+    if (this.runs(v, goal, off))
+      return { ...idle(), gas: 1, want: this.out, boost: v.boost > 0.03 };
     const c = this.way.go(v, x, y, Math.min(top * 1.5, round(v, x, y)), on.dt);
     c.jump = this.way.held;
     const a = Math.atan2(y - v.y, x - v.x);

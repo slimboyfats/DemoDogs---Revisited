@@ -255,14 +255,19 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   lawn, and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and
   anybody is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which
   `Drops` lets down twice a round, as it does whatever was destroyed). One that is left alone is whole again by itself.
-  Rivals are `Fetcher`s, the boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS` (gloves, a whirlwind,
-  a great magnet, rockets, a raid). Things stand in few places with open lawn between them; `FIRST` has something to
+  Rivals are `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a
+  while what they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute;
+  a new thing of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their
+  time). The boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS` (gloves, a whirlwind, a great magnet,
+  rockets, a raid). Things stand in few places with open lawn between them; `FIRST` has something to
   smash before everybody's nose at the start. What a round comes to is settled as its time is up
   (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are ahead,
-  hurry and raid more while behind, and the golden bone comes down nearer to whoever is behind; never where people are
-  on both sides. Sides are mixed by weight (`Bout.side`). Judge a change to it over whole rounds by a stand-in for a
-  thumb, a new one and a good one, with other makes and fields each time: how much they gather and bring home, how long
-  they stand still, and who wins (a new one a little more than half of them in teams, and about 4th on one's own).
+  hurry and raid more while behind (`GIVES`: how far a side with people may be ahead first; turn that when rivals got
+  better or worse), and the golden bone comes down nearer to whoever is behind; never where people are on both sides.
+  Sides are mixed by weight (`Bout.side`). Judge a change to it over whole rounds by a stand-in for a thumb, a new one
+  and a good one, with other makes and fields each time, thirty or more of them (of two rounds one may well end 2,000
+  apart, so sixteen tell little): how much they gather and bring home, how long they stand still, and who wins (a new
+  one a little more than half of them in teams, and about 4th on one's own).
 - **In the arena blocks are easy to get and easy to lose** (Joel: "the pick up of debree is to hard, it build to little
   to the car and there is too hard to steal"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
   game/scrap.ts): it flies after them wherever they go, and nobody else gets it on the way. Whoever stays close behind
