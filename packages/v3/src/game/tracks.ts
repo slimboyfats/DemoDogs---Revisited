@@ -1,5 +1,6 @@
 import { M } from '../engine/materials';
 import { MARK, type Marks } from '../engine/marks';
+import type { Trodden } from '../engine/trodden';
 import type { Vehicle } from './vehicle';
 
 /** Where a wheel is leaving a mark: which stretch, where that began, and which way it went. */
@@ -35,6 +36,9 @@ const PRESSED = 0.8;
 /** On the lawn of an arena it gets up again: so many of them there are at the most. Eight who turn
  * and slide on it all the while would have it bare in a minute. */
 const LAWN = 1500;
+/** What stands of it bends under what drives: right under a wheel, so many blocks about it, and in
+ * the wake of what glides over it. */
+const BENDS = { wheel: 1.5, soft: 7, glide: 14 } as const;
 /** Where a tank's tracks run, how broad they are and how far behind its middle they end. */
 const TREAD = { off: 17, wide: 6, back: -30 } as const;
 
@@ -45,26 +49,32 @@ const TREAD = { off: 17, wide: 6, back: -30 } as const;
  */
 export class Tracks {
   private readonly traces = new Map<Vehicle, (Trace | null)[]>();
+  private lawn = false;
 
   constructor(
     private readonly marks: Marks,
     /** What lies on top of the ground at a place. */
     private readonly top: (x: number, y: number) => number,
+    /** The grass that stands there. */
+    private readonly grass: Trodden,
   ) {}
 
   clear(): void {
     this.traces.clear();
     this.marks.clear();
+    this.grass.clear();
   }
 
   /** Whether it is all on a lawn, before anybody leaves anything there. */
   onLawn(is: boolean): void {
+    this.lawn = is;
     this.marks.lasts = is ? LAWN : this.marks.most;
   }
 
   /** A vehicle has gone a little further. */
   step(v: Vehicle): void {
     const { kind, feet } = v.spec;
+    if (this.lawn && v.z < 6 && v.alive) this.bends(v);
     if (kind === 'mech' || kind === 'hover') return;
     let l = this.traces.get(v);
     if (!l) this.traces.set(v, (l = [null, null, null, null]));
@@ -97,6 +107,24 @@ export class Tracks {
       if (v.paved || dark) at(i, f.x, f.y, 2.1, dark, MARK.rubber);
       else l[i] = null;
     }
+  }
+
+  /** The grass gives way to it. */
+  private bends(v: Vehicle): void {
+    const { grass } = this;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const { kind, feet, hull } = v.spec;
+    if (kind === 'hover' || kind === 'mech') {
+      grass.press(v.x, v.y, BENDS.glide, BENDS.soft * 1.5, kind === 'hover' ? 0.8 : 0.5);
+      return;
+    }
+    const at = (x: number, y: number, r: number): void => {
+      grass.press(v.x + c * x - s * y, v.y + s * x + c * y, r, BENDS.soft);
+    };
+    if (kind === 'tank')
+      for (const side of [-TREAD.off, TREAD.off])
+        for (let x = -hull.long * 0.8; x <= hull.long * 0.8; x += 8) at(x, side, TREAD.wide * 0.6);
+    else for (const f of feet) at(f.x, f.y, BENDS.wheel);
   }
 
   /** Fire went over the ground there. */

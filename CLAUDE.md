@@ -172,6 +172,16 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
   the shaders are one and the same sum, the wave that goes round an arena included. So are other small things best seen
   from afar: made anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
+- **What stands round a V3 arena's driver costs the page next to nothing.** Grass that stands (engine/blades.ts) is told
+  only which squares of the ground there are: the chip works out where each blade is, in the colour of the ground at its
+  foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on what
+  sand dry ones grow instead (that is decided here, by the same dice: `tuftsOf`). Wheels press it flat (`Trodden`, from
+  game/tracks.ts) and the waves of `Gusts` run through it. It leaves no depth behind and is drawn before marks and pools, so
+  those lie over it. The four big screens of an arena are one sheet of lamps (`Lamps`, engine/lamps.ts), painted 15
+  times a second and only while one is in sight: `Paper` (fx/paper.ts) has the words and the dogs' faces, `Showing`
+  (fx/screens.ts) says what there is to see; a new arena says where they stand (`Pitch.screens`) and has a frame of its own
+  (models/screens.ts). What the crowd's cameras do is worked out from the clock and `game.cheer` (world/flashes.ts). The
+  painted ground is kept as the screen shows it, so whatever asks what colour it has compares colours as shown.
 - **What is not in V3's picture is left out before it costs anything**: by whole squares of the world (`Grid.seen` in
   world/scene.ts, `Land.draw`), then by the thing (`r.sees`, `r.close`), and a mesh none of whose things is seen is
   passed over in every pass (`Handle.seen`). What looks all squares over does so only once the eye has gone some blocks

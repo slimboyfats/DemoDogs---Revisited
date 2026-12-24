@@ -439,7 +439,7 @@ export class Game {
       worldOf(this.world.name).arena?.crates,
     );
     this.mines = new Mines(r);
-    this.tracks = new Tracks(r.marks, (x, y) => this.world.land.top(x, y));
+    this.tracks = new Tracks(r.marks, (x, y) => this.world.land.top(x, y), r.blades.trodden);
     this.healing = new Healing(r, this.fx);
     this.errands = new Errands(pool);
     this.mender = new Mender(

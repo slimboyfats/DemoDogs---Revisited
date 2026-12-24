@@ -1,7 +1,8 @@
 import { Afar, LOW, type Beyond, type Hills } from './afar';
-import { Domes } from './domes';
 import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
+import { Blades } from './blades';
+import { Domes } from './domes';
 import { pow, sq } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
 import { HALF_FS, tryFS } from './halves';
@@ -17,6 +18,7 @@ import { COAT_FS, coatVS, groundFS, groundVS, LIGHT_FS, PAINT_FS, SQUARE } from 
 import { Plain } from './plain';
 import { Cheers } from './cheers';
 import { POOL_FS, POOL_VS, Pools } from './pools';
+import { Screens } from './screens';
 import * as S from './shaders';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
@@ -192,11 +194,15 @@ export class Renderer {
   private readonly afar: Afar;
   /** The ground of a big world as it is from afar. */
   readonly plain: Plain;
+  /** The grass that stands about the place the picture is about. */
+  readonly blades: Blades;
+  /** The big screens round an arena. */
+  readonly screens: Screens;
   /** The domes over the homes of an arena, for this frame. */
   readonly domes: Domes;
   /** Where the eye was when what is kept was last seen to, the place the picture was about, and how
    * many points of the screen a block a thousand off is broad. `ahead`: which way the eye looks. */
-  private from: Vec3 = [0, 0, 0];
+  from: Vec3 = [0, 0, 0];
   private at: Vec3 = [0, 0, 0];
   private ahead: Vec3 = [0, 1, 0];
   private broad = 1;
@@ -259,6 +265,8 @@ export class Renderer {
     this.holed = blocks(true);
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
+    this.blades = new Blades(gl, UNIT);
+    this.screens = new Screens(gl, UNIT);
     this.plain = new Plain(gl, UNIT);
     this.store = new Store(gl);
     this.all = new Batch(gl, this.store, takes, 0);
@@ -334,6 +342,8 @@ export class Renderer {
     return (
       this.afar.done &&
       this.domes.done &&
+      this.blades.done &&
+      this.screens.done &&
       this.plain.done &&
       [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
     );
@@ -455,6 +465,11 @@ export class Renderer {
       // where it is not painted yet it is seen as from afar
       if (layer < 0) return;
       this.plain.leave(a, b);
+      if (this.living[0] || still.tufts) {
+        const [x, y, z] = this.from;
+        const [mx, my] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
+        this.blades.square(m[12]!, m[13]!, layer, Math.hypot(mx - x, my - y, z));
+      }
     }
     all.may = (layer < 0 ? PASS.bare : PASS.back) | PASS.water;
     const { own } = all;
@@ -577,6 +592,7 @@ export class Renderer {
     bind(this.gl, UNIT.u_mats, this.matTex);
     this.from = eye;
     this.at = cam.at;
+    this.blades.begin(cam.away, this.still.tufts !== undefined);
     const off = cam.at.map((v, i) => v - eye[i]!) as [number, number, number];
     this.ahead = off.map((v) => v / Math.hypot(...off)) as [number, number, number];
     this.broad = this.canvas.height / (2 * Math.tan(cam.lens / 2) * 1000);
@@ -822,6 +838,11 @@ export class Renderer {
     }
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
+    if (some) {
+      this.screens.draw(lit, (x, y, z, r) => this.tries || this.sees(x, y, z, r));
+      const point = 1 / (this.broad * 1000);
+      this.blades.draw(lit, way, point, h, this.time, this.thorough, this.still.tufts);
+    }
     if (this.marks.n) {
       p = programs.mark.use();
       gl.uniform3fv(p.u('u_light'), this.day);
@@ -882,6 +903,7 @@ export class Renderer {
     const { rectangles, calls } = all.tally;
     this.drawn = { rectangles, calls: calls + more, sun: casts, above: 0 };
     this.cubes.n = this.softs.n = this.halos.n = this.rings.n = 0;
+    this.blades.end();
     all.clear();
     this.cuts = false;
   }

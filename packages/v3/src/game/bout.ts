@@ -4,6 +4,7 @@ import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
+import { Showing } from '../fx/screens';
 import { around, type Arena, type Home, type Rules } from '../world/pitch';
 import { turn, type Stand } from '../world/course';
 import type { Solid } from '../world/solid';
@@ -153,6 +154,7 @@ export class Bout {
   readonly thieves: Thieves;
   readonly evens: Evens;
   private readonly below: Below;
+  private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
   readonly wonder: Wonder | null;
   /** Until when each is left alone after a ram. */
@@ -192,6 +194,7 @@ export class Bout {
     [this.brings, this.gets, this.steals] = [0, 1, 2].map(() =>
       Array.from({ length: all }, () => 0),
     ) as [number[], number[], number[]];
+    this.showing = new Showing(game, this, game.r.screens);
   }
 
   get teams(): boolean {
@@ -857,6 +860,7 @@ export class Bout {
   }
 
   draw(r: Renderer, area: Area, cam: Camera): void {
+    this.showing.draw(r);
     this.scrap.draw(r, cam);
     if (!this.game.podium) this.pads.draw(r, area);
     this.drops.draw(r);

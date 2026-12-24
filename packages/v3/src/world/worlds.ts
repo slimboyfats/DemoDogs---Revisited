@@ -21,7 +21,7 @@ import {
   lakeRuns,
   layLake,
 } from './lake';
-import type { Ice } from '../engine/kept';
+import type { Ice, Tufts } from '../engine/kept';
 import type { Mat4 } from '../engine/math';
 import type { Arena, Rules } from './pitch';
 import { EARTH, MOON, type Air } from './air';
@@ -80,6 +80,8 @@ export interface World {
    * on it. */
   readonly ice?: Ice;
   readonly slick?: readonly number[];
+  /** What grows here and there on its bare ground, only to be looked at. */
+  readonly tufts?: Tufts;
   /** After how many seconds a hole in it is frozen over again. */
   readonly freezes?: number;
   /** What moves about in what is only there to be looked at from afar, by the clock: which things, and
@@ -270,6 +272,7 @@ const FAIRS = {
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: FAIR_DAY,
+  tufts: { on: [M.beach, M.beachLight], of: [M.leafPale, M.dryGrass], many: 0.2 },
   high: 250,
   tyres: [M.beach, M.beachDeep, M.beach, M.beachDark],
   arena: FAIR,
@@ -286,6 +289,7 @@ const GULCHES = {
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: GULCH_DAY,
+  tufts: { on: [M.desert, M.desertLight], of: [M.leafPale, M.dryGrass], many: 0.34 },
   high: 380,
   tyres: [M.desert, M.desertDark, M.desert, M.desertDark],
   arena: GULCH,

@@ -1,7 +1,7 @@
 import { about, grown, within } from '../engine/area';
 import { sq } from '../engine/exact';
 import type { Brush } from '../engine/batch';
-import type { Ice } from '../engine/kept';
+import type { Ice, Tufts } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
@@ -21,6 +21,7 @@ import type { Air } from './air';
 import { airOf, worldOf, type WorldName } from './worlds';
 import type { Laid, Pole, Spot, Watcher } from './yard';
 import type { Course } from './course';
+import { Flashes } from './flashes';
 import { Flocks } from './flocks';
 import { Layout } from './layout';
 import { looksAt } from './pitch';
@@ -198,6 +199,7 @@ export class Scene implements Still {
   private readonly scratch: Mat4 = new Float32Array(16);
   private readonly gusts = new Gusts();
   private readonly flocks: Flocks;
+  private readonly flashes: Flashes;
   private readonly rings: { x: number; y: number; wide: number; much: number; at: number }[] = [];
   private towers: Solid[] = [];
   /** What goes round and round. */
@@ -211,6 +213,7 @@ export class Scene implements Still {
   readonly whole?: Area;
   readonly sees?: number;
   readonly ice?: Ice;
+  readonly tufts?: Tufts;
   /** What its ground is made of where tyres find no hold. */
   private readonly slick: ReadonlySet<number> | null;
   /** After how many seconds a hole in it is frozen over again, where that is ice. */
@@ -246,6 +249,7 @@ export class Scene implements Still {
     if (world.arena) this.whole = world.arena.whole;
     if (world.arena?.sees) this.sees = world.arena.sees;
     if (world.ice) this.ice = world.ice;
+    if (world.tufts) this.tufts = world.tufts;
     this.course = course;
     this.racing = racingLine(course);
     this.hard = new Set(world.hard);
@@ -257,6 +261,7 @@ export class Scene implements Still {
     const line = course.stand(0);
     this.land.plan(this.along(), FIRST, line.x, line.y);
     this.laid = laid;
+    this.flashes = new Flashes(laid);
     this.seats = laid.spots.filter((s) => s.name.endsWith('stand'));
     const { arena } = world;
     this.vista =
@@ -387,6 +392,7 @@ export class Scene implements Still {
     for (const f of this.laid.crowd) this.fans.add({ ...f, big: f.held ? HELD : 1 });
     for (const f of this.laid.poles) this.flags.add(f);
     this.flocks.settle(this.laid.flocks, (name) => this.model(name).h);
+    this.r.screens.all = this.laid.screens ?? [];
     this.land.heal();
     for (const spot of this.laid.scenery ?? []) {
       const model = this.model(spot.name);
@@ -585,6 +591,8 @@ export class Scene implements Still {
     cheers.now(t, cheer, this.sees !== undefined);
     this.ripples(t, area);
     const blown = gusts.any(t);
+    const { blades } = r;
+    blades.blows = blown ? gusts.tell(t, blades.blown, blades.far) : 0;
     this.land.draw(area);
     const { sees } = this;
     if (sees) {
@@ -692,6 +700,8 @@ export class Scene implements Still {
       this.fans.each(grown(area, ROOM), fan);
       this.flags.each(grown(area, ROOM), flag);
     }
+    const [ex, ey] = r.from;
+    this.flashes.draw(r, t, cheer, ex, ey);
     this.flocks.draw(t, area, (x, y) => {
       this.ripple(x, y, 13, 0.5, t);
     });

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { DT } from './game';
-import { blankGame, onTheRoad } from './testing';
+import { alone, blankGame, onTheRoad } from './testing';
 import { idle, type Controls } from './vehicle';
 
 const go = (c: Partial<Controls>): Controls => ({ ...idle(), ...c });
@@ -58,4 +58,28 @@ test('they are there for the whole race, but not for a whole round on a lawn', (
   expect(road.lasts).toBe(road.most);
   const lawn = blankGame('bruiser', undefined, 'arena').r.marks;
   expect(lawn.lasts).toBeLessThan(lawn.most / 4);
+});
+
+test('the grass of an arena bends under the wheels, and that of a race does not', () => {
+  const stage = alone();
+  const { game } = stage;
+  const { trodden } = game.r.blades;
+  stage.put(stage.me, 100, 900, 1.57, 200);
+  stage.goes(0.2, () => ({ gas: 1 }));
+  const { x, y, a, spec } = stage.me;
+  const { x: u, y: v } = spec.feet[0]!;
+  const at = [
+    x + Math.cos(a) * u - Math.sin(a) * v,
+    y + Math.sin(a) * u + Math.cos(a) * v,
+  ] as const;
+  expect(trodden.at(...at)).toBeGreaterThan(0.8);
+  expect(trodden.at(x + 90, y)).toBe(0);
+  // whoever is up in the air leaves it alone
+  trodden.clear();
+  Object.assign(stage.me, { z: 60, vz: 0 });
+  stage.goes(0.05, () => ({}));
+  expect(trodden.at(stage.me.x, stage.me.y)).toBe(0);
+  const road = onTheRoad();
+  for (let t = 0; t < 1; t += DT) road.game.step(go({ gas: 1 }));
+  expect(road.r.blades.trodden.at(road.game.me.x, road.game.me.y)).toBe(0);
 });

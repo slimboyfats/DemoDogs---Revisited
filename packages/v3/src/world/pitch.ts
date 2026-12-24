@@ -2,10 +2,12 @@ import type { Beyond } from '../engine/afar';
 import type { Area } from '../engine/area';
 import { M } from '../engine/materials';
 import { dice, waves } from '../models/kit';
+import { FRAME } from '../models/screens';
 import { BOARD, BOARDS } from '../models/stadium';
+import { Box } from './box';
 import { Course, type Corner, type Stand } from './course';
 import { HALF } from './track';
-import { Yard } from './yard';
+import { Yard, type Spot as Stood } from './yard';
 
 /**
  * What every arena has, whatever it looks like: a wide open pitch as long as eighty-seven cars, shut
@@ -264,7 +266,49 @@ const FIRST = { teams: 440, solo: 350, apart: 47, behind: 42 } as const;
 /** A place along the edge: where it is, and which way what stands there looks. */
 type Along = [x: number, y: number, a: number];
 
+/** The big screens stand so far behind the boards, and within so many blocks of one there is nothing
+ * else. */
+const SCREENS = { behind: 3, clear: 40 } as const;
+
 export class Pitch extends Yard {
+  /** Where a big screen stands. */
+  private readonly screened: Box[] = [];
+
+  /** Whether that is in the way of a place. */
+  protected behind(x: number, y: number, by: number = SCREENS.clear): boolean {
+    return this.screened.some((b) => b.off(x, y) < by);
+  }
+
+  protected override put(name: string, x: number, y: number, a = 0, sink = 0, tag?: string): Stood {
+    const s = super.put(name, x, y, a, sink, tag);
+    if (this.behind(x, y)) this.laid.spots.pop();
+    return s;
+  }
+
+  protected override terrace(k: number, x: number, y: number, a: number, r = 0): void {
+    if (!this.behind(x, y)) super.terrace(k, x, y, a, r);
+  }
+
+  /** The big screens, before all else that stands along the edge: what is to stand where they are is
+   * left out. One is over each home, `end` to the side of it, as a planet would hide it there; and one
+   * is on each long side, `side` from the middle of that. */
+  protected screens(e: Edge, name: string, end: number, side = 0): void {
+    const { long, deep, foot, lamps } = FRAME;
+    const off = BOARD.deep + SCREENS.behind + deep / 2;
+    for (const [k, at, shows] of [
+      [2, end, 0],
+      [0, end, 1],
+      [1, side, 2],
+      [3, side, 2],
+    ] as const) {
+      const [x, y, a] = this.along(e, k, at, off);
+      const box = new Box(x, y, a, long / 2, deep / 2);
+      this.laid.scenery.push({ name: `screen-${name}`, x, y, z: 0, a });
+      this.screened.push(box);
+      const [u, v] = box.at(0, lamps - deep / 2);
+      this.laid.screens.push({ x: u, y: v, z: foot, a, shows });
+    }
+  }
   /** The same in both halves. */
   protected both(name: string, x: number, y: number, a = 0, sink = 0): void {
     this.put(name, x, y, a, sink);
@@ -289,6 +333,14 @@ export class Pitch extends Yard {
       sy * (e.y - e.r) + Math.sin(way) * r,
       way - Math.PI / 2,
     ];
+  }
+
+  /** The same, `at` along a side, or on round the corner where it ends before that. */
+  protected along(e: Edge, k: number, at: number, off: number): Along {
+    const over = Math.abs(at) - (k % 2 ? e.x : e.y) + e.r;
+    if (over <= 0) return this.side(e, k, at, off);
+    const t = over / ((e.r * Math.PI) / 2);
+    return at > 0 ? this.corner(e, k, t, off) : this.corner(e, (k + 3) % 4, 1 - t, off);
   }
 
   /** Boards all along the edge. */

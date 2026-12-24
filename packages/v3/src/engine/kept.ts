@@ -36,8 +36,17 @@ export interface Still {
    * down, and of what is under it through it, for whoever looks straight down on it and for whoever
    * looks along it. */
   readonly ice?: Ice;
+  /** What grows on ground that is not green: engine/blades.ts. */
+  readonly tufts?: Tufts;
 }
 export type Ice = readonly [down: number, along: number];
+/** Tufts here and there on ground made of two materials: which two they are of themselves, and how
+ * many there are, 0 to 1. */
+export interface Tufts {
+  readonly on: readonly [number, number];
+  readonly of: readonly [number, number];
+  readonly many: number;
+}
 
 /** Which unit each texture is on, the same in every program. */
 export const UNIT = {
@@ -52,11 +61,15 @@ export const UNIT = {
   u_paint: 8,
   u_soil: 9,
   u_lit: 10,
+  // (that one is only read while the ground is painted, this one only in a picture)
+  u_trodden: 10,
   u_tops: 11,
   u_coats: 12,
   u_near: 13,
   u_plain: 14,
   u_from: 15,
+  // (the same: what is copied, and what is on the big screens)
+  u_sheet: 15,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;

@@ -107,6 +107,8 @@ export const ARENA: Arena = {
   poses: { x: 719, y: 355, a: Math.PI, round: 0.5 },
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
+  // the upper tiers with their roofs, the masts and a strip of the sky stand over the boards
+  looks: { tilt: 24.5, lens: 59, climbs: 0.6 },
   crates: spots(true, [
     [0, 420, 3],
     [1560, 0, 3],
@@ -230,6 +232,7 @@ export const layArena =
 class Stadium extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
+    this.screens(EDGE, 'steel', SIDES.each * 2.5);
     this.ring();
     this.village();
     this.yards();

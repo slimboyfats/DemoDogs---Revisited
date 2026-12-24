@@ -398,6 +398,7 @@ export const layMoon =
 class MoonBase extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
+    this.screens(EDGE, 'moon', 593, 742);
     this.rim();
     this.base();
     this.yards();

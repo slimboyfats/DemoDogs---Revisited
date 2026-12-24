@@ -378,6 +378,7 @@ const WOOD = { each: 58, of: 11 } as const;
 class Lake extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
+    this.screens(EDGE, 'snow', 522, 742);
     this.rim();
     // the poles are what the bait hangs from
     this.laid.spots.push({ name: 'bait-poles', x: 0, y: 0, z: 0, a: 0 });

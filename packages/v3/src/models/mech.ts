@@ -1,6 +1,6 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
-import { dog, DOG_AT, type DogLook } from './dog';
+import { dog, DOG_AT, PILOT } from './dog';
 import { curve, dice, within, type Vehicle } from './kit';
 
 /**
@@ -296,14 +296,6 @@ function gatling(): Volume {
   v.box(8, 10, 3, 13, 13, 7, M.brass);
   return v;
 }
-
-const PILOT: DogLook = {
-  fur: M.white,
-  mask: M.white,
-  ears: M.black,
-  scarf: M.yellow,
-  helmet: M.red,
-};
 
 export function mech(): Vehicle {
   const f = foot();

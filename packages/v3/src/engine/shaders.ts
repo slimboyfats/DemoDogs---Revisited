@@ -430,7 +430,10 @@ void main() {
     vec3 fr = f0 + (1.0 - f0) * (g * g) * (g * g) * g;
     vec3 fe = f0 + (max(vec3(1.0 - finish.x), f0) - f0) * (s * s) * (s * s) * s;
     vec3 r = reflect(-v, n);
-    vec3 seen = mix(v_back * 0.75, mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55)), smoothstep(-0.12, 0.1, r.z));
+    // metal shows less of the ground's colour than it would: it is to look like metal on any
+    vec3 low = v_back * 0.75;
+    low = mix(low, vec3(dot(low, vec3(0.5))), finish.y * 0.75);
+    vec3 seen = mix(low, mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55)), smoothstep(-0.12, 0.1, r.z));
     c = color * (1.0 - finish.y) * (SUN * sun + fill)
       + GLINT * sun * fr * min(r2 * r2 / (d * d) * 0.3, 6.0)
       + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x)
@@ -440,7 +443,17 @@ void main() {
     vec3 sheet = reflect(-v, v_n);
     float at = sin(dot(u_eye.xy - v_view.xy, vec2(0.046, 0.06)) + sheet.x * 2.6 + sheet.y * 1.7);
     float light = smoothstep(0.76, 0.86, at) + 0.5 * smoothstep(0.36, 0.43, at) * smoothstep(0.58, 0.51, at);
-    c += mix(HORIZON, HORIZON * sqrt(color), 0.35) * light * max(0.8 - finish.x * 1.4, 0.0) * (0.3 + 0.7 * sky) * max(v_n.z, 0.2);
+    float coat = max(0.8 - finish.x * 1.4, 0.0);
+    c += mix(HORIZON, HORIZON * sqrt(color), 0.35) * light * coat * (0.3 + 0.7 * sky) * max(v_n.z, 0.2);
+    // each block's edge is polished: that has the sky in it wherever it looks up
+    c += seen * coat * 2.0 * max(outer.x, outer.y) * whole * (0.3 + 0.7 * sky);
+    // and a side is seen as if it were round: the bright line over the horizon lies along it
+    float side = 1.0 - smoothstep(0.3, 0.6, abs(v_n.z));
+    if (side * coat > 0.0) {
+      vec3 q = reflect(-v, normalize(v_n + vec3(0.0, 0.0, clamp((u_eye.z - v_view.z - 10.0) * 0.045, -0.6, 0.9))));
+      float line = smoothstep(-0.02, 0.01, q.z) * (1.0 - smoothstep(0.1, 0.13, q.z)) + 0.35 * smoothstep(0.2, 0.22, q.z) * (1.0 - smoothstep(0.25, 0.27, q.z));
+      c += HORIZON * line * side * min(coat, 0.3) * 0.9 * (0.3 + 0.7 * sky);
+    }
   }
   o_color = vec4(shown(c, gl_FragCoord.xy * u_frame.xy), 1.0);
 }`;
@@ -902,11 +915,13 @@ uniform mat4 u_vp;
 uniform vec2 u_wide;           // what a block comes to across the picture and up it
 uniform vec3 u_eye;
 flat out vec3 v_color;
+flat out float v_star;
 out vec2 v_q;
 void main() {
   int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID % 6];
   v_q = vec2(k == 1 || k == 2 ? 1.0 : -1.0, k >= 2 ? 1.0 : -1.0);
   v_color = a_paint.rgb * a_paint.a;
+  v_star = a_turn.x;
   gl_Position = u_vp * vec4(a_at.xyz, 1.0);
   gl_Position.xy += v_q * a_at.w * u_wide;
   // it is as deep in the picture as its near side is
@@ -915,9 +930,15 @@ void main() {
 }`;
 export const HALO_FS = `${HEAD}
 flat in vec3 v_color;
+flat in float v_star;
 in vec2 v_q;
 out vec4 o_color;
 void main() {
   float a = max(1.0 - dot(v_q, v_q), 0.0);
+  if (v_star > 0.5) {
+    // a star of small squares, seven by seven: a cross with a thick heart
+    vec2 c = abs(floor(v_q * 3.5 + 0.5));
+    a = min(c.x, c.y) < 0.5 || c.x + c.y < 2.5 ? 1.0 : 0.0;
+  }
   o_color = vec4(v_color * a * a, 0.0);
 }`;

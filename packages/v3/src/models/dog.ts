@@ -125,3 +125,24 @@ export const BUBBLES: DogLook = {
   scarf: M.blue,
   helmet: M.petalYellow,
 };
+export const PILOT: DogLook = {
+  fur: M.white,
+  mask: M.white,
+  ears: M.black,
+  scarf: M.yellow,
+  helmet: M.red,
+};
+
+/** All of them by the names they have in the garage. */
+export const DOGS: Readonly<Record<string, DogLook>> & { readonly REX: DogLook } = {
+  REX,
+  BISCUIT,
+  PICKLE,
+  MOOSE,
+  PEPPER,
+  DUKE,
+  MAJOR: GUNNER,
+  RUSTY: PILOT,
+  TINY,
+  BUBBLES,
+};

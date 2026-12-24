@@ -117,6 +117,24 @@ function onTier(t: Tier, main: number, r = 0, at = r): Crowd {
   return crowded(l, [long, depthOf(t) * TIER, (foot + rows * high) * TIER], BIG);
 }
 
+/** Where on a tier one sits who is so far along it and so far up it, 0 to 1 each: from its middle, and
+ * over its foot. Nothing for what is no tier. */
+export function benches(
+  name: string,
+): ((along: number, up: number) => [u: number, v: number, z: number]) | null {
+  const [, which] = /^tier-(low|top)/.exec(name) ?? [];
+  if (!which) return null;
+  const t = TIERS[which as keyof typeof TIERS];
+  return (along, up) => {
+    const row = Math.floor(up * t.rows);
+    return [
+      (along - 0.5) * (STAND.long - 20),
+      (RIM.front + (row + 0.5) * t.deep - depthOf(t) / 2) * TIER,
+      (t.foot + row * t.high) * TIER,
+    ];
+  };
+}
+
 /** One tier of seats of those who hold with a team: `main` its colour, `dark` the seats'. */
 function tier(t: Tier, main: number, dark: number, says: string): Volume {
   const { rows, deep, high, foot, roof } = t;

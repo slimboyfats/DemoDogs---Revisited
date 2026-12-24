@@ -43,6 +43,19 @@ export class Gusts {
     this.all.length = 0;
   }
 
+  /** Tell of the last of them, for what a picture has too much of to ask for each: where one began,
+   * how long ago and how hard it was, and how far it goes. How many. */
+  tell(t: number, waves: Float32Array, far: Float32Array): number {
+    const { all } = this;
+    const n = Math.min(all.length, far.length);
+    for (let i = 0; i < n; i++) {
+      const g = all[all.length - n + i]!;
+      waves.set([g.x, g.y, t - g.at, g.hard], i * 4);
+      far[i] = g.reach;
+    }
+    return n;
+  }
+
   /** Let go of those that are over. Whether there are any. */
   any(t: number): boolean {
     const { all } = this;

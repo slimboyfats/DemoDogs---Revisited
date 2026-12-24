@@ -62,3 +62,16 @@ test('what lies loose hops once and a little more, and lies again', () => {
   expect(Math.min(...hops)).toBeGreaterThanOrEqual(0);
   expect(hops.at(-1)).toBe(0);
 });
+
+test('the last of them are told all at once to whoever has a lot to bend', () => {
+  const g = new Gusts();
+  for (let i = 0; i < 6; i++) g.add(i * 10, 5, 17, i);
+  const [waves, far] = [new Float32Array(16), new Float32Array(4)];
+  expect(g.tell(6, waves, far)).toBe(4);
+  expect([0, 4, 8, 12].map((i) => waves[i])).toEqual([20, 30, 40, 50]);
+  // how long ago, how hard, and how far it goes
+  expect(waves[14]).toBeCloseTo(1);
+  expect(waves[15]).toBeGreaterThan(0);
+  expect(far[3]).toBeGreaterThan(50);
+  expect(new Gusts().tell(0, waves, far)).toBe(0);
+});

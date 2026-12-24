@@ -1,7 +1,9 @@
 import { Cheers } from '../engine/cheers';
+import { Lamps } from '../engine/lamps';
 import { Marks } from '../engine/marks';
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
+import { Trodden } from '../engine/trodden';
 import { work, type Done, type Job } from '../work/jobs';
 import { Pool } from '../work/pool';
 import { Layout } from '../world/layout';
@@ -28,6 +30,14 @@ export class Blank {
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
   readonly domes = { add: nothing };
   readonly cheers = new Cheers();
+  readonly screens = new Lamps();
+  readonly from = [0, 0, 0];
+  readonly blades = {
+    trodden: new Trodden(),
+    blown: new Float32Array(16),
+    far: new Float32Array(4),
+    blows: 0,
+  };
   readonly pools = { shade: nothing, light: nothing, wave: nothing };
   readonly kept = {
     spoil: nothing,

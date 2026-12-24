@@ -326,6 +326,7 @@ const RIDE = BOARD.deep + STAND.deep + 60 + (COASTER.deep * BEACH.coaster) / 2;
 class Fair extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
+    this.screens(EDGE, 'fair', 522, 742);
     this.rim();
     this.rides();
     this.pins();

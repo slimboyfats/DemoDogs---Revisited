@@ -1,5 +1,6 @@
 import type { Area } from '../engine/area';
 import { sq } from '../engine/exact';
+import type { Screen } from '../engine/lamps';
 import { M } from '../engine/materials';
 import type { Giant, Small } from '../game/cats';
 import type { Bird } from '../models/birds';
@@ -66,6 +67,8 @@ export interface Laid {
   readonly flocks: readonly Roost[];
   /** What is only there to be looked at from afar: nobody gets to it, and no shot either. */
   readonly scenery?: readonly Spot[];
+  /** Big screens of lamps (engine/screens.ts). */
+  readonly screens?: readonly Screen[];
 }
 
 /** What the ground is like where something is to stand. */
@@ -92,7 +95,8 @@ export class Yard {
     cats: Posted[];
     flocks: Roost[];
     scenery: Spot[];
-  } = { spots: [], crowd: [], poles: [], cats: [], flocks: [], scenery: [] };
+    screens: Screen[];
+  } = { spots: [], crowd: [], poles: [], cats: [], flocks: [], scenery: [], screens: [] };
   /** What stands beside the road and is not to be hidden or stood on. */
   private readonly loose = new Map<number, Spot[]>();
 

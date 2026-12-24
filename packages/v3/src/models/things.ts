@@ -75,6 +75,7 @@ import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler }
 import { LOOKS, SHIRTS } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
+import { FRAMED, FRAMES } from './screens';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { HUGE, STADIUM } from './stadium';
 import { engine, STEAM, steamPuff, tender, truck, TRUCKS } from './steam';
@@ -213,6 +214,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'camp-banner': banner,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   ...STADIUM,
+  ...FRAMES,
   ...MOON,
   ...FAIR,
   ...SEASIDE,
@@ -280,6 +282,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...BUILT,
   ...CAMPED,
   ...HUGE,
+  ...FRAMED,
   ...LUNAR,
   ...PRIZED,
   ...WHEELED,

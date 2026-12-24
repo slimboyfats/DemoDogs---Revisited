@@ -343,6 +343,7 @@ const HUTS = { of: 7, n: 4, apart: SHACK.wide * RUSH.shack + 10 } as const;
 class Gulch extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
+    this.screens(EDGE, 'wood', 522, 742);
     this.rim();
     this.towers();
     this.rush();
