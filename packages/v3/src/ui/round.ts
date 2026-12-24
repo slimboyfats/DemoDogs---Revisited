@@ -199,7 +199,7 @@ export class Round {
     if (bout !== this.of) this.begins(bout);
     if (!bout) return;
     this.time(minutes(bout.left));
-    this.late(bout.left < 30);
+    this.late(bout.times > 1);
     const n = me.alive ? (me.load?.n ?? 0) : 0;
     // where that is what counts, what one had when it was over stays there
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
