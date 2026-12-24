@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { CARPET, STEPS } from '../models/podium';
 import { PLACES, type ArenaName } from '../world/worlds';
 import { heatOf, type Cup } from './cup';
 import { DT, type Game } from './game';
@@ -79,6 +80,21 @@ describe('the podium', () => {
     const [a, b, c] = podium.steps.map((s) => s.top) as [number, number, number];
     expect(a).toBeGreaterThan(b);
     expect(b).toBeGreaterThan(c);
+  });
+
+  it('has a carpet that leads up to whoever has won, and no grass grows through it', () => {
+    const game = gameIn('arena');
+    crowned(game, first, [first, second, third]);
+    const podium = game.podium!;
+    const covers = vi.spyOn(game.r.blades, 'covers');
+    podium.draw(game.r);
+    const [x, y, a, long, wide] = covers.mock.lastCall!;
+    const { x: sx, y: sy } = podium.steps[0]!;
+    const far = STEPS.long / 2 + long / 2;
+    expect(x - sx).toBeCloseTo(Math.cos(a) * far, 0);
+    expect(y - sy).toBeCloseTo(Math.sin(a) * far, 0);
+    expect([long, wide]).toEqual([CARPET.long, CARPET.wide]);
+    covers.mockRestore();
   });
 
   it('leaves the arena as it was once it is gone', () => {

@@ -124,6 +124,8 @@ export class Podium {
   private shells = 0;
   private salvos = 0;
   private shot = 0;
+  /** Where the middle of the carpet is. */
+  private readonly carpet: readonly [number, number];
 
   /** `best`: who stands on it, whoever has won first; `paint`: what the blocks are painted in (0: as
    * they are where everyone is for themselves, else 1 and the number of a side). */
@@ -165,8 +167,8 @@ export class Podium {
         world.height(...this.spot(LONG + k * CARPET.long, at + (w * CARPET.wide) / 2)),
       ),
     );
-    const [cx, cy] = this.spot(LONG + CARPET.long / 2, at);
-    this.stands('podium-carpet', cx, cy, Math.max(...under) - CARPET.foot);
+    this.carpet = this.spot(LONG + CARPET.long / 2, at);
+    this.stands('podium-carpet', ...this.carpet, Math.max(...under) - CARPET.foot);
     this.cup = world.model('trophy').h;
     for (const { v } of this.steps) v.asleep = v.away = true;
     this.others = vehicles.filter((v) => !them.includes(v));
@@ -366,6 +368,7 @@ export class Podium {
   }
 
   draw(r: Renderer): void {
+    r.blades.covers(...this.carpet, this.a, CARPET.long, CARPET.wide);
     const [first] = this.steps;
     if (first?.there && this.t > first.at + WHEN.cup) r.draw(this.cup, this.held);
   }

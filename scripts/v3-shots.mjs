@@ -92,27 +92,29 @@ const SCENES = {
 
 /**
  * The same in an arena, where the picture is from low down: who is there (`cars`: x, y, which way,
- * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), how many
- * blocks each side has brought home (`planets`), what goes up, for how long the rocket of the moon
+ * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), whether
+ * the others have nothing to shoot with (`calm`: a missile spoils a picture), how many blocks each
+ * side has brought home (`planets`), what goes up, for how long the rocket of the moon
  * burns already, where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who
  * pushed it), which tower of the canyon goes over (`topples`: the one nearest to x, y, which way, who
  * did that), where the catfish of the lake comes up (`leaps`: x, y, which way, and who has its bait),
  * and the camera. Or it is over, and those stand on the podium (`best`).
  */
 const ARENAS = {
-  // home with all one carries, past somebody who goes up before the dome, and somebody after one; a
-  // card may show no more than the upper half of it
+  // home with all one carries, past somebody who goes up before the dome, under the big screen, and
+  // somebody after one; a card may show no more than the upper half of it
   arena: {
     ride: 'bruiser',
     cars: {
-      bruiser: [-1744, 80, Math.PI + 0.25, 430, 210],
-      skitter: [-1985, -145, 1.2, 160, 60],
-      wasp: [-1720, -110, 2.6, 430, 90],
+      bruiser: [-1655, -250, 2.55, 430, 110],
+      skitter: [-2018, -195, 1.2, 160, 60],
+      wasp: [-1708, -292, 2.82, 430, 30],
     },
+    calm: true,
     planets: [6000, 400],
-    blasts: [[0.16, -1989, -155, 8, 21]],
+    blasts: [[0.14, -2030, -212, 8, 21]],
     at: 0.36,
-    camera: { at: [-1975, 5, -10], away: 285, tilt: 0.2, heading: -Math.PI / 2 + 0.28, lens: 0.95 },
+    camera: { at: [-1984, -178, 2], away: 325, tilt: 0.11, heading: -1.43, lens: 0.86 },
   },
   // over the moon, and somebody down there who had better look up
   moon: {
@@ -171,13 +173,15 @@ const ARENAS = {
     world: 'arena',
     ride: 'bruiser',
     cars: {
-      bruiser: [-1745, 60, Math.PI + 0.25, 430, 210],
-      skitter: [-1985, -120, 1.2, 160, 60],
+      bruiser: [-1655, -250, 2.55, 430, 110],
+      skitter: [-2018, -195, 1.2, 160, 60],
+      wasp: [-1708, -292, 2.82, 430, 30],
     },
+    calm: true,
     planets: [6000, 400],
-    blasts: [[0.16, -1989, -130, 8, 21]],
+    blasts: [[0.14, -2030, -212, 8, 21]],
     at: 0.36,
-    camera: { at: [-1980, 40, 66], away: 235, tilt: 0.02, heading: -Math.PI / 2 + 0.1, lens: 0.9 },
+    camera: { at: [-1984, -178, 34], away: 340, tilt: 0.05, heading: -1.44, lens: 0.8 },
   },
 };
 
@@ -214,6 +218,7 @@ function shoot({ scene, size, big, link }) {
       const z = game.world.height(x, y) + up;
       Object.assign(v, { x, y, z, a, spin: 0, safe: 0, surge: up ? 1 : 0, ...go });
       for (let k = 0; k < n; k++) v.load.takes(v, stuff(k), (k * 37) & 255, x, y, 20);
+      if (scene.calm && v.name !== scene.ride) v.special = null;
     });
     for (const [after, x, y, z, r] of scene.blasts)
       game.blasts.push({ at: game.time + after, x, y, z, r, by: null });

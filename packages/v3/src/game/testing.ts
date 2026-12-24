@@ -37,6 +37,7 @@ export class Blank {
     blown: new Float32Array(16),
     far: new Float32Array(4),
     blows: 0,
+    covers: nothing,
   };
   readonly pools = { shade: nothing, light: nothing, wave: nothing };
   readonly kept = {

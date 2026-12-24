@@ -82,6 +82,9 @@ export class Blades {
   readonly blown = new Float32Array(BLOWN * 4);
   readonly far = new Float32Array(BLOWN);
   blows = 0;
+  /** Where there are none in this picture, as something lies there: its middle, the way it goes, and
+   * half of how long and how wide it is. */
+  private readonly under = new Float32Array(8);
   /** From how far off the eye there are none, in the picture there is to be. */
   private reach = 0;
   private readonly p: Program;
@@ -120,6 +123,11 @@ export class Blades {
     if (far < this.reach + HALF) this.squares.push(x, y, page % NEARER, far);
   }
 
+  /** None are to grow through what lies there, `a` being the way it goes. */
+  covers(x: number, y: number, a: number, long: number, wide: number): void {
+    this.under.set([x, y, Math.cos(a), Math.sin(a), long / 2, wide / 2]);
+  }
+
   /** Draw them all. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
    * block off, `high`: how many of them high the picture is. */
   draw(
@@ -146,6 +154,7 @@ export class Blades {
       const of = [...tufts.on, ...tufts.of].flatMap((m) => linear(materialOf(m).color));
       gl.uniform3fv(p.u('u_of'), of);
     }
+    gl.uniform4fv(p.u('u_under'), this.under);
     gl.uniform1i(p.u('u_blows'), this.blows);
     if (this.blows) {
       gl.uniform4fv(p.u('u_blown'), this.blown);
@@ -239,6 +248,7 @@ export class Blades {
   end(): void {
     this.squares.length = 0;
     this.blows = 0;
+    this.under.fill(0);
   }
 }
 
@@ -251,6 +261,7 @@ uniform vec3 u_sun;
 uniform vec3 u_dusk;
 uniform vec4 u_blades;         // which way is across the picture; how broad a point is one off; how far off there are any
 uniform float u_many;          // how many of them there are
+uniform vec4 u_under[2];       // what lies there: its middle and the way it goes, half its length and width
 uniform int u_blows;
 uniform vec4 u_blown[${BLOWN}];
 uniform float u_far[${BLOWN}];
@@ -299,7 +310,8 @@ void main() {
     core = vec2(q % ${TUFT}) - ${((TUFT - 1) / 2).toFixed(1)} + roll.xy - 0.5;
     l = heart + core * (0.7 + 0.7 * whose.w);
   }
-  vec2 foot = a_square.xy + l;
+  vec2 foot = a_square.xy + l, by = foot - u_under[0].xy;
+  if (all(lessThan(abs(vec2(dot(by, u_under[0].zw), dot(by, vec2(-u_under[0].w, u_under[0].z)))), u_under[1].xy))) return;
   float far = distance(vec3(foot, 0.0), u_eye);
   float stays = (1.0 - smoothstep(0.5, 1.0, far / u_blades.w)) * 1.25 * (tufts ? 1.0 : u_many)
     - fract(dot(vec2(q), vec2(${RANK[0]}, ${RANK[1]})));
