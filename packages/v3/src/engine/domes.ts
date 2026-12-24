@@ -22,6 +22,11 @@ export interface Dome {
   readonly knocks: readonly (readonly [x: number, y: number, z: number, ago: number])[];
 }
 
+/** So many of its layers are left for whoever looks out of it: that is so where it is as thin as this,
+ * and from so much on it is whole. */
+const WALL = 4;
+const OPEN = { at: 0.3, to: 0.45 } as const;
+
 const VS = `${HEAD}
 layout(location=0) in vec4 a_at;       // in its own blocks from its middle, and which way it looks
 uniform mat4 u_vp;
@@ -44,6 +49,7 @@ uniform vec3 u_color;
 uniform vec4 u_how;            // what o'clock it is, how much it flares, how thin it is, its knocks
 uniform vec4 u_knocks[${KNOCKS}];
 uniform float u_cells;
+uniform float u_in;            // how much one looks out of it, 0 to 1
 in vec3 v_c;
 in vec3 v_way;
 flat in vec3 v_n;
@@ -73,8 +79,10 @@ void main() {
   ring = min(ring, 1.2);
   float a = 0.11 + 0.07 * roll + rim * 0.46 + seam * 0.2 + sweep * 0.12;
   a = a * mix(1.0, u_how.z, face) + foot * 0.34 + ring * 0.6 + u_how.y * (0.18 + 0.2 * roll);
-  // what is right before the eye is hardly there: one looks out of it, not at it
+  // what is right before the eye is hardly there, and for whoever looks out of it there is a low wall of
+  // light and nothing over that
   a *= smoothstep(40.0, 330.0, length(v_way)) * 0.86 + 0.14;
+  a *= 1.0 - u_in * smoothstep(0.6, ${WALL.toFixed(1)}, v_c.z);
   a = clamp(a, 0.0, 0.94);
   float white = clamp(seam * 0.55 + rim * 0.3 + ring * 0.6 + u_how.y * 0.4 + sweep * 0.3, 0.0, 0.9);
   vec3 c = mix(u_color, vec3(1.0), white) * (0.86 + 0.14 * v_n.z);
@@ -121,7 +129,9 @@ export class Domes {
   private readonly l: Dome[] = [];
   private readonly program: Program;
   private vao: WebGLVertexArrayObject | null = null;
+  /** How many corners all of it takes, and how many its lowest layers. */
   private count = 0;
+  private low = 0;
   private readonly knocks = new Float32Array(KNOCKS * 4);
 
   constructor(
@@ -166,10 +176,13 @@ export class Domes {
       gl.uniform3fv(p.u('u_color'), d.color);
       gl.uniform4f(p.u('u_how'), time, d.flares, d.thin, n);
       gl.uniform4fv(p.u('u_knocks'), knocks);
+      const out = Math.max(0, Math.min(1, (d.thin - OPEN.at) / (OPEN.to - OPEN.at)));
+      gl.uniform1f(p.u('u_in'), 1 - out);
+      const much = out > 0 ? this.count : this.low;
       // its far side first, seen from within
       for (const which of [gl.FRONT, gl.BACK]) {
         gl.cullFace(which);
-        gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0);
+        gl.drawElements(gl.TRIANGLES, much, gl.UNSIGNED_SHORT, 0);
       }
     }
     gl.bindVertexArray(null);
@@ -189,6 +202,9 @@ export class Domes {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     this.count = order.length;
+    // layer after layer from below
+    const over = order.findIndex((c) => corners[c * 4 + 2]! > WALL);
+    this.low = over < 0 ? order.length : over - (over % 6);
     return vao;
   }
 }

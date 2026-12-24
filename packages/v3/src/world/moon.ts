@@ -132,6 +132,8 @@ export const MOON_DAY: Light = {
   horizon: [0.33, 0.35, 0.51],
   bright: 2.2,
   glint: 3.6,
+  // there is no sky to see a thing by on the side that is in the shade, but bright ground all about
+  back: 1.3,
 };
 
 // ---- the ground

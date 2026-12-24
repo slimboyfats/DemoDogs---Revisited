@@ -2,7 +2,7 @@ import { Afar, LOW, type Beyond } from './afar';
 import { Domes } from './domes';
 import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
-import { pow } from './exact';
+import { pow, sq } from './exact';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
 import { HALF_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
@@ -145,6 +145,8 @@ export class Renderer {
   private readonly all: Batch;
   /** Whether any of it has a hole in it. */
   private cuts = false;
+  /** Whether all of it is to have one, as this picture is there to try everything out. */
+  private tries = false;
   private readonly matTex: WebGLTexture;
   private readonly programs: Record<
     | Blocks
@@ -371,7 +373,6 @@ export class Renderer {
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
    * `ly` for each block it is high, its foot staying where it is. */
   draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
-    const { all } = this;
     if (this.kept.reach < Infinity) {
       const [x, y, z, r] = [m[12]!, m[13]!, m[14]!, h.reach];
       if (!this.kept.knows(about(x, y, Math.min(r, 32)), Math.max(z, 0) + 32)) {
@@ -379,6 +380,12 @@ export class Renderer {
         return;
       }
     }
+    this.put(h, m, lx, ly);
+  }
+
+  /** The same where one knows that all is known about the place. */
+  put(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+    const { all } = this;
     all.may = PASS.picture | PASS.glass | PASS.sun | (this.sunk ? SUNK : 0) | this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
@@ -404,26 +411,43 @@ export class Renderer {
   }
 
   private holes(): number {
-    if (!this.cut) return 0;
+    if (!this.cut && !this.tries) return 0;
     this.cuts = true;
     return CUT;
   }
 
   /** Draw a square of the ground, as it was painted if it was. */
   ground(h: Handle, m: Mat4, a: number, b: number): void {
-    const { all, still } = this;
-    const layer = this.kept.layer(a, b);
+    const { all, still, kept } = this;
+    if (
+      still.sees !== undefined &&
+      !this.close(
+        (a + 0.5) * SQUARE,
+        (b + 0.5) * SQUARE,
+        kept.reach * (OVER.to - 1) + SQUARE * 0.75,
+      )
+    )
+      return;
+    const layer = kept.layer(a, b);
     if (still.sees !== undefined) {
       // where it is not painted yet it is seen as from afar
       if (layer < 0) return;
-      const far = Math.hypot((a + 0.5) * SQUARE - this.at[0], (b + 0.5) * SQUARE - this.at[1]);
-      if (far > this.kept.reach * OVER.to + SQUARE * 0.75) return;
       this.plain.leave(a, b);
     }
     all.may = (layer < 0 ? PASS.bare : PASS.back) | PASS.water;
-    all.own.set([m[12]!, m[13]!, 0, layer]);
+    const { own } = all;
+    own[0] = m[12]!;
+    own[1] = m[13]!;
+    own[2] = 0;
+    own[3] = layer;
     all.draw(h, m);
-    all.own.set(PLAIN);
+    own.set(PLAIN);
+  }
+
+  /** Whether a place is so near to the one the picture is about that something may be kept there,
+   * or no more than `room` further off. */
+  close(x: number, y: number, room: number): boolean {
+    return sq(x - this.at[0]) + sq(y - this.at[1]) < sq(this.kept.reach + room);
   }
 
   /** Where the eye is, and the matrix that puts the world on the screen. */
@@ -475,7 +499,7 @@ export class Renderer {
     return whole ?? round([0, SWELL].flatMap((z) => this.onGround(cam, z)));
   }
 
-  /** Whether any of a ball is in the picture there is to be, for what is handed over block by block.
+  /** Whether any of a ball is in the picture there is to be: what is not need not be handed over.
    * After `prepare`. */
   sees(x: number, y: number, z: number, r: number): boolean {
     const { planes } = this;
@@ -541,6 +565,23 @@ export class Renderer {
     );
   }
 
+  /**
+   * Have `draws` draw a frame that also has in it whatever only comes in a fight: smoke, light,
+   * loose cubes, marks, holes in things, all of no size. A chip makes a program ready for good when
+   * it first draws with it, and the picture that has to wait for that comes too late.
+   */
+  rehearse(draws: () => void): void {
+    const { marks, pools } = this;
+    this.tries = true;
+    for (const l of [this.cubes, this.softs, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
+    pools.shade(0, 0, 0, 0, 0, 0, 0, 1);
+    const none = !marks.n;
+    if (none) marks.lay(0, 0, 0, 0, 0, 0);
+    draws();
+    if (none) marks.clear();
+    this.tries = false;
+  }
+
   /** Draw everything handed over since the last frame, and forget it. */
   frame(cam: Camera): void {
     const { gl, programs, all, kept } = this;
@@ -568,14 +609,14 @@ export class Renderer {
 
     all.tally.rectangles = all.tally.calls = 0;
     all.look(sides(vp), this.sun, BELOW);
-    // most of what stands lies in the shadow of nothing that moves
-    this.dusky.begin(area, kept.slope);
-    this.cubes.shade(this.dusky);
-    all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
     const way: Vec3 = [cam.at[0] - eye[0], cam.at[1] - eye[1], cam.at[2] - eye[2]].map(
       (v) => v / cam.away,
     ) as unknown as Vec3;
     all.sort(eye, way);
+    // most of what stands lies in the shadow of nothing that moves
+    this.dusky.begin(area, kept.slope);
+    this.cubes.shade(this.dusky);
+    all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
     const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
       all.pick(pass, { at: eye }, { from, to }),
       this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, from, to }) : [],

@@ -145,7 +145,10 @@ export class Batch implements Brush {
     if (!h.count) return;
     const { heads } = h;
     const { id } = this;
-    if (heads[id]! < 0) this.used.push(h);
+    if (heads[id]! < 0) {
+      this.used.push(h);
+      h.seen = h.passes;
+    }
     const i = this.count++;
     if (i === this.room) this.grow();
     this.next[i] = heads[id]!;
@@ -283,7 +286,7 @@ export class Batch implements Brush {
     const { things: t, middles: l, seen, next, used, id } = this;
     for (const bits of [pass, of])
       for (const h of used) {
-        if (!(h.passes & bits)) continue;
+        if (!(h.seen & bits)) continue;
         const [a, b, c] = h.middle;
         for (let i = h.heads[id]!; i >= 0; i = next[i]!) {
           const is = seen[i]! & bits;
@@ -299,31 +302,46 @@ export class Batch implements Brush {
       }
   }
 
-  /** Put them in order, those nearest to the eye first: what they hide need not be lit then. */
+  /** Put them in order, those nearest to the eye first: what they hide need not be lit then. What
+   * is seen in no pass, as `look` found out, is forgotten. */
   sort(eye: Vec3, way: Vec3): void {
-    const { used, middles: l, next, near, id } = this;
+    const { used, middles: l, next, near, seen, id } = this;
+    let n = 0;
     for (const h of used) {
       let head = -1;
+      let most = -Infinity;
+      let bits = 0;
       for (let i = h.heads[id]!; i >= 0;) {
         const after = next[i]!;
-        const k = i * 4;
-        const d =
-          (l[k]! - eye[0]) * way[0] + (l[k + 1]! - eye[1]) * way[1] + (l[k + 2]! - eye[2]) * way[2];
-        near[i] = d;
-        if (head < 0 || d <= near[head]!) {
-          next[i] = head;
-          head = i;
-        } else {
-          let p = head;
-          while (next[p]! >= 0 && near[next[p]!]! < d) p = next[p]!;
-          next[i] = next[p]!;
-          next[p] = i;
+        if (seen[i]) {
+          bits |= seen[i]!;
+          const k = i * 4;
+          const d =
+            (l[k]! - eye[0]) * way[0] +
+            (l[k + 1]! - eye[1]) * way[1] +
+            (l[k + 2]! - eye[2]) * way[2];
+          near[i] = d;
+          if (near[i]! > most) most = near[i]!;
+          if (head < 0 || d <= near[head]!) {
+            next[i] = head;
+            head = i;
+          } else {
+            let p = head;
+            while (next[p]! >= 0 && near[next[p]!]! < d) p = next[p]!;
+            next[i] = next[p]!;
+            next[p] = i;
+          }
         }
         i = after;
       }
       h.heads[id] = head;
+      if (head < 0) continue;
       h.near = near[head]!;
+      h.most = most;
+      h.seen = bits;
+      used[n++] = h;
     }
+    used.length = n;
     used.sort((a, b) => a.order - b.order || a.near - b.near);
   }
 
@@ -347,7 +365,8 @@ export class Batch implements Brush {
     const runs: Run[] = [];
     const every = from === -Infinity && to === Infinity;
     for (const h of used) {
-      if (!(h.passes & pass)) continue;
+      if (!(h.passes & h.seen & pass)) continue;
+      if (!every && (h.most < from || h.near >= to)) continue;
       let n = 0;
       let any = 0;
       for (let i = h.heads[id]!; i >= 0; i = next[i]!) {

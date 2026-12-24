@@ -53,10 +53,12 @@ export interface Handle {
   readonly order: number;
   /** What of it one sees through: it goes wherever the rest goes. */
   readonly glass: Handle | null;
-  /** The first of the places it is drawn at in each batch that is being put together, or -1, and
-   * how near to the eye that is. */
+  /** The first of the places it is drawn at in each batch that is being put together, or -1. */
   readonly heads: Int32Array;
+  /** How near to the eye the nearest of those is, and the furthest, and which passes any is seen in. */
   near: number;
+  most: number;
+  seen: number;
 }
 
 /** How many batches (engine/batch.ts) may be put together at a time. */
@@ -146,6 +148,8 @@ export class Store {
         : null,
       heads: new Int32Array(BATCHES).fill(-1),
       near: 0,
+      most: 0,
+      seen: 0,
     };
   }
 

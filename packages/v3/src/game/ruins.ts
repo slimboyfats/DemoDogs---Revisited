@@ -1,5 +1,5 @@
 import { ragged } from '../engine/breaking';
-import { cube, pow } from '../engine/exact';
+import { cube, pow, sq } from '../engine/exact';
 import { clear, M, shatters } from '../engine/materials';
 import { splash } from '../fx/cats';
 import { LEAFY } from '../fx/effects';
@@ -287,11 +287,17 @@ export class Ruins {
       v.z + top / 2,
       Math.hypot(long, wide + HOLE.wide, top / 2),
       (px, py, pz) => {
-        const [a, b] = [px - x, py - y];
         // what the wheels go over stays
-        if (pz < v.z + 2 || Math.abs(a * c + b * d) > long + 2) return false;
+        if (pz < v.z + 2) return false;
+        const a = px - x;
+        const b = py - y;
+        if (Math.abs(a * c + b * d) > long + 2) return false;
         const across = (a * d - b * c) / (wide + HOLE.wide);
         const up = (pz - v.z) / top;
+        // its shape with corners rounded off, and a ragged edge: that only matters to what is there
+        const out = sq(sq(across)) + sq(sq(up));
+        if (out > 1.36) return false;
+        if (out < 0.74) return true;
         const rough = ragged(Math.floor(px / 3), Math.floor(py / 3), Math.floor(pz / 3));
         return pow(across, 4) + pow(up, 4) < 0.75 + rough * 0.6;
       },

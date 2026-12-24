@@ -165,10 +165,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   in; only what has the hole goes through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a
   phone much. Judge a change by the same moments before and after: on a software chip the picture pass is most of a
   frame, and it is paid by the pixel. A phone tells how fast it is by SPEED TEST in the settings (speed.ts).
+- **What is not in V3's picture is left out before it costs anything**: by whole squares of the world (`Grid.seen` in
+  world/scene.ts, `Land.draw`), then by the thing (`r.sees`, `r.close`), and a mesh none of whose things is seen is
+  passed over in every pass (`Handle.seen`). What looks all squares over does so only once the eye has gone some blocks
+  (`STEP`). And nothing is drawn for the first time in a fight: `Renderer.rehearse` draws one of everything behind the
+  curtain, with a hole in it, so a new program or a new way to draw goes in there.
 - **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
   painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
   one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
-  world lies land in slices and a sky with clouds of blocks (engine/afar.ts), and all of it fades into the haze. What
+  world lies land in slices and a sky with clouds of blocks (engine/afar.ts), and all of it fades into the haze. Far
+  things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
+  on the way there; a coat is lit as looked at from right before it (`u_about` in painter.ts), not from the south as in a
+  race; and how much light the ground gives back is the world's own (`Light.back`: more of it on the moon). What
   is painted at a slant is read out of copies, each half as fine: `Halves` makes them and tries out once what the chip
   at hand lets it do. **Never copy or draw from one level or page of a texture into another of the same one**: Joel's
   phone leaves that black and says nothing. The eye is `Chase` (game/chase.ts): far off, high up, level, turning softly.

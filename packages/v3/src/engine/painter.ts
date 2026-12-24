@@ -10,6 +10,7 @@ import {
   SHADE,
   SHOWN,
   SHUT,
+  THROWN,
 } from './shaders';
 
 /**
@@ -256,6 +257,7 @@ uniform vec3 u_eye;`
 uniform sampler2DArray u_paint;
 uniform sampler2DArray u_near;
 uniform sampler2DShadow u_shadow;
+uniform vec4 u_shadowAt;
 uniform vec3 u_dusk;           // what colour shade is beside the light it is taken out of
 in highp vec3 v_uv;
 flat in float v_near;
@@ -265,7 +267,14 @@ out vec4 o_color;
 void main() {
   vec4 t = v_near < 0.0 ? texture(u_paint, v_uv) : texture(u_near, vec3(v_uv.xy, v_near));
   vec3 c = t.rgb * v_shadow.w;
-  if (v_dusky > 0.5) c *= mix(t.a * u_dusk, vec3(1.0), texture(u_shadow, v_shadow.xyz));
+  if (v_dusky > 0.5) {
+    // read at four places about it: the shadow of what moves has no steps, and as soft an edge as others
+    vec4 o = vec4(0.22, 0.52, -0.22, -0.52) * u_shadowAt.zwzw;
+    vec3 at = v_shadow.xyz;
+    float sun = texture(u_shadow, vec3(at.xy + o.xy, at.z)) + texture(u_shadow, vec3(at.xy + o.zw, at.z))
+      + texture(u_shadow, vec3(at.x + o.w, at.y + o.y * 0.42, at.z)) + texture(u_shadow, vec3(at.x - o.w, at.y - o.y * 0.42, at.z));
+    c *= mix(t.a * u_dusk, vec3(1.0), sun * 0.25);
+  }
   ${
     far
       ? `vec2 dx = dFdx(v_at.xy), dy = dFdy(v_at.xy);
@@ -317,11 +326,13 @@ ${SHOWN}
 uniform vec3 u_sun;
 ${SHADE}
 ${SHUT}
+${THROWN}
 uniform usampler2D u_faces;
 uniform sampler2D u_mats;
 uniform sampler2D u_tops;
 uniform sampler2D u_over;
 uniform sampler2D u_round;
+uniform bool u_about;          // whether it is looked at from every side
 flat in ivec4 v_run;
 flat in vec3 v_from;
 flat in vec3 v_du;
@@ -364,7 +375,7 @@ void main() {
   vec2 on = (mid.xy + v_n.xy * 3.0) * u_stillAt;
   float sky = float(F.b >> 4) / 15.0 * open(textureLod(u_round, on, 0.0), mid.z + v_n.z * 0.5);
   vec3 back = v_n.z > 0.95 ? vec3(0.3) : textureLod(u_over, on + v_n.xy * 14.0 * u_stillAt, 4.2).rgb;
-  vec3 fill = mix(back * 0.627, SKY, 0.5 + 0.5 * v_n.z) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
+  vec3 fill = mix(thrown(back), SKY, 0.5 + 0.5 * v_n.z) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   vec3 full, none;
   if (plain) {
     none = (color + 0.035) * fill;
@@ -372,10 +383,10 @@ void main() {
     if (leafy) none += color * vec3(1.15, 1.0, 0.55) * SUN * 0.13 * sky;
     full = (color + 0.022) * SUN * sun + none;
   } else {
-    // what shines: as it is seen from the middle of the picture
+    // what shines: as it is seen from the middle of the picture, or by whoever stands before it
     vec4 finish = texelFetch(u_mats, ivec2(F.r, 1), 0);
     float glow = texelFetch(u_mats, ivec2(F.r, 0), 0).a;
-    const vec3 v = vec3(0.0, -0.669, 0.743);
+    vec3 v = u_about ? normalize(vec3(v_n.xy, 0.45)) : vec3(0.0, -0.669, 0.743);
     vec3 h = normalize(v + u_sun);
     vec3 f0 = mix(vec3(0.045), color, finish.y);
     float nh = max(dot(v_n, h), 0.0);

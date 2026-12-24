@@ -359,7 +359,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 900, over: 9500 },
+    haze: { from: 700, over: 6000 },
     land: (x, y) => {
       const h = high(x, y);
       const tone = 0.15 + cloud(x / 500, y / 500, 6) * 0.7;

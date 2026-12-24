@@ -37,21 +37,29 @@ export function bite(
   const x1 = Math.min(v.sx, Math.ceil(x + far));
   const y1 = Math.min(v.sy, Math.ceil(y + far));
   const z1 = Math.min(v.sz, Math.ceil(z + far));
+  const { cells } = v;
+  const stuff = under.cells;
+  const edge = Math.min(1.6, r * 0.5);
   let n = 0;
   for (let k = z0; k < z1; k++)
     for (let j = y0; j < y1; j++)
-      for (let i = x0; i < x1; i++) {
-        const at = v.index(i, j, k);
-        const m = v.cells[at]!;
+      for (let i = x0, at = v.index(x0, j, k); i < x1; i++, at++) {
+        const m = cells[at]!;
         if (!m) continue;
         const dx = i + 0.5 - x;
         const dy = j + 0.5 - y;
         const dz = k + 0.5 - z;
-        const reach =
-          (r + (ragged(i, j, k) - 0.5) * Math.min(1.6, r * 0.5)) /
-          tough(under === v ? m : under.cells[at]!);
-        if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
-        v.cells[at] = 0;
+        const far = dx * dx + dy * dy + dz * dz;
+        const hard = tough(stuff[at]!);
+        // the dice only matter to one at the very edge
+        const most = (r + 0.5 * edge) / hard;
+        if (far > most * most) continue;
+        const least = (r - 0.5 * edge) / hard;
+        if (far > least * least) {
+          const reach = (r + (ragged(i, j, k) - 0.5) * edge) / hard;
+          if (far > reach * reach) continue;
+        }
+        cells[at] = 0;
         n++;
         out?.(i, j, k, m);
       }

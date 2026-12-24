@@ -106,8 +106,9 @@ const keyOf = (a: number, b: number): number => (a + 2048) * 4096 + b + 2048;
 /** Which square of the world is where in a map that goes round and round, and whether it is still
  * as it was drawn. */
 class Rounds {
+  /** Those that look another way by now, by their place in the map. */
+  readonly stale = new Map<number, Spot>();
   private readonly owner: Float64Array;
-  private readonly old: Uint8Array;
   private readonly asked: Int32Array;
 
   constructor(
@@ -115,7 +116,6 @@ class Rounds {
     readonly rows: number,
   ) {
     this.owner = new Float64Array(cols * rows).fill(NaN);
-    this.old = new Uint8Array(cols * rows);
     this.asked = new Int32Array(cols * rows);
   }
 
@@ -127,9 +127,17 @@ class Rounds {
     return this.owner[this.at(a, b)] === keyOf(a, b);
   }
 
+  /** Whether it has every square a stretch touches. */
+  all(x0: number, y0: number, x1: number, y1: number): boolean {
+    const [a1, b1] = [square(x1), square(y1)];
+    for (let b = square(y0); b <= b1; b++)
+      for (let a = square(x0); a <= a1; a++) if (!this.has(a, b)) return false;
+    return true;
+  }
+
   fresh(a: number, b: number): boolean {
     const i = this.at(a, b);
-    return this.owner[i] === keyOf(a, b) && !this.old[i];
+    return this.owner[i] === keyOf(a, b) && !this.stale.has(i);
   }
 
   /** Whether this is the first time in a frame that it is asked for. */
@@ -143,15 +151,17 @@ class Rounds {
   done(a: number, b: number): void {
     const i = this.at(a, b);
     this.owner[i] = keyOf(a, b);
-    this.old[i] = 0;
+    this.stale.delete(i);
   }
 
   spoil(a: number, b: number): void {
-    if (this.has(a, b)) this.old[this.at(a, b)] = 1;
+    const i = this.at(a, b);
+    if (this.owner[i] === keyOf(a, b) && !this.stale.has(i)) this.stale.set(i, { a, b });
   }
 
   clear(): void {
     this.owner.fill(NaN);
+    this.stale.clear();
   }
 }
 
@@ -160,6 +170,10 @@ function each({ x0, y0, x1, y1 }: Area, f: (a: number, b: number) => void): void
   for (let b = square(y0); b <= square(y1); b++)
     for (let a = square(x0); a <= square(x1); a++) f(a, b);
 }
+
+/** Whether a square is one of them. */
+const touches = ({ x0, y0, x1, y1 }: Area, a: number, b: number): boolean =>
+  a >= square(x0) && a <= square(x1) && b >= square(y0) && b <= square(y1);
 
 /** Squares side by side that lie side by side in a map as well, so that one go does for all. */
 interface Strip extends Spot {
@@ -184,9 +198,20 @@ interface Painted extends Spot {
   old: boolean;
 }
 
+/** A place is looked about again for squares that are to be painted once it is so far from where
+ * that was last done. */
+const STEP = 12;
+
 /** Pictures of squares of the ground, a layer of one texture each. */
 class Sheet {
   readonly painted = new Map<number, Painted>();
+  /** Of those about a place in a big world: which are not painted yet, and which look another way by
+   * now; and where and when that was found out. */
+  readonly missing: Spot[] = [];
+  readonly stale = new Set<Painted>();
+  private x = NaN;
+  private y = NaN;
+  private when = 0;
   /** Points a side. */
   readonly size: number;
   readonly tex: WebGLTexture;
@@ -210,6 +235,48 @@ class Sheet {
   clear(): void {
     for (const p of this.painted.values()) this.free.push(p.layer);
     this.painted.clear();
+    this.stale.clear();
+    this.x = NaN;
+  }
+
+  /** A square looks another way now. */
+  spoil(a: number, b: number): void {
+    const p = this.painted.get(keyOf(a, b));
+    if (!p) return;
+    p.old = true;
+    this.stale.add(p);
+  }
+
+  /**
+   * The squares of a big world whose middles are no further than `far` from a place and that are to
+   * be painted, or painted again: `f` is told how far off each is, and of the picture there is of
+   * it. What is there is looked over only once one has come some way.
+   */
+  about(
+    x: number,
+    y: number,
+    far: number,
+    whole: Area,
+    frame: number,
+    f: (at: Spot, far: number, p: Painted | null) => void,
+  ): void {
+    const { painted, missing, stale } = this;
+    const off = (s: Spot): number => Math.hypot((s.a + 0.5) * SQUARE - x, (s.b + 0.5) * SQUARE - y);
+    if (!(sq(x - this.x) + sq(y - this.y) < STEP * STEP)) {
+      this.x = x;
+      this.y = y;
+      this.when = frame;
+      missing.length = 0;
+      each(clip(about(x, y, far + STEP), whole), (a, b) => {
+        const s = { a, b };
+        if (off(s) > far + STEP) return;
+        const p = painted.get(keyOf(a, b));
+        if (p) p.used = frame;
+        else missing.push(s);
+      });
+    }
+    for (const s of missing) if (!painted.has(keyOf(s.a, s.b)) && off(s) <= far) f(s, off(s), null);
+    for (const p of stale) if (off(p) <= far) f(p, off(p), p);
   }
 
   drop(): void {
@@ -219,6 +286,11 @@ class Sheet {
   /** Which picture is a square's own, or -1. */
   layer(a: number, b: number): number {
     return this.painted.get(keyOf(a, b))?.layer ?? -1;
+  }
+
+  /** The same in a big world, where what is seen is looked over now and then. */
+  place({ a, b }: Spot): boolean {
+    return this.room(a, b, this.when);
   }
 
   /** Have a place for the picture of a square, whoever has not been seen for longest giving up
@@ -234,6 +306,7 @@ class Sheet {
         if (p.used < frame && (!last || p.used < last.used)) last = p;
       if (!last) return false;
       painted.delete(keyOf(last.a, last.b));
+      this.stale.delete(last);
       ({ layer } = last);
     }
     painted.set(key, { a, b, layer, used: frame, since: frame, old: false });
@@ -346,10 +419,8 @@ export class Kept {
       round.spoil(a, b);
     });
     const spoilt = (a: number, b: number): void => {
-      for (const s of [this.sheet, this.near]) {
-        const p = s?.painted.get(keyOf(a, b));
-        if (p) p.old = true;
-      }
+      this.sheet?.spoil(a, b);
+      this.near?.spoil(a, b);
     };
     each(grown(area, 10), spoilt);
     each(grown(shade, 5), spoilt);
@@ -416,12 +487,21 @@ export class Kept {
         for (let i = a - 1; i <= a + 1; i++)
           if (!rounds.has(i, j)) have(rounds, lists.round, i, j, true, 0);
     }
-    each(cast, (a, b) => {
-      if (!some || suns.has(a, b)) have(suns, lists.sun, a, b, false, SPARE.sun);
-    });
-    each(grown(view, 4), (a, b) => {
-      if (!some || rounds.has(a, b)) have(rounds, lists.round, a, b, false, SPARE.round);
-    });
+    if (some) {
+      for (const [r, l, area, most] of [
+        [suns, lists.sun, cast, SPARE.sun],
+        [rounds, lists.round, grown(view, 4), SPARE.round],
+      ] as const)
+        for (const { a, b } of r.stale.values())
+          if (touches(area, a, b)) have(r, l, a, b, false, most);
+    } else {
+      each(cast, (a, b) => {
+        have(suns, lists.sun, a, b, false, SPARE.sun);
+      });
+      each(grown(view, 4), (a, b) => {
+        have(rounds, lists.round, a, b, false, SPARE.round);
+      });
+    }
     // what comes into the picture next, a square all round, so that it need not come all at once
     const ahead = (r: Rounds, l: Spot[], area: Area, most: number): void => {
       if (whole) return;
@@ -478,6 +558,7 @@ export class Kept {
     gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
     gl.uniform2fv(p.u('u_slope'), slope);
     gl.uniform2fv(p.u('u_stillAt'), stillAt);
+    gl.uniform1i(p.u('u_about'), Number(this.coats.round));
     this.coats.paint(p, this.known, all, UNITS);
   }
 
@@ -503,15 +584,17 @@ export class Kept {
 
   /** Whether all is known about what stands on a stretch and is so high: where its shadow falls and
    * what stands about it. Only in a big world there are places of which it is not. */
-  knows(area: Area, high: number): boolean {
+  knows({ x0, y0, x1, y1 }: Area, high: number): boolean {
     if (this.reach === Infinity) return true;
     const { sun, round } = this.maps!;
-    const all = (r: Rounds, { x0, y0, x1, y1 }: Area): boolean => {
-      for (let b = square(y0); b <= square(y1); b++)
-        for (let a = square(x0); a <= square(x1); a++) if (!r.has(a, b)) return false;
-      return true;
-    };
-    return all(round, area) && all(sun, this.falls(area, high));
+    if (!round.all(x0, y0, x1, y1)) return false;
+    const [x, y] = [-this.slope[0]! * high, -this.slope[1]! * high];
+    return sun.all(
+      x0 + Math.min(0, x),
+      y0 + Math.min(0, y),
+      x1 + Math.max(0, x),
+      y1 + Math.max(0, y),
+    );
   }
 
   // ---- how big all this is
@@ -785,20 +868,14 @@ export class Kept {
   private nearest(sheet: Sheet, still: Still, { within, at: [x, y] }: Look, all: boolean): Spot[] {
     const { frame, reach } = this;
     const l: (Spot & { far: number; now: boolean })[] = [];
-    each(clip(about(x, y, reach), still.whole!), (a, b) => {
-      const far = Math.hypot((a + 0.5) * SQUARE - x, (b + 0.5) * SQUARE - y);
-      if (far > reach || !still.soil(a, b)) return;
-      const p = sheet.painted.get(keyOf(a, b));
-      if (p) {
-        p.used = frame;
-        if (!p.old || (!all && frame - p.since < REST)) return;
-      }
+    sheet.about(x, y, reach, still.whole!, frame, ({ a, b }, far, p) => {
+      if (!still.soil(a, b) || (p && !all && frame - p.since < REST)) return;
       const now = all || (!p && far < AT_ONCE);
       l.push({ a, b, far: within(a, b) ? far : far + reach, now });
     });
     l.sort((p, q) => p.far - q.far);
     let n = 0;
-    return l.filter(({ a, b, now }) => (now || n++ < SPARE.some) && sheet.room(a, b, frame));
+    return l.filter((s) => (s.now || n++ < SPARE.some) && sheet.place(s));
   }
 
   /** The squares near the eye to paint finely now, those nearest to it first: they look well enough
@@ -806,21 +883,17 @@ export class Kept {
   private closest(sheet: Sheet, still: Still, { within, eye }: Look, all: boolean): Spot[] {
     const { frame } = this;
     const l: (Spot & { far: number })[] = [];
-    each(about(eye[0], eye[1], CLOSE), (a, b) => {
-      const far = Math.hypot((a + 0.5) * SQUARE - eye[0], (b + 0.5) * SQUARE - eye[1]);
-      if (far > CLOSE || !still.soil(a, b) || this.sheet!.layer(a, b) < 0) return;
-      const p = sheet.painted.get(keyOf(a, b));
-      const seen = within(a, b);
-      if (p) p.used = frame;
-      if (p && !(p.old && (all || frame - p.since >= REST))) return;
-      l.push({ a, b, far: seen ? far : far + CLOSE });
+    sheet.about(eye[0], eye[1], CLOSE, still.whole!, frame, ({ a, b }, far, p) => {
+      if (!still.soil(a, b) || this.sheet!.layer(a, b) < 0) return;
+      if (p && !all && frame - p.since < REST) return;
+      l.push({ a, b, far: within(a, b) ? far : far + CLOSE });
     });
     l.sort((p, q) => p.far - q.far);
-    return l.slice(0, all ? undefined : SPARE.near).filter(({ a, b }) => sheet.room(a, b, frame));
+    return l.slice(0, all ? undefined : SPARE.near).filter((s) => sheet.place(s));
   }
 
   private paint(
-    { size, halves, tex, unit, painted }: Sheet,
+    { size, halves, tex, unit, painted, stale }: Sheet,
     still: Still,
     a: number,
     b: number,
@@ -831,6 +904,7 @@ export class Kept {
     const soil = still.soil(a, b)!;
     const own = painted.get(keyOf(a, b))!;
     own.old = false;
+    stale.delete(own);
     own.since = this.frame;
     this.tell(soil);
     gl.disable(gl.DEPTH_TEST);

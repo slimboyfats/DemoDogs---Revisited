@@ -316,7 +316,11 @@ export const MATERIAL_ROWS = 19;
  * laid in it; and the colour of a block by how light or dark it is among its kind, with how deep
  * the groove about it is: over a half in all, it shines or glows.
  */
-export function materialTable(): Uint8Array {
+export const materialTable = (): Uint8Array => (table ??= tabled());
+/** Worked out once: a blast asks for it as well, and there is one every moment. */
+let table: Uint8Array | undefined;
+
+function tabled(): Uint8Array {
   const t = new Uint8Array(256 * MATERIAL_ROWS * 4);
   names.forEach((n, i) => {
     const m: Material = LIST[n];

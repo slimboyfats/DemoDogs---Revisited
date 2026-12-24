@@ -561,7 +561,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 1200, over: 11000, air: [0.84, 0.92, 0.99] },
+    haze: { from: 800, over: 6500, air: [0.84, 0.92, 0.99] },
     land,
     boxes: [],
   };

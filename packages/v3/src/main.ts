@@ -271,6 +271,7 @@ async function play(): Promise<void> {
       await shown();
     }
     // the first picture takes longer than any other: nobody has to look at an empty one meanwhile
+    r.rehearse(() => game.draw(view()));
     game.draw(view());
   };
   await ground(builds);
