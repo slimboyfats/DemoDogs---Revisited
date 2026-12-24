@@ -9,6 +9,8 @@ export const TRODDEN = SIDE * FINE;
 const LASTS = 5.5;
 /** A frame sees to one of so many bands of it. */
 const BANDS = 4;
+/** It gets up by so many of 255 at a time: nobody sees less than that, and it is a lot to go over. */
+const STEP = 6;
 const ROWS = SIDE / BANDS;
 
 /**
@@ -34,19 +36,26 @@ export class Trodden {
 
   /** Press it down `r` blocks about a place, so much of the way, and less for `soft` blocks more. */
   press(x: number, y: number, r: number, soft: number, much = 1): void {
-    const [u, v] = [x / FINE - 0.5, y / FINE - 0.5];
+    const { flat } = this;
+    const u = x / FINE - 0.5;
+    const v = y / FINE - 0.5;
     const far = (r + soft) / FINE;
-    for (let b = Math.ceil(v - far); b <= v + far; b++)
+    const flattest = Math.round(much * 255);
+    for (let b = Math.ceil(v - far); b <= v + far; b++) {
+      const up = (b - v) * (b - v);
       for (let a = Math.ceil(u - far); a <= u + far; a++) {
-        const out = Math.hypot(a - u, b - v) * FINE - r;
-        const k = out <= 0 ? much : much * (1 - out / soft);
-        if (k <= 0) continue;
         const i = this.index(a, b);
-        const flat = Math.round(k * 255);
-        if (flat <= this.flat[i]!) continue;
-        this.flat[i] = flat;
-        this.any[Math.floor(i / SIDE / ROWS)] = 1;
+        // most of it lies as flat as that already: wheels go over a place many times
+        if (flat[i]! >= flattest) continue;
+        const off = (a - u) * (a - u) + up;
+        if (off >= far * far) continue;
+        const out = Math.sqrt(off) * FINE - r;
+        const k = out <= 0 ? flattest : Math.round(much * (1 - out / soft) * 255);
+        if (k <= flat[i]!) continue;
+        flat[i] = k;
+        this.any[(i / (SIDE * ROWS)) | 0] = 1;
       }
+    }
   }
 
   private index(a: number, b: number): number {
@@ -71,10 +80,11 @@ export class Trodden {
     for (let n = 0; n < (all ? BANDS : 1); n++) {
       const band = (this.band = (this.band + 1) % BANDS);
       const up = Math.floor(((now - this.seen[band]!) * 255) / LASTS);
-      if (this.any[band] && up > 0) this.rise(band, up);
+      const rises = all ? up > 0 : up >= STEP;
+      if (this.any[band] && rises) this.rise(band, up);
       // what is less than a step is left for the next time
       if (up < 0 || !this.any[band]) this.seen[band] = now;
-      else this.seen[band]! += (up * LASTS) / 255;
+      else if (rises) this.seen[band]! += (up * LASTS) / 255;
       if (this.told[band] && !this.any[band]) continue;
       this.told[band] = this.any[band] ? 0 : 1;
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -94,8 +104,12 @@ export class Trodden {
     let any = 0;
     for (let q = band * each; q < (band + 1) * each; q++) {
       if (!quick[q]) continue;
-      for (let i = q * 4; i < q * 4 + 4; i++) any |= flat[i] = Math.max(0, flat[i]! - up);
+      for (let i = q * 4; i < q * 4 + 4; i++) {
+        const left = flat[i]! - up;
+        flat[i] = left > 0 ? left : 0;
+        if (left > 0) any = 1;
+      }
     }
-    this.any[band] = any ? 1 : 0;
+    this.any[band] = any;
   }
 }

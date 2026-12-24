@@ -102,8 +102,8 @@ void main() {
     return;
   }
   // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
-  // clouds have no sides in there
-  int sides = way.z < 0.0 ? 0 : 7;
+  // ice, and clouds are soft in there
+  bool mirror = way.z < 0.0;
   way.z = abs(way.z);
   vec3 c = heaven(way);
   float glow = max(dot(way, u_sun), 0.0);
@@ -114,13 +114,18 @@ void main() {
     float more = ${CLOUD.thick.toFixed(1)} / way.z;
     vec2 at = (u_eye.xy + vec2(${CLOUD.goes.map((v) => v.toFixed(1)).join()}) * u_time + way.xy * low) / ${CLOUD.size.toFixed(1)};
     vec2 go = way.xy / ${CLOUD.size.toFixed(1)};
+    if (mirror) {
+      float k = smoothstep(0.3, 0.85, textureLod(u_things, at / ${CLOUDS.toFixed(1)}, 0.0).r);
+      o_color = vec4(mix(c, vec3(0.86, 0.93, 0.99), k * 0.7 * smoothstep(0.035, 0.16, way.z)), 0.0);
+      return;
+    }
     vec2 cell = floor(at);
     vec2 to = vec2(go.x > 0.0 ? 1.0 : -1.0, go.y > 0.0 ? 1.0 : -1.0);
     vec2 each = 1.0 / max(abs(go), 1e-5);
     vec2 next = (cell + max(to, 0.0) - at) / (go + sign(go) * 1e-6);
     float hit = cloud(cell) ? 1.0 : 0.0;
     vec3 seen = vec3(0.80, 0.88, 0.96);
-    for (int i = 0; i < sides && hit < 0.5; i++) {
+    for (int i = 0; i < 7 && hit < 0.5; i++) {
       bool x = next.x < next.y;
       float t = x ? next.x : next.y;
       if (t > more) break;
@@ -178,8 +183,10 @@ void main() {
   float tone = 1.0;
   float size = u_size;
   for (int i = 0; i < 4; i++) {
+    float much = min(1.6 - most * 2.0 / size, 1.0);
+    if (much <= 0.0) break;
     float roll = fract(sin(dot(floor(v_p / size - v_n * 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.547) - 0.5;
-    tone += roll * (i > 0 ? 0.1 : top ? 0.08 : 0.12) * clamp(1.6 - most * 2.0 / size, 0.0, 1.0);
+    tone += roll * (i > 0 ? 0.1 : top ? 0.08 : 0.12) * much;
     size *= 0.25;
   }
   // a wall has a groove about each of the big ones

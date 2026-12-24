@@ -431,7 +431,9 @@ export class Load {
       const left = 1 - age[k]! / SNAPS;
       if (left <= 0 && n >= hides[k]!) continue;
       const o = k * 3;
-      let [x, y, z] = [at[o]! * wide, at[o + 1]! * wide, at[o + 2]! * wide];
+      let x = at[o]! * wide;
+      let y = at[o + 1]! * wide;
+      let z = at[o + 2]! * wide;
       // the higher it is the more it leans over
       const up = sq(z / 30);
       x += lean.x * up * 14;

@@ -1,25 +1,41 @@
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
 import type { Handle, Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
-import { chainOf } from '../fx/arsenal';
+import { chainOf, trails } from '../fx/arsenal';
 import { BALL } from '../models/arsenal';
+import { turn } from '../world/course';
 import type { Solid } from '../world/solid';
+import { FLUNG } from './arms';
 import type { Hit } from './bout';
 import type { Game } from './game';
-import type { Vehicle } from './vehicle';
+import type { Prey, Vehicle } from './vehicle';
+import type { Coming } from './wonder';
 
 /** How one swings: how far off the middle of whoever has it, how many seconds it takes to get out
  * there, how fast it goes round, in radians a second, and how high over what that one drives on. */
 const SWINGS = { far: 92, out: 0.45, turns: 5.6, high: 17 } as const;
 /** What part of what one carries comes off, and how many cubes more, if it strikes them; how hard they
  * fly, and what part of them is for whoever swings it. */
-const HIT: Hit = { part: 0.4, least: 35, hard: 320, spoils: 0.8 };
+const HIT: Hit = { part: 0.36, least: 35, hard: 320, spoils: 0.8 };
 /** How hard whoever it strikes is thrown on and up, what their frame has of it, and for how many
  * seconds after that it goes by them, and by anything else. */
 const BLOWS = { on: 520, up: 140, harm: 0.3, again: 0.9, thing: 0.22 } as const;
 /** How big a lump it has out of what stands there, and out of what others have brought home, and how
  * many cubes that is at the most. */
 const LUMP = { thing: 17, planet: 21, most: 70 } as const;
+/** At the end of its time, or as the button is pressed once more, it is let fly at somebody: how fast,
+ * for how many seconds, how much it comes round after them, in radians a second, and how high it
+ * flies: one jumps over it. A thing that stands in its way slows it down to that part of its speed,
+ * and it is done once it is slower than `least`. */
+const FLIES = {
+  fast: 760,
+  for: 1.15,
+  turns: 1.3,
+  high: 17,
+  up: 260,
+  slows: 0.8,
+  least: 330,
+} as const;
 
 /** One that is swung. */
 interface Swing {
@@ -29,9 +45,15 @@ interface Swing {
   readonly a: number;
   /** Until when it goes by each that it has struck. */
   readonly spares: Map<Vehicle | Solid | 'planet', number>;
+  /** Whether the button was let go since it swings, and whom it would be let fly at now. */
+  up: boolean;
+  on: Prey | null;
+  /** Once it flies: where it is, which way and how fast it goes, and for how long it has. */
+  flies: { x: number; y: number; z: number; a: number; fast: number; age: number } | null;
 }
 
-/** Balls of iron on a chain that swing round whoever has one, and go through what is in their way. */
+/** Balls of iron on a chain that swing round whoever has one, and go through what is in their way; and
+ * then are let go, chain and all, at somebody further off. */
 export class Balls {
   private readonly all: Swing[] = [];
 
@@ -47,8 +69,34 @@ export class Balls {
   /** One is let go: it swings for as long as there is something of its time left. */
   starts(by: Vehicle): void {
     const { game } = this;
-    this.all.push({ by, at: game.time, a: by.a, spares: new Map() });
+    this.all.push({
+      by,
+      at: game.time,
+      a: by.a,
+      spares: new Map(),
+      up: false,
+      on: null,
+      flies: null,
+    });
     game.noise('hook', by.x, by.y, by === game.me ? 1 : 0.7);
+  }
+
+  /** Whether whoever swings one lets it fly now: the button is down once more. */
+  lets(by: Vehicle, down: boolean, after: number): boolean {
+    const w = this.all.find((o) => o.by === by && !o.flies);
+    if (!w) return false;
+    w.up ||= !down;
+    return down && w.up && this.game.time - w.at > after;
+  }
+
+  /** The one that flies at a vehicle: where it is, and in how many seconds it is there. */
+  comes(v: Vehicle): Coming | null {
+    for (const { flies: f, on, spares } of this.all) {
+      if (!f || on !== v || spares.has(v)) continue;
+      const far = Math.hypot(v.x - f.x, v.y - f.y);
+      return { x: f.x, y: f.y, in: Math.max(0, far - v.spec.hull.long) / f.fast };
+    }
+    return null;
   }
 
   /** Where one is, seen from the middle of whoever swings it. */
@@ -59,15 +107,21 @@ export class Balls {
     return [Math.cos(on) * far, Math.sin(on) * far, SWINGS.high];
   }
 
-  step(): void {
+  step(dt: number): void {
     const { game } = this;
     for (const w of [...this.all]) {
       const { by } = w;
-      const s = by.special;
-      if (!by.alive || s?.kind !== 'ball' || !s.on) {
-        this.all.splice(this.all.indexOf(w), 1);
+      if (w.flies) {
+        if (!this.flown(w, w.flies, dt)) this.all.splice(this.all.indexOf(w), 1);
         continue;
       }
+      const s = by.special;
+      if (!by.alive || s?.kind !== 'ball' || !s.on) {
+        if (by.alive && !s) this.flings(w);
+        else this.all.splice(this.all.indexOf(w), 1);
+        continue;
+      }
+      w.on = by.prey?.alive ? by.prey : null;
       const t = game.time - w.at;
       const [dx, dy, dz] = this.round(w);
       const at: Vec3 = [by.x + dx, by.y + dy, by.z + dz];
@@ -79,6 +133,64 @@ export class Balls {
       if (turns(t) !== turns(t - 1 / 60))
         game.noise('swing', at[0], at[1], by === game.me ? 0.8 : 0.6);
     }
+  }
+
+  /** Off it goes: at somebody, or straight ahead. */
+  private flings(w: Swing): void {
+    const { game } = this;
+    const { by } = w;
+    const on = (w.on ??= this.nearest(by));
+    const [dx, dy, dz] = this.round(w);
+    const [x, y] = [by.x + dx, by.y + dy];
+    const a = on ? Math.atan2(on.y - y, on.x - x) : by.a;
+    w.flies = { x, y, z: by.z + dz, a, fast: FLIES.fast, age: 0 };
+    // whoever it went by just now it does not go by again
+    w.spares.clear();
+    game.noise('swing', x, y, 1);
+    game.noise('spring', x, y, by === game.me ? 1 : 0.7);
+    if (by === game.me) [game.fx.shake, game.felt] = [game.fx.shake + 4, 1];
+  }
+
+  /** Whoever is nearest, all about: it swings round anyway. */
+  private nearest(by: Vehicle): Prey | null {
+    const { game } = this;
+    let best: Vehicle | null = null;
+    let least: number = FLUNG;
+    for (const v of game.vehicles) {
+      if (!v.alive || v.safe > 0 || !game.foes(by, v) || game.bout!.housed(v, v.x, v.y)) continue;
+      const far = Math.hypot(v.x - by.x, v.y - by.y);
+      if (far < least) [best, least] = [v, far];
+    }
+    return best;
+  }
+
+  /** So many seconds on for one that flies; whether it still does after that. */
+  private flown(w: Swing, f: NonNullable<Swing['flies']>, dt: number): boolean {
+    const { game } = this;
+    const { on } = w;
+    f.age += dt;
+    if (on?.alive && !w.spares.has(on as Vehicle)) {
+      const t = Math.hypot(on.x - f.x, on.y - f.y) / f.fast;
+      const off = turn(f.a, Math.atan2(on.y + on.vy * t - f.y, on.x + on.vx * t - f.x));
+      if (Math.abs(off) < 1.2) f.a += Math.max(-FLIES.turns * dt, Math.min(FLIES.turns * dt, off));
+    }
+    const [c, s] = [Math.cos(f.a), Math.sin(f.a)];
+    f.x += c * f.fast * dt;
+    f.y += s * f.fast * dt;
+    // what hangs in a dome is higher up
+    const planet = on && !('load' in on) ? on.z + on.spec.mid : 0;
+    const to = Math.max(planet, game.world.surface(f.x, f.y) + FLIES.high);
+    f.z += Math.max(-FLIES.up * dt, Math.min(FLIES.up * dt, to - f.z));
+    this.meets(w, [f.x, f.y, f.z], c, s);
+    const seen = game.fx.seen(f.x, f.y);
+    if (seen) trails(game.fx, f.x - c * 34, f.y - s * 34, f.z, game.bout!.colour(w.by));
+    if (f.age < FLIES.for && f.fast > FLIES.least && game.bout!.arena.inside(f.x, f.y) > 20)
+      return true;
+    // there it lies, and is iron cubes
+    if (seen) bang(game.fx, f.x, f.y, f.z, 1);
+    game.noise('clang', f.x, f.y, 0.8);
+    game.fx.jolt(f.x, f.y, 5);
+    return false;
   }
 
   /** Whether it goes by somebody or something for now; if not it does from now on. */
@@ -140,6 +252,7 @@ export class Balls {
     o.by = game.who(w.by);
     [o.blowX, o.blowY] = [c * 420, s * 420];
     this.thuds(w, at, 0.5);
+    if (w.flies) w.flies.fast *= FLIES.slows;
     if (launches || tough) game.ruins.batter(o, launches ? 1 : tough! / 8, w.by);
     else if (bursts) game.goUp(o, 0.03, w.by);
     else if (hold === 'loose' || hold === 'soft' || snaps) game.ruins.crumble(o);
@@ -159,6 +272,10 @@ export class Balls {
   draw(r: Renderer): void {
     const { game } = this;
     for (const w of this.all) {
+      if (w.flies) {
+        this.drawn(r, w.flies);
+        continue;
+      }
       const v = game.shown(w.by);
       const [dx, dy, dz] = this.round(w);
       const [x, y, z] = [v.x + dx, v.y + dy, v.z + dz];
@@ -170,8 +287,23 @@ export class Balls {
     }
   }
 
+  /** One that flies, with its chain behind it. */
+  private drawn(r: Renderer, { x, y, z, a, age }: NonNullable<Swing['flies']>): void {
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const wags = Math.sin(age * 22) * 14;
+    chainOf(
+      r,
+      [x - c * 86 - s * wags, y - s * 86 + c * wags, z + 8],
+      [x - c * 14, y - s * 14, z],
+      7,
+    );
+    r.draw(this.look, hangs(x, y, z, a, age * 13));
+    r.pools.shade(x, y, this.game.world.surface(x, y) + 0.15, 0, 20, 20, 10, 0.5);
+  }
+
   *print(): Generator<number> {
-    for (const { a, at } of this.all) for (const n of [a, at]) yield n;
+    for (const { a, at, flies: f } of this.all)
+      for (const n of f ? [f.x, f.y, f.z, f.a] : [a, at]) yield n;
   }
 }
 

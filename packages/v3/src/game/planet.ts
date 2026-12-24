@@ -351,11 +351,16 @@ export class Planet implements Prey {
     const { x: mx, y: my, a } = this;
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
-    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const { cubes } = r;
+    // as a rule none of it is so near to the eye that it has to be smaller for that
+    const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
+    const clear = off > SEEN.near + SEEN.more + COMES.out;
     const put: Put = (x, y, z, size, turn, tip, m, glow, tone) => {
-      const far = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
+      const far = clear ? Infinity : Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
       const big = size * Math.min(1, (far - SEEN.near) / SEEN.more);
-      if (big > 0.3) r.cubes.add(x, y, z, big, turn, tip, m, glow, tone);
+      if (big > 0.3) cubes.add(x, y, z, big, turn, tip, m, glow, tone);
     };
     const thin = SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz);
     // its cubes swell with it, or one would see through between them
@@ -365,8 +370,11 @@ export class Planet implements Prey {
     for (let k = 0; k < this.top; k++) {
       const core = k < CORE.n;
       if (!this.open[k] || !(core || this.here[k])) continue;
-      const [x, y, z] = [at[k * 3]! * wide, at[k * 3 + 1]! * wide, at[k * 3 + 2]! * wide];
-      const [wx, wy] = [mx + x * c - y * s, my + x * s + y * c];
+      const x = at[k * 3]! * wide;
+      const y = at[k * 3 + 1]! * wide;
+      const z = at[k * 3 + 2]! * wide;
+      const wx = mx + x * c - y * s;
+      const wy = my + x * s + y * c;
       const own = this.own[k]!;
       if (core) put(wx, wy, mz + z, CORE.size, a, 0, this.light, 0.8 * beats, 3);
       else {
@@ -383,8 +391,12 @@ export class Planet implements Prey {
 
   /** How far it is out of the way between an eye and what that is to see, 0 to 1. */
   private clears(eye: Vec3, me: Vec3, mz: number): number {
-    const [dx, dy, dz] = [me[0] - eye[0], me[1] - eye[1], me[2] - eye[2]];
-    const [ex, ey, ez] = [this.x - eye[0], this.y - eye[1], mz - eye[2]];
+    const dx = me[0] - eye[0];
+    const dy = me[1] - eye[1];
+    const dz = me[2] - eye[2];
+    const ex = this.x - eye[0];
+    const ey = this.y - eye[1];
+    const ez = mz - eye[2];
     const long = sq(dx) + sq(dy) + sq(dz) || 1;
     const t = Math.max(0, Math.min(1, (ex * dx + ey * dy + ez * dz) / long));
     const off = Math.hypot(ex - dx * t, ey - dy * t, ez - dz * t) / this.r;
@@ -408,8 +420,12 @@ export class Planet implements Prey {
       const { k, since } = coming[i]!;
       const own = this.own[k]!;
       const u = Math.min(1, (time - since) / COMES.takes);
-      const [fx, fy, fz] = [this.from[k * 3]!, this.from[k * 3 + 1]!, this.from[k * 3 + 2]!];
-      const [sx, sy, sz] = [at[k * 3]! * EDGE, at[k * 3 + 1]! * EDGE, at[k * 3 + 2]! * EDGE];
+      const fx = this.from[k * 3]!;
+      const fy = this.from[k * 3 + 1]!;
+      const fz = this.from[k * 3 + 2]!;
+      const sx = at[k * 3]! * EDGE;
+      const sy = at[k * 3 + 1]! * EDGE;
+      const sz = at[k * 3 + 2]! * EDGE;
       const starts = Math.atan2(fy, fx);
       // where its place will have got to by then
       const ends = Math.atan2(sy, sx) + (since + COMES.takes) * HANGS.turns * way;
@@ -421,7 +437,8 @@ export class Planet implements Prey {
       const down = smooth((u - 0.52) / 0.48);
       const wide = mix(mix(Math.hypot(fx, fy), far, up), Math.hypot(sx, sy), down);
       const z = mix(mix(fz, this.tilts(b) * far, up), sz, down);
-      const [x, y] = [this.x + Math.cos(b) * wide, this.y + Math.sin(b) * wide];
+      const x = this.x + Math.cos(b) * wide;
+      const y = this.y + Math.sin(b) * wide;
       put(x, y, mz + z, sizeOf(own), own + time * 6, own + time * 5, this.m[k]!, 0, own & 3);
     }
   }
@@ -431,19 +448,28 @@ export class Planet implements Prey {
     const { time } = this.game;
     const n = Math.min(BELT.most, Math.floor(Math.sqrt(this.n) * BELT.each));
     const way = this.k ? -1 : 1;
+    const out = this.r * BELT.out + BELT.more;
     for (let i = 0; i < n; i++) {
-      const [p, q, w] = [dice(i, 1, 7), dice(i, 2, 7), dice(i, 3, 7)];
-      const far = this.r * BELT.out + BELT.more + (p - 0.5) * 2 * BELT.wide;
+      const p = BELTED[i * 3]!;
+      const q = BELTED[i * 3 + 1]!;
+      const w = BELTED[i * 3 + 2]!;
+      const far = out + (p - 0.5) * 2 * BELT.wide;
       const b = i * 2.39996 + time * BELT.turns * way * (1.1 - p * 0.2);
       const z = mz + this.tilts(b) * far + (q - 0.5) * 2 * BELT.high;
       const lit = i % BELT.stones > 0;
       const m = lit ? this.light : this.m[Math.floor(w * this.top)]! || M.stone;
-      const [x, y] = [this.x + Math.cos(b) * far, this.y + Math.sin(b) * far];
+      const x = this.x + Math.cos(b) * far;
+      const y = this.y + Math.sin(b) * far;
       const size = lit ? 2.4 + w * 1.4 : 2 + sq(w) * 4;
       put(x, y, z, size, i + time * 2, i + time * 1.7, m, lit ? 0.6 : 0, i & 3);
     }
   }
 }
+
+/** Three dice for each that goes round it. */
+const BELTED = Float64Array.from({ length: BELT.most * 3 }, (_, i) =>
+  dice(Math.floor(i / 3), (i % 3) + 1, 7),
+);
 
 type Put = (
   x: number,

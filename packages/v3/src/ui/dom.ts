@@ -22,6 +22,23 @@ export function shows<T>(put: (now: T, before: T | undefined) => void): (now: T)
   };
 }
 
+/** What is to be done again from the start at the next picture, and what that is called. */
+const anew = new Map<Element, string>();
+
+/** Have something move again from the start, as the class `is` has it: that goes now and comes back
+ * with the next picture, and the page need not be laid out in between, right in the middle of one. */
+export function again(e: Element, is: string): void {
+  e.classList.remove(is);
+  anew.set(e, is);
+}
+
+/** Once a picture, before anything is put on the page. */
+export function moves(): void {
+  if (!anew.size) return;
+  for (const [e, is] of anew) e.classList.add(is);
+  anew.clear();
+}
+
 /** A sign drawn in blocks, `#` for each, as the shape of a drawing one point to a block. */
 export const blocks = (rows: readonly string[]): string =>
   rows

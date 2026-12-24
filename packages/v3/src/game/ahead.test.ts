@@ -162,3 +162,20 @@ describe('what hands mean that only count further on', () => {
     }
   });
 });
+
+it('is shown somewhere else by a soft push, not by a hop, when it will be somewhere else', () => {
+  const { game, put } = alone('bruiser');
+  const { me, ahead } = game;
+  put(me, -900, 0, 0, 380);
+  drives(game, 60, () => goes(0));
+  const [x, y] = [me.x, me.y];
+  const off = Array.from({ length: 30 }, () => {
+    ahead.looks([[goes(1.4), 60]], 2 * DT);
+    return Math.hypot(ahead.shown.x - x, ahead.shown.y - y);
+  });
+  const all = off.at(-1)!;
+  expect(all).toBeGreaterThan(10);
+  // it sets off with less than a tenth of the way, and is nearly there a fifth of a second later
+  expect(off[0]! / all).toBeLessThan(0.1);
+  expect(off[12]! / all).toBeGreaterThan(0.9);
+});

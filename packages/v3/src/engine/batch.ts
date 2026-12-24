@@ -45,6 +45,13 @@ const WORTH = 120;
 /** Things of one mesh with fewer rectangles than this in all are drawn together, whichever way each
  * of them is turned. */
 const SPLIT = 400;
+/** So many things of one mesh are put in order one by one, more of them all at once. */
+const FEW = 12;
+/** More things than there ever are. */
+const ROOMY = 1 << 20;
+/** And more steps than there are between the nearest of them and the furthest, a page of its own to
+ * each lot of so many. */
+const PAGED = 1 << 23;
 /** The mark of one that is laid down already. */
 const DONE = 255;
 
@@ -69,10 +76,23 @@ export interface From {
   readonly all?: boolean;
 }
 
+/** Which of the things a pass takes in, as `pick` has it. */
+export interface Which {
+  readonly cut?: number;
+  readonly but?: number;
+  readonly sides?: number;
+  readonly from?: number;
+  readonly to?: number;
+  readonly plain?: boolean;
+}
+const ALL: Which = {};
+
 /** Where on level ground the shadows of some things fall: of each one its middle, and how far it
  * reaches from there along each axis. */
 export interface Shades {
   put(x: number, y: number, z: number, w: number, d: number, h: number): void;
+  /** The same for something small, `half` a side of it; gives back whether that is anywhere at all. */
+  speck(x: number, y: number, z: number, half: number): boolean;
   /** Whether any of them may fall on a thing. */
   any(x: number, y: number, z: number, w: number, d: number, h: number): boolean;
 }
@@ -82,6 +102,9 @@ export interface Tally {
   rectangles: number;
   calls: number;
 }
+
+const paged = (a: Handle, b: Handle): number => a.order - b.order;
+const nearer = (a: Handle, b: Handle): number => a.order - b.order || a.near - b.near;
 
 /**
  * Things put together to be drawn: handed over one by one, then picked for each pass, each mesh's
@@ -108,7 +131,9 @@ export class Batch implements Brush {
   /** Of one mesh, those that a pass takes in, and which sides each of them shows. */
   private taken = new Int32Array(this.room);
   private shows = new Uint8Array(this.room);
+  private keys = new Float64Array(this.room);
   private readonly used: Handle[] = [];
+  private readonly other: Handle[] = [];
   // the table as it goes to the chip, and the draws of all the passes
   private table = new Float32Array(WIDE * 4 * (HEAD + 4));
   private readonly tables: { tex: WebGLTexture; rows: number }[] = [];
@@ -155,7 +180,10 @@ export class Batch implements Brush {
     heads[id] = i;
     const t = this.things;
     const o = i * FLOATS;
-    const [a, b, c] = h.middle;
+    const { middle } = h;
+    const a = middle[0];
+    const b = middle[1];
+    const c = middle[2];
     const m0 = (t[o] = m[0]!);
     const m4 = (t[o + 1] = m[4]!);
     const m10 = (t[o + 10] = m[10]!);
@@ -178,11 +206,11 @@ export class Batch implements Brush {
     l[k] = m0 * a + m4 * b + m8 * c + m12;
     l[k + 1] = m1 * a + m5 * b + m9 * c + m13;
     l[k + 2] = m2 * a + m6 * b + m10 * c + m14;
-    const big = Math.max(
-      m0 * m0 + m1 * m1 + m2 * m2,
-      m4 * m4 + m5 * m5 + m6 * m6,
-      m8 * m8 + m9 * m9 + m10 * m10,
-    );
+    let big = m0 * m0 + m1 * m1 + m2 * m2;
+    const wide = m4 * m4 + m5 * m5 + m6 * m6;
+    const high = m8 * m8 + m9 * m9 + m10 * m10;
+    if (wide > big) big = wide;
+    if (high > big) big = high;
     l[k + 3] = h.reach * Math.sqrt(big) * (1 + Math.abs(lx) + Math.abs(ly));
     this.leans[i * 2] = lx;
     this.leans[i * 2 + 1] = ly;
@@ -208,6 +236,7 @@ export class Batch implements Brush {
     this.seen = more(this.seen, 1);
     this.taken = more(this.taken, 1);
     this.shows = more(this.shows, 1);
+    this.keys = new Float64Array(this.room);
   }
 
   /** Nothing of a mesh is drawn after all: it is about to go. */
@@ -284,10 +313,14 @@ export class Batch implements Brush {
    */
   shaded(pass: number, of: number, g: Shades): void {
     const { things: t, middles: l, seen, next, used, id } = this;
-    for (const bits of [pass, of])
+    for (let turn = 0; turn < 2; turn++) {
+      const bits = turn ? of : pass;
       for (const h of used) {
         if (!(h.seen & bits)) continue;
-        const [a, b, c] = h.middle;
+        const { middle } = h;
+        const a = middle[0];
+        const b = middle[1];
+        const c = middle[2];
         for (let i = h.heads[id]!; i >= 0; i = next[i]!) {
           const is = seen[i]! & bits;
           if (!is) continue;
@@ -295,34 +328,44 @@ export class Batch implements Brush {
           const w = Math.abs(t[o]!) * a + Math.abs(t[o + 1]!) * b + Math.abs(t[o + 2]!) * c;
           const d = Math.abs(t[o + 4]!) * a + Math.abs(t[o + 5]!) * b + Math.abs(t[o + 6]!) * c;
           const u = Math.abs(t[o + 8]!) * a + Math.abs(t[o + 9]!) * b + Math.abs(t[o + 10]!) * c;
-          const [x, y, z] = [l[i * 4]!, l[i * 4 + 1]!, l[i * 4 + 2]!];
-          if (bits === pass) g.put(x, y, z, w, d, u);
+          const x = l[i * 4]!;
+          const y = l[i * 4 + 1]!;
+          const z = l[i * 4 + 2]!;
+          if (!turn) g.put(x, y, z, w, d, u);
           else t[o + (is & PASS.back ? 14 : 13)] = g.any(x, y, z, w, d, u) ? 1 : 0;
         }
       }
+    }
   }
 
   /** Put them in order, those nearest to the eye first: what they hide need not be lit then. What
    * is seen in no pass, as `look` found out, is forgotten. */
   sort(eye: Vec3, way: Vec3): void {
-    const { used, middles: l, next, near, seen, id } = this;
+    const { used, middles: l, next, near, seen, id, keys, other } = this;
+    const [wx, wy, wz] = way;
+    const off = eye[0] * wx + eye[1] * wy + eye[2] * wz;
     let n = 0;
     for (const h of used) {
       let head = -1;
+      let least = Infinity;
       let most = -Infinity;
       let bits = 0;
+      let many = 0;
       for (let i = h.heads[id]!; i >= 0;) {
         const after = next[i]!;
         if (seen[i]) {
           bits |= seen[i]!;
           const k = i * 4;
-          const d =
-            (l[k]! - eye[0]) * way[0] +
-            (l[k + 1]! - eye[1]) * way[1] +
-            (l[k + 2]! - eye[2]) * way[2];
+          const d = l[k]! * wx + l[k + 1]! * wy + l[k + 2]! * wz - off;
           near[i] = d;
           if (near[i]! > most) most = near[i]!;
-          if (head < 0 || d <= near[head]!) {
+          if (near[i]! < least) least = near[i]!;
+          keys[many++] = i;
+          if (many > FEW) {
+            // no matter where: a lot of them are put in order at the end
+            next[i] = head;
+            head = i;
+          } else if (head < 0 || d <= near[head]!) {
             next[i] = head;
             head = i;
           } else {
@@ -334,20 +377,48 @@ export class Batch implements Brush {
         }
         i = after;
       }
+      if (many > FEW) head = this.order(many);
       h.heads[id] = head;
       if (head < 0) continue;
-      h.near = near[head]!;
+      h.near = least;
       h.most = most;
       h.seen = bits;
       used[n++] = h;
     }
     used.length = n;
-    used.sort((a, b) => a.order - b.order || a.near - b.near);
+    // those that share a page side by side, and of those the nearest first
+    if (keys.length < n) return void used.sort(nearer);
+    for (let k = 0; k < n; k++) {
+      const h = used[k]!;
+      keys[k] = (h.order * PAGED + Math.round((h.near + 1e5) * 16)) * ROOMY + k;
+      other[k] = h;
+    }
+    const sorted = keys.subarray(0, n).sort();
+    for (let k = 0; k < n; k++) used[k] = other[sorted[k]! % ROOMY]!;
+    other.length = 0;
+  }
+
+  /** Put so many things in order whose numbers are in `keys`, and tie them together: the first. */
+  private order(n: number): number {
+    const { keys, near, next } = this;
+    // how near each is and then its number, as one
+    for (let k = 0; k < n; k++) {
+      const i = keys[k]!;
+      keys[k] = Math.round((near[i]! + 1e5) * 32) * ROOMY + i;
+    }
+    const l = keys.subarray(0, n).sort();
+    let after = -1;
+    for (let k = n - 1; k >= 0; k--) {
+      const i = l[k]! % ROOMY;
+      next[i] = after;
+      after = i;
+    }
+    return after;
   }
 
   /** The same without an eye: only those that share a page side by side. */
   group(): void {
-    this.used.sort((a, b) => a.order - b.order);
+    this.used.sort(paged);
   }
 
   /**
@@ -356,34 +427,49 @@ export class Batch implements Brush {
    * `sides` of them, and only what is no nearer to the eye than `from` and nearer than `to`; `but`:
    * those that bear this mark are left out; `plain`: what each was told of itself is.
    */
-  pick(
-    pass: number,
-    { at: [ex, ey, ez], far, both, all }: From,
-    { cut = 0, but = 0, sides = 63, from = -Infinity, to = Infinity, plain = false } = {},
-  ): Run[] {
+  pick(pass: number, from: From, how: Which = ALL): Run[] {
     const { used, middles: l, things: t, leans, next, near, seen, taken, shows, id } = this;
+    const { far = false, both = false, all = false } = from;
+    const [ex, ey, ez] = from.at;
+    const {
+      cut = 0,
+      but = 0,
+      sides = 63,
+      from: least = -Infinity,
+      to = Infinity,
+      plain = false,
+    } = how;
     const runs: Run[] = [];
-    const every = from === -Infinity && to === Infinity;
+    const every = least === -Infinity && to === Infinity;
+    const mask = pass | CUT | but;
+    const is = pass | cut;
     for (const h of used) {
-      if (!(h.passes & h.seen & pass)) continue;
-      if (!every && (h.most < from || h.near >= to)) continue;
+      if (!(h.passes & h.seen & pass) || (cut && !(h.seen & cut))) continue;
+      if (!every && (h.most < least || h.near >= to)) continue;
+      const { middle } = h;
       let n = 0;
       let any = 0;
       for (let i = h.heads[id]!; i >= 0; i = next[i]!) {
-        if ((seen[i]! & (pass | CUT | but)) !== (pass | cut)) continue;
-        if (!every && (near[i]! < from || near[i]! >= to)) continue;
-        const o = i * FLOATS;
-        const k = i * 4;
-        // to one that leans it is as if the eye had moved over the other way
-        const lx = leans[i * 2]!;
-        const ly = leans[i * 2 + 1]!;
+        if ((seen[i]! & mask) !== is) continue;
+        if (!every) {
+          const off = near[i]!;
+          if (off < least) continue;
+          if (off >= to) continue;
+        }
         let bits = 63;
-        if (far && !all) {
-          bits = lit(t, o, ex - lx * ez, ey - ly * ez, ez);
-          if (both) bits |= lit(t, o, -ex - lx * ez, ey - ly * ez, ez);
-        } else if (!all) {
-          const z = ez - l[k + 2]!;
-          bits = facing(t, o, h.middle, ex - l[k]! - lx * z, ey - l[k + 1]! - ly * z, z);
+        if (!all) {
+          const o = i * FLOATS;
+          // to one that leans it is as if the eye had moved over the other way
+          const lx = leans[i * 2]!;
+          const ly = leans[i * 2 + 1]!;
+          if (far) {
+            bits = lit(t, o, ex - lx * ez, ey - ly * ez, ez);
+            if (both) bits |= lit(t, o, -ex - lx * ez, ey - ly * ez, ez);
+          } else {
+            const k = i * 4;
+            const z = ez - l[k + 2]!;
+            bits = facing(t, o, middle, ex - l[k]! - lx * z, ey - l[k + 1]! - ly * z, z);
+          }
         }
         taken[n] = i;
         shows[n++] = bits &= sides;
@@ -391,8 +477,11 @@ export class Batch implements Brush {
       }
       if (!n) continue;
       // those turned another way show other sides: each lot by itself, if that saves anything
-      if (n * h.count < SPLIT) {
-        shows.fill(any, 0, n);
+      if (n === 1 || n * h.count < SPLIT) {
+        const first = this.laid;
+        for (let j = 0; j < n; j++) this.lay(taken[j]! * FLOATS, plain);
+        this.call(runs, h, any, first, sides === SIDES.all);
+        continue;
       }
       for (let i = 0; i < n; i++) {
         const bits = shows[i]!;
@@ -411,11 +500,13 @@ export class Batch implements Brush {
 
   /** One more thing at the end of the table. */
   private lay(o: number, plain: boolean): void {
-    let on = (HEAD * WIDE + this.laid++ * (FLOATS / 4)) * 4;
+    const on = (HEAD * WIDE + this.laid++ * (FLOATS / 4)) * 4;
     if (on + FLOATS > this.table.length) this.lengthen(this.table.length * 2);
     const { table, things: t } = this;
-    for (let j = 0; j < 12; j++) table[on++] = t[o + j]!;
-    for (let j = 12; j < FLOATS; j++) table[on++] = plain ? PLAIN[j - 12]! : t[o + j]!;
+    for (let j = 0; j < FLOATS; j++) table[on + j] = t[o + j]!;
+    if (!plain) return;
+    table[on + 12] = table[on + 13] = table[on + 14] = 1;
+    table[on + 15] = 0;
   }
 
   /** The draws of a mesh for all that was laid down since `first`: some of its sides. */
@@ -424,7 +515,7 @@ export class Batch implements Brush {
     const n = this.laid - first;
     const parts = stretches(h.sides, bits, stretch, loose ? WORTH / n : 0);
     const { quadTex, faceTex } = h.page;
-    let run = runs.at(-1);
+    let run = runs[runs.length - 1];
     if (run?.quadTex !== quadTex) runs.push((run = { quadTex, faceTex, first: this.draws, n: 0 }));
     for (let i = 0; i < parts && this.draws < DRAWS; i++) {
       const d = this.draws++;
@@ -463,6 +554,7 @@ export class Batch implements Brush {
 
   /** Draw what was picked, with a program that is at work already. */
   run(p: Program, runs: readonly Run[], quads: number, faces: number): void {
+    if (!runs.length) return;
     const { gl, many, tally } = this;
     gl.bindVertexArray(this.store.corners());
     for (const { quadTex, faceTex, first, n } of runs) {

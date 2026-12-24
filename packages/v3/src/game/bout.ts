@@ -6,7 +6,9 @@ import type { Camera, Renderer } from '../engine/renderer';
 import { bang, feast } from '../fx/arena';
 import { Showing } from '../fx/screens';
 import { around, type Arena, type Home, type Rules } from '../world/pitch';
+import type { Air } from '../world/air';
 import { turn, type Stand } from '../world/course';
+import { airOf } from '../world/worlds';
 import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
 import { Evens } from './evens';
@@ -16,7 +18,7 @@ import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
 import { Pads } from './pads';
-import { FINDS } from './arms';
+import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
@@ -24,6 +26,7 @@ import { Below } from './below';
 import { Smash } from './smash';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
+import { Twists } from './twists';
 import type { Prey, Tuned, Vehicle } from './vehicle';
 import { wonderIn, type Wonder } from './wonder';
 
@@ -78,6 +81,8 @@ const UNLOADS = { rate: 260, part: 0.9 } as const;
  * speed one keeps at the least; after how many without another one it is over, and from how many cubes
  * on it is told; and for how long whoever did it is pointed out to those it was done to. */
 const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12 } as const;
+/** How much more of a planet one has at one go while there is no dome about it. */
+const BARE = 1.6;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
  * goes, in its own size. */
 const LOSES = { blast: 0.42, least: 20, reach: 3.4 } as const;
@@ -162,7 +167,7 @@ export class Bout {
   /** What comes to the one here and what goes: to be looked at. */
   readonly sums: Sums;
   private clicked = 0;
-  private readonly tuned: { -readonly [K in keyof Tuned]: Tuned[K] };
+  private tuned: { -readonly [K in keyof Tuned]: Tuned[K] };
   readonly scrap: Scrap;
   readonly pads: Pads;
   readonly drops: Drops;
@@ -171,6 +176,8 @@ export class Bout {
   readonly evens: Evens;
   /** How it comes to its end. */
   readonly finish: Finish;
+  /** What happens in this round and did not in the last one. */
+  readonly twists: Twists;
   private readonly below: Below;
   private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
@@ -200,6 +207,8 @@ export class Bout {
     /** For how many seconds it goes on. */
     lasts: number = LASTS[rules],
   ) {
+    // a round before this one may have left it otherwise
+    game.world.air = airOf(game.world.name);
     this.tuned = { ...TUNED, air: game.world.air };
     this.scrap = new Scrap(game, arena, rules === 'teams' ? arena.homes : []);
     this.pads = new Pads(game.r, game, arena.pads);
@@ -209,6 +218,7 @@ export class Bout {
     this.evens = new Evens(game, this);
     this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
+    this.twists = new Twists(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
     this.left = lasts;
@@ -279,8 +289,20 @@ export class Bout {
     return this.teams ? this.arena.homes[v.team]! : null;
   }
 
-  /** Whether a place is in the dome of a vehicle's side. */
+  /** From now on it is like that off the ground. */
+  airs(air: Air): void {
+    this.game.world.air = air;
+    this.tuned = { ...this.tuned, air };
+    for (const v of this.game.vehicles) v.tuned = this.tuned;
+  }
+
+  /** Whether one is safe there: in the dome of its side, unless those are down. */
   housed(v: Vehicle, x: number, y: number, by = 6): boolean {
+    return !this.twists.is('raid') && this.domed(v, x, y, by);
+  }
+
+  /** Whether a place is where the dome of a vehicle's side is. */
+  domed(v: Vehicle, x: number, y: number, by = 6): boolean {
     const h = this.home(v);
     return h !== null && sq(x - h.x) + sq(y - h.y) < sq(h.r - by);
   }
@@ -398,7 +420,7 @@ export class Bout {
   /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
    * all that great thing in the middle was made of comes down. */
   get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.wonder?.rain;
+    const rain = this.wonder?.rain ?? this.twists.rain;
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
@@ -466,6 +488,7 @@ export class Bout {
     this.evens.step();
     this.finish.step(dt);
     this.tuned.fills = TUNED.fills * this.finish.tank;
+    this.twists.step(dt, was);
     this.drops.step(dt, was);
     this.tells(was);
     if (this.left <= 0 && !this.finish.holds()) this.ends();
@@ -586,7 +609,7 @@ export class Bout {
   private unloads(v: Vehicle, who: number, dt: number): void {
     const { load } = v;
     const { game } = this;
-    if (!load?.n || !this.housed(v, v.x, v.y)) {
+    if (!load?.n || !this.domed(v, v.x, v.y)) {
       this.feasts(v, who);
       return;
     }
@@ -640,7 +663,7 @@ export class Bout {
     const { me, time } = game;
     const loot = loots[who];
     if (!this.teams || (loot && time < loot.at + RAIDS.every)) return;
-    const n = this.scrap.raids(v, who);
+    const n = this.scrap.raids(v, who, this.twists.is('raid') ? BARE : 1);
     if (!n) return;
     loots[who] = { n: (loot?.n ?? 0) + n, at: time };
     const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
@@ -839,7 +862,7 @@ export class Bout {
 
   /** Whoever is most nearly ahead of one that has something to let go at somebody. */
   prey(v: Vehicle): Prey | null {
-    const reach = v.special && FINDS[v.special.kind];
+    const reach = v.special && finds(v.special);
     if (!reach) return null;
     let best: Prey | null = null;
     let least = Infinity;
@@ -880,14 +903,17 @@ export class Bout {
     // the fewer there are, the more often one gets through between them
     if (!load?.n || load.n < COVER.by * COVER.gaps * this.game.roll()) return Infinity;
     const [front, back, side, high] = load.box;
-    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const c = Math.cos(v.a);
+    const s = Math.sin(v.a);
     const to = (x: number, y: number): [number, number] => {
-      const [dx, dy] = [x - v.x, y - v.y];
+      const dx = x - v.x;
+      const dy = y - v.y;
       return [dx * c + dy * s, dy * c - dx * s];
     };
     const [au, aw] = to(ax, ay);
     const [bu, bw] = to(bx, by);
-    let [from, till] = [0, 1];
+    let from = 0;
+    let till = 1;
     // the pile is round, the box about it is not: a little less of that will do
     for (const [a, b, lo, hi] of [
       [au, bu, -back * 0.92, front * 0.92],
@@ -899,7 +925,8 @@ export class Bout {
         if (a < lo || a > hi) return Infinity;
         continue;
       }
-      const [p, q] = [(lo - a) / d, (hi - a) / d];
+      const p = (lo - a) / d;
+      const q = (hi - a) / d;
       from = Math.max(from, Math.min(p, q));
       till = Math.min(till, Math.max(p, q));
     }
@@ -950,6 +977,7 @@ export class Bout {
     this.scrap.draw(r, cam);
     if (!this.game.podium) this.pads.draw(r, area);
     this.drops.draw(r);
+    this.twists.draw(r);
     this.wonder?.draw(r);
     this.below.draw(r);
     if (!this.teams) return;
@@ -960,6 +988,7 @@ export class Bout {
     const eye = { x: from[0], y: from[1] };
     const up = me.spec.hull.high * 0.6 + (me.load?.box[3] ?? 0) * 0.3;
     for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
+    if (this.twists.is('raid')) return;
     for (const [k, h] of this.arena.homes.entries()) {
       const near = Math.min(...[me, eye].map((p) => Math.hypot(p.x - h.x, p.y - h.y))) - h.r;
       const thin = Math.max(0, Math.min(1, near / THIN.by));
@@ -982,6 +1011,7 @@ export class Bout {
     for (const p of this.pads.all) yield p.back;
     yield* this.scrap.print();
     yield* this.drops.print();
+    yield* this.twists.print();
     if (this.wonder) yield* this.wonder.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }

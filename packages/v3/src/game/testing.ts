@@ -26,6 +26,7 @@ export class Blank {
   readonly cubes = this.list;
   readonly puffs = this.list;
   readonly halos = this.list;
+  readonly flights = { of: null };
   readonly marks = new Marks();
   readonly hole = { x: 0, y: 0, z: 0, r: 0 };
   readonly domes = { add: nothing };
@@ -89,6 +90,14 @@ export class Blank {
   }
 
   knows(): boolean {
+    return true;
+  }
+
+  sure(): boolean {
+    return true;
+  }
+
+  about(): boolean {
     return true;
   }
 

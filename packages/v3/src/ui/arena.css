@@ -226,7 +226,7 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 9px 100%);
   font-size: 21px;
 }
-#score b:last-child {
+#score b:last-of-type {
   padding: 0 17px 0 10px;
   clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
 }
@@ -237,6 +237,34 @@
 }
 #score .late {
   color: var(--yellow);
+}
+/* what goes on just now and will be over in a moment, with a line under it that runs out */
+#score em {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 6px);
+  height: 26px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 0 0 7px 7px;
+  background: var(--yellow);
+  color: #14213f;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 24px;
+  white-space: nowrap;
+}
+#score em[hidden] {
+  display: none;
+}
+#score em::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: #e0331f;
+  transform: scaleX(var(--left, 1));
+  transform-origin: left;
 }
 /* what comes home then counts double */
 #score:not(.solo) .late::after {
@@ -657,6 +685,12 @@
 @media (orientation: portrait) {
   #score {
     right: 52px;
+  }
+  #score em {
+    top: calc(100% + 4px);
+    left: 50%;
+    border-radius: 7px;
+    transform: translateX(-50%);
   }
   .arena .stand {
     top: 40px;

@@ -3,14 +3,16 @@ import type { Handle, Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
 import { chainOf } from '../fx/arsenal';
 import { MAGNET } from '../models/gadgets';
+import { turn } from '../world/course';
 import type { Solid } from '../world/solid';
 import type { Hit } from './bout';
 import type { Game } from './game';
-import type { Vehicle } from './vehicle';
+import type { Prey, Vehicle } from './vehicle';
 
-/** How one flies: how fast out, how far, and back; how big what it gets hold of may lie beside it;
+/** How one flies: how fast out, how far, and back; how hard it comes round after whoever it was thrown
+ * at, in radians a second; how big what it gets hold of may lie beside it;
  * and for how many seconds it holds on before it comes back. */
-const FLIES = { out: 1150, reach: 480, back: 1300, r: 24, holds: 0.1 } as const;
+const FLIES = { out: 1250, reach: 600, back: 1400, turns: 1.9, r: 26, holds: 0.1 } as const;
 /** What part of what one carries it rips off, and how many cubes more: all of that is whoever's that
  * threw it. */
 const HIT: Hit = { part: 0.45, least: 40, hard: 120, spoils: 1 };
@@ -22,8 +24,10 @@ const LUMP = { thing: 22, planet: 27, most: 170 } as const;
 
 interface Flight {
   readonly by: Vehicle;
+  /** Whom it was thrown at. */
+  readonly on: Prey | null;
   /** Which way it goes, and where it is. */
-  readonly a: number;
+  a: number;
   x: number;
   y: number;
   z: number;
@@ -55,7 +59,7 @@ export class Hooks {
   throws(by: Vehicle, a: number): void {
     const { game } = this;
     const [x, y, z] = this.nose(by, false);
-    this.all.push({ by, a, x, y, z, left: FLIES.reach, held: 0, back: false });
+    this.all.push({ by, on: by.prey, a, x, y, z, left: FLIES.reach, held: 0, back: false });
     game.noise('hook', x, y, by === game.me ? 1 : 0.7);
   }
 
@@ -86,12 +90,20 @@ export class Hooks {
       return true;
     }
     const on = FLIES.out * dt;
+    const o = f.on;
+    if (o?.alive) {
+      // where they will be as it is there, seen from whoever threw it
+      const t = Math.hypot(o.x - f.x, o.y - f.y) / FLIES.out;
+      const [dx, dy] = [o.x + (o.vx - f.by.vx) * t - f.x, o.y + (o.vy - f.by.vy) * t - f.y];
+      const off = turn(f.a, Math.atan2(dy, dx));
+      const most = FLIES.turns * dt;
+      if (Math.abs(off) < 1) f.a += Math.max(-most, Math.min(most, off));
+    }
     const [c, s] = [Math.cos(f.a), Math.sin(f.a)];
     // it goes along with whoever threw it, and down to where those are that it is for
     f.x += c * on + f.by.vx * dt;
     f.y += s * on + f.by.vy * dt;
-    const to =
-      (f.by.prey ? f.by.prey.z + f.by.prey.spec.mid : game.world.surface(f.x, f.y) + 16) + 2;
+    const to = (o?.alive ? o.z + o.spec.mid : game.world.surface(f.x, f.y) + 16) + 2;
     f.z += Math.max(-260 * dt, Math.min(260 * dt, to - f.z));
     f.left -= on;
     if (this.gets(f)) [f.back, f.held] = [true, game.time + FLIES.holds];

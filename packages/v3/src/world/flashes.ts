@@ -63,7 +63,9 @@ export class Flashes {
       const on = t / LASTS + dice(i, 1, 78);
       const slot = Math.floor(on);
       const k = Math.floor(dice(slot, i, 79) * all) * 3;
-      const [x, y, z] = [at[k]!, at[k + 1]!, at[k + 2]!];
+      const x = at[k]!;
+      const y = at[k + 1]!;
+      const z = at[k + 2]!;
       if (!r.sees(x, y, z, SIZE.most)) continue;
       const far = Math.hypot(x - ex, y - ey);
       const size = Math.min(SIZE.most, Math.max(SIZE.least, far * SIZE.by));

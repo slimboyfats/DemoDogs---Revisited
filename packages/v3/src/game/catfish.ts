@@ -587,7 +587,7 @@ export class Catfish implements Wonder {
   /** Whoever has the bait is at home with it, or gets near to that of the others. */
   private visits(v: Vehicle): void {
     const { game, bout } = this;
-    if (bout.housed(v, v.x, v.y, 20)) {
+    if (bout.domed(v, v.x, v.y, 20)) {
       this.brings(v, bout.planets[v.team]!);
       return;
     }

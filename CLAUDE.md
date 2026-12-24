@@ -185,6 +185,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   smaller than a point is mixed, never picked: the ground from afar mixes up to four of its blocks, a crowd far off has calmer
   colours (`MANY`). Three scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
   `popin.mjs` (what comes late: the live picture against the finished one), `blink.mjs` (what is there for one picture only).
+- **V3's open ground has its shape painted on** (world/leans.ts), as it is flat to drive on. `Leans` says how much light a
+  slope throws back that goes up so much away from the sun (`light`; `hills`, `waves` for how much it goes up), and
+  `toned([dark, ..., bright], most)` makes a material and its `shade` of that light, one going over into the next without a
+  step. A material can be lighter or darker only by its `grain` (`laid` in painter.ts), so give it enough, and keep one sort
+  of sand to one material (`most`) or an edge shows where the next begins. What is small (a paw print, a stone's shade) has
+  to stay within one material: `EVEN` takes out spots of another one under five blocks. It is looks alone, but the rules go
+  by the material (`slick`), and so do the tracks (`LOOSE`): tell them of a new one. Judge it from behind the vehicle, near
+  and far, in the sun and under a cloud.
 - **Who sits in V3's stands are dogs, never specks.** One list says who sits where on a grandstand (`SEATS` in
   models/crowd.ts; `onTier` in models/stadium.ts for the tiers), and both ways to draw them go by it: near by each is a
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
@@ -216,6 +224,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   passed over in every pass (`Handle.seen`). What looks all squares over does so only once the eye has gone some blocks
   (`STEP`). And nothing is drawn for the first time in a fight: `Renderer.rehearse` draws one of everything behind the
   curtain, with a hole in it, so a new program or a new way to draw goes in there.
+- **V3's loose cubes fly on the chip by themselves** (fx/bits.ts, engine/flights.ts): one is told only where, when and
+  how fast it set off, and `flies` in the shader works out where it is; `Bits.where` is the same sum, so change both.
+  The page touches one again only when something happens to it (it strikes the ground, a blast pushes it, it ends), so
+  12,000 cost what 4,000 did. Fire and smoke (engine/puffs.ts) are still moved by the page, and cost the chip far more.
 - **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
   painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
   one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
@@ -408,6 +420,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `ARMS` and `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`.
   Judge a change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the
   time), how many shots are let go at whoever drives and how many strike.
+- **Every arena round has two twists, and they are others than in the round before** (game/twists.ts, `bout.twists`; Joel: "a game
+  seems alot of the same"): for sixteen seconds one simple rule changes what is best done: it rains blocks in one place, boost
+  without end, one weapon for all over and over, jumps as on the moon, the domes are down. Each is told in two words, with one line
+  on what to do (`urges`, said by the `Coach`) and a sign beside the clock that runs out. They come by the seconds left (`AT`), keep
+  clear of the golden bone and leave the last 36 seconds alone. With friends they come from the party's dice alone. While the domes
+  are down nobody is `housed` (safe); whoever wants to know where somebody is asks `domed`. What pulls things down is the world's
+  `air`, which a twist may change: read it, never keep it. A new one is a name in `TWISTS`, its `WORDS`, what it does, and why a
+  rival cares (`TWISTED` in fetcher.ts). `?twist=rain,moon` has those two come up, `arms,ball` that weapon, `none` nothing. Judge
+  one by ten seconds of it beside the same ten without: if how those eight drive does not change, it is only a look (meteors were).
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all
@@ -576,6 +597,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`nose`): whoever steers by the picture, with keys above all, missed everything otherwise. Judge it by laps of a stand-in for a thumb
   at 0, 100 and 250 ms, and in the arena by how long it takes to things and to bare places (`LATER=30` for `gets.ts` and
   `turns.ts` in `tools/lab` of the shared folder).
+- **V3's picture stands between two steps of the rules** (game/between.ts, beat.ts), so all glides alike on a screen of
+  60, 90, 120 or 144 pictures a second. `Beat` says how many steps a picture is due and how far the rules are ahead of
+  the moment it shows; `Between.shows` has everything stand there, draws, and puts it all back to the last digit, so no
+  rule ever knows (between.test.ts holds a round's `print` to that). Much goes on only every other step (loose cubes,
+  scrap, missiles): something new that flies is a line in `flying` or `drifts` there, or it trembles at 120. A headless
+  browser shows 60, where nothing is in between: call `shows` with half a step to see it. `Pace` gives up sharpness
+  before evenness and leaves alone for a while what was too sharp; it `rests` at 60 while there is only something to
+  pick or to read, and no more than four million points are ever drawn (`POINTS` in main.ts).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`; in the arena

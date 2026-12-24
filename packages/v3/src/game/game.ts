@@ -23,6 +23,7 @@ import { HALF } from '../world/track';
 import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
+import { Between } from './between';
 import { Bout } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
@@ -47,6 +48,7 @@ import { Ruins, SLAB } from './ruins';
 import { WALLS } from './smash';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
+import type { Twist } from './twists';
 import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
 import { Veil } from './veil';
 import { View } from './view';
@@ -347,6 +349,8 @@ export class Game {
   readonly arms: Arms;
   readonly lobs: Lobs;
   readonly view = new View(this);
+  /** What there is to be seen between two steps. */
+  readonly between = new Between(this);
   readonly ahead = new Ahead(this);
   /** Everyone, in the order they stood on the grid; `race.entries` has them in the same order. */
   readonly vehicles: Vehicle[] = [];
@@ -386,7 +390,7 @@ export class Game {
    * drive: they stand one after another. */
   private mine = 0;
   private first = 0;
-  private party: Party | null = null;
+  party: Party | null = null;
   /** Who drives in place of a pair of hands. */
   private drivers: (Mind | null)[] = [];
   /** When each of the others last shot at somebody who drives, and which of the vehicles that was. */
@@ -422,6 +426,11 @@ export class Game {
   private fresh = true;
   /** How many races there have been. */
   private races = 0;
+  /** What came up in the round before, what is to come up whatever the dice say, and what the page
+   * throws in, 0 to 1: the dice are the same ones every time it is opened. */
+  twisted: readonly Twist[] = [];
+  twist: readonly string[] = [];
+  luck = 0;
 
   constructor(
     readonly r: Renderer,
@@ -919,6 +928,7 @@ export class Game {
    * phones, what each of them does, in the order they stood on the grid. */
   step(hands: Controls | readonly Controls[]): void {
     const all: readonly Controls[] = 'gas' in hands ? [hands] : hands;
+    this.between.notes();
     this.errands.step();
     this.dt = DT * this.tempo;
     this.slow = Math.max(0, this.slow - STEP);
@@ -1825,6 +1835,7 @@ export class Game {
     if (s.gone) return;
     if (by) s.by = this.who(by);
     this.bout?.scrap.all(s, 0, 0);
+    this.ruins.bits(s, 0, 0, 1.7);
     this.world.remove(s);
     s.gone = true;
     if (s.model.kind.sparks) this.shows.lets(s.x, s.y, s.z + 20);
@@ -1936,11 +1947,11 @@ export class Game {
     this.arms.missiles.shaken(x, y, z, r * SETS_OFF);
     this.ruins.shatter(x, y, z, r);
     const hard = 110 + r * 5;
-    let crumbs = 70;
+    let crumbs = 230;
     let big = 1;
     const seen = fx.seen(x, y);
     const fling = (px: number, py: number, pz: number, m: number): void => {
-      if (!seen || crumbs <= 0 || this.chance() > 0.05 * cube(big)) return;
+      if (!seen || crumbs <= 0 || this.chance() > 0.15 * cube(big)) return;
       crumbs--;
       const l = Math.hypot(px - x, py - y) || 1;
       const v = 60 + this.chance() * 120;
@@ -2491,6 +2502,9 @@ export class Game {
     ];
     const { kind } = v.spec;
     const n = is.tick;
+    // whoever was hit so hard that they spin leaves a trail
+    if (v.reels > 0 && v.speed > 60)
+      fx.reels(v.x, v.y, v.z + v.spec.mid, v.vx, v.vy, v.spec.hull.wide);
     if (this.wading.shows(is, v)) {
       // no dust in there
     } else if (v.holds < 1 && kind !== 'hover' && kind !== 'mech') {

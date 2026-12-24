@@ -101,14 +101,20 @@ vec3 hazed(vec3 c, float far) {
 export const PLAINLY = `
 uniform mediump sampler2D u_plain;
 uniform vec4 u_whole;          // the corner of the world, and one over its size
-vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
-  vec4 t = textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw);
+vec3 plainly(vec4 t, vec2 at, vec2 dx, vec2 dy) {
   // its blocks, for as long as one can be told from the next
   vec2 wide = abs(dx) + abs(dy);
   float roll = fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.547) - 0.5;
   vec3 color = t.rgb * t.rgb * (1.0 + 0.3 * roll * clamp(1.6 - max(wide.x, wide.y), 0.0, 1.0));
   vec3 fill = (color + 0.035) * SKY;
   return shown((color + 0.022) * SUN * u_sun.z * t.a + fill);
+}
+// (whoever asks for it at every point need not say how far apart those are: that way it is read faster)
+vec3 plainly(vec2 at) {
+  return plainly(texture(u_plain, (at - u_whole.xy) * u_whole.zw), at, dFdx(at), dFdy(at));
+}
+vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
+  return plainly(textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw), at, dx, dy);
 }
 `;
 
@@ -147,9 +153,9 @@ vec3 living(vec3 c, vec2 at, vec3 way, float wide) {
   }
   if (u_living.z > 0.0 && wide < 1.4) {
     vec2 cell = floor(at);
-    vec3 roll = fract(sin(vec3(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)), dot(cell, vec2(73.156, 52.235)))) * 43758.547);
-    if (roll.z > 0.97) {
-      vec3 n = normalize(vec3((roll.xy - 0.5) * 1.5, 1.0));
+    if (fract(sin(dot(cell, vec2(73.156, 52.235))) * 43758.547) > 0.97) {
+      vec2 roll = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.547);
+      vec3 n = normalize(vec3((roll - 0.5) * 1.5, 1.0));
       float k = dot(n, normalize(u_sun - normalize(way)));
       c += (vec3(1.0) - c) * u_living.z * smoothstep(0.985, 0.996, k) * smoothstep(1.4, 0.7, wide);
     }
@@ -687,7 +693,7 @@ flat in mediump float v_calm;
 flat in uint v_shirt;
 out vec4 o_color;
 const vec3 MANY = vec3(0.24, 0.2, 0.2);
-/** One of its blocks, as the screen shows it, and how much light that gives off. */
+/** One of its blocks, the root of its light, and how much of that it gives off by itself. */
 vec4 block(ivec2 cell, int across) {
   int i = int(v_face.x) + cell.y * across + cell.x;
   uvec4 F = texelFetch(u_faces, ivec2(i & 2047, i >> 11), 0);
@@ -701,7 +707,7 @@ vec4 block(ivec2 cell, int across) {
   vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   float glow = paint.a > 0.5 ? texelFetch(u_mats, ivec2(F.r, 0), 0).a : 0.0;
   c += color * glow * 4.4;
-  return vec4(shown(c), glow);
+  return vec4(sqrt(c), glow);
 }
 void main() {
   // a point has as much of each block in it as that takes up of the point, or all that is chequered
@@ -719,7 +725,8 @@ void main() {
     if (a.x != b.x) d = mix(d, block(b, size.x), much.x);
     c = mix(c, d, much.y);
   }
-  o_color = vec4(aired(c.rgb, v_haze), c.a * 0.9 * (1.0 - v_haze));
+  // (roots mix as what the screen shows does, near enough, and so that is worked out only once)
+  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), c.a * 0.9 * (1.0 - v_haze));
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */
@@ -852,25 +859,17 @@ const LAST = 'if (gl_VertexID % 3 != 2) return;';
 
 /** What tyres left on the ground (engine/marks.ts), block by block of it. */
 export const MARK_VS = `${HEAD}
-${LIGHTS}
-${SHOWN}
 layout(location=0) in vec4 a_ends;     // where it begins and ends, in quarters of a block
 layout(location=1) in vec4 a_look;     // half its breadth in sixteenths, how dark, what it is
 uniform mat4 u_vp;
 uniform vec2 u_age;                    // which of them is laid next, and how many stay
-uniform vec3 u_sun;
 out vec2 v_p;
 flat out vec4 v_ends;
 flat out vec3 v_look;
-flat out vec3 v_light;                 // the ground as it is without it, and the mark at its darkest
-flat out vec3 v_dark;
-flat out vec3 v_dim;                   // and both of them in the shade
-flat out vec3 v_dimmer;
+flat out vec3 v_own;                   // what the ground is like there without it
+flat out vec3 v_worn;                  // and what a mark at its darkest has of that, colour by colour
 uniform vec3 u_ground[8];              // the road, what tyres leave on it; earth, grass, ice, and it trodden
-uniform float u_ice;                   // whether it is those on ice that are drawn now, or all others
-vec3 lit(vec3 color, float sun) {
-  return shown((color + 0.022) * SUN * u_sun.z * sun + (color + 0.035) * SKY);
-}
+uniform float u_icy;                   // whether it is those on ice that are drawn now, or all others
 void main() {
   vec2 a = a_ends.xy * 0.25, b = a_ends.zw * 0.25;
   float wide = a_look.x / 16.0 + 0.8;
@@ -880,30 +879,33 @@ void main() {
   v_p = (k == 1 || k == 2 ? b + along * wide : a - along * wide)
     + vec2(-along.y, along.x) * (k >= 2 ? wide : -wide);
   bool icy = a_look.z > 7.5;
-  gl_Position = a_look.x > 0.0 && icy == (u_ice > 0.5) ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_Position = a_look.x > 0.0 && icy == (u_icy > 0.5) ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   v_ends = vec4(a, b);
   // the last two in five of them fade, so none is gone at once
   float old = mod(u_age.x - 1.0 - float(gl_InstanceID) + u_age.y, u_age.y) / u_age.y;
   v_look = vec3(a_look.x / 16.0, a_look.y / 255.0 * min(1.0, (1.0 - old) * 2.5), mod(a_look.z, 4.0));
-  v_light = v_dark = v_dim = v_dimmer = vec3(0.0);
+  v_own = v_worn = vec3(0.0);
   ${LAST}
   int on = icy ? 6 : a_look.z > 3.5 ? 4 : a_look.z > 1.5 ? 2 : 0;
-  v_light = lit(u_ground[on], 1.0);
-  v_dark = lit(u_ground[on + 1], 1.0);
-  v_dim = lit(u_ground[on], 0.0);
-  v_dimmer = lit(u_ground[on + 1], 0.0);
+  v_own = u_ground[on];
+  // hardly another colour, as it may lie on something else: earth on grass would be red on white
+  vec3 worn = u_ground[on + 1] / max(v_own, 0.004);
+  float dark = dot(u_ground[on + 1], vec3(1.0)) / max(dot(v_own, vec3(1.0)), 0.012);
+  v_worn = clamp(worn, vec3(dark * 0.86), vec3(dark * 1.12));
 }`;
 export const MARK_FS = `${HEAD}
 in vec2 v_p;
 flat in vec4 v_ends;
 flat in vec3 v_look;
-flat in vec3 v_light;
-flat in vec3 v_dark;
-flat in vec3 v_dim;
-flat in vec3 v_dimmer;
-uniform float u_ice;
+flat in vec3 v_own;
+flat in vec3 v_worn;
+uniform float u_icy;
 uniform vec3 u_eye;
 uniform vec3 u_sun;
+uniform mediump sampler2D u_plain;
+uniform vec4 u_whole;
+${LIGHTS}
+${SHOWN}
 ${HAZE}
 ${SHADE}
 ${CLOUDED}
@@ -924,12 +926,20 @@ void main() {
   }
   // what is white leaves the ground as it is, as the darker of the two is what is seen, and on ice,
   // where it is the lighter, what is black
-  o_color = vec4(vec3(1.0 - u_ice), 1.0);
+  o_color = vec4(vec3(1.0 - u_icy), 1.0);
   if (in_ <= 0.0) return;
   much = min(much, 1.0);
+  // it is what lies there, only darker: a blue floor stays blue, a white line white
+  vec3 own = v_own;
+  if (u_whole.z > 0.0 && u_icy < 0.5) {
+    own = textureLod(u_plain, (v_p - u_whole.xy) * u_whole.zw, 0.0).rgb;
+    own *= own;
+  }
+  own *= mix(vec3(1.0), v_worn, much);
   // it lies in the same light as the ground does there
   vec3 p = vec3(v_p, 0.12);
-  vec3 c = mix(mix(v_dim, v_dimmer, much), mix(v_light, v_dark, much), sunlit(throws(p + vec3(0.0, 0.0, 0.5))));
+  float sun = sunlit(throws(p + vec3(0.0, 0.0, 0.5)));
+  vec3 c = shown((own + 0.022) * SUN * u_sun.z * sun + (own + 0.035) * SKY);
   o_color.rgb = hazed(c * clouded(v_p), distance(p, u_eye));
 }`;
 
