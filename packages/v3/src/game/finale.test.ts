@@ -23,25 +23,23 @@ function brings(left: number): { side: number; own: number; says: string[] } {
   return { side: bout.planets[me.team]!.n, own, says };
 }
 
-describe('the last half minute', () => {
+describe('the last twenty seconds', () => {
   it('has whatever is brought home count double, and says so as it begins', () => {
     const before = brings(100);
     expect(before.own).toBe(300);
     expect(before.side).toBeLessThanOrEqual(300);
-    const after = brings(29);
+    const after = brings(19);
     expect(after.own).toBe(600);
     // a rival may have had a few out of it by then
     expect(after.side).toBeGreaterThan(500);
     expect(before.says).not.toContain('HOME COUNTS DOUBLE!');
-    expect(brings(30.01).says).toContain('HOME COUNTS DOUBLE!');
+    expect(brings(20.01).says).toContain('HOME COUNTS DOUBLE!');
   });
 
-  it('counts what is smashed double where nobody has a home, and never what was somebody’s', () => {
+  it('has nothing count double where nobody has a home', () => {
     const { bout } = alone('bruiser', 'solo').game;
-    bout!.left = 60;
-    expect([bout!.smashed(-1), bout!.smashed(2)]).toEqual([1, 1]);
-    bout!.left = 20;
-    expect([bout!.smashed(-1), bout!.smashed(2)]).toEqual([2, 1]);
+    bout!.left = 10;
+    expect([bout!.late, bout!.times]).toEqual([true, 1]);
   });
 });
 

@@ -239,7 +239,7 @@
   color: var(--yellow);
 }
 /* what comes home then counts double */
-#score .late::after {
+#score:not(.solo) .late::after {
   content: '\00d7 2';
   margin-left: 5px;
   font-size: 0.72em;
@@ -704,14 +704,14 @@
   }
   /* the list of who has the most is in the way there */
   .arena:has(#score.solo) :is(#tip, #tells) {
-    top: 156px;
+    top: 176px;
   }
   .arena:has(#score.solo):has(#tip:not(:empty)) #tells {
-    top: 190px;
+    top: 210px;
   }
   /* the lights are under all of that */
   .arena #shout {
-    top: 238px;
+    top: 256px;
   }
   .arena #rest {
     bottom: 60px;

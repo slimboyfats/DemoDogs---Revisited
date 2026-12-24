@@ -30,9 +30,10 @@ import { wonderIn, type Wonder } from './wonder';
 /** Seconds a round goes on for. */
 const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
 /** The last so many seconds are what a round is about: whatever is brought home then counts double. Where
- * there are no homes all that is smashed does, and not what was somebody's: or it would be twice as
- * much each time it goes from one to another, and all of them would end with as much as they can hold. */
-const FINALE = { left: 30, times: 2 } as const;
+ * there are no homes nothing does: that had whoever drove lose more often, and the lead change no more. */
+const FINALE = { left: 20, times: 2 } as const;
+/** And where there are none it is told that it is as good as over so many seconds before that. */
+const LATE = 30;
 /** So many brought home at one go are a feast there, and how many it takes for the greatest. */
 const FEAST = { least: 120, most: 1100 } as const;
 /** How many are on each side. */
@@ -224,9 +225,14 @@ export class Bout {
     return this.rules === 'teams';
   }
 
-  /** How many each one counts for that is brought home now, or smashed where there are no homes. */
+  /** Whether it is as good as over: that is told, and the clock says so. */
+  get late(): boolean {
+    return this.left <= (this.teams ? FINALE.left : LATE);
+  }
+
+  /** How many each one counts for that is brought home now. */
   get times(): number {
-    return this.left <= FINALE.left ? FINALE.times : 1;
+    return this.teams && this.late ? FINALE.times : 1;
   }
 
   /** What each side has brought home. */
@@ -396,23 +402,17 @@ export class Bout {
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
-  /** How many one counts for that comes to a vehicle, by whose it was. */
-  smashed(from: number): number {
-    return this.teams || from >= 0 ? 1 : this.times;
-  }
-
   /** One more cube is on a vehicle, that somebody lost, or nobody (-1), or that was in a planet: a
    * click, the higher the more it has. */
   got(v: Vehicle, who: number, from: number): void {
     const { game } = this;
-    const n = this.smashed(from);
-    this.gets[who]! += n;
+    this.gets[who]!++;
     const stolen = from >= 0 && from !== who;
-    if (stolen) this.steals[who]! += n;
+    if (stolen) this.steals[who]!++;
     if (stolen || from === PLANETS) this.stakes.has(who);
     if (v !== game.me) return;
     const raided = from === PLANETS;
-    this.sums.add('got', n, stolen ? 'stolen' : raided ? 'raided' : null);
+    this.sums.add('got', 1, stolen ? 'stolen' : raided ? 'raided' : null);
     game.did(v, 'got');
     if (stolen || raided) game.did(v, 'stolen');
     if (game.time < this.clicked + CLICKS) return;
@@ -476,11 +476,11 @@ export class Bout {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
     if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true });
-    if (at(FINALE.left)) {
-      const what = this.teams ? 'HOME COUNTS' : 'SMASHING COUNTS';
-      game.news.push({ text: `${what} DOUBLE!`, big: true, tone: 'good' });
+    if (this.teams && at(FINALE.left)) {
+      game.news.push({ text: 'HOME COUNTS DOUBLE!', big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
     }
+    if (!this.teams && at(LATE)) game.news.push({ text: '30 SECONDS', big: true });
     if (left < 10 && Math.ceil(was) !== Math.ceil(left) && left > 0) {
       game.noise('lamp', game.me.x, game.me.y);
       game.news.push({ text: String(Math.ceil(left)), big: true });

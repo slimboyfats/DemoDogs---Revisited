@@ -147,8 +147,10 @@ export class Round {
   private readonly own = shows<number>((now, before = 0) => {
     const box = this.haul.querySelector<HTMLElement>('.count')!;
     box.querySelector('b')!.textContent = String(now);
-    this.haul.style.setProperty('--load', `${(toNext(now) * 100).toFixed(1)}%`);
     if (now > before + 5) again(box, 'up');
+  });
+  private readonly gets = shows<string>((now) => {
+    this.haul.style.setProperty('--load', now);
   });
   private readonly says = shows<string>((now) => {
     const chip = this.haul.querySelector<HTMLElement>('.chip')!;
@@ -208,7 +210,7 @@ export class Round {
     if (bout !== this.of) this.begins(bout);
     if (!bout) return;
     this.time(minutes(bout.left));
-    this.late(bout.left < 30);
+    this.late(bout.late);
     const n = me.alive ? (me.load?.n ?? 0) : 0;
     // where that is what counts, what one had when it was over stays there
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
@@ -221,6 +223,7 @@ export class Round {
     else this.best(this.ladder(bout));
     const { says, is } = atStake(this.game, bout, nth);
     this.says(says);
+    this.gets(`${(toNext(bout, n) * 100).toFixed(1)}%`);
     this.stake(is);
     this.names(w, h);
     this.locks(w, h);

@@ -45,8 +45,13 @@ export function atStake(game: Game, bout: Bout, nth: (n: number) => string): AtS
     : NOTHING;
 }
 
-/** How far one is on the way to the next lot that pays more, 0 to 1. */
-export function toNext(n: number): number {
+/** How far one is on the way to the next lot that pays more at home, or where there are none to
+ * whoever is ahead of one, 0 to 1. */
+export function toNext(bout: Bout, n: number): number {
+  if (!bout.teams) {
+    const next = bout.order.findLast((k) => bout.score(k) > n);
+    return next === undefined ? 1 : n / bout.score(next);
+  }
   const i = HAULS.findIndex((h) => n < h.from);
   if (i < 0) return 1;
   const from = i ? HAULS[i - 1]!.from : 0;

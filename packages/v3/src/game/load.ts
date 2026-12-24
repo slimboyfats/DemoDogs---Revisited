@@ -337,12 +337,8 @@ export class Load {
     return [seats.front[sits]!, seats.back[sits]!, seats.side[sits]!, seats.high[sits]!];
   }
 
-  /** One more, that comes from there: or as many as it counts for. */
-  takes(v: Vehicle, m: number, own: number, x: number, y: number, z: number, times = 1): void {
-    for (let i = 0; i < times; i++) this.adds(v, m, own ^ i, x, y, z);
-  }
-
-  private adds(v: Vehicle, m: number, own: number, x: number, y: number, z: number): void {
+  /** One more, that comes from there. */
+  takes(v: Vehicle, m: number, own: number, x: number, y: number, z: number): void {
     if (this.full) return;
     const k = this.n++;
     this.m[k] = m;
@@ -453,7 +449,7 @@ export class Load {
         to[0]! * x + to[4]! * y + to[8]! * z + to[12]!,
         to[1]! * x + to[5]! * y + to[9]! * z + to[13]!,
         to[2]! * x + to[6]! * y + to[10]! * z + to[14]!,
-        sizeOf(own) * (left > 0 ? 1 + POPS.size * left : 1),
+        sizeOf(own) * wide * (left > 0 ? 1 + POPS.size * left : 1),
         v.a + turn,
         v.pitch,
         this.m[k]!,
