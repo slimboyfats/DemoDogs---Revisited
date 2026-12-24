@@ -96,7 +96,8 @@ const SCENES = {
  * blocks each side has brought home (`planets`), what goes up, for how long the rocket of the moon
  * burns already, where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who
  * pushed it), which tower of the canyon goes over (`topples`: the one nearest to x, y, which way, who
- * did that), and the camera.
+ * did that), where the catfish of the lake comes up (`leaps`: x, y, which way, and who has its bait),
+ * and the camera.
  */
 const ARENAS = {
   // home with all one carries, past somebody who goes up before the dome, and somebody after one; a
@@ -148,6 +149,15 @@ const ARENAS = {
     topples: [-997, -558, 0.13, 'bruiser'],
     at: 0.88,
     camera: { at: [-600, -520, -4], away: 480, tilt: 0.08, heading: 0.08, lens: 0.92 },
+  },
+  // out of the ice it comes, right behind whoever has its bait
+  lake: {
+    ride: 'bruiser',
+    cars: { bruiser: [-373, -173, 3.36, 430, 70] },
+    blasts: [],
+    leaps: [-470, -168, 3.3, 'bruiser'],
+    at: 0.53,
+    camera: { at: [-532, -178, -18], away: 345, tilt: 0.1, heading: -0.66, lens: 0.95 },
   },
   link: {
     world: 'arena',
@@ -210,6 +220,17 @@ function shoot({ scene, size, big, link }) {
         game.vehicles.find((v) => v.name === name),
         s,
       );
+    }
+    if (scene.leaps) {
+      const [x, y, a, name] = scene.leaps;
+      const { wonder } = bout;
+      const who = game.vehicles.findIndex((v) => v.name === name);
+      wonder.takes(game.vehicles[who], who, -1);
+      // it has come from there, under the ice
+      const [dx, dy] = [Math.cos(a) * 300, Math.sin(a) * 300];
+      Object.assign(wonder, { x: x - dx, y: y - dy, z: -84, a, speed: 400 });
+      wonder.trail.starts([x - dx, y - dy, -84], a);
+      wonder.aims(x, y, 0.5, a, 300, 640, null);
     }
     // everybody keeps straight on
     const on = { want: null, steer: 0, gas: 1 };

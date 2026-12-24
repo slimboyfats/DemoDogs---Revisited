@@ -267,7 +267,8 @@ export interface Noise {
     | 'creak'
     | 'domino'
     | 'ice'
-    | 'gulp';
+    | 'gulp'
+    | 'drum';
   readonly x: number;
   readonly y: number;
   readonly loud: number;

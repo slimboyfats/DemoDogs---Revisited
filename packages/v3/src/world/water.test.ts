@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { DRY, SURFACE } from '../engine/water';
 import { FOREST_WATERS, forestCourse, forestGround } from './forest';
 import { buildSquare, LEVEL, SQUARE } from './ground';
-import { Reaches, Waters } from './water';
+import { Reaches, Under, Waters } from './water';
 
 const pond = new Waters([{ x: 0, y: 0, r: 100 }], []);
 
@@ -76,4 +76,18 @@ test('a sheet of water lies over a square just where the ground is lower than it
   expect(wet).toBeGreaterThan(SQUARE * SQUARE * 0.5);
   // and there is none on dry land
   expect(buildSquare(ground, 0, 0, [], FOREST_WATERS).mesh.glass).toBeUndefined();
+});
+
+test('under ice there is water in every hole, and none to be seen anywhere else', () => {
+  const ground = forestGround(forestCourse());
+  const [a, b] = [-20, 14];
+  const [x, y] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
+  const wets = (digs: Parameters<typeof buildSquare>[3]): number => {
+    const { glass } = buildSquare(ground, a, b, digs, new Under()).mesh;
+    return glass ? glass.faces.reduce((n, v, k) => n + Number(k % 4 === 3 && v !== DRY), 0) : 0;
+  };
+  expect(wets([])).toBe(0);
+  const some = wets([{ x, y, z: LEVEL, r: 20, cold: true }]);
+  expect(some).toBeGreaterThan(300);
+  expect(some).toBeLessThan(Math.PI * 20 * 20);
 });

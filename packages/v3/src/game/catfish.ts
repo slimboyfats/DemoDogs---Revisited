@@ -1,9 +1,11 @@
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
-import type { Vec3 } from '../engine/math';
+import { chain, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { breaks, dives } from '../fx/cod';
+import { poleAt, POLES } from '../models/catfish';
 import { turn } from '../world/course';
+import { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import { Look, REACH } from './catfish-look';
 import { crushes } from './crushes';
@@ -13,7 +15,7 @@ import { smashes } from './smashes';
 import { bump } from './touching';
 import { Trail } from './trail';
 import type { Vehicle } from './vehicle';
-import type { Coming, Mark, Offer, Wonder } from './wonder';
+import type { Coming, Mark, Offer, WayOut, Wonder } from './wonder';
 
 /** While it waits it goes round under the bait: how fast, how far off that, and how deep the line of
  * its spine lies. */
@@ -40,11 +42,13 @@ const HUNTS = {
   damps: 6,
 } as const;
 /** It comes up under them, `near` blocks off at the most: the first time so many seconds after they
- * have the bait, then every so many, sooner each time. How many seconds before that the ring is there
- * to see, less each time; how much of the way they make in those it reckons with; how far about its
- * mouth reaches; and how far inside the edge that has to be. */
+ * have the bait (`handed`: when they have it off somebody else), then every so many, sooner each time.
+ * How many seconds before that the ring is there to see, less each time; how much of the way they make
+ * in those it reckons with; how far about its mouth reaches; and how far inside the edge that has to
+ * be. */
 export const LUNGES = {
   first: 2,
+  handed: 1.4,
   every: 2.7,
   sooner: 0.35,
   least: 1,
@@ -73,23 +77,53 @@ const HOLE = { r: 46, pressed: 0.3 } as const;
 
 /** The bait: from how near one takes it off the hook, or up from where it lies; how long the line is
  * it drags on; how near somebody else has to come to that to have it; how many seconds nobody can
- * after it has just changed hands; and for how many it lies there until the catfish has it. */
-const BAIT = { takes: 60, line: 62, r: 17, wide: 5, after: 0.9, lies: 3.6, slows: 1.5 } as const;
+ * after it has just changed hands, and how many those cannot who had it just before; and for how many
+ * it lies there until the catfish has it. */
+const BAIT = {
+  takes: 60,
+  line: 62,
+  r: 17,
+  wide: 5,
+  after: 0.9,
+  back: 4,
+  lies: 3.6,
+  slows: 1.5,
+} as const;
 /** Gold falls off it for whoever has it, so many cubes a second; so many more each time the catfish
- * misses; and as many are home with it if they get it there. */
-const GOLD = { rate: 12, dodged: 40, home: 160 } as const;
-/** How many seconds after one is gone the next one jumps onto the hook, and how long that takes. */
-const COMES = { after: 11, takes: 1.1 } as const;
+ * misses; and as many are home with it if they get it there. Where everybody is alone gold is all
+ * there is in it, and one has a whole pile to lose: there is more of it. */
+const GOLD = {
+  teams: { rate: 12, dodged: 40 },
+  solo: { rate: 30, dodged: 100 },
+  home: 160,
+} as const;
+/** How many seconds after one is gone the next one jumps onto the hook, and how long that takes; in the
+ * first of them the poles for it come up. */
+export const COMES = { after: 10.5, takes: 1.6, poles: 0.6 } as const;
+/** Whoever takes the bait off its hook has the poles fly off to both sides of their way, that far
+ * round from it, so fast or so much faster, going along with them a little; up, and spinning. */
+const YANKS = { wide: 1.15, out: 190, more: 120, on: 0.35, up: 170, spins: 5 } as const;
 
 /** What those nobody drives see in it, in cubes: a planet for it to bite, or somebody to be rid of it
- * to; the bait on its hook, by what the others have at home; and to have it off somebody who is that
- * near to one's own home. */
-const SEEMS = { smash: 1500, foe: 620, waits: 90, part: 0.45, saves: 480, near: 1150 } as const;
+ * to; the bait on its hook, by what the others have at home, or where nobody has one; and to have it
+ * off somebody who is that near to one's own home. */
+const SEEMS = {
+  smash: 1500,
+  foe: 620,
+  waits: 130,
+  part: 0.45,
+  alone: 330,
+  saves: 480,
+  near: 1150,
+} as const;
 /** For how many seconds they leave it to whoever drives, and their side does after it had it: the
  * longer if there is somebody on it who does drive. */
-const RESTS = { first: 11, theirs: 26, ours: 38 } as const;
+const RESTS = { first: 16, theirs: 36, ours: 50 } as const;
 /** How much room one leaves about the ring. */
 const SHUNS = { room: 34 } as const;
+/** The drum there is while it is after whoever drives here: beats so far apart, so much more for each
+ * second until it strikes, up to `most`. */
+const DRUMS = { least: 0.17, more: 0.15, most: 0.62 } as const;
 /** From how near to their planet on it is worth a word that somebody leads it there, and with how
  * much in it. */
 const WARNS = { near: 1250, least: 160 } as const;
@@ -105,6 +139,10 @@ const TIPS = {
     'A red ring? Get out of it: the catfish comes up there',
     'RAM somebody and the catfish goes after them',
   ],
+} as const;
+const URGES = {
+  teams: 'Dodge the red rings, and lead it into THEIR dome',
+  solo: 'Dodge the red rings, or RAM somebody: it goes after them',
 } as const;
 
 const DOES = ['waits', 'hunts', 'lunges', 'leaps', 'away', 'comes'] as const;
@@ -172,6 +210,8 @@ export class Catfish implements Wonder {
   private next = 0;
   private drips = 0;
   private warned = false;
+  /** When the next beat of the drum is: that is only there to be heard. */
+  private beat = 0;
   private tick = 0;
   private clock = 0;
   /** Until when none of a side goes for the bait whom nobody drives; and who of those means to have
@@ -179,11 +219,16 @@ export class Catfish implements Wonder {
   private readonly rests: number[] = [];
   private readonly means: boolean[] = [];
   private readonly look: Look;
+  /** How the poles stand. */
+  readonly stand: Mat4;
 
   constructor(
     private readonly game: Game,
     private readonly bout: Bout,
+    /** The poles the bait hangs from, while they do. */
+    private poles: Solid | null,
   ) {
+    this.stand = poles!.m.slice();
     this.trail.starts([this.x, this.y, this.z], this.a);
     this.look = new Look(game, this);
   }
@@ -194,8 +239,18 @@ export class Catfish implements Wonder {
     return this.bout.teams ? TIPS.teams : TIPS.solo;
   }
 
+  get urges(): string | null {
+    if (this.holder !== this.game.me) return null;
+    return this.bout.teams ? URGES.teams : URGES.solo;
+  }
+
   /** What it eats is gone. */
   readonly rain = null;
+
+  /** What there is in it for whoever has the bait. */
+  private get gold(): { readonly rate: number; readonly dodged: number } {
+    return this.bout.teams ? GOLD.teams : GOLD.solo;
+  }
 
   /** Whoever has the bait. */
   get holder(): Vehicle | null {
@@ -236,7 +291,7 @@ export class Catfish implements Wonder {
     return Math.hypot(v.x + v.vx * left - x, v.y + v.vy * left - y);
   }
 
-  dodges(v: Vehicle): { readonly a: number; readonly flat: boolean } | null {
+  dodges(v: Vehicle): WayOut | null {
     if (this.does !== 'lunges' || this.lunge!.planet) return null;
     if (this.off(v) > LUNGES.r + v.spec.hull.long + SHUNS.room) return null;
     const { x, y, takes } = this.lunge!;
@@ -245,7 +300,7 @@ export class Catfish implements Wonder {
     const way = v.speed > 40 ? Math.atan2(v.vy, v.vx) : v.a;
     const [dx, dy] = [v.x + v.vx * left - x, v.y + v.vy * left - y];
     const side = dy * Math.cos(way) - dx * Math.sin(way) < 0 ? -1 : 1;
-    return { a: way + side * 1.2, flat: false };
+    return { a: way + side * 1.2, knows: v === this.holder };
   }
 
   bars(from: Vec3, to: Vec3): boolean {
@@ -266,8 +321,8 @@ export class Catfish implements Wonder {
     if (bait === 'held') return who === this.has ? this.leads(v) : this.saves(v, who);
     if (bait !== 'hangs' || this.does !== 'waits' || this.clock < RESTS.first) return null;
     if (game.time < (this.rests[this.lot(v)] ?? 0)) return null;
-    const theirs = bout.teams ? bout.planets[1 - v.team]!.n : 0;
-    const cubes = SEEMS.waits + Math.min(BITES.most, theirs * BITES.part) * SEEMS.part;
+    const bites = (n: number): number => Math.min(BITES.most, n * BITES.part) * SEEMS.part;
+    const cubes = bout.teams ? SEEMS.waits + bites(bout.planets[1 - v.team]!.n) : SEEMS.alone;
     this.means[who] = true;
     return { x: 0, y: 0, cubes, lit: false };
   }
@@ -318,10 +373,13 @@ export class Catfish implements Wonder {
     const { me, news, time, vehicles } = game;
     const was = vehicles[from];
     [this.has, this.gave, this.since] = [who, from, time];
-    if (this.bait === 'hangs') [this.taken, this.n, this.warned] = [time, 0, false];
+    if (this.bait === 'hangs') {
+      [this.taken, this.n, this.warned] = [time, 0, false];
+      this.yanks(v, who);
+    }
     this.bait = 'held';
     if (this.does === 'waits') this.now('hunts');
-    this.next = Math.max(this.next, time + LUNGES.first);
+    this.next = Math.max(this.next, time + (was ? LUNGES.handed : LUNGES.first));
     const ours = !bout.foes(v, me);
     if (!v.driven) {
       const some = vehicles.some((o) => o.driven && !bout.foes(o, v));
@@ -349,17 +407,65 @@ export class Catfish implements Wonder {
       news.push({ text: `${game.called(v)} HAS THE GOLDEN FISH`, tone: ours ? 'good' : 'bad' });
   }
 
+  /** The poles are pulled down with it: they fly apart, and what they are made of is for whoever did. */
+  private yanks(v: Vehicle, who: number): void {
+    const { game, poles, stand } = this;
+    if (!poles) return;
+    const { world, pieces, fx } = game;
+    this.poles = null;
+    world.remove(poles);
+    const way = v.speed > 40 ? Math.atan2(v.vy, v.vx) : v.a;
+    const c = POLES.wide / 2;
+    const { wide, out, more, on, up, spins } = YANKS;
+    const spin = (): number => (game.roll() * 2 - 1) * spins;
+    for (let k = 0; k < 3; k++) {
+      const a = poleAt(k);
+      const as = chain(
+        stand,
+        translation(c, c, 0),
+        rotation(2, a - poleAt(0)),
+        translation(-c, -c, 0),
+      );
+      const p = pieces.fromSolid(new Solid(world.model('bait-pole'), as));
+      const to = way + (Math.sin(a - way) < 0 ? -wide : wide);
+      const fast = out + game.roll() * more;
+      p.vx = v.vx * on + Math.cos(to) * fast;
+      p.vy = v.vy * on + Math.sin(to) * fast;
+      p.vz = up + game.roll() * 90;
+      [p.wx, p.wy, p.wz] = [spin(), spin(), spin()];
+      p.by = who;
+    }
+    game.noise('crack', 0, 0);
+    if (!fx.seen(0, 0)) return;
+    const high = poles.top;
+    for (let i = 0; i < 26; i++)
+      fx.chip(
+        0,
+        0,
+        high * (0.5 + 0.5 * game.chance()),
+        i % 3 ? M.wood : M.yellow,
+        v.vx * 0.4,
+        v.vy * 0.4,
+        1.3,
+        3,
+      );
+  }
+
   /** Whoever comes by it takes it: off the hook, up from the ice, or off whoever has it. Those whom
-   * nobody drives only have it off the hook if they mean to. */
+   * nobody drives only have it off the hook if they mean to. Once the catfish is on its way up under
+   * a planet it is too late for that. */
   private changes(): void {
     const { game, bout, bait, bx, by } = this;
     const { vehicles, time } = game;
     if (bait === 'gone' || bout.over || this.does === 'comes') return;
+    if (this.does === 'lunges' && this.lunge!.planet) return;
     const from = this.holder;
     if (from && time < this.since + BAIT.after) return;
     for (const [i, v] of vehicles.entries()) {
       if (!v.alive || v.away || v.safe > 0 || v === from) continue;
       if (from && !bout.foes(from, v)) continue;
+      // no taking it back at once, or it goes to and fro between two of them
+      if (from && i === this.gave && time < this.since + BAIT.back) continue;
       const off = Math.hypot(v.x - bx, v.y - by);
       const near = from
         ? off < BAIT.r + v.spec.hull.wide || bump(from, v, 26, BAIT.wide) !== null
@@ -391,7 +497,7 @@ export class Catfish implements Wonder {
     this.bvx = (nx - this.bx) / dt;
     this.bvy = (ny - this.by) / dt;
     [this.bx, this.by] = [nx, ny];
-    this.drips += dt * GOLD.rate;
+    this.drips += dt * this.gold.rate;
     for (; this.drips >= 1; this.drips--) {
       const wild = (): number => (game.roll() - 0.5) * 90;
       bout.scrap.throws(
@@ -435,6 +541,18 @@ export class Catfish implements Wonder {
     this.loses();
   }
 
+  /** It is after whoever drives here, and about to strike: one hears that. */
+  private drums(): void {
+    const { game, does, lunge } = this;
+    const { me, time } = game;
+    if (this.holder !== me || time < this.beat || lunge?.planet) return;
+    if (does !== 'hunts' && does !== 'lunges') return;
+    const left = does === 'lunges' ? lunge!.takes - this.t : this.next - time + LUNGES.takes;
+    const { least, more, most } = DRUMS;
+    this.beat = time + Math.max(least, Math.min(most, least + left * more));
+    game.noise('drum', me.x, me.y, 1 - 0.14 * Math.min(4, Math.max(0, left)));
+  }
+
   // ---- so many seconds on
 
   private now(does: Catfish['does']): void {
@@ -460,6 +578,7 @@ export class Catfish implements Wonder {
     else this.rounds(dt);
     this.trail.goes([this.x, this.y, this.z]);
     if (this.tick % 3 === 0) this.shoves();
+    this.drums();
   }
 
   /** Whoever has the bait is at home with it, or gets near to that of the others. */
@@ -505,7 +624,11 @@ export class Catfish implements Wonder {
       [this.bait, this.bx, this.by] = ['hangs', 0, 0];
       dives(game.fx, 0, 0, 26);
       game.noise('splash', 0, 0, 0.6);
-    } else if (this.does === 'comes' && this.t > COMES.takes) this.now('waits');
+    } else if (this.does === 'comes' && this.t > COMES.takes) {
+      this.now('waits');
+      this.poles = new Solid(game.world.model('bait-poles'), this.stand.slice());
+      game.world.adds(this.poles);
+    }
   }
 
   /** After whoever has the bait, or after that where it lies. */
@@ -673,7 +796,8 @@ export class Catfish implements Wonder {
   private missed(v: Vehicle, x: number, y: number): void {
     const { game, bout } = this;
     if (Math.hypot(v.x - x, v.y - y) > 420) return;
-    for (let i = 0; i < GOLD.dodged; i++) {
+    const { dodged } = this.gold;
+    for (let i = 0; i < dodged; i++) {
       const a = game.roll() * Math.PI * 2;
       const out = 40 + game.roll() * 150;
       bout.scrap.throws(
@@ -687,7 +811,7 @@ export class Catfish implements Wonder {
       );
     }
     if (v !== game.me) return;
-    game.news.push({ text: 'DODGED! +40', big: true, tone: 'good' });
+    game.news.push({ text: `DODGED! +${dodged}`, big: true, tone: 'good' });
     game.noise('jackpot', v.x, v.y, 0.6);
   }
 

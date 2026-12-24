@@ -2,8 +2,9 @@ import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Controls, Vehicle } from './vehicle';
 
-/** How many seconds it takes them to see it come, or some more; and how often they do not at all. */
-const SEES = { late: 0.12, more: 0.6, blind: 0.4 } as const;
+/** How many seconds it takes them to see it come, or some more; and how often they do not at all: less
+ * so if they know that it is after them. */
+const SEES = { late: 0.12, more: 0.6, blind: 0.4, knows: 0.4 } as const;
 /** With how much in the tank one goes right at it, and how often if it is not bound for its home. */
 const DARES = { tank: 0.35, other: 0.3 } as const;
 
@@ -29,8 +30,9 @@ export class Shuns {
     const to = wonder.dodges(v, this.dares && v.boost > 0.05);
     if (!to) return;
     if (!this.from) {
-      const { late, more, blind } = SEES;
-      this.from = game.time + (game.roll() < blind ? 99 : late + game.roll() * more);
+      const { late, more, blind, knows } = SEES;
+      const k = to.knows ? knows : 1;
+      this.from = game.time + (game.roll() < blind * k ? 99 : late + game.roll() * more * k);
       const home = wonder.bound === v.team && bout.teams;
       this.dares = v.boost > DARES.tank && (home || game.roll() < DARES.other);
     }

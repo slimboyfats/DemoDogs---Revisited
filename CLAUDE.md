@@ -13,6 +13,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `/?world=moon`, `/?world=moon-solo`                             | V3: the moon base: the same two ways to play with hardly any gravity, leaps, slams and a rocket to ram           |
 | `/?world=fair`, `/?world=fair-solo`                             | V3: the funfair on a beach, with a giant wheel to ram that rolls over people and into the others' planet         |
 | `/?world=gulch`, `/?world=gulch-solo`                           | V3: the canyon, with a long line of rock towers: ram one and they fall like dominoes, onto the others' planet    |
+| `/?world=lake`, `/?world=lake-solo`                             | V3: the frozen lake: all slides, and a giant catfish under the ice is after whoever has the golden fish          |
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
@@ -280,8 +281,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (nearly all), how long it takes a thumb that has picked somebody to have their blocks (about 2 s), what a raid brings
   (300 to 500 of 3,000), and how often the lead changes.
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
-  the moon base, the funfair and the canyon, each a world in teams and one for `solo`; `RULES` for what the ways to play
-  are called). What they all
+  the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
+  the ways to play are called). What they all
   have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates and pads, and whatever stands in one
   half stands in the other turned half round, so that neither is the better one. What is its own is what stands there,
   the land about it (`Beyond`), how it is looked at (`looks`), its `air` and its `poses`: where one's own vehicle stands
@@ -331,6 +332,30 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all. Judge a change
   by whole rounds: about 22 rows in one, half of them by whoever drives, 120 towers down, two vehicles squashed, two or
   three rows that hit a planet.
+- **The frozen lake** (world/lake.ts, models/lake.ts, huskies.ts, catfish.ts; on the card for Joel "everything slides, the
+  ice breaks where somebody slams down or blows up, and something huge swims under it") has a `Catfish` for its wonder
+  (game/catfish.ts; what one sees of it is catfish-look.ts and fx/cod.ts, its body follows its `Trail`). A golden fish
+  hangs over the hole in the middle: whoever takes it has it on a line, gold falls off it for them, and the catfish is
+  after them. The poles it hung from fly apart to both sides as that happens (`YANKS`; nobody would see their own
+  vehicle otherwise: the eye goes right through there), and new ones come up with the next one. It swims beside them, where they see it through the ice; a red ring lies where they are about to be, and
+  whoever is still in that at its end is swallowed, whoever is not gets gold (`LUNGES`). Led into the others' dome it
+  comes up under their planet and takes a third of it (`BITES`); led home the golden fish is blocks; and whoever has it
+  is rid of it by running into a foe, as it is after them then: who had it last cannot have it back at once (`BAIT.back`),
+  or two of them hand it to and fro. A drum beats the faster the sooner it strikes, for whoever drives and has it. Rivals
+  leave the bait to whoever drives at first and after they had it (`RESTS`), lead it, ram for it, and take it off whoever
+  is near their dome (`offers`). Judge a change by whole rounds: the bait is taken about five times in one, each side has
+  it as often, three are swallowed, two planets are bitten, and every other round somebody gets home with it. What
+  the driver had better do while they have to do with a wonder is `Wonder.urges`, in the place of the tips.
+- **Ice** is a floor one slides on, and one that is looked into. How a vehicle holds there is the world's `slick`
+  (`SLICK` in world/scene.ts, `ICE` in game/vehicle.ts): it turns as anywhere, goes on the old way for a while, and a
+  slide fills the tank; a thumb has to be answered sooner there (`BEHIND.round` in input/hands.ts), or one swings to and
+  fro past what one points at. The world's `ice` has the renderer draw all that stands on it once more upside down, near
+  the eye, before the ground (`Still.ice`, `MIRROR`), and the ground lets through what is blue in it (`ICE` in
+  shaders.ts); what is drawn as `sunk` (`Renderer.sunk`) is under it. Under the ice there is water (`Under` in
+  world/water.ts), so a hole fills up; a dig there is `cold` (white cracks and no soot: `CRACKS` in world/ground.ts), and
+  a world that `freezes` has its holes shut again after so many seconds (game/freezes.ts, `Land.swap`), never over
+  somebody. What things are worth is by how big they are, so what is big and of nothing much says how much less
+  (`Kind.pays`): with snowmen worth as much as houses nobody robbed or raided any more.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows

@@ -12,7 +12,7 @@ import { smashes } from './smashes';
 import { FALLS, Tower, type Next, type Row, type Way } from './tower';
 import { Look } from './towers-look';
 import type { Vehicle } from './vehicle';
-import type { Coming, Mark, Offer, Wonder } from './wonder';
+import type { Coming, Mark, Offer, WayOut, Wonder } from './wonder';
 
 /** Whoever comes at one faster than `from` knocks it over, and goes on with so much of their speed. It
  * goes the way they went for so much of it, the rest being away from them. Those whom nobody drives
@@ -269,10 +269,10 @@ export class Towers implements Wonder {
     return o && { x: o.w.x, y: o.w.y, in: o.down - this.game.time };
   }
 
-  dodges(v: Vehicle): { readonly a: number; readonly flat: boolean } | null {
+  dodges(v: Vehicle): WayOut | null {
     const o = this.over(v, SHUNS.room);
     if (!o || o.down - this.game.time > SHUNS.from) return null;
-    return { a: o.a + ((o.off < 0 ? -1 : 1) * Math.PI) / 2, flat: false };
+    return { a: o.a + ((o.off < 0 ? -1 : 1) * Math.PI) / 2 };
   }
 
   bars([x, y, z]: Vec3, [tx, ty, tz]: Vec3): boolean {

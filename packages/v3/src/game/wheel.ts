@@ -12,7 +12,7 @@ import type { Planet } from './planet';
 import type { Vehicle } from './vehicle';
 import { Look, R, STANDS, THICK } from './wheel-look';
 import { smashes } from './smashes';
-import type { Coming, Mark, Offer, Wonder } from './wonder';
+import type { Coming, Mark, Offer, WayOut, Wonder } from './wonder';
 
 /** How fast it turns in there, in radians a second. */
 const IDLES = 0.26;
@@ -250,14 +250,14 @@ export class Wheel implements Wonder {
     return at && { x: this.x, y: this.y, in: Math.max(0, at[0] - R) / (this.speed || 1) };
   }
 
-  dodges(v: Vehicle, brave: boolean): { readonly a: number; readonly flat: boolean } | null {
+  dodges(v: Vehicle, brave: boolean): WayOut | null {
     const at = this.finds(v);
     if (!at) return null;
     const [on, off] = at;
     if (on > R + this.speed * SHUNS.from) return null;
-    if (brave && on > SHUNS.brave) return { a: Math.atan2(this.y - v.y, this.x - v.x), flat: true };
+    if (brave && on > SHUNS.brave) return { a: Math.atan2(this.y - v.y, this.x - v.x) };
     const side = off < 0 ? -1 : 1;
-    return { a: Math.atan2(this.vy, this.vx) + (side * SHUNS.by * Math.PI) / 2, flat: false };
+    return { a: Math.atan2(this.vy, this.vx) + (side * SHUNS.by * Math.PI) / 2 };
   }
 
   bars([x, y, z]: Vec3, [tx, ty, tz]: Vec3): boolean {

@@ -37,6 +37,12 @@ export interface Mark {
   readonly does: 'waits' | 'stands' | 'next' | 'loose';
 }
 
+/** Which way out; and whether one is on the look-out, as it is oneself whom it is after. */
+export interface WayOut {
+  readonly a: number;
+  readonly knows?: boolean;
+}
+
 /**
  * The one great thing that an arena has and that is there nowhere else: whoever rams it sets it off,
  * and what then happens everybody sees. Some time later it is there again.
@@ -44,6 +50,8 @@ export interface Mark {
 export interface Wonder {
   /** What whoever drives is told of it. */
   readonly tips: readonly string[];
+  /** What whoever drives here had better do right now, if they have to do with it. */
+  readonly urges?: string | null;
   /** Where all of it comes down, for as long as there is something to be had there. */
   readonly rain: { readonly x: number; readonly y: number } | null;
   /** While it is better kept out of the way of: for whose dome it is bound, or -1; else null. */
@@ -55,7 +63,7 @@ export interface Wonder {
   /** Whether it comes right at somebody. */
   comes(v: Vehicle): Coming | null;
   /** Which way one had better go now to be out of its way, or right at it; null if it is not in it. */
-  dodges(v: Vehicle, brave: boolean): { readonly a: number; readonly flat: boolean } | null;
+  dodges(v: Vehicle, brave: boolean): WayOut | null;
   /** Whether it is in the way from one place to another. */
   bars(from: Vec3, to: Vec3): boolean;
   /** A vehicle drives into it, that fast: whether that set it off. */
@@ -76,7 +84,7 @@ export function wonderIn(game: Game, bout: Bout): Wonder | null {
   });
   const s = is as Solid | null;
   if (!s) return null;
-  if (s.model.kind.launches === 'bait') return new Catfish(game, bout);
+  if (s.model.kind.launches === 'bait') return new Catfish(game, bout, s);
   if (s.model.kind.launches === 'row') return new Towers(game, bout);
   return s.model.name === 'ship' ? new Rocket(game, bout, s) : new Wheel(game, bout, s);
 }

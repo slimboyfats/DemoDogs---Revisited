@@ -21,6 +21,7 @@ export const HOOKED = {
   'cod-fluke': COD,
   'cod-fin': COD,
   'bait-poles': 4,
+  'bait-pole': 4,
   bait: 1.7,
 } as const;
 
@@ -264,30 +265,33 @@ export function bait(): Volume {
 
 export const POLES = { wide: 40, high: 46 } as const;
 
+/** Which way the foot of one of the three poles is from the middle. */
+export const poleAt = (k: number): number => (k / 3) * Math.PI * 2 + 0.5;
+
+/** One of them, from its foot in the snow up to where they are tied together. */
+function pole(v: Volume, k: number): Volume {
+  const { wide, high } = POLES;
+  const c = wide / 2;
+  const a = poleAt(k);
+  const foot: Vec3 = [c + Math.cos(a) * 17, c + Math.sin(a) * 17, 0];
+  const top: Vec3 = [c - Math.cos(a) * 2.4, c - Math.sin(a) * 2.4, high - 1];
+  tube(v, foot, top, 1.5, M.wood);
+  // painted red and white low down, so that nobody runs into them
+  v.paint((x, y, z, was) =>
+    was === M.wood && z < 16 ? (Math.floor(z / 4) % 2 ? M.white : M.kerbRed) : was,
+  );
+  const [x, y] = [Math.floor(foot[0]), Math.floor(foot[1])];
+  return v.box(x - 2, y - 2, 0, x + 3, y + 3, 2, M.snow);
+}
+
+const poles = (): Volume => new Volume(POLES.wide, POLES.wide, POLES.high);
+
 /** Three long poles tied together at the top, and a rope with a hook down from there. */
 export function baitPoles(): Volume {
   const { wide, high } = POLES;
-  const v = new Volume(wide, wide, high);
+  const v = poles();
   const c = wide / 2;
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2 + 0.5;
-    const foot: Vec3 = [c + Math.cos(a) * 17, c + Math.sin(a) * 17, 0];
-    const top: Vec3 = [c - Math.cos(a) * 2.4, c - Math.sin(a) * 2.4, high - 1];
-    tube(v, foot, top, 1.5, M.wood);
-    // painted red and white low down, so that nobody runs into them
-    v.paint((x, y, z, was) =>
-      was === M.wood && z < 16 ? (Math.floor(z / 4) % 2 ? M.white : M.kerbRed) : was,
-    );
-    v.box(
-      Math.floor(foot[0]) - 2,
-      Math.floor(foot[1]) - 2,
-      0,
-      Math.floor(foot[0]) + 3,
-      Math.floor(foot[1]) + 3,
-      2,
-      M.snow,
-    );
-  }
+  for (let k = 0; k < 3; k++) pole(v, k);
   v.rod(2, high - 9, high - 5, c, c, 3, M.yellow);
   v.rod(2, 25, high - 6, c, c, 0.7, M.cream);
   v.rod(2, 23, 25, c, c, 1.4, M.steel);
@@ -306,5 +310,7 @@ export const ANGLING: Readonly<Record<string, () => Volume>> = {
   'cod-fin': codFin,
   bait,
   'bait-poles': baitPoles,
+  // the first of them by itself, as they fly apart
+  'bait-pole': () => pole(poles(), 0),
   'bait-line': line,
 };

@@ -342,13 +342,14 @@ export class Hud {
     const n = this.raced();
     if (bout) {
       // the first three rounds all of them one after another, then one each time
-      const { tips = [] } = bout.wonder ?? {};
+      const { tips = [], urges } = bout.wonder ?? {};
       const more = this.game.world.air.slams ? FLOATS : FALLS;
       const [scores, ...raids] = SCORES[bout.rules];
       if (n > 2) {
         const some = [TAIL, ...raids, ...tips, ...more];
         return race.clock < READS ? some[n % some.length]! : '';
       }
+      if (urges) return urges;
       const how = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'keys' : 'thumb';
       const all = [DRIVES[how], SMASH, ...tips.slice(0, 1), scores, TAIL, ...raids];
       all.push(...tips.slice(1), ...more);

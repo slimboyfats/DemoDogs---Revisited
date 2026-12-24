@@ -153,9 +153,10 @@ export class Scrap {
   /** How many blocks of a thing, of the usual size, are worth a cube. */
   private per(s: Solid): number {
     if (!s.per) {
-      const { count, scale } = s.model;
+      const { count, scale, kind } = s.model;
       const bulk = count * cube(scale);
-      s.per = bulk / Math.min(bulk / cube(EDGE), WORTH * pow(bulk, 2 / 3));
+      const cubes = Math.min(bulk / cube(EDGE), WORTH * pow(bulk, 2 / 3)) * (kind.pays ?? 1);
+      s.per = bulk / cubes;
     }
     return s.per;
   }

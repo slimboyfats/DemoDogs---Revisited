@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { Area } from '../engine/area';
 import { Pool } from '../work/pool';
 import type { WorldName } from '../world/worlds';
+import type { Catfish } from './catfish';
 import { DT, type Game, type Party } from './game';
 import type { Make } from './garage';
 import type { Rocket } from './rocket';
@@ -122,6 +123,32 @@ test('and at the fair, with the giant wheel on its way through all of it', () =>
     Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
     expect((wonder as Wheel).rammed(v, 560)).toBe(true);
   });
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and on the lake, with the catfish after one of them, and holes that freeze over', () => {
+  const sees = new Set<string>();
+  const [one, two, three] = phones('lake', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const { wonder, planets } = game.bout!;
+    for (const p of planets)
+      for (let i = 0; i < 900; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
+    // one of them has the bait, not far from the others' dome
+    const fish = wonder as Catfish;
+    const v = game.people[0]!;
+    const { x, y } = game.bout!.arena.homes[1 - v.team]!;
+    Object.assign(v, { x: 0, y: 0, z: 0, a: Math.atan2(y, x), safe: 0 });
+    fish.step(DT);
+    fish.step(DT);
+    expect(fish.holder?.name).toBe(v.name);
+    Object.assign(v, { x: x * 0.5, y: y * 0.5 });
+    game.blast(x * 0.5, y * 0.5 + 160, 4, 24);
+    game.blast(-300, 500, 4, 30);
+    const step = fish.step.bind(fish);
+    fish.step = (dt) => (step(dt), sees.add(fish.does), undefined);
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['hunts', 'lunges', 'leaps']));
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

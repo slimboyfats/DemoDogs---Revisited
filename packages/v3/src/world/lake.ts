@@ -119,7 +119,8 @@ export const LAKE: Arena = {
   whole: WHOLE,
   sees: 640,
   homes: HOMES,
-  poses: { x: -900, y: -300, a: 2.25, round: 0.6 },
+  // the bait behind it, the snowmen at their game and the great fir far off; all of it twice, in the ice
+  poses: { x: -222, y: 205, a: 1.669, round: 0.6 },
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
   // the mountains and a strip of the sky stand over the rim

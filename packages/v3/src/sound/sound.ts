@@ -52,6 +52,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   pins: 0.1,
   creak: 1,
   domino: 0.08,
+  drum: 0.1,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -864,6 +865,12 @@ export class Sound {
           tone(f, 0.05 + Math.random() * 0.06, 0.2 * v * (1.1 - after), 'triangle', 0.8, after);
           puff(0.03, f * 1.4, 2, 0.5 * v * (1.1 - after), 'bandpass', 0.7, after);
         }
+        break;
+      case 'drum':
+        // something is after one: a great skin, struck hard
+        tone(104, 0.24, 1 * v, 'sine', 0.5);
+        tone(208, 0.09, 0.55 * v, 'triangle', 0.5);
+        puff(0.045, 850, 0.8, 0.9 * v, 'lowpass', 0.5);
         break;
       case 'gulp':
         // down it goes: two jaws clap together, and then a throat as wide as a street

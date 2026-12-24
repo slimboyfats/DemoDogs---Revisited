@@ -42,6 +42,8 @@ export interface Kind {
   readonly turns?: number;
   /** It is full of fireworks: they go up as it does, high over it. */
   readonly sparks?: boolean;
+  /** What part of the usual cubes there is to be had of it: snow and ice are big, and mostly air. */
+  readonly pays?: number;
 }
 
 /** How things take being driven into, by the first part of their name. */
@@ -113,15 +115,16 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['wagon', { hold: 'loose', mass: 0.5 }],
   ['shack', { hold: 'loose', mass: 0.5 }],
   ['bait-poles', { hold: 'none', launches: 'bait' }],
-  ['icehut', { hold: 'loose', mass: 0.6 }],
-  ['snowman', { hold: 'loose', mass: 0.4 }],
-  ['igloo', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
-  ['spikes', { hold: 'loose', mass: 0.3 }],
-  ['whaler', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
-  ['xmas-tree', { hold: 'fixed', sways: 0.3, snaps: 60, light: 0.15 }],
+  ['bait-pole', { hold: 'loose', mass: 0.2, brittle: true, pays: 0.2 }],
+  ['icehut', { hold: 'loose', mass: 0.6, pays: 0.8 }],
+  ['snowman', { hold: 'loose', mass: 0.4, pays: 0.42 }],
+  ['igloo', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true, pays: 0.5 }],
+  ['spikes', { hold: 'loose', mass: 0.3, pays: 0.38 }],
+  ['whaler', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true, pays: 0.5 }],
+  ['xmas-tree', { hold: 'fixed', sways: 0.3, snaps: 60, light: 0.15, pays: 0.25 }],
   ['sleigh', { hold: 'loose', mass: 0.7 }],
-  ['ice-goal', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true }],
-  ['fir', { hold: 'fixed', sways: 0.7, snaps: 46, light: 0.15 }],
+  ['ice-goal', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true, pays: 0.26 }],
+  ['fir', { hold: 'fixed', sways: 0.7, snaps: 46, light: 0.15, pays: 0.55 }],
   ['cabin', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
   ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],
   ['camp-gate', { hold: 'fixed', frail: 0.3, brittle: true, tough: 60 }],

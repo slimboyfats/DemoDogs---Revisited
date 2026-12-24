@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { M } from '../engine/materials';
 import type { Mesh } from '../engine/mesher';
 import { PAD } from '../engine/painter';
-import { buildSquare, DEEP, LEVEL, Patch, SQUARE, takeOut, type Dig } from './ground';
+import { buildSquare, DEEP, LEVEL, Patch, reachOf, SQUARE, takeOut, type Dig } from './ground';
 import { FOREST_WATERS, forestCourse, forestGround } from './forest';
 import { HALF } from './track';
 
@@ -123,4 +123,32 @@ test('a hole is as deep to a wheel as it is in the picture, and burnt round its 
     }
   expect(LEVEL - lowest).toBeGreaterThan(8);
   expect(burnt).toBeGreaterThan(300);
+});
+
+test('a hole in ice has white cracks about it that run far out, and no soot', () => {
+  const [x0, y0, n] = [A * SQUARE, (B + 4) * SQUARE, SQUARE * 2];
+  const hole = { x: x0 + n / 2, y: y0 + n / 2, z: LEVEL, r: 20 };
+  const made = (cold: boolean): { white: number; black: number; far: number } => {
+    const p = new Patch(n);
+    ground(x0, y0, p);
+    p.whole.set(p.height);
+    takeOut(p, x0, y0, [{ ...hole, cold }]);
+    let [white, black, far] = [0, 0, 0];
+    for (let k = 0; k < n * n; k++) {
+      if (p.top[k] === M.char || p.top[k] === M.ash) black++;
+      if (p.top[k] !== M.iceWhite && p.top[k] !== M.snowShade) continue;
+      white++;
+      far = Math.max(far, Math.hypot((k % n) + 0.5 - n / 2, Math.floor(k / n) + 0.5 - n / 2));
+    }
+    return { white, black, far };
+  };
+  expect(made(false).white).toBe(0);
+  expect(made(false).black).toBeGreaterThan(300);
+  const { white, black, far } = made(true);
+  expect(black).toBe(0);
+  // lines, and not a white round
+  expect(white).toBeGreaterThan(300);
+  expect(white).toBeLessThan(Math.PI * far * far * 0.45);
+  expect(far / hole.r).toBeGreaterThan(1.8);
+  expect(far).toBeLessThan(reachOf({ ...hole, cold: true }) + 1);
 });

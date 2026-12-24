@@ -18,7 +18,7 @@ import {
   SPINE,
 } from '../models/catfish';
 import { sizeOf } from '../models/things';
-import { LUNGES, type Catfish } from './catfish';
+import { COMES, LUNGES, type Catfish } from './catfish';
 import type { Game } from './game';
 import { ring } from './lobs';
 
@@ -48,6 +48,8 @@ const SIZE = sizeOf('bait');
 /** How high up the hook hangs, and from how deep the next one jumps to it. */
 const HOOK = 23 * sizeOf('bait-poles');
 const DEEP = 60;
+/** How high the poles are that it hangs from. */
+const HIGH = POLES.high * sizeOf('bait-poles');
 /** How high the line is tied on, and how thick it is. */
 const LINE = { high: 17, thick: 1.7 } as const;
 /** How big the ring is beside the one that is drawn. */
@@ -246,7 +248,9 @@ export class Look {
     let m: Mat4;
     if (bait === 'hangs') {
       // up out of the hole and onto the hook; then it only sways there
-      const k = does === 'comes' ? Math.min(1, t / 1.1) : 1;
+      const k = does === 'comes' ? Math.min(1, (t - COMES.poles) / (COMES.takes - COMES.poles)) : 1;
+      if (does === 'comes') this.poles(r, Math.min(1, t / COMES.poles));
+      if (k < 0) return;
       const up = k * (2 - k);
       const z = HOOK - 4 - (HOOK + DEEP) * (1 - up);
       if (k < 1 && !this.splashed) {
@@ -294,6 +298,20 @@ export class Look {
     if (r.knows(about(bx, by, 32), 100)) r.draw(model.h, m);
     else world.afar(model, model.h, m, bx, by);
     if (fx.seen(bx, by)) glints(fx, bx, by, 26, bait === 'hangs' ? POLES.high * 2 : 44);
+  }
+
+  /** New ones come up out of the ice, `k` of the way. */
+  private poles(r: Renderer, k: number): void {
+    const { world } = this.game;
+    const { stand } = this.fish;
+    const under = (1 - k * k * (3 - 2 * k)) * HIGH;
+    const m = chain(translation(0, 0, -under), stand);
+    const model = world.model('bait-poles');
+    if (r.knows(about(0, 0, 80), HIGH)) {
+      r.sunk = under > 0;
+      r.draw(model.h, m);
+      r.sunk = false;
+    } else world.afar(model, model.h, m, 0, 0);
   }
 
   /** Where on a vehicle the line is tied. */

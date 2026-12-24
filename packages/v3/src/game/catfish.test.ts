@@ -69,6 +69,38 @@ describe('the catfish under the ice', () => {
     expect(f.z).toBeLessThan(-100);
   });
 
+  it('has its poles pulled down with it, and they are back with the next one', () => {
+    const { game } = stage;
+    const poles = (): number => {
+      let n = 0;
+      game.world.near(0, 0, 60, (s) => {
+        if (s.model.name === 'bait-poles') n++;
+      });
+      return n;
+    };
+    const bits = (): number => game.pieces.all.filter((p) => p.model.name === 'bait-pole').length;
+    expect([poles(), bits()]).toEqual([1, 0]);
+    grabs();
+    expect([poles(), bits()]).toEqual([0, 3]);
+    // off to both sides, and none of them stays: what they are made of is for whoever did it
+    stage.goes(0.35, on);
+    const { x, y, a } = me;
+    const sides = game.pieces.all.map((p) =>
+      Math.sign((p.py - y) * Math.cos(a) - (p.px - x) * Math.sin(a)),
+    );
+    expect(new Set(sides)).toEqual(new Set([1, -1]));
+    stage.goes(2, on);
+    expect(bits()).toBe(0);
+    expect(me.load!.n).toBeGreaterThan(25);
+    fish().bait = 'gone';
+    fish().has = -1;
+    fish().does = 'away';
+    stage.put(me, 700, 300, 0);
+    kept(me, 14, () => (fish().does === 'waits' ? null : { x: 700, y: 300 }), still);
+    expect([fish().does, fish().bait]).toEqual(['waits', 'hangs']);
+    expect([poles(), bits()]).toEqual([1, 0]);
+  });
+
   it('comes after whoever takes it, and gold falls off it for them', () => {
     grabs();
     expect(fish().does).toBe('hunts');
@@ -141,10 +173,32 @@ describe('the catfish under the ice', () => {
     };
     expect(meets(mate)).toBe(who(me));
     expect(meets(foe)).toBe(who(foe));
-    // and not back again at once
-    stage.put(me, foe.x + 60, foe.y, 0);
-    stage.goes(0.1, still, false);
+    // and it does not go to and fro: whoever had it cannot take it back, but their friends can
+    for (let t = 0; t < 1.2; t += 0.1) {
+      stage.put(me, foe.x + 60, foe.y, 0);
+      stage.goes(0.1, still, false);
+    }
     expect(fish().has).toBe(who(foe));
+    stage.put(me, 0, -1500, 0);
+    stage.put(mate, foe.x + 60, foe.y, 0);
+    stage.goes(0.1, still, false);
+    expect(fish().has).toBe(who(mate));
+  });
+
+  it('is not to be stopped any more once it is on its way up under a planet', () => {
+    const planet = stage.has(me.team, 1500);
+    grabs();
+    Object.assign(fish(), { has: who(foe), gave: -1 });
+    const s = Math.sign(planet.x);
+    stage.put(foe, planet.x - s * 150, 0, 0);
+    stage.put(me, 0, -1500, 0);
+    stage.goes(0.1, still, false);
+    expect(fish().bound).toBe(me.team);
+    stage.put(me, foe.x, foe.y + 50, 0);
+    stage.goes(0.3, still, false);
+    expect(fish().has).toBe(who(foe));
+    stage.goes(1.6, still, false);
+    expect(planet.n).toBeLessThan(1200);
   });
 
   it('takes a great bite out of the planet it is led to, and never eats who brought it there', () => {
@@ -198,7 +252,7 @@ describe('the catfish under the ice', () => {
     };
     by();
     expect(fish().bait).toBe('hangs');
-    stage.goes(12, still);
+    stage.goes(16, still);
     stage.has(me.team, 1500);
     stage.put(foe, -300, 0, 0);
     const is = fish().offers(foe)!;
