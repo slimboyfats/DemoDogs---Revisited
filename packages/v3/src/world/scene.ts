@@ -697,7 +697,7 @@ export class Scene implements Still {
       if (sees && !f.fled) {
         if (!r.sees(f.x, f.y, f.z + 10, FAN)) return;
         // those in a stand that is seen from afar are part of it
-        if (!r.kept.sure(f.x - 1, f.y - 1, f.x + 1, f.y + 1, f.z)) return;
+        if (!r.sure(f.x - 1, f.y - 1, f.x + 1, f.y + 1, f.z)) return;
       }
       if (f.fled) {
         this.flee(f, t - f.fled.at);

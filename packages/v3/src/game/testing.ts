@@ -92,6 +92,14 @@ export class Blank {
     return true;
   }
 
+  sure(): boolean {
+    return true;
+  }
+
+  about(): boolean {
+    return true;
+  }
+
   size(): number {
     return 1;
   }

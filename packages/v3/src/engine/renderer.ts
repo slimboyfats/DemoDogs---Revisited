@@ -445,6 +445,11 @@ export class Renderer {
     return this.kept.knows(area, high);
   }
 
+  /** The same, asked with numbers: for what is asked of each of many. */
+  sure(x0: number, y0: number, x1: number, y1: number, high: number): boolean {
+    return this.kept.sure(x0, y0, x1, y1, high);
+  }
+
   /** How big the blocks have to be of what is so far off. What counts is how far ahead of the eye it
    * is and not how far from it: towards its edges a picture shows all a good deal bigger. */
   size(x: number, y: number): number {

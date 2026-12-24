@@ -129,6 +129,7 @@ function without(m: Mesh, right: boolean, left: boolean): Mesh {
   }
   return { ...m, quads: Uint32Array.from(quads), quadCount: quads.length / 4 };
 }
+
 /** How big the blocks of other things may be, for each of its own, where each of the looks does. */
 const DOES = { whole: 0.6, painted: 1.3, mere: Infinity } as const;
 
@@ -154,12 +155,18 @@ export function crowded(
     close = 0,
   ) => {
     const next = beside(close);
+    const whoever = new Map<string, Mesh>();
     const kinds = new Map<string, Mesh>();
     const kind = (...who: readonly [number, number, boolean, boolean, boolean]): Mesh => {
       const [look, shirt, up, right, left] = who;
       const k = who.join();
       let m = kinds.get(k);
-      if (!m) kinds.set(k, (m = without(make(look, shirt, up), right, left)));
+      if (!m) {
+        const own = [look, shirt, up].join();
+        let all = whoever.get(own);
+        if (!all) whoever.set(own, (all = make(look, shirt, up)));
+        kinds.set(k, (m = without(all, right, left)));
+      }
       return m;
     };
     const at = l.map(({ look, shirt = SHIRTS[look % SHIRTS.length]!, up, own }, i): Placed => {
