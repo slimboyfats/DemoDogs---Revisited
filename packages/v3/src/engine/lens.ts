@@ -333,8 +333,23 @@ void main() {
     own
       ? `ivec2 p = ivec2(gl_FragCoord.xy);
   vec3 c = seen(p), l = seen(p - ivec2(1, 0)), r = seen(p + ivec2(1, 0)), o = seen(p - ivec2(0, 1)), u = seen(p + ivec2(0, 1));`
-      : `vec3 l, r, o, u, c = curved(at, l, r, o, u);`
+      : `vec3 l, r, o, u, c;`
   }
+  ${
+    bends
+      ? `// what one flies past at great speed streams by, the more the further from where one heads for:
+  // that is smeared, and has no edges to be kept
+  vec2 off = at - u_rush.xy;
+  float streams = u_rush.z > 0.0 ? smoothstep(0.3, 0.75, length(off * vec2(1.0, 0.7))) * u_rush.z : 0.0;
+  if (streams > 0.0) {
+    float roll = grain(gl_FragCoord.xy);
+    c = read(at);
+    for (int i = 1; i < 7; i++) c += read(at - off * (streams * 0.09 * (float(i) - roll) / 6.0));
+    c /= 7.0;
+  } else {`
+      : ''
+  }
+  ${own ? '' : 'c = curved(at, l, r, o, u);'}
   // a point that is brighter or darker than all about it is one that flickers with the next step: it
   // comes most of the way to them
   vec3 low = min(min(l, r), min(o, u)), high = max(max(l, r), max(o, u));
@@ -347,17 +362,7 @@ void main() {
   c = clamp((c + (l + r + o + u) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
   ${
     bends
-      ? `// what one flies past at great speed streams by, the more the further from where one heads for
-  if (u_rush.z > 0.0) {
-    vec2 d = at - u_rush.xy;
-    float out_ = smoothstep(0.3, 0.75, length(d * vec2(1.0, 0.7))) * u_rush.z;
-    if (out_ > 0.0) {
-      float roll = grain(gl_FragCoord.xy);
-      vec3 all = c;
-      for (int i = 1; i < 7; i++) all += read(at - d * (out_ * 0.09 * (float(i) - roll) / 6.0));
-      c = all / 7.0;
-    }
-  }
+      ? `}
   c += press * 0.05;`
       : ''
   }
