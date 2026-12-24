@@ -28,6 +28,7 @@ export const FLOCKS = {
     beak: M.yellow,
     ring: M.white,
   },
+  gull: { head: M.white, body: M.white, wing: M.stoneLight, tip: M.coal, beak: M.yellow },
   hen: { head: M.fur, body: M.furDark, wing: M.fur, tip: M.white, beak: M.orange },
   chick: { head: M.yellow, body: M.yellow, wing: M.petalYellow, tip: M.yellow, beak: M.orange },
 } satisfies Record<string, Plumage>;

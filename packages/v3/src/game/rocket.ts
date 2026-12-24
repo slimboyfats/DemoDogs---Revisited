@@ -8,6 +8,7 @@ import { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
+import type { Offer, Wonder } from './wonder';
 
 /** Whoever drives into it faster than `from` sets it off, and is thrown back from it that fast. */
 const LIGHTS = { from: 90, back: 260 } as const;
@@ -42,7 +43,7 @@ const at: Mat4 = new Float32Array(16);
  * that part of the arena, slowly, so that there is time to get there. So one had better push it
  * towards home. Some time later the next one comes down on its flame.
  */
-export class Rocket {
+export class Rocket implements Wonder {
   /** What it is doing, and for how many seconds. */
   does: (typeof DOES)[number] = 'stands';
   private t = 0;
@@ -70,23 +71,30 @@ export class Rocket {
     this.scale = sizeOf(s.model.name);
   }
 
-  /** The one that stands in the middle of an arena, if there is one. */
-  static in(game: Game, bout: Bout): Rocket | null {
-    let is: Rocket | null = null;
-    game.world.near(0, 0, 200, (s) => {
-      if (s.model.kind.launches) is = new Rocket(game, bout, s);
-    });
-    return is;
+  /** It flies: there is nothing on the ground to get out of the way of. */
+  readonly loose = null;
+  comes(): null {
+    return null;
   }
 
-  /** Whether it stands there, to be set off. */
+  dodges(): null {
+    return null;
+  }
+
+  /** What it stands beside is looked at like all that stands. */
+  bars(): boolean {
+    return false;
+  }
+
+  readonly tips = ['Ram the rocket: blocks rain where you push it'] as const;
+
   get ready(): boolean {
     return this.does === 'stands';
   }
 
   /** What there is to be had of it, as those see it whom nobody drives: by setting it off, which is
    * worth less if it would go to the others from where one comes from; or of what comes down. */
-  offers(v: Vehicle): { x: number; y: number; cubes: number; lit: boolean } | null {
+  offers(v: Vehicle): Offer | null {
     const { x, y, bout, rain } = this;
     const cubes = RAINS.n * SEEMS.all;
     if (rain) return { ...rain, cubes, lit: true };

@@ -1,6 +1,8 @@
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { ARENA, ARENA_DAY, arenaCourse, arenaFloor, arenaGround, layArena } from './arena';
+import { FAIR, FAIR_DAY, fairCourse, fairFloor, fairGround, fairRuns, layFair } from './fair';
+import type { Mat4 } from '../engine/math';
 import type { Arena, Rules } from './pitch';
 import { EARTH, MOON, type Air } from './air';
 import { layMoon, MOON_BASE, MOON_DAY, moonCourse, moonFloor, moonGround, moonLies } from './moon';
@@ -53,6 +55,9 @@ export interface World {
   readonly orders?: Orders;
   /** What it is like off the ground there, where that is not as everywhere. */
   readonly air?: Air;
+  /** What moves about in what is only there to be looked at from afar, by the clock: which things, and
+   * where each of them is. */
+  readonly runs?: (time: number, put: (name: string, m: Mat4) => void) => void;
   /** Its walls and its homes, where it is an arena, and what a round in it is about. */
   readonly arena?: Arena;
   readonly rules?: Rules;
@@ -232,12 +237,34 @@ const MOONS = {
   tyres: [M.moon, M.moonDark, M.moon, M.moonDark],
   arena: MOON_BASE,
 } as const;
+const FAIRS = {
+  title: 'FUNFAIR',
+  says: 'Ram the giant wheel: it rolls over everybody.',
+  course: fairCourse,
+  ground: fairGround,
+  floor: fairFloor,
+  lies: () => LEVEL,
+  runs: fairRuns,
+  things: [
+    ...['wheel', 'gondola', 'balloon', 'bigtop', 'carousel', 'slide', 'dodgem', 'booth', 'icevan'],
+    ...['fireworks', 'present', 'skittle', 'palm', 'sandcastle', 'parasol', 'hut', 'coaster'],
+    ...['train', 'gull', 'prize'],
+  ],
+  // it is as good to drive on anywhere
+  hard: Object.values(M),
+  day: FAIR_DAY,
+  high: 250,
+  tyres: [M.beach, M.beachDeep, M.beach, M.beachDark],
+  arena: FAIR,
+} as const;
 /** Those to gather blocks in: each place is played in two ways. */
 const ARENAS = {
   arena: { ...PITCH, lay: layArena('teams'), rules: 'teams' },
   solo: { ...PITCH, lay: layArena('solo'), rules: 'solo' },
   moon: { ...MOONS, lay: layMoon('teams'), rules: 'teams' },
   'moon-solo': { ...MOONS, lay: layMoon('solo'), rules: 'solo' },
+  fair: { ...FAIRS, lay: layFair('teams'), rules: 'teams' },
+  'fair-solo': { ...FAIRS, lay: layFair('solo'), rules: 'solo' },
 } as const satisfies Record<string, World>;
 
 const WORLDS = { ...TRACKS, ...MISSIONS, ...ARENAS };
@@ -251,11 +278,12 @@ export const MISSION_NAMES = Object.keys(MISSIONS) as MissionName[];
 export const PLACES: readonly Readonly<Record<Rules, ArenaName>>[] = [
   { teams: 'arena', solo: 'solo' },
   { teams: 'moon', solo: 'moon-solo' },
+  { teams: 'fair', solo: 'fair-solo' },
 ];
 /** What that is called, and in a few words what it is. */
 export const RULES = {
   teams: { title: 'TEAMS', says: '4 against 4' },
-  solo: { title: 'FREE FOR ALL', says: '8 dogs, no home' },
+  solo: { title: 'FREE FOR ALL', says: '1 against 7' },
 } as const satisfies Record<Rules, { readonly title: string; readonly says: string }>;
 export const ARENA_NAMES = Object.keys(ARENAS) as ArenaName[];
 export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES, ...ARENA_NAMES];

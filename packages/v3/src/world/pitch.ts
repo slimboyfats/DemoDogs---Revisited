@@ -273,14 +273,20 @@ export class Pitch extends Yard {
       }
   }
 
-  /** The crates before those who set out. */
-  protected first(rules: Rules): void {
+  /** The crates before those who set out, or what there is instead of them, and what bursts among
+   * them. */
+  protected first(
+    rules: Rules,
+    small: readonly string[] = ['crate'],
+    bursts = 'barrel-green',
+  ): void {
     const { teams, solo, apart, behind } = FIRST;
     const turned = (i: number, k: number): number => (dice(i, k, 6) - 0.5) * 0.5;
+    const any = (i: number): string => small[i % small.length]!;
     if (rules === 'teams') {
       for (let i = 0; i < 9; i++) {
         const [row, y] = i < 5 ? [0, (i - 2) * apart] : [1, (i - 6.5) * apart];
-        const name = i === 2 ? 'barrel-green' : 'crate';
+        const name = i === 2 ? bursts : any(i);
         this.both(name, HOME.x - teams - row * behind, y, turned(i, 0));
       }
       return;
@@ -290,7 +296,7 @@ export class Pitch extends Yard {
       const [c, s] = [Math.cos(a), Math.sin(a)];
       for (const i of [-1, 0, 1])
         this.put(
-          'crate',
+          any(i + k + 1),
           x + c * solo - s * i * apart,
           y + s * solo + c * i * apart,
           a + turned(i, k),

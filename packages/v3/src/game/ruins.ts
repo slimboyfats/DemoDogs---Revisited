@@ -215,7 +215,7 @@ export class Ruins {
     if (s.gone) return true;
     const { tough = 1, launches } = s.model.kind;
     if (launches) {
-      this.game.bout?.rocket?.hit(by);
+      this.game.bout?.wonder?.hit(by);
       return s.gone;
     }
     s.strain += (much * (by?.cat ? 0.1 : 1)) / tough;

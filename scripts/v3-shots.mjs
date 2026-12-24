@@ -94,7 +94,8 @@ const SCENES = {
  * The same in an arena, where the picture is from low down: who is there (`cars`: x, y, which way,
  * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), how many
  * blocks each side has brought home (`planets`), what goes up, for how long the rocket of the moon
- * burns already, and the camera.
+ * burns already, where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who
+ * pushed it), and the camera.
  */
 const ARENAS = {
   // home with all one carries, past somebody who goes up before the dome, and somebody after one; a
@@ -122,6 +123,18 @@ const ARENAS = {
     burns: 0.9,
     at: 0.2,
     camera: { at: [-165, -208, 34], away: 90, tilt: 0.02, heading: Math.PI / 2 - 0.488, lens: 0.8 },
+  },
+  // the wheel at the skittles at the end of the lane, and somebody who is off just in time
+  fair: {
+    ride: 'bruiser',
+    cars: {
+      bruiser: [-1478, -78, 3.45, 420, 120, 60, 60],
+      wasp: [-1420, -190, 3.6, 430, 40],
+    },
+    blasts: [],
+    rolls: [-1250, 0, Math.PI, 560, 'skitter'],
+    at: 0.3,
+    camera: { at: [-1466, -24, 15], away: 440, tilt: 0.04, heading: 0.6, lens: 1 },
   },
   link: {
     world: 'arena',
@@ -166,8 +179,14 @@ function shoot({ scene, size, big, link }) {
     for (const [after, x, y, z, r] of scene.blasts)
       game.blasts.push({ at: game.time + after, x, y, z, r, by: null });
     if (scene.burns) {
-      bout.rocket.hit(null);
-      bout.rocket.t = scene.burns;
+      bout.wonder.hit(null);
+      bout.wonder.t = scene.burns;
+    }
+    if (scene.rolls) {
+      const [x, y, a, speed, name] = scene.rolls;
+      const by = game.vehicles.find((v) => v.name === name);
+      bout.wonder.rammed(by, speed);
+      Object.assign(bout.wonder, { x, y, a, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed });
     }
     // everybody keeps straight on
     const on = { want: null, steer: 0, gas: 1 };

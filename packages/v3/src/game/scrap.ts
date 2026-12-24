@@ -30,6 +30,8 @@ const RAIDS = { over: 16, near: 7, r: 25, fast: 600, least: 150, most: 260 } as 
 /** What a blast has of it, in its own size and as many cubes at the most; and a whirlwind, a step. */
 const BLASTS = { r: 1.15, most: 240 } as const;
 const WHIRLS = 5;
+/** How fast that flies which something great knocks out of it. */
+const BOWLED = { least: 200, more: 380 } as const;
 /** Seconds no magnet gets hold of one that was just knocked off: it is seen to fly first. */
 const SHY = 0.42;
 /** And seconds until one that somebody lost can come back to that vehicle: others have it first. */
@@ -664,6 +666,30 @@ export class Scrap {
       });
     }
     return n;
+  }
+
+  /** Something as big as a house goes right through what a side has brought home, that way and that
+   * fast: no more than so many cubes of it fly, on with that and all about, far enough to be out of
+   * the dome, and are whoever's that sent it. Gives back how many that were. */
+  bowls(p: Planet, vx: number, vy: number, most: number, who: number): number {
+    const { game } = this;
+    const fast = Math.hypot(vx, vy) || 1;
+    const [c, s] = [vx / fast, vy / fast];
+    const [x, y] = [p.x - c * p.r * 0.7, p.y - s * p.r * 0.7];
+    return p.bite(x, y, p.high, p.r * 1.6, most, (at, m, own) => {
+      const [dx, dy] = [at[0] - x, at[1] - y];
+      const far = Math.hypot(dx, dy) || 1;
+      const v = BOWLED.least + game.roll() * BOWLED.more;
+      const [on, out] = [0.35 + game.roll() * 0.5, 0.5 + game.roll() * 0.6];
+      const up = 90 + game.roll() * 260;
+      this.torn(
+        at,
+        [(c * on + (dx / far) * out) * v, (s * on + (dy / far) * out) * v, up],
+        m,
+        own,
+        who,
+      );
+    });
   }
 
   /** A whirlwind has got hold of all about a place: round it goes and up, and out at the top. Nobody's

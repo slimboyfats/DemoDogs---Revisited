@@ -4,7 +4,7 @@ import type { Mesh } from '../engine/mesher';
 import { work, type Job } from '../work/jobs';
 import { Pool } from '../work/pool';
 import { Scene } from '../world/scene';
-import type { WorldName } from '../world/worlds';
+import type { ArenaName, WorldName } from '../world/worlds';
 import { Game } from './game';
 import type { Make } from './garage';
 import type { Mission } from './mission';
@@ -225,7 +225,7 @@ export function onward(game: Game, tag: string): void {
 
 /** An arena at the moment the lights go green, with nobody in it who does anything but the driver:
  * the others are far off where nobody goes. */
-export function alone(make: Make = 'bruiser', world: 'arena' | 'solo' = 'arena'): Stage {
+export function alone(make: Make = 'bruiser', world: ArenaName = 'arena'): Stage {
   const { game } = blankGame(make, undefined, world);
   return new Stage(game, make);
 }

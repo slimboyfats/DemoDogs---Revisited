@@ -3,11 +3,12 @@ import type { Solid } from '../world/solid';
 import { worldOf } from '../world/worlds';
 import { DT, type Game } from './game';
 import { Leaps } from './leaps';
+import type { Rocket } from './rocket';
 import { LOT } from './scrap';
 import { blankGame } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
-type Where = 'arena' | 'moon';
+type Where = 'arena' | 'moon' | 'fair';
 /** It takes a while to stand one up: each is there once. */
 const games = new Map<Where, Game>();
 function gameIn(world: Where): Game {
@@ -160,7 +161,7 @@ describe('those nobody drives', () => {
   });
 
   it('leave the rocket to whoever drives for a while, and then see what is in it', () => {
-    const { rocket } = game.bout!;
+    const { wonder: rocket } = game.bout!;
     const rival = game.vehicles.find((v) => game.foes(game.me, v))!;
     const { homes } = game.bout!.arena;
     // from the side of the others it goes to its own
@@ -182,7 +183,7 @@ describe('the rocket', () => {
     game = round();
     goes(game, 1);
   });
-  const rocket = (): NonNullable<NonNullable<Game['bout']>['rocket']> => game.bout!.rocket!;
+  const rocket = (): Rocket => game.bout!.wonder as Rocket;
   /** How many cubes lie so near to a place, about. */
   const lie = (x: number, y: number, r: number): number => {
     const { scrap, arena } = game.bout!;
@@ -197,7 +198,7 @@ describe('the rocket', () => {
 
   it('stands on the moon alone', () => {
     expect(rocket().ready).toBe(true);
-    expect(round('arena').bout!.rocket).toBeNull();
+    expect(round('arena').bout!.wonder).toBeNull();
   });
 
   it('bears with one who only leans on it', () => {
@@ -250,7 +251,7 @@ describe('the rocket', () => {
   });
 });
 
-test.each(['arena', 'moon'] as const)(
+test.each(['arena', 'moon', 'fair'] as const)(
   '%s: one picks in one place and sets out in another',
   (name) => {
     const game = gameIn(name);
@@ -265,11 +266,11 @@ test.each(['arena', 'moon'] as const)(
   },
 );
 
-test('those who play together stand side by side while they pick', () => {
-  const game = gameIn('moon');
+test.each(['moon', 'fair'] as const)('%s: friends stand side by side while they pick', (name) => {
+  const game = gameIn(name);
   const crew = ['wasp', 'mule', 'tank', 'mech', 'skitter', 'streak', 'hauler', 'bigpaw'] as const;
   game.lineUp({ crew, mine: 2, seed: 1, rivals: 1 });
-  const { poses } = worldOf('moon').arena!;
+  const { poses } = worldOf(name).arena!;
   expect([game.me.x, game.me.y]).toEqual([poses.x, poses.y]);
   const { people } = game;
   for (const [i, v] of people.entries()) {

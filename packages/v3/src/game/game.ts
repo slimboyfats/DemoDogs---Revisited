@@ -6,6 +6,7 @@ import { cube, pow, sq } from '../engine/exact';
 import { glitter, quake, spit, splat } from '../fx/cats';
 import { SURFACE } from '../engine/water';
 import { Effects, LEAFY } from '../fx/effects';
+import { Shows } from '../fx/shows';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
 import { Errands } from '../work/errands';
@@ -257,7 +258,11 @@ export interface Noise {
     | 'burst'
     | 'punch'
     | 'magnet'
-    | 'storm';
+    | 'storm'
+    | 'gong'
+    | 'rolls'
+    | 'pins'
+    | 'creak';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
@@ -280,6 +285,8 @@ export interface Party {
 
 export class Game {
   readonly fx: Effects;
+  /** Fireworks that somebody set off. */
+  private readonly shows: Shows;
   readonly pieces: Pieces;
   readonly crates: Crates;
   readonly mines: Mines;
@@ -368,6 +375,7 @@ export class Game {
     public world = new Scene(r, pool),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
+    this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
     this.pieces = new Pieces(r);
     const wet = (x: number, y: number): number => this.world.wet(x, y);
     this.crates = new Crates(
@@ -537,6 +545,12 @@ export class Game {
     return !by || by.driven ? 1 : GENTLE;
   }
 
+  /** Where all there is to be heard is heard from, and which way those ears look: with the picture. */
+  get ear(): { readonly x: number; readonly y: number; readonly a: number } {
+    const { me, view } = this;
+    return { x: me.x, y: me.y, a: view.behind ? view.chase.a : Math.PI / 2 };
+  }
+
   /** How wild the crowd is where the driver is, 0 to 1: more so near a fight, and at the finish. */
   get cheer(): number {
     const { me, fx, race } = this;
@@ -673,6 +687,7 @@ export class Game {
     const { fx, tracks, mender, errands, healing, mines, ruins, rolling, veil, arms, lobs } = this;
     for (const l of [fx, tracks, mender, errands, healing, mines, ruins, rolling, veil, arms, lobs])
       l.clear();
+    this.shows.clear();
     this.flared.clear();
     this.time = 0;
     this.crates.reset();
@@ -884,6 +899,7 @@ export class Game {
       this.arms.step(this.dt * 2);
       this.lobs.step(this.dt * 2);
       this.fx.step(this.dt * 2);
+      this.shows.step(this.dt * 2);
       this.point(this.dt * 2);
       this.veil.step(this.dt * 2);
     }
@@ -1486,8 +1502,9 @@ export class Game {
     this.jumpers.splice(i, 1);
   }
 
-  /** A vehicle goes up: pieces everywhere, wheels bowling off, a dog under a parachute. */
-  wreck(v: Vehicle, by: Vehicle | null = null): void {
+  /** A vehicle goes up: pieces everywhere, wheels bowling off, a dog under a parachute. `how`: what is
+   * said of it. */
+  wreck(v: Vehicle, by: Vehicle | null = null, how = 'BLOWN UP'): void {
     if (!v.alive || this.mission?.holds(v, by)) return;
     v.dead = 0;
     if (by && by !== v && !by.cat) this.entry(this.now(by)).wrecks++;
@@ -1496,7 +1513,7 @@ export class Game {
     if (v === this.me) {
       this.felt = Math.max(this.felt, 1);
       const who = by && by !== v ? ` BY ${this.called(by)}` : '';
-      this.news.push({ text: `BLOWN UP${who}`, tone: 'bad' });
+      this.news.push({ text: `${how}${who}`, tone: 'bad' });
       this.slow = 0.85;
       if (who) this.bark(this.now(by!), 0.7);
     }
@@ -1506,7 +1523,7 @@ export class Game {
       by.boost = Math.min(1, by.boost + 0.5);
     }
     if (by && by !== v && by === this.me && !this.mission) {
-      this.news.push({ text: `${this.called(v)} BLOWN UP`, tone: 'good' });
+      this.news.push({ text: `${this.called(v)} ${how}`, tone: 'good' });
       this.bark(by);
       // time holds its breath, when it is near enough to look at and not every time
       const near = Math.hypot(v.x - by.x, v.y - by.y) < 330;
@@ -1670,6 +1687,7 @@ export class Game {
     this.bout?.scrap.all(s, 0, 0);
     this.world.remove(s);
     s.gone = true;
+    if (s.model.kind.sparks) this.shows.lets(s.x, s.y, s.z + 20);
     this.later(after, s.x, s.y, s.z, s.model.kind.bursts ?? 16, by);
   }
 
@@ -1681,6 +1699,7 @@ export class Game {
   private burst(p: Piece): void {
     this.bout?.scrap.all(p, p.vx, p.vy);
     p.gone = true;
+    if (p.model.kind.sparks) this.shows.lets(p.x, p.y, p.z);
     // in an arena it is still the work of whoever set it off
     const by = this.bout ? this.vehicles[p.by] : null;
     this.blast(p.x, p.y, p.z, p.model.kind.bursts ?? 16, by ?? null);

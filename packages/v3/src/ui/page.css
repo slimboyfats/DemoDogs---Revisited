@@ -931,6 +931,7 @@ kbd {
   min-height: 0;
 }
 .card {
+  container-type: inline-size;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -978,14 +979,16 @@ kbd {
   line-height: 1.2;
   color: #cfe0ff;
 }
-/* how one plays there: a tap and off */
+/* how one plays there: a tap and off; the words as large as there is room for in a line */
 .card .slab {
   --fill: #1f56c9;
   --foot: #0b1734;
   gap: 4px;
   height: 50px;
+  padding-inline: 2px;
   color: #fff;
-  font-size: 17px;
+  font-size: clamp(11px, 5.6cqw, 17px);
+  white-space: nowrap;
 }
 .card .slab.on {
   --fill: var(--yellow);
@@ -1436,7 +1439,7 @@ body:not(.full) .out {
   }
   .card .slab {
     height: 44px;
-    font-size: 15px;
+    font-size: clamp(11px, 5.6cqw, 15px);
   }
   #board {
     gap: 16px;
@@ -1499,8 +1502,9 @@ body:not(.full) .out {
   .sheet > div {
     flex-direction: column;
   }
+  /* only a strip of the picture is over the words */
   .card {
-    background-position: 50% 30%;
+    background-position: 50% calc(var(--strip) * 2.6);
   }
   #picker .step {
     top: 27%;

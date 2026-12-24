@@ -1,7 +1,7 @@
 import { about, grown, within } from '../engine/area';
 import { sq } from '../engine/exact';
 import type { Brush } from '../engine/batch';
-import { mul, translation, type Mat4 } from '../engine/math';
+import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
 import { FLAGS, LOOKS, sizeOf, WAVES } from '../models/things';
@@ -107,6 +107,12 @@ class Grid<T extends { readonly x: number; readonly y: number }> {
   }
 }
 
+/** How fast something goes round and round, 0 for what does not, or no more. */
+const turning = (s: Solid): number => (s.own ? 0 : (s.model.kind.turns ?? 0));
+/** How it stands when it has gone round so far. */
+const turned = (s: Solid, a: number): Mat4 =>
+  chain(translation(s.x, s.y, 0), rotation(2, a), translation(-s.x, -s.y, 0), s.m);
+
 /** A number of its own for a thing that stands, 0 to 1, by where it does. */
 const ownOf = (s: Solid): number => (((s.x * 0.37 + s.y * 0.71) % 1) + 1) % 1;
 
@@ -128,6 +134,8 @@ export class Scene implements Still {
   private readonly flocks: Flocks;
   private readonly rings: { x: number; y: number; wide: number; much: number; at: number }[] = [];
   private towers: Solid[] = [];
+  /** What goes round and round. */
+  readonly rides: Solid[] = [];
   readonly level = LEVEL;
   readonly high: number;
   /** What it is like off the ground. */
@@ -287,7 +295,7 @@ export class Scene implements Still {
     });
     for (const g of [this.fans, this.flags, this.gusts]) g.clear();
     this.towers = [];
-    this.springs.length = this.marked.length = this.rings.length = 0;
+    this.springs.length = this.marked.length = this.rings.length = this.rides.length = 0;
     this.dim.length = this.scenery.length = 0;
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
@@ -296,6 +304,7 @@ export class Scene implements Still {
       if (s.model.kind.spouts === 'always')
         for (const [a, b] of JETS) this.springs.push({ x: s.x + a, y: s.y + b, z: spot.z + 5 });
       if (spot.name === 'tower') this.towers.push(s);
+      if (s.model.kind.turns) this.rides.push(s);
       if (spot.tag) {
         s.tag = spot.tag;
         this.marked.push(s);
@@ -415,7 +424,7 @@ export class Scene implements Still {
     this.things.each(grown(area, FAR), (s) => {
       const { reach, x, y } = s;
       if (s.gone || x < x0 - reach || x > x1 + reach || y < y0 - reach || y > y1 + reach) return;
-      s.stands(to);
+      if (!turning(s)) s.stands(to);
     });
   }
 
@@ -503,6 +512,10 @@ export class Scene implements Still {
       const dim = this.dim.pop();
       if (dim) this.shade(dim);
       for (const { model, m, x, y } of this.scenery) this.afar(model, model.h, m, x, y);
+      worldOf(this.name).runs?.(t, (name, m) => {
+        const model = this.model(name);
+        this.afar(model, model.h, m, m[12]!, m[13]!);
+      });
     }
     this.things.each(grown(all, ROOM + FAR), (s) => {
       const far = s.reach + ROOM;
@@ -512,12 +525,18 @@ export class Scene implements Still {
         this.remove(s);
         return;
       }
+      const goes = turning(s);
+      const m = goes ? turned(s, goes * t) : s.m;
       if (sees && !r.knows(s.floor, s.top)) {
-        this.afar(s.model, s.h, s.m, s.x, s.y, s);
+        this.afar(s.model, s.h, m, s.x, s.y, s);
         return;
       }
       const { sways, hold, mass } = s.model.kind;
       r.cut = hold !== 'loose' && hold !== 'none' && r.before(s.x, s.y, s.reach);
+      if (goes) {
+        r.draw(s.h, m);
+        return;
+      }
       if (sways) {
         const own = ownOf(s);
         gusts.feel(s.x, s.y, t, own);

@@ -20,6 +20,7 @@ const SHORT = 4;
 const LOOSE = new Set<number>([
   ...[M.sand, M.sandDark, M.dirt, M.dirtDark],
   ...[M.moon, M.moonLight, M.moonPale, M.moonSea, M.moonDark, M.moonDeep],
+  ...[M.beach, M.beachLight, M.beachDark, M.beachDeep],
 ]);
 /** Grass is only pressed down: a mark is so much fainter on it. */
 const GRASS = new Set<number>([M.grass, M.grassLight, M.grassDark]);

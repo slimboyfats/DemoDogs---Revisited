@@ -1,17 +1,21 @@
 import { RULES, worldOf, type WorldName } from '../world/worlds';
 import { el, shows } from './dom';
 import arena from './shots/arena.webp';
+import fair from './shots/fair.webp';
 import moon from './shots/moon.webp';
 
 /** What each place looks like, taken by the game itself (scripts/v3-shots.mjs), and how far down
  * that picture, in per cent, a strip of it shows the most. */
 const STADIUM = [arena, 37] as const;
 const MOON = [moon, 22] as const;
+const FAIR = [fair, 22] as const;
 const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
   arena: STADIUM,
   solo: STADIUM,
   moon: MOON,
   'moon-solo': MOON,
+  fair: FAIR,
+  'fair-solo': FAIR,
 };
 
 /** A picture of it for what stands on this to lie on. */

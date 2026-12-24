@@ -11,6 +11,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
 | `/?world=arena`, `/?world=solo`; `&auto`                        | V3: the arena, seen from behind the vehicle: two teams and their domes, or everyone for themselves               |
 | `/?world=moon`, `/?world=moon-solo`                             | V3: the moon base: the same two ways to play with hardly any gravity, leaps, slams and a rocket to ram           |
+| `/?world=fair`, `/?world=fair-solo`                             | V3: the funfair on a beach, with a giant wheel to ram that rolls over people and into the others' planet         |
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
@@ -276,14 +277,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `solo` there are no homes and so no planets. Judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), how long it takes a thumb that has picked somebody to have their blocks (about 2 s), what a raid brings
   (300 to 500 of 3,000), and how often the lead changes.
-- **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium and
-  the moon base, each a world in teams and one for `solo`; `RULES` for what the ways to play are called). What they all
+- **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
+  the moon base and the funfair, each a world in teams and one for `solo`; `RULES` for what the ways to play are called). What they all
   have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates and pads, and whatever stands in one
   half stands in the other turned half round, so that neither is the better one. What is its own is what stands there,
   the land about it (`Beyond`), how it is looked at (`looks`), its `air` and its `poses`: where one's own vehicle stands
   on the first screen, with the best of the arena behind it and friends beside it. A new one is its file, its models, a
   row in `PLACES`, a scene in `scripts/v3-shots.mjs` and that picture in ui/where.ts. The rules never ask which arena it
-  is, only what it has: `world.air`, `bout.rocket`.
+  is, only what it has: `world.air`, `bout.wonder`: the one great thing in the middle that is there nowhere else (`Wonder`
+  in game/wonder.ts: set off by whoever rams it, what it is worth to rivals, whom it rolls at, its tips).
 - **The moon base** (world/moon.ts, models/moon.ts; Joel picked "Hardly any gravity. You jump over half the pitch, and
   blocks fly high and come down slowly") is its `Air` (world/air.ts: how hard it pulls, how a jump goes up, how cubes
   fly). Where that `slams`, JUMP is SLAM once one is up there: straight down (`SLAM` in game/vehicle.ts), led to whoever
@@ -296,6 +298,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   heights (`Lies` in world/ground.ts), the sky has no air in it (engine/space.ts: stars, and the earth, laid out of
   squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
   time, and a slam from up there is seen coming.
+- **The funfair** (world/fair.ts, models/wheel.ts, fair.ts, beach.ts; on the card for Joel "a giant wheel in the middle
+  that rolls loose when it is rammed and flattens whoever is in its way") has a `Wheel` for its wonder (game/wheel.ts; what
+  one sees of it is wheel-look.ts and fx/wheel.ts). It is a bowling ball: it rolls the way it is pushed, led to a dome if
+  that is about where it goes (`LEADS`; where there are none to somebody), and belongs to whoever pushed it last: over all
+  who are not on their side, through the skittles at the end of the lane, into the others' planet (`SMASHES`: once in some
+  seconds, no more than a third of it) or home, where it is worth what it is made of. Driving right into one that comes
+  sends it back. When it is slow it falls over and is cubes, and the next one comes down on balloons. It is seen coming:
+  arrows on the ground, a red arrow at the edge of the picture (`beware` in ui/goals.ts), a round mark on the map; rivals
+  see it late or not at all (`Shuns`). As it goes by the eye one's own vehicle is seen through it (`bars` in veil.ts).
+  What turns by the clock alone is a `Kind` that `turns` (the carousel; its waltz is sound/organ.ts), what goes round
+  the pitch is the world's `runs` (the coaster's train), `sparks` is a box of fireworks. Judge a change by whole rounds:
+  the wheel rolls about four times in one and for a quarter of it, and flattens about two.
 - **In the arena a thumb points where to go, and a thumb is late.** `Pointer` (input/hands.ts) makes a way in the world
   of it, on the picture as it was when the thumb was told (`Chase.seen`), led on if that way goes round (`LATE`);
   pointed back it keeps to one way, as the picture comes round after it. The vehicle then does what it takes: it slows

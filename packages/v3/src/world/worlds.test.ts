@@ -211,6 +211,34 @@ test('every arena is in one of the places, once, played as that place says', () 
   }
 });
 
+describe.each(ARENA_NAMES)('%s is as good on one side as on the other', (name) => {
+  const { world, laid } = whole(name);
+  const { inside, crates, pads } = world.arena!;
+  /** What stands out on the pitch; how it is painted does not matter. */
+  const all = laid.spots
+    .filter((s) => inside(s.x, s.y) > 60 && Math.hypot(s.x, s.y) > 300)
+    .map((s) => ({ ...s, name: s.name.replace(/\d+$/, '') }));
+
+  test('what stands in one half stands in the other', () => {
+    const lone = all.filter(
+      (s) => !all.some((o) => o.name === s.name && Math.hypot(o.x + s.x, o.y + s.y) < 3),
+    );
+    expect(lone.map((s) => `${s.name} ${Math.round(s.x)},${Math.round(s.y)}`)).toEqual([]);
+    for (const l of [crates, pads])
+      for (const s of l)
+        expect(l.some((o) => o.big === s.big && Math.hypot(o.x + s.x, o.y + s.y) < 3)).toBe(true);
+  });
+
+  test('nothing stands on what there is to be had', () => {
+    const fixed = laid.spots.filter((s) => kindOf(s.name).hold === 'fixed');
+    for (const p of [...crates, ...pads])
+      for (const s of fixed) {
+        const far = Math.hypot(s.x - p.x, s.y - p.y);
+        expect(far, `${s.name} on a place at ${p.x},${p.y}`).toBeGreaterThan(26);
+      }
+  });
+});
+
 test('a short cut leaves the road and is back on it, and is shorter', () => {
   for (const name of WORLD_NAMES) {
     const { cut, course } = worldOf(name);

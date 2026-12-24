@@ -4,6 +4,7 @@ import { Pool } from '../work/pool';
 import type { WorldName } from '../world/worlds';
 import { DT, type Game, type Party } from './game';
 import type { Make } from './garage';
+import type { Rocket } from './rocket';
 import { blankGame, member, run, Slow, stand, thumb } from './testing';
 import { idle } from './vehicle';
 
@@ -96,12 +97,30 @@ test('a party gets the same round in the arena on every phone', () => {
 test('and on the moon, with the rocket up there and its cubes coming down', () => {
   let over = 0;
   const [one, two, three] = phones('moon', ['bruiser', 'mule', 'mech'], 9, (game) => {
-    const { rocket } = game.bout!;
-    rocket!.hit(null);
-    expect(rocket!.does).toBe('burns');
+    const { wonder } = game.bout!;
+    wonder!.hit(null);
+    expect((wonder as Rocket).does).toBe('burns');
     over++;
   });
   expect(over).toBe(3);
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and at the fair, with the giant wheel on its way through all of it', () => {
+  const [one, two, three] = phones('fair', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const { wonder, planets } = game.bout!;
+    // there is something for it to knock about, at the end of its way
+    for (const p of planets)
+      for (let i = 0; i < 900; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
+    const v = game.vehicles[0]!;
+    const { x, y } = game.bout!.arena.homes[1 - v.team]!;
+    const a = Math.atan2(y, x);
+    Object.assign(v, { x: -Math.cos(a) * 60, y: -Math.sin(a) * 60, a });
+    Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
+    expect(wonder!.rammed(v, 560)).toBe(true);
+  });
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

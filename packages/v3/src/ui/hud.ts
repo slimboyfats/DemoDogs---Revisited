@@ -47,21 +47,12 @@ const SCORES = {
   teams: ['Bring them home: your planet grows', 'Crash into THEIR planet: take a chunk of it'],
   solo: ['The biggest pile at the end wins'],
 } as const;
-const ROUNDS = [
-  'Smash things: the blocks fly to you',
-  'Tail someone: their blocks fly over to you',
-  'Hit others at full BOOST to blow them up',
-  'Yellow cans fill your BOOST',
-  'JUMP twice, hold BOOST: you fly',
-] as const;
+const SMASH = 'Smash things: the blocks fly to you';
+const TAIL = 'Tail someone: their blocks fly over to you';
+const CANS = 'Yellow cans fill your BOOST';
+const FALLS = ['Hit others at full BOOST to blow them up', CANS, 'JUMP twice, hold BOOST: you fly'];
 /** The same where one stays up for so long that it is worth coming down on somebody. */
-const LIGHT = [
-  'Smash things: the blocks fly to you',
-  'Tail someone: their blocks fly over to you',
-  'JUMP, then press again: you SLAM down on them',
-  'Ram the rocket: blocks rain where you push it',
-  'Yellow cans fill your BOOST',
-] as const;
+const FLOATS = ['JUMP, then press again: you SLAM down on them', CANS];
 /** For how many seconds one stands there. */
 const READS = 3.6;
 /** Of how many blocks a planet, and what one carries, is as big on the map as it gets. */
@@ -70,6 +61,8 @@ const PILES = 800;
 /** What the cats, and what is to be blown up, are on the map. */
 const CATS = '#b05cff';
 const GOLD = '#ffd23a';
+/** And something great that rolls about, and is not one's own. */
+const LOOSE = '#ff4a3d';
 const GOAL = '#ff2f7e';
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
@@ -344,14 +337,16 @@ export class Hud {
     const n = this.raced();
     if (bout) {
       // the first three rounds all of them one after another, then one each time
-      const [first, steal, ...more] = this.game.world.air.slams ? LIGHT : ROUNDS;
+      const { tips = [] } = bout.wonder ?? {};
+      const more = this.game.world.air.slams ? FLOATS : FALLS;
       const [scores, ...raids] = SCORES[bout.rules];
       if (n > 2) {
-        const some = [steal, ...raids, ...more];
+        const some = [TAIL, ...raids, ...tips, ...more];
         return race.clock < READS ? some[n % some.length]! : '';
       }
       const how = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'keys' : 'thumb';
-      const all = [DRIVES[how], first, scores, steal, ...raids, ...more];
+      const all = [DRIVES[how], SMASH, ...tips.slice(0, 1), scores, TAIL, ...raids];
+      all.push(...tips.slice(1), ...more);
       return all[Math.floor((race.clock + 3) / READS)] ?? '';
     }
     if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';
@@ -379,6 +374,7 @@ export class Hud {
         color: GOLD,
         edge: '#fff',
       };
+    yield* this.wonders(bout);
     for (const v of vehicles) {
       if (!v.alive || v === me) continue;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
@@ -387,6 +383,18 @@ export class Hud {
       yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
     }
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };
+  }
+
+  /** The great thing in the middle, while it stands there; and where it is as it rolls about. */
+  private *wonders({ wonder, teams }: Bout): Generator<Dot> {
+    if (wonder?.ready) yield { x: 0, y: 0, r: 3, color: '#fff', edge: NAVY, round: true };
+    const it = wonder?.loose;
+    if (!it) return;
+    const { vehicles, me, time } = this.game;
+    const by = vehicles[it.whose];
+    const color = teams && by ? TEAMS[by.team]!.color : by === me ? GOLD : LOOSE;
+    const r = 5.6 + Math.sin(time * 9) * 0.8;
+    yield { x: it.x, y: it.y, r, color, edge: '#fff', round: true };
   }
 
   /** Who is where: the cats that are awake, what is to go, and on top of them the dogs. */

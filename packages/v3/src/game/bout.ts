@@ -16,12 +16,12 @@ import { Pads } from './pads';
 import type { Planet } from './planet';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
-import { Rocket } from './rocket';
 import { Below } from './below';
 import { Smash } from './smash';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
 import type { Prey, Tuned, Vehicle } from './vehicle';
+import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
 const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
@@ -102,7 +102,7 @@ const JACKPOT = 100;
 const LOOKS = { far: 700, side: 0.8 } as const;
 /** What stands in an arena and nobody is after. */
 export const RIM =
-  /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge|crag)/;
+  /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge|crag|hut)/;
 /** How many cubes a second a big magnet has off everybody who is near, and what part of all they
  * have; and how near that is. */
 const RIPS = { rate: 90, part: 0.5, reach: 340 } as const;
@@ -136,8 +136,8 @@ export class Bout {
   readonly thieves: Thieves;
   readonly evens: Evens;
   private readonly below: Below;
-  /** The rocket that stands in the middle, where there is one. */
-  readonly rocket: Rocket | null;
+  /** The one great thing that stands in the middle, where there is one. */
+  readonly wonder: Wonder | null;
   /** Until when each is left alone after a ram. */
   private readonly spared = new WeakMap<Vehicle, number>();
   /** What each has had just now out of what the others have brought home, and when it last did. */
@@ -163,7 +163,7 @@ export class Bout {
     this.smash = new Smash(game, this);
     this.thieves = new Thieves(game, this);
     this.evens = new Evens(game, this);
-    this.rocket = Rocket.in(game, this);
+    this.wonder = wonderIn(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
     this.left = LASTS[rules];
@@ -334,9 +334,9 @@ export class Bout {
   }
 
   /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
-   * a rocket rains down. */
+   * all that great thing in the middle was made of comes down. */
   get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.rocket?.rain;
+    const rain = this.wonder?.rain;
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
@@ -392,7 +392,7 @@ export class Bout {
       }
     }
     if (game.waiting || !game.race.running) return;
-    this.rocket?.step(dt);
+    this.wonder?.step(dt);
     if (this.over) {
       this.after += dt;
       return;
@@ -553,6 +553,15 @@ export class Bout {
     if (v !== game.me) return;
     this.sums.add('home', n);
     game.noise('stack', v.x, v.y, 0.5, Math.min(1, this.sums.all.home.n / STREAK));
+  }
+
+  /** One had something great roll home, so many cubes of it. */
+  rolled(who: number, n: number): void {
+    const { game } = this;
+    const v = game.vehicles[who]!;
+    this.brings[who]! += n;
+    this.flared[v.team] = game.time;
+    if (v === game.me) this.sums.add('home', n);
   }
 
   /** One goes for what the others have brought home: it costs some speed, and is felt. */
@@ -829,7 +838,7 @@ export class Bout {
     this.scrap.draw(r, cam);
     this.pads.draw(r, area);
     this.drops.draw(r);
-    this.rocket?.draw();
+    this.wonder?.draw(r);
     this.below.draw(r);
     this.thieves.draw(r);
     if (!this.teams) return;
@@ -862,7 +871,7 @@ export class Bout {
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.thieves.print();
-    if (this.rocket) yield* this.rocket.print();
+    if (this.wonder) yield* this.wonder.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

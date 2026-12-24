@@ -47,7 +47,9 @@ import {
   stall,
 } from './town';
 import { dairy, logs, stump } from './dairy';
+import { FAIR, FAIRGROUND } from './fair';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
+import { BEACH, SEASIDE } from './beach';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
@@ -70,6 +72,19 @@ import {
   stand,
   tyres,
 } from './trackside';
+import {
+  cord,
+  balloon,
+  BALLOONS,
+  gondola,
+  GONDOLAS,
+  OWNED,
+  tyre,
+  way,
+  wheel,
+  WHEELED,
+  wheelStand,
+} from './wheel';
 
 /** How many looks people in the crowd have, and flags, and how many pictures a flag's wave takes. */
 export const LOOKS = 10;
@@ -180,6 +195,15 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   ...STADIUM,
   ...MOON,
+  ...FAIR,
+  ...SEASIDE,
+  wheel,
+  'wheel-stand': wheelStand,
+  ...several('wheel-tyre', OWNED, tyre),
+  ...several('wheel-way', OWNED, way),
+  'wheel-string': cord,
+  ...several('gondola', GONDOLAS, gondola),
+  ...several('balloon', BALLOONS, balloon),
   mine,
   'mine-lamp': () => block(M.tail),
   round: tracer,
@@ -218,6 +242,9 @@ const BIG: Readonly<Record<string, number>> = {
   ...HUGE,
   ...LUNAR,
   ...PRIZED,
+  ...WHEELED,
+  ...FAIRGROUND,
+  ...BEACH,
 };
 /** How big the blocks of a thing are beside the usual ones, by its name. */
 export const sizeOf = (name: string): number => BIG[name.replace(/\d+$/, '')] ?? 1;

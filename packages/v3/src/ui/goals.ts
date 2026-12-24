@@ -38,6 +38,9 @@ interface Place {
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
 const LOADED = 150;
+/** Something great that comes rolling at one is told of so many seconds before it is there, and the
+ * sign for that blinks so many times a second. */
+const COMES = { from: 2.6, blinks: 5 } as const;
 
 /**
  * Shows where the things are that have to go on a mission, or where home is with what one carries:
@@ -47,13 +50,14 @@ const LOADED = 150;
 export class Goals {
   private readonly over = Array.from({ length: MOST }, () => arrow('over'));
   private readonly way = arrow('way');
+  private readonly beware = arrow('way beware');
   private readonly on = new Set<Element>();
   private readonly tells = $('#tells');
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
 
   constructor(private readonly game: Game) {
-    $('#goals').append(...this.over, this.way);
+    $('#goals').append(...this.over, this.way, this.beware);
   }
 
   /** The tip of one goes there, turned so many degrees from pointing down. */
@@ -108,8 +112,22 @@ export class Goals {
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
   }
 
+  /** What comes rolling at whoever drives, if they do not see it: where it is. */
+  private get danger(): { readonly x: number; readonly y: number } | null {
+    const { bout, me, view, time } = this.game;
+    const it = bout?.wonder?.loose;
+    if (!it || !me.alive || bout!.over) return null;
+    const soon = bout!.wonder!.comes(me);
+    if (soon === null || soon > COMES.from || (time * COMES.blinks) % 1 > 0.7) return null;
+    const [u, v] = view.spot(it.x, it.y, 60);
+    return u > 0.04 && u < 0.96 && v > 0 && v < 1 ? null : it;
+  }
+
   draw(w: number, h: number): void {
-    const { me, view, time, bout } = this.game;
+    const danger = this.danger;
+    if (danger) this.points(this.beware, danger, w, h);
+    else this.none(this.beware);
+    const { view, time, bout } = this.game;
     const words = bout !== null && this.tells.childElementCount > 0;
     this.clear += (Number(words) - this.clear) * 0.25;
     let n = 0;
@@ -123,11 +141,19 @@ export class Goals {
       this.put(this.over[n++]!, u * w, y);
     }
     for (let i = n; i < MOST; i++) this.none(this.over[i]!);
-    const to = n ? null : this.lead;
-    if (!to) {
-      this.none(this.way);
-      return;
-    }
+    const to = n || danger ? null : this.lead;
+    if (to) this.points(this.way, to, w, h);
+    else this.none(this.way);
+  }
+
+  /** Show the way to a place that is not in the picture. */
+  private points(
+    is: HTMLElement | SVGElement,
+    to: { readonly x: number; readonly y: number },
+    w: number,
+    h: number,
+  ): void {
+    const { me, view, time } = this.game;
     // which way it is on the picture, which may have turned
     const [ex, ey] = [to.x - me.x, to.y - me.y];
     const a = view.behind ? view.chase.a : Math.PI / 2;
@@ -144,7 +170,7 @@ export class Goals {
       const long = ROUND.long + beat;
       const down = Math.max(ROUND.under * Math.min(w, h), s * (r * ROUND.flat + long));
       const y = v * h + down;
-      this.put(this.way, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned);
+      this.put(is, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned);
       return;
     }
     const box = w < h ? UPRIGHT : ASIDE;
@@ -152,6 +178,6 @@ export class Goals {
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
     // from the middle of what is free as far as its edge
     const k = Math.min((x1 - x0) / 2 / Math.abs(c || 1e-6), (y1 - y0) / 2 / Math.abs(s || 1e-6));
-    this.put(this.way, mx + c * (k + beat), my + s * (k + beat), turned);
+    this.put(is, mx + c * (k + beat), my + s * (k + beat), turned);
   }
 }

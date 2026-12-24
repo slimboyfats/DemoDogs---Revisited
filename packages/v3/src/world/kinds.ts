@@ -36,6 +36,11 @@ export interface Kind {
   readonly launches?: boolean;
   /** Somebody is locked up in it: nothing burns when it goes, its bars fly off and out they come. */
   readonly opens?: boolean;
+  /** It goes round and round about its middle for as long as it is whole, so many radians a second:
+   * to be looked at, it is hit as it was built. */
+  readonly turns?: number;
+  /** It is full of fireworks: they go up as it does, high over it. */
+  readonly sparks?: boolean;
 }
 
 /** How things take being driven into, by the first part of their name. */
@@ -85,6 +90,20 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['gantry', { hold: 'fixed', frail: 0.3, brittle: true }],
   ['ship', { hold: 'fixed', tough: 1, launches: true }],
   ['moonrock', { hold: 'loose', mass: 0.6 }],
+  ['wheel-stand', { hold: 'fixed', tough: 1, launches: true }],
+  ['bigtop', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
+  ['carousel', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true, turns: 0.55 }],
+  ['slide', { hold: 'fixed', frail: 0.3, brittle: true }],
+  ['sandcastle', { hold: 'fixed', hollow: true, frail: 0.4, brittle: true }],
+  ['palm', { hold: 'fixed', sways: 0.9, snaps: 40, light: 0.15 }],
+  ['skittle', { hold: 'loose', mass: 0.35 }],
+  ['dodgem', { hold: 'loose', mass: 0.3 }],
+  ['booth', { hold: 'loose', mass: 0.5 }],
+  ['hut', { hold: 'loose', mass: 0.5 }],
+  ['present', { hold: 'loose', mass: 0.16 }],
+  ['parasol', { hold: 'loose', mass: 0.06 }],
+  ['icevan', { hold: 'loose', mass: 0.7, bursts: 18 }],
+  ['fireworks', { hold: 'loose', mass: 0.2, bursts: 24, sparks: true }],
   ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],
   ['camp-gate', { hold: 'fixed', frail: 0.3, brittle: true, tough: 60 }],
   ['camp-pillar', { hold: 'fixed', frail: 0.4, brittle: true }],

@@ -182,9 +182,9 @@ async function play(): Promise<void> {
           continue;
         }
         sound.at(now - from);
-        sound.hear(game.noises, game.me);
+        sound.hear(game.noises, game.ear);
         if (game.waiting) sound.quiet();
-        else if (i % 2 === 0) sound.engines(game, game.me);
+        else if (i % 2 === 0) sound.engines(game, game.ear);
       }
       game.noises.length = 0;
       game.draw(view());
@@ -637,13 +637,13 @@ async function play(): Promise<void> {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
       game.felt = 0;
     }
-    sound?.hear(game.noises, game.me);
+    sound?.hear(game.noises, game.ear);
     game.noises.length = 0;
     if (game.waiting) {
       sound?.quiet();
       return;
     }
-    sound?.engines(game, game.me);
+    sound?.engines(game, game.ear);
     hud.say(game.news);
     hud.draw();
     if (!settled(game)) return;

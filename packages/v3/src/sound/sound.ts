@@ -2,6 +2,7 @@ import type { Game, Noise } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
+import { Organ } from './organ';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
 const HALF = 230;
@@ -46,6 +47,10 @@ const APART: Partial<Record<Noise['what'], number>> = {
   liftoff: 1,
   landing: 1,
   burst: 0.5,
+  gong: 0.12,
+  rolls: 0.4,
+  pins: 0.1,
+  creak: 1,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -64,9 +69,23 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'liftoff',
   'landing',
   'burst',
+  'gong',
+  'rolls',
+  'pins',
+  'creak',
 ]);
 /** What is heard so many times as far off as anything else. */
-const WIDE: Partial<Record<Noise['what'], number>> = { liftoff: 3.4, landing: 2.6, burst: 3.4 };
+const WIDE: Partial<Record<Noise['what'], number>> = {
+  liftoff: 3.4,
+  landing: 2.6,
+  burst: 3.4,
+  gong: 2.4,
+  rolls: 1.5,
+  pins: 1.8,
+  creak: 2,
+};
+/** The same for the organ of a ride: half the fair has it in the air. */
+const TUNES = 2.2;
 /** For how many seconds one is heard that goes on longer than others do. */
 const LONG: Partial<Record<Noise['what'], number>> = {
   gun: 0.5,
@@ -79,6 +98,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   liftoff: 5.6,
   landing: 5.2,
   burst: 3.2,
+  gong: 2.6,
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
@@ -86,6 +106,13 @@ const LAG = 2400;
 /** What ears hear up to, and what gets through while time all but stands still. */
 const OPEN = 19000;
 const SHUT = 620;
+
+/** Where one hears from, and which way those ears look. */
+interface Ear {
+  readonly x: number;
+  readonly y: number;
+  readonly a: number;
+}
 
 /** Where something is after so many seconds: a pitch, or how open a mouth is. */
 type Path = readonly (readonly [after: number, hertz: number])[];
@@ -111,6 +138,7 @@ export class Sound {
   private readonly own: Engine;
   private readonly others: Engine[];
   private readonly crowd: Crowd;
+  private readonly organ: Organ;
   /** What all of it goes through: shut to a dull roar while time stands still. */
   private readonly ears: BiquadFilterNode;
   private readonly last = new Map<string, number>();
@@ -162,6 +190,7 @@ export class Sound {
       (_, i) => new Engine(ac, this.dry, this.hiss, 1.03 + i * 0.03),
     );
     this.crowd = new Crowd(ac, this.dry, this.hiss);
+    this.organ = new Organ(ac, this.dry);
     this.loud = loud;
   }
 
@@ -372,17 +401,18 @@ export class Sound {
   private from(
     x: number,
     y: number,
-    ear: { x: number; y: number },
+    ear: Ear,
     wide = 1,
   ): { near: number; side: number; far: number } {
     const [dx, dy] = [x - ear.x, y - ear.y];
+    const right = dx * Math.sin(ear.a) - dy * Math.cos(ear.a);
     const far = Math.hypot(dx, dy) / wide;
     const near = far > FAR ? 0 : (1 / (1 + (far / HALF) ** 2)) * Math.min(1, (FAR - far) / 200);
-    return { near, side: Math.max(-0.8, Math.min(0.8, dx / 420)), far };
+    return { near, side: Math.max(-0.8, Math.min(0.8, right / 420)), far };
   }
 
   /** All that happened since the last time. It is taken off the list. */
-  hear(noises: Noise[], ear: { x: number; y: number }): void {
+  hear(noises: Noise[], ear: Ear): void {
     const t = this.now;
     for (const { what, x, y, loud, voice = 1 } of noises.splice(0)) {
       const { near, side, far } = this.from(x, y, ear, WIDE[what]);
@@ -763,6 +793,47 @@ export class Sound {
         for (let i = 0; i < 14; i++)
           tone(hertz(12 + [0, 4, 7, 12][i % 4]!) * jit, 0.2, 0.17 * v, 'sine', 1, 0.5 + i * 0.13);
         break;
+      case 'gong':
+        // a wheel of steel as high as a house is run into: a blow, and it hums for a long time
+        puff(0.05, 2600, 0.9, 1.2 * v, 'highpass');
+        puff(0.22, 300, 0.7, 1.7 * v, 'lowpass', 0.4);
+        [98, 147.6, 233, 311, 466, 698].forEach((f, i) =>
+          tone(f * jit, 2.3 - i * 0.3, (0.62 - i * 0.09) * v, i > 1 ? 'triangle' : 'sine', 0.99),
+        );
+        break;
+      case 'rolls': {
+        // so heavy that the ground hums under it, and something in it knocks as it goes round
+        const g = this.swell(to, 1.1 * v, 0.22, 0.95);
+        this.puff(g, 0.95, 105, 0.8, 1.5, 'lowpass', 0.9);
+        this.puff(g, 0.95, 270, 1, 0.8, 'bandpass', 0.9);
+        this.hum(g, 52 * jit, 46 * jit, 0.95, 0.5, 'triangle');
+        for (const after of [0.05, 0.29, 0.52]) {
+          puff(0.05, 780 * jit, 1.6, 0.4 * v, 'bandpass', 0.7, after);
+          tone(196 * jit, 0.08, 0.13 * v, 'triangle', 0.8, after);
+        }
+        break;
+      }
+      case 'pins':
+        // skittles of hollow wood that go down all together, and knock about for a while
+        puff(0.09, 1500, 0.9, 1.5 * v, 'bandpass', 0.6);
+        for (let i = 0; i < 17; i++) {
+          const after = Math.random() ** 1.7 * 0.75;
+          const f = 430 + Math.random() * 620;
+          tone(f, 0.07, 0.42 * v * (1.1 - after), 'triangle', 0.92, after);
+          puff(0.035, f * 2.7, 2.4, 0.6 * v * (1.1 - after), 'bandpass', 0.8, after);
+        }
+        break;
+      case 'creak': {
+        // it leans over further and further, and complains about it
+        const g = this.swell(to, 0.7 * v, 0.9, 1.5);
+        this.hum(g, 118 * jit, 61 * jit, 1.5, 0.5, 'sawtooth');
+        this.puff(g, 1.5, 620, 5, 1.1, 'bandpass', 0.55);
+        for (let i = 0; i < 9; i++) {
+          const after = i * 0.13 + Math.random() * 0.06;
+          tone(520 - i * 26 + Math.random() * 60, 0.07, 0.13 * v, 'square', 0.8, after);
+        }
+        break;
+      }
       case 'splash':
         // a tank full of milk, all at once, and then drop after drop
         puff(0.5, 2400, 0.6, 1.3 * v, 'lowpass', 0.22);
@@ -936,8 +1007,8 @@ export class Sound {
   }
 
   /** What goes on all the time, once a picture: the engines of the driver and of the nearest
-   * others, and the crowd. */
-  engines(game: Game, ear: { x: number; y: number }): void {
+   * others, the crowd, and the organ of a ride that goes round. */
+  engines(game: Game, ear: Ear): void {
     const t = this.now;
     const { me, stands } = game;
     // while time all but stands still it is as if one were under water
@@ -947,6 +1018,7 @@ export class Sound {
       const { near, side } = this.from(seat.x, seat.y, ear);
       this.crowd.run(near, side, game.cheer, t);
     }
+    this.plays(game, ear, t);
     const others = game.vehicles
       .filter((v) => v !== me && v.alive && !v.asleep && v.spec.kind !== 'post')
       .map((v) => ({ v, ...this.from(v.x, v.y, ear) }))
@@ -979,9 +1051,21 @@ export class Sound {
     });
   }
 
+  /** The organ of the ride that is the nearest of those that still go round. */
+  private plays({ world }: Game, ear: Ear, t: number): void {
+    let best = { near: 0, side: 0, far: 0 };
+    let ride = null;
+    for (const s of world.rides) {
+      const at = this.from(s.x, s.y, ear, TUNES);
+      if (s.own || s.gone || at.near <= best.near) continue;
+      [ride, best] = [s, at];
+    }
+    this.organ.run(ride, best.near, best.side, t);
+  }
+
   /** Nothing runs: a menu, a pause. */
   quiet(): void {
-    for (const e of [this.own, ...this.others, this.crowd]) e.quiet(this.now);
+    for (const e of [this.own, ...this.others, this.crowd, this.organ]) e.quiet(this.now);
   }
 }
 

@@ -189,6 +189,13 @@ const LIST = {
   foilDark: { color: '#b87416', rough: 0.36, metal: 0.55, grain: 0.2, tough: 0.7 },
   hull: { color: '#f4f4f2', rough: 0.35, grain: 0.05, tough: 1.1 },
   hullDark: { color: '#c9ccd3', rough: 0.4, grain: 0.07, tough: 1.1 },
+  beach: { color: '#ecc887', rough: 1, grain: 0.12 },
+  beachLight: { color: '#f6dba4', rough: 1, grain: 0.1 },
+  beachDark: { color: '#d9ac68', rough: 1, grain: 0.14 },
+  beachDeep: { color: '#b4854a', rough: 1, grain: 0.15 },
+  plank: { color: '#c08a52', rough: 0.9, grain: 0.12 },
+  plankLight: { color: '#d6a56b', rough: 0.9, grain: 0.11 },
+  plankDark: { color: '#96653a', rough: 0.9, grain: 0.13 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;
@@ -258,6 +265,10 @@ const LAYS: Partial<Record<MaterialName, 'grass' | 'smooth'>> = {
   moonSea: 'smooth',
   moonDark: 'smooth',
   moonDeep: 'smooth',
+  beach: 'smooth',
+  beachLight: 'smooth',
+  beachDark: 'smooth',
+  beachDeep: 'smooth',
 };
 
 const spreads = Uint8Array.from([0, ...names.map((n) => (LAYS[n] ? 1 : 0))]);

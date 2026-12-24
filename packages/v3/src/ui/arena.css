@@ -427,6 +427,14 @@
   width: 44px;
   height: 41px;
 }
+/* something comes rolling at one */
+.arena .goal.beware {
+  fill: #ff3b30;
+  left: -30px;
+  top: -54px;
+  width: 60px;
+  height: 56px;
+}
 .arena #map {
   right: calc(var(--right) + 50px);
   top: 6px;

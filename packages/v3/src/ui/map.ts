@@ -95,7 +95,7 @@ export class Chart {
     line(across, 3, edge);
   }
 
-  /** Somebody or something on it: a square, or an arrow. */
+  /** Somebody or something on it: a square, an arrow, or a wheel. */
   dot(c: CanvasRenderingContext2D, { r, color, edge, ...d }: Dot): void {
     const [x, y] = this.at(d.x, d.y);
     if (d.a !== undefined) {
@@ -113,6 +113,18 @@ export class Chart {
       return;
     }
     const rim = this.arena ? 0.8 : 1.5;
+    if (d.round) {
+      const disc = (wide: number, is: string): void => {
+        c.fillStyle = is;
+        c.beginPath();
+        c.arc(x, y, wide, 0, Math.PI * 2);
+        c.fill();
+      };
+      disc(r + rim * 1.4, edge);
+      disc(r, color);
+      disc(r * 0.36, edge);
+      return;
+    }
     c.fillStyle = edge;
     c.fillRect(x - r - rim, y - r - rim, (r + rim) * 2, (r + rim) * 2);
     c.fillStyle = color;
@@ -129,6 +141,8 @@ export interface Dot {
   readonly edge: string;
   /** Which way it goes, for one that is an arrow. */
   readonly a?: number;
+  /** It is a wheel. */
+  readonly round?: boolean;
 }
 
 /** The lap from above, small, and a dot for everyone on it. */
