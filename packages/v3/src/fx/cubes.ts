@@ -64,6 +64,12 @@ const CLUSTER = Array.from({ length: 14 }, (_, i) => {
   };
 });
 
+/** How thick smoke still is as it goes, from when it is all there to its end. */
+const THINS = Float32Array.from({ length: 65 }, (_, i) => pow(1 - i / 64, 0.6));
+
+/** How far outside the picture a cube may throw a shadow into it. */
+const SHADE = 40;
+
 /** How much longer a cube that falls is there where it hardly pulls. */
 const SLOW = 1.7;
 
@@ -208,13 +214,16 @@ export class Cubes {
       const from = all[o + F.FROM]!;
       const turn = all[o + F.TURN]!;
       const soft = all[o + F.SOFT]!;
-      const [x, y, z] = [all[o + F.X]!, all[o + F.Y]!, all[o + F.Z]!];
+      const x = all[o + F.X]!;
+      const y = all[o + F.Y]!;
+      const z = all[o + F.Z]!;
       if (soft) {
         // smoke swells and thins out: a heap of small cubes that drift apart as they go
         const wide = all[o + F.SIZE]! * (from + (1 - from) * Math.sqrt(t));
+        if (!r.sees(x, y, z, wide * 1.4)) continue;
         const n = all[o + F.SIZE]! < 3 ? 1 : Math.max(4, Math.min(14, Math.round(2 + wide * 0.5)));
         const size = wide * Math.sqrt(1.25 / n) * Math.min(1, (1 - t) * 1.7);
-        const thick = Math.min(0.92, soft * 1.5) * Math.min(1, t * 9) * pow(1 - t, 0.6);
+        const thick = Math.min(0.92, soft * 1.5) * Math.min(1, t * 9) * THINS[Math.floor(t * 64)]!;
         const c = Math.cos(turn) * wide * 0.62;
         const s = Math.sin(turn) * wide * 0.62;
         for (let k = 0; k < n; k++) {
@@ -233,6 +242,7 @@ export class Cubes {
         }
         continue;
       }
+      if (!r.sees(x, y, z, all[o + F.SIZE]! + SHADE)) continue;
       // swells quickly, stays, and is gone small
       const swell = from + (1 - from) * Math.min(1, t * 3.2);
       const size = all[o + F.SIZE]! * swell * Math.min(1, (1 - t) * 2.6);

@@ -34,12 +34,13 @@ export const HIGH = { middle: 144, half: 200 } as const;
 /** The light of the day (engine/light.ts): the sun on what lies square to it, and in what shines;
  * the sky straight up and low down; and what of it fills in a level roof. */
 export const LIGHTS = `
-uniform vec3 u_light[5];
+uniform vec3 u_light[6];
 #define SUN u_light[0]
 #define GLINT u_light[1]
 #define ZENITH u_light[2]
 #define HORIZON u_light[3]
 #define SKY u_light[4]
+#define BACK u_light[5]
 const float TOP = ${TOP.toFixed(1)};
 `;
 
@@ -62,6 +63,14 @@ vec3 shown(vec3 c, vec2 at) {
   // the screen's own curve, near enough: a root, and a little more in the middle
   vec3 s = sqrt(c);
   return s + s * (1.0 - s) * 0.15 * clamp(s * 4.0 - 0.3, 0.0, 1.0);
+}
+`;
+
+/** What the ground throws back at what looks to the side: its colour, but not all of that, or a blue
+ * board over red sand would be a purple one. */
+export const THROWN = `
+vec3 thrown(vec3 back) {
+  return mix(vec3(dot(back, vec3(0.3, 0.55, 0.15))), back, 0.5) * BACK;
 }
 `;
 
@@ -252,7 +261,7 @@ export const SHUT = `
 const vec4 REACH = vec4(2.5, 5.5, 12.3, 27.3);
 float open(vec4 about, float z) {
   vec4 up = max(about * TOP - z, 0.0);
-  return 1.0 - dot(min(up, REACH) / (REACH + 0.25 * up), vec4(0.288, 0.27, 0.207, 0.135));
+  return 1.0 - dot(up / (REACH * 0.45 + up), vec4(0.2, 0.19, 0.145, 0.1));
 }
 `;
 
@@ -267,6 +276,7 @@ uniform sampler2D u_over;
 uniform sampler2D u_round;     // how high things stand on the whole about a place, from near to far
 ${SHADE}
 ${SHUT}
+${THROWN}
 flat out uvec2 v_face;
 flat out mediump vec3 v_sun;   // how squarely the sun falls on it, and along its two ways
 flat out mediump vec3 v_n;
@@ -295,7 +305,7 @@ void main() {
   float sky = open(textureLod(u_round, at, 0.0), c.p.z + c.n.z * 0.5);
   // only what looks to the side sees any of the ground
   v_back = c.n.z > 0.95 ? vec3(0.3) : textureLod(u_over, at + c.n.xy * 14.0 * u_overAt, 4.2).rgb;
-  v_fill = vec4(mix(v_back * 0.627, SKY, 0.5 + 0.5 * c.n.z), sky);
+  v_fill = vec4(mix(thrown(v_back), SKY, 0.5 + 0.5 * c.n.z), sky);
   v_view = u_eye - c.p;
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
@@ -475,9 +485,12 @@ ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;
 uniform vec3 u_eye;
+uniform sampler2D u_plain;
+uniform vec4 u_whole;
 ${HAZE}
+${THROWN}
 flat out uvec2 v_face;
-flat out mediump vec3 v_lit;   // the sun on it, and the light of the sky
+flat out mediump vec3 v_lit;   // the sun on it, and the light of the sky and the ground
 flat out mediump vec3 v_fill;
 out vec2 v_uv;
 out mediump float v_haze;
@@ -486,7 +499,14 @@ void main() {
   v_face = c.face;
   v_uv = c.uv;
   v_lit = SUN * max(dot(c.n, u_sun), 0.0);
-  v_fill = mix(vec3(0.2, 0.25, 0.12), SKY, 0.5 + 0.5 * c.n.z);
+  // what is near is told of its ground by the pictures from above (engine/kept.ts), and this has to
+  // come to the same, or things would change their colour on the way to them
+  vec3 back = vec3(0.3);
+  if (c.n.z < 0.95) {
+    back = textureLod(u_plain, (c.p.xy + c.n.xy * 17.0 - u_whole.xy) * u_whole.zw, 3.2).rgb;
+    back *= back * (0.55 + 1.15 * u_sun.z);
+  }
+  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z);
   v_haze = haze(distance(u_eye, c.p));
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
@@ -761,7 +781,7 @@ void main() {
   // what burns is brightest on top, and redder down its sides
   float side = 1.0 - max(n.z, 0.0);
   vec3 fire = color * a_paint.a * (4.4 - 2.3 * side) * (1.0 - side * vec3(0.0, 0.16, 0.3));
-  vec3 c = (color + 0.02) * (SUN * sun + SKY * (0.7 + 0.24 * n.z)) + fire;
+  vec3 c = (color + 0.02) * (SUN * sun + mix(BACK * 0.5, SKY, 0.5 + 0.5 * n.z)) + fire;
   v_color = shown(c, (u_vp * vec4(a_at.xyz, 1.0)).xy / gl_Position.w * 0.5 + 0.5);
   v_edge = mix(v_color, vec3(1.0), 0.1 + 0.26 * dot(v_color, vec3(0.3, 0.55, 0.15)));
 }`;

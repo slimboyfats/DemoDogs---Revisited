@@ -49,6 +49,10 @@ const SEEN = 480;
 const BIT = 8;
 const BITS = SQUARE / BIT;
 const UNKNOWN = 255;
+/** So far one goes in a big world before it is looked over again for squares that are wanted. */
+const STEP = 16;
+/** How far a square reaches from its middle, with all that swells or grows on it. */
+const REACH = SQUARE * 0.71 + 30;
 
 const square = (v: number): number => Math.floor(v / SQUARE);
 
@@ -333,20 +337,38 @@ export class Land {
   }
 
   /** Have the squares of a stretch ready soon, those nearest to a place first. */
-  want({ x0, y0, x1, y1 }: Area, x: number, y: number): void {
+  want(area: Area, x: number, y: number): void {
     this.frame++;
     this.middle.x = x;
     this.middle.y = y;
+    // of a big world it is the same ones as long as all are there and one is about where one was
+    const { last } = this;
+    if (this.sees === Infinity || last.missing || sq(x - last.x) + sq(y - last.y) > STEP * STEP) {
+      last.missing = this.asks(area, x, y);
+      last.x = x;
+      last.y = y;
+      this.tidy();
+    }
+    // nothing to do: one that nobody has asked for yet
+    while (this.pool.many && this.pool.load < 2 && this.sooner < this.later.length) this.next();
+  }
+
+  /** Where that was last seen to, and whether any was missing then. */
+  private readonly last = { x: 0, y: 0, missing: true };
+
+  /** Ask for those squares of a stretch that are not there yet. Whether there are any. */
+  private asks({ x0, y0, x1, y1 }: Area, x: number, y: number): boolean {
+    let missing = false;
     for (let b = square(y0); b <= square(y1); b++)
       for (let a = square(x0); a <= square(x1); a++) {
         if (!this.within(a, b, x, y)) continue;
         const s = this.square(a, b);
         s.used = this.frame;
-        if (!s.h) this.build(s, 'seen');
+        if (s.h) continue;
+        missing = true;
+        this.build(s, 'seen');
       }
-    // nothing to do: one that nobody has asked for yet
-    while (this.pool.many && this.pool.load < 2 && this.sooner < this.later.length) this.next();
-    this.tidy();
+    return missing;
   }
 
   private tidy(): void {
@@ -389,10 +411,12 @@ export class Land {
       }
   }
 
-  /** Draw the squares that a stretch of the world touches. */
+  /** Draw the squares that a stretch of the world touches, as far as they are in the picture. */
   draw({ x0, y0, x1, y1 }: Area): void {
-    for (let b = square(y0); b <= square(y1); b++)
-      for (let a = square(x0); a <= square(x1); a++) {
+    const [a1, b1] = [square(x1), square(y1)];
+    for (let b = square(y0); b <= b1; b++)
+      for (let a = square(x0); a <= a1; a++) {
+        if (!this.r.sees((a + 0.5) * SQUARE, (b + 0.5) * SQUARE, 0, REACH)) continue;
         const s = this.square(a, b);
         if (s.h) this.r.ground(s.h, s.at, a, b);
       }

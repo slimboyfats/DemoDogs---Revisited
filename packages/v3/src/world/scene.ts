@@ -35,6 +35,13 @@ const ROOM = 80;
 const CELL = 128;
 /** The furthest any thing reaches from its middle. */
 const FAR = 152;
+/** How far one of the crowd reaches from their feet, paws up, and a flag from the foot of its pole. */
+const FAN = 24;
+const FLAG = 60;
+/** How far off its place anything is drawn as it is thrown about, or its shadow falls. */
+const STIRS = 48;
+/** In how many frames all of the world is looked over for what is gone, out of the picture too. */
+const SWEEP = 8;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
 const FIRST = 117;
 
@@ -61,6 +68,13 @@ const JETS = [
   [0, -22],
 ] as const;
 
+/** Something that is only looked at. */
+interface Sight extends Placed {
+  readonly model: Model;
+  readonly m: Mat4;
+  readonly reach: number;
+}
+
 interface Fan extends Watcher {
   held?: boolean;
   /** How big it is drawn. */
@@ -69,9 +83,28 @@ interface Fan extends Watcher {
   fled?: { at: number; vx: number; vy: number; glad?: boolean };
 }
 
+/** Something that stands somewhere, its middle at `z` or its foot. */
+interface Placed {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** The things in one square of the grid: where its middle is, and how far they reach from there. */
+interface Cell<T> {
+  readonly x: number;
+  readonly y: number;
+  readonly l: T[];
+  far: number;
+}
+
 /** Things kept by where they are. */
-class Grid<T extends { readonly x: number; readonly y: number }> {
-  private readonly cells = new Map<number, T[]>();
+class Grid<T extends Placed> {
+  private readonly cells = new Map<number, Cell<T>>();
+  private readonly all: Cell<T>[] = [];
+
+  /** `reach`: how far a thing reaches from the place it is said to be at. */
+  constructor(private readonly reach: (t: T) => number) {}
 
   private static key(x: number, y: number): number {
     return (Math.floor(x / CELL) + 512) * 1024 + Math.floor(y / CELL) + 512;
@@ -79,28 +112,53 @@ class Grid<T extends { readonly x: number; readonly y: number }> {
 
   add(t: T): void {
     const k = Grid.key(t.x, t.y);
-    const l = this.cells.get(k);
-    if (l) l.push(t);
-    else this.cells.set(k, [t]);
+    let c = this.cells.get(k);
+    if (!c) {
+      const middle = (v: number): number => (Math.floor(v / CELL) + 0.5) * CELL;
+      c = { x: middle(t.x), y: middle(t.y), l: [], far: 0 };
+      this.cells.set(k, c);
+      this.all.push(c);
+    }
+    c.l.push(t);
+    c.far = Math.max(c.far, Math.hypot(t.x - c.x, t.y - c.y, t.z) + this.reach(t));
   }
 
   /** Empty it, `f` being told of each thing that was in it. */
   clear(f?: (t: T) => void): void {
-    if (f) for (const l of this.cells.values()) l.forEach(f);
+    if (f) for (const { l } of this.all) l.forEach(f);
     this.cells.clear();
+    this.all.length = 0;
   }
 
   remove(t: T): void {
-    const l = this.cells.get(Grid.key(t.x, t.y));
+    const l = this.cells.get(Grid.key(t.x, t.y))?.l;
     const i = l?.indexOf(t) ?? -1;
     if (i >= 0) l!.splice(i, 1);
+  }
+
+  /** Every thing in the squares of which something may be seen, `room` more about them; `close`:
+   * only where anything is kept. */
+  seen(r: Renderer, room: number, f: (t: T) => void, close = false): void {
+    for (const { x, y, l, far } of this.all) {
+      if (!l.length || (close && !r.close(x, y, far + CELL)) || !r.sees(x, y, 0, far + room))
+        continue;
+      for (let i = l.length - 1; i >= 0; i--) f(l[i]!);
+    }
+  }
+
+  /** Every thing in a few of the squares, others each time `k` is one more: all of them in `turns`. */
+  some(k: number, turns: number, f: (t: T) => void): void {
+    for (let i = k % turns; i < this.all.length; i += turns) {
+      const { l } = this.all[i]!;
+      for (let j = l.length - 1; j >= 0; j--) f(l[j]!);
+    }
   }
 
   /** Every thing whose middle is in a stretch, or a little outside it. */
   each({ x0, y0, x1, y1 }: Area, f: (t: T) => void): void {
     for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++)
       for (let b = Math.floor(y0 / CELL); b <= Math.floor(y1 / CELL); b++) {
-        const l = this.cells.get((a + 512) * 1024 + b + 512);
+        const l = this.cells.get((a + 512) * 1024 + b + 512)?.l;
         // from the back, so that some may be taken out on the way
         if (l)
           for (let i = l.length - 1; i >= 0; i--) {
@@ -129,9 +187,9 @@ export class Scene implements Still {
   /** Where everything stands, for each race anew. */
   private readonly laid: Laid;
   private readonly seats: readonly Spot[];
-  private readonly things = new Grid<Solid>();
-  private readonly fans = new Grid<Fan>();
-  private readonly flags = new Grid<Pole>();
+  private readonly things = new Grid<Solid>((s) => s.reach);
+  private readonly fans = new Grid<Fan>(() => FAN);
+  private readonly flags = new Grid<Pole>(() => FLAG);
   private readonly made = new Map<string, Model>();
   private readonly scratch: Mat4 = new Float32Array(16);
   private readonly gusts = new Gusts();
@@ -158,7 +216,9 @@ export class Scene implements Still {
   private readonly strips: Rows[] = [];
   private readonly dim: Area[] = [];
   /** What is only looked at: which model, and where. */
-  private readonly scenery: { model: Model; m: Mat4; x: number; y: number }[] = [];
+  private readonly scenery = new Grid<Sight>((s) => s.reach);
+  /** Counts the pictures drawn. */
+  private turn = 0;
   private readonly bigger: Mat4 = new Float32Array(16);
   /** What a mission is about. */
   readonly marked: Solid[] = [];
@@ -307,10 +367,10 @@ export class Scene implements Still {
     this.things.clear((s) => {
       s.free(this.r);
     });
-    for (const g of [this.fans, this.flags, this.gusts]) g.clear();
+    for (const g of [this.fans, this.flags, this.scenery, this.gusts]) g.clear();
     this.towers = [];
     this.springs.length = this.marked.length = this.rings.length = this.rides.length = 0;
-    this.dim.length = this.scenery.length = 0;
+    this.dim.length = 0;
     for (const spot of this.laid.spots) {
       const s = new Solid(this.model(spot.name), this.stood(spot));
       s.stood = true;
@@ -332,13 +392,12 @@ export class Scene implements Still {
     for (const f of this.laid.poles) this.flags.add(f);
     this.flocks.settle(this.laid.flocks, (name) => this.model(name).h);
     this.land.heal();
-    for (const spot of this.laid.scenery ?? [])
-      this.scenery.push({
-        model: this.model(spot.name),
-        m: this.stood(spot),
-        x: spot.x,
-        y: spot.y,
-      });
+    for (const spot of this.laid.scenery ?? []) {
+      const model = this.model(spot.name);
+      const reach = model.h.reach * model.scale;
+      const z = spot.z + model.h.middle[2] * model.scale;
+      this.scenery.add({ model, m: this.stood(spot), x: spot.x, y: spot.y, z, reach });
+    }
     for (const strip of this.strips) this.spread(strip);
   }
 
@@ -526,27 +585,32 @@ export class Scene implements Still {
     const blown = gusts.any(t);
     this.land.draw(area);
     const { sees } = this;
-    const all = sees ? this.whole! : area;
     if (sees) {
       const dim = this.dim.pop();
       if (dim) this.shade(dim);
-      for (const { model, m, x, y } of this.scenery) this.afar(model, model.h, m, x, y);
+      this.scenery.seen(r, 0, ({ model, m, x, y, z, reach }) => {
+        if (r.sees(x, y, z, reach)) this.afar(model, model.h, m, x, y);
+      });
       worldOf(this.name).runs?.(t, (name, m) => {
         const model = this.model(name);
         this.afar(model, model.h, m, m[12]!, m[13]!);
       });
     }
-    this.things.each(grown(all, ROOM + FAR), (s) => {
-      const far = s.reach + ROOM;
-      if (s.x < all.x0 - far || s.x > all.x1 + far || s.y < all.y0 - far || s.y > all.y1 + far)
-        return;
+    const thing = (s: Solid): void => {
       if (s.gone) {
         this.remove(s);
         return;
       }
       const goes = turning(s);
+      const far = s.reach + ROOM;
+      if (
+        sees
+          ? !r.sees(s.x, s.y, s.z, blown || goes ? s.reach * 1.5 + STIRS : s.reach + 2)
+          : s.x < area.x0 - far || s.x > area.x1 + far || s.y < area.y0 - far || s.y > area.y1 + far
+      )
+        return;
       const m = goes ? turned(s, goes * t) : s.m;
-      if (sees && !r.knows(s.floor, s.top)) {
+      if (sees && !(r.close(s.x, s.y, s.reach + CELL) && r.knows(s.floor, s.top))) {
         this.afar(s.model, s.h, m, s.x, s.y, s);
         return;
       }
@@ -580,11 +644,20 @@ export class Scene implements Still {
       s.m[14] = foot + (gusts.hop * 13) / (1 + (mass ?? 1) * 7);
       r.stand(s, s.h, s.m, gusts.x * 0.3, gusts.y * 0.3);
       s.m[14] = foot;
-    });
+    };
+    if (sees) {
+      this.things.seen(r, STIRS, thing);
+      this.things.some(this.turn++, SWEEP, (s) => {
+        if (s.gone) this.remove(s);
+      });
+    } else this.things.each(grown(area, ROOM + FAR), thing);
     r.cut = false;
-    this.fans.each(grown(area, ROOM), (f) => {
-      // those in a stand that is seen from afar are part of it
-      if (sees && !r.knows(about(f.x, f.y, 1), f.z)) return;
+    const fan = (f: Fan): void => {
+      if (sees && !f.fled) {
+        if (!r.sees(f.x, f.y, f.z + 10, FAN)) return;
+        // those in a stand that is seen from afar are part of it
+        if (!r.knows(about(f.x, f.y, 1), f.z)) return;
+      }
       if (f.fled) {
         this.flee(f, t - f.fled.at);
         return;
@@ -606,12 +679,20 @@ export class Scene implements Still {
       const start = blown ? gusts.hop * 16 : 0;
       const up = start > 1 || (on && beat < 0.62);
       this.watcher(f, up, f.x, f.y, f.z + Math.max(jump, start), f.a + (f.own - 0.5) * 0.7);
-    });
-    this.flags.each(grown(all, ROOM), (f) => {
+    };
+    const flag = (f: Pole): void => {
+      if (sees && !r.sees(f.x, f.y, f.z, FLAG)) return;
       const n = Math.floor(t * 9 + f.own * WAVES) % WAVES;
       gusts.feel(f.x, f.y, t, f.own);
       r.draw(this.banners[f.look]![n]!, this.at(f.x, f.y, f.z, 0, 0, 0), gusts.x, gusts.y);
-    });
+    };
+    if (sees) {
+      this.fans.seen(r, STIRS, fan, true);
+      this.flags.seen(r, 0, flag);
+    } else {
+      this.fans.each(grown(area, ROOM), fan);
+      this.flags.each(grown(area, ROOM), flag);
+    }
     this.flocks.draw(t, area, (x, y) => {
       this.ripple(x, y, 13, 0.5, t);
     });
@@ -689,7 +770,8 @@ export class Scene implements Still {
     const h = this.watchers[up ? 1 : 0]![f.look % LOOKS]!;
     const m = this.at(x, y, z, a, h.middle[0] * f.big, h.middle[1] * f.big);
     if (f.big !== 1) for (let i = 0; i < 12; i++) m[i]! *= f.big;
-    this.r.draw(h, m);
+    if (f.fled) this.r.draw(h, m);
+    else this.r.put(h, m);
   }
 
   /** Where a thing's blocks go when its middle stands on a spot. */

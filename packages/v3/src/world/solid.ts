@@ -281,20 +281,30 @@ export class Solid {
     this.local(x, y, z);
     const [a, b, c] = [p[0]!, p[1]!, p[2]!];
     r /= model.scale;
-    const { sx, sy, sz } = before;
+    const { sx, sy, sz, cells } = before;
+    const far = r * r;
+    const x0 = Math.max(0, Math.floor(a - r));
+    const x1 = Math.min(sx, a + r);
     let n = 0;
-    for (let k = Math.max(0, Math.floor(c - r)); k < Math.min(sz, c + r); k++)
-      for (let j = Math.max(0, Math.floor(b - r)); j < Math.min(sy, b + r); j++)
-        for (let i = Math.max(0, Math.floor(a - r)); i < Math.min(sx, a + r); i++) {
-          const at = before.index(i, j, k);
-          const stuff = before.cells[at]!;
+    for (let k = Math.max(0, Math.floor(c - r)); k < Math.min(sz, c + r); k++) {
+      const w = k + 0.5;
+      const up = sq(w - c);
+      const [wx, wy, wz] = [m[8]! * w, m[9]! * w, m[10]! * w];
+      for (let j = Math.max(0, Math.floor(b - r)); j < Math.min(sy, b + r); j++) {
+        const v = j + 0.5;
+        const off = sq(v - b);
+        // a row that the ball does not get to
+        if (off + up > far) continue;
+        const [vx, vy, vz] = [m[4]! * v, m[5]! * v, m[6]! * v];
+        for (let i = x0, at = before.index(x0, j, k); i < x1; i++, at++) {
+          const stuff = cells[at]!;
           if (!stuff) continue;
-          const [u, v, w] = [i + 0.5, j + 0.5, k + 0.5];
-          if (sq(u - a) + sq(v - b) + sq(w - c) > r * r) continue;
+          const u = i + 0.5;
+          if (sq(u - a) + off + up > far) continue;
           const now = into(
-            m[0]! * u + m[4]! * v + m[8]! * w + m[12]!,
-            m[1]! * u + m[5]! * v + m[9]! * w + m[13]!,
-            m[2]! * u + m[6]! * v + m[10]! * w + m[14]!,
+            m[0]! * u + vx + wx + m[12]!,
+            m[1]! * u + vy + wy + m[13]!,
+            m[2]! * u + vz + wz + m[14]!,
             stuff,
           );
           if (now === stuff) continue;
@@ -302,6 +312,8 @@ export class Solid {
           this.vol.cells[at] = now;
           if (!now) n++;
         }
+      }
+    }
     this.left -= n;
     return n;
   }

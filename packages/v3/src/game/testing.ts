@@ -50,6 +50,10 @@ export class Blank {
     this.drawn++;
   }
 
+  put(): void {
+    this.drawn++;
+  }
+
   stand(): void {
     this.drawn++;
   }
@@ -79,6 +83,10 @@ export class Blank {
   }
 
   sees(): boolean {
+    return true;
+  }
+
+  close(): boolean {
     return true;
   }
 

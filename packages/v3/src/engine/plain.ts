@@ -31,10 +31,6 @@ const DOWN = 16;
 /** How often ground seen at a slant is read, at the most. */
 const SLANT = 4;
 
-/** What each material looks like: worked out once, as there is a blast every moment. */
-let known: Uint8Array | undefined;
-const paints = (): Uint8Array => (known ??= materialTable());
-
 /** So many points it has, across and up. */
 export const pointsOf = ({ x0, y0, x1, y1 }: Area): readonly [number, number] => [
   Math.round((x1 - x0) / POINT),
@@ -45,7 +41,7 @@ export const pointsOf = ({ x0, y0, x1, y1 }: Area): readonly [number, number] =>
 export function rowsOf(floor: Floor, whole: Area, from: number, rows: number): Rows {
   const [wide] = pointsOf(whole);
   const colours = new Uint8Array(wide * rows * 4);
-  const paint = paints();
+  const paint = materialTable();
   for (let j = 0, o = 0; j < rows; j++)
     for (let i = 0; i < wide; i++, o += 4) {
       const [x, y] = [whole.x0 + i * POINT + 0.5, whole.y0 + (from + j) * POINT + 0.5];
@@ -223,7 +219,7 @@ export class Plain {
     const { whole, wide, high, points } = this;
     if (!whole) return;
     const [u, v, n] = [(x - whole.x0) / POINT, (y - whole.y0) / POINT, r / POINT];
-    const paint = paints();
+    const paint = materialTable();
     const [inner, outer] = cold ? [M.iceDark, M.iceWhite] : [M.dirtDark, M.ash];
     const [x0, y0] = [Math.max(0, Math.floor(u - n)), Math.max(0, Math.floor(v - n))];
     const [x1, y1] = [Math.min(wide, Math.ceil(u + n)), Math.min(high, Math.ceil(v + n))];

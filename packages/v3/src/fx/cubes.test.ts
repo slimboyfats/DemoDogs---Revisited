@@ -3,12 +3,17 @@ import { M } from '../engine/materials';
 import type { Renderer } from '../engine/renderer';
 import { Cubes } from './cubes';
 
-/** A renderer that only takes down what it is handed. */
-function counter(): { r: Renderer; solid: number[][]; soft: number[][] } {
+/** A renderer that only takes down what it is handed; `sees`: what of it is in its picture. */
+function counter(sees: (x: number, y: number, z: number, r: number) => boolean = () => true): {
+  r: Renderer;
+  solid: number[][];
+  soft: number[][];
+} {
   const solid: number[][] = [];
   const soft: number[][] = [];
   const list = (l: number[][]) => ({ add: (...one: number[]) => l.push(one) });
-  return { r: { cubes: list(solid), softs: list(soft) } as unknown as Renderer, solid, soft };
+  const r = { cubes: list(solid), softs: list(soft), sees } as unknown as Renderer;
+  return { r, solid, soft };
 }
 
 const bit = { x: 0, y: 0, z: 10, vx: 0, vy: 0, vz: 0, size: 2, life: 1, m: M.red };
@@ -47,6 +52,21 @@ test('smoke is a heap of see-through cubes that drift apart and thin out', () =>
   expect(c.wide).toBeGreaterThan(b.wide);
   expect(b.thick).toBeLessThan(a.thick);
   expect(c.thick).toBeLessThan(b.thick);
+});
+
+test('what is not in the picture is not handed over, but what may throw a shadow into it', () => {
+  // the picture ends where x is 0
+  const { r, solid, soft } = counter((x, _y, _z, far) => x > -far);
+  const cubes = new Cubes();
+  for (const x of [5, -20, -300]) {
+    cubes.add({ ...bit, x });
+    cubes.add({ ...bit, x, size: 12, soft: 0.3 });
+  }
+  cubes.step(0.1);
+  cubes.draw(r);
+  expect(solid.map((c) => c[0])).toEqual([5, -20]);
+  expect(soft.length).toBeGreaterThan(3);
+  for (const [x] of soft) expect(x).toBeGreaterThan(-10);
 });
 
 test('a full house makes room for new ones', () => {

@@ -10,6 +10,7 @@ import {
   SHADE,
   SHOWN,
   SHUT,
+  THROWN,
 } from './shaders';
 
 /**
@@ -325,11 +326,13 @@ ${SHOWN}
 uniform vec3 u_sun;
 ${SHADE}
 ${SHUT}
+${THROWN}
 uniform usampler2D u_faces;
 uniform sampler2D u_mats;
 uniform sampler2D u_tops;
 uniform sampler2D u_over;
 uniform sampler2D u_round;
+uniform bool u_about;          // whether it is looked at from every side
 flat in ivec4 v_run;
 flat in vec3 v_from;
 flat in vec3 v_du;
@@ -372,7 +375,7 @@ void main() {
   vec2 on = (mid.xy + v_n.xy * 3.0) * u_stillAt;
   float sky = float(F.b >> 4) / 15.0 * open(textureLod(u_round, on, 0.0), mid.z + v_n.z * 0.5);
   vec3 back = v_n.z > 0.95 ? vec3(0.3) : textureLod(u_over, on + v_n.xy * 14.0 * u_stillAt, 4.2).rgb;
-  vec3 fill = mix(back * 0.627, SKY, 0.5 + 0.5 * v_n.z) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
+  vec3 fill = mix(thrown(back), SKY, 0.5 + 0.5 * v_n.z) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   vec3 full, none;
   if (plain) {
     none = (color + 0.035) * fill;
@@ -380,10 +383,10 @@ void main() {
     if (leafy) none += color * vec3(1.15, 1.0, 0.55) * SUN * 0.13 * sky;
     full = (color + 0.022) * SUN * sun + none;
   } else {
-    // what shines: as it is seen from the middle of the picture
+    // what shines: as it is seen from the middle of the picture, or by whoever stands before it
     vec4 finish = texelFetch(u_mats, ivec2(F.r, 1), 0);
     float glow = texelFetch(u_mats, ivec2(F.r, 0), 0).a;
-    const vec3 v = vec3(0.0, -0.669, 0.743);
+    vec3 v = u_about ? normalize(vec3(v_n.xy, 0.45)) : vec3(0.0, -0.669, 0.743);
     vec3 h = normalize(v + u_sun);
     vec3 f0 = mix(vec3(0.045), color, finish.y);
     float nh = max(dot(v_n, h), 0.0);
