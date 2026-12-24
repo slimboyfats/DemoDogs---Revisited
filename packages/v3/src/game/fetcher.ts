@@ -384,7 +384,7 @@ export class Fetcher implements Mind {
     if (goes || game.time < this.ready) return false;
     // nobody keeps one for ever
     if (!this.time(v, kind) && game.roll() > on.dt * 0.03) return false;
-    this.ready = game.time + WAITS.least + game.roll() * WAITS.more;
+    this.ready = game.time + (WAITS.least + game.roll() * WAITS.more) * bout.evens.waits(v);
     return !bout.housed(v, v.x, v.y);
   }
 

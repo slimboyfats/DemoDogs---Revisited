@@ -116,7 +116,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   roar: 3.2,
   rumble: 3.4,
   alarm: 3,
-  laser: 2.2,
+  laser: 2.9,
   liftoff: 5.6,
   landing: 5.2,
   burst: 3.2,
@@ -1022,7 +1022,7 @@ export class Sound {
       }
       case 'laser': {
         // a hum with an edge to it, that beats, and something that burns in it
-        const long = 1.7;
+        const long = 2.4;
         const g = this.swell(to, 0.42 * v, 0.03, long);
         for (const [f, much] of [
           [148, 0.6],

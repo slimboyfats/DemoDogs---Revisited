@@ -6,15 +6,24 @@ import { turn } from '../world/course';
 import type { Hit } from './bout';
 import type { Game, Met } from './game';
 import { HOLDS } from './arms';
-import type { Vehicle } from './vehicle';
+import type { Prey, Vehicle } from './vehicle';
 
 /** Seconds a thin line shows where one will burn; how far it burns, how fast its beam comes round
- * after whoever it is for, in radians a second, and how far to the side of the nose at the most; how
- * far up or down for each block of its way; and how far beside it one still is in it. */
-const BURNS = { waits: 0.5, reach: 920, turns: 1.15, side: 0.5, slopes: 0.22, wide: 9 } as const;
+ * after whoever it is for, in radians a second (quicker for hands, which have the driving to do), and
+ * how far to the side of the nose at the most; how far up or down for each block of its way; and how
+ * far beside it one still is in it. */
+const BURNS = {
+  waits: 0.5,
+  reach: 920,
+  turns: 0.6,
+  hands: 2.6,
+  side: 1.15,
+  slopes: 0.22,
+  wide: 13,
+} as const;
 /** What part of what one carries it cuts off in a second, and how many cubes more; how hard they fly,
  * and what part of them is for whoever burns it. */
-const HIT: Hit = { part: 0.62, least: 70, hard: 190, spoils: 0.8 };
+const HIT: Hit = { part: 0.48, least: 85, hard: 190, spoils: 0.8 };
 /** What it does to a frame in a second, and how hard it pushes. */
 const BLOWS = { harm: 0.42, on: 150 } as const;
 /** Seconds between two bites out of what stands in it, how big those are, and how many cubes one of
@@ -24,6 +33,8 @@ const BITES = { every: 0.075, r: 9, planet: 14, most: 12 } as const;
 /** One that burns, or is about to. */
 interface Ray {
   readonly by: Vehicle;
+  /** Whom it is held on. */
+  on: Vehicle | null;
   /** Which way it points, from the nose of whoever burns it; and where it ends. */
   off: number;
   to: Vec3;
@@ -34,7 +45,8 @@ interface Ray {
 
 /**
  * Lasers over a vehicle's nose: for a moment there is a thin line where one is going to burn, and then
- * a beam as thick as an arm that comes round with the vehicle and cuts through what it is held on.
+ * a beam as thick as an arm that comes round with the vehicle. It goes through everybody in its way,
+ * and cuts into what stands behind them.
  */
 export class Lasers {
   private readonly all: Ray[] = [];
@@ -52,18 +64,32 @@ export class Lasers {
   /** One is set off: it goes on for as long as there is something in it. */
   starts(by: Vehicle): void {
     const { game } = this;
-    this.all.push({ by, off: this.aims(by), to: this.mouth(by, false), bite: 0, hot: false });
+    const to = this.mouth(by, false);
+    this.all.push({ by, on: null, off: this.points(by), to, bite: 0, hot: false });
     game.noise('charge', by.x, by.y, by === game.me ? 1 : 0.8);
   }
 
   /** Which way it points over a vehicle's nose, from there. */
   points(v: Vehicle): number {
-    return this.all.find((r) => r.by === v)?.off ?? this.aims(v);
+    const at = (a: number): number => Math.max(-BURNS.side, Math.min(BURNS.side, a));
+    return this.all.find((r) => r.by === v)?.off ?? at(v.aim);
   }
 
-  /** Which way whoever burns it is after somebody, from its nose. */
-  private aims(v: Vehicle): number {
-    return Math.max(-BURNS.side, Math.min(BURNS.side, v.aim));
+  /** Whom one is held on: whoever it was for at first for as long as it gets at them, however one
+   * drives meanwhile, and then whoever is ahead. */
+  private after(ray: Ray): Prey | null {
+    const { by, on } = ray;
+    const { bout, vehicles } = this.game;
+    if (
+      on?.alive &&
+      on.safe <= 0 &&
+      Math.hypot(on.x - by.x, on.y - by.y) < BURNS.reach &&
+      Math.abs(turn(by.a, Math.atan2(on.y - by.y, on.x - by.x))) < BURNS.side &&
+      !bout!.housed(on, on.x, on.y)
+    )
+      return on;
+    ray.on = vehicles.find((v) => v === by.prey) ?? null;
+    return by.prey;
   }
 
   step(dt: number): void {
@@ -75,64 +101,72 @@ export class Lasers {
         this.all.splice(this.all.indexOf(ray), 1);
         continue;
       }
-      const most = BURNS.turns * dt;
-      ray.off += Math.max(-most, Math.min(most, turn(ray.off, this.aims(by))));
+      const o = this.after(ray);
+      const [x, y] = this.mouth(by, false);
+      const want = o ? turn(by.a, Math.atan2(o.y - y, o.x - x)) : 0;
+      const most = (by.driven ? BURNS.hands : BURNS.turns) * dt;
+      ray.off += Math.max(-most, Math.min(most, turn(ray.off, want)));
+      ray.off = Math.max(-BURNS.side, Math.min(BURNS.side, ray.off));
       const was = ray.hot;
       ray.hot = HOLDS.laser - s.left > BURNS.waits;
       if (ray.hot && !was) {
         game.noise('laser', by.x, by.y, by === game.me ? 1 : 0.85);
         game.fx.jolt(by.x, by.y, 5);
       }
-      this.reaches(ray, dt);
+      this.reaches(ray, o, dt);
     }
   }
 
   /** How far it gets, and what it does there. */
-  private reaches(ray: Ray, dt: number): void {
+  private reaches(ray: Ray, o: Prey | null, dt: number): void {
     const { game } = this;
     const { by } = ray;
     const from = this.mouth(by, false);
     const a = by.a + ray.off;
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    const o = by.prey;
     const far = o ? Math.max(60, Math.hypot(o.x - from[0], o.y - from[1])) : BURNS.reach;
     const rise = o ? (o.z + o.spec.mid - from[2]) / far : -0.015;
     const up = Math.max(-BURNS.slopes, Math.min(BURNS.slopes, rise));
     const [x, y, z] = from;
     const end = (k: number): Vec3 => [x + c * k, y + s * k, z + up * k];
-    const met = game.meet(...from, ...end(BURNS.reach), by);
-    let long = BURNS.reach * (met?.t ?? 1);
+    const met = game.meet(...from, ...end(BURNS.reach), by, true);
+    const long = BURNS.reach * (met?.t ?? 1);
+    ray.to = end(long);
+    if (!ray.hot) return;
     // whoever is a little beside it is in it too
-    let hit: Vehicle | null = met && (met.kind === 'load' || met.kind === 'part') ? met.v : null;
     for (const v of game.vehicles) {
       if (!v.alive || v.safe > 0 || !game.foes(by, v)) continue;
       const [dx, dy] = [v.x - x, v.y - y];
       const on = dx * c + dy * s;
-      const { wide, high } = v.spec.hull;
-      if (on < 0 || on > long || Math.abs(dy * c - dx * s) > wide + BURNS.wide) continue;
+      const { hull } = v.spec;
+      const [, , side, high] = v.load!.box;
+      if (on < 0 || on > long || Math.abs(dy * c - dx * s) > Math.max(hull.wide, side) + BURNS.wide)
+        continue;
       const at = z + up * on;
-      if (at < v.z - BURNS.wide || at > v.z + Math.max(high, v.load!.box[3]) + BURNS.wide) continue;
-      [hit, long] = [v, on];
+      if (at < v.z - BURNS.wide || at > v.z + Math.max(hull.high, high) + BURNS.wide) continue;
+      this.cuts(ray, v, end(on), c, s, dt);
     }
-    ray.to = end(long);
-    if (!ray.hot) return;
     game.world.scare(ray.to[0], ray.to[1], 60);
     game.arms.missiles.shaken(...ray.to, 26);
     ray.bite -= dt;
-    if (hit) this.cuts(ray, hit, c, s, dt);
-    else if (met && ray.bite <= 0) this.bites(ray, met, c, s);
-    if (ray.bite <= 0) ray.bite = BITES.every;
-    if (long < BURNS.reach && game.fx.seen(ray.to[0], ray.to[1]))
+    if (ray.bite <= 0) {
+      ray.bite = BITES.every;
+      if (met) this.bites(ray, met, c, s);
+    }
+    if (met && game.fx.seen(ray.to[0], ray.to[1]))
       cuts(game.fx, ray.to, c, s, game.bout!.colour(by));
   }
 
-  /** Whoever it is held on loses a slice of what they carry, and then another. */
-  private cuts({ by, to }: Ray, v: Vehicle, c: number, s: number, dt: number): void {
+  /** Whoever is in it loses a slice of what they carry, and then another. */
+  private cuts({ by, bite }: Ray, v: Vehicle, at: Vec3, c: number, s: number, dt: number): void {
     const { game } = this;
-    game.bout!.hits(v, by, HIT, ...to, dt);
+    game.bout!.hits(v, by, HIT, ...at, dt);
     v.knock(v.x, v.y, c * BLOWS.on * dt, s * BLOWS.on * dt);
     if (v === game.me) game.felt = Math.max(game.felt, 0.45);
     game.harm(v, BLOWS.harm * dt, by);
+    if (!game.fx.seen(at[0], at[1])) return;
+    cuts(game.fx, at, c, s, game.bout!.colour(by));
+    if (bite <= dt) game.fx.glow(...at, 80, 0.5, 0.14, M.fireGold);
   }
 
   /** What stands there has a hole burnt into it. */

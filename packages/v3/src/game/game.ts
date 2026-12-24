@@ -1375,7 +1375,8 @@ export class Game {
     return this.mission ? this.mission.power(v) : GENTLE;
   }
 
-  /** The first thing on the way from one place to another. */
+  /** The first thing on the way from one place to another; vehicles are no matter to what goes
+   * `through` them. */
   meet(
     ax: number,
     ay: number,
@@ -1384,6 +1385,7 @@ export class Game {
     by: number,
     bz: number,
     from: Vehicle,
+    through = false,
   ): Met | null {
     let best: Met | null = null;
     const nearer = (t: number): boolean => !best || t < best.t;
@@ -1404,7 +1406,7 @@ export class Game {
     const mine = this.mines.way(ax, ay, az, bx, by, bz);
     if (mine && nearer(mine.t)) best = { ...mine, kind: 'mine' };
     for (const v of this.vehicles) {
-      if (!v.alive || v.away || !this.foes(from, v)) continue;
+      if (through || !v.alive || v.away || !this.foes(from, v)) continue;
       if (Math.hypot(v.x - mx, v.y - my) > long + 70 + v.spec.hull.wide) continue;
       const load = this.bout?.meets(v, ax, ay, az, bx, by, bz) ?? Infinity;
       if (load <= 1 && nearer(load)) best = { t: load, kind: 'load', v };
