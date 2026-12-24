@@ -26,7 +26,7 @@ const TELLS = 2.4;
 const LASTS = 16;
 const SHORT = 0.72;
 /** What to do is said for the first so many seconds of it. */
-const SAYS = 7;
+const SAYS = 5.5;
 
 /** What each is called, and what there is to do about it. */
 const WORDS: Readonly<Record<Exclude<Twist, 'arms'>, readonly [name: string, does: string]>> = {

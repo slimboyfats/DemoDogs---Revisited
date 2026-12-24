@@ -6,7 +6,7 @@ import type { Deed } from './prizes';
 
 /** Seconds one of the things there are to know stands there at the most, and at the least, so that it
  * can be read by one who has done it by then; and seconds in between with nothing said. */
-const STANDS = { most: 5.5, least: 1.8, rests: 4 } as const;
+const STANDS = { most: 5, least: 1.8, rests: 5.5 } as const;
 /** One that was told so many times and never done is let be. */
 const TIMES = 2;
 /** Of how many cubes there is enough to bring home, and how many it takes to have got the knack. */
