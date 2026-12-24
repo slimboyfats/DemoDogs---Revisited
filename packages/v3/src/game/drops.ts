@@ -26,6 +26,10 @@ const COMES = { from: 1100, takes: 3.4 } as const;
 const CLEAR = 46;
 /** What it does to one who is under it all the same: harm, and what part of the pile that costs. */
 const UNDER = { hurts: 0.55, sheds: 0.4, throws: 210 } as const;
+/** Whoever drives and has got nothing for `after` seconds has something come down before them, sooner
+ * than anybody else gets anything: so much rather there than elsewhere, less and less up to so far from
+ * where they are about to be `ahead` seconds later. */
+const DULL = { after: 2.2, few: 3, ahead: 2.4, far: 620, much: 6, every: 0.7 } as const;
 /** How many places are looked at in a step. */
 const LOOKS = 6;
 /** Half a side of the ring that is drawn where it comes down. */
@@ -79,6 +83,10 @@ export class Drops {
   private look = 0;
   private wait: number = EVERY.few;
   private glint = 0;
+  /** How many each of those who drive had got when they last got a few, and when that was. */
+  private readonly had = new Map<number, { n: number; at: number }>();
+  /** Where it is dull for one of them. */
+  private readonly dull: { x: number; y: number }[] = [];
 
   constructor(
     r: Renderer,
@@ -113,10 +121,12 @@ export class Drops {
       p.gone = game.time;
       this.lost += p.worth;
     }
+    this.looks();
     this.wait -= dt;
     if (this.wait <= 0) {
       const part = this.lost / this.whole;
       this.wait = EVERY.few + (EVERY.many - EVERY.few) * Math.min(1, part * 1.6);
+      if (this.dull.length) this.wait = Math.min(this.wait, DULL.every);
       if (part > MISSED) this.sends();
     }
     for (let i = falling.length - 1; i >= 0; i--) {
@@ -128,6 +138,27 @@ export class Drops {
     }
   }
 
+  /** For whom nothing has happened just now, and where they will be in a moment. */
+  private looks(): void {
+    const { game, bout, had, dull } = this;
+    dull.length = 0;
+    for (const v of game.people) {
+      const i = game.who(v);
+      const n = bout.gets[i]!;
+      const was = had.get(i);
+      if (!was || n > was.n + DULL.few || !v.alive) had.set(i, { n, at: game.time });
+      else if (game.time > was.at + DULL.after)
+        dull.push({ x: v.x + v.vx * DULL.ahead, y: v.y + v.vy * DULL.ahead });
+    }
+  }
+
+  /** How much rather something is to come down at a place than anywhere. */
+  private wanted({ x, y }: Solid): number {
+    let near = 0;
+    for (const d of this.dull) near = Math.max(near, 1 - Math.hypot(d.x - x, d.y - y) / DULL.far);
+    return 1 + DULL.much * near;
+  }
+
   /** The next one sets out: one that has been gone for long, and that nobody is near to. */
   private sends(): void {
     const { game } = this;
@@ -137,7 +168,7 @@ export class Drops {
       if (p.gone < 0 || p.comes) continue;
       const since = game.time - p.gone;
       if (since < RESTS) continue;
-      const much = since * (0.4 + game.roll());
+      const much = since * (0.4 + game.roll()) * this.wanted(p.s);
       if (much > most && this.free(p.s)) [best, most] = [p, much];
     }
     if (!best) return;

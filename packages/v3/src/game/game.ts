@@ -48,6 +48,7 @@ import { Ruins, SLAB } from './ruins';
 import { WALLS } from './smash';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
+import type { Twist } from './twists';
 import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
 import { Veil } from './veil';
 import { View } from './view';
@@ -389,7 +390,7 @@ export class Game {
    * drive: they stand one after another. */
   private mine = 0;
   private first = 0;
-  private party: Party | null = null;
+  party: Party | null = null;
   /** Who drives in place of a pair of hands. */
   private drivers: (Mind | null)[] = [];
   /** When each of the others last shot at somebody who drives, and which of the vehicles that was. */
@@ -425,6 +426,11 @@ export class Game {
   private fresh = true;
   /** How many races there have been. */
   private races = 0;
+  /** What came up in the round before, what is to come up whatever the dice say, and what the page
+   * throws in, 0 to 1: the dice are the same ones every time it is opened. */
+  twisted: readonly Twist[] = [];
+  twist: readonly string[] = [];
+  luck = 0;
 
   constructor(
     readonly r: Renderer,

@@ -178,6 +178,7 @@ export class Coach {
     if (!bout || bout.over || !game.me.alive) return '';
     // what the great thing of an arena asks for now comes before all else
     if (bout.wonder?.urges) return bout.wonder.urges;
+    if (bout.twists.urges) return bout.twists.urges;
     const { clock } = race;
     if (this.told) this.goes(this.told, clock, bout);
     if (!this.told && clock > this.rests) this.finds(clock, bout);

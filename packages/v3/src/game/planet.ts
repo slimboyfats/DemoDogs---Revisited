@@ -47,6 +47,8 @@ const THROWS = 130;
  * that further off. Nothing of it is right before the eye: none as near as `near`, and all of it so
  * much further off. */
 const SEEN = { least: 0.27, from: 0.95, over: 0.6, near: 80, more: 80 } as const;
+/** By how much it swells as somebody brings a lot home, and for how many seconds. */
+const SWELLS = { much: 0.2, for: 1.1 } as const;
 const TAU = Math.PI * 2;
 
 /** The places on a planet, from its middle outwards. */
@@ -119,6 +121,10 @@ export class Planet implements Prey {
   readonly z = 0;
   /** How many there are. */
   n = 0;
+  /** How many each one is that comes to it now. */
+  times = 1;
+  /** When there last was a feast here, and how great: to be looked at. */
+  private feasted = { at: -9, big: 0 };
   /** What is on each place: what it is made of, 0 for nothing, and a number of its own; and whether
    * it has got there yet. */
   private readonly m = new Uint8Array(ROOM);
@@ -149,6 +155,7 @@ export class Planet implements Prey {
 
   clear(): void {
     this.n = this.first = this.coming.length = 0;
+    this.times = 1;
     this.free = this.top = CORE.n;
     this.m.fill(0);
     this.here.fill(0);
@@ -187,8 +194,24 @@ export class Planet implements Prey {
     return this.game.time * HANGS.turns * (this.k ? -1 : 1);
   }
 
-  /** One comes to it, from a place in the world. */
+  /** Somebody has brought a lot home: it swells for a moment, and is itself again. */
+  feast(big: number): void {
+    this.feasted = { at: this.game.time, big };
+  }
+
+  /** How much wider it looks now than it is. */
+  private get swells(): number {
+    const { at, big } = this.feasted;
+    const t = (this.game.time - at) / SWELLS.for;
+    return t < 0 || t > 1 ? 1 : 1 + SWELLS.much * big * Math.sin(t * Math.PI * 3) * sq(1 - t);
+  }
+
+  /** One comes to it, from a place in the world: or as many as it counts for. */
   takes(x: number, y: number, z: number, m: number, own: number): void {
+    for (let i = 0; i < this.times; i++) this.adds(x, y, z, m, own ^ i);
+  }
+
+  private adds(x: number, y: number, z: number, m: number, own: number): void {
     this.n++;
     const k = this.free;
     if (k >= ROOM) return;
@@ -340,13 +363,16 @@ export class Planet implements Prey {
       if (big > 0.3) cubes.add(x, y, z, big, turn, tip, m, glow, tone);
     };
     const thin = SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz);
+    // its cubes swell with it, or one would see through between them
+    const { swells } = this;
+    const wide = EDGE * swells;
     const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
     for (let k = 0; k < this.top; k++) {
       const core = k < CORE.n;
       if (!this.open[k] || !(core || this.here[k])) continue;
-      const x = at[k * 3]! * EDGE;
-      const y = at[k * 3 + 1]! * EDGE;
-      const z = at[k * 3 + 2]! * EDGE;
+      const x = at[k * 3]! * wide;
+      const y = at[k * 3 + 1]! * wide;
+      const z = at[k * 3 + 2]! * wide;
       const wx = mx + x * c - y * s;
       const wy = my + x * s + y * c;
       const own = this.own[k]!;
@@ -354,7 +380,7 @@ export class Planet implements Prey {
       else {
         // no two of them lie quite the same
         const turn = a + ((own & 7) - 3.5) * 0.03;
-        const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin;
+        const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin * swells;
         put(wx, wy, mz + z, size, turn, 0, this.m[k]!, 0, own & 3);
       }
     }

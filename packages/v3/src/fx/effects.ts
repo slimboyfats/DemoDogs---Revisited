@@ -115,6 +115,11 @@ export class Effects {
     this.glows.push({ x, y, z, size, much, age: 0, life, m });
   }
 
+  /** A ring of pressed air runs out over the ground from a place, so far and so bold, 0 to 1. */
+  ring(x: number, y: number, z: number, far: number, much: number): void {
+    this.waves.push({ x, y, z, far, much, life: 0.6, age: 0 });
+  }
+
   private get n(): number {
     return this.cubes.roll() - 0.5;
   }

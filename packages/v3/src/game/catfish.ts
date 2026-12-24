@@ -536,7 +536,11 @@ export class Catfish implements Wonder {
     bout.rolled(this.has, GOLD.home);
     game.noise('jackpot', p.x, p.y);
     if (!bout.foes(v, game.me))
-      game.news.push({ text: `GOLDEN FISH HOME! +${GOLD.home}`, big: true, tone: 'good' });
+      game.news.push({
+        text: `GOLDEN FISH HOME! +${GOLD.home * bout.times}`,
+        big: true,
+        tone: 'good',
+      });
     this.loses();
   }
 
@@ -583,7 +587,7 @@ export class Catfish implements Wonder {
   /** Whoever has the bait is at home with it, or gets near to that of the others. */
   private visits(v: Vehicle): void {
     const { game, bout } = this;
-    if (bout.housed(v, v.x, v.y, 20)) {
+    if (bout.domed(v, v.x, v.y, 20)) {
       this.brings(v, bout.planets[v.team]!);
       return;
     }

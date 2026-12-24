@@ -94,6 +94,11 @@ const JUMPS = { from: 190, to: 330 } as const;
  * for each of its side that is on its way there already. */
 const RAIDS = { armed: 1.1, bare: 0.9, share: 0.25 } as const;
 
+/** What it makes of a twist (twists.ts): how much more it goes for others while all have boost without
+ * end, and for the planet of the others while there is no dome about it, with more of its side at once;
+ * and what part of the usual wait there is while everybody has the same thing over and over. */
+const TWISTED = { foe: 2.2, planet: 1.8, share: 0.6, waits: 0.5 } as const;
+
 /** Whatever stands there gives way to whoever comes fast enough: that is hardly in the way. */
 const bars = ({ model }: Solid, v: Vehicle): number =>
   model.kind.tough ? 1 : v.ahead > 110 ? 0.1 : 0.5;
@@ -123,7 +128,7 @@ export class Fetcher implements Mind {
   private ready = 0;
   /** How it leaps, where there is hardly anything to pull it down; and how it keeps out of the way of
    * what rolls about, and of what is let go at it. */
-  private readonly leaps: Leaps | null;
+  private readonly leaps: Leaps;
   private readonly shuns: Shuns;
   private readonly ducks: Ducks;
   /** Which way it drives on through something, and until when. */
@@ -140,7 +145,7 @@ export class Fetcher implements Mind {
     private readonly own: number,
   ) {
     this.way = new Way(game, bars);
-    this.leaps = game.world.air.slams ? new Leaps(game, bout) : null;
+    this.leaps = new Leaps(game, bout);
     this.shuns = new Shuns(game, bout);
     this.ducks = new Ducks(game);
     const roll = (): number => 0.6 + game.roll() * 0.8;
@@ -177,7 +182,7 @@ export class Fetcher implements Mind {
     }
     const c = this.goes(v, on);
     if (v.special) c.big = this.works(v, v.special, on);
-    this.leaps?.hands(v, c, this.aims());
+    if (this.game.world.air.slams) this.leaps.hands(v, c, this.aims());
     this.shuns.hands(v, c);
     this.ducks.hands(v, c);
     return c;
@@ -262,6 +267,7 @@ export class Fetcher implements Mind {
     }
     const lot = room > 20 ? scrap.best(v.x, v.y, SEES.fast * WORK.lot.takes) : null;
     if (lot) weigh({ kind: 'lot', x: lot.x, y: lot.y }, lot.x, lot.y, Math.min(room, lot.n));
+    const hot = bout.twists.is('boost');
     const flat = v.boost > FLAT.tank && n < FLAT.load;
     for (const o of game.vehicles) {
       if (!bout.foes(v, o) || !o.alive || o.safe > 0.5) continue;
@@ -270,7 +276,7 @@ export class Fetcher implements Mind {
       const by = v.special ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
       const much = (Math.min(room, has) + WORTH.foe) * bout.thieves.worth(o, game.time);
-      const wants = bout.evens.hunts(o) * (bout.teams ? 1 : ALONE);
+      const wants = bout.evens.hunts(o) * (bout.teams ? 1 : ALONE) * (hot ? TWISTED.foe : 1);
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants);
     }
     if (!v.special)
@@ -293,6 +299,9 @@ export class Fetcher implements Mind {
       const { x, y, cubes, lit } = offer;
       weigh({ kind: lit ? 'lot' : 'wonder', x, y }, x, y, Math.min(room, cubes));
     }
+    const { rain } = bout.twists;
+    if (rain)
+      weigh({ kind: 'lot', x: rain.x, y: rain.y }, rain.x, rain.y, Math.min(room, rain.cubes));
     const { prize } = bout.drops;
     if (prize) weigh({ kind: 'thing', s: prize }, prize.x, prize.y, scrap.worth(prize));
     if (!best && !home) best = { kind: 'lot', x: 0, y: 0 };
@@ -300,7 +309,9 @@ export class Fetcher implements Mind {
       if (p.k === v.team || !p.alive) continue;
       const ahead = p.n > bout.planets[v.team]!.n ? 1.3 : 1;
       // not all of a side at once
-      const alone = pow(RAIDS.share, bout.thieves.after(this.own, p));
+      const bare = bout.twists.is('raid');
+      const share = bare ? TWISTED.share : RAIDS.share;
+      const alone = pow(share, bout.thieves.after(this.own, p)) * (bare ? TWISTED.planet : 1);
       const armed = (v.special ? RAIDS.armed : RAIDS.bare) * bout.evens.raids(v) * alone;
       weigh(
         { kind: 'planet', x: p.x, y: p.y },
@@ -384,7 +395,8 @@ export class Fetcher implements Mind {
     if (goes || game.time < this.ready) return false;
     // nobody keeps one for ever
     if (!this.time(v, kind) && game.roll() > on.dt * 0.03) return false;
-    this.ready = game.time + (WAITS.least + game.roll() * WAITS.more) * bout.evens.waits(v);
+    const waits = bout.twists.armed ? TWISTED.waits : bout.evens.waits(v);
+    this.ready = game.time + (WAITS.least + game.roll() * WAITS.more) * waits;
     return !bout.housed(v, v.x, v.y);
   }
 

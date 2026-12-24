@@ -409,6 +409,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `ARMS` and `ARENA_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`.
   Judge a change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the
   time), how many shots are let go at whoever drives and how many strike.
+- **Every arena round has two twists, and they are others than in the round before** (game/twists.ts, `bout.twists`; Joel: "a game
+  seems alot of the same"): for sixteen seconds one simple rule changes what is best done: it rains blocks in one place, boost
+  without end, one weapon for all over and over, jumps as on the moon, the domes are down. Each is told in two words, with one line
+  on what to do (`urges`, said by the `Coach`) and a sign beside the clock that runs out. They come by the seconds left (`AT`), keep
+  clear of the golden bone and leave the last 36 seconds alone. With friends they come from the party's dice alone. While the domes
+  are down nobody is `housed` (safe); whoever wants to know where somebody is asks `domed`. What pulls things down is the world's
+  `air`, which a twist may change: read it, never keep it. A new one is a name in `TWISTS`, its `WORDS`, what it does, and why a
+  rival cares (`TWISTED` in fetcher.ts). `?twist=rain,moon` has those two come up, `arms,ball` that weapon, `none` nothing. Judge
+  one by ten seconds of it beside the same ten without: if how those eight drive does not change, it is only a look (meteors were).
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all

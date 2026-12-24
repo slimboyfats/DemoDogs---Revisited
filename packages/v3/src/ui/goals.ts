@@ -91,7 +91,7 @@ export class Goals {
   private get home(): Place | null {
     const { bout, me } = this.game;
     const home = bout?.home(me);
-    if (!home || bout!.over || !me.alive || bout!.housed(me, me.x, me.y, 0)) return null;
+    if (!home || bout!.over || !me.alive || bout!.domed(me, me.x, me.y, 0)) return null;
     if ((me.load?.n ?? 0) < LOADED) return null;
     return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
   }

@@ -3,10 +3,12 @@ import { RINGS } from '../engine/domes';
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
-import { bang } from '../fx/arena';
+import { bang, feast } from '../fx/arena';
 import { Showing } from '../fx/screens';
 import { around, type Arena, type Home, type Rules } from '../world/pitch';
+import type { Air } from '../world/air';
 import { turn, type Stand } from '../world/course';
+import { airOf } from '../world/worlds';
 import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
 import { Evens } from './evens';
@@ -23,11 +25,18 @@ import { Below } from './below';
 import { Smash } from './smash';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
+import { Twists } from './twists';
 import type { Prey, Tuned, Vehicle } from './vehicle';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
-const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
+const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
+/** The last so many seconds are what a round is about: whatever is brought home then counts double. Where
+ * there are no homes all that is smashed does, and not what was somebody's: or it would be twice as
+ * much each time it goes from one to another, and all of them would end with as much as they can hold. */
+const FINALE = { left: 20, times: 2 } as const;
+/** So many brought home at one go are a feast there, and how many it takes for the greatest. */
+const FEAST = { least: 120, most: 1100 } as const;
 /** How many are on each side. */
 const SIDE = 4;
 /** Where each of a side stands in its dome before it begins, whoever drives first: in a wedge, that
@@ -70,6 +79,8 @@ const UNLOADS = { rate: 260, part: 0.9 } as const;
  * speed one keeps at the least; after how many without another one it is over, and from how many cubes
  * on it is told; and for how long whoever did it is pointed out to those it was done to. */
 const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12 } as const;
+/** How much more of a planet one has at one go while there is no dome about it. */
+const BARE = 1.6;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
  * goes, in its own size. */
 const LOSES = { blast: 0.42, least: 20, reach: 3.4 } as const;
@@ -154,13 +165,15 @@ export class Bout {
   /** What comes to the one here and what goes: to be looked at. */
   readonly sums: Sums;
   private clicked = 0;
-  private readonly tuned: Tuned;
+  private tuned: Tuned;
   readonly scrap: Scrap;
   readonly pads: Pads;
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
   readonly evens: Evens;
+  /** What happens in this round and did not in the last one. */
+  readonly twists: Twists;
   private readonly below: Below;
   private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
@@ -177,6 +190,8 @@ export class Bout {
    * looked at. */
   private readonly knocks: { x: number; y: number; z: number; at: number }[][];
   private readonly flared: number[];
+  /** How many each has brought home at the go that is on. */
+  private readonly hauls: number[];
 
   constructor(
     private readonly game: Game,
@@ -188,6 +203,8 @@ export class Bout {
     /** For how many seconds it goes on. */
     lasts: number = LASTS[rules],
   ) {
+    // a round before this one may have left it otherwise
+    game.world.air = airOf(game.world.name);
     this.tuned = { ...TUNED, air: game.world.air };
     this.scrap = new Scrap(game, arena, rules === 'teams' ? arena.homes : []);
     this.pads = new Pads(game.r, game, arena.pads);
@@ -196,20 +213,26 @@ export class Bout {
     this.thieves = new Thieves();
     this.evens = new Evens(game, this);
     this.wonder = wonderIn(game, this);
+    this.twists = new Twists(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
     this.left = lasts;
     this.brief = lasts / LASTS[rules];
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
-    [this.brings, this.gets, this.steals] = [0, 1, 2].map(() =>
+    [this.brings, this.gets, this.steals, this.hauls] = [0, 1, 2, 3].map(() =>
       Array.from({ length: all }, () => 0),
-    ) as [number[], number[], number[]];
+    ) as [number[], number[], number[], number[]];
     this.showing = new Showing(game, this, game.r.screens);
   }
 
   get teams(): boolean {
     return this.rules === 'teams';
+  }
+
+  /** How many each one counts for that is brought home now, or smashed where there are no homes. */
+  get times(): number {
+    return this.left <= FINALE.left ? FINALE.times : 1;
   }
 
   /** What each side has brought home. */
@@ -256,8 +279,20 @@ export class Bout {
     return this.teams ? this.arena.homes[v.team]! : null;
   }
 
-  /** Whether a place is in the dome of a vehicle's side. */
+  /** From now on it is like that off the ground. */
+  airs(air: Air): void {
+    this.game.world.air = air;
+    this.tuned = { ...this.tuned, air };
+    for (const v of this.game.vehicles) v.tuned = this.tuned;
+  }
+
+  /** Whether one is safe there: in the dome of its side, unless those are down. */
   housed(v: Vehicle, x: number, y: number, by = 6): boolean {
+    return !this.twists.is('raid') && this.domed(v, x, y, by);
+  }
+
+  /** Whether a place is where the dome of a vehicle's side is. */
+  domed(v: Vehicle, x: number, y: number, by = 6): boolean {
     const h = this.home(v);
     return h !== null && sq(x - h.x) + sq(y - h.y) < sq(h.r - by);
   }
@@ -375,20 +410,26 @@ export class Bout {
   /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
    * all that great thing in the middle was made of comes down. */
   get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.wonder?.rain;
+    const rain = this.wonder?.rain ?? this.twists.rain;
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
+  }
+
+  /** How many one counts for that comes to a vehicle, by whose it was. */
+  smashed(from: number): number {
+    return this.teams || from >= 0 ? 1 : this.times;
   }
 
   /** One more cube is on a vehicle, that somebody lost, or nobody (-1), or that was in a planet: a
    * click, the higher the more it has. */
   got(v: Vehicle, who: number, from: number): void {
     const { game } = this;
-    this.gets[who]!++;
+    const n = this.smashed(from);
+    this.gets[who]! += n;
     const stolen = from >= 0 && from !== who;
-    if (stolen) this.steals[who]!++;
+    if (stolen) this.steals[who]! += n;
     if (v !== game.me) return;
     const raided = from === PLANETS;
-    this.sums.add('got', 1, stolen ? 'stolen' : raided ? 'raided' : null);
+    this.sums.add('got', n, stolen ? 'stolen' : raided ? 'raided' : null);
     game.did(v, 'got');
     if (stolen || raided) game.did(v, 'stolen');
     if (game.time < this.clicked + CLICKS) return;
@@ -439,7 +480,9 @@ export class Bout {
     }
     const was = this.left;
     this.left = Math.max(0, was - dt);
+    for (const p of this.planets) p.times = this.times;
     this.evens.step();
+    this.twists.step(dt, was);
     this.drops.step(dt, was);
     this.tells(was);
     if (this.left <= 0) this.ends();
@@ -450,7 +493,11 @@ export class Bout {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
     if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true });
-    if (at(30)) game.news.push({ text: '30 SECONDS', big: true });
+    if (at(FINALE.left)) {
+      const what = this.teams ? 'HOME COUNTS' : 'SMASHING COUNTS';
+      game.news.push({ text: `${what} DOUBLE!`, big: true, tone: 'good' });
+      game.noise('prize', game.me.x, game.me.y);
+    }
     if (left < 10 && Math.ceil(was) !== Math.ceil(left) && left > 0) {
       game.noise('lamp', game.me.x, game.me.y);
       game.news.push({ text: String(Math.ceil(left)), big: true });
@@ -470,8 +517,9 @@ export class Bout {
     if (this.teams)
       for (const [i, v] of vehicles.entries()) {
         if (!v.alive || !v.load || !this.housed(v, v.x, v.y)) continue;
-        has[v.team]! += v.load.n;
-        this.brings[i]! += v.load.n;
+        const n = v.load.n * this.times;
+        has[v.team]! += n;
+        this.brings[i]! += n;
       }
     this.had = has;
   }
@@ -555,7 +603,10 @@ export class Bout {
   private unloads(v: Vehicle, who: number, dt: number): void {
     const { load } = v;
     const { game } = this;
-    if (!load?.n || !this.housed(v, v.x, v.y)) return;
+    if (!load?.n || !this.domed(v, v.x, v.y)) {
+      this.feasts(v, who);
+      return;
+    }
     const planet = this.planets[v.team]!;
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
@@ -565,16 +616,36 @@ export class Bout {
       planet.takes(...at, m, own);
     }
     this.flared[v.team] = game.time;
-    this.brings[who]! += n;
+    const counts = n * this.times;
+    this.brings[who]! += counts;
+    this.hauls[who]! += counts;
     if (v !== game.me) return;
-    this.sums.add('home', n);
+    this.sums.add('home', counts);
     game.noise('stack', v.x, v.y, 0.5, Math.min(1, this.sums.now('home') / STREAK));
+  }
+
+  /** All that one had is home: the more that was, the more of a feast it is there. */
+  private feasts(v: Vehicle, who: number): void {
+    const { game, hauls } = this;
+    const n = hauls[who]!;
+    hauls[who] = 0;
+    if (n < FEAST.least) return;
+    const { k, x, y, high, r } = this.planets[v.team]!;
+    const big = Math.min(1, n / FEAST.most);
+    this.planets[k]!.feast(big);
+    game.world.gust(x, y, 8 + 14 * big, game.time);
+    feast(game.fx, x, y, high, r, LIGHTS[k]!, big);
+    if (v === game.me) {
+      game.noise('jackpot', x, y, 0.5 + 0.5 * big);
+      game.fx.jolt(v.x, v.y, 1.5 + 2.5 * big);
+    }
   }
 
   /** One had something great roll home, so many cubes of it. */
   rolled(who: number, n: number): void {
     const { game } = this;
     const v = game.vehicles[who]!;
+    n *= this.times;
     this.brings[who]! += n;
     this.flared[v.team] = game.time;
     if (v === game.me) this.sums.add('home', n);
@@ -586,7 +657,7 @@ export class Bout {
     const { me, time } = game;
     const loot = loots[who];
     if (!this.teams || (loot && time < loot.at + RAIDS.every)) return;
-    const n = this.scrap.raids(v, who);
+    const n = this.scrap.raids(v, who, this.twists.is('raid') ? BARE : 1);
     if (!n) return;
     loots[who] = { n: (loot?.n ?? 0) + n, at: time };
     const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
@@ -900,6 +971,7 @@ export class Bout {
     this.scrap.draw(r, cam);
     if (!this.game.podium) this.pads.draw(r, area);
     this.drops.draw(r);
+    this.twists.draw(r);
     this.wonder?.draw(r);
     this.below.draw(r);
     if (!this.teams) return;
@@ -910,6 +982,7 @@ export class Bout {
     const eye = { x: from[0], y: from[1] };
     const up = me.spec.hull.high * 0.6 + (me.load?.box[3] ?? 0) * 0.3;
     for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
+    if (this.twists.is('raid')) return;
     for (const [k, h] of this.arena.homes.entries()) {
       const near = Math.min(...[me, eye].map((p) => Math.hypot(p.x - h.x, p.y - h.y))) - h.r;
       const thin = Math.max(0, Math.min(1, near / THIN.by));
@@ -931,6 +1004,7 @@ export class Bout {
     for (const p of this.pads.all) yield p.back;
     yield* this.scrap.print();
     yield* this.drops.print();
+    yield* this.twists.print();
     if (this.wonder) yield* this.wonder.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }

@@ -185,6 +185,9 @@ export class Arms {
 
   /** One has that now, in place of what it had; or `more` of the same, if it was that. */
   give(v: Vehicle, kind: Arm, more?: number): void {
+    // while everybody has the same there is nothing else, whatever comes out of a crate
+    const same = this.game.bout?.twists.armed;
+    if (same && same !== kind) [kind, more] = [same, HOLDS[same]];
     const s = v.special;
     const had = s?.kind === kind && !s.on ? s.left : 0;
     // out of a crate there is a little more for whoever is behind
@@ -237,14 +240,16 @@ export class Arms {
   /** Whoever has had nothing for long has a missile. */
   private loads(dt: number): void {
     const { game, bare } = this;
-    const { evens, rules } = game.bout!;
+    const { evens, rules, twists } = game.bout!;
+    const { armed } = twists;
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
       // `waits` is for those nobody drives
       const less = v.driven ? 1 - LEANS.waits * evens.behind(v) : 1;
       const secs = v.driven ? Math.min(ALONE, LOADS[rules]) : LOADS[rules];
-      if (bare[i]! < secs * evens.waits(v) * less) continue;
-      this.give(v, 'missile', 1);
+      if (bare[i]! < (armed ? twists.again : secs * evens.waits(v) * less)) continue;
+      if (armed) this.give(v, armed);
+      else this.give(v, 'missile', 1);
       if (v === game.me) game.noise('crate', v.x, v.y, 0.7);
     }
   }
