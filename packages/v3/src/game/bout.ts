@@ -3,7 +3,7 @@ import { RINGS } from '../engine/domes';
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
-import { bang } from '../fx/arena';
+import { bang, touches } from '../fx/arena';
 import { Showing } from '../fx/screens';
 import { around, type Arena, type Home, type Rules } from '../world/pitch';
 import { turn, type Stand } from '../world/course';
@@ -417,6 +417,7 @@ export class Bout {
       if (game.waiting || !game.race.running || this.over) continue;
       v.help = (1 - (1 - HEAVY) * Math.min(1, load.n / FULL)) * this.evens.pace(v);
       if (v.leapt) this.leaps(v);
+      if (v.lands) this.lands(v);
       if (v.dives) this.smash.dives(v);
       if (v.strain) this.mends(v);
       this.spares(v);
@@ -501,7 +502,8 @@ export class Bout {
   private leaps(v: Vehicle): void {
     v.leapt = false;
     const { game } = this;
-    game.noise('jump', v.x, v.y, v === game.me ? 0.9 : 0.4);
+    const flips = v.flips > 0;
+    game.noise(flips ? 'dive' : 'jump', v.x, v.y, (v === game.me ? 0.9 : 0.4) * (flips ? 0.6 : 1));
     if (!game.fx.seen(v.x, v.y)) return;
     const m = game.world.land.top(v.x, v.y);
     for (let k = 0; k < 7; k++) {
@@ -509,6 +511,16 @@ export class Bout {
       const r = v.spec.hull.wide;
       game.fx.dust(v.x + Math.cos(a) * r, v.y + Math.sin(a) * r, v.z, v.z < 8 ? m : M.puff, 7);
     }
+  }
+
+  /** One is down again after a jump, well or badly: dust to both sides, or gold for one who rolls on. */
+  private lands(v: Vehicle): void {
+    const well = v.lands > 0;
+    v.lands = 0;
+    const { game } = this;
+    if (well && v === game.me) game.noise('boost', v.x, v.y, 0.5);
+    if (!game.fx.seen(v.x, v.y)) return;
+    touches(game.fx, v.x, v.y, v.z, v.a, v.spec.hull, v.vx, v.vy, well);
   }
 
   /** Through a heap: it takes some speed. */

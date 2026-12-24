@@ -2529,6 +2529,7 @@ export class Game {
         for (const f of v.spec.feet) {
           if (f.x > 0) continue;
           const [x, y] = at(f.x * 1.33, f.y);
+          if (v.pays) fx.grind(x, y, v.z, v.vx, v.vy);
           fx.dust(x, y, v.z, world.land.top(x, y), kind === 'beast' ? 11 : 5.5);
         }
     } else if (kind === 'hover') {

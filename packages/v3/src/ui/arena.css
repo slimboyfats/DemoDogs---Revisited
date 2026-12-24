@@ -84,6 +84,11 @@
 #hud.arena #mine.slams svg {
   transform: rotate(180deg);
 }
+/* and where it goes over once more: the way the thumb points */
+#hud.arena #mine.flips {
+  border-color: #fff;
+  background: #ff8a00;
+}
 .arena #mine .pips {
   display: none;
 }

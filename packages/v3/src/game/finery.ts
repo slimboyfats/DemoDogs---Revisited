@@ -1,6 +1,5 @@
 import {
   chain,
-  hung,
   identity,
   rotation,
   scaling,
@@ -63,8 +62,6 @@ interface Worn {
   /** It has just been put on, and is not there yet. */
   comes: boolean;
 }
-
-const WORLD = identity();
 
 /**
  * What everyone in an arena wears that they have won, and the picture of it. It is there to be looked
@@ -195,10 +192,7 @@ export class Finery {
     if (perch) {
       const [px, py, pz] = perch;
       const z = Math.max(pz, load?.high(px, py) ?? 0);
-      const there = chain(
-        hung(WORLD, is.x, is.y, is.z, is.roll, is.pitch, is.a, identity()),
-        translation(px, py, z),
-      );
+      const there = chain(is.frames(0, 1, identity()), translation(px, py, z));
       const on = at[14]! > there[14]! - 3 ? 1 : 0;
       worn.over = Math.max(0, Math.min(1, worn.over + (on ? dt : -dt) / HOPS));
       const w = worn.over * worn.over * (3 - 2 * worn.over);

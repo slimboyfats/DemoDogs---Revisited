@@ -123,6 +123,13 @@ const THEN: readonly Lesson[] = [
     counts: ({ deeds }) => deeds.of('wreck'),
   },
   {
+    id: 'flip',
+    says: 'JUMP twice: you FLIP the way you point, right into them',
+    when: (game, bout) =>
+      !game.world.air.slams && game.race.clock > 45 && ahead(game, bout, 0) && game.me.ahead > 200,
+    counts: ({ me }) => Number(me.flips > 0),
+  },
+  {
     id: 'fly',
     says: 'JUMP twice and hold BOOST: you fly',
     when: ({ world, race }) => !world.air.slams && race.clock > 60,

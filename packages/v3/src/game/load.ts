@@ -1,5 +1,5 @@
 import { cube, sq } from '../engine/exact';
-import { apply, hung, identity, type Mat4 } from '../engine/math';
+import { apply, identity, type Mat4 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { dice } from '../models/kit';
 import { Rig, type RigPart, type Stock } from './rig';
@@ -413,7 +413,7 @@ export class Load {
   draw(r: Renderer, v: Vehicle): void {
     const { sits: n, seats, was, age, lean, at: to } = this;
     if (!n) return;
-    hung(WORLD, v.x, v.y, v.z, v.roll, v.pitch, v.a, to);
+    v.frames(0, 1, to);
     const { at, hides } = seats;
     for (let k = 0; k < n; k++) {
       const left = 1 - age[k]! / SNAPS;
@@ -439,7 +439,7 @@ export class Load {
         to[2]! * x + to[6]! * y + to[10]! * z + to[14]!,
         sizeOf(own),
         v.a + turn,
-        v.pitch,
+        v.pitch + v.dips,
         this.m[k]!,
         0,
         own & 3,
@@ -447,5 +447,3 @@ export class Load {
     }
   }
 }
-
-const WORLD = identity();
