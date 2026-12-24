@@ -1,10 +1,10 @@
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import type { Game } from '../game/game';
-import { FULL } from '../game/load';
+import { nth, type Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import type { Clear } from './clear';
-import { $, again, CROWN, cube, el, shows, sign } from './dom';
+import { $, again, CROWN, cube, el, shows, sign, STAR } from './dom';
+import { atStake, toNext } from './stakes';
 import { Counts } from './sums';
 
 /** From how many cubes on they are worth a trip home, and it says so. */
@@ -55,6 +55,7 @@ class Side {
 class Tag {
   readonly box = el('b');
   private readonly n = el('span');
+  private readonly price = el('em');
   private seen = true;
 
   constructor(
@@ -66,8 +67,14 @@ class Tag {
     this.box.className = friend ? 'mate' : leads ? 'leads' : '';
     this.box.style.setProperty('--c', color);
     if (leads) this.box.append(sign(CROWN));
-    this.box.append(name, this.n);
+    this.box.append(name, this.n, this.price);
   }
+
+  /** What there is on their head. */
+  readonly wanted = shows<number>((n) => {
+    this.price.replaceChildren(...(n ? [sign(STAR), `+${n}`] : []));
+    this.box.classList.toggle('wanted', n > 0);
+  });
 
   private readonly has = shows<number>((n) => {
     this.n.textContent = n ? String(n) : '';
@@ -136,14 +143,18 @@ export class Round {
   private readonly own = shows<number>((now, before = 0) => {
     const box = this.haul.querySelector<HTMLElement>('.count')!;
     box.querySelector('b')!.textContent = String(now);
-    this.haul.style.setProperty('--load', `${(Math.min(1, now / FULL) * 100).toFixed(1)}%`);
     if (now > before + 5) again(box, 'up');
+  });
+  private readonly gets = shows<string>((now) => {
+    this.haul.style.setProperty('--load', now);
   });
   private readonly says = shows<string>((now) => {
     const chip = this.haul.querySelector<HTMLElement>('.chip')!;
     chip.textContent = now;
     chip.hidden = !now;
-    this.haul.classList.toggle('full', now.startsWith('HUGE'));
+  });
+  private readonly stake = shows<string>((now) => {
+    this.haul.dataset['stake'] = now;
   });
   private readonly best = shows<string>((now) => {
     const list = this.haul.querySelector('ol')!;
@@ -205,18 +216,13 @@ export class Round {
         s.has(bout.score(team));
       });
     else if (all) this.best(this.ladder(bout));
-    this.says(this.advice(bout, n));
+    const { says, is } = atStake(this.game, bout, nth);
+    this.says(says);
+    this.gets(`${(toNext(bout, n) * 100).toFixed(1)}%`);
+    this.stake(is);
     this.names(w, h);
     this.locks(w, h);
     this.counts.draw(w, h, this.tops.low);
-  }
-
-  private advice(bout: Bout, n: number): string {
-    if (bout.over || !this.game.me.alive) return '';
-    if (!bout.teams) return '';
-    if (bout.domed(this.game.me, this.game.me.x, this.game.me.y)) return '';
-    // the arrow has shown the way for long
-    return n >= FULL ? 'HUGE! TAKE IT HOME' : '';
   }
 
   /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
@@ -257,8 +263,10 @@ export class Round {
     const there: (readonly [x: number, y: number])[] = [];
     for (const { tag, v, far } of near.sort((a, b) => a.far - b.far)) {
       const n = v.load?.n ?? 0;
+      const price = game.bout!.stakes.price(game.who(v));
+      tag.wanted(price);
       // where one's friends are one sees from anywhere, and where whoever leads is
-      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads)) {
+      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads && !price)) {
         tag.hide();
         continue;
       }

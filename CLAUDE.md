@@ -521,6 +521,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a world that `freezes` has its holes shut again after so many seconds (game/freezes.ts, `Land.swap`), never over
   somebody. What things are worth is by how big they are, so what is big and of nothing much says how much less
   (`Kind.pays`): with snowmen worth as much as houses nobody robbed or raided any more.
+- **There is something to be won and lost in V3 at every moment of a round** (game/stakes.ts, `Stakes`; ui/stakes.ts says it),
+  as rounds were "alot of the same" to Joel. Much brought home at one go pays more (`HAULS`; not while all counts double), so
+  there is a reason to stay out for one more house, and something to lose by it: the bar under one's count fills up to
+  the next step. Whoever has had the most off others without being struck is `WANTED`: a star and a price over them, seen
+  from anywhere; whoever strikes them has it, in gold that flies to them, and if nobody does it is
+  their own, but only of one somebody drives (else it made whoever leads harder to catch). Whoever
+  drives is wanted sooner, and for the first seconds nobody else is drawn to a price (`draws`), or the rivals had them
+  all. What is said is only what whoever drives can do something about: that a trip home takes the lead, how many are
+  missing to the next place, who took the lead. The board says what each was the best at (`titles`), who robbed one of the
+  most (`grudge`) and how near one's own best was. Judge a change by whole rounds: about four prices in one, one of them
+  on or had by whoever drives; four of their eleven hauls over the first step; and who wins must not change by it.
 - **The cup is a round in every arena, and the arenas know nothing of it** (game/cup.ts: pure, what is worth what).
   A `Cup` is only where it began and how its rounds came out (`Result`); the table, who leads and who has won are worked
   out from that, so it is kept on the phone (`kept().cup`) and told to friends in a few letters (`Plan.cup`). Everyone for

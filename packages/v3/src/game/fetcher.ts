@@ -266,7 +266,12 @@ export class Fetcher implements Mind {
       const off = far(home.x, home.y);
       // time to be off if it is to count at all
       const late = bout.left < off / SEES.fast + LATE.spare && n >= LATE.worth;
-      weigh({ kind: 'home', x: home.x, y: home.y }, home.x, home.y, late ? 1e5 : n);
+      weigh(
+        { kind: 'home', x: home.x, y: home.y },
+        home.x,
+        home.y,
+        late ? 1e5 : n + bout.stakes.pays(n),
+      );
     }
     const lot = room > 20 ? scrap.best(v.x, v.y, SEES.fast * WORK.lot.takes) : null;
     if (lot) weigh({ kind: 'lot', x: lot.x, y: lot.y }, lot.x, lot.y, Math.min(room, lot.n));
@@ -278,7 +283,9 @@ export class Fetcher implements Mind {
       const has = o.load?.n ?? 0;
       const by = v.special ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
-      const much = (Math.min(room, has) + WORTH.foe) * bout.thieves.worth(o, game.time);
+      const much =
+        (Math.min(room, has) + WORTH.foe + bout.stakes.draws(game.who(o))) *
+        bout.thieves.worth(o, game.time);
       const wants =
         bout.evens.hunts(o) *
         bout.finish.hunts *
