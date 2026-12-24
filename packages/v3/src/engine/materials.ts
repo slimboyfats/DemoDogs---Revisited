@@ -143,6 +143,9 @@ const LIST = {
   shard: { color: '#d4f3ff', rough: 0.15, glow: 0.12, grain: 0.12 },
   navy: { color: '#1c3f8f', rough: 0.5, grain: 0.08 },
   blue: { color: '#2f7fe0', rough: 0.45, grain: 0.08 },
+  /** The shirt of somebody in the crowd who holds with the home they sit behind, in a picture of many
+   * of them (engine/cheers.ts): which colour that is, is said as it is drawn. */
+  jersey: { color: '#2f7fe0', rough: 0.45, grain: 0.08 },
   green: { color: '#2fae55', rough: 0.5, grain: 0.08 },
   greenDark: { color: '#1f7d3c', rough: 0.55, grain: 0.09 },
   purple: { color: '#8a4bd0', rough: 0.5, grain: 0.08 },

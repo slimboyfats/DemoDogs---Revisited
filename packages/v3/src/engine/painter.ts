@@ -1,6 +1,7 @@
 import { sq } from './exact';
 import {
   CLOUDED,
+  HAIR,
   HAZE,
   HEAD,
   heads,
@@ -319,6 +320,7 @@ uniform mat4 u_vp;
 uniform int u_draws;
 uniform vec3 u_sun;
 uniform float u_level;
+${HAIR}
 ${SHADE}
 out highp vec3 v_uv;           // where on which picture
 flat out float v_near;         // and which fine one, if any
@@ -336,6 +338,9 @@ void main() {
   // the square's corner, whether anything that moves throws a shadow on it, and its own picture
   vec4 own = texelFetch(u_things, ivec2((i & 255) * 4 + 3, (i >> 8) + 2), 0);
   vec3 p = vec3(own.xy + l, float(Q.x >> 20) + 1.0 - u_level);
+  vec2 hair = (k * 2.0 - 1.0) * hairOf(p);
+  l += hair;
+  p.xy += hair;
   float near = floor(own.w / 4096.0);
   v_uv = vec3((l + ${RIMS.paint.toFixed(1)}) / ${side(RIMS.paint)}, own.w - near * 4096.0);
   v_near = near - 1.0;

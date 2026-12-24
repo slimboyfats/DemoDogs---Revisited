@@ -1,3 +1,5 @@
+import { M } from './materials';
+
 /**
  * What the crowd does. Each of them hops to a beat of its own, more of them and higher the more there
  * is to be seen, and every so often a wave goes once round an arena: they rise as it gets to them and
@@ -15,6 +17,21 @@ export const HOPS = {
   high: 1,
   higher: 4,
 } as const;
+
+/** What they wear: any of these, or the colour of the home at their end where there are two. Those who
+ * do so are told by their number which of the first it is where there are none (`jersey`). */
+export const SHIRTS = [
+  M.red,
+  M.blue,
+  M.yellow,
+  M.teal,
+  M.white,
+  M.orange,
+  M.green,
+  M.pink,
+  M.purple,
+] as const;
+export const HOLDS = [M.blue, M.orange] as const;
 
 /** The wave: when the first one starts, how often there is one, and how long it is on its way; how
  * far to both sides of its middle they rise, in parts of the way round, and how high; what part of

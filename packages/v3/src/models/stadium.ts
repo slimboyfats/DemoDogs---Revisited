@@ -1,7 +1,8 @@
+import { SHIRTS } from '../engine/cheers';
 import { M } from '../engine/materials';
 import type { Crowd } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { along, crowded, SEATS, SHIRTS, type Seated } from './crowd';
+import { along, crowded, SEATS, type Seated } from './crowd';
 import { dice, within } from './kit';
 import { write } from './letters';
 import { FANS, stand, STAND } from './trackside';
@@ -72,7 +73,11 @@ export function splayed(v: Volume, r: number, at = r, n = 1): Volume {
 /** Everyone on a grandstand, `r`: one of those for a corner. */
 function onStand(r = 0): Crowd {
   const long = r ? spread(STAND.long, STAND.deep, r) : STAND.long;
-  const all = SEATS.map(({ u, ...s }) => ({ ...s, x: long / 2 + along(u, s.y, r) }));
+  const all = SEATS.map(({ u, home, ...s }) => ({
+    ...s,
+    x: long / 2 + along(u, s.y, r),
+    ...(home ? { shirt: M.jersey } : {}),
+  }));
   return crowded(all, [long, STAND.deep, 100]);
 }
 

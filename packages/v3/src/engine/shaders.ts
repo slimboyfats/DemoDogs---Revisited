@@ -1,4 +1,5 @@
-import { HOPS, LOOSE, OLA } from './cheers';
+import { HOLDS, HOPS, LOOSE, OLA, SHIRTS } from './cheers';
+import { M } from './materials';
 import { LEVEL_WITH } from './mesher';
 
 /**
@@ -111,6 +112,24 @@ vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
 }
 `;
 
+/** What one sees where one looks down and nothing is drawn. That is where the side of one bit of the
+ * ground meets the corners of others: a hair of a gap, a point here and a point there, and white
+ * sparks if the sky were in them. So it is the ground there, as it is from afar. */
+export const UNDERFOOT = `
+${LIGHTS}
+${SHOWN}
+${PLAINLY}
+${HAZE}
+bool underfoot(vec3 eye, vec3 way, out vec3 c) {
+  float far = eye.z / max(-way.z, 0.004);
+  vec2 at = eye.xy + way.xy * far;
+  vec2 dx = dFdx(at), dy = dFdy(at), k = (at - u_whole.xy) * u_whole.zw;
+  if (way.z > -0.004 || u_whole.z <= 0.0 || min(k.x, k.y) < 0.0 || max(k.x, k.y) > 1.0) return false;
+  c = hazed(plainly(at, dx, dy), far);
+  return true;
+}
+`;
+
 /** What moves over the ground by itself. The wind presses the grass down in long waves, and those are
  * lighter; grass is lighter, too, towards the sun, that shines through it there. Here and there a
  * block of ice or snow throws the sun right into the eye, others with each step one takes. `c` is
@@ -178,12 +197,22 @@ vec2 hops(uint who, vec2 at) {
 }
 `;
 
+/** How much wider each rectangle is drawn than it is, a hair, more of it the further off its corner
+ * `p` is: where the side of a long one meets the corners of short ones the sky would shine through
+ * between them else, a point here and a point there, others with each step. */
+export const HAIR = `
+float hairOf(vec3 p) {
+  return 0.003 + 0.00007 * max(u_vp[0].w * p.x + u_vp[1].w * p.y + u_vp[2].w * p.z + u_vp[3].w, 0.0);
+}
+`;
+
 /** Where a rectangle's corner is in the world. */
 export const PLACED = `
 uniform usampler2D u_quads;
 uniform sampler2D u_things;    // where each draw's things begin, then four rows for each of them
 uniform mat4 u_vp;
 uniform int u_draws;
+${HAIR}
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[6] = vec3[6](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(0,1,0));
 const vec3 V[6] = vec3[6](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0), vec3(1,0,0));
@@ -218,6 +247,9 @@ Corner corner() {
   o.big = length(o.u);
   o.u /= o.big;
   o.v = normalize(R * o.v);
+  vec2 hair = (k * 2.0 - 1.0) * hairOf(o.p);
+  o.p += o.u * hair.x + o.v * hair.y;
+  o.uv += hair / o.big;
   o.still = e.x == 0.0 && e.y == 0.0 ? vec2(a.z, b.z) * l.z : vec2(0.0);
   o.own = at + ivec2(3, 0);
   return o;
@@ -609,8 +641,13 @@ flat out mediump vec3 v_lit;   // the sun on it, and the light of the sky and th
 flat out mediump vec3 v_fill;
 out vec2 v_uv;
 out mediump float v_haze;
+flat out mediump float v_calm; // how much of a colour is lost among all the others
+flat out uint v_shirt;         // what somebody wears who holds with a home (engine/cheers.ts)
+uniform int u_sides;
+const uint SHIRTS[${SHIRTS.length}] = uint[${SHIRTS.length}](${SHIRTS.map((m) => `${m}u`).join()});
 void main() {
   Corner c = corner();
+  v_shirt = u_sides < 1 ? SHIRTS[(max(c.who, 1u) - 1u) % ${SHIRTS.length}u] : c.p.x < 0.0 ? ${HOLDS[0]}u : ${HOLDS[1]}u;
   // who sits high up sits under a roof; and whoever stands up in the wave stands in the sun: that is
   // how one sees it from the other end
   float sunny = 1.0;
@@ -633,7 +670,10 @@ void main() {
     back *= back * (0.55 + 1.15 * u_sun.z);
   }
   v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z) * sunny * cloud;
-  v_haze = haze(distance(u_eye, c.p));
+  float far = distance(u_eye, c.p);
+  v_haze = haze(far);
+  // of a crowd at the other end one sees that it is one, and not each shirt in it
+  v_calm = c.who > 0u ? 0.45 * smoothstep(500.0, 1700.0, far) : 0.0;
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
 export const FAR_FS = `${HEAD}
@@ -643,12 +683,17 @@ ${HAZE}
 flat in mediump vec3 v_lit;
 flat in mediump vec3 v_fill;
 in mediump float v_haze;
+flat in mediump float v_calm;
+flat in uint v_shirt;
 out vec4 o_color;
-void main() {
-  ivec2 cell;
-  uvec4 F = face(cell);
-  vec4 paint = texelFetch(u_mats, ivec2(F.r, 3u + (F.b & 15u)), 0);
-  vec3 color = paint.rgb * paint.rgb;
+const vec3 MANY = vec3(0.24, 0.2, 0.2);
+/** One of its blocks, as the screen shows it, and how much light that gives off. */
+vec4 block(ivec2 cell, int across) {
+  int i = int(v_face.x) + cell.y * across + cell.x;
+  uvec4 F = texelFetch(u_faces, ivec2(i & 2047, i >> 11), 0);
+  uint m = F.r == ${M.jersey}u ? v_shirt : F.r;
+  vec4 paint = texelFetch(u_mats, ivec2(m, 3u + (F.b & 15u)), 0);
+  vec3 color = mix(paint.rgb * paint.rgb, MANY, v_calm);
   // what stands close about a block, all four of its corners at once
   uvec4 k = uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u;
   float dark = float(k.x + k.y + k.z + k.w) / 12.0;
@@ -656,7 +701,25 @@ void main() {
   vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
   float glow = paint.a > 0.5 ? texelFetch(u_mats, ivec2(F.r, 0), 0).a : 0.0;
   c += color * glow * 4.4;
-  o_color = vec4(aired(shown(c), v_haze), glow * 0.9 * (1.0 - v_haze));
+  return vec4(shown(c), glow);
+}
+void main() {
+  // a point has as much of each block in it as that takes up of the point, or all that is chequered
+  // would flicker with every step
+  ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
+  vec2 wide = clamp(fwidth(v_uv), 1e-4, 1.0);
+  vec2 at = clamp(v_uv, vec2(0.0), vec2(size));
+  ivec2 a = clamp(ivec2(floor(at - wide * 0.5)), ivec2(0), size - 1);
+  ivec2 b = clamp(ivec2(floor(at + wide * 0.5)), ivec2(0), size - 1);
+  vec2 much = clamp((at + wide * 0.5 - vec2(b)) / wide, 0.0, 1.0);
+  vec4 c = block(a, size.x);
+  if (a.x != b.x) c = mix(c, block(ivec2(b.x, a.y), size.x), much.x);
+  if (a.y != b.y) {
+    vec4 d = block(ivec2(a.x, b.y), size.x);
+    if (a.x != b.x) d = mix(d, block(b, size.x), much.x);
+    c = mix(c, d, much.y);
+  }
+  o_color = vec4(aired(c.rgb, v_haze), c.a * 0.9 * (1.0 - v_haze));
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */
@@ -801,10 +864,12 @@ flat out vec4 v_ends;
 flat out vec3 v_look;
 flat out vec3 v_light;                 // the ground as it is without it, and the mark at its darkest
 flat out vec3 v_dark;
+flat out vec3 v_dim;                   // and both of them in the shade
+flat out vec3 v_dimmer;
 uniform vec3 u_ground[8];              // the road, what tyres leave on it; earth, grass, ice, and it trodden
 uniform float u_ice;                   // whether it is those on ice that are drawn now, or all others
-vec3 lit(vec3 color) {
-  return shown((color + 0.022) * SUN * u_sun.z + (color + 0.035) * SKY);
+vec3 lit(vec3 color, float sun) {
+  return shown((color + 0.022) * SUN * u_sun.z * sun + (color + 0.035) * SKY);
 }
 void main() {
   vec2 a = a_ends.xy * 0.25, b = a_ends.zw * 0.25;
@@ -820,11 +885,13 @@ void main() {
   // the last two in five of them fade, so none is gone at once
   float old = mod(u_age.x - 1.0 - float(gl_InstanceID) + u_age.y, u_age.y) / u_age.y;
   v_look = vec3(a_look.x / 16.0, a_look.y / 255.0 * min(1.0, (1.0 - old) * 2.5), mod(a_look.z, 4.0));
-  v_light = v_dark = vec3(0.0);
+  v_light = v_dark = v_dim = v_dimmer = vec3(0.0);
   ${LAST}
   int on = icy ? 6 : a_look.z > 3.5 ? 4 : a_look.z > 1.5 ? 2 : 0;
-  v_light = lit(u_ground[on]);
-  v_dark = lit(u_ground[on + 1]);
+  v_light = lit(u_ground[on], 1.0);
+  v_dark = lit(u_ground[on + 1], 1.0);
+  v_dim = lit(u_ground[on], 0.0);
+  v_dimmer = lit(u_ground[on + 1], 0.0);
 }`;
 export const MARK_FS = `${HEAD}
 in vec2 v_p;
@@ -832,7 +899,14 @@ flat in vec4 v_ends;
 flat in vec3 v_look;
 flat in vec3 v_light;
 flat in vec3 v_dark;
+flat in vec3 v_dim;
+flat in vec3 v_dimmer;
 uniform float u_ice;
+uniform vec3 u_eye;
+uniform vec3 u_sun;
+${HAZE}
+${SHADE}
+${CLOUDED}
 out vec4 o_color;
 void main() {
   vec2 ab = v_ends.zw - v_ends.xy;
@@ -850,7 +924,13 @@ void main() {
   }
   // what is white leaves the ground as it is, as the darker of the two is what is seen, and on ice,
   // where it is the lighter, what is black
-  o_color = vec4(in_ <= 0.0 ? vec3(1.0 - u_ice) : mix(v_light, v_dark, min(much, 1.0)), 1.0);
+  o_color = vec4(vec3(1.0 - u_ice), 1.0);
+  if (in_ <= 0.0) return;
+  much = min(much, 1.0);
+  // it lies in the same light as the ground does there
+  vec3 p = vec3(v_p, 0.12);
+  vec3 c = mix(mix(v_dim, v_dimmer, much), mix(v_light, v_dark, much), sunlit(throws(p + vec3(0.0, 0.0, 0.5))));
+  o_color.rgb = hazed(c * clouded(v_p), distance(p, u_eye));
 }`;
 
 // ---- loose cubes: no blocks on them, so each of their sides is lit once, as a whole

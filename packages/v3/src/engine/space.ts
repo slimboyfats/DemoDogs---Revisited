@@ -1,4 +1,4 @@
-import { HEAD } from './shaders';
+import { HEAD, UNDERFOOT } from './shaders';
 
 /**
  * The sky where there is no air: black, with stars, and the earth in it as it is seen from the moon.
@@ -118,8 +118,10 @@ export const SPACE_FS = `${HEAD}
 uniform highp sampler2D u_things;    // the map of the earth
 uniform highp vec3 u_sun;
 uniform highp float u_time;
+uniform highp vec3 u_eye;
 in highp vec3 v_way;
 out vec4 o_color;
+${UNDERFOOT}
 // which way the earth is, to the right of it and up from there, and how big it is, as the tangent
 // of half of what it takes up
 const highp vec3 OUT = ${vec3(OUT)};
@@ -137,6 +139,11 @@ highp float roll(highp vec3 p) {
 void main() {
   highp vec3 way = normalize(v_way);
   vec3 c = SPACE;
+  vec3 foot;
+  if (underfoot(u_eye, way, foot)) {
+    o_color = vec4(foot, 0.0);
+    return;
+  }
   // the stars lie on the six sides of a box round it all, a try for each square of them
   highp vec3 a = abs(way);
   highp vec2 at;

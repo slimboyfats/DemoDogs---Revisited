@@ -1,3 +1,4 @@
+import { HOLDS } from '../engine/cheers';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { below, bomb, dish, flameTanks, plane, propeller, sawBlade, target } from './arms';
@@ -72,7 +73,7 @@ import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
 import { drum, ironBall, laser, missile, rail } from './arsenal';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
-import { LOOKS, SHIRTS } from './crowd';
+import { DRESSED, dressed } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
 import { FRAMED, FRAMES } from './screens';
@@ -86,7 +87,6 @@ import {
   barrier,
   crate,
   fan,
-  FANS,
   fence,
   flag,
   kerb,
@@ -108,15 +108,18 @@ import {
   wheelStand,
 } from './wheel';
 
-/** How many looks flags have, and how many pictures a flag's wave takes. */
+/** How many looks flags have, those of the two homes come after them; and how many pictures a flag's
+ * wave takes. */
 export const FLAGS = 3;
 export const WAVES = 6;
 
-const COLOURS = [
+const COLOURS: readonly (readonly [paint: number, other: number, boned?: boolean])[] = [
   [M.black, M.white],
   [M.yellow, M.navy],
   [M.kerbRed, M.white],
-] as const;
+  ...HOLDS.map((m) => [m, M.white, true] as const),
+];
+export const BANNERS = COLOURS.length;
 
 /** One lamp of the towers at the start, its corners taken off. */
 function lamp(m: number): Volume {
@@ -169,11 +172,13 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...several('ruin', 3, (i) => ruin(i + 1)),
   ...several('stump', 3, stump),
   logs,
-  ...several('fan-down', LOOKS, (i) => fan(FANS[i % FANS.length]!, SHIRTS[i % 9]!, false)),
-  ...several('fan-up', LOOKS, (i) => fan(FANS[i % FANS.length]!, SHIRTS[i % 9]!, true)),
+  ...several('fan-down', DRESSED, (i) => fan(...dressed(i), false)),
+  ...several('fan-up', DRESSED, (i) => fan(...dressed(i), true)),
   ...Object.assign(
     {},
-    ...COLOURS.map(([a, b], k) => several(`flag${k}-`, WAVES, (i) => flag(a, b, i, WAVES))),
+    ...COLOURS.map(([a, b, boned], k) =>
+      several(`flag${k}-`, WAVES, (i) => flag(a, b, i, WAVES, boned)),
+    ),
   ),
   ...several('cliff', 6, cliff),
   ...several('mesa', 3, mesa),

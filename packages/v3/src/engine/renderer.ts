@@ -100,6 +100,8 @@ const LEAST = 1.7;
 /** How high up the middle of a thing is, more or less; and what is right beside the eye counts as this
  * part of how far off it is, as nobody sees it there. */
 const MIDDLING = 40;
+/** Where the ground is where there is none to be seen. */
+const NO_GROUND = new Float32Array(4);
 const SIDEWAYS = 0.4;
 
 /** What draws things of blocks: lit there and then, or painted before. */
@@ -858,6 +860,7 @@ export class Renderer {
       p = programs.far.use();
       lit(p);
       gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
+      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
       gl.disable(gl.BLEND);
       for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
       if (mirror) gl.enable(gl.BLEND);
@@ -872,10 +875,8 @@ export class Renderer {
     }
     if (this.marks.n) {
       p = programs.mark.use();
-      gl.uniform3fv(p.u('u_light'), this.day);
+      lit(p);
       gl.uniform3fv(p.u('u_ground'), this.earth);
-      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-      gl.uniform3fv(p.u('u_sun'), this.sun);
       gl.uniform2f(p.u('u_age'), ...this.marks.age);
       this.marks.draw(gl, p.u('u_ice'));
     }
@@ -980,7 +981,10 @@ export class Renderer {
       ...over.map((v) => v * up),
       ...way,
     );
-    this.afar.heaven(eye, ways, this.sun, this.time, UNIT.u_things);
+    // (over ice nothing is under one's feet but what the ice has in it)
+    const whole = this.still.ice || this.kept.reach === Infinity ? NO_GROUND : this.plain.at;
+    const { day, sun } = this;
+    this.afar.heaven(eye, ways, { day, sun, whole }, this.time, UNIT.u_things);
     bind(this.gl, UNIT.u_things, this.all.tex);
   }
 
@@ -1006,6 +1010,7 @@ export class Renderer {
       const p = programs.far.use();
       this.tells(p, vp, eye);
       gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
+      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
       all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
       afar.draw(vp, eye, this.day, this.sun);
       this.heaven(eye, side, 1, 1);

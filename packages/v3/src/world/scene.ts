@@ -5,8 +5,8 @@ import type { Ice, Tufts } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
-import { LOOKS } from '../models/crowd';
-import { FLAGS, sizeOf, WAVES } from '../models/things';
+import { DRESSED, holding, LOOKS } from '../models/crowd';
+import { BANNERS, FLAGS, sizeOf, WAVES } from '../models/things';
 import type { Pool } from '../work/pool';
 import { soon, thing } from '../work/shelf';
 import { LEVEL, SQUARE } from './ground';
@@ -217,6 +217,7 @@ export class Scene implements Still {
   readonly sees?: number;
   readonly ice?: Ice;
   readonly tufts?: Tufts;
+  readonly sides: boolean;
   /** What its ground is made of where tyres find no hold. */
   private readonly slick: ReadonlySet<number> | null;
   /** After how many seconds a hole in it is frozen over again, where that is ice. */
@@ -251,6 +252,7 @@ export class Scene implements Still {
     this.air = airOf(name);
     if (world.arena) this.whole = world.arena.whole;
     if (world.arena?.sees) this.sees = world.arena.sees;
+    this.sides = world.rules === 'teams';
     if (world.ice) this.ice = world.ice;
     if (world.tufts) this.tufts = world.tufts;
     this.course = course;
@@ -389,11 +391,21 @@ export class Scene implements Still {
       }
     }
     if (this.laid.crowd.length)
-      this.watchers = ['fan-down', 'fan-up'].map((name) => this.several(name, LOOKS));
+      this.watchers = ['fan-down', 'fan-up'].map((name) =>
+        this.several(name, this.sides ? DRESSED : LOOKS),
+      );
     if (this.laid.poles.length)
-      this.banners = Array.from({ length: FLAGS }, (_, k) => this.several(`flag${k}-`, WAVES));
-    for (const f of this.laid.crowd) this.fans.add({ ...f, big: f.held ? HELD : 1 });
-    for (const f of this.laid.poles) this.flags.add(f);
+      this.banners = Array.from({ length: this.sides ? BANNERS : FLAGS }, (_, k) =>
+        this.several(`flag${k}-`, WAVES),
+      );
+    // whoever holds with a home is in its colours, and so are its flags
+    const own = (f: Watcher | Pole): boolean => this.sides && !!f.home;
+    const side = (f: Pole): 0 | 1 => (f.x < 0 ? 0 : 1);
+    for (const f of this.laid.crowd) {
+      const look = own(f) ? holding(f.look, side(f)) : f.look;
+      this.fans.add({ ...f, look, big: f.held ? HELD : 1 });
+    }
+    for (const f of this.laid.poles) this.flags.add(own(f) ? { ...f, look: FLAGS + side(f) } : f);
     this.flocks.settle(this.laid.flocks, (name) => this.model(name).h);
     this.r.screens.all = this.laid.screens ?? [];
     this.land.heal();
@@ -796,7 +808,7 @@ export class Scene implements Still {
 
   /** One of the crowd at a place, its paws up in the air or not. */
   private watcher(f: Fan, up: boolean, x: number, y: number, z: number, a: number): void {
-    const h = this.watchers[up ? 1 : 0]![f.look % LOOKS]!;
+    const h = this.watchers[up ? 1 : 0]![f.look]!;
     const m = this.at(x, y, z, a, h.middle[0] * f.big, h.middle[1] * f.big);
     if (f.big !== 1) for (let i = 0; i < 12; i++) m[i]! *= f.big;
     if (f.fled) this.r.draw(h, m);

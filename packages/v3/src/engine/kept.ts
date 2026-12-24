@@ -38,6 +38,8 @@ export interface Still {
   readonly ice?: Ice;
   /** What grows on ground that is not green: engine/blades.ts. */
   readonly tufts?: Tufts;
+  /** Whether those in the crowd hold with the home at their end: one to the west, one to the east. */
+  readonly sides?: boolean;
 }
 export type Ice = readonly [down: number, along: number];
 /** Tufts here and there on ground made of two materials: which two they are of themselves, and how

@@ -2,7 +2,7 @@ import type { Area } from './area';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
 import { sides, type Mat4, type Vec3 } from './math';
-import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
+import { HAZE, HEAD, LIGHTS, SHOWN, UNDERFOOT } from './shaders';
 import { GLOBE, globe, SPACE_FS } from './space';
 
 /**
@@ -66,7 +66,6 @@ export const LOW: Vec3 = [0.7, 0.89, 0.99];
 const CLOUD = { size: 110, thick: 60, high: 760, goes: [13, 6] } as const;
 
 const SKY = `
-${HAZE}
 const vec3 TOP_SKY = vec3(0.17, 0.52, 0.93);
 // the sky's own colour one way, as the screen shows it
 vec3 heaven(vec3 way) {
@@ -90,12 +89,18 @@ uniform vec3 u_sun;
 uniform float u_time;
 in vec3 v_way;
 out vec4 o_color;
+${UNDERFOOT}
 ${SKY}
 bool cloud(vec2 c) {
   return texelFetch(u_things, ivec2(c) & ${CLOUDS - 1}, 0).r > 0.5;
 }
 void main() {
   vec3 way = normalize(v_way);
+  vec3 foot;
+  if (underfoot(u_eye, way, foot)) {
+    o_color = vec4(foot, 0.0);
+    return;
+  }
   // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
   // clouds have no sides in there
   int sides = way.z < 0.0 ? 0 : 7;
@@ -163,7 +168,7 @@ flat in vec3 v_n;
 in vec3 v_p;
 in vec3 v_way;
 out vec4 o_color;
-${SKY}
+${HAZE}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
@@ -297,13 +302,24 @@ export class Afar {
     gl.bindVertexArray(null);
   }
 
-  /** Draw the sky wherever nothing is yet. `ways`: to the right, up and ahead, as far as the edges
-   * of the picture are. */
-  heaven(eye: Vec3, ways: Float32Array, sun: Vec3, time: number, unit: number): void {
+  /** Draw the sky wherever nothing is yet, by the light of that `day`. `ways`: to the right, up and
+   * ahead, as far as the edges of the picture are; `whole`: where the ground is (engine/plain.ts),
+   * nowhere if it is not to be seen. */
+  heaven(
+    eye: Vec3,
+    ways: Float32Array,
+    { day, sun, whole }: { day: Float32Array; sun: Vec3; whole: Float32Array },
+    time: number,
+    unit: number,
+  ): void {
     const { gl } = this;
     const p = (this.black ? this.space : this.sky).use();
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
-    if (!this.black) gl.uniform3fv(p.u('u_eye'), eye);
+    gl.uniform3fv(p.u('u_eye'), eye);
+    gl.uniform3fv(p.u('u_light'), day);
+    gl.uniform4fv(p.u('u_whole'), whole);
+    gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
+    gl.uniform3fv(p.u('u_air'), this.haze.air ?? LOW);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
     bind(gl, unit, this.black ? this.earth : this.clouds);

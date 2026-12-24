@@ -47,6 +47,8 @@ type More = Pick<Posted, 'tag' | 'later' | 'lurks'>;
 export interface Watcher extends Omit<Spot, 'name'> {
   readonly look: number;
   readonly own: number;
+  /** They hold with the home at their end, where there is one. */
+  readonly home?: boolean;
   /** Locked up, and waiting for somebody to let them out. */
   readonly held?: boolean;
 }
@@ -55,6 +57,7 @@ export interface Watcher extends Omit<Spot, 'name'> {
 export interface Pole extends Omit<Spot, 'name' | 'a'> {
   readonly look: number;
   readonly own: number;
+  readonly home?: boolean;
 }
 
 export interface Laid {
@@ -325,8 +328,16 @@ export class Yard {
     }
   }
 
-  private watcher(look: number, x: number, y: number, z: number, a: number, own: number): void {
-    this.laid.crowd.push({ look, x, y, z, a, own });
+  private watcher(
+    look: number,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    own: number,
+    home = false,
+  ): void {
+    this.laid.crowd.push({ look, x, y, z, a, own, home });
   }
 
   /** The `k`th grandstand, its middle at a place, with its crowd and flags. `r`: it is one of those
@@ -341,15 +352,16 @@ export class Yard {
       return [mx + p * c - q * n, my + p * n + q * c];
     };
     // the same as sit there for whoever sees it from afar
-    for (const { u, y: v, z: up, look, own } of SEATS) {
+    for (const { u, y: v, z: up, look, own, home } of SEATS) {
       const [x, y] = on(u, v);
-      this.watcher(look, x, y, z + up, a - Math.PI / 2, own);
+      this.watcher(look, x, y, z + up, a - Math.PI / 2, own, home);
     }
     for (const u of [6, 72, 134, 200]) {
       const [x, y] = on(u, STAND.deep - 2);
       const seed = k + u;
       const look = Math.floor(dice(seed, 9) * FLAGS);
-      this.laid.poles.push({ look, x, y, z: z + 46, own: dice(seed, 4) });
+      const home = dice(seed, 14) < 0.5;
+      this.laid.poles.push({ look, x, y, z: z + 46, own: dice(seed, 4), home });
     }
   }
 

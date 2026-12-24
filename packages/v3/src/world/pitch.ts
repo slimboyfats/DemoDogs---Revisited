@@ -367,7 +367,7 @@ export class Pitch extends Yard {
       for (let i = 0; i < 8; i++) {
         const a = ((i + 0.5) / 8) * Math.PI * 2;
         const [x, y] = [h.x + Math.cos(a) * (h.r + 26), h.y + Math.sin(a) * (h.r + 26)];
-        this.laid.poles.push({ look: (i + k) % 3, x, y, z: 0, own: dice(i, k, 4) });
+        this.laid.poles.push({ look: (i + k) % 3, x, y, z: 0, own: dice(i, k, 4), home: true });
       }
   }
 

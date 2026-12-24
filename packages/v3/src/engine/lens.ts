@@ -335,9 +335,15 @@ void main() {
       : `vec2 e = u_point.xy / u_part.xy;
   vec3 c = curved(at), l = read(at - vec2(e.x, 0.0)), r = read(at + vec2(e.x, 0.0)), o = read(at - vec2(0.0, e.y)), u = read(at + vec2(0.0, e.y));`
   }
-  // its edges a little crisper, where there is room for that between black and white
-  vec3 low = min(c, min(min(l, r), min(o, u))), high = max(c, max(max(l, r), max(o, u)));
-  vec3 k = sqrt(clamp(min(low, 1.0 - high) / max(high, 1e-3), 0.0, 1.0)) * ${own ? '-0.1' : '-0.16'};
+  // a point that is brighter or darker than all about it is one that flickers with the next step: it
+  // comes most of the way to them
+  vec3 low = min(min(l, r), min(o, u)), high = max(max(l, r), max(o, u));
+  c = mix(c, clamp(c, low, high), 0.7);
+  // its edges a little crisper, where there is room for that between black and white: not by much, or
+  // each has a seam of its own that flickers
+  low = min(c, low);
+  high = max(c, high);
+  vec3 k = sqrt(clamp(min(low, 1.0 - high) / max(high, 1e-3), 0.0, 1.0)) * ${own ? '-0.05' : '-0.1'};
   c = clamp((c + (l + r + o + u) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
   ${
     bends
