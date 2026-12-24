@@ -13,7 +13,7 @@ export const HAULS = [
 ] as const;
 /** Whoever has had so many off others, or out of what those have at home, without being struck has a
  * price on their head: not in the first seconds, nor so near to the end that it would run into that,
- * and so many seconds after the last one. They have it themselves if nobody strikes them for so long:
+ * and so many seconds after the last one. If somebody drives them they have it themselves if nobody strikes them for so long:
  * at home the clock stands still. Whoever is `driven` gets there sooner, as they lose more on the way, and
  * for the first `alone` seconds the price draws nobody but them. */
 const WANTED = {
@@ -163,11 +163,13 @@ export class Stakes {
     this.rests = this.game.race.clock + WANTED.rests;
   }
 
-  /** Nobody got them: it is theirs. */
+  /** Nobody got them: it is theirs, if somebody drives them. If not it is gone: it would only make
+   * whoever leads harder to catch. */
   private away(v: Vehicle, { who, price }: Wanted): void {
     const { game } = this;
     this.ends();
     this.took[who] = 0;
+    if (!v.driven) return;
     this.tales[who]!.prices++;
     this.gives(v, who, price);
     const mine = v === game.me;
