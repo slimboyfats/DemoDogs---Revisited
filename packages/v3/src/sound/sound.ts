@@ -1,7 +1,9 @@
 import type { Game, Noise } from '../game/game';
+import { HORNS } from '../game/prizes';
 import type { Vehicle } from '../game/vehicle';
 import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
+import { honk } from './horns';
 import { Organ } from './organ';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
@@ -40,6 +42,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   snatch: 0.05,
   grip: 0.25,
   jackpot: 0.6,
+  prize: 0.4,
   spill: 0.2,
   cell: 0.06,
   punch: 0.08,
@@ -53,6 +56,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   creak: 1,
   domino: 0.08,
   drum: 0.1,
+  horn: 0.02,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -91,6 +95,7 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   domino: 2.4,
   ice: 1.8,
   gulp: 1.8,
+  horn: 2,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
 const TUNES = 2.2;
@@ -110,6 +115,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   finish: 2.8,
   suspense: 2.3,
   triumph: 6.4,
+  horn: 2,
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
@@ -964,6 +970,15 @@ export class Sound {
         tone(voice < 1 ? 900 : 210, 0.34, 0.3 * v, 'sawtooth', voice < 1 ? 0.3 : 4.2, 0.04);
         tone(voice < 1 ? 906 : 214, 0.34, 0.2 * v, 'square', voice < 1 ? 0.3 : 4.2, 0.04);
         break;
+      case 'prize':
+        // up a harp, and a glitter at the top of it
+        for (const [i, h] of [0, 4, 7, 12, 16, 19].entries()) {
+          tone(hertz(h + 3), 0.34, 0.24 * v, 'triangle', 1, i * 0.055);
+          tone(hertz(h + 15), 0.22, 0.08 * v, 'sine', 1, i * 0.055);
+        }
+        for (const h of [15, 19, 22, 27]) tone(hertz(h), 0.8, 0.12 * v, 'triangle', 1, 0.34);
+        puff(0.7, 7200, 0.9, 0.26 * v, 'highpass', 0.8, 0.32);
+        break;
       case 'jackpot':
         // coin upon coin, and a chord to end on
         for (let i = 0; i < 9; i++)
@@ -1068,6 +1083,16 @@ export class Sound {
         // and the stand goes up
         puff(2.6, 1100, 0.7, 0.5 * v, 'bandpass', 1.3, 0.1);
         puff(2.2, 2300, 1.2, 0.2 * v, 'bandpass', 0.8, 0.3);
+        break;
+      case 'horn':
+        // over all else there is to be heard: that is what they have it for
+        honk(HORNS[voice - 1] ?? 'air', {
+          ac: this.ac,
+          to,
+          hiss: this.hiss,
+          at: this.now,
+          v: v * 1.7,
+        });
         break;
       case 'suspense':
         // sticks on a drum, louder and louder, until whoever has won comes down on the block

@@ -307,7 +307,7 @@ export class Podium {
   private lands(s: Step, k: number): void {
     const { game } = this;
     s.there = true;
-    game.bark(s.v);
+    game.crows(s.v);
     game.noise('land', s.x, s.y, k ? 0.7 : 1);
     game.fx.confetti(s.x, s.y, s.top + 20, k ? 40 : 110);
   }

@@ -1,4 +1,5 @@
 import { cupOf, type Cup } from '../game/cup';
+import { stash, stashOf, type Stash } from '../game/locker';
 import type { Rules } from '../world/pitch';
 
 /** A cup that was begun, and what the one here drives in it. */
@@ -43,6 +44,8 @@ export interface Kept {
   cups: Partial<Record<Rules, Begun>>;
   cup: Rules | '';
   won: Partial<Record<Rules, number>>;
+  /** The things that were won for the dog and what it drives, and what of that it wears. */
+  stash: Stash;
 }
 
 const NAME = 'demodogs.v3';
@@ -69,6 +72,7 @@ const FIRST: Kept = {
   cups: {},
   cup: '',
   won: {},
+  stash: stash(),
 };
 
 const NUMBERS = [
@@ -88,7 +92,7 @@ const NUMBERS = [
 
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
-  const kept: Kept = { ...FIRST, bones: {}, bests: {}, cups: {}, won: {} };
+  const kept: Kept = { ...FIRST, bones: {}, bests: {}, cups: {}, won: {}, stash: stash() };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
     for (const k of ['make', 'arena', 'name', 'room'] as const)
@@ -109,6 +113,7 @@ export function read(text: string | null): Kept {
       const best = (was.won as Partial<Record<Rules, unknown>> | undefined)?.[by];
       if (typeof best === 'number' && best > 0) kept.won[by] = best;
     }
+    kept.stash = stashOf(was.stash);
   } catch {
     // not ours, or spoilt: begin again
   }

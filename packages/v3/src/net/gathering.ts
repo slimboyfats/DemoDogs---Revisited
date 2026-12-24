@@ -155,8 +155,8 @@ export class Gathering {
 
   // ---- what the one here does
 
-  /** To drive something else, or to be called something else. */
-  be(seat: Partial<Pick<Seat, 'name' | 'make'>>): void {
+  /** To drive something else, to be called something else or to wear it. */
+  be(seat: Partial<Pick<Seat, 'name' | 'make' | 'wears'>>): void {
     this.me = { ...this.me, ...seat };
     this.gather();
     this.toldAt = -Infinity;
@@ -231,10 +231,10 @@ export class Gathering {
 
   private get word(): Word {
     const { leads, plan, match } = this;
-    const { key, name, make, since } = this.me;
+    const { key, name, make, wears = '', since } = this.me;
     const start = leads ? this.start : null;
     const by = this.quiet === null ? this.boss : '';
-    const w = { n: ++this.n, key, name, make, since, leads, by, plan, start };
+    const w = { n: ++this.n, key, name, make, wears, since, leads, by, plan, start };
     if (!match) return w;
     if (match.leads) return { ...w, led: match.told as Leads };
     const followed = match.told as Follows;
@@ -422,6 +422,7 @@ export class Gathering {
         key: w.key,
         name: w.name,
         make: w.make,
+        wears: w.wears ?? '',
         me: w === me,
         leads: w.leads > 0,
         racing: Boolean(this.start?.crew.some((s) => s.key === w.key)),
@@ -441,7 +442,11 @@ const list = (v: unknown, most: number, is: (o: unknown) => boolean): v is unkno
   Array.isArray(v) && v.length <= most && v.every(is);
 
 const seatOf = (v: unknown): v is Seat =>
-  some(v) && letters(v.key, 40) && letters(v.name, 24) && MAKES.includes(v.make as Make);
+  some(v) &&
+  letters(v.key, 40) &&
+  letters(v.name, 24) &&
+  MAKES.includes(v.make as Make) &&
+  (v.wears === undefined || letters(v.wears, 8));
 const planOf = (v: unknown): v is Plan =>
   some(v) &&
   WORLD_NAMES.includes(v.world as WorldName) &&

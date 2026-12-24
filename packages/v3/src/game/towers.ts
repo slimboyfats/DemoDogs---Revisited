@@ -337,6 +337,7 @@ export class Towers implements Wonder {
     rows.push(row);
     this.goes(w, a, row);
     if (!by) return;
+    game.did(by, 'topple');
     if (!by.driven) {
       const ours = vehicles.some((o) => o.driven && !bout.foes(o, by));
       this.rests[this.side(by)] = game.time + (ours ? RESTS.ours : RESTS.theirs);
@@ -468,6 +469,7 @@ export class Towers implements Wonder {
   private ends(row: Row, told: boolean): void {
     const { rows, game } = this;
     rows.splice(rows.indexOf(row), 1);
+    game.did(game.vehicles[row.whose], 'row', row.n);
     if (told || row.n < LONG || this.threatens(row, game.me)) return;
     const big = game.vehicles[row.whose] === game.me;
     game.news.push({ text: `${row.n} IN A ROW!`, big, tone: 'good' });

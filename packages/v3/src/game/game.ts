@@ -4,11 +4,12 @@ import { PASS, type Area, type Camera, type Handle, type Renderer } from '../eng
 import { grown, within } from '../engine/area';
 import { cube, pow, sq } from '../engine/exact';
 import { glitter, quake, spit, splat } from '../fx/cats';
+import { blares, cheers, type From } from '../fx/cheers';
 import { SURFACE } from '../engine/water';
 import { Effects, LEAFY } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
-import { leaves, ring } from '../fx/trails';
+import { leaves, ring, tailOf } from '../fx/trails';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
 import { Errands } from '../work/errands';
@@ -34,11 +35,11 @@ import { FALLS, Mission } from './mission';
 import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
-import type { Hat } from './prizes';
+import { Deeds, HORNS, type Deed, type Hat, type Paint } from './prizes';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
-import { makeStock, type Stock } from './rig';
+import { dropStock, makeStock, type Stock } from './rig';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
@@ -85,6 +86,12 @@ const NATURES: Readonly<Record<Make, Nature>> = {
   mech: { fierce: 0.8, rough: 0.8, sharp: 0.6 },
   bigpaw: { fierce: 0.7, rough: 1, sharp: 0.5 },
   puffer: { fierce: 0.4, rough: 0.3, sharp: 0.8 },
+};
+/** What else it is to have got somebody, by what is said of it. */
+const HOWS: Readonly<Record<string, Deed>> = {
+  FLATTENED: 'flat',
+  SQUASHED: 'squash',
+  SWALLOWED: 'swallow',
 };
 /** What a crate holds, and the most of it one can carry. */
 const CARRY = { rockets: { gives: 3, most: 9 }, mines: { gives: 2, most: 6 } } as const;
@@ -275,11 +282,13 @@ export interface Noise {
     | 'domino'
     | 'ice'
     | 'gulp'
-    | 'drum';
+    | 'drum'
+    | 'horn'
+    | 'prize';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
-  /** How high a dog's voice is, or how high up a click. */
+  /** How high a dog's voice is, or how high up a click; of the horns which one, 1 for the first. */
   readonly voice?: number;
 }
 
@@ -377,8 +386,9 @@ export class Game {
   readonly mender: Mender;
   private readonly healing: Healing;
   private readonly owners = new WeakMap<Solid, Vehicle>();
-  /** What everyone wears. */
+  /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery = new Finery(this);
+  readonly deeds = new Deeds();
   private readonly stocks = new Map<string, Stock>();
   private readonly bullet: Handle;
   private readonly rocket: Handle;
@@ -397,7 +407,7 @@ export class Game {
 
   constructor(
     readonly r: Renderer,
-    pool: Pool,
+    readonly pool: Pool,
     make: Make = 'bruiser',
     /** Who is raced against. */
     private readonly others: readonly Make[] = GRID,
@@ -623,6 +633,7 @@ export class Game {
     this.ahead.clear();
     this.shotAt = [];
     this.finery.deals(makes, this.first, this.races);
+    this.deeds.begins(party?.seed ?? null);
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
       const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
@@ -645,6 +656,17 @@ export class Game {
     this.slowed = -9;
     this.news.length = 0;
     this.view.jump();
+    this.strips();
+  }
+
+  /** Coats of paint that nobody has on any more need no room on the graphics chip. */
+  private strips(): void {
+    for (const [name, stock] of this.stocks) {
+      const [make, paint] = name.split('+') as [Make, Paint?];
+      if (!paint || this.finery.coat(make) === paint) continue;
+      this.stocks.delete(name);
+      dropStock(this.r, stock);
+    }
   }
 
   /** One is let down out of the air at a place, on to its springs. */
@@ -792,6 +814,38 @@ export class Game {
     this.noises.push({ what: cat ? 'meow' : 'bark', x, y, loud, voice: GARAGE[name].voice });
   }
 
+  /** One of them did something that things are won by: it counts for the one who drives here, for as
+   * long as it is they who drive. */
+  did(v: Vehicle | null | undefined, what: Deed, much = 1): void {
+    if (v && v === this.me && !this.autopilot) this.deeds.did(what, much);
+  }
+
+  /** Somebody leans on their horn, if they have one: one hears it, and sees who it was. */
+  honk(v: Vehicle, loud = 1): boolean {
+    const { horn } = this.finery.of(v);
+    if (!horn) return false;
+    this.noise('horn', v.x, v.y, loud, HORNS.indexOf(horn) + 1);
+    blares(this.fx, horn, this.above(v));
+    return true;
+  }
+
+  /** The one here has won something to wear. */
+  cheers(): void {
+    const { me } = this;
+    this.noise('prize', me.x, me.y);
+    cheers(this.fx, this.above(me));
+  }
+
+  /** The place over a vehicle where what is to be seen of it as a whole comes from. */
+  private above({ x, y, z, a, vx, vy, spec }: Vehicle): From {
+    return { x, y, z: z + spec.mid + 8, a, vx, vy };
+  }
+
+  /** What is heard of whoever got somebody: their horn, or their dog. */
+  crows(v: Vehicle, loud = 1): void {
+    if (!this.honk(v, loud)) this.bark(v, loud);
+  }
+
   /** Who drives the driver's own vehicle, if not the driver: for a look at the game by itself, and
    * once it is over. */
   get autopilot(): Mind | null {
@@ -887,6 +941,7 @@ export class Game {
         c = this.held[i] ?? IDLE;
       }
       const thump = v.step(this.dt, c, this.footing(v));
+      if (v.flying) this.did(v, 'air', this.dt);
       this.find(v);
       if (v === this.me) this.ahead.step();
       if (!running) v.gas = foot;
@@ -1002,6 +1057,7 @@ export class Game {
       this.noise('go', x, y);
       if (this.mission) this.mission.begin();
       else this.news.push({ text: 'GO!', big: true, tone: 'good' });
+      for (const v of this.people) this.honk(v, 0.7);
     } else if (race.lamps > lamps && !race.running) {
       this.noise('lamp', x, y);
       this.news.push({ text: String(4 - race.lamps), big: true });
@@ -1563,7 +1619,13 @@ export class Game {
   wreck(v: Vehicle, by: Vehicle | null = null, how = 'BLOWN UP'): void {
     if (!v.alive || this.mission?.holds(v, by)) return;
     v.dead = 0;
-    if (by && by !== v && !by.cat) this.entry(this.now(by)).wrecks++;
+    if (by && by !== v && !by.cat) {
+      const who = this.now(by);
+      this.entry(who).wrecks++;
+      this.did(who, 'wreck');
+      const more = HOWS[how];
+      if (more) this.did(who, more);
+    }
     this.mission?.felled(v, by);
     this.bout?.spills(v, by);
     if (v === this.me) {
@@ -1571,7 +1633,7 @@ export class Game {
       const who = by && by !== v ? ` BY ${this.called(by)}` : '';
       this.news.push({ text: `${how}${who}`, tone: 'bad' });
       this.slow = 0.85;
-      if (who) this.bark(this.now(by!), 0.7);
+      if (who) this.crows(this.now(by!), 0.8);
     }
     if (by?.driven && by !== v && !this.mission) {
       // it pays: a rocket for the one it took, and something in the tank
@@ -1580,14 +1642,14 @@ export class Game {
     }
     if (by && by !== v && by === this.me && !this.mission) {
       this.news.push({ text: `${this.called(v)} ${how}`, tone: 'good' });
-      this.bark(by);
+      this.crows(by);
       // time holds its breath, when it is near enough to look at and not every time
       const near = Math.hypot(v.x - by.x, v.y - by.y) < 330;
       if (near && this.time - this.slowed > 7) {
         this.slow = 0.5;
         this.slowed = this.time;
       }
-    }
+    } else if (by && by !== v && by !== this.me && v !== this.me) this.honk(by, 0.8);
     v.settle();
     const { x, y } = v;
     const { core, vital, mass, kind } = v.spec;
@@ -2486,14 +2548,12 @@ export class Game {
   private jets(is: Vehicle, v: Vehicle, at: (x: number, y: number) => [number, number]): void {
     const { fx } = this;
     const { a, vx, vy, z, spec } = v;
-    const { pipes, hull, kind } = spec;
+    const { pipes, kind } = spec;
     // a mech's look down out of its feet
     const back = Number(kind !== 'mech');
     const [dx, dy] = [-Math.cos(a), -Math.sin(a)];
     const { trail } = this.finery.of(is);
-    const [tx, ty] = at(-hull.long * 0.92, 0);
-    const make = v.name as Make;
-    const from = { x: tx, y: ty, z: z + 4, a, wide: hull.wide, vx, vy, make, n: is.tick };
+    const from = tailOf(v, is.tick);
     if (trail) leaves(fx, trail, from);
     // there is less fire to be seen where something else flies out
     if (!trail || is.tick % 3 === 0)

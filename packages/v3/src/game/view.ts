@@ -100,6 +100,7 @@ export class View {
       this.swings(dt);
       return;
     }
+    this.chase.poses(dt);
     const falls = mission?.falls;
     const big = falls ?? mission?.stands;
     const { by, x, y, off: out, within, ahead } = falls ? LAST : BOTH;

@@ -383,6 +383,7 @@ export class Wheel implements Wonder {
     game.noise('punch', x, y);
     game.noise('gong', x, y);
     if (!by) return;
+    game.did(by, 'rolls');
     const ours = !bout.foes(by, me);
     if (saved)
       game.news.push({
@@ -724,8 +725,9 @@ export class Wheel implements Wonder {
     }
     game.noise('pins', first.x, first.y);
     game.fx.jolt(first.x, first.y, 4);
-    if (all.length >= PINS.strike)
-      game.news.push({ text: 'STRIKE!', big: true, tone: this.ours ? 'good' : 'bad' });
+    if (all.length < PINS.strike) return;
+    game.did(this.by, 'strike');
+    game.news.push({ text: 'STRIKE!', big: true, tone: this.ours ? 'good' : 'bad' });
   }
 
   /** Whether it is of the same side as the one here. */

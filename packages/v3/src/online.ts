@@ -2,13 +2,15 @@ import { heatOf, nextOf, resultOf, type Cup } from './game/cup';
 import type { Game } from './game/game';
 import type { Make } from './game/garage';
 import { idle, type Controls, type Vehicle } from './game/vehicle';
+import { wearOf } from './game/prizes';
 import { Gathering, MOST, type Plan } from './net/gathering';
-import type { Match } from './net/match';
+import type { Match, Seat } from './net/match';
 import { onward } from './net/onward';
 import type { Wire } from './net/wire';
 import type { Company } from './ui/board';
 import { nameOf, type Lobby } from './ui/lobby';
 import { Names } from './ui/names';
+import { fill, inPaint } from './work/shelf';
 import { ARENA_NAMES, type WorldName } from './world/worlds';
 
 /** Hears how much of something is done, 0 to 1. */
@@ -45,8 +47,10 @@ export class Online {
   /** The world that is being built, and until when that takes. */
   private to: WorldName | null = null;
   private going = Promise.resolve();
-  /** Who stands on the grid. */
+  /** Who stands on the grid, what the others wear, and what paint is on what they drive. */
   private stood = '';
+  private worn = '';
+  private coats = '';
   /** What comes once everyone is home. */
   private next: (() => void) | null = null;
   /** Those of the others who are there in the race. */
@@ -60,7 +64,7 @@ export class Online {
   constructor(
     private readonly game: Game,
     private readonly wire: Wire,
-    me: { readonly key: string; readonly name: string; readonly make: Make },
+    me: Seat,
     plan: Plan,
     private readonly lobby: Lobby,
     private readonly page: Page,
@@ -164,7 +168,30 @@ export class Online {
       return;
     }
     if (match !== this.match) this.turns(match);
+    this.dresses();
     if (!this.match && !this.looks) this.stands();
+  }
+
+  /** The others may put on something else at any time: one sees that at once, but another coat of
+   * paint only when they stand on the grid, and as soon as the builders have made it. */
+  private dresses(): void {
+    const { game, match, room } = this;
+    const all = room.members.filter((m) => !m.me && (m.racing || !match));
+    const is = all.map((m) => `${m.make} ${m.wears}`).join();
+    if (is === this.worn) return;
+    this.worn = is;
+    const wears = all.map((m) => [m.make, wearOf(m.wears)] as const);
+    game.finery.said = new Map(wears);
+    const coats = wears.flatMap(([m, { paint }]) => (paint ? [[m, paint] as const] : []));
+    if (coats.join() === this.coats) return;
+    this.coats = coats.join();
+    const looks = coats.map(([m, paint]) => inPaint(m, paint));
+    void fill(game.pool, looks, () => undefined).then(() => this.anew());
+  }
+
+  /** They are to stand on the grid anew: one of them is in another coat of paint. */
+  anew(): void {
+    this.stood = '';
   }
 
   /** Whether one stays where one is, to look at how a cup came out: that is for as long as one
@@ -292,6 +319,7 @@ export class Online {
   leave(): void {
     this.names.clear();
     this.game.names = new Map();
+    this.game.finery.said = new Map();
     this.room.leave();
   }
 }

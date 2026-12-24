@@ -345,6 +345,7 @@ export class Smash {
     const { game } = this;
     if (game.fx.seen(o.x, o.y)) bang(game.fx, o.x, o.y, o.z + 10, 1.3);
     game.noise('punch', o.x, o.y, by === game.me || o === game.me ? 1 : 0.6);
+    game.did(by, 'slam');
     game.wreck(o, by);
   }
 

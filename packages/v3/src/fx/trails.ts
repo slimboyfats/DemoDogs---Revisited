@@ -1,6 +1,7 @@
 import { M } from '../engine/materials';
 import type { Make } from '../game/garage';
 import type { Trail } from '../game/prizes';
+import type { Vehicle } from '../game/vehicle';
 import type { Effects } from './effects';
 
 /**
@@ -24,6 +25,14 @@ export interface Source {
   readonly n: number;
 }
 
+/** Where it comes out of a vehicle, `n` steps after it began. */
+export function tailOf({ x, y, z, a, vx, vy, name, spec }: Vehicle, n: number): Source {
+  const { long, wide } = spec.hull;
+  const back = long * 0.92;
+  const [tx, ty] = [x - Math.cos(a) * back, y - Math.sin(a) * back];
+  return { x: tx, y: ty, z: z + 4, a, wide, vx, vy, make: name as Make, n };
+}
+
 const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
 const some = (fx: Effects): number => fx.cubes.roll();
 const pick = (fx: Effects, l: readonly number[]): number =>
@@ -36,7 +45,7 @@ const FLAKES = [M.snow, M.white, M.iceWhite, M.iceLight] as const;
 const SPARKS = [M.catShot, M.codSpot, M.fireGold, M.fireHot, M.catEye, M.signalRed] as const;
 const STARS = [M.fireGold, M.codSpot, M.fireGold, M.catEye] as const;
 /** Smoke is in the colour of whoever leaves it: what of it is light, and what is dark. */
-const SMOKES: Readonly<Record<Make, readonly [number, number]>> = {
+export const SMOKES: Readonly<Record<Make, readonly [light: number, dark: number]>> = {
   bruiser: [M.kerbRed, M.redDark],
   wasp: [M.petalYellow, M.yellowDark],
   skitter: [M.teal, M.tealDark],

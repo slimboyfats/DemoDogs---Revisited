@@ -83,11 +83,11 @@ type Row = readonly [name: string, says: string, deed: Deed, much?: number, by?:
  * there as soon as one tries what is great about a place. */
 const LIST: Readonly<Record<Sort, readonly Row[]>> = {
   hat: [
-    ['TOP HAT', 'Get 1,500 blocks in one round', 'got', 1500, 'round'],
-    ['SPACE HELMET', 'Slam down on 3 of them', 'slam', 3],
+    ['TOP HAT', 'Get 6,000 blocks in one round', 'got', 6000, 'round'],
+    ['SPACE HELMET', 'Slam down on 3 rivals', 'slam', 3],
     ['PROPELLER CAP', 'A STRIKE with the giant wheel', 'strike'],
-    ['COWBOY HAT', 'Squash one of them under a tower', 'squash'],
-    ['CATFISH', 'Have the catfish swallow one of them', 'swallow'],
+    ['COWBOY HAT', 'Squash a rival under a tower', 'squash'],
+    ['CATFISH', 'Have the catfish swallow a rival', 'swallow'],
     ['CROWN', 'Win a cup', 'champion'],
     ['PARTY HAT', 'Play 5 rounds', 'round', 5],
   ],
@@ -98,19 +98,19 @@ const LIST: Readonly<Record<Sort, readonly Row[]>> = {
     ['FLAMES', 'Win a round', 'win'],
     ['ICE', 'Win a round', 'win'],
     ['GOLD', 'Win 3 cups', 'champion', 3],
-    ['TIGER', 'Get 20,000 blocks', 'got', 20000],
+    ['TIGER', 'Get 50,000 blocks', 'got', 50000],
   ],
   trail: [
-    ['CONFETTI', 'Blow up 5 of them', 'wreck', 5],
+    ['CONFETTI', 'Blow up 3 rivals', 'wreck', 3],
     ['STARS', 'Be up in the air for 100 seconds', 'air', 100],
-    ['RAINBOW', 'Flatten 2 of them with the giant wheel', 'flat', 2],
-    ['GOLD DUST', '5 towers in a row', 'row', 5, 'go'],
+    ['RAINBOW', 'Flatten a rival with the giant wheel', 'flat'],
+    ['GOLD DUST', 'Have 15 towers fall in a row', 'row', 15, 'go'],
     ['SNOW', 'Dodge the catfish 3 times', 'dodge', 3],
     ['FIREWORKS', 'Stand on the podium', 'podium'],
-    ['SMOKE', 'Blow up 25 of them', 'wreck', 25],
+    ['SMOKE', 'Blow up 10 rivals', 'wreck', 10],
   ],
   horn: [
-    ['AIR HORN', 'Steal 100 blocks', 'stolen', 100],
+    ['AIR HORN', 'Steal 500 blocks', 'stolen', 500],
     ['RAY GUN', 'Ram the rocket', 'liftoff'],
     ['CLOWN HORN', 'Set the giant wheel rolling', 'rolls'],
     ['STEAM WHISTLE', 'Knock over a tower', 'topple'],
@@ -176,21 +176,27 @@ export function wearOf(letters: unknown): Wear {
   return Object.fromEntries(SORTS.map((s, i) => [s, at(i)])) as unknown as Wear;
 }
 
+/** Of these it is not how many there were that counts but the most in one go. */
+const GOES: ReadonlySet<Deed> = new Set(['row']);
+
 /** What the one who drives here has done in the round that is on. Nobody's rule asks for it. */
 export class Deeds {
   private readonly n = new Map<Deed, number>();
+  private seed: number | null = null;
+  /** Which round it is, one more with each. */
+  no = 0;
 
-  clear(): void {
+  /** A round begins; those who play together may see the same one from its beginning again, which is
+   * told by its `seed`. */
+  begins(seed: number | null): void {
     this.n.clear();
+    if (seed === null || seed !== this.seed) this.no++;
+    this.seed = seed;
   }
 
-  add(what: Deed, much = 1): void {
-    this.n.set(what, this.of(what) + much);
-  }
-
-  /** So many in one go: the most of them is what is kept. */
-  most(what: Deed, much: number): void {
-    this.n.set(what, Math.max(this.of(what), much));
+  did(what: Deed, much = 1): void {
+    const was = this.of(what);
+    this.n.set(what, GOES.has(what) ? Math.max(was, much) : was + much);
   }
 
   of(what: Deed): number {

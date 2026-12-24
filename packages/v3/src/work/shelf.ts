@@ -31,6 +31,9 @@ export function assembled(make: Kin): Assembled {
 /** What a make in a coat of paint is called among the rest. */
 export const inPaint = (make: Make, paint: Paint): string => `${make}+${paint}`;
 
+/** Whether it is there already. */
+export const isPainted = (make: Make, paint: Paint): boolean => vehicles.has(inPaint(make, paint));
+
 export function painted(make: Make, paint: Paint): Assembled {
   const name = inPaint(make, paint);
   let a = vehicles.get(name);

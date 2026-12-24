@@ -359,7 +359,10 @@ export class Bout {
     const stolen = from >= 0 && from !== who;
     if (stolen) this.steals[who]!++;
     if (v !== game.me) return;
-    this.sums.add('got', 1, stolen ? 'stolen' : from === PLANETS ? 'raided' : null);
+    const raided = from === PLANETS;
+    this.sums.add('got', 1, stolen ? 'stolen' : raided ? 'raided' : null);
+    game.did(v, 'got');
+    if (stolen || raided) game.did(v, 'stolen');
     if (game.time < this.clicked + CLICKS) return;
     this.clicked = game.time;
     // the longer it goes on, the higher
@@ -452,6 +455,8 @@ export class Bout {
     const { game } = this;
     this.counts();
     this.over = true;
+    game.did(game.me, 'round');
+    if (this.won) game.did(game.me, 'win');
     game.rest((i) => this.mind(i));
     const { won, even } = this;
     const says = even

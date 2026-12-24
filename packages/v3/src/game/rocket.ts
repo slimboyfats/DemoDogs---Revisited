@@ -138,6 +138,7 @@ export class Rocket implements Wonder {
     v.vx += c * back;
     v.vy += s * back;
     if (v === this.game.me) this.game.felt = 1;
+    this.game.did(v, 'liftoff');
     return true;
   }
 

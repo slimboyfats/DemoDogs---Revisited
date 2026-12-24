@@ -9,12 +9,13 @@ import {
   type Vec3,
 } from '../engine/math';
 import { PASS, type Handle } from '../engine/renderer';
+import { leaves, ring, tailOf } from '../fx/trails';
 import { HEADS, RIMS, SPINS } from '../models/hats';
 import { dice } from '../models/kit';
-import { thing } from '../work/shelf';
+import { isPainted, thing } from '../work/shelf';
 import type { Game } from './game';
 import type { Kin, Make } from './garage';
-import { HATS, NOTHING, TRAILS, type Hat, type Paint, type Wear } from './prizes';
+import { HATS, NOTHING, TRAILS, type Hat, type Paint, type Sort, type Wear } from './prizes';
 import type { Vehicle } from './vehicle';
 
 /** The top of a dog's head, in the blocks of what is seen of it. */
@@ -44,6 +45,10 @@ const WHIRLS = { idle: 5, by: 0.085 } as const;
 /** How many of the others wear a hat, and how many of those leave something behind them. */
 const DRESSED = { hat: 0.42, trail: 0.6 } as const;
 
+/** What a trail is like is shown where its vehicle stands: for so many seconds it comes out behind it
+ * as if that shot off, so many times a second and so fast. */
+const SHOWS = { long: 1.1, every: 110, fast: 250 } as const;
+
 /** What a hat is doing on somebody, or that there is none. */
 interface Worn {
   hat: Hat | null;
@@ -63,7 +68,9 @@ const WORLD = identity();
  * at and does nothing: no rule asks for it.
  */
 export class Finery {
-  /** What those wear who drive, here and on other phones, by what they drive: the page says so. */
+  /** What the one here wears, whatever it is they drive, and what those do who drive on other phones,
+   * by what that is: the page says so. */
+  mine: Wear = NOTHING;
   said: ReadonlyMap<string, Wear> = new Map();
   /** What the others wear in this round. */
   private readonly dealt = new Map<Kin, Wear>();
@@ -73,21 +80,25 @@ export class Finery {
   private readonly looks = new Map<string, Handle>();
   private last = 0;
   private dt = 0;
+  /** How far one is with showing a trail, in seconds, and how often some of it came out. */
+  private shown = Infinity;
+  private puffs = 0;
 
   constructor(private readonly game: Game) {}
 
   /** Everyone is lined up anew: some of the others have dressed for it, the same ones on every
-   * phone. */
+   * phone. A coat of paint that the builders have still to make is not waited for. */
   deals(makes: readonly Make[], first: number, races: number): void {
     this.dealt.clear();
     this.coats.clear();
     this.last = 0;
     // whoever leads in a cup has a crown over them: nobody else wears one
     const hats = HATS.filter((h) => h !== 'crown');
+    const { mark, pool } = this.game;
     makes.forEach((m, i) => {
-      const paint = this.said.get(m)?.paint;
       if (i >= first) {
-        if (paint) this.coats.set(m, paint);
+        const { paint } = (m === mark.make ? this.mine : this.said.get(m)) ?? NOTHING;
+        if (paint && (!pool.many || isPainted(m, paint))) this.coats.set(m, paint);
         return;
       }
       if (dice(i, races, 3) >= DRESSED.hat) return;
@@ -102,7 +113,9 @@ export class Finery {
 
   /** What one of them wears. */
   of({ name }: Pick<Vehicle, 'name'>): Wear {
-    if (!this.game.bout) return NOTHING;
+    const { bout, mark } = this.game;
+    if (!bout) return NOTHING;
+    if (name === mark.make) return this.mine;
     return this.said.get(name) ?? this.dealt.get(name) ?? NOTHING;
   }
 
@@ -125,6 +138,29 @@ export class Finery {
     const { time } = this.game;
     this.dt = Math.max(0, Math.min(0.1, time - this.last));
     this.last = time;
+    if (this.shown < SHOWS.long) this.trails();
+  }
+
+  /** The one here looks at what they have on: the trail and the horn are shown, the rest one sees. */
+  shows(sort: Sort): void {
+    const { me, fx } = this.game;
+    this.shown = Infinity;
+    if (sort === 'horn') this.game.honk(me);
+    if (sort !== 'trail' || !this.mine.trail) return;
+    this.shown = this.puffs = 0;
+    ring(fx, this.mine.trail, tailOf(me, 0));
+  }
+
+  private trails(): void {
+    const { me, fx } = this.game;
+    const { trail } = this.mine;
+    this.shown += this.dt;
+    const [c, s] = [Math.cos(me.a), Math.sin(me.a)];
+    for (; trail && this.puffs < this.shown * SHOWS.every; this.puffs++) {
+      const tail = tailOf(me, this.puffs);
+      const back = (this.puffs / SHOWS.every) * SHOWS.fast;
+      leaves(fx, trail, { ...tail, x: tail.x - c * back, y: tail.y - s * back });
+    }
   }
 
   /** The hat of one of them; `is`: it as the picture has it. */

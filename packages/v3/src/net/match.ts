@@ -35,6 +35,8 @@ export interface Seat {
   readonly key: string;
   readonly name: string;
   readonly make: Make;
+  /** What they have won and have on (`wornAs`), if anything. */
+  readonly wears?: string;
 }
 
 /** All there is to know to have the same race as everyone else. */

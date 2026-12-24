@@ -3,6 +3,7 @@ import type { Camera } from '../engine/renderer';
 import type { Looks } from '../world/pitch';
 import type { Game } from './game';
 import { FULL } from './load';
+import type { Sort } from './prizes';
 
 /**
  * The picture from behind one's own vehicle, as an arena is seen. It stands far off and high up, so
@@ -51,6 +52,17 @@ const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
 /** With somebody else beside it: how many times as far off, and how much higher up, on a screen that
  * is wide and on one that is upright; and how much more of both it is for each more of them. */
 const CREW = { wide: [1.3, 0], upright: [1.75, 0.11], more: [0.12, 0.024] } as const;
+/** While they dress up it is seen from nearer by, each sort of what they put on in its own way: how
+ * many times as far off, how much further up one looks; how soon the picture has got there; and from
+ * which size on, long and wide, a vehicle needs more room than that. */
+const FITS: Readonly<Record<Sort, { readonly off: number; readonly up: number }>> = {
+  hat: { off: 0.72, up: 7 },
+  paint: { off: 0.76, up: 2 },
+  trail: { off: 1, up: 0 },
+  horn: { off: 0.86, up: 2 },
+};
+const FITS_IN = 5;
+const ROOMY = 48;
 /** What is nearer than this is not in the picture, and how far one sees. */
 const NEAR = 10;
 const FAR = 16000;
@@ -85,6 +97,9 @@ export class Chase {
   calm = 1;
   /** Whether whoever drives points the way to go, or has a wheel. */
   points = true;
+  /** What they are picking to wear, while they do. */
+  fitting: Sort | null = null;
+  private readonly fit = { off: 1, up: 0 };
 
   constructor(private readonly game: Game) {}
 
@@ -158,6 +173,17 @@ export class Chase {
     });
   }
 
+  /** The picture on which a vehicle is picked goes nearer to it, or back. */
+  poses(dt: number): void {
+    const { fit, fitting } = this;
+    const { off, up } = fitting ? FITS[fitting] : { off: 1, up: 0 };
+    const { long, wide } = this.game.me.spec.hull;
+    const far = Math.min(1, off * Math.max(1, (long + wide) / ROOMY));
+    const k = Math.min(1, dt * FITS_IN);
+    fit.off += (far - fit.off) * k;
+    fit.up += (up - fit.up) * k;
+  }
+
   /** The picture on which a vehicle is picked: one's own, seen from so far round it. */
   shows(aspect: number): Camera {
     const { me, crew, bout } = this.game;
@@ -166,7 +192,7 @@ export class Chase {
     const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
     const [off, up] = crew > 1 ? CREW[upright ? 'upright' : 'wide'] : [1, 0];
     const more = Math.max(0, crew - 2);
-    const far = off + CREW.more[0] * more;
+    const far = (off + CREW.more[0] * more) * this.fit.off;
     const away = SHOWS.away * tall * (upright ? 1.2 : 1) * far;
     const heading = -Math.PI / 2 - me.a - round;
     const aside = upright ? 0 : SHOWS.aside * aspect * (away / SHOWS.away);
@@ -174,7 +200,7 @@ export class Chase {
       at: [
         me.x + Math.cos(heading) * aside,
         me.y - Math.sin(heading) * aside,
-        me.spec.mid + (upright ? -26 * far : 4),
+        me.spec.mid + (upright ? -26 * far : 4) + this.fit.up * tall,
       ],
       away,
       tilt: SHOWS.tilt + up + CREW.more[1] * more,

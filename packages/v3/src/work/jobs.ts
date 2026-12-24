@@ -7,6 +7,7 @@ import { GARAGE, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
 import type { Vehicle } from '../models/kit';
 import { coated } from '../models/paints';
+import { portrayed, type Sitter } from '../models/portraits';
 import { FULL, sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
@@ -28,6 +29,9 @@ export type Job =
   | { kind: 'vehicle'; make: Kin }
   /** The same in a coat of paint one won. */
   | { kind: 'painted'; make: Make; paint: Paint }
+  /** A small picture of something there is to win, so many points wide and high and with a line round
+   * it. */
+  | { kind: 'portrait'; who: Sitter; w: number; h: number; line: number }
   | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
   | {
       kind: 'settle';
@@ -49,6 +53,7 @@ export interface Done {
   plain: Rows;
   vehicle: Assembled;
   painted: Assembled;
+  portrait: { readonly dots: Uint8ClampedArray };
   square: SquareMade;
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
@@ -96,6 +101,8 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         return assemble(GARAGE[job.make].model());
       case 'painted':
         return assemble(coated(GARAGE[job.make].model(), job.make, job.paint));
+      case 'portrait':
+        return { dots: portrayed(job.who, job.w, job.h, job.line) };
       case 'square':
         if (ground?.world !== job.world) {
           const w = worldOf(job.world);
@@ -148,6 +155,7 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   if ('vol' in done) shape(done);
   else if ('looks' in done) far(done);
   else if ('colours' in done) give(done.colours);
+  else if ('dots' in done) out.push(done.dots.buffer as ArrayBuffer);
   else if ('vehicle' in done) done.shaped.forEach(shape);
   else if ('soil' in done) {
     mesh(done.mesh);

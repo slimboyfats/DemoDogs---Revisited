@@ -1,5 +1,6 @@
 import type { Cup } from '../game/cup';
 import type { Rules } from '../world/pitch';
+import { whereOf, type Where } from '../game/prizes';
 import { PLACES, RULES, worldOf, type ArenaName, type WorldName } from '../world/worlds';
 import { roundOf } from './cups';
 import { CUP, el, sign } from './dom';
@@ -91,7 +92,7 @@ export class Sheet {
 
   private place(place: Readonly<Record<Rules, ArenaName>>): HTMLElement {
     const { title, says } = worldOf(place.teams);
-    const [card, ways] = this.card(title, says);
+    const [card, ways] = this.card(title, says, whereOf(place.teams));
     pictured(card, place.teams);
     for (const by of WAYS) {
       const name = place[by];
@@ -101,7 +102,7 @@ export class Sheet {
   }
 
   private cup(): HTMLElement {
-    const [card, ways] = this.card('THE CUP', 'All five arenas.');
+    const [card, ways] = this.card('THE CUP', 'All five arenas.', 'cup');
     card.classList.add('all');
     cupPictured(card);
     for (const by of WAYS)
@@ -109,10 +110,17 @@ export class Sheet {
     return card;
   }
 
-  private card(title: string, says: string): readonly [card: HTMLElement, ways: HTMLElement] {
+  /** `where`: the place it is for, as one wins things there (ui/dressing.ts puts those on it). */
+  private card(
+    title: string,
+    says: string,
+    where: Where,
+  ): readonly [card: HTMLElement, ways: HTMLElement] {
     const [card, words, ways] = [el('div', '', 'card'), el('span'), el('div', '', 'row')];
+    const loot = el('div', '', 'loot');
+    loot.dataset.where = where;
     words.append(el('b', title), el('small', says), ways);
-    card.append(words, el('i'));
+    card.append(loot, words, el('i'));
     return [card, ways];
   }
 

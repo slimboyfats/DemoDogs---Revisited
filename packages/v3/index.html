@@ -31,6 +31,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/src/ui/page.css" />
     <link rel="stylesheet" href="/src/ui/arena.css" />
+    <link rel="stylesheet" href="/src/ui/wear.css" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -61,6 +62,7 @@
         <div class="count"><b>0</b></div>
         <div class="chip" hidden></div>
         <ol></ol>
+        <div id="won"></div>
       </div>
       <div id="score" hidden></div>
       <canvas id="map"></canvas>
@@ -106,6 +108,7 @@
         <svg viewBox="0 0 24 24"><path d="M8 3v18l11-9z" /></svg>
       </button>
       <div id="dots"></div>
+      <button class="slab" id="dress"><span>DRESS UP</span><b hidden></b></button>
       <div id="card">
         <div>
           <h1></h1>
@@ -131,6 +134,15 @@
             <button class="slab go" id="set-off">START</button>
           </div>
         </div>
+        <div id="wardrobe" hidden>
+          <div class="row"></div>
+          <div class="shelf"></div>
+          <div class="about">
+            <h2></h2>
+            <p></p>
+            <i></i>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -139,6 +151,7 @@
       <div>
         <h1></h1>
         <p></p>
+        <div class="wins" hidden></div>
         <button class="slab go" id="again">ONCE MORE</button>
         <div class="row">
           <button class="slab" id="next"></button>
@@ -152,6 +165,7 @@
       <div>
         <h1></h1>
         <p></p>
+        <div class="wins" hidden></div>
         <div class="tally" hidden></div>
         <div class="tour"></div>
         <div class="row">

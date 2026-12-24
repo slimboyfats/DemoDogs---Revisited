@@ -13,7 +13,7 @@ import {
 } from './game/cup';
 import { Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
-import { wearOf } from './game/prizes';
+import { wearOf, wornAs } from './game/prizes';
 import { Scout } from './game/mates';
 import type { Mind } from './game/minds';
 import { Rival } from './game/rival';
@@ -30,6 +30,7 @@ import { Online, type Told } from './online';
 import { Board } from './ui/board';
 import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
+import { Dressing } from './ui/dressing';
 import { Hud } from './ui/hud';
 import { keep, kept, whoami, withBones } from './ui/keep';
 import { Lobby } from './ui/lobby';
@@ -41,7 +42,7 @@ import { Sheet } from './ui/sheet';
 import { Standings } from './ui/standings';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
-import { fill, needs } from './work/shelf';
+import { fill, inPaint, needs } from './work/shelf';
 import type { Rules } from './world/pitch';
 import { Scene } from './world/scene';
 import {
@@ -182,7 +183,11 @@ async function play(): Promise<void> {
     'arena';
   likes(first);
   curtain(first);
+  // what one wears is made along with all the rest
+  const { paint } = wearOf(set.stash.wears);
+  const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
   const game = new Game(r, pool, ride, undefined, await lay(first, builds));
+  await painting;
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
     game.view.camera(canvas.width / canvas.height, zoom);
@@ -199,7 +204,7 @@ async function play(): Promise<void> {
   if (still) {
     // `?wears=1234`: a hat, paint, a trail and a horn, each by its number, 0 for none
     if (query.has('wears')) {
-      game.finery.said = new Map([[ride, wearOf(query.get('wears'))]]);
+      game.finery.mine = wearOf(query.get('wears'));
       game.lineUp(ride);
     }
     sits();
@@ -313,6 +318,7 @@ async function play(): Promise<void> {
   /** The screen on which a vehicle is picked, or the display that lies over a race. */
   const parks = (): void => {
     settings.hidden = true;
+    dressing.open = false;
     board.close();
     standings.close();
     crowning.close();
@@ -337,6 +343,12 @@ async function play(): Promise<void> {
     $('#quit').textContent = online ? 'LEAVE' : own ? 'MENU' : 'PICK ANOTHER';
     $('#hud').hidden = $('#gear').hidden = false;
   };
+  /** What the one here has won to wear, and wears. */
+  const dressing = new Dressing(game, pool, set.stash, {
+    keeps: () => keep(set),
+    paints: () => (online ? online.anew() : game.lineUp(game.mark.make, heat())),
+    told: (wears) => online?.room.be({ wears }),
+  });
   const pick = (make: Make = game.mark.make): void => {
     parks();
     game.lineUp(make, heat());
@@ -348,6 +360,7 @@ async function play(): Promise<void> {
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
+    dressing.begins();
     announces();
     if (query.has('auto')) game.autopilot = auto(game);
   };
@@ -403,6 +416,7 @@ async function play(): Promise<void> {
     const now = cup();
     const world = online?.room.plan.world ?? game.world.name;
     const best = set.won;
+    dressing.loot();
     arenas.open(world, now && rulesOf(now), online ? { on: {}, best } : { on: set.cups, best });
   };
   /** The same vehicle in the world after this one. */
@@ -430,7 +444,11 @@ async function play(): Promise<void> {
     () => void further(),
   );
   const picker = new Picker(ride, {
-    look: (m) => (online ? online.drives(m) : game.lineUp(m, heat())),
+    look: (m) => {
+      if (online) return online.drives(m);
+      game.lineUp(m, heat());
+      dressing.suits();
+    },
     elsewhere,
     play: start,
     anew: () => {
@@ -535,7 +553,12 @@ async function play(): Promise<void> {
     if (wire.link) history.replaceState(null, '', placeOf(location, set.room));
     // the cup one drives alone waits until one is alone again
     takes(null);
-    const me = { key, name: set.name, make: game.mark.make };
+    const me = {
+      key,
+      name: set.name,
+      make: game.mark.make,
+      wears: wornAs(dressing.locker.wear),
+    };
     online = new Online(game, wire, me, { world: game.world.name, laps }, lobby, {
       travel,
       built: (done) => {
@@ -553,6 +576,7 @@ async function play(): Promise<void> {
       },
       begins: () => {
         drives();
+        dressing.begins();
         announces();
       },
       drives: (m) => {
@@ -596,6 +620,7 @@ async function play(): Promise<void> {
 
   if (query.has('auto')) start(ride);
   else pick(ride);
+  void dressing.readies(ride);
   if (server && roomOf(location)) void together();
 
   // ---- sound: a phone lets a page make none before it was touched
@@ -747,6 +772,7 @@ async function play(): Promise<void> {
   const ends = (): void => {
     $('#hud').hidden = $('#gear').hidden = true;
     const { mission, bout, world } = game;
+    dressing.ends();
     if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
     if (bout && own) counts(own);
     else if (bout && !cup()) {
@@ -772,6 +798,7 @@ async function play(): Promise<void> {
     const rules = rulesOf(now);
     if (nextOf(now)) return;
     set.won[rules] = Math.min(set.won[rules] ?? 9, comes(now, game.mark.make));
+    dressing.cup(now, game.mark.make);
     keep(set);
   };
   let owed = 0;
@@ -846,6 +873,7 @@ async function play(): Promise<void> {
       return;
     }
     sound?.engines(game, game.ear);
+    dressing.step(ms);
     hud.say(game.news);
     hud.draw();
     if (!settled(game)) return;

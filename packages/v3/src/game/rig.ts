@@ -4,7 +4,7 @@ import { chain, hung, moved, rotation, translation, type Mat4, type Vec3 } from 
 import type { Part, Vehicle } from '../models/kit';
 import type { Pose } from '../models/place';
 import type { Assembled } from '../work/jobs';
-import { makeModel, Solid, type Model } from '../world/solid';
+import { letGo, makeModel, Solid, type Model } from '../world/solid';
 
 /** What vehicles of one make share while they are whole. */
 export interface Stock {
@@ -27,6 +27,17 @@ export function makeStock(r: Renderer, { vehicle, shaped }: Assembled, under?: V
     models: vehicle.parts.map((p, i) => model(p.name, p.vol, under?.parts[i]!.vol)),
     frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v).h)),
   };
+}
+
+/** Nobody drives any of these any more, nor will. */
+export function dropStock(r: Renderer, { models, frames }: Stock): void {
+  const all = new Set<Handle>(frames.flat());
+  for (const { h, rough, distant } of new Set(models)) {
+    all.add(h);
+    if (rough) all.add(rough);
+    letGo(r, distant);
+  }
+  for (const h of all) r.release(h);
 }
 
 /** What a car has on its roof to shoot with. */
