@@ -740,7 +740,7 @@ export class Scene implements Still {
    * `s`: it may be hurt. */
   afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
     const { r, bigger } = this;
-    const least = r.size(x, y);
+    const least = r.size(x, y) * (model.kind.reads ? 0.5 : 1);
     const hurt = h !== model.h;
     if (hurt && s!.asOf !== h) this.asks(s!);
     const looks = (hurt ? s!.distant : model.distant)?.looks;
