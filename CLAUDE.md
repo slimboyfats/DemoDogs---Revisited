@@ -541,6 +541,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`nose`): whoever steers by the picture, with keys above all, missed everything otherwise. Judge it by laps of a stand-in for a thumb
   at 0, 100 and 250 ms, and in the arena by how long it takes to things and to bare places (`LATER=30` for `gets.ts` and
   `turns.ts` in `tools/lab` of the shared folder).
+- **V3's picture stands between two steps of the rules** (game/between.ts, beat.ts), so all glides alike on a screen of
+  60, 90, 120 or 144 pictures a second. `Beat` says how many steps a picture is due and how far the rules are ahead of
+  the moment it shows; `Between.shows` has everything stand there, draws, and puts it all back to the last digit, so no
+  rule ever knows (between.test.ts holds a round's `print` to that). Much goes on only every other step (loose cubes,
+  scrap, missiles): something new that flies is a line in `flying` or `drifts` there, or it trembles at 120. A headless
+  browser shows 60, where nothing is in between: call `shows` with half a step to see it. `Pace` gives up sharpness
+  before evenness and leaves alone for a while what was too sharp; it `rests` at 60 while there is only something to
+  pick or to read, and no more than four million points are ever drawn (`POINTS` in main.ts).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`; in the arena
