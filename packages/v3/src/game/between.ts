@@ -171,7 +171,10 @@ export class Between {
     }
     if (!on) return;
     this.drifted = true;
-    const { all, each, n } = this.loose;
+    const { cubes } = game.fx;
+    // the cubes fly by the time alone
+    this.put(cubes.bits as unknown as Moves, 'now', cubes.bits.now + on);
+    const { all, each, n } = cubes.rows;
     if (this.floats.length < all.length) this.floats = new Float32Array(all.length);
     this.floats.set(all.subarray(0, n * each));
     for (let o = 0; o < n * each; o += each) {
@@ -194,21 +197,13 @@ export class Between {
     }
   }
 
-  /** The loose cubes there are to be looked at: a row of numbers for each, its place first, then how
-   * fast it goes and how big it is. */
-  private get loose(): { all: Float32Array; each: number; n: number } {
-    const { cubes } = this.game.fx;
-    const all = cubes['all'];
-    return { all, each: all.length / cubes['most'], n: cubes.count };
-  }
-
   private back(): void {
     const { things, keys, was } = this;
     for (let i = things.length - 1; i >= 0; i--) things[i]![keys[i]!] = was[i]!;
     things.length = keys.length = was.length = 0;
     if (!this.drifted) return;
     this.drifted = false;
-    const { all, each, n } = this.loose;
+    const { all, each, n } = this.game.fx.cubes.rows;
     all.set(this.floats.subarray(0, n * each));
     if (!this.game.bout) return;
     const { x, y, z, awake } = this.game.bout.scrap as unknown as Flies;

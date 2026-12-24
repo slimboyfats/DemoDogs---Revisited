@@ -62,11 +62,11 @@ const enum F {
   VX,
   VY,
   VZ,
+  SIZE,
   AGE,
   LIFE,
   FALL,
   DRAG,
-  SIZE,
   M,
   FROM,
   DICE,
@@ -98,6 +98,12 @@ export class Cubes {
 
   get count(): number {
     return this.n + this.bits.n;
+  }
+
+  /** The puffs there are: a row of so many numbers for each, its place first, then how fast it goes and
+   * how big it is. */
+  get rows(): { all: Float32Array; each: number; n: number } {
+    return { all: this.all, each: FIELDS, n: this.n };
   }
 
   clear(): void {

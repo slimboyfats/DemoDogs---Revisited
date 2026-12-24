@@ -32,6 +32,8 @@ const { BORN, LIFE, WIDE, SWELLS, BURNT, STREAK, PAINT } = FLOWN;
  */
 export class Bits implements Flown {
   n = 0;
+  /** What time it is for them. The chip has them where they are by then, so a picture between two steps
+   * needs no more than another time (game/between.ts). */
   now = 0;
   readonly floats: Float32Array;
   private readonly bytes: Uint32Array;
