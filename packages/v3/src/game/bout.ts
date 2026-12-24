@@ -978,6 +978,7 @@ export class Bout {
 
   *print(): Generator<number> {
     yield this.left;
+    yield this.finish.run;
     for (const p of this.pads.all) yield p.back;
     yield* this.scrap.print();
     yield* this.drops.print();

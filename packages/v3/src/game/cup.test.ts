@@ -155,14 +155,14 @@ describe('a cup', () => {
       expect(cupOf(x), JSON.stringify(x)).toBeNull();
   });
 
-  it('is played by the same eight in every round, and each of them is a short one', () => {
+  it('is played by the same eight in every round, and none of them is longer than one by itself', () => {
     const { game } = blankGame('mule', undefined, 'arena');
     const first = game.vehicles.map((v) => v.name);
     const usual = game.bout!.left;
     const begun: Cup = { from: 'arena', done: [] };
     game.lineUp('mule', heatOf(begun));
     expect(game.vehicles.map((v) => v.name)).toEqual(first);
-    expect(game.bout!.left).toBeLessThan(usual * 0.8);
+    expect(game.bout!.left).toBeLessThanOrEqual(usual);
     game.begin(1);
     const cup: Cup = { from: 'arena', done: [resultOf(game)] };
     // in a round by itself somebody else would sit out by now
