@@ -877,7 +877,7 @@ export class Renderer {
       lit(p);
       gl.uniform3fv(p.u('u_ground'), this.earth);
       gl.uniform2f(p.u('u_age'), ...this.marks.age);
-      this.marks.draw(gl, p.u('u_ice'));
+      this.marks.draw(gl, p.u('u_icy'));
     }
     if (this.pools.n) {
       gl.uniformMatrix4fv(programs.pool.use().u('u_vp'), false, vp);

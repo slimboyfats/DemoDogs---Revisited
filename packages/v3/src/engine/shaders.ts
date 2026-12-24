@@ -874,7 +874,7 @@ flat out vec3 v_dark;
 flat out vec3 v_dim;                   // and both of them in the shade
 flat out vec3 v_dimmer;
 uniform vec3 u_ground[8];              // the road, what tyres leave on it; earth, grass, ice, and it trodden
-uniform float u_ice;                   // whether it is those on ice that are drawn now, or all others
+uniform float u_icy;                   // whether it is those on ice that are drawn now, or all others
 vec3 lit(vec3 color, float sun) {
   return shown((color + 0.022) * SUN * u_sun.z * sun + (color + 0.035) * SKY);
 }
@@ -887,7 +887,7 @@ void main() {
   v_p = (k == 1 || k == 2 ? b + along * wide : a - along * wide)
     + vec2(-along.y, along.x) * (k >= 2 ? wide : -wide);
   bool icy = a_look.z > 7.5;
-  gl_Position = a_look.x > 0.0 && icy == (u_ice > 0.5) ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_Position = a_look.x > 0.0 && icy == (u_icy > 0.5) ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   v_ends = vec4(a, b);
   // the last two in five of them fade, so none is gone at once
   float old = mod(u_age.x - 1.0 - float(gl_InstanceID) + u_age.y, u_age.y) / u_age.y;
@@ -908,7 +908,7 @@ flat in vec3 v_light;
 flat in vec3 v_dark;
 flat in vec3 v_dim;
 flat in vec3 v_dimmer;
-uniform float u_ice;
+uniform float u_icy;
 uniform vec3 u_eye;
 uniform vec3 u_sun;
 ${HAZE}
@@ -931,7 +931,7 @@ void main() {
   }
   // what is white leaves the ground as it is, as the darker of the two is what is seen, and on ice,
   // where it is the lighter, what is black
-  o_color = vec4(vec3(1.0 - u_ice), 1.0);
+  o_color = vec4(vec3(1.0 - u_icy), 1.0);
   if (in_ <= 0.0) return;
   much = min(much, 1.0);
   // it lies in the same light as the ground does there
