@@ -83,6 +83,10 @@ const MOVING = { ahead: 190, about: 300 } as const;
 const OVER = { from: 0.72, to: 0.93 } as const;
 /** A block takes in no less than this many points of the screen, or bigger ones are drawn. */
 const LEAST = 1.7;
+/** How high up the middle of a thing is, more or less; and what is right beside the eye counts as this
+ * part of how far off it is, as nobody sees it there. */
+const MIDDLING = 40;
+const SIDEWAYS = 0.4;
 
 /** What draws things of blocks: lit there and then, or painted before. */
 type Blocks = 'block' | 'thing' | 'sun' | 'pane';
@@ -191,9 +195,10 @@ export class Renderer {
   /** The domes over the homes of an arena, for this frame. */
   readonly domes: Domes;
   /** Where the eye was when what is kept was last seen to, the place the picture was about, and how
-   * many points of the screen a block a thousand off is broad. */
+   * many points of the screen a block a thousand off is broad. `ahead`: which way the eye looks. */
   private from: Vec3 = [0, 0, 0];
   private at: Vec3 = [0, 0, 0];
+  private ahead: Vec3 = [0, 1, 0];
   private broad = 1;
   private shadow: Target | null = null;
   private shape = '';
@@ -378,10 +383,13 @@ export class Renderer {
     return this.kept.knows(area, high);
   }
 
-  /** How big the blocks have to be of what is so far off, seen from the eye. */
+  /** How big the blocks have to be of what is so far off. What counts is how far ahead of the eye it
+   * is and not how far from it: towards its edges a picture shows all a good deal bigger. */
   size(x: number, y: number): number {
-    const far = Math.hypot(x - this.from[0], y - this.from[1]);
-    return (LEAST * far) / (this.broad * 1000);
+    const { from, ahead } = this;
+    const [dx, dy] = [x - from[0], y - from[1]];
+    const deep = dx * ahead[0] + dy * ahead[1] + (MIDDLING - from[2]) * ahead[2];
+    return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
   }
 
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
@@ -569,6 +577,8 @@ export class Renderer {
     bind(this.gl, UNIT.u_mats, this.matTex);
     this.from = eye;
     this.at = cam.at;
+    const off = cam.at.map((v, i) => v - eye[i]!) as [number, number, number];
+    this.ahead = off.map((v) => v / Math.hypot(...off)) as [number, number, number];
     this.broad = this.canvas.height / (2 * Math.tan(cam.lens / 2) * 1000);
     this.kept.step(
       this.still,

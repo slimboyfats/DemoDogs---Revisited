@@ -81,15 +81,17 @@ function whole(look: number, shirt: number, up: boolean): Volume {
   return v;
 }
 
-/** The same for one who is but a dozen points high in the picture: one box with all of that painted on
- * it, which is all that is left of it there. */
+/** The same for one who is a dozen points high in the picture, or two: one box with all of that painted
+ * on it, eyes and all, as it costs nothing what the side of a box looks like. */
 function painted(look: number, shirt: number): Volume {
   const { fur, mask, ears } = FANS[look % FANS.length]!;
   return new Volume(6, 5, 9).shape((x, y, z) => {
     if (!within(y, 1, 4)) return 0;
-    if (z < 5) return shirt;
+    if (z < 5) return z < 2 ? M.denim : shirt;
     if (z < 8 && !within(x, 1, 5)) return ears;
-    return y < 2 && z < 7 && within(x, 2, 4) ? mask : fur;
+    if (y > 2 || z > 8) return fur;
+    const eyes = within(z, 6, 7);
+    return within(x, 2, 4) ? (eyes ? fur : mask) : eyes ? M.black : fur;
   });
 }
 
