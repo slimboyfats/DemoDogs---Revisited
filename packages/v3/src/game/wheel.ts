@@ -135,6 +135,8 @@ export class Wheel implements Wonder {
   gone = 0;
   private readonly m: Solid['m'];
   private readonly look: Look;
+  /** How each of the skittles stands there, while it does. */
+  private readonly pins: Solid['m'][] = [];
 
   constructor(
     private readonly game: Game,
@@ -145,6 +147,10 @@ export class Wheel implements Wonder {
     [this.x, this.y] = [s.x, s.y];
     this.m = s.m.slice();
     this.look = new Look(game, this, this.m, [s.x, s.y]);
+    const { whole } = bout.arena;
+    game.world.near(0, 0, whole.x1, (o) => {
+      if (o.model.name === 'skittle') this.pins.push(o.m.slice());
+    });
   }
 
   // ---- how it is with it
@@ -327,6 +333,28 @@ export class Wheel implements Wonder {
     if (v === game.me) game.felt = 1;
   }
 
+  /** Those of the skittles that are down are set up again at the end of the lane it is bound for: it
+   * takes it so long to get there that nobody sees where they came from. */
+  private racks(): void {
+    const { game, pins, vx, vy } = this;
+    const { world, fx } = game;
+    let first = true;
+    for (const m of pins) {
+      const s = new Solid(world.model('skittle'), m.slice());
+      if (s.x * vx + s.y * vy < 0) continue;
+      let there = false;
+      world.near(s.x, s.y, 6, (o) => {
+        there ||= o.model.name === 'skittle' && !o.gone;
+      });
+      if (there) continue;
+      world.adds(s);
+      if (fx.seen(s.x, s.y))
+        for (let i = 0; i < 4; i++) fx.dust(s.x, s.y, 0, world.land.top(s.x, s.y), 6);
+      if (first) game.noise('pins', s.x, s.y, 0.3);
+      first = false;
+    }
+  }
+
   /** Off it goes, that way and that fast, and is theirs from now on. */
   private sets({ a, to }: { a: number; to: number }, fast: number, who: number): void {
     const { game, bout, x, y } = this;
@@ -334,16 +362,17 @@ export class Wheel implements Wonder {
     const by = game.vehicles[who];
     const saved =
       this.to >= 0 && by?.team === this.to && this.whose >= 0 && this.by?.team !== this.to;
+    [this.vx, this.vy] = [Math.cos(a) * fast, Math.sin(a) * fast];
     if (this.ready) {
       // what it hung in goes to pieces
       this.s.by = who;
-      [this.s.blowX, this.s.blowY] = [Math.cos(a) * fast * 0.5, Math.sin(a) * fast * 0.5];
+      [this.s.blowX, this.s.blowY] = [this.vx * 0.5, this.vy * 0.5];
       game.ruins.crumble(this.s);
+      this.racks();
       this.hop(HOPS.out);
     } else this.hop(HOPS.again);
     this.does = 'rolls';
     this.t = this.cut = this.gone = 0;
-    [this.vx, this.vy] = [Math.cos(a) * fast, Math.sin(a) * fast];
     [this.whose, this.to] = [who, to];
     if (who >= 0) this.rests[who] = game.time + PUSH.every;
     fx.jolt(x, y, 7);
@@ -732,9 +761,10 @@ export class Wheel implements Wonder {
     const part = by && !by.driven && theirs ? SMASHES.gentle : 1;
     const most = Math.min(SMASHES.most, p.n * SMASHES.part) * part;
     const n = most < SMASHES.least ? 0 : bout.scrap.bowls(p, vx, vy, Math.floor(most), this.whose);
+    // there is nothing yet: right through the empty dome
+    if (!n) return;
     this.vx *= SMASHES.keeps;
     this.vy *= SMASHES.keeps;
-    if (!n) return;
     if (fx.seen(p.x, p.y)) {
       bang(fx, p.x, p.y, p.high, 2.4);
       bang(fx, p.x, p.y, p.high + 20, 1.4);

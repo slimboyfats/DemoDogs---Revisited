@@ -125,7 +125,11 @@ describe('the giant wheel', () => {
       return l;
     };
     expect(pins()).toHaveLength(10);
+    // somebody has been there before, but they are set up again as it sets out
+    for (const s of pins().slice(0, 7)) game.ruins.crumble(s);
+    expect(pins()).toHaveLength(3);
     rams(me, a);
+    expect(pins()).toHaveLength(10);
     stage.goes(2.6, still);
     expect(pins()).toHaveLength(0);
   });
