@@ -2,6 +2,7 @@ import { grown, within, type Area } from '../engine/area';
 import { chain, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { glitter } from '../fx/cats';
+import { RING } from '../models/arms';
 import { thing } from '../work/shelf';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
@@ -23,9 +24,9 @@ interface Lob {
   t: number;
 }
 
-/** Half a side of a hairball, and of the ring it comes down in. */
+/** Half a side of a hairball, and of the ring it comes down in, in the blocks that is made of. */
 const HALF = 7.5;
-const RING = 18.5;
+const RIM = (RING.wide * RING.fine) / 2;
 /** How big one is drawn for each block of its blast. */
 const BIG = 1 / 14;
 
@@ -41,10 +42,10 @@ export function ring(
   t: number,
   big = 1,
 ): void {
-  const wide = (1 + (1 - Math.min(1, k * 1.4)) * 0.9) * big;
+  const wide = ((1 + (1 - Math.min(1, k * 1.4)) * 0.9) * big) / RING.fine;
   const [c, s] = [Math.cos(t * 1.6) * wide, Math.sin(t * 1.6) * wide];
   lies.set([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0]);
-  lies.set([x - (c - s) * RING, y - (s + c) * RING, z + 0.4, 1], 12);
+  lies.set([x - (c - s) * RIM, y - (s + c) * RIM, z + 0.4, 1], 12);
   r.draw(look, lies);
 }
 
