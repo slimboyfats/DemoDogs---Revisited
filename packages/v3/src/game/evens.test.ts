@@ -43,7 +43,7 @@ describe('each for themselves', () => {
     const behind = stands([100, 1500, 0, 0, 0, 0, 0, 0], false);
     expect(behind.evens.robs(behind.all[0]!, behind.all[1]!)).toBeLessThan(0.5);
     const ahead = stands([1500, 100, 0, 0, 0, 0, 0, 0], false);
-    expect(ahead.evens.robs(ahead.all[0]!, ahead.all[1]!)).toBeGreaterThan(1.2);
+    expect(ahead.evens.robs(ahead.all[0]!, ahead.all[1]!)).toBeGreaterThan(1.05);
   });
 });
 

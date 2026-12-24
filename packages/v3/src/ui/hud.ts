@@ -250,6 +250,8 @@ export class Hud {
       const n = same ? Number((same as HTMLElement).dataset.times) + 1 : 1;
       same?.remove();
       const d = el('div', n > 1 ? `${text} \u00d7${n}` : text, `${tone ?? ''} ${big ? 'big' : ''}`);
+      // the last seconds are counted in great figures
+      d.classList.toggle('count', big === true && text.length < 3);
       Object.assign(d.dataset, { says: text, times: String(n) });
       // big news takes the place of the big news before it
       if (big) for (const old of this.tells.querySelectorAll('.big')) old.remove();
