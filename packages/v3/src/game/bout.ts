@@ -523,6 +523,7 @@ export class Bout {
   /** Somebody has struck one, for such a part of what that has. */
   private strikes(v: Vehicle, part: number): void {
     const { time } = this.game;
+    this.thieves.meets(v, time);
     const was = this.struck.get(v);
     const s = was && time < was.last + MERCY.goes ? was : { part: 0, last: 0, ends: 0 };
     s.part += part;
@@ -729,9 +730,10 @@ export class Bout {
   /** Two that are against each other ran into one another: if that was hard, whoever had its nose in
    * the other knocks a great part of what that one carried loose, and has most of it. */
   rammed(a: Vehicle, b: Vehicle, x: number, y: number, z: number, speed: number): void {
-    if (speed < RAMS.from) return;
     const { spared, game } = this;
     const { me, time } = game;
+    for (const v of [a, b]) this.thieves.meets(v, time);
+    if (speed < RAMS.from) return;
     const hard = Math.min(RAMS.most, RAMS.least + (speed - RAMS.from) / RAMS.all);
     const [p, q] = [a.spec.mass * (40 + a.speed), b.spec.mass * (40 + b.speed)];
     let felt = false;

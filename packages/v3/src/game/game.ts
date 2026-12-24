@@ -158,6 +158,10 @@ const SWINGS = 7;
 const LOOKS_DOWN = new Set<Vehicle['spec']['kind']>(['post', 'beast']);
 /** How hard a vehicle must run into what is built to last for it to be worth a round. */
 const RAMS = 45;
+/** In an arena anybody gets through what they push against, stepping on it, for so many seconds: they
+ * stood before a wall for good, too slow to break it. How slow that is, and how long they may lose
+ * touch. */
+const PUSHES = { lasts: 0.3, slow: 140, lets: 0.25 } as const;
 /** How many rounds a blast beside it is worth against what is built to last. */
 const BLOWN = 18;
 /** How fast one must run into a post of the cats' to bring it down, the car's weight behind it, if
@@ -2277,6 +2281,15 @@ export class Game {
     return true;
   }
 
+  /** Whether somebody has pushed against what is in their way for long enough. */
+  private pushes(v: Vehicle): boolean {
+    const { time } = this;
+    if (!this.bout || v.gas <= 0 || v.speed > PUSHES.slow) return false;
+    if (time > v.pushed + PUSHES.lets) v.pushes = time;
+    v.pushed = time;
+    return time > v.pushes + PUSHES.lasts;
+  }
+
   /** Into something that stands: whoever is harder goes on. */
   private crash(
     v: Vehicle,
@@ -2291,7 +2304,7 @@ export class Game {
     const { ram, mass } = v.spec;
     const hard = Math.max(0, speed) * ram;
     // a heavy one leans on it and grinds on, too, however slowly it goes
-    const grinds = ram > 1.5 && speed > 1 ? 8 + ram : 0;
+    const grinds = (this.pushes(v) || ram > 1.5) && speed > 1 ? 8 + ram : 0;
     const r = Math.max(grinds, Math.min(13, (hard - 70) / 26));
     // a heavy one goes through what a car stops at; what does not give way in an arena is for all of
     // them to bounce off

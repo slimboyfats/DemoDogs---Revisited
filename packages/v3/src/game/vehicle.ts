@@ -109,8 +109,9 @@ const ICE = {
   floats: 0.4,
 } as const;
 /** For so many seconds after a blow has thrown or spun it round it goes where that sent it; up in the
- * air they pass more slowly. What counts as one: so much up, or so much round. */
-const REELS = { lasts: 0.5, up: 45, round: 0.9, air: 0.4 } as const;
+ * air they pass more slowly. What counts as one: so much up, or so much round. Whoever drives is
+ * thrown only so much of as high as the others, and it takes so much up to have them lose speed. */
+const REELS = { lasts: 0.5, up: 45, round: 0.9, air: 0.4, driven: 0.64, hard: 100 } as const;
 /** How far a mech gets with a step of each foot. */
 export const STRIDE = 96;
 
@@ -205,6 +206,9 @@ export class Vehicle {
   tuned: Tuned | null = null;
   /** Seconds in which it is a blow and not its driver that says which way it turns. */
   reels = 0;
+  /** Since when it has been pushing against something that stands in its way, and when it last did. */
+  pushes = 0;
+  pushed = -1;
   /** Whether it comes round on the spot now. */
   whips = false;
   /** How often it can still jump before it is back on the ground, and whether the button is still
@@ -463,7 +467,9 @@ export class Vehicle {
         const gas = c.gas * (1 - lets * CUTS.gas);
         const force =
           spec.push * zip * (this.boosting ? 2.1 : 1) * gas * (1 - slick * (1 - ICE.push));
-        if (u < top) u += force * (1 - sq(Math.max(0, u / top)) * 0.86) * dt;
+        // sent rolling backwards it brakes as well, to do soon again what it is told
+        const back = tuned && u < 0 ? this.stops : 0;
+        if (u < top) u += (force * (1 - sq(Math.max(0, u / top)) * 0.86) + back) * dt;
         if (u > top) u -= (u - top) * (wades ? 3 : 1.5) * dt;
       } else u *= Math.exp(-0.75 * holds * dt);
       if (lets && u > CUTS.least) u -= (u - CUTS.least) * CUTS.slows * lets * dt;
@@ -544,14 +550,18 @@ export class Vehicle {
     return on;
   }
 
+  /** How hard its brakes hold it on what is under it. */
+  private get stops(): number {
+    const { spec, holds, tuned } = this;
+    return spec.stop * (1 - (1 - holds) * (1 - ICE.stops)) * (tuned?.zip ?? 1);
+  }
+
   /** Slower, and then backwards; but one that is pointed ahead all the while only slows down. */
   private brake(dt: number, c: Controls, u: number): number {
-    const { push } = this.spec;
-    const stop = this.spec.stop * (1 - (1 - this.holds) * (1 - ICE.stops));
     const zip = this.tuned?.zip ?? 1;
-    if (u <= 6) return Math.max(-95 * zip, u - push * zip * dt);
+    if (u <= 6) return Math.max(-95 * zip, u - this.spec.push * zip * dt);
     const ahead = c.gas > 0 && c.want !== null && Math.abs(turn(this.a, c.want)) < 2;
-    return Math.max(ahead && u > CRAWL - 1 ? CRAWL : 0, u - stop * zip * dt);
+    return Math.max(ahead && u > CRAWL - 1 ? CRAWL : 0, u - this.stops * dt);
   }
 
   /** A mech has no boost, it has jets in its feet: up it goes, over whatever is in the way. */
@@ -714,12 +724,20 @@ export class Vehicle {
   }
 
   /** Thrown up and tipped, by a blast beside it. In an arena each one more does less to one that is
-   * on its way up already: a whole row of crates throws it no higher than one good blow. */
+   * on its way up already: a whole row of crates throws it no higher than one good blow, and nobody
+   * who drives half across the pitch. A light one takes nothing off their speed. */
   toss(up: number, pitch: number, roll: number): void {
     if (this.spec.kind === 'post') return;
-    const most = this.tuned?.air.most ?? Infinity;
-    this.vz += Math.min(up, most) * (up > 0 ? clamp(1 - this.vz / most, 0, 1) : 1);
-    if (up > REELS.up) this.reels = REELS.lasts;
+    const air = this.tuned?.air;
+    const most = (air?.most ?? Infinity) * (this.driven ? REELS.driven : 1);
+    const hard = Math.min(up, most);
+    this.vz += hard * (up > 0 ? clamp(1 - this.vz / most, 0, 1) : 1);
+    if (up > REELS.up) {
+      this.reels = REELS.lasts;
+      const light = Math.max(1, REELS.hard / hard);
+      const keeps = air && this.driven ? (air.along * light) / this.speed : 1;
+      if (keeps < 1) [this.vx, this.vy] = [this.vx * keeps, this.vy * keeps];
+    }
     this.z += up > 60 ? 1.6 : 0;
     this.pitching += pitch;
     this.rolling += roll;

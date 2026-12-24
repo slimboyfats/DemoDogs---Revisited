@@ -314,6 +314,29 @@ describe('driving in an arena', () => {
     }
   });
 
+  it('gets one through a wall one stands before, by stepping on it for a moment', () => {
+    for (const make of ['bruiser', 'wasp'] as const)
+      for (const off of [0, 0.3, 0.6]) {
+        stage.again(make);
+        const { game, me } = stage;
+        let house: Solid | null = null;
+        game.world.near(0, 0, 4000, (s) => {
+          if (s.model.name === 'house6') house ??= s;
+        });
+        const { x, y, reach } = house!;
+        // its nose at the wall, the middle of the house before it or a little to the side
+        stage.put(me, x - reach, y + off * reach, 0);
+        let t = 0;
+        let there = Infinity;
+        stage.goes(5, () => {
+          t += 1 / 120;
+          if (me.x > x + reach + 40) there = Math.min(there, t);
+          return { gas: 1, want: 0 };
+        });
+        expect(there, `${make} ${off}`).toBeLessThan(3.4);
+      }
+  });
+
   it('is led round by the boards instead of stopped by them', () => {
     for (const make of MAKES) {
       stage.again(make);
@@ -333,7 +356,11 @@ describe('driving in an arena', () => {
     }
   });
 
-  it('is thrown about by a glove, however tall whoever punches, and no faster than one can follow', () => {
+  it.each([
+    ['', false, 560, 760],
+    [', and less so if somebody drives it', true, 200, 440],
+  ] as const)('is thrown about by a glove, however tall whoever punches%s', (...of) => {
+    const [, driven, least, most] = of;
     for (const tall of ['mech', 'bigpaw', 'bruiser'] as const) {
       const { game } = stage;
       const there = (): Vehicle | undefined => game.vehicles.find((v) => v.name === tall);
@@ -345,16 +372,18 @@ describe('driving in an arena', () => {
       foe.team = 1 - me.team;
       stage.put(me, 260, 600, 0, 420);
       stage.put(foe, 130, 600, 0, 420);
+      me.driven = driven;
       for (let i = 0; i < 100; i++) me.load!.takes(me, 3, i, me.x, me.y, 20);
       (Reflect.get(game.arms, 'gloves') as Gloves).throws(foe, 0);
-      let most = 0;
+      let fast = 0;
       for (let i = 0; i < 40; i++) {
         game.step({ ...idle(), ...gas, want: 0 });
-        most = Math.max(most, me.speed);
+        fast = Math.max(fast, me.speed);
       }
       expect(me.load!.n, tall).toBeLessThan(75);
-      expect(most, tall).toBeGreaterThan(560);
-      expect(most, tall).toBeLessThan(760);
+      expect(me.reels, tall).toBeGreaterThan(0);
+      expect(fast, tall).toBeGreaterThan(least);
+      expect(fast, tall).toBeLessThan(most);
     }
   });
 });

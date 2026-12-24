@@ -342,14 +342,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Whoever plays an arena for the first time can follow what happens** (what a whole evening of playing it as somebody
   new came to). A blow has one for a moment (`Vehicle.reels`): the picture stands still meanwhile, whichever way that
   spins the vehicle, and only then goes round after it (`HELD` in game/chase.ts); blows that come one upon another throw
-  nobody higher than one good one (`Air.most`: 670 blocks up in the canyon before that), and the picture goes up with
-  them (`ROOM`). Whoever was struck, and lost enough by it, is left alone for two seconds (`MERCY` in game/bout.ts; they
-  blink). What is said is said once and where one looks: what comes and goes beside the vehicle with the name of whoever
-  had it (`Sums`, `Sums.taker`), what one holds by its button, and in the lines at the top only what others do. What to
-  do is said by the `Coach` (game/coach.ts), one thing at a time, when there is a use for it, and never again once they
-  have done it (`kept().knows`). Names and signs over the pitch keep off what is on the screen already (`Clear` in
-  ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in game/pieces.ts). `tools/w/feel` in the shared
-  folder plays rounds as somebody new would and takes a picture every two seconds: look at those after a change.
+  nobody higher than one good one (`Air.most`: 670 blocks up in the canyon before that), nor whoever drives further than
+  a bit (`Air.along`), and the picture goes up with them (`ROOM`). Whoever was struck, and lost enough by it, is left
+  alone for two seconds (`MERCY` in game/bout.ts; they blink), and whoever was hit or run into at all is hardly worth
+  going for to the others for six (`RESTS` in game/thieves.ts). Judge a change to any of that by how much of a round
+  whoever drives flies about or slides and cannot do what they want (`tools/lab/thrown.py`): 8 per cent in teams, about
+  15 each for themselves; before that it was 14 and 25. What is said is said once and where one looks: what comes and
+  goes beside the vehicle with the name of whoever had it (`Sums`, `Sums.taker`), what one holds by its button, and in
+  the lines at the top only what others do. What to do is said by the `Coach` (game/coach.ts), one thing at a time, when
+  there is a use for it, and never again once they have done it (`kept().knows`). Names and signs over the pitch keep
+  off what is on the screen already (`Clear` in ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in
+  game/pieces.ts). `tools/w/feel` in the shared folder plays rounds as somebody new would and takes a picture every two
+  seconds: look at those after a change.
 - **What is let go at one another in an arena** is one button and always to be had: crates hang in rows across the way
   to the middle (`spots` in world/pitch.ts), bigger than those of a race and back after `LATER` s, and whoever has had
   nothing for `LOADS` s has a missile. Each is a file of its own with its numbers at the top (missiles.ts, hooks.ts: a
