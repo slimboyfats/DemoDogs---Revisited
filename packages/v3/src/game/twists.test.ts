@@ -96,6 +96,8 @@ describe('twists', () => {
     run(game, 3);
     expect(game.bout!.twists.armed).toBe('wave');
     expect(game.me.special?.kind).toBe('wave');
+    game.arms.give(game.me, 'laser');
+    expect(game.me.special?.kind).toBe('wave');
     game.me.special = null;
     run(game, 1.6);
     if (game.me.alive) expect(game.me.special).toMatchObject({ kind: 'wave' });

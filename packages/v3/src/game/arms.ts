@@ -171,6 +171,9 @@ export class Arms {
 
   /** One has that now, in place of what it had; or `more` of the same, if it was that. */
   give(v: Vehicle, kind: Arm, more = HOLDS[kind]): void {
+    // while everybody has the same there is nothing else, whatever comes out of a crate
+    const same = this.game.bout?.twists.armed;
+    if (same && same !== kind) [kind, more] = [same, HOLDS[same]];
     const s = v.special;
     const had = s?.kind === kind && !s.on ? s.left : 0;
     v.special = { kind, left: Math.min(HOLDS[kind], had + more), on: false };

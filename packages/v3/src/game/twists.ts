@@ -35,8 +35,9 @@ const WORDS: Readonly<Record<Exclude<Twist, 'arms'>, readonly [name: string, doe
   moon: ['MOON JUMPS', 'JUMP high, press again to SLAM down on them'],
   raid: ['DOMES DOWN', 'Nobody is safe at home: smash their planet, guard yours'],
 };
-/** What all have over and over, one of these: not the missiles they have anyway. */
-const ARMED: readonly Arm[] = ['glove', 'ball', 'wave', 'laser', 'strike'];
+/** What all have over and over, one of these: not the missiles they have anyway, nor planes, that would
+ * hide all there is behind them. */
+const ARMED: readonly Arm[] = ['salvo', 'ball', 'wave', 'laser'];
 /** Seconds until one has the next of them. */
 const AGAIN = 1.1;
 
@@ -64,7 +65,7 @@ export class Twists {
   /** What is on, or about to begin. */
   on: Twist | null = null;
   /** What everybody has over and over. */
-  private arm: Arm = 'glove';
+  private arm: Arm = 'salvo';
   private since = 0;
   /** Those of this round, dealt as it begins, and when they come. */
   private dealt: { readonly is: Twist; readonly at: number }[] | null = null;
