@@ -80,6 +80,19 @@ describe('a flip', () => {
     expect(me.speed).toBeCloseTo(speed, 0);
   });
 
+  it('is no way to get about: one after another gains little', () => {
+    const gets = (over: boolean): number => {
+      const me = set(stage, 'bruiser');
+      let n = 0;
+      stage.goes(5, () => {
+        n = me.flying || n < 5 ? n + 1 : 0;
+        return { gas: 1, want: 0, jump: over && (n < 5 || (n > 18 && n < 24)) };
+      });
+      return me.x + 200;
+    };
+    expect(gets(true)).toBeLessThan(gets(false) * 1.2);
+  });
+
   test.each([
     ['blows up whoever it hits', true, false],
     ['is what does that: a jump at the same speed does not', false, true],

@@ -181,7 +181,7 @@ export class Smash {
   /** Whether one goes so fast that it blows up whoever it hits. */
   hot(v: Vehicle): boolean {
     const top = v.spec.top * (v.tuned?.zip ?? 1);
-    return v.flips > 0 ? v.speed > top * FLIPS.from : v.ahead > top * HOT.from;
+    return v.flips > 0 && v.fierce ? v.speed > top * FLIPS.from : v.ahead > top * HOT.from;
   }
 
   /** What hands mean that point about at something, or hold the boost and point about at somebody:

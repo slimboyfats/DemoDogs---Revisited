@@ -494,13 +494,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   that it was one in eight, nearly all on ice and more than half online.
 - **In the arena JUMP pressed again in the air is a flip** (`FLIP` in game/vehicle.ts; where the world's air `slams` it
   stays a slam): over once the way the thumb points, or the keys that are down, with a burst of speed that wants no tank;
-  with no hands on it, it is a hop. While it goes over (`Vehicle.flips`) and is fast enough (`FLIPS` in smash.ts) it is `hot`:
-  whoever it hits is blown up, and it is led to somebody near that way. It ends a blow (`reels`), is over before the wheels
-  touch, and only the vehicle turns, never the camera: whatever sits on one goes by `Vehicle.frames`. Down again with the
-  nose the way one goes pays a little boost, sideways costs speed (`LANDS`). A thumb held to the side is a drift (`SWINGS`):
-  the tank fills, and it flies along once it is straight. How a make jumps, falls, bounces, flips and leans is `Spec.air` and
-  `sways`: turn those to tell makes apart, never `turn`, `grip` or `nimble`, which are what a thumb gets there by. Judge a
-  change by the steering labs (nothing may change there) and by whole rounds with stand-ins who flip and who never do.
+  with no hands on it, it is a hop. While it goes over (`Vehicle.flips`) and is fast enough (`FLIPS` in smash.ts) it is
+  `hot`: whoever it hits is blown up, and it is led to somebody near that way. One that follows too soon on another has
+  little in it (`fresh`, `rests`), or everyone would flip all the way instead of driving. It ends a blow (`reels`), is
+  over before the wheels touch, and only the vehicle turns, never the camera: whatever sits on one goes by
+  `Vehicle.frames`. Down again with the nose the way one goes pays a little boost, sideways costs speed (`LANDS`). A
+  thumb held to the side is a drift (`SWINGS`): the tank fills, and it flies along once it is straight. How a make jumps,
+  falls, bounces, flips and leans is `Spec.air` and `sways`: turn those to tell makes apart, never `turn`, `grip` or
+  `nimble`, which are what a thumb gets there by. Judge a change by the steering labs (nothing may change there) and by
+  whole rounds with stand-ins who flip and who never do.
 - **V3's missions are worlds with `Orders`** (`MISSIONS` in world/worlds.ts: milk, convoy, catnap; world/orders.ts):
   tasks one after another, each about whatever bears its `tag`, crates along the road, the big one it ends with. Each
   lies in the country of a track, laid out anew: what only a race needs is split off in `Forest`, `Canyon` and `Town`

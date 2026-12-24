@@ -75,7 +75,9 @@ const LIGHT = 50;
 /** Whoever points somewhere as they jump once more goes over once that way: a burst of speed, up to so
  * many times as fast as it goes by itself. Of what it had going the other way so much is left, and of
  * what went to the side (`across`); so much of what that lost goes the new way as well (`turns`). How fast it still goes up meanwhile; and it is on its wheels again a little
- * before it is down, by as much of the time as is left after `soon`, but takes no less than `least`. */
+ * before it is down, by as much of the time as is left after `soon`, but takes no less than `least`. It
+ * takes `rests` seconds until the next one is as good: sooner there is less of a burst, and with less
+ * than `fierce` of it nobody is blown up. So nobody gets about by flipping all the way. */
 const FLIP = {
   most: 1.36,
   against: 0.3,
@@ -84,11 +86,14 @@ const FLIP = {
   up: 78,
   soon: 0.88,
   least: 0.3,
+  rests: 3.2,
+  fierce: 0.6,
 } as const;
 /** Down again after a jump of so many seconds at the least. With the nose about the way it goes, no
  * more than `good` beside it (what goes sideways, a part of all its speed), it rolls right on: so many
  * seconds as on a boost, and so much for the tank. Further across than `bad`, or still upside down,
- * it scrubs off its speed but for so much of it. Slower than `from` it is neither. */
+ * it scrubs off its speed but for so much of it. Slower than `from` it is neither. And it pays only
+ * once in `rests` seconds. */
 const LANDS = {
   after: 0.45,
   from: 150,
@@ -97,6 +102,7 @@ const LANDS = {
   fills: 0.06,
   bad: 0.72,
   keeps: 0.84,
+  rests: 5,
 } as const;
 /** Straight down out of the air: how fast, from how far up on at the least, and what part of the way
  * it was going it still goes; and how far it goes down on its springs at the end of it. */
@@ -261,6 +267,11 @@ export class Vehicle {
   private goes = 1;
   private flipped = 0;
   private aloft = 0;
+  /** Whether that flip blows up whoever is hit; seconds until the next is as good as the first, and
+   * until a good landing pays again. */
+  fierce = false;
+  private tired = 0;
+  private paid = 0;
   lands = 0;
   /** How far over the ground it is; and whether it is up there for good, and light. */
   up = 0;
@@ -484,6 +495,8 @@ export class Vehicle {
     }
     const zip = tuned?.zip ?? 1;
     this.flips = Math.max(0, this.flips - dt);
+    this.tired = Math.max(0, this.tired - dt);
+    this.paid = Math.max(0, this.paid - dt);
     if (tuned && this.jumps(c, tuned)) {
       u = this.vx * fx + this.vy * fy;
       w = -this.vx * fy + this.vy * fx;
@@ -546,6 +559,15 @@ export class Vehicle {
       // up there it is a rocket: along its nose, and it falls more slowly
       if (u < top) u += spec.push * zip * 2.1 * HOP.push * dt;
       this.vz += tuned.air.holds * dt;
+    } else if (
+      tuned &&
+      !tuned.air.slams &&
+      !(this.flips && this.fierce) &&
+      !this.reels &&
+      u > top
+    ) {
+      // what a flip or a boost has given it goes up there as it does on the ground
+      u -= (u - top) * 1.5 * dt;
     }
     const push = (u - before) / dt;
 
@@ -702,7 +724,11 @@ export class Vehicle {
     const side = was * FLIP.across;
     if (on < 0) on *= FLIP.against;
     on += Math.abs(was - side) * FLIP.turns;
-    on = Math.max(on, Math.min(on + own.bursts, top * zip * this.help * FLIP.most));
+    const { fresh: full } = this;
+    const most = top * zip * this.help * (1 + (FLIP.most - 1) * full);
+    on = Math.max(on, Math.min(on + own.bursts * full, most));
+    this.fierce = this.strong;
+    this.tired = FLIP.rests;
     this.vx = c * on - s * side;
     this.vy = s * on + c * side;
     this.vz = FLIP.up;
@@ -715,6 +741,15 @@ export class Vehicle {
     this.flipped = turn(this.a, way);
     this.pitching = -this.pitch * 3;
     this.rolling = -this.roll * 3;
+  }
+
+  /** How much there would be in a flip now, 0 to 1, and whether it would blow somebody up. */
+  private get fresh(): number {
+    return sq(1 - this.tired / FLIP.rests);
+  }
+
+  get strong(): boolean {
+    return this.fresh > FLIP.fierce;
   }
 
   /** How far over it is in a flip, in radians. */
@@ -739,7 +774,8 @@ export class Vehicle {
       this.lands = -1;
       this.vx *= LANDS.keeps;
       this.vy *= LANDS.keeps;
-    } else if (across < LANDS.good) {
+    } else if (across < LANDS.good && !this.paid) {
+      this.paid = LANDS.rests;
       this.lands = 1;
       this.surge = Math.max(this.surge, LANDS.surge);
       this.boost = Math.min(1, this.boost + LANDS.fills);

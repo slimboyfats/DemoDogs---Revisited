@@ -197,11 +197,14 @@ export class Hud {
     const { mine } = this.buttons;
     mine.hidden = !now;
     mine.classList.toggle('slams', now === 'SLAM');
-    mine.classList.toggle('flips', now === 'FLIP');
     mine.querySelector('b')!.textContent = now;
     mine.querySelector('path')!.setAttribute('d', now === 'FLIP' ? OVER : now ? UP : MINE);
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
+  });
+  /** Whether a flip would blow somebody up by now. */
+  private readonly strong = shows<boolean>((is) => {
+    this.buttons.mine.classList.toggle('flips', is);
   });
   /** Whether it is time to jump: over a missile, or over a wave. */
   private readonly now = shows<boolean>((is) => {
@@ -317,6 +320,7 @@ export class Hud {
     if (bout) {
       this.hops(me.alive && me.hops > 0);
       const again = me.flying && me.hops > 0;
+      this.strong(again && !game.world.air.slams && me.strong);
       this.wheels(!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : 'FLIP');
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
