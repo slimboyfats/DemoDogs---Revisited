@@ -38,7 +38,8 @@ const AIMS = { points: 0.45, wide: 120, nose: 0.2, far: 640 } as const;
  * vehicle is led to what lies there, `near` blocks beside that way or `wide` ones if it is on the
  * side they want to turn to, by more than `from` and wholly so by `over` more. No further off than
  * `far`; of two it is the one that lies nearer to that way, how far off it is counting for so much.
- * One that drifts to the side aims from where that takes it in so many seconds. */
+ * One that drifts to the side aims from where that takes it in so many seconds. Keys that nobody holds
+ * mean only what is less than `keys` off the nose, or it turned round and round by itself. */
 const MEANS = {
   near: 36,
   wide: 90,
@@ -47,6 +48,7 @@ const MEANS = {
   far: 330,
   off: 0.12,
   drifts: 0.25,
+  keys: 0.5,
 } as const;
 /** And to somebody who carries as many cubes, if that is no further off, and rather than to anything
  * else by so much for each of them, up to `most`. */
@@ -187,7 +189,12 @@ export class Smash {
   /** What hands mean: whom they go for on a boost, or the thing they point at. Nothing of which
    * `but` says so. */
   goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
-    if (!c.boost || v.boost <= 0) return c.want === null ? null : this.thing(v, c.want, but);
+    if (!c.boost || v.boost <= 0) {
+      if (c.want !== null) return this.thing(v, c.want, but);
+      // whoever lets go of the keys means what is before the nose as it comes to rest
+      const rests = v.a + v.spin / v.spec.nimble;
+      return c.steer || !c.gas ? null : this.thing(v, rests, but, MEANS.keys);
+    }
     if (c.want === null && c.steer) return null;
     const to = c.want ?? v.a;
     let least: number = c.want === null ? AIMS.nose : AIMS.points;
@@ -208,8 +215,14 @@ export class Smash {
     return is;
   }
 
-  /** Whoever points that `way` is led to the thing they mean. */
-  private thing(v: Vehicle, way: number, but?: (x: number, y: number) => boolean): Goal | null {
+  /** Whoever points that `way` is led to the thing they mean, if it is no more than `most` off their
+   * nose. */
+  private thing(
+    v: Vehicle,
+    way: number,
+    but?: (x: number, y: number) => boolean,
+    most = Math.PI,
+  ): Goal | null {
     const [cw, sw] = [Math.cos(way), Math.sin(way)];
     const off = turn(v.a, way);
     const turns = Math.max(0, Math.min(1, (Math.abs(off) - MEANS.from) / MEANS.over));
@@ -223,7 +236,9 @@ export class Smash {
       if (much >= least || across > wide || dx * cw + dy * sw < 0 || but?.(x, y)) return;
       const t = Math.min(MEANS.drifts, (0.45 * far) / Math.max(60, v.speed));
       const a = Math.atan2(dy - v.vy * t, dx - v.vx * t);
-      if (across < MEANS.near || off * turn(v.a, a) > 0) [least, is] = [much, { x, y, a }];
+      const by = turn(v.a, a);
+      if (Math.abs(by) > most) return;
+      if (across < MEANS.near || off * by > 0) [least, is] = [much, { x, y, a }];
     };
     this.lies(v.x, v.y, MEANS.far, weigh);
     const { bout, game } = this;

@@ -314,6 +314,42 @@ describe('driving in an arena', () => {
     }
   });
 
+  it.each([
+    ['', 'arena', 0, 4],
+    [', on ice', 'lake', 0, 4],
+    [', with friends on other phones', 'arena', 30, 4.6],
+    [', with friends on ice', 'lake', 30, 5.6],
+  ] as const)('comes round to what is beside it with keys as well, foot down%s', (...of) => {
+    const [, where, late, most] = of;
+    const on = where === 'arena' ? stage : alone('bruiser', where);
+    for (const make of ['bruiser', 'tank', 'puffer', 'mech'] as const)
+      for (const [far, off] of [
+        [100, 1.5],
+        [150, -1.5],
+        [250, 2.5],
+      ] as const) {
+        on.again(make);
+        const { game, me } = on;
+        const [x, y] = [0, where === 'arena' ? 700 : 900];
+        on.put(me, x - far * Math.cos(off), y - far * Math.sin(off), 0, 380);
+        game.ahead.clear();
+        const says: { when: number; steer: number }[] = [];
+        let [t, steer] = [0, 0];
+        let there = Infinity;
+        const keys = (): Controls => {
+          const v = game.shown();
+          const by = turn(v.a, Math.atan2(y - v.y, x - v.x)) - v.spin * 0.12;
+          says.push({ when: t + 0.2, steer: Math.abs(by) > 0.12 ? Math.sign(by) : 0 });
+          while (says[0] && says[0].when <= t) steer = says.shift()!.steer;
+          t += 1 / 120;
+          if (Math.hypot(x - me.x, y - me.y) < 70) there = Math.min(there, t);
+          return { ...idle(), gas: 1, steer };
+        };
+        on.goes(6, late ? later(game, late, keys) : keys);
+        expect(there, `${make} ${far} ${off}`).toBeLessThan(most);
+      }
+  });
+
   it('gets one through a wall one stands before, by stepping on it for a moment', () => {
     for (const make of ['bruiser', 'wasp'] as const)
       for (const off of [0, 0.3, 0.6]) {

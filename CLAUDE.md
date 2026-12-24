@@ -348,8 +348,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a bit (`Air.along`), and the picture goes up with them (`ROOM`). Whoever was struck, and lost enough by it, is left
   alone for two seconds (`MERCY` in game/bout.ts; they blink), and whoever was hit or run into at all is hardly worth
   going for to the others for six (`RESTS` in game/thieves.ts). Judge a change to any of that by how much of a round
-  whoever drives flies about or slides and cannot do what they want (`tools/lab/thrown.py`): 8 per cent in teams, about
-  15 each for themselves; before that it was 14 and 25. What is said is said once and where one looks: what comes and
+  whoever drives flies about or slides and cannot do what they want (`tools/lab/thrown.py`): 10 per cent in teams, about
+  17 each for themselves; before that it was 15 and 29. What is said is said once and where one looks: what comes and
   goes beside the vehicle with the name of whoever had it (`Sums`, `Sums.taker`), what one holds by its button, and in
   the lines at the top only what others do. What to do is said by the `Coach` (game/coach.ts), one thing at a time, when
   there is a use for it, and never again once they have done it (`kept().knows`). Names and signs over the pitch keep
@@ -486,6 +486,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a little wrong, moving only when that is worth it) take to get to a place at every angle, distance and speed, to
   things, and right round, before and after it: `turns.ts`, `gets.ts` and `back.ts` in `tools/lab` of the shared folder.
   It is 1.5 s to a place and 0.9 s to a thing, and one in five hundred takes more than 5 s.
+- **Keys, a wheel and a gamepad say only which way round** (`want` is null), so they get the same help another way (`HARD`
+  in vehicle.ts): held hard over for longer than a short bend takes the vehicle slows down, and turns as evenly as before,
+  as whoever is late lets go in time only of what turns evenly; and let go, they mean the thing before the nose (`goal` in
+  smash.ts). Judge a change by people of several sorts, on the lawn, on ice, on the moon and online: `keysto.ts` (`DEAD` and
+  `LEAD`: how exact they are, how soon they let go) and `keys.ts` in `tools/lab`: one in a hundred never gets there; before
+  that it was one in eight, nearly all on ice and more than half online.
 - **V3's missions are worlds with `Orders`** (`MISSIONS` in world/worlds.ts: milk, convoy, catnap; world/orders.ts):
   tasks one after another, each about whatever bears its `tag`, crates along the road, the big one it ends with. Each
   lies in the country of a track, laid out anew: what only a race needs is split off in `Forest`, `Canyon` and `Town`
@@ -530,7 +536,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   and moved as it will be by then (`game.shown()`: the picture, its smoke and its sound go by that; who is hit, and
   where, goes by `game.me`), and a thumb means a lane of the road, not a way to point (`means`), or one would run wide
   of every bend; in the arena it means the thing it points at, or a place out on the lawn if there is none (`LAWN`), gone
-  for from where the vehicle will be (`goes`), or one goes round and round it. Judge it by laps of a stand-in for a thumb
+  for from where the vehicle will be (`goes`), or one goes round and round it. The picture does not have it where it will
+  be, as things break only when it gets there, so its nose points at what it will get to, seen from where it is shown
+  (`nose`): whoever steers by the picture, with keys above all, missed everything otherwise. Judge it by laps of a stand-in for a thumb
   at 0, 100 and 250 ms, and in the arena by how long it takes to things and to bare places (`LATER=30` for `gets.ts` and
   `turns.ts` in `tools/lab` of the shared folder).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
@@ -542,7 +550,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena or the light changes) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
-  has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. FULL SCREEN is `Full` (ui/phone.ts):
+  has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. In a big window with a mouse all of
+  it is bigger by `--big` (ui/big.css), and what is painted on a canvas asks `fine()` how finely. FULL SCREEN is `Full` (ui/phone.ts):
   whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a

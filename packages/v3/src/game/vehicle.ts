@@ -88,6 +88,12 @@ const CUTS = {
   turns: 0.5,
   gas: 0.8,
 } as const;
+/** Keys and a wheel say no place, only which way round. Held hard over for longer than a short bend
+ * takes they mean right round, and get it as a thumb does that points there: from `after` seconds on,
+ * in a boost so many more, and wholly so another `takes` later; let go for a moment that fades so many
+ * times as fast. It does not turn sharper for it, only slower, as what turns evenly is let go in time,
+ * and on ice it `digs` in more. Without that whoever has keys went round one place in eight for good. */
+const HARD = { over: 0.85, after: 0.35, boosts: 0.5, takes: 0.4, fades: 1.5, digs: 0.8 } as const;
 /** On ice (`holds` under 1) it goes on the way it went, and only its engine brings it round: so its
  * nose is turned past the way it is to go, by so much for each radian it still goes another way, and
  * no further than `most`. Pointed far to the side it digs its edges in, as skates do: so much of what
@@ -265,6 +271,8 @@ export class Vehicle {
   bend = 0;
   giddy = 0;
   private steer = 0;
+  /** For how long keys or a wheel have held it hard over to one side, in seconds. */
+  private round = 0;
   /** How far a fan has gone round, and how fast it goes. */
   private whirl = 0;
   private whirls = FAN.idle;
@@ -412,8 +420,23 @@ export class Vehicle {
       // pointed backwards with the brake held it goes back straight
       if (back && !this.whips && u < 20 && Math.abs(off) > 2) steer = 0;
     }
+    const keys = c.want === null;
+    const over = keys && !c.brake && Math.abs(steer) > HARD.over;
+    if (steer * this.steer < 0) this.round = 0;
+    this.round = Math.max(0, this.round + (over ? dt : -dt * HARD.fades));
+    if (keys && tuned && !c.brake) {
+      const after = HARD.after + (this.boosting ? HARD.boosts : 0);
+      // where it slides or hovers they mean the way its nose points, not the one it goes
+      const strays = u > CRAWL && c.gas > 0 ? (floats ? ICE.floats : slick) : 0;
+      const off = strays && turn(Math.atan2(this.vy, this.vx), this.a) * ICE.past * strays;
+      const much = Math.max(
+        (this.round - after) / HARD.takes,
+        (Math.abs(off) - CUTS.from) / CUTS.over,
+      );
+      cuts = clamp(much, 0, 1);
+    }
     this.steer += (steer - this.steer) * Math.min(1, dt * 14);
-    const holds = 1 - slick * (1 - cuts * ICE.digs);
+    const holds = 1 - slick * (1 - cuts * (keys ? HARD.digs : ICE.digs));
     const lets = cuts * (1 - slick * (1 - ICE.cuts));
     const { whips } = this;
     const slides = this.slides(dt, c, u, steer);
@@ -434,7 +457,7 @@ export class Vehicle {
         pull += Math.sign(f.y) * (floats ? 0.1 : 0.3) * Math.min(1, Math.abs(u) / 90);
     const sharp =
       (whips ? WHIPS.turns : slides ? SLIDE.turns : c.brake && u > 60 ? 1.18 : 1) +
-      cuts * CUTS.turns;
+      (keys ? 0 : cuts * CUTS.turns);
     const rate = (steer * sharp * (1 - lame * 0.12) + pull) * spec.turn;
     this.spin += (rate * rolling - this.spin) * Math.min(1, dt * spec.nimble * firm);
 

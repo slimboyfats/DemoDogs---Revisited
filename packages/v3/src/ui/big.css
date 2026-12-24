@@ -1,0 +1,72 @@
+/* A big window at a desk is looked at from further off than a phone in a hand: all there is to read and
+ * to press is bigger there, by `--big`. */
+@media (hover: hover) and (pointer: fine) and (min-width: 1100px) and (min-height: 600px) {
+  :root {
+    --big: 1.25;
+  }
+  /* under what is told there, which is lower down now */
+  #shout {
+    top: calc(76px * var(--big) + 30px);
+  }
+  /* all of the arenas side by side */
+  .card:not(.all) {
+    flex: 1 1 216px;
+    min-width: 190px;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1500px) and (min-height: 800px) {
+  :root {
+    --big: 1.5;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 2200px) and (min-height: 1150px) {
+  :root {
+    --big: 2;
+  }
+}
+.stand,
+#score,
+#map,
+#boss,
+#wrong,
+#held,
+#tells,
+#tip,
+#hud .slab,
+#gear,
+#full,
+#speed,
+#card,
+#dress,
+#dots,
+#picker .step,
+#picker .logo,
+.board,
+#podium h1,
+#podium .row,
+#refused > *,
+#settings > div {
+  zoom: var(--big, 1);
+}
+.sheet {
+  zoom: max(1, var(--big, 1) * 0.8);
+}
+/* what the game puts somewhere on the picture grows about that place */
+#names b {
+  font-size: calc(15px * var(--big, 1));
+}
+.feet b {
+  font-size: calc(14px * var(--big, 1));
+}
+#tags b {
+  font-size: calc(11px * var(--big, 1));
+}
+#tags span {
+  font-size: calc(15px * var(--big, 1));
+}
+#sums b {
+  font-size: calc(30px * var(--big, 1));
+}
+#sums small {
+  font-size: calc(13px * var(--big, 1));
+}

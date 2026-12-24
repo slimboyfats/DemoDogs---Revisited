@@ -1,5 +1,6 @@
 import type { Course } from '../world/course';
 import { worldOf, type World, type WorldName } from '../world/worlds';
+import { fine } from './fine';
 
 export const NAVY = '#14264f';
 
@@ -47,13 +48,13 @@ export class Chart {
 
   /** Make a canvas as large as the chart, a point of the page the pen's unit. */
   sheet(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-    const fine = Math.min(devicePixelRatio || 1, 3);
-    canvas.width = Math.round(this.wide * fine);
-    canvas.height = Math.round(this.high * fine);
+    const k = fine();
+    canvas.width = Math.round(this.wide * k);
+    canvas.height = Math.round(this.high * k);
     canvas.style.width = `${this.wide}px`;
     canvas.style.height = `${this.high}px`;
     const c = canvas.getContext('2d')!;
-    c.scale(fine, fine);
+    c.scale(k, k);
     return c;
   }
 

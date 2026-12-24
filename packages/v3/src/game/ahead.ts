@@ -19,6 +19,14 @@ const PATH = { wide: 26, on: 24 } as const;
 /** Whoever points out over a lawn with nothing there means a place so far beyond where they will be
  * by the time their hands count. */
 const LAWN = 180;
+/** What it goes for is no nearer than so many blocks from where it will be, and its nose is shown at
+ * most so far off the way it will point. */
+const NOSE = { near: 40, most: 0.9 } as const;
+
+interface Spot {
+  readonly x: number;
+  readonly y: number;
+}
 
 /** What a pair of hands does, and for how many steps. */
 export type Does = readonly [hands: Controls, steps: number];
@@ -40,7 +48,9 @@ export class Ahead {
   /** After how many seconds hands count, as a rule, and where the vehicle will be when those of now
    * do. */
   late = 0;
-  private then: { readonly x: number; readonly y: number } | null = null;
+  private then: Spot | null = null;
+  /** What they go for out in an arena, if it is a thing or somebody. */
+  private goal: Spot | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -51,7 +61,7 @@ export class Ahead {
   }
 
   clear(): void {
-    this.own = this.then = null;
+    this.own = this.then = this.goal = null;
     this.late = 0;
   }
 
@@ -90,9 +100,22 @@ export class Ahead {
     off.y += (dy - off.y) * k;
     off.lean += (t.leans - me.leans - off.lean) * k;
     // put back on the road it is there at once
-    const by = turn(off.a, t.a);
+    const by = turn(off.a, game.bout ? this.nose(t) : t.a);
     off.a += Math.abs(by) > 1.6 ? by : by * within(EASES.turn);
     this.poses(me, t);
+  }
+
+  /** Which way its nose points in the picture. It is not shown where it will be by then, as things
+   * break only when it gets there: so it is shown pointing at what it will get to, seen from where it
+   * is shown. As it will point by then it pointed at things beside which it went by, and whoever steers
+   * by the picture, with keys above all, went round and round them. */
+  private nose(t: Vehicle): number {
+    const { goal, off } = this;
+    const { me } = this.game;
+    const far = goal ? Math.max(NOSE.near, Math.hypot(goal.x - t.x, goal.y - t.y)) : LAWN;
+    const x = t.x + Math.cos(t.a) * far - me.x - off.x;
+    const y = t.y + Math.sin(t.a) * far - me.y - off.y;
+    return t.a + most(turn(t.a, Math.atan2(y, x)), NOSE.most);
   }
 
   /** The vehicle has gone one step on: it is shown as much further, and goes on turning. */
@@ -123,7 +146,7 @@ export class Ahead {
   /** Out in an arena there are no lanes, but things, and others: whoever points at one means to get
    * there, and that is another way from where the vehicle will be by then. Out on the open lawn it is
    * a place there: gone for as they point, one drove by it and round it for good. */
-  private goes(hands: Controls, then: { readonly x: number; readonly y: number }): Controls {
+  private goes(hands: Controls, then: Spot): Controls {
     const { shown } = this;
     const [x, y] = [then.x - shown.x, then.y - shown.y];
     const far = Math.hypot(x, y) || 1;
@@ -133,10 +156,13 @@ export class Ahead {
       const along = (dx * x + dy * y) / far;
       return along > 0 && along < far + PATH.on && Math.abs(dx * y - dy * x) / far < PATH.wide;
     };
-    const to = this.game.bout!.smash.goal(shown, hands, gone) ?? {
-      x: shown.x + Math.cos(hands.want!) * (far + LAWN),
-      y: shown.y + Math.sin(hands.want!) * (far + LAWN),
-    };
+    const { want } = hands;
+    let to: Spot | null = this.game.bout!.smash.goal(shown, hands, gone);
+    this.goal = to;
+    // keys that are held say no more than which way round
+    if (!to && want === null) return hands;
+    const by = far + LAWN;
+    to ??= { x: shown.x + Math.cos(want!) * by, y: shown.y + Math.sin(want!) * by };
     return { ...hands, want: Math.atan2(to.y - then.y, to.x - then.x) };
   }
 
@@ -149,8 +175,9 @@ export class Ahead {
     const { game, then } = this;
     const { me, world } = game;
     const { want } = hands;
-    if (want === null || !then || this.own !== me) return hands;
+    if (!then || this.own !== me) return hands;
     if (game.bout) return this.goes(hands, then);
+    if (want === null) return hands;
     const { course } = world;
     const { x, y } = this.shown;
     const from = course.near(x, y);

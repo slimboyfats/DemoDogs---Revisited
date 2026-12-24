@@ -1,5 +1,6 @@
 import type { Sitter } from '../models/portraits';
 import type { Pool } from '../work/pool';
+import { fine } from './fine';
 
 /** How broad the dark line round what is on them is, in points of the page. */
 const LINE = 1.6;
@@ -16,8 +17,8 @@ export class Portraits {
 
   /** Have one on a canvas so many points of the page wide and high, as soon as it is there. */
   put(on: HTMLCanvasElement, who: Sitter, w: number, h: number): void {
-    const fine = Math.min(devicePixelRatio || 1, 3);
-    const [wide, high] = [Math.round(w * fine), Math.round(h * fine)];
+    const k = fine();
+    const [wide, high] = [Math.round(w * k), Math.round(h * k)];
     // there is no room for it where nobody sees it
     if (wide < 1 || high < 1) return;
     // only what is on a vehicle, or comes out of it, is another one for each of them
@@ -26,7 +27,7 @@ export class Portraits {
     this.wants.set(on, name);
     const has = this.done.get(name);
     if (has) return show(on, has);
-    const line = Math.round(LINE * fine);
+    const line = Math.round(LINE * k);
     this.pool.do({ kind: 'portrait', who, w: wide, h: high, line }, ({ dots }) => {
       const all = new ImageData(wide, high);
       all.data.set(dots);
