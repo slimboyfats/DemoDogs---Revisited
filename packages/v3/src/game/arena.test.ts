@@ -4,7 +4,6 @@ import { turn } from '../world/course';
 import { ARENA } from '../world/arena';
 import type { Solid } from '../world/solid';
 import type { Does } from './ahead';
-import { RIM } from './bout';
 import { Chase } from './chase';
 import { MOST } from './load';
 import { DT, type Game } from './game';
@@ -285,7 +284,7 @@ describe('driving in an arena', () => {
       const all: Solid[] = [];
       game.world.near(0, 0, 1800, (s) => {
         const { kind, name } = s.model;
-        if (kind.hold === 'loose' && !RIM.test(name) && Math.abs(s.y) < 1300) all.push(s);
+        if (kind.hold === 'loose' && !stage.game.bout!.rim(s) && Math.abs(s.y) < 1300) all.push(s);
       });
       // those that stand most by themselves
       const alone = (s: Solid): number =>

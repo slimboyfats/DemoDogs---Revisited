@@ -4,7 +4,7 @@ import type { Renderer } from '../engine/renderer';
 import { comesDown, gives } from '../fx/rocks';
 import { turn } from '../world/course';
 import { Solid } from '../world/solid';
-import { RIM, type Bout } from './bout';
+import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Planet } from './planet';
 import { smashes } from './smashes';
@@ -14,12 +14,15 @@ import type { Vehicle } from './vehicle';
 import type { Coming, Mark, Offer, Wonder } from './wonder';
 
 /** Whoever comes at one faster than `from` knocks it over, and goes on with so much of their speed. It
- * goes the way they went for so much of it, the rest being away from them. */
+ * goes the way they went for so much of it, the rest being away from them. Those whom nobody drives
+ * only do if they mean to: for them it is a rock like any other. */
 const KNOCKS = { from: 70, keeps: 0.85, goes: 0.7 } as const;
 /** It is led against the next one, or onto a dome, that is no further beside the way it is pushed than
- * that, by somebody who drives, by others, and by the one before it; of two the nearer one, by so much
- * for each block. One that nothing is in the way of comes down on somebody, if they are about there. */
-const LEADS = { driver: 1.6, other: 1.6, row: 1.05, each: 0.0008, foe: 0.35 } as const;
+ * that, by whoever rams it, and by the one before it; of two the nearer one, by so much for each block.
+ * Before all that, one that somebody who drives has rammed comes down on whoever is that little beside
+ * the way it is pushed; any other does if nothing else is in its way. And if there is another one that
+ * near to that way, that is struck all the same. */
+const LEADS = { rams: 1.6, row: 1.05, each: 0.0008, foe: 0.5, same: 0.16 } as const;
 /** Who is under it: how far out to the side of it that goes, in its own size, and how high up one is
  * out of its way. Those of its own side are only thrown up. */
 const UNDER = { wide: 0.85, high: 62, up: 80 } as const;
@@ -40,15 +43,18 @@ const BREAKS = {
 /** How many seconds after that one comes up again, for how many it does, and how hard it pushes aside
  * whoever is there. */
 const COMES = { after: 24, takes: 1.5, shoves: 130 } as const;
-/** What those nobody drives see in them: so many cubes in each of a row, and what part of what it
- * would knock out of a planet; how far off they go for one, and how many it has to be; and for how
- * many seconds they leave them to whoever drives, and their side does after it was at it. */
-const SEEMS = { each: 24, smash: 0.7, far: 950, least: 3, waits: 11, rests: 14 } as const;
+/** What those nobody drives see in them: so many cubes in each of a row, what part of what it would
+ * knock out of a planet, and in somebody who is right under the first of them; how far off they go
+ * for one. If it comes down on nothing it is worth the while only where there are no planets. */
+const SEEMS = { each: 24, smash: 0.7, under: 110, far: 950 } as const;
+/** For how many seconds they leave them all to whoever drives, and their side does after it was at
+ * it: the longer if there is somebody on it who does drive. */
+const RESTS = { first: 12, theirs: 32, ours: 42 } as const;
 /** A row that is on its way to their planet they stop: if there is as much in that, by knocking a
  * tower out of it that is no further off, before it gets there. */
 const SAVES = { least: 160, far: 800, fast: 400, spare: 0.5, cubes: 480 } as const;
 /** From how many seconds before it is down one gets out from under it, and how much room one leaves. */
-const SHUNS = { from: 1.5, room: 16 } as const;
+const SHUNS = { from: 1, room: 16 } as const;
 /** From how many in a row on that is worth a word; and with how many the last note is reached. */
 const LONG = 4;
 const NOTES = 21;
@@ -84,6 +90,8 @@ export class Towers implements Wonder {
    * nobody drives. */
   private readonly broken: number[] = [];
   private readonly rests: number[] = [];
+  /** Which one each of those would go for, in the order of the game's vehicles. */
+  private readonly means: (Tower | null)[] = [];
   private readonly look: Look;
   private clock = 0;
 
@@ -181,29 +189,44 @@ export class Towers implements Wonder {
   }
 
   offers(v: Vehicle): Offer | null {
-    const { bout, game } = this;
-    if (this.clock < SEEMS.waits) return null;
+    if (this.clock < RESTS.first) return null;
     const saves = this.saves(v);
-    if (saves) return { x: saves.x, y: saves.y, cubes: SAVES.cubes, lit: false };
+    const best = saves ? { w: saves, cubes: SAVES.cubes } : this.best(v);
+    this.means[this.game.vehicles.indexOf(v)] = best?.w ?? null;
+    return best && { x: best.w.x, y: best.w.y, cubes: best.cubes, lit: false };
+  }
+
+  /** The one that is the most worth to somebody whom nobody drives, and how many cubes that are. */
+  private best(v: Vehicle): { readonly w: Tower; readonly cubes: number } | null {
+    const { bout, game } = this;
     if (game.time < (this.rests[this.side(v)] ?? 0)) return null;
-    let best: Offer | null = null;
+    let best: { readonly w: Tower; readonly cubes: number } | null = null;
     let most = 0;
     for (const w of this.all) {
-      const { x, y } = w;
-      const far = Math.hypot(x - v.x, y - v.y);
+      const far = Math.hypot(w.x - v.x, w.y - v.y);
       if (!w.s || far > SEEMS.far) continue;
-      const way = this.leads(w, Math.atan2(y - v.y, x - v.x), LEADS.other);
+      const way = this.leads(w, Math.atan2(w.y - v.y, w.x - v.x), LEADS.rams);
       const { goes, to } = this.follow(w, way);
       const n = goes.length + 1;
       const p = bout.planets[to];
       const hits =
         p && to !== v.team ? Math.min(p.n * grows(BREAKS.part, n), grows(BREAKS.most, n)) : 0;
-      if (n < SEEMS.least && hits < 100) continue;
-      const cubes = n * SEEMS.each + hits * SEEMS.smash;
+      const under = far < SAVES.fast && this.under(w, way.a, v) ? SEEMS.under : 0;
+      if (bout.teams && hits < 100 && !under) continue;
+      const cubes = n * SEEMS.each + hits * SEEMS.smash + under;
       const much = cubes / (1 + far / SAVES.fast);
-      if (much > most) [best, most] = [{ x, y, cubes, lit: false }, much];
+      if (much > most) [best, most] = [{ w, cubes }, much];
     }
     return best;
+  }
+
+  /** Whether somebody whom one would like to see squashed is where it would come down. */
+  private under(w: Tower, a: number, v: Vehicle): boolean {
+    return this.game.vehicles.some((o) => {
+      if (!o.alive || o.away || o.safe > 0 || !this.bout.foes(v, o)) return false;
+      const [on, off] = w.sees(a, o.x + o.vx * w.down, o.y + o.vy * w.down);
+      return on > 0 && on < w.half + w.high && Math.abs(off) < w.half * 1.3;
+    });
   }
 
   /** The nearest of those one can still knock out of a row that is bound for one's own planet. */
@@ -273,10 +296,11 @@ export class Towers implements Wonder {
   // ---- who sets one off
 
   rammed(v: Vehicle, speed: number, s: Solid): boolean {
-    const w = this.all.find((o) => o.s === s);
-    if (!w || (speed < KNOCKS.from && !v.slams)) return false;
     const { game } = this;
     const { fx, me } = game;
+    const w = this.all.find((o) => o.s === s);
+    if (!w || (speed < KNOCKS.from && !v.slams)) return false;
+    if (!v.driven && this.means[game.vehicles.indexOf(v)] !== w) return false;
     const [far, fast] = [Math.hypot(w.x - v.x, w.y - v.y) || 1, v.speed || 1];
     const [dx, dy] = [(w.x - v.x) / far, (w.y - v.y) / far];
     const { goes, keeps } = KNOCKS;
@@ -284,7 +308,7 @@ export class Towers implements Wonder {
       (v.vy / fast) * goes + dy * (1 - goes),
       (v.vx / fast) * goes + dx * (1 - goes),
     );
-    this.begins(w, a, v.driven ? LEADS.driver : LEADS.other, game.who(v));
+    this.begins(w, a, game.who(v));
     v.vx *= keeps;
     v.vy *= keeps;
     if (fx.seen(v.x, v.y)) fx.sparks(v.x + dx * 30, v.y + dy * 30, 20, 12, v.vx, v.vy);
@@ -298,11 +322,11 @@ export class Towers implements Wonder {
     if (!w) return;
     const blown = s.blowX || s.blowY || !by;
     const a = blown ? Math.atan2(s.blowY, s.blowX) : Math.atan2(w.y - by.y, w.x - by.x);
-    this.begins(w, a, LEADS.other, this.game.who(by));
+    this.begins(w, a, this.game.who(by));
   }
 
   /** One goes over, that way, and with it a new row begins. */
-  private begins(w: Tower, a: number, most: number, who: number): void {
+  private begins(w: Tower, a: number, who: number): void {
     const { game, bout, rows } = this;
     const { me, vehicles, news } = game;
     const by = vehicles[who];
@@ -310,9 +334,12 @@ export class Towers implements Wonder {
     const bound = rows.map((o) => o.to);
     const row: Row = { whose: who, n: 0, last: w, goes: [], to: -1 };
     rows.push(row);
-    this.goes(w, a, most, row);
+    this.goes(w, a, row);
     if (!by) return;
-    if (!by.driven) this.rests[this.side(by)] = game.time + SEEMS.rests;
+    if (!by.driven) {
+      const ours = vehicles.some((o) => o.driven && !bout.foes(o, by));
+      this.rests[this.side(by)] = game.time + (ours ? RESTS.ours : RESTS.theirs);
+    }
     const ours = !bout.foes(by, me);
     const saved = bound.some(
       (to, i) => to === by.team && rows[i]!.to !== to && this.threatens(rows[i]!, by),
@@ -330,16 +357,27 @@ export class Towers implements Wonder {
       news.push({ text: row.goes.length ? 'DOMINO!' : 'TIMBER!', big: true, tone: 'good' });
   }
 
+  /** Which way one goes over that is pushed that way: against another, onto a dome or on somebody. */
+  private falling(w: Tower, a: number, row: Row): Way {
+    if (row.n) return this.leads(w, a, LEADS.row);
+    const foe = this.somebody(w, a, row);
+    const way = this.leads(w, a, LEADS.rams);
+    const free = !way.next && way.to < 0;
+    if (foe === null || !(free || this.game.vehicles[row.whose]?.driven)) return way;
+    // on them, and against another one if that is just as well on the way
+    const same = this.leads(w, foe, LEADS.same);
+    return { ...same, a: foe };
+  }
+
   /** One goes over that is the next of a row. */
-  private goes(w: Tower, a: number, most: number, row: Row): void {
+  private goes(w: Tower, a: number, row: Row): void {
     const { game } = this;
     const { x, y, half, high } = w;
-    const way = this.leads(w, a, most);
+    const way = this.falling(w, a, row);
     if (w.s) game.world.remove(w.s);
     [w.s, w.does, w.row, w.next, w.to] = [null, 'falls', row, way.next, way.to];
     [w.t, w.lean, w.turn] = [0, 0, w.fast];
-    [row.last, row.n] = [w, row.n + 1];
-    w.a = way.next || way.to >= 0 || row.n > 1 ? way.a : this.somebody(w, way.a, row);
+    [row.last, row.n, w.a] = [w, row.n + 1, way.a];
     w.ends = game.time + (way.next ? w.over : w.down);
     this.busy.push(w);
     this.foresees();
@@ -350,10 +388,10 @@ export class Towers implements Wonder {
     game.noise('domino', x, y, Math.min(1, 0.7 * much), Math.min(1, row.n / NOTES));
   }
 
-  /** Where somebody will be who is about where one would come down, that nothing is in the way of. */
-  private somebody(w: Tower, a: number, row: Row): number {
+  /** Which way somebody will be who is about where one would come down that is pushed that way. */
+  private somebody(w: Tower, a: number, row: Row): number | null {
     let least: number = LEADS.foe;
-    let is = a;
+    let is: number | null = null;
     for (const v of this.game.vehicles) {
       if (!v.alive || v.away || v.safe > 0 || !this.threatens(row, v)) continue;
       const [x, y] = [v.x + v.vx * w.down * 0.8, v.y + v.vy * w.down * 0.8];
@@ -390,7 +428,7 @@ export class Towers implements Wonder {
     const { next, row } = w;
     if (next && w.lean >= next.lean) {
       w.next = null;
-      if (next.w.s) this.goes(next.w, w.a, LEADS.row, row!);
+      if (next.w.s) this.goes(next.w, w.a, row!);
       else {
         // somebody knocked it out of the row: there is nothing there to stop this one
         w.ends += w.down - w.over;
@@ -469,7 +507,7 @@ export class Towers implements Wonder {
     };
     game.world.near(w.x + (c * long) / 2, w.y + (s * long) / 2, long / 2, (o) => {
       const { hold, launches } = o.model.kind;
-      if (hold === 'none' || launches || RIM.test(o.model.name)) return;
+      if (hold === 'none' || launches || bout.rim(o)) return;
       if (under(o.x, o.y, o.reach * 0.55)) met.push(o);
     });
     for (const p of game.pieces.all) if (!p.gone && under(p.px, p.py, 8)) met.push(p);

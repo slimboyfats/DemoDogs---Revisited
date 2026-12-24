@@ -38,7 +38,14 @@ export class Sheet {
     if (this.busy) return;
     this.box.hidden = false;
     this.shows(now);
-    this.slabs.get(now as ArenaName)?.[0].focus();
+    const [slab, card] = this.slabs.get(now as ArenaName) ?? [];
+    slab?.focus({ preventScroll: true });
+    // where there is no room for all of them, one looks at that one first
+    const row = card?.parentElement;
+    row?.scrollTo(
+      card!.offsetLeft - (row.clientWidth - card!.offsetWidth) / 2,
+      card!.offsetTop - (row.clientHeight - card!.offsetHeight) / 2,
+    );
   }
 
   private close(): void {

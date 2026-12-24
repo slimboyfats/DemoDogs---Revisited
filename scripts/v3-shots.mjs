@@ -95,7 +95,8 @@ const SCENES = {
  * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), how many
  * blocks each side has brought home (`planets`), what goes up, for how long the rocket of the moon
  * burns already, where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who
- * pushed it), and the camera.
+ * pushed it), which tower of the canyon goes over (`topples`: the one nearest to x, y, which way, who
+ * did that), and the camera.
  */
 const ARENAS = {
   // home with all one carries, past somebody who goes up before the dome, and somebody after one; a
@@ -135,6 +136,18 @@ const ARENAS = {
     rolls: [-1250, 0, Math.PI, 560, 'skitter'],
     at: 0.3,
     camera: { at: [-1466, -24, 15], away: 440, tilt: 0.04, heading: 0.6, lens: 1 },
+  },
+  // away from under the towers, just in time
+  gulch: {
+    ride: 'bruiser',
+    cars: {
+      bruiser: [-905, -668, 0.02, 360, 60],
+      wasp: [-705, -400, -1.3, 230, 30],
+    },
+    blasts: [],
+    topples: [-997, -558, 0.13, 'bruiser'],
+    at: 0.88,
+    camera: { at: [-600, -520, -4], away: 480, tilt: 0.08, heading: 0.08, lens: 0.92 },
   },
   link: {
     world: 'arena',
@@ -179,14 +192,24 @@ function shoot({ scene, size, big, link }) {
     for (const [after, x, y, z, r] of scene.blasts)
       game.blasts.push({ at: game.time + after, x, y, z, r, by: null });
     if (scene.burns) {
-      bout.wonder.hit(null);
+      bout.wonder.hit(null, null);
       bout.wonder.t = scene.burns;
     }
     if (scene.rolls) {
       const [x, y, a, speed, name] = scene.rolls;
       const by = game.vehicles.find((v) => v.name === name);
-      bout.wonder.rammed(by, speed);
+      bout.wonder.rammed(by, speed, null);
       Object.assign(bout.wonder, { x, y, a, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed });
+    }
+    if (scene.topples) {
+      const [x, y, a, name] = scene.topples;
+      const far = (w) => Math.hypot(w.x - x, w.y - y);
+      const { s } = bout.wonder.all.reduce((w, o) => (far(o) < far(w) ? o : w));
+      Object.assign(s, { blowX: Math.cos(a), blowY: Math.sin(a) });
+      bout.wonder.hit(
+        game.vehicles.find((v) => v.name === name),
+        s,
+      );
     }
     // everybody keeps straight on
     const on = { want: null, steer: 0, gas: 1 };

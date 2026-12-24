@@ -925,16 +925,26 @@ kbd {
   line-height: 1;
   color: var(--yellow);
 }
+/* side by side while there is room for them, else a row to push along: it goes right up to the edges
+   of the screen, so that the one that is cut off there says that there is more */
 .sheet > div {
+  --l: calc(var(--left) + 4px);
+  --r: calc(var(--right) + 4px);
+  position: relative;
   display: flex;
   gap: 14px;
   min-height: 0;
+  margin: -8px calc(-1 * var(--r)) -24px calc(-1 * var(--l));
+  padding: 8px var(--r) 24px var(--l);
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-padding: 8px var(--r) 24px var(--l);
 }
 .card {
   container-type: inline-size;
   position: relative;
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 216px;
   overflow: hidden;
   border: 5px solid #fff;
   border-radius: 14px;
@@ -947,6 +957,9 @@ kbd {
 }
 .card:nth-child(3) {
   animation-delay: 100ms;
+}
+.card:nth-child(4) {
+  animation-delay: 150ms;
 }
 @keyframes card {
   from {
@@ -1501,9 +1514,11 @@ body:not(.full) .out {
   }
   .sheet > div {
     flex-direction: column;
+    overflow: hidden auto;
   }
   /* only a strip of the picture is over the words */
   .card {
+    flex-basis: 232px;
     background-position: 50% calc(var(--strip) * 2.6);
   }
   #picker .step {

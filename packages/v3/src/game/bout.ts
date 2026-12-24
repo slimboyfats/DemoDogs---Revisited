@@ -6,6 +6,7 @@ import type { Camera, Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
 import { around, type Arena, type Home, type Rules } from '../world/pitch';
 import { turn, type Stand } from '../world/course';
+import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
@@ -101,7 +102,7 @@ const JACKPOT = 100;
  * go at. */
 const LOOKS = { far: 700, side: 0.8 } as const;
 /** What stands in an arena and nobody is after. */
-export const RIM =
+const RIM =
   /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge|crag|hut)/;
 /** How many cubes a second a big magnet has off everybody who is near, and what part of all they
  * have; and how near that is. */
@@ -211,6 +212,11 @@ export class Bout {
 
   mind(i: number): Mind {
     return new Fetcher(this.game, this, i);
+  }
+
+  /** Whether something is only there to look at, or stands behind the edge, where nobody gets. */
+  rim({ model, x, y }: Solid): boolean {
+    return RIM.test(model.name) || this.arena.inside(x, y) < 0;
   }
 
   home(v: Vehicle): Home | null {

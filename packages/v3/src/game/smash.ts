@@ -3,7 +3,7 @@ import { M } from '../engine/materials';
 import { bang, clap, ribbon } from '../fx/arena';
 import { turn } from '../world/course';
 import type { Solid } from '../world/solid';
-import { RIM, type Bout } from './bout';
+import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Piece } from './pieces';
 import { bump, type Touch } from './touching';
@@ -252,7 +252,7 @@ export class Smash {
       if (far < r) tell(o.x, o.y, far);
     };
     world.near(x, y, r, (s) => {
-      if (s.model.kind.hold !== 'none' && !RIM.test(s.model.name)) is(s);
+      if (s.model.kind.hold !== 'none' && !this.bout.rim(s)) is(s);
     });
     for (const o of crates.all) if (crates.there(o)) is(o);
   }
@@ -328,7 +328,7 @@ export class Smash {
     const under: Solid[] = [];
     game.world.near(v.x, v.y, r, (s) => {
       const { hold, bursts, snaps } = s.model.kind;
-      if (!RIM.test(s.model.name) && (hold === 'loose' || snaps || bursts)) under.push(s);
+      if ((hold === 'loose' || snaps || bursts) && !bout.rim(s)) under.push(s);
     });
     for (const s of under) {
       s.by = game.who(v);

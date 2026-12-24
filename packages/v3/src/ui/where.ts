@@ -2,6 +2,7 @@ import { RULES, worldOf, type WorldName } from '../world/worlds';
 import { el, shows } from './dom';
 import arena from './shots/arena.webp';
 import fair from './shots/fair.webp';
+import gulch from './shots/gulch.webp';
 import moon from './shots/moon.webp';
 
 /** What each place looks like, taken by the game itself (scripts/v3-shots.mjs), and how far down
@@ -9,6 +10,7 @@ import moon from './shots/moon.webp';
 const STADIUM = [arena, 37] as const;
 const MOON = [moon, 22] as const;
 const FAIR = [fair, 22] as const;
+const GULCH = [gulch, 22] as const;
 const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
   arena: STADIUM,
   solo: STADIUM,
@@ -16,6 +18,8 @@ const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
   'moon-solo': MOON,
   fair: FAIR,
   'fair-solo': FAIR,
+  gulch: GULCH,
+  'gulch-solo': GULCH,
 };
 
 /** A picture of it for what stands on this to lie on. */

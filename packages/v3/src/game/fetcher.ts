@@ -1,7 +1,7 @@
 import { pow, sq } from '../engine/exact';
 import type { Solid } from '../world/solid';
 import { turn } from '../world/course';
-import { RIM, type Bout } from './bout';
+import type { Bout } from './bout';
 import type { Game } from './game';
 import { Leaps, type Aim } from './leaps';
 import type { Mind } from './minds';
@@ -238,7 +238,7 @@ export class Fetcher implements Mind {
           weigh({ kind: 'pad', x: p.x, y: p.y }, p.x, p.y, WORTH.pad * (p.big ? 2 : 1));
     game.world.near(v.x, v.y, SEES.thing, (s) => {
       const { hold, launches } = s.model.kind;
-      if (RIM.test(s.model.name) || hold === 'none' || launches === 'row') return;
+      if (hold === 'none' || launches === 'row' || bout.rim(s)) return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));

@@ -7,7 +7,7 @@ import { thing } from '../work/shelf';
 import { EARTH } from '../world/air';
 import type { Rules } from '../world/pitch';
 import { Solid } from '../world/solid';
-import { RIM, type Bout } from './bout';
+import type { Bout } from './bout';
 import type { Game } from './game';
 import { ring } from './lobs';
 
@@ -87,7 +87,7 @@ export class Drops {
     this.target = r.upload(thing('arms-target').mesh, PASS.picture);
     this.takes = FALLS.takes * Math.sqrt(EARTH.fall / game.world.air.fall);
     game.world.near(0, 0, 1e4, (s) => {
-      if (RIM.test(s.model.name) || s.model.kind.launches) return;
+      if (s.model.kind.launches || bout.rim(s)) return;
       const worth = bout.scrap.worth(s);
       this.whole += worth;
       this.all.push({ s, m: s.m.slice(), worth, gone: -1, comes: false });

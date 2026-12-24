@@ -6,7 +6,7 @@ import { quake } from '../fx/cats';
 import { WHEEL } from '../models/wheel';
 import { turn } from '../world/course';
 import { Solid } from '../world/solid';
-import { RIM, type Bout } from './bout';
+import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Planet } from './planet';
 import type { Vehicle } from './vehicle';
@@ -643,7 +643,7 @@ export class Wheel implements Wonder {
     };
     game.world.near(this.x, this.y, R, (o) => {
       const { hold, bursts, snaps, tough } = o.model.kind;
-      if (hold === 'none' || RIM.test(o.model.name)) return;
+      if (hold === 'none' || this.bout.rim(o)) return;
       const { x0, x1, y0, y1 } = o.floor;
       // a tree is only as thick as its trunk
       const half = snaps ? 8 : Math.min(x1 - x0, y1 - y0) / 2;
