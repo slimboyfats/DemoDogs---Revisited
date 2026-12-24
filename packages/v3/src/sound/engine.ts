@@ -90,9 +90,10 @@ export interface Running {
   /** How far down the foot is, 0 to 1. */
   readonly gas: number;
   readonly boost: boolean;
-  /** How much its tyres slide, 0 to 1, and whether on something loose. */
+  /** How much its tyres slide, 0 to 1, and whether on something loose, or on ice. */
   readonly slide: number;
   readonly loose: boolean;
+  readonly ice: boolean;
   /** How loud it is here, and on which side, -1 to 1. */
   readonly loud: number;
   readonly side: number;
@@ -113,6 +114,8 @@ export class Engine {
   private readonly squeal: GainNode;
   private readonly squeals: BiquadFilterNode[];
   private readonly grit: GainNode;
+  private readonly hiss: GainNode;
+  private readonly hisses: BiquadFilterNode;
   private readonly links: OscillatorNode;
   private readonly clatter: GainNode;
   private readonly out: GainNode;
@@ -197,6 +200,10 @@ export class Engine {
       .connect(filter('bandpass', 900, 0.5))
       .connect(this.grit)
       .connect(this.all);
+    // on ice they hiss, as skates do
+    this.hiss = gain(0);
+    this.hisses = filter('bandpass', 3600, 0.9);
+    src.connect(this.hisses).connect(this.hiss).connect(this.all);
     // tracks: a plate laid down for every link that comes round
     this.links = osc('sawtooth', 10);
     const link = gain(0);
@@ -218,7 +225,7 @@ export class Engine {
     this.edge.gain.setTargetAtTime(0.06 + n.rasp * 0.22, t, 0.05);
   }
 
-  run({ frac, gas, boost, slide, loose, loud, side }: Running, t: number): void {
+  run({ frac, gas, boost, slide, loose, ice, loud, side }: Running, t: number): void {
     const n = this.note;
     const was = this.gear;
     this.gear = gearFor(frac, was);
@@ -251,8 +258,11 @@ export class Engine {
     this.squeals.forEach((q, i) =>
       q.frequency.setTargetAtTime((950 + slide * 520) * (i ? 1.49 : 1), t, 0.06),
     );
-    this.squeal.gain.setTargetAtTime(loose ? 0 : rolls * 1.1, t, rolls > 0 ? 0.04 : 0.09);
+    const hard = !loose && !ice;
+    this.squeal.gain.setTargetAtTime(hard ? rolls * 1.1 : 0, t, rolls > 0 ? 0.04 : 0.09);
     this.grit.gain.setTargetAtTime(loose ? 0.12 + slide * 0.5 : rolls * 0.06, t, 0.07);
+    this.hisses.frequency.setTargetAtTime(2900 + slide * 1900, t, 0.05);
+    this.hiss.gain.setTargetAtTime(ice ? 0.05 + slide * 0.85 : 0, t, slide > 0.1 ? 0.03 : 0.12);
     this.links.frequency.setTargetAtTime(3 + frac * 26, t, 0.1);
     this.clatter.gain.setTargetAtTime(n.tracks * Math.min(1, frac * 3) * 0.6, t, 0.1);
     this.all.gain.setTargetAtTime(loud, t, 0.06);

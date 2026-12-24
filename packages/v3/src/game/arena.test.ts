@@ -378,13 +378,13 @@ describe('a thumb that points on the picture from behind', () => {
     let time = 1;
     const first = tells(p, Math.PI - 0.1, { time, looks: 0, faces: 0, ahead: 300 });
     expect(first.brake).toBe(true);
-    for (const looks of [-0.6, -1.4, -2.4, -2.8]) {
+    for (const looks of [-0.6, -1.4, -2.2, -2.7]) {
       const faces = looks - 0.2;
       const c = tells(p, Math.PI - 0.1, { time: (time += 0.3), looks, faces, ahead: 100 });
       expect(c.want).toBeCloseTo(first.want!);
     }
     // it lies where the nose points by now: on with it
-    const on = { looks: -2.8, faces: first.want!, ahead: 100 };
+    const on = { looks: -2.7, faces: first.want!, ahead: 100 };
     expect(tells(p, Math.PI, { time: (time += 0.1), ...on }).brake).toBe(false);
     // to the side is to the side again
     const aside = tells(p, 0.5, { time: time + 0.3, looks: -2.8, faces: -2.8, ahead: 300 });

@@ -33,8 +33,8 @@ export interface Kind {
    * of it goes up at once, whatever is left of it. */
   readonly tough?: number;
   /** Nothing breaks it, but whatever would sets it off: it is the one great thing of an arena, or
-   * one of a whole row of them (game/wonder.ts). */
-  readonly launches?: 'one' | 'row';
+   * one of a whole row of them, or what a bait hangs from (game/wonder.ts). */
+  readonly launches?: 'one' | 'row' | 'bait';
   /** Somebody is locked up in it: nothing burns when it goes, its bars fly off and out they come. */
   readonly opens?: boolean;
   /** It goes round and round about its middle for as long as it is whole, so many radians a second:
@@ -112,6 +112,17 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['cart', { hold: 'loose', mass: 0.3 }],
   ['wagon', { hold: 'loose', mass: 0.5 }],
   ['shack', { hold: 'loose', mass: 0.5 }],
+  ['bait-poles', { hold: 'none', launches: 'bait' }],
+  ['icehut', { hold: 'loose', mass: 0.6 }],
+  ['snowman', { hold: 'loose', mass: 0.4 }],
+  ['igloo', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
+  ['spikes', { hold: 'loose', mass: 0.3 }],
+  ['whaler', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
+  ['xmas-tree', { hold: 'fixed', sways: 0.3, snaps: 60, light: 0.15 }],
+  ['sleigh', { hold: 'loose', mass: 0.7 }],
+  ['ice-goal', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true }],
+  ['fir', { hold: 'fixed', sways: 0.7, snaps: 46, light: 0.15 }],
+  ['cabin', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
   ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],
   ['camp-gate', { hold: 'fixed', frail: 0.3, brittle: true, tough: 60 }],
   ['camp-pillar', { hold: 'fixed', frail: 0.4, brittle: true }],

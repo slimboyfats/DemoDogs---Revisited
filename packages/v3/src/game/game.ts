@@ -6,6 +6,7 @@ import { cube, pow, sq } from '../engine/exact';
 import { glitter, quake, spit, splat } from '../fx/cats';
 import { SURFACE } from '../engine/water';
 import { Effects, LEAFY } from '../fx/effects';
+import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
 import { CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
@@ -914,6 +915,7 @@ export class Game {
     v.paved = v.near && (Math.abs(v.spot.d) < HALF + 14 || this.world.paved(v.x, v.y));
     // on the lawn of an arena one is as fast as on the road
     v.firm = v.paved || this.bout !== null;
+    v.holds = this.world.holds(v.x, v.y);
     this.wading.step(v);
   }
 
@@ -2337,6 +2339,8 @@ export class Game {
     const n = is.tick;
     if (this.wading.shows(is, v)) {
       // no dust in there
+    } else if (v.holds < 1 && kind !== 'hover' && kind !== 'mech') {
+      this.skates(v, at);
     } else if (kind === 'car') {
       const slip = Math.abs(v.aside);
       const locked = v.braking && v.ahead > 60;
@@ -2436,6 +2440,20 @@ export class Game {
       const [x, y] = at(kind === 'car' ? 18 : -10, 0);
       const up = kind === 'post' || kind === 'beast' ? v.spec.mid : 15;
       fx.smoulder(x, y, v.z + up, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
+    }
+  }
+
+  /** On ice wheels throw up what they scrape off it: a little as they roll, a fan of it as they
+   * slide. */
+  private skates(v: Vehicle, at: (x: number, y: number) => [number, number]): void {
+    if (v.flying) return;
+    const slip = Math.min(1, Math.max(0, Math.abs(v.aside) - 26) / 150);
+    const much = Math.max(slip, v.braking && v.ahead > 60 ? 0.4 : 0, v.whips ? 0.6 : 0);
+    const rolls = Math.max(0, v.speed - 90) * 0.00045;
+    for (const f of v.spec.feet) {
+      if (this.chance() > (much ? 0.12 + much * 0.5 : f.x > 0 ? 0 : rolls)) continue;
+      const [x, y] = at(f.x, f.y);
+      scrapes(this.fx, x, y, v.z, v.vx, v.vy, much);
     }
   }
 

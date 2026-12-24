@@ -1,4 +1,16 @@
-import { HAZE, HEAD, heads, HIGH, LIGHTS, PLACED, PLAINLY, SHADE, SHOWN, SHUT } from './shaders';
+import {
+  HAZE,
+  HEAD,
+  heads,
+  HIGH,
+  ICE,
+  LIGHTS,
+  PLACED,
+  PLAINLY,
+  SHADE,
+  SHOWN,
+  SHUT,
+} from './shaders';
 
 /**
  * The ground is painted once, a square at a time, and kept: a picture of it from straight above,
@@ -236,7 +248,9 @@ uniform vec3 u_sun;
 uniform vec4 u_fade;           // about which place, from how far off it on, and to where
 in highp vec3 v_at;            // where it is, and how far off
 ${HAZE}
-${PLAINLY}`
+${PLAINLY}
+${ICE}
+uniform vec3 u_eye;`
     : ''
 }
 uniform sampler2DArray u_paint;
@@ -257,10 +271,10 @@ void main() {
       ? `vec2 dx = dFdx(v_at.xy), dy = dFdy(v_at.xy);
   float gone = smoothstep(u_fade.z, u_fade.w, distance(v_at.xy, u_fade.xy));
   if (gone > 0.0) c = mix(c, plainly(v_at.xy, dx, dy), gone);
-  c = hazed(c, v_at.z);`
-      : ''
+  float a = u_ice.y > 0.0 ? clear(c, u_eye.z / v_at.z) * (1.0 - haze(v_at.z)) : 0.0;
+  o_color = vec4(hazed(c, v_at.z) * (1.0 - a), a);`
+      : 'o_color = vec4(c, 1.0);'
   }
-  o_color = vec4(c, 1.0);
 }`;
 
 /**

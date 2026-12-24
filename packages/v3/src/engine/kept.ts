@@ -32,7 +32,12 @@ export interface Still {
   /** Where that is too much: how far off the place the picture is about anything is kept. What is
    * further off is seen from afar (engine/plain.ts, `Renderer.far`). */
   readonly sees?: number;
+  /** Its ground is ice, wherever that is blue: so much of what stands on it is seen in it upside
+   * down, and of what is under it through it, for whoever looks straight down on it and for whoever
+   * looks along it. */
+  readonly ice?: Ice;
 }
+export type Ice = readonly [down: number, along: number];
 
 /** Which unit each texture is on, the same in every program. */
 export const UNIT = {

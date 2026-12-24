@@ -62,7 +62,10 @@ import {
   western,
   WESTERNS,
 } from './gulch';
+import { MUSHING, TEAM } from './huskies';
 import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
+import { ANGLING, HOOKED } from './catfish';
+import { FROZEN, LAKE } from './lake';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
@@ -211,6 +214,9 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...MOON,
   ...FAIR,
   ...SEASIDE,
+  ...LAKE,
+  ...ANGLING,
+  ...TEAM,
   wheel,
   'wheel-stand': wheelStand,
   ...several('wheel-tyre', OWNED, tyre),
@@ -275,6 +281,9 @@ const BIG: Readonly<Record<string, number>> = {
   ...BEACH,
   ...RED,
   ...RUSH,
+  ...FROZEN,
+  ...HOOKED,
+  ...MUSHING,
   'steam-engine': STEAM,
   'steam-tender': STEAM,
   'steam-truck': STEAM,

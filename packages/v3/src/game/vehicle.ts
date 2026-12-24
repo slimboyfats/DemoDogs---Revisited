@@ -88,6 +88,24 @@ const CUTS = {
   turns: 0.5,
   gas: 0.8,
 } as const;
+/** On ice (`holds` under 1) it goes on the way it went, and only its engine brings it round: so its
+ * nose is turned past the way it is to go, by so much for each radian it still goes another way, and
+ * no further than `most`. Pointed far to the side it digs its edges in, as skates do: so much of what
+ * the ice takes off its hold is there again then, and it lets go of only so much (`cuts`) of the
+ * speed it would elsewhere. How much of its brakes and of its engine there is left on the slickest;
+ * how much of what goes sideways turns to speed as it comes round; and going sideways faster than
+ * `slides` fills the tank, in so many seconds. */
+const ICE = {
+  past: 1.1,
+  most: 0.95,
+  digs: 0.55,
+  cuts: 0.65,
+  stops: 0.55,
+  push: 0.85,
+  keeps: 0.8,
+  slides: 70,
+  fills: 3.4,
+} as const;
 /** How far a mech gets with a step of each foot. */
 export const STRIDE = 96;
 
@@ -147,8 +165,10 @@ export class Vehicle {
   /** Whether it is on the road, and how deep the water is it goes through. */
   paved = true;
   wet = 0;
-  /** Whether it is as fast there as on the road. */
+  /** Whether it is as fast there as on the road, and how well its tyres hold there: 1 anywhere but on
+   * ice. */
   firm = true;
+  holds = 1;
   /** Forward and to its left, blocks a second. */
   ahead = 0;
   aside = 0;
@@ -352,6 +372,7 @@ export class Vehicle {
     let w = -this.vx * fy + this.vy * fx;
     const { lame, firm: road } = this;
     const floats = spec.kind === 'hover';
+    const slick = this.flying || floats ? 0 : 1 - this.holds;
     this.braking = c.brake;
     this.gas = c.brake ? 0 : c.gas;
     this.whirls += (FAN.idle + (FAN.most - FAN.idle) * c.gas - this.whirls) * Math.min(1, dt * 4);
@@ -363,7 +384,13 @@ export class Vehicle {
     let cuts = 0;
     this.whips = false;
     if (c.want !== null) {
-      const off = turn(this.a, c.want);
+      let off = turn(this.a, c.want);
+      if (slick && u > CRAWL && !c.brake)
+        off += clamp(
+          turn(Math.atan2(this.vy, this.vx), c.want) * ICE.past * slick,
+          -ICE.most,
+          ICE.most,
+        );
       const from = CUTS.from + (this.boosting ? CUTS.boosts : 0);
       if (tuned) cuts = clamp((Math.abs(off) - from) / CUTS.over, 0, 1);
       steer = clamp(off * 3.4 - this.spin * 0.16, -1, 1);
@@ -373,6 +400,8 @@ export class Vehicle {
       if (back && !this.whips && u < 20 && Math.abs(off) > 2) steer = 0;
     }
     this.steer += (steer - this.steer) * Math.min(1, dt * 14);
+    const holds = 1 - slick * (1 - cuts * ICE.digs);
+    const lets = cuts * (1 - slick * (1 - ICE.cuts));
     const { whips } = this;
     const slides = this.slides(dt, c, u, steer);
     if (whips) {
@@ -406,7 +435,14 @@ export class Vehicle {
       this.boosting = (asked || this.surge > 0) && c.gas > 0 && can;
       if (this.boosting && this.surge <= 0) this.boost = Math.max(0, this.boost - dt / TANK.lasts);
     }
-    const fills = slides ? TANK.slide : this.wake ? TANK.wake : (tuned?.fills ?? TANK.fills);
+    const drifts = slick > 0 && Math.abs(w) > ICE.slides;
+    const fills = slides
+      ? TANK.slide
+      : drifts
+        ? ICE.fills
+        : this.wake
+          ? TANK.wake
+          : (tuned?.fills ?? TANK.fills);
     if (!c.boost) this.boost = Math.min(1, this.boost + dt / fills);
     const top = spec.top * zip * slow * this.help * (this.boosting ? 1.42 : this.wake ? 1.06 : 1);
     const before = u;
@@ -415,12 +451,13 @@ export class Vehicle {
       else if (slides) u -= SLIDE.slows * dt;
       else if (c.brake) u = this.brake(dt, c, u);
       else if (c.gas > 0) {
-        const gas = c.gas * (1 - cuts * CUTS.gas);
-        const force = spec.push * zip * (this.boosting ? 2.1 : 1) * gas;
+        const gas = c.gas * (1 - lets * CUTS.gas);
+        const force =
+          spec.push * zip * (this.boosting ? 2.1 : 1) * gas * (1 - slick * (1 - ICE.push));
         if (u < top) u += force * (1 - sq(Math.max(0, u / top)) * 0.86) * dt;
         if (u > top) u -= (u - top) * (wades ? 3 : 1.5) * dt;
-      } else u *= Math.exp(-0.75 * dt);
-      if (cuts && u > CUTS.least) u -= (u - CUTS.least) * CUTS.slows * cuts * dt;
+      } else u *= Math.exp(-0.75 * holds * dt);
+      if (lets && u > CUTS.least) u -= (u - CUTS.least) * CUTS.slows * lets * dt;
       if (!road) u *= Math.exp((spec.rough - 1) * 0.66 * dt);
       if (lame) u *= Math.exp(-0.12 * lame * dt);
     } else if (tuned && this.boosting) {
@@ -435,10 +472,11 @@ export class Vehicle {
       const sliding = slides || (c.brake && u > 60 && Math.abs(steer) > 0.25);
       const load = Math.min(1, Math.abs(this.spin * u) / 900);
       const firmly = road || floats ? 1 : 0.62;
-      const grip = (sliding ? spec.loose : spec.grip * (1 - 0.4 * load)) * firmly;
+      const grip = (sliding ? spec.loose : spec.grip * (1 - 0.4 * load)) * firmly * holds;
       const was = w;
       w *= Math.exp(-grip * dt);
-      if (u > 20) u = Math.sqrt(u * u + (was * was - w * w) * (slides ? SLIDE.keeps : 0.62));
+      const keeps = slides ? SLIDE.keeps : slick ? ICE.keeps : 0.62;
+      if (u > 20) u = Math.sqrt(u * u + (was * was - w * w) * keeps);
     }
     this.a += this.spin * dt;
     const gx = Math.cos(this.a);
@@ -499,7 +537,8 @@ export class Vehicle {
 
   /** Slower, and then backwards; but one that is pointed ahead all the while only slows down. */
   private brake(dt: number, c: Controls, u: number): number {
-    const { stop, push } = this.spec;
+    const { push } = this.spec;
+    const stop = this.spec.stop * (1 - (1 - this.holds) * (1 - ICE.stops));
     const zip = this.tuned?.zip ?? 1;
     if (u <= 6) return Math.max(-95 * zip, u - push * zip * dt);
     const ahead = c.gas > 0 && c.want !== null && Math.abs(turn(this.a, c.want)) < 2;
@@ -689,8 +728,8 @@ export class Vehicle {
   /** Shown there, turned and leaning as if hands had already done what they will: all the ground
    * and others do to it is as it is with that one. */
   poses(v: Vehicle, x: number, y: number, a: number, lean: number): void {
-    const { z, vz, pitch, flying, paved, wet, near, ran, dip, gape, age, whirl } = v;
-    Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, wet, near, ran });
+    const { z, vz, pitch, flying, paved, holds, wet, near, ran, dip, gape, age, whirl } = v;
+    Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, holds, wet, near, ran });
     Object.assign(this, { dip, gape, age, whirl });
     this.roll = v.roll + lean;
     // its gun points where it points, whichever way its nose is shown

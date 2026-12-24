@@ -23,6 +23,7 @@ import {
   outside,
   Pitch,
   plates,
+  ring,
   spots,
   WHOLE,
   type Arena,
@@ -461,42 +462,8 @@ const TRAIN = {
 } as const;
 /** Puffs over the chimney: so many, one each so many seconds. */
 const PUFFS = { n: 7, every: 0.42 } as const;
-const RIDE = SHELF + LEDGE.line * RED.ledge;
-/** The line it runs on: straight, round a corner, and so on, from the middle of its first side. */
-const ROUND = (() => {
-  const [x, y, r] = [EDGE.x + RIDE, EDGE.y + RIDE, EDGE.r + RIDE];
-  const bend = (r * Math.PI) / 2;
-  const sides = [y - r, x - r, y - r, x - r].map((h) => h * 2);
-  return { x, y, r, bend, sides, all: sides.reduce((n, l) => n + l + bend, 0) };
-})();
-
-/** Where that line is after so many blocks of it, and which way it goes there. */
-function rides(far: number): { x: number; y: number; a: number } {
-  const { x, y, r, bend, sides, all } = ROUND;
-  let s = ((far % all) + all) % all;
-  for (let q = 0; q < 4; q++) {
-    const way = (q * Math.PI) / 2;
-    const [c, d] = [Math.round(Math.cos(way)), Math.round(Math.sin(way))];
-    const reach = q % 2 ? y : x;
-    const long = sides[q]!;
-    if (s < long) {
-      const on = s - long / 2;
-      return { x: c * reach - d * on, y: d * reach + c * on, a: way + Math.PI / 2 };
-    }
-    s -= long;
-    if (s < bend) {
-      const a = way + (s / bend) * (Math.PI / 2);
-      const [sx, sy] = [q === 0 || q === 3 ? 1 : -1, q < 2 ? 1 : -1];
-      return {
-        x: sx * (x - r) + Math.cos(a) * r,
-        y: sy * (y - r) + Math.sin(a) * r,
-        a: a + Math.PI / 2,
-      };
-    }
-    s -= bend;
-  }
-  return { x, y: 0, a: Math.PI / 2 };
-}
+/** The line it runs on. */
+const rides = ring(EDGE, SHELF + LEDGE.line * RED.ledge);
 
 /** How high the rails lie. */
 const RAILS = (LEDGE.high + 2) * RED.ledge;

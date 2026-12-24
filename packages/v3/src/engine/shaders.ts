@@ -93,6 +93,17 @@ vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
 }
 `;
 
+/** Ice: how much of what lies under a place of the ground shows through it, be that what stands on it
+ * upside down or what swims there. It is ice where it is blue, and more of a mirror the flatter one
+ * looks at it. `c` is what the screen shows of the ground itself, `down` how steeply one looks. */
+export const ICE = `
+uniform vec2 u_ice;            // looked at from right above, and along it; nothing where there is none
+float clear(vec3 c, float down) {
+  float up = 1.0 - down;
+  return mix(u_ice.x, u_ice.y, up * up * up) * (1.0 - smoothstep(0.56, 0.72, c.r / max(c.b, 0.02)));
+}
+`;
+
 /** Where a rectangle's corner is in the world. */
 export const PLACED = `
 uniform usampler2D u_quads;
@@ -638,7 +649,8 @@ flat out vec4 v_ends;
 flat out vec3 v_look;
 flat out vec3 v_light;                 // the ground as it is without it, and the mark at its darkest
 flat out vec3 v_dark;
-uniform vec3 u_ground[6];              // the road, what tyres leave on it; earth, grass, and it trodden
+uniform vec3 u_ground[8];              // the road, what tyres leave on it; earth, grass, ice, and it trodden
+uniform float u_ice;                   // whether it is those on ice that are drawn now, or all others
 vec3 lit(vec3 color) {
   return shown((color + 0.022) * SUN * u_sun.z + (color + 0.035) * SKY, vec2(0.5));
 }
@@ -650,14 +662,15 @@ void main() {
   int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID];
   v_p = (k == 1 || k == 2 ? b + along * wide : a - along * wide)
     + vec2(-along.y, along.x) * (k >= 2 ? wide : -wide);
-  gl_Position = a_look.x > 0.0 ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  bool icy = a_look.z > 7.5;
+  gl_Position = a_look.x > 0.0 && icy == (u_ice > 0.5) ? u_vp * vec4(v_p, 0.12, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   v_ends = vec4(a, b);
   // the last two in five of them fade, so none is gone at once
   float old = mod(u_age.x - 1.0 - float(gl_InstanceID) + u_age.y, u_age.y) / u_age.y;
   v_look = vec3(a_look.x / 16.0, a_look.y / 255.0 * min(1.0, (1.0 - old) * 2.5), mod(a_look.z, 4.0));
   v_light = v_dark = vec3(0.0);
   ${LAST}
-  int on = a_look.z > 3.5 ? 4 : a_look.z > 1.5 ? 2 : 0;
+  int on = icy ? 6 : a_look.z > 3.5 ? 4 : a_look.z > 1.5 ? 2 : 0;
   v_light = lit(u_ground[on]);
   v_dark = lit(u_ground[on + 1]);
 }`;
@@ -667,6 +680,7 @@ flat in vec4 v_ends;
 flat in vec3 v_look;
 flat in vec3 v_light;
 flat in vec3 v_dark;
+uniform float u_ice;
 out vec4 o_color;
 void main() {
   vec2 cell = floor(v_p) + 0.5;
@@ -677,8 +691,9 @@ void main() {
   float much = v_look.y * (0.72 + 0.4 * roll);
   // the plates of a track
   if (v_look.z == 1.0 && mod(floor(t * length(ab) + dot(v_ends.xy, vec2(0.7, 0.3))), 4.0) < 1.5) much *= 0.35;
-  // what is white leaves the ground as it is: the darker of the two is what is seen
-  o_color = vec4(off > v_look.x + (roll - 0.5) * 0.7 ? vec3(1.0) : mix(v_light, v_dark, min(much, 1.0)), 1.0);
+  // what is white leaves the ground as it is, as the darker of the two is what is seen, and on ice,
+  // where it is the lighter, what is black
+  o_color = vec4(off > v_look.x + (roll - 0.5) * 0.7 ? vec3(1.0 - u_ice) : mix(v_light, v_dark, min(much, 1.0)), 1.0);
 }`;
 
 // ---- loose cubes: no blocks on them, so each of their sides is lit once, as a whole

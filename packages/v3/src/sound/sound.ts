@@ -1039,7 +1039,8 @@ export class Sound {
       .sort((a, b) => b.near - a.near);
     const run = (e: Engine, v: Vehicle, loud: number, side: number): void => {
       e.tune(v.name, t);
-      const loose = !v.paved;
+      const ice = v.holds < 1;
+      const loose = !v.paved && !ice;
       const slip = Math.abs(v.aside);
       const slide = v.flying ? 0 : Math.min(1, Math.max(0, (slip - 24) / 130));
       const skids = v.braking && v.ahead > 70 && !v.flying ? 0.35 : 0;
@@ -1050,6 +1051,7 @@ export class Sound {
           boost: v.boosting,
           slide: v.spec.kind === 'car' ? Math.max(slide, skids) : 0,
           loose: loose && v.speed > 40 && !v.flying,
+          ice: ice && v.speed > 40 && !v.flying,
           loud,
           side,
         },

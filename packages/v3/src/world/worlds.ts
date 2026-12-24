@@ -11,6 +11,8 @@ import {
   gulchRuns,
   layGulch,
 } from './gulch';
+import { LAKE, LAKE_DAY, lakeCourse, lakeFloor, lakeGround, lakeRuns, layLake } from './lake';
+import type { Ice } from '../engine/kept';
 import type { Mat4 } from '../engine/math';
 import type { Arena, Rules } from './pitch';
 import { EARTH, MOON, type Air } from './air';
@@ -64,6 +66,10 @@ export interface World {
   readonly orders?: Orders;
   /** What it is like off the ground there, where that is not as everywhere. */
   readonly air?: Air;
+  /** How much its ground is a mirror, where that is ice, and what it is made of where nothing holds
+   * on it. */
+  readonly ice?: Ice;
+  readonly slick?: readonly number[];
   /** What moves about in what is only there to be looked at from afar, by the clock: which things, and
    * where each of them is. */
   readonly runs?: (time: number, put: (name: string, m: Mat4) => void) => void;
@@ -286,6 +292,30 @@ const GULCHES = {
   tyres: [M.desert, M.desertDark, M.desert, M.desertDark],
   arena: GULCH,
 } as const;
+const LAKES = {
+  title: 'FROZEN LAKE',
+  says: 'Grab the bait: a giant catfish is after you.',
+  course: lakeCourse,
+  ground: lakeGround,
+  floor: lakeFloor,
+  lies: () => LEVEL,
+  runs: lakeRuns,
+  ice: [0.34, 0.62],
+  slick: [
+    ...[M.ice, M.iceDeep, M.iceLight, M.iceWhite, M.iceDark, M.rinkRed, M.rinkBlue, M.snowDeep],
+  ],
+  things: [
+    ...['icehut', 'snowman', 'igloo', 'spikes', 'whaler', 'xmas-tree', 'sleigh', 'ice-goal', 'fir'],
+    ...['cabin', 'drift', 'husky', 'dogsled', 'sled-line', 'bait', 'cod', 'present', 'barrel'],
+    ...['crate', 'logs', 'prize'],
+  ],
+  // it is as good to drive on anywhere
+  hard: Object.values(M),
+  day: LAKE_DAY,
+  high: 380,
+  tyres: [M.ice, M.iceDeep, M.snow, M.snowDeep],
+  arena: LAKE,
+} as const;
 /** Those to gather blocks in: each place is played in two ways. */
 const ARENAS = {
   arena: { ...PITCH, lay: layArena('teams'), rules: 'teams' },
@@ -296,6 +326,8 @@ const ARENAS = {
   'fair-solo': { ...FAIRS, lay: layFair('solo'), rules: 'solo' },
   gulch: { ...GULCHES, lay: layGulch('teams'), rules: 'teams' },
   'gulch-solo': { ...GULCHES, lay: layGulch('solo'), rules: 'solo' },
+  lake: { ...LAKES, lay: layLake('teams'), rules: 'teams' },
+  'lake-solo': { ...LAKES, lay: layLake('solo'), rules: 'solo' },
 } as const satisfies Record<string, World>;
 
 const WORLDS = { ...TRACKS, ...MISSIONS, ...ARENAS };
@@ -311,6 +343,7 @@ export const PLACES: readonly Readonly<Record<Rules, ArenaName>>[] = [
   { teams: 'moon', solo: 'moon-solo' },
   { teams: 'fair', solo: 'fair-solo' },
   { teams: 'gulch', solo: 'gulch-solo' },
+  { teams: 'lake', solo: 'lake-solo' },
 ];
 /** What that is called, and in a few words what it is. */
 export const RULES = {

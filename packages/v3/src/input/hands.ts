@@ -58,7 +58,7 @@ const BEHIND = {
   back: 2.4,
   till: 2,
   anew: 0.4,
-  round: 0.15,
+  round: 0.3,
 } as const;
 /** A thumb is late. If the way it points goes round, as it does when it is after something that one
  * drives past, that has gone round further since: so many seconds of it are made up for, by how fast

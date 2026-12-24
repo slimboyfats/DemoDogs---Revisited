@@ -1,6 +1,7 @@
 import { about, grown, within } from '../engine/area';
 import { sq } from '../engine/exact';
 import type { Brush } from '../engine/batch';
+import type { Ice } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
 import { LAMPS } from '../models/pickups';
@@ -36,6 +37,9 @@ const CELL = 128;
 const FAR = 152;
 /** Squares of ground about the line that are built before all others: what the grid shows. */
 const FIRST = 117;
+
+/** How well tyres hold on ice. */
+const SLICK = 0.18;
 
 /** Seconds a ring on the water is seen for. */
 const LASTS = 1.9;
@@ -144,6 +148,9 @@ export class Scene implements Still {
    * it where that is too much. */
   readonly whole?: Area;
   readonly sees?: number;
+  readonly ice?: Ice;
+  /** What its ground is made of where tyres find no hold. */
+  private readonly slick: ReadonlySet<number> | null;
   /** What the ground of a big one is like from afar, as far as that was looked over, and where its
    * shadows are to be seen to. */
   private readonly strips: Rows[] = [];
@@ -169,9 +176,11 @@ export class Scene implements Still {
     this.air = airOf(name);
     if (world.arena) this.whole = world.arena.whole;
     if (world.arena?.sees) this.sees = world.arena.sees;
+    if (world.ice) this.ice = world.ice;
     this.course = world.course();
     this.racing = racingLine(this.course);
     this.hard = new Set(world.hard);
+    this.slick = world.slick ? new Set(world.slick) : null;
     this.waters = world.waters ?? null;
     this.land = new Land(name, world.ground(this.course), r, pool, this.sees, world.lies);
     const line = this.course.stand(0);
@@ -390,6 +399,11 @@ export class Scene implements Still {
   /** Whether the ground there is as good to drive on as the road, though it is none. */
   paved(x: number, y: number): boolean {
     return this.hard.size > 0 && this.hard.has(this.land.top(x, y));
+  }
+
+  /** How well tyres hold on the ground there, 1 being as well as on a road. */
+  holds(x: number, y: number): number {
+    return this.slick?.has(this.land.top(x, y)) ? SLICK : 1;
   }
 
   /** Every thing that may touch a place or come within `r` of it. */

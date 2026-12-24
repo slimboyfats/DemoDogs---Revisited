@@ -196,6 +196,23 @@ const LIST = {
   plank: { color: '#c08a52', rough: 0.9, grain: 0.12 },
   plankLight: { color: '#d6a56b', rough: 0.9, grain: 0.11 },
   plankDark: { color: '#96653a', rough: 0.9, grain: 0.13 },
+  ice: { color: '#69bfe6', rough: 0.2, grain: 0.1, tough: 0.8 },
+  iceDeep: { color: '#3a93cb', rough: 0.2, grain: 0.12, tough: 0.8 },
+  iceLight: { color: '#a4dcf3', rough: 0.3, grain: 0.08, tough: 0.8 },
+  iceWhite: { color: '#def4fd', rough: 0.5, grain: 0.05, tough: 0.8 },
+  iceDark: { color: '#1d5c95', rough: 0.3, grain: 0.14, tough: 0.8 },
+  frost: { color: '#8fe6ff', rough: 0.12, glow: 0.1, grain: 0.1, tough: 0.5, shatters: true },
+  frostDark: { color: '#3aa6ee', rough: 0.12, glow: 0.08, grain: 0.1, tough: 0.5, shatters: true },
+  snow: { color: '#f3f8ff', rough: 1, grain: 0.05, groove: 0.8 },
+  snowShade: { color: '#d6e4f5', rough: 1, grain: 0.07, groove: 0.8 },
+  snowDeep: { color: '#aac4e3', rough: 1, grain: 0.09 },
+  rinkRed: { color: '#dc3b4a', rough: 0.4, grain: 0.07 },
+  rinkBlue: { color: '#2a5de0', rough: 0.4, grain: 0.07 },
+  cod: { color: '#4b4584', rough: 0.4, grain: 0.13, tough: 1.4 },
+  codDark: { color: '#2b2854', rough: 0.45, grain: 0.15, tough: 1.4 },
+  codLight: { color: '#7f74c4', rough: 0.4, grain: 0.11, tough: 1.4 },
+  codBelly: { color: '#efc3cf', rough: 0.5, grain: 0.08, tough: 1.4 },
+  codSpot: { color: '#2ff0d2', rough: 0.4, glow: 0.7, grain: 0.05 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;
@@ -269,6 +286,16 @@ const LAYS: Partial<Record<MaterialName, 'grass' | 'smooth'>> = {
   beachLight: 'smooth',
   beachDark: 'smooth',
   beachDeep: 'smooth',
+  ice: 'smooth',
+  iceDeep: 'smooth',
+  iceLight: 'smooth',
+  iceWhite: 'smooth',
+  iceDark: 'smooth',
+  snow: 'smooth',
+  snowShade: 'smooth',
+  snowDeep: 'smooth',
+  rinkRed: 'smooth',
+  rinkBlue: 'smooth',
 };
 
 const spreads = Uint8Array.from([0, ...names.map((n) => (LAYS[n] ? 1 : 0))]);

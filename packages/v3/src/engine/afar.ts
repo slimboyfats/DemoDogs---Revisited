@@ -92,6 +92,8 @@ bool cloud(vec2 c) {
 }
 void main() {
   vec3 way = normalize(v_way);
+  // below where it meets the land one looks into a mirror, if there is anything to be seen at all
+  way.z = abs(way.z);
   vec3 c = heaven(way);
   float glow = max(dot(way, u_sun), 0.0);
   c += (1.0 - c) * vec3(1.0, 0.95, 0.8) * (pow(glow, 24.0) * 0.35 + pow(glow, 400.0));
@@ -236,40 +238,37 @@ export class Afar {
     this.black = false;
   }
 
-  /** Draw it, after all that may stand before it. `ways`: to the right, up and ahead, as far as the
-   * edges of the picture are. */
-  draw(
-    vp: Mat4,
-    eye: Vec3,
-    ways: Float32Array,
-    day: Float32Array,
-    sun: Vec3,
-    time: number,
-    unit: number,
-  ): void {
+  /** Draw the land, after all that may stand before it. */
+  draw(vp: Mat4, eye: Vec3, day: Float32Array, sun: Vec3): void {
     const { gl } = this;
-    if (this.vao) {
-      const p = this.land.use();
-      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-      gl.uniform3fv(p.u('u_light'), day);
-      gl.uniform3fv(p.u('u_sun'), sun);
-      gl.uniform3fv(p.u('u_eye'), eye);
-      gl.uniform1f(p.u('u_size'), this.size);
-      gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
-      gl.uniform3fv(p.u('u_air'), this.haze.air ?? LOW);
-      gl.enable(gl.CULL_FACE);
-      gl.bindVertexArray(this.vao);
-      const planes = sides(vp);
-      for (let i = 0; i < this.cake.length; i++) {
-        if (!shows(planes, this.cake[i]!.box)) continue;
-        // those side by side go in one call
-        const { from } = this.cake[i]!;
-        let n = this.cake[i]!.n;
-        while (i + 1 < this.cake.length && shows(planes, this.cake[i + 1]!.box))
-          n += this.cake[++i]!.n;
-        gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4);
-      }
+    if (!this.vao) return;
+    const p = this.land.use();
+    gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
+    gl.uniform3fv(p.u('u_light'), day);
+    gl.uniform3fv(p.u('u_sun'), sun);
+    gl.uniform3fv(p.u('u_eye'), eye);
+    gl.uniform1f(p.u('u_size'), this.size);
+    gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
+    gl.uniform3fv(p.u('u_air'), this.haze.air ?? LOW);
+    gl.enable(gl.CULL_FACE);
+    gl.bindVertexArray(this.vao);
+    const planes = sides(vp);
+    for (let i = 0; i < this.cake.length; i++) {
+      if (!shows(planes, this.cake[i]!.box)) continue;
+      // those side by side go in one call
+      const { from } = this.cake[i]!;
+      let n = this.cake[i]!.n;
+      while (i + 1 < this.cake.length && shows(planes, this.cake[i + 1]!.box))
+        n += this.cake[++i]!.n;
+      gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4);
     }
+    gl.bindVertexArray(null);
+  }
+
+  /** Draw the sky wherever nothing is yet. `ways`: to the right, up and ahead, as far as the edges
+   * of the picture are. */
+  heaven(eye: Vec3, ways: Float32Array, sun: Vec3, time: number, unit: number): void {
+    const { gl } = this;
     const p = (this.black ? this.space : this.sky).use();
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
     if (!this.black) gl.uniform3fv(p.u('u_eye'), eye);

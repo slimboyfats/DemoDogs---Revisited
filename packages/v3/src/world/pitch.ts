@@ -95,6 +95,40 @@ export function lap(e: Edge, off: number): Course {
   return new Course(corners, HALF, 640, 400);
 }
 
+/** Where one is on the way round it after so many blocks, and which way that goes there: of a line so
+ * far outside of the edge, straight, round a corner and so on, from the middle of its first side. */
+export function ring(e: Edge, off: number): (far: number) => Stand {
+  const [x, y, r] = [e.x + off, e.y + off, e.r + off];
+  const bend = (r * Math.PI) / 2;
+  const sides = [y - r, x - r, y - r, x - r].map((h) => h * 2);
+  const all = sides.reduce((n, l) => n + l + bend, 0);
+  return (far) => {
+    let s = ((far % all) + all) % all;
+    for (let q = 0; q < 4; q++) {
+      const way = (q * Math.PI) / 2;
+      const [c, d] = [Math.round(Math.cos(way)), Math.round(Math.sin(way))];
+      const reach = q % 2 ? y : x;
+      const long = sides[q]!;
+      if (s < long) {
+        const on = s - long / 2;
+        return { x: c * reach - d * on, y: d * reach + c * on, a: way + Math.PI / 2 };
+      }
+      s -= long;
+      if (s < bend) {
+        const a = way + (s / bend) * (Math.PI / 2);
+        const [sx, sy] = [q === 0 || q === 3 ? 1 : -1, q < 2 ? 1 : -1];
+        return {
+          x: sx * (x - r) + Math.cos(a) * r,
+          y: sy * (y - r) + Math.sin(a) * r,
+          a: a + Math.PI / 2,
+        };
+      }
+      s -= bend;
+    }
+    return { x, y: 0, a: Math.PI / 2 };
+  };
+}
+
 export const HOME = { x: 2130, r: 176 } as const;
 export const HOMES: readonly Home[] = [-1, 1].map((k) => ({ x: k * HOME.x, y: 0, r: HOME.r }));
 

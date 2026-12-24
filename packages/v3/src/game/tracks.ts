@@ -21,7 +21,14 @@ const LOOSE = new Set<number>([
   ...[M.sand, M.sandDark, M.dirt, M.dirtDark],
   ...[M.moon, M.moonLight, M.moonPale, M.moonSea, M.moonDark, M.moonDeep],
   ...[M.beach, M.beachLight, M.beachDark, M.beachDeep],
+  ...[M.snow, M.snowShade, M.snowDeep],
 ]);
+/** On ice it is scratches that they leave: so much narrower than what tyres do elsewhere. */
+const ICE = new Set<number>([
+  ...[M.ice, M.iceDeep, M.iceLight, M.iceWhite, M.iceDark],
+  ...[M.rinkRed, M.rinkBlue],
+]);
+const SCRATCH = 0.62;
 /** Grass is only pressed down: a mark is so much fainter on it. */
 const GRASS = new Set<number>([M.grass, M.grassLight, M.grassDark]);
 const PRESSED = 0.8;
@@ -33,7 +40,8 @@ const TREAD = { off: 17, wide: 6, back: -30 } as const;
 
 /**
  * What everyone leaves on the ground as they go: black lines where tyres slide, spin or lock, the
- * print of a tank's tracks, the feet of a mech. For show only: nothing is slower for it.
+ * print of a tank's tracks, the feet of a mech, white scratches in ice. For show only: nothing is
+ * slower for it.
  */
 export class Tracks {
   private readonly traces = new Map<Vehicle, (Trace | null)[]>();
@@ -128,8 +136,11 @@ export class Tracks {
     }
     const top = this.top(x, y);
     const grass = GRASS.has(top);
-    const is = LOOSE.has(top) ? MARK.earth : grass ? what + MARK.grass : what;
-    const stretch = marks.lay(x, y, x, y, wide, grass ? dark * PRESSED : dark, is);
+    const ice = ICE.has(top);
+    const on = grass ? what + MARK.grass : ice ? what + MARK.ice : what;
+    const is = LOOSE.has(top) ? MARK.earth : on;
+    const broad = ice ? wide * SCRATCH : wide;
+    const stretch = marks.lay(x, y, x, y, broad, grass ? dark * PRESSED : dark, is);
     l[i] = { stretch, x, y, dark, what: is, way: null };
   }
 }

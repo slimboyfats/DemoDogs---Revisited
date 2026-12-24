@@ -1,8 +1,8 @@
 import { sq } from './exact';
 
 /** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth; and with
- * `grass` added to it, grass that was pressed down by that. */
-export const MARK = { rubber: 0, tread: 1, earth: 2, grass: 4 } as const;
+ * `grass` added to it, grass that was pressed down by that, or with `ice` ice that it scratched. */
+export const MARK = { rubber: 0, tread: 1, earth: 2, grass: 4, ice: 8 } as const;
 
 /** Bytes to one stretch: its two ends in quarters of a block, then half its breadth in
  * sixteenths, how dark it is and what it is. */
@@ -11,8 +11,9 @@ const SIZE = 12;
 /**
  * What tyres leave on the ground, for as long as the race lasts: short straight stretches one after
  * another, all of them drawn in one go right after the ground, cut to its blocks in their shader.
- * A place where two lie over each other is no darker than the darker of them. When there is no more
- * room the oldest go, and are fainter by then.
+ * A place where two lie over each other is no darker than the darker of them. On ice they are white,
+ * and there it is the lighter of them that is seen. When there is no more room the oldest go, and are
+ * fainter by then.
  */
 export class Marks {
   /** How many there are. */
@@ -21,6 +22,9 @@ export class Marks {
   private readonly data: ArrayBuffer;
   private readonly ends: Int16Array;
   private readonly looks: Uint8Array;
+  /** Whether there is ice under any of them, and whether anything else is. */
+  private icy = false;
+  private plain = false;
   /** Which of them the chip has not been told of yet. */
   private from = Infinity;
   private to = -1;
@@ -56,6 +60,8 @@ export class Marks {
     this.looks[l] = Math.min(255, Math.round(wide * 16));
     this.looks[l + 1] = Math.round(Math.max(0, Math.min(1, dark)) * 255);
     this.looks[l + 2] = what;
+    if (what < MARK.ice) this.plain = true;
+    else this.icy = true;
     this.drag(i, x1, y1);
     return i;
   }
@@ -113,6 +119,7 @@ export class Marks {
 
   clear(): void {
     this.n = this.next = 0;
+    this.icy = this.plain = false;
     this.from = Infinity;
     this.to = -1;
   }
@@ -139,8 +146,9 @@ export class Marks {
     return { vao, buffer };
   }
 
-  /** Lay them over what has been drawn, with their own program at work. */
-  draw(gl: WebGL2RenderingContext): void {
+  /** Lay them over what has been drawn, with their own program at work, that is told at `ice` which of
+   * them are meant. */
+  draw(gl: WebGL2RenderingContext, ice: WebGLUniformLocation | null): void {
     if (!this.n) return;
     const { vao, buffer } = (this.on ??= this.put(gl));
     if (this.to >= 0) {
@@ -150,12 +158,16 @@ export class Marks {
       this.from = Infinity;
       this.to = -1;
     }
-    // the darker of what lies there and what is laid over it
     gl.enable(gl.BLEND);
-    gl.blendEquation(gl.MIN);
     gl.depthMask(false);
     gl.bindVertexArray(vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
+    for (const icy of [false, true]) {
+      if (!(icy ? this.icy : this.plain)) continue;
+      // the darker of what lies there and what is laid over it, or on ice the lighter
+      gl.blendEquation(icy ? gl.MAX : gl.MIN);
+      gl.uniform1f(ice, Number(icy));
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
+    }
     gl.bindVertexArray(null);
     gl.depthMask(true);
     gl.blendEquation(gl.FUNC_ADD);
