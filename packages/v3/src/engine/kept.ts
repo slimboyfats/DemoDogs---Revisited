@@ -386,6 +386,8 @@ export class Kept {
    * draws half as many does twice as much in each, or all comes twice as late. */
   private when = 0;
   private share = 1;
+  /** How many pages one texture may have on this chip. */
+  private pages = 0;
   /** What the picture was about then. */
   private readonly was = { x: NaN, y: NaN };
   private maps: {
@@ -685,7 +687,10 @@ export class Kept {
         ? Math.ceil(Math.PI * sq(sees / SQUARE + 1))
         : Math.ceil((view.x1 - view.x0) / SQUARE + rim) *
           Math.ceil((view.y1 - view.y0) / SQUARE + rim);
-    const top = whole ? (gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number) : 256;
+    // asked once: whoever asks a chip something each picture waits for it each picture
+    const top = whole
+      ? (this.pages ||= gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number)
+      : 256;
     const halves = whole && this.halves.way(true) !== 'none' ? 5 : 1;
     const s = this.sheet;
     if (s?.k === k && s.halves === halves && s.layers >= Math.min(most, top) * 0.86) return;
