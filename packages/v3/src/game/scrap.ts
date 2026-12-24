@@ -763,6 +763,41 @@ export class Scrap {
       }
   }
 
+  /** What lies about between so near and so far of a place flies on from there, and then to whoever
+   * swept it up; not what is in a dome, nor what somebody has the first call on. No more than `most`
+   * of them: it gives back how many. */
+  sweeps(
+    x: number,
+    y: number,
+    from: number,
+    to: number,
+    most: number,
+    on: number,
+    up: number,
+    by: Vehicle,
+  ): number {
+    const { game } = this;
+    const who = game.who(by);
+    let n = 0;
+    this.each(x, y, to, (c) => {
+      const i = this.top[c]!;
+      if (n >= most || i < 0 || this.home[i]! >= 0) return;
+      if (this.owed[i]! >= 0 && this.due[i]! > game.time) return;
+      const [dx, dy] = [this.x[i]! - x, this.y[i]! - y];
+      const far = Math.hypot(dx, dy) || 1;
+      if (far < from) return;
+      n++;
+      this.lift(i);
+      const v = on * (0.7 + game.roll() * 0.6);
+      this.vx[i] = (dx / far) * v;
+      this.vy[i] = (dy / far) * v;
+      this.vz[i] = up * (0.7 + game.roll() * 0.6) * this.air.tall;
+      this.shy[i] = game.time + 0.25 + this.shies();
+      this.owes(i, who);
+    });
+    return n;
+  }
+
   /** A blast sends all that lies near it flying, but for what is in a dome and on its way up there,
    * and nobody blows up what is their own side's. */
   blast(x: number, y: number, z: number, r: number, by: Vehicle | null): void {

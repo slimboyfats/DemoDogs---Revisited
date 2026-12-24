@@ -19,7 +19,8 @@ const WINDS = { every: 13, off: 8, turns: 17 } as const;
 const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
 
 /** Behind a missile: fire, a fat white line that stays for a while, and in it the colour `m` of whoever
- * let it go. It leaves a bit of all that each step, so far apart: `gap` blocks. */
+ * let it go. It leaves a bit of all that each step, so far apart: `gap` blocks; `k`: how
+ * big all of it is. */
 export function burns(
   fx: Effects,
   [x, y, z]: Vec3,
@@ -27,6 +28,7 @@ export function burns(
   dy: number,
   gap: number,
   m: number,
+  k = 1,
 ): void {
   const { cubes } = fx;
   for (let i = 0; i < 2; i++)
@@ -37,14 +39,14 @@ export function burns(
       vx: -dx * 190 + half(fx) * 80,
       vy: -dy * 190 + half(fx) * 80,
       vz: half(fx) * 80,
-      size: 12 + cubes.roll() * 8,
+      size: (12 + cubes.roll() * 8) * k,
       life: 0.14 + cubes.roll() * 0.13,
       m: M.fire,
       from: 0.7,
       burnt: cubes.roll() * 0.3,
     });
   // so fast it goes that one a step would leave a dotted line
-  for (let on = 0; on < gap; on += 9)
+  for (let on = 0; on < gap; on += 9 / k)
     cubes.add({
       x: x - dx * (10 + on),
       y: y - dy * (10 + on),
@@ -52,8 +54,8 @@ export function burns(
       vx: half(fx) * 26,
       vy: half(fx) * 26,
       vz: 8 + cubes.roll() * 14,
-      size: 18 + cubes.roll() * 11,
-      life: 1 + cubes.roll() * 0.6,
+      size: (18 + cubes.roll() * 11) * k,
+      life: (1 + cubes.roll() * 0.6) * k,
       m: M.puff,
       fall: -9,
       drag: 1.3,
@@ -67,11 +69,31 @@ export function burns(
     vx: 0,
     vy: 0,
     vz: 5,
-    size: 10,
+    size: 10 * k,
     life: 0.7,
     m,
     glow: 0.6,
   });
+}
+
+/** Behind a ball of iron that was let fly: dust that it tears along, and cubes in the colour `m` of
+ * whoever did. */
+export function trails(fx: Effects, x: number, y: number, z: number, m: number): void {
+  const { cubes } = fx;
+  for (let i = 0; i < 3; i++)
+    cubes.add({
+      x: x + half(fx) * 22,
+      y: y + half(fx) * 22,
+      z: z + half(fx) * 18,
+      vx: half(fx) * 60,
+      vy: half(fx) * 60,
+      vz: 10 + cubes.roll() * 40,
+      size: 6 + cubes.roll() * 4,
+      life: 0.35 + cubes.roll() * 0.3,
+      m: i ? m : M.puff,
+      glow: i ? 0.6 : 0,
+      from: 0.7,
+    });
 }
 
 /** It goes off in the air, a good way from anybody. */

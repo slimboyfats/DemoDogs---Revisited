@@ -16,7 +16,7 @@ import type { Game } from './game';
 import { Gloves, stands } from './gloves';
 import { Hooks, lies } from './hooks';
 import { Lasers } from './lasers';
-import { Missiles } from './missiles';
+import { Missiles, SMALL } from './missiles';
 import { Raids } from './raids';
 import { Twisters } from './twisters';
 import type { Prey, Vehicle } from './vehicle';
@@ -48,8 +48,8 @@ export const HOLDS: Readonly<Record<Arm, number>> = {
   missile: 3,
   hook: 2,
   wave: 2,
-  laser: 2.9,
-  ball: 7,
+  laser: 3.3,
+  ball: 6.5,
 };
 /** What goes on for so many seconds; and what goes on by itself once it was set off, until there is
  * nothing left of it. */
@@ -72,18 +72,32 @@ export const NEXT: Readonly<Record<Arm, number>> = {
 /** How far off each of them finds somebody it is let go at; nobody where it is not for one alone. */
 export const FINDS: Readonly<Partial<Record<Arm, number>>> = {
   missile: 2100,
-  hook: 480,
+  hook: 600,
   laser: 900,
   salvo: 900,
   twister: 800,
   glove: 330,
   strike: 700,
 };
+/** And somebody the ball is let fly at at the end of its time: before that it swings at whoever is near. */
+export const FLUNG = 640;
+/** How far off one finds somebody with what it has now. */
+export const finds = ({ kind, on }: NonNullable<Vehicle['special']>): number | undefined =>
+  kind === 'ball' && on ? FLUNG : FINDS[kind];
 /** In an arena nobody is without anything for more than so many seconds: then there is a missile on
  * their rail. Later each for themselves, as there are seven to let one go at oneself. */
 const LOADS = { teams: 10, solo: 15 } as const;
+/** Whoever drives on their own waits no longer than that: they are one against seven. */
+const ALONE = 11;
+/** Whoever is behind by so much, 0 to 1, has one more of what is counted out of a crate; and waits so
+ * much less for a missile, a part of it if they are all of that behind. */
+const LEANS = { from: 0.3, more: new Set<Arm>(['missile', 'hook', 'wave', 'glove']), waits: 0.45 };
+/** How long the ball has to have swung before the button lets it fly. */
+const SWUNG = 0.7;
 /** How far beside the middle each of the rockets out of the rack goes off, in radians. */
-const FAN = [0, 0.09, -0.09, 0.24, -0.24, 0.02] as const;
+const FAN = [-0.55, 0.55, -0.33, 0.33, -0.11, 0.11] as const;
+/** The same in a race, where there is hardly any room to the side. */
+const NARROW = [0, 0.09, -0.09, 0.24, -0.24, 0.02] as const;
 /** How far fire is thrown, how wide it is where it comes out (half of it), and how much wider for
  * each block of its way. */
 const FLAME = { reach: 145, wide: 9, spreads: 0.25, turns: 0.5 } as const;
@@ -170,17 +184,25 @@ export class Arms {
   }
 
   /** One has that now, in place of what it had; or `more` of the same, if it was that. */
-  give(v: Vehicle, kind: Arm, more = HOLDS[kind]): void {
+  give(v: Vehicle, kind: Arm, more?: number): void {
     const s = v.special;
     const had = s?.kind === kind && !s.on ? s.left : 0;
-    v.special = { kind, left: Math.min(HOLDS[kind], had + more), on: false };
+    // out of a crate there is a little more for whoever is behind
+    const behind = more === undefined && (this.game.bout?.evens.behind(v) ?? 0) > LEANS.from;
+    const holds = HOLDS[kind] + Number(behind && LEANS.more.has(kind));
+    const left = Math.max(had, Math.min(holds, had + (more ?? holds)));
+    v.special = { kind, left, on: false };
     v.reload = Math.max(v.reload, 0.25);
   }
 
   /** What was let go at somebody and is there first: where from, and in how many seconds. */
   comes(v: Vehicle): Coming | null {
-    const [a, b] = [this.missiles.comes(v), this.waves.comes(v)];
-    return a && b ? (a.in < b.in ? a : b) : (a ?? b);
+    let first: Coming | null = null;
+    for (const l of [this.missiles, this.waves, this.balls]) {
+      const c = l.comes(v);
+      if (c && (!first || c.in < first.in)) first = c;
+    }
+    return first;
   }
 
   /** The button is down. */
@@ -209,7 +231,7 @@ export class Arms {
     this.waves.step();
     this.hooks.step(dt);
     this.lasers.step(dt);
-    this.balls.step();
+    this.balls.step(dt);
   }
 
   /** Whoever has had nothing for long has a missile. */
@@ -218,7 +240,10 @@ export class Arms {
     const { evens, rules } = game.bout!;
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
-      if (bare[i]! < LOADS[rules] * evens.waits(v)) continue;
+      // `waits` is for those nobody drives
+      const less = v.driven ? 1 - LEANS.waits * evens.behind(v) : 1;
+      const secs = v.driven ? Math.min(ALONE, LOADS[rules]) : LOADS[rules];
+      if (bare[i]! < secs * evens.waits(v) * less) continue;
       this.give(v, 'missile', 1);
       if (v === game.me) game.noise('crate', v.x, v.y, 0.7);
     }
@@ -253,7 +278,8 @@ export class Arms {
   /** What goes on once it was set off, whatever its driver does. */
   private runs(v: Vehicle, dt: number): void {
     const s = v.special!;
-    if (LASTS.has(s.kind)) s.left -= dt;
+    if (s.kind === 'ball' && this.balls.lets(v, this.held.has(v), SWUNG)) s.left = 0;
+    else if (LASTS.has(s.kind)) s.left -= dt;
     else if (v.reload <= 0) {
       v.reload = NEXT.salvo;
       s.left--;
@@ -279,14 +305,21 @@ export class Arms {
     const { game } = this;
     const all: { o: Prey; far: number; off: number }[] = [];
     for (const o of game.vehicles) {
-      if (!game.foes(v, o) || !o.alive || o.safe > 0) continue;
+      if (!game.foes(v, o) || !o.alive || o.safe > 0 || game.bout?.housed(o, o.x, o.y)) continue;
       const far = Math.hypot(o.x - v.x, o.y - v.y);
       const off = Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x)));
       if (far < 900 && off < 1.1) all.push({ o, far, off });
     }
     all.sort((a, b) => a.off + a.far / 700 - b.off - b.far / 700);
     const { o = v.prey, far = 320 } = all[k % Math.max(1, all.length)] ?? {};
-    game.shoot(v, o, far, true, this.way(v) + FAN[k % FAN.length]!);
+    if (!game.bout) {
+      game.shoot(v, o, far, true, this.way(v) + NARROW[k % NARROW.length]!);
+      return;
+    }
+    const [y, z] = MOUTHS[k % MOUTHS.length]!;
+    const from = this.at(v, RACK.long / 2, y, (v.load?.over ?? 0) + z);
+    this.missiles.lets(v, from, this.way(v) + FAN[k % FAN.length]!, o, SMALL);
+    if (v === game.me) [game.fx.shake, game.felt] = [game.fx.shake + 1.6, Math.max(game.felt, 0.4)];
   }
 
   /** One of the missiles leaves the rail, `left` are still on it. */

@@ -111,6 +111,14 @@ export class Evens {
     return v.driven ? 1 : 1 + WAITS * this.lead(v, GIVES.arms);
   }
 
+  /** How far behind the side of one is, 0 to 1, with nothing given to anybody. Only for those on the
+   * side of people: the others make up for it by how long they wait. */
+  behind({ team }: Vehicle): number {
+    return this.on && this.theirs.has(team)
+      ? Math.max(0, -held((this.ahead[team] ?? 0) / FAR[this.bout.rules]))
+      : 0;
+  }
+
   /** How much more a place is worth to one because somebody who drives is there. */
   draws(v: Vehicle, x: number, y: number): number {
     const { game, bout, theirs } = this;
