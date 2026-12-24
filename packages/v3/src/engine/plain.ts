@@ -3,7 +3,7 @@ import { bind, Program, texture } from './gl';
 import { M, materialTable } from './materials';
 import type { Mat4 } from './math';
 import { SQUARE } from './painter';
-import { HAZE, HEAD, ICE, LIGHTS, PLAINLY, SHOWN } from './shaders';
+import { HAZE, HEAD, ICE, LIGHTS, LIVING, PLAINLY, SHOWN } from './shaders';
 import type { Distant } from './shaped';
 
 /**
@@ -82,11 +82,12 @@ uniform vec3 u_sun;
 uniform vec3 u_eye;
 ${HAZE}
 ${PLAINLY}
+${LIVING}
 ${ICE}
 in highp vec2 v_at;
 out vec4 o_color;
 void main() {
-  vec3 c = plainly(v_at, dFdx(v_at), dFdy(v_at));
+  vec3 c = living(plainly(v_at, dFdx(v_at), dFdy(v_at)), v_at, vec3(v_at, 0.0) - u_eye, 9.0);
   float far = distance(vec3(v_at, 0.0), u_eye);
   float a = u_ice.y > 0.0 ? clear(c, u_eye.z / far) * (1.0 - haze(far)) : 0.0;
   o_color = vec4(hazed(c, far) * (1.0 - a), a);

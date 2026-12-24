@@ -102,6 +102,34 @@ vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
 }
 `;
 
+/** What moves over the ground by itself. The wind presses the grass down in long waves, and those are
+ * lighter; grass is lighter, too, towards the sun, that shines through it there. Here and there a
+ * block of ice or snow throws the sun right into the eye, others with each step one takes. `c` is
+ * what the screen shows of a place, `way` where that is from the eye, `wide` how many blocks go to a
+ * point of the screen. */
+export const LIVING = `
+uniform vec3 u_living;         // the clock; how much the wind shows, and how much it glitters
+vec3 living(vec3 c, vec2 at, vec3 way, float wide) {
+  if (u_living.y > 0.0) {
+    float grass = clamp((c.g - max(c.r, c.b * 1.25)) * 6.0, 0.0, 1.0);
+    float bent = sin(dot(at, vec2(0.0125, 0.018)) + 1.6 * sin(dot(at, vec2(-0.0091, 0.0067))) - u_living.x * 1.25);
+    float torn = 0.7 + 0.3 * sin(dot(at, vec2(0.061, -0.043)) + 2.0 * sin(at.x * 0.021));
+    float light = smoothstep(0.35, 1.0, bent) * torn + 0.7 * dot(way.xy, u_sun.xy) * inversesqrt(dot(way.xy, way.xy));
+    c += c * vec3(1.25, 1.0, 0.5) * (u_living.y * grass * light);
+  }
+  if (u_living.z > 0.0 && wide < 1.4) {
+    vec2 cell = floor(at);
+    vec3 roll = fract(sin(vec3(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)), dot(cell, vec2(73.156, 52.235)))) * 43758.547);
+    if (roll.z > 0.97) {
+      vec3 n = normalize(vec3((roll.xy - 0.5) * 1.5, 1.0));
+      float k = dot(n, normalize(u_sun - normalize(way)));
+      c += (vec3(1.0) - c) * u_living.z * smoothstep(0.985, 0.996, k) * smoothstep(1.4, 0.7, wide);
+    }
+  }
+  return c;
+}
+`;
+
 /** Ice: how much of what lies under a place of the ground shows through it, be that what stands on it
  * upside down or what swims there. It is ice where it is blue, and more of a mirror the flatter one
  * looks at it. `c` is what the screen shows of the ground itself, `down` how steeply one looks. */
@@ -724,7 +752,7 @@ void main() {
 
 const CUBE = `
 layout(location=0) in vec4 a_at;       // its middle, and a side of it
-layout(location=1) in vec2 a_turn;     // turned about z, tipped
+layout(location=1) in vec2 a_turn;     // turned about z, tipped (one way or, of smoke, the other)
 layout(location=2) in vec4 a_paint;    // the root of its colour, and its glow or how thick it is
 uniform mat4 u_vp;
 uniform vec3 u_eye;
@@ -783,7 +811,9 @@ void main() {
   vec3 fire = color * a_paint.a * (4.4 - 2.3 * side) * (1.0 - side * vec3(0.0, 0.16, 0.3));
   vec3 c = (color + 0.02) * (SUN * sun + mix(BACK * 0.5, SKY, 0.5 + 0.5 * n.z)) + fire;
   v_color = shown(c, (u_vp * vec4(a_at.xyz, 1.0)).xy / gl_Position.w * 0.5 + 0.5);
-  v_edge = mix(v_color, vec3(1.0), 0.1 + 0.26 * dot(v_color, vec3(0.3, 0.55, 0.15)));
+  // but fire has no edges, nor smoke (that is tipped the other way)
+  float worn = a_turn.y < 0.0 ? 0.0 : 1.0 - min(a_paint.a * 4.0, 1.0);
+  v_edge = mix(v_color, vec3(1.0), (0.1 + 0.26 * dot(v_color, vec3(0.3, 0.55, 0.15))) * worn);
 }`;
 export const CUBE_FS = `${HEAD}
 flat in vec3 v_color;

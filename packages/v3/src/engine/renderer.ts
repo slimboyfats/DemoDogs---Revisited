@@ -74,7 +74,7 @@ const MOVING = { ahead: 190, about: 300 } as const;
  * it; the ground goes over into the picture of it from so much of the way out on, and to where. */
 const OVER = { from: 0.72, to: 0.93 } as const;
 /** A block takes in no less than this many points of the screen, or bigger ones are drawn. */
-const LEAST = 1.1;
+const LEAST = 1.7;
 
 /** What draws things of blocks: lit there and then, or painted before. */
 type Blocks = 'block' | 'thing' | 'sun' | 'pane';
@@ -111,6 +111,7 @@ export class Renderer {
   /** Towards the sun, and the light of the day as the shaders are given it. */
   private sun: Vec3 = NOON.from;
   private day = lights(NOON);
+  private living: readonly [number, number] = [0, 0];
   /** What colour shade is beside the light it is taken out of. */
   private dusk: Vec3 = [1, 1, 1];
   private readonly earth = new Float32Array(24);
@@ -272,6 +273,7 @@ export class Renderer {
   place(day: Light, road: number, worn: number, earth: number, trodden: number): void {
     this.sun = day.from;
     this.day = lights(day);
+    this.living = [day.breeze ?? 0, day.glitter ?? 0];
     const all = [road, worn, earth, trodden, M.grassLight, M.grassDark, M.ice, M.iceWhite];
     all.forEach((m, i) => {
       const much = TREADS[i]!;
@@ -740,6 +742,7 @@ export class Renderer {
       if (!some) return;
       gl.uniform4f(p.u('u_fade'), about[0], about[1], reach * OVER.from, reach * OVER.to);
       gl.uniform4fv(p.u('u_whole'), plain.at);
+      gl.uniform3f(p.u('u_living'), this.time % 3600, ...this.living);
       if (ice) gl.uniform2f(p.u('u_ice'), ...ice);
     };
     const lit = (p: Program): void => seen(p, vp, eye);

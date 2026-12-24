@@ -13,6 +13,10 @@ export interface Light {
   readonly glint: number;
   /** How much of what falls on the ground it throws back at the sides of what stands there. */
   readonly back: number;
+  /** Where the ground is seen whole: how much brighter its grass is where the wind runs over it, and
+   * how much its ice and snow glitter. */
+  readonly breeze?: number;
+  readonly glitter?: number;
 }
 
 /** A clear day about noon. */
