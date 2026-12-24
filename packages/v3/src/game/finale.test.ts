@@ -36,12 +36,10 @@ describe('the last twenty seconds', () => {
     expect(brings(20.01).says).toContain('HOME COUNTS DOUBLE!');
   });
 
-  it('counts what is smashed double where nobody has a home, and never what was somebody’s', () => {
+  it('has nothing count double where nobody has a home', () => {
     const { bout } = alone('bruiser', 'solo').game;
-    bout!.left = 60;
-    expect([bout!.smashed(-1), bout!.smashed(2)]).toEqual([1, 1]);
-    bout!.left = 15;
-    expect([bout!.smashed(-1), bout!.smashed(2)]).toEqual([2, 1]);
+    bout!.left = 10;
+    expect([bout!.late, bout!.times]).toEqual([true, 1]);
   });
 });
 

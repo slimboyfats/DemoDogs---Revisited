@@ -239,7 +239,7 @@
   color: var(--yellow);
 }
 /* what comes home then counts double */
-#score .late::after {
+#score:not(.solo) .late::after {
   content: '\00d7 2';
   margin-left: 5px;
   font-size: 0.72em;
