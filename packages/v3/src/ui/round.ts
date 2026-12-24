@@ -190,8 +190,9 @@ export class Round {
     const { bout, me } = this.game;
     if (bout !== this.of) this.begins(bout);
     if (!bout) return;
-    this.time(minutes(bout.left));
-    this.late(bout.times > 1);
+    // the clock stands still in the last run: it says how long that goes on
+    this.time(bout.finish.run < 0 ? minutes(bout.left) : `+${Math.ceil(bout.finish.run)}`);
+    this.late(bout.late);
     this.twists(bout.twists.name);
     if (bout.twists.on) this.twist.style.setProperty('--left', bout.twists.part.toFixed(2));
     const n = me.alive ? (me.load?.n ?? 0) : 0;

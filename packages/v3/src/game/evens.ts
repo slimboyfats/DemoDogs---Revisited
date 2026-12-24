@@ -33,7 +33,7 @@ const WAITS = 0.6;
  * left at the least. On one's own everybody is after whoever leads as it is, so all that costs them
  * is `leads` more: with `much` more, whoever drove well had the most until the last half minute and
  * lost it then. */
-const SPARES = { much: 0.7, least: 0.35, leads: 0.25 } as const;
+const SPARES = { much: 0.7, least: 0.35, leads: 0.08 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 420;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: whatever is near

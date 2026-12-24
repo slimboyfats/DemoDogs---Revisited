@@ -225,7 +225,7 @@ export class Showing {
       this.halves(p, 32);
       const left = Math.ceil(bout.left);
       const says = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-      p.word(says, LAMPS.wide / 2, 14, 3, this.bout.times > 1 ? INK.gold : INK.white);
+      p.word(says, LAMPS.wide / 2, 14, 3, bout.late ? INK.gold : INK.white);
       return;
     }
     this.halves(p, 0);

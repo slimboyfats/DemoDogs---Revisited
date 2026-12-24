@@ -267,7 +267,7 @@
   transform-origin: left;
 }
 /* what comes home then counts double */
-#score .late::after {
+#score:not(.solo) .late::after {
   content: '\00d7 2';
   margin-left: 5px;
   font-size: 0.72em;
@@ -615,6 +615,10 @@
   font-size: 23px;
   -webkit-text-stroke-width: 6px;
 }
+.arena #tells .count {
+  font-size: 46px;
+  line-height: 1;
+}
 .arena #shout {
   top: 84px;
 }
@@ -696,6 +700,9 @@
   }
   .arena #tells .big {
     font-size: 20px;
+  }
+  .arena #tells .count {
+    font-size: 40px;
   }
   .arena:has(#tip:not(:empty)) #tells {
     top: 58px;

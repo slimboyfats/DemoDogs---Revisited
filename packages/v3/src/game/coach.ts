@@ -16,6 +16,8 @@ const SOME = 25;
 const NEAR = { far: 460, side: 0.7, has: 80 } as const;
 /** From how much is left in the tank on one is told where there is more. */
 const EMPTY = 0.12;
+/** With so few seconds left nothing is told any more: the line at the top is for the count. */
+const LATE = 13;
 /** How soon after the start the great thing of an arena is told of, wherever one is, and how near to
  * it one is told sooner. */
 const GREAT = { after: 40, near: 700, next: 24 } as const;
@@ -190,6 +192,8 @@ export class Coach {
       if (this.told) [this.told, this.rests] = [null, clock + STANDS.rests];
       return now;
     }
+    // nobody learns anything new in the last seconds
+    if (bout.left < LATE) return '';
     if (this.told) this.goes(this.told, clock, bout);
     if (!this.told && clock > this.rests) this.finds(clock, bout);
     if (!this.told) return '';

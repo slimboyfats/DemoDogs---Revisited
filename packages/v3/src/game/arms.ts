@@ -240,13 +240,13 @@ export class Arms {
   /** Whoever has had nothing for long has a missile. */
   private loads(dt: number): void {
     const { game, bare } = this;
-    const { evens, rules, twists } = game.bout!;
+    const { evens, finish, rules, twists } = game.bout!;
     const { armed } = twists;
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
       // `waits` is for those nobody drives
       const less = v.driven ? 1 - LEANS.waits * evens.behind(v) : 1;
-      const secs = v.driven ? Math.min(ALONE, LOADS[rules]) : LOADS[rules];
+      const secs = (v.driven ? Math.min(ALONE, LOADS[rules]) : LOADS[rules]) * finish.loads;
       if (bare[i]! < (armed ? twists.again : secs * evens.waits(v) * less)) continue;
       if (armed) this.give(v, armed);
       else this.give(v, 'missile', 1);

@@ -239,7 +239,7 @@ describe('an arena', () => {
     stage.again('mule');
     const { game } = stage;
     const { drops } = game.bout!;
-    game.bout!.left = 128.02;
+    game.bout!.left = 72.02;
     stage.goes(4.5, () => ({}));
     const prize = drops.prize!;
     expect(prize).toBeTruthy();

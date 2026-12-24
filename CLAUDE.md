@@ -339,7 +339,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   somebody up pays a rocket and half a tank. Judge a change to any of it over whole races driven by a stand-in for a
   thumb, good and new, in all ten vehicles: how long one is alone on the screen, limping, blown up, and where one
   comes in.
-- **V3's arena** (`arena`, two teams; `solo`, each for themselves: world/arena.ts, `Rules`) is a round of three minutes
+- **V3's arena** (`arena`, two teams; `solo`, each for themselves: world/arena.ts, `Rules`) is a round of two minutes
   (game/bout.ts): whatever loses blocks loses them as cubes (`Scrap`, part of the rules and the same on every phone),
   every vehicle is a magnet for them, and they cling to it all over (`Load`: seats filled one after another, a heap on
   the roof that grows into a hill; beyond `FULL` they count and are not seen) without ever making it bigger. Joel's own
@@ -347,7 +347,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   stick, BOOST, JUMP, and one for what is out of a crate while one has it: ui/arena.css), few things on a massive lawn,
   and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and anybody
   is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which `Drops` lets
-  down twice a round, as it does whatever was destroyed). One that is left alone is whole again by itself. Rivals are
+  down once a round, half way, as it does whatever was destroyed). One that is left alone is whole again by itself. Rivals are
   `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a while what
   they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute; a new thing
   of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their time). The
@@ -408,6 +408,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   off what is on the screen already (`Clear` in ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in
   game/pieces.ts). `tools/w/feel` in the shared folder plays rounds as somebody new would and takes a picture every two
   seconds: look at those after a change.
+- **A round is short, gets hotter and is not cut off** (Joel: "when there is 1-2 minutes left you wonder will it ever end").
+  One of three minutes was the same from its first quarter on: as many blows, as much on everybody, as open who wins; and in
+  its last twelve seconds nobody did anything but drive home. So it is `LASTS` (bout.ts: 120 s, 105 alone), with something
+  of its own in each stretch, told by seconds LEFT, and `Finish` (game/finish.ts) ends it: from 50 s on tanks fill and
+  missiles come sooner and rivals dare more (`heat`), in the last 14 those of them with little on stay out and stop whoever
+  is on the way home (`LATE` in fetcher.ts), a drum beats faster, nothing is taught any more (coach.ts), and at 0:00 it goes on
+  for a LAST RUN of 8 s at the most, as long as whoever is behind has enough on the way home to turn it. An early win for a
+  side far ahead was looked into and left out: of those half as much again ahead with 45 s left three in seven lost it yet.
+  Alone less comes off per blow (`KEEPS`), or who leads means nothing until the last second. Judge a change by the blows in
+  each three seconds of the last thirty, how often the one ahead at 60, 30 and 15 s left wins (it is to go up), and when the
+  lead last changed: `arc.ts`, `arcq.py`, `arcread.py`, `lateh.py`, `runs.py` in `tools/lab` of the shared folder.
 - **What is let go at one another in an arena** is one button and always to be had: crates hang in rows across the way
   to the middle (`spots` in world/pitch.ts), bigger than those of a race and back after `LATER` s, and whoever has had
   nothing for `LOADS` s has a missile. Each is a file of its own with its numbers at the top (missiles.ts, hooks.ts: a
@@ -514,7 +525,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   A `Cup` is only where it began and how its rounds came out (`Result`); the table, who leads and who has won are worked
   out from that, so it is kept on the phone (`kept().cup`) and told to friends in a few letters (`Plan.cup`). Everyone for
   themselves it is points for places, in teams the rounds a side has won and then its blocks; the last round counts
-  double and a round is shorter than one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
+  double and a round is as long as one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
   eight again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
   `crowns(best, side)` puts up the podium (game/podium.ts, models/podium.ts), which stands on any world's ground and is
   looked at by a camera of its own. What one sees of it is ui/cups.ts (the first screen, the table), ui/standings.ts
