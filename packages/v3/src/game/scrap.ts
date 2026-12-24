@@ -237,9 +237,14 @@ export class Scrap {
   all(s: Solid, vx: number, vy: number): void {
     const { cells } = s.vol;
     const told = this.along(s, vx, vy);
+    const each = cube(s.model.scale);
+    const per = this.per(s);
     for (let i = 0; i < cells.length; i++) {
       const m = cells[i]!;
-      if (m) told(...s.place(i), m);
+      if (!m) continue;
+      // where it was only matters to one that is worth a cube
+      if (s.due + each < per) s.due += each;
+      else told(...s.place(i), m);
     }
   }
 

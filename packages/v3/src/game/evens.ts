@@ -29,7 +29,7 @@ const BONE = 420;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: whatever is near
  * somebody who drives is worth so much more to those that nobody does, against them or with them, less
  * and less up to so far off. */
-const DRAWS = { foes: 1.1, mates: 0.7, solo: 0.5, far: 1700 } as const;
+const DRAWS = { foes: 1.1, mates: 0.7, solo: 0.35, far: 1700 } as const;
 /** Every so many seconds it looks how things stand. */
 const LOOKS = 0.5;
 
