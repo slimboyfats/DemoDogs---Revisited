@@ -7,6 +7,7 @@ import type { Make } from './garage';
 import type { Rocket } from './rocket';
 import { blankGame, member, run, Slow, stand, thumb } from './testing';
 import { idle } from './vehicle';
+import type { Wheel } from './wheel';
 
 const party = (crew: readonly Make[], mine = 0, seed = 4711): Party => ({
   crew,
@@ -98,7 +99,7 @@ test('and on the moon, with the rocket up there and its cubes coming down', () =
   let over = 0;
   const [one, two, three] = phones('moon', ['bruiser', 'mule', 'mech'], 9, (game) => {
     const { wonder } = game.bout!;
-    wonder!.hit(null);
+    (wonder as Rocket).hit(null);
     expect((wonder as Rocket).does).toBe('burns');
     over++;
   });
@@ -119,7 +120,7 @@ test('and at the fair, with the giant wheel on its way through all of it', () =>
     const a = Math.atan2(y, x);
     Object.assign(v, { x: -Math.cos(a) * 60, y: -Math.sin(a) * 60, a });
     Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
-    expect(wonder!.rammed(v, 560)).toBe(true);
+    expect((wonder as Wheel).rammed(v, 560)).toBe(true);
   });
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);

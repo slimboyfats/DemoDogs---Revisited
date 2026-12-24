@@ -63,6 +63,8 @@ const CATS = '#b05cff';
 const GOLD = '#ffd23a';
 /** And something great that rolls about, and is not one's own. */
 const LOOSE = '#ff4a3d';
+/** Those of a row that stand there. */
+const ROCK = '#e08a4e';
 const GOAL = '#ff2f7e';
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
@@ -385,16 +387,20 @@ export class Hud {
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };
   }
 
-  /** The great thing in the middle, while it stands there; and where it is as it rolls about. */
+  /** The great thing of an arena, while it stands there, or all there are of it; what goes next; and
+   * where it is as it is loose. */
   private *wonders({ wonder, teams }: Bout): Generator<Dot> {
-    if (wonder?.ready) yield { x: 0, y: 0, r: 3, color: '#fff', edge: NAVY, round: true };
-    const it = wonder?.loose;
-    if (!it) return;
     const { vehicles, me, time } = this.game;
-    const by = vehicles[it.whose];
-    const color = teams && by ? TEAMS[by.team]!.color : by === me ? GOLD : LOOSE;
-    const r = 5.6 + Math.sin(time * 9) * 0.8;
-    yield { x: it.x, y: it.y, r, color, edge: '#fff', round: true };
+    for (const { x, y, r, whose, does } of wonder?.marks() ?? []) {
+      if (does === 'waits') yield { x, y, r, color: '#fff', edge: NAVY, round: true };
+      else if (does === 'stands') yield { x, y, r, color: ROCK, edge: NAVY };
+      else {
+        const by = vehicles[whose];
+        const color = teams && by ? TEAMS[by.team]!.color : by === me ? GOLD : LOOSE;
+        const beats = r * (1 + Math.sin(time * 9) * 0.14);
+        yield { x, y, r: beats, color, edge: '#fff', round: does === 'loose' };
+      }
+    }
   }
 
   /** Who is where: the cats that are awake, what is to go, and on top of them the dogs. */

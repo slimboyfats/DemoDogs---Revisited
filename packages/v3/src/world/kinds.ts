@@ -32,8 +32,9 @@ export interface Kind {
   /** What somebody is sent to blow up takes this much, a round of a car's gun being 1, and then all
    * of it goes up at once, whatever is left of it. */
   readonly tough?: number;
-  /** It is a rocket: nothing breaks it, but whatever would sets it off, and away it flies. */
-  readonly launches?: boolean;
+  /** Nothing breaks it, but whatever would sets it off: it is the one great thing of an arena, or
+   * one of a whole row of them (game/wonder.ts). */
+  readonly launches?: 'one' | 'row';
   /** Somebody is locked up in it: nothing burns when it goes, its bars fly off and out they come. */
   readonly opens?: boolean;
   /** It goes round and round about its middle for as long as it is whole, so many radians a second:
@@ -88,9 +89,9 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['lander', { hold: 'fixed', frail: 0.3, brittle: true }],
   ['radar', { hold: 'fixed', frail: 0.3, brittle: true }],
   ['gantry', { hold: 'fixed', frail: 0.3, brittle: true }],
-  ['ship', { hold: 'fixed', tough: 1, launches: true }],
+  ['ship', { hold: 'fixed', tough: 1, launches: 'one' }],
   ['moonrock', { hold: 'loose', mass: 0.6 }],
-  ['wheel-stand', { hold: 'fixed', tough: 1, launches: true }],
+  ['wheel-stand', { hold: 'fixed', tough: 1, launches: 'one' }],
   ['bigtop', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
   ['carousel', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true, turns: 0.55 }],
   ['slide', { hold: 'fixed', frail: 0.3, brittle: true }],
@@ -104,6 +105,13 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['parasol', { hold: 'loose', mass: 0.06 }],
   ['icevan', { hold: 'loose', mass: 0.7, bursts: 18 }],
   ['fireworks', { hold: 'loose', mass: 0.2, bursts: 24, sparks: true }],
+  ['hoodoo', { hold: 'fixed', tough: 1, launches: 'row' }],
+  ['western', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
+  ['digging', { hold: 'fixed', hollow: true, frail: 0.4, brittle: true }],
+  ['dino', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true }],
+  ['cart', { hold: 'loose', mass: 0.3 }],
+  ['wagon', { hold: 'loose', mass: 0.5 }],
+  ['shack', { hold: 'loose', mass: 0.5 }],
   ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],
   ['camp-gate', { hold: 'fixed', frail: 0.3, brittle: true, tough: 60 }],
   ['camp-pillar', { hold: 'fixed', frail: 0.4, brittle: true }],

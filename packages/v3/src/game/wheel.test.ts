@@ -46,7 +46,7 @@ describe('the giant wheel', () => {
   };
   /** Somebody is held so far along that way, everybody else where nobody goes. */
   const waits = (v: Vehicle, a: number, far: number, seconds: number): void => {
-    for (let t = 0; t < seconds && v.alive && wheel().loose; t += 0.05) {
+    for (let t = 0; t < seconds && v.alive && wheel().bound !== null; t += 0.05) {
       // until it is thrown out of there
       if (t < 0.1 || Math.hypot(v.vx, v.vy) < 100)
         stage.put(v, Math.cos(a) * far, Math.sin(a) * far, a);
@@ -61,8 +61,8 @@ describe('the giant wheel', () => {
     stage.goes(1, () => ({ gas: 0.1 }));
     expect(wheel().ready).toBe(true);
     rams(me, 1);
-    const { a, whose, speed } = wheel().loose!;
-    expect(a).toBeCloseTo(1, 1);
+    const { vx, vy, whose, speed } = wheel();
+    expect(Math.atan2(vy, vx)).toBeCloseTo(1, 1);
     expect(speed).toBeGreaterThan(400);
     expect(stage.game.vehicles[whose]!.name).toBe(me.name);
   });
@@ -72,14 +72,13 @@ describe('the giant wheel', () => {
     stage.has(theirs, 2000);
     const planet = stage.game.bout!.planets[theirs]!;
     rams(me, homeward(theirs) + 0.25);
-    expect(wheel().loose!.to).toBe(theirs);
+    expect(wheel().bound).toBe(theirs);
     stage.goes(4.4, still);
     const left = planet.n;
     expect(left).toBeGreaterThan(1100);
     expect(left).toBeLessThan(1500);
     // the next one to push it on in there has nothing of it
-    const { loose } = wheel();
-    if (loose) wheel().rammed(me, 400);
+    if (wheel().bound !== null) wheel().rammed(me, 400);
     stage.goes(1, still);
     expect(planet.n).toBeGreaterThan(left - 40);
   });
@@ -103,14 +102,14 @@ describe('the giant wheel', () => {
   it('goes back where it came from if somebody drives right into it', () => {
     const a = homeward(me.team);
     sent(foe, a);
-    expect(wheel().loose).toMatchObject({ to: me.team });
+    expect(wheel().bound).toBe(me.team);
     stage.put(me, Math.cos(a) * 700, Math.sin(a) * 700, a + Math.PI, 420);
     me.boost = 1;
     stage.goes(0.8, () => ({ gas: 1, boost: true }));
     expect(me.alive).toBe(true);
-    const { a: way, whose } = wheel().loose!;
+    const { vx, vy, whose } = wheel();
     expect(stage.game.vehicles[whose]!.name).toBe(me.name);
-    expect(Math.cos(way - a)).toBeLessThan(-0.9);
+    expect(Math.cos(Math.atan2(vy, vx) - a)).toBeLessThan(-0.9);
   });
 
   it('knocks all the skittles down at the end of the lane', () => {
@@ -138,7 +137,7 @@ describe('the giant wheel', () => {
     const planet = stage.has(me.team, 500);
     rams(me, homeward(me.team));
     stage.goes(4.4, still);
-    expect(wheel().loose).toBeNull();
+    expect(wheel().bound).toBeNull();
     expect(planet.n).toBeGreaterThan(800);
   });
 
@@ -147,7 +146,7 @@ describe('the giant wheel', () => {
     rams(me, 1.1);
     const was = scrap.n;
     let seconds = 0;
-    for (; wheel().loose && seconds < 16; seconds += 0.25) stage.goes(0.25, still);
+    for (; wheel().bound !== null && seconds < 16; seconds += 0.25) stage.goes(0.25, still);
     expect(seconds).toBeLessThan(15);
     expect(wheel().rain).not.toBeNull();
     stage.goes(2, still);
@@ -156,7 +155,7 @@ describe('the giant wheel', () => {
     expect(wheel().ready).toBe(true);
     // and it can be set off just like the first
     rams(me, 1);
-    expect(wheel().loose).not.toBeNull();
+    expect(wheel().bound).not.toBeNull();
   });
 
   it('tells whoever is in its way in how many seconds it is there, and nobody else', () => {
@@ -165,9 +164,9 @@ describe('the giant wheel', () => {
     const at = (v: Vehicle, along: number, aside: number): number | null => {
       const [c, s] = [Math.cos(a), Math.sin(a)];
       stage.put(v, c * along - s * aside, s * along + c * aside, a);
-      return wheel().comes(v);
+      return wheel().comes(v)?.in ?? null;
     };
-    const { speed } = wheel().loose!;
+    const { speed } = wheel();
     expect(at(me, 900, 0)).toBeCloseTo(800 / speed, 1);
     expect(at(me, 900, 160)).toBeNull();
     expect(at(me, -300, 0)).toBeNull();

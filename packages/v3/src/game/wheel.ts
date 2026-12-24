@@ -11,7 +11,8 @@ import type { Game } from './game';
 import type { Planet } from './planet';
 import type { Vehicle } from './vehicle';
 import { Look, R, STANDS, THICK } from './wheel-look';
-import type { Loose, Offer, Wonder } from './wonder';
+import { smashes } from './smashes';
+import type { Coming, Mark, Offer, Wonder } from './wonder';
 
 /** How fast it turns in there, in radians a second. */
 const IDLES = 0.26;
@@ -56,18 +57,10 @@ const CUTS = { every: 0.09, r: 46, high: 42, keeps: 0.975, gives: 2 } as const;
 /** How far about it skittles fall with the one it hits, how fast, and how many of them make it a
  * strike. */
 const PINS = { r: 215, fast: 0.95, wild: 190, up: 210, strike: 6 } as const;
-/** What part of what the others have at home it knocks out of there, but no more than `most`, and of
- * that if nobody drives whoever sent it and somebody does over there; what is left of its speed; how
- * near its middle has to be to that; and how many seconds it is until it can do so once more. */
-const SMASHES = {
-  part: 0.36,
-  most: 820,
-  gentle: 0.6,
-  least: 40,
-  keeps: 0.5,
-  near: 84,
-  every: 6,
-} as const;
+/** What part of what the others have at home it knocks out of there, but no more than `most`; what is
+ * left of its speed; how near its middle has to be to that; and how many seconds it is until it can
+ * do so once more. */
+const SMASHES = { part: 0.36, most: 820, keeps: 0.5, near: 84, every: 6 } as const;
 /** How many cubes are in it if it is brought home, and how far in that is, in the dome's own size. */
 const HOME = { n: 380, in: 0.6 } as const;
 /** It falls over like a coin: for so many seconds, in a bend that gets tighter, and slower and
@@ -196,10 +189,18 @@ export class Wheel implements Wonder {
     return [this.x - Math.sin(this.a) * off, this.y + Math.cos(this.a) * off];
   }
 
-  get loose(): Loose | null {
-    if (this.does !== 'rolls') return null;
-    const { x, y, vx, vy, speed, whose, to } = this;
-    return { x, y, a: Math.atan2(vy, vx), speed, whose, to };
+  get bound(): number | null {
+    return this.does === 'rolls' ? this.to : null;
+  }
+
+  still(): boolean {
+    return this.ready;
+  }
+
+  *marks(): Generator<Mark> {
+    const { x, y, whose } = this;
+    if (this.ready) yield { x, y, r: 3, whose: -1, does: 'waits' };
+    if (this.does === 'rolls') yield { x, y, r: 5.6, whose, does: 'loose' };
   }
 
   /** Where it falls over, and what it was made of lies about for a while. */
@@ -244,9 +245,9 @@ export class Wheel implements Wonder {
     return [on, off];
   }
 
-  comes(v: Vehicle): number | null {
+  comes(v: Vehicle): Coming | null {
     const at = this.finds(v);
-    return at && Math.max(0, at[0] - R) / (this.speed || 1);
+    return at && { x: this.x, y: this.y, in: Math.max(0, at[0] - R) / (this.speed || 1) };
   }
 
   dodges(v: Vehicle, brave: boolean): { readonly a: number; readonly flat: boolean } | null {
@@ -751,38 +752,15 @@ export class Wheel implements Wonder {
     return false;
   }
 
-  /** Through what they have brought home. */
+  /** Through what they have brought home; or right through the empty dome. */
   private smashes(p: Planet): void {
-    const { game, bout, by, vx, vy, x, y } = this;
-    const { me, fx } = game;
+    const { game, vx, vy, x, y } = this;
     this.struck = game.time + SMASHES.every;
     this.to = -1;
-    const theirs = game.vehicles.some((v) => v.driven && v.team === p.k);
-    const part = by && !by.driven && theirs ? SMASHES.gentle : 1;
-    const most = Math.min(SMASHES.most, p.n * SMASHES.part) * part;
-    const n = most < SMASHES.least ? 0 : bout.scrap.bowls(p, vx, vy, Math.floor(most), this.whose);
-    // there is nothing yet: right through the empty dome
-    if (!n) return;
+    if (!smashes(game, p, this.whose, vx, vy, SMASHES)) return;
     this.vx *= SMASHES.keeps;
     this.vy *= SMASHES.keeps;
-    if (fx.seen(p.x, p.y)) {
-      bang(fx, p.x, p.y, p.high, 2.4);
-      bang(fx, p.x, p.y, p.high + 20, 1.4);
-    }
-    fx.jolt(x, y, 8);
-    game.noise('blast', x, y);
-    game.noise('spill', x, y);
     game.noise('gong', x, y);
-    if (by === me) {
-      game.felt = 1;
-      if (Math.hypot(me.x - x, me.y - y) < 900) game.behold(0.5);
-      game.noise('jackpot', me.x, me.y);
-    }
-    const [text, tone] =
-      p.k === me.team
-        ? (['YOUR PLANET IS SMASHED!', 'bad'] as const)
-        : ([`PLANET SMASHED! ${n}`, 'good'] as const);
-    game.news.push({ text, big: true, tone });
   }
 
   /** All of it is home. */

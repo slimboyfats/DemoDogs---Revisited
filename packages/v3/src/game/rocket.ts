@@ -8,7 +8,7 @@ import { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
-import type { Offer, Wonder } from './wonder';
+import type { Mark, Offer, Wonder } from './wonder';
 
 /** Whoever drives into it faster than `from` sets it off, and is thrown back from it that fast. */
 const LIGHTS = { from: 90, back: 260 } as const;
@@ -72,7 +72,7 @@ export class Rocket implements Wonder {
   }
 
   /** It flies: there is nothing on the ground to get out of the way of. */
-  readonly loose = null;
+  readonly bound = null;
   comes(): null {
     return null;
   }
@@ -90,6 +90,15 @@ export class Rocket implements Wonder {
 
   get ready(): boolean {
     return this.does === 'stands';
+  }
+
+  still(): boolean {
+    return this.ready;
+  }
+
+  *marks(): Generator<Mark> {
+    const { x, y } = this;
+    if (this.ready) yield { x, y, r: 3, whose: -1, does: 'waits' };
   }
 
   /** What there is to be had of it, as those see it whom nobody drives: by setting it off, which is

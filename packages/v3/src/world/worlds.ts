@@ -2,6 +2,15 @@ import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { ARENA, ARENA_DAY, arenaCourse, arenaFloor, arenaGround, layArena } from './arena';
 import { FAIR, FAIR_DAY, fairCourse, fairFloor, fairGround, fairRuns, layFair } from './fair';
+import {
+  GULCH,
+  GULCH_DAY,
+  gulchCourse,
+  gulchFloor,
+  gulchGround,
+  gulchRuns,
+  layGulch,
+} from './gulch';
 import type { Mat4 } from '../engine/math';
 import type { Arena, Rules } from './pitch';
 import { EARTH, MOON, type Air } from './air';
@@ -257,6 +266,26 @@ const FAIRS = {
   tyres: [M.beach, M.beachDeep, M.beach, M.beachDark],
   arena: FAIR,
 } as const;
+const GULCHES = {
+  title: 'CANYON',
+  says: 'Rock towers in a row: ram one, and they all fall.',
+  course: gulchCourse,
+  ground: gulchGround,
+  floor: gulchFloor,
+  lies: () => LEVEL,
+  runs: gulchRuns,
+  things: [
+    ...['hoodoo', 'bluff', 'ledge', 'western', 'digging', 'cart', 'wagon', 'shack', 'dino'],
+    ...['steam', 'cactus', 'tnt', 'water-tower', 'barrel', 'crate', 'logs', 'bird-vulture'],
+    ...['wheel-way', 'prize'],
+  ],
+  // it is as good to drive on anywhere
+  hard: Object.values(M),
+  day: GULCH_DAY,
+  high: 380,
+  tyres: [M.desert, M.desertDark, M.desert, M.desertDark],
+  arena: GULCH,
+} as const;
 /** Those to gather blocks in: each place is played in two ways. */
 const ARENAS = {
   arena: { ...PITCH, lay: layArena('teams'), rules: 'teams' },
@@ -265,6 +294,8 @@ const ARENAS = {
   'moon-solo': { ...MOONS, lay: layMoon('solo'), rules: 'solo' },
   fair: { ...FAIRS, lay: layFair('teams'), rules: 'teams' },
   'fair-solo': { ...FAIRS, lay: layFair('solo'), rules: 'solo' },
+  gulch: { ...GULCHES, lay: layGulch('teams'), rules: 'teams' },
+  'gulch-solo': { ...GULCHES, lay: layGulch('solo'), rules: 'solo' },
 } as const satisfies Record<string, World>;
 
 const WORLDS = { ...TRACKS, ...MISSIONS, ...ARENAS };
@@ -279,6 +310,7 @@ export const PLACES: readonly Readonly<Record<Rules, ArenaName>>[] = [
   { teams: 'arena', solo: 'solo' },
   { teams: 'moon', solo: 'moon-solo' },
   { teams: 'fair', solo: 'fair-solo' },
+  { teams: 'gulch', solo: 'gulch-solo' },
 ];
 /** What that is called, and in a few words what it is. */
 export const RULES = {

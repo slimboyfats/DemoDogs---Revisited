@@ -161,19 +161,19 @@ describe('those nobody drives', () => {
   });
 
   it('leave the rocket to whoever drives for a while, and then see what is in it', () => {
-    const { wonder: rocket } = game.bout!;
+    const rocket = game.bout!.wonder as Rocket;
     const rival = game.vehicles.find((v) => game.foes(game.me, v))!;
     const { homes } = game.bout!.arena;
     // from the side of the others it goes to its own
     put(game, rival, -homes[rival.team]!.x / 2, 0, 0);
-    expect(rocket!.offers(rival)).toBeNull();
+    expect(rocket.offers(rival)).toBeNull();
     goes(game, 14);
     put(game, rival, -homes[rival.team]!.x / 2, 0, 0);
-    const home = rocket!.offers(rival)!;
+    const home = rocket.offers(rival)!;
     put(game, rival, homes[rival.team]!.x / 2, 0, 0);
-    expect(rocket!.offers(rival)!.cubes).toBeLessThan(home.cubes / 2);
-    rocket!.hit(rival);
-    expect(rocket!.offers(rival)).toMatchObject({ ...rocket!.rain, lit: true });
+    expect(rocket.offers(rival)!.cubes).toBeLessThan(home.cubes / 2);
+    rocket.hit(rival);
+    expect(rocket.offers(rival)).toMatchObject({ ...rocket.rain, lit: true });
   });
 });
 

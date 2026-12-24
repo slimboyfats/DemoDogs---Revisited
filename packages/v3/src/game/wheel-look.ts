@@ -31,6 +31,15 @@ const RING = R / 18.5;
  * each piece of them is. */
 const TRAIL = { off: 18, wide: 9, dark: 0.34, long: 34 } as const;
 
+/** Whose colours something wears that somebody sent off: those of a side; or one's own where everybody
+ * is alone, or not one's own. */
+export function ownerOf({ vehicles, bout, me }: Game, whose: number): number {
+  const by = vehicles[whose];
+  if (!by) return 3;
+  if (bout!.teams) return by.team;
+  return by === me ? 2 : 3;
+}
+
 /** What there is to be seen of the giant wheel: it and what hangs in it, whose it is and where it
  * goes, and the balloons the next one comes down on. */
 export class Look {
@@ -133,13 +142,8 @@ export class Look {
     else this.last = null;
   }
 
-  /** Whose colours it wears: those of a side; or one's own where everybody is alone, or not. */
   private get owner(): number {
-    const { game, wheel } = this;
-    const by = game.vehicles[wheel.whose];
-    if (!by) return 3;
-    if (game.bout!.teams) return by.team;
-    return by === game.me ? 2 : 3;
+    return ownerOf(this.game, this.wheel.whose);
   }
 
   /** What it does to the ground, and what lies there before it. */

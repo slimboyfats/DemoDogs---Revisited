@@ -177,7 +177,7 @@ export class Fetcher implements Mind {
     if (goal.kind === 'thing') return goal.s.gone;
     if (goal.kind === 'foe') return !goal.v.alive;
     if (goal.kind === 'home') return !v.load?.n;
-    if (goal.kind === 'wonder') return !this.bout.wonder?.ready;
+    if (goal.kind === 'wonder') return !this.bout.wonder?.still(goal.x, goal.y);
     if (goal.kind === 'crate' && v.special) return true;
     return Math.hypot(goal.x - v.x, goal.y - v.y) < (goal.kind === 'lot' ? 20 : 30);
   }
@@ -237,7 +237,8 @@ export class Fetcher implements Mind {
         if (far(p.x, p.y) < SEES.crate && bout.pads.there(p))
           weigh({ kind: 'pad', x: p.x, y: p.y }, p.x, p.y, WORTH.pad * (p.big ? 2 : 1));
     game.world.near(v.x, v.y, SEES.thing, (s) => {
-      if (RIM.test(s.model.name) || s.model.kind.hold === 'none') return;
+      const { hold, launches } = s.model.kind;
+      if (RIM.test(s.model.name) || hold === 'none' || launches === 'row') return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));

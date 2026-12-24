@@ -51,6 +51,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   rolls: 0.4,
   pins: 0.1,
   creak: 1,
+  domino: 0.08,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -73,6 +74,7 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'rolls',
   'pins',
   'creak',
+  'domino',
 ]);
 /** What is heard so many times as far off as anything else. */
 const WIDE: Partial<Record<Noise['what'], number>> = {
@@ -83,6 +85,7 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   rolls: 1.5,
   pins: 1.8,
   creak: 2,
+  domino: 2.4,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
 const TUNES = 2.2;
@@ -832,6 +835,17 @@ export class Sound {
           const after = i * 0.13 + Math.random() * 0.06;
           tone(520 - i * 26 + Math.random() * 60, 0.07, 0.13 * v, 'square', 0.8, after);
         }
+        break;
+      }
+      case 'domino': {
+        // a rock as high as a house knocks against the next one: stone on stone, and a note that
+        // climbs with each of them
+        const f = hertz(SCALE[Math.floor(voice * (SCALE.length - 1))]! - 24);
+        puff(0.04, 1900 * jit, 1.4, 1.5 * v, 'bandpass', 0.6);
+        puff(0.3, 240, 0.8, 1.9 * v, 'lowpass', 0.4);
+        tone(f, 0.5, 0.95 * v, 'triangle', 0.98);
+        tone(f * 2.76, 0.16, 0.42 * v, 'sine', 0.96);
+        tone(f * 5.4, 0.06, 0.2 * v, 'sine', 0.9);
         break;
       }
       case 'splash':

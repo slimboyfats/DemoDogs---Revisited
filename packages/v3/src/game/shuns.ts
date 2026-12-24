@@ -22,7 +22,7 @@ export class Shuns {
   hands(v: Vehicle, c: Controls): void {
     const { game, bout } = this;
     const { wonder } = bout;
-    if (!wonder?.loose) {
+    if (!wonder || wonder.bound === null) {
       this.from = 0;
       return;
     }
@@ -31,7 +31,7 @@ export class Shuns {
     if (!this.from) {
       const { late, more, blind } = SEES;
       this.from = game.time + (game.roll() < blind ? 99 : late + game.roll() * more);
-      const home = wonder.loose.to === v.team && bout.teams;
+      const home = wonder.bound === v.team && bout.teams;
       this.dares = v.boost > DARES.tank && (home || game.roll() < DARES.other);
     }
     if (game.time < this.from) return;

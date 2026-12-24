@@ -50,6 +50,19 @@ import { dairy, logs, stump } from './dairy';
 import { FAIR, FAIRGROUND } from './fair';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
 import { BEACH, SEASIDE } from './beach';
+import {
+  cart,
+  CARTS,
+  digging,
+  dino,
+  RUSH,
+  shack,
+  SHACKED,
+  wagon,
+  western,
+  WESTERNS,
+} from './gulch';
+import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
@@ -57,6 +70,7 @@ import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler }
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { CROWDED, HUGE, STADIUM } from './stadium';
+import { engine, STEAM, steamPuff, tender, truck, TRUCKS } from './steam';
 import { banner, cage } from './taken';
 import {
   arrows,
@@ -204,6 +218,20 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'wheel-string': cord,
   ...several('gondola', GONDOLAS, gondola),
   ...several('balloon', BALLOONS, balloon),
+  ...several('hoodoo', HOODOOS, hoodoo),
+  'hoodoo-giant': giant,
+  ...several('bluff', BLUFFS, bluff),
+  ...several('ledge', 2, ledge),
+  ...several('western', WESTERNS, western),
+  digging,
+  ...several('cart', CARTS, cart),
+  wagon,
+  ...several('shack', SHACKED, shack),
+  dino,
+  'steam-engine': engine,
+  'steam-tender': tender,
+  ...several('steam-truck', TRUCKS, truck),
+  'steam-puff': steamPuff,
   mine,
   'mine-lamp': () => block(M.tail),
   round: tracer,
@@ -245,6 +273,11 @@ const BIG: Readonly<Record<string, number>> = {
   ...WHEELED,
   ...FAIRGROUND,
   ...BEACH,
+  ...RED,
+  ...RUSH,
+  'steam-engine': STEAM,
+  'steam-tender': STEAM,
+  'steam-truck': STEAM,
 };
 /** How big the blocks of a thing are beside the usual ones, by its name. */
 export const sizeOf = (name: string): number => BIG[name.replace(/\d+$/, '')] ?? 1;

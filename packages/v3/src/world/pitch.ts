@@ -294,9 +294,10 @@ export class Pitch extends Yard {
     for (let k = 0; k < 8; k++) {
       const { x, y, a } = around(k / 8);
       const [c, s] = [Math.cos(a), Math.sin(a)];
+      // the same before those who begin face to face
       for (const i of [-1, 0, 1])
         this.put(
-          any(i + k + 1),
+          any(i + (k % 4) + 1),
           x + c * solo - s * i * apart,
           y + s * solo + c * i * apart,
           a + turned(i, k),

@@ -115,10 +115,8 @@ export class Goals {
   /** What comes rolling at whoever drives, if they do not see it: where it is. */
   private get danger(): { readonly x: number; readonly y: number } | null {
     const { bout, me, view, time } = this.game;
-    const it = bout?.wonder?.loose;
-    if (!it || !me.alive || bout!.over) return null;
-    const soon = bout!.wonder!.comes(me);
-    if (soon === null || soon > COMES.from || (time * COMES.blinks) % 1 > 0.7) return null;
+    const it = me.alive && !bout?.over ? bout?.wonder?.comes(me) : null;
+    if (!it || it.in > COMES.from || (time * COMES.blinks) % 1 > 0.7) return null;
     const [u, v] = view.spot(it.x, it.y, 60);
     return u > 0.04 && u < 0.96 && v > 0 && v < 1 ? null : it;
   }
