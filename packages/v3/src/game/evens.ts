@@ -15,7 +15,7 @@ const FAR = { teams: 2000, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind: before they stop
  * easing off, and before they are after whoever drives more than they are after anybody. With what
  * they let go they make up for it before that: hands have more off others with it than they do. */
-const GIVES = { pace: 300, minds: 300, arms: -2400 } as const;
+const GIVES = { pace: 200, minds: 300, arms: -2400 } as const;
 /** And on one's own: with so many less than the best of those who drive have, the others go as fast as
  * they can go anyway. The best of seven has a lot more than most of them, so there is somebody to
  * catch up with however well one does. */
@@ -40,7 +40,7 @@ const BONE = 420;
  * who drive have before them is worth so much more to those that nobody does, against them or with
  * them, less and less up to so far off a place so far ahead of them. So more happens where one looks.
  * And so much more whoever drives is worth themselves: less, or all of it happens to them. */
-const DRAWS = { foes: 3, mates: 4.6, solo: 3, ahead: 500, on: 0, far: 1500 } as const;
+const DRAWS = { foes: 2.8, mates: 4.6, solo: 3, ahead: 500, on: 0, far: 1500 } as const;
 const THEM = { foes: 1.3, solo: 0.25 } as const;
 /** Where that is: so far ahead, so many seconds of their way further on, and how far it reaches. */
 interface Before {

@@ -47,7 +47,7 @@ const LEAVES = { near: 700, least: 70, much: 0.25 } as const;
 /** How much more one goes for whoever is after somebody who drives and is on its side; and for the
  * planet of the others if such a one is on the way there, so near to it already. Only one of them
  * comes along. */
-const HELPS = { foe: 1.5, planet: 1.6, near: 1300 } as const;
+const HELPS = { foe: 1.4, planet: 1.5, near: 1300 } as const;
 /** How near to its own dome somebody has to be for those who guard that. */
 const GUARDS = 950;
 /** By how much one that has no idea is wrong about how long it takes to get to somebody. */
