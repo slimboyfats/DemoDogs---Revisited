@@ -283,8 +283,8 @@ describe('driving in an arena', () => {
       const { game, me } = stage;
       const all: Solid[] = [];
       game.world.near(0, 0, 1800, (s) => {
-        const { kind, name } = s.model;
-        if (kind.hold === 'loose' && !stage.game.bout!.rim(s) && Math.abs(s.y) < 1300) all.push(s);
+        const { kind } = s.model;
+        if (kind.hold === 'loose' && !game.bout!.rim(s) && Math.abs(s.y) < 1300) all.push(s);
       });
       // those that stand most by themselves
       const alone = (s: Solid): number =>
