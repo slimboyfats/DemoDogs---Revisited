@@ -22,7 +22,7 @@ const LOOSE = new Set<number>([
   ...[M.sand, M.sandDark, M.dirt, M.dirtDark],
   ...[M.moon, M.moonLight, M.moonPale, M.moonSea, M.moonDark, M.moonDeep],
   ...[M.beach, M.beachLight, M.beachDark, M.beachDeep],
-  ...[M.snow, M.snowShade, M.snowDeep],
+  ...[M.snow, M.snowShade, M.snowDeep, M.drift, M.driftShade, M.driftDeep],
 ]);
 /** On ice it is scratches that they leave: so much narrower than what tyres do elsewhere. */
 const ICE = new Set<number>([

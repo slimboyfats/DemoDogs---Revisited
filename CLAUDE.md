@@ -185,6 +185,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   smaller than a point is mixed, never picked: the ground from afar mixes up to four of its blocks, a crowd far off has calmer
   colours (`MANY`). Three scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
   `popin.mjs` (what comes late: the live picture against the finished one), `blink.mjs` (what is there for one picture only).
+- **V3's open ground has its shape painted on** (world/leans.ts), as it is flat to drive on. `Leans` says how much light a
+  slope throws back that goes up so much away from the sun (`light`; `hills`, `waves` for how much it goes up), and
+  `toned([dark, ..., bright], most)` makes a material and its `shade` of that light, one going over into the next without a
+  step. A material can be lighter or darker only by its `grain` (`laid` in painter.ts), so give it enough, and keep one sort
+  of sand to one material (`most`) or an edge shows where the next begins. What is small (a paw print, a stone's shade) has
+  to stay within one material: `EVEN` takes out spots of another one under five blocks. It is looks alone, but the rules go
+  by the material (`slick`), and so do the tracks (`LOOSE`): tell them of a new one. Judge it from behind the vehicle, near
+  and far, in the sun and under a cloud.
 - **Who sits in V3's stands are dogs, never specks.** One list says who sits where on a grandstand (`SEATS` in
   models/crowd.ts; `onTier` in models/stadium.ts for the tiers), and both ways to draw them go by it: near by each is a
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
