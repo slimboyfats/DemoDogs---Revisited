@@ -1,4 +1,4 @@
-import { about } from '../engine/area';
+import { about, clip } from '../engine/area';
 import type { Brush } from '../engine/batch';
 import { sq } from '../engine/exact';
 import { translation, type Mat4 } from '../engine/math';
@@ -316,7 +316,12 @@ export class Land {
         if (far < SEEN) return far / SEEN - 1;
         if (s.used >= this.frame - 8) return 10 + far;
         // what has gone out of the picture again is not built any more
-        return why === 'spare' ? 1e5 + far : Infinity;
+        if (why !== 'spare') return Infinity;
+        const { next, sees } = this;
+        if (sees === Infinity) return 1e5 + far;
+        // where one is to be soon comes before the finer look at what lies far off
+        const off = Math.hypot((s.a + 0.5) * SQUARE - next.x, (s.b + 0.5) * SQUARE - next.y);
+        return off < sees + SQUARE ? 5e4 + off : Infinity;
       },
       () => {
         s.busy = false;
@@ -331,13 +336,30 @@ export class Land {
     this.sooner = 0;
     Object.assign(this.middle, { x, y });
     const soon = Math.min(first, squares.length);
-    while (this.pool.many && this.sooner < soon) this.next();
+    while (this.pool.many && this.sooner < soon) this.after();
   }
 
-  private next(): void {
+  private after(): void {
     const s = this.square(...this.later[this.sooner++]!);
     if (!s.h) this.build(s, 'spare');
   }
+
+  /** In a big world one is to be at that place all of a sudden, sooner or later: have the ground about
+   * it ready by then. */
+  expects(x: number, y: number, { x0, y0, x1, y1 }: Area): void {
+    const { next, sees } = this;
+    if (!this.pool.many || (next.x === x && next.y === y)) return;
+    Object.assign(next, { x, y });
+    const area = clip(about(x, y, sees), { x0, y0, x1: x1 - 1, y1: y1 - 1 });
+    for (let b = square(area.y0); b <= square(area.y1); b++)
+      for (let a = square(area.x0); a <= square(area.x1); a++) {
+        if (!this.within(a, b, x, y)) continue;
+        const s = this.square(a, b);
+        if (!s.h) this.build(s, 'spare');
+      }
+  }
+
+  private readonly next = { x: NaN, y: NaN };
 
   /** Have the squares of a stretch ready soon, those nearest to a place first; in a big world those
    * in the picture before all the others. */
@@ -359,7 +381,7 @@ export class Land {
       this.tidy();
     }
     // nothing to do: one that nobody has asked for yet
-    while (this.pool.many && this.pool.load < 2 && this.sooner < this.later.length) this.next();
+    while (this.pool.many && this.pool.load < 2 && this.sooner < this.later.length) this.after();
   }
 
   /** Where that was last seen to, and whether any was missing then. */

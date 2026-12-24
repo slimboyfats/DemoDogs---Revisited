@@ -102,6 +102,10 @@ const USUAL = 1000 / 60;
 const LONGEST = 3;
 /** There what lies nearer than this is painted at once. */
 const AT_ONCE = 230;
+/** What the picture is about is somewhere else altogether once it goes so far from one frame to the
+ * next: then all there is to be seen there is painted at once, as no picture before that one tells how
+ * long it takes, and any that is not finished looks like a mistake. */
+const ELSEWHERE = 160;
 /** Points to a square of the sun's map at the most, and how broad the whole of it may be. */
 const SHARP = 192;
 const BROAD = 4096;
@@ -382,6 +386,8 @@ export class Kept {
    * draws half as many does twice as much in each, or all comes twice as late. */
   private when = 0;
   private share = 1;
+  /** What the picture was about then. */
+  private readonly was = { x: NaN, y: NaN };
   private maps: {
     readonly sun: Rounds;
     readonly over: Rounds;
@@ -440,6 +446,7 @@ export class Kept {
     this.sheet?.clear();
     this.near?.clear();
     this.coats.clear();
+    this.was.x = NaN;
   }
 
   /**
@@ -917,20 +924,23 @@ export class Kept {
   /** The squares of a big world to paint now: those near the place the picture is about at once, of
    * the others some, those in the picture first and the nearest of them before all. Those that only
    * look another way by now wait for none that is missing, nor any of these for them: where a lot is
-   * blown up there is no end of them. */
+   * blown up there is no end of them. Where one is all of a sudden, all in the picture is there. */
   private nearest(sheet: Sheet, still: Still, { within, at: [x, y] }: Look, all: boolean): Spot[] {
-    const { frame, reach } = this;
+    const { frame, reach, was } = this;
+    const hops = !(sq(x - was.x) + sq(y - was.y) < sq(ELSEWHERE));
+    was.x = x;
+    was.y = y;
     const now: Spot[] = [];
     const missing: (Spot & { far: number })[] = [];
     const old: typeof missing = [];
     let seen = 0;
     sheet.about(x, y, reach, still.whole!, frame, ({ a, b }, far, p) => {
       if (!still.soil(a, b) || (p && !all && frame - p.since < REST)) return;
-      if (all || (!p && far < AT_ONCE)) {
+      const shows = within(a, b);
+      if (all || (!p && (far < AT_ONCE || (hops && shows)))) {
         now.push({ a, b });
         return;
       }
-      const shows = within(a, b);
       if (shows && !p) seen++;
       (p ? old : missing).push({ a, b, far: shows ? far : far + reach });
     });
