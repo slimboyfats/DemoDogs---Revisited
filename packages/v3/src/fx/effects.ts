@@ -46,6 +46,9 @@ interface Glow {
   age: number;
 }
 
+/** How many loose cubes there may be at once, beside the puffs. */
+const MOST = 12000;
+
 /** How far outside the picture small stuff still counts: it may fly into it. */
 const ROOM = 110;
 
@@ -74,7 +77,7 @@ export class Effects {
   shown: Area | null = null;
 
   constructor(floor: (x: number, y: number) => number) {
-    this.cubes = new Cubes(4000, floor);
+    this.cubes = new Cubes(MOST, floor);
   }
 
   clear(): void {
