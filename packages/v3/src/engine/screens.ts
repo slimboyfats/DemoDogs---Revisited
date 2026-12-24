@@ -98,7 +98,7 @@ void main() {
 }`;
 /** Near by each lamp is one of its own with some dark about it, from afar they run together. */
 const SCREEN_FS = `${HEAD}
-uniform sampler2D u_sheet;
+uniform mediump sampler2D u_sheet;
 ${HAZE}
 in vec2 v_p;
 flat in float v_from;

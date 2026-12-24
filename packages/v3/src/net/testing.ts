@@ -142,6 +142,8 @@ export class Phone {
     /** Whether the race is a real one, in which world. */
     private readonly world?: WorldName,
     id = name,
+    /** Which build of the game its page has. */
+    build = '',
   ) {
     const i = Number(name.at(-1));
     this.room = new Gathering(
@@ -149,6 +151,7 @@ export class Phone {
       { key: `key-${name}`, name, make: MAKES[i]!, since: 1000 + i },
       { world: world ?? 'forest', laps: 1 },
       dicing(5 + i),
+      build,
     );
   }
 

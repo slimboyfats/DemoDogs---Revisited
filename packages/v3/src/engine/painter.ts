@@ -100,8 +100,8 @@ ${LIGHTS}
 ${SHOWN}
 ${SOIL}
 uniform vec3 u_sun;
-uniform sampler2D u_mats;
-uniform sampler2D u_lit;       // the light, worked out before
+uniform mediump sampler2D u_mats;
+uniform mediump sampler2D u_lit;       // the light, worked out before
 uniform int u_stem;            // what the stalks of what grows here are made of
 uniform int u_tall;            // how high the highest of it is in this square
 in vec2 v_uv;
@@ -331,7 +331,7 @@ ${SHADE}
 ${SHUT}
 ${THROWN}
 uniform usampler2D u_faces;
-uniform sampler2D u_mats;
+uniform mediump sampler2D u_mats;
 uniform sampler2D u_tops;
 uniform sampler2D u_over;
 uniform sampler2D u_round;

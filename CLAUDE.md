@@ -172,6 +172,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
   the shaders are one and the same sum, the wave that goes round an arena included. So are other small things best seen
   from afar: made anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
+- **A V3 shader says how finely it reads each texture.** One that says nothing is told no more than eleven bits of a number
+  by many phones (not by Joel's): roads lay across the lawn there, and trees were black. `HEAD` (engine/shaders.ts) has
+  them all `highp`; only what is a colour is `mediump`, said where the texture is declared. What goes from the corners
+  of a face to its points is at most 15 rows, as no phone promises more. engine/shaders.test.ts holds them to both. The
+  picture is the same with and without `WEBGL_multi_draw` (`heads`), which iPhones do not have.
 - **What stands round a V3 arena's driver costs the page next to nothing.** Grass that stands (engine/blades.ts) is told
   only which squares of the ground there are: the chip works out where each blade is, in the colour of the ground at its
   foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on what
@@ -487,8 +492,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   straight from phone to phone where they find a way (line.ts), else by the lobby server (`/hall` in packages/signal,
   halls.ts, which hands on what it is given and knows nothing of the game). A room there is a name in the address
   (`?room=`) and belongs to nobody: it is there for whoever has its link, a phone keeps the name (`kept().room`), and a
-  server that is asleep or gone ends no race. Judge a change with `Air` (net/testing.ts): phones that lose words, are
-  put away, come back and leave, by dice; then with real windows, as a page nobody looks at stands still.
+  server that is asleep or gone ends no race. Only pages of one build work out the same race, so each says which it has
+  (the name of its script, net/build.ts); those of another are not counted in but told of, and one that is behind what is on
+  the web loads itself anew before it goes to a room, and then goes right there. Judge a change with `Air` (net/testing.ts):
+  phones that lose words, are put away, come back and leave, by dice; then with real windows, as a page nobody looks at
+  stands still.
 - **What hands do online counts a moment later, but is seen at once** (game/ahead.ts): the own vehicle is shown turned
   and moved as it will be by then (`game.shown()`: the picture, its smoke and its sound go by that; who is hit, and
   where, goes by `game.me`), and a thumb means a lane of the road, not a way to point (`means`), or one would run wide

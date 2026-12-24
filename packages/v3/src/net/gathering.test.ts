@@ -105,6 +105,30 @@ describe('those who come together', () => {
     expect(p.phones.map((q) => q.room.plan.world)).toEqual(['town', 'town', 'town']);
   });
 
+  it('do not play with a page of another build, but say that there is one', () => {
+    const air = new Air(GOOD);
+    const page = (name: string, build: string) => new Phone(name, air, undefined, name, build);
+    const [old, ...anew] = [page('a0', 'monday'), page('b1', 'friday'), page('c2', 'friday')];
+    const all = [old!, ...anew];
+    pass(air, all, 3);
+    expect(all.map((p) => p.room.members.map((m) => m.name).join(' '))).toEqual([
+      'a0',
+      'b1 c2',
+      'b1 c2',
+    ]);
+    expect(all.map((p) => p.room.strange)).toEqual([true, true, true]);
+    // it is loaded anew, and comes back as one of them
+    old!.room.leave();
+    pass(air, anew, 1);
+    const back = page('a0', 'friday');
+    pass(air, [back, ...anew], 8);
+    expect(anew.map((p) => p.room.members.map((m) => m.name).join(' '))).toEqual([
+      'a0 b1 c2',
+      'a0 b1 c2',
+    ]);
+    expect([back, ...anew].some((p) => p.room.strange)).toBe(false);
+  });
+
   it('go on when somebody leaves, or is out of reach', () => {
     const p = new Party(3);
     p.goes(p.phones[0]!);

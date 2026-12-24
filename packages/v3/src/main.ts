@@ -26,6 +26,7 @@ import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
 import { wav } from './sound/tape';
+import { outdated } from './net/build';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
 import { Online, type Told } from './online';
 import { Board } from './ui/board';
@@ -576,6 +577,12 @@ async function play(open: Site): Promise<void> {
     // those who were in one room once meet there again without a link
     set.room = roomOf(location) ?? (isRoom(set.room) ? set.room : newRoom());
     keep(set);
+    // a page that was open for days is loaded anew, and comes back right to here
+    if (server && (await outdated()) && lobby.open) {
+      history.replaceState(null, '', placeOf(location, set.room));
+      return location.reload();
+    }
+    if (!lobby.open) return;
     const [key, wire] = await Promise.all([whoami(), wayOut(location, server, set.room)]);
     if (!lobby.open) return wire.leave();
     if (wire.link) history.replaceState(null, '', placeOf(location, set.room));
@@ -612,6 +619,10 @@ async function play(open: Site): Promise<void> {
         keep(set);
         picker.shows(m);
       },
+      strange: () =>
+        void outdated().then((old) => {
+          if (old && online && !online.racing) location.reload();
+        }),
     });
     online.room.rivals = set.rivals / 100;
     picker.taken = (m) => online?.room.taken(m) ?? false;
@@ -660,7 +671,8 @@ async function play(open: Site): Promise<void> {
       speaker = new AudioContext();
       sound = new Sound(speaker, set.loud / 100);
     }
-    if (speaker.state === 'suspended' && !document.hidden) void speaker.resume();
+    // put to sleep with the page, or cut off by a call
+    if (speaker.state !== 'running' && !document.hidden) void speaker.resume();
   };
   for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, wake);
   document.addEventListener('visibilitychange', () => {

@@ -70,9 +70,40 @@ several ways:
 All art is generated at load time from shape functions in each item's `look.ts`, and all sound is synthesised with
 Web Audio, so there are no image or sound files.
 
+## The new game (V3)
+
+`packages/v3` is a game of its own on an engine of its own, beside the one above until it takes its place. It is
+published at `v3/` next to it: <https://slimboyfats.github.io/DemoDogs---Revisited/v3/>.
+
+You drive from behind through a big arena where nearly everything can be smashed to blocks, and your car is a magnet:
+the blocks cling to it until you bring them home, where they grow into a planet in your team's dome. Ram somebody flat
+out, or shoot what a crate gave you at them, and part of what they carry is yours; race into the others' dome and you
+knock blocks out of their planet. Three minutes, two teams, or everyone for themselves, or THE CUP through all five
+arenas.
+
+| Arena           | What it has that no other has                                                             |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| The stadium     | A big lawn, houses, goals, four screens over the stands                                   |
+| The moon base   | Hardly any gravity: leap over half of it, slam down on somebody, ram the rocket           |
+| The funfair     | A giant wheel that rolls loose when it is rammed, over people and into the others' planet |
+| The canyon      | A long line of rock towers that fall like dominoes                                        |
+| The frozen lake | Everything slides, and a giant catfish is after whoever has the golden fish               |
+
+- **Touch:** point the stick where to go; **BOOST**, **JUMP**, and one button more while you hold something out of a
+  crate. **Keyboard:** arrows or WASD to drive, Shift to boost, Space to jump, E for what you hold.
+- **With friends:** ONLINE, then INVITE: whoever opens that link is in the same room. Up to eight together, rivals fill
+  the other seats.
+
+```sh
+pnpm dev:v3       # http://localhost:5174
+```
+
+What there is to know about its code is in `CLAUDE.md`, in the rules that begin with V3.
+
 ## How the code is laid out
 
-A pnpm workspace with four packages, structured like mudders:
+A pnpm workspace; today's game is four packages, structured like mudders, `packages/signal` is the lobby server of both
+games, and `packages/v3` the new one:
 
 | Package            | What                                                                                                                                      |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |

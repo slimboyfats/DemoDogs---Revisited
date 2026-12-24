@@ -20,6 +20,10 @@ export type Told = (done: number) => void;
 const CATCHES = 30;
 /** How many steps the race has stood still when one is told why: a hiccup needs no words. */
 const WAITED = 80;
+/** Milliseconds between two looks whether the one here is behind the times, and what is said when
+ * somebody is. */
+const ASKS = 10_000;
+const STRANGE = 'Somebody here has another version of the game. Both of you load the page anew.';
 
 /** Whether two phones speak of the same cup, as it stands after the same round. */
 const same = (a: Cup | undefined, b: Cup): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -36,6 +40,8 @@ export interface Page {
   begins(): void;
   /** Somebody else has what is driven here: it is this one now. */
   drives(make?: Make): void;
+  /** Somebody has another build of the game: it may be that this one is an old one. */
+  strange(): void;
 }
 
 /** Those who play together, as they are on this phone: on the grid between races, all in the world
@@ -60,6 +66,7 @@ export class Online {
    * long as the one here looks at how it stands. */
   private rounds = 0;
   private looks: Cup | null = null;
+  private askedAt = -Infinity;
 
   constructor(
     private readonly game: Game,
@@ -158,6 +165,10 @@ export class Online {
     room.step(now);
     if (this.next && !this.out.length) this.soon(this.next);
     const { match, plan } = room;
+    if (room.strange && !match && now - this.askedAt > ASKS) {
+      this.askedAt = now;
+      this.page.strange();
+    }
     // what is over is left before one goes anywhere else
     if (this.match && !match) this.turns(null);
     const { world } = match?.start ?? plan;
@@ -260,7 +271,7 @@ export class Online {
     const from = ARENA_NAMES.find((n) => n === room.plan.world);
     if (room.mine && room.plan.cup && !nextOf(room.plan.cup) && from)
       room.plans({ ...room.plan, cup: { from, done: [] } });
-    lobby.show(room, wire.how, wire.link);
+    lobby.show(room, room.strange ? STRANGE : wire.how, wire.link);
     const crew = room.members.slice(0, MOST);
     const mine = Math.max(
       0,

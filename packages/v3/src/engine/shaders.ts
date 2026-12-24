@@ -12,9 +12,13 @@ import { LEVEL_WITH } from './mesher';
  * forth between its chip and its memory.
  */
 
+/** What is read out of a texture is as fine as it was put in, unless it is said to be `mediump`, as
+ * colours are: a shader that says nothing is told no more than eleven bits of a number, and there are
+ * phones that go by that. */
 export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler2D;
 precision highp usampler2D;
 precision highp sampler2DShadow;
 precision highp sampler2DArray;
@@ -90,7 +94,7 @@ vec3 hazed(vec3 c, float far) {
 /** The ground from afar at a place, for whoever has its picture: `at` that place, `dx` and `dy` how
  * far it is from one point of the screen to the next. */
 export const PLAINLY = `
-uniform sampler2D u_plain;
+uniform mediump sampler2D u_plain;
 uniform vec4 u_whole;          // the corner of the world, and one over its size
 vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
   vec4 t = textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw);
@@ -209,7 +213,7 @@ Corner corner() {
 /** Which block's face a point is on. */
 export const FACE = `
 uniform usampler2D u_faces;
-uniform sampler2D u_mats;
+uniform mediump sampler2D u_mats;
 flat in uvec2 v_face;          // its first face; how many go each way
 in vec2 v_uv;
 uvec4 face(out ivec2 cell) {
@@ -548,7 +552,7 @@ ${PLACED}
 ${CROWD}
 uniform vec3 u_sun;
 uniform vec3 u_eye;
-uniform sampler2D u_plain;
+uniform mediump sampler2D u_plain;
 uniform vec4 u_whole;
 ${HAZE}
 ${THROWN}
@@ -695,7 +699,7 @@ void main() {
  * (engine/kept.ts, `Soil`). */
 export const FLOOR_FS = `${HEAD}
 uniform usampler2D u_soil;
-uniform sampler2D u_mats;
+uniform mediump sampler2D u_mats;
 uniform vec3 u_dirt;           // how many columns of its neighbours there are about it, how high level ground is, and how bright a day it is
 in vec2 v_uv;
 out vec4 o_color;

@@ -1,6 +1,7 @@
 import { cupOf, heatOf, isHeat, seated, type Cup } from '../game/cup';
 import { MAKES, type Make } from '../game/garage';
 import { WORLD_NAMES, type WorldName } from '../world/worlds';
+import { BUILD } from './build';
 import {
   Match,
   REST,
@@ -58,6 +59,8 @@ interface There extends Seat, Came {
 interface Word extends There {
   /** One more with each word: even one that says nothing new shows that somebody is there. */
   readonly n: number;
+  /** Which build of the game they have, where there is more than one. */
+  readonly build?: string;
   /** Whom they go by, if there is anybody. */
   readonly by: string;
   /** What they say, if they have the say: what is next, and the race that is on. */
@@ -128,6 +131,7 @@ export class Gathering {
   private quarrel: number | null = null;
   private toldAt = -Infinity;
   private lookedAt = -Infinity;
+  private strangeAt = -Infinity;
 
   constructor(
     private readonly wire: Wire,
@@ -135,6 +139,7 @@ export class Gathering {
     plan: Plan,
     /** Chance: for the race itself, and who stands where. */
     private readonly roll: () => number = Math.random,
+    private readonly build = BUILD,
   ) {
     this.plan = plan;
     wire.hears = (from, what) => {
@@ -146,6 +151,12 @@ export class Gathering {
   /** Whether the one here has the say. */
   get mine(): boolean {
     return this.leads > 0;
+  }
+
+  /** Whether there is somebody whose page is of another build: theirs would not be the same race, so
+   * they are not counted in. */
+  get strange(): boolean {
+    return this.now - this.strangeAt < SILENT.idle;
   }
 
   /** Whether it is still being found out who is there. */
@@ -234,7 +245,8 @@ export class Gathering {
     const { key, name, make, wears = '', since } = this.me;
     const start = leads ? this.start : null;
     const by = this.quiet === null ? this.boss : '';
-    const w = { n: ++this.n, key, name, make, wears, since, leads, by, plan, start };
+    const own = this.build && { build: this.build };
+    const w = { n: ++this.n, ...own, key, name, make, wears, since, leads, by, plan, start };
     if (!match) return w;
     if (match.leads) return { ...w, led: match.told as Leads };
     const followed = match.told as Follows;
@@ -255,6 +267,10 @@ export class Gathering {
       there.add(id);
       const page = pages.get(id) ?? { page: pages.size, n: -1 };
       if ((told as Word | null)?.n === page.n) continue;
+      if (some(told) && (told.build ?? '') !== this.build) {
+        this.strangeAt = now;
+        continue;
+      }
       const word = understood(told);
       if (!word || word.key === this.me.key) continue;
       pages.set(id, page);
