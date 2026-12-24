@@ -54,3 +54,22 @@ describe('in teams', () => {
     expect(evens.hunts(all[0]!)).toBeGreaterThan(1.3);
   });
 });
+
+describe('what somebody would see', () => {
+  it('is worth more to those that nobody drives, and so are they to one another', () => {
+    const { evens, all } = stands([500, 500], true);
+    const [me, , , , foe] = all as [Vehicle, Vehicle, Vehicle, Vehicle, Vehicle];
+    Object.assign(me, { a: 0, vx: 200, vy: 0 });
+    // before whoever drives, behind them, and far off
+    const [before, behind, off] = [500, -700, 4000].map((x) => {
+      Object.assign(foe, { x, y: 0 });
+      return [evens.draws(foe, x, 0), evens.shows(foe)] as const;
+    }) as [readonly [number, number], readonly [number, number], readonly [number, number]];
+    expect(before[0]).toBeGreaterThan(behind[0] * 1.5);
+    expect(before[1]).toBeGreaterThan(3);
+    expect(behind[1]).toBe(1);
+    expect(off).toEqual([1, 1]);
+    expect(evens.shows(me)).toBe(1);
+    expect(evens.draws(foe, 500, 0)).toBeLessThanOrEqual(evens.most);
+  });
+});

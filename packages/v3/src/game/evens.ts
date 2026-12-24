@@ -15,7 +15,7 @@ const FAR = { teams: 2000, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind: before they stop
  * easing off, and before they are after whoever drives more than they are after anybody. With what
  * they let go they make up for it before that: hands have more off others with it than they do. */
-const GIVES = { pace: 300, minds: 300, arms: -1500 } as const;
+const GIVES = { pace: 200, minds: 300, arms: -2400 } as const;
 /** And on one's own: with so many less than the best of those who drive have, the others go as fast as
  * they can go anyway. The best of seven has a lot more than most of them, so there is somebody to
  * catch up with however well one does. */
@@ -36,10 +36,22 @@ const WAITS = 0.6;
 const SPARES = { much: 0.7, least: 0.35, leads: 0.08 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 420;
-/** It is a wide pitch, and nobody can be shot at or run into where there is nobody: whatever is near
- * somebody who drives is worth so much more to those that nobody does, against them or with them, less
- * and less up to so far off. */
-const DRAWS = { foes: 1.1, mates: 0.7, solo: 0.35, far: 1700 } as const;
+/** It is a wide pitch, and nobody can be shot at or run into where there is nobody: what those
+ * who drive have before them is worth so much more to those that nobody does, against them or with
+ * them, less and less up to so far off a place so far ahead of them. So more happens where one looks.
+ * And so much more whoever drives is worth themselves: less, or all of it happens to them. */
+const DRAWS = { foes: 2.8, mates: 4.6, solo: 3, ahead: 500, on: 0, far: 1500 } as const;
+const THEM = { foes: 1.3, solo: 0.25 } as const;
+/** Where that is: so far ahead, so many seconds of their way further on, and how far it reaches. */
+interface Before {
+  readonly ahead: number;
+  readonly on: number;
+  readonly far: number;
+}
+/** What is worth looking at is to happen where somebody looks: so far ahead of whoever drives, and so
+ * many seconds of their way further on. Two that nobody drives have it out there rather than anywhere
+ * else: they are worth so much more to one another, less and less up to so far off that. */
+const STAGE = { ahead: 380, on: 0.6, shows: 4, far: 700 } as const;
 /** Every so many seconds it looks how things stand. */
 const LOOKS = 0.5;
 
@@ -119,13 +131,35 @@ export class Evens {
       : 0;
   }
 
-  /** How much more a place is worth to one because somebody who drives is there. */
-  draws(v: Vehicle, x: number, y: number): number {
-    const { game, bout, theirs } = this;
+  /** How near a place is to what whoever drives has before them, 0 to 1. */
+  private seen(x: number, y: number, { ahead, on, far }: Before): number {
     let near = 0;
-    for (const o of game.people)
-      if (o.alive) near = Math.max(near, 1 - Math.hypot(o.x - x, o.y - y) / DRAWS.far);
-    return 1 + near * DRAWS[bout.teams ? (theirs.has(v.team) ? 'mates' : 'foes') : 'solo'];
+    for (const o of this.game.people) {
+      if (!o.alive) continue;
+      const dx = o.x + Math.cos(o.a) * ahead + o.vx * on - x;
+      const dy = o.y + Math.sin(o.a) * ahead + o.vy * on - y;
+      near = Math.max(near, 1 - Math.hypot(dx, dy) / far);
+    }
+    return near;
+  }
+
+  /** How much more a place is worth to one because somebody who drives has it before them. */
+  draws(v: Vehicle, x: number, y: number): number {
+    const side = !this.bout.teams ? 'solo' : this.theirs.has(v.team) ? 'mates' : 'foes';
+    return 1 + this.seen(x, y, DRAWS) * DRAWS[side];
+  }
+
+  /** And that at the most. */
+  readonly most = 1 + Math.max(DRAWS.foes, DRAWS.mates, DRAWS.solo);
+
+  /** And how much more somebody is worth who drives. */
+  get wants(): number {
+    return 1 + (this.bout.teams ? THEM.foes : THEM.solo);
+  }
+
+  /** How much more one that nobody drives is worth to another one because somebody would see that. */
+  shows(o: Vehicle): number {
+    return o.driven ? 1 : 1 + this.seen(o.x, o.y, STAGE) * STAGE.shows;
   }
 
   /** How much of what `by` would knock or pull off one it does: whoever is behind is robbed less, and

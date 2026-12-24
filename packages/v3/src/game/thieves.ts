@@ -1,5 +1,13 @@
 import type { Prey, Vehicle } from './vehicle';
 
+/** Where somebody is going. */
+interface Place {
+  readonly x: number;
+  readonly y: number;
+}
+/** Two that go to places so near to one another are after the same thing. */
+const SAME = 40;
+
 /** Whoever somebody has just run into, or hit, is hardly worth going for to the others, and again as
  * much as anybody so many seconds later. With one after another whoever drives was sent flying
  * about for a quarter of a round. */
@@ -12,13 +20,16 @@ const RESTS = { least: 0.15, lasts: 6 } as const;
 export class Thieves {
   /** Whom, or whose planet, each of them is after. */
   private readonly prey: (Prey | null)[] = [];
+  /** And the place each of them goes to, if it is not somebody. */
+  private readonly places: (Place | null)[] = [];
   /** When somebody last ran into each, or hit it. */
   private readonly met = new WeakMap<Vehicle, number>();
 
   /** One of them makes up its mind to go for somebody, or for what a side has brought home, or for
-   * neither. */
-  goes(who: number, on: Prey | null): void {
+   * neither: then it goes to some place, or nowhere. */
+  goes(who: number, on: Prey | null, to: Place | null = null): void {
     this.prey[who] = on;
+    this.places[who] = to;
   }
 
   /** Somebody has run into that one, or hit it. */
@@ -30,6 +41,18 @@ export class Thieves {
   worth(v: Vehicle, time: number): number {
     const since = time - (this.met.get(v) ?? -Infinity);
     return Math.max(RESTS.least, Math.min(1, since / RESTS.lasts));
+  }
+
+  /** Whom one of them is after, if it is after anybody. */
+  of(who: number): Prey | null {
+    return this.prey[who] ?? null;
+  }
+
+  /** Whether another one that `counts` is on its way to that place already. */
+  taken(who: number, x: number, y: number, counts: (k: number) => boolean): boolean {
+    return this.places.some(
+      (p, k) => p !== null && k !== who && Math.hypot(p.x - x, p.y - y) < SAME && counts(k),
+    );
   }
 
   /** How many others are after that already. */
