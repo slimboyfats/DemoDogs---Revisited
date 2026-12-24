@@ -38,7 +38,7 @@ const RING = 18.5;
  * many cubes there are in it; how far off the middle it comes down, and how much room it has about
  * it if there is any. */
 const PRIZE = {
-  at: { teams: [128, 62], solo: [106, 48] } satisfies Record<Rules, readonly number[]>,
+  at: { teams: [72], solo: [62] } satisfies Record<Rules, readonly number[]>,
   worth: 500,
   off: { teams: { x: 130, y: 1450 }, solo: { x: 1500, y: 1250 } } satisfies Record<Rules, object>,
   room: 120,

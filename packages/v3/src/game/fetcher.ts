@@ -56,6 +56,9 @@ const TIRES = { near: 80, after: 2.6, few: 12, rests: 13, wide: 60 } as const;
 /** To blow somebody up one has to be flat out: with so much in the tank, and not much on it, one goes
  * for that, from so far off. */
 const FLAT = { tank: 0.42, load: 420, from: 760 } as const;
+/** When it is time to be off home before the end: with so many seconds to spare, if one has so many on.
+ * Whoever has less stays, and sees to it that the others do not get home. */
+const LATE = { spare: 4.5, worth: 90 } as const;
 /** How much less one goes for somebody for each of the others that is after them already; how much more
  * with something out of a crate, and how much less if one cannot even ram them flat out. */
 const HUNTS = { share: 0.4, armed: 1.7, bare: 0.5 } as const;
@@ -257,7 +260,7 @@ export class Fetcher implements Mind {
     if (home && n > 6) {
       const off = far(home.x, home.y);
       // time to be off if it is to count at all
-      const late = bout.left < off / SEES.fast + 7;
+      const late = bout.left < off / SEES.fast + LATE.spare && n >= LATE.worth;
       weigh({ kind: 'home', x: home.x, y: home.y }, home.x, home.y, late ? 1e5 : n);
     }
     const lot = room > 20 ? scrap.best(v.x, v.y, SEES.fast * WORK.lot.takes) : null;
@@ -270,7 +273,7 @@ export class Fetcher implements Mind {
       const by = v.special ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
       const much = (Math.min(room, has) + WORTH.foe) * bout.thieves.worth(o, game.time);
-      const wants = bout.evens.hunts(o) * (bout.teams ? 1 : ALONE);
+      const wants = bout.evens.hunts(o) * (bout.teams ? 1 : ALONE) * bout.finish.hunts;
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants);
     }
     if (!v.special)
@@ -301,7 +304,8 @@ export class Fetcher implements Mind {
       const ahead = p.n > bout.planets[v.team]!.n ? 1.3 : 1;
       // not all of a side at once
       const alone = pow(RAIDS.share, bout.thieves.after(this.own, p));
-      const armed = (v.special ? RAIDS.armed : RAIDS.bare) * bout.evens.raids(v) * alone;
+      const armed =
+        (v.special ? RAIDS.armed : RAIDS.bare) * bout.evens.raids(v) * bout.finish.dares * alone;
       weigh(
         { kind: 'planet', x: p.x, y: p.y },
         p.x,

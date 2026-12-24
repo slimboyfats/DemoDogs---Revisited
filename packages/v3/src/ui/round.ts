@@ -198,7 +198,8 @@ export class Round {
     const { bout, me } = this.game;
     if (bout !== this.of) this.begins(bout);
     if (!bout) return;
-    this.time(minutes(bout.left));
+    // the clock stands still in the last run: it says how long that goes on
+    this.time(bout.finish.run < 0 ? minutes(bout.left) : `+${Math.ceil(bout.finish.run)}`);
     this.late(bout.left < 30);
     const n = me.alive ? (me.load?.n ?? 0) : 0;
     // where that is what counts, what one had when it was over stays there

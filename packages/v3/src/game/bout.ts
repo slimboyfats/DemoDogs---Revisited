@@ -11,6 +11,7 @@ import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
+import { Finish } from './finish';
 import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
@@ -27,7 +28,7 @@ import type { Prey, Tuned, Vehicle } from './vehicle';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
-const LASTS: Readonly<Record<Rules, number>> = { teams: 180, solo: 150 };
+const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
 /** The last so many seconds are what a round is about: whatever is brought home then counts double, and
  * where there are no homes whatever comes to a vehicle. */
 const FINALE = { left: 30, times: 2 } as const;
@@ -159,13 +160,15 @@ export class Bout {
   /** What comes to the one here and what goes: to be looked at. */
   readonly sums: Sums;
   private clicked = 0;
-  private readonly tuned: Tuned;
+  private readonly tuned: { -readonly [K in keyof Tuned]: Tuned[K] };
   readonly scrap: Scrap;
   readonly pads: Pads;
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
   readonly evens: Evens;
+  /** How it comes to its end. */
+  readonly finish: Finish;
   private readonly below: Below;
   private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
@@ -202,6 +205,7 @@ export class Bout {
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
     this.evens = new Evens(game, this);
+    this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
@@ -456,9 +460,11 @@ export class Bout {
     for (const p of this.planets) p.times = times;
     if (!teams) for (const v of vehicles) v.load!.times = times;
     this.evens.step();
+    this.finish.step(dt);
+    this.tuned.fills = TUNED.fills * this.finish.tank;
     this.drops.step(dt, was);
     this.tells(was);
-    if (this.left <= 0) this.ends();
+    if (this.left <= 0 && !this.finish.holds()) this.ends();
   }
 
   /** What there is to say about it. */
