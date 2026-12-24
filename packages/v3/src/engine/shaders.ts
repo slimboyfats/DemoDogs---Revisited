@@ -852,25 +852,17 @@ const LAST = 'if (gl_VertexID % 3 != 2) return;';
 
 /** What tyres left on the ground (engine/marks.ts), block by block of it. */
 export const MARK_VS = `${HEAD}
-${LIGHTS}
-${SHOWN}
 layout(location=0) in vec4 a_ends;     // where it begins and ends, in quarters of a block
 layout(location=1) in vec4 a_look;     // half its breadth in sixteenths, how dark, what it is
 uniform mat4 u_vp;
 uniform vec2 u_age;                    // which of them is laid next, and how many stay
-uniform vec3 u_sun;
 out vec2 v_p;
 flat out vec4 v_ends;
 flat out vec3 v_look;
-flat out vec3 v_light;                 // the ground as it is without it, and the mark at its darkest
-flat out vec3 v_dark;
-flat out vec3 v_dim;                   // and both of them in the shade
-flat out vec3 v_dimmer;
+flat out vec3 v_own;                   // what the ground is like there without it
+flat out vec3 v_worn;                  // and what a mark at its darkest has of that, colour by colour
 uniform vec3 u_ground[8];              // the road, what tyres leave on it; earth, grass, ice, and it trodden
 uniform float u_ice;                   // whether it is those on ice that are drawn now, or all others
-vec3 lit(vec3 color, float sun) {
-  return shown((color + 0.022) * SUN * u_sun.z * sun + (color + 0.035) * SKY);
-}
 void main() {
   vec2 a = a_ends.xy * 0.25, b = a_ends.zw * 0.25;
   float wide = a_look.x / 16.0 + 0.8;
@@ -885,25 +877,28 @@ void main() {
   // the last two in five of them fade, so none is gone at once
   float old = mod(u_age.x - 1.0 - float(gl_InstanceID) + u_age.y, u_age.y) / u_age.y;
   v_look = vec3(a_look.x / 16.0, a_look.y / 255.0 * min(1.0, (1.0 - old) * 2.5), mod(a_look.z, 4.0));
-  v_light = v_dark = v_dim = v_dimmer = vec3(0.0);
+  v_own = v_worn = vec3(0.0);
   ${LAST}
   int on = icy ? 6 : a_look.z > 3.5 ? 4 : a_look.z > 1.5 ? 2 : 0;
-  v_light = lit(u_ground[on], 1.0);
-  v_dark = lit(u_ground[on + 1], 1.0);
-  v_dim = lit(u_ground[on], 0.0);
-  v_dimmer = lit(u_ground[on + 1], 0.0);
+  v_own = u_ground[on];
+  // hardly another colour, as it may lie on something else: earth on grass would be red on white
+  vec3 worn = u_ground[on + 1] / max(v_own, 0.004);
+  float dark = dot(u_ground[on + 1], vec3(1.0)) / max(dot(v_own, vec3(1.0)), 0.012);
+  v_worn = clamp(worn, vec3(dark * 0.86), vec3(dark * 1.12));
 }`;
 export const MARK_FS = `${HEAD}
 in vec2 v_p;
 flat in vec4 v_ends;
 flat in vec3 v_look;
-flat in vec3 v_light;
-flat in vec3 v_dark;
-flat in vec3 v_dim;
-flat in vec3 v_dimmer;
+flat in vec3 v_own;
+flat in vec3 v_worn;
 uniform float u_ice;
 uniform vec3 u_eye;
 uniform vec3 u_sun;
+uniform mediump sampler2D u_plain;
+uniform vec4 u_whole;
+${LIGHTS}
+${SHOWN}
 ${HAZE}
 ${SHADE}
 ${CLOUDED}
@@ -927,9 +922,17 @@ void main() {
   o_color = vec4(vec3(1.0 - u_ice), 1.0);
   if (in_ <= 0.0) return;
   much = min(much, 1.0);
+  // it is what lies there, only darker: a blue floor stays blue, a white line white
+  vec3 own = v_own;
+  if (u_whole.z > 0.0 && u_ice < 0.5) {
+    own = textureLod(u_plain, (v_p - u_whole.xy) * u_whole.zw, 0.0).rgb;
+    own *= own;
+  }
+  own *= mix(vec3(1.0), v_worn, much);
   // it lies in the same light as the ground does there
   vec3 p = vec3(v_p, 0.12);
-  vec3 c = mix(mix(v_dim, v_dimmer, much), mix(v_light, v_dark, much), sunlit(throws(p + vec3(0.0, 0.0, 0.5))));
+  float sun = sunlit(throws(p + vec3(0.0, 0.0, 0.5)));
+  vec3 c = shown((own + 0.022) * SUN * u_sun.z * sun + (own + 0.035) * SKY);
   o_color.rgb = hazed(c * clouded(v_p), distance(p, u_eye));
 }`;
 
