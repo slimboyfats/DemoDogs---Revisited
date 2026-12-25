@@ -13,7 +13,7 @@ import { Lasting, type Run } from './trick';
 
 /** Its jets take it to somebody: for so many seconds at the most, that fast; no further off than that and no
  * further beside the way a thumb points. */
-const GOES = { lasts: 0.5, fast: 600, far: 260, off: 1.1, up: 70 } as const;
+const GOES = { lasts: 0.65, fast: 660, far: 400, off: 1.1, up: 80 } as const;
 /** How near it has to get to have hold of them: so much more than touching, and so much higher or lower. */
 const TAKES = { more: 20, higher: 60 } as const;
 /** Up they go, in so many seconds and that high over the ground; it turns with them to where a thumb points,

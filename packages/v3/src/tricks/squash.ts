@@ -8,7 +8,7 @@ import type { Coming } from '../game/wonder';
 import { turn } from '../world/course';
 import { open } from './blow';
 import type { Gear } from './gear';
-import { leads, seeks } from './seeks';
+import { leads, seeks, veers } from './seeks';
 import { Lasting, type Run } from './trick';
 
 /** For how many seconds it stands high on its springs, how high, how much faster it goes meanwhile, and how
@@ -22,8 +22,9 @@ const TAKES = { more: 2, higher: 46, every: 1.3 } as const;
 const FLATS: Hit = { part: 0.42, least: 28, hard: 260, spoils: 0.85 };
 const LIES = { harm: 0.3, lasts: 1, keeps: 0.25, hop: 105 } as const;
 
-/** Whom it is led to: no further off, and no further beside the way a thumb points. */
-const HELPS = { far: 310, off: 0.45 } as const;
+/** Whom it is led to: no further off, and no further beside the way a thumb points; and how fast its nose
+ * comes round to them, in radians a second. */
+const HELPS = { far: 520, off: 0.5, turns: 1.5 } as const;
 
 interface Rolls extends Run {
   readonly cool: Map<Vehicle, number>;
@@ -49,10 +50,15 @@ export class Squash extends Lasting<Rolls> {
   /** It is led to whoever stands about where one points. */
   hands(v: Vehicle, c: Controls): Controls {
     const r = this.of(v);
-    if (!r || c.want === null) return c;
-    const over = (o: Vehicle): boolean => this.game.time < (r.cool.get(o) ?? 0);
-    const to = seeks(this.game, v, c.want, HELPS, over);
-    return to ? { ...c, want: leads(v, to, Math.max(260, v.speed))[0] } : c;
+    const a = r && c.want !== null ? this.after(r, c.want) : null;
+    return a === null ? c : { ...c, want: a };
+  }
+
+  /** Which way that is, if there is anybody. */
+  private after({ v, cool }: Rolls, way: number): number | null {
+    const over = (o: Vehicle): boolean => this.game.time < (cool.get(o) ?? 0);
+    const to = seeks(this.game, v, way, HELPS, over);
+    return to && leads(v, to, Math.max(260, v.speed))[0];
   }
 
   pace(v: Vehicle): number {
@@ -63,8 +69,10 @@ export class Squash extends Lasting<Rolls> {
     return this.of(v) ? GOES.weighs : 1;
   }
 
-  protected goes(): void {
-    // all of it is done as it meets somebody
+  protected goes(r: Rolls, dt: number): void {
+    const { v } = r;
+    const a = v.flying ? null : this.after(r, this.game.bout!.tricks.way(v));
+    if (a !== null) veers(v, a, HELPS.turns * dt);
   }
 
   protected override ends(r: Rolls): void {

@@ -9,7 +9,7 @@ import { turn } from '../world/course';
 import type { Solid } from '../world/solid';
 import { blow, open, type Blow } from './blow';
 import type { Gear } from './gear';
-import { leads, seeks } from './seeks';
+import { leads, seeks, veers } from './seeks';
 import { Lasting, type Run } from './trick';
 
 /** For how many seconds its blade is down, in how many it is; how much faster it goes meanwhile, how much
@@ -34,8 +34,9 @@ const ASIDE = { off: 0.85, every: 0.85 } as const;
 /** Every so many steps it takes up what lies loose, that near to its blade, so many cubes at a time. */
 const SWEEPS = { every: 4, r: 46, most: 5 } as const;
 
-/** Whom it is led to: no further off, and no further beside the way a thumb points. */
-const HELPS = { far: 310, off: 0.45 } as const;
+/** Whom it is led to: no further off, and no further beside the way a thumb points; and how fast its nose
+ * comes round to them, in radians a second. */
+const HELPS = { far: 520, off: 0.5, turns: 1.5 } as const;
 
 interface Ploughs extends Run {
   /** Until when it does no more to somebody. */
@@ -61,10 +62,15 @@ export class Plough extends Lasting<Ploughs> {
   /** It is led to whoever stands about where one points. */
   hands(v: Vehicle, c: Controls): Controls {
     const r = this.of(v);
-    if (!r || c.want === null) return c;
-    const over = (o: Vehicle): boolean => this.game.time < (r.cool.get(o) ?? 0);
-    const to = seeks(this.game, v, c.want, HELPS, over);
-    return to ? { ...c, want: leads(v, to, Math.max(260, v.speed))[0] } : c;
+    const a = r && c.want !== null ? this.after(r, c.want) : null;
+    return a === null ? c : { ...c, want: a };
+  }
+
+  /** Which way that is, if there is anybody. */
+  private after({ v, cool }: Ploughs, way: number): number | null {
+    const over = (o: Vehicle): boolean => this.game.time < (cool.get(o) ?? 0);
+    const to = seeks(this.game, v, way, HELPS, over);
+    return to && leads(v, to, Math.max(260, v.speed))[0];
   }
 
   pace(v: Vehicle): number {
@@ -85,9 +91,11 @@ export class Plough extends Lasting<Ploughs> {
     return Math.min(1, this.age(r) / GOES.falls, Math.max(0, left / GOES.falls));
   }
 
-  protected goes(r: Ploughs): void {
+  protected goes(r: Ploughs, dt: number): void {
     const { game } = this;
     const { v } = r;
+    const a = v.flying ? null : this.after(r, game.bout!.tricks.way(v));
+    if (a !== null) veers(v, a, HELPS.turns * dt);
     if (this.down(r) < 0.6) return;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     const on = v.spec.hull.long + BLADE.ahead * 0.5;

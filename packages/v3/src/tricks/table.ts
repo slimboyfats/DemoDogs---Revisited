@@ -17,6 +17,14 @@ export interface Use {
   readonly has: number;
   /** From how near it is as good for what the others have at home, if it is. */
   readonly planet?: number;
+  /** Seconds until it strikes: whoever is there by then as well. */
+  readonly in?: number;
+  /** How fast it gets to somebody, and for how many seconds it goes on: nobody who is off faster than
+   * that, or too far off by then. */
+  readonly fast?: number;
+  readonly lasts?: number;
+  /** It is as good for what is made of so many cubes and stands so near before it. */
+  readonly things?: { readonly cubes: number; readonly far: number };
 }
 
 /** The trick of a make. */
@@ -58,7 +66,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '....####....',
     ],
     fills: 13,
-    use: { far: 430, least: 60, off: 0.8, has: 40 },
+    use: { far: 760, least: 60, off: 0.9, has: 40, fast: 500, lasts: 1.9 },
   },
   skitter: {
     kind: 'spring',
@@ -80,13 +88,13 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '............',
     ],
     fills: 13,
-    use: { far: 480, least: 70, off: 0.9, has: 40, planet: 420 },
+    use: { far: 640, least: 70, off: 0.9, has: 40, planet: 560, fast: 700, lasts: 0.95 },
   },
   mule: {
     kind: 'kick',
     called: 'MULE KICK',
-    says: 'two hooves out behind, for whoever is after it.',
-    tip: 'whoever is behind you',
+    says: 'swings round, and whoever is near gets two hooves.',
+    tip: 'whoever is near you',
     sign: [
       '...######...',
       '.##########.',
@@ -102,7 +110,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '####....####',
     ],
     fills: 10,
-    use: { far: 112, off: 1.7, back: true, has: 0, planet: 120 },
+    use: { far: 140, off: 3.2, has: 0, planet: 130, in: 0.16 },
   },
   tank: {
     kind: 'gun',
@@ -124,7 +132,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '.##########.',
     ],
     fills: 13,
-    use: { far: 820, least: 70, off: 0.5, has: 40, planet: 560 },
+    use: { far: 1050, least: 70, off: 0.3, has: 40, planet: 560 },
   },
   puffer: {
     kind: 'bubble',
@@ -146,7 +154,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '....####....',
     ],
     fills: 14,
-    use: { far: 105, off: 3.2, has: 0 },
+    use: { far: 130, off: 3.2, has: 0, in: 0.3 },
   },
   wasp: {
     kind: 'darts',
@@ -168,7 +176,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '............',
     ],
     fills: 12,
-    use: { far: 290, off: 0.7, has: 25 },
+    use: { far: 480, off: 0.75, has: 25, fast: 490, lasts: 1.2 },
   },
   streak: {
     kind: 'trail',
@@ -190,7 +198,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '...######...',
     ],
     fills: 14,
-    use: { far: 330, off: 0.8, back: true, has: 0 },
+    use: { far: 480, off: 0.8, back: true, has: 0 },
   },
   hauler: {
     kind: 'plough',
@@ -212,7 +220,15 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '#....######.',
     ],
     fills: 15,
-    use: { far: 270, off: 0.6, has: 25, planet: 500 },
+    use: {
+      far: 620,
+      off: 0.6,
+      has: 25,
+      planet: 560,
+      fast: 420,
+      lasts: 2.5,
+      things: { cubes: 420, far: 380 },
+    },
   },
   mech: {
     kind: 'throw',
@@ -234,7 +250,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '#####.......',
     ],
     fills: 13,
-    use: { far: 215, off: 1, has: 25 },
+    use: { far: 400, off: 1, has: 25, fast: 660, lasts: 0.55 },
   },
   bigpaw: {
     kind: 'roll',
@@ -256,7 +272,14 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '############',
     ],
     fills: 15,
-    use: { far: 250, off: 0.8, has: 0 },
+    use: {
+      far: 620,
+      off: 0.6,
+      has: 0,
+      fast: 400,
+      lasts: 2.5,
+      things: { cubes: 420, far: 380 },
+    },
   },
 };
 

@@ -17,11 +17,11 @@ import { Lasting, type Run } from './trick';
  * they go for: no further off, and no further beside the way a thumb points. */
 const DARTS = {
   all: 3,
-  fast: 620,
-  lasts: 0.3,
+  fast: 680,
+  lasts: 0.34,
   winds: 0.16,
-  rests: 0.15,
-  far: 400,
+  rests: 0.13,
+  far: 480,
   off: 0.75,
 } as const;
 /** So far behind somebody it stops, once it is through. */

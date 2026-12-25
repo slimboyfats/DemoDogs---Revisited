@@ -58,8 +58,8 @@ const LOCKED = { near: 90, slow: 70, after: 1.6, rests: 5 } as const;
 /** Who likes to jump does so on the way, that fast, with so much of it left to go. */
 const HOPS = { fast: 260, far: 330 } as const;
 /** What there is to be had of a foe besides its pile, the most a planet gives at one go, and what
- * crates and plates are worth, in cubes. */
-const WORTH = { foe: 45, planet: 1100, arms: 110, pad: 40 } as const;
+ * crates and plates are worth, in cubes; and a crate while its own trick is there. */
+const WORTH = { foe: 45, planet: 1100, arms: 110, more: 28, pad: 40 } as const;
 /** How far off it still thinks of somebody, of things, and of crates and plates; and how fast it
  * gets anywhere, about, in blocks a second. */
 const SEES = { foe: 1500, thing: 1100, crate: 1300, fast: 380 } as const;
@@ -111,7 +111,7 @@ const WAITS = { least: 0.9, more: 2.2 } as const;
 const ABOUT = { wave: { far: 280, has: 70 }, ball: { far: 260, has: 60 }, planet: 330 } as const;
 /** When there is somebody for its own trick it lets that go, but for a moment until it has seen it: how many
  * times a second it would, all in all. */
-const SEIZES = 3.5;
+const SEIZES = 5;
 /** How soon a missile is there that it sets off with a wave of its own. */
 const SAVES = 0.5;
 
@@ -405,10 +405,12 @@ export class Fetcher implements Mind {
       if (on && mates.some((p) => p === on)) more *= HELPS.foe;
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants * more);
     }
-    if (!v.special)
+    if (!v.special) {
+      const much = bout.tricks.ready(v) ? WORTH.more : WORTH.arms;
       for (const c of game.crates.all)
         if (far(c.x, c.y) < SEES.crate && game.crates.there(c))
-          weigh({ kind: 'crate', x: c.x, y: c.y }, c.x, c.y, WORTH.arms);
+          weigh({ kind: 'crate', x: c.x, y: c.y }, c.x, c.y, much);
+    }
     if (v.boost < 0.4)
       for (const p of bout.pads.all)
         if (far(p.x, p.y) < SEES.crate && bout.pads.there(p))

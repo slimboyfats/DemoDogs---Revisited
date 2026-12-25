@@ -14,7 +14,7 @@ const UP = { earth: 300, moon: 185, hangs: 0.86, moonHangs: 1.25 } as const;
 /** Whom it goes for: no further off and no further beside its nose than that; how much further off what the
  * others have at home counts for; how fast it gets there at the most, and how hard it can still turn on its
  * way, a second. */
-const AIMS = { far: 520, off: 1, planet: 1.3, fast: 560, turns: 760 } as const;
+const AIMS = { far: 700, off: 1, planet: 1.3, fast: 740, turns: 1100 } as const;
 /** For how long it can take in all: something is wrong if it is not down by then. */
 const MOST = 4;
 /** How big the ring is about whoever it goes for. */

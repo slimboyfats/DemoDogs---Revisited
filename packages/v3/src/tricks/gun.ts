@@ -9,8 +9,9 @@ import type { Prey, Vehicle } from '../game/vehicle';
 import type { Coming } from '../game/wonder';
 import { SHELL } from '../models/gear';
 import { turn } from '../world/course';
-import { blow, type Blow } from './blow';
+import { blow, open, type Blow } from './blow';
 import type { Gear } from './gear';
+import { TRICKS } from './table';
 import { Lasting, type Run } from './trick';
 
 /** Its barrel glows for so long before it goes off: that is seen, and heard, by whoever it points at. */
@@ -20,7 +21,7 @@ const WARMS = 0.4;
 const LEADS = 0.5;
 /** How a shell flies: how fast, on top of how fast its tank goes; for how long at the most; how near to
  * somebody's hull it goes off, and no further under or over them than so; and how near to one in a bubble. */
-const FLIES = { fast: 960, for: 1.1, near: 12, over: 12, skin: 30 } as const;
+const FLIES = { fast: 1000, for: 1.2, near: 15, over: 12, skin: 30 } as const;
 /** What comes of it for whoever it strikes; and how big a blast it is for all about them. */
 const BLOW: Blow = { part: 0.46, least: 36, hard: 340, spoils: 0.8, off: 460, up: 205, harm: 0.4 };
 const BLAST = 25;
@@ -75,6 +76,16 @@ export class Gun extends Lasting<Shoots> {
   /** Whom the turret of one is turned to, if it is somebody. */
   private aimed({ prey }: Vehicle): Vehicle | null {
     return prey && 'load' in prey && prey.alive ? (prey as Vehicle) : null;
+  }
+
+  /** The turret is on somebody, and near enough to where they will be. */
+  apt(v: Vehicle): boolean {
+    const o = this.aimed(v);
+    if (!o || !open(this.game, v, o)) return false;
+    const far = Math.hypot(o.x - v.x, o.y - v.y);
+    const { least = 0, far: most } = TRICKS.tank.use;
+    if (far < least || far > most) return false;
+    return Math.abs(turn(v.a + v.aim, Math.atan2(o.y - v.y, o.x - v.x))) < LEADS;
   }
 
   /** Which way the turret of one has to point for a shell to be where somebody is by then. */

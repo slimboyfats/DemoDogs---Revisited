@@ -16,15 +16,37 @@ import { Plough } from './plough';
 import { Rush } from './rush';
 import { Spring } from './spring';
 import { Squash } from './squash';
-import { TRICKS, type Kind, type Row } from './table';
+import { before, type Spot } from './seeks';
+import { TRICKS, type Kind, type Row, type Use } from './table';
 import { Trail } from './trail';
 import type { Trick } from './trick';
 
 /** How much longer it takes until a trick is there again where everybody is on their own, as seven others
  * have one there; and how much less for whoever drives and is behind, a part of it if they are all of that. */
 const FILLS = { teams: 1, solo: 1.35, behind: 0.45 } as const;
+/** How far to both sides what stands before one is in its way. */
+const LANE = 80;
+/** Two of them touch when their middles are as far apart as that. */
+const NEAR = 50;
 /** Keys and wheels point that far to the side of the nose, in radians. */
 const KEYS = 0.7;
+
+/** Whether a trick of one gets to a place that moves, no further off than that. */
+function reaches(v: Vehicle, o: Spot, use: Use, most: number): boolean {
+  const { least = 0, off, back, in: soon = 0, fast, lasts = 0 } = use;
+  const way = v.a + (back ? Math.PI : 0);
+  const there = (t: number): number => {
+    const [dx, dy] = [o.x + (o.vx - v.vx) * t - v.x, o.y + (o.vy - v.vy) * t - v.y];
+    const far = Math.hypot(dx, dy);
+    return far < most && Math.abs(turn(way, Math.atan2(dy, dx))) < off ? far : Infinity;
+  };
+  const far = there(0);
+  if (far < least || far === Infinity || (soon && there(soon) === Infinity)) return false;
+  if (!fast) return true;
+  // how much nearer it gets each second
+  const nearer = fast - (o.vx * (o.x - v.x) + o.vy * (o.y - v.y)) / (far || 1);
+  return far - NEAR < Math.max(0, nearer) * lasts;
+}
 
 /**
  * Every make has a trick of its own, and there is no other button for it: it is what the one for things
@@ -201,17 +223,13 @@ export class Tricks {
     const row = this.row(v);
     if (!row) return false;
     if (this.of(v)!.apt?.(v)) return true;
-    const { far, least = 0, off, back, has, planet = 0 } = row.use;
-    const way = v.a + (back ? Math.PI : 0);
-    const near = (o: { readonly x: number; readonly y: number }, most: number): boolean => {
-      const [dx, dy] = [o.x - v.x, o.y - v.y];
-      const is = Math.hypot(dx, dy);
-      return is < most && is >= least && Math.abs(turn(way, Math.atan2(dy, dx))) < off;
-    };
+    const { far, has, planet = 0, things } = row.use;
     const { game, bout } = this;
+    if (things && before(game, v, things.far, LANE) > things.cubes) return true;
     return (
-      game.vehicles.some((o) => open(game, v, o) && o.load!.n >= has * part && near(o, far)) ||
-      bout.planets.some((p) => p.k !== v.team && p.alive && near(p, planet))
+      game.vehicles.some(
+        (o) => open(game, v, o) && o.load!.n >= has * part && reaches(v, o, row.use, far),
+      ) || bout.planets.some((p) => p.k !== v.team && p.alive && reaches(v, p, row.use, planet))
     );
   }
 

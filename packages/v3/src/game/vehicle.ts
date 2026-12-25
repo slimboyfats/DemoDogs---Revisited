@@ -361,11 +361,13 @@ export class Vehicle {
   bend = 0;
   giddy = 0;
   /** How much higher than usual it is to stand on its springs, and does by now; for how many seconds it yet
-   * lies there flat, as one had rolled over it; and how far a mech has its arms up. */
+   * lies there flat, as one had rolled over it; how far a mech has its arms up; and how far round it is
+   * shown to have swung its tail. */
   tall = 0;
   rises = 0;
   flat = 0;
   heaves = 0;
+  askew = 0;
   private steer = 0;
   /** For how long keys or a wheel have held it hard over to one side, in seconds. */
   private round = 0;
@@ -1025,8 +1027,8 @@ export class Vehicle {
     Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, holds, wet, near, ran });
     const { flips, goes, flipped } = v;
     Object.assign(this, { dip, gape, age, whirl, reels: v.reels, flips, goes, flipped });
-    const { rises, flat, heaves } = v;
-    Object.assign(this, { rises, flat, heaves });
+    const { rises, flat, heaves, askew } = v;
+    Object.assign(this, { rises, flat, heaves, askew });
     this.roll = v.roll + lean;
     // its gun points where it points, whichever way its nose is shown
     this.aim = v.aim - turn(v.a, a);
@@ -1071,7 +1073,8 @@ export class Vehicle {
   /** Where it is and how it lies, `bob` higher and with only so much `k` of its lean: over its middle
    * while it flips. All that is on it goes by this. */
   frames(bob: number, k: number, out: Mat4): Mat4 {
-    const { x, y, z, a, flipped, tumbles: over } = this;
+    const { x, y, z, flipped, tumbles: over } = this;
+    const a = this.a + this.askew;
     const [roll, pitch] = [this.roll * k, this.pitch * k];
     if (this.flat) return pressed(hung(WORLD, x, y, z, roll, pitch, a, out), this.flat);
     bob += this.rises;

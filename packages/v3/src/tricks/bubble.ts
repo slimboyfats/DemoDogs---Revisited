@@ -2,8 +2,7 @@ import type { Renderer } from '../engine/renderer';
 import { clap } from '../fx/arena';
 import { bursts, suds } from '../fx/tricks';
 import type { Vehicle } from '../game/vehicle';
-import type { Coming } from '../game/wonder';
-import { blow, type Blow } from './blow';
+import { blow, open, type Blow } from './blow';
 import { Lasting, type Run } from './trick';
 
 /** For how many seconds it holds, in how many it is as big as it gets, and how big that is. */
@@ -15,6 +14,9 @@ const OFF = { more: 4, every: 0.55 } as const;
 const BLOW: Blow = { part: 0.2, least: 16, hard: 260, spoils: 0.75, off: 470, up: 150, harm: 0.1 };
 /** What flies by that near goes off on it. */
 const SETS_OFF = 64;
+/** It is time for it as something is there in so many seconds; or with so many cubes on and somebody that near
+ * who comes nearer yet. */
+const SAVES = { soon: 0.55, has: 120, near: 260 } as const;
 /** Let go it flies along for so long, as a balloon does. */
 const ZIPS = 0.55;
 /** What is seen of it: how thin it is before its own driver's eye, and seconds a ring runs over it for. */
@@ -48,6 +50,20 @@ export class Bubble extends Lasting<Holds> {
 
   shields(v: Vehicle): boolean {
     return this.of(v) !== undefined;
+  }
+
+  /** Something is about to strike it; or somebody comes at it while it has much on. */
+  apt(v: Vehicle): boolean {
+    const { game } = this;
+    const { soon, has, near } = SAVES;
+    if ((game.arms.comes(v)?.in ?? 9) < soon) return true;
+    if (v.load!.n < has) return false;
+    return game.vehicles.some((o) => {
+      if (!open(game, o, v)) return false;
+      const [dx, dy] = [v.x - o.x, v.y - o.y];
+      const far = Math.hypot(dx, dy) || 1;
+      return far < near && ((o.vx - v.vx) * dx + (o.vy - v.vy) * dy) / far > 60;
+    });
   }
 
   protected goes(r: Holds): void {
@@ -102,12 +118,6 @@ export class Bubble extends Lasting<Holds> {
     game.noise('burst', v.x, v.y, 0.9);
     clap(game.fx, v.x - Math.cos(v.a) * 30, v.y - Math.sin(v.a) * 30, v.z + 12, v.a, v.vx, v.vy);
     bursts(game.fx, v.x, v.y, v.z, HOLDS.r);
-  }
-
-  /** Something is about to strike: that is what it is for. */
-  apt(v: Vehicle): boolean {
-    const comes: Coming | null = this.game.arms.comes(v);
-    return comes !== null && comes.in < 0.55;
   }
 
   draw(r: Renderer): void {

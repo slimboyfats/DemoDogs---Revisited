@@ -184,12 +184,16 @@ describe('a trick of their own', () => {
       game.begin(1);
       while (!game.race.running) game.step(idle());
     };
+    const missiles = (): number => game.crates.all.filter((c) => c.what === 'missile').length;
     starts();
+    const more = missiles();
     expect(game.vehicles.every((v) => v.special === null)).toBe(true);
     expect(game.vehicles.every((v) => game.bout!.tricks.ready(v))).toBe(true);
     game.tricks = false;
     starts();
     expect(game.vehicles.every((v) => v.special?.kind === 'missile')).toBe(true);
+    // they come out of crates more often where there is none for nothing
+    expect(missiles()).toBeLessThan(more);
     expect(game.vehicles.some((v) => game.bout!.tricks.ready(v))).toBe(false);
     expect(game.bout!.tricks.press(game.me, idle())).toBe(false);
   });

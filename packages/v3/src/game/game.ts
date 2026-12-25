@@ -10,7 +10,7 @@ import { Effects, LAWN, LEAFY, PALE } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
 import { leaves, ring, tailOf } from '../fx/trails';
-import { CARGO_LOOKS, type Cargo } from '../models/pickups';
+import { ARENA_ARMS, CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
@@ -756,6 +756,7 @@ export class Game {
     this.races++;
     const { bout, vehicles } = this;
     if (!bout) return;
+    if (!this.tricks) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
       if (v.driven) this.lets(v, bout.starts(i));
       if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);

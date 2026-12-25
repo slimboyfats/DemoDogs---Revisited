@@ -9,12 +9,12 @@ import type { Coming } from '../game/wonder';
 import { turn } from '../world/course';
 import { blow, open, type Blow } from './blow';
 import type { Gear } from './gear';
-import { leads, seeks } from './seeks';
+import { leads, seeks, veers } from './seeks';
 import { Lasting, type Run } from './trick';
 
-/** For how many seconds it goes at somebody, how much faster than on a boost, and whom it goes for: no
- * further off, and no further beside its nose. */
-const GOES = { lasts: 1.5, pace: 1.12, far: 620, off: 0.95 } as const;
+/** For how many seconds it goes at somebody, how much faster than on a boost, how fast its nose comes round
+ * to them, in radians a second; and whom it goes for: no further off, and no further beside its nose. */
+const GOES = { lasts: 2.1, pace: 1.22, turns: 2.6, far: 820, off: 0.95 } as const;
 /** How near somebody has to be to its horns to be on them: so much more than touching, and so much higher
  * up or lower down; and how far beside its nose. */
 const TAKES = { more: 14, higher: 34, side: 0.85 } as const;
@@ -85,8 +85,13 @@ export class Rush extends Lasting<Rushes> {
     const r = this.of(v);
     if (!r) return c;
     const gas = { ...c, gas: 1, brake: false, boost: false, jump: false };
-    const to = r.on ? null : seeks(this.game, v, c.want ?? v.a, GOES);
+    const to = this.after(r, c.want ?? v.a);
     return to ? { ...gas, want: leads(v, to, Math.max(300, v.speed))[0] } : gas;
+  }
+
+  /** Whom it goes for, as long as it has nobody on its horns. */
+  private after({ v, on }: Rushes, way: number): Vehicle | null {
+    return on ? null : seeks(this.game, v, way, GOES);
   }
 
   has(v: Vehicle): boolean {
@@ -131,9 +136,11 @@ export class Rush extends Lasting<Rushes> {
     super.step(dt);
   }
 
-  protected goes(r: Rushes): void {
+  protected goes(r: Rushes, dt: number): void {
     const { game } = this;
     const { v, on } = r;
+    const to = this.after(r, game.bout!.tricks.way(v));
+    if (to && !v.flying) veers(v, leads(v, to, Math.max(300, v.speed))[0], GOES.turns * dt);
     if (game.fx.seen(v.x, v.y)) {
       const s = game.shown(v);
       const [cc, ss] = [Math.cos(s.a), Math.sin(s.a)];
@@ -207,7 +214,7 @@ export class Rush extends Lasting<Rushes> {
       if (on || !open(this.game, by, v)) continue;
       const [dx, dy] = [v.x - by.x, v.y - by.y];
       const far = Math.hypot(dx, dy);
-      if (far > 420 || Math.abs(turn(by.a, Math.atan2(dy, dx))) > 0.3) continue;
+      if (far > 520 || Math.abs(turn(by.a, Math.atan2(dy, dx))) > 0.3) continue;
       return { x: by.x, y: by.y, in: Math.max(0, far - 60) / Math.max(200, by.speed) };
     }
     return null;
