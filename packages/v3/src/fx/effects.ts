@@ -32,6 +32,8 @@ interface Wave {
   readonly far: number;
   readonly much: number;
   readonly life: number;
+  /** Seen on the ground only: the air above it does not bend. */
+  readonly still?: boolean;
   age: number;
 }
 
@@ -98,8 +100,10 @@ export class Effects {
       const out = 1 - (1 - t) * (1 - t);
       const far = w.far * (0.18 + 0.82 * out);
       r.pools.wave(w.x, w.y, w.z, far, w.far * 0.11, w.much * (1 - t));
-      // not at once: as long as it is small it would be a ball of glass over what is to be seen there
-      r.bend(w.x, w.y, w.z + 6, far, w.much * (1 - t) * (1 - t) * Math.min(1, t * 5));
+      // not at once: as long as it is small it would be a ball of glass over what is to be seen there;
+      // and no longer than one sees it, as the whole picture costs an eighth more while any air is bent
+      const hard = w.still ? 0 : w.much * (1 - t) * (1 - t) * Math.min(1, t * 5);
+      if (hard > 0.02) r.bend(w.x, w.y, w.z + 6, far, hard);
     }
   }
 
@@ -116,9 +120,10 @@ export class Effects {
     this.glows.push({ x, y, z, size, much, age: 0, life, m });
   }
 
-  /** A ring of pressed air runs out over the ground from a place, so far and so bold, 0 to 1. */
-  ring(x: number, y: number, z: number, far: number, much: number): void {
-    this.waves.push({ x, y, z, far, much, life: 0.6, age: 0 });
+  /** A ring of pressed air runs out over the ground from a place, so far and so bold, 0 to 1. `still`: it
+   * is only seen on the ground, and the air above does not bend: for what happens all the time. */
+  ring(x: number, y: number, z: number, far: number, much: number, still = false): void {
+    this.waves.push({ x, y, z, far, much, life: 0.6, age: 0, still });
   }
 
   private get n(): number {
