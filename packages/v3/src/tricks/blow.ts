@@ -15,10 +15,10 @@ export interface Blow extends Hit {
 const STALLS = 0.06;
 
 /** Whether somebody can be got at by another: against them, and neither just back nor at home, nor in a
- * bubble. */
+ * bubble; nor in a cannon or on a ship. */
 export function open(game: Game, by: Vehicle, v: Vehicle): boolean {
   const { bout } = game;
-  if (!v.alive || v.safe > 0 || !game.foes(by, v)) return false;
+  if (!v.alive || v.taken || v.safe > 0 || !game.foes(by, v)) return false;
   return !bout!.housed(v, v.x, v.y) && !bout!.tricks.shields(v);
 }
 

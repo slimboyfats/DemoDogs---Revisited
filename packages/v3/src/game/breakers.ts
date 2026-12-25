@@ -12,7 +12,7 @@ import { crushes } from './crushes';
 import type { Game } from './game';
 import { BOARDS, SAILS, Ship } from './ship';
 import { smashes } from './smashes';
-import { Turns, type Rests } from './turns';
+import { spares, Turns, type Rests } from './turns';
 import type { Vehicle } from './vehicle';
 import type { Coming, Mark, Offer, WayOut, Wonder } from './wonder';
 
@@ -136,7 +136,8 @@ export class Breakers implements Wonder {
     let is: Ship | null = null;
     for (const o of this.all) {
       const far = Math.hypot(o.x - v.x, o.y - v.y);
-      if (o.does === 'waits' && far < least) [is, least] = [o, far];
+      if (o.does !== 'waits' || far > least || spares(game, o.x, o.y, o.t)) continue;
+      [is, least] = [o, far];
     }
     const cubes = is ? SEEMS.cubes * this.turns.worth(v) : 0;
     if (!is || !cubes) return null;

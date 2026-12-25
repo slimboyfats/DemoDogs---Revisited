@@ -56,7 +56,7 @@ export abstract class Lasting<R extends Run> implements Trick {
   /** So many seconds on for one who is at it. */
   protected abstract goes(r: R, dt: number): void;
 
-  /** It is over for one, who may have been blown up meanwhile. */
+  /** It is over for one, who may have been blown up meanwhile, or be in the hands of something else. */
   protected ends(r: R): void {
     this.all.splice(this.all.indexOf(r), 1);
   }
@@ -78,7 +78,7 @@ export abstract class Lasting<R extends Run> implements Trick {
   step(dt: number): void {
     this.n++;
     for (const r of [...this.all])
-      if (r.v.alive && this.game.time < r.till) this.goes(r, dt);
+      if (r.v.alive && !r.v.taken && this.game.time < r.till) this.goes(r, dt);
       else this.ends(r);
   }
 

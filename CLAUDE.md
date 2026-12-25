@@ -695,7 +695,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`POINTS` in main.ts).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
-  `keep.ts` for what is remembered) and the picking screen is the grid itself seen from near (`View.near`; in the arena
+  `keep.ts` for what is remembered; not what one reads in a round of an arena: engine/signs.ts) and the picking screen is the grid itself seen from near (`View.near`; in the arena
   `Chase.shows`, which goes round until nobody stands between). **The arena is the game** (Joel, 2026-12-23): races and
   missions are on no screen, nothing new goes into them, but all of them still work by their address (`/?world=canyon`,
   then PLAY) and are tested, as he may want them back; the screens they had are in git before commit "V3: the arena is
@@ -765,6 +765,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   are on the chip or sent, as no browser clears up a builder; so what was sent is gone, and the page has no meshes. A page in
   one file is `vite build --mode one`. Judge a change by `phone.mjs` (a slow phone opens it, first and later), `grows.mjs` (what
   page, builders and chip hold, round by round, arena by arena) and `peak.mjs` in `tools/w/res` of the shared folder.
+- **In a round of a V3 arena nothing on the page changes all the while**, or the browser lays all of it out and puts it together anew
+  for every picture: names, arrows, counts, the board, the map and the ring round BOOST are painted on one sheet before the round (`Ink`,
+  ui/ink.ts) and drawn by the engine in one call (`Signs`, engine/signs.ts); the page only says where (ui/clear.ts). What a browser has
+  never run is slow, so while one picks a vehicle a `Rehearsal` fights a round nobody sees, on a mute chip (`?cold`: none). A picture leaves
+  no lists behind and tells the chip nothing twice (`shows` in engine/gl.ts). Whoever comes back is a new `Vehicle`: ask `game.vehicles`.
+  Judge by `n6/cpu.mjs`, `n7/glcalls.mjs`, and `n7/ten` in the tools, whole rounds on five kinds of phone, one with Safari's engine.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

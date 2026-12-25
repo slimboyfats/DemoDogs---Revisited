@@ -119,7 +119,7 @@ export class Grab extends Lasting<Grabs> {
     const { game } = this;
     const { v } = r;
     const age = game.time - at;
-    if (!o.alive) {
+    if (!o.alive || o.taken) {
       this.drops(r);
       return;
     }
