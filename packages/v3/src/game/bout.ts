@@ -31,6 +31,7 @@ import { Sums } from './sums';
 import { Thieves } from './thieves';
 import { Twists } from './twists';
 import type { Prey, Tuned, Vehicle } from './vehicle';
+import { allOf } from './pair';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
@@ -217,6 +218,8 @@ export class Bout {
   private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
   readonly wonder: Wonder | null;
+  /** That and whatever goes through the arena beside it: for whoever asks what there is. */
+  readonly great: Wonder | null;
   /** Until when each is left alone after a ram. */
   private readonly spared = new WeakMap<Vehicle, number>();
   /** What part of what they had each has lost to somebody just now, when it last was, and when there
@@ -259,6 +262,7 @@ export class Bout {
     this.stakes = new Stakes(game, this, all);
     this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
+    this.great = allOf(game, this, this.wonder);
     this.twists = new Twists(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
@@ -471,7 +475,7 @@ export class Bout {
   /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
    * all that great thing in the middle was made of comes down. */
   get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.wonder?.rain ?? this.twists.rain;
+    const rain = this.great?.rain ?? this.twists.rain;
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
@@ -532,7 +536,7 @@ export class Bout {
       }
     }
     if (game.waiting || !game.race.running) return;
-    this.wonder?.step(dt);
+    this.great?.step(dt);
     if (this.over) {
       this.after += dt;
       return;
@@ -1162,7 +1166,7 @@ export class Bout {
     if (!this.game.podium) this.pads.draw(r, area);
     this.drops.draw(r);
     this.twists.draw(r);
-    this.wonder?.draw(r);
+    this.great?.draw(r);
     this.below.draw(r);
     if (!this.teams) return;
     const { game } = this;
@@ -1197,7 +1201,7 @@ export class Bout {
     yield* this.drops.print();
     yield* this.stakes.print();
     yield* this.twists.print();
-    if (this.wonder) yield* this.wonder.print();
+    if (this.great) yield* this.great.print();
     yield* this.chains.print();
     yield* this.debts.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;

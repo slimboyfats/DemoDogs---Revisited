@@ -9,6 +9,7 @@ import { cloud, dice, swell, waves } from '../models/kit';
 import { BOARD } from '../models/stadium';
 import { CARS, STEAM } from '../models/steam';
 import { STAND } from '../models/trackside';
+import { Box } from './box';
 import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
 import { Leans, pawed, toned } from './leans';
@@ -83,6 +84,10 @@ const MIDDLE = 168;
 const STREET = { x: 960, y: 1330, wide: 190, n: 3, apart: 122 } as const;
 /** The mine, and the carts on the rails that come out of it. */
 const MINE = { x: 2180, y: 1120, a: Math.PI + 0.42, carts: 7, gap: 62, first: 150 } as const;
+/** Where the gold train crosses, half way between the middle and the ring: how far off the middle of
+ * the line its rails lie, and how broad the bed is they lie in; and how much room the mouth of the
+ * tunnel takes at each end of it. */
+const GOLD = { x: 672, gauge: 20, bed: 36, mouth: { half: 110, deep: 120 } } as const;
 /** The bones. */
 const BONES = { x: 2060, y: -1160, a: 2.6 } as const;
 /** Wagons in a ring, a fire in the middle of it. */
@@ -104,7 +109,7 @@ const GREEN = [
   [2420, 420],
   [2420, -420],
   [1500, -1360],
-  [560, -900],
+  [400, -740],
   [1730, -1760],
 ] as const;
 
@@ -117,9 +122,9 @@ const SMALL_PADS = [
   [470, 0],
   [930, 0],
   [1170, 0],
-  [STREET.x - 330, STREET.y],
+  [STREET.x - 420, STREET.y],
   [STREET.x + 330, STREET.y],
-  [RING.x - 460, RING.y],
+  [RING.x - 530, RING.y],
   [RING.x + 460, RING.y],
   [BLAST.x - 330, BLAST.y - 60],
   [CAMP.x + 330, CAMP.y],
@@ -150,9 +155,10 @@ export const GULCH: Arena = {
     [STREET.x, STREET.y],
     [2443, 850, 2],
     [2443, -850, 2],
-    [CAMP.x - 420, CAMP.y - 60],
+    [CAMP.x - 660, CAMP.y - 130],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  rails: { x: GOLD.x, y: EDGE.y },
 };
 
 /** Some time after noon: the rock is at its reddest, and all of it throws a shadow. */
@@ -185,11 +191,20 @@ function flags(x: number, y: number, roll: number, big = 26): number {
 
 /** What was laid down where something stands: 0 where that is the canyon's own ground. */
 function floors(x: number, y: number, roll: number): number {
+  // the line the gold train takes: two rails on ties, broken stones under them
+  const off = Math.abs(x - GOLD.x);
+  if (off < GOLD.bed) {
+    if (Math.abs(off - GOLD.gauge) < 2) return of(M.steel, 0.55 + roll * 0.3);
+    if (Math.abs(off - GOLD.gauge) < 3.4) return of(M.rustDark, 0.1 + roll * 0.2);
+    if (((y % 18) + 18) % 18 < 8 && off < 31) return of(M.woodDark, 0.3 + roll * 0.4);
+    const edge = GOLD.bed - 5 + dice(x >> 2, y >> 2, 33) * 6;
+    if (off < edge) return of(M.stone, 0.12 + dice(x >> 1, y >> 1, 8) * 0.6);
+  }
   // the line the towers stand in, from the middle to the dome: a way of pale stone, its edges red
   const line = y > -30 ? Math.abs(Math.hypot(x - ARC.x, y - ARC.y) - ARC.r) : 99;
   const ring = Math.abs(Math.hypot(x - RING.x, y - RING.y) - RING.r);
-  const off = Math.min(line, ring);
-  if (off < 44) return off > 37 ? of(M.rust1, 0.3 + roll * 0.4) : flags(x, y, roll);
+  const by = Math.min(line, ring);
+  if (by < 44) return by > 37 ? of(M.rust1, 0.3 + roll * 0.4) : flags(x, y, roll);
   // the street: trodden earth with ruts in it
   let [u, v] = [x - STREET.x, y - STREET.y];
   const long = STREET.n * STREET.apart * 0.5 + 40;
@@ -384,7 +399,8 @@ const HUTS = { of: 7, n: 4, apart: SHACK.wide * RUSH.shack + 10 } as const;
 class Gulch extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
-    this.screens(EDGE, 'wood', 522, 742);
+    this.screens(EDGE, 'wood', 522, 1000);
+    this.mouths();
     this.rim();
     this.towers();
     this.rush();
@@ -413,6 +429,17 @@ class Gulch extends Pitch {
       const m = Math.ceil(((EDGE.r + off) * Math.PI) / 2 / long);
       for (let i = 0; i < m; i++) put(k++, ...this.corner(EDGE, q, (i + 0.5) / m, off));
     }
+  }
+
+  /** The two ends of each line, before all else that stands along the edge. */
+  private mouths(): void {
+    const { half, deep } = GOLD.mouth;
+    for (const k of [1, 3])
+      for (const at of [-GOLD.x, GOLD.x]) {
+        const [x, y, a] = this.side(EDGE, k, at, deep / 2);
+        this.laid.scenery.push({ name: 'train-mouth', x, y, z: 0, a });
+        this.keeps(new Box(x, y, a, half, deep / 2));
+      }
   }
 
   /** Boards along the edge, grandstands and huts behind them, the shelf with the railway, and the

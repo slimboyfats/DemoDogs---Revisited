@@ -62,6 +62,9 @@ const APART: Partial<Record<Noise['what'], number>> = {
   creak: 1,
   domino: 0.08,
   drum: 0.1,
+  toot: 0.4,
+  chuff: 0.09,
+  coins: 0.08,
   horn: 0.02,
 };
 /** What is heard through the wall, and comes back from afar. */
@@ -92,6 +95,7 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'ice',
   'gulp',
   'woof',
+  'toot',
 ]);
 /** What is heard so many times as far off as anything else. */
 const WIDE: Partial<Record<Noise['what'], number>> = {
@@ -106,6 +110,8 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   ice: 1.8,
   gulp: 1.8,
   woof: 3,
+  toot: 3,
+  chuff: 1.4,
   horn: 2,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
@@ -911,6 +917,40 @@ export class Sound {
         this.barks(to, 0.42 * jit, 1.5 * v, 0.03);
         this.barks(to, 0.4 * jit, 0.5 * v, 0.42);
         puff(2.2, 300, 0.45, 1 * v, 'bandpass', 0.45, 0.14);
+        break;
+      case 'toot': {
+        // a steam whistle: three notes that rub against one another, breath in all of them, once short
+        // and once long
+        for (const [after, long] of [
+          [0, 0.24],
+          [0.32, 0.95],
+        ] as const) {
+          const g = this.swell(to, 0.42 * v, long * 0.25, long, after);
+          for (const [f, much] of [
+            [466, 1],
+            [554, 0.8],
+            [698, 0.7],
+          ] as const)
+            tone(f * 0.985, long, 0.2 * v * much, 'triangle', 1.02, after);
+          this.puff(g, long + after, 1500, 1.4, 0.9, 'bandpass', 1.1);
+        }
+        break;
+      }
+      case 'chuff':
+        // one stroke of the engine: steam out of the chimney, and the weight of it on the rails
+        puff(0.15, 760 * jit, 0.7, 1 * v, 'bandpass', 0.55);
+        puff(0.05, 3200, 0.7, 0.35 * v, 'highpass');
+        tone(78 * jit, 0.12, 0.5 * v, 'sine', 0.6);
+        break;
+      case 'coins':
+        // a wagon full of gold goes everywhere
+        for (let i = 0; i < 20; i++) {
+          const after = Math.random() ** 1.4 * 0.75;
+          const f = 2100 + Math.random() * 2600;
+          tone(f, 0.1 + Math.random() * 0.12, 0.13 * v * (1.2 - after), 'sine', 0.995, after);
+          tone(f * 1.51, 0.05, 0.07 * v * (1.2 - after), 'triangle', 1, after);
+        }
+        puff(0.3, 5200, 0.8, 0.5 * v, 'highpass', 0.8);
         break;
       case 'gulp':
         // down it goes: two jaws clap together, and then a throat as wide as a street

@@ -145,7 +145,7 @@ const THEN: readonly Lesson[] = [
   },
 ];
 /** What one has done with the great thing of an arena, once one knows what it is there for. */
-const SETS_OFF: readonly Deed[] = ['liftoff', 'rolls', 'topple', 'bait', 'shot'];
+const SETS_OFF: readonly Deed[] = ['liftoff', 'rolls', 'row', 'bait', 'shot'];
 
 /** What is told now: since when, and how much there was of what they are to do. */
 interface Told {
@@ -194,7 +194,7 @@ export class Coach {
     const { alive } = game.me;
     const all = bout.twists.urges;
     this.read = all !== '' && (this.read || !alive);
-    const great = (alive && bout.wonder?.urges) || '';
+    const great = (alive && bout.great?.urges) || '';
     const now = great || (alive && !this.read ? all : '');
     if (now || !alive) {
       // what was told until then is not told once more after it
@@ -258,15 +258,15 @@ export class Coach {
 
   /** What there is to know of the great thing that is there and nowhere else: first what it is for,
    * and the rest one after another. */
-  private great(clock: number, { wonder }: Bout): Lesson[] {
+  private great(clock: number, { great }: Bout): Lesson[] {
     const { me } = this.game;
-    return (wonder?.tips ?? []).map((says, i) => {
+    return (great?.tips ?? []).map((says, i) => {
       if (i) return { id: says, says, when: () => clock > GREAT.after + GREAT.next * i };
       return {
         id: says,
         says,
         when: () => {
-          for (const m of wonder!.marks())
+          for (const m of great!.marks())
             if (Math.hypot(m.x - me.x, m.y - me.y) < GREAT.near && clock > 8) return true;
           return clock > GREAT.after;
         },

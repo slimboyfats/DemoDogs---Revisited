@@ -302,6 +302,9 @@ export interface Noise {
     | 'ice'
     | 'gulp'
     | 'woof'
+    | 'toot'
+    | 'chuff'
+    | 'coins'
     | 'drum'
     | 'horn'
     | 'prize';
@@ -1954,6 +1957,7 @@ export class Game {
     this.startle(x, y, r * 15);
     this.gust(x, y, r);
     this.bout?.scrap.blast(x, y, z, r, by);
+    this.bout?.great?.blown?.(x, y, z, r, by);
     this.arms.missiles.shaken(x, y, z, r * SETS_OFF);
     this.ruins.shatter(x, y, z, r);
     const hard = 110 + r * 5;

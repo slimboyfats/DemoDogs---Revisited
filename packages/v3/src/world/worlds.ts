@@ -289,7 +289,7 @@ const GULCHES = {
   floor: gulchFloor,
   lies: () => LEVEL,
   runs: gulchRuns,
-  things: ['hoodoo', 'bird-vulture', 'wheel-way', 'prize'],
+  things: ['hoodoo', 'bird-vulture', 'wheel-way', 'gold', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: GULCH_DAY,

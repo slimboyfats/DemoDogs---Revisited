@@ -49,6 +49,7 @@ import {
 } from './town';
 import { dairy, logs, stump } from './dairy';
 import { FAIR, FAIRGROUND } from './fair';
+import { HEIST, ROBBED } from './heist';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
 import { BEACH, SEASIDE } from './beach';
 import {
@@ -249,6 +250,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'steam-tender': tender,
   ...several('steam-truck', TRUCKS, truck),
   'steam-puff': steamPuff,
+  ...ROBBED,
   mine,
   'mine-lamp': () => block(M.tail),
   round: tracer,
@@ -298,6 +300,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...BEACH,
   ...RED,
   ...RUSH,
+  ...HEIST,
   ...FROZEN,
   ...HOOKED,
   ...MUSHING,

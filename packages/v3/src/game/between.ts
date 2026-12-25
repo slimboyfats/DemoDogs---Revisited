@@ -14,6 +14,7 @@ const WONDER = [
   ...['x', 'y', 'z', 'a', 't', 'high', 'spin', 'lean', 'far', 'gone', 'bx', 'by', 'open'],
 ] as const;
 const TOWER = ['t', 'a', 'lean', 'turn'] as const;
+const MOVER = ['x', 'y', 'z', 'a', 'pitch', 'lean', 'spin', 's'] as const;
 const ROUND: ReadonlySet<string> = new Set(['a', 'pitch', 'roll', 'spin', 'bank', 'turn']);
 /** These only ever go on: if one has gone back something else has begun. */
 const ONWARD: ReadonlySet<string> = new Set(['t', 'age', 'gone']);
@@ -51,6 +52,7 @@ export class Between {
     this.note(view.chase, EYE, this.n);
     if (bout?.wonder) this.note(bout.wonder, WONDER, this.n);
     for (const t of this.towers) this.note(t, TOWER, this.n);
+    for (const o of bout?.great?.movers ?? []) this.note(o, MOVER, this.n);
     // the others go in odd steps
     if (game['tick'] % 2 === 0) return;
     this.flown++;
@@ -107,6 +109,7 @@ export class Between {
         this.puts(game.view.chase, EYE, this.n, -late);
         if (game.bout?.wonder) this.puts(game.bout.wonder, WONDER, this.n, -late);
         for (const t of this.towers) this.puts(t, TOWER, this.n, -late);
+        for (const o of game.bout?.great?.movers ?? []) this.puts(o, MOVER, this.n, -late);
         for (const v of game.vehicles) v.unsettle();
         this.trails(late);
         if (shown !== me) game.ahead.glides(-late);

@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
+import type { Heist } from './heist';
+import type { Pair } from './pair';
 import type { Rocket } from './rocket';
 import { phones } from './testing';
 import type { Wheel } from './wheel';
@@ -50,6 +52,31 @@ test('and the same one at the fair, with the giant wheel on its way through all 
     Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
     expect((wonder as Wheel).rammed(v, 560)).toBe(true);
   });
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and the same one in the canyon, with a gold train robbed on its way through it', () => {
+  const sees = new Set<string>();
+  const [one, two, three] = phones('gulch', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const heist = (game.bout!.great as Pair).second as Heist;
+    const [train, other] = heist.all;
+    const v = game.people[0]!;
+    const c = train!.cars[2]!;
+    Object.assign(v, { x: c.x + 90, y: c.y, z: 0, a: Math.PI, vx: -420, vy: 0, safe: 0 });
+    // and the engine of the other one is off the rails
+    const e = other!.cars[0]!;
+    game.blast(e.x - 40, e.y, 10, 24, game.people[1]);
+    const step = heist.step.bind(heist);
+    heist.step = (dt) => {
+      step(dt);
+      for (const { does, cars } of heist.all) sees.add(`${does} ${cars.length}`);
+      // it is under way by then
+      if (other!.does === 'runs' && other!.v > 250) game.blast(e.x - 40, e.y, 10, 24, null);
+    };
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['runs 6', 'leaps 7', 'away 0']));
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

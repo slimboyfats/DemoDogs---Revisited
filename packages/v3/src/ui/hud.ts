@@ -425,11 +425,12 @@ export class Hud {
 
   /** The great thing of an arena, while it stands there, or all there are of it; what goes next; and
    * where it is as it is loose. */
-  private *wonders({ wonder, teams }: Bout): Generator<Dot> {
+  private *wonders({ great, teams }: Bout): Generator<Dot> {
     const { vehicles, me, time } = this.game;
-    for (const { x, y, r, whose, does } of wonder?.marks() ?? []) {
+    for (const { x, y, r, whose, does } of great?.marks() ?? []) {
       if (does === 'waits') yield { x, y, r, color: '#fff', edge: NAVY, round: true };
       else if (does === 'stands') yield { x, y, r, color: ROCK, edge: NAVY };
+      else if (does === 'gold') yield { x, y, r, color: GOLD, edge: NAVY };
       else {
         const by = vehicles[whose];
         const color = teams && by ? TEAMS[by.team]!.color : by === me ? GOLD : LOOSE;

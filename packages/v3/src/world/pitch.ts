@@ -64,6 +64,9 @@ export interface Arena {
   /** The crates, and the plates with something for the tank. */
   readonly crates: readonly Spot[];
   readonly pads: readonly Spot[];
+  /** Where a train crosses it from edge to edge: at this `x`, from `-y` to `y`; and another one where
+   * that is turned half round. */
+  readonly rails?: { readonly x: number; readonly y: number };
 }
 
 /** Which way one looks at a vehicle that stands there to be picked: 0 is up the map. */
@@ -271,8 +274,13 @@ type Along = [x: number, y: number, a: number];
 const SCREENS = { behind: 3, clear: 40 } as const;
 
 export class Pitch extends Yard {
-  /** Where a big screen stands. */
+  /** Where a big screen stands, or whatever else there is only one thing for. */
   private readonly screened: Box[] = [];
+
+  /** Nothing else is to stand there from now on. */
+  protected keeps(b: Box): void {
+    this.screened.push(b);
+  }
 
   /** Whether that is in the way of a place. */
   protected behind(x: number, y: number, by: number = SCREENS.clear): boolean {

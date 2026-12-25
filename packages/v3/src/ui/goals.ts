@@ -160,7 +160,7 @@ export class Goals {
   private get danger(): { readonly x: number; readonly y: number } | null {
     const { bout, me, view, time, arms } = this.game;
     if (!bout || !me.alive || bout.over || (time * COMES.blinks) % 1 > 0.7) return null;
-    const [shot, rolls] = [arms.comes(me), bout.wonder?.comes(me)];
+    const [shot, rolls] = [arms.comes(me), bout.great?.comes(me)];
     const it = shot && shot.in < COMES.arms ? shot : rolls && rolls.in < COMES.from ? rolls : null;
     if (!it) return null;
     const [u, v] = view.spot(it.x, it.y, 60);
