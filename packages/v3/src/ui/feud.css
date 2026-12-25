@@ -138,9 +138,11 @@
   gap: 6px;
 }
 .feud .crowd > span {
+  /* as much room for each, however long the name of one of them is */
+  flex: 1 1 0;
   display: grid;
   grid-template-columns: auto minmax(0, auto);
-  align-content: center;
+  place-content: center;
   column-gap: 4px;
   min-width: 0;
 }

@@ -423,6 +423,8 @@ export class Mender {
     private readonly r: Renderer,
     private readonly errands: Errands,
     private readonly seen: (s: Solid) => boolean,
+    /** A part of something that moves is to be where it is now, and not where it was last drawn. */
+    private readonly settles: (s: Solid) => void,
     private readonly fell: Fell,
     private readonly crumb: (x: number, y: number, z: number, m: number, from: Solid) => void,
   ) {}
@@ -498,6 +500,7 @@ export class Mender {
       (done) => {
         if (late()) return;
         s.busy = false;
+        if (done.bits.length || done.crumbs.length) this.settles(s);
         // take out here what came away there
         let off = 0;
         const clear = (i: number): number => {

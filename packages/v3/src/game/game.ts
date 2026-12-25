@@ -501,10 +501,9 @@ export class Game {
         const { x, y } = this.owners.get(s) ?? s;
         return this.about(x, y);
       },
+      (s) => this.owners.get(s)?.settle(),
       (bit, from) => {
         const v = this.owners.get(from);
-        // from where it is now, not from where it was when it was last drawn
-        v?.settle();
         const { scale, kind } = from.model;
         const p = this.pieces.fromBit(bit, from.m, scale, kind);
         [p.per, p.by] = [from.per, from.by];
@@ -1006,8 +1005,11 @@ export class Game {
   /** One step on. `hands`: what the one who drives here does with theirs; with others on other
    * phones, what each of them does, in the order they stood on the grid. */
   step(hands: Controls | readonly Controls[]): void {
+    // what a picture has done since the last step is nothing to the rules: where it had the parts of
+    // a vehicle is no place to go by, and what is gone with a part they know before it does
+    for (const v of this.vehicles) v.unsettle();
     this.steps('gas' in hands ? [hands] : hands);
-    for (const v of this.vehicles) v.levels();
+    for (const v of this.vehicles) v.rig.prune();
   }
 
   private steps(all: readonly Controls[]): void {
