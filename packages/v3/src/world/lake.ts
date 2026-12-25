@@ -48,7 +48,9 @@ const out = outside(EDGE);
 
 /** The hole the bait hangs over, and the broken ice about it. */
 export const HOLE = { r: 46, rim: 74 } as const;
-const SHIP = { x: 1180, y: 1500, a: 0.62, sinks: BREAKER.under * TIMBER } as const;
+/** The icebreaker, its bow to the middle: as far from the one dome as from the other, so that whoever is
+ * the first aboard gets to the others' with it. */
+const SHIP = { x: 0, y: 1400, a: -Math.PI / 2, sinks: BREAKER.under * TIMBER } as const;
 /** The great fir: presents all round its foot, and the sleigh they came in. */
 const TREE = { x: 1270, y: -1400, r: 205, n: 11, sleigh: 330 } as const;
 /** Igloos round a fire, their doors to it. */
@@ -100,8 +102,8 @@ const SMALL_PADS = [
   [470, 0],
   [820, 0],
   [1430, 0],
-  [SHIP.x - 340, SHIP.y + 60],
-  [SHIP.x + 370, SHIP.y - 40],
+  [840, 1560],
+  [1550, 1460],
   [TREE.x - 380, TREE.y],
   [TREE.x + 380, TREE.y],
   [HUTS.x - 330, HUTS.y],
@@ -113,7 +115,6 @@ const SMALL_PADS = [
   [1180, 2140],
   [1180, -2140],
   [0, 800],
-  [0, 1500],
   [1330, 480],
 ] as const;
 
@@ -131,7 +132,7 @@ export const LAKE: Arena = {
     [0, 420, 3],
     [1560, 0, 3],
     [HUTS.x, HUTS.y],
-    [SHIP.x + 60, SHIP.y - 330],
+    [1180, 1500],
     [2443, 900, 2],
     [2443, -900, 2],
     [TREE.x - 300, TREE.y - 330],

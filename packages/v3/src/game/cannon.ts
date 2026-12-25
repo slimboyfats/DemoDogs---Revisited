@@ -12,6 +12,7 @@ import { Look } from './cannon-look';
 import { crushes } from './crushes';
 import type { Game } from './game';
 import type { Planet } from './planet';
+import { Turns, type Rests } from './turns';
 import type { Controls, Taker, Vehicle } from './vehicle';
 import { ownerOf } from './wheel-look';
 import type { Coming, Mark, Offer, WayOut, Wonder } from './wonder';
@@ -52,23 +53,12 @@ const SHAKEN: Hit = { part: 0.22, least: 6, hard: 160, spoils: 0.8 };
 const AWAY = { stays: 1, sinks: 0.7, for: 6.5, warns: 1.1, rises: 0.7, deep: 190 } as const;
 /** Whoever stands where it comes up is pushed off, that hard and out to there. */
 const PUSHES = { reach: 118, hard: 900, throws: 330 } as const;
-/** For how many seconds those whom nobody drives leave it alone: at first, after somebody had it who
- * drives, after one of another side did, and after one of their own. In teams nobody with more on them
- * than `full` wants to be over there. How much of what they would get they see in it, and how much that
- * is at the most. */
-const RESTS = {
-  first: 13,
-  driver: 4,
-  others: 9,
-  own: 26,
-  full: 160,
-  seems: 0.8,
-  most: 420,
-} as const;
-/** So much less it is worth to a side for each turn it had at it more than the other, and at the most
- * so many times as much for one it had less: without that it went to whoever was the keener on it,
- * and whoever drives well won half as often. */
-const EVEN = { by: 0.45, most: 1.35 } as const;
+/** So far about its middle nothing else comes down. */
+const KEEPS = 240;
+const RESTS: Rests = { first: 13, driver: 4, others: 9, own: 26 };
+/** In teams none of those with more on them than `full` wants to be over there. How much of what they
+ * would get they see in it, and how much that is at the most. */
+const SEEMS = { full: 160, part: 0.8, most: 420 } as const;
 /** How far off its place one of them comes down that nobody drives, if somebody does whom that is
  * for: they can get away, and it is not after them. */
 const MISSES = 70;
@@ -132,12 +122,9 @@ export class Cannon implements Wonder, Taker {
   /** What whoever it has does with their hands: to which side they steer, how much back, and whether
    * they have let go of the buttons since and pressed one again. */
   private readonly hands = { side: 0, back: 0, free: false, asks: false };
-  /** Which of those whom nobody drives want to be fired, and at what; and until when each side of them
-   * leaves it alone. */
+  /** Which of those whom nobody drives want to be fired, and at what. */
   private readonly means: (Goal | null)[] = [];
-  private readonly rests: number[] = Array.from({ length: 8 }, () => RESTS.first);
-  /** How many turns each side has had. */
-  private readonly turns: number[] = Array.from({ length: 8 }, () => 0);
+  private readonly turns: Turns;
   private s: Solid;
   private tick = 0;
   private readonly look: Look;
@@ -149,6 +136,7 @@ export class Cannon implements Wonder, Taker {
   ) {
     [this.s, this.x, this.y] = [s, s.x, s.y];
     this.look = new Look(game, this, s.m.slice());
+    this.turns = new Turns(game, bout, RESTS);
   }
 
   readonly tips = ['Drive into the cannon: it fires you where you point'] as const;
@@ -214,26 +202,19 @@ export class Cannon implements Wonder, Taker {
     const { x, y, game, bout } = this;
     const who = game.vehicles.indexOf(v);
     this.means[who] = null;
-    if (!this.ready || game.race.clock < this.rests[v.team]!) return null;
-    if (bout.teams && v.load!.n > RESTS.full) return null;
-    const fair = bout.teams ? this.fair(v.team) : 1;
-    const best = fair > 0 && this.best(v);
+    if (!this.ready || (bout.teams && v.load!.n > SEEMS.full)) return null;
+    const worth = this.turns.worth(v);
+    const best = worth > 0 && this.best(v);
     if (!best) return null;
     this.means[who] = best[0];
-    return { x, y, cubes: best[1] * RESTS.seems * fair, lit: false };
-  }
-
-  /** How much of what it is worth it is to a side, so that each has about as many turns at it. */
-  private fair(team: number): number {
-    const more = this.turns[team]! - this.turns[1 - team]!;
-    return clamp(1 - EVEN.by * more, 0, EVEN.most);
+    return { x, y, cubes: best[1] * SEEMS.part * worth, lit: false };
   }
 
   /** What one of those whom nobody drives had best be fired at, and how many cubes there are in it. */
   private best(v: Vehicle): readonly [Goal, number] | null {
     let is: readonly [Goal, number] | null = null;
     for (const g of this.goals(v)) {
-      const n = Math.min(RESTS.most, g.p ? g.p.n * 0.2 : g.v ? g.v.load!.n + 60 : 0);
+      const n = Math.min(SEEMS.most, g.p ? g.p.n * 0.2 : g.v ? g.v.load!.n + 60 : 0);
       if (n > (is?.[1] ?? MEANS.has * 2)) is = [g, n];
     }
     return is;
@@ -241,6 +222,10 @@ export class Cannon implements Wonder, Taker {
 
   still(): boolean {
     return this.ready;
+  }
+
+  keeps(x: number, y: number): boolean {
+    return Math.hypot(x - this.x, y - this.y) < KEEPS;
   }
 
   /** Somebody comes down where one is. */
@@ -390,11 +375,7 @@ export class Cannon implements Wonder, Taker {
     v.a = Math.atan2(ty - y, tx - x);
     [v.x, v.y, v.z] = [x, y, CANNON.hangs];
     const mine = v === game.me;
-    for (const [k, until] of this.rests.entries()) {
-      const rests = v.driven ? RESTS.driver : k === v.team ? RESTS.own : RESTS.others;
-      this.rests[k] = Math.max(until, game.race.clock + rests);
-    }
-    this.turns[v.team]!++;
+    this.turns.took(v);
     game.did(v, 'shot');
     game.noise('woof', x, y);
     game.world.gust(x, y, 30, game.time);
@@ -755,7 +736,7 @@ export class Cannon implements Wonder, Taker {
 
   *print(): Generator<number> {
     yield this.t + this.a + this.lean + this.high;
-    yield this.rests[0]! + this.turns[0]! - this.turns[1]!;
+    yield* this.turns.print();
     yield DOES.indexOf(this.does);
     if (this.shot) yield this.shot.x + this.shot.y;
   }

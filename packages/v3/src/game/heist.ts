@@ -51,6 +51,8 @@ const SEEMS = {
   ...{ part: 1.5, waits: 7, first: 26, again: 16 },
   ...{ each: 2, has: 2, rests: 22, fast: 330, late: 260 },
 } as const;
+/** So far beside the rails nothing else comes down. */
+const KEEPS = 110;
 /** From how many seconds away one gets out of its way, and how much room one leaves. */
 const SHUNS = { from: 1.1, room: 22 } as const;
 /** For how many seconds there is gold to be had where one came off the rails. */
@@ -199,6 +201,10 @@ export class Heist implements Wonder {
       if (Math.abs(off) > 1 || (t.does !== 'runs' && t.does !== 'waits')) return false;
       return t.cars.some((c) => c.kind === 'wagon' && c.s < on + c.half && c.s > on - 1100);
     });
+  }
+
+  keeps(x: number, y: number): boolean {
+    return this.all.some((t) => Math.abs(t.sees(x, y)[1]) < KEEPS);
   }
 
   /** The train whose engine gets to where somebody is, if one does: in how many seconds, and how far

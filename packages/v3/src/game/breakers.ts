@@ -10,8 +10,9 @@ import type { Bout } from './bout';
 import { Look } from './breaker-look';
 import { crushes } from './crushes';
 import type { Game } from './game';
-import { BOARDS, Ship } from './ship';
+import { BOARDS, SAILS, Ship } from './ship';
 import { smashes } from './smashes';
+import { Turns, type Rests } from './turns';
 import type { Vehicle } from './vehicle';
 import type { Coming, Mark, Offer, WayOut, Wonder } from './wonder';
 
@@ -24,7 +25,7 @@ const CUTS = { r: 64, high: 44, hard: 1000 } as const;
  * for how many seconds it leaves those alone then. */
 const FLATTENS = { from: 140, shoves: 250, spares: 0.5 } as const;
 /** What it knocks out of the others' planet, and how many seconds later it may again. */
-const RAMS = { part: 0.22, most: 460, says: 'PLANET RAMMED!', every: 4, near: 46 } as const;
+const RAMS = { part: 0.32, most: 900, says: 'PLANET RAMMED!', every: 4, near: 46 } as const;
 /** Whoever is that fast on a boost and rams its side, or has something go up beside it, has so much of
  * its coal burn off: how it can be stopped. */
 const STRUCK = { from: 190, by: 0.2, every: 0.6 } as const;
@@ -36,21 +37,20 @@ const SINKS = { for: 2.4, slows: 1.6, deep: 190, rears: 0.62 } as const;
 /** After so many seconds the next one comes up through the ice where it lay at first: that cracks for
  * so long before, and so fast it comes. How far it pushes whoever is there, and how hard. */
 const RISES = { after: 13, warns: 1.1, for: 0.75, reach: 270, hard: 900, throws: 330 } as const;
-/** What those nobody drives see in it: how many cubes; from how many seconds on, and until how many
- * before the end; how full they may be; how long each side leaves it alone after one was taken, by
- * whoever drives, by somebody else, by one of their own; how much less it is worth to a side for each
- * turn it had more than the other, and how much more at the most for one it had less. */
-const SEEMS = {
-  ...{ cubes: 260, first: 22, last: 12, full: 170, driver: 3, others: 9, own: 24 },
-  ...{ even: 0.45, most: 1.35 },
-} as const;
-/** Where one of those steers it: what part of a planet that is worth to them, and how many cubes at the
- * most; how many somebody is worth beside what they have on, and how much of that if somebody drives
- * them; how far they look for things to run down, and what is worth that. */
+/** How long those whom nobody drives leave them alone. */
+const RESTS: Rests = { first: 22, driver: 3, others: 9, own: 24 };
+/** What those see in one: how many cubes, until how many seconds before the end, and with how many on
+ * them at the most. */
+const SEEMS = { cubes: 260, last: 12, full: 170 } as const;
+/** Where one of those steers it: into a planet with so much in it, if it gets there with what coal it
+ * has (so much of that is for the bends); how many cubes somebody is worth beside what they have on,
+ * and how much of that if somebody drives them; how far they look for things to run down, and what is
+ * worth that; and how much what is off to the side counts less. */
 const AIMS = {
-  ...{ planet: 0.25, most: 480, foe: 60, driven: 0.6, sees: 900, worth: 60, turns: 1.3 },
-  ...{ least: 200 },
+  ...{ least: 200, bends: 0.15, foe: 60, driven: 0.6, sees: 900, worth: 60, turns: 1.3 },
 } as const;
+/** So far about the place where one lies nothing else comes down. */
+const KEEPS = 300;
 /** From how many seconds away one gets out of its way, and how much room one leaves. */
 const SHUNS = { from: 1.3, room: 26, sees: 2.2 } as const;
 /** Each is asked for this often, in steps. */
@@ -71,11 +71,9 @@ export class Breakers implements Wonder {
   readonly rain = null;
   readonly all: readonly Ship[];
   private readonly look: Look;
-  /** Which of them each of those nobody drives is after, in the order of the game's vehicles; until
-   * when each side leaves them alone, and how many turns it has had. */
+  /** Which of them each of those nobody drives is after, in the order of the game's vehicles. */
   private readonly means: (Ship | null)[] = [];
-  private readonly rests: number[] = Array.from({ length: 8 }, () => SEEMS.first);
-  private readonly turns: number[] = Array.from({ length: 8 }, () => 0);
+  private readonly turns: Turns;
   /** Until when each is not shoved once more, and each ship not struck. */
   private readonly spared: number[] = [];
   private readonly held = new WeakMap<Ship, number>();
@@ -92,6 +90,7 @@ export class Breakers implements Wonder {
       return new Ship(s, { x, y, a: Math.atan2(m[1]!, m[0]!) }, inside);
     });
     this.look = new Look(game);
+    this.turns = new Turns(game, bout, RESTS);
   }
 
   // ---- how it is with them
@@ -132,8 +131,7 @@ export class Breakers implements Wonder {
     const { game, bout, means } = this;
     const who = game.vehicles.indexOf(v);
     means[who] = null;
-    const { clock } = game.race;
-    if (clock < this.rests[v.team]! || bout.left < SEEMS.last || this.going) return null;
+    if (bout.left < SEEMS.last || this.going) return null;
     if (bout.teams && v.load!.n > SEEMS.full) return null;
     let least = Infinity;
     let is: Ship | null = null;
@@ -141,20 +139,18 @@ export class Breakers implements Wonder {
       const far = Math.hypot(o.x - v.x, o.y - v.y);
       if (o.does === 'waits' && far < least) [is, least] = [o, far];
     }
-    const cubes = SEEMS.cubes * (bout.teams ? this.fair(v.team) : 1);
-    if (!is || cubes <= 0) return null;
+    const cubes = is ? SEEMS.cubes * this.turns.worth(v) : 0;
+    if (!is || !cubes) return null;
     means[who] = is;
     return { x: is.x, y: is.y, cubes, lit: false };
   }
 
-  /** How much of what it is worth it is to a side, so that each has about as many turns at it. */
-  private fair(team: number): number {
-    const more = this.turns[team]! - this.turns[1 - team]!;
-    return clamp(1 - SEEMS.even * more, 0, SEEMS.most);
-  }
-
   still(x: number, y: number): boolean {
     return this.all.some((o) => o.does === 'waits' && Math.hypot(o.x - x, o.y - y) < 60);
+  }
+
+  keeps(x: number, y: number): boolean {
+    return this.all.some(({ home }) => Math.hypot(home.x - x, home.y - y) < KEEPS);
   }
 
   /** The ship that is about to run somebody down: in how many seconds, and how far off to the side of
@@ -210,11 +206,7 @@ export class Breakers implements Wonder {
     const { game } = this;
     game.world.remove(ship.hull);
     ship.takes(v, who);
-    this.turns[v.team]!++;
-    for (const [k, until] of this.rests.entries()) {
-      const rests = v.driven ? SEEMS.driver : k === v.team ? SEEMS.own : SEEMS.others;
-      this.rests[k] = Math.max(until, game.race.clock + rests);
-    }
+    this.turns.took(v);
     this.off(ship);
     game.did(v, 'sail');
     game.noise('foghorn', ship.x, ship.y);
@@ -266,11 +258,18 @@ export class Breakers implements Wonder {
     if (v === game.me) game.felt = 1;
   }
 
-  /** Where one of those nobody drives goes with it: to what there is the most to be had of, the sooner
-   * the better. */
+  /** Where one of those nobody drives goes with it: into the others' planet, or if it does not get there
+   * to what there is the most to be had of, the sooner the better. */
   private aims(ship: Ship): void {
     const { game, bout } = this;
     const v = ship.by!;
+    const reach = v.boost * SAILS.for * (1 - AIMS.bends) * SAILS.fast;
+    for (const p of bout.planets) {
+      if (p.k === v.team || p.n < AIMS.least || game.time < ship.raided + RAMS.every) continue;
+      if (Math.hypot(p.x - ship.x, p.y - ship.y) - HULL.bow - p.r > reach) continue;
+      ship.want = Math.atan2(p.y - ship.y, p.x - ship.x);
+      return;
+    }
     let best = 0;
     let to: number | null = null;
     const weighs = (x: number, y: number, cubes: number): void => {
@@ -282,9 +281,6 @@ export class Breakers implements Wonder {
       const worth = cubes / (0.7 + far / 330 + off * AIMS.turns);
       if (worth > best) [best, to] = [worth, a];
     };
-    for (const p of bout.planets)
-      if (p.k !== v.team && p.n > AIMS.least && game.time > ship.raided + RAMS.every)
-        weighs(p.x, p.y, Math.min(AIMS.most, p.n * AIMS.planet) + 60);
     for (const o of game.vehicles) {
       if (!o.alive || o.taken || o.safe > 0 || !bout.foes(v, o)) continue;
       const t = Math.min(1.6, Math.hypot(o.x - ship.x, o.y - ship.y) / 380);
@@ -571,7 +567,7 @@ export class Breakers implements Wonder {
   }
 
   *print(): Generator<number> {
-    yield this.rests[0]! + this.turns[0]! - this.turns[1]!;
+    yield* this.turns.print();
     for (const { does, t, x, y, a, s } of this.all) {
       yield DOES.indexOf(does);
       yield t + a + s;

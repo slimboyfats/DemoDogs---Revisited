@@ -61,6 +61,10 @@ export class Pair implements Wonder {
     return this.both.some((w) => w.still(x, y));
   }
 
+  keeps(x: number, y: number): boolean {
+    return this.both.some((w) => w.keeps?.(x, y));
+  }
+
   comes(v: Vehicle): Coming | null {
     const [a, b] = [this.first.comes(v), this.second.comes(v)];
     return a && b ? (a.in < b.in ? a : b) : (a ?? b);

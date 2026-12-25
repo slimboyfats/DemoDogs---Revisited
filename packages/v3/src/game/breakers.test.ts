@@ -26,13 +26,7 @@ describe('the icebreakers of the frozen lake', () => {
     mate = others.find((v) => v.team === me.team)!;
   });
   const ships = (): Breakers => (stage.game.bout!.great as Pair).second as Breakers;
-  /** The one that lies nearer to the others. */
-  const ship = (): Ship => {
-    const home = stage.game.bout!.arena.homes[1 - me.team]!;
-    const far = (o: Ship): number => Math.hypot(o.x - home.x, o.y - home.y);
-    const [a, b] = ships().all;
-    return far(a!) < far(b!) ? a! : b!;
-  };
+  const ship = (): Ship => ships().all[0]!;
   /** Up on its bridge, and off, that way. */
   const sails = (want: number, seconds = 1): Ship => {
     const is = ship();
@@ -62,9 +56,11 @@ describe('the icebreakers of the frozen lake', () => {
     stage.goes(0.5, () => ({ want }), false);
   };
 
-  it('lie one in each half, turned half round, and nothing breaks them', () => {
+  it('lie as far from the one dome as from the other, and nothing breaks them', () => {
     const [a, b] = ships().all;
-    expect([a!.x, a!.y]).toEqual([-b!.x, -b!.y]);
+    const far = (o: Ship): number[] =>
+      stage.game.bout!.arena.homes.map((h) => Math.round(Math.hypot(o.x - h.x, o.y - h.y)));
+    expect(new Set([...far(a!), ...far(b!)]).size).toBe(1);
     expect(Math.cos(a!.a - b!.a)).toBeCloseTo(-1, 6);
     const { hull } = a!;
     stage.game.blast(a!.x, a!.y + 60, 20, 24, null);
@@ -120,11 +116,11 @@ describe('the icebreakers of the frozen lake', () => {
   });
 
   it('go through whatever stands in their way, and that is whose they are', () => {
-    // igloos lie there
+    // there are huts near by
     const is = ship();
     let near: { x: number; y: number } | null = null;
     stage.game.world.near(is.x, is.y, 1200, (s) => {
-      if (s.model.name === 'igloo') near ??= { x: s.x, y: s.y };
+      if (s.model.name.startsWith('icehut')) near ??= { x: s.x, y: s.y };
     });
     const { x, y } = near!;
     sails(0, 0);
@@ -164,8 +160,8 @@ describe('the icebreakers of the frozen lake', () => {
     for (let t = 0; t < 8 && p.n === had; t += 0.25)
       stage.goes(0.25, () => ({ want: Math.atan2(p.y - is.y, p.x - is.x) }));
     const took = had - p.n;
-    expect(took).toBeGreaterThan(200);
-    expect(took).toBeLessThan(461);
+    expect(took).toBeGreaterThan(300);
+    expect(took).toBeLessThan(481);
     const { a } = is;
     stage.goes(1, () => ({ want: a }));
     // it goes on through without another
@@ -281,8 +277,7 @@ describe('the icebreakers of the frozen lake', () => {
     const mine = bout!.planets[me.team]!;
     for (let i = 0; i < 1500; i++) mine.takes(mine.x + 60, mine.y, 40, 3 + (i % 5), i & 255);
     const had = mine.n;
-    // the one that lies nearer to that planet
-    const other = all.all.find((o) => Math.hypot(o.x - mine.x, o.y - mine.y) < 2000)!;
+    const other = ship();
     stage.put(foe, other.x + 300, other.y, Math.PI);
     all.offers(foe);
     expect(all.rammed(foe, 300, other.hull)).toBe(true);

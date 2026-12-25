@@ -69,6 +69,8 @@ export interface Wonder {
   offers(v: Vehicle): Offer | null;
   /** Whether what it offered at a place is still to be had there. */
   still(x: number, y: number): boolean;
+  /** Whether a place is its own, also while it is gone: nothing else comes down there. */
+  keeps?(x: number, y: number): boolean;
   /** Whether it comes right at somebody. */
   comes(v: Vehicle): Coming | null;
   /** Which way one had better go now to be out of its way, or right at it; null if it is not in it. */

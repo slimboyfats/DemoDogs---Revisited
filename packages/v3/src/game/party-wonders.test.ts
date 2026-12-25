@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { Breakers } from './breakers';
 import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
@@ -103,6 +104,31 @@ test('and the same one on the lake, with the catfish after one of them, and hole
     fish.step = (dt) => (step(dt), sees.add(fish.does), undefined);
   });
   expect([...sees]).toEqual(expect.arrayContaining(['hunts', 'lunges', 'leaps']));
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and with one of them on the bridge of an icebreaker, until that goes down', () => {
+  let sees = new Set<string>();
+  const [one, two, three] = phones('lake', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    sees = new Set();
+    const ships = (game.bout!.great as Pair).second as Breakers;
+    const ship = ships.all[0]!;
+    const v = game.people[0]!;
+    // right before its side
+    const [x, y] = ship.at(0, 140);
+    const [c, s] = [Math.cos(ship.a), Math.sin(ship.a)];
+    Object.assign(v, { x, y, z: 0, a: ship.a - Math.PI / 2, vx: s * 300, vy: -c * 300 });
+    const step = ships.step.bind(ships);
+    ships.step = (dt) => {
+      step(dt);
+      // most of its coal is burnt already
+      if (!sees.has(ship.does) && ship.does === 'sails') v.boost = 0.3;
+      sees.add(ship.does);
+    };
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['boards', 'sails', 'sinks', 'away']));
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);
