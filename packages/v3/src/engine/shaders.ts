@@ -52,7 +52,10 @@ const float TOP = ${TOP.toFixed(1)};
 
 /** From light to what the screen shows. */
 export const SHOWN = `
-// keeps a colour's own hue as it gets bright, and only then lets it go white
+// how much light of the sky there is where one sees so much of it: under a roof some comes back from all that is about
+float filled(float sky) { return (0.42 + 0.58 * sky) * (0.7 + 0.3 * sky); }
+// keeps a colour's own hue as it gets bright, and only then lets it go white; a yellow car in the sun is to
+// be yellow, not cream: what is bright gets a little more of its colour
 vec3 shown(vec3 c) {
   c *= 0.9;
   float x = min(c.r, min(c.g, c.b));
@@ -60,10 +63,10 @@ vec3 shown(vec3 c) {
   float peak = max(c.r, max(c.g, c.b));
   if (peak > 0.76) {
     float np = 1.0 - 0.0576 / (peak - 0.52);
-    c = mix(c * (np / peak), vec3(np), 1.0 - 1.0 / (0.05 * (peak - np) + 1.0));
+    c = mix(c * (np / peak), vec3(np), 1.0 - 1.0 / (0.025 * (peak - np) + 1.0));
   }
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = max(mix(vec3(l), c, 1.06), 0.0);
+  c = max(mix(vec3(l), c, 1.06 + 0.14 * smoothstep(0.55, 0.95, max(c.r, max(c.g, c.b)))), 0.0);
   // the screen's own curve, near enough: a root; and what lies in the shade a little darker, what lies
   // in the sun a little brighter than it is
   vec3 s = min(sqrt(c), 1.0);
@@ -172,6 +175,11 @@ vec3 clouded(vec2 at) {
   float k = u_drift.w * smoothstep(0.42, 0.78, textureLod(u_clouds, at * u_drift.z + u_drift.xy, 0.0).r);
   return mix(vec3(1.0), vec3(0.78, 0.82, 0.89), k);
 }
+`;
+/** What a cloud takes away is the sun, and next to nothing of the light of the sky: what lies in the
+ * shade as it is hardly gets darker by it. `stays`: how bright that is without the sun. */
+const UNDER = `
+vec3 under(vec3 cloud, float stays) { return mix(cloud, vec3(1.0), 0.65 * smoothstep(0.55, 1.0, stays)); }
 `;
 
 /** Ice: how much of what lies under a place of the ground shows through it, be that what stands on it
@@ -442,6 +450,7 @@ ${FACE}
 uniform vec3 u_sun;
 ${SHADE}
 ${MIRRORED}
+${UNDER}
 flat in mediump vec3 v_sun;
 flat in mediump vec3 v_n;
 flat in mediump vec3 v_u;
@@ -485,7 +494,7 @@ void main() {
     sun = texture(u_shadow, vec3((v_shadow.xy - u_shadowAt.xy) * u_shadowAt.zw, v_shadow.z)) * nl;
     if (v_own.a < 0.5) sun *= texture(u_still, vec3(v_shadow.xy * u_stillAt, v_shadow.z));
   }
-  vec3 fill = v_fill.rgb * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
+  vec3 fill = v_fill.rgb * filled(sky);
   vec3 c;
   float shines = 0.0;
   if (plain) c = (color + 0.022) * SUN * sun + (color + 0.035) * fill;
@@ -540,7 +549,8 @@ void main() {
     // each block's edge is polished: that has the sky in it wherever it looks up
     c += seen * coat * 2.2 * max(outer.x, outer.y) * whole * lit;
   }
-  o_color = vec4(shown(c) * v_cloud, shines);
+  float dim = dot(fill, vec3(0.33));
+  o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))), shines);
 }`;
 
 /**
@@ -593,6 +603,7 @@ flat in float v_dusky;
 in vec2 v_uv;
 in vec3 v_shadow;
 out vec4 o_color;
+${UNDER}
 ${
   cut
     ? `flat in mediump vec3 v_n;
@@ -624,7 +635,7 @@ void main() {
   vec2 lit = mix(vec2(far.x ? v_edge.y : v_edge.x, far.y ? v_edge.w : v_edge.z), vec2(0.0), stays) + 0.095;
   c *= (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit));
   if (v_dusky > 0.5) c *= mix(stays * u_dusk, vec3(1.0), texture(u_shadow, v_shadow));
-  o_color = vec4(c * v_cloud, float(K.a >> 8) / 255.0);
+  o_color = vec4(c * under(v_cloud, stays), float(K.a >> 8) / 255.0);
 }`;
 
 /**
@@ -636,6 +647,7 @@ ${LIGHTS}
 ${PLACED}
 ${CROWD}
 ${CLOUDED}
+${UNDER}
 uniform vec3 u_sun;
 uniform vec3 u_eye;
 uniform mediump sampler2D u_plain;
@@ -664,10 +676,7 @@ void main() {
   }
   v_face = c.face;
   v_uv = c.uv;
-  // (as light, and not as the screen shows it)
-  vec3 cloud = clouded(c.p.xy);
-  cloud *= cloud;
-  v_lit = SUN * max(dot(c.n, u_sun), 0.0) * sunny * cloud;
+  v_lit = SUN * max(dot(c.n, u_sun), 0.0);
   // what is near is told of its ground by the pictures from above (engine/kept.ts), and this has to
   // come to the same, or things would change their colour on the way to them
   vec3 back = vec3(0.3);
@@ -675,7 +684,13 @@ void main() {
     back = textureLod(u_plain, (c.p.xy + c.n.xy * 17.0 - u_whole.xy) * u_whole.zw, 3.2).rgb;
     back *= back * (0.55 + 1.15 * u_sun.z);
   }
-  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z) * sunny * cloud;
+  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z);
+  float dim = dot(v_fill, vec3(0.25));
+  // (as light, and not as the screen shows it)
+  vec3 cloud = under(clouded(c.p.xy), sqrt(dim / (dim + dot(v_lit, vec3(0.33)) + 1e-3)));
+  cloud *= cloud * sunny;
+  v_lit *= cloud;
+  v_fill *= cloud;
   float far = distance(u_eye, c.p);
   v_haze = haze(far);
   // of a crowd at the other end one sees that it is one, and not each shirt in it
@@ -704,7 +719,7 @@ vec4 block(ivec2 cell, int across) {
   uvec4 k = uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u;
   float dark = float(k.x + k.y + k.z + k.w) / 12.0;
   float sky = float(F.b >> 4) / 15.0 * (1.0 - 0.55 * dark);
-  vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
+  vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * filled(sky);
   float glow = paint.a > 0.5 ? texelFetch(u_mats, ivec2(F.r, 0), 0).a : 0.0;
   c += color * glow * 4.4;
   return vec4(sqrt(c), glow);

@@ -303,7 +303,7 @@ void main() {
   }
   float nl = face ? max(-u_sun.y, 0.0) : u_sun.z;
   float sky = lit.y * (1.0 - 0.5 * dark);
-  vec3 fill = (color + 0.035) * SKY * (face ? 0.72 : 1.0) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
+  vec3 fill = (color + 0.035) * SKY * (face ? 0.72 : 1.0) * filled(sky);
   vec3 full = shown((color + 0.022) * SUN * nl * lit.x + fill);
   // how bright it still is when something that moves stands in its sun
   vec3 none = shown(fill);
@@ -489,7 +489,7 @@ void main() {
   vec2 on = (mid.xy + v_n.xy * 3.0) * u_stillAt;
   float sky = float(F.b >> 4) / 15.0 * open(textureLod(u_round, on, 0.0), mid.z + v_n.z * 0.5);
   vec3 back = v_n.z > 0.95 ? vec3(0.3) : textureLod(u_over, on + v_n.xy * 14.0 * u_stillAt, 4.2).rgb;
-  vec3 fill = mix(thrown(back), SKY, 0.5 + 0.5 * v_n.z) * (0.32 + 0.68 * sky) * (0.62 + 0.38 * sky);
+  vec3 fill = mix(thrown(back), SKY, 0.5 + 0.5 * v_n.z) * filled(sky);
   vec3 full, none;
   float glow = 0.0;
   if (plain) {
