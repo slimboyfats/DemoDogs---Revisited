@@ -39,6 +39,7 @@ import { $, shows } from './ui/dom';
 import { Dressing } from './ui/dressing';
 import { between, dare, dares } from './ui/feud';
 import { Hud } from './ui/hud';
+import { Ink } from './ui/ink';
 import { keep, kept, whoami, withBones } from './ui/keep';
 import { Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
@@ -308,7 +309,9 @@ async function play(open: Site): Promise<void> {
       end.draw();
     };
     // `?hud` puts the display over the picture as well
-    const over = query.has('hud') ? new Hud(game, buttons, new Coach(game, new Set())) : null;
+    const over = query.has('hud')
+      ? new Hud(game, buttons, new Coach(game, new Set()), new Ink(r.signs))
+      : null;
     const counting = over && new Counting(game);
     const end = new Board(
       game,
@@ -380,7 +383,7 @@ async function play(open: Site): Promise<void> {
     set.knows = [...knows];
     keep(set);
   });
-  const hud = new Hud(game, buttons, coach, () => set.raced - 1);
+  const hud = new Hud(game, buttons, coach, new Ink(r.signs), () => set.raced - 1);
   const lights = new Ready(game, buttons.boost);
   /** Another world may be another kind of game. */
   const seats = (): void => {
@@ -794,6 +797,11 @@ async function play(open: Site): Promise<void> {
     const [a, b] = [Number(s.min), Number(s.max)];
     s.style.setProperty('--much', `${(((Number(s.value) - a) / (b - a)) * 100).toFixed(1)}%`);
   };
+  /** The picture as it stands, with what goes about over it. */
+  const repaints = (): void => {
+    game.draw(view());
+    if (!game.waiting) hud.draw();
+  };
   const slide = (id: string, first: number, put: (v: number) => void): HTMLInputElement => {
     const s = $<HTMLInputElement>(id);
     move(s, first);
@@ -801,12 +809,12 @@ async function play(open: Site): Promise<void> {
       move(s, Number(s.value));
       put(Number(s.value));
       keep(set);
-      game.draw(view());
+      repaints();
     });
     return s;
   };
   // a picture of another size is an empty one, and a race that is paused draws none by itself
-  addEventListener('resize', () => game.draw(view()));
+  addEventListener('resize', () => repaints());
   const sharpen = (to: number): { w: number; h: number } => {
     r.scale = pace.scale = to;
     const [w, h] = r.points;

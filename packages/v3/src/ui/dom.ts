@@ -21,11 +21,6 @@ export function says(e: Element, text: string): void {
   else e.textContent = text;
 }
 
-/** So far across the page or down it, as a style has it, to a whole point of the screen: what goes
- * about over the picture is painted once and only moved, and between two points it would be blurred. */
-export const at = (v: number): string =>
-  `${(Math.round(v * devicePixelRatio) / devicePixelRatio).toFixed(2)}px`;
-
 /** Do something to the page only when what it shows is not what it showed. */
 export function shows<T>(put: (now: T, before: T | undefined) => void): (now: T) => void {
   let was: T | undefined;
