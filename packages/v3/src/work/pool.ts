@@ -26,15 +26,20 @@ const LIGHT = 1 / 8;
 /** They are waited for so long at most, in ms: one that never comes must not keep a page shut. */
 const LATEST = 3000;
 
+interface Builder {
+  readonly w: Worker;
+  busy: number;
+}
+
 /**
  * Hands jobs to the builders, the most pressing first. A job that nobody wants any more by the
  * time a builder is free (its rank is Infinity) is dropped. Without builders (a test, a page that
  * may not have any) each job is done on the spot.
  */
 export class Pool {
-  private readonly builders: { w: Worker; busy: number }[] = [];
+  private readonly builders: Builder[] = [];
   private readonly waiting: Waiting[] = [];
-  private readonly out = new Map<number, Waiting & { readonly hands: number }>();
+  private readonly out = new Map<number, Waiting & { readonly hands: number; by: Builder }>();
   private next = 1;
   /** Whether some of what is asked for was made before and lies on the phone (cellar.ts). */
   looks = false;
@@ -42,26 +47,49 @@ export class Pool {
    * when the page has nothing to do for a moment, so whoever has much to do waits for this first. */
   readonly there: Promise<void>;
 
-  constructor(crew: readonly Worker[] = []) {
-    let missing = crew.length;
+  /** `heard`: which of them are there already, and which never will be. */
+  constructor(crew: readonly Worker[] = [], heard: ReadonlyMap<Worker, boolean> = new Map()) {
+    const missing = new Set(crew);
     let all = (): void => undefined;
-    this.there = missing ? new Promise((ready) => (all = ready)) : Promise.resolve();
-    if (missing) setTimeout(all, LATEST);
+    this.there = missing.size ? new Promise((ready) => (all = ready)) : Promise.resolve();
+    if (missing.size) setTimeout(all, LATEST);
+    const hears = (w: Worker): void => {
+      missing.delete(w);
+      if (!missing.size) all();
+    };
     for (const w of crew) {
-      const b = { w, busy: 0 };
+      const b: Builder = { w, busy: 0 };
       w.onmessage = ({ data }: MessageEvent<typeof HERE | { id: number; done: never }>) => {
-        if (data === HERE) {
-          if (!--missing) all();
-          return;
-        }
+        if (data === HERE) return hears(w);
         const it = this.out.get(data.id)!;
         this.out.delete(data.id);
         b.busy -= it.hands;
         it.then(data.done);
         this.deal();
       };
-      this.builders.push(b);
+      w.onerror = () => {
+        if (!missing.has(w)) return;
+        this.loses(b);
+        hears(w);
+      };
+      if (heard.get(w) !== false) this.builders.push(b);
+      if (heard.has(w)) hears(w);
     }
+  }
+
+  /** One that cannot come, as a browser is too old for it: what it was given is for the others, or for
+   * the page itself if there is nobody else. */
+  private loses(b: Builder): void {
+    const { builders, waiting, out } = this;
+    builders.splice(builders.indexOf(b), 1);
+    for (const [id, it] of out)
+      if (it.by === b) {
+        out.delete(id);
+        waiting.push(it);
+      }
+    if (builders.length) this.deal();
+    else
+      for (const { job, then } of waiting.splice(0)) (then as (done: unknown) => void)(work(job));
   }
 
   /** Whether there are builders at all. */
@@ -116,7 +144,7 @@ export class Pool {
       const { job } = w!;
       const looks = this.looks && isKept(job);
       const hands = looks ? LIGHT : LONGS.has(job.kind) ? LONG : 1;
-      this.out.set(id, { ...w!, hands });
+      this.out.set(id, { ...w!, hands, by: b });
       b.busy += hands;
       b.w.postMessage({ id, job, looks });
     }

@@ -1,5 +1,5 @@
 import './engine/exact';
-import { crew } from './work/crew';
+import { crew, heard } from './work/crew';
 import { Renderer } from './engine/renderer';
 import {
   bestOf,
@@ -98,7 +98,7 @@ const first =
   pickOf(WORLD_NAMES, query.get('world')) ??
   pickOf(ARENA_NAMES, set.arena) ??
   'arena';
-const pool = new Pool(crew);
+const pool = new Pool(crew, heard);
 /** What the arenas are built of is laid in while nobody plays, the one that is there before the rest. */
 const stocker = new Stocker(pool, [first, ...ARENA_NAMES.filter((n) => n !== first)]);
 

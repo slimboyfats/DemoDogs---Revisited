@@ -6,6 +6,7 @@ import { Pool } from './pool';
 /** A builder that does nothing until it is told to. */
 class Slow {
   onmessage: ((e: { data: unknown }) => void) | null = null;
+  onerror: (() => void) | null = null;
   readonly has: { id: number; job: { name: string }; looks: boolean }[] = [];
   postMessage(what: { id: number; job: { name: string }; looks: boolean }): void {
     this.has.push(what);
@@ -136,5 +137,44 @@ describe('the pool of builders', () => {
     await nap();
     expect(there).toBe(true);
     await new Pool().there;
+  });
+
+  it('hears of those that were there before anybody listened', async () => {
+    const all = [new Slow(), new Slow(), new Slow()] as unknown as Worker[];
+    const heard = new Map(all.map((w, i) => [w, i < 2]));
+    const p = new Pool(all, heard);
+    // the third will never come: nobody waits for it, and it is given nothing
+    await p.there;
+    p.floods();
+    for (let i = 0; i < 9; i++)
+      p.do(
+        { name: `${i}` } as unknown as Job,
+        () => undefined,
+        () => -1,
+      );
+    expect((all as unknown as Slow[]).map((b) => b.has.length)).toEqual([5, 4, 0]);
+    expect(new Pool(all, new Map(all.map((w) => [w, false]))).many).toBe(false);
+  });
+
+  it('gives what one was to do that cannot come to the others, or does it itself', async () => {
+    const { all, ask, pool: p } = pool(2);
+    for (const name of ['a', 'b', 'c', 'd']) ask(name, -1);
+    let there = false;
+    void p.there.then(() => (there = true));
+    all[0]!.onerror!();
+    expect(names(all[1]!).sort()).toEqual(['a', 'b', 'c', 'd']);
+    all[1]!.onmessage!({ data: HERE });
+    // whatever goes wrong with one that was there is another matter
+    all[1]!.onerror!();
+    await new Promise((next) => setTimeout(next, 0));
+    expect([there, p.many]).toEqual([true, true]);
+
+    const none = pool(1);
+    const crate = new Promise((done) => {
+      none.pool.do({ kind: 'thing', name: 'crate', afar: false }, done);
+    });
+    none.all[0]!.onerror!();
+    expect(await crate).toHaveProperty('vol');
+    expect(none.pool.many).toBe(false);
   });
 });
