@@ -12,8 +12,8 @@ import { Solid, type Model } from '../world/solid';
 const MOST = 70;
 /** Seen from behind one's own vehicle none of them looks bigger than this, as far from its middle to
  * its edge as a part of how far off it is: an arm of a mech right before the eye hid half the
- * picture. */
-const LOOMS = 0.2;
+ * picture, and a layer of a rock tower two thirds of it from top to bottom. */
+export const LOOMS = 0.13;
 
 /**
  * Something loose that flies, tumbles and comes to lie: a crate that was run over, a tree's crown,
