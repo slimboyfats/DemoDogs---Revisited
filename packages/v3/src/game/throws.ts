@@ -277,14 +277,21 @@ export class Throws {
 
   /** The one that is on its way to a vehicle, or will be: where it is, and in how many seconds it is there. */
   comes(v: Vehicle): Coming | null {
-    const all: Coming[] = [];
-    const secs = (x: number, y: number, r: number, fast: number): number =>
-      Math.max(0, Math.hypot(v.x - x, v.y - y) - v.spec.hull.long - r) / fast;
-    for (const { x, y, r, fast, back, on, past } of this.all)
-      if (back < 0 && on === v && !past.has(v)) all.push({ x, y, in: secs(x, y, r, fast) });
-    for (const [{ x, y }, { on, at }] of this.winding)
-      if (on === v) all.push({ x, y, in: at - this.game.time + secs(x, y, 0, FLIES.fast) });
-    return all.sort((a, b) => a.in - b.in)[0] ?? null;
+    let [x, y, soon] = [0, 0, Infinity];
+    const { hull } = v.spec;
+    for (const t of this.all) {
+      if (t.back >= 0 || t.on !== v || t.past.has(v)) continue;
+      const far = Math.hypot(v.x - t.x, v.y - t.y) - hull.long - t.r;
+      const s = Math.max(0, far) / t.fast;
+      if (s < soon) [x, y, soon] = [t.x, t.y, s];
+    }
+    for (const [by, { on, at }] of this.winding) {
+      if (on !== v) continue;
+      const far = Math.hypot(v.x - by.x, v.y - by.y) - hull.long;
+      const s = at - this.game.time + Math.max(0, far) / FLIES.fast;
+      if (s < soon) [x, y, soon] = [by.x, by.y, s];
+    }
+    return soon < Infinity ? { x, y, in: soon } : null;
   }
 
   step(dt: number): void {
