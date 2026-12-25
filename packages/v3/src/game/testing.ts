@@ -312,11 +312,17 @@ export class Stage {
     return this.game.me;
   }
 
-  /** So many seconds of it, with these hands. */
-  goes(seconds: number, hands: (v: Vehicle) => Partial<Controls>, others = true): void {
+  /** So many seconds of it, with these hands. The others are kept aside, all of them or all but one. */
+  goes(
+    seconds: number,
+    hands: (v: Vehicle) => Partial<Controls>,
+    others: boolean | Vehicle = true,
+  ): void {
     const { game } = this;
     for (let i = 0; i < seconds * 120; i++) {
-      if (others) for (const [k, v] of game.vehicles.entries()) if (v !== game.me) aside(v, k);
+      if (others)
+        for (const [k, v] of game.vehicles.entries())
+          if (v !== game.me && v !== others) aside(v, k);
       game.step({ ...idle(), ...hands(game.me) });
       game.news.length = game.noises.length = 0;
     }
@@ -330,6 +336,16 @@ export class Stage {
   /** So many are on a vehicle. */
   loads(v: Vehicle, n: number): void {
     for (let i = 0; i < n; i++) v.load!.takes(v, 3, i & 255, v.x, v.y, v.z + 20);
+  }
+
+  /** Of its side it is the one who is free to go for something great: it has nothing on it, and the
+   * others that nobody drives have too much. */
+  frees(v: Vehicle): void {
+    for (const o of this.game.vehicles) {
+      if (o.driven || o.team !== v.team) continue;
+      while (o.load!.n) o.load!.loses(o.load!.n - 1);
+      if (o !== v) this.loads(o, 220);
+    }
   }
 
   /** A side has brought home so many. */

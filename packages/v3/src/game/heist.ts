@@ -175,7 +175,8 @@ export class Heist implements Wonder {
     }
     if (!best) return null;
     after[who] = best.t;
-    const cubes = this.holds * SEEMS.part;
+    // whoever is behind is the keener on it
+    const cubes = this.holds * SEEMS.part * bout.evens.raids(v);
     return { x: best.x, y: best.y, cubes, lit: false };
   }
 

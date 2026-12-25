@@ -486,8 +486,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   the land about it (`Beyond`), how it is looked at (`looks`), its `air` and its `poses`: where one's own vehicle stands
   on the first screen, with the best of the arena behind it and friends beside it. A new one is its file, its models, a
   row in `PLACES`, a scene in `scripts/v3-shots.mjs` and that picture in ui/where.ts. The rules never ask which arena it
-  is, only what it has: `world.air`, `bout.wonder`: the one great thing that is there nowhere else (`Wonder` in
-  game/wonder.ts: set off by whoever rams it, what it is worth to rivals, whom it comes at, its marks on the map, its
+  is, only what it has: `world.air`, `bout.wonder`: the one great thing that is there nowhere else, a cannon in the
+  stadium (`Wonder` in game/wonder.ts: set off by whoever rams it, what it is worth to rivals, whom it comes at, its marks on the map, its
   tips). What stands behind the edge is only there to be looked at (`Bout.rim`): nobody is led there or goes for it.
 - **The moon base** (world/moon.ts, models/moon.ts; Joel picked "Hardly any gravity. You jump over half the pitch, and
   blocks fly high and come down slowly") is its `Air` (world/air.ts: how hard it pulls, how a jump goes up, how cubes
@@ -527,7 +527,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   whom nobody drives a tower is a rock like any other unless they mean it (`means`): first they brought down twenty-five
   rows a round by running into them; now a side goes for one of those that hit a planet or somebody, and then rests
   (`RESTS`). All is one red there, so what is to be seen is not: gold and gems in the hearts of the towers (`ORES`), a
-  lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all. Judge a change
+  lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all, and the gold
+  trains cross it on two lines (`GOLD`) no tower stands on. Judge a change
   by whole rounds: about 22 rows in one, half of them by whoever drives, 120 towers down, two vehicles squashed, two or
   three rows that hit a planet.
 - **The frozen lake** (world/lake.ts, models/lake.ts, huskies.ts, catfish.ts; on the card for Joel "everything slides, the
@@ -542,7 +543,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   or two of them hand it to and fro. A drum beats the faster the sooner it strikes, for whoever drives and has it. Rivals
   leave the bait to whoever drives at first and after they had it (`RESTS`), lead it, ram for it, and take it off whoever
   is near their dome (`offers`). Judge a change by whole rounds: the bait is taken about five times in one, each side has
-  it as often, three are swallowed, two planets are bitten, and every other round somebody gets home with it. What
+  it as often, three are swallowed, two planets are bitten, and every other round somebody gets home with it. The two
+  icebreakers lie across the middle, as far from one dome as from the other. What
   the driver had better do while they have to do with a wonder is `Wonder.urges`, in the place of the tips.
 - **Ice** is a floor one slides on, and one that is looked into. How a vehicle holds there is the world's `slick`
   (`SLICK` in world/scene.ts, `ICE` in game/vehicle.ts): it turns as anywhere, goes on the old way for a while, and a
@@ -703,6 +705,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs an
   eighth of a picture as long as it is there, so what happens all the time has none (`still`). Judge a change by both builds
   filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+- **What changes in the middle of a V3 round is set off by whoever gets to it**, and is a way to go or something to get, never
+  only a hazard: the stadium's `Cannon` fires one where one points, the canyon's gold train (`Heist`, rails.ts) is robbed as it
+  crosses, the lake's `Breakers` (ship.ts) are steered; `?change=none` leaves it out. What has hold of somebody is a `Taker` and
+  moves them (`v.taken`). A second great thing goes through `Pair` (`bout.great`): the two take turns. `Turns` has dice say who
+  of those nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four
+  uses, as many for each side, no make with most of them, and who wins stays about as it was.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

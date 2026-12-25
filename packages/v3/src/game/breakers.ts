@@ -41,7 +41,7 @@ const RISES = { after: 13, warns: 1.1, for: 0.75, reach: 270, hard: 900, throws:
 const RESTS: Rests = { first: 22, driver: 3, others: 9, own: 24 };
 /** What those see in one: how many cubes, until how many seconds before the end, and with how many on
  * them at the most. */
-const SEEMS = { cubes: 260, last: 12, full: 170 } as const;
+const SEEMS = { cubes: 480, last: 12, full: 170 } as const;
 /** Where one of those steers it: into a planet with so much in it, if it gets there with what coal it
  * has (so much of that is for the bends); how many cubes somebody is worth beside what they have on,
  * and how much of that if somebody drives them; how far they look for things to run down, and what is
@@ -90,7 +90,7 @@ export class Breakers implements Wonder {
       return new Ship(s, { x, y, a: Math.atan2(m[1]!, m[0]!) }, inside);
     });
     this.look = new Look(game);
-    this.turns = new Turns(game, bout, RESTS);
+    this.turns = new Turns(game, bout, RESTS, (v) => !bout.teams || v.load!.n <= SEEMS.full);
   }
 
   // ---- how it is with them
@@ -132,7 +132,6 @@ export class Breakers implements Wonder {
     const who = game.vehicles.indexOf(v);
     means[who] = null;
     if (bout.left < SEEMS.last || this.going) return null;
-    if (bout.teams && v.load!.n > SEEMS.full) return null;
     let least = Infinity;
     let is: Ship | null = null;
     for (const o of this.all) {

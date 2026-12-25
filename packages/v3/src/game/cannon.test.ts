@@ -209,6 +209,7 @@ describe('the great cannon in the middle of the stadium', () => {
   it('is used by those nobody drives if they mean to, but not at first, and not by mistake', () => {
     const { game } = stage;
     stage.has(1 - foe.team, 4000);
+    stage.frees(foe);
     expect(cannon().offers(foe)).toBeNull();
     const into = (): void => {
       for (const [k, o] of game.vehicles.entries()) if (o !== foe) aside(o, k);
@@ -227,7 +228,10 @@ describe('the great cannon in the middle of the stadium', () => {
     cannon().does = 'waits';
     const mate = game.vehicles.find((v) => v !== foe && v.team === foe.team)!;
     game.race.clock += 12;
+    stage.frees(mate);
     expect(cannon().offers(mate)).toBeNull();
+    game.race.clock += 20;
+    expect(cannon().offers(mate)).not.toBeNull();
   });
 
   it('takes nobody any more once the round is over', () => {

@@ -58,7 +58,7 @@ const KEEPS = 240;
 const RESTS: Rests = { first: 13, driver: 4, others: 9, own: 26 };
 /** In teams none of those with more on them than `full` wants to be over there. How much of what they
  * would get they see in it, and how much that is at the most. */
-const SEEMS = { full: 160, part: 0.8, most: 420 } as const;
+const SEEMS = { full: 160, part: 1.2, most: 420 } as const;
 /** How far off its place one of them comes down that nobody drives, if somebody does whom that is
  * for: they can get away, and it is not after them. */
 const MISSES = 70;
@@ -136,7 +136,7 @@ export class Cannon implements Wonder, Taker {
   ) {
     [this.s, this.x, this.y] = [s, s.x, s.y];
     this.look = new Look(game, this, s.m.slice());
-    this.turns = new Turns(game, bout, RESTS);
+    this.turns = new Turns(game, bout, RESTS, (v) => !bout.teams || v.load!.n <= SEEMS.full);
   }
 
   readonly tips = ['Drive into the cannon: it fires you where you point'] as const;
@@ -199,10 +199,10 @@ export class Cannon implements Wonder, Taker {
 
   /** It is worth to them what they would get where it takes them. */
   offers(v: Vehicle): Offer | null {
-    const { x, y, game, bout } = this;
+    const { x, y, game } = this;
     const who = game.vehicles.indexOf(v);
     this.means[who] = null;
-    if (!this.ready || (bout.teams && v.load!.n > SEEMS.full)) return null;
+    if (!this.ready) return null;
     const worth = this.turns.worth(v);
     const best = worth > 0 && this.best(v);
     if (!best) return null;
@@ -374,6 +374,8 @@ export class Cannon implements Wonder, Taker {
     this.shot = { v, who, at: v.held, takes, goal, x: tx, y: ty, z, into: 3 };
     v.a = Math.atan2(ty - y, tx - x);
     [v.x, v.y, v.z] = [x, y, CANNON.hangs];
+    // it is a long way home from there
+    v.boost = 1;
     const mine = v === game.me;
     this.turns.took(v);
     game.did(v, 'shot');

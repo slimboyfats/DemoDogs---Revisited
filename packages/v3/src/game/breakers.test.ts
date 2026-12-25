@@ -269,6 +269,7 @@ describe('the icebreakers of the frozen lake', () => {
     const { game } = stage;
     const { bout } = game;
     const all = ships();
+    stage.frees(foe);
     // not at first, and not for having touched it
     expect(all.offers(foe)).toBeNull();
     expect(all.rammed(foe, 300, all.all[0]!.hull)).toBe(false);
@@ -282,12 +283,12 @@ describe('the icebreakers of the frozen lake', () => {
     all.offers(foe);
     expect(all.rammed(foe, 300, other.hull)).toBe(true);
     stage.put(me, 0, 1900, 0);
-    stage.goes(9, still, false);
+    stage.goes(9, still, foe);
     expect(had - mine.n).toBeGreaterThan(100);
     // and now it is the others' turn
     stage.goes(20, still);
     const fair = (v: Vehicle): number => {
-      while (v.load!.n) v.load!.loses(v.load!.n - 1);
+      stage.frees(v);
       return all.offers(v)?.cubes ?? 0;
     };
     expect(fair(mate)).toBeGreaterThan(fair(foe));
