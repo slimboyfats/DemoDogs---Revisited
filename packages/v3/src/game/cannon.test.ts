@@ -107,6 +107,24 @@ describe('the great cannon in the middle of the stadium', () => {
     expect(cannon().shot?.v).toBe(me);
   });
 
+  it('is the end of a trick one was at, and gives them no hands for one in there', () => {
+    const { tricks } = stage.game.bout!;
+    const at = -Math.PI / 2;
+    stage.put(me, 0, 420, at, 420);
+    tricks.gives(me, 1);
+    stage.goes(0.05, () => ({ gas: 1, want: at, big: true }));
+    expect(tricks.on(me)).toBe(true);
+    for (let t = 0; t < 1 && !me.taken; t += 0.05) stage.goes(0.05, points(at));
+    expect(me.taken).toBe(cannon());
+    stage.goes(0.05, points(at));
+    tricks.gives(me, 1);
+    expect([tricks.on(me), tricks.ready(me)]).toEqual([false, false]);
+    // so JUMP fires them, whatever they were at
+    stage.goes(0.5, points(at));
+    stage.goes(0.05, () => ({ gas: 1, want: at, jump: true }));
+    expect(cannon().shot?.v).toBe(me);
+  });
+
   it('goes by keys as well, that only say which way round', () => {
     goesIn(-Math.PI / 2);
     const { a } = cannon();

@@ -135,9 +135,9 @@ export class Tricks {
     return (this.of(v)?.left(v) ?? 0) > 0;
   }
 
-  /** Whether one can let it go now. */
+  /** Whether one can let it go now: not in a cannon, nor from the bridge of a ship. */
   ready(v: Vehicle): boolean {
-    const there = v.alive && this.row(v) !== null && !this.on(v);
+    const there = v.alive && !v.taken && this.row(v) !== null && !this.on(v);
     return there && (this.fills[this.game.who(v)] ?? 1) >= 1;
   }
 
