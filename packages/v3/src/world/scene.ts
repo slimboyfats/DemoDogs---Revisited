@@ -630,7 +630,7 @@ export class Scene implements Still {
       const dim = this.dim.pop();
       if (dim) this.shade(dim);
       this.scenery.seen(r, 0, ({ model, m, x, y, z, reach }) => {
-        if (r.sees(x, y, z, reach)) this.afar(model, model.h, m, x, y);
+        if (r.sees(x, y, z, reach)) this.afar(model, model.h, m, x, y, undefined, true);
       });
       worldOf(this.name).runs?.(t, (name, m) => {
         const model = this.model(name);
@@ -652,7 +652,7 @@ export class Scene implements Still {
         return;
       const m = goes ? turned(s, goes * t) : s.m;
       if (sees && !(r.close(s.x, s.y, s.reach + CELL) && r.knows(s.floor, s.top))) {
-        this.afar(s.model, s.h, m, s.x, s.y, s);
+        this.afar(s.model, s.h, m, s.x, s.y, s, !goes);
         return;
       }
       const { sways, hold, mass } = s.model.kind;
@@ -727,7 +727,7 @@ export class Scene implements Still {
       const least = sees ? r.size(f.x, f.y) : 0;
       // (a bone is too thin for bigger blocks)
       if (f.look < FLAGS && distant && least > scale && !r.about(h, m))
-        this.as(distant.looks, least, m, gusts.x, gusts.y);
+        this.as(distant.looks, least, m, true, gusts.x, gusts.y);
       else r.draw(h, m, gusts.x, gusts.y);
     };
     if (sees) {
@@ -745,28 +745,28 @@ export class Scene implements Still {
   }
 
   /** Draw something as it is from afar: in blocks as big as they may be there without one noticing.
-   * `s`: it may be hurt. */
-  afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
+   * `s`: it may be hurt; `still`: it stands where it is. */
+  afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid, still = false): void {
     const { r } = this;
     const least = r.size(x, y) * (model.kind.reads ? 0.5 : 1);
     const hurt = h !== model.h;
     if (hurt && s!.asOf !== h) this.asks(s!);
     const looks = (hurt ? s!.distant : model.distant)?.looks;
-    if (looks?.length && least > model.scale) this.as(looks, least, m);
-    else r.far(h, m);
+    if (looks?.length && least > model.scale) this.as(looks, least, m, still);
+    else r.far(h, m, 0, 0, still);
     // who sits there is gone once anything happened to it
-    if (model.crowd && !hurt) this.as(model.crowd, least, m);
+    if (model.crowd && !hurt) this.as(model.crowd, least, m, still);
   }
 
   /** Draw that one of its looks whose blocks are as big as they may be. */
-  private as(looks: Afar['looks'], least: number, m: Mat4, lx = 0, ly = 0): void {
+  private as(looks: Afar['looks'], least: number, m: Mat4, still: boolean, lx = 0, ly = 0): void {
     const { bigger } = this;
     let k = 0;
     while (k < looks.length - 1 && looks[k]!.size < least) k++;
     const { h, n } = looks[k]!;
     for (let i = 0; i < 12; i++) bigger[i] = m[i]! * n;
     for (let i = 12; i < 16; i++) bigger[i] = m[i]!;
-    this.r.far(h, bigger, lx, ly);
+    this.r.far(h, bigger, lx, ly, still);
   }
 
   /** Have a builder work out what something that was hurt is from afar. */

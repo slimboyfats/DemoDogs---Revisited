@@ -1,6 +1,6 @@
 import { Afar, LOW, type Beyond, type Hills } from './afar';
 import { about, clip, type Area } from './area';
-import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
+import { Batch, CUT, PLAIN, ROAMS, SIDES, SUNK, type Many, type Run } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
@@ -523,9 +523,9 @@ export class Renderer {
   }
 
   /** The same for what is so far off that nothing is kept about it: lit by the sun and the sky, in
-   * no shade at all, and with the air there is in between. */
-  far(h: Handle, m: Mat4, lx = 0, ly = 0): void {
-    this.all.may = PASS.far;
+   * no shade at all, and with the air there is in between. `still`: it stands where it is. */
+  far(h: Handle, m: Mat4, lx = 0, ly = 0, still = false): void {
+    this.all.may = still ? PASS.far : PASS.far | ROAMS;
     this.all.draw(h, m, lx, ly);
   }
 
@@ -779,9 +779,15 @@ export class Renderer {
     const bare = all.pick(PASS.bare, { at: eye }, { plain: true });
     const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
     const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
+    const but = woven ? ROAMS : 0;
     const afar = [0, 1500, 3000].map((from, i, l) =>
-      all.pick(PASS.far, { at: eye }, { from: i ? from : -Infinity, to: l[i + 1] ?? Infinity }),
+      all.pick(
+        PASS.far,
+        { at: eye },
+        { but, from: i ? from : -Infinity, to: l[i + 1] ?? Infinity },
+      ),
     );
+    const roaming = woven ? all.pick(PASS.far, { at: eye }, { cut: ROAMS, but: ROAMS }) : [];
     const below: Vec3 = [eye[0], eye[1], -eye[2]];
     const turned = [PASS.picture, PASS.coat].map((pass) =>
       ice
@@ -893,14 +899,16 @@ export class Renderer {
     blocks('block', [woven ? sunk : movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
-    if (some) {
-      // (before the ground: that lies under them, and is not worked out where they hide it)
+    const beyonds = (l: readonly Run[][]): void => {
+      if (!l.some((runs) => runs.length)) return;
       p = programs.far.use();
       lit(p);
       gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
       gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
-    }
+      for (const runs of l) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+    };
+    // (before the ground: that lies under them, and is not worked out where they hide it)
+    beyonds(afar);
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
       const below = (p: Program): void => this.tells(p, mirror.vp, mirror.eye);
@@ -986,6 +994,7 @@ export class Renderer {
       weave.lay(vp, ice ? Infinity : eye[2], w, h);
       gl.enable(gl.CULL_FACE);
       blocks('block', [movers], lit);
+      beyonds([roaming]);
       gl.disable(gl.CULL_FACE);
       flies();
     }
