@@ -22,6 +22,11 @@ const paints = ((): Uint32Array => {
     });
   return t;
 })();
+/** Each byte of such a colour times `k`, and `more` on top. */
+const mixed = (p: number, k: number, more: number): number => {
+  const by = (c: number): number => Math.min(255, (c & 255) * k + more) | 0;
+  return (by(p) | (by(p >>> 8) << 8) | (by(p >>> 16) << 16)) >>> 0;
+};
 const glows = Float32Array.from({ length: MATERIALS + 1 }, (_, m) =>
   m ? (materialOf(m).glow ?? 0) : 0,
 );
@@ -105,8 +110,23 @@ export class Swarm {
     more = 0,
   ): void {
     const shines = much >= 1 ? 255 : much > 0 ? (much * 255) | 0 : 0;
+    this.put(x, y, z, size, turn, tip, more, paints[m * 4 + tone]! | (shines << 24));
+  }
+
+  /** The same for one whose colour is known already: as `paint` gives it, and how much it shines in
+   * the highest byte. */
+  put(
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    turn: number,
+    tip: number,
+    more: number,
+    paint: number,
+  ): void {
     // what burns throws no shadow, nor does what is high up (CUBE_SUN_VS)
-    const l = z > HIGH || shines > BURNS ? this.bare : this.casts;
+    const l = z > HIGH || paint >>> 24 > BURNS ? this.bare : this.casts;
     const o = l.n++ * SIZE;
     if (o === l.floats.length) l.grow();
     const f = l.floats;
@@ -117,7 +137,7 @@ export class Swarm {
     f[o + 4] = turn;
     f[o + 5] = tip;
     f[o + 6] = more;
-    l.bytes[o + 7] = paints[m * 4 + tone]! | (shines << 24);
+    l.bytes[o + 7] = paint;
   }
 
   /** How many there are. */
@@ -133,6 +153,17 @@ export class Swarm {
   /** The root of a material's colour as light, a byte each, red lowest, as light or dark as that. */
   static paint(m: number, tone: number): number {
     return paints[m * 4 + tone]!;
+  }
+
+  /** All of them, at `m * 4 + tone`, with so much of that light left (over 1: brighter). */
+  static shades(left: number): Uint32Array {
+    const k = Math.sqrt(left);
+    return paints.map((p) => mixed(p, k, 0));
+  }
+
+  /** Such a colour gone over into white by so much, 0 to 1. */
+  static whiter(paint: number, k: number): number {
+    return mixed(paint, 1 - k, 255 * k);
   }
 
   /** How much light a material gives off by itself. */

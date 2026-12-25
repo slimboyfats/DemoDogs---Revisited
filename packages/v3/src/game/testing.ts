@@ -22,7 +22,7 @@ export class Blank {
   /** Meshes handed over and not taken back. */
   held = 0;
   drawn = 0;
-  private readonly list = { add: (): number => this.drawn++ };
+  private readonly list = { add: (): number => this.drawn++, put: (): number => this.drawn++ };
   readonly cubes = this.list;
   readonly puffs = this.list;
   readonly halos = this.list;
@@ -32,7 +32,7 @@ export class Blank {
   readonly domes = { add: nothing };
   readonly bend = nothing;
   readonly mirrors = nothing;
-  readonly mirror = { there: true };
+  readonly mirror = { there: true, clear: nothing };
   readonly cheers = new Cheers();
   readonly screens = new Lamps();
   readonly from = [0, 0, 0];
@@ -54,6 +54,7 @@ export class Blank {
   readonly plain = {
     ...{
       lay: nothing,
+      anew: nothing,
       put: nothing,
       refine: nothing,
       shade: nothing,
@@ -109,8 +110,16 @@ export class Blank {
     // it has no light
   }
 
+  hour(): void {
+    // nor a sky
+  }
+
   beyond(): void {
     // nor anything far off
+  }
+
+  flash(): void {
+    // nor does anything get white
   }
 
   before(): boolean {
@@ -168,8 +177,8 @@ export class Slow {
   onmessage: ((e: { data: unknown }) => void) | null = null;
   private readonly jobs: { id: number; job: Job }[] = [];
 
-  postMessage(m: { id: number; job: Job }): void {
-    this.jobs.push(structuredClone(m));
+  postMessage(m: { id: number; job: Job }, transfer: ArrayBuffer[] = []): void {
+    this.jobs.push(structuredClone(m, { transfer }));
   }
 
   works(): void {
@@ -300,19 +309,29 @@ export class Stage {
     game.lineUp(make);
     game.begin(1);
     while (!game.race.running) game.step(idle());
-    // a test is about what it is about, not about who lets go a missile meanwhile
-    for (const v of game.vehicles) if (v !== game.me) v.special = null;
+    // a test is about what it is about, not about who lets go a missile meanwhile, or shot off at the lights
+    for (const v of game.vehicles) if (v !== game.me) Object.assign(v, { special: null, surge: 0 });
   }
 
   get me(): Vehicle {
     return this.game.me;
   }
 
-  /** So many seconds of it, with these hands. */
-  goes(seconds: number, hands: (v: Vehicle) => Partial<Controls>, others = true): void {
+  /** So many seconds of it, with these hands. The others are kept aside, all of them or all but one. */
+  goes(
+    seconds: number,
+    hands: (v: Vehicle) => Partial<Controls>,
+    others: boolean | Vehicle = true,
+  ): void {
     const { game } = this;
     for (let i = 0; i < seconds * 120; i++) {
-      if (others) for (const [k, v] of game.vehicles.entries()) if (v !== game.me) aside(v, k);
+      if (others)
+        for (const [k, v] of game.vehicles.entries()) {
+          if (v === game.me || v === others) continue;
+          aside(v, k);
+          // nor has any of them a trick to let go from there
+          game.bout?.tricks.gives(v, 0);
+        }
       game.step({ ...idle(), ...hands(game.me) });
       game.news.length = game.noises.length = 0;
     }
@@ -326,6 +345,16 @@ export class Stage {
   /** So many are on a vehicle. */
   loads(v: Vehicle, n: number): void {
     for (let i = 0; i < n; i++) v.load!.takes(v, 3, i & 255, v.x, v.y, v.z + 20);
+  }
+
+  /** Of its side it is the one who is free to go for something great: it has nothing on it, and the
+   * others that nobody drives have too much. */
+  frees(v: Vehicle): void {
+    for (const o of this.game.vehicles) {
+      if (o.driven || o.team !== v.team) continue;
+      while (o.load!.n) o.load!.loses(o.load!.n - 1);
+      if (o !== v) this.loads(o, 220);
+    }
   }
 
   /** A side has brought home so many. */

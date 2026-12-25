@@ -1,6 +1,7 @@
 import { ORDER } from './facing';
 import { clear, leafy } from './materials';
-import { opens, sumUp } from './openness';
+import { empties as noSums, opens, sumUp } from './openness';
+import { spent } from './spent';
 import type { Volume } from './volume';
 
 /** What a face of the ground has in place of its edges when it is lit as the ground above it is: the
@@ -56,6 +57,7 @@ export class Fours<T extends Uint32Array | Uint8Array> {
     if (this.n > this.all.length) {
       const more = this.make(Math.max(this.n, this.all.length * 2));
       more.set(this.all);
+      spent(this.all);
       this.all = more;
     }
     return at;
@@ -99,6 +101,15 @@ export interface MeshOptions {
 /** How many hidden faces in a row a rectangle may run over to reach the next one that is seen. */
 const OVER = 6;
 
+/*
+ * How all this is written: a big thing has a million cells and more, but a builder makes only two
+ * hundred things, so it is done before a browser has found out how to go about one long function.
+ * It makes a loop that goes on for long quick by itself, and throws that away where the loop ends
+ * and it comes to what it has never seen: with loop after loop in one function that is all it did,
+ * for every thing anew. So whatever goes over many cells is a small function here, called row by
+ * row, with nothing left to do after its loop. Such a one is made quick once and for good.
+ */
+
 /** Room for the blocks of one thing with a rim of nothing round it. All of this is used again for the
  * next, as making it anew costs more than all the rest. */
 let grid = new Uint8Array(0);
@@ -124,6 +135,23 @@ const faces = new Fours((n) => new Uint8Array(n));
 /** How much sky each face of a row sees. */
 const open = new Uint8Array(1024);
 
+/** Give back all this room, which is as much as the biggest thing took: after a grandstand that is
+ * ten times what a crate needs. The next thing makes as much as it takes. */
+export function empties(): void {
+  spent(grid, need, rows, sorted, quads.all, faces.all, ...lists.flatMap((l) => [l.all, l.at]));
+  grid = new Uint8Array(0);
+  need = new Uint8Array(0);
+  rows = new Int32Array(0);
+  sorted = new Int32Array(4096);
+  for (const l of lists) {
+    l.all = new Int32Array(4096);
+    l.at = new Uint16Array(4096);
+  }
+  quads.all = new Uint32Array(4096);
+  faces.all = new Uint8Array(4096);
+  noSums();
+}
+
 export function meshVolume(vol: Volume, { floor = true, plain = false }: MeshOptions = {}): Mesh {
   if (!lay(vol, null)) return meshed(vol, floor, plain);
   lay(vol, true);
@@ -136,40 +164,70 @@ export function meshVolume(vol: Volume, { floor = true, plain = false }: MeshOpt
  * at the first pane, and says so: glass is a mesh by itself. */
 function lay({ cells, sx, sy, sz }: Volume, glass: boolean | null): boolean {
   const X = sx + 2;
-  const L = X * (sy + 2);
+  const Y = sy + 2;
+  const L = X * Y;
   const all = L * (sz + 2);
   if (grid.length < all) {
+    spent(grid, need);
     grid = new Uint8Array(all);
     need = new Uint8Array(all);
   } else {
     grid.fill(0, 0, all);
     need.fill(0, 0, all);
   }
-  const Y = sy + 2;
-  if (rows.length < Y * (sz + 2) * ROW) rows = new Int32Array(Y * (sz + 2) * ROW);
-  rows.fill(0, 0, Y * (sz + 2) * ROW);
-  for (let z = 1, k = 0; z <= sz; z++)
-    for (let y = 1, r = (z * Y + 1) * ROW; y <= sy; y++, r += ROW) {
-      let i = 1 + X * y + L * z;
-      let first = 0;
-      let last = 0;
-      let some = 0;
-      for (const end = i + sx; i < end; i++, k++) {
-        const m = cells[k]!;
-        if (!m) continue;
-        if (clear(m) !== (glass ?? false)) {
-          if (glass === null) return true;
-          continue;
-        }
-        grid[i] = m;
-        if (!some++) first = i;
-        last = i;
-      }
-      if (!some) continue;
-      rows[r] = first;
-      rows[r + 1] = last;
-      rows[r + 2] = last - first + 1 - some;
+  const many = Y * (sz + 2) * ROW;
+  if (rows.length < many) {
+    spent(rows);
+    rows = new Int32Array(many);
+  } else rows.fill(0, 0, many);
+  for (let z = 1, k = 0; z <= sz; z++, k += sx * sy)
+    if (layLayer(cells, k, sx, sy, 1 + X + L * z, (z * Y + 1) * ROW, glass)) return true;
+  return false;
+}
+
+/** From cell `k` on into the grid from `i` on, and into the rows from `r` on. */
+function layLayer(
+  cells: Uint8Array,
+  k: number,
+  sx: number,
+  sy: number,
+  i: number,
+  r: number,
+  glass: boolean | null,
+): boolean {
+  for (let y = 0; y < sy; y++)
+    if (layRow(cells, k + y * sx, sx, i + y * (sx + 2), r + y * ROW, glass)) return true;
+  return false;
+}
+
+function layRow(
+  cells: Uint8Array,
+  k: number,
+  sx: number,
+  i: number,
+  r: number,
+  glass: boolean | null,
+): boolean {
+  const g = grid;
+  const kind = glass === true;
+  let first = 0;
+  let last = 0;
+  let some = 0;
+  for (const end = i + sx; i < end; i++, k++) {
+    const m = cells[k]!;
+    if (m === 0) continue;
+    if (clear(m) !== kind) {
+      if (glass === null) return true;
+      continue;
     }
+    g[i] = m;
+    if (some === 0) first = i;
+    some++;
+    last = i;
+  }
+  rows[r] = first;
+  rows[r + 1] = last;
+  rows[r + 2] = some === 0 ? 0 : last - first + 1 - some;
   return false;
 }
 
@@ -177,181 +235,329 @@ function lay({ cells, sx, sy, sz }: Volume, glass: boolean | null): boolean {
 function meshed({ sx, sy, sz }: Volume, floor: boolean, plain: boolean): Mesh {
   const X = sx + 2;
   const Y = sy + 2;
-  const L = X * Y;
-  const g = grid;
-  const n = need;
-
-  // which faces are to be seen at all
+  for (let d = 0; d < 6; d++) lists[d]!.n = 0;
   let top = 0;
-  for (const l of lists) l.n = 0;
-  for (let z = 1; z <= sz; z++)
-    for (let y = 1, r = (z * Y + 1) * ROW; y <= sy; y++, r += ROW) {
-      const last = rows[r + 1]!;
-      if (!last) continue;
-      top = z;
-      const before = X * y + L * z;
-      // what most of a big thing is, blocks with others all round them, is passed over
-      let [from, to] = [0, -1];
-      const by = r - ROW;
-      const on = r + ROW;
-      const under = r - Y * ROW;
-      const over = r + Y * ROW;
-      if (!(rows[r + 2]! | rows[by + 2]! | rows[on + 2]! | rows[under + 2]! | rows[over + 2]!)) {
-        from = Math.max(
-          rows[r]! + 1,
-          rows[by]! + X,
-          rows[on]! - X,
-          rows[under]! + L,
-          rows[over]! - L,
-        );
-        to = Math.min(
-          last - 1,
-          rows[by + 1]! + X,
-          rows[on + 1]! - X,
-          rows[under + 1]! + L,
-          rows[over + 1]! - L,
-        );
-      }
-      for (let i = rows[r]!; i <= last; i++) {
-        if (i === from && to > from) {
-          n.fill(HERE, from, to + 1);
-          i = to;
-          continue;
-        }
-        if (!g[i]) continue;
-        let bits =
-          (g[i + 1] ? 0 : 1) |
-          (g[i - 1] ? 0 : 2) |
-          (g[i + X] ? 0 : 4) |
-          (g[i - X] ? 0 : 8) |
-          (g[i + L] ? 0 : 16) |
-          (g[i - L] || !floor ? 0 : 32);
-        n[i] = bits | HERE;
-        for (let d = 0; bits; d++, bits >>= 1)
-          if (bits & 1) add(lists[d]!, i, d < 2 ? i - before : d < 4 ? y : z);
-      }
-    }
-  if (!plain) sumUp(n, X, Y, top + 2);
-
+  for (let z = 1; z <= sz; z++) if (findLayer(z, X, Y, floor)) top = z;
+  if (!plain) sumUp(need, X, Y, top + 2);
   quads.n = 0;
   faces.n = 0;
-  const stride = [1, X, L] as const;
-  for (const dir of ORDER) {
-    const list = lists[dir]!;
-    if (!list.n) continue;
-    const { axis, sign, u, v } = DIRS[dir];
-    const bit = 1 << dir;
-    const su = stride[u];
-    const sv = stride[v];
-    const out = stride[axis] * sign;
-    // the layers from the outside in, so that what lies behind is not worked out in vain
-    const order = outsideIn(list, sign, [sx, sy, top][axis]!);
-    for (let k = 0; k < list.n; k++) {
-      const i = order[k]!;
-      if (!(n[i]! & bit)) continue;
-      // as wide as it goes, over faces that something stands on too, but not to end on one
-      let w = 1;
-      for (let a = 1, at = i + su; ; a++, at += su)
-        if (n[at]! & bit) w = a + 1;
-        else if (!g[at + out] || a - w >= OVER) break;
-      let h = 1;
-      grow: for (let b = 1, at = i + sv; ; b++, at += sv) {
-        let some = 0;
-        for (let a = 0, c = at; a < w; a++, c += su)
-          if (n[c]! & bit) some = 1;
-          else if (!g[c + out]) break grow;
-        if (some) h = b + 1;
-        else if (b - h >= OVER) break;
-      }
-      const z = Math.floor(i / L);
-      const y = Math.floor((i - z * L) / X);
-      const x = i - z * L - y * X;
-      const q = quads.room(1);
-      const f = faces.room(w * h);
-      quads.all[q] = ((x - 1) | ((y - 1) << 10) | ((z - 1) << 20)) >>> 0;
-      quads.all[q + 1] = (w | (h << 10) | (dir << 20)) >>> 0;
-      quads.all[q + 2] = f / 4;
-      quads.all[q + 3] = 0;
-      const [ux, uy, uz] = UNIT[u];
-      const [vx, vy, vz] = UNIT[v];
-      const F = faces.all;
-      for (let b = 0, o = f; b < h; b++) {
-        let cx = x + b * vx;
-        let cy = y + b * vy;
-        let cz = z + b * vz;
-        if (plain) open.fill(15, 0, w);
-        else {
-          const at = [cx, cy, cz] as const;
-          opens(open, w, [axis, u, v], sign, [at[axis], at[u], at[v]]);
-        }
-        for (let a = 0, c = i + b * sv; a < w; a++, c += su, o += 4) {
-          n[c]! &= ~bit;
-          const e = c + out;
-          const m = g[c] || g[e]!;
-          // the eight cells round it, one step out: what stands there darkens its corners
-          let stands =
-            (n[e - su]! >> 6) |
-            ((n[e + su]! >> 6) << 1) |
-            ((n[e - sv]! >> 6) << 2) |
-            ((n[e + sv]! >> 6) << 3) |
-            ((n[e - su - sv]! >> 6) << 4) |
-            ((n[e + su - sv]! >> 6) << 5) |
-            ((n[e - su + sv]! >> 6) << 6) |
-            ((n[e + su + sv]! >> 6) << 7);
-          // and on which of its sides it goes on flat
-          let flat =
-            (n[c - su]! >> 6) |
-            ((n[c + su]! >> 6) << 1) |
-            ((n[c - sv]! >> 6) << 2) |
-            ((n[c + sv]! >> 6) << 3);
-          let tone = shadeOf(cx, cy, cz);
-          if (!plain && leafy(m)) {
-            const me = outOf(cx, cy, cz);
-            tone = Math.min(15, Math.round(tone * 0.62 + me * 3));
-            const west = outOf(cx - ux, cy - uy, cz - uz);
-            const east = outOf(cx + ux, cy + uy, cz + uz);
-            const south = outOf(cx - vx, cy - vy, cz - vz);
-            const north = outOf(cx + vx, cy + vy, cz + vz);
-            if (flat & 1 && west > me) stands |= 1;
-            if (flat & 2 && east > me) stands |= 2;
-            if (flat & 4 && south > me) stands |= 4;
-            if (flat & 8 && north > me) stands |= 8;
-            const by = (a: number, b: number): number =>
-              outOf(cx + a * ux + b * vx, cy + a * uy + b * vy, cz + a * uz + b * vz);
-            if (g[c - su - sv] && by(-1, -1) > me) stands |= 16;
-            if (g[c + su - sv] && by(1, -1) > me) stands |= 32;
-            if (g[c - su + sv] && by(-1, 1) > me) stands |= 64;
-            if (g[c + su + sv] && by(1, 1) > me) stands |= 128;
-            if (west < me) flat &= ~1;
-            if (east < me) flat &= ~2;
-            if (south < me) flat &= ~4;
-            if (north < me) flat &= ~8;
-          }
-          F[o] = m;
-          F[o + 1] = CORNERS[stands]!;
-          F[o + 2] = (open[a]! << 4) | tone;
-          F[o + 3] = EDGES[(stands & 15) | (flat << 4)]!;
-          cx += ux;
-          cy += uy;
-          cz += uz;
-        }
-      }
-    }
-  }
+  const size = [sx, sy, top] as const;
+  for (let k = 0; k < 6; k++) cover(ORDER[k]!, X, X * Y, size, plain);
   return {
     quads: quads.done,
     quadCount: quads.n / 4,
     faces: faces.done,
     faceCount: faces.n / 4,
-    size: [sx, sy, top],
+    size,
   };
 }
 
-const UNIT = [
-  [1, 0, 0],
-  [0, 1, 0],
-  [0, 0, 1],
-] as const;
+/** Find out which faces of a layer are to be seen at all, and whether there is anything in it. */
+function findLayer(z: number, X: number, Y: number, floor: boolean): boolean {
+  let some = false;
+  for (let y = 1, r = (z * Y + 1) * ROW; y < Y - 1; y++, r += ROW)
+    if (rows[r + 1] !== 0) {
+      findRow(y, z, X, Y, r, floor);
+      some = true;
+    }
+  return some;
+}
+
+function findRow(y: number, z: number, X: number, Y: number, r: number, floor: boolean): void {
+  const l = rows;
+  const L = X * Y;
+  const first = l[r]!;
+  const last = l[r + 1]!;
+  const before = X * y + L * z;
+  const by = r - ROW;
+  const on = r + ROW;
+  const under = r - Y * ROW;
+  const over = r + Y * ROW;
+  if ((l[r + 2]! | l[by + 2]! | l[on + 2]! | l[under + 2]! | l[over + 2]!) === 0) {
+    // what most of a big thing is, blocks with others all round them, is passed over
+    const from = Math.max(first + 1, l[by]! + X, l[on]! - X, l[under]! + L, l[over]! - L);
+    const to = Math.min(
+      last - 1,
+      l[by + 1]! + X,
+      l[on + 1]! - X,
+      l[under + 1]! + L,
+      l[over + 1]! - L,
+    );
+    if (to > from) {
+      find(first, from - 1, before, y, z, X, L, floor);
+      need.fill(HERE, from, to + 1);
+      find(to + 1, last, before, y, z, X, L, floor);
+      return;
+    }
+  }
+  find(first, last, before, y, z, X, L, floor);
+}
+
+/** The same for the blocks of a row from one cell to another. */
+function find(
+  from: number,
+  to: number,
+  before: number,
+  y: number,
+  z: number,
+  X: number,
+  L: number,
+  floor: boolean,
+): void {
+  const g = grid;
+  const n = need;
+  for (let i = from; i <= to; i++) {
+    if (g[i] === 0) continue;
+    const bits =
+      (g[i + 1] === 0 ? 1 : 0) |
+      (g[i - 1] === 0 ? 2 : 0) |
+      (g[i + X] === 0 ? 4 : 0) |
+      (g[i - X] === 0 ? 8 : 0) |
+      (g[i + L] === 0 ? 16 : 0) |
+      (floor && g[i - L] === 0 ? 32 : 0);
+    n[i] = bits | HERE;
+    if (bits !== 0) addAll(bits, i, i - before, y, z);
+  }
+}
+
+function addAll(bits: number, i: number, x: number, y: number, z: number): void {
+  if (bits & 1) add(lists[0]!, i, x);
+  if (bits & 2) add(lists[1]!, i, x);
+  if (bits & 4) add(lists[2]!, i, y);
+  if (bits & 8) add(lists[3]!, i, y);
+  if (bits & 16) add(lists[4]!, i, z);
+  if (bits & 32) add(lists[5]!, i, z);
+}
+
+function add(l: List, i: number, at: number): void {
+  if (l.n === l.all.length) {
+    const all = new Int32Array(l.n * 2);
+    all.set(l.all);
+    const ats = new Uint16Array(l.n * 2);
+    ats.set(l.at);
+    spent(l.all, l.at);
+    l.all = all;
+    l.at = ats;
+  }
+  l.all[l.n] = i;
+  l.at[l.n++] = at;
+  l.steps[at]!++;
+}
+
+/** What goes for all faces of the direction that is being drawn: its number, its axis and which way it
+ * looks along that, and along which axes its rectangles run; how far apart in the grid two cells are
+ * that lie side by side along those, and how far off what lies before a face is. */
+const way = {
+  dir: 0,
+  axis: 0,
+  sign: 0,
+  u: 0,
+  v: 0,
+  su: 0,
+  sv: 0,
+  out: 0,
+  X: 0,
+  L: 0,
+  plain: false,
+};
+
+/** All that is to be seen of a thing from one side, in as few rectangles as will do. */
+function cover(dir: number, X: number, L: number, size: Mesh['size'], plain: boolean): void {
+  const list = lists[dir]!;
+  if (list.n === 0) return;
+  const { axis, sign, u, v } = DIRS[dir]!;
+  const apart = [1, X, L] as const;
+  way.dir = dir;
+  way.axis = axis;
+  way.sign = sign;
+  way.u = u;
+  way.v = v;
+  way.su = apart[u];
+  way.sv = apart[v];
+  way.out = apart[axis] * sign;
+  way.X = X;
+  way.L = L;
+  way.plain = plain;
+  // the layers from the outside in, so that what lies behind is not worked out in vain
+  if (sorted.length < list.n) {
+    spent(sorted);
+    sorted = new Int32Array(list.n * 2);
+  }
+  outsideIn(list, sign, size[axis]);
+  coverAll(sorted, list.n, need, 1 << dir);
+}
+
+function coverAll(order: Int32Array, many: number, n: Uint8Array, bit: number): void {
+  for (let k = 0; k < many; k++) if ((n[order[k]!]! & bit) !== 0) rectangle(order[k]!, bit);
+}
+
+const axisOf = (axis: number, x: number, y: number, z: number): number =>
+  axis === 0 ? x : axis === 1 ? y : z;
+
+/** One rectangle, with its corner at a block whose face is still to be drawn. */
+function rectangle(i: number, bit: number): void {
+  const { dir, axis, sign, u, v, sv, X, L, plain } = way;
+  const w = wide(i, bit);
+  const h = high(i, w, bit);
+  const z = (i / L) | 0;
+  const y = ((i - z * L) / X) | 0;
+  const x = i - z * L - y * X;
+  const f = faces.room(w * h);
+  const q = quads.room(1);
+  const Q = quads.all;
+  Q[q] = ((x - 1) | ((y - 1) << 10) | ((z - 1) << 20)) >>> 0;
+  Q[q + 1] = w | (h << 10) | (dir << 20);
+  Q[q + 2] = f / 4;
+  Q[q + 3] = 0;
+  const deep = axisOf(axis, x, y, z);
+  const along = axisOf(u, x, y, z);
+  const across = axisOf(v, x, y, z);
+  if (plain) open.fill(15, 0, w);
+  for (let b = 0; b < h; b++) {
+    if (!plain) opens(open, w, axis, u, v, sign, deep, along, across + b);
+    faceRow(
+      i + b * sv,
+      f + b * w * 4,
+      w,
+      bit,
+      v === 0 ? x + b : x,
+      v === 1 ? y + b : y,
+      v === 2 ? z + b : z,
+    );
+  }
+}
+
+/** How wide it goes: over faces that something stands on too, but not to end on one. */
+function wide(i: number, bit: number): number {
+  const { su, out } = way;
+  const n = need;
+  const g = grid;
+  let w = 1;
+  for (let a = 1, at = i + su; ; a++, at += su)
+    if ((n[at]! & bit) !== 0) w = a + 1;
+    else if (g[at + out] === 0 || a - w >= OVER) return w;
+}
+
+/** And how high, being so wide. */
+function high(i: number, w: number, bit: number): number {
+  const { su, sv, out } = way;
+  let h = 1;
+  for (let b = 1, at = i + sv; ; b++, at += sv) {
+    const some = goesOn(at, w, su, out, bit);
+    if (some > 0) h = b + 1;
+    else if (some < 0 || b - h >= OVER) return h;
+  }
+}
+
+/** Whether a rectangle may go on over a row of so many faces: -1 not, 1 there is one among them that
+ * is still to be drawn. */
+function goesOn(at: number, w: number, su: number, out: number, bit: number): number {
+  const n = need;
+  const g = grid;
+  let some = 0;
+  for (let a = 0; a < w; a++, at += su)
+    if ((n[at]! & bit) !== 0) some = 1;
+    else if (g[at + out] === 0) return -1;
+  return some;
+}
+
+/** What the faces of one row of a rectangle look like: `w` of them from cell `c` on, which is at
+ * (x, y, z) in the grid, into the list from `o` on. */
+function faceRow(
+  c: number,
+  o: number,
+  w: number,
+  bit: number,
+  x: number,
+  y: number,
+  z: number,
+): void {
+  const { u, su, sv, out, plain } = way;
+  const n = need;
+  const g = grid;
+  const F = faces.all;
+  const ux = u === 0 ? 1 : 0;
+  const uy = u === 1 ? 1 : 0;
+  const uz = u === 2 ? 1 : 0;
+  for (let a = 0; a < w; a++, c += su, o += 4) {
+    n[c]! &= ~bit;
+    const e = c + out;
+    const m = g[c] || g[e]!;
+    // the eight cells round it, one step out: what stands there darkens its corners
+    let stands =
+      (n[e - su]! >> 6) |
+      ((n[e + su]! >> 6) << 1) |
+      ((n[e - sv]! >> 6) << 2) |
+      ((n[e + sv]! >> 6) << 3) |
+      ((n[e - su - sv]! >> 6) << 4) |
+      ((n[e + su - sv]! >> 6) << 5) |
+      ((n[e - su + sv]! >> 6) << 6) |
+      ((n[e + su + sv]! >> 6) << 7);
+    // and on which of its sides it goes on flat
+    let flat =
+      (n[c - su]! >> 6) |
+      ((n[c + su]! >> 6) << 1) |
+      ((n[c - sv]! >> 6) << 2) |
+      ((n[c + sv]! >> 6) << 3);
+    let tone = shadeOf(x + a * ux, y + a * uy, z + a * uz);
+    if (!plain && leafy(m)) {
+      const l = asLeaf(c, stands, flat, tone, x + a * ux, y + a * uy, z + a * uz);
+      stands = l & 255;
+      flat = (l >> 8) & 15;
+      tone = l >> 12;
+    }
+    F[o] = m;
+    F[o + 1] = CORNERS[stands]!;
+    F[o + 2] = (open[a]! << 4) | tone;
+    F[o + 3] = EDGES[(stands & 15) | (flat << 4)]!;
+  }
+}
+
+/** The same for a leaf, which seems to stand out among those round it or to lie behind them: what
+ * stands round it, on which sides it goes on flat, and how light it is, one after another in one
+ * number. */
+function asLeaf(
+  c: number,
+  stands: number,
+  flat: number,
+  tone: number,
+  x: number,
+  y: number,
+  z: number,
+): number {
+  const { su, sv } = way;
+  const g = grid;
+  const me = outOf(x, y, z);
+  const west = beside(x, y, z, -1, 0);
+  const east = beside(x, y, z, 1, 0);
+  const south = beside(x, y, z, 0, -1);
+  const north = beside(x, y, z, 0, 1);
+  let dark = stands;
+  if (flat & 1 && west > me) dark |= 1;
+  if (flat & 2 && east > me) dark |= 2;
+  if (flat & 4 && south > me) dark |= 4;
+  if (flat & 8 && north > me) dark |= 8;
+  if (g[c - su - sv] && beside(x, y, z, -1, -1) > me) dark |= 16;
+  if (g[c + su - sv] && beside(x, y, z, 1, -1) > me) dark |= 32;
+  if (g[c - su + sv] && beside(x, y, z, -1, 1) > me) dark |= 64;
+  if (g[c + su + sv] && beside(x, y, z, 1, 1) > me) dark |= 128;
+  let on = flat;
+  if (west < me) on &= ~1;
+  if (east < me) on &= ~2;
+  if (south < me) on &= ~4;
+  if (north < me) on &= ~8;
+  return dark | (on << 8) | (Math.min(15, Math.round(tone * 0.62 + me * 3)) << 12);
+}
+
+/** How far the leaf so far along and across from a place stands out. */
+function beside(x: number, y: number, z: number, a: number, b: number): number {
+  const { u, v } = way;
+  return outOf(
+    x + (u === 0 ? a : v === 0 ? b : 0),
+    y + (u === 1 ? a : v === 1 ? b : 0),
+    z + (u === 2 ? a : v === 2 ? b : 0),
+  );
+}
 
 /** How dark the four corners of a face are by what stands round it one step out, a bit for each of
  * those: west, east, south, north, then the corners between them. */
@@ -371,30 +577,24 @@ const EDGES = Uint8Array.from({ length: 256 }, (_, k) =>
   ),
 );
 
-function add(l: List, i: number, at: number): void {
-  if (l.n === l.all.length) {
-    const all = new Int32Array(l.n * 2);
-    all.set(l.all);
-    l.all = all;
-    const ats = new Uint16Array(l.n * 2);
-    ats.set(l.at);
-    l.at = ats;
-  }
-  l.all[l.n] = i;
-  l.at[l.n++] = at;
-  l.steps[at]!++;
-}
-
 /** The blocks of a list a layer at a time along its axis, the outermost first, else as they were. */
-function outsideIn({ all, at, n, steps }: List, sign: number, deep: number): Int32Array {
-  if (sorted.length < n) sorted = new Int32Array(n * 2);
+function outsideIn({ all, at, n, steps }: List, sign: number, deep: number): void {
   for (let k = 0, sum = 0; k < deep; k++) {
     const layer = sign > 0 ? deep - k : k + 1;
     const some = steps[layer]!;
     steps[layer] = sum;
     sum += some;
   }
-  for (let k = 0; k < n; k++) sorted[steps[at[k]!]!++] = all[k]!;
+  sortInto(sorted, all, at, n, steps);
   steps.fill(0, 0, deep + 1);
-  return sorted;
+}
+
+function sortInto(
+  out: Int32Array,
+  all: Int32Array,
+  at: Uint16Array,
+  n: number,
+  next: Int32Array,
+): void {
+  for (let k = 0; k < n; k++) out[next[at[k]!]!++] = all[k]!;
 }

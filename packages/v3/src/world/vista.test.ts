@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { Hills } from '../engine/afar';
 import { about, type Area } from '../engine/area';
 import type { Rows } from '../engine/plain';
 import type { Renderer } from '../engine/renderer';
@@ -78,8 +79,8 @@ test('the ground in the picture is built before all that lies beside and behind 
   }
   expect(last).toBeLessThan(squares.length * 0.55);
   // it is all there once those are, whatever is still missing behind one
-  const mesh = { size: [SQUARE, SQUARE, 8] };
   const bytes = (): Uint8Array => new Uint8Array(SQUARE * SQUARE);
+  const mesh = { size: [SQUARE, SQUARE, 8], quads: bytes(), faces: bytes() };
   for (const s of squares.slice(0, last + 1))
     s.then({ mesh, heights: bytes(), tops: bytes(), soil: bytes() });
   expect(land.ready(all, x, y)).toBeGreaterThan(0.93);
@@ -96,12 +97,19 @@ test('a world is looked over from afar in a hurry first, and better when there i
   const refined: number[] = [];
   const shaded: Area[] = [];
   let hills: unknown = null;
+  let rounds = 0;
   const plain = {
     lay: () => (put.length = 0),
+    anew: () => rounds++,
     put: ({ from }: Rows) => put.push(from),
     refine: ({ from }: Rows) => refined.push(from),
   };
-  const r = { plain, beyond: (_: unknown, h: unknown) => (hills = h) };
+  let mirrors = 0;
+  const r = {
+    plain,
+    mirror: { clear: () => mirrors++ },
+    beyond: (_: unknown, h: Hills | null) => (hills = h && [h.corners.byteLength, h.order.length]),
+  };
   const vista = new Vista(r as unknown as Renderer, pool, 'arena', arena, (a) => shaded.push(a));
   const [far] = pool.takes('beyond');
   const quick = pool.takes('plain');
@@ -113,11 +121,12 @@ test('a world is looked over from afar in a hurry first, and better when there i
   expect(rows.length * 4).toBe(arena.whole.y1 - arena.whole.y0);
   const wide = (arena.whole.x1 - arena.whole.x0) / 4;
   const strip = (a: Asked): void => {
-    const { from, rows } = a.job as Extract<Job, { kind: 'plain' }>;
-    a.then({ from, colours: new Uint8Array(wide * rows * 4) });
+    const { from, rows, quick } = a.job as Extract<Job, { kind: 'plain' }>;
+    a.then({ from, colours: new Uint8Array(wide * rows * 4), quick });
   };
   quick.slice(1).forEach(strip);
-  far!.then('hills');
+  const land: Hills = { corners: new ArrayBuffer(8), order: new Uint32Array(6), cake: [] };
+  far!.then(land);
   expect(vista.there).toBe(false);
   expect(pool.all.length).toBe(0);
   strip(quick[0]!);
@@ -130,11 +139,38 @@ test('a world is looked over from afar in a hurry first, and better when there i
   // nothing of it is on the chip before that world is the one that is looked at
   expect([put.length, hills]).toEqual([0, null]);
   vista.shows();
-  expect([put.length, shaded.length, hills]).toEqual([quick.length, quick.length, 'hills']);
+  expect([put.length, shaded.length, hills]).toEqual([quick.length, quick.length, [8, 6]]);
+  // that is on the chip now, and nobody has a use for it here any more
+  expect(land.corners.byteLength + land.order.length).toBe(0);
   strip(fine[0]!);
   expect(refined.length).toBe(1);
+  // for the next round the renderer has it all, and only the shadows are worked out again
+  vista.shows();
+  expect([put.length, rounds, shaded.length]).toEqual([quick.length, 1, quick.length + 1]);
+  expect([hills, mirrors]).toEqual([[8, 6], 1]);
+  expect(shaded.at(-1)).toEqual(arena.whole);
   vista.leave();
   expect(fine[1]!.rank()).toBe(Infinity);
   strip(fine[1]!);
   expect(refined.length).toBe(1);
+});
+
+test('what a phone kept of the finer look is not looked at again', () => {
+  const pool = new Asks();
+  const r = {} as unknown as Renderer;
+  const vista = new Vista(r, pool, 'arena', arena, () => undefined);
+  pool.takes('beyond')[0]!.then('hills');
+  const strips = pool.takes('plain');
+  const wide = (arena.whole.x1 - arena.whole.x0) / 4;
+  strips.forEach((a, k) => {
+    const { from, rows } = a.job as Extract<Job, { kind: 'plain' }>;
+    // it had all but two of them
+    a.then({ from, colours: new Uint8Array(wide * rows * 4), quick: k === 3 || k === 7 });
+  });
+  expect(vista.there).toBe(true);
+  const again = pool.takes('plain').map(({ job }) => job as Extract<Job, { kind: 'plain' }>);
+  expect(again.map((j) => j.quick)).toEqual([false, false]);
+  expect(again.map((j) => j.from)).toEqual(
+    [3, 7].map((k) => (strips[k]!.job as Extract<Job, { kind: 'plain' }>).from),
+  );
 });

@@ -23,6 +23,7 @@ import {
 } from './lake';
 import type { Ice, Tufts } from '../engine/kept';
 import type { Mat4 } from '../engine/math';
+import { HOURS, type Hours } from './moods';
 import type { Arena, Rules } from './pitch';
 import { EARTH, MOON, type Air } from './air';
 import { layMoon, MOON_BASE, MOON_DAY, moonCourse, moonFloor, moonGround, moonLies } from './moon';
@@ -66,9 +67,11 @@ export interface World {
   readonly hard?: readonly number[];
   /** Where there is water in it. */
   readonly waters?: Waters;
-  /** The light of its day, and how high the tallest thing stands that throws a shadow in it. */
+  /** The light of its day, and how high the tallest thing stands that throws a shadow in it; and what
+   * hours it has, if it is not always the same one there. */
   readonly day: Light;
   readonly high: number;
+  readonly hours?: Hours;
   /** What tyres run on there: the road, what they leave on it, the earth beside it, and that when it
    * is trodden. */
   readonly tyres: readonly [number, number, number, number];
@@ -236,12 +239,13 @@ const PITCH = {
   ground: arenaGround,
   floor: arenaFloor,
   lies: () => LEVEL,
-  things: ['prize'],
+  things: ['cannon', 'prize'],
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
     ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
   ],
   day: ARENA_DAY,
+  hours: HOURS.arena,
   high: 146,
   tyres: TOWN_TYRES,
   arena: ARENA,
@@ -258,6 +262,7 @@ const MOONS = {
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: MOON_DAY,
+  hours: HOURS.moon,
   high: 220,
   tyres: [M.moon, M.moonDark, M.moon, M.moonDark],
   dust: [M.moonPale, M.moonLight],
@@ -275,6 +280,7 @@ const FAIRS = {
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: FAIR_DAY,
+  hours: HOURS.fair,
   tufts: { on: [M.beach, M.beachLight], of: [M.leafPale, M.dryGrass], many: 0.2 },
   high: 250,
   tyres: [M.beach, M.beachDeep, M.beach, M.beachDark],
@@ -289,10 +295,11 @@ const GULCHES = {
   floor: gulchFloor,
   lies: () => LEVEL,
   runs: gulchRuns,
-  things: ['hoodoo', 'bird-vulture', 'wheel-way', 'prize'],
+  things: ['hoodoo', 'bird-vulture', 'wheel-way', 'gold', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: GULCH_DAY,
+  hours: HOURS.gulch,
   tufts: { on: [M.desert, M.desertLight], of: [M.leafPale, M.dryGrass], many: 0.34 },
   high: 380,
   tyres: [M.desert, M.desertDark, M.desert, M.desertDark],
@@ -313,10 +320,11 @@ const LAKES = {
   slick: [
     ...[M.ice, M.iceDeep, M.iceLight, M.iceWhite, M.iceDark, M.rinkRed, M.rinkBlue, M.snowDeep],
   ],
-  things: ['bait', 'cod', 'prize'],
+  things: ['bait', 'cod', 'wheel-way', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: LAKE_DAY,
+  hours: HOURS.lake,
   high: 380,
   tyres: [M.ice, M.iceDeep, M.snow, M.snowDeep],
   dust: [M.snow, M.iceWhite],

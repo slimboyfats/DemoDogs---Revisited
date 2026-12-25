@@ -53,13 +53,13 @@ describe('a locker', () => {
 
   it('counts what was done in a round once, however often it is asked', () => {
     const locker = new Locker(stash());
-    const deeds = does(new Deeds(), ['wreck']);
+    const deeds = does(new Deeds(), ['shot'], ['wreck']);
     for (let i = 0; i < 5; i++) expect(locker.counts(deeds, 'arena')).toEqual([]);
     expect([locker.far('confetti'), locker.far('smoke')]).toEqual([1, 1]);
     // what is won in one place only does not get on in another
-    expect(locker.counts(does(deeds, ['wreck']), 'moon')).toEqual([]);
+    expect(locker.counts(does(deeds, ['shot'], ['wreck']), 'moon')).toEqual([]);
     expect([locker.far('confetti'), locker.far('smoke')]).toEqual([1, 2]);
-    expect(locker.counts(does(deeds, ['wreck', 2]), 'arena')).toEqual(['confetti']);
+    expect(locker.counts(does(deeds, ['shot', 2], ['wreck', 2]), 'arena')).toEqual(['confetti']);
     expect(locker.counts(deeds, 'arena')).toEqual([]);
     expect([locker.far('confetti'), locker.far('smoke')]).toEqual([3, 4]);
   });
@@ -81,17 +81,17 @@ describe('a locker', () => {
   it('does not count twice what those who play together work out anew', () => {
     const locker = new Locker(stash());
     const deeds = new Deeds();
-    const dodges = (seed: number, n: number): string[] => {
+    const sails = (seed: number, n: number): string[] => {
       deeds.begins(seed);
       return Array.from({ length: n }, () => {
-        deeds.did('dodge');
+        deeds.did('sail');
         return locker.counts(deeds, 'lake');
       }).flat();
     };
-    expect(dodges(77, 2)).toEqual([]);
-    expect(dodges(77, 2)).toEqual([]);
+    expect(sails(77, 2)).toEqual([]);
+    expect(sails(77, 2)).toEqual([]);
     expect(locker.far('snow')).toBe(2);
-    expect(dodges(78, 1)).toEqual(['snow']);
+    expect(sails(78, 1)).toEqual(['snow']);
   });
 
   it('has on what was won at once, until one picks what to wear', () => {
@@ -142,5 +142,27 @@ describe('a locker', () => {
       chose: '1000',
     });
     expect(stashOf(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+  });
+
+  it('knows what is nearest to being won by what was done in a round', () => {
+    const locker = new Locker(stash());
+    // nothing was done that counts, or not here
+    expect(locker.nearest(does(new Deeds()), 'arena')).toBeNull();
+    const deeds = does(new Deeds(), ['round'], ['got', 2000], ['shot']);
+    locker.counts(deeds, 'arena');
+    // two more shots out of the cannon are sooner had than most of a heap of blocks
+    expect(prizeOf(locker.nearest(deeds, 'arena')!)).toMatchObject({
+      deed: 'shot',
+      where: 'arena',
+    });
+    // where that is not won it is the rounds themselves
+    expect(prizeOf(locker.nearest(deeds, 'moon')!)).toMatchObject({ deed: 'round', where: 'any' });
+    // nor is what would take a whole week like that
+    const slow = does(new Deeds(), ['air', 2]);
+    locker.counts(slow, 'moon');
+    expect(locker.nearest(slow, 'moon')).toBeNull();
+    // what is won already is not told of
+    const all = new Locker({ ...stash(), has: [...PRIZES] });
+    expect(all.nearest(deeds, 'arena')).toBeNull();
   });
 });

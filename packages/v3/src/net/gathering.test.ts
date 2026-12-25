@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { heatOf, type Cup, type Result } from '../game/cup';
 import { idle } from '../game/vehicle';
+import { Days, HOURS } from '../world/moods';
 import type { WorldName } from '../world/worlds';
 import { GONE } from './log';
 import { TURN } from './match';
@@ -105,6 +106,26 @@ describe('those who come together', () => {
     expect(p.phones.map((q) => q.room.plan.world)).toEqual(['town', 'town', 'town']);
   });
 
+  it('have their first round in an arena by day, and the next ones there at other hours', () => {
+    const p = new Party(3);
+    const plays = (world: 'arena' | 'moon'): string => {
+      p.boss.room.plans({ world, laps: 1 });
+      p.begin(1);
+      const hours = p.phones.map(({ room }) =>
+        new Days({ arena: 1, moon: 3 }).next(world, HOURS[world], room.start!.seed),
+      );
+      p.boss.room.end();
+      p.pass(1);
+      expect(new Set(hours).size).toBe(1);
+      return hours[0]!.name;
+    };
+    expect([plays('arena'), plays('moon'), plays('arena')]).toEqual(['sunny', 'sunny', 'golden']);
+    // whoever has the say after that knows how often they have been there
+    p.goes(p.boss);
+    p.pass(3);
+    expect([plays('arena'), plays('arena')]).toEqual(['sunny', 'rainbow']);
+  });
+
   it('do not play with a page of another build, but say that there is one', () => {
     const air = new Air(GOOD);
     const page = (name: string, build: string) => new Phone(name, air, undefined, name, build);
@@ -176,6 +197,24 @@ describe('what those who play together have on', () => {
     p.phones[2]!.room.be({ wears: 'x'.repeat(4000) });
     p.pass(6);
     expect(seen(p)[0]).toEqual(['', '4431', '']);
+  });
+});
+
+describe('how it stands between friends', () => {
+  it('is told by whoever has the say, and stays when that is somebody else', () => {
+    const p = new Party(3);
+    const now = { has: { 'key-b1': 2 }, crown: 'key-c2', cone: '' };
+    p.boss.room.plans({ ...p.boss.room.plan, tally: now });
+    p.pass(1);
+    p.goes(p.phones[0]!);
+    p.pass(3);
+    expect(p.say).toBe('b1 b1');
+    p.begin(1);
+    for (const { room } of p.phones) expect(room.start!.tally).toEqual(now);
+    // what cannot be is not believed: the others go by what was said before that
+    p.boss.room.plans({ ...p.boss.room.plan, tally: { ...now, has: { 'key-b1': 77 } } });
+    p.pass(1);
+    expect(p.phones[1]!.room.plan.tally).toEqual(now);
   });
 });
 

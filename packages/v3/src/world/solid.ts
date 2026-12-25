@@ -13,6 +13,7 @@ import { cube, sq } from '../engine/exact';
 import { apply, within, type Mat4 } from '../engine/math';
 import type { Brush } from '../engine/batch';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { sent } from '../engine/spent';
 import type { Area } from '../engine/area';
 import { COARSE, type Crowd, type Distant, type Shaped } from '../engine/shaped';
 import type { Volume } from '../engine/volume';
@@ -422,6 +423,8 @@ export class Mender {
     private readonly r: Renderer,
     private readonly errands: Errands,
     private readonly seen: (s: Solid) => boolean,
+    /** A part of something that moves is to be where it is now, and not where it was last drawn. */
+    private readonly settles: (s: Solid) => void,
     private readonly fell: Fell,
     private readonly crumb: (x: number, y: number, z: number, m: number, from: Solid) => void,
   ) {}
@@ -479,6 +482,7 @@ export class Mender {
         ? this.r.upload(done.mesh, model.h.passes)
         : this.r.upload(NOTHING, model.h.passes);
       if (s.rough) s.rough = this.r.upload(done.rough ?? NOTHING, PASS.above);
+      sent(done.mesh, done.rough);
       for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
       if (s.stood) s.spoil(this.r);
     };
@@ -496,6 +500,7 @@ export class Mender {
       (done) => {
         if (late()) return;
         s.busy = false;
+        if (done.bits.length || done.crumbs.length) this.settles(s);
         // take out here what came away there
         let off = 0;
         const clear = (i: number): number => {
@@ -525,7 +530,7 @@ export class Mender {
       },
       (done) => {
         // what fell off it is seen where it was until it is there as a piece of its own
-        if (!late() && !done.bits.length) shows(done);
+        if (!shown && !late() && !done.bits.length) shows(done);
       },
     );
   }

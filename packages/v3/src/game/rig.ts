@@ -5,6 +5,7 @@ import type { Part, Vehicle } from '../models/kit';
 import type { Pose } from '../models/place';
 import type { Assembled } from '../work/jobs';
 import { letGo, makeModel, Solid, type Model } from '../world/solid';
+import { GUNS } from './seats';
 
 /** What vehicles of one make share while they are whole. */
 export interface Stock {
@@ -39,9 +40,6 @@ export function dropStock(r: Renderer, { models, frames }: Stock): void {
   }
   for (const h of all) r.release(h);
 }
-
-/** What a car has on its roof to shoot with. */
-const GUNS: ReadonlySet<string> = new Set(['gun', 'pod']);
 
 /** One part of a vehicle on the road: it has blocks to lose, and can come off. */
 export class RigPart extends Solid {
@@ -83,16 +81,19 @@ export class Rig {
   /** Where nobody shoots, cars come without their guns. */
   bare(): void {
     for (const p of this.parts) if (GUNS.has(p.part.name)) p.off = p.gone = true;
+    this.prune();
+  }
+
+  /** What hangs on a part that is gone is gone with it. */
+  prune(): void {
+    for (const s of this.parts) if (s.on?.gone) s.gone = true;
   }
 
   /** Put every part in its place: the vehicle at `at`, its parts turned by `pose`, moved up by `lift`. */
   place(at: Mat4, pose: Pose, lift: Readonly<Record<string, number>> = {}): void {
+    this.prune();
     for (const s of this.parts) {
       if (s.gone) continue;
-      if (s.on?.gone) {
-        s.gone = true;
-        continue;
-      }
       const { part: p } = s;
       const t = pose[p.name] ?? NONE;
       const left = p.flip ?? false;

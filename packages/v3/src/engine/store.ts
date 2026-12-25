@@ -69,8 +69,9 @@ export const ROW = 2048;
  * four thousand of them. Each page more is one call more in every pass. */
 const PAGE = { quads: 64, faces: 512 } as const;
 
-/** So many pages does an arena come to by the end of a round. */
-const WHOLE = 9;
+/** So many pages are there from the start: a whole round takes four or five of them, and one in thirty
+ * came to a seventh. */
+const WHOLE = 7;
 
 export class Store {
   readonly pages: Page[] = [];
@@ -212,7 +213,6 @@ export class Store {
     const { gl } = this;
     const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE;
     bind(gl, 0, tex);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     let from = 0;
     const n = data.length / 4;
     while (from < n) {

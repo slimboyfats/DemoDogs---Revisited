@@ -32,6 +32,9 @@
     <link rel="stylesheet" href="/src/ui/page.css" />
     <link rel="stylesheet" href="/src/ui/arena.css" />
     <link rel="stylesheet" href="/src/ui/wear.css" />
+    <link rel="stylesheet" href="/src/ui/stacks.css" />
+    <link rel="stylesheet" href="/src/ui/moves.css" />
+    <link rel="stylesheet" href="/src/ui/feud.css" />
     <link rel="stylesheet" href="/src/ui/big.css" />
   </head>
   <body>
@@ -39,15 +42,6 @@
     <div id="names"></div>
 
     <div id="hud" hidden>
-      <div id="ache"></div>
-      <div id="tags"></div>
-      <div id="sums"></div>
-      <div id="goals"></div>
-      <svg id="aim" viewBox="0 0 60 60" hidden>
-        <path d="M4 18V4h14M42 4h14v14M56 42v14H42M18 56H4V42" />
-        <path d="M4 18V4h14M42 4h14v14M56 42v14H42M18 56H4V42" />
-      </svg>
-      <svg id="me" viewBox="0 0 30 28"><path d="M10 2h10v10h8L15 26 2 12h8z" /></svg>
       <div class="stand" id="stand">
         <div class="count" id="place"><b>8</b><i>/8</i></div>
         <div class="chip" id="lap"><span>LAP</span> <b>1/3</b></div>
@@ -59,10 +53,13 @@
           <div class="chip" id="what"></div>
         </div>
       </div>
+      <!-- where the game draws them into the picture: what one carries, how much more pays more, what is
+      at stake, who has the most, what both sides have, and in an arena the map -->
       <div class="stand" id="haul" hidden>
-        <div class="count"><b>0</b></div>
-        <div class="chip" hidden></div>
-        <ol></ol>
+        <div id="pile"></div>
+        <div id="room"></div>
+        <div id="stake" hidden></div>
+        <div id="ladder" hidden></div>
         <div id="won"></div>
       </div>
       <div id="score" hidden></div>
@@ -119,7 +116,7 @@
         <div id="so-far"></div>
         <button class="slab where" id="where"></button>
         <div class="row" id="ways">
-          <button class="slab go" id="play">PLAY</button>
+          <button class="slab go" id="play">PLAY<small id="feud" hidden></small></button>
           <button class="slab" id="online">ONLINE</button>
           <button class="slab" id="anew">NEW CUP</button>
         </div>
@@ -147,12 +144,20 @@
       </div>
     </div>
 
+    <div id="stacks" hidden>
+      <div class="faces"></div>
+      <div class="feet"></div>
+      <h2>WHO<br />WINS?</h2>
+    </div>
+
     <div class="board" id="board" hidden>
       <ol></ol>
       <div>
         <h1></h1>
         <p></p>
+        <div class="feud" hidden></div>
         <div class="wins" hidden></div>
+        <div class="near" hidden></div>
         <button class="slab go" id="again">ONCE MORE</button>
         <div class="row">
           <button class="slab" id="next"></button>
@@ -166,6 +171,7 @@
       <div>
         <h1></h1>
         <p></p>
+        <div class="feud" hidden></div>
         <div class="wins" hidden></div>
         <div class="tally" hidden></div>
         <div class="tour"></div>
@@ -237,7 +243,10 @@
         <button class="slab go" id="so-be-it">OK</button>
       </div>
     </div>
-    <div id="loading"><canvas class="logo"></canvas><span>Building the arena</span><i></i></div>
+    <div id="wipe" hidden></div>
+    <div id="loading">
+      <canvas class="logo"></canvas><span>Building the arena</span><b></b><small></small><i></i>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

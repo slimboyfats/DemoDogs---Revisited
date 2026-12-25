@@ -64,6 +64,9 @@ export interface Arena {
   /** The crates, and the plates with something for the tank. */
   readonly crates: readonly Spot[];
   readonly pads: readonly Spot[];
+  /** Where a train crosses it from edge to edge: at this `x`, from `-y` to `y`; and another one where
+   * that is turned half round. */
+  readonly rails?: { readonly x: number; readonly y: number };
 }
 
 /** Which way one looks at a vehicle that stands there to be picked: 0 is up the map. */
@@ -219,26 +222,39 @@ const PLATES = { small: 23, big: 42 } as const;
 
 /** Things by the square of 64 they are in, for what is asked of every block there is. */
 export class Near<T extends { readonly x: number; readonly y: number }> {
-  private readonly squares = new Array<T[] | undefined>(128 * 128).fill(undefined);
+  /** Which squares they reach into: sorted once somebody asks, as every page and every builder reads the
+   * script of all the arenas, wherever they are. */
+  private squares: (T[] | undefined)[] | null = null;
 
-  constructor(all: readonly T[], reach: (t: T) => number) {
-    for (const t of all) {
-      const r = reach(t);
+  constructor(
+    private readonly all: () => readonly T[],
+    private readonly reach: (t: T) => number,
+  ) {}
+
+  private sorted(): (T[] | undefined)[] {
+    const squares = new Array<T[] | undefined>(128 * 128).fill(undefined);
+    for (const t of this.all()) {
+      const r = this.reach(t);
       for (let b = Math.floor((t.y - r) / 64); b <= Math.floor((t.y + r) / 64); b++)
         for (let a = Math.floor((t.x - r) / 64); a <= Math.floor((t.x + r) / 64); a++) {
-          (this.squares[(b + 64) * 128 + a + 64] ??= []).push(t);
+          (squares[(b + 64) * 128 + a + 64] ??= []).push(t);
         }
     }
+    return squares;
   }
 
   at(x: number, y: number): readonly T[] | undefined {
-    return this.squares[(Math.floor(y / 64) + 64) * 128 + Math.floor(x / 64) + 64];
+    const squares = (this.squares ??= this.sorted());
+    return squares[(Math.floor(y / 64) + 64) * 128 + Math.floor(x / 64) + 64];
   }
 }
 
 /** The plates under what fills the tank, let into the ground: steel in a rim of black and yellow. */
 export function plates(pads: readonly Spot[]): (x: number, y: number, roll: number) => number {
-  const near = new Near(pads, (p) => (p.big ? PLATES.big : PLATES.small));
+  const near = new Near(
+    () => pads,
+    (p) => (p.big ? PLATES.big : PLATES.small),
+  );
   return (x, y, roll) => {
     const l = near.at(x, y);
     if (!l) return 0;
@@ -271,8 +287,13 @@ type Along = [x: number, y: number, a: number];
 const SCREENS = { behind: 3, clear: 40 } as const;
 
 export class Pitch extends Yard {
-  /** Where a big screen stands. */
+  /** Where a big screen stands, or whatever else there is only one thing for. */
   private readonly screened: Box[] = [];
+
+  /** Nothing else is to stand there from now on. */
+  protected keeps(b: Box): void {
+    this.screened.push(b);
+  }
 
   /** Whether that is in the way of a place. */
   protected behind(x: number, y: number, by: number = SCREENS.clear): boolean {

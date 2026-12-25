@@ -12,6 +12,15 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** Have an element that holds nothing but words say this. As `textContent` has it these would be new
+ * words, and all over the picture whose looks go by what there is in others (`:has`, `:empty`) would
+ * be looked over again; so it is the same ones with other letters. */
+export function says(e: Element, text: string): void {
+  const words = e.firstChild;
+  if (text && words instanceof Text) words.data = text;
+  else e.textContent = text;
+}
+
 /** Do something to the page only when what it shows is not what it showed. */
 export function shows<T>(put: (now: T, before: T | undefined) => void): (now: T) => void {
   let was: T | undefined;
@@ -60,18 +69,19 @@ export function sign(rows: readonly string[], is = ''): SVGSVGElement {
   return e;
 }
 
-/** What there is to be had in an arena: a cube, seen from a corner, each side in a light of its
- * own. */
+/** What there is to be had in an arena: a cube, seen from a corner, each side in a light of its own; in
+ * a box of 24 by 26. */
+export const CUBE = [
+  ['M12 1 23 7v12l-11 6L1 19V7z', '#14264f'],
+  ['M12 3 20.6 7.7 12 12.4 3.4 7.7z', '#fff3a8'],
+  ['M2.8 9.3 11 13.8v8.6l-8.2-4.5z', '#ffd21f'],
+  ['M21.2 9.3 13 13.8v8.6l8.2-4.5z', '#e08f00'],
+] as const;
 export function cube(): SVGSVGElement {
   const e = document.createElementNS(SVG, 'svg');
   e.setAttribute('viewBox', '0 0 24 26');
   e.setAttribute('class', 'cube');
-  for (const [d, fill] of [
-    ['M12 1 23 7v12l-11 6L1 19V7z', '#14264f'],
-    ['M12 3 20.6 7.7 12 12.4 3.4 7.7z', '#fff3a8'],
-    ['M2.8 9.3 11 13.8v8.6l-8.2-4.5z', '#ffd21f'],
-    ['M21.2 9.3 13 13.8v8.6l8.2-4.5z', '#e08f00'],
-  ] as const) {
+  for (const [d, fill] of CUBE) {
     const path = document.createElementNS(SVG, 'path');
     path.setAttribute('d', d);
     path.setAttribute('fill', fill);
@@ -135,6 +145,16 @@ export const STAR = [
   '..#######..',
   '.####.####.',
   '.##.....##.',
+] as const;
+/** Over whoever has it in for the one here. */
+export const HORNS = [
+  '##........##',
+  '##........##',
+  '###......###',
+  '.##......##.',
+  '.####..####.',
+  '..########..',
+  '...######...',
 ] as const;
 /** What there is to be won in all the arenas together. */
 export const CUP = [

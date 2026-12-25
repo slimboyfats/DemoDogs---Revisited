@@ -1,6 +1,8 @@
 import { known } from '../game/coach';
 import { cupOf, type Cup } from '../game/cup';
+import { feuds, feudsOf, type Feuds } from '../game/feud';
 import { stash, stashOf, type Stash } from '../game/locker';
+import { isTally, type Tally } from '../game/tally';
 import type { Rules } from '../world/pitch';
 
 /** A cup that was begun, and what the one here drives in it. */
@@ -40,8 +42,10 @@ export interface Kept {
   knows: string[];
   /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
   bones: Record<string, number>;
-  /** The most blocks they ever brought home, or had on, in a round of each arena. */
+  /** The most blocks they ever brought home, or had on, in a round of each arena; and how many of
+   * those there were, which says what hour it is there. */
   bests: Record<string, number>;
+  been: Record<string, number>;
   /** The cups they are in the middle of, by how they are played, and which of them is the one that
    * is on, if any; and the best they ever came in in one, 1 for first. */
   cups: Partial<Record<Rules, Begun>>;
@@ -49,6 +53,10 @@ export interface Kept {
   won: Partial<Record<Rules, number>>;
   /** The things that were won for the dog and what it drives, and what of that it wears. */
   stash: Stash;
+  /** Who of the dogs has it in for them, and how it stands between them. */
+  feuds: Feuds;
+  /** How it stood between them and their friends, and in which room, null: there is nothing yet. */
+  friends: { readonly room: string; readonly tally: Tally } | null;
 }
 
 const NAME = 'demodogs.v3';
@@ -73,10 +81,13 @@ const FIRST: Kept = {
   knows: [],
   bones: {},
   bests: {},
+  been: {},
   cups: {},
   cup: '',
   won: {},
   stash: stash(),
+  feuds: feuds(),
+  friends: null,
 };
 
 const NUMBERS = [
@@ -97,8 +108,9 @@ const NUMBERS = [
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
   const kept: Kept = {
-    ...{ ...FIRST, knows: [], bones: {}, bests: {}, cups: {}, won: {} },
+    ...{ ...FIRST, knows: [], bones: {}, bests: {}, been: {}, cups: {}, won: {} },
     stash: stash(),
+    feuds: feuds(),
   };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
@@ -116,6 +128,8 @@ export function read(text: string | null): Kept {
       if (typeof v === 'number') kept.bones[k] = v & 7;
     for (const [k, v] of Object.entries(was.bests ?? {}))
       if (typeof v === 'number' && v > 0) kept.bests[k] = v;
+    for (const [k, v] of Object.entries(was.been ?? {}))
+      if (Number.isInteger(v) && (v as number) > 0) kept.been[k] = v as number;
     for (const by of ['teams', 'solo'] as const) {
       const begun = (was.cups as Partial<Record<Rules, { make?: unknown }>> | undefined)?.[by];
       const cup = cupOf(begun);
@@ -125,6 +139,9 @@ export function read(text: string | null): Kept {
       if (typeof best === 'number' && best > 0) kept.won[by] = best;
     }
     kept.stash = stashOf(was.stash);
+    kept.feuds = feudsOf(was.feuds);
+    const { room, tally } = (was.friends ?? {}) as { room?: unknown; tally?: unknown };
+    if (typeof room === 'string' && isTally(tally)) kept.friends = { room, tally };
   } catch {
     // not ours, or spoilt: begin again
   }

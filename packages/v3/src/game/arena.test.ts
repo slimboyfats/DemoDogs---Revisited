@@ -459,6 +459,8 @@ describe('driving in an arena', () => {
     const [, driven, least, most] = of;
     for (const tall of ['mech', 'bigpaw', 'bruiser'] as const) {
       const { game } = stage;
+      // the glove alone, and not what whoever punches can do besides
+      game.tricks = false;
       const there = (): Vehicle | undefined => game.vehicles.find((v) => v.name === tall);
       // two sit out, others each time
       do stage.again('wasp');
@@ -480,6 +482,7 @@ describe('driving in an arena', () => {
       expect(me.reels, tall).toBeGreaterThan(0);
       expect(fast, tall).toBeGreaterThan(least);
       expect(fast, tall).toBeLessThan(most);
+      game.tricks = true;
     }
   });
 });

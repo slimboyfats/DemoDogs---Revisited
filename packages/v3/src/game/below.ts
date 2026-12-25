@@ -1,8 +1,8 @@
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { thing } from '../work/shelf';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import { ring } from './lobs';
+import { lookOf } from './looks';
 import { SLAM } from './vehicle';
 
 /** How high up one has to be to be shown the ground under them. */
@@ -25,8 +25,8 @@ export class Below {
     private readonly game: Game,
     private readonly bout: Bout,
   ) {
-    this.own = r.upload(thing('arms-below').mesh, PASS.picture);
-    this.target = r.upload(thing('arms-target').mesh, PASS.picture);
+    this.own = lookOf(r, 'arms-below', PASS.picture);
+    this.target = lookOf(r, 'arms-target', PASS.picture);
   }
 
   draw(r: Renderer): void {
@@ -36,7 +36,7 @@ export class Below {
     const shows = (look: Handle, x: number, y: number, big: number): void =>
       ring(r, look, [x, y, world.height(x, y)], 1, time, big);
     const is = game.shown();
-    if (is.flying && is.up > LEAST) {
+    if (is.flying && is.up > LEAST && !me.taken) {
       const to = me.up > SLAM.least ? bout.smash.below(me) : null;
       if (to) shows(this.target, to.x, to.y, BIG.target);
       else shows(this.own, is.x, is.y, BIG.own);

@@ -1,9 +1,11 @@
 import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
 import { looksAt, type Looks } from '../world/pitch';
+import { BESIDE } from './bout';
 import type { Game } from './game';
 import { FULL } from './load';
 import type { Sort } from './prizes';
+import type { Vehicle } from './vehicle';
 
 /**
  * The picture from behind one's own vehicle, as an arena is seen. It stands far off and high up, so
@@ -42,6 +44,9 @@ const GOES = 60;
 /** What a vehicle that is piled up to the top does to it: how much further off it is, how much more
  * it looks down, to see over all that, and how soon it has got there. */
 const LOADED = { off: 0.34, tilt: 0.05, in: 1.3 } as const;
+/** While something carries the vehicle over the pitch it goes all the way up with it and is so much
+ * further off, for a look round; and how soon it has got there. */
+const CARRIED = { off: 0.3, in: 2.2 } as const;
 /** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
  * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
  * higher, it may stand over the heads of those behind them, as far out as that. So many seconds
@@ -60,9 +65,32 @@ const PRESSED = {
  * side, from low down. How far off the eye is, how far it looks down and how much it takes in; and
  * how far to its side it looks, for the card that lies over the rest of the picture. */
 const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
-/** With somebody else beside it: how many times as far off, and how much higher up, on a screen that
- * is wide and on one that is upright; and how much more of both it is for each more of them. */
-const CREW = { wide: [1.3, 0], upright: [1.75, 0.11], more: [0.12, 0.024] } as const;
+/** On a phone held upright there is only the strip over the panel to stand in, and nothing of anybody is
+ * to be behind that or beyond the sides. From how far off one is seen there; one higher than that takes
+ * is so from further off, by so much for each block it is higher than the first few; how much each needs
+ * to both sides of its middle; and how far under the ground the eye looks for each block it is off, by
+ * itself and with others beside it. */
+const STRIP = { away: 175, each: 3.73, first: 6, half: 38, under: [0.119, 0.151] } as const;
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** From how far off so many of them who stand there together (`BESIDE`) are all in a picture so wide,
+ * for each block it is off, and how far to the right it looks then. */
+function crowd(many: number, wide: number): readonly [away: number, aside: number] {
+  let best: readonly [number, number] = [Infinity, 0];
+  for (let aside = -60; aside <= 60; aside += 4) {
+    const away = Math.max(
+      ...BESIDE.slice(0, many).map(
+        ([right, behind]) => (Math.abs(right - aside) + STRIP.half) / wide - behind,
+      ),
+    );
+    if (away < best[0]) best = [away, aside];
+  }
+  return best;
+}
+/** With somebody else beside it on a screen that is wide: how many times as far off; how much higher up
+ * then, there and on one that is upright; and how much more of both it is for each more of them. */
+const CREW = { off: 1.3, up: [0, 0.2], more: [0.12, 0.024] } as const;
 /** While they dress up it is seen from nearer by, each sort of what they put on in its own way: how
  * many times as far off, how much further up one looks; how soon the picture has got there; and from
  * which size on, long and wide, a vehicle needs more room than that. */
@@ -115,8 +143,10 @@ export class Chase {
   /** How far the picture has drawn back for a boost, 0 to 1. */
   rush = 0;
   private open = 0;
-  /** How much of a full load it shows now. */
+  /** How much of a full load it shows now, and how much of what it is to be like while something
+   * carries the vehicle. */
   private load = 0;
+  private far = 0;
   /** How much the wall behind has it up and nearer, 0 to 1, and how fast that changes; the shape of
    * the screen and how far out the driver wants it, as last asked for. */
   private press = 0;
@@ -130,6 +160,7 @@ export class Chase {
   /** What they are picking to wear, while they do. */
   fitting: Sort | null = null;
   private readonly fit = { off: 1, up: 0 };
+  private readonly tops = new Map<string, number>();
 
   constructor(private readonly game: Game) {}
 
@@ -145,7 +176,9 @@ export class Chase {
   step(dt: number): void {
     const me = this.game.shown();
     const { mid } = me.spec;
-    const z = mid + (me.z - mid) * this.looks.climbs;
+    const { taken } = me;
+    const z = mid + (me.z - mid) * (taken ? 1 : this.looks.climbs);
+    this.far += (Number(taken !== null) - this.far) * Math.min(1, dt * CARRIED.in);
     if (!this.there) {
       [this.x, this.y, this.z, this.a] = [me.x, me.y, z, me.a];
       this.past.length = 0;
@@ -213,7 +246,8 @@ export class Chase {
       zoom *
       (1 + OPENS.by * this.open) *
       (1 + (BOOSTS.off - 1) * this.rush) *
-      (1 + LOADED.off * full);
+      (1 + LOADED.off * full) *
+      (1 + CARRIED.off * this.far);
     // a phone held upright sees little to the sides: it stands further off
     const wide = Math.max(1, 1.15 / aspect);
     return {
@@ -248,18 +282,26 @@ export class Chase {
     const round = bout?.arena.poses.round ?? 0;
     const upright = aspect < 1;
     const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
-    const [off, up] = crew > 1 ? CREW[upright ? 'upright' : 'wide'] : [1, 0];
+    const alone = crew === 1;
     const more = Math.max(0, crew - 2);
-    const far = (off + CREW.more[0] * more) * this.fit.off;
-    const away = SHOWS.away * tall * (upright ? 1.2 : 1) * far;
+    const off = this.fit.off * (upright || alone ? 1 : CREW.off + CREW.more[0] * more);
+    let away = SHOWS.away * tall * off;
+    let aside = SHOWS.aside * aspect * tall * off;
+    let z = me.spec.mid + 4 + this.fit.up * tall;
+    if (upright) {
+      const high = Math.max(STRIP.away, (this.top(me) - STRIP.first) * STRIP.each);
+      const [wide, middle] = crowd(crew, Math.tan(SHOWS.lens / 2) * aspect);
+      const whole = Math.max(high, wide);
+      // what they try on is seen from near by, whatever else is in the picture
+      const near = Math.min(1, (1 - this.fit.off) * 4);
+      away = lerp(whole, away * 1.2, near);
+      aside = lerp(middle, 0, near);
+      z = lerp(-whole * STRIP.under[alone ? 0 : 1], z - 4 - 26 * off, near);
+    }
+    const up = alone ? 0 : CREW.up[upright ? 1 : 0];
     const heading = looksAt(me.a, round);
-    const aside = upright ? 0 : SHOWS.aside * aspect * (away / SHOWS.away);
     return {
-      at: [
-        me.x + Math.cos(heading) * aside,
-        me.y - Math.sin(heading) * aside,
-        me.spec.mid + (upright ? -26 * far : 4) + this.fit.up * tall,
-      ],
+      at: [me.x + Math.cos(heading) * aside, me.y - Math.sin(heading) * aside, z],
       away,
       tilt: SHOWS.tilt + up + CREW.more[1] * more,
       heading,
@@ -267,6 +309,20 @@ export class Chase {
       near: NEAR,
       far: FAR,
     };
+  }
+
+  /** How high a make of vehicle is from the ground up, as it stands the first time one asks. */
+  private top(v: Vehicle): number {
+    let top = this.tops.get(v.name);
+    if (top === undefined) {
+      v.settle();
+      const highest = v.rig.parts.map(({ gone, m, model: { vol } }) => {
+        const up = (i: 2 | 6 | 10, n: number): number => Math.max(0, m[i]! * n);
+        return gone ? 0 : m[14]! - v.z + up(2, vol.sx) + up(6, vol.sy) + up(10, vol.sz);
+      });
+      this.tops.set(v.name, (top = Math.max(...highest)));
+    }
+    return top;
   }
 
   /** The same camera as much up and nearer as it is by now for the wall behind it. */

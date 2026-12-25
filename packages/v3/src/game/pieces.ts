@@ -2,6 +2,7 @@ import type { Bit, Weight } from '../engine/breaking';
 import { cube, sq } from '../engine/exact';
 import { chain, identity, translation, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { sent } from '../engine/spent';
 import { Volume } from '../engine/volume';
 import { EARTH, type Air } from '../world/air';
 import type { Kind } from '../world/kinds';
@@ -11,8 +12,8 @@ import { Solid, type Model } from '../world/solid';
 const MOST = 70;
 /** Seen from behind one's own vehicle none of them looks bigger than this, as far from its middle to
  * its edge as a part of how far off it is: an arm of a mech right before the eye hid half the
- * picture. */
-const LOOMS = 0.2;
+ * picture, and a layer of a rock tower two thirds of it from top to bottom. */
+export const LOOMS = 0.13;
 
 /**
  * Something loose that flies, tumbles and comes to lie: a crate that was run over, a tree's crown,
@@ -206,6 +207,7 @@ export class Pieces {
     const { brittle = false, light = 0 } = of;
     const vol = new Volume(...bit.size, bit.cells);
     const h = this.r.upload(bit.mesh, PASS.picture | PASS.sun);
+    sent(bit.mesh);
     const model: Model = {
       name: 'piece',
       vol,

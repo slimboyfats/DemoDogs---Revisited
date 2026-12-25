@@ -3,7 +3,15 @@ import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { ARENA_ARMS, CARGO, PLENTY, ROAD_ARMS, type Cargo } from '../models/pickups';
+import {
+  ARENA_ARMS,
+  CARGO,
+  PLENTY,
+  ROAD_ARMS,
+  TRICK_ARMS,
+  type Arm,
+  type Cargo,
+} from '../models/pickups';
 import { thing } from '../work/shelf';
 import type { Spot } from '../world/pitch';
 import type { Course } from '../world/course';
@@ -26,6 +34,9 @@ const SENT = { ahead: 540, reach: 640, missed: 220, back: 330 } as const;
  * off and driven into by a thumb that is late. */
 const HALF = 10;
 const BIG = 1.7;
+
+/** What hangs in arenas. */
+const ARENAS: ReadonlySet<readonly Cargo[]> = new Set([ARENA_ARMS, TRICK_ARMS]);
 
 /** Whether there is water at a place. */
 type Wet = (x: number, y: number) => number;
@@ -73,6 +84,8 @@ export class Crates {
   private end: number | null = null;
   private readonly looks: Readonly<Record<Cargo, Handle>>;
   private time = 0;
+  /** Where one hangs each, in an arena. */
+  private spots: readonly Spot[] | undefined;
 
   constructor(
     r: Renderer,
@@ -94,6 +107,7 @@ export class Crates {
     this.all.length = 0;
     this.end = rows?.at(-1) ?? null;
     this.half = spots ? HALF * BIG : HALF;
+    this.spots = spots;
     if (spots) {
       this.hang(spots);
       return;
@@ -112,18 +126,19 @@ export class Crates {
     this.rows = this.all.length;
   }
 
-  private hang(spots: readonly Spot[]): void {
+  private hang(spots: readonly Spot[], among: readonly Arm[] = TRICK_ARMS): void {
+    this.all.length = 0;
     for (const [i, { x, y }] of spots.entries()) {
-      const nth = i % ARENA_ARMS.length;
-      const what = ARENA_ARMS[nth]!;
+      const nth = i % among.length;
       const at = { x, y, z: 14, s: 0, d: 0, back: 0 };
-      this.all.push({ what, among: ARENA_ARMS, nth, first: nth, ...at });
+      this.all.push({ what: among[nth]!, among, nth, first: nth, ...at });
     }
     this.rows = this.all.length;
   }
 
-  /** All of them back in their places. */
-  reset(): void {
+  /** All of them back in their places; in an arena with one after another of these in them. */
+  reset(arms?: readonly Arm[]): void {
+    if (this.spots) this.hang(this.spots, arms);
     this.all.length = this.rows;
     this.time = 0;
     this.needed = false;
@@ -213,7 +228,7 @@ export class Crates {
       return what;
     }
     const { among } = c;
-    c.back = this.time + (among === ARENA_ARMS ? LATER : among === ROAD_ARMS ? RARE : BACK);
+    c.back = this.time + (ARENAS.has(among) ? LATER : among === ROAD_ARMS ? RARE : BACK);
     // some of them come more than once
     const at = among[c.nth] === what ? c.nth : among.indexOf(what);
     c.nth = (at + 1) % among.length;
@@ -272,7 +287,7 @@ export class Crates {
         // a weapon goes round and round, the others only sway
         rotation(
           2,
-          c.among === ROAD_ARMS || c.among === ARENA_ARMS
+          c.among === ROAD_ARMS || ARENAS.has(c.among)
             ? this.time * 1.5
             : Math.sin(this.time * 0.9 + c.d) * 0.55,
         ),

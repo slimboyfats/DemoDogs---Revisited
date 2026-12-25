@@ -2,9 +2,17 @@ import { describe, expect, test } from 'vitest';
 import { M, materialTable } from './materials';
 import { Plain, POINT, pointsOf, rowsOf, type Floor, type Rows } from './plain';
 
-/** A chip that does nothing. */
+/** A chip that does nothing, but writes down how big each stretch is that it is sent, in points. */
+const sent: (readonly [wide: number, high: number])[] = [];
 const gl = new Proxy({} as WebGL2RenderingContext, {
-  get: (_, what) => (/^[A-Z]/.test(String(what)) ? 1 : () => null),
+  get: (_, what) =>
+    what === 'texSubImage2D'
+      ? (...a: number[]) => sent.push([a[4]!, a[5]!])
+      : what === 'createTexture'
+        ? () => ({})
+        : /^[A-Z]/.test(String(what))
+          ? 1
+          : () => null,
 });
 const whole = { x0: -64, y0: 0, x1: 64, y1: 64 };
 const [WIDE, HIGH] = pointsOf(whole);
@@ -16,6 +24,7 @@ const floor: Floor = (x, y) =>
 const flat = (r: number, g: number, b: number): Rows => ({
   from: 0,
   colours: Uint8Array.from({ length: WIDE * HIGH * 4 }, (_, i) => [r, g, b, 255][i & 3]!),
+  quick: false,
 });
 
 /** One point of the picture: its colour, and whether the sun gets there. */
@@ -94,5 +103,70 @@ describe('the ground from afar', () => {
     // and under what burnt lies the better one
     p.mend(-30, 30, 12);
     expect(point(p, ...burnt)).toEqual([160, 170, 80, 255]);
+  });
+
+  test('is as it was before all that when a new round begins', () => {
+    const p = new Plain(gl, {});
+    p.lay(whole);
+    const all = rowsOf(floor, whole, 0, HIGH);
+    p.put(all);
+    const was = (Reflect.get(p, 'points') as Uint8Array).slice();
+    for (const [x, y] of [
+      [-60, 2],
+      [0, 30],
+      [3, 34],
+      [61, 63],
+    ] as const)
+      p.burn(x, y, 17);
+    // one of them is filled in again: nothing changes about it that lies under another
+    p.mend(0, 30, 17);
+    expect(point(p, 16, 7)).toEqual([...was.subarray((16 + 7 * WIDE) * 4, (17 + 7 * WIDE) * 4)]);
+    expect(Reflect.get(p, 'points')).not.toEqual(was);
+    p.anew();
+    expect(Reflect.get(p, 'points')).toEqual(was);
+    // and what burnt then does not come back with the better colours
+    p.refine(flat(1, 2, 3));
+    expect(point(p, 2, 1)).toEqual([1, 2, 3, 255]);
+  });
+
+  test('goes to the chip in small stretches where it changed, and the better colours one by one', () => {
+    const big = { x0: -2048, y0: -1024, x1: 2048, y1: 1024 };
+    const [wide, high] = pointsOf(big);
+    const p = new Plain(gl, {});
+    p.lay(big);
+    const rows = (from: number, many: number): Rows => ({
+      from,
+      colours: new Uint8Array(wide * many * 4).fill(90),
+      quick: false,
+    });
+    const goes = (): readonly (readonly [number, number])[] => {
+      sent.length = 0;
+      p.send(0);
+      return sent;
+    };
+    p.put(rows(0, high));
+    expect(goes()).toEqual([[wide, high]]);
+    expect(goes()).toEqual([]);
+    // two holes at either end of it, and one right beside the first
+    p.burn(-1900, -900, 20);
+    p.burn(1900, 900, 20);
+    p.burn(-1880, -900, 20);
+    const all = goes();
+    expect(all).toHaveLength(2);
+    expect(all.reduce((n, [w, h]) => n + w * h, 0)).toBeLessThan(400);
+    // however many there are, it is a handful of them, and none is left out
+    for (let k = 0; k < 90; k++) p.burn(((k * 37) % 90) * 44 - 1950, ((k * 53) % 90) * 22 - 960, 9);
+    expect(goes().length).toBeLessThan(13);
+    p.refine(rows(0, 100));
+    p.refine(rows(100, 100));
+    p.burn(0, 0, 20);
+    expect(goes()).toHaveLength(2);
+    expect(goes()).toEqual([[wide, 100]]);
+    expect(goes()).toEqual([]);
+    // a new round needs all of it at once
+    p.refine(rows(0, 100));
+    p.anew();
+    expect(goes()).toEqual([[wide, high]]);
+    expect(goes()).toEqual([]);
   });
 });

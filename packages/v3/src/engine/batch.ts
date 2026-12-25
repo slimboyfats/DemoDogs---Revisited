@@ -1,6 +1,6 @@
 import type { Area } from './area';
 import { facing, lit, stretches, TOPS } from './facing';
-import { bind, texture, type Program } from './gl';
+import { bind, shows, texture, type Program } from './gl';
 import type { Mat4, Vec3 } from './math';
 import { PASS, type Handle, type Store } from './store';
 
@@ -37,6 +37,10 @@ const DRAWS = WIDE * HEAD;
 export const CUT = 128;
 /** And of one that is under the ice, or a part of it: that is seen through it, and never in it. */
 export const SUNK = 1024;
+/** And of one far off that moves by itself: that cannot be put together out of the last pictures. */
+export const ROAMS = 2048;
+/** And of one near by that moves at times, but not now: that can. */
+export const SITS = 4096;
 /** All six sides of a block, and the top alone, as `facing` has them. */
 export const SIDES = { all: 63, top: TOPS, rest: 63 - TOPS } as const;
 
@@ -103,6 +107,13 @@ export interface Tally {
   calls: number;
 }
 
+/** Room for so many things that lie as they were made, each a row of the table. */
+function levels(n: number): Float32Array {
+  const l = new Float32Array(n * FLOATS);
+  for (let o = 0; o < l.length; o += FLOATS) l[o] = l[o + 5] = l[o + 10] = 1;
+  return l;
+}
+
 const paged = (a: Handle, b: Handle): number => a.order - b.order;
 const nearer = (a: Handle, b: Handle): number => a.order - b.order || a.near - b.near;
 
@@ -144,6 +155,11 @@ export class Batch implements Brush {
   private readonly offsets = new Int32Array(DRAWS);
   private readonly instances = new Int32Array(DRAWS);
   private readonly stretch = new Int32Array(8);
+  /** Level ground, all of it the same mesh: the rows of the table for so many squares of it, as they
+   * go there. */
+  private floor: Handle | null = null;
+  private floors = levels(64);
+  private flat = 0;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -217,6 +233,43 @@ export class Batch implements Brush {
     this.mays[i] = this.may;
   }
 
+  /**
+   * A square of ground that is as level as a table, on page `own` of what is painted. Nearly all of
+   * an arena is made of those, and none of them ever stands before another: so they need not be
+   * looked over and put in order one by one with all else. Whoever hands one over has seen to it that
+   * it is in the picture. Whether it is such a one: else it is to be drawn like anything.
+   */
+  level(h: Handle, x: number, y: number, z: number, own: number): boolean {
+    if (h.count !== 1 || h.glass || (this.floor && this.floor !== h)) return false;
+    this.floor = h;
+    const o = this.flat++ * FLOATS;
+    if (o === this.floors.length) {
+      const more = levels(this.flat * 2);
+      more.set(this.floors);
+      this.floors = more;
+    }
+    const l = this.floors;
+    l[o + 3] = l[o + 12] = x;
+    l[o + 7] = l[o + 13] = y;
+    l[o + 11] = z;
+    l[o + 14] = 0;
+    l[o + 15] = own;
+    return true;
+  }
+
+  /** The draw of all of those, with others. */
+  levels(runs: Run[]): void {
+    const { floor, flat } = this;
+    if (!floor) return;
+    const on = (HEAD * WIDE + this.laid * (FLOATS / 4)) * 4;
+    const much = flat * FLOATS;
+    while (on + much > this.table.length) this.lengthen(this.table.length * 2);
+    this.table.set(this.floors.subarray(0, much), on);
+    const first = this.laid;
+    this.laid += flat;
+    this.call(runs, floor, TOPS, first, false);
+  }
+
   private grow(): void {
     this.room *= 2;
     const more = <T extends Float32Array | Int32Array | Uint16Array | Uint8Array>(
@@ -241,6 +294,10 @@ export class Batch implements Brush {
 
   /** Nothing of a mesh is drawn after all: it is about to go. */
   forget(h: Handle): void {
+    if (h === this.floor) {
+      this.floor = null;
+      this.flat = 0;
+    }
     if (h.heads[this.id]! < 0) return;
     h.heads[this.id] = -1;
     this.used.splice(this.used.indexOf(h), 1);
@@ -249,7 +306,8 @@ export class Batch implements Brush {
   /** Forget all that was handed over: more may come, for another pass. */
   clear(): void {
     for (const h of this.used) h.heads[this.id] = -1;
-    this.used.length = this.count = 0;
+    this.used.length = this.count = this.flat = 0;
+    this.floor = null;
   }
 
   /**
@@ -335,6 +393,13 @@ export class Batch implements Brush {
           else t[o + (is & PASS.back ? 14 : 13)] = g.any(x, y, z, w, d, u) ? 1 : 0;
         }
       }
+    }
+    const { floor, floors } = this;
+    if (!floor || !(of & PASS.back)) return;
+    const [a, b, c] = floor.middle;
+    for (let o = 0; o < this.flat * FLOATS; o += FLOATS) {
+      const [x, y, z] = [floors[o + 3]!, floors[o + 7]!, floors[o + 11]!];
+      floors[o + 14] = g.any(x + a, y + b, z + c, a, b, c) ? 1 : 0;
     }
   }
 
@@ -558,8 +623,8 @@ export class Batch implements Brush {
     const { gl, many, tally } = this;
     gl.bindVertexArray(this.store.corners());
     for (const { quadTex, faceTex, first, n } of runs) {
-      bind(gl, quads, quadTex);
-      bind(gl, faces, faceTex);
+      shows(gl, quads, quadTex);
+      shows(gl, faces, faceTex);
       if (many) {
         gl.uniform1i(p.u('u_draws'), first);
         many.multiDrawElementsInstancedWEBGL(

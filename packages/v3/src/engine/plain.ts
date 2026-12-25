@@ -5,6 +5,7 @@ import type { Mat4 } from './math';
 import { SQUARE } from './painter';
 import { CLOUDED, HAZE, HEAD, ICE, LIGHTS, LIVING, PLAINLY, SHOWN } from './shaders';
 import type { Distant } from './shaped';
+import { spent } from './spent';
 
 /**
  * The ground of a world that is too big to be painted block by block all at once. What lies about
@@ -22,6 +23,8 @@ export type Floor = (x: number, y: number) => number;
 export interface Rows {
   readonly from: number;
   readonly colours: Uint8Array;
+  /** Whether that is only about what it looks like. */
+  readonly quick: boolean;
 }
 
 /** How many blocks broad a point of it is. */
@@ -73,7 +76,7 @@ export function rowsOf(floor: Floor, whole: Area, from: number, rows: number, qu
       colours[o + 3] = 255;
     }
   }
-  return { from, colours };
+  return { from, colours, quick };
 }
 
 const VS = `${HEAD}
@@ -110,6 +113,98 @@ void main() {
   o_color = vec4(hazed(c, far) * (1.0 - a), a);
 }`;
 
+/** Points a side of the bits of it that are put away before something burns on them. */
+const TILE = 16;
+/** Two stretches that changed go to the chip as one if that is no more than so many points above what
+ * they are by themselves: two holes at either end of a world once had nearly all of it sent for them.
+ * More are joined then, as each is one more thing to ask of the chip; and no more than so many go one
+ * by one in a picture. */
+const JOINED = { spare: 4096, most: 12 } as const;
+
+const sizeOf = ({ x0, y0, x1, y1 }: Area): number => (x1 - x0) * (y1 - y0);
+const joined = (a: Area, b: Area): Area => ({
+  x0: Math.min(a.x0, b.x0),
+  y0: Math.min(a.y0, b.y0),
+  x1: Math.max(a.x1, b.x1),
+  y1: Math.max(a.y1, b.y1),
+});
+
+/** Give a point the colour of another; whether the sun gets there stays as it is. */
+function dye(to: Uint8Array, k: number, from: ArrayLike<number>, o: number): void {
+  to[k] = from[o]!;
+  to[k + 1] = from[o + 1]!;
+  to[k + 2] = from[o + 2]!;
+}
+
+/*
+ * What goes over many points is done by the row here, for the same reason as in the mesher: it is all
+ * done once as a world opens, before a browser has found out how to go about it.
+ */
+
+/** Have the sun shine on some points in a row. */
+function lighten(points: Uint8Array, from: number, many: number): void {
+  for (let k = from + 3, e = from + many * 4; k < e; k += 4) points[k] = 255;
+}
+
+/** Give some in a row other colours, but leave the sun as it is. */
+function recolour(
+  to: Uint8Array,
+  at: number,
+  colours: Uint8Array,
+  from: number,
+  many: number,
+): void {
+  for (let e = from + many * 4; from < e; from += 4, at += 4) {
+    to[at] = colours[from]!;
+    to[at + 1] = colours[from + 1]!;
+    to[at + 2] = colours[from + 2]!;
+  }
+}
+
+/** So many blocks of a thing throw their shadows at a time. */
+const SOME = 256;
+/** The points, and the stretch of them that is looked at. */
+interface Into extends Area {
+  readonly points: Uint8Array;
+  readonly wide: number;
+}
+/** How many blocks each of a thing's goes for; how far on in points one step along each of its sides
+ * takes one, and where its corner is; and the corner of the world. */
+type Steps = Readonly<
+  Record<'n' | 'ax' | 'ay' | 'bx' | 'by' | 'cx' | 'cy' | 'ox' | 'oy' | 'x' | 'y', number>
+>;
+
+/** Have the shadows of some blocks fall where they do. */
+function darken(
+  { points, wide, x0, y0, x1, y1 }: Into,
+  cells: Uint8Array,
+  from: number,
+  to: number,
+  { n, ax, ay, bx, by, cx, cy, ox, oy, x, y }: Steps,
+): void {
+  const row = wide * 4;
+  let lastU = NaN;
+  let lastV = NaN;
+  for (let i = from; i < to; i += 3) {
+    const a = (cells[i]! + 0.5) * n;
+    const b = (cells[i + 1]! + 0.5) * n;
+    const c = (cells[i + 2]! + 0.5) * n;
+    const u = Math.floor(ox + ax * a + bx * b + cx * c - x - 0.5);
+    const v = Math.floor(oy + ay * a + by * b + cy * c - y - 0.5);
+    if (u === lastU && v === lastV) continue;
+    lastU = u;
+    lastV = v;
+    // (half a million of them in a stadium, and nearly all fall right into it)
+    if (u >= x0 && v >= y0 && u + 1 < x1 && v + 1 < y1) {
+      const k = (u + v * wide) * 4 + 3;
+      points[k] = points[k + 4] = points[k + row] = points[k + row + 4] = 0;
+      continue;
+    }
+    for (let q = Math.max(v, y0); q <= v + 1 && q < y1; q++)
+      for (let p = Math.max(u, x0); p <= u + 1 && p < x1; p++) points[(p + q * wide) * 4 + 3] = 0;
+  }
+}
+
 /** Whoever throws a shadow on it: what shows of a thing, and where it stands. */
 export type Throws = (casts: Distant['casts'], m: Mat4) => void;
 
@@ -125,14 +220,17 @@ export class Plain {
   private whole: Area | null = null;
   private wide = 0;
   private high = 0;
-  /** It as it is, and as it was before anything happened to it. */
+  /** It as it is, and, of the bits of it something burnt on since, how they were before that, by
+   * their number. */
   private points = new Uint8Array(0);
-  private clean = new Uint8Array(0);
+  private readonly before = new Map<number, Uint8Array>();
   /** Which of the world's squares are drawn for themselves in this frame. */
   private own = new Uint8Array(0);
   private cols = 0;
-  /** What of it is not on the graphics chip yet. */
-  private late: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** What of it is not on the graphics chip yet, in points; and what only looks a little better there,
+   * and can wait: a stretch of that goes there with each picture. */
+  private readonly late: Area[] = [];
+  private readonly finer: Area[] = [];
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -157,28 +255,84 @@ export class Plain {
   /** Another world: this is all there is of it; or one that has no need of a picture. */
   lay(whole: Area | null): void {
     const { gl } = this;
-    if (this.tex) gl.deleteTexture(this.tex);
-    this.tex = null;
+    const [wide, high] = whole ? pointsOf(whole) : [0, 0];
     this.whole = whole;
-    this.late = null;
+    this.late.length = this.finer.length = 0;
+    this.before.clear();
+    // most are as big as each other: then it is the same room
+    const same = wide === this.wide && high === this.high;
+    if (this.tex && !same) {
+      gl.deleteTexture(this.tex);
+      this.tex = null;
+    }
+    [this.wide, this.high] = [wide, high];
+    if (!same) {
+      spent(this.points);
+      this.points = new Uint8Array(wide * high * 4);
+    }
     if (!whole) return;
-    [this.wide, this.high] = pointsOf(whole);
-    this.points = new Uint8Array(this.wide * this.high * 4);
-    this.clean = new Uint8Array(this.wide * this.high * 4);
     this.cols = Math.ceil((whole.x1 - whole.x0) / SQUARE);
     this.own = new Uint8Array(this.cols * Math.ceil((whole.y1 - whole.y0) / SQUARE));
     this.at.set([whole.x0, whole.y0, 1 / (whole.x1 - whole.x0), 1 / (whole.y1 - whole.y0)]);
+    if (this.tex) return;
     this.tex = texture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
-    const halves = 32 - Math.clz32(Math.max(this.wide, this.high));
-    gl.texStorage2D(gl.TEXTURE_2D, halves, gl.RGBA8, this.wide, this.high);
+    const halves = 32 - Math.clz32(Math.max(wide, high));
+    gl.texStorage2D(gl.TEXTURE_2D, halves, gl.RGBA8, wide, high);
     const { slant } = this;
     if (slant) gl.texParameteri(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, SLANT);
+  }
+
+  /** The same world once more, and nothing ever burnt on it. */
+  anew(): void {
+    const { wide, high, points } = this;
+    this.bits(0, 0, wide, high, (was, k, o) => {
+      dye(points, k, was, o);
+    });
+    this.before.clear();
+    this.late.length = this.finer.length = 0;
+    this.changed(0, 0, wide, high);
+  }
+
+  /** Every point of a stretch that lies in a bit of which it is known how it was before something
+   * burnt there: where that is told, and which point of all, both in bytes. */
+  private bits(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    f: (was: Uint8Array, k: number, o: number) => void,
+  ): void {
+    const { wide, before } = this;
+    const cols = Math.ceil(wide / TILE);
+    for (const [n, was] of before) {
+      const [u, v] = [(n % cols) * TILE, Math.floor(n / cols) * TILE];
+      for (let j = Math.max(v, y0); j < Math.min(v + TILE, y1); j++)
+        for (let i = Math.max(u, x0); i < Math.min(u + TILE, x1); i++)
+          f(was, (i + j * wide) * 4, (i - u + (j - v) * TILE) * 4);
+    }
+  }
+
+  /** Put away how a stretch is now, as something is about to burn on it. */
+  private saves(x0: number, y0: number, x1: number, y1: number): void {
+    const { wide, high, points, before } = this;
+    const cols = Math.ceil(wide / TILE);
+    for (let v = Math.floor(y0 / TILE); v * TILE < y1; v++)
+      for (let u = Math.floor(x0 / TILE); u * TILE < x1; u++) {
+        const n = u + v * cols;
+        if (before.has(n)) continue;
+        const was = new Uint8Array(TILE * TILE * 4);
+        const long = Math.min(TILE, wide - u * TILE) * 4;
+        for (let j = 0; j < TILE && v * TILE + j < high; j++) {
+          const from = (u * TILE + (v * TILE + j) * wide) * 4;
+          was.set(points.subarray(from, from + long), j * TILE * 4);
+        }
+        before.set(n, was);
+      }
   }
 
   /** Some rows of it have come. */
   put({ from, colours }: Rows): void {
     if (!this.whole) return;
-    this.clean.set(colours, from * this.wide * 4);
     this.points.set(colours, from * this.wide * 4);
     this.changed(0, from, this.wide, from + colours.length / 4 / this.wide);
   }
@@ -186,19 +340,19 @@ export class Plain {
   /** Better ones have come: whatever burnt on them meanwhile stays, and so do the shadows. */
   refine({ from, colours }: Rows): void {
     if (!this.whole) return;
-    const { clean, points, wide } = this;
-    for (let i = 0, k = from * wide * 4; i < colours.length; i += 4, k += 4) {
-      const [r, g, b] = [k, k + 1, k + 2] as const;
-      if (points[r] === clean[r] && points[g] === clean[g] && points[b] === clean[b]) {
-        points[r] = colours[i]!;
-        points[g] = colours[i + 1]!;
-        points[b] = colours[i + 2]!;
-      }
-      clean[r] = colours[i]!;
-      clean[g] = colours[i + 1]!;
-      clean[b] = colours[i + 2]!;
-    }
-    this.changed(0, from, wide, from + colours.length / 4 / wide);
+    const { points, wide } = this;
+    const first = from * wide * 4;
+    const rows = colours.length / 4 / wide;
+    const burnt: (readonly [k: number, r: number, g: number, b: number])[] = [];
+    this.bits(0, from, wide, from + rows, (was, k, o) => {
+      const [r, g, b] = [points[k]!, points[k + 1]!, points[k + 2]!];
+      if (r !== was[o] || g !== was[o + 1] || b !== was[o + 2]) burnt.push([k, r, g, b]);
+      dye(was, o, colours, k - first);
+    });
+    for (let j = 0; j < rows; j++)
+      recolour(points, first + j * wide * 4, colours, j * wide * 4, wide);
+    for (const [k, ...c] of burnt) dye(points, k, c, 0);
+    this.finer.push({ x0: 0, y0: from, x1: wide, y1: from + rows });
   }
 
   /** Work out the shadows on a stretch of it anew, or on all of it: `each` hands over what may
@@ -211,8 +365,7 @@ export class Plain {
     const x1 = Math.min(wide, Math.ceil((area.x1 - whole.x0) / POINT));
     const y1 = Math.min(high, Math.ceil((area.y1 - whole.y0) / POINT));
     if (x0 >= x1 || y0 >= y1) return;
-    for (let j = y0; j < y1; j++)
-      for (let k = (x0 + j * wide) * 4 + 3, e = (x1 + j * wide) * 4; k < e; k += 4) points[k] = 255;
+    for (let j = y0; j < y1; j++) lighten(points, (x0 + j * wide) * 4, x1 - x0);
     const sx = slope[0]!;
     const sy = slope[1]!;
     each(area, ({ n, cells }, m) => {
@@ -225,16 +378,10 @@ export class Plain {
       const [bx, by] = to(4);
       const [cx, cy] = to(8);
       const [ox, oy] = to(12);
-      for (let i = 0; i < cells.length; i += 3) {
-        const a = (cells[i]! + 0.5) * n;
-        const b = (cells[i + 1]! + 0.5) * n;
-        const c = (cells[i + 2]! + 0.5) * n;
-        const u = Math.floor(ox + ax * a + bx * b + cx * c - whole.x0 / POINT - 0.5);
-        const v = Math.floor(oy + ay * a + by * b + cy * c - whole.y0 / POINT - 0.5);
-        for (let q = Math.max(v, y0); q <= v + 1 && q < y1; q++)
-          for (let p = Math.max(u, x0); p <= u + 1 && p < x1; p++)
-            points[(p + q * wide) * 4 + 3] = 0;
-      }
+      const into = { points, wide, x0, y0, x1, y1 };
+      const steps = { n, ax, ay, bx, by, cx, cy, ox, oy, x: whole.x0 / POINT, y: whole.y0 / POINT };
+      for (let i = 0; i < cells.length; i += SOME * 3)
+        darken(into, cells, i, Math.min(cells.length, i + SOME * 3), steps);
     });
     this.changed(x0, y0, x1, y1);
   }
@@ -249,6 +396,7 @@ export class Plain {
     const [inner, outer] = cold ? [M.iceDark, M.iceWhite] : [M.dirtDark, M.ash];
     const [x0, y0] = [Math.max(0, Math.floor(u - n)), Math.max(0, Math.floor(v - n))];
     const [x1, y1] = [Math.min(wide, Math.ceil(u + n)), Math.min(high, Math.ceil(v + n))];
+    this.saves(x0, y0, x1, y1);
     for (let j = y0; j < y1; j++)
       for (let i = x0; i < x1; i++) {
         const far = Math.hypot(i + 0.5 - u, j + 0.5 - v) / n;
@@ -265,51 +413,48 @@ export class Plain {
 
   /** It is as it was before that. */
   mend(x: number, y: number, r: number): void {
-    const { whole, wide, high, points, clean } = this;
+    const { whole, wide, high, points } = this;
     if (!whole) return;
     const [u, v, n] = [(x - whole.x0) / POINT, (y - whole.y0) / POINT, r / POINT + 1];
     const [x0, y0] = [Math.max(0, Math.floor(u - n)), Math.max(0, Math.floor(v - n))];
     const [x1, y1] = [Math.min(wide, Math.ceil(u + n)), Math.min(high, Math.ceil(v + n))];
     if (x0 >= x1 || y0 >= y1) return;
-    for (let j = y0; j < y1; j++)
-      for (let k = (x0 + j * wide) * 4, e = (x1 + j * wide) * 4; k < e; k += 4)
-        for (let c = 0; c < 3; c++) points[k + c] = clean[k + c]!;
+    this.bits(x0, y0, x1, y1, (was, k, o) => {
+      dye(points, k, was, o);
+    });
     this.changed(x0, y0, x1, y1);
   }
 
   private changed(x0: number, y0: number, x1: number, y1: number): void {
-    const l = this.late;
-    this.late = l
-      ? {
-          x0: Math.min(l.x0, x0),
-          y0: Math.min(l.y0, y0),
-          x1: Math.max(l.x1, x1),
-          y1: Math.max(l.y1, y1),
-        }
-      : { x0, y0, x1, y1 };
+    const { late } = this;
+    let next: Area = { x0, y0, x1, y1 };
+    let least: number = late.length < JOINED.most ? JOINED.spare : Infinity;
+    let by = late.length;
+    for (const [i, l] of late.entries()) {
+      const more = sizeOf(joined(l, next)) - sizeOf(l) - sizeOf(next);
+      if (more >= least) continue;
+      least = more;
+      by = i;
+    }
+    if (by < late.length) next = joined(late[by]!, next);
+    late[by] = next;
   }
 
   /** Have the graphics chip know what changed. */
   send(unit: number): void {
-    const { gl, late: l, tex } = this;
+    const { gl, late, finer, tex } = this;
     if (!tex) return;
     bind(gl, unit, tex);
-    if (!l) return;
-    this.late = null;
+    late.push(...finer.splice(0, 1));
+    if (!late.length) return;
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, this.wide);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, l.x0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, l.y0);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      l.x0,
-      l.y0,
-      l.x1 - l.x0,
-      l.y1 - l.y0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      this.points,
-    );
+    for (const { x0, y0, x1, y1 } of late.splice(0)) {
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
+      const [w, h] = [x1 - x0, y1 - y0];
+      const { TEXTURE_2D: to, RGBA, UNSIGNED_BYTE } = gl;
+      gl.texSubImage2D(to, 0, x0, y0, w, h, RGBA, UNSIGNED_BYTE, this.points);
+    }
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);

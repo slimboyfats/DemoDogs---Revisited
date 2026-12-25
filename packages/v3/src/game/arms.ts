@@ -201,8 +201,9 @@ export class Arms {
   /** What was let go at somebody and is there first: where from, and in how many seconds. */
   comes(v: Vehicle): Coming | null {
     let first: Coming | null = null;
-    for (const l of [this.missiles, this.waves, this.balls]) {
-      const c = l.comes(v);
+    const { bout } = this.game;
+    for (const l of [this.missiles, this.waves, this.balls, bout?.throws, bout?.tricks]) {
+      const c = l?.comes(v);
       if (c && (!first || c.in < first.in)) first = c;
     }
     return first;
@@ -240,10 +241,12 @@ export class Arms {
   /** Whoever has had nothing for long has a missile. */
   private loads(dt: number): void {
     const { game, bare } = this;
-    const { evens, finish, rules, twists } = game.bout!;
+    const { evens, finish, rules, tricks, twists } = game.bout!;
     const { armed } = twists;
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
+      // whoever has a trick of its own wants nothing else
+      if (!armed && tricks.row(v)) continue;
       // `waits` is for those nobody drives
       const less = v.driven ? 1 - LEANS.waits * evens.behind(v) : 1;
       const secs = (v.driven ? Math.min(ALONE, LOADS[rules]) : LOADS[rules]) * finish.loads;
@@ -441,13 +444,15 @@ export class Arms {
       game.tracks.scorch(gx, gy, gx + c * long, gy + s * long, 5 + game.chance() * 6);
   }
 
-  draw(r: Renderer, area: Area): void {
+  /** `eye`: where the picture is taken from, if that is from behind a vehicle. */
+  draw(r: Renderer, area: Area, eye: Vec3 | null = null): void {
     const near = grown(area, 60);
     for (const v of this.game.vehicles)
       if (v.special && v.alive && within(near, v.x, v.y) && !this.game.flickers(v))
-        this.bolted(r, v, v.special);
+        // while the button is for one's own trick that is what one wears
+        if (!this.game.bout?.tricks.first(v)) this.bolted(r, v, v.special);
     this.blades.draw(r, near);
-    this.raids.draw(r, area);
+    this.raids.draw(r, area, eye);
     this.twisters.draw(r, grown(area, 200));
     for (const l of [this.gloves, this.missiles, this.waves, this.hooks, this.lasers, this.balls])
       l.draw(r);

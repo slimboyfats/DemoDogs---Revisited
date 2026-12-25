@@ -264,6 +264,10 @@ export class Catfish implements Wonder {
     return this.does === 'lunges' ? (this.lunge!.planet?.k ?? -1) : null;
   }
 
+  get going(): boolean {
+    return this.bait === 'held' || this.bait === 'lies' || this.does === 'lunges';
+  }
+
   still(x: number, y: number): boolean {
     return this.bait === 'hangs' ? x === 0 && y === 0 : this.bait !== 'gone';
   }
@@ -811,7 +815,6 @@ export class Catfish implements Wonder {
   private missed(v: Vehicle, x: number, y: number): void {
     const { game, bout } = this;
     if (Math.hypot(v.x - x, v.y - y) > 420) return;
-    game.did(v, 'dodge');
     const { dodged } = this.gold;
     for (let i = 0; i < dodged; i++) {
       const a = game.roll() * Math.PI * 2;

@@ -49,6 +49,8 @@ import {
 } from './town';
 import { dairy, logs, stump } from './dairy';
 import { FAIR, FAIRGROUND } from './fair';
+import { FROST_BOUND, TIMBER } from './breaker';
+import { HEIST, ROBBED } from './heist';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
 import { BEACH, SEASIDE } from './beach';
 import {
@@ -68,17 +70,21 @@ import { WORN } from './hats';
 import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
 import { ANGLING, HOOKED } from './catfish';
 import { FROZEN, LAKE } from './lake';
+import { BARK, BARKS } from './cannon';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
 import { drum, ironBall, laser, missile, rail } from './arsenal';
+import { claw, hoof, horns, plate, plough, shell, spike, sting, wand } from './gear';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
 import { DRESSED, dressed } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
 import { FRAMED, FRAMES } from './screens';
+import { SIGNED } from './signs';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { HUGE, STADIUM } from './stadium';
+import { TIFO, TIFOS } from './tifo';
 import { engine, STEAM, steamPuff, tender, truck, TRUCKS } from './steam';
 import { banner, cage } from './taken';
 import {
@@ -219,6 +225,8 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'camp-banner': banner,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   ...STADIUM,
+  ...TIFOS,
+  ...BARK,
   ...FRAMES,
   ...MOON,
   ...FAIR,
@@ -247,6 +255,8 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'steam-tender': tender,
   ...several('steam-truck', TRUCKS, truck),
   'steam-puff': steamPuff,
+  ...ROBBED,
+  ...FROST_BOUND,
   mine,
   'mine-lamp': () => block(M.tail),
   round: tracer,
@@ -274,11 +284,21 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-wave': drum,
   'arms-laser': laser,
   'arms-ball': ironBall,
+  'arms-horns': horns,
+  'arms-hoof': hoof,
+  'arms-shell': shell,
+  'arms-plate': plate,
+  'arms-wand': wand,
+  'arms-sting': sting,
+  'arms-plough': plough,
+  'arms-claw': claw,
+  'arms-spike': spike,
   'cell-small': () => cell(false),
   'cell-big': () => cell(true),
   'prize-bone': goldenBone,
   ...PODIUM,
   ...WORN,
+  ...SIGNED,
 };
 
 const BIG: Readonly<Record<string, number>> = {
@@ -287,6 +307,8 @@ const BIG: Readonly<Record<string, number>> = {
   ...BUILT,
   ...CAMPED,
   ...HUGE,
+  ...Object.fromEntries(Object.keys(TIFOS).map((n) => [n, TIFO.size])),
+  ...BARKS,
   ...FRAMED,
   ...LUNAR,
   ...PRIZED,
@@ -295,6 +317,9 @@ const BIG: Readonly<Record<string, number>> = {
   ...BEACH,
   ...RED,
   ...RUSH,
+  ...HEIST,
+  icebreaker: TIMBER,
+  'breaker-ice': TIMBER,
   ...FROZEN,
   ...HOOKED,
   ...MUSHING,

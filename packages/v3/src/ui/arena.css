@@ -32,7 +32,6 @@
   opacity: 0.4;
 }
 /* how much there is left of it goes round it */
-#hud.arena #boost::before,
 #hud.arena #big::before {
   content: '';
   position: absolute;
@@ -41,32 +40,43 @@
   background: conic-gradient(var(--fill) calc(var(--full, 1) * 1turn), #ffffff38 0);
   mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8px));
 }
+/* its glass, the ring in it and the number are drawn into the picture (tank.ts): here are its place, its
+   word and its key */
 #hud.arena #boost {
   --size: 96px;
-  --fill: #ffb21f;
   right: calc(var(--right) + 6px);
   bottom: 24px;
   border-color: #0000;
+  background: none;
 }
 #hud.arena #boost svg {
   display: none;
 }
 #boost u {
   display: none;
-  text-decoration: none;
 }
 .arena #boost u {
   display: block;
-  font-size: 33px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
+  height: 33px;
 }
 .arena #boost span {
   font-size: 11px;
 }
-#hud.arena #boost.fills {
-  animation: none;
-  --fill: #ffe45c;
+/* while the lights count a ring closes on it with each of them: green is when to press */
+#boost s {
+  position: absolute;
+  inset: -1px;
+  border: 5px solid #fff;
+  border-radius: 50%;
+}
+#boost s[hidden] {
+  display: none;
+}
+#boost .last {
+  border: 8px solid var(--yellow);
+}
+#boost :is(.now, .off) {
+  border: 10px solid #7dff5c;
 }
 #hud.arena #mine {
   --size: 80px;
@@ -119,6 +129,22 @@
   width: 36px;
   height: 36px;
 }
+/* what one's own make can do is on its way back: the ring fills up, and then it is there */
+#hud.arena #big.charges {
+  background: #14161d85;
+}
+#hud.arena #big.charges svg {
+  opacity: 0.42;
+}
+#hud.arena #big.there {
+  animation: armed 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+/* somebody is where it would strike them */
+#hud.arena #big.now {
+  background: #ffb21f;
+  color: #14161d;
+  animation: now 0.24s ease-in-out infinite alternate;
+}
 /* one that is counted has less room for its sign */
 #hud.arena #big:has(i) svg {
   width: 29px;
@@ -140,6 +166,7 @@
   padding: 5px 9px;
   border-radius: 6px;
   background: #14161dc9;
+  color: #fff;
   font-size: 13px;
   white-space: nowrap;
   opacity: 0;
@@ -208,427 +235,51 @@
   box-shadow: none;
 }
 
-/* ---- what both sides have, and how long it goes on: one's own is on the left */
+/* ---- where the game draws what is read all the while into the picture (ui/score.ts, haul.ts, radar.ts):
+   nothing here ever changes in a round, so the browser has nothing to do for it. What both sides have and
+   how long it goes on is about the middle of this */
 #score {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  width: max-content;
-  margin: auto;
-  display: flex;
   height: 32px;
   pointer-events: none;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  line-height: 32px;
-  text-align: center;
 }
-#score b {
-  min-width: 74px;
-  padding: 0 10px 0 17px;
-  background: var(--c);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 9px 100%);
-  font-size: 21px;
-}
-#score b:last-of-type {
-  padding: 0 17px 0 10px;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
-}
-#score > span {
-  min-width: 74px;
-  background: #0b1734d9;
-  font-size: 19px;
-}
-#score .late {
-  color: var(--yellow);
-}
-/* what goes on just now and will be over in a moment, with a line under it that runs out */
-#score em {
-  position: absolute;
-  top: 0;
-  left: calc(100% + 6px);
-  height: 26px;
-  padding: 0 10px;
-  overflow: hidden;
-  border-radius: 0 0 7px 7px;
-  background: var(--yellow);
-  color: #14213f;
-  font-size: 13px;
-  font-style: normal;
-  line-height: 24px;
-  white-space: nowrap;
-}
-#score em[hidden] {
-  display: none;
-}
-#score em::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 4px;
-  background: #e0331f;
-  transform: scaleX(var(--left, 1));
-  transform-origin: left;
-}
-/* what comes home then counts double */
-#score:not(.solo) .late::after {
-  content: '\00d7 2';
-  margin-left: 5px;
-  font-size: 0.72em;
-  color: #fff;
-}
-#score .up {
-  animation: gains 0.4s;
-}
-@keyframes gains {
-  25% {
-    filter: brightness(1.45);
-  }
-}
-/* somebody is at what is at home there */
-#score .down {
-  animation: goes 0.4s;
-}
-@keyframes goes {
-  25% {
-    background: #ff3b30;
-    transform: scale(1.12);
-  }
-}
-#score.solo b {
-  display: none;
-}
-#score.solo > span {
-  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%);
-}
-
-/* ---- what one carries oneself, with a thin line under it for how much more there is room for */
+/* what one carries oneself, with a thin line under it for how much more there is room for; what is at
+   stake; and the list of who has the most */
 #haul {
   display: grid;
   justify-items: start;
   gap: 4px;
   text-shadow: none;
 }
-#haul .count {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  -webkit-text-stroke-width: 5px;
+#pile {
+  width: 96px;
+  height: 25px;
 }
 .cube {
   width: 42px;
   height: 45px;
   overflow: visible;
 }
-#haul .cube {
-  width: 23px;
-  height: 25px;
-}
-#haul .count b {
-  font-size: 28px;
-  color: #fff;
-}
-#haul::after {
-  content: '';
-  grid-row: 2;
+#room {
   width: 96px;
   height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--yellow) var(--load, 0%), #0b17348c 0);
 }
-#haul[data-stake='gold']::after {
-  background: linear-gradient(90deg, #fff var(--load, 0%), var(--yellow) 0);
+#stake {
+  width: 96px;
+  height: 20px;
 }
-#haul[data-stake='full']::after {
-  background: var(--pink);
-}
-#haul .chip {
-  padding: 4px 7px;
-  background: var(--yellow);
-  color: var(--navy);
-  font-size: 12px;
-  animation: tell 0.4s reverse;
-}
-#haul[data-stake='full'] .chip {
-  background: var(--pink);
-  color: #fff;
-}
-#haul[data-stake=''] .chip {
-  background: #14264fd9;
-  color: #fff;
-}
-#haul ol {
-  list-style: none;
-  display: grid;
-  gap: 2px;
+#ladder {
   width: 138px;
+  height: 73px;
   margin-top: 3px;
 }
-#haul ol:empty {
-  display: none;
-}
-#haul li {
-  display: grid;
-  grid-template-columns: 11px 1fr auto;
-  gap: 4px;
-  padding: 2px 7px 2px 9px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, var(--c) 4px, #14264f9e 0);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1.15;
-}
-#haul li.me {
-  background: linear-gradient(90deg, var(--c) 4px, var(--yellow) 0);
-  color: var(--navy);
-}
-
-/* ---- over each of the others: whose side it is on, and how much there is to be had */
-#tags {
-  position: fixed;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-}
-#tags b {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: flex;
-  gap: 5px;
-  align-items: baseline;
-  translate: -50% -100%;
-  transform-origin: 50% 100%;
-  padding: 2px 6px 3px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--c) 86%, #0000);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-#tags span {
-  font-size: 15px;
-  font-weight: 900;
-}
-#tags span:empty {
-  display: none;
-}
-/* nobody's name and nothing to be had: only a sign of its side, pointing down at it */
-#tags .bare {
-  width: 15px;
-  height: 10px;
-  padding: 0;
-  border-radius: 0;
-  background: var(--c);
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-#tags .rich:not(.mate) {
-  background: var(--c);
-  outline: 2px solid var(--yellow);
-}
-/* a price on their head: bigger than all the others, and it beats */
-#tags .wanted {
-  background: var(--yellow);
-  color: var(--navy);
-  outline: 2px solid var(--navy);
-}
-#tags em {
-  display: flex;
-  gap: 3px;
-  font-style: inherit;
-  font-size: 18px;
-  font-weight: 900;
-}
-#tags em:empty {
-  display: none;
-}
-#tags .wanted em .sign {
-  width: 19px;
-  height: 16px;
-  color: #e0251b;
-  animation: beats 0.4s ease-in-out infinite alternate;
-}
-@keyframes beats {
-  to {
-    transform: scale(1.3);
-  }
-}
-/* ahead of everyone in the cup: gold on navy, whatever they drive */
-#tags .leads {
-  background: var(--navy);
-  outline: 2px solid var(--yellow);
-}
-#tags .sign {
-  align-self: center;
-  width: 18px;
-  height: 12px;
-  color: var(--yellow);
-}
-#haul li .sign {
-  width: 14px;
-  height: 9px;
-  margin-left: 4px;
-  color: var(--yellow);
-}
-#haul li.me .sign {
-  color: var(--navy);
-}
-/* ---- what comes to one's own vehicle and what goes from it, counted right beside it */
-#sums {
-  position: fixed;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px 0 var(--navy);
-}
-#sums b {
-  position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  color: var(--yellow);
-  font-size: 30px;
-  line-height: 1;
-  white-space: nowrap;
-  transform-origin: 0 0;
-}
-#sums b.on {
-  opacity: 1;
-}
-#sums .got span {
-  translate: 0 -50%;
-}
-#sums .lost span,
-#sums .home span {
-  translate: -100% -50%;
-}
-/* what is done with goes up, and is gone */
-#sums b:not(.on) {
-  translate: 0 -34px;
-  transition:
-    translate 0.4s ease-out,
-    opacity 0.4s;
-}
-#sums span {
-  display: grid;
-  justify-items: center;
-  translate: -50% -50%;
-  -webkit-text-stroke: 6px var(--navy);
-  paint-order: stroke fill;
-}
-#sums i {
-  font-style: inherit;
-}
-#sums small {
-  font-size: 13px;
-  -webkit-text-stroke-width: 4px;
-}
-#sums small:empty {
-  display: none;
-}
-#sums .stole {
-  color: #ff9dd0;
-}
-#sums .lost {
-  color: #ff5a4a;
-}
-#sums .home {
-  color: #8dff7a;
-}
-#sums .back {
-  color: #8dff7a;
-}
-/* how many times as much the next smash is worth, and how long there is for it */
-#sums .chain {
-  font-size: 34px;
-  color: #fff;
-}
-#sums .chain.most {
-  color: #ffb02e;
-}
-#sums .chain span {
-  translate: 0 -50%;
-}
-#sums .chain.soon {
-  animation: soon 0.24s steps(2, jump-none) infinite alternate;
-}
-#sums u {
-  width: 44px;
-  height: 7px;
-  margin-top: 2px;
-  border: 2px solid var(--navy);
-  background: currentColor;
-  transform-origin: 0 50%;
-}
-@keyframes soon {
-  to {
-    opacity: 0.45;
-  }
-}
-#sums .up {
-  animation: counts 0.16s ease-out;
-}
-@keyframes counts {
-  30% {
-    transform: scale(1.22);
-  }
-}
-/* whom what one has would go for: whoever has this round them is near enough */
-#aim {
-  position: fixed;
-  left: -36px;
-  top: -36px;
-  width: 72px;
-  height: 72px;
-  overflow: visible;
-  fill: none;
-  stroke: #ff2f3f;
-  stroke-width: 5;
-  pointer-events: none;
-}
-#aim path {
-  transform-origin: 50% 50%;
-  animation: locks 0.5s ease-in-out infinite alternate;
-}
-#aim path:first-child {
-  stroke: #fff;
-  stroke-width: 9;
-}
-@keyframes locks {
-  to {
-    transform: scale(0.86);
-  }
-}
-.arena .goal {
-  fill: var(--yellow);
-}
-.arena .goal.way {
-  left: -22px;
-  top: -39px;
-  width: 44px;
-  height: 41px;
-}
-/* somebody to let go at what one has: as pink as what is stolen is counted */
-.arena .goal.loots {
-  fill: #ff7fc0;
-}
-/* something comes rolling at one */
-.arena .goal.beware {
-  fill: #ff3b30;
-  left: -30px;
-  top: -54px;
-  width: 60px;
-  height: 56px;
-}
 .arena #map {
+  visibility: hidden;
   right: calc(var(--right) + 50px);
   top: 6px;
-  opacity: 0.86;
 }
 .arena ~ #gear {
   width: 40px;
@@ -661,6 +312,11 @@
 .arena #shout {
   top: 84px;
 }
+/* more than a word: it goes on one line and hides nothing of what one drives at */
+.arena #shout .line {
+  font-size: min(8.2vw, 14vh, 60px);
+  -webkit-text-stroke-width: 7px;
+}
 .arena #tip {
   left: 0;
   right: 0;
@@ -681,7 +337,7 @@
     bottom: 18px;
   }
   .arena #boost u {
-    font-size: 29px;
+    height: 29px;
   }
   .arena #boost span {
     font-size: 10px;
@@ -707,32 +363,19 @@
   }
   #score {
     height: 27px;
-    line-height: 27px;
-  }
-  #score b {
-    min-width: 62px;
-    font-size: 18px;
-  }
-  #score > span {
-    min-width: 62px;
-    font-size: 16px;
   }
   .cube {
     width: 34px;
     height: 37px;
   }
-  #haul .cube {
-    width: 20px;
+  #pile {
     height: 22px;
   }
-  #haul .count b {
-    font-size: 24px;
-  }
   /* what is won, or can be, stands where the list is: under that is the left thumb */
-  #haul:has(#won > div) ol {
+  #haul:has(#won > div) #ladder {
     display: none;
   }
-  #haul::after {
+  #room {
     width: 84px;
     height: 5px;
   }
@@ -759,12 +402,6 @@
   #score {
     right: 52px;
   }
-  #score em {
-    top: calc(100% + 4px);
-    left: 50%;
-    border-radius: 7px;
-    transform: translateX(-50%);
-  }
   .arena .stand {
     top: 40px;
   }
@@ -775,12 +412,13 @@
   .arena ~ #gear:not([hidden]) ~ #full {
     top: 122px;
   }
+  /* as wide as the page: under what there is at its right edge */
   .arena #tip,
   .arena #tells {
-    top: 128px;
+    top: 164px;
   }
   .arena:has(#tip:not(:empty)) #tells {
-    top: 162px;
+    top: 198px;
   }
   /* the list of who has the most is in the way there */
   .arena:has(#score.solo) :is(#tip, #tells) {
@@ -790,7 +428,7 @@
     top: 210px;
   }
   /* what is won, or can be, stands where the list is: under that are the words */
-  #haul:has(#won > div) ol {
+  #haul:has(#won > div) #ladder {
     display: none;
   }
   /* the lights are under all of that */

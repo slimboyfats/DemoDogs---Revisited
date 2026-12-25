@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Coach, known } from './coach';
-import { blankGame } from './testing';
+import { aside, blankGame } from './testing';
 import type { Game } from './game';
 import type { Mind } from './minds';
 import type { Sight } from './rival';
@@ -44,8 +44,9 @@ describe('who has never played', () => {
   let learnt = 0;
   beforeAll(() => {
     ({ game } = blankGame('bruiser', undefined, 'arena'));
-    // what is on for all of them would cut short what is told here
+    // what is on for all of them would cut short what is told here, and so would the cannon
     game.twist = ['none'];
+    game.changes = false;
     begins(game);
     told = listens(game, new Coach(game, knows, () => learnt++), 60);
   });
@@ -107,15 +108,67 @@ describe('who has played a few rounds', () => {
     const knows = new Set(known(3));
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
+    game.changes = false;
     begins(game);
-    expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
+    // nobody had these yet when they played: what their own vehicle can do, and to throw
+    const own = 'Yellow ring: BULL RUSH whoever is ahead of you';
+    const throws = 'JUMP twice: THROW your blocks, they come back';
+    // out on the lawn with a pile on them, and somebody right ahead who has one too
+    const { me } = game;
+    const foe = game.vehicles.find((v) => game.bout!.foes(me, v))!;
+    const coach = new Coach(game, knows);
+    const told: string[] = [];
+    for (let n = 0; n < 17 * 30; n++) {
+      for (const [k, v] of game.vehicles.entries())
+        if (v !== me && v !== foe) aside(v, k);
+        else {
+          Object.assign(v, { x: v === me ? -300 : 0, y: 600, a: 0, vx: 0, vy: 0, safe: 0 });
+          for (let i = v.load!.n; i < 200; i++) v.load!.takes(v, 3, i, v.x, v.y, v.z + 20);
+        }
+      const says = coach.says(false);
+      if (says && says !== told.at(-1)) told.push(says);
+      for (let k = 0; k < 4; k++) game.step(idle());
+    }
+    expect(told).toEqual([own, throws]);
+    // the first of them there is time to read before the start
+    game.lineUp('bruiser');
+    game.begin(1);
+    expect(new Coach(game, knows).says(false)).toBe(own);
+    begins(game);
+    // and once they have done them they hear no more of it
+    for (const id of ['rush', 'throw']) {
+      expect(known(3)).not.toContain(id);
+      knows.add(id);
+    }
+    expect(listens(game, new Coach(game, knows), 10)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;
     lake.twist = ['none'];
     begins(lake);
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
-    const { tips, urges } = lake.bout!.wonder!;
+    const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
     for (const s of says)
-      expect([...tips, urges, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+      expect([...tips, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+  });
+
+  it('is told what the great thing is there for with that before their nose', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    game.twist = ['none'];
+    begins(game);
+    const { me } = game;
+    const cannon = game.bout!.great!;
+    const hears = (far: number, a: number): boolean => {
+      const coach = new Coach(game, new Set([...known(3), 'throw']));
+      let told = false;
+      for (let n = 0; n < 8 * 120; n++) {
+        Object.assign(me, { x: far, y: 0, a, vx: 0, vy: 0, safe: 9 });
+        game.step(idle());
+        told ||= coach.says(false) === cannon.tips[0];
+      }
+      return told;
+    };
+    expect(hears(500, 0)).toBe(false);
+    expect(hears(1100, Math.PI)).toBe(false);
+    expect(hears(500, Math.PI)).toBe(true);
   });
 });

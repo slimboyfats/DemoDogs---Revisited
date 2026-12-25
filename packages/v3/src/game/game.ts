@@ -10,13 +10,15 @@ import { Effects, LAWN, LEAFY, PALE } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
 import { leaves, ring, tailOf } from '../fx/trails';
-import { CARGO_LOOKS, type Cargo } from '../models/pickups';
+import { ARENA_ARMS, CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
+import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
+import { Days } from '../world/moods';
 import { Scene } from '../world/scene';
 import { Mender, type Solid, type Told } from '../world/solid';
 import { HALF } from '../world/track';
@@ -24,10 +26,11 @@ import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Between } from './between';
-import { Bout } from './bout';
+import { Bout, sideOf } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
+import { Feud, opposed, type Grudges } from './feud';
 import { Finery } from './finery';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
@@ -38,9 +41,12 @@ import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
+import { Magnets } from './magnets';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
+import { CUTS, Stacks } from './stacks';
+import { Starts } from './starts';
 import { Stocks } from './stocks';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
@@ -199,7 +205,7 @@ interface Shot {
 /** A dog that got out in time, on its way down. */
 interface Jumper {
   readonly h: Handle;
-  readonly hat: Hat | null;
+  readonly hat: Hat | Sign | null;
   x: number;
   y: number;
   z: number;
@@ -262,6 +268,8 @@ export interface Noise {
     | 'go'
     | 'lap'
     | 'finish'
+    | 'time'
+    | 'snap'
     | 'suspense'
     | 'triumph'
     | 'bark'
@@ -301,8 +309,16 @@ export interface Noise {
     | 'domino'
     | 'ice'
     | 'gulp'
+    | 'woof'
+    | 'toot'
+    | 'chuff'
+    | 'coins'
+    | 'foghorn'
     | 'drum'
     | 'horn'
+    | 'winds'
+    | 'throw'
+    | 'catch'
     | 'prize';
   readonly x: number;
   readonly y: number;
@@ -361,8 +377,16 @@ export class Game {
   bout: Bout | null = null;
   /** Which of several rounds it is, if it is not one by itself. */
   heat: Heat | null = null;
+  /** What there is between whoever plays here alone and the dogs, if the page keeps it; and who has it
+   * in for them in this round. */
+  grudges: Grudges | null = null;
+  feud: Feud | null = null;
   /** What the best of a cup stand on, once that is over. */
   podium: Podium | null = null;
+  /** How a round came out, once it is over; and for how many seconds it has been, as the clock on the
+   * wall has it. */
+  stacks: Stacks | null = null;
+  private late = 0;
   /** Whether they are still being looked at, before anything begins. */
   waiting = true;
   time = 0;
@@ -408,6 +432,10 @@ export class Game {
   readonly errands: Errands;
   readonly mender: Mender;
   private readonly healing: Healing;
+  /** Those that are put together before one's eyes. */
+  readonly magnets = new Magnets(this);
+  /** Who shoots off as the lights turn green. */
+  readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery = new Finery(this);
@@ -430,7 +458,13 @@ export class Game {
    * throws in, 0 to 1: the dice are the same ones every time it is opened. */
   twisted: readonly Twist[] = [];
   twist: readonly string[] = [];
+  /** Whether arenas change in the middle of a round: told not to by `?change=none` (`changing`). */
+  changes = true;
   luck = 0;
+  /** Whether every make has a trick of its own in an arena. */
+  tricks = true;
+  /** Whether whoever flips lets go of all they carry (throws.ts). */
+  flings = true;
 
   constructor(
     readonly r: Renderer,
@@ -439,7 +473,9 @@ export class Game {
     /** Who is raced against. */
     private readonly others: readonly Make[] = GRID,
     public world = new Scene(r, pool),
-    private readonly stocks = new Stocks(r),
+    readonly stocks = new Stocks(r),
+    /** What hour it is in an arena, round after round. */
+    public days = new Days(),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
@@ -465,10 +501,9 @@ export class Game {
         const { x, y } = this.owners.get(s) ?? s;
         return this.about(x, y);
       },
+      (s) => this.owners.get(s)?.settle(),
       (bit, from) => {
         const v = this.owners.get(from);
-        // from where it is now, not from where it was when it was last drawn
-        v?.settle();
         const { scale, kind } = from.model;
         const p = this.pieces.fromBit(bit, from.m, scale, kind);
         [p.per, p.by] = [from.per, from.by];
@@ -500,8 +535,16 @@ export class Game {
     this.chute = r.upload(thing('parachute').mesh, PASS.picture | PASS.sun);
     this.arms = new Arms(r, this);
     this.lobs = new Lobs(r, this);
+    this.dawns();
     world.restore();
     this.lineUp(make);
+  }
+
+  /** It is another hour in this world as soon as it is restored, if it has more than one. */
+  private dawns(party: Party | null = null): void {
+    const { name } = this.world;
+    const { hours } = worldOf(name);
+    if (hours) this.world.mood = this.days.next(name, hours, party?.seed);
   }
 
   /** How many people set out together, whether they are all still there or not. */
@@ -578,6 +621,12 @@ export class Game {
     return (this.party ?? this).rivals;
   }
 
+  /** Whether an arena has what changes it in the middle of this round. `?change=none` is for whoever
+   * plays by themselves: friends have to have one and the same round. */
+  get changing(): boolean {
+    return this.changes || this.party !== null;
+  }
+
   /** Whether it all but stands still now. */
   get stands(): boolean {
     return this.slow > 0 && !this.party;
@@ -614,16 +663,22 @@ export class Game {
     return !by || by.driven ? 1 : GENTLE;
   }
 
+  /** So many seconds until one sees how a round came out, once it is over. */
+  get cuts(): number {
+    return this.bout?.over && !this.stacks ? CUTS - this.late : Infinity;
+  }
+
   /** Where all there is to be heard is heard from, and which way those ears look: with the picture. */
   get ear(): { readonly x: number; readonly y: number; readonly a: number } {
-    const { me, view } = this;
-    return { x: me.x, y: me.y, a: view.behind ? view.chase.a : Math.PI / 2 };
+    const { me, view, stacks } = this;
+    return stacks?.ear ?? { x: me.x, y: me.y, a: view.behind ? view.chase.a : Math.PI / 2 };
   }
 
   /** How wild the crowd is where the driver is, 0 to 1: more so near a fight, and at the finish. */
   get cheer(): number {
-    const { me, fx, race } = this;
+    const { me, fx, race, stacks } = this;
     if (this.waiting) return this.podium?.won ? 1 : 0.2;
+    if (stacks) return stacks.won ? 1 : 0.35 + 0.1 * stacks.t;
     const home = this.mark.time !== null && race.clock - this.mark.time < 6;
     if (home) return 1;
     return Math.min(1, (me.near ? 0.35 : 0) + fx.shake * 0.12 + (this.slow > 0 ? 0.4 : 0));
@@ -634,10 +689,15 @@ export class Game {
   lineUp(who: Make | Party, heat: Heat | null = null): void {
     const party = typeof who === 'string' ? null : who;
     const crew = typeof who === 'string' ? [who] : who.crew;
-    this.podium = null;
+    this.podium = this.stacks = null;
+    this.late = 0;
+    this.magnets.clear();
     this.heat = heat;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
-    if (!this.fresh || party) this.clear();
+    if (!this.fresh || party) {
+      this.dawns(party);
+      this.clear();
+    }
     this.party = party;
     this.errands.after = party ? WORKS : 0;
     if (party) {
@@ -649,12 +709,18 @@ export class Game {
     const { arena, rules = 'teams' } = worldOf(this.world.name);
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
-    const others = this.mission?.mates(crew) ?? this.field(crew, heat?.field ?? []);
+    const was = heat?.field ?? [];
+    const foe = party || !arena ? null : (this.grudges?.against(crew[0]!, was) ?? null);
+    const field = this.mission?.mates(crew) ?? this.field(crew, was, foe);
+    const side = (i: number): number => sideOf(i, FIELD, crew.length);
+    const others = foe && rules === 'teams' ? opposed(field, foe, side) : field;
     const makes = [...others, ...crew];
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
+    this.feud =
+      foe && this.bout ? new Feud(this, others.indexOf(foe), this.grudges!.hard(foe)) : null;
     if (this.bout && arena?.sees) {
       const { x, y } = this.bout.starts(this.mine);
       this.world.land.expects(x, y, arena.whole);
@@ -667,6 +733,7 @@ export class Game {
     this.ahead.clear();
     this.shotAt = [];
     this.finery.deals(makes, this.first, this.races);
+    if (!party) this.finery.signs = this.grudges?.signs(crew[0]!, foe) ?? new Map();
     this.deeds.begins(party?.seed ?? null);
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
@@ -679,7 +746,7 @@ export class Game {
     // in an arena those who drive stand where they are seen best, until it begins
     const { bout, me, people } = this;
     const l = [me, ...people.filter((v) => v !== me)];
-    for (const [k, v] of l.entries()) this.lets(v, bout?.poses(k) ?? v);
+    for (const [k, v] of l.entries()) this.lets(v, bout?.poses(k) ?? v, DROP);
     this.drivers = makes.map((m, i) =>
       i >= this.first
         ? null
@@ -692,18 +759,19 @@ export class Game {
     this.news.length = 0;
     this.view.jump();
     this.stocks.strips((m) => this.finery.coat(m));
+    if (bout) this.magnets.readies([...l, ...this.vehicles]);
   }
 
-  /** One is let down out of the air at a place, on to its springs. */
-  private lets(v: Vehicle, { x, y, a }: Stand): void {
+  /** One is let down on to its springs at a place, out of the air from so high up. */
+  private lets(v: Vehicle, { x, y, a }: Stand, high: number): void {
     Object.assign(v, { x, y, a, vx: 0, vy: 0, vz: 0, spin: 0 });
-    v.z = this.world.height(x, y) + DROP;
+    v.z = this.world.height(x, y) + high;
   }
 
   /** Who is raced against. There is not room for everyone: a few sit out, others with each race, and
    * the same ones for as long as the driver is still picking. If there are some to go on with, it is
-   * those again, and whoever came since then sits where the last of them did. */
-  private field(crew: readonly Make[], was: readonly Make[]): Make[] {
+   * those again, and whoever came since then sits where the last of them did. `foe` never sits out. */
+  private field(crew: readonly Make[], was: readonly Make[], foe: Make | null = null): Make[] {
     const { others } = this;
     const all = others.filter((m) => !crew.includes(m));
     if (was.length) {
@@ -712,7 +780,7 @@ export class Game {
     }
     for (let i = OUT.first + this.races * OUT.next; all.length > FIELD - crew.length; i++) {
       const at = all.indexOf(others[i % others.length]!);
-      if (at >= 0) all.splice(at, 1);
+      if (at >= 0 && all[at] !== foe) all.splice(at, 1);
     }
     return all;
   }
@@ -732,6 +800,7 @@ export class Game {
       world.orders?.crates,
       worldOf(world.name).arena?.crates,
     );
+    this.dawns();
     world.restore();
     this.fresh = true;
     this.lineUp(make, heat);
@@ -753,11 +822,16 @@ export class Game {
     this.view.near = false;
     this.races++;
     const { bout, vehicles } = this;
+    if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
+    if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
-      if (v.driven) this.lets(v, bout.starts(i));
-      this.arms.give(v, 'missile', ARMED.first);
+      // there one is put together out of one's blocks
+      if (v.driven) this.lets(v, bout.starts(i), 0);
+      if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
     }
+    this.magnets.starts();
+    this.starts.begins();
     this.view.jump();
   }
 
@@ -931,7 +1005,14 @@ export class Game {
   /** One step on. `hands`: what the one who drives here does with theirs; with others on other
    * phones, what each of them does, in the order they stood on the grid. */
   step(hands: Controls | readonly Controls[]): void {
-    const all: readonly Controls[] = 'gas' in hands ? [hands] : hands;
+    // what a picture has done since the last step is nothing to the rules: where it had the parts of
+    // a vehicle is no place to go by, and what is gone with a part they know before it does
+    for (const v of this.vehicles) v.unsettle();
+    this.steps('gas' in hands ? [hands] : hands);
+    for (const v of this.vehicles) v.rig.prune();
+  }
+
+  private steps(all: readonly Controls[]): void {
     this.between.notes();
     this.errands.step();
     this.dt = DT * this.tempo;
@@ -939,6 +1020,8 @@ export class Game {
     this.stalled = Math.max(0, this.stalled - STEP);
     this.time += this.dt;
     const tick = this.tick++;
+    if (this.stacks) return this.counted(this.stacks, tick);
+    this.magnets.step();
     if (!this.waiting) this.count();
     const running = !this.waiting && this.race.running;
     for (let i = 0; i < this.vehicles.length; i++) {
@@ -953,6 +1036,7 @@ export class Game {
       }
       const rival = this.drivers[i];
       let c = (v.driven && all[i - this.first]) || IDLE;
+      if (this.bout && v.driven) this.starts.hears(v, c.boost);
       if (this.bout) c = this.bout.smash.aims(v, c);
       let foot = 0;
       if (!running) {
@@ -965,10 +1049,13 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
+      if (running && this.bout) c = this.bout.tricks.drives(v, c);
       const thump = v.step(this.dt, c, this.footing(v));
       if (v.flying) this.did(v, 'air', this.dt);
       this.find(v);
       if (v === this.me) this.ahead.step();
+      // whatever carries it sees to all the rest
+      if (v.taken) continue;
       if (!running) v.gas = foot;
       if (thump > 0) this.landed(v, thump);
       this.spray(v, this.shown(v));
@@ -1031,6 +1118,19 @@ export class Game {
     }
     this.view.step(this.dt);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
+    if (this.bout?.over && (this.late += STEP) > CUTS) this.stacks = new Stacks(this);
+  }
+
+  /** The round is over: all of it stays as it is, the same on every phone, and there is only how it
+   * came out to be looked at. */
+  private counted(stacks: Stacks, tick: number): void {
+    this.slow = this.stalled = 0;
+    stacks.step();
+    if (tick % 2) {
+      this.fx.step(this.dt * 2);
+      this.shows.step(this.dt * 2);
+    }
+    if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
   }
 
   /** Where along the lap one is, and whether that is on the road. */
@@ -1083,6 +1183,7 @@ export class Game {
       if (this.mission) this.mission.begin();
       else this.news.push({ text: 'GO!', big: true, tone: 'good' });
       for (const v of this.people) this.honk(v, 0.7);
+      if (this.bout) this.starts.go();
     } else if (race.lamps > lamps && !race.running) {
       this.noise('lamp', x, y);
       this.news.push({ text: String(4 - race.lamps), big: true });
@@ -1304,7 +1405,9 @@ export class Game {
       v.cool = spec.gun.every;
       this.fire(v, o, far, false);
     }
+    const own = this.bout?.tricks.takes(v, c);
     if (!c.big) v.spent = false;
+    else if (own) v.spent ||= this.bout!.tricks.press(v, c);
     else if (v.special) this.arms.hold(v);
     else if (!v.spent && v.reload <= 0 && v.rockets > 0 && v.has(spec.big.part)) {
       v.reload = spec.big.every;
@@ -1614,7 +1717,7 @@ export class Game {
   private jump(v: Vehicle, s: RigPart): void {
     this.jumpers.push({
       h: s.h,
-      hat: this.finery.of(v).hat,
+      hat: this.finery.head(v),
       x: s.x,
       y: s.y,
       z: s.z,
@@ -1776,7 +1879,7 @@ export class Game {
     if (this.bout) {
       this.bout.joins(n, i);
       this.bout.returns(n, v);
-      this.arms.give(n, 'missile', ARMED.again);
+      if (!this.bout.tricks.row(n)) this.arms.give(n, 'missile', ARMED.again);
     }
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
@@ -1949,6 +2052,7 @@ export class Game {
     this.startle(x, y, r * 15);
     this.gust(x, y, r);
     this.bout?.scrap.blast(x, y, z, r, by);
+    this.bout?.great?.blown?.(x, y, z, r, by);
     this.arms.missiles.shaken(x, y, z, r * SETS_OFF);
     this.ruins.shatter(x, y, z, r);
     const hard = 110 + r * 5;
@@ -2241,7 +2345,8 @@ export class Game {
   /** In through the wall of a house, or out of it again: it costs some speed, and a car some of its
    * nose. One that is too slow is stopped by it, as by anything that stands. */
   private enter(v: Vehicle, s: Solid, { x, y, z, v: speed }: Touch): boolean {
-    const { ram, mass } = v.spec;
+    const { ram } = v.spec;
+    const mass = this.bout?.weighs(v) ?? v.spec.mass;
     const { breach, each } = this.bout ? WALLS : HOUSES;
     if (Math.max(speed, v.flying ? -v.vz : 0) * ram < breach) return false;
     this.bout?.smash.breaks(v, s, { x, y, z });
@@ -2413,9 +2518,10 @@ export class Game {
     for (let i = 0; i < l.length; i++)
       for (let k = i + 1; k < l.length; k++) {
         const [a, b] = [l[i]!, l[k]!];
-        if (a.asleep || b.asleep) continue;
+        if (a.asleep || b.asleep || a.taken || b.taken) continue;
         if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
         if (!a.alive || !b.alive || a.hook?.to === b || b.hook?.to === a) continue;
+        if (this.bout?.tricks.meets(a, b)) continue;
         if (this.bout?.smash.strikes(a, b)) continue;
         const t = bump(a, b);
         if (!t) continue;
@@ -2478,11 +2584,15 @@ export class Game {
       this.bout?.smash.lands(v, high);
       return;
     }
-    if (this.fx.seen(v.x, v.y)) this.fx.thump(v.x, v.y, v.z, thump, this.world.land.top(v.x, v.y));
-    this.fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
-    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
-    if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
-    if (this.waiting && v === this.me && thump > 120) this.bark(v);
+    // of one that is still to be put together one neither sees nor hears it
+    if (!this.magnets.holds(v)) {
+      const { fx, world } = this;
+      if (fx.seen(v.x, v.y)) fx.thump(v.x, v.y, v.z, thump, world.land.top(v.x, v.y));
+      fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
+      if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
+      if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
+      if (this.waiting && v === this.me && thump > 120) this.bark(v);
+    }
     if (v.spec.kind !== 'mech' || thump < 130) return;
     // so many tons on two feet: whatever is under them is sorry
     this.world.scare(v.x, v.y, 110);
@@ -2595,9 +2705,10 @@ export class Game {
     const body = v.rig.part(v.spec.core.part);
     const well = Math.min(1 - v.strain, (body.left / body.model.count - 0.6) / 0.4);
     if (well < 0.62 && n % (well < 0.3 ? 4 : 9) === 0) {
-      const [x, y] = at(kind === 'car' ? 18 : -10, 0);
+      const [x, y] = at(kind === 'car' ? 16 : 6, 0);
       const up = kind === 'post' || kind === 'beast' ? v.spec.mid : 15;
-      fx.smoulder(x, y, v.z + up, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
+      // off the top of all it carries
+      fx.ails(x, y, v.z + Math.max(up, v.load?.box[3] ?? 0), v.vx, v.vy, well < 0.3);
     }
   }
 
@@ -2719,28 +2830,47 @@ export class Game {
     this.world.lamps(this.waiting ? 0 : this.race.lamps, !this.waiting && this.race.running);
     const near = grown(area, 60);
     this.finery.begins();
+    if (this.stacks) {
+      this.stacks.draw(r);
+      this.bout?.draw(r, area, cam);
+      this.fx.draw(r);
+      r.rush = 0;
+      r.frame(cam);
+      return;
+    }
     // nobody is after any of that any more
     if (!this.podium) this.crates.draw(r, near);
     this.mines.draw(r, near);
     for (const v of this.vehicles) {
-      if (v.away) continue;
-      if (this.flickers(v)) continue;
       // one of them throws a long shadow
-      if (!within(grown(area, 130), v.x, v.y)) continue;
+      if (v.away || v.taken?.hides || !within(grown(area, 130), v.x, v.y)) continue;
+      const made = this.magnets.draws(r, v);
+      if (this.flickers(v)) continue;
       const is = this.shown(v);
-      is.settle().draw(r, v.running);
-      if (v.alive) v.load?.draw(r, is);
+      const { load } = v;
+      const rig = is.settle();
+      load?.rides(is);
+      if (!made) {
+        if (load) r.flash(load.heap.flash);
+        rig.draw(r, v.running);
+        r.flash(0);
+      }
+      if (v.alive) load?.draw(r, is);
       this.finery.draw(v, is);
+      if (load) is.unsettle();
       this.under(is);
       if (is.boosting) this.flares(is);
     }
-    this.arms.draw(r, area);
+    this.magnets.leftovers(r);
+    const eye = this.view.behind && !this.podium ? eyeOf(cam) : null;
+    this.arms.draw(r, area, eye);
+    this.bout?.tricks.draw(r);
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);
     this.bout?.draw(r, area, cam);
     this.podium?.draw(r);
-    this.pieces.draw(r, this.view.behind && !this.podium ? eyeOf(cam) : null);
+    this.pieces.draw(r, eye);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
       const swing = Math.sin(j.age * 2.6) * 0.16;
@@ -2759,8 +2889,10 @@ export class Game {
     r.frame(cam);
   }
 
-  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. */
+  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it; and one
+   * that is still being put together has nothing on it. */
   flickers(v: Vehicle): boolean {
+    if (this.magnets.holds(v)) return true;
     return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
   }
 

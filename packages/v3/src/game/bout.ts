@@ -29,8 +29,11 @@ import { Smash } from './smash';
 import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
+import { Throws } from './throws';
 import { Twists } from './twists';
+import { Tricks } from '../tricks/tricks';
 import type { Prey, Tuned, Vehicle } from './vehicle';
+import { allOf } from './pair';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
@@ -50,7 +53,7 @@ const SEATS = [0, -1, 1, 2] as const;
 const WEDGE = { on: 98, back: 36, aside: 47 } as const;
 /** Where those who play together stand while they pick, one's own first: so far to the right of that
  * one in the picture, and so far behind it, so that all of them are seen. */
-const BESIDE = [
+export const BESIDE = [
   [0, 0],
   [-74, 48],
   [80, 92],
@@ -159,6 +162,8 @@ const TELLS = 60;
 /** How far to the side whoever has something to let go looks for somebody to let it go at; and how
  * much rather it is one who carries a lot, a part of 1 for so many cubes, up to `most`. */
 const LOOKS = { side: 0.8, loot: 2600, most: 0.2 } as const;
+/** For so many seconds time all but stands still once the time is up. */
+const ENDS = 0.85;
 /** What stands in an arena and nobody is after. */
 const RIM =
   /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge|crag|hut)/;
@@ -170,6 +175,18 @@ export interface Hit {
   readonly least: number;
   readonly hard: number;
   readonly spoils: number;
+}
+
+/** Which of two sides the one is on that has this place in a list of so many, the last of whom people
+ * drive. */
+export function sideOf(i: number, all: number, people: number): number {
+  const first = all - people;
+  // those who play together are on one side, or on both if they are too many
+  if (i >= first) return Math.floor((i - first) / SIDE) % 2;
+  // the others stand in the list by how heavy they are: some of each go to both
+  const mates = Math.max(0, SIDE - people);
+  const by = (k: number): number => Math.floor((k * mates) / first + 0.5);
+  return by(i + 1) > by(i) ? 0 : 1;
 }
 
 /**
@@ -201,6 +218,8 @@ export class Bout {
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
+  /** What one lets go of all at once, and gets back. */
+  readonly throws: Throws;
   /** Who smashes one thing after another, and who owes whom. */
   readonly chains: Chains;
   readonly debts: Debts;
@@ -211,10 +230,14 @@ export class Bout {
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
   readonly twists: Twists;
+  /** What each make can do that no other can. */
+  readonly tricks: Tricks;
   private readonly below: Below;
   private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
   readonly wonder: Wonder | null;
+  /** That and whatever goes through the arena beside it: for whoever asks what there is. */
+  readonly great: Wonder | null;
   /** Until when each is left alone after a ram. */
   private readonly spared = new WeakMap<Vehicle, number>();
   /** What part of what they had each has lost to somebody just now, when it last was, and when there
@@ -251,13 +274,16 @@ export class Bout {
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
+    this.throws = new Throws(game, this);
     this.chains = new Chains(game, this);
     this.debts = new Debts(game);
     this.evens = new Evens(game, this);
     this.stakes = new Stakes(game, this, all);
     this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
+    this.great = allOf(game, this, this.wonder);
     this.twists = new Twists(game, this);
+    this.tricks = new Tricks(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
     this.left = lasts;
@@ -293,14 +319,7 @@ export class Bout {
 
   /** Which side the one is on that has this place in the list. */
   private side(i: number): number {
-    if (!this.teams) return i;
-    const first = this.all - this.people;
-    // those who play together are on one side, or on both if they are too many
-    if (i >= first) return Math.floor((i - first) / SIDE) % 2;
-    // the others stand in the list by how heavy they are: some of each go to both
-    const mates = Math.max(0, SIDE - this.people);
-    const by = (k: number): number => Math.floor((k * mates) / first + 0.5);
-    return by(i + 1) > by(i) ? 0 : 1;
+    return this.teams ? sideOf(i, this.all, this.people) : i;
   }
 
   /** A vehicle joins, or is back: it has a side, and room for cubes. */
@@ -308,6 +327,7 @@ export class Bout {
     v.team = this.side(i);
     v.load = new Load(v);
     this.chains.joins(i);
+    this.tricks.joins(i);
     v.tuned = this.tuned;
     v.rockets = 0;
     v.rig.bare();
@@ -469,7 +489,7 @@ export class Bout {
   /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
    * all that great thing in the middle was made of comes down. */
   get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.wonder?.rain ?? this.twists.rain;
+    const rain = this.great?.rain ?? this.twists.rain;
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
@@ -511,7 +531,8 @@ export class Bout {
       if (!v.alive) continue;
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
-      v.help = (1 - (1 - HEAVY) * Math.min(1, load.n / FULL)) * this.evens.pace(v);
+      const heavy = 1 - (1 - HEAVY) * Math.min(1, load.on / FULL);
+      v.help = heavy * this.evens.pace(v) * this.tricks.pace(v);
       if (!this.teams) load.sets(dt);
       if (v.leapt) this.leaps(v);
       if (v.lands) this.lands(v);
@@ -530,7 +551,9 @@ export class Bout {
       }
     }
     if (game.waiting || !game.race.running) return;
-    this.wonder?.step(dt);
+    this.tricks.step(dt);
+    this.great?.step(dt);
+    if (tick % 2) this.throws.step(dt * 2);
     if (this.over) {
       this.after += dt;
       return;
@@ -591,18 +614,12 @@ export class Bout {
     game.did(game.me, 'round');
     if (this.won) game.did(game.me, 'win');
     game.rest((i) => this.mind(i));
-    const { won, even } = this;
-    const says = even
-      ? 'A DRAW!'
-      : this.teams
-        ? `${TEAMS[this.order[0]!]!.name} WINS`
-        : won
-          ? 'TOP DOG!'
-          : `${game.called(game.vehicles[this.order[0]!]!)} WINS`;
-    game.news.push({ text: says, big: true, tone: won ? 'good' : 'bad' });
-    game.noise('finish', game.me.x, game.me.y);
-    for (const v of game.vehicles)
-      if (!even && v.team === this.order[0] && v.alive) game.fx.confetti(v.x, v.y, v.z + 40, 60);
+    // who has won is told by what each of them has, stacked up under them (game/stacks.ts)
+    const { poses, sees, whole } = this.arena;
+    if (sees) game.world.land.expects(poses.x, poses.y, whole);
+    game.news.push({ text: 'TIME!', big: true });
+    game.noise('time', game.me.x, game.me.y);
+    game.behold(ENDS);
   }
 
   /** One goes up into the air. */
@@ -610,6 +627,7 @@ export class Bout {
     v.leapt = false;
     const { game } = this;
     const flips = v.flips > 0;
+    if (flips) this.throws.lets(v);
     game.noise(flips ? 'dive' : 'jump', v.x, v.y, (v === game.me ? 0.9 : 0.4) * (flips ? 0.6 : 1));
     if (!game.fx.seen(v.x, v.y)) return;
     const m = game.world.land.top(v.x, v.y);
@@ -678,10 +696,19 @@ export class Bout {
       this.feasts(v, who);
       return;
     }
-    this.stakes.brings(who, load.n);
-    const planet = this.planets[v.team]!;
+    // what is still out there has to come back first
+    if (load.out) return;
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
+    this.stores(v, who, n, load.n);
+  }
+
+  /** So many of what one has are home, the last of them first, out of so many at one go. */
+  stores(v: Vehicle, who: number, n: number, of: number): void {
+    const { game } = this;
+    const load = v.load!;
+    this.stakes.brings(who, of);
+    const planet = this.planets[v.team]!;
     for (let k = 0; k < n; k++) {
       const at = load.place(v, load.n - 1);
       const { m, own } = load.loses(load.n - 1);
@@ -744,7 +771,10 @@ export class Bout {
     const { me, time } = game;
     const loot = loots[who];
     if (!this.teams || (loot && time < loot.at + RAIDS.every)) return;
-    const n = this.scrap.raids(v, who, this.twists.is('raid') ? BARE : 1);
+    const deep = v.taken?.deep ?? 1;
+    if (!deep) return;
+    const bare = this.twists.is('raid') ? BARE : 1;
+    const n = this.scrap.raids(v, who, bare * this.tricks.digs(v), deep);
     if (!n) return;
     loots[who] = { n: (loot?.n ?? 0) + n, at: time };
     const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
@@ -792,15 +822,20 @@ export class Bout {
 
   // ---- what is done to those who carry
 
+  /** What one weighs to all that stands in its way. */
+  weighs(v: Vehicle): number {
+    return v.spec.mass * this.tricks.weighs(v);
+  }
+
   /** How much of the harm it could do something does to a vehicle: its pile takes the rest. */
   covers(v: Vehicle): number {
-    return 1 - (1 - COVER.least) * Math.min(1, (v.load?.n ?? 0) / COVER.by);
+    return 1 - (1 - COVER.least) * Math.min(1, (v.load?.on ?? 0) / COVER.by);
   }
 
   /** The same for a blow by somebody: nobody hurts themselves, nor those of their own side. */
   bears(v: Vehicle, by: Vehicle | null): number {
     if (!by) return this.covers(v);
-    if (!this.foes(v, by)) return 0;
+    if (!this.foes(v, by) || this.tricks.shields(v)) return 0;
     const kind = by.driven ? 1 : v.driven ? GENTLE * KIND : GENTLE;
     return this.covers(v) * SORE * kind;
   }
@@ -821,9 +856,11 @@ export class Bout {
     const { game, scrap } = this;
     const { load } = v;
     const safe = this.housed(v, v.x, v.y);
-    if (!load || (safe && v.alive)) return;
+    if (!load || ((safe || this.tricks.shields(v)) && v.alive)) return;
+    if (v.alive) load.heap.struck(v, x, y, Math.min(1, 0.45 + n / 90));
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
+    const from = load.out ?? v;
     let theirs = 0;
     if (by && v.alive) {
       this.strikes(v, n / Math.max(load.n, MERCY.room));
@@ -834,7 +871,7 @@ export class Bout {
       const i = load.loosest(v, x, y, z, roll);
       const at = load.place(v, i);
       const { m, own } = load.loses(i);
-      const [dx, dy] = [at[0] - v.x, at[1] - v.y];
+      const [dx, dy] = [at[0] - from.x, at[1] - from.y];
       const l = Math.hypot(dx, dy) || 1;
       const out = hard * (0.4 + game.roll() * 0.8);
       const mine = to >= 0 && game.roll() < part;
@@ -883,7 +920,11 @@ export class Bout {
   /** A blast near it takes a good part of it. */
   blown(v: Vehicle, x: number, y: number, z: number, r: number, by: Vehicle | null = null): void {
     const { load } = v;
-    const far = Math.hypot(v.x - x, v.y - y, v.z + 12 - z) - (load?.reach ?? 0);
+    const out = load?.out;
+    const far = Math.min(
+      Math.hypot(v.x - x, v.y - y, v.z + 12 - z) - (load?.reach ?? 0),
+      out ? Math.hypot(out.x - x, out.y - y, out.z - z) - out.r : Infinity,
+    );
     const k = Math.max(0, 1 - far / (r * LOSES.reach)) * (r / 17);
     if (!load || k <= 0) return;
     this.sheds(
@@ -1043,7 +1084,9 @@ export class Bout {
 
   /** Whoever is most nearly ahead of one that has something to let go at somebody. */
   prey(v: Vehicle): Prey | null {
-    const reach = v.special && finds(v.special);
+    const { tricks } = this;
+    const held = v.special && !tricks.first(v) ? finds(v.special) : 0;
+    const reach = Math.max(held ?? 0, tricks.finds(v));
     if (!reach) return null;
     let best: Prey | null = null;
     let least = Infinity;
@@ -1082,7 +1125,7 @@ export class Bout {
   ): number {
     const { load } = v;
     // the fewer there are, the more often one gets through between them
-    if (!load?.n || load.n < COVER.by * COVER.gaps * this.game.roll()) return Infinity;
+    if (!load?.on || load.on < COVER.by * COVER.gaps * this.game.roll()) return Infinity;
     const [front, back, side, high] = load.box;
     const c = Math.cos(v.a);
     const s = Math.sin(v.a);
@@ -1155,20 +1198,24 @@ export class Bout {
 
   draw(r: Renderer, area: Area, cam: Camera): void {
     this.showing.draw(r);
-    this.scrap.draw(r, cam);
-    if (!this.game.podium) this.pads.draw(r, area);
-    this.drops.draw(r);
-    this.twists.draw(r);
-    this.wonder?.draw(r);
-    this.below.draw(r);
-    if (!this.teams) return;
     const { game } = this;
-    const { time } = game;
+    const { time, stacks } = game;
+    if (!stacks) {
+      this.scrap.draw(r, cam);
+      if (!game.waiting) this.pads.draw(r, area);
+      this.drops.draw(r);
+      this.twists.draw(r);
+      this.throws.draw(r);
+      this.great?.draw(r);
+      if (!game.waiting) this.below.draw(r);
+    }
+    if (!this.teams) return;
     const me = game.shown();
     const from = eyeOf(cam);
     const eye = { x: from[0], y: from[1] };
     const up = me.spec.hull.high * 0.6 + (me.load?.box[3] ?? 0) * 0.3;
-    for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
+    // what was in them is stacked up by then
+    if (!stacks) for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
     if (this.twists.is('raid')) return;
     for (const [k, h] of this.arena.homes.entries()) {
       const near = Math.min(...[me, eye].map((p) => Math.hypot(p.x - h.x, p.y - h.y))) - h.r;
@@ -1194,9 +1241,11 @@ export class Bout {
     yield* this.drops.print();
     yield* this.stakes.print();
     yield* this.twists.print();
-    if (this.wonder) yield* this.wonder.print();
+    yield* this.tricks.print();
+    if (this.great) yield* this.great.print();
     yield* this.chains.print();
     yield* this.debts.print();
+    yield* this.throws.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

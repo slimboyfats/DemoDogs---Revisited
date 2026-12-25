@@ -1,6 +1,7 @@
 import './engine/exact';
-import { crew } from './work/crew';
+import { crew, heard } from './work/crew';
 import { Renderer } from './engine/renderer';
+import { shareOf } from './engine/weave';
 import {
   bestOf,
   comes,
@@ -13,6 +14,7 @@ import {
   type Cup,
 } from './game/cup';
 import { Coach } from './game/coach';
+import { Feud, Grudges } from './game/feud';
 import { Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { wearOf, wornAs } from './game/prizes';
@@ -23,10 +25,13 @@ import type { Controls } from './game/vehicle';
 import { TILT } from './game/view';
 import { BUTTONS, Hands, type Behind, type Button } from './input/hands';
 import { Beat } from './beat';
-import { Pace, type Speed } from './pace';
+import { DOZES, Pace, type Speed } from './pace';
+import { FIGHTS, Rehearsal } from './rehearsal';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
+import { Speaker } from './sound/speaker';
+import { Takes } from './sound/takes';
 import { wav } from './sound/tape';
 import { outdated } from './net/build';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
@@ -35,20 +40,28 @@ import { Board } from './ui/board';
 import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
 import { Dressing } from './ui/dressing';
+import { between, dare, dares } from './ui/feud';
 import { Hud } from './ui/hud';
+import { Ink } from './ui/ink';
 import { keep, kept, whoami, withBones } from './ui/keep';
 import { Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
 import { Full, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Crowning } from './ui/podium';
+import { Ready } from './ui/ready';
 import { Sheet } from './ui/sheet';
+import { Counting } from './ui/stacks';
 import { Standings } from './ui/standings';
+import { pictured } from './ui/where';
+import { until, Wipe } from './ui/wipe';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
 import { Stocks } from './game/stocks';
-import { fill, inPaint, needs, soon } from './work/shelf';
+import { clears, fill, inPaint, needs, soon } from './work/shelf';
+import { Stocker } from './work/stock';
 import { Layout } from './world/layout';
+import { Days } from './world/moods';
 import type { Rules } from './world/pitch';
 import { Scene } from './world/scene';
 import {
@@ -72,6 +85,15 @@ function curtain(name: WorldName): void {
   builds(0);
   const { title, orders } = worldOf(name);
   hang(orders ? `On the way: ${title}` : `Building the ${title.toLowerCase()}`);
+}
+/** The same from one arena to the next, with a picture of it. */
+function postcard(name: WorldName): void {
+  curtain(name);
+  pictured(loading, name);
+  const { title, says } = worldOf(name);
+  loading.querySelector('b')!.textContent = title;
+  loading.querySelector('small')!.textContent = says;
+  loading.classList.add('shot');
 }
 
 /** Say on the screen what went wrong: a phone has no console to look in. */
@@ -97,7 +119,9 @@ const first =
   pickOf(WORLD_NAMES, query.get('world')) ??
   pickOf(ARENA_NAMES, set.arena) ??
   'arena';
-const pool = new Pool(crew);
+const pool = new Pool(crew, heard);
+/** What the arenas are built of is laid in while nobody plays, the one that is there before the rest. */
+const stocker = new Stocker(pool, [first, ...ARENA_NAMES.filter((n) => n !== first)]);
 
 /** The one of them that is called so. */
 function pickOf<T extends string>(all: readonly T[], name?: string | null): T | undefined {
@@ -114,6 +138,8 @@ interface Site {
 function site(name: WorldName, told: Told): Site {
   const layout = new Layout(name);
   const all = needs(layout);
+  // (what is laid in on the phone is fetched again as soon)
+  if (pool.looks) clears(all);
   let n = 0;
   const far = worldOf(name).arena?.sees !== undefined;
   return { layout, made: fill(pool, all, () => told((++n / all.length) * 0.8), far) };
@@ -165,15 +191,27 @@ const r = new Renderer(canvas, {
   thorough: still,
 });
 r.scale = begins;
+/** Of what stands no more is drawn for each picture than there have to be points of it (weave.ts); all of
+ * it where a script looks at single ones. */
+const asWoven = query.get('weave');
+function weaves(): void {
+  r.weaves = asWoven === null ? (still ? 0 : shareOf(finest)) : Number(asWoven);
+}
+addEventListener('resize', weaves);
+weaves();
 
 /** Let the driver's own vehicle be driven by one who knows how. */
 const auto = (game: Game): Mind =>
   game.bout?.mind(game.vehicles.indexOf(game.me)) ??
   (game.mission ? new Scout(game, 0) : new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 }));
 
+/** For so many seconds one looks at who has won a round of a cup before it says how that stands. */
+const GLAD = 1.5;
 /** Whether how it went is to be shown: the last of it is looked at first, a victory longer. */
-const settled = ({ over, mission }: Game): boolean =>
-  over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
+const settled = ({ over, mission, bout }: Game, counting: Counting, cup = false): boolean =>
+  bout
+    ? counting.told(cup ? GLAD : 0)
+    : over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
 
 /** Wait until the page has shown what it was given. */
 const shown = (): Promise<void> => new Promise((next) => setTimeout(next, 16));
@@ -209,7 +247,7 @@ async function play(open: Site): Promise<void> {
     let there = false;
     void made.then(() => (there = true));
     while (!there && !r.built) await shown();
-    if (!there) r.kept.tries();
+    if (!there) r.asks();
     await made;
     // to stand it all up takes a while
     pool.floods();
@@ -223,7 +261,9 @@ async function play(open: Site): Promise<void> {
   // what one wears is made along with all the rest
   const { paint } = wearOf(set.stash.wears);
   const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
-  const game = new Game(r, pool, ride, undefined, await lay(open), stocks);
+  // `?mood=golden`: it is always that hour in an arena, `?mood=none`: always its own day
+  const days = new Days(set.been, query.get('mood') ?? '');
+  const game = new Game(r, pool, ride, undefined, await lay(open), stocks, days);
   await painting;
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
@@ -242,6 +282,14 @@ async function play(open: Site): Promise<void> {
   // has those two come up, `?twist=none` nothing
   if (!still) game.luck = Math.random();
   game.twist = query.get('twist')?.split(',') ?? [];
+  // and `?change=none` leaves an arena as it is for all of a round
+  game.changes = query.get('change') !== 'none';
+  // and with `?throws=none` a flip is only a flip, however much one carries
+  game.flings = query.get('throws') !== 'none';
+  // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
+  game.tricks = query.get('tricks') !== 'none';
+  // `?feud=none`: nobody has it in for whoever drives here
+  if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
     // `?wears=1234`: a hat, paint, a trail and a horn, each by its number, 0 for none
     if (query.has('wears')) {
@@ -280,12 +328,16 @@ async function play(open: Site): Promise<void> {
       game.draw(view());
       over?.say(game.news);
       over?.draw();
-      if (!over || !settled(game)) return;
+      counting?.draw();
+      if (!counting || !settled(game, counting)) return;
       racing(false);
       end.draw();
     };
     // `?hud` puts the display over the picture as well
-    const over = query.has('hud') ? new Hud(game, buttons, new Coach(game, new Set())) : null;
+    const over = query.has('hud')
+      ? new Hud(game, buttons, new Coach(game, new Set()), new Ink(r.signs))
+      : null;
+    const counting = over && new Counting(game);
     const end = new Board(
       game,
       () => undefined,
@@ -297,7 +349,10 @@ async function play(open: Site): Promise<void> {
     };
     if (over) racing(true);
     const heard = async (): Promise<string> => (tape ? wav(await tape.startRendering()) : '');
-    Object.assign(window, { v3: { r, game, draw, heard, logo } });
+    // a script may have a fight nobody sees, too
+    const practice = (seconds: number): Rehearsal =>
+      new Rehearsal(canvas, pool, game.world.layout, ride, seconds);
+    Object.assign(window, { v3: { r, game, draw, heard, logo, practice } });
     loading.hidden = true;
     return;
   }
@@ -318,6 +373,34 @@ async function play(open: Site): Promise<void> {
   await ground(builds);
   loading.hidden = true;
 
+  // ---- a fight nobody sees, so that the first one everybody sees is not the first for the browser
+
+  let practice: Rehearsal | null = null;
+  /** The arenas there was one in. */
+  const been = new Set<WorldName>();
+  const practises = (): void => {
+    practice?.stops();
+    practice = null;
+    const { name, layout } = game.world;
+    if (!game.bout || !pool.many || been.has(name) || query.has('cold')) return;
+    const lasts = been.size ? FIGHTS.later : FIGHTS.first;
+    practice = new Rehearsal(canvas, pool, layout, game.mark.make, lasts);
+    been.add(name);
+  };
+  /** Get on with that: the next picture is due then. */
+  const rehearses = (due: number): void => {
+    if (!practice || away) return;
+    const { waiting, race } = game;
+    // a round that has begun has the phone to itself, and so has the way there if that was enough
+    const on = waiting || (!online && race.clock < 0 && practice.time < FIGHTS.enough);
+    if (on && !test.running && !practice.done) practice.goes(due);
+    else {
+      practice.stops();
+      practice = null;
+    }
+  };
+  practises();
+
   // ---- the screens: picking a vehicle, playing, and the results over the end of it
 
   const knows = new Set(set.knows);
@@ -325,7 +408,8 @@ async function play(open: Site): Promise<void> {
     set.knows = [...knows];
     keep(set);
   });
-  const hud = new Hud(game, buttons, coach, () => set.raced - 1);
+  const hud = new Hud(game, buttons, coach, new Ink(r.signs), () => set.raced - 1);
+  const lights = new Ready(game, buttons.boost);
   /** Another world may be another kind of game. */
   const seats = (): void => {
     const { bout } = game;
@@ -338,6 +422,7 @@ async function play(open: Site): Promise<void> {
   /** Off to another world; the old one is looked at until everything in the new one is made. */
   const travel = async (name: WorldName, told: Told): Promise<void> => {
     if (name !== game.world.name) {
+      practice?.stops();
       const world = await lay(site(name, told));
       away = true;
       game.visit(world, heat());
@@ -346,17 +431,24 @@ async function play(open: Site): Promise<void> {
       await ground(told);
       away = false;
       pace.again();
+      practises();
     } else if (!online) game.lineUp(game.mark.make, heat());
     likes(name);
     keep(set);
     // one may have left the others on the way there
     if (!online && picker.open) picker.at(name, own);
   };
-  /** The same with nothing else to be seen meanwhile. */
-  const hop = async (name: WorldName): Promise<void> => {
-    curtain(name);
-    await travel(name, builds);
+  /** On the way from one screen to another blocks fly by. */
+  const wipe = new Wipe((comes) => sound?.tap(comes ? 'comes' : 'leaves'));
+  /** The same with a picture of it to be seen meanwhile, which then goes to pieces. */
+  const hop = async (name: WorldName, does: () => void): Promise<void> => {
+    const there = travel(name, builds);
+    await wipe.over(() => postcard(name));
+    await there;
+    void wipe.off(name);
     loading.hidden = true;
+    loading.classList.remove('shot');
+    does();
   };
   const settings = $('#settings');
   const full = new Full(set.full, (wants) => {
@@ -367,6 +459,7 @@ async function play(open: Site): Promise<void> {
   const parks = (): void => {
     settings.hidden = true;
     dressing.open = false;
+    counting.close();
     board.close();
     standings.close();
     crowning.close();
@@ -382,9 +475,11 @@ async function play(open: Site): Promise<void> {
     full.goes();
     settings.hidden = true;
     picker.open = false;
+    counting.close();
     board.close();
     standings.close();
     crowning.close();
+    counting.best = (!cup() && set.bests[game.world.name]) || 0;
     hud.clear();
     hands.drop();
     settings.classList.toggle('cup', cup() !== null);
@@ -408,7 +503,7 @@ async function play(open: Site): Promise<void> {
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
-    dressing.begins();
+    dressing.begins(dare(game));
     announces();
     if (query.has('auto')) game.autopilot = auto(game);
   };
@@ -420,9 +515,12 @@ async function play(open: Site): Promise<void> {
     game.news.push({ text: last ? 'LAST ROUND COUNTS DOUBLE' : roundOf(now), big: true });
   };
   const again = (): void => {
-    if (online) online.soon(() => online?.room.begin());
-    else start(game.mark.make);
+    if (!online) void wipe.over(() => start(game.mark.make));
+    else if (online.picks.on) online.picks.wants('again');
+    else online.soon(() => online?.room.begin());
   };
+  /** Back to where one picks a vehicle, or away from the others. */
+  const leaves = (): void => void wipe.over(() => (online ? apart() : pick()), true);
   /** Whoever drives alone is in another cup now, or in none: one that is not over is kept, to go on
    * with. */
   const takes = (next: Cup | null): void => {
@@ -437,6 +535,7 @@ async function play(open: Site): Promise<void> {
       if (online) return online.plans({ world: name, laps }, told);
       takes(null);
       await travel(name, told);
+      void wipe.off(name);
     },
     cup: async (rules, told) => {
       const from = here(rules);
@@ -470,6 +569,7 @@ async function play(open: Site): Promise<void> {
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
     const to = after(game.world.name);
+    if (online?.picks.on) return online.picks.wants('next');
     if (online) {
       const { room } = online;
       online.soon(() => {
@@ -478,27 +578,25 @@ async function play(open: Site): Promise<void> {
       });
       return;
     }
-    await hop(to);
-    again();
+    await hop(to, () => start(game.mark.make));
   };
   const board = new Board(
     game,
     again,
     () => {
-      if (!online) pick();
-      else if (online.room.mine) online.soon(() => online?.room.end());
-      else apart();
+      if (online?.room.mine) online.soon(() => online?.room.end());
+      else leaves();
     },
     () => void further(),
   );
   const picker = new Picker(ride, {
     look: (m) => {
       if (online) return online.drives(m);
-      game.lineUp(m, heat());
+      game.magnets.swaps(() => game.lineUp(m, heat()));
       dressing.suits();
     },
     elsewhere,
-    play: start,
+    play: (make) => void wipe.over(() => start(make)),
     anew: () => {
       if (!own) return;
       const rules = rulesOf(own);
@@ -532,15 +630,18 @@ async function play(open: Site): Promise<void> {
     seen: () => void ready(),
     onward: () => {
       const now = cup();
-      if (now && nextOf(now)) void leads(again);
-      else void crowns();
+      if (!now || !nextOf(now)) return void crowns();
+      void leads(() => {
+        again();
+        if (online) standings.picked();
+      });
     },
     leaves: () => {
-      if (online) apart();
+      if (online) leaves();
       else
         void leads(() => {
           if (own && !nextOf(own)) takes(null);
-          pick();
+          leaves();
         });
     },
   });
@@ -550,23 +651,25 @@ async function play(open: Site): Promise<void> {
     if (!was) return;
     standings.waits();
     await blocks(was);
-    if (!standings.open) return;
-    const { make } = game.mark;
-    standings.close();
-    game.lineUp(make, heat());
-    game.crowns(bestOf(was), ahead(was));
-    crowning.show(was, make, online?.company ?? null);
+    await wipe.over(() => {
+      if (!standings.open) return;
+      const { make } = game.mark;
+      standings.close();
+      game.lineUp(make, heat());
+      game.crowns(bestOf(was), ahead(was));
+      crowning.show(was, make, online?.company ?? null);
+    });
   };
+  const counting = new Counting(game);
   const crowning = new Crowning(game, {
     onward: () => {
       if (online) return online.looked();
       if (own) takes({ from: here(rulesOf(own)), done: [] });
-      pick();
+      leaves();
     },
     leaves: () => {
-      if (online) return apart();
-      takes(null);
-      pick();
+      if (!online) takes(null);
+      leaves();
     },
   });
   seats();
@@ -613,25 +716,34 @@ async function play(open: Site): Promise<void> {
       make: game.mark.make,
       wears: wornAs(dressing.locker.wear),
     };
-    online = new Online(game, wire, me, { world: game.world.name, laps }, lobby, {
+    // friends who meet there again go on where they were
+    const { tally } = (set.friends?.room === set.room && set.friends) || {};
+    const plan = { world: game.world.name, laps, ...(tally && { tally }) };
+    online = new Online(game, wire, me, plan, lobby, {
       travel,
       built: (done) => {
         lobby.built(done);
         standings.built(done);
+        board.built(done);
       },
       gathers: (after) => {
         parks();
         loading.hidden = true;
         lobby.open = true;
-        if (!after) return;
+        if (!after) return void wipe.off();
         picker.open = false;
         comesIn(after);
         standings.show(after, game.mark.make, online?.company ?? null);
       },
-      begins: () => {
+      begins: (first) => {
+        void wipe.off();
         drives();
-        dressing.begins();
+        dressing.begins(first);
         announces();
+      },
+      stands: (tally) => {
+        set.friends = { room: set.room, tally };
+        keep(set);
       },
       drives: (m) => {
         set.make = m ?? set.make;
@@ -684,19 +796,19 @@ async function play(open: Site): Promise<void> {
   // ---- sound: a phone lets a page make none before it was touched
 
   let sound: Sound | null = null;
-  let speaker: AudioContext | null = null;
+  let speaker: Speaker | null = null;
+  const tapes = new Takes();
   const wake = (): void => {
-    if (!speaker) {
-      speaker = new AudioContext();
-      sound = new Sound(speaker, set.loud / 100);
-    }
+    speaker ??= new Speaker(set.loud / 100, tapes);
+    sound = speaker.sound;
     // put to sleep with the page, or cut off by a call
-    if (speaker.state !== 'running' && !document.hidden) void speaker.resume();
+    if (!document.hidden) speaker.wakes();
   };
   for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, wake);
+  addEventListener('pointerdown', () => speaker?.wakes());
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      void speaker?.suspend();
+      speaker?.sleeps();
       online?.room.rests();
     } else if (speaker) wake();
   });
@@ -710,6 +822,18 @@ async function play(open: Site): Promise<void> {
     const [a, b] = [Number(s.min), Number(s.max)];
     s.style.setProperty('--much', `${(((Number(s.value) - a) / (b - a)) * 100).toFixed(1)}%`);
   };
+  /** One picture by itself: all of it is drawn, as there are none before it that it could be put
+   * together from. */
+  const once = (): void => {
+    r.weaves = 0;
+    game.draw(view());
+    weaves();
+  };
+  /** The picture as it stands while nothing goes on, with what goes about over it. */
+  const repaints = (): void => {
+    once();
+    if (!game.waiting) hud.draw();
+  };
   const slide = (id: string, first: number, put: (v: number) => void): HTMLInputElement => {
     const s = $<HTMLInputElement>(id);
     move(s, first);
@@ -717,12 +841,12 @@ async function play(open: Site): Promise<void> {
       move(s, Number(s.value));
       put(Number(s.value));
       keep(set);
-      game.draw(view());
+      repaints();
     });
     return s;
   };
   // a picture of another size is an empty one, and a race that is paused draws none by itself
-  addEventListener('resize', () => game.draw(view()));
+  addEventListener('resize', () => repaints());
   const sharpen = (to: number): { w: number; h: number } => {
     r.scale = pace.scale = to;
     const [w, h] = r.points;
@@ -790,10 +914,17 @@ async function play(open: Site): Promise<void> {
   press('#on', () => undefined);
   press('#tow', () => (hands.tow = true));
   press('#over', () => (online ? online.room.end() : again()));
-  press('#quit', () => (online ? apart() : pick()));
+  press('#quit', leaves);
   press('#test', () => {
-    again();
+    if (online) again();
+    else start(game.mark.make);
     test.start();
+  });
+  // whatever is tapped is heard, but for what one drives with
+  document.addEventListener('click', ({ target }) => {
+    const b = (target as Element).closest('button');
+    if (!b || b.closest('#hud')) return;
+    sound?.tap(b.matches('.go') ? 'go' : b.matches('.step, #dots *') ? 'step' : 'tap');
   });
   const test = new SpeedTest($('#speed'), () => `${r.chip}, copies ${r.ways}`, {
     sharpen,
@@ -805,8 +936,9 @@ async function play(open: Site): Promise<void> {
       if (!on && set.sharp) sharpen(set.sharp / 100);
     },
     bang: () => game.staged(),
-    draw: () => {
-      game.draw(view());
+    draw: (whole) => {
+      if (whole) once();
+      else game.draw(view());
       r.wait();
     },
     screen: () => pace.screen,
@@ -814,7 +946,9 @@ async function play(open: Site): Promise<void> {
   $('#speed').addEventListener('click', () => {
     if (!test.running) $('#speed').hidden = true;
   });
-  Object.assign(window, { v3: { r, game, pace, hands, online: () => online } });
+  Object.assign(window, {
+    v3: { r, game, pace, hands, practice: () => practice, online: () => online },
+  });
 
   // ---- frame after frame
 
@@ -832,9 +966,14 @@ async function play(open: Site): Promise<void> {
   const ends = (): void => {
     $('#hud').hidden = $('#gear').hidden = true;
     set.fine = Math.round(pace.scale * 100);
-    const { mission, bout, world } = game;
+    const { mission, bout, world, mark } = game;
     dressing.ends();
     if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
+    // who has the point, of whoever drives here and the one that has it in for them, or of friends
+    const alone = bout && !online && !query.has('auto');
+    const turn = alone ? game.grudges?.ends(Feud.round(game)) : null;
+    board.told = online?.over() ?? (turn ? between(mark.make, turn) : null);
+    standings.told = board.told;
     if (bout && own) counts(own);
     else if (bout && !cup()) {
       const n = bout.share(game.vehicles.indexOf(game.me));
@@ -852,6 +991,7 @@ async function play(open: Site): Promise<void> {
     else Reflect.deleteProperty(set.cups, rules);
     takes(now);
     comesIn(now);
+    counting.close();
     standings.show(now, make, null);
   };
   /** If a cup is over it is kept where the one here came in. */
@@ -874,19 +1014,36 @@ async function play(open: Site): Promise<void> {
     if (now) hang('Catching up with the others');
     else loading.hidden = true;
   });
+  /** Who has it in for whoever plays here, before they play. */
+  const dared = shows<string>((says) => {
+    $('#feud').textContent = says;
+    $('#feud').hidden = !says;
+  });
   /** For how long the page itself has been at work since the last picture, in milliseconds. */
   let worked = 0;
+  /** For how long there has been nothing but something to pick or to read, and whether that is long
+   * enough for the builders to do what nobody waits for. */
+  let calm = 0;
+  const free = (): boolean => calm > 2000 && !away && !document.hidden;
+  /** When somebody last touched the page. If that is long ago nothing hops about in its menus either. */
+  let stirred = performance.now();
+  for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const)
+    addEventListener(e, () => (stirred = performance.now()), { passive: true });
+  const dozes = shows<boolean>((now) => document.body.classList.toggle('dozes', now));
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
     const from = performance.now();
     picture(t);
     worked += performance.now() - from;
+    // once this picture is on its way there is time until the next one
+    if (practice) setTimeout(rehearses, 0, t + pace.screen);
   };
   const picture = (t: number): void => {
     const ms = pace.due(t);
     if (!ms) return;
     const own = worked;
     worked = 0;
+    speaker?.step();
     online?.frame(t);
     standings.step(ms);
     if (online && standings.open) standings.along(online.company);
@@ -901,7 +1058,11 @@ async function play(open: Site): Promise<void> {
     // nothing is gained by more of them while there is only something to pick or to read
     const rests = !test.running && (game.waiting || Boolean($('#hud').hidden));
     pace.rests = rests;
-    if (!test.running && !rests && !away) pace.frame(ms, own);
+    dozes((pace.dozes = rests && t - stirred > DOZES));
+    calm = rests ? calm + ms : 0;
+    stocker.goes(free);
+    if (free()) tapes.step();
+    if (!test.running && !rests && !away && !practice) pace.frame(ms, own);
     r.scale = pace.scale;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);
     const c = hands.read();
@@ -930,6 +1091,7 @@ async function play(open: Site): Promise<void> {
       if (game.waiting) return;
       hud.say(game.news);
       hud.draw();
+      lights.draw();
     });
     if (game.felt > 0.05) {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
@@ -937,14 +1099,20 @@ async function play(open: Site): Promise<void> {
     }
     sound?.hear(game.noises, game.ear);
     game.noises.length = 0;
+    // the wall stands by the time one sees how it came out
+    if (game.cuts < wipe.comes) void wipe.over(() => until(() => game.cuts === Infinity));
+    counting.draw();
     if (game.waiting) {
       sound?.quiet();
       crowning.draw();
+      dared(dares(game));
       return;
     }
-    sound?.engines(game, game.ear);
-    dressing.step(ms);
-    if (!settled(game)) return;
+    if (game.stacks || game.magnets.holds(game.me)) sound?.quiet();
+    else sound?.engines(game, game.ear);
+    // what was won in the last moment is told when one knows how it came out
+    if (!game.stacks || counting.told()) dressing.step(ms);
+    if (!settled(game, counting, cup() !== null)) return;
     if (!$('#hud').hidden) ends();
     online?.counts();
     if (cup()) return;

@@ -11,9 +11,10 @@ const VEHICLE = ['x', 'y', 'z', 'a', 'pitch', 'roll', 'ran', 'whirl'] as const;
 const EYE = ['x', 'y', 'z', 'a', 'high', 'rush', 'open', 'load', 'press'] as const;
 const FLIES = ['x', 'y', 'z', 'a', 'up', 'age', 'spin', 'bank', 't', 's'] as const;
 const WONDER = [
-  ...['x', 'y', 'z', 'a', 't', 'high', 'spin', 'lean', 'far', 'gone', 'bx', 'by'],
+  ...['x', 'y', 'z', 'a', 't', 'high', 'spin', 'lean', 'far', 'gone', 'bx', 'by', 'open'],
 ] as const;
 const TOWER = ['t', 'a', 'lean', 'turn'] as const;
+const MOVER = ['x', 'y', 'z', 'a', 'pitch', 'lean', 'spin', 's'] as const;
 const ROUND: ReadonlySet<string> = new Set(['a', 'pitch', 'roll', 'spin', 'bank', 'turn']);
 /** These only ever go on: if one has gone back something else has begun. */
 const ONWARD: ReadonlySet<string> = new Set(['t', 'age', 'gone']);
@@ -51,6 +52,7 @@ export class Between {
     this.note(view.chase, EYE, this.n);
     if (bout?.wonder) this.note(bout.wonder, WONDER, this.n);
     for (const t of this.towers) this.note(t, TOWER, this.n);
+    for (const o of bout?.great?.movers ?? []) this.note(o, MOVER, this.n);
     // the others go in odd steps
     if (game['tick'] % 2 === 0) return;
     this.flown++;
@@ -80,6 +82,7 @@ export class Between {
     arms['raids']['all'].forEach(does);
     for (const { flies } of arms['balls']['all']) if (flies) does(flies);
     this.game['lobs']['all'].forEach(does);
+    this.game.bout?.throws.all.forEach(does);
   }
 
   private note(o: object, keys: readonly string[], n: number): void {
@@ -102,11 +105,13 @@ export class Between {
     const { me } = game;
     try {
       if (!even) {
-        game.time = time - late * dt;
+        // (nothing that goes by the clock knows what was before the start)
+        game.time = Math.max(0, time - late * dt);
         for (const v of game.vehicles) this.puts(v, VEHICLE, this.n, -late);
         this.puts(game.view.chase, EYE, this.n, -late);
         if (game.bout?.wonder) this.puts(game.bout.wonder, WONDER, this.n, -late);
         for (const t of this.towers) this.puts(t, TOWER, this.n, -late);
+        for (const o of game.bout?.great?.movers ?? []) this.puts(o, MOVER, this.n, -late);
         for (const v of game.vehicles) v.unsettle();
         this.trails(late);
         if (shown !== me) game.ahead.glides(-late);
@@ -159,6 +164,10 @@ export class Between {
         this.put(s as unknown as Moves, 'y', s.y + s.vy * off);
         this.put(s as unknown as Moves, 'z', s.z + s.vz * off);
       }
+      for (const s of game.bout?.tricks.shells ?? []) {
+        this.put(s as unknown as Moves, 'x', s.x + s.v[0] * off);
+        this.put(s as unknown as Moves, 'y', s.y + s.v[1] * off);
+      }
       for (const p of game.pieces.all) {
         if (p.asleep) continue;
         this.put(p as unknown as Moves, 'px', p.px + p.vx * off);
@@ -172,6 +181,8 @@ export class Between {
     }
     if (!on) return;
     this.drifted = true;
+    for (const { load } of game.vehicles)
+      if (load) this.put(load.heap as unknown as Moves, 'on', on);
     const { cubes } = game.fx;
     // the cubes fly by the time alone
     this.put(cubes.bits as unknown as Moves, 'now', cubes.bits.now + on);

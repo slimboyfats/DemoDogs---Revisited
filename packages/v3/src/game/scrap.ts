@@ -1,15 +1,17 @@
 import { cube, pow, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
+import { pulled } from '../fx/pulls';
 import type { Arena, Home } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
+import { HIGHEST } from '../world/ground';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
 import { LIGHTS, Planet } from './planet';
+import { EDGE } from './seats';
 import type { Vehicle } from './vehicle';
 
-/** A side of a loose cube, in blocks. */
-export const EDGE = 5;
+export { EDGE };
 /** How many there may be at once, those in the domes among them. */
 const MOST = 12000;
 /** How many cubes there are in a thing goes by how much of it one sees: by its blocks to the two
@@ -515,6 +517,8 @@ export class Scrap {
     if (this.rises(i)) return false;
     const c = this.at(x, y);
     if (c < 0) return true;
+    // (most fly over bare ground, higher than any of it: nobody has to look up how high it is there)
+    if (z - EDGE / 2 > HIGHEST && this.top[c]! < 0) return true;
     const roof = this.roof(c);
     if (z - EDGE / 2 > roof) return true;
     if (this.vz[i]! > 0 && roof - z < EDGE) return true;
@@ -616,10 +620,11 @@ export class Scrap {
     this.vz[i]! += ((dz / far) * fast - this.vz[i]!) * k;
     this.x[i]! += this.vx[i]! * dt;
     this.y[i]! += this.vy[i]! * dt;
-    this.z[i] = Math.max(
-      this.z[i]! + this.vz[i]! * dt,
-      game.world.surface(this.x[i]!, this.y[i]!) + EDGE / 2,
-    );
+    const z = this.z[i]! + this.vz[i]! * dt;
+    this.z[i] =
+      z - EDGE / 2 > HIGHEST
+        ? z
+        : Math.max(z, game.world.surface(this.x[i]!, this.y[i]!) + EDGE / 2);
     this.dwells(i);
     // what gets into its own side's dome on its way is home; through the others' it only goes
     return this.home[i]! >= 0 && this.home[i] === v.team ? this.lets(i) : true;
@@ -669,7 +674,7 @@ export class Scrap {
 
   /** A vehicle goes into what is not its own side's, or close under it: pieces of that fly on ahead,
    * and after it. Gives back how many cubes that were. */
-  raids(v: Vehicle, who: number, times = 1): number {
+  raids(v: Vehicle, who: number, times = 1, wide = 1): number {
     const { game } = this;
     let n = 0;
     if (v.speed < RAIDS.least) return 0;
@@ -682,13 +687,13 @@ export class Scrap {
       if (far > p.r + RAIDS.near) continue;
       // not deeper than to its skin from below, wherever it goes in from in the air
       const k = Math.min(1, p.r / far);
-      const r = RAIDS.r * Math.min(1, v.speed / RAIDS.fast);
+      const r = RAIDS.r * wide * Math.min(1, v.speed / RAIDS.fast);
       n += p.bite(
         p.x + dx * k,
         p.y + dy * k,
         p.high + dz * k,
         r,
-        RAIDS.most * times,
+        RAIDS.most * times * wide,
         (at, m, own) => {
           const on = 0.7 + game.roll() * 0.6;
           const wild = (): number => (game.roll() - 0.5) * 160;
@@ -956,7 +961,9 @@ export class Scrap {
   // ---- the picture
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
-    const { time } = this.game;
+    const { time, bout, vehicles } = this.game;
+    const hues = vehicles.map((v) => bout?.colour(v) ?? 0);
+    const { cubes } = r;
     const fx = Math.sin(heading);
     const fy = Math.cos(heading);
     // what is behind the eye need not be sent
@@ -966,14 +973,21 @@ export class Scrap {
       if (is === Is.Gone) continue;
       const x = this.x[i]!;
       const y = this.y[i]!;
-      if ((x - at[0]) * fx + (y - at[1]) * fy < back) continue;
+      const far = (x - at[0]) * fx + (y - at[1]) * fy - back;
+      if (far < 0) continue;
       const own = this.own[i]!;
+      if (is === Is.Pulled) {
+        const [m, hue] = [this.m[i]!, hues[this.by[i]!]!];
+        const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
+        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hue, far);
+        continue;
+      }
       const lies = is === Is.Lying;
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
       const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
       const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
-      r.cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
+      cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
     }
   }
 }

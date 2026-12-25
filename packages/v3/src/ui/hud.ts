@@ -5,18 +5,27 @@ import { CALLED, HOLDS, LASTS, NEXT } from '../game/arms';
 import type { Coach } from '../game/coach';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
+import type { Spot } from '../game/view';
 import { SIGNS, type Arm } from '../models/pickups';
+import { ROWS, type Kind } from '../tricks/table';
 import { Clear } from './clear';
-import { $, again, blocks, el, HEART, moves, shows, sign } from './dom';
+import { $, again, blocks, el, HEART, moves, says, shows, sign } from './dom';
 import { Goals } from './goals';
+import type { Ink } from './ink';
 import { worldOf } from '../world/worlds';
 import { chartOf, NAVY, TrackMap, type Dot } from './map';
+import { Radar } from './radar';
 import { Round } from './round';
+import { Tank } from './tank';
 
 /** What is on the button for mines, and on the same one where one jumps instead. */
 const MINE = 'M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z';
 const OVER = 'M3 13V9h4V5h11v4h3v6h-3v4H9v-3h7v-3h2v-2h-2V8H9v3h3l-6 7-6-7z';
 const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
+/** All one has, on its way. */
+const THROW = 'M10 5h12v12H10zM3 6h5v2H3zM1 10h7v2H1zM3 14h5v2H3z';
+/** What it does in an arena, and the sign for that. */
+const DOES = { '': MINE, JUMP: UP, SLAM: UP, FLIP: OVER, THROW, FIRE: MINE, LEAP: UP } as const;
 /** Of which weapons it is said how many there are left. */
 const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', 'hook', 'wave']);
 /** The time to jump over what somebody has let go: so soon it is there, and no sooner than that, where
@@ -56,21 +65,28 @@ const LOOSE = '#ff4a3d';
 /** Those of a row that stand there. */
 const ROCK = '#e08a4e';
 const GOAL = '#ff2f7e';
-/** How often a second the map and the gauges are drawn. */
+/** How often a second the figures and the gauges are seen to, and the map in between: nobody reads
+ * more, and the page rests. */
 const RATE = 15;
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
  * mission what there is to do, where, and how many lives are left; in an arena how the round
  * stands. */
 export class Hud {
-  private map: TrackMap;
+  /** One of these two: that of a track is a part of the page, and that of an arena one of the picture. */
+  private map: TrackMap | null = null;
+  private radar: Radar | null = null;
   private readonly tops = new Clear();
   private readonly goals: Goals;
   private readonly round: Round;
+  private readonly tank: Tank;
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
-  private readonly arrow = $('#me');
-  /** When what need not be as new as the picture was last seen to, in the game's own time. */
+  private readonly all = $('#hud');
+  /** Which beat of `RATE` it was at the last picture for the figures, which one for the map, and when
+   * that was, in the game's own time. */
+  private beat = -1;
+  private maps = -1;
   private last = -1;
   private size = { w: innerWidth, h: innerHeight };
   /** What the driver's vehicle had taken when last looked at and when that was, and how much of it
@@ -91,17 +107,20 @@ export class Hud {
     private readonly buttons: Readonly<Record<Button, HTMLElement>>,
     /** Who tells them how a round in an arena works. */
     private readonly coach: Coach,
+    /** What goes about over the picture is drawn with this. */
+    private readonly ink: Ink,
     /** How many races there have been: each begins with other advice. */
     private readonly raced: () => number = () => 0,
   ) {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
-    this.map = this.chart();
-    this.goals = new Goals(game, this.tops);
-    this.round = new Round(game, this.tops);
+    this.charts();
+    this.goals = new Goals(game, this.tops, ink);
+    this.round = new Round(game, this.tops, ink);
+    this.tank = new Tank(ink, this.tops, buttons.boost);
   }
 
   /** The map of the world the game is in now; a low screen gets a low one. */
-  private chart(): TrackMap {
+  private charts(): void {
     const low = Math.min(innerWidth, innerHeight) < 345;
     const { name, orders } = this.game.world;
     const arena = worldOf(name).arena !== undefined;
@@ -110,13 +129,15 @@ export class Hud {
     $('#hud').classList.toggle('arena', arena);
     this.wheels(arena ? 'JUMP' : '');
     const [w, h] = arena ? [110, low ? 60 : 78] : [170, low ? 76 : 96];
-    return new TrackMap($<HTMLCanvasElement>('#map'), chartOf(name, w, h));
+    const [place, chart] = [$<HTMLCanvasElement>('#map'), chartOf(name, w, h)];
+    this.radar = arena ? new Radar(this.ink, this.tops, place, chart) : null;
+    this.map = arena ? null : new TrackMap(place, chart);
   }
 
   /** The race goes on in another world. */
   visit(): void {
-    this.map = this.chart();
-    this.last = -1;
+    this.charts();
+    this.beat = this.maps = -1;
   }
 
   private readonly place = shows<number>((now, before) => {
@@ -179,30 +200,40 @@ export class Hud {
 
   private readonly rockets = shows<number>((n) => this.pips('big', n));
   /** The button for rockets is the one for a special weapon as long as there is one: it wears the
-   * crate it came out of. */
-  private readonly armed = shows<Arm | ''>((now) => {
+   * crate it came out of. In an arena it is the one for what one's own make can do, else. */
+  private readonly armed = shows<Arm | Kind | ''>((now) => {
     const { big } = this.buttons;
     big.dataset['arm'] = now;
+    const own = ROWS.get(now);
     // what it is called stands beside it for a moment
     const name = big.querySelector('em')!;
-    name.textContent = now && this.game.bout ? CALLED[now] : '';
+    name.textContent = now && this.game.bout ? (own?.called ?? CALLED[now as Arm]) : '';
     again(name, 'new');
     const [box, path] = [big.querySelector('svg')!, big.querySelector('path')!];
     this.rocket ??= path.getAttribute('d')!;
-    path.setAttribute('d', now ? blocks(SIGNS[now]) : this.rocket);
+    path.setAttribute('d', now ? blocks(own?.sign ?? SIGNS[now as Arm]) : this.rocket);
     box.setAttribute('viewBox', now ? '0 0 12 12' : '0 0 24 24');
+  });
+  /** Whether that is on its way back yet, and whether there is somebody it would strike now. */
+  private readonly charges = shows<boolean>((is, was) => {
+    const { big } = this.buttons;
+    big.classList.toggle('charges', is);
+    if (was && !is) again(big, 'there');
+  });
+  private readonly apt = shows<boolean>((is) => {
+    this.buttons.big.classList.toggle('now', is);
   });
   private readonly mines = shows<number>((n) => {
     this.pips('mine', n);
     this.buttons.mine.hidden = !n;
   });
   /** In an arena the button for mines is the one to jump with, and it is always there. */
-  private readonly wheels = shows<'' | 'JUMP' | 'SLAM' | 'FLIP'>((now) => {
+  private readonly wheels = shows<keyof typeof DOES>((now) => {
     const { mine } = this.buttons;
     mine.hidden = !now;
     mine.classList.toggle('slams', now === 'SLAM');
     mine.querySelector('b')!.textContent = now;
-    mine.querySelector('path')!.setAttribute('d', now === 'FLIP' ? OVER : now ? UP : MINE);
+    mine.querySelector('path')!.setAttribute('d', DOES[now]);
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
   });
@@ -214,21 +245,21 @@ export class Hud {
   private readonly now = shows<boolean>((is) => {
     this.buttons.mine.classList.toggle('now', is);
   });
-  /** Whether there is a jump left, and how full the tank is, of a hundred: only told in an arena. */
+  /** Whether there is a jump left: only told in an arena. */
   private readonly hops = shows<boolean>((now) => {
     this.buttons.mine.classList.toggle('gone', !now);
   });
-  private readonly tank = shows<number>((now) => {
-    this.buttons.boost.querySelector('u')!.textContent = String(now);
-  });
+  /** How full the rings round the buttons are. */
+  private readonly full = (['boost', 'big'] as const).map((b) =>
+    shows<string>((now) => {
+      this.buttons[b].style.setProperty('--full', now);
+    }),
+  );
   private readonly fills = shows<boolean>((now) => {
     this.buttons.boost.classList.toggle('fills', now);
   });
   private readonly tip = shows<string>((now) => {
-    $('#tip').textContent = now;
-  });
-  private readonly ache = shows<number>((now) => {
-    $('#ache').style.opacity = String(now);
+    says($('#tip'), now);
   });
   private readonly jumps = shows<boolean>((now) => {
     this.buttons.boost.querySelector('span')!.textContent = now ? 'JUMP' : 'BOOST';
@@ -251,7 +282,8 @@ export class Hud {
     for (const one of news.splice(0)) {
       const { text, tone, big } = one;
       if (big && !races) {
-        const s = el('span', text, `${tone ?? ''} ${text.length > 3 ? 'long' : ''}`);
+        const long = text.length > 8 ? 'long line' : text.length > 3 ? 'long' : '';
+        const s = el('span', text, `${tone ?? ''} ${long}`);
         s.addEventListener('animationend', () => s.remove());
         this.clear();
         this.shout.append(s);
@@ -298,43 +330,58 @@ export class Hud {
   }
 
   /** The edges of the picture go red at every hit, more so at a hard one. */
-  private hit(): void {
+  private hit(w: number, h: number): void {
     const { me, time } = this.game;
     const more = me.strain - this.taken;
     this.pain *= Math.exp(-5 * Math.max(0, time - this.then));
     if (more > 0) this.pain = Math.min(1, Math.max(this.pain, 0.18 + more * 4));
     this.taken = me.strain;
     this.then = time;
-    this.ache(Math.round(this.pain * 25) / 25);
+    if (this.pain > 0.02) this.ink.reddens(w, h, this.pain);
   }
 
-  private readonly points = shows<boolean>((now) => {
-    this.arrow.style.display = now ? '' : 'none';
-  });
-
   /** The arrow over the driver's own vehicle, clear of its roof. */
-  private point(): void {
-    const { pointed, time, view } = this.game;
-    this.points(pointed > 0.02);
+  private point(spot: Spot): void {
+    const { pointed, time } = this.game;
     if (pointed <= 0.02) return;
-    const { x, y: at, z, spec } = this.game.shown();
-    const [u, v] = view.spot(x, at, z + spec.mid + 21);
-    const y = v * this.size.h + Math.sin(time * 7) * 2.5;
-    this.arrow.style.transform = `translate(${(u * this.size.w).toFixed(1)}px, ${y.toFixed(1)}px) scale(${pointed.toFixed(2)})`;
+    const { x, y, z, spec } = this.game.shown();
+    const [u, v] = spot(x, y, z + spec.mid + 21);
+    const down = v * this.size.h + Math.sin(time * 7) * 2.5;
+    this.ink.arrow('me', u * this.size.w, down, 0, pointed);
   }
 
   draw(): void {
     const { game, buttons } = this;
+    // how it went has the page to itself
+    if (this.all.hidden || game.stacks) return;
     const { me, mark, race, mission, bout } = game;
-    // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
-    const slow = Math.abs(game.time - this.last) >= 1 / RATE || this.last < 0;
-    if (slow) this.last = game.time;
+    const { w, h } = this.size;
+    // the map comes half a beat after the figures, or the page would have both to do at once; while the
+    // clock stands all of it is as it is to stay
+    const beat = Math.floor(game.time * RATE);
+    const half = Math.floor(game.time * RATE + 0.5);
+    const stays = game.time === this.last;
+    const slow = stays || beat !== this.beat;
+    const maps = stays || half !== this.maps;
+    [this.beat, this.maps, this.last] = [beat, half, game.time];
+    const spot = game.view.spots();
     moves();
-    this.hit();
-    this.point();
     this.tops.looks();
-    this.goals.draw(this.size.w, this.size.h);
-    this.round.draw(this.size.w, this.size.h, slow);
+    this.ink.begins(w, h, game.time);
+    this.hit(w, h);
+    if (this.radar) {
+      if (maps) this.radar.stands(this.dots());
+      this.radar.draw();
+    }
+    const faster = me.alive && me.boost < 1 && (me.slid > 0 || me.wake);
+    if (bout) {
+      if (slow) this.tank.stands(me.boost);
+      this.tank.draw(me.boost, faster);
+    }
+    this.round.draw(w, h, spot, slow);
+    this.goals.draw(w, h, spot);
+    this.point(spot);
+    this.ink.signs.draw();
     if (mission) this.job(mission);
     else if (!bout) {
       this.place(mark.place);
@@ -342,38 +389,50 @@ export class Hud {
       this.boss(null);
     }
     this.wrong(!mission && !bout && mark.wrong > 1 && mark.time === null);
-    const arm = me.alive ? me.special : null;
-    this.armed(arm?.kind ?? '');
+    const own = (me.alive && bout?.tricks.first(me) && bout.tricks.row(me)) || null;
+    const arm = me.alive && !own ? me.special : null;
+    this.armed(arm?.kind ?? own?.kind ?? '');
     // only some are counted: of fire the button itself is the tank, and there is one plane
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
     if (bout) {
-      this.hops(me.alive && me.hops > 0);
-      const again = me.flying && me.hops > 0;
-      this.strong(again && !game.world.air.slams && me.strong);
-      this.wheels(!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : 'FLIP');
+      // whatever has hold of one says what the button does then
+      const does = me.taken?.says ?? null;
+      const hops = !me.taken && me.hops > 0 && bout.tricks.jumps(me);
+      const again = me.flying && hops;
+      const slams = game.world.air.slams || me.springs;
+      this.hops(me.alive && (does !== null || hops));
+      this.strong(does !== null || (again && !slams && me.strong));
+      const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
+      this.wheels(does ?? (!again ? 'JUMP' : slams ? 'SLAM' : over));
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);
-      this.tank(Math.round(me.boost * 100));
     } else {
       this.hops(true);
       this.mines(me.mines);
     }
     this.jumps(me.spec.kind === 'mech' && !me.tuned);
-    this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
-    this.tip(this.advice());
+    if (maps) this.map?.draw(this.dots());
     if (!slow) return;
-    const full = (b: Button, much: number): void =>
-      buttons[b].style.setProperty('--full', much.toFixed(2));
-    full('boost', me.boost);
+    this.tip(this.advice());
+    const [boost, big] = this.full;
+    if (!bout) {
+      this.fills(faster);
+      boost!(me.boost.toFixed(2));
+    }
     const ready = (every: number): number => 1 - Math.max(0, me.reload) / every;
     if (arm) {
       const { kind, left } = arm;
-      full('big', LASTS.has(kind) ? left / HOLDS[kind] : ready(NEXT[kind]));
-    } else full('big', me.rockets ? ready(me.spec.big.every) : 0);
+      big!((LASTS.has(kind) ? left / HOLDS[kind] : ready(NEXT[kind])).toFixed(2));
+    } else {
+      const much = own ? bout!.tricks.full(me) : me.rockets ? ready(me.spec.big.every) : 0;
+      big!(much.toFixed(2));
+    }
+    this.charges(own !== null && !bout!.tricks.ready(me));
+    this.apt(own !== null && bout!.tricks.ready(me) && bout!.tricks.apt(me));
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
-    buttons.big.classList.toggle('gone', !arm && (!me.has(me.spec.big.part) || !me.rockets));
-    this.map.draw(this.dots());
+    const none = !arm && !own;
+    buttons.big.classList.toggle('gone', none && (!me.has(me.spec.big.part) || !me.rockets));
   }
 
   /** What there is to know as they set out: on a mission what it is about, and then something
@@ -422,11 +481,12 @@ export class Hud {
 
   /** The great thing of an arena, while it stands there, or all there are of it; what goes next; and
    * where it is as it is loose. */
-  private *wonders({ wonder, teams }: Bout): Generator<Dot> {
+  private *wonders({ great, teams }: Bout): Generator<Dot> {
     const { vehicles, me, time } = this.game;
-    for (const { x, y, r, whose, does } of wonder?.marks() ?? []) {
+    for (const { x, y, r, whose, does } of great?.marks() ?? []) {
       if (does === 'waits') yield { x, y, r, color: '#fff', edge: NAVY, round: true };
       else if (does === 'stands') yield { x, y, r, color: ROCK, edge: NAVY };
+      else if (does === 'gold') yield { x, y, r, color: GOLD, edge: NAVY };
       else {
         const by = vehicles[whose];
         const color = teams && by ? TEAMS[by.team]!.color : by === me ? GOLD : LOOSE;

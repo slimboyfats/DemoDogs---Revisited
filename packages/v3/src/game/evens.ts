@@ -14,9 +14,10 @@ import type { Vehicle } from './vehicle';
 const FAR = { teams: 2000, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind: before they stop
  * easing off, before they are after whoever drives more than they are after anybody, and before they
- * wait less with what they let go. That last one does the most: it is what to turn when they have
- * become better or worse at something. */
-const GIVES = { pace: 200, minds: 300, arms: 0 } as const;
+ * wait less with what they let go. The last two do the most, and are what to turn when they have become
+ * better or worse at something. Of `minds` 900 is the best there is, by a little: with 300 they are more
+ * after whoever drives, and with 1500 after their mates instead. */
+const GIVES = { pace: 200, minds: 900, arms: 0 } as const;
 /** And on one's own: with so many less than the best of those who drive have, the others go as fast as
  * they can go anyway. The best of seven has a lot more than most of them, so there is somebody to
  * catch up with however well one does. */
@@ -75,6 +76,7 @@ export class Evens {
     const { game, bout, ahead } = this;
     if (game.time < this.next) return;
     this.next = game.time + LOOKS;
+    game.feud?.looks(bout);
     const theirs = (this.theirs = new Set(game.people.map((v) => v.team)));
     if (bout.teams) {
       this.on = theirs.size === 1;
@@ -92,12 +94,13 @@ export class Evens {
 
   /** How far the side of one is ahead, up to 1, or behind, down to -1, once people have been given
    * so many of theirs. */
-  private lead({ team }: Pick<Vehicle, 'team'>, gives: number): number {
+  private lead(v: Pick<Vehicle, 'team'>, gives: number): number {
     if (!this.on) return 0;
     const { rules, teams } = this.bout;
-    const people = this.theirs.has(team);
+    const people = this.theirs.has(v.team);
     const less = teams ? (people ? -gives : gives) : people ? 0 : ALONE;
-    return held(((this.ahead[team] ?? 0) + less) / FAR[rules]);
+    const own = this.game.feud?.lead(v);
+    return held(own ?? ((this.ahead[v.team] ?? 0) + less) / FAR[rules]);
   }
 
   /** What part of its speed one goes at: those who are against people as good as they are set to be. */
@@ -119,9 +122,10 @@ export class Evens {
     return 1 + HUNTS * this.lead(v, GIVES.minds);
   }
 
-  /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is. */
-  waits(v: Vehicle): number {
-    return v.driven ? 1 : 1 + WAITS * this.lead(v, GIVES.arms);
+  /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is.
+   * `gives`: how many ahead a side of people may be of it. */
+  waits(v: Vehicle, gives: number = GIVES.arms): number {
+    return v.driven ? 1 : 1 + WAITS * this.lead(v, gives);
   }
 
   /** How far behind the side of one is, 0 to 1, with nothing given to anybody. Only for those on the
