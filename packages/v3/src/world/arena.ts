@@ -364,7 +364,7 @@ class Stadium extends Pitch {
 
 /** Meadows and woods out to mountains with snow on them, and the sky between those. */
 function beyond(): Beyond {
-  const size = 48;
+  const size = 56;
   const peaks = risen([
     ...ringOf(15, [WHOLE.x1 + 5600, WHOLE.y1 + 5600], [620, 1750], 31),
     ...ringOf(20, [WHOLE.x1 + 3000, WHOLE.y1 + 3000], [180, 420], 32),

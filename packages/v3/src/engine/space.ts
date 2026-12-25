@@ -67,6 +67,8 @@ const ICE = { north: 76, south: -60 } as const;
 export function globe(): Uint8Array {
   const { round, high } = GLOBE;
   const out = new Uint8Array(round * high * 2);
+  // the clouds lie in bands along the way the earth turns, and go on at the edges of the map
+  const [broad, small] = [around(9, 3, round, 1), around(4, 3, round, 2)];
   for (let j = 0; j < high; j++)
     for (let i = 0; i < round; i++) {
       const [x, y] = [-177.5 + i * 5, 87.5 - j * 5];
@@ -79,33 +81,37 @@ export function globe(): Uint8Array {
       if (is && (y > ICE.north || y < ICE.south || (y > 60 && x > -56 && x < -24))) is = 3;
       const k = (i + j * round) * 2;
       out[k] = is;
-      out[k + 1] = Math.round(cloudy(i, j) * 255);
+      out[k + 1] = Math.round((broad(i, j) * 0.6 + small(i, j) * 0.4) * 255);
     }
   return out;
 }
 
-/** How thick the clouds are over a point of the map: in bands along the way the earth turns, as they
- * are, and going on at its edges. */
-function cloudy(i: number, j: number): number {
-  const { round } = GLOBE;
-  return around(i, j, 9, 3, round, 1) * 0.6 + around(i, j, 4, 3, round, 2) * 0.4;
-}
-
-/** Something soft on a sheet that goes all the way round: its spots are so long and so high. */
+/** Something soft on a sheet that goes all the way round, `round` points of it: its spots are so long
+ * and so high. */
 function around(
-  x: number,
-  y: number,
   long: number,
   high: number,
   round: number,
   z: number,
-): number {
+): (x: number, y: number) => number {
   const n = Math.round(round / long);
-  const [a, b] = [Math.floor(x / long), Math.floor(y / high)];
-  const [u, v] = [smooth(x / long - a), smooth(y / high - b)];
-  const r = (p: number, q: number): number => roll((a + p) % n, b + q, z);
-  const low = r(0, 0) + (r(1, 0) - r(0, 0)) * u;
-  return low + (r(0, 1) + (r(1, 1) - r(0, 1)) * u - low) * v;
+  // the row one is in, as far as it can be known for all of it at once
+  const row = new Float32Array(n + 1);
+  let at = NaN;
+  return (x, y) => {
+    if (y !== at) {
+      at = y;
+      const b = Math.floor(y / high);
+      const v = smooth(y / high - b);
+      for (let a = 0; a <= n; a++) {
+        const low = roll(a % n, b, z);
+        row[a] = low + (roll(a % n, b + 1, z) - low) * v;
+      }
+    }
+    const a = Math.floor(x / long);
+    const low = row[a % n]!;
+    return low + (row[(a % n) + 1]! - low) * smooth(x / long - a);
+  };
 }
 
 function roll(x: number, y: number, z: number): number {
@@ -127,34 +133,35 @@ export function milk({ milk: is }: Sky): Uint8Array {
   const out = new Uint8Array(round * high * 4);
   if (!is) return out;
   const [first, second, third] = is.of;
-  const soft = (i: number, j: number, size: number, z: number): number =>
-    around(i, j, size, size, round, z);
-  for (let j = 0; j < high; j++)
-    for (let i = 0; i < round; i++) {
-      const az = ((i + 0.5) / 180) * Math.PI;
-      const z = (j + 0.5) / high;
-      const flat = Math.sqrt(1 - z * z);
-      const [x, y] = [Math.cos(az) * flat, Math.sin(az) * flat];
-      const off = x * BAND.over[0] + y * BAND.over[1] + z * BAND.over[2];
-      const bent = off + (soft(i, j, 30, 21) - 0.5) * 0.22;
-      const band = Math.max(0, 1 - (bent * bent) / (BAND.broad * BAND.broad));
-      const low = Math.max(0, 1 - z / BAND.low);
-      const thick =
-        soft(i, j, 24, 22) * 0.42 + soft(i, j, 12, 23) * 0.32 + soft(i, j, 5, 24) * 0.26;
-      // dark dust lies before the middle of the band
-      const dust = Math.max(0, 1 - Math.abs(soft(i, j, 20, 25) - 0.5) / 0.09) * band;
-      let much = Math.max(0, thick - 0.55 + band * 0.4 + low * 0.1) * 2.3 * (1 - dust * 0.75);
-      // in steps, so that they are made of something
-      much = Math.min(1, Math.floor(much * 8 + roll(i, j, 26) * 0.9) / 8);
-      const hue = soft(i, j, 36, 27) + (soft(i, j, 9, 28) - 0.5) * 0.3;
-      const k = (i + j * round) * 4;
-      for (let c = 0; c < 3; c++) {
-        const other = second[c]! + (third[c]! - second[c]!) * smooth((hue - 0.38) / 0.24);
-        const own = other + (first[c]! - other) * band * band * much;
-        out[k + c] = Math.round(own * much * is.much * 255);
-      }
-      out[k + 3] = 255;
+  const soft = (size: number, z: number): ReturnType<typeof around> => around(size, size, round, z);
+  const [bends, dusty, hues, motley] = [soft(30, 21), soft(20, 25), soft(36, 27), soft(9, 28)];
+  const [broad, middling, small] = [soft(24, 22), soft(12, 23), soft(5, 24)];
+  const paints = (i: number, j: number): void => {
+    const k = (i + j * round) * 4;
+    out[k + 3] = 255;
+    const az = ((i + 0.5) / 180) * Math.PI;
+    const z = (j + 0.5) / high;
+    const flat = Math.sqrt(1 - z * z);
+    const off =
+      Math.cos(az) * flat * BAND.over[0] + Math.sin(az) * flat * BAND.over[1] + z * BAND.over[2];
+    const bent = off + (bends(i, j) - 0.5) * 0.22;
+    const band = Math.max(0, 1 - (bent * bent) / (BAND.broad * BAND.broad));
+    const low = Math.max(0, 1 - z / BAND.low);
+    const thick = broad(i, j) * 0.42 + middling(i, j) * 0.32 + small(i, j) * 0.26;
+    let much = (thick - 0.55 + band * 0.4 + low * 0.1) * 2.3;
+    if (much <= 0) return;
+    // dark dust lies before the middle of the band
+    if (band) much *= 1 - Math.max(0, 1 - Math.abs(dusty(i, j) - 0.5) / 0.09) * band * 0.75;
+    // in steps, so that they are made of something
+    much = Math.min(1, Math.floor(much * 8 + roll(i, j, 26) * 0.9) / 8);
+    const hue = smooth((hues(i, j) + (motley(i, j) - 0.5) * 0.3 - 0.38) / 0.24);
+    for (let c = 0; c < 3; c++) {
+      const other = second[c]! + (third[c]! - second[c]!) * hue;
+      const own = other + (first[c]! - other) * band * band * much;
+      out[k + c] = Math.round(own * much * is.much * 255);
     }
+  };
+  for (let j = 0; j < high; j++) for (let i = 0; i < round; i++) paints(i, j);
   return out;
 }
 

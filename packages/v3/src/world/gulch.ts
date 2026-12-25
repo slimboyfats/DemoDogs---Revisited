@@ -596,7 +596,7 @@ function layers(z: number): number {
 
 /** A plain of red sand, and what stands about on it. */
 function beyond(): Beyond {
-  const size = 52;
+  const size = 56;
   const off = (x: number, y: number): number =>
     Math.hypot(Math.max(Math.abs(x) - WHOLE.x1, 0), Math.max(Math.abs(y) - WHOLE.y1, 0));
   const stands = outThere();

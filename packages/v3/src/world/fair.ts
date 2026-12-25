@@ -310,9 +310,9 @@ function sand(x: number, y: number, roll: number): number {
     }
   if (wind > 0) {
     const bent = waves(x / 74, y / 74, 8) * 4.4 + waves(x / 21, y / 21, 9) * 0.45;
-    up += SUN.waves(x / 11.5 + y / 46 + bent, 0.97, 0.24) * 0.2 * wind;
+    up += SUN.waves(x / 13.5 + y / 54 + bent, 0.97, 0.24) * 0.15 * wind;
   }
-  const light = (0.56 + broad * 0.22 + soft * 0.12) * SUN.light(up);
+  const light = (0.61 + broad * 0.2 + soft * 0.1) * SUN.light(up);
   return SANDS(pawed(x, y) ? light * 0.74 : light, roll);
 }
 

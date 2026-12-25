@@ -198,12 +198,13 @@ const ROWS = [
 ] as const;
 
 /** What of that sheet has which colour, and where there is nothing of a cloud. The sun stands `at`. */
-export function banks({ clouds, low, warm, disc }: Sky, sun: Vec3): Uint8Array {
+export function banks({ clouds, low, warm, disc, lights }: Sky, sun: Vec3): Uint8Array {
   const { round, high } = BANKS;
   const out = new Uint8Array(round * high * 4);
   const { lit, dull, tall = 21 } = clouds;
   const at = disc?.at ?? sun;
   const east = (Math.atan2(at[1], at[0]) / (Math.PI * 2)) * round;
+  if (lights) folds(out);
   let n = 0;
   const roll = (): number => rolls(n++);
   for (const { air, size, share, foot } of ROWS) {
@@ -228,36 +229,105 @@ export function banks({ clouds, low, warm, disc }: Sky, sun: Vec3): Uint8Array {
         const h = (0.32 + roll() * 0.34) * (1.15 - 0.55 * Math.abs(u));
         heaps.push({ x: x + u * r * 1.15, y: z + r * h * 0.55, r: r * h, wide: 1.25 });
       }
-      /** How deep inside of it a place is. */
-      const deep = (u: number, v: number): number => {
-        let most = -1;
-        for (const h of heaps)
-          most = Math.max(most, 1 - Math.hypot((u - h.x) / h.wide, v - h.y) / h.r);
-        return most;
-      };
-      const wide = Math.ceil(r * 2);
-      for (let v = z; v < Math.min(high, z + r * 1.6); v++)
-        for (let u = Math.floor(x) - wide; u <= x + wide; u++) {
-          const t = deep(u, v);
+      // how deep inside of it each point about it lies, with room for the ones that are looked at from
+      // those at its edge
+      const half = Math.ceil(r * 2);
+      const [from, wide] = [Math.floor(x) - half - 2, half * 2 + 6];
+      const rows = Math.min(high, Math.ceil(z + r * 1.6)) - z;
+      const deep = new Float32Array(wide * (rows + 2)).fill(-1);
+      for (const h of heaps) heaped(deep, wide, h.x - from, h.y - z, h.r, h.wide);
+      const look = { towards: Math.round(side * 1.6) + wide * 2, r, behind };
+      const tints = { lit, dull, there, air };
+      for (let v = 0; v < rows; v++)
+        for (let i = 2; i < wide - 2; i++) {
+          const t = deep[i + v * wide]!;
           if (t <= 0) continue;
-          // what looks up and to the sun is bright; its foot is flat and lies in the shade
-          const over = t - deep(u + side * 1.6, v + 2.4);
-          let light = 0.42 + over * r * 0.13 + (v - z) / (r * 3.2) - behind * 0.25;
-          if (behind > 0.4 && t * r < 1.3) light = 1;
-          if (v - z < 2) light -= 0.22;
-          light = Math.round(Math.min(1, Math.max(0, light)) * 5) / 5;
-          light += (rolls(u * 7 + v * 131) - 0.5) * 0.06;
-          const haze = Math.min(1, air + 0.5 / (1 + v * 0.3));
-          const o = ((((u % round) + round) % round) + v * round) * 4;
-          for (let i = 0; i < 3; i++) {
-            const seen = dull[i]! + (lit[i]! - dull[i]!) * light;
-            out[o + i] = Math.min(1, Math.max(0, seen + (there[i]! - seen) * haze)) * 255;
-          }
-          out[o + 3] = 255;
+          const u = i + from;
+          const o = ((((u % round) + round) % round) + (v + z) * round) * 4;
+          tinted(out, o, tints, bright(deep, i + v * wide, v, look, u * 7 + (v + z) * 131), v + z);
         }
     }
   }
   return out;
+}
+
+/** A round heap goes into those that say how deep inside of a cloud a point is: `x`, `y` where its
+ * middle is among them, `flat` how much broader it is than high. */
+function heaped(
+  deep: Float32Array,
+  wide: number,
+  x: number,
+  y: number,
+  r: number,
+  flat: number,
+): void {
+  for (let k = 0, u = 0, v = 0; k < deep.length; k++) {
+    const dx = (u - x) / flat;
+    const dy = v - y;
+    const t = 1 - Math.sqrt(dx * dx + dy * dy) / r;
+    if (t > deep[k]!) deep[k] = t;
+    if (++u === wide) {
+      u = 0;
+      v++;
+    }
+  }
+}
+
+/** How bright a point of a cloud is, `v` up from its foot: what looks up and to the sun is bright, its
+ * foot is flat and lies in the shade. */
+function bright(
+  deep: Float32Array,
+  k: number,
+  v: number,
+  { towards, r, behind }: { towards: number; r: number; behind: number },
+  dice: number,
+): number {
+  const t = deep[k]!;
+  let light = 0.42 + (t - deep[k + towards]!) * r * 0.13 + v / (r * 3.2) - behind * 0.25;
+  if (behind > 0.4 && t * r < 1.3) light = 1;
+  if (v < 2) light -= 0.22;
+  return Math.round(Math.min(1, Math.max(0, light)) * 5) / 5 + (rolls(dice) - 0.5) * 0.06;
+}
+
+/** What colour it has then, `up` over the horizon. */
+function tinted(
+  out: Uint8Array,
+  o: number,
+  { lit, dull, there, air }: { lit: Vec3; dull: Vec3; there: readonly number[]; air: number },
+  light: number,
+  up: number,
+): void {
+  const haze = Math.min(1, air + 0.5 / (1 + up * 0.3));
+  for (let c = 0; c < 3; c++) {
+    const seen = dull[c]! + (lit[c]! - dull[c]!) * light;
+    out[o + c] = Math.min(1, Math.max(0, seen + (there[c]! - seen) * haze)) * 255;
+  }
+  out[o + 3] = 255;
+}
+
+/** Where on the sheet it says how the lights of the north hang: between its last two rows. */
+const FOLDS = ((BANKS.high - 1) / BANKS.high).toFixed(5);
+/** Paint that, once round the sky: how high their feet hang there, how bright a ray is and how bright
+ * they are about there. Two of it that go past one another make folds that never come again. */
+function folds(out: Uint8Array): void {
+  const { round, high } = BANKS;
+  const ray = (i: number): number => rolls(Math.floor(i) % Math.floor(round / 5));
+  for (let i = 0; i < round; i++) {
+    const a = (i / round) * Math.PI * 2;
+    const t = (i / 5) % 1;
+    const row = [
+      0.5 + 0.26 * Math.sin(a + 0.3) + 0.15 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 7 + 2),
+      ray(i / 5) * (1 - t) + ray(i / 5 + 1) * t,
+      0.5 + 0.32 * Math.sin(a * 2 + 1.7) + 0.18 * Math.sin(a * 5),
+      // (there is no cloud there)
+      0,
+    ];
+    for (const j of [high - 2, high - 1])
+      out.set(
+        row.map((v) => v * 255),
+        (i + j * round) * 4,
+      );
+  }
 }
 
 /** The dice those are thrown with: the same ones each time. */
@@ -280,7 +350,6 @@ ${LOWLY}
 ${ROLLED}
 ${STARRY}
 ${ROUND}
-const float TURN = 6.2831853;
 bool cloud(vec2 c) {
   return texelFetch(u_clouds, ivec2(c) & ${CLOUD.round - 1}, 0).r > 0.5;
 }
@@ -299,24 +368,27 @@ void main() {
   c = mix(c, HIGH, smoothstep(RISE * 0.5, 0.85, up));
   float own = 0.0;
 
-  if (STARS > 0.0) c += starry(way, 0.06 * STARS) * STARS * smoothstep(0.0, 0.05, up);
+  if (STARS > 0.0 && !mirror) c += starry(way, 0.06 * STARS) * STARS * smoothstep(0.0, 0.05, up);
 
   // the lights of the north hang down in folds, one behind the other, green at their feet
   if (NORTH > 0.0) {
-    float a = turned(way.xy) * TURN;
+    float a = turned(way.xy) + 0.5;
     vec3 all = vec3(0.0);
     for (int i = 0; i < 3; i++) {
       float k = float(i);
-      float s = floor(a * (30.0 - 5.0 * k) + k * 11.0);
-      float w = s / (30.0 - 5.0 * k) * TURN;
-      float wave = sin(w * 0.62 + u_time * 0.05 + k * 2.1) + 0.55 * sin(w * 1.7 - u_time * 0.07 + k) + 0.3 * sin(w * 3.9 + u_time * 0.12);
-      float bare = 0.075 + 0.075 * k + 0.045 * wave;
-      float t = (up - bare) / (0.3 + 0.12 * k);
-      float ray = 0.45 + 0.55 * rolled(vec3(s, k, 5.0)) + 0.25 * sin(s * 1.9 + u_time * 0.8);
-      float light = smoothstep(-0.03, 0.05, t) * exp(-max(t, 0.0) * 3.0) * ray * (0.65 + 0.35 * sin(w * 0.9 - u_time * 0.09 + k * 1.7));
+      float many = 190.0 - 30.0 * k;
+      float s = (floor(a * many) + 0.5) / many;
+      vec3 x = textureLod(u_things, vec2(s + k * 0.31 + u_time * 0.0013, ${FOLDS}), 0.0).rgb;
+      vec3 y = textureLod(u_things, vec2(k * 0.17 - s * 2.0 + u_time * 0.0019, ${FOLDS}), 0.0).rgb;
+      float t = (up - 0.075 - 0.075 * k - 0.09 * (x.r + y.r - 1.0)) / (0.3 + 0.12 * k);
+      if (t < -0.03 || t > 1.6) continue;
+      float less = min(1.0 - 0.62 * t, 1.0);
+      less *= less;
+      float light = smoothstep(-0.03, 0.05, t) * less * less * (0.2 + 0.55 * x.g + 0.5 * y.g) * (0.3 + 0.7 * x.b);
       all += light * mix(vec3(0.10, 1.0, 0.52), vec3(0.62, 0.24, 1.0), smoothstep(0.05, 0.75, t)) * (0.95 - 0.2 * k);
     }
-    c += (1.0 - c) * all * NORTH;
+    // (one looks for them in the ice, as so little of the sky itself is in the picture)
+    c += (1.0 - c) * min(all * NORTH * (mirror ? 1.7 : 1.1), 1.0);
   }
 
   // the sun, or the moon, in blocks, and the light that spreads about it
@@ -340,9 +412,9 @@ void main() {
 
   // a rainbow stands across from the sun
   if (BOW > 0.0) {
-    float t = (acos(clamp(dot(way, vec3(-TOWARDS * 0.9998, -0.02)), -1.0, 1.0)) - 0.60) / 0.085;
-    if (t > 0.0 && t < 1.0) {
-      float b = floor(t * 6.0);
+    float t = dot(way, vec3(-TOWARDS * 0.9998, -0.02));
+    if (t < 0.8253 && t > 0.7744) {
+      float b = floor((acos(t) - 0.60) / 0.085 * 6.0);
       vec3 hue = b < 1.0 ? vec3(0.55, 0.30, 0.95) : b < 2.0 ? vec3(0.20, 0.45, 1.0) : b < 3.0 ? vec3(0.15, 0.85, 0.45)
         : b < 4.0 ? vec3(1.0, 0.92, 0.20) : b < 5.0 ? vec3(1.0, 0.58, 0.12) : vec3(1.0, 0.22, 0.22);
       c = mix(c, hue, BOW * smoothstep(0.0, 0.06, up));

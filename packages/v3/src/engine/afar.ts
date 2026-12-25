@@ -526,11 +526,12 @@ export function landOf(
     return true;
   };
   /** How much of each sun gets somewhere, as the shader reads it. */
-  const told = (much: (way: Vec3) => number): number =>
-    ways.reduce(
-      (all, way, i) => all + (Math.round(much(way) * STEPS.n) << (STEPS.from + STEPS.bits * i)),
-      0,
-    );
+  const told = (much: (way: Vec3) => number): number => {
+    let all = 0;
+    for (let i = 0; i < ways.length; i++)
+      all += Math.round(much(ways[i]!) * STEPS.n) << (STEPS.from + STEPS.bits * i);
+    return all;
+  };
   const full = told(() => 1);
   // the highest there is about each stretch as long as a shadow: on what is as high there lies none
   const [tw, td] = [Math.ceil(w / SHADE), Math.ceil(d / SHADE)];
