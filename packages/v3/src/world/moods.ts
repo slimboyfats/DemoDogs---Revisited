@@ -49,6 +49,15 @@ export function hourOf(hours: Hours, { sky, day, haze, land, motes }: Mood): Hou
   return { sky, sun: day.from, which: sunsOf(hours).indexOf(day.from), haze, own, motes };
 }
 
+/** For those who play together it is said along with the dice of a round, its seed, which round in that
+ * arena it is for them: in so many bits of it, from one on. As many as there are hours in a row. */
+const SAID = { from: 5, many: 4 } as const;
+
+/** Those dice for the `n`th round there, 0 being the first. */
+export const nth = (seed: number, n: number): number =>
+  (seed & ~((SAID.many - 1) << SAID.from)) | ((n % SAID.many) << SAID.from);
+export const nthOf = (seed: number): number => (seed >>> SAID.from) % SAID.many;
+
 /** Which of them it is, round after round. */
 export class Days {
   constructor(
@@ -58,12 +67,12 @@ export class Days {
     private readonly asked = '',
   ) {}
 
-  /** The hour the next round there is played at. Those who play together have the number of that round
-   * from one of them, so it is the same one for all of them; while they still gather that is 1, and
+  /** The hour the next round there is played at. Those who play together have it from the `seed` that
+   * one of them throws, so it is the same one for all of them; while they still gather that is 1, and
    * then it is day. */
   next(name: string, { all, round }: Hours, seed?: number): Mood {
     if (this.asked) return all.find((m) => m.name === this.asked) ?? all[0]!;
-    const n = seed === undefined ? (this.been[name] ?? 0) : seed >>> 5;
+    const n = seed === undefined ? (this.been[name] ?? 0) : nthOf(seed);
     return all[round[n % round.length]!]!;
   }
 
@@ -95,11 +104,11 @@ const setting = (day: Light, up: number, big: number, color: Vec3): NonNullable<
 
 // ---- what floats in the air
 
-/** Snow, in flakes one can count. */
+/** Snow, in many small flakes: fewer big ones were taken for loose blocks. */
 const SNOWS: Motes = {
   of: M.snow,
-  many: 440,
-  size: 6.4,
+  many: 1100,
+  size: 3.2,
   goes: [16, 9, -36],
   sways: 9,
   turns: 0.6,
@@ -283,22 +292,28 @@ const CANYON: readonly Mood[] = [
     // the storm has gone over: the rocks blaze before a dark sky, and a rainbow stands in that
     name: 'storm',
     day: low(GULCH_DAY, 0.62, {
-      sun: [1, 0.9, 0.68],
-      bright: 2.15,
-      zenith: [0.26, 0.35, 0.76],
-      horizon: [0.52, 0.6, 0.94],
+      sun: [1, 0.92, 0.72],
+      bright: 2.65,
+      zenith: [0.3, 0.4, 0.84],
+      horizon: [0.6, 0.67, 1.02],
     }),
     sky: {
-      low: [0.5, 0.52, 0.66],
-      warm: [1, 0.93, 0.76],
-      mid: [0.34, 0.38, 0.56],
+      low: [0.66, 0.7, 0.84],
+      warm: [1, 0.95, 0.8],
+      mid: [0.36, 0.48, 0.74],
       rise: 0.12,
-      high: [0.26, 0.36, 0.62],
-      glow: 0.4,
-      clouds: { lit: [0.86, 0.84, 0.9], dull: [0.3, 0.32, 0.5], many: 0.55, banks: 20, tall: 26 },
+      high: [0.2, 0.4, 0.78],
+      glow: 0.5,
+      clouds: {
+        lit: [0.97, 0.96, 0.98],
+        dull: [0.42, 0.45, 0.62],
+        many: 0.45,
+        banks: 20,
+        tall: 26,
+      },
       bow: 0.95,
     },
-    haze: { from: 900, over: 9000, air: [0.6, 0.6, 0.74] },
+    haze: { from: 900, over: 9000, air: [0.68, 0.7, 0.84] },
   },
 ];
 

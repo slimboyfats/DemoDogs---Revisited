@@ -47,6 +47,8 @@ test('what was won to wear is kept, and nobody has any of it at first', () => {
 test('how many rounds were played in each arena is kept, for the hour the next one is played at', () => {
   expect(read(null).been).toEqual({});
   expect(read('{"been":{"arena":3,"lake":"two"}}').been).toEqual({ arena: 3 });
+  // whoever has played before any of this was kept begins with a sunny day, as somebody new does
+  expect(read('{"rounds":40,"bests":{"arena":900},"knows":["jump"]}').been).toEqual({});
 });
 
 test('who has it in for them is kept, and how that stands', () => {
