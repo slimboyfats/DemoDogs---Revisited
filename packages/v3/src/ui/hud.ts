@@ -394,8 +394,9 @@ export class Hud {
     // only some are counted: of fire the button itself is the tank, and there is one plane
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
     if (bout) {
-      this.hops(me.alive && me.hops > 0);
-      const again = me.flying && me.hops > 0;
+      const hops = me.hops > 0 && bout.tricks.jumps(me);
+      this.hops(me.alive && hops);
+      const again = me.flying && hops;
       const slams = game.world.air.slams || me.springs;
       this.strong(again && !slams && me.strong);
       const over = bout.throws.may(me) ? 'THROW' : 'FLIP';

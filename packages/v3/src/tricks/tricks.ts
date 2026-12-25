@@ -235,6 +235,11 @@ export class Tricks {
     return this.of(v)?.hands?.(v, c) ?? c;
   }
 
+  /** Whether JUMP is any use to one now: some tricks have one in hand until they are over. */
+  jumps(v: Vehicle): boolean {
+    return this.hands(v, { ...idle(), jump: true }).jump;
+  }
+
   meets(a: Vehicle, b: Vehicle): boolean {
     return this.all.some((t) => t.meets?.(a, b));
   }

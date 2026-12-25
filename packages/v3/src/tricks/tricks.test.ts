@@ -350,6 +350,23 @@ describe('there is something to be done about', () => {
     expect(free).toBeGreaterThan(thrown + 200);
   });
 
+  it('a mech that has hold of one: JUMP is of use to them, and to nobody who is at such a trick', () => {
+    const pair = new Pair('mech', 160);
+    const { tricks, me, foe } = pair;
+    const can: [boolean, boolean, boolean][] = [];
+    pair.steps(4, { big: true });
+    for (let t = 0; t < 240; t++) {
+      pair.steps(1, {});
+      can.push([tricks.on(me), tricks.jumps(me), tricks.jumps(foe)]);
+    }
+    expect(can.some(([at]) => at)).toBe(true);
+    expect(can.every(([at, mine, theirs]) => mine === !at && theirs)).toBe(true);
+    // up on a spring it brings one down
+    const bounce = new Pair('skitter', 3000);
+    bounce.uses(0.2);
+    expect([bounce.tricks.on(bounce.me), bounce.tricks.jumps(bounce.me)]).toEqual([true, true]);
+  });
+
   it('a trail of fire: one jumps over it', () => {
     const across = { gas: 1, want: 0 };
     const [over, not] = jumps('streak', -150, 250, 0.2, 1.1, across);
