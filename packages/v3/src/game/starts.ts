@@ -62,9 +62,10 @@ export class Starts {
     const { game } = this;
     this.off.add(v);
     if (!v.alive) return;
-    const fast = v.spec.top * STARTS.fast;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
-    Object.assign(v, { vx: c * fast, vy: s * fast });
+    const more = Math.max(0, v.spec.top * STARTS.fast - v.vx * c - v.vy * s);
+    v.vx += c * more;
+    v.vy += s * more;
     v.surge = Math.max(v.surge, STARTS.flies);
     v.toss(0, -STARTS.rears, 0);
     const { x, y, z } = v;
