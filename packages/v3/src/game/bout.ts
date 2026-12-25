@@ -837,6 +837,7 @@ export class Bout {
     const { load } = v;
     const safe = this.housed(v, v.x, v.y);
     if (!load || (safe && v.alive)) return;
+    if (v.alive) load.heap.struck(v, x, y, Math.min(1, 0.45 + n / 90));
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
     const from = load.out ?? v;

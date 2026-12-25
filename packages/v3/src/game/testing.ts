@@ -22,7 +22,7 @@ export class Blank {
   /** Meshes handed over and not taken back. */
   held = 0;
   drawn = 0;
-  private readonly list = { add: (): number => this.drawn++ };
+  private readonly list = { add: (): number => this.drawn++, put: (): number => this.drawn++ };
   readonly cubes = this.list;
   readonly puffs = this.list;
   readonly halos = this.list;
@@ -111,6 +111,10 @@ export class Blank {
 
   beyond(): void {
     // nor anything far off
+  }
+
+  flash(): void {
+    // nor does anything get white
   }
 
   before(): boolean {

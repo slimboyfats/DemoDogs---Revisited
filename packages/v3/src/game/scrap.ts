@@ -1,6 +1,7 @@
 import { cube, pow, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
+import { pulled } from '../fx/pulls';
 import type { Arena, Home } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
 import type { Solid, Told } from '../world/solid';
@@ -956,7 +957,9 @@ export class Scrap {
   // ---- the picture
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
-    const { time } = this.game;
+    const { time, bout, vehicles } = this.game;
+    const hues = vehicles.map((v) => bout?.colour(v) ?? 0);
+    const { cubes } = r;
     const fx = Math.sin(heading);
     const fy = Math.cos(heading);
     // what is behind the eye need not be sent
@@ -968,12 +971,29 @@ export class Scrap {
       const y = this.y[i]!;
       if ((x - at[0]) * fx + (y - at[1]) * fy < back) continue;
       const own = this.own[i]!;
+      if (is === Is.Pulled) {
+        const [m, hue] = [this.m[i]!, hues[this.by[i]!]!];
+        pulled(
+          cubes,
+          x,
+          y,
+          this.z[i]!,
+          this.vx[i]!,
+          this.vy[i]!,
+          this.vz[i]!,
+          sizeOf(own),
+          m,
+          own,
+          hue,
+        );
+        continue;
+      }
       const lies = is === Is.Lying;
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
       const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
       const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
-      r.cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
+      cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
     }
   }
 }

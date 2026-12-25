@@ -555,6 +555,8 @@ void main() {
     // each block's edge is polished: that has the sky in it wherever it looks up
     c += seen * coat * 2.2 * max(outer.x, outer.y) * whole * lit;
   }
+  // one that was just struck is white for a moment
+  c += v_own.rgb - 1.0;
   float dim = dot(fill, vec3(0.33));
   o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))), shines);
 }`;
