@@ -59,7 +59,8 @@ class Side {
     says(this.box, thousands(now));
     // it comes in cube after cube: a flash now and then says as much, and a dark one that some go
     const t = performance.now();
-    if (now === before || t < this.next) return;
+    // (all of it goes only as another round begins)
+    if (now === before || !now || t < this.next) return;
     this.next = t + 420;
     this.box.classList.remove(now > before ? 'down' : 'up');
     again(this.box, now > before ? 'up' : 'down');
@@ -246,6 +247,9 @@ export class Round {
     this.aim.toggleAttribute('hidden', true);
     this.aims = false;
     this.first = -1;
+    // what moved last would do so once more as it is shown again
+    for (const e of document.querySelectorAll('#score b, #haul .count'))
+      e.classList.remove('up', 'down', 'takes');
     if (!bout) return;
     const { game } = this;
     this.tags = game.vehicles.flatMap((v, who) => {
