@@ -115,6 +115,19 @@ void main() {
 
 /** Points a side of the bits of it that are put away before something burns on them. */
 const TILE = 16;
+/** Two stretches that changed go to the chip as one if that is no more than so many points above what
+ * they are by themselves: two holes at either end of a world once had nearly all of it sent for them.
+ * More are joined then, as each is one more thing to ask of the chip; and no more than so many go one
+ * by one in a picture. */
+const JOINED = { spare: 4096, most: 12 } as const;
+
+const sizeOf = ({ x0, y0, x1, y1 }: Area): number => (x1 - x0) * (y1 - y0);
+const joined = (a: Area, b: Area): Area => ({
+  x0: Math.min(a.x0, b.x0),
+  y0: Math.min(a.y0, b.y0),
+  x1: Math.max(a.x1, b.x1),
+  y1: Math.max(a.y1, b.y1),
+});
 
 /** Give a point the colour of another; whether the sun gets there stays as it is. */
 function dye(to: Uint8Array, k: number, from: ArrayLike<number>, o: number): void {
@@ -202,8 +215,10 @@ export class Plain {
   /** Which of the world's squares are drawn for themselves in this frame. */
   private own = new Uint8Array(0);
   private cols = 0;
-  /** What of it is not on the graphics chip yet. */
-  private late: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** What of it is not on the graphics chip yet, in points; and what only looks a little better there,
+   * and can wait: a stretch of that goes there with each picture. */
+  private readonly late: Area[] = [];
+  private readonly finer: Area[] = [];
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -230,7 +245,7 @@ export class Plain {
     const { gl } = this;
     const [wide, high] = whole ? pointsOf(whole) : [0, 0];
     this.whole = whole;
-    this.late = null;
+    this.late.length = this.finer.length = 0;
     this.before.clear();
     // most are as big as each other: then it is the same room
     const same = wide === this.wide && high === this.high;
@@ -262,6 +277,7 @@ export class Plain {
       dye(points, k, was, o);
     });
     this.before.clear();
+    this.late.length = this.finer.length = 0;
     this.changed(0, 0, wide, high);
   }
 
@@ -324,7 +340,7 @@ export class Plain {
     for (let j = 0; j < rows; j++)
       recolour(points, first + j * wide * 4, colours, j * wide * 4, wide);
     for (const [k, ...c] of burnt) dye(points, k, c, 0);
-    this.changed(0, from, wide, from + rows);
+    this.finer.push({ x0: 0, y0: from, x1: wide, y1: from + rows });
   }
 
   /** Work out the shadows on a stretch of it anew, or on all of it: `each` hands over what may
@@ -398,38 +414,35 @@ export class Plain {
   }
 
   private changed(x0: number, y0: number, x1: number, y1: number): void {
-    const l = this.late;
-    this.late = l
-      ? {
-          x0: Math.min(l.x0, x0),
-          y0: Math.min(l.y0, y0),
-          x1: Math.max(l.x1, x1),
-          y1: Math.max(l.y1, y1),
-        }
-      : { x0, y0, x1, y1 };
+    const { late } = this;
+    let next: Area = { x0, y0, x1, y1 };
+    let least: number = late.length < JOINED.most ? JOINED.spare : Infinity;
+    let by = late.length;
+    for (const [i, l] of late.entries()) {
+      const more = sizeOf(joined(l, next)) - sizeOf(l) - sizeOf(next);
+      if (more >= least) continue;
+      least = more;
+      by = i;
+    }
+    if (by < late.length) next = joined(late[by]!, next);
+    late[by] = next;
   }
 
   /** Have the graphics chip know what changed. */
   send(unit: number): void {
-    const { gl, late: l, tex } = this;
+    const { gl, late, finer, tex } = this;
     if (!tex) return;
     bind(gl, unit, tex);
-    if (!l) return;
-    this.late = null;
+    late.push(...finer.splice(0, 1));
+    if (!late.length) return;
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, this.wide);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, l.x0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, l.y0);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      l.x0,
-      l.y0,
-      l.x1 - l.x0,
-      l.y1 - l.y0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      this.points,
-    );
+    for (const { x0, y0, x1, y1 } of late.splice(0)) {
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
+      const [w, h] = [x1 - x0, y1 - y0];
+      const { TEXTURE_2D: to, RGBA, UNSIGNED_BYTE } = gl;
+      gl.texSubImage2D(to, 0, x0, y0, w, h, RGBA, UNSIGNED_BYTE, this.points);
+    }
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);

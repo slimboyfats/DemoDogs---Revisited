@@ -8,6 +8,7 @@ import { Organ } from './organ';
 import { slowly } from './plug';
 import type { Takes } from './takes';
 import { TAPS, type Tap } from './taps';
+import type { Shape, Waves } from './waves';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
 const HALF = 230;
@@ -186,6 +187,7 @@ export class Sound {
   private readonly last = new Map<string, number>();
   /** The clock of a tape; null when it is heard as it happens. */
   private tape: number | null = null;
+  private readonly waves: Waves | null = null;
   /** Until when there is something to hear; whether it is turned all the way down; and when the
    * engines were told last what they do. */
   private until = 0;
@@ -252,9 +254,14 @@ export class Sound {
   }
 
   /** One noise by itself, right at one's ear, to be taken down (takes.ts); and when it is over. */
-  static once(what: Noise['what'], ac: OfflineAudioContext, hiss: AudioBuffer): number {
+  static once(
+    what: Noise['what'],
+    ac: OfflineAudioContext,
+    hiss: AudioBuffer,
+    waves: Waves,
+  ): number {
     const s = Object.create(Sound.prototype) as Sound;
-    Object.assign(s, { ac, hiss, tape: 0, until: 0 });
+    Object.assign(s, { ac, hiss, waves, tape: 0, until: 0 });
     s.make(what, ac.destination, 1, 1, 9);
     return s.until;
   }
@@ -311,20 +318,28 @@ export class Sound {
 
   // ---- the two bricks everything is built of
 
+  /** Something that hums, in one shape or another: on a tape by the waves that all of those share. */
+  private shaped(type: Shape): OscillatorNode {
+    const { ac, waves } = this;
+    if (waves) return waves.hums(ac, type);
+    const o = ac.createOscillator();
+    o.type = type;
+    return o;
+  }
+
   private tone(
     to: AudioNode,
     f: number,
     long: number,
     vol: number,
-    type: OscillatorType = 'sine',
+    type: Shape = 'sine',
     /** What the note has become of itself when it is over. */
     bend = 1,
     after = 0,
   ): void {
     const t = this.now + after;
     this.wakes(t + long);
-    const o = this.ac.createOscillator();
-    o.type = type;
+    const o = this.shaped(type);
     o.frequency.setValueAtTime(f, t);
     if (bend !== 1) o.frequency.exponentialRampToValueAtTime(f * bend, t + long);
     const g = this.ac.createGain();
@@ -385,11 +400,10 @@ export class Sound {
     until: number,
     long: number,
     much: number,
-    type: OscillatorType,
+    type: Shape,
   ): void {
     const t = this.now;
-    const o = this.ac.createOscillator();
-    o.type = type;
+    const o = this.shaped(type);
     o.frequency.setValueAtTime(from, t);
     o.frequency.exponentialRampToValueAtTime(until, t + long);
     const g = this.ac.createGain();
@@ -460,8 +474,7 @@ export class Sound {
       [1, 0.8, 'sawtooth'],
       [1.007, 0.5, 'square'],
     ] as const) {
-      const o = ac.createOscillator();
-      o.type = type;
+      const o = this.shaped(type);
       goes(o.frequency, pitch, k);
       const level = ac.createGain();
       level.gain.value = much;
@@ -470,7 +483,7 @@ export class Sound {
       level.connect(chest);
       if (rough) {
         // it flutters
-        const f = ac.createOscillator();
+        const f = this.shaped('sine');
         f.frequency.value = 31 * k;
         const deep = ac.createGain();
         deep.gain.value = much * rough;
@@ -842,8 +855,7 @@ export class Sound {
           [1, 'sawtooth'],
           [1.011, 'square'],
         ] as const) {
-          const o = this.ac.createOscillator();
-          o.type = type;
+          const o = this.shaped(type);
           o.frequency.setValueAtTime(330 * k, t);
           for (const [at, f] of [
             [0.4, 700],
