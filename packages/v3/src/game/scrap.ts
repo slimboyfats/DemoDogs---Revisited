@@ -4,13 +4,14 @@ import type { Camera, Renderer } from '../engine/renderer';
 import { pulled } from '../fx/pulls';
 import type { Arena, Home } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
+import { HIGHEST } from '../world/ground';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
 import { LIGHTS, Planet } from './planet';
+import { EDGE } from './seats';
 import type { Vehicle } from './vehicle';
 
-/** A side of a loose cube, in blocks. */
-export const EDGE = 5;
+export { EDGE };
 /** How many there may be at once, those in the domes among them. */
 const MOST = 12000;
 /** How many cubes there are in a thing goes by how much of it one sees: by its blocks to the two
@@ -516,6 +517,8 @@ export class Scrap {
     if (this.rises(i)) return false;
     const c = this.at(x, y);
     if (c < 0) return true;
+    // (most fly over bare ground, higher than any of it: nobody has to look up how high it is there)
+    if (z - EDGE / 2 > HIGHEST && this.top[c]! < 0) return true;
     const roof = this.roof(c);
     if (z - EDGE / 2 > roof) return true;
     if (this.vz[i]! > 0 && roof - z < EDGE) return true;
@@ -617,10 +620,11 @@ export class Scrap {
     this.vz[i]! += ((dz / far) * fast - this.vz[i]!) * k;
     this.x[i]! += this.vx[i]! * dt;
     this.y[i]! += this.vy[i]! * dt;
-    this.z[i] = Math.max(
-      this.z[i]! + this.vz[i]! * dt,
-      game.world.surface(this.x[i]!, this.y[i]!) + EDGE / 2,
-    );
+    const z = this.z[i]! + this.vz[i]! * dt;
+    this.z[i] =
+      z - EDGE / 2 > HIGHEST
+        ? z
+        : Math.max(z, game.world.surface(this.x[i]!, this.y[i]!) + EDGE / 2);
     this.dwells(i);
     // what gets into its own side's dome on its way is home; through the others' it only goes
     return this.home[i]! >= 0 && this.home[i] === v.team ? this.lets(i) : true;

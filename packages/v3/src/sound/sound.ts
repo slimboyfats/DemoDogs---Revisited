@@ -5,6 +5,9 @@ import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
 import { honk } from './horns';
 import { Organ } from './organ';
+import { slowly } from './plug';
+import type { Takes } from './takes';
+import { TAPS, type Tap } from './taps';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
 const HALF = 230;
@@ -14,6 +17,7 @@ const OTHERS = 2;
 /** Seconds between two of a kind: closer together they are one sound. */
 const APART: Partial<Record<Noise['what'], number>> = {
   gun: 0.028,
+  snap: 0.026,
   thump: 0.05,
   crash: 0.07,
   hit: 0.05,
@@ -135,6 +139,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   landing: 5.2,
   burst: 3.2,
   gong: 2.6,
+  time: 1.8,
   finish: 2.8,
   suspense: 2.3,
   triumph: 6.4,
@@ -142,6 +147,11 @@ const LONG: Partial<Record<Noise['what'], number>> = {
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
+/** The engines and all else that goes on are told so many seconds after the last time what they do
+ * now: each of them takes longer than that to get there. */
+const TOLD = 0.03;
+/** The rate the noise was made for: at another one there is as much of it in what is heard. */
+const MADE_FOR = 44_100;
 
 /** What ears hear up to, and what gets through while time all but stands still. */
 const OPEN = 19000;
@@ -181,13 +191,23 @@ export class Sound {
   private readonly organ: Organ;
   /** What all of it goes through: shut to a dull roar while time stands still. */
   private readonly ears: BiquadFilterNode;
+  /** All that one of so many samples a second lets one hear, and whether that is shut now. */
+  private readonly open: number;
+  private shut = false;
   private readonly last = new Map<string, number>();
   /** The clock of a tape; null when it is heard as it happens. */
   private tape: number | null = null;
+  /** Until when there is something to hear; whether it is turned all the way down; and when the
+   * engines were told last what they do. */
+  private until = 0;
+  private deaf = false;
+  private told = -1;
 
   constructor(
     private readonly ac: BaseAudioContext,
     loud = 0.7,
+    /** What was taken down before; none for a tape, on which all is made on the spot. */
+    private readonly takes: Takes | null = null,
   ) {
     // everything meets in a compressor, so that a blast and eight engines share the room they have
     const squash = ac.createDynamicsCompressor();
@@ -200,15 +220,14 @@ export class Sound {
     this.ears = ac.createBiquadFilter();
     this.ears.type = 'lowpass';
     this.ears.Q.value = 0.8;
-    this.ears.frequency.value = OPEN;
+    this.open = Math.min(OPEN, ac.sampleRate / 2);
+    this.ears.frequency.value = this.open;
+    slowly(this.ears.frequency);
     squash.connect(this.ears).connect(this.out).connect(ac.destination);
     this.dry = ac.createGain();
     this.dry.gain.value = 0.5;
     this.dry.connect(squash);
-    this.hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-    const d = this.hiss.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-
+    this.hiss = Sound.hiss(ac);
     const echo = ac.createConvolver();
     echo.buffer = this.forest();
     const wall = (drive: number, send: number): GainNode => {
@@ -234,6 +253,23 @@ export class Sound {
     this.volume(loud);
   }
 
+  /** A second of noise, which is as loud at any rate. */
+  static hiss(ac: BaseAudioContext): AudioBuffer {
+    const b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = b.getChannelData(0);
+    const much = Math.sqrt(ac.sampleRate / MADE_FOR);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * much;
+    return b;
+  }
+
+  /** One noise by itself, right at one's ear, to be taken down (takes.ts); and when it is over. */
+  static once(what: Noise['what'], ac: OfflineAudioContext, hiss: AudioBuffer): number {
+    const s = Object.create(Sound.prototype) as Sound;
+    Object.assign(s, { ac, hiss, tape: 0, until: 0 });
+    s.make(what, ac.destination, 1, 1, 9);
+    return s.until;
+  }
+
   /** What comes back from between the trees: a second and a half of dying noise, ever duller. */
   private forest(): AudioBuffer {
     const { ac } = this;
@@ -244,7 +280,8 @@ export class Sound {
       let last = 0;
       for (let i = 0; i < n; i++) {
         const k = i / n;
-        last += (Math.random() * 2 - 1 - last) * (0.75 - 0.6 * k);
+        last +=
+          (Math.random() * 2 - 1 - last) * (1 - (0.25 + 0.6 * k) ** (MADE_FOR / ac.sampleRate));
         d[i] = last * (1 - k) ** 2.4;
       }
     }
@@ -253,6 +290,8 @@ export class Sound {
 
   /** 0 to 1, as the slider stands. */
   volume(v: number): void {
+    this.deaf = v === 0;
+    this.until = this.now;
     this.out.gain.setTargetAtTime(v ** 1.6 * 1.6, this.now, 0.02);
   }
 
@@ -263,6 +302,22 @@ export class Sound {
   /** For a film: what comes next is heard at this second of the tape. */
   at(t: number): void {
     this.tape = t;
+  }
+
+  /** What is heard of the page itself, right at one's ear. */
+  tap(what: Tap): void {
+    const [tone, puff] = [this.tone.bind(this, this.dry), this.puff.bind(this, this.dry)];
+    TAPS[what]({ tone, puff });
+  }
+
+  /** Whether there has been nothing to hear for so many seconds, or it is turned all the way down. */
+  silent(seconds: number): boolean {
+    return this.now > this.until + (this.deaf ? 0.3 : seconds);
+  }
+
+  /** There may be something to hear soon. */
+  wakes(until = this.now): void {
+    this.until = Math.max(this.until, until);
   }
 
   // ---- the two bricks everything is built of
@@ -278,6 +333,7 @@ export class Sound {
     after = 0,
   ): void {
     const t = this.now + after;
+    this.wakes(t + long);
     const o = this.ac.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f, t);
@@ -301,12 +357,14 @@ export class Sound {
     after = 0,
   ): void {
     const t = this.now + after;
+    this.wakes(t + long);
     const s = this.ac.createBufferSource();
     s.buffer = this.hiss;
     s.loop = true;
     const b = this.ac.createBiquadFilter();
     b.type = type;
     b.Q.value = q;
+    slowly(b.frequency);
     b.frequency.setValueAtTime(f, t);
     if (bend !== 1) b.frequency.exponentialRampToValueAtTime(f * bend, t + long);
     const g = this.ac.createGain();
@@ -321,6 +379,7 @@ export class Sound {
    * `peak` seconds and has died away after `long`. */
   private swell(to: AudioNode, vol: number, peak: number, long: number, after = 0): GainNode {
     const t = this.now + after;
+    this.wakes(t + long);
     const g = this.ac.createGain();
     g.gain.setValueAtTime(0.001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + peak);
@@ -455,6 +514,7 @@ export class Sound {
   hear(noises: Noise[], ear: Ear): void {
     const t = this.now;
     for (const { what, x, y, loud, voice = 1 } of noises.splice(0)) {
+      if (this.deaf) continue;
       const { near, side, far } = this.from(x, y, ear, WIDE[what]);
       const v = near * loud;
       const since = t - (this.last.get(what) ?? -9);
@@ -477,11 +537,25 @@ export class Sound {
         pan.connect(air).connect(lag).connect(level);
       }
       level.connect(to);
-      this.make(what, pan, v, voice, since);
+      const take = this.takes?.of(what);
+      if (take) this.plays(take, pan, v);
+      else this.make(what, pan, v, voice, since);
       // it is let go of when the last of it has died away
       const long = LONG[what] ?? (to === this.big ? 2 : 1.4);
+      this.wakes(t + long);
       if (this.ac instanceof AudioContext) setTimeout(() => level.disconnect(), long * 1000 + 600);
     }
+  }
+
+  /** One that was taken down before: a little higher or lower each time. */
+  private plays(take: AudioBuffer, to: AudioNode, v: number): void {
+    const s = this.ac.createBufferSource();
+    s.buffer = take;
+    s.playbackRate.value = 0.95 + Math.random() * 0.1;
+    const g = this.ac.createGain();
+    g.gain.value = v;
+    s.connect(g).connect(to);
+    s.start(this.now);
   }
 
   /** `since` is how many seconds ago the last one of the kind was. */
@@ -1035,6 +1109,11 @@ export class Sound {
         puff(0.016, 3100, 1.6, 0.6 * v);
         break;
       }
+      case 'snap':
+        // one block on to the next, and each a little higher than the last
+        puff(0.022, (1500 + 1500 * voice) * jit, 2, 0.9 * v);
+        tone((300 + 420 * voice) * jit, 0.05, 0.24 * v, 'triangle', 0.7);
+        break;
       case 'stack': {
         // and off again, up to what there is at home: wood on wood, and a bell that climbs
         puff(0.03, 1500 * jit, 2.2, 1 * v);
@@ -1226,6 +1305,12 @@ export class Sound {
         }
         puff(2.3, 1250, 0.7, 0.42 * v, 'bandpass', 1.25, 0.4);
         break;
+      case 'time':
+        // the horn of a great hall: it is over, for everybody at once
+        for (const f of [233, 235.4, 311, 349]) tone(f, 1.15, 0.17 * v, 'sawtooth', 0.985);
+        tone(58, 0.9, 0.7 * v, 'sine', 0.7);
+        puff(1.6, 1000, 0.7, 0.4 * v, 'bandpass', 1.2, 0.1);
+        break;
       case 'finish':
         for (const [h, at, long] of FANFARE) {
           tone(hertz(h), long, 0.15 * v, 'square', 1, at);
@@ -1280,19 +1365,30 @@ export class Sound {
     }
   }
 
+  /** Whether what goes on is to be told again what it does. */
+  private due(t: number): boolean {
+    if (t >= this.told && t < this.told + TOLD) return false;
+    this.told = t;
+    return true;
+  }
+
   /** What goes on all the time, once a picture: the engines of the driver and of the nearest
    * others, the crowd, and the organ of a ride that goes round. */
   engines(game: Game, ear: Ear): void {
     const t = this.now;
+    if (this.deaf || !this.due(t)) return;
+    this.wakes();
     const { me, stands } = game;
     // while time all but stands still it is as if one were under water
-    this.ears.frequency.setTargetAtTime(stands ? SHUT : OPEN, t, stands ? 0.03 : 0.16);
+    if (stands !== this.shut)
+      this.ears.frequency.setTargetAtTime(stands ? SHUT : this.open, t, stands ? 0.03 : 0.16);
+    this.shut = stands;
     const seat = game.world.stand(ear.x, ear.y);
     if (seat) {
       const { near, side } = this.from(seat.x, seat.y, ear);
       this.crowd.run(near, side, game.cheer, t);
     }
-    this.plays(game, ear, t);
+    this.rides(game, ear, t);
     const others = game.vehicles
       .filter((v) => v !== me && v.alive && !v.asleep && v.spec.kind !== 'post')
       .map((v) => ({ v, ...this.from(v.x, v.y, ear) }))
@@ -1328,7 +1424,7 @@ export class Sound {
   }
 
   /** The organ of the ride that is the nearest of those that still go round. */
-  private plays({ world }: Game, ear: Ear, t: number): void {
+  private rides({ world }: Game, ear: Ear, t: number): void {
     let best = { near: 0, side: 0, far: 0 };
     let ride = null;
     for (const s of world.rides) {
@@ -1341,7 +1437,9 @@ export class Sound {
 
   /** Nothing runs: a menu, a pause. */
   quiet(): void {
-    for (const e of [this.own, ...this.others, this.crowd, this.organ]) e.quiet(this.now);
+    const t = this.now;
+    if (!this.due(t)) return;
+    for (const e of [this.own, ...this.others, this.crowd, this.organ]) e.quiet(t);
   }
 }
 

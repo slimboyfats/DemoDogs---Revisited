@@ -426,7 +426,7 @@ test('all of it is the same on every phone', () => {
     };
     // everybody has somebody right before them
     for (const [k, v] of game.vehicles.entries())
-      Object.assign(v, { x: (k % 4) * 160 - 300, y: k < 4 ? 500 : 900, a: k < 4 ? 1.57 : -1.57 });
+      Object.assign(v, { x: (k % 4) * 160 - 300, y: k < 4 ? 300 : 900, a: k < 4 ? 1.57 : -1.57 });
   });
   expect(n).toBeGreaterThan(5);
   expect(new Set(one).size).toBe(one!.length);

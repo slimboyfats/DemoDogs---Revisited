@@ -32,6 +32,10 @@ const GROUPS = [0.013, 0.008, -0.006, 0.011] as const;
 /** What is told of each square, or tuft: its corner, which picture of the ground is its own, and which
  * of its tufts it is. */
 const EACH = 4;
+/** Where it does not grow in tufts a square is told of once. */
+const ONE: readonly number[] = [0];
+/** More squares than any world has from its south to its north. */
+const SPREAD = 4096;
 /** When each blade of a square goes, the first of them near by, the last far off: two next to each
  * other never do at once. */
 const RANK = [0.7548777, 0.5698403] as const;
@@ -98,8 +102,13 @@ export class Blades {
   private many = 0;
   private order = new Float64Array(64);
   private told = new Float32Array(EACH * 256);
-  /** Which tufts each square has, those of them that were asked for. */
-  private readonly tufts = new Map<string, readonly number[]>();
+  /** How many squares, or tufts, go by each of the lists. */
+  private readonly goes = new Int32Array(LISTS + 1);
+  /** Which tufts each square has, those of them that were asked for, by where it is (`many` is one
+   * number for all of a world); and what those of that world are, and the colours of that. */
+  private readonly tufts = new Map<number, readonly number[]>();
+  private known: Tufts | null = null;
+  private of = new Float32Array(0);
   /** Where in the order of the corners each list begins, and how many blades it has. */
   private readonly lists: { from: number; n: number }[] = [];
 
@@ -165,8 +174,13 @@ export class Blades {
     gl.uniform1f(p.u('u_many'), many);
     gl.uniform1f(p.u('u_tufts'), tufts?.many ?? 0);
     if (tufts) {
-      const of = [...tufts.on, ...tufts.of].flatMap((m) => linear(materialOf(m).color));
-      gl.uniform3fv(p.u('u_of'), of);
+      if (this.known !== tufts) {
+        this.known = tufts;
+        this.tufts.clear();
+        const all = [...tufts.on, ...tufts.of];
+        this.of = Float32Array.from(all.flatMap((m) => linear(materialOf(m).color)));
+      }
+      gl.uniform3fv(p.u('u_of'), this.of);
     }
     gl.uniform4fv(p.u('u_under'), this.under);
     gl.uniform1i(p.u('u_blows'), this.blows);
@@ -180,31 +194,33 @@ export class Blades {
     // how near and which, as one number
     for (let i = 0; i < count; i++) order[i] = i - Math.round(squares[i * EACH + 3]! * 64) * ROOMY;
     order.sort();
-    const goes = new Array<number>(LISTS + 1).fill(0);
+    const { goes } = this;
+    goes.fill(0);
+    // room for all there can be of them
+    const most = count * (tufts ? TUFTS * TUFTS : 1) * EACH;
+    if (this.told.length < most) this.told = new Float32Array(most * 2);
+    const { told } = this;
     let n = 0;
-    const tell = (o: number, tuft: number): void => {
-      if (n * EACH === this.told.length) {
-        const more = new Float32Array(n * EACH * 2);
-        more.set(this.told);
-        this.told = more;
-      }
-      const { told } = this;
-      const at = n++ * EACH;
-      told[at] = squares[o]!;
-      told[at + 1] = squares[o + 1]!;
-      told[at + 2] = squares[o + 2]!;
-      told[at + 3] = tuft;
-    };
-    for (const k of order) {
-      const o = (((k % ROOMY) + ROOMY) % ROOMY) * EACH;
-      if (tufts) for (const t of this.on(squares[o]!, squares[o + 1]!, tufts.many)) tell(o, t);
+    for (let i = 0; i < count; i++) {
+      const o = (((order[i]! % ROOMY) + ROOMY) % ROOMY) * EACH;
+      const x = squares[o]!;
+      const y = squares[o + 1]!;
+      const page = squares[o + 2]!;
+      let l = ONE;
+      if (tufts) l = this.on(x, y, tufts.many);
       else {
         const stays = many * left(Math.max(0, squares[o + 3]! - HALF) / this.reach);
         if (stays <= 0) continue;
         goes[Math.min(LISTS - 1, Math.max(0, 31 - Math.clz32(1 / stays)))]!++;
-        tell(o, 0);
+      }
+      for (let k = 0; k < l.length; k++, n += EACH) {
+        told[n] = x;
+        told[n + 1] = y;
+        told[n + 2] = page;
+        told[n + 3] = l[k]!;
       }
     }
+    n /= EACH;
     if (!n) return;
     if (tufts) goes[LISTS] = n;
     this.vao ??= this.lay();
@@ -226,9 +242,9 @@ export class Blades {
     gl.bindVertexArray(null);
   }
 
-  /** Which tufts a square has. */
+  /** Which tufts a square has: asked for each of them in every picture, so by a number. */
   private on(x: number, y: number, many: number): readonly number[] {
-    const key = `${x},${y},${many}`;
+    const key = (x / SQUARE) * SPREAD + y / SQUARE;
     let l = this.tufts.get(key);
     if (!l) this.tufts.set(key, (l = tuftsOf(x, y, many)));
     return l;
@@ -298,7 +314,8 @@ ${LIVING}
 ${CLOUDED}
 ${SHOWN}
 flat out mediump vec3 v_color;
-out mediump vec3 v_tone;
+out mediump vec4 v_tone;
+flat out mediump float v_shade;
 // some of what is random about a blade, 0 to 1 each
 vec4 dice(inout uint n) {
   n = n * 747796405u + 2891336453u;
@@ -317,7 +334,8 @@ float unlike(vec3 a, vec3 b) { return distance(a / dot(a, vec3(1.0)), b / dot(b,
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_color = vec3(0.0);
-  v_tone = vec3(1.0);
+  v_tone = vec4(1.0);
+  v_shade = 0.0;
   int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = int(a_square.w);
   bool tufts = u_tufts > 0.0;
   ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT}) : ivec2(cell % ${SIDE}, cell / ${SIDE});
@@ -391,13 +409,15 @@ void main() {
   v_color = hazed(color * clouded(foot), far) * (0.95 + 0.12 * more.w);
   // darker at the foot, where little light gets to, and paler at the tip: not what lies flat
   vec3 tone = mix(vec3(tufts ? 0.62 : 0.83), vec3(1.18, 1.15, 1.04), up);
-  v_tone = mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands));
+  v_tone = vec4(mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands)), tip * up);
+  v_shade = sun < 0.5 ? 1.0 : 0.0;
   gl_Position = u_vp * vec4(p, 1.0);
 }`;
 const BLADES_FS = `${HEAD}
 flat in mediump vec3 v_color;
-in mediump vec3 v_tone;
+in mediump vec4 v_tone;
+flat in mediump float v_shade;
 out vec4 o_color;
 void main() {
-  o_color = vec4(v_color * v_tone, 0.0);
+  o_color = vec4(v_color * v_tone.rgb, says(0.0, v_tone.a, v_shade > 0.5));
 }`;

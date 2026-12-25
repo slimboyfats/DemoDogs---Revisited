@@ -54,6 +54,7 @@ export class Blank {
   readonly plain = {
     ...{
       lay: nothing,
+      anew: nothing,
       put: nothing,
       refine: nothing,
       shade: nothing,
@@ -172,8 +173,8 @@ export class Slow {
   onmessage: ((e: { data: unknown }) => void) | null = null;
   private readonly jobs: { id: number; job: Job }[] = [];
 
-  postMessage(m: { id: number; job: Job }): void {
-    this.jobs.push(structuredClone(m));
+  postMessage(m: { id: number; job: Job }, transfer: ArrayBuffer[] = []): void {
+    this.jobs.push(structuredClone(m, { transfer }));
   }
 
   works(): void {
@@ -304,8 +305,8 @@ export class Stage {
     game.lineUp(make);
     game.begin(1);
     while (!game.race.running) game.step(idle());
-    // a test is about what it is about, not about who lets go a missile meanwhile
-    for (const v of game.vehicles) if (v !== game.me) v.special = null;
+    // a test is about what it is about, not about who lets go a missile meanwhile, or shot off at the lights
+    for (const v of game.vehicles) if (v !== game.me) Object.assign(v, { special: null, surge: 0 });
   }
 
   get me(): Vehicle {

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
+import { about } from '../engine/area';
 import type { Renderer } from '../engine/renderer';
 import { Blank, Slow } from '../game/testing';
 import { Pool } from '../work/pool';
 import { arenaCourse } from './arena';
-import { LEVEL, Patch, SQUARE, type Lies } from './ground';
+import { SURFACE } from '../engine/water';
+import { HIGHEST, LEVEL, Patch, SQUARE, type Lies } from './ground';
 import { Land } from './land';
 import { WORLD_NAMES, worldOf } from './worlds';
 
@@ -26,8 +28,14 @@ describe.each(WORLD_NAMES.filter((name) => worldOf(name).lies))('%s', (name) => 
           p.height.every((h, k) => h === lies!(x + (k % SQUARE), y + Math.floor(k / SQUARE))),
         ).toBe(true);
         expect(p.tall.every((h) => h === 0)).toBe(true);
+        // what flies over that does not ask (game/scrap.ts)
+        expect(p.height.every((h) => h <= LEVEL + HIGHEST)).toBe(true);
       }
   });
+});
+
+test('no water stands over it', () => {
+  expect(SURFACE).toBeLessThan(HIGHEST);
 });
 
 test('flat ground is told of as it is, whether its height is asked for first or what it is made of', () => {
@@ -61,4 +69,31 @@ test('the ground one is to be at all of a sudden is built before one is there', 
   while (pool.load) builder.works();
   expect(l.soil(12, 1)).not.toBeNull();
   expect(l.soil(0, 1)).toBeNull();
+});
+
+test('no builder looks at level ground twice, whatever was dug there meanwhile', () => {
+  const builder = new Slow();
+  const pool = new Pool([builder as unknown as Worker]);
+  const r = new Blank();
+  const l = new Land('arena', ground(course), r as unknown as Renderer, pool, 130, () => LEVEL);
+  /** How many jobs it is to be there, and to have them all done. */
+  const jobs = (x: number): number => {
+    l.want(about(x, 0, 130), x, 0, { at: [x, 0, 0], away: 60, heading: 0 });
+    let n = 0;
+    for (; pool.load; n++) builder.works();
+    return n;
+  };
+  expect(jobs(0)).toBeGreaterThan(8);
+  expect(r.held).toBe(1);
+  const soil = l.soil(0, 0)!;
+  const hole = l.dig({ x: 30, y: 30, z: 2, r: 12 });
+  expect(jobs(0)).toBe(1);
+  expect([l.soil(0, 0) === soil, l.height(30, 30) < -6, r.held]).toEqual([false, true, 2]);
+  // it is filled in again, and nobody is asked
+  l.swap(hole, null);
+  expect(pool.load).toBe(0);
+  expect([l.soil(0, 0) === soil, l.height(30, 30), r.held]).toEqual([true, 0, 1]);
+  // somewhere else for a while and back again
+  expect(jobs(1500)).toBeGreaterThan(8);
+  expect(jobs(0)).toBe(0);
 });

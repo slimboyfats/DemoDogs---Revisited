@@ -51,6 +51,10 @@ ol {
 [hidden] {
   display: none !important;
 }
+/* nobody has touched a menu for long (pace.ts): nothing hops about in it any more */
+.dozes * {
+  animation-play-state: paused !important;
+}
 #view,
 #pad {
   position: fixed;
@@ -134,20 +138,7 @@ button.slab:active {
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(74% 80% at 50% 50%, #0000 74%, #e0200a42 90%, #e0200aa6);
-}
-/* over the driver's own vehicle when it could be taken for another: its tip is where it is put */
-#me {
-  position: fixed;
-  left: -17px;
-  top: -32px;
-  width: 34px;
-  overflow: visible;
-  fill: #ffd21f;
-  stroke: #14264f;
-  stroke-width: 3;
-  stroke-linejoin: round;
-  transform-origin: 50% 100%;
-  pointer-events: none;
+  will-change: opacity;
 }
 /* of coloured glass, so that one sees what drives behind them */
 #hud .slab {
@@ -425,31 +416,6 @@ kbd {
 #boss.dazed {
   border-color: var(--yellow);
   animation: fills 0.16s infinite alternate;
-}
-/* what is to be blown up: an arrow over each, and a larger one that points the way there */
-.goal {
-  position: fixed;
-  left: -17px;
-  top: -30px;
-  width: 34px;
-  height: 32px;
-  overflow: visible;
-  fill: var(--pink);
-  stroke: #fff;
-  stroke-width: 2.4;
-  stroke-linejoin: round;
-  transform-origin: 50% 93%;
-  pointer-events: none;
-}
-.goal path:first-child {
-  stroke: var(--navy);
-  stroke-width: 7;
-}
-.goal.way {
-  left: -26px;
-  top: -46px;
-  width: 52px;
-  height: 49px;
 }
 #map {
   position: fixed;

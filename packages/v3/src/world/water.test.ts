@@ -61,7 +61,7 @@ test('a sheet of water lies over a square just where the ground is lower than it
   const [a, b] = [Math.floor(x / SQUARE), Math.floor(y / SQUARE)];
   const ground = forestGround(forestCourse());
   const { mesh, heights } = buildSquare(ground, a, b, [], FOREST_WATERS);
-  const glass = mesh.glass!;
+  const glass = mesh!.glass!;
   const [place, size] = glass.quads as unknown as [number, number];
   const [x0, y0] = [place & 1023, (place >> 10) & 1023];
   const [long, wide] = [size & 1023, (size >> 10) & 1023];
@@ -75,7 +75,7 @@ test('a sheet of water lies over a square just where the ground is lower than it
     }
   expect(wet).toBeGreaterThan(SQUARE * SQUARE * 0.5);
   // and there is none on dry land
-  expect(buildSquare(ground, 0, 0, [], FOREST_WATERS).mesh.glass).toBeUndefined();
+  expect(buildSquare(ground, 0, 0, [], FOREST_WATERS).mesh!.glass).toBeUndefined();
 });
 
 test('under ice there is water in every hole, and none to be seen anywhere else', () => {
@@ -83,7 +83,7 @@ test('under ice there is water in every hole, and none to be seen anywhere else'
   const [a, b] = [-20, 14];
   const [x, y] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
   const wets = (digs: Parameters<typeof buildSquare>[3]): number => {
-    const { glass } = buildSquare(ground, a, b, digs, new Under()).mesh;
+    const { glass } = buildSquare(ground, a, b, digs, new Under()).mesh!;
     return glass ? glass.faces.reduce((n, v, k) => n + Number(k % 4 === 3 && v !== DRY), 0) : 0;
   };
   expect(wets([])).toBe(0);

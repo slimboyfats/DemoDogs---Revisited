@@ -6,7 +6,7 @@ import type { Paint } from '../game/prizes';
 import { THINGS } from '../models/things';
 import type { Layout } from '../world/layout';
 import { worldOf } from '../world/worlds';
-import { work, type Assembled } from './jobs';
+import { work, type Assembled, type Job } from './jobs';
 import type { Pool } from './pool';
 
 /**
@@ -69,6 +69,22 @@ const called = (name: string, afar: boolean): string => (afar ? `${name} from af
 export const soon = (name: string, afar = false): Promise<void> =>
   coming.get(called(name, afar)) ?? Promise.resolve();
 
+/** How many worlds were built so far, and for which of them each thing was wanted last. */
+let worlds = 0;
+const wanted = new Map<string, number>();
+
+/** Another world is to be built. Of `names`, all that is in it, what is here stays, and so does what
+ * the world has that one comes from; the rest goes, as a phone has better use for the room. */
+export function clears(names: readonly string[]): void {
+  worlds++;
+  for (const name of names) wanted.set(name, worlds);
+  for (const [name, last] of wanted)
+    if (last < worlds - 1) {
+      things.delete(name);
+      wanted.delete(name);
+    }
+}
+
 /** Have the builders make these, one after another and before all else; `told` of each. `afar`: as
  * they look from there as well. */
 export function fill(
@@ -92,35 +108,36 @@ export function fill(
   return Promise.all(names.map(one)).then(() => undefined);
 }
 
+/** The job it is to make something of that name. */
+export function jobOf(
+  name: string,
+  afar: boolean,
+): Job & { kind: 'thing' | 'vehicle' | 'painted' } {
+  if (name in THINGS) return { kind: 'thing', name, afar };
+  const [make, paint] = name.split('+') as [Make, Paint?];
+  return paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make };
+}
+
 function makes(pool: Pool, name: string, afar: boolean): Promise<void> {
   // what was asked for first is wanted first
   const rank = order++ - 1e6;
   return new Promise((ready) => {
-    const got = (put: () => void): void => {
-      put();
-      ready();
-    };
-    if (name in THINGS)
-      pool.do(
-        { kind: 'thing', name, afar },
-        (s) => got(() => things.set(name, { ...s, vol: volume(s.vol) })),
-        () => rank,
-      );
-    else {
-      const [make, paint] = name.split('+') as [Make, Paint?];
-      pool.do(
-        paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make },
-        (a) => got(() => vehicles.set(name, whole(a))),
-        () => rank,
-      );
-    }
+    pool.do(
+      jobOf(name, afar),
+      (done) => {
+        if ('vol' in done) things.set(name, { ...done, vol: volume(done.vol) });
+        else vehicles.set(name, whole(done));
+        ready();
+      },
+      () => rank,
+    );
   });
 }
 
 /** What was a volume before it was sent here is one again. */
 const volume = ({ sx, sy, sz, cells }: Volume): Volume => new Volume(sx, sy, sz, cells);
 
-function whole({ vehicle, shaped }: Assembled): Assembled {
+function whole({ vehicle, shaped, ...others }: Assembled): Assembled {
   const ours = new Map([...shaped].map(([v, s]) => [v, { ...s, vol: volume(v) }]));
   const vol = (v: Volume): Volume => ours.get(v)!.vol;
   return {
@@ -133,5 +150,6 @@ function whole({ vehicle, shaped }: Assembled): Assembled {
       })),
     },
     shaped: new Map([...ours.values()].map((s) => [s.vol, s])),
+    ...others,
   };
 }

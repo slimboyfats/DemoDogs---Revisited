@@ -12,6 +12,15 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** Have an element that holds nothing but words say this. As `textContent` has it these would be new
+ * words, and all over the picture whose looks go by what there is in others (`:has`, `:empty`) would
+ * be looked over again; so it is the same ones with other letters. */
+export function says(e: Element, text: string): void {
+  const words = e.firstChild;
+  if (text && words instanceof Text) words.data = text;
+  else e.textContent = text;
+}
+
 /** Do something to the page only when what it shows is not what it showed. */
 export function shows<T>(put: (now: T, before: T | undefined) => void): (now: T) => void {
   let was: T | undefined;

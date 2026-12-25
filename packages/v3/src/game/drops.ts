@@ -3,13 +3,13 @@ import { chain, rotation, translation, type Mat4 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { glints } from '../fx/arena';
 import { quake } from '../fx/cats';
-import { thing } from '../work/shelf';
 import { EARTH } from '../world/air';
 import type { Rules } from '../world/pitch';
 import { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import { ring } from './lobs';
+import { lookOf } from './looks';
 
 /** Seconds a place is left empty at the least, and between two things that come down: when little is
  * missing, and when nearly all of it is. */
@@ -93,7 +93,7 @@ export class Drops {
     private readonly game: Game,
     private readonly bout: Bout,
   ) {
-    this.target = r.upload(thing('arms-target').mesh, PASS.picture);
+    this.target = lookOf(r, 'arms-target', PASS.picture);
     this.takes = FALLS.takes * Math.sqrt(EARTH.fall / game.world.air.fall);
     game.world.near(0, 0, 1e4, (s) => {
       if (s.model.kind.launches || bout.rim(s)) return;

@@ -247,7 +247,10 @@ export class Strip {
       });
       box.append(all);
     }
-    box.append(el('p', says));
+    // one sentence after another, so that where there is no room for both each has a line of its own
+    const line = el('p');
+    for (const one of says.match(/[^.!]+[.!]*/g) ?? []) line.append(el('span', one.trim()), ' ');
+    box.append(line);
     if (beaten) box.append(this.pack(own, beaten));
     this.from = performance.now();
     this.draw();

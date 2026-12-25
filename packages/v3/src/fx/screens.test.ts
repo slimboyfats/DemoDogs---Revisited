@@ -110,8 +110,12 @@ describe('the big screens of a round', () => {
     const over = later(0.1);
     expect(over[0]).toEqual(over[1]);
     expect(over[0]).not.toEqual(nearly[0]);
-    // the blue ones have 600, the others none
-    expect(share(over[0]!, blue)).toBeGreaterThan(0.45);
+    // the blue ones have 600, the others none: that they tell once one has seen it stacked up
+    expect(share(over[0]!, blue)).toBeLessThan(0.2);
+    expect(stage.game.stacks!.won).toBe(0);
+    const told = later(7);
+    expect(stage.game.stacks!.won).toBeGreaterThan(0);
+    expect(share(told[0]!, blue)).toBeGreaterThan(0.45);
   });
 });
 

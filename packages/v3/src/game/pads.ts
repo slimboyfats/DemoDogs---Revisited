@@ -2,9 +2,9 @@ import { grown, within, type Area } from '../engine/area';
 import { M } from '../engine/materials';
 import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { thing } from '../work/shelf';
 import type { Spot } from '../world/pitch';
 import type { Game } from './game';
+import { lookOf } from './looks';
 import type { Vehicle } from './vehicle';
 
 /** How much of a tank a small one and a great one is worth, how many seconds until there is another,
@@ -31,7 +31,7 @@ export class Pads {
     spots: readonly Spot[],
   ) {
     this.all = spots.map((s) => ({ ...s, back: 0 }));
-    const look = (name: string): Handle => r.upload(thing(name).mesh, PASS.picture | PASS.sun);
+    const look = (name: string): Handle => lookOf(r, name, PASS.picture | PASS.sun);
     this.looks = [look('cell-small'), look('cell-big')];
   }
 
