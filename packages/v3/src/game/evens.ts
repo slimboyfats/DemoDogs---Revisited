@@ -75,6 +75,7 @@ export class Evens {
     const { game, bout, ahead } = this;
     if (game.time < this.next) return;
     this.next = game.time + LOOKS;
+    game.feud?.looks(bout);
     const theirs = (this.theirs = new Set(game.people.map((v) => v.team)));
     if (bout.teams) {
       this.on = theirs.size === 1;
@@ -92,12 +93,13 @@ export class Evens {
 
   /** How far the side of one is ahead, up to 1, or behind, down to -1, once people have been given
    * so many of theirs. */
-  private lead({ team }: Pick<Vehicle, 'team'>, gives: number): number {
+  private lead(v: Pick<Vehicle, 'team'>, gives: number): number {
     if (!this.on) return 0;
     const { rules, teams } = this.bout;
-    const people = this.theirs.has(team);
+    const people = this.theirs.has(v.team);
     const less = teams ? (people ? -gives : gives) : people ? 0 : ALONE;
-    return held(((this.ahead[team] ?? 0) + less) / FAR[rules]);
+    const own = this.game.feud?.lead(v);
+    return held(own ?? ((this.ahead[v.team] ?? 0) + less) / FAR[rules]);
   }
 
   /** What part of its speed one goes at: those who are against people as good as they are set to be. */
