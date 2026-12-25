@@ -403,10 +403,16 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   they are heading (`DULL` in game/drops.ts). What is unloaded at one go is a feast there the bigger it was
   (`Bout.feasts`, `Planet.feast`). Judge a change by whole rounds (`ten/reports/5/rnd.ts` in the shared folder): how long
   one gets nothing at all, how often who is ahead with 30 seconds to go still loses, and that nobody runs away with it. With
-  all in it, over 80 rounds in teams, whoever leads with 30 seconds to go wins 56 per cent, and the lead changes for the
-  last time 4 seconds before the end. Taking away the double count, or only 7 to 70 per cent of what `Evens` does near
-  the end, has a lead hold in 65 to 88 per cent and change for the last time 16 to 48 seconds before the end
-  (`ten/reports/5.md`).
+  all in it, over 56 rounds in teams, whoever leads with 30 seconds to go wins 5 to 7 in ten, the lead changes four times
+  a minute and for the last time 3 to 8 seconds before the end (in one round of twenty more than a minute before it).
+  Taking away the double count, or only 7 to 70 per cent of what `Evens` does near the end, has a lead hold in 65 to 88
+  per cent and change for the last time 16 to 48 seconds before the end (`ten/reports/5.md`).
+- **Whatever makes a rival want something more makes it want to be home less.** With each round of work foes, houses and
+  planets were worth more to them, and what they had on them was not: a side drove about with a thousand on each, brought
+  nothing home for up to 88 seconds, and all of it in the last ten. So the more one has on the keener it is on getting that
+  home (`LOSES` in game/fetcher.ts): nothing comes in for 20 s at the most as a rule, the lead changes half as often again
+  and rounds end nearer to one another. Look at that after any change to what they want: `gap.py` in `tools/w/ten` of the
+  shared folder.
 - **How one smashes in the arena matters** (game/bout.ts `rammed`, `AIMED`; chains.ts, debts.ts). Into the side of
   somebody or from behind it takes the most, along them next to nothing, and nose to nose only the slower one loses, both
   are thrown back; who struck goes on through and the other one is sent off (`sends`). `rammed` gets how fast each of them

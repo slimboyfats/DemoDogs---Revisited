@@ -142,4 +142,31 @@ describe('two of them, and whoever drives', () => {
     const mine = goes(200);
     expect(mine).toBeLessThan(goes(900));
   });
+
+  it('one with a lot on brings it home, whatever else there is to be had', () => {
+    const places: [number, number][] = [];
+    game.world.near(0, 0, 1700, (s) => {
+      const near = places.some(([x, y]) => Math.hypot(s.x - x, s.y - y) < 160);
+      if (!near && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 90) places.push([s.x, s.y]);
+    });
+    expect(places.length).toBeGreaterThan(8);
+    /** In what part of the pitch it goes home with so many on, with somebody to go for there as well. */
+    const goes = (n: number): number => {
+      let homes = 0;
+      for (const [x, y] of places) {
+        for (const [k, v] of game.vehicles.entries()) aside(v, k);
+        stage.put(foe, x, y - 240, Math.PI / 2, 200);
+        stage.put(mate, x + 200, y - 100, 0, 200);
+        for (const v of [foe, mate]) while (v.load!.n) v.load!.loses(0);
+        stage.loads(foe, n);
+        stage.loads(mate, 200);
+        mindOf(foe).goal = null;
+        homes += Number(mindOf(foe).thinks(foe)?.kind === 'home');
+      }
+      return homes / places.length;
+    };
+    const [few, much] = [goes(150), goes(1100)];
+    expect(few).toBeLessThan(0.5);
+    expect(much).toBeGreaterThan(0.8);
+  });
 });

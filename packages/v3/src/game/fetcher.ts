@@ -75,6 +75,10 @@ const TIRES = { near: 80, after: 2.6, few: 12, rests: 13, wide: 60 } as const;
 /** To blow somebody up one has to be flat out: with so much in the tank, and not much on it, one goes
  * for that, from so far off. */
 const FLAT = { tank: 0.42, load: 420, from: 760 } as const;
+/** The more it has on, the more it has to lose: with so many it is twice as keen on having them at home.
+ * Without that there was always something else worth more, and a side drove about for a minute and
+ * more with a thousand on each and brought nothing home. */
+const LOSES = 600;
 /** When it is time to be off home before the end: with so many seconds to spare, if one has so many on.
  * Whoever has less stays, and sees to it that the others do not get home. */
 const LATE = { spare: 4.5, worth: 90 } as const;
@@ -362,7 +366,7 @@ export class Fetcher implements Mind {
         { kind: 'home', x: home.x, y: home.y },
         home.x,
         home.y,
-        late ? 1e5 : n + bout.stakes.pays(n),
+        late ? 1e5 : (n + bout.stakes.pays(n)) * (1 + n / LOSES),
       );
     }
     const lot = room > 20 ? scrap.best(v.x, v.y, SEES.fast * WORK.lot.takes) : null;
