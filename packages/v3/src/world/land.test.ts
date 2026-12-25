@@ -3,7 +3,8 @@ import type { Renderer } from '../engine/renderer';
 import { Blank, Slow } from '../game/testing';
 import { Pool } from '../work/pool';
 import { arenaCourse } from './arena';
-import { LEVEL, Patch, SQUARE, type Lies } from './ground';
+import { SURFACE } from '../engine/water';
+import { HIGHEST, LEVEL, Patch, SQUARE, type Lies } from './ground';
 import { Land } from './land';
 import { WORLD_NAMES, worldOf } from './worlds';
 
@@ -26,8 +27,14 @@ describe.each(WORLD_NAMES.filter((name) => worldOf(name).lies))('%s', (name) => 
           p.height.every((h, k) => h === lies!(x + (k % SQUARE), y + Math.floor(k / SQUARE))),
         ).toBe(true);
         expect(p.tall.every((h) => h === 0)).toBe(true);
+        // what flies over that does not ask (game/scrap.ts)
+        expect(p.height.every((h) => h <= LEVEL + HIGHEST)).toBe(true);
       }
   });
+});
+
+test('no water stands over it', () => {
+  expect(SURFACE).toBeLessThan(HIGHEST);
 });
 
 test('flat ground is told of as it is, whether its height is asked for first or what it is made of', () => {

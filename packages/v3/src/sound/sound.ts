@@ -5,6 +5,7 @@ import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
 import { honk } from './horns';
 import { Organ } from './organ';
+import { TAPS, type Tap } from './taps';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
 const HALF = 230;
@@ -14,6 +15,7 @@ const OTHERS = 2;
 /** Seconds between two of a kind: closer together they are one sound. */
 const APART: Partial<Record<Noise['what'], number>> = {
   gun: 0.028,
+  snap: 0.026,
   thump: 0.05,
   crash: 0.07,
   hit: 0.05,
@@ -124,6 +126,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   landing: 5.2,
   burst: 3.2,
   gong: 2.6,
+  time: 1.8,
   finish: 2.8,
   suspense: 2.3,
   triumph: 6.4,
@@ -252,6 +255,12 @@ export class Sound {
   /** For a film: what comes next is heard at this second of the tape. */
   at(t: number): void {
     this.tape = t;
+  }
+
+  /** What is heard of the page itself, right at one's ear. */
+  tap(what: Tap): void {
+    const [tone, puff] = [this.tone.bind(this, this.dry), this.puff.bind(this, this.dry)];
+    TAPS[what]({ tone, puff });
   }
 
   // ---- the two bricks everything is built of
@@ -966,6 +975,11 @@ export class Sound {
         puff(0.016, 3100, 1.6, 0.6 * v);
         break;
       }
+      case 'snap':
+        // one block on to the next, and each a little higher than the last
+        puff(0.022, (1500 + 1500 * voice) * jit, 2, 0.9 * v);
+        tone((300 + 420 * voice) * jit, 0.05, 0.24 * v, 'triangle', 0.7);
+        break;
       case 'stack': {
         // and off again, up to what there is at home: wood on wood, and a bell that climbs
         puff(0.03, 1500 * jit, 2.2, 1 * v);
@@ -1156,6 +1170,12 @@ export class Sound {
           this.barks(to, 0.7 + Math.random() * 1.1, (0.62 - i * 0.03) * v, at);
         }
         puff(2.3, 1250, 0.7, 0.42 * v, 'bandpass', 1.25, 0.4);
+        break;
+      case 'time':
+        // the horn of a great hall: it is over, for everybody at once
+        for (const f of [233, 235.4, 311, 349]) tone(f, 1.15, 0.17 * v, 'sawtooth', 0.985);
+        tone(58, 0.9, 0.7 * v, 'sine', 0.7);
+        puff(1.6, 1000, 0.7, 0.4 * v, 'bandpass', 1.2, 0.1);
         break;
       case 'finish':
         for (const [h, at, long] of FANFARE) {

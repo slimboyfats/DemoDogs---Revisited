@@ -108,12 +108,22 @@ describe('who has played a few rounds', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
     begins(game);
-    // but for what nobody could do yet when they played: what their own vehicle can, and to throw
+    // out on the lawn with a pile on them, and somebody right ahead who has one too
+    const { me } = game;
+    const foe = game.vehicles.find((v) => game.bout!.foes(me, v))!;
+    for (const [v, x] of [
+      [me, -300],
+      [foe, 0],
+    ] as const) {
+      Object.assign(v, { x, y: 600, a: 0, safe: 0 });
+      for (let i = 0; i < 200; i++) v.load!.takes(v, 3, i, v.x, v.y, v.z + 20);
+    }
+    // nobody had these yet when they played: what their own vehicle can do, and to throw
     const own = 'Yellow ring: BULL RUSH whoever is ahead of you';
     const throws = 'JUMP twice: THROW your blocks, they come back';
     const told = listens(game, new Coach(game, knows), 25).map((t) => t.says);
-    expect(told).toContain(own);
-    for (const says of told) expect([own, throws]).toContain(says);
+    expect(told.sort()).toEqual([throws, own]);
+    // and once they have done them they hear no more of it
     for (const id of ['rush', 'throw']) {
       expect(known(3)).not.toContain(id);
       knows.add(id);

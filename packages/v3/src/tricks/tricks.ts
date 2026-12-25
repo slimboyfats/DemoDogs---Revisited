@@ -301,9 +301,12 @@ export class Tricks {
 
   draw(r: Renderer): void {
     const { game } = this;
-    for (const v of game.vehicles)
-      if (this.first(v) && this.ready(v) && !game.flickers(v) && game.fx.seen(v.x, v.y))
-        this.gear.wears(r, this.row(v)!.kind, game.shown(v), game.time);
+    for (const v of game.vehicles) {
+      if (!this.first(v) || !this.ready(v) || !game.fx.seen(v.x, v.y)) continue;
+      // nothing to bolt it on as long as it blinks, or is only blocks yet
+      if (game.flickers(v) || game.magnets.holds(v)) continue;
+      this.gear.wears(r, this.row(v)!.kind, game.shown(v), game.time);
+    }
     for (const t of this.all) t.draw(r);
   }
 
