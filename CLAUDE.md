@@ -341,6 +341,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), and the lead (by a tenth or more)
   changes about ten times a minute. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
+- **A round of an arena has an end one plays for, and no stretch with nothing to do.** In teams whatever gets home in
+  the last 20 seconds counts double (`FINALE` in game/bout.ts, `Bout.times`): said once at the top, and "x2" stands
+  beside the clock from then on (`Bout.late`). Whatever a wonder brings home goes by `Bout.times` too. Everyone for
+  themselves nothing counts double: over 48 rounds that had whoever drives win 2 of 24 and not 6, and the lead change no
+  more. What was destroyed comes down again first where somebody who drives has got nothing for a while, before where
+  they are heading (`DULL` in game/drops.ts). What is unloaded at one go is a feast there the bigger it was
+  (`Bout.feasts`, `Planet.feast`). Judge a change by whole rounds (`ten/reports/5/rnd.ts` in the shared folder): how long
+  one gets nothing at all, how often who is ahead with 30 seconds to go still loses, and that nobody runs away with it.
 - **Whoever plays an arena for the first time can follow what happens** (what a whole evening of playing it as somebody
   new came to). A blow has one for a moment (`Vehicle.reels`): the picture stands still meanwhile, whichever way that
   spins the vehicle, and only then goes round after it (`HELD` in game/chase.ts); blows that come one upon another throw
