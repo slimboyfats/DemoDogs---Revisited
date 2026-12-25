@@ -30,6 +30,8 @@ export function great(
   const n = Math.min(t.n, long * wide * high);
   const floor = long * wide;
   const left = 1 - k * k * (3 - 2 * k);
+  // where `Throw.at` has them, worked out for all at once: there are hundreds, in every picture
+  const [c, s, d, e] = [Math.cos(a), Math.sin(a), Math.cos(spin), Math.sin(spin)];
   for (let i = 0; i < n; i++) {
     const [p, q, h] = [i % long, Math.floor(i / long) % wide, Math.floor(i / floor)];
     const ends = +(p === 0 || p === long - 1) + +(q === 0 || q === wide - 1);
@@ -37,21 +39,24 @@ export function great(
     // nothing is to be seen of what has another one on every side
     if (!ends && h > 0 && i + floor < n) continue;
     const edge = ends + +lid > 1;
-    const [x, y, z] = t.place(i, sides, each);
+    const u = (p - (long - 1) / 2) * each;
+    const v = (q - (wide - 1) / 2) * each;
+    const w = (h - (high - 1) / 2) * each;
+    const on = d * u + e * w;
+    let x = t.x + c * on - s * v;
+    let y = t.y + s * on + c * v;
+    let z = t.z - e * u + d * w;
     const o = i * 3;
-    const [dx, dy, dz] =
-      left > 0 && o < was.length
-        ? [
-            (was[o]! + t.x - x) * left,
-            (was[o + 1]! + t.y - y) * left,
-            (was[o + 2]! + t.z - z) * left,
-          ]
-        : [0, 0, 0];
+    if (left > 0 && o < was.length) {
+      x += (was[o]! + t.x - x) * left;
+      y += (was[o + 1]! + t.y - y) * left;
+      z += (was[o + 2]! + t.z - z) * left;
+    }
     const size = (sizeOf(own[i]!) * each) / 5;
     r.cubes.add(
-      x + ox + dx,
-      y + oy + dy,
-      z + dz,
+      x + ox,
+      y + oy,
+      z,
       edge ? each * 1.06 : size,
       a,
       spin,

@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it, test } from 'vitest';
+import type { Renderer } from '../engine/renderer';
+import { great } from '../fx/throws';
 import { Coach, known } from './coach';
 import { Flings } from './flings';
 import { Load } from './load';
@@ -276,6 +278,20 @@ test('a pile keeps count of what is on it and what is out there', () => {
   expect([load.n, load.on]).toEqual([8, 0]);
   load.lands(me);
   expect([load.n, load.on, load.out]).toEqual([8, 8, null]);
+});
+
+test('it is drawn where it is, but for what is hidden inside', () => {
+  const me = set(200);
+  flips();
+  goes(0.2, {});
+  const t = thrown(me)!;
+  const seen: string[] = [];
+  const says = (...at: number[]): string => at.map((n) => n.toFixed(3)).join();
+  const add = (x: number, y: number, z: number): number => seen.push(says(x, y, z));
+  great({ cubes: { add }, halos: { add: () => 0 } } as unknown as Renderer, t, 0, 0, 1, 0);
+  const all = Array.from({ length: t.n }, (_, k) => says(...t.at(k)));
+  expect(seen.length).toBeGreaterThan(100);
+  expect(all).toEqual(expect.arrayContaining(seen));
 });
 
 describe('one that nobody drives', () => {

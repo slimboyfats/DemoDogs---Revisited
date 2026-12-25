@@ -202,8 +202,8 @@ export class Arms {
   comes(v: Vehicle): Coming | null {
     let first: Coming | null = null;
     const { bout } = this.game;
-    for (const l of [this.missiles, this.waves, this.balls, ...(bout ? [bout.throws] : [])]) {
-      const c = l.comes(v);
+    for (const l of [this.missiles, this.waves, this.balls, bout?.throws]) {
+      const c = l?.comes(v);
       if (c && (!first || c.in < first.in)) first = c;
     }
     return first;

@@ -150,17 +150,11 @@ export class Throw implements Away {
     return (this.sides[0] * this.each) / 2;
   }
 
-  /** Where in the world one of them is. */
-  at(k: number): [number, number, number] {
+  /** Where in the world one of them is: `great` in fx/throws.ts is the same sum for all of them. */
+  at(n: number): [number, number, number] {
     const { sides, each } = this;
-    return this.place(k % FULL, sides, each);
-  }
-
-  place(
-    k: number,
-    [long, wide, high]: readonly [number, number, number],
-    each: number,
-  ): [number, number, number] {
+    const [long, wide, high] = sides;
+    const k = n % FULL;
     const u = ((k % long) - (long - 1) / 2) * each;
     const v = ((Math.floor(k / long) % wide) - (wide - 1) / 2) * each;
     const w = (Math.floor(k / long / wide) - (high - 1) / 2) * each;
