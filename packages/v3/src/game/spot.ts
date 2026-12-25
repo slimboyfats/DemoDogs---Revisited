@@ -1,9 +1,9 @@
 import type { Solid } from '../world/solid';
 import type { Game } from './game';
 
-/** Everything that would hide some of it is taken away: this far behind it, to its sides and beyond
- * what is seen of it. */
-const CLEARS = { behind: 80, before: 150, aside: 330, by: 24 } as const;
+/** Everything that would hide some of it is taken away: before it, to its sides and beyond what is seen
+ * of it. */
+const CLEARS = { before: 150, aside: 330, by: 24 } as const;
 
 /**
  * The place in an arena where something is shown that everybody is to look at: where one's own vehicle
@@ -27,10 +27,11 @@ export class Spot {
     return [this.x + c * u - s * w, this.y + s * u + c * w];
   }
 
-  /** Nothing may stand before something `half` as wide as twice that, looked at from so `far` off. */
-  clears(half: number, far: number): void {
+  /** Nothing may stand before something `half` as wide as twice that, looked at from so `far` off, nor
+   * right `behind` it. */
+  clears(half: number, far: number, behind: number): void {
     const { world } = this.game;
-    const { behind, before, aside, by } = CLEARS;
+    const { before, aside, by } = CLEARS;
     const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
     const gone: Solid[] = [];
     world.near(...this.at(far / 2, 0), far, (o) => {

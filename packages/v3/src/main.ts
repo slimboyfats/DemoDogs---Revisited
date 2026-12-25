@@ -172,9 +172,13 @@ const auto = (game: Game): Mind =>
   game.bout?.mind(game.vehicles.indexOf(game.me)) ??
   (game.mission ? new Scout(game, 0) : new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 }));
 
+/** For so many seconds one looks at who has won a round of a cup before it says how that stands. */
+const GLAD = 1.5;
 /** Whether how it went is to be shown: the last of it is looked at first, a victory longer. */
-const settled = ({ over, mission, bout }: Game, counting: Counting): boolean =>
-  bout ? counting.told() : over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
+const settled = ({ over, mission, bout }: Game, counting: Counting, cup = false): boolean =>
+  bout
+    ? counting.told(cup ? GLAD : 0)
+    : over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
 
 /** Wait until the page has shown what it was given. */
 const shown = (): Promise<void> => new Promise((next) => setTimeout(next, 16));
@@ -388,6 +392,7 @@ async function play(open: Site): Promise<void> {
     board.close();
     standings.close();
     crowning.close();
+    counting.best = (!cup() && set.bests[game.world.name]) || 0;
     hud.clear();
     hands.drop();
     settings.classList.toggle('cup', cup() !== null);
@@ -951,7 +956,7 @@ async function play(open: Site): Promise<void> {
     else sound?.engines(game, game.ear);
     // what was won in the last moment is told when one knows how it came out
     if (!game.stacks || counting.told()) dressing.step(ms);
-    if (!settled(game, counting)) return;
+    if (!settled(game, counting, cup() !== null)) return;
     if (!$('#hud').hidden) ends();
     online?.counts();
     if (cup()) return;

@@ -51,6 +51,8 @@ const SPOTS = [
   [1, 1],
   [1, 2],
 ] as const;
+/** So far behind it nothing may stand that hides some of it. */
+const BEHIND = 80;
 /** Fireworks: how long after one another, how far behind it all and how far to either side. */
 const SHELLS = { every: 1.25, behind: 170, aside: 300, up: 40 } as const;
 /** Seconds between two hops of somebody, and between two salvos of confetti; how many of those. */
@@ -150,7 +152,7 @@ export class Podium {
       ),
     );
     // nothing may stand before it, nor where the others are
-    this.at.clears((them.length * STEPS.wide) / 2 + LOOKS.beside, this.away(them.length));
+    this.at.clears((them.length * STEPS.wide) / 2 + LOOKS.beside, this.away(them.length), BEHIND);
     this.steps = them.map((v, k) => {
       const [sx, sy] = this.spot(0, wide(slots[k]!));
       this.stands(`podium${paint}-${k}`, sx, sy, this.z - STEPS.foot);

@@ -594,6 +594,8 @@ export class Bout {
     if (this.won) game.did(game.me, 'win');
     game.rest((i) => this.mind(i));
     // who has won is told by what each of them has, stacked up under them (game/stacks.ts)
+    const { poses, sees, whole } = this.arena;
+    if (sees) game.world.land.expects(poses.x, poses.y, whole);
     game.news.push({ text: 'TIME!', big: true });
     game.noise('time', game.me.x, game.me.y);
     game.behold(ENDS);

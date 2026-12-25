@@ -64,7 +64,9 @@ export class Board {
     const list = box.querySelector('ol')!;
     list.classList.toggle('new', box.hidden !== false);
     box.hidden = false;
-    box.querySelector('h1')!.textContent = head;
+    const h1 = box.querySelector('h1')!;
+    h1.textContent = head;
+    h1.style.setProperty('--n', String(head.length));
     // of several who play together one picks what is next
     const picks = !company || company.mine;
     const waits = company?.waits;

@@ -1,9 +1,11 @@
 import { sq } from '../engine/exact';
 import { MATERIALS, materialOf } from '../engine/materials';
-import type { Vec3 } from '../engine/math';
+import { identity, type Mat4, type Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
 import { dice } from '../models/kit';
+import type { Pose } from '../models/place';
 import { EARTH } from '../world/air';
+import { worldOf } from '../world/worlds';
 import { DT, STEP, type Game } from './game';
 import { GARAGE, type Make } from './garage';
 import { LIGHTS } from './planet';
@@ -17,14 +19,14 @@ import type { Vehicle } from './vehicle';
 export const CUTS = 1.15;
 /** How much room there is for each of them from side to side, in teams for each of a side and between
  * the two; how many cubes a stack is wide for one, and deep. */
-const ROOM = { one: 44, each: 40, between: 32, wide: 8, deep: 13 } as const;
+const ROOM = { one: 44, each: 42.5, between: 24, wide: 8, deep: 13 } as const;
 /** What of the picture it fills, from the left and from the top: beside where one reads how it came
- * out, and on a phone held upright over that. `foot` is where the ground is that they stand on; over
- * the highest there is room for a vehicle and its hops. */
+ * out, and on a phone held upright between that and the buttons. `foot` is where the ground is that
+ * they stand on; the highest is never higher than `most`, or there would be too many cubes. */
 const FILLS = {
-  wide: { left: 0.012, right: 0.69, top: 0.05, foot: 0.8 },
-  upright: { left: 0.02, right: 0.98, top: 0.17, foot: 0.63 },
-  over: 47,
+  wide: { left: 0.012, right: 0.632, top: 0.035, foot: 0.765 },
+  upright: { left: 0.02, right: 0.98, top: 0.18, foot: 0.61 },
+  most: 200,
 } as const;
 /** How it is looked at: how far down, and how much of it all, in radians. The eye stands still. */
 const LOOKS = { tilt: 0.13, lens: 0.66 } as const;
@@ -33,20 +35,34 @@ const LOOKS = { tilt: 0.13, lens: 0.66 } as const;
 const COMES = { takes: 0.44, near: 26, far: 150, bow: 46, under: 8, lag: 0.1 } as const;
 /** What part of a stack is in the colour of whose it is. The rest is what they truly had. */
 const OWN = 0.56;
+/** Where the sun does not get at their front one could not tell whose is whose: so much light they give
+ * off there by themselves, and how much of the sun is enough to need none. */
+const SHADE = { most: 0.13, sun: 0.35 } as const;
+/** So far behind them nothing may stand that would look as if it were one of them. */
+const BEHIND = 280;
 /** In teams, how long after one has seen who has won the other stack goes up: with so much of a blast,
  * its cubes flying so fast; and how much of it stays there in heaps. */
 const BANG = { after: 0.3, r: 34, fast: 150, up: 190, rows: 2, stays: 0.55 } as const;
-/** Whoever stood on that is thrown up, comes down before it and hops so many times as fast again. */
-const FALLS = { up: 105, ahead: 26, aside: 7, hops: 0.42, leans: 0.42 } as const;
+/** Whoever stood on that is thrown up, comes down before it and hops so many times as fast again; how
+ * many it had been stays to be read so high over the ground. */
+const FALLS = { up: 105, ahead: 26, aside: 7, hops: 0.42, leans: 0.42, reads: 74 } as const;
 /** Whoever has won jumps for joy: how high, and for how many seconds each time. */
 const JOY = { high: 15, takes: 0.52, every: 0.86 } as const;
 /** Fireworks and confetti for them: seconds between two, how many, and how far off to either side. */
-const SHELLS = { every: 1.05, behind: 170, aside: 280, up: 40 } as const;
+const SHELLS = { every: 1.05, behind: 430, aside: 420, up: 60 } as const;
 const SALVOS = { every: 1.7, n: 5, of: 60 } as const;
 /** Seconds between two beats of the drum while they go up, at first and in the end. */
 const DRUMS = { slow: 0.19, fast: 0.075 } as const;
 /** How much a vehicle rocks on its springs as what is under it stops, and how soon that is over. */
 const ROCKS = { much: 0.085, fast: 17, ends: 5.5 } as const;
+/** A mech is as high as a stack: it sits up there on its heels, its knees bent so far, and is glad
+ * without a hop: it gets up a little, both guns in the air. How long its legs are, down to the knee
+ * and on to the foot, and how far each joint turns. */
+const SITS = { knees: 1.6, ups: 0.6, guns: 1.15 } as const;
+const LEGS = { thigh: 21, shin: 25, up: 0.95, down: 0.8 } as const;
+/** How far it comes down for that. */
+const sits = (k: number): number =>
+  LEGS.thigh * (1 - Math.cos(LEGS.up * k)) + LEGS.shin * (1 - Math.cos(LEGS.down * k));
 
 /** One of the stacks as it stands there. */
 interface Stack {
@@ -111,8 +127,9 @@ export class Stacks {
   /** All who were in it, each as good as new: these are only here. */
   readonly cast: readonly Vehicle[];
   private readonly at: Spot;
-  /** How high the ground is under them. */
+  /** How high the ground is under them, and how much light of their own they give off. */
   private readonly z: number;
+  private readonly lit: number;
   private readonly began: number;
   /** So many seconds of it were left out. */
   private skipped = 0;
@@ -140,9 +157,13 @@ export class Stacks {
     for (let w = -half; w <= half; w += 11)
       for (const u of [-1, 0, 1]) high = Math.max(high, world.height(...this.at.at(u * DEEP, w)));
     this.z = high;
-    this.at.clears(half + 20, this.look(game.view.shape).away);
+    const [sx, sy] = worldOf(world.name).day.from;
+    const sun = Math.cos(this.at.a) * sx + Math.sin(this.at.a) * sy;
+    this.lit = SHADE.most * Math.max(0, Math.min(1, 1 - sun / SHADE.sun));
+    this.at.clears(half + 20, this.look(game.view.shape).away, BEHIND);
     // nothing of what is on the screen turns with the driver any more
     game.view.near = true;
+    this.builds(game.view.shape);
   }
 
   /** How many seconds of it have gone by, up to the picture that is drawn now. */
@@ -188,6 +209,12 @@ export class Stacks {
 
   // ---- what stands there
 
+  /** How high one of them gets up there at the most, `glad` or not. */
+  private head(v: Vehicle, glad: boolean): number {
+    if (v.spec.kind === 'mech') return v.high - sits(SITS.knees - (glad ? SITS.ups : 0));
+    return v.high + (glad ? JOY.high : 0);
+  }
+
   /** What of it one has: those that were truly there, and enough of one's own colour among them. */
   private made(k: number): readonly number[] {
     const { bout, vehicles } = this.game;
@@ -208,11 +235,18 @@ export class Stacks {
   private builds(shape: number): void {
     this.shape = shape;
     const { top, foot } = shape < 1 ? FILLS.upright : FILLS.wide;
-    const all = this.look(shape).high;
-    this.tall = Math.max(12, Math.floor(((foot - top) * all - FILLS.over) / EDGE)) * EDGE;
+    // whoever stands on them has to be in the picture as well, and on their hops for joy
+    const all = (foot - top) * this.look(shape).high;
+    const { teams } = this.game.bout!;
+    const room = this.cast.map((v, i) => {
+      const k = teams ? this.game.vehicles[i]!.team : i;
+      const { high } = this.rises.all[k]!;
+      return (all - this.head(v, k === this.rises.won)) / Math.max(high, 0.1);
+    });
+    this.tall = Math.max(12, Math.floor(Math.min(FILLS.most, ...room) / EDGE)) * EDGE;
     this.stacks = this.rises.all.map((rise, k) => {
       const at = rise.who.map((i) => this.place(i));
-      const wide = this.game.bout!.teams ? (at.length * ROOM.each) / EDGE : ROOM.wide;
+      const wide = teams ? Math.round((at.length * ROOM.each) / EDGE) : ROOM.wide;
       const w = at.reduce((sum, x) => sum + x, 0) / (at.length || 1);
       const rows = Math.round((rise.high * this.tall) / EDGE);
       const due: number[] = [];
@@ -384,11 +418,18 @@ export class Stacks {
     const gone = this.game.bout!.teams && rises.won >= 0 && t >= rises.told + BANG.after;
     for (const [k, s] of this.stacks.entries()) this.stands(r, s, t, gone && k !== rises.won);
     for (const [i, v] of this.cast.entries()) {
-      this.puts(v, i, t, gone);
-      v.settle().draw(r, v.running);
+      const glad = this.puts(v, i, t, gone);
+      const rig = v.settle();
+      if (v.spec.kind === 'mech') {
+        const knees = SITS.knees - SITS.ups * glad;
+        rig.place(v.frames(-sits(knees), 0.5, this.frame), crouched(knees, glad), {});
+      }
+      rig.draw(r, v.running);
       this.game.finery.draw(v, v);
     }
   }
+
+  private readonly frame: Mat4 = identity();
 
   private stands(r: Renderer, s: Stack, t: number, gone: boolean): void {
     const { cubes: l, due } = s;
@@ -408,7 +449,17 @@ export class Stacks {
       if (late <= 0) {
         if (gone && (l[o + 2]! > this.z + BANG.rows * EDGE || own > 256 * BANG.stays)) continue;
         const turn = a + ((own & 7) - 3.5) * 0.02;
-        r.cubes.add(l[o]!, l[o + 1]!, l[o + 2]!, EDGE * 1.03, turn, 0, m, 0, tone);
+        r.cubes.add(
+          l[o]!,
+          l[o + 1]!,
+          l[o + 2]!,
+          EDGE * 1.03,
+          turn,
+          0,
+          m,
+          (globalThis as any).LIT ?? 0,
+          tone,
+        );
         continue;
       }
       const u = 1 - late / takes;
@@ -444,12 +495,13 @@ export class Stacks {
         const own = dice(i, j, row + 7);
         const [x, y] = this.at.at((j + 0.5 - deep / 2) * EDGE, w + (i + 0.5 - wide / 2) * EDGE);
         const m = made[Math.floor(own * made.length)]!;
-        r.cubes.add(x, y, z, EDGE * 1.03, this.at.a, 0, m, 0, Math.floor(own * 256) & 3);
+        r.cubes.add(x, y, z, EDGE * 1.03, this.at.a, 0, m, this.lit, Math.floor(own * 256) & 3);
       }
   }
 
-  /** One of them where it is by then: on its stack, in the air over that, or down on the ground. */
-  private puts(v: Vehicle, i: number, t: number, gone: boolean): void {
+  /** One of them where it is by then: on its stack, in the air over that, or down on the ground. How
+   * far up it is on a hop for joy, 0 to 1. */
+  private puts(v: Vehicle, i: number, t: number, gone: boolean): number {
     const { rises, game } = this;
     const k = game.bout!.teams ? game.vehicles[i]!.team : i;
     const { rise } = this.stacks[k]!;
@@ -467,6 +519,7 @@ export class Stacks {
       roll += much * (own - 0.5);
     }
     const won = t - rises.told;
+    let glad = 0;
     if (gone) {
       const on = won - BANG.after;
       if (k !== rises.won) {
@@ -485,12 +538,16 @@ export class Stacks {
     if (won > 0 && k === rises.won) {
       const h = (won + own * JOY.every) % JOY.every;
       const p = h / JOY.takes;
-      if (p < 1) up += JOY.high * (0.7 + own * 0.6) * 4 * p * (1 - p);
-      pitch -= p < 1 ? 0.12 * (1 - 2 * p) : 0;
+      glad = p < 1 ? 4 * p * (1 - p) : 0;
+      if (v.spec.kind !== 'mech') {
+        up += JOY.high * (0.7 + own * 0.3) * glad;
+        pitch -= p < 1 ? 0.12 * (1 - 2 * p) : 0;
+      }
     }
     const [x, y] = this.at.at(u, w);
     Object.assign(v, { x, y, z: this.z + up, a, pitch, roll, age: t });
     v.unsettle();
+    return glad;
   }
 
   // ---- how it is looked at
@@ -532,10 +589,22 @@ export class Stacks {
     return [x, y, this.z];
   }
 
-  /** The upper edge of a stack's front. */
+  /** The upper edge of a stack's front; once that has gone up what is written there comes down with
+   * those who stood on it, and stays over their heads. */
   face(k: number): Vec3 {
+    const { rises, t, game } = this;
     const [x, y] = this.at.at(DEEP, this.stacks[k]?.w ?? 0);
-    return [x, y, this.z + (this.rises.all[k]!.up(this.t) * this.tall || 0)];
+    const up = rises.all[k]!.up(t) * this.tall || 0;
+    const on = t - rises.told - BANG.after;
+    if (!game.bout!.teams || rises.won < 0 || k === rises.won || on < 0) return [x, y, this.z + up];
+    const from = Math.max(0, up - FALLS.reads);
+    return [x, y, this.z + FALLS.reads + falls(from, FALLS.up * 0.7, game.world.air.fall, on)];
+  }
+
+  /** Whether one of them has gone to pieces by now. */
+  gone(k: number): boolean {
+    const { rises, game } = this;
+    return game.bout!.teams && rises.won >= 0 && k !== rises.won && this.won > BANG.after;
   }
 
   /** How many there are in a stack by now. */
@@ -559,3 +628,15 @@ export class Stacks {
 }
 /** How far the front of a stack is before its middle. */
 const DEEP = (ROOM.deep * EDGE) / 2;
+
+/** A mech on its heels, its knees bent so far, and how high it holds its guns: 0 to 1. */
+function crouched(knees: number, glad: number): Pose {
+  const { up, down } = LEGS;
+  const legs = ['r', 'l'].flatMap((side): [string, Vec3][] => [
+    [`thigh-${side}`, [0, -up * knees, 0]],
+    [`shin-${side}`, [0, (up + down) * knees, 0]],
+    [`foot-${side}`, [0, -down * knees, 0]],
+  ]);
+  const gun: Vec3 = [0, -0.1 - SITS.guns * glad, 0];
+  return { ...Object.fromEntries(legs), torso: [0, 0.06, 0], 'arm-r': gun, 'arm-l': gun };
+}
