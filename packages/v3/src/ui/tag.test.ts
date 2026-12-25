@@ -1,52 +1,28 @@
 import { expect, test } from 'vitest';
 import { GARAGE, MAKES } from '../game/garage';
-import { Rows, STANDS, tint, type Ink, type Print } from './ink';
+import { Rows, tint, type Print } from './ink';
 import { NAVY } from './map';
 import { light, Tag } from './tag';
+import { inkOf, line } from './testing';
 
-/** Ink that writes down what is written with it: words by their colour, numbers, boxes and signs. */
-function ink(): { ink: Ink; said: () => string[] } {
-  const said: string[] = [];
-  const hex = (c: number): string => (c >>> 0).toString(16).padStart(8, '0');
-  const signs = {
-    at: (x: number, y: number, size: number): void => void said.push(`at ${x} ${y} ${size}`),
-    stamp: (s: { is: string }, x: number, y: number, c = 0xffffffff): void =>
-      void said.push(`${s.is} ${x.toFixed(1)} ${y.toFixed(1)} ${hex(c)}`),
-    box: (...[x, y, w, h, , c, edge, rim]: number[]): void =>
-      void said.push(`box ${[x, y, w, h].join(' ')} ${hex(c!)} ${edge} ${hex(rim!)}`),
-  };
-  const own = {
-    signs,
-    big: 1,
-    time: 0,
-    ...{ crown: { is: 'crown' }, horns: { is: 'horns' }, star: { is: 'star' } },
-    point: { is: 'point' },
-    word: (says: string, _: string, c: string) => ({ is: `${says} in ${c}`, on: says.length * 8 }),
-    broad: (n: number, _: string, first = '') => (first + n).length * 10,
-    number: (n: number, _: string, x: number, y: number, c: number, first = ''): void =>
-      void said.push(`${first}${n} ${x.toFixed(1)} ${y.toFixed(1)} ${hex(c)}`),
-  };
-  return { ink: own as unknown as Ink, said: () => said.splice(0) };
-}
 const [BLUE, SAND] = ['#2f7df0', '#d9d3c4'];
 const navy = tint(NAVY).toString(16);
 
 test('one of whom there is nothing to tell has only a point of its colour over it', () => {
-  const { ink: i, said } = ink();
+  const { ink: i, said } = inkOf();
   const tag = new Tag(i, '', BLUE, false, false, false);
   tag.put(100, 50, 0.8, 0);
-  expect(said()).toEqual(['at 100 50 0.8', 'point 0.0 0.0 fff07d2f']);
+  expect(said()).toEqual(['at 100 50 0.8', 'point 0 0 fff07d2f']);
 });
 
 test('what they carry stands in a box of their colour, with an edge once it is worth a trip home', () => {
-  const { ink: i, said } = ink();
+  const { ink: i, said } = inkOf();
   const tag = new Tag(i, '', BLUE, false, false, false);
   tag.put(100, 50, 1, 37);
   // six points of room to both sides of two figures, two over and three under them
-  const line = (-3 - 15 + STANDS * 15).toFixed(1);
   expect(said().slice(1)).toEqual([
     'box -16 -20 32 20 dbf07d2f 0 00000000',
-    `37 -10.0 ${line} ffffffff`,
+    `37 -10 ${line(-18, 15)} ffffffff`,
   ]);
   tag.put(100, 50, 1, 400);
   expect(said()[1]).toBe('box -21 -20 42 20 fff07d2f 2 ff1fd2ff');
@@ -56,16 +32,17 @@ test('what they carry stands in a box of their colour, with an edge once it is w
 });
 
 test('letters can be read on every colour', () => {
-  const { ink: i, said } = ink();
+  const { ink: i, said } = inkOf();
   expect(MAKES.filter((m) => light(GARAGE[m].color)).length).toBeGreaterThan(0);
   expect([light(SAND), light(BLUE)]).toEqual([true, false]);
   new Tag(i, 'Anna', SAND, false, false, false).put(0, 0, 1, 37);
   // four letters and two figures with five points between them, about the middle
-  expect(said().slice(2)).toEqual([`ANNA in ${NAVY} -28.5 -5.4 ffffffff`, `37 8.5 -5.4 ${navy}`]);
+  const y = line(-18, 15);
+  expect(said().slice(2)).toEqual([`ANNA in ${NAVY} -28.5 ${y} ffffffff`, `37 8.5 ${y} ${navy}`]);
 });
 
 test('a price on their head comes before all else they are', () => {
-  const { ink: i, said } = ink();
+  const { ink: i, said } = inkOf();
   for (const [leads, foe] of [
     [false, false],
     [true, false],
