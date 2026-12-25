@@ -42,6 +42,7 @@ import { logo } from './ui/logo';
 import { Full, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Crowning } from './ui/podium';
+import { Ready } from './ui/ready';
 import { Sheet } from './ui/sheet';
 import { Counting } from './ui/stacks';
 import { Standings } from './ui/standings';
@@ -344,6 +345,7 @@ async function play(open: Site): Promise<void> {
     keep(set);
   });
   const hud = new Hud(game, buttons, coach, () => set.raced - 1);
+  const lights = new Ready(game, buttons.boost);
   /** Another world may be another kind of game. */
   const seats = (): void => {
     const { bout } = game;
@@ -969,6 +971,7 @@ async function play(open: Site): Promise<void> {
       if (game.waiting) return;
       hud.say(game.news);
       hud.draw();
+      lights.draw();
     });
     if (game.felt > 0.05) {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));

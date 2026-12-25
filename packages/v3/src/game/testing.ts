@@ -300,8 +300,8 @@ export class Stage {
     game.lineUp(make);
     game.begin(1);
     while (!game.race.running) game.step(idle());
-    // a test is about what it is about, not about who lets go a missile meanwhile
-    for (const v of game.vehicles) if (v !== game.me) v.special = null;
+    // a test is about what it is about, not about who lets go a missile meanwhile, or shot off at the lights
+    for (const v of game.vehicles) if (v !== game.me) Object.assign(v, { special: null, surge: 0 });
   }
 
   get me(): Vehicle {

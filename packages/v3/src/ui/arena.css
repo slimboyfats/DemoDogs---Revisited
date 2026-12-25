@@ -64,6 +64,22 @@
 .arena #boost span {
   font-size: 11px;
 }
+/* while the lights count a ring closes on it with each of them: green is when to press */
+#boost s {
+  position: absolute;
+  inset: -1px;
+  border: 5px solid #fff;
+  border-radius: 50%;
+}
+#boost s[hidden] {
+  display: none;
+}
+#boost .last {
+  border: 8px solid var(--yellow);
+}
+#boost :is(.now, .off) {
+  border: 10px solid #7dff5c;
+}
 #hud.arena #boost.fills {
   animation: none;
   --fill: #ffe45c;
@@ -235,6 +251,33 @@
   padding: 0 17px 0 10px;
   clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
 }
+/* the half of whoever leads grows away from the clock, and has a crown */
+#score b {
+  scale: var(--size, 1);
+  transform-origin: 100% 0;
+  transition: scale 0.4s cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+#score b:last-of-type {
+  transform-origin: 0 0;
+}
+#score .crown::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 12px;
+  margin-right: 5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='%23fff'%3E%3Cpath d='M0 0h1v1h1v1h1v1h1v-1h1v-2h2v2h1v1h1v-1h1v-1h1v-1h1v5h-1v1H1v-1H0zM1 7h10v1H1z'/%3E%3C/svg%3E")
+    50% / 100% 100%;
+}
+#score .takes {
+  animation: takes 0.55s ease-out;
+}
+@keyframes takes {
+  30% {
+    filter: brightness(1.6);
+    transform: scale(1.35);
+  }
+}
 #score > span {
   min-width: 74px;
   background: #0b1734d9;
@@ -261,6 +304,9 @@
 }
 #score em[hidden] {
   display: none;
+}
+#score .crown:last-of-type ~ em {
+  translate: 16px 0;
 }
 #score em::after {
   content: '';
@@ -424,6 +470,10 @@
   border-radius: 0;
   background: var(--c);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+/* white letters are not to be read on every colour */
+#tags .light {
+  color: var(--navy);
 }
 #tags .rich:not(.mate) {
   background: var(--c);
@@ -661,6 +711,11 @@
 .arena #shout {
   top: 84px;
 }
+/* more than a word: it goes on one line and hides nothing of what one drives at */
+.arena #shout .line {
+  font-size: min(8.2vw, 14vh, 60px);
+  -webkit-text-stroke-width: 7px;
+}
 .arena #tip {
   left: 0;
   right: 0;
@@ -759,9 +814,11 @@
   #score {
     right: 52px;
   }
+  /* a little to the right: what one has oneself is beside it, and may have four digits */
   #score em {
     top: calc(100% + 4px);
-    left: 50%;
+    left: calc(50% + 19px);
+    translate: none !important;
     border-radius: 7px;
     transform: translateX(-50%);
   }

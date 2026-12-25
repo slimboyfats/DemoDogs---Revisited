@@ -43,6 +43,7 @@ import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
 import { CUTS, Stacks } from './stacks';
+import { Starts } from './starts';
 import { Stocks } from './stocks';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
@@ -418,6 +419,8 @@ export class Game {
   private readonly healing: Healing;
   /** Those that are put together before one's eyes. */
   readonly magnets = new Magnets(this);
+  /** Who shoots off as the lights turn green. */
+  readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery = new Finery(this);
@@ -779,6 +782,7 @@ export class Game {
       this.arms.give(v, 'missile', ARMED.first);
     }
     this.magnets.starts();
+    this.starts.begins();
     this.view.jump();
   }
 
@@ -976,6 +980,7 @@ export class Game {
       }
       const rival = this.drivers[i];
       let c = (v.driven && all[i - this.first]) || IDLE;
+      if (this.bout && v.driven) this.starts.hears(v, c.boost);
       if (this.bout) c = this.bout.smash.aims(v, c);
       let foot = 0;
       if (!running) {
@@ -1119,6 +1124,7 @@ export class Game {
       if (this.mission) this.mission.begin();
       else this.news.push({ text: 'GO!', big: true, tone: 'good' });
       for (const v of this.people) this.honk(v, 0.7);
+      if (this.bout) this.starts.go();
     } else if (race.lamps > lamps && !race.running) {
       this.noise('lamp', x, y);
       this.news.push({ text: String(4 - race.lamps), big: true });

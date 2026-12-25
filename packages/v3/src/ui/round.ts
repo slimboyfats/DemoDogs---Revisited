@@ -1,3 +1,4 @@
+import { sq } from '../engine/exact';
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
@@ -23,6 +24,19 @@ const APART = { x: 30, y: 15, again: 1.4, words: 140 } as const;
 const TAKES = { wide: 26, high: 20 } as const;
 /** How many stand on the list where everyone is for themselves. */
 const BEST = 3;
+/** Who leads is seen and need not be read: the half of whoever does gets bigger and the other one
+ * smaller, by so much once they are ahead by such a part (`by`) of all there is at home, or of `from` cubes
+ * while that is less. And one of them has a crown, who has to be ahead by so many cubes and such a part,
+ * or it would go to and fro. */
+const LEADS = { grows: 0.15, shrinks: 0.24, by: 0.35, from: 3000, least: 20, part: 0.01 } as const;
+/** What is as light as that, 0 to 1, has dark letters on it. */
+const LIGHT = 0.43;
+
+/** Whether white letters could not be read on it. */
+function light(color: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => sq(parseInt(color.slice(i, i + 2), 16) / 255));
+  return 0.21 * r! + 0.72 * g! + 0.07 * b! > LIGHT;
+}
 
 const minutes = (s: number): string => {
   const t = Math.ceil(s);
@@ -48,6 +62,18 @@ class Side {
     again(this.box, now > before ? 'up' : 'down');
   });
   private next = 0;
+
+  /** How far ahead of the other one it is, -1 to 1. */
+  readonly ahead = shows<number>((k) => {
+    const size = 1 + k * (k > 0 ? LEADS.grows : LEADS.shrinks);
+    this.box.style.setProperty('--size', size.toFixed(3));
+  });
+
+  readonly crown = shows<boolean>((on, before) => {
+    this.box.classList.toggle('crown', on);
+    this.box.classList.remove('takes');
+    if (on && before === false) again(this.box, 'takes');
+  });
 }
 
 /** Over somebody: whose side they are on, what they carry, who it is if that is a person, and a
@@ -64,7 +90,7 @@ class Tag {
     friend: boolean,
     readonly leads: boolean,
   ) {
-    this.box.className = friend ? 'mate' : leads ? 'leads' : '';
+    this.box.className = friend ? 'mate' : leads ? 'leads' : light(color) ? 'light' : '';
     this.box.style.setProperty('--c', color);
     if (leads) this.box.append(sign(CROWN));
     this.box.append(name, this.n, this.price);
@@ -117,6 +143,8 @@ export class Round {
   /** One for each of them, by its place in the list; none for the one here. */
   private tags: (Tag | null)[] = [];
   private aims = false;
+  /** Which of the two halves has the crown. */
+  private first = -1;
   /** Which round they are of. */
   private of: Bout | null = null;
 
@@ -185,6 +213,7 @@ export class Round {
     this.best('');
     this.aim.toggleAttribute('hidden', true);
     this.aims = false;
+    this.first = -1;
     if (!bout) return;
     const { game } = this;
     this.tags = game.vehicles.map((v) => {
@@ -209,12 +238,7 @@ export class Round {
     // each for themselves what held stays theirs while they are gone, and what they had when it was over
     const n = me.alive || !bout.teams ? (me.load?.n ?? 0) : 0;
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
-    if (bout.teams)
-      this.sides.forEach((s, i) => {
-        const team = i ? 1 - me.team : me.team;
-        s.is(team);
-        s.has(bout.score(team));
-      });
+    if (bout.teams) this.halves(bout, me.team);
     else if (all) this.best(this.ladder(bout));
     const { says, is } = atStake(this.game, bout, nth);
     this.says(says);
@@ -223,6 +247,20 @@ export class Round {
     this.names(w, h);
     this.locks(w, h);
     this.counts.draw(w, h, this.tops.low);
+  }
+
+  /** What both sides have, one's own first, and which of them is ahead. */
+  private halves(bout: Bout, team: number): void {
+    const [a, b] = [bout.score(team), bout.score(1 - team)];
+    const by = (a - b) / Math.max(LEADS.from, a + b) / LEADS.by;
+    const k = Math.round(Math.max(-1, Math.min(1, by)) * 50) / 50;
+    if (Math.abs(a - b) > Math.max(LEADS.least, (a + b) * LEADS.part)) this.first = a > b ? 0 : 1;
+    this.sides.forEach((s, i) => {
+      s.is(i ? 1 - team : team);
+      s.has(i ? b : a);
+      s.ahead(i ? -k : k);
+      s.crown(i === this.first);
+    });
   }
 
   /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
