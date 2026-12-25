@@ -57,8 +57,10 @@ export interface WayOut {
  * and what then happens everybody sees. Some time later it is there again.
  */
 export interface Wonder {
-  /** What whoever drives is told of it. */
+  /** What whoever drives is told of it: first what it is there for. */
   readonly tips: readonly string[];
+  /** The great things there are, if it stands for more than one. */
+  readonly parts?: readonly Wonder[];
   /** What whoever drives here had better do right now, if they have to do with it. */
   readonly urges?: string | null;
   /** Where all of it comes down, for as long as there is something to be had there. */

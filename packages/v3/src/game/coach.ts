@@ -4,6 +4,7 @@ import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Deed } from './prizes';
 import { STARTS } from './starts';
+import type { Wonder } from './wonder';
 
 /** Seconds one of the things there are to know stands there at the most, and at the least, so that it
  * can be read by one who has done it by then; and seconds in between with nothing said. */
@@ -19,9 +20,14 @@ const NEAR = { far: 460, side: 0.7, has: 80 } as const;
 const EMPTY = 0.12;
 /** With so few seconds left nothing is told any more: the line at the top is for the count. */
 const LATE = 13;
-/** How soon after the start the great thing of an arena is told of, wherever one is, and how near to
- * it one is told sooner. */
-const GREAT = { after: 40, near: 700, next: 24 } as const;
+/** What the great things of an arena are there for is told as one has them before one's nose: from so
+ * many seconds after the start on, so near, and so far to the side of it at the most. As one is soon
+ * past them that waits for no more than so many seconds after what was told before. `after` so many
+ * seconds it is told from further off, and what else there is to know of them, one thing after another. */
+const GREAT = {
+  ...{ from: 8, near: 700, side: 0.7, rests: 1 },
+  ...{ after: 40, far: 1500, next: 24 },
+} as const;
 /** From how many seconds after the start on one is told how to throw, whoever is there to be hit. */
 const THROWS = 24;
 
@@ -231,7 +237,7 @@ export class Coach {
       return '';
     }
     if (this.told) this.goes(this.told, clock, bout);
-    if (!this.told && clock > this.rests) this.finds(clock, bout);
+    if (!this.told) this.finds(clock, bout);
     if (!this.told) return '';
     const { id, says } = this.told.lesson;
     if (id !== 'drive') return says;
@@ -269,35 +275,52 @@ export class Coach {
   }
 
   private finds(clock: number, bout: Bout): void {
-    const { game, knows, now } = this;
+    const { game, knows, now, rests } = this;
+    if (clock < rests - STANDS.rests + GREAT.rests) return;
     const fits = (l: Lesson): boolean =>
       !knows.has(l.id) &&
       !now.has(l.id) &&
       (!l.only || l.only === bout.rules) &&
       l.when(game, bout);
-    const lesson = [...FIRST, ...this.great(clock, bout), ...THEN].find(fits);
+    const [what, more] = this.great(clock, bout);
+    const lesson = [...what, ...(clock > rests ? [...FIRST, ...more, ...THEN] : [])].find(fits);
     if (!lesson) return;
     now.add(lesson.id);
     this.told = { lesson, at: clock, from: lesson.counts?.(game, bout) ?? 0 };
   }
 
-  /** What there is to know of the great thing that is there and nowhere else: first what it is for,
-   * and the rest one after another. */
-  private great(clock: number, { great }: Bout): Lesson[] {
-    const { me } = this.game;
-    return (great?.tips ?? []).map((says, i) => {
-      if (i) return { id: says, says, when: () => clock > GREAT.after + GREAT.next * i };
-      return {
-        id: says,
-        says,
-        when: () => {
-          for (const m of great!.marks())
-            if (Math.hypot(m.x - me.x, m.y - me.y) < GREAT.near && clock > 8) return true;
-          return clock > GREAT.after;
-        },
+  /** What there is to know of the great things that are there and nowhere else: what each is for once
+   * one sees it, and then the rest. */
+  private great(clock: number, { great }: Bout): readonly [what: Lesson[], more: Lesson[]] {
+    const { knows, now } = this;
+    const [what, more]: [Lesson[], Lesson[]] = [[], []];
+    for (const w of great?.parts ?? (great ? [great] : [])) {
+      const [first = '', ...others] = w.tips;
+      what.push({
+        id: first,
+        says: first,
+        when: () =>
+          clock > GREAT.from && this.sees(w, clock > GREAT.after ? GREAT.far : GREAT.near),
         counts: ({ deeds }) => SETS_OFF.reduce((n, d) => n + deeds.of(d), 0),
-      };
-    });
+      });
+      for (const says of others) {
+        const from = GREAT.after + GREAT.next * (more.length + 1);
+        const when = (): boolean => clock > from && (now.has(first) || knows.has(first));
+        more.push({ id: says, says, when });
+      }
+    }
+    return [what, more];
+  }
+
+  /** Whether whoever drives has it before them, so near. */
+  private sees(w: Wonder, near: number): boolean {
+    const { me } = this.game;
+    for (const { x, y } of w.marks()) {
+      const [dx, dy] = [x - me.x, y - me.y];
+      if (Math.hypot(dx, dy) > near) continue;
+      if (Math.abs(turn(me.a, Math.atan2(dy, dx))) < GREAT.side) return true;
+    }
+    return false;
   }
 }
 

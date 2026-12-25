@@ -105,7 +105,8 @@ export class Between {
     const { me } = game;
     try {
       if (!even) {
-        game.time = time - late * dt;
+        // (nothing that goes by the clock knows what was before the start)
+        game.time = Math.max(0, time - late * dt);
         for (const v of game.vehicles) this.puts(v, VEHICLE, this.n, -late);
         this.puts(game.view.chase, EYE, this.n, -late);
         if (game.bout?.wonder) this.puts(game.bout.wonder, WONDER, this.n, -late);

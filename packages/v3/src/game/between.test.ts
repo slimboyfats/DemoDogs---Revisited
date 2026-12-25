@@ -60,4 +60,11 @@ describe('what is shown between two steps', () => {
     // a third of a step at full speed is ten times that
     expect(rough / n).toBeLessThan(0.06);
   });
+
+  it('knows of no time before the start', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    const { time } = game;
+    game.between.shows(0.5, () => expect(game.time).toBeGreaterThanOrEqual(0));
+    expect(game.time).toBe(time);
+  });
 });

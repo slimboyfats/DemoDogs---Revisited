@@ -16,14 +16,12 @@ export class Pair implements Wonder {
     readonly second: Wonder,
   ) {}
 
-  private get both(): readonly [Wonder, Wonder] {
+  get parts(): readonly [Wonder, Wonder] {
     return [this.first, this.second];
   }
 
-  /** Of the second one only what it is there for: there is enough to read. */
   get tips(): readonly string[] {
-    const [most, ...rest] = this.first.tips;
-    return [most!, this.second.tips[0]!, ...rest];
+    return this.parts.flatMap((w) => w.tips);
   }
   get urges(): string | null {
     return this.first.urges ?? this.second.urges ?? null;
@@ -35,20 +33,20 @@ export class Pair implements Wonder {
     return this.first.bound ?? this.second.bound;
   }
   get movers(): readonly object[] {
-    return this.both.flatMap((w) => w.movers ?? []);
+    return this.parts.flatMap((w) => w.movers ?? []);
   }
 
   *marks(): Generator<Mark> {
-    for (const w of this.both) yield* w.marks();
+    for (const w of this.parts) yield* w.marks();
   }
 
   *moving(): Generator<Moving> {
-    for (const w of this.both) if (w.moving) yield* w.moving();
+    for (const w of this.parts) if (w.moving) yield* w.moving();
   }
 
   /** They take turns: while one is on its way nobody sets off the other whom nobody drives. */
   offers(v: Vehicle): Offer | null {
-    const [a, b] = this.both;
+    const [a, b] = this.parts;
     const first = b.going ? null : a.offers(v);
     const second = a.going ? null : b.offers(v);
     if (!first || !second) return first ?? second;
@@ -58,11 +56,11 @@ export class Pair implements Wonder {
   }
 
   still(x: number, y: number): boolean {
-    return this.both.some((w) => w.still(x, y));
+    return this.parts.some((w) => w.still(x, y));
   }
 
   keeps(x: number, y: number): boolean {
-    return this.both.some((w) => w.keeps?.(x, y));
+    return this.parts.some((w) => w.keeps?.(x, y));
   }
 
   comes(v: Vehicle): Coming | null {
@@ -75,31 +73,31 @@ export class Pair implements Wonder {
   }
 
   bars(from: Vec3, to: Vec3): boolean {
-    return this.both.some((w) => w.bars(from, to));
+    return this.parts.some((w) => w.bars(from, to));
   }
 
   rammed(v: Vehicle, speed: number, s: Solid): boolean {
-    return this.both.some((w) => w.rammed(v, speed, s));
+    return this.parts.some((w) => w.rammed(v, speed, s));
   }
 
   hit(by: Vehicle | null, s: Solid): void {
-    for (const w of this.both) w.hit(by, s);
+    for (const w of this.parts) w.hit(by, s);
   }
 
   blown(x: number, y: number, z: number, r: number, by: Vehicle | null): void {
-    for (const w of this.both) w.blown?.(x, y, z, r, by);
+    for (const w of this.parts) w.blown?.(x, y, z, r, by);
   }
 
   step(dt: number): void {
-    for (const w of this.both) w.step(dt);
+    for (const w of this.parts) w.step(dt);
   }
 
   draw(r: Renderer): void {
-    for (const w of this.both) w.draw(r);
+    for (const w of this.parts) w.draw(r);
   }
 
   *print(): Generator<number> {
-    for (const w of this.both) yield* w.print();
+    for (const w of this.parts) yield* w.print();
   }
 }
 
