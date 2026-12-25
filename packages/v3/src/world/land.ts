@@ -129,7 +129,10 @@ export class Land {
 
   /** The same if it was ever asked for. */
   private known(a: number, b: number): Square | undefined {
-    return this.squares.get(keyOf(a, b));
+    const u = a + TABLE / 2;
+    const v = b + TABLE / 2;
+    if (u >>> 0 >= TABLE || v >>> 0 >= TABLE) return this.squares.get(keyOf(a, b));
+    return this.table[v * TABLE + u];
   }
 
   private other(a: number, b: number): Square {
