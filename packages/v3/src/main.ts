@@ -23,7 +23,7 @@ import type { Controls } from './game/vehicle';
 import { TILT } from './game/view';
 import { BUTTONS, Hands, type Behind, type Button } from './input/hands';
 import { Beat } from './beat';
-import { Pace, type Speed } from './pace';
+import { DOZES, Pace, type Speed } from './pace';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
@@ -887,6 +887,11 @@ async function play(open: Site): Promise<void> {
    * enough for the builders to do what nobody waits for. */
   let calm = 0;
   const free = (): boolean => calm > 2000 && !away && !document.hidden;
+  /** When somebody last touched the page. If that is long ago nothing hops about in its menus either. */
+  let stirred = performance.now();
+  for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const)
+    addEventListener(e, () => (stirred = performance.now()), { passive: true });
+  const dozes = shows<boolean>((now) => document.body.classList.toggle('dozes', now));
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
     const from = performance.now();
@@ -913,6 +918,7 @@ async function play(open: Site): Promise<void> {
     // nothing is gained by more of them while there is only something to pick or to read
     const rests = !test.running && (game.waiting || Boolean($('#hud').hidden));
     pace.rests = rests;
+    dozes((pace.dozes = rests && t - stirred > DOZES));
     calm = rests ? calm + ms : 0;
     stocker.goes(free);
     if (free()) tapes.step();

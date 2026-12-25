@@ -51,6 +51,10 @@ ol {
 [hidden] {
   display: none !important;
 }
+/* nobody has touched a menu for long (pace.ts): nothing hops about in it any more */
+.dozes * {
+  animation-play-state: paused !important;
+}
 #view,
 #pad {
   position: fixed;
