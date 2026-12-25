@@ -1,0 +1,286 @@
+/* ---- the end of a round: what everybody has is stacked up under them (game/stacks.ts), and how it
+   came out is said beside that. All of it is as big as the picture is wide: so it always fits. */
+#stacks,
+.counted #board {
+  /* where the stacks end, and what is beside them; a part of what the picture is wide and high */
+  --from: 64.5%;
+  --w: calc(1vw / var(--big, 1));
+  --h: calc(1vh / var(--big, 1));
+}
+#stacks {
+  position: fixed;
+  inset: 0;
+  --w: 1vw;
+  --h: 1vh;
+}
+/* there is nothing left to drive */
+.counted #hud,
+.counted #gear,
+.counted #names {
+  display: none;
+}
+#stacks .feet > div,
+#stacks .faces b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* where on the picture each belongs is told by the page, as its "translate" */
+  transform: translateX(-50%);
+  transform-origin: 0 50%;
+  text-align: center;
+  font-weight: 900;
+  line-height: 1;
+}
+#stacks .feet > div {
+  display: grid;
+  justify-items: center;
+  gap: calc(0.25 * var(--w));
+  width: 7.2%;
+  padding-top: 3px;
+}
+#stacks .feet b {
+  position: static;
+  translate: none;
+  scale: 1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.35em 0.3em 0.5em;
+  /* smaller the longer it is, up to a point */
+  font-size: calc(clamp(1.05, 9 / var(--n, 6), 1.42) * var(--w));
+}
+#stacks .feet .me b {
+  background: var(--yellow);
+  color: var(--navy);
+}
+#stacks u,
+#stacks small,
+#stacks .faces b,
+#stacks h2,
+.counted #board h1 {
+  -webkit-text-stroke: 0.24em var(--navy);
+  paint-order: stroke fill;
+}
+#stacks .feet u {
+  font-size: calc(2.3 * var(--w));
+  text-decoration: none;
+  opacity: 0;
+}
+#stacks .feet .there u {
+  opacity: 1;
+}
+#stacks .feet .me u {
+  color: var(--yellow);
+}
+/* what each of them was the best at */
+#stacks .feet small {
+  font-size: calc(1.17 * var(--w));
+  line-height: 0.96;
+  color: var(--yellow);
+  -webkit-text-stroke-width: 0.34em;
+  scale: 0;
+  transition: scale 0.3s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+#stacks .feet .beat {
+  padding: 0.35em 0.5em;
+  border-radius: 0.5em;
+  background: var(--pink);
+  color: #fff;
+  -webkit-text-stroke: 0;
+}
+#stacks.named .feet small {
+  scale: 1;
+}
+/* in which place one is, on the front of what one has; and what a side has, on that of all of them */
+#stacks .faces b {
+  padding-top: 0.2em;
+  scale: 0;
+  transition: scale 0.25s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+#stacks .faces .there {
+  scale: 1;
+}
+#stacks .place {
+  font-size: calc(2.75 * var(--w));
+}
+#stacks .sum {
+  font-size: calc(5.6 * var(--w));
+  font-variant-numeric: tabular-nums;
+}
+#stacks.won .first,
+#stacks .place.first {
+  color: var(--yellow);
+}
+#stacks.won .faces .first {
+  scale: 1.2;
+}
+#stacks .faces .gone {
+  scale: 0.66;
+}
+#stacks h2 {
+  position: absolute;
+  margin: 0;
+  left: var(--from);
+  right: var(--right);
+  top: calc(5 * var(--h));
+  text-align: center;
+  font-size: min(5.6 * var(--w), 15 * var(--h));
+  font-weight: 900;
+  line-height: 0.95;
+}
+#stacks.won h2 {
+  visibility: hidden;
+}
+
+/* what else there is to say of it, and where one goes from there: the stacks have said the rest */
+.counted #board {
+  display: block;
+  padding: 0;
+  background: none;
+  pointer-events: none;
+}
+.counted #board ol {
+  display: none;
+}
+.counted #board > div {
+  position: absolute;
+  left: var(--from);
+  right: var(--right);
+  top: 10px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* how it came out stands at the top, and where one goes from there at the bottom */
+.counted #board > div > * {
+  flex: none;
+  order: 3;
+}
+.counted #board > div::before {
+  content: '';
+  flex: 1;
+  order: 2;
+  margin-top: -8px;
+}
+.counted #board h1 {
+  order: 0;
+}
+.counted #board > div > p {
+  order: 1;
+}
+.counted #board h1 {
+  --most: min(12 * var(--w), 21 * var(--h));
+  text-align: center;
+  /* as big as so many letters can be in one line */
+  font-size: min(var(--most), 48 * var(--w) / var(--n, 8));
+  white-space: nowrap;
+  animation: big 0.4s backwards cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.counted #board p {
+  text-align: center;
+  text-shadow:
+    0 0 3px var(--navy),
+    0 1px 3px var(--navy),
+    0 0 6px var(--navy);
+}
+.counted #board button {
+  pointer-events: auto;
+}
+/* they come once one has seen who has won, and not under a thumb that skipped the way there */
+.counted #board .wins,
+.counted #board #again,
+.counted #board .row {
+  animation: brings 0.3s 0.7s backwards cubic-bezier(0.2, 1.2, 0.5, 1);
+}
+.counted #board .row {
+  animation-delay: 0.8s;
+}
+@keyframes brings {
+  from {
+    visibility: hidden;
+    transform: translateX(80px);
+    opacity: 0;
+  }
+}
+
+/* how a match stands says more than what one has just seen, and there is not room for both */
+.counted #board:has(.feud:not([hidden])) h1 {
+  --most: min(12 * var(--w), 17 * var(--h));
+}
+/* and is said to its end, on two lines if it takes them */
+.counted #board .feud p {
+  text-wrap: balance;
+  white-space: normal;
+}
+.counted #board .feud p span {
+  display: inline-block;
+}
+@media (orientation: landscape) {
+  .counted #board:has(.feud:not([hidden])) > div > p {
+    display: none;
+  }
+  .counted #board .feud .duel {
+    gap: min(7px, 0.5 * var(--w));
+  }
+  .counted #board .feud .face {
+    width: min(46px, 4.5 * var(--w));
+    height: min(46px, 4.5 * var(--w));
+  }
+  .counted #board .feud .duel em {
+    font-size: min(25px, 2.8 * var(--w));
+  }
+}
+
+/* a phone held upright: the word over them, the buttons under them */
+@media (orientation: portrait) {
+  #stacks,
+  .counted #board {
+    --from: var(--left);
+  }
+  #stacks .feet > div {
+    width: 11.8%;
+    gap: calc(0.5 * var(--w));
+  }
+  #stacks .feet b {
+    padding: 0.3em 0.3em 0.45em;
+    font-size: calc(clamp(1.7, 14.4 / var(--n, 6), 2.5) * var(--w));
+    letter-spacing: -0.02em;
+  }
+  #stacks .feet u {
+    font-size: calc(3.6 * var(--w));
+  }
+  #stacks .feet small {
+    font-size: calc(2.1 * var(--w));
+  }
+  #stacks .place {
+    font-size: calc(4.6 * var(--w));
+  }
+  #stacks .sum {
+    font-size: calc(11 * var(--w));
+  }
+  #stacks h2 {
+    top: calc(3.4 * var(--h));
+    font-size: calc(11.5 * var(--w));
+  }
+  .counted #board h1 {
+    --most: calc(26 * var(--w));
+    font-size: min(var(--most), 134 * var(--w) / var(--n, 8));
+  }
+  /* a match one is in the middle of is told over them as well */
+  .counted #board > div > .feud {
+    order: 0;
+  }
+  .counted #board:has(.feud:not([hidden])) h1 {
+    --most: calc(16 * var(--w));
+  }
+  .counted #board > div > p {
+    margin-top: -4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #stacks .faces b,
+  #stacks .feet small {
+    transition: none;
+  }
+}

@@ -11,7 +11,7 @@ export class Ballot {
   private from = 0;
 
   constructor(private readonly on: Partial<Record<Want, HTMLElement>>) {
-    for (const want of WANTS) this.rows.set(want, el('span', '', 'in'));
+    for (const want of WANTS) this.rows.set(want, el('span', '', 'votes'));
   }
 
   /** Once a picture; null: there is nobody else who picks. */

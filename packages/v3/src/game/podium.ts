@@ -6,6 +6,7 @@ import { EARTH } from '../world/air';
 import { Solid } from '../world/solid';
 import type { Make } from './garage';
 import type { Game } from './game';
+import { Spot } from './spot';
 import type { Floor, Vehicle } from './vehicle';
 
 /** When what happens, in seconds: the last of the best is let down on their block, the others after
@@ -50,14 +51,13 @@ const SPOTS = [
   [1, 1],
   [1, 2],
 ] as const;
+/** So far behind it nothing may stand that hides some of it. */
+const BEHIND = 80;
 /** Fireworks: how long after one another, how far behind it all and how far to either side. */
 const SHELLS = { every: 1.25, behind: 170, aside: 300, up: 40 } as const;
 /** Seconds between two hops of somebody, and between two salvos of confetti; how many of those. */
 const HOPS = 0.3;
 const SALVOS = { every: 1.9, n: 6, of: 70 } as const;
-/** Everything that would hide some of it is taken away: this far behind it, to its sides and beyond
- * what is seen of it. */
-const CLEARS = { behind: 80, before: 150, aside: 330, by: 24 } as const;
 const [LONG, WIDE] = [STEPS.long / 2, STEPS.wide / 2];
 
 /** What the builders sculpt for one that so many stand on; `side`: which side has won, -1 where
@@ -107,10 +107,9 @@ export class Podium {
   t = 0;
   readonly steps: readonly Step[];
   private readonly others: readonly Vehicle[];
-  /** Which way it looks, and where the middle of it is on the ground. */
+  /** Where it stands, which way it looks and how high the ground is there. */
+  private readonly at: Spot;
   private readonly a: number;
-  private readonly x: number;
-  private readonly y: number;
   private readonly z: number;
   private readonly cup: Handle;
   /** How far the cup is over where it stays, and how fast it goes there. */
@@ -135,9 +134,8 @@ export class Podium {
     paint: number,
   ) {
     const { world, vehicles, race } = game;
-    const { x, y, a, round } = game.bout!.arena.poses;
-    this.a = a + round;
-    [this.x, this.y] = [x, y];
+    this.at = new Spot(game);
+    this.a = this.at.a;
     const of = (make: Make): Vehicle | undefined =>
       vehicles[race.entries.findIndex((e) => e.make === make)];
     const them = best.map(of).filter((v): v is Vehicle => v !== undefined);
@@ -153,7 +151,8 @@ export class Podium {
         ),
       ),
     );
-    this.clears(them.length);
+    // nothing may stand before it, nor where the others are
+    this.at.clears((them.length * STEPS.wide) / 2 + LOOKS.beside, this.away(them.length), BEHIND);
     this.steps = them.map((v, k) => {
       const [sx, sy] = this.spot(0, wide(slots[k]!));
       this.stands(`podium${paint}-${k}`, sx, sy, this.z - STEPS.foot);
@@ -179,10 +178,8 @@ export class Podium {
     for (const [i, v] of l.entries()) this.puts(v, i, end);
   }
 
-  /** Where a place is that is so far before its middle, and so far to the right of the picture. */
   private spot(u: number, w: number): [number, number] {
-    const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
-    return [this.x + c * u - s * w, this.y + s * u + c * w];
+    return this.at.at(u, w);
   }
 
   private stands(name: string, x: number, y: number, z: number): void {
@@ -191,24 +188,6 @@ export class Podium {
     const [mx, my] = model.h.middle;
     const m = chain(translation(x, y, z), rotation(2, this.a), translation(-mx, -my, 0));
     world.adds(new Solid(model, m));
-  }
-
-  /** Nothing may stand before it, nor where the others are. */
-  private clears(n: number): void {
-    const { world } = this.game;
-    const { behind, before, aside, by } = CLEARS;
-    const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
-    const far = this.away(n);
-    const half = (n * STEPS.wide) / 2 + LOOKS.beside;
-    const gone: Solid[] = [];
-    world.near(...this.spot(far / 2, 0), far, (o) => {
-      const [dx, dy] = [o.x - this.x, o.y - this.y];
-      const [u, w] = [dx * c + dy * s, Math.abs(dy * c - dx * s) - o.reach];
-      const near = u > -behind - o.reach * 0.5 && u < before && w < aside;
-      if (near || (u >= before && u < far + by && w < half * (1 - u / (far + by)) + by))
-        gone.push(o);
-    });
-    for (const o of gone) world.remove(o);
   }
 
   private get upright(): boolean {
@@ -398,8 +377,8 @@ export class Podium {
     const aside = this.upright ? 0 : away * 2 * Math.tan(lens / 2) * this.game.view.shape * left;
     return {
       at: [
-        this.x - Math.sin(a) * aside + Math.sin(t * 71) * shake * 0.4,
-        this.y + Math.cos(a) * aside + Math.sin(t * 83 + 1) * shake * 0.4,
+        this.at.x - Math.sin(a) * aside + Math.sin(t * 71) * shake * 0.4,
+        this.at.y + Math.cos(a) * aside + Math.sin(t * 83 + 1) * shake * 0.4,
         this.z + mid + Math.sin(t * 97 + 2) * shake * 0.4,
       ],
       away,

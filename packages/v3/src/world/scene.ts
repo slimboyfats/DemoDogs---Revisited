@@ -4,6 +4,7 @@ import type { Brush } from '../engine/batch';
 import type { Ice, Tufts } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
+import { sent } from '../engine/spent';
 import { LAMPS } from '../models/pickups';
 import { DRESSED, holding, LOOKS } from '../models/crowd';
 import { BANNERS, FLAGS, sizeOf, WAVES } from '../models/things';
@@ -248,7 +249,7 @@ export class Scene implements Still {
   constructor(
     private readonly r: Renderer,
     private readonly pool: Pool,
-    layout = new Layout('forest'),
+    readonly layout = new Layout('forest'),
   ) {
     const { name, course, ground, laid } = layout;
     const world = worldOf(name);
@@ -793,6 +794,7 @@ export class Scene implements Still {
         if (s.gone || this.left || s.h === model.h) return;
         letGo(this.r, s.distant);
         s.distant = farOff(this.r, done);
+        sent(...done.looks.map((l) => l.mesh));
         s.asOf = h;
         this.dims(s);
       },

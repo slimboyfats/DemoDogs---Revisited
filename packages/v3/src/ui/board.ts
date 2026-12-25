@@ -81,7 +81,9 @@ export class Board {
     const opens = box.hidden !== false;
     list.classList.toggle('new', opens);
     box.hidden = false;
-    box.querySelector('h1')!.textContent = head;
+    const h1 = box.querySelector('h1')!;
+    h1.textContent = head;
+    h1.style.setProperty('--n', String(head.length));
     // of several who race together one picks what is next
     const picks = !company || company.mine || company.votes !== null;
     const waits = company?.waits;
