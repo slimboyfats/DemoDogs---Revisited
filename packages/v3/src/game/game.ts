@@ -2608,9 +2608,10 @@ export class Game {
     const body = v.rig.part(v.spec.core.part);
     const well = Math.min(1 - v.strain, (body.left / body.model.count - 0.6) / 0.4);
     if (well < 0.62 && n % (well < 0.3 ? 4 : 9) === 0) {
-      const [x, y] = at(kind === 'car' ? 18 : -10, 0);
+      const [x, y] = at(kind === 'car' ? 16 : 6, 0);
       const up = kind === 'post' || kind === 'beast' ? v.spec.mid : 15;
-      fx.smoulder(x, y, v.z + up, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
+      // off the top of all it carries
+      fx.ails(x, y, v.z + Math.max(up, v.load?.box[3] ?? 0), v.vx, v.vy, well < 0.3);
     }
   }
 
@@ -2741,19 +2742,26 @@ export class Game {
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;
       const is = this.shown(v);
-      is.settle().draw(r, v.running);
-      if (v.alive) v.load?.draw(r, is);
+      const { load } = v;
+      const rig = is.settle();
+      load?.rides(is);
+      if (load) r.flash(load.heap.flash);
+      rig.draw(r, v.running);
+      r.flash(0);
+      if (v.alive) load?.draw(r, is);
       this.finery.draw(v, is);
+      if (load) is.unsettle();
       this.under(is);
       if (is.boosting) this.flares(is);
     }
-    this.arms.draw(r, area);
+    const eye = this.view.behind && !this.podium ? eyeOf(cam) : null;
+    this.arms.draw(r, area, eye);
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);
     this.bout?.draw(r, area, cam);
     this.podium?.draw(r);
-    this.pieces.draw(r, this.view.behind && !this.podium ? eyeOf(cam) : null);
+    this.pieces.draw(r, eye);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
       const swing = Math.sin(j.age * 2.6) * 0.16;

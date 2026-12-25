@@ -13,14 +13,19 @@ const LINKS = 1.3;
 const WALL = { high: 4, up: 10, back: 8, size: 16, less: 2.5, apart: 15, ends: 0.35 } as const;
 /** The ground is pressed down before it: how broad that is, and how much brighter its crest. */
 const PRESSED = { wide: 34, much: 0.6 } as const;
+/** The line a missile leaves behind it, in blocks and seconds: how far apart its cubes lie, how big they
+ * are, for how long one is there. Longer, and six of them at once shut the view of whoever let them go. */
+const LINE = { every: 8, size: 10, lasts: 0.52 } as const;
+/** The white smoke about that, of a great one alone: a small one has none. */
+const SMOKE = { every: 30, size: 12, lasts: 0.45 } as const;
 /** What winds round a beam: how far apart they are along it, how far off it, how fast they turn. */
 const WINDS = { every: 13, off: 8, turns: 17 } as const;
 
 const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
 
-/** Behind a missile: fire, a fat white line that stays for a while, and in it the colour `m` of whoever
- * let it go. It leaves a bit of all that each step, so far apart: `gap` blocks; `k`: how
- * big all of it is. */
+/** Behind a missile: fire, and a line of cubes in the colour `m` of whoever let it go, so that one sees
+ * from anywhere whose it is and which way it came; smoke but a little, as that hid all of it. It leaves
+ * that behind each step, `gap` blocks further on; `k`: how big all of it is. */
 export function burns(
   fx: Effects,
   [x, y, z]: Vec3,
@@ -31,48 +36,48 @@ export function burns(
   k = 1,
 ): void {
   const { cubes } = fx;
-  for (let i = 0; i < 2; i++)
-    cubes.add({
-      x: x - dx * i * 6,
-      y: y - dy * i * 6,
-      z,
-      vx: -dx * 190 + half(fx) * 80,
-      vy: -dy * 190 + half(fx) * 80,
-      vz: half(fx) * 80,
-      size: (12 + cubes.roll() * 8) * k,
-      life: 0.14 + cubes.roll() * 0.13,
-      m: M.fire,
-      from: 0.7,
-      burnt: cubes.roll() * 0.3,
-    });
-  // so fast it goes that one a step would leave a dotted line
-  for (let on = 0; on < gap; on += 9 / k)
-    cubes.add({
-      x: x - dx * (10 + on),
-      y: y - dy * (10 + on),
-      z: z + half(fx) * 4,
-      vx: half(fx) * 26,
-      vy: half(fx) * 26,
-      vz: 8 + cubes.roll() * 14,
-      size: (18 + cubes.roll() * 11) * k,
-      life: (1 + cubes.roll() * 0.6) * k,
-      m: M.puff,
-      fall: -9,
-      drag: 1.3,
-      from: 0.45,
-      puff: 0.8,
-    });
   cubes.add({
-    x: x - dx * 8 + half(fx) * 12,
-    y: y - dy * 8 + half(fx) * 12,
-    z: z + half(fx) * 12,
-    vx: 0,
-    vy: 0,
-    vz: 5,
-    size: 10 * k,
-    life: 0.7,
-    m,
-    glow: 0.6,
+    x,
+    y,
+    z,
+    vx: -dx * 190 + half(fx) * 80,
+    vy: -dy * 190 + half(fx) * 80,
+    vz: half(fx) * 80,
+    size: (15 + cubes.roll() * 9) * k,
+    life: 0.14 + cubes.roll() * 0.13,
+    m: M.fire,
+    from: 0.7,
+    burnt: cubes.roll() * 0.3,
+  });
+  // so fast it goes that one a step may leave a dotted line
+  for (let on = cubes.roll() * LINE.every; on < gap; on += LINE.every)
+    cubes.add({
+      x: x - dx * (10 + on) + half(fx) * 5,
+      y: y - dy * (10 + on) + half(fx) * 5,
+      z: z + half(fx) * 5,
+      vx: 0,
+      vy: 0,
+      vz: 5,
+      size: LINE.size * (0.8 + cubes.roll() * 0.4) * k,
+      life: LINE.lasts * (0.8 + cubes.roll() * 0.4),
+      m,
+      glow: 0.6,
+    });
+  if (k < 1 || cubes.roll() > gap / SMOKE.every) return;
+  cubes.add({
+    x: x - dx * 14,
+    y: y - dy * 14,
+    z: z + half(fx) * 4,
+    vx: half(fx) * 50,
+    vy: half(fx) * 50,
+    vz: 10 + cubes.roll() * 16,
+    size: SMOKE.size * (0.8 + cubes.roll() * 0.5),
+    life: SMOKE.lasts * (0.8 + cubes.roll() * 0.6),
+    m: M.puff,
+    fall: -9,
+    drag: 1.3,
+    from: 0.45,
+    puff: 0.5,
   });
 }
 
