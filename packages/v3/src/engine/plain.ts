@@ -182,12 +182,24 @@ function darken(
   to: number,
   { n, ax, ay, bx, by, cx, cy, ox, oy, x, y }: Steps,
 ): void {
+  const row = wide * 4;
+  let lastU = NaN;
+  let lastV = NaN;
   for (let i = from; i < to; i += 3) {
     const a = (cells[i]! + 0.5) * n;
     const b = (cells[i + 1]! + 0.5) * n;
     const c = (cells[i + 2]! + 0.5) * n;
     const u = Math.floor(ox + ax * a + bx * b + cx * c - x - 0.5);
     const v = Math.floor(oy + ay * a + by * b + cy * c - y - 0.5);
+    if (u === lastU && v === lastV) continue;
+    lastU = u;
+    lastV = v;
+    // (half a million of them in a stadium, and nearly all fall right into it)
+    if (u >= x0 && v >= y0 && u + 1 < x1 && v + 1 < y1) {
+      const k = (u + v * wide) * 4 + 3;
+      points[k] = points[k + 4] = points[k + row] = points[k + row + 4] = 0;
+      continue;
+    }
     for (let q = Math.max(v, y0); q <= v + 1 && q < y1; q++)
       for (let p = Math.max(u, x0); p <= u + 1 && p < x1; p++) points[(p + q * wide) * 4 + 3] = 0;
   }

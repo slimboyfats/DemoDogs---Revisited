@@ -78,14 +78,19 @@ export function cloud(x: number, y: number, z = 0): number {
   const fx = soft(x - ix);
   const fy = soft(y - iy);
   const fz = soft(z - iz);
-  let sum = 0;
-  for (let k = 0; k < 8; k++)
-    sum +=
-      cubes[o + 4 + k]! *
-      (k & 1 ? fx : 1 - fx) *
-      ((k >> 1) & 1 ? fy : 1 - fy) *
-      (k >> 2 ? fz : 1 - fz);
-  return sum;
+  const gx = 1 - fx;
+  const gy = 1 - fy;
+  const gz = 1 - fz;
+  return (
+    cubes[o + 4]! * gx * gy * gz +
+    cubes[o + 5]! * fx * gy * gz +
+    cubes[o + 6]! * gx * fy * gz +
+    cubes[o + 7]! * fx * fy * gz +
+    cubes[o + 8]! * gx * gy * fz +
+    cubes[o + 9]! * fx * gy * fz +
+    cubes[o + 10]! * gx * fy * fz +
+    cubes[o + 11]! * fx * fy * fz
+  );
 }
 const soft = (t: number): number => t * t * (3 - 2 * t);
 

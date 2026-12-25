@@ -279,14 +279,17 @@ const SANDS = toned([M.beachDeep, M.beachDark, M.beach, M.beachLight], 2);
 /** What the sand is raked round, in rings: where that is, how big, and how far out they go. */
 const RAKED = { each: 23, out: 330 } as const;
 const raked = new Near(
-  [
-    ...[{ x: 0, y: 0, r: PLAZA.r }, BIGTOP, CAROUSEL, SLIDE, { ...SHOW, r: 120 }],
-    ...[
-      { ...STALLS, r: 226 },
-      { ...DODGEMS, r: 226 },
-      { ...CASTLE, r: 40 },
-    ],
-  ].flatMap(({ x, y, r }) => (x || y ? [x, -x] : [x]).map((u) => ({ x: u, y: u < 0 ? -y : y, r }))),
+  () =>
+    [
+      ...[{ x: 0, y: 0, r: PLAZA.r }, BIGTOP, CAROUSEL, SLIDE, { ...SHOW, r: 120 }],
+      ...[
+        { ...STALLS, r: 226 },
+        { ...DODGEMS, r: 226 },
+        { ...CASTLE, r: 40 },
+      ],
+    ].flatMap(({ x, y, r }) =>
+      (x || y ? [x, -x] : [x]).map((u) => ({ x: u, y: u < 0 ? -y : y, r })),
+    ),
   ({ r }) => r + RAKED.out,
 );
 
