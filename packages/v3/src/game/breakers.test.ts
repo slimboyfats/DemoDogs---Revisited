@@ -157,9 +157,12 @@ describe('the icebreakers of the frozen lake', () => {
     for (let i = 0; i < 1500; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
     const had = p.n;
     const is = sails(0, 0);
+    expect(ships().urges).toBe('Steer it into their planet');
     for (let t = 0; t < 8 && p.n === had; t += 0.25)
       stage.goes(0.25, () => ({ want: Math.atan2(p.y - is.y, p.x - is.x) }));
     const took = had - p.n;
+    // that was it, so nobody has to be told any more
+    expect([me.taken, ships().urges]).toEqual([is, null]);
     expect(took).toBeGreaterThan(300);
     expect(took).toBeLessThan(481);
     const { a } = is;
