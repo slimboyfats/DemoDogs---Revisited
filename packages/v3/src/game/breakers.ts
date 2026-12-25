@@ -114,6 +114,8 @@ export class Breakers implements Wonder {
   get urges(): string | null {
     const { me, deeds } = this.game;
     if (!(me.taken instanceof Ship) || deeds.of('sail') > 2) return null;
+    // it has been in there: that is said by then, and nobody has to be told to do it again
+    if (me.taken.raided > 0) return null;
     return this.bout.teams ? 'Steer it into their planet' : 'Run them all down';
   }
 

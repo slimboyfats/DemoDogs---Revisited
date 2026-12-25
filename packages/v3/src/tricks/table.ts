@@ -233,7 +233,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   mech: {
     kind: 'throw',
     called: 'BIG THROW',
-    says: 'lifts them, and throws.',
+    says: 'lifts and throws them.',
     tip: 'someone where you point',
     sign: [
       '....#####...',
