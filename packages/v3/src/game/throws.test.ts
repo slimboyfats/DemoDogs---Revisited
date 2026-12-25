@@ -392,7 +392,8 @@ describe('one that nobody drives', () => {
     drives[k] = was;
     expect(out).toBe(true);
     if (jumps) expect(least).toBe(300);
-    else expect(least).toBeLessThan(200);
+    // whoever drives is spared a part of it until their side is well ahead
+    else expect(least).toBeLessThan(230);
   });
 
   it('leaves whoever drives alone for a while after it', () => {

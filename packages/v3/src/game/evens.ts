@@ -14,9 +14,10 @@ import type { Vehicle } from './vehicle';
 const FAR = { teams: 2000, solo: 700 } as const;
 /** How many a side of four that people are on may be ahead before the others mind: before they stop
  * easing off, before they are after whoever drives more than they are after anybody, and before they
- * wait less with what they let go. That last one does the most: it is what to turn when they have
- * become better or worse at something. */
-const GIVES = { pace: 200, minds: 300, arms: 0 } as const;
+ * wait less with what they let go. The last two do the most, and are what to turn when they have become
+ * better or worse at something: with a trick for every make a side with somebody who drives won 46
+ * rounds in a hundred at `minds` 300, and it is 56 with 900. */
+const GIVES = { pace: 200, minds: 900, arms: 0 } as const;
 /** And on one's own: with so many less than the best of those who drive have, the others go as fast as
  * they can go anyway. The best of seven has a lot more than most of them, so there is somebody to
  * catch up with however well one does. */

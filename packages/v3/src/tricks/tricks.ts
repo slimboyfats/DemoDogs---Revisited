@@ -24,8 +24,9 @@ import type { Trick } from './trick';
 /** How much of its `fills` it takes until a trick is there again, for whoever drives (`mine`) and for those
  * nobody does (`theirs`): longer where everybody is on their own, as seven others have one there. How much
  * less yet for one who drives and is far `behind`. And how many ahead a side of people may be before the
- * others, who know better when to let theirs go, have them sooner for it (`gives`): with 0 a new driver won
- * one round in three. */
+ * others have theirs sooner for it, and their mates later (`gives`). That is no way to have people win more:
+ * with 900 and 1500 they won less, as whoever is at a trick brings nothing home meanwhile. `GIVES.minds` in
+ * game/evens.ts is. */
 const FILLS = {
   mine: { teams: 0.8, solo: 0.85 },
   theirs: { teams: 1, solo: 1.5 },

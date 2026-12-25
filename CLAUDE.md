@@ -363,7 +363,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
-  ahead first; turn that when rivals got better or worse: `arms` does most, `pace` next to nothing), and the golden bone
+  ahead first; turn that when rivals got better or worse: `arms`, `minds` do most, `pace` next to nothing), and the golden bone
   comes down nearer to whoever is behind; never where people are on both sides. Sides are mixed by weight (`Bout.side`).
   Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
   fields each time, thirty or more of them (of two rounds one may well end 2,000 apart, so sixteen tell little): how
@@ -705,7 +705,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is out of crates: while that has nothing on it, and as soon as it would strike somebody (`first`; the weapon waits). It is one
   sentence, seen coming, with something to be done about it, and led to whoever is about there where one points (`seeks`,
   `veers`). Rivals go by `use` in its row, never by a rule of their own. What evens makes out is `fills` and what comes off
-  (`part`), and people and rivals `FILLS` (tricks.ts), never how one drives. A new make needs its row, its file and its gear.
+  (`part`), people and rivals `FILLS` (tricks.ts), who wins in teams `GIVES.minds` (evens.ts; a trick more for mates loses rounds:
+  they bring less home), never how one drives. A new make needs its row, its file and its gear.
   `?tricks=none` is without. Judge it by 50 rounds: uses, hits, cubes, wins a make (`tools/lab/tricks/` in the shared folder).
 - **In V3's arenas whoever flips with a load on throws it** (game/throws.ts, fx/throws.ts; `?throws=none`: never). The magnet turns
   over with the car: all of the pile flies off that way as one great cube on a line of light, and comes back. Out it strikes, is home
