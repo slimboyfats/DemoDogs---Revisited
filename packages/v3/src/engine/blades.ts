@@ -1,3 +1,4 @@
+import { EDGED } from './edges';
 import { Program } from './gl';
 import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
@@ -315,6 +316,7 @@ ${CLOUDED}
 ${SHOWN}
 flat out mediump vec3 v_color;
 out mediump vec4 v_tone;
+out mediump vec2 v_on;         // where on it: from its one side to the other, and up it
 flat out mediump float v_shade;
 // some of what is random about a blade, 0 to 1 each
 vec4 dice(inout uint n) {
@@ -336,6 +338,7 @@ void main() {
   v_color = vec3(0.0);
   v_tone = vec4(1.0);
   v_shade = 0.0;
+  v_on = vec2(0.0);
   int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = int(a_square.w);
   bool tufts = u_tufts > 0.0;
   ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT}) : ivec2(cell % ${SIDE}, cell / ${SIDE});
@@ -397,7 +400,8 @@ void main() {
   lean *= stands / sqrt(1.0 + 0.6 * dot(lean, lean));
   float tip = stands / sqrt(1.0 + 0.6 * dot(lean, lean) / (stands * stands + 0.01));
   float wide = max(1.25, far * u_blades.z * 1.5);
-  float side = (corner == 1 || corner == 2 ? 0.5 : -0.5) * wide * (1.0 - 0.3 * up);
+  v_on = vec2(corner == 1 || corner == 2 ? 1.0 : 0.0, up);
+  float side = (v_on.x - 0.5) * wide * (1.0 - 0.3 * up);
   vec3 p = vec3(foot + lean * up + u_blades.xy * side, tip * up);
   float sun = textureLod(u_shadow, moving(throws(vec3(foot, 1.5) + u_sun * 0.4)), 0.0);
   vec3 color = living(t.rgb * mix(t.a * u_dusk, vec3(1.0), sun), foot, vec3(foot, 0.0) - u_eye, 9.0);
@@ -414,10 +418,15 @@ void main() {
   gl_Position = u_vp * vec4(p, 1.0);
 }`;
 const BLADES_FS = `${HEAD}
+${EDGED}
 flat in mediump vec3 v_color;
 in mediump vec4 v_tone;
+in mediump vec2 v_on;
 flat in mediump float v_shade;
 out vec4 o_color;
 void main() {
-  o_color = vec4(v_color * v_tone.rgb, says(0.0, v_tone.a, v_shade > 0.5));
+  // (it ends to both sides and at its tip; its foot goes over into the ground)
+  float told = edgy() ? says(0.0, edged(0x45u, clamp(v_on, 0.0, 1.0), dFdx(v_on) * FINER, dFdy(v_on) * FINER), gl_FragCoord.xy)
+    : says(0.0, v_tone.a, v_shade > 0.5);
+  o_color = vec4(v_color * v_tone.rgb, told);
 }`;

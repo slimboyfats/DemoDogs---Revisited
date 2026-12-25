@@ -622,6 +622,7 @@ void main() {
   v_shadow = moving(shadowed(c.p - vec3(c.still, 0.0), c.n));
 }`;
 export const thingFS = (cut = false): string => `${HEAD}
+${EDGED}
 uniform usampler2D u_coats;
 uniform sampler2DShadow u_shadow;
 uniform vec3 u_dusk;
@@ -646,7 +647,7 @@ void main() {
   uvec4 K = texelFetch(u_coats, ivec2(i & 2047, i >> 11), 0);
   vec3 c = vec3(K.r & 255u, K.r >> 8, K.g & 255u) / 255.0;
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
-  vec2 px = max(fwidth(v_uv) * FINER, 1e-4);
+  vec2 dx = dFdx(v_uv) * FINER, dy = dFdy(v_uv) * FINER, px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, K.a)) { discard; return; }' : ''}
   float stays = float(K.g >> 10) / 63.0;       // how bright it still is without the sun
   float groove = float((K.g >> 8) & 3u) * 0.04;
@@ -669,7 +670,7 @@ void main() {
     c *= mix(stays * u_dusk, vec3(1.0), sun);
   }
   float shines = float(K.a >> 8) / 255.0;
-  o_color = vec4(c * under(v_cloud, stays), says(shines, 0.0, sun < 0.5));
+  o_color = vec4(c * under(v_cloud, stays), edgy() ? says(shines, edged(K.b >> 8, f, dx, dy), gl_FragCoord.xy) : says(shines, 0.0, sun < 0.5));
 }`;
 
 /**

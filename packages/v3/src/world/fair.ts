@@ -609,7 +609,8 @@ function beyond(): Beyond {
     for (const { x: u, y: v, r, high, rock } of ISLANDS) {
       const k = 1 - Math.hypot(x - u, y - v) / r + (cloud(x / 420, y / 420, 8) - 0.5) * 0.4;
       if (k <= -0.05) continue;
-      if (k <= 0) return [0, M.foam];
+      // (white would only twinkle there: it is less than a point high)
+      if (k <= 0) return [0, M.water];
       const h = Math.floor(k * 1.35 * high);
       if (h < 1) return [0, rock ? M.stone : M.beachLight];
       if (rock) return [h, h > 2 ? M.grassLight : M.stone];
@@ -619,7 +620,7 @@ function beyond(): Beyond {
     if (far < 70) return [0, M.foam];
     // the waves lie along the shore, and it is darker further out
     const wave = Math.sin(far / 95 + cloud(x / 500, y / 500, 9) * 7);
-    if (far < 1500 && wave > 0.93) return [0, M.foam];
+    if (far < 1500 && wave > 0.93) return [0, far < 500 ? M.foam : M.water];
     return [0, far + cloud(x / 800, y / 800, 4) * 900 < 1150 ? M.water : M.waterDark];
   };
   const at = (v: number): number => Math.floor(v / size) * size;

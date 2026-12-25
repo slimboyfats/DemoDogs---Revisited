@@ -461,7 +461,9 @@ void main() {
     float far = length(way * u_point.zw) / 3.0, n = clamp(ceil(far), 2.0, 6.0);
     way /= n;
     smear = read(at);
-    for (float i = 1.0; i <= n; i++) smear += read(at - way * (i - roll));
+    // (half a point aside, now to the one and now to the other: that has the edges in it smooth as well)
+    vec2 aside = u_point.xy * vec2(0.5, -0.5);
+    for (float i = 1.0; i <= n; i++) smear += read(at - way * (i - roll) + (mod(i, 2.0) < 0.5 ? aside : -aside));
     smear /= n + 1.0;
     // over less than three points it is only on its way there
     smears = min(far, 1.0);

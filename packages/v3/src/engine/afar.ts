@@ -1,4 +1,5 @@
 import type { Area } from './area';
+import { EDGED } from './edges';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
 import { normalize, sides, type Mat4, type Vec3 } from './math';
@@ -110,11 +111,19 @@ uniform vec3 u_eye;
 uniform vec3 u_sun;
 uniform int u_which;           // which of the suns there is
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
+const vec3 U[5] = vec3[5](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0));
+const vec3 V[5] = vec3[5](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0));
 ${LIGHTS}
 flat out vec3 v_lit;
 flat out vec3 v_n;
 out vec3 v_p;
 out vec3 v_way;
+// how much wider a side is drawn that way: by a tenth of a point of the screen, which is the more of
+// the land the more one looks along it
+float hair(vec3 way) {
+  float far = length(v_way), k = dot(way, v_way) / far;
+  return 1e-4 * far * inversesqrt(max(1.0 - k * k, 1e-4));
+}
 void main() {
   int more = int(a_at.w);
   vec3 n = N[more & 7];
@@ -124,11 +133,16 @@ void main() {
   v_n = n;
   v_p = a_at.xyz;
   v_way = a_at.xyz - u_eye;
-  // a little lower than it says, so that it stays under the world's own ground where both are
-  gl_Position = u_vp * vec4(a_at.xy, a_at.z - 2.0, 1.0);
+  // a hair wider than it is, or the sky twinkles between them; and a little lower than it says, so
+  // that it stays under the world's own ground where both are
+  int c = gl_VertexID & 3, dir = min(more & 7, 4);
+  vec3 u = U[dir], v = V[dir];
+  vec3 wide = u * hair(u) * (c == 1 || c == 2 ? 1.0 : -1.0) + v * hair(v) * (c >= 2 ? 1.0 : -1.0);
+  gl_Position = u_vp * vec4(a_at.xyz + wide - vec3(0.0, 0.0, 2.0), 1.0);
 }`;
 const LAND_FS = `${HEAD}
 ${SHOWN}
+${EDGED}
 uniform float u_size;          // how big its blocks are
 flat in vec3 v_lit;
 flat in vec3 v_n;
@@ -165,7 +179,13 @@ void main() {
   float far = length(v_way);
   vec3 air = lowly(v_way / far);
   vec3 tint = air / max(air.r, max(air.g, air.b));
-  o_color = vec4(mix(c, air, haze(far) * tint * tint), 0.0);
+  float edge = 0.0;
+  if (edgy()) {
+    // each of its blocks ends where it does, or goes on in another colour
+    vec2 on = (top ? v_p.xy : abs(v_n.x) > 0.5 ? v_p.yz : v_p.xz) / u_size;
+    edge = edged(0x55u, fract(on), dFdx(on) * FINER, dFdy(on) * FINER);
+  }
+  o_color = vec4(mix(c, air, haze(far) * tint * tint), says(0.0, edge, gl_FragCoord.xy));
 }`;
 
 export class Afar {
@@ -422,7 +442,8 @@ function cloudy(many: number): Uint8Array {
   return out;
 }
 
-/** The four corners of a side of a block, in the order that turns them outwards: along and up. */
+/** The four corners of a side of a block, in the order that turns them outwards: along and up (`U` and
+ * `V` in the shader). */
 const SIDES = [
   { n: [1, 0, 0], u: 1, v: 2 },
   { n: [-1, 0, 0], u: 2, v: 1 },

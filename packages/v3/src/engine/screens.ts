@@ -118,5 +118,5 @@ void main() {
   vec2 f = abs(v_p - lamp);
   vec2 rim = smoothstep(0.5 - max(vec2(0.12), px), vec2(0.5), f) * min(vec2(1.0), 0.16 / px);
   c = min(c * 1.15, 1.0) * (1.0 - 0.5 * max(rim.x, rim.y)) + 0.02;
-  o_color = vec4(hazed(c, v_far), 0.12);
+  o_color = vec4(hazed(c, v_far), edgy() ? says(0.12, 0.0, gl_FragCoord.xy) : 0.12);
 }`;

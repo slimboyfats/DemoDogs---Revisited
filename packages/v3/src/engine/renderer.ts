@@ -925,7 +925,10 @@ export class Renderer {
       weave.open(Math.ceil(width * k), Math.ceil(height * k), sw, sh);
       shift = [(2 * weave.shift[0]) / sw, (2 * weave.shift[1]) / sh];
       vp = aside(vp, ...shift);
-    } else lens.open(width, height, w, h, false);
+    } else {
+      this.finely(0, !this.many);
+      lens.open(width, height, w, h, !this.many);
+    }
     const mirror = ice && under(vp, eye);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.62, 0.78, 0.95, 0);
@@ -980,7 +983,12 @@ export class Renderer {
       heaven();
       gl.enable(gl.CULL_FACE);
       gl.enable(gl.BLEND);
-      gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.SRC_ALPHA);
+      gl.blendFuncSeparate(
+        gl.ONE,
+        gl.SRC_ALPHA,
+        gl.ZERO,
+        !woven && !this.many ? gl.ZERO : gl.SRC_ALPHA,
+      );
     }
     if (tops.length) {
       p = (some ? programs.lawn : programs.ground).use();
@@ -1053,7 +1061,7 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     // what is seen through something shines through it as well, and has the edges it had
-    const tells = woven && !this.many;
+    const tells = !this.many;
     gl.blendFuncSeparate(
       ...([gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO] as const),
       tells ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA,
