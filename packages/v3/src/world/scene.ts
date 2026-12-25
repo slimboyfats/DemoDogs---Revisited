@@ -15,6 +15,7 @@ import { LEVEL, SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
 import { kindOf } from './kinds';
+import { hourOf, type Mood } from './moods';
 import type { Orders } from './orders';
 import { farOff, letGo, makeModel, Solid, type Afar, type Model } from './solid';
 import { racingLine } from './track';
@@ -215,6 +216,9 @@ export class Scene implements Still {
   readonly high: number;
   /** What it is like off the ground. */
   air: Air;
+  /** What hour it is there once it is restored, where it has several: its sunny day, unless somebody
+   * has said so before. */
+  mood: Mood | undefined;
   /** All there is of it, where it is looked at from every side, and how far off anything is kept of
    * it where that is too much. */
   readonly whole?: Area;
@@ -372,9 +376,11 @@ export class Scene implements Still {
 
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
-    const { day, tyres } = worldOf(this.name);
+    const { day, tyres, hours } = worldOf(this.name);
+    const { mood = hours?.all[0] } = this;
     this.r.still = this;
-    this.r.place(day, ...tyres);
+    this.r.place(mood?.day ?? day, ...tyres);
+    this.r.hour(hours && mood && hourOf(hours, mood));
     this.things.clear((s) => {
       s.free(this.r);
     });
@@ -415,7 +421,8 @@ export class Scene implements Still {
     this.r.screens.all = this.laid.screens ?? [];
     this.land.heal();
     for (const spot of this.laid.scenery ?? []) {
-      const model = this.model(spot.name);
+      const made = this.model(spot.name);
+      const model = spot.bare ? { ...made, crowd: null } : made;
       const reach = model.h.reach * model.scale;
       const z = spot.z + model.h.middle[2] * model.scale;
       this.scenery.add({ model, m: this.stood(spot), x: spot.x, y: spot.y, z, reach });
@@ -719,7 +726,8 @@ export class Scene implements Still {
       if (blown) gusts.feel(f.x, f.y, t, f.own);
       const start = blown ? gusts.hop * 16 : 0;
       const z = f.z + Math.max(cheers.z, start);
-      this.watcher(f, cheers.up || start > 1, f.x, f.y, z, f.a + (f.own - 0.5) * 0.7);
+      const up = cheers.up || start > 1;
+      this.watcher(f, up, f.x, f.y, z, f.a + (f.own - 0.5) * 0.7, start < 1);
     };
     const flag = (f: Pole): void => {
       if (sees && !r.sees(f.x, f.y, f.z, FLAG)) return;
@@ -822,14 +830,22 @@ export class Scene implements Still {
     this.watcher(f, Math.floor(s * 8 + f.own * 4) % 2 === 0, x, y, z, Math.atan2(vy, vx));
   }
 
-  /** One of the crowd at a place, its paws up in the air or not. */
-  private watcher(f: Fan, up: boolean, x: number, y: number, z: number, a: number): void {
+  /** One of the crowd at a place, its paws up in the air or not, and whether it sits still. */
+  private watcher(
+    f: Fan,
+    up: boolean,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    sits = false,
+  ): void {
     const h = this.watchers[up ? 1 : 0]![f.look]!;
     const m = this.at(x, y, z, a, h.middle[0] * f.big, h.middle[1] * f.big);
     if (f.big !== 1) for (let i = 0; i < 12; i++) m[i]! *= f.big;
     if (f.fled) this.r.draw(h, m);
     // nobody sees the shadow on the seats of one who is only so high in the picture
-    else this.r.put(h, m, 0, 0, f.held || !this.sees || this.r.size(x, y) < SHADES);
+    else this.r.put(h, m, 0, 0, f.held || !this.sees || this.r.size(x, y) < SHADES, sits);
   }
 
   /** Where a thing's blocks go when its middle stands on a spot. */

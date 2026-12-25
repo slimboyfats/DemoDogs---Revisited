@@ -8,7 +8,7 @@ import { LOT } from './scrap';
 import { aside, blankGame } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
-type Where = 'arena' | 'moon' | 'fair';
+type Where = 'arena' | 'moon' | 'fair' | 'gulch';
 /** It takes a while to stand one up: each is there once. */
 const games = new Map<Where, Game>();
 function gameIn(world: Where): Game {
@@ -268,7 +268,8 @@ test.each(['arena', 'moon', 'fair'] as const)(
   },
 );
 
-test.each(['moon', 'fair'] as const)('%s: friends stand side by side while they pick', (name) => {
+const PICKS = ['moon', 'fair', 'gulch'] as const;
+test.each(PICKS)('%s: friends stand side by side while they pick', (name) => {
   const game = gameIn(name);
   const crew = ['wasp', 'mule', 'tank', 'mech', 'skitter', 'streak', 'hauler', 'bigpaw'] as const;
   game.lineUp({ crew, mine: 2, seed: 1, rivals: 1 });

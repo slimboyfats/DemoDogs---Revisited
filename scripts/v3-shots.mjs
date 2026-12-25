@@ -138,6 +138,7 @@ const ARENAS = {
       bruiser: [-1478, -78, 3.45, 420, 120, 60, 60],
       wasp: [-1420, -190, 3.6, 430, 40],
     },
+    clear: true,
     blasts: [],
     rolls: [-1250, 0, Math.PI, 560, 'skitter'],
     at: 0.3,
