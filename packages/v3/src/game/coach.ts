@@ -22,8 +22,10 @@ const LATE = 13;
 /** How soon after the start the great thing of an arena is told of, wherever one is, and how near to
  * it one is told sooner. */
 const GREAT = { after: 40, near: 700, next: 24 } as const;
-/** From how many seconds after the start on one is told how to throw, whoever is there to be hit. */
+/** From how many seconds after the start on one is told how to throw, whoever is there to be hit; and what
+ * one's own vehicle can do: that far before the start as well, with nothing to do yet but to read. */
 const THROWS = 24;
+const OWN = { before: 1.5, after: 8 } as const;
 
 /** One thing there is to know. */
 interface Lesson {
@@ -83,6 +85,18 @@ const FIRST: readonly Lesson[] = [
     only: 'solo',
     when: (game) => loaded(game) >= LOADED / 2,
   },
+];
+/** What the make one drives can do and no other: once for each of them, while the button is for that. */
+const own = ({ me, race }: Game, { tricks }: Bout): Lesson[] => {
+  const row = tricks.first(me) ? tricks.row(me) : null;
+  if (!row) return [];
+  const says = `Yellow ring: ${row.called} ${row.tip}`;
+  const when = (): boolean =>
+    tricks.ready(me) && (race.clock < -OWN.before || race.clock > OWN.after || tricks.apt(me));
+  return [{ id: row.kind, says, when, counts: () => Number(!tricks.ready(me)) }];
+};
+/** Then what one does with one's blocks, and with what is out of a crate. */
+const NEXT: readonly Lesson[] = [
   {
     id: 'shoot',
     says: 'Someone in the red corners? Press the yellow ring',
@@ -97,14 +111,6 @@ const FIRST: readonly Lesson[] = [
     counts: (_, { throws }) => throws.mine,
   },
 ];
-/** What the make one drives can do and no other: once for each of them, as it would strike somebody. */
-const own = ({ me }: Game, { tricks }: Bout): Lesson[] => {
-  const row = tricks.first(me) ? tricks.row(me) : null;
-  if (!row) return [];
-  const says = `Yellow ring: ${row.called} ${row.tip}`;
-  const when = (): boolean => tricks.ready(me) && tricks.apt(me);
-  return [{ id: row.kind, says, when, counts: () => Number(!tricks.ready(me)) }];
-};
 /** And what comes after the great thing of the arena. */
 const THEN: readonly Lesson[] = [
   {
@@ -283,7 +289,7 @@ export class Coach {
       !now.has(l.id) &&
       (!l.only || l.only === bout.rules) &&
       l.when(game, bout);
-    const all = [...FIRST, ...own(game, bout), ...this.great(clock, bout), ...THEN];
+    const all = [...FIRST, ...own(game, bout), ...NEXT, ...this.great(clock, bout), ...THEN];
     const lesson = all.find(fits);
     if (!lesson) return;
     now.add(lesson.id);
@@ -313,4 +319,4 @@ export class Coach {
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>
   // but for what was not there then
-  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');
+  rounds < 3 ? [] : [...FIRST, ...NEXT, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');
