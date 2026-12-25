@@ -37,6 +37,24 @@ export const ARENA_ARMS = [
   'twister',
   'strike',
 ] as const satisfies readonly (typeof ARMS)[number][];
+/** The same where every make has a trick of its own instead of a missile for nothing now and then: as many
+ * missiles are let go in a round like that. */
+export const TRICK_ARMS = [
+  'missile',
+  'hook',
+  'missile',
+  'salvo',
+  'wave',
+  'missile',
+  'laser',
+  'glove',
+  'missile',
+  'ball',
+  'missile',
+  'twister',
+  'missile',
+  'strike',
+] as const satisfies readonly (typeof ARMS)[number][];
 export const CARGO = [...PLENTY, ...ARMS] as const;
 export type Arm = (typeof ARMS)[number];
 export type Cargo = (typeof CARGO)[number];

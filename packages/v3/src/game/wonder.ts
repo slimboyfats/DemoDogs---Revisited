@@ -118,7 +118,7 @@ export function wonderIn(game: Game, bout: Bout): Wonder | null {
   const s = is as Solid | null;
   if (!s) return null;
   if (s.model.kind.launches === 'shot') {
-    if (game.changes) return new Cannon(game, bout, s);
+    if (game.changing) return new Cannon(game, bout, s);
     game.world.remove(s);
     return null;
   }

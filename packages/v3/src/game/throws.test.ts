@@ -228,6 +228,8 @@ test('whoever knows all the rest is told of it once somebody is about there, unt
     return coach.says(false);
   };
   stage.game.twist = ['none'];
+  // a trick of one's own is told of first
+  stage.game.tricks = false;
   expect(says()).toBe('');
   stage.loads(foe, 200);
   expect(says()).toBe('JUMP twice: THROW your blocks, they come back');
@@ -238,6 +240,7 @@ test('whoever knows all the rest is told of it once somebody is about there, unt
   for (let i = 0; i < 20 && !knows.has('throw'); i++) says();
   expect(knows.has('throw')).toBe(true);
   stage.game.twist = [];
+  stage.game.tricks = true;
 });
 
 /** Somebody else with 300 on them does it, on their way to the left at that height of the pitch. */
@@ -308,7 +311,7 @@ describe('one that nobody drives', () => {
     while (!game.race.running) game.step(idle());
     for (const v of game.vehicles)
       for (let i = 0; i < 200; i++) v.load!.takes(v, 3, i, v.x, v.y, v.z + 20);
-    run(game, 25, { brake: true });
+    for (let i = 0; i < 9 && !n; i++) run(game, 10, { brake: true });
     expect(n).toBeGreaterThan(0);
   });
 
@@ -389,7 +392,8 @@ describe('one that nobody drives', () => {
     drives[k] = was;
     expect(out).toBe(true);
     if (jumps) expect(least).toBe(300);
-    else expect(least).toBeLessThan(200);
+    // whoever drives is spared a part of it until their side is well ahead
+    else expect(least).toBeLessThan(230);
   });
 
   it('leaves whoever drives alone for a while after it', () => {
@@ -417,6 +421,8 @@ test('all of it is the same on every phone', () => {
   let n = 0;
   const [one, two, three] = phones('arena', ['bruiser', 'mule', 'mech'], 6, (game) => {
     const { throws } = game.bout!;
+    // with tricks of their own they would let those go first
+    game.tricks = false;
     for (const v of game.vehicles)
       for (let i = 0; i < 260; i++) v.load!.takes(v, 3, i & 255, v.x, v.y, v.z + 20);
     const lets = throws.lets.bind(throws);

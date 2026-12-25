@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { Mat4 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import type { Solid } from '../world/solid';
+import { LOOMS } from './pieces';
 import { onTheRoad } from './testing';
 
 test('a piece right before the eye is drawn smaller about its middle, one far off as it is', () => {
@@ -27,8 +28,8 @@ test('a piece right before the eye is drawn smaller about its middle, one far of
   for (const off of [1, 3, 40]) game.pieces.draw(r, [p.px + p.reach * off, p.py, p.pz]);
   game.pieces.draw(r);
   const [near, by, far, free] = drawn;
-  expect(wide(near!)).toBeCloseTo(0.2, 2);
-  expect(wide(by!)).toBeCloseTo(0.6, 2);
+  expect(wide(near!)).toBeCloseTo(LOOMS, 2);
+  expect(wide(by!)).toBeCloseTo(LOOMS * 3, 2);
   expect(wide(far!)).toBeCloseTo(1, 5);
   expect(wide(free!)).toBeCloseTo(1, 5);
   middle(near!).forEach((at, i) => expect(at).toBeCloseTo([p.px, p.py, p.pz][i]!, 1));

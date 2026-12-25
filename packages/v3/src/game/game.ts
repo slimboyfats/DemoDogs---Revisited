@@ -10,7 +10,7 @@ import { Effects, LAWN, LEAFY, PALE } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
 import { leaves, ring, tailOf } from '../fx/trails';
-import { CARGO_LOOKS, type Cargo } from '../models/pickups';
+import { ARENA_ARMS, CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
 import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
@@ -459,9 +459,11 @@ export class Game {
    * throws in, 0 to 1: the dice are the same ones every time it is opened. */
   twisted: readonly Twist[] = [];
   twist: readonly string[] = [];
-  /** Whether arenas change in the middle of a round: told not to by `?change=none`. */
+  /** Whether arenas change in the middle of a round: told not to by `?change=none` (`changing`). */
   changes = true;
   luck = 0;
+  /** Whether every make has a trick of its own in an arena. */
+  tricks = true;
   /** Whether whoever flips lets go of all they carry (throws.ts). */
   flings = true;
 
@@ -619,6 +621,12 @@ export class Game {
    * is set on this phone. */
   get skill(): number {
     return (this.party ?? this).rivals;
+  }
+
+  /** Whether an arena has what changes it in the middle of this round. `?change=none` is for whoever
+   * plays by themselves: friends have to have one and the same round. */
+  get changing(): boolean {
+    return this.changes || this.party !== null;
   }
 
   /** Whether it all but stands still now. */
@@ -818,10 +826,11 @@ export class Game {
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
+    if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
       // there one is put together out of one's blocks
       if (v.driven) this.lets(v, bout.starts(i), 0);
-      this.arms.give(v, 'missile', ARMED.first);
+      if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
     }
     this.magnets.starts();
     this.starts.begins();
@@ -1035,6 +1044,7 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
+      if (running && this.bout) c = this.bout.tricks.drives(v, c);
       const thump = v.step(this.dt, c, this.footing(v));
       if (v.flying) this.did(v, 'air', this.dt);
       this.find(v);
@@ -1390,7 +1400,9 @@ export class Game {
       v.cool = spec.gun.every;
       this.fire(v, o, far, false);
     }
+    const own = this.bout?.tricks.takes(v, c);
     if (!c.big) v.spent = false;
+    else if (own) v.spent ||= this.bout!.tricks.press(v, c);
     else if (v.special) this.arms.hold(v);
     else if (!v.spent && v.reload <= 0 && v.rockets > 0 && v.has(spec.big.part)) {
       v.reload = spec.big.every;
@@ -1862,7 +1874,7 @@ export class Game {
     if (this.bout) {
       this.bout.joins(n, i);
       this.bout.returns(n, v);
-      this.arms.give(n, 'missile', ARMED.again);
+      if (!this.bout.tricks.row(n)) this.arms.give(n, 'missile', ARMED.again);
     }
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
@@ -2328,7 +2340,8 @@ export class Game {
   /** In through the wall of a house, or out of it again: it costs some speed, and a car some of its
    * nose. One that is too slow is stopped by it, as by anything that stands. */
   private enter(v: Vehicle, s: Solid, { x, y, z, v: speed }: Touch): boolean {
-    const { ram, mass } = v.spec;
+    const { ram } = v.spec;
+    const mass = this.bout?.weighs(v) ?? v.spec.mass;
     const { breach, each } = this.bout ? WALLS : HOUSES;
     if (Math.max(speed, v.flying ? -v.vz : 0) * ram < breach) return false;
     this.bout?.smash.breaks(v, s, { x, y, z });
@@ -2503,6 +2516,7 @@ export class Game {
         if (a.asleep || b.asleep || a.taken || b.taken) continue;
         if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
         if (!a.alive || !b.alive || a.hook?.to === b || b.hook?.to === a) continue;
+        if (this.bout?.tricks.meets(a, b)) continue;
         if (this.bout?.smash.strikes(a, b)) continue;
         const t = bump(a, b);
         if (!t) continue;
@@ -2845,6 +2859,7 @@ export class Game {
     this.magnets.leftovers(r);
     const eye = this.view.behind && !this.podium ? eyeOf(cam) : null;
     this.arms.draw(r, area, eye);
+    this.bout?.tricks.draw(r);
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);

@@ -117,16 +117,16 @@ export function allOf(game: Game, bout: Bout, wonder: Wonder | null): Wonder | n
 }
 
 function secondIn(game: Game, bout: Bout): Wonder | null {
-  const { changes, world } = game;
+  const { changing, world } = game;
   const { rails, burgled } = bout.arena;
-  if (rails) return changes ? new Heist(game, bout, rails) : null;
-  if (burgled) return changes ? new Burglar(game, bout) : null;
+  if (rails) return changing ? new Heist(game, bout, rails) : null;
+  if (burgled) return changing ? new Burglar(game, bout) : null;
   const ships: Solid[] = [];
   world.near(0, 0, 1e4, (s) => {
     if (s.model.kind.launches === 'helm') ships.push(s);
-    else if (!changes && s.model.name === 'breaker-ice') world.remove(s);
+    else if (!changing && s.model.name === 'breaker-ice') world.remove(s);
   });
-  if (changes) return ships.length ? new Breakers(game, bout, ships) : null;
+  if (changing) return ships.length ? new Breakers(game, bout, ships) : null;
   for (const s of ships) world.remove(s);
   return null;
 }

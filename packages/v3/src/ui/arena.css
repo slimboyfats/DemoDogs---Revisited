@@ -129,6 +129,22 @@
   width: 36px;
   height: 36px;
 }
+/* what one's own make can do is on its way back: the ring fills up, and then it is there */
+#hud.arena #big.charges {
+  background: #14161d85;
+}
+#hud.arena #big.charges svg {
+  opacity: 0.42;
+}
+#hud.arena #big.there {
+  animation: armed 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+/* somebody is where it would strike them */
+#hud.arena #big.now {
+  background: #ffb21f;
+  color: #14161d;
+  animation: now 0.24s ease-in-out infinite alternate;
+}
 /* one that is counted has less room for its sign */
 #hud.arena #big:has(i) svg {
   width: 29px;
@@ -150,6 +166,7 @@
   padding: 5px 9px;
   border-radius: 6px;
   background: #14161dc9;
+  color: #fff;
   font-size: 13px;
   white-space: nowrap;
   opacity: 0;
@@ -395,12 +412,13 @@
   .arena ~ #gear:not([hidden]) ~ #full {
     top: 122px;
   }
+  /* as wide as the page: under what there is at its right edge */
   .arena #tip,
   .arena #tells {
-    top: 128px;
+    top: 164px;
   }
   .arena:has(#tip:not(:empty)) #tells {
-    top: 162px;
+    top: 198px;
   }
   /* the list of who has the most is in the way there */
   .arena:has(#score.solo) :is(#tip, #tells) {
