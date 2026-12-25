@@ -136,6 +136,16 @@ export const STAR = [
   '.####.####.',
   '.##.....##.',
 ] as const;
+/** Over whoever has it in for the one here. */
+export const HORNS = [
+  '##........##',
+  '##........##',
+  '###......###',
+  '.##......##.',
+  '.####..####.',
+  '..########..',
+  '...######...',
+] as const;
 /** What there is to be won in all the arenas together. */
 export const CUP = [
   '..########..',

@@ -77,6 +77,7 @@ import { DRESSED, dressed } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
 import { FRAMED, FRAMES } from './screens';
+import { SIGNED } from './signs';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { HUGE, STADIUM } from './stadium';
 import { TIFO, TIFOS } from './tifo';
@@ -281,6 +282,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'prize-bone': goldenBone,
   ...PODIUM,
   ...WORN,
+  ...SIGNED,
 };
 
 const BIG: Readonly<Record<string, number>> = {

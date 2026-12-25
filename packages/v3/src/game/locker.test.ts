@@ -143,4 +143,26 @@ describe('a locker', () => {
     });
     expect(stashOf(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
   });
+
+  it('knows what is nearest to being won by what was done in a round', () => {
+    const locker = new Locker(stash());
+    // nothing was done that counts, or not here
+    expect(locker.nearest(does(new Deeds()), 'arena')).toBeNull();
+    const deeds = does(new Deeds(), ['round'], ['got', 2000], ['wreck']);
+    locker.counts(deeds, 'arena');
+    // one more rival of three is less than nine tenths of a heap of blocks
+    expect(prizeOf(locker.nearest(deeds, 'arena')!)).toMatchObject({
+      deed: 'wreck',
+      where: 'arena',
+    });
+    // where that is not won it is the rounds themselves
+    expect(prizeOf(locker.nearest(deeds, 'moon')!)).toMatchObject({ deed: 'round', where: 'any' });
+    // nor is what would take a whole week like that
+    const slow = does(new Deeds(), ['air', 2]);
+    locker.counts(slow, 'moon');
+    expect(locker.nearest(slow, 'moon')).toBeNull();
+    // what is won already is not told of
+    const all = new Locker({ ...stash(), has: [...PRIZES] });
+    expect(all.nearest(deeds, 'arena')).toBeNull();
+  });
 });

@@ -172,6 +172,18 @@ export interface Hit {
   readonly spoils: number;
 }
 
+/** Which of two sides the one is on that has this place in a list of so many, the last of whom people
+ * drive. */
+export function sideOf(i: number, all: number, people: number): number {
+  const first = all - people;
+  // those who play together are on one side, or on both if they are too many
+  if (i >= first) return Math.floor((i - first) / SIDE) % 2;
+  // the others stand in the list by how heavy they are: some of each go to both
+  const mates = Math.max(0, SIDE - people);
+  const by = (k: number): number => Math.floor((k * mates) / first + 0.5);
+  return by(i + 1) > by(i) ? 0 : 1;
+}
+
 /**
  * A round in an arena: everything that blows up goes to cubes, every vehicle is a magnet for them,
  * and whoever has the most of them when the time is up has won.
@@ -293,14 +305,7 @@ export class Bout {
 
   /** Which side the one is on that has this place in the list. */
   private side(i: number): number {
-    if (!this.teams) return i;
-    const first = this.all - this.people;
-    // those who play together are on one side, or on both if they are too many
-    if (i >= first) return Math.floor((i - first) / SIDE) % 2;
-    // the others stand in the list by how heavy they are: some of each go to both
-    const mates = Math.max(0, SIDE - this.people);
-    const by = (k: number): number => Math.floor((k * mates) / first + 0.5);
-    return by(i + 1) > by(i) ? 0 : 1;
+    return this.teams ? sideOf(i, this.all, this.people) : i;
   }
 
   /** A vehicle joins, or is back: it has a side, and room for cubes. */
