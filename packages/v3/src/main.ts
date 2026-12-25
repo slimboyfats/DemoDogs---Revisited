@@ -244,6 +244,8 @@ async function play(open: Site): Promise<void> {
   // has those two come up, `?twist=none` nothing
   if (!still) game.luck = Math.random();
   game.twist = query.get('twist')?.split(',') ?? [];
+  // and with `?throws=none` a flip is only a flip, however much one carries
+  game.flings = query.get('throws') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {

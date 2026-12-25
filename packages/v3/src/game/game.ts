@@ -305,6 +305,9 @@ export interface Noise {
     | 'gulp'
     | 'drum'
     | 'horn'
+    | 'winds'
+    | 'throw'
+    | 'catch'
     | 'prize';
   readonly x: number;
   readonly y: number;
@@ -437,6 +440,8 @@ export class Game {
   twisted: readonly Twist[] = [];
   twist: readonly string[] = [];
   luck = 0;
+  /** Whether whoever flips lets go of all they carry (throws.ts). */
+  flings = true;
 
   constructor(
     readonly r: Renderer,

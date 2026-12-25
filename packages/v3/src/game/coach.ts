@@ -84,6 +84,12 @@ const FIRST: readonly Lesson[] = [
     when: ({ me }) => me.special !== null && me.prey !== null,
     counts: ({ me }) => -(me.special?.left ?? 0),
   },
+  {
+    id: 'throw',
+    says: 'JUMP twice: THROW your blocks, they come back',
+    when: (game, bout) => bout.throws.may(game.me) && ahead(game, bout, NEAR.has),
+    counts: (_, { throws }) => throws.mine,
+  },
 ];
 /** And what comes after the great thing of the arena. */
 const THEN: readonly Lesson[] = [
@@ -128,7 +134,11 @@ const THEN: readonly Lesson[] = [
     id: 'flip',
     says: 'JUMP twice to FLIP right into them',
     when: (game, bout) =>
-      !game.world.air.slams && game.race.clock > 45 && ahead(game, bout, 0) && game.me.ahead > 200,
+      !game.world.air.slams &&
+      !bout.throws.may(game.me) &&
+      game.race.clock > 45 &&
+      ahead(game, bout, 0) &&
+      game.me.ahead > 200,
     counts: ({ me }) => Number(me.flips > 0),
   },
   {
@@ -278,4 +288,5 @@ export class Coach {
 
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>
-  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id);
+  // but for what was not there then
+  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');
