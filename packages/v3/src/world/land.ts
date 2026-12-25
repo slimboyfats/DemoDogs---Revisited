@@ -4,6 +4,7 @@ import { sq } from '../engine/exact';
 import type { Mesh } from '../engine/mesher';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
+import { sent } from '../engine/spent';
 import type { Pool } from '../work/pool';
 import type { WorldName } from './worlds';
 import {
@@ -51,6 +52,9 @@ const BITS = SQUARE / BIT;
 const UNKNOWN = 255;
 /** So far one goes in a big world before it is looked over again for squares that are wanted. */
 const STEP = 16;
+/** And every so many pictures while any of them is missing: less than half as many as one that nobody
+ * asks for any more is still built for. */
+const ASKS = 4;
 /** How much of it one takes in to either side, for each block further off: a little more than there is
  * room for on any screen. */
 const TAKES_IN = 1.45;
@@ -196,11 +200,16 @@ export class Land {
 
   /** Look over the bit of a square that `i` is in, as no builder has done that yet. In an arena that
    * is only how high it is: cubes fly all over it and ask for no more, and what it is made of takes
-   * a hundred times as long. Whoever does want that asks for it column by column. */
+   * a hundred times as long. Whoever does want that asks for it column by column. And where nothing
+   * was dug it is that one column: they ask here and there, and hardly ever for the next one. */
   private survey(s: Square): void {
     const p = this.bit;
-    const u = (this.i % SQUARE) >> 3;
-    const v = Math.floor(this.i / SQUARE) >> 3;
+    const [c, r] = [this.i % SQUARE, Math.floor(this.i / SQUARE)];
+    if (this.lies && !s.digs.length) {
+      s.heights[this.i] = this.lies(s.a * SQUARE + c, s.b * SQUARE + r);
+      return;
+    }
+    const [u, v] = [c >> 3, r >> 3];
     const x0 = s.a * SQUARE + u * BIT;
     const y0 = s.b * SQUARE + v * BIT;
     if (this.lies) {
@@ -212,12 +221,11 @@ export class Land {
       this.note(s, p, u * BIT, v * BIT);
       if (!s.digs.length) return;
     }
-    if (s.digs.length) {
-      p.whole.set(p.height);
-      takeOut(p, x0, y0, s.digs);
-    }
-    for (let j = 0; j < BIT; j++)
-      s.heights.set(p.height.subarray(j * BIT, (j + 1) * BIT), u * BIT + (v * BIT + j) * SQUARE);
+    p.whole.set(p.height);
+    takeOut(p, x0, y0, s.digs);
+    for (let j = 0, k = 0; j < BIT; j++)
+      for (let i = 0, at = u * BIT + (v * BIT + j) * SQUARE; i < BIT; i++)
+        s.heights[at++] = p.height[k++]!;
   }
 
   private note(s: Square, p: Patch, i: number, j: number): void {
@@ -338,6 +346,7 @@ export class Land {
         const old = s.h;
         const changed = s.shown + digs.length > 0;
         s.h = this.laid(done.mesh, digs.length > 0);
+        sent(done.mesh);
         if (old) this.gives(old);
         else this.built++;
         s.soil = done.soil;
@@ -419,9 +428,11 @@ export class Land {
     eye.dy = Math.cos(heading);
     eye.x = at[0] - eye.dx * away;
     eye.y = at[1] - eye.dy * away;
-    // of a big world it is the same ones as long as all are there and one is about where one was
+    // of a big world it is the same ones as long as all are there and one is about where one was; and
+    // the builders take some pictures for whatever is not
     const { last } = this;
-    if (this.sees === Infinity || last.missing || sq(x - last.x) + sq(y - last.y) > STEP * STEP) {
+    const asks = last.missing && this.frame % ASKS === 0;
+    if (this.sees === Infinity || asks || sq(x - last.x) + sq(y - last.y) > STEP * STEP) {
       last.missing = this.asks(area, x, y);
       last.x = x;
       last.y = y;
