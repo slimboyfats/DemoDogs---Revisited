@@ -393,7 +393,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   more. What was destroyed comes down again first where somebody who drives has got nothing for a while, before where
   they are heading (`DULL` in game/drops.ts). What is unloaded at one go is a feast there the bigger it was
   (`Bout.feasts`, `Planet.feast`). Judge a change by whole rounds (`ten/reports/5/rnd.ts` in the shared folder): how long
-  one gets nothing at all, how often who is ahead with 30 seconds to go still loses, and that nobody runs away with it.
+  one gets nothing at all, how often who is ahead with 30 seconds to go still loses, and that nobody runs away with it. With
+  all in it, over 80 rounds in teams, whoever leads with 30 seconds to go wins 56 per cent, and the lead changes for the
+  last time 4 seconds before the end. Taking away the double count, or only 7 to 70 per cent of what `Evens` does near
+  the end, has a lead hold in 65 to 88 per cent and change for the last time 16 to 48 seconds before the end
+  (`ten/reports/5.md`).
 - **How one smashes in the arena matters** (game/bout.ts `rammed`, `AIMED`; chains.ts, debts.ts). Into the side of
   somebody or from behind it takes the most, along them next to nothing, and nose to nose only the slower one loses, both
   are thrown back; who struck goes on through and the other one is sent off (`sends`). `rammed` gets how fast each of them
