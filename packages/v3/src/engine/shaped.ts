@@ -61,15 +61,7 @@ export function shaped(
 ): Shaped {
   // from far above a big thing in coarse does as well
   const big = scale === 1 && Math.min(vol.sx, vol.sy) > 16;
-  const { cells } = vol;
-  let count = 0;
-  let windows = false;
-  for (let i = 0; i < cells.length; i++) {
-    const m = cells[i]!;
-    if (!m) continue;
-    count++;
-    if (shatters(m)) windows = true;
-  }
+  const { count, windows } = tally(vol);
   return {
     vol,
     mesh: meshVolume(vol),
@@ -95,22 +87,81 @@ export function distant(vol: Volume, scale: number): Distant {
   return { looks, casts: casts ?? { n: 1, cells: skin(v) } };
 }
 
+/** How many blocks a thing has, and whether there is glass among them that a blast breaks. */
+function tally({ cells }: Volume): { count: number; windows: boolean } {
+  told.count = 0;
+  told.windows = false;
+  // (a stretch at a time: engine/mesher.ts tells why)
+  for (let i = 0; i < cells.length; i += 1024) tallyRow(cells, i, Math.min(i + 1024, cells.length));
+  return { ...told };
+}
+
+const told = { count: 0, windows: false };
+
+function tallyRow(cells: Uint8Array, from: number, to: number): void {
+  let count = told.count;
+  let { windows } = told;
+  for (let i = from; i < to; i++) {
+    const m = cells[i]!;
+    if (m === 0) continue;
+    count++;
+    if (shatters(m)) windows = true;
+  }
+  told.count = count;
+  told.windows = windows;
+}
+
+/** Room for the places of the blocks that show, used again for the next thing. */
+let places = new Uint8Array(4096 * 3);
+
 /** Where the blocks are that show. */
 function skin({ sx, sy, sz, cells }: Volume): Uint8Array {
-  const out: number[] = [];
-  const layer = sx * sy;
-  for (let z = 0, i = 0; z < sz; z++)
+  let n = 0;
+  for (let z = 0; z < sz; z++)
     for (let y = 0; y < sy; y++) {
-      const rim = z === 0 || z === sz - 1 || y === 0 || y === sy - 1;
-      for (let x = 0; x < sx; x++, i++) {
-        if (!cells[i]) continue;
-        if (!rim && x > 0 && x < sx - 1) {
-          // those with others all round them
-          const beside = cells[i - 1] && cells[i + 1] && cells[i - sx] && cells[i + sx];
-          if (beside && cells[i - layer] && cells[i + layer]) continue;
-        }
-        out.push(x, y, z);
+      if (places.length < n + sx * 3) {
+        const more = new Uint8Array(places.length * 2 + sx * 3);
+        more.set(places);
+        places = more;
       }
+      const rim = z === 0 || z === sz - 1 || y === 0 || y === sy - 1;
+      n = skinRow(cells, sx * (y + sy * z), sx, sx * sy, y, z, rim, n);
     }
-  return Uint8Array.from(out);
+  return places.slice(0, n);
+}
+
+/** Those of one row, from cell `i` on, put down from `n` on; `rim`: there is a side of the box beside
+ * it. Gives back where they end. */
+function skinRow(
+  cells: Uint8Array,
+  i: number,
+  sx: number,
+  layer: number,
+  y: number,
+  z: number,
+  rim: boolean,
+  n: number,
+): number {
+  const out = places;
+  for (let x = 0; x < sx; x++, i++) {
+    if (cells[i] === 0) continue;
+    // not those with others all round them
+    if (
+      !rim &&
+      x > 0 &&
+      x < sx - 1 &&
+      cells[i - 1] !== 0 &&
+      cells[i + 1] !== 0 &&
+      cells[i - sx] !== 0 &&
+      cells[i + sx] !== 0 &&
+      cells[i - layer] !== 0 &&
+      cells[i + layer] !== 0
+    )
+      continue;
+    out[n] = x;
+    out[n + 1] = y;
+    out[n + 2] = z;
+    n += 3;
+  }
+  return n;
 }
