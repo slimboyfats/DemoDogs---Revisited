@@ -108,6 +108,9 @@ function spreadOut(soil: Soil): Spread {
   return own;
 }
 
+/** How high all of a thin one is, its neighbours' rim and all, or 0 if that is not alike. */
+export const evenAt = (soil: Soil): number => soil[HIGH]!;
+
 /** What each byte of those is in full, all four of its bytes at once. */
 const each = new Uint8Array(256 * 4);
 const four = new Uint32Array(each.buffer);

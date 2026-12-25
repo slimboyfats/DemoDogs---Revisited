@@ -6,17 +6,20 @@ import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
 import { evened, isThin, topOf, type Soil } from '../engine/soil';
 import type { Pool } from '../work/pool';
+import { isNear, lotsOf } from './lots';
 import type { WorldName } from './worlds';
 import {
   DEEP,
   LEVEL,
   Patch,
   reachOf,
+  sheetAt,
   SQUARE,
   takeOut,
   type Dig,
   type Ground,
   type Lies,
+  type SquareMade,
 } from './ground';
 
 /** One square of country: what is known of it, and its picture once that is built. */
@@ -69,6 +72,8 @@ const STEP = 16;
 /** How much of it one takes in to either side, for each block further off: a little more than there is
  * room for on any screen. */
 const TAKES_IN = 1.45;
+/** When what is only to be fetched is: before any square that has to be built (`build`). */
+const BROUGHT = -8;
 /** How far a square reaches from its middle, with all that swells or grows on it. */
 const REACH = SQUARE * 0.71 + 30;
 
@@ -120,8 +125,7 @@ export class Land {
 
   /** Whether a square is so near to a place that it is ever drawn. */
   private within(a: number, b: number, x: number, y: number): boolean {
-    const far = this.sees + SQUARE * 0.75;
-    return sq((a + 0.5) * SQUARE - x) + sq((b + 0.5) * SQUARE - y) < far * far;
+    return isNear(a, b, x, y, this.sees);
   }
 
   /** Whether a square is in the picture, or as good as. */
@@ -338,34 +342,40 @@ export class Land {
   leave(): void {
     this.left = true;
     for (const s of this.squares.values()) if (s.h) this.gives(s.h);
-    if (this.even) this.r.release(this.even);
-    this.even = null;
+    for (const h of this.sheets.values()) this.r.release(h);
+    this.sheets.clear();
     this.squares.clear();
     this.table.fill(undefined);
   }
 
   private left = false;
 
-  /** What a square looks like that is as level as a table, once for all of them: in an arena those are
-   * nearly all there are. */
-  private even: Handle | null = null;
+  /** What a square looks like that is as level as a table, one for all of those that are as high: in
+   * an arena those are nearly all there are. */
+  private readonly sheets = new Map<number, Handle>();
 
-  /** Put the picture of a square on the graphics chip. In a big world it is only ever drawn as it was
-   * painted, so what its blocks are made of does not matter; and only a hole throws a shadow worth the
-   * while. */
+  private sheet(high: number): Handle {
+    let h = this.sheets.get(high);
+    if (!h) this.sheets.set(high, (h = this.r.upload(sheetAt(high), PASS.back | PASS.bare)));
+    return h;
+  }
+
+  /** Put the picture of a square on the graphics chip. In a big world only a hole throws a shadow
+   * worth the while. */
   private laid(mesh: Mesh, dug: boolean): Handle {
-    const passes = PASS.back | PASS.bare | (dug ? PASS.sun : 0);
-    if (dug || this.sees === Infinity || mesh.quadCount !== 1 || mesh.glass) {
-      this.built++;
-      return this.r.upload(mesh, passes);
-    }
-    return (this.even ??= this.r.upload(mesh, passes));
+    this.built++;
+    return this.r.upload(mesh, PASS.back | PASS.bare | (dug ? PASS.sun : 0));
   }
 
   private gives(h: Handle): void {
-    if (h === this.even) return;
+    if (this.shared(h)) return;
     this.built--;
     this.r.release(h);
+  }
+
+  private shared(h: Handle): boolean {
+    for (const sheet of this.sheets.values()) if (sheet === h) return true;
+    return false;
   }
 
   /** What a square looks like from now on, with so many of its digs. */
@@ -383,7 +393,7 @@ export class Land {
   private build(s: Square, why: 'hit' | 'seen' | 'spare'): void {
     if (s.busy) return;
     if (s.level && !s.digs.length) {
-      this.looks(s, this.even!, s.clean!, 0);
+      this.looks(s, this.sheet(s.level), s.clean!, 0);
       s.heights = evenly(s.level);
       return;
     }
@@ -392,24 +402,7 @@ export class Land {
     const { turns } = s;
     this.pool.do(
       { kind: 'square', world: this.world, a: s.a, b: s.b, digs },
-      (done) => {
-        if (this.left) return;
-        s.busy = false;
-        const { mesh, soil, heights } = done;
-        const h = this.laid(mesh, digs.length > 0);
-        this.looks(s, h, soil, digs.length);
-        if (done.tops) s.tops = s.clean ? null : done.tops;
-        else if (isThin(soil)) {
-          [s.clean, s.tops] = [soil, null];
-          if (h === this.even) s.level = heights[0]!;
-        }
-        // it was hit again while this was being built, or everything was mended
-        if (s.turns !== turns) {
-          this.build(s, 'hit');
-          return;
-        }
-        s.heights = heights.length > 1 ? heights : evenly(heights[0]!);
-      },
+      (done) => this.takes(s, done, digs.length, turns),
       () => {
         if (this.left) return Infinity;
         if (why === 'hit' || s.h) return 1;
@@ -432,6 +425,37 @@ export class Land {
         s.busy = false;
       },
     );
+  }
+
+  /** What a builder made of a square: with so many of its digs in it, and when that was asked for. */
+  private takes(s: Square, done: SquareMade, digs: number, turns: number): void {
+    if (this.left) return;
+    s.busy = false;
+    const { mesh, soil, heights } = done;
+    const h = mesh ? this.laid(mesh, digs > 0) : this.sheet(heights[0]!);
+    this.looks(s, h, soil, digs);
+    if (done.tops) s.tops = s.clean ? null : done.tops;
+    else if (isThin(soil)) [s.clean, s.tops] = [soil, null];
+    if (!mesh) s.level = heights[0]!;
+    // it was hit again while this was being built, or everything was mended
+    if (s.turns !== turns) this.build(s, 'hit');
+    else s.heights = heights.length > 1 ? heights : evenly(heights[0]!);
+  }
+
+  /** What one sees first of it is brought a lot of squares at a time where the phone has kept that:
+   * then it is there at once, and nobody has to build any. */
+  brings(): void {
+    const { world, pool } = this;
+    if (!pool.laid.has(world)) return;
+    for (const [n, lot] of lotsOf(world).entries()) {
+      const all = lot.map(([a, b]) => this.square(a, b));
+      for (const s of all) s.busy = true;
+      pool.do(
+        { kind: 'lot', world, n },
+        ({ squares }) => all.forEach((s, i) => this.takes(s, squares[i]!, 0, 0)),
+        () => (this.left ? Infinity : BROUGHT),
+      );
+    }
   }
 
   /** Have these squares built too: the first of them at once, from `x`, `y` out, the others some
@@ -511,7 +535,7 @@ export class Land {
     const most = this.sees === Infinity ? MOST.lap : MOST.big;
     if (this.built <= most) return;
     const old = [...this.squares.values()]
-      .filter((s) => s.used < this.frame && s.h && s.h !== this.even && !s.busy)
+      .filter((s) => s.used < this.frame && s.h && !this.shared(s.h) && !s.busy)
       .sort((p, q) => p.used - q.used);
     for (const s of old.slice(0, this.built - most + 50)) {
       this.gives(s.h!);

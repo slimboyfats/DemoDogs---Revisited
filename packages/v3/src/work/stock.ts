@@ -1,4 +1,5 @@
 import { Layout } from '../world/layout';
+import { lotsOf, stripsOf } from '../world/lots';
 import { worldOf, type WorldName } from '../world/worlds';
 import type { Job } from './jobs';
 import type { Pool } from './pool';
@@ -15,8 +16,15 @@ import { made, stocked, stocks } from './stocked';
 export function jobsFor(world: WorldName): readonly Job[] {
   const { arena } = worldOf(world);
   const far = arena?.sees !== undefined;
-  const all = needs(new Layout(world)).map((name) => jobOf(name, far));
-  return arena?.beyond ? [...all, { kind: 'beyond', world }] : all;
+  const things = needs(new Layout(world)).map((name) => jobOf(name, far));
+  if (!far) return things;
+  return [
+    ...things,
+    { kind: 'beyond', world },
+    ...lotsOf(world).map((_, n): Job => ({ kind: 'lot', world, n })),
+    // (of the one that is there they were put away as they were made, builder.ts)
+    ...stripsOf(arena.whole).map((s): Job => ({ kind: 'plain', world, ...s, quick: false })),
+  ];
 }
 
 export class Stocker {
@@ -29,9 +37,8 @@ export class Stocker {
     private readonly pool: Pool,
     worlds: readonly WorldName[],
   ) {
-    const there = stocked();
-    pool.looks = there.length > 0;
-    this.left = made && pool.many ? worlds.filter((w) => !there.includes(w)) : [];
+    for (const world of stocked()) pool.laid.add(world);
+    this.left = made && pool.many ? worlds.filter((w) => !pool.laid.has(w)) : [];
   }
 
   /** One more thing, if there is nothing else to do; to be called for as long as nobody plays. */
@@ -46,7 +53,7 @@ export class Stocker {
       else if (++this.n >= many) {
         this.n = 0;
         left.shift();
-        pool.looks = true;
+        pool.laid.add(world);
         if (!stocks(world)) left.length = 0;
       }
       this.goes(free);

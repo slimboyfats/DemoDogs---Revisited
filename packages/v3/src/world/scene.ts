@@ -278,6 +278,7 @@ export class Scene implements Still {
     if (this.vista && pool.many) {
       const { x, y, a, round } = arena!.poses;
       const from = { at: [x, y, 0], away: POSES, heading: looksAt(a, round) } as const;
+      this.land.brings();
       this.land.want(about(x, y, this.sees!), x, y, from);
     }
     // what stands there goes to the graphics chip as it comes, and not all of it at once at the end

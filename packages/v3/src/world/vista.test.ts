@@ -115,8 +115,8 @@ test('a world is looked over from afar in a hurry first, and better when there i
   expect(rows.length * 4).toBe(arena.whole.y1 - arena.whole.y0);
   const wide = (arena.whole.x1 - arena.whole.x0) / 4;
   const strip = (a: Asked): void => {
-    const { from, rows } = a.job as Extract<Job, { kind: 'plain' }>;
-    a.then({ from, colours: new Uint8Array(wide * rows * 4) });
+    const { from, rows, quick } = a.job as Extract<Job, { kind: 'plain' }>;
+    a.then({ from, colours: new Uint8Array(wide * rows * 4), quick });
   };
   quick.slice(1).forEach(strip);
   far!.then('hills');
@@ -143,4 +143,24 @@ test('a world is looked over from afar in a hurry first, and better when there i
   expect(fine[1]!.rank()).toBe(Infinity);
   strip(fine[1]!);
   expect(refined.length).toBe(1);
+});
+
+test('what a phone kept of the finer look is not looked at again', () => {
+  const pool = new Asks();
+  const r = {} as unknown as Renderer;
+  const vista = new Vista(r, pool, 'arena', arena, () => undefined);
+  pool.takes('beyond')[0]!.then('hills');
+  const strips = pool.takes('plain');
+  const wide = (arena.whole.x1 - arena.whole.x0) / 4;
+  strips.forEach((a, k) => {
+    const { from, rows } = a.job as Extract<Job, { kind: 'plain' }>;
+    // it had all but two of them
+    a.then({ from, colours: new Uint8Array(wide * rows * 4), quick: k === 3 || k === 7 });
+  });
+  expect(vista.there).toBe(true);
+  const again = pool.takes('plain').map(({ job }) => job as Extract<Job, { kind: 'plain' }>);
+  expect(again.map((j) => j.quick)).toEqual([false, false]);
+  expect(again.map((j) => j.from)).toEqual(
+    [3, 7].map((k) => (strips[k]!.job as Extract<Job, { kind: 'plain' }>).from),
+  );
 });

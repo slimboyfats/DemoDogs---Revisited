@@ -32,6 +32,9 @@ describe('what is put away', () => {
     { kind: 'thing', name: 'stand', afar: true },
     { kind: 'vehicle', make: 'tank' },
     { kind: 'beyond', world: 'lake' },
+    // (there is a hollow in one of these, that has a picture of its own)
+    { kind: 'lot', world: 'moon', n: 3 },
+    { kind: 'plain', world: 'arena', from: 300, rows: 6, quick: false },
   ])('comes out again the very same: $kind $name', async (job) => {
     const [was, again] = [work(job), await unpacked(await packed(work(job)))];
     // (a volume is a plain thing after it was sent by a builder, too)
@@ -72,6 +75,18 @@ describe('the cellar', () => {
     expect(await new Cellar(() => vault, 'one').finds(CRATE)).not.toBeNull();
     // seen from near alone it is another one
     expect(await cellar.finds({ kind: 'thing', name: 'barrel-green', afar: false })).toBeNull();
+  });
+
+  it('gives whoever is in a hurry the finer look at the ground', async () => {
+    const vault = new Shelf();
+    const cellar = new Cellar(() => vault, 'one');
+    const fine: Job = { kind: 'plain', world: 'lake', from: 200, rows: 4, quick: false };
+    const quick: Job = { ...fine, quick: true };
+    // that is looked for as somebody is; the finer one is only made once it was not there
+    expect([isKept(quick), isKept(fine)]).toEqual([true, false]);
+    expect(await cellar.finds(quick)).toBeNull();
+    await cellar.keeps(fine, () => work(fine));
+    expect(await cellar.finds(quick)).toEqual(work(fine));
   });
 
   it('has nothing of another build, and clears that out before it puts its own there', async () => {

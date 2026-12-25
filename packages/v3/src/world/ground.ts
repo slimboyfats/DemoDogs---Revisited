@@ -1,7 +1,7 @@
 import { goesOn, M } from '../engine/materials';
 import { Fours, LEVEL_WITH, shadeOf, type Mesh } from '../engine/mesher';
 import { PAD, SQUARE } from '../engine/painter';
-import { COLUMNS, evened, full as inFull, thin, type Soil } from '../engine/soil';
+import { COLUMNS, evenAt, evened, full as inFull, thin, type Soil } from '../engine/soil';
 import { DRY } from '../engine/water';
 import { dice, waves } from '../models/kit';
 import { Reaches, SURFACE, type Waters } from './water';
@@ -138,11 +138,12 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
   }
 }
 
-/** One square as it is drawn, and as it is asked about: every step of it, how high each column
- * stands without its grass, or, where it is as level as a table, only that; what is on top of each, if
- * its painter is not told the same; and what that is told (engine/soil.ts). */
+/** One square as it is drawn, and as it is asked about: every step of it, or nothing where a sheet
+ * will do (`sheetAt`); how high each column stands without its grass, or, where it is as level as a
+ * table, only that; what is on top of each, if its painter is not told the same; and what that is told
+ * (engine/soil.ts). */
 export interface SquareMade {
-  readonly mesh: Mesh;
+  readonly mesh: Mesh | null;
   readonly heights: Uint8Array;
   readonly tops: Uint8Array | null;
   readonly soil: Soil;
@@ -175,7 +176,6 @@ export function buildSquare(
     const k = PAD + (j + PAD) * N;
     stands.set(patch.height.subarray(k, k + SQUARE), j * SQUARE);
   }
-  const mesh = meshPatch(patch, digs.length > 0, round);
   const few = thin(patch);
   const made = {
     heights: evened(stands),
@@ -183,8 +183,20 @@ export function buildSquare(
     tops: few && !digs.length ? null : tops,
     soil: few ?? inFull(patch),
   };
+  const high = round && few && !digs.length ? evenAt(few) : 0;
+  if (high && (!waters || high > STANDS)) return { mesh: null, ...made };
+  const mesh = meshPatch(patch, digs.length > 0, round);
   const glass = waters?.over(x0, y0, N, reaches) && waterOf(patch.height, reaches, waters);
   return { mesh: glass ? { ...mesh, glass } : mesh, ...made };
+}
+
+/** A square that is so high everywhere, for a world that is seen from every side: there it is only ever
+ * drawn as it was painted, so it does not matter what its blocks are made of. */
+export function sheetAt(high: number): Mesh {
+  const faceCount = SQUARE * SQUARE;
+  const faces = new Uint8Array(faceCount * 4).fill(M.grass);
+  const quads = Uint32Array.of(((high - 1) << 20) >>> 0, SQUARE | (SQUARE << 10) | (4 << 20), 0, 0);
+  return { quads, quadCount: 1, faces, faceCount, size: [SQUARE, SQUARE, high] };
 }
 
 /** The top block of the water, and how far from the shore that is told. */

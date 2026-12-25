@@ -27,3 +27,13 @@ export function stocks(world: string): boolean {
 
 /** What a builder is called that is to look there first, as there is something. */
 export const LOOKS = 'looks';
+
+const PLACE = 'demodogs.v3.made';
+export const STORE = 'made';
+
+/** The way to where all of that lies (cellar.ts), the phone's own database. */
+export function way(): IDBOpenDBRequest {
+  const open = indexedDB.open(PLACE, 1);
+  open.onupgradeneeded = () => open.result.createObjectStore(STORE);
+  return open;
+}

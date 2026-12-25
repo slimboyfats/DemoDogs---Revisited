@@ -87,7 +87,7 @@ export function squeezed(head: readonly number[], ...lists: readonly Uint8Array[
   room.set(head);
   let at = head.length;
   for (const l of lists) at = tells(l, room, at);
-  return room.slice(0, at + AHEAD);
+  return room.fill(0, at, at + AHEAD).slice(0, at + AHEAD);
 }
 
 /** Which number the next bits begin with, and, times 256, how long its code is. */

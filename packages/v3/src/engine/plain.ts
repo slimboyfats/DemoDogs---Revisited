@@ -22,6 +22,8 @@ export type Floor = (x: number, y: number) => number;
 export interface Rows {
   readonly from: number;
   readonly colours: Uint8Array;
+  /** Whether that is only about what it looks like. */
+  readonly quick: boolean;
 }
 
 /** How many blocks broad a point of it is. */
@@ -73,7 +75,7 @@ export function rowsOf(floor: Floor, whole: Area, from: number, rows: number, qu
       colours[o + 3] = 255;
     }
   }
-  return { from, colours };
+  return { from, colours, quick };
 }
 
 const VS = `${HEAD}

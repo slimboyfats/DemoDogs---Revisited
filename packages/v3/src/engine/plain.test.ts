@@ -16,6 +16,7 @@ const floor: Floor = (x, y) =>
 const flat = (r: number, g: number, b: number): Rows => ({
   from: 0,
   colours: Uint8Array.from({ length: WIDE * HIGH * 4 }, (_, i) => [r, g, b, 255][i & 3]!),
+  quick: false,
 });
 
 /** One point of the picture: its colour, and whether the sun gets there. */

@@ -4,8 +4,10 @@ import { Volume } from '../engine/volume';
  * `tree`, the rest of it with a note in the place of each of those, of where in the heap it is. */
 export interface Crate {
   readonly tree: unknown;
-  readonly heap: ArrayBuffer;
+  readonly heap: Bytes;
 }
+
+type Bytes = Uint8Array<ArrayBuffer>;
 
 const LISTS = {
   ArrayBuffer,
@@ -35,10 +37,32 @@ const bytesOf = (v: ArrayBuffer | ArrayBufferView<ArrayBuffer>): Uint8Array =>
     : new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
 
 /** What a stream makes of some bytes. */
-const through = (
-  bytes: BlobPart,
+async function through(
+  bytes: BufferSource,
   by: CompressionStream | DecompressionStream,
-): Promise<ArrayBuffer> => new Response(new Blob([bytes]).stream().pipeThrough(by)).arrayBuffer();
+): Promise<Bytes> {
+  const to = by.writable.getWriter();
+  // (what goes wrong is told to whoever reads)
+  for (const done of [to.write(bytes), to.close()]) done.catch(() => undefined);
+  const all: Uint8Array[] = [];
+  const from = by.readable.getReader();
+  for (;;) {
+    const { done, value } = await from.read();
+    if (done) return joined(all);
+    all.push(value);
+  }
+}
+
+/** Some lists of bytes as one. */
+function joined(all: readonly Uint8Array[]): Bytes {
+  const out = new Uint8Array(all.reduce((n, l) => n + l.length, 0));
+  let at = 0;
+  for (const l of all) {
+    out.set(l, at);
+    at += l.length;
+  }
+  return out;
+}
 
 /** Take something apart into a tree and a heap. What is in it twice stays one thing. It has to be of
  * plain things, lists of numbers and volumes alone; for whatever else there might be this throws. */
@@ -75,18 +99,12 @@ export async function packed(done: object): Promise<Crate> {
     return seen.get(v) ?? lays(v);
   };
   const tree = takes(done);
-  const all = new Uint8Array(at);
-  at = 0;
-  for (const b of bits) {
-    all.set(b, at);
-    at += b.length;
-  }
-  return { tree, heap: await through(all, new CompressionStream('gzip')) };
+  return { tree, heap: await through(joined(bits), new CompressionStream('gzip')) };
 }
 
 /** Put it together again. A heap that was spoilt on the way does not come out, and this throws. */
 export async function unpacked({ tree, heap }: Crate): Promise<object> {
-  const all = await through(heap, new DecompressionStream('gzip'));
+  const { buffer: all } = await through(heap, new DecompressionStream('gzip'));
   const seen = new Map<unknown, unknown>();
   const puts = (v: unknown): unknown => {
     if (typeof v !== 'object' || v === null) return v;

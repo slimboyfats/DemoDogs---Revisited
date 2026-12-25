@@ -1,5 +1,5 @@
 import Builder from 'virtual:builder';
-import { LOOKS, stocked } from './stocked';
+import { LOOKS, stocked, way } from './stocked';
 
 /** Which of the builders are there, and which never will be: they may be so before the page has the
  * rest of the game, and with it anybody who listens (work/pool.ts). */
@@ -20,6 +20,11 @@ function callIn(): Worker[] {
   const many = cores >= 8 ? 4 : Math.max(1, Math.min(3, cores - 1));
   const name = stocked().length ? LOOKS : '';
   try {
+    if (name) {
+      // a phone takes a while to open its database: it is at that before there is a builder
+      const open = way();
+      open.onsuccess = () => open.result.close();
+    }
     return Array.from({ length: many }, () => {
       const w = new Builder({ name });
       w.onmessage = () => heard.set(w, true);

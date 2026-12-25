@@ -13,6 +13,7 @@ import { CROWDS } from '../models/stadium';
 import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
+import { lotsOf } from '../world/lots';
 import type { Waters } from '../world/water';
 import { worldOf, type WorldName } from '../world/worlds';
 
@@ -37,6 +38,8 @@ export type Job =
    * it. */
   | { kind: 'portrait'; who: Sitter; w: number; h: number; line: number }
   | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
+  /** Those of an arena that one sees first, the `n`th lot of them (world/lots.ts). */
+  | { kind: 'lot'; world: WorldName; n: number }
   | {
       kind: 'settle';
       cells: Uint8Array;
@@ -63,6 +66,7 @@ export interface Done {
   painted: Assembled;
   portrait: { readonly dots: Uint8ClampedArray };
   square: SquareMade;
+  lot: { readonly squares: readonly SquareMade[] };
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
   /** Of how many, and whether it lies there now. */
@@ -93,6 +97,19 @@ let ground: {
   round: boolean;
 } | null = null;
 
+function squareOf(world: WorldName, a: number, b: number, digs: readonly Dig[]): SquareMade {
+  if (ground?.world !== world) {
+    const w = worldOf(world);
+    ground = {
+      world,
+      made: w.ground(w.course()),
+      waters: w.waters ?? null,
+      round: w.arena !== undefined,
+    };
+  }
+  return buildSquare(ground.made, a, b, digs, ground.waters, ground.round);
+}
+
 export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
     switch (job.kind) {
@@ -118,16 +135,11 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
       case 'portrait':
         return { dots: portrayed(job.who, job.w, job.h, job.line) };
       case 'square':
-        if (ground?.world !== job.world) {
-          const w = worldOf(job.world);
-          ground = {
-            world: job.world,
-            made: w.ground(w.course()),
-            waters: w.waters ?? null,
-            round: w.arena !== undefined,
-          };
-        }
-        return buildSquare(ground.made, job.a, job.b, job.digs, ground.waters, ground.round);
+        return squareOf(job.world, job.a, job.b, job.digs);
+      case 'lot':
+        return {
+          squares: lotsOf(job.world)[job.n]!.map(([a, b]) => squareOf(job.world, a, b, [])),
+        };
       case 'settle':
         return settle(
           volumeOf(job.cells, job.size),
@@ -169,6 +181,10 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
     if (s.distant) far(s.distant);
     for (const c of s.crowd ?? []) mesh(c.mesh);
   };
+  const square = ({ mesh: seen, heights, tops, soil }: SquareMade): void => {
+    mesh(seen);
+    give(heights, soil, ...(tops ? [tops] : []));
+  };
   if ('kept' in done) return out;
   if ('vol' in done) shape(done);
   else if ('looks' in done) far(done);
@@ -176,11 +192,9 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   else if ('dots' in done) out.push(done.dots.buffer as ArrayBuffer);
   else if ('cake' in done) out.push(done.corners, done.order.buffer as ArrayBuffer);
   else if ('vehicle' in done) done.shaped.forEach(shape);
-  else if ('soil' in done) {
-    mesh(done.mesh);
-    const { heights, tops, soil } = done;
-    give(heights, soil, ...(tops ? [tops] : []));
-  } else {
+  else if ('soil' in done) square(done);
+  else if ('squares' in done) done.squares.forEach(square);
+  else {
     for (const b of done.bits) {
       give(b.cells);
       mesh(b.mesh);

@@ -87,7 +87,7 @@ it('is a list of all that a world is built of, the same each time', async () => 
   const jobs = jobsFor('moon');
   expect(jobs).toEqual(jobsFor('moon'));
   expect(jobs.filter((j) => j.kind === 'vehicle').length).toBe(10);
-  expect(jobs.at(-1)).toEqual({ kind: 'beyond', world: 'moon' });
+  expect(jobs).toContainEqual({ kind: 'beyond', world: 'moon' });
   // as it looks from afar as well: that is what is asked for there
   expect(jobs.every((j) => j.kind !== 'thing' || j.afar)).toBe(true);
 });

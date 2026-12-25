@@ -41,8 +41,8 @@ export class Pool {
   private readonly waiting: Waiting[] = [];
   private readonly out = new Map<number, Waiting & { readonly hands: number; by: Builder }>();
   private next = 1;
-  /** Whether some of what is asked for was made before and lies on the phone (cellar.ts). */
-  looks = false;
+  /** The worlds of which all was made before and lies on the phone (cellar.ts). */
+  readonly laid = new Set<string>();
   /** Once every builder is there (or late). One that was just sent for only hears of its first jobs
    * when the page has nothing to do for a moment, so whoever has much to do waits for this first. */
   readonly there: Promise<void>;
@@ -90,6 +90,11 @@ export class Pool {
     if (builders.length) this.deal();
     else
       for (const { job, then } of waiting.splice(0)) (then as (done: unknown) => void)(work(job));
+  }
+
+  /** Whether some of what is asked for may lie there. */
+  get looks(): boolean {
+    return this.laid.size > 0;
   }
 
   /** Whether there are builders at all. */
@@ -143,7 +148,9 @@ export class Pool {
       const id = this.next++;
       const { job } = w!;
       const looks = this.looks && isKept(job);
-      const hands = looks ? LIGHT : LONGS.has(job.kind) ? LONG : 1;
+      // (what there is in a world alone is not there before all of that is)
+      const light = looks && (!('world' in job) || this.laid.has(job.world));
+      const hands = light ? LIGHT : LONGS.has(job.kind) ? LONG : 1;
       this.out.set(id, { ...w!, hands, by: b });
       b.busy += hands;
       b.w.postMessage({ id, job, looks });

@@ -29,6 +29,18 @@ async function lays(world: WorldName, n: number): Promise<Done['stock']> {
   return { many: list.length, kept: await cellar.keeps(job, () => work(job)) };
 }
 
+/** Do a job. The finer look at the ground from afar takes so long that it is put away there and then: to
+ * be laid in it would have to be made once more. */
+function does(job: Job): Done[Job['kind']] {
+  const done = work(job);
+  if (job.kind === 'plain' && !job.quick) {
+    // (what is sent is gone from here)
+    const own = structuredClone(done);
+    void cellar.keeps(job, () => own);
+  }
+  return done;
+}
+
 /** After so long without a job, in ms, a builder gives back the room that the last ones took. */
 const RESTS = 1500;
 let rests: ReturnType<typeof setTimeout> | undefined;
@@ -41,6 +53,6 @@ me.onmessage = ({ data: { id, job, looks } }) => {
     rests = setTimeout(empties, RESTS);
   };
   if (job.kind === 'stock') void lays(job.world, job.n).then(sends);
-  else if (looks && isKept(job)) void cellar.finds(job).then((done) => sends(done ?? work(job)));
-  else sends(work(job));
+  else if (looks && isKept(job)) void cellar.finds(job).then((done) => sends(done ?? does(job)));
+  else sends(does(job));
 };

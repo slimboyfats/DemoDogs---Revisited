@@ -1,10 +1,15 @@
 import type { Done, Job } from './jobs';
 import { packed, unpacked, type Crate } from './pack';
-import { made } from './stocked';
+import { made, STORE, way } from './stocked';
 
 /** The kinds of jobs whose work is put away: those that come out the same each time and take long. */
-const KEPT: ReadonlySet<Job['kind']> = new Set([...(['thing', 'vehicle', 'beyond'] as const)]);
-export const isKept = ({ kind }: Job): boolean => KEPT.has(kind);
+const KEPT: ReadonlySet<Job['kind']> = new Set([
+  ...(['thing', 'vehicle', 'beyond', 'lot'] as const),
+]);
+/** Whether to look there first. A quick look at the ground from afar is not kept, but whoever is in a
+ * hurry for one is given the finer one if that lies there. */
+export const isKept = (job: Job): boolean =>
+  KEPT.has(job.kind) || (job.kind === 'plain' && job.quick);
 
 /** So long, in ms, one waits for something out of there: to make it anew takes less. */
 const PATIENCE = 1000;
@@ -44,7 +49,8 @@ export class Cellar {
   }
 
   private name(job: Job): string {
-    return `${this.build} ${JSON.stringify(job)}`;
+    const { build } = this;
+    return `${build} ${JSON.stringify(job.kind === 'plain' ? { ...job, quick: false } : job)}`;
   }
 
   /** What came of a job when it was done some other time; nothing if that is not there. */
@@ -90,9 +96,6 @@ export class Cellar {
   }
 }
 
-const NAME = 'demodogs.v3.made';
-const STORE = 'made';
-
 /** What a request to the database comes to. */
 const answer = <T>(q: IDBRequest<T>): Promise<T> =>
   new Promise((yes, no) => {
@@ -103,9 +106,7 @@ const answer = <T>(q: IDBRequest<T>): Promise<T> =>
 /** The phone's own. */
 export function phone(): Vault {
   const opens = async (): Promise<IDBDatabase> => {
-    const open = indexedDB.open(NAME, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(STORE);
-    const all = await answer(open);
+    const all = await answer(way());
     // a later build of the game may want it laid out another way, while this page is open yet
     all.onversionchange = () => all.close();
     return all;

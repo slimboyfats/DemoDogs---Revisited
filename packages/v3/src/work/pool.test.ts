@@ -95,7 +95,7 @@ describe('the pool of builders', () => {
 
   it('asks for many at a time of what only has to be fetched', () => {
     const { all, pool: p } = pool(1);
-    p.looks = true;
+    p.laid.add('lake');
     for (let i = 0; i < 40; i++)
       p.do(
         { kind: 'thing', name: `${i}` } as Job,
@@ -104,7 +104,7 @@ describe('the pool of builders', () => {
       );
     expect(all[0]!.has.length).toBe(40);
     expect(all[0]!.has.every((h) => h.looks)).toBe(true);
-    p.looks = false;
+    p.laid.clear();
     // what is on its way as something to fetch is over with as such
     while (all[0]!.has.length) all[0]!.finishes();
     for (let i = 0; i < 40; i++)
@@ -114,6 +114,22 @@ describe('the pool of builders', () => {
         () => -1,
       );
     expect(all[0]!.has.length).toBe(2);
+  });
+
+  it('knows of a world whether what is only to be found there has been put away', () => {
+    const strips = (world: string): number => {
+      const { all, pool: p } = pool(1);
+      p.laid.add('lake');
+      for (let from = 0; from < 40; from++)
+        p.do(
+          { kind: 'plain', world, from, rows: 1, quick: true } as Job,
+          () => undefined,
+          () => -1,
+        );
+      expect(all[0]!.has.every((h) => h.looks)).toBe(true);
+      return all[0]!.has.length;
+    };
+    expect([strips('lake'), strips('moon')]).toEqual([40, 2]);
   });
 
   it('hands out all that is missed when the page will not come to it for a while', () => {
