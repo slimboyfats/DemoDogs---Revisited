@@ -11,6 +11,7 @@ import { PASS, type Handle } from '../engine/renderer';
 import { leaves, ring, tailOf } from '../fx/trails';
 import { HEADS, RIMS, SPINS } from '../models/hats';
 import { dice } from '../models/kit';
+import { TOPS, type Sign } from '../models/signs';
 import { isPainted, thing } from '../work/shelf';
 import type { Game } from './game';
 import type { Kin, Make } from './garage';
@@ -28,15 +29,14 @@ const HOPS = 0.3;
  * with, so it is in the air behind them when they go down; never further up than `most`. */
 const LOOSE = { falls: 0.62, most: 24, from: 130 } as const;
 /** How far over to one side they wear them. */
-const JAUNTY: Readonly<Record<Hat, number>> = {
+const JAUNTY: Partial<Record<Hat | Sign, number>> = {
   tophat: 0.12,
-  helmet: 0,
-  propeller: 0,
   cowboy: 0.08,
-  catfish: 0,
   crown: 0.13,
   party: -0.14,
 };
+/** Where in any of them the top of the head is that it sits on. */
+const SITS: Readonly<Record<Hat | Sign, Vec3>> = { ...HEADS, ...TOPS };
 /** How much bigger they are than they were sculpted: one sees them from far off. */
 const BIG = 1.3;
 /** How fast a propeller turns by itself, and how much faster for each block a second. */
@@ -50,7 +50,7 @@ const SHOWS = { long: 1.1, every: 110, fast: 250 } as const;
 
 /** What a hat is doing on somebody, or that there is none. */
 interface Worn {
-  hat: Hat | null;
+  hat: Hat | Sign | null;
   /** How high it is, and how fast it goes up; and how high the head is that it belongs on. */
   z: number;
   vz: number;
@@ -72,6 +72,9 @@ export class Finery {
    * by what that is: the page says so. */
   mine: Wear = NOTHING;
   said: ReadonlyMap<string, Wear> = new Map();
+  /** What some have on their heads in place of the hat they wear: it says how it stands between them
+   * (`Grudges`; among friends `Tally`). */
+  signs: ReadonlyMap<string, Hat | Sign> = new Map();
   /** What the others wear in this round. */
   private readonly dealt = new Map<Kin, Wear>();
   /** The coats of paint of this round: they are on before it begins, and stay on. */
@@ -117,6 +120,11 @@ export class Finery {
     if (!bout) return NOTHING;
     if (name === mark.make) return this.mine;
     return this.said.get(name) ?? this.dealt.get(name) ?? NOTHING;
+  }
+
+  /** What one of them has on its head: a sign, or a hat. */
+  head(v: Pick<Vehicle, 'name'>): Hat | Sign | null {
+    return (this.game.bout && this.signs.get(v.name)) ?? this.of(v).hat;
   }
 
   /** The paint one of a make is in, for this round. */
@@ -166,7 +174,7 @@ export class Finery {
 
   /** The hat of one of them; `is`: it as the picture has it. */
   draw(v: Vehicle, is: Vehicle): void {
-    const { hat } = this.of(v);
+    const hat = this.head(v);
     const perch = PERCH[v.name];
     let worn = this.on.get(v);
     if (!worn) {
@@ -211,14 +219,14 @@ export class Finery {
   /** How high over the ground one of them goes up to, hat and all; without one it is nothing. */
   top(v: Vehicle): number {
     const worn = this.on.get(v);
-    const { hat } = this.of(v);
+    const hat = this.head(v);
     if (!hat || worn?.hat !== hat) return 0;
-    const high = thing(`hat-${hat}`).mesh.size[2] - HEADS[hat][2];
+    const high = thing(`hat-${hat}`).mesh.size[2] - SITS[hat][2];
     return worn.head - v.z + high * BIG;
   }
 
   /** The hat of somebody who is out of their seat, `m` being where the picture has the dog. */
-  floating(hat: Hat, m: Mat4, turn: number): void {
+  floating(hat: Hat | Sign, m: Mat4, turn: number): void {
     this.puts(hat, chain(m, translation(...HEAD)), turn);
   }
 
@@ -236,12 +244,12 @@ export class Finery {
   }
 
   /** `on`: how far it is on a head, 0 to 1, and not on top of something. */
-  private puts(hat: Hat, at: Mat4, turn: number, on = 1): void {
+  private puts(hat: Hat | Sign, at: Mat4, turn: number, on = 1): void {
     const { r } = this.game;
-    const [x, y, high] = HEADS[hat];
+    const [x, y, high] = SITS[hat];
     const rim = RIMS[hat] ?? high;
     const z = rim + (high - rim) * on;
-    const m = chain(at, rotation(0, JAUNTY[hat]), scaling(BIG));
+    const m = chain(at, rotation(0, JAUNTY[hat] ?? 0), scaling(BIG));
     r.draw(this.look(`hat-${hat}`), chain(m, translation(-x, -y, -z)));
     if (hat !== 'propeller') return;
     const [a, b, c] = SPINS.mid;
