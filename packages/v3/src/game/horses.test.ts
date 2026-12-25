@@ -121,12 +121,13 @@ describe('the horses of the fair’s carousels', () => {
     const { horses } = rams();
     stage.goes(3.4, still);
     while (me.load!.n) me.load!.loses(me.load!.n - 1);
-    // three of them, far from one another
+    // three of them, all others far off, or one rolls into the next one on the way, and none in a leap
     const some = horses.filter((h) => !h.gilt).slice(0, 3);
-    horses.splice(0, horses.length, ...some);
-    for (const [k, h] of some.entries()) Object.assign(h, { x: k * 500 - 500, y: -900 });
     const got: number[] = [];
-    for (const h of some) {
+    for (const [k, h] of some.entries()) {
+      for (const o of horses) Object.assign(o, { x: 0, y: 1100 });
+      Object.assign(h, { x: k * 500 - 500, y: -900 });
+      h.hops(h.heads, 60, 30, 0.5, 0);
       const n = game.bout!.gets[game.who(me)]!;
       runs(h);
       expect(horses).not.toContain(h);
