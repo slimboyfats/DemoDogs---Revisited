@@ -24,6 +24,7 @@ import { TILT } from './game/view';
 import { BUTTONS, Hands, type Behind, type Button } from './input/hands';
 import { Beat } from './beat';
 import { Pace, type Speed } from './pace';
+import { FIGHTS, Rehearsal } from './rehearsal';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
@@ -297,7 +298,10 @@ async function play(open: Site): Promise<void> {
     };
     if (over) racing(true);
     const heard = async (): Promise<string> => (tape ? wav(await tape.startRendering()) : '');
-    Object.assign(window, { v3: { r, game, draw, heard, logo } });
+    // a script may have a fight nobody sees, too
+    const practice = (seconds: number): Rehearsal =>
+      new Rehearsal(canvas, pool, game.world.layout, ride, seconds);
+    Object.assign(window, { v3: { r, game, draw, heard, logo, practice } });
     loading.hidden = true;
     return;
   }
@@ -317,6 +321,34 @@ async function play(open: Site): Promise<void> {
   };
   await ground(builds);
   loading.hidden = true;
+
+  // ---- a fight nobody sees, so that the first one everybody sees is not the first for the browser
+
+  let practice: Rehearsal | null = null;
+  /** The arenas there was one in. */
+  const been = new Set<WorldName>();
+  const practises = (): void => {
+    practice?.stops();
+    practice = null;
+    const { name, layout } = game.world;
+    if (!game.bout || !pool.many || been.has(name) || query.has('cold')) return;
+    const lasts = been.size ? FIGHTS.later : FIGHTS.first;
+    practice = new Rehearsal(canvas, pool, layout, game.mark.make, lasts);
+    been.add(name);
+  };
+  /** Get on with that: the next picture is due then. */
+  const rehearses = (due: number): void => {
+    if (!practice || away) return;
+    const { waiting, race } = game;
+    // a round that has begun has the phone to itself, and so has the way there if that was enough
+    const on = waiting || (!online && race.clock < 0 && practice.time < FIGHTS.enough);
+    if (on && !test.running && !practice.done) practice.goes(due);
+    else {
+      practice.stops();
+      practice = null;
+    }
+  };
+  practises();
 
   // ---- the screens: picking a vehicle, playing, and the results over the end of it
 
@@ -338,6 +370,7 @@ async function play(open: Site): Promise<void> {
   /** Off to another world; the old one is looked at until everything in the new one is made. */
   const travel = async (name: WorldName, told: Told): Promise<void> => {
     if (name !== game.world.name) {
+      practice?.stops();
       const world = await lay(site(name, told));
       away = true;
       game.visit(world, heat());
@@ -346,6 +379,7 @@ async function play(open: Site): Promise<void> {
       await ground(told);
       away = false;
       pace.again();
+      practises();
     } else if (!online) game.lineUp(game.mark.make, heat());
     likes(name);
     keep(set);
@@ -814,7 +848,9 @@ async function play(open: Site): Promise<void> {
   $('#speed').addEventListener('click', () => {
     if (!test.running) $('#speed').hidden = true;
   });
-  Object.assign(window, { v3: { r, game, pace, hands, online: () => online } });
+  Object.assign(window, {
+    v3: { r, game, pace, hands, practice: () => practice, online: () => online },
+  });
 
   // ---- frame after frame
 
@@ -881,6 +917,8 @@ async function play(open: Site): Promise<void> {
     const from = performance.now();
     picture(t);
     worked += performance.now() - from;
+    // once this picture is on its way there is time until the next one
+    if (practice) setTimeout(rehearses, 0, t + pace.screen);
   };
   const picture = (t: number): void => {
     const ms = pace.due(t);
@@ -901,7 +939,7 @@ async function play(open: Site): Promise<void> {
     // nothing is gained by more of them while there is only something to pick or to read
     const rests = !test.running && (game.waiting || Boolean($('#hud').hidden));
     pace.rests = rests;
-    if (!test.running && !rests && !away) pace.frame(ms, own);
+    if (!test.running && !rests && !away && !practice) pace.frame(ms, own);
     r.scale = pace.scale;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);
     const c = hands.read();

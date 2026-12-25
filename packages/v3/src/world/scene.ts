@@ -244,7 +244,7 @@ export class Scene implements Still {
   constructor(
     private readonly r: Renderer,
     private readonly pool: Pool,
-    layout = new Layout('forest'),
+    readonly layout = new Layout('forest'),
   ) {
     const { name, course, ground, laid } = layout;
     const world = worldOf(name);
