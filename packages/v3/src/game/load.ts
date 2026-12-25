@@ -24,6 +24,9 @@ const FAR = { up: 1, side: 1.5, back: 1.3, front: 2.3, down: 1.9, rough: 0.55 } 
 const HEAPS = { back: 7, away: 0.085, nose: 0.11 } as const;
 /** So much of its length stays free at the front, up to as high as its hull. */
 const NOSE = 11;
+/** And so much at the back: whoever drives sees it from there all round, so nothing sits in the way
+ * between that and the eye, which looks down at it so steeply (blocks up for each block back). */
+const TAIL = { long: 10, steep: 0.86 } as const;
 /** So much of a cell is the vehicle's own, and there is no room for a cube in it. */
 const TAKEN = 0.34 * cube(EDGE);
 /** Seconds a cube takes from where it was to where it stays. */
@@ -163,9 +166,20 @@ export function seatsOf(stock: Stock, spec: Spec): Seats {
     }
   }
 
+  // whoever drives looks at its tail: however much there is on it, that is to be seen. So high up
+  // from there on, by how far back, there is nothing
+  const free = new Float32Array(NX);
+  if (spec.kind !== 'mech')
+    for (const [c, n] of filled.entries()) {
+      const [i, k] = [c % NX, Math.floor(c / NX / NY)];
+      if (!n || (i + 0.5 - ROOM.x) * EDGE > TAIL.long - spec.hull.long) continue;
+      for (let on = 0; on <= i; on++)
+        free[i - on] = Math.max(free[i - on]!, k + 2 + on * TAIL.steep);
+    }
+
   // wheels and tracks go on turning, and nothing drags along the ground
   const shut = (i: number, j: number, k: number): boolean => {
-    if (k < 2) return true;
+    if (k < 2 || k < free[i]!) return true;
     const [x, y, z] = [(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, k * EDGE];
     // however much there is on it, its nose looks out: one sees who it is, and which way it goes
     if (spec.kind !== 'mech' && x > spec.hull.long - NOSE && z < spec.hull.high) return true;
