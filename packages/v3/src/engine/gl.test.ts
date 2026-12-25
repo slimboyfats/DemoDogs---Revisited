@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bind, bindArray } from './gl';
+import { bind, bindArray, shows } from './gl';
 
 /** A chip that writes down what it is told. */
 function chip(): { gl: WebGL2RenderingContext; said: string[] } {
@@ -28,4 +28,17 @@ test('a texture that is bound already is not bound again, but the next one asked
   const other = chip();
   bind(other.gl, 1, a);
   expect(other.said).toEqual(['unit 1', '2 a']);
+});
+
+test('one that is only read from need not be spoken to if it is there already', () => {
+  const { gl, said } = chip();
+  const [a, b] = [{ is: 'a' }, { is: 'b' }];
+  shows(gl, 1, a);
+  shows(gl, 2, b);
+  expect(said.splice(0)).toEqual(['unit 1', '2 a', 'unit 2', '2 b']);
+  shows(gl, 1, a);
+  expect(said).toEqual([]);
+  // but whoever is to do something to it says so
+  bind(gl, 1, a);
+  expect(said).toEqual(['unit 1']);
 });
