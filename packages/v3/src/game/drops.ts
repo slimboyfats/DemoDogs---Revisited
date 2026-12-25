@@ -37,7 +37,7 @@ const RING = 18.5;
 /** The golden bone: when it comes, by how many seconds are left of a round as long as they are; how
  * many cubes there are in it; how far off the middle it comes down, and how much room it has about
  * it if there is any. */
-const PRIZE = {
+export const PRIZE = {
   at: { teams: [72], solo: [62] } satisfies Record<Rules, readonly number[]>,
   worth: 500,
   off: { teams: { x: 130, y: 1450 }, solo: { x: 1500, y: 1250 } } satisfies Record<Rules, object>,

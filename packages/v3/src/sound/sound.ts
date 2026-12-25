@@ -73,6 +73,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   chuff: 0.09,
   coins: 0.08,
   foghorn: 0.4,
+  ufo: 0.3,
   horn: 0.02,
 };
 /** What is heard through the wall, and comes back from afar. */
@@ -122,6 +123,7 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   toot: 3,
   chuff: 1.4,
   foghorn: 3,
+  ufo: 1.8,
   horn: 2,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
@@ -1033,6 +1035,28 @@ export class Sound {
         ] as const)
           this.tone(g, f, long, 0.8 * much, 'sawtooth', 0.97);
         this.puff(g, long, 240, 0.6, 0.5, 'lowpass', 0.9);
+        break;
+      }
+      case 'ufo': {
+        // a saucer overhead hums to itself, up and down, and something deep in it hums along
+        const [long, f] = [1.35, 330 * voice];
+        const wobbles = Array.from({ length: 11 }, (_, i): Path[number] => [
+          (i * long) / 10,
+          f * (i % 2 ? 1.42 : 1),
+        ]);
+        this.voice(
+          to,
+          wobbles,
+          [
+            [0, 900],
+            [long, 1500],
+          ],
+          0.34 * v,
+          { q: 0.7 },
+        );
+        const g = this.swell(to, 0.5 * v, 0.25, long);
+        this.hum(g, 82 * voice, 88 * voice, long, 0.5, 'sawtooth');
+        this.hum(g, 123.5 * voice, 131 * voice, long, 0.4, 'triangle');
         break;
       }
       case 'coins':

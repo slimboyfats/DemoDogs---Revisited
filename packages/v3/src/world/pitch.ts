@@ -67,6 +67,8 @@ export interface Arena {
   /** Where a train crosses it from edge to edge: at this `x`, from `-y` to `y`; and another one where
    * that is turned half round. */
   readonly rails?: { readonly x: number; readonly y: number };
+  /** A cat comes here to steal, in a flying saucer (game/burglar.ts). */
+  readonly burgled?: boolean;
 }
 
 /** Which way one looks at a vehicle that stands there to be picked: 0 is up the map. */

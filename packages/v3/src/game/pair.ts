@@ -4,9 +4,10 @@ import type { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import { Breakers } from './breakers';
+import { Burglar } from './burglar';
 import { Heist } from './heist';
 import type { Vehicle } from './vehicle';
-import type { Coming, Mark, Moving, Offer, WayOut, Wonder } from './wonder';
+import type { Coming, Hoard, Mark, Moving, Offer, WayOut, Wonder } from './wonder';
 
 /** Two great things in one arena, for all who ask about them: the one it is known for, and one that
  * goes through it. */
@@ -32,6 +33,9 @@ export class Pair implements Wonder {
   get bound(): number | null {
     return this.first.bound ?? this.second.bound;
   }
+  get hoard(): Hoard | null {
+    return this.first.hoard ?? this.second.hoard ?? null;
+  }
   get movers(): readonly object[] {
     return this.parts.flatMap((w) => w.movers ?? []);
   }
@@ -42,6 +46,10 @@ export class Pair implements Wonder {
 
   *moving(): Generator<Moving> {
     for (const w of this.parts) if (w.moving) yield* w.moving();
+  }
+
+  overhead(v: Vehicle): boolean {
+    return this.parts.some((w) => w.overhead?.(v));
   }
 
   /** They take turns: while one is on its way nobody sets off the other whom nobody drives. */
@@ -110,8 +118,9 @@ export function allOf(game: Game, bout: Bout, wonder: Wonder | null): Wonder | n
 
 function secondIn(game: Game, bout: Bout): Wonder | null {
   const { changes, world } = game;
-  const { rails } = bout.arena;
+  const { rails, burgled } = bout.arena;
   if (rails) return changes ? new Heist(game, bout, rails) : null;
+  if (burgled) return changes ? new Burglar(game, bout) : null;
   const ships: Solid[] = [];
   world.near(0, 0, 1e4, (s) => {
     if (s.model.kind.launches === 'helm') ships.push(s);

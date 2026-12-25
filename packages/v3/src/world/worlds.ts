@@ -258,7 +258,7 @@ const MOONS = {
   floor: moonFloor,
   lies: moonLies,
   air: MOON,
-  things: ['ship', 'saucer', 'prize'],
+  things: ['ship', 'saucer', 'saucer-ring', 'saucer-beam', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: MOON_DAY,

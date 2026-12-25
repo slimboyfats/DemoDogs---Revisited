@@ -59,6 +59,7 @@ export const DEEDS = [
   'squash',
   'bait',
   'sail',
+  'burgle',
   'swallow',
   'shot',
   'cup',
@@ -103,7 +104,7 @@ const LIST: Readonly<Record<Sort, readonly Row[]>> = {
   ],
   trail: [
     ['CONFETTI', 'Get fired out of the cannon 3 times', 'shot', 3],
-    ['STARS', 'Be up in the air for 100 seconds', 'air', 100],
+    ['STARS', 'Leap into the cat burglar 3 times', 'burgle', 3],
     ['RAINBOW', 'Flatten a rival with the giant wheel', 'flat'],
     ['GOLD DUST', 'Have 15 towers fall in a row', 'row', 15, 'go'],
     ['SNOW', 'Sail the icebreaker 3 times', 'sail', 3],

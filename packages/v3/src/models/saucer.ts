@@ -16,14 +16,15 @@ export const TIN = 3;
 export const SAUCER = { r: 31, rim: 10, high: 21, tail: 12 } as const;
 /** The middle of it, in its blocks. */
 export const HUB = { x: SAUCER.r + 2 + SAUCER.tail, y: SAUCER.r + 7 } as const;
-/** How many blocks of what it is made of there are in the ring of lamps that turns about its rim. */
-const RING = { r: SAUCER.r + 1.6, high: 4, each: 16 } as const;
+/** The ring of lamps that turns about its rim: how far out and how high it is, from how high on in the
+ * saucer, and how many lamps there are. */
+export const RIM = { r: SAUCER.r + 1.6, high: 4, from: SAUCER.rim - 2, each: 16 } as const;
 /** How far out from the middle of its beam a ring of that reaches, as it is made, and how thick it is. */
-export const BEAM = { r: 20, wide: 1.6 } as const;
+export const BEAM = { r: 20, wide: 2.6 } as const;
 
 /** Its ears: how far before its middle and to the side they stand, from how high on, how high and how
  * wide they are; and how much bigger whoever flies it is than other cats, and how deep they sit. */
-const EARS = { x: -4, out: 17, from: 13, high: 23, wide: 9.5 } as const;
+const EARS = { x: -4, out: 17, from: 13, high: 19, wide: 9.5 } as const;
 const PILOT = { big: 1.5, sunk: 7 } as const;
 
 /** How far out its skin is by how high up. */
@@ -49,9 +50,9 @@ function face(u: number, a: number): number {
   const eye = Math.hypot(along / 4.4, y / 6.2);
   if (eye < 1) return Math.abs(y) < 1.1 && Math.abs(along) < 3.6 ? M.black : M.catEye;
   if (eye < 1.3) return M.catDark;
-  if (u > 9 && a < 2.4) return M.catLight;
+  if (u > 9 && a < 2.4) return M.white;
   const bend = Math.sin(a / 4.6) * 1.6;
-  return u < 8 && (((u + bend + 60) % 8) + 8) % 8 < 3.1 - a * 0.035 ? M.catDark : M.cat;
+  return u < 8 && (((u + bend + 60) % 8) + 8) % 8 < 3.4 - a * 0.035 ? M.catDark : M.catLight;
 }
 
 export function saucer(): Volume {
@@ -108,7 +109,7 @@ function ears(v: Volume, cx: number, cy: number): void {
     const half = wide * (1 - up) + 0.7;
     if (Math.abs(a) > half || Math.abs(u) > half * 0.8) return was;
     if (u > half * 0.8 - 1.5 && Math.abs(a) < half - 1.7 && up < 0.76) return M.catPink;
-    return up > 0.84 ? M.catDark : M.cat;
+    return up > 0.8 ? M.catDark : M.catLight;
   });
 }
 
@@ -149,7 +150,7 @@ function tail(v: Volume, cx: number, cy: number): void {
 
 /** The lamps about its rim, that turn. */
 export function saucerRing(): Volume {
-  const { r, high, each } = RING;
+  const { r, high, each } = RIM;
   const n = Math.ceil(r) * 2 + 2;
   const c = n / 2;
   return new Volume(n, n, high).shape((x, y, z) => {

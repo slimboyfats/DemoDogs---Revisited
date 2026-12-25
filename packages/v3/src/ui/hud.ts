@@ -388,9 +388,11 @@ export class Hud {
       const does = taken?.says ?? null;
       const again = !taken && me.flying && me.hops > 0;
       this.hops(me.alive && (taken ? does !== null : me.hops > 0));
-      this.strong(does !== null || (again && !game.world.air.slams && me.strong));
+      const leaps = (me.alive && !again && bout.great?.overhead?.(me)) ?? false;
+      this.strong(does !== null || leaps || (again && !game.world.air.slams && me.strong));
       const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
-      this.wheels(does ?? (!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : over));
+      const up = leaps ? 'LEAP' : 'JUMP';
+      this.wheels(does ?? (!again ? up : game.world.air.slams ? 'SLAM' : over));
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);

@@ -314,6 +314,7 @@ export interface Noise {
     | 'chuff'
     | 'coins'
     | 'foghorn'
+    | 'ufo'
     | 'drum'
     | 'horn'
     | 'winds'

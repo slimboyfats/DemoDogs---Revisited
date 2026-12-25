@@ -118,6 +118,7 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['wagon', { hold: 'loose', mass: 0.5 }],
   ['shack', { hold: 'loose', mass: 0.5 }],
   ['gold-engine', { hold: 'fixed', bursts: 30, pays: 0.8 }],
+  ['saucer', { hold: 'fixed', bursts: 34 }],
   ['gold-wagon', { hold: 'loose', mass: 0.9 }],
   ['train-mouth', { hold: 'fixed', reads: true }],
   ['bait-poles', { hold: 'none', launches: 'bait' }],

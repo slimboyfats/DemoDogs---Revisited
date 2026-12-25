@@ -46,6 +46,14 @@ export interface Moving {
   readonly vy: number;
 }
 
+/** So many cubes that are to be had of it, told over a place. */
+export interface Hoard {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly n: number;
+}
+
 /** Which way out; and whether one is on the look-out, as it is oneself whom it is after. */
 export interface WayOut {
   readonly a: number;
@@ -83,6 +91,10 @@ export interface Wonder {
   readonly movers?: readonly object[];
   /** What of it one may go for. */
   moving?(): Iterable<Moving>;
+  /** What there is in it for whoever gets at it, and over which place that is told. */
+  readonly hoard?: Hoard | null;
+  /** Whether it is up there, and a leap right now takes one to it. */
+  overhead?(v: Vehicle): boolean;
   /** Whether it is in the way from one place to another. */
   bars(from: Vec3, to: Vec3): boolean;
   /** A vehicle drives into it, that fast: whether that set it off. */
