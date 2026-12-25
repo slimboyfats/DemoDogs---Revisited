@@ -1,26 +1,52 @@
 import type { Signs, Stamp } from '../engine/signs';
-import { CHAINS } from '../game/chains';
-import { blocks, CROWN, HORNS, STAR } from './dom';
+import { blocks, CROWN, CUBE, HORNS, STAR } from './dom';
 import { NAVY } from './map';
 
-/** What the letters are written with: how high they are, how heavy, and how broad the dark line about
- * them is, if they have one. */
+/** What letters are written with. */
+interface Look {
+  /** How high they are, in points of the page, and on a low screen, if they are lower there. */
+  readonly high: number;
+  readonly low?: number;
+  readonly heavy: 800 | 900;
+  /** How broad the dark line about them is, if they have one, and whether that throws a shade. */
+  readonly line?: number;
+  readonly flat?: boolean;
+  /** Each figure takes as much room, or all of it would tremble as it counts. */
+  readonly even?: boolean;
+  /** They are painted so much bigger than that, as they are drawn bigger at times. */
+  readonly more?: number;
+}
 const PENS = {
-  name: { high: 11, heavy: 800, line: 0 },
-  load: { high: 15, heavy: 900, line: 0 },
-  price: { high: 18, heavy: 900, line: 0 },
+  // what goes about over the picture
+  name: { high: 11, heavy: 800 },
+  load: { high: 15, heavy: 900 },
+  price: { high: 18, heavy: 900 },
   word: { high: 13, heavy: 900, line: 4 },
-  count: { high: 30, heavy: 900, line: 6 },
+  count: { high: 30, heavy: 900, line: 6, even: true },
   chain: { high: 34, heavy: 900, line: 6 },
-} as const;
+  // what stands at its edges all the while: what a side has, how long there is, that all counts double
+  // then, what goes on just now, what one carries, what is at stake, and how full the tank is
+  side: { high: 21, low: 18, heavy: 900, even: true, more: 1.15 },
+  clock: { high: 19, low: 16, heavy: 900, even: true },
+  twice: { high: 13.7, low: 11.5, heavy: 900 },
+  twist: { high: 13, heavy: 900 },
+  pile: { high: 28, low: 24, heavy: 900, line: 5, flat: true },
+  chip: { high: 12, heavy: 900 },
+  tank: { high: 33, low: 29, heavy: 900, even: true },
+} as const satisfies Readonly<Record<string, Look>>;
 export type Pen = keyof typeof PENS;
+/** Those that have figures of their own on the sheet. */
+type Figured = Exclude<Pen, 'word' | 'twice' | 'twist'>;
 /** How high the letters of each of them are, in points of the page. */
-export const highOf = (pen: Pen): number => PENS[pen].high;
+export function highOf(pen: Pen, low = false): number {
+  const p: Look = PENS[pen];
+  return (low && p.low) || p.high;
+}
 /** How far down a line as high as its letters they stand, by that. */
 export const STANDS = 0.8425;
 /** What has a dark line throws a shade that far down. */
 const SHADE = 2;
-/** Of what is counted each figure takes as much room, by how high they are, or all would tremble. */
+/** How much room each figure has where all of them have the same, by how high they are. */
 const EVEN = 0.7;
 /** How wide the sheet is, and how much room there is on it for what comes later, in points of it. */
 const SHEET = { wide: 1024, spare: 160 } as const;
@@ -28,10 +54,12 @@ const SHEET = { wide: 1024, spare: 160 } as const;
 const FREE = 2;
 /** So many milliseconds after the page is there it is painted. */
 const AFTER = 400;
+/** What is no higher than that is a low screen: as in the styles of the page. */
+const LOW = '(max-height: 345px)';
 
 /** A colour as the chip has it, a byte each and red the lowest: `much` of it is there. */
 export function tint(hex: string, much = 1): number {
-  const n = parseInt(hex.slice(1), 16);
+  const n = parseInt(hex.length === 4 ? hex.slice(1).replace(/./g, '$&$&') : hex.slice(1), 16);
   const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255];
   return ((Math.round(much * 255) << 24) | (b << 16) | (g << 8) | r) >>> 0;
 }
@@ -57,6 +85,13 @@ export type Arrow = keyof typeof ARROWS;
 const ARROW = { is: 'M10 2h10v10h8L15 26 2 12h8z', box: [2, 2, 28, 26], tip: [15, 26] } as const;
 
 type Paper = CanvasRenderingContext2D;
+
+/** How finely something is painted: so many points of the sheet to one of the page, and whether that is
+ * a low one. */
+interface Finely {
+  readonly fine: number;
+  readonly low: boolean;
+}
 
 /** How much room something takes from the place that is put somewhere: to the left of it, up, to the
  * right and down, in points of the sheet; and how far on the pen goes after it, in those. */
@@ -84,14 +119,17 @@ export class Print implements Stamp {
   private u = 0;
 
   constructor(
-    private readonly takes: (c: Paper, fine: number) => Takes,
+    private readonly takes: (c: Paper, how: Finely) => Takes,
     /** Puts it on the paper, the place it is put by at the corner that is counted from. */
-    private readonly paints: (c: Paper, fine: number) => void,
+    private readonly paints: (c: Paper, how: Finely) => void,
+    /** So many times as big as it is on the page. */
+    private readonly more = 1,
   ) {}
 
-  /** So many points of the sheet to one of the page: how much room it takes then. */
-  sizes(c: Paper, fine: number): void {
-    const { l, u, r, d, on } = this.takes(c, fine);
+  /** How much room it takes, painted like that. */
+  sizes(c: Paper, { fine: k, low }: Finely): void {
+    const fine = k * this.more;
+    const { l, u, r, d, on } = this.takes(c, { fine, low });
     [this.l, this.u] = [Math.ceil(l) + FREE, Math.ceil(u) + FREE];
     [this.w, this.h] = [this.l + Math.ceil(r) + FREE, this.u + Math.ceil(d) + FREE];
     [this.wide, this.high] = [this.w / fine, this.h / fine];
@@ -100,10 +138,10 @@ export class Print implements Stamp {
   }
 
   /** On the paper, its upper left corner there. */
-  puts(c: Paper, fine: number, x = this.x, y = this.y): void {
+  puts(c: Paper, how: Finely, x = this.x, y = this.y): void {
     c.save();
     c.translate(x + this.l, y + this.u);
-    this.paints(c, fine);
+    this.paints(c, { fine: how.fine * this.more, low: how.low });
     c.restore();
   }
 }
@@ -133,33 +171,36 @@ export class Rows {
   }
 }
 
-const font = (pen: Pen, fine: number): string =>
-  `italic ${PENS[pen].heavy} ${PENS[pen].high * fine}px Rubik, system-ui, sans-serif`;
+const font = (pen: Pen, { fine, low }: Finely): string =>
+  `italic ${PENS[pen].heavy} ${highOf(pen, low) * fine}px Rubik, system-ui, sans-serif`;
 
 /** Letters: `whole` with the line about them, or that alone (`under`), or without it. */
 function letters(text: string, pen: Pen, color: string, how: 'whole' | 'under' | 'over'): Print {
-  const { line } = PENS[pen];
+  const { line = 0, flat, more }: Look = PENS[pen];
   const dark = how !== 'over' && line > 0;
+  const shade = flat ? 0 : SHADE;
   return new Print(
-    (c, fine) => {
-      c.font = font(pen, fine);
+    (c, finely) => {
+      const { fine } = finely;
+      c.font = font(pen, finely);
       const m = c.measureText(text);
       const edge = dark ? (line / 2) * fine : 0;
       return {
         l: m.actualBoundingBoxLeft + edge,
         u: m.actualBoundingBoxAscent + edge,
         r: m.actualBoundingBoxRight + edge,
-        d: m.actualBoundingBoxDescent + edge + (dark ? SHADE * fine : 0),
+        d: m.actualBoundingBoxDescent + edge + (dark ? shade * fine : 0),
         on: m.width,
       };
     },
-    (c, fine) => {
-      c.font = font(pen, fine);
+    (c, finely) => {
+      const { fine } = finely;
+      c.font = font(pen, finely);
       if (dark) {
         c.fillStyle = c.strokeStyle = NAVY;
         c.lineWidth = line * fine;
         c.miterLimit = 4;
-        for (const down of [SHADE * fine, 0]) {
+        for (const down of shade ? [shade * fine, 0] : [0]) {
           c.strokeText(text, 0, down);
           c.fillText(text, 0, down);
         }
@@ -168,46 +209,59 @@ function letters(text: string, pen: Pen, color: string, how: 'whole' | 'under' |
       c.fillStyle = color;
       c.fillText(text, 0, 0);
     },
+    more,
   );
 }
 
-/** Something drawn: its shape, the box round that, and the place in it that is put somewhere; `big`: how
- * many points of the page one of those it is drawn in is. `edge`: how far it goes over its box. */
+type Box = readonly [left: number, top: number, right: number, bottom: number];
+
+/** Something drawn, the box round it, and the place in it that is put somewhere; `big`: how many points
+ * of the page one of those it is drawn in is, on a low screen as well if it is smaller there. `edge`:
+ * how far it goes over its box. */
 function drawn(
-  shape: string,
-  [x0, y0, x1, y1]: readonly [number, number, number, number],
+  [x0, y0, x1, y1]: Box,
   [x, y]: readonly [number, number],
-  big: number,
+  big: number | readonly [high: number, low: number],
   edge: number,
-  paints: (c: Paper, p: Path2D) => void,
+  paints: (c: Paper) => void,
 ): Print {
+  const by = ({ fine, low }: Finely): number =>
+    fine * (typeof big === 'number' ? big : big[low ? 1 : 0]);
   return new Print(
-    (_, fine) => {
-      const k = big * fine;
+    (_, finely) => {
+      const k = by(finely);
       const [l, u, r, d] = [x - x0, y - y0, x1 - x, y1 - y].map((v) => (v + edge) * k);
       return { l: l!, u: u!, r: r!, d: d!, on: 0 };
     },
-    (c, fine) => {
-      c.scale(big * fine, big * fine);
+    (c, finely) => {
+      const k = by(finely);
+      c.scale(k, k);
       c.translate(-x, -y);
       c.lineJoin = 'round';
-      paints(c, new Path2D(shape));
+      paints(c);
     },
   );
 }
 
-/** A sign made of blocks, by its middle, in white; so wide on the page. */
+/** One shape in white, to be had in any colour, by its middle or by another place in it. */
+function white(shape: string, box: Box, big: number, by?: readonly [number, number]): Print {
+  const [x0, y0, x1, y1] = box;
+  return drawn(box, by ?? [(x0 + x1) / 2, (y0 + y1) / 2], big, 0, (c) => {
+    c.fillStyle = WHITE;
+    c.fill(new Path2D(shape));
+  });
+}
+
+/** A sign made of blocks, so wide on the page. */
 function sign(rows: readonly string[], wide: number): Print {
   const [w, h] = [rows[0]!.length, rows.length];
-  return drawn(blocks(rows), [0, 0, w, h], [w / 2, h / 2], wide / w, 0, (c, p) => {
-    c.fillStyle = WHITE;
-    c.fill(p);
-  });
+  return white(blocks(rows), [0, 0, w, h], wide / w);
 }
 
 function arrow({ big, color }: (typeof ARROWS)[Arrow], light: boolean): Print {
   const { is, box, tip } = ARROW;
-  return drawn(is, box, tip, big, 4, (c, p) => {
+  return drawn(box, tip, big, 4, (c) => {
+    const p = new Path2D(is);
     c.fillStyle = color;
     for (const [edge, thick] of light
       ? ([
@@ -223,39 +277,42 @@ function arrow({ big, color }: (typeof ARROWS)[Arrow], light: boolean): Print {
   });
 }
 
+/** How the edges of the picture go red: by so much of its width and height out from the middle, how much
+ * of that there is, and how many points it is painted with, across and down: it is as soft as that. */
+const HURT = { color: '224, 32, 10', out: [0.74, 0.8], parts: [96, 48] } as const;
+const REDDENS = [
+  [0.74, 0],
+  [0.9, 0.26],
+  [1, 0.65],
+] as const;
+
 /** The figures of one pen, and what else it writes; what lies under each of them, if they have a dark
  * line. */
 interface Figures {
   readonly over: ReadonlyMap<string, Print>;
   readonly under: ReadonlyMap<string, Print>;
-  readonly tens: readonly Print[];
-  readonly low: readonly Print[];
 }
-function figures(pen: Pen, all: string): Figures {
+function figures(pen: Pen, more = ''): Figures {
+  const { line }: Look = PENS[pen];
+  const all = [...`${more}0123456789`];
   const make = (how: 'under' | 'over'): Map<string, Print> =>
-    new Map([...all].map((s) => [s, letters(s, pen, WHITE, how)]));
-  const over = make('over');
-  const under = PENS[pen].line ? make('under') : new Map<string, Print>();
-  const tens = (of: ReadonlyMap<string, Print>): Print[] =>
-    Array.from({ length: 10 }, (_, i) => of.get(String(i))!);
-  return { over, under, tens: tens(over), low: tens(under) };
+    new Map(all.map((s) => [s, letters(s, pen, WHITE, how)]));
+  return { over: make('over'), under: line ? make('under') : new Map<string, Print>() };
 }
 
-/** The figures of a number, the last one first. */
-const parts: number[] = [];
-function partsOf(n: number): readonly number[] {
-  parts.length = 0;
-  for (
-    let left = Math.max(0, Math.round(n));
-    left > 0 || !parts.length;
-    left = Math.floor(left / 10)
-  )
-    parts.push(left % 10);
-  return parts;
-}
+const isFigure = (s: string): boolean => s >= '0' && s <= '9';
+/** The words and the numbers in something that is said. */
+const parted = (text: string): readonly string[] => text.match(/\d+|\D+/g) ?? [];
+/** A number as it is written. Most of them are written again and again. */
+const WRITTEN = Array.from({ length: 1000 }, (_, n) => String(n));
+const written = (n: number): string => {
+  const whole = Math.max(0, Math.round(n));
+  return WRITTEN[whole] ?? String(whole);
+};
 
 /**
- * What all that goes about over the picture is written and drawn with (engine/signs.ts). The letters,
+ * What there is to be read and seen over the picture in a round is written and drawn with this
+ * (engine/signs.ts): what goes about there, and what stands at the edges all the while. The letters,
  * the figures and the signs are painted once on a sheet, as finely as the screen has it: nothing is
  * painted while they fight but what somebody is called who has just come.
  */
@@ -265,28 +322,62 @@ export class Ink {
   readonly horns = sign(HORNS, MARKS.horns);
   readonly star = sign(STAR, MARKS.star);
   /** What stands over somebody of whom there is nothing to be told. */
-  readonly point = drawn('M0 0h15L7.5 10z', [0, 0, 15, 10], [7.5, 10], 1, 0, (c, p) => {
-    c.fillStyle = WHITE;
+  readonly point = white('M0 0h15L7.5 10z', [0, 0, 15, 10], 1, [7.5, 10]);
+  /** Whoever is here on the map, by the middle and going to the right; ten times as big as one that is a
+   * point half as wide, and what is about it. */
+  readonly goer = white('M17-0L-12 11.5V-11.5z', [-12, -11.5, 17, 11.5], 0.5, [0, 0]);
+  readonly about = drawn([-16, -17, 23, 17], [0, 0], 0.5, 0, (c) => {
+    const p = new Path2D('M17-0L-12 11.5V-11.5z');
+    c.fillStyle = c.strokeStyle = WHITE;
+    c.lineWidth = 6.7;
     c.fill(p);
+    c.stroke(p);
+  });
+  /** What there is to be had: a cube, by its upper left corner. */
+  readonly cube = drawn([0, 0, 24, 26], [0, 0], [23 / 24, 20 / 24], 0, (c) => {
+    for (const [d, color] of CUBE) {
+      c.fillStyle = color;
+      c.fill(new Path2D(d));
+    }
   });
   private readonly arrows = Object.fromEntries(
     Object.entries(ARROWS).map(([is, a]) => [is, arrow(a, is !== 'me')]),
   ) as Record<Arrow, Print>;
   private readonly pens = {
-    load: figures('load', '0123456789'),
-    price: figures('price', '+0123456789'),
-    count: figures('count', '+\u22120123456789'),
-    chain: figures(
-      'chain',
-      `\u00d7${Array.from({ length: CHAINS.most }, (_, i) => i + 1).join('')}`,
-    ),
+    name: figures('name'),
+    load: figures('load'),
+    price: figures('price', '+'),
+    count: figures('count', '+\u2212'),
+    chain: figures('chain', '\u00d7'),
+    side: figures('side', ','),
+    clock: figures('clock', ':+'),
+    pile: figures('pile'),
+    chip: figures('chip'),
+    tank: figures('tank'),
   } as const;
-  /** What is written on it, by the pen, the colour and the words. */
+  /** What reddens at a hit: all about the picture, less and less further in. */
+  private readonly hurt = new Print(
+    () => ({ l: 0, u: 0, r: HURT.parts[0], d: HURT.parts[1], on: 0 }),
+    (c) => {
+      const [w, h] = HURT.parts;
+      c.rect(-FREE, -FREE, w + FREE * 2, h + FREE * 2);
+      c.clip();
+      c.translate(w / 2, h / 2);
+      c.scale(w * HURT.out[0], h * HURT.out[1]);
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+      for (const [at, much] of REDDENS) g.addColorStop(at, `rgba(${HURT.color}, ${much})`);
+      c.fillStyle = g;
+      c.fillRect(-1, -1, 2, 2);
+    },
+  );
+  /** What is written on it, by the pen, the colour and the words; and what others paint, by its name. */
   private readonly words = new Map<string, Print>();
+  private readonly theirs = new Map<string, Print>();
   private rows = new Rows(SHEET.wide);
   private tall = 0;
-  /** How many points of the sheet there are to one of the page, 0 while nothing is on it. */
-  private fine = 0;
+  /** How finely it is painted, 0 while nothing is on it. */
+  private how: Finely = { fine: 0, low: false };
+  private readonly lies = matchMedia(LOW);
   /** How much bigger all there is to read is drawn in a big window (big.css). */
   big = 1;
   /** What time it is in the game, for what beats. */
@@ -301,10 +392,15 @@ export class Ink {
     addEventListener('resize', looks);
     // that takes some milliseconds, so it is done while somebody picks what to drive; and whatever was
     // written before the letters were there is written anew
-    void document.fonts.load(font('name', 1)).then(() => {
-      this.fine = 0;
+    void document.fonts.load(font('name', { fine: 1, low: false })).then(() => {
+      this.how = { fine: 0, low: false };
       setTimeout(() => this.fits(innerWidth), AFTER);
     });
+  }
+
+  /** Whether the screen is a low one: what stands at the edges is smaller there. */
+  get low(): boolean {
+    return this.lies.matches;
   }
 
   /** Those of another picture come now, on a page so wide and high. */
@@ -317,7 +413,8 @@ export class Ink {
   /** What is on the sheet is as fine as the screen. */
   private fits(w: number): void {
     const fine = (this.signs.screen.width / w) * this.big;
-    if (fine !== this.fine) this.paints(fine);
+    const { how, low } = this;
+    if (fine !== how.fine || low !== how.low) this.paints({ fine, low });
   }
 
   /** Something that is written there, ready to be put anywhere: as it is asked for the first time it is
@@ -328,38 +425,50 @@ export class Ink {
     if (there) return there;
     const p = letters(text, pen, color, 'whole');
     this.words.set(is, p);
-    if (this.fine) this.adds(p);
+    this.adds(p);
+    return p;
+  }
+
+  /** Something others paint, so wide and high on the page, to be put by its upper left corner. The next
+   * one of that name takes its place. */
+  own(is: string, wide: number, high: number, paints: (c: Paper) => void): Print {
+    const p = drawn([0, 0, wide, high], [0, 0], 1, 0, paints);
+    this.theirs.set(is, p);
+    this.adds(p);
     return p;
   }
 
   /** One more on the sheet, where there is room; else all of it is made anew. */
   private adds(p: Print): void {
-    const { fine } = this;
+    const { how } = this;
+    if (!how.fine) return;
     const canvas = document.createElement('canvas');
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
-    p.sizes(c, fine);
-    if (!this.rows.takes(p, this.tall)) return void this.paints(fine);
+    p.sizes(c, how);
+    if (!this.rows.takes(p, this.tall)) return void this.paints(how);
     [canvas.width, canvas.height] = [p.w, p.h];
-    p.puts(c, fine, 0, 0);
+    p.puts(c, how, 0, 0);
     this.signs.adds(canvas, p.x, p.y);
   }
 
-  private paints(fine: number): void {
-    this.fine = fine;
+  private paints(how: Finely): void {
+    this.how = how;
     const canvas = document.createElement('canvas');
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
     const all = [
       ...[this.crown, this.horns, this.star, this.point],
+      ...[this.goer, this.about, this.cube, this.hurt],
       ...Object.values(this.arrows),
       ...Object.values(this.pens).flatMap((p) => [...p.over.values(), ...p.under.values()]),
       ...this.words.values(),
+      ...this.theirs.values(),
     ];
-    for (const p of all) p.sizes(c, fine);
+    for (const p of all) p.sizes(c, how);
     this.rows = new Rows(SHEET.wide);
     for (const p of all.sort((a, b) => b.h - a.h)) this.rows.takes(p, Infinity);
     this.tall = this.rows.high + SHEET.spare;
     [canvas.width, canvas.height] = [SHEET.wide, this.tall];
-    for (const p of all) p.puts(c, fine);
+    for (const p of all) p.puts(c, how);
     this.signs.paper(canvas, SHEET.wide, this.tall);
   }
 
@@ -369,43 +478,78 @@ export class Ink {
     this.signs.stamp(this.arrows[is], 0, 0);
   }
 
-  /** How broad a number is that is written with that pen, `first` before it. */
-  broad(n: number, pen: 'load' | 'price' | 'count' | 'chain', first = ''): number {
-    const { over, tens } = this.pens[pen];
+  /** All about a page so wide and high the picture is red, by so much. */
+  reddens(w: number, h: number, much: number): void {
+    // (what is left free about it on the sheet lies outside of the page)
+    const [x, y] = [(w / HURT.parts[0]) * FREE, (h / HURT.parts[1]) * FREE];
+    this.signs.at(0, 0, 1, 0, much);
+    this.signs.spread(this.hurt, -x, -y, w + x * 2, h + y * 2);
+  }
+
+  /** How broad something is that is written with that pen: figures, and what else it has. */
+  broad(text: string | number, pen: Figured, first = ''): number {
+    const { over } = this.pens[pen];
+    const { even }: Look = PENS[pen];
+    const cell = EVEN * highOf(pen, this.how.low);
+    const all = typeof text === 'number' ? written(text) : text;
     let wide = first ? over.get(first)!.on : 0;
-    for (const i of partsOf(n)) wide += pen === 'count' ? EVEN * highOf(pen) : tens[i]!.on;
+    for (let i = 0; i < all.length; i++)
+      wide += even && isFigure(all[i]!) ? cell : over.get(all[i]!)!.on;
     return wide;
   }
 
-  /** Write a number, from there on and standing on that line: the dark lines of all of it lie under all
-   * the figures. */
+  /** Write it, from there on and standing on that line: the dark lines of all of it lie under all that is
+   * written. */
   number(
-    n: number,
-    pen: 'load' | 'price' | 'count' | 'chain',
+    text: string | number,
+    pen: Figured,
     x: number,
     y: number,
     color: number,
     first = '',
   ): void {
-    const of = this.pens[pen];
-    const cell = EVEN * highOf(pen);
-    for (const [marks, tens, tone] of [
-      [of.under, of.low, 0xffffffff],
-      [of.over, of.tens, color],
-    ] as const) {
-      if (!marks.size) continue;
+    const { over, under } = this.pens[pen];
+    const { even }: Look = PENS[pen];
+    const cell = EVEN * highOf(pen, this.how.low);
+    const all = typeof text === 'number' ? written(text) : text;
+    for (const marks of under.size ? [under, over] : [over]) {
+      const tone = marks === under ? 0xffffffff : color;
       let at = x;
       if (first) {
         this.signs.stamp(marks.get(first)!, at, y, tone);
         at += marks.get(first)!.on;
       }
-      const all = partsOf(n);
-      for (let i = all.length - 1; i >= 0; i--) {
-        const p = tens[all[i]!]!;
-        const wide = pen === 'count' ? cell : p.on;
+      for (let i = 0; i < all.length; i++) {
+        const p = marks.get(all[i]!)!;
+        const wide = even && isFigure(all[i]!) ? cell : p.on;
         this.signs.stamp(p, at + (wide - p.on) / 2, y, tone);
         at += wide;
       }
     }
+  }
+
+  /** Words with numbers in them that count, from there on and standing on that line; how far that goes.
+   * The words alone are on the sheet, or each number would be painted anew. */
+  says(text: string, pen: Figured, x: number, y: number, color: string): number {
+    let at = x;
+    for (const part of parted(text)) {
+      if (isFigure(part[0]!)) {
+        this.number(part, pen, at, y, tint(color));
+        at += this.broad(part, pen);
+        continue;
+      }
+      const p = this.word(part, pen, color);
+      this.signs.stamp(p, at, y);
+      at += p.on;
+    }
+    return at - x;
+  }
+
+  /** How broad that is. */
+  spans(text: string, pen: Figured, color: string): number {
+    let wide = 0;
+    for (const part of parted(text))
+      wide += isFigure(part[0]!) ? this.broad(part, pen) : this.word(part, pen, color).on;
+    return wide;
   }
 }

@@ -16,8 +16,11 @@ export interface Stamp {
 }
 
 /** Numbers to one of them: its middle and half its size; which way it is turned, how round its corners
- * and how broad its edge; where on the sheet it is; its colour and that of its edge. */
+ * and how broad its edge; where on the sheet it is, or how its sides lean and what part of a ring it is;
+ * its colour and that of its edge. */
 const SIZE = 12;
+/** What a box leans and how broad a ring is goes to the chip in so many parts of a point. */
+const PARTS = 16;
 /** For how many there is room at first. */
 const ROOM = 256;
 
@@ -155,12 +158,13 @@ export class Signs {
     }
     const [w, h] = [(s.wide / 2) * more, (s.high / 2) * more];
     const o = this.add(x - s.ox * more + w, y - s.oy * more + h, w, h, 0, -1, color, 0);
-    const k = o * 2 + 16;
-    const { halves } = this;
-    halves[k] = s.x;
-    halves[k + 1] = s.y;
-    halves[k + 2] = s.x + s.w;
-    halves[k + 3] = s.y + s.h;
+    this.more(o, s.x, s.y, s.x + s.w, s.y + s.h);
+  }
+
+  /** One off the sheet made so wide and high, its upper left corner there. */
+  spread(s: Stamp, x: number, y: number, wide: number, high: number, color = 0xffffffff): void {
+    const o = this.add(x + wide / 2, y + high / 2, wide / 2, high / 2, 0, -1, color, 0);
+    this.more(o, s.x, s.y, s.x + s.w, s.y + s.h);
   }
 
   /** A plain box with its upper left corner there, `round` at its corners, and an edge about it. */
@@ -176,7 +180,50 @@ export class Signs {
   ): void {
     const [w, h] = [wide / 2, high / 2];
     // (where there is no edge the box itself ends softly)
-    this.add(x + w, y + h, w, h, round, edge, color, edge ? rim : color);
+    const o = this.add(x + w, y + h, w, h, round, edge, color, edge ? rim : color);
+    this.more(o, 0, 0, 0, 0);
+  }
+
+  /** The same with sides that lean: by so much its left one comes in on the way down, and its right
+   * one. */
+  leans(
+    x: number,
+    y: number,
+    wide: number,
+    high: number,
+    left: number,
+    right: number,
+    color: number,
+  ): void {
+    const [w, h] = [wide / 2, high / 2];
+    const o = this.add(x + w, y + h, w, h, 0, 0, color, color);
+    const k = this.size * PARTS;
+    this.more(o, left * k, right * k, 0, 0);
+  }
+
+  /** A ring about there, so far out to its outer side and so broad: `part` of it from the top and round
+   * with the clock in one colour, and in the other one what is left. */
+  ring(
+    x: number,
+    y: number,
+    out: number,
+    broad: number,
+    part: number,
+    color: number,
+    rest: number,
+  ): void {
+    const o = this.add(x, y, out, out, out, 0, color, rest);
+    const k = this.size * PARTS;
+    this.more(o, 0, 0, Math.max(0, Math.min(1, part)) * 65535, Math.max(1, broad * k));
+  }
+
+  private more(o: number, a: number, b: number, c: number, d: number): void {
+    const { halves } = this;
+    const k = o * 2 + 16;
+    halves[k] = a;
+    halves[k + 1] = b;
+    halves[k + 2] = c;
+    halves[k + 3] = d;
   }
 
   private add(
@@ -258,7 +305,8 @@ export class Signs {
 export const SIGN_VS = `${HEAD}
 layout(location = 0) in vec4 a_at;     // its middle on the page, and half of how wide and high it is
 layout(location = 1) in vec4 a_turn;   // which way its upper edge runs; how round, and how broad its edge
-layout(location = 2) in vec4 a_from;   // where on the sheet it is: left, top, right and bottom
+layout(location = 2) in vec4 a_from;   // where on the sheet it is: left, top, right and bottom; of a
+                                       // box how its sides lean, what part of a ring, and how broad
 layout(location = 3) in vec4 a_color;
 layout(location = 4) in vec4 a_rim;
 uniform vec3 u_page;                   // two over its width and its height, points of the screen to one of it
@@ -266,6 +314,7 @@ uniform vec2 u_one;                    // one over the width and the height of t
 out vec2 v_uv;
 out vec2 v_off;                        // how far from its middle, in points of the screen
 flat out vec4 v_box;                   // half of how wide and high, how round, how broad its edge, in those
+flat out vec4 v_more;                  // how a box leans; what part of it a ring is, and how broad
 flat out vec4 v_color;
 flat out vec4 v_rim;
 void main() {
@@ -278,16 +327,19 @@ void main() {
   v_uv = mix(a_from.xy, a_from.zw, c) * u_one;
   v_off = p * u_page.z;
   v_box = vec4(a_at.zw, a_turn.zw) * u_page.z;
+  v_more = a_from * vec4(vec2(u_page.z / ${PARTS}.0), 1.0 / 65535.0, u_page.z / ${PARTS}.0);
   v_color = vec4(a_color.rgb * a_color.a, a_color.a);
   v_rim = vec4(a_rim.rgb * a_rim.a, a_rim.a);
 }`;
 
-/** What is on the sheet, in its colour; or a box with round corners and an edge, both ending softly. */
+/** What is on the sheet, in its colour; or a box with round corners and an edge, both ending softly, its
+ * sides upright or not; or a ring, of which there is so much. */
 export const SIGN_FS = `${HEAD}
 uniform mediump sampler2D u_sheet;
 in vec2 v_uv;
 in vec2 v_off;
 flat in vec4 v_box;
+flat in vec4 v_more;
 flat in vec4 v_color;
 flat in vec4 v_rim;
 out vec4 o_color;
@@ -296,7 +348,21 @@ void main() {
     o_color = textureLod(u_sheet, v_uv, 0.0) * v_color;
     return;
   }
+  if (v_more.w > 0.0) {
+    float out_ = length(v_off);
+    float there = clamp(0.5 + v_box.x - out_, 0.0, 1.0) * clamp(0.5 + out_ - v_box.x + v_more.w, 0.0, 1.0);
+    float round_ = fract(atan(v_off.x, -v_off.y) * 0.1591549);
+    float is = clamp(0.5 + (v_more.z - round_) * 6.2831853 * out_, 0.0, 1.0);
+    o_color = mix(v_rim, v_color, is) * there;
+    return;
+  }
   vec2 q = abs(v_off) - v_box.xy + v_box.z;
   float far = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - v_box.z;
+  // a side that leans: how far over it one is, straight away from it
+  float high = max(v_box.y, 0.5);
+  float down = 0.5 + 0.5 * v_off.y / high;
+  vec2 lean = v_more.xy / (2.0 * high);
+  vec2 over = vec2(-v_off.x, v_off.x) - v_box.x + v_more.xy * down;
+  far = max(far, max(over.x / sqrt(1.0 + lean.x * lean.x), over.y / sqrt(1.0 + lean.y * lean.y)));
   o_color = mix(v_rim, v_color, clamp(0.5 - far, 0.0, 1.0)) * clamp(0.5 + v_box.w - far, 0.0, 1.0);
 }`;
