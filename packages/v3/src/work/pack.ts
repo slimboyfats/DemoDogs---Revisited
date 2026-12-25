@@ -1,3 +1,4 @@
+import { spent } from '../engine/spent';
 import { Volume } from '../engine/volume';
 
 /** What a builder made, ready to be put away: all its lists of numbers in one heap, squeezed, and
@@ -31,44 +32,65 @@ interface Note {
   readonly long: number;
 }
 
-const bytesOf = (v: ArrayBuffer | ArrayBufferView<ArrayBuffer>): Uint8Array =>
+const bytesOf = (v: ArrayBuffer | ArrayBufferView<ArrayBuffer>): Bytes =>
   v instanceof ArrayBuffer
     ? new Uint8Array(v)
     : new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
 
-/** What a stream makes of some bytes. */
-async function through(
-  bytes: BufferSource,
+/** What a stream makes of some lists of bytes, one after another, bit by bit as it comes. */
+async function* through(
+  lists: readonly Bytes[],
   by: CompressionStream | DecompressionStream,
-): Promise<Bytes> {
+): AsyncGenerator<Bytes, void> {
   const to = by.writable.getWriter();
   // (what goes wrong is told to whoever reads)
-  for (const done of [to.write(bytes), to.close()]) done.catch(() => undefined);
-  const all: Uint8Array[] = [];
+  for (const done of [...lists.map((l) => to.write(l)), to.close()]) done.catch(() => undefined);
   const from = by.readable.getReader();
   for (;;) {
     const { done, value } = await from.read();
-    if (done) return joined(all);
-    all.push(value);
+    if (done) return;
+    yield value as Bytes;
   }
 }
 
-/** Some lists of bytes as one. */
-function joined(all: readonly Uint8Array[]): Bytes {
-  const out = new Uint8Array(all.reduce((n, l) => n + l.length, 0));
+/** Squeeze some lists into one heap. */
+async function heaped(lists: readonly Bytes[]): Promise<Bytes> {
+  const all: Bytes[] = [];
+  for await (const some of through(lists, new CompressionStream('gzip'))) all.push(some);
+  const heap = new Uint8Array(all.reduce((n, l) => n + l.length, 0));
   let at = 0;
   for (const l of all) {
-    out.set(l, at);
+    heap.set(l, at);
     at += l.length;
   }
-  return out;
+  spent(...all);
+  return heap;
+}
+
+/** Spread such a heap out again into the lists that it was made of. */
+async function spreads(heap: Bytes, lists: readonly Bytes[]): Promise<void> {
+  let n = 0;
+  let full = 0;
+  for await (const some of through([heap], new DecompressionStream('gzip'))) {
+    for (let at = 0; at < some.length;) {
+      const l = lists[n]!;
+      const much = Math.min(some.length - at, l.length - full);
+      l.set(some.subarray(at, at + much), full);
+      at += much;
+      full += much;
+      if (full < l.length) continue;
+      n++;
+      full = 0;
+    }
+    spent(some);
+  }
 }
 
 /** Take something apart into a tree and a heap. What is in it twice stays one thing. It has to be of
  * plain things, lists of numbers and volumes alone; for whatever else there might be this throws. */
 export async function packed(done: object): Promise<Crate> {
   const seen = new Map<unknown, unknown>();
-  const bits: Uint8Array[] = [];
+  const lists: Bytes[] = [];
   let at = 0;
   const lays = (v: object): object => {
     const name = v.constructor.name as List;
@@ -76,7 +98,7 @@ export async function packed(done: object): Promise<Crate> {
     const bytes = bytesOf(v as ArrayBuffer | ArrayBufferView<ArrayBuffer>);
     const note: Note = { [NOTE]: name, at, long: bytes.length };
     seen.set(v, note);
-    bits.push(bytes);
+    lists.push(bytes);
     at += bytes.length;
     return note;
   };
@@ -99,12 +121,12 @@ export async function packed(done: object): Promise<Crate> {
     return seen.get(v) ?? lays(v);
   };
   const tree = takes(done);
-  return { tree, heap: await through(joined(bits), new CompressionStream('gzip')) };
+  return { tree, heap: await heaped(lists) };
 }
 
 /** Put it together again. A heap that was spoilt on the way does not come out, and this throws. */
 export async function unpacked({ tree, heap }: Crate): Promise<object> {
-  const { buffer: all } = await through(heap, new DecompressionStream('gzip'));
+  const lists: { readonly at: number; readonly bytes: Bytes }[] = [];
   const seen = new Map<unknown, unknown>();
   const puts = (v: unknown): unknown => {
     if (typeof v !== 'object' || v === null) return v;
@@ -113,7 +135,8 @@ export async function unpacked({ tree, heap }: Crate): Promise<object> {
     if (NOTE in v) {
       const { [NOTE]: name, at, long } = v as Note;
       // each has a place of its own, so that it can go when it is no longer needed
-      const own = all.slice(at, at + long);
+      const own = new ArrayBuffer(long);
+      lists.push({ at, bytes: new Uint8Array(own) });
       const list = name === 'ArrayBuffer' ? own : new LISTS[name](own);
       seen.set(v, list);
       return list;
@@ -127,5 +150,11 @@ export async function unpacked({ tree, heap }: Crate): Promise<object> {
     else for (const [k, own] of Object.entries(v)) (v as Record<string, unknown>)[k] = puts(own);
     return v;
   };
-  return puts(tree) as object;
+  const all = puts(tree) as object;
+  lists.sort((p, q) => p.at - q.at);
+  await spreads(
+    heap,
+    lists.map((l) => l.bytes),
+  );
+  return all;
 }

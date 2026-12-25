@@ -1,6 +1,7 @@
 import { ORDER } from './facing';
 import { clear, leafy } from './materials';
 import { empties as noSums, opens, sumUp } from './openness';
+import { spent } from './spent';
 import type { Volume } from './volume';
 
 /** What a face of the ground has in place of its edges when it is lit as the ground above it is: the
@@ -56,6 +57,7 @@ export class Fours<T extends Uint32Array | Uint8Array> {
     if (this.n > this.all.length) {
       const more = this.make(Math.max(this.n, this.all.length * 2));
       more.set(this.all);
+      spent(this.all);
       this.all = more;
     }
     return at;
@@ -136,6 +138,7 @@ const open = new Uint8Array(1024);
 /** Give back all this room, which is as much as the biggest thing took: after a grandstand that is
  * ten times what a crate needs. The next thing makes as much as it takes. */
 export function empties(): void {
+  spent(grid, need, rows, sorted, quads.all, faces.all, ...lists.flatMap((l) => [l.all, l.at]));
   grid = new Uint8Array(0);
   need = new Uint8Array(0);
   rows = new Int32Array(0);
@@ -165,6 +168,7 @@ function lay({ cells, sx, sy, sz }: Volume, glass: boolean | null): boolean {
   const L = X * Y;
   const all = L * (sz + 2);
   if (grid.length < all) {
+    spent(grid, need);
     grid = new Uint8Array(all);
     need = new Uint8Array(all);
   } else {
@@ -172,8 +176,10 @@ function lay({ cells, sx, sy, sz }: Volume, glass: boolean | null): boolean {
     need.fill(0, 0, all);
   }
   const many = Y * (sz + 2) * ROW;
-  if (rows.length < many) rows = new Int32Array(many);
-  else rows.fill(0, 0, many);
+  if (rows.length < many) {
+    spent(rows);
+    rows = new Int32Array(many);
+  } else rows.fill(0, 0, many);
   for (let z = 1, k = 0; z <= sz; z++, k += sx * sy)
     if (layLayer(cells, k, sx, sy, 1 + X + L * z, (z * Y + 1) * ROW, glass)) return true;
   return false;
@@ -327,9 +333,10 @@ function add(l: List, i: number, at: number): void {
   if (l.n === l.all.length) {
     const all = new Int32Array(l.n * 2);
     all.set(l.all);
-    l.all = all;
     const ats = new Uint16Array(l.n * 2);
     ats.set(l.at);
+    spent(l.all, l.at);
+    l.all = all;
     l.at = ats;
   }
   l.all[l.n] = i;
@@ -372,7 +379,10 @@ function cover(dir: number, X: number, L: number, size: Mesh['size'], plain: boo
   way.L = L;
   way.plain = plain;
   // the layers from the outside in, so that what lies behind is not worked out in vain
-  if (sorted.length < list.n) sorted = new Int32Array(list.n * 2);
+  if (sorted.length < list.n) {
+    spent(sorted);
+    sorted = new Int32Array(list.n * 2);
+  }
   outsideIn(list, sign, size[axis]);
   coverAll(sorted, list.n, need, 1 << dir);
 }
