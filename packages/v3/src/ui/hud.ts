@@ -9,8 +9,9 @@ import type { Spot } from '../game/view';
 import { SIGNS, type Arm } from '../models/pickups';
 import { ROWS, type Kind } from '../tricks/table';
 import { Clear } from './clear';
-import { $, again, at, blocks, el, HEART, moves, says, shows, sign } from './dom';
+import { $, again, blocks, el, HEART, moves, says, shows, sign } from './dom';
 import { Goals } from './goals';
+import type { Ink } from './ink';
 import { worldOf } from '../world/worlds';
 import { chartOf, NAVY, TrackMap, type Dot } from './map';
 import { Round } from './round';
@@ -74,7 +75,7 @@ export class Hud {
   private readonly round: Round;
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
-  private readonly arrow = $('#me');
+  private readonly all = $('#hud');
   /** Which beat of `RATE` it was at the last picture for the figures, which one for the map, and when
    * that was, in the game's own time. */
   private beat = -1;
@@ -99,13 +100,15 @@ export class Hud {
     private readonly buttons: Readonly<Record<Button, HTMLElement>>,
     /** Who tells them how a round in an arena works. */
     private readonly coach: Coach,
+    /** What goes about over the picture is drawn with this. */
+    private readonly ink: Ink,
     /** How many races there have been: each begins with other advice. */
     private readonly raced: () => number = () => 0,
   ) {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
     this.map = this.chart();
-    this.goals = new Goals(game, this.tops);
-    this.round = new Round(game, this.tops);
+    this.goals = new Goals(game, this.tops, ink);
+    this.round = new Round(game, this.tops, ink);
   }
 
   /** The map of the world the game is in now; a low screen gets a low one. */
@@ -334,23 +337,20 @@ export class Hud {
     this.ache(Math.round(this.pain * 25) / 25);
   }
 
-  private readonly points = shows<boolean>((now) => {
-    this.arrow.style.display = now ? '' : 'none';
-  });
-
   /** The arrow over the driver's own vehicle, clear of its roof. */
   private point(spot: Spot): void {
     const { pointed, time } = this.game;
-    this.points(pointed > 0.02);
     if (pointed <= 0.02) return;
     const { x, y, z, spec } = this.game.shown();
     const [u, v] = spot(x, y, z + spec.mid + 21);
     const down = v * this.size.h + Math.sin(time * 7) * 2.5;
-    this.arrow.style.transform = `translate(${at(u * this.size.w)}, ${at(down)}) scale(${pointed.toFixed(2)})`;
+    this.ink.arrow('me', u * this.size.w, down, 0, pointed);
   }
 
   draw(): void {
     const { game, buttons } = this;
+    // how it went has the page to itself
+    if (this.all.hidden || game.stacks) return;
     const { me, mark, race, mission, bout } = game;
     const { w, h } = this.size;
     // the map comes half a beat after the figures, or the page would have both to do at once; while the
@@ -364,10 +364,12 @@ export class Hud {
     const spot = game.view.spots();
     moves();
     this.hit();
-    this.point(spot);
     this.tops.looks();
-    this.goals.draw(w, h, spot);
+    this.ink.begins(w, h, game.time);
     this.round.draw(w, h, spot, slow);
+    this.goals.draw(w, h, spot);
+    this.point(spot);
+    this.ink.signs.draw();
     if (mission) this.job(mission);
     else if (!bout) {
       this.place(mark.place);

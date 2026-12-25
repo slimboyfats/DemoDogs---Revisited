@@ -7,6 +7,7 @@ import type { Vec3 } from './math';
 import { AGAIN, Coats } from './coats';
 import { FINE, PAD, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
+import { COLUMNS, inFull, type Soil } from './soil';
 import { PASS, type Store } from './store';
 
 /**
@@ -18,11 +19,11 @@ import { PASS, type Store } from './store';
 export interface Still {
   /** Hand over all that stands still over a stretch of the ground. */
   stands(area: Area, to: Brush): void;
-  /** The columns of a square with some of its neighbours' about it, four bytes each: what its top
-   * is; how light it is with how high what grows on it is; how high it is; and, of the first of
-   * them, how high the highest of what grows there is, of the second what its stalks are made of.
-   * Null while nobody knows. */
-  soil(a: number, b: number): Uint8Array | null;
+  /** The columns of a square with some of its neighbours' about it, in full (engine/soil.ts) four
+   * bytes each: what its top is; how light it is with how high what grows on it is; how high it is;
+   * and, of the first of them, how high the highest of what grows there is, of the second what its
+   * stalks are made of. Null while nobody knows. */
+  soil(a: number, b: number): Soil | null;
   /** How high level ground is, and how high the tallest thing stands that throws a shadow. */
   readonly level: number;
   readonly high: number;
@@ -75,6 +76,8 @@ export const UNIT = {
   u_even: 15,
   u_clouds: 16,
   u_mirror: 17,
+  u_deep: 18,
+  u_past: 19,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
@@ -432,7 +435,8 @@ export class Kept {
     readonly sunTex: WebGLTexture;
     readonly sunFbo: WebGLFramebuffer;
     readonly overTex: WebGLTexture;
-    readonly overFbo: WebGLFramebuffer;
+    /** Where a row of its squares is drawn first, which is as much as there has to be a depth for. */
+    readonly row: Target;
     readonly depth: WebGLRenderbuffer;
     readonly roundMap: Target;
   } | null = null;
@@ -457,7 +461,7 @@ export class Kept {
     this.coats = new Coats(gl, store, many);
     this.empty = gl.createVertexArray();
     this.soilTex = texture(gl, gl.NEAREST);
-    const n = SQUARE + PAD * 2;
+    const n = COLUMNS;
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, n, n);
     const l = (SQUARE + RIMS.light * 2) * FINE;
     this.light = colorTarget(gl, l, l);
@@ -750,7 +754,7 @@ export class Kept {
       gl.deleteFramebuffer(maps.sunFbo);
       gl.deleteTexture(maps.overTex);
       gl.deleteRenderbuffer(maps.depth);
-      gl.deleteFramebuffer(maps.overFbo);
+      drop(gl, maps.row);
       drop(gl, maps.roundMap);
     }
     const sharp = Math.min(SHARP, Math.floor(BROAD / Math.max(cols, rows) / 16) * 16);
@@ -766,12 +770,10 @@ export class Kept {
     const [w, h] = [cols * OVER, rows * OVER];
     const overTex = texture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT);
     gl.texStorage2D(gl.TEXTURE_2D, HALVES, gl.RGBA8, w, h);
+    const row = colorTarget(gl, w, OVER);
     const depth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-    const overFbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, overFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, overTex, 0);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, OVER);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     const roundMap = colorTarget(gl, cols * ROUND, rows * ROUND, { wrap: gl.REPEAT });
     this.stillAt[0] = 1 / (cols * SQUARE);
@@ -784,7 +786,7 @@ export class Kept {
       sunTex,
       sunFbo,
       overTex,
-      overFbo,
+      row,
       depth,
       roundMap,
     };
@@ -850,16 +852,17 @@ export class Kept {
   private rise(still: Still, l: readonly Spot[], day: Float32Array, sun: Vec3): void {
     if (!l.length) return;
     const { gl, batch, tools, matrix: m } = this;
-    const { over: rounds, overFbo, overTex } = this.maps!;
+    const { over: rounds, row, overTex } = this.maps!;
     const all = [rounds.cols * OVER, rounds.rows * OVER] as const;
     let todo: { strip: Strip; runs: Run[] }[] = [];
     const flush = (): void => {
       batch.send(UNIT.u_things);
       for (const { strip, runs } of todo) {
         const [x, y] = [mod(strip.a, rounds.cols) * OVER, mod(strip.b, rounds.rows) * OVER];
-        gl.bindFramebuffer(gl.FRAMEBUFFER, overFbo);
+        const long = OVER * strip.n;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, row.fbo);
         gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(x, y, OVER * strip.n, OVER);
+        gl.scissor(0, 0, long, OVER);
         gl.clearColor(0.1, 0.12, 0.04, 0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.disable(gl.DEPTH_TEST);
@@ -869,11 +872,11 @@ export class Kept {
           const soil = still.soil(strip.a + i, strip.b);
           if (!soil) continue;
           this.tell(soil);
-          gl.viewport(x + i * OVER, y, OVER, OVER);
+          gl.viewport(i * OVER, 0, OVER, OVER);
           this.whole();
         }
         gl.enable(gl.DEPTH_TEST);
-        gl.viewport(x, y, OVER * strip.n, OVER);
+        gl.viewport(0, 0, long, OVER);
         const wide = SQUARE * strip.n;
         m.fill(0);
         m[0] = 2 / wide;
@@ -890,7 +893,8 @@ export class Kept {
         gl.disable(gl.SCISSOR_TEST);
         gl.disable(gl.DEPTH_TEST);
         const into = { tex: overTex, unit: UNIT.u_over, x, y, page: null };
-        this.halves.flat(into, OVER * strip.n, OVER, all, HALVES);
+        this.halves.first(row, into, long, OVER);
+        this.halves.flat(into, long, OVER, all, HALVES);
         gl.enable(gl.DEPTH_TEST);
       }
       todo = [];
@@ -1041,12 +1045,11 @@ export class Kept {
     sun: Vec3,
   ): void {
     const { gl, tools, slope, stillAt, maps } = this;
-    const soil = still.soil(a, b)!;
     const own = painted.get(keyOf(a, b))!;
     own.old = false;
     stale.delete(own);
     own.since = this.frame;
-    this.tell(soil);
+    const soil = this.tell(still.soil(a, b)!);
     gl.disable(gl.DEPTH_TEST);
     bind(gl, UNIT.u_still, maps!.sunTex);
     bind(gl, UNIT.u_round, maps!.roundMap.tex);
@@ -1087,13 +1090,15 @@ export class Kept {
     if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
   }
 
-  /** The columns of a square to the chip. */
-  private tell(soil: Uint8Array): void {
+  /** The columns of a square to the chip; what they are in full. */
+  private tell(soil: Soil): Uint8Array {
     const { gl } = this;
-    const n = SQUARE + PAD * 2;
+    const n = COLUMNS;
+    const all = inFull(soil);
     bind(gl, UNIT.u_soil, this.soilTex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, soil);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, all);
+    return all;
   }
 
   /** The whole of what is drawn into. */

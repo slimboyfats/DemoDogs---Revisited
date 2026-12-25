@@ -1,7 +1,6 @@
 import { M } from '../engine/materials';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import type { Arm } from '../models/pickups';
-import { thing } from '../work/shelf';
 import { MOON } from '../world/air';
 import type { Rules } from '../world/pitch';
 import { airOf } from '../world/worlds';
@@ -9,6 +8,7 @@ import { CALLED } from './arms';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import { ring } from './lobs';
+import { lookOf } from './looks';
 
 /** What may happen: one of them at a time, and each has one simple rule that changes what is best done
  * for as long as it lasts. */
@@ -77,7 +77,7 @@ export class Twists {
     private readonly game: Game,
     private readonly bout: Bout,
   ) {
-    this.target = game.r.upload(thing('arms-target').mesh, PASS.picture);
+    this.target = lookOf(game.r, 'arms-target', PASS.picture);
   }
 
   private get lasts(): number {

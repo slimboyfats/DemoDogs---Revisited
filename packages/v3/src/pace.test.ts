@@ -123,7 +123,7 @@ test('too slow for even a steady sixty on a fast screen, it is drawn less sharp 
   expect(falls).toBeLessThan(9);
 });
 
-test('while it rests a fast screen gets sixty a second, and all of them again right after', () => {
+test('while it rests a fast screen gets sixty a second or thirty, and all of them again right after', () => {
   const { pace } = plays(120, (s) => 5 * s * s);
   const drawn = (from: number): number => {
     let n = 0;
@@ -132,6 +132,9 @@ test('while it rests a fast screen gets sixty a second, and all of them again ri
   };
   pace.rests = true;
   expect(Math.abs(drawn(60_000) - 120)).toBeLessThan(3);
+  // and half of those while nobody touches it
+  pace.dozes = true;
+  expect(Math.abs(drawn(62_000) - 60)).toBeLessThan(3);
   pace.rests = false;
-  expect(drawn(62_000)).toBe(240);
+  expect(drawn(64_000)).toBe(240);
 });

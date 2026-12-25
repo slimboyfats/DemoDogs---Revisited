@@ -225,6 +225,8 @@ export class Dressing {
     this.got.push(...all);
     for (const p of all) {
       const { sort, name } = prizeOf(p);
+      // it is painted now, so that it is there by the time it is told
+      this.picture(p);
       this.tells({
         head: `NEW ${sort.toUpperCase()}`,
         says: name,

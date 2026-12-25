@@ -2,12 +2,11 @@ import type { Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import type { Spot } from '../game/view';
 import type { Clear } from './clear';
-import { $, at } from './dom';
+import { $ } from './dom';
+import type { Arrow, Ink } from './ink';
 
 /** How many of them are shown at once at the most. */
 const MOST = 5;
-/** An arrow with its tip where it is put, a dark edge round a light one. */
-const ARROW = '<path d="M10 2h10v10h8L15 26 2 12h8z"/><path d="M10 2h10v10h8L15 26 2 12h8z"/>';
 /** How far from the edges of the page the one that points the way keeps, for a phone on its side and
  * for one held upright: clear of the buttons, the map and the count. */
 const ASIDE = { left: 52, right: 262, top: 106, bottom: 52 } as const;
@@ -26,15 +25,6 @@ const DOWN = { least: 62, words: 26, wide: 130 } as const;
 const TAKES = { wide: 18, high: 36 } as const;
 /** How high what stands over somebody is, on the page. */
 const SIGN = 21;
-
-function arrow(is: string): HTMLElement | SVGElement {
-  const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  e.setAttribute('viewBox', '0 0 30 28');
-  e.setAttribute('class', `goal ${is}`);
-  e.innerHTML = ARROW;
-  e.style.display = 'none';
-  return e;
-}
 
 /** A place an arrow stands over, and how high up. */
 interface Place {
@@ -60,37 +50,17 @@ const LOOT = { cube: 1.6, most: 700, keeps: 350 } as const;
  * way there.
  */
 export class Goals {
-  private readonly over = Array.from({ length: MOST }, () => arrow('over'));
-  private readonly way = arrow('way');
-  private readonly beware = arrow('way beware');
-  private readonly on = new Set<Element>();
   private readonly tells = $('#tells');
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
-  /** Whom the way to is shown, and whether that is what the arrow says now. */
+  /** Whom the way to is shown. */
   private mark: Vehicle | null = null;
-  private loots = false;
 
   constructor(
     private readonly game: Game,
     private readonly tops: Clear,
-  ) {
-    $('#goals').append(...this.over, this.way, this.beware);
-  }
-
-  /** The tip of one goes there, turned so many degrees from pointing down. */
-  private put(a: HTMLElement | SVGElement, x: number, y: number, turned = 0): void {
-    if (!this.on.has(a)) {
-      this.on.add(a);
-      a.style.display = '';
-    }
-    const by = turned ? ` rotate(${turned.toFixed(1)}deg)` : '';
-    a.style.transform = `translate(${at(x)}, ${at(y)})${by}`;
-  }
-
-  private none(a: HTMLElement | SVGElement): void {
-    if (this.on.delete(a)) a.style.display = 'none';
-  }
+    private readonly ink: Ink,
+  ) {}
 
   /** Home, for one that carries enough to go there. */
   private get home(): Place | null {
@@ -182,8 +152,7 @@ export class Goals {
 
   draw(w: number, h: number, spot: Spot): void {
     const danger = this.danger(spot);
-    if (danger) this.points(this.beware, danger, w, h, spot);
-    else this.none(this.beware);
+    if (danger) this.points('beware', danger, w, h, spot);
     const { time, bout } = this.game;
     const words = bout !== null && this.tells.childElementCount > 0;
     this.clear += (Number(words) - this.clear) * 0.25;
@@ -198,20 +167,18 @@ export class Goals {
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
       const y = (lies ? lies.bottom + TAKES.high : down) + Math.sin(time * 6 + n) * 4;
-      this.put(this.over[n++]!, u * w, y);
+      this.ink.arrow(bout ? 'over' : 'goal', u * w, y);
+      n++;
     }
-    for (let i = n; i < MOST; i++) this.none(this.over[i]!);
-    const lead = n || danger ? null : this.lead;
-    const to = n || danger ? null : (lead ?? this.loot(spot));
-    if (to) this.points(this.way, to, w, h, spot);
-    else this.none(this.way);
-    const loots = to !== null && !lead;
-    if (loots !== this.loots) this.way.classList.toggle('loots', (this.loots = loots));
+    if (n || danger) return;
+    const { lead } = this;
+    const to = lead ?? this.loot(spot);
+    if (to) this.points(!lead ? 'loots' : bout ? 'way' : 'there', to, w, h, spot);
   }
 
   /** Show the way to a place that is not in the picture. */
   private points(
-    is: HTMLElement | SVGElement,
+    is: Arrow,
     to: { readonly x: number; readonly y: number },
     w: number,
     h: number,
@@ -227,14 +194,14 @@ export class Goals {
     const far = Math.hypot(dx, dy) || 1;
     const [c, s] = [dx / far, dy / far];
     const beat = Math.sin(time * 8) * 5;
-    const turned = (Math.atan2(s, c) * 180) / Math.PI - 90;
+    const turned = Math.atan2(s, c) - Math.PI / 2;
     if (view.behind) {
       const [u, v] = spot(me.x, me.y, me.z);
       const r = Math.min(w, h) * ROUND.far;
       const long = ROUND.long + beat;
       const down = Math.max(ROUND.under * Math.min(w, h), s * (r * ROUND.flat + long));
       const y = v * h + down;
-      this.put(is, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned);
+      this.ink.arrow(is, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned);
       return;
     }
     const box = w < h ? UPRIGHT : ASIDE;
@@ -242,6 +209,6 @@ export class Goals {
     const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
     // from the middle of what is free as far as its edge
     const k = Math.min((x1 - x0) / 2 / Math.abs(c || 1e-6), (y1 - y0) / 2 / Math.abs(s || 1e-6));
-    this.put(is, mx + c * (k + beat), my + s * (k + beat), turned);
+    this.ink.arrow(is, mx + c * (k + beat), my + s * (k + beat), turned);
   }
 }

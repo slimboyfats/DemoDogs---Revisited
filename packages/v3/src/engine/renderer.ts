@@ -1,6 +1,6 @@
 import { Afar, LOW, type Beyond, type Hills } from './afar';
 import { about, clip, type Area } from './area';
-import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
+import { Batch, CUT, PLAIN, ROAMS, SIDES, SUNK, type Many, type Run } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
@@ -33,9 +33,11 @@ import { Flights, FLOWN_SUN_VS, FLOWN_VS } from './flights';
 import { PUFF_FS, PUFF_SUN_VS, PUFF_VS, Puffs } from './puffs';
 import { Screens } from './screens';
 import * as S from './shaders';
+import { Signs } from './signs';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
 import { Rings, WATER_FS, waterVS } from './water';
+import { aside, Weave } from './weave';
 
 export type { Area } from './area';
 export type { Still } from './kept';
@@ -179,6 +181,12 @@ export class Renderer {
   private readonly presses: number[] = [];
   private readonly pressed = new Float32Array(BENDS * 4);
   readonly lens: Lens;
+  readonly weave: Weave;
+  /** How many of the points are drawn of what stands, a side, and the rest is put together out of the
+   * last few pictures (weave.ts); 0: all of them are drawn each time. */
+  weaves = 0;
+  /** How much finer the screen is than what is drawn into now, as `HEAD` in shaders.ts has it. */
+  private finer: Vec3 = [0, 0, 0];
   /** What lies all round, for whatever shines. */
   readonly mirror: Mirror;
   /** The planes that shut in the picture there is to be. */
@@ -232,6 +240,8 @@ export class Renderer {
   readonly screens: Screens;
   /** The domes over the homes of an arena, for this frame. */
   readonly domes: Domes;
+  /** What goes about over the picture. */
+  readonly signs: Signs;
   /** Where the eye was when what is kept was last seen to, the place the picture was about, and how
    * many points of the screen a block a thousand off is broad. `ahead`: which way the eye looks. */
   from: Vec3 = [0, 0, 0];
@@ -306,12 +316,14 @@ export class Renderer {
     };
     this.holed = blocks(true);
     this.lens = new Lens(gl, UNIT, options.smooth ?? true);
+    this.weave = new Weave(gl, UNIT);
     this.mirror = new Mirror(gl, UNIT);
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
     this.blades = new Blades(gl, UNIT);
     this.screens = new Screens(gl, UNIT);
     this.plain = new Plain(gl, UNIT);
+    this.signs = new Signs(gl, UNIT);
     this.store = new Store(gl);
     this.all = new Batch(gl, this.store, takes, 0);
     this.kept = new Kept(gl, this.store, takes, this.programs);
@@ -357,6 +369,7 @@ export class Renderer {
     const mean = left[0]! * 0.3 + left[1]! * 0.55 + left[2]! * 0.15;
     this.dusk = left.map((l) => l / mean) as unknown as Vec3;
     this.kept.clear(this.sun);
+    this.weave.forget();
   }
 
   /** What lies beyond the world, as `landOf` has it, or that nothing does. */
@@ -388,13 +401,21 @@ export class Renderer {
     return (
       this.afar.done &&
       this.lens.done &&
+      this.weave.done &&
       this.mirror.done &&
       this.domes.done &&
       this.blades.done &&
       this.screens.done &&
       this.plain.done &&
+      this.signs.done &&
       [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
     );
+  }
+
+  /** Find out what this chip can do, before the first picture has to wait for that. */
+  asks(): void {
+    this.kept.tries();
+    if (this.weaves) this.weave.fits(this.lens.samples);
   }
 
   /** The name of the chip that draws, as far as the browser tells it. */
@@ -512,9 +533,9 @@ export class Renderer {
   }
 
   /** The same for what is so far off that nothing is kept about it: lit by the sun and the sky, in
-   * no shade at all, and with the air there is in between. */
-  far(h: Handle, m: Mat4, lx = 0, ly = 0): void {
-    this.all.may = PASS.far;
+   * no shade at all, and with the air there is in between. `still`: it stands where it is. */
+  far(h: Handle, m: Mat4, lx = 0, ly = 0, still = false): void {
+    this.all.may = still ? PASS.far : PASS.far | ROAMS;
     this.all.draw(h, m, lx, ly);
   }
 
@@ -702,6 +723,7 @@ export class Renderer {
     const none = !marks.n;
     if (none) marks.lay(0, 0, 0, 0, 0, 0);
     draws();
+    this.signs.rehearse();
     if (none) marks.clear();
     this.tries = this.flights.tries = false;
   }
@@ -714,7 +736,8 @@ export class Renderer {
     const whole = this.still.whole !== undefined;
     this.fit(whole ? 1 : aspect);
     const shadow = this.shadow!;
-    const { eye, vp } = this.view(cam, aspect);
+    const { eye, vp: straight } = this.view(cam, aspect);
+    let vp = straight;
 
     // the map of what moves takes in all the picture shows and moves by whole points, its points of
     // a size out of a list: or shadows would crawl
@@ -758,6 +781,12 @@ export class Renderer {
     const casts = all.tally.rectangles;
     // as deep as the picture is from its lower edge to its upper one
     const movers = pick(PASS.picture);
+    const { ice } = this.still;
+    const woven = this.weaves > 0 && this.weave.fits(this.lens.samples);
+    // what is under the ice is seen through it, so it has to be there before that is
+    const sunk = [SUNK, SUNK | CUT].map((cut) =>
+      woven && ice ? all.pick(PASS.picture, { at: eye }, { cut, but: SUNK }) : [],
+    ) as [Run[], Run[]];
     const slices = Array.from({ length: SLICES }, (_, i) => {
       const at = (k: number): number =>
         whole ? FROM[k - 1]! : cam.away * (0.72 + (0.5 * k) / SLICES);
@@ -767,15 +796,20 @@ export class Renderer {
     const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
     const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
     all.levels(tops);
+    const but = woven ? ROAMS : 0;
     const afar = [0, 1500, 3000].map((from, i, l) =>
-      all.pick(PASS.far, { at: eye }, { from: i ? from : -Infinity, to: l[i + 1] ?? Infinity }),
+      all.pick(
+        PASS.far,
+        { at: eye },
+        { but, from: i ? from : -Infinity, to: l[i + 1] ?? Infinity },
+      ),
     );
-    const { ice } = this.still;
-    const mirror = ice && under(vp, eye);
+    const roaming = woven ? all.pick(PASS.far, { at: eye }, { cut: ROAMS, but: ROAMS }) : [];
+    const below: Vec3 = [eye[0], eye[1], -eye[2]];
     const turned = [PASS.picture, PASS.coat].map((pass) =>
-      mirror
+      ice
         ? (this.cuts ? [0, CUT] : [0]).flatMap((cut) =>
-            all.pick(pass, { at: mirror.eye }, { cut, but: SUNK, to: MIRROR }),
+            all.pick(pass, { at: below }, { cut, but: SUNK, to: MIRROR }),
           )
         : [],
     );
@@ -850,7 +884,18 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
 
     // ---- the picture
-    this.lens.open(this.canvas.width, this.canvas.height, w, h);
+    const { lens, weave } = this;
+    const { width, height } = this.canvas;
+    // what stands goes into a smaller one first, looked at through another part of its points each time
+    let shift: readonly [number, number] = [0, 0];
+    if (woven) {
+      const k = this.finely(this.weaves);
+      const [sw, sh] = [Math.round(w * k), Math.round(h * k)];
+      weave.open(Math.ceil(width * k), Math.ceil(height * k), sw, sh);
+      shift = [(2 * weave.shift[0]) / sw, (2 * weave.shift[1]) / sh];
+      vp = aside(vp, ...shift);
+    } else lens.open(width, height, w, h);
+    const mirror = ice && under(vp, eye);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.62, 0.78, 0.95, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -867,18 +912,20 @@ export class Renderer {
     const right: Vec3 = [way[1] / flat, -way[0] / flat, 0];
     const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
     /** The sky, wherever nothing is yet. */
-    const heaven = (): void => this.heaven(eye, { way, over, right }, up * aspect, up);
-    blocks('block', [movers], lit);
+    const heaven = (): void => this.heaven(eye, { way, over, right }, up * aspect, up, shift);
+    blocks('block', [woven ? sunk : movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
-    if (some) {
-      // (before the ground: that lies under them, and is not worked out where they hide it)
+    const beyonds = (l: readonly Run[][]): void => {
+      if (!l.some((runs) => runs.length)) return;
       p = programs.far.use();
       lit(p);
       gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
       gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
-    }
+      for (const runs of l) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+    };
+    // (before the ground: that lies under them, and is not worked out where they hide it)
+    beyonds(afar);
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
       const below = (p: Program): void => this.tells(p, mirror.vp, mirror.eye);
@@ -929,28 +976,44 @@ export class Renderer {
       gl.uniformMatrix4fv(programs.pool.use().u('u_vp'), false, vp);
       this.pools.draw(gl);
     }
-    if (this.cubes.n) {
-      p = programs.cube.use();
-      lit(p);
-      leaves(p);
-      this.cubes.draw();
-    }
-    if (this.flights.n) {
-      p = programs.flown.use();
-      lit(p);
-      leaves(p);
-      this.flights.draw(p.u('u_now'));
-    }
-    if (this.puffs.n) {
-      p = programs.puff.use();
-      lit(p);
-      leaves(p);
-      this.puffs.draw();
-    }
+    const flies = (): void => {
+      if (this.cubes.n) {
+        p = programs.cube.use();
+        lit(p);
+        leaves(p);
+        this.cubes.draw();
+      }
+      if (this.flights.n) {
+        p = programs.flown.use();
+        lit(p);
+        leaves(p);
+        this.flights.draw(p.u('u_now'));
+      }
+      if (this.puffs.n) {
+        p = programs.puff.use();
+        lit(p);
+        leaves(p);
+        this.puffs.draw();
+      }
+    };
+    if (!woven) flies();
     if (whole) {
       beyond.draw(vp, eye, this.day, this.sun);
       gl.disable(gl.CULL_FACE);
       if (!mirror) heaven();
+    }
+    if (woven) {
+      // all that stands is there: that goes where one sees it, and what moves over it
+      this.finely(0);
+      vp = straight;
+      lens.open(width, height, w, h);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      weave.lay(vp, ice ? Infinity : eye[2], w, h);
+      gl.enable(gl.CULL_FACE);
+      blocks('block', [movers], lit);
+      beyonds([roaming]);
+      gl.disable(gl.CULL_FACE);
+      flies();
     }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
@@ -1044,6 +1107,7 @@ export class Renderer {
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
     gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
     gl.uniform4fv(p.u('u_shadowAt'), this.shadowAt);
+    gl.uniform3f(p.u('u_finer'), ...this.finer);
     gl.uniform3f(p.u('u_known'), at[0], at[1], some ? reach - SQUARE * 1.5 : 1e9);
     gl.uniform4fv(p.u('u_drift'), afar.drift);
     if (!some) return;
@@ -1053,12 +1117,25 @@ export class Renderer {
     if (still.ice) gl.uniform2f(p.u('u_ice'), ...still.ice);
   }
 
-  /** The sky, wherever nothing is yet, for whoever looks that way and so far to the side and up. */
-  private heaven(eye: Vec3, { way, over, right }: Side, across: number, up: number): void {
+  /** What is drawn from now on has so many points a side to one of the screen's, or, 0, is it. */
+  private finely(k: number): number {
+    this.finer = this.afar.finer = k ? [1 - k, Math.log(k) / Math.LN2, 1] : [0, 0, 0];
+    return k;
+  }
+
+  /** The sky, wherever nothing is yet, for whoever looks that way and so far to the side and up, but
+   * for a `shift` of that. */
+  private heaven(
+    eye: Vec3,
+    { way, over, right }: Side,
+    across: number,
+    up: number,
+    [x, y]: readonly [number, number] = [0, 0],
+  ): void {
     const ways = Float32Array.of(
       ...right.map((v) => v * across),
       ...over.map((v) => v * up),
-      ...way,
+      ...way.map((v, i) => v - right[i]! * across * x - over[i]! * up * y),
     );
     // (over ice nothing is under one's feet but what the ice has in it)
     const whole = this.still.ice || this.kept.reach === Infinity ? NO_GROUND : this.plain.at;

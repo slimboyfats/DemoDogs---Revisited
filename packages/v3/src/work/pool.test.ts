@@ -6,8 +6,9 @@ import { Pool } from './pool';
 /** A builder that does nothing until it is told to. */
 class Slow {
   onmessage: ((e: { data: unknown }) => void) | null = null;
-  readonly has: { id: number; job: { name: string } }[] = [];
-  postMessage(what: { id: number; job: { name: string } }): void {
+  onerror: (() => void) | null = null;
+  readonly has: { id: number; job: { name: string }; looks: boolean }[] = [];
+  postMessage(what: { id: number; job: { name: string }; looks: boolean }): void {
     this.has.push(what);
   }
   finishes(): void {
@@ -92,6 +93,45 @@ describe('the pool of builders', () => {
     expect(names(all[0]!)).toEqual(['c', 'short', 'e']);
   });
 
+  it('asks for many at a time of what only has to be fetched', () => {
+    const { all, pool: p } = pool(1);
+    p.laid.add('lake');
+    for (let i = 0; i < 40; i++)
+      p.do(
+        { kind: 'thing', name: `${i}` } as Job,
+        () => undefined,
+        () => -1,
+      );
+    expect(all[0]!.has.length).toBe(40);
+    expect(all[0]!.has.every((h) => h.looks)).toBe(true);
+    p.laid.clear();
+    // what is on its way as something to fetch is over with as such
+    while (all[0]!.has.length) all[0]!.finishes();
+    for (let i = 0; i < 40; i++)
+      p.do(
+        { kind: 'thing', name: `${i}` } as Job,
+        () => undefined,
+        () => -1,
+      );
+    expect(all[0]!.has.length).toBe(2);
+  });
+
+  it('knows of a world whether what is only to be found there has been put away', () => {
+    const strips = (world: string): number => {
+      const { all, pool: p } = pool(1);
+      p.laid.add('lake');
+      for (let from = 0; from < 40; from++)
+        p.do(
+          { kind: 'plain', world, from, rows: 1, quick: true } as Job,
+          () => undefined,
+          () => -1,
+        );
+      expect(all[0]!.has.every((h) => h.looks)).toBe(true);
+      return all[0]!.has.length;
+    };
+    expect([strips('lake'), strips('moon')]).toEqual([40, 2]);
+  });
+
   it('hands out all that is missed when the page will not come to it for a while', () => {
     const { all, ask, pool: p } = pool(2);
     for (let i = 0; i < 20; i++) ask(`m${i}`, -1);
@@ -113,5 +153,74 @@ describe('the pool of builders', () => {
     await nap();
     expect(there).toBe(true);
     await new Pool().there;
+  });
+
+  it('hears of those that were there before anybody listened', async () => {
+    const all = [new Slow(), new Slow(), new Slow()] as unknown as Worker[];
+    const heard = new Map(all.map((w, i) => [w, i < 2]));
+    const p = new Pool(all, heard);
+    // the third will never come: nobody waits for it, and it is given nothing
+    await p.there;
+    p.floods();
+    for (let i = 0; i < 9; i++)
+      p.do(
+        { name: `${i}` } as unknown as Job,
+        () => undefined,
+        () => -1,
+      );
+    expect((all as unknown as Slow[]).map((b) => b.has.length)).toEqual([5, 4, 0]);
+    expect(new Pool(all, new Map(all.map((w) => [w, false]))).many).toBe(false);
+  });
+
+  it('hands blocks over for good only to one that was heard of, and never where they are to stay', () => {
+    const gone: boolean[] = [];
+    const w = {
+      onmessage: null as ((e: { data: unknown }) => void) | null,
+      postMessage: (_: unknown, over: readonly ArrayBuffer[]) => gone.push(over.length > 0),
+    };
+    const p = new Pool([w as unknown as Worker]);
+    const ask = (copied: boolean): void => {
+      const job: Job = {
+        kind: 'shatter',
+        cells: new Uint8Array(8),
+        size: [2, 2, 2],
+        n: 2,
+        seed: 1,
+      };
+      p.do(
+        job,
+        () => undefined,
+        () => -1,
+        undefined,
+        copied,
+      );
+    };
+    ask(false);
+    w.onmessage!({ data: HERE });
+    ask(false);
+    ask(true);
+    expect(gone).toEqual([false, true, false]);
+  });
+
+  it('gives what one was to do that cannot come to the others, or does it itself', async () => {
+    const { all, ask, pool: p } = pool(2);
+    for (const name of ['a', 'b', 'c', 'd']) ask(name, -1);
+    let there = false;
+    void p.there.then(() => (there = true));
+    all[0]!.onerror!();
+    expect(names(all[1]!).sort()).toEqual(['a', 'b', 'c', 'd']);
+    all[1]!.onmessage!({ data: HERE });
+    // whatever goes wrong with one that was there is another matter
+    all[1]!.onerror!();
+    await new Promise((next) => setTimeout(next, 0));
+    expect([there, p.many]).toEqual([true, true]);
+
+    const none = pool(1);
+    const crate = new Promise((done) => {
+      none.pool.do({ kind: 'thing', name: 'crate', afar: false }, done);
+    });
+    none.all[0]!.onerror!();
+    expect(await crate).toHaveProperty('vol');
+    expect(none.pool.many).toBe(false);
   });
 });

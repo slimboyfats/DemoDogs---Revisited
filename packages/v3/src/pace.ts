@@ -34,6 +34,9 @@ const WAITS = { first: 5000, most: 160_000 } as const;
 /** What was too sharp once is not tried again so soon: it stays that far under it for so many times as
  * long, or it goes to and fro between too much and a little less for good. */
 const UNDER = { by: 0.93, waits: 3 } as const;
+/** So long after anybody last touched the page, in milliseconds, it `dozes`: that is a phone that was
+ * put down, and it stays cool. Sooner, and somebody who only looks on sees it. */
+export const DOZES = 30_000;
 
 export class Pace {
   /** Milliseconds between two pictures of the screen: the least that was seen, sixty to begin. */
@@ -63,6 +66,8 @@ export class Pace {
   /** How sharp it was with half as many. */
   private calm = 1;
   private resting = false;
+  /** Whether nobody has touched anything for long. */
+  dozes = false;
   /** Draw whenever it is asked to: for a test of what the phone can do. */
   free = false;
 
@@ -113,7 +118,8 @@ export class Pace {
     return this.resting;
   }
 
-  /** While there is only something to pick on the screen: a phone in the hand stays cool. */
+  /** While there is only something to pick on the screen: a phone in the hand stays cool. If it
+   * `dozes` as well, half of those pictures do. */
   set rests(rests: boolean) {
     if (rests === this.resting) return;
     this.resting = rests;
@@ -121,8 +127,10 @@ export class Pace {
   }
 
   private get every(): number {
-    if (this.resting && !this.free) return Math.max(1, Math.floor(SIXTY / this.period + 0.2));
-    return this.free || this.quick ? 1 : Math.max(1, Math.floor(SIXTY / this.period + 0.2));
+    const sixty = Math.max(1, Math.floor(SIXTY / this.period + 0.2));
+    if (this.free) return 1;
+    if (this.resting) return this.dozes ? sixty * 2 : sixty;
+    return this.quick ? 1 : sixty;
   }
 
   /** Called each time the screen asks for a picture. How long since the last one that was drawn,
