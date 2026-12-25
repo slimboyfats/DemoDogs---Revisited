@@ -9,7 +9,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `pnpm dev`                                                      | Vite dev server (LAN-visible for phones)                                                                         |
 | `pnpm dev:v3`; `/?ride=tank` (GARAGE), `&auto`, `/?show=all`    | V3, the new game on a new block engine (`packages/v3`), port 5174: an armed race of eight; `auto`: by itself     |
 | `/?world=canyon` (`town`, `forest`), `/?show=house0,tree1`      | V3: a race on that track; some of its things (THINGS) on a stand, to look at by themselves                       |
-| `/?world=arena`, `/?world=solo`; `&auto`                        | V3: the arena, seen from behind the vehicle: two teams and their domes, or everyone for themselves               |
+| `/?world=arena`, `/?world=solo`; `&auto`, `&mood=golden`        | V3: the arena, seen from behind the vehicle: two teams and their domes, or everyone for themselves               |
 | `/?world=moon`, `/?world=moon-solo`                             | V3: the moon base: the same two ways to play with hardly any gravity, leaps, slams and a rocket to ram           |
 | `/?world=fair`, `/?world=fair-solo`                             | V3: the funfair on a beach, with a giant wheel to ram that rolls over people and into the others' planet         |
 | `/?world=gulch`, `/?world=gulch-solo`                           | V3: the canyon, with a long line of rock towers: ram one and they fall like dominoes, onto the others' planet    |
@@ -204,8 +204,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
   the shaders are one and the same sum, the wave that goes round an arena included. What they wear and hold is the colour
   of the home at their end of the arena (`Place.home`; from afar the material `jersey`, `SHIRTS`), so one sees from anywhere
-  which way is home; so are the flags. Other small things best seen from afar are made that way too: anew out of a few
-  flat colours, light over dark (the firs of the lake), not cut out of the big ones.
+  which way is home; so are the flags, and the cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and
+  cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
+  anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
 - **A V3 shader says how finely it reads each texture.** One that says nothing is told no more than eleven bits of a number
   by many phones (not by Joel's): roads lay across the lawn there, and trees were black. `HEAD` (engine/shaders.ts) has
   them all `highp`; only what is a colour is `mediump`, said where the texture is declared. What goes from the corners
@@ -244,7 +245,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
   painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
   one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
-  world lies land in slices and a sky with clouds of blocks (engine/afar.ts), and all of it fades into the haze. Far
+  world lies land in blocks (engine/afar.ts: none that no eye gets to see, `seenFrom`; mountains are world/ranges.ts) under
+  a sky with clouds of blocks (engine/skies.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
   on the way there; a coat is lit as looked at from right before it (`u_about` in painter.ts), not from the south as in a
   race; and how much light the ground gives back is the world's own (`Light.back`: more of it on the moon). `LIVING` (shaders.ts) has wind and light run through the grass and ice glitter,
@@ -499,8 +501,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   along what stands in its way, bursts and rains cubes where one pushed it, and half a minute later the next one lands. Rivals do it all too: how they
   leap over what is in the way and when they let themselves fall is `Leaps` (game/leaps.ts), what the rocket is worth to
   them `Rocket.offers`, and they leave it alone at first, so that whoever drives has a go at it. The ground is in
-  heights (`Lies` in world/ground.ts), the sky has no air in it (engine/space.ts: stars, and the earth, laid out of
-  squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
+  heights (`Lies` in world/ground.ts), cream white with blue-grey seas and bright rays out of the craters, the sky has no air
+  in it (engine/space.ts: stars, a band of lit clouds, and the earth, laid out of squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
   time, and a slam from up there is seen coming.
 - **The funfair** (world/fair.ts, models/wheel.ts, fair.ts, beach.ts; on the card for Joel "a giant wheel in the middle
   that rolls loose when it is rammed and flattens whoever is in its way") has a `Wheel` for its wonder (game/wheel.ts; what
@@ -527,8 +529,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   edge of the picture says when it comes at one. Half a minute later a tower is pushed up out of the ground again. For
   whom nobody drives a tower is a rock like any other unless they mean it (`means`): first they brought down twenty-five
   rows a round by running into them; now a side goes for one of those that hit a planet or somebody, and then rests
-  (`RESTS`). All is one red there, so what is to be seen is not: gold and gems in the hearts of the towers (`ORES`), a
-  lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all. Judge a change
+  (`RESTS`). The rock is in layers, orange with bands of red, cream and violet between, on the ground as on the tables far
+  off; what is to be seen is of none of those: gold and gems in the hearts of the towers (`ORES`), a lake of white salt about
+  each dome (`SALT`), the colours of the town. A steam train goes round it all. Judge a change
   by whole rounds: about 22 rows in one, half of them by whoever drives, 120 towers down, two vehicles squashed, two or
   three rows that hit a planet.
 - **The frozen lake** (world/lake.ts, models/lake.ts, huskies.ts, catfish.ts; on the card for Joel "everything slides, the
@@ -716,6 +719,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs
   as much as it is big in the picture (`boxOf` in lens.ts), so what happens all the time has none (`still`). Judge a change by both builds
   filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+- **Every round of a V3 arena is played at another hour** (world/moods.ts: what each arena has, and in what order; `Days`): the
+  sun is lower, the sky and the haze are others. All that is kept is painted anew before a round as it is, so another light costs
+  a picture nothing, and the land beyond knows all its suns at once (`SUNS`). The first is the sunny day on the arena's card;
+  friends have theirs from the round's seed; no rule asks for it. One has to see as well as by day: hold the darkest corner of
+  each against tone.py, and what belongs to a home, the red rings and loose blocks against the ground; nothing but snow floats in
+  the air (engine/motes.ts), as bits of paper were taken for blocks. `?mood=NAME` has one for good, `none` the arena's own day.
 - **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
   `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
   (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the

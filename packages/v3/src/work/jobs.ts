@@ -15,6 +15,7 @@ import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
 import { lotsOf } from '../world/lots';
+import { sunsOf } from '../world/moods';
 import type { Waters } from '../world/water';
 import { worldOf, type WorldName } from '../world/worlds';
 
@@ -136,8 +137,8 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         return rowsOf(floor!, arena!.whole, job.from, job.rows, job.quick);
       }
       case 'beyond': {
-        const { arena, day } = worldOf(job.world);
-        return landOf(arena!.beyond, day.from);
+        const { arena, day, hours } = worldOf(job.world);
+        return landOf(arena!.beyond, hours ? sunsOf(hours) : [day.from]);
       }
       case 'vehicle': {
         const { model, spec } = GARAGE[job.make];
