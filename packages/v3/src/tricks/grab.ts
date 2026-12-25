@@ -21,8 +21,8 @@ const TAKES = { more: 20, higher: 60 } as const;
 const HOLDS = { lasts: 0.85, lifts: 0.22, up: 86, frees: 0.2 } as const;
 /** What comes of it for them, and for whoever they are thrown at. */
 const THROWS: Blow = {
-  part: 0.42,
-  least: 32,
+  part: 0.35,
+  least: 28,
   hard: 340,
   spoils: 0.8,
   off: 590,

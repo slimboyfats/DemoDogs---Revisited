@@ -23,7 +23,7 @@ const LEADS = 0.5;
  * somebody's hull it goes off, and no further under or over them than so; and how near to one in a bubble. */
 const FLIES = { fast: 1000, for: 1.2, near: 15, over: 12, skin: 30 } as const;
 /** What comes of it for whoever it strikes; and how big a blast it is for all about them. */
-const BLOW: Blow = { part: 0.46, least: 36, hard: 340, spoils: 0.8, off: 460, up: 205, harm: 0.4 };
+const BLOW: Blow = { part: 0.5, least: 38, hard: 340, spoils: 0.8, off: 460, up: 205, harm: 0.4 };
 const BLAST = 25;
 /** How hard it throws back the tank itself. */
 const BACK = { on: 150, tips: -2.4 } as const;
