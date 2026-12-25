@@ -21,7 +21,7 @@ const RISES = { for: 0.75, big: 0.009, turns: 1.6, more: 2.2, small: 0.5, by: 0.
 /** As it swallows something it swells: so much, and for so long. */
 const GULPS = { much: 0.13, for: 0.22 } as const;
 
-const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+export const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
 /** The cat burglar's saucer: where it is, and how it gets from one place to another. */
 export class Saucer {

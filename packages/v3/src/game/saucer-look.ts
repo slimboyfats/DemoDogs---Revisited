@@ -2,7 +2,7 @@ import { about } from '../engine/area';
 import { chain, rotation, scaling, translation, type Mat4 } from '../engine/math';
 import { PASS, type Renderer } from '../engine/renderer';
 import { motes, smokes } from '../fx/saucer';
-import { BEAM, RIM, SAUCER, TIN } from '../models/saucer';
+import { BEAM, RIM, TIN } from '../models/saucer';
 import type { Model } from '../world/solid';
 import type { Burglar } from './burglar';
 import type { Game } from './game';

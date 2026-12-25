@@ -92,6 +92,11 @@ export class Rocket implements Wonder {
     return this.does === 'stands';
   }
 
+  /** On its way it is what all are after. */
+  get going(): boolean {
+    return this.does === 'burns' || this.does === 'flies';
+  }
+
   still(): boolean {
     return this.ready;
   }

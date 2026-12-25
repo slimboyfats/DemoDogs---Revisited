@@ -46,11 +46,13 @@ export interface Moving {
   readonly vy: number;
 }
 
-/** So many cubes that are to be had of it, told over a place. */
+/** So many cubes that are to be had of it, told over a place, or beside it where there are words there
+ * already: so far it reaches to its sides. */
 export interface Hoard {
   readonly x: number;
   readonly y: number;
   readonly z: number;
+  readonly r: number;
   readonly n: number;
 }
 

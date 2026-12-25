@@ -10,7 +10,7 @@ import { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import { PRIZE } from './drops';
 import type { Game } from './game';
-import { FLIES, HIGH, Loot, Saucer } from './saucer';
+import { clamp, FLIES, HIGH, Loot, Saucer } from './saucer';
 import { Look } from './saucer-look';
 import { spares, Turns, type Rests } from './turns';
 import { AT } from './twists';
@@ -25,7 +25,7 @@ const COMES = {
   ...{ first: 8, after: 18, before: 5, later: 6, last: 51 },
   ...{ leaves: 35, stays: 25 },
 } as const;
-/** It comes in over the middle of a long side: so far out, so high up, so fast. */
+/** It comes in over a long side, from so far out, so high up, so fast. */
 const FROM = { off: 1100, high: 460, fast: 560 } as const;
 /** How many cubes it has in it as it comes, and with how many it makes off. */
 const HOARD = { has: 300, full: 1500 } as const;
@@ -39,7 +39,7 @@ const DRAWS = { wide: 88, big: 101, middle: 260, every: 0.13, there: 34 } as con
 const PICKS = { least: 40, near: 420, house: 1.7, same: 0.4, people: 2.2, by: 1700 } as const;
 /** How often it can be struck; how much more it is to come down on it out of the sky, or to hit it on a
  * boost; how long until one can strike it again; and for how many seconds it flies off after that. */
-const STRIKES = { lives: 3, hard: 2, every: 1.2, flees: 1.5 } as const;
+const STRIKES = { lives: 2, hard: 2, every: 1.2, flees: 1.5 } as const;
 /** What one has of it who strikes it: they are thrown back so fast, or bounce off its top so high. */
 const BACK = { fast: 150, up: 150 } as const;
 /** What flies out of it: how fast to its sides, and up. */
@@ -47,11 +47,16 @@ const SPILLS = { out: 70, more: 210, up: 60, high: 170 } as const;
 /** Whoever is in its light goes up in that as well: how far from the middle one is in it, how fast one
  * goes up, how much faster each second, how soon one is right under it, and how one turns there. */
 const LIFTS = { r: 0.94, up: 90, more: 420, in: 7, turns: 2.4 } as const;
-/** Whoever leaps at it is led into it: from how far off, if it is no more than so far beside the way
- * they go, and how soon; less so if nobody drives them. */
-const LURES = { from: 420, beside: 0.75, driver: 3.4, other: 2.2, least: 210 } as const;
-/** To leap now takes one there, if it is so far off, and no more than that beside one's way. */
-const LEAPS = { from: 60, to: 760, beside: 0.42, fast: 120, above: 26 } as const;
+/** Whoever leaps at it gets there: so soon they are on the way to where it will be, if somebody drives
+ * them and if not, and no slower than that; to its belly or over its top, as high as they would have
+ * been by themselves, and down onto it once they are over that part of it. One who slams down is led
+ * onto it from so far beside it. */
+const LURES = {
+  ...{ driver: 5, other: 3, least: 230, low: 0.25, top: 12, in: 0.7, most: 300, beside: 150 },
+} as const;
+/** A leap takes one there now if it is so far off, no more than that beside one's way, one goes as fast,
+ * and is in the air for so many seconds, but no more, until then. */
+const LEAPS = { from: 120, to: 800, beside: 0.5, fast: 120, least: 0.24, most: 2.3 } as const;
 /** It comes down: how hard it falls, and how it goes round. Then it goes up in such a blast. */
 const FALLS = { up: 70, by: 270, turns: 6.5, leans: 1.7, blast: 30 } as const;
 /** For how many seconds there are cubes to be had where it came down. */
@@ -92,8 +97,8 @@ class Beam implements Taker {
  * The cat burglar of the moon base. Twice in a round a saucer with ears comes in over the rim, stops over
  * whatever lies about, and draws that up, one thing after another: the more there is in it the lower it
  * hangs and the slower it goes, and with all it can hold it makes off with that. How much that is stands
- * over it. Whoever leaps into it, comes down on it or lets its light lift them up has a third of that; with
- * the third blow it comes down.
+ * over it. Whoever leaps into it or lets its light lift them up has half of that, and with the second
+ * blow it comes down; so it does at once if somebody slams down on it out of the sky.
  */
 export class Burglar implements Wonder {
   readonly tips = TIPS;
@@ -115,13 +120,13 @@ export class Burglar implements Wonder {
   private next = 0;
   /** It was struck: for how many seconds it is in a hurry yet. */
   private scared = 0;
-  /** Which of the two long sides it comes in over, and goes out. */
-  private side = 1;
   private readonly beam: Beam;
   private readonly lifted: Vehicle[] = [];
-  /** Until when each does not strike it once more; and which of those nobody drives are after it. */
+  /** Until when each does not strike it once more; which of those nobody drives are after it; and, of
+   * those in the air, who has leapt at it. */
   private readonly rests: number[] = [];
   private readonly means: boolean[] = [];
+  private readonly leapt: (boolean | undefined)[] = [];
   private readonly turns: Turns;
   /** Who struck it last, in the order of the game's vehicles. */
   private last = -1;
@@ -135,13 +140,17 @@ export class Burglar implements Wonder {
     this.beam = new Beam(this.saucer);
     this.turns = new Turns(game, bout, RESTS, () => true);
     this.look = new Look(game);
-    this.side = game.roll() < 0.5 ? -1 : 1;
   }
 
   // ---- how it is with it
 
   get movers(): readonly object[] {
     return this.does === 'away' ? [] : [this.saucer, ...this.loots];
+  }
+
+  /** As long as it is there nobody goes for the rocket whom nobody drives. */
+  get going(): boolean {
+    return this.does !== 'away';
   }
 
   /** Whether its light is on: not while it is in a hurry. */
@@ -166,7 +175,8 @@ export class Burglar implements Wonder {
   get hoard(): Hoard | null {
     if (!this.there) return null;
     const { x, y, z } = this.saucer;
-    return { x, y, z: z + SAUCER.high * TIN * 1.35, n: Math.round(this.cubes) };
+    const [r, high] = [SAUCER.r * TIN, SAUCER.high * TIN];
+    return { x, y, z: z + high * 1.35, r, n: Math.round(this.cubes) };
   }
 
   *marks(): Generator<Mark> {
@@ -224,20 +234,22 @@ export class Burglar implements Wonder {
     return this.does === 'robs' && Math.hypot(this.saucer.x - x, this.saucer.y - y) < 380;
   }
 
-  /** Whether a leap takes one there now. */
   overhead(v: Vehicle): boolean {
+    return !v.flying && !v.taken && this.reaches(v);
+  }
+
+  /** Whether a leap takes one there now. */
+  private reaches(v: Vehicle): boolean {
     const { game, saucer } = this;
-    if (!this.there || v.flying || v.taken || v.speed < LEAPS.fast) return false;
-    if (!v.driven && !this.means[game.vehicles.indexOf(v)]) return false;
+    if (!this.there || v.speed < LEAPS.fast) return false;
+    const who = game.vehicles.indexOf(v);
+    if ((!v.driven && !this.means[who]) || game.time < (this.rests[who] ?? 0)) return false;
     const [dx, dy] = [saucer.x - v.x, saucer.y - v.y];
     const far = Math.hypot(dx, dy);
     if (far < LEAPS.from || far > LEAPS.to) return false;
     if (Math.abs(turn(Math.atan2(v.vy, v.vx), Math.atan2(dy, dx))) > LEAPS.beside) return false;
-    // how high up one is by then
-    const { up, fall } = game.world.air;
-    const t = Math.max(0, far - SAUCER.r * TIN) / v.speed;
-    const high = up * v.spec.air.up * t - (fall * v.spec.air.falls * t * t) / 2;
-    return high > saucer.z - LEAPS.above && high < saucer.z + SAUCER.high * TIN;
+    const t = (far - SAUCER.r * TIN) / v.speed;
+    return t > LEAPS.least && t < LEAPS.most;
   }
 
   // ---- so many seconds on
@@ -278,26 +290,26 @@ export class Burglar implements Wonder {
     );
   }
 
-  /** The next one comes. */
+  /** The next one comes: over the long side that is nearer to what it is after. */
   private sets(): void {
     const { game, bout, saucer } = this;
-    this.side = -this.side;
-    const { side } = this;
-    let y = 0;
-    while (bout.arena.inside(0, y) > 0) y += side * 40;
-    saucer.puts((game.roll() - 0.5) * 500, y + side * FROM.off, FROM.high, (-side * Math.PI) / 2);
-    this.now('comes');
     [this.cubes, this.lives, this.scared] = [HOARD.has, STRIKES.lives, 0];
     this.of.length = 0;
     this.since = game.race.clock;
-    this.to = this.picks(0);
-    if (!this.to) {
-      this.now('away');
-      return;
-    }
+    this.to = null;
+    saucer.puts(0, 0, FROM.high, 0);
+    const to = this.picks(0);
+    this.now(to ? 'comes' : 'away');
+    if (!to) return;
+    this.to = to;
+    const side = to.y < 0 ? -1 : 1;
+    const x = to.x * 0.7 + (game.roll() - 0.5) * 500;
+    let y = 0;
+    while (bout.arena.inside(x, y) > 0) y += side * 40;
+    saucer.puts(x, y + side * FROM.off, FROM.high, (-side * Math.PI) / 2);
     game.news.push({ text: 'CAT BURGLAR!', big: true, tone: 'good' });
-    game.noise('ufo', saucer.x, y, 1);
-    game.noise('meow', saucer.x, y, 0.9, 0.7);
+    game.noise('ufo', x, y, 1);
+    game.noise('meow', x, y, 0.9, 0.7);
   }
 
   /** What it would take along: whatever lies about, and houses that are still whole. */
@@ -460,24 +472,46 @@ export class Burglar implements Wonder {
     }
   }
 
-  /** Whoever is up there and about on the way to it gets there. */
+  /** Whoever has leapt at it is led there, and whoever comes down like a stone beside it onto it. */
   private lures(dt: number): void {
-    const { game, saucer } = this;
-    if (!this.there) return;
+    const { game, saucer, leapt } = this;
+    const { fall } = game.world.air;
+    const [r, high] = [SAUCER.r * TIN, SAUCER.high * TIN];
     for (const [i, v] of game.vehicles.entries()) {
-      if (!v.alive || v.away || v.taken || !v.flying || v.up < 10) continue;
-      if (!v.driven && !this.means[i]) continue;
-      if (game.time < (this.rests[i] ?? 0)) continue;
-      const [dx, dy] = [saucer.x - v.x, saucer.y - v.y];
-      const far = Math.hypot(dx, dy) || 1;
-      if (far > LURES.from || Math.abs(v.z - saucer.z - 20) > 130) continue;
-      const { speed } = v;
-      if (speed > 40 && Math.abs(turn(Math.atan2(v.vy, v.vx), Math.atan2(dy, dx))) > LURES.beside)
-        continue;
+      if (!v.flying) leapt[i] = undefined;
+      else if (v.hops === 1) leapt[i] ??= this.reaches(v);
+      const falls = v.slams > 0 && v.z > saucer.z + high * 0.6;
+      if (!(leapt[i] || falls) || !this.there) continue;
+      if (!v.alive || v.away || v.taken || game.time < (this.rests[i] ?? 0)) continue;
+      const far = Math.hypot(saucer.x - v.x, saucer.y - v.y);
       const k = Math.min(1, (v.driven ? LURES.driver : LURES.other) * dt);
-      const fast = Math.max(speed, LURES.least);
-      v.vx += ((dx / far) * fast - v.vx) * k;
-      v.vy += ((dy / far) * fast - v.vy) * k;
+      if (falls) {
+        if (far > r + LURES.beside) continue;
+        v.vx += ((saucer.x - v.x) * 4 - v.vx) * k;
+        v.vy += ((saucer.y - v.y) * 4 - v.vy) * k;
+        continue;
+      }
+      if (v.slams > 0) continue;
+      // where it is by the time one is there, and how high up one would be by oneself
+      const fast = Math.max(v.speed, LURES.least);
+      const t = Math.max(0.1, (far - r * LURES.in) / fast);
+      if (t > LEAPS.most) {
+        // somebody else was sooner, and it is off
+        leapt[i] = false;
+        continue;
+      }
+      const [dx, dy] = [saucer.x + saucer.vx * t - v.x, saucer.y + saucer.vy * t - v.y];
+      const off = Math.hypot(dx, dy) || 1;
+      v.vx += ((dx / off) * fast - v.vx) * k;
+      v.vy += ((dy / off) * fast - v.vy) * k;
+      const down = (fall * v.spec.air.falls * t) / 2;
+      const over = far < r * LURES.in;
+      const to = clamp(
+        over ? 0 : v.z + (v.vz - down) * t,
+        saucer.z + high * LURES.low,
+        saucer.z + high + LURES.top,
+      );
+      v.vz += (clamp((to - v.z) / t + down, -LURES.most, LURES.most) - v.vz) * k;
     }
   }
 
@@ -510,6 +544,7 @@ export class Burglar implements Wonder {
     const { game, saucer } = this;
     const who = game.vehicles.indexOf(v);
     this.rests[who] = game.time + STRIKES.every;
+    this.leapt[who] = false;
     const { x, y } = saucer;
     const far = Math.hypot(v.x - x, v.y - y) || 1;
     const [c, s] = [(v.x - x) / far, (v.y - y) / far];

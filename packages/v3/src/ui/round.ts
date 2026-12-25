@@ -17,8 +17,9 @@ const SEES = { far: 1300, rich: 400, least: 25 } as const;
 /** How big what stands over somebody is, near by and far off, and how far off that is; and how far
  * from the top of the page it stays. */
 const SIZES = { near: 1, far: 0.72, by: 1300, top: 46 } as const;
-/** The same for what a hoard is worth, and how much room that takes. */
-const HOARD = { near: 1.35, far: 0.9, wide: 56, high: 30 } as const;
+/** The same for what a hoard is worth, and how much room that takes; and how far from the middle of the
+ * page it is before that stands at its other side. */
+const HOARD = { near: 1.35, far: 0.9, wide: 56, high: 30, turns: 50 } as const;
 /** So near to one another on the page the further one of two is not told, and one that was not has to
  * get so much further out of the way first, or it would come and go. Words in the middle at the top,
  * as wide as that to both sides, have their place to themselves. */
@@ -63,6 +64,7 @@ export class Round {
   private tags: Tagged[] = [];
   /** And one for what there is to be had of something great that is up there. */
   private readonly hoard: Tag;
+  private side = 1;
   /** Where on the page there are some by now, one after another: across it, and down it. */
   private readonly there: number[] = [];
   /** Which round they are of. */
@@ -184,15 +186,25 @@ export class Round {
     const [u, t] = spot(has.x, has.y, has.z);
     if (u < 0 || u > 1 || t > 1) return;
     const far = Math.hypot(has.x - me.x, has.y - me.y);
-    const [x, up] = [u * w, Math.max(t * h, SIZES.top)];
+    const size = HOARD.far + (HOARD.near - HOARD.far) * Math.max(0, 1 - far / SIZES.by);
+    const [x, top] = [u * w, t * h];
     // under what stands there and what is told now, and not behind it
     const { tops } = this;
-    const { bottom = 0 } = tops.over(x, up, HOARD.wide, HOARD.high) ?? {};
-    const words = Math.abs(x - w / 2) < APART.words + HOARD.wide ? tops.low : 0;
-    const y = Math.max(up, Math.max(bottom, words) + HOARD.high);
-    this.there.push(x, y);
+    const under = (x: number, y: number): number => {
+      const { bottom = 0 } = tops.over(x, y, HOARD.wide, HOARD.high) ?? {};
+      const words = Math.abs(x - w / 2) < APART.words + HOARD.wide ? tops.low : 0;
+      return Math.max(y, Math.max(bottom, words) + HOARD.high);
+    };
+    let y = under(x, Math.max(top, SIZES.top));
+    // but it does not lie over the thing itself then: it goes to its side
+    if (Math.abs(x - w / 2) > HOARD.turns) this.side = x < w / 2 ? -1 : 1;
+    const reach = (spot(has.x, has.y, has.z - has.r)[1] - t) * h + HOARD.wide * size;
+    const out = x + this.side * reach * Math.min(1, (y - top) / HOARD.high);
+    const at = Math.max(HOARD.wide, Math.min(w - HOARD.wide, out));
+    y = under(at, y);
+    this.there.push(at, y);
     this.hoard.wanted(has.n);
-    this.hoard.put(x, y, HOARD.far + (HOARD.near - HOARD.far) * Math.max(0, 1 - far / SIZES.by), 0);
+    this.hoard.put(at, y, size, 0);
   }
 
   /** Whoever a rocket or a glove would go for has corners round it. */

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Breakers } from './breakers';
+import type { Burglar } from './burglar';
 import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
@@ -35,6 +36,34 @@ test('a party gets the same round on the moon, with the rocket up there and its 
     over++;
   });
   expect(over).toBe(3);
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and with a cat burglar there, struck by one out of its light and one out of the sky', () => {
+  const sees = new Set<string>();
+  const [one, two, three] = phones('moon', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const burglar = (game.bout!.great as Pair).second as Burglar;
+    const own = burglar as unknown as { sets(): void; to: { x: number; y: number } };
+    own.sets();
+    // it is nearly there
+    burglar.saucer.puts(own.to.x, own.to.y - 400, 90, 0);
+    const [lifted, falls] = game.people;
+    const step = burglar.step.bind(burglar);
+    let robs = 0;
+    burglar.step = (dt) => {
+      step(dt);
+      sees.add(`${burglar.does} ${burglar.lives}`);
+      if (burglar.does !== 'robs') return;
+      const { x, y } = burglar.saucer;
+      const at = { x, y, vx: 0, vy: 0, safe: 0 };
+      if (++robs === 60) Object.assign(lifted!, { ...at, z: 0 });
+      if (robs === 260)
+        Object.assign(falls!, { ...at, z: 260, up: 260, vz: -500, flying: true, slams: 1 });
+    };
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['comes 2', 'robs 1', 'falls 0', 'away 0']));
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);
