@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Errands } from './errands';
+import { HERE } from './here';
 import type { Job } from './jobs';
 import { Pool } from './pool';
 
@@ -17,6 +18,7 @@ class Far {
 const setUp = (after: number) => {
   const far = new Far();
   const errands = new Errands(new Pool([far as unknown as Worker]));
+  far.onmessage!({ data: HERE });
   errands.after = after;
   const cells = new Uint8Array(216).fill(3);
   const job: Job = { kind: 'shatter', cells, size: [6, 6, 6], n: 2, seed: 1 };

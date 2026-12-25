@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest';
 import { M } from './materials';
 import { DIRS, meshVolume } from './mesher';
-import { shaped } from './shaped';
+import { empties, shaped } from './shaped';
 import { Volume } from './volume';
 import { car } from '../models/car';
 
 const box = (n: number): Volume => new Volume(n, n, n).box(0, 0, 0, n, n, n, M.red);
+const CAR = car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 });
 
 /** Every block's face to be seen that a mesh covers, as `x,y,z,direction`, with its four bytes. A
  * rectangle may run on behind what stands on it, but shows no face twice and none that is not there. */
@@ -70,7 +71,7 @@ test('an edge is told from a flat place and from an inner corner', () => {
 });
 
 test('the faces of a whole car are all there, once each, and nothing hidden is drawn', () => {
-  for (const { vol } of car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 }).parts) {
+  for (const { vol } of CAR.parts) {
     let open = 0;
     for (let z = 0; z < vol.sz; z++)
       for (let y = 0; y < vol.sy; y++)
@@ -100,4 +101,11 @@ test('a thing made ready has a coarse picture only where that saves anything', (
   expect(big.rough!.size).toEqual([10, 10, 10]);
   // what is made of big blocks as it is needs no coarser one
   expect(shaped(box(40), 3).rough).toBeNull();
+});
+
+test('it all comes out the same after the room it takes was given back', () => {
+  const look = (): unknown => CAR.parts.map((p) => shaped(p.vol, 1, undefined, true));
+  const was = look();
+  empties();
+  expect(look()).toEqual(was);
 });

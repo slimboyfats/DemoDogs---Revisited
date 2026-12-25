@@ -463,5 +463,5 @@ void main() {
     c = mix(c, seen, hit * 0.96 * smoothstep(0.1, 0.24, up));
     own *= 1.0 - hit;
   }
-  o_color = vec4(c, mirror ? 0.0 : own);
+  o_color = vec4(c, mirror ? 0.0 : says(own, 0.0, false));
 }`;

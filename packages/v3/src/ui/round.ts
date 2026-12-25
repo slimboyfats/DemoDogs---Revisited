@@ -1,16 +1,15 @@
-import { sq } from '../engine/exact';
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import type { Spot } from '../game/view';
 import type { Clear } from './clear';
-import { $, again, at, CROWN, cube, el, HORNS, says, shows, sign, STAR } from './dom';
+import { $, again, CROWN, cube, el, says, shows, sign } from './dom';
+import { tint, WHITE, type Ink } from './ink';
 import { atStake, toNext } from './stakes';
 import { Counts } from './sums';
+import { Tag } from './tag';
 
-/** From how many cubes on they are worth a trip home, and it says so. */
-const PLENTY = 400;
 /** How far off one still sees whose side somebody is on, and from how many cubes on that is seen from
  * anywhere; fewer than `least` are not told. */
 const SEES = { far: 1300, rich: 400, least: 25 } as const;
@@ -30,14 +29,11 @@ const BEST = 3;
  * while that is less. And one of them has a crown, who has to be ahead by so many cubes and such a part,
  * or it would go to and fro. */
 const LEADS = { grows: 0.15, shrinks: 0.24, by: 0.35, from: 3000, least: 20, part: 0.01 } as const;
-/** What is as light as that, 0 to 1, has dark letters on it. */
-const LIGHT = 0.43;
-
-/** Whether white letters could not be read on it. */
-function light(color: string): boolean {
-  const [r, g, b] = [1, 3, 5].map((i) => sq(parseInt(color.slice(i, i + 2), 16) / 255));
-  return 0.21 * r! + 0.72 * g! + 0.07 * b! > LIGHT;
-}
+/** What is round whoever a rocket or a glove would go for: four corners, how far out they are and how
+ * long and thick, with a light edge about it; how much smaller it gets, and how often a second, or one
+ * would not see it over all that goes on. */
+const AIM = { out: 31.2, long: 16.8, thick: 6, edge: 2.4, beats: 0.14, every: 0.87 } as const;
+const [red, white] = [tint('#ff2f3f'), tint(WHITE)];
 
 const minutes = (s: number): string => {
   const t = Math.ceil(s);
@@ -80,62 +76,8 @@ class Side {
   });
 }
 
-/** Over somebody: whose side they are on, what they carry, who it is if that is a person or the one
- * that has it in for whoever plays here, and a crown if they are ahead of all the others in a cup. */
-class Tag {
-  readonly box = el('b');
-  private readonly n = el('span');
-  private readonly price = el('em');
-  private seen = true;
-
-  constructor(
-    private readonly name: string,
-    color: string,
-    friend: boolean,
-    readonly leads: boolean,
-    readonly foe: boolean,
-  ) {
-    const plain = light(color) ? 'light' : '';
-    this.box.className = friend ? 'mate' : leads ? 'leads' : foe ? 'foe' : plain;
-    this.box.style.setProperty('--c', color);
-    if (leads) this.box.append(sign(CROWN));
-    else if (foe) this.box.append(sign(HORNS, 'horns'));
-    this.box.append(name, this.n, this.price);
-  }
-
-  /** What there is on their head. */
-  readonly wanted = shows<number>((n) => {
-    this.price.replaceChildren(...(n ? [sign(STAR), `+${n}`] : []));
-    this.price.hidden = !n;
-    this.box.classList.toggle('wanted', n > 0);
-  });
-
-  private readonly has = shows<number>((n) => {
-    if (n) says(this.n, String(n));
-    this.n.hidden = !n;
-    this.box.classList.toggle('bare', !n && !this.name && !this.leads);
-    this.box.classList.toggle('rich', n >= PLENTY);
-  });
-
-  hide(): void {
-    if (this.seen) this.box.style.display = 'none';
-    this.seen = false;
-  }
-
-  /** How much room it has to have about it to be there. */
-  get room(): number {
-    return this.seen ? 1 : APART.again;
-  }
-
-  put(x: number, y: number, size: number, n: number): void {
-    if (!this.seen) this.box.style.display = '';
-    this.seen = true;
-    this.has(n < SEES.least ? 0 : n);
-    this.box.style.transform = `translate(${at(x)}, ${at(y)}) scale(${size.toFixed(2)})`;
-  }
-}
-
-const nearer = (a: Tagged, b: Tagged): number => a.far - b.far;
+/** Who is told of before whom, as it is told, and drawn the other way round. */
+const before = (a: Tagged, b: Tagged): number => a.rank - b.rank;
 
 /** Whose it is, by the place in the list, as whoever is back after being blown up is there in another
  * vehicle; and which one that is now, and how far off. */
@@ -144,6 +86,13 @@ interface Tagged {
   readonly who: number;
   v: Vehicle;
   far: number;
+  /** Whoever has a price on their head comes before all others, and then whoever is nearest. */
+  rank: number;
+  /** Where on the page it stands, how big, and what they have. */
+  x: number;
+  y: number;
+  size: number;
+  n: number;
 }
 
 /**
@@ -154,7 +103,6 @@ interface Tagged {
 export class Round {
   private readonly score = $('#score');
   private readonly haul = $('#haul');
-  private readonly aim: Element = $('#aim');
   private readonly sides = [new Side(), new Side()] as const;
   private readonly clock = el('span');
   /** What goes on just now that does not in every round, and for how much longer. */
@@ -162,11 +110,10 @@ export class Round {
   /** The line under what one carries: how much more there is room for. */
   private readonly room = el('u');
   private readonly counts: Counts;
-  /** One for each of them but the one here, whoever is nearest first. */
+  /** One for each of them but the one here, those who are told of before others first. */
   private tags: Tagged[] = [];
   /** Where on the page there are some by now, one after another: across it, and down it. */
   private readonly there: number[] = [];
-  private aims = false;
   /** Which of the two halves has the crown. */
   private first = -1;
   /** Which round they are of. */
@@ -175,12 +122,13 @@ export class Round {
   constructor(
     private readonly game: Game,
     private readonly tops: Clear,
+    private readonly ink: Ink,
   ) {
     const [ours, theirs] = this.sides;
     this.score.append(ours.box, this.clock, theirs.box, this.twist);
     this.haul.querySelector('.count')!.prepend(cube());
     this.haul.append(this.room);
-    this.counts = new Counts(game, $('#sums'));
+    this.counts = new Counts(game, ink);
   }
 
   private readonly time = shows<string>((now) => {
@@ -239,28 +187,25 @@ export class Round {
   private begins(bout: Bout | null): void {
     this.of = bout;
     this.tags = [];
-    $('#tags').replaceChildren();
     this.score.hidden = this.haul.hidden = !bout;
     this.score.classList.toggle('solo', Boolean(bout && !bout.teams));
     // the list of where everyone is for themselves is not there where there are two sides
     this.best('');
-    this.aim.toggleAttribute('hidden', true);
-    this.aims = false;
     this.first = -1;
     // what moved last would do so once more as it is shown again
     for (const e of document.querySelectorAll('#score b, #haul .count'))
       e.classList.remove('up', 'down', 'takes');
     if (!bout) return;
-    const { game } = this;
+    const { game, ink } = this;
     this.tags = game.vehicles.flatMap((v, who) => {
       if (v === game.me) return [];
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       const foe = game.feud?.foe === v;
       const name = v.driven || foe ? game.called(v) : '';
-      const tag = new Tag(name, color, v.team === game.me.team, this.leads(v), foe);
-      return [{ tag, who, v, far: 0 }];
+      const tag = new Tag(ink, name, color, v.team === game.me.team, this.leads(v), foe);
+      return [{ tag, who, v, far: 0, rank: 0, x: 0, y: 0, size: 0, n: 0 }];
     });
-    $('#tags').append(...this.tags.map((t) => t.tag.box));
+    this.counts.knows(game.vehicles.map((v) => game.called(v)));
   }
 
   /** `all`: also what need not be as new as the picture. */
@@ -271,8 +216,8 @@ export class Round {
     if (!bout) return;
     if (all || anew) this.stands(bout);
     this.names(w, h, spot);
-    this.locks(w, h, spot);
     this.counts.draw(w, h, this.tops.low, spot, all);
+    this.locks(w, h, spot);
   }
 
   /** How the round stands, in figures and words. */
@@ -348,16 +293,19 @@ export class Round {
   private names(w: number, h: number, spot: Spot): void {
     const { game, tags, there } = this;
     const { me } = game;
+    const { stakes } = game.bout!;
     const { low } = this.tops;
     for (const t of tags) {
       t.v = game.vehicles[t.who]!;
       t.far = Math.hypot(t.v.x - me.x, t.v.y - me.y);
+      t.rank = stakes.price(t.who) ? -1 : t.far;
     }
-    tags.sort(nearer);
+    tags.sort(before);
     there.length = 0;
-    for (const { tag, who, v, far } of tags) {
+    for (const it of tags) {
+      const { tag, who, v, far } = it;
       const n = v.load?.n ?? 0;
-      const price = game.bout!.stakes.price(who);
+      const price = stakes.price(who);
       tag.wanted(price);
       // where one's friends are one sees from anywhere, and where whoever leads is, and one's foe
       const told = v.driven || tag.leads || tag.foe || price > 0;
@@ -369,32 +317,56 @@ export class Round {
       const up = Math.max(high + 9, (v.load?.box[3] ?? 0) + 9, game.finery.top(v) + 5);
       const [u, t] = spot(v.x, v.y, v.z + up);
       const [x, y] = [u * w, Math.max(t * h, SIZES.top)];
-      const { room } = tag;
+      // one that was not there has to have more room about it
+      const room = tag.seen ? 1 : APART.again;
       const clear =
         (y - APART.y * room > low || Math.abs(x - w / 2) > APART.words * room) &&
         !this.tops.over(x, y, TAKES.wide * room, TAKES.high * room) &&
         !this.crowds(x, y, room);
-      if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1 || !clear) tag.hide();
-      else {
-        const k = Math.max(0, 1 - far / SIZES.by);
-        tag.put(x, y, SIZES.far + (SIZES.near - SIZES.far) * k, n);
-        there.push(x, y);
+      if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1 || !clear) {
+        tag.hide();
+        continue;
       }
+      tag.seen = true;
+      [it.x, it.y] = [x, y];
+      it.size = SIZES.far + (SIZES.near - SIZES.far) * Math.max(0, 1 - far / SIZES.by);
+      it.n = n < SEES.least ? 0 : n;
+      there.push(x, y);
+    }
+    for (let i = tags.length - 1; i >= 0; i--) {
+      const { tag, x, y, size, n } = tags[i]!;
+      if (tag.seen) tag.put(x, y, size, n);
     }
   }
 
   /** Whoever a rocket or a glove would go for has corners round it. */
   private locks(w: number, h: number, spot: Spot): void {
-    const { game, aim } = this;
+    const { game, ink } = this;
     const { me } = game;
     const to = me.alive && !game.waiting && !game.bout!.over ? me.prey : null;
-    const it = to?.alive ? spot(to.x, to.y, to.z + to.spec.mid) : null;
-    const seen = it !== null && it[0] > 0 && it[0] < 1 && it[1] > 0 && it[1] < 1;
-    if (seen !== this.aims) aim.toggleAttribute('hidden', !(this.aims = seen));
-    if (!seen || !to) return;
+    if (!to?.alive) return;
+    const [u, t] = spot(to.x, to.y, to.z + to.spec.mid);
+    if (u <= 0 || u >= 1 || t <= 0 || t >= 1) return;
     const far = Math.hypot(to.x - me.x, to.y - me.y);
     const size = Math.max(0.45, Math.min(1.5, 260 / (far + 90)));
-    (aim as SVGElement).style.transform =
-      `translate(${at(it[0] * w)}, ${at(it[1] * h)}) scale(${size.toFixed(2)})`;
+    const { signs, time } = ink;
+    const beats = 1 - (AIM.beats / 2) * (1 - Math.cos(time * AIM.every * Math.PI * 2));
+    signs.at(u * w, t * h, size * beats);
+    const { out, long, thick, edge } = AIM;
+    for (const [more, color] of [
+      [edge, white],
+      [0, red],
+    ] as const) {
+      const [wide, half] = [long + thick / 2 + more, thick / 2 + more];
+      for (const x of [-1, 1])
+        for (const y of [-1, 1]) {
+          // from its corner inwards, across and down
+          const [x0, y0] = [x * (out + half), y * (out + half)];
+          const [x1, y1] = [x0 - x * wide, y0 - y * wide];
+          const [x2, y2] = [x0 - x * half * 2, y0 - y * half * 2];
+          signs.box(Math.min(x0, x1), Math.min(y0, y2), wide, half * 2, 0, color);
+          signs.box(Math.min(x0, x2), Math.min(y0, y1), half * 2, wide, 0, color);
+        }
+    }
   }
 }

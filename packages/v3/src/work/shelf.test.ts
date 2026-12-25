@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Done, Job } from './jobs';
 import { Pool } from './pool';
-import { assembled, fill, soon, thing } from './shelf';
+import { assembled, clears, fill, soon, thing } from './shelf';
 import { work } from './jobs';
 
 /** One that does what it is asked when it is told to. */
@@ -62,4 +62,22 @@ test('one that was made without what it looks like from afar is made once more f
   await fill(pool, ['barrel-green'], () => undefined, true);
   await fill(pool, ['barrel-green'], () => undefined);
   expect(pool.asked.length).toBe(1);
+});
+
+test('of two worlds all is here, and of one further back only what they have as well', () => {
+  const asked = (name: string): (() => boolean) => {
+    const was = thing(name);
+    return () => thing(name) === was;
+  };
+  const [bin, crate, mine, cell] = ['barrel-green', 'crate', 'mine', 'cell'] as const;
+  clears([bin, crate]);
+  const first = [asked(bin), asked(crate)] as const;
+  clears([crate, mine]);
+  const second = asked(mine);
+  // to and fro between the two
+  clears([bin, crate]);
+  clears([crate, mine]);
+  expect([...first, second].map((is) => is())).toEqual([true, true, true]);
+  clears([cell]);
+  expect([...first, second].map((is) => is())).toEqual([false, true, true]);
 });

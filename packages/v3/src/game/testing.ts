@@ -54,6 +54,7 @@ export class Blank {
   readonly plain = {
     ...{
       lay: nothing,
+      anew: nothing,
       put: nothing,
       refine: nothing,
       shade: nothing,
