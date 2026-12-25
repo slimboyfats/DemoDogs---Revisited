@@ -4,8 +4,9 @@ import type { Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { GARAGE, type Kin, type Make } from '../game/garage';
+import { GARAGE, MAKES, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
+import { listsOf, seatsOf, type Seats } from '../game/seats';
 import type { Vehicle } from '../models/kit';
 import { coated } from '../models/paints';
 import { portrayed, type Sitter } from '../models/portraits';
@@ -13,6 +14,7 @@ import { CROWDS } from '../models/stadium';
 import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
 import { kindOf } from '../world/kinds';
+import { lotsOf } from '../world/lots';
 import type { Waters } from '../world/water';
 import { worldOf, type WorldName } from '../world/worlds';
 
@@ -37,6 +39,8 @@ export type Job =
    * it. */
   | { kind: 'portrait'; who: Sitter; w: number; h: number; line: number }
   | { kind: 'square'; world: WorldName; a: number; b: number; digs: readonly Dig[] }
+  /** Those of an arena that one sees first, the `n`th lot of them (world/lots.ts). */
+  | { kind: 'lot'; world: WorldName; n: number }
   | {
       kind: 'settle';
       cells: Uint8Array;
@@ -49,7 +53,10 @@ export type Job =
     }
   | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number }
   /** Cut into cubes, about so many blocks along each side (game/magnets.ts). */
-  | { kind: 'cut'; cells: Uint8Array; size: Size; edge: number };
+  | { kind: 'cut'; cells: Uint8Array; size: Size; edge: number }
+  /** Lay in what is needed for a world, the `n`th thing of that (stock.ts); only a builder has a
+   * cellar. */
+  | { kind: 'stock'; world: WorldName; n: number };
 
 /** What of a job goes to a builder for good, instead of copied: whoever asks took its blocks down for
  * that alone. */
@@ -67,15 +74,20 @@ export interface Done {
   painted: Assembled;
   portrait: { readonly dots: Uint8ClampedArray };
   square: SquareMade;
+  lot: { readonly squares: readonly SquareMade[] };
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
   cut: { readonly bits: readonly Bit[] };
+  /** Of how many, and whether it lies there now. */
+  stock: { readonly many: number; readonly kept: boolean };
 }
 
 /** A vehicle with the pictures of all its parts, by their blocks: many a part is there twice. */
 export interface Assembled {
   readonly vehicle: Vehicle;
   readonly shaped: ReadonlyMap<Volume, Shaped>;
+  /** Where cubes sit on it, if it is one that carries any. */
+  readonly seats?: Seats;
 }
 
 const volumeOf = (cells: Uint8Array, [x, y, z]: Size): Volume => new Volume(x, y, z, cells);
@@ -96,6 +108,19 @@ let ground: {
   round: boolean;
 } | null = null;
 
+function squareOf(world: WorldName, a: number, b: number, digs: readonly Dig[]): SquareMade {
+  if (ground?.world !== world) {
+    const w = worldOf(world);
+    ground = {
+      world,
+      made: w.ground(w.course()),
+      waters: w.waters ?? null,
+      round: w.arena !== undefined,
+    };
+  }
+  return buildSquare(ground.made, a, b, digs, ground.waters, ground.round);
+}
+
 export function work<J extends Job>(job: J): Done[J['kind']] {
   const done = (): Done[Job['kind']] => {
     switch (job.kind) {
@@ -114,23 +139,22 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         const { arena, day } = worldOf(job.world);
         return landOf(arena!.beyond, day.from);
       }
-      case 'vehicle':
-        return assemble(GARAGE[job.make].model());
+      case 'vehicle': {
+        const { model, spec } = GARAGE[job.make];
+        const all = assemble(model());
+        const carries = (MAKES as readonly Kin[]).includes(job.make);
+        return carries ? { ...all, seats: seatsOf(all.vehicle, spec) } : all;
+      }
       case 'painted':
         return assemble(coated(GARAGE[job.make].model(), job.make, job.paint));
       case 'portrait':
         return { dots: portrayed(job.who, job.w, job.h, job.line) };
       case 'square':
-        if (ground?.world !== job.world) {
-          const w = worldOf(job.world);
-          ground = {
-            world: job.world,
-            made: w.ground(w.course()),
-            waters: w.waters ?? null,
-            round: w.arena !== undefined,
-          };
-        }
-        return buildSquare(ground.made, job.a, job.b, job.digs, ground.waters, ground.round);
+        return squareOf(job.world, job.a, job.b, job.digs);
+      case 'lot':
+        return {
+          squares: lotsOf(job.world)[job.n]!.map(([a, b]) => squareOf(job.world, a, b, [])),
+        };
       case 'settle':
         return settle(
           volumeOf(job.cells, job.size),
@@ -144,6 +168,8 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
       case 'cut':
         return { bits: cut(volumeOf(job.cells, job.size), job.edge) };
+      case 'stock':
+        return { many: 0, kept: false };
     }
   };
   return done() as Done[J['kind']];
@@ -172,16 +198,22 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
     if (s.distant) far(s.distant);
     for (const c of s.crowd ?? []) mesh(c.mesh);
   };
+  const square = ({ mesh: seen, heights, tops, soil }: SquareMade): void => {
+    mesh(seen);
+    give(heights, soil, ...(tops ? [tops] : []));
+  };
+  if ('kept' in done) return out;
   if ('vol' in done) shape(done);
   else if ('looks' in done) far(done);
   else if ('colours' in done) give(done.colours);
   else if ('dots' in done) out.push(done.dots.buffer as ArrayBuffer);
   else if ('cake' in done) out.push(done.corners, done.order.buffer as ArrayBuffer);
-  else if ('vehicle' in done) done.shaped.forEach(shape);
-  else if ('soil' in done) {
-    mesh(done.mesh);
-    give(done.heights, done.tops, done.soil);
-  } else {
+  else if ('vehicle' in done) {
+    done.shaped.forEach(shape);
+    if (done.seats) for (const l of listsOf(done.seats)) out.push(l.buffer as ArrayBuffer);
+  } else if ('soil' in done) square(done);
+  else if ('squares' in done) done.squares.forEach(square);
+  else {
     for (const b of done.bits) {
       give(b.cells);
       mesh(b.mesh);

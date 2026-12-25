@@ -58,18 +58,3 @@
 .feet b {
   font-size: calc(14px * var(--big, 1));
 }
-#tags b {
-  font-size: calc(11px * var(--big, 1));
-}
-#tags span {
-  font-size: calc(15px * var(--big, 1));
-}
-#sums b {
-  font-size: calc(30px * var(--big, 1));
-}
-#sums .chain {
-  font-size: calc(34px * var(--big, 1));
-}
-#sums small {
-  font-size: calc(13px * var(--big, 1));
-}

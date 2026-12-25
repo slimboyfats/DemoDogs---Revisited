@@ -4,6 +4,7 @@ import type { Brush } from '../engine/batch';
 import type { Ice, Tufts } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
+import type { Soil } from '../engine/soil';
 import { sent } from '../engine/spent';
 import { LAMPS } from '../models/pickups';
 import { DRESSED, holding, LOOKS } from '../models/crowd';
@@ -278,6 +279,7 @@ export class Scene implements Still {
     if (this.vista && pool.many) {
       const { x, y, a, round } = arena!.poses;
       const from = { at: [x, y, 0], away: POSES, heading: looksAt(a, round) } as const;
+      this.land.brings();
       this.land.want(about(x, y, this.sees!), x, y, from);
     }
     // what stands there goes to the graphics chip as it comes, and not all of it at once at the end
@@ -530,7 +532,7 @@ export class Scene implements Still {
     });
   }
 
-  soil(a: number, b: number): Uint8Array | null {
+  soil(a: number, b: number): Soil | null {
     return this.land.soil(a, b);
   }
 

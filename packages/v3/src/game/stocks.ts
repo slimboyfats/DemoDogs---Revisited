@@ -1,7 +1,7 @@
 import type { Renderer } from '../engine/renderer';
 import { assembled, inPaint, painted } from '../work/shelf';
 import { GARAGE, type Kin, type Make } from './garage';
-import { seatsOf } from './load';
+import { knows } from './load';
 import type { Paint } from './prizes';
 import { dropStock, makeStock, type Stock } from './rig';
 
@@ -17,6 +17,7 @@ export class Stocks {
     let stock = this.all.get(name);
     if (!stock) {
       const bare = assembled(make);
+      if (bare.seats) knows(GARAGE[make].spec, bare.seats);
       const all = paint ? painted(make as Make, paint) : bare;
       this.all.set(name, (stock = makeStock(this.r, all, paint ? bare.vehicle : undefined)));
     }
@@ -28,10 +29,9 @@ export class Stocks {
     return this.all.get(make);
   }
 
-  /** Get a make ready before anybody drives it: that takes a while, and most of that is where cubes
-   * sit on it. */
+  /** Get a make ready before anybody drives it, as that takes a while. */
   readies(make: Make): void {
-    seatsOf(this.of(make), GARAGE[make].spec);
+    this.of(make);
   }
 
   /** Coats of paint that nobody has on any more need no room on the graphics chip. */

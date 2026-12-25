@@ -33,6 +33,7 @@ import { Flights, FLOWN_SUN_VS, FLOWN_VS } from './flights';
 import { PUFF_FS, PUFF_SUN_VS, PUFF_VS, Puffs } from './puffs';
 import { Screens } from './screens';
 import * as S from './shaders';
+import { Signs } from './signs';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
 import { Rings, WATER_FS, waterVS } from './water';
@@ -239,6 +240,8 @@ export class Renderer {
   readonly screens: Screens;
   /** The domes over the homes of an arena, for this frame. */
   readonly domes: Domes;
+  /** What goes about over the picture. */
+  readonly signs: Signs;
   /** Where the eye was when what is kept was last seen to, the place the picture was about, and how
    * many points of the screen a block a thousand off is broad. `ahead`: which way the eye looks. */
   from: Vec3 = [0, 0, 0];
@@ -320,6 +323,7 @@ export class Renderer {
     this.blades = new Blades(gl, UNIT);
     this.screens = new Screens(gl, UNIT);
     this.plain = new Plain(gl, UNIT);
+    this.signs = new Signs(gl, UNIT);
     this.store = new Store(gl);
     this.all = new Batch(gl, this.store, takes, 0);
     this.kept = new Kept(gl, this.store, takes, this.programs);
@@ -403,6 +407,7 @@ export class Renderer {
       this.blades.done &&
       this.screens.done &&
       this.plain.done &&
+      this.signs.done &&
       [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
     );
   }
@@ -714,6 +719,7 @@ export class Renderer {
     const none = !marks.n;
     if (none) marks.lay(0, 0, 0, 0, 0, 0);
     draws();
+    this.signs.rehearse();
     if (none) marks.clear();
     this.tries = this.flights.tries = false;
   }

@@ -5,6 +5,7 @@ import type { Part, Vehicle } from '../models/kit';
 import type { Pose } from '../models/place';
 import type { Assembled } from '../work/jobs';
 import { letGo, makeModel, Solid, type Model } from '../world/solid';
+import { GUNS } from './seats';
 
 /** What vehicles of one make share while they are whole. */
 export interface Stock {
@@ -39,9 +40,6 @@ export function dropStock(r: Renderer, { models, frames }: Stock): void {
   }
   for (const h of all) r.release(h);
 }
-
-/** What a car has on its roof to shoot with. */
-const GUNS: ReadonlySet<string> = new Set(['gun', 'pod']);
 
 /** One part of a vehicle on the road: it has blocks to lose, and can come off. */
 export class RigPart extends Solid {
