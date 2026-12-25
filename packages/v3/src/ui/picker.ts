@@ -135,7 +135,8 @@ export class Picker {
     this.box.classList.toggle('going', going);
     const own = arena && TRICKS[this.make];
     if (cup && going) $('#says').textContent = standing(cup, this.make, (m) => GARAGE[m].dog);
-    else if (own) $('#says').replaceChildren(sign(own.sign), el('b', own.called), ` ${own.says}`);
+    else if (own)
+      $('#says').replaceChildren(sign(own.sign), el('b', `${own.called}:`), ` ${own.says}`);
     else $('#says').textContent = (arena && g.smashes) || g.says;
     if (cup && going) $('#so-far').replaceChildren(strip(cup, this.make));
     gauges(g, arena).forEach((is, i) => {

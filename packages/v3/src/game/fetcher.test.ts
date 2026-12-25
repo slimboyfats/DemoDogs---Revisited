@@ -103,6 +103,12 @@ describe('two of them, and whoever drives', () => {
   const mate = game.vehicles.find((v) => v !== me && v.team === me.team)!;
   const foe = game.vehicles.find((v) => v.team !== me.team)!;
   const mindOf = (v: Vehicle): Mindful => drivers[game.vehicles.indexOf(v)]!;
+  /** Where something stands that is worth going for. */
+  const places: [number, number][] = [];
+  game.world.near(0, 0, 1700, (s) => {
+    const near = places.some(([x, y]) => Math.hypot(s.x - x, s.y - y) < 160);
+    if (!near && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 90) places.push([s.x, s.y]);
+  });
 
   it('nose to nose and neither gets on, they let go of each other', () => {
     const mind = mindOf(foe);
@@ -143,12 +149,33 @@ describe('two of them, and whoever drives', () => {
     expect(mine).toBeLessThan(goes(900));
   });
 
+  it('goes for somebody with something out of a crate, not because its own trick is ready', () => {
+    // not the one it has just been nose to nose with: it has had enough of that one for now
+    const other = game.vehicles.findLast((v) => v !== me && v !== mate && v.team === me.team)!;
+    /** In what part of the pitch it leaves what stands there for somebody with a lot on. */
+    const goes = (armed: boolean): number => {
+      let foes = 0;
+      for (const [x, y] of places) {
+        for (const [k, v] of game.vehicles.entries()) aside(v, k);
+        stage.put(foe, x, y - 240, Math.PI / 2, 200);
+        stage.put(other, x + 150, y - 240, 0, 200);
+        for (const v of [foe, other]) while (v.load!.n) v.load!.loses(0);
+        stage.loads(other, 400);
+        foe.boost = 0.2;
+        foe.special = null;
+        if (armed) game.arms.give(foe, 'missile', 1);
+        game.bout!.tricks.gives(foe, 1);
+        mindOf(foe).goal = null;
+        foes += Number(mindOf(foe).thinks(foe)?.kind === 'foe');
+      }
+      foe.special = null;
+      return foes / places.length;
+    };
+    expect(goes(true)).toBeGreaterThan(0.5);
+    expect(goes(false)).toBeLessThan(0.2);
+  });
+
   it('one with a lot on brings it home, whatever else there is to be had', () => {
-    const places: [number, number][] = [];
-    game.world.near(0, 0, 1700, (s) => {
-      const near = places.some(([x, y]) => Math.hypot(s.x - x, s.y - y) < 160);
-      if (!near && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 90) places.push([s.x, s.y]);
-    });
     expect(places.length).toBeGreaterThan(8);
     /** In what part of the pitch it goes home with so many on, with somebody to go for there as well. */
     const goes = (n: number): number => {

@@ -254,17 +254,19 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is painted at a slant is read out of copies, each half as fine: `Halves` makes them and tries out once what the chip
   at hand lets it do. **Never copy or draw from one level or page of a texture into another of the same one**: Joel's
   phone leaves that black and says nothing. The eye is `Chase` (game/chase.ts): far off, high up, level, turning softly.
-- **What opens a V3 page fast is an order** (main.ts, `site`). The builders are sent for by the page's first line
-  (work/crew.ts), and each says `HERE` before it has read the rest of the game; the page waits for that before anything
-  long, as one just sent for hears of no job while the page is busy. A world is laid out first, as plain data (`Layout` in
-  world/layout.ts), and only what stands in it is sculpted (`needs` in work/shelf.ts), the longest first: a world's `things` lists
-  what its rules put up later and nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it.
-  Each thing goes to the chip as it comes (`soon`). Of the ground, what the first picture shows is asked for first
-  (`TAKES_IN` in world/land.ts), and what lies far off comes roughly at first and finely behind the first screen (`Vista` in
-  world/vista.ts). What a vehicle looks like is made once for the whole visit (`Stocks` in game/stocks.ts). What a chip
-  has to answer keeps the page waiting, so all of that is asked at once (`ASKED` in engine/renderer.ts, `Kept.tries`).
-  Judge a change by how long it is until the curtain goes up, in turns with the one before, in the stadium and on the
-  lake, and on the way from one to the other.
+- **What opens a V3 page fast is an order** (main.ts, `site`). The builders are sent for by a script of its own that the
+  page has long before the rest (work/crew.ts, vite.config.ts), and each says `HERE` before it has read the rest of the
+  game; the page waits for that before anything long, as one just sent for hears of no job while the page is busy.
+  Whatever a script works out as it is read, every page and every builder waits for, in whatever arena: have it done
+  once somebody asks. A world is laid out first, as plain data (`Layout` in world/layout.ts), and only what stands in it
+  is sculpted (`needs` in work/shelf.ts), the longest first: a world's `things` lists what its rules put up later and
+  nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. Each thing goes to the chip as
+  it comes (`soon`). Of the ground, what the first picture shows is asked for first (`TAKES_IN` in world/land.ts), and
+  what lies far off comes roughly at first and finely behind the first screen (`Vista` in world/vista.ts). What a
+  vehicle looks like is made once for the whole visit (`Stocks` in game/stocks.ts). What a chip has to answer keeps the
+  page waiting, so all of that is asked at once (`ASKED` in engine/renderer.ts, `Kept.tries`). Judge a change by how
+  long it is until the curtain goes up, in turns with the one before, in the stadium and on the lake, and on the way
+  from one to the other.
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
@@ -689,7 +691,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   scrap, missiles): something new that flies is a line in `flying` or `drifts` there, or it trembles at 120. A headless
   browser shows 60, where nothing is in between: call `shows` with half a step to see it. `Pace` gives up sharpness
   before evenness and leaves alone for a while what was too sharp; it `rests` at 60 while there is only something to
-  pick or to read, and no more than four million points are ever drawn (`POINTS` in main.ts).
+  pick or to read (30 once nobody has touched that for half a minute), and no more than four million points are ever drawn
+  (`POINTS` in main.ts).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered; not what one reads in a round of an arena: engine/signs.ts) and the picking screen is the grid itself seen from near (`View.near`; in the arena
@@ -704,14 +707,16 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
-  recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow.
+  recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow. What is
+  dear and sounds alike each time is taken down beforehand (takes.ts: a new one without a voice goes into `ALSO`), and the
+  speaker is off while there is nothing to hear (speaker.ts).
 - **Every make has a trick of its own in V3's arenas** (`src/tricks/`: a row in table.ts, a file each), on the button for what
   is out of crates: while that has nothing on it, and as soon as it would strike somebody (`first`; the weapon waits). It is one
   sentence, seen coming, with something to be done about it, and led to whoever is about there where one points (`seeks`,
-  `veers`). Rivals go by `use` in its row, never by a rule of their own. What evens makes out is `fills` and what comes off
-  (`part`), people and rivals `FILLS` (tricks.ts), who wins in teams `GIVES.minds` (evens.ts; a trick more for mates loses rounds:
-  they bring less home), never how one drives. A new make needs its row, its file and its gear.
-  `?tricks=none` is without. Judge it by 50 rounds: uses, hits, cubes, wins a make (`tools/lab/tricks/` in the shared folder).
+  `veers`). Rivals go by `use` in its row, never by a rule of their own, and one that is ready sends nobody hunting (`HUNTS` in
+  fetcher.ts): with that a side brought less home and lost. What evens makes out is `fills` and what comes off (`part`), people and
+  rivals `FILLS` (tricks.ts), who wins in teams `GIVES.minds` (evens.ts), never how one drives. A new make needs its row, its file and
+  its gear. `?tricks=none` is without. Judge it by 50 rounds: uses, hits, cubes, wins a make (`tools/lab/tricks/`, shared folder).
 - **In V3's arenas whoever flips with a load on throws it** (game/throws.ts, fx/throws.ts; `?throws=none`: never). The magnet turns
   over with the car: all of the pile flies off that way as one great cube on a line of light, and comes back. Out it strikes, is home
   from the white line about a dome, or knocks a piece out of a planet; on its way back a foe can have a part of it (`GRABS`). It still
@@ -754,6 +759,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a builder gets a copy of them, as it keeps what it is sent). A wall of blocks goes by between screens (ui/wipe.ts), BOOST right
   at GO is a rocket start (game/starts.ts, ui/ready.ts), buttons click (sound/taps.ts). Judge it by films of both builds at all four
   sizes: 5 s from TIME! to the buttons, nothing cut off, all ten vehicles, two to six friends (`STRIP`, `CREW` in chase.ts).
+- **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
+  database (work/cellar.ts; any change of a source, `MADE`, begins it anew), all arenas laid in while a menu is open (stock.ts):
+  a new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
+  are on the chip or sent, as no browser clears up a builder; so what was sent is gone, and the page has no meshes. A page in
+  one file is `vite build --mode one`. Judge a change by `phone.mjs` (a slow phone opens it, first and later), `grows.mjs` (what
+  page, builders and chip hold, round by round, arena by arena) and `peak.mjs` in `tools/w/res` of the shared folder.
 - **In a round of a V3 arena nothing on the page changes all the while**, or the browser lays all of it out and puts it together anew
   for every picture: names, arrows, counts, the board, the map and the ring round BOOST are painted on one sheet before the round (`Ink`,
   ui/ink.ts) and drawn by the engine in one call (`Signs`, engine/signs.ts); the page only says where (ui/clear.ts). What a browser has

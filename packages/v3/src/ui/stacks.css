@@ -223,9 +223,15 @@
   .counted #board .feud .duel {
     gap: min(7px, 0.5 * var(--w));
   }
-  .counted #board .feud .face {
+  .counted #board .feud .duel .face {
     width: min(46px, 4.5 * var(--w));
     height: min(46px, 4.5 * var(--w));
+  }
+  /* nine who are beaten one after another, or eight friends, have to go into one row */
+  .counted #board .feud .pack .face,
+  .counted #board .feud .crowd:has(> :nth-child(5)) .face {
+    width: min(27px, 3.2 * var(--w));
+    height: min(27px, 3.2 * var(--w));
   }
   .counted #board .feud .duel em {
     font-size: min(25px, 2.8 * var(--w));

@@ -1074,6 +1074,13 @@ export class Vehicle {
     this.placed = -1;
   }
 
+  /** After each step. A picture finds out what went with a part that is gone, and has all of them
+   * where they are by then: the rules are to know as much, and no more, whether one was drawn or not. */
+  levels(): void {
+    this.rig.prune();
+    this.unsettle();
+  }
+
   /** Its parts where they are at this step. */
   settle(): Rig {
     if (this.placed === this.tick) return this.rig;
