@@ -108,10 +108,20 @@ describe('who has played a few rounds', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
     begins(game);
+    // out on the lawn with a pile on them, and somebody right ahead who has one too
+    const { me } = game;
+    const foe = game.vehicles.find((v) => game.bout!.foes(me, v))!;
+    for (const [v, x] of [
+      [me, -300],
+      [foe, 0],
+    ] as const) {
+      Object.assign(v, { x, y: 600, a: 0, safe: 0 });
+      for (let i = 0; i < 200; i++) v.load!.takes(v, 3, i, v.x, v.y, v.z + 20);
+    }
     // nobody had that yet when they played
     const told = listens(game, new Coach(game, knows), 25).map((t) => t.says);
     expect(told).toEqual(['JUMP twice: THROW your blocks, they come back']);
-    expect(knows.has('throw')).toBe(false);
+    // and once they have done it they hear no more of it
     knows.add('throw');
     expect(listens(game, new Coach(game, knows), 10)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;

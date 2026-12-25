@@ -43,6 +43,8 @@ export class Flings {
   private to: (() => Spot) | null = null;
   private wrong = 0;
   private ready = 0;
+  /** Whether it is somebody who was told of it (`Throws.winds`). */
+  private warns = false;
   /** What came back last, and whether it goes for that. */
   private eye: { readonly t: Throw; readonly on: boolean } | null = null;
 
@@ -63,6 +65,8 @@ export class Flings {
     if (to) {
       const t = game.time - this.since;
       if (t > again + PRESS.gives || (t > PRESS.again && !v.flying)) return this.reset();
+      // knocked about meanwhile it lets it be, as nobody is told of it any more
+      if (this.warns && v.reels > 0) return this.reset();
       const { x, y } = to();
       [c.gas, c.brake, c.boost] = [1, false, false];
       c.jump = t < PRESS.for || t >= again;
@@ -76,10 +80,11 @@ export class Flings {
     if (this.catches(v, c)) return;
     if (game.time < this.ready || v.flying || c.jump || !bout.throws.may(v)) return;
     const on = this.finds(v, dt);
-    if (!on) return;
+    this.warns = on?.who?.driven ?? false;
+    if (!on || (this.warns && v.reels > 0)) return;
     [this.to, this.since] = [on.at, game.time];
-    this.again = on.who?.driven ? PRESS.hangs : PRESS.again;
-    if (on.who?.driven) bout.throws.winds(v, on.who, this.again);
+    this.again = this.warns ? PRESS.hangs : PRESS.again;
+    if (this.warns) bout.throws.winds(v, on.who!, this.again);
     this.wrong = (game.roll() - 0.5) * 2 * WRONG * (1 - this.aims);
     this.ready = game.time + RESTS.least + game.roll() * RESTS.more;
     c.jump = true;
