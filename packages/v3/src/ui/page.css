@@ -131,15 +131,6 @@ button.slab:active {
 }
 
 /* ---- while racing */
-/* hit: the edges of the picture go red */
-#ache {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(74% 80% at 50% 50%, #0000 74%, #e0200a42 90%, #e0200aa6);
-  will-change: opacity;
-}
 /* of coloured glass, so that one sees what drives behind them */
 #hud .slab {
   position: fixed;
