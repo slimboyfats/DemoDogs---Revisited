@@ -701,7 +701,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is out of crates: while that has nothing on it, and as soon as it would strike somebody (`first`; the weapon waits). It is one
   sentence, seen coming, with something to be done about it, and led to whoever is about there where one points (`seeks`,
   `veers`). Rivals go by `use` in its row, never by a rule of their own. What evens makes out is `fills` and what comes off
-  (`part`), never how one drives. A new make needs its row, its file and what it wears while that is ready (gear.ts).
+  (`part`), and people and rivals `FILLS` (tricks.ts), never how one drives. A new make needs its row, its file and its gear.
   `?tricks=none` is without. Judge it by 50 rounds: uses, hits, cubes, wins a make (`tools/lab/tricks/` in the shared folder).
 - **What V3's effects are to look like: few big cubes, there at once and soon gone.** From where one sits small ones are grit,
   and each costs the chip as much as a big one; smoke that stays hides who one is after. What belongs to somebody says so in

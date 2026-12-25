@@ -22,10 +22,9 @@ import { Trail } from './trail';
 import type { Trick } from './trick';
 
 /** How much longer it takes until a trick is there again where everybody is on their own, as seven others
- * have one there; how much of that it is for whoever drives, and how much less yet if they are behind, a part
- * of it if they are all of that; and how many ahead a side of people may be before those nobody drives have
- * theirs as soon as the others: they know better when to let one go, so with none a new driver won one round
- * in three, and with more of it rounds are over sooner. */
+ * have one there. How much of that it is for whoever drives (`mine`), and how much less yet if they are far
+ * `behind`. And how many ahead a side of people may be before those nobody drives, who know better when to
+ * let theirs go, have them sooner for it (`gives`): with 0 a new driver won one round in three. */
 const FILLS = { teams: 1, solo: 1.35, mine: 0.8, behind: 0.45, gives: 600 } as const;
 /** Over what is out of a crate one's own trick has the button as soon as it would strike somebody, and for so
  * many seconds at least, or its sign would come and go; every so many steps it is looked whether it would.

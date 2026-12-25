@@ -87,7 +87,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '..########..',
       '............',
     ],
-    fills: 13,
+    fills: 15,
     use: { far: 640, least: 70, off: 0.9, has: 40, planet: 560, fast: 700, lasts: 0.95 },
   },
   mule: {

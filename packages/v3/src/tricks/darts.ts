@@ -27,7 +27,7 @@ const DARTS = {
 /** So far behind somebody it stops, once it is through. */
 const BEYOND = 70;
 /** What comes of it for whoever is in its way: they are flung `aside` of it, in radians. */
-const BLOW: Blow = { part: 0.21, least: 14, hard: 300, spoils: 0.8, off: 320, up: 125, harm: 0.12 };
+const BLOW: Blow = { part: 0.3, least: 20, hard: 300, spoils: 0.8, off: 320, up: 125, harm: 0.12 };
 const ASIDE = 1;
 /** How near it has to come to somebody: so much more than touching, and so much higher up or lower down. */
 const TAKES = { more: 12, higher: 34 } as const;

@@ -169,6 +169,26 @@ describe('a trick of their own', () => {
     expect(pair.tricks.on(me)).toBe(false);
   });
 
+  it('bounces three times where there is nobody as well, and that way one points', () => {
+    const pair = new Pair('skitter', 3000, 0, 200);
+    const { me, tricks, stage } = pair;
+    const { game } = stage;
+    const [x, y] = [me.x, me.y];
+    let ups = 0;
+    const real = game.noise.bind(game);
+    game.noise = (what, ...rest) => {
+      if (what === 'spring') ups++;
+      real(what, ...rest);
+    };
+    pair.around = () => {
+      for (const [k, v] of game.vehicles.entries()) if (v !== me) aside(v, k);
+    };
+    pair.uses(5, { gas: 1, want: 1 });
+    expect(ups).toBe(3);
+    expect(tricks.on(me)).toBe(false);
+    expect(Math.atan2(me.y - y, me.x - x)).toBeCloseTo(1, 0);
+  });
+
   it('is there again after a while, sooner for whoever drives and is behind, and later alone', () => {
     const waits = (world: ArenaName, behind = 0): number => {
       const pair = new Pair('mule', 900, 0, 0, world);
