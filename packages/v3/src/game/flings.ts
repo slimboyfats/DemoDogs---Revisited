@@ -71,6 +71,8 @@ export class Flings {
       this.reset();
       return;
     }
+    // up there for another reason it does not press again: all it has would go
+    if (v.flying && bout.throws.may(v)) c.jump = false;
     if (this.catches(v, c)) return;
     if (game.time < this.ready || v.flying || c.jump || !bout.throws.may(v)) return;
     const on = this.finds(v, dt);

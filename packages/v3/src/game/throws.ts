@@ -186,10 +186,15 @@ export class Throws {
     private readonly bout: Bout,
   ) {}
 
+  /** `?throws=none` is for whoever plays by themselves: friends have to have one and the same round. */
+  private get none(): boolean {
+    return !this.game.flings && !this.game.party;
+  }
+
   /** Whether one would let go of what it has if it flipped now. */
   may(v: Vehicle): boolean {
     const { load } = v;
-    if (!this.game.flings || !load || load.out || load.on < LEAST) return false;
+    if (this.none || !load || load.out || load.on < LEAST) return false;
     return v.strong && !this.game.world.air.slams && !this.bout.domed(v, v.x, v.y);
   }
 
@@ -216,7 +221,7 @@ export class Throws {
   lets(by: Vehicle): void {
     const { game, bout } = this;
     const load = by.load!;
-    if (!game.flings || load.out || load.on < LEAST || !by.fierce || bout.domed(by, by.x, by.y))
+    if (this.none || load.out || load.on < LEAST || !by.fierce || bout.domed(by, by.x, by.y))
       return;
     const n = load.on;
     const fast = FLIES.fast + (FLIES.slow - FLIES.fast) * Math.min(1, n / FLIES.heavy);
@@ -226,7 +231,7 @@ export class Throws {
     [t.x, t.y, t.z] = [by.x, by.y, by.z + by.spec.mid + load.box[3] * 0.4];
     const all: Vec3[] = [];
     for (let k = 0; k < t.was.length / 3; k++) all.push(load.place(by, k));
-    load.lets(t, by.driven);
+    load.lets(t);
     for (const [k, p] of all.entries()) t.was.set([p[0] - t.x, p[1] - t.y, p[2] - t.z], k * 3);
     if (by === game.me) {
       const [px, py] = game.ahead.at(by.x, by.y);

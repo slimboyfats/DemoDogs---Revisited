@@ -312,6 +312,27 @@ describe('one that nobody drives', () => {
     expect(n).toBeGreaterThan(0);
   });
 
+  it('does not press again up there for another reason, or all it has would go', () => {
+    const me = set(0);
+    const foe = foeOf(me);
+    const { game } = stage;
+    const flings = new Flings(game, game.bout!, 1);
+    const up = (n: number): boolean => {
+      stage.loads(foe, n);
+      goes(0.03, {}, foe, () => {
+        stage.put(foe, 900, 600, 0, 300);
+        foe.z = game.world.height(900, 600) + 40;
+      });
+      expect(foe.flying).toBe(true);
+      const c = { ...idle(), jump: true };
+      flings.hands(foe, c, 1 / 40);
+      return c.jump;
+    };
+    // with nothing on it a flip is only a flip
+    expect(up(0)).toBe(true);
+    expect(up(300)).toBe(false);
+  });
+
   it('sees where one comes by on its way back, and in how many seconds', () => {
     const me = set(300);
     const foe = foeOf(me);
