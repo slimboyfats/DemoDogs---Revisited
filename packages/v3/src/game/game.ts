@@ -431,6 +431,8 @@ export class Game {
   twisted: readonly Twist[] = [];
   twist: readonly string[] = [];
   luck = 0;
+  /** Whether every make has a trick of its own in an arena. */
+  tricks = true;
 
   constructor(
     readonly r: Renderer,
@@ -756,7 +758,7 @@ export class Game {
     if (!bout) return;
     for (const [i, v] of vehicles.entries()) {
       if (v.driven) this.lets(v, bout.starts(i));
-      this.arms.give(v, 'missile', ARMED.first);
+      if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
     }
     this.view.jump();
   }
@@ -965,6 +967,7 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
+      if (running && this.bout) c = this.bout.tricks.hands(v, c);
       const thump = v.step(this.dt, c, this.footing(v));
       if (v.flying) this.did(v, 'air', this.dt);
       this.find(v);
@@ -1306,6 +1309,7 @@ export class Game {
     }
     if (!c.big) v.spent = false;
     else if (v.special) this.arms.hold(v);
+    else if (this.bout && !v.spent) v.spent = this.bout.tricks.press(v, c);
     else if (!v.spent && v.reload <= 0 && v.rockets > 0 && v.has(spec.big.part)) {
       v.reload = spec.big.every;
       v.rockets--;
@@ -1776,7 +1780,7 @@ export class Game {
     if (this.bout) {
       this.bout.joins(n, i);
       this.bout.returns(n, v);
-      this.arms.give(n, 'missile', ARMED.again);
+      if (!this.bout.tricks.row(n)) this.arms.give(n, 'missile', ARMED.again);
     }
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
@@ -2416,6 +2420,7 @@ export class Game {
         if (a.asleep || b.asleep) continue;
         if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
         if (!a.alive || !b.alive || a.hook?.to === b || b.hook?.to === a) continue;
+        if (this.bout?.tricks.meets(a, b)) continue;
         if (this.bout?.smash.strikes(a, b)) continue;
         const t = bump(a, b);
         if (!t) continue;
@@ -2735,6 +2740,7 @@ export class Game {
       if (is.boosting) this.flares(is);
     }
     this.arms.draw(r, area);
+    this.bout?.tricks.draw(r);
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);

@@ -109,6 +109,9 @@ const SHOOTS: Readonly<Partial<Record<Arm, Shot>>> = {
 const WAITS = { least: 0.9, more: 2.2 } as const;
 /** And of what goes out all about it: how near they have to be, and what they have to have on. */
 const ABOUT = { wave: { far: 280, has: 70 }, ball: { far: 260, has: 60 }, planet: 330 } as const;
+/** When there is somebody for its own trick it lets that go, but for a moment until it has seen it: how many
+ * times a second it would, all in all. */
+const SEIZES = 3.5;
 /** How soon a missile is there that it sets off with a wave of its own. */
 const SAVES = 0.5;
 
@@ -231,7 +234,7 @@ export class Fetcher implements Mind {
     }
     const c = this.goes(v, on);
     if (this.hops(v, c, on.dt)) c.jump = true;
-    if (v.special) c.big = this.works(v, v.special, on);
+    c.big = v.special ? this.works(v, v.special, on) : this.tries(v, on);
     if (this.game.world.air.slams) this.leaps.hands(v, c, this.aims());
     this.shuns.hands(v, c);
     this.ducks.hands(v, c);
@@ -289,8 +292,9 @@ export class Fetcher implements Mind {
   private hops(v: Vehicle, c: Controls, dt: number): boolean {
     const { hops = 0 } = this.is;
     const to = this.aims();
-    if (!hops || this.leaps || !to || v.flying || c.brake || v.ahead < HOPS.fast) return false;
-    if (Math.hypot(to.x - v.x, to.y - v.y) < HOPS.far) return false;
+    if (!hops || !to || v.flying || c.brake || v.ahead < HOPS.fast) return false;
+    // where it leaps anyway there is no more to it
+    if (this.game.world.air.slams || Math.hypot(to.x - v.x, to.y - v.y) < HOPS.far) return false;
     return this.game.roll() < (hops / 60) * dt;
   }
 
@@ -373,6 +377,7 @@ export class Fetcher implements Mind {
     if (lot) weigh({ kind: 'lot', x: lot.x, y: lot.y }, lot.x, lot.y, Math.min(room, lot.n));
     const hot = bout.twists.is('boost');
     const flat = v.boost > FLAT.tank && n < FLAT.load;
+    const armed = v.special !== null || bout.tricks.ready(v);
     const { robs = 0, guards = 0 } = this.is;
     const richest = robs
       ? Math.max(...game.vehicles.map((o) => (bout.foes(v, o) && o.alive ? o.load!.n : 0)))
@@ -382,7 +387,7 @@ export class Fetcher implements Mind {
       if (far(o.x, o.y) > SEES.foe || bout.housed(o, o.x, o.y, -20)) continue;
       if (this.bored?.v === o && game.time < this.bored.until) continue;
       const has = o.load?.n ?? 0;
-      const by = v.special ? HUNTS.armed : flat ? 1 : HUNTS.bare;
+      const by = armed ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
       const much =
         (Math.min(room, has) + WORTH.foe + bout.stakes.draws(game.who(o))) *
@@ -437,12 +442,12 @@ export class Fetcher implements Mind {
         !others && mates.some((m) => Math.hypot(m.x - p.x, m.y - p.y) < HELPS.near && heads(m, p));
       const alone = (along ? HELPS.planet : pow(share, others)) * (bare ? TWISTED.planet : 1);
       const dares = bout.evens.raids(v) * bout.finish.dares;
-      const armed = (v.special ? RAIDS.armed : RAIDS.bare) * dares * alone;
+      const goes = (armed ? RAIDS.armed : RAIDS.bare) * dares * alone;
       weigh(
         { kind: 'planet', x: p.x, y: p.y },
         p.x,
         p.y,
-        Math.min(room / WORK.planet.gets, WORTH.planet, p.n) * ahead * armed,
+        Math.min(room / WORK.planet.gets, WORTH.planet, p.n) * ahead * goes,
         // it is a long way home with it
         Math.hypot(p.x - home!.x, p.y - home!.y) / SEES.fast / 2,
       );
@@ -510,6 +515,14 @@ export class Fetcher implements Mind {
     if (goal.kind === 'foe' && off < FLAT.from && Math.abs(turn(v.a, a)) < 0.45)
       c.boost = v.boost > 0.02;
     return c;
+  }
+
+  /** Whether now is the time for the trick of its own: there is somebody it would strike, and it has
+   * seen that. */
+  private tries(v: Vehicle, on: Sight): boolean {
+    const { tricks } = this.bout;
+    if (!tricks.ready(v) || this.bout.housed(v, v.x, v.y) || !tricks.apt(v, 1)) return false;
+    return this.game.roll() < on.dt * SEIZES;
   }
 
   /** Whether now is the time for what it has out of a black crate. */

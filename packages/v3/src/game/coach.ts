@@ -85,6 +85,14 @@ const FIRST: readonly Lesson[] = [
     counts: ({ me }) => -(me.special?.left ?? 0),
   },
 ];
+/** What the make one drives can do and no other: once for each of them, as it would strike somebody. */
+const own = ({ me }: Game, { tricks }: Bout): Lesson[] => {
+  const row = me.special ? null : tricks.row(me);
+  if (!row) return [];
+  const says = `Yellow ring: ${row.called} ${row.tip}`;
+  const when = (): boolean => tricks.ready(me) && tricks.apt(me);
+  return [{ id: row.kind, says, when, counts: () => Number(!tricks.ready(me)) }];
+};
 /** And what comes after the great thing of the arena. */
 const THEN: readonly Lesson[] = [
   {
@@ -250,7 +258,8 @@ export class Coach {
       !now.has(l.id) &&
       (!l.only || l.only === bout.rules) &&
       l.when(game, bout);
-    const lesson = [...FIRST, ...this.great(clock, bout), ...THEN].find(fits);
+    const all = [...FIRST, ...own(game, bout), ...this.great(clock, bout), ...THEN];
+    const lesson = all.find(fits);
     if (!lesson) return;
     now.add(lesson.id);
     this.told = { lesson, at: clock, from: lesson.counts?.(game, bout) ?? 0 };

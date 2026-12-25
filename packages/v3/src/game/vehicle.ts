@@ -304,6 +304,8 @@ export class Vehicle {
   /** From how far up it comes straight down now, 0 if it does not; and from how far up it did, until
    * somebody has seen to what that does. */
   slams = 0;
+  /** Whether it is up there on a great spring: JUMP brings it straight down then, wherever it is. */
+  springs = false;
   slammed = 0;
   /** What it has with it, and when it may lay the next mine. */
   rockets: number;
@@ -713,7 +715,8 @@ export class Vehicle {
   /** Up into the air by its springs; and once more from there, over the way hands point, or straight
    * down. Gives back whether that changed which way it goes. */
   private jumps(c: Controls, tuned: Tuned): boolean {
-    const { up, slams } = tuned.air;
+    const { up } = tuned.air;
+    const slams = tuned.air.slams || this.springs;
     if (!this.flying && this.vz < 60) this.hops = 2;
     const now = c.jump && !this.hopped;
     this.hopped = c.jump;

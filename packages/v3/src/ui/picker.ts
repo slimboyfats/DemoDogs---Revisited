@@ -1,4 +1,5 @@
 import { GARAGE, gauges, MAKES, type Make } from '../game/garage';
+import { TRICKS } from '../tricks/table';
 import { worldOf, type WorldName } from '../world/worlds';
 import type { Cup } from '../game/cup';
 import { standing } from './cups';
@@ -132,10 +133,10 @@ export class Picker {
     const g = GARAGE[this.make];
     this.box.querySelector('h1')!.replaceChildren(g.name, el('small', `${g.dog} drives`));
     this.box.classList.toggle('going', going);
-    $('#says').textContent =
-      cup && going
-        ? standing(cup, this.make, (m) => GARAGE[m].dog)
-        : (arena && g.smashes) || g.says;
+    const own = arena && TRICKS[this.make];
+    if (cup && going) $('#says').textContent = standing(cup, this.make, (m) => GARAGE[m].dog);
+    else if (own) $('#says').replaceChildren(sign(own.sign), el('b', own.called), ` ${own.says}`);
+    else $('#says').textContent = (arena && g.smashes) || g.says;
     if (cup && going) $('#so-far').replaceChildren(strip(cup, this.make));
     gauges(g, arena).forEach((is, i) => {
       const { name, bar } = this.bars[i]!;

@@ -114,8 +114,11 @@ describe('who has played a few rounds', () => {
     begins(lake);
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips, urges } = lake.bout!.wonder!;
+    const own = 'Yellow ring: BULL RUSH whoever is ahead of you';
     expect(says.length).toBeGreaterThan(0);
     for (const s of says)
-      expect([...tips, urges, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+      expect([...tips, urges, own, 'Dodge the red rings, and lead it into THEIR dome']).toContain(
+        s,
+      );
   });
 });

@@ -331,7 +331,7 @@ export class Smash {
    * something. Null if there is only the ground. */
   below(v: Vehicle): Under | null {
     const { game, bout } = this;
-    if (!game.world.air.slams) return null;
+    if (!game.world.air.slams && !v.springs) return null;
     const { leads } = SLAMS;
     const t = Math.max(0.05, v.up / SLAM.down);
     let least: number = v.driven ? leads.driver : leads.other;

@@ -6,6 +6,7 @@ import type { Coach } from '../game/coach';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
 import { SIGNS, type Arm } from '../models/pickups';
+import { ROWS, type Kind } from '../tricks/table';
 import { Clear } from './clear';
 import { $, again, blocks, el, HEART, moves, shows, sign } from './dom';
 import { Goals } from './goals';
@@ -179,18 +180,28 @@ export class Hud {
 
   private readonly rockets = shows<number>((n) => this.pips('big', n));
   /** The button for rockets is the one for a special weapon as long as there is one: it wears the
-   * crate it came out of. */
-  private readonly armed = shows<Arm | ''>((now) => {
+   * crate it came out of. In an arena it is the one for what one's own make can do, else. */
+  private readonly armed = shows<Arm | Kind | ''>((now) => {
     const { big } = this.buttons;
     big.dataset['arm'] = now;
+    const own = ROWS.get(now);
     // what it is called stands beside it for a moment
     const name = big.querySelector('em')!;
-    name.textContent = now && this.game.bout ? CALLED[now] : '';
+    name.textContent = now && this.game.bout ? (own?.called ?? CALLED[now as Arm]) : '';
     again(name, 'new');
     const [box, path] = [big.querySelector('svg')!, big.querySelector('path')!];
     this.rocket ??= path.getAttribute('d')!;
-    path.setAttribute('d', now ? blocks(SIGNS[now]) : this.rocket);
+    path.setAttribute('d', now ? blocks(own?.sign ?? SIGNS[now as Arm]) : this.rocket);
     box.setAttribute('viewBox', now ? '0 0 12 12' : '0 0 24 24');
+  });
+  /** Whether that is on its way back yet, and whether there is somebody it would strike now. */
+  private readonly charges = shows<boolean>((is, was) => {
+    const { big } = this.buttons;
+    big.classList.toggle('charges', is);
+    if (was && !is) again(big, 'there');
+  });
+  private readonly apt = shows<boolean>((is) => {
+    this.buttons.big.classList.toggle('now', is);
   });
   private readonly mines = shows<number>((n) => {
     this.pips('mine', n);
@@ -343,7 +354,8 @@ export class Hud {
     }
     this.wrong(!mission && !bout && mark.wrong > 1 && mark.time === null);
     const arm = me.alive ? me.special : null;
-    this.armed(arm?.kind ?? '');
+    const own = (me.alive && !arm && bout?.tricks.row(me)) || null;
+    this.armed(arm?.kind ?? own?.kind ?? '');
     // only some are counted: of fire the button itself is the tank, and there is one plane
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
     if (bout) {
@@ -370,9 +382,12 @@ export class Hud {
     if (arm) {
       const { kind, left } = arm;
       full('big', LASTS.has(kind) ? left / HOLDS[kind] : ready(NEXT[kind]));
-    } else full('big', me.rockets ? ready(me.spec.big.every) : 0);
+    } else full('big', own ? bout!.tricks.full(me) : me.rockets ? ready(me.spec.big.every) : 0);
+    this.charges(own !== null && !bout!.tricks.ready(me));
+    this.apt(own !== null && bout!.tricks.ready(me) && bout!.tricks.apt(me));
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
-    buttons.big.classList.toggle('gone', !arm && (!me.has(me.spec.big.part) || !me.rockets));
+    const none = !arm && !own;
+    buttons.big.classList.toggle('gone', none && (!me.has(me.spec.big.part) || !me.rockets));
     this.map.draw(this.dots());
   }
 

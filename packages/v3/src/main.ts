@@ -242,6 +242,8 @@ async function play(open: Site): Promise<void> {
   // has those two come up, `?twist=none` nothing
   if (!still) game.luck = Math.random();
   game.twist = query.get('twist')?.split(',') ?? [];
+  // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
+  game.tricks = query.get('tricks') !== 'none';
   if (still) {
     // `?wears=1234`: a hat, paint, a trail and a horn, each by its number, 0 for none
     if (query.has('wears')) {
