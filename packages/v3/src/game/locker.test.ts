@@ -81,17 +81,17 @@ describe('a locker', () => {
   it('does not count twice what those who play together work out anew', () => {
     const locker = new Locker(stash());
     const deeds = new Deeds();
-    const dodges = (seed: number, n: number): string[] => {
+    const sails = (seed: number, n: number): string[] => {
       deeds.begins(seed);
       return Array.from({ length: n }, () => {
-        deeds.did('dodge');
+        deeds.did('sail');
         return locker.counts(deeds, 'lake');
       }).flat();
     };
-    expect(dodges(77, 2)).toEqual([]);
-    expect(dodges(77, 2)).toEqual([]);
+    expect(sails(77, 2)).toEqual([]);
+    expect(sails(77, 2)).toEqual([]);
     expect(locker.far('snow')).toBe(2);
-    expect(dodges(78, 1)).toEqual(['snow']);
+    expect(sails(78, 1)).toEqual(['snow']);
   });
 
   it('has on what was won at once, until one picks what to wear', () => {

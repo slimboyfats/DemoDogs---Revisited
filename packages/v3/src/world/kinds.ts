@@ -34,7 +34,7 @@ export interface Kind {
   readonly tough?: number;
   /** Nothing breaks it, but whatever would sets it off: it is the one great thing of an arena, or
    * one of a whole row of them, or what a bait hangs from (game/wonder.ts). */
-  readonly launches?: 'one' | 'row' | 'bait' | 'shot';
+  readonly launches?: 'one' | 'row' | 'bait' | 'shot' | 'helm';
   /** Somebody is locked up in it: nothing burns when it goes, its bars fly off and out they come. */
   readonly opens?: boolean;
   /** It goes round and round about its middle for as long as it is whole, so many radians a second:
@@ -126,6 +126,8 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['snowman', { hold: 'loose', mass: 0.4, pays: 0.42 }],
   ['igloo', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true, pays: 0.5 }],
   ['spikes', { hold: 'loose', mass: 0.3, pays: 0.38 }],
+  ['icebreaker', { hold: 'fixed', tough: 1, launches: 'helm' }],
+  ['breaker-ice', { hold: 'none' }],
   ['whaler', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true, pays: 0.5 }],
   ['xmas-tree', { hold: 'fixed', sways: 0.3, snaps: 60, light: 0.15, pays: 0.25 }],
   ['sleigh', { hold: 'loose', mass: 0.7 }],

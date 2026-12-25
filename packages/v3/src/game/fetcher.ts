@@ -410,7 +410,9 @@ export class Fetcher implements Mind {
           weigh({ kind: 'pad', x: p.x, y: p.y }, p.x, p.y, WORTH.pad * (p.big ? 2 : 1));
     game.world.near(v.x, v.y, SEES.thing, (s) => {
       const { hold, launches } = s.model.kind;
-      if (hold === 'none' || launches === 'row' || launches === 'shot' || bout.rim(s)) return;
+      if (hold === 'none' || launches === 'row' || bout.rim(s)) return;
+      // what those are worth they say themselves
+      if (launches === 'shot' || launches === 'helm') return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));

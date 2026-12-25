@@ -305,6 +305,7 @@ export interface Noise {
     | 'toot'
     | 'chuff'
     | 'coins'
+    | 'foghorn'
     | 'drum'
     | 'horn'
     | 'prize';

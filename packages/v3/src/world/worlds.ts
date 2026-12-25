@@ -313,7 +313,7 @@ const LAKES = {
   slick: [
     ...[M.ice, M.iceDeep, M.iceLight, M.iceWhite, M.iceDark, M.rinkRed, M.rinkBlue, M.snowDeep],
   ],
-  things: ['bait', 'cod', 'prize'],
+  things: ['bait', 'cod', 'wheel-way', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: LAKE_DAY,

@@ -3,6 +3,7 @@ import type { Renderer } from '../engine/renderer';
 import type { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import type { Game } from './game';
+import { Breakers } from './breakers';
 import { Heist } from './heist';
 import type { Vehicle } from './vehicle';
 import type { Coming, Mark, Moving, Offer, WayOut, Wonder } from './wonder';
@@ -98,9 +99,23 @@ export class Pair implements Wonder {
   }
 }
 
-/** All that is great about an arena, as one: `wonder`, and what goes through it if there is that. */
+/** All that is great about an arena, as one: `wonder`, and what goes through it or lies there to be
+ * taken if there is that. */
 export function allOf(game: Game, bout: Bout, wonder: Wonder | null): Wonder | null {
-  const { rails } = bout.arena;
-  const second = game.changes && rails ? new Heist(game, bout, rails) : null;
+  const second = secondIn(game, bout);
   return wonder && second ? new Pair(wonder, second) : (wonder ?? second);
+}
+
+function secondIn(game: Game, bout: Bout): Wonder | null {
+  const { changes, world } = game;
+  const { rails } = bout.arena;
+  if (rails) return changes ? new Heist(game, bout, rails) : null;
+  const ships: Solid[] = [];
+  world.near(0, 0, 1e4, (s) => {
+    if (s.model.kind.launches === 'helm') ships.push(s);
+    else if (!changes && s.model.name === 'breaker-ice') world.remove(s);
+  });
+  if (changes) return ships.length ? new Breakers(game, bout, ships) : null;
+  for (const s of ships) world.remove(s);
+  return null;
 }

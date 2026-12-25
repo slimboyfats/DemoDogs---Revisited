@@ -145,7 +145,7 @@ const THEN: readonly Lesson[] = [
   },
 ];
 /** What one has done with the great thing of an arena, once one knows what it is there for. */
-const SETS_OFF: readonly Deed[] = ['liftoff', 'rolls', 'row', 'bait', 'shot'];
+const SETS_OFF: readonly Deed[] = ['liftoff', 'rolls', 'row', 'bait', 'shot', 'rob', 'sail'];
 
 /** What is told now: since when, and how much there was of what they are to do. */
 interface Told {

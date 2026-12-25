@@ -45,6 +45,10 @@ export const idle = (): Controls => ({
 export interface Taker {
   /** Whether nothing is to be seen of it now. */
   readonly hides: boolean;
+  /** How many times as deep one goes into a planet that way; 0 if it does that by itself. */
+  readonly deep: number;
+  /** What JUMP does meanwhile, in a word for its button; null if it does nothing. */
+  readonly says: 'FIRE' | 'LEAP' | null;
   /** Where the vehicle is a step later, and which way it points. It changes nothing but that one:
    * what is shown of it before hands count goes by this as well. */
   carries(v: Vehicle, dt: number, c: Controls): void;

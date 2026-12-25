@@ -42,12 +42,14 @@ const COMES = { after: 15, fast: 190, slows: 90 } as const;
 /** How big a bite the engine takes out of a house in its way, how high up, and how many rounds that is
  * worth to what is built to last. */
 const CUTS = { r: 44, high: 34, hard: 1000 } as const;
-/** What those nobody drives see in it: how much of what is in a wagon, and how many wagons one of them
- * hopes for; for how many seconds they leave a new one, and the first of a round, to whoever drives;
- * how many of a side go for one at a time; how fast they think they get there; and how far before the
- * tunnel it is too late. */
+/** What those nobody drives see in it: how much of what is in a wagon; for how many seconds they leave
+ * a new one, and the first of a round, to whoever drives, and how long after one of them set one off
+ * none of them does so again; how many of a side go for one at a time; how many wagons one has before
+ * it leaves them to the others, and for how many seconds; how fast they think they get there; and how
+ * far before the tunnel it is too late. */
 const SEEMS = {
-  ...{ part: 1.5, waits: 7, first: 14, each: 2, fast: 330, late: 260 },
+  ...{ part: 1.5, waits: 7, first: 26, again: 16 },
+  ...{ each: 2, has: 2, rests: 22, fast: 330, late: 260 },
 } as const;
 /** From how many seconds away one gets out of its way, and how much room one leaves. */
 const SHUNS = { from: 1.1, room: 22 } as const;
@@ -79,8 +81,13 @@ export class Heist implements Wonder {
   private readonly look: Look;
   /** Until when each is not hit once more. */
   private readonly rests: number[] = [];
-  /** Which train each of those nobody drives is after, in the order of the game's vehicles. */
+  /** Which train each of those nobody drives is after, in the order of the game's vehicles; how many
+   * wagons it has had of late, and until when it leaves them to others. */
   private readonly after: (Train | null)[] = [];
+  private readonly had: number[] = [];
+  private readonly sated: number[] = [];
+  /** Until when none of those sets one off. */
+  private calm: number = SEEMS.first;
   /** How many cubes there are in a wagon. */
   private readonly holds: number;
   private clock = 0;
@@ -149,11 +156,13 @@ export class Heist implements Wonder {
     const { game, bout, after } = this;
     const who = game.vehicles.indexOf(v);
     after[who] = null;
-    if (this.clock < SEEMS.first) return null;
+    if (this.clock < (this.sated[who] ?? 0)) return null;
+    // there is enough going on
+    const quiet = this.clock > this.calm && !bout.twists.on && !bout.drops.prize;
     let best: { readonly t: Train; readonly x: number; readonly y: number } | null = null;
     let least = Infinity;
     for (const t of this.all) {
-      if (t.does !== 'runs' && (t.does !== 'waits' || t.t < SEEMS.waits)) continue;
+      if (t.does !== 'runs' && !(quiet && t.does === 'waits' && t.t > SEEMS.waits)) continue;
       const mates = after.filter((o, i) => o === t && !bout.foes(v, game.vehicles[i]!)).length;
       if (mates >= SEEMS.each) continue;
       for (const c of t.cars) {
@@ -282,6 +291,7 @@ export class Heist implements Wonder {
     const { game } = this;
     const { me, news } = game;
     [t.does, t.t, t.v, t.whose] = ['runs', 0, 0, game.who(by)];
+    if (!by?.driven) this.calm = Math.max(this.calm, this.clock + SEEMS.again);
     const { x, y } = t.cars[0]!;
     game.noise('toot', x, y);
     game.fx.jolt(x, y, 3);
@@ -510,7 +520,10 @@ export class Heist implements Wonder {
     for (const o of t.cars.slice(i)) o.late = true;
     const s = new Solid(world.model(`gold-${c.kind}`), c.frame);
     s.by = game.who(by);
-    if (by && c.kind === 'wagon') bout.smash.breaks(by, s, { x, y, z: z + 40 });
+    if (by && c.kind === 'wagon') {
+      bout.smash.breaks(by, s, { x, y, z: z + 40 });
+      this.shares(s.by);
+    }
     ruins.bits(s, vx, vy, 1.2);
     bout.scrap.all(s, vx, vy);
     s.gone = true;
@@ -522,6 +535,14 @@ export class Heist implements Wonder {
     world.scare(x, y, 120);
     game.noise('crash', x, y);
     if (c.kind === 'wagon') game.noise('coins', x, y);
+  }
+
+  /** One had another wagon: of those nobody drives none is to have most of them. */
+  private shares(who: number): void {
+    const { had, sated } = this;
+    had[who] = (had[who] ?? 0) + 1;
+    if (had[who] < SEEMS.has) return;
+    [had[who], sated[who]] = [0, this.clock + SEEMS.rests];
   }
 
   private derails(t: Train, by: Vehicle | null, side: number): void {
@@ -595,6 +616,7 @@ export class Heist implements Wonder {
   }
 
   *print(): Generator<number> {
+    yield this.calm + this.sated.reduce((sum, until) => sum + until, 0);
     for (const t of this.all) {
       yield DOES.indexOf(t.does);
       yield t.t;

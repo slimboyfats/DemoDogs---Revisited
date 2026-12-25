@@ -4,6 +4,7 @@ import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
 import type { Floor } from '../engine/plain';
+import { BREAKER, TIMBER } from '../models/breaker';
 import { DRIFT, DRIFTS, HUSKY, MUSHING, SLED, STRIDES, TUG } from '../models/huskies';
 import { cloud, dice, rises, waves } from '../models/kit';
 import { FIRS, FROZEN, GOAL, ICEHUTS, SNOWMEN, SPIKED } from '../models/lake';
@@ -47,7 +48,7 @@ const out = outside(EDGE);
 
 /** The hole the bait hangs over, and the broken ice about it. */
 export const HOLE = { r: 46, rim: 74 } as const;
-const SHIP = { x: 1180, y: 1500, a: 0.62 } as const;
+const SHIP = { x: 1180, y: 1500, a: 0.62, sinks: BREAKER.under * TIMBER } as const;
 /** The great fir: presents all round its foot, and the sleigh they came in. */
 const TREE = { x: 1270, y: -1400, r: 205, n: 11, sleigh: 330 } as const;
 /** Igloos round a fire, their doors to it. */
@@ -483,7 +484,8 @@ class Lake extends Pitch {
       this.both('igloo', x, y, a + Math.PI);
     }
     this.both('logs', CAMP.x, CAMP.y, 0.4);
-    this.both('whaler', SHIP.x, SHIP.y, SHIP.a);
+    this.both('icebreaker', SHIP.x, SHIP.y, SHIP.a, SHIP.sinks);
+    this.both('breaker-ice', SHIP.x, SHIP.y, SHIP.a);
     this.both('xmas-tree', TREE.x, TREE.y);
     for (let i = 0; i < TREE.n; i++) {
       const a = ((i + 0.5) / TREE.n) * Math.PI * 2;

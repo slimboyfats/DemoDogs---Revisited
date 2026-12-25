@@ -65,6 +65,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   toot: 0.4,
   chuff: 0.09,
   coins: 0.08,
+  foghorn: 0.4,
   horn: 0.02,
 };
 /** What is heard through the wall, and comes back from afar. */
@@ -96,6 +97,7 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'gulp',
   'woof',
   'toot',
+  'foghorn',
 ]);
 /** What is heard so many times as far off as anything else. */
 const WIDE: Partial<Record<Noise['what'], number>> = {
@@ -112,6 +114,7 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   woof: 3,
   toot: 3,
   chuff: 1.4,
+  foghorn: 3,
   horn: 2,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
@@ -942,6 +945,19 @@ export class Sound {
         puff(0.05, 3200, 0.7, 0.35 * v, 'highpass');
         tone(78 * jit, 0.12, 0.5 * v, 'sine', 0.6);
         break;
+      case 'foghorn': {
+        // a ship, close by: two deep notes that beat against one another, `voice` of them long
+        const long = 1.1 * voice;
+        const g = this.swell(to, 0.9 * v, 0.09, long);
+        for (const [f, much] of [
+          [58, 1],
+          [87.5, 0.8],
+          [116, 0.4],
+        ] as const)
+          this.tone(g, f, long, 0.8 * much, 'sawtooth', 0.97);
+        this.puff(g, long, 240, 0.6, 0.5, 'lowpass', 0.9);
+        break;
+      }
       case 'coins':
         // a wagon full of gold goes everywhere
         for (let i = 0; i < 20; i++) {
