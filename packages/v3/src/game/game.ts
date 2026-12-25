@@ -501,10 +501,9 @@ export class Game {
         const { x, y } = this.owners.get(s) ?? s;
         return this.about(x, y);
       },
+      (s) => this.owners.get(s)?.settle(),
       (bit, from) => {
         const v = this.owners.get(from);
-        // from where it is now, not from where it was when it was last drawn
-        v?.settle();
         const { scale, kind } = from.model;
         const p = this.pieces.fromBit(bit, from.m, scale, kind);
         [p.per, p.by] = [from.per, from.by];

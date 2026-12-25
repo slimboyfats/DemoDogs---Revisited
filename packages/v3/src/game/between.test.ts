@@ -84,4 +84,32 @@ describe('what is shown between two steps', () => {
       expect(game.print, `step ${i}`).toBe(print);
     }
   });
+
+  it('has crumbs come off a vehicle where it is by then, whoever drew it and when', () => {
+    const lies = [false, true].map((drawn) => {
+      const { game } = blankGame('bruiser', undefined, 'arena');
+      game.lineUp(party(['bruiser', 'tank']));
+      game.begin(1);
+      game.race.clock = 0;
+      const hands = [{ ...idle(), want: 0, gas: 1, boost: true }, idle()];
+      for (let i = 0; i < 0.5 / STEP; i++) game.step(hands);
+      const v = game.me;
+      // one block of its body has nothing left about it, so it falls off once a builder has seen that,
+      // and is worth a cube
+      const body = v.settle().part('body');
+      body.due = 1e5;
+      const { cells } = body.vol;
+      const [x, y, z] = body.place(cells.findIndex((m, i) => m > 0 && i > cells.length / 2));
+      body.carve(x, y, z, 3, (a, b, c) => Math.hypot(a - x, b - y, c - z) > 0.9);
+      const { n } = game.bout!.scrap;
+      game.hurt(v, body);
+      for (let i = 0; i < 20; i++) {
+        game.step(hands);
+        if (drawn) game.between.shows(0.5, () => game.draw(game.camera(2.2)));
+      }
+      expect(game.bout!.scrap.n).toBeGreaterThan(n);
+      return game.print;
+    });
+    expect(lies[1]).toBe(lies[0]);
+  });
 });
