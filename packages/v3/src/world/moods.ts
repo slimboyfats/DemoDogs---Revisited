@@ -345,7 +345,7 @@ const FROZEN: readonly Mood[] = [
       mid: [0.12, 0.27, 0.5],
       rise: 0.2,
       high: [0.05, 0.1, 0.28],
-      disc: { ...setting(LAKE_DAY, 0.13, 0.05, [0.97, 0.98, 0.93]) },
+      disc: setting(LAKE_DAY, 0.13, 0.05, [0.97, 0.98, 0.93]),
       moon: true,
       glow: 0,
       clouds: { lit: [0.62, 0.86, 0.96], dull: [0.26, 0.48, 0.66], many: 0, banks: 6, tall: 14 },

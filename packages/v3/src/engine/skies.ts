@@ -426,7 +426,7 @@ void main() {
   if (high < 1.0) {
     vec2 sheet = vec2(turned(way.xy) + u_time * ${BANKS.goes.toFixed(6)}, high);
     vec4 t = mirror ? textureLod(u_things, sheet, 0.0)
-      : texelFetch(u_things, ivec2(fract(sheet.x) * ${BANKS.round.toFixed(1)}, sheet.y * ${BANKS.high.toFixed(1)}), 0);
+      : texelFetch(u_things, ivec2(int(fract(sheet.x) * ${BANKS.round.toFixed(1)}) & ${BANKS.round - 1}, int(sheet.y * ${BANKS.high.toFixed(1)})), 0);
     c = mix(c, t.rgb / max(t.a, 0.01), t.a * 0.96);
     own *= 1.0 - t.a;
   }
