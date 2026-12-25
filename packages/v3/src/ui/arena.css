@@ -328,19 +328,39 @@
 #haul .count b {
   font-size: 28px;
   color: #fff;
+  will-change: transform;
 }
-#haul::after {
-  content: '';
+/* it swells by itself, on a sheet of its own, and is painted only as it turns green and white again */
+#haul .count.up b {
+  animation:
+    swell 0.45s,
+    green 0.45s step-end;
+}
+@keyframes swell {
+  30% {
+    transform: scale(1.35);
+  }
+}
+@keyframes green {
+  8%,
+  70% {
+    color: #7dff6b;
+  }
+  71% {
+    color: #fff;
+  }
+}
+#haul u {
   grid-row: 2;
   width: 96px;
   height: 6px;
   border-radius: 3px;
   background: linear-gradient(90deg, var(--yellow) var(--load, 0%), #0b17348c 0);
 }
-#haul[data-stake='gold']::after {
+#haul[data-stake='gold'] u {
   background: linear-gradient(90deg, #fff var(--load, 0%), var(--yellow) 0);
 }
-#haul[data-stake='full']::after {
+#haul[data-stake='full'] u {
   background: var(--pink);
 }
 #haul .chip {
@@ -413,17 +433,14 @@
   font-size: 15px;
   font-weight: 900;
 }
-#tags span:empty {
-  display: none;
-}
 /* nobody's name and nothing to be had: only a sign of its side, pointing down at it */
 #tags .bare {
-  width: 15px;
-  height: 10px;
   padding: 0;
+  border: 7.5px solid #0000;
+  border-top: 10px solid var(--c);
+  border-bottom: 0;
   border-radius: 0;
-  background: var(--c);
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: none;
 }
 #tags .rich:not(.mate) {
   background: var(--c);
@@ -442,7 +459,7 @@
   font-size: 18px;
   font-weight: 900;
 }
-#tags em:empty {
+#tags em[hidden] {
   display: none;
 }
 #tags .wanted em .sign {
@@ -527,9 +544,6 @@
 #sums small {
   font-size: 13px;
   -webkit-text-stroke-width: 4px;
-}
-#sums small:empty {
-  display: none;
 }
 #sums .stole {
   color: #ff9dd0;
@@ -732,7 +746,7 @@
   #haul:has(#won > div) ol {
     display: none;
   }
-  #haul::after {
+  #haul u {
     width: 84px;
     height: 5px;
   }

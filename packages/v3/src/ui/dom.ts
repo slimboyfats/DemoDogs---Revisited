@@ -12,6 +12,20 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** Have an element that holds nothing but words say this. As `textContent` has it these would be new
+ * words, and all over the picture whose looks go by what there is in others (`:has`, `:empty`) would
+ * be looked over again; so it is the same ones with other letters. */
+export function says(e: Element, text: string): void {
+  const words = e.firstChild;
+  if (text && words instanceof Text) words.data = text;
+  else e.textContent = text;
+}
+
+/** So far across the page or down it, as a style has it, to a whole point of the screen: what goes
+ * about over the picture is painted once and only moved, and between two points it would be blurred. */
+export const at = (v: number): string =>
+  `${(Math.round(v * devicePixelRatio) / devicePixelRatio).toFixed(2)}px`;
+
 /** Do something to the page only when what it shows is not what it showed. */
 export function shows<T>(put: (now: T, before: T | undefined) => void): (now: T) => void {
   let was: T | undefined;
