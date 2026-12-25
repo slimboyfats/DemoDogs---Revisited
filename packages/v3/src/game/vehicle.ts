@@ -50,6 +50,20 @@ const TANK = { lasts: 2.4, fills: 9, slide: 2, wake: 3 } as const;
  * sideways it keeps, and what a second of it is worth when it is let go, in seconds of flying along
  * (from `least` seconds on). */
 const SLIDE = { slows: 34, turns: 1.3, keeps: 0.93, pays: 0.55, least: 0.45, most: 1 } as const;
+/** In an arena a thumb that is held to the side is a drift as well, and nobody has to brake for it:
+ * whoever comes round by so much of what it can, no slower than `fast`, for as long as `least`, flies
+ * along once it is straight again (`round`: about that), for a part (`pays`) of that time and no longer than `most`, and the
+ * tank fills so soon meanwhile. Keys have one of their own to slide with: held for a turn they mean
+ * no more than that, and flew by what they turned to. */
+const SWINGS = {
+  round: 0.5,
+  turn: 0.36,
+  fast: 130,
+  least: 0.75,
+  pays: 0.32,
+  most: 0.6,
+  fills: 4.5,
+} as const;
 /** As slow as the brake makes one that is pointed ahead with the foot down: to stop, let go. */
 const CRAWL = 60;
 /** What a mech's jump takes out of the tank, and how fast it goes up. */
@@ -62,12 +76,45 @@ export interface Tuned {
   /** What it is like up there once one has jumped. */
   readonly air: Air;
 }
-/** How fast the second jump out of the air goes up; how hard the boost pushes up there, a part of
+/** How fast one hops that jumps once more up there and points nowhere; how hard the boost pushes up there, a part of
  * what it does on the ground; how well it turns. */
 const HOP = { again: 165, push: 0.9, turns: 0.55 } as const;
 /** What goes up faster than this is off the ground for good, and as light as its world has it; what
  * only runs over a bump is not. */
 const LIGHT = 50;
+/** Whoever points somewhere as they jump once more goes over once that way: a burst of speed, up to so
+ * many times as fast as it goes by itself. Of what it had going the other way so much is left, and of
+ * what went to the side (`across`); so much of what that lost goes the new way as well (`turns`). How
+ * fast it still goes up meanwhile; and it is on its wheels again a little
+ * before it is down, by as much of the time as is left after `soon`, but takes no less than `least`. It
+ * takes `rests` seconds until the next one is as good: sooner there is less of a burst, and with less
+ * than `fierce` of it nobody is blown up. So nobody gets about by flipping all the way. */
+const FLIP = {
+  most: 1.36,
+  against: 0.3,
+  across: 0.5,
+  turns: 0.5,
+  up: 78,
+  soon: 0.88,
+  least: 0.3,
+  rests: 3.2,
+  fierce: 0.6,
+} as const;
+/** Down again after a jump of so many seconds at the least. With the nose about the way it goes, no
+ * more than `good` beside it (what goes sideways, a part of all its speed), it rolls right on: so many
+ * seconds as on a boost, and so much for the tank. Further across than `bad`, or still upside down,
+ * it scrubs off its speed but for so much of it. Slower than `from` it is neither. And it pays only
+ * once in `rests` seconds. */
+const LANDS = {
+  after: 0.45,
+  from: 150,
+  good: 0.3,
+  surge: 0.22,
+  fills: 0.06,
+  bad: 0.72,
+  keeps: 0.84,
+  rests: 5,
+} as const;
 /** Straight down out of the air: how fast, from how far up on at the least, and how far it goes down on
  * its springs at the end of it. */
 export const SLAM = { down: 680, least: 24, sits: 70 } as const;
@@ -195,6 +242,8 @@ export class Vehicle {
   surge = 0;
   /** Seconds it has been sliding round a bend, the brake held with the foot down. */
   slid = 0;
+  /** Whether that is a thumb held to the side. */
+  private swings = false;
   /** Whether it is close behind another: the air is thin there. */
   wake = false;
   /** Whom it is rolling over now: that one's roof is the ground to it. */
@@ -224,6 +273,19 @@ export class Vehicle {
   /** It has just gone up, or begun to come straight down: whoever shows it takes note. */
   leapt = false;
   dives = false;
+  /** Seconds until it has gone over in a flip, and how many that takes in all; which way it goes over,
+   * from its nose; for how long it has been off the ground; and how it came down just now: well (1),
+   * badly (-1) or neither. */
+  flips = 0;
+  private goes = 1;
+  private flipped = 0;
+  private aloft = 0;
+  /** Whether that flip blows up whoever is hit; seconds until the next is as good as the first, and
+   * until a good landing pays again. */
+  fierce = false;
+  private tired = 0;
+  private paid = 0;
+  lands = 0;
   /** How far over the ground it is; and whether it is up there for good, and light. */
   up = 0;
   private light = false;
@@ -361,7 +423,7 @@ export class Vehicle {
 
   /** Whether it has slid for long enough to fly along when it lets go. */
   get pays(): boolean {
-    return this.slid > SLIDE.least;
+    return this.slid > (this.swings ? SWINGS : SLIDE).least;
   }
 
   /** Whether it is in need of repair: a wheel or its gun gone, or not much more that it can take. */
@@ -445,7 +507,13 @@ export class Vehicle {
       this.gas = c.gas;
     }
     const zip = tuned?.zip ?? 1;
-    if (tuned) this.jumps(c.jump, tuned.air);
+    this.flips = Math.max(0, this.flips - dt);
+    this.tired = Math.max(0, this.tired - dt);
+    this.paid = Math.max(0, this.paid - dt);
+    if (tuned && this.jumps(c, tuned)) {
+      u = this.vx * fx + this.vy * fy;
+      w = -this.vx * fy + this.vy * fx;
+    }
     const firm = this.flying ? (tuned ? HOP.turns : 0.12) : 1;
     // standing with a foot down it comes round on the spot, its wheels spinning
     const spins = u < 30 && u > -6 && this.gas > 0 ? 0.42 : 0;
@@ -476,9 +544,11 @@ export class Vehicle {
       ? TANK.slide
       : drifts
         ? ICE.fills
-        : this.wake
-          ? TANK.wake
-          : (tuned?.fills ?? TANK.fills);
+        : this.slid > 0
+          ? SWINGS.fills
+          : this.wake
+            ? TANK.wake
+            : (tuned?.fills ?? TANK.fills);
     if (!c.boost) this.boost = Math.min(1, this.boost + dt / fills);
     const top = spec.top * zip * slow * this.help * (this.boosting ? 1.42 : this.wake ? 1.06 : 1);
     const before = u;
@@ -502,6 +572,15 @@ export class Vehicle {
       // up there it is a rocket: along its nose, and it falls more slowly
       if (u < top) u += spec.push * zip * 2.1 * HOP.push * dt;
       this.vz += tuned.air.holds * dt;
+    } else if (
+      tuned &&
+      !tuned.air.slams &&
+      !(this.flips && this.fierce) &&
+      !this.reels &&
+      u > top
+    ) {
+      // what a flip or a boost has given it goes up there as it does on the ground
+      u -= (u - top) * 1.5 * dt;
     }
     const push = (u - before) / dt;
 
@@ -564,11 +643,30 @@ export class Vehicle {
     const turned = Math.abs(steer) > (slid > 0 ? 0.04 : 0.14) || Math.abs(this.aside) > 40;
     const can = this.spec.kind === 'car' || this.spec.kind === 'hover';
     const on = can && c.brake && c.gas > 0 && !this.flying && !this.whips && u > 110 && turned;
-    if (on) this.slid += dt;
+    const swings =
+      this.tuned !== null &&
+      c.want !== null &&
+      c.gas > 0 &&
+      !this.flying &&
+      !this.whips &&
+      u > CRAWL - 1 &&
+      this.speed > SWINGS.fast &&
+      Math.abs(this.spin) > this.spec.turn * SWINGS.turn;
+    if (swings) this.swings = true;
+    if (on || swings) this.slid += dt;
     else {
-      if (this.pays && !this.flying && u > 90)
-        this.surge = Math.max(this.surge, Math.min(SLIDE.most, slid * SLIDE.pays));
+      const how = this.swings ? SWINGS : SLIDE;
+      // one that was let go before it was round would only be sent off the wrong way
+      const round = c.want === null || Math.abs(turn(this.a, c.want)) < SWINGS.round;
+      if (
+        this.pays &&
+        !this.flying &&
+        u > (this.swings ? CRAWL / 2 : 90) &&
+        (round || !this.swings)
+      )
+        this.surge = Math.max(this.surge, Math.min(how.most, slid * how.pays));
       this.slid = 0;
+      this.swings = false;
     }
     return on;
   }
@@ -600,27 +698,110 @@ export class Vehicle {
     return u < this.spec.top * 1.2 ? JUMP.on : 0;
   }
 
-  /** Up into the air by its springs; and once more from there, or straight down. */
-  private jumps(down: boolean, { up, slams }: Air): void {
+  /** Up into the air by its springs; and once more from there, over the way hands point, or straight
+   * down. Gives back whether that changed which way it goes. */
+  private jumps(c: Controls, tuned: Tuned): boolean {
+    const { up, slams } = tuned.air;
     if (!this.flying && this.vz < 60) this.hops = 2;
-    const now = down && !this.hopped;
-    this.hopped = down;
-    if (!now || !this.hops) return;
+    const now = c.jump && !this.hopped;
+    this.hopped = c.jump;
+    if (!now || !this.hops) return false;
     const again = this.flying;
     if (again && slams) {
-      if (this.up < SLAM.least) return;
+      if (this.up < SLAM.least) return false;
       this.hops = 0;
       this.slams = this.up;
       this.dives = true;
-      return;
+      return false;
     }
     this.hops = again ? 0 : 1;
-    this.vz = Math.max(this.vz, 0) * (again ? 0.4 : 0) + (again ? HOP.again : up);
+    this.leapt = true;
+    const way = again ? this.leads(c) : null;
+    if (way !== null) {
+      this.goesOver(way, tuned);
+      return true;
+    }
+    this.vz =
+      Math.max(this.vz, 0) * (again ? 0.4 : 0) + (again ? HOP.again : up * this.spec.air.up);
     this.z += 2;
     // level again, whichever way it lay
     this.pitching = -this.pitch * 3 - (again ? 0.6 : 0.25);
     this.rolling = -this.roll * 3;
-    this.leapt = true;
+    return false;
+  }
+
+  /** Which way hands point, if they do: a thumb says so, and of the keys those that are down. */
+  private leads(c: Controls): number | null {
+    if (c.want !== null) return c.want;
+    const on = c.gas > 0 ? 1 : c.brake ? -1 : 0;
+    return on || c.steer ? this.a + Math.atan2(c.steer, on) : null;
+  }
+
+  /** It goes over once, that way. Whatever blow had it, it is in hand again. */
+  private goesOver(way: number, { zip, air }: Tuned): void {
+    const { top, air: own } = this.spec;
+    const [c, s] = [Math.cos(way), Math.sin(way)];
+    let on = this.vx * c + this.vy * s;
+    const was = this.vy * c - this.vx * s;
+    const side = was * FLIP.across;
+    if (on < 0) on *= FLIP.against;
+    on += Math.abs(was - side) * FLIP.turns;
+    const { fresh: full } = this;
+    const most = top * zip * this.help * (1 + (FLIP.most - 1) * full);
+    on = Math.max(on, Math.min(on + own.bursts * full, most));
+    this.fierce = this.strong;
+    this.tired = FLIP.rests;
+    this.vx = c * on - s * side;
+    this.vy = s * on + c * side;
+    this.vz = FLIP.up;
+    this.light = true;
+    this.reels = 0;
+    // how long it is until it is down
+    const fall = air.fall * own.falls;
+    const down = (this.vz + Math.sqrt(sq(this.vz) + 2 * fall * Math.max(0, this.up))) / fall;
+    this.goes = this.flips = Math.max(FLIP.least, Math.min(own.takes, down * FLIP.soon));
+    this.flipped = turn(this.a, way);
+    this.pitching = -this.pitch * 3;
+    this.rolling = -this.roll * 3;
+  }
+
+  /** How much there would be in a flip now, 0 to 1, and whether it would blow somebody up. */
+  private get fresh(): number {
+    return sq(1 - this.tired / FLIP.rests);
+  }
+
+  get strong(): boolean {
+    return this.fresh > FLIP.fierce;
+  }
+
+  /** How far over it is in a flip, in radians. */
+  private get tumbles(): number {
+    if (this.flips <= 0) return 0;
+    const k = 1 - this.flips / this.goes;
+    return k * k * (3 - 2 * k) * Math.PI * 2;
+  }
+
+  /** How much of that is nose down. */
+  get dips(): number {
+    return this.tumbles * Math.cos(this.flipped);
+  }
+
+  /** Down again after a jump: well, badly, or neither. */
+  private comesDown(aloft: number): void {
+    const { hops, reels, flips, speed, spec } = this;
+    if (!this.tuned || hops > 1 || reels || aloft < LANDS.after || speed < LANDS.from) return;
+    const across = this.ahead < 0 ? 1 : Math.abs(this.aside) / speed;
+    // what floats comes down on a cushion, whichever way it lies
+    if (flips > 0 || (across > LANDS.bad && spec.kind !== 'hover')) {
+      this.lands = -1;
+      this.vx *= LANDS.keeps;
+      this.vy *= LANDS.keeps;
+    } else if (across < LANDS.good && !this.paid) {
+      this.paid = LANDS.rests;
+      this.lands = 1;
+      this.surge = Math.max(this.surge, LANDS.surge);
+      this.boost = Math.min(1, this.boost + LANDS.fills);
+    }
   }
 
   /** The springs: how high it stands and how it lies on the ground under its feet. */
@@ -656,9 +837,13 @@ export class Vehicle {
     this.up = this.z - mean;
     this.flying = this.up > 1.4;
     let thump = 0;
+    const { aloft } = this;
+    this.aloft = this.flying ? aloft + dt : 0;
+    if (was && !this.flying && !this.slams) this.comesDown(aloft);
     this.light = this.flying && (this.light || this.vz > LIGHT);
     if (this.slams && this.flying) this.vz = -SLAM.down;
-    else if (this.flying) this.vz -= (this.light && this.tuned ? this.tuned.air.fall : FALL) * dt;
+    else if (this.flying)
+      this.vz -= (this.light && this.tuned ? this.tuned.air.fall * spec.air.falls : FALL) * dt;
     else {
       if (this.slams) {
         this.slammed = this.slams;
@@ -668,7 +853,7 @@ export class Vehicle {
       } else if (was && this.vz < -70) {
         thump = -this.vz;
         // the springs take most of it, the rest throws it up again a little
-        this.vz *= 0.45;
+        this.vz *= this.tuned ? spec.air.bounces : 0.45;
         this.pitching += (Math.abs(this.pitch) > 0.05 ? -Math.sign(this.pitch) : 1) * thump * 0.012;
       }
       const k = sq(spec.spring);
@@ -681,7 +866,9 @@ export class Vehicle {
     this.z = Math.max(this.z + this.vz * dt, mean - 7);
     // how it would lie at rest, and how it leans: back when it pulls away, out of a bend; what
     // floats lies into it, like a boat
-    const nose = this.flying ? this.pitch : -Math.atan(climb) - clamp(push * 0.00022, -0.09, 0.06);
+    const nose = this.flying
+      ? this.pitch
+      : -Math.atan(climb) - clamp(push * 0.00022, -0.09, 0.06) * spec.sways;
     const side = this.flying ? this.roll : Math.atan(slant) + this.leans;
     if (spec.kind !== 'hover') thump = Math.max(thump, this.jars(dt, h));
     const s = spec.spring * 0.9;
@@ -704,7 +891,8 @@ export class Vehicle {
   /** How far a bend would have it lean at rest. */
   get leans(): number {
     const { spec, spin, ahead } = this;
-    return clamp(spin * ahead * (spec.kind === 'hover' ? -0.0003 : 0.00024), -0.15, 0.15);
+    const much = clamp(spin * ahead * (spec.kind === 'hover' ? -0.0003 : 0.00024), -0.15, 0.15);
+    return much * spec.sways;
   }
 
   /**
@@ -783,7 +971,8 @@ export class Vehicle {
   poses(v: Vehicle, x: number, y: number, a: number, lean: number): void {
     const { z, vz, pitch, flying, paved, holds, wet, near, ran, dip, gape, age, whirl } = v;
     Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, holds, wet, near, ran });
-    Object.assign(this, { dip, gape, age, whirl, reels: v.reels });
+    const { flips, goes, flipped } = v;
+    Object.assign(this, { dip, gape, age, whirl, reels: v.reels, flips, goes, flipped });
     this.roll = v.roll + lean;
     // its gun points where it points, whichever way its nose is shown
     this.aim = v.aim - turn(v.a, a);
@@ -822,16 +1011,18 @@ export class Vehicle {
       const up = Math.abs(Math.sin((this.ran / far) * Math.PI * 2)) * 3.5 - 4;
       bob = (up * far) / STRIDE - sinks(this.bend);
     } else if (kind === 'hover') bob = 1 + Math.sin(this.age * 2.9) * 0.9;
-    return hung(
-      WORLD,
-      this.x,
-      this.y,
-      this.z + bob,
-      this.roll * k,
-      this.pitch * k,
-      this.a,
-      this.stood,
-    );
+    return this.frames(bob, k, this.stood);
+  }
+
+  /** Where it is and how it lies, `bob` higher and with only so much `k` of its lean: over its middle
+   * while it flips. All that is on it goes by this. */
+  frames(bob: number, k: number, out: Mat4): Mat4 {
+    const { x, y, z, a, flipped, tumbles: over } = this;
+    const [roll, pitch] = [this.roll * k, this.pitch * k];
+    if (!over) return hung(WORLD, x, y, z + bob, roll, pitch, a, out);
+    const mid = (this.spec.hull.low + this.high) / 2;
+    hung(WORLD, x, y, z + mid, 0, over, a + flipped, out);
+    return hung(out, 0, 0, bob - mid, roll, pitch, -flipped, out);
   }
 
   private pose(): Pose {

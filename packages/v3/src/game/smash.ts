@@ -35,6 +35,10 @@ const BLOWS = 0.85;
  * much of its speed. It need not quite touch them: `wide` blocks off will do, and so much higher up
  * or lower down. A rival has to touch those who drive themselves. */
 const HOT = { from: 1.2, side: 0.9, keeps: 0.9, wide: 14, higher: 22 } as const;
+/** One that goes over in a flip hits as hard, whichever way its nose is, if it goes that fast (of what
+ * it does without a boost); it is up there a little, so it need not come as low. And it is led to
+ * somebody who is no further off than that. */
+const FLIPS = { from: 0.8, higher: 44, far: 340 } as const;
 /** Whoever goes for somebody on a boost is helped to: if that is no more than so far beside the way
  * they point, or so many blocks, or beside their nose if they do not point; and so many blocks off
  * at the most. */
@@ -203,7 +207,8 @@ export class Smash {
 
   /** Whether one goes so fast that it blows up whoever it hits. */
   hot(v: Vehicle): boolean {
-    return v.ahead > v.spec.top * (v.tuned?.zip ?? 1) * HOT.from;
+    const top = v.spec.top * (v.tuned?.zip ?? 1);
+    return v.flips > 0 && v.fierce ? v.speed > top * FLIPS.from : v.ahead > top * HOT.from;
   }
 
   /** What hands mean that point about at something, or hold the boost and point about at somebody:
@@ -216,7 +221,8 @@ export class Smash {
   /** What hands mean: whom they go for on a boost, or the thing they point at. Nothing of which
    * `but` says so. */
   goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
-    if (!c.boost || v.boost <= 0) {
+    const flips = c.jump && v.flying && v.hops > 0 && !this.game.world.air.slams;
+    if (!flips && (!c.boost || v.boost <= 0)) {
       if (c.want !== null) return this.thing(v, c.want, but);
       // whoever lets go of the keys means what is before the nose as it comes to rest
       const rests = v.a + v.spin / v.spec.nimble;
@@ -229,7 +235,7 @@ export class Smash {
     for (const o of this.game.vehicles) {
       if (!o.alive || o.safe > 0 || !this.bout.foes(v, o)) continue;
       const far = Math.hypot(o.x - v.x, o.y - v.y);
-      if (far > AIMS.far) continue;
+      if (far > (flips ? FLIPS.far : AIMS.far)) continue;
       const t = far / Math.max(260, v.speed);
       const [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
       const a = Math.atan2(y - v.y, x - v.x);
@@ -410,7 +416,12 @@ export class Smash {
     if (!p && !q) return false;
     // of two that come at each other like that the faster one has it
     const [by, hit] = p && (!q || a.speed >= b.speed) ? [a, b] : [b, a];
-    const t = bump(by, hit, HOT.higher, by.driven || !hit.driven ? HOT.wide : 0);
+    const t = bump(
+      by,
+      hit,
+      by.flips > 0 ? FLIPS.higher : HOT.higher,
+      by.driven || !hit.driven ? HOT.wide : 0,
+    );
     if (!t) return false;
     const { x, y, z } = t;
     const { game } = this;
@@ -437,7 +448,8 @@ export class Smash {
   /** Whether one is that fast and has the other before its nose. */
   private at(v: Vehicle, o: Vehicle): boolean {
     if (!this.hot(v) || o.safe > 0 || v.safe > 0 || !this.bout.foes(v, o)) return false;
-    return Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x))) < HOT.side;
+    const way = v.flips > 0 ? Math.atan2(v.vy, v.vx) : v.a;
+    return Math.abs(turn(way, Math.atan2(o.y - v.y, o.x - v.x))) < HOT.side;
   }
 
   // ---- against the boards

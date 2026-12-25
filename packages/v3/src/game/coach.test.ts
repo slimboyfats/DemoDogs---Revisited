@@ -44,6 +44,8 @@ describe('who has never played', () => {
   let learnt = 0;
   beforeAll(() => {
     ({ game } = blankGame('bruiser', undefined, 'arena'));
+    // what is on for all of them would cut short what is told here
+    game.twist = ['none'];
     begins(game);
     told = listens(game, new Coach(game, knows, () => learnt++), 60);
   });

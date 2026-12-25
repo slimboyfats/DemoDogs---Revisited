@@ -79,6 +79,45 @@ export function clap(
   }
 }
 
+/** One is down again after a jump: what flies off to both sides of it from under its wheels, gold if it
+ * came down well and rolls on, else dust. */
+export function touches(
+  fx: Effects,
+  x: number,
+  y: number,
+  z: number,
+  a: number,
+  { long, wide }: { readonly long: number; readonly wide: number },
+  vx: number,
+  vy: number,
+  well: boolean,
+): void {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    const on = (i / 15 - 0.5) * 2 * long * 0.8;
+    const [px, py] = [x + c * on - s * side * wide, y + s * on + c * side * wide];
+    if (!well) {
+      fx.dust(px, py, z, M.puff, 9);
+      continue;
+    }
+    const out = side * (90 + fx.cubes.roll() * 130);
+    fx.cubes.add({
+      x: px,
+      y: py,
+      z: z + 3,
+      vx: vx * 0.7 - s * out,
+      vy: vy * 0.7 + c * out,
+      vz: 50 + fx.cubes.roll() * 90,
+      size: 3.4 + fx.cubes.roll() * 2.4,
+      life: 0.34 + fx.cubes.roll() * 0.2,
+      m: i % 3 ? M.fireGold : M.white,
+      glow: 0.4,
+      drag: 3,
+    });
+  }
+}
+
 /** A bit of the trail one that fast leaves: it stays where it is and shrinks. */
 export function ribbon(fx: Effects, x: number, y: number, z: number, m: number): void {
   if (!fx.seen(x, y)) return;
