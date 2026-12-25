@@ -286,9 +286,14 @@ export class Showing {
     }
   }
 
-  /** It is over: whoever has won, on all of them. */
+  /** It is over: whoever has won, on all of them, once that is known. */
   private ends(p: Paper): void {
     const { bout, game } = this;
+    if (!game.stacks?.won) {
+      this.bands(p, DAWN, 40);
+      p.word(game.stacks ? 'WHO?' : 'TIME!', LAMPS.wide / 2, 14, 3, INK.white);
+      return;
+    }
     const k = bout.order[0]!;
     const { glad, helmet } = this.paint(k);
     const right = (FACE + 4 + LAMPS.wide) / 2;

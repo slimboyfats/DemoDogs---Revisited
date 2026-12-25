@@ -159,6 +159,8 @@ const TELLS = 60;
 /** How far to the side whoever has something to let go looks for somebody to let it go at; and how
  * much rather it is one who carries a lot, a part of 1 for so many cubes, up to `most`. */
 const LOOKS = { side: 0.8, loot: 2600, most: 0.2 } as const;
+/** For so many seconds time all but stands still once the time is up. */
+const ENDS = 0.85;
 /** What stands in an arena and nobody is after. */
 const RIM =
   /^(wall|tyres|kerb|stand|corner-stand|board|fan|flag|tower|street|bench|hydrant|bush|hedge|crag|hut)/;
@@ -591,18 +593,10 @@ export class Bout {
     game.did(game.me, 'round');
     if (this.won) game.did(game.me, 'win');
     game.rest((i) => this.mind(i));
-    const { won, even } = this;
-    const says = even
-      ? 'A DRAW!'
-      : this.teams
-        ? `${TEAMS[this.order[0]!]!.name} WINS`
-        : won
-          ? 'TOP DOG!'
-          : `${game.called(game.vehicles[this.order[0]!]!)} WINS`;
-    game.news.push({ text: says, big: true, tone: won ? 'good' : 'bad' });
-    game.noise('finish', game.me.x, game.me.y);
-    for (const v of game.vehicles)
-      if (!even && v.team === this.order[0] && v.alive) game.fx.confetti(v.x, v.y, v.z + 40, 60);
+    // who has won is told by what each of them has, stacked up under them (game/stacks.ts)
+    game.news.push({ text: 'TIME!', big: true });
+    game.noise('time', game.me.x, game.me.y);
+    game.behold(ENDS);
   }
 
   /** One goes up into the air. */
@@ -1155,20 +1149,23 @@ export class Bout {
 
   draw(r: Renderer, area: Area, cam: Camera): void {
     this.showing.draw(r);
-    this.scrap.draw(r, cam);
-    if (!this.game.podium) this.pads.draw(r, area);
-    this.drops.draw(r);
-    this.twists.draw(r);
-    this.wonder?.draw(r);
-    this.below.draw(r);
-    if (!this.teams) return;
     const { game } = this;
-    const { time } = game;
+    const { time, stacks } = game;
+    if (!stacks) {
+      this.scrap.draw(r, cam);
+      if (!game.podium) this.pads.draw(r, area);
+      this.drops.draw(r);
+      this.twists.draw(r);
+      this.wonder?.draw(r);
+      this.below.draw(r);
+    }
+    if (!this.teams) return;
     const me = game.shown();
     const from = eyeOf(cam);
     const eye = { x: from[0], y: from[1] };
     const up = me.spec.hull.high * 0.6 + (me.load?.box[3] ?? 0) * 0.3;
-    for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
+    // what was in them is stacked up by then
+    if (!stacks) for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
     if (this.twists.is('raid')) return;
     for (const [k, h] of this.arena.homes.entries()) {
       const near = Math.min(...[me, eye].map((p) => Math.hypot(p.x - h.x, p.y - h.y))) - h.r;

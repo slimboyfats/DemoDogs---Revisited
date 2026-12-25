@@ -121,6 +121,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   landing: 5.2,
   burst: 3.2,
   gong: 2.6,
+  time: 1.8,
   finish: 2.8,
   suspense: 2.3,
   triumph: 6.4,
@@ -1133,6 +1134,12 @@ export class Sound {
           this.barks(to, 0.7 + Math.random() * 1.1, (0.62 - i * 0.03) * v, at);
         }
         puff(2.3, 1250, 0.7, 0.42 * v, 'bandpass', 1.25, 0.4);
+        break;
+      case 'time':
+        // the horn of a great hall: it is over, for everybody at once
+        for (const f of [233, 235.4, 311, 349]) tone(f, 1.15, 0.17 * v, 'sawtooth', 0.985);
+        tone(58, 0.9, 0.7 * v, 'sine', 0.7);
+        puff(1.6, 1000, 0.7, 0.4 * v, 'bandpass', 1.2, 0.1);
         break;
       case 'finish':
         for (const [h, at, long] of FANFARE) {

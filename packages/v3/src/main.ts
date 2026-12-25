@@ -43,6 +43,7 @@ import { Full, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Crowning } from './ui/podium';
 import { Sheet } from './ui/sheet';
+import { Counting } from './ui/stacks';
 import { Standings } from './ui/standings';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
@@ -172,8 +173,8 @@ const auto = (game: Game): Mind =>
   (game.mission ? new Scout(game, 0) : new Rival(9, { fierce: 0.7, rough: 0.5, sharp: 0.8 }));
 
 /** Whether how it went is to be shown: the last of it is looked at first, a victory longer. */
-const settled = ({ over, mission }: Game): boolean =>
-  over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
+const settled = ({ over, mission, bout }: Game, counting: Counting): boolean =>
+  bout ? counting.told() : over !== null && over > (mission?.over === 'won' ? 4.2 : 2.6);
 
 /** Wait until the page has shown what it was given. */
 const shown = (): Promise<void> => new Promise((next) => setTimeout(next, 16));
@@ -280,12 +281,14 @@ async function play(open: Site): Promise<void> {
       game.draw(view());
       over?.say(game.news);
       over?.draw();
-      if (!over || !settled(game)) return;
+      counting?.draw();
+      if (!counting || !settled(game, counting)) return;
       racing(false);
       end.draw();
     };
     // `?hud` puts the display over the picture as well
     const over = query.has('hud') ? new Hud(game, buttons, new Coach(game, new Set())) : null;
+    const counting = over && new Counting(game);
     const end = new Board(
       game,
       () => undefined,
@@ -557,6 +560,7 @@ async function play(open: Site): Promise<void> {
     game.crowns(bestOf(was), ahead(was));
     crowning.show(was, make, online?.company ?? null);
   };
+  const counting = new Counting(game);
   const crowning = new Crowning(game, {
     onward: () => {
       if (online) return online.looked();
@@ -937,14 +941,17 @@ async function play(open: Site): Promise<void> {
     }
     sound?.hear(game.noises, game.ear);
     game.noises.length = 0;
+    counting.draw();
     if (game.waiting) {
       sound?.quiet();
       crowning.draw();
       return;
     }
-    sound?.engines(game, game.ear);
-    dressing.step(ms);
-    if (!settled(game)) return;
+    if (game.stacks) sound?.quiet();
+    else sound?.engines(game, game.ear);
+    // what was won in the last moment is told when one knows how it came out
+    if (!game.stacks || counting.told()) dressing.step(ms);
+    if (!settled(game, counting)) return;
     if (!$('#hud').hidden) ends();
     online?.counts();
     if (cup()) return;

@@ -161,8 +161,9 @@ export class View {
   camera(aspect = this.aspect, zoom = this.zoom): Camera {
     this.aspect = aspect;
     this.zoom = zoom;
-    const { me, fx, podium, time: t } = this.game;
+    const { me, fx, podium, stacks, time: t } = this.game;
     if (podium) return podium.camera(fx.shake);
+    if (stacks) return stacks.camera(fx.shake, aspect);
     const f = this.at ?? me;
     const { off } = this;
     const s = fx.shake;

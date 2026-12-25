@@ -1,0 +1,97 @@
+/* ---- the end of a round: what everybody has is stacked up under them */
+#stacks {
+  position: fixed;
+  inset: 0;
+}
+/* there is nothing left to drive */
+.counted #hud,
+.counted #gear,
+.counted #names {
+  display: none;
+}
+#stacks .feet > div,
+#stacks .faces b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  text-align: center;
+  font-weight: 900;
+  line-height: 1;
+}
+#stacks .feet > div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 8.2%;
+  translate: -50% 3px;
+}
+#stacks .feet b {
+  position: static;
+  translate: none;
+  scale: 1;
+  padding: 3px 6px 5px;
+  font-size: 11px;
+}
+#stacks .feet .me b {
+  background: var(--yellow);
+}
+#stacks .feet u {
+  font-size: 19px;
+  text-decoration: none;
+  -webkit-text-stroke: 5px var(--navy);
+  paint-order: stroke fill;
+  opacity: 0;
+}
+#stacks .feet .there u {
+  opacity: 1;
+}
+#stacks .feet .me u {
+  color: var(--yellow);
+}
+#stacks .feet small {
+  font-size: 9px;
+  font-weight: 900;
+  color: var(--yellow);
+  -webkit-text-stroke: 3px var(--navy);
+  paint-order: stroke fill;
+  opacity: 0;
+}
+#stacks.named .feet small {
+  opacity: 1;
+}
+#stacks .faces b {
+  -webkit-text-stroke: 7px var(--navy);
+  paint-order: stroke fill;
+}
+#stacks .place {
+  translate: -50% 5px;
+  font-size: 22px;
+  scale: 0;
+}
+#stacks .place.there {
+  scale: 1;
+}
+#stacks .place.first {
+  color: var(--yellow);
+}
+#stacks .sum {
+  translate: -50% 8px;
+  font-size: 44px;
+  font-variant-numeric: tabular-nums;
+}
+#stacks h2 {
+  position: absolute;
+  margin: 0;
+  right: var(--right);
+  top: 12%;
+  width: 27%;
+  text-align: center;
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 0.95;
+  -webkit-text-stroke: 8px var(--navy);
+  paint-order: stroke fill;
+}
+#stacks.won h2 {
+  opacity: 0;
+}
