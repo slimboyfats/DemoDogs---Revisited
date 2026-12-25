@@ -830,7 +830,8 @@ async function play(open: Site): Promise<void> {
   // whatever is tapped is heard, but for what one drives with
   document.addEventListener('click', ({ target }) => {
     const b = (target as Element).closest('button');
-    if (b && !b.closest('#hud')) sound?.tap(b.matches('.go') ? 'go' : 'tap');
+    if (!b || b.closest('#hud')) return;
+    sound?.tap(b.matches('.go') ? 'go' : b.matches('.step, #dots *') ? 'step' : 'tap');
   });
   const test = new SpeedTest($('#speed'), () => `${r.chip}, copies ${r.ways}`, {
     sharpen,
@@ -889,6 +890,7 @@ async function play(open: Site): Promise<void> {
     else Reflect.deleteProperty(set.cups, rules);
     takes(now);
     comesIn(now);
+    counting.close();
     standings.show(now, make, null);
   };
   /** If a cup is over it is kept where the one here came in. */

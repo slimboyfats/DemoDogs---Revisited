@@ -2,7 +2,7 @@
  * What is heard of the page itself: a finger on it, and what flies by on the way from one screen to
  * another. All of it is wood on wood, as what is played for, and quiet, as one hears it often.
  */
-export type Tap = 'tap' | 'go' | 'step' | 'comes' | 'leaves' | 'snaps';
+export type Tap = 'tap' | 'go' | 'step' | 'comes' | 'leaves';
 
 /** The two bricks everything is built of (sound.ts). */
 export interface Bricks {
@@ -33,6 +33,7 @@ export const TAPS: Readonly<Record<Tap, (b: Bricks) => void>> = {
       b.tone(f, i === 2 ? 0.28 : 0.07, 0.09, 'square', 1, i * 0.055);
     });
   },
+  /** On to the next one of a row. */
   step: (b) => clack(b, 560, 0.6),
   /** A gust, and a wall stands there. */
   comes: (b) => {
@@ -41,9 +42,4 @@ export const TAPS: Readonly<Record<Tap, (b: Bricks) => void>> = {
     b.tone(92, 0.16, 0.5, 'sine', 0.6, 0.22);
   },
   leaves: (b) => b.puff(0.24, 1700, 0.9, 0.42, 'bandpass', 0.35),
-  /** A handful of them that come together, one after another, until it is whole. */
-  snaps: (b) => {
-    for (let i = 0; i < 7; i++) clack(b, 330 + i * 55, 0.35 + i * 0.05, i * 0.04);
-    b.tone(120, 0.12, 0.45, 'sine', 0.6, 0.29);
-  },
 };

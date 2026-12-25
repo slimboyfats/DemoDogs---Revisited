@@ -216,6 +216,7 @@ export class Magnets {
     if (me === was) return;
     this.left = left;
     this.gone = this.game.time;
+    if (left.length) this.game.noise('pins', me.x, me.y, 0.2);
     this.calls(me, PICKED, 0);
   }
 
@@ -314,7 +315,7 @@ export class Magnets {
       for (const [i, f] of all.entries()) {
         if (f.heard || f.home > t) continue;
         f.heard = true;
-        game.noise('snap', v.x, v.y, 0.5, (i + 1) / all.length);
+        game.noise('snap', v.x, v.y, m.way.lies ? 0.5 : 0.9, (i + 1) / all.length);
       }
       if (m.done || t < whole) continue;
       // there it is
@@ -322,6 +323,7 @@ export class Magnets {
       game.fx.thump(v.x, v.y, v.z, 150, game.world.land.top(v.x, v.y));
       game.fx.jolt(v.x, v.y, 1.4);
       game.noise('land', v.x, v.y, 0.4);
+      if (game.waiting) game.bark(v);
     }
     this.makes = this.makes.filter((m) => this.since(m.began) < m.whole + GIVES.takes);
   }
