@@ -48,6 +48,7 @@ import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
 import { Stocks } from './game/stocks';
 import { fill, inPaint, needs, soon } from './work/shelf';
+import { Stocker } from './work/stock';
 import { Layout } from './world/layout';
 import type { Rules } from './world/pitch';
 import { Scene } from './world/scene';
@@ -98,6 +99,8 @@ const first =
   pickOf(ARENA_NAMES, set.arena) ??
   'arena';
 const pool = new Pool(crew);
+/** What the arenas are built of is laid in while nobody plays, the one that is there before the rest. */
+const stocker = new Stocker(pool, [first, ...ARENA_NAMES.filter((n) => n !== first)]);
 
 /** The one of them that is called so. */
 function pickOf<T extends string>(all: readonly T[], name?: string | null): T | undefined {
@@ -876,6 +879,10 @@ async function play(open: Site): Promise<void> {
   });
   /** For how long the page itself has been at work since the last picture, in milliseconds. */
   let worked = 0;
+  /** For how long there has been nothing but something to pick or to read, and whether that is long
+   * enough for the builders to do what nobody waits for. */
+  let calm = 0;
+  const free = (): boolean => calm > 2000 && !away && !document.hidden;
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
     const from = performance.now();
@@ -901,6 +908,8 @@ async function play(open: Site): Promise<void> {
     // nothing is gained by more of them while there is only something to pick or to read
     const rests = !test.running && (game.waiting || Boolean($('#hud').hidden));
     pace.rests = rests;
+    calm = rests ? calm + ms : 0;
+    stocker.goes(free);
     if (!test.running && !rests && !away) pace.frame(ms, own);
     r.scale = pace.scale;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);

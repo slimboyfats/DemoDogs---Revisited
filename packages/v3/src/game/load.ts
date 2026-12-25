@@ -76,47 +76,63 @@ const ABOUT = [-1, 0, 1].flatMap((dx) =>
   ),
 );
 
+/** The six next to one, in cells to go on by. */
+const SIDES = [1, -1, NX, -NX, NX * NY, -NX * NY] as const;
+
 /** Cells in the order of what they cost, the cheapest first; one may get cheaper while it waits. */
 class Nearest {
-  private readonly heap: { c: number; at: number }[] = [];
+  /** Which cells wait, and what each cost as it was put there. */
+  private readonly cells: number[] = [];
+  private readonly costs: number[] = [];
 
   constructor(private readonly cost: Float32Array) {}
 
   push(c: number): void {
-    const { heap } = this;
-    const e = { c, at: this.cost[c]! };
-    let i = heap.push(e) - 1;
+    const { cells, costs } = this;
+    const at = this.cost[c]!;
+    let i = cells.push(c) - 1;
+    costs.push(at);
     while (i > 0) {
       const up = (i - 1) >> 1;
-      if (heap[up]!.at <= e.at) break;
-      heap[i] = heap[up]!;
+      if (costs[up]! <= at) break;
+      cells[i] = cells[up]!;
+      costs[i] = costs[up]!;
       i = up;
     }
-    heap[i] = e;
+    cells[i] = c;
+    costs[i] = at;
   }
 
   /** The next one, or -1. */
   pop(): number {
-    const { heap, cost } = this;
-    for (;;) {
-      const first = heap[0];
-      if (!first) return -1;
-      const e = heap.pop()!;
-      if (heap.length) {
-        let i = 0;
-        for (;;) {
-          let k = i * 2 + 1;
-          if (k >= heap.length) break;
-          if (k + 1 < heap.length && heap[k + 1]!.at < heap[k]!.at) k++;
-          if (heap[k]!.at >= e.at) break;
-          heap[i] = heap[k]!;
-          i = k;
-        }
-        heap[i] = e;
-      }
+    const { cells, costs, cost } = this;
+    while (cells.length) {
+      const c = cells[0]!;
+      const at = costs[0]!;
+      this.sinks(cells.pop()!, costs.pop()!);
       // it was there before, at a higher cost, or is taken by now
-      if (first.at === cost[first.c]) return first.c;
+      if (at === cost[c]) return c;
     }
+    return -1;
+  }
+
+  /** Put the last one where there is room now that the first is gone. */
+  private sinks(c: number, at: number): void {
+    const { cells, costs } = this;
+    const many = cells.length;
+    if (!many) return;
+    let i = 0;
+    for (;;) {
+      let k = i * 2 + 1;
+      if (k >= many) break;
+      if (k + 1 < many && costs[k + 1]! < costs[k]!) k++;
+      if (costs[k]! >= at) break;
+      cells[i] = cells[k]!;
+      costs[i] = costs[k]!;
+      i = k;
+    }
+    cells[i] = c;
+    costs[i] = at;
   }
 }
 
@@ -145,23 +161,7 @@ export function seatsOf(stock: Stock, spec: Spec): Seats {
 
   const index = (i: number, j: number, k: number): number => (k * NY + j) * NX + i;
   const filled = new Uint8Array(NX * NY * NZ);
-  const cellOf = (x: number, y: number, z: number): number => {
-    const [i, j, k] = [
-      Math.floor(x / EDGE) + ROOM.x,
-      Math.floor(y / EDGE) + ROOM.y,
-      Math.floor(z / EDGE),
-    ];
-    return i < 0 || j < 0 || k < 0 || i >= NX || j >= NY || k >= NZ ? -1 : index(i, j, k);
-  };
-  for (const p of rig.parts) {
-    if (p.off || rides(p)) continue;
-    const { cells } = p.vol;
-    for (let i = 0; i < cells.length; i++) {
-      if (!cells[i]) continue;
-      const c = cellOf(...p.place(i));
-      if (c >= 0) filled[c] = Math.min(255, filled[c]! + 1);
-    }
-  }
+  for (const p of rig.parts) if (!p.off && !rides(p)) fills(filled, p);
 
   // wheels and tracks go on turning, and nothing drags along the ground
   const shut = (i: number, j: number, k: number): boolean => {
@@ -181,13 +181,21 @@ export function seatsOf(stock: Stock, spec: Spec): Seats {
   // from cell to cell, all about each: so it gets round, and not a diamond
   const cost = new Float32Array(filled.length).fill(Infinity);
   const next = new Nearest(cost);
+  // how uneven it is at a cell, once that was asked for: at one that is taken or shut it costs too much
+  const rough = new Float64Array(filled.length).fill(-1);
+  const uneven = (c: number, i: number, j: number, k: number): number =>
+    (rough[c] = filled[c]! >= TAKEN || shut(i, j, k) ? Infinity : dice(i, j, k) * FAR.rough);
   const beside = (i: number, j: number, k: number, much: number): void => {
-    for (const { dx, dy, dz, far } of ABOUT) {
-      const [a, b, d] = [i + dx, j + dy, k + dz];
+    for (let n = 0; n < ABOUT.length; n++) {
+      const o = ABOUT[n]!;
+      const a = i + o.dx;
+      const b = j + o.dy;
+      const d = k + o.dz;
       if (a < 1 || b < 1 || d < 1 || a >= NX - 1 || b >= NY - 1 || d >= NZ - 1) continue;
       const c = index(a, b, d);
-      const to = much + far + dice(a, b, d) * FAR.rough;
-      if (filled[c]! >= TAKEN || to >= cost[c]! || shut(a, b, d)) continue;
+      const was = rough[c]!;
+      const to = much + o.far + (was < 0 ? uneven(c, a, b, d) : was);
+      if (to >= cost[c]!) continue;
       cost[c] = to;
       next.push(c);
     }
@@ -202,25 +210,30 @@ export function seatsOf(stock: Stock, spec: Spec): Seats {
 
   const at = new Float32Array(FULL * 3);
   const seat = new Int32Array(filled.length).fill(-1);
+  const cells: number[] = [];
   for (let n = 0; n < FULL; n++) {
     const c = next.pop();
     if (c < 0) break;
-    const [i, j, k] = [c % NX, Math.floor(c / NX) % NY, Math.floor(c / NX / NY)];
-    at.set([(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, (k + 0.5) * EDGE], n * 3);
+    const i = c % NX;
+    const j = Math.floor(c / NX) % NY;
+    const k = Math.floor(c / NX / NY);
+    at[n * 3] = (i + 0.5 - ROOM.x) * EDGE;
+    at[n * 3 + 1] = (j + 0.5 - ROOM.y) * EDGE;
+    at[n * 3 + 2] = (k + 0.5) * EDGE;
+    cells.push(c);
     seat[c] = n;
     beside(i, j, k, cost[c]!);
     cost[c] = -1;
   }
   // from how many of them on there is something on every side of one
   const hides = new Float32Array(FULL);
-  for (const [c, n] of seat.entries()) {
-    if (n < 0) continue;
-    for (const d of [1, -1, NX, -NX, NX * NY, -NX * NY]) {
-      if (filled[c + d]! >= TAKEN) continue;
-      const by = seat[c + d]!;
+  for (let n = 0; n < cells.length; n++)
+    for (const d of SIDES) {
+      const c = cells[n]! + d;
+      if (filled[c]! >= TAKEN) continue;
+      const by = seat[c]!;
       hides[n] = Math.max(hides[n]!, by < 0 ? Infinity : by + 1);
     }
-  }
 
   const reaches = (f: (x: number, y: number, z: number) => number, least: number): Float32Array => {
     const l = new Float32Array(FULL + 1);
@@ -242,6 +255,36 @@ export function seatsOf(stock: Stock, spec: Spec): Seats {
   };
   known.set(spec, seats);
   return seats;
+}
+
+/** Count how many blocks of a part there are in each cell. */
+function fills(filled: Uint8Array, { vol, m }: RigPart): void {
+  const { sx, sy, sz } = vol;
+  for (let k = 0; k < sz; k++)
+    for (let j = 0; j < sy; j++)
+      fillRow(filled, vol.cells, (k * sy + j) * sx, sx, m, j + 0.5, k + 0.5);
+}
+
+/** A row of them at a time: a browser is quick at a short thing done over and over. */
+function fillRow(
+  filled: Uint8Array,
+  cells: Uint8Array,
+  from: number,
+  long: number,
+  m: Mat4,
+  b: number,
+  c: number,
+): void {
+  for (let n = 0; n < long; n++) {
+    if (!cells[from + n]) continue;
+    const a = n + 0.5;
+    const i = Math.floor((m[0]! * a + m[4]! * b + m[8]! * c + m[12]!) / EDGE) + ROOM.x;
+    const j = Math.floor((m[1]! * a + m[5]! * b + m[9]! * c + m[13]!) / EDGE) + ROOM.y;
+    const k = Math.floor((m[2]! * a + m[6]! * b + m[10]! * c + m[14]!) / EDGE);
+    if (i < 0 || j < 0 || k < 0 || i >= NX || j >= NY || k >= NZ) continue;
+    const at = (k * NY + j) * NX + i;
+    if (filled[at]! < 255) filled[at]!++;
+  }
 }
 
 /** The same for a weapon over the nose, whose foot is as wide as a hand is long. */

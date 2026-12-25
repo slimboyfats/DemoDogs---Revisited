@@ -6,8 +6,8 @@ import { Pool } from './pool';
 /** A builder that does nothing until it is told to. */
 class Slow {
   onmessage: ((e: { data: unknown }) => void) | null = null;
-  readonly has: { id: number; job: { name: string } }[] = [];
-  postMessage(what: { id: number; job: { name: string } }): void {
+  readonly has: { id: number; job: { name: string }; looks: boolean }[] = [];
+  postMessage(what: { id: number; job: { name: string }; looks: boolean }): void {
     this.has.push(what);
   }
   finishes(): void {
@@ -90,6 +90,29 @@ describe('the pool of builders', () => {
     expect(all.map((b) => b.has.length)).toEqual([2, 2]);
     all[0]!.finishes();
     expect(names(all[0]!)).toEqual(['c', 'short', 'e']);
+  });
+
+  it('asks for many at a time of what only has to be fetched', () => {
+    const { all, pool: p } = pool(1);
+    p.looks = true;
+    for (let i = 0; i < 40; i++)
+      p.do(
+        { kind: 'thing', name: `${i}` } as Job,
+        () => undefined,
+        () => -1,
+      );
+    expect(all[0]!.has.length).toBe(40);
+    expect(all[0]!.has.every((h) => h.looks)).toBe(true);
+    p.looks = false;
+    // what is on its way as something to fetch is over with as such
+    while (all[0]!.has.length) all[0]!.finishes();
+    for (let i = 0; i < 40; i++)
+      p.do(
+        { kind: 'thing', name: `${i}` } as Job,
+        () => undefined,
+        () => -1,
+      );
+    expect(all[0]!.has.length).toBe(2);
   });
 
   it('hands out all that is missed when the page will not come to it for a while', () => {

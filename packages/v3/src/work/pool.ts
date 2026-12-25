@@ -1,3 +1,4 @@
+import { isKept } from './cellar';
 import { HERE } from './here';
 import { work, type Done, type Job } from './jobs';
 
@@ -20,7 +21,8 @@ const LONG = 3;
 const LONGS: ReadonlySet<Job['kind']> = new Set([
   ...(['thing', 'vehicle', 'painted', 'plain', 'beyond'] as const),
 ]);
-const handsFor = ({ kind }: Job): number => (LONGS.has(kind) ? LONG : 1);
+/** What only has to be fetched is next to nothing: the more of that is asked for at a time the better. */
+const LIGHT = 1 / 8;
 /** They are waited for so long at most, in ms: one that never comes must not keep a page shut. */
 const LATEST = 3000;
 
@@ -32,8 +34,10 @@ const LATEST = 3000;
 export class Pool {
   private readonly builders: { w: Worker; busy: number }[] = [];
   private readonly waiting: Waiting[] = [];
-  private readonly out = new Map<number, Waiting>();
+  private readonly out = new Map<number, Waiting & { readonly hands: number }>();
   private next = 1;
+  /** Whether some of what is asked for was made before and lies on the phone (cellar.ts). */
+  looks = false;
   /** Once every builder is there (or late). One that was just sent for only hears of its first jobs
    * when the page has nothing to do for a moment, so whoever has much to do waits for this first. */
   readonly there: Promise<void>;
@@ -52,7 +56,7 @@ export class Pool {
         }
         const it = this.out.get(data.id)!;
         this.out.delete(data.id);
-        b.busy -= handsFor(it.job);
+        b.busy -= it.hands;
         it.then(data.done);
         this.deal();
       };
@@ -109,9 +113,12 @@ export class Pool {
       if (!waiting.length || (b.busy >= HANDS.usual && low >= 0)) return;
       const [w] = waiting.splice(best, 1);
       const id = this.next++;
-      this.out.set(id, w!);
-      b.busy += handsFor(w!.job);
-      b.w.postMessage({ id, job: w!.job });
+      const { job } = w!;
+      const looks = this.looks && isKept(job);
+      const hands = looks ? LIGHT : LONGS.has(job.kind) ? LONG : 1;
+      this.out.set(id, { ...w!, hands });
+      b.busy += hands;
+      b.w.postMessage({ id, job, looks });
     }
   }
 }

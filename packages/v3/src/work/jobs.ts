@@ -47,7 +47,10 @@ export type Job =
       bears: number;
       propped: boolean;
     }
-  | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number };
+  | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number }
+  /** Lay in what is needed for a world, the `n`th thing of that (stock.ts); only a builder has a
+   * cellar. */
+  | { kind: 'stock'; world: WorldName; n: number };
 
 export type Size = readonly [number, number, number];
 
@@ -62,6 +65,8 @@ export interface Done {
   square: SquareMade;
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
+  /** Of how many, and whether it lies there now. */
+  stock: { readonly many: number; readonly kept: boolean };
 }
 
 /** A vehicle with the pictures of all its parts, by their blocks: many a part is there twice. */
@@ -134,6 +139,8 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         );
       case 'shatter':
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
+      case 'stock':
+        return { many: 0, kept: false };
     }
   };
   return done() as Done[J['kind']];
@@ -162,6 +169,7 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
     if (s.distant) far(s.distant);
     for (const c of s.crowd ?? []) mesh(c.mesh);
   };
+  if ('kept' in done) return out;
   if ('vol' in done) shape(done);
   else if ('looks' in done) far(done);
   else if ('colours' in done) give(done.colours);

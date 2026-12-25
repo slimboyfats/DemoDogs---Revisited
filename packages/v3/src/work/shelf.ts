@@ -6,7 +6,7 @@ import type { Paint } from '../game/prizes';
 import { THINGS } from '../models/things';
 import type { Layout } from '../world/layout';
 import { worldOf } from '../world/worlds';
-import { work, type Assembled } from './jobs';
+import { work, type Assembled, type Job } from './jobs';
 import type { Pool } from './pool';
 
 /**
@@ -92,28 +92,29 @@ export function fill(
   return Promise.all(names.map(one)).then(() => undefined);
 }
 
+/** The job it is to make something of that name. */
+export function jobOf(
+  name: string,
+  afar: boolean,
+): Job & { kind: 'thing' | 'vehicle' | 'painted' } {
+  if (name in THINGS) return { kind: 'thing', name, afar };
+  const [make, paint] = name.split('+') as [Make, Paint?];
+  return paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make };
+}
+
 function makes(pool: Pool, name: string, afar: boolean): Promise<void> {
   // what was asked for first is wanted first
   const rank = order++ - 1e6;
   return new Promise((ready) => {
-    const got = (put: () => void): void => {
-      put();
-      ready();
-    };
-    if (name in THINGS)
-      pool.do(
-        { kind: 'thing', name, afar },
-        (s) => got(() => things.set(name, { ...s, vol: volume(s.vol) })),
-        () => rank,
-      );
-    else {
-      const [make, paint] = name.split('+') as [Make, Paint?];
-      pool.do(
-        paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make },
-        (a) => got(() => vehicles.set(name, whole(a))),
-        () => rank,
-      );
-    }
+    pool.do(
+      jobOf(name, afar),
+      (done) => {
+        if ('vol' in done) things.set(name, { ...done, vol: volume(done.vol) });
+        else vehicles.set(name, whole(done));
+        ready();
+      },
+      () => rank,
+    );
   });
 }
 

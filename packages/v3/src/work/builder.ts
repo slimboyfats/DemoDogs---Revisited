@@ -1,14 +1,36 @@
 import './here';
 import '../engine/exact';
-import { owned, work, type Job } from './jobs';
+import type { WorldName } from '../world/worlds';
+import { Cellar, isKept } from './cellar';
+import { owned, work, type Done, type Job } from './jobs';
+import { jobsFor } from './stock';
+import { LOOKS } from './stocked';
 
 /** One builder: takes a job, does it, sends back what came of it. */
 const me = self as unknown as {
-  onmessage: (e: MessageEvent<{ id: number; job: Job }>) => void;
+  readonly name: string;
+  onmessage: (e: MessageEvent<{ id: number; job: Job; looks: boolean }>) => void;
   postMessage: (m: unknown, owned: Transferable[]) => void;
 };
 
-me.onmessage = ({ data: { id, job } }) => {
-  const done = work(job);
-  me.postMessage({ id, done }, owned(done));
+/** Where what was made before lies: whether there is anything one is told as one is sent for, and with
+ * each job. */
+const cellar = new Cellar();
+if (me.name === LOOKS) cellar.opens();
+
+/** What is needed for each world that is laid in. */
+const lists = new Map<WorldName, readonly Job[]>();
+
+async function lays(world: WorldName, n: number): Promise<Done['stock']> {
+  let list = lists.get(world);
+  if (!list) lists.set(world, (list = jobsFor(world)));
+  const job = list[n]!;
+  return { many: list.length, kept: await cellar.keeps(job, () => work(job)) };
+}
+
+me.onmessage = ({ data: { id, job, looks } }) => {
+  const sends = (done: Done[Job['kind']]): void => me.postMessage({ id, done }, owned(done));
+  if (job.kind === 'stock') void lays(job.world, job.n).then(sends);
+  else if (looks && isKept(job)) void cellar.finds(job).then((done) => sends(done ?? work(job)));
+  else sends(work(job));
 };
