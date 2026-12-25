@@ -65,6 +65,7 @@ import {
   western,
   WESTERNS,
 } from './gulch';
+import { LOOSE, PONIED } from './horses';
 import { MUSHING, TEAM } from './huskies';
 import { WORN } from './hats';
 import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
@@ -258,6 +259,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'steam-puff': steamPuff,
   ...ROBBED,
   ...BURGLED,
+  ...LOOSE,
   ...FROST_BOUND,
   mine,
   'mine-lamp': () => block(M.tail),
@@ -321,6 +323,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...RUSH,
   ...HEIST,
   ...BURGLARS,
+  ...PONIED,
   icebreaker: TIMBER,
   'breaker-ice': TIMBER,
   ...FROZEN,

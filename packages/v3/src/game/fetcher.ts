@@ -425,7 +425,7 @@ export class Fetcher implements Mind {
       const { hold, launches } = s.model.kind;
       if (hold === 'none' || launches === 'row' || bout.rim(s)) return;
       // what those are worth they say themselves
-      if (launches === 'shot' || launches === 'helm') return;
+      if (launches === 'shot' || launches === 'helm' || launches === 'herd') return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));

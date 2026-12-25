@@ -98,7 +98,6 @@ const NATURES: Readonly<Record<Make, Nature>> = {
 };
 /** What else it is to have got somebody, by what is said of it. */
 const HOWS: Readonly<Record<string, Deed>> = {
-  FLATTENED: 'flat',
   SQUASHED: 'squash',
   SWALLOWED: 'swallow',
 };
@@ -315,6 +314,8 @@ export interface Noise {
     | 'coins'
     | 'foghorn'
     | 'ufo'
+    | 'neigh'
+    | 'boing'
     | 'drum'
     | 'horn'
     | 'winds'
@@ -1046,7 +1047,6 @@ export class Game {
       }
       if (running && this.bout) c = this.bout.tricks.drives(v, c);
       const thump = v.step(this.dt, c, this.footing(v));
-      if (v.flying) this.did(v, 'air', this.dt);
       this.find(v);
       if (v === this.me) this.ahead.step();
       // whatever carries it sees to all the rest

@@ -86,6 +86,7 @@ export class Rocket implements Wonder {
     return false;
   }
 
+  readonly deed = 'liftoff';
   readonly tips = ['Ram the rocket: blocks rain where you push it'] as const;
 
   get ready(): boolean {

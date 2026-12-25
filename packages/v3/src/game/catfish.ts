@@ -237,6 +237,7 @@ export class Catfish implements Wonder {
 
   // ---- how it is with it
 
+  readonly deed = 'bait';
   get tips(): readonly string[] {
     return this.bout.teams ? TIPS.teams : TIPS.solo;
   }

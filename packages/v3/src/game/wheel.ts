@@ -148,12 +148,17 @@ export class Wheel implements Wonder {
 
   // ---- how it is with it
 
+  readonly deed = 'rolls';
   get tips(): readonly string[] {
     return this.bout.teams ? TIPS.teams : TIPS.solo;
   }
 
   get ready(): boolean {
     return this.does === 'stands';
+  }
+
+  get going(): boolean {
+    return this.does === 'rolls';
   }
 
   get speed(): number {

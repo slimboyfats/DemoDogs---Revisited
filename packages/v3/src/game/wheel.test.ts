@@ -92,7 +92,7 @@ describe('the giant wheel', () => {
     waits(foe, a, 800, 3);
     expect(foe.alive).toBe(false);
     const { deeds } = stage.game;
-    expect([deeds.of('flat'), deeds.of('wreck')]).toEqual([1, 1]);
+    expect(deeds.of('wreck')).toBe(1);
   });
 
   it('only shoves its own out of its way', () => {

@@ -75,6 +75,8 @@ const APART: Partial<Record<Noise['what'], number>> = {
   coins: 0.08,
   foghorn: 0.4,
   ufo: 0.3,
+  neigh: 0.12,
+  boing: 0.06,
   horn: 0.02,
 };
 /** What is heard through the wall, and comes back from afar. */
@@ -1071,6 +1073,41 @@ export class Sound {
         this.hum(g, 123.5 * voice, 131 * voice, long, 0.4, 'triangle');
         break;
       }
+      case 'neigh': {
+        // a horse of wood: up it goes, shakes its head all the way down, and snorts
+        const f = 760 * voice * jit;
+        const shakes = Array.from({ length: 11 }, (_, i): Path[number] => [
+          0.14 + i * 0.055,
+          f * (1.55 - i * 0.075) * (i % 2 ? 0.86 : 1.06),
+        ]);
+        this.voice(
+          to,
+          [[0, f * 0.9], ...shakes],
+          [
+            [0, 900],
+            [0.16, 2600],
+            [0.69, 1100],
+          ],
+          0.5 * v,
+          { q: 1.1 },
+        );
+        for (let i = 0; i < 4; i++)
+          puff(0.03, 520, 1.6, 0.7 * v, 'bandpass', 0.8, 0.74 + i * 0.045);
+        break;
+      }
+      case 'boing':
+        // a pole with a spring at its foot
+        tone(190 * jit, 0.16, 0.45 * v, 'triangle', 2.1);
+        for (let i = 0; i < 3; i++)
+          tone(
+            400 * jit - i * 40,
+            0.05,
+            (0.2 - i * 0.05) * v,
+            'sine',
+            i % 2 ? 1.3 : 0.8,
+            0.08 + i * 0.045,
+          );
+        break;
       case 'coins':
         // a wagon full of gold goes everywhere
         for (let i = 0; i < 20; i++) {

@@ -5,6 +5,7 @@ import type { Bout } from './bout';
 import { Cannon } from './cannon';
 import { Catfish } from './catfish';
 import type { Game } from './game';
+import type { Deed } from './prizes';
 import { Rocket } from './rocket';
 import { Towers } from './towers';
 import type { Vehicle } from './vehicle';
@@ -69,6 +70,8 @@ export interface WayOut {
 export interface Wonder {
   /** What whoever drives is told of it: first what it is there for. */
   readonly tips: readonly string[];
+  /** What one has done with it once one knows that. */
+  readonly deed: Deed;
   /** The great things there are, if it stands for more than one. */
   readonly parts?: readonly Wonder[];
   /** What whoever drives here had better do right now, if they have to do with it. */

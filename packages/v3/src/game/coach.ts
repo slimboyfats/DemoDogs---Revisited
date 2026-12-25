@@ -2,7 +2,6 @@ import { turn } from '../world/course';
 import type { Rules } from '../world/pitch';
 import type { Bout } from './bout';
 import type { Game } from './game';
-import type { Deed } from './prizes';
 import { STARTS } from './starts';
 import type { Wonder } from './wonder';
 
@@ -187,12 +186,6 @@ const THEN: readonly Lesson[] = [
     counts: ({ me }) => Number(me.slams > 0),
   },
 ];
-/** What one has done with the great thing of an arena, once one knows what it is there for. */
-const SETS_OFF: readonly Deed[] = [
-  ...(['liftoff', 'rolls', 'row', 'bait'] as const),
-  ...(['shot', 'rob', 'sail', 'burgle'] as const),
-];
-
 /** What is told now: since when, and how much there was of what they are to do. */
 interface Told {
   readonly lesson: Lesson;
@@ -314,12 +307,17 @@ export class Coach {
     const [what, more]: [Lesson[], Lesson[]] = [[], []];
     for (const w of great?.parts ?? (great ? [great] : [])) {
       const [first = '', ...others] = w.tips;
+      // whoever has done it has seen what comes of it
+      if (this.game.deeds.of(w.deed) && !this.told && !knows.has(first)) {
+        knows.add(first);
+        this.learns();
+      }
       what.push({
         id: first,
         says: first,
         when: () =>
           clock > GREAT.from && this.sees(w, clock > GREAT.after ? GREAT.far : GREAT.near),
-        counts: ({ deeds }) => SETS_OFF.reduce((n, d) => n + deeds.of(d), 0),
+        counts: ({ deeds }) => deeds.of(w.deed),
       });
       for (const says of others) {
         const from = GREAT.after + GREAT.next * (more.length + 1);

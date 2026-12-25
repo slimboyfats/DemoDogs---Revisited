@@ -49,10 +49,11 @@ const SPILLS = { out: 70, more: 210, up: 60, high: 170 } as const;
 const LIFTS = { r: 0.94, up: 90, more: 420, in: 7, turns: 2.4 } as const;
 /** Whoever leaps at it gets there: so soon they are on the way to where it will be, if somebody drives
  * them and if not, and no slower than that; to its belly or over its top, as high as they would have
- * been by themselves, and down onto it once they are over that part of it. One who slams down is led
- * onto it from so far beside it. */
+ * been by themselves, and down onto it once they are over that part of it; unless it is off meanwhile,
+ * and that would take so many seconds. One who slams down is led onto it from so far beside it. */
 const LURES = {
-  ...{ driver: 5, other: 3, least: 230, low: 0.25, top: 12, in: 0.7, most: 300, beside: 150 },
+  ...{ driver: 5, other: 3, least: 230, low: 0.25, top: 12, in: 0.7, most: 300, gives: 3.4 },
+  beside: 150,
 } as const;
 /** A leap takes one there now if it is so far off, no more than that beside one's way, one goes as fast,
  * and is in the air for so many seconds, but no more, until then. */
@@ -101,6 +102,7 @@ class Beam implements Taker {
  * blow it comes down; so it does at once if somebody slams down on it out of the sky.
  */
 export class Burglar implements Wonder {
+  readonly deed = 'burgle';
   readonly tips = TIPS;
   readonly bound = null;
   does: (typeof DOES)[number] = 'away';
@@ -495,8 +497,7 @@ export class Burglar implements Wonder {
       // where it is by the time one is there, and how high up one would be by oneself
       const fast = Math.max(v.speed, LURES.least);
       const t = Math.max(0.1, (far - r * LURES.in) / fast);
-      if (t > LEAPS.most) {
-        // somebody else was sooner, and it is off
+      if (t > LURES.gives) {
         leapt[i] = false;
         continue;
       }

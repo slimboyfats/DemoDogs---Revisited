@@ -177,6 +177,14 @@ export class Drops {
     game.noise('whistle', best.s.x, best.s.y, 0.5);
   }
 
+  /** Something else comes down that was gone: whether there is room for it now. */
+  brings(s: Solid): boolean {
+    if (!this.free(s)) return false;
+    this.falling.push({ s, place: null, t: 0 });
+    this.game.noise('whistle', s.x, s.y, 0.6);
+    return true;
+  }
+
   private free({ x, y, reach }: Solid): boolean {
     const { prize } = this;
     if (prize && sq(prize.x - x) + sq(prize.y - y) < sq(reach + prize.reach)) return false;

@@ -1,13 +1,19 @@
 import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
-import type { Solid } from '../world/solid';
+import type { Kind } from '../world/kinds';
+import { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import { Breakers } from './breakers';
 import { Burglar } from './burglar';
 import { Heist } from './heist';
+import { Horses } from './horses';
+import type { Deed } from './prizes';
 import type { Vehicle } from './vehicle';
 import type { Coming, Hoard, Mark, Moving, Offer, WayOut, Wonder } from './wonder';
+
+/** What a carousel is whose horses stay on it: a thing like any other, one drives right through it. */
+const STILL: Kind = { hold: 'fixed', hollow: true, frail: 0.3, brittle: true, turns: 0.55 };
 
 /** Two great things in one arena, for all who ask about them: the one it is known for, and one that
  * goes through it. */
@@ -19,6 +25,10 @@ export class Pair implements Wonder {
 
   get parts(): readonly [Wonder, Wonder] {
     return [this.first, this.second];
+  }
+
+  get deed(): Deed {
+    return this.first.deed;
   }
 
   get tips(): readonly string[] {
@@ -52,11 +62,12 @@ export class Pair implements Wonder {
     return this.parts.some((w) => w.overhead?.(v));
   }
 
-  /** They take turns: while one is on its way nobody sets off the other whom nobody drives. */
+  /** They take turns: while one is on its way nobody sets off the other whom nobody drives. If both are,
+   * both go on. */
   offers(v: Vehicle): Offer | null {
     const [a, b] = this.parts;
-    const first = b.going ? null : a.offers(v);
-    const second = a.going ? null : b.offers(v);
+    const first = b.going && !a.going ? null : a.offers(v);
+    const second = a.going && !b.going ? null : b.offers(v);
     if (!first || !second) return first ?? second;
     const worth = ({ x, y, cubes }: Offer): number =>
       cubes / (1 + Math.hypot(x - v.x, y - v.y) / 400);
@@ -122,11 +133,21 @@ function secondIn(game: Game, bout: Bout): Wonder | null {
   if (rails) return changing ? new Heist(game, bout, rails) : null;
   if (burgled) return changing ? new Burglar(game, bout) : null;
   const ships: Solid[] = [];
+  const rides: Solid[] = [];
   world.near(0, 0, 1e4, (s) => {
-    if (s.model.kind.launches === 'helm') ships.push(s);
+    const { launches } = s.model.kind;
+    if (launches === 'helm') ships.push(s);
+    else if (launches === 'herd') rides.push(s);
     else if (!changing && s.model.name === 'breaker-ice') world.remove(s);
   });
-  if (changing) return ships.length ? new Breakers(game, bout, ships) : null;
+  if (changing) {
+    if (rides.length) return new Horses(game, bout, rides);
+    return ships.length ? new Breakers(game, bout, ships) : null;
+  }
   for (const s of ships) world.remove(s);
+  for (const s of rides) {
+    world.remove(s);
+    world.adds(new Solid({ ...s.model, kind: STILL }, s.m));
+  }
   return null;
 }
