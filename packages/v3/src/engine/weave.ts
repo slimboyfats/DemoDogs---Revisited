@@ -390,13 +390,20 @@ void adds(mediump vec4 o, mediump vec2 d, mediump float counts) {
   sum += vec4(is, 1.0) * near(d) * sure;
   had += sure;
 }
+bool alike(mediump vec4 a, mediump vec4 b, mediump float much) {
+  mediump vec3 z = abs(a.rgb - b.rgb);
+  return max(z.r, max(z.g, z.b)) < much;
+}
 // where in each of the older ones what is so far off was, and the point there and how far off that is
 ${each(
   0,
   ALL,
-  (j) => `bool old${j}(highp float e, out highp vec2 p, out mediump vec4 o, out mediump vec2 d) {
+  (j) => `highp vec2 where${j}(highp float e) {
   highp vec3 q = v_was[${j}] + u_was[${j}][2].xyz * e;
-  p = q.xy / q.z;
+  return q.xy / q.z;
+}
+bool old${j}(highp float e, out mediump vec4 o, out mediump vec2 d) {
+  highp vec2 p = where${j}(e);
   ivec2 i = ivec2(floor(p));
   if (u_many <= ${j} || min(i.x, i.y) < 0 || i.x > u_ends[${j}].x || i.y > u_ends[${j}].y) return false;
   o = texelFetch(u_past${j}, i, 0);
@@ -436,46 +443,59 @@ void main() {
   }
   gl_FragDepth = 1.0 - e;
 
-  if (max(wide.r, max(wide.g, wide.b)) > ${f(WEAVE.even)}) {
+  mediump vec4 o, n, q;
+  mediump vec2 d, m, g;
+  // how far it has gone since the last one, in points of the screen
+  float goes = length((where0(e) - u_shift - gl_FragCoord.xy * u_to.xy) * one);
+  bool even = max(wide.r, max(wide.g, wide.b)) < ${f(WEAVE.even)};
+  // what is thinner than its points the new one may have missed. Where all goes by nobody sees that, but
+  // what hardly moves would come and go: so the last two are asked as well
+  if (even && goes < ${f(WEAVE.calm)})
+    even = !(old0(e, o, d) && !alike(o, c, ${f(WEAVE.even)})) && !(old1(e, n, m) && !alike(n, c, ${f(WEAVE.even)}));
+  if (!even) {
     // an edge goes by with what is nearer of what lies to both sides of it
-    highp float n = 1.0 - min(texelFetch(u_deep, clamp(k + ivec2(off.x < 0.0 ? 1 : -1, 0), ivec2(0), u_end), 0).r,
+    highp float by = 1.0 - min(texelFetch(u_deep, clamp(k + ivec2(off.x < 0.0 ? 1 : -1, 0), ivec2(0), u_end), 0).r,
       texelFetch(u_deep, clamp(k + ivec2(0, off.y < 0.0 ? 1 : -1), ivec2(0), u_end), 0).r);
-    if (n + u_low.y > (e + u_low.y) * ${f(WEAVE.nearer)}) e = n;
+    if (by + u_low.y > (e + u_low.y) * ${f(WEAVE.nearer)}) {
+      e = by;
+      goes = length((where0(e) - u_shift - gl_FragCoord.xy * u_to.xy) * one);
+    }
     dim = shaded(c);
     lit = !dim;
     low -= ${f(WEAVE.beyond)};
     high += ${f(WEAVE.beyond)};
-    highp vec2 p, w;
-    mediump vec4 o, q;
-    mediump vec2 d, g;
-    if (old0(e, p, o, d)) {
-      float goes = length((p - u_shift - gl_FragCoord.xy * u_to.xy) * one), calm = 1.0 - goes / ${f(WEAVE.calm)};
-      if (calm > 0.0) {
-        // it hardly moves. What was seen there one time round ago, through the same part of a point: if
-        // that is what is there now nothing has changed, and all between is as good as the new one
-        float counts = min(goes * 4.0, 1.0);
-        if (shaded(o) == dim) {
-          low = min(low, o.rgb);
-          high = max(high, o.rgb);
-        }
-        if (old${PAST}(e, w, q, g)) {
-          if (shaded(q) == dim) {
-            mediump vec3 z = abs(q.rgb - c.rgb);
-            if (max(z.r, max(z.g, z.b)) < ${f(WEAVE.same)}) {
-              low -= ${f(WEAVE.holds)} * calm;
-              high += ${f(WEAVE.holds)} * calm;
-            }
-            bool some = shaded(l) || shaded(r) || shaded(b) || shaded(a), every = shaded(l) && shaded(r) && shaded(b) && shaded(a);
-            lit = lit || !every;
-            dim = dim || some;
-          }
-          adds(q, g, counts);
-        }
-${each(PAST + 1, ALL, (j) => `        if (old${j}(e, w, q, g)) adds(q, g, counts);`)}
+    bool first = old0(e, o, d), second = old1(e, n, m);
+    float calm = 1.0 - goes / ${f(WEAVE.calm)};
+    if (first && calm > 0.0) {
+      // it hardly moves. Whatever the last two had there may still be there
+      if (shaded(o) == dim) {
+        low = min(low, o.rgb);
+        high = max(high, o.rgb);
       }
-      adds(o, d, 1.0);
+      if (second && shaded(n) == dim) {
+        low = min(low, n.rgb);
+        high = max(high, n.rgb);
+      }
+      // and what was seen there one time round ago, through the same part of a point: if that is what is
+      // there now nothing has changed, and all between is as good as the new one
+      float counts = min(goes * 4.0, 1.0);
+      if (old${PAST}(e, q, g)) {
+        if (shaded(q) == dim) {
+          if (alike(q, c, ${f(WEAVE.same)})) {
+            low -= ${f(WEAVE.holds)} * calm;
+            high += ${f(WEAVE.holds)} * calm;
+          }
+          bool some = shaded(l) || shaded(r) || shaded(b) || shaded(a), every = shaded(l) && shaded(r) && shaded(b) && shaded(a);
+          lit = lit || !every;
+          dim = dim || some;
+        }
+        adds(q, g, counts);
+      }
+${each(PAST + 1, ALL, (j) => `      if (old${j}(e, q, g)) adds(q, g, counts);`)}
     }
-${each(1, PAST, (j) => `    if (old${j}(e, p, o, d)) adds(o, d, 1.0);`)}
+    if (first) adds(o, d, 1.0);
+    if (second) adds(n, m, 1.0);
+${each(2, PAST, (j) => `    if (old${j}(e, q, g)) adds(q, g, 1.0);`)}
   }
   soft *= mix(${f(WEAVE.alone)}, ${f(WEAVE.among)}, min(had * 0.33, 1.0));
   o_color = vec4((sum.rgb + soft.rgb) / (sum.a + soft.a), dark ? 0.0 : c.a);
