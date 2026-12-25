@@ -4,7 +4,7 @@ import { lights } from '../engine/light';
 import { STEP } from '../game/game';
 import { alone } from '../game/testing';
 import { idle } from '../game/vehicle';
-import { Days, HOURS, hourOf, sunsOf, type Hours, type Mood } from './moods';
+import { Days, HOURS, hourOf, nth, nthOf, sunsOf, type Hours, type Mood } from './moods';
 
 const ALL = Object.entries(HOURS) as [string, Hours][];
 
@@ -21,6 +21,8 @@ describe('the hours of an arena', () => {
     expect(all[0]!.name).toBe('sunny');
     expect(round[0]).toBe(0);
     expect(new Set(round)).toEqual(new Set(all.keys()));
+    // (those who play together count in fours)
+    expect(4 % round.length).toBe(0);
     expect(new Set(all.map((m) => m.name)).size).toBe(all.length);
     const day = falls(all[0]!);
     for (const m of all) {
@@ -56,8 +58,12 @@ describe('the hours of an arena', () => {
 
   it('are the same for all who play together, and it is day while they gather', () => {
     const [here, there] = [new Days({ arena: 3 }), new Days()];
-    for (const seed of [1, 77, 1 << 20, 0xffffffff])
+    for (const seed of [1, 77, 1 << 20, 0x7ffffffe]) {
       expect(here.next('arena', HOURS.arena, seed)).toBe(there.next('arena', HOURS.arena, seed));
+      const row = [0, 1, 2, 3, 4].map((n) => there.next('arena', HOURS.arena, nth(seed, n)).name);
+      expect(row).toEqual(['sunny', 'golden', 'sunny', 'rainbow', 'sunny']);
+      expect(nth(seed, nthOf(seed))).toBe(seed);
+    }
     expect(here.next('arena', HOURS.arena, 1).name).toBe('sunny');
     const seen = Array.from({ length: 200 }, (_, i) => here.next('arena', HOURS.arena, i * 21));
     expect(new Set(seen).size).toBe(HOURS.arena.all.length);

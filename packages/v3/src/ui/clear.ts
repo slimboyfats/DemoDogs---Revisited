@@ -1,30 +1,47 @@
 import { $ } from './dom';
 
-interface Box {
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly bottom: number;
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
 }
 
+/** What stands at the top of the page all the while, and where else something is drawn into the picture
+ * that the styles of the page have a place for. */
+const TOPS = ['#haul', '#score', '#map', '#gear'] as const;
+const PLACES = [...TOPS, '#pile', '#room', '#stake', '#ladder', '#boost'] as const;
+export type Placed = (typeof PLACES)[number];
+
 /**
- * What stands at the top of the page all the while: what one carries, the board, the map and the
- * button beside it. What goes about over the picture keeps clear of those, or neither can be read.
- * Where they are is asked when one of them has got another size, and the page has just been laid out
- * for that: to ask in the middle of a picture has it laid out once more.
+ * Where on the page there is something. What is read all the while (what one carries, the board, the
+ * map, how full the tank is) is drawn into the picture, but the styles of the page say where, for every
+ * sort of screen. And what goes about over the picture keeps clear of what stands at the top, or neither
+ * can be read.
+ *
+ * All of that is asked when one of them has got another size, and the page has just been laid out for
+ * that: to ask in the middle of a picture has it laid out once more.
  */
 export class Clear {
-  private readonly all = ['#haul', '#score', '#map', '#gear'].map((q) => $(q));
+  private readonly all = PLACES.map((q) => [q, $(q)] as const);
   private readonly words = ['#tip', '#tells'].map((q) => $(q));
-  private boxes: readonly Box[] = [];
+  private readonly boxes = new Map<Placed, Readonly<Box>>();
+  /** From where to where what is drawn there goes by now, if that is more or less than its place. */
+  private readonly drawn = new Map<Placed, { left: number; right: number }>();
   /** How far down the page there are words now. */
   low = 0;
   private asked = false;
 
   constructor() {
     const sees = new ResizeObserver(() => this.asks());
-    for (const e of [...this.all, ...this.words]) sees.observe(e);
-    addEventListener('resize', () => (this.asked = false));
+    for (const [, e] of this.all) sees.observe(e);
+    for (const e of this.words) sees.observe(e);
+    addEventListener('resize', () => this.anew());
+  }
+
+  /** Something has got another place. */
+  anew(): void {
+    this.asked = false;
   }
 
   /** Once a picture. */
@@ -34,17 +51,37 @@ export class Clear {
 
   private asks(): void {
     this.asked = true;
-    this.boxes = this.all.map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+    this.boxes.clear();
+    for (const [q, e] of this.all) {
+      const { left, right, top, bottom, width } = e.getBoundingClientRect();
+      if (width > 0) this.boxes.set(q, { left, right, top, bottom });
+    }
     this.low = Math.max(
       ...this.words.map((e) => (e.textContent ? e.offsetTop + e.offsetHeight : 0)),
     );
   }
 
-  /** Which of them something would lie over that is so wide to both sides of a place, and so high
-   * over it. */
-  over(x: number, y: number, wide: number, high: number): Box | null {
-    for (const b of this.boxes)
-      if (x + wide > b.left && x - wide < b.right && y > b.top && y - high < b.bottom) return b;
+  /** The place of one of them, if it is on the page at all. */
+  of(what: Placed): Readonly<Box> | null {
+    return this.boxes.get(what) ?? null;
+  }
+
+  /** What is drawn there goes from here to there now. */
+  spans(what: Placed, left: number, right: number): void {
+    const it = this.drawn.get(what);
+    if (it) [it.left, it.right] = [left, right];
+    else this.drawn.set(what, { left, right });
+  }
+
+  /** Which of those at the top something would lie over that is so wide to both sides of a place, and so
+   * high over it. */
+  over(x: number, y: number, wide: number, high: number): Readonly<Box> | null {
+    for (const q of TOPS) {
+      const b = this.boxes.get(q);
+      if (!b || y <= b.top || y - high >= b.bottom) continue;
+      const { left, right } = this.drawn.get(q) ?? b;
+      if (x + wide > left && x - wide < right) return b;
+    }
     return null;
   }
 }
