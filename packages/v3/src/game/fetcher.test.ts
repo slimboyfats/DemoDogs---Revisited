@@ -153,7 +153,7 @@ describe('two of them, and whoever drives', () => {
     // not the one it has just been nose to nose with: it has had enough of that one for now
     const other = game.vehicles.findLast((v) => v !== me && v !== mate && v.team === me.team)!;
     /** In what part of the pitch it leaves what stands there for somebody with a lot on. */
-    const goes = (special: 'missile' | null): number => {
+    const goes = (armed: boolean): number => {
       let foes = 0;
       for (const [x, y] of places) {
         for (const [k, v] of game.vehicles.entries()) aside(v, k);
@@ -161,7 +161,9 @@ describe('two of them, and whoever drives', () => {
         stage.put(other, x + 150, y - 240, 0, 200);
         for (const v of [foe, other]) while (v.load!.n) v.load!.loses(0);
         stage.loads(other, 400);
-        [foe.special, foe.boost] = [special, 0.2];
+        foe.boost = 0.2;
+        foe.special = null;
+        if (armed) game.arms.give(foe, 'missile', 1);
         game.bout!.tricks.gives(foe, 1);
         mindOf(foe).goal = null;
         foes += Number(mindOf(foe).thinks(foe)?.kind === 'foe');
@@ -169,8 +171,8 @@ describe('two of them, and whoever drives', () => {
       foe.special = null;
       return foes / places.length;
     };
-    expect(goes('missile')).toBeGreaterThan(0.5);
-    expect(goes(null)).toBeLessThan(0.2);
+    expect(goes(true)).toBeGreaterThan(0.5);
+    expect(goes(false)).toBeLessThan(0.2);
   });
 
   it('one with a lot on brings it home, whatever else there is to be had', () => {
