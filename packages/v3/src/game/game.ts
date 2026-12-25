@@ -1000,7 +1000,11 @@ export class Game {
   /** One step on. `hands`: what the one who drives here does with theirs; with others on other
    * phones, what each of them does, in the order they stood on the grid. */
   step(hands: Controls | readonly Controls[]): void {
-    const all: readonly Controls[] = 'gas' in hands ? [hands] : hands;
+    this.steps('gas' in hands ? [hands] : hands);
+    for (const v of this.vehicles) v.levels();
+  }
+
+  private steps(all: readonly Controls[]): void {
     this.between.notes();
     this.errands.step();
     this.dt = DT * this.tempo;
