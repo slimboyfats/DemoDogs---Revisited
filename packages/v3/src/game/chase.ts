@@ -42,6 +42,9 @@ const GOES = 60;
 /** What a vehicle that is piled up to the top does to it: how much further off it is, how much more
  * it looks down, to see over all that, and how soon it has got there. */
 const LOADED = { off: 0.34, tilt: 0.05, in: 1.3 } as const;
+/** While something carries the vehicle over the pitch it goes all the way up with it and is so much
+ * further off, for a look round; and how soon it has got there. */
+const CARRIED = { off: 0.3, in: 2.2 } as const;
 /** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
  * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
  * higher, it may stand over the heads of those behind them, as far out as that. So many seconds
@@ -115,8 +118,10 @@ export class Chase {
   /** How far the picture has drawn back for a boost, 0 to 1. */
   rush = 0;
   private open = 0;
-  /** How much of a full load it shows now. */
+  /** How much of a full load it shows now, and how much of what it is to be like while something
+   * carries the vehicle. */
   private load = 0;
+  private far = 0;
   /** How much the wall behind has it up and nearer, 0 to 1, and how fast that changes; the shape of
    * the screen and how far out the driver wants it, as last asked for. */
   private press = 0;
@@ -145,7 +150,9 @@ export class Chase {
   step(dt: number): void {
     const me = this.game.shown();
     const { mid } = me.spec;
-    const z = mid + (me.z - mid) * this.looks.climbs;
+    const { taken } = me;
+    const z = mid + (me.z - mid) * (taken ? 1 : this.looks.climbs);
+    this.far += (Number(taken !== null) - this.far) * Math.min(1, dt * CARRIED.in);
     if (!this.there) {
       [this.x, this.y, this.z, this.a] = [me.x, me.y, z, me.a];
       this.past.length = 0;
@@ -213,7 +220,8 @@ export class Chase {
       zoom *
       (1 + OPENS.by * this.open) *
       (1 + (BOOSTS.off - 1) * this.rush) *
-      (1 + LOADED.off * full);
+      (1 + LOADED.off * full) *
+      (1 + CARRIED.off * this.far);
     // a phone held upright sees little to the sides: it stands further off
     const wide = Math.max(1, 1.15 / aspect);
     return {

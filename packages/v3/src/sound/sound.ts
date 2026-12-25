@@ -91,6 +91,7 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'domino',
   'ice',
   'gulp',
+  'woof',
 ]);
 /** What is heard so many times as far off as anything else. */
 const WIDE: Partial<Record<Noise['what'], number>> = {
@@ -104,6 +105,7 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   domino: 2.4,
   ice: 1.8,
   gulp: 1.8,
+  woof: 3,
   horn: 2,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
@@ -898,6 +900,17 @@ export class Sound {
         tone(104, 0.24, 1 * v, 'sine', 0.5);
         tone(208, 0.09, 0.55 * v, 'triangle', 0.5);
         puff(0.045, 850, 0.8, 0.9 * v, 'lowpass', 0.5);
+        break;
+      case 'woof':
+        // a cannon as big as a house, and it is a dog: the bang, the bark that comes out with it, and
+        // how that rolls off round the stands
+        puff(0.05, 3000, 0.7, 1.3 * v, 'highpass');
+        puff(0.5, 1500 * jit, 0.5, 2.2 * v, 'lowpass', 0.1);
+        tone(94 * jit, 0.85, 1.5 * v, 'sine', 0.3);
+        tone(47, 1.1, 1.1 * v, 'sine', 0.6, 0.02);
+        this.barks(to, 0.42 * jit, 1.5 * v, 0.03);
+        this.barks(to, 0.4 * jit, 0.5 * v, 0.42);
+        puff(2.2, 300, 0.45, 1 * v, 'bandpass', 0.45, 0.14);
         break;
       case 'gulp':
         // down it goes: two jaws clap together, and then a throat as wide as a street

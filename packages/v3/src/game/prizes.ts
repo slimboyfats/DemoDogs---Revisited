@@ -60,6 +60,7 @@ export const DEEDS = [
   'bait',
   'dodge',
   'swallow',
+  'shot',
   'cup',
   'podium',
   'champion',

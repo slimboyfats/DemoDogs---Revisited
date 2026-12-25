@@ -221,6 +221,7 @@ export class Smash {
   /** What hands mean: whom they go for on a boost, or the thing they point at. Nothing of which
    * `but` says so. */
   goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
+    if (v.taken) return null;
     const flips = c.jump && v.flying && v.hops > 0 && !this.game.world.air.slams;
     if (!flips && (!c.boost || v.boost <= 0)) {
       if (c.want !== null) return this.thing(v, c.want, but);

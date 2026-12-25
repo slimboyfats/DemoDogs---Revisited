@@ -68,6 +68,7 @@ import { WORN } from './hats';
 import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
 import { ANGLING, HOOKED } from './catfish';
 import { FROZEN, LAKE } from './lake';
+import { BARK, BARKS } from './cannon';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
@@ -219,6 +220,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'camp-banner': banner,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   ...STADIUM,
+  ...BARK,
   ...FRAMES,
   ...MOON,
   ...FAIR,
@@ -287,6 +289,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...BUILT,
   ...CAMPED,
   ...HUGE,
+  ...BARKS,
   ...FRAMED,
   ...LUNAR,
   ...PRIZED,

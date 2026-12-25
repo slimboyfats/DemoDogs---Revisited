@@ -301,6 +301,7 @@ export interface Noise {
     | 'domino'
     | 'ice'
     | 'gulp'
+    | 'woof'
     | 'drum'
     | 'horn'
     | 'prize';
@@ -430,6 +431,8 @@ export class Game {
    * throws in, 0 to 1: the dice are the same ones every time it is opened. */
   twisted: readonly Twist[] = [];
   twist: readonly string[] = [];
+  /** Whether arenas change in the middle of a round: told not to by `?change=none`. */
+  changes = true;
   luck = 0;
 
   constructor(
@@ -969,6 +972,8 @@ export class Game {
       if (v.flying) this.did(v, 'air', this.dt);
       this.find(v);
       if (v === this.me) this.ahead.step();
+      // whatever carries it sees to all the rest
+      if (v.taken) continue;
       if (!running) v.gas = foot;
       if (thump > 0) this.landed(v, thump);
       this.spray(v, this.shown(v));
@@ -2413,7 +2418,7 @@ export class Game {
     for (let i = 0; i < l.length; i++)
       for (let k = i + 1; k < l.length; k++) {
         const [a, b] = [l[i]!, l[k]!];
-        if (a.asleep || b.asleep) continue;
+        if (a.asleep || b.asleep || a.taken || b.taken) continue;
         if (this.rolling.goes(a, b) || this.rolling.goes(b, a)) continue;
         if (!a.alive || !b.alive || a.hook?.to === b || b.hook?.to === a) continue;
         if (this.bout?.smash.strikes(a, b)) continue;
@@ -2723,7 +2728,7 @@ export class Game {
     if (!this.podium) this.crates.draw(r, near);
     this.mines.draw(r, near);
     for (const v of this.vehicles) {
-      if (v.away) continue;
+      if (v.away || v.taken?.hides) continue;
       if (this.flickers(v)) continue;
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;

@@ -669,7 +669,7 @@ export class Scrap {
 
   /** A vehicle goes into what is not its own side's, or close under it: pieces of that fly on ahead,
    * and after it. Gives back how many cubes that were. */
-  raids(v: Vehicle, who: number, times = 1): number {
+  raids(v: Vehicle, who: number, times = 1, wide = 1): number {
     const { game } = this;
     let n = 0;
     if (v.speed < RAIDS.least) return 0;
@@ -682,13 +682,13 @@ export class Scrap {
       if (far > p.r + RAIDS.near) continue;
       // not deeper than to its skin from below, wherever it goes in from in the air
       const k = Math.min(1, p.r / far);
-      const r = RAIDS.r * Math.min(1, v.speed / RAIDS.fast);
+      const r = RAIDS.r * wide * Math.min(1, v.speed / RAIDS.fast);
       n += p.bite(
         p.x + dx * k,
         p.y + dy * k,
         p.high + dz * k,
         r,
-        RAIDS.most * times,
+        RAIDS.most * times * wide,
         (at, m, own) => {
           const on = 0.7 + game.roll() * 0.6;
           const wild = (): number => (game.roll() - 0.5) * 160;

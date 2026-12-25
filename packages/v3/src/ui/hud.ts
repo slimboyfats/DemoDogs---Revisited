@@ -197,12 +197,13 @@ export class Hud {
     this.buttons.mine.hidden = !n;
   });
   /** In an arena the button for mines is the one to jump with, and it is always there. */
-  private readonly wheels = shows<'' | 'JUMP' | 'SLAM' | 'FLIP'>((now) => {
+  private readonly wheels = shows<'' | 'JUMP' | 'SLAM' | 'FLIP' | 'FIRE'>((now) => {
     const { mine } = this.buttons;
     mine.hidden = !now;
     mine.classList.toggle('slams', now === 'SLAM');
     mine.querySelector('b')!.textContent = now;
-    mine.querySelector('path')!.setAttribute('d', now === 'FLIP' ? OVER : now ? UP : MINE);
+    const sign = { FLIP: OVER, FIRE: MINE, JUMP: UP, SLAM: UP, '': MINE }[now];
+    mine.querySelector('path')!.setAttribute('d', sign);
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
   });
@@ -347,10 +348,12 @@ export class Hud {
     // only some are counted: of fire the button itself is the tank, and there is one plane
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
     if (bout) {
-      this.hops(me.alive && me.hops > 0);
-      const again = me.flying && me.hops > 0;
-      this.strong(again && !game.world.air.slams && me.strong);
-      this.wheels(!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : 'FLIP');
+      // in a cannon it is what sets that off
+      const fires = me.taken?.hides ?? false;
+      const again = !me.taken && me.flying && me.hops > 0;
+      this.hops(me.alive && (me.taken ? fires : me.hops > 0));
+      this.strong(fires || (again && !game.world.air.slams && me.strong));
+      this.wheels(fires ? 'FIRE' : !again ? 'JUMP' : game.world.air.slams ? 'SLAM' : 'FLIP');
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);

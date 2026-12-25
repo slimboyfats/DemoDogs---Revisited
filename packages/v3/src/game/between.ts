@@ -11,7 +11,7 @@ const VEHICLE = ['x', 'y', 'z', 'a', 'pitch', 'roll', 'ran', 'whirl'] as const;
 const EYE = ['x', 'y', 'z', 'a', 'high', 'rush', 'open', 'load', 'press'] as const;
 const FLIES = ['x', 'y', 'z', 'a', 'up', 'age', 'spin', 'bank', 't', 's'] as const;
 const WONDER = [
-  ...['x', 'y', 'z', 'a', 't', 'high', 'spin', 'lean', 'far', 'gone', 'bx', 'by'],
+  ...['x', 'y', 'z', 'a', 't', 'high', 'spin', 'lean', 'far', 'gone', 'bx', 'by', 'open'],
 ] as const;
 const TOWER = ['t', 'a', 'lean', 'turn'] as const;
 const ROUND: ReadonlySet<string> = new Set(['a', 'pitch', 'roll', 'spin', 'bank', 'turn']);

@@ -236,7 +236,7 @@ const PITCH = {
   ground: arenaGround,
   floor: arenaFloor,
   lies: () => LEVEL,
-  things: ['prize'],
+  things: ['cannon', 'prize'],
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
     ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],

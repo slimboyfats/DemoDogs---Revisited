@@ -181,12 +181,32 @@ function floors(x: number, y: number, roll: number): number {
 
 const plate = plates(ARENA.pads);
 
+/** What the cannon in the middle comes up out of: blades of steel that lie one beside another, in a
+ * broad striped rim. */
+const PIT = { r: 80, rim: 63, blades: 10 } as const;
+function pit(x: number, y: number, roll: number): number {
+  const far = Math.hypot(x, y);
+  if (far > PIT.r) return 0;
+  if (far > PIT.r - 5) return of(M.steelDark, 0.4 + roll * 0.3);
+  const round = Math.atan2(y, x) / Math.PI + 1;
+  if (far > PIT.rim)
+    return of((round * 12 + far * 0.05) % 2 < 1 ? M.petalYellow : M.coal, 0.4 + roll * 0.3);
+  if (far > PIT.rim - 4) return of(M.chrome, 0.5 + roll * 0.2);
+  // each blade is a little lighter towards the next one, and turned out of the middle
+  const on = ((round + far * 0.0035) * PIT.blades) / 2;
+  const part = on - Math.floor(on);
+  if (part * far < 3.4) return of(M.seam, 0.4);
+  return of(M.steel, 0.2 + part * 0.45 + roll * 0.12);
+}
+
 /** What the ground is made of at a place: one sum for what is near and for what is far off. */
 export const arenaFloor: Floor = (px, py) => {
   const [x, y] = [Math.floor(px) + 0.5, Math.floor(py) + 0.5];
   const roll = dice(x, y);
   const pad = plate(x, y, roll);
   if (pad) return pad;
+  const middle = pit(x, y, roll);
+  if (middle) return middle;
   const edge = out(x, y);
   if (edge > -LAP.off + LAP.half + 6) return slabs(x, y, roll);
   const lap = Math.abs(edge + LAP.off);
@@ -261,6 +281,7 @@ class Stadium extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.screens(EDGE, 'steel', SIDES.each * 2.5);
+    this.put('cannon-base', 0, 0);
     this.ring();
     this.village();
     this.yards();

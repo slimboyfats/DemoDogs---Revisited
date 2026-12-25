@@ -86,6 +86,8 @@ const UNLOADS = { rate: 260, part: 0.9 } as const;
 const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12, told: 12 } as const;
 /** How much more of a planet one has at one go while there is no dome about it. */
 const BARE = 1.6;
+/** How many times as big a piece one knocks out of it who is fired into it. */
+const SHOT = 1.7;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
  * goes, in its own size. */
 const LOSES = { blast: 0.42, least: 20, reach: 3.4 } as const;
@@ -744,7 +746,8 @@ export class Bout {
     const { me, time } = game;
     const loot = loots[who];
     if (!this.teams || (loot && time < loot.at + RAIDS.every)) return;
-    const n = this.scrap.raids(v, who, this.twists.is('raid') ? BARE : 1);
+    // out of a cannon one goes in a good deal deeper
+    const n = this.scrap.raids(v, who, this.twists.is('raid') ? BARE : 1, v.taken ? SHOT : 1);
     if (!n) return;
     loots[who] = { n: (loot?.n ?? 0) + n, at: time };
     const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
