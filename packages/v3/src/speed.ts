@@ -97,9 +97,8 @@ export interface Course {
   told(on: boolean): void;
   /** Something goes up near the driver. */
   bang(): void;
-  /** Draws one picture and waits until it is there: `whole`, all of it anew, as every picture was
-   * before most of it was put together out of the last ones (engine/weave.ts). */
-  draw(whole: boolean): void;
+  /** Draws one picture and waits until it is there. */
+  draw(): void;
   /** Milliseconds from one picture of the screen to the next. */
   screen(): number;
 }
@@ -198,23 +197,15 @@ export class SpeedTest {
       return;
     }
     // it is all still in the air: how long one picture of it takes by itself
-    const each = (whole: boolean): number[] =>
-      Array.from({ length: TIMED }, () => {
-        const from = performance.now();
-        course.draw(whole);
-        return performance.now() - from;
-      }).slice(3);
-    const [now, before] = [each(false), each(true)];
+    const each = Array.from({ length: TIMED }, () => {
+      const from = performance.now();
+      course.draw();
+      return performance.now() - from;
+    }).slice(3);
     this.lap = -1;
     this.frames = [];
     this.own = [];
-    this.say(
-      ...verdict(this.laps, most),
-      ...out,
-      room(now, course.screen()),
-      `With all of it drawn each time: ${middle(before).toFixed(1)} ms`,
-      this.chip(),
-    );
+    this.say(...verdict(this.laps, most), ...out, room(each, course.screen()), this.chip());
     course.told(false);
   }
 }

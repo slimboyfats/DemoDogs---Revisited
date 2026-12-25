@@ -6,7 +6,6 @@ import { PUFF_FS } from './puffs';
 import * as S from './shaders';
 import { SKY_FS } from './skies';
 import { WATER_FS, waterVS } from './water';
-import { WEAVE_VS } from './weave';
 
 const SOURCES = import.meta.glob<string>(['./*.ts', '!./*.test.ts'], {
   query: '?raw',
@@ -77,20 +76,6 @@ describe('what the shaders ask of a chip', () => {
     }
   });
 
-  it('goes by the points of the screen where fewer are drawn', () => {
-    // what stands is drawn into a smaller picture (weave.ts): whatever asks how broad a point is has to
-    // take that by `FINER`, or it is coarser than it looks. What only lies over the picture need not
-    const over = ['./domes.ts', './water.ts'];
-    let n = 0;
-    for (const [file, text] of Object.entries(SOURCES))
-      for (const line of text.split('\n'))
-        for (const [, after] of line.matchAll(/\b(?:fwidth|dFdx|dFdy)\(\w[\w.]*\)(.{0,9})/g)) {
-          n++;
-          if (!over.includes(file)) expect(after, `${file}: ${line}`).toMatch(/^\)? \* FINER/);
-        }
-    expect(n).toBeGreaterThan(12);
-  });
-
   it('is no more than every phone has room for from a corner to a point', () => {
     const all = {
       block: S.blockVS(true, true),
@@ -100,7 +85,6 @@ describe('what the shaders ask of a chip', () => {
       far: S.farVS(true),
       water: waterVS(true),
       coat: coatVS(true, 8),
-      weave: WEAVE_VS,
     };
     for (const [name, vs] of Object.entries(all)) {
       const out = [

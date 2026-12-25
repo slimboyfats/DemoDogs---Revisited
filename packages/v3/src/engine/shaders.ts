@@ -25,24 +25,13 @@ precision highp sampler2D;
 precision highp usampler2D;
 precision highp sampler2DShadow;
 precision highp sampler2DArray;
-// a picture of what stands has fewer points than the screen it is for (engine/weave.ts), and whatever goes
-// by how broad a point is goes by the screen's. How much less broad those are, that as a step from one copy
-// of a texture to the next, and which picture it is: 1 such a one, -1 the screen's own, where what moves
-// tells of its edges (engine/edges.ts), 0 one that has each point several times over
-uniform vec3 u_finer;
-#define FINER (1.0 - u_finer.x)
+// whether the points of this picture tell of their edges (engine/edges.ts), or each is drawn several times over
+uniform bool u_tells;
 ${ROUGHLY}
-// there the fourth number of a point that gives off no light says how far over the ground it is, and whether
-// the shadow of something that moves lies on it. Those are less than any light is, so there is a least of that
-float says(float shines, float high, bool shade) {
-  if (u_finer.z <= 0.0) return shines;
-  return shines > 0.002 ? max(shines, 0.063) : (min(floor(high * 0.5 + 0.5), 7.0) + (shade ? 8.0 : 0.0)) / 255.0;
-}
-// and what one of something that moves says
-bool edgy() { return u_finer.z < 0.0; }
 ${GIVES}
+// the fourth number of a point: how much light it gives off, and its edge
 float says(float shines, float edge, highp vec2 at) {
-  return edgy() ? (gives(shines, at) + edge) / 255.0 : says(shines, 0.0, false);
+  return u_tells ? (gives(shines, at) + edge) / 255.0 : shines;
 }
 ${EXACTLY}
 `;
@@ -141,7 +130,7 @@ vec3 plainly(vec4 t, highp vec2 at, highp vec2 dx, highp vec2 dy) {
 }
 // (whoever asks for it at every point need not say how far apart those are: that way it is read faster)
 vec3 plainly(highp vec2 at) {
-  return plainly(texture(u_plain, (at - u_whole.xy) * u_whole.zw, u_finer.y), at, dFdx(at) * FINER, dFdy(at) * FINER);
+  return plainly(texture(u_plain, (at - u_whole.xy) * u_whole.zw), at, dFdx(at), dFdy(at));
 }
 vec3 plainly(highp vec2 at, highp vec2 dx, highp vec2 dy) {
   return plainly(textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw), at, dx, dy);
@@ -166,7 +155,7 @@ ${HAZE}
 bool underfoot(vec3 eye, vec3 way, out mediump vec3 c) {
   float far = eye.z / max(-way.z, 0.004);
   vec2 at = eye.xy + way.xy * far;
-  vec2 dx = dFdx(at) * FINER, dy = dFdy(at) * FINER, k = (at - u_whole.xy) * u_whole.zw;
+  vec2 dx = dFdx(at), dy = dFdy(at), k = (at - u_whole.xy) * u_whole.zw;
   if (way.z > -0.004 || u_whole.z <= 0.0 || min(k.x, k.y) < 0.0 || max(k.x, k.y) > 1.0) return false;
   c = hazed(plainly(at, dx, dy), far);
   return true;
@@ -509,7 +498,7 @@ void main() {
   bool plain = paint.a < 0.5;
   float groove = (plain ? paint.a : paint.a - 0.55) * 2.222;
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
-  vec2 dx = dFdx(v_uv) * FINER, dy = dFdy(v_uv) * FINER, px = max(abs(dx) + abs(dy), 1e-4);
+  vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, F.b)) { discard; return; }' : ''}
   vec3 color = paint.rgb * paint.rgb * v_own.rgb;
 
@@ -595,7 +584,7 @@ void main() {
   c += v_own.rgb - 1.0;
   float dim = dot(fill, vec3(0.33));
   o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))),
-    says(shines, edgy() ? edged(F.a, f, dx, dy) : 0.0, gl_FragCoord.xy));
+    says(shines, u_tells ? edged(F.a, f, dx, dy) : 0.0, gl_FragCoord.xy));
 }`;
 
 /**
@@ -664,7 +653,7 @@ void main() {
   mediump uvec4 K = texelFetch(u_coats, ivec2(i & 2047, i >> 11), 0);
   vec3 c = vec3(K.r & 255u, K.r >> 8, K.g & 255u) / 255.0;
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
-  vec2 dx = dFdx(v_uv) * FINER, dy = dFdy(v_uv) * FINER, px = max(abs(dx) + abs(dy), 1e-4);
+  vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, K.a)) { discard; return; }' : ''}
   float stays = float(K.g >> 10) / 63.0;       // how bright it still is without the sun
   float groove = float((K.g >> 8) & 3u) * 0.04;
@@ -687,7 +676,7 @@ void main() {
     c *= mix(stays * u_dusk, vec3(1.0), sun);
   }
   float shines = float(K.a >> 8) / 255.0;
-  o_color = vec4(c * under(v_cloud, stays), edgy() ? says(shines, edged(K.b >> 8, f, dx, dy), gl_FragCoord.xy) : says(shines, 0.0, sun < 0.5));
+  o_color = vec4(c * under(v_cloud, stays), says(shines, u_tells ? edged(K.b >> 8, f, dx, dy) : 0.0, gl_FragCoord.xy));
 }`;
 
 /**
@@ -782,7 +771,7 @@ void main() {
   // a point has as much of each block in it as that takes up of the point, or all that is chequered
   // would flicker with every step
   ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
-  highp vec2 dx = dFdx(v_uv) * FINER, dy = dFdy(v_uv) * FINER, wide = clamp(abs(dx) + abs(dy), 1e-4, 1.0);
+  highp vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), wide = clamp(abs(dx) + abs(dy), 1e-4, 1.0);
   highp vec2 at = clamp(v_uv, vec2(0.0), vec2(size));
   ivec2 a = clamp(ivec2(floor(at - wide * 0.5)), ivec2(0), size - 1);
   ivec2 b = clamp(ivec2(floor(at + wide * 0.5)), ivec2(0), size - 1);
@@ -795,7 +784,7 @@ void main() {
     c = mix(c, d, much.y);
   }
   float edge = 0.0;
-  if (edgy()) {
+  if (u_tells) {
     ivec2 cell;
     uint ends = face(cell).a;
     edge = edged(ends, clamp(v_uv - vec2(cell), 0.0, 1.0), dx, dy);
@@ -818,7 +807,7 @@ out vec4 o_color;
 ${cut ? `flat in mediump vec3 v_u;${HOLED}` : 'uniform vec3 u_eye;'}
 ${ROUGHLY}
 float stroke(highp float t, float from, float to) {
-  float w = max(fwidth(t) * FINER, 0.004);
+  float w = max(fwidth(t), 0.004);
   return smoothstep(from - w, from + w, t) - smoothstep(to - w, to + w, t);
 }
 void main() {
@@ -992,7 +981,7 @@ void main() {
   float off = length(v_p - v_ends.xy - ab * t);
   float roll = fract(sin(dot(floor(v_p * 2.0), vec2(12.9898, 78.233))) * 43758.547);
   // it is fainter towards its edges, and the finer one sees it the sharper those are
-  float soft = max(0.5, length(fwidth(v_p)) * FINER * 0.7);
+  float soft = max(0.5, length(fwidth(v_p)) * 0.7);
   float in_ = 1.0 - smoothstep(v_look.x - soft, v_look.x + soft * 0.5, off);
   float much = v_look.y * (0.78 + 0.3 * roll) * in_;
   // the plates of a track
@@ -1106,9 +1095,9 @@ void main() {
 export const CUBE_EDGED = `
 ${EDGED}
 mediump float edged(vec3 on, mediump vec3 side) {
-  if (!edgy()) return 0.0;
+  if (!u_tells) return 0.0;
   vec2 at = (side.x > 0.5 ? on.yz : side.y > 0.5 ? on.xz : on.xy) * 0.5 + 0.5;
-  mediump float edge = edged(0x55u, clamp(at, 0.0, 1.0), dFdx(at) * FINER, dFdy(at) * FINER);
+  mediump float edge = edged(0x55u, clamp(at, 0.0, 1.0), dFdx(at), dFdy(at));
   return edge > 0.0 ? edge : ${EVEN.toFixed(1)};
 }
 `;
@@ -1125,7 +1114,7 @@ void main() {
   // from the nearest edge of this side: it is worn bright there, as long as it is big enough to show
   highp vec3 in_ = 1.0 - abs(v_on) + v_side * 4.0;
   highp float near = min(in_.x, min(in_.y, in_.z));
-  float px = max(fwidth(near) * FINER, 1e-4);
+  float px = max(fwidth(near), 1e-4);
   float edge = (1.0 - smoothstep(0.17, 0.17 + px, near)) * clamp(1.5 - px * 7.0, 0.0, 1.0);
   o_color = vec4(mix(v_color, v_edge, edge), says(v_shines, edged(v_on, v_side), gl_FragCoord.xy));
 }`;

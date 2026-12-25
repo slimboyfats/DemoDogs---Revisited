@@ -156,7 +156,7 @@ ${ROUGHLY}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
-  highp vec3 wide = fwidth(v_p) * FINER;
+  highp vec3 wide = fwidth(v_p);
   highp float most = max(wide.x, max(wide.y, wide.z)), size = u_size;
   bool top = v_n.z > 0.5;
   float tone = 1.0;
@@ -181,10 +181,10 @@ void main() {
   vec3 air = lowly(v_way / far);
   vec3 tint = air / max(air.r, max(air.g, air.b));
   float edge = 0.0;
-  if (edgy()) {
+  if (u_tells) {
     // each of its blocks ends where it does, or goes on in another colour
     highp vec2 on = (top ? v_p.xy : abs(v_n.x) > 0.5 ? v_p.yz : v_p.xz) / u_size;
-    edge = edged(0x55u, fract(on), dFdx(on) * FINER, dFdy(on) * FINER);
+    edge = edged(0x55u, fract(on), dFdx(on), dFdy(on));
   }
   o_color = vec4(mix(c, air, haze(far) * tint * tint), says(0.0, edge, gl_FragCoord.xy));
 }`;
@@ -213,8 +213,8 @@ export class Afar {
   private cake: readonly Slice[] = [];
   private size = 16;
   private air: Haze = AIR;
-  /** How much finer the screen is than what is drawn into, as `HEAD` in shaders.ts has it. */
-  finer: Vec3 = [0, 0, 0];
+  /** Whether the points of the picture tell of their edges (`HEAD` in shaders.ts). */
+  tells = false;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -334,7 +334,7 @@ export class Afar {
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform1f(p.u('u_size'), this.size);
     gl.uniform1i(p.u('u_which'), which);
-    gl.uniform3f(p.u('u_finer'), ...this.finer);
+    gl.uniform1i(p.u('u_tells'), this.tells ? 1 : 0);
     this.airs(p);
     this.skies(p);
     gl.enable(gl.CULL_FACE);
@@ -372,7 +372,7 @@ export class Afar {
     this.skies(p);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
-    gl.uniform3f(p.u('u_finer'), ...this.finer);
+    gl.uniform1i(p.u('u_tells'), this.tells ? 1 : 0);
     bind(gl, unit, this.black ? this.earth : this.banks);
     // (nobody asks for clouds' shade where there is no air)
     if (this.black) bind(gl, this.units['u_clouds']!, this.banks);

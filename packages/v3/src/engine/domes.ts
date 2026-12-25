@@ -94,7 +94,7 @@ void main() {
   a *= smoothstep(40.0, 330.0, length(v_way)) * 0.86 + 0.14;
   a *= 1.0 - u_in * smoothstep(0.6, ${WALL.toFixed(1)}, v_c.z);
   a = clamp(a, 0.0, 0.94);
-  if (edgy()) {
+  if (u_tells) {
     // nothing smooths its edges for it: it ends as far on in the last of its points as it does
     vec3 left = v_ends * 0.5 + 0.5 - v_ends * fract(v_c), steps = max(abs(dFdx(v_c)), abs(dFdy(v_c)));
     vec3 far = mix(vec3(9.0), left / max(steps, 1e-4), abs(v_ends));
@@ -185,15 +185,15 @@ export class Domes {
     this.l.push(d);
   }
 
-  /** Draw those there are, and forget them; `finer`: into what kind of picture (`HEAD` in shaders.ts). */
-  draw(vp: Mat4, eye: Vec3, time: number, finer: Vec3): void {
+  /** Draw those there are, and forget them; `tells`: into a picture whose points tell of their edges. */
+  draw(vp: Mat4, eye: Vec3, time: number, tells: boolean): void {
     const { gl, l, knocks } = this;
     if (!l.length) return;
     this.vao ??= this.build();
     const p = this.program.use();
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
     gl.uniform3fv(p.u('u_eye'), eye);
-    gl.uniform3f(p.u('u_finer'), ...finer);
+    gl.uniform1i(p.u('u_tells'), tells ? 1 : 0);
     gl.uniform1f(p.u('u_cells'), CELLS);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.CULL_FACE);

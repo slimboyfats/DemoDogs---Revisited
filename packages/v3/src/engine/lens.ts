@@ -321,7 +321,6 @@ const SPILL_FS = `${HEAD}
 uniform mediump sampler2D u_from;
 uniform vec4 u_part;           // which part of it there is something in, and its last points
 uniform vec4 u_point;          // how broad a point of it is, and which are the last
-uniform bool u_tells;          // whether its points tell of their edges as well as of their light
 in vec2 v_uv;
 out vec4 o_color;
 ${GIVEN}
@@ -410,8 +409,7 @@ float grain(highp vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.067110
 vec3 read(highp vec2 at) { return texture(u_from, min(at * u_part.xy, u_part.zw)).rgb; }
 ${
   own
-    ? `uniform bool u_tells;          // whether its points tell of their edges
-${SMOOTHED}
+    ? `${SMOOTHED}
 ${ROUGHLY}
 vec4 seen(ivec2 p) { return texelFetch(u_from, clamp(p, ivec2(0), ivec2(u_point.zw) - 1), 0); }`
     : `// between its points, along a curve through the nearest four each way: no corner of it gets soft; and
