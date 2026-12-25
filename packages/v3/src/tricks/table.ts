@@ -249,7 +249,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '#####.......',
       '#####.......',
     ],
-    fills: 13,
+    fills: 15,
     use: { far: 400, off: 1, has: 25, fast: 660, lasts: 0.55 },
   },
   bigpaw: {
@@ -271,7 +271,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '............',
       '############',
     ],
-    fills: 13,
+    fills: 12,
     use: {
       far: 620,
       off: 0.6,
