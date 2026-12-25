@@ -16,6 +16,26 @@ const DOORS = 300;
 /** Where one has no home to bring them to, such a part of those that are loose yet holds with each
  * second one has them. */
 const HOLDS = 0.045;
+/** Such a part of those holds yet once one has let go of all of them. Less of it: a throw costs more, and
+ * more changes hands. Each for themselves, half of it had whoever throws end up a place further back,
+ * and nine tenths had a good driver win six in ten. */
+const LETS = 0.75;
+
+/** What one has let go of, and has not got back yet (throws.ts): it is still theirs, only elsewhere. */
+export interface Away {
+  /** How many there are of it. */
+  n: number;
+  /** What each is made of, and a number of its own. */
+  readonly m: Uint8Array;
+  readonly own: Uint8Array;
+  /** Where the middle of it is, and how far it reaches from there. */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly r: number;
+  /** Where in the world one of them is. */
+  at(k: number): [number, number, number];
+}
 
 /** Where cubes sit on each make, whatever coat of paint it has: once for all of them. */
 const known = new WeakMap<Spec, Seats>();
@@ -29,7 +49,10 @@ export function knows(spec: Spec, seats: Seats): void {
  * sit in seats that are filled one after another, so whatever is knocked off, the rest closes up.
  */
 export class Load {
+  /** How many are its vehicle's: those on it, and after them those of `out`. */
   n = 0;
+  /** What it has let go of, as long as that is out there. */
+  out: Away | null = null;
   /** How many of them hold by now: the longer one has them, the less of them a blow takes. */
   private holds = 0;
   private readonly m = new Uint8Array(MOST);
@@ -56,6 +79,11 @@ export class Load {
     return MOST - this.n;
   }
 
+  /** How many are on it now. */
+  get on(): number {
+    return this.n - (this.out?.n ?? 0);
+  }
+
   /** What part of them a blow can still have. */
   get loose(): number {
     return this.n ? 1 - Math.min(1, this.holds / this.n) : 1;
@@ -64,7 +92,10 @@ export class Load {
   /** It goes on for one that was blown up: what is left on that one is on this one. */
   follows(v: Vehicle, was: Load): void {
     const { x, y, z } = v;
-    for (let k = 0; k < was.n; k++) this.takes(v, was.m[k]!, was.own[k]!, x, y, z + 60);
+    for (let k = 0; k < was.n; k++) {
+      const { m, own } = was.is(k);
+      this.takes(v, m, own, x, y, z + 60);
+    }
     this.holds = this.n;
   }
 
@@ -76,7 +107,7 @@ export class Load {
 
   /** How many have a seat. */
   private get sits(): number {
-    return Math.min(this.n, FULL);
+    return Math.min(this.on, FULL);
   }
 
   /** How far up it lifts what is bolted on over the vehicle's nose. */
@@ -110,7 +141,8 @@ export class Load {
   /** One more, that comes from there. */
   takes(v: Vehicle, m: number, own: number, x: number, y: number, z: number): void {
     if (this.full) return;
-    const k = this.n++;
+    const k = this.on;
+    this.n++;
     this.m[k] = m;
     this.own[k] = own;
     if (k >= FULL) return;
@@ -126,6 +158,8 @@ export class Load {
 
   /** Where in the world the seat of one of them is, or where one that has none comes out. */
   place(v: Vehicle, k: number): [number, number, number] {
+    const { on, out } = this;
+    if (out && k >= on) return out.at(k - on);
     const { at } = this.seats;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     const o = (k < FULL ? k : FULL - 1 - (k % DOORS)) * 3;
@@ -136,6 +170,8 @@ export class Load {
   /** One on the outside of the pile, about where something has hold of it: of a few, whichever, it is
    * the one that is nearest to that place. */
   loosest(v: Vehicle, x: number, y: number, z: number, roll: () => number): number {
+    // whatever strikes its magnet has that let go of what is furthest off
+    if (this.out) return this.n - 1;
     const { at } = this.seats;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     const [dx, dy, dz] = [x - v.x, y - v.y, z - v.z];
@@ -152,10 +188,44 @@ export class Load {
     return best;
   }
 
+  /** What one of them is. */
+  private is(k: number): { m: number; own: number } {
+    const { on, out } = this;
+    if (out && k >= on) return { m: out.m[k - on]!, own: out.own[k - on]! };
+    return { m: this.m[k]!, own: this.own[k]! };
+  }
+
+  /** All that is on it goes with that, and is still this one's: but it holds no longer as it did. */
+  lets(to: Away): void {
+    to.n = this.on;
+    to.m.set(this.m.subarray(0, to.n));
+    to.own.set(this.own.subarray(0, to.n));
+    this.out = to;
+    this.holds *= LETS;
+  }
+
+  /** And is back on it: each of them comes from where it is. */
+  lands(v: Vehicle): void {
+    const { out } = this;
+    if (!out) return;
+    this.out = null;
+    this.n -= out.n;
+    for (let k = 0; k < out.n; k++) this.takes(v, out.m[k]!, out.own[k]!, ...out.at(k));
+  }
+
   /** One of them is off: the last one takes its seat. Gives back what it was. */
   loses(k: number): { m: number; own: number } {
-    const gone = { m: this.m[k]!, own: this.own[k]! };
-    const last = --this.n;
+    const gone = this.is(k);
+    const { on, out } = this;
+    this.n--;
+    if (out && k >= on) {
+      const i = --out.n;
+      out.m[k - on] = out.m[i]!;
+      out.own[k - on] = out.own[i]!;
+      if (!i) this.out = null;
+      return gone;
+    }
+    const last = on - 1;
     if (k === last) return gone;
     const { at } = this.seats;
     this.m[k] = this.m[last]!;
