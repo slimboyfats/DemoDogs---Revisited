@@ -189,6 +189,39 @@ describe('a trick of their own', () => {
     expect(Math.atan2(me.y - y, me.x - x)).toBeCloseTo(1, 0);
   });
 
+  it('goes straight down on JUMP in the middle of a bounce, and throws nothing', () => {
+    const pair = new Pair('skitter', 3000, 0, 200);
+    const { me, stage } = pair;
+    const { throws } = stage.game.bout!;
+    stage.loads(me, 300);
+    expect(throws.may(me)).toBe(true);
+    pair.uses(0.3);
+    expect([me.flying, throws.may(me)]).toEqual([true, false]);
+    pair.steps(6, { jump: true });
+    expect(me.slams).toBeGreaterThan(0);
+    expect([me.load!.on, throws.all.length]).toEqual([300, 0]);
+  });
+
+  it('has nothing knocked off in a bubble by a pile that is thrown at it', () => {
+    const left = (bubble: boolean): number => {
+      const pair = new Pair('puffer', 420);
+      const { me, foe, stage } = pair;
+      const { game } = stage;
+      stage.loads(me, 300);
+      stage.put(foe, 420, 700, Math.PI, 200);
+      if (bubble) pair.steps(4, { big: true });
+      const since = game.time;
+      pair.theirs = () => {
+        const t = game.time - since;
+        return { gas: 1, want: Math.PI, jump: t < 0.05 || (t > 0.17 && t < 0.3) };
+      };
+      pair.steps(110, {});
+      return me.load!.n;
+    };
+    expect(left(false)).toBeLessThan(250);
+    expect(left(true)).toBe(300);
+  });
+
   it('is there again after a while, sooner for whoever drives and is behind, and later alone', () => {
     const waits = (world: ArenaName, behind = 0): number => {
       const pair = new Pair('mule', 900, 0, 0, world);

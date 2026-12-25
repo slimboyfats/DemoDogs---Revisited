@@ -108,9 +108,17 @@ describe('who has played a few rounds', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
     begins(game);
-    // but for what their own vehicle can do: that is new
+    // but for what nobody could do yet when they played: what their own vehicle can, and to throw
     const own = 'Yellow ring: BULL RUSH whoever is ahead of you';
-    for (const { says } of listens(game, new Coach(game, knows), 25)) expect(says).toBe(own);
+    const throws = 'JUMP twice: THROW your blocks, they come back';
+    const told = listens(game, new Coach(game, knows), 25).map((t) => t.says);
+    expect(told).toContain(own);
+    for (const says of told) expect([own, throws]).toContain(says);
+    for (const id of ['rush', 'throw']) {
+      expect(known(3)).not.toContain(id);
+      knows.add(id);
+    }
+    expect(listens(game, new Coach(game, knows), 10)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;
     lake.twist = ['none'];
     begins(lake);

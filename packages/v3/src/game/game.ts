@@ -305,6 +305,9 @@ export interface Noise {
     | 'gulp'
     | 'drum'
     | 'horn'
+    | 'winds'
+    | 'throw'
+    | 'catch'
     | 'prize';
   readonly x: number;
   readonly y: number;
@@ -439,6 +442,8 @@ export class Game {
   luck = 0;
   /** Whether every make has a trick of its own in an arena. */
   tricks = true;
+  /** Whether whoever flips lets go of all they carry (throws.ts). */
+  flings = true;
 
   constructor(
     readonly r: Renderer,

@@ -29,6 +29,7 @@ import { Smash } from './smash';
 import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
+import { Throws } from './throws';
 import { Twists } from './twists';
 import { Tricks } from '../tricks/tricks';
 import type { Prey, Tuned, Vehicle } from './vehicle';
@@ -214,6 +215,8 @@ export class Bout {
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
+  /** What one lets go of all at once, and gets back. */
+  readonly throws: Throws;
   /** Who smashes one thing after another, and who owes whom. */
   readonly chains: Chains;
   readonly debts: Debts;
@@ -266,6 +269,7 @@ export class Bout {
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
+    this.throws = new Throws(game, this);
     this.chains = new Chains(game, this);
     this.debts = new Debts(game);
     this.evens = new Evens(game, this);
@@ -521,7 +525,7 @@ export class Bout {
       if (!v.alive) continue;
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
-      const heavy = 1 - (1 - HEAVY) * Math.min(1, load.n / FULL);
+      const heavy = 1 - (1 - HEAVY) * Math.min(1, load.on / FULL);
       v.help = heavy * this.evens.pace(v) * this.tricks.pace(v);
       if (!this.teams) load.sets(dt);
       if (v.leapt) this.leaps(v);
@@ -543,6 +547,7 @@ export class Bout {
     if (game.waiting || !game.race.running) return;
     this.tricks.step(dt);
     this.wonder?.step(dt);
+    if (tick % 2) this.throws.step(dt * 2);
     if (this.over) {
       this.after += dt;
       return;
@@ -622,6 +627,7 @@ export class Bout {
     v.leapt = false;
     const { game } = this;
     const flips = v.flips > 0;
+    if (flips) this.throws.lets(v);
     game.noise(flips ? 'dive' : 'jump', v.x, v.y, (v === game.me ? 0.9 : 0.4) * (flips ? 0.6 : 1));
     if (!game.fx.seen(v.x, v.y)) return;
     const m = game.world.land.top(v.x, v.y);
@@ -690,10 +696,19 @@ export class Bout {
       this.feasts(v, who);
       return;
     }
-    this.stakes.brings(who, load.n);
-    const planet = this.planets[v.team]!;
+    // what is still out there has to come back first
+    if (load.out) return;
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
+    this.stores(v, who, n, load.n);
+  }
+
+  /** So many of what one has are home, the last of them first, out of so many at one go. */
+  stores(v: Vehicle, who: number, n: number, of: number): void {
+    const { game } = this;
+    const load = v.load!;
+    this.stakes.brings(who, of);
+    const planet = this.planets[v.team]!;
     for (let k = 0; k < n; k++) {
       const at = load.place(v, load.n - 1);
       const { m, own } = load.loses(load.n - 1);
@@ -812,7 +827,7 @@ export class Bout {
 
   /** How much of the harm it could do something does to a vehicle: its pile takes the rest. */
   covers(v: Vehicle): number {
-    return 1 - (1 - COVER.least) * Math.min(1, (v.load?.n ?? 0) / COVER.by);
+    return 1 - (1 - COVER.least) * Math.min(1, (v.load?.on ?? 0) / COVER.by);
   }
 
   /** The same for a blow by somebody: nobody hurts themselves, nor those of their own side. */
@@ -843,6 +858,7 @@ export class Bout {
     if (v.alive) load.heap.struck(v, x, y, Math.min(1, 0.45 + n / 90));
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
+    const from = load.out ?? v;
     let theirs = 0;
     if (by && v.alive) {
       this.strikes(v, n / Math.max(load.n, MERCY.room));
@@ -853,7 +869,7 @@ export class Bout {
       const i = load.loosest(v, x, y, z, roll);
       const at = load.place(v, i);
       const { m, own } = load.loses(i);
-      const [dx, dy] = [at[0] - v.x, at[1] - v.y];
+      const [dx, dy] = [at[0] - from.x, at[1] - from.y];
       const l = Math.hypot(dx, dy) || 1;
       const out = hard * (0.4 + game.roll() * 0.8);
       const mine = to >= 0 && game.roll() < part;
@@ -902,7 +918,11 @@ export class Bout {
   /** A blast near it takes a good part of it. */
   blown(v: Vehicle, x: number, y: number, z: number, r: number, by: Vehicle | null = null): void {
     const { load } = v;
-    const far = Math.hypot(v.x - x, v.y - y, v.z + 12 - z) - (load?.reach ?? 0);
+    const out = load?.out;
+    const far = Math.min(
+      Math.hypot(v.x - x, v.y - y, v.z + 12 - z) - (load?.reach ?? 0),
+      out ? Math.hypot(out.x - x, out.y - y, out.z - z) - out.r : Infinity,
+    );
     const k = Math.max(0, 1 - far / (r * LOSES.reach)) * (r / 17);
     if (!load || k <= 0) return;
     this.sheds(
@@ -1103,7 +1123,7 @@ export class Bout {
   ): number {
     const { load } = v;
     // the fewer there are, the more often one gets through between them
-    if (!load?.n || load.n < COVER.by * COVER.gaps * this.game.roll()) return Infinity;
+    if (!load?.on || load.on < COVER.by * COVER.gaps * this.game.roll()) return Infinity;
     const [front, back, side, high] = load.box;
     const c = Math.cos(v.a);
     const s = Math.sin(v.a);
@@ -1180,6 +1200,7 @@ export class Bout {
     if (!this.game.podium) this.pads.draw(r, area);
     this.drops.draw(r);
     this.twists.draw(r);
+    this.throws.draw(r);
     this.wonder?.draw(r);
     this.below.draw(r);
     if (!this.teams) return;
@@ -1219,6 +1240,7 @@ export class Bout {
     if (this.wonder) yield* this.wonder.print();
     yield* this.chains.print();
     yield* this.debts.print();
+    yield* this.throws.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }
