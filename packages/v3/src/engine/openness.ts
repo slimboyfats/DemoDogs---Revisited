@@ -20,6 +20,11 @@ const MOST = 1026;
 let sums = new Uint16Array(0);
 const line = new Int32Array(MOST);
 
+/** Give the room they take back. */
+export function empties(): void {
+  sums = new Uint16Array(0);
+}
+
 /** Where in the sums a box begins and ends along an axis, for each step along that. */
 interface Span {
   readonly from: Int32Array;

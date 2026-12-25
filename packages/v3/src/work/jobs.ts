@@ -178,7 +178,9 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   else if ('vehicle' in done) done.shaped.forEach(shape);
   else if ('soil' in done) {
     mesh(done.mesh);
-    give(done.heights, done.tops, done.soil);
+    const { heights, tops, soil } = done;
+    give(heights, ...(tops ? [tops] : []));
+    give(...(soil instanceof Uint8Array ? [soil] : [soil.columns, soil.heights, soil.kinds]));
   } else {
     for (const b of done.bits) {
       give(b.cells);

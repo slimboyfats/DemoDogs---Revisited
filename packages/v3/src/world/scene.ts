@@ -4,6 +4,7 @@ import type { Brush } from '../engine/batch';
 import type { Ice, Tufts } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
+import type { Soil } from '../engine/soil';
 import { LAMPS } from '../models/pickups';
 import { DRESSED, holding, LOOKS } from '../models/crowd';
 import { BANNERS, FLAGS, sizeOf, WAVES } from '../models/things';
@@ -529,7 +530,7 @@ export class Scene implements Still {
     });
   }
 
-  soil(a: number, b: number): Uint8Array | null {
+  soil(a: number, b: number): Soil | null {
     return this.land.soil(a, b);
   }
 

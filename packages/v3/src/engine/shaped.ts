@@ -1,6 +1,6 @@
 import { carries } from './breaking';
 import { shatters } from './materials';
-import { meshVolume, type Mesh } from './mesher';
+import { empties as noFaces, meshVolume, type Mesh } from './mesher';
 import type { Volume } from './volume';
 
 /** How many blocks to one of what is only looked at from far above. */
@@ -113,6 +113,13 @@ function tallyRow(cells: Uint8Array, from: number, to: number): void {
 
 /** Room for the places of the blocks that show, used again for the next thing. */
 let places = new Uint8Array(4096 * 3);
+
+/** Give back what room all of this takes, that of the mesher as well: whoever has nothing to do for a
+ * while has no use for it. */
+export function empties(): void {
+  places = new Uint8Array(4096 * 3);
+  noFaces();
+}
 
 /** Where the blocks are that show. */
 function skin({ sx, sy, sz, cells }: Volume): Uint8Array {

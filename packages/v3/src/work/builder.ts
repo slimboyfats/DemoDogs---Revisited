@@ -1,5 +1,6 @@
 import './here';
 import '../engine/exact';
+import { empties } from '../engine/shaped';
 import type { WorldName } from '../world/worlds';
 import { Cellar, isKept } from './cellar';
 import { owned, work, type Done, type Job } from './jobs';
@@ -28,8 +29,17 @@ async function lays(world: WorldName, n: number): Promise<Done['stock']> {
   return { many: list.length, kept: await cellar.keeps(job, () => work(job)) };
 }
 
+/** After so long without a job, in ms, a builder gives back the room that the last ones took. */
+const RESTS = 1500;
+let rests: ReturnType<typeof setTimeout> | undefined;
+
 me.onmessage = ({ data: { id, job, looks } }) => {
-  const sends = (done: Done[Job['kind']]): void => me.postMessage({ id, done }, owned(done));
+  clearTimeout(rests);
+  const sends = (done: Done[Job['kind']]): void => {
+    me.postMessage({ id, done }, owned(done));
+    clearTimeout(rests);
+    rests = setTimeout(empties, RESTS);
+  };
   if (job.kind === 'stock') void lays(job.world, job.n).then(sends);
   else if (looks && isKept(job)) void cellar.finds(job).then((done) => sends(done ?? work(job)));
   else sends(work(job));

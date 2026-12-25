@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { M } from '../engine/materials';
 import type { Mesh } from '../engine/mesher';
 import { PAD } from '../engine/painter';
+import { inFull } from '../engine/soil';
 import { buildSquare, DEEP, LEVEL, Patch, reachOf, SQUARE, takeOut, type Dig } from './ground';
 import { FOREST_WATERS, forestCourse, forestGround } from './forest';
 import { HALF } from './track';
@@ -12,6 +13,9 @@ const line = course.stand(700);
 /** A square with a piece of the road in it, and one with none. */
 const [A, B] = [Math.floor(line.x / SQUARE), Math.floor((line.y + HALF) / SQUARE)];
 const MEADOW = [A, B + 4] as const;
+
+/** How high a column of a square stands: a level one says that once for all of them. */
+const highOf = (heights: Uint8Array, k: number): number => heights[heights.length > 1 ? k : 0]!;
 
 /** How high the picture of each column reaches, by its tops, and what is on it. */
 function tops({ quads, quadCount, faces }: Mesh): { high: Uint8Array; made: Uint8Array } {
@@ -36,12 +40,14 @@ test('the picture of a square is as high as the ground is, everywhere', () => {
   for (const [a, b] of [[A, B], MEADOW] as const) {
     const p = new Patch(SQUARE);
     ground(a * SQUARE, b * SQUARE, p);
-    const { mesh, heights, soil } = buildSquare(ground, a, b, []);
+    const square = buildSquare(ground, a, b, []);
+    const { mesh, heights } = square;
+    const soil = inFull(square.soil);
     const { high, made } = tops(mesh);
     const wide = SQUARE + PAD * 2;
     let grown = 0;
     for (let k = 0; k < high.length; k++) {
-      expect(heights[k]).toBe(p.height[k]);
+      expect(highOf(heights, k)).toBe(p.height[k]);
       expect(p.height[k]).toBeGreaterThan(0);
       expect(high[k]).toBe(p.height[k]);
       expect(made[k]).toBe(p.top[k]);
@@ -68,9 +74,8 @@ test('a place is as high whichever piece of country it is worked out with', () =
       [56, 56],
     ] as const) {
       ground(a * SQUARE + u, b * SQUARE + v, bit);
-      const there = Uint8Array.from(
-        bit.height,
-        (_, k) => heights[u + (k % 8) + (v + (k >> 3)) * SQUARE]!,
+      const there = Uint8Array.from(bit.height, (_, k) =>
+        highOf(heights, u + (k % 8) + (v + (k >> 3)) * SQUARE),
       );
       expect(bit.height).toEqual(there);
     }

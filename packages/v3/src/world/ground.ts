@@ -1,6 +1,7 @@
 import { goesOn, M } from '../engine/materials';
 import { Fours, LEVEL_WITH, shadeOf, type Mesh } from '../engine/mesher';
 import { PAD, SQUARE } from '../engine/painter';
+import { COLUMNS, evened, full as inFull, thin, type Soil } from '../engine/soil';
 import { DRY } from '../engine/water';
 import { dice, waves } from '../models/kit';
 import { Reaches, SURFACE, type Waters } from './water';
@@ -138,17 +139,19 @@ export function takeOut(p: Patch, x0: number, y0: number, digs: readonly Dig[]):
 }
 
 /** One square as it is drawn, and as it is asked about: every step of it, how high each column
- * stands without its grass, what its top is, and what its painter is told (engine/kept.ts). */
+ * stands without its grass, or, where it is as level as a table, only that; what is on top of each, if
+ * its painter is not told the same; and what that is told (engine/soil.ts). */
 export interface SquareMade {
   readonly mesh: Mesh;
   readonly heights: Uint8Array;
-  readonly tops: Uint8Array;
-  readonly soil: Uint8Array;
+  readonly tops: Uint8Array | null;
+  readonly soil: Soil;
 }
 
-const N = SQUARE + PAD * 2;
+const N = COLUMNS;
 const patch = new Patch(N);
 const reaches = new Reaches(N);
+const stands = new Uint8Array(SQUARE * SQUARE);
 
 /** `round`: it is looked at from every side and not from the south alone. */
 export function buildSquare(
@@ -162,7 +165,6 @@ export function buildSquare(
   const [x0, y0] = [a * SQUARE - PAD, b * SQUARE - PAD];
   ground(x0, y0, patch);
   patch.whole.set(patch.height);
-  const heights = new Uint8Array(SQUARE * SQUARE);
   const tops = new Uint8Array(SQUARE * SQUARE);
   // never mind the flowers
   for (let j = 0, o = 0; j < SQUARE; j++)
@@ -171,14 +173,18 @@ export function buildSquare(
   takeOut(patch, x0, y0, digs);
   for (let j = 0; j < SQUARE; j++) {
     const k = PAD + (j + PAD) * N;
-    heights.set(patch.height.subarray(k, k + SQUARE), j * SQUARE);
+    stands.set(patch.height.subarray(k, k + SQUARE), j * SQUARE);
   }
   const mesh = meshPatch(patch, digs.length > 0, round);
-  if (waters?.over(x0, y0, N, reaches)) {
-    const glass = waterOf(patch.height, reaches, waters);
-    if (glass) return { mesh: { ...mesh, glass }, heights, tops, soil: soilOf(patch) };
-  }
-  return { mesh, heights, tops, soil: soilOf(patch) };
+  const few = thin(patch);
+  const made = {
+    heights: evened(stands),
+    // (of what was there before anything was dug)
+    tops: few && !digs.length ? null : tops,
+    soil: few ?? inFull(patch),
+  };
+  const glass = waters?.over(x0, y0, N, reaches) && waterOf(patch.height, reaches, waters);
+  return { mesh: glass ? { ...mesh, glass } : mesh, ...made };
 }
 
 /** The top block of the water, and how far from the shore that is told. */
@@ -247,22 +253,6 @@ function waterOf(
     faceCount: long * wide,
     size: [SQUARE, SQUARE, STANDS + 1],
   };
-}
-
-/** What the painter of the ground is told of a patch: four bytes a column (`Still.soil`). */
-function soilOf({ top, shade, tall, height, stem }: Patch): Uint8Array {
-  const soil = new Uint8Array(N * N * 4);
-  let most = 0;
-  for (let k = 0, o = 0; k < N * N; k++, o += 4) {
-    const high = Math.min(15, tall[k]!);
-    if (high > most) most = high;
-    soil[o] = top[k]!;
-    soil[o + 1] = shade[k]! | (high << 4);
-    soil[o + 2] = height[k]!;
-  }
-  soil[3] = most;
-  soil[7] = stem;
-  return soil;
 }
 
 /** Which tops are in a sheet by now, and which sheets go on under a column: a bit for each height

@@ -7,6 +7,7 @@ import type { Vec3 } from './math';
 import { AGAIN, Coats } from './coats';
 import { FINE, PAD, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
+import { COLUMNS, inFull, type Soil } from './soil';
 import { PASS, type Store } from './store';
 
 /**
@@ -18,11 +19,11 @@ import { PASS, type Store } from './store';
 export interface Still {
   /** Hand over all that stands still over a stretch of the ground. */
   stands(area: Area, to: Brush): void;
-  /** The columns of a square with some of its neighbours' about it, four bytes each: what its top
-   * is; how light it is with how high what grows on it is; how high it is; and, of the first of
-   * them, how high the highest of what grows there is, of the second what its stalks are made of.
-   * Null while nobody knows. */
-  soil(a: number, b: number): Uint8Array | null;
+  /** The columns of a square with some of its neighbours' about it, in full (engine/soil.ts) four
+   * bytes each: what its top is; how light it is with how high what grows on it is; how high it is;
+   * and, of the first of them, how high the highest of what grows there is, of the second what its
+   * stalks are made of. Null while nobody knows. */
+  soil(a: number, b: number): Soil | null;
   /** How high level ground is, and how high the tallest thing stands that throws a shadow. */
   readonly level: number;
   readonly high: number;
@@ -433,7 +434,7 @@ export class Kept {
     this.coats = new Coats(gl, store, many);
     this.empty = gl.createVertexArray();
     this.soilTex = texture(gl, gl.NEAREST);
-    const n = SQUARE + PAD * 2;
+    const n = COLUMNS;
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, n, n);
     const l = (SQUARE + RIMS.light * 2) * FINE;
     this.light = colorTarget(gl, l, l);
@@ -1017,12 +1018,11 @@ export class Kept {
     sun: Vec3,
   ): void {
     const { gl, tools, slope, stillAt, maps } = this;
-    const soil = still.soil(a, b)!;
     const own = painted.get(keyOf(a, b))!;
     own.old = false;
     stale.delete(own);
     own.since = this.frame;
-    this.tell(soil);
+    const soil = this.tell(still.soil(a, b)!);
     gl.disable(gl.DEPTH_TEST);
     bind(gl, UNIT.u_still, maps!.sunTex);
     bind(gl, UNIT.u_round, maps!.roundMap.tex);
@@ -1063,13 +1063,15 @@ export class Kept {
     if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
   }
 
-  /** The columns of a square to the chip. */
-  private tell(soil: Uint8Array): void {
+  /** The columns of a square to the chip; what they are in full. */
+  private tell(soil: Soil): Uint8Array {
     const { gl } = this;
-    const n = SQUARE + PAD * 2;
+    const n = COLUMNS;
+    const all = inFull(soil);
     bind(gl, UNIT.u_soil, this.soilTex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, soil);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, all);
+    return all;
   }
 
   /** The whole of what is drawn into. */

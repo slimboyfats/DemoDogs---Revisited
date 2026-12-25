@@ -1,6 +1,6 @@
 import { ORDER } from './facing';
 import { clear, leafy } from './materials';
-import { opens, sumUp } from './openness';
+import { empties as noSums, opens, sumUp } from './openness';
 import type { Volume } from './volume';
 
 /** What a face of the ground has in place of its edges when it is lit as the ground above it is: the
@@ -132,6 +132,22 @@ const quads = new Fours((n) => new Uint32Array(n));
 const faces = new Fours((n) => new Uint8Array(n));
 /** How much sky each face of a row sees. */
 const open = new Uint8Array(1024);
+
+/** Give back all this room, which is as much as the biggest thing took: after a grandstand that is
+ * ten times what a crate needs. The next thing makes as much as it takes. */
+export function empties(): void {
+  grid = new Uint8Array(0);
+  need = new Uint8Array(0);
+  rows = new Int32Array(0);
+  sorted = new Int32Array(4096);
+  for (const l of lists) {
+    l.all = new Int32Array(4096);
+    l.at = new Uint16Array(4096);
+  }
+  quads.all = new Uint32Array(4096);
+  faces.all = new Uint8Array(4096);
+  noSums();
+}
 
 export function meshVolume(vol: Volume, { floor = true, plain = false }: MeshOptions = {}): Mesh {
   if (!lay(vol, null)) return meshed(vol, floor, plain);

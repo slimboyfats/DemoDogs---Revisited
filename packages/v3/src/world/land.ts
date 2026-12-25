@@ -4,6 +4,7 @@ import { sq } from '../engine/exact';
 import type { Mesh } from '../engine/mesher';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
+import { topOf, type Soil, type Thin } from '../engine/soil';
 import type { Pool } from '../work/pool';
 import type { WorldName } from './worlds';
 import {
@@ -23,13 +24,17 @@ interface Square {
   readonly a: number;
   readonly b: number;
   readonly key: number;
-  /** How high each of its columns stands, holes and all, and what was on top before any was dug. */
-  readonly heights: Uint8Array;
-  readonly tops: Uint8Array;
+  /** How high each of its columns stands, holes and all. Those that are as level as a table share one
+   * (`evenly`): whoever writes in it asks for one of its own first (`Land.own`). */
+  heights: Uint8Array;
+  /** What was on top before any was dug: what is told of the whole square as it was then, or, as long
+   * as there is none of that, column by column as somebody asked. */
+  clean: Thin | null;
+  tops: Uint8Array | null;
   readonly digs: Dig[];
   h: Handle | null;
   /** What it is painted from. */
-  soil: Uint8Array | null;
+  soil: Soil | null;
   /** When it was last wanted, in frames. */
   used: number;
   /** How often it was dug or filled in, how many of its digs the picture of it shows, and whether a
@@ -49,6 +54,10 @@ const SEEN = 480;
 const BIT = 8;
 const BITS = SQUARE / BIT;
 const UNKNOWN = 255;
+/** The heights of a square that is everywhere as high, by how high that is: one for all of those. */
+const levels: (Uint8Array | undefined)[] = [];
+const evenly = (high: number): Uint8Array =>
+  (levels[high] ??= new Uint8Array(SQUARE * SQUARE).fill(high));
 /** So far one goes in a big world before it is looked over again for squares that are wanted. */
 const STEP = 16;
 /** How much of it one takes in to either side, for each block further off: a little more than there is
@@ -140,8 +149,9 @@ export class Land {
         a,
         b,
         key,
-        heights: new Uint8Array(SQUARE * SQUARE).fill(UNKNOWN),
-        tops: new Uint8Array(SQUARE * SQUARE),
+        heights: evenly(UNKNOWN),
+        clean: null,
+        tops: null,
         digs: [],
         turns: 0,
         h: null,
@@ -182,11 +192,19 @@ export class Land {
   top(x: number, y: number): number {
     const s = this.find(x, y);
     const { i, one } = this;
-    if (!s.tops[i]) {
+    if (s.clean) return topOf(s.clean, i);
+    const tops = (s.tops ??= new Uint8Array(SQUARE * SQUARE));
+    if (!tops[i]) {
       this.ground(s.a * SQUARE + (i % SQUARE), s.b * SQUARE + Math.floor(i / SQUARE), one);
-      s.tops[i] = one.tall[0] ? one.root : one.top[0]!;
+      tops[i] = one.tall[0] ? one.root : one.top[0]!;
     }
-    return s.tops[i]!;
+    return tops[i]!;
+  }
+
+  /** The heights of a square, to write in them. */
+  private own(s: Square): Uint8Array {
+    if (s.heights === levels[s.heights[0]!]) s.heights = s.heights.slice();
+    return s.heights;
   }
 
   private readonly one = new Patch(1);
@@ -213,17 +231,20 @@ export class Land {
       p.whole.set(p.height);
       takeOut(p, x0, y0, s.digs);
     }
+    const heights = this.own(s);
     for (let j = 0; j < BIT; j++)
-      s.heights.set(p.height.subarray(j * BIT, (j + 1) * BIT), u * BIT + (v * BIT + j) * SQUARE);
+      heights.set(p.height.subarray(j * BIT, (j + 1) * BIT), u * BIT + (v * BIT + j) * SQUARE);
   }
 
   private note(s: Square, p: Patch, i: number, j: number): void {
     const { n } = p;
+    const heights = this.own(s);
+    const tops = (s.tops ??= new Uint8Array(SQUARE * SQUARE));
     for (let r = 0, k = 0; r < n; r++)
       for (let c = 0, at = i + (j + r) * SQUARE; c < n; c++, k++, at++) {
-        s.heights[at] = p.height[k]!;
+        heights[at] = p.height[k]!;
         // never mind the flowers
-        s.tops[at] = p.tall[k] ? p.root : p.top[k]!;
+        tops[at] = p.tall[k] ? p.root : p.top[k]!;
       }
   }
 
@@ -240,13 +261,14 @@ export class Land {
         s.turns++;
         // the wheels drop into it at once: what the hole touches is looked over anew when asked
         const [x0, y0] = [a * SQUARE, b * SQUARE];
+        const heights = this.own(s);
         for (let v = 0; v < BITS; v++)
           for (let u = 0; u < BITS; u++) {
             const dx = Math.max(x0 + u * BIT - d.x, 0, d.x - x0 - (u + 1) * BIT);
             const dy = Math.max(y0 + v * BIT - d.y, 0, d.y - y0 - (v + 1) * BIT);
             if (dx * dx + dy * dy > sq(d.r + 2)) continue;
             for (let j = v * BIT; j < (v + 1) * BIT; j++)
-              s.heights.fill(UNKNOWN, u * BIT + j * SQUARE, (u + 1) * BIT + j * SQUARE);
+              heights.fill(UNKNOWN, u * BIT + j * SQUARE, (u + 1) * BIT + j * SQUARE);
           }
         if (s.h) this.build(s, 'hit');
       }
@@ -274,7 +296,7 @@ export class Land {
         for (const d of s.digs) if (goes(d)) this.r.plain.mend(d.x, d.y, reachOf(d));
         s.digs.splice(0, s.digs.length, ...stays);
         s.turns++;
-        s.heights.fill(UNKNOWN);
+        s.heights = evenly(UNKNOWN);
         if (s.h) this.build(s, 'hit');
       }
   }
@@ -285,7 +307,7 @@ export class Land {
       if (!s.digs.length) continue;
       s.digs.length = 0;
       s.turns++;
-      s.heights.fill(UNKNOWN);
+      s.heights = evenly(UNKNOWN);
       if (s.shown) this.build(s, 'hit');
     }
   }
@@ -339,6 +361,8 @@ export class Land {
         else this.built++;
         s.soil = done.soil;
         s.shown = digs.length;
+        if (done.tops) s.tops = s.clean ? null : done.tops;
+        else if (!(done.soil instanceof Uint8Array)) [s.clean, s.tops] = [done.soil, null];
         if (changed) this.r.kept.spoil(about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31), DEEP);
         else this.r.kept.came(s.a, s.b);
         // it was hit again while this was being built, or everything was mended
@@ -346,8 +370,8 @@ export class Land {
           this.build(s, 'hit');
           return;
         }
-        s.heights.set(done.heights);
-        s.tops.set(done.tops);
+        const { heights } = done;
+        s.heights = heights.length > 1 ? heights : evenly(heights[0]!);
       },
       () => {
         if (this.left) return Infinity;
@@ -473,7 +497,7 @@ export class Land {
   }
 
   /** What a square is painted from, or null while it is not built yet. */
-  soil(a: number, b: number): Uint8Array | null {
+  soil(a: number, b: number): Soil | null {
     return this.known(a, b)?.soil ?? null;
   }
 
