@@ -1,9 +1,10 @@
-import { Afar, LOW, type Beyond, type Hills } from './afar';
+import { Afar, type Beyond, type Hills, type Hour } from './afar';
 import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, ROAMS, SIDES, SUNK, type Many, type Run } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
+import { Floating } from './motes';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
 import { HALF_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
@@ -236,6 +237,8 @@ export class Renderer {
   readonly plain: Plain;
   /** The grass that stands about the place the picture is about. */
   readonly blades: Blades;
+  /** What floats in the air there. */
+  private readonly floating: Floating;
   /** The big screens round an arena. */
   readonly screens: Screens;
   /** The domes over the homes of an arena, for this frame. */
@@ -321,6 +324,7 @@ export class Renderer {
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
     this.blades = new Blades(gl, UNIT);
+    this.floating = new Floating(gl, UNIT);
     this.screens = new Screens(gl, UNIT);
     this.plain = new Plain(gl, UNIT);
     this.signs = new Signs(gl, UNIT);
@@ -372,6 +376,12 @@ export class Renderer {
     this.weave.forget();
   }
 
+  /** What hour it is out there, that of a clear day if nothing is said. */
+  hour(now?: Hour): void {
+    this.afar.hour(now);
+    this.floating.of = now?.motes;
+  }
+
   /** What lies beyond the world, as `landOf` has it, or that nothing does. */
   beyond(b: Beyond | null, hills: Hills | null): void {
     if (b && hills) this.afar.lay(b, hills);
@@ -405,6 +415,7 @@ export class Renderer {
       this.mirror.done &&
       this.domes.done &&
       this.blades.done &&
+      this.floating.done &&
       this.screens.done &&
       this.plain.done &&
       this.signs.done &&
@@ -991,6 +1002,9 @@ export class Renderer {
         leaves(p);
         this.puffs.draw();
       }
+      if (!whole) return;
+      const point = 1 / (this.broad * 1000);
+      this.floating.draw((to) => (lit(to), leaves(to)), way, point, this.time);
     };
     if (!woven) flies();
     if (whole) {
@@ -1067,7 +1081,7 @@ export class Renderer {
   /** See whether any of what hardly ever changes is not as it was: then every program is told. */
   private facts(): void {
     const { known, kept, afar, mirror } = this;
-    const { from, over, air = LOW } = afar.haze;
+    const { from, over, air } = afar.haze;
     let i = 0;
     let same = true;
     for (const l of [this.day, this.sun, kept.slope, kept.stillAt, this.dusk, air, mirror.walls])

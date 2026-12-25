@@ -28,6 +28,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { Ways } from './ways';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -222,9 +223,53 @@ const UNDER = new Float64Array(
   DOMES_AT.flatMap(({ i, x, y }) => [x, y, DOMES[i].r * LUNAR.dome + 20]),
 );
 
-/** What the moon is made of, from dark to bright. */
-const GREYS = toned([M.moonDeep, M.moonDark, M.moonSea, M.moon, M.moonLight, M.moonPale]);
+/** What the moon is made of, from dark to bright: the high land is as pale as cream, and the seas,
+ * which were once of lava, are blue. */
+const HIGHS = toned([M.moonDeep, M.moonDark, M.moonSea, M.moon, M.moonLight, M.moonPale]);
+const SEAS = toned([M.mareDeep, M.mareDark, M.mare, M.mareLight, M.moonPale]);
+/** How broad the seas are, about, how much of it all they take up, and how much light either throws
+ * back. */
+const LANDS = { broad: 830, seas: 0.5, high: 0.52, low: 0.235 } as const;
 const SUN = new Leans(MOON_DAY);
+
+/** Where the dogs went to and fro with their rovers: two ruts, from one thing to the next. */
+const ruts = new Ways(
+  (
+    [
+      [[PAD.r, 0], [BASE.x - 180, BASE.y - 60], -120],
+      [[PAD.r, 0], [GLASS.x - 230, GLASS.y], 130],
+      [[BASE.x, BASE.y + 180], [ROVERS.x + 140, ROVERS.y - 40], 90],
+      [[BASE.x + 180, BASE.y + 180], [LANDER.x + 60, LANDER.y - 130], -60],
+      [[BASE.x + 240, BASE.y], [FUEL.x - 250, FUEL.y - 30], 90],
+      [[GLASS.x + 230, GLASS.y], [SOLAR.x - 220, SOLAR.y], -70],
+      [[GLASS.x, GLASS.y - 130], [DISH.x, DISH.y + 110], -110],
+    ] as const
+  ).map(([from, to, bow]) => ({ from, to, bow, half: 15 })),
+);
+/** Channels in which lava once ran: the middle of each, which way it goes, how long it is, and half as
+ * broad as it is. */
+const RILLES = [
+  { x: 1500, y: 40, turn: 1.18, long: 1500, half: 21, z: 61 },
+  { x: 700, y: -1420, turn: -0.12, long: 1250, half: 17, z: 62 },
+].map((r) => ({ ...r, c: Math.cos(r.turn), s: Math.sin(r.turn) }));
+
+/** What such a channel does to how the ground lies: the wall of it that is away from the sun is lit,
+ * the other one dark, and its lips go down slowly. */
+function channel(x: number, y: number, turned: number): void {
+  for (const { x: a, y: b, c, s, long, half, z } of RILLES) {
+    const [u, v] = [x * turned - a, y * turned - b];
+    const along = u * c + v * s;
+    const t = Math.abs(along) / (long / 2);
+    if (t > 1) continue;
+    const bent = (waves(along / 170, z, 7) - 0.5) * 210 + (waves(along / 47, z, 8) - 0.5) * 46;
+    const off = (v * c - u * s - bent) / (half * (1.15 - t * t));
+    const far = Math.abs(off);
+    if (far > 1.3) continue;
+    const slope = (far > 1 ? -0.4 : far > 0.4 ? 0.95 : 0.1) * (off > 0 ? 1 : -1);
+    lies.up += slope * (c * SUN.y - s * SUN.x) * turned;
+    lies.steep += slope * slope * 0.5;
+  }
+}
 
 /** A hollow something struck into the ground: how deep it is, and how new, as an old one is worn. */
 interface Crater {
@@ -233,8 +278,8 @@ interface Crater {
   readonly r: number;
   readonly deep: number;
   readonly fresh: number;
-  /** Bright streaks go out from it. */
-  readonly rays?: boolean;
+  /** Bright streaks go out from it, so many times as far as it is broad. */
+  readonly rays?: number;
 }
 
 /** The big ones of one half: one drives down into them and out again. */
@@ -250,6 +295,8 @@ const STRUCK = [
   [2040, 560, 74, 0.7],
   [1990, -640, 84, 0.8],
 ] as const;
+/** Which of them are so new that bright streaks go out from them, and how far. */
+const RAYS = { 0: 8.5, 4: 6, 5: 7 } as const;
 /** The small ones: a try for each square of this size. */
 const SMALL = { each: 176, least: 9, more: 40 } as const;
 
@@ -257,7 +304,7 @@ const SMALL = { each: 176, least: 9, more: 40 } as const;
 const CRATERS: readonly Crater[] = (() => {
   const half: Crater[] = STRUCK.map(([x, y, r, fresh], i) => ({
     ...{ x, y, r, fresh, deep: Math.round(r / 21) },
-    ...((i === 0 || i === 5) && { rays: true }),
+    ...(i in RAYS && { rays: RAYS[i as keyof typeof RAYS] }),
   }));
   /** Whether nothing was laid down there, nor so far about it. */
   const bare = (x: number, y: number, r: number): boolean => {
@@ -281,8 +328,8 @@ const CRATERS: readonly Crater[] = (() => {
     }
   return half.flatMap((c) => [c, { ...c, x: -c.x, y: -c.y }]);
 })();
-const FAR = { rim: 1.9, rays: 3.4 } as const;
-const about = new Near(CRATERS, (c) => c.r * (c.rays ? FAR.rays : FAR.rim));
+const FAR = { rim: 1.9 } as const;
+const about = new Near(CRATERS, (c) => c.r * (c.rays ?? FAR.rim));
 const hollow = new Near(
   CRATERS.filter((c) => c.deep > 0),
   (c) => c.r,
@@ -307,7 +354,24 @@ const BOWL = { deep: 0.4, lip: 0.085, floor: 0.5 } as const;
 
 /** How the ground lies at a place: how steeply it goes up away from the sun, how steep it is at all
  * (that squared), how much of the sun a wall takes from it, and what else is lighter there. */
-const lies = { up: 0, steep: 0, dark: 0, pale: 0 };
+const lies = { up: 0, steep: 0, dark: 0, pale: 0, streak: 0 };
+
+/** What flew out of a crater that is new lies in streaks, each as long and as broad as it likes, and
+ * narrower the further out it is. How much of one there is `far` from its rim that way. */
+const STREAKS = { n: 34, broad: 17 } as const;
+function streaked(c: Crater, u: number, v: number, far: number, rough: number): number {
+  const { n, broad } = STREAKS;
+  const at = (Math.atan2(v, u) / (Math.PI * 2) + 0.5) * n;
+  const i = Math.floor(at);
+  const own = dice(i, Math.round(c.x), 51);
+  const long = c.r * (0.5 + c.rays! * own * own);
+  if (far > long) return 0;
+  const left = 1 - far / long;
+  const mid = 0.5 + (dice(i, Math.round(c.x), 52) - 0.5) * 0.7;
+  const off = (Math.abs(at - i - mid) / n) * Math.PI * 2 * (far + c.r);
+  const half = broad * (0.45 + own) * Math.sqrt(left) * (0.45 + rough * 1.1);
+  return smooth((half - off) / 5) * Math.min(1, left * 2.5) * 0.95;
+}
 
 /** One crater's part in that: a wall in the dark where the sun is behind it, one in full light
  * across from that, a lip that goes down slowly, and round it what flew out. */
@@ -334,10 +398,7 @@ function struck(c: Crater, x: number, y: number, rough: number): void {
     slope = (-2 * lip * out) / (FAR.rim - 1);
     lies.pale += c.fresh * 0.1 * out * out * (0.4 + rough * 1.2);
     if (c.rays) {
-      const ray = waves((u / t) * 3.1 + c.x, (v / t) * 3.1 + c.y, 17);
-      const fine = waves((u / t) * 11 + c.x, (v / t) * 11 + c.y, 18);
-      const far = Math.max(0, 1 - (t - 1) / (FAR.rays - 1));
-      lies.pale += smooth((ray * 0.7 + fine * 0.3 - 0.42) / 0.36) * 0.2 * far;
+      lies.streak = Math.max(lies.streak, streaked(c, u / t, v / t, (t - 1) * c.r, rough));
     }
   }
   lies.up += slope * away;
@@ -351,10 +412,15 @@ const TINY = { each: 26, least: 2.4, more: 6 } as const;
  * sun so low one sees every hollow of it. */
 function dust(x: number, y: number, roll: number, edge: number): number {
   const rough = waves(x / 11, y / 11, 31);
-  const sea = smooth(
-    (cloud(x / 640, y / 640, 33) + (waves(x / 90, y / 90, 34) - 0.5) * 0.3 - 0.42) / 0.3,
-  );
-  lies.up = lies.steep = lies.dark = 0;
+  // how far out on a sea one is: where one ends the high land stands over it, a shore of a step or two
+  const { broad, seas, high, low } = LANDS;
+  const deep =
+    cloud(x / broad, y / broad, 33) +
+    (waves(x / 120, y / 120, 34) - 0.5) * 0.17 +
+    (waves(x / 31, y / 31, 39) - 0.5) * 0.045 -
+    seas;
+  const sea = deep > 0;
+  lies.up = lies.steep = lies.dark = lies.streak = 0;
   lies.pale = (waves(x / 210, y / 210, 35) - 0.5) * 0.07;
   const by = about.at(x, y);
   for (let k = 0; by && k < by.length; k++) struck(by[k]!, x, y, rough);
@@ -382,7 +448,17 @@ function dust(x: number, y: number, roll: number, edge: number): number {
   if (rut < 11)
     lies.up +=
       (Math.floor((Math.abs(x) + Math.abs(y)) / 5) & 1 ? 0.22 : -0.26) * smooth((11 - rut) / 4);
-  const back = 0.47 - sea * 0.15 + lies.pale + (roll - 0.5) * 0.035;
+  // a shore, brighter where it ends
+  const shore = Math.max(0, 1 - Math.abs(deep) / 0.011);
+  let back = (sea ? low + Math.max(0, 0.05 - deep) * 0.5 : high) + shore * (sea ? 0.02 : 0.1);
+  back += lies.pale * (sea ? 0.6 : 1) + (roll - 0.5) * 0.03;
+  back += lies.streak * (0.74 - back);
+  if (x < 0 ? ruts.on(-x, -y) : ruts.on(x, y)) {
+    const off = Math.abs(Math.abs(ruts.off) - 10);
+    if (off < 4) lies.up += Math.floor(ruts.along / 5) & 1 ? 0.3 : -0.34;
+    else back *= 1.06;
+  }
+  channel(x, y, x < 0 ? -1 : 1);
   const sun = SUN.light(lies.up, lies.steep, 0.3);
   let light = back * Math.min(1.5, sun + (0.3 - sun) * lies.dark);
   // stones lie about, most of them round what is new, and each has its own shade
@@ -390,7 +466,7 @@ function dust(x: number, y: number, roll: number, edge: number): number {
   if (dice(x >> 1, y >> 1, 36) > many) light = Math.min(0.8, back * 1.45);
   else if (dice((x - 2) >> 1, (y - 1) >> 1, 36) > many) light *= 0.42;
   else if (pawed(x, y)) light *= 0.72;
-  return GREYS(light, roll);
+  return sea && lies.streak < 0.5 ? SEAS(light, roll) : HIGHS(light, roll);
 }
 
 const plate = plates(MOON_BASE.pads);

@@ -44,6 +44,11 @@ test('what was won to wear is kept, and nobody has any of it at first', () => {
   expect(read(JSON.stringify({ stash: { ...stash, has: 'all' } })).stash.wears).toBe('0000');
 });
 
+test('how many rounds were played in each arena is kept, for the hour the next one is played at', () => {
+  expect(read(null).been).toEqual({});
+  expect(read('{"been":{"arena":3,"lake":"two"}}').been).toEqual({ arena: 3 });
+});
+
 test('who has it in for them is kept, and how that stands', () => {
   const feuds = { rival: 'wasp', stands: { wasp: [1, 2] }, beaten: ['tank'], hard: 1, wears: null };
   expect(read(JSON.stringify({ feuds })).feuds).toEqual(feuds);
