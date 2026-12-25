@@ -326,8 +326,12 @@ export class Stage {
     const { game } = this;
     for (let i = 0; i < seconds * 120; i++) {
       if (others)
-        for (const [k, v] of game.vehicles.entries())
-          if (v !== game.me && v !== others) aside(v, k);
+        for (const [k, v] of game.vehicles.entries()) {
+          if (v === game.me || v === others) continue;
+          aside(v, k);
+          // nor has any of them a trick to let go from there
+          game.bout?.tricks.gives(v, 0);
+        }
       game.step({ ...idle(), ...hands(game.me) });
       game.news.length = game.noises.length = 0;
     }

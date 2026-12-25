@@ -75,6 +75,7 @@ import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './natur
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
 import { drum, ironBall, laser, missile, rail } from './arsenal';
+import { claw, hoof, horns, plate, plough, shell, spike, sting, wand } from './gear';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
 import { DRESSED, dressed } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
@@ -283,6 +284,15 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'arms-wave': drum,
   'arms-laser': laser,
   'arms-ball': ironBall,
+  'arms-horns': horns,
+  'arms-hoof': hoof,
+  'arms-shell': shell,
+  'arms-plate': plate,
+  'arms-wand': wand,
+  'arms-sting': sting,
+  'arms-plough': plough,
+  'arms-claw': claw,
+  'arms-spike': spike,
   'cell-small': () => cell(false),
   'cell-big': () => cell(true),
   'prize-bone': goldenBone,

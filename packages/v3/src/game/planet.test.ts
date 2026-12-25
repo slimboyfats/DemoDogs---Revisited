@@ -190,6 +190,8 @@ describe('what comes out of a crate', () => {
     stage.put(me, 0, 700, 0);
     stage.put(foe, far, 700, 0);
     stage.loads(foe, 600);
+    // the button is for that, and not for what one can do besides
+    game.tricks = false;
     game.arms.give(me, kind);
     let least = 600;
     for (let i = 0; i < seconds * 120; i++) {

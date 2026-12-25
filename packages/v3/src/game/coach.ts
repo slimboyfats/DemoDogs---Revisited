@@ -28,8 +28,10 @@ const GREAT = {
   ...{ from: 8, near: 700, side: 0.7, rests: 1 },
   ...{ after: 40, far: 1500, next: 24 },
 } as const;
-/** From how many seconds after the start on one is told how to throw, whoever is there to be hit. */
+/** From how many seconds after the start on one is told how to throw, whoever is there to be hit; and what
+ * one's own vehicle can do: that far before the start as well, with nothing to do yet but to read. */
 const THROWS = 24;
+const OWN = { before: 1.5, after: 8 } as const;
 
 /** One thing there is to know. */
 interface Lesson {
@@ -89,6 +91,18 @@ const FIRST: readonly Lesson[] = [
     only: 'solo',
     when: (game) => loaded(game) >= LOADED / 2,
   },
+];
+/** What the make one drives can do and no other: once for each of them, while the button is for that. */
+const own = ({ me, race }: Game, { tricks }: Bout): Lesson[] => {
+  const row = tricks.first(me) ? tricks.row(me) : null;
+  if (!row) return [];
+  const says = `Yellow ring: ${row.called} ${row.tip}`;
+  const when = (): boolean =>
+    tricks.ready(me) && (race.clock < -OWN.before || race.clock > OWN.after || tricks.apt(me));
+  return [{ id: row.kind, says, when, counts: () => Number(!tricks.ready(me)) }];
+};
+/** Then what one does with one's blocks, and with what is out of a crate. */
+const NEXT: readonly Lesson[] = [
   {
     id: 'shoot',
     says: 'Someone in the red corners? Press the yellow ring',
@@ -283,7 +297,8 @@ export class Coach {
       (!l.only || l.only === bout.rules) &&
       l.when(game, bout);
     const [what, more] = this.great(clock, bout);
-    const lesson = [...what, ...(clock > rests ? [...FIRST, ...more, ...THEN] : [])].find(fits);
+    const others = clock > rests ? [...FIRST, ...own(game, bout), ...NEXT, ...more, ...THEN] : [];
+    const lesson = [...what, ...others].find(fits);
     if (!lesson) return;
     now.add(lesson.id);
     this.told = { lesson, at: clock, from: lesson.counts?.(game, bout) ?? 0 };
@@ -327,4 +342,4 @@ export class Coach {
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>
   // but for what was not there then
-  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');
+  rounds < 3 ? [] : [...FIRST, ...NEXT, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');

@@ -571,6 +571,18 @@ kbd {
   color: #cfe0ff;
   font-size: 15px;
 }
+/* what no other make can do */
+#says .sign {
+  width: 1.25em;
+  height: 1.25em;
+  margin-right: 6px;
+  vertical-align: -0.28em;
+  fill: var(--yellow);
+  shape-rendering: crispEdges;
+}
+#says b {
+  color: var(--yellow);
+}
 #gauges {
   display: grid;
   grid-template-columns: auto 1fr;

@@ -164,6 +164,10 @@ export class Between {
         this.put(s as unknown as Moves, 'y', s.y + s.vy * off);
         this.put(s as unknown as Moves, 'z', s.z + s.vz * off);
       }
+      for (const s of game.bout?.tricks.shells ?? []) {
+        this.put(s as unknown as Moves, 'x', s.x + s.v[0] * off);
+        this.put(s as unknown as Moves, 'y', s.y + s.v[1] * off);
+      }
       for (const p of game.pieces.all) {
         if (p.asleep) continue;
         this.put(p as unknown as Moves, 'px', p.px + p.vx * off);

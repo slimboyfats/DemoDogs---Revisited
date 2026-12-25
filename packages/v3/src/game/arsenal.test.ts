@@ -26,6 +26,8 @@ class Range {
   ) {
     this.stage = alone('bruiser', world);
     const { me, game } = this.stage;
+    // the button is for what is out of a crate here, and not for what one can do besides
+    game.tricks = false;
     this.foe = game.vehicles.find((v) => game.foes(me, v))!;
     this.spots.set(me, [0, y, 0]);
     this.spots.set(this.foe, [far, y, 0]);

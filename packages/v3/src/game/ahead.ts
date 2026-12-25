@@ -91,7 +91,8 @@ export class Ahead {
     let steps = 0;
     if (race.running)
       for (const [hands, n] of coming) {
-        const c = game.bout?.smash.aims(me, hands) ?? hands;
+        const { smash, tricks } = game.bout ?? {};
+        const c = tricks?.hands(me, smash!.aims(me, hands)) ?? hands;
         for (let i = 0; i < n && steps < MOST.steps; i++, steps++) t.step(DT, c, floor);
       }
     const within = (seconds: number): number => 1 - Math.exp(-dt / seconds);

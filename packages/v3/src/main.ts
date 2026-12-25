@@ -286,6 +286,8 @@ async function play(open: Site): Promise<void> {
   game.changes = query.get('change') !== 'none';
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
+  // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
+  game.tricks = query.get('tricks') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
