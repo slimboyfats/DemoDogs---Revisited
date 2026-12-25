@@ -2,6 +2,7 @@ import type { Bit } from '../engine/breaking';
 import { cube, sq } from '../engine/exact';
 import { hung, identity, moved, mul, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { sent } from '../engine/spent';
 import type { Volume } from '../engine/volume';
 import { eyeOf } from './chase';
 import { DT, STEP, type Game } from './game';
@@ -175,7 +176,8 @@ export class Magnets {
       const n = vol.count();
       const edge = n < CUTS.from ? Infinity : CUTS.edge + n / CUTS.more;
       this.game.pool.do(
-        { kind: 'cut', cells, size: [sx, sy, sz], edge },
+        // a builder has what it is sent for good, and these blocks are the vehicle's own
+        { kind: 'cut', cells: cells.slice(), size: [sx, sy, sz], edge },
         ({ bits }) => {
           if (this.cuts.get(key) === cuts)
             cuts.set(
@@ -397,9 +399,8 @@ export class Magnets {
   }
 }
 
-const made = (r: Renderer, { mesh, at, middle, size }: Bit): Cut => ({
-  h: r.upload(mesh, PASS.all),
-  at,
-  mid: middle,
-  size,
-});
+function made(r: Renderer, { mesh, at, middle, size }: Bit): Cut {
+  const h = r.upload(mesh, PASS.all);
+  sent(mesh);
+  return { h, at, mid: middle, size };
+}

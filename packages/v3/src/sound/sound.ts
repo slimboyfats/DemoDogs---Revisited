@@ -4,6 +4,7 @@ import type { Vehicle } from '../game/vehicle';
 import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
 import { honk } from './horns';
+import { turn } from './knob';
 import { Organ } from './organ';
 import { TAPS, type Tap } from './taps';
 
@@ -132,6 +133,10 @@ const LONG: Partial<Record<Noise['what'], number>> = {
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
 
+/** Seconds between two times that what goes on all the while is tuned: it glides from one to the
+ * next, so nobody hears more of them, and the screen of a phone may well show 120 pictures a second. */
+const TUNED = 0.03;
+
 /** What ears hear up to, and what gets through while time all but stands still. */
 const OPEN = 19000;
 const SHUT = 620;
@@ -171,6 +176,8 @@ export class Sound {
   /** What all of it goes through: shut to a dull roar while time stands still. */
   private readonly ears: BiquadFilterNode;
   private readonly last = new Map<string, number>();
+  /** When what goes on all the while was last tuned. */
+  private tuned = -1;
   /** The clock of a tape; null when it is heard as it happens. */
   private tape: number | null = null;
 
@@ -448,6 +455,7 @@ export class Sound {
 
   /** All that happened since the last time. It is taken off the list. */
   hear(noises: Noise[], ear: Ear): void {
+    if (!noises.length) return;
     const t = this.now;
     for (const { what, x, y, loud, voice = 1 } of noises.splice(0)) {
       const { near, side, far } = this.from(x, y, ear, WIDE[what]);
@@ -1214,7 +1222,9 @@ export class Sound {
     const t = this.now;
     const { me, stands } = game;
     // while time all but stands still it is as if one were under water
-    this.ears.frequency.setTargetAtTime(stands ? SHUT : OPEN, t, stands ? 0.03 : 0.16);
+    turn(this.ears.frequency, stands ? SHUT : OPEN, t, stands ? 0.03 : 0.16);
+    if (t < this.tuned + TUNED) return;
+    this.tuned = t;
     const seat = game.world.stand(ear.x, ear.y);
     if (seat) {
       const { near, side } = this.from(seat.x, seat.y, ear);

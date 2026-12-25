@@ -136,6 +136,20 @@ describe('another vehicle is picked', () => {
     for (const h of seen) expect(given.has(h)).toBe(!now.has(h));
   });
 
+  it('leaves the vehicles themselves whole, though a builder keeps what it is sent', () => {
+    const slow = new Slow();
+    const builders = new Pool([slow] as unknown as Worker[]);
+    const { game } = blankGame('bruiser', undefined, 'arena', builders);
+    const had = game.vehicles.map((v) => v.rig.parts.map((p) => p.model.vol.count()));
+    game.lineUp('bruiser');
+    for (let i = 0; i < 400; i++) slow.works();
+    game.begin(1);
+    expect(game.magnets.holds(game.me)).toBe(true);
+    steps(game, 3);
+    expect(game.vehicles.map((v) => v.rig.parts.map((p) => p.model.vol.count()))).toEqual(had);
+    expect(Math.min(...had.flat())).toBeGreaterThan(0);
+  });
+
   it('one that is not cut up yet is waited for, but not for long', () => {
     const slow = new Slow();
     const { game } = blankGame(

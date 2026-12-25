@@ -168,8 +168,8 @@ export class Slow {
   onmessage: ((e: { data: unknown }) => void) | null = null;
   private readonly jobs: { id: number; job: Job }[] = [];
 
-  postMessage(m: { id: number; job: Job }): void {
-    this.jobs.push(structuredClone(m));
+  postMessage(m: { id: number; job: Job }, transfer: ArrayBuffer[] = []): void {
+    this.jobs.push(structuredClone(m, { transfer }));
   }
 
   works(): void {

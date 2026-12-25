@@ -134,6 +134,16 @@ button.slab:active {
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(74% 80% at 50% 50%, #0000 74%, #e0200a42 90%, #e0200aa6);
+  will-change: opacity;
+}
+/* what goes about over the picture is painted once each and only moved from then on: without that all
+ * that lies near it is painted anew with every picture */
+.goal,
+#me,
+#aim,
+#tags b,
+#sums b {
+  will-change: transform;
 }
 /* over the driver's own vehicle when it could be taken for another: its tip is where it is put */
 #me {
