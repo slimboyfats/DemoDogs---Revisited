@@ -1,5 +1,5 @@
 import { bind, drop, Program, texture, type Target } from './gl';
-import { inverse, type Mat4, type Vec3 } from './math';
+import { inverse, type Mat4 } from './math';
 import { HEAD } from './shaders';
 
 /**
@@ -27,22 +27,33 @@ export const WEAVE = {
   /** Out of how many pictures besides the new one: more is calmer and dearer, and what is gone stays
    * longer. */
   past: 4,
-  /** How fast a point counts less the further off it is, in points of the screen: more is crisper, and
-   * flickers more. The same for the new one's by themselves, and how much those count where there is
-   * nothing older, and where there is. */
-  near: 3.2,
-  soft: 0.82,
+  /** What hardly goes by, no more than so many points of the screen from one picture to the next, is
+   * looked at for longer than what does, so many pictures more: any flicker shows most there. */
+  calm: 1.5,
+  more: 2,
+  /** How fast a point counts less the further off it is, in points of the screen (squared, times this,
+   * what is left to 1 to the fourth): more is crisper, and flickers more. The same for the new one's by
+   * themselves, and how much those count where there is nothing older, and where there is. */
+  near: 0.62,
+  soft: 0.17,
   alone: 0.65,
   among: 0.05,
   /** By how much an older one may be brighter or darker than all there is about it now, 0 to 1: more
-   * keeps what is finer than the new picture's points, and what is gone. */
+   * keeps what is finer than the new picture's points, and what is gone. And by how much more where
+   * nothing has changed: where that point is as it was one time round ago, but for so much. */
   beyond: 0.05,
+  holds: 0.3,
+  same: 0.06,
   /** How much less one counts that was. */
   doubt: 20,
   /** What is of one colour all about, but for so much, needs no older ones. */
   even: 0.03,
+  /** Whose edge lies next to a point goes by with what is nearer, if that is so many times as near. */
+  nearer: 1.06,
 } as const;
 const { past: PAST } = WEAVE;
+/** How many older pictures there are in all. */
+const ALL = PAST + WEAVE.more;
 
 /** How many of the points a side are drawn of what stands (`Renderer.weaves`), where a screen has so many
  * for each of the page's own. */
@@ -127,8 +138,8 @@ export class Weave {
   private n = 0;
   private w = 0;
   private h = 0;
-  private readonly from = new Float32Array(16 * PAST);
-  private readonly ends = new Int32Array(2 * PAST);
+  private readonly from = new Float32Array(16 * ALL);
+  private readonly ends = new Int32Array(2 * ALL);
   private works: boolean | null = null;
 
   constructor(
@@ -180,7 +191,7 @@ export class Weave {
     this.drop();
     const deep = (this.deep = texture(gl, gl.NEAREST));
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, wide, high);
-    this.ring = Array.from({ length: PAST + 1 }, () => {
+    this.ring = Array.from({ length: ALL + 1 }, () => {
       const tex = texture(gl, gl.NEAREST);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, wide, high);
       const fbo = gl.createFramebuffer();
@@ -201,15 +212,16 @@ export class Weave {
   }
 
   /** What stands goes into whatever is drawn into now, `wide` by `high` points of it, as far off as it
-   * is, for one who looks at it like that. */
-  lay(vp: Mat4, eye: Vec3, wide: number, high: number): void {
+   * is, for one who looks at it like that from so far `above` the ground (`Infinity`: no grass grows on
+   * it, and the fourth number of its points has nothing to say about that). */
+  lay(vp: Mat4, above: number, wide: number, high: number): void {
     const { gl, units, was, own, shift, from, ends, w, h } = this;
     const back = inverse(vp);
     const now: Was = { vp: vp.slice(), shift, w, h, tex: own.tex };
     const p = this.program.use();
     bind(gl, units.u_from, own.tex);
     bind(gl, units.u_deep, this.deep!);
-    for (let j = 0; j < PAST; j++) {
+    for (let j = 0; j < ALL; j++) {
       const o = was[j] ?? now;
       into(o, back, from, j * 16);
       ends.set([o.w - 1, o.h - 1], j * 2);
@@ -219,12 +231,13 @@ export class Weave {
     gl.uniformMatrix4fv(p.u('u_was'), false, from);
     gl.uniform2iv(p.u('u_ends'), ends);
     gl.uniform4f(p.u('u_to'), w / wide, h / high, ...shift);
+    gl.uniform2fv(p.u('u_shift'), (was[0] ?? now).shift as [number, number]);
     gl.uniform2i(p.u('u_end'), w - 1, h - 1);
     gl.uniform1i(p.u('u_many'), was.length);
-    gl.uniform2f(p.u('u_low'), 1 / eye[2], leastOf(vp));
+    gl.uniform2f(p.u('u_low'), 1 / above, leastOf(vp));
     this.sheet();
     was.unshift(now);
-    was.length = Math.min(was.length, PAST);
+    was.length = Math.min(was.length, ALL);
   }
 
   /** All of the picture, by the program at work, with how far off each point is. */
@@ -286,7 +299,7 @@ export class Weave {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // twice, so that there is something older
     const level = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-    for (const vp of [level, level]) this.lay(vp, [0, 0, 1e6], n, n);
+    for (const vp of [level, level]) this.lay(vp, Infinity, n, n);
     // and what moves, in between
     this.probe.use();
     gl.bindVertexArray(empty);
@@ -321,12 +334,12 @@ const FAR: Tone = [204, 153, 51];
 const MOVES: Tone = [102, 204, 102];
 
 export const WEAVE_VS = `${HEAD}
-uniform mat4 u_was[${PAST}];
+uniform mat4 u_was[${ALL}];
 // where a point is in each of the older pictures if it is as far off as can be
-out highp vec3 v_was[${PAST}];
+out highp vec3 v_was[${ALL}];
 void main() {
   vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
-  for (int j = 0; j < ${PAST}; j++) v_was[j] = (u_was[j][0] * p.x + u_was[j][1] * p.y + u_was[j][3]).xyz;
+  for (int j = 0; j < ${ALL}; j++) v_was[j] = (u_was[j][0] * p.x + u_was[j][1] * p.y + u_was[j][3]).xyz;
   gl_Position = vec4(p, 0.0, 1.0);
 }`;
 
@@ -334,45 +347,88 @@ const PROBE_FS = `${HEAD}
 out vec4 o_color;
 void main() { o_color = vec4(${MOVES.map((v) => (v / 255).toFixed(4)).join()}, 0.0); }`;
 
-const each = (does: (j: number) => string): string =>
-  Array.from({ length: PAST }, (_, j) => does(j)).join('\n');
+/** Said once for each of the older pictures there are from one to before another. */
+const each = (from: number, to: number, does: (j: number) => string): string =>
+  Array.from({ length: to - from }, (_, k) => does(from + k)).join('\n');
 const f = (v: number): string => v.toFixed(4);
 
 export const WEAVE_FS = `${HEAD}
 uniform mediump sampler2D u_from;
 uniform highp sampler2D u_deep;
-${each((j) => `uniform mediump sampler2D u_past${j};`)}
-uniform mat4 u_was[${PAST}];
-uniform ivec2 u_ends[${PAST}];      // the last point of each of them, and of the new one
+${each(0, ALL, (j) => `uniform mediump sampler2D u_past${j};`)}
+uniform mat4 u_was[${ALL}];
+uniform ivec2 u_ends[${ALL}];      // the last point of each of them, and of the new one
 uniform ivec2 u_end;
 uniform int u_many;            // how many there are
 uniform vec4 u_to;             // how many of its points go to one of the screen, and their shift
+uniform vec2 u_shift;          // that of the last one before
 uniform vec2 u_low;            // one over how high up the eye is, and what is left of how near all is
                                // where it is as far off as can be
-in highp vec3 v_was[${PAST}];
+in highp vec3 v_was[${ALL}];
 out vec4 o_color;
+// (what is a colour, or how much one counts, need not be worked out as finely as where it is: a phone is
+// twice as fast with that)
 // how much a point counts that is so far off, in points of the screen
-float near(vec2 d) { return exp(${f(-WEAVE.near)} * dot(d, d)); }
+mediump float near(mediump vec2 d) {
+  mediump float k = max(1.0 - ${f(WEAVE.near)} * dot(d, d), 0.0);
+  k *= k;
+  return k * k;
+}
+// whether its fourth number says that it lies in the shadow of something that moves (\`says\`: 8 to 15)
+bool shaded(mediump vec4 o) { return o.a > 7.5 / 255.0 && o.a < 15.5 / 255.0; }
+// what comes of it; how sure all is that older ones said; what an older one may be, and whether there is
+// sun about it, and such a shadow
+mediump vec4 sum;
+mediump float had = 0.0;
+mediump vec3 low, high;
+bool lit, dim;
+void adds(mediump vec4 o, mediump vec2 d, mediump float counts) {
+  mediump vec3 is = clamp(o.rgb, low, high), z = abs(is - o.rgb);
+  mediump float sure = counts / (1.0 + ${f(WEAVE.doubt)} * max(z.r, max(z.g, z.b)));
+  // what lay in a shadow that has moved on tells nothing of what is in the sun now
+  if (!(shaded(o) ? dim : lit)) sure *= 0.02;
+  sum += vec4(is, 1.0) * near(d) * sure;
+  had += sure;
+}
+// where in each of the older ones what is so far off was, and the point there and how far off that is
+${each(
+  0,
+  ALL,
+  (j) => `bool old${j}(highp float e, out highp vec2 p, out mediump vec4 o, out mediump vec2 d) {
+  highp vec3 q = v_was[${j}] + u_was[${j}][2].xyz * e;
+  p = q.xy / q.z;
+  ivec2 i = ivec2(floor(p));
+  if (u_many <= ${j} || min(i.x, i.y) < 0 || i.x > u_ends[${j}].x || i.y > u_ends[${j}].y) return false;
+  o = texelFetch(u_past${j}, i, 0);
+  d = (vec2(i) + 0.5 - p) / u_to.xy;
+  return true;
+}`,
+)}
 void main() {
   // the nearest point of the new picture, and those to its four sides
   vec2 at = gl_FragCoord.xy * u_to.xy + u_to.zw;
   ivec2 k = ivec2(at);
   vec2 one = 1.0 / u_to.xy, off = (vec2(k) + 0.5 - at) * one;
-  vec4 t = texelFetch(u_from, k, 0);
-  vec3 c = t.rgb;
-  vec3 l = texelFetch(u_from, max(k - ivec2(1, 0), ivec2(0)), 0).rgb, r = texelFetch(u_from, min(k + ivec2(1, 0), u_end), 0).rgb;
-  vec3 b = texelFetch(u_from, max(k - ivec2(0, 1), ivec2(0)), 0).rgb, a = texelFetch(u_from, min(k + ivec2(0, 1), u_end), 0).rgb;
-  vec3 low = min(c, min(min(l, r), min(b, a))), high = max(c, max(max(l, r), max(b, a))), wide = high - low;
+  mediump vec4 c = texelFetch(u_from, k, 0);
+  mediump vec4 l = texelFetch(u_from, max(k - ivec2(1, 0), ivec2(0)), 0), r = texelFetch(u_from, min(k + ivec2(1, 0), u_end), 0);
+  mediump vec4 b = texelFetch(u_from, max(k - ivec2(0, 1), ivec2(0)), 0), a = texelFetch(u_from, min(k + ivec2(0, 1), u_end), 0);
+  low = min(c.rgb, min(min(l.rgb, r.rgb), min(b.rgb, a.rgb)));
+  high = max(c.rgb, max(max(l.rgb, r.rgb), max(b.rgb, a.rgb)));
+  mediump vec3 wide = high - low;
   // those five going over into one another, for where nothing else is known
-  vec4 side = vec4(off - one, off + one), much = exp(${f(-WEAVE.soft)} * side * side);
-  vec2 mid = exp(${f(-WEAVE.soft)} * off * off);
-  vec4 soft = vec4(c, 1.0) * mid.x * mid.y + (vec4(l, 1.0) * much.x + vec4(r, 1.0) * much.z) * mid.y
-    + (vec4(b, 1.0) * much.y + vec4(a, 1.0) * much.w) * mid.x;
-  vec4 sum = vec4(c, 1.0) * near(off);
+  mediump vec4 side = vec4(off - one, off + one), much = max(1.0 - ${f(WEAVE.soft)} * side * side, 0.0);
+  mediump vec2 mid = 1.0 - ${f(WEAVE.soft)} * off * off;
+  much *= much;
+  much *= much;
+  mid *= mid;
+  mid *= mid;
+  mediump vec4 soft = vec4(c.rgb, 1.0) * mid.x * mid.y + (vec4(l.rgb, 1.0) * much.x + vec4(r.rgb, 1.0) * much.z) * mid.y
+    + (vec4(b.rgb, 1.0) * much.y + vec4(a.rgb, 1.0) * much.w) * mid.x;
+  sum = vec4(c.rgb, 1.0) * near(off);
 
-  // what its fourth number says (\`says\`)
-  int code = int(t.a * 255.0 + 0.5);
-  bool dark = code < 16, shade = dark && code > 7;
+  // what its fourth number says
+  int code = int(c.a * 255.0 + 0.5);
+  bool dark = code < 16;
   highp float e = 1.0 - texelFetch(u_deep, k, 0).r;
   if (dark && (code & 7) > 0) {
     // a blade of grass stands nearer than the ground does that is all that is known there
@@ -380,28 +436,47 @@ void main() {
   }
   gl_FragDepth = 1.0 - e;
 
-  float had = 0.0;
   if (max(wide.r, max(wide.g, wide.b)) > ${f(WEAVE.even)}) {
+    // an edge goes by with what is nearer of what lies to both sides of it
+    highp float n = 1.0 - min(texelFetch(u_deep, clamp(k + ivec2(off.x < 0.0 ? 1 : -1, 0), ivec2(0), u_end), 0).r,
+      texelFetch(u_deep, clamp(k + ivec2(0, off.y < 0.0 ? 1 : -1), ivec2(0), u_end), 0).r);
+    if (n + u_low.y > (e + u_low.y) * ${f(WEAVE.nearer)}) e = n;
+    dim = shaded(c);
+    lit = !dim;
     low -= ${f(WEAVE.beyond)};
     high += ${f(WEAVE.beyond)};
-${each(
-  (j) => `    if (u_many > ${j}) {
-      highp vec3 q = v_was[${j}] + u_was[${j}][2].xyz * e;
-      highp vec2 p = q.xy / q.z;
-      ivec2 i = ivec2(floor(p));
-      if (min(i.x, i.y) >= 0 && i.x <= u_ends[${j}].x && i.y <= u_ends[${j}].y) {
-        vec4 o = texelFetch(u_past${j}, i, 0);
-        vec3 is = clamp(o.rgb, low, high), z = abs(is - o.rgb);
-        float sure = 1.0 / (1.0 + ${f(WEAVE.doubt)} * max(z.r, max(z.g, z.b)));
-        // what lay in a shadow that has moved on tells nothing of what is in the sun now
-        int had_ = int(o.a * 255.0 + 0.5);
-        if ((had_ > 7 && had_ < 16) != shade) sure *= 0.02;
-        sum += vec4(is, 1.0) * near((vec2(i) + 0.5 - p) * one) * sure;
-        had += sure;
+    highp vec2 p, w;
+    mediump vec4 o, q;
+    mediump vec2 d, g;
+    if (old0(e, p, o, d)) {
+      float goes = length((p - u_shift - gl_FragCoord.xy * u_to.xy) * one), calm = 1.0 - goes / ${f(WEAVE.calm)};
+      if (calm > 0.0) {
+        // it hardly moves. What was seen there one time round ago, through the same part of a point: if
+        // that is what is there now nothing has changed, and all between is as good as the new one
+        float counts = min(goes * 4.0, 1.0);
+        if (shaded(o) == dim) {
+          low = min(low, o.rgb);
+          high = max(high, o.rgb);
+        }
+        if (old${PAST}(e, w, q, g)) {
+          if (shaded(q) == dim) {
+            mediump vec3 z = abs(q.rgb - c.rgb);
+            if (max(z.r, max(z.g, z.b)) < ${f(WEAVE.same)}) {
+              low -= ${f(WEAVE.holds)} * calm;
+              high += ${f(WEAVE.holds)} * calm;
+            }
+            bool some = shaded(l) || shaded(r) || shaded(b) || shaded(a), every = shaded(l) && shaded(r) && shaded(b) && shaded(a);
+            lit = lit || !every;
+            dim = dim || some;
+          }
+          adds(q, g, counts);
+        }
+${each(PAST + 1, ALL, (j) => `        if (old${j}(e, w, q, g)) adds(q, g, counts);`)}
       }
-    }`,
-)}
+      adds(o, d, 1.0);
+    }
+${each(1, PAST, (j) => `    if (old${j}(e, p, o, d)) adds(o, d, 1.0);`)}
   }
   soft *= mix(${f(WEAVE.alone)}, ${f(WEAVE.among)}, min(had * 0.33, 1.0));
-  o_color = vec4((sum.rgb + soft.rgb) / (sum.a + soft.a), dark ? 0.0 : t.a);
+  o_color = vec4((sum.rgb + soft.rgb) / (sum.a + soft.a), dark ? 0.0 : c.a);
 }`;

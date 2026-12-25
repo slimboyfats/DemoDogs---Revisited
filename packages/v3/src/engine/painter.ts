@@ -397,8 +397,8 @@ void main() {
   float a = u_ice.y > 0.0 ? clear(c, u_eye.z / v_at.z) * (1.0 - haze(v_at.z)) : 0.0;
   c *= clouded(v_at.xy);
   // (what lies under ice shines through it by that number)
-  o_color = vec4(hazed(c, v_at.z) * (1.0 - a), u_ice.y > 0.0 ? a : says(0.0, shade));`
-      : 'o_color = vec4(c, says(0.0, shade));'
+  o_color = vec4(hazed(c, v_at.z) * (1.0 - a), u_ice.y > 0.0 ? a : says(0.0, 0.0, shade));`
+      : 'o_color = vec4(c, says(0.0, 0.0, shade));'
   }
 }`;
 

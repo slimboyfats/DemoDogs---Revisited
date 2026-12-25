@@ -29,9 +29,10 @@ precision highp sampler2DArray;
 uniform vec3 u_finer;
 #define FINER (1.0 - u_finer.x)
 // there the fourth number of a point that gives off no light says how far over the ground it is, and whether
-// the shadow of something that moves lies on it: less than any light is
-float says(float high, bool shade) {
-  return u_finer.z > 0.0 ? (min(floor(high * 0.5 + 0.5), 7.0) + (shade ? 8.0 : 0.0)) / 255.0 : 0.0;
+// the shadow of something that moves lies on it. Those are less than any light is, so there is a least of that
+float says(float shines, float high, bool shade) {
+  if (u_finer.z <= 0.0) return shines;
+  return shines > 0.002 ? max(shines, 0.063) : (min(floor(high * 0.5 + 0.5), 7.0) + (shade ? 8.0 : 0.0)) / 255.0;
 }
 `;
 
@@ -566,7 +567,7 @@ void main() {
     c += seen * coat * 2.2 * max(outer.x, outer.y) * whole * lit;
   }
   float dim = dot(fill, vec3(0.33));
-  o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))), shines);
+  o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))), says(shines, 0.0, false));
 }`;
 
 /**
@@ -656,7 +657,7 @@ void main() {
     c *= mix(stays * u_dusk, vec3(1.0), sun);
   }
   float shines = float(K.a >> 8) / 255.0;
-  o_color = vec4(c * under(v_cloud, stays), shines > 0.0 ? shines : says(0.0, sun < 0.5));
+  o_color = vec4(c * under(v_cloud, stays), says(shines, 0.0, sun < 0.5));
 }`;
 
 /**
@@ -762,7 +763,7 @@ void main() {
     c = mix(c, d, much.y);
   }
   // (roots mix as what the screen shows does, near enough, and so that is worked out only once)
-  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), c.a * 0.9 * (1.0 - v_haze));
+  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), says(c.a * 0.9 * (1.0 - v_haze), 0.0, false));
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */

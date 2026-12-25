@@ -403,5 +403,5 @@ in mediump vec4 v_tone;
 flat in mediump float v_shade;
 out vec4 o_color;
 void main() {
-  o_color = vec4(v_color * v_tone.rgb, says(v_tone.a, v_shade > 0.5));
+  o_color = vec4(v_color * v_tone.rgb, says(0.0, v_tone.a, v_shade > 0.5));
 }`;

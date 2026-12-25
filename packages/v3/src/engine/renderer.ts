@@ -983,7 +983,7 @@ export class Renderer {
       vp = straight;
       lens.open(width, height, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      weave.lay(vp, eye, w, h);
+      weave.lay(vp, ice ? Infinity : eye[2], w, h);
       gl.enable(gl.CULL_FACE);
       blocks('block', [movers], lit);
       gl.disable(gl.CULL_FACE);
