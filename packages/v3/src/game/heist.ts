@@ -9,6 +9,7 @@ import { crushes } from './crushes';
 import type { Game } from './game';
 import { Look } from './heist-look';
 import { Car, GAP, Train, WIDE } from './rails';
+import { spares } from './turns';
 import type { Vehicle } from './vehicle';
 import type { Coming, Mark, Moving, Offer, WayOut, Wonder } from './wonder';
 
@@ -164,7 +165,7 @@ export class Heist implements Wonder {
     let best: { readonly t: Train; readonly x: number; readonly y: number } | null = null;
     let least = Infinity;
     for (const t of this.all) {
-      if (t.does !== 'runs' && !(quiet && t.does === 'waits' && t.t > SEEMS.waits)) continue;
+      if (t.does !== 'runs' && !(quiet && this.stands(t))) continue;
       const mates = after.filter((o, i) => o === t && !bout.foes(v, game.vehicles[i]!)).length;
       if (mates >= SEEMS.each) continue;
       for (const c of t.cars) {
@@ -178,6 +179,13 @@ export class Heist implements Wonder {
     // whoever is behind is the keener on it
     const cubes = this.holds * SEEMS.part * bout.evens.raids(v);
     return { x: best.x, y: best.y, cubes, lit: false };
+  }
+
+  /** Whether one that stands there is theirs to set off by now. */
+  private stands({ does, t, cars }: Train): boolean {
+    if (does !== 'waits' || t < SEEMS.waits) return false;
+    const { x, y } = cars[0]!;
+    return !spares(this.game, x, y, t);
   }
 
   /** Where somebody who drives there gets to one of its wagons, and in how many seconds; null if that

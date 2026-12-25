@@ -117,6 +117,8 @@ describe('a raid', () => {
   it('is followed by something else, for one that nobody drives', () => {
     // Pepper likes nothing better
     const { game } = stage;
+    // and none of those who are parked has a trick to let go at it
+    game.tricks = false;
     const pepper = (): Vehicle | undefined =>
       game.vehicles.find((v) => v.name === 'streak' && v.team !== game.me.team);
     for (const make of ['bruiser', 'tank', 'mule', 'mech', 'wasp'] as const) {

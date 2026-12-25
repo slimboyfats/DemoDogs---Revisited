@@ -1,6 +1,8 @@
+import { spent } from '../engine/spent';
 import type { Noise } from '../game/game';
 import { RATE } from './plug';
 import { Sound } from './sound';
+import { Waves } from './waves';
 
 /**
  * Noises that were taken down before. A blast is made out of some thirty sounds, each with a filter
@@ -56,6 +58,7 @@ export class Takes {
   private readonly all = new Map<What, AudioBuffer[]>();
   private readonly asked = new Set<What>(ALWAYS);
   private hiss: AudioBuffer | null = null;
+  private readonly waves = new Waves();
   /** One is being made, or none can be. */
   private busy = false;
 
@@ -80,10 +83,12 @@ export class Takes {
     try {
       const ac = new OfflineAudioContext(1, LONGEST * RATE, RATE);
       this.hiss ??= Sound.hiss(ac);
-      const long = Math.min(LONGEST, Sound.once(what, ac, this.hiss));
+      const long = Math.min(LONGEST, Sound.once(what, ac, this.hiss, this.waves));
       void ac.startRendering().then((b) => {
         const cut = ac.createBuffer(1, Math.ceil(long * RATE), RATE);
-        crisper(b.getChannelData(0), cut.getChannelData(0));
+        const heard = b.getChannelData(0);
+        crisper(heard, cut.getChannelData(0));
+        spent(heard);
         this.all.set(what, [...(this.all.get(what) ?? []), cut]);
         this.busy = false;
       });

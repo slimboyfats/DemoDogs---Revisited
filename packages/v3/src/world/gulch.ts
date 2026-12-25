@@ -177,7 +177,7 @@ export const GULCH_DAY: Light = {
 const FOOT = { r: 62, bare: 40 } as const;
 /** The feet of the towers, and what lies about them. */
 const feet = new Near(
-  [...TOWERS, ...TOWERS.map(([x, y]) => [-x, -y] as const)].map(([x, y]) => ({ x, y })),
+  () => [...TOWERS, ...TOWERS.map(([x, y]) => [-x, -y] as const)].map(([x, y]) => ({ x, y })),
   () => FOOT.r,
 );
 

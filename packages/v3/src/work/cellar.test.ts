@@ -11,11 +11,11 @@ class Shelf implements Vault {
     return Promise.resolve(this.all.has(name));
   }
   get(name: string): Promise<Crate | undefined> {
-    // (what comes out of a real one is a copy, too)
+    // (what goes into a real one is a copy, and so is what comes out)
     return Promise.resolve(structuredClone(this.all.get(name)));
   }
   put(name: string, what: Crate): Promise<void> {
-    this.all.set(name, what);
+    this.all.set(name, structuredClone(what));
     return Promise.resolve();
   }
   only(begins: string): Promise<void> {

@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { turn } from '../world/course';
 import type { Cannon } from './cannon';
-import { alone, aside, blankGame, type Stage } from './testing';
+import { alone, aside, blankGame, party, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
 const still = (): Partial<Controls> => ({});
@@ -262,12 +262,17 @@ describe('the great cannon in the middle of the stadium', () => {
   });
 });
 
-it('is not there if nothing is to change in the middle of a round', () => {
+it('is not there if nothing is to change in the middle of a round, but for friends it is', () => {
   const { game } = blankGame('bruiser', undefined, 'arena');
   game.changes = false;
+  const there = (): number => {
+    let n = 0;
+    game.world.near(0, 0, 90, () => n++);
+    return n;
+  };
   game.lineUp('bruiser');
-  expect(game.bout!.wonder).toBeNull();
-  let n = 0;
-  game.world.near(0, 0, 90, () => n++);
-  expect(n).toBe(0);
+  expect([game.bout!.wonder, there()]).toEqual([null, 0]);
+  // they all have to have the same round, whatever the address on one of their phones says
+  game.lineUp(party(['bruiser', 'mule']));
+  expect([(game.bout!.wonder as Cannon).does, there()]).toEqual(['waits', 1]);
 });
