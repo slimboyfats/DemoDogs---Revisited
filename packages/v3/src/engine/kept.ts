@@ -4,7 +4,7 @@ import { bind, bindArray, colorTarget, drop, type Program, type Target, texture 
 import { Halves, pages, type Way } from './halves';
 import { sq } from './exact';
 import type { Vec3 } from './math';
-import { Coats } from './coats';
+import { AGAIN, Coats } from './coats';
 import { FINE, PAD, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
 import { PASS, type Store } from './store';
@@ -88,11 +88,24 @@ export type Tools = Readonly<
   >
 >;
 
-/** What it does for a frame, over and above what that frame cannot do without. `some`: squares of a
- * world that comes into sight as one goes. */
-const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4 } as const;
+/** What it does for a frame, over and above what that frame cannot do without, where there are sixty
+ * of them a second. `some`: squares of a world that comes into sight as one goes, `behind` if many of
+ * those in the picture are missing; `again`: such as look another way by now. */
+const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4, behind: 8, again: 2 } as const;
+/** Squares of shadows a frame at the most for the sake of those: where the sun is low one of them may
+ * take a dozen. */
+const SHADES = 20;
+/** So many that are missing are many. */
+const MANY = 8;
+/** Milliseconds to a frame there; and one that comes after so many times that long does no more. */
+const USUAL = 1000 / 60;
+const LONGEST = 3;
 /** There what lies nearer than this is painted at once. */
 const AT_ONCE = 230;
+/** What the picture is about is somewhere else altogether once it goes so far from one frame to the
+ * next: then all there is to be seen there is painted at once, as no picture before that one tells how
+ * long it takes, and any that is not finished looks like a mistake. */
+const ELSEWHERE = 160;
 /** Points to a square of the sun's map at the most, and how broad the whole of it may be. */
 const SHARP = 192;
 const BROAD = 4096;
@@ -147,9 +160,18 @@ class Rounds {
 
   /** Whether it has every square a stretch touches. */
   all(x0: number, y0: number, x1: number, y1: number): boolean {
-    const [a1, b1] = [square(x1), square(y1)];
-    for (let b = square(y0); b <= b1; b++)
-      for (let a = square(x0); a <= a1; a++) if (!this.has(a, b)) return false;
+    const { cols, rows, owner } = this;
+    const a0 = square(x0);
+    const a1 = square(x1);
+    const b1 = square(y1);
+    const from = mod(a0, cols);
+    for (let b = square(y0); b <= b1; b++) {
+      const row = mod(b, rows) * cols;
+      for (let a = a0, i = from; a <= a1; a++) {
+        if (owner[row + i] !== keyOf(a, b)) return false;
+        if (++i === cols) i = 0;
+      }
+    }
     return true;
   }
 
@@ -188,6 +210,14 @@ function each({ x0, y0, x1, y1 }: Area, f: (a: number, b: number) => void): void
   for (let b = square(y0); b <= square(y1); b++)
     for (let a = square(x0); a <= square(x1); a++) f(a, b);
 }
+
+/** The stretch a square is. */
+const ownOf = (a: number, b: number): Area => ({
+  x0: a * SQUARE,
+  y0: b * SQUARE,
+  x1: (a + 1) * SQUARE,
+  y1: (b + 1) * SQUARE,
+});
 
 /** Whether a square is one of them. */
 const touches = ({ x0, y0, x1, y1 }: Area, a: number, b: number): boolean =>
@@ -361,6 +391,14 @@ export class Kept {
 
   private readonly batch: Batch;
   private frame = 0;
+  /** When the last frame was, and how much of what is to be done by and by is this one's: whoever
+   * draws half as many does twice as much in each, or all comes twice as late. */
+  private when = 0;
+  private share = 1;
+  /** How many pages one texture may have on this chip. */
+  private pages = 0;
+  /** What the picture was about then. */
+  private readonly was = { x: NaN, y: NaN };
   private maps: {
     readonly sun: Rounds;
     readonly over: Rounds;
@@ -419,6 +457,7 @@ export class Kept {
     this.sheet?.clear();
     this.near?.clear();
     this.coats.clear();
+    this.was.x = NaN;
   }
 
   /**
@@ -476,6 +515,9 @@ export class Kept {
    */
   step(still: Still, look: Look, day: Float32Array, sun: Vec3, all: boolean): void {
     this.frame++;
+    const now = performance.now();
+    this.share = Math.min(LONGEST, Math.max(0.5, (now - this.when) / USUAL));
+    this.when = now;
     const { view, cast } = look;
     const whole = still.whole !== undefined;
     // of a big world only what lies about a place: that comes square by square, with all it takes
@@ -486,7 +528,7 @@ export class Kept {
     const { sun: suns, over: overs, round: rounds } = maps!;
     const paint = some
       ? this.nearest(this.sheet!, still, look, all)
-      : this.choose(this.sheet!, still, look, view, all ? Infinity : SPARE.paint, !all);
+      : this.choose(this.sheet!, still, look, view, all ? Infinity : this.much(SPARE.paint), !all);
     const close = this.near ? this.closest(this.near, still, look, all) : [];
     const lists = { sun: [] as Spot[], over: [] as Spot[], round: [] as Spot[] };
 
@@ -498,8 +540,7 @@ export class Kept {
     };
     const { x0, y0, x1, y1 } = view;
     for (const { a, b } of paint) {
-      const own = { x0: a * SQUARE, y0: b * SQUARE, x1: (a + 1) * SQUARE, y1: (b + 1) * SQUARE };
-      each(grown(this.falls(own, some ? still.high : SWELL), 8), (i, j) => {
+      each(grown(this.falls(ownOf(a, b), some ? still.high : SWELL), 8), (i, j) => {
         have(suns, lists.sun, i, j, true, 0);
       });
       have(rounds, lists.round, a, b, true, 0);
@@ -509,8 +550,8 @@ export class Kept {
     }
     if (some) {
       for (const [r, l, area, most] of [
-        [suns, lists.sun, cast, SPARE.sun],
-        [rounds, lists.round, grown(view, 4), SPARE.round],
+        [suns, lists.sun, cast, this.much(SPARE.sun)],
+        [rounds, lists.round, grown(view, 4), this.much(SPARE.round)],
       ] as const)
         for (const { a, b } of r.stale.values())
           if (touches(area, a, b)) have(r, l, a, b, false, most);
@@ -580,7 +621,7 @@ export class Kept {
     gl.uniform2fv(p.u('u_stillAt'), stillAt);
     gl.uniform1i(p.u('u_about'), Number(this.coats.round));
     gl.uniform3fv(p.u('u_walls'), walls);
-    this.coats.paint(p, this.known, all, UNITS);
+    this.coats.paint(p, this.known, all ? Infinity : this.much(AGAIN), UNITS);
   }
 
   /** Whether the sun's map is as it should be all over a stretch. */
@@ -606,10 +647,15 @@ export class Kept {
   /** Whether all is known about what stands on a stretch and is so high: where its shadow falls and
    * what stands about it. Only in a big world there are places of which it is not. */
   knows({ x0, y0, x1, y1 }: Area, high: number): boolean {
+    return this.sure(x0, y0, x1, y1, high);
+  }
+
+  sure(x0: number, y0: number, x1: number, y1: number, high: number): boolean {
     if (this.reach === Infinity) return true;
     const { sun, round } = this.maps!;
     if (!round.all(x0, y0, x1, y1)) return false;
-    const [x, y] = [-this.slope[0]! * high, -this.slope[1]! * high];
+    const x = -this.slope[0]! * high;
+    const y = -this.slope[1]! * high;
     return sun.all(
       x0 + Math.min(0, x),
       y0 + Math.min(0, y),
@@ -655,7 +701,10 @@ export class Kept {
         ? Math.ceil(Math.PI * sq(sees / SQUARE + 1))
         : Math.ceil((view.x1 - view.x0) / SQUARE + rim) *
           Math.ceil((view.y1 - view.y0) / SQUARE + rim);
-    const top = whole ? (gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number) : 256;
+    // asked once: whoever asks a chip something each picture waits for it each picture
+    const top = whole
+      ? (this.pages ||= gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number)
+      : 256;
     const halves = whole && this.halves.way(true) !== 'none' ? 5 : 1;
     const s = this.sheet;
     if (s?.k === k && s.halves === halves && s.layers >= Math.min(most, top) * 0.86) return;
@@ -892,18 +941,57 @@ export class Kept {
   }
 
   /** The squares of a big world to paint now: those near the place the picture is about at once, of
-   * the others some, those in the picture first and the nearest of them before all. */
+   * the others some, those in the picture first and the nearest of them before all. Those that only
+   * look another way by now wait for none that is missing, nor any of these for them: where a lot is
+   * blown up there is no end of them. Where one is all of a sudden, all in the picture is there. */
   private nearest(sheet: Sheet, still: Still, { within, at: [x, y] }: Look, all: boolean): Spot[] {
-    const { frame, reach } = this;
-    const l: (Spot & { far: number; now: boolean })[] = [];
+    const { frame, reach, was } = this;
+    const hops = !(sq(x - was.x) + sq(y - was.y) < sq(ELSEWHERE));
+    was.x = x;
+    was.y = y;
+    const now: Spot[] = [];
+    const missing: (Spot & { far: number })[] = [];
+    const old: typeof missing = [];
+    let seen = 0;
     sheet.about(x, y, reach, still.whole!, frame, ({ a, b }, far, p) => {
       if (!still.soil(a, b) || (p && !all && frame - p.since < REST)) return;
-      const now = all || (!p && far < AT_ONCE);
-      l.push({ a, b, far: within(a, b) ? far : far + reach, now });
+      const shows = within(a, b);
+      if (all || (!p && (far < AT_ONCE || (hops && shows)))) {
+        now.push({ a, b });
+        return;
+      }
+      if (shows && !p) seen++;
+      (p ? old : missing).push({ a, b, far: shows ? far : far + reach });
     });
-    l.sort((p, q) => p.far - q.far);
-    let n = 0;
-    return l.filter((s) => (s.now || n++ < SPARE.some) && sheet.place(s));
+    for (const [l, most] of [
+      [missing, seen > MANY ? SPARE.behind : SPARE.some],
+      [old, SPARE.again],
+    ] as const) {
+      l.sort((p, q) => p.far - q.far);
+      const shades = new Set<number>();
+      let n = this.much(most);
+      for (const s of l) {
+        if (!n--) break;
+        // the first of them comes whatever it takes
+        this.shades(s, still, (i, j) => shades.add(keyOf(i, j)));
+        if (shades.size > this.much(SHADES) && n < this.much(most) - 1) break;
+        now.push(s);
+      }
+    }
+    return now.filter((s) => sheet.place(s));
+  }
+
+  /** The squares of shadows that are to be drawn before one of a big world is painted. */
+  private shades({ a, b }: Spot, { high }: Still, f: (a: number, b: number) => void): void {
+    const { sun } = this.maps!;
+    each(grown(this.falls(ownOf(a, b), high), 8), (i, j) => {
+      if (!sun.fresh(i, j)) f(i, j);
+    });
+  }
+
+  /** So many of something a frame, as long as this one is. */
+  private much(n: number): number {
+    return Math.max(1, Math.round(n * this.share));
   }
 
   /** The squares near the eye to paint finely now, those nearest to it first: they look well enough
@@ -917,7 +1005,7 @@ export class Kept {
       l.push({ a, b, far: within(a, b) ? far : far + CLOSE });
     });
     l.sort((p, q) => p.far - q.far);
-    return l.slice(0, all ? undefined : SPARE.near).filter((s) => sheet.place(s));
+    return l.slice(0, all ? undefined : this.much(SPARE.near)).filter((s) => sheet.place(s));
   }
 
   private paint(

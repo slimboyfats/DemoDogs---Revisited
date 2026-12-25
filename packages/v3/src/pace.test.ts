@@ -115,3 +115,23 @@ test('a screen in between is not brought down to half of what it does', () => {
 test('a sharpness set by hand is left as it is', () => {
   expect(plays(60, () => 40, { fixed: true }).scale).toBe(0.8);
 });
+
+test('too slow for even a steady sixty on a fast screen, it is drawn less sharp until it is one', () => {
+  const { scale, rate, falls } = plays(120, (s) => 20 * s * s, { scale: 1, seconds: 90 });
+  expect(rate).toBeGreaterThan(58);
+  expect(scale).toBeLessThan(0.95);
+  expect(falls).toBeLessThan(9);
+});
+
+test('while it rests a fast screen gets sixty a second, and all of them again right after', () => {
+  const { pace } = plays(120, (s) => 5 * s * s);
+  const drawn = (from: number): number => {
+    let n = 0;
+    for (let i = 1; i <= 240; i++) if (pace.due(from + (i * 1000) / 120)) n++;
+    return n;
+  };
+  pace.rests = true;
+  expect(Math.abs(drawn(60_000) - 120)).toBeLessThan(3);
+  pace.rests = false;
+  expect(drawn(62_000)).toBe(240);
+});

@@ -1,4 +1,5 @@
 import type { Shades } from './batch';
+import type { Vec3 } from './math';
 import { linear, MATERIALS, materialOf } from './materials';
 import { CLOUDED, CUBED, HEAD, LIGHTS, SHADE, SHOWN } from './shaders';
 
@@ -122,6 +123,14 @@ void main() {
 
 /** Numbers to one: its middle and size, its dice, age, heat and cubes, and its colour in one. */
 const SIZE = 9;
+/** So many cubes a puff is drawn with: the least of these that is enough for it. */
+const HEAPS = [6, 10, 14, 19, 25, 31, 37, HEAP] as const;
+/** Which of them that is, for each number of cubes. */
+const ENOUGH = Uint8Array.from({ length: HEAP + 1 }, (_, n) => HEAPS.findIndex((h) => h >= n));
+/** How many of its cubes throw a shadow: as few as from very far off (`heaped`). */
+const SHADED = Math.ceil(HEAP * 0.3);
+/** Higher up than this a puff throws none (PUFF_SUN_VS). */
+const HIGH = 170;
 
 /** Each material's colour in one number: the root of it as light, a byte each, red lowest. */
 const PAINTS = Uint32Array.from({ length: MATERIALS + 1 }, (_, m) => {
@@ -138,6 +147,13 @@ export class Puffs {
   private bytes = new Uint32Array(this.floats.buffer);
   private readonly vaos: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
   private turn = 0;
+  /** As the chip gets them: those of as many cubes one after another, and then once more those that
+   * throw a shadow. */
+  private sent = new Float32Array(0);
+  private kinds = new Uint8Array(0);
+  private readonly heads = new Uint32Array(HEAPS.length + 1);
+  private lit = new Uint32Array(0);
+  private casts = 0;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     const seen = gl.createBuffer();
@@ -150,9 +166,7 @@ export class Puffs {
         gl.enableVertexAttribArray(k);
         gl.vertexAttribDivisor(k, 1);
       }
-      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, 0);
-      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, SIZE * 4, 16);
-      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, 32);
+      this.starts(0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
       if (!i)
         gl.bufferData(
@@ -201,30 +215,91 @@ export class Puffs {
     this.bytes[o + 8] = PAINTS[m]!;
   }
 
-  /** Tell of all their shadows. */
+  /** Forget them all. */
+  clear(): void {
+    this.n = 0;
+  }
+
+  /** Tell of all their shadows, but of what throws none: what burns, thin dust, what is high up. */
   shade(g: Shades): void {
-    const f = this.floats;
-    for (let i = 0, o = 0; i < this.n; i++, o += SIZE) {
-      const wide = f[o + 3]! * 1.3;
-      g.put(f[o]!, f[o + 1]!, f[o + 2]!, wide, wide, wide);
+    const { floats: f, n } = this;
+    if (this.lit.length < n) this.lit = new Uint32Array(n * 2);
+    this.casts = 0;
+    for (let i = 0, o = 0; i < n; i++, o += SIZE) {
+      const [wide, heat] = [f[o + 3]!, f[o + 6]!];
+      // (one of no size is there to try everything out)
+      if (wide) {
+        if (f[o + 7]! < 13 || (heat >= 0 && heat < 0.9) || f[o + 2]! > HIGH) continue;
+        if (!g.speck(f[o]!, f[o + 1]!, f[o + 2]!, wide * 1.3)) continue;
+      }
+      this.lit[this.casts++] = o;
     }
   }
 
-  /** Hand the list to the graphics chip: `draw` may then be called for each pass. */
-  send(): void {
-    if (!this.n) return;
-    const { gl } = this;
+  /** Hand the list to the graphics chip, for a picture taken from `eye`: `draw` may then be called
+   * for each pass. */
+  send(eye: Vec3): void {
+    const { gl, n, floats: f, heads, casts, lit } = this;
+    if (!n) return;
+    const all = (n + casts) * SIZE;
+    if (this.sent.length < all) this.sent = new Float32Array(all * 2);
+    if (this.kinds.length < n) this.kinds = new Uint8Array(n * 2);
+    const { sent, kinds } = this;
+    heads.fill(0);
+    for (let i = 0, o = 0; i < n; i++, o += SIZE) {
+      const kind = ENOUGH[cubesOf(f, o, eye)]!;
+      kinds[i] = kind;
+      heads[kind + 1]!++;
+    }
+    for (let k = 0; k < HEAPS.length; k++) heads[k + 1]! += heads[k]!;
+    const put = (to: number, o: number): void => {
+      for (let j = 0; j < SIZE; j++) sent[to + j] = f[o + j]!;
+    };
+    for (let i = 0; i < n; i++) put(heads[kinds[i]!]!++ * SIZE, i * SIZE);
+    // each head is where the next kind begins by now
+    for (let i = 0; i < casts; i++) put((n + i) * SIZE, lit[i]!);
     this.turn = (this.turn + 1) % 3;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vaos[this.turn]!.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.floats, gl.DYNAMIC_DRAW, 0, this.n * SIZE);
+    gl.bufferData(gl.ARRAY_BUFFER, sent, gl.DYNAMIC_DRAW, 0, all);
   }
 
-  /** Draw them all. */
-  draw(): void {
-    if (!this.n) return;
+  /** Where in the list what is drawn next begins, with that list bound. */
+  private starts(at: number): void {
     const { gl } = this;
-    gl.bindVertexArray(this.vaos[this.turn]!.vao);
-    gl.drawElementsInstanced(gl.TRIANGLES, HEAP * SEEN.length, gl.UNSIGNED_SHORT, 0, this.n);
+    const o = at * SIZE * 4;
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, o);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, SIZE * 4, o + 16);
+    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, o + 32);
+  }
+
+  /** Draw them all, each with no more cubes than it has; or only those that throw a shadow. */
+  draw(casts = false): void {
+    const { gl, n, heads } = this;
+    if (!n || (casts && !this.casts)) return;
+    const { vao, buffer } = this.vaos[this.turn]!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const some = (from: number, many: number, cubes: number): void => {
+      if (!many) return;
+      this.starts(from);
+      gl.drawElementsInstanced(gl.TRIANGLES, cubes * SEEN.length, gl.UNSIGNED_SHORT, 0, many);
+    };
+    if (casts) some(n, this.casts, SHADED);
+    else
+      HEAPS.forEach((cubes, k) => {
+        const from = k ? heads[k - 1]! : 0;
+        some(from, heads[k]! - from, cubes);
+      });
     gl.bindVertexArray(null);
   }
+}
+
+/** How many cubes one of the list has, seen from there: what `heaped` says in the shader. */
+function cubesOf(f: Float32Array, o: number, eye: Vec3): number {
+  const [x, y, z] = [f[o]! - eye[0], f[o + 1]! - eye[1], f[o + 2]! - eye[2]];
+  const far = Math.sqrt(x * x + y * y + z * z);
+  const all = f[o + 7]!;
+  const part = Math.max(0.3, Math.min(1, (f[o + 3]! / far) * 42));
+  // the least bit more, as the chip counts less finely
+  return Math.min(HEAP, Math.ceil(Math.max(all * part, Math.min(all, 5)) + 0.01));
 }

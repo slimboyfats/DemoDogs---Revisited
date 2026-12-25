@@ -68,9 +68,9 @@ const HOP = { again: 165, push: 0.9, turns: 0.55 } as const;
 /** What goes up faster than this is off the ground for good, and as light as its world has it; what
  * only runs over a bump is not. */
 const LIGHT = 50;
-/** Straight down out of the air: how fast, from how far up on at the least, and what part of the way
- * it was going it still goes; and how far it goes down on its springs at the end of it. */
-export const SLAM = { down: 680, least: 24, along: 0.3, sits: 70 } as const;
+/** Straight down out of the air: how fast, from how far up on at the least, and how far it goes down on
+ * its springs at the end of it. */
+export const SLAM = { down: 680, least: 24, sits: 70 } as const;
 /** Told to go back with the brake and the foot down, one there comes round on the spot in no time: if
  * it goes no faster than `under`, and the way to go is more than `from` off its nose. How much faster
  * it turns, and how soon it has stopped for that. */
@@ -611,8 +611,6 @@ export class Vehicle {
       if (this.up < SLAM.least) return;
       this.hops = 0;
       this.slams = this.up;
-      this.vx *= SLAM.along;
-      this.vy *= SLAM.along;
       this.dives = true;
       return;
     }
@@ -636,7 +634,8 @@ export class Vehicle {
     }
     if (spec.kind === 'hover') {
       // a hole is hardly there for a cushion of air, as long as two of its corners are beside it
-      let [most, next] = [-Infinity, -Infinity];
+      let most = -Infinity;
+      let next = -Infinity;
       for (const up of h) {
         next = Math.max(next, Math.min(most, up));
         most = Math.max(most, up);

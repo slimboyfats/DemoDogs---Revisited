@@ -1,10 +1,13 @@
 import { beforeAll, describe, expect, it, test } from 'vitest';
-import { LAMPS, Lamps, SHOWS } from '../engine/lamps';
+import { LAMPS, Lamps, SHOWS, type Screen } from '../engine/lamps';
 import { alone, type Stage } from '../game/testing';
 import { ink, Paper } from './paper';
 import { Showing } from './screens';
 
 const seen = { sees: () => true };
+/** One screen to each of the pictures. */
+const each = (): Screen[] =>
+  Array.from({ length: SHOWS }, (_, shows) => ({ x: shows, y: 0, z: 0, a: 0, shows }));
 const { wide, high } = LAMPS;
 
 /** One of the pictures as it is now. */
@@ -49,7 +52,7 @@ describe('the big screens of a round', () => {
   beforeAll(() => {
     stage = alone();
     lamps = new Lamps();
-    lamps.all = [{ x: 0, y: 0, z: 0, a: 0, shows: 0 }];
+    lamps.all = each();
     showing = new Showing(stage.game, stage.game.bout!, lamps);
   });
 
@@ -62,6 +65,19 @@ describe('the big screens of a round', () => {
     lamps.fresh = false;
     showing.draw(seen);
     expect(lamps.fresh).toBe(false);
+  });
+
+  it('are painted at once as they come into the picture, and those out of it not at all', () => {
+    const only = (k: number) => ({ sees: (x: number) => x === k });
+    later(0.2);
+    const before = picture(lamps, 2);
+    stage.goes(1, () => ({}));
+    showing.draw(only(0));
+    expect(picture(lamps, 2)).toEqual(before);
+    lamps.fresh = false;
+    showing.draw(only(2));
+    expect(lamps.fresh).toBe(true);
+    expect(picture(lamps, 2)).not.toEqual(before);
   });
 
   it('light every lamp, each home in the colour of its side', () => {
@@ -102,7 +118,7 @@ describe('the big screens of a round', () => {
 test('where all are for themselves they are about whoever leads', () => {
   const stage = alone('bruiser', 'solo');
   const lamps = new Lamps();
-  lamps.all = [{ x: 0, y: 0, z: 0, a: 0, shows: 0 }];
+  lamps.all = each();
   const showing = new Showing(stage.game, stage.game.bout!, lamps);
   showing.draw(seen);
   const before = picture(lamps, 0);

@@ -92,7 +92,7 @@ describe('whoever was just run into', () => {
     stage.put(me, 60, 700, 0);
     expect(thieves.worth(me, game.time)).toBe(1);
     // too slow for anything to come off
-    bout!.rammed(foe, me, 30, 700, 10, 90);
+    bout!.rammed(foe, me, 30, 700, 10, 90, [90, 0]);
     expect(me.load!.n).toBe(200);
     expect(thieves.worth(me, game.time)).toBeLessThan(0.2);
     expect(thieves.worth(foe, game.time)).toBeLessThan(0.2);

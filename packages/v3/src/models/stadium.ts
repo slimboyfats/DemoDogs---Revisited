@@ -221,11 +221,13 @@ export function board(i: number): Volume {
   v.box(0, 0, 0, long, 3, high - 1, paint).box(0, 0, high - 1, long, 4, high, M.white);
   v.box(0, 0, 0, long, 4, 2, M.steelDark);
   for (let x = 6; x < long; x += 36) v.box(x, 3, 0, x + 3, deep, high - 4, M.steelDark);
+  // two blocks wide, high and deep, at an even place: so they are all there from afar, two blocks in one
   write(says, 2, (u, w) => {
-    v.set(Math.round(long / 2 - says.length * 6) + u, 0, 6 + w, ink);
+    const x = 2 * Math.round(long / 4 - says.length * 3) + u;
+    v.box(x, 0, 6 + 2 * w, x + 1, 2, 8 + 2 * w, ink);
   });
   for (const x of [8, long - 20])
-    v.shape((a, b, c, was) => (b < 1 && within(c, 5, 21) ? bone(a - x, c - 5, ink, was) : was));
+    v.shape((a, b, c, was) => (b < 2 && within(c, 5, 21) ? bone(a - x, c - 5, ink, was) : was));
   return v;
 }
 

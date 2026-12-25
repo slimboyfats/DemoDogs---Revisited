@@ -23,6 +23,11 @@ export const WALLS = { breach: 60, each: 1.7 } as const;
  * another. With each a bite of `r` is out of it and so many cubes fly. Whoever touches it is thrown
  * back that fast: so one who only keeps going at it rams it time and again. */
 const RAMS = { all: 8, flat: 2, from: 110, every: 0.5, gives: 14, r: 10, back: 250 } as const;
+/** What is felt of how big a thing is that one smashes, from so many cubes in it up to so many: time
+ * stands still for so long at the most, no sooner than `every` seconds after it last did; so much of
+ * its speed it costs a vehicle that weighs as much as a car, at the most, the first time it drives
+ * into that; and from how big on a star bursts out of the place. */
+const HEFT = { from: 45, all: 300, stalls: 0.07, every: 0.6, costs: 0.14, star: 0.25 } as const;
 /** How much of its speed what is run into gets, and so all that comes of it. */
 const BLOWS = 0.85;
 /** One that goes this much faster than it can without a boost is a rocket itself: whoever it hits
@@ -92,6 +97,8 @@ export class Smash {
   private readonly lit = new WeakSet<Vehicle>();
   /** Until when it does not count that somebody rams the golden bone once more. */
   private readonly rests = new WeakMap<Vehicle, number>();
+  /** When time last stood still for something that broke. */
+  private stood = -9;
 
   constructor(
     private readonly game: Game,
@@ -105,10 +112,30 @@ export class Smash {
     s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
+    if (!bursts && hold !== 'loose' && !snaps) return false;
+    this.breaks(v, s, t);
     if (bursts) this.sets(v, s, t);
-    else if (hold === 'loose' || snaps) this.strews(v, s, t);
-    else return false;
+    else this.strews(v, s, t);
     return true;
+  }
+
+  /** Somebody drives into something that does not stop them: once for each thing it counts for their
+   * chain, and is the harder a blow the more there is of it. */
+  breaks(v: Vehicle, s: Solid, { x, y, z }: Pick<Touch, 'x' | 'y' | 'z'>): void {
+    const { game, bout } = this;
+    const worth = bout.chains.thing(v, s);
+    const heft = Math.min(1, (worth - HEFT.from) / (HEFT.all - HEFT.from));
+    if (heft <= 0) return;
+    const keep = 1 - (HEFT.costs * heft) / Math.max(1, v.spec.mass);
+    v.vx *= keep;
+    v.vy *= keep;
+    game.fx.jolt(x, y, 1 + heft * 4);
+    if (heft > HEFT.star && game.fx.seen(x, y)) bang(game.fx, x, y, z + 6, 0.35 + heft * 0.45);
+    if (v !== game.me) return;
+    game.felt = Math.max(game.felt, 0.4 + heft * 0.6);
+    if (game.time < this.stood + HEFT.every) return;
+    this.stood = game.time;
+    game.stalls(HEFT.stalls * (0.3 + 0.7 * heft));
   }
 
   /** Into the golden bone: one bounces off it, with a handful out of it, until it bursts. */
@@ -361,7 +388,7 @@ export class Smash {
     if (game.fx.seen(o.x, o.y)) bang(game.fx, o.x, o.y, o.z + 10, 1.3);
     game.noise('punch', o.x, o.y, by === game.me || o === game.me ? 1 : 0.6);
     game.did(by, 'slam');
-    game.wreck(o, by);
+    this.ends(o, by);
   }
 
   /** Whether one that comes straight down is on another now. */
@@ -378,7 +405,8 @@ export class Smash {
       // it goes through whoever is on its own side
       return true;
     }
-    const [p, q] = [this.at(a, b), this.at(b, a)];
+    const p = this.at(a, b);
+    const q = this.at(b, a);
     if (!p && !q) return false;
     // of two that come at each other like that the faster one has it
     const [by, hit] = p && (!q || a.speed >= b.speed) ? [a, b] : [b, a];
@@ -393,10 +421,17 @@ export class Smash {
     game.noise('punch', x, y, by === game.me || hit === game.me ? 1 : 0.6);
     // all of it flies on the way it was hit
     [hit.vx, hit.vy] = [hit.vx * 0.3 + by.vx * 0.8, hit.vy * 0.3 + by.vy * 0.8];
-    game.wreck(hit, by);
+    this.ends(hit, by);
     by.vx *= HOT.keeps;
     by.vy *= HOT.keeps;
     return true;
+  }
+
+  /** One is blown to bits by another that ran into it: that counts for a chain, too. */
+  private ends(o: Vehicle, by: Vehicle): void {
+    const n = this.bout.housed(o, o.x, o.y) ? 0 : (o.load?.n ?? 0);
+    this.bout.pays(by, o, n);
+    this.game.wreck(o, by);
   }
 
   /** Whether one is that fast and has the other before its nose. */

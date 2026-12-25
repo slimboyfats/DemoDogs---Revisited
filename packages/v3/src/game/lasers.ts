@@ -19,7 +19,7 @@ const BURNS = {
   hands: 2.6,
   side: 1.15,
   slopes: 0.22,
-  wide: 13,
+  wide: 18,
 } as const;
 /** What part of what one carries it cuts off in a second, and how many cubes more; how hard they fly,
  * and what part of them is for whoever burns it. */

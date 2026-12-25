@@ -10,6 +10,7 @@ import { STAND } from '../models/trackside';
 import { star } from '../models/wheel';
 import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
+import { Leans, pawed, smooth, toned } from './leans';
 import {
   HOME,
   homely,
@@ -249,17 +250,24 @@ function plaza(x: number, y: number, mid: number, roll: number): number {
   return of(M.sky, tile ? 0.16 : tone);
 }
 
-/** Sand, raked in broad bands as a lawn is mown, small waves of the wind on it. */
+const SUN = new Leans(FAIR_DAY);
+const SANDS = toned([M.beachDeep, M.beachDark, M.beach, M.beachLight], 2);
+
+/** Sand, raked in broad bands as a lawn is mown. Here and there the wind has drawn waves into it, it
+ * lies in soft heaves, and dogs went over it. */
 function sand(x: number, y: number, roll: number): number {
   const band = Math.floor((x + 4096) / 160) & 1;
-  const wind = waves(x / 9 + waves(x / 70, y / 70, 8) * 5, y / 40, 6);
-  const soft = waves(x / 120, y / 120, 7);
-  const v = 0.34 + band * 0.2 + soft * 0.24 + wind * 0.2;
+  const soft = waves(x / 120, y / 120, 7) - 0.5;
   // a shell here and there
-  if (dice(x >> 1, y >> 1, 36) > 0.9987) return of(M.white, 0.5);
-  return v > 0.66
-    ? of(M.beachLight, 0.12 + (v - 0.66) * 1.1 + roll * 0.1)
-    : of(M.beach, Math.max(0.1, v * 1.12 - 0.06) + roll * 0.12);
+  if (dice(x >> 2, y >> 2, 36) > 0.9994) return of(M.white, 0.5);
+  let up = SUN.hills(x, y, 64, 6, 11) + SUN.hills(x, y, 17, 5, 1.7);
+  const wind = smooth((waves(x / 190, y / 130, 10) - 0.4) / 0.3);
+  if (wind > 0) {
+    const bent = waves(x / 74, y / 74, 8) * 4.4 + waves(x / 21, y / 21, 9) * 0.45;
+    up += SUN.waves(x / 11.5 + y / 46 + bent, 0.97, 0.24) * 0.2 * wind;
+  }
+  const light = (0.6 + band * 0.075 + soft * 0.12) * SUN.light(up);
+  return SANDS(pawed(x, y) ? light * 0.74 : light, roll);
 }
 
 const plate = plates(FAIR.pads);

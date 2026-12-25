@@ -1158,6 +1158,14 @@ kbd {
   opacity: 0.62;
   font-size: 13px;
 }
+.board li .title {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--navy);
+  color: var(--yellow);
+  opacity: 1;
+  font-weight: 900;
+}
 .board li span:last-child {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1601,10 +1609,12 @@ body:not(.full) .out {
   padding: 8px 14px;
   border-radius: 10px;
   background: #14264fe6;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
 }
 #speed p {
   margin: 0;
-  white-space: nowrap;
 }
 
 /* a low phone on its side */

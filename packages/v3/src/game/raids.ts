@@ -1,6 +1,6 @@
 import { grown, within, type Area } from '../engine/area';
 import { pow } from '../engine/exact';
-import { chain, rotation, translation, type Vec3 } from '../engine/math';
+import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { PLANE_AT, PROPS } from '../models/arms';
 import { thing } from '../work/shelf';
@@ -21,7 +21,10 @@ const AIM = { far: 140, off: 20, driver: 36 } as const;
 /** Over an arena it flies straight on: how far to the side of where its caller looks it may, in so
  * many tries; how long and how wide to both sides the strip is that it reaches, how far along that
  * a bomb may be sent to somebody, and how big a blast one is: there is a lot more room there. */
-const OVER = { turns: 0.7, tries: 7, long: 1150, wide: 430, far: 300, r: 21 } as const;
+const OVER = { turns: 0.7, tries: 7, long: 1150, wide: 430, far: 300, r: 24 } as const;
+/** There the ring of one goes along with whoever it is for at first, that fast at the most, and then
+ * lies still for the last part of its fall: that is when to get out of it. */
+const CREEPS = { fast: 460, still: 0.5 } as const;
 
 /** The way it flies: up the road, or straight on. */
 interface Line {
@@ -88,9 +91,11 @@ interface Bomb {
   z: number;
   readonly from: number;
   /** Where it comes down, how far that is from the place it was let go, and since when it falls. */
-  readonly to: Vec3;
-  readonly vx: number;
-  readonly vy: number;
+  readonly to: [x: number, y: number, z: number];
+  vx: number;
+  vy: number;
+  /** Whom it is for, in an arena. */
+  readonly on: Vehicle | null;
   t: number;
 }
 
@@ -223,6 +228,7 @@ export class Raids {
     for (const v of game.vehicles) {
       if (!game.foes(by, v) || !v.alive || v.safe > 0) continue;
       if (p.sent.filter((o) => o === v).length > 1 || game.home(v)) continue;
+      if (game.bout?.housed(v, v.x, v.y)) continue;
       const there = line.spot(v, late);
       if (!there) continue;
       const gap = line.gap(s, there.s);
@@ -246,6 +252,7 @@ export class Raids {
       vx: (to.x - p.x) / late,
       vy: (to.y - p.y) / late,
       t: 0,
+      on: game.bout ? best : null,
     });
     game.noise('whistle', to.x, to.y, 0.8);
   }
@@ -254,6 +261,7 @@ export class Raids {
     const { game } = this;
     const b = this.bombs[i]!;
     b.t += dt;
+    if (b.on) this.creeps(b, b.on, dt);
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     const k = b.t / DROPS.falls;
@@ -262,6 +270,23 @@ export class Raids {
     this.bombs.splice(i, 1);
     const r = game.bout ? OVER.r : DROPS.r;
     game.blast(b.to[0], b.to[1], b.to[2] + 4, r, game.now(b.by));
+  }
+
+  /** Where one comes down goes along with whoever it is for, for the first part of its fall. */
+  private creeps(b: Bomb, on: Vehicle, dt: number): void {
+    const { game } = this;
+    const { to } = b;
+    const left = DROPS.falls - b.t;
+    if (left < DROPS.falls * CREEPS.still || !on.alive) return;
+    const [dx, dy] = [on.x + on.vx * left - to[0], on.y + on.vy * left - to[1]];
+    const far = Math.hypot(dx, dy);
+    // it is a little beside them as it was
+    if (far < AIM.off) return;
+    const by = Math.min(far - AIM.off, CREEPS.fast * dt) / far;
+    to[0] += dx * by;
+    to[1] += dy * by;
+    to[2] = game.world.height(to[0], to[1]);
+    [b.vx, b.vy] = [(to[0] - b.x) / left, (to[1] - b.y) / left];
   }
 
   draw(r: Renderer, area: Area): void {

@@ -55,10 +55,9 @@ describe('who has never played', () => {
       'Smash things: the blocks fly to you',
     ]);
     expect(new Set(says).size).toBe(says.length);
-    for (const { secs } of told) {
-      expect(secs).toBeGreaterThan(1);
-      expect(secs).toBeLessThan(6.5);
-    }
+    for (const { secs } of told) expect(secs).toBeLessThan(6.5);
+    // the last one may just have begun as we stop listening
+    for (const { secs } of told.slice(0, -1)) expect(secs).toBeGreaterThan(1);
   });
 
   it('has nothing to read for a good part of the first minute', () => {
@@ -87,9 +86,11 @@ describe('who has played a few rounds', () => {
     expect(known(2)).toEqual([]);
     const knows = new Set(known(3));
     const { game } = blankGame('bruiser', undefined, 'arena');
+    game.twist = ['none'];
     begins(game);
     expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;
+    lake.twist = ['none'];
     begins(lake);
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips, urges } = lake.bout!.wonder!;

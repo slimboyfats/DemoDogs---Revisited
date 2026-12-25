@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Renderer } from '../engine/renderer';
-import { Blank } from '../game/testing';
+import { Blank, Slow } from '../game/testing';
 import { Pool } from '../work/pool';
 import { arenaCourse } from './arena';
 import { LEVEL, Patch, SQUARE, type Lies } from './ground';
@@ -50,4 +50,15 @@ test('flat ground is told of as it is, whether its height is asked for first or 
   for (const l of [told, looked]) l.heal();
   expect(told.height(40, 30)).toBe(0);
   expect(told.top(40, 30)).toBe(looked.top(40, 30));
+});
+
+test('the ground one is to be at all of a sudden is built before one is there', () => {
+  const builder = new Slow();
+  const pool = new Pool([builder as unknown as Worker]);
+  const l = new Land('arena', ground(course), new Blank() as unknown as Renderer, pool, 130);
+  expect(l.soil(12, 1)).toBeNull();
+  l.expects(800, 100, worldOf('arena').arena!.whole);
+  while (pool.load) builder.works();
+  expect(l.soil(12, 1)).not.toBeNull();
+  expect(l.soil(0, 1)).toBeNull();
 });

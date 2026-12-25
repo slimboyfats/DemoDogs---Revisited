@@ -91,7 +91,7 @@ export class Goals {
   private get home(): Place | null {
     const { bout, me } = this.game;
     const home = bout?.home(me);
-    if (!home || bout!.over || !me.alive || bout!.housed(me, me.x, me.y, 0)) return null;
+    if (!home || bout!.over || !me.alive || bout!.domed(me, me.x, me.y, 0)) return null;
     if ((me.load?.n ?? 0) < LOADED) return null;
     return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
   }
@@ -103,25 +103,37 @@ export class Goals {
     return p && me.alive && !bout!.over ? { x: p.x, y: p.y, z: 0, high: p.top } : null;
   }
 
-  /** Whoever gets away with a piece of the planet at home. */
+  /** Whoever gets away with what was on one's own vehicle, or with a piece of the planet at home. */
   private get thief(): Place | null {
-    const v = this.game.bout?.thief;
+    const { bout, me } = this.game;
+    const v = me.alive && !bout?.over ? (bout?.robber ?? bout?.thief) : null;
     return v
       ? { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 16 }
       : null;
   }
 
+  /** Whoever of the others has a price on their head. */
+  private get wanted(): Place | null {
+    const { bout, me, vehicles } = this.game;
+    const v = vehicles[bout?.stakes.wanted?.who ?? -1];
+    if (!v?.alive || bout!.over || !bout!.foes(me, v) || bout!.housed(v, v.x, v.y)) return null;
+    return { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 64 };
+  }
+
   /** What there is to go for now. */
   private get places(): Iterable<Place> {
     const { mission, bout } = this.game;
-    if (bout) return [this.home, this.thief, this.prize].filter((p) => p !== null);
+    if (bout) return [this.home, this.thief, this.prize, this.wanted].filter((p) => p !== null);
     return mission?.task && !mission.over ? mission.targets(mission.task.tag) : [];
   }
 
   /** Where the one that points the way points to. */
   private get lead(): { readonly x: number; readonly y: number } | null {
     const { mission, bout, me } = this.game;
-    if (bout) return this.home ?? this.thief ?? this.prize;
+    if (bout)
+      return (
+        (bout.robber ? this.thief : null) ?? this.home ?? this.thief ?? this.prize ?? this.wanted
+      );
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
   }
 
