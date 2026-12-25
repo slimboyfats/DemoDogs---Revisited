@@ -27,6 +27,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { ringOf, risen, rocky } from './ranges';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -361,28 +362,36 @@ class Stadium extends Pitch {
   }
 }
 
-/** Woods out to mountains with snow on them. */
+/** Meadows and woods out to mountains with snow on them, and the sky between those. */
 function beyond(): Beyond {
-  const size = 56;
+  const size = 48;
+  const peaks = [
+    ...ringOf(15, [WHOLE.x1 + 5600, WHOLE.y1 + 5600], [620, 1750], 31),
+    ...ringOf(20, [WHOLE.x1 + 3000, WHOLE.y1 + 3000], [180, 420], 32),
+  ];
   /** How far off the arena a place is. */
   const off = (x: number, y: number): number =>
     Math.hypot(Math.max(Math.abs(x) - WHOLE.x1, 0), Math.max(Math.abs(y) - WHOLE.y1, 0));
   const high = (x: number, y: number): number => {
-    const f = Math.max(0, off(x, y) - 900) / 5200;
-    const hill = cloud(x / 2300, y / 2300, 3) * 0.7 + cloud(x / 820, y / 820, 4) * 0.3;
-    return Math.floor((Math.min(1, f * f * 1.4) * (500 + Math.max(0, hill - 0.3) * 4200)) / size);
+    const f = Math.min(1, Math.max(0, off(x, y) - 700) / 2600);
+    const hill = cloud(x / 1500, y / 1500, 3) * 0.7 + cloud(x / 560, y / 560, 4) * 0.3;
+    return Math.floor((f * Math.max(0, hill - 0.34) * 420 + risen(peaks, x, y)) / size);
   };
+  /** Where there are woods. */
+  const wooded = (x: number, y: number): boolean => cloud(x / 900, y / 900, 9) > 0.52;
   /** Woods, a box to a tree. */
   const woods = (): Boxed[] => {
     const boxes: Boxed[] = [];
     const step = size * 3;
-    const reach = 4200;
+    const reach = 3600;
     for (let y = WHOLE.y0 - reach; y < WHOLE.y1 + reach; y += step)
       for (let x = WHOLE.x0 - reach; x < WHOLE.x1 + reach; x += step) {
         const [a, b] = [Math.floor(x / step), Math.floor(y / step)];
-        if (off(x, y) < 500 || high(x, y) > 9) continue;
-        if (cloud(x / 1100, y / 1100, 9) + dice(a, b, 3) * 0.35 < 0.72) continue;
-        const m = [M.leaf, M.pine, M.pine, M.leafDark][Math.floor(dice(a, b, 4) * 4)]!;
+        if (off(x, y) < 500 || high(x, y) > 7) continue;
+        if (!wooded(x, y) && dice(a, b, 3) > 0.12) continue;
+        const m = [M.leaf, M.pine, M.pineLight, M.leafLight, M.leafDark][
+          Math.floor(dice(a, b, 4) * 5)
+        ]!;
         const [i, j] = [
           Math.floor((x + dice(a, b, 1) * step) / size) * size,
           Math.floor((y + dice(a, b, 2) * step) / size) * size,
@@ -395,16 +404,15 @@ function beyond(): Beyond {
     inner: WHOLE,
     // as high as one flies, and the eye over that
     eyes: 520,
-    out: 9000,
+    out: 8200,
     size,
-    haze: { from: 1100, over: 8500 },
+    haze: { from: 1800, over: 9500 },
     land: (x, y) => {
       const h = high(x, y);
-      const tone = 0.15 + cloud(x / 500, y / 500, 6) * 0.7;
-      const rock = 11 + tone * 7;
-      if (h > 20 + tone * 8) return [h, M.white];
-      if (h > rock) return [h, tone > 0.5 ? M.stone : M.stoneDark];
-      return [h, tone > 0.6 ? M.grassLight : tone < 0.36 ? M.grassDark : M.grass];
+      const m = rocky(x, y, h, 18);
+      if (m) return [h, m];
+      const tone = cloud(x / 500, y / 500, 6);
+      return [h, tone > 0.62 ? M.leafPale : tone < 0.4 ? M.grass : M.grassLight];
     },
     boxes: woods,
   };

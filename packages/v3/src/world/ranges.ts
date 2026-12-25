@@ -1,0 +1,66 @@
+import { pow } from '../engine/exact';
+import { M } from '../engine/materials';
+import { cloud, dice } from '../models/kit';
+
+/**
+ * Mountains for the land that lies beyond an arena: each stands by itself, so that one sees the sky
+ * between them, and has ridges, woods at its foot, bare rock and a white top.
+ */
+export interface Peak {
+  readonly x: number;
+  readonly y: number;
+  /** How far it is from its top to its foot, and how high it is. */
+  readonly r: number;
+  readonly high: number;
+}
+
+/** So many of them on an oval round it all that reaches so far each way, one further out than the
+ * next, and of a size between two; `z` is a number of its own. */
+export function ringOf(
+  n: number,
+  [rx, ry]: readonly [number, number],
+  [low, tall]: readonly [number, number],
+  z: number,
+): Peak[] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = ((i + dice(i, 1, z) * 0.6) / n) * Math.PI * 2;
+    const far = 1 + (dice(i, 2, z) - 0.3) * 0.34;
+    // a big one beside a few small ones, and not all of them alike
+    const big = pow(dice(i, 3, z), 1.4);
+    const high = low + (tall - low) * big;
+    return {
+      x: Math.cos(a) * rx * far,
+      y: Math.sin(a) * ry * far,
+      r: high * (1.5 + dice(i, 4, z) * 0.7),
+      high,
+    };
+  });
+}
+
+/** How high the land is at a place for those. */
+export function risen(peaks: readonly Peak[], x: number, y: number): number {
+  let most = 0;
+  for (const p of peaks) {
+    const [u, v] = [x - p.x, y - p.y];
+    if (Math.abs(u) > p.r || Math.abs(v) > p.r) continue;
+    // its foot is no circle: it runs out in ridges
+    const d = Math.hypot(u, v) / (p.r * (0.7 + 0.5 * cloud(x / 900, y / 900, 21)));
+    if (d >= 1) continue;
+    const ridge = 1 - Math.abs(cloud(x / 420, y / 420, 22) * 2 - 1);
+    const z = p.high * pow(1 - d, 1.15) * (0.82 + 0.34 * ridge);
+    if (z > most) most = z;
+  }
+  return most;
+}
+
+/** What such a mountain is made of so many blocks up, with snow on it from `white` on. */
+export function rocky(x: number, y: number, up: number, white: number): number {
+  const tone = cloud(x / 420, y / 420, 23);
+  const roll = dice(x / 48, y / 48, 24);
+  const at = up + tone * 7 - 3.5 + roll * 1.6;
+  if (at > white) return at > white + 4 || roll > 0.3 ? M.snow : M.snowShade;
+  if (at > white * 0.56)
+    return tone + roll * 0.3 > 0.62 ? M.stone : roll > 0.5 ? M.slate : M.stoneDark;
+  if (at > white * 0.24) return roll > 0.62 ? M.pineLight : roll > 0.24 ? M.pine : M.pineDark;
+  return 0;
+}

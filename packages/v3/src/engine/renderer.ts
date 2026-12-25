@@ -1,4 +1,4 @@
-import { Afar, LOW, type Beyond, type Hills } from './afar';
+import { Afar, type Beyond, type Hills, type Hour } from './afar';
 import { about, clip, type Area } from './area';
 import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
 import { Blades } from './blades';
@@ -357,6 +357,11 @@ export class Renderer {
     const mean = left[0]! * 0.3 + left[1]! * 0.55 + left[2]! * 0.15;
     this.dusk = left.map((l) => l / mean) as unknown as Vec3;
     this.kept.clear(this.sun);
+  }
+
+  /** What hour it is out there, that of a clear day if nothing is said. */
+  hour(now?: Hour): void {
+    this.afar.hour(now);
   }
 
   /** What lies beyond the world, as `landOf` has it, or that nothing does. */
@@ -997,7 +1002,7 @@ export class Renderer {
   /** See whether any of what hardly ever changes is not as it was: then every program is told. */
   private facts(): void {
     const { known, kept, afar, mirror } = this;
-    const { from, over, air = LOW } = afar.haze;
+    const { from, over, air } = afar.haze;
     let i = 0;
     let same = true;
     for (const l of [this.day, this.sun, kept.slope, kept.stillAt, this.dusk, air, mirror.walls])

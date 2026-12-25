@@ -13,6 +13,7 @@ import { LEVEL, SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
 import { kindOf } from './kinds';
+import { hourOf, type Mood } from './moods';
 import type { Orders } from './orders';
 import { farOff, letGo, makeModel, Solid, type Afar, type Model } from './solid';
 import { racingLine } from './track';
@@ -213,6 +214,9 @@ export class Scene implements Still {
   readonly high: number;
   /** What it is like off the ground. */
   air: Air;
+  /** What hour it is there once it is restored, where it has several: its sunny day, unless somebody
+   * has said so before. */
+  mood: Mood | undefined;
   /** All there is of it, where it is looked at from every side, and how far off anything is kept of
    * it where that is too much. */
   readonly whole?: Area;
@@ -369,9 +373,11 @@ export class Scene implements Still {
 
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
-    const { day, tyres } = worldOf(this.name);
+    const { day, tyres, hours } = worldOf(this.name);
+    const { mood = hours?.all[0] } = this;
     this.r.still = this;
-    this.r.place(day, ...tyres);
+    this.r.place(mood?.day ?? day, ...tyres);
+    this.r.hour(hours && mood && hourOf(hours, mood));
     this.things.clear((s) => {
       s.free(this.r);
     });

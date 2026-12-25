@@ -1,8 +1,20 @@
 import type { Area } from './area';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
-import { sides, type Mat4, type Vec3 } from './math';
-import { HAZE, HEAD, LIGHTS, SHOWN, UNDERFOOT } from './shaders';
+import { normalize, sides, type Mat4, type Vec3 } from './math';
+import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
+import {
+  BANKS,
+  banks,
+  CLEAR,
+  CLOUD,
+  LOW,
+  LOWLY,
+  SKY_FS,
+  SKY_VS,
+  tellsSky,
+  type Sky,
+} from './skies';
 import { GLOBE, globe, SPACE_FS } from './space';
 
 /**
@@ -17,6 +29,17 @@ export interface Haze {
   readonly over: number;
   /** What colour it has, that of a blue sky low down unless this says so. */
   readonly air?: Vec3;
+}
+
+/** An hour of the day, as it is out there. */
+export interface Hour {
+  readonly sky: Sky;
+  /** Where the sun stands, and which of those that is the land was made for (`landOf`). */
+  readonly sun: Vec3;
+  readonly which: number;
+  /** The air, where it is not as the land has it; and the light on that, where it has one of its own. */
+  readonly haze?: Haze | undefined;
+  readonly own?: { readonly day: Float32Array; readonly sun: Vec3 } | null;
 }
 
 export interface Beyond {
@@ -56,98 +79,24 @@ const CORNER = 12;
 /** It is cut like a cake into so many slices: only what the picture shows of them is drawn. */
 const CAKE = 24;
 /** The clouds repeat after so many of their blocks. */
-const CLOUDS = 64;
+const CLOUDS = CLOUD.round;
 /** The air where nothing is said of it. */
-const CLEAR: Haze = { from: 700, over: 2600 };
-/** A blue sky low down, as the screen shows it, and what is far off with it. */
-export const LOW: Vec3 = [0.7, 0.89, 0.99];
-/** How big those are, how thick a cloud is, how high it is up, and how far the wind takes it in a
- * second. */
-const CLOUD = { size: 110, thick: 60, high: 760, goes: [13, 6] } as const;
-
-const SKY = `
-const vec3 TOP_SKY = vec3(0.17, 0.52, 0.93);
-// the sky's own colour one way, as the screen shows it
-vec3 heaven(vec3 way) {
-  float up = clamp(way.z, 0.0, 1.0);
-  return mix(vec3(${LOW.join()}), TOP_SKY, 1.0 - pow(1.0 - up, 2.6));
-}
-`;
-
-const SKY_VS = `${HEAD}
-uniform mat3 u_ways;           // to the right, up and ahead, as far as the picture's edges
-out vec3 v_way;
-void main() {
-  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
-  v_way = u_ways * vec3(p, 1.0);
-  gl_Position = vec4(p, 1.0, 1.0);
-}`;
-const SKY_FS = `${HEAD}
-uniform sampler2D u_things;    // where there are clouds
-uniform vec3 u_eye;
-uniform vec3 u_sun;
-uniform float u_time;
-in vec3 v_way;
-out vec4 o_color;
-${UNDERFOOT}
-${SKY}
-bool cloud(vec2 c) {
-  return texelFetch(u_things, ivec2(c) & ${CLOUDS - 1}, 0).r > 0.5;
-}
-void main() {
-  vec3 way = normalize(v_way);
-  vec3 foot;
-  if (underfoot(u_eye, way, foot)) {
-    o_color = vec4(foot, 0.0);
-    return;
-  }
-  // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
-  // ice, and clouds are soft in there
-  bool mirror = way.z < 0.0;
-  way.z = abs(way.z);
-  vec3 c = heaven(way);
-  float glow = max(dot(way, u_sun), 0.0);
-  c += (1.0 - c) * vec3(1.0, 0.95, 0.8) * (pow(glow, 24.0) * 0.35 + pow(glow, 400.0));
-  // clouds of blocks: along the way through the sheet they lie in, from one to the next
-  if (way.z > 0.035) {
-    float low = (${CLOUD.high.toFixed(1)} - u_eye.z) / way.z;
-    float more = ${CLOUD.thick.toFixed(1)} / way.z;
-    vec2 at = (u_eye.xy + vec2(${CLOUD.goes.map((v) => v.toFixed(1)).join()}) * u_time + way.xy * low) / ${CLOUD.size.toFixed(1)};
-    vec2 go = way.xy / ${CLOUD.size.toFixed(1)};
-    if (mirror) {
-      float k = smoothstep(0.3, 0.85, textureLod(u_things, at / ${CLOUDS.toFixed(1)}, 0.0).r);
-      o_color = vec4(mix(c, vec3(0.86, 0.93, 0.99), k * 0.7 * smoothstep(0.035, 0.16, way.z)), 0.0);
-      return;
-    }
-    vec2 cell = floor(at);
-    vec2 to = vec2(go.x > 0.0 ? 1.0 : -1.0, go.y > 0.0 ? 1.0 : -1.0);
-    vec2 each = 1.0 / max(abs(go), 1e-5);
-    vec2 next = (cell + max(to, 0.0) - at) / (go + sign(go) * 1e-6);
-    float hit = cloud(cell) ? 1.0 : 0.0;
-    vec3 seen = vec3(0.80, 0.88, 0.96);
-    for (int i = 0; i < 7 && hit < 0.5; i++) {
-      bool x = next.x < next.y;
-      float t = x ? next.x : next.y;
-      if (t > more) break;
-      if (x) { cell.x += to.x; next.x += each.x; } else { cell.y += to.y; next.y += each.y; }
-      if (cloud(cell)) {
-        hit = 1.0;
-        // a side of it, brighter where the sun gets to
-        float light = x ? -to.x * u_sun.x : -to.y * u_sun.y;
-        seen = mix(vec3(0.89, 0.94, 0.99), vec3(1.0), clamp(0.5 + light, 0.0, 1.0)) - 0.05 * (1.0 - t / more);
-      }
-    }
-    c = mix(c, seen, hit * 0.96 * smoothstep(0.035, 0.16, way.z));
-  }
-  o_color = vec4(c, 0.0);
-}`;
+const AIR: Haze = { from: 700, over: 2600 };
+/** The hour where nothing is said of it. */
+const DAY: Hour = { sky: CLEAR, sun: normalize([-0.62, -0.5, 0.88]), which: 0 };
+/** How the sun falls on the land is told in so many steps, by so many bits for each place it may stand
+ * in; and those begin after so many others. */
+const STEPS = { n: 4, bits: 3, from: 3 } as const;
+/** So many places of the sun one land has room for. */
+export const SUNS = 4;
 
 const LAND_VS = `${HEAD}
-layout(location=0) in vec4 a_at;       // its place, and which way it looks
-layout(location=1) in vec4 a_paint;    // the root of its colour, and how much of the sun gets there
+layout(location=0) in vec4 a_at;       // its place; which way it looks, and how much of each sun gets there
+layout(location=1) in vec4 a_paint;    // the root of its colour
 uniform mat4 u_vp;
 uniform vec3 u_eye;
 uniform vec3 u_sun;
+uniform int u_which;           // which of the suns there is
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 ${LIGHTS}
 flat out vec3 v_lit;
@@ -155,9 +104,10 @@ flat out vec3 v_n;
 out vec3 v_p;
 out vec3 v_way;
 void main() {
-  vec3 n = N[int(a_at.w)];
+  int more = int(a_at.w);
+  vec3 n = N[more & 7];
   vec3 color = a_paint.rgb * a_paint.rgb;
-  float sun = max(dot(n, u_sun), 0.0) * a_paint.a;
+  float sun = max(dot(n, u_sun), 0.0) * float((more >> (${STEPS.from} + ${STEPS.bits} * u_which)) & ${(1 << STEPS.bits) - 1}) / ${STEPS.n.toFixed(1)};
   v_lit = (color + 0.022) * SUN * sun + (color + 0.035) * SKY * (0.74 + 0.26 * n.z);
   v_n = n;
   v_p = a_at.xyz;
@@ -174,6 +124,7 @@ in vec3 v_p;
 in vec3 v_way;
 out vec4 o_color;
 ${HAZE}
+${LOWLY}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
@@ -197,8 +148,12 @@ void main() {
     vec3 f = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), abs(fract(at) - 0.5)) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
     line = max(f.x, max(f.y, f.z));
   }
-  vec3 c = v_lit * tone * (1.0 - 0.12 * line);
-  o_color = vec4(hazed(shown(c), length(v_way)), 0.0);
+  vec3 c = shown(v_lit * tone * (1.0 - 0.12 * line));
+  // the air has the colour of the sky behind it, that way
+  float far = length(v_way);
+  vec3 air = lowly(v_way / far);
+  vec3 tint = air / max(air.r, max(air.g, air.b));
+  o_color = vec4(mix(c, air, haze(far) * tint * tint), 0.0);
 }`;
 
 export class Afar {
@@ -212,12 +167,17 @@ export class Afar {
   private readonly earth: WebGLTexture;
   /** Whether it is the black one now. */
   private black = false;
+  /** What hour it is out there, its sky as the shaders are told that, and how many clouds there are. */
+  private now: Hour = DAY;
+  private told = tellsSky(CLEAR, [0, 0, 1]);
+  private many = 0;
+  private readonly banks: WebGLTexture;
   private readonly empty: WebGLVertexArrayObject;
   private vao: WebGLVertexArrayObject | null = null;
   private buffers: WebGLBuffer[] = [];
   private cake: readonly Slice[] = [];
   private size = 16;
-  haze = CLEAR;
+  private air: Haze = AIR;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -229,7 +189,9 @@ export class Afar {
     this.empty = gl.createVertexArray();
     // (one sees its cells as they are, but their shade has soft edges)
     this.clouds = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, CLOUDS, CLOUDS, 0, gl.RED, gl.UNSIGNED_BYTE, cloudy());
+    this.banks = texture(gl, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    this.hour();
     this.earth = texture(gl, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
     const { round, high } = GLOBE;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, round, high, 0, gl.RG, gl.UNSIGNED_BYTE, globe());
@@ -239,13 +201,18 @@ export class Afar {
     return this.sky.done && this.space.done && this.land.done;
   }
 
+  /** What lies in the air at that hour. */
+  get haze(): Required<Haze> {
+    return { air: LOW, ...(this.now.haze ?? this.air) };
+  }
+
   /** Have the land there is from now on. */
   lay(b: Beyond, { corners, order, cake }: Hills): void {
     const { gl } = this;
     this.clear();
     this.cake = cake;
     this.size = b.size;
-    this.haze = b.haze;
+    this.air = b.haze;
     this.black = b.sky === 'space';
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -260,6 +227,24 @@ export class Afar {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+  }
+
+  /** This is what hour it is from now on. */
+  hour(now = DAY): void {
+    const { gl } = this;
+    const { sky, sun } = now;
+    const { many } = sky.clouds;
+    this.now = now;
+    this.told = tellsSky(sky, sun);
+    const paints = (tex: WebGLTexture, w: number, h: number, dots: Uint8Array): void => {
+      const [as, of] = w === h ? [gl.R8, gl.RED] : [gl.RGBA8, gl.RGBA];
+      bind(gl, 0, tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, as, w, h, 0, of, gl.UNSIGNED_BYTE, dots);
+    };
+    paints(this.banks, BANKS.round, BANKS.high, banks(sky, sun));
+    // how many there are over one: seldom others than before
+    if (many !== this.many) paints(this.clouds, CLOUDS, CLOUDS, cloudy((this.many = many)));
   }
 
   /** There is none. */
@@ -282,9 +267,14 @@ export class Afar {
     this.drift.set([on(x, a), on(y, b), 1 / round, this.vao && !this.black ? 1 : 0]);
   }
 
+  /** Tell a program of the sky (`LOWLY` in skies.ts). */
+  private skies(p: Program): void {
+    this.gl.uniform3fv(p.u('u_sky'), this.told);
+  }
+
   /** Tell a program of the air (`HAZE` in shaders.ts). */
   airs(p: Program): void {
-    const { from, over, air = LOW } = this.haze;
+    const { from, over, air } = this.haze;
     this.gl.uniform3f(p.u('u_haze'), from, 1 / over, 1 / Math.max(...air));
     this.gl.uniform3fv(p.u('u_air'), air);
   }
@@ -294,12 +284,15 @@ export class Afar {
     const { gl } = this;
     if (!this.vao) return;
     const p = this.land.use();
+    const { own, which } = this.now;
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-    gl.uniform3fv(p.u('u_light'), day);
-    gl.uniform3fv(p.u('u_sun'), sun);
+    gl.uniform3fv(p.u('u_light'), own?.day ?? day);
+    gl.uniform3fv(p.u('u_sun'), own?.sun ?? sun);
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform1f(p.u('u_size'), this.size);
+    gl.uniform1i(p.u('u_which'), which);
     this.airs(p);
+    this.skies(p);
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(this.vao);
     const planes = sides(vp);
@@ -332,9 +325,10 @@ export class Afar {
     gl.uniform3fv(p.u('u_light'), day);
     gl.uniform4fv(p.u('u_whole'), whole);
     this.airs(p);
+    this.skies(p);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
-    bind(gl, unit, this.black ? this.earth : this.clouds);
+    bind(gl, unit, this.black ? this.earth : this.banks);
     gl.disable(gl.CULL_FACE);
     gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(this.empty);
@@ -379,8 +373,9 @@ function roll(x: number, y: number, z = 0): number {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Where there are clouds: hills of dice that go on at the edges, all that stands out of them. */
-function cloudy(): Uint8Array {
+/** Where there are clouds, with `many` of them from 0 to 1: hills of dice that go on at the edges, all
+ * that stands out of them. */
+function cloudy(many: number): Uint8Array {
   const out = new Uint8Array(CLOUDS * CLOUDS);
   const hills = (x: number, y: number, size: number, z: number): number => {
     const n = CLOUDS / size;
@@ -392,11 +387,11 @@ function cloudy(): Uint8Array {
     return low + (at(0, 1) + (at(1, 1) - at(0, 1)) * u - low) * v;
   };
   for (let y = 0; y < CLOUDS; y++)
-    for (let x = 0; x < CLOUDS; x++)
-      out[x + y * CLOUDS] =
-        hills(x, y, 8, 1) * 0.66 + hills(x, y, 4, 2) * 0.34 + (roll(x, y, 3) - 0.5) * 0.1 > 0.6
-          ? 255
-          : 0;
+    for (let x = 0; x < CLOUDS; x++) {
+      const high =
+        hills(x, y, 8, 1) * 0.66 + hills(x, y, 4, 2) * 0.34 + (roll(x, y, 3) - 0.5) * 0.1;
+      out[x + y * CLOUDS] = high > 0.76 - many * 0.4 ? 255 : 0;
+    }
   return out;
 }
 
@@ -409,8 +404,12 @@ const SIDES = [
   { n: [0, 0, 1], u: 0, v: 1 },
 ] as const;
 
-/** What there is to be drawn of the land, by the light of that sun. */
-export function landOf({ inner, eyes, out, size, land, boxes }: Beyond, sun: Vec3): Hills {
+/** What there is to be drawn of the land, by the light of each of those suns, no more than `SUNS` of
+ * them: one land does for all the hours of a world. */
+export function landOf(
+  { inner, eyes, out, size, land, boxes }: Beyond,
+  suns: readonly Vec3[],
+): Hills {
   // it begins a little under the world's own ground: where that ends no gap is left to look through
   const [ax, ay] = [Math.ceil(inner.x0 / size), Math.ceil(inner.y0 / size)];
   const [bx, by] = [Math.floor(inner.x1 / size), Math.floor(inner.y1 / size)];
@@ -442,20 +441,31 @@ export function landOf({ inner, eyes, out, size, land, boxes }: Beyond, sun: Vec
   });
   let most = 0;
   for (const h of tops) if (h > most) most = h;
-  const far = Math.hypot(sun[0], sun[1]);
-  const [gx, gy, gz] = [sun[0] / far, sun[1] / far, sun[2] / far];
-  /** Whether the sun gets to a place. */
-  const sunny = (x: number, y: number, z: number): number => {
+  const ways = suns.map(([x, y, z]) => {
+    const far = Math.hypot(x, y);
+    return [x / far, y / far, z / far] as const;
+  });
+  /** Whether a sun gets to a place. */
+  const sees = ([gx, gy, gz]: Vec3, x: number, y: number, z: number): boolean => {
     for (let t = 0.8; t < 24; t += 0.8) {
       const ray = z + gz * t + 0.05;
-      if (ray > most) return 1;
+      if (ray > most) return true;
       const i = Math.floor(x + gx * t);
       const j = Math.floor(y + gy * t);
-      if (i < 0 || j < 0 || i >= w || j >= d) return 1;
-      if (tops[i + j * w]! > ray) return 0;
+      if (i < 0 || j < 0 || i >= w || j >= d) return true;
+      if (tops[i + j * w]! > ray) return false;
     }
-    return 1;
+    return true;
   };
+  /** How much of each sun gets somewhere, as the shader reads it. */
+  const told = (much: (way: Vec3) => number): number =>
+    ways.reduce(
+      (all, way, i) => all + (Math.round(much(way) * STEPS.n) << (STEPS.from + STEPS.bits * i)),
+      0,
+    );
+  const sunny = (x: number, y: number, z: number): number =>
+    told((way) => (sees(way, x, y, z) ? 1 : 0));
+  const full = told(() => 1);
 
   let n = 0;
   let room = 1 << 14;
@@ -489,19 +499,18 @@ export function landOf({ inner, eyes, out, size, land, boxes }: Beyond, sun: Vec
     if (!c)
       colours.set(m, (c = linear(materialOf(m).color).map((v) => Math.round(Math.sqrt(v) * 255))));
     const { u, v } = SIDES[dir]!;
-    const sunlit = Math.round(lit * 255);
     for (let k = 0; k < 4; k++) {
       const [a, b] = [k === 1 || k === 2 ? long : 0, k >= 2 ? up : 0];
       const o = ((n * 4 + k) * CORNER) / 2;
       data[o] = (i + (u === 0 ? a : 0) + (v === 0 ? b : 0) + x0) * size;
       data[o + 1] = (j + (u === 1 ? a : 0) + (v === 1 ? b : 0) + y0) * size;
       data[o + 2] = (z + (u === 2 ? a : 0) + (v === 2 ? b : 0)) * size;
-      data[o + 3] = dir;
+      data[o + 3] = dir | lit;
       const p = o * 2 + 8;
       bytes[p] = c[0]!;
       bytes[p + 1] = c[1]!;
       bytes[p + 2] = c[2]!;
-      bytes[p + 3] = sunlit;
+      bytes[p + 3] = 255;
     }
     n++;
   };
@@ -533,19 +542,22 @@ export function landOf({ inner, eyes, out, size, land, boxes }: Beyond, sun: Vec
     const next = [1, -1, w, -w][dir]!;
     const run = along ? 1 : w;
     const [nx, ny] = SIDES[dir].n;
-    const faces = nx * gx + ny * gy > 0;
-    /** How much of the sun gets to one. A step on a slope that lies aslant to it gets little: with all of
+    /** How much of each sun gets to one. A step on a slope that lies aslant to it gets little: with all of
      * it a dark hill would be full of bright strokes. */
     const light = (k: number, z: number, h: number): number => {
-      if (!faces) return 1;
       const i = k % w;
       const j = Math.floor(k / w);
-      if (!sunny(i + 0.5 + nx * 0.55, j + 0.5 + ny * 0.55, Math.max(z, h - 1) + 0.5)) return 0;
       const sx = high[Math.max(0, i - 3) + j * w]! - high[Math.min(w - 1, i + 3) + j * w]!;
       const sy = high[i + Math.max(0, j - 3) * w]! - high[i + Math.min(d - 1, j + 3) * w]!;
       const steep = Math.hypot(sx, sy);
-      if (steep < 2) return 1;
-      return Math.round(4 * Math.max(0, Math.min(1, (1.35 * (sx * gx + sy * gy)) / steep))) / 4;
+      return told((way) => {
+        const [gx, gy] = way;
+        if (nx * gx + ny * gy <= 0) return 1;
+        const [x, y] = [i + 0.5 + nx * 0.55, j + 0.5 + ny * 0.55];
+        if (!sees(way, x, y, Math.max(z, h - 1) + 0.5)) return 0;
+        if (steep < 2) return 1;
+        return Math.max(0, Math.min(1, (1.35 * (sx * gx + sy * gy)) / steep));
+      });
     };
     const [rows, most] = along ? [d, w] : [w, d];
     for (let v = 0; v < rows; v++)
@@ -574,10 +586,10 @@ export function landOf({ inner, eyes, out, size, land, boxes }: Beyond, sun: Vec
   };
   for (const dir of [0, 1, 2, 3] as const) step(dir);
   for (const { i, j, z, long, wide, up, m } of placed) {
-    side(0, i + long, j, z, wide, up, m, 1);
-    side(1, i, j, z, up, wide, m, 1);
-    side(2, i, j + wide, z, up, long, m, 1);
-    side(3, i, j, z, long, up, m, 1);
+    side(0, i + long, j, z, wide, up, m, full);
+    side(1, i, j, z, up, wide, m, full);
+    side(2, i, j + wide, z, up, long, m, full);
+    side(3, i, j, z, long, up, m, full);
     side(4, i, j, z + up, long, wide, m, sunny(i + long / 2, j + wide / 2, z + up));
   }
   // slice by slice, by where the middle of each side lies as seen from the middle of the world

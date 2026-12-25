@@ -17,6 +17,7 @@ import {
   HOMES,
   lap,
   lined,
+  Near,
   oblong,
   of,
   outside,
@@ -27,6 +28,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { Ways } from './ways';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -250,24 +252,77 @@ function plaza(x: number, y: number, mid: number, roll: number): number {
   return of(M.sky, tile ? 0.16 : tone);
 }
 
+/** Ways of boards from the wheel to the rides, from one of those to the next and on to the walk along
+ * the edge: seen from above the fair is a wheel as well. */
+const ways = new Ways(
+  (
+    [
+      [[0, 0], [BIGTOP.x, BIGTOP.y], 70],
+      [[0, 0], [STALLS.x, STALLS.y], -70],
+      [[BIGTOP.x, BIGTOP.y], [CAROUSEL.x, CAROUSEL.y], -90],
+      [[STALLS.x, STALLS.y], [DODGEMS.x, DODGEMS.y], 90],
+      [[BIGTOP.x, BIGTOP.y], [SLIDE.x, SLIDE.y], 80],
+      [[STALLS.x, STALLS.y], [SHOW.x, SHOW.y], -80],
+      [[CAROUSEL.x, CAROUSEL.y], [2442, 1616], 0],
+      [[DODGEMS.x, DODGEMS.y], [2460, -1591], 0],
+      [[SLIDE.x, SLIDE.y], [SLIDE.x, 2110], 0],
+      [[SHOW.x, SHOW.y], [SHOW.x, -2110], 0],
+    ] as const
+  ).map(([from, to, bow]) => ({ from, to, bow, half: 42 })),
+);
+
 const SUN = new Leans(FAIR_DAY);
 const SANDS = toned([M.beachDeep, M.beachDark, M.beach, M.beachLight], 2);
+/** What the sand is raked round, in rings: where that is, how big, and how far out they go. */
+const RAKED = { each: 23, out: 330 } as const;
+const raked = new Near(
+  [
+    ...[{ x: 0, y: 0, r: PLAZA.r }, BIGTOP, CAROUSEL, SLIDE, { ...SHOW, r: 120 }],
+    ...[
+      { ...STALLS, r: 226 },
+      { ...DODGEMS, r: 226 },
+      { ...CASTLE, r: 40 },
+    ],
+  ].flatMap(({ x, y, r }) => (x || y ? [x, -x] : [x]).map((u) => ({ x: u, y: u < 0 ? -y : y, r }))),
+  ({ r }) => r + RAKED.out,
+);
 
-/** Sand, raked in broad bands as a lawn is mown. Here and there the wind has drawn waves into it, it
- * lies in soft heaves, and dogs went over it. */
+/** Sand: it lies in broad heaves, bright where they look to the sun and golden where they do not. It is
+ * raked in rings round whatever stands there, as in a garden of stones; where it is not, the wind has
+ * drawn waves into it here and there, and dogs went over it. */
 function sand(x: number, y: number, roll: number): number {
-  const band = Math.floor((x + 4096) / 160) & 1;
-  const soft = waves(x / 120, y / 120, 7) - 0.5;
   // a shell here and there
   if (dice(x >> 2, y >> 2, 36) > 0.9994) return of(M.white, 0.5);
-  let up = SUN.hills(x, y, 64, 6, 11) + SUN.hills(x, y, 17, 5, 1.7);
-  const wind = smooth((waves(x / 190, y / 130, 10) - 0.4) / 0.3);
+  const broad = waves(x / 620, y / 540, 12) - 0.5;
+  const soft = waves(x / 150, y / 150, 7) - 0.5;
+  let up = SUN.hills(x, y, 210, 13, 46) + SUN.hills(x, y, 64, 6, 9) + SUN.hills(x, y, 17, 5, 1.4);
+  let wind = smooth((waves(x / 190, y / 130, 10) - 0.42) / 0.26);
+  const l = raked.at(x, y);
+  if (l)
+    for (const { x: u, y: v, r } of l) {
+      const [a, b] = [x - u, y - v];
+      const far = Math.hypot(a, b);
+      const off = (far - r) / RAKED.out;
+      if (off > 1 || off < 0) continue;
+      const much = smooth((1 - off) * 3);
+      up += SUN.waves(far / RAKED.each, a / far, b / far) * 0.26 * much;
+      wind *= 1 - much;
+    }
   if (wind > 0) {
     const bent = waves(x / 74, y / 74, 8) * 4.4 + waves(x / 21, y / 21, 9) * 0.45;
     up += SUN.waves(x / 11.5 + y / 46 + bent, 0.97, 0.24) * 0.2 * wind;
   }
-  const light = (0.6 + band * 0.075 + soft * 0.12) * SUN.light(up);
+  const light = (0.56 + broad * 0.22 + soft * 0.12) * SUN.light(up);
   return SANDS(pawed(x, y) ? light * 0.74 : light, roll);
+}
+
+/** What such a way is made of: boards across it, a frame along its edges, and sand blown over those. */
+function boards(x: number, y: number, roll: number): number {
+  const { along, off, half } = ways;
+  const edge = half - Math.abs(off);
+  if (edge < 3 + waves(x / 19, y / 19, 15) * 11 - 4) return 0;
+  if (edge < 7) return of(M.white, 0.3 + roll * 0.3);
+  return planks(off, along, roll, 0.12);
 }
 
 const plate = plates(FAIR.pads);
@@ -292,6 +347,10 @@ export const fairFloor: Floor = (px, py) => {
   // what is the same in both halves, turned
   const made = x < 0 ? floors(-x, -y, roll) : floors(x, y, roll);
   if (made) return made;
+  if (x < 0 ? ways.on(-x, -y) : ways.on(x, y)) {
+    const board = boards(x, y, roll);
+    if (board) return board;
+  }
   if (lined(x, y)) return of(M.white, 0.35 + roll * 0.25);
   return sand(x, y, roll);
 };

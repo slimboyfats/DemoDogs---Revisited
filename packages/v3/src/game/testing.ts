@@ -109,6 +109,10 @@ export class Blank {
     // it has no light
   }
 
+  hour(): void {
+    // nor a sky
+  }
+
   beyond(): void {
     // nor anything far off
   }

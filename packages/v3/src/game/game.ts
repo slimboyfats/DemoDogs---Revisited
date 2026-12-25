@@ -17,6 +17,7 @@ import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
+import { Days } from '../world/moods';
 import { Scene } from '../world/scene';
 import { Mender, type Solid, type Told } from '../world/solid';
 import { HALF } from '../world/track';
@@ -440,6 +441,8 @@ export class Game {
     private readonly others: readonly Make[] = GRID,
     public world = new Scene(r, pool),
     private readonly stocks = new Stocks(r),
+    /** What hour it is in an arena, round after round. */
+    private readonly days = new Days(),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
@@ -500,8 +503,16 @@ export class Game {
     this.chute = r.upload(thing('parachute').mesh, PASS.picture | PASS.sun);
     this.arms = new Arms(r, this);
     this.lobs = new Lobs(r, this);
+    this.dawns();
     world.restore();
     this.lineUp(make);
+  }
+
+  /** It is another hour in this world as soon as it is restored, if it has more than one. */
+  private dawns(party: Party | null = null): void {
+    const { name } = this.world;
+    const { hours } = worldOf(name);
+    if (hours) this.world.mood = this.days.next(name, hours, party?.seed);
   }
 
   /** How many people set out together, whether they are all still there or not. */
@@ -637,7 +648,10 @@ export class Game {
     this.podium = null;
     this.heat = heat;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
-    if (!this.fresh || party) this.clear();
+    if (!this.fresh || party) {
+      this.dawns(party);
+      this.clear();
+    }
     this.party = party;
     this.errands.after = party ? WORKS : 0;
     if (party) {
@@ -732,6 +746,7 @@ export class Game {
       world.orders?.crates,
       worldOf(world.name).arena?.crates,
     );
+    this.dawns();
     world.restore();
     this.fresh = true;
     this.lineUp(make, heat);
@@ -753,6 +768,7 @@ export class Game {
     this.view.near = false;
     this.races++;
     const { bout, vehicles } = this;
+    if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
     for (const [i, v] of vehicles.entries()) {
       if (v.driven) this.lets(v, bout.starts(i));

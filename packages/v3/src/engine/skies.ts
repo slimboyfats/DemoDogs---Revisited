@@ -1,0 +1,361 @@
+import { pow } from './exact';
+import type { Vec3 } from './math';
+import { HEAD, UNDERFOOT } from './shaders';
+
+/**
+ * The sky over a world that is looked at from all round, in the colours that world gives it: it goes
+ * over from one low down to one high up, and is another one where the sun is. In it stand the sun, or
+ * a moon, made of blocks, banks of clouds far off and a few nearer by, and, where a world has them,
+ * stars, the lights of the north and a rainbow. All colours are as the screen shows them, not as light.
+ */
+export interface Sky {
+  /** Where it meets the land: away from the sun, and right under it. */
+  readonly low: Vec3;
+  readonly warm: Vec3;
+  /** A hand above that, how far up that is (0 to 1), and straight up. */
+  readonly mid: Vec3;
+  readonly rise: number;
+  readonly high: Vec3;
+  /** The sun or the moon in it: which way it is, if that is not where the light comes from; what colour
+   * it has; half of what it takes up, in radians; and how much the sky about it glows. A `moon` has
+   * dark spots, and no light runs over from it. */
+  readonly disc?: { readonly at: Vec3; readonly color: Vec3; readonly big: number };
+  readonly glow: number;
+  readonly moon?: boolean;
+  /** The clouds: their sides in the sun, what of them lies in the shade, how much of the sky there are
+   * over one (0 to 1), how many stand far off round it all, and how high those are, in blocks. */
+  readonly clouds: {
+    readonly lit: Vec3;
+    readonly dull: Vec3;
+    readonly many: number;
+    readonly banks: number;
+    readonly tall?: number;
+  };
+  /** How many stars there are, how bright the lights of the north, how bright a rainbow is: 0 to 1. */
+  readonly stars?: number;
+  readonly lights?: number;
+  readonly bow?: number;
+}
+
+/** A blue sky low down, as the screen shows it, and what is far off with it. */
+export const LOW: Vec3 = [0.7, 0.89, 0.99];
+
+/** A clear day, a few clouds in it. */
+export const CLEAR: Sky = {
+  low: LOW,
+  warm: [0.8, 0.92, 0.98],
+  mid: [0.36, 0.68, 0.96],
+  rise: 0.15,
+  high: [0.13, 0.46, 0.9],
+  glow: 0.35,
+  clouds: { lit: [1, 1, 1], dull: [0.66, 0.81, 0.95], many: 0.4, banks: 13 },
+};
+
+/** The sky where there is no air (engine/space.ts). */
+export const DARK: Sky = {
+  low: [0.05, 0.06, 0.13],
+  warm: [0.05, 0.06, 0.13],
+  mid: [0.012, 0.016, 0.043],
+  rise: 0.2,
+  high: [0.012, 0.016, 0.043],
+  glow: 0,
+  clouds: { lit: [1, 1, 1], dull: [1, 1, 1], many: 0, banks: 0 },
+};
+
+/** How many blocks it is from the middle of the sun to its edge. */
+const FINE = 7;
+
+/** The sky as the shaders are told it: eleven times three numbers. */
+export const SKY_ROWS = 11;
+export function tellsSky(sky: Sky, sun: Vec3): Float32Array {
+  const { low, warm, mid, high, rise, disc, glow, clouds, moon } = sky;
+  const at = disc?.at ?? sun;
+  const flat = Math.hypot(at[0], at[1]) || 1;
+  return Float32Array.from([
+    ...low,
+    ...warm,
+    ...mid,
+    ...high,
+    ...(disc?.color ?? [1, 0.98, 0.9]),
+    ...clouds.lit,
+    ...clouds.dull,
+    ...at,
+    // which way that is on the ground, and how far up the middle one is
+    ...[at[0] / flat, at[1] / flat, rise],
+    ...[Math.tan(disc?.big ?? 0.045), moon ? 0 : glow, moon ? 1 : 0],
+    ...[sky.stars ?? 0, sky.lights ?? 0, sky.bow ?? 0],
+  ]);
+}
+
+/** What colour the sky has low down one way: whatever is far off that way goes over into that. */
+export const LOWLY = `
+uniform vec3 u_sky[${SKY_ROWS}];
+#define LOW u_sky[0]
+#define WARM u_sky[1]
+#define MID u_sky[2]
+#define HIGH u_sky[3]
+#define DISC u_sky[4]
+#define LIT u_sky[5]
+#define DULL u_sky[6]
+#define DISC_AT u_sky[7]
+#define TOWARDS u_sky[8].xy
+#define RISE u_sky[8].z
+#define BIG u_sky[9].x
+#define GLOW u_sky[9].y
+#define MOON u_sky[9].z
+#define STARS u_sky[10].x
+#define NORTH u_sky[10].y
+#define BOW u_sky[10].z
+vec3 lowly(vec3 way) {
+  float k = 0.5 + 0.5 * dot(way.xy, TOWARDS) * inversesqrt(dot(way.xy, way.xy) + 1e-6);
+  return mix(LOW, WARM, k * k * k);
+}
+`;
+
+/** A number that belongs to a place on something laid out flat. */
+export const ROLLED = `
+float rolled(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+`;
+
+/** Stars lie on the six sides of a box round it all, a try for each square of them. */
+export const STARRY = `
+vec3 starry(vec3 way, float more) {
+  vec3 a = abs(way);
+  vec2 at;
+  float side;
+  if (a.x > a.y && a.x > a.z) { at = way.yz / a.x; side = way.x > 0.0 ? 1.0 : 2.0; }
+  else if (a.y > a.z) { at = way.xz / a.y; side = way.y > 0.0 ? 3.0 : 4.0; }
+  else { at = way.xy / a.z; side = way.z > 0.0 ? 5.0 : 6.0; }
+  vec2 q = at * 46.0;
+  vec3 cell = vec3(floor(q), side);
+  if (rolled(cell) < 0.86 - more) return vec3(0.0);
+  float bright = rolled(cell + 11.0);
+  bright *= bright;
+  vec2 mid = 0.2 + 0.6 * vec2(rolled(cell + 23.0), rolled(cell + 37.0));
+  vec2 d = abs(fract(q) - mid);
+  if (max(d.x, d.y) > 0.035 + 0.075 * bright) return vec3(0.0);
+  return (0.35 + 0.75 * bright) * mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.86, 0.66), rolled(cell + 41.0));
+}
+`;
+
+export const SKY_VS = `${HEAD}
+uniform mat3 u_ways;           // to the right, up and ahead, as far as the picture's edges
+out vec3 v_way;
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  v_way = u_ways * vec3(p, 1.0);
+  gl_Position = vec4(p, 1.0, 1.0);
+}`;
+
+/** How big the blocks of the clouds are that lie over one, how thick a cloud is, how high it is up,
+ * and how far the wind takes it in a second; and after how many blocks they begin anew. */
+export const CLOUD = { size: 110, thick: 60, high: 760, goes: [13, 6], round: 64 } as const;
+
+/** The clouds far off stand on the horizon: they are painted once, as blocks, on a sheet that goes all
+ * the way round, so many of them, and so many up. A second of wind turns it by that much. */
+export const BANKS = { round: 1024, high: 72, goes: 0.00012 } as const;
+/** In how many rows they stand, the furthest off first: how much of the air there is before one of
+ * them, how big it is beside those that are nearest, how many there are, and how high its foot is. */
+const ROWS = [
+  { air: 0.5, size: 0.34, share: 1.6, foot: 3 },
+  { air: 0.28, size: 0.6, share: 1, foot: 6 },
+  { air: 0.06, size: 1, share: 0.55, foot: 10 },
+] as const;
+
+/** What of that sheet has which colour, and where there is nothing of a cloud. The sun stands `at`. */
+export function banks({ clouds, low, warm, disc }: Sky, sun: Vec3): Uint8Array {
+  const { round, high } = BANKS;
+  const out = new Uint8Array(round * high * 4);
+  const { lit, dull, tall = 21 } = clouds;
+  const at = disc?.at ?? sun;
+  const east = (Math.atan2(at[1], at[0]) / (Math.PI * 2)) * round;
+  let n = 0;
+  const roll = (): number => rolls(n++);
+  for (const { air, size, share, foot } of ROWS) {
+    const many = Math.round(clouds.banks * share);
+    for (let c = 0; c < many; c++) {
+      const r = tall * size * (0.6 + roll() * 0.7);
+      const x = ((c + roll() * 0.75) / many) * round;
+      const z = Math.round(foot * (0.6 + roll() * 0.8));
+      // which side of it the sun is on, seen from here, and whether that shines at it from behind
+      const turn = ((x - east) / round) * Math.PI * 2;
+      // only small ones ever stand before that
+      const by = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+      if (disc && r > 8 && by < disc.big + (r * 9) / round) continue;
+      const side = Math.sin(turn) * 1.4;
+      const behind = Math.max(0, Math.cos(turn));
+      const near = pow(Math.cos(turn) * 0.5 + 0.5, 3);
+      const there = low.map((v, i) => v + (warm[i]! - v) * near);
+      // a flat heap, and a few round ones upon it
+      const heaps = [{ x, y: z, r: r * 0.5, wide: 3.1 }];
+      for (let k = 2 + Math.floor(roll() * 4); k > 0; k--) {
+        const u = (roll() - 0.5) * 2;
+        const h = (0.32 + roll() * 0.34) * (1.15 - 0.55 * Math.abs(u));
+        heaps.push({ x: x + u * r * 1.15, y: z + r * h * 0.55, r: r * h, wide: 1.25 });
+      }
+      /** How deep inside of it a place is. */
+      const deep = (u: number, v: number): number => {
+        let most = -1;
+        for (const h of heaps)
+          most = Math.max(most, 1 - Math.hypot((u - h.x) / h.wide, v - h.y) / h.r);
+        return most;
+      };
+      const wide = Math.ceil(r * 2);
+      for (let v = z; v < Math.min(high, z + r * 1.6); v++)
+        for (let u = Math.floor(x) - wide; u <= x + wide; u++) {
+          const t = deep(u, v);
+          if (t <= 0) continue;
+          // what looks up and to the sun is bright; its foot is flat and lies in the shade
+          const over = t - deep(u + side * 1.6, v + 2.4);
+          let light = 0.42 + over * r * 0.13 + (v - z) / (r * 3.2) - behind * 0.25;
+          if (behind > 0.4 && t * r < 1.3) light = 1;
+          if (v - z < 2) light -= 0.22;
+          light = Math.round(Math.min(1, Math.max(0, light)) * 5) / 5;
+          light += (rolls(u * 7 + v * 131) - 0.5) * 0.06;
+          const haze = Math.min(1, air + 0.5 / (1 + v * 0.3));
+          const o = ((((u % round) + round) % round) + v * round) * 4;
+          for (let i = 0; i < 3; i++) {
+            const seen = dull[i]! + (lit[i]! - dull[i]!) * light;
+            out[o + i] = Math.min(1, Math.max(0, seen + (there[i]! - seen) * haze)) * 255;
+          }
+          out[o + 3] = 255;
+        }
+    }
+  }
+  return out;
+}
+
+/** The dice those are thrown with: the same ones each time. */
+function rolls(i: number): number {
+  let n = Math.imul(Math.floor(i) + 101, 374761393);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+export const SKY_FS = `${HEAD}
+uniform sampler2D u_things;    // the clouds far off, as they are painted
+uniform mediump sampler2D u_clouds;    // where there are some over one
+uniform vec3 u_eye;
+uniform vec3 u_sun;
+uniform float u_time;
+in vec3 v_way;
+out vec4 o_color;
+${UNDERFOOT}
+${LOWLY}
+${ROLLED}
+${STARRY}
+const float TURN = 6.2831853;
+bool cloud(vec2 c) {
+  return texelFetch(u_clouds, ivec2(c) & ${CLOUD.round - 1}, 0).r > 0.5;
+}
+void main() {
+  vec3 way = normalize(v_way);
+  vec3 foot;
+  if (underfoot(u_eye, way, foot)) {
+    o_color = vec4(foot, 0.0);
+    return;
+  }
+  // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
+  // ice, and clouds are soft in there
+  bool mirror = way.z < 0.0;
+  way.z = abs(way.z);
+  float up = way.z;
+  vec3 c = mix(lowly(way), MID, smoothstep(0.0, RISE, up));
+  c = mix(c, HIGH, smoothstep(RISE * 0.5, 0.85, up));
+  float own = 0.0;
+
+  if (STARS > 0.0) c += starry(way, 0.06 * STARS) * STARS * smoothstep(0.0, 0.05, up);
+
+  // the lights of the north hang down in folds, one behind the other, green at their feet
+  if (NORTH > 0.0) {
+    float a = atan(way.y, way.x);
+    vec3 all = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+      float k = float(i);
+      float s = floor(a * (30.0 - 5.0 * k) + k * 11.0);
+      float w = s / (30.0 - 5.0 * k) * TURN;
+      float wave = sin(w * 0.62 + u_time * 0.05 + k * 2.1) + 0.55 * sin(w * 1.7 - u_time * 0.07 + k) + 0.3 * sin(w * 3.9 + u_time * 0.12);
+      float bare = 0.075 + 0.075 * k + 0.045 * wave;
+      float t = (up - bare) / (0.3 + 0.12 * k);
+      float ray = 0.45 + 0.55 * rolled(vec3(s, k, 5.0)) + 0.25 * sin(s * 1.9 + u_time * 0.8);
+      float light = smoothstep(-0.03, 0.05, t) * exp(-max(t, 0.0) * 3.0) * ray * (0.65 + 0.35 * sin(w * 0.9 - u_time * 0.09 + k * 1.7));
+      all += light * mix(vec3(0.10, 1.0, 0.52), vec3(0.62, 0.24, 1.0), smoothstep(0.05, 0.75, t)) * (0.95 - 0.2 * k);
+    }
+    c += (1.0 - c) * all * NORTH;
+  }
+
+  // the sun, or the moon, in blocks, and the light that spreads about it
+  float ahead = dot(way, DISC_AT);
+  float glow = max(ahead, 0.0);
+  c += (1.0 - c) * DISC * GLOW * (0.75 * pow(glow, 22.0) + 0.6 * pow(glow, 160.0));
+  if (ahead > 0.8) {
+    vec3 right = normalize(cross(DISC_AT, vec3(0.0, 0.0, 1.0)));
+    vec2 p = vec2(dot(way, right), dot(way, cross(right, DISC_AT))) / (ahead * BIG);
+    vec2 on = floor(p * ${FINE.toFixed(1)});
+    vec2 mid = (on + 0.5) / ${FINE.toFixed(1)};
+    if (dot(mid, mid) < 1.0) {
+      vec3 seen = DISC;
+      if (MOON > 0.5) seen *= rolled(vec3(floor(on * 0.5 + 40.0), 9.0)) > 0.66 ? 0.8 : 0.94 + 0.06 * rolled(vec3(on, 2.0));
+      c = seen;
+      own = MOON > 0.5 ? 0.12 : 0.5;
+    }
+  }
+
+  // a rainbow stands across from the sun
+  if (BOW > 0.0) {
+    float t = (acos(clamp(dot(way, vec3(-TOWARDS * 0.9998, -0.02)), -1.0, 1.0)) - 0.60) / 0.085;
+    if (t > 0.0 && t < 1.0) {
+      float b = floor(t * 6.0);
+      vec3 hue = b < 1.0 ? vec3(0.55, 0.30, 0.95) : b < 2.0 ? vec3(0.20, 0.45, 1.0) : b < 3.0 ? vec3(0.15, 0.85, 0.45)
+        : b < 4.0 ? vec3(1.0, 0.92, 0.20) : b < 5.0 ? vec3(1.0, 0.58, 0.12) : vec3(1.0, 0.22, 0.22);
+      c = mix(c, hue, BOW * smoothstep(0.0, 0.06, up));
+    }
+  }
+
+  // the clouds far off
+  vec2 sheet = vec2(atan(way.y, way.x) / TURN + u_time * ${BANKS.goes.toFixed(6)}, asin(up) * ${(BANKS.round / 6.2831853 / BANKS.high).toFixed(5)});
+  if (sheet.y < 1.0) {
+    vec4 t = mirror ? textureLod(u_things, sheet, 0.0)
+      : texelFetch(u_things, ivec2(fract(sheet.x) * ${BANKS.round.toFixed(1)}, sheet.y * ${BANKS.high.toFixed(1)}), 0);
+    c = mix(c, t.rgb / max(t.a, 0.01), t.a * 0.96);
+    own *= 1.0 - t.a;
+  }
+
+  // clouds of blocks over one: along the way through the sheet they lie in, from one to the next
+  if (up > 0.1) {
+    float low = (${CLOUD.high.toFixed(1)} - u_eye.z) / up;
+    float more = ${CLOUD.thick.toFixed(1)} / up;
+    vec2 at = (u_eye.xy + vec2(${CLOUD.goes.map((v) => v.toFixed(1)).join()}) * u_time + way.xy * low) / ${CLOUD.size.toFixed(1)};
+    vec2 go = way.xy / ${CLOUD.size.toFixed(1)};
+    if (mirror) {
+      float k = smoothstep(0.3, 0.85, textureLod(u_clouds, at / ${CLOUD.round.toFixed(1)}, 0.0).r);
+      o_color = vec4(mix(c, mix(DULL, LIT, 0.55), k * 0.7 * smoothstep(0.1, 0.24, up)), 0.0);
+      return;
+    }
+    vec2 cell = floor(at);
+    vec2 to = vec2(go.x > 0.0 ? 1.0 : -1.0, go.y > 0.0 ? 1.0 : -1.0);
+    vec2 each = 1.0 / max(abs(go), 1e-5);
+    vec2 next = (cell + max(to, 0.0) - at) / (go + sign(go) * 1e-6);
+    float hit = cloud(cell) ? 1.0 : 0.0;
+    vec3 seen = mix(DULL, LIT, 0.22);
+    for (int i = 0; i < 7 && hit < 0.5; i++) {
+      bool x = next.x < next.y;
+      float t = x ? next.x : next.y;
+      if (t > more) break;
+      if (x) { cell.x += to.x; next.x += each.x; } else { cell.y += to.y; next.y += each.y; }
+      if (cloud(cell)) {
+        hit = 1.0;
+        // a side of it, brighter where the sun gets to
+        float light = x ? -to.x * u_sun.x : -to.y * u_sun.y;
+        seen = mix(mix(DULL, LIT, 0.5), LIT, clamp(0.5 + light, 0.0, 1.0)) - 0.05 * (1.0 - t / more);
+      }
+    }
+    c = mix(c, seen, hit * 0.96 * smoothstep(0.1, 0.24, up));
+    own *= 1.0 - hit;
+  }
+  o_color = vec4(c, mirror ? 0.0 : own);
+}`;

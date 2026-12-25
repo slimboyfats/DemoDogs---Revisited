@@ -49,6 +49,7 @@ import { Pool } from './work/pool';
 import { Stocks } from './game/stocks';
 import { fill, inPaint, needs, soon } from './work/shelf';
 import { Layout } from './world/layout';
+import { Days } from './world/moods';
 import type { Rules } from './world/pitch';
 import { Scene } from './world/scene';
 import {
@@ -223,7 +224,9 @@ async function play(open: Site): Promise<void> {
   // what one wears is made along with all the rest
   const { paint } = wearOf(set.stash.wears);
   const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
-  const game = new Game(r, pool, ride, undefined, await lay(open), stocks);
+  // `?mood=golden`: it is always that hour in an arena, `?mood=none`: always its own day
+  const days = new Days(set.been, query.get('mood') ?? '');
+  const game = new Game(r, pool, ride, undefined, await lay(open), stocks, days);
   await painting;
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
