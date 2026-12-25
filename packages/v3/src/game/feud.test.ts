@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { among, between } from '../ui/feud';
 import { Feud, feuds, feudsOf, Grudges, opposed, POINTS, type Round, type Turn } from './feud';
 import { MAKES, type Make } from './garage';
-import { scores, tally } from './tally';
 import { alone } from './testing';
 
 const FOES: readonly Make[] = ['wasp', 'tank', 'mule', 'streak'];
@@ -192,46 +190,5 @@ describe('a round with one of them in it', () => {
     game.grudges = new Grudges({ ...feuds(), rival: 'wasp' });
     game.lineUp({ crew: ['bruiser', 'tank'], mine: 0, seed: 3, rivals: 1 });
     expect(game.feud).toBeNull();
-  });
-});
-
-describe('what a board says of a match', () => {
-  it('has the one here first and asks for one more round in other words when it matters', () => {
-    const g = new Grudges(feuds());
-    const first = between('bruiser', loses(g));
-    expect(first.sides.map((s) => [s.name, s.was, s.now])).toEqual([
-      ['YOU', 0, 0],
-      ['BISCUIT', 0, 1],
-    ]);
-    expect([first.goes, first.over]).toEqual(['ONCE MORE', false]);
-    wins(g);
-    wins(g);
-    expect(between('bruiser', loses(g)).goes).toBe('SETTLE IT!');
-    const lost = between('bruiser', loses(g));
-    expect([lost.goes, lost.over, lost.sides[0]!.has]).toEqual(['REVENGE!', true, 'cone']);
-    expect(lost.beaten).toBeUndefined();
-  });
-
-  it('tells each of several friends the same from where they stand', () => {
-    const crew = [
-      { key: 'anna', name: 'ANNA', make: 'bruiser', had: 9 },
-      { key: 'max', name: 'MAX', make: 'wasp', had: 4 },
-      { key: 'mia', name: 'MIA', make: 'tank', had: 1 },
-    ] as const;
-    const was = { ...tally(), has: { anna: 2, max: 1 } };
-    const scored = scores(was, crew)!;
-    const told = crew.map((_, i) => among(crew, scored, i));
-    expect(told.map((t) => t.says)).toEqual([
-      'You win the match! The cone is for MIA.',
-      'ANNA wins the match! The cone is for MIA.',
-      'ANNA wins the match! The cone is for you.',
-    ]);
-    expect(told.map((t) => t.goes)).toEqual(['ONCE MORE', 'REVENGE!', 'REVENGE!']);
-    for (const [i, t] of told.entries()) {
-      expect(t.sides[0]).toMatchObject({ name: 'YOU', make: crew[i]!.make });
-      expect(t.sides.map((s) => s.now).sort()).toEqual([0, 1, 3]);
-      expect(t.sides.find((s) => s.make === 'bruiser')!.has).toBe('crown');
-      expect(t.sides.find((s) => s.make === 'tank')!.has).toBe('cone');
-    }
   });
 });

@@ -1,13 +1,15 @@
 import type { Bout } from '../game/bout';
-import { POINTS, type Turn } from '../game/feud';
+import { POINTS, type Points, type Turn } from '../game/feud';
 import { GARAGE, MAKES, type Make } from '../game/garage';
 import type { Game } from '../game/game';
 import type { Hat } from '../game/prizes';
-import type { Scored } from '../game/tally';
+import { points, signs, type Scored, type Tally } from '../game/tally';
 import type { Sign } from '../models/signs';
+import type { Seat } from '../net/match';
 import { $, el } from './dom';
 import type { Word } from './dressing';
 import { Face } from './faces';
+import { nameOf } from './lobby';
 import type { AtStake } from './stakes';
 
 /**
@@ -23,47 +25,76 @@ const NEAR = { left: 45, blocks: 900 } as const;
 
 const dog = (m: Make): string => GARAGE[m].dog;
 
-/** What is told as a round begins, beside the count, and for how many milliseconds. */
-export function dare({ feud, grudges }: Game): Word | null {
-  if (!feud || !grudges) return null;
-  const m = feud.foe.name as Make;
-  const [mine, theirs] = grudges.stands(m);
+/** What is told as a round begins, beside the count. */
+function word(
+  other: Pick<Side, 'make' | 'name' | 'has'>,
+  [mine, theirs]: Points,
+  first: string,
+  says: { readonly both: string; readonly near: string; readonly far: string },
+): Word {
   const [near, far] = [mine === POINTS - 1, theirs === POINTS - 1];
   return {
-    head: mine + theirs ? `YOU ${mine} : ${theirs} ${dog(m)}` : `${dog(m)} IS AFTER YOU`,
-    says:
-      near && far
-        ? 'This one decides!'
-        : near
-          ? 'Beat it once more!'
-          : far
-            ? 'It needs one more!'
-            : `First to ${POINTS} wins!`,
+    head: mine + theirs ? `YOU ${mine} : ${theirs} ${other.name}` : first,
+    says: near && far ? says.both : near ? says.near : far ? says.far : `First to ${POINTS} wins!`,
     picture: () => {
-      const f = new Face(m, 'horns');
+      const f = new Face(other.make, other.has);
       f.draw('looks');
       return f.box;
     },
+    // milliseconds: until the count is nearly down
     long: 2400,
   };
 }
 
-/** The same on the first screen, in a few words. */
-export function dares({ feud, grudges }: Game): string {
-  if (!feud || !grudges) return '';
-  const m = feud.foe.name as Make;
-  const [mine, theirs] = grudges.stands(m);
-  return mine + theirs ? `YOU ${mine} : ${theirs} ${dog(m)}` : `${dog(m)} IS AFTER YOU`;
+/** How it stands with the dog that has it in for them. */
+export function dare({ feud, grudges }: Game): Word | null {
+  if (!feud || !grudges) return null;
+  const make = feud.foe.name as Make;
+  const name = dog(make);
+  return word({ make, name, has: 'horns' }, grudges.stands(make), `${name} IS AFTER YOU`, {
+    both: 'This one decides!',
+    near: 'Beat it once more!',
+    far: 'It needs one more!',
+  });
 }
 
-/** What whoever drives here can still do in the last of a round to have more than it has, if that is
+/** And among friends: with whoever of the others has the most points. `crew[own]` is the one here. */
+export function dareAmong(crew: readonly Seat[], was: Tally, own: number): Word | null {
+  const has = points(was, crew);
+  const all = crew.map((_, i) => i).filter((i) => i !== own);
+  const best = all.sort((a, b) => has[b]! - has[a]!)[0];
+  if (best === undefined) return null;
+  const { make } = crew[best]!;
+  const name = nameOf(crew[best]!);
+  const sign = signs(was, crew).get(make) ?? null;
+  return word({ make, name, has: sign }, [has[own]!, has[best]!], `YOU AGAINST ${name}`, {
+    both: all.length > 1 ? 'One more wins!' : 'This one decides!',
+    near: 'One more and you win!',
+    far: `${name} needs one more!`,
+  });
+}
+
+/** How it stands with that dog on the first screen, in a few words. */
+export const dares = (game: Game): string => dare(game)?.head ?? '';
+
+/** Whom it is between for the one here: the dog that has it in for them, or whoever of their friends
+ * has the most by now; by their number, -1: nobody. */
+function against({ feud, vehicles, me }: Game, bout: Bout): number {
+  if (feud) return feud.who;
+  const friends = vehicles.flatMap((v, i) => (v.driven && v !== me ? [i] : []));
+  return friends.sort((a, b) => bout.share(b) - bout.share(a))[0] ?? -1;
+}
+
+/** What whoever drives here can still do in the last of a round to have more than that one, if it is
  * not out of reach: so many blocks more, or in teams only to bring home what they carry. */
 export function short(game: Game, bout: Bout): AtStake | null {
-  const { feud, vehicles, me } = game;
-  if (!feud || bout.left > NEAR.left) return null;
-  const less = bout.share(feud.who) - bout.share(vehicles.indexOf(me));
+  const { vehicles, me } = game;
+  if (bout.left > NEAR.left) return null;
+  const foe = against(game, bout);
+  if (foe < 0) return null;
+  const less = bout.share(foe) - bout.share(vehicles.indexOf(me));
   if (less < 0 || less > NEAR.blocks) return null;
-  const beats = `BEATS ${dog(feud.foe.name as Make)}`;
+  const beats = `BEATS ${game.called(vehicles[foe]!)}`;
   if (bout.teams && (me.load?.n ?? 0) * bout.times > less)
     return { says: `GO HOME: ${beats}`, is: 'gold' };
   return { says: `${less + 1} MORE: ${beats}`, is: '' };
@@ -131,11 +162,11 @@ export function between(own: Make, turn: Turn): Told {
 
 /** What it came to between friends: `crew` in the order that was told in, `own` being the one here. */
 export function among(
-  crew: readonly { readonly make: Make; readonly name: string }[],
+  crew: readonly Pick<Seat, 'make' | 'name'>[],
   { was, now, point, won, last, cone }: Scored,
   own: number,
 ): Told {
-  const called = (i: number): string => (i === own ? 'you' : crew[i]!.name);
+  const called = (i: number): string => (i === own ? 'you' : nameOf(crew[i]!));
   const most = now.map((n, i) => (n === POINTS - 1 ? i : -1)).filter((i) => i >= 0);
   const word =
     won >= 0
@@ -147,9 +178,9 @@ export function among(
           : most.length
             ? `${most[0] === own ? 'You need' : `${called(most[0]!)} needs`} one more.`
             : `First to ${POINTS} wins the match.`;
-  const sides = crew.map(({ make, name }, i) => ({
-    make,
-    name: i === own ? 'YOU' : name,
+  const sides = crew.map((s, i) => ({
+    make: s.make,
+    name: i === own ? 'YOU' : nameOf(s),
     was: was[i]!,
     now: now[i]!,
     has: i === won ? ('crown' as const) : i === cone ? ('cone' as const) : null,

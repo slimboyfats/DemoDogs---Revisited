@@ -97,7 +97,10 @@ export class Board {
     $('#next').hidden = to === name || !picks;
     $('#next').textContent = `NEXT: ${worldOf(to).title}`;
     $('#other').textContent = !company || company.mine ? 'MENU' : 'LEAVE';
-    if (opens) this.strip.show(this.told, this.game.mark.make);
+    if (opens) {
+      this.strip.show(this.told, this.game.mark.make);
+      this.ballot.built(1);
+    }
     lines.forEach((li, i) => li.style.setProperty('--i', String(i)));
     list.replaceChildren(...lines);
   }

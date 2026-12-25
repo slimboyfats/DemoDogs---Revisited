@@ -622,7 +622,10 @@ async function play(open: Site): Promise<void> {
       make: game.mark.make,
       wears: wornAs(dressing.locker.wear),
     };
-    online = new Online(game, wire, me, { world: game.world.name, laps }, lobby, {
+    // friends who meet there again go on where they were
+    const { tally } = (set.friends?.room === set.room && set.friends) || {};
+    const plan = { world: game.world.name, laps, ...(tally && { tally }) };
+    online = new Online(game, wire, me, plan, lobby, {
       travel,
       built: (done) => {
         lobby.built(done);
@@ -638,10 +641,14 @@ async function play(open: Site): Promise<void> {
         comesIn(after);
         standings.show(after, game.mark.make, online?.company ?? null);
       },
-      begins: () => {
+      begins: (first) => {
         drives();
-        dressing.begins();
+        dressing.begins(first);
         announces();
+      },
+      stands: (tally) => {
+        set.friends = { room: set.room, tally };
+        keep(set);
       },
       drives: (m) => {
         set.make = m ?? set.make;

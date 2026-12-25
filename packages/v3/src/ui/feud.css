@@ -40,7 +40,7 @@
 
 /* on the board: both dogs, the points of each, and one line */
 .board:has(.feud:not([hidden])) h1 {
-  font-size: clamp(36px, 13vh, 88px);
+  font-size: clamp(36px, 10.4vh, 88px);
 }
 .feud {
   display: grid;
@@ -121,35 +121,62 @@
 .feud.waits .new {
   animation: none;
 }
-/* more than two of them */
+/* more than two of them: each with their name and points beside them, and from five on under them and
+   without a name, as there is no room for it */
 .feud .crowd {
   display: flex;
   justify-content: space-evenly;
-  gap: 4px;
+  gap: 6px;
 }
 .feud .crowd > span {
   display: grid;
-  justify-items: center;
+  grid-template-columns: auto minmax(0, auto);
+  align-content: center;
+  column-gap: 4px;
   min-width: 0;
 }
+.feud .crowd .face {
+  grid-row: 1 / 3;
+  width: 34px;
+  height: 34px;
+}
 .feud .crowd b {
-  max-width: 100%;
+  align-self: end;
   overflow: hidden;
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.feud .crowd > span:nth-child(n + 5) ~ span b,
-.feud .crowd:has(> :nth-child(5)) b {
-  display: none;
-}
 .feud .crowd .pips {
   flex-direction: row;
-  gap: 3px;
+  gap: 2px;
+  margin-top: 3px;
 }
 .feud .crowd .pips i {
   width: 9px;
   height: 9px;
+}
+.feud .crowd:has(> :nth-child(4)) {
+  gap: 4px;
+}
+.feud .crowd:has(> :nth-child(4)) b {
+  font-size: 10px;
+}
+.feud .crowd:has(> :nth-child(5)) > span {
+  grid-template-columns: auto;
+  justify-items: center;
+}
+.feud .crowd:has(> :nth-child(5)) .face {
+  grid-row: auto;
+  width: 28px;
+  height: 28px;
+}
+.feud .crowd:has(> :nth-child(5)) b {
+  display: none;
+}
+.feud .crowd:has(> :nth-child(5)) .pips i {
+  width: 7px;
+  height: 7px;
 }
 .feud .pack {
   display: flex;
@@ -204,6 +231,12 @@
 /* between two rounds of a cup its table says most: only the points, or who has won */
 #cup .feud {
   padding: 4px 9px;
+}
+#cup .feud p {
+  min-height: 0;
+}
+#cup:has(.feud:not([hidden])) > div {
+  gap: 8px;
 }
 #cup .feud .face {
   width: 34px;
@@ -285,12 +318,19 @@
     width: 38px;
     height: 38px;
   }
+  .feud .crowd .face {
+    width: 30px;
+    height: 30px;
+  }
   .board .feud p {
     font-size: 12px;
   }
   .feud .pack .face {
     width: 24px;
     height: 24px;
+  }
+  #cup:has(.feud:not([hidden])) > div {
+    gap: 6px;
   }
   /* there is room for all nine of them, or for how many blocks it was */
   .board:has(.pack) > div > p {
@@ -300,6 +340,12 @@
 @media (orientation: portrait) {
   .board:has(.feud:not([hidden])) h1 {
     font-size: 44px;
+  }
+  #board:has(.feud:not([hidden])) li {
+    height: 35px;
+  }
+  #board:has(.feud:not([hidden])) > div {
+    gap: 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -2,6 +2,7 @@ import { known } from '../game/coach';
 import { cupOf, type Cup } from '../game/cup';
 import { feuds, feudsOf, type Feuds } from '../game/feud';
 import { stash, stashOf, type Stash } from '../game/locker';
+import { isTally, type Tally } from '../game/tally';
 import type { Rules } from '../world/pitch';
 
 /** A cup that was begun, and what the one here drives in it. */
@@ -52,6 +53,8 @@ export interface Kept {
   stash: Stash;
   /** Who of the dogs has it in for them, and how it stands between them. */
   feuds: Feuds;
+  /** How it stood between them and their friends, and in which room, null: there is nothing yet. */
+  friends: { readonly room: string; readonly tally: Tally } | null;
 }
 
 const NAME = 'demodogs.v3';
@@ -81,6 +84,7 @@ const FIRST: Kept = {
   won: {},
   stash: stash(),
   feuds: feuds(),
+  friends: null,
 };
 
 const NUMBERS = [
@@ -131,6 +135,8 @@ export function read(text: string | null): Kept {
     }
     kept.stash = stashOf(was.stash);
     kept.feuds = feudsOf(was.feuds);
+    const { room, tally } = (was.friends ?? {}) as { room?: unknown; tally?: unknown };
+    if (typeof room === 'string' && isTally(tally)) kept.friends = { room, tally };
   } catch {
     // not ours, or spoilt: begin again
   }

@@ -53,6 +53,14 @@ test('who has it in for them is kept, and how that stands', () => {
   expect(read(null).feuds.beaten).toEqual([]);
 });
 
+test('how it stood between friends is kept with the room they were in', () => {
+  const friends = { room: 'ABCDEF', tally: { has: { abc123: 2 }, crown: 'abc123', cone: '' } };
+  expect(read(JSON.stringify({ friends })).friends).toEqual(friends);
+  expect(read(null).friends).toBeNull();
+  for (const odd of [7, {}, { ...friends, room: 3 }, { ...friends, tally: { has: { abc123: 9 } } }])
+    expect(read(JSON.stringify({ friends: odd })).friends).toBeNull();
+});
+
 test('a time is said in minutes and tenths', () => {
   expect(clock(73.46)).toBe('1:13.5');
   expect(clock(59.96)).toBe('1:00.0');

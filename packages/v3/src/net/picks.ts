@@ -38,6 +38,7 @@ export class Picks {
   opens(): void {
     this.race = this.room.raced;
     this.first = this.all = null;
+    this.was = { of: [], left: null };
   }
 
   closes(): void {

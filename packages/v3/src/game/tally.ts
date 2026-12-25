@@ -47,11 +47,15 @@ export interface Scored {
   readonly next: Tally;
 }
 
+/** How many points each of them has. */
+export const points = ({ has }: Tally, all: readonly { readonly key: string }[]): number[] =>
+  all.map(({ key }) => has[short(key)] ?? 0);
+
 /** A round is over for all of them; one alone plays against nobody. */
 export function scores(was: Tally, all: readonly Came[]): Scored | null {
   if (all.length < 2) return null;
   const who = all.map((c) => short(c.key));
-  const before = who.map((k) => was.has[k] ?? 0);
+  const before = points(was, all);
   const most = Math.max(...all.map((c) => c.had));
   const first = all.findIndex((c) => c.had === most);
   // as many as somebody else has: a point for nobody
