@@ -127,17 +127,16 @@ const goes = (now: readonly number[]): string =>
   now.filter((n) => n === POINTS - 1).length > 1 ? 'SETTLE IT!' : 'ONCE MORE';
 
 /** One line on how it stands with the dog that has it in for them. */
-function says({ rival, was, now, begins, over, beaten, all, of, next, robbed }: Turn): string {
+function says({ rival, was, now, begins, over, all, next, robbed }: Turn): string {
   const name = dog(rival);
   const [mine, theirs] = now;
   if (all) return 'You have beaten them all: TOP DOG!';
-  if (over > 0)
-    return `${name} is beaten: ${beaten.length} of ${of}. ${next ? dog(next) : 'Nobody'} is next.`;
-  if (over < 0) return `${name} wins. The cone is yours until you get a point.`;
-  if (begins)
-    return mine
-      ? `${name} wants that back. First to ${POINTS} wins!`
-      : `${name} is after you${robbed ? ` and had ${robbed} off you` : ''}. First to ${POINTS} wins!`;
+  if (over > 0) return `${name} is beaten! ${next ? dog(next) : 'Nobody'} is next.`;
+  if (over < 0) return `${name} wins. The cone is yours!`;
+  if (begins) {
+    const why = mine ? 'wants that back' : robbed ? `had ${robbed} off you` : 'is after you';
+    return `${name} ${why}. First to ${POINTS} wins!`;
+  }
   if (was[0] + was[1] === mine + theirs) return 'As many as one another: no point.';
   if (mine === POINTS - 1)
     return theirs === mine ? 'The next one decides!' : `One more and ${name} is beaten!`;
@@ -147,10 +146,10 @@ function says({ rival, was, now, begins, over, beaten, all, of, next, robbed }: 
 
 /** What a round came to between whoever drives `own` and that dog. */
 export function between(own: Make, turn: Turn): Told {
-  const { rival, was, now, over, beaten } = turn;
+  const { rival, was, now, over, beaten, wears } = turn;
   return {
     sides: [
-      { make: own, name: 'YOU', was: was[0], now: now[0], has: over < 0 ? 'cone' : null },
+      { make: own, name: 'YOU', was: was[0], now: now[0], has: wears },
       { make: rival, name: dog(rival), was: was[1], now: now[1], has: over > 0 ? 'cone' : 'horns' },
     ],
     says: says(turn),
@@ -170,7 +169,7 @@ export function among(
   const most = now.map((n, i) => (n === POINTS - 1 ? i : -1)).filter((i) => i >= 0);
   const word =
     won >= 0
-      ? `${won === own ? 'You win' : `${called(won)} wins`} the match! The cone is for ${called(last)}.`
+      ? `${won === own ? 'You win' : `${called(won)} wins`}! The cone is for ${called(last)}.`
       : point < 0
         ? 'As many as one another: no point.'
         : most.length > 1

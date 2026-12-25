@@ -50,7 +50,7 @@ const SEATS = [0, -1, 1, 2] as const;
 const WEDGE = { on: 98, back: 36, aside: 47 } as const;
 /** Where those who play together stand while they pick, one's own first: so far to the right of that
  * one in the picture, and so far behind it, so that all of them are seen. */
-const BESIDE = [
+export const BESIDE = [
   [0, 0],
   [-74, 48],
   [80, 92],
@@ -823,6 +823,7 @@ export class Bout {
     const { load } = v;
     const safe = this.housed(v, v.x, v.y);
     if (!load || (safe && v.alive)) return;
+    if (v.alive) load.heap.struck(v, x, y, Math.min(1, 0.45 + n / 90));
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
     let theirs = 0;

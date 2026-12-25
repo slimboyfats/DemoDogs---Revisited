@@ -45,7 +45,7 @@ test('what was won to wear is kept, and nobody has any of it at first', () => {
 });
 
 test('who has it in for them is kept, and how that stands', () => {
-  const feuds = { rival: 'wasp', stands: { wasp: [1, 2] }, beaten: ['tank'], hard: 1, cone: false };
+  const feuds = { rival: 'wasp', stands: { wasp: [1, 2] }, beaten: ['tank'], hard: 1, wears: null };
   expect(read(JSON.stringify({ feuds })).feuds).toEqual(feuds);
   expect(read(null).feuds.rival).toBeNull();
   // nobody shares one with another who began anew

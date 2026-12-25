@@ -75,6 +75,7 @@ export class Evens {
     const { game, bout, ahead } = this;
     if (game.time < this.next) return;
     this.next = game.time + LOOKS;
+    game.feud?.looks(bout);
     const theirs = (this.theirs = new Set(game.people.map((v) => v.team)));
     if (bout.teams) {
       this.on = theirs.size === 1;
@@ -97,8 +98,8 @@ export class Evens {
     const { rules, teams } = this.bout;
     const people = this.theirs.has(v.team);
     const less = teams ? (people ? -gives : gives) : people ? 0 : ALONE;
-    const spurs = this.game.feud?.spurs(v) ?? 0;
-    return held(((this.ahead[v.team] ?? 0) + less) / FAR[rules] - spurs);
+    const own = this.game.feud?.lead(v);
+    return held(own ?? ((this.ahead[v.team] ?? 0) + less) / FAR[rules]);
   }
 
   /** What part of its speed one goes at: those who are against people as good as they are set to be. */
