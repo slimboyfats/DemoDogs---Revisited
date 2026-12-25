@@ -81,6 +81,7 @@ import { FRAMED, FRAMES } from './screens';
 import { SIGNED } from './signs';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
 import { HUGE, STADIUM } from './stadium';
+import { TIFO, TIFOS } from './tifo';
 import { engine, STEAM, steamPuff, tender, truck, TRUCKS } from './steam';
 import { banner, cage } from './taken';
 import {
@@ -221,6 +222,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'camp-banner': banner,
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   ...STADIUM,
+  ...TIFOS,
   ...FRAMES,
   ...MOON,
   ...FAIR,
@@ -299,6 +301,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...BUILT,
   ...CAMPED,
   ...HUGE,
+  ...Object.fromEntries(Object.keys(TIFOS).map((n) => [n, TIFO.size])),
   ...FRAMED,
   ...LUNAR,
   ...PRIZED,

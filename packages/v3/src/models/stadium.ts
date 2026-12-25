@@ -35,7 +35,7 @@ interface Tier {
 const LOW: Tier = { rows: 9, deep: 9, high: 8, foot: 54, from: 0, roof: 0 };
 const TOP: Tier = { rows: 10, deep: 9, high: 10, foot: 24, from: 122, roof: 46 };
 /** What stands before the first row, and behind the last. */
-const RIM = { front: 5, back: 6 } as const;
+export const RIM = { front: 5, back: 6 } as const;
 export const depthOf = (t: Tier): number => RIM.front + t.rows * t.deep + RIM.back;
 export const TIERS = {
   low: { ...LOW, at: BEHIND },

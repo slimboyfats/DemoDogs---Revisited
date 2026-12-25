@@ -1,9 +1,10 @@
-import { Afar, LOW, type Beyond, type Hills } from './afar';
+import { Afar, type Beyond, type Hills, type Hour } from './afar';
 import { about, clip, type Area } from './area';
-import { Batch, CUT, PLAIN, ROAMS, SIDES, SUNK, type Many, type Run } from './batch';
+import { Batch, CUT, PLAIN, ROAMS, SIDES, SITS, SUNK, type Many, type Run } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
+import { Floating } from './motes';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
 import { HALF_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
@@ -236,6 +237,8 @@ export class Renderer {
   readonly plain: Plain;
   /** The grass that stands about the place the picture is about. */
   readonly blades: Blades;
+  /** What floats in the air there. */
+  private readonly floating: Floating;
   /** The big screens round an arena. */
   readonly screens: Screens;
   /** The domes over the homes of an arena, for this frame. */
@@ -321,6 +324,7 @@ export class Renderer {
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
     this.blades = new Blades(gl, UNIT);
+    this.floating = new Floating(gl, UNIT);
     this.screens = new Screens(gl, UNIT);
     this.plain = new Plain(gl, UNIT);
     this.signs = new Signs(gl, UNIT);
@@ -372,6 +376,12 @@ export class Renderer {
     this.weave.forget();
   }
 
+  /** What hour it is out there, that of a clear day if nothing is said. */
+  hour(now?: Hour): void {
+    this.afar.hour(now);
+    this.floating.of = now?.motes;
+  }
+
   /** What lies beyond the world, as `landOf` has it, or that nothing does. */
   beyond(b: Beyond | null, hills: Hills | null): void {
     if (b && hills) this.afar.lay(b, hills);
@@ -405,6 +415,7 @@ export class Renderer {
       this.mirror.done &&
       this.domes.done &&
       this.blades.done &&
+      this.floating.done &&
       this.screens.done &&
       this.plain.done &&
       this.signs.done &&
@@ -511,11 +522,17 @@ export class Renderer {
     return kept.sure(x - r, y - r, x + r, y + r, Math.max(m[14]!, 0) + 32);
   }
 
-  /** The same where one knows that all is known about the place. `shades`: it throws a shadow. */
-  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true): void {
+  /** The same where one knows that all is known about the place. `shades`: it throws a shadow; `sits`:
+   * it holds still just now, and is drawn along with all that stands. */
+  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true, sits = false): void {
     const { all } = this;
     all.may =
-      PASS.picture | PASS.glass | (shades ? PASS.sun : 0) | (this.sunk ? SUNK : 0) | this.holes();
+      PASS.picture |
+      PASS.glass |
+      (shades ? PASS.sun : 0) |
+      (this.sunk ? SUNK : 0) |
+      (sits ? SITS : 0) |
+      this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
   }
@@ -770,9 +787,9 @@ export class Renderer {
       this.dusky.flecks(flown);
     }
     all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
-    const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
-      all.pick(pass, { at: eye }, { from, to }),
-      this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, from, to }) : [],
+    const pick = (pass: number, from = -Infinity, to = Infinity, but = 0): Picked => [
+      all.pick(pass, { at: eye }, { but, from, to }),
+      this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, but, from, to }) : [],
     ];
     const low: Picked = [
       all.pick(PASS.sun, { at: this.sun, far: true }),
@@ -780,9 +797,13 @@ export class Renderer {
     ];
     const casts = all.tally.rectangles;
     // as deep as the picture is from its lower edge to its upper one
-    const movers = pick(PASS.picture);
     const { ice } = this.still;
     const woven = this.weaves > 0 && this.weave.fits(this.lens.samples);
+    const movers = pick(PASS.picture, -Infinity, Infinity, woven ? SITS : 0);
+    const sitting: Picked = [
+      woven ? all.pick(PASS.picture, { at: eye }, { cut: SITS, but: SITS }) : [],
+      [],
+    ];
     // what is under the ice is seen through it, so it has to be there before that is
     const sunk = [SUNK, SUNK | CUT].map((cut) =>
       woven && ice ? all.pick(PASS.picture, { at: eye }, { cut, but: SUNK }) : [],
@@ -913,7 +934,7 @@ export class Renderer {
     const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
     /** The sky, wherever nothing is yet. */
     const heaven = (): void => this.heaven(eye, { way, over, right }, up * aspect, up, shift);
-    blocks('block', [woven ? sunk : movers], lit);
+    blocks('block', woven ? [sunk, sitting] : [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
     const beyonds = (l: readonly Run[][]): void => {
@@ -995,6 +1016,9 @@ export class Renderer {
         leaves(p);
         this.puffs.draw();
       }
+      if (!whole) return;
+      const point = 1 / (this.broad * 1000);
+      this.floating.draw((to) => (lit(to), leaves(to)), way, point, this.time);
     };
     if (!woven) flies();
     if (whole) {
@@ -1071,7 +1095,7 @@ export class Renderer {
   /** See whether any of what hardly ever changes is not as it was: then every program is told. */
   private facts(): void {
     const { known, kept, afar, mirror } = this;
-    const { from, over, air = LOW } = afar.haze;
+    const { from, over, air } = afar.haze;
     let i = 0;
     let same = true;
     for (const l of [this.day, this.sun, kept.slope, kept.stillAt, this.dusk, air, mirror.walls])

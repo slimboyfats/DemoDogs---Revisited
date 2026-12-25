@@ -28,7 +28,7 @@ const LEVELS = 5;
 /** Points smoothed out of so many. */
 const SAMPLES = 4;
 /** The ways a picture is shown (`lensFS`). */
-const WAYS = ['bends', 'fits', 'plain'] as const;
+const WAYS = ['bends', 'fits', 'flies', 'plain'] as const;
 type Way = (typeof WAYS)[number];
 
 interface Place {
@@ -67,6 +67,7 @@ export class Lens {
       halve: make('halve', HALVE_FS),
       join: make('join', JOIN_FS),
       plain: make('plain', lensFS('native')),
+      flies: make('flies', lensFS('flies')),
       fits: make('fits', lensFS('fits')),
       bends: make('bends', lensFS('bends')),
     };
@@ -191,11 +192,12 @@ export class Lens {
     gl.viewport(0, 0, wide, high);
     bind(gl, units.u_from, flat.tex);
     bind(gl, units.u_lit, up[0]!.tex);
-    const busy = through && (through.rush > 0.01 || through.n > 0);
-    const calm: Way = w === wide && h === high ? 'plain' : 'fits';
-    // what only rings bend is bent where they are, and the rest of the picture is shown as ever
-    const box = busy && through.rush <= 0.01 && !all ? boxOf(through, wide, high) : null;
-    const ways: readonly Way[] = all ? WAYS : box ? [calm, 'bends'] : [busy ? 'bends' : calm];
+    const own = w === wide && h === high;
+    const flies = through !== null && through.rush > 0.01;
+    const way: Way = own ? (flies ? 'flies' : 'plain') : flies ? 'bends' : 'fits';
+    // rings bend it where they are, and the rest of the picture is shown as ever
+    const box = through?.n && way !== 'bends' && !all ? boxOf(through, wide, high) : null;
+    const ways: readonly Way[] = all ? WAYS : box ? [way, 'bends'] : [way];
     for (const how of ways) {
       if (box && how === 'bends') {
         gl.enable(gl.SCISSOR_TEST);
@@ -205,8 +207,9 @@ export class Lens {
       gl.uniform4f(p.u('u_part'), ...part);
       gl.uniform4f(p.u('u_point'), 1 / wide, 1 / high, wide, high);
       gl.uniform1f(p.u('u_glows'), this.glows ? 1 : 0);
-      if (busy && how === 'bends') {
-        gl.uniform3f(p.u('u_rush'), through.towards[0], through.towards[1], through.rush);
+      if (through && (how === 'bends' || how === 'flies'))
+        gl.uniform3f(p.u('u_rush'), ...through.towards, flies ? through.rush : 0);
+      if (through && how === 'bends') {
         gl.uniform1i(p.u('u_n'), Math.min(BENDS, through.n));
         gl.uniform4fv(p.u('u_rings'), through.rings);
       }
@@ -297,22 +300,24 @@ void main() {
 }`;
 
 /**
- * The picture as it is shown. `native`: a point of it is one of the screen's; `fits`: it is less sharp
- * than that and made to fit, with its edges kept; `bends`: besides, something bends it.
+ * The picture as it is shown. `native`: a point of it is one of the screen's; `flies`: so it is, and its
+ * edges stream by; `fits`: it is less sharp than that and made to fit, with its edges kept; `bends`:
+ * besides, something bends it, and its edges stream by as well.
  */
-function lensFS(how: 'native' | 'fits' | 'bends'): string {
-  const own = how === 'native';
+function lensFS(how: 'native' | 'flies' | 'fits' | 'bends'): string {
+  const own = how === 'native' || how === 'flies';
   const bends = how === 'bends';
+  const flies = bends || how === 'flies';
   return `${HEAD}
 uniform mediump sampler2D u_from;
 uniform mediump sampler2D u_lit;
 uniform vec4 u_part;           // which part of it there is something in, and its last points
 uniform vec4 u_point;          // how broad a point is, and how many there are
 uniform float u_glows;
+${flies ? 'uniform vec3 u_rush;           // where one heads for, and how hard all streams away from there' : ''}
 ${
   bends
-    ? `uniform vec3 u_rush;           // where one heads for, and how hard all streams away from there
-uniform vec4 u_rings[${BENDS}];
+    ? `uniform vec4 u_rings[${BENDS}];
 uniform int u_n;`
     : ''
 }
@@ -320,11 +325,11 @@ in vec2 v_uv;
 out vec4 o_color;
 // a number that belongs to a point of the screen, 0 to 1
 float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+vec3 read(vec2 at) { return texture(u_from, min(at * u_part.xy, u_part.zw)).rgb; }
 ${
   own
     ? `vec3 seen(ivec2 p) { return texelFetch(u_from, clamp(p, ivec2(0), ivec2(u_point.zw) - 1), 0).rgb; }`
-    : `vec3 read(vec2 at) { return texture(u_from, min(at * u_part.xy, u_part.zw)).rgb; }
-// between its points, along a curve through the nearest four each way: no corner of it gets soft; and
+    : `// between its points, along a curve through the nearest four each way: no corner of it gets soft; and
 // what lies to its four sides
 vec3 curved(vec2 at, out vec3 l, out vec3 r, out vec3 o, out vec3 u) {
   vec2 p = at * u_part.xy * u_point.zw - 0.5;
@@ -364,27 +369,31 @@ void main() {
   }`
       : ''
   }
+  vec3 l, r, o, u, c;
   ${
-    own
-      ? `ivec2 p = ivec2(gl_FragCoord.xy);
-  vec3 c = seen(p), l = seen(p - ivec2(1, 0)), r = seen(p + ivec2(1, 0)), o = seen(p - ivec2(0, 1)), u = seen(p + ivec2(0, 1));`
-      : `vec3 l, r, o, u, c;`
-  }
-  ${
-    bends
+    flies
       ? `// what one flies past at great speed streams by, the more the further from where one heads for:
   // that is smeared, and has no edges to be kept
   vec2 off = at - u_rush.xy;
   float streams = u_rush.z > 0.0 ? smoothstep(0.3, 0.75, length(off * vec2(1.0, 0.7))) * u_rush.z : 0.0;
   if (streams > 0.0) {
     float roll = grain(gl_FragCoord.xy);
+    // it is looked at every three points of the way, or six times where that is a long one
+    vec2 way = off * (streams * 0.09);
+    float n = clamp(ceil(length(way * u_point.zw) / 3.0), 2.0, 6.0);
+    way /= n;
     c = read(at);
-    for (int i = 1; i < 7; i++) c += read(at - off * (streams * 0.09 * (float(i) - roll) / 6.0));
-    c /= 7.0;
+    for (float i = 1.0; i <= n; i++) c += read(at - way * (i - roll));
+    c /= n + 1.0;
   } else {`
       : ''
   }
-  ${own ? '' : 'c = curved(at, l, r, o, u);'}
+  ${
+    own
+      ? `ivec2 p = ivec2(gl_FragCoord.xy);
+  c = seen(p); l = seen(p - ivec2(1, 0)); r = seen(p + ivec2(1, 0)); o = seen(p - ivec2(0, 1)); u = seen(p + ivec2(0, 1));`
+      : 'c = curved(at, l, r, o, u);'
+  }
   // a point that is brighter or darker than all about it is one that flickers with the next step: it
   // comes most of the way to them
   vec3 low = min(min(l, r), min(o, u)), high = max(max(l, r), max(o, u));
@@ -394,12 +403,8 @@ void main() {
   float dark = min(c.g, low.g), light = max(c.g, high.g);
   float k = sqrt(clamp(min(dark, 1.0 - light) / max(light, 1e-3), 0.0, 1.0)) * ${own ? '-0.05' : '-0.1'};
   c = clamp((c + (l + r + o + u) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
-  ${
-    bends
-      ? `}
-  c += press * 0.05;`
-      : ''
-  }
+  ${flies ? '}' : ''}
+  ${bends ? 'c += press * 0.05;' : ''}
   vec3 g = texture(u_lit, at).rgb * u_glows;
   // light is laid over light: what is missing to white is filled up, and never more than that
   if (g.r + g.g + g.b > 0.01) c = sqrt(1.0 - (1.0 - c * c) * (1.0 - min(g * g * 1.9, 1.0)));

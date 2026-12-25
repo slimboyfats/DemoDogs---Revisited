@@ -21,6 +21,7 @@ const SHORT = 4;
 const LOOSE = new Set<number>([
   ...[M.sand, M.sandDark, M.dirt, M.dirtDark],
   ...[M.moon, M.moonLight, M.moonPale, M.moonSea, M.moonDark, M.moonDeep],
+  ...[M.mare, M.mareLight, M.mareDark, M.mareDeep],
   ...[M.beach, M.beachLight, M.beachDark, M.beachDeep],
   ...[M.snow, M.snowShade, M.snowDeep, M.drift, M.driftShade, M.driftDeep],
 ]);

@@ -42,8 +42,10 @@ export interface Kept {
   knows: string[];
   /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
   bones: Record<string, number>;
-  /** The most blocks they ever brought home, or had on, in a round of each arena. */
+  /** The most blocks they ever brought home, or had on, in a round of each arena; and how many of
+   * those there were, which says what hour it is there. */
   bests: Record<string, number>;
+  been: Record<string, number>;
   /** The cups they are in the middle of, by how they are played, and which of them is the one that
    * is on, if any; and the best they ever came in in one, 1 for first. */
   cups: Partial<Record<Rules, Begun>>;
@@ -79,6 +81,7 @@ const FIRST: Kept = {
   knows: [],
   bones: {},
   bests: {},
+  been: {},
   cups: {},
   cup: '',
   won: {},
@@ -105,7 +108,7 @@ const NUMBERS = [
 /** What was kept, put right where it makes no sense. */
 export function read(text: string | null): Kept {
   const kept: Kept = {
-    ...{ ...FIRST, knows: [], bones: {}, bests: {}, cups: {}, won: {} },
+    ...{ ...FIRST, knows: [], bones: {}, bests: {}, been: {}, cups: {}, won: {} },
     stash: stash(),
     feuds: feuds(),
   };
@@ -125,6 +128,8 @@ export function read(text: string | null): Kept {
       if (typeof v === 'number') kept.bones[k] = v & 7;
     for (const [k, v] of Object.entries(was.bests ?? {}))
       if (typeof v === 'number' && v > 0) kept.bests[k] = v;
+    for (const [k, v] of Object.entries(was.been ?? {}))
+      if (Number.isInteger(v) && (v as number) > 0) kept.been[k] = v as number;
     for (const by of ['teams', 'solo'] as const) {
       const begun = (was.cups as Partial<Record<Rules, { make?: unknown }>> | undefined)?.[by];
       const cup = cupOf(begun);
