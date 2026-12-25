@@ -1,7 +1,7 @@
 import { Program } from './gl';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
-import { CUBED, HEAD, LIGHTS, SHOWN } from './shaders';
+import { CUBE_EDGED, CUBED, HEAD, LIGHTS, SHOWN } from './shaders';
 import { SEEN } from './swarm';
 
 /** What floats in the air of a world: flakes of snow. In the colours of what lies about on the ground
@@ -100,6 +100,8 @@ uniform vec3 u_like;           // how broad one is, how far it swings, how it tu
 uniform vec2 u_more;           // how broad the least is one off, how broad the box is
 uniform vec3 u_of;
 flat out mediump vec3 v_color;
+flat out vec3 v_side;          // which way that side of it looks
+out vec3 v_on;                 // where on it, -1 to 1
 // what is random about one, 0 to 1 each
 vec4 dice(inout uint n) {
   n = n * 747796405u + 2891336453u;
@@ -130,11 +132,17 @@ void main() {
   vec3 face;
   vec3 seen = cubed(p, side, 0.0, 6.2832 * b.yw + turn * vec2(0.37, 1.0), gl_VertexID, face);
   gl_Position = much > 0.0 ? u_vp * vec4(seen, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  v_on = CORNERS[gl_VertexID];
+  v_side = vec3(0.0);
+  if (gl_VertexID >= OWN) v_side[gl_VertexID - OWN] = 1.0;
   vec3 light = SUN * (0.12 + 0.88 * max(dot(face, u_sun), 0.0)) + SKY * (0.8 + 0.2 * face.z);
   v_color = shown(u_of * light);
 }`;
 
-const MOTES_FS = `${HEAD}
+export const MOTES_FS = `${HEAD}
+${CUBE_EDGED}
 flat in mediump vec3 v_color;
+flat in vec3 v_side;
+in vec3 v_on;
 out vec4 o_color;
-void main() { o_color = vec4(v_color, 0.0); }`;
+void main() { o_color = vec4(v_color, says(0.0, edged(v_on, v_side), gl_FragCoord.xy)); }`;

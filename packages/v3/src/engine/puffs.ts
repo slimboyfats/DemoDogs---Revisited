@@ -1,7 +1,7 @@
 import type { Shades } from './batch';
 import type { Vec3 } from './math';
 import { linear, MATERIALS, materialOf } from './materials';
-import { CLOUDED, CUBED, HEAD, LIGHTS, SHADE, SHOWN } from './shaders';
+import { CLOUDED, CUBE_EDGED, CUBED, HEAD, LIGHTS, SHADE, SHOWN } from './shaders';
 
 /** How many cubes a puff has at most: few and big ones, all square with the world as the clouds of the sky
  * are. Of many small ones, each turned its own way, it was a round grey stone, and every one of them costs
@@ -80,6 +80,8 @@ ${SHADE}
 ${CLOUDED}
 const vec4 HEAT[${HEAT.length}] = vec4[${HEAT.length}](${rows(HEAT)});
 flat out vec4 v_color;
+flat out vec3 v_side;          // which way that side of a cube looks
+out vec3 v_on;                 // where on the cube, -1 to 1
 void main() {
   int k = gl_VertexID / ${CORNERS}, c = gl_VertexID - k * ${CORNERS};
   float side;
@@ -87,7 +89,10 @@ void main() {
   vec3 n;
   gl_Position = u_vp * vec4(cubed(a_at.xyz + off.xyz * a_at.w, side, 0.0, vec2(0.0), c, n), 1.0);
   v_color = vec4(0.0);
+  v_side = vec3(0.0);
+  v_on = CORNERS[c];
   if (c < OWN) return;
+  v_side[c - OWN] = 1.0;
   // it is lit as the whole heap is, more than as this one cube is
   vec3 way = normalize(off.xyz + n * 0.62);
   float sun = 0.5 + 0.5 * dot(way, u_sun);
@@ -108,10 +113,13 @@ void main() {
   v_color = vec4(shown(seen), shines);
 }`;
 export const PUFF_FS = `${HEAD}
+${CUBE_EDGED}
 flat in vec4 v_color;
+flat in vec3 v_side;
+in vec3 v_on;
 out vec4 o_color;
 void main() {
-  o_color = v_color;
+  o_color = vec4(v_color.rgb, says(v_color.a, edged(v_on, v_side), gl_FragCoord.xy));
 }`;
 export const PUFF_SUN_VS = `${HEAD}
 ${PUFF}

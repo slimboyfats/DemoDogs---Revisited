@@ -1,4 +1,5 @@
 import { HOLDS, HOPS, LOOSE, OLA, SHIRTS } from './cheers';
+import { EDGED, EVEN, GIVES } from './edges';
 import { M } from './materials';
 import { LEVEL_WITH } from './mesher';
 
@@ -25,7 +26,8 @@ precision highp sampler2DShadow;
 precision highp sampler2DArray;
 // a picture of what stands has fewer points than the screen it is for (engine/weave.ts), and whatever goes
 // by how broad a point is goes by the screen's. How much less broad those are, that as a step from one copy
-// of a texture to the next, and whether this is such a picture
+// of a texture to the next, and which picture it is: 1 such a one, -1 the screen's own, where what moves
+// tells of its edges (engine/edges.ts), 0 one that has each point several times over
 uniform vec3 u_finer;
 #define FINER (1.0 - u_finer.x)
 // there the fourth number of a point that gives off no light says how far over the ground it is, and whether
@@ -33,6 +35,12 @@ uniform vec3 u_finer;
 float says(float shines, float high, bool shade) {
   if (u_finer.z <= 0.0) return shines;
   return shines > 0.002 ? max(shines, 0.063) : (min(floor(high * 0.5 + 0.5), 7.0) + (shade ? 8.0 : 0.0)) / 255.0;
+}
+// and what one of something that moves says
+bool edgy() { return u_finer.z < 0.0; }
+${GIVES}
+float says(float shines, float edge, vec2 at) {
+  return edgy() ? (gives(shines, at) + edge) / 255.0 : says(shines, 0.0, false);
 }
 `;
 
@@ -468,6 +476,7 @@ uniform vec3 u_sun;
 ${SHADE}
 ${MIRRORED}
 ${UNDER}
+${EDGED}
 flat in mediump vec3 v_sun;
 flat in mediump vec3 v_n;
 flat in mediump vec3 v_u;
@@ -487,7 +496,7 @@ void main() {
   bool plain = paint.a < 0.5;
   float groove = (plain ? paint.a : paint.a - 0.55) * 2.222;
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
-  vec2 px = max(fwidth(v_uv) * FINER, 1e-4);
+  vec2 dx = dFdx(v_uv) * FINER, dy = dFdy(v_uv) * FINER, px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, F.b)) { discard; return; }' : ''}
   vec3 color = paint.rgb * paint.rgb * v_own.rgb;
 
@@ -569,7 +578,8 @@ void main() {
   // one that was just struck is white for a moment
   c += v_own.rgb - 1.0;
   float dim = dot(fill, vec3(0.33));
-  o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))), says(shines, 0.0, false));
+  o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))),
+    says(shines, edgy() ? edged(F.a, f, dx, dy) : 0.0, gl_FragCoord.xy));
 }`;
 
 /**
@@ -725,6 +735,7 @@ export const FAR_FS = `${HEAD}
 ${SHOWN}
 ${FACE}
 ${HAZE}
+${EDGED}
 flat in mediump vec3 v_lit;
 flat in mediump vec3 v_fill;
 in mediump float v_haze;
@@ -752,7 +763,7 @@ void main() {
   // a point has as much of each block in it as that takes up of the point, or all that is chequered
   // would flicker with every step
   ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
-  vec2 wide = clamp(fwidth(v_uv) * FINER, 1e-4, 1.0);
+  vec2 dx = dFdx(v_uv) * FINER, dy = dFdy(v_uv) * FINER, wide = clamp(abs(dx) + abs(dy), 1e-4, 1.0);
   vec2 at = clamp(v_uv, vec2(0.0), vec2(size));
   ivec2 a = clamp(ivec2(floor(at - wide * 0.5)), ivec2(0), size - 1);
   ivec2 b = clamp(ivec2(floor(at + wide * 0.5)), ivec2(0), size - 1);
@@ -764,8 +775,14 @@ void main() {
     if (a.x != b.x) d = mix(d, block(b, size.x), much.x);
     c = mix(c, d, much.y);
   }
+  float edge = 0.0;
+  if (edgy()) {
+    ivec2 cell;
+    uint ends = face(cell).a;
+    edge = edged(ends, clamp(v_uv - vec2(cell), 0.0, 1.0), dx, dy);
+  }
   // (roots mix as what the screen shows does, near enough, and so that is worked out only once)
-  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), says(c.a * 0.9 * (1.0 - v_haze), 0.0, false));
+  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), says(c.a * 0.9 * (1.0 - v_haze), edge, gl_FragCoord.xy));
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */
@@ -1064,7 +1081,19 @@ void main() {
   float worn = a_turn.y < 0.0 ? 0.0 : 1.0 - min(a_paint.a * 4.0, 1.0);
   v_edge = mix(v_color, vec3(1.0), (0.1 + 0.26 * dot(v_color, vec3(0.3, 0.55, 0.15))) * worn);
 }`;
+/** What a point of a side of a cube tells of its edges, for one that is so far from its middle each way
+ * (-1 to 1), and looks this way: all four ends of that are edges, and it is of one colour, or nearly. */
+export const CUBE_EDGED = `
+${EDGED}
+float edged(vec3 on, vec3 side) {
+  if (!edgy()) return 0.0;
+  vec2 at = (side.x > 0.5 ? on.yz : side.y > 0.5 ? on.xz : on.xy) * 0.5 + 0.5;
+  float edge = edged(0x55u, clamp(at, 0.0, 1.0), dFdx(at) * FINER, dFdy(at) * FINER);
+  return edge > 0.0 ? edge : ${EVEN.toFixed(1)};
+}
+`;
 export const CUBE_FS = `${HEAD}
+${CUBE_EDGED}
 flat in vec3 v_color;
 flat in vec3 v_edge;
 flat in vec3 v_side;
@@ -1077,7 +1106,7 @@ void main() {
   float near = min(in_.x, min(in_.y, in_.z));
   float px = max(fwidth(near) * FINER, 1e-4);
   float edge = (1.0 - smoothstep(0.17, 0.17 + px, near)) * clamp(1.5 - px * 7.0, 0.0, 1.0);
-  o_color = vec4(mix(v_color, v_edge, edge), v_shines);
+  o_color = vec4(mix(v_color, v_edge, edge), says(v_shines, edged(v_on, v_side), gl_FragCoord.xy));
 }`;
 export const CUBE_SUN_VS = `${HEAD}
 ${CUBE}
@@ -1122,5 +1151,7 @@ void main() {
     vec2 c = abs(floor(v_q * 3.5 + 0.5));
     a = min(c.x, c.y) < 0.5 || c.x + c.y < 2.5 ? 1.0 : 0.0;
   }
-  o_color = vec4(v_color * a * a, a * a * 0.5);
+  a *= a;
+  // (whatever is there still tells of its edges: that light is laid on top)
+  o_color = vec4(v_color * a, says(a * 0.5, 0.0, gl_FragCoord.xy));
 }`;

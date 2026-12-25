@@ -213,8 +213,9 @@ export class Weave {
 
   /** What stands goes into whatever is drawn into now, `wide` by `high` points of it, as far off as it
    * is, for one who looks at it like that from so far `above` the ground (`Infinity`: no grass grows on
-   * it, and the fourth number of its points has nothing to say about that). */
-  lay(vp: Mat4, above: number, wide: number, high: number): void {
+   * it, and the fourth number of its points has nothing to say about that). `tells`: there each point
+   * tells of its edges (edges.ts). */
+  lay(vp: Mat4, above: number, wide: number, high: number, tells: boolean): void {
     const { gl, units, was, own, shift, from, ends, w, h } = this;
     const back = inverse(vp);
     const now: Was = { vp: vp.slice(), shift, w, h, tex: own.tex };
@@ -235,6 +236,7 @@ export class Weave {
     gl.uniform2i(p.u('u_end'), w - 1, h - 1);
     gl.uniform1i(p.u('u_many'), was.length);
     gl.uniform2f(p.u('u_low'), 1 / above, leastOf(vp));
+    gl.uniform3f(p.u('u_finer'), 0, 0, tells ? -1 : 0);
     this.sheet();
     was.unshift(now);
     was.length = Math.min(was.length, ALL);
@@ -299,7 +301,7 @@ export class Weave {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // twice, so that there is something older
     const level = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-    for (const vp of [level, level]) this.lay(vp, Infinity, n, n);
+    for (const vp of [level, level]) this.lay(vp, Infinity, n, n, samples === 0);
     // and what moves, in between
     this.probe.use();
     gl.bindVertexArray(empty);
@@ -498,5 +500,6 @@ ${each(PAST + 1, ALL, (j) => `      if (old${j}(e, q, g)) adds(q, g, counts);`)}
 ${each(2, PAST, (j) => `    if (old${j}(e, q, g)) adds(q, g, 1.0);`)}
   }
   soft *= mix(${f(WEAVE.alone)}, ${f(WEAVE.among)}, min(had * 0.33, 1.0));
-  o_color = vec4((sum.rgb + soft.rgb) / (sum.a + soft.a), dark ? 0.0 : c.a);
+  // (of an edge it says nothing: it is smooth as it is)
+  o_color = vec4((sum.rgb + soft.rgb) / (sum.a + soft.a), dark ? 0.0 : says(c.a, 0.0, gl_FragCoord.xy));
 }`;

@@ -28,7 +28,8 @@ const WALL = 4;
 const OPEN = { at: 0.3, to: 0.45 } as const;
 
 const VS = `${HEAD}
-layout(location=0) in vec4 a_at;       // in its own blocks from its middle, and which way it looks
+layout(location=0) in vec4 a_at;       // in its own blocks from its middle, and which way it looks; eight
+                                       // times over, which ways it ends in a drop: x, y, z, and back
 uniform mat4 u_vp;
 uniform vec3 u_eye;
 uniform vec4 u_at;                     // its middle on the ground, and how big its blocks are
@@ -36,11 +37,17 @@ const vec3 N[5] = vec3[5](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), 
 out vec3 v_c;
 out vec3 v_way;
 flat out vec3 v_n;
+flat out vec3 v_ends;                  // which ways one sees past its end, and not round it
 void main() {
+  int k = int(a_at.w);
   v_c = a_at.xyz;
-  v_n = N[int(a_at.w)];
+  v_n = N[k & 7];
   vec3 p = u_at.xyz + a_at.xyz * u_at.w;
   v_way = p - u_eye;
+  // that is the end on the far side of it, or on the near one for a side seen from within
+  vec3 to = sign(v_way) * -sign(dot(v_n, v_way));
+  ivec3 bit = ivec3(k >> 3) >> (ivec3(0, 1, 2) + ivec3(lessThan(to, vec3(0.0))) * 3);
+  v_ends = to * vec3(bit & 1) * (1.0 - abs(v_n));
   gl_Position = u_vp * vec4(p, 1.0);
 }`;
 
@@ -53,6 +60,7 @@ uniform float u_in;            // how much one looks out of it, 0 to 1
 in vec3 v_c;
 in vec3 v_way;
 flat in vec3 v_n;
+flat in vec3 v_ends;
 out vec4 o_color;
 void main() {
   vec3 cell = floor(v_c - v_n * 0.5);
@@ -84,20 +92,36 @@ void main() {
   a *= smoothstep(40.0, 330.0, length(v_way)) * 0.86 + 0.14;
   a *= 1.0 - u_in * smoothstep(0.6, ${WALL.toFixed(1)}, v_c.z);
   a = clamp(a, 0.0, 0.94);
+  if (edgy()) {
+    // nothing smooths its edges for it: it ends as far on in the last of its points as it does
+    vec3 left = v_ends * 0.5 + 0.5 - v_ends * fract(v_c), steps = max(abs(dFdx(v_c)), abs(dFdy(v_c)));
+    vec3 far = mix(vec3(9.0), left / max(steps, 1e-5), abs(v_ends));
+    a *= clamp(min(far.x, min(far.y, far.z)) + 0.5, 0.0, 1.0);
+  }
   float white = clamp(seam * 0.55 + rim * 0.3 + ring * 0.6 + u_how.y * 0.4 + sweep * 0.3, 0.0, 0.9);
   vec3 c = mix(u_color, vec3(1.0), white) * (0.86 + 0.14 * v_n.z);
   o_color = vec4(c * a, a);
 }`;
 
+/** The ways a side can end, in this order (`VS`): along x, y and z, and back. */
+const ENDS = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+  [-1, 0, 0],
+  [0, -1, 0],
+  [0, 0, -1],
+] as const;
+
 /** The skin of half a ball of blocks, `cells` of them from its middle up: the corners of its sides,
  * and which of them belong together. */
-export function skinOf(cells: number): { corners: Int8Array; order: Uint16Array } {
+export function skinOf(cells: number): { corners: Int16Array; order: Uint16Array } {
   const corners: number[] = [];
   const order: number[] = [];
   const r = cells * cells;
   const is = (x: number, y: number, z: number): boolean =>
     (x + 0.5) * (x + 0.5) + (y + 0.5) * (y + 0.5) + (z + 0.5) * (z + 0.5) < r;
-  const side = (k: number, a: number[], u: number[], v: number[]): void => {
+  const side = (k: number, a: number[], u: number[], v: number[], ends: number): void => {
     const at = corners.length / 4;
     for (const [p, q] of [
       [0, 0],
@@ -105,20 +129,25 @@ export function skinOf(cells: number): { corners: Int8Array; order: Uint16Array 
       [1, 1],
       [0, 1],
     ] as const)
-      corners.push(...a.map((n, i) => n + u[i]! * p + v[i]! * q), k);
+      corners.push(...a.map((n, i) => n + u[i]! * p + v[i]! * q), k | (ends << 3));
     order.push(at, at + 1, at + 2, at, at + 2, at + 3);
   };
   for (let z = 0; z < cells; z++)
     for (let y = -cells; y < cells; y++)
       for (let x = -cells; x < cells; x++) {
         if (!is(x, y, z)) continue;
-        if (!is(x + 1, y, z)) side(0, [x + 1, y, z], [0, 1, 0], [0, 0, 1]);
-        if (!is(x - 1, y, z)) side(1, [x, y, z], [0, 0, 1], [0, 1, 0]);
-        if (!is(x, y + 1, z)) side(2, [x, y + 1, z], [0, 0, 1], [1, 0, 0]);
-        if (!is(x, y - 1, z)) side(3, [x, y, z], [1, 0, 0], [0, 0, 1]);
-        if (!is(x, y, z + 1)) side(4, [x, y, z + 1], [1, 0, 0], [0, 1, 0]);
+        // (a ball never goes up again: where there is no block beside one, there is a drop)
+        const ends = ENDS.reduce(
+          (all, [i, j, k], n) => all | (Number(!is(x + i, y + j, z + k)) << n),
+          0,
+        );
+        if (!is(x + 1, y, z)) side(0, [x + 1, y, z], [0, 1, 0], [0, 0, 1], ends);
+        if (!is(x - 1, y, z)) side(1, [x, y, z], [0, 0, 1], [0, 1, 0], ends);
+        if (!is(x, y + 1, z)) side(2, [x, y + 1, z], [0, 0, 1], [1, 0, 0], ends);
+        if (!is(x, y - 1, z)) side(3, [x, y, z], [1, 0, 0], [0, 0, 1], ends);
+        if (!is(x, y, z + 1)) side(4, [x, y, z + 1], [1, 0, 0], [0, 1, 0], ends);
       }
-  return { corners: Int8Array.from(corners), order: Uint16Array.from(order) };
+  return { corners: Int16Array.from(corners), order: Uint16Array.from(order) };
 }
 
 /** How many of its blocks a dome is high. */
@@ -154,14 +183,15 @@ export class Domes {
     this.l.push(d);
   }
 
-  /** Draw those there are, and forget them. */
-  draw(vp: Mat4, eye: Vec3, time: number): void {
+  /** Draw those there are, and forget them; `finer`: into what kind of picture (`HEAD` in shaders.ts). */
+  draw(vp: Mat4, eye: Vec3, time: number, finer: Vec3): void {
     const { gl, l, knocks } = this;
     if (!l.length) return;
     this.vao ??= this.build();
     const p = this.program.use();
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
     gl.uniform3fv(p.u('u_eye'), eye);
+    gl.uniform3f(p.u('u_finer'), ...finer);
     gl.uniform1f(p.u('u_cells'), CELLS);
     gl.bindVertexArray(this.vao);
     gl.enable(gl.CULL_FACE);
@@ -197,7 +227,7 @@ export class Domes {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.BYTE, false, 4, 0);
+    gl.vertexAttribPointer(0, 4, gl.SHORT, false, 8, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
     gl.bindVertexArray(null);

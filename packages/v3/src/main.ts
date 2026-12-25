@@ -190,6 +190,7 @@ const r = new Renderer(canvas, {
   smooth: query.get('msaa') !== '0',
   thorough: still,
 });
+r.many = query.get('msaa') === '4';
 r.scale = begins;
 /** Of what stands no more is drawn for each picture than there have to be points of it (weave.ts); all of
  * it where a script looks at single ones. */

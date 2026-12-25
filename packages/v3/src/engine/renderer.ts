@@ -186,6 +186,9 @@ export class Renderer {
   /** How many of the points are drawn of what stands, a side, and the rest is put together out of the
    * last few pictures (weave.ts); 0: all of them are drawn each time. */
   weaves = 0;
+  /** Whether what moves is drawn over that several times a point, for its edges, and does not tell of
+   * them (edges.ts): dearer by far, and there to be held against the other. */
+  many = false;
   /** How much finer the screen is than what is drawn into now, as `HEAD` in shaders.ts has it. */
   private finer: Vec3 = [0, 0, 0];
   /** What lies all round, for whatever shines. */
@@ -425,10 +428,15 @@ export class Renderer {
     );
   }
 
+  /** How often each point is drawn over what is woven, 0: once. */
+  private get often(): number {
+    return this.many ? this.lens.samples : 0;
+  }
+
   /** Find out what this chip can do, before the first picture has to wait for that. */
   asks(): void {
     this.kept.tries();
-    if (this.weaves) this.weave.fits(this.lens.samples);
+    if (this.weaves) this.weave.fits(this.often);
   }
 
   /** The name of the chip that draws, as far as the browser tells it. */
@@ -800,7 +808,7 @@ export class Renderer {
     const casts = all.tally.rectangles;
     // as deep as the picture is from its lower edge to its upper one
     const { ice } = this.still;
-    const woven = this.weaves > 0 && this.weave.fits(this.lens.samples);
+    const woven = this.weaves > 0 && this.weave.fits(this.often);
     const movers = pick(PASS.picture, -Infinity, Infinity, woven ? SITS : 0);
     const sitting: Picked = [
       woven ? all.pick(PASS.picture, { at: eye }, { cut: SITS, but: SITS }) : [],
@@ -917,7 +925,7 @@ export class Renderer {
       weave.open(Math.ceil(width * k), Math.ceil(height * k), sw, sh);
       shift = [(2 * weave.shift[0]) / sw, (2 * weave.shift[1]) / sh];
       vp = aside(vp, ...shift);
-    } else lens.open(width, height, w, h);
+    } else lens.open(width, height, w, h, false);
     const mirror = ice && under(vp, eye);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.62, 0.78, 0.95, 0);
@@ -1029,12 +1037,13 @@ export class Renderer {
       if (!mirror) heaven();
     }
     if (woven) {
-      // all that stands is there: that goes where one sees it, and what moves over it
-      this.finely(0);
+      // all that stands is there: that goes where one sees it, and what moves over it, which tells of
+      // its edges as it goes
+      this.finely(0, !this.many);
       vp = straight;
-      lens.open(width, height, w, h);
+      lens.open(width, height, w, h, !this.many);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      weave.lay(vp, ice ? Infinity : eye[2], w, h);
+      weave.lay(vp, ice ? Infinity : eye[2], w, h, !this.many);
       gl.enable(gl.CULL_FACE);
       blocks('block', [movers], lit);
       beyonds([roaming]);
@@ -1043,8 +1052,12 @@ export class Renderer {
     }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
-    // what is seen through something shines through it as well
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    // what is seen through something shines through it as well, and has the edges it had
+    const tells = woven && !this.many;
+    gl.blendFuncSeparate(
+      ...([gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO] as const),
+      tells ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA,
+    );
     gl.enable(gl.CULL_FACE);
     if (water.length) {
       p = programs.water.use();
@@ -1055,20 +1068,25 @@ export class Renderer {
       all.run(p, water, UNIT.u_quads, UNIT.u_faces);
     }
     blocks('pane', [glass], lit);
-    this.domes.draw(vp, eye, this.time);
+    this.domes.draw(vp, eye, this.time, this.finer);
     gl.disable(gl.CULL_FACE);
     if (this.halos.n) {
       // light laid over light: it fills up what is missing to white, and never goes past it
       // (from behind, what it is about may be hidden, and it with that)
       if (!whole) gl.disable(gl.DEPTH_TEST);
-      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.blendFuncSeparate(
+        ...([gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE] as const),
+        tells ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA,
+      );
       p = programs.halo.use();
       gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
       gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
       const f = 1 / Math.tan(cam.lens / 2);
       gl.uniform2f(p.u('u_wide'), f / aspect, f);
+      gl.uniform3f(p.u('u_finer'), ...this.finer);
       this.halos.draw();
     }
+    this.finely(0);
     gl.depthMask(true);
     this.lens.close(
       {
@@ -1143,9 +1161,10 @@ export class Renderer {
     if (still.ice) gl.uniform2f(p.u('u_ice'), ...still.ice);
   }
 
-  /** What is drawn from now on has so many points a side to one of the screen's, or, 0, is it. */
-  private finely(k: number): number {
-    this.finer = this.afar.finer = k ? [1 - k, Math.log(k) / Math.LN2, 1] : [0, 0, 0];
+  /** What is drawn from now on has so many points a side to one of the screen's, or, 0, is it: does what
+   * moves there tell of its edges? */
+  private finely(k: number, tells = false): number {
+    this.finer = this.afar.finer = k ? [1 - k, Math.log(k) / Math.LN2, 1] : [0, 0, tells ? -1 : 0];
     return k;
   }
 
