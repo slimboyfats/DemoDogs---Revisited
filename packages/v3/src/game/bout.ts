@@ -835,6 +835,7 @@ export class Bout {
     const { load } = v;
     const safe = this.housed(v, v.x, v.y);
     if (!load || ((safe || this.tricks.shields(v)) && v.alive)) return;
+    if (v.alive) load.heap.struck(v, x, y, Math.min(1, 0.45 + n / 90));
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
     let theirs = 0;
@@ -1056,7 +1057,9 @@ export class Bout {
 
   /** Whoever is most nearly ahead of one that has something to let go at somebody. */
   prey(v: Vehicle): Prey | null {
-    const reach = v.special ? finds(v.special) : this.tricks.finds(v);
+    const { tricks } = this;
+    const held = v.special && !tricks.first(v) ? finds(v.special) : 0;
+    const reach = Math.max(held ?? 0, tricks.finds(v));
     if (!reach) return null;
     let best: Prey | null = null;
     let least = Infinity;

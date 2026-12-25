@@ -234,7 +234,8 @@ export class Fetcher implements Mind {
     }
     const c = this.goes(v, on);
     if (this.hops(v, c, on.dt)) c.jump = true;
-    c.big = v.special ? this.works(v, v.special, on) : this.tries(v, on);
+    const own = !v.special || this.bout.tricks.first(v);
+    c.big = own ? this.tries(v, on) : this.works(v, v.special!, on);
     if (this.game.world.air.slams) this.leaps.hands(v, c, this.aims());
     this.shuns.hands(v, c);
     this.ducks.hands(v, c);

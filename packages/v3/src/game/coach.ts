@@ -87,7 +87,7 @@ const FIRST: readonly Lesson[] = [
 ];
 /** What the make one drives can do and no other: once for each of them, as it would strike somebody. */
 const own = ({ me }: Game, { tricks }: Bout): Lesson[] => {
-  const row = me.special ? null : tricks.row(me);
+  const row = tricks.first(me) ? tricks.row(me) : null;
   if (!row) return [];
   const says = `Yellow ring: ${row.called} ${row.tip}`;
   const when = (): boolean => tricks.ready(me) && tricks.apt(me);

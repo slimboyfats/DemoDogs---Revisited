@@ -24,6 +24,11 @@ import type { Trick } from './trick';
 /** How much longer it takes until a trick is there again where everybody is on their own, as seven others
  * have one there; and how much less for whoever drives and is behind, a part of it if they are all of that. */
 const FILLS = { teams: 1, solo: 1.35, behind: 0.45 } as const;
+/** Over what is out of a crate one's own trick has the button as soon as it would strike somebody, and for so
+ * many seconds at least, or its sign would come and go; every so many steps it is looked whether it would.
+ * Without that whoever drives had a weapon there two thirds of the time, and their trick never when there was
+ * somebody right before them. */
+const FIRST = { lasts: 0.6, every: 8 } as const;
 /** How far to both sides what stands before one is in its way. */
 const LANE = 80;
 /** Two of them touch when their middles are as far apart as that. */
@@ -50,13 +55,18 @@ function reaches(v: Vehicle, o: Spot, use: Use, most: number): boolean {
 
 /**
  * Every make has a trick of its own, and there is no other button for it: it is what the one for things
- * out of crates does while there is nothing on the nose. It is there as a round begins and as one is back,
- * and once it was let go it fills up again by itself. What there is to know of each is a row in table.ts,
- * and what it does is a file of its own.
+ * out of crates does while there is nothing on the nose, or while somebody is right where it would strike
+ * them. It is there as a round begins and as one is back, and once it was let go it fills up again by itself.
+ * What there is to know of each is a row in table.ts, and what it does is a file of its own.
  */
 export class Tricks {
   /** How far each of them is on its way to have its trick again, 0 to 1. */
   private readonly fills: number[] = [];
+  /** Until when it has the button before what is out of a crate. */
+  private readonly firsts: number[] = [];
+  /** Of each whose button is down: whether it went down for their trick, or for what is out of a crate. */
+  private readonly downs: (boolean | undefined)[] = [];
+  private n = 0;
   /** Which way the hands of each point. */
   private readonly ways = new Map<Vehicle, number>();
   /** Those who let theirs go in this step, and what their hands were like. */
@@ -116,6 +126,23 @@ export class Tricks {
     return there && (this.fills[this.game.who(v)] ?? 1) >= 1;
   }
 
+  /** Whether the button is for one's own trick now, and not for what one has out of a crate. */
+  first(v: Vehicle): boolean {
+    if (!v.special) return true;
+    // what all have is all there is to have
+    if (v.special.on || this.bout.twists.armed || !this.ready(v)) return false;
+    return (this.firsts[this.game.who(v)] ?? 0) > this.game.time;
+  }
+
+  /** The button of one is up, or down: whether it is their trick they mean. What it went down for it is for
+   * until it is up again: nobody lets go both at once. */
+  takes(v: Vehicle, { big }: Controls): boolean {
+    const i = this.game.who(v);
+    const is = big ? (this.downs[i] ?? this.first(v)) : undefined;
+    this.downs[i] = is;
+    return is === true && this.row(v) !== null;
+  }
+
   /** The button is down: whether that lets it go. */
   press(v: Vehicle, c: Controls): boolean {
     if (!this.ready(v) || this.bout.over) return false;
@@ -136,6 +163,7 @@ export class Tricks {
     }
     pressed.clear();
     this.comeBack(dt);
+    this.comesFirst();
     for (const t of this.all) t.step(dt);
   }
 
@@ -149,6 +177,16 @@ export class Tricks {
       const less = v.driven ? 1 - FILLS.behind * evens.behind(v) : evens.waits(v);
       fills[i] = Math.min(1, was + dt / (row.fills * FILLS[rules] * finish.loads * less));
       if (fills[i] >= 1 && v === game.me) game.noise('lock', v.x, v.y, 0.8, 0.9);
+    }
+  }
+
+  /** Whoever has something out of a crate and somebody right where their own trick would strike them. */
+  private comesFirst(): void {
+    const { game, firsts } = this;
+    this.n++;
+    for (const [i, v] of game.vehicles.entries()) {
+      if ((this.n + i) % FIRST.every || !v.special || v.special.on || !this.ready(v)) continue;
+      if (this.apt(v, v.driven ? 0 : 1)) firsts[i] = game.time + FIRST.lasts;
     }
   }
 
@@ -225,7 +263,7 @@ export class Tricks {
   /** How far off one finds somebody to aim its trick at, if it is one that is aimed. */
   finds(v: Vehicle): number {
     const row = this.row(v);
-    return row?.kind === 'gun' ? row.use.far : 0;
+    return row?.kind === 'gun' && (!v.special || this.ready(v)) ? row.use.far : 0;
   }
 
   /** Whether there is somebody it would strike if it was let go now, with so much of what makes them
@@ -249,13 +287,14 @@ export class Tricks {
   draw(r: Renderer): void {
     const { game } = this;
     for (const v of game.vehicles)
-      if (!v.special && this.ready(v) && !game.flickers(v) && game.fx.seen(v.x, v.y))
+      if (this.first(v) && this.ready(v) && !game.flickers(v) && game.fx.seen(v.x, v.y))
         this.gear.wears(r, this.row(v)!.kind, game.shown(v), game.time);
     for (const t of this.all) t.draw(r);
   }
 
   *print(): Generator<number> {
     yield* this.fills;
+    yield* this.firsts;
     for (const t of this.all) yield* t.print();
   }
 }

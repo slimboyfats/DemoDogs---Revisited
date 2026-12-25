@@ -87,7 +87,7 @@ describe('a trick of their own', () => {
       for (const row of sign) expect(row, called).toMatch(/^[#.]{12}$/);
       // one line each on a phone
       expect(`Yellow ring: ${called} ${tip}`.length, called).toBeLessThan(62);
-      expect(`${called} ${says}`.length, called).toBeLessThan(72);
+      expect(`${called} ${says}`.length, called).toBeLessThan(35);
     }
   });
 
@@ -204,6 +204,30 @@ describe('a trick of their own', () => {
     // that was the missile
     expect(me.special).toBeNull();
     expect(tricks.on(me)).toBe(false);
+  });
+
+  it('has the button before a weapon out of a crate as soon as somebody is right there', () => {
+    const pair = new Pair('bruiser', 1500);
+    const { stage, me, foe, tricks } = pair;
+    stage.game.arms.give(me, 'missile', 2);
+    pair.steps(40, { gas: 1 });
+    // far off: that is for the missile
+    expect(tricks.first(me)).toBe(false);
+    pair.steps(6, { gas: 1, big: true });
+    expect(me.special?.left).toBe(1);
+    expect(tricks.ready(me)).toBe(true);
+    // right there: that is for the horns, and one press is for one thing, however long it takes
+    stage.put(foe, me.x + 230, me.y + 20, 0);
+    pair.steps(20, { gas: 1 });
+    expect(tricks.first(me)).toBe(true);
+    pair.steps(60, { gas: 1, big: true });
+    expect(tricks.on(me)).toBe(true);
+    expect(me.special?.left).toBe(1);
+    // and then the missile has the button again
+    pair.steps(4, { gas: 1 });
+    expect(tricks.first(me)).toBe(false);
+    pair.steps(4, { gas: 1, big: true });
+    expect(me.special).toBe(null);
   });
 
   it('can be switched off, and then there are missiles as before', () => {

@@ -176,6 +176,8 @@ export class Between {
     }
     if (!on) return;
     this.drifted = true;
+    for (const { load } of game.vehicles)
+      if (load) this.put(load.heap as unknown as Moves, 'on', on);
     const { cubes } = game.fx;
     // the cubes fly by the time alone
     this.put(cubes.bits as unknown as Moves, 'now', cubes.bits.now + on);

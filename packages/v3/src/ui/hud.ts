@@ -353,8 +353,8 @@ export class Hud {
       this.boss(null);
     }
     this.wrong(!mission && !bout && mark.wrong > 1 && mark.time === null);
-    const arm = me.alive ? me.special : null;
-    const own = (me.alive && !arm && bout?.tricks.row(me)) || null;
+    const own = (me.alive && bout?.tricks.first(me) && bout.tricks.row(me)) || null;
+    const arm = me.alive && !own ? me.special : null;
     this.armed(arm?.kind ?? own?.kind ?? '');
     // only some are counted: of fire the button itself is the tank, and there is one plane
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
