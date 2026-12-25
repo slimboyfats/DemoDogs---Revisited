@@ -179,6 +179,24 @@ describe('what those who play together have on', () => {
   });
 });
 
+describe('how it stands between friends', () => {
+  it('is told by whoever has the say, and stays when that is somebody else', () => {
+    const p = new Party(3);
+    const now = { has: { 'key-b1': 2 }, crown: 'key-c2', cone: '' };
+    p.boss.room.plans({ ...p.boss.room.plan, tally: now });
+    p.pass(1);
+    p.goes(p.phones[0]!);
+    p.pass(3);
+    expect(p.say).toBe('b1 b1');
+    p.begin(1);
+    for (const { room } of p.phones) expect(room.start!.tally).toEqual(now);
+    // what cannot be is not believed: the others go by what was said before that
+    p.boss.room.plans({ ...p.boss.room.plan, tally: { ...now, has: { 'key-b1': 77 } } });
+    p.pass(1);
+    expect(p.phones[1]!.room.plan.tally).toEqual(now);
+  });
+});
+
 describe('a cup of several phones', () => {
   const round: Result = {
     who: '43210567',

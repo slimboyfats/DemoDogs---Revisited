@@ -4,7 +4,7 @@ import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import type { Clear } from './clear';
-import { $, again, CROWN, cube, el, shows, sign, STAR } from './dom';
+import { $, again, CROWN, cube, el, HORNS, shows, sign, STAR } from './dom';
 import { atStake, toNext } from './stakes';
 import { Counts } from './sums';
 
@@ -76,8 +76,8 @@ class Side {
   });
 }
 
-/** Over somebody: whose side they are on, what they carry, who it is if that is a person, and a
- * crown if they are ahead of all the others in a cup. */
+/** Over somebody: whose side they are on, what they carry, who it is if that is a person or the one
+ * that has it in for whoever plays here, and a crown if they are ahead of all the others in a cup. */
 class Tag {
   readonly box = el('b');
   private readonly n = el('span');
@@ -89,10 +89,13 @@ class Tag {
     color: string,
     friend: boolean,
     readonly leads: boolean,
+    readonly foe: boolean,
   ) {
-    this.box.className = friend ? 'mate' : leads ? 'leads' : light(color) ? 'light' : '';
+    const plain = light(color) ? 'light' : '';
+    this.box.className = friend ? 'mate' : leads ? 'leads' : foe ? 'foe' : plain;
     this.box.style.setProperty('--c', color);
     if (leads) this.box.append(sign(CROWN));
+    else if (foe) this.box.append(sign(HORNS, 'horns'));
     this.box.append(name, this.n, this.price);
   }
 
@@ -219,8 +222,9 @@ export class Round {
     this.tags = game.vehicles.map((v) => {
       if (v === game.me) return null;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
-      const name = v.driven ? game.called(v) : '';
-      return new Tag(name, color, v.team === game.me.team, this.leads(v));
+      const foe = game.feud?.foe === v;
+      const name = v.driven || foe ? game.called(v) : '';
+      return new Tag(name, color, v.team === game.me.team, this.leads(v), foe);
     });
     $('#tags').append(...this.tags.flatMap((t) => (t ? [t.box] : [])));
   }
@@ -303,8 +307,9 @@ export class Round {
       const n = v.load?.n ?? 0;
       const price = game.bout!.stakes.price(game.who(v));
       tag.wanted(price);
-      // where one's friends are one sees from anywhere, and where whoever leads is
-      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads && !price)) {
+      // where one's friends are one sees from anywhere, and where whoever leads is, and one's foe
+      const told = v.driven || tag.leads || tag.foe || price > 0;
+      if (!v.alive || (far > SEES.far && n < SEES.rich && !told)) {
         tag.hide();
         continue;
       }

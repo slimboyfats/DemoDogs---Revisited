@@ -566,8 +566,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   their own, but only of one somebody drives (else it made whoever leads harder to catch). Whoever
   drives is wanted sooner, and for the first seconds nobody else is drawn to a price (`draws`), or the rivals had them
   all. What is said is only what whoever drives can do something about: that a trip home takes the lead, how many are
-  missing to the next place, who took the lead. The board says what each was the best at (`titles`), who robbed one of the
-  most (`grudge`) and how near one's own best was. Judge a change by whole rounds: about four prices in one, one of them
+  missing to the next place, who took the lead. The board says what each was the best at (`titles`) and how it
+  stands with the rival or among friends (`Strip`; `grudge` where there is neither). Judge a change by whole rounds: about four prices in one, one of them
   on or had by whoever drives; four of their eleven hauls over the first step; and who wins must not change by it.
 - **The cup is a round in every arena, and the arenas know nothing of it** (game/cup.ts: pure, what is worth what).
   A `Cup` is only where it began and how its rounds came out (`Result`); the table, who leads and who has won are worked
@@ -650,8 +650,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   there is: party.test.ts holds phones of other sizes and speeds to the same one, and a phone that comes to another
   works the race out anew.
 - **One of those who play together has the say** (net/gathering.ts: whoever has been there longest): what is driven
-  next, and in which turn everyone's hands count; the others follow, each at its own pace, and nobody waits for a bad
-  connection but the one who has it. If that one goes, the rest tell each other the last turns they know and the next
+  first, and in which turn everyone's hands count; after a round all of them pick what is next (net/picks.ts), and that
+  phone does it. The others follow, each at its own pace, and nobody waits for a bad connection but the one who has it. If that one goes, the rest tell each other the last turns they know and the next
   takes over. A `Wire` (net/wire.ts) is all this needs: tell everyone the latest (any word may get lost), and say
   something to one of them. There are three, and `wayOut` (net/ways.ts) picks: between windows of one browser (tabs.ts),
   between pages on claude.ai (page-room.ts, 4 KB at most in all that one tells of oneself), and on the web (hall.ts):
@@ -695,6 +695,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow.
+- **Rounds of a V3 arena are tied together by a match, first to three** (game/feud.ts, tally.ts; what one reads of it is
+  ui/feud.ts). Alone a dog has it in for whoever plays: it is in every round, against them, with horns on, and whoever of the
+  two has more blocks in the end has a point; the next one is harder (`HARD`, by way of `Evens`), and a cone is on whoever lost
+  (`Finery.signs`: looks only). Friends play the same among themselves (`Plan.tally`). Judge by evenings of rounds by a
+  stand-in for a thumb (`tools/w/again` in the shared folder): whoever drives has more than the rival in five to six rounds of
+  ten, and is struck and robbed no more than without one (`?feud=none`). Punish nobody for staying away.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

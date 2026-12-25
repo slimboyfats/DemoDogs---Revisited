@@ -92,12 +92,13 @@ export class Evens {
 
   /** How far the side of one is ahead, up to 1, or behind, down to -1, once people have been given
    * so many of theirs. */
-  private lead({ team }: Pick<Vehicle, 'team'>, gives: number): number {
+  private lead(v: Pick<Vehicle, 'team'>, gives: number): number {
     if (!this.on) return 0;
     const { rules, teams } = this.bout;
-    const people = this.theirs.has(team);
+    const people = this.theirs.has(v.team);
     const less = teams ? (people ? -gives : gives) : people ? 0 : ALONE;
-    return held(((this.ahead[team] ?? 0) + less) / FAR[rules]);
+    const spurs = this.game.feud?.spurs(v) ?? 0;
+    return held(((this.ahead[v.team] ?? 0) + less) / FAR[rules] - spurs);
   }
 
   /** What part of its speed one goes at: those who are against people as good as they are set to be. */
