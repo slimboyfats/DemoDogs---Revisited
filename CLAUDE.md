@@ -709,6 +709,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs an
   eighth of a picture as long as it is there, so what happens all the time has none (`still`). Judge a change by both builds
   filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+- **Big moments in V3 are made of everybody's own blocks, and the eye stands still for them.** After TIME! what each has goes up
+  under them as a stack (game/stacks.ts; rises.ts: how, and who wins is open to the last; words: ui/stacks.ts; a tap skips it),
+  and the losers' blows up. At the start and when another is picked a vehicle flies together out of its blocks (game/magnets.ts:
+  a builder gets a copy of them, as it keeps what it is sent). A wall of blocks goes by between screens (ui/wipe.ts), BOOST right
+  at GO is a rocket start (game/starts.ts, ui/ready.ts), buttons click (sound/taps.ts). Judge it by films of both builds at all four
+  sizes: 5 s from TIME! to the buttons, nothing cut off, all ten vehicles, two to six friends (`STRIP`, `CREW` in chase.ts).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
