@@ -1056,9 +1056,9 @@ export class Sound {
       case 'catch':
         // back it is: block upon block upon block, and a blow at the end of it
         for (let i = 0; i < 7; i++)
-          puff(0.016, 1500 + i * 210, 2.2, (0.7 + i * 0.1) * v, 'bandpass', 1, i * 0.015);
-        puff(0.08, 1700 * jit, 0.8, 1.7 * v, 'lowpass', 0.3, 0.09);
-        tone(128 + 70 * voice, 0.24, 1.1 * v, 'sine', 0.5, 0.09);
+          puff(0.016, 1500 + i * 210, 2.2, (0.9 + i * 0.13) * v, 'bandpass', 1, i * 0.015);
+        puff(0.08, 1700 * jit, 0.8, 2.5 * v, 'lowpass', 0.3, 0.09);
+        tone(170 + 90 * voice, 0.22, 1.6 * v, 'triangle', 0.5, 0.09);
         break;
       case 'prize':
         // up a harp, and a glitter at the top of it
