@@ -173,9 +173,11 @@ export class Goals {
       const down = Math.max(top * h - (t.signed ? SIGN : 0), DOWN.least + under);
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
-      const y = (lies ? lies.bottom + TAKES.high : down) + Math.sin(time * 6 + n) * 4;
-      this.ink.arrow(bout ? 'over' : 'goal', u * w, y);
+      const y = lies ? lies.bottom + TAKES.high : down;
       n++;
+      // what there is to be had is to be read: this one is there again a moment later
+      if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
+      this.ink.arrow(bout ? 'over' : 'goal', u * w, y + Math.sin(time * 6 + n - 1) * 4);
     }
     if (n || danger) return;
     const { lead } = this;

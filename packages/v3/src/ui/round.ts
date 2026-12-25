@@ -182,6 +182,8 @@ export class Round {
   private worth(w: number, h: number, spot: Spot): void {
     const { me, bout } = this.game;
     const has = bout!.over ? null : bout!.great?.hoard;
+    const { sign } = this.tops;
+    sign.told = false;
     if (!has) return;
     const [u, t] = spot(has.x, has.y, has.z);
     if (u < 0 || u > 1 || t > 1) return;
@@ -205,6 +207,9 @@ export class Round {
     this.there.push(at, y);
     this.hoard.wanted(has.n);
     this.hoard.put(at, y, size, 0);
+    sign.told = true;
+    [sign.x, sign.y] = [at, y];
+    [sign.wide, sign.high] = [HOARD.wide * size, HOARD.high * size];
   }
 
   /** Whoever a rocket or a glove would go for has corners round it. */
