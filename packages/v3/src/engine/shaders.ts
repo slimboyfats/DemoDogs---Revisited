@@ -988,8 +988,10 @@ vec3 cubed(vec3 at, float side, float more, vec2 turn, int k, out vec3 n) {
   R[1] *= to.y < 0.0 ? -1.0 : 1.0;
   R[2] *= to.z < 0.0 ? -1.0 : 1.0;
   n = R[max(k - 4, 0)];
-  // one that flies right past the eye hides nothing: none looks bigger than so much of the picture
-  side = min(side, distance(u_eye, at) * 0.048);
+  // one that flies right past the eye hides nothing: none looks bigger, or longer, than so much of the picture
+  float far = distance(u_eye, at);
+  side = min(side, far * 0.048);
+  more = min(more, far * 0.3);
   if (u_own.w > 0.0) {
     // nor does any hide the vehicle one drives: what flies between that and the eye gets small
     vec3 way = u_eye - u_own.xyz, off = at - u_own.xyz;

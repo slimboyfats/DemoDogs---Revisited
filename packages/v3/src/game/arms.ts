@@ -442,13 +442,14 @@ export class Arms {
       game.tracks.scorch(gx, gy, gx + c * long, gy + s * long, 5 + game.chance() * 6);
   }
 
-  draw(r: Renderer, area: Area): void {
+  /** `eye`: where the picture is taken from, if that is from behind a vehicle. */
+  draw(r: Renderer, area: Area, eye: Vec3 | null = null): void {
     const near = grown(area, 60);
     for (const v of this.game.vehicles)
       if (v.special && v.alive && within(near, v.x, v.y) && !this.game.flickers(v))
         this.bolted(r, v, v.special);
     this.blades.draw(r, near);
-    this.raids.draw(r, area);
+    this.raids.draw(r, area, eye);
     this.twisters.draw(r, grown(area, 200));
     for (const l of [this.gloves, this.missiles, this.waves, this.hooks, this.lasers, this.balls])
       l.draw(r);

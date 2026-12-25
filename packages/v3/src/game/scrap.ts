@@ -969,23 +969,13 @@ export class Scrap {
       if (is === Is.Gone) continue;
       const x = this.x[i]!;
       const y = this.y[i]!;
-      if ((x - at[0]) * fx + (y - at[1]) * fy < back) continue;
+      const far = (x - at[0]) * fx + (y - at[1]) * fy - back;
+      if (far < 0) continue;
       const own = this.own[i]!;
       if (is === Is.Pulled) {
         const [m, hue] = [this.m[i]!, hues[this.by[i]!]!];
-        pulled(
-          cubes,
-          x,
-          y,
-          this.z[i]!,
-          this.vx[i]!,
-          this.vy[i]!,
-          this.vz[i]!,
-          sizeOf(own),
-          m,
-          own,
-          hue,
-        );
+        const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
+        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hue, far);
         continue;
       }
       const lies = is === Is.Lying;
