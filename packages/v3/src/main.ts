@@ -1,6 +1,7 @@
 import './engine/exact';
 import { crew } from './work/crew';
 import { Renderer } from './engine/renderer';
+import { shareOf } from './engine/weave';
 import {
   bestOf,
   comes,
@@ -165,6 +166,14 @@ const r = new Renderer(canvas, {
   thorough: still,
 });
 r.scale = begins;
+/** Of what stands no more is drawn for each picture than there have to be points of it (weave.ts); all of
+ * it where a script looks at single ones. */
+const asWoven = query.get('weave');
+function weaves(): void {
+  r.weaves = asWoven === null ? (still ? 0 : shareOf(finest)) : Number(asWoven);
+}
+addEventListener('resize', weaves);
+weaves();
 
 /** Let the driver's own vehicle be driven by one who knows how. */
 const auto = (game: Game): Mind =>
@@ -209,7 +218,7 @@ async function play(open: Site): Promise<void> {
     let there = false;
     void made.then(() => (there = true));
     while (!there && !r.built) await shown();
-    if (!there) r.kept.tries();
+    if (!there) r.asks();
     await made;
     // to stand it all up takes a while
     pool.floods();

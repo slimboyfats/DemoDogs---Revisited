@@ -110,7 +110,7 @@ flat in float v_from;
 in float v_far;
 out vec4 o_color;
 void main() {
-  vec2 px = max(fwidth(v_p), 1e-4);
+  vec2 px = max(fwidth(v_p) * FINER, 1e-4);
   float broad = max(px.x, px.y);
   vec2 lamp = min(floor(v_p), vec2(${LAMPS.wide - 1}, ${LAMPS.high - 1})) + 0.5;
   vec2 at = (broad < 1.0 ? lamp : v_p) + vec2(0.0, v_from);

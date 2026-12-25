@@ -376,8 +376,9 @@ in vec3 v_shadow;
 flat in float v_dusky;
 out vec4 o_color;
 void main() {
-  vec4 t = v_near < 0.0 ? texture(u_paint, v_uv) : texture(u_near, vec3(v_uv.xy, v_near));
+  vec4 t = v_near < 0.0 ? texture(u_paint, v_uv, u_finer.y) : texture(u_near, vec3(v_uv.xy, v_near), u_finer.y);
   vec3 c = t.rgb;
+  bool shade = false;
   if (v_dusky > 0.5) {
     // read at four places about it: the shadow of what moves has no steps, and as soft an edge as others
     vec4 o = vec4(0.22, 0.52, -0.22, -0.52) * u_shadowAt.zwzw;
@@ -385,17 +386,19 @@ void main() {
     float sun = texture(u_shadow, vec3(at.xy + o.xy, at.z)) + texture(u_shadow, vec3(at.xy + o.zw, at.z))
       + texture(u_shadow, vec3(at.x + o.w, at.y + o.y * 0.42, at.z)) + texture(u_shadow, vec3(at.x - o.w, at.y - o.y * 0.42, at.z));
     c *= mix(t.a * u_dusk, vec3(1.0), sun * 0.25);
+    shade = sun < 2.0;
   }
   ${
     far
-      ? `vec2 dx = dFdx(v_at.xy), dy = dFdy(v_at.xy);
+      ? `vec2 dx = dFdx(v_at.xy) * FINER, dy = dFdy(v_at.xy) * FINER;
   float gone = smoothstep(u_fade.z, u_fade.w, distance(v_at.xy, u_fade.xy));
   if (gone > 0.0) c = mix(c, closely(v_at.xy, dx, dy), gone);
   c = living(c, v_at.xy, vec3(v_at.xy, 0.0) - u_eye, max(length(dx), length(dy)));
   float a = u_ice.y > 0.0 ? clear(c, u_eye.z / v_at.z) * (1.0 - haze(v_at.z)) : 0.0;
   c *= clouded(v_at.xy);
-  o_color = vec4(hazed(c, v_at.z) * (1.0 - a), a);`
-      : 'o_color = vec4(c, 0.0);'
+  // (what lies under ice shines through it by that number)
+  o_color = vec4(hazed(c, v_at.z) * (1.0 - a), u_ice.y > 0.0 ? a : says(0.0, shade));`
+      : 'o_color = vec4(c, says(0.0, shade));'
   }
 }`;
 

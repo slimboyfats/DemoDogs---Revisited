@@ -45,7 +45,8 @@ export class Lens {
   private place: Place | null = null;
   private readonly programs: Record<'spill' | 'halve' | 'join' | Way, Program>;
   private readonly empty: WebGLVertexArrayObject;
-  private readonly samples: number;
+  /** How often each point of the picture is there, for its edges; 0: once. */
+  readonly samples: number;
   /** The size of the screen's picture, and of the one that is drawn. */
   private wide = 0;
   private high = 0;

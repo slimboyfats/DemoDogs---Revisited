@@ -298,7 +298,8 @@ ${LIVING}
 ${CLOUDED}
 ${SHOWN}
 flat out mediump vec3 v_color;
-out mediump vec3 v_tone;
+out mediump vec4 v_tone;
+flat out mediump float v_shade;
 // some of what is random about a blade, 0 to 1 each
 vec4 dice(inout uint n) {
   n = n * 747796405u + 2891336453u;
@@ -317,7 +318,8 @@ float unlike(vec3 a, vec3 b) { return distance(a / dot(a, vec3(1.0)), b / dot(b,
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_color = vec3(0.0);
-  v_tone = vec3(1.0);
+  v_tone = vec4(1.0);
+  v_shade = 0.0;
   int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = int(a_square.w);
   bool tufts = u_tufts > 0.0;
   ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT}) : ivec2(cell % ${SIDE}, cell / ${SIDE});
@@ -391,13 +393,15 @@ void main() {
   v_color = hazed(color * clouded(foot), far) * (0.95 + 0.12 * more.w);
   // darker at the foot, where little light gets to, and paler at the tip: not what lies flat
   vec3 tone = mix(vec3(tufts ? 0.62 : 0.83), vec3(1.18, 1.15, 1.04), up);
-  v_tone = mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands));
+  v_tone = vec4(mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands)), tip * up);
+  v_shade = sun < 0.5 ? 1.0 : 0.0;
   gl_Position = u_vp * vec4(p, 1.0);
 }`;
 const BLADES_FS = `${HEAD}
 flat in mediump vec3 v_color;
-in mediump vec3 v_tone;
+in mediump vec4 v_tone;
+flat in mediump float v_shade;
 out vec4 o_color;
 void main() {
-  o_color = vec4(v_color * v_tone, 0.0);
+  o_color = vec4(v_color * v_tone.rgb, says(v_tone.a, v_shade > 0.5));
 }`;

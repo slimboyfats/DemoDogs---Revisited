@@ -75,6 +75,8 @@ export const UNIT = {
   u_even: 15,
   u_clouds: 16,
   u_mirror: 17,
+  u_deep: 18,
+  u_past: 19,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
