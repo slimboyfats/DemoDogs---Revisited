@@ -24,6 +24,8 @@ const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const
 const DOWN = { least: 62, words: 26, wide: 130 } as const;
 /** How much room it takes itself, to both sides and up. */
 const TAKES = { wide: 18, high: 36 } as const;
+/** How high what stands over somebody is, on the page. */
+const SIGN = 21;
 
 function arrow(is: string): HTMLElement | SVGElement {
   const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -40,6 +42,8 @@ interface Place {
   readonly y: number;
   readonly z: number;
   readonly high: number;
+  /** There is a sign over it already that says what they have: it stands over that. */
+  readonly signed?: boolean;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
 const LOADED = 150;
@@ -109,7 +113,13 @@ export class Goals {
     const { bout, me } = this.game;
     const v = me.alive && !bout?.over ? (bout?.robber ?? bout?.thief) : null;
     return v
-      ? { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 16 }
+      ? {
+          x: v.x,
+          y: v.y,
+          z: v.z,
+          high: Math.max(v.spec.hull.high, v.load!.box[3]) + 9,
+          signed: true,
+        }
       : null;
   }
 
@@ -182,7 +192,7 @@ export class Goals {
       if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
       const [, top] = spot(t.x, t.y, t.z + t.high + 5);
       const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
-      const down = Math.max(top * h, DOWN.least + under);
+      const down = Math.max(top * h - (t.signed ? SIGN : 0), DOWN.least + under);
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
       const y = (lies ? lies.bottom + TAKES.high : down) + Math.sin(time * 6 + n) * 4;

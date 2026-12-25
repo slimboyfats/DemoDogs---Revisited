@@ -1,10 +1,11 @@
+import { sq } from '../engine/exact';
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import type { Spot } from '../game/view';
 import type { Clear } from './clear';
-import { $, again, at, CROWN, cube, el, says, shows, sign, STAR } from './dom';
+import { $, again, at, CROWN, cube, el, HORNS, says, shows, sign, STAR } from './dom';
 import { atStake, toNext } from './stakes';
 import { Counts } from './sums';
 
@@ -24,6 +25,19 @@ const APART = { x: 30, y: 15, again: 1.4, words: 140 } as const;
 const TAKES = { wide: 26, high: 20 } as const;
 /** How many stand on the list where everyone is for themselves. */
 const BEST = 3;
+/** Who leads is seen and need not be read: the half of whoever does gets bigger and the other one
+ * smaller, by so much once they are ahead by such a part (`by`) of all there is at home, or of `from` cubes
+ * while that is less. And one of them has a crown, who has to be ahead by so many cubes and such a part,
+ * or it would go to and fro. */
+const LEADS = { grows: 0.15, shrinks: 0.24, by: 0.35, from: 3000, least: 20, part: 0.01 } as const;
+/** What is as light as that, 0 to 1, has dark letters on it. */
+const LIGHT = 0.43;
+
+/** Whether white letters could not be read on it. */
+function light(color: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => sq(parseInt(color.slice(i, i + 2), 16) / 255));
+  return 0.21 * r! + 0.72 * g! + 0.07 * b! > LIGHT;
+}
 
 const minutes = (s: number): string => {
   const t = Math.ceil(s);
@@ -45,16 +59,29 @@ class Side {
     says(this.box, thousands(now));
     // it comes in cube after cube: a flash now and then says as much, and a dark one that some go
     const t = performance.now();
-    if (now === before || t < this.next) return;
+    // (all of it goes only as another round begins)
+    if (now === before || !now || t < this.next) return;
     this.next = t + 420;
     this.box.classList.remove(now > before ? 'down' : 'up');
     again(this.box, now > before ? 'up' : 'down');
   });
   private next = 0;
+
+  /** How far ahead of the other one it is, -1 to 1. */
+  readonly ahead = shows<number>((k) => {
+    const size = 1 + k * (k > 0 ? LEADS.grows : LEADS.shrinks);
+    this.box.style.setProperty('--size', size.toFixed(3));
+  });
+
+  readonly crown = shows<boolean>((on, before) => {
+    this.box.classList.toggle('crown', on);
+    this.box.classList.remove('takes');
+    if (on && before === false) again(this.box, 'takes');
+  });
 }
 
-/** Over somebody: whose side they are on, what they carry, who it is if that is a person, and a
- * crown if they are ahead of all the others in a cup. */
+/** Over somebody: whose side they are on, what they carry, who it is if that is a person or the one
+ * that has it in for whoever plays here, and a crown if they are ahead of all the others in a cup. */
 class Tag {
   readonly box = el('b');
   private readonly n = el('span');
@@ -66,10 +93,13 @@ class Tag {
     color: string,
     friend: boolean,
     readonly leads: boolean,
+    readonly foe: boolean,
   ) {
-    this.box.className = friend ? 'mate' : leads ? 'leads' : '';
+    const plain = light(color) ? 'light' : '';
+    this.box.className = friend ? 'mate' : leads ? 'leads' : foe ? 'foe' : plain;
     this.box.style.setProperty('--c', color);
     if (leads) this.box.append(sign(CROWN));
+    else if (foe) this.box.append(sign(HORNS, 'horns'));
     this.box.append(name, this.n, this.price);
   }
 
@@ -137,6 +167,8 @@ export class Round {
   /** Where on the page there are some by now, one after another: across it, and down it. */
   private readonly there: number[] = [];
   private aims = false;
+  /** Which of the two halves has the crown. */
+  private first = -1;
   /** Which round they are of. */
   private of: Bout | null = null;
 
@@ -214,13 +246,18 @@ export class Round {
     this.best('');
     this.aim.toggleAttribute('hidden', true);
     this.aims = false;
+    this.first = -1;
+    // what moved last would do so once more as it is shown again
+    for (const e of document.querySelectorAll('#score b, #haul .count'))
+      e.classList.remove('up', 'down', 'takes');
     if (!bout) return;
     const { game } = this;
     this.tags = game.vehicles.flatMap((v, who) => {
       if (v === game.me) return [];
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
-      const name = v.driven ? game.called(v) : '';
-      const tag = new Tag(name, color, v.team === game.me.team, this.leads(v));
+      const foe = game.feud?.foe === v;
+      const name = v.driven || foe ? game.called(v) : '';
+      const tag = new Tag(name, color, v.team === game.me.team, this.leads(v), foe);
       return [{ tag, who, v, far: 0 }];
     });
     $('#tags').append(...this.tags.map((t) => t.tag.box));
@@ -249,18 +286,27 @@ export class Round {
     // each for themselves what held stays theirs while they are gone, and what they had when it was over
     const n = me.alive || !bout.teams ? (me.load?.n ?? 0) : 0;
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
-    if (bout.teams)
-      this.sides.forEach((s, i) => {
-        const team = i ? 1 - me.team : me.team;
-        s.is(team);
-        s.has(bout.score(team));
-      });
+    if (bout.teams) this.halves(bout, me.team);
     else this.best(this.ladder(bout));
     const { says: tells, is } = atStake(this.game, bout, nth);
     this.tells(tells);
     // the line is a hundred points long
     this.gets(`${Math.round(toNext(bout, n) * 200) / 2}%`);
     this.stake(is);
+  }
+
+  /** What both sides have, one's own first, and which of them is ahead. */
+  private halves(bout: Bout, team: number): void {
+    const [a, b] = [bout.score(team), bout.score(1 - team)];
+    const by = (a - b) / Math.max(LEADS.from, a + b) / LEADS.by;
+    const k = Math.round(Math.max(-1, Math.min(1, by)) * 50) / 50;
+    if (Math.abs(a - b) > Math.max(LEADS.least, (a + b) * LEADS.part)) this.first = a > b ? 0 : 1;
+    this.sides.forEach((s, i) => {
+      s.is(i ? 1 - team : team);
+      s.has(i ? b : a);
+      s.ahead(i ? -k : k);
+      s.crown(i === this.first);
+    });
   }
 
   /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
@@ -313,8 +359,9 @@ export class Round {
       const n = v.load?.n ?? 0;
       const price = game.bout!.stakes.price(who);
       tag.wanted(price);
-      // where one's friends are one sees from anywhere, and where whoever leads is
-      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads && !price)) {
+      // where one's friends are one sees from anywhere, and where whoever leads is, and one's foe
+      const told = v.driven || tag.leads || tag.foe || price > 0;
+      if (!v.alive || (far > SEES.far && n < SEES.rich && !told)) {
         tag.hide();
         continue;
       }

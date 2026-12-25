@@ -262,7 +262,8 @@ export class Hud {
     for (const one of news.splice(0)) {
       const { text, tone, big } = one;
       if (big && !races) {
-        const s = el('span', text, `${tone ?? ''} ${text.length > 3 ? 'long' : ''}`);
+        const long = text.length > 8 ? 'long line' : text.length > 3 ? 'long' : '';
+        const s = el('span', text, `${tone ?? ''} ${long}`);
         s.addEventListener('animationend', () => s.remove());
         this.clear();
         this.shout.append(s);
