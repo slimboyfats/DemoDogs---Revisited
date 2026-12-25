@@ -42,7 +42,6 @@
     <div id="names"></div>
 
     <div id="hud" hidden>
-      <div id="ache"></div>
       <div class="stand" id="stand">
         <div class="count" id="place"><b>8</b><i>/8</i></div>
         <div class="chip" id="lap"><span>LAP</span> <b>1/3</b></div>
@@ -54,10 +53,13 @@
           <div class="chip" id="what"></div>
         </div>
       </div>
+      <!-- where the game draws them into the picture: what one carries, how much more pays more, what is
+      at stake, who has the most, what both sides have, and in an arena the map -->
       <div class="stand" id="haul" hidden>
-        <div class="count"><b>0</b></div>
-        <div class="chip" hidden></div>
-        <ol></ol>
+        <div id="pile"></div>
+        <div id="room"></div>
+        <div id="stake" hidden></div>
+        <div id="ladder" hidden></div>
         <div id="won"></div>
       </div>
       <div id="score" hidden></div>
