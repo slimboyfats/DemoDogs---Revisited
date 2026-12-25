@@ -208,6 +208,14 @@
 .counted #board:has(.feud:not([hidden])) h1 {
   --most: min(12 * var(--w), 17 * var(--h));
 }
+/* and is said to its end, on two lines if it takes them */
+.counted #board .feud p {
+  text-wrap: balance;
+  white-space: normal;
+}
+.counted #board .feud p span {
+  display: inline-block;
+}
 @media (orientation: landscape) {
   .counted #board:has(.feud:not([hidden])) > div > p {
     display: none;
