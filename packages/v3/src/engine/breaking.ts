@@ -1,5 +1,6 @@
 import { shatters, tough } from './materials';
 import { meshVolume, type Mesh } from './mesher';
+import { spent } from './spent';
 import { Volume } from './volume';
 
 /**
@@ -202,6 +203,7 @@ export function parts(v: Volume, root: Root): { held: Int32Array[]; loose: Int32
     }
     (root === 'floor' && low ? held : loose).push(queue.subarray(from, end));
   }
+  spent(seen);
   if (root === 'most' && loose.length) {
     let big = 0;
     loose.forEach((l, i) => {
@@ -338,6 +340,7 @@ export function settle(
     else bits.push(cutOut(v, l));
     for (const i of l) v.cells[i] = 0;
   }
+  spent(...held, ...loose);
   const weight = weigh(v);
   return {
     mesh: weight.count ? meshVolume(v) : null,

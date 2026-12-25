@@ -2,6 +2,7 @@ import type { Hills } from '../engine/afar';
 import type { Area } from '../engine/area';
 import { POINT, pointsOf, type Rows } from '../engine/plain';
 import type { Renderer } from '../engine/renderer';
+import { spent } from '../engine/spent';
 import type { Pool } from '../work/pool';
 import { stripsOf, type Strip } from './lots';
 import type { Arena } from './pitch';
@@ -43,7 +44,7 @@ export class Vista {
       { kind: 'beyond', world },
       (hills) => {
         this.hills = hills;
-        if (this.on) r.beyond(arena.beyond, hills);
+        if (this.on) this.lays(hills);
       },
       this.rank(RANKS.hills),
     );
@@ -66,9 +67,16 @@ export class Vista {
 
   private takes(s: Strip, rows: Rows, first: boolean): void {
     if (this.left) return;
-    if (!this.on) this.strips.set(rows.from, rows);
-    else if (first) this.spread(rows);
-    else this.r.plain.refine(rows);
+    const { strips } = this;
+    if (!this.on) {
+      const rough = strips.get(rows.from);
+      if (rough) spent(rough.colours);
+      strips.set(rows.from, rows);
+    } else if (first) this.spread(rows);
+    else {
+      this.r.plain.refine(rows);
+      spent(rows.colours);
+    }
     if (!first) return;
     if (rows.quick) this.rough.push(s);
     if (++this.came === this.all.length) this.look(this.rough, false);
@@ -77,10 +85,12 @@ export class Vista {
   /** Some rows of the ground, with the shadows on them. */
   private spread(strip: Rows): void {
     const { x0, x1, y0 } = this.arena.whole;
-    this.r.plain.put(strip);
     const from = y0 + strip.from * POINT;
     const [wide] = pointsOf(this.arena.whole);
-    this.shade({ x0, x1, y0: from, y1: from + (strip.colours.length / 4 / wide) * POINT });
+    const y1 = from + (strip.colours.length / 4 / wide) * POINT;
+    this.r.plain.put(strip);
+    spent(strip.colours);
+    this.shade({ x0, x1, y0: from, y1 });
   }
 
   /** Whether there is a picture of all of it. */
@@ -88,23 +98,34 @@ export class Vista {
     return this.hills !== null && this.came === this.all.length;
   }
 
+  /** The land beyond: once that lies on the graphics chip the page has no more use for it. */
+  private lays(hills: Hills): void {
+    this.r.beyond(this.arena.beyond, hills);
+    spent(hills.corners, hills.order);
+  }
+
   /** This is what one looks at from now on, and nothing ever happened to it: once all that throws a
    * shadow on it stands there. */
   shows(): void {
-    const { r, arena, strips } = this;
-    r.beyond(arena.beyond, this.hills);
+    const { r, arena, strips, hills } = this;
     if (this.on) {
+      r.mirror.clear();
       r.plain.anew();
       this.shade(arena.whole);
       return;
     }
     this.on = true;
+    if (hills) this.lays(hills);
+    else r.beyond(null, null);
     r.plain.lay(arena.whole);
     for (const strip of strips.values()) this.spread(strip);
     strips.clear();
   }
 
   leave(): void {
+    const { hills, strips } = this;
+    if (hills) spent(hills.corners, hills.order);
+    for (const rows of strips.values()) spent(rows.colours);
     this.left = true;
     this.on = false;
   }

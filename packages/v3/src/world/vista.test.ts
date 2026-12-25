@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { Hills } from '../engine/afar';
 import { about, type Area } from '../engine/area';
 import type { Rows } from '../engine/plain';
 import type { Renderer } from '../engine/renderer';
@@ -103,7 +104,12 @@ test('a world is looked over from afar in a hurry first, and better when there i
     put: ({ from }: Rows) => put.push(from),
     refine: ({ from }: Rows) => refined.push(from),
   };
-  const r = { plain, beyond: (_: unknown, h: unknown) => (hills = h) };
+  let mirrors = 0;
+  const r = {
+    plain,
+    mirror: { clear: () => mirrors++ },
+    beyond: (_: unknown, h: Hills | null) => (hills = h && [h.corners.byteLength, h.order.length]),
+  };
   const vista = new Vista(r as unknown as Renderer, pool, 'arena', arena, (a) => shaded.push(a));
   const [far] = pool.takes('beyond');
   const quick = pool.takes('plain');
@@ -119,7 +125,8 @@ test('a world is looked over from afar in a hurry first, and better when there i
     a.then({ from, colours: new Uint8Array(wide * rows * 4), quick });
   };
   quick.slice(1).forEach(strip);
-  far!.then('hills');
+  const land: Hills = { corners: new ArrayBuffer(8), order: new Uint32Array(6), cake: [] };
+  far!.then(land);
   expect(vista.there).toBe(false);
   expect(pool.all.length).toBe(0);
   strip(quick[0]!);
@@ -132,12 +139,15 @@ test('a world is looked over from afar in a hurry first, and better when there i
   // nothing of it is on the chip before that world is the one that is looked at
   expect([put.length, hills]).toEqual([0, null]);
   vista.shows();
-  expect([put.length, shaded.length, hills]).toEqual([quick.length, quick.length, 'hills']);
+  expect([put.length, shaded.length, hills]).toEqual([quick.length, quick.length, [8, 6]]);
+  // that is on the chip now, and nobody has a use for it here any more
+  expect(land.corners.byteLength + land.order.length).toBe(0);
   strip(fine[0]!);
   expect(refined.length).toBe(1);
   // for the next round the renderer has it all, and only the shadows are worked out again
   vista.shows();
   expect([put.length, rounds, shaded.length]).toEqual([quick.length, 1, quick.length + 1]);
+  expect([hills, mirrors]).toEqual([[8, 6], 1]);
   expect(shaded.at(-1)).toEqual(arena.whole);
   vista.leave();
   expect(fine[1]!.rank()).toBe(Infinity);

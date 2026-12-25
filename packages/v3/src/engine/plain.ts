@@ -5,6 +5,7 @@ import type { Mat4 } from './math';
 import { SQUARE } from './painter';
 import { CLOUDED, HAZE, HEAD, ICE, LIGHTS, LIVING, PLAINLY, SHOWN } from './shaders';
 import type { Distant } from './shaped';
+import { spent } from './spent';
 
 /**
  * The ground of a world that is too big to be painted block by block all at once. What lies about
@@ -238,7 +239,10 @@ export class Plain {
       this.tex = null;
     }
     [this.wide, this.high] = [wide, high];
-    if (!same) this.points = new Uint8Array(wide * high * 4);
+    if (!same) {
+      spent(this.points);
+      this.points = new Uint8Array(wide * high * 4);
+    }
     if (!whole) return;
     this.cols = Math.ceil((whole.x1 - whole.x0) / SQUARE);
     this.own = new Uint8Array(this.cols * Math.ceil((whole.y1 - whole.y0) / SQUARE));

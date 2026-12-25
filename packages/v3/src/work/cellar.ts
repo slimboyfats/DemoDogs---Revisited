@@ -1,4 +1,5 @@
-import type { Done, Job } from './jobs';
+import { spent } from '../engine/spent';
+import { owned, type Done, type Job } from './jobs';
 import { packed, unpacked, type Crate } from './pack';
 import { made, STORE, way } from './stocked';
 
@@ -75,10 +76,14 @@ export class Cellar {
 
   private async fetches<J extends Job>(job: J): Promise<Done[J['kind']] | null> {
     const crate = await this.opens().get(this.name(job));
-    return crate ? ((await unpacked(crate)) as Done[J['kind']]) : null;
+    if (!crate) return null;
+    const done = (await unpacked(crate)) as Done[J['kind']];
+    spent(crate.heap);
+    return done;
   }
 
-  /** Put away what comes of a job, if that is not there yet. Whether it is there now. */
+  /** Put away what comes of a job, if that is not there yet. Whether it is there now. It is made for that
+   * alone, so nothing is left of it here. */
   async keeps(job: Job, does: () => Done[Job['kind']]): Promise<boolean> {
     if (this.shut) return false;
     const name = this.name(job);
@@ -88,7 +93,11 @@ export class Cellar {
       // what another build left there would only lie about
       if (!this.cleared) await vault.only(`${this.build} `);
       this.cleared = true;
-      await vault.put(name, await packed(does()));
+      const what = does();
+      const crate = await packed(what);
+      spent(...owned(what));
+      await vault.put(name, crate);
+      spent(crate.heap);
       return true;
     } catch {
       return false;

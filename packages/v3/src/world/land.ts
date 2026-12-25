@@ -5,7 +5,7 @@ import type { Mesh } from '../engine/mesher';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
 import { evened, isThin, topOf, type Soil } from '../engine/soil';
-import { sent } from '../engine/spent';
+import { sent, spent } from '../engine/spent';
 import type { Pool } from '../work/pool';
 import { isNear, lotsOf } from './lots';
 import type { WorldName } from './worlds';
@@ -221,8 +221,13 @@ export class Land {
 
   /** The heights of a square, to write in them. */
   private own(s: Square): Uint8Array {
-    if (s.heights === levels[s.heights[0]!]) s.heights = s.heights.slice();
+    if (this.even(s)) s.heights = s.heights.slice();
     return s.heights;
+  }
+
+  /** Whether they are those that all have that are as level as it is. */
+  private even({ heights }: Square): boolean {
+    return heights === levels[heights[0]!];
   }
 
   private readonly one = new Patch(1);
@@ -347,11 +352,16 @@ export class Land {
   /** Give every square back: nobody looks at it again. */
   leave(): void {
     this.left = true;
-    for (const s of this.squares.values()) if (s.h) this.gives(s.h);
+    for (const s of this.squares.values()) {
+      if (s.h) this.gives(s.h);
+      if (!this.even(s)) spent(s.heights);
+      for (const l of [s.clean, s.soil, s.tops]) if (l) spent(l);
+    }
     for (const h of this.sheets.values()) this.r.release(h);
     this.sheets.clear();
     this.squares.clear();
     this.table.fill(undefined);
+    this.recent.fill(undefined);
   }
 
   private left = false;
