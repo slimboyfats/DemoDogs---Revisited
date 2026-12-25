@@ -45,6 +45,11 @@ class Swing {
     this.v += ((to - this.x) * this.by.pulls - this.v * this.by.slows) * dt;
     this.x += this.v * dt;
   }
+
+  /** Where it is so many seconds after its last step. */
+  after(on: number): number {
+    return this.x + this.v * on;
+  }
 }
 
 /** Some cubes that hang together: `n` of them, three numbers of `at` for the place of each. */
@@ -71,6 +76,9 @@ export interface Piled {
 export class Heap {
   /** How white whoever was struck is, 0 to 1. */
   flash = 0;
+  /** It goes every other step: for a picture that comes later than its last one it is shown so many
+   * seconds further on (game/between.ts), or it goes by fits and starts beside the vehicle. */
+  on = 0;
   private rests = 0;
   private readonly tall = new Swing(GIVES.tall);
   private readonly apart = new Swing(GIVES.apart);
@@ -126,18 +134,19 @@ export class Heap {
 
   /** How much taller than it is, how much wider, and by how much one leans that is 30 blocks up. */
   private get up(): number {
-    return this.tall.x + this.apart.x * 0.8;
+    return this.tall.after(this.on) + this.apart.after(this.on) * 0.8;
   }
 
   private get out(): number {
-    const { x } = this.tall;
-    return this.apart.x + (x < 0 ? -0.5 * x : 0.35 * x);
+    const x = this.tall.after(this.on);
+    return this.apart.after(this.on) + (x < 0 ? -0.5 * x : 0.35 * x);
   }
 
   /** Where something goes, seen from the vehicle, that stands on it so high up. */
   carries(v: Vehicle, z: number): readonly [x: number, y: number, z: number] {
-    const over = sq(z / 30) * 14;
-    return [this.ahead.x * over, this.aside.x * over, Math.max(0, z - foot(v)) * this.up];
+    const [over, { on }] = [sq(z / 30) * 14, this];
+    const up = Math.max(0, z - foot(v)) * this.up;
+    return [this.ahead.after(on) * over, this.aside.after(on) * over, up];
   }
 
   draw(to: Swarm, v: Vehicle, c: Piled): void {
@@ -150,15 +159,16 @@ export class Heap {
   puts(cubes: Swarm, c: Piled, m: Mat4, turn: number, tip: number, foot: number): void {
     const { n, at, hides, was, age } = c;
     if (!n) return;
-    const { up, out, flash } = this;
-    const [wide, lx, ly] = [1 + this.puff.x, this.ahead.x * 14, this.aside.x * 14];
-    const round = this.twist.x / 40;
+    const { up, out, flash, on } = this;
+    const wide = 1 + this.puff.after(on);
+    const [lx, ly] = [this.ahead.after(on) * 14, this.aside.after(on) * 14];
+    const round = this.twist.after(on) / 40;
     const open = up > GAPS || out > GAPS;
     const level = (LIT.length - 0.01) / Math.max(c.top, 1);
     const [m0, m1, m2, m4, m5, m6] = [m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!];
     const [m8, m9, m10, m12, m13, m14] = [m[8]!, m[9]!, m[10]!, m[12]!, m[13]!, m[14]!];
     for (let k = 0; k < n; k++) {
-      const since = age ? age[k]! : SNAPPED;
+      const since = age ? age[k]! + on : SNAPPED;
       if (hides && !open && since >= SNAPPED && n >= hides[k]!) continue;
       const o = k * 3;
       const own = c.own[k]!;

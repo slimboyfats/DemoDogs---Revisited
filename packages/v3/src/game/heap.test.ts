@@ -96,3 +96,17 @@ test('what nobody can see is left out, but not while it is apart', () => {
   for (let i = 0; i < 4; i++) heap.step(car(), DT);
   expect(tower(heap, { hides })).toHaveLength(3);
 });
+
+test('for a picture between two of its steps it is as much further on as time has gone since', () => {
+  const heap = new Heap();
+  const x = (): number => tower(heap)[2]![0]!;
+  heap.struck(car(), -30, 0, 1);
+  heap.step(car(), DT);
+  const was = x();
+  heap.on = DT / 2;
+  const half = x();
+  heap.on = 0;
+  heap.step(car(), DT);
+  expect((half - was) / (x() - was)).toBeGreaterThan(0.35);
+  expect((half - was) / (x() - was)).toBeLessThan(0.65);
+});

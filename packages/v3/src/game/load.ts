@@ -324,6 +324,7 @@ export class Load {
   private readonly seats: Seats;
   /** How it moves, and what it looks like. */
   readonly heap = new Heap();
+  private readonly to = identity();
 
   constructor({ stock, spec }: Pick<Vehicle, 'stock' | 'spec'>) {
     this.seats = seatsOf(stock, spec);
@@ -530,6 +531,4 @@ export class Load {
     const { at, hides, high } = seats;
     this.heap.draw(r.cubes, v, { n, at, hides, top: high[n]!, m, own, was, age });
   }
-
-  private readonly to = identity();
 }

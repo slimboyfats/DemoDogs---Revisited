@@ -30,7 +30,7 @@ export function bang(fx: Effects, x: number, y: number, z: number, big = 1): voi
   const calm = fx.calms(0.4);
   // as high as that it is seen over what is piled up on whoever drives into something
   fx.star(x, y, z + 12, 13 * big * (0.5 + 0.5 * calm), Math.round(5 + 4 * calm));
-  fx.ring(x, y, z - 6, 60 + 50 * big, 0.5 * calm);
+  fx.ring(x, y, z - 6, 60 + 50 * big, 0.5 * calm, true);
   const n = Math.round(9 * calm);
   for (let i = 0; i < n; i++) {
     const a = ((i + fx.cubes.roll() * 0.6) / n) * Math.PI * 2;
