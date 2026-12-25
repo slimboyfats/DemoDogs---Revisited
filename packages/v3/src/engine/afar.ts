@@ -15,7 +15,7 @@ import {
   tellsSky,
   type Sky,
 } from './skies';
-import { GLOBE, globe, SPACE_FS } from './space';
+import { GLOBE, globe, MILK, milk, SPACE_FS } from './space';
 
 /**
  * What lies beyond a world that is looked at from all round: the sky with its clouds, and the land
@@ -39,7 +39,7 @@ export interface Hour {
   readonly which: number;
   /** The air, where it is not as the land has it; and the light on that, where it has one of its own. */
   readonly haze?: Haze | undefined;
-  readonly own?: { readonly day: Float32Array; readonly sun: Vec3 } | null;
+  readonly own?: Float32Array | null;
 }
 
 export interface Beyond {
@@ -59,6 +59,8 @@ export interface Beyond {
   readonly haze: Haze;
   /** What sky there is over it: a blue one with clouds, or the black of space. */
   readonly sky?: 'space';
+  /** What its walls are of so many blocks up, where they lie in layers: else as their tops. */
+  readonly layers?: (z: number) => number;
   /** What stands on it. */
   readonly boxes: () => readonly Boxed[];
 }
@@ -242,7 +244,8 @@ export class Afar {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texImage2D(gl.TEXTURE_2D, 0, as, w, h, 0, of, gl.UNSIGNED_BYTE, dots);
     };
-    paints(this.banks, BANKS.round, BANKS.high, banks(sky, sun));
+    if (sky.milk) paints(this.banks, MILK.round, MILK.high, milk(sky));
+    else paints(this.banks, BANKS.round, BANKS.high, banks(sky, sun));
     // how many there are over one: seldom others than before
     if (many !== this.many) paints(this.clouds, CLOUDS, CLOUDS, cloudy((this.many = many)));
   }
@@ -286,8 +289,8 @@ export class Afar {
     const p = this.land.use();
     const { own, which } = this.now;
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-    gl.uniform3fv(p.u('u_light'), own?.day ?? day);
-    gl.uniform3fv(p.u('u_sun'), own?.sun ?? sun);
+    gl.uniform3fv(p.u('u_light'), own ?? day);
+    gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform1f(p.u('u_size'), this.size);
     gl.uniform1i(p.u('u_which'), which);
@@ -329,12 +332,15 @@ export class Afar {
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
     bind(gl, unit, this.black ? this.earth : this.banks);
+    // (nobody asks for clouds' shade where there is no air)
+    if (this.black) bind(gl, this.units['u_clouds']!, this.banks);
     gl.disable(gl.CULL_FACE);
     gl.depthFunc(gl.LEQUAL);
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     gl.depthFunc(gl.LESS);
+    if (this.black) bind(gl, this.units['u_clouds']!, this.clouds);
   }
 }
 
@@ -407,7 +413,7 @@ const SIDES = [
 /** What there is to be drawn of the land, by the light of each of those suns, no more than `SUNS` of
  * them: one land does for all the hours of a world. */
 export function landOf(
-  { inner, eyes, out, size, land, boxes }: Beyond,
+  { inner, eyes, out, size, land, layers, boxes }: Beyond,
   suns: readonly Vec3[],
 ): Hills {
   // it begins a little under the world's own ground: where that ends no gap is left to look through
@@ -580,7 +586,14 @@ export function landOf(
         }
         const first = dir === 1 || dir === 2;
         const [a, b] = [i + (dir === 0 ? 1 : 0), j + (dir === 2 ? 1 : 0)];
-        side(dir, a, b, z, first ? h - z : long, first ? long : h - z, of[k]!, lit);
+        // a wall of layers: from where one begins to where the next one does
+        for (let from = z; from < h;) {
+          const m = layers && h - z > 1 ? layers(from) : of[k]!;
+          let to = from + 1;
+          while (to < h && (!layers || h - z < 2 || layers(to) === m)) to++;
+          side(dir, a, b, from, first ? to - from : long, first ? long : to - from, m, lit);
+          from = to;
+        }
         u += long;
       }
   };

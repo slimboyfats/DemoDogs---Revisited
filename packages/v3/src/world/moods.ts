@@ -24,8 +24,8 @@ export interface Mood {
   readonly sky: Sky;
   /** The air before what is far off, where it is another one than the arena has by day. */
   readonly haze?: Haze;
-  /** By what light the land beyond lies, where that is another than there is in the arena. */
-  readonly land?: Light;
+  /** What is another way in the light the land beyond lies in: far mountains are bluer in the shade. */
+  readonly land?: Partial<Omit<Light, 'from'>>;
 }
 
 /** The hours an arena has, and in what order they come round there: by their places in that list. */
@@ -36,13 +36,13 @@ export interface Hours {
 
 /** By which suns the land beyond lies in one or the other of them (`landOf` in engine/afar.ts). */
 export function sunsOf({ all }: Hours): Vec3[] {
-  return [...new Set(all.map(({ land, day }) => (land ?? day).from))];
+  return [...new Set(all.map(({ day }) => day.from))];
 }
 
 /** One of them as it is out there. */
 export function hourOf(hours: Hours, { sky, day, haze, land }: Mood): Hour {
-  const own = land ? { day: lights(land), sun: land.from } : null;
-  return { sky, sun: day.from, which: sunsOf(hours).indexOf((land ?? day).from), haze, own };
+  const own = land ? lights({ ...day, ...land }) : null;
+  return { sky, sun: day.from, which: sunsOf(hours).indexOf(day.from), haze, own };
 }
 
 /** Which of them it is, round after round. */
@@ -96,24 +96,25 @@ const STADIUM: readonly Mood[] = [
   {
     // the last match of the day: gold on the stands, and long shadows with the blue of the sky in them
     name: 'golden',
-    day: low(ARENA_DAY, 0.4, {
-      sun: [1, 0.79, 0.47],
-      bright: 3.3,
+    day: low(ARENA_DAY, 0.42, {
+      sun: [1, 0.82, 0.53],
+      bright: 3.2,
       glint: 3.6,
-      zenith: [0.27, 0.35, 0.8],
-      horizon: [0.68, 0.6, 0.84],
+      zenith: [0.3, 0.38, 0.92],
+      horizon: [0.76, 0.66, 0.98],
     }),
     sky: {
-      low: [0.97, 0.75, 0.72],
-      warm: [1, 0.78, 0.46],
-      mid: [0.82, 0.62, 0.78],
+      low: [0.99, 0.78, 0.76],
+      warm: [1, 0.8, 0.48],
+      mid: [0.84, 0.68, 0.84],
       rise: 0.17,
-      high: [0.27, 0.42, 0.82],
+      high: [0.3, 0.48, 0.88],
       disc: setting(ARENA_DAY, 0.09, 0.06, [1, 0.95, 0.74]),
       glow: 0.9,
-      clouds: { lit: [1, 0.87, 0.7], dull: [0.72, 0.47, 0.62], many: 0.42, banks: 14 },
+      clouds: { lit: [1, 0.88, 0.74], dull: [0.74, 0.54, 0.72], many: 0.24, banks: 14 },
     },
-    haze: { from: 1700, over: 9000, air: [0.95, 0.76, 0.78] },
+    haze: { from: 1000, over: 7500, air: [0.96, 0.78, 0.84] },
+    land: { sun: [1, 0.72, 0.56], zenith: [0.42, 0.36, 1.1], horizon: [0.9, 0.68, 1.2] },
   },
   {
     // it has just stopped raining
@@ -135,12 +136,50 @@ const STADIUM: readonly Mood[] = [
 // ---- the moon
 
 const MOON: readonly Mood[] = [
+  { name: 'sunny', day: MOON_DAY, sky: DARK },
   {
-    name: 'sunny',
-    day: MOON_DAY,
+    // the sun has just come up over the rim: gold on whatever looks to it, and shadows for miles
+    name: 'dawn',
+    day: low(MOON_DAY, 0.42, {
+      sun: [1, 0.85, 0.62],
+      bright: 3.1,
+      zenith: [0.12, 0.14, 0.4],
+      horizon: [0.24, 0.22, 0.52],
+    }),
     sky: {
       ...DARK,
+      low: [0.5, 0.4, 0.52],
+      warm: [0.5, 0.4, 0.52],
+      mid: [0.07, 0.04, 0.12],
+      disc: setting(MOON_DAY, 0.085, 0.05, [1, 0.93, 0.76]),
+      glow: 0.8,
     },
+    haze: { from: 1100, over: 6500, air: [0.5, 0.4, 0.52] },
+  },
+  {
+    // a sky full of colours
+    name: 'nebula',
+    day: {
+      ...MOON_DAY,
+      sun: [1, 0.93, 0.95],
+      zenith: [0.2, 0.12, 0.36],
+      horizon: [0.28, 0.2, 0.46],
+    },
+    sky: {
+      ...DARK,
+      low: [0.42, 0.34, 0.56],
+      warm: [0.42, 0.34, 0.56],
+      mid: [0.09, 0.03, 0.15],
+      milk: {
+        of: [
+          [1, 0.74, 0.86],
+          [0.1, 0.62, 0.78],
+          [0.86, 0.2, 0.66],
+        ],
+        much: 0.95,
+      },
+    },
+    haze: { from: 1100, over: 6500, air: [0.42, 0.34, 0.56] },
   },
 ];
 
@@ -161,23 +200,23 @@ const BEACH: readonly Mood[] = [
     // the sun goes down into the sea
     name: 'sunset',
     day: low(FAIR_DAY, 0.42, {
-      sun: [1, 0.74, 0.48],
+      sun: [1, 0.78, 0.58],
       bright: 2.7,
       glint: 3.6,
-      zenith: [0.36, 0.34, 0.78],
-      horizon: [0.78, 0.56, 0.8],
+      zenith: [0.38, 0.36, 1],
+      horizon: [0.95, 0.7, 1.1],
     }),
     sky: {
-      low: [0.98, 0.68, 0.66],
-      warm: [1, 0.72, 0.36],
-      mid: [0.86, 0.5, 0.72],
-      rise: 0.15,
-      high: [0.32, 0.3, 0.72],
+      low: [1, 0.72, 0.7],
+      warm: [1, 0.74, 0.4],
+      mid: [0.9, 0.58, 0.76],
+      rise: 0.16,
+      high: [0.36, 0.42, 0.84],
       disc: setting(FAIR_DAY, 0.055, 0.085, [1, 0.88, 0.5]),
       glow: 0.85,
-      clouds: { lit: [1, 0.78, 0.62], dull: [0.68, 0.36, 0.58], many: 0.36, banks: 13 },
+      clouds: { lit: [1, 0.82, 0.74], dull: [0.74, 0.48, 0.72], many: 0.15, banks: 15 },
     },
-    haze: { from: 1200, over: 8000, air: [0.98, 0.72, 0.7] },
+    haze: { from: 1200, over: 8000, air: [1, 0.76, 0.76] },
   },
 ];
 
@@ -200,24 +239,47 @@ const CANYON: readonly Mood[] = [
   {
     // a huge sun stands over the rocks
     name: 'red',
-    day: low(GULCH_DAY, 0.38, {
-      sun: [1, 0.68, 0.4],
-      bright: 3.2,
+    day: low(GULCH_DAY, 0.4, {
+      sun: [1, 0.79, 0.54],
+      bright: 2.9,
       glint: 3.6,
-      zenith: [0.34, 0.32, 0.8],
-      horizon: [0.74, 0.5, 0.8],
+      zenith: [0.4, 0.38, 1.15],
+      horizon: [0.9, 0.7, 1.25],
+      back: 0.6,
     }),
     sky: {
-      low: [0.96, 0.6, 0.52],
-      warm: [1, 0.66, 0.28],
-      mid: [0.84, 0.42, 0.5],
-      rise: 0.16,
-      high: [0.34, 0.24, 0.56],
-      disc: setting(GULCH_DAY, 0.1, 0.12, [1, 0.82, 0.42]),
+      low: [1, 0.68, 0.62],
+      warm: [1, 0.74, 0.36],
+      mid: [0.88, 0.54, 0.7],
+      rise: 0.17,
+      high: [0.34, 0.38, 0.78],
+      disc: setting(GULCH_DAY, 0.1, 0.12, [1, 0.86, 0.48]),
       glow: 0.8,
-      clouds: { lit: [1, 0.7, 0.5], dull: [0.6, 0.28, 0.44], many: 0.3, banks: 11 },
+      clouds: { lit: [1, 0.8, 0.64], dull: [0.72, 0.44, 0.62], many: 0.16, banks: 12 },
     },
-    haze: { from: 800, over: 6500, air: [0.96, 0.64, 0.56] },
+    haze: { from: 700, over: 5500, air: [0.98, 0.72, 0.7] },
+    land: { sun: [1, 0.7, 0.5], zenith: [0.44, 0.36, 1.2], horizon: [0.95, 0.66, 1.35] },
+  },
+  {
+    // the storm has gone over: the rocks blaze before a dark sky, and a rainbow stands in that
+    name: 'storm',
+    day: low(GULCH_DAY, 0.62, {
+      sun: [1, 0.9, 0.68],
+      bright: 2.15,
+      zenith: [0.2, 0.28, 0.62],
+      horizon: [0.42, 0.5, 0.78],
+    }),
+    sky: {
+      low: [0.5, 0.52, 0.66],
+      warm: [1, 0.93, 0.76],
+      mid: [0.34, 0.38, 0.56],
+      rise: 0.12,
+      high: [0.26, 0.36, 0.62],
+      glow: 0.4,
+      clouds: { lit: [0.86, 0.84, 0.9], dull: [0.3, 0.32, 0.5], many: 0.55, banks: 20, tall: 26 },
+      bow: 0.95,
+    },
+    haze: { from: 900, over: 9000, air: [0.6, 0.6, 0.74] },
   },
 ];
 
@@ -229,11 +291,11 @@ const FROZEN: readonly Mood[] = [
     // the tops of the mountains are pink, and the ice has all of the sky in it
     name: 'pink',
     day: low(LAKE_DAY, 0.4, {
-      sun: [1, 0.76, 0.58],
+      sun: [1, 0.78, 0.64],
       bright: 2.6,
       glint: 3.6,
-      zenith: [0.3, 0.36, 0.84],
-      horizon: [0.7, 0.62, 0.9],
+      zenith: [0.32, 0.4, 0.94],
+      horizon: [0.76, 0.68, 1.02],
     }),
     sky: {
       low: [0.98, 0.76, 0.8],
@@ -243,17 +305,42 @@ const FROZEN: readonly Mood[] = [
       high: [0.28, 0.4, 0.8],
       disc: setting(LAKE_DAY, 0.1, 0.055, [1, 0.94, 0.78]),
       glow: 0.8,
-      clouds: { lit: [1, 0.86, 0.84], dull: [0.7, 0.54, 0.76], many: 0.4, banks: 13 },
+      clouds: { lit: [1, 0.88, 0.86], dull: [0.74, 0.6, 0.82], many: 0.22, banks: 13 },
     },
-    haze: { from: 900, over: 6500, air: [0.94, 0.78, 0.88] },
+    haze: { from: 900, over: 6500, air: [0.96, 0.8, 0.88] },
+  },
+  {
+    // the lights of the north stand over the snow, and in the ice; it is as bright as by day down here
+    name: 'north',
+    day: low(LAKE_DAY, 0.7, {
+      sun: [0.72, 0.88, 1],
+      bright: 1.55,
+      glint: 3,
+      zenith: [0.2, 0.5, 0.62],
+      horizon: [0.42, 0.62, 0.95],
+    }),
+    sky: {
+      low: [0.36, 0.62, 0.76],
+      warm: [0.46, 0.72, 0.84],
+      mid: [0.12, 0.27, 0.5],
+      rise: 0.2,
+      high: [0.05, 0.1, 0.28],
+      disc: { ...setting(LAKE_DAY, 0.13, 0.05, [0.97, 0.98, 0.93]) },
+      moon: true,
+      glow: 0,
+      clouds: { lit: [0.62, 0.86, 0.96], dull: [0.26, 0.48, 0.66], many: 0, banks: 6, tall: 14 },
+      stars: 0.9,
+      lights: 0.85,
+    },
+    haze: { from: 700, over: 6500, air: [0.4, 0.64, 0.8] },
   },
 ];
 
 /** By the name an arena has where one plays in teams. */
 export const HOURS = {
   arena: { all: STADIUM, round: [0, 1, 0, 2] },
-  moon: { all: MOON, round: [0] },
+  moon: { all: MOON, round: [0, 1, 0, 2] },
   fair: { all: BEACH, round: [0, 1] },
-  gulch: { all: CANYON, round: [0, 1] },
-  lake: { all: FROZEN, round: [0, 1] },
+  gulch: { all: CANYON, round: [0, 1, 0, 2] },
+  lake: { all: FROZEN, round: [0, 1, 0, 2] },
 } as const satisfies Record<string, Hours>;

@@ -31,6 +31,9 @@ export interface Sky {
     readonly banks: number;
     readonly tall?: number;
   };
+  /** Where there is no air: the colours of the clouds of light between the stars, the band of them that
+   * goes over it all first, and how bright they are (engine/space.ts). */
+  readonly milk?: { readonly of: readonly [Vec3, Vec3, Vec3]; readonly much: number };
   /** How many stars there are, how bright the lights of the north, how bright a rainbow is: 0 to 1. */
   readonly stars?: number;
   readonly lights?: number;
@@ -53,13 +56,22 @@ export const CLEAR: Sky = {
 
 /** The sky where there is no air (engine/space.ts). */
 export const DARK: Sky = {
-  low: [0.05, 0.06, 0.13],
-  warm: [0.05, 0.06, 0.13],
-  mid: [0.012, 0.016, 0.043],
+  // (what is far off goes over into that)
+  low: [0.34, 0.36, 0.49],
+  warm: [0.34, 0.36, 0.49],
+  mid: [0.02, 0.02, 0.07],
   rise: 0.2,
   high: [0.012, 0.016, 0.043],
-  glow: 0,
+  glow: 0.3,
   clouds: { lit: [1, 1, 1], dull: [1, 1, 1], many: 0, banks: 0 },
+  milk: {
+    of: [
+      [0.62, 0.56, 0.98],
+      [0.2, 0.36, 0.92],
+      [0.6, 0.24, 0.72],
+    ],
+    much: 0.62,
+  },
 };
 
 /** How many blocks it is from the middle of the sun to its edge. */

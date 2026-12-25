@@ -1,4 +1,4 @@
-import type { Beyond, Boxed } from '../engine/afar';
+import type { Beyond } from '../engine/afar';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
 import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
@@ -30,6 +30,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { ringOf, risen, tabled } from './ranges';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -238,9 +239,17 @@ function sun(x: number, y: number, mid: number, roll: number): number {
 }
 
 const SUN = new Leans(GULCH_DAY);
-/** What lies on top is pale, what lies deeper is red. */
-const REDS = [M.desertDark, M.desert, M.desertLight] as const;
-const [DEEP, PALE] = [toned(REDS, 1), toned(REDS, 2)];
+/** What the layers are of, one after the other: most are the orange of the desert, and between those
+ * lie some as red as wine, as pale as cream and one like lilac. In each what lies on top is pale, and
+ * what lies deeper is darker: how much light either throws back. */
+const layered = (of: readonly number[], pale: number, deep: number) => ({
+  ...{ pale, deep, top: toned(of, 2), low: toned(of, 1) },
+});
+const ORANGE = layered([M.desertDark, M.desert, M.desertLight], 0.5, 0.39);
+const CLARET = layered([M.claretDark, M.claret, M.claretLight], 0.26, 0.175);
+const MAUVE = layered([M.mauveDark, M.mauve, M.mauveLight], 0.42, 0.3);
+const CHALK = layered([M.desertLight, M.chalk, M.chalkLight], 0.8, 0.66);
+const STRATA = [ORANGE, CLARET, ORANGE, CHALK, ORANGE, MAUVE, CLARET, ORANGE, ORANGE] as const;
 /** The layers the ground is of: how far on in them one is for each block, how far they wind to and
  * fro, and where in each the pale one ends that is on top; how broad and how steep the step is from
  * one down to the next. */
@@ -266,7 +275,9 @@ function sandy(x: number, y: number, roll: number, edge: number): number {
   gx += (bend.x * less) / nx;
   gy += (bend.y * less) / ny;
   const band = at - Math.floor(at);
-  let light = band < pale ? 0.5 - band * 0.16 : 0.4 - (band - pale) * 0.16;
+  const n = STRATA.length;
+  const is = STRATA[((Math.floor(at) % n) + n) % n]!;
+  let light = band < pale ? is.pale * (1 - band * 0.32) : is.deep * (1 - (band - pale) * 0.36);
   // a pebble here and there, and its shade
   if (dice(x >> 2, y >> 2, 36) > 0.9982) return of(M.rust1, 0.5);
   if (dice((x - 3) >> 2, (y - 2) >> 2, 36) > 0.9982) light *= 0.6;
@@ -283,7 +294,7 @@ function sandy(x: number, y: number, roll: number, edge: number): number {
   const rut = Math.abs(Math.abs(edge + TRAIL.off) - 27);
   if (rut < 12) light *= 0.72 + (rut / 12) * 0.28;
   light *= SUN.light(up);
-  return (band < pale ? PALE : DEEP)(pawed(x, y) ? light * 0.72 : light, roll);
+  return (band < pale ? is.top : is.low)(pawed(x, y) ? light * 0.72 : light, roll);
 }
 
 /** About each of the domes was a lake once, and salt is what is left of it: so bright that the domes
@@ -555,10 +566,27 @@ export function gulchRuns(time: number, put: (name: string, m: Mat4) => void): v
 
 // ---- the land about it
 
-/** A plain of red sand with low steps in it, and tables of rock that stand about on it, one layer on
- * the other, as high as mountains. */
+/** What stands far out there: tables of rock, needles beside them, and low hills that the rain has
+ * washed out of the ground, all in the same layers. */
+const TABLES = [
+  ...ringOf(9, [7000, 6400], [640, 980], 11).map((p) => ({ ...p, r: 560 + dice(p.high, 1) * 620 })),
+  ...ringOf(5, [5100, 4700], [900, 1500], 12).map((p) => ({
+    ...p,
+    r: 380 + dice(p.high, 2) * 330,
+  })),
+  ...ringOf(13, [5900, 5400], [380, 1050], 13).map((p) => ({ ...p, r: 105 })),
+];
+const WASHED = ringOf(26, [5000, 4500], [170, 430], 14).map((p) => ({ ...p, r: p.high * 2.3 }));
+/** Those layers, from the ground up, a block each. */
+const UPWARDS = [
+  ...[M.desert, M.rust2, M.rust2, M.rust1, M.rust1, M.rust3, M.rust2, M.rust2, M.rust4, M.rust1],
+  ...[M.rust1, M.rustDark, M.rust2, M.rust2, M.rust3, M.rust1, M.rust1, M.rust4, M.rust2, M.rust2],
+] as const;
+const layers = (z: number): number => UPWARDS[Math.max(0, z) % UPWARDS.length]!;
+
+/** A plain of red sand, and what stands about on it. */
 function beyond(): Beyond {
-  const size = 56;
+  const size = 52;
   const off = (x: number, y: number): number =>
     Math.hypot(Math.max(Math.abs(x) - WHOLE.x1, 0), Math.max(Math.abs(y) - WHOLE.y1, 0));
   const land = (x: number, y: number): readonly [number, number] => {
@@ -571,69 +599,27 @@ function beyond(): Beyond {
     }
     if (far < rim + 170) return [2, M.rust1];
     if (far < rim + 330) return [1, M.rust2];
+    const up = Math.max(tabled(TABLES, x, y), risen(WASHED, x, y)) / size;
+    const h = Math.floor(up);
+    if (h > 0) return [h, layers(h)];
     const tone = cloud(x / 900, y / 900, 6);
-    const step = cloud(x / 1300, y / 1300, 7) > 0.62 ? 1 : 0;
-    return [step, tone > 0.58 ? M.desertLight : tone < 0.42 ? M.rust2 : M.desert];
-  };
-  const at = (v: number): number => Math.floor(v / size) * size;
-  const tables = (): Boxed[] => {
-    const boxes: Boxed[] = [];
-    /** A table of rock: broad where it lies on the plain, then straight up in its layers. */
-    const table = (
-      x: number,
-      y: number,
-      long: number,
-      wide: number,
-      high: number,
-      n: number,
-    ): void => {
-      const adds = (g: number, z: number, h: number, m: number): void => {
-        boxes.push([at(x) - g * size, at(y) - g * size, z, long + g * 2, wide + g * 2, h, m]);
-      };
-      adds(3, 0, 1, M.rust2);
-      adds(2, 1, 1, M.rust1);
-      adds(1, 2, 1, M.rust2);
-      let z = 3;
-      const layers = [M.rust1, M.rust2, M.rust4, M.rust1, M.rust3, M.rust2, M.rust4];
-      for (let i = 0; z < high; i++) {
-        const m = layers[(i + n) % layers.length]!;
-        const h = m === M.rust4 ? 1 : 2 + Math.floor(dice(i, n, 3) * 2);
-        adds(m === M.rust4 && i % 2 ? 0 : 0, z, Math.min(h, high - z), m);
-        z += h;
-      }
-      // a thumb of rock beside some of them
-      if (n % 2) {
-        const [u, w] = [at(x) + (long + 3) * size, at(y) + Math.floor(wide / 2) * size];
-        boxes.push([u, w, 0, 2, 2, Math.round(high * 0.5), M.rust1]);
-        boxes.push([u, w, Math.round(high * 0.5), 2, 2, Math.round(high * 0.22), M.rust2]);
-      }
-    };
-    for (const [i, [x, y, long, wide, high]] of (
-      [
-        [5400, -1500, 9, 8, 19],
-        [6900, 1700, 13, 10, 23],
-        [5200, 4100, 7, 7, 17],
-        [900, 5700, 12, 8, 19],
-        [-2700, 6300, 8, 8, 22],
-        [-5600, 3300, 10, 9, 18],
-        [-5700, -700, 8, 10, 21],
-        [-7300, -3900, 14, 11, 24],
-        [-1500, -6100, 11, 8, 20],
-        [2300, -5600, 7, 7, 18],
-        [5000, -5000, 10, 10, 22],
-      ] as const
-    ).entries())
-      table(x, y, long, wide, high, i);
-    return boxes;
+    // it lies in layers as well, and grass grows in the hollows
+    const at = tone * 11 + cloud(x / 260, y / 260, 8) * 1.4;
+    const band = Math.floor(at) % 5;
+    return [
+      0,
+      band === 1 ? M.rust2 : band === 3 ? M.desertLight : band === 4 ? M.dryGrass : M.desert,
+    ];
   };
   return {
     inner: WHOLE,
     // as high as one flies, and the eye over that
     eyes: 520,
-    out: 9000,
+    out: 8600,
     size,
     haze: { from: 700, over: 6000, air: [0.86, 0.83, 0.78] },
     land,
-    boxes: tables,
+    layers,
+    boxes: () => [],
   };
 }
