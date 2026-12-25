@@ -234,7 +234,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
     kind: 'throw',
     called: 'BIG THROW',
     says: 'lifts them, and throws.',
-    tip: 'whoever is near: point where they go',
+    tip: 'someone where you point',
     sign: [
       '....#####...',
       '..###...##..',

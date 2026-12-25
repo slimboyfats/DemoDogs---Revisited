@@ -628,12 +628,13 @@
   .arena ~ #gear:not([hidden]) ~ #full {
     top: 122px;
   }
+  /* as wide as the page: under what there is at its right edge */
   .arena #tip,
   .arena #tells {
-    top: 128px;
+    top: 164px;
   }
   .arena:has(#tip:not(:empty)) #tells {
-    top: 162px;
+    top: 198px;
   }
   /* the list of who has the most is in the way there */
   .arena:has(#score.solo) :is(#tip, #tells) {
