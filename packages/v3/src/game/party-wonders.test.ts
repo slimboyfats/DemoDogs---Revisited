@@ -5,6 +5,7 @@ import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
 import type { Heist } from './heist';
+import type { Horses } from './horses';
 import type { Pair } from './pair';
 import type { Rocket } from './rocket';
 import { phones } from './testing';
@@ -82,6 +83,33 @@ test('and the same one at the fair, with the giant wheel on its way through all 
     Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
     expect((wonder as Wheel).rammed(v, 560)).toBe(true);
   });
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and with the horses of a carousel run off, one of them run down and one burst in a blast', () => {
+  let left = 0;
+  const [one, two, three] = phones('fair', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const horses = (game.bout!.great as Pair).second as Horses;
+    const ride = horses.rides[0]!;
+    const v = game.people[0]!;
+    const { x, y } = ride.s;
+    Object.assign(v, { x: x + 180, y, z: 0, a: Math.PI, vx: -420, vy: 0, safe: 0 });
+    const step = horses.step.bind(horses);
+    let runs = 0;
+    horses.step = (dt) => {
+      step(dt);
+      left = ride.horses.length;
+      const [first, second] = ride.horses;
+      if (ride.does !== 'runs' || !second || ++runs < 240) return;
+      runs = -1e6;
+      Object.assign(v, { x: first!.x, y: first!.y, vx: 300, vy: 0 });
+      game.blast(second.x, second.y, second.z + 30, 26, game.people[1]);
+    };
+  });
+  expect(left).toBeGreaterThan(2);
+  expect(left).toBeLessThan(7);
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);
