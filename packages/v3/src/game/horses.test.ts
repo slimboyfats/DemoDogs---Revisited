@@ -19,11 +19,11 @@ describe('the horses of the fair’s carousels', () => {
   });
   const all = (): Horses => (stage.game.bout!.great as Pair).second as Horses;
   /** Somebody drives into the first of them. */
-  const rams = (v: Vehicle = me): Horses['rides'][number] => {
+  const rams = (v: Vehicle = me, speed = 320): Horses['rides'][number] => {
     const ride = all().rides[0]!;
     const { x, y } = ride.s;
     const from = Math.sign(x) * 260;
-    stage.put(v, x - from, y, from < 0 ? Math.PI : 0, 320);
+    stage.put(v, x - from, y, from < 0 ? Math.PI : 0, speed);
     for (let t = 0; t < 2 && ride.does === 'stands'; t += 1 / 60)
       stage.goes(1 / 60, () => (v === me ? { gas: 1, want: me.a } : {}), v);
     return ride;
@@ -53,6 +53,14 @@ describe('the horses of the fair’s carousels', () => {
     stage.goes(2, still);
     expect(me.load!.n).toBeGreaterThan(n + 60);
     expect(all().going).toBe(true);
+  });
+
+  it('leap right over whoever comes as fast as they can: nobody gets at one before all are out', () => {
+    const { horses, s } = rams(me, 760);
+    all().blown(s.x, s.y, 40, 60, me);
+    stage.goes(0.45, () => ({ gas: 1, want: me.a, boost: true }));
+    expect(horses).toHaveLength(8);
+    expect(stage.game.deeds.of('catch')).toBe(0);
   });
 
   it('stays whole when somebody only leans on it', () => {
@@ -113,19 +121,21 @@ describe('the horses of the fair’s carousels', () => {
     const { horses } = rams();
     stage.goes(3.4, still);
     while (me.load!.n) me.load!.loses(me.load!.n - 1);
+    // three of them, far from one another
+    const some = horses.filter((h) => !h.gilt).slice(0, 3);
+    horses.splice(0, horses.length, ...some);
+    for (const [k, h] of some.entries()) Object.assign(h, { x: k * 500 - 500, y: -900 });
     const got: number[] = [];
-    for (let k = 0; k < 3; k++) {
-      const h = horses.find((o) => !o.gilt)!;
+    for (const h of some) {
       const n = game.bout!.gets[game.who(me)]!;
       runs(h);
       expect(horses).not.toContain(h);
       stage.goes(1.2, still);
       got.push(game.bout!.gets[game.who(me)]! - n);
     }
-    expect(got[0]).toBeGreaterThan(30);
-    expect(got[2]).toBeGreaterThan(got[0]! * 1.6);
-    // (one that ran with it may have been in the way too)
-    expect(game.deeds.of('catch')).toBeGreaterThanOrEqual(3);
+    expect(got[0]).toBeGreaterThan(some[0]!.worth * 0.7);
+    expect(got[2]).toBeGreaterThan(some[2]!.worth * 2.5);
+    expect(game.deeds.of('catch')).toBe(3);
   });
 
   it('are run down in the middle of a hop too, but not of a leap', () => {

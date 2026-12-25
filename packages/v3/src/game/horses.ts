@@ -18,8 +18,9 @@ const BREAKS = { from: 90, worth: 90 } as const;
  * a vehicle one still is in its way: a hop is no way out, or one drove right under them half of the
  * time, but a leap is. */
 const HERD = { n: 8, for: 17, worth: 45, gilt: 140, from: 100, over: 34 } as const;
-/** How they leap out of it: how far, how high, and for how many seconds. */
-const OUT = { far: 250, up: 96, takes: 0.95 } as const;
+/** How they leap out of it: how far, how high, and for how many seconds; and for how many of those
+ * nobody gets at them: right over whoever rammed it they go, all eight of them. */
+const OUT = { far: 250, up: 96, takes: 0.95, free: 0.6 } as const;
 /** How they go on from there: how high a hop is, how many seconds it takes, and how long they stand
  * after it; how far they rock on their poles; and in what part of a second they have come round. */
 const HOPS = { up: 30, takes: 0.5, stands: 0.07, rocks: 0.32, turns: 9 } as const;
@@ -284,11 +285,13 @@ export class Horses implements Wonder {
 
   /** There was a blast: those that are near enough burst. */
   blown(x: number, y: number, z: number, r: number, by: Vehicle | null): void {
-    for (const { horses } of this.rides)
+    for (const { t, horses } of this.rides) {
+      if (t < OUT.free) continue;
       for (const h of [...horses]) {
         const up = Math.max(0, Math.abs(h.z + PONY.high - z) - PONY.high);
         if (Math.hypot(h.x - x, h.y - y, up) < r + 26) this.bursts(horses, h, by);
       }
+    }
   }
 
   private breaks(ride: Ride, by: Vehicle | null): void {
@@ -354,7 +357,7 @@ export class Horses implements Wonder {
     const tired = Math.min(1, r.t / HERD.for);
     for (const h of [...horses]) {
       if (h.step(dt)) this.comesDown(h);
-      const v = this.catches(h);
+      const v = r.t < OUT.free ? null : this.catches(h);
       if (v) this.bursts(horses, h, v);
       else if (h.stands && tired === 1) this.bursts(horses, h, null);
       else if (h.stands) this.goes(h, horses, tired);

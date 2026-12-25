@@ -102,7 +102,8 @@ export interface Wonder {
   overhead?(v: Vehicle): boolean;
   /** Whether it is in the way from one place to another. */
   bars(from: Vec3, to: Vec3): boolean;
-  /** A vehicle drives into it, that fast: whether that set it off. */
+  /** A vehicle drives into something great, that fast: whether that set it off. (What it was, `s`, is
+   * the other one's where an arena has two.) */
   rammed(v: Vehicle, speed: number, s: Solid): boolean;
   /** Something burst beside it that somebody sent there. */
   hit(by: Vehicle | null, s: Solid): void;

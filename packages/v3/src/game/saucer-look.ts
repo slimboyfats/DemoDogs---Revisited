@@ -40,7 +40,10 @@ export class Look {
     puts(world.model('saucer'), saucer.frame());
     const ring = world.model('saucer-ring');
     const half = ring.vol.sx / 2;
-    puts(ring, saucer.frame(TIN, half, half, -RIM.from, saucer.spin));
+    const turned = saucer.frame(TIN, half, half, -RIM.from, saucer.spin);
+    // (its shade would be in the middle of that of the saucer)
+    if (near) r.draw(lookOf(r, 'saucer-ring', PASS.picture), turned);
+    else world.afar(ring, ring.h, turned, x, y);
     if (fresh > 0) r.flash(0);
     r.cut = false;
     for (const l of loots) puts(l.of, l.frame);

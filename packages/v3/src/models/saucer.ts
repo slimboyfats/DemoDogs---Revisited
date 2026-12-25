@@ -92,7 +92,8 @@ export function saucer(): Volume {
       const far = Math.sqrt(sq(x - cx) + sq(y - cy) + sq((z - high) * 0.62));
       if (was || z < high) return was;
       if (z < high + 1.4) return within(far, 10.4, 12.6) ? M.gold : was;
-      return within(far, 11, 12.2) ? M.pane : was;
+      // (it is of glass right through: one looks through one pane then, and not through two)
+      return far < 12.2 ? M.pane : was;
     },
     [cx - 13, cy - 13, high, cx + 13, cy + 13, v.sz],
   );
