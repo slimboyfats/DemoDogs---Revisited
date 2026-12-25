@@ -5,15 +5,19 @@ import { bang } from '../fx/arena';
 import { burns, pops } from '../fx/arsenal';
 import { glows, roars } from '../fx/tricks';
 import type { Game } from '../game/game';
-import type { Vehicle } from '../game/vehicle';
+import type { Prey, Vehicle } from '../game/vehicle';
 import type { Coming } from '../game/wonder';
 import { SHELL } from '../models/gear';
+import { turn } from '../world/course';
 import { blow, type Blow } from './blow';
 import type { Gear } from './gear';
 import { Lasting, type Run } from './trick';
 
 /** Its barrel glows for so long before it goes off: that is seen, and heard, by whoever it points at. */
-const WARMS = 0.34;
+const WARMS = 0.4;
+/** The turret goes round to where they are; how far on from there it swings at the last moment, to where
+ * they will be. */
+const LEADS = 0.5;
 /** How a shell flies: how fast, on top of how fast its tank goes; for how long at the most; how near to
  * somebody's hull it goes off, and no further under or over them than so; and how near to one in a bubble. */
 const FLIES = { fast: 960, for: 1.1, near: 12, over: 12, skin: 30 } as const;
@@ -73,9 +77,19 @@ export class Gun extends Lasting<Shoots> {
     return prey && 'load' in prey && prey.alive ? (prey as Vehicle) : null;
   }
 
+  /** Which way the turret of one has to point for a shell to be where somebody is by then. */
+  private leads(v: Vehicle, o: Prey): number {
+    const [dx, dy] = [o.x - v.x, o.y - v.y];
+    const t = Math.max(0, Math.hypot(dx, dy) - v.spec.big.mouths[0]![0]) / FLIES.fast;
+    const way = Math.atan2(dy + (o.vy - v.vy) * t, dx + (o.vx - v.vx) * t);
+    const on = turn(v.a + v.aim, way);
+    return v.aim + Math.max(-LEADS, Math.min(LEADS, on));
+  }
+
   private shoots(v: Vehicle): void {
     const { game } = this;
     const { prey } = v;
+    if (prey?.alive) v.aim = this.leads(v, prey);
     const [x, y, z] = v.muzzle(v.spec.big);
     const a = v.a + v.aim;
     const [c, s] = [Math.cos(a), Math.sin(a)];
@@ -177,10 +191,10 @@ export class Gun extends Lasting<Shoots> {
     const tell = (x: number, y: number, t: number): void => {
       if (!first || t < first.in) first = { x, y, in: t };
     };
-    for (const { v: by } of this.all.filter((r) => !r.done))
-      if (this.aimed(by) === v) {
-        const far = Math.hypot(v.x - by.x, v.y - by.y);
-        tell(by.x, by.y, WARMS + far / FLIES.fast);
+    for (const r of this.all)
+      if (!r.done && this.aimed(r.v) === v) {
+        const { x, y } = r.v;
+        tell(x, y, WARMS - this.age(r) + Math.hypot(v.x - x, v.y - y) / FLIES.fast);
       }
     for (const m of this.shells) {
       if (m.on !== v) continue;

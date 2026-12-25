@@ -22,6 +22,8 @@ export interface Trick {
   pace?(v: Vehicle): number;
   /** Whether nothing gets at one, and nothing comes off it. */
   shields?(v: Vehicle): boolean;
+  /** How much more one weighs to all that stands in its way. */
+  weighs?(v: Vehicle): number;
   /** How much more of what the others have at home it gets at one go. */
   digs?(v: Vehicle): number;
   /** What of it is there first for somebody: where from, and in how many seconds. */
@@ -42,6 +44,8 @@ export interface Run {
 /** A trick that goes on for a while. */
 export abstract class Lasting<R extends Run> implements Trick {
   protected readonly all: R[] = [];
+  /** How many steps there have been. */
+  protected n = 0;
 
   constructor(protected readonly game: Game) {}
 
@@ -70,6 +74,7 @@ export abstract class Lasting<R extends Run> implements Trick {
   }
 
   step(dt: number): void {
+    this.n++;
     for (const r of [...this.all])
       if (r.v.alive && this.game.time < r.till) this.goes(r, dt);
       else this.ends(r);

@@ -7,17 +7,24 @@ import type { Coming } from '../game/wonder';
 import { turn } from '../world/course';
 import { open } from './blow';
 import { Bubble } from './bubble';
+import { Darts } from './darts';
 import { gearIn, type Gear } from './gear';
+import { Grab } from './grab';
 import { Gun } from './gun';
 import { Kick } from './kick';
+import { Plough } from './plough';
 import { Rush } from './rush';
 import { Spring } from './spring';
+import { Squash } from './squash';
 import { TRICKS, type Kind, type Row } from './table';
+import { Trail } from './trail';
 import type { Trick } from './trick';
 
 /** How much longer it takes until a trick is there again where everybody is on their own, as seven others
  * have one there; and how much less for whoever drives and is behind, a part of it if they are all of that. */
 const FILLS = { teams: 1, solo: 1.35, behind: 0.45 } as const;
+/** Keys and wheels point that far to the side of the nose, in radians. */
+const KEYS = 0.7;
 
 /**
  * Every make has a trick of its own, and there is no other button for it: it is what the one for things
@@ -28,6 +35,8 @@ const FILLS = { teams: 1, solo: 1.35, behind: 0.45 } as const;
 export class Tricks {
   /** How far each of them is on its way to have its trick again, 0 to 1. */
   private readonly fills: number[] = [];
+  /** Which way the hands of each point. */
+  private readonly ways = new Map<Vehicle, number>();
   /** Those who let theirs go in this step, and what their hands were like. */
   private readonly pressed = new Map<Vehicle, Controls>();
   private readonly by: Readonly<Record<Kind, Trick>>;
@@ -38,21 +47,20 @@ export class Tricks {
     private readonly game: Game,
     private readonly bout: Bout,
   ) {
-    this.gear = gearIn(game.r);
-    const none = new Kick(game, this.gear);
+    const gear = (this.gear = gearIn(game.r));
     this.by = {
-      rush: new Rush(game, this.gear),
-      darts: none,
-      spring: new Spring(game, bout, this.gear),
-      kick: none,
-      trail: none,
-      plough: none,
-      gun: new Gun(game, this.gear),
-      throw: none,
-      roll: none,
+      rush: new Rush(game, gear),
+      darts: new Darts(game, gear),
+      spring: new Spring(game, bout, gear),
+      kick: new Kick(game, gear),
+      trail: new Trail(game),
+      plough: new Plough(game, gear),
+      gun: new Gun(game, gear),
+      throw: new Grab(game, gear),
+      roll: new Squash(game, gear),
       bubble: new Bubble(game),
     };
-    this.all = [...new Set(Object.values(this.by))];
+    this.all = Object.values(this.by);
   }
 
   /** What one has for a trick, if its make has one and they are not switched off. */
@@ -122,8 +130,30 @@ export class Tricks {
     }
   }
 
+  /** So much of one's trick is there again at once: it came to nothing. */
+  gives(v: Vehicle, part: number): void {
+    this.fills[this.game.who(v)] = part;
+  }
+
   // ---- what others ask
 
+  /** What the hands of one come to in this step of the rules. */
+  drives(v: Vehicle, c: Controls): Controls {
+    this.ways.set(v, c.want ?? v.a + c.steer * KEYS);
+    return this.hands(v, c);
+  }
+
+  /** The shells of the big guns, on their way. */
+  get shells(): Gun['shells'] {
+    return (this.by.gun as Gun).shells;
+  }
+
+  /** Which way whoever drives one points. */
+  way(v: Vehicle): number {
+    return this.ways.get(v) ?? v.a;
+  }
+
+  /** The same for the picture, which may ask what will be, as often as it likes. */
   hands(v: Vehicle, c: Controls): Controls {
     for (const t of this.all) if (t.has?.(v)) return { ...idle(), jump: c.jump };
     return this.of(v)?.hands?.(v, c) ?? c;
@@ -143,6 +173,10 @@ export class Tricks {
 
   digs(v: Vehicle): number {
     return this.of(v)?.digs?.(v) ?? 1;
+  }
+
+  weighs(v: Vehicle): number {
+    return this.of(v)?.weighs?.(v) ?? 1;
   }
 
   /** What of all that is there first for somebody. */

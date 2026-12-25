@@ -130,7 +130,7 @@ export class Smash {
     const worth = bout.chains.thing(v, s);
     const heft = Math.min(1, (worth - HEFT.from) / (HEFT.all - HEFT.from));
     if (heft <= 0) return;
-    const keep = 1 - (HEFT.costs * heft) / Math.max(1, v.spec.mass);
+    const keep = 1 - (HEFT.costs * heft) / Math.max(1, bout.weighs(v));
     v.vx *= keep;
     v.vy *= keep;
     game.fx.jolt(x, y, 1 + heft * 4);
@@ -198,7 +198,7 @@ export class Smash {
   }
 
   private slows(v: Vehicle, mass: number): void {
-    const keep = 1 - (COSTS * mass) / (mass + v.spec.mass);
+    const keep = 1 - (COSTS * mass) / (mass + this.bout.weighs(v));
     v.vx *= keep;
     v.vy *= keep;
   }

@@ -800,6 +800,11 @@ export class Bout {
 
   // ---- what is done to those who carry
 
+  /** What one weighs to all that stands in its way. */
+  weighs(v: Vehicle): number {
+    return v.spec.mass * this.tricks.weighs(v);
+  }
+
   /** How much of the harm it could do something does to a vehicle: its pile takes the rest. */
   covers(v: Vehicle): number {
     return 1 - (1 - COVER.least) * Math.min(1, (v.load?.n ?? 0) / COVER.by);

@@ -1,9 +1,13 @@
 import { M } from '../engine/materials';
-import type { Vec3 } from '../engine/math';
+import { apply, type Mat4, type Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
+import type { Vehicle } from '../game/vehicle';
 import type { Effects } from './effects';
 
 /** What there is to be seen of the tricks of each make. */
+
+/** A vehicle as the picture has it. */
+type Shown = Pick<Vehicle, 'x' | 'y' | 'z' | 'a' | 'vx' | 'vy' | 'spec'>;
 
 const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
 
@@ -188,22 +192,19 @@ export function bursts(fx: Effects, x: number, y: number, z: number, r: number):
   }
 }
 
-/** Two red lights at the points of the horns, for as long as it goes at somebody. */
+/** Lights at the points of what one has on its nose, for as long as it goes at somebody: so far on from its
+ * middle, to each side of it, and up. */
 export function flares(
   r: Renderer,
-  x: number,
-  y: number,
-  z: number,
-  a: number,
-  long: number,
+  { x, y, z, a }: Shown,
+  [on, side, up]: Vec3,
   m: number,
   t: number,
 ): void {
   const [c, s] = [Math.cos(a), Math.sin(a)];
-  for (const side of [-21, 21]) {
-    const on = long + 23;
-    const much = 0.6 + 0.2 * Math.sin(t * 40 + side);
-    r.halos.add(x + c * on - s * side, y + s * on + c * side, z + 28, 34, 0, 0, m, much);
+  for (const w of side ? [-side, side] : [0]) {
+    const much = 0.6 + 0.2 * Math.sin(t * 40 + w);
+    r.halos.add(x + c * on - s * w, y + s * on + c * w, z + up, 34, 0, 0, m, much);
   }
 }
 
@@ -276,5 +277,226 @@ export function boings(fx: Effects, x: number, y: number, z: number, m: number):
         glow: 0.35,
         drag: 2,
       });
+  }
+}
+
+/** The way a wasp has darted: dashes in black and yellow that stay in the air for a moment, and the wind of
+ * it to both sides. */
+export function stings(fx: Effects, { x, y, z, a, vx, vy, spec }: Shown, tick: number): void {
+  if (!fx.seen(x, y)) return;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const { long, wide } = spec.hull;
+  const back = long + 4;
+  fx.cubes.add({
+    x: x - c * back,
+    y: y - s * back,
+    z: z + 13,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    size: 10,
+    life: 0.62,
+    m: Math.floor(tick / 5) % 2 ? M.coal : M.petalYellow,
+    glow: 0.3,
+    fall: 0,
+    turn: a,
+  });
+  if (tick % 2) return;
+  for (const side of [-1, 1])
+    fx.cubes.add({
+      x: x + c * half(fx) * long - s * side * (wide + 5),
+      y: y + s * half(fx) * long + c * side * (wide + 5),
+      z: z + 6 + fx.cubes.roll() * 18,
+      vx: vx * 0.25,
+      vy: vy * 0.25,
+      vz: 0,
+      size: 3,
+      life: 0.16,
+      m: M.white,
+      glow: 0.3,
+      fall: 0,
+      streak: 0.1,
+    });
+}
+
+/** The tail pipes of one that will soon set the ground on fire: a small flame flickers in each. */
+export function pilots(r: Renderer, on: Mat4, long: number, t: number): void {
+  for (const side of [-9, 9]) {
+    const k = 0.75 + 0.25 * Math.sin(t * 37 + side) + 0.15 * Math.sin(t * 61);
+    for (const [back, size, m] of [
+      [2, 7.5, M.fire],
+      [7, 6, M.fireGold],
+      [12, 4, M.fire],
+    ] as const) {
+      const [x, y, z] = apply(on, [-long - back * k, side, 11 + back * 0.4]);
+      r.cubes.add(x, y, z, size * k, t * 6 + back, 0, m, 0.8, 0);
+    }
+    const [x, y, z] = apply(on, [-long - 8, side, 13]);
+    r.halos.add(x, y, z, 30, 0, 0, M.fireGold, 0.35 * k);
+  }
+}
+
+/** Both rear wheels catch fire at once: a burst of flames to the sides and behind. */
+export function lights(fx: Effects, { x, y, z, a, spec }: Shown): void {
+  if (!fx.seen(x, y)) return;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const { long, wide } = spec.hull;
+  const { cubes } = fx;
+  for (const side of [-1, 1])
+    for (let i = 0; i < 12; i++) {
+      const v = 70 + cubes.roll() * 190;
+      cubes.add({
+        x: x - c * long * 0.8 - s * side * wide,
+        y: y - s * long * 0.8 + c * side * wide,
+        z: z + 6,
+        vx: -c * v - s * side * v * 0.6,
+        vy: -s * v + c * side * v * 0.6,
+        vz: 40 + cubes.roll() * 130,
+        size: 9 + cubes.roll() * 9,
+        life: 0.25 + cubes.roll() * 0.25,
+        m: i % 3 ? M.fire : M.fireGold,
+        from: 0.5,
+        drag: 3,
+        burnt: cubes.roll() * 0.3,
+        puff: 0.8,
+      });
+    }
+}
+
+/** Of how many cubes a flame is made, how high they go up in it, how wide it is, and how often a second one
+ * of them does that. */
+const FLAME = { n: 6, high: 34, wide: 7, fast: 1.5 } as const;
+
+/** One flame of a wall of them, as high as `k` says (0 to 1): cubes that go up in it one after another, gold at
+ * its foot and red at its tip, smaller and smaller. `t`: its own time, so that no two are alike. */
+export function blazes(
+  r: Renderer,
+  fx: Effects,
+  x: number,
+  y: number,
+  z: number,
+  k: number,
+  t: number,
+): void {
+  const { n, high, wide, fast } = FLAME;
+  for (let i = 0; i < n; i++) {
+    const on = t * fast + i / n;
+    const p = on - Math.floor(on);
+    // each time it goes up elsewhere
+    const a = (Math.floor(on) * 2.4 + i * 1.9) % 6.28;
+    const out = wide * (1 - p * 0.7);
+    const sways = Math.sin(t * 9 + i) * 3 * p;
+    const m = p < 0.22 ? M.fireGold : p < 0.62 ? M.orange : M.signalRed;
+    r.cubes.add(
+      x + Math.cos(a) * out + sways,
+      y + Math.sin(a) * out,
+      z + 3 + p * high * k,
+      (15 - 10 * p) * (0.35 + 0.65 * k),
+      a + p * 2,
+      p * 0.7,
+      m,
+      0.62 - 0.3 * p,
+      0,
+    );
+  }
+  if (fx.cubes.roll() > 0.05) return;
+  fx.cubes.add({
+    x: x + half(fx) * 16,
+    y: y + half(fx) * 16,
+    z: z + 24,
+    vx: half(fx) * 20,
+    vy: half(fx) * 20,
+    vz: 50 + fx.cubes.roll() * 50,
+    size: 3 + fx.cubes.roll() * 4,
+    life: 0.5 + fx.cubes.roll() * 0.5,
+    m: fx.cubes.roll() < 0.5 ? M.orange : M.coal,
+    glow: 0.3,
+    fall: -30,
+  });
+}
+
+/** What a blade that is down throws up: earth over its edge, off to both sides. */
+export function throwsUp(
+  fx: Effects,
+  { x, y, z, a, vx, vy }: Shown,
+  on: number,
+  wide: number,
+  m: number,
+): void {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const { cubes } = fx;
+  for (const side of [-1, 1]) {
+    const out = wide * (0.35 + cubes.roll() * 0.65);
+    const v = 110 + cubes.roll() * 150;
+    cubes.add({
+      x: x + c * on - s * side * out,
+      y: y + s * on + c * side * out,
+      z: z + 4,
+      vx: vx * 0.55 - s * side * v,
+      vy: vy * 0.55 + c * side * v,
+      vz: 60 + cubes.roll() * 130,
+      size: 4 + cubes.roll() * 6,
+      life: 0.45 + cubes.roll() * 0.35,
+      m,
+    });
+    if (cubes.roll() < 0.3)
+      fx.dust(x + c * on - s * side * wide, y + s * on + c * side * wide, z + 3, M.puff, 12);
+  }
+}
+
+/** Two amber lamps on the roof of something wide, that go round. */
+export function lamps(r: Renderer, { x, y, z, a, spec }: Shown, t: number): void {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const up = z + spec.hull.high + 26;
+  for (const side of [-1, 1]) {
+    const w = side * spec.hull.wide * 0.8;
+    const [px, py] = [x - s * w, y + c * w];
+    const shines = Math.max(0, Math.sin(t * 13 + side * 1.6));
+    r.cubes.add(px, py, up, 6, a, 0, M.amber, 0.3 + 0.7 * shines, 0);
+    r.halos.add(px, py, up, 22 + 22 * shines, 0, 0, M.amber, 0.1 + 0.35 * shines);
+  }
+}
+
+/** The jets in the feet of a mech that leaps at somebody. */
+export function jets(fx: Effects, { x, y, z, a, vx, vy, spec }: Shown): void {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const { cubes } = fx;
+  for (const side of [-1, 1])
+    cubes.add({
+      x: x - c * 10 - s * side * spec.hull.wide * 0.6,
+      y: y - s * 10 + c * side * spec.hull.wide * 0.6,
+      z: z + 5,
+      vx: vx * 0.2 - c * 90 + half(fx) * 40,
+      vy: vy * 0.2 - s * 90 + half(fx) * 40,
+      vz: -60 - cubes.roll() * 60,
+      size: 11 + cubes.roll() * 8,
+      life: 0.22 + cubes.roll() * 0.16,
+      m: M.fire,
+      from: 0.6,
+      burnt: cubes.roll() * 0.25,
+      puff: 0.8,
+    });
+}
+
+/** Somebody has been rolled flat there: a ring of dust and earth goes out all round, low over the ground. */
+export function flattens(fx: Effects, x: number, y: number, z: number, m: number): void {
+  const { cubes } = fx;
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const v = 250 + cubes.roll() * 130;
+    cubes.add({
+      x: x + c * 22,
+      y: y + s * 22,
+      z: z + 3,
+      vx: c * v,
+      vy: s * v,
+      vz: 12 + cubes.roll() * 30,
+      size: 7 + cubes.roll() * 7,
+      life: 0.34 + cubes.roll() * 0.2,
+      m: i % 3 ? m : M.white,
+      from: 0.6,
+      drag: 3.6,
+    });
   }
 }

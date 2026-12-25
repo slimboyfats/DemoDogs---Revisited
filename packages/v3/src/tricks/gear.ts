@@ -10,8 +10,9 @@ import {
 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import type { Vehicle } from '../game/vehicle';
-import { HOOF, HORNS, PLATE, WAND } from '../models/gear';
+import { CLAW, HOOF, HORNS, PLATE, PLOUGH, SPIKE, STING, WAND } from '../models/gear';
 import { thing } from '../work/shelf';
+import { pilots } from '../fx/tricks';
 import type { Kind } from './table';
 
 /** How far the hooves come out, how far apart they are and how high over the ground; and how far they stick
@@ -20,6 +21,9 @@ const HOOVES = { out: 92, apart: 11, up: 17, waits: 3 } as const;
 /** The coil of the great spring: how thick it is, how often it goes round, and how long it is at its
  * longest. */
 const COIL = { r: 8.5, rounds: 4, each: 11, long: 46 } as const;
+/** The blade of a plough: how far ahead of the nose it is, how much higher up while it waits, and how much
+ * smaller it is folded. */
+const BLADE = { x: 16, up: 8, small: 0.52 } as const;
 
 const all = new WeakMap<Renderer, Gear>();
 /** What everybody wears for their trick, handed to the chip once. */
@@ -41,6 +45,10 @@ export class Gear {
   private readonly hoof: Handle;
   private readonly plate: Handle;
   private readonly wand: Handle;
+  private readonly sting: Handle;
+  private readonly plough: Handle;
+  private readonly claw: Handle;
+  private readonly spike: Handle;
   private readonly at: Mat4 = identity();
 
   constructor(r: Renderer) {
@@ -52,6 +60,10 @@ export class Gear {
     this.hoof = look('hoof');
     this.plate = look('plate');
     this.wand = look('wand', PASS.picture);
+    this.sting = look('sting');
+    this.plough = look('plough');
+    this.claw = look('claw');
+    this.spike = look('spike');
   }
 
   /** One is ready, or at it: what it wears for that. `v`: as it is shown. */
@@ -67,6 +79,51 @@ export class Gear {
       const sways = rotation(1, 0.12 * Math.sin(time * 3));
       const to = translation(-long + 8, 0, v.high - 8);
       r.draw(this.wand, chain(on, to, sways, translation(-WAND.deep / 2, -WAND.wide / 2, 0)));
+    } else if (kind === 'darts')
+      r.draw(this.sting, chain(on, translation(long - 9, -STING.wide / 2, 4)));
+    else if (kind === 'trail') pilots(r, on, long, time);
+    else if (kind === 'plough') this.blade(r, v, 0);
+    else if (kind === 'throw') this.claws(r, v);
+    else if (kind === 'roll') this.spikes(r, v);
+  }
+
+  /** The blade of a plough, `down` 0 to 1: folded up small on its nose, or down over the ground. */
+  blade(r: Renderer, v: Vehicle, down: number): void {
+    const { x, up, small } = BLADE;
+    const k = small + (1 - small) * down;
+    const { deep, wide } = PLOUGH;
+    const at = [v.spec.hull.long + x * k, -(wide / 2) * k, 2 + up * (1 - down)] as const;
+    const m = chain(v.frames(0, 1, this.at), translation(...at));
+    for (let i = 0; i < 12; i++) m[i]! *= k;
+    // its arms are behind it
+    r.draw(this.plough, chain(m, translation(-deep / 2, 0, 0)));
+  }
+
+  /** Hands at the ends of both arms of a mech, that open and close. */
+  private claws(r: Renderer, v: Vehicle): void {
+    const { part, twin, mouths } = v.spec.gun;
+    const rig = v.settle();
+    const [x, y, z] = mouths[0]!;
+    for (const name of [part, twin])
+      if (name && !rig.part(name).gone) {
+        const to = translation(x - 4, y - CLAW.wide / 2, z - CLAW.wide / 2);
+        r.draw(this.claw, chain(rig.part(name).m, to));
+      }
+  }
+
+  /** Spikes out of the hubs of its wheels. */
+  private spikes(r: Renderer, v: Vehicle): void {
+    const on = v.frames(0, 1, this.at);
+    const { feet, hull, wheel } = v.spec;
+    for (const { x, y } of feet) {
+      const side = Math.sign(y);
+      const to = translation(x, side * (hull.wide + 1), wheel - v.rises);
+      const round = rotation(0, (side * v.ran) / wheel);
+      const out = rotation(2, (side * Math.PI) / 2);
+      r.draw(
+        this.spike,
+        chain(on, to, out, round, translation(0, -SPIKE.wide / 2, -SPIKE.wide / 2)),
+      );
     }
   }
 

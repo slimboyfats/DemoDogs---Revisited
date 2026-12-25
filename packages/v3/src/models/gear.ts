@@ -128,3 +128,104 @@ export function wand(): Volume {
   });
   return v;
 }
+
+/** The sting on the nose of a wasp: a lance in black and yellow, with a point of steel. */
+export const STING = { long: 50, wide: 17 } as const;
+export function sting(): Volume {
+  const { long, wide } = STING;
+  const v = new Volume(long, wide, wide);
+  const c = wide / 2;
+  const thick = curve([
+    [0, 8],
+    [4, 8.2],
+    [6, 6.4],
+    [30, 4.6],
+    [40, 3],
+    [50, 0.7],
+  ]);
+  v.shape((x, y, z) => {
+    if (Math.hypot(y - c, z - c) > thick(x)) return 0;
+    if (x < 5) return x < 2 ? M.gun : M.chrome;
+    if (x > 39) return M.chrome;
+    return Math.floor((x - 5) / 5) % 2 ? M.coal : M.petalYellow;
+  });
+  return v;
+}
+
+/** The blade of a plough, as wide as three cars: a wedge that is furthest ahead in its middle, hollow so
+ * that all it takes up goes over its edge to the side. */
+export const PLOUGH = { deep: 40, wide: 92, high: 30 } as const;
+export function plough(): Volume {
+  const { deep, wide, high } = PLOUGH;
+  const v = new Volume(deep, wide, high);
+  const c = wide / 2;
+  v.shape((x, y, z) => {
+    const side = Math.abs(y - c);
+    // hollow: its foot and its upper edge are further ahead than what is between them
+    const up = z / high - 0.45;
+    const front = deep - 3 - side * 0.5 - 7 + up * up * 26;
+    const back = x - front;
+    if (back > 0 || back < -5) {
+      // what holds it: two arms and a beam
+      const arm = within(side, 11, 15) && within(z, 7, 13) && x < front;
+      return arm ? M.steelDark : 0;
+    }
+    if (z < 4) return M.steel;
+    if (z > high - 3) return M.black;
+    if (z > high - 11) return Math.floor((side + z) / 7) % 2 ? M.coal : M.petalYellow;
+    return back < -3 ? M.orangeDark : M.petalYellow;
+  });
+  return v;
+}
+
+/** A hand of a mech: three fingers round a disc, open. */
+export const CLAW = { long: 26, wide: 31 } as const;
+export function claw(): Volume {
+  const { long, wide } = CLAW;
+  const v = new Volume(long, wide, wide);
+  const c = wide / 2;
+  const out = curve([
+    [0, 5],
+    [6, 11],
+    [13, 13.4],
+    [20, 11.5],
+    [26, 7],
+  ]);
+  v.shape((x, y, z) => {
+    const [dy, dz] = [y - c, z - c];
+    const r = Math.hypot(dy, dz);
+    if (x < 5 && r < 7.5) return x < 2 ? M.gun : M.orangeDark;
+    const thick = x < 18 ? 2.7 : 2.7 - (x - 18) * 0.16;
+    if (Math.abs(r - out(x)) > thick) return 0;
+    // one finger up, two down to the sides
+    const a = Math.atan2(dy, dz);
+    const third = (Math.PI * 2) / 3;
+    const off = Math.abs(a - Math.round(a / third) * third) * r;
+    if (off > 3.4) return 0;
+    if (x > 21) return M.chrome;
+    return within(x, 11, 14) ? M.coal : M.orange;
+  });
+  return v;
+}
+
+/** What sticks out of the hubs of a monster's wheels: a spike with a thread of red round it. */
+export const SPIKE = { long: 21, wide: 15 } as const;
+export function spike(): Volume {
+  const { long, wide } = SPIKE;
+  const v = new Volume(long, wide, wide);
+  const c = wide / 2;
+  const thick = curve([
+    [0, 7],
+    [3, 7],
+    [5, 5],
+    [21, 0.8],
+  ]);
+  v.shape((x, y, z) => {
+    const r = Math.hypot(y - c, z - c);
+    if (r > thick(x)) return 0;
+    if (x < 3) return r > 4.6 ? M.gun : M.chrome;
+    const round = (Math.atan2(z - c, y - c) / Math.PI / 2 + 1 + x / 9) % 1;
+    return round < 0.4 ? M.signalRed : M.chrome;
+  });
+  return v;
+}

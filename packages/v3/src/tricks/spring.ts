@@ -4,24 +4,24 @@ import { ring } from '../game/lobs';
 import type { Bout } from '../game/bout';
 import type { Game } from '../game/game';
 import type { Controls, Vehicle } from '../game/vehicle';
-import { turn } from '../world/course';
-import { open } from './blow';
 import type { Gear } from './gear';
+import { seeks, weigh, type Spot } from './seeks';
 import { Lasting, type Run } from './trick';
 
 /** How fast it goes up, as strong as it pulls down on earth and on the moon; and for how long it is up
  * there before it comes down by itself. */
 const UP = { earth: 300, moon: 185, hangs: 0.86, moonHangs: 1.25 } as const;
-/** Whom it goes for: no further off and no further beside its nose than that; how fast it gets there at
- * the most, and how hard it can still turn on its way, a second. */
-const AIMS = { far: 520, off: 1, fast: 560, turns: 760 } as const;
+/** Whom it goes for: no further off and no further beside its nose than that; how much further off what the
+ * others have at home counts for; how fast it gets there at the most, and how hard it can still turn on its
+ * way, a second. */
+const AIMS = { far: 520, off: 1, planet: 1.3, fast: 560, turns: 760 } as const;
 /** For how long it can take in all: something is wrong if it is not down by then. */
 const MOST = 4;
 /** How big the ring is about whoever it goes for. */
 const RING = 2.1;
 
 interface Bounces extends Run {
-  readonly on: { x: number; y: number; vx: number; vy: number; alive: boolean } | null;
+  readonly on: (Spot & { readonly alive: boolean }) | null;
   /** From when on it comes down. */
   readonly down: number;
   fell: boolean;
@@ -62,18 +62,13 @@ export class Spring extends Lasting<Bounces> {
 
   /** Whom it goes for, or what the others have at home. */
   private after(v: Vehicle, way: number): Bounces['on'] {
-    let least = Infinity;
-    let is: Bounces['on'] = null;
-    const weigh = (o: NonNullable<Bounces['on']>, more: number): void => {
-      const far = Math.hypot(o.x - v.x, o.y - v.y);
-      const a = Math.atan2(o.y - v.y, o.x - v.x);
-      const off = Math.min(Math.abs(turn(v.a, a)), Math.abs(turn(way, a)));
-      if (far > AIMS.far || off > AIMS.off) return;
-      const much = far * (1 + off) * more;
-      if (much < least) [least, is] = [much, o];
-    };
-    for (const o of this.game.vehicles) if (open(this.game, v, o)) weigh(o, 1);
-    for (const p of this.bout.planets) if (p.k !== v.team && p.alive) weigh(p, 1.3);
+    let is: Bounces['on'] = seeks(this.game, v, way, AIMS);
+    let least = is ? weigh(v, way, AIMS, is) : Infinity;
+    for (const p of this.bout.planets) {
+      if (p.k === v.team || !p.alive) continue;
+      const much = weigh(v, way, AIMS, p) * AIMS.planet;
+      if (much < least) [least, is] = [much, p];
+    }
     return is;
   }
 

@@ -967,7 +967,7 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
-      if (running && this.bout) c = this.bout.tricks.hands(v, c);
+      if (running && this.bout) c = this.bout.tricks.drives(v, c);
       const thump = v.step(this.dt, c, this.footing(v));
       if (v.flying) this.did(v, 'air', this.dt);
       this.find(v);
@@ -2245,7 +2245,8 @@ export class Game {
   /** In through the wall of a house, or out of it again: it costs some speed, and a car some of its
    * nose. One that is too slow is stopped by it, as by anything that stands. */
   private enter(v: Vehicle, s: Solid, { x, y, z, v: speed }: Touch): boolean {
-    const { ram, mass } = v.spec;
+    const { ram } = v.spec;
+    const mass = this.bout?.weighs(v) ?? v.spec.mass;
     const { breach, each } = this.bout ? WALLS : HOUSES;
     if (Math.max(speed, v.flying ? -v.vz : 0) * ram < breach) return false;
     this.bout?.smash.breaks(v, s, { x, y, z });

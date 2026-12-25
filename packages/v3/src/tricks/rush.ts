@@ -9,6 +9,7 @@ import type { Coming } from '../game/wonder';
 import { turn } from '../world/course';
 import { blow, open, type Blow } from './blow';
 import type { Gear } from './gear';
+import { leads, seeks } from './seeks';
 import { Lasting, type Run } from './trick';
 
 /** For how many seconds it goes at somebody, how much faster than on a boost, and whom it goes for: no
@@ -84,25 +85,8 @@ export class Rush extends Lasting<Rushes> {
     const r = this.of(v);
     if (!r) return c;
     const gas = { ...c, gas: 1, brake: false, boost: false, jump: false };
-    const to = r.on ? null : this.after(v, c.want ?? v.a);
-    if (!to) return gas;
-    const t = Math.min(0.6, Math.hypot(to.x - v.x, to.y - v.y) / Math.max(300, v.speed));
-    return { ...gas, want: Math.atan2(to.y + to.vy * t - v.y, to.x + to.vx * t - v.x) };
-  }
-
-  private after(v: Vehicle, way: number): Vehicle | null {
-    let least = Infinity;
-    let is: Vehicle | null = null;
-    for (const o of this.game.vehicles) {
-      if (!open(this.game, v, o)) continue;
-      const far = Math.hypot(o.x - v.x, o.y - v.y);
-      const a = Math.atan2(o.y - v.y, o.x - v.x);
-      const off = Math.min(Math.abs(turn(v.a, a)), Math.abs(turn(way, a)));
-      if (far > GOES.far || off > GOES.off) continue;
-      const much = far * (1 + off);
-      if (much < least) [least, is] = [much, o];
-    }
-    return is;
+    const to = r.on ? null : seeks(this.game, v, c.want ?? v.a, GOES);
+    return to ? { ...gas, want: leads(v, to, Math.max(300, v.speed))[0] } : gas;
   }
 
   has(v: Vehicle): boolean {
@@ -234,7 +218,7 @@ export class Rush extends Lasting<Rushes> {
     for (const { v } of this.all) {
       const is = game.shown(v);
       this.gear.wears(r, 'rush', is, game.time);
-      flares(r, is.x, is.y, is.z, is.a, is.spec.hull.long, M.signalRed, game.time);
+      flares(r, is, [is.spec.hull.long + 23, 21, 28], M.signalRed, game.time);
     }
   }
 
