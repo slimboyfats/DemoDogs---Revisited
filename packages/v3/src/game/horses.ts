@@ -54,8 +54,9 @@ const SEEMS = {
 } as const;
 /** So far about a carousel nothing else comes down. */
 const KEEPS = 170;
-/** From how far off one is told of it. */
-const TOLD = 2600;
+/** From how far off one is told of it: whoever is further from there has no use for it, as the last of
+ * them are tired by the time one gets there. */
+const TOLD = 1700;
 
 const TIPS = ['Ram the carousel and run down its horses for blocks'] as const;
 const DOES = ['stands', 'runs', 'away', 'comes'] as const;

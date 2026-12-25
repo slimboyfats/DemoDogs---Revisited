@@ -420,7 +420,7 @@ export class Burglar implements Wonder {
     }
     if (of.length > KEEPS) of.splice(0, of.length - KEEPS);
     saucer.gulps();
-    game.noise('stack', saucer.x, saucer.y, 0.6, 0.8 + (0.8 * this.cubes) / HOARD.full);
+    game.noise('stack', saucer.x, saucer.y, 0.6, Math.min(1, this.cubes / HOARD.full));
   }
 
   // ---- off with it all

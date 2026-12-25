@@ -175,6 +175,10 @@ type Path = readonly (readonly [after: number, hertz: number])[];
 /** The steps of a tune that goes up and never sounds wrong, in half steps. */
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28] as const;
 
+/** Which of them a voice is: from 0, the lowest, to 1, the highest, and beyond that it stays there. */
+const climbs = (voice: number): number =>
+  SCALE[Math.floor(Math.max(0, Math.min(1, voice)) * (SCALE.length - 1))]!;
+
 /** Where in the scale a note is, in half steps from the A above the middle C. */
 const hertz = (half: number): number => 440 * 2 ** (half / 12);
 
@@ -976,7 +980,7 @@ export class Sound {
       case 'domino': {
         // a rock as high as a house knocks against the next one: stone on stone, and a note that
         // climbs with each of them
-        const f = hertz(SCALE[Math.floor(voice * (SCALE.length - 1))]! - 24);
+        const f = hertz(climbs(voice) - 24);
         puff(0.04, 1900 * jit, 1.4, 1.5 * v, 'bandpass', 0.6);
         puff(0.3, 240, 0.8, 1.9 * v, 'lowpass', 0.4);
         tone(f, 0.5, 0.95 * v, 'triangle', 0.98);
@@ -1191,13 +1195,12 @@ export class Sound {
         // and off again, up to what there is at home: wood on wood, and a bell that climbs
         puff(0.03, 1500 * jit, 2.2, 1 * v);
         tone(330 * jit, 0.05, 0.22 * v, 'triangle', 0.7);
-        const up = SCALE[Math.floor(voice * (SCALE.length - 1))]!;
-        tone(hertz(up + 3), 0.2, 0.1 * v, 'sine', 1);
+        tone(hertz(climbs(voice) + 3), 0.2, 0.1 * v, 'sine', 1);
         break;
       }
       case 'snatch': {
         // it was somebody else's: a coin, and the next one higher
-        const f = hertz(SCALE[Math.floor(voice * (SCALE.length - 1))]! + 8);
+        const f = hertz(climbs(voice) + 8);
         tone(f, 0.05, 0.1 * v, 'square');
         tone(f * 1.5, 0.13, 0.1 * v, 'square', 1, 0.035);
         puff(0.014, 4200, 1.6, 0.4 * v);

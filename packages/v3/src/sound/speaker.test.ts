@@ -3,15 +3,20 @@ import type { Noise } from '../game/game';
 import { Plug } from './plug';
 import { Speaker } from './speaker';
 
-/** Whatever is built out of: it takes all that is told to it, and knows what it leads to. */
+/** What is no number stops a real one, and the page with it. */
+const takes = (value: number): void => {
+  if (!Number.isFinite(value)) throw new TypeError('no number');
+};
+
+/** Whatever is built out of: it takes all numbers that are told to it, and knows what it leads to. */
 class Node {
   readonly to = new Set<unknown>();
   readonly param = {
     value: 0,
     automationRate: 'a-rate',
-    setValueAtTime: vi.fn(),
-    setTargetAtTime: vi.fn(),
-    exponentialRampToValueAtTime: vi.fn(),
+    setValueAtTime: vi.fn(takes),
+    setTargetAtTime: vi.fn(takes),
+    exponentialRampToValueAtTime: vi.fn(takes),
   };
   readonly gain = this.param;
   readonly frequency = this.param;
@@ -130,6 +135,15 @@ test('so does the first thing there is to hear, which is not lost by it', () => 
   expect(nodes).toBeGreaterThan(before);
   s.step();
   expect(ac.state).toBe('running');
+});
+
+test('a voice beyond the last note of the scale is that one', () => {
+  const s = new Speaker(0.7);
+  for (const what of ['stack', 'snatch', 'domino'] as const)
+    for (const voice of [-0.5, 0, 1, 1.6]) {
+      goes(s, made[0]!, 1);
+      expect(() => s.sound.hear([{ what, x: 10, y: 0, loud: 1, voice }], EAR)).not.toThrow();
+    }
 });
 
 test('with the sound turned all the way down it sleeps, and nothing is made that nobody hears', () => {
