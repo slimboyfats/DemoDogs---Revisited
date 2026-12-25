@@ -1,5 +1,5 @@
 import { HERE } from './here';
-import { work, type Done, type Job } from './jobs';
+import { given, work, type Done, type Job } from './jobs';
 
 interface Waiting {
   readonly job: Job;
@@ -8,6 +8,8 @@ interface Waiting {
   readonly then: (done: never) => void;
   /** Hears that it will not be done. */
   readonly dropped: (() => void) | undefined;
+  /** Whoever asks may have to do it after all: a builder gets a copy of what is in it. */
+  readonly copied: boolean;
 }
 
 /** How many jobs a builder has at a time: one in hand and one to go on with, so that none stands
@@ -75,12 +77,13 @@ export class Pool {
     then: (done: Done[J['kind']]) => void,
     rank: () => number = zero,
     dropped?: () => void,
+    copied = false,
   ): void {
     if (!this.builders.length) {
       then(work(job));
       return;
     }
-    this.waiting.push({ job, rank, then: then as (done: never) => void, dropped });
+    this.waiting.push({ job, rank, then: then as (done: never) => void, dropped, copied });
     this.deal();
   }
 
@@ -111,7 +114,7 @@ export class Pool {
       const id = this.next++;
       this.out.set(id, w!);
       b.busy += handsFor(w!.job);
-      b.w.postMessage({ id, job: w!.job });
+      b.w.postMessage({ id, job: w!.job }, w!.copied ? [] : given(w!.job));
     }
   }
 }
