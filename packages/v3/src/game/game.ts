@@ -2728,9 +2728,15 @@ export class Game {
       // one of them throws a long shadow
       if (!within(grown(area, 130), v.x, v.y)) continue;
       const is = this.shown(v);
-      is.settle().draw(r, v.running);
-      if (v.alive) v.load?.draw(r, is);
+      const { load } = v;
+      const rig = is.settle();
+      load?.rides(is);
+      if (load) r.flash(load.heap.flash);
+      rig.draw(r, v.running);
+      r.flash(0);
+      if (v.alive) load?.draw(r, is);
       this.finery.draw(v, is);
+      if (load) is.unsettle();
       this.under(is);
       if (is.boosting) this.flares(is);
     }

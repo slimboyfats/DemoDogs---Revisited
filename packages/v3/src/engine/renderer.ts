@@ -468,6 +468,11 @@ export class Renderer {
     return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
   }
 
+  /** What moves is so much lighter from here on, all of it: 0 is as it is, 1 nothing but white. */
+  flash(k: number): void {
+    this.all.own.fill(1 + k, 0, 3);
+  }
+
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
    * `ly` for each block it is high, its foot staying where it is. */
   draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
