@@ -95,4 +95,28 @@ describe('the ground from afar', () => {
     p.mend(-30, 30, 12);
     expect(point(p, ...burnt)).toEqual([160, 170, 80, 255]);
   });
+
+  test('is as it was before all that when a new round begins', () => {
+    const p = new Plain(gl, {});
+    p.lay(whole);
+    const all = rowsOf(floor, whole, 0, HIGH);
+    p.put(all);
+    const was = (Reflect.get(p, 'points') as Uint8Array).slice();
+    for (const [x, y] of [
+      [-60, 2],
+      [0, 30],
+      [3, 34],
+      [61, 63],
+    ] as const)
+      p.burn(x, y, 17);
+    // one of them is filled in again: nothing changes about it that lies under another
+    p.mend(0, 30, 17);
+    expect(point(p, 16, 7)).toEqual([...was.subarray((16 + 7 * WIDE) * 4, (17 + 7 * WIDE) * 4)]);
+    expect(Reflect.get(p, 'points')).not.toEqual(was);
+    p.anew();
+    expect(Reflect.get(p, 'points')).toEqual(was);
+    // and what burnt then does not come back with the better colours
+    p.refine(flat(1, 2, 3));
+    expect(point(p, 2, 1)).toEqual([1, 2, 3, 255]);
+  });
 });

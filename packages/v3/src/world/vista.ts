@@ -20,8 +20,9 @@ const RANKS = { hills: -2e6, quick: -9, fine: 9e4 } as const;
  * as nobody is to wait for it, and once more when there is nothing else to do.
  */
 export class Vista {
-  /** The ground as well as it is known. */
+  /** The ground as well as it is known, until the renderer has it; and how many strips there were. */
   private readonly strips = new Map<number, Rows>();
+  private came = 0;
   private hills: Hills | null = null;
   /** Whether it is what one looks at, and whether nobody ever does any more. */
   private on = false;
@@ -65,11 +66,11 @@ export class Vista {
   }
 
   private takes(strip: Rows, quick: boolean): void {
-    this.strips.set(strip.from, strip);
-    if (this.on)
-      if (quick) this.spread(strip);
-      else this.r.plain.refine(strip);
-    if (quick && this.strips.size === STRIPS) this.look(false);
+    if (this.left) return;
+    if (!this.on) this.strips.set(strip.from, strip);
+    else if (quick) this.spread(strip);
+    else this.r.plain.refine(strip);
+    if (quick && ++this.came === STRIPS) this.look(false);
   }
 
   /** Some rows of the ground, with the shadows on them. */
@@ -83,16 +84,23 @@ export class Vista {
 
   /** Whether there is a picture of all of it. */
   get there(): boolean {
-    return this.hills !== null && this.strips.size === STRIPS;
+    return this.hills !== null && this.came === STRIPS;
   }
 
   /** This is what one looks at from now on, and nothing ever happened to it: once all that throws a
    * shadow on it stands there. */
   shows(): void {
+    const { r, arena, strips } = this;
+    r.beyond(arena.beyond, this.hills);
+    if (this.on) {
+      r.plain.anew();
+      this.shade(arena.whole);
+      return;
+    }
     this.on = true;
-    this.r.beyond(this.arena.beyond, this.hills);
-    this.r.plain.lay(this.arena.whole);
-    for (const strip of this.strips.values()) this.spread(strip);
+    r.plain.lay(arena.whole);
+    for (const strip of strips.values()) this.spread(strip);
+    strips.clear();
   }
 
   leave(): void {

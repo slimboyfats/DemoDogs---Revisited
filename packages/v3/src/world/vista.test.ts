@@ -96,8 +96,10 @@ test('a world is looked over from afar in a hurry first, and better when there i
   const refined: number[] = [];
   const shaded: Area[] = [];
   let hills: unknown = null;
+  let rounds = 0;
   const plain = {
     lay: () => (put.length = 0),
+    anew: () => rounds++,
     put: ({ from }: Rows) => put.push(from),
     refine: ({ from }: Rows) => refined.push(from),
   };
@@ -133,6 +135,10 @@ test('a world is looked over from afar in a hurry first, and better when there i
   expect([put.length, shaded.length, hills]).toEqual([quick.length, quick.length, 'hills']);
   strip(fine[0]!);
   expect(refined.length).toBe(1);
+  // for the next round the renderer has it all, and only the shadows are worked out again
+  vista.shows();
+  expect([put.length, rounds, shaded.length]).toEqual([quick.length, 1, quick.length + 1]);
+  expect(shaded.at(-1)).toEqual(arena.whole);
   vista.leave();
   expect(fine[1]!.rank()).toBe(Infinity);
   strip(fine[1]!);
