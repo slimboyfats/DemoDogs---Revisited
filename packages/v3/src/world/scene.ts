@@ -418,7 +418,8 @@ export class Scene implements Still {
     this.r.screens.all = this.laid.screens ?? [];
     this.land.heal();
     for (const spot of this.laid.scenery ?? []) {
-      const model = this.model(spot.name);
+      const made = this.model(spot.name);
+      const model = spot.bare ? { ...made, crowd: null } : made;
       const reach = model.h.reach * model.scale;
       const z = spot.z + model.h.middle[2] * model.scale;
       this.scenery.add({ model, m: this.stood(spot), x: spot.x, y: spot.y, z, reach });

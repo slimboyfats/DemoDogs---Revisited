@@ -6,6 +6,7 @@ import type { Floor } from '../engine/plain';
 import { cloud, dice, waves } from '../models/kit';
 import { BEHIND, BEND, depthOf, ROUND, TIER, TIERS } from '../models/stadium';
 import { BUILT, HALL, LENGTHS } from '../models/town';
+import { TIFO, TIFO_AT } from '../models/tifo';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
@@ -294,13 +295,19 @@ class Stadium extends Pitch {
           // the ends are open: one sees the mountains over them
           if (name === 'top' && (bend || k % 2 === 0)) continue;
           const [x, y, a] = at(t.at + (depthOf(t) * TIER) / 2);
+          // the fans in the middle of each half have a cloth over their heads
+          const half = k % 2 ? n / 2 : n;
+          const from = Math.abs((i % half) - (half - 1) / 2);
+          const bare = name === 'low' && !bend && from < TIFO.spans / 2;
+          const z = t.from * TIER;
           scenery.push({
             name: `tier-${name}-${team}${bend ? '-bend' : ''}`,
-            x,
-            y,
-            z: t.from * TIER,
-            a,
+            ...{ x, y, z, a, bare },
           });
+          if (bare && from < 0.5) {
+            const [x, y, a] = at(TIFO_AT);
+            scenery.push({ name: `tifo-${team}`, x, y, z, a });
+          }
         }
       }
       const [x, y, a] = this.corner(EDGE, k, 0.5, BEHIND + depthOf(TIERS.low) * TIER + 60);
