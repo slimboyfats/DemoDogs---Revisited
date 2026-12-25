@@ -317,7 +317,12 @@ export class Stage {
   goes(seconds: number, hands: (v: Vehicle) => Partial<Controls>, others = true): void {
     const { game } = this;
     for (let i = 0; i < seconds * 120; i++) {
-      if (others) for (const [k, v] of game.vehicles.entries()) if (v !== game.me) aside(v, k);
+      if (others)
+        for (const [k, v] of game.vehicles.entries()) {
+          if (v === game.me) continue;
+          aside(v, k);
+          game.bout?.tricks.gives(v, 0);
+        }
       game.step({ ...idle(), ...hands(game.me) });
       game.news.length = game.noises.length = 0;
     }
