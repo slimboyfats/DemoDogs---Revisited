@@ -173,8 +173,15 @@ describe('a round with one of them in it', () => {
         expect(feud!.wants(feud!.foe, me)).toBeGreaterThan(1);
         expect(feud!.wants(other, me)).toBeLessThan(1);
         expect(feud!.wants(feud!.foe, other)).toBe(1);
-        expect(feud!.spurs(other)).toBe(0);
-        expect(feud!.spurs(feud!.foe)).toBeGreaterThan(0);
+        // it goes all out, but each for themselves not to take a win from whoever drives
+        const all = vehicles.map((v) => v.team);
+        for (const first of [me, feud!.foe, other]) {
+          const order = [first.team, ...all.filter((k) => k !== first.team)];
+          feud!.looks({ teams: bout!.teams, order });
+          const keen = bout!.teams || first === other;
+          expect(feud!.spurs(feud!.foe) > 0).toBe(keen);
+          expect(feud!.spurs(other)).toBe(0);
+        }
         expect(game.finery.head(feud!.foe)).toBe('horns');
       }
       // and what it came to is told of all who are against them

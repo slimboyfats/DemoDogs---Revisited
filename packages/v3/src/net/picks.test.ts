@@ -24,8 +24,9 @@ class Friends {
     for (const { picks } of this.all) picks.opens();
   }
 
-  comes(name: string): void {
-    const phone = new Phone(name, this.air);
+  /** `id`: which page of theirs it is. */
+  comes(name: string, id = name): void {
+    const phone = new Phone(name, this.air, undefined, id);
     const { room } = phone;
     const begin = room.begin.bind(room);
     room.begin = () => {
@@ -138,6 +139,19 @@ describe('what comes after a round', () => {
     f.picks(0, 'again');
     f.picks(1, 'again');
     f.pass(2);
+    expect(f.worlds).toEqual(['arena', 'arena', 'arena']);
+  });
+
+  it('does not wait for one who has loaded the page anew, and is not asked any more', () => {
+    const f = new Friends(3, GOOD, { from: 'arena', done: [] });
+    f.all.pop()!.phone.room.leave();
+    f.comes('c2', 'c2-anew');
+    f.pass(3);
+    expect(f.all[0]!.phone.room.members.map((m) => m.played)).toEqual([true, true, false]);
+    f.picks(0, 'again');
+    f.picks(1, 'again');
+    f.pass(1.5);
+    expect(f.began).toHaveLength(1);
     expect(f.worlds).toEqual(['arena', 'arena', 'arena']);
   });
 

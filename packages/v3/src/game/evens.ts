@@ -75,6 +75,7 @@ export class Evens {
     const { game, bout, ahead } = this;
     if (game.time < this.next) return;
     this.next = game.time + LOOKS;
+    game.feud?.looks(bout);
     const theirs = (this.theirs = new Set(game.people.map((v) => v.team)));
     if (bout.teams) {
       this.on = theirs.size === 1;

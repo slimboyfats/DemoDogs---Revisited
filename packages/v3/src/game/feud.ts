@@ -1,4 +1,5 @@
 import type { Sign } from '../models/signs';
+import type { Bout } from './bout';
 import type { Game } from './game';
 import { MAKES, type Make } from './garage';
 import type { Vehicle } from './vehicle';
@@ -6,9 +7,9 @@ import type { Vehicle } from './vehicle';
 /** How many points it takes to have won. */
 export const POINTS = 3;
 /** How much more the rival goes for whoever drives than it would, and the others that much less, so
- * that nobody is struck more often than without one. More of the first and one meets the rival more
- * often, and is robbed by nobody else. */
-const WANTS = { rival: 1.8, others: 0.7 } as const;
+ * that nobody is struck more often than without one, nor wins less often. More of the first and one
+ * meets the rival more often; less of the others and one is robbed by nobody else. */
+const WANTS = { rival: 1.8, teams: 0.6, solo: 0.45 } as const;
 /** How far behind the rival is taken to be of what it is (`Evens`), a whole one being as far as counts:
  * it is faster then, lets go of what it has sooner, and is hunted less by the others. Each for
  * themselves the others ease off once they have more than whoever drives, and one that has it in for
@@ -209,12 +210,22 @@ export function opposed(others: readonly Make[], rival: Make, side: (i: number) 
 
 /** In a round: who has it in for whoever drives. */
 export class Feud {
+  /** Whether it goes all out: each for themselves only for as long as neither of the two has the most of
+   * all. It is to stay near whoever drives, and not to take from them what they would have won. */
+  private keen = false;
+
   constructor(
     private readonly game: Game,
     /** Which of them that is, by its place in the list; and how hard it is. */
     readonly who: number,
     private readonly hard: number,
   ) {}
+
+  /** Now and then: how it stands between all of them. */
+  looks({ teams, order }: Pick<Bout, 'teams' | 'order'>): void {
+    const { foe, game } = this;
+    this.keen = teams || (order[0] !== foe.team && order[0] !== game.me.team);
+  }
 
   get foe(): Vehicle {
     return this.game.vehicles[this.who]!;
@@ -223,13 +234,13 @@ export class Feud {
   /** How much more one that nobody drives goes for another one because of it. */
   wants(v: Vehicle, o: Vehicle): number {
     if (!o.driven) return 1;
-    return v === this.foe ? WANTS.rival : WANTS.others;
+    return WANTS[v === this.foe ? 'rival' : this.game.bout!.rules];
   }
 
   /** How far behind one is taken to be because of it. */
   spurs(v: Pick<Vehicle, 'team'>): number {
     const { rules } = this.game.bout!;
-    return v === this.foe ? HARD[rules] + HARD.each * this.hard : 0;
+    return v === this.foe && this.keen ? HARD[rules] + HARD.each * this.hard : 0;
   }
 
   /** How that round came out for them. */

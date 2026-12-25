@@ -138,18 +138,25 @@ export class Board {
     });
     const place = order.indexOf(own) + 1;
     const mine = has(own);
-    // where there is a match on that is told below
-    const { told } = this;
+    const { best, told } = this;
+    const near =
+      mine > best * CLOSE
+        ? `Only ${best - mine + 1} short of your best!`
+        : best
+          ? `Your best: ${best}.`
+          : '';
+    // where a match is on there is more than enough to be read below
+    const beat = mine > best ? 'Your best yet!' : told ? '' : near;
     const owes = told ? '' : grudge(this.game, b);
     const goes = told?.goes ?? 'ONCE MORE';
     if (!b.teams) {
       const says =
         place === 1 ? 'The biggest pile of them all.' : `${has(order[0]!) - mine + 1} more to win.`;
-      this.show(nth(place), `${says} ${owes}`, goes, lines);
+      this.show(nth(place), `${says} ${beat} ${owes}`, goes, lines);
       return;
     }
     const [ours, theirs] = [b.score(me.team), b.score(1 - me.team)];
-    const says = `${ours} blocks to ${theirs}, ${mine || 'none'} of them yours. ${owes}`;
+    const says = `${ours} blocks to ${theirs}, ${mine || 'none'} of them yours. ${beat} ${owes}`;
     const lost = ours > theirs * CLOSE ? 'SO CLOSE!' : `${TEAMS[1 - me.team]!.name} WINS`;
     this.show(b.won ? 'YOU WIN!' : b.even ? 'A DRAW!' : lost, says, goes, lines);
   }

@@ -67,8 +67,8 @@ interface Word extends There {
   readonly build?: string;
   /** Whom they go by, if there is anybody. */
   readonly by: string;
-  /** What they want to come after a race, and after which, by its seed. */
-  readonly wants?: readonly [race: number, what: Want];
+  /** Which race was the last they were told of, by its seed, and what they want to come after it. */
+  readonly wants?: readonly [race: number, what: Want | null];
   /** What they say, if they have the say: what is next, and the race that is on. */
   readonly plan: Plan;
   readonly start: Start | null;
@@ -86,7 +86,8 @@ export interface Member extends Seat {
   readonly racing: boolean;
   /** Whether nobody looks at their page now. */
   readonly away: boolean;
-  /** Whether they were in the race that was on last, and what they want to come after it. */
+  /** Whether they were in the race that was on last, and still know of it: somebody who has loaded
+   * the page anew since then does not; and what they want to come after it. */
   readonly played: boolean;
   readonly wants: Want | null;
 }
@@ -273,7 +274,7 @@ export class Gathering {
     const by = this.quiet === null ? this.boss : '';
     const own = {
       ...(this.build && { build: this.build }),
-      ...(this.last && this.want && { wants: [this.last.seed, this.want] as const }),
+      ...(this.last && { wants: [this.last.seed, this.want] as const }),
     };
     const w = { n: ++this.n, ...own, key, name, make, wears, since, leads, by, plan, start };
     if (!match) return w;
@@ -466,9 +467,10 @@ export class Gathering {
     }
     const { last, want } = this;
     const me: There = { ...this.me, leads: this.leads };
+    // those who know of the race that was on last, and what they want after it
     const wants = new Map<There, Want | null>([[me, want]]);
     for (const { word } of this.heard.values())
-      wants.set(word, word.wants?.[0] === last?.seed ? (word.wants?.[1] ?? null) : null);
+      if (last && word.wants?.[0] === last.seed) wants.set(word, word.wants[1]);
     this.members = [...all, me]
       .sort((a, b) => (before(a, b) ? -1 : 1))
       .map((w) => ({
@@ -480,7 +482,7 @@ export class Gathering {
         leads: w.leads > 0,
         racing: Boolean(this.start?.crew.some((s) => s.key === w.key)),
         away: w.away === true,
-        played: Boolean(last?.crew.some((s) => s.key === w.key)),
+        played: wants.has(w) && Boolean(last?.crew.some((s) => s.key === w.key)),
         wants: wants.get(w) ?? null,
       }));
   }
@@ -539,7 +541,7 @@ const followed = (v: unknown): v is Follows =>
   (v.rest === undefined || turnsOf(v.rest));
 
 const wantIn = ([race, what]: unknown[]): boolean =>
-  count(race, 0x7fffffff) && WANTS.includes(what as Want);
+  count(race, 0x7fffffff) && (what === null || WANTS.includes(what as Want));
 
 /** What somebody told, if it is what one of these tells. */
 function understood(v: unknown): Word | null {
