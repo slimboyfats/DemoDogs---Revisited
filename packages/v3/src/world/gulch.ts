@@ -568,27 +568,38 @@ export function gulchRuns(time: number, put: (name: string, m: Mat4) => void): v
 
 /** What stands far out there: tables of rock, needles beside them, and low hills that the rain has
  * washed out of the ground, all in the same layers. */
-const TABLES = [
-  ...ringOf(9, [7000, 6400], [640, 980], 11).map((p) => ({ ...p, r: 560 + dice(p.high, 1) * 620 })),
-  ...ringOf(5, [5100, 4700], [900, 1500], 12).map((p) => ({
-    ...p,
-    r: 380 + dice(p.high, 2) * 330,
-  })),
-  ...ringOf(13, [5900, 5400], [380, 1050], 13).map((p) => ({ ...p, r: 105 })),
-];
-const WASHED = ringOf(26, [5000, 4500], [170, 430], 14).map((p) => ({ ...p, r: p.high * 2.3 }));
+function outThere(): (x: number, y: number) => number {
+  const tables = tabled([
+    ...ringOf(9, [7000, 6400], [640, 980], 11).map((p) => ({
+      ...p,
+      r: 560 + dice(p.high, 1) * 620,
+    })),
+    ...ringOf(5, [5100, 4700], [900, 1500], 12).map((p) => ({
+      ...p,
+      r: 380 + dice(p.high, 2) * 330,
+    })),
+    ...ringOf(13, [5900, 5400], [380, 1050], 13).map((p) => ({ ...p, r: 105 })),
+  ]);
+  const washed = risen(
+    ringOf(26, [5000, 4500], [170, 430], 14).map((p) => ({ ...p, r: p.high * 2.3 })),
+  );
+  return (x, y) => Math.max(tables(x, y), washed(x, y));
+}
 /** Those layers, from the ground up, a block each. */
 const UPWARDS = [
   ...[M.desert, M.rust2, M.rust2, M.rust1, M.rust1, M.rust3, M.rust2, M.rust2, M.rust4, M.rust1],
   ...[M.rust1, M.rustDark, M.rust2, M.rust2, M.rust3, M.rust1, M.rust1, M.rust4, M.rust2, M.rust2],
 ] as const;
-const layers = (z: number): number => UPWARDS[Math.max(0, z) % UPWARDS.length]!;
+function layers(z: number): number {
+  return UPWARDS[Math.max(0, z) % UPWARDS.length]!;
+}
 
 /** A plain of red sand, and what stands about on it. */
 function beyond(): Beyond {
   const size = 52;
   const off = (x: number, y: number): number =>
     Math.hypot(Math.max(Math.abs(x) - WHOLE.x1, 0), Math.max(Math.abs(y) - WHOLE.y1, 0));
+  const stands = outThere();
   const land = (x: number, y: number): readonly [number, number] => {
     const far = off(x, y);
     // the canyon's own wall goes on behind what stands about the arena, and then the land falls off
@@ -599,8 +610,7 @@ function beyond(): Beyond {
     }
     if (far < rim + 170) return [2, M.rust1];
     if (far < rim + 330) return [1, M.rust2];
-    const up = Math.max(tabled(TABLES, x, y), risen(WASHED, x, y)) / size;
-    const h = Math.floor(up);
+    const h = Math.floor(stands(x, y) / size);
     if (h > 0) return [h, layers(h)];
     const tone = cloud(x / 900, y / 900, 6);
     // it lies in layers as well, and grass grows in the hollows

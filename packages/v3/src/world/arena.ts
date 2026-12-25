@@ -365,17 +365,17 @@ class Stadium extends Pitch {
 /** Meadows and woods out to mountains with snow on them, and the sky between those. */
 function beyond(): Beyond {
   const size = 48;
-  const peaks = [
+  const peaks = risen([
     ...ringOf(15, [WHOLE.x1 + 5600, WHOLE.y1 + 5600], [620, 1750], 31),
     ...ringOf(20, [WHOLE.x1 + 3000, WHOLE.y1 + 3000], [180, 420], 32),
-  ];
+  ]);
   /** How far off the arena a place is. */
   const off = (x: number, y: number): number =>
     Math.hypot(Math.max(Math.abs(x) - WHOLE.x1, 0), Math.max(Math.abs(y) - WHOLE.y1, 0));
   const high = (x: number, y: number): number => {
     const f = Math.min(1, Math.max(0, off(x, y) - 700) / 2600);
     const hill = cloud(x / 1500, y / 1500, 3) * 0.7 + cloud(x / 560, y / 560, 4) * 0.3;
-    return Math.floor((f * Math.max(0, hill - 0.34) * 420 + risen(peaks, x, y)) / size);
+    return Math.floor((f * Math.max(0, hill - 0.34) * 420 + peaks(x, y)) / size);
   };
   /** Where there are woods. */
   const wooded = (x: number, y: number): boolean => cloud(x / 900, y / 900, 9) > 0.52;

@@ -15,6 +15,7 @@ import {
   tellsSky,
   type Sky,
 } from './skies';
+import type { Motes } from './motes';
 import { GLOBE, globe, MILK, milk, SPACE_FS } from './space';
 
 /**
@@ -40,6 +41,8 @@ export interface Hour {
   /** The air, where it is not as the land has it; and the light on that, where it has one of its own. */
   readonly haze?: Haze | undefined;
   readonly own?: Float32Array | null;
+  /** What floats in it. */
+  readonly motes?: Motes | undefined;
 }
 
 export interface Beyond {
@@ -91,6 +94,12 @@ const DAY: Hour = { sky: CLEAR, sun: normalize([-0.62, -0.5, 0.88]), which: 0 };
 const STEPS = { n: 4, bits: 3, from: 3 } as const;
 /** So many places of the sun one land has room for. */
 export const SUNS = 4;
+/** So many blocks long is the longest shadow out there. */
+const SHADE = 24;
+/** From so many places across a world, and so many up it, one looks out to find what of the land is
+ * hidden behind the rest of it; so many blocks more than one sees from there are left, for what is seen
+ * from in between. */
+const LOOKS = { x: 4, y: 2, more: 1.5 } as const;
 
 const LAND_VS = `${HEAD}
 layout(location=0) in vec4 a_at;       // its place; which way it looks, and how much of each sun gets there
@@ -173,6 +182,8 @@ export class Afar {
   private now: Hour = DAY;
   private told = tellsSky(CLEAR, [0, 0, 1]);
   private many = 0;
+  /** What sky the clouds far off are painted for, and where its sun stands. */
+  private painted: readonly [Sky?, Vec3?] = [];
   private readonly banks: WebGLTexture;
   private readonly empty: WebGLVertexArrayObject;
   private vao: WebGLVertexArrayObject | null = null;
@@ -236,6 +247,7 @@ export class Afar {
     const { gl } = this;
     const { sky, sun } = now;
     const { many } = sky.clouds;
+    const [old, stood] = this.painted;
     this.now = now;
     this.told = tellsSky(sky, sun);
     const paints = (tex: WebGLTexture, w: number, h: number, dots: Uint8Array): void => {
@@ -244,8 +256,11 @@ export class Afar {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.texImage2D(gl.TEXTURE_2D, 0, as, w, h, 0, of, gl.UNSIGNED_BYTE, dots);
     };
-    if (sky.milk) paints(this.banks, MILK.round, MILK.high, milk(sky));
-    else paints(this.banks, BANKS.round, BANKS.high, banks(sky, sun));
+    if (sky !== old || sun !== stood) {
+      if (sky.milk) paints(this.banks, MILK.round, MILK.high, milk(sky));
+      else paints(this.banks, BANKS.round, BANKS.high, banks(sky, sun));
+      this.painted = [sky, sun];
+    }
     // how many there are over one: seldom others than before
     if (many !== this.many) paints(this.clouds, CLOUDS, CLOUDS, cloudy((this.many = many)));
   }
@@ -410,6 +425,52 @@ const SIDES = [
   { n: [0, 0, 1], u: 0, v: 1 },
 ] as const;
 
+/** How high up at a place of the land one begins to see it, in its blocks, wherever in the world one is
+ * and however high up: what lies lower there is hidden behind what stands before it. `x0` to `y1` is
+ * where the world lies in it. */
+function seenFrom(
+  [x0, y0, x1, y1]: readonly [number, number, number, number],
+  eye: number,
+  { high, w, d }: { high: Int16Array; w: number; d: number },
+): Float32Array {
+  const least = new Float32Array(w * d).fill(Infinity);
+  /** Look along the straight line from an eye to a place at the edge. */
+  const looks = (ex: number, ey: number, tx: number, ty: number): void => {
+    const [dx, dy] = [tx + 0.5 - ex, ty + 0.5 - ey];
+    const n = Math.max(Math.abs(dx), Math.abs(dy));
+    const [sx, sy] = [dx / n, dy / n];
+    // (it goes on by one place each time, and beside that lies the other one it goes over)
+    const beside = Math.abs(dx) >= Math.abs(dy) ? w : 1;
+    // how steep it goes up to what stands highest so far
+    let most = -Infinity;
+    for (let t = 1; t <= n; t++) {
+      const k = ((ex + sx * t) | 0) + ((ey + sy * t) | 0) * w;
+      const h = high[k]!;
+      if (h < 0) continue;
+      const line = eye + most * t - LOOKS.more;
+      if (line < least[k]!) least[k] = line;
+      if (line < least[k + beside]!) least[k + beside] = line;
+      if (line < least[k - beside]!) least[k - beside] = line;
+      const steep = (h - eye) / t;
+      if (steep > most) most = steep;
+    }
+  };
+  for (let a = 0; a < LOOKS.x; a++)
+    for (let b = 0; b < LOOKS.y; b++) {
+      const ex = x0 + ((x1 - x0) * (a + 0.5)) / LOOKS.x;
+      const ey = y0 + ((y1 - y0) * (b + 0.5)) / LOOKS.y;
+      for (let i = b & 1; i < w; i += 2) {
+        looks(ex, ey, i, 0);
+        looks(ex, ey, i, d - 1);
+      }
+      for (let j = b & 1; j < d; j += 2) {
+        looks(ex, ey, 0, j);
+        looks(ex, ey, w - 1, j);
+      }
+    }
+  return least;
+}
+
 /** What there is to be drawn of the land, by the light of each of those suns, no more than `SUNS` of
  * them: one land does for all the hours of a world. */
 export function landOf(
@@ -447,13 +508,14 @@ export function landOf(
   });
   let most = 0;
   for (const h of tops) if (h > most) most = h;
+  const least = seenFrom([ax - x0, ay - y0, bx - x0, by - y0], eyes / size, { high, w, d });
   const ways = suns.map(([x, y, z]) => {
     const far = Math.hypot(x, y);
     return [x / far, y / far, z / far] as const;
   });
   /** Whether a sun gets to a place. */
   const sees = ([gx, gy, gz]: Vec3, x: number, y: number, z: number): boolean => {
-    for (let t = 0.8; t < 24; t += 0.8) {
+    for (let t = 0.8; t < SHADE; t += 0.8) {
       const ray = z + gz * t + 0.05;
       if (ray > most) return true;
       const i = Math.floor(x + gx * t);
@@ -469,9 +531,33 @@ export function landOf(
       (all, way, i) => all + (Math.round(much(way) * STEPS.n) << (STEPS.from + STEPS.bits * i)),
       0,
     );
-  const sunny = (x: number, y: number, z: number): number =>
-    told((way) => (sees(way, x, y, z) ? 1 : 0));
   const full = told(() => 1);
+  // the highest there is about each stretch as long as a shadow: on what is as high there lies none
+  const [tw, td] = [Math.ceil(w / SHADE), Math.ceil(d / SHADE)];
+  const about = new Float32Array(tw * td);
+  for (let j = 0, k = 0; j < d; j++)
+    for (let i = 0; i < w; i++, k++) {
+      const h = tops[k]!;
+      if (h <= 0) continue;
+      const [a, b] = [Math.floor(i / SHADE), Math.floor(j / SHADE)];
+      for (let v = Math.max(0, b - 1); v < Math.min(td, b + 2); v++)
+        for (let u = Math.max(0, a - 1); u < Math.min(tw, a + 2); u++)
+          if (h > about[u + v * tw]!) about[u + v * tw] = h;
+    }
+  const sunny = (x: number, y: number, z: number): number =>
+    z >= (about[Math.floor(x / SHADE) + Math.floor(y / SHADE) * tw] ?? 0)
+      ? full
+      : told((way) => (sees(way, x, y, z) ? 1 : 0));
+
+  /** Whether a side that looks that way looks away from the whole world. */
+  const away = (dir: number, i: number, j: number): boolean =>
+    dir === 0
+      ? i >= bx - x0
+      : dir === 1
+        ? i <= ax - x0
+        : dir === 2
+          ? j >= by - y0
+          : dir === 3 && j <= ay - y0;
 
   let n = 0;
   let room = 1 << 14;
@@ -489,10 +575,7 @@ export function landOf(
     lit: number,
   ): void => {
     // nobody ever sees the back of a hill, nor what is on top of what is higher than all eyes
-    if (dir === 0 && i >= bx - x0) return;
-    if (dir === 1 && i <= ax - x0) return;
-    if (dir === 2 && j >= by - y0) return;
-    if (dir === 3 && j <= ay - y0) return;
+    if (away(dir, i, j)) return;
     if (dir === 4 && z * size >= eyes) return;
     if (n === room) {
       room *= 2;
@@ -525,7 +608,7 @@ export function landOf(
     for (let i = 0; i < w;) {
       const k = i + j * w;
       const h = high[k]!;
-      if (h < 0) {
+      if (h < 0 || h < least[k]! || h * size >= eyes) {
         i++;
         continue;
       }
@@ -536,6 +619,7 @@ export function landOf(
         i + long < w &&
         high[k + long] === h &&
         of[k + long] === m &&
+        h >= least[k + long]! &&
         sunny(i + long + 0.5, j + 0.5, h) === lit
       )
         long++;
@@ -565,8 +649,12 @@ export function landOf(
         return Math.max(0, Math.min(1, (1.35 * (sx * gx + sy * gy)) / steep));
       });
     };
+    /** Whether anybody sees one so high up, wherever they are. */
+    const seen = (k: number, h: number, edge: boolean): boolean =>
+      h >= Math.min(least[k]!, edge ? Infinity : least[k + next]!);
     const [rows, most] = along ? [d, w] : [w, d];
-    for (let v = 0; v < rows; v++)
+    for (let v = 0; v < rows; v++) {
+      if (away(dir, v + (dir === 0 ? 1 : 0), v + (dir === 2 ? 1 : 0))) continue;
       for (let u = 0; u < most;) {
         const i = along ? u : v;
         const j = along ? v : u;
@@ -574,14 +662,14 @@ export function landOf(
         const h = high[k]!;
         const edge = dir === 0 ? i + 1 >= w : dir === 1 ? i < 1 : dir === 2 ? j + 1 >= d : j < 1;
         const z = edge ? h : Math.max(0, high[k + next]!);
-        if (h <= z) {
+        if (h <= z || !seen(k, h, edge)) {
           u++;
           continue;
         }
         const lit = light(k, z, h);
         let long = 1;
         for (let o = k + run; u + long < most; long++, o += run) {
-          if (high[o] !== h || of[o] !== of[k]) break;
+          if (high[o] !== h || of[o] !== of[k] || !seen(o, h, edge)) break;
           if (Math.max(0, high[o + next]!) !== z || light(o, z, h) !== lit) break;
         }
         const first = dir === 1 || dir === 2;
@@ -596,9 +684,11 @@ export function landOf(
         }
         u += long;
       }
+    }
   };
   for (const dir of [0, 1, 2, 3] as const) step(dir);
   for (const { i, j, z, long, wide, up, m } of placed) {
+    if (z + up < (least[i + j * w] ?? 0)) continue;
     side(0, i + long, j, z, wide, up, m, full);
     side(1, i, j, z, up, wide, m, full);
     side(2, i, j + wide, z, up, long, m, full);

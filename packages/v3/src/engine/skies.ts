@@ -124,6 +124,24 @@ vec3 lowly(vec3 way) {
 }
 `;
 
+/** How far round it is one way, -0.5 to 0.5, near enough for a sheet that goes all the way round; and
+ * the glow about the sun, a wide one and a small one: powers, but of so many as one gets to by
+ * squaring. A chip takes long over what it would have to look up. */
+export const ROUND = `
+float turned(vec2 d) {
+  vec2 a = abs(d);
+  float t = min(a.x, a.y) / max(max(a.x, a.y), 1e-6), s = t * t;
+  float r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * t + t;
+  if (a.y > a.x) r = 1.57079637 - r;
+  if (d.x < 0.0) r = 3.14159274 - r;
+  return (d.y < 0.0 ? -r : r) * 0.15915494;
+}
+vec2 glows(float t) {
+  float a = t * t, b = a * a, c = b * b, d = c * c, e = d * d, f = e * e, g = f * f;
+  return vec2(d * b * a, g * e);
+}
+`;
+
 /** A number that belongs to a place on something laid out flat. */
 export const ROLLED = `
 float rolled(vec3 p) {
@@ -168,7 +186,8 @@ void main() {
 export const CLOUD = { size: 110, thick: 60, high: 760, goes: [13, 6], round: 64 } as const;
 
 /** The clouds far off stand on the horizon: they are painted once, as blocks, on a sheet that goes all
- * the way round, so many of them, and so many up. A second of wind turns it by that much. */
+ * the way round, so many of them, and so many up, each as high as it is broad at the horizon. A second
+ * of wind turns it by that much. */
 export const BANKS = { round: 1024, high: 72, goes: 0.00012 } as const;
 /** In how many rows they stand, the furthest off first: how much of the air there is before one of
  * them, how big it is beside those that are nearest, how many there are, and how high its foot is. */
@@ -260,6 +279,7 @@ ${UNDERFOOT}
 ${LOWLY}
 ${ROLLED}
 ${STARRY}
+${ROUND}
 const float TURN = 6.2831853;
 bool cloud(vec2 c) {
   return texelFetch(u_clouds, ivec2(c) & ${CLOUD.round - 1}, 0).r > 0.5;
@@ -274,8 +294,7 @@ void main() {
   // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
   // ice, and clouds are soft in there
   bool mirror = way.z < 0.0;
-  way.z = abs(way.z);
-  float up = way.z;
+  float up = way.z = abs(way.z);
   vec3 c = mix(lowly(way), MID, smoothstep(0.0, RISE, up));
   c = mix(c, HIGH, smoothstep(RISE * 0.5, 0.85, up));
   float own = 0.0;
@@ -284,7 +303,7 @@ void main() {
 
   // the lights of the north hang down in folds, one behind the other, green at their feet
   if (NORTH > 0.0) {
-    float a = atan(way.y, way.x);
+    float a = turned(way.xy) * TURN;
     vec3 all = vec3(0.0);
     for (int i = 0; i < 3; i++) {
       float k = float(i);
@@ -302,9 +321,11 @@ void main() {
 
   // the sun, or the moon, in blocks, and the light that spreads about it
   float ahead = dot(way, DISC_AT);
-  float glow = max(ahead, 0.0);
-  c += (1.0 - c) * DISC * GLOW * (0.75 * pow(glow, 22.0) + 0.6 * pow(glow, 160.0));
-  if (ahead > 0.8) {
+  if (ahead > 0.7) {
+    vec2 glow = glows(ahead);
+    c += (1.0 - c) * DISC * (GLOW * (0.75 * glow.x + 0.6 * glow.y));
+  }
+  if (ahead > 0.8 && 1.0 - ahead * ahead < 1.3 * BIG * BIG) {
     vec3 right = normalize(cross(DISC_AT, vec3(0.0, 0.0, 1.0)));
     vec2 p = vec2(dot(way, right), dot(way, cross(right, DISC_AT))) / (ahead * BIG);
     vec2 on = floor(p * ${FINE.toFixed(1)});
@@ -329,8 +350,9 @@ void main() {
   }
 
   // the clouds far off
-  vec2 sheet = vec2(atan(way.y, way.x) / TURN + u_time * ${BANKS.goes.toFixed(6)}, asin(up) * ${(BANKS.round / 6.2831853 / BANKS.high).toFixed(5)});
-  if (sheet.y < 1.0) {
+  float high = up * ${(BANKS.round / 6.2831853 / BANKS.high).toFixed(5)};
+  if (high < 1.0) {
+    vec2 sheet = vec2(turned(way.xy) + u_time * ${BANKS.goes.toFixed(6)}, high);
     vec4 t = mirror ? textureLod(u_things, sheet, 0.0)
       : texelFetch(u_things, ivec2(fract(sheet.x) * ${BANKS.round.toFixed(1)}, sheet.y * ${BANKS.high.toFixed(1)}), 0);
     c = mix(c, t.rgb / max(t.a, 0.01), t.a * 0.96);

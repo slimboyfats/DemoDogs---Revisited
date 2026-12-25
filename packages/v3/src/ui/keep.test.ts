@@ -44,6 +44,11 @@ test('what was won to wear is kept, and nobody has any of it at first', () => {
   expect(read(JSON.stringify({ stash: { ...stash, has: 'all' } })).stash.wears).toBe('0000');
 });
 
+test('how many rounds were played in each arena is kept, for the hour the next one is played at', () => {
+  expect(read(null).been).toEqual({});
+  expect(read('{"been":{"arena":3,"lake":"two"}}').been).toEqual({ arena: 3 });
+});
+
 test('a time is said in minutes and tenths', () => {
   expect(clock(73.46)).toBe('1:13.5');
   expect(clock(59.96)).toBe('1:00.0');

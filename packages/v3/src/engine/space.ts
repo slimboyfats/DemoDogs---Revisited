@@ -1,5 +1,5 @@
 import { HEAD, UNDERFOOT } from './shaders';
-import { LOWLY, type Sky } from './skies';
+import { LOWLY, ROUND, type Sky } from './skies';
 
 /**
  * The sky where there is no air: black, with stars, and the earth in it as it is seen from the moon.
@@ -116,8 +116,8 @@ function roll(x: number, y: number, z: number): number {
 }
 
 /** Clouds of light stand between the stars. They are painted once, in squares as all is out there, on a
- * sheet that goes all the way round and so far up: so many of them each way. */
-export const MILK = { round: 360, high: 72 } as const;
+ * sheet that goes all the way round, and up to right overhead: so many of them each way. */
+export const MILK = { round: 360, high: 58 } as const;
 /** Across which way the band of them lies, how broad it is, and what is nearer to the horizon. */
 const BAND = { over: [0.36, -0.62, 0.7], broad: 0.2, low: 0.3 } as const;
 
@@ -131,12 +131,14 @@ export function milk({ milk: is }: Sky): Uint8Array {
     around(i, j, size, size, round, z);
   for (let j = 0; j < high; j++)
     for (let i = 0; i < round; i++) {
-      const [az, el] = [((i + 0.5) / 180) * Math.PI, ((j + 0.5) / 180) * Math.PI];
-      const [x, y, z] = [Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)];
+      const az = ((i + 0.5) / 180) * Math.PI;
+      const z = (j + 0.5) / high;
+      const flat = Math.sqrt(1 - z * z);
+      const [x, y] = [Math.cos(az) * flat, Math.sin(az) * flat];
       const off = x * BAND.over[0] + y * BAND.over[1] + z * BAND.over[2];
       const bent = off + (soft(i, j, 30, 21) - 0.5) * 0.22;
       const band = Math.max(0, 1 - (bent * bent) / (BAND.broad * BAND.broad));
-      const low = Math.max(0, 1 - el / BAND.low);
+      const low = Math.max(0, 1 - z / BAND.low);
       const thick =
         soft(i, j, 24, 22) * 0.42 + soft(i, j, 12, 23) * 0.32 + soft(i, j, 5, 24) * 0.26;
       // dark dust lies before the middle of the band
@@ -180,6 +182,7 @@ in highp vec3 v_way;
 out vec4 o_color;
 ${UNDERFOOT}
 ${LOWLY}
+${ROUND}
 // which way the earth is, to the right of it and up from there, and how big it is, as the tangent
 // of half of what it takes up
 const highp vec3 OUT = ${vec3(OUT)};
@@ -200,8 +203,7 @@ void main() {
     o_color = vec4(foot, 0.0);
     return;
   }
-  highp vec2 sheet = vec2(atan(way.y, way.x) / 6.2831853 + 1.0, asin(max(way.z, 0.0)) * ${(MILK.round / 6.2831853 / MILK.high).toFixed(5)});
-  sheet *= vec2(${MILK.round.toFixed(1)}, ${MILK.high.toFixed(1)});
+  highp vec2 sheet = vec2(turned(way.xy) + 1.0, max(way.z, 0.0)) * vec2(${MILK.round.toFixed(1)}, ${MILK.high.toFixed(1)});
   vec3 c = mix(MID, HIGH, smoothstep(0.0, RISE, way.z));
   if (sheet.y < ${MILK.high.toFixed(1)}) {
     // each of its squares is four, one a little brighter than the next
@@ -232,7 +234,10 @@ void main() {
   }
   // the sun: there is nothing for its light to spread in, only the eye is dazzled
   highp float sun = max(dot(way, DISC_AT), 0.0);
-  c += DISC * GLOW * (0.7 * pow(sun, 60.0) + 1.2 * pow(sun, 700.0));
+  if (sun > 0.7) {
+    highp vec2 glow = glows(sun);
+    c += DISC * GLOW * (0.25 * glow.x + 0.9 * glow.y);
+  }
   if (sun > 0.9) {
     highp vec3 side2 = normalize(cross(DISC_AT, vec3(0.0, 0.0, 1.0)));
     highp vec2 on = floor(vec2(dot(way, side2), dot(way, cross(side2, DISC_AT))) / (sun * BIG) * 7.0);

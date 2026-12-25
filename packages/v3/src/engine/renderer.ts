@@ -4,6 +4,7 @@ import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
+import { Floating } from './motes';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
 import { HALF_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
@@ -228,6 +229,8 @@ export class Renderer {
   readonly plain: Plain;
   /** The grass that stands about the place the picture is about. */
   readonly blades: Blades;
+  /** What floats in the air there. */
+  private readonly floating: Floating;
   /** The big screens round an arena. */
   readonly screens: Screens;
   /** The domes over the homes of an arena, for this frame. */
@@ -310,6 +313,7 @@ export class Renderer {
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
     this.blades = new Blades(gl, UNIT);
+    this.floating = new Floating(gl, UNIT);
     this.screens = new Screens(gl, UNIT);
     this.plain = new Plain(gl, UNIT);
     this.store = new Store(gl);
@@ -362,6 +366,7 @@ export class Renderer {
   /** What hour it is out there, that of a clear day if nothing is said. */
   hour(now?: Hour): void {
     this.afar.hour(now);
+    this.floating.of = now?.motes;
   }
 
   /** What lies beyond the world, as `landOf` has it, or that nothing does. */
@@ -396,6 +401,7 @@ export class Renderer {
       this.mirror.done &&
       this.domes.done &&
       this.blades.done &&
+      this.floating.done &&
       this.screens.done &&
       this.plain.done &&
       [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
@@ -942,6 +948,8 @@ export class Renderer {
       this.puffs.draw();
     }
     if (whole) {
+      const point = 1 / (this.broad * 1000);
+      this.floating.draw((to) => (lit(to), leaves(to)), way, point, this.time);
       beyond.draw(vp, eye, this.day, this.sun);
       gl.disable(gl.CULL_FACE);
       if (!mirror) heaven();

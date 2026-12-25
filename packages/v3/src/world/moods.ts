@@ -1,6 +1,8 @@
 import type { Haze, Hour } from '../engine/afar';
 import { lights, type Light } from '../engine/light';
 import { normalize, type Vec3 } from '../engine/math';
+import { M } from '../engine/materials';
+import type { Motes } from '../engine/motes';
 import { CLEAR, DARK, type Sky } from '../engine/skies';
 import { ARENA_DAY } from './arena';
 import { FAIR_DAY } from './fair';
@@ -26,6 +28,8 @@ export interface Mood {
   readonly haze?: Haze;
   /** What is another way in the light the land beyond lies in: far mountains are bluer in the shade. */
   readonly land?: Partial<Omit<Light, 'from'>>;
+  /** What floats in the air. */
+  readonly motes?: Motes;
 }
 
 /** The hours an arena has, and in what order they come round there: by their places in that list. */
@@ -40,9 +44,9 @@ export function sunsOf({ all }: Hours): Vec3[] {
 }
 
 /** One of them as it is out there. */
-export function hourOf(hours: Hours, { sky, day, haze, land }: Mood): Hour {
+export function hourOf(hours: Hours, { sky, day, haze, land, motes }: Mood): Hour {
   const own = land ? lights({ ...day, ...land }) : null;
-  return { sky, sun: day.from, which: sunsOf(hours).indexOf(day.from), haze, own };
+  return { sky, sun: day.from, which: sunsOf(hours).indexOf(day.from), haze, own, motes };
 }
 
 /** Which of them it is, round after round. */
@@ -89,6 +93,63 @@ const setting = (day: Light, up: number, big: number, color: Vec3): NonNullable<
   big,
 });
 
+// ---- what floats in the air
+
+/** Snow, in flakes one can count. */
+const SNOWS: Motes = {
+  of: [M.snow],
+  many: 440,
+  size: 6.4,
+  thick: 1,
+  goes: [16, 9, -36],
+  sways: 9,
+  turns: 0.6,
+  reach: 560,
+  from: 0,
+  to: 330,
+};
+/** Bits of paper out of the crowd, in all the colours of the fair. */
+const PAPERS: Motes = {
+  of: [M.kerbRed, M.yellow, M.white, M.sky, M.pink, M.leafPale],
+  many: 130,
+  size: 6.6,
+  thick: 0.12,
+  goes: [10, 14, -24],
+  sways: 22,
+  turns: 5,
+  reach: 760,
+  from: 0,
+  to: 330,
+};
+/** Lanterns of paper that go up over the sea as it gets dark. */
+const LANTERNS: Motes = {
+  of: [M.orange, M.yellow, M.orange, M.kerbRed],
+  many: 64,
+  size: 15,
+  thick: 1.25,
+  goes: [9, 5, 13],
+  sways: 12,
+  turns: 0,
+  reach: 900,
+  from: 70,
+  to: 620,
+  glow: 0.5,
+};
+/** Down of the trees about the stadium, with the last sun in it. */
+const DOWN: Motes = {
+  of: [M.white, M.petalYellow],
+  many: 110,
+  size: 3.8,
+  thick: 0.5,
+  goes: [26, 16, -6],
+  sways: 16,
+  turns: 1.5,
+  reach: 640,
+  from: 0,
+  to: 260,
+  glow: 0.2,
+};
+
 // ---- the stadium
 
 const STADIUM: readonly Mood[] = [
@@ -114,6 +175,7 @@ const STADIUM: readonly Mood[] = [
       clouds: { lit: [1, 0.88, 0.74], dull: [0.74, 0.54, 0.72], many: 0.24, banks: 14 },
     },
     haze: { from: 1000, over: 7500, air: [0.96, 0.78, 0.84] },
+    motes: DOWN,
     land: { sun: [1, 0.72, 0.56], zenith: [0.42, 0.36, 1.1], horizon: [0.9, 0.68, 1.2] },
   },
   {
@@ -195,6 +257,7 @@ const BEACH: readonly Mood[] = [
       mid: [0.3, 0.7, 0.95],
       high: [0.1, 0.45, 0.88],
     },
+    motes: PAPERS,
   },
   {
     // the sun goes down into the sea
@@ -217,6 +280,7 @@ const BEACH: readonly Mood[] = [
       clouds: { lit: [1, 0.82, 0.74], dull: [0.74, 0.48, 0.72], many: 0.15, banks: 15 },
     },
     haze: { from: 1200, over: 8000, air: [1, 0.76, 0.76] },
+    motes: LANTERNS,
   },
 ];
 
@@ -286,7 +350,7 @@ const CANYON: readonly Mood[] = [
 // ---- the frozen lake
 
 const FROZEN: readonly Mood[] = [
-  { name: 'sunny', day: LAKE_DAY, sky: { ...CLEAR, low: [0.84, 0.92, 0.99] } },
+  { name: 'sunny', day: LAKE_DAY, sky: { ...CLEAR, low: [0.84, 0.92, 0.99] }, motes: SNOWS },
   {
     // the tops of the mountains are pink, and the ice has all of the sky in it
     name: 'pink',
@@ -308,6 +372,7 @@ const FROZEN: readonly Mood[] = [
       clouds: { lit: [1, 0.88, 0.86], dull: [0.74, 0.6, 0.82], many: 0.22, banks: 13 },
     },
     haze: { from: 900, over: 6500, air: [0.96, 0.8, 0.88] },
+    motes: SNOWS,
   },
   {
     // the lights of the north stand over the snow, and in the ice; it is as bright as by day down here

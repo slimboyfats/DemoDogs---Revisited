@@ -442,7 +442,7 @@ export class Game {
     public world = new Scene(r, pool),
     private readonly stocks = new Stocks(r),
     /** What hour it is in an arena, round after round. */
-    private readonly days = new Days(),
+    public days = new Days(),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
