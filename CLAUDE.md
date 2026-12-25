@@ -660,7 +660,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   rule asks who of `game.people` is `game.me`, nor for a setting. A `Party` in `lineUp` says who drives what, who of
   them is the one here, and the seed; `seat` has the dog drive for one who is gone. `game.print` is one number for all
   there is: party.test.ts holds phones of other sizes and speeds to the same one, and a phone that comes to another
-  works the race out anew.
+  works the race out anew. A picture between two steps is nothing to the rules: a step begins with no part of a vehicle in
+  its place (`Game.step`). After a change to what hits, breaks or flies play whole rounds on phones that have little in
+  common (`n7/ten/all.py` in the tools, its kinds `lost` and `friend` first): one round in a hundred may tell.
 - **One of those who play together has the say** (net/gathering.ts: whoever has been there longest): what is driven
   first, and in which turn everyone's hands count; after a round all of them pick what is next (net/picks.ts), and that
   phone does it. The others follow, each at its own pace, and nobody waits for a bad connection but the one who has it. If that one goes, the rest tell each other the last turns they know and the next
