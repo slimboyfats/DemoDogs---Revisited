@@ -55,7 +55,7 @@ test('a face sees as much of the sky as the blocks before it leave free, near by
         for (const w of [1, 6, size[axis]! - 2])
           for (const v of [1, 9, size[across]! - 2]) {
             const n = size[along]! - 2;
-            opens(out, n, [axis, along, across], sign, [w, 1, v]);
+            opens(out, n, axis, along, across, sign, w, 1, v);
             for (let k = 0; k < n; k++) {
               const at = [0, 0, 0];
               at[axis] = w;

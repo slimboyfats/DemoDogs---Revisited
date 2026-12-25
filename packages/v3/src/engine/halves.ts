@@ -86,6 +86,12 @@ export class Halves {
     }
   }
 
+  /** What is on a sheet, `w` by `h` of it, goes to its place in a flat picture as it is. That is always
+   * drawn: every chip draws into a picture, and some do not copy into one. */
+  first(from: Target, into: Into, w: number, h: number): void {
+    this.lay('drawn', from, into, 0, w, h);
+  }
+
   /** The coarser copies of a stretch of a flat picture, `w` by `h` of `all` points of it. */
   flat(into: Into, w: number, h: number, all: readonly [number, number], halves: number): void {
     const way = this.way(false);

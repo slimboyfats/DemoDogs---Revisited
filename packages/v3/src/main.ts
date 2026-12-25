@@ -1,5 +1,5 @@
 import './engine/exact';
-import { crew } from './work/crew';
+import { crew, heard } from './work/crew';
 import { Renderer } from './engine/renderer';
 import {
   bestOf,
@@ -24,11 +24,13 @@ import type { Controls } from './game/vehicle';
 import { TILT } from './game/view';
 import { BUTTONS, Hands, type Behind, type Button } from './input/hands';
 import { Beat } from './beat';
-import { Pace, type Speed } from './pace';
+import { DOZES, Pace, type Speed } from './pace';
 import { FIGHTS, Rehearsal } from './rehearsal';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
+import { Speaker } from './sound/speaker';
+import { Takes } from './sound/takes';
 import { wav } from './sound/tape';
 import { outdated } from './net/build';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
@@ -55,7 +57,8 @@ import { until, Wipe } from './ui/wipe';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
 import { Stocks } from './game/stocks';
-import { fill, inPaint, needs, soon } from './work/shelf';
+import { clears, fill, inPaint, needs, soon } from './work/shelf';
+import { Stocker } from './work/stock';
 import { Layout } from './world/layout';
 import type { Rules } from './world/pitch';
 import { Scene } from './world/scene';
@@ -114,7 +117,9 @@ const first =
   pickOf(WORLD_NAMES, query.get('world')) ??
   pickOf(ARENA_NAMES, set.arena) ??
   'arena';
-const pool = new Pool(crew);
+const pool = new Pool(crew, heard);
+/** What the arenas are built of is laid in while nobody plays, the one that is there before the rest. */
+const stocker = new Stocker(pool, [first, ...ARENA_NAMES.filter((n) => n !== first)]);
 
 /** The one of them that is called so. */
 function pickOf<T extends string>(all: readonly T[], name?: string | null): T | undefined {
@@ -131,6 +136,8 @@ interface Site {
 function site(name: WorldName, told: Told): Site {
   const layout = new Layout(name);
   const all = needs(layout);
+  // (what is laid in on the phone is fetched again as soon)
+  if (pool.looks) clears(all);
   let n = 0;
   const far = worldOf(name).arena?.sees !== undefined;
   return { layout, made: fill(pool, all, () => told((++n / all.length) * 0.8), far) };
@@ -771,19 +778,19 @@ async function play(open: Site): Promise<void> {
   // ---- sound: a phone lets a page make none before it was touched
 
   let sound: Sound | null = null;
-  let speaker: AudioContext | null = null;
+  let speaker: Speaker | null = null;
+  const tapes = new Takes();
   const wake = (): void => {
-    if (!speaker) {
-      speaker = new AudioContext();
-      sound = new Sound(speaker, set.loud / 100);
-    }
+    speaker ??= new Speaker(set.loud / 100, tapes);
+    sound = speaker.sound;
     // put to sleep with the page, or cut off by a call
-    if (speaker.state !== 'running' && !document.hidden) void speaker.resume();
+    if (!document.hidden) speaker.wakes();
   };
   for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, wake);
+  addEventListener('pointerdown', () => speaker?.wakes());
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      void speaker?.suspend();
+      speaker?.sleeps();
       online?.room.rests();
     } else if (speaker) wake();
   });
@@ -988,6 +995,15 @@ async function play(open: Site): Promise<void> {
   });
   /** For how long the page itself has been at work since the last picture, in milliseconds. */
   let worked = 0;
+  /** For how long there has been nothing but something to pick or to read, and whether that is long
+   * enough for the builders to do what nobody waits for. */
+  let calm = 0;
+  const free = (): boolean => calm > 2000 && !away && !document.hidden;
+  /** When somebody last touched the page. If that is long ago nothing hops about in its menus either. */
+  let stirred = performance.now();
+  for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const)
+    addEventListener(e, () => (stirred = performance.now()), { passive: true });
+  const dozes = shows<boolean>((now) => document.body.classList.toggle('dozes', now));
   const loop = (t: number): void => {
     requestAnimationFrame(loop);
     const from = performance.now();
@@ -1001,6 +1017,7 @@ async function play(open: Site): Promise<void> {
     if (!ms) return;
     const own = worked;
     worked = 0;
+    speaker?.step();
     online?.frame(t);
     standings.step(ms);
     if (online && standings.open) standings.along(online.company);
@@ -1015,6 +1032,10 @@ async function play(open: Site): Promise<void> {
     // nothing is gained by more of them while there is only something to pick or to read
     const rests = !test.running && (game.waiting || Boolean($('#hud').hidden));
     pace.rests = rests;
+    dozes((pace.dozes = rests && t - stirred > DOZES));
+    calm = rests ? calm + ms : 0;
+    stocker.goes(free);
+    if (free()) tapes.step();
     if (!test.running && !rests && !away && !practice) pace.frame(ms, own);
     r.scale = pace.scale;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);

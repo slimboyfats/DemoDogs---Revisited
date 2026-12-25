@@ -13,13 +13,37 @@ const MID = ((): readonly number[] => {
 })();
 
 type Box = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
+type Shape = (x: number, y: number, z: number, was: number) => number;
+
+// (what goes over all cells of a thing does it a row at a time: engine/mesher.ts tells why)
+
+/** Ask a shape about a row of cells, from `i` on, which are `x0` up to `x1` along the thing. */
+function shapeRow(
+  cells: Uint8Array,
+  i: number,
+  x0: number,
+  x1: number,
+  y: number,
+  z: number,
+  f: Shape,
+): void {
+  for (let x = x0; x < x1; x++, i++) cells[i] = f(MID[x]!, y, z, cells[i]!);
+}
+
+/** And only about those that hold something. */
+function paintRow(cells: Uint8Array, i: number, sx: number, y: number, z: number, f: Shape): void {
+  for (let x = 0; x < sx; x++, i++) {
+    const was = cells[i]!;
+    if (was !== 0) cells[i] = f(MID[x]!, y, z, was);
+  }
+}
 
 /** The eight blocks that one is made of (`halved`), and how many of a kind there are among them. */
 const LUMP = new Uint8Array(8);
 const alike = new Uint8Array(256);
 
 /** What most of a lump is made of, the first of those there are as many of; nothing if there is no
- * more than one block in it. */
+ * more than one block in it. What one sees through is the sky that is in it. */
 function mostOf(lump: Uint8Array): number {
   let all = 0;
   let most = 0;
@@ -34,7 +58,46 @@ function mostOf(lump: Uint8Array): number {
   let best = 0;
   for (let i = 7; i >= 0; i--) if (lump[i] && alike[lump[i]!] === most) best = lump[i]!;
   for (let i = 0; i < 8; i++) alike[lump[i]!] = 0;
-  return all < 2 ? 0 : best;
+  return all < 2 ? 0 : clear(best) ? M.sky : best;
+}
+
+/** Two rows of lumps' worth of cells, from `a` on, made into a row of `n` blocks from `o` on. */
+function halveRow(
+  cells: Uint8Array,
+  out: Uint8Array,
+  a: number,
+  o: number,
+  n: number,
+  sx: number,
+  layer: number,
+): void {
+  const l = LUMP;
+  for (let k = 0; k < n; k++, a += 2, o++) {
+    // from the top down, as that is what is mostly seen of it
+    const b = a + layer;
+    const m = cells[b + sx + 1]!;
+    const m1 = cells[b + sx]!;
+    const m2 = cells[b + 1]!;
+    const m3 = cells[b]!;
+    const m4 = cells[a + sx + 1]!;
+    const m5 = cells[a + sx]!;
+    const m6 = cells[a + 1]!;
+    const m7 = cells[a]!;
+    // nearly all of them are of one thing: air, or the inside of something
+    if (((m ^ m1) | (m ^ m2) | (m ^ m3) | (m ^ m4) | (m ^ m5) | (m ^ m6) | (m ^ m7)) === 0) {
+      if (m !== 0) out[o] = clear(m) ? M.sky : m;
+      continue;
+    }
+    l[0] = m;
+    l[1] = m1;
+    l[2] = m2;
+    l[3] = m3;
+    l[4] = m4;
+    l[5] = m5;
+    l[6] = m6;
+    l[7] = m7;
+    out[o] = mostOf(l);
+  }
 }
 
 /**
@@ -88,15 +151,11 @@ export class Volume {
    * part of the thing says in which box (from one corner up to, not with, the other), as asking
    * about all of a truck to put a lamp on it takes its time.
    */
-  shape(
-    f: (x: number, y: number, z: number, was: number) => number,
-    [x0, y0, z0, x1, y1, z1]: Box = [0, 0, 0, this.sx, this.sy, this.sz],
-  ): this {
+  shape(f: Shape, [x0, y0, z0, x1, y1, z1]: Box = [0, 0, 0, this.sx, this.sy, this.sz]): this {
     const { cells, sx, sy } = this;
     for (let z = z0; z < z1; z++)
       for (let y = y0; y < y1; y++)
-        for (let x = x0, i = x0 + sx * (y + sy * z); x < x1; x++, i++)
-          cells[i] = f(MID[x]!, MID[y]!, MID[z]!, cells[i]!);
+        shapeRow(cells, x0 + sx * (y + sy * z), x0, x1, MID[y]!, MID[z]!, f);
     return this;
   }
 
@@ -142,15 +201,10 @@ export class Volume {
   }
 
   /** Colour what is already there: only cells that hold something are asked. */
-  paint(f: (x: number, y: number, z: number, was: number) => number): this {
+  paint(f: Shape): this {
     const { cells, sx, sy, sz } = this;
-    let i = 0;
     for (let z = 0; z < sz; z++)
-      for (let y = 0; y < sy; y++)
-        for (let x = 0; x < sx; x++, i++) {
-          const was = cells[i]!;
-          if (was) cells[i] = f(MID[x]!, MID[y]!, MID[z]!, was);
-        }
+      for (let y = 0; y < sy; y++) paintRow(cells, sx * (y + sy * z), sx, MID[y]!, MID[z]!, f);
     return this;
   }
 
@@ -180,40 +234,27 @@ export class Volume {
 
   /** The same thing half as fine, eight blocks to one: each lump that has two of them in it is one,
    * of what most of it is made that shows from outside; so what is thin gets thicker, but nothing
-   * has holes. What one sees through is the sky that is in it. */
+   * has holes. */
   halved(): Volume {
     const { sx, sy, sz, cells } = this;
     const v = new Volume(Math.ceil(sx / 2), Math.ceil(sy / 2), Math.ceil(sz / 2));
-    const layer = sx * sy;
-    const l = LUMP;
-    for (let z = 0, o = 0; z < sz; z += 2)
+    // as many of a row as have all their eight cells
+    const whole = sx >> 1;
+    for (let z = 0; z < sz; z += 2)
       for (let y = 0; y < sy; y += 2) {
-        const whole = y + 1 < sy && z + 1 < sz;
-        let a = (y + z * sy) * sx;
-        for (let x = 0; x < sx; x += 2, a += 2, o++) {
-          let same = false;
-          if (whole && x + 1 < sx) {
-            // from the top down, as that is what is mostly seen of it
-            const b = a + layer;
-            const m = (l[0] = cells[b + sx + 1]!);
-            l[1] = cells[b + sx]!;
-            l[2] = cells[b + 1]!;
-            l[3] = cells[b]!;
-            l[4] = cells[a + sx + 1]!;
-            l[5] = cells[a + sx]!;
-            l[6] = cells[a + 1]!;
-            l[7] = cells[a]!;
-            // nearly all of them are of one thing: air, or the inside of something
-            same = m === l[1] && m === l[2] && m === l[3] && m === l[4];
-            same &&= m === l[5] && m === l[6] && m === l[7];
-          } else
-            for (let k = 0; k < 8; k++)
-              l[7 - k] = this.get(x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2));
-          const m = same ? l[0]! : mostOf(l);
-          if (m) v.cells[o] = clear(m) ? M.sky : m;
-        }
+        const o = v.index(0, y >> 1, z >> 1);
+        const full = y + 1 < sy && z + 1 < sz ? whole : 0;
+        halveRow(cells, v.cells, this.index(0, y, z), o, full, sx, sx * sy);
+        for (let x = full; x < v.sx; x++) v.cells[o + x] = this.lump(x * 2, y, z);
       }
     return v;
+  }
+
+  /** What the eight cells from a place on, which may lie outside, make when they are one. */
+  private lump(x: number, y: number, z: number): number {
+    for (let k = 0; k < 8; k++)
+      LUMP[7 - k] = this.get(x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2));
+    return mostOf(LUMP);
   }
 
   /** Put another volume into this one with its corner at a place; its empty cells change nothing. */
