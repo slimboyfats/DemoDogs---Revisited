@@ -201,7 +201,8 @@ export class Arms {
   /** What was let go at somebody and is there first: where from, and in how many seconds. */
   comes(v: Vehicle): Coming | null {
     let first: Coming | null = null;
-    for (const l of [this.missiles, this.waves, this.balls]) {
+    const { bout } = this.game;
+    for (const l of [this.missiles, this.waves, this.balls, ...(bout ? [bout.throws] : [])]) {
       const c = l.comes(v);
       if (c && (!first || c.in < first.in)) first = c;
     }
