@@ -90,3 +90,40 @@ test('there is room for as many as there are, each picture has its own, and none
   signs.draw();
   expect(sent).toHaveLength(2);
 });
+
+test('a box may lean, a ring is there in part, and one off the sheet is stretched', () => {
+  const { gl, sent } = chip(1500, 580);
+  const signs = new Signs(gl, UNITS);
+  signs.begins(750, 290);
+  signs.at(100, 0, 2);
+  // nine points in by the lower edge on its left side, twice as big as told
+  signs.leans(-74, 0, 74, 32, 9, 0, 0xff0000ff);
+  signs.ring(0, 0, 46, 8.5, 0.25, 0xff00ff00, 0x38ffffff);
+  signs.at(0, 0, 1, 0, 0.5);
+  signs.spread(STAMP, -10, -5, 770, 300);
+  signs.box(0, 0, 4, 4, 0, 0xff0000ff);
+  signs.draw();
+  const [l] = sent;
+  expect(told(l!)).toEqual({
+    at: [26, 32, 74, 32],
+    turn: [1, 0, 0, 0],
+    // in sixteenths of a point
+    sheet: [9 * 2 * 16, 0, 0, 0],
+    colors: [0xff0000ff, 0xff0000ff],
+  });
+  expect(told(l!, 1)).toEqual({
+    at: [100, 0, 92, 92],
+    turn: [1, 0, 92, 0],
+    sheet: [0, 0, Math.floor(65535 / 4), 8.5 * 2 * 16],
+    colors: [0xff00ff00, 0x38ffffff],
+  });
+  // of what is half there half of its colour is
+  expect(told(l!, 2)).toEqual({
+    at: [375, 145, 385, 150],
+    turn: [1, 0, 0, -1],
+    sheet: [100, 60, 140, 80],
+    colors: [0x80ffffff, 0],
+  });
+  // and none of the ones before leaves anything behind for a plain box
+  expect(told(l!, 3).sheet).toEqual([0, 0, 0, 0]);
+});

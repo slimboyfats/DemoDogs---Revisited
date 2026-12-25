@@ -29,6 +29,8 @@ export interface Spot {
   readonly a: number;
   /** What it is to a mission: all that is called the same is one thing to do. */
   readonly tag?: string;
+  /** Nobody is seen on it, where it is a stand with a crowd: something lies over them. */
+  readonly bare?: boolean;
 }
 
 /** One of the cats' machines, where it waits for whoever comes. */

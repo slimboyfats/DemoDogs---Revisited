@@ -24,7 +24,7 @@ export class Flashes {
 
   constructor({ crowd, scenery = [] }: Laid) {
     const tiers = scenery.flatMap((s) => {
-      const on = benches(s.name);
+      const on = s.bare ? null : benches(s.name);
       return on ? [{ s, on }] : [];
     });
     const spots: number[] = [];

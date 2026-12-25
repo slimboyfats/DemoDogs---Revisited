@@ -13,7 +13,9 @@ import { Goals } from './goals';
 import type { Ink } from './ink';
 import { worldOf } from '../world/worlds';
 import { chartOf, NAVY, TrackMap, type Dot } from './map';
+import { Radar } from './radar';
 import { Round } from './round';
+import { Tank } from './tank';
 
 /** What is on the button for mines, and on the same one where one jumps instead. */
 const MINE = 'M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z';
@@ -68,10 +70,13 @@ const RATE = 15;
  * mission what there is to do, where, and how many lives are left; in an arena how the round
  * stands. */
 export class Hud {
-  private map: TrackMap;
+  /** One of these two: that of a track is a part of the page, and that of an arena one of the picture. */
+  private map: TrackMap | null = null;
+  private radar: Radar | null = null;
   private readonly tops = new Clear();
   private readonly goals: Goals;
   private readonly round: Round;
+  private readonly tank: Tank;
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
   private readonly all = $('#hud');
@@ -105,13 +110,14 @@ export class Hud {
     private readonly raced: () => number = () => 0,
   ) {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
-    this.map = this.chart();
+    this.charts();
     this.goals = new Goals(game, this.tops, ink);
     this.round = new Round(game, this.tops, ink);
+    this.tank = new Tank(ink, this.tops, buttons.boost);
   }
 
   /** The map of the world the game is in now; a low screen gets a low one. */
-  private chart(): TrackMap {
+  private charts(): void {
     const low = Math.min(innerWidth, innerHeight) < 345;
     const { name, orders } = this.game.world;
     const arena = worldOf(name).arena !== undefined;
@@ -120,12 +126,14 @@ export class Hud {
     $('#hud').classList.toggle('arena', arena);
     this.wheels(arena ? 'JUMP' : '');
     const [w, h] = arena ? [110, low ? 60 : 78] : [170, low ? 76 : 96];
-    return new TrackMap($<HTMLCanvasElement>('#map'), chartOf(name, w, h));
+    const [place, chart] = [$<HTMLCanvasElement>('#map'), chartOf(name, w, h)];
+    this.radar = arena ? new Radar(this.ink, this.tops, place, chart) : null;
+    this.map = arena ? null : new TrackMap(place, chart);
   }
 
   /** The race goes on in another world. */
   visit(): void {
-    this.map = this.chart();
+    this.charts();
     this.beat = this.maps = -1;
   }
 
@@ -225,12 +233,9 @@ export class Hud {
   private readonly now = shows<boolean>((is) => {
     this.buttons.mine.classList.toggle('now', is);
   });
-  /** Whether there is a jump left, and how full the tank is, of a hundred: only told in an arena. */
+  /** Whether there is a jump left: only told in an arena. */
   private readonly hops = shows<boolean>((now) => {
     this.buttons.mine.classList.toggle('gone', !now);
-  });
-  private readonly tank = shows<number>((now) => {
-    says(this.buttons.boost.querySelector('u')!, String(now));
   });
   /** How full the rings round the buttons are. */
   private readonly full = (['boost', 'big'] as const).map((b) =>
@@ -243,9 +248,6 @@ export class Hud {
   });
   private readonly tip = shows<string>((now) => {
     says($('#tip'), now);
-  });
-  private readonly ache = shows<number>((now) => {
-    $('#ache').style.opacity = String(now);
   });
   private readonly jumps = shows<boolean>((now) => {
     this.buttons.boost.querySelector('span')!.textContent = now ? 'JUMP' : 'BOOST';
@@ -316,14 +318,14 @@ export class Hud {
   }
 
   /** The edges of the picture go red at every hit, more so at a hard one. */
-  private hit(): void {
+  private hit(w: number, h: number): void {
     const { me, time } = this.game;
     const more = me.strain - this.taken;
     this.pain *= Math.exp(-5 * Math.max(0, time - this.then));
     if (more > 0) this.pain = Math.min(1, Math.max(this.pain, 0.18 + more * 4));
     this.taken = me.strain;
     this.then = time;
-    this.ache(Math.round(this.pain * 25) / 25);
+    if (this.pain > 0.02) this.ink.reddens(w, h, this.pain);
   }
 
   /** The arrow over the driver's own vehicle, clear of its roof. */
@@ -352,9 +354,18 @@ export class Hud {
     [this.beat, this.maps, this.last] = [beat, half, game.time];
     const spot = game.view.spots();
     moves();
-    this.hit();
     this.tops.looks();
     this.ink.begins(w, h, game.time);
+    this.hit(w, h);
+    if (this.radar) {
+      if (maps) this.radar.stands(this.dots());
+      this.radar.draw();
+    }
+    const faster = me.alive && me.boost < 1 && (me.slid > 0 || me.wake);
+    if (bout) {
+      if (slow) this.tank.stands(me.boost);
+      this.tank.draw(me.boost, faster);
+    }
     this.round.draw(w, h, spot, slow);
     this.goals.draw(w, h, spot);
     this.point(spot);
@@ -384,13 +395,14 @@ export class Hud {
       this.mines(me.mines);
     }
     this.jumps(me.spec.kind === 'mech' && !me.tuned);
-    this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
-    if (maps) this.map.draw(this.dots());
+    if (maps) this.map?.draw(this.dots());
     if (!slow) return;
     this.tip(this.advice());
-    if (bout) this.tank(Math.round(me.boost * 100));
     const [boost, big] = this.full;
-    boost!(me.boost.toFixed(2));
+    if (!bout) {
+      this.fills(faster);
+      boost!(me.boost.toFixed(2));
+    }
     const ready = (every: number): number => 1 - Math.max(0, me.reload) / every;
     if (arm) {
       const { kind, left } = arm;
