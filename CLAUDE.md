@@ -386,6 +386,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), and the lead (by a tenth or more)
   changes about ten times a minute. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
+- **A round of an arena has an end one plays for, and no stretch with nothing to do.** In teams whatever gets home in
+  the last 20 seconds counts double (`FINALE` in game/bout.ts, `Bout.times`): said once at the top, and "x2" stands
+  beside the clock from then on (`Bout.late`). Whatever a wonder brings home goes by `Bout.times` too. Everyone for
+  themselves nothing counts double: over 48 rounds that had whoever drives win 2 of 24 and not 6, and the lead change no
+  more. What was destroyed comes down again first where somebody who drives has got nothing for a while, before where
+  they are heading (`DULL` in game/drops.ts). What is unloaded at one go is a feast there the bigger it was
+  (`Bout.feasts`, `Planet.feast`). Judge a change by whole rounds (`ten/reports/5/rnd.ts` in the shared folder): how long
+  one gets nothing at all, how often who is ahead with 30 seconds to go still loses, and that nobody runs away with it. With
+  all in it, over 80 rounds in teams, whoever leads with 30 seconds to go wins 56 per cent, and the lead changes for the
+  last time 4 seconds before the end. Taking away the double count, or only 7 to 70 per cent of what `Evens` does near
+  the end, has a lead hold in 65 to 88 per cent and change for the last time 16 to 48 seconds before the end
+  (`ten/reports/5.md`).
 - **How one smashes in the arena matters** (game/bout.ts `rammed`, `AIMED`; chains.ts, debts.ts). Into the side of
   somebody or from behind it takes the most, along them next to nothing, and nose to nose only the slower one loses, both
   are thrown back; who struck goes on through and the other one is sent off (`sends`). `rammed` gets how fast each of them
