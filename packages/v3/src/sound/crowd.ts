@@ -1,3 +1,5 @@
+import { turn } from './knob';
+
 /**
  * The roar of the stands: the breath of some hundreds of open mouths. It is noise through the
  * shapes a mouth makes of it, its level fluttering at a few beats that never fall together, and it
@@ -58,14 +60,14 @@ export class Crowd {
   /** `near`: how near the closest stand is, 0 to 1, and `side` where; `wild`: how much is on. */
   run(near: number, side: number, wild: number, t: number): void {
     // up it goes at once, and dies away slowly
-    this.all.gain.setTargetAtTime(near * (0.12 + wild * 0.5), t, wild > 0.6 ? 0.12 : 0.7);
-    this.pan.pan.setTargetAtTime(side, t, 0.1);
+    turn(this.all.gain, near * (0.12 + wild * 0.5), t, wild > 0.6 ? 0.12 : 0.7);
+    turn(this.pan.pan, side, t, 0.1);
     this.mouths.forEach((b, i) => {
-      b.frequency.setTargetAtTime(MOUTH[i]!.f * (1 + wild * 0.22), t, 0.25);
+      turn(b.frequency, MOUTH[i]!.f * (1 + wild * 0.22), t, 0.25);
     });
   }
 
   quiet(t: number): void {
-    this.all.gain.setTargetAtTime(0, t, 0.1);
+    turn(this.all.gain, 0, t, 0.1);
   }
 }

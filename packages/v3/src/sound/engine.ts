@@ -1,4 +1,5 @@
 import type { Kin } from '../game/garage';
+import { dips, turn } from './knob';
 
 /**
  * A vehicle's engine and its tyres, built from oscillators and noise. The engine has gears: the
@@ -123,6 +124,8 @@ export class Engine {
   private readonly pan: StereoPannerNode;
   private note = FIRST;
   private gear = 0;
+  /** Until when it is changing gear. */
+  private shifts = 0;
 
   /** `off` sets two engines of one kind apart. */
   constructor(
@@ -234,42 +237,43 @@ export class Engine {
     const f = (52 + r * 130) * (1 + this.gear * 0.025) * n.pitch * this.off;
     // a change of gear is quick; inside a gear the revs follow the car
     const lag = this.gear !== was ? 0.035 : 0.07;
-    for (const { o, ratio } of this.oscs) o.frequency.setTargetAtTime(f * ratio, t, lag);
-    this.lump.frequency.setTargetAtTime(f / 2, t, lag);
+    for (const { o, ratio } of this.oscs) turn(o.frequency, f * ratio, t, lag);
+    turn(this.lump.frequency, f / 2, t, lag);
     const depth = Math.max(0, 0.145 + n.lump * 0.55 - r * (0.1 + n.lump * 0.4));
-    this.lumps.gain.setTargetAtTime(depth, t, 0.1);
-    this.blower.frequency.setTargetAtTime(f * 7.3, t, 0.12);
-    this.blow.gain.setTargetAtTime(n.whine * (0.03 + r * 0.12 + gas * 0.06), t, 0.1);
-    this.drive.gain.setTargetAtTime(0.8 + gas * 1.8 + (boost ? 0.8 : 0), t, 0.06);
-    this.tone.frequency.setTargetAtTime(
+    turn(this.lumps.gain, depth, t, 0.1);
+    if (n.whine) turn(this.blower.frequency, f * 7.3, t, 0.12);
+    turn(this.blow.gain, n.whine * (0.03 + r * 0.12 + gas * 0.06), t, 0.1);
+    turn(this.drive.gain, 0.8 + gas * 1.8 + (boost ? 0.8 : 0), t, 0.06);
+    turn(
+      this.tone.frequency,
       (600 + r * 1700 + gas * 1000 + (boost ? 1200 : 0)) * (0.75 + n.rasp * 0.55),
       t,
       0.07,
     );
-    this.breathTone.frequency.setTargetAtTime(f * 4, t, 0.1);
-    this.breath.gain.setTargetAtTime(0.05 + gas * 0.22 + (boost ? 0.3 : 0), t, 0.08);
+    turn(this.breathTone.frequency, f * 4, t, 0.1);
+    turn(this.breath.gain, 0.05 + gas * 0.22 + (boost ? 0.3 : 0), t, 0.08);
     const level = 0.5 + gas * 0.3 + r * 0.2;
     if (this.gear !== was) {
       // the drive lets go for a moment while the gear goes in
-      this.out.gain.setTargetAtTime(level * 0.35, t, 0.012);
-      this.out.gain.setTargetAtTime(level, t + 0.07, 0.04);
-    } else this.out.gain.setTargetAtTime(level, t, 0.09);
+      dips(this.out.gain, level * 0.35, level, t);
+      this.shifts = t + 0.12;
+    } else if (t >= this.shifts) turn(this.out.gain, level, t, 0.09);
     const rolls = n.tracks ? 0 : slide;
     this.squeals.forEach((q, i) =>
-      q.frequency.setTargetAtTime((950 + slide * 520) * (i ? 1.49 : 1), t, 0.06),
+      turn(q.frequency, (950 + slide * 520) * (i ? 1.49 : 1), t, 0.06),
     );
     const hard = !loose && !ice;
-    this.squeal.gain.setTargetAtTime(hard ? rolls * 1.1 : 0, t, rolls > 0 ? 0.04 : 0.09);
-    this.grit.gain.setTargetAtTime(loose ? 0.12 + slide * 0.5 : rolls * 0.06, t, 0.07);
-    this.hisses.frequency.setTargetAtTime(2900 + slide * 1900, t, 0.05);
-    this.hiss.gain.setTargetAtTime(ice ? 0.05 + slide * 0.85 : 0, t, slide > 0.1 ? 0.03 : 0.12);
-    this.links.frequency.setTargetAtTime(3 + frac * 26, t, 0.1);
-    this.clatter.gain.setTargetAtTime(n.tracks * Math.min(1, frac * 3) * 0.6, t, 0.1);
-    this.all.gain.setTargetAtTime(loud, t, 0.06);
-    this.pan.pan.setTargetAtTime(side, t, 0.06);
+    turn(this.squeal.gain, hard ? rolls * 1.1 : 0, t, rolls > 0 ? 0.04 : 0.09);
+    turn(this.grit.gain, loose ? 0.12 + slide * 0.5 : rolls * 0.06, t, 0.07);
+    turn(this.hisses.frequency, 2900 + slide * 1900, t, 0.05);
+    turn(this.hiss.gain, ice ? 0.05 + slide * 0.85 : 0, t, slide > 0.1 ? 0.03 : 0.12);
+    if (n.tracks) turn(this.links.frequency, 3 + frac * 26, t, 0.1);
+    turn(this.clatter.gain, n.tracks * Math.min(1, frac * 3) * 0.6, t, 0.1);
+    turn(this.all.gain, loud, t, 0.06);
+    turn(this.pan.pan, side, t, 0.06);
   }
 
   quiet(t: number): void {
-    this.all.gain.setTargetAtTime(0, t, 0.05);
+    turn(this.all.gain, 0, t, 0.05);
   }
 }
