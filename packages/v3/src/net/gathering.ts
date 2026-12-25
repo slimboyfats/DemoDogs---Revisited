@@ -1,6 +1,7 @@
 import { cupOf, heatOf, isHeat, seated, type Cup } from '../game/cup';
 import { MAKES, type Make } from '../game/garage';
 import { isTally, type Tally } from '../game/tally';
+import { nth, nthOf } from '../world/moods';
 import { WORLD_NAMES, type WorldName } from '../world/worlds';
 import { BUILD } from './build';
 import {
@@ -125,6 +126,9 @@ export class Gathering {
   /** The one that was on last, and what the one here wants to come after that. */
   private last: Start | null = null;
   private want: Want | null = null;
+  /** How many rounds they have begun in each arena, as far as the one here knows: their first one there
+   * is by day, and the next ones at other hours. */
+  private readonly been: Partial<Record<WorldName, number>> = {};
   /** How good the others are that nobody drives. */
   rivals = 1;
   private leads = 0;
@@ -221,7 +225,7 @@ export class Gathering {
       [crew[i], crew[k]] = [crew[k]!, crew[i]!];
     }
     if (cup) crew = seated(crew, cup);
-    const seed = Math.floor(this.roll() * 0x7fffffff);
+    const seed = nth(Math.floor(this.roll() * 0x7fffffff), this.been[world] ?? 0);
     const start = { no: ++this.races, world, laps, seed, rivals: this.rivals, crew };
     // a cup has a table of its own
     if (cup) this.enter({ ...start, heat: heatOf(cup) });
@@ -450,6 +454,7 @@ export class Gathering {
     if (start && start.seed !== this.last?.seed) {
       this.last = start;
       this.want = null;
+      this.been[start.world] = nthOf(start.seed) + 1;
     }
     const seat = start?.crew.findIndex((s) => s.key === this.me.key) ?? -1;
     this.match = start && seat >= 0 ? new Match(start, seat) : null;

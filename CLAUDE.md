@@ -721,10 +721,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
 - **Every round of a V3 arena is played at another hour** (world/moods.ts: what each arena has, and in what order; `Days`): the
   sun is lower, the sky and the haze are others. All that is kept is painted anew before a round as it is, so another light costs
-  a picture nothing, and the land beyond knows all its suns at once (`SUNS`). The first is the sunny day on the arena's card;
-  friends have theirs from the round's seed; no rule asks for it. One has to see as well as by day: hold the darkest corner of
-  each against tone.py, and what belongs to a home, the red rings and loose blocks against the ground; nothing but snow floats in
-  the air (engine/motes.ts), as bits of paper were taken for blocks. `?mood=NAME` has one for good, `none` the arena's own day.
+  a picture nothing, and the land beyond knows all its suns at once (`SUNS`). The first is the sunny day on the arena's card,
+  among friends too, who have it from the round's seed (`nth`); no rule asks for it. One has to see as well as by day: hold the
+  darkest corner of each against tone.py, and what belongs to a home, the red rings and loose blocks against the ground; nothing
+  but small snow floats in the air (engine/motes.ts): paper and big flakes were taken for blocks. `?mood=NAME`, `none`: its day.
 - **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
   `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
   (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the

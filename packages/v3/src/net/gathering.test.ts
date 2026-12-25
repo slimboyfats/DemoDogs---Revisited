@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { heatOf, type Cup, type Result } from '../game/cup';
 import { idle } from '../game/vehicle';
+import { Days, HOURS } from '../world/moods';
 import type { WorldName } from '../world/worlds';
 import { GONE } from './log';
 import { TURN } from './match';
@@ -103,6 +104,26 @@ describe('those who come together', () => {
     p.phones[1]!.room.plans({ world: 'canyon', laps: 1 });
     p.pass(1);
     expect(p.phones.map((q) => q.room.plan.world)).toEqual(['town', 'town', 'town']);
+  });
+
+  it('have their first round in an arena by day, and the next ones there at other hours', () => {
+    const p = new Party(3);
+    const plays = (world: 'arena' | 'moon'): string => {
+      p.boss.room.plans({ world, laps: 1 });
+      p.begin(1);
+      const hours = p.phones.map(({ room }) =>
+        new Days({ arena: 1, moon: 3 }).next(world, HOURS[world], room.start!.seed),
+      );
+      p.boss.room.end();
+      p.pass(1);
+      expect(new Set(hours).size).toBe(1);
+      return hours[0]!.name;
+    };
+    expect([plays('arena'), plays('moon'), plays('arena')]).toEqual(['sunny', 'sunny', 'golden']);
+    // whoever has the say after that knows how often they have been there
+    p.goes(p.boss);
+    p.pass(3);
+    expect([plays('arena'), plays('arena')]).toEqual(['sunny', 'rainbow']);
   });
 
   it('do not play with a page of another build, but say that there is one', () => {
