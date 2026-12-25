@@ -1,9 +1,10 @@
 import { cube, sq } from '../engine/exact';
-import { apply, identity, type Mat4 } from '../engine/math';
+import { apply, identity } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { dice } from '../models/kit';
+import { Heap, SNAPPED } from './heap';
 import { Rig, type RigPart, type Stock } from './rig';
-import { EDGE, sizeOf } from './scrap';
+import { EDGE } from './scrap';
 import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
@@ -24,15 +25,11 @@ const FAR = { up: 1, side: 1.5, back: 1.3, front: 2.3, down: 1.9, rough: 0.55 } 
 const HEAPS = { back: 7, away: 0.085, nose: 0.11 } as const;
 /** So much of its length stays free at the front, up to as high as its hull. */
 const NOSE = 11;
+/** And so much at the back: whoever drives sees it from there all round, so nothing sits in the way
+ * between that and the eye, which looks down at it so steeply (blocks up for each block back). */
+const TAIL = { long: 10, steep: 0.86 } as const;
 /** So much of a cell is the vehicle's own, and there is no room for a cube in it. */
 const TAKEN = 0.34 * cube(EDGE);
-/** Seconds a cube takes from where it was to where it stays. */
-const SNAPS = 0.17;
-/** As it snaps on it is so much bigger, and lights up so much. */
-const POPS = { size: 0.55, glow: 0.45 } as const;
-/** The whole pile gives a little with each: how hard it is pushed out by one and by all of them at once,
- * and how it swings back. */
-const PUFFS = { each: 0.16, most: 1.3, pulls: 420, slows: 17 } as const;
 /** Where one has no home to bring them to, such a part of those that are loose yet holds with each
  * second one has them. */
 const HOLDS = 0.045;
@@ -40,7 +37,8 @@ const HOLDS = 0.045;
 /** What stands on top of it all: the dog and the gun, lifted by what is under them. */
 interface Rider {
   readonly part: string;
-  /** How far it is up for each number of cubes. */
+  /** How high up its foot is by itself, and how far it is up for each number of cubes. */
+  readonly base: number;
   readonly up: Float32Array;
 }
 
@@ -163,9 +161,20 @@ export function seatsOf(stock: Stock, spec: Spec): Seats {
   const filled = new Uint8Array(NX * NY * NZ);
   for (const p of rig.parts) if (!p.off && !rides(p)) fills(filled, p);
 
+  // whoever drives looks at its tail: however much there is on it, that is to be seen. So high up
+  // from there on, by how far back, there is nothing
+  const free = new Float32Array(NX);
+  if (spec.kind !== 'mech')
+    for (const [c, n] of filled.entries()) {
+      const [i, k] = [c % NX, Math.floor(c / NX / NY)];
+      if (!n || (i + 0.5 - ROOM.x) * EDGE > TAIL.long - spec.hull.long) continue;
+      for (let on = 0; on <= i; on++)
+        free[i - on] = Math.max(free[i - on]!, k + 2 + on * TAIL.steep);
+    }
+
   // wheels and tracks go on turning, and nothing drags along the ground
   const shut = (i: number, j: number, k: number): boolean => {
-    if (k < 2) return true;
+    if (k < 2 || k < free[i]!) return true;
     const [x, y, z] = [(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, k * EDGE];
     // however much there is on it, its nose looks out: one sees who it is, and which way it goes
     if (spec.kind !== 'mech' && x > spec.hull.long - NOSE && z < spec.hull.high) return true;
@@ -317,7 +326,7 @@ function lifted(p: RigPart, at: Float32Array): Rider {
     const [x, y, z] = [at[n * 3]!, at[n * 3 + 1]!, at[n * 3 + 2]!];
     up[n + 1] = Math.max(up[n]!, foot.has(key(x, y)) ? z + EDGE / 2 - base : 0);
   }
-  return { part: p.part.name, up };
+  return { part: p.part.name, base, up };
 }
 
 /**
@@ -334,11 +343,9 @@ export class Load {
   private readonly was = new Float32Array(FULL * 3);
   private readonly age = new Float32Array(FULL);
   private readonly seats: Seats;
-  /** How far the pile leans and how fast that goes: it is loose stuff, and comes after. */
-  private readonly lean = { x: 0, y: 0, vx: 0, vy: 0, u: 0, w: 0 };
-  /** How much wider than it is the pile looks, and how fast that goes: each one that lands is felt. */
-  private readonly puffs = { x: 0, v: 0 };
-  private readonly at: Mat4 = identity();
+  /** How it moves, and what it looks like. */
+  readonly heap = new Heap();
+  private readonly to = identity();
 
   constructor({ stock, spec }: Pick<Vehicle, 'stock' | 'spec'>) {
     this.seats = seatsOf(stock, spec);
@@ -417,7 +424,7 @@ export class Load {
     this.was[k * 3 + 1] = dy * c - dx * s - at[k * 3 + 1]!;
     this.was[k * 3 + 2] = z - v.z - at[k * 3 + 2]!;
     this.age[k] = 0;
-    this.puffs.v = Math.min(PUFFS.most, this.puffs.v + PUFFS.each);
+    this.heap.lands();
   }
 
   /** Where in the world the seat of one of them is, or where one that has none comes out. */
@@ -470,60 +477,32 @@ export class Load {
 
   /** So many seconds on, for the picture: what comes settles, what is piled up sways. */
   step(v: Vehicle, dt: number): void {
-    for (let k = 0; k < this.sits; k++) if (this.age[k]! < SNAPS) this.age[k]! += dt;
-    const { lean } = this;
-    // it stays behind when the vehicle pulls away, and leans out of a bend
-    const push = (v.ahead - lean.u) / dt;
-    const side = v.spin * v.ahead;
-    lean.u = v.ahead;
-    const most = (n: number, by: number): number => Math.max(-by, Math.min(by, n));
-    const to = { x: most(-push * 0.0004, 0.3), y: most(-side * 0.00032, 0.34) };
-    lean.vx += ((to.x - lean.x) * 190 - lean.vx * 9) * dt;
-    lean.vy += ((to.y - lean.y) * 190 - lean.vy * 9) * dt;
-    const { puffs } = this;
-    puffs.v -= (puffs.x * PUFFS.pulls + puffs.v * PUFFS.slows) * dt;
-    puffs.x += puffs.v * dt;
-    lean.x += lean.vx * dt;
-    lean.y += lean.vy * dt;
+    for (let k = 0; k < this.sits; k++) if (this.age[k]! < SNAPPED) this.age[k]! += dt;
+    this.heap.step(v, dt);
+  }
+
+  /** What stands on top of it all goes along with it, for one picture: `is`, the vehicle as that shows
+   * it, has its parts put back after. */
+  rides(is: Vehicle): void {
+    const { sits, heap } = this;
+    for (const { part, base, up } of this.seats.riders) {
+      const over = up[sits]!;
+      if (!over) continue;
+      const p = is.rig.part(part);
+      const [x, y, z] = heap.carries(is, base + over);
+      const m = is.frames(0, 1, this.to);
+      for (const s of is.rig.parts) {
+        let on: RigPart | null = s;
+        while (on && on !== p) on = on.on;
+        if (!on) continue;
+        for (let i = 0; i < 3; i++) s.m[12 + i]! += m[i]! * x + m[4 + i]! * y + m[8 + i]! * z;
+      }
+    }
   }
 
   draw(r: Renderer, v: Vehicle): void {
-    const { sits: n, seats, was, age, lean, at: to } = this;
-    if (!n) return;
-    const wide = 1 + this.puffs.x;
-    v.frames(0, 1, to);
-    const { at, hides } = seats;
-    for (let k = 0; k < n; k++) {
-      const left = 1 - age[k]! / SNAPS;
-      if (left <= 0 && n >= hides[k]!) continue;
-      const o = k * 3;
-      let x = at[o]! * wide;
-      let y = at[o + 1]! * wide;
-      let z = at[o + 2]! * wide;
-      // the higher it is the more it leans over
-      const up = sq(z / 30);
-      x += lean.x * up * 14;
-      y += lean.y * up * 14;
-      const own = this.own[k]!;
-      let turn = (own - 128) * 0.0016;
-      if (left > 0) {
-        const f = left * left;
-        x += was[o]! * f;
-        y += was[o + 1]! * f;
-        z += was[o + 2]! * f;
-        turn += f * 3;
-      }
-      r.cubes.add(
-        to[0]! * x + to[4]! * y + to[8]! * z + to[12]!,
-        to[1]! * x + to[5]! * y + to[9]! * z + to[13]!,
-        to[2]! * x + to[6]! * y + to[10]! * z + to[14]!,
-        sizeOf(own) * wide * (left > 0 ? 1 + POPS.size * left : 1),
-        v.a + turn,
-        v.pitch + v.dips,
-        this.m[k]!,
-        left > 0 ? POPS.glow * left : 0,
-        own & 3,
-      );
-    }
+    const { sits: n, seats, m, own, was, age } = this;
+    const { at, hides, high } = seats;
+    this.heap.draw(r.cubes, v, { n, at, hides, top: high[n]!, m, own, was, age });
   }
 }

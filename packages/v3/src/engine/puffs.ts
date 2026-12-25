@@ -3,8 +3,14 @@ import type { Vec3 } from './math';
 import { linear, MATERIALS, materialOf } from './materials';
 import { CLOUDED, CUBED, HEAD, LIGHTS, SHADE, SHOWN } from './shaders';
 
-/** How many cubes a puff has at most. */
-export const HEAP = 44;
+/** How many cubes a puff has at most: few and big ones, all square with the world as the clouds of the sky
+ * are. Of many small ones, each turned its own way, it was a round grey stone, and every one of them costs
+ * the chip as much as a big one. */
+export const HEAP = 18;
+/** How big those are beside the puff, from its middle to its rim, when it has all of them; and with less
+ * than such a part of them it is thin, and throws no shadow. */
+const SIDE = 0.69;
+const THIN = HEAP * 0.32;
 /** Corners of a cube that are ever seen, and what is drawn of it (engine/swarm.ts). */
 const CORNERS = 7;
 const SEEN = [0, 2, 4, 3, 0, 4, 0, 3, 5, 1, 0, 5, 0, 1, 6, 2, 0, 6] as const;
@@ -12,9 +18,9 @@ const SEEN = [0, 2, 4, 3, 0, 4, 0, 3, 5, 1, 0, 5, 0, 1, 6, 2, 0, 6] as const;
 /** Where the cubes of a puff lie: all over a ball of one block, a dice for each; so that the first
  * few of them are spread over all of it too. */
 const HEAPED = Array.from({ length: HEAP }, (_, i) => {
-  const at = (i * 17) % HEAP;
+  const at = (i * 11) % HEAP;
   const z = 1 - (2 * at + 1) / HEAP;
-  const far = 0.42 + 0.58 * Math.sqrt(((i * 27) % HEAP) / HEAP);
+  const far = 0.42 + 0.58 * Math.sqrt(((i * 7) % HEAP) / HEAP);
   const a = at * 2.39996;
   const flat = Math.sqrt(1 - z * z) * far;
   return [Math.cos(a) * flat, Math.sin(a) * flat, z * far * 0.88, ((i * 5) % HEAP) / HEAP];
@@ -55,10 +61,10 @@ vec4 heaped(int k, out float side) {
   q.xy *= vec2(0.84, 1.16) + (a_age.x - 0.5) * vec2(0.3, -0.3);
   float roll = fract(q.w + a_age.x * 7.31), t = a_age.y;
   // far off it has fewer of them, and those are bigger
-  float n = max(a_age.w * clamp(a_at.w / distance(u_eye, a_at.xyz) * 42.0, 0.3, 1.0), min(a_age.w, 5.0));
+  float n = max(a_age.w * clamp(a_at.w / distance(u_eye, a_at.xyz) * 42.0, 0.4, 1.0), min(a_age.w, 5.0));
   float left = clamp((1.0 - 0.6 * roll - t) * 1.8, 0.0, 1.0);
   float there = clamp(n - float(k), 0.0, 1.0) * left * (2.0 - left) * min(1.0, 0.4 + t * 9.0);
-  side = a_at.w * 0.44 * (0.66 + 0.68 * fract(roll * 5.7)) * sqrt(${HEAP.toFixed(1)} / n) * there;
+  side = a_at.w * ${SIDE} * (0.66 + 0.68 * fract(roll * 5.7)) * sqrt(${HEAP.toFixed(1)} / n) * there;
   float turn = a_age.x * 6.2832 + t * (a_age.x - 0.5) * 3.0;
   float c = cos(turn), s = sin(turn);
   return vec4(c * q.x - s * q.y, s * q.x + c * q.y, q.z, roll);
@@ -79,7 +85,7 @@ void main() {
   float side;
   vec4 off = heaped(k, side);
   vec3 n;
-  gl_Position = u_vp * vec4(cubed(a_at.xyz + off.xyz * a_at.w, side, 0.0, vec2(a_age.x * 9.0 + off.w * 4.0, 0.0), c, n), 1.0);
+  gl_Position = u_vp * vec4(cubed(a_at.xyz + off.xyz * a_at.w, side, 0.0, vec2(0.0), c, n), 1.0);
   v_color = vec4(0.0);
   if (c < OWN) return;
   // it is lit as the whole heap is, more than as this one cube is
@@ -115,20 +121,20 @@ void main() {
   vec4 off = heaped(k, side);
   vec3 n;
   // what burns throws no shadow, thin dust none either, and the higher up it is the less is left of it
-  float left = a_age.w < 13.0 || (a_age.z >= 0.0 && a_age.z < 0.9) ? 0.0 : clamp((170.0 - a_at.z) / 90.0, 0.0, 1.0);
+  float left = a_age.w < ${THIN.toFixed(1)} || (a_age.z >= 0.0 && a_age.z < 0.9) ? 0.0 : clamp((170.0 - a_at.z) / 90.0, 0.0, 1.0);
   gl_Position = left > 0.0
-    ? u_vp * vec4(cubed(a_at.xyz + off.xyz * a_at.w, side * left, 0.0, vec2(a_age.x * 9.0 + off.w * 4.0, 0.0), c, n), 1.0)
+    ? u_vp * vec4(cubed(a_at.xyz + off.xyz * a_at.w, side * left, 0.0, vec2(0.0), c, n), 1.0)
     : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 /** Numbers to one: its middle and size, its dice, age, heat and cubes, and its colour in one. */
 const SIZE = 9;
 /** So many cubes a puff is drawn with: the least of these that is enough for it. */
-const HEAPS = [6, 10, 14, 19, 25, 31, 37, HEAP] as const;
+const HEAPS = [5, 8, 11, 14, HEAP] as const;
 /** Which of them that is, for each number of cubes. */
 const ENOUGH = Uint8Array.from({ length: HEAP + 1 }, (_, n) => HEAPS.findIndex((h) => h >= n));
 /** How many of its cubes throw a shadow: as few as from very far off (`heaped`). */
-const SHADED = Math.ceil(HEAP * 0.3);
+const SHADED = Math.ceil(HEAP * 0.45);
 /** Higher up than this a puff throws none (PUFF_SUN_VS). */
 const HIGH = 170;
 
@@ -229,7 +235,7 @@ export class Puffs {
       const [wide, heat] = [f[o + 3]!, f[o + 6]!];
       // (one of no size is there to try everything out)
       if (wide) {
-        if (f[o + 7]! < 13 || (heat >= 0 && heat < 0.9) || f[o + 2]! > HIGH) continue;
+        if (f[o + 7]! < THIN || (heat >= 0 && heat < 0.9) || f[o + 2]! > HIGH) continue;
         if (!g.speck(f[o]!, f[o + 1]!, f[o + 2]!, wide * 1.3)) continue;
       }
       this.lit[this.casts++] = o;
@@ -299,7 +305,7 @@ function cubesOf(f: Float32Array, o: number, eye: Vec3): number {
   const [x, y, z] = [f[o]! - eye[0], f[o + 1]! - eye[1], f[o + 2]! - eye[2]];
   const far = Math.sqrt(x * x + y * y + z * z);
   const all = f[o + 7]!;
-  const part = Math.max(0.3, Math.min(1, (f[o + 3]! / far) * 42));
+  const part = Math.max(0.4, Math.min(1, (f[o + 3]! / far) * 42));
   // the least bit more, as the chip counts less finely
   return Math.min(HEAP, Math.ceil(Math.max(all * part, Math.min(all, 5)) + 0.01));
 }
