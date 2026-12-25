@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, test } from 'vitest';
+import { Coach, known } from './coach';
 import { Load } from './load';
 import { alone, aside, blankGame, phones, run, type Stage } from './testing';
 import { FLIES, LEAST, Throws, type Throw } from './throws';
@@ -212,6 +213,28 @@ describe('as long as it is out there', () => {
     expect(foe.load!.n).toBeLessThan(200);
     expect(me.load!.n).toBeGreaterThan(100);
   });
+});
+
+test('whoever knows all the rest is told of it once somebody is about there, until they did it', () => {
+  const me = set(200);
+  const foe = foeOf(me);
+  const knows = new Set(known(9));
+  const coach = new Coach(stage.game, knows);
+  const says = (hands: Partial<Controls> = {}): string => {
+    goes(0.05, hands, foe, () => stage.put(foe, me.x + 320, me.y + 40, 0, 300));
+    return coach.says(false);
+  };
+  stage.game.twist = ['none'];
+  expect(says()).toBe('');
+  stage.loads(foe, 200);
+  expect(says()).toBe('JUMP twice: THROW your blocks, they come back');
+  for (let i = 0; i < 40; i++) says();
+  says({ jump: true });
+  says();
+  says({ jump: true });
+  for (let i = 0; i < 20 && !knows.has('throw'); i++) says();
+  expect(knows.has('throw')).toBe(true);
+  stage.game.twist = [];
 });
 
 /** Somebody else with 300 on them does it, on their way to the left at that height of the pitch. */

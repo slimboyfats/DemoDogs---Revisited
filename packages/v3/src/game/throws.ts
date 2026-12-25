@@ -57,8 +57,9 @@ const GATHERS = 0.13;
 const SWELLS = { much: 1.7, most: 74 } as const;
 /** How closely the way back is looked at, in seconds. */
 const PASS = { step: 0.07 } as const;
-/** Nobody who drives has two of those thrown at them that nobody drives within so many seconds. */
-const SPARES = 6;
+/** Nobody who drives has two of those thrown at them by those nobody drives within so many seconds; each for
+ * themselves there are seven who would. Fewer: one is thrown about for more of a round. */
+const SPARES = { teams: 6, alone: 9 } as const;
 /** Told of as one that came from afar, from so many on. */
 const LONG = 100;
 
@@ -191,7 +192,8 @@ export class Throws {
 
   /** Whether one that nobody drives may throw at somebody now. */
   spares(v: Vehicle): boolean {
-    return !v.driven || this.game.time > (this.at.get(v) ?? -SPARES) + SPARES;
+    const rests = this.bout.teams ? SPARES.teams : SPARES.alone;
+    return !v.driven || this.game.time > (this.at.get(v) ?? -rests) + rests;
   }
 
   /** How far one flies that so many are in. */
@@ -213,7 +215,7 @@ export class Throws {
     [t.x, t.y, t.z] = [by.x, by.y, by.z + by.spec.mid + load.box[3] * 0.4];
     const all: Vec3[] = [];
     for (let k = 0; k < t.was.length / 3; k++) all.push(load.place(by, k));
-    load.lets(t);
+    load.lets(t, by.driven);
     for (const [k, p] of all.entries()) t.was.set([p[0] - t.x, p[1] - t.y, p[2] - t.z], k * 3);
     if (by === game.me) {
       const [px, py] = game.ahead.at(by.x, by.y);

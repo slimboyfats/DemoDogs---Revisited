@@ -288,4 +288,5 @@ export class Coach {
 
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>
-  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id);
+  // but for what was not there then
+  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');

@@ -108,7 +108,12 @@ describe('who has played a few rounds', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
     begins(game);
-    expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
+    // nobody had that yet when they played
+    const told = listens(game, new Coach(game, knows), 25).map((t) => t.says);
+    expect(told).toEqual(['JUMP twice: THROW your blocks, they come back']);
+    expect(knows.has('throw')).toBe(false);
+    knows.add('throw');
+    expect(listens(game, new Coach(game, knows), 10)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;
     lake.twist = ['none'];
     begins(lake);

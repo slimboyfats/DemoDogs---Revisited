@@ -33,8 +33,9 @@ const TAKEN = 0.34 * cube(EDGE);
 /** Where one has no home to bring them to, such a part of those that are loose yet holds with each
  * second one has them. */
 const HOLDS = 0.045;
-/** And such a part of those is as loose as at the start once one has let go of all of them. */
-const LETS = 0.5;
+/** Such a part of those holds yet once one has let go of all of them: for whoever drives, and for those
+ * nobody drives. Less of it: a throw costs more, and more of it changes hands. */
+const LETS = { driven: 0.9, others: 0.5 } as const;
 
 /** What one has let go of, and has not got back yet (throws.ts): it is still theirs, only elsewhere. */
 export interface Away {
@@ -453,12 +454,12 @@ export class Load {
   }
 
   /** All that is on it goes with that, and is still this one's: but it holds no longer as it did. */
-  lets(to: Away): void {
+  lets(to: Away, driven = false): void {
     to.n = this.on;
     to.m.set(this.m.subarray(0, to.n));
     to.own.set(this.own.subarray(0, to.n));
     this.out = to;
-    this.holds *= LETS;
+    this.holds *= driven ? LETS.driven : LETS.others;
   }
 
   /** And is back on it: each of them comes from where it is. */
