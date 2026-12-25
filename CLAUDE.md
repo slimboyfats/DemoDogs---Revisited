@@ -506,7 +506,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them `Rocket.offers`, and they leave it alone at first, so that whoever drives has a go at it. The ground is in
   heights (`Lies` in world/ground.ts), cream white with blue-grey seas and bright rays out of the craters, the sky has no air
   in it (engine/space.ts: stars, a band of lit clouds, and the earth, laid out of squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
-  time, and a slam from up there is seen coming.
+  time, and a slam from up there is seen coming. A stand-in for a thumb has to slam too (`tools/w/things`, `SLAM=1`): each for
+  themselves one that never does wins no round at all, and one that comes down on three others every second.
 - **The funfair** (world/fair.ts, models/wheel.ts, fair.ts, beach.ts; on the card for Joel "a giant wheel in the middle
   that rolls loose when it is rammed and flattens whoever is in its way") has a `Wheel` for its wonder (game/wheel.ts; what
   one sees of it is wheel-look.ts and fx/wheel.ts). It is a bowling ball: it rolls the way it is pushed, led to a dome if
