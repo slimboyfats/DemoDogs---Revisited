@@ -14,6 +14,7 @@ import {
   type Cup,
 } from './game/cup';
 import { Coach } from './game/coach';
+import { Feud, Grudges } from './game/feud';
 import { Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { wearOf, wornAs } from './game/prizes';
@@ -36,6 +37,7 @@ import { Board } from './ui/board';
 import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
 import { Dressing } from './ui/dressing';
+import { between, dare, dares } from './ui/feud';
 import { Hud } from './ui/hud';
 import { keep, kept, whoami, withBones } from './ui/keep';
 import { Lobby } from './ui/lobby';
@@ -251,6 +253,8 @@ async function play(open: Site): Promise<void> {
   // has those two come up, `?twist=none` nothing
   if (!still) game.luck = Math.random();
   game.twist = query.get('twist')?.split(',') ?? [];
+  // `?feud=none`: nobody has it in for whoever drives here
+  if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
     // `?wears=1234`: a hat, paint, a trail and a horn, each by its number, 0 for none
     if (query.has('wears')) {
@@ -417,7 +421,7 @@ async function play(open: Site): Promise<void> {
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
-    dressing.begins();
+    dressing.begins(dare(game));
     announces();
     if (query.has('auto')) game.autopilot = auto(game);
   };
@@ -429,8 +433,9 @@ async function play(open: Site): Promise<void> {
     game.news.push({ text: last ? 'LAST ROUND COUNTS DOUBLE' : roundOf(now), big: true });
   };
   const again = (): void => {
-    if (online) online.soon(() => online?.room.begin());
-    else start(game.mark.make);
+    if (!online) start(game.mark.make);
+    else if (online.picks.on) online.picks.wants('again');
+    else online.soon(() => online?.room.begin());
   };
   /** Whoever drives alone is in another cup now, or in none: one that is not over is kept, to go on
    * with. */
@@ -479,6 +484,7 @@ async function play(open: Site): Promise<void> {
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
     const to = after(game.world.name);
+    if (online?.picks.on) return online.picks.wants('next');
     if (online) {
       const { room } = online;
       online.soon(() => {
@@ -541,8 +547,11 @@ async function play(open: Site): Promise<void> {
     seen: () => void ready(),
     onward: () => {
       const now = cup();
-      if (now && nextOf(now)) void leads(again);
-      else void crowns();
+      if (!now || !nextOf(now)) return void crowns();
+      void leads(() => {
+        again();
+        if (online) standings.picked();
+      });
     },
     leaves: () => {
       if (online) apart();
@@ -622,11 +631,15 @@ async function play(open: Site): Promise<void> {
       make: game.mark.make,
       wears: wornAs(dressing.locker.wear),
     };
-    online = new Online(game, wire, me, { world: game.world.name, laps }, lobby, {
+    // friends who meet there again go on where they were
+    const { tally } = (set.friends?.room === set.room && set.friends) || {};
+    const plan = { world: game.world.name, laps, ...(tally && { tally }) };
+    online = new Online(game, wire, me, plan, lobby, {
       travel,
       built: (done) => {
         lobby.built(done);
         standings.built(done);
+        board.built(done);
       },
       gathers: (after) => {
         parks();
@@ -637,10 +650,14 @@ async function play(open: Site): Promise<void> {
         comesIn(after);
         standings.show(after, game.mark.make, online?.company ?? null);
       },
-      begins: () => {
+      begins: (first) => {
         drives();
-        dressing.begins();
+        dressing.begins(first);
         announces();
+      },
+      stands: (tally) => {
+        set.friends = { room: set.room, tally };
+        keep(set);
       },
       drives: (m) => {
         set.make = m ?? set.make;
@@ -841,9 +858,14 @@ async function play(open: Site): Promise<void> {
   const ends = (): void => {
     $('#hud').hidden = $('#gear').hidden = true;
     set.fine = Math.round(pace.scale * 100);
-    const { mission, bout, world } = game;
+    const { mission, bout, world, mark } = game;
     dressing.ends();
     if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
+    // who has the point, of whoever drives here and the one that has it in for them, or of friends
+    const alone = bout && !online && !query.has('auto');
+    const turn = alone ? game.grudges?.ends(Feud.round(game)) : null;
+    board.told = online?.over() ?? (turn ? between(mark.make, turn) : null);
+    standings.told = board.told;
     if (bout && own) counts(own);
     else if (bout && !cup()) {
       const n = bout.share(game.vehicles.indexOf(game.me));
@@ -882,6 +904,11 @@ async function play(open: Site): Promise<void> {
   const lost = shows<boolean>((now) => {
     if (now) hang('Catching up with the others');
     else loading.hidden = true;
+  });
+  /** Who has it in for whoever plays here, before they play. */
+  const dared = shows<string>((says) => {
+    $('#feud').textContent = says;
+    $('#feud').hidden = !says;
   });
   /** For how long the page itself has been at work since the last picture, in milliseconds. */
   let worked = 0;
@@ -949,6 +976,7 @@ async function play(open: Site): Promise<void> {
     if (game.waiting) {
       sound?.quiet();
       crowning.draw();
+      dared(dares(game));
       return;
     }
     sound?.engines(game, game.ear);

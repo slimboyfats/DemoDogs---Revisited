@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="/src/ui/page.css" />
     <link rel="stylesheet" href="/src/ui/arena.css" />
     <link rel="stylesheet" href="/src/ui/wear.css" />
+    <link rel="stylesheet" href="/src/ui/feud.css" />
     <link rel="stylesheet" href="/src/ui/big.css" />
   </head>
   <body>
@@ -119,7 +120,7 @@
         <div id="so-far"></div>
         <button class="slab where" id="where"></button>
         <div class="row" id="ways">
-          <button class="slab go" id="play">PLAY</button>
+          <button class="slab go" id="play">PLAY<small id="feud" hidden></small></button>
           <button class="slab" id="online">ONLINE</button>
           <button class="slab" id="anew">NEW CUP</button>
         </div>
@@ -152,7 +153,9 @@
       <div>
         <h1></h1>
         <p></p>
+        <div class="feud" hidden></div>
         <div class="wins" hidden></div>
+        <div class="near" hidden></div>
         <button class="slab go" id="again">ONCE MORE</button>
         <div class="row">
           <button class="slab" id="next"></button>
@@ -166,6 +169,7 @@
       <div>
         <h1></h1>
         <p></p>
+        <div class="feud" hidden></div>
         <div class="wins" hidden></div>
         <div class="tally" hidden></div>
         <div class="tour"></div>

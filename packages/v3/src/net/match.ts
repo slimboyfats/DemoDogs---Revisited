@@ -1,6 +1,7 @@
 import type { Does } from '../game/ahead';
 import { STEP, type Game, type Heat } from '../game/game';
 import type { Make } from '../game/garage';
+import type { Tally } from '../game/tally';
 import { idle, type Controls } from '../game/vehicle';
 import type { WorldName } from '../world/worlds';
 import { GONE, lasting, Log, merged, pack, unpack } from './log';
@@ -50,6 +51,8 @@ export interface Start {
   readonly crew: readonly Seat[];
   /** What it is to be like as one round of a cup, if it is one. */
   readonly heat?: Heat;
+  /** How it stands between the crew before it, if they have played before. */
+  readonly tally?: Tally;
 }
 
 /** Somebody who has been leading: by what number, which of the crew, and from which turn on. */

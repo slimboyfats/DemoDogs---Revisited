@@ -158,8 +158,8 @@ export class Ruins {
       for (let i = 0; i < n; i++) {
         const k = n > 1 ? i / (n - 1) : 0;
         const [u, v] = this.within(p) ?? [x, y];
-        const m = this.colour(p);
-        fx.cloud(x + (u - x) * k, y + (v - y) * k, z, m, huge ? 30 : 12, huge ? 16 : 7);
+        const of = (): number => this.colour(p);
+        fx.cloud(x + (u - x) * k, y + (v - y) * k, z, of, huge ? 30 : 12, huge ? 16 : 7);
       }
     }
     const { vol } = p;
@@ -328,7 +328,7 @@ export class Ruins {
       game.noise('glass', x, y, Math.min(1, glass / 900));
     }
     if (seen && prop && load > 300)
-      fx.cloud(x, y, v.z + 8, this.colour(s), 14, Math.min(9, load / 300));
+      fx.cloud(x, y, v.z + 8, () => this.colour(s), 14, Math.min(9, load / 300));
     return load;
   }
 
