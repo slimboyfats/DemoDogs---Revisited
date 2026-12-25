@@ -150,7 +150,7 @@ export class Rush extends Lasting<Rushes> {
     }
     if (!on) return;
     const { o } = on;
-    if (!o.alive) {
+    if (!o.alive || o.taken) {
       r.on = null;
       return;
     }
