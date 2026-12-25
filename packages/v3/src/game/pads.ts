@@ -45,7 +45,8 @@ export class Pads {
     const { game } = this;
     for (const p of this.all) {
       const { gives, back, near, high } = p.big ? GREAT : SMALL;
-      const [dx, dy] = [p.x - v.x, p.y - v.y];
+      const dx = p.x - v.x;
+      const dy = p.y - v.y;
       if (Math.abs(dx) > near || Math.abs(dy) > near || v.z > high || !this.there(p)) continue;
       p.back = game.time + back;
       v.boost = Math.min(1, v.boost + gives);

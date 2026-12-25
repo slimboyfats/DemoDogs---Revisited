@@ -5,12 +5,13 @@ import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../
 import type { Floor } from '../engine/plain';
 import { DIG, HOUSE, RUSH, SHACK } from '../models/gulch';
 import { BLUFF, BLUFFS, LEDGE, RED } from '../models/hoodoo';
-import { cloud, dice, waves } from '../models/kit';
+import { cloud, dice, swell, waves } from '../models/kit';
 import { BOARD } from '../models/stadium';
 import { CARS, STEAM } from '../models/steam';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
+import { Leans, pawed, toned } from './leans';
 import {
   HOME,
   homely,
@@ -157,8 +158,9 @@ export const GULCH: Arena = {
 /** Some time after noon: the rock is at its reddest, and all of it throws a shadow. */
 export const GULCH_DAY: Light = {
   ...NOON,
-  from: normalize([-0.66, -0.52, 0.8]),
-  sun: [1, 0.92, 0.77],
+  from: normalize([-0.68, -0.54, 0.74]),
+  sun: [1, 0.89, 0.68],
+  bright: 1.55,
 };
 
 // ---- the ground
@@ -235,19 +237,53 @@ function sun(x: number, y: number, mid: number, roll: number): number {
   return mid > 84 ? of(M.rust4, tone) : of(M.rustDark, tone);
 }
 
-/** Sand that water and wind have drawn long lines in, one tone of red after another. */
+const SUN = new Leans(GULCH_DAY);
+/** What lies on top is pale, what lies deeper is red. */
+const REDS = [M.desertDark, M.desert, M.desertLight] as const;
+const [DEEP, PALE] = [toned(REDS, 1), toned(REDS, 2)];
+/** The layers the ground is of: how far on in them one is for each block, how far they wind to and
+ * fro, and where in each the pale one ends that is on top; how broad and how steep the step is from
+ * one down to the next. */
+const LAYERS = {
+  ...{ x: 0.0016, y: 0.0052, far: 340, wide: 5.4, nx: 120, ny: 90, less: 0.7 },
+  ...{ pale: 0.42, step: 5.5, steep: 0.85 },
+} as const;
+
+/** Layer upon layer of red sandstone, worn down by water and wind: each ends in a step, with the sun
+ * on it or in its own shade, and in the deep ones lies sand. */
 function sandy(x: number, y: number, roll: number, edge: number): number {
-  const bent = waves(x / 340, y / 340, 21) * 5.4 + waves(x / 120, y / 90, 22) * 0.7;
-  const band = (((y * 0.0052 + x * 0.0016 + bent) % 1) + 1) % 1;
-  const soft = waves(x / 26, y / 14, 23) * 0.16;
+  const { far, wide, nx, ny, less, pale, step, steep } = LAYERS;
+  // how far on in the layers it is, and which way one goes on to the next
+  let at = y * LAYERS.y + x * LAYERS.x + waves(x / 11, y / 11, 24) * 0.035;
+  let gx: number = LAYERS.x;
+  let gy: number = LAYERS.y;
+  const wind = swell(x / far, y / far, 21);
+  at += wind.at * wide;
+  gx += (wind.x * wide) / far;
+  gy += (wind.y * wide) / far;
+  const bend = swell(x / nx, y / ny, 22);
+  at += bend.at * less;
+  gx += (bend.x * less) / nx;
+  gy += (bend.y * less) / ny;
+  const band = at - Math.floor(at);
+  let light = band < pale ? 0.5 - band * 0.16 : 0.4 - (band - pale) * 0.16;
+  // a pebble here and there, and its shade
+  if (dice(x >> 2, y >> 2, 36) > 0.9982) return of(M.rust1, 0.5);
+  if (dice((x - 3) >> 2, (y - 2) >> 2, 36) > 0.9982) light *= 0.6;
+  const fast = Math.sqrt(gx * gx + gy * gy) + 1e-5;
+  const since = Math.min(band, band < pale ? band + 1 : band - pale) / fast;
+  let up = SUN.hills(x, y, 58, 25, 9) + SUN.hills(x, y, 13, 26, 1.5);
+  if (since < step) up += ((gx * SUN.x + gy * SUN.y) / fast) * steep * (1 - since / step);
+  if (band > pale) {
+    const bends = waves(x / 60, y / 60, 27) * 4 + waves(x / 19, y / 19, 28) * 0.5;
+    const some = Math.min(1, (band - pale) * 5) * Math.min(1, (1 - band) * 9);
+    up += SUN.waves(x / 60 + y / 12.5 + bends, 0.2, 0.98) * 0.17 * some;
+  }
   // wheels went round here, time and again
   const rut = Math.abs(Math.abs(edge + TRAIL.off) - 27);
-  if (rut < 12) return of(M.desertDark, 0.5 - ((12 - rut) / 12) * 0.3 + soft + roll * 0.2);
-  // a pebble here and there
-  if (dice(x >> 1, y >> 1, 36) > 0.9982) return of(M.rust1, 0.5);
-  if (band < 0.36) return of(M.desertLight, 0.22 + band * 0.7 + soft + roll * 0.1);
-  if (band < 0.44) return of(M.rust4, 0.3 + soft + roll * 0.14);
-  return of(M.desert, 0.76 - (band - 0.44) * 0.5 + soft + roll * 0.12);
+  if (rut < 12) light *= 0.72 + (rut / 12) * 0.28;
+  light *= SUN.light(up);
+  return (band < pale ? PALE : DEEP)(pawed(x, y) ? light * 0.72 : light, roll);
 }
 
 /** About each of the domes was a lake once, and salt is what is left of it: so bright that the domes
@@ -261,23 +297,28 @@ const salted = (x: number, y: number): number =>
   Math.hypot(Math.abs(x) - HOME.x, y * 0.86) -
   (waves(x / 130, y / 130, 37) - 0.5) * SALT.uneven;
 
-/** Plates of salt, with cracks between them. */
+const SALTS = toned([M.saltDark, M.saltShade, M.salt], 2);
+
+/** Plates of salt, with cracks between them, and their edges curled up as they dried. */
 function salty(x: number, y: number, roll: number): number {
   const big = SALT.plate;
   const [i, j] = [Math.floor(x / big), Math.floor(y / big)];
   // how far it is to the middle of the plate it is a part of, and to that of the next one
   let [own, next, tone] = [9999, 9999, 0];
+  let [dx, dy] = [0, 0];
   for (let q = j - 1; q <= j + 1; q++)
     for (let p = i - 1; p <= i + 1; p++) {
-      const far = Math.hypot(
-        (p + 0.14 + dice(p, q, 41) * 0.72) * big - x,
-        (q + 0.14 + dice(p, q, 42) * 0.72) * big - y,
-      );
-      if (far < own) [own, next, tone] = [far, own, dice(p, q, 43)];
+      const u = x - (p + 0.14 + dice(p, q, 41) * 0.72) * big;
+      const v = y - (q + 0.14 + dice(p, q, 42) * 0.72) * big;
+      const far = Math.sqrt(u * u + v * v);
+      if (far < own) [own, next, tone, dx, dy] = [far, own, dice(p, q, 43), u, v];
       else if (far < next) next = far;
     }
-  if (next - own < 2.6) return of(M.rust4, 0.1 + roll * 0.2);
-  return of(tone > 0.45 ? M.petalWhite : M.cream, 0.2 + tone * 0.34 + roll * 0.14);
+  const edge = next - own;
+  if (edge < 2.6) return of(M.rust4, 0.1 + roll * 0.2);
+  let up = SUN.hills(x, y, 9, 44, 0.7);
+  if (edge < 12) up += ((dx * SUN.x + dy * SUN.y) / own) * 0.42 * (1 - (edge - 2.6) / 9.4);
+  return SALTS((0.72 + tone * 0.16) * SUN.light(up), roll);
 }
 
 const plate = plates(GULCH.pads);

@@ -93,7 +93,8 @@ const SCENES = {
 /**
  * The same in an arena, where the picture is from low down: who is there (`cars`: x, y, which way,
  * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), whether
- * the others have nothing to shoot with (`calm`: a missile spoils a picture), how many blocks each
+ * the others have nothing to shoot with (`calm`: a missile spoils a picture) and no cloud is before
+ * the sun (`clear`), how many blocks each
  * side has brought home (`planets`), what goes up, for how long the rocket of the moon
  * burns already, where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who
  * pushed it), which tower of the canyon goes over (`topples`: the one nearest to x, y, which way, who
@@ -102,19 +103,20 @@ const SCENES = {
  */
 const ARENAS = {
   // home with all one carries, past somebody who goes up before the dome, under the big screen, and
-  // somebody after one; a card may show no more than the upper half of it
+  // somebody after one, all of it in the sun; a card may show no more than the upper half of it
   arena: {
     ride: 'bruiser',
     cars: {
-      bruiser: [-1655, -250, 2.55, 430, 110],
-      skitter: [-2018, -195, 1.2, 160, 60],
-      wasp: [-1708, -292, 2.82, 430, 30],
+      bruiser: [1655, 250, 5.69, 430, 110],
+      skitter: [2018, 195, 4.34, 160, 60],
+      wasp: [1625, 335, 5.96, 430, 30],
     },
     calm: true,
-    planets: [6000, 400],
-    blasts: [[0.14, -2030, -212, 8, 21]],
+    clear: true,
+    planets: [400, 6000],
+    blasts: [[0.14, 2030, 212, 8, 21]],
     at: 0.36,
-    camera: { at: [-1984, -178, 2], away: 325, tilt: 0.11, heading: -1.43, lens: 0.86 },
+    camera: { at: [1984, 178, 14], away: 325, tilt: 0.09, heading: 1.81, lens: 0.86 },
   },
   // over the moon, and somebody down there who had better look up
   moon: {
@@ -173,22 +175,30 @@ const ARENAS = {
     world: 'arena',
     ride: 'bruiser',
     cars: {
-      bruiser: [-1655, -250, 2.55, 430, 110],
-      skitter: [-2018, -195, 1.2, 160, 60],
-      wasp: [-1708, -292, 2.82, 430, 30],
+      bruiser: [1655, 250, 5.69, 430, 110],
+      skitter: [2018, 195, 4.34, 160, 60],
+      wasp: [1625, 335, 5.96, 430, 30],
     },
     calm: true,
-    planets: [6000, 400],
-    blasts: [[0.14, -2030, -212, 8, 21]],
+    clear: true,
+    planets: [400, 6000],
+    blasts: [[0.14, 2030, 212, 8, 21]],
     at: 0.36,
-    camera: { at: [-1984, -178, 34], away: 340, tilt: 0.05, heading: -1.44, lens: 0.8 },
+    camera: { at: [1984, 178, 34], away: 340, tilt: 0.05, heading: 1.75, lens: 0.8 },
   },
 };
 
 /** Set the stage in the page and draw the one picture. */
 function shoot({ scene, size, big, link }) {
-  const { game, draw, logo } = window.v3;
+  const { game, draw, logo, r } = window.v3;
   let now = 0.05;
+  if (scene.clear) {
+    const drifts = r.afar.drifts.bind(r.afar);
+    r.afar.drifts = (...a) => {
+      drifts(...a);
+      r.afar.drift[3] = 0;
+    };
+  }
   if (scene.best) {
     // the same eight as the first time
     game.lineUp(scene.ride, { field: game.race.entries.map((e) => e.make), lasts: 60 });

@@ -16,6 +16,8 @@ const OPENS = { stands: 0.94, flies: 1.04, fast: 300 } as const;
  * of that (nearer to it all, so the vehicle stays as big and what is about streams by), how soon it
  * is there and how soon back, and how hard the start of it pushes the picture. */
 const BOOSTS = { off: 1.07, lens: 1.2, in: 4.6, out: 2, push: 7 } as const;
+/** How much of the most there is of that the edges of the picture stream by in a boost. */
+const STREAMS = 0.28;
 /** How much further it is off when there are others beside it that friends drive. */
 const FRIENDS = 1.35;
 /** How far ahead of the driver the picture is, in seconds of the way they go. */
@@ -144,6 +146,11 @@ export class View {
     off.vy += (-260 * off.y - 19 * off.vy) * dt;
     off.x += off.vx * dt;
     off.y += off.vy * dt;
+  }
+
+  /** How hard what the driver flies past streams by at the edges of the picture, 0 to 1. */
+  get streams(): number {
+    return this.behind && !this.game.podium ? this.chase.rush * STREAMS : 0;
   }
 
   /** How many times as wide as it is high the picture is. */

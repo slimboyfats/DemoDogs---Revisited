@@ -8,12 +8,13 @@ import type { Solid } from '../world/solid';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
-/** How a whirlwind goes: how fast at its prey and how fast on the way there, from how far off that
+/** How a whirlwind goes: how fast at its prey and how fast on the way there (whoever drives off flat
+ * out gets away from it), from how far off that
  * is so, how sharply it turns to it, for how long it goes on, how far off it looks for somebody, how
  * soon it has grown, and how far ahead of whoever let it go it begins. */
 const GOES = {
   fast: 190,
-  hurries: 470,
+  hurries: 385,
   from: 340,
   turns: 2.6,
   lasts: 7,
@@ -34,10 +35,10 @@ const TAKES = {
   round: 280,
   spin: 15,
   sheds: 90,
-  part: 0.4,
+  part: 0.34,
   spoils: 0.6,
   had: 2.4,
-  most: 0.5,
+  most: 0.42,
 } as const;
 /** The wind about it: from how far off it draws vehicles in, and how hard. */
 const WIND = { r: 330, pull: 640 } as const;
@@ -224,7 +225,7 @@ export class Twisters {
       for (let i = 0; i < 2; i++) {
         const a = game.chance() * Math.PI * 2;
         const m = game.world.land.top(t.x, t.y);
-        game.fx.dust(t.x + Math.cos(a) * 26, t.y + Math.sin(a) * 26, 3, m, 9, 0.7);
+        game.fx.dust(t.x + Math.cos(a) * 26, t.y + Math.sin(a) * 26, 3, m, 9);
       }
   }
 

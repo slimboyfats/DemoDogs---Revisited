@@ -4,6 +4,7 @@ import { nth, type Game } from '../game/game';
 import type { Mission } from '../game/mission';
 import { after, worldOf } from '../world/worlds';
 import { $, BONE, el, sign, TICK } from './dom';
+import { grudge, titles } from './stakes';
 
 export const clock = (s: number): string => {
   const t = Math.round(s * 10);
@@ -97,6 +98,8 @@ export class Board {
     const { vehicles, race, names, me } = this.game;
     const has = (i: number): number => b.share(i);
     const order = vehicles.map((_, i) => i).sort((p, q) => has(q) - has(p));
+    const own = vehicles.indexOf(me);
+    const named = titles(b, own);
     const lines = order.map((i, at) => {
       const e = race.entries[i]!;
       const { name, dog, color } = GARAGE[e.make];
@@ -106,23 +109,31 @@ export class Board {
       chip.style.setProperty('--c', b.teams ? TEAMS[vehicles[i]!.team]!.color : color);
       const who = el('span', `${friend ?? dog} `);
       who.append(el('small', name));
-      const wrecks = e.wrecks ? `${e.wrecks} WRECKED` : '';
-      li.append(el('b', String(at + 1)), chip, who, el('small', wrecks), el('span', `${has(i)}`));
+      const did = named[i] || (e.wrecks ? `${e.wrecks} WRECKED` : '');
+      const what = el('small', did, named[i] ? 'title' : '');
+      li.append(el('b', String(at + 1)), chip, who, what, el('span', `${has(i)}`));
       return li;
     });
-    const own = vehicles.indexOf(me);
     const place = order.indexOf(own) + 1;
     const mine = has(own);
     const { best } = this;
-    const beat = mine > best ? 'Your best yet!' : best ? `Your best: ${best}.` : '';
+    const beat =
+      mine > best
+        ? 'Your best yet!'
+        : mine > best * CLOSE
+          ? `Only ${best - mine + 1} short of your best!`
+          : best
+            ? `Your best: ${best}.`
+            : '';
+    const owes = grudge(this.game, b);
     if (!b.teams) {
       const says =
-        place === 1 ? 'The biggest pile of them all.' : `${has(order[0]!) - mine} more to win.`;
-      this.show(nth(place), `${says} ${beat}`, 'ONCE MORE', lines);
+        place === 1 ? 'The biggest pile of them all.' : `${has(order[0]!) - mine + 1} more to win.`;
+      this.show(nth(place), `${says} ${beat} ${owes}`, 'ONCE MORE', lines);
       return;
     }
     const [ours, theirs] = [b.score(me.team), b.score(1 - me.team)];
-    const says = `${ours} blocks to ${theirs}, ${mine || 'none'} of them yours. ${beat}`;
+    const says = `${ours} blocks to ${theirs}, ${mine || 'none'} of them yours. ${beat} ${owes}`;
     const lost = ours > theirs * CLOSE ? 'SO CLOSE!' : `${TEAMS[1 - me.team]!.name} WINS`;
     this.show(b.won ? 'YOU WIN!' : b.even ? 'A DRAW!' : lost, says, 'ONCE MORE', lines);
   }

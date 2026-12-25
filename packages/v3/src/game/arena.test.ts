@@ -9,7 +9,7 @@ import { MOST } from './load';
 import { DT, type Game } from './game';
 import type { Gloves } from './gloves';
 import { MAKES } from './garage';
-import { alone, blankGame, type Stage } from './testing';
+import { alone, aside, blankGame, type Stage } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
 const gas = { gas: 1 } as const;
@@ -183,9 +183,10 @@ describe('an arena', () => {
     expect(bout.over).toBe(true);
     expect(bout.won).toBe(true);
     const [ours, theirs] = [bout.score(me.team), bout.score(foe.team)];
-    expect(ours).toBe(150);
+    // and as late as that each of them counts twice
+    expect(ours).toBe(300);
     expect(theirs).toBe(0);
-    expect(bout.share(game.vehicles.indexOf(me))).toBe(150);
+    expect(bout.share(game.vehicles.indexOf(me))).toBe(300);
     stage.goes(2, () => ({}));
     expect([bout.score(me.team), bout.score(foe.team)]).toEqual([ours, theirs]);
     expect([game.deeds.of('round'), game.deeds.of('win')]).toEqual([1, 1]);
@@ -205,6 +206,65 @@ describe('an arena', () => {
     expect(me.load!.n).toBe(10);
     expect(bout.order[0]).toBe(own);
     expect(bout.score(own)).toBe(90);
+  });
+
+  it('has a blow take less of what one has had for long, but only where there are no homes', () => {
+    const costs = (world: 'arena' | 'solo'): number[] => {
+      const here = alone('bruiser', world);
+      const { me, game } = here;
+      const foe = game.vehicles.find((v) => game.foes(me, v))!;
+      const mild = (): number => game.bout!.mild(foe, me);
+      here.loads(foe, 600);
+      const all = [mild()];
+      here.goes(4, () => ({}));
+      all.push(mild());
+      for (let i = 0; i < 40 * 120; i++) if (world === 'solo') foe.load!.sets(1 / 120);
+      all.push(mild());
+      // what comes now is as loose as ever
+      here.loads(foe, 600);
+      all.push(mild());
+      return all;
+    };
+    const [fresh, soon, late, more] = costs('solo') as [number, number, number, number];
+    expect(soon).toBeLessThan(fresh * 0.9);
+    expect(late).toBeLessThan(fresh * 0.2);
+    expect(more).toBeGreaterThan(fresh * 0.5);
+    expect(new Set(costs('arena')).size).toBe(1);
+  });
+
+  test.each([
+    ['still has what held, each for themselves', 'solo', true],
+    ['has lost all they had on, in teams', 'arena', false],
+  ] as const)('whoever drives and is blown up %s', (_, world, keeps) => {
+    const here = alone('bruiser', world);
+    const { game } = here;
+    const bout = game.bout!;
+    const own = game.vehicles.indexOf(here.me);
+    const foe = game.vehicles.find((v) => game.foes(here.me, v))!;
+    for (const v of [here.me, foe]) {
+      here.loads(v, 600);
+      if (keeps) for (let i = 0; i < 30 * 120; i++) v.load!.sets(1 / 120);
+      here.put(v, v === foe ? 300 : 0, 700, 0);
+    }
+    // all of it is off one that nobody drives, wherever it is
+    game.wreck(foe, here.me);
+    expect(foe.load!.n).toBe(0);
+    game.wreck(here.me, foe);
+    const left = here.me.load!.n;
+    expect(left).toBeGreaterThan(keeps ? 400 : -1);
+    expect(left).toBeLessThan(keeps ? 480 : 1);
+    const was = here.me;
+    const says: string[] = [];
+    for (let i = 0; i < 6 * 120 && here.me === was; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (k !== own) aside(v, k);
+      game.step(idle());
+      says.push(...game.news.map((n) => n.text));
+      game.news.length = 0;
+    }
+    expect(here.me).not.toBe(was);
+    expect(here.me.load!.n).toBeGreaterThanOrEqual(left);
+    expect(bout.mild(here.me, foe)).toBeLessThan(keeps ? 0.1 : 1);
+    expect(says.some((s) => s.endsWith('HELD ON'))).toBe(keeps);
   });
 
   it('never has a vehicle carry more than there is room for', () => {
@@ -238,7 +298,7 @@ describe('an arena', () => {
     stage.again('mule');
     const { game } = stage;
     const { drops } = game.bout!;
-    game.bout!.left = 128.02;
+    game.bout!.left = 72.02;
     stage.goes(4.5, () => ({}));
     const prize = drops.prize!;
     expect(prize).toBeTruthy();
@@ -312,6 +372,42 @@ describe('driving in an arena', () => {
           expect(t, `${make} ${far} ${off}`).toBeLessThan(most);
         }
     }
+  });
+
+  it.each([
+    ['', 'arena', 0, 4],
+    [', on ice', 'lake', 0, 4],
+    [', with friends on other phones', 'arena', 30, 4.6],
+    [', with friends on ice', 'lake', 30, 5.6],
+  ] as const)('comes round to what is beside it with keys as well, foot down%s', (...of) => {
+    const [, where, late, most] = of;
+    const on = where === 'arena' ? stage : alone('bruiser', where);
+    for (const make of ['bruiser', 'tank', 'puffer', 'mech'] as const)
+      for (const [far, off] of [
+        [100, 1.5],
+        [150, -1.5],
+        [250, 2.5],
+      ] as const) {
+        on.again(make);
+        const { game, me } = on;
+        const [x, y] = [0, where === 'arena' ? 700 : 900];
+        on.put(me, x - far * Math.cos(off), y - far * Math.sin(off), 0, 380);
+        game.ahead.clear();
+        const says: { when: number; steer: number }[] = [];
+        let [t, steer] = [0, 0];
+        let there = Infinity;
+        const keys = (): Controls => {
+          const v = game.shown();
+          const by = turn(v.a, Math.atan2(y - v.y, x - v.x)) - v.spin * 0.12;
+          says.push({ when: t + 0.2, steer: Math.abs(by) > 0.12 ? Math.sign(by) : 0 });
+          while (says[0] && says[0].when <= t) steer = says.shift()!.steer;
+          t += 1 / 120;
+          if (Math.hypot(x - me.x, y - me.y) < 70) there = Math.min(there, t);
+          return { ...idle(), gas: 1, steer };
+        };
+        on.goes(6, late ? later(game, late, keys) : keys);
+        expect(there, `${make} ${far} ${off}`).toBeLessThan(most);
+      }
   });
 
   it('gets one through a wall one stands before, by stepping on it for a moment', () => {

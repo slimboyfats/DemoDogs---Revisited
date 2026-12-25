@@ -1,3 +1,5 @@
+import { fine } from './fine';
+
 /** The game's name, a row a string from the top: letters two blocks thick, two blocks open. */
 const ROWS = {
   DEMO: [
@@ -30,14 +32,14 @@ const EDGE = '#14264f';
 
 /** Put it up in blocks, so many points wide. */
 export function logo(canvas: HTMLCanvasElement, wide: number): void {
-  const fine = Math.min(devicePixelRatio || 1, 3);
-  const n = Math.max(2, Math.round((wide * fine) / (WIDE + 3)));
+  const k = fine();
+  const n = Math.max(2, Math.round((wide * k) / (WIDE + 3)));
   const rim = Math.round(n * 0.7);
   /** How far its blocks stand out, down and to the right. */
   const deep = Math.round(n * 1.1);
   canvas.width = WIDE * n + deep + rim * 2;
   canvas.height = HIGH * n + deep + rim * 2;
-  canvas.style.width = `${canvas.width / fine}px`;
+  canvas.style.width = `${canvas.width / k}px`;
   const c = canvas.getContext('2d')!;
   const each = (put: (x: number, y: number, look: (typeof WORDS)[number]) => void): void => {
     for (const w of WORDS)

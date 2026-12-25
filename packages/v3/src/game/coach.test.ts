@@ -44,6 +44,8 @@ describe('who has never played', () => {
   let learnt = 0;
   beforeAll(() => {
     ({ game } = blankGame('bruiser', undefined, 'arena'));
+    // what is on for all of them would cut short what is told here
+    game.twist = ['none'];
     begins(game);
     told = listens(game, new Coach(game, knows, () => learnt++), 60);
   });
@@ -55,10 +57,9 @@ describe('who has never played', () => {
       'Smash things: the blocks fly to you',
     ]);
     expect(new Set(says).size).toBe(says.length);
-    for (const { secs } of told) {
-      expect(secs).toBeGreaterThan(1);
-      expect(secs).toBeLessThan(6.5);
-    }
+    for (const { secs } of told) expect(secs).toBeLessThan(6.5);
+    // the last one may just have begun as we stop listening
+    for (const { secs } of told.slice(0, -1)) expect(secs).toBeGreaterThan(1);
   });
 
   it('has nothing to read for a good part of the first minute', () => {
@@ -75,6 +76,24 @@ describe('who has never played', () => {
     expect(again).not.toContain('Smash things: the blocks fly to you');
   });
 
+  it('has one thing to read at a time: a tip makes room for big news', () => {
+    begins(game);
+    const coach = new Coach(game, new Set(['drive', 'home', 'pile']));
+    const goes = (seconds: number): void => {
+      for (let n = 0; n < seconds * 120; n++) game.step(idle());
+    };
+    const tip = 'Smash things: the blocks fly to you';
+    expect(coach.says(false)).toBe(tip);
+    goes(0.5);
+    // there was no time to read it: it comes again
+    expect(coach.says(false, true)).toBe('');
+    expect(coach.says(false)).toBe(tip);
+    goes(3);
+    // and now there was
+    expect(coach.says(false, true)).toBe('');
+    expect(coach.says(false)).toBe('');
+  });
+
   it('is told of the keys if those are what they have', () => {
     begins(game);
     const [first] = listens(game, new Coach(game, new Set()), 1, true);
@@ -87,9 +106,11 @@ describe('who has played a few rounds', () => {
     expect(known(2)).toEqual([]);
     const knows = new Set(known(3));
     const { game } = blankGame('bruiser', undefined, 'arena');
+    game.twist = ['none'];
     begins(game);
     expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;
+    lake.twist = ['none'];
     begins(lake);
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips, urges } = lake.bout!.wonder!;

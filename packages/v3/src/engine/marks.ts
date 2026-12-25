@@ -160,6 +160,7 @@ export class Marks {
     }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
+    gl.colorMask(true, true, true, false);
     gl.bindVertexArray(vao);
     for (const icy of [false, true]) {
       if (!(icy ? this.icy : this.plain)) continue;
@@ -169,6 +170,7 @@ export class Marks {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
     }
     gl.bindVertexArray(null);
+    gl.colorMask(true, true, true, true);
     gl.depthMask(true);
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);

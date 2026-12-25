@@ -65,8 +65,12 @@ export interface Handle {
 export const BATCHES = 2;
 
 export const ROW = 2048;
-/** Rows of a page's two tables. */
-const PAGE = { quads: 64, faces: 256 } as const;
+/** Rows of a page's two tables. It is the faces that fill it: a square of ground is one rectangle and
+ * four thousand of them. Each page more is one call more in every pass. */
+const PAGE = { quads: 64, faces: 512 } as const;
+
+/** So many pages does an arena come to by the end of a round. */
+const WHOLE = 9;
 
 export class Store {
   readonly pages: Page[] = [];
@@ -147,8 +151,8 @@ export class Store {
         ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass | PASS.far)
         : null,
       heads: new Int32Array(BATCHES).fill(-1),
-      near: 0,
-      most: 0,
+      near: -Infinity,
+      most: Infinity,
       seen: 0,
     };
   }
@@ -169,6 +173,12 @@ export class Store {
       left += quads.left;
     }
     return { room, taken: room - left };
+  }
+
+  /** Have room in time for a whole arena with all of its ground, what is broken in a round and the
+   * holes: a picture that has to make a page first comes late. */
+  readies(): void {
+    while (this.pages.length < WHOLE) this.page(0, 0);
   }
 
   /** Another page, with room for a mesh that is bigger than most if there is one. */

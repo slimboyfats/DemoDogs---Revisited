@@ -5,8 +5,9 @@ import type { Volume } from './volume';
 
 /** How many blocks to one of what is only looked at from far above. */
 export const COARSE = 4;
-/** How big the blocks are, in usual ones, of what is looked at from further and further away. */
-export const FAR = [2, 4, 8] as const;
+/** What is looked at from further and further away has bigger and bigger blocks, twice as big each
+ * time, until they are as big as this in usual ones. */
+export const FAR = 8;
 
 /** A thing as it is seen from afar in a big world: the pictures of it with its blocks bigger and
  * bigger, `size` how big those of each are, `n` how many of its own go to one along each side; and
@@ -86,7 +87,7 @@ export function distant(vol: Volume, scale: number): Distant {
   const looks: { size: number; n: number; mesh: Mesh }[] = [];
   let casts: Distant['casts'] | null = null;
   let v = vol;
-  for (let n = 2; n * scale <= FAR.at(-1)!; n *= 2) {
+  for (let n = 2; n * scale < FAR * 2; n *= 2) {
     v = v.halved();
     looks.push({ size: n * scale, n, mesh: meshVolume(v) });
     if (!casts || n * scale <= COARSE) casts = { n, cells: skin(v) };

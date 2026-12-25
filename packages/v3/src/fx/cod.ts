@@ -80,7 +80,7 @@ function mists(fx: Effects, x: number, y: number, r: number, n: number): void {
       fall: 0,
       drag: 2.6,
       from: 0.35,
-      soft: 0.45,
+      puff: 0.8,
     });
   }
 }
@@ -152,7 +152,7 @@ export function ploughs(fx: Effects, x: number, y: number, vx: number, vy: numbe
       fall: soft ? 0 : 380,
       drag: soft ? 2.2 : 0.2,
       from: soft ? 0.4 : 1,
-      ...(soft ? { soft: 0.42 } : {}),
+      ...(soft ? { puff: 0.8 } : {}),
     });
   }
 }

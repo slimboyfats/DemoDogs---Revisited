@@ -23,6 +23,11 @@ export const WALLS = { breach: 60, each: 1.7 } as const;
  * another. With each a bite of `r` is out of it and so many cubes fly. Whoever touches it is thrown
  * back that fast: so one who only keeps going at it rams it time and again. */
 const RAMS = { all: 8, flat: 2, from: 110, every: 0.5, gives: 14, r: 10, back: 250 } as const;
+/** What is felt of how big a thing is that one smashes, from so many cubes in it up to so many: time
+ * stands still for so long at the most, no sooner than `every` seconds after it last did; so much of
+ * its speed it costs a vehicle that weighs as much as a car, at the most, the first time it drives
+ * into that; and from how big on a star bursts out of the place. */
+const HEFT = { from: 45, all: 300, stalls: 0.07, every: 0.6, costs: 0.14, star: 0.25 } as const;
 /** How much of its speed what is run into gets, and so all that comes of it. */
 const BLOWS = 0.85;
 /** One that goes this much faster than it can without a boost is a rocket itself: whoever it hits
@@ -30,6 +35,10 @@ const BLOWS = 0.85;
  * much of its speed. It need not quite touch them: `wide` blocks off will do, and so much higher up
  * or lower down. A rival has to touch those who drive themselves. */
 const HOT = { from: 1.2, side: 0.9, keeps: 0.9, wide: 14, higher: 22 } as const;
+/** One that goes over in a flip hits as hard, whichever way its nose is, if it goes that fast (of what
+ * it does without a boost); it is up there a little, so it need not come as low. And it is led to
+ * somebody who is no further off than that. */
+const FLIPS = { from: 0.8, higher: 44, far: 340 } as const;
 /** Whoever goes for somebody on a boost is helped to: if that is no more than so far beside the way
  * they point, or so many blocks, or beside their nose if they do not point; and so many blocks off
  * at the most. */
@@ -38,7 +47,8 @@ const AIMS = { points: 0.45, wide: 120, nose: 0.2, far: 640 } as const;
  * vehicle is led to what lies there, `near` blocks beside that way or `wide` ones if it is on the
  * side they want to turn to, by more than `from` and wholly so by `over` more. No further off than
  * `far`; of two it is the one that lies nearer to that way, how far off it is counting for so much.
- * One that drifts to the side aims from where that takes it in so many seconds. */
+ * One that drifts to the side aims from where that takes it in so many seconds. Keys that nobody holds
+ * mean only what is less than `keys` off the nose, or it turned round and round by itself. */
 const MEANS = {
   near: 36,
   wide: 90,
@@ -47,6 +57,7 @@ const MEANS = {
   far: 330,
   off: 0.12,
   drifts: 0.25,
+  keys: 0.5,
 } as const;
 /** And to somebody who carries as many cubes, if that is no further off, and rather than to anything
  * else by so much for each of them, up to `most`. */
@@ -90,6 +101,8 @@ export class Smash {
   private readonly lit = new WeakSet<Vehicle>();
   /** Until when it does not count that somebody rams the golden bone once more. */
   private readonly rests = new WeakMap<Vehicle, number>();
+  /** When time last stood still for something that broke. */
+  private stood = -9;
 
   constructor(
     private readonly game: Game,
@@ -103,10 +116,30 @@ export class Smash {
     s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
+    if (!bursts && hold !== 'loose' && !snaps) return false;
+    this.breaks(v, s, t);
     if (bursts) this.sets(v, s, t);
-    else if (hold === 'loose' || snaps) this.strews(v, s, t);
-    else return false;
+    else this.strews(v, s, t);
     return true;
+  }
+
+  /** Somebody drives into something that does not stop them: once for each thing it counts for their
+   * chain, and is the harder a blow the more there is of it. */
+  breaks(v: Vehicle, s: Solid, { x, y, z }: Pick<Touch, 'x' | 'y' | 'z'>): void {
+    const { game, bout } = this;
+    const worth = bout.chains.thing(v, s);
+    const heft = Math.min(1, (worth - HEFT.from) / (HEFT.all - HEFT.from));
+    if (heft <= 0) return;
+    const keep = 1 - (HEFT.costs * heft) / Math.max(1, v.spec.mass);
+    v.vx *= keep;
+    v.vy *= keep;
+    game.fx.jolt(x, y, 1 + heft * 4);
+    if (heft > HEFT.star && game.fx.seen(x, y)) bang(game.fx, x, y, z + 6, 0.35 + heft * 0.45);
+    if (v !== game.me) return;
+    game.felt = Math.max(game.felt, 0.4 + heft * 0.6);
+    if (game.time < this.stood + HEFT.every) return;
+    this.stood = game.time;
+    game.stalls(HEFT.stalls * (0.3 + 0.7 * heft));
   }
 
   /** Into the golden bone: one bounces off it, with a handful out of it, until it bursts. */
@@ -174,7 +207,8 @@ export class Smash {
 
   /** Whether one goes so fast that it blows up whoever it hits. */
   hot(v: Vehicle): boolean {
-    return v.ahead > v.spec.top * (v.tuned?.zip ?? 1) * HOT.from;
+    const top = v.spec.top * (v.tuned?.zip ?? 1);
+    return v.flips > 0 && v.fierce ? v.speed > top * FLIPS.from : v.ahead > top * HOT.from;
   }
 
   /** What hands mean that point about at something, or hold the boost and point about at somebody:
@@ -187,7 +221,13 @@ export class Smash {
   /** What hands mean: whom they go for on a boost, or the thing they point at. Nothing of which
    * `but` says so. */
   goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
-    if (!c.boost || v.boost <= 0) return c.want === null ? null : this.thing(v, c.want, but);
+    const flips = c.jump && v.flying && v.hops > 0 && !this.game.world.air.slams;
+    if (!flips && (!c.boost || v.boost <= 0)) {
+      if (c.want !== null) return this.thing(v, c.want, but);
+      // whoever lets go of the keys means what is before the nose as it comes to rest
+      const rests = v.a + v.spin / v.spec.nimble;
+      return c.steer || !c.gas ? null : this.thing(v, rests, but, MEANS.keys);
+    }
     if (c.want === null && c.steer) return null;
     const to = c.want ?? v.a;
     let least: number = c.want === null ? AIMS.nose : AIMS.points;
@@ -195,7 +235,7 @@ export class Smash {
     for (const o of this.game.vehicles) {
       if (!o.alive || o.safe > 0 || !this.bout.foes(v, o)) continue;
       const far = Math.hypot(o.x - v.x, o.y - v.y);
-      if (far > AIMS.far) continue;
+      if (far > (flips ? FLIPS.far : AIMS.far)) continue;
       const t = far / Math.max(260, v.speed);
       const [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
       const a = Math.atan2(y - v.y, x - v.x);
@@ -208,8 +248,14 @@ export class Smash {
     return is;
   }
 
-  /** Whoever points that `way` is led to the thing they mean. */
-  private thing(v: Vehicle, way: number, but?: (x: number, y: number) => boolean): Goal | null {
+  /** Whoever points that `way` is led to the thing they mean, if it is no more than `most` off their
+   * nose. */
+  private thing(
+    v: Vehicle,
+    way: number,
+    but?: (x: number, y: number) => boolean,
+    most = Math.PI,
+  ): Goal | null {
     const [cw, sw] = [Math.cos(way), Math.sin(way)];
     const off = turn(v.a, way);
     const turns = Math.max(0, Math.min(1, (Math.abs(off) - MEANS.from) / MEANS.over));
@@ -223,7 +269,9 @@ export class Smash {
       if (much >= least || across > wide || dx * cw + dy * sw < 0 || but?.(x, y)) return;
       const t = Math.min(MEANS.drifts, (0.45 * far) / Math.max(60, v.speed));
       const a = Math.atan2(dy - v.vy * t, dx - v.vx * t);
-      if (across < MEANS.near || off * turn(v.a, a) > 0) [least, is] = [much, { x, y, a }];
+      const by = turn(v.a, a);
+      if (Math.abs(by) > most) return;
+      if (across < MEANS.near || off * by > 0) [least, is] = [much, { x, y, a }];
     };
     this.lies(v.x, v.y, MEANS.far, weigh);
     const { bout, game } = this;
@@ -346,7 +394,7 @@ export class Smash {
     if (game.fx.seen(o.x, o.y)) bang(game.fx, o.x, o.y, o.z + 10, 1.3);
     game.noise('punch', o.x, o.y, by === game.me || o === game.me ? 1 : 0.6);
     game.did(by, 'slam');
-    game.wreck(o, by);
+    this.ends(o, by);
   }
 
   /** Whether one that comes straight down is on another now. */
@@ -363,11 +411,17 @@ export class Smash {
       // it goes through whoever is on its own side
       return true;
     }
-    const [p, q] = [this.at(a, b), this.at(b, a)];
+    const p = this.at(a, b);
+    const q = this.at(b, a);
     if (!p && !q) return false;
     // of two that come at each other like that the faster one has it
     const [by, hit] = p && (!q || a.speed >= b.speed) ? [a, b] : [b, a];
-    const t = bump(by, hit, HOT.higher, by.driven || !hit.driven ? HOT.wide : 0);
+    const t = bump(
+      by,
+      hit,
+      by.flips > 0 ? FLIPS.higher : HOT.higher,
+      by.driven || !hit.driven ? HOT.wide : 0,
+    );
     if (!t) return false;
     const { x, y, z } = t;
     const { game } = this;
@@ -378,16 +432,24 @@ export class Smash {
     game.noise('punch', x, y, by === game.me || hit === game.me ? 1 : 0.6);
     // all of it flies on the way it was hit
     [hit.vx, hit.vy] = [hit.vx * 0.3 + by.vx * 0.8, hit.vy * 0.3 + by.vy * 0.8];
-    game.wreck(hit, by);
+    this.ends(hit, by);
     by.vx *= HOT.keeps;
     by.vy *= HOT.keeps;
     return true;
   }
 
+  /** One is blown to bits by another that ran into it: that counts for a chain, too. */
+  private ends(o: Vehicle, by: Vehicle): void {
+    const n = this.bout.housed(o, o.x, o.y) ? 0 : (o.load?.n ?? 0);
+    this.bout.pays(by, o, n);
+    this.game.wreck(o, by);
+  }
+
   /** Whether one is that fast and has the other before its nose. */
   private at(v: Vehicle, o: Vehicle): boolean {
     if (!this.hot(v) || o.safe > 0 || v.safe > 0 || !this.bout.foes(v, o)) return false;
-    return Math.abs(turn(v.a, Math.atan2(o.y - v.y, o.x - v.x))) < HOT.side;
+    const way = v.flips > 0 ? Math.atan2(v.vy, v.vx) : v.a;
+    return Math.abs(turn(way, Math.atan2(o.y - v.y, o.x - v.x))) < HOT.side;
   }
 
   // ---- against the boards

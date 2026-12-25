@@ -9,6 +9,7 @@ import { BUILT, HALL, LENGTHS } from '../models/town';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
+import { Leans } from './leans';
 import {
   homely,
   HOMES,
@@ -124,8 +125,8 @@ export const ARENA: Arena = {
 /** A bright morning, the sun high enough to leave no side of the arena in the shade. */
 export const ARENA_DAY: Light = {
   ...NOON,
-  from: normalize([-0.56, -0.5, 0.98]),
-  sun: [1, 0.94, 0.82],
+  from: normalize([-0.62, -0.52, 0.86]),
+  sun: [1, 0.91, 0.72],
   breeze: 0.09,
 };
 
@@ -196,11 +197,38 @@ export const arenaFloor: Floor = (px, py) => {
   const made = x < 0 ? floors(-x, -y, roll) : floors(x, y, roll);
   if (made) return made;
   if (lined(x, y)) return of(M.line, 0.45 + roll * 0.25);
-  // mown in broad bands
-  const soft = waves(x / 60, y / 60, 5);
-  const band = Math.floor((x + 4096) / 160) & 1;
-  return of(band ? M.grassLight : M.grass, 0.26 + band * 0.12 + soft * 0.18 + roll * 0.14);
+  return lawn(x, y, roll);
 };
+
+/** How the lawn is mown: in bands so broad, first one way and then across, each of them in so many
+ * passes, with a seam between two where the wheels of the mower went. */
+const MOWN = { band: 160, across: 0.42, passes: 4, seam: 2.2 } as const;
+const SUN = new Leans(ARENA_DAY);
+
+/** Which pass of the mower a place lies in, going one way, and how near it is to the seam. */
+const mown = { band: 0, own: 0, seam: 0 };
+function passed(at: number, salt: number): typeof mown {
+  const along = at + MOWN.band * 40;
+  const each = MOWN.band / MOWN.passes;
+  const on = along % each;
+  mown.band = Math.floor(along / MOWN.band) & 1;
+  mown.own = dice(Math.floor(along / each), salt) - 0.5;
+  mown.seam = Math.max(0, 1 - Math.min(on, each - on) / MOWN.seam);
+  return mown;
+}
+
+/** The lawn: light and dark by the way it was mown, and lit as it heaves a little, for it is wide and
+ * would look like a cloth else; thicker in one place than in the next. */
+function lawn(x: number, y: number, roll: number): number {
+  const { band, own, seam } = passed(x, 7);
+  let light = 0.36 + band * 0.12 + own * 0.08 - seam * 0.08;
+  const cross = passed(y, 8);
+  light += ((cross.band - 0.5) * 0.3 + cross.own * 0.08 - cross.seam * 0.06) * MOWN.across * 2;
+  const up = SUN.hills(x, y, 170, 5, 13) + SUN.hills(x, y, 58, 6, 2.6);
+  light += (SUN.light(up, up * up, 0.4) - 1) * 1.1;
+  light += (waves(x / 5, y / 7, 8) - 0.5) * 0.36 + (waves(x / 19, y / 23, 9) - 0.5) * 0.2;
+  return of(band ? M.grassLight : M.grass, light + roll * 0.14);
+}
 
 const SOFT: ReadonlySet<number> = new Set([M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark]);
 
@@ -369,7 +397,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 700, over: 6000 },
+    haze: { from: 1100, over: 8500 },
     land: (x, y) => {
       const h = high(x, y);
       const tone = 0.15 + cloud(x / 500, y / 500, 6) * 0.7;

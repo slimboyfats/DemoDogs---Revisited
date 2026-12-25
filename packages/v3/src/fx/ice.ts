@@ -53,6 +53,6 @@ export function scrapes(
       fall: 16,
       drag: 2.4,
       from: 0.3,
-      soft: 0.42,
+      puff: 0.8,
     });
 }

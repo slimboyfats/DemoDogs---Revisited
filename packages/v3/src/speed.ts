@@ -1,7 +1,8 @@
 /**
  * How fast this phone draws the scene: it drives by itself in the middle of a fight, as sharp as
- * the screen is, and only if that is too much for it at two less sharp ones. Then it says what came
- * out, to read off or to photograph.
+ * the screen is, and only if that is too much for it at less sharp ones. Then it says what came out in
+ * plain words, to read off or to photograph: how sharp the picture may be to stay smooth, and which
+ * was late, the graphics chip or the game's own work.
  */
 export interface Lap {
   readonly name: string;
@@ -13,6 +14,7 @@ export const LAPS: readonly Lap[] = [
   { name: 'Sharp', scale: 1 },
   { name: 'Middle', scale: 0.75 },
   { name: 'Soft', scale: 0.55 },
+  { name: 'Softest', scale: 0.4 },
 ];
 
 /** What the frames of one lap came to: how many a second, and how long the slow ones took. */
@@ -26,6 +28,47 @@ export function summary(ms: readonly number[]): { fps: number; slow: number } {
   };
 }
 
+/** What a lap came to: how long each picture took, and how much of that the page itself was at work. */
+export interface Ran {
+  readonly name: string;
+  readonly ms: readonly number[];
+  readonly own: readonly number[];
+}
+
+/** One in so many may be late, and from how many times as long as it should have been on it is. */
+const FEW = 0.06;
+const LATE = 1.35;
+/** What part of its time the page may need before being late is its own fault. */
+const OWN = 0.7;
+
+/** Whether the pictures came that many times a second, one as even as the next. */
+export function holds(ms: readonly number[], rate: number): boolean {
+  const late = ms.filter((m) => m > (LATE * 1000) / rate).length;
+  return ms.length > 0 && late <= ms.length * FEW && summary(ms).fps >= rate * 0.95;
+}
+
+/** What all of the laps come to, in plain words, for a screen that shows that many pictures a second. */
+export function verdict(laps: readonly Ran[], most: number): string[] {
+  const says = (most > 75 ? [most, 60] : [60]).map((rate) => {
+    const at = laps.find(({ ms }) => holds(ms, rate));
+    return `Smooth at ${rate} a second: ${at ? `yes, ${at.name}` : 'no'}`;
+  });
+  const first = laps[0];
+  if (!first || holds(first.ms, most)) return [...says, 'Nothing is late'];
+  const due = 1000 / most;
+  const slow = first.ms
+    .map((m, i) => [m, first.own[i] ?? 0] as const)
+    .filter(([m]) => m > due * LATE);
+  const page = slow.filter(([, own]) => own > due * OWN).length;
+  const work = summary(first.own).slow;
+  return [
+    ...says,
+    page * 2 > slow.length
+      ? `Late: the game's own work (up to ${work} ms a picture)`
+      : `Late: the graphics chip (the game's own work is up to ${work} ms)`,
+  ];
+}
+
 /** What one picture takes of the time the screen has for it, in words: `each` are the milliseconds
  * some of them took. */
 export function room(each: readonly number[], screen: number): string {
@@ -36,13 +79,11 @@ export function room(each: readonly number[], screen: number): string {
 }
 
 /** Seconds each one drives for, and for how long nothing counts, as the phone settles. */
-const SECONDS = 10;
+const SECONDS = 8;
 const SETTLES = 0.6;
 /** Milliseconds from one blast to the next, and how many pictures are timed by themselves. */
 const BLASTS = 420;
 const TIMED = 15;
-/** So many pictures a second are enough to stay with a sharpness. */
-const ENOUGH = 57;
 
 /** What the test has done for it by the page. */
 export interface Course {
@@ -62,6 +103,8 @@ export interface Course {
 export class SpeedTest {
   private readonly out: string[] = [];
   private frames: number[] = [];
+  private own: number[] = [];
+  private laps: Ran[] = [];
   private lap = -1;
   private last = 0;
   private from = 0;
@@ -82,7 +125,7 @@ export class SpeedTest {
   }
 
   start(): void {
-    this.out.length = 0;
+    this.out.length = this.laps.length = 0;
     this.lap = 0;
     this.begin();
     this.course.told(true);
@@ -91,6 +134,7 @@ export class SpeedTest {
 
   private begin(): void {
     this.frames = [];
+    this.own = [];
     this.from = 0;
     this.size = this.course.sharpen(LAPS[this.lap]!.scale);
   }
@@ -106,17 +150,23 @@ export class SpeedTest {
     );
   }
 
-  /** Called with every frame's time. */
-  frame(t: number): void {
+  /** Called with every frame's time, and how long the page itself was at work since the last one. */
+  frame(t: number, own: number): void {
     const ms = t - this.last;
     this.last = t;
     this.from ||= t;
     // the first frames after a change of sharpness are the phone settling, not its speed
     if (t - this.from < SETTLES * 1000) return;
-    if (ms < 400) this.frames.push(ms);
+    if (ms < 400) {
+      this.frames.push(ms);
+      this.own.push(own);
+    }
     if (this.frames.length % 30 === 0) this.fps = summary(this.frames.slice(-30)).fps;
     if (!this.running) {
-      if (this.frames.length > 600) this.frames = this.frames.slice(-60);
+      if (this.frames.length > 600) {
+        this.frames = this.frames.slice(-60);
+        this.own = [];
+      }
       return;
     }
     if (t - this.bangs > BLASTS) {
@@ -132,8 +182,11 @@ export class SpeedTest {
     const { course, out } = this;
     const { fps, slow } = summary(this.frames);
     const { w, h } = this.size;
-    out.push(`${LAPS[this.lap]!.name} (${w} × ${h}): ${fps} a second, slow ones ${slow} ms`);
-    if (fps < ENOUGH && this.lap < LAPS.length - 1) {
+    const { name } = LAPS[this.lap]!;
+    const most = Math.round(1000 / course.screen());
+    this.laps.push({ name, ms: this.frames, own: this.own });
+    out.push(`${name} (${w} × ${h}): ${fps} a second, slow ones ${slow} ms`);
+    if (!holds(this.frames, most) && this.lap < LAPS.length - 1) {
       this.lap++;
       this.begin();
       this.say(...out);
@@ -147,7 +200,13 @@ export class SpeedTest {
     });
     this.lap = -1;
     this.frames = [];
-    this.say(...out, room(each.slice(3), course.screen()), this.chip());
+    this.own = [];
+    this.say(
+      ...verdict(this.laps, most),
+      ...out,
+      room(each.slice(3), course.screen()),
+      this.chip(),
+    );
     course.told(false);
   }
 }

@@ -48,8 +48,11 @@ describe('the giant wheel', () => {
   const waits = (v: Vehicle, a: number, far: number, seconds: number): void => {
     for (let t = 0; t < seconds && v.alive && wheel().bound !== null; t += 0.05) {
       // until it is thrown out of there
-      if (t < 0.1 || Math.hypot(v.vx, v.vy) < 100)
+      if (t < 0.1 || Math.hypot(v.vx, v.vy) < 100) {
         stage.put(v, Math.cos(a) * far, Math.sin(a) * far, a);
+        // on its wheels: one that is in the air flips out of the way
+        v.z = 0;
+      }
       for (const [k, o] of stage.game.vehicles.entries()) if (o !== v) aside(o, k);
       stage.goes(0.05, still, false);
     }

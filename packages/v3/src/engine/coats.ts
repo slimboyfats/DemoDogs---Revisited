@@ -35,8 +35,8 @@ export type Known = (area: Area) => boolean;
 export const COAT_ROWS = 1024;
 /** Places are given out by so many at a time. */
 const BY = 64;
-/** How many of those that look another way by now are painted again in one frame. */
-const AGAIN = 6;
+/** How many of those that look another way by now are painted again in one frame, of sixty a second. */
+export const AGAIN = 6;
 
 export class Coats {
   readonly tex: WebGLTexture;
@@ -127,16 +127,16 @@ export class Coats {
 
   /**
    * Paint those that were asked for since the last time and need it: whoever has none yet, and
-   * some of those that look another way by now, or `all`. The program is at work already.
+   * no more than so many of those that look another way by now. The program is at work already.
    */
-  paint(p: Program, known: Known, all: boolean, units: Units): void {
+  paint(p: Program, known: Known, most: number, units: Units): void {
     const { gl, batch, wanted } = this;
     this.frame++;
     this.painted = 0;
     let again = 0;
     for (const c of wanted) {
       const sure = known(c.area);
-      if (c.done && (!sure || (again++ >= AGAIN && !all))) continue;
+      if (c.done && (!sure || again++ >= most)) continue;
       c.done = true;
       c.old = !sure;
       batch.may = PASS.coat;

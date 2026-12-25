@@ -43,7 +43,13 @@ export class Sheet {
     private readonly box: HTMLElement,
     private readonly goes: Goes,
   ) {
-    box.querySelector('div')!.append(this.cup(), ...PLACES.map((p) => this.place(p)));
+    const row = box.querySelector('div')!;
+    row.append(this.cup(), ...PLACES.map((p) => this.place(p)));
+    // the wheel of a mouse only goes up and down
+    const rolls = (e: WheelEvent): void => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) row.scrollLeft += e.deltaY;
+    };
+    row.addEventListener('wheel', rolls, { passive: true });
     // beside the cards is out again
     box.addEventListener('click', (e) => {
       if (!(e.target as HTMLElement).closest('.card')) this.close();

@@ -1,10 +1,10 @@
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import type { Game } from '../game/game';
-import { FULL } from '../game/load';
+import { nth, type Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import type { Clear } from './clear';
-import { $, CROWN, cube, el, shows, sign } from './dom';
+import { $, again, CROWN, cube, el, shows, sign, STAR } from './dom';
+import { atStake, toNext } from './stakes';
 import { Counts } from './sums';
 
 /** From how many cubes on they are worth a trip home, and it says so. */
@@ -30,13 +30,6 @@ const minutes = (s: number): string => {
 };
 const thousands = (n: number): string => n.toLocaleString('en-US');
 
-/** Do it again from the start. */
-function again(e: Element, is: string): void {
-  e.classList.remove(is);
-  void (e as HTMLElement).offsetWidth;
-  e.classList.add(is);
-}
-
 /** One of the two halves of the board over the picture: what a side has. */
 class Side {
   readonly box = el('b');
@@ -51,7 +44,7 @@ class Side {
     const t = performance.now();
     if (now === before || t < this.next) return;
     this.next = t + 420;
-    this.box.classList.remove('up', 'down');
+    this.box.classList.remove(now > before ? 'down' : 'up');
     again(this.box, now > before ? 'up' : 'down');
   });
   private next = 0;
@@ -62,6 +55,7 @@ class Side {
 class Tag {
   readonly box = el('b');
   private readonly n = el('span');
+  private readonly price = el('em');
   private seen = true;
 
   constructor(
@@ -73,8 +67,14 @@ class Tag {
     this.box.className = friend ? 'mate' : leads ? 'leads' : '';
     this.box.style.setProperty('--c', color);
     if (leads) this.box.append(sign(CROWN));
-    this.box.append(name, this.n);
+    this.box.append(name, this.n, this.price);
   }
+
+  /** What there is on their head. */
+  readonly wanted = shows<number>((n) => {
+    this.price.replaceChildren(...(n ? [sign(STAR), `+${n}`] : []));
+    this.box.classList.toggle('wanted', n > 0);
+  });
 
   private readonly has = shows<number>((n) => {
     this.n.textContent = n ? String(n) : '';
@@ -109,15 +109,14 @@ export class Round {
   private readonly score = $('#score');
   private readonly haul = $('#haul');
   private readonly aim: Element = $('#aim');
-  private readonly words = [$('#tip'), $('#tells')] as const;
   private readonly sides = [new Side(), new Side()] as const;
   private readonly clock = el('span');
+  /** What goes on just now that does not in every round, and for how much longer. */
+  private readonly twist = el('em');
   private readonly counts: Counts;
   /** One for each of them, by its place in the list; none for the one here. */
   private tags: (Tag | null)[] = [];
   private aims = false;
-  /** How far down the page there are words now. */
-  private low = 0;
   /** Which round they are of. */
   private of: Bout | null = null;
 
@@ -126,7 +125,7 @@ export class Round {
     private readonly tops: Clear,
   ) {
     const [ours, theirs] = this.sides;
-    this.score.append(ours.box, this.clock, theirs.box);
+    this.score.append(ours.box, this.clock, theirs.box, this.twist);
     this.haul.querySelector('.count')!.prepend(cube());
     this.counts = new Counts(game, $('#sums'));
   }
@@ -134,25 +133,28 @@ export class Round {
   private readonly time = shows<string>((now) => {
     this.clock.textContent = now;
   });
+  private readonly twists = shows<string>((now) => {
+    this.twist.textContent = now;
+    this.twist.hidden = !now;
+  });
   private readonly late = shows<boolean>((now) => {
     this.clock.classList.toggle('late', now);
   });
   private readonly own = shows<number>((now, before = 0) => {
     const box = this.haul.querySelector<HTMLElement>('.count')!;
     box.querySelector('b')!.textContent = String(now);
-    this.haul.style.setProperty('--load', `${(Math.min(1, now / FULL) * 100).toFixed(1)}%`);
     if (now > before + 5) again(box, 'up');
+  });
+  private readonly gets = shows<string>((now) => {
+    this.haul.style.setProperty('--load', now);
   });
   private readonly says = shows<string>((now) => {
     const chip = this.haul.querySelector<HTMLElement>('.chip')!;
     chip.textContent = now;
     chip.hidden = !now;
-    this.haul.classList.toggle('full', now.startsWith('HUGE'));
   });
-  private readonly told = shows<string>(() => {
-    this.low = Math.max(
-      ...this.words.map((e) => (e.textContent ? e.offsetTop + e.offsetHeight : 0)),
-    );
+  private readonly stake = shows<string>((now) => {
+    this.haul.dataset['stake'] = now;
   });
   private readonly best = shows<string>((now) => {
     const list = this.haul.querySelector('ol')!;
@@ -194,14 +196,18 @@ export class Round {
     $('#tags').append(...this.tags.flatMap((t) => (t ? [t.box] : [])));
   }
 
-  draw(w: number, h: number): void {
+  /** `all`: also what need not be as new as the picture. */
+  draw(w: number, h: number, all: boolean): void {
     const { bout, me } = this.game;
     if (bout !== this.of) this.begins(bout);
     if (!bout) return;
-    this.time(minutes(bout.left));
-    this.late(bout.left < 30);
-    const n = me.alive ? (me.load?.n ?? 0) : 0;
-    // where that is what counts, what one had when it was over stays there
+    // the clock stands still in the last run: it says how long that goes on
+    this.time(bout.finish.run < 0 ? minutes(bout.left) : `+${Math.ceil(bout.finish.run)}`);
+    this.late(bout.late);
+    this.twists(bout.twists.name);
+    if (bout.twists.on) this.twist.style.setProperty('--left', bout.twists.part.toFixed(2));
+    // each for themselves what held stays theirs while they are gone, and what they had when it was over
+    const n = me.alive || !bout.teams ? (me.load?.n ?? 0) : 0;
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
     if (bout.teams)
       this.sides.forEach((s, i) => {
@@ -209,19 +215,14 @@ export class Round {
         s.is(team);
         s.has(bout.score(team));
       });
-    else this.best(this.ladder(bout));
-    this.says(this.advice(bout, n));
+    else if (all) this.best(this.ladder(bout));
+    const { says, is } = atStake(this.game, bout, nth);
+    this.says(says);
+    this.gets(`${(toNext(bout, n) * 100).toFixed(1)}%`);
+    this.stake(is);
     this.names(w, h);
     this.locks(w, h);
-    this.counts.draw(w, h, this.low);
-  }
-
-  private advice(bout: Bout, n: number): string {
-    if (bout.over || !this.game.me.alive) return '';
-    if (!bout.teams) return '';
-    if (bout.housed(this.game.me, this.game.me.x, this.game.me.y)) return '';
-    // the arrow has shown the way for long
-    return n >= FULL ? 'HUGE! TAKE IT HOME' : '';
+    this.counts.draw(w, h, this.tops.low);
   }
 
   /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
@@ -254,7 +255,7 @@ export class Round {
   private names(w: number, h: number): void {
     const { game } = this;
     const { me } = game;
-    this.told(this.words.map((e) => e.childNodes.length).join());
+    const { low } = this.tops;
     const near = this.tags.flatMap((tag, i) => {
       const v = game.vehicles[i]!;
       return tag ? [{ tag, v, far: Math.hypot(v.x - me.x, v.y - me.y) }] : [];
@@ -262,8 +263,10 @@ export class Round {
     const there: (readonly [x: number, y: number])[] = [];
     for (const { tag, v, far } of near.sort((a, b) => a.far - b.far)) {
       const n = v.load?.n ?? 0;
+      const price = game.bout!.stakes.price(game.who(v));
+      tag.wanted(price);
       // where one's friends are one sees from anywhere, and where whoever leads is
-      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads)) {
+      if (!v.alive || (far > SEES.far && n < SEES.rich && !v.driven && !tag.leads && !price)) {
         tag.hide();
         continue;
       }
@@ -273,7 +276,7 @@ export class Round {
       const [x, y] = [u * w, Math.max(t * h, SIZES.top)];
       const { room } = tag;
       const clear =
-        (y - APART.y * room > this.low || Math.abs(x - w / 2) > APART.words * room) &&
+        (y - APART.y * room > low || Math.abs(x - w / 2) > APART.words * room) &&
         !this.tops.over(x, y, TAKES.wide * room, TAKES.high * room) &&
         !there.some(
           ([a, b]) => Math.abs(x - a) < APART.x * room && Math.abs(y - b) < APART.y * room,

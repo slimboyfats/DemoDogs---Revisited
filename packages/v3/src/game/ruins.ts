@@ -24,7 +24,12 @@ const LEAF = 0.02;
 const PROP = { for: 0.42, glass: 0.13, most: 1.7 } as const;
 /** How far a blast breaks windows, in its own size; how far round a hole in a glass wall the panes
  * go with it, and how many pieces are seen to fly at the most. */
-const PANES = { blast: 3.4, hole: 52, seen: 170 } as const;
+const PANES = { blast: 3.4, hole: 52, seen: 420 } as const;
+/** How many bits are seen to fly off what goes to blocks, one for so many of its own: at the least, and
+ * at the most; one of so many is a lump, up to so big off a house; how hard they fly out from its middle. */
+const BITS = { each: 34, least: 60, most: 1100, lumps: 4, big: 7, out: 150 } as const;
+/** So many times as many bits as whoever asks for them says: they cost next to nothing (fx/bits.ts). */
+const FEAST = 2.5;
 /** What is built to last goes up in so many blasts, one every so many seconds. */
 const RAZED = { blasts: 5, every: 0.13, r: 15 } as const;
 /** What is left of it is only stones. */
@@ -60,36 +65,40 @@ export class Ruins {
   /** What flies off as a bite is taken: one block of `every`, or each of them where they are big. */
   crumbs(s: Solid, every: number, vx: number, vy: number, hard = 1): Told {
     const { scale } = s.model;
-    const per = Math.max(1, Math.round(every / cube(scale)));
+    const per = Math.max(1, Math.round(every / FEAST / cube(scale)));
     let n = 0;
     return (x, y, z, m) => {
       if (n++ % per === 0) this.game.fx.chip(x, y, z, m, vx, vy, hard, scale);
     };
   }
 
+  /** Bits fly off all over a thing, the more the bigger it is: some of its blocks, whichever, so that
+   * nobody has to look all of a house through. */
+  bits(s: Solid, vx: number, vy: number, hard: number): void {
+    const { fx } = this.game;
+    if (!fx.seen(s.x, s.y)) return;
+    const { cells } = s.vol;
+    const { scale } = s.model;
+    const house = Math.min(1, s.bulk / 24000);
+    let n = Math.min(s.left, Math.max(BITS.least, Math.min(BITS.most, s.bulk / BITS.each)));
+    for (let i = n * 30; i > 0 && n > 0; i--) {
+      const at = Math.floor(this.game.chance() * cells.length);
+      if (!cells[at]) continue;
+      n--;
+      const [x, y, z] = s.place(at);
+      const lump = n % BITS.lumps ? 0 : (0.4 + 0.6 * this.game.chance()) * BITS.big * house;
+      const out = (BITS.out * house * hard) / s.reach;
+      const [ox, oy] = [(x - s.x) * out, (y - s.y) * out];
+      fx.chip(x, y, z, cells[at]!, vx + ox, vy + oy, hard * (1 + house), Math.max(scale, lump));
+    }
+  }
+
   /** Gone to blocks where it stands. */
   crumble(s: Solid): void {
     if (s.gone) return;
-    const { fx, pieces, world } = this.game;
-    let n = 0;
-    if (fx.seen(s.x, s.y)) {
-      const v = s as Partial<Piece>;
-      const every = Math.max(1, Math.floor(s.left / 50));
-      const { vol } = s;
-      for (let i = 0; i < vol.cells.length; i++) {
-        const stuff = vol.cells[i]!;
-        if (!stuff || n++ % every) continue;
-        fx.chip(
-          ...s.place(i),
-          stuff,
-          (v.vx ?? 0) * 0.7 + s.blowX,
-          (v.vy ?? 0) * 0.7 + s.blowY,
-          0.8,
-          s.model.scale,
-        );
-      }
-    }
+    const { pieces, world } = this.game;
     const { vx = 0, vy = 0 } = s as Partial<Piece>;
+    this.bits(s, vx * 0.7 + s.blowX, vy * 0.7 + s.blowY, 0.8);
     this.game.bout?.scrap.all(s, vx * 0.7 + s.blowX, vy * 0.7 + s.blowY);
     if (!pieces.all.includes(s as Piece)) {
       if (s.model.kind.spouts) this.spout(s);
@@ -111,7 +120,7 @@ export class Ruins {
     }
     const { fx, mender } = this.game;
     const seen = fx.seen(x, y);
-    if (seen) for (let i = 0; i < 4; i++) fx.dust(x, y, z, M.puffDark, 5.5, 0.45);
+    if (seen) for (let i = 0; i < 4; i++) fx.dust(x, y, z, M.puffDark, 5.5);
     fx.jolt(x, y, Math.min(3, speed * p.mass * 0.012));
     if (p.bulk < 260 || speed < 120) return;
     const fly = seen ? this.crumbs(p, 5, p.vx * 0.5, p.vy * 0.5, 0.7) : undefined;
@@ -124,7 +133,7 @@ export class Ruins {
     const much = Math.min(1, p.bulk / 20000);
     fx.jolt(x, y, much * 3);
     if (p.bulk > SLAB) this.game.noise('fall', x, y, 0.2 + much * 0.5);
-    if (fx.seen(x, y)) for (let i = 0; i < 3; i++) fx.dust(x, y, z, this.colour(p), 9, 0.5);
+    if (fx.seen(x, y)) for (let i = 0; i < 3; i++) fx.dust(x, y, z, this.colour(p), 9);
     [p.blowX, p.blowY] = [0, 0];
     p.vz = speed * 0.4;
     this.crumble(p);
@@ -387,7 +396,7 @@ export class Ruins {
       if (!s.weak || !fx.seen(s.x, s.y)) continue;
       // dust out of every crack before it comes down
       const at = this.within(s);
-      if (at) fx.dust(...at, this.colour(s), 7, 0.5);
+      if (at) fx.dust(...at, this.colour(s), 7);
     }
     for (let i = this.springs.length - 1; i >= 0; i--) {
       const s = this.springs[i]!;

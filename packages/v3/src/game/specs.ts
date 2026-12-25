@@ -25,6 +25,18 @@ export interface GunSpec {
   readonly leads?: number;
 }
 
+/** How a make jumps, flips and lands: what one tells it from the others by with one's eyes shut. */
+export interface Aloft {
+  /** How fast it goes up, how hard it comes down and how much of that throws it up again as it lands:
+   * the first two the car being 1, the last a part of 1. */
+  readonly up: number;
+  readonly falls: number;
+  readonly bounces: number;
+  /** How much faster a flip makes it, in blocks a second, and how many seconds it takes to go over. */
+  readonly bursts: number;
+  readonly takes: number;
+}
+
 /** What a make of vehicle is like to drive and to fight with. Lengths are blocks, times seconds. */
 export interface Spec {
   /** How it goes: on wheels, tracks, legs, air, not at all, or on four paws. */
@@ -64,6 +76,10 @@ export interface Spec {
   readonly damp: number;
   /** How far its wheels go up and down under it. */
   readonly travel: number;
+  /** How far it leans out of a bend, back as it pulls away and down as it stops, the car being 1. */
+  readonly sways: number;
+  /** What it is like off the ground, where one can jump. */
+  readonly air: Aloft;
   /** How far one on two legs gets with a step of each, if that is not what a mech does. */
   readonly stride?: number;
   readonly gun: GunSpec;
@@ -170,6 +186,8 @@ export const MUSCLE: Spec = {
   spring: 15,
   damp: 0.36,
   travel: 5,
+  sways: 1.1,
+  air: { up: 1, falls: 1, bounces: 0.45, bursts: 190, takes: 0.56 },
   gun: ROOF_GUN,
   big: { part: 'gun', mouths: [[14, 6, 7]], every: 0.7, speed: 620, r: 17, holds: 3 },
   core: {
@@ -208,6 +226,8 @@ export const BUGGY: Spec = {
   ],
   spring: 11.5,
   damp: 0.3,
+  sways: 1.5,
+  air: { up: 1.08, falls: 0.95, bounces: 0.66, bursts: 180, takes: 0.46 },
   gun: GATLING,
   big: { ...MUSCLE.big, mouths: [[13, 7, 11]] },
   core: {
@@ -240,6 +260,8 @@ export const PICKUP: Spec = {
   ],
   spring: 12,
   damp: 0.32,
+  sways: 1.4,
+  air: { up: 0.98, falls: 1, bounces: 0.5, bursts: 180, takes: 0.6 },
   gun: twin(15),
   big: {
     part: 'pod',
@@ -287,6 +309,8 @@ export const RACER: Spec = {
   ],
   spring: 20,
   damp: 0.45,
+  sways: 0.5,
+  air: { up: 0.94, falls: 1.08, bounces: 0.25, bursts: 225, takes: 0.5 },
   gun: GATLING,
   big: { ...MUSCLE.big, mouths: [[13, 7, 11]] },
   core: {
@@ -324,6 +348,8 @@ export const HAULER: Spec = {
   ],
   spring: 11,
   damp: 0.4,
+  sways: 1.7,
+  air: { up: 0.94, falls: 1.05, bounces: 0.3, bursts: 165, takes: 0.7 },
   gun: twin(0),
   big: {
     part: 'pod',
@@ -376,6 +402,8 @@ export const MONSTER: Spec = {
   spring: 9,
   damp: 0.26,
   travel: 10,
+  sways: 2,
+  air: { up: 1.07, falls: 0.92, bounces: 0.72, bursts: 165, takes: 0.68 },
   gun: GATLING,
   big: {
     part: 'pod',
@@ -433,6 +461,8 @@ export const HOVER: Spec = {
   ],
   spring: 8,
   damp: 0.4,
+  sways: 1.2,
+  air: { up: 1, falls: 0.8, bounces: 0.3, bursts: 185, takes: 0.62 },
   gun: GATLING,
   big: {
     part: 'pod',
@@ -487,6 +517,8 @@ export const TANK: Spec = {
   spring: 11,
   damp: 0.42,
   travel: 5,
+  sways: 0.8,
+  air: { up: 0.93, falls: 1.12, bounces: 0.12, bursts: 160, takes: 0.7 },
   gun: {
     part: 'turret',
     mouths: [[34, 12, 13]],
@@ -533,6 +565,8 @@ export const MECH: Spec = {
   spring: 12,
   damp: 0.7,
   travel: 5,
+  sways: 1,
+  air: { up: 1.07, falls: 1.05, bounces: 0.2, bursts: 170, takes: 0.52 },
   gun: {
     part: 'arm-l',
     mouths: [[42, 7, 8]],

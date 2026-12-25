@@ -55,6 +55,9 @@ const ROLLS = { up: 30, steep: 2.4 } as const;
 const LIFTS = 220;
 /** The squares in which it is known how many lie about: for those who look for a good many. */
 export const LOT = 64;
+/** The cells by so many to a side, as a power of two: where nothing lies in any of those, none of them
+ * has to be looked at. */
+const HEAP = 4;
 
 /** What one of them does. */
 const enum Is {
@@ -108,10 +111,17 @@ export class Scrap {
   /** How many that anybody may take lie in each lot. */
   readonly lots: Uint16Array;
   readonly lotsWide: number;
+  /** How many lie in each lump of cells (`HEAP`). */
+  private readonly lumps: Uint16Array;
+  private readonly lumpsWide: number;
 
   /** What it is like up there where they fly, and how much more slowly all of it falls. */
-  private readonly air: Air;
-  private readonly slow: number;
+  private get air(): Air {
+    return this.game.world.air;
+  }
+  private get slow(): number {
+    return this.air.fall / EARTH.fall;
+  }
   /** What has been brought home into each of the domes. */
   readonly planets: readonly Planet[];
   /** How many there are, but for those. */
@@ -124,14 +134,14 @@ export class Scrap {
     private readonly homes: readonly Home[],
   ) {
     const { x0, y0, x1, y1 } = arena.whole;
-    this.air = game.world.air;
-    this.slow = this.air.fall / EARTH.fall;
     this.wide = Math.ceil((x1 - x0) / EDGE);
     this.deep = Math.ceil((y1 - y0) / EDGE);
     this.top = new Int16Array(this.wide * this.deep);
     this.tall = new Uint8Array(this.wide * this.deep);
     this.lotsWide = Math.ceil((x1 - x0) / LOT);
     this.lots = new Uint16Array(this.lotsWide * Math.ceil((y1 - y0) / LOT));
+    this.lumpsWide = (this.wide >> HEAP) + 1;
+    this.lumps = new Uint16Array(this.lumpsWide * ((this.deep >> HEAP) + 1));
     this.planets = homes.map((h, k) => new Planet(game, h, k, LIGHTS[k]!));
     this.clear();
   }
@@ -143,6 +153,7 @@ export class Scrap {
     this.top.fill(-1);
     this.tall.fill(0);
     this.lots.fill(0);
+    this.lumps.fill(0);
     for (const p of this.planets) p.clear();
   }
 
@@ -162,6 +173,11 @@ export class Scrap {
   /** How many cubes there still are in a thing. */
   worth(s: Solid): number {
     return (s.left * cube(s.model.scale)) / this.per(s);
+  }
+
+  /** There are so many times as many cubes in a thing from now on. */
+  enriches(s: Solid, much: number): void {
+    s.per = this.per(s) / much;
   }
 
   /** Told of every block that a thing loses: every so many of them are a cube, that flies off as
@@ -355,6 +371,11 @@ export class Scrap {
     return a < 0 || b < 0 || a >= this.wide || b >= this.deep ? -1 : b * this.wide + a;
   }
 
+  /** The lump of cells that one is in, by where it is across and up. */
+  private lump(a: number, b: number): number {
+    return (b >> HEAP) * this.lumpsWide + (a >> HEAP);
+  }
+
   private lot(x: number, y: number): number {
     const { x0, y0 } = this.arena.whole;
     return Math.floor((y - y0) / LOT) * this.lotsWide + Math.floor((x - x0) / LOT);
@@ -390,6 +411,7 @@ export class Scrap {
     this.under[i] = this.top[c]!;
     this.top[c] = i;
     this.tall[c]!++;
+    this.lumps[this.lump(a, b)]!++;
     this.dwells(i);
     this.lots[this.lot(this.x[i]!, this.y[i]!)]!++;
   }
@@ -397,10 +419,12 @@ export class Scrap {
   /** One that lay is loose again, and all that lay on it. */
   private lift(i: number): void {
     const c = this.cell[i]!;
+    const lump = this.lump(c % this.wide, Math.floor(c / this.wide));
     for (;;) {
       const k = this.top[c]!;
       this.top[c] = this.under[k]!;
       this.tall[c]!--;
+      this.lumps[lump]!--;
       this.lots[this.lot(this.x[k]!, this.y[k]!)]!--;
       this.is[k] = Is.Flying;
       this.vx[k] = this.vy[k] = this.vz[k] = 0;
@@ -558,22 +582,26 @@ export class Scrap {
     return -1;
   }
 
+  /** It flies on by itself from there on, and is still on its way. */
+  private lets(i: number): boolean {
+    this.is[i] = Is.Flying;
+    return true;
+  }
+
   /** To whoever pulls it. Gives back whether it is still on its way. */
   private comes(i: number, dt: number): boolean {
     const { game } = this;
     const v = game.vehicles[this.by[i]!];
-    const lets = (): boolean => {
-      this.is[i] = Is.Flying;
-      return true;
-    };
-    if (!v?.alive || v.load?.full || v.away) return lets();
-    const [dx, dy, dz] = [v.x - this.x[i]!, v.y - this.y[i]!, v.z + v.spec.mid + 4 - this.z[i]!];
+    if (!v?.alive || v.load?.full || v.away) return this.lets(i);
+    const dx = v.x - this.x[i]!;
+    const dy = v.y - this.y[i]!;
+    const dz = v.z + v.spec.mid + 4 - this.z[i]!;
     const far = Math.hypot(dx, dy, dz) || 1;
     const mine = this.owed[i] === this.by[i];
-    if (far > (mine ? OWED.reach * 1.3 : MAGNET.lets) + v.load!.reach) return lets();
+    if (far > (mine ? OWED.reach * 1.3 : MAGNET.lets) + v.load!.reach) return this.lets(i);
     // out of the others' dome it has to get first: until then it flies along behind
     const out = this.home[i]! < 0;
-    if (!out && this.due[i]! < game.time) return lets();
+    if (!out && this.due[i]! < game.time) return this.lets(i);
     if (out && far < COMES.there + v.load!.reach * 0.7) {
       v.load!.takes(v, this.m[i]!, this.own[i]!, this.x[i]!, this.y[i]!, this.z[i]!);
       game.bout?.got(v, this.by[i]!, this.whose[i]!);
@@ -594,7 +622,7 @@ export class Scrap {
     );
     this.dwells(i);
     // what gets into its own side's dome on its way is home; through the others' it only goes
-    return this.home[i]! >= 0 && this.home[i] === v.team ? lets() : true;
+    return this.home[i]! >= 0 && this.home[i] === v.team ? this.lets(i) : true;
   }
 
   // ---- what is done to them
@@ -641,7 +669,7 @@ export class Scrap {
 
   /** A vehicle goes into what is not its own side's, or close under it: pieces of that fly on ahead,
    * and after it. Gives back how many cubes that were. */
-  raids(v: Vehicle, who: number): number {
+  raids(v: Vehicle, who: number, times = 1): number {
     const { game } = this;
     let n = 0;
     if (v.speed < RAIDS.least) return 0;
@@ -655,12 +683,19 @@ export class Scrap {
       // not deeper than to its skin from below, wherever it goes in from in the air
       const k = Math.min(1, p.r / far);
       const r = RAIDS.r * Math.min(1, v.speed / RAIDS.fast);
-      n += p.bite(p.x + dx * k, p.y + dy * k, p.high + dz * k, r, RAIDS.most, (at, m, own) => {
-        const on = 0.7 + game.roll() * 0.6;
-        const wild = (): number => (game.roll() - 0.5) * 160;
-        const up = 40 + game.roll() * 140;
-        this.torn(at, [v.vx * on + wild(), v.vy * on + wild(), up], m, own, who);
-      });
+      n += p.bite(
+        p.x + dx * k,
+        p.y + dy * k,
+        p.high + dz * k,
+        r,
+        RAIDS.most * times,
+        (at, m, own) => {
+          const on = 0.7 + game.roll() * 0.6;
+          const wild = (): number => (game.roll() - 0.5) * 160;
+          const up = 40 + game.roll() * 140;
+          this.torn(at, [v.vx * on + wild(), v.vy * on + wild(), up], m, own, who);
+        },
+      );
     }
     return n;
   }
@@ -755,12 +790,59 @@ export class Scrap {
     const a1 = Math.min(this.wide - 1, Math.floor((x + r - x0) / EDGE));
     const b0 = Math.max(0, Math.floor((y - r - y0) / EDGE));
     const b1 = Math.min(this.deep - 1, Math.floor((y + r - y0) / EDGE));
-    for (let b = b0; b <= b1; b++)
-      for (let a = a0; a <= a1; a++) {
-        const c = b * this.wide + a;
-        if (this.top[c]! < 0) continue;
-        if (sq(x0 + (a + 0.5) * EDGE - x) + sq(y0 + (b + 0.5) * EDGE - y) < r * r) f(c);
+    const { top, wide, lumps } = this;
+    for (let b = b0; b <= b1; b++) {
+      const up = sq(y0 + (b + 0.5) * EDGE - y);
+      if (up >= r * r) continue;
+      for (let a = a0; a <= a1;) {
+        // on to the next lump as long as there is nothing in this one
+        const end = ((a >> HEAP) + 1) << HEAP;
+        if (!lumps[this.lump(a, b)]) {
+          a = end;
+          continue;
+        }
+        for (const to = Math.min(end, a1 + 1); a < to; a++) {
+          const c = b * wide + a;
+          if (top[c]! < 0) continue;
+          if (sq(x0 + (a + 0.5) * EDGE - x) + up < r * r) f(c);
+        }
       }
+    }
+  }
+
+  /** What lies about between so near and so far of a place flies on from there, and then to whoever
+   * swept it up; not what is in a dome, nor what somebody has the first call on. No more than `most`
+   * of them: it gives back how many. */
+  sweeps(
+    x: number,
+    y: number,
+    from: number,
+    to: number,
+    most: number,
+    on: number,
+    up: number,
+    by: Vehicle,
+  ): number {
+    const { game } = this;
+    const who = game.who(by);
+    let n = 0;
+    this.each(x, y, to, (c) => {
+      const i = this.top[c]!;
+      if (n >= most || i < 0 || this.home[i]! >= 0) return;
+      if (this.owed[i]! >= 0 && this.due[i]! > game.time) return;
+      const [dx, dy] = [this.x[i]! - x, this.y[i]! - y];
+      const far = Math.hypot(dx, dy) || 1;
+      if (far < from) return;
+      n++;
+      this.lift(i);
+      const v = on * (0.7 + game.roll() * 0.6);
+      this.vx[i] = (dx / far) * v;
+      this.vy[i] = (dy / far) * v;
+      this.vz[i] = up * (0.7 + game.roll() * 0.6) * this.air.tall;
+      this.shy[i] = game.time + 0.25 + this.shies();
+      this.owes(i, who);
+    });
+    return n;
   }
 
   /** A blast sends all that lies near it flying, but for what is in a dome and on its way up there,
@@ -875,13 +957,15 @@ export class Scrap {
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
     const { time } = this.game;
-    const [fx, fy] = [Math.sin(heading), Math.cos(heading)];
+    const fx = Math.sin(heading);
+    const fy = Math.cos(heading);
     // what is behind the eye need not be sent
     const back = -away * Math.cos(tilt) - 12;
     for (let i = 0; i < MOST; i++) {
       const is = this.is[i]!;
       if (is === Is.Gone) continue;
-      const [x, y] = [this.x[i]!, this.y[i]!];
+      const x = this.x[i]!;
+      const y = this.y[i]!;
       if ((x - at[0]) * fx + (y - at[1]) * fy < back) continue;
       const own = this.own[i]!;
       const lies = is === Is.Lying;

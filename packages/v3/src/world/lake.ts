@@ -5,12 +5,13 @@ import { M } from '../engine/materials';
 import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
 import type { Floor } from '../engine/plain';
 import { DRIFT, DRIFTS, HUSKY, MUSHING, SLED, STRIDES, TUG } from '../models/huskies';
-import { cloud, dice, waves } from '../models/kit';
+import { cloud, dice, rises, waves } from '../models/kit';
 import { FIRS, FROZEN, GOAL, ICEHUTS, SNOWMEN, SPIKED } from '../models/lake';
 import { BOARD } from '../models/stadium';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
 import { LEVEL, type Ground, type Lies } from './ground';
+import { Leans, toned } from './leans';
 import {
   HOME,
   homely,
@@ -141,7 +142,8 @@ export const LAKE: Arena = {
 export const LAKE_DAY: Light = {
   ...NOON,
   from: normalize([-0.56, -0.62, 0.66]),
-  sun: [1, 0.95, 0.86],
+  sun: [1, 0.93, 0.8],
+  bright: 1.25,
   glitter: 1,
 };
 
@@ -231,20 +233,46 @@ function snowed(x: number, y: number, edge: number): number {
   return (lies + waves(x / 24, y / 17, 53) * 0.12 + near - 0.655) * 110;
 }
 
-/** Snow: smooth, with what the wind drew into it, bluer where it is thin. */
-function snow(x: number, y: number, roll: number, deep: number): number {
-  if (deep < 2.4) return of(M.snowDeep, 0.5 + roll * 0.4);
-  const drawn = waves((x + y * 0.3) / 40, y / 9, 54);
-  const lit = 0.42 + drawn * 0.34 + roll * 0.16;
-  if (deep < 6 || drawn < 0.2) return of(M.snowShade, lit);
-  return of(M.snow, lit);
+const SUN = new Leans(LAKE_DAY);
+const SNOWS = toned([M.driftDeep, M.driftShade, M.drift], 2);
+
+/** How much a patch of snow goes up away from the sun where it is so deep: it has an edge all round,
+ * up to a blade of snow high. */
+function drifted(x: number, y: number, deep: number): number {
+  if (deep > 16) return 0;
+  const [u, v] = [SUN.x, SUN.y];
+  const more =
+    rises(x / 360 + y / 900, y / 170, 51, u / 360 + v / 900, v / 170) * 0.62 +
+    rises(x / 96, y / 60, 52, u / 96, v / 60) * 0.26 +
+    rises(x / 24, y / 17, 53, u / 24, v / 17) * 0.12;
+  return more * 110 * 0.9 * (1 - deep / 16);
 }
 
-/** Snow that was walked on all day. */
-const trodden = (x: number, y: number, roll: number): number =>
-  dice(x >> 2, y >> 2, 55) > 0.6
-    ? of(M.snowDeep, 0.5 + roll * 0.4)
-    : of(M.snowShade, 0.25 + waves(x / 8, y / 8, 56) * 0.5 + roll * 0.2);
+/** Snow: soft heaves, and what the wind drew into it; bluer where it is thin. `up`: how much its edge
+ * goes up there away from the sun. */
+function snow(x: number, y: number, roll: number, deep: number, up = 0): number {
+  if (deep < 2.4) return of(M.snowDeep, 0.5 + roll * 0.4);
+  up += SUN.hills(x, y, 54, 50, 8) + SUN.hills(x, y, 17, 49, 1.8);
+  up += rises((x + y * 0.3) / 40, y / 9, 54, (SUN.x + SUN.y * 0.3) / 40, SUN.y / 9) * 1.5;
+  return SNOWS((0.8 - Math.max(0, 1 - deep / 9) * 0.12) * SUN.light(up, up * up, 0.42), roll);
+}
+
+/** How far apart paws tread, how many of those places have a print, and half its breadth and length. */
+const PAWS = { apart: 9, many: 0.62, wide: 1.7, long: 2.5 } as const;
+
+/** Snow that was walked on all day: soft, with prints in it. */
+function trodden(x: number, y: number, roll: number): number {
+  const { apart, many, wide, long } = PAWS;
+  const [i, j] = [Math.floor(x / apart), Math.floor(y / apart)];
+  const own = dice(i, j, 55);
+  const u = (i + 0.3 + own * 0.4) * apart - x;
+  const v = (j + 0.3 + dice(j, i, 55) * 0.4) * apart - y;
+  if (dice(i, j, 70) < many && sq(u / wide) + sq(v / long) < 1)
+    return of(M.snowDeep, 0.4 + roll * 0.3);
+  // pressed down in one place and heaped up in the next
+  const up = SUN.hills(x, y, 38, 56, 6) + SUN.hills(x, y, 9.5, 48, 1.5);
+  return SNOWS(0.72 * SUN.light(up, up * up, 0.42), roll);
+}
 
 /** Where somebody has made themselves at home on the ice: a place, and how far that goes. */
 const TREADS = [
@@ -315,7 +343,8 @@ function pit(x: number, y: number): number {
     return Math.min(WET.mid, Math.ceil((HOLE.r - jag) * WET.steep));
   }
   const s = x < 0 ? -1 : 1;
-  const [u, v] = [x * s - HUTS.x, y * s - HUTS.y];
+  const u = x * s - HUTS.x;
+  const v = y * s - HUTS.y;
   if (Math.abs(u) > WET.r || Math.abs(v) > WET.r) return 0;
   return Math.min(WET.hut, Math.ceil((WET.r - Math.hypot(u, v)) * WET.steep));
 }
@@ -342,7 +371,7 @@ export const lakeFloor: Floor = (px, py) => {
   const made = x < 0 ? floors(-x, -y, roll) : floors(x, y, roll);
   if (made) return made;
   const deep = snowed(x, y, edge);
-  if (deep > 0) return snow(x, y, roll, deep);
+  if (deep > 0) return snow(x, y, roll, deep, drifted(x, y, deep));
   return rink(x, y, mid, roll) || frozen(x, y, roll);
 };
 

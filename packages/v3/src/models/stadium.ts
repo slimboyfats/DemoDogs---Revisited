@@ -1,7 +1,8 @@
+import { SHIRTS } from '../engine/cheers';
 import { M } from '../engine/materials';
 import type { Crowd } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { along, crowded, SEATS, SHIRTS, type Seated } from './crowd';
+import { along, crowded, SEATS, type Seated } from './crowd';
 import { dice, within } from './kit';
 import { write } from './letters';
 import { FANS, stand, STAND } from './trackside';
@@ -72,7 +73,11 @@ export function splayed(v: Volume, r: number, at = r, n = 1): Volume {
 /** Everyone on a grandstand, `r`: one of those for a corner. */
 function onStand(r = 0): Crowd {
   const long = r ? spread(STAND.long, STAND.deep, r) : STAND.long;
-  const all = SEATS.map(({ u, ...s }) => ({ ...s, x: long / 2 + along(u, s.y, r) }));
+  const all = SEATS.map(({ u, home, ...s }) => ({
+    ...s,
+    x: long / 2 + along(u, s.y, r),
+    ...(home ? { shirt: M.jersey } : {}),
+  }));
   return crowded(all, [long, STAND.deep, 100]);
 }
 
@@ -216,11 +221,13 @@ export function board(i: number): Volume {
   v.box(0, 0, 0, long, 3, high - 1, paint).box(0, 0, high - 1, long, 4, high, M.white);
   v.box(0, 0, 0, long, 4, 2, M.steelDark);
   for (let x = 6; x < long; x += 36) v.box(x, 3, 0, x + 3, deep, high - 4, M.steelDark);
+  // two blocks wide, high and deep, at an even place: so they are all there from afar, two blocks in one
   write(says, 2, (u, w) => {
-    v.set(Math.round(long / 2 - says.length * 6) + u, 0, 6 + w, ink);
+    const x = 2 * Math.round(long / 4 - says.length * 3) + u;
+    v.box(x, 0, 6 + 2 * w, x + 1, 2, 8 + 2 * w, ink);
   });
   for (const x of [8, long - 20])
-    v.shape((a, b, c, was) => (b < 1 && within(c, 5, 21) ? bone(a - x, c - 5, ink, was) : was));
+    v.shape((a, b, c, was) => (b < 2 && within(c, 5, 21) ? bone(a - x, c - 5, ink, was) : was));
   return v;
 }
 

@@ -194,7 +194,7 @@ export class Mission {
     game.enlist(v, mindOf(cat, game, v, vehicles.length + this.clock), seat < 0 ? undefined : seat);
     v.safe = 0.3;
     const m = game.world.land.top(x, y);
-    if (fx.seen(x, y)) for (let i = 0; i < 12; i++) fx.dust(x, y, v.z + 4, m, 13, 0.55);
+    if (fx.seen(x, y)) for (let i = 0; i < 12; i++) fx.dust(x, y, v.z + 4, m, 13);
     return v;
   }
 

@@ -57,6 +57,25 @@ describe('a blow to whoever drives', () => {
     expect(foe.speed).toBeGreaterThan(me.speed * 1.4);
   });
 
+  it('is over sooner for them: they fall faster than others, and are off again once they are down', () => {
+    const me = drives(420);
+    const foe = game.vehicles.find((v) => v !== me)!;
+    stage.put(foe, 300, 600, Math.PI / 2, 420);
+    const flew = [0, 0];
+    for (const v of [me, foe]) {
+      v.vz = 0;
+      v.toss(120, 0, 0);
+    }
+    let most = 0;
+    stage.goes(1.5, () => {
+      [me, foe].forEach((v, i) => (flew[i]! += Number(v.flying) / 120));
+      if (!me.flying) most = Math.max(most, me.surge);
+      return { gas: 1, want: Math.PI / 2 };
+    });
+    expect(flew[0]).toBeLessThan(flew[1]! * 0.92);
+    expect(most).toBeGreaterThan(0.3);
+  });
+
   it('that has them rolling backwards is over soon, as they brake as well', () => {
     const me = drives(300);
     me.knock(me.x, me.y, 0, -700 * me.spec.mass);
@@ -79,6 +98,10 @@ describe('whoever was just run into', () => {
     expect(thieves.worth(v, 10.2)).toBeLessThan(0.2);
     expect(thieves.worth(v, 13)).toBeCloseTo(0.5, 1);
     expect(thieves.worth(v, 17)).toBe(1);
+    // whoever drives has everybody against them where each is for themselves
+    expect(v.driven).toBe(true);
+    expect(thieves.worth(v, 17, false)).toBeLessThan(0.8);
+    expect(thieves.worth(v, 19.5, false)).toBe(1);
   });
 
   it('counts as that after a bump as well as after a missile', () => {
@@ -92,7 +115,7 @@ describe('whoever was just run into', () => {
     stage.put(me, 60, 700, 0);
     expect(thieves.worth(me, game.time)).toBe(1);
     // too slow for anything to come off
-    bout!.rammed(foe, me, 30, 700, 10, 90);
+    bout!.rammed(foe, me, 30, 700, 10, 90, [90, 0]);
     expect(me.load!.n).toBe(200);
     expect(thieves.worth(me, game.time)).toBeLessThan(0.2);
     expect(thieves.worth(foe, game.time)).toBeLessThan(0.2);

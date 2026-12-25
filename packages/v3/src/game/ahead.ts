@@ -6,6 +6,9 @@ import { Vehicle, type Controls } from './vehicle';
 /** Within how many seconds the picture takes in what could not be known: that it was knocked, or
  * that hands counted a little sooner or later than they were thought to. */
 const EASES = { turn: 0.09, place: 0.07, late: 0.5 } as const;
+/** How stiff the spring is that takes it to another place: it sets off softly. Drawn there by a part of
+ * the way each time it hopped as somebody hit it. */
+const STIFF = 26;
 /** The furthest the vehicle is shown from where it is, in blocks, and the most steps one looks
  * ahead. */
 const MOST = { far: 34, steps: 66 } as const;
@@ -19,6 +22,14 @@ const PATH = { wide: 26, on: 24 } as const;
 /** Whoever points out over a lawn with nothing there means a place so far beyond where they will be
  * by the time their hands count. */
 const LAWN = 180;
+/** What it goes for is no nearer than so many blocks from where it will be, and its nose is shown at
+ * most so far off the way it will point. */
+const NOSE = { near: 40, most: 0.9 } as const;
+
+interface Spot {
+  readonly x: number;
+  readonly y: number;
+}
 
 /** What a pair of hands does, and for how many steps. */
 export type Does = readonly [hands: Controls, steps: number];
@@ -37,10 +48,14 @@ export class Ahead {
   private own: Vehicle | null = null;
   /** How far off its place it is shown, which way its nose points, and how much more it leans. */
   private readonly off = { x: 0, y: 0, a: 0, lean: 0 };
+  /** How fast that place moves. */
+  private readonly goesBy = { x: 0, y: 0 };
   /** After how many seconds hands count, as a rule, and where the vehicle will be when those of now
    * do. */
   late = 0;
-  private then: { readonly x: number; readonly y: number } | null = null;
+  private then: Spot | null = null;
+  /** What they go for out in an arena, if it is a thing or somebody. */
+  private goal: Spot | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -51,7 +66,7 @@ export class Ahead {
   }
 
   clear(): void {
-    this.own = this.then = null;
+    this.own = this.then = this.goal = null;
     this.late = 0;
   }
 
@@ -68,6 +83,7 @@ export class Ahead {
       if (this.twin?.name !== me.name) this.twin = new Vehicle(me.name, me.spec, me.stock, 0, 0, 0);
       this.own = me;
       Object.assign(off, { x: 0, y: 0, a: me.a, lean: 0 });
+      Object.assign(this.goesBy, { x: 0, y: 0 });
     }
     const t = this.twin!;
     t.copies(me);
@@ -86,13 +102,36 @@ export class Ahead {
     const dx = most(t.x - me.x - me.vx * ahead, MOST.far);
     const dy = most(t.y - me.y - me.vy * ahead, MOST.far);
     const k = within(EASES.place);
-    off.x += (dx - off.x) * k;
-    off.y += (dy - off.y) * k;
+    this.slides('x', dx, dt);
+    this.slides('y', dy, dt);
     off.lean += (t.leans - me.leans - off.lean) * k;
-    // put back on the road it is there at once
-    const by = turn(off.a, t.a);
-    off.a += Math.abs(by) > 1.6 ? by : by * within(EASES.turn);
+    // put back on the road it is there at once; in an arena nobody is, and it comes round softly
+    const by = turn(off.a, game.bout ? this.nose(t) : t.a);
+    off.a += !game.bout && Math.abs(by) > 1.6 ? by : by * within(EASES.turn);
     this.poses(me, t);
+  }
+
+  /** On to where it is to be shown, as on a spring that never swings past it. */
+  private slides(k: 'x' | 'y', to: number, dt: number): void {
+    const { off, goesBy } = this;
+    const from = off[k] - to;
+    const much = (goesBy[k] + STIFF * from) * dt;
+    const left = Math.exp(-STIFF * dt);
+    goesBy[k] = (goesBy[k] - STIFF * much) * left;
+    off[k] = to + (from + much) * left;
+  }
+
+  /** Which way its nose points in the picture. It is not shown where it will be by then, as things
+   * break only when it gets there: so it is shown pointing at what it will get to, seen from where it
+   * is shown. As it will point by then it pointed at things beside which it went by, and whoever steers
+   * by the picture, with keys above all, went round and round them. */
+  private nose(t: Vehicle): number {
+    const { goal, off } = this;
+    const { me } = this.game;
+    const far = goal ? Math.max(NOSE.near, Math.hypot(goal.x - t.x, goal.y - t.y)) : LAWN;
+    const x = t.x + Math.cos(t.a) * far - me.x - off.x;
+    const y = t.y + Math.sin(t.a) * far - me.y - off.y;
+    return t.a + most(turn(t.a, Math.atan2(y, x)), NOSE.most);
   }
 
   /** The vehicle has gone one step on: it is shown as much further, and goes on turning. */
@@ -102,6 +141,18 @@ export class Ahead {
     if (!twin || this.own !== me) return;
     off.a += twin.spin * DT;
     this.poses(me, twin);
+  }
+
+  /** Between two steps it is shown that much of one further on than after the last, and the one it
+   * goes by is there already. */
+  glides(by: number): void {
+    const { me } = this.game;
+    const { twin, off } = this;
+    if (!twin || this.own !== me) return;
+    const { a } = off;
+    off.a = a + twin.spin * DT * by;
+    this.poses(me, twin);
+    off.a = a;
   }
 
   private poses(me: Vehicle, t: Vehicle): void {
@@ -123,7 +174,7 @@ export class Ahead {
   /** Out in an arena there are no lanes, but things, and others: whoever points at one means to get
    * there, and that is another way from where the vehicle will be by then. Out on the open lawn it is
    * a place there: gone for as they point, one drove by it and round it for good. */
-  private goes(hands: Controls, then: { readonly x: number; readonly y: number }): Controls {
+  private goes(hands: Controls, then: Spot): Controls {
     const { shown } = this;
     const [x, y] = [then.x - shown.x, then.y - shown.y];
     const far = Math.hypot(x, y) || 1;
@@ -133,10 +184,13 @@ export class Ahead {
       const along = (dx * x + dy * y) / far;
       return along > 0 && along < far + PATH.on && Math.abs(dx * y - dy * x) / far < PATH.wide;
     };
-    const to = this.game.bout!.smash.goal(shown, hands, gone) ?? {
-      x: shown.x + Math.cos(hands.want!) * (far + LAWN),
-      y: shown.y + Math.sin(hands.want!) * (far + LAWN),
-    };
+    const { want } = hands;
+    let to: Spot | null = this.game.bout!.smash.goal(shown, hands, gone);
+    this.goal = to;
+    // keys that are held say no more than which way round
+    if (!to && want === null) return hands;
+    const by = far + LAWN;
+    to ??= { x: shown.x + Math.cos(want!) * by, y: shown.y + Math.sin(want!) * by };
     return { ...hands, want: Math.atan2(to.y - then.y, to.x - then.x) };
   }
 
@@ -149,8 +203,9 @@ export class Ahead {
     const { game, then } = this;
     const { me, world } = game;
     const { want } = hands;
-    if (want === null || !then || this.own !== me) return hands;
+    if (!then || this.own !== me) return hands;
     if (game.bout) return this.goes(hands, then);
+    if (want === null) return hands;
     const { course } = world;
     const { x, y } = this.shown;
     const from = course.near(x, y);

@@ -2,7 +2,7 @@ import type { Area } from './area';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
 import { sides, type Mat4, type Vec3 } from './math';
-import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
+import { HAZE, HEAD, LIGHTS, SHOWN, UNDERFOOT } from './shaders';
 import { GLOBE, globe, SPACE_FS } from './space';
 
 /**
@@ -61,11 +61,11 @@ const CLOUDS = 64;
 const CLEAR: Haze = { from: 700, over: 2600 };
 /** A blue sky low down, as the screen shows it, and what is far off with it. */
 export const LOW: Vec3 = [0.7, 0.89, 0.99];
-/** How big those are, how thick a cloud is, and how high it is up. */
-const CLOUD = { size: 110, thick: 60, high: 760 } as const;
+/** How big those are, how thick a cloud is, how high it is up, and how far the wind takes it in a
+ * second. */
+const CLOUD = { size: 110, thick: 60, high: 760, goes: [13, 6] } as const;
 
 const SKY = `
-${HAZE}
 const vec3 TOP_SKY = vec3(0.17, 0.52, 0.93);
 // the sky's own colour one way, as the screen shows it
 vec3 heaven(vec3 way) {
@@ -89,15 +89,21 @@ uniform vec3 u_sun;
 uniform float u_time;
 in vec3 v_way;
 out vec4 o_color;
+${UNDERFOOT}
 ${SKY}
 bool cloud(vec2 c) {
   return texelFetch(u_things, ivec2(c) & ${CLOUDS - 1}, 0).r > 0.5;
 }
 void main() {
   vec3 way = normalize(v_way);
+  vec3 foot;
+  if (underfoot(u_eye, way, foot)) {
+    o_color = vec4(foot, 0.0);
+    return;
+  }
   // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
-  // clouds have no sides in there
-  int sides = way.z < 0.0 ? 0 : 7;
+  // ice, and clouds are soft in there
+  bool mirror = way.z < 0.0;
   way.z = abs(way.z);
   vec3 c = heaven(way);
   float glow = max(dot(way, u_sun), 0.0);
@@ -106,15 +112,20 @@ void main() {
   if (way.z > 0.035) {
     float low = (${CLOUD.high.toFixed(1)} - u_eye.z) / way.z;
     float more = ${CLOUD.thick.toFixed(1)} / way.z;
-    vec2 at = (u_eye.xy + vec2(u_time * 5.0, u_time * 2.0) + way.xy * low) / ${CLOUD.size.toFixed(1)};
+    vec2 at = (u_eye.xy + vec2(${CLOUD.goes.map((v) => v.toFixed(1)).join()}) * u_time + way.xy * low) / ${CLOUD.size.toFixed(1)};
     vec2 go = way.xy / ${CLOUD.size.toFixed(1)};
+    if (mirror) {
+      float k = smoothstep(0.3, 0.85, textureLod(u_things, at / ${CLOUDS.toFixed(1)}, 0.0).r);
+      o_color = vec4(mix(c, vec3(0.86, 0.93, 0.99), k * 0.7 * smoothstep(0.035, 0.16, way.z)), 0.0);
+      return;
+    }
     vec2 cell = floor(at);
     vec2 to = vec2(go.x > 0.0 ? 1.0 : -1.0, go.y > 0.0 ? 1.0 : -1.0);
     vec2 each = 1.0 / max(abs(go), 1e-5);
     vec2 next = (cell + max(to, 0.0) - at) / (go + sign(go) * 1e-6);
     float hit = cloud(cell) ? 1.0 : 0.0;
     vec3 seen = vec3(0.80, 0.88, 0.96);
-    for (int i = 0; i < sides && hit < 0.5; i++) {
+    for (int i = 0; i < 7 && hit < 0.5; i++) {
       bool x = next.x < next.y;
       float t = x ? next.x : next.y;
       if (t > more) break;
@@ -128,7 +139,7 @@ void main() {
     }
     c = mix(c, seen, hit * 0.96 * smoothstep(0.035, 0.16, way.z));
   }
-  o_color = vec4(c, 1.0);
+  o_color = vec4(c, 0.0);
 }`;
 
 const LAND_VS = `${HEAD}
@@ -162,7 +173,7 @@ flat in vec3 v_n;
 in vec3 v_p;
 in vec3 v_way;
 out vec4 o_color;
-${SKY}
+${HAZE}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
@@ -172,8 +183,10 @@ void main() {
   float tone = 1.0;
   float size = u_size;
   for (int i = 0; i < 4; i++) {
+    float much = min(1.6 - most * 2.0 / size, 1.0);
+    if (much <= 0.0) break;
     float roll = fract(sin(dot(floor(v_p / size - v_n * 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.547) - 0.5;
-    tone += roll * (i > 0 ? 0.16 : top ? 0.12 : 0.28) * clamp(1.6 - most * 2.0 / size, 0.0, 1.0);
+    tone += roll * (i > 0 ? 0.1 : top ? 0.08 : 0.12) * much;
     size *= 0.25;
   }
   // a wall has a groove about each of the big ones
@@ -184,15 +197,18 @@ void main() {
     vec3 f = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), abs(fract(at) - 0.5)) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
     line = max(f.x, max(f.y, f.z));
   }
-  vec3 c = v_lit * tone * (1.0 - 0.3 * line);
-  o_color = vec4(hazed(shown(c, vec2(0.5)), length(v_way)), 1.0);
+  vec3 c = v_lit * tone * (1.0 - 0.12 * line);
+  o_color = vec4(hazed(shown(c), length(v_way)), 0.0);
 }`;
 
 export class Afar {
   private readonly sky: Program;
   private readonly space: Program;
   private readonly land: Program;
-  private readonly clouds: WebGLTexture;
+  /** Where there are clouds, and where their shade is: how far that has come, one over how far on it
+   * begins anew, and whether there is any. */
+  readonly clouds: WebGLTexture;
+  readonly drift = new Float32Array(4);
   private readonly earth: WebGLTexture;
   /** Whether it is the black one now. */
   private black = false;
@@ -211,7 +227,8 @@ export class Afar {
     this.space = new Program(gl, 'space', SKY_VS, SPACE_FS, units);
     this.land = new Program(gl, 'land', LAND_VS, LAND_FS, units);
     this.empty = gl.createVertexArray();
-    this.clouds = texture(gl, gl.NEAREST, gl.NEAREST, gl.REPEAT);
+    // (one sees its cells as they are, but their shade has soft edges)
+    this.clouds = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, CLOUDS, CLOUDS, 0, gl.RED, gl.UNSIGNED_BYTE, cloudy());
     this.earth = texture(gl, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
     const { round, high } = GLOBE;
@@ -256,6 +273,22 @@ export class Afar {
     this.black = false;
   }
 
+  /** Where the clouds throw their shade by that sun. */
+  drifts([x, y, z]: Vec3, time: number): void {
+    const round = CLOUD.size * CLOUDS;
+    const [a, b] = CLOUD.goes;
+    const on = (sun: number, goes: number): number =>
+      (((sun / z) * CLOUD.high + goes * time) / round) % 1;
+    this.drift.set([on(x, a), on(y, b), 1 / round, this.vao && !this.black ? 1 : 0]);
+  }
+
+  /** Tell a program of the air (`HAZE` in shaders.ts). */
+  airs(p: Program): void {
+    const { from, over, air = LOW } = this.haze;
+    this.gl.uniform3f(p.u('u_haze'), from, 1 / over, 1 / Math.max(...air));
+    this.gl.uniform3fv(p.u('u_air'), air);
+  }
+
   /** Draw the land, after all that may stand before it. */
   draw(vp: Mat4, eye: Vec3, day: Float32Array, sun: Vec3): void {
     const { gl } = this;
@@ -266,8 +299,7 @@ export class Afar {
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform1f(p.u('u_size'), this.size);
-    gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
-    gl.uniform3fv(p.u('u_air'), this.haze.air ?? LOW);
+    this.airs(p);
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(this.vao);
     const planes = sides(vp);
@@ -283,13 +315,23 @@ export class Afar {
     gl.bindVertexArray(null);
   }
 
-  /** Draw the sky wherever nothing is yet. `ways`: to the right, up and ahead, as far as the edges
-   * of the picture are. */
-  heaven(eye: Vec3, ways: Float32Array, sun: Vec3, time: number, unit: number): void {
+  /** Draw the sky wherever nothing is yet, by the light of that `day`. `ways`: to the right, up and
+   * ahead, as far as the edges of the picture are; `whole`: where the ground is (engine/plain.ts),
+   * nowhere if it is not to be seen. */
+  heaven(
+    eye: Vec3,
+    ways: Float32Array,
+    { day, sun, whole }: { day: Float32Array; sun: Vec3; whole: Float32Array },
+    time: number,
+    unit: number,
+  ): void {
     const { gl } = this;
     const p = (this.black ? this.space : this.sky).use();
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
-    if (!this.black) gl.uniform3fv(p.u('u_eye'), eye);
+    gl.uniform3fv(p.u('u_eye'), eye);
+    gl.uniform3fv(p.u('u_light'), day);
+    gl.uniform4fv(p.u('u_whole'), whole);
+    this.airs(p);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
     bind(gl, unit, this.black ? this.earth : this.clouds);

@@ -49,7 +49,7 @@ export function wake(fx: Effects, x: number, y: number, z: number, size: number)
     m: some(fx) > 0.2 ? M.puff : M.smoke,
     drag: 0.8,
     from: 0.5,
-    soft: 0.6,
+    puff: 0.8,
   });
 }
 
@@ -69,7 +69,7 @@ export function billows(fx: Effects, x: number, y: number, z: number, much: numb
     m: some(fx) > 0.4 ? M.puff : M.moonLight,
     drag: 1.7,
     from: 0.35,
-    soft: 0.6,
+    puff: 0.8,
   });
   for (let i = 0; i < 2; i++) {
     const b = some(fx) * Math.PI * 2;
@@ -147,6 +147,6 @@ export function firework(fx: Effects, x: number, y: number, z: number): void {
       m: M.puff,
       drag: 1.9,
       from: 0.4,
-      soft: 0.55,
+      puff: 0.8,
     });
 }

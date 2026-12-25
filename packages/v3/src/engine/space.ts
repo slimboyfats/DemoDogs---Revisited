@@ -1,4 +1,4 @@
-import { HEAD } from './shaders';
+import { HEAD, UNDERFOOT } from './shaders';
 
 /**
  * The sky where there is no air: black, with stars, and the earth in it as it is seen from the moon.
@@ -118,8 +118,10 @@ export const SPACE_FS = `${HEAD}
 uniform highp sampler2D u_things;    // the map of the earth
 uniform highp vec3 u_sun;
 uniform highp float u_time;
+uniform highp vec3 u_eye;
 in highp vec3 v_way;
 out vec4 o_color;
+${UNDERFOOT}
 // which way the earth is, to the right of it and up from there, and how big it is, as the tangent
 // of half of what it takes up
 const highp vec3 OUT = ${vec3(OUT)};
@@ -137,6 +139,11 @@ highp float roll(highp vec3 p) {
 void main() {
   highp vec3 way = normalize(v_way);
   vec3 c = SPACE;
+  vec3 foot;
+  if (underfoot(u_eye, way, foot)) {
+    o_color = vec4(foot, 0.0);
+    return;
+  }
   // the stars lie on the six sides of a box round it all, a try for each square of them
   highp vec3 a = abs(way);
   highp vec2 at;
@@ -148,7 +155,7 @@ void main() {
   float band = exp(-off * off * 22.0);
   highp vec2 q = at * 15.0;
   highp vec3 far = vec3(floor(q), side + 7.0);
-  c += band * (0.018 + 0.05 * roll(far) * roll(far + 3.0)) * vec3(0.72, 0.68, 1.0);
+  if (band > 0.02) c += band * (0.018 + 0.05 * roll(far) * roll(far + 3.0)) * vec3(0.72, 0.68, 1.0);
   q = at * 46.0;
   highp vec3 cell = vec3(floor(q), side);
   float own = roll(cell);
@@ -208,5 +215,5 @@ void main() {
       c = seen * (1.0 - 0.22 * line);
     }
   }
-  o_color = vec4(c, 1.0);
+  o_color = vec4(c, 0.0);
 }`;

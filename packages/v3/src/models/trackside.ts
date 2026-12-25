@@ -186,8 +186,15 @@ export function stand(): Volume {
   return v;
 }
 
-/** A flag on its pole; `n` of `frames` as the wind has it. */
-export function flag(paint: number, other: number, n: number, frames: number): Volume {
+/** A flag on its pole; `n` of `frames` as the wind has it: chequered, or with a bone on it. The checks
+ * are few and big, as from afar small ones are nothing but a flicker. */
+export function flag(
+  paint: number,
+  other: number,
+  n: number,
+  frames: number,
+  boned = false,
+): Volume {
   const v = new Volume(28, 9, 62);
   v.box(0, 4, 0, 2, 6, 60, M.steel);
   v.box(0, 4, 60, 2, 6, 62, M.brass);
@@ -195,8 +202,10 @@ export function flag(paint: number, other: number, n: number, frames: number): V
     const w = Math.sin((x / 26) * 6.3 - (n / frames) * Math.PI * 2) * Math.min(1, x / 10) * 2.6;
     const y = Math.round(4.5 + w);
     for (let z = 42; z < 59; z++) {
-      const check = (Math.floor((x - 2) / 5) + Math.floor((z - 42) / 5)) % 2;
-      v.set(x, y, z - Math.round(x * 0.08), check ? paint : other);
+      const [u, up] = [Math.abs(x - 14.5), Math.abs(z - 50)];
+      const bone = u < 7 && (up < 1.6 || (u > 4 && Math.hypot(u - 6, up - 2) < 2.4));
+      const check = (Math.floor((x - 2) / 8.7) + Math.floor((z - 42) / 8.5)) % 2 > 0;
+      v.set(x, y, z - Math.round(x * 0.08), (boned ? !bone : check) ? paint : other);
     }
   }
   return v;

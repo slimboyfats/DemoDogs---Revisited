@@ -82,6 +82,8 @@ export interface World {
   readonly slick?: readonly number[];
   /** What grows here and there on its bare ground, only to be looked at. */
   readonly tufts?: Tufts;
+  /** What the dust is of that hangs in its air: where it is light, and where it is dark. */
+  readonly dust?: readonly [light: number, dark: number];
   /** After how many seconds a hole in it is frozen over again. */
   readonly freezes?: number;
   /** What moves about in what is only there to be looked at from afar, by the clock: which things, and
@@ -258,6 +260,7 @@ const MOONS = {
   day: MOON_DAY,
   high: 220,
   tyres: [M.moon, M.moonDark, M.moon, M.moonDark],
+  dust: [M.moonPale, M.moonLight],
   arena: MOON_BASE,
 } as const;
 const FAIRS = {
@@ -275,6 +278,7 @@ const FAIRS = {
   tufts: { on: [M.beach, M.beachLight], of: [M.leafPale, M.dryGrass], many: 0.2 },
   high: 250,
   tyres: [M.beach, M.beachDeep, M.beach, M.beachDark],
+  dust: [M.beachLight, M.beach],
   arena: FAIR,
 } as const;
 const GULCHES = {
@@ -292,6 +296,7 @@ const GULCHES = {
   tufts: { on: [M.desert, M.desertLight], of: [M.leafPale, M.dryGrass], many: 0.34 },
   high: 380,
   tyres: [M.desert, M.desertDark, M.desert, M.desertDark],
+  dust: [M.beachLight, M.desertLight],
   arena: GULCH,
 } as const;
 const LAKES = {
@@ -314,6 +319,7 @@ const LAKES = {
   day: LAKE_DAY,
   high: 380,
   tyres: [M.ice, M.iceDeep, M.snow, M.snowDeep],
+  dust: [M.snow, M.iceWhite],
   arena: LAKE,
 } as const;
 /** Those to gather blocks in: each place is played in two ways. */

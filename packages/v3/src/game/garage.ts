@@ -75,7 +75,15 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
     dog: 'BISCUIT',
     voice: 1.35,
     color: '#ffc61a',
-    spec: { ...MUSCLE, mass: 0.92, top: 304, push: 225, frail: { round: 0.023, blast: 0.45 } },
+    spec: {
+      ...MUSCLE,
+      mass: 0.92,
+      top: 304,
+      push: 225,
+      frail: { round: 0.023, blast: 0.45 },
+      sways: 0.9,
+      air: { ...MUSCLE.air, up: 1.05, bounces: 0.55, bursts: 205, takes: 0.46 },
+    },
     model: () =>
       car({ paint: M.yellow, dark: M.yellowDark, stripe: M.black, number: 3, driver: BISCUIT }),
   },

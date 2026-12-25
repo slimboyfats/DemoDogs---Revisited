@@ -1,7 +1,7 @@
 import type { Beyond } from '../engine/afar';
-import { sq } from '../engine/exact';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
+import { sq } from '../engine/exact';
 import { normalize } from '../engine/math';
 import type { Floor } from '../engine/plain';
 import { cloud, dice, waves } from '../models/kit';
@@ -11,6 +11,7 @@ import { BUILT, HALL, LENGTHS } from '../models/town';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
 import { LEVEL, type Ground, type Lies } from './ground';
+import { Leans, pawed, smooth, toned } from './leans';
 import {
   homely,
   HOMES,
@@ -127,25 +128,26 @@ export const MOON_BASE: Arena = {
 export const MOON_DAY: Light = {
   ...NOON,
   from: normalize([-0.72, -0.58, 0.7]),
-  sun: [1, 0.97, 0.92],
-  zenith: [0.2, 0.22, 0.35],
-  horizon: [0.33, 0.35, 0.51],
-  bright: 2.2,
-  glint: 3.6,
+  sun: [1, 0.96, 0.89],
+  zenith: [0.1, 0.12, 0.22],
+  horizon: [0.16, 0.18, 0.3],
+  bright: 2,
+  glint: 3.4,
   // there is no sky to see a thing by on the side that is in the shade, but bright ground all about
-  back: 1.3,
+  back: 0.8,
 };
 
 // ---- the ground
 
 /** What was laid down where something stands: 0 where that is the moon's own ground. */
 function floors(x: number, y: number, roll: number): number {
-  const mid = Math.hypot(x, y);
-  if (mid < PAD.r) return pad(x, y, mid, roll);
+  const mid = x * x + y * y;
+  if (mid < sq(PAD.r)) return pad(x, y, Math.sqrt(mid), roll);
   // about the domes: plates of steel, an edge in orange
-  for (const { x: u, y: v, r } of UNDER) {
-    const far = Math.hypot(x - u, y - v);
-    if (far < r) return far > r - 7 ? of(M.orange, 0.35 + roll * 0.3) : plated(x, y, roll);
+  for (let k = 0; k < UNDER.length; k += 3) {
+    const far = sq(x - UNDER[k]!) + sq(y - UNDER[k + 1]!);
+    const r = UNDER[k + 2]!;
+    if (far < r * r) return far > sq(r - 7) ? of(M.orange, 0.35 + roll * 0.3) : plated(x, y, roll);
   }
   // about what grows under glass
   let deep = oblong(x - GLASS.x, y - GLASS.y, 216, 124);
@@ -154,7 +156,8 @@ function floors(x: number, y: number, roll: number): number {
   deep = oblong(x - FUEL.x, y - FUEL.y, 246, 142);
   if (deep > 0) return deep < 13 ? striped(x, y, roll) : poured(x, y, roll);
   // where the rovers stand: a bay for each
-  let [u, v] = [x - ROVERS.x, y - ROVERS.y];
+  let u = x - ROVERS.x;
+  let v = y - ROVERS.y;
   deep = oblong(u, v, 136, 92);
   if (deep > 0) {
     if (deep < 6) return of(M.line, 0.4 + roll * 0.3);
@@ -162,7 +165,8 @@ function floors(x: number, y: number, roll: number): number {
     return bay ? of(M.line, 0.4 + roll * 0.3) : poured(x, y, roll);
   }
   // the panels: each row on a strip of its own
-  [u, v] = [x - SOLAR.x, y - SOLAR.y];
+  u = x - SOLAR.x;
+  v = y - SOLAR.y;
   if (Math.abs(u) < 214 && Math.abs(v) < 122 && Math.abs(((v + 460) % SOLAR.row) - 46) > 26)
     return 0;
   if (oblong(u, v, 214, 122) > 0) return plated(x, y, roll);
@@ -213,15 +217,14 @@ const DOMES_AT = [
   { i: 2, x: BASE.x + BASE.apart, y: BASE.y },
   { i: 1, x: BASE.x, y: BASE.y + BASE.apart },
 ] as const;
-const UNDER = DOMES_AT.map(({ i, x, y }) => ({ x, y, r: DOMES[i].r * LUNAR.dome + 20 }));
+/** Where the floor of each is and how far it goes, three numbers for each: every block asks. */
+const UNDER = new Float64Array(
+  DOMES_AT.flatMap(({ i, x, y }) => [x, y, DOMES[i].r * LUNAR.dome + 20]),
+);
 
-/** From dark to bright: what the moon is made of, one for each step. */
-const GREYS = [M.moonDeep, M.moonDark, M.moonSea, M.moon, M.moonLight, M.moonPale] as const;
-/** So light, 0 to 1. */
-function grey(v: number): number {
-  const k = Math.max(0, Math.min(GREYS.length - 0.01, v * GREYS.length));
-  return of(GREYS[Math.floor(k)]!, 0.12 + (k % 1) * 0.76);
-}
+/** What the moon is made of, from dark to bright. */
+const GREYS = toned([M.moonDeep, M.moonDark, M.moonSea, M.moon, M.moonLight, M.moonPale]);
+const SUN = new Leans(MOON_DAY);
 
 /** A hollow something struck into the ground: how deep it is, and how new, as an old one is worn. */
 interface Crater {
@@ -298,64 +301,104 @@ export const moonLies: Lies = (x, y) => {
   return LEVEL - Math.round(low);
 };
 
-/** Away from the sun, flat on the ground. */
-const AWAY = { x: 0.778, y: 0.628 } as const;
-const smooth = (t: number): number => {
-  const v = Math.max(0, Math.min(1, t));
-  return v * v * (3 - 2 * v);
-};
+/** What a crater is like, in parts of how broad it is: how deep it goes and how high its lip stands
+ * when it is new, and up to where the floor of a big one is level. */
+const BOWL = { deep: 0.4, lip: 0.085, floor: 0.5 } as const;
 
-/** How far the shade of its wall reaches into it, and how broad the wall is that the sun is on. */
-const WALLS = { shade: 0.44, lit: 0.2, lip: 0.13 } as const;
+/** How the ground lies at a place: how steeply it goes up away from the sun, how steep it is at all
+ * (that squared), how much of the sun a wall takes from it, and what else is lighter there. */
+const lies = { up: 0, steep: 0, dark: 0, pale: 0 };
 
-/** How much lighter or darker the ground is at a place for one of them: the wall under the sun is in
- * the dark and that across from it is bright, a lip goes round it, and what flew out of it is pale. */
-function struck(c: Crater, x: number, y: number, rough: number): number {
-  const wob = 1 + (rough - 0.5) * 0.13;
+/** One crater's part in that: a wall in the dark where the sun is behind it, one in full light
+ * across from that, a lip that goes down slowly, and round it what flew out. */
+function struck(c: Crater, x: number, y: number, rough: number): void {
+  const wob = 1 + (rough - 0.5) * 0.1;
   const [u, v] = [((x - c.x) / c.r) * wob, ((y - c.y) / c.r) * wob];
-  const t = Math.hypot(u, v) || 0.01;
+  const t = Math.sqrt(u * u + v * v) + 0.001;
+  const [deep, lip] = [BOWL.deep * c.fresh, BOWL.lip * c.fresh];
+  const away = (u * SUN.x + v * SUN.y) / t;
+  let slope: number;
   if (t < 1) {
-    const { shade, lit } = WALLS;
-    if (sq(u - AWAY.x * shade) + sq(v - AWAY.y * shade) > 1) return -0.3 * c.fresh;
-    if (sq(u + AWAY.x * lit) + sq(v + AWAY.y * lit) > 1) return 0.18 * c.fresh;
-    return -0.055 * c.fresh;
+    const from = c.r > 60 ? BOWL.floor : 0;
+    const w = Math.max(0, (t - from) / (1 - from));
+    slope = ((deep + lip) * 2 * w) / (1 - from);
+    // the biggest have a hill in their middle
+    if (c.r > 100 && t < 0.2) slope = -0.55 * Math.sin((t / 0.2) * Math.PI);
+    // how far it is to the edge that stands before the sun, and how high that is from here
+    const along = u * SUN.x + v * SUN.y;
+    const off = Math.sqrt(Math.max(0, 1 - t * t + along * along)) + along;
+    const under = (deep + lip) * (1 - w * w);
+    lies.dark = Math.max(lies.dark, smooth((under - off / SUN.low + 0.02) / 0.05));
+  } else {
+    const out = Math.max(0, 1 - (t - 1) / (FAR.rim - 1));
+    slope = (-2 * lip * out) / (FAR.rim - 1);
+    lies.pale += c.fresh * 0.1 * out * out * (0.4 + rough * 1.2);
+    if (c.rays) {
+      const ray = waves((u / t) * 3.1 + c.x, (v / t) * 3.1 + c.y, 17);
+      const fine = waves((u / t) * 11 + c.x, (v / t) * 11 + c.y, 18);
+      const far = Math.max(0, 1 - (t - 1) / (FAR.rays - 1));
+      lies.pale += smooth((ray * 0.7 + fine * 0.3 - 0.42) / 0.36) * 0.2 * far;
+    }
   }
-  const to = (u * AWAY.x + v * AWAY.y) / t;
-  if (t < 1 + WALLS.lip) return c.fresh * (0.1 - to * 0.07);
-  let more = c.fresh * 0.045 * Math.max(0, 1 - (t - 1) / (FAR.rim - 1));
-  if (c.rays) {
-    const ray = waves((u / t) * 3.1 + c.x, (v / t) * 3.1 + c.y, 17);
-    more += Math.max(0, ray - 0.5) * 0.9 * Math.max(0, 1 - (t - 1) / (FAR.rays - 1));
-  }
-  return more;
+  lies.up += slope * away;
+  lies.steep += slope * slope;
 }
 
-/** The moon's own ground: dust and stones, darker where the old seas were. */
+/** Little ones, one in some of the squares of this size. */
+const TINY = { each: 26, least: 2.4, more: 6 } as const;
+
+/** The moon's own ground: dust and stones, darker where the old seas were, and nowhere level: with the
+ * sun so low one sees every hollow of it. */
 function dust(x: number, y: number, roll: number, edge: number): number {
   const rough = waves(x / 11, y / 11, 31);
   const sea = smooth(
-    (cloud(x / 640, y / 640, 33) + (waves(x / 90, y / 90, 34) - 0.5) * 0.16 - 0.5) / 0.12,
+    (cloud(x / 640, y / 640, 33) + (waves(x / 90, y / 90, 34) - 0.5) * 0.3 - 0.42) / 0.3,
   );
-  let v = 0.56 - sea * 0.13 + (waves(x / 210, y / 210, 35) - 0.5) * 0.09;
-  v += (rough - 0.5) * 0.07 + (roll - 0.5) * 0.06;
+  lies.up = lies.steep = lies.dark = 0;
+  lies.pale = (waves(x / 210, y / 210, 35) - 0.5) * 0.07;
+  const by = about.at(x, y);
+  for (let k = 0; by && k < by.length; k++) struck(by[k]!, x, y, rough);
+  const { each, least, more } = TINY;
+  const [i, j] = [Math.floor(x / each), Math.floor(y / each)];
+  const own = dice(i, j, 41);
+  if (own < 0.62) {
+    const r = least + own * own * own * 4 * more;
+    const [cx, cy] = [
+      i * each + r * 1.3 + dice(i, j, 42) * (each - r * 2.6),
+      j * each + r * 1.3 + dice(i, j, 43) * (each - r * 2.6),
+    ];
+    const [u, v] = [(x - cx) / r, (y - cy) / r];
+    const t = Math.sqrt(u * u + v * v) + 0.001;
+    if (t < 1.4) {
+      const slope = t < 1 ? 0.75 * t : -0.35 * (1.4 - t);
+      lies.up += (slope * (u * SUN.x + v * SUN.y)) / t;
+      lies.steep += slope * slope;
+    }
+  }
+  // heaves of dust, wide ones and small ones
+  lies.up += SUN.hills(x, y, 23, 37, 2.6) + SUN.hills(x, y, 7, 38, 0.8);
   // the rovers go round along the edge: two ruts
   const rut = Math.abs(Math.abs(edge + OFF) - 26);
   if (rut < 11)
-    v -= (Math.floor((Math.abs(x) + Math.abs(y)) / 7) & 1 ? 0.09 : 0.04) * smooth((11 - rut) / 4);
-  const by = about.at(x, y);
-  for (let k = 0; by && k < by.length; k++) v += struck(by[k]!, x, y, rough);
-  // a stone here and there, and its shade
-  const stone = dice(x >> 1, y >> 1, 36);
-  if (stone > 0.9965) v += 0.14;
-  else if (dice((x - 2) >> 1, (y - 1) >> 1, 36) > 0.9965) v -= 0.16;
-  return grey(v);
+    lies.up +=
+      (Math.floor((Math.abs(x) + Math.abs(y)) / 5) & 1 ? 0.22 : -0.26) * smooth((11 - rut) / 4);
+  const back = 0.47 - sea * 0.15 + lies.pale + (roll - 0.5) * 0.035;
+  const sun = SUN.light(lies.up, lies.steep, 0.3);
+  let light = back * Math.min(1.5, sun + (0.3 - sun) * lies.dark);
+  // stones lie about, most of them round what is new, and each has its own shade
+  const many = 0.9975 - Math.min(0.012, lies.pale * 0.08);
+  if (dice(x >> 1, y >> 1, 36) > many) light = Math.min(0.8, back * 1.45);
+  else if (dice((x - 2) >> 1, (y - 1) >> 1, 36) > many) light *= 0.42;
+  else if (pawed(x, y)) light *= 0.72;
+  return GREYS(light, roll);
 }
 
 const plate = plates(MOON_BASE.pads);
 
 /** What the ground is made of at a place: one sum for what is near and for what is far off. */
 export const moonFloor: Floor = (px, py) => {
-  const [x, y] = [Math.floor(px) + 0.5, Math.floor(py) + 0.5];
+  const x = Math.floor(px) + 0.5;
+  const y = Math.floor(py) + 0.5;
   const roll = dice(x, y);
   const pad = plate(x, y, roll);
   if (pad) return pad;
