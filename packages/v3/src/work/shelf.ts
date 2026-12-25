@@ -69,6 +69,22 @@ const called = (name: string, afar: boolean): string => (afar ? `${name} from af
 export const soon = (name: string, afar = false): Promise<void> =>
   coming.get(called(name, afar)) ?? Promise.resolve();
 
+/** How many worlds were built so far, and for which of them each thing was wanted last. */
+let worlds = 0;
+const wanted = new Map<string, number>();
+
+/** Another world is to be built. Of `names`, all that is in it, what is here stays, and so does what
+ * the world has that one comes from; the rest goes, as a phone has better use for the room. */
+export function clears(names: readonly string[]): void {
+  worlds++;
+  for (const name of names) wanted.set(name, worlds);
+  for (const [name, last] of wanted)
+    if (last < worlds - 1) {
+      things.delete(name);
+      wanted.delete(name);
+    }
+}
+
 /** Have the builders make these, one after another and before all else; `told` of each. `afar`: as
  * they look from there as well. */
 export function fill(

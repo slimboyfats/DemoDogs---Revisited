@@ -47,7 +47,7 @@ import { Standings } from './ui/standings';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
 import { Stocks } from './game/stocks';
-import { fill, inPaint, needs, soon } from './work/shelf';
+import { clears, fill, inPaint, needs, soon } from './work/shelf';
 import { Stocker } from './work/stock';
 import { Layout } from './world/layout';
 import type { Rules } from './world/pitch';
@@ -117,6 +117,8 @@ interface Site {
 function site(name: WorldName, told: Told): Site {
   const layout = new Layout(name);
   const all = needs(layout);
+  // (what is laid in on the phone is fetched again as soon)
+  if (pool.looks) clears(all);
   let n = 0;
   const far = worldOf(name).arena?.sees !== undefined;
   return { layout, made: fill(pool, all, () => told((++n / all.length) * 0.8), far) };
