@@ -150,9 +150,11 @@ describe('the great cannon in the middle of the stadium', () => {
     const stays = (seconds: number, hands: (v: Vehicle) => Partial<Controls>): void => {
       for (let t = 0; t < seconds; t += 0.05) {
         for (const [k, o] of game.vehicles.entries())
-          if (o === foe && o.alive) stage.put(o, spot.x, spot.y, 0);
-          else if (o === mate) stage.put(o, spot.x + 110, spot.y, 0);
-          else if (o !== me) aside(o, k);
+          if ((o === foe && o.alive) || o === mate) {
+            stage.put(o, spot.x + (o === mate ? 110 : 0), spot.y, 0);
+            // on its wheels, whatever it was about to do
+            Object.assign(o, { z: 0, up: 0, flying: false, flips: 0 });
+          } else if (o !== me) aside(o, k);
         stage.goes(0.05, hands, false);
       }
     };
