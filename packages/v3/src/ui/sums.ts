@@ -131,11 +131,12 @@ class Chained {
     const now = chains.now(who);
     const on = now > 1 && me.alive && !over;
     this.there(on);
+    const left = chains.left(who);
+    // (nor does it blink any more once it is over: one would see that wherever it was last)
+    this.soon(on && left < SOON);
     if (!on) return;
     this.has(now);
     this.goes(chains.length(who));
-    const left = chains.left(who);
-    this.soon(left < SOON);
     // the bar is some forty points wide
     this.lasts(left.toFixed(2));
     const py = under
