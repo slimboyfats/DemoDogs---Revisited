@@ -2,20 +2,6 @@
  * friends: over it in a round, on the first screen, and on the board how it stands. And there also what
  * is nearest to being won, and who has picked what is to come next (ballot.ts). */
 
-/* over it: its horns and its name, red, seen from anywhere */
-#tags .foe:not(.wanted) {
-  background: #e0251b;
-  outline: 2px solid #fff;
-}
-#tags .foe:not(.wanted) .horns {
-  width: 20px;
-  height: 14px;
-  color: #fff;
-}
-#tags .wanted .horns {
-  color: #e0251b;
-}
-
 /* on the first screen, under the word on the button */
 #ways #play {
   position: relative;

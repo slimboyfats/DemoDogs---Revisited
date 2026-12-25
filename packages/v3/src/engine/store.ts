@@ -69,8 +69,8 @@ export const ROW = 2048;
  * four thousand of them. Each page more is one call more in every pass. */
 const PAGE = { quads: 64, faces: 512 } as const;
 
-/** So many pages does an arena come to by the end of a round. */
-const WHOLE = 9;
+/** So many pages are there from the start: whole rounds in each arena came to five of them at the most. */
+const WHOLE = 6;
 
 export class Store {
   readonly pages: Page[] = [];
