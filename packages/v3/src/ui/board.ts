@@ -2,8 +2,11 @@ import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
 import type { Mission } from '../game/mission';
+import type { Votes } from '../net/picks';
 import { after, worldOf } from '../world/worlds';
 import { $, BONE, el, sign, TICK } from './dom';
+import { Ballot } from './ballot';
+import { Strip, type Told } from './feud';
 import { grudge, titles } from './stakes';
 
 export const clock = (s: number): string => {
@@ -23,6 +26,8 @@ export interface Company {
   readonly boss: string;
   /** Who is waited for until it goes on, now that it is picked. */
   readonly waits: string;
+  /** After a round everybody picks what is next, and that is what they have picked so far. */
+  readonly votes: Votes | null;
 }
 
 /** Who came in where, those still out on the track filled in as they come home; or how a mission
@@ -32,6 +37,10 @@ export class Board {
   company: Company | null = null;
   /** The most the one here ever had in this arena before the round that is over. */
   best = 0;
+  /** What that round came to between them and the one that has it in for them, or among friends. */
+  told: Told | null = null;
+  private readonly strip = new Strip('#board');
+  private readonly ballot = new Ballot({ again: $('#again'), next: $('#next') });
   private readonly box = $('#board');
   private was = '';
 
@@ -56,17 +65,25 @@ export class Board {
     if (mission) this.tells(mission);
     else if (bout) this.rounds(bout);
     else this.places();
+    this.strip.draw();
+    this.ballot.draw(this.company?.votes ?? null);
+  }
+
+  /** How much of the arena that is next is there. */
+  built(done: number): void {
+    this.ballot.built(done);
   }
 
   /** What stands on it, its lines coming in one after another as it opens, and only then. */
   private show(head: string, says: string, again: string, lines: readonly HTMLElement[]): void {
     const { box, company } = this;
     const list = box.querySelector('ol')!;
-    list.classList.toggle('new', box.hidden !== false);
+    const opens = box.hidden !== false;
+    list.classList.toggle('new', opens);
     box.hidden = false;
     box.querySelector('h1')!.textContent = head;
-    // of several who play together one picks what is next
-    const picks = !company || company.mine;
+    // of several who race together one picks what is next
+    const picks = !company || company.mine || company.votes !== null;
     const waits = company?.waits;
     box.querySelector('p')!.textContent = waits
       ? `On it goes as soon as ${waits} is home.`
@@ -79,14 +96,16 @@ export class Board {
     const to = after(name);
     $('#next').hidden = to === name || !picks;
     $('#next').textContent = `NEXT: ${worldOf(to).title}`;
-    $('#other').textContent = picks ? 'MENU' : 'LEAVE';
+    $('#other').textContent = !company || company.mine ? 'MENU' : 'LEAVE';
+    if (opens) this.strip.show(this.told, this.game.mark.make);
     lines.forEach((li, i) => li.style.setProperty('--i', String(i)));
     list.replaceChildren(...lines);
   }
 
   /** Whether what is to stand on it is something else than what stands on it. */
   private news(is: string): boolean {
-    const now = is + JSON.stringify(this.company);
+    const { mine, boss, waits, votes } = this.company ?? {};
+    const now = `${is} ${JSON.stringify([mine, boss, waits, Boolean(votes)])}`;
     if (now === this.was) return false;
     this.was = now;
     return true;
@@ -116,26 +135,20 @@ export class Board {
     });
     const place = order.indexOf(own) + 1;
     const mine = has(own);
-    const { best } = this;
-    const beat =
-      mine > best
-        ? 'Your best yet!'
-        : mine > best * CLOSE
-          ? `Only ${best - mine + 1} short of your best!`
-          : best
-            ? `Your best: ${best}.`
-            : '';
-    const owes = grudge(this.game, b);
+    // where there is a match on that is told below
+    const { told } = this;
+    const owes = told ? '' : grudge(this.game, b);
+    const goes = told?.goes ?? 'ONCE MORE';
     if (!b.teams) {
       const says =
         place === 1 ? 'The biggest pile of them all.' : `${has(order[0]!) - mine + 1} more to win.`;
-      this.show(nth(place), `${says} ${beat} ${owes}`, 'ONCE MORE', lines);
+      this.show(nth(place), `${says} ${owes}`, goes, lines);
       return;
     }
     const [ours, theirs] = [b.score(me.team), b.score(1 - me.team)];
-    const says = `${ours} blocks to ${theirs}, ${mine || 'none'} of them yours. ${beat} ${owes}`;
+    const says = `${ours} blocks to ${theirs}, ${mine || 'none'} of them yours. ${owes}`;
     const lost = ours > theirs * CLOSE ? 'SO CLOSE!' : `${TEAMS[1 - me.team]!.name} WINS`;
-    this.show(b.won ? 'YOU WIN!' : b.even ? 'A DRAW!' : lost, says, 'ONCE MORE', lines);
+    this.show(b.won ? 'YOU WIN!' : b.even ? 'A DRAW!' : lost, says, goes, lines);
   }
 
   private places(): void {

@@ -41,12 +41,14 @@ export interface Page {
   told(wears: string): void;
 }
 
-/** Something to be told beside the count. */
-interface Word {
+/** Something to be told beside the count: a picture, a small line and one to be read, for so many
+ * milliseconds; and what was won, if that is what it tells. */
+export interface Word {
   readonly head: string;
-  readonly of: Prize;
+  readonly says: string;
+  readonly picture: () => HTMLElement;
   readonly long: number;
-  readonly won: boolean;
+  readonly won?: Prize;
 }
 
 /**
@@ -156,17 +158,23 @@ export class Dressing {
 
   // ---- winning it
 
-  /** Off they go: nothing was won yet, and this is what there is to win there. */
-  begins(): void {
+  /** Off they go: nothing was won yet, and this is what there is to win there; `first`: what is told
+   * before that. */
+  begins(first: Word | null = null): void {
     this.open = false;
     this.got = [];
-    this.words = [];
+    this.words = first ? [first] : [];
     this.t = 0;
     this.lists();
     const next = this.next(whereOf(this.game.world.name));
     if (!next) return;
-    const head = `WIN: ${prizeOf(next).name}`;
-    this.tells({ head, of: next, long: TELLS.goal, won: false });
+    const { name, says } = prizeOf(next);
+    this.tells({
+      head: `WIN: ${name}`,
+      says,
+      picture: () => this.picture(next),
+      long: TELLS.goal,
+    });
   }
 
   /** What there is still to be won in a place, another one with each round: a horn is the first. */
@@ -215,13 +223,16 @@ export class Dressing {
     if (!all.length) return;
     const { game } = this;
     this.got.push(...all);
-    for (const p of all)
+    for (const p of all) {
+      const { sort, name } = prizeOf(p);
       this.tells({
-        head: `NEW ${prizeOf(p).sort.toUpperCase()}`,
-        of: p,
+        head: `NEW ${sort.toUpperCase()}`,
+        says: name,
+        picture: () => this.picture(p),
         long: TELLS.won,
-        won: true,
+        won: p,
       });
+    }
     game.cheers();
     this.wears();
     void this.readies(game.mark.make);
@@ -248,20 +259,18 @@ export class Dressing {
     const [before, long] = [this.t, rest.length ? Math.min(now.long, TELLS.more) : now.long];
     if (!before || !box.childElementCount) box.replaceChildren(this.word(now));
     this.t += ms;
-    const { of, won } = now;
     const { horn } = this.locker.wear;
-    if (won && of === horn && before < TELLS.honks && this.t >= TELLS.honks)
+    if (now.won && now.won === horn && before < TELLS.honks && this.t >= TELLS.honks)
       this.game.honk(this.game.me);
     if (this.t < long) return;
     this.words.shift();
     this.t = 0;
   }
 
-  private word({ head, of, won }: Word): HTMLElement {
-    const { name, says } = prizeOf(of);
+  private word({ head, says, picture, won }: Word): HTMLElement {
     const [box, words] = [el('div', '', won ? 'won' : 'todo'), el('span')];
-    words.append(el('small', head), el('b', won ? name : says));
-    box.append(this.picture(of), words);
+    words.append(el('small', head), el('b', says));
+    box.append(picture(), words);
     return box;
   }
 
@@ -286,7 +295,8 @@ export class Dressing {
     }
   }
 
-  /** All that was won, on whatever board there is over the end of it. */
+  /** All that was won, on whatever board there is over the end of it; or if that is nothing, what is
+   * nearest to being won and how far one is with it. */
   private lists(): void {
     for (const list of document.querySelectorAll<HTMLElement>('.wins')) {
       list.hidden = !this.got.length;
@@ -300,5 +310,22 @@ export class Dressing {
         }),
       );
     }
+    const { locker, game, got } = this;
+    const { name } = game.world;
+    const next = got.length || !game.over ? null : locker.nearest(game.deeds, whereOf(name));
+    for (const box of document.querySelectorAll<HTMLElement>('.near')) {
+      box.hidden = !next;
+      if (next) box.replaceChildren(...this.nears(next));
+    }
+  }
+
+  private nears(p: Prize): HTMLElement[] {
+    const { says, much } = prizeOf(p);
+    const far = Math.floor(this.locker.far(p));
+    const [words, bar] = [el('span'), el('i')];
+    bar.style.setProperty('--part', `${((far / much) * 100).toFixed(1)}%`);
+    const so = `${far.toLocaleString('en-US')} / ${much.toLocaleString('en-US')}`;
+    words.append(el('b', says), el('small', so), bar);
+    return [this.picture(p), words];
   }
 }

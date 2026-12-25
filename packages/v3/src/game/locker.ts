@@ -92,6 +92,20 @@ export class Locker {
     return this.has(p) ? much : Math.min(this.s.far[p] ?? 0, much);
   }
 
+  /** What they will have won the soonest if they go on in this place as in the round that is over: of
+   * all that takes more than one go, what they did most of then for how much is still missing. */
+  nearest(deeds: Deeds, where: Where): Prize | null {
+    let best: Prize | null = null;
+    let least = Infinity;
+    for (const p of PRIZES) {
+      const { deed, much, by, where: at } = prizeOf(p);
+      if (by !== 'all' || much < 2 || this.has(p) || (at !== where && at !== 'any')) continue;
+      const rounds = (much - this.far(p)) / deeds.of(deed);
+      if (rounds < least) [best, least] = [p, rounds];
+    }
+    return best;
+  }
+
   /** The one here puts something on, or takes that off: they keep to that until they say so. */
   puts(sort: Sort, p: Prize | null): void {
     if (p && !this.has(p)) return;

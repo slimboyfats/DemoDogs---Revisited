@@ -1,5 +1,6 @@
 import { known } from '../game/coach';
 import { cupOf, type Cup } from '../game/cup';
+import { feuds, feudsOf, type Feuds } from '../game/feud';
 import { stash, stashOf, type Stash } from '../game/locker';
 import type { Rules } from '../world/pitch';
 
@@ -49,6 +50,8 @@ export interface Kept {
   won: Partial<Record<Rules, number>>;
   /** The things that were won for the dog and what it drives, and what of that it wears. */
   stash: Stash;
+  /** Who of the dogs has it in for them, and how it stands between them. */
+  feuds: Feuds;
 }
 
 const NAME = 'demodogs.v3';
@@ -77,6 +80,7 @@ const FIRST: Kept = {
   cup: '',
   won: {},
   stash: stash(),
+  feuds: feuds(),
 };
 
 const NUMBERS = [
@@ -99,6 +103,7 @@ export function read(text: string | null): Kept {
   const kept: Kept = {
     ...{ ...FIRST, knows: [], bones: {}, bests: {}, cups: {}, won: {} },
     stash: stash(),
+    feuds: feuds(),
   };
   try {
     const was = JSON.parse(text ?? '{}') as Partial<Record<keyof Kept, unknown>>;
@@ -125,6 +130,7 @@ export function read(text: string | null): Kept {
       if (typeof best === 'number' && best > 0) kept.won[by] = best;
     }
     kept.stash = stashOf(was.stash);
+    kept.feuds = feudsOf(was.feuds);
   } catch {
     // not ours, or spoilt: begin again
   }

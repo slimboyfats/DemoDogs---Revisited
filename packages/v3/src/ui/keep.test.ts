@@ -44,6 +44,15 @@ test('what was won to wear is kept, and nobody has any of it at first', () => {
   expect(read(JSON.stringify({ stash: { ...stash, has: 'all' } })).stash.wears).toBe('0000');
 });
 
+test('who has it in for them is kept, and how that stands', () => {
+  const feuds = { rival: 'wasp', stands: { wasp: [1, 2] }, beaten: ['tank'], hard: 1, cone: false };
+  expect(read(JSON.stringify({ feuds })).feuds).toEqual(feuds);
+  expect(read(null).feuds.rival).toBeNull();
+  // nobody shares one with another who began anew
+  read(null).feuds.beaten.push('tank');
+  expect(read(null).feuds.beaten).toEqual([]);
+});
+
 test('a time is said in minutes and tenths', () => {
   expect(clock(73.46)).toBe('1:13.5');
   expect(clock(59.96)).toBe('1:00.0');

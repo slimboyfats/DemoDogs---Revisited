@@ -1,6 +1,7 @@
 import type { Bout } from '../game/bout';
 import type { Game } from '../game/game';
 import { HAULS, type Tale } from '../game/stakes';
+import { short } from './feud';
 
 /** From how many on what one carries can be what turns a round. */
 const TURNS = 60;
@@ -26,7 +27,9 @@ export function atStake(game: Game, bout: Bout, nth: (n: number) => string): AtS
   if (wanted && game.vehicles[wanted.who] === me)
     return { says: `WANTED! GET AWAY: ${Math.ceil(wanted.left)}`, is: 'full' };
   const mine = bout.score(me.team);
+  const foe = short(game, bout);
   if (!bout.teams) {
+    if (foe) return foe;
     const { order } = bout;
     const place = 1 + order.findIndex((k) => bout.score(k) === mine);
     if (place === 1) return NOTHING;
@@ -40,6 +43,7 @@ export function atStake(game: Game, bout: Bout, nth: (n: number) => string): AtS
   const behind = theirs - mine;
   if (n >= TURNS && theirs >= AHEAD && behind > 0 && n * bout.times + more > behind)
     return { says: 'GO HOME: TAKE THE LEAD!', is: 'gold' };
+  if (foe) return foe;
   return more
     ? { says: `BIG HAUL: +${more} AT HOME`, is: more === HAULS.at(-1)!.pays ? 'full' : 'gold' }
     : NOTHING;
