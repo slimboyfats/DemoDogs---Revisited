@@ -81,16 +81,19 @@ export class Rig {
   /** Where nobody shoots, cars come without their guns. */
   bare(): void {
     for (const p of this.parts) if (GUNS.has(p.part.name)) p.off = p.gone = true;
+    this.prune();
+  }
+
+  /** What hangs on a part that is gone is gone with it. */
+  prune(): void {
+    for (const s of this.parts) if (s.on?.gone) s.gone = true;
   }
 
   /** Put every part in its place: the vehicle at `at`, its parts turned by `pose`, moved up by `lift`. */
   place(at: Mat4, pose: Pose, lift: Readonly<Record<string, number>> = {}): void {
+    this.prune();
     for (const s of this.parts) {
       if (s.gone) continue;
-      if (s.on?.gone) {
-        s.gone = true;
-        continue;
-      }
       const { part: p } = s;
       const t = pose[p.name] ?? NONE;
       const left = p.flip ?? false;

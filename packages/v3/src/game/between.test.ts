@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Beat } from '../beat';
 import { STEP, type Game } from './game';
-import { blankGame } from './testing';
+import { blankGame, party } from './testing';
 import { idle } from './vehicle';
 
 /** Some seconds of a round in the stadium on a screen with so many pictures a second, by itself. */
@@ -66,5 +66,22 @@ describe('what is shown between two steps', () => {
     const { time } = game;
     game.between.shows(0.5, () => expect(game.time).toBeGreaterThanOrEqual(0));
     expect(game.time).toBe(time);
+  });
+
+  it('finds out nothing that the rules do not know yet', () => {
+    // among friends a body goes to pieces some steps after all that it hung on has come off
+    const { game } = blankGame('mech', undefined, 'arena');
+    game.lineUp(party(['mech', 'tank']));
+    const hands = [idle(), idle()];
+    game.step(hands);
+    game.wreck(game.me);
+    const { rig } = game.me;
+    expect(rig.part('hips').gone && !rig.part('torso').gone).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      game.step(hands);
+      const { print } = game;
+      game.draw(game.camera(2.2));
+      expect(game.print, `step ${i}`).toBe(print);
+    }
   });
 });
