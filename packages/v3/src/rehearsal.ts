@@ -64,6 +64,7 @@ export class Rehearsal {
   private next: 'step' | 'draw' = 'step';
   private readonly each = { step: 4, draw: 6 };
   private game: Game | null = null;
+  private r: Renderer | null = null;
   /** What went wrong, if anything did. Nobody hears of it: then there is no practice. */
   fault: unknown = null;
 
@@ -117,14 +118,16 @@ export class Rehearsal {
 
   /** That is enough of it. */
   stops(): void {
-    this.acts = this.game = null;
+    // (the biggest of all its lists: this is not to wait until the browser clears up)
+    this.r?.plain.lay(null);
+    this.acts = this.game = this.r = null;
     this.pool.over = true;
   }
 
   /** All of it, bit by bit: after each it says what comes next. */
   private *plays(): Generator<'step' | 'draw', void> {
     const { pool, layout, make, canvas } = this;
-    const r = new Renderer(muted(canvas));
+    const r = (this.r = new Renderer(muted(canvas)));
     yield 'step';
     const scene = new Scene(r, pool, layout);
     yield 'step';

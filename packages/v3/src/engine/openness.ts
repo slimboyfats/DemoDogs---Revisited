@@ -1,3 +1,5 @@
+import { spent } from './spent';
+
 /** How far one looks from a face for what stands before it, so deep and so far to the sides: near by,
  * and further off; and how much of the sky that takes away where it is all full. */
 const NEAR = { deep: 3, side: 2, takes: 0.5 } as const;
@@ -22,6 +24,7 @@ const line = new Int32Array(MOST);
 
 /** Give the room they take back. */
 export function empties(): void {
+  spent(sums);
   sums = new Uint16Array(0);
 }
 
@@ -48,7 +51,10 @@ function lay({ from, to }: Span, lo: number, hi: number, n: number, stride: numb
  * a block: `opens` tells of its faces then. */
 export function sumUp(cells: Uint8Array, X: number, Y: number, Z: number): void {
   const L = X * Y;
-  if (sums.length < L * Z) sums = new Uint16Array(L * Z);
+  if (sums.length < L * Z) {
+    spent(sums);
+    sums = new Uint16Array(L * Z);
+  }
   // the grid's first cells along each axis are the empty rim, so they stand for the zeros
   sums.fill(0, 0, L);
   for (let z = 1; z < Z; z++) sumLayer(cells, L * z, X, Y);

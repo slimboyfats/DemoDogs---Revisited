@@ -1,5 +1,6 @@
 import { cube, sq } from '../engine/exact';
 import { apply, hung, identity, moved, type Mat4, type Vec3 } from '../engine/math';
+import { spent } from '../engine/spent';
 import { dice, type Part, type Vehicle } from '../models/kit';
 import type { Spec } from './specs';
 
@@ -291,6 +292,7 @@ export function seatsOf(vehicle: Vehicle, spec: Spec): Seats {
       const by = seat[c]!;
       hides[n] = Math.max(hides[n]!, by < 0 ? Infinity : by + 1);
     }
+  spent(filled, free, cost, rough, seat);
 
   const reaches = (f: (x: number, y: number, z: number) => number, least: number): Float32Array => {
     const l = new Float32Array(FULL + 1);

@@ -2,6 +2,7 @@ import { goesOn, M } from '../engine/materials';
 import { Fours, LEVEL_WITH, shadeOf, type Mesh } from '../engine/mesher';
 import { PAD, SQUARE } from '../engine/painter';
 import { COLUMNS, evenAt, evened, full as inFull, thin, type Soil } from '../engine/soil';
+import { spent } from '../engine/spent';
 import { DRY } from '../engine/water';
 import { dice, waves } from '../models/kit';
 import { Reaches, SURFACE, type Waters } from './water';
@@ -158,6 +159,8 @@ const N = COLUMNS;
 const patch = new Patch(N);
 const reaches = new Reaches(N);
 const stands = new Uint8Array(SQUARE * SQUARE);
+/** How far off dry land each column is. */
+const off = new Float32Array(N * N);
 
 /** `round`: it is looked at from every side and not from the south alone. */
 export function buildSquare(
@@ -182,6 +185,7 @@ export function buildSquare(
     stands.set(patch.height.subarray(k, k + SQUARE), j * SQUARE);
   }
   const few = thin(patch);
+  if (few && !digs.length) spent(tops);
   const made = {
     heights: evened(stands),
     // (of what was there before anything was dug)
@@ -216,8 +220,7 @@ function waterOf(
   w: Waters,
 ): Mesh | null {
   if (!height.some((h) => h <= STANDS)) return null;
-  // how far off dry land each column is: once there, and once back
-  const off = new Float32Array(N * N);
+  // once there, and once back
   for (let k = 0; k < N * N; k++) off[k] = height[k]! <= STANDS && w.wet(inside[k]!) ? SHORE : 0;
   const least = (k: number, next: number, more: number): void => {
     if (off[next]! + more < off[k]!) off[k] = off[next]! + more;
@@ -522,10 +525,12 @@ export function meshPatch(p: Patch, holes: boolean, round = false): Mesh {
   sides(0);
   sides(1);
   if (round) sides(2);
+  const [lines, looks] = [quads.done, faces.done];
+  spent(quads.all, faces.all);
   return {
-    quads: quads.done,
+    quads: lines,
     quadCount: quads.n / 4,
-    faces: faces.done,
+    faces: looks,
     faceCount: faces.n / 4,
     size: [SQUARE, SQUARE, high],
   };
