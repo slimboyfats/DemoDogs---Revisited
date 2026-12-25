@@ -45,7 +45,8 @@ export class Lens {
   private place: Place | null = null;
   private readonly programs: Record<'spill' | 'halve' | 'join' | Way, Program>;
   private readonly empty: WebGLVertexArrayObject;
-  private readonly samples: number;
+  /** How often each point of the picture is there, for its edges; 0: once. */
+  readonly samples: number;
   /** The size of the screen's picture, and of the one that is drawn. */
   private wide = 0;
   private high = 0;
@@ -191,8 +192,15 @@ export class Lens {
     bind(gl, units.u_from, flat.tex);
     bind(gl, units.u_lit, up[0]!.tex);
     const busy = through && (through.rush > 0.01 || through.n > 0);
-    const way: Way = busy ? 'bends' : w === wide && h === high ? 'plain' : 'fits';
-    for (const how of all ? WAYS : [way]) {
+    const calm: Way = w === wide && h === high ? 'plain' : 'fits';
+    // what only rings bend is bent where they are, and the rest of the picture is shown as ever
+    const box = busy && through.rush <= 0.01 && !all ? boxOf(through, wide, high) : null;
+    const ways: readonly Way[] = all ? WAYS : box ? [calm, 'bends'] : [busy ? 'bends' : calm];
+    for (const how of ways) {
+      if (box && how === 'bends') {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(...box);
+      }
       const p = programs[how].use();
       gl.uniform4f(p.u('u_part'), ...part);
       gl.uniform4f(p.u('u_point'), 1 / wide, 1 / high, wide, high);
@@ -204,8 +212,35 @@ export class Lens {
       }
       lay();
     }
+    if (box) gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
   }
+}
+
+/** What part of the screen those rings bend: from where, across and up, and how much, in its points. */
+function boxOf(
+  { rings, n }: Through,
+  wide: number,
+  high: number,
+): [number, number, number, number] {
+  let [l, r, b, t] = [wide, 0, high, 0];
+  for (let i = 0; i < Math.min(n, BENDS) * 4; i += 4) {
+    const [x, y, far] = [rings[i]! * wide, rings[i + 1]! * high, rings[i + 2]!];
+    const out = (far * 1.16 + 0.06) * high;
+    [l, r, b, t] = [
+      Math.min(l, x - out),
+      Math.max(r, x + out),
+      Math.min(b, y - out),
+      Math.max(t, y + out),
+    ];
+  }
+  const [x, y] = [Math.max(0, Math.floor(l)), Math.max(0, Math.floor(b))];
+  return [
+    x,
+    y,
+    Math.max(0, Math.min(wide, Math.ceil(r)) - x),
+    Math.max(0, Math.min(high, Math.ceil(t)) - y),
+  ];
 }
 
 /** What shines in the picture, at a quarter of its size, the root of it as light. */

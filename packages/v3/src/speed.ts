@@ -72,11 +72,15 @@ export function verdict(laps: readonly Ran[], most: number): string[] {
 /** What one picture takes of the time the screen has for it, in words: `each` are the milliseconds
  * some of them took. */
 export function room(each: readonly number[], screen: number): string {
-  const one = [...each].sort((a, b) => a - b)[each.length >> 1] ?? 0;
+  const one = middle(each);
   const much = one > 0 ? screen / one : 0;
   const has = `One picture takes ${one.toFixed(1)} ms of ${screen.toFixed(1)}`;
   return much > 1.05 ? `${has}: power for ${much.toFixed(1)} times as much` : has;
 }
+
+/** What one takes in the middle: neither the quick ones nor the slow ones count. */
+const middle = (each: readonly number[]): number =>
+  [...each].sort((a, b) => a - b)[each.length >> 1] ?? 0;
 
 /** Seconds each one drives for, and for how long nothing counts, as the phone settles. */
 const SECONDS = 8;
@@ -93,8 +97,9 @@ export interface Course {
   told(on: boolean): void;
   /** Something goes up near the driver. */
   bang(): void;
-  /** Draws one picture and waits until it is there. */
-  draw(): void;
+  /** Draws one picture and waits until it is there: `whole`, all of it anew, as every picture was
+   * before most of it was put together out of the last ones (engine/weave.ts). */
+  draw(whole: boolean): void;
   /** Milliseconds from one picture of the screen to the next. */
   screen(): number;
 }
@@ -193,18 +198,21 @@ export class SpeedTest {
       return;
     }
     // it is all still in the air: how long one picture of it takes by itself
-    const each = Array.from({ length: TIMED }, () => {
-      const from = performance.now();
-      course.draw();
-      return performance.now() - from;
-    });
+    const each = (whole: boolean): number[] =>
+      Array.from({ length: TIMED }, () => {
+        const from = performance.now();
+        course.draw(whole);
+        return performance.now() - from;
+      }).slice(3);
+    const [now, before] = [each(false), each(true)];
     this.lap = -1;
     this.frames = [];
     this.own = [];
     this.say(
       ...verdict(this.laps, most),
       ...out,
-      room(each.slice(3), course.screen()),
+      room(now, course.screen()),
+      `With all of it drawn each time: ${middle(before).toFixed(1)} ms`,
       this.chip(),
     );
     course.told(false);

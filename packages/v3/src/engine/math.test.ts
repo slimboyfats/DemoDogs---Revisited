@@ -4,8 +4,11 @@ import {
   chain,
   hung,
   identity,
+  inverse,
+  lookAt,
   moved,
   mul,
+  perspective,
   rotation,
   scaling,
   translation,
@@ -51,5 +54,21 @@ test('a place in the world is found again in a thing, however big its blocks are
     const p = apply(m, [4.5, 1.25, 9]);
     const q = within(m, ...p, new Float64Array(3), size);
     near([q[0]!, q[1]!, q[2]!], [4.5, 1.25, 9]);
+  }
+});
+
+test('a matrix the other way round undoes what it does', () => {
+  const eye = mul(
+    perspective(0.8, 2.6, 10, 16000),
+    lookAt([40, -90, 65], [60, 200, 20], [0, 0, 1]),
+  );
+  for (const m of [eye, about(0.4, -0.9, 1.7), chain(rotation(0, Math.PI / 2), scaling(3))]) {
+    const back = inverse(m);
+    for (let c = 0; c < 4; c++)
+      for (let r = 0; r < 4; r++) {
+        let sum = 0;
+        for (let k = 0; k < 4; k++) sum += m[k * 4 + r]! * back[c * 4 + k]!;
+        expect(sum).toBeCloseTo(c === r ? 1 : 0, 9);
+      }
   }
 });
