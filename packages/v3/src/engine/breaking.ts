@@ -382,6 +382,29 @@ export function shatter(v: Volume, n: number, seed: number): Bit[] {
   return lists.filter((l) => l.length >= CRUMB).map((l) => cutOut(v, l));
 }
 
+/** Cut a whole thing up into cubes, about so many blocks along each side. */
+export function cut(v: Volume, edge: number): Bit[] {
+  const { cells, sx, sy, sz } = v;
+  const [a, b, c] = [sx, sy, sz].map((s) => Math.max(1, Math.round(s / edge)) / s) as [
+    number,
+    number,
+    number,
+  ];
+  const lists = new Map<number, number[]>();
+  let i = 0;
+  for (let z = 0; z < sz; z++)
+    for (let y = 0; y < sy; y++)
+      for (let x = 0; x < sx; x++, i++) {
+        if (!cells[i]) continue;
+        const [p, q, r] = [(x + 0.5) * a, (y + 0.5) * b, (z + 0.5) * c].map(Math.floor);
+        const which = p! + 64 * (q! + 64 * r!);
+        const l = lists.get(which);
+        if (l) l.push(i);
+        else lists.set(which, [i]);
+      }
+  return [...lists.values()].map((l) => cutOut(v, l));
+}
+
 /** The first block on a straight way through a volume. */
 export interface Hit {
   /** How far along the way, 0 to 1. */

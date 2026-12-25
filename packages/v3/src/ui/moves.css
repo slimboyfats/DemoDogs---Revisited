@@ -1,0 +1,57 @@
+/* ---- on the way from one screen to another: a wall of blocks (ui/wipe.ts) */
+#wipe {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 10;
+}
+#wipe i {
+  position: absolute;
+  /* no gaps between them, however far along the screen they are */
+  width: calc(var(--side) + 1px);
+  height: calc(var(--side) + 1px);
+  box-shadow:
+    inset calc(var(--side) * 0.03) 0 0 #ffffff16,
+    inset calc(var(--side) * -0.03) 0 0 #00000026,
+    inset 0 calc(var(--side) * 0.05) 0 #ffffff30,
+    inset 0 calc(var(--side) * -0.1) 0 #0000003d;
+}
+#wipe.shot i {
+  background-image: var(--shot);
+  background-size: var(--wide) auto;
+  background-position: var(--x) calc(var(--y) + var(--spare) * var(--down));
+}
+
+/* ---- while an arena is built that one goes to from another: what it looks like, and what it is */
+#loading.shot {
+  place-content: end start;
+  justify-items: start;
+  gap: 0;
+  padding: 0 calc(var(--right) + 8px) calc(var(--bottom) + 8px) calc(var(--left) + 8px);
+  background:
+    linear-gradient(90deg, #0b1734e6, #0b173480 38%, #0b173400 66%),
+    var(--shot, none) 50% var(--strip, 50%) / cover,
+    var(--navy);
+}
+#loading b,
+#loading small {
+  display: none;
+}
+#loading.shot .logo,
+#loading.shot span {
+  display: none;
+}
+#loading.shot b {
+  display: block;
+  max-width: 9em;
+  font:
+    italic 900 calc(44px * var(--big, 1)) / 0.95 'Rubik',
+    system-ui;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+#loading.shot small {
+  display: block;
+  margin: calc(8px * var(--big, 1)) 0 calc(14px * var(--big, 1));
+  font-size: calc(15px * var(--big, 1));
+}

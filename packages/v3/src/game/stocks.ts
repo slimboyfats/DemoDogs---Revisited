@@ -24,6 +24,11 @@ export class Stocks {
     return stock;
   }
 
+  /** The same without a coat of paint, if it is there already. */
+  there(make: Make): Stock | undefined {
+    return this.all.get(make);
+  }
+
   /** Get a make ready before anybody drives it, as that takes a while. */
   readies(make: Make): void {
     this.of(make);
