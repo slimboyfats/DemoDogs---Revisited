@@ -394,11 +394,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   and less and less the longer one has had it (`Load.sets`: with every second 4.5 per cent of what is loose yet holds), one
   waits longer for one's trick (`FILLS`), and whoever has the most has everybody after them, driven or not
   (`Evens.hunts`), while the others go all out only once they are a good deal behind whoever drives (`ALONE`). Without
-  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck. Judge it by thirty rounds of
-  a stand-in for a thumb: a new one comes in 3rd or 4th and wins one in seven, a good one 2nd or 3rd and one in four
-  (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), the lead (by a tenth or more) changes
-  about ten times a minute, and whoever has it with 30 s left wins four in ten (one in eight is luck, and it was one in ten
-  before blocks held; smaller blows alone, `KEEPS` down to 0.24, did not help: `tools/lab/solo30.py`). Whoever drives and
+  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck. Judge it by sixty rounds of
+  a stand-in for a thumb that throws its pile and uses its trick (`tools/w/j2/rounds10.sh`): both a new one and a good one come
+  in 2nd or 3rd, a new one wins one in four to one in three, a good one nearly every other (`SPARES.leads` turns that: how
+  much more a hit costs whoever drives and leads), the lead (by a tenth or more) changes about ten times a minute, and whoever
+  has it with 30 s left wins one in four (one in eight is luck, and it was one in ten before blocks held; smaller blows
+  alone, `KEEPS` down to 0.24, did not help). Whoever drives and
   is blown up there still has what held when they are back (`Bout.spills`, `returns`): before that it was the end of the
   round for them (none of 36 was won, 7th of eight). One that nobody drives loses all of it, or there were no jackpots. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
