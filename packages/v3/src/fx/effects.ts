@@ -176,60 +176,59 @@ export class Effects {
     });
   }
 
-  /** Tyre smoke: it rolls out from under the wheel thick and white, and hangs over the road. */
+  /** Tyre smoke: big pale cubes roll out from under the wheel and shrink away, each by itself, so that one
+   * sees the ground between them. As thick heaps they lay behind a car like two walls of stone. */
   skid(x: number, y: number, z: number, vx: number, vy: number): void {
     this.cubes.add({
-      x: x + this.n * 7,
-      y: y + this.n * 7,
-      z: z + 3 + this.p * 3,
-      vx: vx * 0.26 + this.n * 44,
-      vy: vy * 0.26 + this.n * 44,
-      vz: 10 + this.p * 24,
-      size: 11 + this.p * 11,
-      life: 0.75 + this.p * 0.8,
+      x: x + this.n * 8,
+      y: y + this.n * 8,
+      z: z + 4 + this.p * 3,
+      vx: vx * 0.26 + this.n * 64,
+      vy: vy * 0.26 + this.n * 64,
+      vz: 16 + this.p * 40,
+      size: 6 + this.p * 7,
+      life: 0.45 + this.p * 0.5,
       m: this.dusts[0],
-      fall: -12,
+      fall: -8,
       drag: 2.2,
-      from: 0.3,
-      puff: 0.95,
+      from: 0.35,
     });
   }
 
-  /** What wheels stir up off the road at speed: it hangs low behind them, thin and light. */
+  /** What wheels stir up off the road at speed: it hangs low behind them, small and light. */
   stirs(x: number, y: number, z: number, vx: number, vy: number): void {
     this.cubes.add({
       x: x + this.n * 6,
       y: y + this.n * 6,
-      z: z + 2 + this.p * 2,
-      vx: vx * 0.42 + this.n * 34,
-      vy: vy * 0.42 + this.n * 34,
-      vz: 5 + this.p * 14,
-      size: 6 + this.p * 7,
-      life: 0.4 + this.p * 0.5,
+      z: z + 3 + this.p * 2,
+      vx: vx * 0.42 + this.n * 44,
+      vy: vy * 0.42 + this.n * 44,
+      vz: 8 + this.p * 22,
+      size: 5 + this.p * 5,
+      life: 0.35 + this.p * 0.45,
       m: this.dusts[0],
-      fall: -6,
+      fall: -4,
       drag: 2.6,
-      from: 0.25,
-      puff: 0.5,
+      from: 0.3,
     });
   }
 
-  /** Dust off the ground, in its colour. */
+  /** Dust off the ground, in its colour: cubes that hang in the air for a moment, each by itself. As a
+   * heap of them each it lay behind the wheels like a row of stones. */
   dust(x: number, y: number, z: number, m: number, size = 5): void {
     this.cubes.add({
       x,
       y,
       z: z + 2,
-      vx: this.n * 40,
-      vy: this.n * 40,
-      vz: 10 + this.p * 24,
-      size: size * (0.9 + this.p * 0.9),
-      life: 0.45 + this.p * 0.55,
+      vx: this.n * 56,
+      vy: this.n * 56,
+      vz: 14 + this.p * 34,
+      size: size * (0.8 + this.p * 0.7),
+      life: 0.4 + this.p * 0.5,
       m: dusty(m),
-      fall: -5,
+      fall: 6,
       drag: 2.2,
-      from: 0.35,
-      puff: 0.7,
+      from: 0.4,
     });
   }
 
@@ -1036,36 +1035,39 @@ export class Effects {
     });
   }
 
-  /** Smoke and small flames off something that burns. */
-  smoulder(x: number, y: number, z: number, vx = 0, vy = 0, fire = 0.4): void {
-    if (this.p < fire)
-      this.cubes.add({
-        x: x + this.n * 8,
-        y: y + this.n * 8,
-        z,
-        vx,
-        vy,
-        vz: 26 + this.p * 26,
-        size: 5 + this.p * 5,
-        life: 0.25 + this.p * 0.25,
-        m: M.smoke,
-        burnt: 0.1 + this.p * 0.3,
-        puff: 0.6,
-      });
+  /** One that is hurt badly: black smoke goes up from its top and is gone before it hides who drives it.
+   * With hardly anything left of it (`burns`) flames stand on it, for all to see: one more blow and it
+   * goes up. */
+  ails(x: number, y: number, z: number, vx: number, vy: number, burns: boolean): void {
     this.cubes.add({
-      x: x + this.n * 8,
-      y: y + this.n * 8,
-      z: z + 4,
-      vx: vx * 0.4 + this.n * 14,
-      vy: vy * 0.4 + this.n * 14,
-      vz: 34 + this.p * 26,
-      size: 8 + this.p * 8,
-      life: 0.7 + this.p * 0.8,
+      x: x + this.n * 9,
+      y: y + this.n * 9,
+      z: z + this.p * 4,
+      // it is torn along for a while: what stays behind lies between the eye and the vehicle
+      vx: vx * 0.86 + this.n * 26,
+      vy: vy * 0.86 + this.n * 26,
+      vz: 90 + this.p * 55,
+      size: 7 + this.p * 6,
+      life: 0.42 + this.p * 0.3,
+      m: this.p > 0.35 ? M.char : M.smoke,
+      fall: -20,
+      drag: 0.7,
+      from: 0.5,
+    });
+    if (!burns) return;
+    this.cubes.add({
+      x: x + this.n * 13,
+      y: y + this.n * 13,
+      z: z - 2,
+      vx,
+      vy,
+      vz: 44 + this.p * 50,
+      size: 13 + this.p * 8,
+      life: 0.24 + this.p * 0.18,
       m: M.smoke,
-      fall: -10,
-      drag: 1,
-      from: 0.3,
-      puff: 0.8,
+      from: 0.6,
+      burnt: 0.04 + this.p * 0.22,
+      puff: 0.6,
     });
   }
 

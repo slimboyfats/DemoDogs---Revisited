@@ -2599,9 +2599,10 @@ export class Game {
     const body = v.rig.part(v.spec.core.part);
     const well = Math.min(1 - v.strain, (body.left / body.model.count - 0.6) / 0.4);
     if (well < 0.62 && n % (well < 0.3 ? 4 : 9) === 0) {
-      const [x, y] = at(kind === 'car' ? 18 : -10, 0);
+      const [x, y] = at(kind === 'car' ? 16 : 6, 0);
       const up = kind === 'post' || kind === 'beast' ? v.spec.mid : 15;
-      fx.smoulder(x, y, v.z + up, v.vx, v.vy, well < 0.3 ? 0.7 : 0);
+      // off the top of all it carries
+      fx.ails(x, y, v.z + Math.max(up, v.load?.box[3] ?? 0), v.vx, v.vy, well < 0.3);
     }
   }
 
