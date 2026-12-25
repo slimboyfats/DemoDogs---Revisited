@@ -97,3 +97,19 @@ test('no builder looks at level ground twice, whatever was dug there meanwhile',
   expect(jobs(1500)).toBeGreaterThan(8);
   expect(jobs(0)).toBe(0);
 });
+
+test('a world one leaves gives its lists back, and level ground elsewhere is still told of', () => {
+  const [left, stays] = [land(() => LEVEL), land(() => LEVEL)];
+  left.dig({ x: 40, y: 30, z: 4, r: 17 });
+  expect([left.height(40, 30) < 0, left.height(400, 30), stays.height(400, 30)]).toEqual([
+    true,
+    0,
+    0,
+  ]);
+  const before = left.top(400, 30);
+  left.leave();
+  // (all squares that are level share one list of heights)
+  expect([stays.height(400, 30), stays.height(-300, 200)]).toEqual([0, 0]);
+  // whoever asks once more all the same hears how it was before anybody was there
+  expect([left.height(40, 30), left.top(400, 30)]).toEqual([0, before]);
+});

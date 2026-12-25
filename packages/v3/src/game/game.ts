@@ -458,7 +458,7 @@ export class Game {
    * throws in, 0 to 1: the dice are the same ones every time it is opened. */
   twisted: readonly Twist[] = [];
   twist: readonly string[] = [];
-  /** Whether arenas change in the middle of a round: told not to by `?change=none`. */
+  /** Whether arenas change in the middle of a round: told not to by `?change=none` (`changing`). */
   changes = true;
   luck = 0;
   /** Whether every make has a trick of its own in an arena. */
@@ -620,6 +620,12 @@ export class Game {
    * is set on this phone. */
   get skill(): number {
     return (this.party ?? this).rivals;
+  }
+
+  /** Whether an arena has what changes it in the middle of this round. `?change=none` is for whoever
+   * plays by themselves: friends have to have one and the same round. */
+  get changing(): boolean {
+    return this.changes || this.party !== null;
   }
 
   /** Whether it all but stands still now. */

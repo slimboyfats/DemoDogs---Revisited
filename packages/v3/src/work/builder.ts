@@ -1,9 +1,10 @@
 import './here';
 import '../engine/exact';
 import { empties } from '../engine/shaped';
+import { spent } from '../engine/spent';
 import type { WorldName } from '../world/worlds';
 import { Cellar, isKept } from './cellar';
-import { owned, work, type Done, type Job } from './jobs';
+import { given, owned, work, type Done, type Job } from './jobs';
 import { jobsFor } from './stock';
 import { LOOKS } from './stocked';
 
@@ -49,6 +50,8 @@ me.onmessage = ({ data: { id, job, looks } }) => {
   clearTimeout(rests);
   const sends = (done: Done[Job['kind']]): void => {
     me.postMessage({ id, done }, owned(done));
+    // (the blocks that came with it were for this alone)
+    spent(...given(job));
     clearTimeout(rests);
     rests = setTimeout(empties, RESTS);
   };

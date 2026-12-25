@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { turn } from '../world/course';
 import type { Cannon } from './cannon';
-import { alone, aside, blankGame, type Stage } from './testing';
+import { alone, aside, blankGame, party, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
 const still = (): Partial<Controls> => ({});
@@ -103,6 +103,24 @@ describe('the great cannon in the middle of the stadium', () => {
     stage.goes(0.6, holds);
     expect(cannon().shot).toBeNull();
     stage.goes(0.05, points(at));
+    stage.goes(0.05, () => ({ gas: 1, want: at, jump: true }));
+    expect(cannon().shot?.v).toBe(me);
+  });
+
+  it('is the end of a trick one was at, and gives them no hands for one in there', () => {
+    const { tricks } = stage.game.bout!;
+    const at = -Math.PI / 2;
+    stage.put(me, 0, 420, at, 420);
+    tricks.gives(me, 1);
+    stage.goes(0.05, () => ({ gas: 1, want: at, big: true }));
+    expect(tricks.on(me)).toBe(true);
+    for (let t = 0; t < 1 && !me.taken; t += 0.05) stage.goes(0.05, points(at));
+    expect(me.taken).toBe(cannon());
+    stage.goes(0.05, points(at));
+    tricks.gives(me, 1);
+    expect([tricks.on(me), tricks.ready(me)]).toEqual([false, false]);
+    // so JUMP fires them, whatever they were at
+    stage.goes(0.5, points(at));
     stage.goes(0.05, () => ({ gas: 1, want: at, jump: true }));
     expect(cannon().shot?.v).toBe(me);
   });
@@ -244,12 +262,17 @@ describe('the great cannon in the middle of the stadium', () => {
   });
 });
 
-it('is not there if nothing is to change in the middle of a round', () => {
+it('is not there if nothing is to change in the middle of a round, but for friends it is', () => {
   const { game } = blankGame('bruiser', undefined, 'arena');
   game.changes = false;
+  const there = (): number => {
+    let n = 0;
+    game.world.near(0, 0, 90, () => n++);
+    return n;
+  };
   game.lineUp('bruiser');
-  expect(game.bout!.wonder).toBeNull();
-  let n = 0;
-  game.world.near(0, 0, 90, () => n++);
-  expect(n).toBe(0);
+  expect([game.bout!.wonder, there()]).toEqual([null, 0]);
+  // they all have to have the same round, whatever the address on one of their phones says
+  game.lineUp(party(['bruiser', 'mule']));
+  expect([(game.bout!.wonder as Cannon).does, there()]).toEqual(['waits', 1]);
 });

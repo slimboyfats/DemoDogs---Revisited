@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Game } from './game';
 import { blankGame } from './testing';
-import { Turns } from './turns';
+import { spares, Turns } from './turns';
 import type { Vehicle } from './vehicle';
 
 const RESTS = { first: 10, driver: 2, others: 5, own: 20 };
@@ -109,5 +109,15 @@ describe('whose turn it is', () => {
       return is;
     });
     expect(new Set(had).size).toBe(all.length);
+  });
+
+  it('leaves a new one to whoever drives and is about there, for a while', () => {
+    const { x, y } = game.me;
+    expect(spares(game, x + 900, y, 3)).toBe(true);
+    expect(spares(game, x + 900, y, 15)).toBe(false);
+    expect(spares(game, x, y + 1600, 3)).toBe(false);
+    // whoever is gone is not waited for
+    game.wreck(game.me);
+    expect(spares(game, x + 900, y, 3)).toBe(false);
   });
 });

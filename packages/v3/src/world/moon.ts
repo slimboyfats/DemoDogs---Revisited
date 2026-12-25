@@ -301,7 +301,7 @@ const RAYS = { 0: 8.5, 4: 6, 5: 7 } as const;
 const SMALL = { each: 176, least: 9, more: 40 } as const;
 
 /** All of them: neither half has others than the other. */
-const CRATERS: readonly Crater[] = (() => {
+const strikes = (): readonly Crater[] => {
   const half: Crater[] = STRUCK.map(([x, y, r, fresh], i) => ({
     ...{ x, y, r, fresh, deep: Math.round(r / 21) },
     ...(i in RAYS && { rays: RAYS[i as keyof typeof RAYS] }),
@@ -327,11 +327,13 @@ const CRATERS: readonly Crater[] = (() => {
       half.push({ x, y, r, deep: r > 15 ? 1 : 0, fresh: 0.45 + n(3) * 0.55 });
     }
   return half.flatMap((c) => [c, { ...c, x: -c.x, y: -c.y }]);
-})();
+};
+let known: readonly Crater[] | null = null;
+const craters = (): readonly Crater[] => (known ??= strikes());
 const FAR = { rim: 1.9 } as const;
-const about = new Near(CRATERS, (c) => c.r * (c.rays ?? FAR.rim));
+const about = new Near(craters, (c) => c.r * (c.rays ?? FAR.rim));
 const hollow = new Near(
-  CRATERS.filter((c) => c.deep > 0),
+  () => craters().filter((c) => c.deep > 0),
   (c) => c.r,
 );
 

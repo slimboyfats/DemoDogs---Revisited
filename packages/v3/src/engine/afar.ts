@@ -17,6 +17,7 @@ import {
 } from './skies';
 import type { Motes } from './motes';
 import { GLOBE, globe, MILK, milk, SPACE_FS } from './space';
+import { spent } from './spent';
 
 /**
  * What lies beyond a world that is looked at from all round: the sky with its clouds, and the land
@@ -181,7 +182,7 @@ export class Afar {
   /** What hour it is out there, its sky as the shaders are told that, and how many clouds there are. */
   private now: Hour = DAY;
   private told = tellsSky(CLEAR, [0, 0, 1]);
-  private many = 0;
+  private many = -1;
   /** What sky the clouds far off are painted for, and where its sun stands. */
   private painted: readonly [Sky?, Vec3?] = [];
   private readonly banks: WebGLTexture;
@@ -206,7 +207,6 @@ export class Afar {
     this.clouds = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
     this.banks = texture(gl, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    this.hour();
     this.earth = texture(gl, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
     const { round, high } = GLOBE;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, round, high, 0, gl.RG, gl.UNSIGNED_BYTE, globe());
@@ -280,6 +280,8 @@ export class Afar {
 
   /** Where the clouds throw their shade by that sun. */
   drifts([x, y, z]: Vec3, time: number): void {
+    // (a world says what hour it is there before its first picture: only a stand does not)
+    if (!this.painted[0]) this.hour();
     const round = CLOUD.size * CLOUDS;
     const [a, b] = CLOUD.goes;
     const on = (sun: number, goes: number): number =>
@@ -586,6 +588,7 @@ export function landOf(
       room *= 2;
       const bigger = new Uint8Array(room * 4 * CORNER);
       bigger.set(bytes);
+      spent(bytes);
       bytes = bigger;
       data = new Int16Array(bytes.buffer);
     }
@@ -734,7 +737,10 @@ export function landOf(
     next[which[i]!] = o + 6;
     for (let k = 0; k < 6; k++) order[o + k] = i * 4 + BOTH[k]!;
   }
-  return { corners: bytes.buffer.slice(0, n * 4 * CORNER), order, cake };
+  const corners = bytes.buffer.slice(0, n * 4 * CORNER);
+  // (a builder is seldom cleared up: that would lie about there all evening)
+  spent(bytes, high, of, tops, least, which);
+  return { corners, order, cake };
 }
 
 /** The corners of the two triangles a side is drawn as. */

@@ -1,6 +1,7 @@
 import { carries } from './breaking';
 import { shatters } from './materials';
 import { empties as noFaces, meshVolume, type Mesh } from './mesher';
+import { spent } from './spent';
 import type { Volume } from './volume';
 
 /** How many blocks to one of what is only looked at from far above. */
@@ -80,11 +81,15 @@ export function distant(vol: Volume, scale: number): Distant {
   let casts: Distant['casts'] | null = null;
   let v = vol;
   for (let n = 2; n * scale < FAR * 2; n *= 2) {
-    v = v.halved();
+    const half = v.halved();
+    if (v !== vol) spent(v.cells);
+    v = half;
     looks.push({ size: n * scale, n, mesh: meshVolume(v) });
     if (!casts || n * scale <= COARSE) casts = { n, cells: skin(v) };
   }
-  return { looks, casts: casts ?? { n: 1, cells: skin(v) } };
+  casts ??= { n: 1, cells: skin(v) };
+  if (v !== vol) spent(v.cells);
+  return { looks, casts };
 }
 
 /** How many blocks a thing has, and whether there is glass among them that a blast breaks. */
@@ -117,6 +122,7 @@ let places = new Uint8Array(4096 * 3);
 /** Give back what room all of this takes, that of the mesher as well: whoever has nothing to do for a
  * while has no use for it. */
 export function empties(): void {
+  spent(places);
   places = new Uint8Array(4096 * 3);
   noFaces();
 }
@@ -129,6 +135,7 @@ function skin({ sx, sy, sz, cells }: Volume): Uint8Array {
       if (places.length < n + sx * 3) {
         const more = new Uint8Array(places.length * 2 + sx * 3);
         more.set(places);
+        spent(places);
         places = more;
       }
       const rim = z === 0 || z === sz - 1 || y === 0 || y === sy - 1;

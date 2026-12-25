@@ -61,41 +61,65 @@ interface Globe {
 
 let known: Globe | null = null;
 
-/** The same for all of them, worked out the first time it is asked for. */
+/** So finely they are put in heaps by how far out they are, before each heap is put in order. */
+const HEAPS = 128;
+
+/** The same for all of them, worked out the first time it is asked for: while the page opens, so it
+ * goes by plain lists and not by one thing for each of them. */
 function globe(): Globe {
   if (known) return known;
   const r = Math.ceil(pow((ROOM * 3) / (4 * Math.PI), 1 / 3)) + 3;
-  const wide = r * 2 + 1;
-  const all: { at: Vec3; far: number }[] = [];
+  // (one more all round, where there never is anything: so each has six about it)
+  const wide = r * 2 + 3;
+  const cells = new Int32Array(cube(wide));
+  const outs = new Float64Array(cells.length);
+  const heaps = new Int32Array((r + 8) * HEAPS);
+  const heapOf = (out: number): number => Math.floor((out + 4) * HEAPS);
+  let n = 0;
   for (let z = -r; z <= r; z++)
-    for (let y = -r; y <= r; y++)
-      for (let x = -r; x <= r; x++) {
+    for (let y = -r; y <= r; y++) {
+      const till = Math.ceil(Math.sqrt(Math.max(0, r * r - y * y - z * z)));
+      for (let x = -till; x <= till; x++) {
         const far = Math.hypot(x, y, z);
         if (far > r) continue;
         const { hills, wide: k } = ROUGH;
         const hill =
           far > 2 ? cloud((x / far) * 2 + 9, (y / far) * 2 + 9, (z / far) * 2 + 9) - 0.5 : 0;
         const up = hill * hills * Math.min(1, far * k * 0.5);
-        all.push({ at: [x, y, z], far: far - up + (dice(x, y, z) - 0.5) * ROUGH.each });
+        const out = far - up + (dice(x, y, z) - 0.5) * ROUGH.each;
+        cells[n] = ((z + r + 1) * wide + y + r + 1) * wide + x + r + 1;
+        outs[n++] = out;
+        heaps[heapOf(out)]!++;
       }
-  all.sort((a, b) => a.far - b.far);
-  const index = (x: number, y: number, z: number): number =>
-    ((z + r) * wide + (y + r)) * wide + (x + r);
-  const seat = new Int16Array(cube(wide)).fill(-1);
+    }
+  // from the middle outwards: each heap begins where the ones further in end
+  for (let h = 0, from = 0; h < heaps.length; h++) {
+    const many = heaps[h]!;
+    heaps[h] = from;
+    from += many;
+  }
+  const begins = heaps.slice();
+  const order = new Int32Array(n);
+  for (let k = 0; k < n; k++) {
+    const h = heapOf(outs[k]!);
+    let to = heaps[h]!++;
+    for (; to > begins[h]! && outs[order[to - 1]!]! > outs[k]!; to--) order[to] = order[to - 1]!;
+    order[to] = k;
+  }
+  const seat = new Int16Array(cells.length).fill(-1);
   const at = new Int8Array(ROOM * 3);
   for (let k = 0; k < ROOM; k++) {
-    const p = all[k]!.at;
-    at.set(p, k * 3);
-    seat[index(...p)] = k;
+    const c = cells[order[k]!]!;
+    at[k * 3] = (c % wide) - r - 1;
+    at[k * 3 + 1] = (Math.floor(c / wide) % wide) - r - 1;
+    at[k * 3 + 2] = Math.floor(c / (wide * wide)) - r - 1;
+    seat[c] = k;
   }
-  const next = new Int16Array(ROOM * 6).fill(-1);
+  const next = new Int16Array(ROOM * 6);
+  const steps = SIDES.map(([dx, dy, dz]) => (dz * wide + dy) * wide + dx);
   for (let k = 0; k < ROOM; k++) {
-    const [x, y, z] = [at[k * 3]!, at[k * 3 + 1]!, at[k * 3 + 2]!];
-    SIDES.forEach(([dx, dy, dz], i) => {
-      const [a, b, c] = [x + dx, y + dy, z + dz];
-      if (Math.max(Math.abs(a), Math.abs(b), Math.abs(c)) <= r)
-        next[k * 6 + i] = seat[index(a, b, c)]!;
-    });
+    const c = cells[order[k]!]!;
+    for (let i = 0; i < 6; i++) next[k * 6 + i] = seat[c + steps[i]!]!;
   }
   return (known = { at, next });
 }

@@ -18,6 +18,15 @@ const EVEN = { by: 0.45, most: 1.35 } as const;
 /** For so many seconds it stays the turn of one who does not get to it. */
 const WAITS = 12;
 
+/** A new one is left to whoever drives for so many seconds, as long as they are no further from it: it
+ * was gone by the time they came by. */
+const LEFT = { for: 14, near: 1500 } as const;
+
+/** Whether something great at a place, that is there for so many seconds, is still left to somebody who
+ * drives. */
+export const spares = (game: Game, x: number, y: number, since: number): boolean =>
+  since < LEFT.for && game.people.some((v) => v.alive && Math.hypot(v.x - x, v.y - y) < LEFT.near);
+
 /**
  * Whose turn it is at something great that one has all to oneself, a cannon or a ship. Whoever drives
  * may have it whenever it is there. Those whom nobody drives leave it alone for a while after somebody
