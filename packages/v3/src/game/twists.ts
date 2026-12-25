@@ -18,7 +18,10 @@ export type Twist = (typeof TWISTS)[number];
 /** When the two of a round are told, in seconds left of one that is as long as they are, each up to
  * `EARLY` seconds sooner. Both keep clear of the golden bone (drops.ts), that comes between them, and
  * of the last 36 seconds, which are about something else. */
-const AT: Readonly<Record<Rules, readonly number[]>> = { teams: [93, 55], solo: [82, 54.5] };
+export const AT: Readonly<Record<Rules, readonly number[]>> = {
+  teams: [93, 55],
+  solo: [82, 54.5],
+};
 const EARLY = 3;
 /** For how many seconds one is told before it begins, and goes on then; in a short round it is over
  * sooner, but never so much sooner than that. */

@@ -65,6 +65,7 @@ import {
   western,
   WESTERNS,
 } from './gulch';
+import { LOOSE, PONIED } from './horses';
 import { MUSHING, TEAM } from './huskies';
 import { WORN } from './hats';
 import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
@@ -80,6 +81,7 @@ import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler }
 import { DRESSED, dressed } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
+import { BURGLARS, BURGLED } from './saucer';
 import { FRAMED, FRAMES } from './screens';
 import { SIGNED } from './signs';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
@@ -256,6 +258,8 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...several('steam-truck', TRUCKS, truck),
   'steam-puff': steamPuff,
   ...ROBBED,
+  ...BURGLED,
+  ...LOOSE,
   ...FROST_BOUND,
   mine,
   'mine-lamp': () => block(M.tail),
@@ -318,6 +322,8 @@ const BIG: Readonly<Record<string, number>> = {
   ...RED,
   ...RUSH,
   ...HEIST,
+  ...BURGLARS,
+  ...PONIED,
   icebreaker: TIMBER,
   'breaker-ice': TIMBER,
   ...FROZEN,

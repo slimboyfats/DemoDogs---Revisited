@@ -258,7 +258,7 @@ const MOONS = {
   floor: moonFloor,
   lies: moonLies,
   air: MOON,
-  things: ['ship', 'prize'],
+  things: ['ship', 'saucer', 'saucer-ring', 'saucer-beam', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: MOON_DAY,
@@ -276,7 +276,7 @@ const FAIRS = {
   floor: fairFloor,
   lies: () => LEVEL,
   runs: fairRuns,
-  things: ['wheel', 'gondola', 'balloon', 'skittle', 'bird-gull', 'prize'],
+  things: ['wheel', 'gondola', 'balloon', 'skittle', 'pony', 'bird-gull', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: FAIR_DAY,

@@ -79,6 +79,7 @@ interface Touch {
  * comes out.
  */
 export class Heist implements Wonder {
+  readonly deed = 'rob';
   readonly tips = TIPS;
   readonly all: readonly Train[];
   private readonly look: Look;

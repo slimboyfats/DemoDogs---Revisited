@@ -153,7 +153,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '..##....##..',
       '....####....',
     ],
-    fills: 14,
+    fills: 19,
     use: { far: 130, off: 3.2, has: 0, in: 0.3 },
   },
   wasp: {

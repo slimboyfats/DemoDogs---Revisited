@@ -255,7 +255,7 @@ function shoot({ scene, size, big, link }) {
     if (scene.rolls) {
       const [x, y, a, speed, name] = scene.rolls;
       const by = game.vehicles.find((v) => v.name === name);
-      bout.wonder.rammed(by, speed, null);
+      bout.wonder.rammed(by, speed, bout.wonder.s);
       Object.assign(bout.wonder, { x, y, a, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed });
     }
     if (scene.topples) {

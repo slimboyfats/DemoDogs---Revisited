@@ -88,3 +88,17 @@ test('names keep off what is drawn at the top, and that need not be as wide as i
   tells();
   expect(tops.over(100, 45, 20, 20)).toBeNull();
 });
+
+test('the way home keeps off the sign that says what something great is worth', () => {
+  const tops = new Clear();
+  expect(tops.signed(300, 60, 18, 36)).toBe(false);
+  Object.assign(tops.sign, { told: true, x: 310, y: 90, wide: 56, high: 30 });
+  expect(tops.signed(300, 90, 18, 36)).toBe(true);
+  expect(tops.signed(380, 90, 18, 36)).toBe(true);
+  // beside it, over it and under it there is room
+  expect(tops.signed(390, 90, 18, 36)).toBe(false);
+  expect(tops.signed(300, 58, 18, 36)).toBe(false);
+  expect(tops.signed(300, 128, 18, 36)).toBe(false);
+  tops.sign.told = false;
+  expect(tops.signed(300, 90, 18, 36)).toBe(false);
+});

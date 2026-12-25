@@ -74,6 +74,9 @@ const APART: Partial<Record<Noise['what'], number>> = {
   chuff: 0.09,
   coins: 0.08,
   foghorn: 0.4,
+  ufo: 0.3,
+  neigh: 0.12,
+  boing: 0.06,
   horn: 0.02,
 };
 /** What is heard through the wall, and comes back from afar. */
@@ -123,6 +126,7 @@ const WIDE: Partial<Record<Noise['what'], number>> = {
   toot: 3,
   chuff: 1.4,
   foghorn: 3,
+  ufo: 1.8,
   horn: 2,
 };
 /** The same for the organ of a ride: half the fair has it in the air. */
@@ -170,6 +174,10 @@ type Path = readonly (readonly [after: number, hertz: number])[];
 
 /** The steps of a tune that goes up and never sounds wrong, in half steps. */
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28] as const;
+
+/** Which of them a voice is: from 0, the lowest, to 1, the highest, and beyond that it stays there. */
+const climbs = (voice: number): number =>
+  SCALE[Math.floor(Math.max(0, Math.min(1, voice)) * (SCALE.length - 1))]!;
 
 /** Where in the scale a note is, in half steps from the A above the middle C. */
 const hertz = (half: number): number => 440 * 2 ** (half / 12);
@@ -972,7 +980,7 @@ export class Sound {
       case 'domino': {
         // a rock as high as a house knocks against the next one: stone on stone, and a note that
         // climbs with each of them
-        const f = hertz(SCALE[Math.floor(voice * (SCALE.length - 1))]! - 24);
+        const f = hertz(climbs(voice) - 24);
         puff(0.04, 1900 * jit, 1.4, 1.5 * v, 'bandpass', 0.6);
         puff(0.3, 240, 0.8, 1.9 * v, 'lowpass', 0.4);
         tone(f, 0.5, 0.95 * v, 'triangle', 0.98);
@@ -1047,6 +1055,63 @@ export class Sound {
         this.puff(g, long, 240, 0.6, 0.5, 'lowpass', 0.9);
         break;
       }
+      case 'ufo': {
+        // a saucer overhead hums to itself, up and down, and something deep in it hums along
+        const [long, f] = [1.35, 330 * voice];
+        const wobbles = Array.from({ length: 11 }, (_, i): Path[number] => [
+          (i * long) / 10,
+          f * (i % 2 ? 1.42 : 1),
+        ]);
+        this.voice(
+          to,
+          wobbles,
+          [
+            [0, 900],
+            [long, 1500],
+          ],
+          0.34 * v,
+          { q: 0.7 },
+        );
+        const g = this.swell(to, 0.5 * v, 0.25, long);
+        this.hum(g, 82 * voice, 88 * voice, long, 0.5, 'sawtooth');
+        this.hum(g, 123.5 * voice, 131 * voice, long, 0.4, 'triangle');
+        break;
+      }
+      case 'neigh': {
+        // a horse of wood: up it goes, shakes its head all the way down, and snorts
+        const f = 760 * voice * jit;
+        const shakes = Array.from({ length: 11 }, (_, i): Path[number] => [
+          0.14 + i * 0.055,
+          f * (1.55 - i * 0.075) * (i % 2 ? 0.86 : 1.06),
+        ]);
+        this.voice(
+          to,
+          [[0, f * 0.9], ...shakes],
+          [
+            [0, 900],
+            [0.16, 2600],
+            [0.69, 1100],
+          ],
+          0.5 * v,
+          { q: 1.1 },
+        );
+        for (let i = 0; i < 4; i++)
+          puff(0.03, 520, 1.6, 0.7 * v, 'bandpass', 0.8, 0.74 + i * 0.045);
+        break;
+      }
+      case 'boing':
+        // a pole with a spring at its foot
+        tone(190 * jit, 0.16, 0.45 * v, 'triangle', 2.1);
+        for (let i = 0; i < 3; i++)
+          tone(
+            400 * jit - i * 40,
+            0.05,
+            (0.2 - i * 0.05) * v,
+            'sine',
+            i % 2 ? 1.3 : 0.8,
+            0.08 + i * 0.045,
+          );
+        break;
       case 'coins':
         // a wagon full of gold goes everywhere
         for (let i = 0; i < 20; i++) {
@@ -1130,13 +1195,12 @@ export class Sound {
         // and off again, up to what there is at home: wood on wood, and a bell that climbs
         puff(0.03, 1500 * jit, 2.2, 1 * v);
         tone(330 * jit, 0.05, 0.22 * v, 'triangle', 0.7);
-        const up = SCALE[Math.floor(voice * (SCALE.length - 1))]!;
-        tone(hertz(up + 3), 0.2, 0.1 * v, 'sine', 1);
+        tone(hertz(climbs(voice) + 3), 0.2, 0.1 * v, 'sine', 1);
         break;
       }
       case 'snatch': {
         // it was somebody else's: a coin, and the next one higher
-        const f = hertz(SCALE[Math.floor(voice * (SCALE.length - 1))]! + 8);
+        const f = hertz(climbs(voice) + 8);
         tone(f, 0.05, 0.1 * v, 'square');
         tone(f * 1.5, 0.13, 0.1 * v, 'square', 1, 0.035);
         puff(0.014, 4200, 1.6, 0.4 * v);

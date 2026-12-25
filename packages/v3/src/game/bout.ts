@@ -486,11 +486,20 @@ export class Bout {
     return best;
   }
 
-  /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
-   * all that great thing in the middle was made of comes down. */
-  get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.great?.rain ?? this.twists.rain;
-    return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
+  /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, where all
+   * that great thing in the middle was made of comes down, or what somebody makes off with; `told`:
+   * how much that is stands over it. */
+  get gold(): {
+    readonly x: number;
+    readonly y: number;
+    readonly top: number;
+    readonly told?: boolean;
+  } | null {
+    const { hoard, rain = null } = this.great ?? {};
+    const falls = rain ?? this.twists.rain;
+    if (this.drops.prize) return this.drops.prize;
+    if (falls) return { ...falls, top: 40 };
+    return hoard ? { x: hoard.x, y: hoard.y, top: hoard.z, told: true } : null;
   }
 
   /** One more cube is on a vehicle, that somebody lost, or nobody (-1), or that was in a planet: a

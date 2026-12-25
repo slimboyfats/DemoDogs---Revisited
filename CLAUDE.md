@@ -394,11 +394,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   and less and less the longer one has had it (`Load.sets`: with every second 4.5 per cent of what is loose yet holds), one
   waits longer for one's trick (`FILLS`), and whoever has the most has everybody after them, driven or not
   (`Evens.hunts`), while the others go all out only once they are a good deal behind whoever drives (`ALONE`). Without
-  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck. Judge it by thirty rounds of
-  a stand-in for a thumb: a new one comes in 3rd or 4th and wins one in seven, a good one 2nd or 3rd and one in four
-  (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), the lead (by a tenth or more) changes
-  about ten times a minute, and whoever has it with 30 s left wins four in ten (one in eight is luck, and it was one in ten
-  before blocks held; smaller blows alone, `KEEPS` down to 0.24, did not help: `tools/lab/solo30.py`). Whoever drives and
+  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck. Judge it by sixty rounds of
+  a stand-in for a thumb that throws its pile and uses its trick (`tools/w/j2/rounds10.sh`): both a new one and a good one come
+  in 2nd or 3rd, a new one wins one in four to one in three, a good one nearly every other (`SPARES.leads` turns that: how
+  much more a hit costs whoever drives and leads), the lead (by a tenth or more) changes about ten times a minute, and whoever
+  has it with 30 s left wins one in four (one in eight is luck, and it was one in ten before blocks held; smaller blows
+  alone, `KEEPS` down to 0.24, did not help). Whoever drives and
   is blown up there still has what held when they are back (`Bout.spills`, `returns`): before that it was the end of the
   round for them (none of 36 was won, 7th of eight). One that nobody drives loses all of it, or there were no jackpots. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
@@ -505,7 +506,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them `Rocket.offers`, and they leave it alone at first, so that whoever drives has a go at it. The ground is in
   heights (`Lies` in world/ground.ts), cream white with blue-grey seas and bright rays out of the craters, the sky has no air
   in it (engine/space.ts: stars, a band of lit clouds, and the earth, laid out of squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
-  time, and a slam from up there is seen coming.
+  time, and a slam from up there is seen coming. A stand-in for a thumb has to slam too (`tools/w/things`, `SLAM=1`): each for
+  themselves one that never does wins no round at all, and one that comes down on three others every second.
 - **The funfair** (world/fair.ts, models/wheel.ts, fair.ts, beach.ts; on the card for Joel "a giant wheel in the middle
   that rolls loose when it is rammed and flattens whoever is in its way") has a `Wheel` for its wonder (game/wheel.ts; what
   one sees of it is wheel-look.ts and fx/wheel.ts). It is a bowling ball: it rolls the way it is pushed, led to a dome if
@@ -745,10 +747,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   but small snow floats in the air (engine/motes.ts): paper and big flakes were taken for blocks. `?mood=NAME`, `none`: its day.
 - **What changes in the middle of a V3 round is set off by whoever gets to it**, and is a way to go or something to get, never
   only a hazard: the stadium's `Cannon` fires one where one points, the canyon's gold train (`Heist`, rails.ts) is robbed as it
-  crosses, the lake's `Breakers` (ship.ts) are steered; `?change=none` leaves it out. What has hold of somebody is a `Taker` and
-  moves them (`v.taken`). A second great thing goes through `Pair` (`bout.great`): the two take turns. `Turns` has dice say who
-  of those nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four
-  uses, as many for each side, no make with most of them, and who wins stays about as it was.
+  crosses, the lake's `Breakers` (ship.ts) are steered, one leaps into the saucer of the moon's `Burglar` for the blocks it beamed
+  up, and out of a rammed carousel at the fair run `Horses` full of them; `?change=none` leaves it out. What has hold of somebody
+  is a `Taker` and moves them (`v.taken`). A second great thing goes through `Pair` (`bout.great`): both are told of a blow, so
+  each asks if it was the one (`s`), and nobody is sent to the one while the other is under way. `Turns` has dice say who of those
+  nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four uses, as many
+  for each side, no make with most of them, and who wins stays about as it was.
 - **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
   `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
   (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the

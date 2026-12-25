@@ -112,6 +112,7 @@ export class Towers implements Wonder {
 
   // ---- how it is with them
 
+  readonly deed = 'row';
   get tips(): readonly string[] {
     return this.bout.teams ? TIPS.teams : TIPS.solo;
   }

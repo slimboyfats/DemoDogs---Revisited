@@ -131,12 +131,15 @@ export class Wheel implements Wonder {
   /** How each of the skittles stands there, while it does. */
   private readonly pins: Solid['m'][] = [];
 
+  /** What it hangs in. */
+  s: Solid;
+
   constructor(
     private readonly game: Game,
     private readonly bout: Bout,
-    /** What it hangs in. */
-    private s: Solid,
+    s: Solid,
   ) {
+    this.s = s;
     [this.x, this.y] = [s.x, s.y];
     this.m = s.m.slice();
     this.look = new Look(game, this, this.m, [s.x, s.y]);
@@ -148,12 +151,17 @@ export class Wheel implements Wonder {
 
   // ---- how it is with it
 
+  readonly deed = 'rolls';
   get tips(): readonly string[] {
     return this.bout.teams ? TIPS.teams : TIPS.solo;
   }
 
   get ready(): boolean {
     return this.does === 'stands';
+  }
+
+  get going(): boolean {
+    return this.does === 'rolls';
   }
 
   get speed(): number {
@@ -276,14 +284,14 @@ export class Wheel implements Wonder {
   // ---- who sets it off
 
   /** Somebody drives into what it hangs in. */
-  rammed(v: Vehicle, speed: number): boolean {
-    if (!this.ready || speed < PUSH.from) return false;
+  rammed(v: Vehicle, speed: number, s: Solid): boolean {
+    if (s !== this.s || !this.ready || speed < PUSH.from) return false;
     this.pushed(v, speed);
     return true;
   }
 
-  hit(by: Vehicle | null): void {
-    if (!this.ready) return;
+  hit(by: Vehicle | null, s: Solid): void {
+    if (s !== this.s || !this.ready) return;
     const { game, x, y } = this;
     const a = by ? Math.atan2(y - by.y, x - by.x) : game.roll() * Math.PI * 2;
     this.sets(by ? this.leads(by, a) : { a, to: -1 }, BLOWN, game.who(by));
@@ -437,7 +445,11 @@ export class Wheel implements Wonder {
     this.touches();
     // that may have been the end of it, or a new beginning
     if (this.does !== 'rolls') return;
-    if (this.tick % 4 === 0) this.ploughs();
+    if (this.tick % 4 === 0) {
+      this.ploughs();
+      // (what hops about right before it, and what leaps as high as its hub)
+      for (const z of [30, R]) bout.great?.blown?.(this.x, this.y, z, THICK, this.by);
+    }
     if (this.tick % 12 === 0) {
       const { x, y, vx, vy, speed } = this;
       bout.scrap.blast(x + (vx / speed) * 44, y + (vy / speed) * 44, 0, 16, this.by);

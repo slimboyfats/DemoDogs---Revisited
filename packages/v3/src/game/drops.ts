@@ -37,7 +37,7 @@ const RING = 18.5;
 /** The golden bone: when it comes, by how many seconds are left of a round as long as they are; how
  * many cubes there are in it; how far off the middle it comes down, and how much room it has about
  * it if there is any. */
-const PRIZE = {
+export const PRIZE = {
   at: { teams: [72], solo: [62] } satisfies Record<Rules, readonly number[]>,
   worth: 500,
   off: { teams: { x: 130, y: 1450 }, solo: { x: 1500, y: 1250 } } satisfies Record<Rules, object>,
@@ -175,6 +175,14 @@ export class Drops {
     best.comes = true;
     this.falling.push({ s: new Solid(best.s.model, best.m), place: best, t: 0 });
     game.noise('whistle', best.s.x, best.s.y, 0.5);
+  }
+
+  /** Something else comes down that was gone: whether there is room for it now. */
+  brings(s: Solid): boolean {
+    if (!this.free(s)) return false;
+    this.falling.push({ s, place: null, t: 0 });
+    this.game.noise('whistle', s.x, s.y, 0.6);
+    return true;
   }
 
   private free({ x, y, reach }: Solid): boolean {
