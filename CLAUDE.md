@@ -699,10 +699,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow.
 - **Rounds of a V3 arena are tied together by a match, first to three** (game/feud.ts, tally.ts; what one reads of it is
   ui/feud.ts). Alone a dog has it in for whoever plays: it is in every round, against them, with horns on, and whoever of the
-  two has more blocks in the end has a point; the next one is harder (`HARD`, by way of `Evens`), and a cone is on whoever lost
-  (`Finery.signs`: looks only). Friends play the same among themselves (`Plan.tally`). Judge by evenings of rounds by a
-  stand-in for a thumb (`tools/w/again` in the shared folder): whoever drives has more than the rival in five to six rounds of
-  ten, and is struck and robbed no more than without one (`?feud=none`). Punish nobody for staying away.
+  two has more blocks in the end has a point. It tries the harder the more they have and the nearer it is to losing (`HARD`, by
+  way of `Evens`); a cone is on whoever lost (`Finery.signs`: looks only). Friends play the same among themselves (`Plan.tally`).
+  Judge by evenings of rounds by a stand-in for a thumb (`tools/w/again` in the shared folder): it has less than whoever drives in
+  five to six rounds of ten, one match in three goes to 2:2, and nobody wins, or is struck, otherwise than with `?feud=none`.
 - **What V3's effects are to look like: few big cubes, there at once and soon gone.** From where one sits small ones are grit,
   and each costs the chip as much as a big one; smoke that stays hides who one is after. What belongs to somebody says so in
   their colour: a missile's line (`burns`), what a magnet pulls (fx/pulls.ts). What is piled up on a vehicle gives like loose
