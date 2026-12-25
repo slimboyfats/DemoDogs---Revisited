@@ -116,6 +116,13 @@ export function bind(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture
   if (held.flat[unit] !== tex) gl.bindTexture(gl.TEXTURE_2D, (held.flat[unit] = tex));
 }
 
+/** Have a texture at that unit to be read from there, and nothing done to it: the chip need not even be
+ * told of the unit if it has it already. */
+export function shows(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
+  speaks(gl);
+  if (held.flat[unit] !== tex) bind(gl, unit, tex);
+}
+
 export function bindArray(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
   speak(gl, unit);
   if (held.stack[unit] !== tex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, (held.stack[unit] = tex));

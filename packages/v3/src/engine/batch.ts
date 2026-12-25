@@ -1,6 +1,6 @@
 import type { Area } from './area';
 import { facing, lit, stretches, TOPS } from './facing';
-import { bind, texture, type Program } from './gl';
+import { bind, shows, texture, type Program } from './gl';
 import type { Mat4, Vec3 } from './math';
 import { PASS, type Handle, type Store } from './store';
 
@@ -623,8 +623,8 @@ export class Batch implements Brush {
     const { gl, many, tally } = this;
     gl.bindVertexArray(this.store.corners());
     for (const { quadTex, faceTex, first, n } of runs) {
-      bind(gl, quads, quadTex);
-      bind(gl, faces, faceTex);
+      shows(gl, quads, quadTex);
+      shows(gl, faces, faceTex);
       if (many) {
         gl.uniform1i(p.u('u_draws'), first);
         many.multiDrawElementsInstancedWEBGL(

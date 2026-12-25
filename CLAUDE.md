@@ -529,12 +529,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   edge of the picture says when it comes at one. Half a minute later a tower is pushed up out of the ground again. For
   whom nobody drives a tower is a rock like any other unless they mean it (`means`): first they brought down twenty-five
   rows a round by running into them; now a side goes for one of those that hit a planet or somebody, and then rests
-  (`RESTS`). All is one red there, so what is to be seen is not: gold and gems in the hearts of the towers (`ORES`), a
-  lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all, and the gold
-  trains cross it on two lines (`GOLD`) no tower stands on. Judge a change
   (`RESTS`). The rock is in layers, orange with bands of red, cream and violet between, on the ground as on the tables far
   off; what is to be seen is of none of those: gold and gems in the hearts of the towers (`ORES`), a lake of white salt about
   each dome (`SALT`), the colours of the town. A steam train goes round it all. Judge a change
+  (`RESTS`). All is one red there, so what is to be seen is not: gold and gems in the hearts of the towers (`ORES`), a
+  lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all, and the gold
+  trains cross it on two lines (`GOLD`) no tower stands on. Judge a change
   by whole rounds: about 22 rows in one, half of them by whoever drives, 120 towers down, two vehicles squashed, two or
   three rows that hit a planet.
 - **The frozen lake** (world/lake.ts, models/lake.ts, huskies.ts, catfish.ts; on the card for Joel "everything slides, the
@@ -723,18 +723,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs
   as much as it is big in the picture (`boxOf` in lens.ts), so what happens all the time has none (`still`). Judge a change by both builds
   filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
-- **What changes in the middle of a V3 round is set off by whoever gets to it**, and is a way to go or something to get, never
-  only a hazard: the stadium's `Cannon` fires one where one points, the canyon's gold train (`Heist`, rails.ts) is robbed as it
-  crosses, the lake's `Breakers` (ship.ts) are steered; `?change=none` leaves it out. What has hold of somebody is a `Taker` and
-  moves them (`v.taken`). A second great thing goes through `Pair` (`bout.great`): the two take turns. `Turns` has dice say who
-  of those nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four
-  uses, as many for each side, no make with most of them, and who wins stays about as it was.
 - **Every round of a V3 arena is played at another hour** (world/moods.ts: what each arena has, and in what order; `Days`): the
   sun is lower, the sky and the haze are others. All that is kept is painted anew before a round as it is, so another light costs
   a picture nothing, and the land beyond knows all its suns at once (`SUNS`). The first is the sunny day on the arena's card,
   among friends too, who have it from the round's seed (`nth`); no rule asks for it. One has to see as well as by day: hold the
   darkest corner of each against tone.py, and what belongs to a home, the red rings and loose blocks against the ground; nothing
   but small snow floats in the air (engine/motes.ts): paper and big flakes were taken for blocks. `?mood=NAME`, `none`: its day.
+- **What changes in the middle of a V3 round is set off by whoever gets to it**, and is a way to go or something to get, never
+  only a hazard: the stadium's `Cannon` fires one where one points, the canyon's gold train (`Heist`, rails.ts) is robbed as it
+  crosses, the lake's `Breakers` (ship.ts) are steered; `?change=none` leaves it out. What has hold of somebody is a `Taker` and
+  moves them (`v.taken`). A second great thing goes through `Pair` (`bout.great`): the two take turns. `Turns` has dice say who
+  of those nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four
+  uses, as many for each side, no make with most of them, and who wins stays about as it was.
 - **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
   `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
   (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the

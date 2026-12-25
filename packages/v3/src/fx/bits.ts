@@ -50,6 +50,11 @@ export class Bits implements Flown {
   private readonly fresh: number[] = [];
   /** Until when there may be the shadow of one in a square of the ground. */
   private readonly dusk = new Float32Array(CELLS * CELLS);
+  /** Where the one is that was looked for last and how fast it goes (`finds`), and those whose time
+   * has come: a blast sees to thousands, and lists made for each of them have the browser clear up
+   * its memory in the middle of a fight. */
+  private readonly own = new Float64Array(6);
+  private readonly later: number[] = [];
 
   constructor(
     readonly most: number,
@@ -107,23 +112,31 @@ export class Bits implements Flown {
     return i;
   }
 
-  /** Where one is and how fast it goes: the same sums as in the shader. */
+  /** Where one is and how fast it goes. */
   where(i: number, now = this.now): readonly [number, number, number, number, number, number] {
-    const { floats: f } = this;
+    this.finds(i, now);
+    const { own: w } = this;
+    return [w[0]!, w[1]!, w[2]!, w[3]!, w[4]!, w[5]!];
+  }
+
+  /** The same, left in `own`: the same sums as in the shader. */
+  private finds(i: number, now: number): void {
+    const { floats: f, own: w } = this;
     const o = i * N;
-    const [vx, vy, vz] = [f[o + VX]!, f[o + VY]!, f[o + VZ]!];
-    const [d, g] = [f[o + DRAG]!, f[o + FALL]!];
+    const vx = f[o + VX]!;
+    const vy = f[o + VY]!;
+    const vz = f[o + VZ]!;
+    const d = f[o + DRAG]!;
+    const g = f[o + FALL]!;
     const s = d === LIES ? 0 : Math.max(0, now - f[o + FROM]!);
     const keep = d ? Math.exp(-d * s) : 1;
     const e = d ? (1 - keep) / d : s;
-    return [
-      f[o + X]! + vx * e,
-      f[o + Y]! + vy * e,
-      f[o + Z]! + vz * e - (d ? (g / d) * (s - e) : (g * s * s) / 2),
-      vx * keep,
-      vy * keep,
-      vz * keep - g * e,
-    ];
+    w[0] = f[o + X]! + vx * e;
+    w[1] = f[o + Y]! + vy * e;
+    w[2] = f[o + Z]! + vz * e - (d ? (g / d) * (s - e) : (g * s * s) / 2);
+    w[3] = vx * keep;
+    w[4] = vy * keep;
+    w[5] = vz * keep - g * e;
   }
 
   /** When one strikes the ground or ends, whichever comes first. */
@@ -133,23 +146,27 @@ export class Bits implements Flown {
 
   /** A blast blows whatever is loose within `reach` of it away. */
   push(x: number, y: number, z: number, reach: number, hard: number): void {
-    const { floats: f } = this;
+    const { floats: f, own: w, now } = this;
     for (let i = 0; i < this.n; i++) {
       const o = i * N;
       // none is further than that from where it set off
-      const gone = Math.abs(this.now - f[o + FROM]!);
+      const gone = Math.abs(now - f[o + FROM]!);
       const wide = reach + (Math.abs(f[o + VX]!) + Math.abs(f[o + VY]!)) * gone;
       if (Math.abs(f[o + X]! - x) > wide || Math.abs(f[o + Y]! - y) > wide) continue;
-      if (this.now < f[o + BORN]!) continue;
-      const [px, py, pz, vx, vy, vz] = this.where(i);
-      const [dx, dy, dz] = [px - x, py - y, pz - z];
+      if (now < f[o + BORN]!) continue;
+      this.finds(i, now);
+      const dx = w[0]! - x;
+      const dy = w[1]! - y;
+      const dz = w[2]! - z;
       const far2 = dx * dx + dy * dy + dz * dz;
       if (far2 >= reach * reach) continue;
       const far = Math.sqrt(far2) + 4;
       const light = f[o + DRAG]! > 0 || f[o + FALL]! <= 0 ? 1 : 0.45;
       const v = ((hard * light) / far) * (1 - far2 / (reach * reach));
-      const up = (Math.max(dz, 0) + far * 0.18) * v;
-      this.leaps(i, px, py, pz, vx + dx * v, vy + dy * v, vz + up, 1);
+      w[3]! += dx * v;
+      w[4]! += dy * v;
+      w[5]! += (Math.max(dz, 0) + far * 0.18) * v;
+      this.leaps(i, now, 1, false);
     }
   }
 
@@ -157,70 +174,61 @@ export class Bits implements Flown {
     this.now += dt;
     // a moment too soon rather than too late, or it would be seen under the ground
     const to = Math.floor(this.now * FINE) + 1;
+    const { later } = this;
     while (this.seen < to) {
       // what they do next comes later than this
       const l = this.seen++ % AHEAD;
-      let i = this.first[l]!;
       // whoever strikes has its next event later than now
-      const later: number[] = [];
-      while (i >= 0) {
-        later.push(i);
-        i = this.next[i]!;
-      }
+      later.length = 0;
+      for (let i = this.first[l]!; i >= 0; i = this.next[i]!) later.push(i);
       // the last ones first: whoever is gone has the last of all put in its place
-      later.sort((a, b) => b - a);
-      for (const k of later) this.happens(k);
+      if (later.length > 1) later.sort((a, b) => b - a);
+      for (let k = 0; k < later.length; k++) this.happens(later[k]!);
     }
     if (!this.n && this.now > 60) this.clear();
   }
 
   /** It is time for one: it is gone, or it strikes the ground. */
   private happens(i: number): void {
-    const { floats: f } = this;
+    const { floats: f, own: w } = this;
     const o = i * N;
     const at = this.due[i]!;
     if (at + 1e-4 >= f[o + BORN]! + f[o + LIFE]!) {
       this.ends(i);
       return;
     }
-    const [x, y, z, vx, vy, vz] = this.where(i, at);
-    const low = f[o + WIDE]! / 2 + this.floor(x, y);
-    if (z > low + GONE) {
+    this.finds(i, at);
+    const low = f[o + WIDE]! / 2 + this.floor(w[0]!, w[1]!);
+    if (w[2]! > low + GONE) {
       // there was ground when it set off, and there is a hole now
-      this.leaps(i, x, y, z, vx, vy, vz, 1, at);
+      this.leaps(i, at, 1, false);
       return;
     }
+    const vz = w[5]!;
     const lies = vz > -LANDS;
     const k = lies ? 0 : HOPS.on;
-    this.leaps(i, x, y, low, vx * k, vy * k, lies ? 0 : -HOPS.up * vz, HOPS.spin, at, lies);
+    w[2] = low;
+    w[3]! *= k;
+    w[4]! *= k;
+    w[5] = lies ? 0 : -HOPS.up * vz;
+    this.leaps(i, at, HOPS.spin, lies);
   }
 
-  /** It sets off anew from where it is. */
-  private leaps(
-    i: number,
-    x: number,
-    y: number,
-    z: number,
-    vx: number,
-    vy: number,
-    vz: number,
-    spins: number,
-    at = this.now,
-    lies = false,
-  ): void {
-    const { floats: f } = this;
+  /** It sets off anew from where `own` has it, as fast as that says. */
+  private leaps(i: number, at: number, spins: number, lies: boolean): void {
+    const { floats: f, own: w } = this;
     const o = i * N;
     f[o + TURN]! += f[o + SPIN]! * (at - f[o + FROM]!);
-    f[o + X] = x;
-    f[o + Y] = y;
-    f[o + Z] = z;
+    f[o + X] = w[0]!;
+    f[o + Y] = w[1]!;
+    f[o + Z] = w[2]!;
     f[o + FROM] = at;
-    f[o + VX] = vx;
-    f[o + VY] = vy;
-    f[o + VZ] = vz;
+    f[o + VX] = w[3]!;
+    f[o + VY] = w[4]!;
+    f[o + VZ] = w[5]!;
     // one that lies there does not turn any more, but is still told from one that never did
     f[o + SPIN]! *= lies ? 1e-6 : spins;
-    if (f[o + STREAK]) f[o + TURN] = Math.atan2(vy, vx);
+    if (f[o + STREAK]) f[o + TURN] = Math.atan2(w[4]!, w[3]!);
     this.forget(i);
     this.sets(i, at, lies);
   }
@@ -254,8 +262,11 @@ export class Bits implements Flown {
   /** After how many seconds one strikes the ground, `most` if not before that. */
   private strikes(o: number, most: number): number {
     const { floats: f } = this;
-    const [d, g] = [f[o + DRAG]!, f[o + FALL]!];
-    const [vx, vy, vz] = [f[o + VX]!, f[o + VY]!, f[o + VZ]!];
+    const d = f[o + DRAG]!;
+    const g = f[o + FALL]!;
+    const vx = f[o + VX]!;
+    const vy = f[o + VY]!;
+    const vz = f[o + VZ]!;
     let s = 0;
     // the ground may be higher where it comes down than where it set off
     for (let k = 0; k < 3; k++) {

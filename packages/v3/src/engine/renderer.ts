@@ -6,7 +6,7 @@ import { Domes } from './domes';
 import { pow, sq } from './exact';
 import { Floating } from './motes';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
-import { HALF_FS, tryFS } from './halves';
+import { HALF_FS, ROW_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
 import { BENDS, Lens } from './lens';
 import { Mirror, type Side } from './mirror';
@@ -225,6 +225,7 @@ export class Renderer {
     | 'paint'
     | 'coat'
     | 'half'
+    | 'row'
     | 'tryFlat'
     | 'tryBook',
     Program
@@ -314,6 +315,7 @@ export class Renderer {
       paint: make('paint', S.SHEET_VS, PAINT_FS),
       coat: make('coat', coatVS(many, COAT_ROWS), COAT_FS),
       half: make('half', S.SHEET_VS, HALF_FS),
+      row: make('row', S.SHEET_VS, ROW_FS),
       tryFlat: make('try', S.SHEET_VS, tryFS(false)),
       tryBook: make('try', S.SHEET_VS, tryFS(true)),
     };

@@ -1,6 +1,15 @@
 import { about, clip, grown, type Area } from './area';
 import { Batch, SIDES, type Brush, type Many, type Run } from './batch';
-import { bind, bindArray, colorTarget, drop, type Program, type Target, texture } from './gl';
+import {
+  bind,
+  bindArray,
+  colorTarget,
+  drop,
+  type Program,
+  shows,
+  type Target,
+  texture,
+} from './gl';
 import { Halves, pages, type Way } from './halves';
 import { sq } from './exact';
 import type { Vec3 } from './math';
@@ -86,7 +95,7 @@ const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces 
 export type Tools = Readonly<
   Record<
     | ('sun' | 'above' | 'floor' | 'round' | 'light' | 'even' | 'paint' | 'coat')
-    | ('half' | 'tryFlat' | 'tryBook'),
+    | ('half' | 'row' | 'tryFlat' | 'tryBook'),
     Program
   >
 >;
@@ -467,7 +476,8 @@ export class Kept {
     this.light = colorTarget(gl, l, l);
     this.even = colorTarget(gl, n, n);
     this.fbo = gl.createFramebuffer();
-    this.halves = new Halves(gl, tools, { from: UNIT.u_from, book: UNIT.u_paint });
+    const { u_from: from, u_paint: book } = UNIT;
+    this.halves = new Halves(gl, tools, { from, book }, this.empty);
     // the sun's map once more, not asked whether a place lies behind it but how high things are
     const raw = gl.createSampler();
     gl.samplerParameteri(raw, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -621,8 +631,11 @@ export class Kept {
     this.shade(still, lists.sun, sun);
     this.rise(still, lists.over, day, sun);
     this.rounds(lists.round);
-    for (const { a, b } of paint) this.paint(this.sheet!, still, a, b, day, sun);
-    for (const { a, b } of close) this.paint(this.near!, still, a, b, day, sun);
+    if (!paint.length && !close.length) return;
+    this.paints(still, day, sun);
+    for (const { a, b } of paint) this.paint(this.sheet!, still, a, b);
+    for (const { a, b } of close) this.paint(this.near!, still, a, b);
+    gl.bindVertexArray(null);
   }
 
   /** The maps and the pictures of the ground, for others to look up. */
@@ -853,21 +866,25 @@ export class Kept {
     if (!l.length) return;
     const { gl, batch, tools, matrix: m } = this;
     const { over: rounds, row, overTex } = this.maps!;
-    const all = [rounds.cols * OVER, rounds.rows * OVER] as const;
     let todo: { strip: Strip; runs: Run[] }[] = [];
     const flush = (): void => {
       batch.send(UNIT.u_things);
+      const f = tools.floor.use();
+      gl.uniform3f(f.u('u_dirt'), PAD, still.level, 0.55 + 1.15 * sun[2]);
+      const p = tools.above.use();
+      gl.uniform3fv(p.u('u_light'), day);
+      gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
+      gl.clearColor(0.1, 0.12, 0.04, 0);
       for (const { strip, runs } of todo) {
         const [x, y] = [mod(strip.a, rounds.cols) * OVER, mod(strip.b, rounds.rows) * OVER];
         const long = OVER * strip.n;
         gl.bindFramebuffer(gl.FRAMEBUFFER, row.fbo);
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(0, 0, long, OVER);
-        gl.clearColor(0.1, 0.12, 0.04, 0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.disable(gl.DEPTH_TEST);
-        const f = tools.floor.use();
-        gl.uniform3f(f.u('u_dirt'), PAD, still.level, 0.55 + 1.15 * sun[2]);
+        gl.bindVertexArray(this.empty);
+        f.use();
         for (let i = 0; i < strip.n; i++) {
           const soil = still.soil(strip.a + i, strip.b);
           if (!soil) continue;
@@ -875,28 +892,29 @@ export class Kept {
           gl.viewport(i * OVER, 0, OVER, OVER);
           this.whole();
         }
-        gl.enable(gl.DEPTH_TEST);
-        gl.viewport(0, 0, long, OVER);
-        const wide = SQUARE * strip.n;
-        m.fill(0);
-        m[0] = 2 / wide;
-        m[5] = 2 / SQUARE;
-        m[10] = -1 / 512;
-        m[12] = (-2 * strip.a * SQUARE) / wide - 1;
-        m[13] = -2 * strip.b - 1;
-        m[15] = 1;
-        const p = tools.above.use();
-        gl.uniform3fv(p.u('u_light'), day);
-        gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
-        gl.uniformMatrix4fv(p.u('u_vp'), false, m);
-        batch.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+        if (runs.length) {
+          gl.enable(gl.DEPTH_TEST);
+          gl.viewport(0, 0, long, OVER);
+          const wide = SQUARE * strip.n;
+          m.fill(0);
+          m[0] = 2 / wide;
+          m[5] = 2 / SQUARE;
+          m[10] = -1 / 512;
+          m[12] = (-2 * strip.a * SQUARE) / wide - 1;
+          m[13] = -2 * strip.b - 1;
+          m[15] = 1;
+          p.use();
+          gl.uniformMatrix4fv(p.u('u_vp'), false, m);
+          batch.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+          gl.disable(gl.DEPTH_TEST);
+          gl.bindVertexArray(this.empty);
+        }
         gl.disable(gl.SCISSOR_TEST);
-        gl.disable(gl.DEPTH_TEST);
         const into = { tex: overTex, unit: UNIT.u_over, x, y, page: null };
-        this.halves.first(row, into, long, OVER);
-        this.halves.flat(into, long, OVER, all, HALVES);
-        gl.enable(gl.DEPTH_TEST);
+        this.halves.flat(row, into, long, OVER, HALVES);
       }
+      gl.bindVertexArray(null);
+      gl.enable(gl.DEPTH_TEST);
       todo = [];
     };
     for (const strip of strips(l, rounds.cols)) {
@@ -923,8 +941,9 @@ export class Kept {
     const { cols, rows } = rounds;
     gl.bindFramebuffer(gl.FRAMEBUFFER, roundMap.fbo);
     gl.disable(gl.DEPTH_TEST);
-    bind(gl, UNIT.u_over, overTex);
+    shows(gl, UNIT.u_over, overTex);
     const p = tools.round.use();
+    gl.bindVertexArray(this.empty);
     for (const { a, b, n } of strips(l, cols)) {
       const [x, y] = [mod(a, cols), mod(b, rows)];
       gl.viewport(x * ROUND, y * ROUND, ROUND * n, ROUND);
@@ -932,6 +951,7 @@ export class Kept {
       this.whole();
       for (let i = 0; i < n; i++) rounds.done(a + i, b);
     }
+    gl.bindVertexArray(null);
   }
 
   // ---- the ground
@@ -1036,53 +1056,59 @@ export class Kept {
     return l.slice(0, all ? undefined : this.much(SPARE.near)).filter((s) => sheet.place(s));
   }
 
+  /** Whoever paints squares of the ground is told all that is the same for each of them. */
+  private paints(still: Still, day: Float32Array, sun: Vec3): void {
+    const { gl, tools, slope, stillAt, maps } = this;
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(this.empty);
+    shows(gl, UNIT.u_still, maps!.sunTex);
+    shows(gl, UNIT.u_round, maps!.roundMap.tex);
+    for (const p of [tools.light.use(), tools.paint.use()]) {
+      p.use();
+      gl.uniform3fv(p.u('u_light'), day);
+      gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
+      gl.uniform1f(p.u('u_level'), still.level);
+    }
+    const p = tools.light.use();
+    gl.uniform2fv(p.u('u_slope'), slope);
+    gl.uniform2fv(p.u('u_stillAt'), stillAt);
+    gl.uniform2fv(p.u('u_overAt'), stillAt);
+  }
+
   private paint(
     { size, k, halves, tex, unit, painted, stale }: Sheet,
     still: Still,
     a: number,
     b: number,
-    day: Float32Array,
-    sun: Vec3,
   ): void {
-    const { gl, tools, slope, stillAt, maps } = this;
+    const { gl, tools, light, even } = this;
     const own = painted.get(keyOf(a, b))!;
     own.old = false;
     stale.delete(own);
     own.since = this.frame;
     const soil = this.tell(still.soil(a, b)!);
-    gl.disable(gl.DEPTH_TEST);
-    bind(gl, UNIT.u_still, maps!.sunTex);
-    bind(gl, UNIT.u_round, maps!.roundMap.tex);
-    const told = (p: Program): Program => {
-      gl.uniform3fv(p.u('u_light'), day);
-      gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
-      gl.uniform2f(p.u('u_at'), a * SQUARE, b * SQUARE);
-      gl.uniform1f(p.u('u_level'), still.level);
-      return p;
-    };
     // its light
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.light.fbo);
-    gl.viewport(0, 0, this.light.w, this.light.h);
-    let p = told(tools.light.use());
-    gl.uniform2fv(p.u('u_slope'), slope);
-    gl.uniform2fv(p.u('u_stillAt'), stillAt);
-    gl.uniform2fv(p.u('u_overAt'), stillAt);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, light.fbo);
+    gl.viewport(0, 0, light.w, light.h);
+    let p = tools.light.use();
+    gl.uniform2f(p.u('u_at'), a * SQUARE, b * SQUARE);
     this.whole();
     // what it is of about each block, smoothly from one to the next
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.even.fbo);
-    gl.viewport(0, 0, this.even.w, this.even.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, even.fbo);
+    gl.viewport(0, 0, even.w, even.h);
     tools.even.use();
     this.whole();
-    bind(gl, UNIT.u_even, this.even.tex);
+    shows(gl, UNIT.u_even, even.tex);
     // its colours: where it is, or on a sheet first that its copies are made from
-    bind(gl, UNIT.u_lit, this.light.tex);
+    shows(gl, UNIT.u_lit, light.tex);
     if (halves > 1) gl.bindFramebuffer(gl.FRAMEBUFFER, this.halves.sheet(size, size).fbo);
     else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, own.layer);
     }
     gl.viewport(0, 0, size, size);
-    p = told(tools.paint.use());
+    p = tools.paint.use();
+    gl.uniform2f(p.u('u_at'), a * SQUARE, b * SQUARE);
     gl.uniform1i(p.u('u_stem'), soil[7]!);
     gl.uniform1i(p.u('u_tall'), soil[3]!);
     gl.uniform1f(p.u('u_fine'), k);
@@ -1096,17 +1122,14 @@ export class Kept {
     const n = COLUMNS;
     const all = inFull(soil);
     bind(gl, UNIT.u_soil, this.soilTex);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, all);
     return all;
   }
 
-  /** The whole of what is drawn into. */
+  /** The whole of what is drawn into (with `empty` bound, as nothing has corners here). */
   private whole(): void {
     const { gl } = this;
-    gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
   }
 }
 
