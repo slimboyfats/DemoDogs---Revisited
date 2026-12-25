@@ -11,7 +11,7 @@ import type { Vehicle } from './vehicle';
 export const GIVES = {
   /** Up and down. In the air it comes apart by so much of its height (`air`); how fast one goes up or
    * comes down in that moment tells on it so much (`heavy`), and it is never pressed flatter than so. */
-  tall: { pulls: 130, slows: 8.5, air: 0.17, heavy: 0.017, least: 0.3 },
+  tall: { pulls: 130, slows: 8.5, air: 0.13, heavy: 0.03, least: 0.3 },
   /** Out to all sides, as one is struck: how fast by a hard blow, and never faster than so. */
   apart: { pulls: 230, slows: 13, struck: 9, most: 10 },
   /** Over to one side: against the way it is pushed, out of a bend, and away from a blow. */

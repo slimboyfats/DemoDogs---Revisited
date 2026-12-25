@@ -51,7 +51,7 @@ test('it comes apart in the air, is pressed together as one comes down, and come
     heap.step(car(), DT);
     least = Math.min(least, high());
   }
-  expect(least).toBeLessThan(62);
+  expect(least).toBeLessThan(60);
   expect(least).toBeGreaterThan(70 - 60 * GIVES.tall.least - 0.01);
   for (let i = 0; i < 120; i++) heap.step(car(), DT);
   expect(high()).toBeCloseTo(70, 0);
