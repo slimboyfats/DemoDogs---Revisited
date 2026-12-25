@@ -8,7 +8,7 @@ import type { Controls, Vehicle } from './vehicle';
 const PRESS = { for: 0.05, again: 0.17, gives: 0.4 } as const;
 /** At somebody: from how far to how far, how far beside its nose they may be, with how many on them at the
  * least; and how often it thinks of it, as many times a second as all that is so. */
-const FOE = { near: 130, far: 600, off: 0.3, has: 60, often: 1.3 } as const;
+const FOE = { near: 200, far: 600, off: 0.3, has: 60, often: 1.3 } as const;
 /** At what the others have at home: with so many on it, that near to the skin of it. */
 const PLANET = { least: 110, part: 0.85, off: 0.3, often: 0.9 } as const;
 /** Home: only with so many seconds left and no more. The way home is where rounds are won and lost, so it is

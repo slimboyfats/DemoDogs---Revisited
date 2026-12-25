@@ -301,6 +301,17 @@ describe('one that nobody drives', () => {
     expect(t.on).toBe(me);
     expect(throws.spares(me)).toBe(false);
   });
+
+  it('blows nobody up right after it, as whoever drives does', () => {
+    const me = set(300, 0, 600, Math.PI);
+    const { smash } = stage.game.bout!;
+    const [foe] = throwsAt(me, 600);
+    expect([foe.flips > 0, smash.hot(foe)]).toEqual([true, false]);
+    set(300);
+    flips();
+    const { game } = stage;
+    expect([game.me.flips > 0, game.me.load!.on, smash.hot(game.me)]).toEqual([true, 0, true]);
+  });
 });
 
 test('all of it is the same on every phone', () => {

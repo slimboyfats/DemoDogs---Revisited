@@ -698,9 +698,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **In V3's arenas whoever flips with a load on throws it** (game/throws.ts, fx/throws.ts; `?throws=none`: never). The magnet turns
   over with the car: all of the pile flies off that way as one great cube on a line of light, and comes back. Out it strikes, is home
   from the white line about a dome, or knocks a piece out of a planet; on its way back a foe can have a part of it (`GRABS`). It still
-  is its thrower's (`Load.out`; `n` is all of it, `on` what is on the car), so what is done to them is done to it. Rivals throw, and go
-  for what comes back, in flings.ts. Judge a change by whole rounds with and without it (`whole9.py` in tools/w/ten2 of the shared
-  folder): is less taken off those on their way home than without, make `FLIES` shorter before anything else.
+  is its thrower's (`Load.out`; `n` is all of it, `on` what is on the car). Rivals throw, and go for what comes back, in flings.ts; their
+  flip is not `hot` as long as the pile is out, or whoever drives is struck and blown up in one. Judge a change by whole rounds with and
+  without it (`whole9.py`, tools/w/ten2 of the shared folder): is less taken off those on their way home, make `FLIES` shorter first.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
