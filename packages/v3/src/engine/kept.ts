@@ -252,9 +252,23 @@ interface Painted extends Spot {
  * that was last done. */
 const STEP = 12;
 
+/** So many squares to a side of the middle of the world have their layers by where they are, all in one
+ * table: it is asked for every one of them in every picture. */
+const TABLE = 128;
+
+/** Where a square is in it, or -1 for one that is too far out. */
+function tableOf(a: number, b: number): number {
+  const u = a + TABLE / 2;
+  const v = b + TABLE / 2;
+  // (one that is less than nothing is more than all of them that way)
+  return u >>> 0 < TABLE && v >>> 0 < TABLE ? v * TABLE + u : -1;
+}
+
 /** Pictures of squares of the ground, a layer of one texture each. */
 class Sheet {
   readonly painted = new Map<number, Painted>();
+  /** The same, one more than the layer of each, 0 where there is none. */
+  private readonly table = new Uint16Array(TABLE * TABLE);
   /** Of those about a place in a big world: which are not painted yet, and which look another way by
    * now; and where and when that was found out. */
   readonly missing: Spot[] = [];
@@ -285,6 +299,7 @@ class Sheet {
   clear(): void {
     for (const p of this.painted.values()) this.free.push(p.layer);
     this.painted.clear();
+    this.table.fill(0);
     this.stale.clear();
     this.x = NaN;
   }
@@ -335,7 +350,14 @@ class Sheet {
 
   /** Which picture is a square's own, or -1. */
   layer(a: number, b: number): number {
-    return this.painted.get(keyOf(a, b))?.layer ?? -1;
+    const at = tableOf(a, b);
+    return at < 0 ? (this.painted.get(keyOf(a, b))?.layer ?? -1) : this.table[at]! - 1;
+  }
+
+  /** Its layer is that one from now on, or none. */
+  private notes(a: number, b: number, layer: number): void {
+    const at = tableOf(a, b);
+    if (at >= 0) this.table[at] = layer + 1;
   }
 
   /** The same in a big world, where what is seen is looked over now and then. */
@@ -356,10 +378,12 @@ class Sheet {
         if (p.used < frame && (!last || p.used < last.used)) last = p;
       if (!last) return false;
       painted.delete(keyOf(last.a, last.b));
+      this.notes(last.a, last.b, -1);
       this.stale.delete(last);
       ({ layer } = last);
     }
     painted.set(key, { a, b, layer, used: frame, since: frame, old: false });
+    this.notes(a, b, layer);
     return true;
   }
 }

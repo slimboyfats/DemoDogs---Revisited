@@ -5,6 +5,7 @@ import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
 import { honk } from './horns';
 import { Organ } from './organ';
+import { TAPS, type Tap } from './taps';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
 const HALF = 230;
@@ -14,6 +15,7 @@ const OTHERS = 2;
 /** Seconds between two of a kind: closer together they are one sound. */
 const APART: Partial<Record<Noise['what'], number>> = {
   gun: 0.028,
+  snap: 0.026,
   thump: 0.05,
   crash: 0.07,
   hit: 0.05,
@@ -47,6 +49,9 @@ const APART: Partial<Record<Noise['what'], number>> = {
   charge: 0.2,
   laser: 0.2,
   swing: 0.15,
+  winds: 0.2,
+  throw: 0.08,
+  catch: 0.08,
   jackpot: 0.6,
   prize: 0.4,
   spill: 0.2,
@@ -121,6 +126,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   landing: 5.2,
   burst: 3.2,
   gong: 2.6,
+  time: 1.8,
   finish: 2.8,
   suspense: 2.3,
   triumph: 6.4,
@@ -249,6 +255,12 @@ export class Sound {
   /** For a film: what comes next is heard at this second of the tape. */
   at(t: number): void {
     this.tape = t;
+  }
+
+  /** What is heard of the page itself, right at one's ear. */
+  tap(what: Tap): void {
+    const [tone, puff] = [this.tone.bind(this, this.dry), this.puff.bind(this, this.dry)];
+    TAPS[what]({ tone, puff });
   }
 
   // ---- the two bricks everything is built of
@@ -963,6 +975,11 @@ export class Sound {
         puff(0.016, 3100, 1.6, 0.6 * v);
         break;
       }
+      case 'snap':
+        // one block on to the next, and each a little higher than the last
+        puff(0.022, (1500 + 1500 * voice) * jit, 2, 0.9 * v);
+        tone((300 + 420 * voice) * jit, 0.05, 0.24 * v, 'triangle', 0.7);
+        break;
       case 'stack': {
         // and off again, up to what there is at home: wood on wood, and a bell that climbs
         puff(0.03, 1500 * jit, 2.2, 1 * v);
@@ -1043,6 +1060,26 @@ export class Sound {
         tone(84 * jit, 0.3, 0.5 * v, 'sine', 1.4);
         for (let i = 0; i < 3; i++)
           tone(1500 + Math.random() * 900, 0.03, 0.07 * v, 'square', 0.9, i * 0.045);
+        break;
+      case 'winds':
+        // somebody is up there and means one: it hums higher and higher until it lets go
+        for (let i = 0; i < 6; i++)
+          tone(330 * 2 ** (i * 0.3), 0.075, (0.16 + i * 0.05) * v, 'square', 1.15, i * 0.072);
+        puff(0.45, 900, 0.9, 1.1 * v, 'bandpass', 3.2);
+        break;
+      case 'throw':
+        // the magnet turns over: a click, and a hum that goes up and away with all of it
+        tone(1100 * jit, 0.025, 0.4 * v, 'square', 0.4);
+        tone(150 + 110 * voice, 0.34, 1.3 * v, 'sawtooth', 3.6);
+        tone(62, 0.22, 0.9 * v, 'sine', 0.6);
+        puff(0.42, 750 + 450 * voice, 0.7, 2.6 * v, 'bandpass', 3);
+        break;
+      case 'catch':
+        // back it is: block upon block upon block, and a blow at the end of it
+        for (let i = 0; i < 7; i++)
+          puff(0.016, 1500 + i * 210, 2.2, (0.9 + i * 0.13) * v, 'bandpass', 1, i * 0.015);
+        puff(0.08, 1700 * jit, 0.8, 2.5 * v, 'lowpass', 0.3, 0.09);
+        tone(170 + 90 * voice, 0.22, 1.6 * v, 'triangle', 0.5, 0.09);
         break;
       case 'prize':
         // up a harp, and a glitter at the top of it
@@ -1133,6 +1170,12 @@ export class Sound {
           this.barks(to, 0.7 + Math.random() * 1.1, (0.62 - i * 0.03) * v, at);
         }
         puff(2.3, 1250, 0.7, 0.42 * v, 'bandpass', 1.25, 0.4);
+        break;
+      case 'time':
+        // the horn of a great hall: it is over, for everybody at once
+        for (const f of [233, 235.4, 311, 349]) tone(f, 1.15, 0.17 * v, 'sawtooth', 0.985);
+        tone(58, 0.9, 0.7 * v, 'sine', 0.7);
+        puff(1.6, 1000, 0.7, 0.4 * v, 'bandpass', 1.2, 0.1);
         break;
       case 'finish':
         for (const [h, at, long] of FANFARE) {

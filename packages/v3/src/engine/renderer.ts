@@ -563,6 +563,7 @@ export class Renderer {
         const my = (b + 0.5) * SQUARE;
         this.blades.square(m[12]!, m[13]!, layer, Math.hypot(mx - x, my - y, z));
       }
+      if (all.level(h, m[12]!, m[13]!, m[14]!, layer)) return;
     }
     all.may = (layer < 0 ? PASS.bare : PASS.back) | PASS.water;
     const { own } = all;
@@ -784,6 +785,7 @@ export class Renderer {
     const bare = all.pick(PASS.bare, { at: eye }, { plain: true });
     const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
     const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
+    all.levels(tops);
     const but = woven ? ROAMS : 0;
     const afar = [0, 1500, 3000].map((from, i, l) =>
       all.pick(

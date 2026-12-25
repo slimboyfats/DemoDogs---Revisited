@@ -34,6 +34,22 @@
   font-size: 12px;
   text-align: center;
 }
+/* on a low phone the sign of the button stands beside both lines, or that one lies over it */
+@media (max-height: 345px) {
+  #ways #play:has(#feud:not([hidden])) {
+    grid-template-rows: auto auto;
+    gap: 0 12px;
+    padding-bottom: 5px;
+    line-height: 0.9;
+  }
+  #ways #play:has(#feud:not([hidden])) .cube {
+    grid-row: 1 / span 2;
+  }
+  #ways #feud {
+    position: static;
+    line-height: 1;
+  }
+}
 
 /* told beside the count as a round begins */
 #won .face {
@@ -255,24 +271,24 @@
 }
 
 /* ---- everybody's face on the button they have picked, and how long it waits for the others */
-.slab:has(> .in:not(:empty)) {
+.slab:has(> .votes:not(:empty)) {
   grid-auto-flow: column;
   align-items: center;
   gap: 7px;
 }
-.slab > .in {
+.slab > .votes {
   display: flex;
 }
-.slab > .in:empty {
+.slab > .votes:empty {
   display: none;
 }
-.slab > .in .face {
+.slab > .votes .face {
   width: 34px;
   height: 34px;
   image-rendering: pixelated;
   animation: joins 0.4s cubic-bezier(0.2, 1.7, 0.4, 1);
 }
-.slab > .in .face + .face {
+.slab > .votes .face + .face {
   margin-left: -9px;
 }
 @keyframes joins {
@@ -294,7 +310,7 @@
 }
 
 @media (max-height: 345px) {
-  .slab > .in .face {
+  .slab > .votes .face {
     width: 29px;
     height: 29px;
   }
@@ -357,7 +373,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .feud .pips .new,
-  .slab > .in .face {
+  .slab > .votes .face {
     animation: none;
   }
 }

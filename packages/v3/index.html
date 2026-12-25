@@ -32,6 +32,8 @@
     <link rel="stylesheet" href="/src/ui/page.css" />
     <link rel="stylesheet" href="/src/ui/arena.css" />
     <link rel="stylesheet" href="/src/ui/wear.css" />
+    <link rel="stylesheet" href="/src/ui/stacks.css" />
+    <link rel="stylesheet" href="/src/ui/moves.css" />
     <link rel="stylesheet" href="/src/ui/feud.css" />
     <link rel="stylesheet" href="/src/ui/big.css" />
   </head>
@@ -148,6 +150,12 @@
       </div>
     </div>
 
+    <div id="stacks" hidden>
+      <div class="faces"></div>
+      <div class="feet"></div>
+      <h2>WHO<br />WINS?</h2>
+    </div>
+
     <div class="board" id="board" hidden>
       <ol></ol>
       <div>
@@ -241,7 +249,10 @@
         <button class="slab go" id="so-be-it">OK</button>
       </div>
     </div>
-    <div id="loading"><canvas class="logo"></canvas><span>Building the arena</span><i></i></div>
+    <div id="wipe" hidden></div>
+    <div id="loading">
+      <canvas class="logo"></canvas><span>Building the arena</span><b></b><small></small><i></i>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

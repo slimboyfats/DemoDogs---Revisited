@@ -29,11 +29,15 @@ const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
   'lake-solo': LAKE,
 };
 
+/** How much wider than high one of them is. */
+export const SHOT = 1.4;
+
 /** A picture of it for what stands on this to lie on. */
 export function pictured(e: HTMLElement, name: WorldName): void {
-  const [shot, strip] = SHOTS[name] ?? [];
+  const [shot, strip = 50] = SHOTS[name] ?? [];
   e.style.setProperty('--shot', shot ? `url(${shot})` : 'none');
-  e.style.setProperty('--strip', `${strip ?? 50}%`);
+  e.style.setProperty('--strip', `${strip}%`);
+  e.style.setProperty('--down', String(strip / 100));
 }
 
 /** The same for what goes through all of them. */
