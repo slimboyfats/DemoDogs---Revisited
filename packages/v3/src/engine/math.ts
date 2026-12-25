@@ -184,6 +184,33 @@ export function within(
   return out;
 }
 
+/** What a matrix does the other way round, finer than one is. There has to be such a way. */
+export function inverse(m: ArrayLike<number>): Float64Array {
+  const from = Float64Array.from(m);
+  const out = new Float64Array(16);
+  for (let i = 0; i < 4; i++) out[i * 5] = 1;
+  for (let r = 0; r < 4; r++) {
+    // the column with the most in this row is the next one, or something would be lost
+    let p = r;
+    for (let c = r + 1; c < 4; c++)
+      if (Math.abs(from[c * 4 + r]!) > Math.abs(from[p * 4 + r]!)) p = c;
+    const k = 1 / from[p * 4 + r]!;
+    for (const l of [from, out])
+      for (let i = 0; i < 4; i++) {
+        const v = l[p * 4 + i]!;
+        l[p * 4 + i] = l[r * 4 + i]!;
+        l[r * 4 + i] = v * k;
+      }
+    for (let c = 0; c < 4; c++) {
+      if (c === r) continue;
+      const much = from[c * 4 + r]!;
+      for (const l of [from, out])
+        for (let i = 0; i < 4; i++) l[c * 4 + i]! -= much * l[r * 4 + i]!;
+    }
+  }
+  return out;
+}
+
 /** The planes that shut in what a matrix shows, four numbers each: left, right, bottom, top, near. */
 export function sides(m: Mat4): Float64Array {
   const out = new Float64Array(20);

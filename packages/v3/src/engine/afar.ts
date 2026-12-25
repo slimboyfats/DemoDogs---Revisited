@@ -177,7 +177,7 @@ ${HAZE}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
-  vec3 wide = fwidth(v_p);
+  vec3 wide = fwidth(v_p) * FINER;
   float most = max(wide.x, max(wide.y, wide.z));
   bool top = v_n.z > 0.5;
   float tone = 1.0;
@@ -218,6 +218,8 @@ export class Afar {
   private cake: readonly Slice[] = [];
   private size = 16;
   haze = CLEAR;
+  /** How much finer the screen is than what is drawn into, as `HEAD` in shaders.ts has it. */
+  finer: Vec3 = [0, 0, 0];
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -299,6 +301,7 @@ export class Afar {
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform1f(p.u('u_size'), this.size);
+    gl.uniform3f(p.u('u_finer'), ...this.finer);
     this.airs(p);
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(this.vao);
@@ -334,6 +337,7 @@ export class Afar {
     this.airs(p);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
+    gl.uniform3f(p.u('u_finer'), ...this.finer);
     bind(gl, unit, this.black ? this.earth : this.clouds);
     gl.disable(gl.CULL_FACE);
     gl.depthFunc(gl.LEQUAL);
