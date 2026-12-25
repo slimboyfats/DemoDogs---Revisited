@@ -458,7 +458,7 @@ export class Game {
     /** Who is raced against. */
     private readonly others: readonly Make[] = GRID,
     public world = new Scene(r, pool),
-    private readonly stocks = new Stocks(r),
+    readonly stocks = new Stocks(r),
   ) {
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cut } from '../engine/breaking';
+import type { Renderer } from '../engine/renderer';
 import { DT, STEP, type Game } from './game';
 import { MAKES, type Make } from './garage';
 import { NOTHING } from './prizes';
@@ -105,14 +106,33 @@ describe('another vehicle is picked', () => {
     expect(r.drawn).toBeLessThanOrEqual(drawn + 12);
   });
 
-  it('tapped through in a hurry, the last one is there', () => {
-    const { game } = opened('bruiser', 'lake');
+  it('tapped through in a hurry, each of them is to be seen at once, and the last one is there', () => {
+    const { game, r } = opened('bruiser', 'lake');
+    const { magnets } = game;
+    steps(game, 1.5);
     for (const make of ['wasp', 'tank', 'mule', 'mech'] as const) {
-      game.magnets.swaps(() => game.lineUp(make));
+      magnets.swaps(() => game.lineUp(make));
       steps(game, 0.12);
+      if (make === 'wasp') continue;
+      const { drawn } = r;
+      expect(magnets.draws(r as unknown as Renderer, game.me)).toBe(true);
+      expect(r.drawn - drawn).toBeGreaterThan(magnets['makes'][0]!.all.length / 2);
     }
     expect(game.me.name).toBe('mech');
-    expect(whole(game, [game.me], 1.5)).toBeLessThan(1.1);
+    expect(whole(game, [game.me], 1.5)).toBeLessThan(0.5);
+  });
+
+  it('those that sit out are ready to be picked too', () => {
+    const { game } = opened('bruiser', 'arena');
+    for (const make of MAKES) game.stocks.readies(make);
+    const out = MAKES.filter((m) => game.vehicles.every((v) => v.name !== m));
+    expect(out).toHaveLength(2);
+    steps(game, 1.2);
+    for (const make of out) {
+      game.magnets.swaps(() => game.lineUp(make));
+      expect(game.magnets['makes']).toHaveLength(1);
+      steps(game, 1.2);
+    }
   });
 
   it('keeps no more of them cut up than it needs, and gives back the rest', () => {
@@ -160,10 +180,15 @@ describe('another vehicle is picked', () => {
     );
     const { magnets } = game;
     const picks = (make: Make): void => magnets.swaps(() => game.lineUp(make));
+    steps(game, 1.2);
     picks('wasp');
     expect(magnets.holds(game.me)).toBe(true);
     steps(game, 0.5);
     expect(magnets.holds(game.me)).toBe(false);
+    // nor is it at all by somebody in a hurry
+    picks('tank');
+    expect(magnets.holds(game.me)).toBe(false);
+    steps(game, 1.2);
     picks('mule');
     for (let i = 0; i < 400 && !magnets['of'](game.me); i++) slow.works();
     steps(game, 0.1);

@@ -6,6 +6,7 @@ import { sent } from '../engine/spent';
 import type { Volume } from '../engine/volume';
 import { eyeOf } from './chase';
 import { DT, STEP, type Game } from './game';
+import { MAKES } from './garage';
 import type { RigPart } from './rig';
 import type { Vehicle } from './vehicle';
 
@@ -37,14 +38,18 @@ const START: Way = { waits: 0.4, takes: 0.42, over: 0.62, near: 26, far: 96, bow
 const NEXT = 0.13;
 /** As another one is picked. */
 const PICKED: Way = {
-  waits: 0.04,
-  takes: 0.4,
-  over: 0.4,
+  waits: 0.03,
+  takes: 0.37,
+  over: 0.34,
   near: 120,
   far: 230,
   bow: 14,
   lies: false,
 };
+/** Whoever picks yet another one so soon, in seconds, runs through all there are, and wants to know each
+ * at a glance: its blocks come from right beside it. */
+const HURRY = 1;
+const HURRIED: Way = { waits: 0, takes: 0.2, over: 0.1, near: 6, far: 34, bow: 5, lies: false };
 /** Nobody sees any of it further off than this. */
 const FAR = 620;
 /** Whoever drives comes down from so high, so long after the last block. */
@@ -150,7 +155,7 @@ export class Magnets {
   readies(all: readonly Vehicle[]): void {
     const { pool, r } = this.game;
     if (!pool.many) return;
-    for (const v of all) this.asks(v, r);
+    for (const v of all) this.asks(v.rig.parts.map((p) => p.model.vol));
     // one of them is drawn at most a moment longer: nobody but the last ones is asked for then
     while (this.cuts.size > KEEPS) {
       const [first] = this.cuts.keys();
@@ -159,9 +164,21 @@ export class Magnets {
     }
   }
 
-  private asks(v: Vehicle, r: Renderer): void {
-    const { rig } = v;
-    const key = keyOf(v);
+  /** While one picks, those that sit out are cut up too, as one of them may be the next to be picked. */
+  private spares(): void {
+    const { pool, stocks, vehicles } = this.game;
+    if (!pool.many) return;
+    for (const make of MAKES) {
+      if (vehicles.some((v) => v.name === make)) continue;
+      const models = stocks.there(make)?.models;
+      if (models && !this.cuts.has(models[0]!.vol)) this.asks(models.map((m) => m.vol));
+    }
+  }
+
+  /** The blocks of all the parts of one. */
+  private asks(vols: readonly Volume[]): void {
+    const { pool, r } = this.game;
+    const key = vols[0]!;
     const had = this.cuts.get(key);
     if (had) {
       // whatever was asked for last is let go of last
@@ -171,11 +188,11 @@ export class Magnets {
     }
     const cuts: Cuts = new Map();
     this.cuts.set(key, cuts);
-    for (const vol of new Set(rig.parts.map((p) => p.model.vol))) {
+    for (const vol of new Set(vols)) {
       const { cells, sx, sy, sz } = vol;
       const n = vol.count();
       const edge = n < CUTS.from ? Infinity : CUTS.edge + n / CUTS.more;
-      this.game.pool.do(
+      pool.do(
         // a builder has what it is sent for good, and these blocks are the vehicle's own
         { kind: 'cut', cells: cells.slice(), size: [sx, sy, sz], edge },
         ({ bits }) => {
@@ -211,6 +228,7 @@ export class Magnets {
    * together. */
   swaps(does: () => void): void {
     const was = this.game.me;
+    const hurry = this.since(this.gone) < HURRY;
     const cuts = this.holds(was) ? null : this.of(was);
     const left = cuts ? this.leaves(was, cuts) : [];
     does();
@@ -219,7 +237,8 @@ export class Magnets {
     this.left = left;
     this.gone = this.game.time;
     if (left.length) this.game.noise('pins', me.x, me.y, 0.2);
-    this.calls(me, PICKED, 0);
+    // whoever is in a hurry does not wait for a builder either
+    if (!hurry || this.of(me)) this.calls(me, hurry ? HURRIED : PICKED, 0);
   }
 
   private leaves(v: Vehicle, cuts: Cuts): Left[] {
@@ -310,7 +329,10 @@ export class Magnets {
     if (this.due.length)
       for (const { v, way, wait, began } of this.due.splice(0))
         if (this.since(began) < LATE) this.calls(v, way, wait, began);
-    if (!this.makes.length) return;
+    if (!this.makes.length) {
+      if (game.waiting) this.spares();
+      return;
+    }
     for (const m of this.makes) {
       const { v, all, whole } = m;
       const t = this.since(m.began);
