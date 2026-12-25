@@ -4,7 +4,7 @@ import { sq } from '../engine/exact';
 import type { Mesh } from '../engine/mesher';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
-import { topOf, type Soil, type Thin } from '../engine/soil';
+import { evened, isThin, topOf, type Soil } from '../engine/soil';
 import type { Pool } from '../work/pool';
 import type { WorldName } from './worlds';
 import {
@@ -29,8 +29,11 @@ interface Square {
   heights: Uint8Array;
   /** What was on top before any was dug: what is told of the whole square as it was then, or, as long
    * as there is none of that, column by column as somebody asked. */
-  clean: Thin | null;
+  clean: Soil | null;
   tops: Uint8Array | null;
+  /** How high it is, if it is known by now to be as level as a table with nothing dug, or else 0: then
+   * no builder has to look at it ever again. */
+  level: number;
   readonly digs: Dig[];
   h: Handle | null;
   /** What it is painted from. */
@@ -45,8 +48,11 @@ interface Square {
   readonly at: Mat4;
 }
 
-/** The most squares kept ready: a whole lap of them. Those longest out of sight make room. */
-const MOST = 1500;
+/** The most squares kept ready that have a picture of their own: a whole lap of them, or in a big world,
+ * where only those do that are not level, what is about whoever drives a few times over. Those longest
+ * out of sight make room. More of them take more room, fewer have the builders make them again and
+ * again. */
+const MOST = { lap: 1500, big: 400 } as const;
 /** How near to the middle of the picture there must be ground, in blocks: a square that is still
  * missing there comes before everything else, as one would look through the world. */
 const SEEN = 480;
@@ -152,6 +158,7 @@ export class Land {
         heights: evenly(UNKNOWN),
         clean: null,
         tops: null,
+        level: 0,
         digs: [],
         turns: 0,
         h: null,
@@ -213,14 +220,20 @@ export class Land {
    * is only how high it is: cubes fly all over it and ask for no more, and what it is made of takes
    * a hundred times as long. Whoever does want that asks for it column by column. */
   private survey(s: Square): void {
-    const p = this.bit;
+    const { bit: p, lies } = this;
+    if (lies && !s.digs.length) {
+      // or all of it at once, as nearly every one is level there, and then it takes no room
+      this.high(lies, s.a * SQUARE, s.b * SQUARE, this.whole);
+      const heights = evened(this.whole);
+      s.heights = heights.length > 1 ? heights : evenly(heights[0]!);
+      return;
+    }
     const u = (this.i % SQUARE) >> 3;
     const v = Math.floor(this.i / SQUARE) >> 3;
     const x0 = s.a * SQUARE + u * BIT;
     const y0 = s.b * SQUARE + v * BIT;
-    if (this.lies) {
-      for (let j = 0, k = 0; j < BIT; j++)
-        for (let i = 0; i < BIT; i++, k++) p.height[k] = this.lies(x0 + i, y0 + j);
+    if (lies) {
+      this.high(lies, x0, y0, p.height);
       p.tall.fill(0);
     } else {
       this.ground(x0, y0, p);
@@ -234,6 +247,15 @@ export class Land {
     const heights = this.own(s);
     for (let j = 0; j < BIT; j++)
       heights.set(p.height.subarray(j * BIT, (j + 1) * BIT), u * BIT + (v * BIT + j) * SQUARE);
+  }
+
+  private readonly whole = new Uint8Array(SQUARE * SQUARE);
+
+  /** How high each column of a stretch is, row after row, as an arena itself says it. */
+  private high(lies: Lies, x0: number, y0: number, into: Uint8Array): void {
+    const side = Math.sqrt(into.length);
+    for (let j = 0, k = 0; j < side; j++)
+      for (let i = 0; i < side; i++, k++) into[k] = lies(x0 + i, y0 + j);
   }
 
   private note(s: Square, p: Patch, i: number, j: number): void {
@@ -333,19 +355,38 @@ export class Land {
    * while. */
   private laid(mesh: Mesh, dug: boolean): Handle {
     const passes = PASS.back | PASS.bare | (dug ? PASS.sun : 0);
-    if (dug || this.sees === Infinity || mesh.quadCount !== 1 || mesh.glass)
+    if (dug || this.sees === Infinity || mesh.quadCount !== 1 || mesh.glass) {
+      this.built++;
       return this.r.upload(mesh, passes);
+    }
     return (this.even ??= this.r.upload(mesh, passes));
   }
 
   private gives(h: Handle): void {
-    if (h !== this.even) this.r.release(h);
+    if (h === this.even) return;
+    this.built--;
+    this.r.release(h);
+  }
+
+  /** What a square looks like from now on, with so many of its digs. */
+  private looks(s: Square, h: Handle, soil: Soil, digs: number): void {
+    const { kept } = this.r;
+    const changed = s.shown + digs > 0;
+    if (s.h) this.gives(s.h);
+    Object.assign(s, { h, soil, shown: digs });
+    if (changed) kept.spoil(about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31), DEEP);
+    else kept.came(s.a, s.b);
   }
 
   /** `hit`: it looks another way now; `seen`: for as long as it is in the picture, or soon will be;
    * `spare`: for some day. */
   private build(s: Square, why: 'hit' | 'seen' | 'spare'): void {
     if (s.busy) return;
+    if (s.level && !s.digs.length) {
+      this.looks(s, this.even!, s.clean!, 0);
+      s.heights = evenly(s.level);
+      return;
+    }
     s.busy = true;
     const digs = s.digs.slice();
     const { turns } = s;
@@ -354,23 +395,19 @@ export class Land {
       (done) => {
         if (this.left) return;
         s.busy = false;
-        const old = s.h;
-        const changed = s.shown + digs.length > 0;
-        s.h = this.laid(done.mesh, digs.length > 0);
-        if (old) this.gives(old);
-        else this.built++;
-        s.soil = done.soil;
-        s.shown = digs.length;
+        const { mesh, soil, heights } = done;
+        const h = this.laid(mesh, digs.length > 0);
+        this.looks(s, h, soil, digs.length);
         if (done.tops) s.tops = s.clean ? null : done.tops;
-        else if (!(done.soil instanceof Uint8Array)) [s.clean, s.tops] = [done.soil, null];
-        if (changed) this.r.kept.spoil(about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31), DEEP);
-        else this.r.kept.came(s.a, s.b);
+        else if (isThin(soil)) {
+          [s.clean, s.tops] = [soil, null];
+          if (h === this.even) s.level = heights[0]!;
+        }
         // it was hit again while this was being built, or everything was mended
         if (s.turns !== turns) {
           this.build(s, 'hit');
           return;
         }
-        const { heights } = done;
         s.heights = heights.length > 1 ? heights : evenly(heights[0]!);
       },
       () => {
@@ -471,15 +508,15 @@ export class Land {
   }
 
   private tidy(): void {
-    if (this.built <= MOST) return;
+    const most = this.sees === Infinity ? MOST.lap : MOST.big;
+    if (this.built <= most) return;
     const old = [...this.squares.values()]
-      .filter((s) => s.used < this.frame && s.h && !s.busy)
+      .filter((s) => s.used < this.frame && s.h && s.h !== this.even && !s.busy)
       .sort((p, q) => p.used - q.used);
-    for (const s of old.slice(0, this.built - MOST + 50)) {
+    for (const s of old.slice(0, this.built - most + 50)) {
       this.gives(s.h!);
       s.h = s.soil = null;
       s.shown = 0;
-      this.built--;
     }
   }
 
