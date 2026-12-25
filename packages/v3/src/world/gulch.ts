@@ -139,7 +139,8 @@ export const GULCH: Arena = {
   whole: WHOLE,
   sees: 640,
   homes: HOMES,
-  poses: { x: -900, y: -300, a: 2.25, round: 0.6 },
+  // (where no tower's shade gets to in the evening)
+  poses: { x: -845, y: -58, a: 2.25, round: 0.6 },
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
   // the towers, the train and a strip of the sky stand over the rim

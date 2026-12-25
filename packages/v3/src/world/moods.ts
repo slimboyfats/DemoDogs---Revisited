@@ -205,8 +205,8 @@ const MOON: readonly Mood[] = [
     day: low(MOON_DAY, 0.42, {
       sun: [1, 0.85, 0.62],
       bright: 3.1,
-      zenith: [0.12, 0.14, 0.4],
-      horizon: [0.24, 0.22, 0.52],
+      zenith: [0.22, 0.24, 0.66],
+      horizon: [0.44, 0.4, 0.88],
     }),
     sky: {
       ...DARK,
@@ -330,8 +330,8 @@ const CANYON: readonly Mood[] = [
     day: low(GULCH_DAY, 0.62, {
       sun: [1, 0.9, 0.68],
       bright: 2.15,
-      zenith: [0.2, 0.28, 0.62],
-      horizon: [0.42, 0.5, 0.78],
+      zenith: [0.26, 0.35, 0.76],
+      horizon: [0.52, 0.6, 0.94],
     }),
     sky: {
       low: [0.5, 0.52, 0.66],

@@ -153,7 +153,10 @@ export const FAIR_DAY: Light = {
   ...NOON,
   from: normalize([-0.64, -0.52, 0.8]),
   sun: [1, 0.91, 0.74],
-  bright: 1.35,
+  bright: 1.32,
+  // (blue light alone would make the sand green in the shade)
+  zenith: [0.3, 0.32, 0.8],
+  horizon: [0.76, 0.66, 0.96],
 };
 
 // ---- the ground
