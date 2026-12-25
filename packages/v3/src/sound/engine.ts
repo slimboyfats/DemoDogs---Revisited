@@ -1,4 +1,5 @@
 import type { Kin } from '../game/garage';
+import { Plug, slowly } from './plug';
 
 /**
  * A vehicle's engine and its tyres, built from oscillators and noise. The engine has gears: the
@@ -121,6 +122,9 @@ export class Engine {
   private readonly out: GainNode;
   private readonly all: GainNode;
   private readonly pan: StereoPannerNode;
+  /** What is heard of it now and then, and all of it. */
+  private readonly wires: Readonly<Record<'blow' | 'squeal' | 'grit' | 'hiss' | 'clatter', Plug>>;
+  private readonly wire: Plug;
   private note = FIRST;
   private gear = 0;
 
@@ -152,7 +156,8 @@ export class Engine {
     };
     this.pan = ac.createStereoPanner();
     this.all = gain(1);
-    this.all.connect(this.pan).connect(to);
+    this.all.connect(this.pan);
+    this.wire = new Plug(this.pan, to);
     this.drive = gain(1);
     const wall = ac.createWaveShaper();
     wall.curve = clip(3);
@@ -180,7 +185,7 @@ export class Engine {
     // a thin whine far above the note, past the wall so that it stays clean
     this.blower = osc('triangle', 900);
     this.blow = gain(0);
-    this.blower.connect(this.blow).connect(this.out);
+    this.blower.connect(this.blow);
 
     const src = ac.createBufferSource();
     src.buffer = noise;
@@ -194,16 +199,12 @@ export class Engine {
     this.squeal = gain(0);
     this.squeals = [950, 1420].map((f) => filter('bandpass', f, 22));
     for (const f of this.squeals) src.connect(f).connect(this.squeal);
-    this.squeal.connect(this.all);
     this.grit = gain(0);
-    src
-      .connect(filter('bandpass', 900, 0.5))
-      .connect(this.grit)
-      .connect(this.all);
+    src.connect(filter('bandpass', 900, 0.5)).connect(this.grit);
     // on ice they hiss, as skates do
     this.hiss = gain(0);
     this.hisses = filter('bandpass', 3600, 0.9);
-    src.connect(this.hisses).connect(this.hiss).connect(this.all);
+    src.connect(this.hisses).connect(this.hiss);
     // tracks: a plate laid down for every link that comes round
     this.links = osc('sawtooth', 10);
     const link = gain(0);
@@ -212,8 +213,18 @@ export class Engine {
     src
       .connect(filter('bandpass', 1500, 1.4))
       .connect(link)
-      .connect(this.clatter)
-      .connect(this.all);
+      .connect(this.clatter);
+    const { blow, squeal, grit, hiss, clatter, all } = this;
+    this.wires = {
+      blow: new Plug(blow, this.out),
+      squeal: new Plug(squeal, all),
+      grit: new Plug(grit, all),
+      hiss: new Plug(hiss, all),
+      clatter: new Plug(clatter, all),
+    };
+    const moves = [this.tone, this.breathTone, this.hisses, ...this.squeals];
+    slowly(this.pan.pan, this.lump.frequency, this.blower.frequency, this.links.frequency);
+    slowly(...this.oscs.map(({ o }) => o.frequency), ...moves.map((f) => f.frequency));
   }
 
   /** Whose engine this is from now on. */
@@ -238,8 +249,12 @@ export class Engine {
     this.lump.frequency.setTargetAtTime(f / 2, t, lag);
     const depth = Math.max(0, 0.145 + n.lump * 0.55 - r * (0.1 + n.lump * 0.4));
     this.lumps.gain.setTargetAtTime(depth, t, 0.1);
-    this.blower.frequency.setTargetAtTime(f * 7.3, t, 0.12);
-    this.blow.gain.setTargetAtTime(n.whine * (0.03 + r * 0.12 + gas * 0.06), t, 0.1);
+    const { wires } = this;
+    this.wire.heard(true, t);
+    if (wires.blow.heard(n.whine > 0, t)) {
+      this.blower.frequency.setTargetAtTime(f * 7.3, t, 0.12);
+      this.blow.gain.setTargetAtTime(n.whine * (0.03 + r * 0.12 + gas * 0.06), t, 0.1);
+    }
     this.drive.gain.setTargetAtTime(0.8 + gas * 1.8 + (boost ? 0.8 : 0), t, 0.06);
     this.tone.frequency.setTargetAtTime(
       (600 + r * 1700 + gas * 1000 + (boost ? 1200 : 0)) * (0.75 + n.rasp * 0.55),
@@ -255,21 +270,28 @@ export class Engine {
       this.out.gain.setTargetAtTime(level, t + 0.07, 0.04);
     } else this.out.gain.setTargetAtTime(level, t, 0.09);
     const rolls = n.tracks ? 0 : slide;
-    this.squeals.forEach((q, i) =>
-      q.frequency.setTargetAtTime((950 + slide * 520) * (i ? 1.49 : 1), t, 0.06),
-    );
     const hard = !loose && !ice;
-    this.squeal.gain.setTargetAtTime(hard ? rolls * 1.1 : 0, t, rolls > 0 ? 0.04 : 0.09);
-    this.grit.gain.setTargetAtTime(loose ? 0.12 + slide * 0.5 : rolls * 0.06, t, 0.07);
-    this.hisses.frequency.setTargetAtTime(2900 + slide * 1900, t, 0.05);
-    this.hiss.gain.setTargetAtTime(ice ? 0.05 + slide * 0.85 : 0, t, slide > 0.1 ? 0.03 : 0.12);
-    this.links.frequency.setTargetAtTime(3 + frac * 26, t, 0.1);
-    this.clatter.gain.setTargetAtTime(n.tracks * Math.min(1, frac * 3) * 0.6, t, 0.1);
+    if (wires.squeal.heard(hard && rolls > 0, t)) {
+      this.squeals.forEach((q, i) =>
+        q.frequency.setTargetAtTime((950 + slide * 520) * (i ? 1.49 : 1), t, 0.06),
+      );
+      this.squeal.gain.setTargetAtTime(hard ? rolls * 1.1 : 0, t, rolls > 0 ? 0.04 : 0.09);
+    }
+    if (wires.grit.heard(loose || rolls > 0, t))
+      this.grit.gain.setTargetAtTime(loose ? 0.12 + slide * 0.5 : rolls * 0.06, t, 0.07);
+    if (wires.hiss.heard(ice, t)) {
+      this.hisses.frequency.setTargetAtTime(2900 + slide * 1900, t, 0.05);
+      this.hiss.gain.setTargetAtTime(ice ? 0.05 + slide * 0.85 : 0, t, slide > 0.1 ? 0.03 : 0.12);
+    }
+    if (wires.clatter.heard(n.tracks > 0, t)) {
+      this.links.frequency.setTargetAtTime(3 + frac * 26, t, 0.1);
+      this.clatter.gain.setTargetAtTime(n.tracks * Math.min(1, frac * 3) * 0.6, t, 0.1);
+    }
     this.all.gain.setTargetAtTime(loud, t, 0.06);
     this.pan.pan.setTargetAtTime(side, t, 0.06);
   }
 
   quiet(t: number): void {
-    this.all.gain.setTargetAtTime(0, t, 0.05);
+    if (this.wire.heard(false, t)) this.all.gain.setTargetAtTime(0, t, 0.05);
   }
 }

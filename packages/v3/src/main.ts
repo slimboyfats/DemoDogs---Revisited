@@ -27,6 +27,8 @@ import { Pace, type Speed } from './pace';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
+import { Speaker } from './sound/speaker';
+import { Takes } from './sound/takes';
 import { wav } from './sound/tape';
 import { outdated } from './net/build';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
@@ -689,19 +691,19 @@ async function play(open: Site): Promise<void> {
   // ---- sound: a phone lets a page make none before it was touched
 
   let sound: Sound | null = null;
-  let speaker: AudioContext | null = null;
+  let speaker: Speaker | null = null;
+  const tapes = new Takes();
   const wake = (): void => {
-    if (!speaker) {
-      speaker = new AudioContext();
-      sound = new Sound(speaker, set.loud / 100);
-    }
+    speaker ??= new Speaker(set.loud / 100, tapes);
+    sound = speaker.sound;
     // put to sleep with the page, or cut off by a call
-    if (speaker.state !== 'running' && !document.hidden) void speaker.resume();
+    if (!document.hidden) speaker.wakes();
   };
   for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, wake);
+  addEventListener('pointerdown', () => speaker?.wakes());
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      void speaker?.suspend();
+      speaker?.sleeps();
       online?.room.rests();
     } else if (speaker) wake();
   });
@@ -896,6 +898,7 @@ async function play(open: Site): Promise<void> {
     if (!ms) return;
     const own = worked;
     worked = 0;
+    speaker?.step();
     online?.frame(t);
     standings.step(ms);
     if (online && standings.open) standings.along(online.company);
@@ -912,6 +915,7 @@ async function play(open: Site): Promise<void> {
     pace.rests = rests;
     calm = rests ? calm + ms : 0;
     stocker.goes(free);
+    if (free()) tapes.step();
     if (!test.running && !rests && !away) pace.frame(ms, own);
     r.scale = pace.scale;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);

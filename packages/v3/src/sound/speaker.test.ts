@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Noise } from '../game/game';
+import { Plug } from './plug';
+import { Speaker } from './speaker';
+
+/** Whatever is built out of: it takes all that is told to it, and knows what it leads to. */
+class Node {
+  readonly to = new Set<unknown>();
+  readonly param = {
+    value: 0,
+    automationRate: 'a-rate',
+    setValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+  };
+  readonly gain = this.param;
+  readonly frequency = this.param;
+  readonly detune = this.param;
+  readonly offset = this.param;
+  readonly playbackRate = this.param;
+  readonly pan = this.param;
+  readonly delayTime = this.param;
+  readonly Q = this.param;
+  readonly threshold = this.param;
+  readonly knee = this.param;
+  readonly ratio = this.param;
+  readonly attack = this.param;
+  readonly release = this.param;
+  start = vi.fn();
+  stop = vi.fn();
+  connect(to: unknown): unknown {
+    this.to.add(to);
+    return to;
+  }
+  disconnect(to?: unknown): void {
+    if (to) this.to.delete(to);
+    else this.to.clear();
+  }
+}
+
+let made: Fake[] = [];
+let nodes = 0;
+/** A phone's sound that is always there at once. */
+class Fake {
+  state = 'running';
+  currentTime = 0;
+  readonly destination = new Node();
+  readonly sampleRate: number;
+  constructor(readonly asked: { sampleRate?: number; latencyHint?: string } = {}) {
+    if (refuses && asked.sampleRate) throw new Error('only its own');
+    this.sampleRate = asked.sampleRate ?? 48_000;
+    made.push(this);
+    for (const k of [
+      'Gain',
+      'BiquadFilter',
+      'Oscillator',
+      'StereoPanner',
+      'WaveShaper',
+      'Convolver',
+      'BufferSource',
+      'ConstantSource',
+      'Delay',
+      'DynamicsCompressor',
+    ])
+      Object.assign(this, {
+        [`create${k}`]: () => {
+          nodes++;
+          return new Node();
+        },
+      });
+  }
+  createBuffer(_: number, n: number): { getChannelData: () => Float32Array } {
+    const d = new Float32Array(n);
+    return { getChannelData: () => d };
+  }
+  resume(): Promise<void> {
+    this.state = 'running';
+    return Promise.resolve();
+  }
+  suspend(): Promise<void> {
+    this.state = 'suspended';
+    return Promise.resolve();
+  }
+}
+let refuses = false;
+
+beforeEach(() => {
+  made = [];
+  refuses = false;
+  vi.stubGlobal('AudioContext', Fake);
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const EAR = { x: 0, y: 0, a: 0 };
+const noise = (): Noise[] => [{ what: 'stick', x: 10, y: 0, loud: 1 }];
+/** So many seconds go by, thirty pictures in each. */
+const goes = (s: Speaker, ac: Fake, seconds: number, each = (): void => undefined): void => {
+  for (let i = 0; i < seconds * 30; i++) {
+    if (ac.state === 'running') ac.currentTime += 1 / 30;
+    each();
+    s.step();
+  }
+};
+
+test('it goes to sleep when nobody has heard anything for a while, and a finger wakes it', () => {
+  const s = new Speaker(0.7);
+  const ac = made[0]!;
+  s.wakes();
+  goes(s, ac, 5, () => s.sound.quiet());
+  expect(ac.state).toBe('running');
+  goes(s, ac, 5, () => s.sound.quiet());
+  expect(ac.state).toBe('suspended');
+  s.wakes();
+  expect(ac.state).toBe('running');
+  goes(s, ac, 5, () => s.sound.quiet());
+  expect(ac.state).toBe('running');
+});
+
+test('so does the first thing there is to hear, which is not lost by it', () => {
+  const s = new Speaker(0.7);
+  const ac = made[0]!;
+  goes(s, ac, 12);
+  expect(ac.state).toBe('suspended');
+  const before = nodes;
+  s.sound.hear(noise(), EAR);
+  expect(nodes).toBeGreaterThan(before);
+  s.step();
+  expect(ac.state).toBe('running');
+});
+
+test('with the sound turned all the way down it sleeps, and nothing is made that nobody hears', () => {
+  const s = new Speaker(0.7);
+  const ac = made[0]!;
+  goes(s, ac, 1);
+  s.sound.volume(0);
+  goes(s, ac, 1);
+  expect(ac.state).toBe('suspended');
+  const before = nodes;
+  const all = noise();
+  s.sound.hear(all, EAR);
+  // it is off the list all the same
+  expect(all).toHaveLength(0);
+  expect(nodes).toBe(before);
+  s.step();
+  expect(ac.state).toBe('suspended');
+  s.sound.volume(0.5);
+  s.step();
+  expect(ac.state).toBe('running');
+});
+
+test('put away with the page it stays so until that is back', () => {
+  const s = new Speaker(0.7);
+  const ac = made[0]!;
+  s.sleeps();
+  expect(ac.state).toBe('suspended');
+  s.wakes();
+  expect(ac.state).toBe('running');
+  // cut off by a call
+  ac.state = 'interrupted';
+  s.wakes();
+  expect(ac.state).toBe('running');
+});
+
+test('a phone that only knows its own rate gets that', () => {
+  refuses = true;
+  expect(() => new Speaker(0.7)).not.toThrow();
+  expect(made[0]!.sampleRate).toBe(48_000);
+});
+
+test('what is not heard is unplugged once it has died away, and is there again at once', () => {
+  const [from, to] = [new Node(), new Node()];
+  const p = new Plug(from as unknown as AudioNode, to as unknown as AudioNode);
+  expect(from.to.has(to)).toBe(true);
+  p.heard(true, 10);
+  p.heard(false, 10.5);
+  expect(from.to.has(to)).toBe(true);
+  p.heard(false, 11.1);
+  expect(from.to.has(to)).toBe(false);
+  p.heard(true, 11.2);
+  expect(from.to.has(to)).toBe(true);
+  p.heard(false, 11.9);
+  expect(from.to.has(to)).toBe(true);
+});
