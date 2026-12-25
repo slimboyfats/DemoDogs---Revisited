@@ -179,6 +179,7 @@
 }
 .counted #board p {
   text-align: center;
+  text-wrap: balance;
   text-shadow:
     0 0 3px var(--navy),
     0 1px 3px var(--navy),
@@ -210,7 +211,6 @@
 }
 /* and is said to its end, on two lines if it takes them */
 .counted #board .feud p {
-  text-wrap: balance;
   white-space: normal;
 }
 .counted #board .feud p span {
