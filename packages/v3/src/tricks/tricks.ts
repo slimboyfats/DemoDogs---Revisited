@@ -25,8 +25,7 @@ import type { Trick } from './trick';
  * nobody does (`theirs`): longer where everybody is on their own, as seven others have one there. How much
  * less yet for one who drives and is far `behind`. And how many ahead a side of people may be before the
  * others have theirs sooner for it, and their mates later (`gives`). That is no way to have people win more:
- * with 900 and 1500 they won less, as whoever is at a trick brings nothing home meanwhile. `GIVES.minds` in
- * game/evens.ts is. */
+ * with 900 and 1500 they did not, as whoever is at a trick brings nothing home meanwhile. */
 const FILLS = {
   mine: { teams: 0.8, solo: 0.85 },
   theirs: { teams: 1, solo: 1.5 },
