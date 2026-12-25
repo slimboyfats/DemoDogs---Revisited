@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Vec3 } from '../engine/math';
+import type { Fetcher } from './fetcher';
 import { FULL } from './load';
 import { alone, aside, blankGame, type Stage } from './testing';
 import { idle, type Vehicle } from './vehicle';
@@ -124,19 +125,37 @@ describe('a raid', () => {
     }
     const foe = pepper()!;
     const planet = stage.has(game.me.team, 9000);
-    // it has one before its nose to begin with
     const on = planet.x < 0 ? 1 : -1;
-    stage.put(foe, planet.x + on * 420, planet.y, on > 0 ? Math.PI : 0, 500);
-    foe.boost = 1;
-    const [at, was] = [[] as number[], { n: planet.n }];
-    for (let i = 0; i < 40 * 120; i++) {
-      for (const [k, v] of game.vehicles.entries()) if (v !== foe) aside(v, k);
-      game.step(idle());
-      if (planet.n < was.n && game.time - (at.at(-1) ?? -9) > 3) at.push(game.time);
-      was.n = planet.n;
-    }
-    expect(at.length).toBeGreaterThan(0);
-    for (const [i, t] of at.entries()) if (i) expect(t - at[i - 1]!).toBeGreaterThan(8);
+    /** It stands right before one, with nothing on that it had better bring home, for so many seconds:
+     * whether it goes in there and takes something. (What it shoots out of it from outside is no raid.) */
+    const raids = (seconds: number): boolean => {
+      while (foe.load!.n) foe.load!.loses(0);
+      stage.put(foe, planet.x + on * 480, planet.y, on > 0 ? Math.PI : 0);
+      foe.boost = 1;
+      let was = planet.n;
+      for (let i = 0; i < seconds * 120; i++) {
+        for (const [k, v] of game.vehicles.entries()) if (v !== foe) aside(v, k);
+        game.step(idle());
+        const there = Math.hypot(foe.x - planet.x, foe.y - planet.y) < 160;
+        if (there && planet.n < was) return true;
+        was = planet.n;
+      }
+      return false;
+    };
+    const mind = game['drivers'][game.vehicles.indexOf(foe)] as Fetcher;
+    const { x, y } = planet;
+    /** Whether it has had enough of that planet for now. */
+    const enough = (): boolean => mind['leaves']({ kind: 'planet', x, y }, x, y);
+    let tries = 1;
+    while (tries < 20 && !raids(4)) tries++;
+    expect(tries).toBeLessThan(20);
+    // it goes on right through it
+    stage.goes(0.5, () => ({}), false);
+    expect(enough()).toBe(true);
+    stage.goes(7, () => ({}));
+    expect(enough()).toBe(true);
+    stage.goes(3, () => ({}));
+    expect(enough()).toBe(false);
   });
 });
 
