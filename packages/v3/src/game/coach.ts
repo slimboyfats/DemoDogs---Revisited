@@ -22,6 +22,8 @@ const LATE = 13;
 /** How soon after the start the great thing of an arena is told of, wherever one is, and how near to
  * it one is told sooner. */
 const GREAT = { after: 40, near: 700, next: 24 } as const;
+/** From how many seconds after the start on one is told how to throw, whoever is there to be hit. */
+const THROWS = 24;
 
 /** One thing there is to know. */
 interface Lesson {
@@ -90,7 +92,8 @@ const FIRST: readonly Lesson[] = [
   {
     id: 'throw',
     says: 'JUMP twice: THROW your blocks, they come back',
-    when: (game, bout) => bout.throws.may(game.me) && ahead(game, bout, NEAR.has),
+    when: (game, bout) =>
+      bout.throws.may(game.me) && (game.race.clock > THROWS || ahead(game, bout, NEAR.has)),
     counts: (_, { throws }) => throws.mine,
   },
 ];
