@@ -1,6 +1,6 @@
 import { grown, within, type Area } from '../engine/area';
 import { pow } from '../engine/exact';
-import { chain, rotation, translation } from '../engine/math';
+import { chain, rotation, scaling, translation, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { PLANE_AT, PROPS } from '../models/arms';
 import { thing } from '../work/shelf';
@@ -12,6 +12,10 @@ import type { Vehicle } from './vehicle';
 /** The plane: how high over the ground, how fast, how far behind whoever called it it comes in, how
  * many seconds after the flare, how far ahead of it it looks, and how long it is there. */
 const PLANE = { high: 150, fast: 600, behind: 380, after: 0.4, reach: 95, stays: 5 } as const;
+/** It comes in from behind the eye and as high up as that, and lets its bombs go right there: seen from
+ * behind one's own vehicle neither ever looks bigger than this, from its middle to its edge as a part of
+ * how far off it is. For half a second one saw nothing but its back. */
+const LOOMS = { plane: 0.36, bomb: 0.06 } as const;
 /** What it drops: how many, how many seconds apart, for how long one falls, how big a blast it is,
  * and from how far behind its caller on: they come down well ahead of that one. */
 const DROPS = { n: 9, every: 0.17, falls: 0.9, r: 16, from: -130 } as const;
@@ -25,6 +29,19 @@ const OVER = { turns: 0.7, tries: 7, long: 1150, wide: 430, far: 300, r: 24 } as
 /** There the ring of one goes along with whoever it is for at first, that fast at the most, and then
  * lies still for the last part of its fall: that is when to get out of it. */
 const CREEPS = { fast: 460, still: 0.5 } as const;
+
+interface Place {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** So much smaller is something right before the eye that is `reach` from its middle to its edge. */
+const looms = (reach: number, most: number, at: Place, eye: Vec3 | null): Mat4 => {
+  if (!eye) return scaling(1);
+  const far = Math.hypot(at.x - eye[0], at.y - eye[1], at.z - eye[2]);
+  return scaling(Math.min(1, (far * most) / reach));
+};
 
 /** The way it flies: up the road, or straight on. */
 interface Line {
@@ -289,7 +306,8 @@ export class Raids {
     [b.vx, b.vy] = [(to[0] - b.x) / left, (to[1] - b.y) / left];
   }
 
-  draw(r: Renderer, area: Area): void {
+  /** `eye`: where the picture is taken from, if that is from behind a vehicle. */
+  draw(r: Renderer, area: Area, eye: Vec3 | null = null): void {
     const { looks } = this;
     const { time } = this.game;
     const near = grown(area, 190);
@@ -300,6 +318,7 @@ export class Raids {
         translation(p.x, p.y, p.z),
         rotation(2, p.a),
         rotation(0, p.bank),
+        looms(b, LOOMS.plane, p, eye),
         translation(-a, -b, -c),
       );
       r.draw(looks.plane, m);
@@ -324,6 +343,7 @@ export class Raids {
             translation(b.x, b.y, b.z),
             rotation(2, Math.atan2(b.vy, b.vx)),
             rotation(1, down),
+            looms(14, LOOMS.bomb, b, eye),
             translation(-14, -5.5, -5.5),
           ),
         );

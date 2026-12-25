@@ -23,6 +23,10 @@
 #ways #play:has(#feud:not([hidden])) {
   padding-bottom: 15px;
 }
+#ways #play:has(#feud:not([hidden])) .cube {
+  width: 33px;
+  height: 35px;
+}
 #feud {
   position: absolute;
   inset: auto 0 6px;
@@ -125,10 +129,13 @@
   }
 }
 .board .feud p {
+  overflow: hidden;
   font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
   text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* the table of a cup is read first */
 .feud.waits {
