@@ -7,10 +7,10 @@ import { EARTH, type Air } from '../world/air';
 import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
 import { LIGHTS, Planet } from './planet';
+import { EDGE } from './seats';
 import type { Vehicle } from './vehicle';
 
-/** A side of a loose cube, in blocks. */
-export const EDGE = 5;
+export { EDGE };
 /** How many there may be at once, those in the domes among them. */
 const MOST = 12000;
 /** How many cubes there are in a thing goes by how much of it one sees: by its blocks to the two

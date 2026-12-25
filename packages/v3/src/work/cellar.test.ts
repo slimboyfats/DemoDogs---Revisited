@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Volume } from '../engine/volume';
 import { Cellar, isKept, type Vault } from './cellar';
-import { work, type Job } from './jobs';
+import { owned, work, type Job } from './jobs';
 import { packed, unpacked, type Crate } from './pack';
 
 /** A phone's database that forgets everything with the page. */
@@ -36,6 +36,9 @@ describe('what is put away', () => {
     { kind: 'lot', world: 'moon', n: 3 },
     { kind: 'plain', world: 'arena', from: 300, rows: 6, quick: false },
   ])('comes out again the very same: $kind $name', async (job) => {
+    // (what a builder sent to the page is gone from there, and none of that may be missing now)
+    const gone = work(job);
+    structuredClone(gone, { transfer: owned(gone) });
     const [was, again] = [work(job), await unpacked(await packed(work(job)))];
     // (a volume is a plain thing after it was sent by a builder, too)
     expect(structuredClone(again)).toEqual(structuredClone(was));

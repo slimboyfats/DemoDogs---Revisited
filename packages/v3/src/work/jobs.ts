@@ -4,8 +4,9 @@ import type { Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { GARAGE, type Kin, type Make } from '../game/garage';
+import { GARAGE, MAKES, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
+import { listsOf, seatsOf, type Seats } from '../game/seats';
 import type { Vehicle } from '../models/kit';
 import { coated } from '../models/paints';
 import { portrayed, type Sitter } from '../models/portraits';
@@ -77,6 +78,8 @@ export interface Done {
 export interface Assembled {
   readonly vehicle: Vehicle;
   readonly shaped: ReadonlyMap<Volume, Shaped>;
+  /** Where cubes sit on it, if it is one that carries any. */
+  readonly seats?: Seats;
 }
 
 const volumeOf = (cells: Uint8Array, [x, y, z]: Size): Volume => new Volume(x, y, z, cells);
@@ -128,8 +131,12 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         const { arena, day } = worldOf(job.world);
         return landOf(arena!.beyond, day.from);
       }
-      case 'vehicle':
-        return assemble(GARAGE[job.make].model());
+      case 'vehicle': {
+        const { model, spec } = GARAGE[job.make];
+        const all = assemble(model());
+        const carries = (MAKES as readonly Kin[]).includes(job.make);
+        return carries ? { ...all, seats: seatsOf(all.vehicle, spec) } : all;
+      }
       case 'painted':
         return assemble(coated(GARAGE[job.make].model(), job.make, job.paint));
       case 'portrait':
@@ -191,8 +198,10 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   else if ('colours' in done) give(done.colours);
   else if ('dots' in done) out.push(done.dots.buffer as ArrayBuffer);
   else if ('cake' in done) out.push(done.corners, done.order.buffer as ArrayBuffer);
-  else if ('vehicle' in done) done.shaped.forEach(shape);
-  else if ('soil' in done) square(done);
+  else if ('vehicle' in done) {
+    done.shaped.forEach(shape);
+    if (done.seats) for (const l of listsOf(done.seats)) out.push(l.buffer as ArrayBuffer);
+  } else if ('soil' in done) square(done);
   else if ('squares' in done) done.squares.forEach(square);
   else {
     for (const b of done.bits) {

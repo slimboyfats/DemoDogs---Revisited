@@ -137,7 +137,7 @@ function makes(pool: Pool, name: string, afar: boolean): Promise<void> {
 /** What was a volume before it was sent here is one again. */
 const volume = ({ sx, sy, sz, cells }: Volume): Volume => new Volume(sx, sy, sz, cells);
 
-function whole({ vehicle, shaped }: Assembled): Assembled {
+function whole({ vehicle, shaped, ...others }: Assembled): Assembled {
   const ours = new Map([...shaped].map(([v, s]) => [v, { ...s, vol: volume(v) }]));
   const vol = (v: Volume): Volume => ours.get(v)!.vol;
   return {
@@ -150,5 +150,6 @@ function whole({ vehicle, shaped }: Assembled): Assembled {
       })),
     },
     shaped: new Map([...ours.values()].map((s) => [s.vol, s])),
+    ...others,
   };
 }
