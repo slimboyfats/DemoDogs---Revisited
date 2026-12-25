@@ -728,9 +728,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
   `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
   (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the
-  ground with the bias `u_finer.y` and puts its light out by `says` (tested); who draws from afar says if it is `still` (`Scene.afar`,
-  `r.far`), or that smears; and one picture by itself is drawn whole (`once` in main.ts). Judge a change as one drives and as one
-  stands: `true.mjs` (how far from a well made picture) and `shim2.mjs` (its flicker to the eye) in `tools/w/t5` of the shared folder.
+  ground with the bias `u_finer.y` and puts its light out by `says` (tested); who draws says if a thing is `still` (`r.far`), or that
+  smears, or `sits` just now (`r.put`: the crowd), or it jumps behind thin rails; one picture by itself is drawn whole (`once`). Judge
+  a change driving and standing: `true2.mjs` (how far from a well made picture), `shim2.mjs` (flicker) in `tools/w/t5`, shared folder.
 - **Big moments in V3 are made of everybody's own blocks, and the eye stands still for them.** After TIME! what each has goes up
   under them as a stack (game/stacks.ts; rises.ts: how, and who wins is open to the last; words: ui/stacks.ts; a tap skips it),
   and the losers' blows up. At the start and when another is picked a vehicle flies together out of its blocks (game/magnets.ts:
