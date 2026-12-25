@@ -9,7 +9,7 @@ import { SEEN } from './swarm';
 export interface Motes {
   /** What they are of. */
   readonly of: number;
-  /** How many there are about one. Few big ones: many small ones only flicker. */
+  /** How many there are about one: a thousand take the chip less than a hundredth of a picture. */
   readonly many: number;
   /** How broad one is, in blocks: they are cubes. */
   readonly size: number;
@@ -31,6 +31,10 @@ const BOX = { ahead: 0.86, edge: 0.25 } as const;
 const NEAR = { from: 120, full: 260 } as const;
 /** No side of one is smaller on the screen than so many points: what is would flicker. */
 const LEAST = 2.4;
+/** And none looks bigger than this, for each block it is off: a bit more than half as big as a loose
+ * block beside the vehicle one drives (`EDGE` in game/seats.ts, `AWAY` in game/chase.ts). White ones
+ * as big as those were taken for something to pick up. */
+const MOST = 0.0095;
 
 /**
  * Something light in the air. The chip works out by itself where each one is: from its number and the
@@ -121,7 +125,7 @@ void main() {
   float much = smoothstep(0.0, ${BOX.edge.toFixed(2)}, min(off.x, off.y)) * smoothstep(0.0, u_box.w * 0.12, min(p.z, size.z - p.z));
   much *= smoothstep(${NEAR.from.toFixed(1)}, ${NEAR.full.toFixed(1)}, far);
   p.z += u_box.z;
-  float side = max(u_like.x * (0.75 + 0.5 * c.w), far * u_more.x) * much;
+  float side = max(min(u_like.x, far * ${MOST}) * (0.75 + 0.5 * c.w), far * u_more.x) * much;
   float turn = u_like.z * 6.2832 * time * (0.6 + 0.8 * b.z);
   vec3 face;
   vec3 seen = cubed(p, side, 0.0, 6.2832 * b.yw + turn * vec2(0.37, 1.0), gl_VertexID, face);
