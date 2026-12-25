@@ -277,6 +277,10 @@ describe('a trick of their own', () => {
     stage.put(foe, me.x + 230, me.y + 20, 0);
     pair.steps(20, { gas: 1 });
     expect(tricks.first(me)).toBe(true);
+    // two phones compare that: a hole in a list is no number, and not every browser makes the same of it
+    expect(
+      [...stage.game.bout!.print()].filter((n) => typeof n !== 'number' || Number.isNaN(n)),
+    ).toEqual([]);
     pair.steps(60, { gas: 1, big: true });
     expect(tricks.on(me)).toBe(true);
     expect(me.special?.left).toBe(1);

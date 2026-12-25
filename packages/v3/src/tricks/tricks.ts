@@ -121,6 +121,7 @@ export class Tricks {
   /** Somebody new sits there, or is back: their trick is there at once. */
   joins(i: number): void {
     this.fills[i] = 1;
+    this.firsts[i] = 0;
   }
 
   /** How much there is left of it while one is at it, else how far it is on its way back, 0 to 1. */
@@ -144,7 +145,7 @@ export class Tricks {
     if (!v.special) return true;
     // what all have is all there is to have
     if (v.special.on || this.bout.twists.armed || !this.ready(v)) return false;
-    return (this.firsts[this.game.who(v)] ?? 0) > this.game.time;
+    return this.firsts[this.game.who(v)]! > this.game.time;
   }
 
   /** The button of one is up, or down: whether it is their trick they mean. What it went down for it is for
