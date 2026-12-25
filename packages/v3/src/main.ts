@@ -736,6 +736,13 @@ async function play(open: Site): Promise<void> {
     const [a, b] = [Number(s.min), Number(s.max)];
     s.style.setProperty('--much', `${(((Number(s.value) - a) / (b - a)) * 100).toFixed(1)}%`);
   };
+  /** One picture by itself, as nothing goes on: all of it is drawn, as there are none before it that
+   * it could be put together from. */
+  const once = (): void => {
+    r.weaves = 0;
+    game.draw(view());
+    weaves();
+  };
   const slide = (id: string, first: number, put: (v: number) => void): HTMLInputElement => {
     const s = $<HTMLInputElement>(id);
     move(s, first);
@@ -743,12 +750,12 @@ async function play(open: Site): Promise<void> {
       move(s, Number(s.value));
       put(Number(s.value));
       keep(set);
-      game.draw(view());
+      once();
     });
     return s;
   };
   // a picture of another size is an empty one, and a race that is paused draws none by itself
-  addEventListener('resize', () => game.draw(view()));
+  addEventListener('resize', once);
   const sharpen = (to: number): { w: number; h: number } => {
     r.scale = pace.scale = to;
     const [w, h] = r.points;
@@ -831,8 +838,9 @@ async function play(open: Site): Promise<void> {
       if (!on && set.sharp) sharpen(set.sharp / 100);
     },
     bang: () => game.staged(),
-    draw: () => {
-      game.draw(view());
+    draw: (whole) => {
+      if (whole) once();
+      else game.draw(view());
       r.wait();
     },
     screen: () => pace.screen,
