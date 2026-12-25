@@ -354,11 +354,10 @@ void main() {
   // comes most of the way to them
   vec3 low = min(min(l, r), min(o, u)), high = max(max(l, r), max(o, u));
   c = mix(c, clamp(c, low, high), 0.7);
-  // its edges a little crisper, where there is room for that between black and white: not by much, or
-  // each has a seam of its own that flickers
-  low = min(c, low);
-  high = max(c, high);
-  vec3 k = sqrt(clamp(min(low, 1.0 - high) / max(high, 1e-3), 0.0, 1.0)) * ${own ? '-0.05' : '-0.1'};
+  // its edges a little crisper, where there is room for that between black and white (as green tells,
+  // which is most of what one sees): not by much, or each has a seam of its own that flickers
+  float dark = min(c.g, low.g), light = max(c.g, high.g);
+  float k = sqrt(clamp(min(dark, 1.0 - light) / max(light, 1e-3), 0.0, 1.0)) * ${own ? '-0.05' : '-0.1'};
   c = clamp((c + (l + r + o + u) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
   ${
     bends
@@ -366,10 +365,9 @@ void main() {
   c += press * 0.05;`
       : ''
   }
-  vec3 g = texture(u_lit, at).rgb;
-  g *= g * (1.9 * u_glows);
+  vec3 g = texture(u_lit, at).rgb * u_glows;
   // light is laid over light: what is missing to white is filled up, and never more than that
-  c = sqrt(1.0 - (1.0 - c * c) * (1.0 - min(g, 1.0)));
+  if (g.r + g.g + g.b > 0.01) c = sqrt(1.0 - (1.0 - c * c) * (1.0 - min(g * g * 1.9, 1.0)));
   vec2 q = v_uv - 0.5;
   c *= 1.0 - dot(q, q) * 0.2;
   // a sky without steps

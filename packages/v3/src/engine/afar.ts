@@ -282,6 +282,13 @@ export class Afar {
     this.drift.set([on(x, a), on(y, b), 1 / round, this.vao && !this.black ? 1 : 0]);
   }
 
+  /** Tell a program of the air (`HAZE` in shaders.ts). */
+  airs(p: Program): void {
+    const { from, over, air = LOW } = this.haze;
+    this.gl.uniform3f(p.u('u_haze'), from, 1 / over, 1 / Math.max(...air));
+    this.gl.uniform3fv(p.u('u_air'), air);
+  }
+
   /** Draw the land, after all that may stand before it. */
   draw(vp: Mat4, eye: Vec3, day: Float32Array, sun: Vec3): void {
     const { gl } = this;
@@ -292,8 +299,7 @@ export class Afar {
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform1f(p.u('u_size'), this.size);
-    gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
-    gl.uniform3fv(p.u('u_air'), this.haze.air ?? LOW);
+    this.airs(p);
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(this.vao);
     const planes = sides(vp);
@@ -325,8 +331,7 @@ export class Afar {
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform3fv(p.u('u_light'), day);
     gl.uniform4fv(p.u('u_whole'), whole);
-    gl.uniform2f(p.u('u_haze'), this.haze.from, 1 / this.haze.over);
-    gl.uniform3fv(p.u('u_air'), this.haze.air ?? LOW);
+    this.airs(p);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
     bind(gl, unit, this.black ? this.earth : this.clouds);

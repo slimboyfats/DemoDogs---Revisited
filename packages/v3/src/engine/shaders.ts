@@ -85,13 +85,13 @@ vec3 thrown(vec3 back) {
 /** The air between the eye and what is far off: that goes over into the colour of the sky low down,
  * what the air has most of first. So a far hill is a blue one long before it is a pale one. */
 export const HAZE = `
-uniform vec2 u_haze;           // from how far off there is any, and one over how far it takes
+uniform vec3 u_haze;           // from how far off there is any, one over how far it takes, and over the most of its colour
 uniform vec3 u_air;            // what colour it has
 float haze(float far) {
   return 1.0 - exp(-max(far - u_haze.x, 0.0) * u_haze.y);
 }
 vec3 aired(vec3 c, float much) {
-  vec3 most = u_air / max(u_air.r, max(u_air.g, u_air.b));
+  vec3 most = u_air * u_haze.z;
   return mix(c, u_air, much * most * most);
 }
 vec3 hazed(vec3 c, float far) {
@@ -118,6 +118,12 @@ vec3 plainly(vec2 at) {
 }
 vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
   return plainly(textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw), at, dx, dy);
+}
+// (not so far off its points are hardly smaller than the screen's: one look does, where the one above
+// takes a chip as long as all else there is about the ground)
+vec3 closely(vec2 at, vec2 dx, vec2 dy) {
+  float lod = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 3.0, 0.0);
+  return plainly(textureLod(u_plain, (at - u_whole.xy) * u_whole.zw, lod), at, dx, dy);
 }
 `;
 

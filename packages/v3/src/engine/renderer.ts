@@ -1027,8 +1027,7 @@ export class Renderer {
       gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
       gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
       gl.uniform3fv(p.u('u_dusk'), this.dusk);
-      gl.uniform2f(p.u('u_haze'), afar.haze.from, 1 / afar.haze.over);
-      gl.uniform3fv(p.u('u_air'), afar.haze.air ?? LOW);
+      afar.airs(p);
       gl.uniform3fv(p.u('u_walls'), this.mirror.walls);
     }
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);

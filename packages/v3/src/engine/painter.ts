@@ -390,7 +390,7 @@ void main() {
     far
       ? `vec2 dx = dFdx(v_at.xy), dy = dFdy(v_at.xy);
   float gone = smoothstep(u_fade.z, u_fade.w, distance(v_at.xy, u_fade.xy));
-  if (gone > 0.0) c = mix(c, plainly(v_at.xy, dx, dy), gone);
+  if (gone > 0.0) c = mix(c, closely(v_at.xy, dx, dy), gone);
   c = living(c, v_at.xy, vec3(v_at.xy, 0.0) - u_eye, max(length(dx), length(dy)));
   float a = u_ice.y > 0.0 ? clear(c, u_eye.z / v_at.z) * (1.0 - haze(v_at.z)) : 0.0;
   c *= clouded(v_at.xy);
