@@ -146,10 +146,10 @@ function says({ rival, was, now, begins, over, all, next, robbed }: Turn): strin
 
 /** What a round came to between whoever drives `own` and that dog. */
 export function between(own: Make, turn: Turn): Told {
-  const { rival, was, now, over, beaten, cone } = turn;
+  const { rival, was, now, over, beaten, wears } = turn;
   return {
     sides: [
-      { make: own, name: 'YOU', was: was[0], now: now[0], has: cone ? 'cone' : null },
+      { make: own, name: 'YOU', was: was[0], now: now[0], has: wears },
       { make: rival, name: dog(rival), was: was[1], now: now[1], has: over > 0 ? 'cone' : 'horns' },
     ],
     says: says(turn),

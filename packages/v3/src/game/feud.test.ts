@@ -59,25 +59,33 @@ describe('a dog that has it in for whoever plays here', () => {
     const g = new Grudges(feuds());
     const { rival } = loses(g);
     loses(g);
-    expect(g.cone).toBe(false);
-    expect(loses(g)).toMatchObject({ over: -1, next: null, cone: true, beaten: [] });
+    expect(g.wears).toBeNull();
+    expect(loses(g)).toMatchObject({ over: -1, next: null, wears: 'cone', beaten: [] });
     expect(g.against('bruiser')).toBe(rival);
     expect([...g.signs('bruiser', rival)]).toEqual([
       [rival, 'horns'],
       ['bruiser', 'cone'],
     ]);
-    expect(loses(g).cone).toBe(true);
-    expect(wins(g).cone).toBe(false);
+    expect(loses(g).wears).toBe('cone');
+    expect(wins(g).wears).toBeNull();
     expect(g.signs('bruiser', rival).has('bruiser')).toBe(false);
   });
 
-  it('is harder after each that was beaten, and easier after one that was not', () => {
+  it('tries harder after each match it lost and the nearer it is to that, and less the other way', () => {
     const g = new Grudges(feuds());
-    for (let i = 0; i < POINTS; i++) wins(g);
-    expect(g.hard).toBe(1);
-    for (let i = 0; i < POINTS; i++) loses(g);
-    for (let i = 0; i < POINTS; i++) loses(g);
-    expect(g.hard).toBe(0);
+    const hard = (): number => g.hard(g.against('bruiser')!);
+    const [one, two] = [wins(g), wins(g)].map(({ now }) => now[0]);
+    expect([one, two, hard()]).toEqual([1, 2, 2]);
+    // the next one has not lost any round yet, but the one before it has lost a match
+    wins(g);
+    expect(hard()).toBe(1);
+    loses(g);
+    loses(g);
+    expect(hard()).toBe(-1);
+    loses(g);
+    expect(hard()).toBe(0);
+    for (let i = 0; i < 9 * POINTS; i++) loses(g);
+    expect(hard()).toBe(-3);
   });
 
   it('is another one until all nine of them wear a cone, and then it begins anew', () => {
@@ -92,7 +100,14 @@ describe('a dog that has it in for whoever plays here', () => {
     }
     expect(new Set(beaten).size).toBe(MAKES.length - 1);
     expect(g.beaten).toEqual([]);
-    expect(g.against('bruiser')).not.toBeNull();
+    // a crown for that, until one of them wins again
+    const next = g.against('bruiser');
+    expect([...g.signs('bruiser', next)]).toEqual([
+      [next, 'horns'],
+      ['bruiser', 'crown'],
+    ]);
+    for (let i = 0; i < POINTS; i++) loses(g);
+    expect(g.wears).toBe('cone');
   });
 
   it('is somebody else for as long as they drive what it does, and is not forgotten', () => {
@@ -141,13 +156,19 @@ describe('a dog that has it in for whoever plays here', () => {
   });
 
   it('is put right where what was kept makes no sense', () => {
-    const real = { rival: 'wasp', stands: { wasp: [2, 1] }, beaten: ['tank'], hard: 2, cone: true };
+    const real = {
+      rival: 'wasp',
+      stands: { wasp: [2, 1] },
+      beaten: ['tank'],
+      hard: 2,
+      wears: 'cone',
+    };
     expect(feudsOf(real)).toEqual(real);
     for (const odd of [null, 'spoilt', 7, []]) expect(feudsOf(odd)).toEqual(feuds());
     expect(
       feudsOf({
         ...{ rival: 'horse', stands: { wasp: [9, 1], horse: [1, 1], tank: 'two' } },
-        ...{ beaten: ['tank', 'tank', 'horse'], hard: 900, cone: 'yes' },
+        ...{ beaten: ['tank', 'tank', 'horse'], hard: 900, wears: 'socks' },
       }),
     ).toEqual({ ...feuds(), beaten: ['tank'], hard: 6 });
   });
@@ -179,8 +200,8 @@ describe('a round with one of them in it', () => {
           const order = [first.team, ...all.filter((k) => k !== first.team)];
           feud!.looks({ teams: bout!.teams, order });
           const keen = bout!.teams || first === other;
-          expect(feud!.spurs(feud!.foe) > 0).toBe(keen);
-          expect(feud!.spurs(other)).toBe(0);
+          expect(feud!.lead(feud!.foe) !== null).toBe(keen);
+          expect(feud!.lead(other)).toBeNull();
         }
         expect(game.finery.head(feud!.foe)).toBe('horns');
       }
@@ -190,6 +211,26 @@ describe('a round with one of them in it', () => {
       expect(foes).toHaveLength(world === 'solo' ? 7 : 4);
       expect(had('bruiser')).toBe(0);
     }
+  });
+
+  it('is a near thing: it tries the harder the more whoever drives has, now and in the match', () => {
+    const { game } = alone('bruiser', 'arena');
+    const lead = (points: [number, number], mine: number, its: number, hard = 0): number => {
+      const was = { ...feuds(), rival: 'wasp' as const, stands: { wasp: points }, hard };
+      game.grudges = new Grudges(was);
+      game.lineUp('bruiser');
+      const { bout, feud, vehicles, me } = game;
+      bout!.share = (i) => (vehicles[i] === me ? mine : i === feud!.who ? its : 9000);
+      feud!.looks(bout!);
+      return feud!.lead(feud!.foe)!;
+    };
+    const even = lead([0, 0], 700, 700);
+    expect(even).toBeLessThan(0);
+    expect(lead([0, 0], 1900, 700)).toBeLessThan(even);
+    expect(lead([0, 0], 700, 1900)).toBeGreaterThan(even);
+    expect(lead([2, 0], 700, 700)).toBeLessThan(even);
+    expect(lead([0, 2], 700, 700)).toBeGreaterThan(even);
+    expect(lead([0, 0], 700, 700, 3)).toBeLessThan(lead([0, 0], 700, 700, 1));
   });
 
   it('has nobody in it who has it in for those who play together', () => {

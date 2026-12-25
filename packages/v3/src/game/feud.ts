@@ -2,21 +2,30 @@ import type { Sign } from '../models/signs';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import { MAKES, type Make } from './garage';
+import type { Hat } from './prizes';
 import type { Vehicle } from './vehicle';
 
 /** How many points it takes to have won. */
 export const POINTS = 3;
 /** How much more the rival goes for whoever drives than it would, and the others that much less, so
  * that nobody is struck more often than without one, nor wins less often. More of the first and one
- * meets the rival more often; less of the others and one is robbed by nobody else. */
-const WANTS = { rival: 1.8, teams: 0.6, solo: 0.45 } as const;
-/** How far behind the rival is taken to be of what it is (`Evens`), a whole one being as far as counts:
- * it is faster then, lets go of what it has sooner, and is hunted less by the others. Each for
- * themselves the others ease off once they have more than whoever drives, and one that has it in for
- * them must not. And so much more of that for each match that was won before, less those that were
- * lost, and up to how many of them: whoever wins has a harder one next, so that it is about even for
- * everybody. */
-const HARD = { teams: 0, solo: 0.9, each: 0.15, most: 6 } as const;
+ * meets the rival more often; less of the others and one is robbed by nobody else. It costs a dog
+ * dear to be after somebody: so much less of it (`less`) is left once it has to make up for a lot. */
+const WANTS = { rival: 1.8, less: 0.6, teams: 0.6, solo: 0.45 } as const;
+/** How much harder than the others the rival tries (`Evens`: it is faster, lets go of what it has
+ * sooner, dares more): by how many blocks whoever drives has to have more than it (`far`) for it to do
+ * all it can, less in every round (`teams`, `solo`), and so much more again for each match that was
+ * won before (`each`), less for each that was lost, between `least` and `most` of them. A point in the
+ * match that is on counts as much: the nearer it is to being beaten, the more it fights. More of any
+ * of it, and whoever drives has more than it in fewer rounds. */
+const HARD = {
+  far: { teams: 1500, solo: 700 },
+  teams: 0.2,
+  solo: 0.8,
+  each: 0.3,
+  least: -3,
+  most: 6,
+} as const;
 
 /** Points, those of whoever drives first. */
 export type Points = readonly [mine: number, theirs: number];
@@ -29,12 +38,14 @@ export interface Feuds {
   /** Whom they have beaten, until that is all of them; and how hard the next one is. */
   beaten: Make[];
   hard: number;
-  /** Whether they lost the last match, and have not had a point since. */
-  cone: boolean;
+  /** What whoever drives has on their head for it: a cone, if they lost the last match, until they have
+   * a point again; a crown, if they have beaten all of them, until one of them wins again. */
+  wears: 'cone' | 'crown' | null;
 }
 
-export const feuds = (): Feuds => ({ rival: null, stands: {}, beaten: [], hard: 0, cone: false });
+export const feuds = (): Feuds => ({ rival: null, stands: {}, beaten: [], hard: 0, wears: null });
 
+const hardly = (n: number): number => Math.max(HARD.least, Math.min(HARD.most, n));
 const isMake = (m: unknown): m is Make => MAKES.includes(m as Make);
 const isPoint = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < POINTS;
@@ -49,8 +60,8 @@ export function feudsOf(what: unknown): Feuds {
     if (isMake(m) && Array.isArray(p) && p.length === 2 && p.every(isPoint))
       s.stands[m] = [p[0]!, p[1]!];
   if (Array.isArray(was.beaten)) s.beaten = [...new Set(was.beaten.filter(isMake))];
-  if (typeof was.hard === 'number' && was.hard >= 0) s.hard = Math.min(HARD.most, was.hard | 0);
-  s.cone = was.cone === true;
+  if (typeof was.hard === 'number') s.hard = hardly(was.hard | 0);
+  if (was.wears === 'cone' || was.wears === 'crown') s.wears = was.wears;
   return s;
 }
 
@@ -83,8 +94,8 @@ export interface Turn {
   readonly all: boolean;
   /** How many blocks the rival had off them. */
   readonly robbed: number;
-  /** Whether they have a cone on from now on. */
-  readonly cone: boolean;
+  /** What they have on their head from now on. */
+  readonly wears: Feuds['wears'];
 }
 
 /**
@@ -96,16 +107,18 @@ export interface Turn {
 export class Grudges {
   constructor(private readonly s: Feuds) {}
 
-  get cone(): boolean {
-    return this.s.cone;
+  get wears(): Feuds['wears'] {
+    return this.s.wears;
   }
 
   get beaten(): readonly Make[] {
     return this.s.beaten;
   }
 
-  get hard(): number {
-    return this.s.hard;
+  /** How hard one of them tries by what was won and lost, and by how it stands between them. */
+  hard(rival: Make): number {
+    const [mine, theirs] = this.stands(rival);
+    return this.s.hard + mine - theirs;
   }
 
   /** How it stands with one of them. */
@@ -129,12 +142,13 @@ export class Grudges {
   }
 
   /** What there is to be seen of it on their heads, by what they drive: horns on whoever has it in for
-   * the one here (`foe`), and a cone on whoever has lost such a match. */
-  signs(own: Make, foe: Make | null): Map<string, Sign> {
-    const all = new Map<string, Sign>();
+   * the one here (`foe`), a cone on whoever has lost such a match, and a crown for having won them
+   * all. */
+  signs(own: Make, foe: Make | null): Map<string, Hat | Sign> {
+    const all = new Map<string, Hat | Sign>();
     for (const m of this.beaten) if (m !== own) all.set(m, 'cone');
     if (foe) all.set(foe, 'horns');
-    if (this.cone) all.set(own, 'cone');
+    if (this.wears) all.set(own, this.wears);
     return all;
   }
 
@@ -161,13 +175,14 @@ export class Grudges {
     const by = Math.sign(had(own) - had(rival));
     const now: Points = [was[0] + Number(by > 0), was[1] + Number(by < 0)];
     const over = now[0] >= POINTS ? 1 : now[1] >= POINTS ? -1 : 0;
-    s.cone = over < 0 || (s.cone && by <= 0);
+    if (over < 0) s.wears = 'cone';
+    else if (by > 0 && s.wears === 'cone') s.wears = null;
     s.rival = rival;
     s.stands[rival] = now;
     let all = false;
     if (over) {
       Reflect.deleteProperty(s.stands, rival);
-      s.hard = Math.max(0, Math.min(HARD.most, s.hard + over));
+      s.hard = hardly(s.hard + over);
     }
     if (over > 0) {
       s.beaten = [...s.beaten.filter((m) => m !== rival), rival];
@@ -176,7 +191,7 @@ export class Grudges {
     }
     const { beaten } = s;
     // all of them: it begins anew
-    if (all) s.beaten = [];
+    if (all) [s.beaten, s.wears] = [[], 'crown'];
     return {
       rival,
       was,
@@ -187,7 +202,7 @@ export class Grudges {
       beaten: beaten.filter((m) => m !== own),
       all,
       robbed: round.robbed(rival),
-      cone: s.cone,
+      wears: s.wears,
     };
   }
 }
@@ -219,24 +234,34 @@ export class Feud {
 
   /** Now and then: how it stands between all of them. */
   looks({ teams, order }: Pick<Bout, 'teams' | 'order'>): void {
-    const { foe, game } = this;
-    this.keen = teams || (order[0] !== foe.team && order[0] !== game.me.team);
+    const { foe, one } = this;
+    this.keen = teams || (order[0] !== foe.team && order[0] !== one.team);
   }
 
   get foe(): Vehicle {
     return this.game.vehicles[this.who]!;
   }
 
+  /** Whom it is after: there is only one who drives. */
+  private get one(): Vehicle {
+    return this.game.people[0]!;
+  }
+
   /** How much more one that nobody drives goes for another one because of it. */
   wants(v: Vehicle, o: Vehicle): number {
     if (!o.driven) return 1;
-    return WANTS[v === this.foe ? 'rival' : this.game.bout!.rules];
+    if (v !== this.foe) return WANTS[this.game.bout!.rules];
+    return WANTS.rival + WANTS.less * Math.max(-1, Math.min(0, this.lead(v) ?? 0));
   }
 
-  /** How far behind one is taken to be because of it. */
-  spurs(v: Pick<Vehicle, 'team'>): number {
-    const { rules } = this.game.bout!;
-    return v === this.foe && this.keen ? HARD[rules] + HARD.each * this.hard : 0;
+  /** How far one is ahead, up to 1 and more, or behind, if it goes by the two of them and not by the
+   * sides; null: it does not. */
+  lead(v: Pick<Vehicle, 'team'>): number | null {
+    const { game, who, hard } = this;
+    if (v !== this.foe || !this.keen) return null;
+    const bout = game.bout!;
+    const more = bout.share(who) - bout.share(game.who(this.one));
+    return more / HARD.far[bout.rules] - HARD[bout.rules] - HARD.each * hard;
   }
 
   /** How that round came out for them. */
