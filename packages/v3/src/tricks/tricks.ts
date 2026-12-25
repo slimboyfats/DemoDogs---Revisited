@@ -21,11 +21,17 @@ import { TRICKS, type Kind, type Row, type Use } from './table';
 import { Trail } from './trail';
 import type { Trick } from './trick';
 
-/** How much longer it takes until a trick is there again where everybody is on their own, as seven others
- * have one there. How much of that it is for whoever drives (`mine`), and how much less yet if they are far
- * `behind`. And how many ahead a side of people may be before those nobody drives, who know better when to
- * let theirs go, have them sooner for it (`gives`): with 0 a new driver won one round in three. */
-const FILLS = { teams: 1, solo: 1.35, mine: 0.8, behind: 0.45, gives: 600 } as const;
+/** How much of its `fills` it takes until a trick is there again, for whoever drives (`mine`) and for those
+ * nobody does (`theirs`): longer where everybody is on their own, as seven others have one there. How much
+ * less yet for one who drives and is far `behind`. And how many ahead a side of people may be before the
+ * others, who know better when to let theirs go, have them sooner for it (`gives`): with 0 a new driver won
+ * one round in three. */
+const FILLS = {
+  mine: { teams: 0.8, solo: 0.85 },
+  theirs: { teams: 1, solo: 1.5 },
+  behind: 0.45,
+  gives: 600,
+} as const;
 /** Over what is out of a crate one's own trick has the button as soon as it would strike somebody, and for so
  * many seconds at least, or its sign would come and go; every so many steps it is looked whether it would.
  * Without that whoever drives had a weapon there two thirds of the time, and their trick never when there was
@@ -97,9 +103,14 @@ export class Tricks {
     this.all = Object.values(this.by);
   }
 
+  /** `?tricks=none` is for whoever plays by themselves: friends have to have one and the same round. */
+  get none(): boolean {
+    return !this.game.tricks && !this.game.party;
+  }
+
   /** What one has for a trick, if its make has one and they are not switched off. */
   row({ name }: Vehicle): Row | null {
-    return (this.game.tricks && TRICKS[name as Make]) || null;
+    return (!this.none && TRICKS[name as Make]) || null;
   }
 
   private of(v: Vehicle): Trick | null {
@@ -176,10 +187,10 @@ export class Tricks {
       const row = this.row(v);
       const was = fills[i] ?? 1;
       if (!row || was >= 1 || !v.alive || this.on(v)) continue;
-      const less = v.driven
-        ? FILLS.mine * (1 - FILLS.behind * evens.behind(v))
-        : evens.waits(v, FILLS.gives);
-      fills[i] = Math.min(1, was + dt / (row.fills * FILLS[rules] * finish.loads * less));
+      const waits = v.driven
+        ? FILLS.mine[rules] * (1 - FILLS.behind * evens.behind(v))
+        : FILLS.theirs[rules] * evens.waits(v, FILLS.gives);
+      fills[i] = Math.min(1, was + dt / (row.fills * finish.loads * waits));
       if (fills[i] >= 1 && v === game.me) game.noise('lock', v.x, v.y, 0.8, 0.9);
     }
   }

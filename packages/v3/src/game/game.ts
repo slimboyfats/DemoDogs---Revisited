@@ -774,7 +774,7 @@ export class Game {
     this.races++;
     const { bout, vehicles } = this;
     if (!bout) return;
-    if (!this.tricks) this.crates.reset(ARENA_ARMS);
+    if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
       if (v.driven) this.lets(v, bout.starts(i));
       if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);

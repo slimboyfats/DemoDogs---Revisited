@@ -222,12 +222,13 @@ describe('a trick of their own', () => {
     expect(left(true)).toBe(300);
   });
 
-  it('is there again after a while, sooner for whoever drives and is behind, and later alone', () => {
-    const waits = (world: ArenaName, behind = 0): number => {
+  it('is there again after a while, sooner for whoever drives, above all if they are behind', () => {
+    const waits = (world: ArenaName, { behind = 0, driven = true } = {}): number => {
       const pair = new Pair('mule', 900, 0, 0, world);
       const { tricks, me, stage } = pair;
       stage.game.bout!.evens.behind = () => behind;
       pair.uses(0.6);
+      me.driven = driven;
       expect(tricks.on(me)).toBe(false);
       let secs = 0;
       while (!tricks.ready(me) && secs < 40) {
@@ -237,12 +238,14 @@ describe('a trick of their own', () => {
       return secs;
     };
     const { fills } = TRICKS.mule;
-    const teams = waits('arena');
-    // whoever drives has theirs a little sooner than the others
+    const [teams, theirs] = [waits('arena'), waits('arena', { driven: false })];
     expect(teams).toBeGreaterThan(fills * 0.7);
-    expect(teams).toBeLessThan(fills * 0.95);
-    expect(waits('arena', 1)).toBeLessThan(teams * 0.7);
-    expect(waits('solo')).toBeGreaterThan(teams * 1.2);
+    expect(teams).toBeLessThan(theirs * 0.95);
+    expect(waits('arena', { behind: 1 })).toBeLessThan(teams * 0.7);
+    // where there are seven others who have one, each of those has it less often
+    const solo = waits('solo', { driven: false });
+    expect(solo).toBeGreaterThan(theirs * 1.3);
+    expect(waits('solo')).toBeLessThan(solo * 0.7);
   });
 
   it('lies under whatever is out of a crate, and fills up meanwhile', () => {
