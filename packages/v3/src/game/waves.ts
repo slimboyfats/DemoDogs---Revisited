@@ -9,7 +9,7 @@ import type { Coming } from './wonder';
 
 /** How a wave goes out: from so near to its middle, that fast, as far as this; and how high up one
  * has to be for it to go by under them. */
-const GOES = { from: 26, fast: 560, reach: 340, high: 24 } as const;
+const GOES = { from: 26, fast: 560, reach: 400, high: 24 } as const;
 /** What part of what one carries comes off as it goes over them, and how many cubes more; how hard
  * they fly, and what part of them is for whoever struck the drum. What is left of it at the end of
  * its way. */
@@ -21,6 +21,9 @@ const BLOWS = { up: 235, on: 260, harm: 0.16 } as const;
  * whoever strikes the drum hops with it. */
 const BREAKS = { reach: 200, most: 9 } as const;
 const HOPS = 105;
+/** What lies about and is nobody's it drives before it, and then all of that comes to whoever struck
+ * the drum: so many cubes at the most, looked for every so many steps, and how hard they fly. */
+const SWEEPS = { most: 130, every: 4, on: 330, up: 130 } as const;
 
 interface Wave {
   readonly by: Vehicle;
@@ -29,6 +32,10 @@ interface Wave {
   readonly z: number;
   readonly at: number;
   readonly hit: Set<Vehicle>;
+  /** How far out it has swept, and how many cubes it may still take along. */
+  swept: number;
+  left: number;
+  n: number;
   /** What stands in its way that it breaks, the nearest first. */
   readonly breaks: { readonly s: Solid; readonly far: number }[];
 }
@@ -58,7 +65,18 @@ export class Waves {
       breaks.push({ s, far: Math.hypot(s.x - x, s.y - y) });
     });
     breaks.sort((a, b) => a.far - b.far).splice(BREAKS.most);
-    this.all.push({ by, x, y, z, at: game.time, hit: new Set(), breaks });
+    this.all.push({
+      by,
+      x,
+      y,
+      z,
+      at: game.time,
+      hit: new Set(),
+      breaks,
+      swept: 0,
+      left: SWEEPS.most,
+      n: 0,
+    });
     by.toss(HOPS, 0, 0);
     game.noise('shock', x, y, by === game.me ? 1 : 0.85);
     game.fx.jolt(x, y, 9);
@@ -95,6 +113,7 @@ export class Waves {
       game.arms.missiles.shaken(w.x, w.y, w.z, r);
       while (w.breaks[0] && w.breaks[0].far < r) this.breaks(w, w.breaks.shift()!.s);
       for (const v of game.vehicles) this.goes(w, v, r);
+      this.sweeps(w, r);
       if (!game.fx.seen(w.x, w.y)) continue;
       for (let i = 0; i < 5; i++) {
         const a = game.chance() * Math.PI * 2;
@@ -102,6 +121,14 @@ export class Waves {
         sweeps(game.fx, x, y, game.world.surface(x, y), game.world.land.top(x, y), a);
       }
     }
+  }
+
+  /** What lies in its way goes along with it, and is whoever's that struck the drum. */
+  private sweeps(w: Wave, r: number): void {
+    if (w.n++ % SWEEPS.every || w.left <= 0) return;
+    const { scrap } = this.game.bout!;
+    w.left -= scrap.sweeps(w.x, w.y, w.swept, r, w.left, SWEEPS.on, SWEEPS.up, w.by);
+    w.swept = r;
   }
 
   /** It breaks something small on its way. */

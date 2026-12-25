@@ -41,6 +41,8 @@ const CELL = 128;
 const FAR = 152;
 /** How far one of the crowd reaches from their feet, paws up, and a flag from the foot of its pole. */
 const FAN = 24;
+/** They throw a shadow while the blocks of what stands there may be no bigger than this. */
+const SHADES = 0.35;
 const FLAG = 60;
 /** How far off its place anything is drawn as it is thrown about, or its shadow falls. */
 const STIRS = 48;
@@ -210,7 +212,7 @@ export class Scene implements Still {
   readonly level = LEVEL;
   readonly high: number;
   /** What it is like off the ground. */
-  readonly air: Air;
+  air: Air;
   /** All there is of it, where it is looked at from every side, and how far off anything is kept of
    * it where that is too much. */
   readonly whole?: Area;
@@ -313,11 +315,11 @@ export class Scene implements Still {
 
   /** The crowd's looks, paws down and up, and the flags' as they wave. */
   private watchers: readonly (readonly Handle[])[] = [];
-  private banners: readonly (readonly Handle[])[] = [];
+  private banners: readonly (readonly Model[])[] = [];
 
   /** A few pictures of one thing, called by its name and their number. */
-  private several(name: string, n: number): Handle[] {
-    return Array.from({ length: n }, (_, i) => this.model(`${name}${i}`).h);
+  private several(name: string, n: number): Model[] {
+    return Array.from({ length: n }, (_, i) => this.model(`${name}${i}`));
   }
 
   /** The squares of country a lap shows, from those about the line on. */
@@ -392,7 +394,7 @@ export class Scene implements Still {
     }
     if (this.laid.crowd.length)
       this.watchers = ['fan-down', 'fan-up'].map((name) =>
-        this.several(name, this.sides ? DRESSED : LOOKS),
+        this.several(name, this.sides ? DRESSED : LOOKS).map((m) => m.h),
       );
     if (this.laid.poles.length)
       this.banners = Array.from({ length: this.sides ? BANNERS : FLAGS }, (_, k) =>
@@ -695,7 +697,7 @@ export class Scene implements Still {
       if (sees && !f.fled) {
         if (!r.sees(f.x, f.y, f.z + 10, FAN)) return;
         // those in a stand that is seen from afar are part of it
-        if (!r.knows(about(f.x, f.y, 1), f.z)) return;
+        if (!r.sure(f.x - 1, f.y - 1, f.x + 1, f.y + 1, f.z)) return;
       }
       if (f.fled) {
         this.flee(f, t - f.fled.at);
@@ -720,7 +722,13 @@ export class Scene implements Still {
       if (sees && !r.sees(f.x, f.y, f.z, FLAG)) return;
       const n = Math.floor(t * 9 + f.own * WAVES) % WAVES;
       gusts.feel(f.x, f.y, t, f.own);
-      r.draw(this.banners[f.look]![n]!, this.at(f.x, f.y, f.z, 0, 0, 0), gusts.x, gusts.y);
+      const { h, distant, scale } = this.banners[f.look]![n]!;
+      const m = this.at(f.x, f.y, f.z, 0, 0, 0);
+      const least = sees ? r.size(f.x, f.y) : 0;
+      // (a bone is too thin for bigger blocks)
+      if (f.look < FLAGS && distant && least > scale && !r.about(h, m))
+        this.as(distant.looks, least, m, gusts.x, gusts.y);
+      else r.draw(h, m, gusts.x, gusts.y);
     };
     if (sees) {
       this.fans.seen(r, STIRS, fan, true);
@@ -739,22 +747,26 @@ export class Scene implements Still {
   /** Draw something as it is from afar: in blocks as big as they may be there without one noticing.
    * `s`: it may be hurt. */
   afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
-    const { r, bigger } = this;
-    const least = r.size(x, y);
+    const { r } = this;
+    const least = r.size(x, y) * (model.kind.reads ? 0.5 : 1);
     const hurt = h !== model.h;
     if (hurt && s!.asOf !== h) this.asks(s!);
     const looks = (hurt ? s!.distant : model.distant)?.looks;
-    const as = ({ h, n }: Afar['looks'][number]): void => {
-      bigger.set(m);
-      for (let i = 0; i < 12; i++) bigger[i]! *= n;
-      r.far(h, bigger);
-    };
-    if (looks?.length && least > model.scale)
-      as(looks.find((o) => o.size >= least) ?? looks.at(-1)!);
+    if (looks?.length && least > model.scale) this.as(looks, least, m);
     else r.far(h, m);
     // who sits there is gone once anything happened to it
-    const { crowd } = model;
-    if (crowd && !hurt) as(crowd.find((o) => o.size >= least) ?? crowd.at(-1)!);
+    if (model.crowd && !hurt) this.as(model.crowd, least, m);
+  }
+
+  /** Draw that one of its looks whose blocks are as big as they may be. */
+  private as(looks: Afar['looks'], least: number, m: Mat4, lx = 0, ly = 0): void {
+    const { bigger } = this;
+    let k = 0;
+    while (k < looks.length - 1 && looks[k]!.size < least) k++;
+    const { h, n } = looks[k]!;
+    for (let i = 0; i < 12; i++) bigger[i] = m[i]! * n;
+    for (let i = 12; i < 16; i++) bigger[i] = m[i]!;
+    this.r.far(h, bigger, lx, ly);
   }
 
   /** Have a builder work out what something that was hurt is from afar. */
@@ -812,7 +824,8 @@ export class Scene implements Still {
     const m = this.at(x, y, z, a, h.middle[0] * f.big, h.middle[1] * f.big);
     if (f.big !== 1) for (let i = 0; i < 12; i++) m[i]! *= f.big;
     if (f.fled) this.r.draw(h, m);
-    else this.r.put(h, m);
+    // nobody sees the shadow on the seats of one who is only so high in the picture
+    else this.r.put(h, m, 0, 0, f.held || !this.sees || this.r.size(x, y) < SHADES);
   }
 
   /** Where a thing's blocks go when its middle stands on a spot. */

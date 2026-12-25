@@ -84,7 +84,8 @@ const HOP = { again: 165, push: 0.9, turns: 0.55 } as const;
 const LIGHT = 50;
 /** Whoever points somewhere as they jump once more goes over once that way: a burst of speed, up to so
  * many times as fast as it goes by itself. Of what it had going the other way so much is left, and of
- * what went to the side (`across`); so much of what that lost goes the new way as well (`turns`). How fast it still goes up meanwhile; and it is on its wheels again a little
+ * what went to the side (`across`); so much of what that lost goes the new way as well (`turns`). How
+ * fast it still goes up meanwhile; and it is on its wheels again a little
  * before it is down, by as much of the time as is left after `soon`, but takes no less than `least`. It
  * takes `rests` seconds until the next one is as good: sooner there is less of a burst, and with less
  * than `fierce` of it nobody is blown up. So nobody gets about by flipping all the way. */
@@ -114,9 +115,9 @@ const LANDS = {
   keeps: 0.84,
   rests: 5,
 } as const;
-/** Straight down out of the air: how fast, from how far up on at the least, and what part of the way
- * it was going it still goes; and how far it goes down on its springs at the end of it. */
-export const SLAM = { down: 680, least: 24, along: 0.3, sits: 70 } as const;
+/** Straight down out of the air: how fast, from how far up on at the least, and how far it goes down on
+ * its springs at the end of it. */
+export const SLAM = { down: 680, least: 24, sits: 70 } as const;
 /** Told to go back with the brake and the foot down, one there comes round on the spot in no time: if
  * it goes no faster than `under`, and the way to go is more than `from` off its nose. How much faster
  * it turns, and how soon it has stopped for that. */
@@ -710,8 +711,6 @@ export class Vehicle {
       if (this.up < SLAM.least) return false;
       this.hops = 0;
       this.slams = this.up;
-      this.vx *= SLAM.along;
-      this.vy *= SLAM.along;
       this.dives = true;
       return false;
     }
@@ -816,7 +815,8 @@ export class Vehicle {
     }
     if (spec.kind === 'hover') {
       // a hole is hardly there for a cushion of air, as long as two of its corners are beside it
-      let [most, next] = [-Infinity, -Infinity];
+      let most = -Infinity;
+      let next = -Infinity;
       for (const up of h) {
         next = Math.max(next, Math.min(most, up));
         most = Math.max(most, up);

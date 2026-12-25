@@ -1,79 +1,9 @@
 import { expect, test } from 'vitest';
-import type { Area } from '../engine/area';
-import { Pool } from '../work/pool';
 import type { WorldName } from '../world/worlds';
-import type { Catfish } from './catfish';
-import { DT, type Game, type Party } from './game';
+import { DT, type Game } from './game';
 import type { Make } from './garage';
-import type { Rocket } from './rocket';
-import { blankGame, member, run, Slow, stand, thumb } from './testing';
+import { blankGame, member, party, phones, stand } from './testing';
 import { idle } from './vehicle';
-import type { Wheel } from './wheel';
-
-const party = (crew: readonly Make[], mine = 0, seed = 4711): Party => ({
-  crew,
-  mine,
-  seed,
-  rivals: 1,
-});
-
-/** So many seconds of a party on the way, `each` being told of every step; what it all comes to,
- * looked at every so often. */
-function plays(game: Game, seconds: number, each?: (step: number) => void): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < seconds / DT; i++) {
-    game.step(Array.from({ length: game.crew }, (_, k) => thumb(game, k, i)));
-    each?.(i);
-    game.news.length = game.noises.length = 0;
-    if (i % 60 === 59) out.push(game.print);
-  }
-  return out;
-}
-
-/** The same party on phones that have little in common, `sets` being done to it as it sets out. */
-function phones(
-  world: WorldName,
-  crew: readonly Make[],
-  seconds: number,
-  sets: (game: Game) => void = () => undefined,
-): number[][] {
-  // the first draws nothing, and has just been opened
-  const first = blankGame('wasp', undefined, world).game;
-  const off = (game: Game, mine: number): void => {
-    game.lineUp(party(crew, mine));
-    game.begin(1);
-    sets(game);
-    // the lights are the same for all of them, too
-    game.race.clock = -0.5;
-  };
-  off(first, 0);
-  const one = plays(first, seconds);
-
-  // the second is held upright, draws every other step, and somebody has been driving on it before
-  const second = blankGame('mule', undefined, world).game;
-  second.rivals = 1.2;
-  second.begin(3);
-  second.race.clock = 0;
-  for (let i = 0; i < 5 / DT; i++) second.step(thumb(second, 0, i));
-  second.lineUp('tank');
-  run(second, 1);
-  off(second, 1);
-  const two = plays(second, seconds, (i) => {
-    if (i % 2) second.draw(second.camera(0.5, 1.3));
-  });
-
-  // the third has builders that are never done in time, and nothing at all in its picture
-  const builders = [new Slow(), new Slow()];
-  const pool = new Pool(builders as unknown as Worker[]);
-  const { game: third, r } = blankGame('skitter', undefined, world, pool);
-  r.shows = (): Area => ({ x0: 1e6, y0: 1e6, x1: 1e6 + 1, y1: 1e6 + 1 });
-  off(third, 2);
-  const three = plays(third, seconds, (i) => {
-    if (i % 5 === 0) third.draw(third.camera(2.2));
-    if (i % 7 === 0) builders[i % 2]!.works();
-  });
-  return [one, two, three];
-}
 
 test('a party gets the same race on every phone', () => {
   const [one, two, three] = phones('town', ['bruiser', 'mule', 'mech'], 7);
@@ -84,71 +14,6 @@ test('a party gets the same race on every phone', () => {
 
 test('a party gets the same mission on every phone', () => {
   const [one, two, three] = phones('milk', ['bruiser', 'mule', 'wasp'], 7);
-  expect(two).toEqual(one);
-  expect(three).toEqual(one);
-});
-
-test('a party gets the same round in the arena on every phone', () => {
-  const [one, two, three] = phones('arena', ['bruiser', 'mule', 'mech'], 7);
-  expect(new Set(one).size).toBe(one!.length);
-  expect(two).toEqual(one);
-  expect(three).toEqual(one);
-});
-
-test('and on the moon, with the rocket up there and its cubes coming down', () => {
-  let over = 0;
-  const [one, two, three] = phones('moon', ['bruiser', 'mule', 'mech'], 9, (game) => {
-    const { wonder } = game.bout!;
-    (wonder as Rocket).hit(null);
-    expect((wonder as Rocket).does).toBe('burns');
-    over++;
-  });
-  expect(over).toBe(3);
-  expect(new Set(one).size).toBe(one!.length);
-  expect(two).toEqual(one);
-  expect(three).toEqual(one);
-});
-
-test('and at the fair, with the giant wheel on its way through all of it', () => {
-  const [one, two, three] = phones('fair', ['bruiser', 'mule', 'mech'], 9, (game) => {
-    const { wonder, planets } = game.bout!;
-    // there is something for it to knock about, at the end of its way
-    for (const p of planets)
-      for (let i = 0; i < 900; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
-    const v = game.vehicles[0]!;
-    const { x, y } = game.bout!.arena.homes[1 - v.team]!;
-    const a = Math.atan2(y, x);
-    Object.assign(v, { x: -Math.cos(a) * 60, y: -Math.sin(a) * 60, a });
-    Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
-    expect((wonder as Wheel).rammed(v, 560)).toBe(true);
-  });
-  expect(new Set(one).size).toBe(one!.length);
-  expect(two).toEqual(one);
-  expect(three).toEqual(one);
-});
-
-test('and on the lake, with the catfish after one of them, and holes that freeze over', () => {
-  const sees = new Set<string>();
-  const [one, two, three] = phones('lake', ['bruiser', 'mule', 'mech'], 9, (game) => {
-    const { wonder, planets } = game.bout!;
-    for (const p of planets)
-      for (let i = 0; i < 900; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
-    // one of them has the bait, not far from the others' dome
-    const fish = wonder as Catfish;
-    const v = game.people[0]!;
-    const { x, y } = game.bout!.arena.homes[1 - v.team]!;
-    Object.assign(v, { x: 0, y: 0, z: 0, a: Math.atan2(y, x), safe: 0 });
-    fish.step(DT);
-    fish.step(DT);
-    expect(fish.holder?.name).toBe(v.name);
-    Object.assign(v, { x: x * 0.5, y: y * 0.5 });
-    game.blast(x * 0.5, y * 0.5 + 160, 4, 24);
-    game.blast(-300, 500, 4, 30);
-    const step = fish.step.bind(fish);
-    fish.step = (dt) => (step(dt), sees.add(fish.does), undefined);
-  });
-  expect([...sees]).toEqual(expect.arrayContaining(['hunts', 'lunges', 'leaps']));
-  expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);
 });

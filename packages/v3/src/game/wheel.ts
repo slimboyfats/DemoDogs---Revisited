@@ -775,7 +775,8 @@ export class Wheel implements Wonder {
     if (game.fx.seen(x, y)) bang(game.fx, x, y, R, 2.4);
     game.fx.jolt(x, y, 5);
     const { ours } = this;
-    const text = ours ? `WHEEL HOME! +${HOME.n}` : `THEY ROLLED IT HOME: ${HOME.n}`;
+    const n = HOME.n * this.bout.times;
+    const text = ours ? `WHEEL HOME! +${n}` : `THEY ROLLED IT HOME: ${n}`;
     game.news.push({ text, big: true, tone: ours ? 'good' : 'bad' });
     this.now('away');
   }

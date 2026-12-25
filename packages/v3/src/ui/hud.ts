@@ -7,7 +7,7 @@ import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
 import { SIGNS, type Arm } from '../models/pickups';
 import { Clear } from './clear';
-import { $, blocks, el, HEART, shows, sign } from './dom';
+import { $, again, blocks, el, HEART, moves, shows, sign } from './dom';
 import { Goals } from './goals';
 import { worldOf } from '../world/worlds';
 import { chartOf, NAVY, TrackMap, type Dot } from './map';
@@ -53,6 +53,8 @@ const LOOSE = '#ff4a3d';
 /** Those of a row that stand there. */
 const ROCK = '#e08a4e';
 const GOAL = '#ff2f7e';
+/** How often a second the map and the gauges are drawn. */
+const RATE = 15;
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
  * mission what there is to do, where, and how many lives are left; in an arena how the round
@@ -65,7 +67,8 @@ export class Hud {
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
   private readonly arrow = $('#me');
-  private frame = 0;
+  /** When what need not be as new as the picture was last seen to, in the game's own time. */
+  private last = -1;
   private size = { w: innerWidth, h: innerHeight };
   /** What the driver's vehicle had taken when last looked at and when that was, and how much of it
    * is still felt, 0 to 1. */
@@ -107,15 +110,14 @@ export class Hud {
   /** The race goes on in another world. */
   visit(): void {
     this.map = this.chart();
+    this.last = -1;
   }
 
   private readonly place = shows<number>((now, before) => {
     const box = $('#place');
     box.querySelector('b')!.textContent = String(now);
     box.classList.remove('up', 'down');
-    if (!before) return;
-    void box.offsetWidth; // so that it moves again
-    box.classList.add(now < before ? 'up' : 'down');
+    if (before) again(box, now < before ? 'up' : 'down');
   });
   private readonly lap = shows<string>((now) => {
     $('#lap b').textContent = now;
@@ -134,9 +136,7 @@ export class Hud {
     box.querySelector('b')!.textContent = gone!;
     box.querySelector('i')!.textContent = `/${all}`;
     box.classList.remove('up');
-    if (!before || !Number(gone)) return;
-    void box.offsetWidth;
-    box.classList.add('up');
+    if (before && Number(gone)) again(box, 'up');
   });
   private readonly what = shows<string>((now) => {
     $('#what').textContent = now;
@@ -180,9 +180,7 @@ export class Hud {
     // what it is called stands beside it for a moment
     const name = big.querySelector('em')!;
     name.textContent = now && this.game.bout ? CALLED[now] : '';
-    name.classList.remove('new');
-    void name.offsetWidth;
-    name.classList.add('new');
+    again(name, 'new');
     const [box, path] = [big.querySelector('svg')!, big.querySelector('path')!];
     this.rocket ??= path.getAttribute('d')!;
     path.setAttribute('d', now ? blocks(SIGNS[now]) : this.rocket);
@@ -255,6 +253,8 @@ export class Hud {
       const n = same ? Number((same as HTMLElement).dataset.times) + 1 : 1;
       same?.remove();
       const d = el('div', n > 1 ? `${text} \u00d7${n}` : text, `${tone ?? ''} ${big ? 'big' : ''}`);
+      // the last seconds are counted in great figures
+      d.classList.toggle('count', big === true && text.length < 3);
       Object.assign(d.dataset, { says: text, times: String(n) });
       // big news takes the place of the big news before it
       if (big) for (const old of this.tells.querySelectorAll('.big')) old.remove();
@@ -301,11 +301,15 @@ export class Hud {
   draw(): void {
     const { game, buttons } = this;
     const { me, mark, race, mission, bout } = game;
+    // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
+    const slow = Math.abs(game.time - this.last) >= 1 / RATE || this.last < 0;
+    if (slow) this.last = game.time;
+    moves();
     this.hit();
     this.point();
     this.tops.looks();
     this.goals.draw(this.size.w, this.size.h);
-    this.round.draw(this.size.w, this.size.h);
+    this.round.draw(this.size.w, this.size.h, slow);
     if (mission) this.job(mission);
     else if (!bout) {
       this.place(mark.place);
@@ -333,8 +337,7 @@ export class Hud {
     this.jumps(me.spec.kind === 'mech' && !me.tuned);
     this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
     this.tip(this.advice());
-    // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
-    if (this.frame++ % 3) return;
+    if (!slow) return;
     const full = (b: Button, much: number): void =>
       buttons[b].style.setProperty('--full', much.toFixed(2));
     full('boost', me.boost);
@@ -385,6 +388,8 @@ export class Hud {
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       // the more one has, the bigger it is
       const r = 1.9 + 2 * Math.min(1, (v.load?.n ?? 0) / PILES);
+      if (bout.stakes.price(this.game.who(v)))
+        yield { x: v.x, y: v.y, r: r + 2.2 + Math.sin(time * 7), color: GOLD, edge: NAVY };
       yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
     }
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };

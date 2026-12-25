@@ -34,6 +34,7 @@ export class Names {
       }
       $('#names').append(...tags);
     }
+    if (!there.length) return;
     const [w, h] = [innerWidth, innerHeight];
     for (const [i, v] of there.entries()) {
       const tag = tags[i]!;

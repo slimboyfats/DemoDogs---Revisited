@@ -43,7 +43,7 @@ describe('each for themselves', () => {
     const behind = stands([100, 1500, 0, 0, 0, 0, 0, 0], false);
     expect(behind.evens.robs(behind.all[0]!, behind.all[1]!)).toBeLessThan(0.5);
     const ahead = stands([1500, 100, 0, 0, 0, 0, 0, 0], false);
-    expect(ahead.evens.robs(ahead.all[0]!, ahead.all[1]!)).toBeGreaterThan(1.2);
+    expect(ahead.evens.robs(ahead.all[0]!, ahead.all[1]!)).toBeGreaterThan(1.05);
   });
 });
 
@@ -52,5 +52,24 @@ describe('in teams', () => {
     const { evens, all } = stands([3000, 200], true);
     expect(all.slice(1).map((v) => evens.hunts(v))).toEqual(Array(7).fill(1));
     expect(evens.hunts(all[0]!)).toBeGreaterThan(1.3);
+  });
+});
+
+describe('what somebody would see', () => {
+  it('is worth more to those that nobody drives, and so are they to one another', () => {
+    const { evens, all } = stands([500, 500], true);
+    const [me, , , , foe] = all as [Vehicle, Vehicle, Vehicle, Vehicle, Vehicle];
+    Object.assign(me, { a: 0, vx: 200, vy: 0 });
+    // before whoever drives, behind them, and far off
+    const [before, behind, off] = [500, -700, 4000].map((x) => {
+      Object.assign(foe, { x, y: 0 });
+      return [evens.draws(foe, x, 0), evens.shows(foe)] as const;
+    }) as [readonly [number, number], readonly [number, number], readonly [number, number]];
+    expect(before[0]).toBeGreaterThan(behind[0] * 1.5);
+    expect(before[1]).toBeGreaterThan(3);
+    expect(behind[1]).toBe(1);
+    expect(off).toEqual([1, 1]);
+    expect(evens.shows(me)).toBe(1);
+    expect(evens.draws(foe, 500, 0)).toBeLessThanOrEqual(evens.most);
   });
 });

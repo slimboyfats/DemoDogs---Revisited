@@ -6,7 +6,7 @@ import type { Deed } from './prizes';
 
 /** Seconds one of the things there are to know stands there at the most, and at the least, so that it
  * can be read by one who has done it by then; and seconds in between with nothing said. */
-const STANDS = { most: 5.5, least: 1.8, rests: 4 } as const;
+const STANDS = { most: 5, least: 1.8, rests: 5.5 } as const;
 /** One that was told so many times and never done is let be. */
 const TIMES = 2;
 /** Of how many cubes there is enough to bring home, and how many it takes to have got the knack. */
@@ -16,6 +16,8 @@ const SOME = 25;
 const NEAR = { far: 460, side: 0.7, has: 80 } as const;
 /** From how much is left in the tank on one is told where there is more. */
 const EMPTY = 0.12;
+/** With so few seconds left nothing is told any more: the line at the top is for the count. */
+const LATE = 13;
 /** How soon after the start the great thing of an arena is told of, wherever one is, and how near to
  * it one is told sooner. */
 const GREAT = { after: 40, near: 700, next: 24 } as const;
@@ -161,6 +163,8 @@ export class Coach {
   private of: Bout | null = null;
   private told: Told | null = null;
   private rests = 0;
+  /** Whether what is on for all of them was read by now. */
+  private read = false;
   /** What was told in this round, and how often what they never did was told in all. */
   private readonly now = new Set<string>();
   private readonly times = new Map<string, number>();
@@ -182,10 +186,21 @@ export class Coach {
       this.now.clear();
       this.rests = -9;
     }
-    if (!bout || bout.over || !game.me.alive) return '';
-    // what the great thing of an arena asks for now comes before all else
-    if (bout.wonder?.urges) return bout.wonder.urges;
+    if (!bout || bout.over) return '';
     const { clock } = race;
+    // what the great thing of an arena asks for now comes before all else, then what is on for all of
+    // them: that once, and not for a moment more after they were blown up
+    const { alive } = game.me;
+    const all = bout.twists.urges;
+    this.read = all !== '' && (this.read || !alive);
+    const now = alive ? bout.wonder?.urges || (this.read ? '' : all) : '';
+    if (now || !alive) {
+      // what was told until then is not told once more after it
+      if (this.told) [this.told, this.rests] = [null, clock + STANDS.rests];
+      return now;
+    }
+    // nobody learns anything new in the last seconds
+    if (bout.left < LATE) return '';
     if (this.told) this.goes(this.told, clock, bout);
     if (!this.told && clock > this.rests) this.finds(clock, bout);
     if (!this.told) return '';

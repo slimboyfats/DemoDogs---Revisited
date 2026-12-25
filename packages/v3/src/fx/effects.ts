@@ -46,6 +46,9 @@ interface Glow {
   age: number;
 }
 
+/** How many loose cubes there may be at once, beside the puffs. */
+const MOST = 12000;
+
 /** How far outside the picture small stuff still counts: it may fly into it. */
 const ROOM = 110;
 
@@ -74,7 +77,7 @@ export class Effects {
   shown: Area | null = null;
 
   constructor(floor: (x: number, y: number) => number) {
-    this.cubes = new Cubes(4000, floor);
+    this.cubes = new Cubes(MOST, floor);
   }
 
   clear(): void {
@@ -110,6 +113,11 @@ export class Effects {
     m = M.flame,
   ): void {
     this.glows.push({ x, y, z, size, much, age: 0, life, m });
+  }
+
+  /** A ring of pressed air runs out over the ground from a place, so far and so bold, 0 to 1. */
+  ring(x: number, y: number, z: number, far: number, much: number): void {
+    this.waves.push({ x, y, z, far, much, life: 0.6, age: 0 });
   }
 
   private get n(): number {
@@ -159,7 +167,8 @@ export class Effects {
       vz: 30 + this.p * 110 * hard,
       size,
       // a leaf is carried on the air for a while, and rocks as it comes down
-      life: leaf ? 1.1 + this.p * 1.5 : 0.7 + this.p * 1.1,
+      // (and of the small ones some stay lying about)
+      life: leaf ? 1.1 + this.p * 1.5 : 0.7 + this.p * 1.1 + (big > 1 || this.p > 0.4 ? 0 : 1.8),
       m,
       fall: leaf ? 110 : 300,
       drag: leaf ? 1.7 : 0,
@@ -772,6 +781,30 @@ export class Effects {
     });
   }
 
+  /** What somebody loses who was struck so hard that they fly: sparks, and a trail of smoke. */
+  reels(x: number, y: number, z: number, vx: number, vy: number, wide: number): void {
+    const [ox, oy] = [this.n * wide * 1.6, this.n * wide * 1.6];
+    if (this.p < 0.7) this.sparks(x + ox, y + oy, z + this.n * 8, 2, vx * 0.35, vy * 0.35);
+    if (this.p > 0.45) return;
+    this.cubes.add({
+      x: x + ox,
+      y: y + oy,
+      z: z + this.n * 6,
+      vx: vx * 0.12 + this.n * 22,
+      vy: vy * 0.12 + this.n * 22,
+      vz: 10 + this.p * 18,
+      size: 9 + this.p * 8,
+      life: 0.55 + this.p * 0.5,
+      m: this.p > 0.4 ? M.puffDark : M.smoke,
+      fall: -10,
+      drag: 1.6,
+      from: 0.4,
+      burnt: 0.45 + this.p * 0.3,
+      cools: 0.2,
+      puff: 0.7,
+    });
+  }
+
   /** What a rocket leaves behind it. */
   trail(x: number, y: number, z: number): void {
     this.cubes.add({
@@ -1078,7 +1111,7 @@ export class Effects {
       });
     }
     // sparks, gone at once
-    for (let i = 0; i < 26 * calm; i++) {
+    for (let i = 0; i < 48 * calm; i++) {
       const a = this.p * Math.PI * 2;
       const up = 0.1 + this.p * 0.8;
       const v = (240 + this.p * 200) * big;
@@ -1098,7 +1131,7 @@ export class Effects {
       });
     }
     // the ground it stood on
-    for (let i = 0; i < 24 * k * calm; i++) {
+    for (let i = 0; i < 80 * k * calm; i++) {
       const a = this.p * Math.PI * 2;
       const v = (50 + this.p * 130) * big;
       this.cubes.add({
@@ -1108,8 +1141,9 @@ export class Effects {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
         vz: (110 + this.p * 130) * big,
-        size: 1.8 + this.p * 3.4,
-        life: 1.1 + this.p * 1.2,
+        // a few clods, and crumbs
+        size: i % 4 ? 1.2 + this.p * 1.4 : 2.4 + this.p * 3,
+        life: 1.1 + this.p * 1.2 + (i % 4 ? 1.4 : 0),
         m: this.p > 0.3 ? earth : M.char,
         fall: 300,
       });

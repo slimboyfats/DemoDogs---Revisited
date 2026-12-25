@@ -28,6 +28,11 @@ const NOSE = 11;
 const TAKEN = 0.34 * cube(EDGE);
 /** Seconds a cube takes from where it was to where it stays. */
 const SNAPS = 0.17;
+/** As it snaps on it is so much bigger, and lights up so much. */
+const POPS = { size: 0.55, glow: 0.45 } as const;
+/** The whole pile gives a little with each: how hard it is pushed out by one and by all of them at once,
+ * and how it swings back. */
+const PUFFS = { each: 0.16, most: 1.3, pulls: 420, slows: 17 } as const;
 
 /** What stands on top of it all: the dog and the gun, lifted by what is under them. */
 interface Rider {
@@ -283,6 +288,8 @@ export class Load {
   private readonly seats: Seats;
   /** How far the pile leans and how fast that goes: it is loose stuff, and comes after. */
   private readonly lean = { x: 0, y: 0, vx: 0, vy: 0, u: 0, w: 0 };
+  /** How much wider than it is the pile looks, and how fast that goes: each one that lands is felt. */
+  private readonly puffs = { x: 0, v: 0 };
   private readonly at: Mat4 = identity();
 
   constructor({ stock, spec }: Pick<Vehicle, 'stock' | 'spec'>) {
@@ -344,6 +351,7 @@ export class Load {
     this.was[k * 3 + 1] = dy * c - dx * s - at[k * 3 + 1]!;
     this.was[k * 3 + 2] = z - v.z - at[k * 3 + 2]!;
     this.age[k] = 0;
+    this.puffs.v = Math.min(PUFFS.most, this.puffs.v + PUFFS.each);
   }
 
   /** Where in the world the seat of one of them is, or where one that has none comes out. */
@@ -406,6 +414,9 @@ export class Load {
     const to = { x: most(-push * 0.0004, 0.3), y: most(-side * 0.00032, 0.34) };
     lean.vx += ((to.x - lean.x) * 190 - lean.vx * 9) * dt;
     lean.vy += ((to.y - lean.y) * 190 - lean.vy * 9) * dt;
+    const { puffs } = this;
+    puffs.v -= (puffs.x * PUFFS.pulls + puffs.v * PUFFS.slows) * dt;
+    puffs.x += puffs.v * dt;
     lean.x += lean.vx * dt;
     lean.y += lean.vy * dt;
   }
@@ -413,13 +424,16 @@ export class Load {
   draw(r: Renderer, v: Vehicle): void {
     const { sits: n, seats, was, age, lean, at: to } = this;
     if (!n) return;
+    const wide = 1 + this.puffs.x;
     v.frames(0, 1, to);
     const { at, hides } = seats;
     for (let k = 0; k < n; k++) {
       const left = 1 - age[k]! / SNAPS;
       if (left <= 0 && n >= hides[k]!) continue;
       const o = k * 3;
-      let [x, y, z] = [at[o]!, at[o + 1]!, at[o + 2]!];
+      let x = at[o]! * wide;
+      let y = at[o + 1]! * wide;
+      let z = at[o + 2]! * wide;
       // the higher it is the more it leans over
       const up = sq(z / 30);
       x += lean.x * up * 14;
@@ -437,11 +451,11 @@ export class Load {
         to[0]! * x + to[4]! * y + to[8]! * z + to[12]!,
         to[1]! * x + to[5]! * y + to[9]! * z + to[13]!,
         to[2]! * x + to[6]! * y + to[10]! * z + to[14]!,
-        sizeOf(own),
+        sizeOf(own) * wide * (left > 0 ? 1 + POPS.size * left : 1),
         v.a + turn,
         v.pitch + v.dips,
         this.m[k]!,
-        0,
+        left > 0 ? POPS.glow * left : 0,
         own & 3,
       );
     }

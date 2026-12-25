@@ -122,13 +122,7 @@ export function clouds(
 export function waves(x: number, y: number, z: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
-  const o = (z & (OWN - 1)) * 8;
-  if (squares[o] !== ix || squares[o + 1] !== iy || squares[o + 2] !== z) {
-    squares[o] = ix;
-    squares[o + 1] = iy;
-    squares[o + 2] = z;
-    for (let k = 0; k < 4; k++) squares[o + 4 + k] = dice(ix + (k & 1), iy + (k >> 1), z);
-  }
+  const o = cornersOf(ix, iy, z);
   let u = x - ix;
   let v = y - iy;
   u *= u * (3 - 2 * u);
@@ -137,6 +131,49 @@ export function waves(x: number, y: number, z: number): number {
   const b = squares[o + 6]!;
   const low = a + (squares[o + 5]! - a) * u;
   return low + (b + (squares[o + 7]! - b) * u - low) * v;
+}
+
+/** What `swell` told last: how high it is there, and how much it goes up for each step along x and y. */
+const swelling = { at: 0, x: 0, y: 0 };
+
+/** `waves` once more, and how much they go up there. It is the same thing each time that is given
+ * back: to be read before the next call. */
+export function swell(x: number, y: number, z: number): Readonly<typeof swelling> {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const o = cornersOf(ix, iy, z);
+  const u = x - ix;
+  const v = y - iy;
+  const a = squares[o + 4]!;
+  const b = squares[o + 6]!;
+  const da = squares[o + 5]! - a;
+  const db = squares[o + 7]! - b;
+  const su = u * u * (3 - 2 * u);
+  const sv = v * v * (3 - 2 * v);
+  const low = a + da * su;
+  const more = b + db * su - low;
+  swelling.at = low + more * sv;
+  swelling.x = (da + (db - da) * sv) * 6 * u * (1 - u);
+  swelling.y = more * 6 * v * (1 - v);
+  return swelling;
+}
+
+/** How much `waves` goes up at a place for each step the way `ax`, `ay`, which is of length one. */
+export function rises(x: number, y: number, z: number, ax: number, ay: number): number {
+  const { x: u, y: v } = swell(x, y, z);
+  return u * ax + v * ay;
+}
+
+/** Have the dice at the corners of that square ready, and tell where they are. */
+function cornersOf(ix: number, iy: number, z: number): number {
+  const o = (z & (OWN - 1)) * 8;
+  if (squares[o] !== ix || squares[o + 1] !== iy || squares[o + 2] !== z) {
+    squares[o] = ix;
+    squares[o + 1] = iy;
+    squares[o + 2] = z;
+    for (let k = 0; k < 4; k++) squares[o + 4 + k] = dice(ix + (k & 1), iy + (k >> 1), z);
+  }
+  return o;
 }
 
 export interface WheelLook {

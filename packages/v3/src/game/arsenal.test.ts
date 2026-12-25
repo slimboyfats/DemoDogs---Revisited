@@ -4,6 +4,12 @@ import { HOLDS } from './arms';
 import { alone, aside, type Stage } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
+/** A bomb out of the plane: where it comes down, and for how long it has fallen. */
+interface Bomb {
+  readonly to: readonly [x: number, y: number, z: number];
+  readonly t: number;
+}
+
 /** What is let go in an arena, by the driver at somebody who carries 600 and stands so far ahead of
  * them; everybody else is far off. */
 class Range {
@@ -65,6 +71,7 @@ describe('what is let go at somebody in an arena', () => {
     ['laser', 320, 2.4],
     ['ball', 88, 1.4],
     ['glove', 190, 0.8],
+    ['salvo', 420, 1.5],
   ] as const)('a %s has a good part of what they carry, and not all', (kind, far, seconds) => {
     const range = new Range(kind, far);
     const left = range.uses(seconds);
@@ -175,6 +182,123 @@ describe('a missile', () => {
   });
 });
 
+describe('six rockets', () => {
+  it('are all jumped over at once by one who does so in time', () => {
+    const range = new Range('salvo', 700);
+    const { foe, stage } = range;
+    let up = false;
+    range.uses(2.4, () => {
+      const comes = stage.game.arms.comes(foe);
+      if (up) return;
+      up = !!comes && comes.in < 0.3;
+      Object.assign(foe, { z: 0, vz: up ? 205 : 0 });
+    });
+    expect(up).toBe(true);
+    expect(range.left).toBeGreaterThan(430);
+  });
+});
+
+describe('a wrecking ball', () => {
+  it('is let fly at somebody further off as the button is pressed once more', () => {
+    const range = new Range('ball', 420);
+    const { me, game } = range.stage;
+    // as long as it swings it does not get there
+    expect(range.uses(1.2)).toBe(600);
+    expect(me.special!.on).toBe(true);
+    range.steps(3, { big: true });
+    expect(me.special).toBeNull();
+    expect(game.arms.comes(range.foe)).not.toBeNull();
+    range.steps(100, {});
+    expect(range.left).toBeLessThan(480);
+    expect(range.left).toBeGreaterThan(120);
+    expect(game.arms.comes(range.foe)).toBeNull();
+  });
+
+  it('is let fly by itself at the end of its time, and not if the button only stays down', () => {
+    const range = new Range('ball', 420);
+    range.steps(Math.round(HOLDS.ball * 104) - 40, { big: true });
+    expect(range.left).toBe(600);
+    range.steps(200, {});
+    expect(range.left).toBeLessThan(480);
+  });
+
+  it('goes by under one who jumps', () => {
+    const range = new Range('ball', 420);
+    range.uses(1.2);
+    range.steps(3, { big: true });
+    let up = false;
+    range.steps(100, {}, () => {
+      const comes = range.stage.game.arms.comes(range.foe);
+      if (up) return;
+      up = !!comes && comes.in < 0.3;
+      Object.assign(range.foe, { z: 0, vz: up ? 205 : 0 });
+    });
+    expect(up).toBe(true);
+    expect(range.left).toBe(600);
+  });
+});
+
+describe('a shockwave', () => {
+  it('has what lies about come to whoever struck the drum, and nothing out of a dome', () => {
+    const range = new Range('wave', 1500);
+    const { me, game } = range.stage;
+    const { scrap } = game.bout!;
+    const had = me.load!.n;
+    // beyond the reach of a magnet
+    for (let i = 0; i < 60; i++) scrap.add(280 + (i % 8) * 6, 660 + i, 4, 0, 0, 0, 4);
+    range.steps(120, {});
+    expect(me.load!.n).toBe(had);
+    range.uses(2.5);
+    expect(me.load!.n).toBeGreaterThan(had + 40);
+  });
+});
+
+it('an air strike goes along with whoever it is for only for the first part of its fall', () => {
+  const range = new Range('strike', 420);
+  range.steps(4, { big: true });
+  const raids = (range.stage.game.arms as unknown as { raids: { bombs: Bomb[] } }).raids;
+  const still = new Map<Bomb, number>();
+  let went = 0;
+  let t = 0;
+  range.steps(420, {}, () => {
+    t += 1 / 104;
+    // to and fro across its way
+    range.stage.put(range.foe, 420, 700 + Math.sin(t * 2) * 160, 0, 0);
+    range.foe.vy = Math.cos(t * 2) * 320;
+    for (const b of raids.bombs) {
+      const was = still.get(b);
+      if (was !== undefined && was !== b.to[1]) {
+        went++;
+        expect(b.t).toBeLessThan(0.5);
+      }
+      still.set(b, b.to[1]);
+    }
+  });
+  expect(went).toBeGreaterThan(5);
+});
+
+describe('whoever is behind', () => {
+  it('has one more out of a crate, and those that nobody drives do not', () => {
+    const stage = alone('bruiser');
+    const { me, game } = stage;
+    const foe = game.vehicles.find((v) => game.foes(me, v))!;
+    const gets = (v: Vehicle): number => {
+      v.special = null;
+      game.arms.give(v, 'hook');
+      return v.special!['left'];
+    };
+    expect(gets(me)).toBe(HOLDS.hook);
+    stage.has(foe.team, 2500);
+    for (let i = 0; i < 80; i++) game.step(idle());
+    expect(gets(me)).toBe(HOLDS.hook + 1);
+    expect(gets(foe)).toBe(HOLDS.hook);
+    stage.has(me.team, 6000);
+    for (let i = 0; i < 80; i++) game.step(idle());
+    expect(gets(me)).toBe(HOLDS.hook);
+    expect(gets(foe)).toBe(HOLDS.hook);
+  });
+});
+
 describe('a ram', () => {
   /** The driver runs into somebody who stands there with 600 on, that fast: what those lose, and what
    * the driver has of it. */
@@ -199,7 +323,8 @@ describe('a ram', () => {
     expect(rams(230)).toEqual([0, 0]);
     const [lost, got] = rams(420);
     expect(lost).toBeGreaterThan(150);
-    expect(lost).toBeLessThan(400);
+    // into the side of somebody flat out is as much as there is to have
+    expect(lost).toBeLessThanOrEqual(420);
     expect(got).toBeGreaterThan(lost * 0.6);
   });
 
@@ -250,10 +375,10 @@ describe('who has just been struck', () => {
     // two that run into one another while one of them is: that costs them nothing
     const had = range.left;
     foe.safe = 1;
-    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500);
+    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500, [500, 0]);
     expect(range.left).toBe(had);
     foe.safe = 0;
-    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500);
+    bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500, [500, 0]);
     expect(range.left).toBeLessThan(had * 0.7);
   });
 });

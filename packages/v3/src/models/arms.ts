@@ -102,31 +102,34 @@ export function bomb(): Volume {
   return v;
 }
 
-/** What lies on the road where one of them will come down: a ring and a cross, flat as paint. */
-export function target(): Volume {
-  const n = 37;
-  const c = n / 2;
+/** How wide a ring on the ground is, and how many of its blocks make one of the usual ones: they are
+ * drawn up to five times as big, and one would see their steps. */
+export const RING = { wide: 37, fine: 4 } as const;
+
+/** One made of what `of` says is there, so far from its middle, in usual blocks. */
+function ring(of: (x: number, y: number, r: number) => number): Volume {
+  const n = RING.wide * RING.fine;
   return new Volume(n, n, 1).shape((x, y) => {
-    const [a, b] = [Math.abs(x - c), Math.abs(y - c)];
-    const r = Math.hypot(a, b);
-    if (within(r, 13.6, 18.4))
-      return Math.floor((Math.atan2(y - c, x - c) / Math.PI + 1) * 8) % 2 ? M.white : M.signalRed;
-    return Math.min(a, b) < 2 && r < 10 ? M.signalRed : 0;
+    const [a, b] = [(x - n / 2) / RING.fine, (y - n / 2) / RING.fine];
+    return of(a, b, Math.hypot(a, b));
   });
 }
 
+/** What lies on the road where one of them will come down: a ring and a cross, flat as paint. */
+export const target = (): Volume =>
+  ring((x, y, r) => {
+    if (within(r, 13.6, 18.4))
+      return Math.floor((Math.atan2(y, x) / Math.PI + 1) * 8) % 2 ? M.white : M.signalRed;
+    return Math.min(Math.abs(x), Math.abs(y)) < 2 && r < 10 ? M.signalRed : 0;
+  });
+
 /** The ring on the ground under one who is up in the air: four pieces of it, and its middle. */
-export function below(): Volume {
-  const n = 37;
-  const c = n / 2;
-  return new Volume(n, n, 1).shape((x, y) => {
-    const [a, b] = [x - c, y - c];
-    const r = Math.hypot(a, b);
+export const below = (): Volume =>
+  ring((x, y, r) => {
     if (r < 2.4) return M.white;
-    if (!within(r, 13, 18) || Math.min(Math.abs(a), Math.abs(b)) < 3) return 0;
+    if (!within(r, 13, 18) || Math.min(Math.abs(x), Math.abs(y)) < 3) return 0;
     return r > 14.8 ? M.white : M.sky;
   });
-}
 
 const SPAN = 132;
 /** Where its propellers turn, from its own middle: ahead, to the side, up. */

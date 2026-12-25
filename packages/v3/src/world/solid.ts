@@ -289,7 +289,9 @@ export class Solid {
     const { m } = this;
     const { vol: before, model } = this;
     this.local(x, y, z);
-    const [a, b, c] = [p[0]!, p[1]!, p[2]!];
+    const a = p[0]!;
+    const b = p[1]!;
+    const c = p[2]!;
     r /= model.scale;
     const { sx, sy, sz, cells } = before;
     const far = r * r;
@@ -299,13 +301,17 @@ export class Solid {
     for (let k = Math.max(0, Math.floor(c - r)); k < Math.min(sz, c + r); k++) {
       const w = k + 0.5;
       const up = sq(w - c);
-      const [wx, wy, wz] = [m[8]! * w, m[9]! * w, m[10]! * w];
+      const wx = m[8]! * w;
+      const wy = m[9]! * w;
+      const wz = m[10]! * w;
       for (let j = Math.max(0, Math.floor(b - r)); j < Math.min(sy, b + r); j++) {
         const v = j + 0.5;
         const off = sq(v - b);
         // a row that the ball does not get to
         if (off + up > far) continue;
-        const [vx, vy, vz] = [m[4]! * v, m[5]! * v, m[6]! * v];
+        const vx = m[4]! * v;
+        const vy = m[5]! * v;
+        const vz = m[6]! * v;
         for (let i = x0, at = before.index(x0, j, k); i < x1; i++, at++) {
           const stuff = cells[at]!;
           if (!stuff) continue;

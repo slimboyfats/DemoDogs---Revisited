@@ -11,14 +11,16 @@ const COUNTS = 0.75;
  * and what comes next is one of its own. */
 const FLOWS = { over: 0.45, least: 5, part: 0.03 } as const;
 
-/** Where cubes come from that were somebody's: off a vehicle, or out of what a side has at home. */
-export type From = 'stolen' | 'raided';
+/** Where cubes come from that were somebody's: off a vehicle, off whoever had them off this one a
+ * moment ago, or out of what a side has at home. */
+export type From = 'stolen' | 'back' | 'raided';
 
-/** One count: how many it is by now, how many of them were on somebody else or in the planet of the
- * others, and the number of the count itself. */
+/** One count: how many it is by now, how many of them were on somebody else (or were one's own
+ * before that) or in the planet of the others, and the number of the count itself. */
 export interface Sum {
   n: number;
   stolen: number;
+  back: number;
   raided: number;
   no: number;
 }
@@ -30,7 +32,7 @@ interface Flow {
   till: number;
 }
 
-const sum = (): Sum => ({ n: 0, stolen: 0, raided: 0, no: 0 });
+const sum = (): Sum => ({ n: 0, stolen: 0, back: 0, raided: 0, no: 0 });
 const flow = (): Flow => ({ much: 0, at: -9, till: -9 });
 
 /**
@@ -59,7 +61,7 @@ export class Sums {
     const lot = f.much >= Math.max(FLOWS.least, goes ? s.n * FLOWS.part : 0);
     if (!goes) {
       if (!lot) return;
-      s.n = s.stolen = s.raided = 0;
+      s.n = s.stolen = s.back = s.raided = 0;
       s.no++;
       if (kind === 'lost') this.takers.clear();
       // and those that came just before it was one

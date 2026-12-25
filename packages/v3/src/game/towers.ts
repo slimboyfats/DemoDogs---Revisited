@@ -566,7 +566,7 @@ export class Towers implements Wonder {
     bout.rolled(whose, all);
     game.noise('jackpot', home.x, home.y);
     if (home.k === game.me.team)
-      game.news.push({ text: `TOWER HOME! +${all}`, big: true, tone: 'good' });
+      game.news.push({ text: `TOWER HOME! +${all * bout.times}`, big: true, tone: 'good' });
   }
 
   // ---- and up again

@@ -42,6 +42,8 @@ export interface Kind {
   readonly turns?: number;
   /** It is full of fireworks: they go up as it does, high over it. */
   readonly sparks?: boolean;
+  /** There is something to be read on it, from further off than one sees single blocks. */
+  readonly reads?: boolean;
   /** What part of the usual cubes there is to be had of it: snow and ice are big, and mostly air. */
   readonly pays?: number;
 }
@@ -63,7 +65,7 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['fence', { hold: 'loose', mass: 0.07 }],
   ['arrows', { hold: 'loose', mass: 0.08 }],
   ['wall', { hold: 'loose', mass: 0.8 }],
-  ['board', { hold: 'loose', mass: 1.6 }],
+  ['board', { hold: 'loose', mass: 1.6, reads: true }],
   ['cactus', { hold: 'loose', mass: 0.3 }],
   ['tnt', { hold: 'loose', mass: 0.2, bursts: 34 }],
   ['fuel', { hold: 'fixed', bursts: 30 }],

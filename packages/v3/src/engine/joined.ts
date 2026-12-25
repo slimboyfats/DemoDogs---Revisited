@@ -16,16 +16,22 @@ export interface Placed {
  * whose it is. */
 export function joined(l: readonly Placed[], size: Mesh['size']): Mesh {
   const kinds = new Map<Mesh, { base: number; sides: readonly number[] }>();
+  // (some may be the same but for a side that is not there: those have their faces in common)
+  const bases = new Map<Uint8Array, number>();
   let faceCount = 0;
   let quadCount = 0;
   for (const { mesh } of l) {
     quadCount += mesh.quadCount;
     if (kinds.has(mesh)) continue;
-    kinds.set(mesh, { base: faceCount, sides: sidesOf(mesh.quads) });
-    faceCount += mesh.faceCount;
+    let base = bases.get(mesh.faces);
+    if (base === undefined) {
+      bases.set(mesh.faces, (base = faceCount));
+      faceCount += mesh.faceCount;
+    }
+    kinds.set(mesh, { base, sides: sidesOf(mesh.quads) });
   }
   const faces = new Uint8Array(faceCount * 4);
-  for (const [mesh, { base }] of kinds) faces.set(mesh.faces, base * 4);
+  for (const [own, base] of bases) faces.set(own, base * 4);
   const quads = new Uint32Array(quadCount * 4);
   let o = 0;
   for (let side = 0; side < ORDER.length; side++)

@@ -29,6 +29,7 @@ import {
 import { Plain } from './plain';
 import { Cheers } from './cheers';
 import { POOL_FS, POOL_VS, Pools } from './pools';
+import { Flights, FLOWN_SUN_VS, FLOWN_VS } from './flights';
 import { PUFF_FS, PUFF_SUN_VS, PUFF_VS, Puffs } from './puffs';
 import { Screens } from './screens';
 import * as S from './shaders';
@@ -150,6 +151,8 @@ export class Renderer {
   /** Smoke, dust and fire in heaps. */
   readonly puffs: Puffs;
   readonly halos: Swarm;
+  /** Loose cubes that fly by themselves, if there are any (`of`). */
+  readonly flights: Flights;
   /** What tyres have left on the ground: these stay until they are cleared. */
   readonly marks = new Marks();
   /** Shade and light on the ground for this frame. */
@@ -200,6 +203,8 @@ export class Renderer {
     | 'pool'
     | 'cube'
     | 'cubeSun'
+    | 'flown'
+    | 'flownSun'
     | 'puff'
     | 'puffSun'
     | 'halo'
@@ -241,6 +246,9 @@ export class Renderer {
   /** The corner of the map of what moves, and one over its size. */
   private readonly shadowAt = new Float32Array(4);
   private readonly dusky = new Dusky();
+  /** All that hardly ever changes of what the programs are told, and how often it has. */
+  private readonly known = new Float32Array(64).fill(NaN);
+  private told = 0;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -280,6 +288,8 @@ export class Renderer {
       pool: make('pool', POOL_VS, POOL_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
       cubeSun: make('cubeSun', S.CUBE_SUN_VS, S.depthFS()),
+      flown: make('flown', FLOWN_VS, S.CUBE_FS),
+      flownSun: make('flownSun', FLOWN_SUN_VS, S.depthFS()),
       puff: make('puff', PUFF_VS, PUFF_FS),
       puffSun: make('puffSun', PUFF_SUN_VS, S.depthFS()),
       halo: make('halo', S.HALO_VS, S.HALO_FS),
@@ -307,6 +317,7 @@ export class Renderer {
     this.kept = new Kept(gl, this.store, takes, this.programs);
     this.cubes = new Swarm(gl);
     this.puffs = new Puffs(gl);
+    this.flights = new Flights(gl);
     this.halos = new Swarm(gl, true);
 
     this.matTex = texture(gl, gl.NEAREST);
@@ -442,11 +453,17 @@ export class Renderer {
     return this.kept.knows(area, high);
   }
 
+  /** The same, asked with numbers: for what is asked of each of many. */
+  sure(x0: number, y0: number, x1: number, y1: number, high: number): boolean {
+    return this.kept.sure(x0, y0, x1, y1, high);
+  }
+
   /** How big the blocks have to be of what is so far off. What counts is how far ahead of the eye it
    * is and not how far from it: towards its edges a picture shows all a good deal bigger. */
   size(x: number, y: number): number {
     const { from, ahead } = this;
-    const [dx, dy] = [x - from[0], y - from[1]];
+    const dx = x - from[0];
+    const dy = y - from[1];
     const deep = dx * ahead[0] + dy * ahead[1] + (MIDDLING - from[2]) * ahead[2];
     return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
   }
@@ -454,20 +471,25 @@ export class Renderer {
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
    * `ly` for each block it is high, its foot staying where it is. */
   draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
-    if (this.kept.reach < Infinity) {
-      const [x, y, z, r] = [m[12]!, m[13]!, m[14]!, h.reach];
-      if (!this.kept.knows(about(x, y, Math.min(r, 32)), Math.max(z, 0) + 32)) {
-        this.far(h, m, lx, ly);
-        return;
-      }
-    }
-    this.put(h, m, lx, ly);
+    if (this.about(h, m)) this.put(h, m, lx, ly);
+    else this.far(h, m, lx, ly);
   }
 
-  /** The same where one knows that all is known about the place. */
-  put(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+  /** Whether all is known about the place of a mesh that `m` puts there, so that it is not far off. */
+  about(h: Handle, m: Mat4): boolean {
+    const { kept } = this;
+    if (kept.reach === Infinity) return true;
+    const x = m[12]!;
+    const y = m[13]!;
+    const r = Math.min(h.reach, 32);
+    return kept.sure(x - r, y - r, x + r, y + r, Math.max(m[14]!, 0) + 32);
+  }
+
+  /** The same where one knows that all is known about the place. `shades`: it throws a shadow. */
+  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true): void {
     const { all } = this;
-    all.may = PASS.picture | PASS.glass | PASS.sun | (this.sunk ? SUNK : 0) | this.holes();
+    all.may =
+      PASS.picture | PASS.glass | (shades ? PASS.sun : 0) | (this.sunk ? SUNK : 0) | this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
   }
@@ -516,7 +538,8 @@ export class Renderer {
       this.plain.leave(a, b);
       if (this.living[0] || still.tufts) {
         const [x, y, z] = this.from;
-        const [mx, my] = [(a + 0.5) * SQUARE, (b + 0.5) * SQUARE];
+        const mx = (a + 0.5) * SQUARE;
+        const my = (b + 0.5) * SQUARE;
         this.blades.square(m[12]!, m[13]!, layer, Math.hypot(mx - x, my - y, z));
       }
     }
@@ -661,7 +684,8 @@ export class Renderer {
    */
   rehearse(draws: () => void): void {
     const { marks, pools } = this;
-    this.tries = true;
+    if (this.still.whole) this.store.readies();
+    this.tries = this.flights.tries = true;
     for (const l of [this.cubes, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
     this.puffs.add(0, 0, 0, 0, 0, 0, 0, 1, M.ash);
     pools.shade(0, 0, 0, 0, 0, 0, 0, 1);
@@ -669,7 +693,7 @@ export class Renderer {
     if (none) marks.lay(0, 0, 0, 0, 0, 0);
     draws();
     if (none) marks.clear();
-    this.tries = false;
+    this.tries = this.flights.tries = false;
   }
 
   /** Draw everything handed over since the last frame, and forget it. */
@@ -707,6 +731,11 @@ export class Renderer {
     this.dusky.begin(area, kept.slope);
     this.cubes.shade(this.dusky);
     this.puffs.shade(this.dusky);
+    const { of: flown } = this.flights;
+    if (flown?.n) {
+      flown.shades(kept.slope);
+      this.dusky.flecks(flown);
+    }
     all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
     const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
       all.pick(pass, { at: eye }, { from, to }),
@@ -744,7 +773,8 @@ export class Renderer {
     all.send(UNIT.u_things);
     this.cubes.send();
     const some = this.kept.reach < Infinity;
-    this.puffs.send();
+    this.puffs.send(eye);
+    this.flights.send();
     this.halos.send();
 
     bind(gl, UNIT.u_mats, this.matTex);
@@ -793,6 +823,7 @@ export class Renderer {
     for (const [l, name] of [
       [this.cubes, 'cubeSun'],
       [this.puffs, 'puffSun'],
+      [this.flights, 'flownSun'],
     ] as const) {
       if (!l.n) continue;
       gl.disable(gl.CULL_FACE);
@@ -800,7 +831,8 @@ export class Renderer {
       gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
       const [x, y, z] = this.sun;
       gl.uniform3f(p.u('u_eye'), x * 1e6, y * 1e6, z * 1e6);
-      l.draw();
+      if (l instanceof Flights) l.draw(p.u('u_now'));
+      else l.draw(true);
       gl.enable(gl.CULL_FACE);
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -817,6 +849,7 @@ export class Renderer {
     const { afar: beyond, plain } = this;
     beyond.drifts(this.sun, this.time);
     bind(gl, UNIT.u_clouds, beyond.clouds);
+    this.facts();
     const lit = (p: Program): void => this.tells(p, vp, eye);
     const up = Math.tan(cam.lens / 2);
     const flat = Math.hypot(way[0], way[1]) || 1;
@@ -827,6 +860,14 @@ export class Renderer {
     blocks('block', [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
+    if (some) {
+      // (before the ground: that lies under them, and is not worked out where they hide it)
+      p = programs.far.use();
+      lit(p);
+      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
+      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
+      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+    }
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
       const below = (p: Program): void => this.tells(p, mirror.vp, mirror.eye);
@@ -837,12 +878,14 @@ export class Renderer {
       for (const [l, name] of [
         [this.cubes, 'cube'],
         [this.puffs, 'puff'],
+        [this.flights, 'flown'],
       ] as const) {
         if (!l.n) continue;
         p = programs[name].use();
         below(p);
         gl.uniform4f(p.u('u_own'), 0, 0, 0, 0);
-        l.draw();
+        if (l instanceof Flights) l.draw(p.u('u_now'));
+        else l.draw();
       }
       gl.frontFace(gl.CCW);
       heaven();
@@ -856,16 +899,7 @@ export class Renderer {
       gl.uniform1f(p.u('u_level'), this.still.level);
       all.run(p, tops, UNIT.u_quads, UNIT.u_faces);
     }
-    if (some) {
-      p = programs.far.use();
-      lit(p);
-      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
-      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      gl.disable(gl.BLEND);
-      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
-      if (mirror) gl.enable(gl.BLEND);
-      plain.draw(lit);
-    }
+    if (some) plain.draw(lit);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     if (some) {
@@ -878,7 +912,7 @@ export class Renderer {
       lit(p);
       gl.uniform3fv(p.u('u_ground'), this.earth);
       gl.uniform2f(p.u('u_age'), ...this.marks.age);
-      this.marks.draw(gl, p.u('u_ice'));
+      this.marks.draw(gl, p.u('u_icy'));
     }
     if (this.pools.n) {
       gl.uniformMatrix4fv(programs.pool.use().u('u_vp'), false, vp);
@@ -889,6 +923,12 @@ export class Renderer {
       lit(p);
       leaves(p);
       this.cubes.draw();
+    }
+    if (this.flights.n) {
+      p = programs.flown.use();
+      lit(p);
+      leaves(p);
+      this.flights.draw(p.u('u_now'));
     }
     if (this.puffs.n) {
       p = programs.puff.use();
@@ -939,13 +979,39 @@ export class Renderer {
       },
       this.tries,
     );
-    const more = (this.cubes.n ? 2 : 0) + (this.puffs.n ? 2 : 0) + (this.halos.n ? 1 : 0);
+    const more =
+      (this.cubes.n ? 2 : 0) +
+      (this.flights.n ? 2 : 0) +
+      (this.puffs.n ? 2 : 0) +
+      (this.halos.n ? 1 : 0);
     const { rectangles, calls } = all.tally;
     this.drawn = { rectangles, calls: calls + more, sun: casts, above: 0 };
-    this.cubes.n = this.puffs.n = this.halos.n = this.rings.n = 0;
+    for (const l of [this.cubes, this.puffs, this.halos]) l.clear();
+    this.flights.of = null;
+    this.rings.n = 0;
     this.blades.end();
     all.clear();
     this.cuts = false;
+  }
+
+  /** See whether any of what hardly ever changes is not as it was: then every program is told. */
+  private facts(): void {
+    const { known, kept, afar, mirror } = this;
+    const { from, over, air = LOW } = afar.haze;
+    let i = 0;
+    let same = true;
+    for (const l of [this.day, this.sun, kept.slope, kept.stillAt, this.dusk, air, mirror.walls])
+      for (let k = 0; k < l.length; k++, i++) {
+        const v = Math.fround(l[k]!);
+        if (known[i] === v) continue;
+        known[i] = v;
+        same = false;
+      }
+    for (const v of [from, over]) {
+      if (known[i] !== Math.fround(v)) same = false;
+      known[i++] = v;
+    }
+    if (!same) this.told++;
   }
 
   /** What a program has to know of where all this is, by what light, and who looks at it. */
@@ -953,20 +1019,23 @@ export class Renderer {
     const { gl, kept, afar, plain, still, at } = this;
     const { reach } = kept;
     const some = reach < Infinity;
-    gl.uniform3fv(p.u('u_light'), this.day);
+    if (p.told !== this.told) {
+      p.told = this.told;
+      gl.uniform3fv(p.u('u_light'), this.day);
+      gl.uniform3fv(p.u('u_sun'), this.sun);
+      gl.uniform2fv(p.u('u_slope'), kept.slope);
+      gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
+      gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
+      gl.uniform3fv(p.u('u_dusk'), this.dusk);
+      gl.uniform2f(p.u('u_haze'), afar.haze.from, 1 / afar.haze.over);
+      gl.uniform3fv(p.u('u_air'), afar.haze.air ?? LOW);
+      gl.uniform3fv(p.u('u_walls'), this.mirror.walls);
+    }
     gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-    gl.uniform3fv(p.u('u_sun'), this.sun);
     gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
-    gl.uniform2fv(p.u('u_slope'), kept.slope);
-    gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
-    gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
     gl.uniform4fv(p.u('u_shadowAt'), this.shadowAt);
-    gl.uniform3fv(p.u('u_dusk'), this.dusk);
     gl.uniform3f(p.u('u_known'), at[0], at[1], some ? reach - SQUARE * 1.5 : 1e9);
-    gl.uniform2f(p.u('u_haze'), afar.haze.from, 1 / afar.haze.over);
-    gl.uniform3fv(p.u('u_air'), afar.haze.air ?? LOW);
     gl.uniform4fv(p.u('u_drift'), afar.drift);
-    gl.uniform3fv(p.u('u_walls'), this.mirror.walls);
     if (!some) return;
     gl.uniform4f(p.u('u_fade'), at[0], at[1], reach * OVER.from, reach * OVER.to);
     gl.uniform4fv(p.u('u_whole'), plain.at);
@@ -995,6 +1064,7 @@ export class Renderer {
     bind(gl, UNIT.u_mats, this.matTex);
     afar.drifts(this.sun, this.time);
     this.mirror.make(eye, (vp, side, points) => {
+      this.facts();
       this.planes = sides(vp);
       this.from = eye;
       this.ahead = side.way;
