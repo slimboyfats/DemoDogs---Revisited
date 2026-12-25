@@ -33,6 +33,7 @@
     <link rel="stylesheet" href="/src/ui/arena.css" />
     <link rel="stylesheet" href="/src/ui/wear.css" />
     <link rel="stylesheet" href="/src/ui/stacks.css" />
+    <link rel="stylesheet" href="/src/ui/moves.css" />
     <link rel="stylesheet" href="/src/ui/big.css" />
   </head>
   <body>
@@ -244,7 +245,10 @@
         <button class="slab go" id="so-be-it">OK</button>
       </div>
     </div>
-    <div id="loading"><canvas class="logo"></canvas><span>Building the arena</span><i></i></div>
+    <div id="wipe" hidden></div>
+    <div id="loading">
+      <canvas class="logo"></canvas><span>Building the arena</span><b></b><small></small><i></i>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import { landOf, type Hills } from '../engine/afar';
-import { settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
+import { cut, settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
 import type { Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
@@ -47,7 +47,9 @@ export type Job =
       bears: number;
       propped: boolean;
     }
-  | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number };
+  | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number }
+  /** Cut into cubes, about so many blocks along each side (game/magnets.ts). */
+  | { kind: 'cut'; cells: Uint8Array; size: Size; edge: number };
 
 export type Size = readonly [number, number, number];
 
@@ -62,6 +64,7 @@ export interface Done {
   square: SquareMade;
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
+  cut: { readonly bits: readonly Bit[] };
 }
 
 /** A vehicle with the pictures of all its parts, by their blocks: many a part is there twice. */
@@ -134,6 +137,8 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         );
       case 'shatter':
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
+      case 'cut':
+        return { bits: cut(volumeOf(job.cells, job.size), job.edge) };
     }
   };
   return done() as Done[J['kind']];

@@ -1155,11 +1155,11 @@ export class Bout {
     const { time, stacks } = game;
     if (!stacks) {
       this.scrap.draw(r, cam);
-      if (!game.podium) this.pads.draw(r, area);
+      if (!game.waiting) this.pads.draw(r, area);
       this.drops.draw(r);
       this.twists.draw(r);
       this.wonder?.draw(r);
-      this.below.draw(r);
+      if (!game.waiting) this.below.draw(r);
     }
     if (!this.teams) return;
     const me = game.shown();

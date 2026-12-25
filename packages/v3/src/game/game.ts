@@ -38,6 +38,7 @@ import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
+import { Magnets } from './magnets';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
@@ -264,6 +265,7 @@ export interface Noise {
     | 'lap'
     | 'finish'
     | 'time'
+    | 'snap'
     | 'suspense'
     | 'triumph'
     | 'bark'
@@ -414,6 +416,8 @@ export class Game {
   readonly errands: Errands;
   readonly mender: Mender;
   private readonly healing: Healing;
+  /** Those that are put together before one's eyes. */
+  readonly magnets = new Magnets(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery = new Finery(this);
@@ -620,6 +624,11 @@ export class Game {
     return !by || by.driven ? 1 : GENTLE;
   }
 
+  /** So many seconds until one sees how a round came out, once it is over. */
+  get cuts(): number {
+    return this.bout?.over && !this.stacks ? CUTS - this.late : Infinity;
+  }
+
   /** Where all there is to be heard is heard from, and which way those ears look: with the picture. */
   get ear(): { readonly x: number; readonly y: number; readonly a: number } {
     const { me, view, stacks } = this;
@@ -643,6 +652,7 @@ export class Game {
     const crew = typeof who === 'string' ? [who] : who.crew;
     this.podium = this.stacks = null;
     this.late = 0;
+    this.magnets.clear();
     this.heat = heat;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     if (!this.fresh || party) this.clear();
@@ -687,7 +697,7 @@ export class Game {
     // in an arena those who drive stand where they are seen best, until it begins
     const { bout, me, people } = this;
     const l = [me, ...people.filter((v) => v !== me)];
-    for (const [k, v] of l.entries()) this.lets(v, bout?.poses(k) ?? v);
+    for (const [k, v] of l.entries()) this.lets(v, bout?.poses(k) ?? v, DROP);
     this.drivers = makes.map((m, i) =>
       i >= this.first
         ? null
@@ -700,12 +710,13 @@ export class Game {
     this.news.length = 0;
     this.view.jump();
     this.stocks.strips((m) => this.finery.coat(m));
+    if (bout) this.magnets.readies([...l, ...this.vehicles]);
   }
 
-  /** One is let down out of the air at a place, on to its springs. */
-  private lets(v: Vehicle, { x, y, a }: Stand): void {
+  /** One is let down on to its springs at a place, out of the air from so high up. */
+  private lets(v: Vehicle, { x, y, a }: Stand, high: number): void {
     Object.assign(v, { x, y, a, vx: 0, vy: 0, vz: 0, spin: 0 });
-    v.z = this.world.height(x, y) + DROP;
+    v.z = this.world.height(x, y) + high;
   }
 
   /** Who is raced against. There is not room for everyone: a few sit out, others with each race, and
@@ -763,9 +774,11 @@ export class Game {
     const { bout, vehicles } = this;
     if (!bout) return;
     for (const [i, v] of vehicles.entries()) {
-      if (v.driven) this.lets(v, bout.starts(i));
+      // there one is put together out of one's blocks
+      if (v.driven) this.lets(v, bout.starts(i), 0);
       this.arms.give(v, 'missile', ARMED.first);
     }
+    this.magnets.starts();
     this.view.jump();
   }
 
@@ -948,6 +961,7 @@ export class Game {
     this.time += this.dt;
     const tick = this.tick++;
     if (this.stacks) return this.counted(this.stacks, tick);
+    this.magnets.step();
     if (!this.waiting) this.count();
     const running = !this.waiting && this.race.running;
     for (let i = 0; i < this.vehicles.length; i++) {
@@ -2500,11 +2514,15 @@ export class Game {
       this.bout?.smash.lands(v, high);
       return;
     }
-    if (this.fx.seen(v.x, v.y)) this.fx.thump(v.x, v.y, v.z, thump, this.world.land.top(v.x, v.y));
-    this.fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
-    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
-    if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
-    if (this.waiting && v === this.me && thump > 120) this.bark(v);
+    // of one that is still to be put together one neither sees nor hears it
+    if (!this.magnets.holds(v)) {
+      const { fx, world } = this;
+      if (fx.seen(v.x, v.y)) fx.thump(v.x, v.y, v.z, thump, world.land.top(v.x, v.y));
+      fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
+      if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
+      if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
+      if (this.waiting && v === this.me && thump > 120) this.bark(v);
+    }
     if (v.spec.kind !== 'mech' || thump < 130) return;
     // so many tons on two feet: whatever is under them is sorry
     this.world.scare(v.x, v.y, 110);
@@ -2753,17 +2771,18 @@ export class Game {
     if (!this.podium) this.crates.draw(r, near);
     this.mines.draw(r, near);
     for (const v of this.vehicles) {
-      if (v.away) continue;
-      if (this.flickers(v)) continue;
       // one of them throws a long shadow
-      if (!within(grown(area, 130), v.x, v.y)) continue;
+      if (v.away || !within(grown(area, 130), v.x, v.y)) continue;
+      const made = this.magnets.draws(r, v);
+      if (this.flickers(v)) continue;
       const is = this.shown(v);
-      is.settle().draw(r, v.running);
+      if (!made) is.settle().draw(r, v.running);
       if (v.alive) v.load?.draw(r, is);
       this.finery.draw(v, is);
       this.under(is);
       if (is.boosting) this.flares(is);
     }
+    this.magnets.leftovers(r);
     this.arms.draw(r, area);
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
@@ -2789,8 +2808,10 @@ export class Game {
     r.frame(cam);
   }
 
-  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. */
+  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it; and one
+   * that is still being put together has nothing on it. */
   flickers(v: Vehicle): boolean {
+    if (this.magnets.holds(v)) return true;
     return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
   }
 

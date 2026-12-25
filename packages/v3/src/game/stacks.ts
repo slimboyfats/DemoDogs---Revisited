@@ -449,17 +449,7 @@ export class Stacks {
       if (late <= 0) {
         if (gone && (l[o + 2]! > this.z + BANG.rows * EDGE || own > 256 * BANG.stays)) continue;
         const turn = a + ((own & 7) - 3.5) * 0.02;
-        r.cubes.add(
-          l[o]!,
-          l[o + 1]!,
-          l[o + 2]!,
-          EDGE * 1.03,
-          turn,
-          0,
-          m,
-          (globalThis as any).LIT ?? 0,
-          tone,
-        );
+        r.cubes.add(l[o]!, l[o + 1]!, l[o + 2]!, EDGE * 1.03, turn, 0, m, this.lit, tone);
         continue;
       }
       const u = 1 - late / takes;

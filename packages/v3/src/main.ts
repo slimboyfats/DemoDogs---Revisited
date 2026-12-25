@@ -45,6 +45,8 @@ import { Crowning } from './ui/podium';
 import { Sheet } from './ui/sheet';
 import { Counting } from './ui/stacks';
 import { Standings } from './ui/standings';
+import { pictured } from './ui/where';
+import { until, Wipe } from './ui/wipe';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
 import { Stocks } from './game/stocks';
@@ -73,6 +75,15 @@ function curtain(name: WorldName): void {
   builds(0);
   const { title, orders } = worldOf(name);
   hang(orders ? `On the way: ${title}` : `Building the ${title.toLowerCase()}`);
+}
+/** The same from one arena to the next, with a picture of it. */
+function postcard(name: WorldName): void {
+  curtain(name);
+  pictured(loading, name);
+  const { title, says } = worldOf(name);
+  loading.querySelector('b')!.textContent = title;
+  loading.querySelector('small')!.textContent = says;
+  loading.classList.add('shot');
 }
 
 /** Say on the screen what went wrong: a phone has no console to look in. */
@@ -359,11 +370,17 @@ async function play(open: Site): Promise<void> {
     // one may have left the others on the way there
     if (!online && picker.open) picker.at(name, own);
   };
-  /** The same with nothing else to be seen meanwhile. */
-  const hop = async (name: WorldName): Promise<void> => {
-    curtain(name);
-    await travel(name, builds);
+  /** On the way from one screen to another blocks fly by. */
+  const wipe = new Wipe((comes) => sound?.tap(comes ? 'comes' : 'leaves'));
+  /** The same with a picture of it to be seen meanwhile, which then goes to pieces. */
+  const hop = async (name: WorldName, does: () => void): Promise<void> => {
+    const there = travel(name, builds);
+    await wipe.over(() => postcard(name));
+    await there;
+    void wipe.off(name);
     loading.hidden = true;
+    loading.classList.remove('shot');
+    does();
   };
   const settings = $('#settings');
   const full = new Full(set.full, (wants) => {
@@ -374,6 +391,7 @@ async function play(open: Site): Promise<void> {
   const parks = (): void => {
     settings.hidden = true;
     dressing.open = false;
+    counting.close();
     board.close();
     standings.close();
     crowning.close();
@@ -389,6 +407,7 @@ async function play(open: Site): Promise<void> {
     full.goes();
     settings.hidden = true;
     picker.open = false;
+    counting.close();
     board.close();
     standings.close();
     crowning.close();
@@ -429,8 +448,10 @@ async function play(open: Site): Promise<void> {
   };
   const again = (): void => {
     if (online) online.soon(() => online?.room.begin());
-    else start(game.mark.make);
+    else void wipe.over(() => start(game.mark.make));
   };
+  /** Back to where one picks a vehicle, or away from the others. */
+  const leaves = (): void => void wipe.over(() => (online ? apart() : pick()), true);
   /** Whoever drives alone is in another cup now, or in none: one that is not over is kept, to go on
    * with. */
   const takes = (next: Cup | null): void => {
@@ -445,6 +466,7 @@ async function play(open: Site): Promise<void> {
       if (online) return online.plans({ world: name, laps }, told);
       takes(null);
       await travel(name, told);
+      void wipe.off(name);
     },
     cup: async (rules, told) => {
       const from = here(rules);
@@ -486,27 +508,25 @@ async function play(open: Site): Promise<void> {
       });
       return;
     }
-    await hop(to);
-    again();
+    await hop(to, () => start(game.mark.make));
   };
   const board = new Board(
     game,
     again,
     () => {
-      if (!online) pick();
-      else if (online.room.mine) online.soon(() => online?.room.end());
-      else apart();
+      if (online?.room.mine) online.soon(() => online?.room.end());
+      else leaves();
     },
     () => void further(),
   );
   const picker = new Picker(ride, {
     look: (m) => {
       if (online) return online.drives(m);
-      game.lineUp(m, heat());
+      game.magnets.swaps(() => game.lineUp(m, heat()));
       dressing.suits();
     },
     elsewhere,
-    play: start,
+    play: (make) => void wipe.over(() => start(make)),
     anew: () => {
       if (!own) return;
       const rules = rulesOf(own);
@@ -544,11 +564,11 @@ async function play(open: Site): Promise<void> {
       else void crowns();
     },
     leaves: () => {
-      if (online) apart();
+      if (online) leaves();
       else
         void leads(() => {
           if (own && !nextOf(own)) takes(null);
-          pick();
+          leaves();
         });
     },
   });
@@ -558,24 +578,25 @@ async function play(open: Site): Promise<void> {
     if (!was) return;
     standings.waits();
     await blocks(was);
-    if (!standings.open) return;
-    const { make } = game.mark;
-    standings.close();
-    game.lineUp(make, heat());
-    game.crowns(bestOf(was), ahead(was));
-    crowning.show(was, make, online?.company ?? null);
+    await wipe.over(() => {
+      if (!standings.open) return;
+      const { make } = game.mark;
+      standings.close();
+      game.lineUp(make, heat());
+      game.crowns(bestOf(was), ahead(was));
+      crowning.show(was, make, online?.company ?? null);
+    });
   };
   const counting = new Counting(game);
   const crowning = new Crowning(game, {
     onward: () => {
       if (online) return online.looked();
       if (own) takes({ from: here(rulesOf(own)), done: [] });
-      pick();
+      leaves();
     },
     leaves: () => {
-      if (online) return apart();
-      takes(null);
-      pick();
+      if (!online) takes(null);
+      leaves();
     },
   });
   seats();
@@ -632,12 +653,13 @@ async function play(open: Site): Promise<void> {
         parks();
         loading.hidden = true;
         lobby.open = true;
-        if (!after) return;
+        if (!after) return void wipe.off();
         picker.open = false;
         comesIn(after);
         standings.show(after, game.mark.make, online?.company ?? null);
       },
       begins: () => {
+        void wipe.off();
         drives();
         dressing.begins();
         announces();
@@ -799,10 +821,16 @@ async function play(open: Site): Promise<void> {
   press('#on', () => undefined);
   press('#tow', () => (hands.tow = true));
   press('#over', () => (online ? online.room.end() : again()));
-  press('#quit', () => (online ? apart() : pick()));
+  press('#quit', leaves);
   press('#test', () => {
-    again();
+    if (online) again();
+    else start(game.mark.make);
     test.start();
+  });
+  // whatever is tapped is heard, but for what one drives with
+  document.addEventListener('click', ({ target }) => {
+    const b = (target as Element).closest('button');
+    if (b && !b.closest('#hud')) sound?.tap(b.matches('.go') ? 'go' : 'tap');
   });
   const test = new SpeedTest($('#speed'), () => `${r.chip}, copies ${r.ways}`, {
     sharpen,
@@ -946,13 +974,15 @@ async function play(open: Site): Promise<void> {
     }
     sound?.hear(game.noises, game.ear);
     game.noises.length = 0;
+    // the wall stands by the time one sees how it came out
+    if (game.cuts < wipe.comes) void wipe.over(() => until(() => game.cuts === Infinity));
     counting.draw();
     if (game.waiting) {
       sound?.quiet();
       crowning.draw();
       return;
     }
-    if (game.stacks) sound?.quiet();
+    if (game.stacks || game.magnets.holds(game.me)) sound?.quiet();
     else sound?.engines(game, game.ear);
     // what was won in the last moment is told when one knows how it came out
     if (!game.stacks || counting.told()) dressing.step(ms);
