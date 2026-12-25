@@ -5,7 +5,7 @@ import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
 import type { Heist } from './heist';
-import type { Horses } from './horses';
+import type { Horse, Horses } from './horses';
 import type { Pair } from './pair';
 import type { Rocket } from './rocket';
 import { phones } from './testing';
@@ -81,7 +81,8 @@ test('and the same one at the fair, with the giant wheel on its way through all 
     const a = Math.atan2(y, x);
     Object.assign(v, { x: -Math.cos(a) * 60, y: -Math.sin(a) * 60, a });
     Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
-    expect((wonder as Wheel).rammed(v, 560)).toBe(true);
+    const wheel = wonder as Wheel;
+    expect(wheel.rammed(v, 560, wheel.s)).toBe(true);
   });
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
@@ -89,7 +90,7 @@ test('and the same one at the fair, with the giant wheel on its way through all 
 });
 
 test('and with the horses of a carousel run off, one of them run down and one burst in a blast', () => {
-  let left = 0;
+  const gone: number[] = [];
   const [one, two, three] = phones('fair', ['bruiser', 'mule', 'mech'], 9, (game) => {
     const horses = (game.bout!.great as Pair).second as Horses;
     const ride = horses.rides[0]!;
@@ -97,19 +98,23 @@ test('and with the horses of a carousel run off, one of them run down and one bu
     const { x, y } = ride.s;
     Object.assign(v, { x: x + 180, y, z: 0, a: Math.PI, vx: -420, vy: 0, safe: 0 });
     const step = horses.step.bind(horses);
-    let runs = 0;
+    let [runs, had] = [0, 0];
     horses.step = (dt) => {
       step(dt);
-      left = ride.horses.length;
-      const [first, second] = ride.horses;
-      if (ride.does !== 'runs' || !second || ++runs < 240) return;
-      runs = -1e6;
-      Object.assign(v, { x: first!.x, y: first!.y, vx: 300, vy: 0 });
-      game.blast(second.x, second.y, second.z + 30, 26, game.people[1]);
+      if (ride.does === 'runs') runs++;
+      if (runs === 240) {
+        // one that is on the ground just now, and the one that is furthest from there
+        const { x, y } = ride.horses.reduce((a, b) => (b.z < a.z ? b : a));
+        const far = (h: Horse): number => Math.hypot(h.x - x, h.y - y);
+        const other = ride.horses.reduce((a, b) => (far(b) > far(a) ? b : a));
+        had = ride.horses.length;
+        Object.assign(game.people[0]!, { x, y, z: 0, vx: 300, vy: 0 });
+        game.blast(other.x, other.y, other.z + 30, 26, game.people[1]);
+      } else if (runs === 260) gone.push(had - ride.horses.length);
     };
   });
-  expect(left).toBeGreaterThan(2);
-  expect(left).toBeLessThan(7);
+  expect(gone.length).toBeGreaterThanOrEqual(3);
+  for (const n of gone) expect(n).toBeGreaterThanOrEqual(2);
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

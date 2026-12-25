@@ -37,7 +37,7 @@ describe('the giant wheel', () => {
   /** One of the others sends it off that way. */
   const sent = (v: Vehicle, a: number): void => {
     stage.put(v, -Math.cos(a) * 60, -Math.sin(a) * 60, a, 480);
-    wheel().rammed(v, 480);
+    wheel().rammed(v, 480, wheel().s);
   };
   /** Which way a side's home is, as seen from the middle. */
   const homeward = (team: number): number => {
@@ -81,7 +81,7 @@ describe('the giant wheel', () => {
     expect(left).toBeGreaterThan(1100);
     expect(left).toBeLessThan(1500);
     // the next one to push it on in there has nothing of it
-    if (wheel().bound !== null) wheel().rammed(me, 400);
+    if (wheel().bound !== null) wheel().rammed(me, 400, wheel().s);
     stage.goes(1, still);
     expect(planet.n).toBeGreaterThan(left - 40);
   });

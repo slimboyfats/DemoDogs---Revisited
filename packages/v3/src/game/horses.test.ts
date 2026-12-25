@@ -3,6 +3,7 @@ import type { Horse, Horses } from './horses';
 import type { Pair } from './pair';
 import { alone, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
+import type { Wheel } from './wheel';
 
 const still = (): Partial<Controls> => ({});
 
@@ -91,6 +92,22 @@ describe('the horses of the fair’s carousels', () => {
     expect(inside).toBeLessThan(12);
   });
 
+  it('come together again when nobody is near', () => {
+    const { horses } = rams();
+    stage.goes(1.2, () => ({ gas: 1, want: 0 }));
+    // whoever that was is gone
+    stage.put(me, 0, -1200, 0);
+    const n = horses.length;
+    const wide = (): number => {
+      const [x, y] = [0, 1].map((k) => horses.reduce((m, h) => m + (k ? h.y : h.x), 0) / n);
+      return Math.max(...horses.map((h) => Math.hypot(h.x - x!, h.y - y!)));
+    };
+    const was = wide();
+    stage.goes(7, still);
+    expect(horses).toHaveLength(n);
+    expect(wide()).toBeLessThan(was * 0.8);
+  });
+
   it('are whoever’s runs them down, and one after another is worth more', () => {
     const { game } = stage;
     const { horses } = rams();
@@ -107,16 +124,57 @@ describe('the horses of the fair’s carousels', () => {
     }
     expect(got[0]).toBeGreaterThan(30);
     expect(got[2]).toBeGreaterThan(got[0]! * 1.6);
-    expect(game.deeds.of('catch')).toBe(3);
+    // (one that ran with it may have been in the way too)
+    expect(game.deeds.of('catch')).toBeGreaterThanOrEqual(3);
+  });
+
+  it('are run down in the middle of a hop too, but not of a leap', () => {
+    const { horses } = rams();
+    stage.goes(1.4, still);
+    const [low, high] = [horses[0]!, horses[1]!];
+    for (const [h, up] of [
+      [low, 30],
+      [high, 120],
+    ] as const) {
+      stage.put(me, 0, -1200, 0);
+      h.hops(h.heads, 0, up, 0.5, 0);
+      stage.goes(0.2, still);
+      expect(h.z).toBeGreaterThan(up * 0.8);
+      stage.put(me, h.x, h.y, 0, 300);
+      stage.goes(1 / 60, still);
+    }
+    expect(horses).not.toContain(low);
+    expect(horses).toContain(high);
   });
 
   it('burst in a blast, and are theirs who set that off', () => {
     const { horses } = rams();
     stage.goes(1.4, still);
-    const h = horses[0]!;
+    const { deeds } = stage.game;
+    const [h, n] = [horses[0]!, deeds.of('catch')];
     all().blown(h.x + 10, h.y, h.z + 20, 30, me);
     expect(horses).not.toContain(h);
-    expect(stage.game.deeds.of('catch')).toBe(1);
+    expect(deeds.of('catch')).toBe(n + 1);
+  });
+
+  it('burst under the giant wheel, and are theirs who pushed that', () => {
+    const { game } = stage;
+    const { horses } = rams();
+    const wheel = (game.bout!.great as Pair).first as Wheel;
+    // (that one was not told of what happened to the carousel)
+    expect(wheel.going).toBe(false);
+    stage.put(me, wheel.x - 60, wheel.y, 0, 560);
+    expect(wheel.rammed(me, 560, wheel.s)).toBe(true);
+    stage.goes(0.3, still);
+    const h = horses[0]!;
+    const n = game.deeds.of('catch');
+    stage.put(me, 0, -1200, 0);
+    // it is right in its way
+    const { x, y, vx, vy } = wheel;
+    Object.assign(h, { x: x + vx * 0.2, y: y + vy * 0.2, vx: 0, vy: 0 });
+    stage.goes(0.3, still);
+    expect(horses).not.toContain(h);
+    expect(game.deeds.of('catch')).toBeGreaterThan(n);
   });
 
   it('are tired after a while and anybody’s, and later the next carousel comes down', () => {
@@ -128,7 +186,10 @@ describe('the horses of the fair’s carousels', () => {
     expect(ride.does).toBe('away');
     expect(all().hoard).toBeNull();
     // (it comes down on nobody)
-    stage.goes(18, still);
+    for (let t = 0; t < 18; t += 0.5) {
+      stage.put(me, was.x, was.y, 0);
+      stage.goes(0.5, still);
+    }
     expect(ride.does).toBe('away');
     stage.put(me, 0, 1200, 0);
     stage.goes(5, still);

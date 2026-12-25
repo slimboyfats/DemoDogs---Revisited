@@ -216,6 +216,8 @@ export class Balls {
       this.strikes(w, v, at, c, s);
     }
     game.arms.missiles.shaken(x, y, z, 34);
+    // what runs, sails or flies about is nothing that stands there
+    bout.great?.blown?.(x, y, z, BALL * 0.45, by);
     game.world.near(x, y, BALL * 0.45, (o) => this.breaks(w, o, at, c, s));
     if (
       !((w.spares.get('planet') ?? 0) > game.time) &&

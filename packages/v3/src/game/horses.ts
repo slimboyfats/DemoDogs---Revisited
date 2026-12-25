@@ -14,8 +14,10 @@ import type { Hoard, Mark, Moving, Offer, Wonder } from './wonder';
 /** Whoever drives into a carousel that fast has it fly apart, and so many cubes of it are theirs. */
 const BREAKS = { from: 90, worth: 90 } as const;
 /** So many horses run off from it, for so many seconds; how many cubes there are in one, and in the
- * one of gold that is among them; and how fast somebody has to come to have one burst. */
-const HERD = { n: 8, for: 17, worth: 45, gilt: 140, from: 100 } as const;
+ * one of gold that is among them; how fast somebody has to come to have one burst; and how high over
+ * a vehicle one still is in its way: a hop is no way out, or one drove right under them half of the
+ * time, but a leap is. */
+const HERD = { n: 8, for: 17, worth: 45, gilt: 140, from: 100, over: 34 } as const;
 /** How they leap out of it: how far, how high, and for how many seconds. */
 const OUT = { far: 250, up: 96, takes: 0.95 } as const;
 /** How they go on from there: how high a hop is, how many seconds it takes, and how long they stand
@@ -23,11 +25,13 @@ const OUT = { far: 250, up: 96, takes: 0.95 } as const;
 const HOPS = { up: 30, takes: 0.5, stands: 0.07, rocks: 0.32, turns: 9 } as const;
 /** How fast: with nobody near, and away from somebody who is; how much of that is gone by the time
  * they are tired out, and how much faster the golden one is. */
-const RUNS = { calm: 150, flees: 290, tires: 0.42, gilt: 1.12 } as const;
+const RUNS = { calm: 120, flees: 210, tires: 0.42, gilt: 1.25 } as const;
 /** From how far they shy at somebody and how much that turns them round; how far from the boards and
  * from a dome they do; how much they like to go on as they went, and how much of a turn is up to the
  * dice. */
-const SHIES = { sees: 460, by: 3, edge: 320, home: 150, on: 0.8, wild: 0.7 } as const;
+const SHIES = { sees: 360, by: 3, edge: 320, home: 150, on: 0.8, wild: 0.7 } as const;
+/** With nobody near they come together again: how much that turns them round, and from how far off. */
+const FLOCKS = { by: 1.1, from: 130 } as const;
 /** What stands in their way they leap over, so much higher than that is, if it is no higher than so
  * much; else they try another way. */
 const OVER = {
@@ -39,10 +43,14 @@ const OVER = {
  * left of the round. */
 const COMES = { after: 15, last: 24 } as const;
 /** How long those nobody drives leave a carousel alone (game/turns.ts); what they see in one and in a
- * horse, beside what is in it, how many of a side are after those, how fast they think they get
- * there, and how many seconds before the end it is too late. */
+ * horse, beside what is in it, how many of a side are after those, for how many seconds one of them has
+ * enough of it who ran one down, how fast they think they get there, and how many seconds before the
+ * end it is too late. */
 const RESTS: Rests = { first: 24, driver: 4, others: 8, own: 16 };
-const SEEMS = { ride: 190, horse: 1.8, each: 2, fast: 520, ahead: 0.7, last: 14 } as const;
+const SEEMS = {
+  ...{ ride: 190, horse: 1.8, each: 2, sated: 7 },
+  ...{ fast: 520, ahead: 0.7, last: 14 },
+} as const;
 /** So far about a carousel nothing else comes down. */
 const KEEPS = 170;
 /** From how far off one is told of it. */
@@ -158,6 +166,8 @@ export class Horses implements Wonder {
   private readonly turns: Turns;
   /** Which of them each of those nobody drives is after, in the order of the game's vehicles. */
   private readonly after: (Horse | null)[] = [];
+  /** Until when each of them has enough of it, by the game's clock. */
+  private readonly sated: number[] = [];
   private tick = 0;
 
   constructor(
@@ -226,7 +236,7 @@ export class Horses implements Wonder {
     const mates = after.filter((o, i) => o && !bout.foes(v, game.vehicles[i]!));
     let best: Horse | null = null;
     let least = Infinity;
-    if (mates.length < SEEMS.each)
+    if (mates.length < SEEMS.each && game.time >= (this.sated[who] ?? 0))
       for (const h of this.horses()) {
         const far = Math.hypot(h.x - v.x, h.y - v.y) * (h.gilt ? 0.6 : 1);
         if (far < least && !mates.includes(h)) [best, least] = [h, far];
@@ -347,7 +357,7 @@ export class Horses implements Wonder {
       const v = this.catches(h);
       if (v) this.bursts(horses, h, v);
       else if (h.stands && tired === 1) this.bursts(horses, h, null);
-      else if (h.stands) this.goes(h, tired);
+      else if (h.stands) this.goes(h, horses, tired);
       else if (h.gilt && this.tick % 7 === 0 && game.fx.seen(h.x, h.y))
         glints(game.fx, h.x, h.y, 26, h.z + 60);
     }
@@ -368,15 +378,16 @@ export class Horses implements Wonder {
       const [dx, dy] = [h.x - v.x, h.y - v.y];
       if (Math.abs(dx) > 120 || Math.abs(dy) > 120) continue;
       const { long, wide, low, high } = v.spec.hull;
-      if (h.z > v.z + high + 8 || h.z + PONY.high * PONY.big < v.z + low) continue;
+      if (h.z > v.z + high + HERD.over || h.z + PONY.high * PONY.big < v.z + low) continue;
       const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
       if (Math.abs(dx * c + dy * s) < long + 18 && Math.abs(dy * c - dx * s) < wide + 16) return v;
     }
     return null;
   }
 
-  /** The next hop: away from whoever is near, from the boards and the domes, and else on as before. */
-  private goes(h: Horse, tired: number): void {
+  /** The next hop: away from whoever is near, from the boards and the domes, and else on as before and
+   * back to the others. */
+  private goes(h: Horse, all: readonly Horse[], tired: number): void {
     const { game, bout } = this;
     const { sees, by, edge, home, on, wild } = SHIES;
     const { x, y } = h;
@@ -391,6 +402,11 @@ export class Horses implements Wonder {
       if (k <= 0 || !v.alive || v.away) continue;
       near = Math.max(near, k);
       shies(v.x, v.y, k * by);
+    }
+    if (!near) {
+      const n = all.length;
+      const [mx, my] = [all.reduce((m, o) => m + o.x, 0) / n, all.reduce((m, o) => m + o.y, 0) / n];
+      if (Math.hypot(mx - x, my - y) > FLOCKS.from) shies(mx, my, -FLOCKS.by);
     }
     const room = bout.arena.inside(x, y);
     if (room < edge) shies(x * 2, y * 2, (1 - room / edge) * by);
@@ -461,6 +477,7 @@ export class Horses implements Wonder {
     const [u, w] = by ? [by.vx * 0.5 + vx * 0.3, by.vy * 0.5 + vy * 0.3] : [vx * 0.3, vy * 0.3];
     if (by) {
       bout.smash.breaks(by, s, { x, y, z: z + 30 });
+      this.sated[game.who(by)] = game.time + SEEMS.sated;
       game.did(by, 'catch');
     }
     game.ruins.bits(s, u, w, 1.2);
@@ -499,6 +516,7 @@ export class Horses implements Wonder {
 
   *print(): Generator<number> {
     yield* this.turns.print();
+    yield this.sated.reduce((n, t) => n + t, 0);
     for (const r of this.rides) {
       yield DOES.indexOf(r.does);
       yield r.t;
