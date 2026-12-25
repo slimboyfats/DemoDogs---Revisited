@@ -1,3 +1,4 @@
+import { EXACTLY, ROUGHLY } from './digits';
 import { CROSSED, GIVEN, SHARED } from './edges';
 import { bind, colorTarget, drop, Program, type Target } from './gl';
 import { HEAD, SHEET_VS } from './shaders';
@@ -287,7 +288,8 @@ function boxOf({ rings, n }: Through, wide: number, high: number): Box {
 const SMOOTHED = `
 ${SHARED}
 ${CROSSED}
-vec4 smoothed(vec4 c, vec4 l, vec4 r, vec4 o, vec4 u, vec2 point, vec2 last) {
+${ROUGHLY}
+vec4 smoothed(vec4 c, vec4 l, vec4 r, vec4 o, vec4 u, highp vec2 point, highp vec2 last) {
   bvec4 even;
   vec4 much = shared(c.a, vec4(l.a, r.a, o.a, u.a), even);
   if (any(even)) {
@@ -296,6 +298,7 @@ vec4 smoothed(vec4 c, vec4 l, vec4 r, vec4 o, vec4 u, vec2 point, vec2 last) {
   }
   return much;
 }
+${EXACTLY}
 `;
 
 /** The picture point by point with its edges smoothed, for what looks in between its points. */
@@ -304,6 +307,7 @@ uniform mediump sampler2D u_from;
 uniform vec4 u_point;          // how broad a point of it is, and where its last ones are
 out vec4 o_color;
 ${SMOOTHED}
+${ROUGHLY}
 vec4 seen(ivec2 p) { return texelFetch(u_from, clamp(p, ivec2(0), ivec2(u_point.zw / u_point.xy)), 0); }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -321,8 +325,9 @@ uniform bool u_tells;          // whether its points tell of their edges as well
 in vec2 v_uv;
 out vec4 o_color;
 ${GIVEN}
+${ROUGHLY}
 void main() {
-  vec2 at = v_uv * u_part.xy;
+  highp vec2 at = v_uv * u_part.xy;
   vec3 all = vec3(0.0);
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(i & 1, i >> 1) * 2.0 - 1.0;
@@ -344,12 +349,13 @@ uniform mediump sampler2D u_from;
 uniform vec2 u_point;
 in vec2 v_uv;
 out vec4 o_color;
-vec3 light(vec2 at) {
+${ROUGHLY}
+vec3 light(highp vec2 at) {
   vec3 c = texture(u_from, at).rgb;
   return c * c;
 }
 void main() {
-  vec4 o = vec4(u_point, -u_point);
+  highp vec4 o = vec4(u_point, -u_point);
   vec3 c = light(v_uv) * 4.0 + light(v_uv + o.xy) + light(v_uv + o.zw) + light(v_uv + o.xw) + light(v_uv + o.zy);
   o_color = vec4(sqrt(c * 0.125), 1.0);
 }`;
@@ -361,12 +367,13 @@ uniform mediump sampler2D u_lit;
 uniform vec2 u_point;
 in vec2 v_uv;
 out vec4 o_color;
-vec3 light(vec2 at) {
+${ROUGHLY}
+vec3 light(highp vec2 at) {
   vec3 c = texture(u_from, at).rgb;
   return c * c;
 }
 void main() {
-  vec4 o = vec4(u_point, -u_point);
+  highp vec4 o = vec4(u_point, -u_point);
   vec3 c = light(v_uv + vec2(o.x, 0.0)) + light(v_uv + vec2(o.z, 0.0)) + light(v_uv + vec2(0.0, o.y)) + light(v_uv + vec2(0.0, o.w));
   c += 2.0 * (light(v_uv + o.xy * 0.5) + light(v_uv + o.zw * 0.5) + light(v_uv + o.xw * 0.5) + light(v_uv + o.zy * 0.5));
   vec3 own = texture(u_lit, v_uv).rgb;
@@ -397,26 +404,27 @@ uniform int u_n;`
 }
 in vec2 v_uv;
 out vec4 o_color;
+${ROUGHLY}
 // a number that belongs to a point of the screen, 0 to 1
-float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-vec3 read(vec2 at) { return texture(u_from, min(at * u_part.xy, u_part.zw)).rgb; }
+float grain(highp vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+vec3 read(highp vec2 at) { return texture(u_from, min(at * u_part.xy, u_part.zw)).rgb; }
 ${
   own
     ? `uniform bool u_tells;          // whether its points tell of their edges
 ${SMOOTHED}
+${ROUGHLY}
 vec4 seen(ivec2 p) { return texelFetch(u_from, clamp(p, ivec2(0), ivec2(u_point.zw) - 1), 0); }`
     : `// between its points, along a curve through the nearest four each way: no corner of it gets soft; and
 // what lies to its four sides
-vec3 curved(vec2 at, out vec3 l, out vec3 r, out vec3 o, out vec3 u) {
-  vec2 p = at * u_part.xy * u_point.zw - 0.5;
-  vec2 f = fract(p), i = floor(p) + 0.5;
+vec3 curved(highp vec2 at, out vec3 l, out vec3 r, out vec3 o, out vec3 u) {
+  highp vec2 p = at * u_part.xy * u_point.zw - 0.5, i = floor(p) + 0.5;
+  vec2 f = fract(p);
   vec2 a = f * (-0.5 + f * (1.0 - 0.5 * f));
   vec2 b = 1.0 + f * f * (-2.5 + 1.5 * f);
   vec2 c = f * (0.5 + f * (2.0 - 1.5 * f));
   vec2 d = f * f * (-0.5 + 0.5 * f);
   vec2 m = b + c;
-  vec2 x = vec2(i.x + c.x / m.x, i.x), y = vec2(i.y + c.y / m.y, i.y);
-  vec2 k = u_point.xy;
+  highp vec2 x = vec2(i.x + c.x / m.x, i.x), y = vec2(i.y + c.y / m.y, i.y), k = u_point.xy;
   vec3 mid = texture(u_from, min(vec2(x.x, y.x) * k, u_part.zw)).rgb;
   l = texture(u_from, vec2(x.y - 1.0, y.x) * k).rgb; r = texture(u_from, min(vec2(x.y + 2.0, y.x) * k, u_part.zw)).rgb;
   o = texture(u_from, vec2(x.x, y.y - 1.0) * k).rgb; u = texture(u_from, min(vec2(x.x, y.y + 2.0) * k, u_part.zw)).rgb;
@@ -428,16 +436,16 @@ vec3 curved(vec2 at, out vec3 l, out vec3 r, out vec3 o, out vec3 u) {
 }`
 }
 void main() {
-  vec2 at = v_uv;
+  highp vec2 at = v_uv;
   ${
     bends
       ? `// a ring of pressed air: what is behind it is seen a little aside
-  float broad = u_point.z / u_point.w;
+  highp float broad = u_point.z / u_point.w;
   float press = 0.0;
   for (int i = 0; i < u_n; i++) {
-    vec4 q = u_rings[i];
-    vec2 d = (v_uv - q.xy) * vec2(broad, 1.0);
-    float far = length(d);
+    highp vec4 q = u_rings[i];
+    highp vec2 d = (v_uv - q.xy) * vec2(broad, 1.0);
+    highp float far = length(d);
     float k = (far - q.z) / (0.06 + 0.16 * q.z);
     float wave = max(1.0 - k * k, 0.0);
     at -= d / max(far, 1e-3) / vec2(broad, 1.0) * (wave * wave * q.w * ${PRESSES});
@@ -450,19 +458,19 @@ void main() {
     flies
       ? `// what one flies past at great speed streams by, the more the further from where one heads for:
   // that is smeared, and has no edges to be kept
-  vec2 off = at - u_rush.xy;
+  highp vec2 off = at - u_rush.xy;
   float streams = u_rush.z > 0.0 ? smoothstep(0.3, 0.75, length(off * vec2(1.0, 0.7))) * u_rush.z : 0.0;
   vec3 smear = vec3(0.0);
   float smears = 0.0;
   if (streams > 0.0) {
     float roll = grain(gl_FragCoord.xy);
     // it is looked at every three points of the way, or six times where that is a long one
-    vec2 way = off * (streams * 0.09);
+    highp vec2 way = off * (streams * 0.09);
     float far = length(way * u_point.zw) / 3.0, n = clamp(ceil(far), 2.0, 6.0);
     way /= n;
     smear = read(at);
     // (half a point aside, now to the one and now to the other: that has the edges in it smooth as well)
-    vec2 aside = u_point.xy * vec2(0.5, -0.5);
+    highp vec2 aside = u_point.xy * vec2(0.5, -0.5);
     for (float i = 1.0; i <= n; i++) smear += read(at - way * (i - roll) + (mod(i, 2.0) < 0.5 ? aside : -aside));
     smear /= n + 1.0;
     // over less than three points it is only on its way there
@@ -501,7 +509,7 @@ void main() {
   ${bends ? 'c += press * 0.05;' : ''}
   vec3 g = texture(u_lit, at).rgb * u_glows;
   // light is laid over light: what is missing to white is filled up, and never more than that
-  if (g.r + g.g + g.b > 0.01) c = sqrt(1.0 - (1.0 - c * c) * (1.0 - min(g * g * 1.9, 1.0)));
+  if (g.r + g.g + g.b > 0.01) { c *= c; c = sqrt(c + (1.0 - c) * min(g * g * 1.9, 1.0)); }
   vec2 q = v_uv - 0.5;
   c *= 1.0 - dot(q, q) * 0.2;
   // a sky without steps

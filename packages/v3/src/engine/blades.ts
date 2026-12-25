@@ -1,3 +1,4 @@
+import { ROUGHLY } from './digits';
 import { EDGED } from './edges';
 import { Program } from './gl';
 import { NEARER, type Tufts } from './kept';
@@ -424,6 +425,7 @@ in mediump vec4 v_tone;
 in mediump vec2 v_on;
 flat in mediump float v_shade;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
   // (it ends to both sides and at its tip; its foot goes over into the ground)
   float told = edgy() ? says(0.0, edged(0x45u, clamp(v_on, 0.0, 1.0), dFdx(v_on) * FINER, dFdy(v_on) * FINER), gl_FragCoord.xy)

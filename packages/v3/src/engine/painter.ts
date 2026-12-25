@@ -1,3 +1,4 @@
+import { ROUGHLY } from './digits';
 import { sq } from './exact';
 import {
   CLOUDED,
@@ -365,24 +366,25 @@ ${CLOUDED}
 ${ICE}`
     : ''
 }
-uniform sampler2DArray u_paint;
-uniform sampler2DArray u_near;
-uniform sampler2DShadow u_shadow;
+uniform mediump sampler2DArray u_paint;
+uniform mediump sampler2DArray u_near;
+uniform mediump sampler2DShadow u_shadow;
 uniform vec4 u_shadowAt;
-uniform vec3 u_dusk;           // what colour shade is beside the light it is taken out of
+uniform mediump vec3 u_dusk;   // what colour shade is beside the light it is taken out of
 in highp vec3 v_uv;
 flat in float v_near;
 in vec3 v_shadow;
 flat in float v_dusky;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
   vec4 t = v_near < 0.0 ? texture(u_paint, v_uv, u_finer.y) : texture(u_near, vec3(v_uv.xy, v_near), u_finer.y);
   vec3 c = t.rgb;
   bool shade = false;
   if (v_dusky > 0.5) {
     // read at four places about it: the shadow of what moves has no steps, and as soft an edge as others
-    vec4 o = vec4(0.22, 0.52, -0.22, -0.52) * u_shadowAt.zwzw;
-    vec3 at = v_shadow;
+    highp vec4 o = vec4(0.22, 0.52, -0.22, -0.52) * u_shadowAt.zwzw;
+    highp vec3 at = v_shadow;
     float sun = texture(u_shadow, vec3(at.xy + o.xy, at.z)) + texture(u_shadow, vec3(at.xy + o.zw, at.z))
       + texture(u_shadow, vec3(at.x + o.w, at.y + o.y * 0.42, at.z)) + texture(u_shadow, vec3(at.x - o.w, at.y - o.y * 0.42, at.z));
     c *= mix(t.a * u_dusk, vec3(1.0), sun * 0.25);
@@ -390,7 +392,7 @@ void main() {
   }
   ${
     far
-      ? `vec2 dx = dFdx(v_at.xy) * FINER, dy = dFdy(v_at.xy) * FINER;
+      ? `highp vec2 dx = dFdx(v_at.xy) * FINER, dy = dFdy(v_at.xy) * FINER;
   float gone = smoothstep(u_fade.z, u_fade.w, distance(v_at.xy, u_fade.xy));
   if (gone > 0.0) c = mix(c, closely(v_at.xy, dx, dy), gone);
   c = living(c, v_at.xy, vec3(v_at.xy, 0.0) - u_eye, max(length(dx), length(dy)));

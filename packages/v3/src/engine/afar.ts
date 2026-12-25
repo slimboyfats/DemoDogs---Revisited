@@ -1,4 +1,5 @@
 import type { Area } from './area';
+import { ROUGHLY } from './digits';
 import { EDGED } from './edges';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
@@ -114,8 +115,8 @@ const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), 
 const vec3 U[5] = vec3[5](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0));
 const vec3 V[5] = vec3[5](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0));
 ${LIGHTS}
-flat out vec3 v_lit;
-flat out vec3 v_n;
+flat out mediump vec3 v_lit;
+flat out mediump vec3 v_n;
 out vec3 v_p;
 out vec3 v_way;
 // how much wider a side is drawn that way: by a tenth of a point of the screen, which is the more of
@@ -144,21 +145,21 @@ const LAND_FS = `${HEAD}
 ${SHOWN}
 ${EDGED}
 uniform float u_size;          // how big its blocks are
-flat in vec3 v_lit;
-flat in vec3 v_n;
+flat in mediump vec3 v_lit;
+flat in mediump vec3 v_n;
 in vec3 v_p;
 in vec3 v_way;
 out vec4 o_color;
 ${HAZE}
 ${LOWLY}
+${ROUGHLY}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
-  vec3 wide = fwidth(v_p) * FINER;
-  float most = max(wide.x, max(wide.y, wide.z));
+  highp vec3 wide = fwidth(v_p) * FINER;
+  highp float most = max(wide.x, max(wide.y, wide.z)), size = u_size;
   bool top = v_n.z > 0.5;
   float tone = 1.0;
-  float size = u_size;
   for (int i = 0; i < 4; i++) {
     float much = min(1.6 - most * 2.0 / size, 1.0);
     if (much <= 0.0) break;
@@ -169,20 +170,20 @@ void main() {
   // a wall has a groove about each of the big ones
   float line = 0.0;
   if (!top) {
-    vec3 at = v_p / u_size;
+    highp vec3 at = v_p / u_size;
     vec3 px = max(wide / u_size, 1e-4);
     vec3 f = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), abs(fract(at) - 0.5)) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
     line = max(f.x, max(f.y, f.z));
   }
   vec3 c = shown(v_lit * tone * (1.0 - 0.12 * line));
   // the air has the colour of the sky behind it, that way
-  float far = length(v_way);
+  highp float far = length(v_way);
   vec3 air = lowly(v_way / far);
   vec3 tint = air / max(air.r, max(air.g, air.b));
   float edge = 0.0;
   if (edgy()) {
     // each of its blocks ends where it does, or goes on in another colour
-    vec2 on = (top ? v_p.xy : abs(v_n.x) > 0.5 ? v_p.yz : v_p.xz) / u_size;
+    highp vec2 on = (top ? v_p.xy : abs(v_n.x) > 0.5 ? v_p.yz : v_p.xz) / u_size;
     edge = edged(0x55u, fract(on), dFdx(on) * FINER, dFdy(on) * FINER);
   }
   o_color = vec4(mix(c, air, haze(far) * tint * tint), says(0.0, edge, gl_FragCoord.xy));

@@ -1,3 +1,5 @@
+import { EXACTLY, ROUGHLY } from './digits';
+
 /**
  * The edges of what moves are smoothed, though no point of the picture is drawn more than once: to draw
  * each four times over, as chips offer to, was the dearest thing in a picture on a phone. A face knows
@@ -32,8 +34,8 @@ const first = (...l: (typeof SIDES)[number][]): string =>
 /** Light, 0 to 1, as the point `at` tells it; an edge is put on top of that. Of what lies between two of
  * its steps some points say the one and some the other: it runs over into all about it anyway. */
 export const GIVES = `
-float gives(float shines, vec2 at) {
-  float roll = fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
+mediump float gives(mediump float shines, vec2 at) {
+  mediump float roll = fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
   return floor(min(shines, 1.0) * ${f(LIGHTS)} + roll * 0.99) * ${f(ALL)};
 }
 `;
@@ -42,9 +44,10 @@ float gives(float shines, vec2 at) {
  * the face ends to the west, east, south and north of a block, two bits each (engine/mesher.ts), `at`:
  * where in the block the point is, 0 to 1, `dx` and `dy`: how far it is from one point to the next. */
 export const EDGED = `
+${ROUGHLY}
 float edged(uint ends, vec2 at, vec2 dx, vec2 dy) {
   // how much nearer one comes to it with one step across the picture or up it, whichever is more
-  vec2 steps = max(max(abs(dx), abs(dy)), 1e-5);
+  vec2 steps = max(max(abs(dx), abs(dy)), 1e-4);
   vec4 off = vec4(at, 1.0 - at) / steps.xyxy;
   off += 9.0 * vec4(equal(uvec4(ends, ends >> 4, ends >> 2, ends >> 6) & 3u, uvec4(0u)));
   vec2 near = min(off.xy, off.zw);
@@ -56,17 +59,19 @@ float edged(uint ends, vec2 at, vec2 dx, vec2 dy) {
   float side = abs(way.x) >= abs(way.y) ? (way.x < 0.0 ? 0.0 : 1.0) : (way.y < 0.0 ? 2.0 : 3.0);
   return 1.0 + side * ${STEPS}.0 + floor(far * ${STEPS}.0);
 }
+${EXACTLY}
 `;
 
 /** For whoever looks at the picture: how much light a point gives off, by its fourth number. */
 export const GIVEN = `
-float given(float told) { return min(floor((told * 255.0 + 0.5) / ${f(ALL)}) * ${f(1 / LIGHTS)}, 1.0); }
+mediump float given(mediump float told) { return min(floor((told * 255.0 + 0.5) / ${f(ALL)}) * ${f(1 / LIGHTS)}, 1.0); }
 `;
 
 /** What the last look at a picture knows of the edges at a point that says `own`, while those to the left,
  * to the right, below and above say `about`: how much of each of them lies in it, beyond an edge of its own
  * or this side of one of theirs; and which of them has a side of one colour as this one has. */
 export const SHARED = `
+${ROUGHLY}
 vec4 shared(float own, vec4 about, out bvec4 even) {
   // (more than all the light there is comes of light laid over light, and says nothing of an edge)
   float mine = min(own * 255.0, ${f((LIGHTS + 1) * ALL)}) + 0.5;
@@ -82,6 +87,7 @@ vec4 shared(float own, vec4 about, out bvec4 even) {
   // of its own there is always something left
   return much * min(1.0, 0.75 / max(much.x + much.y + much.z + much.w, 0.01));
 }
+${EXACTLY}
 `;
 
 /** How far such a step is looked along, each way: so many looks, every one at four points at once. */
@@ -93,8 +99,9 @@ const APART = 0.05;
  * point of that, `point` how broad one is and `last` where the last are, `mine` how bright it is, and
  * `theirs` those to its sides, as far as they are `even`. */
 export const CROSSED = `
+${ROUGHLY}
 const vec3 SEEN = vec3(0.3, 0.55, 0.15);
-vec4 crossed(vec2 p, vec2 point, vec2 last, float mine, vec4 theirs, bvec4 even) {
+vec4 crossed(highp vec2 p, highp vec2 point, highp vec2 last, float mine, vec4 theirs, bvec4 even) {
   vec4 apart = abs(theirs - mine) * vec4(even), much = vec4(0.0);
   float longest = 0.0;
   // the step may run up the picture, to the left or the right of this point, or across it, below or above.
@@ -103,12 +110,12 @@ vec4 crossed(vec2 p, vec2 point, vec2 last, float mine, vec4 theirs, bvec4 even)
     int i = apart[k] > apart[k + 1] ? k : k + 1;
     if (apart[i] < ${f(APART)}) continue;
     float aside = i == k ? -0.5 : 0.5, more = theirs[i] - mine, both = mine + more * 0.5;
-    vec2 at = p + (k == 0 ? vec2(aside, 0.0) : vec2(0.0, aside)), way = k == 0 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+    highp vec2 at = p + (k == 0 ? vec2(aside, 0.0) : vec2(0.0, aside)), way = k == 0 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
     // in the middle between their two rows it is as bright as both of them, up to where the step ends
     vec2 far = vec2(${f(LOOKS * 2)}), turns = vec2(0.0);
     for (int side = 0; side < 2; side++) {
       for (float d = 1.5; d < ${f(LOOKS * 2)}; d += 2.0) {
-        vec2 next = (at + way * (side == 0 ? -d : d)) * point;
+        highp vec2 next = (at + way * (side == 0 ? -d : d)) * point;
         float off = (dot(textureLod(u_from, min(next, last), 0.0).rgb, SEEN) - both) / more;
         if (abs(off) < 0.125) continue;
         // past the end is the second of the two points along the way, or the first already
@@ -126,4 +133,5 @@ vec4 crossed(vec2 p, vec2 point, vec2 last, float mine, vec4 theirs, bvec4 even)
   }
   return much;
 }
+${EXACTLY}
 `;

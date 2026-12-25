@@ -340,8 +340,8 @@ in vec2 v_uv;
 in vec2 v_off;
 flat in vec4 v_box;
 flat in vec4 v_more;
-flat in vec4 v_color;
-flat in vec4 v_rim;
+flat in mediump vec4 v_color;
+flat in mediump vec4 v_rim;
 out vec4 o_color;
 void main() {
   if (v_box.w < 0.0) {

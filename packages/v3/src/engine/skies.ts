@@ -1,3 +1,4 @@
+import { ROUGHLY } from './digits';
 import { pow } from './exact';
 import type { Vec3 } from './math';
 import { HEAD, UNDERFOOT } from './shaders';
@@ -118,8 +119,8 @@ uniform vec3 u_sky[${SKY_ROWS}];
 #define STARS u_sky[10].x
 #define NORTH u_sky[10].y
 #define BOW u_sky[10].z
-vec3 lowly(vec3 way) {
-  float k = 0.5 + 0.5 * dot(way.xy, TOWARDS) * inversesqrt(dot(way.xy, way.xy) + 1e-6);
+mediump vec3 lowly(vec3 way) {
+  mediump float k = 0.5 + 0.5 * dot(way.xy, TOWARDS) * inversesqrt(dot(way.xy, way.xy) + 1e-6);
   return mix(LOW, WARM, k * k * k);
 }
 `;
@@ -153,7 +154,7 @@ float rolled(vec3 p) {
 
 /** Stars lie on the six sides of a box round it all, a try for each square of them. */
 export const STARRY = `
-vec3 starry(vec3 way, float more) {
+mediump vec3 starry(vec3 way, float more) {
   vec3 a = abs(way);
   vec2 at;
   float side;
@@ -338,7 +339,7 @@ function rolls(i: number): number {
 }
 
 export const SKY_FS = `${HEAD}
-uniform sampler2D u_things;    // the clouds far off, as they are painted
+uniform mediump sampler2D u_things;    // the clouds far off, as they are painted
 uniform mediump sampler2D u_clouds;    // where there are some over one
 uniform vec3 u_eye;
 uniform vec3 u_sun;
@@ -353,8 +354,9 @@ ${ROUND}
 bool cloud(vec2 c) {
   return texelFetch(u_clouds, ivec2(c) & ${CLOUD.round - 1}, 0).r > 0.5;
 }
+${ROUGHLY}
 void main() {
-  vec3 way = normalize(v_way);
+  highp vec3 way = normalize(v_way);
   vec3 foot;
   if (underfoot(u_eye, way, foot)) {
     o_color = vec4(foot, 0.0);
@@ -363,24 +365,24 @@ void main() {
   // below where it meets the land one looks into a mirror, if there is anything to be seen at all:
   // ice, and clouds are soft in there
   bool mirror = way.z < 0.0;
-  float up = way.z = abs(way.z);
-  vec3 c = mix(lowly(way), MID, smoothstep(0.0, RISE, up));
-  c = mix(c, HIGH, smoothstep(RISE * 0.5, 0.85, up));
+  highp float up = way.z = abs(way.z);
+  float mid = smoothstep(0.0, RISE, up), top = smoothstep(RISE * 0.5, 0.85, up);
+  vec3 c = mix(mix(lowly(way), MID, mid), HIGH, top);
   float own = 0.0;
 
   if (STARS > 0.0 && !mirror) c += starry(way, 0.06 * STARS) * STARS * smoothstep(0.0, 0.05, up);
 
   // the lights of the north hang down in folds, one behind the other, green at their feet
   if (NORTH > 0.0) {
-    float a = turned(way.xy) + 0.5;
+    highp float a = turned(way.xy) + 0.5;
     vec3 all = vec3(0.0);
     for (int i = 0; i < 3; i++) {
-      float k = float(i);
-      float many = 190.0 - 30.0 * k;
-      float s = (floor(a * many) + 0.5) / many;
+      highp float k = float(i);
+      highp float many = 190.0 - 30.0 * k;
+      highp float s = (floor(a * many) + 0.5) / many;
       vec3 x = textureLod(u_things, vec2(s + k * 0.31 + u_time * 0.0013, ${FOLDS}), 0.0).rgb;
       vec3 y = textureLod(u_things, vec2(k * 0.17 - s * 2.0 + u_time * 0.0019, ${FOLDS}), 0.0).rgb;
-      float t = (up - 0.075 - 0.075 * k - 0.09 * (x.r + y.r - 1.0)) / (0.3 + 0.12 * k);
+      highp float t = (up - 0.075 - 0.075 * k - 0.09 * (x.r + y.r - 1.0)) / (0.3 + 0.12 * k);
       if (t < -0.03 || t > 1.6) continue;
       float less = min(1.0 - 0.62 * t, 1.0);
       less *= less;
@@ -392,16 +394,16 @@ void main() {
   }
 
   // the sun, or the moon, in blocks, and the light that spreads about it
-  float ahead = dot(way, DISC_AT);
+  highp float ahead = dot(way, DISC_AT);
   if (ahead > 0.7) {
     vec2 glow = glows(ahead);
     c += (1.0 - c) * DISC * (GLOW * (0.75 * glow.x + 0.6 * glow.y));
   }
   if (ahead > 0.8 && 1.0 - ahead * ahead < 1.3 * BIG * BIG) {
-    vec3 right = normalize(cross(DISC_AT, vec3(0.0, 0.0, 1.0)));
-    vec2 p = vec2(dot(way, right), dot(way, cross(right, DISC_AT))) / (ahead * BIG);
-    vec2 on = floor(p * ${FINE.toFixed(1)});
-    vec2 mid = (on + 0.5) / ${FINE.toFixed(1)};
+    highp vec3 right = normalize(cross(DISC_AT, vec3(0.0, 0.0, 1.0)));
+    highp vec2 p = vec2(dot(way, right), dot(way, cross(right, DISC_AT))) / (ahead * BIG);
+    highp vec2 on = floor(p * ${FINE.toFixed(1)});
+    highp vec2 mid = (on + 0.5) / ${FINE.toFixed(1)};
     if (dot(mid, mid) < 1.0) {
       vec3 seen = DISC;
       if (MOON > 0.5) seen *= rolled(vec3(floor(on * 0.5 + 40.0), 9.0)) > 0.66 ? 0.8 : 0.94 + 0.06 * rolled(vec3(on, 2.0));
@@ -412,7 +414,7 @@ void main() {
 
   // a rainbow stands across from the sun
   if (BOW > 0.0) {
-    float t = dot(way, vec3(-TOWARDS * 0.9998, -0.02));
+    highp float t = dot(way, vec3(-TOWARDS * 0.9998, -0.02));
     if (t < 0.8253 && t > 0.7744) {
       float b = floor((acos(t) - 0.60) / 0.085 * 6.0);
       vec3 hue = b < 1.0 ? vec3(0.55, 0.30, 0.95) : b < 2.0 ? vec3(0.20, 0.45, 1.0) : b < 3.0 ? vec3(0.15, 0.85, 0.45)
@@ -422,9 +424,9 @@ void main() {
   }
 
   // the clouds far off
-  float high = up * ${(BANKS.round / 6.2831853 / BANKS.high).toFixed(5)};
+  highp float high = up * ${(BANKS.round / 6.2831853 / BANKS.high).toFixed(5)};
   if (high < 1.0) {
-    vec2 sheet = vec2(turned(way.xy) + u_time * ${BANKS.goes.toFixed(6)}, high);
+    highp vec2 sheet = vec2(turned(way.xy) + u_time * ${BANKS.goes.toFixed(6)}, high);
     vec4 t = mirror ? textureLod(u_things, sheet, 0.0)
       : texelFetch(u_things, ivec2(int(fract(sheet.x) * ${BANKS.round.toFixed(1)}) & ${BANKS.round - 1}, int(sheet.y * ${BANKS.high.toFixed(1)})), 0);
     c = mix(c, t.rgb / max(t.a, 0.01), t.a * 0.96);
@@ -433,24 +435,24 @@ void main() {
 
   // clouds of blocks over one: along the way through the sheet they lie in, from one to the next
   if (up > 0.1) {
-    float low = (${CLOUD.high.toFixed(1)} - u_eye.z) / up;
-    float more = ${CLOUD.thick.toFixed(1)} / up;
-    vec2 at = (u_eye.xy + vec2(${CLOUD.goes.map((v) => v.toFixed(1)).join()}) * u_time + way.xy * low) / ${CLOUD.size.toFixed(1)};
-    vec2 go = way.xy / ${CLOUD.size.toFixed(1)};
+    highp float low = (${CLOUD.high.toFixed(1)} - u_eye.z) / up;
+    highp float more = ${CLOUD.thick.toFixed(1)} / up;
+    highp vec2 at = (u_eye.xy + vec2(${CLOUD.goes.map((v) => v.toFixed(1)).join()}) * u_time + way.xy * low) / ${CLOUD.size.toFixed(1)};
+    highp vec2 go = way.xy / ${CLOUD.size.toFixed(1)};
     if (mirror) {
       float k = smoothstep(0.3, 0.85, textureLod(u_clouds, at / ${CLOUD.round.toFixed(1)}, 0.0).r);
       o_color = vec4(mix(c, mix(DULL, LIT, 0.55), k * 0.7 * smoothstep(0.1, 0.24, up)), 0.0);
       return;
     }
-    vec2 cell = floor(at);
+    highp vec2 cell = floor(at);
     vec2 to = vec2(go.x > 0.0 ? 1.0 : -1.0, go.y > 0.0 ? 1.0 : -1.0);
-    vec2 each = 1.0 / max(abs(go), 1e-5);
-    vec2 next = (cell + max(to, 0.0) - at) / (go + sign(go) * 1e-6);
+    highp vec2 each = 1.0 / max(abs(go), 1e-5);
+    highp vec2 next = (cell + max(to, 0.0) - at) / (go + sign(go) * 1e-6);
     float hit = cloud(cell) ? 1.0 : 0.0;
     vec3 seen = mix(DULL, LIT, 0.22);
     for (int i = 0; i < 7 && hit < 0.5; i++) {
       bool x = next.x < next.y;
-      float t = x ? next.x : next.y;
+      highp float t = x ? next.x : next.y;
       if (t > more) break;
       if (x) { cell.x += to.x; next.x += each.x; } else { cell.y += to.y; next.y += each.y; }
       if (cloud(cell)) {

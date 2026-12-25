@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { coatVS, groundVS } from './painter';
+import { ROUGHLY } from './digits';
+import { MOTES_FS } from './motes';
+import { COAT_FS, coatVS, groundFS, groundVS } from './painter';
+import { PUFF_FS } from './puffs';
 import * as S from './shaders';
-import { waterVS } from './water';
+import { SKY_FS } from './skies';
+import { WATER_FS, waterVS } from './water';
 import { WEAVE_VS } from './weave';
 
 const SOURCES = import.meta.glob<string>(['./*.ts', '!./*.test.ts'], {
@@ -26,6 +30,51 @@ describe('what the shaders ask of a chip', () => {
         if (!own) expect(S.HEAD, `${file}: ${line}`).toContain(`precision highp ${kind};`);
       }
     expect(n).toBeGreaterThan(30);
+  });
+
+  it('has a colour worked out in as many bits as it needs, and no more', () => {
+    // (a phone takes twice as long over the others, and nothing here ever shows that)
+    const all = [S.blockFS(), S.thingFS(), S.FAR_FS, S.paneFS(), S.CUBE_FS, S.HALO_FS];
+    for (const fs of [...all, groundFS(), groundFS(true), PUFF_FS, MOTES_FS, SKY_FS])
+      expect(
+        fs
+          .slice(0, fs.indexOf('void main'))
+          .match(/^precision \w+ float;/gm)!
+          .at(-1),
+      ).toBe(ROUGHLY);
+  });
+
+  it('says the same of a number in both halves of a program', () => {
+    // else a chip will not have it at all: how fine each number is that is handed in, by its name
+    const told = (src: string): Map<string, string> => {
+      const all = new Map<string, string>();
+      const usual = new Map<string, string>();
+      for (const [, how, kind, own, of, name] of src.matchAll(
+        /^precision (\w+) (\w+);|uniform +(?:(highp|mediump) )?(\w+) (\w+)/gm,
+      ))
+        if (how) usual.set(kind!, how);
+        else if (name)
+          all.set(name, own ?? usual.get(/^(?:vec|mat)\d$/.test(of!) ? 'float' : of!) ?? 'unsaid');
+      return all;
+    };
+    const pairs = {
+      block: [S.blockVS(true, true), S.blockFS(true)],
+      thing: [S.thingVS(true, true), S.thingFS(true)],
+      far: [S.farVS(true), S.FAR_FS],
+      pane: [S.blockVS(true, true), S.paneFS(true)],
+      ground: [groundVS(true), groundFS()],
+      lawn: [groundVS(true, true), groundFS(true)],
+      water: [waterVS(true), WATER_FS],
+      coat: [coatVS(true, 8), COAT_FS],
+      marks: [S.MARK_VS, S.MARK_FS],
+      above: [S.aboveVS(true), S.ABOVE_FS],
+    };
+    for (const [program, [vs, fs]] of Object.entries(pairs)) {
+      const [one, other] = [told(vs!), told(fs!)];
+      const both = [...one.keys()].filter((name) => other.has(name));
+      expect(both.length, program).toBeGreaterThan(0);
+      for (const name of both) expect(one.get(name), `${program}: ${name}`).toBe(other.get(name));
+    }
   });
 
   it('goes by the points of the screen where fewer are drawn', () => {

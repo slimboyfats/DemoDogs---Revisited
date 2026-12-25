@@ -1,4 +1,5 @@
 import type { Shades } from './batch';
+import { ROUGHLY } from './digits';
 import type { Vec3 } from './math';
 import { linear, MATERIALS, materialOf } from './materials';
 import { CLOUDED, CUBE_EDGED, CUBED, HEAD, LIGHTS, SHADE, SHOWN } from './shaders';
@@ -114,10 +115,11 @@ void main() {
 }`;
 export const PUFF_FS = `${HEAD}
 ${CUBE_EDGED}
-flat in vec4 v_color;
-flat in vec3 v_side;
+flat in mediump vec4 v_color;
+flat in mediump vec3 v_side;
 in vec3 v_on;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
   o_color = vec4(v_color.rgb, says(v_color.a, edged(v_on, v_side), gl_FragCoord.xy));
 }`;

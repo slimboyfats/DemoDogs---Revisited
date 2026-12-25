@@ -1,3 +1,4 @@
+import { ROUGHLY } from './digits';
 import { Program } from './gl';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
@@ -142,7 +143,8 @@ void main() {
 export const MOTES_FS = `${HEAD}
 ${CUBE_EDGED}
 flat in mediump vec3 v_color;
-flat in vec3 v_side;
+flat in mediump vec3 v_side;
 in vec3 v_on;
 out vec4 o_color;
+${ROUGHLY}
 void main() { o_color = vec4(v_color, says(0.0, edged(v_on, v_side), gl_FragCoord.xy)); }`;

@@ -1,3 +1,4 @@
+import { ROUGHLY } from './digits';
 import { Program } from './gl';
 import type { Mat4, Vec3 } from './math';
 import { HEAD } from './shaders';
@@ -52,18 +53,19 @@ void main() {
 }`;
 
 const FS = `${HEAD}
-uniform vec3 u_color;
+uniform mediump vec3 u_color;
 uniform vec4 u_how;            // what o'clock it is, how much it flares, how thin it is, its knocks
 uniform vec4 u_knocks[${KNOCKS}];
 uniform float u_cells;
 uniform float u_in;            // how much one looks out of it, 0 to 1
 in vec3 v_c;
 in vec3 v_way;
-flat in vec3 v_n;
-flat in vec3 v_ends;
+flat in mediump vec3 v_n;
+flat in mediump vec3 v_ends;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
-  vec3 cell = floor(v_c - v_n * 0.5);
+  highp vec3 cell = floor(v_c - v_n * 0.5);
   float roll = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.547);
   // the seams between its blocks
   vec3 f = abs(fract(v_c) - 0.5);
@@ -81,7 +83,7 @@ void main() {
   float sweep = exp(-abs(up - band) * 16.0);
   float ring = 0.0;
   for (int i = 0; i < int(u_how.w); i++) {
-    vec4 k = u_knocks[i];
+    highp vec4 k = u_knocks[i];
     ring += (1.0 - k.w) * exp(-abs(distance(v_c, k.xyz) - 0.5 - k.w * 8.0) * 1.1);
   }
   ring = min(ring, 1.2);
@@ -95,7 +97,7 @@ void main() {
   if (edgy()) {
     // nothing smooths its edges for it: it ends as far on in the last of its points as it does
     vec3 left = v_ends * 0.5 + 0.5 - v_ends * fract(v_c), steps = max(abs(dFdx(v_c)), abs(dFdy(v_c)));
-    vec3 far = mix(vec3(9.0), left / max(steps, 1e-5), abs(v_ends));
+    vec3 far = mix(vec3(9.0), left / max(steps, 1e-4), abs(v_ends));
     a *= clamp(min(far.x, min(far.y, far.z)) + 0.5, 0.0, 1.0);
   }
   float white = clamp(seam * 0.55 + rim * 0.3 + ring * 0.6 + u_how.y * 0.4 + sweep * 0.3, 0.0, 0.9);
