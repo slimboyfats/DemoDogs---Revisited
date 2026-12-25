@@ -13,9 +13,11 @@ import {
 import { GARAGE, type Make } from '../game/garage';
 import { nth, type Game } from '../game/game';
 import { worldOf } from '../world/worlds';
+import { Ballot } from './ballot';
 import type { Company } from './board';
 import { $, CROWN, el, shows, sign } from './dom';
 import { standing } from './cups';
+import { Strip, type Told } from './feud';
 import { strip } from './tour';
 
 /** Milliseconds after it opens: when the first of them is told what they got, and how long after one
@@ -57,11 +59,16 @@ export class Standings {
   /** Where it goes on, and whether one waits for that by now. */
   private next = '';
   private waiting = false;
+  /** What the round came to between whoever drives alone and the one that has it in for them. */
+  told: Told | null = null;
+  private readonly match = new Strip('#cup');
+  private readonly ballot: Ballot;
 
   constructor(
     private readonly game: Game,
     private readonly ways: Ways,
   ) {
+    this.ballot = new Ballot({ again: this.go });
     this.go.addEventListener('click', () => ways.onward());
     $('#leaves').addEventListener('click', () => ways.leaves());
   }
@@ -122,6 +129,7 @@ export class Standings {
     const to = nextOf(cup);
     this.next = to ? `NEXT: ${worldOf(to).title}` : '';
     this.waiting = false;
+    this.match.show(this.told, make, true);
     this.along(company);
     this.go.style.removeProperty('--full');
     $('#leaves').textContent = company ? 'LEAVE' : 'MENU';
@@ -153,6 +161,7 @@ export class Standings {
           if (teams) counted(cup.done.length);
           says.textContent = standing(cup, make, called);
           if (over) box.querySelector('h1')!.textContent = this.ends(cup, make);
+          this.match.tells();
           if (comes(cup, make) === 1) game.noise('jackpot', game.me.x, game.me.y);
         },
       },
@@ -215,6 +224,7 @@ export class Standings {
     if (!this.open) return;
     this.t += ms;
     while (this.due[0] && this.due[0].at <= this.t) this.due.shift()!.does();
+    this.match.draw();
   }
 
   /** How much of what is next is there, and whether it is waited for. */
@@ -227,12 +237,15 @@ export class Standings {
     this.goes('ON THE WAY');
   }
 
-  /** Who else plays along: one of them says when it goes on, and that may be another before long. */
+  /** It is there, and the one here has said that it can go on. */
+  picked(): void {
+    this.waiting = false;
+  }
+
+  /** Who else plays along: it goes on when all of them have said that it can. */
   along(company: Company | null): void {
-    if (this.waiting) return;
-    const picks = !company || company.mine || !this.next;
-    this.goes(picks ? this.next || 'TO THE PODIUM' : `WAIT FOR ${company.boss}`);
-    this.go.toggleAttribute('disabled', !picks);
+    if (!this.waiting) this.goes(this.next || 'TO THE PODIUM');
+    this.ballot.draw(company?.votes ?? null);
   }
 
   private readonly goes = shows<string>((says) => {

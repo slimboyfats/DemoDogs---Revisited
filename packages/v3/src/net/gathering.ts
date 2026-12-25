@@ -1,5 +1,6 @@
 import { cupOf, heatOf, isHeat, seated, type Cup } from '../game/cup';
 import { MAKES, type Make } from '../game/garage';
+import { isTally, type Tally } from '../game/tally';
 import { WORLD_NAMES, type WorldName } from '../world/worlds';
 import { BUILD } from './build';
 import {
@@ -13,6 +14,7 @@ import {
   type Start,
   type Turns,
 } from './match';
+import { WANTS, type Want } from './picks';
 import type { Wire } from './wire';
 
 /** The most who can be in one race. */
@@ -38,6 +40,8 @@ export interface Plan {
   readonly laps: number;
   /** The cup that is the next round of, if it is one, as it stands before that. */
   readonly cup?: Cup;
+  /** How it stands between those who play it, if they have played before. */
+  readonly tally?: Tally;
 }
 
 /** Whoever has been there longest goes first. */
@@ -63,6 +67,8 @@ interface Word extends There {
   readonly build?: string;
   /** Whom they go by, if there is anybody. */
   readonly by: string;
+  /** Which race was the last they were told of, by its seed, and what they want to come after it. */
+  readonly wants?: readonly [race: number, what: Want | null];
   /** What they say, if they have the say: what is next, and the race that is on. */
   readonly plan: Plan;
   readonly start: Start | null;
@@ -80,6 +86,10 @@ export interface Member extends Seat {
   readonly racing: boolean;
   /** Whether nobody looks at their page now. */
   readonly away: boolean;
+  /** Whether they were in the race that was on last, and still know of it: somebody who has loaded
+   * the page anew since then does not; and what they want to come after it. */
+  readonly played: boolean;
+  readonly wants: Want | null;
 }
 
 interface Heard {
@@ -112,6 +122,9 @@ export class Gathering {
   /** The race that is on, and how it goes for the one here if they are in it. */
   start: Start | null = null;
   match: Match | null = null;
+  /** The one that was on last, and what the one here wants to come after that. */
+  private last: Start | null = null;
+  private want: Want | null = null;
   /** How good the others are that nobody drives. */
   rivals = 1;
   private leads = 0;
@@ -173,6 +186,18 @@ export class Gathering {
     this.toldAt = -Infinity;
   }
 
+  /** Which race was the last to begin, by its seed. */
+  get raced(): number | null {
+    return this.last?.seed ?? null;
+  }
+
+  /** What the one here wants to come after that. */
+  wants(what: Want): void {
+    this.want = what;
+    this.gather();
+    this.toldAt = -Infinity;
+  }
+
   /** Whether somebody else has that one. */
   taken(make: Make): boolean {
     return this.members.some((m) => !m.me && m.make === make);
@@ -188,7 +213,7 @@ export class Gathering {
   begin(): void {
     if (!this.mine) return;
     this.gather();
-    const { cup, world, laps } = this.plan;
+    const { cup, world, laps, tally } = this.plan;
     let crew = this.members.slice(0, MOST).map(({ key, name, make }) => ({ key, name, make }));
     // whoever stands last this time stands somewhere else the next
     for (let i = crew.length - 1; i > 0; i--) {
@@ -198,7 +223,9 @@ export class Gathering {
     if (cup) crew = seated(crew, cup);
     const seed = Math.floor(this.roll() * 0x7fffffff);
     const start = { no: ++this.races, world, laps, seed, rivals: this.rivals, crew };
-    this.enter(cup ? { ...start, heat: heatOf(cup) } : start);
+    // a cup has a table of its own
+    if (cup) this.enter({ ...start, heat: heatOf(cup) });
+    else this.enter(tally ? { ...start, tally } : start);
     this.match?.lead(this.leads);
     this.toldAt = -Infinity;
   }
@@ -245,7 +272,10 @@ export class Gathering {
     const { key, name, make, wears = '', since } = this.me;
     const start = leads ? this.start : null;
     const by = this.quiet === null ? this.boss : '';
-    const own = this.build && { build: this.build };
+    const own = {
+      ...(this.build && { build: this.build }),
+      ...(this.last && { wants: [this.last.seed, this.want] as const }),
+    };
     const w = { n: ++this.n, ...own, key, name, make, wears, since, leads, by, plan, start };
     if (!match) return w;
     if (match.leads) return { ...w, led: match.told as Leads };
@@ -417,6 +447,10 @@ export class Gathering {
   /** A race begins, or it is over. */
   private enter(start: Start | null): void {
     this.start = start;
+    if (start && start.seed !== this.last?.seed) {
+      this.last = start;
+      this.want = null;
+    }
     const seat = start?.crew.findIndex((s) => s.key === this.me.key) ?? -1;
     this.match = start && seat >= 0 ? new Match(start, seat) : null;
   }
@@ -431,7 +465,12 @@ export class Gathering {
       this.me = { ...this.me, make };
       this.toldAt = -Infinity;
     }
+    const { last, want } = this;
     const me: There = { ...this.me, leads: this.leads };
+    // those who know of the race that was on last, and what they want after it
+    const wants = new Map<There, Want | null>([[me, want]]);
+    for (const { word } of this.heard.values())
+      if (last && word.wants?.[0] === last.seed) wants.set(word, word.wants[1]);
     this.members = [...all, me]
       .sort((a, b) => (before(a, b) ? -1 : 1))
       .map((w) => ({
@@ -443,6 +482,8 @@ export class Gathering {
         leads: w.leads > 0,
         racing: Boolean(this.start?.crew.some((s) => s.key === w.key)),
         away: w.away === true,
+        played: wants.has(w) && Boolean(last?.crew.some((s) => s.key === w.key)),
+        wants: wants.get(w) ?? null,
       }));
   }
 }
@@ -467,7 +508,8 @@ const planOf = (v: unknown): v is Plan =>
   some(v) &&
   WORLD_NAMES.includes(v.world as WorldName) &&
   count(v.laps, 20) &&
-  (v.cup === undefined || cupOf(v.cup) !== null);
+  (v.cup === undefined || cupOf(v.cup) !== null) &&
+  (v.tally === undefined || isTally(v.tally));
 const startOf = (v: unknown): v is Start =>
   some(v) &&
   planOf(v) &&
@@ -498,6 +540,9 @@ const followed = (v: unknown): v is Follows =>
   letters(v.hands, 400) &&
   (v.rest === undefined || turnsOf(v.rest));
 
+const wantIn = ([race, what]: unknown[]): boolean =>
+  count(race, 0x7fffffff) && (what === null || WANTS.includes(what as Want));
+
 /** What somebody told, if it is what one of these tells. */
 function understood(v: unknown): Word | null {
   if (!some(v) || !seatOf(v)) return null;
@@ -511,6 +556,7 @@ function understood(v: unknown): Word | null {
     (w.start === null || startOf(w.start)) &&
     (w.led === undefined || (w.start !== null && ledIn(w.led, w.start))) &&
     (w.race === undefined || count(w.race, 0x7fffffff)) &&
+    (w.wants === undefined || (list(w.wants, 2, () => true) && wantIn(w.wants))) &&
     (w.followed === undefined || followed(w.followed));
   return good ? (v as unknown as Word) : null;
 }
