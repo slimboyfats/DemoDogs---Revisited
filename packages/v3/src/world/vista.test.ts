@@ -78,8 +78,8 @@ test('the ground in the picture is built before all that lies beside and behind 
   }
   expect(last).toBeLessThan(squares.length * 0.55);
   // it is all there once those are, whatever is still missing behind one
-  const mesh = { size: [SQUARE, SQUARE, 8] };
   const bytes = (): Uint8Array => new Uint8Array(SQUARE * SQUARE);
+  const mesh = { size: [SQUARE, SQUARE, 8], quads: bytes(), faces: bytes() };
   for (const s of squares.slice(0, last + 1))
     s.then({ mesh, heights: bytes(), tops: bytes(), soil: bytes() });
   expect(land.ready(all, x, y)).toBeGreaterThan(0.93);

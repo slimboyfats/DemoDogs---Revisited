@@ -1,7 +1,8 @@
 import type { Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
+import type { Spot } from '../game/view';
 import type { Clear } from './clear';
-import { $ } from './dom';
+import { $, at } from './dom';
 
 /** How many of them are shown at once at the most. */
 const MOST = 5;
@@ -80,7 +81,7 @@ export class Goals {
       a.style.display = '';
     }
     const by = turned ? ` rotate(${turned.toFixed(1)}deg)` : '';
-    a.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${by}`;
+    a.style.transform = `translate(${at(x)}, ${at(y)})${by}`;
   }
 
   private none(a: HTMLElement | SVGElement): void {
@@ -138,8 +139,8 @@ export class Goals {
   }
 
   /** Somebody to let go at what one has, while there is nobody before one's nose or in the picture. */
-  private get loot(): Vehicle | null {
-    const { bout, me, vehicles, view } = this.game;
+  private loot(spot: Spot): Vehicle | null {
+    const { bout, me, vehicles } = this.game;
     const was = this.mark;
     this.mark = null;
     if (!bout || bout.over || !me.alive || !me.special || me.prey) return null;
@@ -152,45 +153,45 @@ export class Goals {
     }
     const { mark } = this;
     if (!mark) return null;
-    const [u, t] = view.spot(mark.x, mark.y, mark.z);
+    const [u, t] = spot(mark.x, mark.y, mark.z);
     return u > 0.05 && u < 0.95 && t > 0 && t < 1 ? null : mark;
   }
 
   /** What comes at whoever drives, if they do not see it: where it is. */
-  private get danger(): { readonly x: number; readonly y: number } | null {
-    const { bout, me, view, time, arms } = this.game;
+  private danger(spot: Spot): { readonly x: number; readonly y: number } | null {
+    const { bout, me, time, arms } = this.game;
     if (!bout || !me.alive || bout.over || (time * COMES.blinks) % 1 > 0.7) return null;
     const [shot, rolls] = [arms.comes(me), bout.wonder?.comes(me)];
     const it = shot && shot.in < COMES.arms ? shot : rolls && rolls.in < COMES.from ? rolls : null;
     if (!it) return null;
-    const [u, v] = view.spot(it.x, it.y, 60);
+    const [u, v] = spot(it.x, it.y, 60);
     return u > 0.04 && u < 0.96 && v > 0 && v < 1 ? null : it;
   }
 
-  draw(w: number, h: number): void {
-    const danger = this.danger;
-    if (danger) this.points(this.beware, danger, w, h);
+  draw(w: number, h: number, spot: Spot): void {
+    const danger = this.danger(spot);
+    if (danger) this.points(this.beware, danger, w, h, spot);
     else this.none(this.beware);
-    const { view, time, bout } = this.game;
+    const { time, bout } = this.game;
     const words = bout !== null && this.tells.childElementCount > 0;
     this.clear += (Number(words) - this.clear) * 0.25;
     let n = 0;
     for (const t of this.places) {
       if (n === MOST) break;
-      const [u, foot] = view.spot(t.x, t.y, t.z);
+      const [u, foot] = spot(t.x, t.y, t.z);
       if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
-      const [, top] = view.spot(t.x, t.y, t.z + t.high + 5);
+      const [, top] = spot(t.x, t.y, t.z + t.high + 5);
       const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
-      const at = Math.max(top * h, DOWN.least + under);
+      const down = Math.max(top * h, DOWN.least + under);
       // under what stands there, and not behind it
-      const lies = this.tops.over(u * w, at, TAKES.wide, TAKES.high);
-      const y = (lies ? lies.bottom + TAKES.high : at) + Math.sin(time * 6 + n) * 4;
+      const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
+      const y = (lies ? lies.bottom + TAKES.high : down) + Math.sin(time * 6 + n) * 4;
       this.put(this.over[n++]!, u * w, y);
     }
     for (let i = n; i < MOST; i++) this.none(this.over[i]!);
     const lead = n || danger ? null : this.lead;
-    const to = n || danger ? null : (lead ?? this.loot);
-    if (to) this.points(this.way, to, w, h);
+    const to = n || danger ? null : (lead ?? this.loot(spot));
+    if (to) this.points(this.way, to, w, h, spot);
     else this.none(this.way);
     const loots = to !== null && !lead;
     if (loots !== this.loots) this.way.classList.toggle('loots', (this.loots = loots));
@@ -202,6 +203,7 @@ export class Goals {
     to: { readonly x: number; readonly y: number },
     w: number,
     h: number,
+    spot: Spot,
   ): void {
     const { me, view, time } = this.game;
     // which way it is on the picture, which may have turned
@@ -215,7 +217,7 @@ export class Goals {
     const beat = Math.sin(time * 8) * 5;
     const turned = (Math.atan2(s, c) * 180) / Math.PI - 90;
     if (view.behind) {
-      const [u, v] = view.spot(me.x, me.y, me.z);
+      const [u, v] = spot(me.x, me.y, me.z);
       const r = Math.min(w, h) * ROUND.far;
       const long = ROUND.long + beat;
       const down = Math.max(ROUND.under * Math.min(w, h), s * (r * ROUND.flat + long));

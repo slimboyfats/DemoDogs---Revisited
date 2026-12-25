@@ -49,8 +49,13 @@ export class Patch {
 export type Ground = (x0: number, y0: number, p: Patch) => void;
 
 /** How high it stands at a column, from the bottom of it all, before anything is dug: where that is
- * known without working out what it is made of. */
+ * known without working out what it is made of, as in every arena. It only ever goes down there from
+ * the level that one drives on (`HIGHEST`). */
 export type Lies = (x: number, y: number) => number;
+
+/** So nothing that flies higher than this over an arena can touch its ground, or water: 0 is that
+ * level. */
+export const HIGHEST = 0;
 
 /** A ball taken out of the ground: its middle (`z` over the road's level) and its size. */
 export interface Dig {

@@ -1,4 +1,5 @@
-import { work, type Done, type Job } from './jobs';
+import { spent } from '../engine/spent';
+import { given, work, type Done, type Job } from './jobs';
 import type { Pool } from './pool';
 
 interface Errand {
@@ -44,10 +45,11 @@ export class Errands {
       then: then as (done: never) => void,
     };
     this.all.push(e);
-    this.pool.do(job, (done) => {
-      e.done = done;
-      soon?.(done);
-    });
+    const came = (d: Done[J['kind']]): void => {
+      e.done = d;
+      soon?.(d);
+    };
+    this.pool.do(job, came, undefined, undefined, true);
   }
 
   /** Whether everything is done that counts at the next step. */
@@ -65,6 +67,8 @@ export class Errands {
     while (this.all.length && this.all[0]!.due <= this.now) {
       const { job, done, then } = this.all.shift()!;
       then((done ?? work(job)) as never);
+      // (one that no builder is done with may still have to go to one)
+      if (done) spent(...given(job));
     }
   }
 

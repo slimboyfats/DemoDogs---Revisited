@@ -1,6 +1,6 @@
 import { isKept } from './cellar';
 import { HERE } from './here';
-import { work, type Done, type Job } from './jobs';
+import { given, work, type Done, type Job } from './jobs';
 
 interface Waiting {
   readonly job: Job;
@@ -9,6 +9,8 @@ interface Waiting {
   readonly then: (done: never) => void;
   /** Hears that it will not be done. */
   readonly dropped: (() => void) | undefined;
+  /** Whoever asks may have to do it after all: a builder gets a copy of what is in it. */
+  readonly copied: boolean;
 }
 
 /** How many jobs a builder has at a time: one in hand and one to go on with, so that none stands
@@ -29,6 +31,8 @@ const LATEST = 3000;
 interface Builder {
   readonly w: Worker;
   busy: number;
+  /** Whether it was heard of. */
+  here: boolean;
 }
 
 /**
@@ -58,9 +62,12 @@ export class Pool {
       if (!missing.size) all();
     };
     for (const w of crew) {
-      const b: Builder = { w, busy: 0 };
+      const b: Builder = { w, busy: 0, here: heard.get(w) ?? false };
       w.onmessage = ({ data }: MessageEvent<typeof HERE | { id: number; done: never }>) => {
-        if (data === HERE) return hears(w);
+        if (data === HERE) {
+          b.here = true;
+          return hears(w);
+        }
         const it = this.out.get(data.id)!;
         this.out.delete(data.id);
         b.busy -= it.hands;
@@ -112,12 +119,13 @@ export class Pool {
     then: (done: Done[J['kind']]) => void,
     rank: () => number = zero,
     dropped?: () => void,
+    copied = false,
   ): void {
     if (!this.builders.length) {
       then(work(job));
       return;
     }
-    this.waiting.push({ job, rank, then: then as (done: never) => void, dropped });
+    this.waiting.push({ job, rank, then: then as (done: never) => void, dropped, copied });
     this.deal();
   }
 
@@ -146,14 +154,15 @@ export class Pool {
       if (!waiting.length || (b.busy >= HANDS.usual && low >= 0)) return;
       const [w] = waiting.splice(best, 1);
       const id = this.next++;
-      const { job } = w!;
+      const { job, copied } = w!;
       const looks = this.looks && isKept(job);
       // (what there is in a world alone is not there before all of that is)
       const light = looks && (!('world' in job) || this.laid.has(job.world));
       const hands = light ? LIGHT : LONGS.has(job.kind) ? LONG : 1;
       this.out.set(id, { ...w!, hands, by: b });
       b.busy += hands;
-      b.w.postMessage({ id, job, looks });
+      // what is handed over for good is gone if that one never comes, and somebody else is to do it
+      b.w.postMessage({ id, job, looks }, copied || !b.here ? [] : given(job));
     }
   }
 }

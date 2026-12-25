@@ -56,6 +56,11 @@ export type Job =
    * cellar. */
   | { kind: 'stock'; world: WorldName; n: number };
 
+/** What of a job goes to a builder for good, instead of copied: whoever asks took its blocks down for
+ * that alone. */
+export const given = (job: Job): ArrayBuffer[] =>
+  'cells' in job ? [job.cells.buffer as ArrayBuffer] : [];
+
 export type Size = readonly [number, number, number];
 
 export interface Done {

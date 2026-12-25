@@ -5,6 +5,7 @@ import type { Mesh } from '../engine/mesher';
 import { translation, type Mat4 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
 import { evened, isThin, topOf, type Soil } from '../engine/soil';
+import { sent } from '../engine/spent';
 import type { Pool } from '../work/pool';
 import { isNear, lotsOf } from './lots';
 import type { WorldName } from './worlds';
@@ -69,6 +70,9 @@ const evenly = (high: number): Uint8Array =>
   (levels[high] ??= new Uint8Array(SQUARE * SQUARE).fill(high));
 /** So far one goes in a big world before it is looked over again for squares that are wanted. */
 const STEP = 16;
+/** And every so many pictures while any of them is missing: less than half as many as one that nobody
+ * asks for any more is still built for. */
+const ASKS = 4;
 /** How much of it one takes in to either side, for each block further off: a little more than there is
  * room for on any screen. */
 const TAKES_IN = 1.45;
@@ -148,7 +152,10 @@ export class Land {
 
   /** The same if it was ever asked for. */
   private known(a: number, b: number): Square | undefined {
-    return this.squares.get(keyOf(a, b));
+    const u = a + TABLE / 2;
+    const v = b + TABLE / 2;
+    if (u >>> 0 >= TABLE || v >>> 0 >= TABLE) return this.squares.get(keyOf(a, b));
+    return this.table[v * TABLE + u];
   }
 
   private other(a: number, b: number): Square {
@@ -226,7 +233,7 @@ export class Land {
   private survey(s: Square): void {
     const { bit: p, lies } = this;
     if (lies && !s.digs.length) {
-      // or all of it at once, as nearly every one is level there, and then it takes no room
+      // all of it at once, as nearly every one is level there, and then it takes no room
       this.high(lies, s.a * SQUARE, s.b * SQUARE, this.whole);
       const heights = evened(this.whole);
       s.heights = heights.length > 1 ? heights : evenly(heights[0]!);
@@ -244,13 +251,12 @@ export class Land {
       this.note(s, p, u * BIT, v * BIT);
       if (!s.digs.length) return;
     }
-    if (s.digs.length) {
-      p.whole.set(p.height);
-      takeOut(p, x0, y0, s.digs);
-    }
+    p.whole.set(p.height);
+    takeOut(p, x0, y0, s.digs);
     const heights = this.own(s);
-    for (let j = 0; j < BIT; j++)
-      heights.set(p.height.subarray(j * BIT, (j + 1) * BIT), u * BIT + (v * BIT + j) * SQUARE);
+    for (let j = 0, k = 0; j < BIT; j++)
+      for (let i = 0, at = u * BIT + (v * BIT + j) * SQUARE; i < BIT; i++)
+        heights[at++] = p.height[k++]!;
   }
 
   private readonly whole = new Uint8Array(SQUARE * SQUARE);
@@ -433,6 +439,7 @@ export class Land {
     s.busy = false;
     const { mesh, soil, heights } = done;
     const h = mesh ? this.laid(mesh, digs > 0) : this.sheet(heights[0]!);
+    sent(mesh);
     this.looks(s, h, soil, digs);
     if (done.tops) s.tops = s.clean ? null : done.tops;
     else if (isThin(soil)) [s.clean, s.tops] = [soil, null];
@@ -501,9 +508,11 @@ export class Land {
     eye.dy = Math.cos(heading);
     eye.x = at[0] - eye.dx * away;
     eye.y = at[1] - eye.dy * away;
-    // of a big world it is the same ones as long as all are there and one is about where one was
+    // of a big world it is the same ones as long as all are there and one is about where one was; and
+    // the builders take some pictures for whatever is not
     const { last } = this;
-    if (this.sees === Infinity || last.missing || sq(x - last.x) + sq(y - last.y) > STEP * STEP) {
+    const asks = last.missing && this.frame % ASKS === 0;
+    if (this.sees === Infinity || asks || sq(x - last.x) + sq(y - last.y) > STEP * STEP) {
       last.missing = this.asks(area, x, y);
       last.x = x;
       last.y = y;
@@ -514,7 +523,7 @@ export class Land {
   }
 
   /** Where that was last seen to, and whether any was missing then. */
-  private readonly last = { x: 0, y: 0, missing: true };
+  private readonly last = { x: Infinity, y: 0, missing: true };
 
   /** Ask for those squares of a stretch that are not there yet. Whether there are any. */
   private asks({ x0, y0, x1, y1 }: Area, x: number, y: number): boolean {

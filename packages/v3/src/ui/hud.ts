@@ -5,9 +5,10 @@ import { CALLED, HOLDS, LASTS, NEXT } from '../game/arms';
 import type { Coach } from '../game/coach';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
+import type { Spot } from '../game/view';
 import { SIGNS, type Arm } from '../models/pickups';
 import { Clear } from './clear';
-import { $, again, blocks, el, HEART, moves, shows, sign } from './dom';
+import { $, again, at, blocks, el, HEART, moves, says, shows, sign } from './dom';
 import { Goals } from './goals';
 import { worldOf } from '../world/worlds';
 import { chartOf, NAVY, TrackMap, type Dot } from './map';
@@ -56,7 +57,8 @@ const LOOSE = '#ff4a3d';
 /** Those of a row that stand there. */
 const ROCK = '#e08a4e';
 const GOAL = '#ff2f7e';
-/** How often a second the map and the gauges are drawn. */
+/** How often a second the figures and the gauges are seen to, and the map in between: nobody reads
+ * more, and the page rests. */
 const RATE = 15;
 
 /** What lies over the picture while racing: place, lap, map, words, and what the buttons hold; on a
@@ -70,7 +72,10 @@ export class Hud {
   private readonly shout = $('#shout');
   private readonly tells = $('#tells');
   private readonly arrow = $('#me');
-  /** When what need not be as new as the picture was last seen to, in the game's own time. */
+  /** Which beat of `RATE` it was at the last picture for the figures, which one for the map, and when
+   * that was, in the game's own time. */
+  private beat = -1;
+  private maps = -1;
   private last = -1;
   private size = { w: innerWidth, h: innerHeight };
   /** What the driver's vehicle had taken when last looked at and when that was, and how much of it
@@ -116,7 +121,7 @@ export class Hud {
   /** The race goes on in another world. */
   visit(): void {
     this.map = this.chart();
-    this.last = -1;
+    this.beat = this.maps = -1;
   }
 
   private readonly place = shows<number>((now, before) => {
@@ -219,13 +224,19 @@ export class Hud {
     this.buttons.mine.classList.toggle('gone', !now);
   });
   private readonly tank = shows<number>((now) => {
-    this.buttons.boost.querySelector('u')!.textContent = String(now);
+    says(this.buttons.boost.querySelector('u')!, String(now));
   });
+  /** How full the rings round the buttons are. */
+  private readonly full = (['boost', 'big'] as const).map((b) =>
+    shows<string>((now) => {
+      this.buttons[b].style.setProperty('--full', now);
+    }),
+  );
   private readonly fills = shows<boolean>((now) => {
     this.buttons.boost.classList.toggle('fills', now);
   });
   private readonly tip = shows<string>((now) => {
-    $('#tip').textContent = now;
+    says($('#tip'), now);
   });
   private readonly ache = shows<number>((now) => {
     $('#ache').style.opacity = String(now);
@@ -313,28 +324,35 @@ export class Hud {
   });
 
   /** The arrow over the driver's own vehicle, clear of its roof. */
-  private point(): void {
-    const { pointed, time, view } = this.game;
+  private point(spot: Spot): void {
+    const { pointed, time } = this.game;
     this.points(pointed > 0.02);
     if (pointed <= 0.02) return;
-    const { x, y: at, z, spec } = this.game.shown();
-    const [u, v] = view.spot(x, at, z + spec.mid + 21);
-    const y = v * this.size.h + Math.sin(time * 7) * 2.5;
-    this.arrow.style.transform = `translate(${(u * this.size.w).toFixed(1)}px, ${y.toFixed(1)}px) scale(${pointed.toFixed(2)})`;
+    const { x, y, z, spec } = this.game.shown();
+    const [u, v] = spot(x, y, z + spec.mid + 21);
+    const down = v * this.size.h + Math.sin(time * 7) * 2.5;
+    this.arrow.style.transform = `translate(${at(u * this.size.w)}, ${at(down)}) scale(${pointed.toFixed(2)})`;
   }
 
   draw(): void {
     const { game, buttons } = this;
     const { me, mark, race, mission, bout } = game;
-    // the gauges and the dots a little slower than the picture: nobody sees it, and the page rests
-    const slow = Math.abs(game.time - this.last) >= 1 / RATE || this.last < 0;
-    if (slow) this.last = game.time;
+    const { w, h } = this.size;
+    // the map comes half a beat after the figures, or the page would have both to do at once; while the
+    // clock stands all of it is as it is to stay
+    const beat = Math.floor(game.time * RATE);
+    const half = Math.floor(game.time * RATE + 0.5);
+    const stays = game.time === this.last;
+    const slow = stays || beat !== this.beat;
+    const maps = stays || half !== this.maps;
+    [this.beat, this.maps, this.last] = [beat, half, game.time];
+    const spot = game.view.spots();
     moves();
     this.hit();
-    this.point();
+    this.point(spot);
     this.tops.looks();
-    this.goals.draw(this.size.w, this.size.h);
-    this.round.draw(this.size.w, this.size.h, slow);
+    this.goals.draw(w, h, spot);
+    this.round.draw(w, h, spot, slow);
     if (mission) this.job(mission);
     else if (!bout) {
       this.place(mark.place);
@@ -354,26 +372,25 @@ export class Hud {
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);
-      this.tank(Math.round(me.boost * 100));
     } else {
       this.hops(true);
       this.mines(me.mines);
     }
     this.jumps(me.spec.kind === 'mech' && !me.tuned);
     this.fills(me.alive && me.boost < 1 && (me.slid > 0 || me.wake));
-    this.tip(this.advice());
+    if (maps) this.map.draw(this.dots());
     if (!slow) return;
-    const full = (b: Button, much: number): void =>
-      buttons[b].style.setProperty('--full', much.toFixed(2));
-    full('boost', me.boost);
+    this.tip(this.advice());
+    if (bout) this.tank(Math.round(me.boost * 100));
+    const [boost, big] = this.full;
+    boost!(me.boost.toFixed(2));
     const ready = (every: number): number => 1 - Math.max(0, me.reload) / every;
     if (arm) {
       const { kind, left } = arm;
-      full('big', LASTS.has(kind) ? left / HOLDS[kind] : ready(NEXT[kind]));
-    } else full('big', me.rockets ? ready(me.spec.big.every) : 0);
+      big!((LASTS.has(kind) ? left / HOLDS[kind] : ready(NEXT[kind])).toFixed(2));
+    } else big!((me.rockets ? ready(me.spec.big.every) : 0).toFixed(2));
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
     buttons.big.classList.toggle('gone', !arm && (!me.has(me.spec.big.part) || !me.rockets));
-    this.map.draw(this.dots());
   }
 
   /** What there is to know as they set out: on a mission what it is about, and then something

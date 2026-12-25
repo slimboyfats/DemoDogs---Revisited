@@ -172,6 +172,36 @@ describe('the pool of builders', () => {
     expect(new Pool(all, new Map(all.map((w) => [w, false]))).many).toBe(false);
   });
 
+  it('hands blocks over for good only to one that was heard of, and never where they are to stay', () => {
+    const gone: boolean[] = [];
+    const w = {
+      onmessage: null as ((e: { data: unknown }) => void) | null,
+      postMessage: (_: unknown, over: readonly ArrayBuffer[]) => gone.push(over.length > 0),
+    };
+    const p = new Pool([w as unknown as Worker]);
+    const ask = (copied: boolean): void => {
+      const job: Job = {
+        kind: 'shatter',
+        cells: new Uint8Array(8),
+        size: [2, 2, 2],
+        n: 2,
+        seed: 1,
+      };
+      p.do(
+        job,
+        () => undefined,
+        () => -1,
+        undefined,
+        copied,
+      );
+    };
+    ask(false);
+    w.onmessage!({ data: HERE });
+    ask(false);
+    ask(true);
+    expect(gone).toEqual([false, true, false]);
+  });
+
   it('gives what one was to do that cannot come to the others, or does it itself', async () => {
     const { all, ask, pool: p } = pool(2);
     for (const name of ['a', 'b', 'c', 'd']) ask(name, -1);

@@ -2,6 +2,7 @@ import type { Bit, Weight } from '../engine/breaking';
 import { cube, sq } from '../engine/exact';
 import { chain, identity, translation, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { sent } from '../engine/spent';
 import { Volume } from '../engine/volume';
 import { EARTH, type Air } from '../world/air';
 import type { Kind } from '../world/kinds';
@@ -206,6 +207,7 @@ export class Pieces {
     const { brittle = false, light = 0 } = of;
     const vol = new Volume(...bit.size, bit.cells);
     const h = this.r.upload(bit.mesh, PASS.picture | PASS.sun);
+    sent(bit.mesh);
     const model: Model = {
       name: 'piece',
       vol,
