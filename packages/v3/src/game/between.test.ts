@@ -27,17 +27,24 @@ function round(world: 'arena' | 'gulch' | 'lake' = 'arena'): Game {
   return game;
 }
 
+/** So long for a round that is played three times, where other tests want the same builders. */
+const LONG = 180_000;
+
 describe('what is shown between two steps', () => {
-  it('changes nothing about the round, whatever screen it is on', () => {
-    const plain = round();
-    for (let i = 0; i < 14 / STEP; i++) plain.step({ ...idle(), gas: 1 });
-    for (const hz of [90, 144]) {
-      const game = round();
-      plays(game, hz, 14, () => undefined);
-      while (game['tick'] < plain['tick']) game.step({ ...idle(), gas: 1 });
-      expect(game.print, `${hz}`).toBe(plain.print);
-    }
-  });
+  it(
+    'changes nothing about the round, whatever screen it is on',
+    () => {
+      const plain = round();
+      for (let i = 0; i < 14 / STEP; i++) plain.step({ ...idle(), gas: 1 });
+      for (const hz of [90, 144]) {
+        const game = round();
+        plays(game, hz, 14, () => undefined);
+        while (game['tick'] < plain['tick']) game.step({ ...idle(), gas: 1 });
+        expect(game.print, `${hz}`).toBe(plain.print);
+      }
+    },
+    LONG,
+  );
 
   it('goes as far with each picture as there is time from one to the next', () => {
     const game = round();

@@ -22,6 +22,8 @@ const LATE = 13;
 /** How soon after the start the great thing of an arena is told of, wherever one is, and how near to
  * it one is told sooner. */
 const GREAT = { after: 40, near: 700, next: 24 } as const;
+/** From how many seconds after the start on one is told how to throw, whoever is there to be hit. */
+const THROWS = 24;
 
 /** One thing there is to know. */
 interface Lesson {
@@ -87,6 +89,13 @@ const FIRST: readonly Lesson[] = [
     when: ({ me }) => me.special !== null && me.prey !== null,
     counts: ({ me }) => -(me.special?.left ?? 0),
   },
+  {
+    id: 'throw',
+    says: 'JUMP twice: THROW your blocks, they come back',
+    when: (game, bout) =>
+      bout.throws.may(game.me) && (game.race.clock > THROWS || ahead(game, bout, NEAR.has)),
+    counts: (_, { throws }) => throws.mine,
+  },
 ];
 /** And what comes after the great thing of the arena. */
 const THEN: readonly Lesson[] = [
@@ -138,7 +147,11 @@ const THEN: readonly Lesson[] = [
     id: 'flip',
     says: 'JUMP twice to FLIP right into them',
     when: (game, bout) =>
-      !game.world.air.slams && game.race.clock > 45 && ahead(game, bout, 0) && game.me.ahead > 200,
+      !game.world.air.slams &&
+      !bout.throws.may(game.me) &&
+      game.race.clock > 45 &&
+      ahead(game, bout, 0) &&
+      game.me.ahead > 200,
     counts: ({ me }) => Number(me.flips > 0),
   },
   {
@@ -290,4 +303,5 @@ export class Coach {
 
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>
-  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id);
+  // but for what was not there then
+  rounds < 3 ? [] : [...FIRST, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');
