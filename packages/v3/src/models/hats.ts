@@ -4,6 +4,7 @@ import type { Vec3 } from '../engine/math';
 import { Volume } from '../engine/volume';
 import type { Hat } from '../game/prizes';
 import { curve, tube, within } from './kit';
+import type { Sign } from './signs';
 
 /**
  * What a dog can wear on its head: each of them far too big for it, so that it is seen from behind,
@@ -21,7 +22,7 @@ export const HEADS: Readonly<Record<Hat, Vec3>> = {
   party: [8, 8, 3],
 };
 /** From how high up in it those begin that go over a head and not on top of it. */
-export const RIMS: Partial<Record<Hat, number>> = { helmet: 1, catfish: 2 };
+export const RIMS: Partial<Record<Hat | Sign, number>> = { helmet: 1, catfish: 2, cone: 0 };
 /** Where on the cap its propeller turns, over the top of the head, and about what in itself. */
 export const SPINS = { up: 8.6, mid: [13, 3, 0] } as const satisfies { up: number; mid: Vec3 };
 
