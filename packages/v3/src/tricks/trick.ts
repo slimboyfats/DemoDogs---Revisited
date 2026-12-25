@@ -18,6 +18,8 @@ export interface Trick {
   has?(v: Vehicle): boolean;
   /** Two of them meet: whether that has been seen to. */
   meets?(a: Vehicle, b: Vehicle): boolean;
+  /** One who is at it has come down on somebody out of the sky: whether that has been seen to. */
+  lands?(v: Vehicle, o: Vehicle): boolean;
   /** How much faster than without it one goes. */
   pace?(v: Vehicle): number;
   /** Whether nothing gets at one, and nothing comes off it. */

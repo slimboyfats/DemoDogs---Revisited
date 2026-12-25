@@ -14,7 +14,7 @@ const LAYS = { lasts: 3, each: 21, high: 30 } as const;
 const BURNS = { lasts: 5.5, grows: 0.14, r: 15, high: 24 } as const;
 /** What a lick of it takes off somebody, how high it has them hop, for how long they burn on; and how soon
  * the next one is. */
-const LICKS: Hit = { part: 0.22, least: 16, hard: 230, spoils: 0.8 };
+const LICKS: Hit = { part: 0.3, least: 24, hard: 230, spoils: 0.8 };
 const SINGES = { up: 130, keeps: 0.75, burns: 1.1, harm: 0.1, every: 0.9 } as const;
 
 /** With so many cubes on it is off before whoever comes after it, that near. */

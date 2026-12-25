@@ -391,6 +391,7 @@ export class Smash {
   /** One came down on another out of the sky. */
   private flattens(by: Vehicle, o: Vehicle): void {
     const { game } = this;
+    if (this.bout.tricks.lands(by, o)) return;
     if (game.fx.seen(o.x, o.y)) bang(game.fx, o.x, o.y, o.z + 10, 1.3);
     game.noise('punch', o.x, o.y, by === game.me || o === game.me ? 1 : 0.6);
     game.did(by, 'slam');
@@ -448,6 +449,7 @@ export class Smash {
   /** Whether one is that fast and has the other before its nose. */
   private at(v: Vehicle, o: Vehicle): boolean {
     if (!this.hot(v) || o.safe > 0 || v.safe > 0 || !this.bout.foes(v, o)) return false;
+    if (this.bout.tricks.minds(v)) return false;
     const way = v.flips > 0 ? Math.atan2(v.vy, v.vx) : v.a;
     return Math.abs(turn(way, Math.atan2(o.y - v.y, o.x - v.x))) < HOT.side;
   }

@@ -479,6 +479,8 @@ export class Vehicle {
     this.surge = Math.max(0, this.surge - dt);
     this.flat = Math.max(0, this.flat - dt);
     this.rises += (this.tall - this.rises) * Math.min(1, dt * 9);
+    // arms that have thrown somebody come back again
+    if (this.heaves < 0) this.heaves = Math.min(0, this.heaves + dt * 1.8);
     if (spec.kind === 'post') {
       // it stands on what there is left to stand on
       this.z = Math.max(...spec.feet.map((f) => floor(this.x + f.x, this.y + f.y)));

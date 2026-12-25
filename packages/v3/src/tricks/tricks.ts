@@ -185,6 +185,17 @@ export class Tricks {
     return this.all.some((t) => t.meets?.(a, b));
   }
 
+  lands(v: Vehicle, o: Vehicle): boolean {
+    return this.of(v)?.lands?.(v, o) ?? false;
+  }
+
+  /** Whether one does something of its own to whoever it meets now: then it does not blow them up, however
+   * fast it is. */
+  minds(v: Vehicle): boolean {
+    const t = this.of(v);
+    return t !== null && (t.meets ?? t.lands) !== undefined && t.left(v) > 0;
+  }
+
   pace(v: Vehicle): number {
     return this.of(v)?.pace?.(v) ?? 1;
   }

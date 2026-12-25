@@ -13,6 +13,8 @@ class Pair {
   readonly foe: Vehicle;
   /** What the hands of the other one do. */
   theirs: () => Partial<Controls> = () => ({});
+  /** Where all the others are kept meanwhile, if not far off. */
+  around: (() => void) | null = null;
   /** In how many seconds what comes is there, as the other one is told of it: the most of all. */
   told = 0;
 
@@ -43,8 +45,10 @@ class Pair {
   steps(n: number, hands: Partial<Controls>): void {
     const { game } = this.stage;
     for (let i = 0; i < n; i++) {
-      for (const [k, v] of game.vehicles.entries())
-        if (v !== this.me && v !== this.foe) aside(v, k);
+      if (this.around) this.around();
+      else
+        for (const [k, v] of game.vehicles.entries())
+          if (v !== this.me && v !== this.foe) aside(v, k);
       game.step({ ...idle(), want: 0, ...hands });
       const c = this.tricks.comes(this.foe);
       if (c && c.in < 5) this.told = Math.max(this.told, c.in);
@@ -62,6 +66,7 @@ class Pair {
 /** Where somebody has to be for each of them, how fast one is on the way, and what it takes. */
 const STAGED: readonly [Kind, Make, number, number, number, number][] = [
   ['rush', 'bruiser', 260, 40, 200, 2.4],
+  ['spring', 'skitter', 300, 60, 200, 1.7],
   ['darts', 'wasp', 220, 50, 200, 1.8],
   ['kick', 'mule', -75, 10, 0, 0.8],
   ['trail', 'streak', -110, 0, 250, 1.6],
@@ -108,7 +113,9 @@ describe('a trick of their own', () => {
     },
   );
 
-  it.each(STAGED.filter(([kind]) => kind !== 'bubble' && kind !== 'kick' && kind !== 'trail'))(
+  // whoever is under a bounce has a ring about them, and of the others one keeps off
+  const TOLD: ReadonlySet<Kind> = new Set(['rush', 'darts', 'plough', 'gun', 'throw', 'roll']);
+  it.each(STAGED.filter(([kind]) => TOLD.has(kind)))(
     'whoever a %s is for is told, in time to do something about it',
     (_, make, far, side, speed, seconds) => {
       const pair = new Pair(make, far, side, speed);
@@ -132,12 +139,34 @@ describe('a trick of their own', () => {
     },
   );
 
-  it('comes down on whoever it bounced for, and blows them up', () => {
+  it('bounces from one to the next, three times at the most', () => {
     const pair = new Pair('skitter', 300, 60, 200);
-    pair.uses(1.7, { gas: 1 });
-    expect(pair.foe.alive).toBe(false);
-    pair.steps(200, { gas: 1 });
-    expect(pair.me.load!.n).toBeGreaterThan(200);
+    const { stage, me, foe } = pair;
+    const { game } = stage;
+    // four of them in a row, and they stay there
+    const foes = game.vehicles.filter((v) => v !== me).slice(0, 4);
+    const place = (): void => {
+      for (const [i, v] of foes.entries()) {
+        if (v.load!.n < 600 && v !== foe) continue;
+        stage.put(v, 300 + i * 190, 700 + (i % 2) * 90, 0);
+      }
+    };
+    for (const v of foes) {
+      v.team = 1 - me.team;
+      if (v !== foe) stage.loads(v, 600);
+    }
+    const hits: Vehicle[] = [];
+    const real = game.bout!.hits.bind(game.bout);
+    game.bout!.hits = (v, ...rest) => {
+      hits.push(v);
+      real(v, ...rest);
+    };
+    pair.around = place;
+    pair.uses(5, { gas: 1 });
+    expect(hits.length).toBe(3);
+    expect(new Set(hits).size).toBe(3);
+    expect(foes.every((v) => v.alive)).toBe(true);
+    expect(pair.tricks.on(me)).toBe(false);
   });
 
   it('is there again after a while, sooner for whoever drives and is behind, and later alone', () => {

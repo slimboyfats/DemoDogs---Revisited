@@ -49,7 +49,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   bruiser: {
     kind: 'rush',
     called: 'BULL RUSH',
-    says: 'takes whoever is ahead on its horns, and throws them.',
+    says: 'up on its horns.',
     tip: 'whoever is ahead of you',
     sign: [
       '#..........#',
@@ -65,13 +65,13 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '...#.##.#...',
       '....####....',
     ],
-    fills: 13,
+    fills: 12,
     use: { far: 760, least: 60, off: 0.9, has: 40, fast: 500, lasts: 1.9 },
   },
   skitter: {
     kind: 'spring',
     called: 'BIG BOUNCE',
-    says: 'up it goes, and comes down on somebody.',
+    says: 'from one to the next.',
     tip: 'right onto someone',
     sign: [
       '.....##.....',
@@ -93,7 +93,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   mule: {
     kind: 'kick',
     called: 'MULE KICK',
-    says: 'swings round, and whoever is near gets two hooves.',
+    says: 'for whoever is near.',
     tip: 'whoever is near you',
     sign: [
       '...######...',
@@ -115,7 +115,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   tank: {
     kind: 'gun',
     called: 'BIG GUN',
-    says: 'one great shell. Whoever it hits is somewhere else.',
+    says: 'one great big shell.',
     tip: 'at whoever is in the red corners',
     sign: [
       '.....##.....',
@@ -131,13 +131,13 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '............',
       '.##########.',
     ],
-    fills: 13,
+    fills: 12,
     use: { far: 1050, least: 70, off: 0.3, has: 40, planet: 560 },
   },
   puffer: {
     kind: 'bubble',
     called: 'BIG BUBBLE',
-    says: 'everybody bounces off it, and nothing gets in.',
+    says: 'nothing gets in.',
     tip: 'keeps them all off you',
     sign: [
       '....####....',
@@ -159,7 +159,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   wasp: {
     kind: 'darts',
     called: 'STING',
-    says: 'darts off three times, right through whoever is there.',
+    says: 'darts right through them.',
     tip: 'three darts: point at someone',
     sign: [
       '............',
@@ -181,7 +181,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   streak: {
     kind: 'trail',
     called: 'FIRE TRAIL',
-    says: 'off it goes, and the ground burns behind it.',
+    says: 'burns behind it.',
     tip: 'whoever is behind you',
     sign: [
       '......#.....',
@@ -203,7 +203,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   hauler: {
     kind: 'plough',
     called: 'BULLDOZER',
-    says: 'nothing stops it, and all that is in the way flies.',
+    says: 'nothing stops it.',
     tip: 'straight at them all',
     sign: [
       '............',
@@ -233,7 +233,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   mech: {
     kind: 'throw',
     called: 'BIG THROW',
-    says: 'leaps at somebody, lifts them up and throws them.',
+    says: 'lifts them, and throws.',
     tip: 'whoever is near: point where they go',
     sign: [
       '....#####...',
@@ -255,7 +255,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
   bigpaw: {
     kind: 'roll',
     called: 'SQUASH',
-    says: 'gets up high, and rolls over everybody.',
+    says: 'rolls right over them all.',
     tip: 'over whoever is there',
     sign: [
       '....####....',
@@ -271,7 +271,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '............',
       '############',
     ],
-    fills: 15,
+    fills: 13,
     use: {
       far: 620,
       off: 0.6,
