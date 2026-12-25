@@ -146,7 +146,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   script (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20&from=30` with `heard()` for its sound), `?scale=`, `?zoom=` and
   `?msaa=` set how fine and from how far it is drawn.
 - **In V3 what stays as it is is kept, and the picture goes through one lens** (engine/renderer.ts, shaders.ts). A
-  frame draws the shadows of what moves, then the picture, and that goes to the screen by the `Lens`. All else is worked out once, a square of the world at a
+  frame draws the shadows of what moves, then the picture (what stands first: engine/weave.ts), and that goes to the screen by the `Lens`. All else is worked out once, a square of the world at a
   time, and kept until something there changes (engine/kept.ts, from what the scene hands over as `Still`): the shadows
   of what stands, how high all is and what colour it throws back (seen from above), the ground painted with its light
   and all that grows on it (painter.ts), and how each face of a thing that stands looks where it stands, its `Coat`
@@ -164,7 +164,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   in; only what has the hole goes through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a
   phone much. Judge a change by the same moments before and after: on a software chip the picture pass is most of a
   frame, and it is paid by the pixel. A phone tells how fast it is by SPEED TEST in the settings (speed.ts).
-- **V3's lens** (engine/lens.ts) is the one pass after the picture, and there is to be no other. The picture is drawn as
+- **V3's lens** (engine/lens.ts) is the one pass after the picture, and there is to be no other: a pass over the whole of
+  it is what a phone has least time for (weave.ts has one, which pays for itself). The picture is drawn as
   sharp as the chip keeps up with (`r.scale`, 0.4 to 1, turned by `Pace`): that may change from one picture to the next
   and nothing is made anew for it. The fourth number of what a shader puts out is how much of that is light of its own: 0
   is nothing, and only fire, lamps, the screens and the sun on chrome have any; what has runs over into what is about it.
@@ -706,9 +707,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **What V3's effects are to look like: few big cubes, there at once and soon gone.** From where one sits small ones are grit,
   and each costs the chip as much as a big one; smoke that stays hides who one is after. What belongs to somebody says so in
   their colour: a missile's line (`burns`), what a magnet pulls (fx/pulls.ts). What is piled up on a vehicle gives like loose
-  stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs an
-  eighth of a picture as long as it is there, so what happens all the time has none (`still`). Judge a change by both builds
+  stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs
+  as much as it is big in the picture (`boxOf` in lens.ts), so what happens all the time has none (`still`). Judge a change by both builds
   filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+- **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
+  `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
+  (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the
+  ground with the bias `u_finer.y` and puts its light out by `says` (tested); who draws from afar says if it is `still` (`Scene.afar`,
+  `r.far`), or that smears; and one picture by itself is drawn whole (`once` in main.ts). Judge a change as one drives and as one
+  stands: `true.mjs` (how far from a well made picture) and `shim2.mjs` (its flicker to the eye) in `tools/w/t5` of the shared folder.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
