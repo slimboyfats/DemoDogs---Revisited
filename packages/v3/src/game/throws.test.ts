@@ -138,7 +138,7 @@ describe('a pile on its way out', () => {
   });
 
   it('is home if it gets there, however far off whoever threw it is', () => {
-    const me = set(300, -1450, 0, Math.PI);
+    const me = set(300, -1540, 0, Math.PI);
     const planet = stage.has(me.team, 100);
     flips();
     for (let i = 0; i < 200 && me.load!.out; i++) goes(1 / 120, { brake: true, gas: 0 });
@@ -151,10 +151,11 @@ describe('a pile on its way out', () => {
   });
 
   it('knocks pieces out of what the others have at home', () => {
-    const me = set(300, 1400, 0);
+    const me = set(300, 1540, 0);
     const planet = stage.has(1 - me.team, 2000);
     flips();
-    goes(2.4, { brake: true, gas: 0 });
+    // they wait there until one is out of that dome again
+    goes(3.6, { brake: true, gas: 0 });
     expect(planet.n).toBeLessThan(1900);
     expect(planet.n).toBeGreaterThan(1600);
     expect(me.load!.n).toBeGreaterThan(330);

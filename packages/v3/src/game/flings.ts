@@ -1,7 +1,7 @@
 import { turn } from '../world/course';
 import type { Bout } from './bout';
 import type { Game } from './game';
-import { FLIES, Throws } from './throws';
+import { FLIES, Throws, type Throw } from './throws';
 import type { Controls, Vehicle } from './vehicle';
 
 /** How the button is worked for it, in seconds: down for so long, and down again so long after it first was. */
@@ -18,6 +18,9 @@ const HOME = { near: 330, late: 6, part: 0.9, off: 0.3, often: 1.2 } as const;
 const RESTS = { least: 5, more: 6 } as const;
 /** How far beside the way it means one goes that has no idea of aiming, in radians. */
 const WRONG = 0.35;
+/** What comes back to one of the others it goes for, such a part of those that go by near enough: no further
+ * off its nose than that, in radians. It leaps for what is over it so many seconds before that is there. */
+const CATCH = { sees: 0.6, off: 1.1, fast: 420, leaps: 0.3 } as const;
 
 interface Spot {
   readonly x: number;
@@ -32,6 +35,8 @@ export class Flings {
   private to: (() => Spot) | null = null;
   private wrong = 0;
   private ready = 0;
+  /** What came back last, and whether it goes for that. */
+  private eye: { readonly t: Throw; readonly on: boolean } | null = null;
 
   constructor(
     private readonly game: Game,
@@ -59,6 +64,7 @@ export class Flings {
       this.reset();
       return;
     }
+    if (this.catches(v, c)) return;
     if (game.time < this.ready || v.flying || c.jump || !bout.throws.may(v)) return;
     const on = this.finds(v, dt);
     if (!on) return;
@@ -67,6 +73,20 @@ export class Flings {
     this.wrong = (game.roll() - 0.5) * 2 * WRONG * (1 - this.aims);
     this.ready = game.time + RESTS.least + game.roll() * RESTS.more;
     c.jump = true;
+  }
+
+  /** Something of somebody's comes back right by it: it goes and gets hold of that. */
+  private catches(v: Vehicle, c: Controls): boolean {
+    const { game, bout } = this;
+    const pass = bout.throws.passes(v, Math.max(v.speed, CATCH.fast));
+    if (!pass) return false;
+    const { t, at } = pass;
+    if (this.eye?.t !== t) this.eye = { t, on: game.roll() < CATCH.sees };
+    const way = Math.atan2(at[1] - v.y, at[0] - v.x);
+    if (!this.eye.on || Math.abs(turn(v.a, way)) > CATCH.off) return false;
+    [c.want, c.gas, c.brake, c.boost] = [way, 1, false, true];
+    if (!v.flying && pass.in < CATCH.leaps && at[2] - t.r > v.z + v.spec.hull.high) c.jump = true;
+    return true;
   }
 
   /** What it goes at now, if it feels like it. */

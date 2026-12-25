@@ -17,8 +17,9 @@ import type { Coming } from './wonder';
 /** With fewer cubes than that on it a flip is only a flip. More of them: one throws less often. */
 export const LEAST = 60;
 /** How it flies: so fast and so far with hardly anything in it, and with `heavy` cubes and more. The
- * further it goes, the safer the way home is: turn that down before anything else. */
-export const FLIES = { fast: 1000, far: 860, heavy: 900, slow: 800, near: 560 } as const;
+ * further it goes, the safer the way home is: turn that down before anything else. As it is, all of
+ * them get home from the white line about a dome (`lined` in world/pitch.ts), and few from beyond. */
+export const FLIES = { fast: 1000, far: 700, heavy: 900, slow: 800, near: 480 } as const;
 /** Whom it is for: whoever is no further beside the way of the flip than that, in radians; and by how
  * much it comes round after them on its way, in radians a second. More of that: harder to get away from. */
 const AIMS = { off: 0.5, turns: 1.5 } as const;
@@ -30,12 +31,16 @@ const HIGH = { over: 3, climbs: 420, rolls: 8.5 } as const;
 const HITS = { most: 0.6, least: 20, hard: 300, spoils: 0.85 } as const;
 /** How hard they are thrown on and up, and what their frame has of it: by a small one, and how much more by
  * one of `heavy` cubes. */
-const BLOWS = { on: 330, up: 105, harm: 0.16, more: 0.7, heavy: 700 } as const;
+const BLOWS = { on: 330, up: 105, harm: 0.1, more: 0.7, heavy: 700 } as const;
 /** Whoever is that far off the ground has it go by under them. */
 const JUMPED = 22;
 /** How big a lump it has out of what stands there, in parts of its own size, what is left of its speed
- * after that, and for how many seconds it has no more of the same. */
-const LUMP = { part: 0.62, least: 14, most: 26, slows: 0.86, again: 0.13 } as const;
+ * after that, or after something that only lay about, and how slow it gets at the most; and for how many
+ * seconds it has no more of the same. */
+const LUMP = {
+  ...{ part: 0.62, least: 14, most: 26 },
+  ...{ slows: 0.86, light: 0.96, still: 540, again: 0.13 },
+} as const;
 /** How many it has out of what others have brought home: such a part of what it is of, up to `most`; how
  * deep it goes in there, and how wide a hole that makes, in parts of its own size. */
 const RAIDS = { part: 0.8, most: 260, deep: 1.1, wide: 1.5 } as const;
@@ -49,12 +54,21 @@ const GRABS: Hit = { part: 0.45, least: 15, hard: 120, spoils: 1 };
 const GATHERS = 0.13;
 /** How much bigger than on a vehicle its cubes are, and how big the whole of it gets at the most. */
 const SWELLS = { much: 1.7, most: 74 } as const;
+/** How closely the way back is looked at, in seconds. */
+const PASS = { step: 0.07 } as const;
 /** Nobody who drives has two of those thrown at them that nobody drives within so many seconds. */
 const SPARES = 6;
 /** Told of as one that came from afar, from so many on. */
 const LONG = 100;
 
 const clamp = (v: number, by: number): number => Math.max(-by, Math.min(by, v));
+
+/** Where one that comes back goes by, and in how many seconds. */
+export interface Pass {
+  readonly t: Throw;
+  readonly at: Vec3;
+  readonly in: number;
+}
 
 /** Whom or what one of them is for: somebody, what others have at home, or one's own. */
 type For = Vehicle | Planet | Home;
@@ -395,13 +409,14 @@ export class Throws {
     o.by = game.who(by);
     [o.blowX, o.blowY] = [c * 420, s * 420];
     this.thuds(t, 0.45);
-    t.fast *= LUMP.slows;
     if (launches || tough) {
       game.ruins.batter(o, launches ? 1 : tough! / 8, by);
       return true;
     }
+    const light = bursts || hold === 'loose' || hold === 'soft';
+    t.fast = Math.max(LUMP.still, t.fast * (light ? LUMP.light : LUMP.slows));
     if (bursts) game.goUp(o, 0.03, by);
-    else if (hold === 'loose' || hold === 'soft' || snaps) game.ruins.crumble(o);
+    else if (light || snaps) game.ruins.crumble(o);
     else {
       const lump = Math.max(LUMP.least, Math.min(LUMP.most, r * LUMP.part));
       const told = bout.scrap.from(o, x - c * 14, y - s * 14, z, 240);
@@ -429,22 +444,44 @@ export class Throws {
     t.side = turn(by.a, Math.atan2(y - by.y, x - by.x)) < 0 ? -1 : 1;
   }
 
+  /** Where one is with so much of its way back behind it, if whoever it is of is there by then. */
+  private way({ by, from, side, r }: Throw, back: number, x: number, y: number): Vec3 {
+    // the nearer the faster, as magnets do
+    const k = back * (0.35 + 0.65 * back);
+    const swings = Math.sin(back * Math.PI);
+    const [dx, dy] = [x - from[0], y - from[1]];
+    const off = swings * BACK.side * side;
+    const to = by.z + by.spec.mid + 10;
+    const at = [from[0] + dx * k + dy * off, from[1] + dy * k - dx * off] as const;
+    const floor = this.game.world.surface(...at) + HIGH.over + r;
+    const up = swings * BACK.up * Math.hypot(dx, dy);
+    return [...at, Math.max(Math.min(floor, to + r), from[2] + (to - from[2]) * k) + up];
+  }
+
+  /** Where somebody who goes that fast gets hold of what comes back to one of the others, and how soon:
+   * of the one that is there first. */
+  passes(v: Vehicle, fast: number): Pass | null {
+    let first: Pass | null = null;
+    for (const t of this.all) {
+      if (t.back < 0 || !this.bout.foes(v, t.by) || t.past.has(v)) continue;
+      const { by } = t;
+      for (let s = PASS.step; s < (1 - t.back) * t.takes; s += PASS.step) {
+        if (first && first.in <= s) break;
+        const at = this.way(t, t.back + s / t.takes, by.x + by.vx * s, by.y + by.vy * s);
+        if (Math.hypot(at[0] - v.x, at[1] - v.y) > fast * s + t.r) continue;
+        first = { t, at, in: s };
+        break;
+      }
+    }
+    return first;
+  }
+
   private comesBack(t: Throw, dt: number): boolean {
     const { game } = this;
-    const { by, from } = t;
+    const { by } = t;
     const was = [t.x, t.y] as const;
     t.back = Math.min(1, t.back + dt / t.takes);
-    // the nearer the faster, as magnets do
-    const k = t.back * (0.35 + 0.65 * t.back);
-    const swings = Math.sin(t.back * Math.PI);
-    const [dx, dy] = [by.x - from[0], by.y - from[1]];
-    const to = by.z + by.spec.mid + 10;
-    const side = swings * BACK.side * t.side;
-    t.x = from[0] + dx * k + dy * side;
-    t.y = from[1] + dy * k - dx * side;
-    const floor = game.world.surface(t.x, t.y) + HIGH.over + t.r;
-    const up = swings * BACK.up * Math.hypot(dx, dy);
-    t.z = Math.max(Math.min(floor, to + t.r), from[2] + (to - from[2]) * k) + up;
+    [t.x, t.y, t.z] = this.way(t, t.back, by.x, by.y);
     const go = Math.hypot(t.x - was[0], t.y - was[1]);
     if (go > 1) t.a = Math.atan2(t.y - was[1], t.x - was[0]);
     if (game.fx.seen(t.x, t.y)) trails(game.fx, t.x, t.y, t.z, this.bout.colour(by));

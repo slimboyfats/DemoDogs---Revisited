@@ -86,7 +86,7 @@ const FIRST: readonly Lesson[] = [
   },
   {
     id: 'throw',
-    says: 'JUMP twice: THROW all your blocks at them',
+    says: 'JUMP twice: THROW your blocks, they come back',
     when: (game, bout) => bout.throws.may(game.me) && ahead(game, bout, NEAR.has),
     counts: (_, { throws }) => throws.mine,
   },
