@@ -36,7 +36,7 @@ export class Below {
     const shows = (look: Handle, x: number, y: number, big: number): void =>
       ring(r, look, [x, y, world.height(x, y)], 1, time, big);
     const is = game.shown();
-    if (is.flying && is.up > LEAST) {
+    if (is.flying && is.up > LEAST && !me.taken) {
       const to = me.up > SLAM.least ? bout.smash.below(me) : null;
       if (to) shows(this.target, to.x, to.y, BIG.target);
       else shows(this.own, is.x, is.y, BIG.own);

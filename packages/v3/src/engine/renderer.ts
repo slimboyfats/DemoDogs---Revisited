@@ -1,12 +1,12 @@
 import { Afar, type Beyond, type Hills, type Hour } from './afar';
 import { about, clip, type Area } from './area';
-import { Batch, CUT, PLAIN, ROAMS, SIDES, SUNK, type Many, type Run } from './batch';
+import { Batch, CUT, PLAIN, ROAMS, SIDES, SITS, SUNK, type Many, type Run } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
 import { Floating } from './motes';
 import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
-import { HALF_FS, tryFS } from './halves';
+import { HALF_FS, ROW_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
 import { BENDS, Lens } from './lens';
 import { Mirror, type Side } from './mirror';
@@ -225,6 +225,7 @@ export class Renderer {
     | 'paint'
     | 'coat'
     | 'half'
+    | 'row'
     | 'tryFlat'
     | 'tryBook',
     Program
@@ -314,6 +315,7 @@ export class Renderer {
       paint: make('paint', S.SHEET_VS, PAINT_FS),
       coat: make('coat', coatVS(many, COAT_ROWS), COAT_FS),
       half: make('half', S.SHEET_VS, HALF_FS),
+      row: make('row', S.SHEET_VS, ROW_FS),
       tryFlat: make('try', S.SHEET_VS, tryFS(false)),
       tryBook: make('try', S.SHEET_VS, tryFS(true)),
     };
@@ -522,11 +524,17 @@ export class Renderer {
     return kept.sure(x - r, y - r, x + r, y + r, Math.max(m[14]!, 0) + 32);
   }
 
-  /** The same where one knows that all is known about the place. `shades`: it throws a shadow. */
-  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true): void {
+  /** The same where one knows that all is known about the place. `shades`: it throws a shadow; `sits`:
+   * it holds still just now, and is drawn along with all that stands. */
+  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true, sits = false): void {
     const { all } = this;
     all.may =
-      PASS.picture | PASS.glass | (shades ? PASS.sun : 0) | (this.sunk ? SUNK : 0) | this.holes();
+      PASS.picture |
+      PASS.glass |
+      (shades ? PASS.sun : 0) |
+      (this.sunk ? SUNK : 0) |
+      (sits ? SITS : 0) |
+      this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
   }
@@ -722,7 +730,11 @@ export class Renderer {
    */
   rehearse(draws: () => void): void {
     const { marks, pools } = this;
-    if (this.still.whole) this.store.readies();
+    if (this.still.whole) {
+      this.store.readies();
+      // a bubble is one, and where there are no homes nobody has seen any yet
+      this.domes.add({ x: 0, y: 0, z: 0, r: 0, color: [0, 0, 0], flares: 0, thin: 0, knocks: [] });
+    }
     this.tries = this.flights.tries = true;
     for (const l of [this.cubes, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
     this.puffs.add(0, 0, 0, 0, 0, 0, 0, 1, M.ash);
@@ -777,9 +789,9 @@ export class Renderer {
       this.dusky.flecks(flown);
     }
     all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
-    const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
-      all.pick(pass, { at: eye }, { from, to }),
-      this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, from, to }) : [],
+    const pick = (pass: number, from = -Infinity, to = Infinity, but = 0): Picked => [
+      all.pick(pass, { at: eye }, { but, from, to }),
+      this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, but, from, to }) : [],
     ];
     const low: Picked = [
       all.pick(PASS.sun, { at: this.sun, far: true }),
@@ -787,9 +799,13 @@ export class Renderer {
     ];
     const casts = all.tally.rectangles;
     // as deep as the picture is from its lower edge to its upper one
-    const movers = pick(PASS.picture);
     const { ice } = this.still;
     const woven = this.weaves > 0 && this.weave.fits(this.lens.samples);
+    const movers = pick(PASS.picture, -Infinity, Infinity, woven ? SITS : 0);
+    const sitting: Picked = [
+      woven ? all.pick(PASS.picture, { at: eye }, { cut: SITS, but: SITS }) : [],
+      [],
+    ];
     // what is under the ice is seen through it, so it has to be there before that is
     const sunk = [SUNK, SUNK | CUT].map((cut) =>
       woven && ice ? all.pick(PASS.picture, { at: eye }, { cut, but: SUNK }) : [],
@@ -920,7 +936,7 @@ export class Renderer {
     const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
     /** The sky, wherever nothing is yet. */
     const heaven = (): void => this.heaven(eye, { way, over, right }, up * aspect, up, shift);
-    blocks('block', [woven ? sunk : movers], lit);
+    blocks('block', woven ? [sunk, sitting] : [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
     const beyonds = (l: readonly Run[][]): void => {

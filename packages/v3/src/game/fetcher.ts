@@ -59,8 +59,8 @@ const LOCKED = { near: 90, slow: 70, after: 1.6, rests: 5 } as const;
 /** Who likes to jump does so on the way, that fast, with so much of it left to go. */
 const HOPS = { fast: 260, far: 330 } as const;
 /** What there is to be had of a foe besides its pile, the most a planet gives at one go, and what
- * crates and plates are worth, in cubes. */
-const WORTH = { foe: 45, planet: 1100, arms: 110, pad: 40 } as const;
+ * crates and plates are worth, in cubes; and a crate while its own trick is there. */
+const WORTH = { foe: 45, planet: 1100, arms: 110, more: 28, pad: 40 } as const;
 /** How far off it still thinks of somebody, of things, and of crates and plates; and how fast it
  * gets anywhere, about, in blocks a second. */
 const SEES = { foe: 1500, thing: 1100, crate: 1300, fast: 380 } as const;
@@ -110,6 +110,9 @@ const SHOOTS: Readonly<Partial<Record<Arm, Shot>>> = {
 const WAITS = { least: 0.9, more: 2.2 } as const;
 /** And of what goes out all about it: how near they have to be, and what they have to have on. */
 const ABOUT = { wave: { far: 280, has: 70 }, ball: { far: 260, has: 60 }, planet: 330 } as const;
+/** When there is somebody for its own trick it lets that go, but for a moment until it has seen it: how many
+ * times a second it would, all in all. */
+const SEIZES = 5;
 /** How soon a missile is there that it sets off with a wave of its own. */
 const SAVES = 0.5;
 
@@ -235,7 +238,8 @@ export class Fetcher implements Mind {
     }
     const c = this.goes(v, on);
     if (this.hops(v, c, on.dt)) c.jump = true;
-    if (v.special) c.big = this.works(v, v.special, on);
+    const own = !v.special || this.bout.tricks.first(v);
+    c.big = own ? this.tries(v, on) : this.works(v, v.special!, on);
     if (this.game.world.air.slams) this.leaps.hands(v, c, this.aims());
     this.shuns.hands(v, c);
     this.ducks.hands(v, c);
@@ -294,8 +298,9 @@ export class Fetcher implements Mind {
   private hops(v: Vehicle, c: Controls, dt: number): boolean {
     const { hops = 0 } = this.is;
     const to = this.aims();
-    if (!hops || this.leaps || !to || v.flying || c.brake || v.ahead < HOPS.fast) return false;
-    if (Math.hypot(to.x - v.x, to.y - v.y) < HOPS.far) return false;
+    if (!hops || !to || v.flying || c.brake || v.ahead < HOPS.fast) return false;
+    // where it leaps anyway there is no more to it
+    if (this.game.world.air.slams || Math.hypot(to.x - v.x, to.y - v.y) < HOPS.far) return false;
     return this.game.roll() < (hops / 60) * dt;
   }
 
@@ -306,7 +311,7 @@ export class Fetcher implements Mind {
     if (goal.kind === 'thing') return goal.s.gone;
     if (goal.kind === 'foe') return !goal.v.alive;
     if (goal.kind === 'home') return !v.load?.n;
-    if (goal.kind === 'wonder') return !this.bout.wonder?.still(goal.x, goal.y);
+    if (goal.kind === 'wonder') return !this.bout.great?.still(goal.x, goal.y);
     if (goal.kind === 'crate' && v.special) return true;
     return Math.hypot(goal.x - v.x, goal.y - v.y) < (goal.kind === 'lot' ? 20 : 30);
   }
@@ -378,6 +383,7 @@ export class Fetcher implements Mind {
     if (lot) weigh({ kind: 'lot', x: lot.x, y: lot.y }, lot.x, lot.y, Math.min(room, lot.n));
     const hot = bout.twists.is('boost');
     const flat = v.boost > FLAT.tank && n < FLAT.load;
+    const armed = v.special !== null || bout.tricks.ready(v);
     const { robs = 0, guards = 0 } = this.is;
     const richest = robs
       ? Math.max(...game.vehicles.map((o) => (bout.foes(v, o) && o.alive ? o.load!.n : 0)))
@@ -387,7 +393,7 @@ export class Fetcher implements Mind {
       if (far(o.x, o.y) > SEES.foe || bout.housed(o, o.x, o.y, -20)) continue;
       if (this.bored?.v === o && game.time < this.bored.until) continue;
       const has = o.load?.n ?? 0;
-      const by = v.special ? HUNTS.armed : flat ? 1 : HUNTS.bare;
+      const by = armed ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
       const much =
         (Math.min(room, has) + WORTH.foe + bout.stakes.draws(game.who(o))) *
@@ -405,10 +411,12 @@ export class Fetcher implements Mind {
       if (on && mates.some((p) => p === on)) more *= HELPS.foe;
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants * more);
     }
-    if (!v.special)
+    if (!v.special) {
+      const much = bout.tricks.ready(v) ? WORTH.more : WORTH.arms;
       for (const c of game.crates.all)
         if (far(c.x, c.y) < SEES.crate && game.crates.there(c))
-          weigh({ kind: 'crate', x: c.x, y: c.y }, c.x, c.y, WORTH.arms);
+          weigh({ kind: 'crate', x: c.x, y: c.y }, c.x, c.y, much);
+    }
     if (v.boost < 0.4)
       for (const p of bout.pads.all)
         if (far(p.x, p.y) < SEES.crate && bout.pads.there(p))
@@ -416,11 +424,13 @@ export class Fetcher implements Mind {
     game.world.near(v.x, v.y, SEES.thing, (s) => {
       const { hold, launches } = s.model.kind;
       if (hold === 'none' || launches === 'row' || bout.rim(s)) return;
+      // what those are worth they say themselves
+      if (launches === 'shot' || launches === 'helm') return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
     });
-    const offer = bout.wonder?.offers(v);
+    const offer = bout.great?.offers(v);
     if (offer) {
       const { x, y, cubes, lit } = offer;
       weigh({ kind: lit ? 'lot' : 'wonder', x, y }, x, y, Math.min(room, cubes));
@@ -442,12 +452,12 @@ export class Fetcher implements Mind {
         !others && mates.some((m) => Math.hypot(m.x - p.x, m.y - p.y) < HELPS.near && heads(m, p));
       const alone = (along ? HELPS.planet : pow(share, others)) * (bare ? TWISTED.planet : 1);
       const dares = bout.evens.raids(v) * bout.finish.dares;
-      const armed = (v.special ? RAIDS.armed : RAIDS.bare) * dares * alone;
+      const goes = (armed ? RAIDS.armed : RAIDS.bare) * dares * alone;
       weigh(
         { kind: 'planet', x: p.x, y: p.y },
         p.x,
         p.y,
-        Math.min(room / WORK.planet.gets, WORTH.planet, p.n) * ahead * armed,
+        Math.min(room / WORK.planet.gets, WORTH.planet, p.n) * ahead * goes,
         // it is a long way home with it
         Math.hypot(p.x - home!.x, p.y - home!.y) / SEES.fast / 2,
       );
@@ -515,6 +525,14 @@ export class Fetcher implements Mind {
     if (goal.kind === 'foe' && off < FLAT.from && Math.abs(turn(v.a, a)) < 0.45)
       c.boost = v.boost > 0.02;
     return c;
+  }
+
+  /** Whether now is the time for the trick of its own: there is somebody it would strike, and it has
+   * seen that. */
+  private tries(v: Vehicle, on: Sight): boolean {
+    const { tricks } = this.bout;
+    if (!tricks.ready(v) || this.bout.housed(v, v.x, v.y) || !tricks.apt(v, 1)) return false;
+    return this.game.roll() < on.dt * SEIZES;
   }
 
   /** Whether now is the time for what it has out of a black crate. */

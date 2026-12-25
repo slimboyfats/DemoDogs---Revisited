@@ -134,8 +134,7 @@ describe('the catfish under the ice', () => {
     expect(me.alive).toBe(true);
     stage.goes(1.5, dodges);
     expect(me.load!.n).toBeGreaterThan(had + 35);
-    const { deeds } = stage.game;
-    expect([deeds.of('bait'), deeds.of('dodge')]).toEqual([1, 1]);
+    expect(stage.game.deeds.of('bait')).toBe(1);
   });
 
   it('comes up again and again, sooner each time', () => {

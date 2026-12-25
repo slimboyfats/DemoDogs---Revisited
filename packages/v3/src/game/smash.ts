@@ -112,7 +112,7 @@ export class Smash {
   /** A vehicle drives into something: whether that gave way. */
   through(v: Vehicle, s: Solid, t: Touch): boolean {
     const { hold, bursts, snaps, tough, launches } = s.model.kind;
-    if (launches) return this.bout.wonder?.rammed(v, t.v, s) ?? false;
+    if (launches) return this.bout.great?.rammed(v, t.v, s) ?? false;
     s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
@@ -130,7 +130,7 @@ export class Smash {
     const worth = bout.chains.thing(v, s);
     const heft = Math.min(1, (worth - HEFT.from) / (HEFT.all - HEFT.from));
     if (heft <= 0) return;
-    const keep = 1 - (HEFT.costs * heft) / Math.max(1, v.spec.mass);
+    const keep = 1 - (HEFT.costs * heft) / Math.max(1, bout.weighs(v));
     v.vx *= keep;
     v.vy *= keep;
     game.fx.jolt(x, y, 1 + heft * 4);
@@ -198,7 +198,7 @@ export class Smash {
   }
 
   private slows(v: Vehicle, mass: number): void {
-    const keep = 1 - (COSTS * mass) / (mass + v.spec.mass);
+    const keep = 1 - (COSTS * mass) / (mass + this.bout.weighs(v));
     v.vx *= keep;
     v.vy *= keep;
   }
@@ -223,6 +223,7 @@ export class Smash {
   /** What hands mean: whom they go for on a boost, or the thing they point at. Nothing of which
    * `but` says so. */
   goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
+    if (v.taken) return null;
     const flips = c.jump && v.flying && v.hops > 0 && !this.game.world.air.slams;
     if (!flips && (!c.boost || v.boost <= 0)) {
       if (c.want !== null) return this.thing(v, c.want, but);
@@ -277,6 +278,11 @@ export class Smash {
     };
     this.lies(v.x, v.y, MEANS.far, weigh);
     const { bout, game } = this;
+    for (const o of bout.great?.moving?.() ?? []) {
+      const far = Math.hypot(o.x - v.x, o.y - v.y);
+      const t = Math.min(0.5, far / Math.max(300, v.speed));
+      if (far < MEANS.far) weigh(o.x + o.vx * t, o.y + o.vy * t, far);
+    }
     for (const o of game.vehicles) {
       const n = o.load?.n ?? 0;
       if (n < LOOT.least || !o.alive || o.safe > 0 || !bout.foes(v, o)) continue;
@@ -333,7 +339,7 @@ export class Smash {
    * something. Null if there is only the ground. */
   below(v: Vehicle): Under | null {
     const { game, bout } = this;
-    if (!game.world.air.slams) return null;
+    if (!game.world.air.slams && !v.springs) return null;
     const { leads } = SLAMS;
     const t = Math.max(0.05, v.up / SLAM.down);
     let least: number = v.driven ? leads.driver : leads.other;
@@ -393,6 +399,7 @@ export class Smash {
   /** One came down on another out of the sky. */
   private flattens(by: Vehicle, o: Vehicle): void {
     const { game } = this;
+    if (this.bout.tricks.lands(by, o)) return;
     if (game.fx.seen(o.x, o.y)) bang(game.fx, o.x, o.y, o.z + 10, 1.3);
     game.noise('punch', o.x, o.y, by === game.me || o === game.me ? 1 : 0.6);
     game.did(by, 'slam');
@@ -450,6 +457,7 @@ export class Smash {
   /** Whether one is that fast and has the other before its nose. */
   private at(v: Vehicle, o: Vehicle): boolean {
     if (!this.hot(v) || o.safe > 0 || v.safe > 0 || !this.bout.foes(v, o)) return false;
+    if (this.bout.tricks.minds(v)) return false;
     const way = v.flips > 0 ? Math.atan2(v.vy, v.vx) : v.a;
     return Math.abs(turn(way, Math.atan2(o.y - v.y, o.x - v.x))) < HOT.side;
   }

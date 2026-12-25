@@ -16,18 +16,31 @@ function patch(kinds: number, hill = 0, high = 12): Patch {
   return p;
 }
 
-test('a square of few things is told thinly, and comes to the same in full', () => {
-  for (const p of [patch(1), patch(16), patch(5, 3), patch(5, 0, 0)]) {
+test('a square is told thinly, and comes to the same in full', () => {
+  // (the one before the last has another height every column or two, the last one is as low as it goes)
+  const bumpy = patch(9);
+  for (let k = 0; k < bumpy.height.length; k++) bumpy.height[k] = 9 + ((k * k) % 5 > 1 ? 1 : 0);
+  for (const p of [patch(1), patch(16), patch(200), patch(5, 3), bumpy, patch(5, 0, 0)]) {
     const few = thin(p)!;
     expect(isThin(few)).toBe(true);
     // (it lies where the next one will, so it is looked at before that)
     expect(Buffer.compare(inFull(few), full(p))).toBe(0);
   }
-  expect(thin(patch(1))!.length).toBeLessThan((COLUMNS * COLUMNS * 5) / 8);
 });
 
-test('one of more things, or with something growing on it, is told in full', () => {
-  expect(thin(patch(17))).toBeNull();
+test('stripes, and rows that are as the one before, take next to no room', () => {
+  const lawn = patch(1);
+  for (let k = 0; k < lawn.top.length; k++) lawn.top[k] = (k % COLUMNS) % 26 < 13 ? 3 : 4;
+  const bare = thin(patch(1))!.length;
+  expect(bare).toBeLessThan((COLUMNS * COLUMNS * 5) / 8);
+  expect(thin(lawn)!.length).toBeLessThan(bare + 16);
+  expect(Buffer.compare(inFull(thin(lawn)!), full(lawn))).toBe(0);
+});
+
+test('one where that would take more, or with something growing on it, is told in full', () => {
+  const wild = patch(16);
+  for (let k = 0; k < wild.height.length; k++) wild.height[k] = 9 + (k % 7);
+  expect(thin(wild)).toBeNull();
   const grown = patch(4);
   grown.tall[COLUMNS * 9 + 4] = 3;
   expect(thin(grown)).toBeNull();

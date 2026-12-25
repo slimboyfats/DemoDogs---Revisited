@@ -1,6 +1,6 @@
 import type { Area } from './area';
 import { facing, lit, stretches, TOPS } from './facing';
-import { bind, texture, type Program } from './gl';
+import { bind, shows, texture, type Program } from './gl';
 import type { Mat4, Vec3 } from './math';
 import { PASS, type Handle, type Store } from './store';
 
@@ -39,6 +39,8 @@ export const CUT = 128;
 export const SUNK = 1024;
 /** And of one far off that moves by itself: that cannot be put together out of the last pictures. */
 export const ROAMS = 2048;
+/** And of one near by that moves at times, but not now: that can. */
+export const SITS = 4096;
 /** All six sides of a block, and the top alone, as `facing` has them. */
 export const SIDES = { all: 63, top: TOPS, rest: 63 - TOPS } as const;
 
@@ -621,8 +623,8 @@ export class Batch implements Brush {
     const { gl, many, tally } = this;
     gl.bindVertexArray(this.store.corners());
     for (const { quadTex, faceTex, first, n } of runs) {
-      bind(gl, quads, quadTex);
-      bind(gl, faces, faceTex);
+      shows(gl, quads, quadTex);
+      shows(gl, faces, faceTex);
       if (many) {
         gl.uniform1i(p.u('u_draws'), first);
         many.multiDrawElementsInstancedWEBGL(

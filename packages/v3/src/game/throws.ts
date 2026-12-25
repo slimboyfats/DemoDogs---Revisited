@@ -191,11 +191,14 @@ export class Throws {
     return !this.game.flings && !this.game.party;
   }
 
-  /** Whether one would let go of what it has if it flipped now. */
+  /** Whether one would let go of what it has if it flipped now, and it would flip: where JUMP slams, as
+   * on the moon or on a big bounce (tricks/spring.ts), it does not. */
   may(v: Vehicle): boolean {
     const { load } = v;
-    if (this.none || !load || load.out || load.on < LEAST) return false;
-    return v.strong && !this.game.world.air.slams && !this.bout.domed(v, v.x, v.y);
+    // whatever has hold of one says what the button does then
+    if (this.none || !load || load.out || load.on < LEAST || v.taken) return false;
+    const slams = v.springs || this.game.world.air.slams;
+    return v.strong && !slams && !this.bout.domed(v, v.x, v.y);
   }
 
   /** Whether one that nobody drives may throw at somebody now. */
@@ -369,10 +372,13 @@ export class Throws {
       if (v.up > JUMPED || !this.touches(t, v)) continue;
       t.past.add(v);
       if (bout.housed(v, v.x, v.y)) continue;
-      this.strikes(t, v, c, s);
+      // off a bubble it only bounces (tricks/bubble.ts)
+      if (!bout.tricks.shields(v)) this.strikes(t, v, c, s);
       return true;
     }
     game.arms.missiles.shaken(x, y, z, r + 10);
+    // what runs on rails or sails about is nothing that stands there: that feels it as it does a blast
+    bout.great?.blown?.(x, y, z, r, by);
     let stops = false;
     game.world.near(x, y, r * 0.8, (o) => {
       if (this.breaks(t, o, c, s)) stops = true;
@@ -541,7 +547,7 @@ export class Throws {
   private taken(t: Throw): void {
     const { game, bout } = this;
     const { by, x, y, z } = t;
-    if (by.safe > 0 || bout.over) return;
+    if (by.safe > 0 || bout.over || bout.tricks.shields(by)) return;
     for (const v of game.vehicles) {
       if (!bout.foes(by, v) || !v.alive || v.reels > 0 || t.past.has(v) || !this.touches(t, v))
         continue;

@@ -22,18 +22,18 @@ export class Shuns {
 
   hands(v: Vehicle, c: Controls): void {
     const { game, bout } = this;
-    const { wonder } = bout;
-    if (!wonder || wonder.bound === null) {
+    const { great } = bout;
+    if (!great || great.bound === null) {
       this.from = 0;
       return;
     }
-    const to = wonder.dodges(v, this.dares && v.boost > 0.05);
+    const to = great.dodges(v, this.dares && v.boost > 0.05);
     if (!to) return;
     if (!this.from) {
       const { late, more, blind, knows } = SEES;
       const k = to.knows ? knows : 1;
       this.from = game.time + (game.roll() < blind * k ? 99 : late + game.roll() * more * k);
-      const home = wonder.bound === v.team && bout.teams;
+      const home = great.bound === v.team && bout.teams;
       this.dares = v.boost > DARES.tank && (home || game.roll() < DARES.other);
     }
     if (game.time < this.from) return;

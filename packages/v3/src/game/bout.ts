@@ -31,7 +31,9 @@ import { Sums } from './sums';
 import { Thieves } from './thieves';
 import { Throws } from './throws';
 import { Twists } from './twists';
+import { Tricks } from '../tricks/tricks';
 import type { Prey, Tuned, Vehicle } from './vehicle';
+import { allOf } from './pair';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
@@ -228,10 +230,14 @@ export class Bout {
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
   readonly twists: Twists;
+  /** What each make can do that no other can. */
+  readonly tricks: Tricks;
   private readonly below: Below;
   private readonly showing: Showing;
   /** The one great thing that stands in the middle, where there is one. */
   readonly wonder: Wonder | null;
+  /** That and whatever goes through the arena beside it: for whoever asks what there is. */
+  readonly great: Wonder | null;
   /** Until when each is left alone after a ram. */
   private readonly spared = new WeakMap<Vehicle, number>();
   /** What part of what they had each has lost to somebody just now, when it last was, and when there
@@ -275,7 +281,9 @@ export class Bout {
     this.stakes = new Stakes(game, this, all);
     this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
+    this.great = allOf(game, this, this.wonder);
     this.twists = new Twists(game, this);
+    this.tricks = new Tricks(game, this);
     this.below = new Below(game.r, game, this);
     this.sums = new Sums(game);
     this.left = lasts;
@@ -319,6 +327,7 @@ export class Bout {
     v.team = this.side(i);
     v.load = new Load(v);
     this.chains.joins(i);
+    this.tricks.joins(i);
     v.tuned = this.tuned;
     v.rockets = 0;
     v.rig.bare();
@@ -480,7 +489,7 @@ export class Bout {
   /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
    * all that great thing in the middle was made of comes down. */
   get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.wonder?.rain ?? this.twists.rain;
+    const rain = this.great?.rain ?? this.twists.rain;
     return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
   }
 
@@ -522,7 +531,8 @@ export class Bout {
       if (!v.alive) continue;
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
-      v.help = (1 - (1 - HEAVY) * Math.min(1, load.on / FULL)) * this.evens.pace(v);
+      const heavy = 1 - (1 - HEAVY) * Math.min(1, load.on / FULL);
+      v.help = heavy * this.evens.pace(v) * this.tricks.pace(v);
       if (!this.teams) load.sets(dt);
       if (v.leapt) this.leaps(v);
       if (v.lands) this.lands(v);
@@ -541,7 +551,8 @@ export class Bout {
       }
     }
     if (game.waiting || !game.race.running) return;
-    this.wonder?.step(dt);
+    this.tricks.step(dt);
+    this.great?.step(dt);
     if (tick % 2) this.throws.step(dt * 2);
     if (this.over) {
       this.after += dt;
@@ -760,7 +771,10 @@ export class Bout {
     const { me, time } = game;
     const loot = loots[who];
     if (!this.teams || (loot && time < loot.at + RAIDS.every)) return;
-    const n = this.scrap.raids(v, who, this.twists.is('raid') ? BARE : 1);
+    const deep = v.taken?.deep ?? 1;
+    if (!deep) return;
+    const bare = this.twists.is('raid') ? BARE : 1;
+    const n = this.scrap.raids(v, who, bare * this.tricks.digs(v), deep);
     if (!n) return;
     loots[who] = { n: (loot?.n ?? 0) + n, at: time };
     const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
@@ -808,6 +822,11 @@ export class Bout {
 
   // ---- what is done to those who carry
 
+  /** What one weighs to all that stands in its way. */
+  weighs(v: Vehicle): number {
+    return v.spec.mass * this.tricks.weighs(v);
+  }
+
   /** How much of the harm it could do something does to a vehicle: its pile takes the rest. */
   covers(v: Vehicle): number {
     return 1 - (1 - COVER.least) * Math.min(1, (v.load?.on ?? 0) / COVER.by);
@@ -816,7 +835,7 @@ export class Bout {
   /** The same for a blow by somebody: nobody hurts themselves, nor those of their own side. */
   bears(v: Vehicle, by: Vehicle | null): number {
     if (!by) return this.covers(v);
-    if (!this.foes(v, by)) return 0;
+    if (!this.foes(v, by) || this.tricks.shields(v)) return 0;
     const kind = by.driven ? 1 : v.driven ? GENTLE * KIND : GENTLE;
     return this.covers(v) * SORE * kind;
   }
@@ -837,7 +856,7 @@ export class Bout {
     const { game, scrap } = this;
     const { load } = v;
     const safe = this.housed(v, v.x, v.y);
-    if (!load || (safe && v.alive)) return;
+    if (!load || ((safe || this.tricks.shields(v)) && v.alive)) return;
     if (v.alive) load.heap.struck(v, x, y, Math.min(1, 0.45 + n / 90));
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
@@ -1065,7 +1084,9 @@ export class Bout {
 
   /** Whoever is most nearly ahead of one that has something to let go at somebody. */
   prey(v: Vehicle): Prey | null {
-    const reach = v.special && finds(v.special);
+    const { tricks } = this;
+    const held = v.special && !tricks.first(v) ? finds(v.special) : 0;
+    const reach = Math.max(held ?? 0, tricks.finds(v));
     if (!reach) return null;
     let best: Prey | null = null;
     let least = Infinity;
@@ -1185,7 +1206,7 @@ export class Bout {
       this.drops.draw(r);
       this.twists.draw(r);
       this.throws.draw(r);
-      this.wonder?.draw(r);
+      this.great?.draw(r);
       if (!game.waiting) this.below.draw(r);
     }
     if (!this.teams) return;
@@ -1220,7 +1241,8 @@ export class Bout {
     yield* this.drops.print();
     yield* this.stakes.print();
     yield* this.twists.print();
-    if (this.wonder) yield* this.wonder.print();
+    yield* this.tricks.print();
+    if (this.great) yield* this.great.print();
     yield* this.chains.print();
     yield* this.debts.print();
     yield* this.throws.print();

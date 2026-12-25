@@ -239,7 +239,7 @@ const PITCH = {
   ground: arenaGround,
   floor: arenaFloor,
   lies: () => LEVEL,
-  things: ['prize'],
+  things: ['cannon', 'prize'],
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
     ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
@@ -295,7 +295,7 @@ const GULCHES = {
   floor: gulchFloor,
   lies: () => LEVEL,
   runs: gulchRuns,
-  things: ['hoodoo', 'bird-vulture', 'wheel-way', 'prize'],
+  things: ['hoodoo', 'bird-vulture', 'wheel-way', 'gold', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: GULCH_DAY,
@@ -320,7 +320,7 @@ const LAKES = {
   slick: [
     ...[M.ice, M.iceDeep, M.iceLight, M.iceWhite, M.iceDark, M.rinkRed, M.rinkBlue, M.snowDeep],
   ],
-  things: ['bait', 'cod', 'prize'],
+  things: ['bait', 'cod', 'wheel-way', 'prize'],
   // it is as good to drive on anywhere
   hard: Object.values(M),
   day: LAKE_DAY,

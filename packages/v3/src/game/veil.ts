@@ -51,7 +51,7 @@ export class Veil {
     const z = me.z + me.spec.mid + 3;
     // the way to the eye, or as much of it as there may be something in
     const [ex, ey, ez] = behind ? eyeOf(view.camera()) : [x, y - HIGH * DOWN, z + HIGH];
-    if (this.game.bout?.wonder?.bars([x, y, z], [ex, ey, ez])) return true;
+    if (this.game.bout?.great?.bars([x, y, z], [ex, ey, ez])) return true;
     const [dx, dy, dz] = [ex - x, ey - y, ez - z];
     const flat = Math.hypot(dx, dy) || 1;
     let ways = 0;

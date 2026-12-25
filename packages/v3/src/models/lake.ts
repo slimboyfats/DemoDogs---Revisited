@@ -1,14 +1,13 @@
 import { sq } from '../engine/exact';
 import { M } from '../engine/materials';
-import type { Vec3 } from '../engine/math';
 import { Volume } from '../engine/volume';
 import { curve, dice, tube, within } from './kit';
 import { star } from './wheel';
 
 /**
  * What stands on a frozen lake in winter: huts of those who fish there, snowmen, an igloo, spikes of
- * ice, a sailing ship that froze in, a great fir with all that hangs on one, a sleigh full of
- * presents, a goal as high as a house; and firs and cabins in the snow about it.
+ * ice, a great fir with all that hangs on one, a sleigh full of presents, a goal as high as a house;
+ * and firs and cabins in the snow about it. The ships are in breaker.ts.
  */
 
 /** How big the blocks of those are. */
@@ -17,7 +16,6 @@ export const FROZEN = {
   snowman: 3,
   igloo: 3,
   spikes: 3,
-  whaler: 4,
   'xmas-tree': 4,
   sleigh: 3,
   'ice-goal': 5,
@@ -278,120 +276,6 @@ export function spikes(i: number): Volume {
     }
     return z < 2 && Math.hypot(x - c, y - c) < 9 + dice(x >> 1, y >> 1, i) * 3 ? M.snowShade : 0;
   });
-}
-
-// ---- the ship that froze in
-
-export const WHALER = { long: 104, wide: 40, high: 92 } as const;
-
-/** A wooden ship with three masts, lying over to one side: snow on its deck and its yards, ice on
- * all its ropes. */
-export function whaler(): Volume {
-  const { long, wide, high } = WHALER;
-  const v = new Volume(long, wide, high);
-  const mid = wide / 2 - 5;
-  const lean = 0.115;
-  /** How broad it is at a place along it, and how high its side goes there. */
-  const beam = curve([
-    [6, 9],
-    [12, 11.5],
-    [30, 13],
-    [58, 13],
-    [74, 10.5],
-    [84, 6],
-    [91, 0.6],
-  ]);
-  const rail = curve([
-    [6, 33],
-    [26, 32],
-    [27, 24],
-    [66, 23],
-    [82, 27],
-    [92, 31],
-  ]);
-  v.shape(
-    (x, y0, z) => {
-      const y = y0 - mid - z * lean;
-      const a = Math.abs(y);
-      const top = rail(x);
-      // it is narrower further down, and its bow falls off to the front
-      const out =
-        beam(x - Math.max(0, x - 60) * (1 - z / 34) * 0.1) * (0.72 + 0.28 * Math.min(1, z / 14));
-      if (!within(x, 6, 91.5) || z > top || a > out) return 0;
-      const deck = top - 4;
-      const skin = out - a < 1.6 || x < 7.6;
-      if (!skin) {
-        if (within(z, deck - 1, deck)) return M.plankLight;
-        if (within(z, deck, deck + 1.4)) return dice(x >> 2, y0 >> 1, 5) > 0.36 ? M.snow : 0;
-        return 0;
-      }
-      if (z > top - 1) return M.snow;
-      if (within(z, deck - 4, deck - 2)) return M.white;
-      if (within(z, deck - 8, deck - 4)) {
-        // its ports, every one with a lid
-        const port = ((x % 10) + 10) % 10;
-        return x > 26 && x < 74 && port < 4 && z > deck - 7.4 ? M.black : M.kerbRed;
-      }
-      if (x < 7.6 && within(z, 24, 29) && a < 8)
-        return Math.floor(y + 40) % 4 < 1 ? M.white : M.lamp;
-      return Math.floor(z / 2) % 2 ? M.woodDark : M.barkDark;
-    },
-    [0, 0, 0, long, wide, 35],
-  );
-  const at = (x: number, z: number, y = 0): Vec3 => [x, mid + y + z * lean, z];
-  // the bowsprit, and a dog at the bow of it
-  tube(v, at(84, 27), at(103, 37), 1.3, M.wood);
-  tube(v, at(89, 24), at(93, 30), 1.8, M.gold);
-  for (const [x, tall, yards] of [
-    [20, 70, [44, 57]],
-    [45, 90, [44, 60, 74]],
-    [69, 78, [42, 56, 68]],
-  ] as const) {
-    tube(v, at(x, 18), at(x, tall), 1.5, M.wood);
-    v.box(x - 1, mid - 1 + tall * lean, tall, x + 1, mid + 1 + tall * lean, tall + 1, M.snow);
-    for (const [k, z] of yards.entries()) {
-      const half = 17 - k * 3.6;
-      // each lies across it, a sail rolled up on it and snow on top of that
-      tube(v, at(x + 1.5, z, -half), at(x + 1.5, z, half), 1.1, M.woodDark);
-      tube(v, at(x + 1.5, z - 1.7, -half + 2), at(x + 1.5, z - 1.7, half - 2), 1.6, M.cream);
-      for (let y = -half; y < half; y++)
-        if (dice(x, z, Math.floor(y)) > 0.2) {
-          const [px, py, pz] = at(x + 1.5, z + 1, y);
-          v.box(
-            px - 1,
-            Math.floor(py),
-            Math.floor(pz),
-            px + 1,
-            Math.floor(py) + 1,
-            Math.floor(pz) + 1,
-            M.snow,
-          );
-        }
-      // a rag of sail that came loose
-      if (k === 0 && x !== 20)
-        for (let y = 2; y < half - 3; y++)
-          for (let q = 0; q < 6 + dice(x, y, 3) * 8; q++) {
-            const [px, py, pz] = at(x + 1.5, z - 3 - q, y);
-            v.set(Math.floor(px), Math.floor(py), Math.floor(pz), M.white);
-          }
-    }
-    // ropes down to the rail on both sides, white with frost
-    for (const s of [-1, 1])
-      tube(v, at(x, tall - 6), at(x - 7, 24, s * 11.4), 0.62, M.iceWhite, true);
-  }
-  // the basket up in the middle one, and a flag
-  v.rod(2, 78, 82, 45, mid + 80 * lean, 3.6, M.woodDark);
-  for (let k = 0; k < 11; k++)
-    v.box(
-      46 + k,
-      mid + 88 * lean - 1,
-      86,
-      47 + k,
-      mid + 88 * lean,
-      91 - (k >> 2),
-      k % 4 < 2 ? M.kerbRed : M.white,
-    );
-  return v;
 }
 
 // ---- the great fir
@@ -672,7 +556,6 @@ export const LAKE: Readonly<Record<string, () => Volume>> = {
   ...several('snowman', SNOWMEN, snowman),
   igloo,
   ...several('spikes', SPIKED, spikes),
-  whaler,
   'xmas-tree': xmasTree,
   sleigh,
   'ice-goal': iceGoal,

@@ -212,7 +212,6 @@ export class Store {
     const { gl } = this;
     const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE;
     bind(gl, 0, tex);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     let from = 0;
     const n = data.length / 4;
     while (from < n) {

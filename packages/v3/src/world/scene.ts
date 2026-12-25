@@ -726,7 +726,8 @@ export class Scene implements Still {
       if (blown) gusts.feel(f.x, f.y, t, f.own);
       const start = blown ? gusts.hop * 16 : 0;
       const z = f.z + Math.max(cheers.z, start);
-      this.watcher(f, cheers.up || start > 1, f.x, f.y, z, f.a + (f.own - 0.5) * 0.7);
+      const up = cheers.up || start > 1;
+      this.watcher(f, up, f.x, f.y, z, f.a + (f.own - 0.5) * 0.7, start < 1);
     };
     const flag = (f: Pole): void => {
       if (sees && !r.sees(f.x, f.y, f.z, FLAG)) return;
@@ -829,14 +830,22 @@ export class Scene implements Still {
     this.watcher(f, Math.floor(s * 8 + f.own * 4) % 2 === 0, x, y, z, Math.atan2(vy, vx));
   }
 
-  /** One of the crowd at a place, its paws up in the air or not. */
-  private watcher(f: Fan, up: boolean, x: number, y: number, z: number, a: number): void {
+  /** One of the crowd at a place, its paws up in the air or not, and whether it sits still. */
+  private watcher(
+    f: Fan,
+    up: boolean,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    sits = false,
+  ): void {
     const h = this.watchers[up ? 1 : 0]![f.look]!;
     const m = this.at(x, y, z, a, h.middle[0] * f.big, h.middle[1] * f.big);
     if (f.big !== 1) for (let i = 0; i < 12; i++) m[i]! *= f.big;
     if (f.fled) this.r.draw(h, m);
     // nobody sees the shadow on the seats of one who is only so high in the picture
-    else this.r.put(h, m, 0, 0, f.held || !this.sees || this.r.size(x, y) < SHADES);
+    else this.r.put(h, m, 0, 0, f.held || !this.sees || this.r.size(x, y) < SHADES, sits);
   }
 
   /** Where a thing's blocks go when its middle stands on a spot. */

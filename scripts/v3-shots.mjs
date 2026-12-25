@@ -96,27 +96,28 @@ const SCENES = {
  * the others have nothing to shoot with (`calm`: a missile spoils a picture) and no cloud is before
  * the sun (`clear`), how many blocks each
  * side has brought home (`planets`), what goes up, for how long the rocket of the moon
- * burns already, where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who
- * pushed it), which tower of the canyon goes over (`topples`: the one nearest to x, y, which way, who
- * did that), where the catfish of the lake comes up (`leaps`: x, y, which way, and who has its bait),
- * and the camera. Or it is over, and those stand on the podium (`best`).
+ * burns already, who is fired out of the cannon of the stadium (`fires`: at what is at x, y), where the
+ * giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who pushed it), which tower of the
+ * canyon goes over (`topples`: the one nearest to x, y, which way, who did that) and which of its two
+ * trains is robbed (`robs`: and how far its engine is along the line, which wagon bursts, by whom),
+ * where the catfish of the lake comes up (`leaps`: x, y, which way, and who has its bait), and the
+ * camera. Or it is over, and those stand on the podium (`best`).
  */
 const ARENAS = {
-  // home with all one carries, past somebody who goes up before the dome, under the big screen, and
-  // somebody after one, all of it in the sun; a card may show no more than the upper half of it
+  // out of the great cannon, over the heads of the others
   arena: {
     ride: 'bruiser',
     cars: {
-      bruiser: [1655, 250, 5.69, 430, 110],
-      skitter: [2018, 195, 4.34, 160, 60],
-      wasp: [1625, 335, 5.96, 430, 30],
+      bruiser: [-100, 0, 0, 300, 90],
+      wasp: [230, 40, 2.7, 300, 40],
+      skitter: [330, -190, 2.5, 300, 60],
     },
     calm: true,
     clear: true,
-    planets: [400, 6000],
-    blasts: [[0.14, 2030, 212, 8, 21]],
-    at: 0.36,
-    camera: { at: [1984, 178, 14], away: 325, tilt: 0.09, heading: 1.81, lens: 0.86 },
+    blasts: [],
+    fires: ['bruiser', 2130, 60],
+    at: 0.17,
+    camera: { at: [130, 10, 92], away: 300, tilt: 0.03, heading: 2.95, lens: 0.9 },
   },
   // over the moon, and somebody down there who had better look up
   moon: {
@@ -143,17 +144,18 @@ const ARENAS = {
     at: 0.3,
     camera: { at: [-1466, -24, 15], away: 440, tilt: 0.04, heading: 0.6, lens: 1 },
   },
-  // away from under the towers, just in time
+  // off with the gold, from under a tower that comes down on the train
   gulch: {
     ride: 'bruiser',
     cars: {
-      bruiser: [-905, -668, 0.02, 360, 60],
-      wasp: [-705, -400, -1.3, 230, 30],
+      bruiser: [-570, -590, -1.2, 360, 90],
+      wasp: [-500, -370, -1.4, 330, 40],
     },
     blasts: [],
-    topples: [-997, -558, 0.13, 'bruiser'],
-    at: 0.88,
-    camera: { at: [-600, -520, -4], away: 480, tilt: 0.08, heading: 0.08, lens: 0.92 },
+    topples: [-997, -558, 0.13, 'skitter'],
+    robs: [1, 2870, 2, 'bruiser'],
+    at: 0.42,
+    camera: { at: [-630, -600, 14], away: 400, tilt: 0.07, heading: -0.6, lens: 0.86 },
   },
   // out of the ice it comes, right behind whoever has its bait
   lake: {
@@ -237,6 +239,19 @@ function shoot({ scene, size, big, link }) {
       bout.wonder.hit(null, null);
       bout.wonder.t = scene.burns;
     }
+    if (scene.fires) {
+      const [name, x, y] = scene.fires;
+      const { wonder } = bout;
+      wonder.rammed(game.vehicles.find((v) => v.name === name));
+      const goal = {
+        is: 'planet',
+        x,
+        y,
+        p: bout.planets.find((o) => Math.sign(o.x) === Math.sign(x)),
+      };
+      Object.assign(wonder, { goal, a: Math.atan2(y, x), lean: 0.5, open: 1 });
+      wonder.fires();
+    }
     if (scene.rolls) {
       const [x, y, a, speed, name] = scene.rolls;
       const by = game.vehicles.find((v) => v.name === name);
@@ -252,6 +267,18 @@ function shoot({ scene, size, big, link }) {
         game.vehicles.find((v) => v.name === name),
         s,
       );
+    }
+    if (scene.robs) {
+      const [k, s, car, name] = scene.robs;
+      const heist = bout.great.second;
+      const train = heist.all[k];
+      const by = game.vehicles.find((v) => v.name === name);
+      heist.starts(train, by);
+      train.v = 290;
+      train.cars[0].s = s;
+      heist.lines(train);
+      const c = train.cars[car];
+      heist.bursts(train, c, by, c.vx, c.vy);
     }
     if (scene.leaps) {
       const [x, y, a, name] = scene.leaps;

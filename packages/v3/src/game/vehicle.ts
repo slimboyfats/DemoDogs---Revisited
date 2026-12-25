@@ -41,6 +41,19 @@ export const idle = (): Controls => ({
   tow: false,
 });
 
+/** Something that has hold of a vehicle for a while and says where that is meanwhile. */
+export interface Taker {
+  /** Whether nothing is to be seen of it now. */
+  readonly hides: boolean;
+  /** How many times as deep one goes into a planet that way; 0 if it does that by itself. */
+  readonly deep: number;
+  /** What JUMP does meanwhile, in a word for its button; null if it does nothing. */
+  readonly says: 'FIRE' | 'LEAP' | null;
+  /** Where the vehicle is a step later, and which way it points. It changes nothing but that one:
+   * what is shown of it before hands count goes by this as well. */
+  carries(v: Vehicle, dt: number, c: Controls): void;
+}
+
 /** What pulls one down that drives: it is held to the ground alike in every world. */
 export const FALL = EARTH.fall;
 /** Seconds of boost in a full tank, and how many it takes to fill: by itself, in a slide, and in the
@@ -205,8 +218,22 @@ export interface Hook {
 
 /** How much of its speed water takes for each block it is deep, and the most it does. */
 const WADES = { holds: 0.05, most: 0.36 } as const;
+/** How far up a mech can lift its arms, in radians; and how high one is that lies there flat, how much wider,
+ * and for how long it takes it to pop up again. */
+const HEAVES = 1.45;
+const FLAT = { high: 0.3, wide: 1.16, pops: 0.22 } as const;
 const WORLD = identity();
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+
+/** All that hangs there pressed flat, for so many seconds yet: in the last of them it pops up again, and a
+ * little too far. */
+function pressed(m: Mat4, left: number): Mat4 {
+  const k = Math.max(0, 1 - left / FLAT.pops);
+  const back = k * (1 + 1.4 * k * (1 - k));
+  const [high, wide] = [FLAT.high + (1 - FLAT.high) * back, FLAT.wide + (1 - FLAT.wide) * back];
+  for (let i = 0; i < 12; i++) m[i]! *= i < 8 ? wide : high;
+  return m;
+}
 
 /**
  * One vehicle on the road. It is driven in a simple way (it goes where its nose points, held by its
@@ -260,6 +287,9 @@ export class Vehicle {
   over: Vehicle | null = null;
   /** What it is hooked on to: it goes where that one goes. */
   hook: Hook | null = null;
+  /** What carries it now, whatever its wheels do, and for how many seconds it has. */
+  taken: Taker | null = null;
+  held = 0;
   braking = false;
   /** How far down the foot is, 0 to 1. */
   gas = 0;
@@ -304,6 +334,8 @@ export class Vehicle {
   /** From how far up it comes straight down now, 0 if it does not; and from how far up it did, until
    * somebody has seen to what that does. */
   slams = 0;
+  /** Whether it is up there on a great spring: JUMP brings it straight down then, wherever it is. */
+  springs = false;
   slammed = 0;
   /** What it has with it, and when it may lay the next mine. */
   rockets: number;
@@ -344,6 +376,14 @@ export class Vehicle {
   lash = 0;
   bend = 0;
   giddy = 0;
+  /** How much higher than usual it is to stand on its springs, and does by now; for how many seconds it yet
+   * lies there flat, as one had rolled over it; how far a mech has its arms up; and how far round it is
+   * shown to have swung its tail. */
+  tall = 0;
+  rises = 0;
+  flat = 0;
+  heaves = 0;
+  askew = 0;
   private steer = 0;
   /** For how long keys or a wheel have held it hard over to one side, in seconds. */
   private round = 0;
@@ -453,12 +493,20 @@ export class Vehicle {
     this.lay -= dt;
     this.safe = Math.max(0, this.safe - dt);
     this.surge = Math.max(0, this.surge - dt);
+    this.flat = Math.max(0, this.flat - dt);
+    this.rises += (this.tall - this.rises) * Math.min(1, dt * 9);
+    // arms that have thrown somebody come back again
+    if (this.heaves < 0) this.heaves = Math.min(0, this.heaves + dt * 1.8);
     if (spec.kind === 'post') {
       // it stands on what there is left to stand on
       this.z = Math.max(...spec.feet.map((f) => floor(this.x + f.x, this.y + f.y)));
       return 0;
     }
     if (this.hook) return this.follows(dt, this.hook, floor);
+    if (this.taken) {
+      this.taken.carries(this, dt, c);
+      return 0;
+    }
     const fx = Math.cos(this.a);
     const fy = Math.sin(this.a);
     let u = this.vx * fx + this.vy * fy;
@@ -713,7 +761,8 @@ export class Vehicle {
   /** Up into the air by its springs; and once more from there, over the way hands point, or straight
    * down. Gives back whether that changed which way it goes. */
   private jumps(c: Controls, tuned: Tuned): boolean {
-    const { up, slams } = tuned.air;
+    const { up } = tuned.air;
+    const slams = tuned.air.slams || this.springs;
     if (!this.flying && this.vz < 60) this.hops = 2;
     const now = c.jump && !this.hopped;
     this.hopped = c.jump;
@@ -912,7 +961,7 @@ export class Vehicle {
     for (let i = 0; i < 4; i++) {
       const { part } = feet[i]!;
       if (!part) continue;
-      const want = clamp(h[i]! - this.z, -spec.travel, spec.travel);
+      const want = clamp(h[i]! - this.z, -spec.travel, spec.travel) - this.rises;
       const now = this.lifts[part] ?? 0;
       this.lifts[part] = now + (want - now) * Math.min(1, dt * 40);
     }
@@ -1005,6 +1054,8 @@ export class Vehicle {
     Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, holds, wet, near, ran });
     const { flips, goes, flipped } = v;
     Object.assign(this, { dip, gape, age, whirl, reels: v.reels, flips, goes, flipped });
+    const { rises, flat, heaves, askew } = v;
+    Object.assign(this, { rises, flat, heaves, askew });
     this.roll = v.roll + lean;
     // its gun points where it points, whichever way its nose is shown
     this.aim = v.aim - turn(v.a, a);
@@ -1049,8 +1100,11 @@ export class Vehicle {
   /** Where it is and how it lies, `bob` higher and with only so much `k` of its lean: over its middle
    * while it flips. All that is on it goes by this. */
   frames(bob: number, k: number, out: Mat4): Mat4 {
-    const { x, y, z, a, flipped, tumbles: over } = this;
+    const { x, y, z, flipped, tumbles: over } = this;
+    const a = this.a + this.askew;
     const [roll, pitch] = [this.roll * k, this.pitch * k];
+    if (this.flat) return pressed(hung(WORLD, x, y, z, roll, pitch, a, out), this.flat);
+    bob += this.rises;
     if (!over) return hung(WORLD, x, y, z + bob, roll, pitch, a, out);
     const mid = (this.spec.hull.low + this.high) / 2;
     hung(WORLD, x, y, z + mid, 0, over, a + flipped, out);
@@ -1104,8 +1158,8 @@ export class Vehicle {
     return {
       ...stride(t),
       torso: [0, 0.1, this.aim + sway * 0.05],
-      'arm-r': [0, -0.1 + sway * 0.1, 0],
-      'arm-l': [0, this.dip - 0.1, 0],
+      'arm-r': [0, -0.1 + sway * 0.1 - this.heaves * HEAVES, 0],
+      'arm-l': [0, this.dip - 0.1 - this.heaves * HEAVES, 0],
     };
   }
 

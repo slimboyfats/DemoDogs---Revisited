@@ -282,8 +282,12 @@ async function play(open: Site): Promise<void> {
   // has those two come up, `?twist=none` nothing
   if (!still) game.luck = Math.random();
   game.twist = query.get('twist')?.split(',') ?? [];
+  // and `?change=none` leaves an arena as it is for all of a round
+  game.changes = query.get('change') !== 'none';
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
+  // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
+  game.tricks = query.get('tricks') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
