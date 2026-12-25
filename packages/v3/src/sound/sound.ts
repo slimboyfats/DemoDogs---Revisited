@@ -47,6 +47,9 @@ const APART: Partial<Record<Noise['what'], number>> = {
   charge: 0.2,
   laser: 0.2,
   swing: 0.15,
+  winds: 0.2,
+  throw: 0.08,
+  catch: 0.08,
   jackpot: 0.6,
   prize: 0.4,
   spill: 0.2,
@@ -1112,6 +1115,26 @@ export class Sound {
         tone(84 * jit, 0.3, 0.5 * v, 'sine', 1.4);
         for (let i = 0; i < 3; i++)
           tone(1500 + Math.random() * 900, 0.03, 0.07 * v, 'square', 0.9, i * 0.045);
+        break;
+      case 'winds':
+        // somebody is up there and means one: it hums higher and higher until it lets go
+        for (let i = 0; i < 6; i++)
+          tone(330 * 2 ** (i * 0.3), 0.075, (0.16 + i * 0.05) * v, 'square', 1.15, i * 0.072);
+        puff(0.45, 900, 0.9, 1.1 * v, 'bandpass', 3.2);
+        break;
+      case 'throw':
+        // the magnet turns over: a click, and a hum that goes up and away with all of it
+        tone(1100 * jit, 0.025, 0.4 * v, 'square', 0.4);
+        tone(150 + 110 * voice, 0.34, 1.3 * v, 'sawtooth', 3.6);
+        tone(62, 0.22, 0.9 * v, 'sine', 0.6);
+        puff(0.42, 750 + 450 * voice, 0.7, 2.6 * v, 'bandpass', 3);
+        break;
+      case 'catch':
+        // back it is: block upon block upon block, and a blow at the end of it
+        for (let i = 0; i < 7; i++)
+          puff(0.016, 1500 + i * 210, 2.2, (0.9 + i * 0.13) * v, 'bandpass', 1, i * 0.015);
+        puff(0.08, 1700 * jit, 0.8, 2.5 * v, 'lowpass', 0.3, 0.09);
+        tone(170 + 90 * voice, 0.22, 1.6 * v, 'triangle', 0.5, 0.09);
         break;
       case 'prize':
         // up a harp, and a glitter at the top of it

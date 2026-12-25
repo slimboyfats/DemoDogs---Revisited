@@ -5,6 +5,7 @@ import type { Arm } from '../models/pickups';
 import type { Bout } from './bout';
 import { ANYBODY, CHARACTERS, type Character, type Doing } from './characters';
 import { Ducks } from './ducks';
+import { Flings } from './flings';
 import type { Game } from './game';
 import { Leaps, type Aim } from './leaps';
 import type { Mind } from './minds';
@@ -171,6 +172,7 @@ export class Fetcher implements Mind {
   private readonly leaps: Leaps;
   private readonly shuns: Shuns;
   private readonly ducks: Ducks;
+  private readonly flings: Flings;
   /** Which way it drives on through something, and until when. */
   private out = 0;
   private until = 0;
@@ -192,6 +194,7 @@ export class Fetcher implements Mind {
     this.is = (make && CHARACTERS[make]) ?? ANYBODY;
     // as it is, and a little as it feels today
     const likes = (what: Doing): number => (this.is.likes[what] ?? 1) * (0.8 + game.roll() * 0.4);
+    this.flings = new Flings(game, bout, this.is.aims);
     this.taste = {
       home: likes('home'),
       lot: likes('lot'),
@@ -211,6 +214,7 @@ export class Fetcher implements Mind {
     this.next = this.ready = this.until = this.at = this.leans = 0;
     // what it has had enough of it still has: that may be why it had to be put somewhere else
     this.ducks.reset();
+    this.flings.reset();
     this.bout.thieves.goes(this.own, null);
   }
 
@@ -235,6 +239,7 @@ export class Fetcher implements Mind {
     if (this.game.world.air.slams) this.leaps.hands(v, c, this.aims());
     this.shuns.hands(v, c);
     this.ducks.hands(v, c);
+    this.flings.hands(v, c, on.dt);
     return c;
   }
 

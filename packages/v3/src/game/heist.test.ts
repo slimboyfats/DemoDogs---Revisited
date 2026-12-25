@@ -158,6 +158,24 @@ describe('the gold trains of the canyon', () => {
     expect(train().does).toBe('leaps');
   });
 
+  it('is robbed by a pile thrown at it, from where one is', () => {
+    const [, second] = wagons();
+    const presses = (jump: boolean, seconds: number): void =>
+      stage.goes(seconds, () => ({ gas: 1, want: Math.PI, jump }));
+    stage.put(me, second!.x + 420, second!.y, Math.PI, 260);
+    stage.loads(me, 240);
+    presses(true, 0.04);
+    presses(false, 0.1);
+    presses(true, 0.04);
+    presses(false, 0.4);
+    expect(wagons().length).toBe(4);
+    expect(train().does).toBe('runs');
+    expect(me.x).toBeGreaterThan(second!.x + 120);
+    stage.goes(2, still);
+    // all of it is back, with what was in the wagon
+    expect(me.load!.on).toBeGreaterThan(400);
+  });
+
   it('comes again some time after it is gone, slowly, and stands where the last one stood', () => {
     const stood = engine().s;
     runs();

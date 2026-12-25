@@ -807,6 +807,11 @@ export class Vehicle {
     return this.fresh > FLIP.fierce;
   }
 
+  /** Which way it goes over in a flip. */
+  get turnsOver(): number {
+    return this.a + this.flipped;
+  }
+
   /** How far over it is in a flip, in radians. */
   private get tumbles(): number {
     if (this.flips <= 0) return 0;

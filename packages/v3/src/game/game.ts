@@ -310,6 +310,9 @@ export interface Noise {
     | 'foghorn'
     | 'drum'
     | 'horn'
+    | 'winds'
+    | 'throw'
+    | 'catch'
     | 'prize';
   readonly x: number;
   readonly y: number;
@@ -444,6 +447,8 @@ export class Game {
   /** Whether arenas change in the middle of a round: told not to by `?change=none`. */
   changes = true;
   luck = 0;
+  /** Whether whoever flips lets go of all they carry (throws.ts). */
+  flings = true;
 
   constructor(
     readonly r: Renderer,

@@ -246,6 +246,8 @@ async function play(open: Site): Promise<void> {
   game.twist = query.get('twist')?.split(',') ?? [];
   // and `?change=none` leaves an arena as it is for all of a round
   game.changes = query.get('change') !== 'none';
+  // and with `?throws=none` a flip is only a flip, however much one carries
+  game.flings = query.get('throws') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {

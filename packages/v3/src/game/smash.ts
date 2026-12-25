@@ -207,6 +207,8 @@ export class Smash {
 
   /** Whether one goes so fast that it blows up whoever it hits. */
   hot(v: Vehicle): boolean {
+    // what one throws that nobody drives is its blow, and it does not come after that with another
+    if (!v.driven && v.load?.out) return false;
     const top = v.spec.top * (v.tuned?.zip ?? 1);
     return v.flips > 0 && v.fierce ? v.speed > top * FLIPS.from : v.ahead > top * HOT.from;
   }

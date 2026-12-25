@@ -200,6 +200,32 @@ describe('the icebreakers of the frozen lake', () => {
     expect(me.boost).toBe(then);
   });
 
+  it('lose as much to a pile thrown at them, and nobody throws theirs from up there', () => {
+    const is = sails(ship().a);
+    const { throws } = stage.game.bout!;
+    stage.loads(me, 200);
+    expect(throws.may(me)).toBe(false);
+    const { boost } = me;
+    const [x, y] = is.at(40, 330);
+    stands(foe, x, y, is.a - Math.PI / 2);
+    stage.loads(foe, 200);
+    throws.lets(foe);
+    expect(foe.load!.out).not.toBeNull();
+    let least = 1;
+    stage.goes(
+      0.5,
+      () => {
+        least = Math.min(least, me.boost);
+        return { want: is.a };
+      },
+      false,
+    );
+    // half a second of coal, and a fifth of the tank
+    expect(boost - least).toBeGreaterThan(0.22);
+    expect(boost - least).toBeLessThan(0.3);
+    expect(me.load!.n).toBe(200);
+  });
+
   it('fling them off over the bow once their coal is burnt, and go down', () => {
     // there is nothing for a tank on the way
     for (const p of stage.game.bout!.pads.all) p.back = 1e9;

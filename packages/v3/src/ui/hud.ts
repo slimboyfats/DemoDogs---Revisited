@@ -17,6 +17,10 @@ import { Round } from './round';
 const MINE = 'M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z';
 const OVER = 'M3 13V9h4V5h11v4h3v6h-3v4H9v-3h7v-3h2v-2h-2V8H9v3h3l-6 7-6-7z';
 const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
+/** All one has, on its way. */
+const THROW = 'M10 5h12v12H10zM3 6h5v2H3zM1 10h7v2H1zM3 14h5v2H3z';
+/** What it does in an arena, and the sign for that. */
+const DOES = { '': MINE, JUMP: UP, SLAM: UP, FLIP: OVER, THROW, FIRE: MINE, LEAP: UP } as const;
 /** Of which weapons it is said how many there are left. */
 const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', 'hook', 'wave']);
 /** The time to jump over what somebody has let go: so soon it is there, and no sooner than that, where
@@ -197,13 +201,12 @@ export class Hud {
     this.buttons.mine.hidden = !n;
   });
   /** In an arena the button for mines is the one to jump with, and it is always there. */
-  private readonly wheels = shows<'' | 'JUMP' | 'SLAM' | 'FLIP' | 'FIRE' | 'LEAP'>((now) => {
+  private readonly wheels = shows<keyof typeof DOES>((now) => {
     const { mine } = this.buttons;
     mine.hidden = !now;
     mine.classList.toggle('slams', now === 'SLAM');
     mine.querySelector('b')!.textContent = now;
-    const sign = { FLIP: OVER, FIRE: MINE, JUMP: UP, SLAM: UP, LEAP: UP, '': MINE }[now];
-    mine.querySelector('path')!.setAttribute('d', sign);
+    mine.querySelector('path')!.setAttribute('d', DOES[now]);
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
   });
@@ -354,7 +357,8 @@ export class Hud {
       const again = !taken && me.flying && me.hops > 0;
       this.hops(me.alive && (taken ? does !== null : me.hops > 0));
       this.strong(does !== null || (again && !game.world.air.slams && me.strong));
-      this.wheels(does ?? (!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : 'FLIP'));
+      const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
+      this.wheels(does ?? (!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : over));
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);
