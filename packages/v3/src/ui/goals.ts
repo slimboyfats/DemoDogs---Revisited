@@ -34,6 +34,8 @@ interface Place {
   readonly high: number;
   /** There is a sign over it already that says what they have: it stands over that. */
   readonly signed?: boolean;
+  /** That sign says it all: there is an arrow only while it is not in the picture. */
+  readonly told?: boolean;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
 const LOADED = 150;
@@ -75,7 +77,8 @@ export class Goals {
   private get prize(): Place | null {
     const { bout, me } = this.game;
     const p = bout?.gold;
-    return p && me.alive && !bout!.over ? { x: p.x, y: p.y, z: 0, high: p.top } : null;
+    if (!p || !me.alive || bout!.over) return null;
+    return { x: p.x, y: p.y, z: 0, high: p.top, told: p.told ?? false };
   }
 
   /** Whoever gets away with what was on one's own vehicle, or with a piece of the planet at home. */
@@ -161,14 +164,20 @@ export class Goals {
       if (n === MOST) break;
       const [u, foot] = spot(t.x, t.y, t.z);
       if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
+      if (t.told) {
+        n++;
+        continue;
+      }
       const [, top] = spot(t.x, t.y, t.z + t.high + 5);
       const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
       const down = Math.max(top * h - (t.signed ? SIGN : 0), DOWN.least + under);
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
-      const y = (lies ? lies.bottom + TAKES.high : down) + Math.sin(time * 6 + n) * 4;
-      this.ink.arrow(bout ? 'over' : 'goal', u * w, y);
+      const y = lies ? lies.bottom + TAKES.high : down;
       n++;
+      // what there is to be had is to be read: this one is there again a moment later
+      if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
+      this.ink.arrow(bout ? 'over' : 'goal', u * w, y + Math.sin(time * 6 + n - 1) * 4);
     }
     if (n || danger) return;
     const { lead } = this;

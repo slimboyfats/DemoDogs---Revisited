@@ -139,6 +139,7 @@ export class Cannon implements Wonder, Taker {
     this.turns = new Turns(game, bout, RESTS, (v) => !bout.teams || v.load!.n <= SEEMS.full);
   }
 
+  readonly deed = 'shot';
   readonly tips = ['Drive into the cannon: it fires you where you point'] as const;
 
   get urges(): string | null {

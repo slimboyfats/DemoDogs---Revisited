@@ -3,6 +3,7 @@ import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { curve, dice, tube, within } from './kit';
 import { write } from './letters';
+import { HERD } from './horses';
 import { fan, FANS } from './trackside';
 import { star } from './wheel';
 
@@ -13,7 +14,7 @@ import { star } from './wheel';
  */
 
 /** How big the blocks of those are that have bigger ones. */
-export const FAIRGROUND = { bigtop: 2, carousel: 2, slide: 2, skittle: 2 } as const;
+export const FAIRGROUND = { bigtop: 2, carousel: 3, slide: 2, skittle: 2 } as const;
 
 const TURN = Math.PI * 2;
 
@@ -83,16 +84,6 @@ export function bigTop(): Volume {
 
 // ---- the carousel
 
-const COATS = [
-  [M.white, M.kerbRed],
-  [M.fur, M.blue],
-  [M.furLight, M.green],
-  [M.white, M.purple],
-  [M.furDark, M.yellow],
-  [M.white, M.blue],
-  [M.fur, M.kerbRed],
-  [M.furLight, M.pink],
-] as const;
 /** How far out from the middle its horses are. */
 const RIDE = 19.5;
 
@@ -154,7 +145,7 @@ export function carousel(): Volume {
       const k = Math.round((Math.atan2(dy, dx) / TURN + 1) * 8) % 8;
       const [s, t] = [Math.cos((k / 8) * TURN), Math.sin((k / 8) * TURN)];
       const [u, w] = [dy * s - dx * t, dx * s + dy * t - RIDE];
-      const [coat, gear] = COATS[k]!;
+      const [coat, gear] = HERD[k]!;
       return horse(u, w, z - (k % 2 ? 9 : 5), coat, gear);
     }
     const out = roof(z);

@@ -100,7 +100,6 @@ describe('coming straight down', () => {
     expect(foe.alive).toBe(false);
     expect(me.alive).toBe(true);
     expect(game.deeds.of('slam')).toBe(1);
-    expect(game.deeds.of('air')).toBeGreaterThan(0.5);
     // what they were made of comes down again, for whoever is there first
     goes(game, 2.5, undefined, [foe]);
     expect(game.bout!.scrap.n + me.load!.n).toBeGreaterThan(n + 40);

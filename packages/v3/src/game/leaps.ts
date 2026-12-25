@@ -43,7 +43,7 @@ export class Leaps {
   /** What it does with the button, on its way there. */
   hands(v: Vehicle, c: Controls, to: Aim | null): void {
     if (v.flying && v.up > LOOKS.from) c.jump = !v.slams && this.falls(v, to);
-    else if (to && !c.brake && this.leaps(v, to)) c.jump = true;
+    else if (to && !c.brake && (this.bout.great?.overhead?.(v) || this.leaps(v, to))) c.jump = true;
   }
 
   /** Whether now is the time for another leap. */

@@ -746,10 +746,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   but small snow floats in the air (engine/motes.ts): paper and big flakes were taken for blocks. `?mood=NAME`, `none`: its day.
 - **What changes in the middle of a V3 round is set off by whoever gets to it**, and is a way to go or something to get, never
   only a hazard: the stadium's `Cannon` fires one where one points, the canyon's gold train (`Heist`, rails.ts) is robbed as it
-  crosses, the lake's `Breakers` (ship.ts) are steered; `?change=none` leaves it out. What has hold of somebody is a `Taker` and
-  moves them (`v.taken`). A second great thing goes through `Pair` (`bout.great`): the two take turns. `Turns` has dice say who
-  of those nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four
-  uses, as many for each side, no make with most of them, and who wins stays about as it was.
+  crosses, the lake's `Breakers` (ship.ts) are steered, one leaps into the saucer of the moon's `Burglar` for the blocks it beamed
+  up, and out of a rammed carousel at the fair run `Horses` full of them; `?change=none` leaves it out. What has hold of somebody
+  is a `Taker` and moves them (`v.taken`). A second great thing goes through `Pair` (`bout.great`): both are told of a blow, so
+  each asks if it was the one (`s`), and nobody is sent to the one while the other is under way. `Turns` has dice say who of those
+  nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four uses, as many
+  for each side, no make with most of them, and who wins stays about as it was.
 - **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
   `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
   (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the

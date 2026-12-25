@@ -123,6 +123,7 @@ export const MOON_BASE: Arena = {
     [FUEL.x - 560, FUEL.y + 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  burgled: true,
 };
 
 /** The sun as it is where there is no air: white, and shadows with the blue of the earth in them. */

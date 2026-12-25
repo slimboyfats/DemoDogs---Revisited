@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
 import type { Breakers } from './breakers';
+import type { Burglar } from './burglar';
 import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
 import type { Heist } from './heist';
+import type { Horse, Horses } from './horses';
 import type { Pair } from './pair';
 import type { Rocket } from './rocket';
 import { phones } from './testing';
@@ -40,6 +42,34 @@ test('a party gets the same round on the moon, with the rocket up there and its 
   expect(three).toEqual(one);
 });
 
+test('and with a cat burglar there, struck by one out of its light and one out of the sky', () => {
+  const sees = new Set<string>();
+  const [one, two, three] = phones('moon', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const burglar = (game.bout!.great as Pair).second as Burglar;
+    const own = burglar as unknown as { sets(): void; to: { x: number; y: number } };
+    own.sets();
+    // it is nearly there
+    burglar.saucer.puts(own.to.x, own.to.y - 400, 90, 0);
+    const [lifted, falls] = game.people;
+    const step = burglar.step.bind(burglar);
+    let robs = 0;
+    burglar.step = (dt) => {
+      step(dt);
+      sees.add(`${burglar.does} ${burglar.lives}`);
+      if (burglar.does !== 'robs') return;
+      const { x, y } = burglar.saucer;
+      const at = { x, y, vx: 0, vy: 0, safe: 0 };
+      if (++robs === 60) Object.assign(lifted!, { ...at, z: 0 });
+      if (robs === 260)
+        Object.assign(falls!, { ...at, z: 260, up: 260, vz: -500, flying: true, slams: 1 });
+    };
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['comes 2', 'robs 1', 'falls 0', 'away 0']));
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
 test('and the same one at the fair, with the giant wheel on its way through all of it', () => {
   const [one, two, three] = phones('fair', ['bruiser', 'mule', 'mech'], 9, (game) => {
     const { wonder, planets } = game.bout!;
@@ -51,8 +81,40 @@ test('and the same one at the fair, with the giant wheel on its way through all 
     const a = Math.atan2(y, x);
     Object.assign(v, { x: -Math.cos(a) * 60, y: -Math.sin(a) * 60, a });
     Object.assign(v, { vx: Math.cos(a) * 560, vy: Math.sin(a) * 560 });
-    expect((wonder as Wheel).rammed(v, 560)).toBe(true);
+    const wheel = wonder as Wheel;
+    expect(wheel.rammed(v, 560, wheel.s)).toBe(true);
   });
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and with the horses of a carousel run off, one of them run down and one burst in a blast', () => {
+  const gone: number[] = [];
+  const [one, two, three] = phones('fair', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const horses = (game.bout!.great as Pair).second as Horses;
+    const ride = horses.rides[0]!;
+    const v = game.people[0]!;
+    const { x, y } = ride.s;
+    Object.assign(v, { x: x + 180, y, z: 0, a: Math.PI, vx: -420, vy: 0, safe: 0 });
+    const step = horses.step.bind(horses);
+    let [runs, had] = [0, 0];
+    horses.step = (dt) => {
+      step(dt);
+      if (ride.does === 'runs') runs++;
+      if (runs === 240) {
+        // one that is on the ground just now, and the one that is furthest from there
+        const { x, y } = ride.horses.reduce((a, b) => (b.z < a.z ? b : a));
+        const far = (h: Horse): number => Math.hypot(h.x - x, h.y - y);
+        const other = ride.horses.reduce((a, b) => (far(b) > far(a) ? b : a));
+        had = ride.horses.length;
+        Object.assign(game.people[0]!, { x, y, z: 0, vx: 300, vy: 0 });
+        game.blast(other.x, other.y, other.z + 30, 26, game.people[1]);
+      } else if (runs === 260) gone.push(had - ride.horses.length);
+    };
+  });
+  expect(gone.length).toBeGreaterThanOrEqual(3);
+  for (const n of gone) expect(n).toBeGreaterThanOrEqual(2);
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

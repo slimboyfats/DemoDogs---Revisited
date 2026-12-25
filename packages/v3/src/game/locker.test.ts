@@ -129,7 +129,7 @@ describe('a locker', () => {
     const kept = stashOf({
       has: ['crown', 'crown', 'hovercraft', 'duck'],
       fresh: ['tiger', 'duck'],
-      far: { tiger: 31000, crown: 1, smoke: -3, snow: 'two', nose: 4 },
+      far: { tiger: 31000, crown: 1, smoke: -3, snow: 'two', nose: 4, stars: 64.5 },
       wears: '6607',
       chose: '1000',
     });
@@ -142,6 +142,8 @@ describe('a locker', () => {
       chose: '1000',
     });
     expect(stashOf(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+    // the stars were for so many seconds in the air once: nobody has them for that now
+    expect(new Locker(kept).counts(new Deeds(), 'moon')).toEqual([]);
   });
 
   it('knows what is nearest to being won by what was done in a round', () => {
@@ -158,7 +160,7 @@ describe('a locker', () => {
     // where that is not won it is the rounds themselves
     expect(prizeOf(locker.nearest(deeds, 'moon')!)).toMatchObject({ deed: 'round', where: 'any' });
     // nor is what would take a whole week like that
-    const slow = does(new Deeds(), ['air', 2]);
+    const slow = does(new Deeds(), ['got', 40]);
     locker.counts(slow, 'moon');
     expect(locker.nearest(slow, 'moon')).toBeNull();
     // what is won already is not told of

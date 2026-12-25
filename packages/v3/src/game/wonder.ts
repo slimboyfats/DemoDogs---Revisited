@@ -5,6 +5,7 @@ import type { Bout } from './bout';
 import { Cannon } from './cannon';
 import { Catfish } from './catfish';
 import type { Game } from './game';
+import type { Deed } from './prizes';
 import { Rocket } from './rocket';
 import { Towers } from './towers';
 import type { Vehicle } from './vehicle';
@@ -46,6 +47,16 @@ export interface Moving {
   readonly vy: number;
 }
 
+/** So many cubes that are to be had of it, told over a place, or beside it where there are words there
+ * already: so far it reaches to its sides. */
+export interface Hoard {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly r: number;
+  readonly n: number;
+}
+
 /** Which way out; and whether one is on the look-out, as it is oneself whom it is after. */
 export interface WayOut {
   readonly a: number;
@@ -59,6 +70,8 @@ export interface WayOut {
 export interface Wonder {
   /** What whoever drives is told of it: first what it is there for. */
   readonly tips: readonly string[];
+  /** What one has done with it once one knows that. */
+  readonly deed: Deed;
   /** The great things there are, if it stands for more than one. */
   readonly parts?: readonly Wonder[];
   /** What whoever drives here had better do right now, if they have to do with it. */
@@ -83,9 +96,14 @@ export interface Wonder {
   readonly movers?: readonly object[];
   /** What of it one may go for. */
   moving?(): Iterable<Moving>;
+  /** What there is in it for whoever gets at it, and over which place that is told. */
+  readonly hoard?: Hoard | null;
+  /** Whether it is up there, and a leap right now takes one to it. */
+  overhead?(v: Vehicle): boolean;
   /** Whether it is in the way from one place to another. */
   bars(from: Vec3, to: Vec3): boolean;
-  /** A vehicle drives into it, that fast: whether that set it off. */
+  /** A vehicle drives into something great, that fast: whether that set it off. (What it was, `s`, is
+   * the other one's where an arena has two.) */
   rammed(v: Vehicle, speed: number, s: Solid): boolean;
   /** Something burst beside it that somebody sent there. */
   hit(by: Vehicle | null, s: Solid): void;

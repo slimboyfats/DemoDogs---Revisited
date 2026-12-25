@@ -400,10 +400,12 @@ export class Hud {
       const hops = !me.taken && me.hops > 0 && bout.tricks.jumps(me);
       const again = me.flying && hops;
       const slams = game.world.air.slams || me.springs;
+      const leaps = hops && !again && (bout.great?.overhead?.(me) ?? false);
       this.hops(me.alive && (does !== null || hops));
-      this.strong(does !== null || (again && !slams && me.strong));
+      this.strong(does !== null || leaps || (again && !slams && me.strong));
       const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
-      this.wheels(does ?? (!again ? 'JUMP' : slams ? 'SLAM' : over));
+      const up = leaps ? 'LEAP' : 'JUMP';
+      this.wheels(does ?? (!again ? up : slams ? 'SLAM' : over));
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);
