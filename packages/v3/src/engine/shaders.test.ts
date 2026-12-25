@@ -5,7 +5,7 @@ import { COAT_FS, coatVS, groundFS, groundVS } from './painter';
 import { PUFF_FS } from './puffs';
 import * as S from './shaders';
 import { SKY_FS } from './skies';
-import { WATER_FS, waterVS } from './water';
+import { WATER_FS, WATER_VS } from './water';
 
 const SOURCES = import.meta.glob<string>(['./*.ts', '!./*.test.ts'], {
   query: '?raw',
@@ -57,16 +57,16 @@ describe('what the shaders ask of a chip', () => {
       return all;
     };
     const pairs = {
-      block: [S.blockVS(true, true), S.blockFS(true)],
-      thing: [S.thingVS(true, true), S.thingFS(true)],
-      far: [S.farVS(true), S.FAR_FS],
-      pane: [S.blockVS(true, true), S.paneFS(true)],
-      ground: [groundVS(true), groundFS()],
-      lawn: [groundVS(true, true), groundFS(true)],
-      water: [waterVS(true), WATER_FS],
-      coat: [coatVS(true, 8), COAT_FS],
+      block: [S.blockVS(true), S.blockFS(true)],
+      thing: [S.thingVS(true), S.thingFS(true)],
+      far: [S.FAR_VS, S.FAR_FS],
+      pane: [S.blockVS(true), S.paneFS(true)],
+      ground: [groundVS(), groundFS()],
+      lawn: [groundVS(true), groundFS(true)],
+      water: [WATER_VS, WATER_FS],
+      coat: [coatVS(8), COAT_FS],
       marks: [S.MARK_VS, S.MARK_FS],
-      above: [S.aboveVS(true), S.ABOVE_FS],
+      above: [S.ABOVE_VS, S.ABOVE_FS],
     };
     for (const [program, [vs, fs]] of Object.entries(pairs)) {
       const [one, other] = [told(vs!), told(fs!)];
@@ -78,13 +78,13 @@ describe('what the shaders ask of a chip', () => {
 
   it('is no more than every phone has room for from a corner to a point', () => {
     const all = {
-      block: S.blockVS(true, true),
-      thing: S.thingVS(true, true),
-      ground: groundVS(true),
-      lawn: groundVS(true, true),
-      far: S.farVS(true),
-      water: waterVS(true),
-      coat: coatVS(true, 8),
+      block: S.blockVS(true),
+      thing: S.thingVS(true),
+      ground: groundVS(),
+      lawn: groundVS(true),
+      far: S.FAR_VS,
+      water: WATER_VS,
+      coat: coatVS(8),
     };
     for (const [name, vs] of Object.entries(all)) {
       const out = [
