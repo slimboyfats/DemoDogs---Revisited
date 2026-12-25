@@ -50,7 +50,7 @@ const SEATS = [0, -1, 1, 2] as const;
 const WEDGE = { on: 98, back: 36, aside: 47 } as const;
 /** Where those who play together stand while they pick, one's own first: so far to the right of that
  * one in the picture, and so far behind it, so that all of them are seen. */
-const BESIDE = [
+export const BESIDE = [
   [0, 0],
   [-74, 48],
   [80, 92],
