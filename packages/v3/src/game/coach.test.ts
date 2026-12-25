@@ -44,8 +44,9 @@ describe('who has never played', () => {
   let learnt = 0;
   beforeAll(() => {
     ({ game } = blankGame('bruiser', undefined, 'arena'));
-    // what is on for all of them would cut short what is told here
+    // what is on for all of them would cut short what is told here, and so would the cannon
     game.twist = ['none'];
+    game.changes = false;
     begins(game);
     told = listens(game, new Coach(game, knows, () => learnt++), 60);
   });
@@ -107,6 +108,7 @@ describe('who has played a few rounds', () => {
     const knows = new Set(known(3));
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
+    game.changes = false;
     begins(game);
     // out on the lawn with a pile on them, and somebody right ahead who has one too
     const { me } = game;
@@ -128,9 +130,29 @@ describe('who has played a few rounds', () => {
     lake.twist = ['none'];
     begins(lake);
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
-    const { tips, urges } = lake.bout!.wonder!;
+    const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
     for (const s of says)
-      expect([...tips, urges, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+      expect([...tips, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+  });
+
+  it('is told what the great thing is there for with that before their nose', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    game.twist = ['none'];
+    begins(game);
+    const { me } = game;
+    const cannon = game.bout!.great!;
+    const says = (far: number, a: number): string => {
+      const coach = new Coach(game, new Set([...known(3), 'throw']));
+      for (let n = 0; n < 8 * 120; n++) {
+        Object.assign(me, { x: far, y: 0, a, vx: 0, vy: 0, safe: 9 });
+        game.step(idle());
+        coach.says(false);
+      }
+      return coach.says(false);
+    };
+    expect(says(500, 0)).toBe('');
+    expect(says(1100, Math.PI)).toBe('');
+    expect(says(500, Math.PI)).toBe(cannon.tips[0]);
   });
 });

@@ -49,6 +49,8 @@ import {
 } from './town';
 import { dairy, logs, stump } from './dairy';
 import { FAIR, FAIRGROUND } from './fair';
+import { FROST_BOUND, TIMBER } from './breaker';
+import { HEIST, ROBBED } from './heist';
 import { bird, FLOCKS, POSES, type Bird } from './birds';
 import { BEACH, SEASIDE } from './beach';
 import {
@@ -68,6 +70,7 @@ import { WORN } from './hats';
 import { bluff, BLUFFS, giant, hoodoo, HOODOOS, ledge, RED } from './hoodoo';
 import { ANGLING, HOOKED } from './catfish';
 import { FROZEN, LAKE } from './lake';
+import { BARK, BARKS } from './cannon';
 import { bush, GROWN, lily, pine, reeds, rock, ruin, tree, TREES } from './nature';
 import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
@@ -222,6 +225,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...Object.fromEntries(CARGO.map((c) => [`cargo-${c}`, () => cargo(c)])),
   ...STADIUM,
   ...TIFOS,
+  ...BARK,
   ...FRAMES,
   ...MOON,
   ...FAIR,
@@ -250,6 +254,8 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'steam-tender': tender,
   ...several('steam-truck', TRUCKS, truck),
   'steam-puff': steamPuff,
+  ...ROBBED,
+  ...FROST_BOUND,
   mine,
   'mine-lamp': () => block(M.tail),
   round: tracer,
@@ -292,6 +298,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...CAMPED,
   ...HUGE,
   ...Object.fromEntries(Object.keys(TIFOS).map((n) => [n, TIFO.size])),
+  ...BARKS,
   ...FRAMED,
   ...LUNAR,
   ...PRIZED,
@@ -300,6 +307,9 @@ const BIG: Readonly<Record<string, number>> = {
   ...BEACH,
   ...RED,
   ...RUSH,
+  ...HEIST,
+  icebreaker: TIMBER,
+  'breaker-ice': TIMBER,
   ...FROZEN,
   ...HOOKED,
   ...MUSHING,

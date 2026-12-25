@@ -141,7 +141,7 @@ export class Goals {
   private danger(spot: Spot): { readonly x: number; readonly y: number } | null {
     const { bout, me, time, arms } = this.game;
     if (!bout || !me.alive || bout.over || (time * COMES.blinks) % 1 > 0.7) return null;
-    const [shot, rolls] = [arms.comes(me), bout.wonder?.comes(me)];
+    const [shot, rolls] = [arms.comes(me), bout.great?.comes(me)];
     const it = shot && shot.in < COMES.arms ? shot : rolls && rolls.in < COMES.from ? rolls : null;
     if (!it) return null;
     const [u, v] = spot(it.x, it.y, 60);

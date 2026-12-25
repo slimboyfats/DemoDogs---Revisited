@@ -194,7 +194,8 @@ export class Throws {
   /** Whether one would let go of what it has if it flipped now. */
   may(v: Vehicle): boolean {
     const { load } = v;
-    if (this.none || !load || load.out || load.on < LEAST) return false;
+    // whatever has hold of one says what the button does then
+    if (this.none || !load || load.out || load.on < LEAST || v.taken) return false;
     return v.strong && !this.game.world.air.slams && !this.bout.domed(v, v.x, v.y);
   }
 
@@ -373,6 +374,8 @@ export class Throws {
       return true;
     }
     game.arms.missiles.shaken(x, y, z, r + 10);
+    // what runs on rails or sails about is nothing that stands there: that feels it as it does a blast
+    bout.great?.blown?.(x, y, z, r, by);
     let stops = false;
     game.world.near(x, y, r * 0.8, (o) => {
       if (this.breaks(t, o, c, s)) stops = true;

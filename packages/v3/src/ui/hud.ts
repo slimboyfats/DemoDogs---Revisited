@@ -23,6 +23,8 @@ const OVER = 'M3 13V9h4V5h11v4h3v6h-3v4H9v-3h7v-3h2v-2h-2V8H9v3h3l-6 7-6-7z';
 const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
 /** All one has, on its way. */
 const THROW = 'M10 5h12v12H10zM3 6h5v2H3zM1 10h7v2H1zM3 14h5v2H3z';
+/** What it does in an arena, and the sign for that. */
+const DOES = { '': MINE, JUMP: UP, SLAM: UP, FLIP: OVER, THROW, FIRE: MINE, LEAP: UP } as const;
 /** Of which weapons it is said how many there are left. */
 const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', 'hook', 'wave']);
 /** The time to jump over what somebody has let go: so soon it is there, and no sooner than that, where
@@ -215,13 +217,12 @@ export class Hud {
     this.buttons.mine.hidden = !n;
   });
   /** In an arena the button for mines is the one to jump with, and it is always there. */
-  private readonly wheels = shows<'' | 'JUMP' | 'SLAM' | 'FLIP' | 'THROW'>((now) => {
+  private readonly wheels = shows<keyof typeof DOES>((now) => {
     const { mine } = this.buttons;
     mine.hidden = !now;
     mine.classList.toggle('slams', now === 'SLAM');
     mine.querySelector('b')!.textContent = now;
-    const on = now === 'THROW' ? THROW : now === 'FLIP' ? OVER : now ? UP : MINE;
-    mine.querySelector('path')!.setAttribute('d', on);
+    mine.querySelector('path')!.setAttribute('d', DOES[now]);
     // the longest key is to jump with there
     mine.querySelector('kbd')!.textContent = now ? 'SPACE' : 'C';
   });
@@ -382,11 +383,14 @@ export class Hud {
     // only some are counted: of fire the button itself is the tank, and there is one plane
     this.rockets(!arm ? me.rockets : COUNTED.has(arm.kind) ? arm.left : 0);
     if (bout) {
-      this.hops(me.alive && me.hops > 0);
-      const again = me.flying && me.hops > 0;
-      this.strong(again && !game.world.air.slams && me.strong);
+      // whatever has hold of one says what it does then
+      const { taken } = me;
+      const does = taken?.says ?? null;
+      const again = !taken && me.flying && me.hops > 0;
+      this.hops(me.alive && (taken ? does !== null : me.hops > 0));
+      this.strong(does !== null || (again && !game.world.air.slams && me.strong));
       const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
-      this.wheels(!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : over);
+      this.wheels(does ?? (!again ? 'JUMP' : game.world.air.slams ? 'SLAM' : over));
       const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);
@@ -458,11 +462,12 @@ export class Hud {
 
   /** The great thing of an arena, while it stands there, or all there are of it; what goes next; and
    * where it is as it is loose. */
-  private *wonders({ wonder, teams }: Bout): Generator<Dot> {
+  private *wonders({ great, teams }: Bout): Generator<Dot> {
     const { vehicles, me, time } = this.game;
-    for (const { x, y, r, whose, does } of wonder?.marks() ?? []) {
+    for (const { x, y, r, whose, does } of great?.marks() ?? []) {
       if (does === 'waits') yield { x, y, r, color: '#fff', edge: NAVY, round: true };
       else if (does === 'stands') yield { x, y, r, color: ROCK, edge: NAVY };
+      else if (does === 'gold') yield { x, y, r, color: GOLD, edge: NAVY };
       else {
         const by = vehicles[whose];
         const color = teams && by ? TEAMS[by.team]!.color : by === me ? GOLD : LOOSE;

@@ -1,9 +1,30 @@
 import { expect, test } from 'vitest';
+import type { Breakers } from './breakers';
+import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
+import type { Heist } from './heist';
+import type { Pair } from './pair';
 import type { Rocket } from './rocket';
 import { phones } from './testing';
 import type { Wheel } from './wheel';
+
+test('a party gets the same round in the stadium, with one of them fired out of the cannon', () => {
+  const sees = new Set<string>();
+  const [one, two, three] = phones('arena', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const { wonder, planets } = game.bout!;
+    for (const p of planets)
+      for (let i = 0; i < 900; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
+    const v = game.people[0]!;
+    Object.assign(v, { x: 0, y: 130, z: 0, a: -Math.PI / 2, vx: 0, vy: -400, safe: 0 });
+    const step = wonder!.step.bind(wonder);
+    wonder!.step = (dt) => (step(dt), sees.add((wonder as Cannon).does), undefined);
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['holds', 'fired', 'sinks', 'away']));
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
 
 test('a party gets the same round on the moon, with the rocket up there and its cubes coming down', () => {
   let over = 0;
@@ -37,6 +58,31 @@ test('and the same one at the fair, with the giant wheel on its way through all 
   expect(three).toEqual(one);
 });
 
+test('and the same one in the canyon, with a gold train robbed on its way through it', () => {
+  const sees = new Set<string>();
+  const [one, two, three] = phones('gulch', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const heist = (game.bout!.great as Pair).second as Heist;
+    const [train, other] = heist.all;
+    const v = game.people[0]!;
+    const c = train!.cars[2]!;
+    Object.assign(v, { x: c.x + 90, y: c.y, z: 0, a: Math.PI, vx: -420, vy: 0, safe: 0 });
+    // and the engine of the other one is off the rails
+    const e = other!.cars[0]!;
+    game.blast(e.x - 40, e.y, 10, 24, game.people[1]);
+    const step = heist.step.bind(heist);
+    heist.step = (dt) => {
+      step(dt);
+      for (const { does, cars } of heist.all) sees.add(`${does} ${cars.length}`);
+      // it is under way by then
+      if (other!.does === 'runs' && other!.v > 250) game.blast(e.x - 40, e.y, 10, 24, null);
+    };
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['runs 6', 'leaps 7', 'away 0']));
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
 test('and the same one on the lake, with the catfish after one of them, and holes that freeze over', () => {
   const sees = new Set<string>();
   const [one, two, three] = phones('lake', ['bruiser', 'mule', 'mech'], 9, (game) => {
@@ -58,6 +104,31 @@ test('and the same one on the lake, with the catfish after one of them, and hole
     fish.step = (dt) => (step(dt), sees.add(fish.does), undefined);
   });
   expect([...sees]).toEqual(expect.arrayContaining(['hunts', 'lunges', 'leaps']));
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
+
+test('and with one of them on the bridge of an icebreaker, until that goes down', () => {
+  let sees = new Set<string>();
+  const [one, two, three] = phones('lake', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    sees = new Set();
+    const ships = (game.bout!.great as Pair).second as Breakers;
+    const ship = ships.all[0]!;
+    const v = game.people[0]!;
+    // right before its side
+    const [x, y] = ship.at(0, 140);
+    const [c, s] = [Math.cos(ship.a), Math.sin(ship.a)];
+    Object.assign(v, { x, y, z: 0, a: ship.a - Math.PI / 2, vx: s * 300, vy: -c * 300 });
+    const step = ships.step.bind(ships);
+    ships.step = (dt) => {
+      step(dt);
+      // most of its coal is burnt already
+      if (!sees.has(ship.does) && ship.does === 'sails') v.boost = 0.3;
+      sees.add(ship.does);
+    };
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['boards', 'sails', 'sinks', 'away']));
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

@@ -77,8 +77,8 @@ describe.each(WORLD_NAMES)('%s', (name) => {
 
   test('all of it stands on the ground', () => {
     for (const { name, x, y, z } of laid.spots) {
-      // some of them stand over what is under them
-      if (/^(kerb|arch|crane|bunting|bait-poles)/.test(name)) continue;
+      // some of them stand over what is under them, or are frozen in
+      if (/^(kerb|arch|crane|bunting|bait-poles|icebreaker)/.test(name)) continue;
       // or on the water, if that is where it belongs
       const floats = name.startsWith('lily') && (world.waters?.inside(x, y) ?? 0) > 0;
       const on = floats ? Math.max(SURFACE, land.height(x, y)) : land.height(x, y);

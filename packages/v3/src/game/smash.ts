@@ -112,7 +112,7 @@ export class Smash {
   /** A vehicle drives into something: whether that gave way. */
   through(v: Vehicle, s: Solid, t: Touch): boolean {
     const { hold, bursts, snaps, tough, launches } = s.model.kind;
-    if (launches) return this.bout.wonder?.rammed(v, t.v, s) ?? false;
+    if (launches) return this.bout.great?.rammed(v, t.v, s) ?? false;
     s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;
@@ -223,6 +223,7 @@ export class Smash {
   /** What hands mean: whom they go for on a boost, or the thing they point at. Nothing of which
    * `but` says so. */
   goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
+    if (v.taken) return null;
     const flips = c.jump && v.flying && v.hops > 0 && !this.game.world.air.slams;
     if (!flips && (!c.boost || v.boost <= 0)) {
       if (c.want !== null) return this.thing(v, c.want, but);
@@ -277,6 +278,11 @@ export class Smash {
     };
     this.lies(v.x, v.y, MEANS.far, weigh);
     const { bout, game } = this;
+    for (const o of bout.great?.moving?.() ?? []) {
+      const far = Math.hypot(o.x - v.x, o.y - v.y);
+      const t = Math.min(0.5, far / Math.max(300, v.speed));
+      if (far < MEANS.far) weigh(o.x + o.vx * t, o.y + o.vy * t, far);
+    }
     for (const o of game.vehicles) {
       const n = o.load?.n ?? 0;
       if (n < LOOT.least || !o.alive || o.safe > 0 || !bout.foes(v, o)) continue;

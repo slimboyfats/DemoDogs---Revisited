@@ -195,7 +195,7 @@ export class Drops {
     for (let k = 0; k < 24; k++) {
       x = bout.evens.bone + (game.roll() * 2 - 1) * off.x;
       y = (game.roll() * 2 - 1) * off.y;
-      let room = true;
+      let room = !bout.great?.keeps?.(x, y);
       game.world.near(x, y, PRIZE.room, (s) => {
         if (s.model.kind.hold === 'fixed') room = false;
       });

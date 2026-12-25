@@ -123,6 +123,10 @@ export class Towers implements Wonder {
     return this.rows[0]?.to ?? null;
   }
 
+  get going(): boolean {
+    return this.rows.length > 0;
+  }
+
   still(x: number, y: number): boolean {
     return this.all.some((w) => w.s !== null && w.x === x && w.y === y);
   }
@@ -337,7 +341,6 @@ export class Towers implements Wonder {
     rows.push(row);
     this.goes(w, a, row);
     if (!by) return;
-    game.did(by, 'topple');
     if (!by.driven) {
       const ours = vehicles.some((o) => o.driven && !bout.foes(o, by));
       this.rests[this.side(by)] = game.time + (ours ? RESTS.ours : RESTS.theirs);

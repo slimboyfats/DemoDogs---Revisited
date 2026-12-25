@@ -41,6 +41,19 @@ export const idle = (): Controls => ({
   tow: false,
 });
 
+/** Something that has hold of a vehicle for a while and says where that is meanwhile. */
+export interface Taker {
+  /** Whether nothing is to be seen of it now. */
+  readonly hides: boolean;
+  /** How many times as deep one goes into a planet that way; 0 if it does that by itself. */
+  readonly deep: number;
+  /** What JUMP does meanwhile, in a word for its button; null if it does nothing. */
+  readonly says: 'FIRE' | 'LEAP' | null;
+  /** Where the vehicle is a step later, and which way it points. It changes nothing but that one:
+   * what is shown of it before hands count goes by this as well. */
+  carries(v: Vehicle, dt: number, c: Controls): void;
+}
+
 /** What pulls one down that drives: it is held to the ground alike in every world. */
 export const FALL = EARTH.fall;
 /** Seconds of boost in a full tank, and how many it takes to fill: by itself, in a slide, and in the
@@ -260,6 +273,9 @@ export class Vehicle {
   over: Vehicle | null = null;
   /** What it is hooked on to: it goes where that one goes. */
   hook: Hook | null = null;
+  /** What carries it now, whatever its wheels do, and for how many seconds it has. */
+  taken: Taker | null = null;
+  held = 0;
   braking = false;
   /** How far down the foot is, 0 to 1. */
   gas = 0;
@@ -459,6 +475,10 @@ export class Vehicle {
       return 0;
     }
     if (this.hook) return this.follows(dt, this.hook, floor);
+    if (this.taken) {
+      this.taken.carries(this, dt, c);
+      return 0;
+    }
     const fx = Math.cos(this.a);
     const fy = Math.sin(this.a);
     let u = this.vx * fx + this.vy * fy;
