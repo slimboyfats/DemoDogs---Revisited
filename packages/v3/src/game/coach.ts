@@ -66,7 +66,7 @@ const FIRST: readonly Lesson[] = [
   },
   {
     id: 'home',
-    says: 'Follow the yellow arrow: bring them home, your planet grows',
+    says: 'Follow the yellow arrow: bring your blocks home',
     only: 'teams',
     when: (game) => loaded(game) >= LOADED,
     counts: (game, { brings }) => brings[mine(game)] ?? 0,
@@ -169,8 +169,9 @@ export class Coach {
     private readonly learns: () => void = () => undefined,
   ) {}
 
-  /** What there is to be read now, or nothing. */
-  says(keys: boolean): string {
+  /** What there is to be read now, or nothing. `hush`: big news stands there and has that place to
+   * itself, but for what the great thing of an arena asks for. */
+  says(keys: boolean, hush = false): string {
     const { game } = this;
     const { bout, race } = game;
     if (bout !== this.of) {
@@ -186,14 +187,19 @@ export class Coach {
     const { alive } = game.me;
     const all = bout.twists.urges;
     this.read = all !== '' && (this.read || !alive);
-    const now = alive ? bout.wonder?.urges || (this.read ? '' : all) : '';
+    const great = (alive && bout.wonder?.urges) || '';
+    const now = great || (alive && !this.read ? all : '');
     if (now || !alive) {
       // what was told until then is not told once more after it
       if (this.told) [this.told, this.rests] = [null, clock + STANDS.rests];
-      return now;
+      return hush ? great : now;
     }
     // nobody learns anything new in the last seconds
     if (bout.left < LATE) return '';
+    if (hush) {
+      this.stops(clock);
+      return '';
+    }
     if (this.told) this.goes(this.told, clock, bout);
     if (!this.told && clock > this.rests) this.finds(clock, bout);
     if (!this.told) return '';
@@ -202,12 +208,25 @@ export class Coach {
     return keys ? 'Drive with the arrows or W A S D' : 'Left thumb: point where you want to go';
   }
 
+  /** What is told makes room; what did not stand there for long enough to be read comes again. */
+  private stops(clock: number): void {
+    const { told, now } = this;
+    if (!told) return;
+    if (clock - Math.max(told.at, 0) >= STANDS.least) return this.ends(told, false, clock);
+    now.delete(told.lesson.id);
+    this.told = null;
+  }
+
   /** What is told is over once they have done it, or after a while. */
-  private goes({ lesson, at, from }: Told, clock: number, bout: Bout): void {
-    const { id, counts, by = 1 } = lesson;
+  private goes(told: Told, clock: number, bout: Bout): void {
+    const { lesson, at, from } = told;
+    const { counts, by = 1 } = lesson;
     const done = counts !== undefined && counts(this.game, bout) - from >= by;
     const for_ = clock - Math.max(at, 0);
-    if (for_ < STANDS.least || (!done && for_ < STANDS.most)) return;
+    if (for_ >= STANDS.least && (done || for_ >= STANDS.most)) this.ends(told, done, clock);
+  }
+
+  private ends({ lesson: { id, counts } }: Told, done: boolean, clock: number): void {
     const times = (this.times.get(id) ?? 0) + 1;
     this.times.set(id, times);
     this.told = null;

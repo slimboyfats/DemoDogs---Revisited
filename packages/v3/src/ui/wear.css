@@ -387,13 +387,6 @@
   #wardrobe {
     height: 330px;
   }
-  /* clear of the tip, and over the lights */
-  #won .todo {
-    margin-top: 100px;
-  }
-  .arena:has(#score.solo) #won .todo {
-    margin-top: 28px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   #dress b,

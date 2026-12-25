@@ -33,7 +33,7 @@ const WORDS: Readonly<Record<Exclude<Twist, 'arms'>, readonly [name: string, doe
   rain: ['BLOCK RAIN', 'It rains blocks at the yellow arrow: get in there'],
   boost: ['ENDLESS BOOST', 'Hold BOOST and hit them flat out'],
   moon: ['MOON JUMPS', 'JUMP high, press again to SLAM down on them'],
-  raid: ['DOMES DOWN', 'Nobody is safe at home: smash their planet, guard yours'],
+  raid: ['DOMES DOWN', 'Nobody is safe at home: smash their planet'],
 };
 /** What all have over and over, one of these: not the missiles they have anyway, nor planes, that would
  * hide all there is behind them. */

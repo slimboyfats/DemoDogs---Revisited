@@ -132,19 +132,19 @@ const WARNS = { near: 1250, least: 160 } as const;
 
 const TIPS = {
   teams: [
-    'Grab the golden fish: a giant catfish comes after you',
-    'Lead the catfish into THEIR dome: it bites into their planet',
-    'A red ring? Get out of it, or RAM somebody: it goes after them',
+    'Grab the golden fish: a catfish comes after you',
+    'Lead the catfish into THEIR dome: it bites',
+    'A red ring? Get out, or RAM somebody',
   ],
   solo: [
-    'Grab the golden fish: gold for you, as long as you dare',
-    'A red ring? Get out of it: the catfish comes up there',
+    'Grab the golden fish: gold as long as you dare',
+    'A red ring? Get out: the catfish comes up there',
     'RAM somebody and the catfish goes after them',
   ],
 } as const;
 const URGES = {
   teams: 'Dodge the red rings, and lead it into THEIR dome',
-  solo: 'Dodge the red rings, or RAM somebody: it goes after them',
+  solo: 'Dodge the red rings, or RAM somebody',
 } as const;
 
 const DOES = ['waits', 'hunts', 'lunges', 'leaps', 'away', 'comes'] as const;

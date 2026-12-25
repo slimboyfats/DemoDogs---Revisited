@@ -23,6 +23,9 @@ const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', '
 const JUMPS = { from: 0.9, to: 0.17 } as const;
 /** How many words stand on the screen at once: fewer in an arena, where one is to see far. */
 const TELLS = { race: 3, arena: 2 } as const;
+/** So long, in the game's own time, big news in an arena has the top of the picture to itself: tips, and
+ * what is only good to hear, come after it. What is bad news does not wait. */
+const LOUD = 2.3;
 /** One of these stands under the lights of each race, one after another. */
 const TIPS = [
   'Left thumb down: it points the way to go',
@@ -74,6 +77,9 @@ export class Hud {
   private taken = 0;
   private then = 0;
   private pain = 0;
+  /** Until when big news is to be read, and what is told after it. */
+  private loud = -1;
+  private waits: News | null = null;
   /** What the button for rockets has on it. */
   private rocket?: string;
   /** Whether they have keys and a mouse, and no thumbs on the glass. */
@@ -230,10 +236,15 @@ export class Hud {
 
   /** What was there to say goes on the screen. */
   say(news: News[]): void {
-    const { race, over } = this.game;
+    const { race, over, bout } = this.game;
     // who is racing has it at the top of the picture, clear of the road and their own vehicle
     const races = race.clock > 1 && over === null;
-    for (const { text, tone, big } of news.splice(0)) {
+    if (this.waits && !this.hush) {
+      news.unshift(this.waits);
+      this.waits = null;
+    }
+    for (const one of news.splice(0)) {
+      const { text, tone, big } = one;
       if (big && !races) {
         const s = el('span', text, `${tone ?? ''} ${text.length > 3 ? 'long' : ''}`);
         s.addEventListener('animationend', () => s.remove());
@@ -243,20 +254,26 @@ export class Hud {
       }
       // they have the page to themselves
       if (!races && this.shout.childElementCount) continue;
+      if (!big && tone !== 'bad' && this.hush) {
+        this.waits = one;
+        continue;
+      }
       // the same thing once more while it still stands there is counted, not said again
       const same = [...this.tells.children].find((d) => (d as HTMLElement).dataset.says === text);
       const n = same ? Number((same as HTMLElement).dataset.times) + 1 : 1;
       same?.remove();
       const d = el('div', n > 1 ? `${text} \u00d7${n}` : text, `${tone ?? ''} ${big ? 'big' : ''}`);
       // the last seconds are counted in great figures
-      d.classList.toggle('count', big === true && text.length < 3);
+      const counts = big === true && text.length < 3;
+      d.classList.toggle('count', counts);
+      if (big && !counts && bout) this.loud = this.game.time + LOUD;
       Object.assign(d.dataset, { says: text, times: String(n) });
       // big news takes the place of the big news before it
       if (big) for (const old of this.tells.querySelectorAll('.big')) old.remove();
       d.addEventListener('animationend', () => d.remove());
       this.tells.append(d);
       // the oldest go first, big news last of all
-      const most = this.game.bout ? TELLS.arena : TELLS.race;
+      const most = bout ? TELLS.arena : TELLS.race;
       while (this.tells.children.length > most)
         (this.tells.querySelector(':not(.big)') ?? this.tells.firstElementChild!).remove();
     }
@@ -265,6 +282,14 @@ export class Hud {
   clear(): void {
     this.shout.replaceChildren();
     this.tells.replaceChildren();
+    this.waits = null;
+    this.loud = -1;
+  }
+
+  /** Whether big news is being read. */
+  private get hush(): boolean {
+    const left = this.loud - this.game.time;
+    return left > 0 && left <= LOUD;
   }
 
   /** The edges of the picture go red at every hit, more so at a hard one. */
@@ -349,7 +374,7 @@ export class Hud {
   private advice(): string {
     const { mission, race, bout } = this.game;
     const n = this.raced();
-    if (bout) return this.coach.says(this.keys.matches);
+    if (bout) return this.coach.says(this.keys.matches, this.hush);
     if (!mission) return race.clock < 2 ? TIPS[n % TIPS.length]! : '';
     if (race.clock < 4.5) return HINTS[0];
     return race.clock < 9 ? HINTS[1 + (n % (HINTS.length - 1))]! : '';

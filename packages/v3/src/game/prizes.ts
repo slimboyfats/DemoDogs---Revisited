@@ -112,7 +112,7 @@ const LIST: Readonly<Record<Sort, readonly Row[]>> = {
   horn: [
     ['AIR HORN', 'Steal 500 blocks', 'stolen', 500],
     ['RAY GUN', 'Ram the rocket', 'liftoff'],
-    ['CLOWN HORN', 'Set the giant wheel rolling', 'rolls'],
+    ['CLOWN HORN', 'Roll the giant wheel', 'rolls'],
     ['STEAM WHISTLE', 'Knock over a tower', 'topple'],
     ['SLEIGH BELLS', 'Take the golden fish', 'bait'],
     ['FANFARE', 'Finish a cup', 'cup'],

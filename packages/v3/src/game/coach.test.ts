@@ -74,6 +74,24 @@ describe('who has never played', () => {
     expect(again).not.toContain('Smash things: the blocks fly to you');
   });
 
+  it('has one thing to read at a time: a tip makes room for big news', () => {
+    begins(game);
+    const coach = new Coach(game, new Set(['drive', 'home', 'pile']));
+    const goes = (seconds: number): void => {
+      for (let n = 0; n < seconds * 120; n++) game.step(idle());
+    };
+    const tip = 'Smash things: the blocks fly to you';
+    expect(coach.says(false)).toBe(tip);
+    goes(0.5);
+    // there was no time to read it: it comes again
+    expect(coach.says(false, true)).toBe('');
+    expect(coach.says(false)).toBe(tip);
+    goes(3);
+    // and now there was
+    expect(coach.says(false, true)).toBe('');
+    expect(coach.says(false)).toBe('');
+  });
+
   it('is told of the keys if those are what they have', () => {
     begins(game);
     const [first] = listens(game, new Coach(game, new Set()), 1, true);

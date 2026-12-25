@@ -723,6 +723,10 @@
   #haul .count b {
     font-size: 24px;
   }
+  /* what is won, or can be, stands where the list is: under that is the left thumb */
+  #haul:has(#won > div) ol {
+    display: none;
+  }
   #haul::after {
     width: 84px;
     height: 5px;
@@ -779,6 +783,10 @@
   }
   .arena:has(#score.solo):has(#tip:not(:empty)) #tells {
     top: 210px;
+  }
+  /* what is won, or can be, stands where the list is: under that are the words */
+  #haul:has(#won > div) ol {
+    display: none;
   }
   /* the lights are under all of that */
   .arena #shout {
