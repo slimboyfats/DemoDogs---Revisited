@@ -79,6 +79,7 @@ import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler }
 import { DRESSED, dressed } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
+import { BURGLARS, BURGLED } from './saucer';
 import { FRAMED, FRAMES } from './screens';
 import { SIGNED } from './signs';
 import { bombe, hairball, slug, tracer, yarn } from './shots';
@@ -253,6 +254,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...several('steam-truck', TRUCKS, truck),
   'steam-puff': steamPuff,
   ...ROBBED,
+  ...BURGLED,
   ...FROST_BOUND,
   mine,
   'mine-lamp': () => block(M.tail),
@@ -305,6 +307,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...RED,
   ...RUSH,
   ...HEIST,
+  ...BURGLARS,
   icebreaker: TIMBER,
   'breaker-ice': TIMBER,
   ...FROZEN,
