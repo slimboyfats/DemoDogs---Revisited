@@ -185,8 +185,9 @@ describe('a trick of their own', () => {
     };
     const { fills } = TRICKS.mule;
     const teams = waits('arena');
-    expect(teams).toBeGreaterThan(fills * 0.85);
-    expect(teams).toBeLessThan(fills * 1.1);
+    // whoever drives has theirs a little sooner than the others
+    expect(teams).toBeGreaterThan(fills * 0.7);
+    expect(teams).toBeLessThan(fills * 0.95);
     expect(waits('arena', 1)).toBeLessThan(teams * 0.7);
     expect(waits('solo')).toBeGreaterThan(teams * 1.2);
   });

@@ -65,7 +65,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '...#.##.#...',
       '....####....',
     ],
-    fills: 12,
+    fills: 10,
     use: { far: 760, least: 60, off: 0.9, has: 40, fast: 500, lasts: 1.9 },
   },
   skitter: {
@@ -109,7 +109,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '####....####',
       '####....####',
     ],
-    fills: 10,
+    fills: 12,
     use: { far: 140, off: 3.2, has: 0, planet: 130, in: 0.16 },
   },
   tank: {
@@ -131,7 +131,7 @@ export const TRICKS: Readonly<Record<Make, Row>> = {
       '............',
       '.##########.',
     ],
-    fills: 12,
+    fills: 10,
     use: { far: 1050, least: 70, off: 0.3, has: 40, planet: 560 },
   },
   puffer: {

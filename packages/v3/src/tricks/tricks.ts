@@ -22,8 +22,11 @@ import { Trail } from './trail';
 import type { Trick } from './trick';
 
 /** How much longer it takes until a trick is there again where everybody is on their own, as seven others
- * have one there; and how much less for whoever drives and is behind, a part of it if they are all of that. */
-const FILLS = { teams: 1, solo: 1.35, behind: 0.45 } as const;
+ * have one there; how much of that it is for whoever drives, and how much less yet if they are behind, a part
+ * of it if they are all of that; and how many ahead a side of people may be before those nobody drives have
+ * theirs as soon as the others: they know better when to let one go, so with none a new driver won one round
+ * in three, and with more of it rounds are over sooner. */
+const FILLS = { teams: 1, solo: 1.35, mine: 0.8, behind: 0.45, gives: 600 } as const;
 /** Over what is out of a crate one's own trick has the button as soon as it would strike somebody, and for so
  * many seconds at least, or its sign would come and go; every so many steps it is looked whether it would.
  * Without that whoever drives had a weapon there two thirds of the time, and their trick never when there was
@@ -174,7 +177,9 @@ export class Tricks {
       const row = this.row(v);
       const was = fills[i] ?? 1;
       if (!row || was >= 1 || !v.alive || this.on(v)) continue;
-      const less = v.driven ? 1 - FILLS.behind * evens.behind(v) : evens.waits(v);
+      const less = v.driven
+        ? FILLS.mine * (1 - FILLS.behind * evens.behind(v))
+        : evens.waits(v, FILLS.gives);
       fills[i] = Math.min(1, was + dt / (row.fills * FILLS[rules] * finish.loads * less));
       if (fills[i] >= 1 && v === game.me) game.noise('lock', v.x, v.y, 0.8, 0.9);
     }

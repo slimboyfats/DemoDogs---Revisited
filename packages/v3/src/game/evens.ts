@@ -119,9 +119,10 @@ export class Evens {
     return 1 + HUNTS * this.lead(v, GIVES.minds);
   }
 
-  /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is. */
-  waits(v: Vehicle): number {
-    return v.driven ? 1 : 1 + WAITS * this.lead(v, GIVES.arms);
+  /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is.
+   * `gives`: how many ahead a side of people may be of it. */
+  waits(v: Vehicle, gives: number = GIVES.arms): number {
+    return v.driven ? 1 : 1 + WAITS * this.lead(v, gives);
   }
 
   /** How far behind the side of one is, 0 to 1, with nothing given to anybody. Only for those on the

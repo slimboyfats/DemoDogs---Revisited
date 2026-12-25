@@ -108,13 +108,14 @@ describe('who has played a few rounds', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
     begins(game);
-    expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
+    // but for what their own vehicle can do: that is new
+    const own = 'Yellow ring: BULL RUSH whoever is ahead of you';
+    for (const { says } of listens(game, new Coach(game, knows), 25)) expect(says).toBe(own);
     const lake = blankGame('bruiser', undefined, 'lake').game;
     lake.twist = ['none'];
     begins(lake);
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips, urges } = lake.bout!.wonder!;
-    const own = 'Yellow ring: BULL RUSH whoever is ahead of you';
     expect(says.length).toBeGreaterThan(0);
     for (const s of says)
       expect([...tips, urges, own, 'Dodge the red rings, and lead it into THEIR dome']).toContain(

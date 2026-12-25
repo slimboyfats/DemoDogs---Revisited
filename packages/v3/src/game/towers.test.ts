@@ -114,7 +114,11 @@ describe('the towers of rock', () => {
     const [a, b] = [way[6]!, way[7]!];
     const [x, y] = [a.x + (b.x - a.x) * 0.5, a.y + (b.y - a.y) * 0.5];
     rams(way[5]!, from(way[5]!, a));
-    waits(foe, x, y, 2.5);
+    // whoever sees it come may hop, and is back under it at once
+    for (let t = 0; t < 2.5 && foe.alive; t += 0.1) {
+      foe.z = 0;
+      waits(foe, x, y, 0.1);
+    }
     expect(foe.alive).toBe(false);
     expect(stage.game.deeds.of('squash')).toBe(1);
 
