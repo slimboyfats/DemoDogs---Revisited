@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Beat } from '../beat';
 import { STEP, type Game } from './game';
 import { blankGame, party } from './testing';
-import { idle } from './vehicle';
+import { idle, type Vehicle } from './vehicle';
 
 /** Some seconds of a round in the stadium on a screen with so many pictures a second, by itself. */
 function plays(game: Game, hz: number, seconds: number, each: (t: number) => void): void {
@@ -111,5 +111,23 @@ describe('what is shown between two steps', () => {
       return game.print;
     });
     expect(lies[1]).toBe(lies[0]);
+  });
+
+  it('leaves nothing behind of where it had the parts of a vehicle', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    const [one, other] = game.vehicles as [Vehicle, Vehicle];
+    const step = one.step.bind(one);
+    const off: number[] = [];
+    // one who comes before another in a step knocks it on a bit, and asks what of it was hit
+    one.step = (...a) => {
+      other.x += 3;
+      off.push(other.settle().parts[0]!.m[12]! - other.x);
+      return step(...a);
+    };
+    game.step(idle());
+    // (what sits on one that is drawn asks for its parts)
+    other.settle();
+    game.step(idle());
+    expect(off[1]).toBeCloseTo(off[0]!, 1);
   });
 });
