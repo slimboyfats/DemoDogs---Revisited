@@ -47,6 +47,7 @@ const APART: Partial<Record<Noise['what'], number>> = {
   charge: 0.2,
   laser: 0.2,
   swing: 0.15,
+  winds: 0.2,
   throw: 0.08,
   catch: 0.08,
   jackpot: 0.6,
@@ -1045,6 +1046,12 @@ export class Sound {
         tone(84 * jit, 0.3, 0.5 * v, 'sine', 1.4);
         for (let i = 0; i < 3; i++)
           tone(1500 + Math.random() * 900, 0.03, 0.07 * v, 'square', 0.9, i * 0.045);
+        break;
+      case 'winds':
+        // somebody is up there and means one: it hums higher and higher until it lets go
+        for (let i = 0; i < 6; i++)
+          tone(330 * 2 ** (i * 0.3), 0.075, (0.16 + i * 0.05) * v, 'square', 1.15, i * 0.072);
+        puff(0.45, 900, 0.9, 1.1 * v, 'bandpass', 3.2);
         break;
       case 'throw':
         // the magnet turns over: a click, and a hum that goes up and away with all of it

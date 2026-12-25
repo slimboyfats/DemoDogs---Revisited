@@ -303,6 +303,7 @@ export interface Noise {
     | 'gulp'
     | 'drum'
     | 'horn'
+    | 'winds'
     | 'throw'
     | 'catch'
     | 'prize';

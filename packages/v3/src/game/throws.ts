@@ -72,6 +72,13 @@ export interface Pass {
   readonly in: number;
 }
 
+/** One that nobody drives is up there and means somebody who does: since when, and when it lets go. */
+interface Winds {
+  readonly on: Vehicle;
+  readonly from: number;
+  readonly at: number;
+}
+
 /** Whom or what one of them is for: somebody, what others have at home, or one's own. */
 type For = Vehicle | Planet | Home;
 const drives = (on: For): on is Vehicle => 'load' in on;
@@ -177,6 +184,8 @@ export class Throws {
   mine = 0;
   /** When somebody who drives last had one thrown at them by one whom nobody does. */
   private readonly at = new WeakMap<Vehicle, number>();
+  /** Those who are about to do that, who are seen to do it. */
+  private readonly winding = new Map<Vehicle, Winds>();
 
   constructor(
     private readonly game: Game,
@@ -194,6 +203,14 @@ export class Throws {
   spares(v: Vehicle): boolean {
     const rests = this.bout.teams ? SPARES.teams : SPARES.alone;
     return !v.driven || this.game.time > (this.at.get(v) ?? -rests) + rests;
+  }
+
+  /** One that nobody drives is about to throw at somebody who does, in so many seconds. */
+  winds(by: Vehicle, on: Vehicle, secs: number): void {
+    const { time, me } = this.game;
+    this.winding.set(by, { on, from: time, at: time + secs });
+    this.at.set(on, time);
+    this.game.noise('winds', by.x, by.y, on === me ? 1 : 0.4);
   }
 
   /** How far one flies that so many are in. */
@@ -258,19 +275,24 @@ export class Throws {
     return best;
   }
 
-  /** The one that is on its way to a vehicle: where it is, and in how many seconds it is there. */
+  /** The one that is on its way to a vehicle, or will be: where it is, and in how many seconds it is there. */
   comes(v: Vehicle): Coming | null {
-    for (const t of this.all) {
-      if (t.back >= 0 || t.on !== v || t.past.has(v)) continue;
-      const far = Math.hypot(v.x - t.x, v.y - t.y) - v.spec.hull.long - t.r;
-      return { x: t.x, y: t.y, in: Math.max(0, far) / t.fast };
-    }
-    return null;
+    const all: Coming[] = [];
+    const secs = (x: number, y: number, r: number, fast: number): number =>
+      Math.max(0, Math.hypot(v.x - x, v.y - y) - v.spec.hull.long - r) / fast;
+    for (const { x, y, r, fast, back, on, past } of this.all)
+      if (back < 0 && on === v && !past.has(v)) all.push({ x, y, in: secs(x, y, r, fast) });
+    for (const [{ x, y }, { on, at }] of this.winding)
+      if (on === v) all.push({ x, y, in: at - this.game.time + secs(x, y, 0, FLIES.fast) });
+    return all.sort((a, b) => a.in - b.in)[0] ?? null;
   }
 
   step(dt: number): void {
-    const { all } = this;
+    const { all, winding, game } = this;
     for (const t of [...all]) if (!this.goes(t, dt)) all.splice(all.indexOf(t), 1);
+    // it has let go, or will not any more
+    for (const [by, { at }] of winding)
+      if (!by.alive || by.load!.out || by.reels > 0 || game.time > at + 0.1) winding.delete(by);
   }
 
   /** So many seconds on for one of them; whether it still is one after that. */
@@ -550,6 +572,16 @@ export class Throws {
       line(r, [v.x, v.y, roof], [t.x + ox, t.y + oy, t.z], t.r, game.time, light);
       const floor = game.world.surface(t.x, t.y) + 0.15;
       r.pools.shade(t.x + ox, t.y + oy, floor, t.a, t.r, t.r, 10, 0.5);
+    }
+    // the line is there before what flies along it: it reaches out for whoever that is for
+    for (const [by, { on, from, at }] of this.winding) {
+      const [a, b] = [game.shown(by), game.shown(on)];
+      const k = Math.min(1, (game.time - from) / (at - from));
+      const goes = k * (2 - k);
+      const roof = a.z + a.spec.hull.high * 0.7;
+      const to = b.z + b.spec.mid - roof;
+      const end: Vec3 = [a.x + (b.x - a.x) * goes, a.y + (b.y - a.y) * goes, roof + to * goes];
+      line(r, [a.x, a.y, roof], end, 0, game.time, bout.colour(by));
     }
   }
 

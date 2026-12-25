@@ -35,7 +35,7 @@ const TAKEN = 0.34 * cube(EDGE);
 const HOLDS = 0.045;
 /** Such a part of those holds yet once one has let go of all of them: for whoever drives, and for those
  * nobody drives. Less of it: a throw costs more, and more of it changes hands. */
-const LETS = { driven: 0.9, others: 0.5 } as const;
+const LETS = { driven: 0.75, others: 0.5 } as const;
 
 /** What one has let go of, and has not got back yet (throws.ts): it is still theirs, only elsewhere. */
 export interface Away {

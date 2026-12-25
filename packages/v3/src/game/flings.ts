@@ -4,10 +4,12 @@ import type { Game } from './game';
 import { FLIES, Throws, type Throw } from './throws';
 import type { Controls, Vehicle } from './vehicle';
 
-/** How the button is worked for it, in seconds: down for so long, and down again so long after it first was. */
-const PRESS = { for: 0.05, again: 0.17, gives: 0.4 } as const;
-/** At somebody: from how far to how far, how far beside its nose they may be, with how many on them at the
- * least; and how often it thinks of it, as many times a second as all that is so. */
+/** How the button is worked for it, in seconds: down for so long, and down again so long after it first was. At
+ * somebody who drives it hangs up there for longer, as they are to see it coming (`Throws.winds`): more of
+ * that is easier to get away from. */
+const PRESS = { for: 0.05, again: 0.17, hangs: 0.45, gives: 0.25 } as const;
+/** At somebody: from how far to how far as it lets go, how far beside its nose they may be, with how many on
+ * them at the least; and how often it thinks of it, as many times a second as all that is so. */
 const FOE = { near: 200, far: 600, off: 0.3, has: 60, often: 1.3 } as const;
 /** At what the others have at home: with so many on it, that near to the skin of it. */
 const PLANET = { least: 110, part: 0.85, off: 0.3, often: 0.9 } as const;
@@ -26,12 +28,18 @@ interface Spot {
   readonly x: number;
   readonly y: number;
 }
+/** What it goes at: where that is by then, and who, if it is somebody. */
+interface Aim {
+  readonly at: () => Spot;
+  readonly who?: Vehicle;
+}
 
 /** When one that nobody drives turns itself over and its pile goes (throws.ts): by the same two presses of the
  * same button as anybody else. */
 export class Flings {
-  /** When it began with it, and at what it goes. */
+  /** When it began with it, how long after that it lets go, and at what it goes. */
   private since = -1;
+  private again: number = PRESS.again;
   private to: (() => Spot) | null = null;
   private wrong = 0;
   private ready = 0;
@@ -51,16 +59,15 @@ export class Flings {
   }
 
   hands(v: Vehicle, c: Controls, dt: number): void {
-    const { game, bout, to } = this;
+    const { game, bout, to, again } = this;
     if (to) {
       const t = game.time - this.since;
-      if (t > PRESS.gives || (t > PRESS.again && !v.flying)) return this.reset();
+      if (t > again + PRESS.gives || (t > PRESS.again && !v.flying)) return this.reset();
       const { x, y } = to();
       [c.gas, c.brake, c.boost] = [1, false, false];
-      c.jump = t < PRESS.for || t >= PRESS.again;
-      if (t < PRESS.again) return;
+      c.jump = t < PRESS.for || t >= again;
       c.want = Math.atan2(y - v.y, x - v.x) + this.wrong;
-      if (bout.throws.may(v)) return;
+      if (t < again || bout.throws.may(v)) return;
       this.reset();
       return;
     }
@@ -68,8 +75,9 @@ export class Flings {
     if (game.time < this.ready || v.flying || c.jump || !bout.throws.may(v)) return;
     const on = this.finds(v, dt);
     if (!on) return;
-    this.to = on;
-    this.since = game.time;
+    [this.to, this.since] = [on.at, game.time];
+    this.again = on.who?.driven ? PRESS.hangs : PRESS.again;
+    if (on.who?.driven) bout.throws.winds(v, on.who, this.again);
     this.wrong = (game.roll() - 0.5) * 2 * WRONG * (1 - this.aims);
     this.ready = game.time + RESTS.least + game.roll() * RESTS.more;
     c.jump = true;
@@ -89,7 +97,7 @@ export class Flings {
   }
 
   /** What it goes at now, if it feels like it. */
-  private finds(v: Vehicle, dt: number): (() => Spot) | null {
+  private finds(v: Vehicle, dt: number): Aim | null {
     const { game, bout } = this;
     const { n } = v.load!;
     const far = Throws.far(n);
@@ -99,21 +107,24 @@ export class Flings {
     const home = bout.home(v);
     // whoever is that near to home brings it there, and does nothing else
     if (home && off(home) < HOME.off && away(home) - home.r * 0.7 < far * HOME.part)
-      return bout.left < HOME.late && often(HOME.often) ? () => home : null;
+      return bout.left < HOME.late && often(HOME.often) ? { at: () => home } : null;
     for (const p of bout.planets)
       if (p.k !== v.team && p.alive && n >= PLANET.least && off(p) < PLANET.off)
-        if (away(p) - p.r < far * PLANET.part && often(PLANET.often)) return () => p;
+        if (away(p) - p.r < far * PLANET.part && often(PLANET.often)) return { at: () => p };
     for (const o of game.vehicles) {
       if (!bout.foes(v, o) || !o.alive || o.safe > 0 || o.load!.n < FOE.has) continue;
-      const is = away(o);
-      if (is < FOE.near || is > Math.min(far, FOE.far) || off(o) > FOE.off) continue;
+      // how they are to one another as it lets go
+      const s = o.driven ? PRESS.hangs : PRESS.again;
+      const then = { x: o.x + (o.vx - v.vx) * s, y: o.y + (o.vy - v.vy) * s };
+      const is = away(then);
+      if (is < FOE.near || is > Math.min(far, FOE.far) || off(then) > FOE.off) continue;
       if (bout.housed(o, o.x, o.y, -20) || !bout.throws.spares(o) || !often(FOE.often)) continue;
       // where they will be as it gets there
       const at = (): Spot => {
         const t = away(o) / FLIES.fast;
         return { x: o.x + o.vx * t, y: o.y + o.vy * t };
       };
-      return at;
+      return { at, who: o };
     }
     return null;
   }

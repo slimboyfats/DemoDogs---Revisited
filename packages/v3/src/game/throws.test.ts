@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, test } from 'vitest';
 import { Coach, known } from './coach';
+import { Flings } from './flings';
 import { Load } from './load';
 import { alone, aside, blankGame, phones, run, type Stage } from './testing';
 import { FLIES, LEAST, Throws, type Throw } from './throws';
@@ -314,6 +315,44 @@ describe('one that nobody drives', () => {
     for (let i = 0; i < pass.in * 120; i++) goes(1 / 120, {});
     const { x, y } = thrown(me)!;
     expect(Math.hypot(x - pass.at[0], y - pass.at[1])).toBeLessThan(120);
+  });
+
+  it.each([false, true])('is seen to mean whoever drives, who can jump it: %s', (jumps) => {
+    const me = set(300);
+    const { game } = stage;
+    const foe = foeOf(me);
+    const drives = game['drivers'];
+    const k = game.vehicles.indexOf(foe);
+    const was = drives[k]!;
+    const flings = new Flings(game, game.bout!, 1);
+    drives[k] = {
+      reset: () => undefined,
+      drive: () => {
+        const c = { ...idle(), gas: 1, want: Math.PI };
+        flings.hands(foe, c, 1 / 40);
+        return c;
+      },
+    } as typeof was;
+    stage.loads(foe, 300);
+    const comes = (): number | undefined => game.arms.comes(me)?.in;
+    // until it has made up its mind
+    for (let i = 0; i < 900 && comes() === undefined; i++)
+      goes(1 / 120, {}, foe, () => stage.put(foe, me.x + 700, me.y, Math.PI, 300));
+    expect(comes()).toBeGreaterThan(0.6);
+    // a third of a second until one has seen it and pressed
+    goes(0.33, {}, foe);
+    expect(foe.load!.out).toBe(null);
+    let out = false;
+    let least = 300;
+    for (let i = 0; i < 100; i++) {
+      goes(1 / 120, { jump: jumps && i < 6 }, foe);
+      out ||= foe.load!.out !== null;
+      least = Math.min(least, me.load!.n);
+    }
+    drives[k] = was;
+    expect(out).toBe(true);
+    if (jumps) expect(least).toBe(300);
+    else expect(least).toBeLessThan(200);
   });
 
   it('leaves whoever drives alone for a while after it', () => {
