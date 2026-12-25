@@ -285,29 +285,30 @@ export class Effects {
     }
   }
 
-  /** The cloud where something as big as a house came down: pale dust that rolls outwards low over the
-   * ground and hangs there for a while, and in it small bits of what it was made of. One sees by the
-   * bits what that was: with the dust in its colours too it all was one heap of coloured glass. */
-  cloud(x: number, y: number, z: number, m: number, wide: number, n: number): void {
+  /** What flies where something as big as a house is broken: lumps of what it was made of, and a little
+   * pale dust that rolls outwards low over the ground and is soon gone. One is to see the lumps, the hole
+   * and whoever drives through it: it was nearly all dust before, and hid all three. `of` says what the
+   * next lump is made of. */
+  cloud(x: number, y: number, z: number, of: () => number, wide: number, n: number): void {
     for (let i = 0; i < n; i++) {
+      const soft = i % 4 === 0;
       const a = this.p * Math.PI * 2;
-      const far = Math.sqrt(this.p) * wide;
-      const v = 30 + this.p * 90;
-      const soft = i % 3 > 0;
+      // the dust comes from its rim, the lumps from all over it
+      const far = (soft ? 0.7 + this.p * 0.5 : Math.sqrt(this.p)) * wide;
+      const v = soft ? 90 + this.p * 90 : 60 + this.p * 130;
       this.cubes.add({
         x: x + Math.cos(a) * far,
         y: y + Math.sin(a) * far,
-        z: z + 3 + this.p * 14,
+        z: z + (soft ? 2 + this.p * 5 : 3 + this.p * 14),
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
-        vz: 14 + this.p * 46,
-        size: soft ? 18 + this.p * 20 : 3 + this.p * 5,
-        life: 0.8 + this.p * 1.2,
-        m: !soft ? m : this.dusts[this.p > 0.45 ? 0 : 1],
-        fall: soft ? -4 : 60,
-        drag: 2.1,
-        from: 0.3,
-        ...(soft ? { puff: 1 } : {}),
+        vz: soft ? 6 + this.p * 18 : 60 + this.p * 90,
+        size: soft ? 15 + this.p * 13 : 4 + this.p * 6,
+        life: soft ? 0.5 + this.p * 0.5 : 0.7 + this.p * 0.8,
+        m: soft ? this.dusts[this.p > 0.45 ? 0 : 1] : of(),
+        fall: soft ? -4 : 300,
+        drag: soft ? 2.6 : 0.4,
+        ...(soft ? { from: 0.4, puff: 0.9 } : {}),
       });
     }
   }
@@ -1081,8 +1082,7 @@ export class Effects {
     const k = r / 17;
     const big = Math.sqrt(k);
     // where a lot goes up at once each has its ball of fire, but less that flies about
-    const calm = 1 / (1 + this.busy * 1.4);
-    this.busy++;
+    const calm = this.calms(1);
     // water swallows most of the fire and the smoke
     const wet = earth === M.foam;
     // what is in the air already is blown out of the way
@@ -1146,9 +1146,17 @@ export class Effects {
         m: dusty(earth),
         drag: 7,
         from: 0.4,
-        puff: 0.22,
+        puff: 0.55,
       });
     }
+  }
+
+  /** How much there is to be of what goes off now, 0 to 1: the less, the more did so a moment ago.
+   * `much`: how much this one counts for the next. */
+  calms(much: number): number {
+    const calm = 1 / (1 + this.busy * 1.4);
+    this.busy += much;
+    return calm;
   }
 
   /** The flash of a blast or of a blow: one white block in the middle and long points of light all round
@@ -1213,7 +1221,7 @@ export class Effects {
         // white and gold at its foot, red on top: one sees how round it is
         burnt: 0.02 + up * 0.26 + this.p * 0.08,
         cools: 0.62 + this.p * 0.1 - up * 0.16,
-        puff: 0.42,
+        puff: 1,
       });
     }
   }
@@ -1242,7 +1250,7 @@ export class Effects {
         from: 0.35,
         wait: 0.2 + late * 0.28,
         ...(wet ? {} : { burnt: 0.5 + 0.3 * late, cools: 0.2 }),
-        puff: 0.42,
+        puff: 1,
       });
     }
   }

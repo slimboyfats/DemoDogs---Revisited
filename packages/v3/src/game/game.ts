@@ -2740,13 +2740,14 @@ export class Game {
       this.under(is);
       if (is.boosting) this.flares(is);
     }
-    this.arms.draw(r, area);
+    const eye = this.view.behind && !this.podium ? eyeOf(cam) : null;
+    this.arms.draw(r, area, eye);
     // its parts are where the picture had them: the rules put them back where they are
     if (mine !== me) me.unsettle();
     this.lobs.draw(r, area);
     this.bout?.draw(r, area, cam);
     this.podium?.draw(r);
-    this.pieces.draw(r, this.view.behind && !this.podium ? eyeOf(cam) : null);
+    this.pieces.draw(r, eye);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
       const swing = Math.sin(j.age * 2.6) * 0.16;

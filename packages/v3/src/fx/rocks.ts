@@ -35,7 +35,7 @@ export function gives(fx: Effects, x: number, y: number, r: number, a: number, m
       fall: 330,
     });
   }
-  fx.cloud(x, y, 0, M.desertLight, r, Math.round(7 * much));
+  fx.cloud(x, y, 0, () => M.desertLight, r, Math.round(7 * much));
 }
 
 /** One of them is down, from its foot that far along that way and so wide: all along it rocks jump up

@@ -26,11 +26,14 @@ export function glints(fx: Effects, x: number, y: number, wide: number, high: nu
  * few bright cubes that fly out of it and a wave of air under it. */
 export function bang(fx: Effects, x: number, y: number, z: number, big = 1): void {
   if (!fx.seen(x, y)) return;
+  // a ball of iron goes through a row of houses: then only the first of them flashes like that
+  const calm = fx.calms(0.4);
   // as high as that it is seen over what is piled up on whoever drives into something
-  fx.star(x, y, z + 12, 13 * big, 9);
-  fx.ring(x, y, z - 6, 60 + 50 * big, 0.5);
-  for (let i = 0; i < 9; i++) {
-    const a = ((i + fx.cubes.roll() * 0.6) / 9) * Math.PI * 2;
+  fx.star(x, y, z + 12, 13 * big * (0.5 + 0.5 * calm), Math.round(5 + 4 * calm));
+  fx.ring(x, y, z - 6, 60 + 50 * big, 0.5 * calm);
+  const n = Math.round(9 * calm);
+  for (let i = 0; i < n; i++) {
+    const a = ((i + fx.cubes.roll() * 0.6) / n) * Math.PI * 2;
     const v = (170 + fx.cubes.roll() * 190) * big;
     fx.cubes.add({
       x: x + Math.cos(a) * 10,
