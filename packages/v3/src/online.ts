@@ -4,10 +4,14 @@ import type { Make } from './game/garage';
 import { idle, type Controls, type Vehicle } from './game/vehicle';
 import { wearOf } from './game/prizes';
 import { Gathering, MOST, type Plan } from './net/gathering';
+import { scores, signs, tally, type Tally } from './game/tally';
 import type { Match, Seat } from './net/match';
 import { onward } from './net/onward';
+import { Picks } from './net/picks';
 import type { Wire } from './net/wire';
 import type { Company } from './ui/board';
+import type { Word } from './ui/dressing';
+import { among, dareAmong, type Told as Points } from './ui/feud';
 import { nameOf, type Lobby } from './ui/lobby';
 import { Names } from './ui/names';
 import { fill, inPaint } from './work/shelf';
@@ -36,8 +40,10 @@ export interface Page {
   readonly built: Told;
   /** They stand on the grid together, or look at how a cup stands after a round of it. */
   gathers(cup: Cup | null): void;
-  /** They are off. */
-  begins(): void;
+  /** They are off; `dare`: how it stands between them. */
+  begins(dare: Word | null): void;
+  /** How it stands between them after a round, to go on with another day. */
+  stands(now: Tally): void;
   /** Somebody else has what is driven here: it is this one now. */
   drives(make?: Make): void;
   /** Somebody has another build of the game: it may be that this one is an old one. */
@@ -48,6 +54,8 @@ export interface Page {
  * that is next, and in the race that is on. */
 export class Online {
   readonly room: Gathering;
+  /** What everybody wants next, once a round of an arena is over. */
+  readonly picks: Picks;
   private readonly names: Names;
   private match: Match | null = null;
   /** The world that is being built, and until when that takes. */
@@ -66,6 +74,8 @@ export class Online {
    * long as the one here looks at how it stands. */
   private rounds = 0;
   private looks: Cup | null = null;
+  /** How it stands between them now that a round is over: whoever has the say tells that. */
+  private now: Tally | null = null;
   private askedAt = -Infinity;
 
   constructor(
@@ -77,6 +87,7 @@ export class Online {
     private readonly page: Page,
   ) {
     this.room = new Gathering(wire, { ...me, since: Date.now() }, plan);
+    this.picks = new Picks(this.room);
     this.names = new Names(game);
     this.make = me.make;
   }
@@ -122,7 +133,37 @@ export class Online {
 
   get company(): Company {
     const waits = this.next ? this.out.join(' and ') : '';
-    return { mine: this.room.mine, boss: this.boss, waits };
+    return { mine: this.room.mine, boss: this.boss, waits, votes: this.picks.votes };
+  }
+
+  /** A round of an arena is over here, and from now on all who were in it pick what is next. Gives
+   * back what it came to between them, if it is not one of a cup: that has a table. */
+  over(): Points | null {
+    const { match, game } = this;
+    if (!match || !game.bout) return null;
+    this.picks.opens();
+    const { start } = match;
+    if (start.heat) return null;
+    const { bout, vehicles, me } = game;
+    const came = start.crew.flatMap((s) => {
+      const i = vehicles.findIndex((v) => v.name === s.make);
+      const v = vehicles[i];
+      // one whose dog has driven to the end was not there for it
+      return v?.driven ? [{ ...s, had: bout.share(i), v }] : [];
+    });
+    const scored = scores(start.tally ?? tally(), came);
+    if (!scored) return null;
+    this.now = scored.next;
+    this.tells();
+    this.page.stands(scored.next);
+    const own = came.findIndex(({ v }) => v === me);
+    return among(came, scored, own);
+  }
+
+  /** It may be that whoever had the say left before they told it. */
+  private tells(): void {
+    const { room, now } = this;
+    if (room.mine && now && room.plan.tally !== now) room.plans({ ...room.plan, tally: now });
   }
 
   /** The others who are still out on the track, by name: a mission or a round in an arena is over
@@ -148,13 +189,14 @@ export class Online {
     const { cup, room, game, match } = this;
     if (!cup || !match || !room.mine || room.match !== match) return;
     const now: Cup = { from: cup.from, done: [...cup.done, resultOf(game)] };
-    room.plans({ world: nextOf(now) ?? game.world.name, laps: room.plan.laps, cup: now });
+    room.plans({ ...room.plan, world: nextOf(now) ?? game.world.name, cup: now });
     room.end();
   }
 
   /** The one here has seen how the cup stands. */
   looked(): void {
     this.looks = null;
+    this.picks.closes();
     this.stood = '';
     this.page.gathers(null);
   }
@@ -164,6 +206,8 @@ export class Online {
     const { room, game } = this;
     room.step(now);
     if (this.next && !this.out.length) this.soon(this.next);
+    this.tells();
+    this.picks.step(now);
     const { match, plan } = room;
     if (room.strange && !match && now - this.askedAt > ASKS) {
       this.askedAt = now;
@@ -217,9 +261,10 @@ export class Online {
     return false;
   }
 
-  /** To the world that is next, which the one here picked. */
+  /** To the world that is next, which the one here picked. How it stands between them stays. */
   async plans(plan: Plan, told: Told): Promise<void> {
-    this.room.plans(plan);
+    const { tally } = this.room.plan;
+    this.room.plans(tally ? { tally, ...plan } : plan);
     await this.goes(plan.world, told);
   }
 
@@ -242,6 +287,8 @@ export class Online {
     this.match = match;
     this.stood = '';
     this.next = null;
+    this.now = null;
+    this.picks.closes();
     this.there = [];
     this.names.clear();
     const { cup } = this;
@@ -249,15 +296,19 @@ export class Online {
     if (!match) {
       // one that was stopped on the way does not count
       this.looks = rounds > this.rounds ? cup : null;
+      if (this.looks && nextOf(this.looks)) this.picks.opens();
       this.page.gathers(this.looks);
       return;
     }
     this.looks = null;
     this.rounds = rounds;
-    const { crew, laps } = match.start;
+    const { crew, laps, heat, tally: stands = tally() } = match.start;
     this.calls(crew);
+    this.game.finery.signs = signs(stands, crew);
     match.play(this.game);
-    if (laps) this.page.begins();
+    // in a cup it is the table that says so
+    const dare = heat || !this.game.bout ? null : dareAmong(crew, stands, match.mine);
+    if (laps) this.page.begins(dare);
   }
 
   private calls(crew: readonly { readonly name: string; readonly make: Make }[]): void {
@@ -273,16 +324,18 @@ export class Online {
       room.plans({ ...room.plan, cup: { from, done: [] } });
     lobby.show(room, room.strange ? STRANGE : wire.how, wire.link);
     const crew = room.members.slice(0, MOST);
+    const stands = room.plan.tally ?? tally();
     const mine = Math.max(
       0,
       crew.findIndex((m) => m.me),
     );
-    const is = JSON.stringify(crew.map(({ name, make }) => [name, make]));
+    const is = JSON.stringify([stands, crew.map(({ name, make }) => [name, make])]);
     if (is === this.stood) return;
     const { make } = crew[mine]!;
     this.page.drives(make === this.make ? undefined : (this.make = make));
     this.stood = is;
     this.calls(crew);
+    game.finery.signs = signs(stands, crew);
     this.names.clear();
     const { cup } = this;
     const party = { crew: crew.map((m) => m.make), mine, seed: 1, rivals: 1 };
@@ -332,6 +385,7 @@ export class Online {
     this.names.clear();
     this.game.names = new Map();
     this.game.finery.said = new Map();
+    this.game.finery.signs = new Map();
     this.room.leave();
   }
 }

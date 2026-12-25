@@ -12,6 +12,7 @@ import { Shows } from '../fx/shows';
 import { leaves, ring, tailOf } from '../fx/trails';
 import { ARENA_ARMS, CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
+import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
@@ -24,10 +25,11 @@ import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Between } from './between';
-import { Bout } from './bout';
+import { Bout, sideOf } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
+import { Feud, opposed, type Grudges } from './feud';
 import { Finery } from './finery';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
@@ -199,7 +201,7 @@ interface Shot {
 /** A dog that got out in time, on its way down. */
 interface Jumper {
   readonly h: Handle;
-  readonly hat: Hat | null;
+  readonly hat: Hat | Sign | null;
   x: number;
   y: number;
   z: number;
@@ -361,6 +363,10 @@ export class Game {
   bout: Bout | null = null;
   /** Which of several rounds it is, if it is not one by itself. */
   heat: Heat | null = null;
+  /** What there is between whoever plays here alone and the dogs, if the page keeps it; and who has it
+   * in for them in this round. */
+  grudges: Grudges | null = null;
+  feud: Feud | null = null;
   /** What the best of a cup stand on, once that is over. */
   podium: Podium | null = null;
   /** Whether they are still being looked at, before anything begins. */
@@ -651,12 +657,18 @@ export class Game {
     const { arena, rules = 'teams' } = worldOf(this.world.name);
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
-    const others = this.mission?.mates(crew) ?? this.field(crew, heat?.field ?? []);
+    const was = heat?.field ?? [];
+    const foe = party || !arena ? null : (this.grudges?.against(crew[0]!, was) ?? null);
+    const field = this.mission?.mates(crew) ?? this.field(crew, was, foe);
+    const side = (i: number): number => sideOf(i, FIELD, crew.length);
+    const others = foe && rules === 'teams' ? opposed(field, foe, side) : field;
     const makes = [...others, ...crew];
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
+    this.feud =
+      foe && this.bout ? new Feud(this, others.indexOf(foe), this.grudges!.hard(foe)) : null;
     if (this.bout && arena?.sees) {
       const { x, y } = this.bout.starts(this.mine);
       this.world.land.expects(x, y, arena.whole);
@@ -669,6 +681,7 @@ export class Game {
     this.ahead.clear();
     this.shotAt = [];
     this.finery.deals(makes, this.first, this.races);
+    if (!party) this.finery.signs = this.grudges?.signs(crew[0]!, foe) ?? new Map();
     this.deeds.begins(party?.seed ?? null);
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
@@ -704,8 +717,8 @@ export class Game {
 
   /** Who is raced against. There is not room for everyone: a few sit out, others with each race, and
    * the same ones for as long as the driver is still picking. If there are some to go on with, it is
-   * those again, and whoever came since then sits where the last of them did. */
-  private field(crew: readonly Make[], was: readonly Make[]): Make[] {
+   * those again, and whoever came since then sits where the last of them did. `foe` never sits out. */
+  private field(crew: readonly Make[], was: readonly Make[], foe: Make | null = null): Make[] {
     const { others } = this;
     const all = others.filter((m) => !crew.includes(m));
     if (was.length) {
@@ -714,7 +727,7 @@ export class Game {
     }
     for (let i = OUT.first + this.races * OUT.next; all.length > FIELD - crew.length; i++) {
       const at = all.indexOf(others[i % others.length]!);
-      if (at >= 0) all.splice(at, 1);
+      if (at >= 0 && all[at] !== foe) all.splice(at, 1);
     }
     return all;
   }
@@ -1620,7 +1633,7 @@ export class Game {
   private jump(v: Vehicle, s: RigPart): void {
     this.jumpers.push({
       h: s.h,
-      hat: this.finery.of(v).hat,
+      hat: this.finery.head(v),
       x: s.x,
       y: s.y,
       z: s.z,

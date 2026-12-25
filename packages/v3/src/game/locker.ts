@@ -25,6 +25,10 @@ export interface Stash {
   chose: string;
 }
 
+/** What is still to be won is told of after a round if no more than so many like that one would do it.
+ * With more of it one reads of what is far off ("2 of 100"), and that has nobody go on. */
+const SOON = 10;
+
 const NEVER = SORTS.map(() => '0').join('');
 export const stash = (): Stash => ({
   has: [],
@@ -90,6 +94,21 @@ export class Locker {
   far(p: Prize): number {
     const { much } = prizeOf(p);
     return this.has(p) ? much : Math.min(this.s.far[p] ?? 0, much);
+  }
+
+  /** What they will have won the soonest if they go on in this place as in the round that is over: of
+   * all that takes more than one go, what they did most of then for how much is still missing. Null if
+   * all of that is far off. */
+  nearest(deeds: Deeds, where: Where): Prize | null {
+    let best: Prize | null = null;
+    let least: number = SOON;
+    for (const p of PRIZES) {
+      const { deed, much, by, where: at } = prizeOf(p);
+      if (by !== 'all' || much < 2 || this.has(p) || (at !== where && at !== 'any')) continue;
+      const rounds = (much - this.far(p)) / deeds.of(deed);
+      if (rounds < least) [best, least] = [p, rounds];
+    }
+    return best;
   }
 
   /** The one here puts something on, or takes that off: they keep to that until they say so. */

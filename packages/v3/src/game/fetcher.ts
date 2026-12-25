@@ -398,7 +398,7 @@ export class Fetcher implements Mind {
         bout.finish.hunts *
         (bout.teams ? 1 : ALONE) *
         (hot ? TWISTED.foe : 1);
-      let more = bout.evens.shows(o);
+      let more = bout.evens.shows(o) * (game.feud?.wants(v, o) ?? 1);
       if (robs && has === richest) more *= 1 + robs;
       if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
       // whoever is after one of ours that somebody drives
