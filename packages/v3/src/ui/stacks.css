@@ -148,8 +148,26 @@
   right: var(--right);
   top: 10px;
   bottom: 12px;
-  grid-template-rows: auto 1fr auto auto auto;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+}
+/* how it came out stands at the top, and where one goes from there at the bottom */
+.counted #board > div > * {
+  flex: none;
+  order: 3;
+}
+.counted #board > div::before {
+  content: '';
+  flex: 1;
+  order: 2;
+  margin-top: -8px;
+}
+.counted #board h1 {
+  order: 0;
+}
+.counted #board > div > p {
+  order: 1;
 }
 .counted #board h1 {
   --most: min(12 * var(--w), 21 * var(--h));
@@ -183,6 +201,26 @@
     visibility: hidden;
     transform: translateX(80px);
     opacity: 0;
+  }
+}
+
+/* how a match stands says more than what one has just seen, and there is not room for both */
+.counted #board:has(.feud:not([hidden])) h1 {
+  --most: min(12 * var(--w), 17 * var(--h));
+}
+@media (orientation: landscape) {
+  .counted #board:has(.feud:not([hidden])) > div > p {
+    display: none;
+  }
+  .counted #board .feud .duel {
+    gap: min(7px, 0.5 * var(--w));
+  }
+  .counted #board .feud .face {
+    width: min(46px, 4.5 * var(--w));
+    height: min(46px, 4.5 * var(--w));
+  }
+  .counted #board .feud .duel em {
+    font-size: min(25px, 2.8 * var(--w));
   }
 }
 
@@ -221,8 +259,15 @@
     --most: calc(26 * var(--w));
     font-size: min(var(--most), 134 * var(--w) / var(--n, 8));
   }
-  .counted #board p {
-    align-self: end;
+  /* a match one is in the middle of is told over them as well */
+  .counted #board > div > .feud {
+    order: 0;
+  }
+  .counted #board:has(.feud:not([hidden])) h1 {
+    --most: calc(16 * var(--w));
+  }
+  .counted #board > div > p {
+    margin-top: -4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

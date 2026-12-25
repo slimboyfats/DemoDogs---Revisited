@@ -25,7 +25,7 @@ const ROOM = { one: 44, each: 42.5, between: 24, wide: 8, deep: 13 } as const;
  * they stand on; the highest is never higher than `most`, or there would be too many cubes. */
 const FILLS = {
   wide: { left: 0.012, right: 0.632, top: 0.035, foot: 0.765 },
-  upright: { left: 0.02, right: 0.98, top: 0.18, foot: 0.61 },
+  upright: { left: 0.02, right: 0.98, top: 0.235, foot: 0.645 },
   most: 200,
 } as const;
 /** How it is looked at: how far down, and how much of it all, in radians. The eye stands still. */
