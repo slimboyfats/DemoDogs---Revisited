@@ -22,27 +22,29 @@ export function glints(fx: Effects, x: number, y: number, wide: number, high: nu
   });
 }
 
-/** A great thump: a star of big bright cubes that bursts out of the place, and is gone again. */
+/** A great thump: a star of light bursts out of the place, there at once and gone in a moment, with a
+ * few bright cubes that fly out of it and a wave of air under it. */
 export function bang(fx: Effects, x: number, y: number, z: number, big = 1): void {
   if (!fx.seen(x, y)) return;
-  const n = 26;
-  for (let i = 0; i < n; i++) {
-    // the points of the star fly further than what is between them
-    const a = (i / n) * Math.PI * 2 + fx.cubes.roll() * 0.1;
-    const point = i % 3 === 0;
-    const v = (point ? 520 : 260) * big * (0.85 + fx.cubes.roll() * 0.3);
+  // as high as that it is seen over what is piled up on whoever drives into something
+  fx.star(x, y, z + 12, 13 * big, 9);
+  fx.ring(x, y, z - 6, 60 + 50 * big, 0.5);
+  for (let i = 0; i < 9; i++) {
+    const a = ((i + fx.cubes.roll() * 0.6) / 9) * Math.PI * 2;
+    const v = (170 + fx.cubes.roll() * 190) * big;
     fx.cubes.add({
-      x: x + Math.cos(a) * 12,
-      y: y + Math.sin(a) * 12,
-      z: z + (fx.cubes.roll() - 0.3) * 16,
+      x: x + Math.cos(a) * 10,
+      y: y + Math.sin(a) * 10,
+      z: z + 12,
       vx: Math.cos(a) * v,
       vy: Math.sin(a) * v,
-      vz: 40 + fx.cubes.roll() * 170,
-      size: (point ? 11 : 7) * big,
-      life: 0.24 + fx.cubes.roll() * 0.14,
-      m: point ? M.petalYellow : i % 2 ? M.white : M.orange,
-      glow: 0.3,
-      drag: 5,
+      vz: 90 + fx.cubes.roll() * 170,
+      size: (3.6 + fx.cubes.roll() * 3) * big,
+      life: 0.3 + fx.cubes.roll() * 0.2,
+      m: i % 3 ? M.fireGold : M.white,
+      glow: 0.4,
+      fall: 300,
+      drag: 2,
     });
   }
 }
