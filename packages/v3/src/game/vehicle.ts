@@ -163,8 +163,18 @@ const ICE = {
 } as const;
 /** For so many seconds after a blow has thrown or spun it round it goes where that sent it; up in the
  * air they pass more slowly. What counts as one: so much up, or so much round. Whoever drives is
- * thrown only so much of as high as the others, and it takes so much up to have them lose speed. */
-const REELS = { lasts: 0.5, up: 45, round: 0.9, air: 0.4, driven: 0.64, hard: 100 } as const;
+ * thrown only so much of as high as the others, and it takes so much up to have them lose speed; they
+ * fall so many times as fast after it, and fly along for so long once they are down. */
+const REELS = {
+  lasts: 0.5,
+  up: 45,
+  round: 0.9,
+  air: 0.4,
+  driven: 0.64,
+  hard: 100,
+  falls: 1.8,
+  again: 0.4,
+} as const;
 /** How far a mech gets with a step of each foot. */
 export const STRIDE = 96;
 
@@ -259,8 +269,10 @@ export class Vehicle {
   help = 1;
   /** Made for an arena: it is faster, and it can jump. */
   tuned: Tuned | null = null;
-  /** Seconds in which it is a blow and not its driver that says which way it turns. */
+  /** Seconds in which it is a blow and not its driver that says which way it turns; and whether one
+   * has thrown it up, and it is not down again yet. */
   reels = 0;
+  private thrown = false;
   /** Since when it has been pushing against something that stands in its way, and when it last did. */
   pushes = 0;
   pushed = -1;
@@ -756,6 +768,7 @@ export class Vehicle {
     this.vz = FLIP.up;
     this.light = true;
     this.reels = 0;
+    this.thrown = false;
     // how long it is until it is down
     const fall = air.fall * own.falls;
     const down = (this.vz + Math.sqrt(sq(this.vz) + 2 * fall * Math.max(0, this.up))) / fall;
@@ -784,6 +797,17 @@ export class Vehicle {
   /** How much of that is nose down. */
   get dips(): number {
     return this.tumbles * Math.cos(this.flipped);
+  }
+
+  /** How much sooner whoever drives comes down from where a blow has thrown them. */
+  private get sooner(): number {
+    return this.driven && this.tuned ? REELS.falls : 1;
+  }
+
+  /** On its feet again after a blow: with a foot down, whoever drives is off again at once. */
+  private finds(): void {
+    this.thrown = false;
+    if (this.driven && this.tuned && this.gas > 0) this.surge = Math.max(this.surge, REELS.again);
   }
 
   /** Down again after a jump: well, badly, or neither. */
@@ -840,11 +864,13 @@ export class Vehicle {
     const { aloft } = this;
     this.aloft = this.flying ? aloft + dt : 0;
     if (was && !this.flying && !this.slams) this.comesDown(aloft);
+    if (!this.flying && this.thrown && this.vz <= 0) this.finds();
     this.light = this.flying && (this.light || this.vz > LIGHT);
     if (this.slams && this.flying) this.vz = -SLAM.down;
-    else if (this.flying)
-      this.vz -= (this.light && this.tuned ? this.tuned.air.fall * spec.air.falls : FALL) * dt;
-    else {
+    else if (this.flying) {
+      const pulls = this.light && this.tuned ? this.tuned.air.fall * spec.air.falls : FALL;
+      this.vz -= pulls * (this.thrown && this.vz < 0 ? this.sooner : 1) * dt;
+    } else {
       if (this.slams) {
         this.slammed = this.slams;
         this.slams = 0;
@@ -944,6 +970,7 @@ export class Vehicle {
     this.vz += hard * (up > 0 ? clamp(1 - this.vz / most, 0, 1) : 1);
     if (up > REELS.up) {
       this.reels = REELS.lasts;
+      this.thrown = true;
       const light = Math.max(1, REELS.hard / hard);
       const keeps = air && this.driven ? (air.along * light) / this.speed : 1;
       if (keeps < 1) [this.vx, this.vy] = [this.vx * keeps, this.vy * keeps];

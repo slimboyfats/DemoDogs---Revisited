@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Vec3 } from '../engine/math';
 import { FULL } from './load';
 import { alone, aside, blankGame, type Stage } from './testing';
-import { idle } from './vehicle';
+import { idle, type Vehicle } from './vehicle';
 
 const gas = { gas: 1 } as const;
 const print = (stage: Stage): number[] => [...stage.game.bout!.print()];
@@ -95,6 +95,48 @@ describe('a raid', () => {
 
   it('takes more than being there', () => {
     expect(raids(1 - stage.me.team, 0, 1.5)).toBe(0);
+  });
+
+  it('is told of as one, however many come one after another', () => {
+    stage.again('bruiser');
+    const { me, game } = stage;
+    const bout = game.bout!;
+    const foe = game.vehicles.findIndex((v) => v.team !== me.team);
+    const says = (n: number): string[] => {
+      game.news.length = 0;
+      for (let i = 0; i < n; i++) bout['raided'](foe, 300);
+      return game.news.map((k) => k.text.replace(/^\S+ /, ''));
+    };
+    expect(says(3)).toEqual(['TOOK 300 FROM YOUR PLANET']);
+    expect(bout.thief).toBe(null);
+    stage.goes(13, () => ({}));
+    expect(says(1)).toEqual(['TOOK 900 FROM YOUR PLANET']);
+  });
+
+  it('is followed by something else, for one that nobody drives', () => {
+    // Pepper likes nothing better
+    const { game } = stage;
+    const pepper = (): Vehicle | undefined =>
+      game.vehicles.find((v) => v.name === 'streak' && v.team !== game.me.team);
+    for (const make of ['bruiser', 'tank', 'mule', 'mech', 'wasp'] as const) {
+      stage.again(make);
+      if (pepper()) break;
+    }
+    const foe = pepper()!;
+    const planet = stage.has(game.me.team, 9000);
+    // it has one before its nose to begin with
+    const on = planet.x < 0 ? 1 : -1;
+    stage.put(foe, planet.x + on * 420, planet.y, on > 0 ? Math.PI : 0, 500);
+    foe.boost = 1;
+    const [at, was] = [[] as number[], { n: planet.n }];
+    for (let i = 0; i < 40 * 120; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (v !== foe) aside(v, k);
+      game.step(idle());
+      if (planet.n < was.n && game.time - (at.at(-1) ?? -9) > 3) at.push(game.time);
+      was.n = planet.n;
+    }
+    expect(at.length).toBeGreaterThan(0);
+    for (const [i, t] of at.entries()) if (i) expect(t - at[i - 1]!).toBeGreaterThan(8);
   });
 });
 

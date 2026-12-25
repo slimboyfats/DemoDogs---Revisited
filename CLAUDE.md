@@ -179,7 +179,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   A thing that is laid over others (a mark, a pool, grass) has to ask for the same light, or it shows as a bright strip
   in the shade. Paint, chrome and glass have the world itself in them (`Mirror`, engine/mirror.ts: taken once from the
   middle of a world as it is seen from afar; `mirrored`, run over the paint as from where one drives), each block a little
-  `askew` in it, so they glitter and do not look like one sheet.
+  `askew` in it, so they glitter and do not look like one sheet. How dark it is where little of the sky is seen is one sum
+  (`filled`), and what is under a roof out of the sun's way has no cloud's shade on top (`under`): with both the stands were
+  black. A bright colour in the sun keeps its colour on the way to the screen (`shown`), or all goes white at noon. The
+  pictures on the cards are taken with no cloud before the sun (`clear` in scripts/v3-shots.mjs).
 - **Nothing in V3 flickers.** Where the side of one bit of the ground meets the corners of others there is a hair of a gap:
   each rectangle is drawn a `HAIR` wider for that, and the sky is the ground where one looks down (`UNDERFOOT`). What is
   smaller than a point is mixed, never picked: the ground from afar mixes up to four of its blocks, a crowd far off has calmer
@@ -375,16 +378,22 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`Scrap.grabs`); what they knock out is owed to them, and trails them until they are out of that dome. Each phone
   counts for whoever drives it what comes, goes and gets home (`Sums`, game/sums.ts, ui/sums.ts: "+209 STOLEN" beside
   the vehicle and under the words at the top, and nowhere else: those lines, two at most, are for what others do).
-  Rivals do all of it too: at most one a side raids at a time (`RAIDS` in fetcher.ts), and whoever drives and is behind
-  is robbed less (`Evens.robs`). What keeps it from being unfair: nothing comes off anybody under their own dome, no
+  Rivals do all of it too: at most one a side raids at a time (`RAIDS` in fetcher.ts), whoever has been in a planet has
+  something else to do for 9 seconds (one that likes it did nothing else: 11 raids a round, up to 22), all that one of them
+  has out of it is said once in 12 seconds (`RAIDS.told` in bout.ts), and whoever drives and is behind is robbed less
+  (`Evens.robs`). What keeps it from being unfair: nothing comes off anybody under their own dome, no
   smash takes more than 70 per cent of a pile (`RAMS.most`), and one that nobody drives takes less off somebody who does
   (`KIND`). In `solo` there are no homes and so no planets: all one has is what one has on, so less comes off (`KEEPS`),
-  one waits longer for the next missile (`LOADS`), and whoever has the most has everybody after them, driven or not
+  and less and less the longer one has had it (`Load.sets`: with every second 4.5 per cent of what is loose yet holds), one
+  waits longer for the next missile (`LOADS`), and whoever has the most has everybody after them, driven or not
   (`Evens.hunts`), while the others go all out only once they are a good deal behind whoever drives (`ALONE`). Without
-  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck: judge it by thirty rounds of
-  a stand-in for a thumb: a new one comes in 3rd or 4th and wins one in seven, a good one 2nd or 3rd and one in five
-  (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), and the lead (by a tenth or more)
-  changes about ten times a minute. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
+  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck. Judge it by thirty rounds of
+  a stand-in for a thumb: a new one comes in 3rd or 4th and wins one in seven, a good one 2nd or 3rd and one in four
+  (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), the lead (by a tenth or more) changes
+  about ten times a minute, and whoever has it with 30 s left wins four in ten (one in eight is luck, and it was one in ten
+  before blocks held; smaller blows alone, `KEEPS` down to 0.24, did not help: `tools/lab/solo30.py`). Whoever drives and
+  is blown up there still has what held when they are back (`Bout.spills`, `returns`): before that it was the end of the
+  round for them (none of 36 was won, 7th of eight). One that nobody drives loses all of it, or there were no jackpots. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
 - **A round of an arena has an end one plays for, and no stretch with nothing to do.** In teams whatever gets home in
   the last 20 seconds counts double (`FINALE` in game/bout.ts, `Bout.times`): said once at the top, and "x2" stands
@@ -409,14 +418,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   new came to). A blow has one for a moment (`Vehicle.reels`): the picture stands still meanwhile, whichever way that
   spins the vehicle, and only then goes round after it (`HELD` in game/chase.ts); blows that come one upon another throw
   nobody higher than one good one (`Air.most`: 670 blocks up in the canyon before that), nor whoever drives further than
-  a bit (`Air.along`), and the picture goes up with them (`ROOM`). Whoever was struck, and lost enough by it, is left
+  a bit (`Air.along`), and the picture goes up with them (`ROOM`). Whoever drives comes down from one sooner than others and
+  is off again at once (`REELS.falls`, `again` in vehicle.ts). Whoever was struck, and lost enough by it, is left
   alone for two seconds (`MERCY` in game/bout.ts; they blink), and whoever was hit or run into at all is hardly worth
-  going for to the others for six (`RESTS` in game/thieves.ts). Judge a change to any of that by how much of a round
+  going for to the others for six, or nine each for themselves (`RESTS` in game/thieves.ts). Judge a change to any of that by how much of a round
   whoever drives flies about or slides and cannot do what they want (`tools/lab/thrown.py`): 10 per cent in teams, about
   17 each for themselves; before that it was 15 and 29. What is said is said once and where one looks: what comes and
   goes beside the vehicle with the name of whoever had it (`Sums`, `Sums.taker`), what one holds by its button, and in
-  the lines at the top only what others do. What to do is said by the `Coach` (game/coach.ts), one thing at a time, when
-  there is a use for it, and never again once they have done it (`kept().knows`). Names and signs over the pitch keep
+  the lines at the top only what others do. There is one thing to read at a time: big news has the top to itself for a
+  moment (`LOUD`, `hush` in ui/hud.ts), and tips and good news wait for it. What to do is said by the `Coach`
+  (game/coach.ts), one thing at a time and short enough for one line of a phone, when there is a use for it, and never
+  again once they have done it (`kept().knows`). Names and signs over the pitch keep
   off what is on the screen already (`Clear` in ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in
   game/pieces.ts). `tools/w/feel` in the shared folder plays rounds as somebody new would and takes a picture every two
   seconds: look at those after a change.

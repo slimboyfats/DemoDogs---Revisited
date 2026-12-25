@@ -83,7 +83,7 @@ const UNLOADS = { rate: 260, part: 0.9 } as const;
 /** Seconds between two bites one has out of what the others have brought home, and what part of its
  * speed one keeps at the least; after how many without another one it is over, and from how many cubes
  * on it is told; and for how long whoever did it is pointed out to those it was done to. */
-const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12 } as const;
+const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12, told: 12 } as const;
 /** How much more of a planet one has at one go while there is no dome about it. */
 const BARE = 1.6;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
@@ -98,7 +98,7 @@ const GENTLE = 0.55;
 const KIND = 0.62;
 /** Each for themselves there is no home to bring anything to. All one has is what one has on, and that
  * has to last for more than a moment, or only the end of a round would count: of what comes off in
- * teams so much does there. */
+ * teams so much does there, and less and less the longer one has it on (`Load.sets`). */
 const KEEPS = 0.42;
 /** How much more of it than in a race a blast does: one is to be blown up here now and then, and is
  * back at once. */
@@ -154,6 +154,8 @@ const CLICKS = 0.05;
 const STREAK = 320;
 /** So many at one go off somebody, or out of what the others have at home, are worth a fanfare. */
 const JACKPOT = 100;
+/** Whoever is back after they were blown up is told how much they still have, from so much on. */
+const TELLS = 60;
 /** How far to the side whoever has something to let go looks for somebody to let it go at; and how
  * much rather it is one who carries a lot, a part of 1 for so many cubes, up to `most`. */
 const LOOKS = { side: 0.8, loot: 2600, most: 0.2 } as const;
@@ -221,6 +223,9 @@ export class Bout {
   /** What each has had just now out of what the others have brought home, and when it last did. */
   private readonly loots: ({ readonly n: number; readonly at: number } | undefined)[] = [];
   private hunted: { readonly v: Vehicle; readonly till: number } | null = null;
+  /** How much each of the others has had out of the planet at home since that was last told, and when
+   * it was. */
+  private readonly told: { n: number; at: number }[] = [];
   /** Where something went through each of the domes and when, and when each last got something: to be
    * looked at. */
   private readonly knocks: { x: number; y: number; z: number; at: number }[][];
@@ -309,6 +314,15 @@ export class Bout {
     const { parts } = v.rig;
     const all = parts.reduce((n, p) => n + (p.off ? 0 : p.model.count), 0);
     for (const p of parts) [p.per, p.whose] = [all / MADE_OF, i];
+  }
+
+  /** One that was blown up is back, in place of the one before: with what held on that. */
+  returns(v: Vehicle, was: Vehicle): void {
+    const { game } = this;
+    if (!was.load?.n) return;
+    v.load!.follows(v, was.load);
+    if (was === game.me && v.load!.n > TELLS)
+      game.news.push({ text: `${v.load!.n} BLOCKS HELD ON`, tone: 'good' });
   }
 
   mind(i: number): Mind {
@@ -498,6 +512,7 @@ export class Bout {
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
       v.help = (1 - (1 - HEAVY) * Math.min(1, load.n / FULL)) * this.evens.pace(v);
+      if (!this.teams) load.sets(dt);
       if (v.leapt) this.leaps(v);
       if (v.lands) this.lands(v);
       if (v.dives) this.smash.dives(v);
@@ -753,8 +768,12 @@ export class Bout {
     // how many one has oneself is counted beside one's vehicle
     if (v === game.me) game.noise('jackpot', v.x, v.y);
     else if (v.team !== game.me.team) {
-      game.news.push({ text: `${game.called(v)} TOOK ${n} FROM YOUR PLANET`, tone: 'bad' });
       this.hunted = { v, till: game.time + RAIDS.hunted };
+      const told = (this.told[who] ??= { n: 0, at: -RAIDS.told });
+      told.n += n;
+      if (game.time < told.at + RAIDS.told) return;
+      game.news.push({ text: `${game.called(v)} TOOK ${told.n} FROM YOUR PLANET`, tone: 'bad' });
+      this.told[who] = { n: 0, at: game.time };
     }
   }
 
@@ -858,7 +877,7 @@ export class Bout {
    * and is behind, and if it was a rival; and less for everybody where nobody has a home. */
   mild(v: Vehicle, by: Vehicle): number {
     const kind = v.driven && !by.driven ? KIND : 1;
-    return kind * (this.teams ? 1 : KEEPS) * this.evens.robs(v, by);
+    return kind * (this.teams ? 1 : KEEPS * v.load!.loose) * this.evens.robs(v, by);
   }
 
   /** A blast near it takes a good part of it. */
@@ -998,7 +1017,8 @@ export class Bout {
   }
 
   /** One is blown up: all that was on it, and it itself, goes everywhere, and most of that to whoever
-   * did it. */
+   * did it. Each for themselves that would be the end of a round for whoever drives, as all they have
+   * is on them: so they have what held yet when they are back. */
   spills(v: Vehicle, by: Vehicle | null = null): void {
     const { load } = v;
     const { game } = this;
@@ -1006,16 +1026,17 @@ export class Bout {
     for (const s of v.rig.parts) s.by = game.who(foe);
     if (foe) this.stakes.struck(v, foe, 0, 0, true);
     if (!load?.n) return;
+    const n = v.driven && !this.teams ? Math.ceil(load.n * load.loose) : load.n;
     if (this.housed(v, v.x, v.y)) {
       this.sheds(v, load.n, v.x, v.y, v.z + 40, 90);
       return;
     }
-    if (foe === game.me && load.n >= JACKPOT) {
-      game.news.push({ text: `JACKPOT! ${load.n}`, big: true, tone: 'good' });
+    if (foe === game.me && n >= JACKPOT) {
+      game.news.push({ text: `JACKPOT! ${n}`, big: true, tone: 'good' });
       game.noise('jackpot', foe.x, foe.y);
     }
-    game.noise('spill', v.x, v.y, Math.min(1, 0.3 + load.n / 300));
-    this.sheds(v, load.n, v.x, v.y, v.z + 40, 230, foe, SPOILS.wreck);
+    game.noise('spill', v.x, v.y, Math.min(1, 0.3 + n / 300));
+    this.sheds(v, n, v.x, v.y, v.z + 40, 230, foe, SPOILS.wreck);
   }
 
   // ---- whom what one lets go is for

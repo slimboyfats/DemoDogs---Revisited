@@ -9,9 +9,9 @@ interface Place {
 const SAME = 40;
 
 /** Whoever somebody has just run into, or hit, is hardly worth going for to the others, and again as
- * much as anybody so many seconds later. With one after another whoever drives was sent flying
- * about for a quarter of a round. */
-const RESTS = { least: 0.15, lasts: 6 } as const;
+ * much as anybody so many seconds later; whoever drives, and has everybody against them, after some
+ * more (`alone`). With one after another they were sent flying about for a quarter of a round. */
+const RESTS = { least: 0.15, lasts: 6, alone: 9 } as const;
 
 /**
  * What one carries stays on, whoever comes near, until somebody runs into one hard or hits one with
@@ -37,10 +37,12 @@ export class Thieves {
     this.met.set(v, time);
   }
 
-  /** How much of what it is worth otherwise one goes for that one. */
-  worth(v: Vehicle, time: number): number {
+  /** How much of what it is worth otherwise one goes for that one, where each is for themselves or in
+   * teams. */
+  worth(v: Vehicle, time: number, teams = true): number {
     const since = time - (this.met.get(v) ?? -Infinity);
-    return Math.max(RESTS.least, Math.min(1, since / RESTS.lasts));
+    const lasts = v.driven && !teams ? RESTS.alone : RESTS.lasts;
+    return Math.max(RESTS.least, Math.min(1, since / lasts));
   }
 
   /** Whom one of them is after, if it is after anybody. */

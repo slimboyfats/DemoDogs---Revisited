@@ -1775,6 +1775,7 @@ export class Game {
     n.driven = v.driven;
     if (this.bout) {
       this.bout.joins(n, i);
+      this.bout.returns(n, v);
       this.arms.give(n, 'missile', ARMED.again);
     }
     n.z += 14;
@@ -2728,7 +2729,7 @@ export class Game {
       if (!within(grown(area, 130), v.x, v.y)) continue;
       const is = this.shown(v);
       is.settle().draw(r, v.running);
-      v.load?.draw(r, is);
+      if (v.alive) v.load?.draw(r, is);
       this.finery.draw(v, is);
       this.under(is);
       if (is.boosting) this.flares(is);

@@ -113,8 +113,9 @@ const SAVES = 0.5;
 const HOME = { fast: 330, from: 420 } as const;
 const JUMPS = { from: 190, to: 330 } as const;
 /** How much one dares go there, with something out of a crate and without; and what is left of that
- * for each of its side that is on its way there already. */
-const RAIDS = { armed: 1.1, bare: 0.9, share: 0.25 } as const;
+ * for each of its side that is on its way there already. Whoever has been in there has something else
+ * to do for so many seconds: one that likes it did nothing else all round. */
+const RAIDS = { armed: 1.1, bare: 0.9, share: 0.25, rests: 9 } as const;
 
 /** What it makes of a twist (twists.ts): how much more it goes for others while all have boost without
  * end, and for the planet of the others while there is no dome about it, with more of its side at once;
@@ -249,7 +250,7 @@ export class Fetcher implements Mind {
 
   /** It has been at the same place for long, and there is nothing in that. */
   private tires(v: Vehicle, dt: number): void {
-    const { game, goal } = this;
+    const { goal } = this;
     const n = v.load!.n;
     if (n > this.had + TIRES.few || n < this.had) [this.had, this.at] = [n, 0];
     if (!goal || goal.kind === 'home' || goal.kind === 'foe' || goal.kind === 'wonder') return;
@@ -258,9 +259,15 @@ export class Fetcher implements Mind {
     const by = Math.hypot(x - v.x, y - v.y) < near;
     this.at = by ? this.at + dt : Math.max(0, this.at - dt);
     if (this.at < TIRES.after) return;
-    this.dull = this.dull.filter((d) => d.until > game.time);
-    this.dull.push({ x, y, until: game.time + TIRES.rests });
+    this.rests(x, y, TIRES.rests);
     this.at = this.next = 0;
+  }
+
+  /** For so many seconds it leaves a place alone. */
+  private rests(x: number, y: number, seconds: number): void {
+    const { time } = this.game;
+    this.dull = this.dull.filter((d) => d.until > time);
+    this.dull.push({ x, y, until: time + seconds });
   }
 
   /** Nose to nose with somebody, and neither gives way: it looks for something else. */
@@ -375,7 +382,7 @@ export class Fetcher implements Mind {
       const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
       const much =
         (Math.min(room, has) + WORTH.foe + bout.stakes.draws(game.who(o))) *
-        bout.thieves.worth(o, game.time);
+        bout.thieves.worth(o, game.time, bout.teams);
       const wants =
         bout.evens.hunts(o) *
         bout.finish.hunts *
@@ -454,6 +461,8 @@ export class Fetcher implements Mind {
     if (off > RUNS.near || !(stands || goal.kind === 'planet')) return false;
     this.out = v.speed > RUNS.least ? Math.atan2(v.vy, v.vx) : v.a;
     this.until = time + RUNS.on;
+    if (goal.kind === 'planet' && !this.bout.twists.is('raid'))
+      this.rests(goal.x, goal.y, RAIDS.rests);
     return true;
   }
 

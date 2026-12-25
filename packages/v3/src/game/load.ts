@@ -33,6 +33,9 @@ const POPS = { size: 0.55, glow: 0.45 } as const;
 /** The whole pile gives a little with each: how hard it is pushed out by one and by all of them at once,
  * and how it swings back. */
 const PUFFS = { each: 0.16, most: 1.3, pulls: 420, slows: 17 } as const;
+/** Where one has no home to bring them to, such a part of those that are loose yet holds with each
+ * second one has them. */
+const HOLDS = 0.045;
 
 /** What stands on top of it all: the dog and the gun, lifted by what is under them. */
 interface Rider {
@@ -280,6 +283,8 @@ function lifted(p: RigPart, at: Float32Array): Rider {
  */
 export class Load {
   n = 0;
+  /** How many of them hold by now: the longer one has them, the less of them a blow takes. */
+  private holds = 0;
   private readonly m = new Uint8Array(MOST);
   private readonly own = new Uint8Array(MOST);
   /** Where each was, beside its seat, when it got it, and how many seconds ago that is: to look at. */
@@ -302,6 +307,24 @@ export class Load {
 
   get room(): number {
     return MOST - this.n;
+  }
+
+  /** What part of them a blow can still have. */
+  get loose(): number {
+    return this.n ? 1 - Math.min(1, this.holds / this.n) : 1;
+  }
+
+  /** It goes on for one that was blown up: what is left on that one is on this one. */
+  follows(v: Vehicle, was: Load): void {
+    const { x, y, z } = v;
+    for (let k = 0; k < was.n; k++) this.takes(v, was.m[k]!, was.own[k]!, x, y, z + 60);
+    this.holds = this.n;
+  }
+
+  /** So many seconds on, more of them hold. */
+  sets(dt: number): void {
+    const held = Math.min(this.n, this.holds);
+    this.holds = held + (this.n - held) * HOLDS * dt;
   }
 
   /** How many have a seat. */

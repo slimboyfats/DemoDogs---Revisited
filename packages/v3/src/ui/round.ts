@@ -206,8 +206,8 @@ export class Round {
     this.late(bout.late);
     this.twists(bout.twists.name);
     if (bout.twists.on) this.twist.style.setProperty('--left', bout.twists.part.toFixed(2));
-    const n = me.alive ? (me.load?.n ?? 0) : 0;
-    // where that is what counts, what one had when it was over stays there
+    // each for themselves what held stays theirs while they are gone, and what they had when it was over
+    const n = me.alive || !bout.teams ? (me.load?.n ?? 0) : 0;
     this.own(bout.over && !bout.teams ? bout.score(me.team) : n);
     if (bout.teams)
       this.sides.forEach((s, i) => {
