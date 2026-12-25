@@ -11,7 +11,6 @@ const some = (fx: Effects): number => fx.cubes.roll();
 /** Its fuse burns: sparks, more of them the shorter it gets (`k`, 0 to 1). */
 export function lit(fx: Effects, [x, y, z]: Vec3, k: number): void {
   if (!fx.seen(x, y)) return;
-  fx.glow(x, y, z, 26 + k * 26, 0.7, 0.08, M.fireGold);
   for (let i = 0; i < 2 + k * 4; i++)
     fx.cubes.add({
       x,
@@ -22,8 +21,8 @@ export function lit(fx: Effects, [x, y, z]: Vec3, k: number): void {
       vz: 60 + some(fx) * 190,
       size: 2.6 + some(fx) * 3.4,
       life: 0.18 + some(fx) * 0.26,
-      m: some(fx) > 0.4 ? M.fireGold : M.white,
-      glow: 0.7,
+      m: some(fx) > 0.25 ? M.fireGold : M.white,
+      glow: 0.6,
       fall: 420,
     });
 }
@@ -36,8 +35,7 @@ export function fires(fx: Effects, x: number, y: number, z: number, d: Vec3): vo
   // across the barrel, and up from it
   const [sx, sy] = [-dy / flat, dx / flat];
   const [ux, uy, uz] = [-dx * (dz / flat), -dy * (dz / flat), flat];
-  fx.glow(x, y, z, 420, 1, 0.34, M.fireGold);
-  fx.glow(x, y, z, 170, 1, 0.16, M.white);
+  fx.glow(x, y, z, 300, 0.4, 0.3, M.fireGold);
   fx.ring(x, y, 1, 430, 0.9);
   for (let i = 0; i < 34; i++) {
     const v = 240 + some(fx) * 760;

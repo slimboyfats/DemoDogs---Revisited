@@ -53,13 +53,13 @@ describe('a locker', () => {
 
   it('counts what was done in a round once, however often it is asked', () => {
     const locker = new Locker(stash());
-    const deeds = does(new Deeds(), ['wreck']);
+    const deeds = does(new Deeds(), ['shot'], ['wreck']);
     for (let i = 0; i < 5; i++) expect(locker.counts(deeds, 'arena')).toEqual([]);
     expect([locker.far('confetti'), locker.far('smoke')]).toEqual([1, 1]);
     // what is won in one place only does not get on in another
-    expect(locker.counts(does(deeds, ['wreck']), 'moon')).toEqual([]);
+    expect(locker.counts(does(deeds, ['shot'], ['wreck']), 'moon')).toEqual([]);
     expect([locker.far('confetti'), locker.far('smoke')]).toEqual([1, 2]);
-    expect(locker.counts(does(deeds, ['wreck', 2]), 'arena')).toEqual(['confetti']);
+    expect(locker.counts(does(deeds, ['shot', 2], ['wreck', 2]), 'arena')).toEqual(['confetti']);
     expect(locker.counts(deeds, 'arena')).toEqual([]);
     expect([locker.far('confetti'), locker.far('smoke')]).toEqual([3, 4]);
   });

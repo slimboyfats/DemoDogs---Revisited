@@ -102,7 +102,7 @@ const LIST: Readonly<Record<Sort, readonly Row[]>> = {
     ['TIGER', 'Get 50,000 blocks', 'got', 50000],
   ],
   trail: [
-    ['CONFETTI', 'Blow up 3 rivals', 'wreck', 3],
+    ['CONFETTI', 'Get fired out of the cannon 3 times', 'shot', 3],
     ['STARS', 'Be up in the air for 100 seconds', 'air', 100],
     ['RAINBOW', 'Flatten a rival with the giant wheel', 'flat'],
     ['GOLD DUST', 'Have 15 towers fall in a row', 'row', 15, 'go'],

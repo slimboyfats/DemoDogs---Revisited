@@ -87,7 +87,7 @@ const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12, told
 /** How much more of a planet one has at one go while there is no dome about it. */
 const BARE = 1.6;
 /** How many times as big a piece one knocks out of it who is fired into it. */
-const SHOT = 1.7;
+const SHOT = 1.5;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
  * goes, in its own size. */
 const LOSES = { blast: 0.42, least: 20, reach: 3.4 } as const;

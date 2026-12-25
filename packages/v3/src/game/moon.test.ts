@@ -3,7 +3,7 @@ import type { Solid } from '../world/solid';
 import { worldOf } from '../world/worlds';
 import { DT, type Game } from './game';
 import { Leaps } from './leaps';
-import type { Rocket } from './rocket';
+import { Rocket } from './rocket';
 import { LOT } from './scrap';
 import { aside, blankGame } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
@@ -199,7 +199,7 @@ describe('the rocket', () => {
 
   it('stands on the moon alone', () => {
     expect(rocket().ready).toBe(true);
-    expect(round('arena').bout!.wonder).toBeNull();
+    expect(round('arena').bout!.wonder).not.toBeInstanceOf(Rocket);
   });
 
   it('bears with one who only leans on it', () => {

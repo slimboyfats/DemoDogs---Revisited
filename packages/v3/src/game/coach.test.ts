@@ -44,8 +44,9 @@ describe('who has never played', () => {
   let learnt = 0;
   beforeAll(() => {
     ({ game } = blankGame('bruiser', undefined, 'arena'));
-    // what is on for all of them would cut short what is told here
+    // what is on for all of them would cut short what is told here, and so would the cannon
     game.twist = ['none'];
+    game.changes = false;
     begins(game);
     told = listens(game, new Coach(game, knows, () => learnt++), 60);
   });
@@ -107,6 +108,7 @@ describe('who has played a few rounds', () => {
     const knows = new Set(known(3));
     const { game } = blankGame('bruiser', undefined, 'arena');
     game.twist = ['none'];
+    game.changes = false;
     begins(game);
     expect(listens(game, new Coach(game, knows), 25)).toEqual([]);
     const lake = blankGame('bruiser', undefined, 'lake').game;

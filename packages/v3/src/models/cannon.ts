@@ -61,12 +61,12 @@ export function barrel(): Volume {
       if (d > THICK(x) + (band ? 1.6 : 0)) return 0;
       if (band) return M.brass;
       if (x < 7) return M.brass;
-      return M.gun;
+      return M.coal;
     },
     [3, 0, 0, 54, 50, 54],
   );
   // it has a tail, as every dog does: a stub of one, that sticks up
-  tube(v, [5, cy, cz], [1.5, cy, cz + 9], 2.6, M.gun);
+  tube(v, [5, cy, cz], [1.5, cy, cz + 9], 2.6, M.coal);
   tube(v, [1.5, cy, cz + 9], [1.5, cy, cz + 11], 2.6, M.white);
   // a bone on both sides
   for (const s of [-1, 1])

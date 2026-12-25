@@ -36,8 +36,8 @@ const MEANS = { planet: 0.26, home: 0.2, foe: 0.2, has: 60, thing: 230, worth: 9
 const FLIES = { least: 420, lawn: 1500, takes: 0.8, fast: 1800, falls: 640, edge: 130 } as const;
 /** In the air one still steers: how far beside the way one goes a thumb has to point for it, how many
  * blocks a second the place where one comes down is moved by it, to the side and back; and whoever is
- * so near to that place draws it to them that fast, if somebody drives who flies there. */
-const STEERS = { from: 0.45, side: 430, back: 320, near: 170, pulls: 340 } as const;
+ * so near to that place draws it to them that fast, less so for those whom nobody drives. */
+const STEERS = { from: 0.45, side: 430, back: 320, near: 170, pulls: 340, other: 0.5 } as const;
 /** Down again: who is so near to the middle of that is blown to bits, by one who drives and by the
  * others; who is no further off than `shakes` is thrown and `SHAKEN`, and loses some; how big a bite it is out of a house, and how hard; and what is left of the speed, on the lawn and
  * in a dome. */
@@ -52,10 +52,19 @@ const SHAKEN: Hit = { part: 0.22, least: 6, hard: 160, spoils: 0.8 };
 const AWAY = { stays: 1, sinks: 0.7, for: 6.5, warns: 1.1, rises: 0.7, deep: 190 } as const;
 /** Whoever stands where it comes up is pushed off, that hard and out to there. */
 const PUSHES = { reach: 118, hard: 900, throws: 330 } as const;
-/** For how many seconds those whom nobody drives leave it alone: at first, after one of them had it,
- * and after somebody did who drives. With more on them than `full` none of them wants to be over
- * there; and how much of what they would get they see in it. */
-const RESTS = { first: 13, theirs: 11, ours: 4, full: 160, seems: 0.8 } as const;
+/** For how many seconds those whom nobody drives leave it alone: at first, after somebody had it who
+ * drives, after one of another side did, and after one of their own. In teams nobody with more on them
+ * than `full` wants to be over there. How much of what they would get they see in it, and how much that
+ * is at the most. */
+const RESTS = {
+  first: 13,
+  driver: 4,
+  others: 9,
+  own: 26,
+  full: 160,
+  seems: 0.8,
+  most: 420,
+} as const;
 /** How far off its place one of them comes down that nobody drives, if somebody does whom that is
  * for: they can get away, and it is not after them. */
 const MISSES = 70;
@@ -117,10 +126,10 @@ export class Cannon implements Wonder, Taker {
   /** What whoever it has does with their hands: to which side they steer, how much back, and whether
    * they have let go of the buttons since and pressed one again. */
   private readonly hands = { side: 0, back: 0, free: false, asks: false };
-  /** Which of those whom nobody drives want to be fired, and at what; and until when it is left
-   * alone by them. */
+  /** Which of those whom nobody drives want to be fired, and at what; and until when each side of them
+   * leaves it alone. */
   private readonly means: (Goal | null)[] = [];
-  private rests: number = RESTS.first;
+  private readonly rests: number[] = Array.from({ length: 8 }, () => RESTS.first);
   private s: Solid;
   private tick = 0;
   private readonly look: Look;
@@ -187,20 +196,27 @@ export class Cannon implements Wonder, Taker {
     if (shot) yield { x: shot.x, y: shot.y, r: 3.4, whose: shot.who, does: 'next' };
   }
 
-  /** It is seen as what they could be fired at brings, and where they would land it is for them to get
-   * away again with that. */
+  /** It is worth to them what they would get where it takes them. */
   offers(v: Vehicle): Offer | null {
-    const { x, y, bout, game } = this;
+    const { x, y, game, bout } = this;
     const who = game.vehicles.indexOf(v);
     this.means[who] = null;
-    if (!this.ready || game.race.clock < this.rests || v.load!.n > RESTS.full) return null;
-    let most = 0;
+    if (!this.ready || game.race.clock < this.rests[v.team]!) return null;
+    if (bout.teams && v.load!.n > RESTS.full) return null;
+    const best = this.best(v);
+    if (!best) return null;
+    this.means[who] = best[0];
+    return { x, y, cubes: best[1] * RESTS.seems, lit: false };
+  }
+
+  /** What one of those whom nobody drives had best be fired at, and how many cubes there are in it. */
+  private best(v: Vehicle): readonly [Goal, number] | null {
+    let is: readonly [Goal, number] | null = null;
     for (const g of this.goals(v)) {
-      const n = g.p ? Math.min(420, g.p.n * 0.2) : g.v ? g.v.load!.n + 60 : 0;
-      if (n > most) [this.means[who], most] = [g, n];
+      const n = Math.min(RESTS.most, g.p ? g.p.n * 0.2 : g.v ? g.v.load!.n + 60 : 0);
+      if (n > (is?.[1] ?? MEANS.has * 2)) is = [g, n];
     }
-    if (!most || (!bout.teams && most < 150)) return null;
-    return { x, y, cubes: most * RESTS.seems, lit: false };
+    return is;
   }
 
   still(): boolean {
@@ -312,7 +328,8 @@ export class Cannon implements Wonder, Taker {
 
   /** Whether somebody means to be fired. */
   private may(v: Vehicle, who: number): boolean {
-    return this.ready && v.alive && !v.taken && (v.driven || (this.means[who] ?? null) !== null);
+    if (!this.ready || this.bout.over || !v.alive || v.taken) return false;
+    return v.driven || (this.means[who] ?? null) !== null;
   }
 
   /** Down its throat. */
@@ -322,7 +339,7 @@ export class Cannon implements Wonder, Taker {
     this.in = { v, who, from: [v.x, v.y, v.z] };
     v.taken = this;
     Object.assign(v, { held: 0, spin: 0, reels: 0, flips: 0, slams: 0, boosting: false });
-    Object.assign(v, { braking: false, whips: false, gas: 0, pitch: 0, roll: 0 });
+    Object.assign(v, { braking: false, whips: false, gas: 0, pitch: 0, roll: 0, prey: null });
     Object.assign(this.hands, { side: 0, back: 0, free: false, asks: false });
     game.noise('gulp', this.x, this.y);
     game.fx.jolt(this.x, this.y, 3);
@@ -353,8 +370,10 @@ export class Cannon implements Wonder, Taker {
     v.a = Math.atan2(ty - y, tx - x);
     [v.x, v.y, v.z] = [x, y, CANNON.hangs];
     const mine = v === game.me;
-    if (v.driven) this.rests = Math.max(this.rests, game.race.clock + RESTS.ours);
-    else this.rests = game.race.clock + RESTS.theirs;
+    for (const [k, until] of this.rests.entries()) {
+      const rests = v.driven ? RESTS.driver : k === v.team ? RESTS.own : RESTS.others;
+      this.rests[k] = Math.max(until, game.race.clock + rests);
+    }
     game.did(v, 'shot');
     game.noise('woof', x, y);
     game.world.gust(x, y, 30, game.time);
@@ -521,17 +540,19 @@ export class Cannon implements Wonder, Taker {
       this.fires();
   }
 
-  /** The same goal, where it is by now. */
+  /** The same goal, where it is by now; and another one if there is nothing to be had of it any more. */
   private again(g: Goal): Goal {
     const { v } = g;
     if (!v) return g;
-    if (!v.alive || v.safe > 0 || this.bout.housed(v, v.x, v.y))
-      return this.seeks(this.in!.v, this.a);
+    const { in: is, bout } = this;
+    if (!v.alive || v.safe > 0 || bout.housed(v, v.x, v.y)) {
+      const next = this.best(is!.v)?.[0] ?? this.seeks(is!.v, this.a);
+      this.means[is!.who] = next;
+      return next;
+    }
     const t = this.flies(v.x, v.y) * 0.85;
     const [x, y] = [v.x + v.vx * t, v.y + v.vy * t];
-    return this.bout.arena.inside(x, y) < FLIES.edge * 0.6
-      ? { ...g, x: v.x, y: v.y }
-      : { ...g, x, y };
+    return bout.arena.inside(x, y) < FLIES.edge * 0.6 ? { ...g, x: v.x, y: v.y } : { ...g, x, y };
   }
 
   /** One is in the air: where they come down moves with what they want, and with who is there. */
@@ -539,21 +560,23 @@ export class Cannon implements Wonder, Taker {
     const { game, bout, hands, left } = this;
     const { v, goal } = shot;
     if (!v.alive) {
+      this.frees(v);
       this.shot = null;
       return;
     }
     if (this.tick % 2) leaves(game.fx, v, 1 - left / shot.takes, MINE[ownerOf(game, shot.who)]!);
-    if (v.driven && !goal.p && left > 0.1) {
+    if (!goal.p && left > 0.1) {
       const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
-      let [mx, my] = [
-        -s * hands.side * STEERS.side - c * hands.back * STEERS.back,
-        c * hands.side * STEERS.side - s * hands.back * STEERS.back,
-      ];
+      let [mx, my] = [0, 0];
+      if (v.driven) {
+        mx = -s * hands.side * STEERS.side - c * hands.back * STEERS.back;
+        my = c * hands.side * STEERS.side - s * hands.back * STEERS.back;
+      }
       const at = this.under(shot, left);
       if (at) {
         const [dx, dy] = [at[0] - shot.x, at[1] - shot.y];
         const far = Math.hypot(dx, dy) || 1;
-        const pulls = Math.min(STEERS.pulls, far / dt);
+        const pulls = Math.min(STEERS.pulls * (v.driven ? 1 : STEERS.other), far / dt);
         mx += (dx / far) * pulls;
         my += (dy / far) * pulls;
       }
@@ -571,6 +594,8 @@ export class Cannon implements Wonder, Taker {
     let is: readonly [number, number] | null = null;
     for (const o of this.game.vehicles) {
       if (!o.alive || o.taken || o.safe > 0 || !this.bout.foes(v, o)) continue;
+      // one who drives is given the chance to get away
+      if (o.driven && !v.driven) continue;
       const at = [o.x + o.vx * left, o.y + o.vy * left] as const;
       const far = Math.hypot(at[0] - x, at[1] - y);
       if (far < least && !this.bout.housed(o, ...at)) [is, least] = [at, far];

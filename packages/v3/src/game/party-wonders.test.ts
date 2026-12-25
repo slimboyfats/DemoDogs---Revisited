@@ -1,9 +1,27 @@
 import { expect, test } from 'vitest';
+import type { Cannon } from './cannon';
 import type { Catfish } from './catfish';
 import { DT } from './game';
 import type { Rocket } from './rocket';
 import { phones } from './testing';
 import type { Wheel } from './wheel';
+
+test('a party gets the same round in the stadium, with one of them fired out of the cannon', () => {
+  const sees = new Set<string>();
+  const [one, two, three] = phones('arena', ['bruiser', 'mule', 'mech'], 9, (game) => {
+    const { wonder, planets } = game.bout!;
+    for (const p of planets)
+      for (let i = 0; i < 900; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
+    const v = game.people[0]!;
+    Object.assign(v, { x: 0, y: 130, z: 0, a: -Math.PI / 2, vx: 0, vy: -400, safe: 0 });
+    const step = wonder!.step.bind(wonder);
+    wonder!.step = (dt) => (step(dt), sees.add((wonder as Cannon).does), undefined);
+  });
+  expect([...sees]).toEqual(expect.arrayContaining(['holds', 'fired', 'sinks', 'away']));
+  expect(new Set(one).size).toBe(one!.length);
+  expect(two).toEqual(one);
+  expect(three).toEqual(one);
+});
 
 test('a party gets the same round on the moon, with the rocket up there and its cubes coming down', () => {
   let over = 0;
