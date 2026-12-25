@@ -78,14 +78,13 @@ export interface Turn {
   /** Who has won, once it is over: 1 the one here, -1 the dog; and who is the next then. */
   readonly over: 0 | 1 | -1;
   readonly next: Make | null;
-  /** Whom they have beaten by now, whether that is all there are, and out of how many. */
+  /** Whom they have beaten by now, and whether that is all there are. */
   readonly beaten: readonly Make[];
   readonly all: boolean;
-  readonly of: number;
   /** How many blocks the rival had off them. */
   readonly robbed: number;
-  /** Whether they have to wear a cone from now on, or need not any more. */
-  readonly cone: 'on' | 'off' | null;
+  /** Whether they have a cone on from now on. */
+  readonly cone: boolean;
 }
 
 /**
@@ -162,11 +161,9 @@ export class Grudges {
     const by = Math.sign(had(own) - had(rival));
     const now: Points = [was[0] + Number(by > 0), was[1] + Number(by < 0)];
     const over = now[0] >= POINTS ? 1 : now[1] >= POINTS ? -1 : 0;
-    const coned = s.cone;
-    s.cone = over < 0 || (coned && by <= 0);
+    s.cone = over < 0 || (s.cone && by <= 0);
     s.rival = rival;
     s.stands[rival] = now;
-    const others = MAKES.length - 1;
     let all = false;
     if (over) {
       Reflect.deleteProperty(s.stands, rival);
@@ -174,7 +171,7 @@ export class Grudges {
     }
     if (over > 0) {
       s.beaten = [...s.beaten.filter((m) => m !== rival), rival];
-      all = s.beaten.filter((m) => m !== own).length >= others;
+      all = s.beaten.filter((m) => m !== own).length >= MAKES.length - 1;
       s.rival = this.picks(round, rival);
     }
     const { beaten } = s;
@@ -189,9 +186,8 @@ export class Grudges {
       next: over > 0 ? s.rival : null,
       beaten: beaten.filter((m) => m !== own),
       all,
-      of: others,
       robbed: round.robbed(rival),
-      cone: s.cone === coned ? null : s.cone ? 'on' : 'off',
+      cone: s.cone,
     };
   }
 }

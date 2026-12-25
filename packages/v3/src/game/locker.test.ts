@@ -157,6 +157,10 @@ describe('a locker', () => {
     });
     // where that is not won it is the rounds themselves
     expect(prizeOf(locker.nearest(deeds, 'moon')!)).toMatchObject({ deed: 'round', where: 'any' });
+    // nor is what would take a whole week like that
+    const slow = does(new Deeds(), ['air', 2]);
+    locker.counts(slow, 'moon');
+    expect(locker.nearest(slow, 'moon')).toBeNull();
     // what is won already is not told of
     const all = new Locker({ ...stash(), has: [...PRIZES] });
     expect(all.nearest(deeds, 'arena')).toBeNull();

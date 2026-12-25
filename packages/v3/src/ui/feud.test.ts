@@ -42,9 +42,9 @@ describe('what a board says of a match', () => {
     const scored = scores(was, crew)!;
     const told = crew.map((_, i) => among(crew, scored, i));
     expect(told.map((t) => t.says)).toEqual([
-      'You win the match! The cone is for MIA.',
-      'ANNA wins the match! The cone is for MIA.',
-      'ANNA wins the match! The cone is for you.',
+      'You win! The cone is for MIA.',
+      'ANNA wins! The cone is for MIA.',
+      'ANNA wins! The cone is for you.',
     ]);
     expect(told.map((t) => t.goes)).toEqual(['ONCE MORE', 'REVENGE!', 'REVENGE!']);
     for (const [i, t] of told.entries()) {

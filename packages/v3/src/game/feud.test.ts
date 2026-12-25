@@ -60,14 +60,14 @@ describe('a dog that has it in for whoever plays here', () => {
     const { rival } = loses(g);
     loses(g);
     expect(g.cone).toBe(false);
-    expect(loses(g)).toMatchObject({ over: -1, next: null, cone: 'on', beaten: [] });
+    expect(loses(g)).toMatchObject({ over: -1, next: null, cone: true, beaten: [] });
     expect(g.against('bruiser')).toBe(rival);
     expect([...g.signs('bruiser', rival)]).toEqual([
       [rival, 'horns'],
       ['bruiser', 'cone'],
     ]);
-    expect(loses(g).cone).toBeNull();
-    expect(wins(g).cone).toBe('off');
+    expect(loses(g).cone).toBe(true);
+    expect(wins(g).cone).toBe(false);
     expect(g.signs('bruiser', rival).has('bruiser')).toBe(false);
   });
 

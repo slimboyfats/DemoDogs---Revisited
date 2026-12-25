@@ -113,10 +113,13 @@
   }
 }
 .board .feud p {
+  overflow: hidden;
   font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
   text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* the table of a cup is read first */
 .feud.waits {
