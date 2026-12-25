@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script type="module" crossorigin async src="./assets/crew-B5pdagMH.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/crew-B5pdagMH.js">
+    <link rel="modulepreload" crossorigin href="./assets/crew-CDA-CRBY.js">
+    <link rel="modulepreload" crossorigin href="./assets/builder-Ci70jMCK.js">
+    <link rel="modulepreload" crossorigin href="./assets/stock-CXpyNdTS.js">
+    <link rel="modulepreload" crossorigin href="./assets/stocked-Pj8JBdcx.js">
+
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#14264f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-32.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>DemoDogs V3</title>
+    <!-- for friends who are sent the link, not for those who search the web -->
+    <meta name="robots" content="noindex" />
+    <!-- what an app shows with a link to the game; it asks for the whole address of a picture -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="DemoDogs" />
+    <meta
+      property="og:description"
+      content="Smash everything: the blocks stick to your car. Bring them home before the others blow you up. Tap to play with friends, nothing to install."
+    />
+    <meta
+      property="og:image"
+      content="https://slimboyfats.github.io/DemoDogs---Revisited/v3/link.jpg"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" crossorigin src="./assets/index-DpYJmY4Z.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C6FMLiva.css">
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="names"></div>
+
+    <div id="hud" hidden>
+      <div class="stand" id="stand">
+        <div class="count" id="place"><b>8</b><i>/8</i></div>
+        <div class="chip" id="lap"><span>LAP</span> <b>1/3</b></div>
+      </div>
+      <div class="stand" id="job" hidden>
+        <div class="count" id="count"><b>0</b><i>/3</i></div>
+        <div>
+          <div id="lives"></div>
+          <div class="chip" id="what"></div>
+        </div>
+      </div>
+      <!-- where the game draws them into the picture: what one carries, how much more pays more, what is
+      at stake, who has the most, what both sides have, and in an arena the map -->
+      <div class="stand" id="haul" hidden>
+        <div id="pile"></div>
+        <div id="room"></div>
+        <div id="stake" hidden></div>
+        <div id="ladder" hidden></div>
+        <div id="won"></div>
+      </div>
+      <div id="score" hidden></div>
+      <canvas id="map"></canvas>
+      <div id="boss" hidden><b></b></div>
+      <div id="wrong" hidden>WRONG WAY</div>
+      <div id="held" hidden></div>
+      <div id="shout"></div>
+      <div id="tells"></div>
+      <div id="tip"></div>
+
+      <div class="slab" id="mine" hidden>
+        <kbd>C</kbd>
+        <svg viewBox="0 0 24 24">
+          <path d="M5 13h14v5H5zM8 9h8v3H8zM11 5h2v3h-2zM3 19h18v2H3z" /></svg
+        ><b></b><span class="pips"></span>
+      </div>
+      <div class="slab" id="big" data-arm="">
+        <kbd>E</kbd> <svg viewBox="0 0 24 24"><path d="M3 9h11l7 3-7 3H3l-2 3V6z" /></svg
+        ><span class="pips"></span><em></em>
+      </div>
+      <div class="slab" id="fire">
+        <kbd>SPACE</kbd>
+        <svg viewBox="0 0 24 24">
+          <path d="M11 1h2v5h-2zM11 18h2v5h-2zM1 11h5v2H1zM18 11h5v2h-5zM9 9h6v6H9z" /></svg
+        >FIRE
+      </div>
+      <div class="slab" id="boost">
+        <kbd>SHIFT</kbd> <svg viewBox="0 0 24 24"><path d="M13 1 4 14h6l-1 9 10-14h-6z" /></svg
+        ><u></u><span>BOOST</span>
+      </div>
+      <div class="slab" id="brake"><kbd>&darr;</kbd>BRAKE</div>
+      <div id="rest"></div>
+      <div id="stick" hidden><i></i></div>
+      <div id="pad"></div>
+    </div>
+
+    <div id="picker" hidden>
+      <canvas class="logo"></canvas>
+      <button class="slab step" data-by="-1" aria-label="The one before">
+        <svg viewBox="0 0 24 24"><path d="M16 3v18L5 12z" /></svg>
+      </button>
+      <button class="slab step" data-by="1" aria-label="The next one">
+        <svg viewBox="0 0 24 24"><path d="M8 3v18l11-9z" /></svg>
+      </button>
+      <div id="dots"></div>
+      <button class="slab" id="dress"><span>DRESS UP</span><b hidden></b></button>
+      <div id="card">
+        <div>
+          <h1></h1>
+          <p id="says"></p>
+        </div>
+        <div id="gauges"></div>
+        <div id="so-far"></div>
+        <button class="slab where" id="where"></button>
+        <div class="row" id="ways">
+          <button class="slab go" id="play">PLAY<small id="feud" hidden></small></button>
+          <button class="slab" id="online">ONLINE</button>
+          <button class="slab" id="anew">NEW CUP</button>
+        </div>
+        <div id="lobby" hidden>
+          <h1>TOGETHER</h1>
+          <p></p>
+          <ol id="there"></ol>
+          <div class="row" id="plan">
+            <button class="slab where" id="next-arena"></button>
+          </div>
+          <div class="row">
+            <button class="slab" id="leave">LEAVE</button>
+            <button class="slab go" id="set-off">START</button>
+          </div>
+        </div>
+        <div id="wardrobe" hidden>
+          <div class="row"></div>
+          <div class="shelf"></div>
+          <div class="about">
+            <h2></h2>
+            <p></p>
+            <i></i>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="stacks" hidden>
+      <div class="faces"></div>
+      <div class="feet"></div>
+      <h2>WHO<br />WINS?</h2>
+    </div>
+
+    <div class="board" id="board" hidden>
+      <ol></ol>
+      <div>
+        <h1></h1>
+        <p></p>
+        <div class="feud" hidden></div>
+        <div class="wins" hidden></div>
+        <div class="near" hidden></div>
+        <button class="slab go" id="again">ONCE MORE</button>
+        <div class="row">
+          <button class="slab" id="next"></button>
+          <button class="slab" id="other">PICK ANOTHER</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="board" id="cup" hidden>
+      <ol></ol>
+      <div>
+        <h1></h1>
+        <p></p>
+        <div class="feud" hidden></div>
+        <div class="wins" hidden></div>
+        <div class="tally" hidden></div>
+        <div class="tour"></div>
+        <div class="row">
+          <button class="slab go" id="onward"></button>
+          <button class="slab" id="leaves">MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="podium" hidden>
+      <div class="feet"></div>
+      <h1></h1>
+      <div class="row">
+        <button class="slab go" id="another">ANOTHER CUP</button>
+        <button class="slab" id="home">MENU</button>
+      </div>
+    </div>
+
+    <div class="sheet" id="arenas" hidden>
+      <h1>WHERE TO?</h1>
+      <div></div>
+    </div>
+
+    <button class="slab" id="gear" aria-label="Settings" hidden>
+      <svg viewBox="0 0 24 24"><path d="M3 4h18v3H3zM3 10.5h18v3H3zM3 17h18v3H3z" /></svg>
+    </button>
+    <button class="slab" id="full" data-full aria-label="Full screen">
+      <svg class="in" viewBox="0 0 24 24">
+        <path d="M2 2h8v3H5v5H2zM14 2h8v8h-3V5h-5zM2 14h3v5h5v3H2zM19 14h3v8h-8v-3h5z" />
+      </svg>
+      <svg class="out" viewBox="0 0 24 24">
+        <path d="M7 2h3v8H2V7h5zM14 2h3v5h5v3h-8zM2 14h8v8H7v-5H2zM14 14h8v3h-5v5h-3z" />
+      </svg>
+      <span class="in">FULL <br />SCREEN</span><span class="out">SMALL <br />SCREEN</span>
+    </button>
+    <div id="speed" hidden></div>
+    <div id="settings" hidden>
+      <div>
+        <h1><span>PAUSED</span><small id="lag"></small></h1>
+        <div id="sliders">
+          <label>SPEED <input id="brisk" type="range" min="70" max="150" step="5" /><b></b></label>
+          <label>RIVALS <input id="rivals" type="range" min="80" max="115" /><b></b></label>
+          <label>CAMERA <input id="zoom" type="range" min="65" max="150" /></label>
+          <label>CALM TURNS <input id="calm" type="range" min="60" max="260" /></label>
+          <label>STEERING <input id="thumb" type="range" min="0" max="1" /><b></b></label>
+          <label>SOUND <input id="loud" type="range" min="0" max="100" /></label>
+          <label>SHARPNESS <input id="sharp" type="range" min="40" max="100" /></label>
+          <label>FRAME RATE <input id="pace" type="range" min="0" max="2" /><b></b></label>
+        </div>
+        <div class="row">
+          <button class="slab" id="tow">BACK TO ROAD</button>
+          <button class="slab" id="over">START OVER</button>
+          <button class="slab" id="quit">MENU</button>
+        </div>
+        <div class="row">
+          <button class="slab" id="test">SPEED TEST <small id="rate"></small></button>
+          <button class="slab" id="wide" data-full>
+            <span class="in">FULL SCREEN</span><span class="out">SMALL SCREEN</span>
+          </button>
+          <button class="slab go" id="on">DRIVE ON</button>
+        </div>
+      </div>
+    </div>
+    <div id="refused" hidden>
+      <p></p>
+      <div class="row">
+        <button class="slab" id="copies">COPY THE LINK</button>
+        <button class="slab go" id="so-be-it">OK</button>
+      </div>
+    </div>
+    <div id="wipe" hidden></div>
+    <div id="loading">
+      <canvas class="logo"></canvas><span>Building the arena</span><b></b><small></small><i></i>
+    </div>
+  </body>
+</html>
