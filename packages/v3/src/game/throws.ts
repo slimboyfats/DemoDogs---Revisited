@@ -45,8 +45,9 @@ const LUMP = {
  * deep it goes in there, and how wide a hole that makes, in parts of its own size. */
 const RAIDS = { part: 0.8, most: 260, deep: 1.1, wide: 1.5 } as const;
 /** Back to whoever it is of: so fast, but within so many seconds; how far to the side and up it swings on its
- * way, by how far it is. */
-const BACK = { fast: 900, least: 0.38, most: 1, side: 0.2, up: 0.1 } as const;
+ * way, by how far it is. The longer that takes the sooner somebody else has hold of it, and the longer one
+ * is bare; up no higher than somebody on the ground gets at it. */
+const BACK = { fast: 600, least: 0.55, most: 1.3, side: 0.2, up: 0.04 } as const;
 /** Whoever is against that one and gets hold of it on its way back has such a part of it. That is what one
  * risks with a throw: less of it, and one throws at any time. */
 const GRABS: Hit = { part: 0.45, least: 15, hard: 120, spoils: 1 };
@@ -438,14 +439,20 @@ export class Throws {
     const { by, x, y, z } = t;
     const far = Math.hypot(by.x - x, by.y - y);
     t.back = 0;
-    t.takes = Math.max(BACK.least, Math.min(BACK.most, far / BACK.fast));
+    t.takes = Throws.takes(far);
     t.from = [x, y, z];
     // round the outside of the way it goes, so that it comes in from the side where it is seen
     t.side = turn(by.a, Math.atan2(y - by.y, x - by.x)) < 0 ? -1 : 1;
   }
 
-  /** Where one is with so much of its way back behind it, if whoever it is of is there by then. */
-  private way({ by, from, side, r }: Throw, back: number, x: number, y: number): Vec3 {
+  /** How many seconds it takes back from so far off. */
+  private static takes(far: number): number {
+    return Math.max(BACK.least, Math.min(BACK.most, far / BACK.fast));
+  }
+
+  /** Where one that turned at `from` is with so much of its way back behind it, if whoever it is of is there
+   * by then. */
+  private way({ by, side, r }: Throw, from: Vec3, back: number, x: number, y: number): Vec3 {
     // the nearer the faster, as magnets do
     const k = back * (0.35 + 0.65 * back);
     const swings = Math.sin(back * Math.PI);
@@ -458,16 +465,24 @@ export class Throws {
     return [...at, Math.max(Math.min(floor, to + r), from[2] + (to - from[2]) * k) + up];
   }
 
-  /** Where somebody who goes that fast gets hold of what comes back to one of the others, and how soon:
-   * of the one that is there first. */
+  /** Where somebody who goes that fast gets hold of what comes back to one of the others, or will in a
+   * moment, and how soon: of the one that is there first. */
   passes(v: Vehicle, fast: number): Pass | null {
     let first: Pass | null = null;
     for (const t of this.all) {
-      if (t.back < 0 || !this.bout.foes(v, t.by) || t.past.has(v)) continue;
-      const { by } = t;
-      for (let s = PASS.step; s < (1 - t.back) * t.takes; s += PASS.step) {
-        if (first && first.in <= s) break;
-        const at = this.way(t, t.back + s / t.takes, by.x + by.vx * s, by.y + by.vy * s);
+      if (!this.bout.foes(v, t.by) || t.past.has(v)) continue;
+      const { by, a } = t;
+      // as long as nothing is in its way it turns where its way is over
+      const out = t.back < 0 ? t.left / t.fast : 0;
+      const from: Vec3 = out
+        ? [t.x + Math.cos(a) * t.left, t.y + Math.sin(a) * t.left, t.z]
+        : t.from;
+      const [x, y] = [by.x + by.vx * out, by.y + by.vy * out];
+      const takes = out ? Throws.takes(Math.hypot(x - from[0], y - from[1])) : t.takes;
+      const [begun, till] = [Math.max(0, t.back), first?.in ?? Infinity];
+      for (let s = out + PASS.step; s < Math.min(till, out + (1 - begun) * takes); s += PASS.step) {
+        const back = begun + (s - out) / takes;
+        const at = this.way(t, from, back, by.x + by.vx * s, by.y + by.vy * s);
         if (Math.hypot(at[0] - v.x, at[1] - v.y) > fast * s + t.r) continue;
         first = { t, at, in: s };
         break;
@@ -481,7 +496,7 @@ export class Throws {
     const { by } = t;
     const was = [t.x, t.y] as const;
     t.back = Math.min(1, t.back + dt / t.takes);
-    [t.x, t.y, t.z] = this.way(t, t.back, by.x, by.y);
+    [t.x, t.y, t.z] = this.way(t, t.from, t.back, by.x, by.y);
     const go = Math.hypot(t.x - was[0], t.y - was[1]);
     if (go > 1) t.a = Math.atan2(t.y - was[1], t.x - was[0]);
     if (game.fx.seen(t.x, t.y)) trails(game.fx, t.x, t.y, t.z, this.bout.colour(by));

@@ -11,16 +11,16 @@ const PRESS = { for: 0.05, again: 0.17, gives: 0.4 } as const;
 const FOE = { near: 130, far: 600, off: 0.3, has: 60, often: 1.3 } as const;
 /** At what the others have at home: with so many on it, that near to the skin of it. */
 const PLANET = { least: 110, part: 0.85, off: 0.3, often: 0.9 } as const;
-/** Home: only if somebody is that near to it, or there are no more than so many seconds left. The way home is
- * where rounds are won and lost, so it is not to become a safe one. */
-const HOME = { near: 330, late: 6, part: 0.9, off: 0.3, often: 1.2 } as const;
+/** Home: only with so many seconds left and no more. The way home is where rounds are won and lost, so it is
+ * not to become a safe one. */
+const HOME = { late: 8, part: 0.9, off: 0.3, often: 1.2 } as const;
 /** Seconds until it does it again, and up to so many more. */
 const RESTS = { least: 5, more: 6 } as const;
 /** How far beside the way it means one goes that has no idea of aiming, in radians. */
 const WRONG = 0.35;
 /** What comes back to one of the others it goes for, such a part of those that go by near enough: no further
- * off its nose than that, in radians. It leaps for what is over it so many seconds before that is there. */
-const CATCH = { sees: 0.6, off: 1.1, fast: 420, leaps: 0.3 } as const;
+ * off its nose than that, in radians, and no further on in seconds. More of them: a throw is more of a risk. */
+const CATCH = { sees: 0.6, off: 1.2, fast: 380, soon: 1.3 } as const;
 
 interface Spot {
   readonly x: number;
@@ -79,13 +79,12 @@ export class Flings {
   private catches(v: Vehicle, c: Controls): boolean {
     const { game, bout } = this;
     const pass = bout.throws.passes(v, Math.max(v.speed, CATCH.fast));
-    if (!pass) return false;
+    if (!pass || pass.in > CATCH.soon) return false;
     const { t, at } = pass;
     if (this.eye?.t !== t) this.eye = { t, on: game.roll() < CATCH.sees };
     const way = Math.atan2(at[1] - v.y, at[0] - v.x);
     if (!this.eye.on || Math.abs(turn(v.a, way)) > CATCH.off) return false;
     [c.want, c.gas, c.brake, c.boost] = [way, 1, false, true];
-    if (!v.flying && pass.in < CATCH.leaps && at[2] - t.r > v.z + v.spec.hull.high) c.jump = true;
     return true;
   }
 
@@ -98,12 +97,9 @@ export class Flings {
     const away = (p: Spot): number => Math.hypot(p.x - v.x, p.y - v.y);
     const often = (much: number): boolean => game.roll() < much * dt;
     const home = bout.home(v);
-    if (home && off(home) < HOME.off && away(home) - home.r * 0.7 < far * HOME.part) {
-      const chased = game.vehicles.some((o) => bout.foes(v, o) && o.alive && away(o) < HOME.near);
-      if ((chased || bout.left < HOME.late) && often(HOME.often)) return () => home;
-      // whoever is that near to home brings it there, and does nothing else
-      return null;
-    }
+    // whoever is that near to home brings it there, and does nothing else
+    if (home && off(home) < HOME.off && away(home) - home.r * 0.7 < far * HOME.part)
+      return bout.left < HOME.late && often(HOME.often) ? () => home : null;
     for (const p of bout.planets)
       if (p.k !== v.team && p.alive && n >= PLANET.least && off(p) < PLANET.off)
         if (away(p) - p.r < far * PLANET.part && often(PLANET.often)) return () => p;

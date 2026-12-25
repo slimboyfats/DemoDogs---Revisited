@@ -265,8 +265,32 @@ describe('one that nobody drives', () => {
       if (v !== game.me && v.load!.on >= LEAST) n++;
       lets(v);
     };
-    run(game, 45, { brake: true });
-    expect(n).toBeGreaterThan(2);
+    while (!game.race.running) game.step(idle());
+    for (const v of game.vehicles)
+      for (let i = 0; i < 200; i++) v.load!.takes(v, 3, i, v.x, v.y, v.z + 20);
+    run(game, 25, { brake: true });
+    expect(n).toBeGreaterThan(0);
+  });
+
+  it('sees where one comes by on its way back, and in how many seconds', () => {
+    const me = set(300);
+    const foe = foeOf(me);
+    const { throws } = stage.game.bout!;
+    flips();
+    stage.put(foe, me.x + 300, me.y - 120, 1.2, 0);
+    const pass = throws.passes(foe, 380)!;
+    expect(pass.t).toBe(thrown(me));
+    expect(Math.hypot(pass.at[0] - foe.x, pass.at[1] - foe.y)).toBeLessThan(380 * pass.in + 40);
+    // for whoever is on the same side it is nothing to have
+    expect(
+      throws.passes(
+        stage.game.vehicles.find((v) => v !== me && v.team === me.team)!,
+        380,
+      ),
+    ).toBe(null);
+    for (let i = 0; i < pass.in * 120; i++) goes(1 / 120, {});
+    const { x, y } = thrown(me)!;
+    expect(Math.hypot(x - pass.at[0], y - pass.at[1])).toBeLessThan(120);
   });
 
   it('leaves whoever drives alone for a while after it', () => {

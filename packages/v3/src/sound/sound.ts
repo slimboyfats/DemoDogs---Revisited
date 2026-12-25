@@ -1049,9 +1049,9 @@ export class Sound {
       case 'throw':
         // the magnet turns over: a click, and a hum that goes up and away with all of it
         tone(1100 * jit, 0.025, 0.4 * v, 'square', 0.4);
-        tone(84 + 70 * voice, 0.36, 1.1 * v, 'sawtooth', 3.4);
-        tone(58, 0.3, 1.1 * v, 'sine', 0.6);
-        puff(0.42, 420 + 300 * voice, 0.7, 2 * v, 'bandpass', 3.2);
+        tone(150 + 110 * voice, 0.34, 1.3 * v, 'sawtooth', 3.6);
+        tone(62, 0.22, 0.9 * v, 'sine', 0.6);
+        puff(0.42, 750 + 450 * voice, 0.7, 2.6 * v, 'bandpass', 3);
         break;
       case 'catch':
         // back it is: block upon block upon block, and a blow at the end of it

@@ -614,7 +614,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   that it was one in eight, nearly all on ice and more than half online.
 - **In the arena JUMP pressed again in the air is a flip** (`FLIP` in game/vehicle.ts; where the world's air `slams` it
   stays a slam): over once the way the thumb points, or the keys that are down, with a burst of speed that wants no tank;
-  with no hands on it, it is a hop. While it goes over (`Vehicle.flips`) and is fast enough (`FLIPS` in smash.ts) it is
+  with no hands on it, it is a hop. With a load on, that load flies off as well (`Throws`). While it goes over (`Vehicle.flips`) and is fast enough (`FLIPS` in smash.ts) it is
   `hot`: whoever it hits is blown up, and it is led to somebody near that way. One that follows too soon on another has
   little in it (`fresh`, `rests`), or everyone would flip all the way instead of driving. It ends a blow (`reels`), is
   over before the wheels touch, and only the vehicle turns, never the camera: whatever sits on one goes by
@@ -695,6 +695,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow.
+- **In V3's arenas whoever flips with a load on throws it** (game/throws.ts, fx/throws.ts; `?throws=none`: never). The magnet turns
+  over with the car: all of the pile flies off that way as one great cube on a line of light, and comes back. Out it strikes, is home
+  from the white line about a dome, or knocks a piece out of a planet; on its way back a foe can have a part of it (`GRABS`). It still
+  is its thrower's (`Load.out`; `n` is all of it, `on` what is on the car), so what is done to them is done to it. Rivals throw, and go
+  for what comes back, in flings.ts. Judge a change by whole rounds with and without it (`whole9.py` in tools/w/ten2 of the shared
+  folder): is less taken off those on their way home than without, make `FLIES` shorter before anything else.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
