@@ -84,7 +84,10 @@ const LOSES = 600;
  * Whoever has less stays, and sees to it that the others do not get home. */
 const LATE = { spare: 4.5, worth: 90 } as const;
 /** How much less one goes for somebody for each of the others that is after them already; how much more
- * with something out of a crate, and how much less if one cannot even ram them flat out. */
+ * with something out of a crate, and how much less if one cannot even ram them flat out. One's own trick
+ * makes no difference: it is there most of the time, and goes off anyway at whoever comes by. With that as
+ * good as a weapon all of them were off hunting, those whose tricks were back soonest most of all, and
+ * brought less home: on the lake 37 rounds in a hundred were won by whoever drives, and 77 without tricks. */
 const HUNTS = { share: 0.4, armed: 1.7, bare: 0.5 } as const;
 /** Where everyone is against everyone one goes for others that much less: there are so many of them. */
 const ALONE = 0.3;
@@ -383,7 +386,7 @@ export class Fetcher implements Mind {
     if (lot) weigh({ kind: 'lot', x: lot.x, y: lot.y }, lot.x, lot.y, Math.min(room, lot.n));
     const hot = bout.twists.is('boost');
     const flat = v.boost > FLAT.tank && n < FLAT.load;
-    const armed = v.special !== null || bout.tricks.ready(v);
+    const armed = v.special !== null;
     const { robs = 0, guards = 0 } = this.is;
     const richest = robs
       ? Math.max(...game.vehicles.map((o) => (bout.foes(v, o) && o.alive ? o.load!.n : 0)))

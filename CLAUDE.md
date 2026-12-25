@@ -708,10 +708,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Every make has a trick of its own in V3's arenas** (`src/tricks/`: a row in table.ts, a file each), on the button for what
   is out of crates: while that has nothing on it, and as soon as it would strike somebody (`first`; the weapon waits). It is one
   sentence, seen coming, with something to be done about it, and led to whoever is about there where one points (`seeks`,
-  `veers`). Rivals go by `use` in its row, never by a rule of their own. What evens makes out is `fills` and what comes off
-  (`part`), people and rivals `FILLS` (tricks.ts), who wins in teams `GIVES.minds` (evens.ts; a trick more for mates loses rounds:
-  they bring less home), never how one drives. A new make needs its row, its file and its gear.
-  `?tricks=none` is without. Judge it by 50 rounds: uses, hits, cubes, wins a make (`tools/lab/tricks/` in the shared folder).
+  `veers`). Rivals go by `use` in its row, never by a rule of their own, and one that is ready sends nobody hunting (`HUNTS` in
+  fetcher.ts): with that a side brought less home and lost. What evens makes out is `fills` and what comes off (`part`), people and
+  rivals `FILLS` (tricks.ts), who wins in teams `GIVES.minds` (evens.ts), never how one drives. A new make needs its row, its file and
+  its gear. `?tricks=none` is without. Judge it by 50 rounds: uses, hits, cubes, wins a make (`tools/lab/tricks/`, shared folder).
 - **In V3's arenas whoever flips with a load on throws it** (game/throws.ts, fx/throws.ts; `?throws=none`: never). The magnet turns
   over with the car: all of the pile flies off that way as one great cube on a line of light, and comes back. Out it strikes, is home
   from the white line about a dome, or knocks a piece out of a planet; on its way back a foe can have a part of it (`GRABS`). It still
