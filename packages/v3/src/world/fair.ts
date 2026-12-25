@@ -590,7 +590,7 @@ export function fairRuns(time: number, put: (name: string, m: Mat4) => void): vo
 // ---- the sea
 
 /** Sand out to the sea, islands in that with a lighthouse on the nearest of them, boats with white
- * sails, and balloons over it all. */
+ * sails, and balloons over the water. */
 function beyond(): Beyond {
   const size = 56;
   /** How far off the arena a place is. */
@@ -663,38 +663,36 @@ function beyond(): Beyond {
           at(3, 1, 1, 2, sail),
         );
       }
-    // balloons, high up
+    // balloons in stripes, no higher over the sea than a driver's picture goes
     const colours = [
       [M.kerbRed, M.white],
       [M.yellow, M.orange],
-      [M.blue, M.sky],
-      [M.lime, M.yellow],
+      [M.blue, M.white],
+      [M.kerbRed, M.yellow],
       [M.pink, M.white],
       [M.purple, M.yellow],
     ] as const;
     for (const [i, [x, y, z]] of (
       [
-        [5200, -1500, 13],
-        [6300, 3300, 17],
-        [-5600, 700, 15],
-        [-5100, -3000, 19],
-        [900, 5300, 16],
-        [-900, -5600, 15],
+        [5900, -1500, 3],
+        [6300, 3300, 4],
+        [-6000, 700, 3],
+        [-5600, -3400, 4],
+        [900, 5900, 4],
+        [-900, -6000, 3],
       ] as const
     ).entries()) {
       const [a, b] = colours[i]!;
-      adds(
-        x,
-        y,
-        [1, 1, z, 1, 1, 1, M.wood],
-        [1, 1, z + 2, 1, 1, 1, b],
-        [0, 0, z + 3, 3, 3, 1, a],
-        [-1, 0, z + 4, 5, 3, 1, b],
-        [0, -1, z + 4, 3, 5, 1, b],
-        [-1, 0, z + 5, 5, 3, 1, a],
-        [0, -1, z + 5, 3, 5, 1, a],
-        [0, 0, z + 6, 3, 3, 1, b],
-      );
+      const east = Math.abs(x) > Math.abs(y);
+      adds(x, y, [0, 0, z, 1, 1, 1, M.wood], [0, 0, z + 2, 1, 1, 1, b]);
+      for (let k = -2; k <= 2; k++) {
+        const m = k % 2 ? b : a;
+        const half = k === -2 || k === 2 ? 1 : 2;
+        const slab = (r: number, up: number, high: number): number[] =>
+          east ? [-r, k, up, r * 2 + 1, 1, high, m] : [k, -r, up, 1, r * 2 + 1, high, m];
+        adds(x, y, slab(half, z + 4, 3));
+        if (half === 2) adds(x, y, slab(1, z + 3, 5));
+      }
     }
     return boxes;
   };

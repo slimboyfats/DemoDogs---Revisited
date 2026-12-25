@@ -707,11 +707,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   eighth of a picture as long as it is there, so what happens all the time has none (`still`). Judge a change by both builds
   filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
 - **Every round of a V3 arena is played at another hour** (world/moods.ts: what each arena has, and in what order; `Days`): the
-  sun is lower, the sky, the haze and what floats in the air (engine/motes.ts: few and big) are others. All that is kept is
-  painted anew before a round as it is, so another light costs a picture nothing, and the land beyond knows all its suns at once
-  (`SUNS`). The first is the sunny day on the arena's card; friends have theirs from the round's seed; no rule asks for it. One
-  has to see as well as by day: hold the darkest corner of each against tone.py, and what belongs to a home, the red rings and
-  loose blocks against the ground. `?mood=NAME` has one of them for good, `none` the arena's own day.
+  sun is lower, the sky and the haze are others. All that is kept is painted anew before a round as it is, so another light costs
+  a picture nothing, and the land beyond knows all its suns at once (`SUNS`). The first is the sunny day on the arena's card;
+  friends have theirs from the round's seed; no rule asks for it. One has to see as well as by day: hold the darkest corner of
+  each against tone.py, and what belongs to a home, the red rings and loose blocks against the ground; nothing but snow floats in
+  the air (engine/motes.ts), as bits of paper were taken for blocks. `?mood=NAME` has one for good, `none` the arena's own day.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

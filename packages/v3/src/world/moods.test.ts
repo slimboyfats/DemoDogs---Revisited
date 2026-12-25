@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUNS } from '../engine/afar';
 import { lights } from '../engine/light';
-import { SORTS } from '../engine/motes';
 import { STEP } from '../game/game';
 import { alone } from '../game/testing';
 import { idle } from '../game/vehicle';
@@ -30,7 +29,6 @@ describe('the hours of an arena', () => {
       // the slopes that are painted on the ground are lit from where the sun is by day
       const [a, b] = [m.day.from, all[0]!.day.from].map(([x, y]) => Math.atan2(y, x));
       expect(a, m.name).toBeCloseTo(b!, 5);
-      expect(m.motes?.of.length ?? 1).toBeLessThanOrEqual(SORTS);
     }
   });
 
