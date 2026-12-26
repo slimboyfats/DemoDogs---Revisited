@@ -48,6 +48,8 @@ describe('who has never played', () => {
     // what is on for all of them would cut short what is told here, and so would the cannon
     game.twist = ['none'];
     game.changes = false;
+    // (a mate on a leash gets them their first blocks before anybody can tell them how)
+    game.leash = false;
     begins(game);
     told = listens(game, new Coach(game, knows, () => learnt++), 60);
   });
@@ -268,7 +270,9 @@ describe('who has played a few rounds', () => {
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
-    for (const s of says) expect([...tips, 'Dodge the red rings on your way home']).toContain(s);
+    // (what the bark means everybody hears twice, whatever they know: it is new)
+    const others = ['Dodge the red rings on your way home', 'Your dog barks ONCE: JUMP!'];
+    for (const s of says) expect([...tips, ...others]).toContain(s);
   });
 
   it('is told what the great thing is there for with that before their nose', () => {
