@@ -18,21 +18,21 @@ export const HOPS = {
   higher: 4,
 } as const;
 
-/** What they wear: tones that lie near to one another and are nobody's, so that a stand is one light
- * band behind whatever goes on before it, and never as loud as that. Only those behind a home are all in
- * its colour. Whoever is in a `jersey` is told by their number which of the first it is elsewhere. */
+/** What they wear: teal, mint and white, which are nobody's and go together, so that a stand is one band
+ * behind whatever goes on before it, but a rich one: pale ones went under in the haze from afar. Only
+ * those behind a home are all in its colour. Whoever is in a `jersey` is told by their number which of the first it is elsewhere. */
 export const SHIRTS = [
-  M.bench,
+  M.teal,
   M.white,
-  M.bench,
-  M.bench,
+  M.mint,
+  M.teal,
   M.cream,
-  M.bench,
+  M.teal,
   M.white,
-  M.bench,
-  M.bench,
+  M.mint,
+  M.teal,
 ] as const;
-export const HOLDS = [M.benchBlue, M.benchOrange] as const;
+export const HOLDS = [M.blue, M.orange] as const;
 /** So far along an arena from its middle, or further, they sit behind a home: at its ends, and in the
  * corners there. */
 export const ENDS = 1890;

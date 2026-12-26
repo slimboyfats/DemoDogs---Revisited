@@ -338,7 +338,6 @@ bool corner(out Corner o) {
     o.uv *= 2.0;
     o.big *= 0.5;
     o.face.y <<= 1;
-    o.big *= 0.5;
   }`
       : ''
   }
