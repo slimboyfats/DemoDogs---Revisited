@@ -288,13 +288,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Whatever a script works out as it is read, every page and every builder waits for, in whatever arena: have it done
   once somebody asks. A world is laid out first, as plain data (`Layout` in world/layout.ts), and only what stands in it
   is sculpted (`needs` in work/shelf.ts), the longest first: a world's `things` lists what its rules put up later and
-  nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. Each thing goes to the chip as
+  nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. What one holds, wears or lets go has
+  no look from afar, as nobody sees any (`NEAR` in work/shelf.ts). Each thing goes to the chip as
   it comes (`soon`). What lies far off is there roughly, then quickly, then finely (`Vista` in world/vista.ts), and goes to the
   chip in one picture of twelve (`EVERY` in engine/plain.ts), as each time makes all its smaller copies anew. What a
   vehicle looks like is made once for the whole visit (`Stocks` in game/stocks.ts). What a chip has to answer keeps the
   page waiting: ask once (`ASKED` in engine/renderer.ts, `Kept.tries`), and have its programs made a few at a time (`primes`,
   `readies`). In a round half of the builders are kept free for what breaks (`LEISURE` in work/pool.ts). Judge a change by how long it is until the
-  curtain goes up and until PLAY is there, in turns with the one before, on a very first visit, after an update and later (`vs.mjs`, `later.mjs`),
+  curtain goes up and until PLAY is there, in turns with the one before, on a very first visit, after an update and later (`vs2.mjs`, `later.mjs`),
   and how long what broke waits (`waits.mjs`, all in `tools/w/opens` of the shared folder).
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
@@ -991,7 +992,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
   is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
   moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
-  `sits`); one builder makes it all (`sculptor` in work/pool.ts).
+  `sits`); one builder makes it all (`sculptor` in work/pool.ts), but for what somebody waits for with nothing else to look at
+  (`AT_ONCE`): with that left to the one, the car on the first screen was coarse on a slow phone. A guess about a block by some of its cells saves nothing: each is asked about.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

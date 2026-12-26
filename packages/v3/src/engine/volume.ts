@@ -2,15 +2,17 @@ import { sq } from './exact';
 import { clear } from './materials';
 
 /**
- * Where the middle of each cell is. The numbers are kept as things of their own, not as a row of
+ * Numbers to hand to shapes, as many as that. They are kept as things of their own, not as a row of
  * doubles (it starts out holding something else for that): a double handed to a shape is made
  * anew for every one of the millions of cells it is asked about, and swept up after it.
  */
-const MID = ((): readonly number[] => {
+function kept(many: number, of: (i: number) => number): readonly number[] {
   const l: unknown[] = [null];
-  for (let i = 0; i < 1024; i++) l[i] = i + 0.5;
+  for (let i = 0; i < many; i++) l[i] = of(i);
   return l as number[];
-})();
+}
+/** Where the middle of each cell is. */
+const MID = kept(1024, (i) => i + 0.5);
 
 type Box = readonly [x0: number, y0: number, z0: number, x1: number, y1: number, z1: number];
 type Shape = (x: number, y: number, z: number, was: number) => number;
@@ -28,26 +30,30 @@ function along(a: Point, b: Point, r: number): (x: number, y: number, z: number)
   };
 }
 
-/** Ask a shape about a row of cells, from `i` on, which are `x0` up to `x1` along the thing. */
-function shapeRow(
+/** Asks a shape about a row of cells, the first of them the `i`th: they are the `x0`th up to the `x1`th along
+ * the thing, and `mid` says where the middle of each is. */
+type Row = (
   cells: Uint8Array,
   i: number,
   x0: number,
   x1: number,
   y: number,
   z: number,
+  mid: readonly number[],
   f: Shape,
-): void {
-  for (let x = x0; x < x1; x++, i++) cells[i] = f(MID[x]!, y, z, cells[i]!);
-}
+) => void;
 
-/** And only about those that hold something. */
-function paintRow(cells: Uint8Array, i: number, sx: number, y: number, z: number, f: Shape): void {
-  for (let x = 0; x < sx; x++, i++) {
+const shapeRow: Row = (cells, i, x0, x1, y, z, mid, f) => {
+  for (let x = x0; x < x1; x++, i++) cells[i] = f(mid[x]!, y, z, cells[i]!);
+};
+
+/** The same, but only about those that hold something. */
+const paintRow: Row = (cells, i, x0, x1, y, z, mid, f) => {
+  for (let x = x0; x < x1; x++, i++) {
     const was = cells[i]!;
-    if (was !== 0) cells[i] = f(MID[x]!, y, z, was);
+    if (was !== 0) cells[i] = f(mid[x]!, y, z, was);
   }
-}
+};
 
 /** How many cells there are to a block along each side in what is being sculpted (`finely`). */
 let grain = 1;
@@ -201,7 +207,7 @@ export class Volume {
     const { cells, sx, sy } = this;
     for (let z = z0; z < z1; z++)
       for (let y = y0; y < y1; y++)
-        shapeRow(cells, x0 + sx * (y + sy * z), x0, x1, MID[y]!, MID[z]!, f);
+        shapeRow(cells, x0 + sx * (y + sy * z), x0, x1, MID[y]!, MID[z]!, MID, f);
     return this;
   }
 
@@ -262,7 +268,8 @@ export class Volume {
   paint(f: Shape): this {
     const { cells, sx, sy, sz } = this;
     for (let z = 0; z < sz; z++)
-      for (let y = 0; y < sy; y++) paintRow(cells, sx * (y + sy * z), sx, MID[y]!, MID[z]!, f);
+      for (let y = 0; y < sy; y++)
+        paintRow(cells, sx * (y + sy * z), 0, sx, MID[y]!, MID[z]!, MID, f);
     return this;
   }
 
@@ -327,30 +334,27 @@ export class Volume {
   }
 }
 
-/** The middles of cells of which there are `n` to a block, in blocks. */
-const between = (cells: number, n: number): Float64Array =>
-  Float64Array.from({ length: cells }, (_, i) => (i + 0.5) / n);
+/** The same in blocks where there are so many cells to one. */
+const FINER = new Map<number, readonly number[]>();
+function middles(n: number): readonly number[] {
+  let l = FINER.get(n);
+  if (!l) FINER.set(n, (l = kept(1024, (i) => (i + 0.5) / n)));
+  return l;
+}
 
 /**
  * One with `n` cells to a block along each side: what a `Volume` is while something is sculpted
  * `finely`. All that is asked of it, and all it asks, is in blocks.
  */
 export class Fine extends Volume {
-  /** Which blocks are of one thing all through, as nearly all of them are: what is outside of a thing, or
-   * inside of it. A shape is asked about nine places in such a one, its middle and its corners, and about
-   * all the cells of it only if it has not the same to say of each. */
-  private readonly even: Uint8Array;
-
   constructor(
     sx: number,
     sy: number,
     sz: number,
     readonly n: number,
     cells = new Uint8Array(sx * sy * sz * n * n * n),
-    even?: Uint8Array,
   ) {
     super(sx, sy, sz, cells);
-    this.even = even ?? new Uint8Array(sx * sy * sz).fill(1);
   }
 
   /** The same with those cells for its blocks. */
@@ -372,98 +376,36 @@ export class Fine extends Volume {
   }
 
   override clone(): Volume {
-    const { sx, sy, sz, n, cells, even } = this;
-    return new Fine(sx, sy, sz, n, cells.slice(), even.slice());
+    const { sx, sy, sz, n, cells } = this;
+    return new Fine(sx, sy, sz, n, cells.slice());
   }
 
+  /**
+   * Every cell is asked about by itself, those all of one thing too: a guess about a whole block by a few
+   * of its cells takes as many questions as there are cells in it, two to a side, and saves none.
+   */
   override shape(f: Shape, box?: Box): this {
-    return this.over(f, false, box);
+    return this.asks(shapeRow, f, box);
   }
 
-  /** Ask a shape about every block in a box, or only about those that are not `bare` of anything. */
-  private over(
+  override paint(f: Shape): this {
+    return this.asks(paintRow, f);
+  }
+
+  private asks(
+    row: Row,
     f: Shape,
-    bare: boolean,
     [x0, y0, z0, x1, y1, z1]: Box = [0, 0, 0, this.sx, this.sy, this.sz],
   ): this {
-    const { sx, sy, n, even, cells } = this;
-    const mid = between(Math.max(x1, y1, z1) * n, n);
-    for (let z = z0; z < z1; z++)
-      for (let y = y0; y < y1; y++) {
-        const row = sx * (y + sy * z);
-        const first = sx * n * n * (y + sy * n * z);
-        for (let x = x0; x < x1; x++) {
-          if (bare && even[row + x] === 1 && cells[first + x * n] === 0) continue;
-          if (!this.whole(row + x, x * n, y * n, z * n, mid, f))
-            this.each(row + x, x * n, y * n, z * n, mid, f);
-        }
-      }
-    return this;
-  }
-
-  /** Whether the `b`th block, its first cell being at `x`, `y`, `z`, is of one thing and stays so; then it is
-   * of what a shape has to say of it. */
-  private whole(b: number, x: number, y: number, z: number, mid: Float64Array, f: Shape): boolean {
-    if (this.even[b] === 0) return false;
-    const { cells, n } = this;
-    const X = this.sx * n;
-    const layer = X * this.sy * n;
-    const o = x + X * y + layer * z;
-    const was = cells[o]!;
-    const h = n >> 1;
-    const m = f(mid[x + h]!, mid[y + h]!, mid[z + h]!, was);
-    const [xa, xb] = [mid[x]!, mid[x + n - 1]!];
-    const [ya, yb] = [mid[y]!, mid[y + n - 1]!];
-    const [za, zb] = [mid[z]!, mid[z + n - 1]!];
-    const same =
-      f(xa, ya, za, was) === m &&
-      f(xb, yb, zb, was) === m &&
-      f(xb, ya, za, was) === m &&
-      f(xa, yb, zb, was) === m &&
-      f(xa, yb, za, was) === m &&
-      f(xb, ya, zb, was) === m &&
-      f(xb, yb, za, was) === m &&
-      f(xa, ya, zb, was) === m;
-    if (same && m !== was)
-      for (let k = 0; k < n; k++)
-        for (let j = 0; j < n; j++) {
-          const p = o + j * X + k * layer;
-          for (let i = 0; i < n; i++) cells[p + i] = m;
-        }
-    return same;
-  }
-
-  /** Ask about every cell of a block. */
-  private each(b: number, x: number, y: number, z: number, mid: Float64Array, f: Shape): void {
     const { cells, n } = this;
     const X = this.sx * n;
     const Y = this.sy * n;
-    let first = -1;
-    let even = 1;
-    for (let k = z; k < z + n; k++)
-      for (let j = y; j < y + n; j++) {
-        const row = X * (j + Y * k);
-        for (let i = x; i < x + n; i++) {
-          const m = f(mid[i]!, mid[j]!, mid[k]!, cells[row + i]!);
-          cells[row + i] = m;
-          if (first < 0) first = m;
-          else if (m !== first) even = 0;
-        }
-      }
-    this.even[b] = even;
-  }
-
-  /** So much of each block, from one corner up to the other in cells, has been filled: those of which that
-   * is not all are of one thing no more, as far as one knows. */
-  private fills(from: readonly number[], to: readonly number[]): void {
-    const { even, sx, sy, n } = this;
-    const [x0, y0, z0] = from.map((v) => Math.floor(v / n)) as [number, number, number];
-    const [x1, y1, z1] = to.map((v) => Math.ceil(v / n)) as [number, number, number];
-    const all = (b: number, k: number): boolean => b * n >= from[k]! && (b + 1) * n <= to[k]!;
-    for (let z = z0; z < z1; z++)
-      for (let y = y0; y < y1; y++)
-        for (let x = x0; x < x1; x++)
-          even[x + sx * (y + sy * z)] = all(x, 0) && all(y, 1) && all(z, 2) ? 1 : 0;
+    const mid = middles(n);
+    const from = x0 * n;
+    for (let z = z0 * n; z < z1 * n; z++)
+      for (let y = y0 * n; y < y1 * n; y++)
+        row(cells, from + X * (y + Y * z), from, x1 * n, mid[y]!, mid[z]!, mid, f);
+    return this;
   }
 
   override box(
@@ -485,7 +427,6 @@ export class Fine extends Volume {
     for (let z = from[2]!; z < to[2]!; z++)
       for (let y = from[1]!; y < to[1]!; y++)
         this.cells.fill(m, X * (y + Y * z) + from[0]!, X * (y + Y * z) + to[0]!);
-    this.fills(from, to);
     return this;
   }
 
@@ -547,10 +488,6 @@ export class Fine extends Volume {
     ] as unknown as Box);
   }
 
-  override paint(f: Shape): this {
-    return this.over((x, y, z, was) => (was === 0 ? 0 : f(x, y, z, was)), true);
-  }
-
   /** Put another one into it that is as fine, its corner at a place. */
   override stamp(v: Volume, ox: number, oy: number, oz: number): this {
     const { n } = this;
@@ -561,10 +498,7 @@ export class Fine extends Volume {
       for (let y = Math.max(0, -b); y < d && y + b < Y; y++)
         for (let x = Math.max(0, -a); x < w && x + a < X; x++) {
           const m = v.cells[x + w * (y + d * z)]!;
-          if (!m) continue;
-          this.cells[x + a + X * (y + b + Y * (z + c))] = m;
-          const at = (cell: number): number => Math.floor(cell / n);
-          this.even[at(x + a) + this.sx * (at(y + b) + this.sy * at(z + c))] = 0;
+          if (m) this.cells[x + a + X * (y + b + Y * (z + c))] = m;
         }
     return this;
   }
