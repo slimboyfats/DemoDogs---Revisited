@@ -188,7 +188,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Nothing in V3 flickers.** Where the side of one bit of the ground meets the corners of others there is a hair of a gap:
   each rectangle is drawn a `HAIR` wider for that, and the sky is the ground where one looks down (`UNDERFOOT`). What is
   smaller than a point is mixed, never picked: the ground from afar mixes up to four of its blocks, a crowd far off has calmer
-  colours (`MANY`). Three scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
+  colours (`MANY`). Four scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
+  `shimtruth.mjs` (the same beside the best picture there can be, so one sees which of it has to and which has not),
   `popin.mjs` (what comes late: the live picture against the finished one), `blink.mjs` (what is there for one picture only).
 - **V3's open ground has its shape painted on** (world/leans.ts), as it is flat to drive on. `Leans` says how much light a
   slope throws back that goes up so much away from the sun (`light`; `hills`, `waves` for how much it goes up), and
@@ -201,10 +202,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Who sits in V3's stands are dogs, never specks.** One list says who sits where on a grandstand (`SEATS` in
   models/crowd.ts; `onTier` in models/stadium.ts for the tiers), and both ways to draw them go by it: near by each is a
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
-  thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
-  number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
-  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they are of its
-  colour, on seats and walls darker than a vehicle of that side (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
+  thing's `Model.crowd`), dogs of a few boxes made for that, and further off one painted rectangle each (`DOES`, `picture`).
+  On that the seats beside a dog are painted too, up to the next dog: inside a rectangle a point has as much of each block in
+  it as it takes in (`FAR_FS` in shaders.ts, up to four each way), while at the edge of a box it is one or the other, and a
+  whole stand of those flickers. In such a mesh the fourth number of a rectangle says whose it is, so each still hops by
+  itself: `Cheers` (engine/cheers.ts) here and `CROWD` in the shaders are one and the same sum, the wave that goes round an
+  arena included. Behind a home they are of its colour, on seats and walls darker than a vehicle of that side (`Place.home`,
+  `ENDS`, `HOLDS`, `BENCHES`; from afar the materials `jersey` and `bench`: seats of another colour need theirs there too),
   and along the sides teal, mint and white, nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
   cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
