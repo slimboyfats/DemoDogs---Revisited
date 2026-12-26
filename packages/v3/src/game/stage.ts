@@ -116,9 +116,11 @@ export class Stage {
 
   /** Whether something great goes off for somebody who drives into it or blows it up: at any time for whoever
    * drives. To the others it is as good as a rock as long as it is not to begin: they pass by there all the
-   * time, and most rockets went up while something else was on, or before there was anything. */
+   * time, and most rockets went up while something else was on, or before there was anything. A row that
+   * comes at somebody's planet can be stopped whenever that is. */
   yields(by: Vehicle | null, launches?: Kind['launches']): boolean {
-    return Boolean(by?.driven) || (MIDDLE.has(launches) ? this.idle : this.opens);
+    if (by?.driven || (launches === 'row' && this.middle?.going)) return true;
+    return MIDDLE.has(launches) ? this.idle : this.opens;
   }
 
   /** What there is in the great things of an arena now for one that nobody drives. */
