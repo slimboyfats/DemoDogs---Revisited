@@ -44,6 +44,7 @@ import { Firsts } from './ui/firsts';
 import { Ghost } from './ui/ghost';
 import { Gifts } from './ui/gifts';
 import { Guest } from './ui/guest';
+import { Pads } from './ui/pads';
 import { Hud } from './ui/hud';
 import { Ink } from './ui/ink';
 import { keep, kept, whoami, withBones } from './ui/keep';
@@ -425,6 +426,10 @@ async function play(open: Site): Promise<void> {
   const hud = new Hud(game, buttons, coach, new Ink(r.signs), () => set.raced - 1);
   const lights = new Ready(game, buttons.boost);
   const ghost = new Ghost();
+  const pads = new Pads(
+    () => !$('#hud').hidden && Boolean(settings.hidden),
+    () => (coach.pad = true),
+  );
   /** Another world may be another kind of game. */
   const seats = (): void => {
     const { bout } = game;
@@ -642,7 +647,12 @@ async function play(open: Site): Promise<void> {
       dressing.suits();
     },
     elsewhere,
-    play: (make) => void wipe.over(() => start(make)),
+    // (they see what they picked join its side first)
+    play: async (make) => {
+      const secs = online || !wipe.comes ? 0 : game.joins.begins();
+      if (secs) await new Promise((goes) => setTimeout(goes, secs * 1000));
+      void wipe.over(() => start(make));
+    },
     anew: () => {
       if (!own) return;
       const rules = rulesOf(own);
@@ -1102,6 +1112,7 @@ async function play(open: Site): Promise<void> {
     const own = worked;
     worked = 0;
     speaker?.step();
+    pads.step(t);
     online?.frame(t);
     standings.step(ms);
     if (online && standings.open) standings.along(online.company);

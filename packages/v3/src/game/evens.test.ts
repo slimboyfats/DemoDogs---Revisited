@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Bout } from './bout';
 import { Evens } from './evens';
 import type { Game } from './game';
+import { EVERYTHING } from './unpacks';
 import type { Vehicle } from './vehicle';
 
 /** A round that stands like this: how many cubes each side has, or each one if they are on their
@@ -16,7 +17,7 @@ function stands(
     (team, i) => ({ team, driven: i < many, alive: true, x: 0, y: 0 }) as Vehicle,
   );
   const people = all.slice(0, many);
-  const game = { time: 1, vehicles: all, people, skill: 1 } as unknown as Game;
+  const game = { time: 1, vehicles: all, people, skill: 1, box: EVERYTHING } as unknown as Game;
   const bout = {
     teams,
     rules: teams ? 'teams' : 'solo',

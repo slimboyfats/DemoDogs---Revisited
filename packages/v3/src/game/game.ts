@@ -42,6 +42,7 @@ import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
+import { Joins } from './joins';
 import { Magnets } from './magnets';
 import { matters } from './matters';
 import { Podium } from './podium';
@@ -457,6 +458,8 @@ export class Game {
   private readonly healing: Healing;
   /** Those that are put together before one's eyes. */
   readonly magnets = new Magnets(this);
+  /** And the one that is driven here turns into the colours of its side. */
+  readonly joins = new Joins(this);
   /** Who shoots off as the lights turn green. */
   readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
@@ -1106,6 +1109,7 @@ export class Game {
     const tick = this.tick++;
     if (this.stacks) return this.counted(this.stacks, tick);
     this.magnets.step();
+    this.joins.step();
     if (!this.waiting) this.count();
     const running = !this.waiting && this.race.running;
     for (let i = 0; i < this.vehicles.length; i++) {
@@ -2931,7 +2935,7 @@ export class Game {
     for (const v of this.vehicles) {
       // one of them throws a long shadow
       if (v.away || v.taken?.hides || !within(grown(area, 130), v.x, v.y)) continue;
-      const made = this.magnets.draws(r, v);
+      const made = this.magnets.draws(r, v) || this.joins.draws(r, v);
       if (this.flickers(v)) continue;
       const is = this.shown(v);
       const { load } = v;

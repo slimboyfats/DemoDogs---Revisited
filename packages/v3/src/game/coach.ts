@@ -139,6 +139,8 @@ const AFTER: readonly Lesson[] = [
     when: (game, { brings }) => (brings[mine(game)] ?? 0) > LOADED && loaded(game) < LOADED,
   },
 ];
+/** What whoever has done it knows, told or not: each of these counts from nothing in every round. */
+const DONE = [...FIRST, ...AFTER].filter((l) => l.counts && l.id !== 'drive');
 /** What the make one drives can do and no other: once for each of them, while the button is for that. */
 const own = ({ me, race }: Game, { tricks }: Bout): Lesson[] => {
   const row = tricks.first(me) ? tricks.row(me) : null;
@@ -260,6 +262,8 @@ interface Told {
  * rounds nothing at all. Only to be read: no rule asks for it.
  */
 export class Coach {
+  /** Whether they have a gamepad in their hands. */
+  pad = false;
   private of: Bout | null = null;
   private told: Told | null = null;
   private rests = 0;
@@ -297,6 +301,7 @@ export class Coach {
       this.rests = -9;
     }
     if (!bout || bout.over) return '';
+    this.notes(bout);
     const { clock } = race;
     // what the great thing of an arena asks for now comes before all else, then what is on for all of
     // them: that once, and not for a moment more after they were blown up
@@ -326,7 +331,21 @@ export class Coach {
     // (whoever plays with friends may be on the other side; alone everybody is one of their own)
     if (id !== 'drive')
       return bout.teams ? says.replace(TEAMS[0].name, TEAMS[me.team]!.name) : says;
+    if (this.pad) return 'Right trigger drives, left stick steers';
     return keys ? 'Drive with the arrows or W A S D' : 'Left thumb: point where you want to go';
+  }
+
+  /** Whoever did it by themselves, or a while after it was told, is not told once more. */
+  private notes(bout: Bout): void {
+    for (const { id, counts, by = 1 } of DONE) {
+      if (!this.knows.has(id) && counts!(this.game, bout) >= by) this.learnt(id);
+    }
+  }
+
+  private learnt(id: string): void {
+    if (this.knows.has(id)) return;
+    this.knows.add(id);
+    this.learns();
   }
 
   /** What is told makes room; what did not stand there for long enough to be read comes again. */
@@ -356,9 +375,7 @@ export class Coach {
     this.times.set(id, times);
     this.told = null;
     this.rests = clock + (id === 'drive' ? 0 : this.pause);
-    if (!done && counts && times < TIMES) return;
-    this.knows.add(id);
-    this.learns();
+    if (done || !counts || times >= TIMES) this.learnt(id);
   }
 
   /** Seconds in between with nothing said. */
@@ -403,10 +420,7 @@ export class Coach {
     for (const w of great?.parts ?? (great ? [great] : [])) {
       const [first = '', ...others] = w.tips;
       // whoever has done it has seen what comes of it
-      if (this.game.deeds.of(w.deed) && !this.told && !knows.has(first)) {
-        knows.add(first);
-        this.learns();
-      }
+      if (this.game.deeds.of(w.deed) && !this.told) this.learnt(first);
       what.push({
         id: first,
         says: first,

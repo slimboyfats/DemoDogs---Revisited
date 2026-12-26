@@ -4,6 +4,7 @@ import { aside, blankGame } from './testing';
 import type { Game } from './game';
 import type { Mind } from './minds';
 import type { Sight } from './rival';
+import { unpacked } from './unpacks';
 import { idle } from './vehicle';
 
 /** What was told in a round, each with how long it stood there. */
@@ -142,7 +143,7 @@ describe('who has never played', () => {
     alone.twist = ['none'];
     begins(alone);
     const says = listens(alone, new Coach(alone, new Set()), 40).map((t) => t.says);
-    expect(says).toContain('Smash things: the blocks fly to you');
+    expect(says).toContain('The biggest pile at the end wins');
     expect(says.some((s) => /dome|planet/i.test(s))).toBe(false);
   });
 
@@ -150,6 +151,41 @@ describe('who has never played', () => {
     begins(game);
     const [first] = listens(game, new Coach(game, new Set()), 1, true);
     expect(first!.says).toBe('Drive with the arrows or W A S D');
+  });
+});
+
+describe('who has just begun to unpack it', () => {
+  const { game } = blankGame('bruiser', undefined, 'arena');
+  const knows = new Set<string>();
+  /** What is said in the next round of theirs. */
+  const round = (rounds: number, seconds: number): string[] => {
+    game.unpacks = () => unpacked(rounds);
+    begins(game);
+    return listens(game, new Coach(game, knows), seconds).map((t) => t.says);
+  };
+
+  it('is told in the first round what all of it is about and nothing else', () => {
+    const says = round(0, 60);
+    expect(says.length).toBeGreaterThan(2);
+    for (const s of says) expect(s).toMatch(/^(Left thumb|Smash |Bring your|Most blocks)/);
+  });
+
+  it('knows what they did a while after they were told, and is not told of it again', () => {
+    // (whoever drives here brings something home and robs somebody in a minute)
+    expect([...knows]).toEqual(expect.arrayContaining(['drive', 'smash', 'home', 'prey']));
+    const says = round(1, 30);
+    for (const s of says) expect(s).not.toMatch(/^(Left thumb|Smash |Bring your)/);
+  });
+
+  it('is told what was in a present once it is open, and no sooner', () => {
+    game.unpacks = () => unpacked(3);
+    begins(game);
+    const coach = new Coach(game, knows);
+    const { present } = game.bout!;
+    expect(present!.is).toBe('arms');
+    expect(coach.says(false)).not.toMatch(/MISSILE/);
+    while (present!.shut) game.step({ ...idle(), gas: 1 });
+    expect(coach.says(false)).toBe('A MISSILE! Point at somebody, press the yellow ring');
   });
 });
 
