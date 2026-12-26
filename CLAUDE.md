@@ -950,7 +950,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   before one's eyes, so ask for it in time (`readies`, `soon`, `may`), and one builder makes all of it (`sculptor` in work/pool.ts).
   Whoever puts something on the chip that is worn says its name (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse, and
   whoever has another one stand there for a moment hands its `Look` to `Fines.stands` as well (`Swaps.looks`). What was made while one came
-  down is seen from when it sits down (`sits`), and other arenas are laid in only after all of these (`wants`).
+  down is seen from when it sits down (`sits`).
+- **Light bends over a V3 vehicle, and from right before it its blocks are half as big** (game/fines.ts; `?fine=none`: neither). In a round
+  it has its own blocks, as those are what it has to lose (`drives`); who stands before one's eyes on the first screen, in the wardrobe and
+  on the podium is finer, with all they wear (`lookOf`). Nothing is modelled twice: the same shapes are asked about places in between
+  (`finely`, engine/volume.ts), so write a slope by where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which
+  way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
+  is handed to the chip (`upload`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`); one builder makes it all.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

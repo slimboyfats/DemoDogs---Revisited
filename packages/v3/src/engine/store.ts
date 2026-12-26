@@ -69,11 +69,11 @@ export interface Handle {
   seen: number;
 }
 
-/** A picture of something in blocks that are smaller than its own. */
+/** Another picture of something, that light bends over (engine/polish.ts). */
 export interface Finer {
   readonly h: Handle;
-  /** What makes them that small. */
-  readonly small: Mat4;
+  /** What makes its blocks small enough, if they are smaller than its own. */
+  readonly small: Mat4 | null;
 }
 
 /** How many batches (engine/batch.ts) may be put together at a time. */

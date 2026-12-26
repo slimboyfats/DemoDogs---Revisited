@@ -50,18 +50,21 @@ describe('in finer blocks', () => {
     expect(many(finer.parts) / 8 / many(own.parts)).toBeLessThan(1.1);
   });
 
-  it('is made of each part that asks for it by its name', () => {
+  it('is made of each part that asks for it by its name, and in a round of all it looks like as it runs', () => {
     const r = { upload: (_: Mesh, __: number, of = '') => ({ of }) } as unknown as Renderer;
     for (const make of MAKES) {
       const { models, frames } = makeStock(r, assembled(make), make);
-      const all = fine(make, 1);
-      for (const h of new Set<Handle>(models.map((m) => m.h))) {
-        const [name, i] = h.of.split('#');
-        expect(name).toBe(make);
-        expect(all[Number(i)], h.of).toBeTruthy();
-      }
-      // what runs round is only seen from there while it stands still
-      for (const h of frames.flat()) if (!models.some((m) => m.h === h)) expect(h.of).toBe('');
+      const [own, half] = [fine(make, 1), fine(make, 2)];
+      expect(half).toHaveLength(models.length);
+      for (const [l, there] of [
+        [models.map((m) => m.h), half],
+        [[...models.map((m) => m.h), ...frames.flat()], own],
+      ] as const)
+        for (const { of } of new Set<Handle>(l)) {
+          const [name, i] = of.split('#');
+          expect(name).toBe(make);
+          expect(there[Number(i)], of).toBeTruthy();
+        }
     }
   });
 

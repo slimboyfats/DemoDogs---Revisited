@@ -33,9 +33,10 @@ const ROWS = new List();
 /** The blade of a plough: how far ahead of the nose it is, how much higher up while it waits, and how much
  * smaller it is folded. */
 const BLADE = { x: 16, up: 8, small: 0.52 } as const;
-/** How far behind the nose the horns and the sting begin; and how much further in the sting is where one picks
- * a vehicle: it points at whoever looks at it there, and would go out of the picture. */
-const NOSE = { horns: 6, sting: 9, in: 20 } as const;
+/** How far behind the nose the horns and the sting begin; how much further in the sting is where one picks a
+ * vehicle: it points at whoever looks at it there, and would go out of the picture; and for how many blocks more
+ * ahead there has to be room there for the horns, that go out to the sides as well. */
+const NOSE = { horns: 6, sting: 9, in: 20, out: 16 } as const;
 /** And so far ahead of its nose goes the gun a tank has anyway. */
 const BARREL = 26;
 /** Where the ring for the bubbles stands: so far before its tail, and so far under the top of it. */
@@ -71,7 +72,7 @@ export interface Juts {
 export function jutsOf(make: Make | null, high: number, hat: number): Juts {
   const NONE: Juts = { ahead: 0, behind: 0, up: 0, hat };
   const kind = make && TRICKS[make].kind;
-  if (kind === 'rush') return { ...NONE, ahead: HORNS.long - NOSE.horns };
+  if (kind === 'rush') return { ...NONE, ahead: HORNS.long - NOSE.horns + NOSE.out };
   if (kind === 'darts') return { ...NONE, ahead: STING.long - NOSE.sting - NOSE.in };
   if (kind === 'plough') return { ...NONE, ahead: (BLADE.x + PLOUGH.deep / 2) * BLADE.small };
   if (kind === 'gun') return { ...NONE, ahead: BARREL };

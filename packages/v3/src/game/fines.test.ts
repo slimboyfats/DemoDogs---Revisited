@@ -39,8 +39,9 @@ function there(): {
   } as unknown as Renderer;
   const pool = {
     many: true,
+    // (somebody lays in what the arenas are built of meanwhile)
     get load(): number {
-      return jobs.length;
+      return jobs.length + 1;
     },
     do: (job: Asked['job'], then: (done: Done['fine']) => void, rank: () => number): void => {
       const is: Asked = {
@@ -167,7 +168,6 @@ it('is made one after another for all others while nobody has anything else to d
   const { fines, r, jobs, chip, asked } = there();
   fines.may(['wasp', 'skitter', 'wasp', 'mule']);
   const looks = (): unknown => fines.stands(r, [['hat-cone']]);
-  expect(fines.wants).toBe(true);
   looks();
   // what one looks at comes first
   expect(asked()).toEqual(['hat-cone']);
@@ -186,12 +186,6 @@ it('is made one after another for all others while nobody has anything else to d
   void fines.soon(['skitter']);
   expect(jobs).toHaveLength(1);
   expect(jobs[0]!.rank()).toBeLessThan(0);
-  // and as all of them are there whoever comes after them is next (work/stock.ts)
-  while (fines.wants) {
-    jobs[0]?.does();
-    looks();
-  }
-  expect(fines.has(['wasp', 'skitter', 'mule'])).toBe(true);
 });
 
 it('gives back the room as a round begins, but for what one drives oneself', () => {
@@ -214,6 +208,58 @@ it('gives back the room as a round begins, but for what one drives oneself', () 
   // and it is there at once when one is back
   expect(fines.stands(r, [TRUCK]).size).toBe(3);
   expect(jobs).toHaveLength(0);
+});
+
+describe('whoever is in a round', () => {
+  it('has its own blocks in that light: made before all one may look at, and all of it there as it begins', () => {
+    const { fines, r, jobs, asked } = there();
+    fines.may(['wasp']);
+    fines.drives(r, ['bigpaw', 'mule@1', 'tank@0', 'mule@1']);
+    // one looks at somebody else on the first screen meanwhile
+    const looks = (): unknown => fines.stands(r, []);
+    looks();
+    expect(asked()).toEqual(['bigpaw']);
+    expect([jobs[0]!.job.n, jobs[0]!.rank() > 0]).toEqual([1, true]);
+    jobs[0]!.does(3);
+    looks();
+    looks();
+    expect(asked()).toEqual(['mule@1']);
+    // off to the lights: that presses now, and so does what nobody was asked for yet
+    fines.leaves(r, []);
+    fines.drives(r, ['bigpaw', 'mule@1', 'tank@0'], true);
+    expect(asked()).toEqual(['mule@1', 'tank@0']);
+    expect(jobs.every((j) => j.rank() < 0)).toBe(true);
+    const seen = fines.fights(r);
+    expect([...seen.keys()]).toEqual(['bigpaw#0', 'bigpaw#1', 'bigpaw#2']);
+    expect([...seen.values()].every((f) => f.small === null)).toBe(true);
+    expect(fines.fights(r)).toBe(seen);
+    // one more a picture goes to the chip
+    for (const j of [...jobs]) j.does();
+    expect([fines.fights(r).size, fines.fights(r).size]).toEqual([4, 5]);
+    expect(jobs).toHaveLength(0);
+  });
+
+  it('keeps that for as long as it is in one after another, and nobody else does', () => {
+    const { fines, r, jobs, chip } = there();
+    fines.drives(r, ['mule@1', 'tank@0'], true);
+    const [mule, tank] = [...jobs];
+    mule!.does();
+    fines.fights(r);
+    fines.drives(r, ['mule@1', 'wasp@0']);
+    expect([...fines.fights(r).keys()]).toEqual(['mule@1#0']);
+    // that one is of no use to anybody now
+    expect(tank!.rank()).toBe(Infinity);
+    tank!.does();
+    fines.drives(r, ['wasp@0'], true);
+    expect([fines.fights(r).size, chip.size]).toEqual([0, 0]);
+  });
+
+  it('is as it always is if nobody asks for more', () => {
+    const { fines, r, jobs } = there();
+    fines.on = false;
+    fines.drives(r, TRUCK, true);
+    expect([fines.fights(r).size, jobs.length]).toEqual([0, 0]);
+  });
 });
 
 it('has no more on the chip than there is room for, and what is looked at stays', () => {

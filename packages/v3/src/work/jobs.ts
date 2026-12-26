@@ -8,7 +8,7 @@ import { Fine, finely, Volume } from '../engine/volume';
 import { GARAGE, MAKES, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
 import { listsOf, seatsOf, type Seats } from '../game/seats';
-import type { Vehicle } from '../models/kit';
+import { picturesOf, type Vehicle } from '../models/kit';
 import { clad } from '../models/liveries';
 import { coated } from '../models/paints';
 import { portrayed, type Sitter } from '../models/portraits';
@@ -46,8 +46,9 @@ export type Job =
   | { kind: 'vehicle'; make: Kin }
   /** The same in a coat of paint one won. */
   | { kind: 'painted'; make: Make; paint: Paint }
-  /** All the parts of that in blocks `n` times as small, or of one of the THINGS: for who looks at it
-   * from right before it (game/fines.ts). `name`: a make, `+` its coat of paint, `@` its side. */
+  /** All the parts of that in blocks `n` times as small and with the light bent over them, or of one of the
+   * THINGS (game/fines.ts). `name`: a make, `+` its coat of paint, `@` its side. In its own blocks (1) it is
+   * driven, and what runs round is there as well. */
   | { kind: 'fine'; name: string; n: number }
   /** A small picture of something there is to win, so many points wide and high and with a line round
    * it. */
@@ -84,7 +85,8 @@ export interface Done {
   beyond: Hills;
   vehicle: Assembled;
   painted: Assembled;
-  /** One for each part, in the order it has them in; none for one that looks like one before it. */
+  /** One for each part, in the order it has them in (`picturesOf`); none for one that looks like one before
+   * it. */
   fine: { readonly fine: readonly (Mesh | null)[] };
   portrait: { readonly dots: Uint8ClampedArray };
   square: SquareMade;
@@ -122,9 +124,11 @@ function dressed(name: string): Vehicle {
 }
 
 function fineOf(name: string, n: number): (Mesh | null)[] {
-  const all = finely(n, () =>
-    name in THINGS ? [THINGS[name]!()] : dressed(name).parts.map((p) => p.vol),
-  );
+  const all = finely(n, () => {
+    if (name in THINGS) return [THINGS[name]!()];
+    const made = dressed(name);
+    return n > 1 ? made.parts.map((p) => p.vol) : picturesOf(made);
+  });
   return all.map((v, i) => {
     if (all.indexOf(v) < i) return null;
     const own = v instanceof Fine ? v.opened() : v;

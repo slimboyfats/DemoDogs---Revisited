@@ -28,6 +28,13 @@ export interface Vehicle {
   readonly size: Vec3;
 }
 
+/** All there are pictures of in one, in the order they are called by (`partOf` in game/rig.ts): its parts, and
+ * behind them what those that run round look like a moment later. */
+export const picturesOf = ({ parts }: Vehicle): Volume[] => [
+  ...parts.map((p) => p.vol),
+  ...parts.flatMap((p) => p.frames ?? []),
+];
+
 /** A line through points, straight between them and level past its ends. */
 export function curve(points: readonly (readonly [number, number])[]): (x: number) => number {
   return (x) => {

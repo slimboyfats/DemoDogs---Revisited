@@ -42,15 +42,17 @@ export function makeStock(
     }
     return m;
   };
+  const { parts } = vehicle;
+  let n = parts.length;
   return {
     ...{ of, vehicle },
-    models: vehicle.parts.map((p, i) => model(p.name, p.vol, partOf(of, i), under?.parts[i]!.vol)),
-    frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v).h)),
+    models: parts.map((p, i) => model(p.name, p.vol, partOf(of, i), under?.parts[i]!.vol)),
+    frames: parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v, partOf(of, n++)).h)),
   };
 }
 
-/** What a part of a make is called where finer pictures are made: the first of those that look the same
- * speaks for all of them. */
+/** What one picture of a make is called where others are made of it (game/fines.ts), the `i`th of them
+ * (`picturesOf` in models/kit.ts): the first of those that look the same speaks for all of them. */
 export const partOf = (make: string, i: number): string => `${make}#${i}`;
 
 /** Nobody drives any of these any more, nor will. */

@@ -96,6 +96,11 @@ void main() {
       + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x)
       + mix(vec3(1.0), sqrt(color), 0.25) * cloud * coat * lit * 0.8
       + color * glow * 4.4;
+    // light lies across paint and glass in two strokes, still over the ground: whoever drives has them run
+    // over the roof
+    float t = sin(dot(at.xy, vec2(0.046, 0.06)) + r.x * 2.6 + r.y * 1.7);
+    float light = smoothstep(0.76, 0.86, t) + 0.5 * smoothstep(0.36, 0.43, t) * smoothstep(0.58, 0.51, t);
+    c += mix(HORIZON, HORIZON * sqrt(color), 0.35) * light * coat * lit * max(n.z, 0.2) * 0.7;
   }
   // one that was just struck is white for a moment
   c += v_own.rgb - 1.0;
