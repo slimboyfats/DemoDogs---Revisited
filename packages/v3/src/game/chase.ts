@@ -1,10 +1,11 @@
 import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
-import { looksAt, type Looks } from '../world/pitch';
+import { type Arena, looksAt, type Looks } from '../world/pitch';
 import { BESIDE, type Bout } from './bout';
 import type { Game } from './game';
 import { FULL } from './load';
 import type { Sort } from './prizes';
+import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
 /**
@@ -120,6 +121,19 @@ export function eyeOf({ at, away, tilt, heading = 0 }: Camera): Vec3 {
     at[1] - Math.cos(heading) * flat,
     at[2] + Math.sin(tilt) * away,
   ];
+}
+
+/** About where that picture is taken from where a vehicle is picked, before there is any to be seen. */
+export function dawn({ poses }: Arena, { hull, mid }: Spec, aspect: number): Camera {
+  const { x, y, a, round } = poses;
+  const tall = Math.max(1, (hull.high + 12) / 36);
+  const heading = looksAt(a, round);
+  const aside = aspect < 1 ? 0 : SHOWS.aside * aspect * tall;
+  return {
+    at: [x + Math.cos(heading) * aside, y - Math.sin(heading) * aside, mid + 4],
+    away: aspect < 1 ? STRIP.away : SHOWS.away * tall,
+    ...{ tilt: SHOWS.tilt, heading, lens: SHOWS.lens, near: NEAR, far: FAR },
+  };
 }
 
 /** What it goes by of a game; there is something to be seen before there is any (opening.ts). */

@@ -38,7 +38,7 @@ import { wav } from './sound/tape';
 import { outdated } from './net/build';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
 import { Online, type Told } from './online';
-import { Opening } from './opening';
+import { dawns, Opening } from './opening';
 import { Board } from './ui/board';
 import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
@@ -251,6 +251,14 @@ const settled = ({ over, mission, bout }: Game, counting: Counting, cup = false)
 
 /** Wait until the page has shown what it was given. */
 const shown = (): Promise<void> => new Promise((next) => setTimeout(next, 16));
+/** The page waits for that, and does one bit after another meanwhile of what is to be done anyway. */
+const waits = async (all: Promise<unknown>, does: Iterator<void>): Promise<void> => {
+  let there = false;
+  void all.then(() => (there = true));
+  while (!there && !does.next().done)
+    await Promise.race([all, new Promise((next) => setTimeout(next))]);
+  await all;
+};
 
 const buttons = Object.fromEntries(BUTTONS.map((b) => [b, $(`#${b}`)])) as Record<
   Button,
@@ -295,46 +303,52 @@ async function play(open: Site): Promise<void> {
   addEventListener('pointerup', touched, { once: true });
   /** Whether whoever is here came by a friend's link. */
   const asked = (): boolean => Boolean(server && roomOf(location));
-  /** An arena one is in before all of it is built: once there is what one drives there. */
-  const founds = async ({ layout }: Site, make: Make, wears: Hat | null): Promise<Scene> => {
+  /** An arena one is in before all of it is built: once there is what one drives there. Nobody sees any
+   * other meanwhile. And what is left of what its first picture takes. */
+  const founds = async (
+    { layout }: Site,
+    make: Make,
+    wears: Hat | null,
+  ): Promise<readonly [Scene, Iterator<void>]> => {
     const { name } = layout;
     const world = new Scene(r, pool, layout, true);
     const { hours } = worldOf(name);
     if (hours) world.mood = days.next(name, hours);
     for (const m of MAKES) if (m !== make) void soon(m, true).then(() => stocks.readies(m));
     mine = make;
-    await hurried([...rides(make), ...hatOf(wears)], true);
-    return world;
+    const does = dawns(r, world, make);
+    await waits(hurried([...rides(make), ...hatOf(wears)], true), does);
+    return [world, does];
   };
   /** One is in there from the first moment on that there is something to be seen of it, which `seen` is told,
    * until there is all that a round has need of. */
   const looksOn = async (
-    world: Scene,
+    [world, does]: readonly [Scene, Iterator<void>],
     { round, much }: Site,
     told: Told,
     [stock, wears, to]: readonly [(make: Make) => Stock, Hat | null, HTMLElement | null],
     seen: () => void,
   ): Promise<{ readonly make: Make; readonly time: number }> => {
     const own = (opening = new Opening(r, world, stock, wears, mine));
-    for (let asked = false; own.ready < 1; await shown()) {
-      told(own.ready);
-      if (!asked && r.built) r.asks();
-      asked ||= r.built;
+    for (let is = own.makes(); is < 1; is = own.makes()) {
+      told(is);
+      does.next();
+      await shown();
     }
-    const waits = (early = new Early('.step, #dots button, [data-full]', to));
+    const till = (early = new Early('.step, #dots button, [data-full]', to));
     picker.at(world.name, cup());
     picker.open = true;
     own.begins((dt) => {
-      waits.told(much());
-      waits.step(dt);
+      till.told(much());
+      till.step(dt);
     });
     blind = false;
     seen();
     await round;
-    waits.full();
+    till.full();
     // it takes a moment until the game is there. If nobody waits for that it comes when nothing moves, or
     // one would see that all of it stops
-    await Promise.race([waits.asked, own.rests()]);
+    await Promise.race([till.asked, own.rests()]);
     pool.floods();
     own.ends();
     return { make: mine, time: own.time };
@@ -345,11 +359,7 @@ async function play(open: Site): Promise<void> {
     const far = world.sees !== undefined;
     // the page does meanwhile what it can
     if (pool.many) for (const make of MAKES) void soon(make, far).then(() => stocks.readies(make));
-    let there = false;
-    void made.then(() => (there = true));
-    while (!there && !r.built) await shown();
-    if (!there) r.asks();
-    await made;
+    await waits(made, r.readies());
     // to stand it all up takes a while
     pool.floods();
     return world;
@@ -390,11 +400,12 @@ async function play(open: Site): Promise<void> {
   let from: { readonly make: Make; readonly time: number } | null = null;
   let world: Scene;
   if (open.round) {
-    [world] = await Promise.all([founds(open, ride, hat), painting]);
+    const [there] = await Promise.all([founds(open, ride, hat), painting]);
+    [world] = there;
     offers(set.stash.fresh);
     const stock = (make: Make): Stock => stocks.of(make, make === ride && paint ? paint : null);
     const to = asked() ? $('#online') : null;
-    from = await looksOn(world, open, builds, [stock, hat, to], () => (loading.hidden = true));
+    from = await looksOn(there, open, builds, [stock, hat, to], () => (loading.hidden = true));
   } else world = await lay(open);
   await painting;
   const game = new Game(r, pool, mine, undefined, world, stocks, days, still);
@@ -606,12 +617,13 @@ async function play(open: Site): Promise<void> {
     const { finery } = game;
     const { hat } = finery.mine;
     const open = site(name, told, [...rides(make), ...hatOf(hat)]);
-    const world = await founds(open, make, hat);
     away = true;
     game.world.leave();
+    const there = await founds(open, make, hat);
+    const [world] = there;
     const stock = (m: Make): Stock => stocks.of(m, finery.coat(m));
     await new Promise<void>((seen) => {
-      void looksOn(world, open, told, [stock, hat, null], seen).then((from) => {
+      void looksOn(there, open, told, [stock, hat, null], seen).then((from) => {
         game.visit(world, heat(), from);
         hud.visit();
         seats();
@@ -678,7 +690,7 @@ async function play(open: Site): Promise<void> {
     crowning.close();
     counting.best = (!cup() && set.bests[game.world.name]) || 0;
     hud.clear();
-    hands.drop();
+    hands.readies();
     settings.classList.toggle('cup', cup() !== null);
     $('#quit').textContent = online ? 'LEAVE' : 'MENU';
     $('#hud').hidden = $('#gear').hidden = false;
