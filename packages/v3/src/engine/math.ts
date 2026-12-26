@@ -216,9 +216,30 @@ export function sides(m: Mat4): Float64Array {
   const out = new Float64Array(20);
   for (let p = 0; p < 5; p++) {
     const sign = p % 2 ? -1 : 1;
-    const v = [0, 4, 8, 12].map((c) => m[c + 3]! + m[c + (p >> 1)]! * sign);
-    const l = Math.hypot(v[0]!, v[1]!, v[2]!);
-    v.forEach((n, i) => (out[p * 4 + i] = n / l));
+    const row = p >> 1;
+    const a = m[3]! + m[row]! * sign;
+    const b = m[7]! + m[4 + row]! * sign;
+    const c = m[11]! + m[8 + row]! * sign;
+    const l = 1 / Math.sqrt(a * a + b * b + c * c);
+    out[p * 4] = a * l;
+    out[p * 4 + 1] = b * l;
+    out[p * 4 + 2] = c * l;
+    out[p * 4 + 3] = (m[15]! + m[12 + row]! * sign) * l;
   }
   return out;
+}
+
+/**
+ * Of a row of places in the ground that lie equally far north, `y`, and reach `room` each: from where to where
+ * they are seen between these planes. `out` holds the least and the most there is to the east, and is narrowed.
+ */
+export function narrows(planes: Float64Array, y: number, room: number, out: Float64Array): void {
+  for (let p = 0; p < planes.length; p += 4) {
+    const a = planes[p]!;
+    const short = -room - planes[p + 1]! * y - planes[p + 3]!;
+    if (a > 0) out[0] = Math.max(out[0]!, short / a);
+    else if (a < 0) out[1] = Math.min(out[1]!, short / a);
+    // one that runs along the row, as whoever looks due north has two of, has all of it on one side
+    else if (short > 0) out[1] = -Infinity;
+  }
 }

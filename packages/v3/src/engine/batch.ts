@@ -215,12 +215,12 @@ export class Batch implements Brush {
   }
 
   /**
-   * A square of ground that is as level as a table, on page `own` of what is painted. Nearly all of
+   * A square of ground that is as level as a table, moved there by `m`, on page `own` of what is painted. Nearly all of
    * an arena is made of those, and none of them ever stands before another: so they need not be
    * looked over and put in order one by one with all else. Whoever hands one over has seen to it that
    * it is in the picture. Whether it is such a one: else it is to be drawn like anything.
    */
-  level(h: Handle, x: number, y: number, z: number, own: number): boolean {
+  level(h: Handle, m: Mat4, own: number): boolean {
     if (h.count !== 1 || h.glass || (this.floor && this.floor !== h)) return false;
     this.floor = h;
     const o = this.flat++ * FLOATS;
@@ -230,9 +230,9 @@ export class Batch implements Brush {
       this.floors = more;
     }
     const l = this.floors;
-    l[o + 3] = l[o + 12] = x;
-    l[o + 7] = l[o + 13] = y;
-    l[o + 11] = z;
+    l[o + 3] = l[o + 12] = m[12]!;
+    l[o + 7] = l[o + 13] = m[13]!;
+    l[o + 11] = m[14]!;
     l[o + 14] = 0;
     l[o + 15] = own;
     return true;
@@ -519,7 +519,7 @@ export class Batch implements Brush {
   }
 
   /** A call for so many runs out of one page that somebody else has put together (engine/sites.ts), none of
-   * them longer than `long`: `fills` has them follow, from its first one on. */
+   * them longer than `long`: they are to be written into `list`, two numbers each, from its first one on. */
   reserves(page: Page, n: number, long: number): Call {
     const first = this.picked;
     this.picked += n;
@@ -527,10 +527,9 @@ export class Batch implements Brush {
     return { page, first, n, long };
   }
 
-  /** `n` of those, the ones from `from` on in a list like the one here, to be the `at`th and those after it. */
-  fills(at: number, runs: Float32Array, from: number, n: number): void {
-    const { runs: all } = this;
-    for (let i = from * 2, o = at * 2, to = i + n * 2; i < to; i++) all[o++] = runs[i]!;
+  /** The runs of all the passes: another list once there is no more room in it. */
+  get list(): Float32Array {
+    return this.runs;
   }
 
   /** Have room for all runs there are. */
@@ -601,14 +600,17 @@ export class Batch implements Brush {
   }
 
   /** Draw what was picked, with a program that is at work already. */
-  show(p: Program, calls: readonly Call[], quads: number, faces: number): void {
+  show(p: Program, calls: readonly Call[]): void {
     if (!calls.length) return;
     const { gl, tally } = this;
     corners(gl, this.store.corners);
     for (const { page, first, n, long } of calls) {
-      shows(gl, quads, page.quadTex);
-      shows(gl, faces, page.faceTex);
-      gl.uniform1i(p.u('u_runs'), this.base + first);
+      const { quadAt, faceAt, quadTex, faceTex } = page;
+      shows(gl, quadAt, quadTex);
+      shows(gl, faceAt, faceTex);
+      p.many('u_quads', quadAt);
+      p.many('u_faces', faceAt);
+      p.many('u_runs', this.base + first);
       gl.drawElementsInstanced(gl.TRIANGLES, long * 6, gl.UNSIGNED_SHORT, 0, n);
       tally.calls++;
     }

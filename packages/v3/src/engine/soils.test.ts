@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { Patch } from '../world/ground';
-import { COLUMNS, full, grownTo, inFull, stemOf, thin } from './soil';
+import { COLUMNS, full, grownTo, inFull, LEVEL, stemOf, thin } from './soil';
 import { Soils, TABLES } from './soils';
 
 /** A chip that keeps what is written to which of its textures, and how. */
@@ -30,15 +30,17 @@ function patch(kinds: number, high = 12, hill = 0): Patch {
   return p;
 }
 
-test('a level square goes there in two bytes a column, and how high it is is told beside that', () => {
+test('a level square goes there in a byte and a half a column, and how high it is is told beside that', () => {
   const p = patch(5);
   const soils = new Soils(gl, 9);
   expect(soils.shows(thin(p)!)).toBe(12);
   const [{ as, bytes }] = sent as [(typeof sent)[number]];
-  expect(as).toBe('RG_INTEGER');
-  expect(bytes).toHaveLength(COLUMNS * COLUMNS * 2);
-  for (const k of [0, 1, 77, 2311, COLUMNS * COLUMNS - 1])
-    expect([...bytes.subarray(k * 2, k * 2 + 2)]).toEqual([p.top[k], p.shade[k]]);
+  expect(as).toBe('RED_INTEGER');
+  expect(bytes).toHaveLength(COLUMNS * LEVEL);
+  for (const k of [0, 1, 77, 2311, COLUMNS * COLUMNS - 1]) {
+    const two = bytes[COLUMNS * COLUMNS + (k >> 1)]!;
+    expect([bytes[k], k & 1 ? two >> 4 : two & 15]).toEqual([p.top[k], p.shade[k]]);
+  }
 });
 
 test('one with a hill in it, or with something that grows on it, is told column by column', () => {

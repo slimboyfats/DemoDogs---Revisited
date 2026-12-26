@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { Patch } from '../world/ground';
-import { M } from './materials';
+import { greens, M } from './materials';
 import { PAD, SQUARE } from './painter';
-import { COLUMNS, full, inFull, inTwo, isThin, thin, topOf } from './soil';
+import { COLUMNS, full, inFull, inOne, isThin, LEVEL, quarters, thin, topOf } from './soil';
 
 /** A stretch of ground of so many things, all of it `high`, but for where a hill is. */
 function patch(kinds: number, hill = 0, high = 12): Patch {
@@ -28,15 +28,22 @@ test('a square is told thinly, and comes to the same in full', () => {
   }
 });
 
-test('one that is level comes to the same in two bytes a column', () => {
+test('one that is level comes to the same in a byte a column, and half of one for how light it is', () => {
   const striped = patch(3);
   for (let k = 0; k < striped.top.length; k++) striped.top[k] = (k % COLUMNS) % 7 < 3 ? 3 : 4;
-  for (const p of [patch(1), patch(16), patch(200), striped]) {
-    const [two, all] = [inTwo(thin(p)!), full(p)];
-    expect(two).toHaveLength(all.length / 2);
-    for (let k = 0; k < p.top.length; k++)
-      if (two[k * 2] !== all[k * 4] || two[k * 2 + 1] !== all[k * 4 + 1])
-        expect.fail(`column ${k} is another one`);
+  const mown = patch(3);
+  for (let k = 0; k < mown.top.length; k++) mown.top[k] = (k % COLUMNS) % 38 < 19 ? 3 : 4;
+  for (const p of [patch(1), patch(16), patch(200), striped, mown]) {
+    const [one, all] = [inOne(thin(p)!), full(p)];
+    expect(one).toHaveLength(COLUMNS * LEVEL);
+    for (let j = 0, k = 0; j < COLUMNS; j++)
+      for (let i = 0; i < COLUMNS; i++, k++) {
+        // (as the painter finds it: `light` in painter.ts)
+        const two = one[(COLUMNS + (j >> 1)) * COLUMNS + (j & 1) * (COLUMNS >> 1) + (i >> 1)]!;
+        const light = i & 1 ? two >> 4 : two & 15;
+        if (one[k] !== all[k * 4] || light !== all[k * 4 + 1])
+          expect.fail(`column ${k} is another one`);
+      }
   }
 });
 
@@ -72,6 +79,36 @@ test('what is on top of a column of the square itself is found in it', () => {
     [63, 63],
   ] as const)
     expect(topOf(few, x + y * SQUARE)).toBe(p.top[x + PAD + (y + PAD) * COLUMNS]);
+});
+
+test('in which quarters of a square something grows, and none is forgotten as it is right beside one', () => {
+  /** Sand, and one block of lawn on it, so far into the square: which of its quarters are green. */
+  const lawn = (x: number, y: number): number => {
+    const p = patch(1);
+    p.top.fill(M.sand);
+    p.top[x + PAD + (y + PAD) * COLUMNS] = M.grass;
+    return quarters(thin(p)!, greens);
+  };
+  expect(lawn(-6, 20)).toBe(0);
+  for (const x of [-2, 0, 20, 28, 30, 34, 40, 66, 69])
+    for (const y of [-2, 0, 20, 28, 30, 34, 40, 66, 69]) {
+      let want = 0;
+      for (let k = 0; k < 4; k++) {
+        const [u, v] = [(k & 1) * 32, (k >> 1) * 32];
+        if (x >= u - 3 && x < u + 35 && y >= v - 3 && y < v + 35) want |= 1 << k;
+      }
+      expect(lawn(x, y), `${x}, ${y}`).toBe(want);
+    }
+  // one it cannot tell of has it anywhere
+  const grown = patch(4);
+  grown.tall[COLUMNS * 9 + 4] = 3;
+  expect(quarters(full(grown), greens)).toBe(15);
+});
+
+test('grass grows on lawns, and on none of what is laid over them', () => {
+  for (const m of [M.grass, M.grassLight, M.grassDark, M.moss]) expect(greens[m]).toBe(1);
+  for (const m of [M.white, M.sand, M.asphalt, M.char, M.coal, M.claret, M.chalk, M.water, M.blue])
+    expect(greens[m], String(m)).toBe(0);
 });
 
 test('however many are asked for in between, each comes out as it is', () => {

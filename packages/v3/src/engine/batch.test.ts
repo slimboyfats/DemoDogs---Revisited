@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Batch, SIDES, type Call } from './batch';
-import type { Program } from './gl';
+import { Program } from './gl';
 import { chain, rotation, translation, type Mat4 } from './math';
 import { PASS, RUN, type Handle, type Page, Store } from './store';
 
@@ -13,13 +13,16 @@ interface Drawn {
 }
 
 /** A graphics chip that has the table as it is sent, and reads it as the shaders do (`TAKEN`). */
-function chip(): { gl: WebGL2RenderingContext; drawn: Drawn[][] } {
+function chip(): { gl: WebGL2RenderingContext; program: Program; drawn: Drawn[][] } {
   let table = new Float32Array(0);
   let runs = 0;
   const drawn: Drawn[][] = [];
   const all: Record<string, unknown> = {
     texSubImage2D: (...a: unknown[]) => (table = (a[8] as Float32Array).slice()),
-    uniform1i: (_: unknown, v: number) => (runs = v),
+    getUniformLocation: (_: unknown, name: string) => name,
+    uniform1i: (name: string, v: number) => {
+      if (name === 'u_runs') runs = v;
+    },
     drawElementsInstanced: (_: number, corners: number, _type: number, _at: number, n: number) => {
       const l: Drawn[] = [];
       for (let r = runs; r < runs + n; r++) {
@@ -37,10 +40,10 @@ function chip(): { gl: WebGL2RenderingContext; drawn: Drawn[][] } {
     },
   };
   const gl = new Proxy({}, { get: (_, name: string) => all[name] ?? (() => ({})) });
-  return { gl: gl as WebGL2RenderingContext, drawn };
+  const program = new Program(gl as WebGL2RenderingContext, 'tried', '', '', {});
+  return { gl: gl as WebGL2RenderingContext, program, drawn };
 }
 
-const program = { u: () => null } as unknown as Program;
 const page = (id: number): Page => ({ id }) as unknown as Page;
 const [one, other] = [page(0), page(1)];
 
@@ -59,11 +62,11 @@ const south = { at: [0, -1000, 1000] } as const;
 
 /** Pick once and have it drawn. */
 function drawn(fill: (b: Batch) => Call[]): { calls: readonly Call[]; drawn: Drawn[][] } {
-  const { gl, drawn: l } = chip();
+  const { gl, program, drawn: l } = chip();
   const b = new Batch(gl, new Store(gl), 0);
   const calls = fill(b);
   b.send(3);
-  b.show(program, calls, 0, 1);
+  b.show(program, calls);
   return { calls, drawn: l };
 }
 
@@ -123,8 +126,8 @@ test('level squares of the ground are told of one by one, and other things as if
     const square = mesh([1, 0, 0, 0, 0, 0], one, 70);
     b.own.set([9, 8, 7, 6]);
     b.draw(mesh([4, 2, 0, 0, 0, 0]), at(5));
-    expect(b.level(square, 64, 0, 0, 3)).toBe(true);
-    expect(b.level(square, 128, 0, 0, 4)).toBe(true);
+    expect(b.level(square, translation(64, 0, 0), 3)).toBe(true);
+    expect(b.level(square, translation(128, 0, 0), 4)).toBe(true);
     b.all(PASS.picture);
     const plain = b.pick(PASS.picture, south, { plain: true, sides: SIDES.rest });
     const tops = b.pick(PASS.picture, south, { sides: SIDES.top });
@@ -142,7 +145,7 @@ test('level squares of the ground are told of one by one, and other things as if
 });
 
 test('one lot after another goes in the same table, more of them than there was room for', () => {
-  const { gl, drawn: l } = chip();
+  const { gl, program, drawn: l } = chip();
   const b = new Batch(gl, new Store(gl), 1);
   for (let turn = 0; turn < 2; turn++) {
     const lots: Call[][] = [];
@@ -155,7 +158,7 @@ test('one lot after another goes in the same table, more of them than there was 
     }
     b.send(3);
     l.length = 0;
-    for (const calls of lots) b.show(program, calls, 0, 1);
+    for (const calls of lots) b.show(program, calls);
     expect(l.map((d) => d.length)).toEqual([800, 800, 800]);
     l.forEach((d, k) => {
       expect(new Set(d.map(({ x }) => x)).size).toBe(400);
