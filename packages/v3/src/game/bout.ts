@@ -37,6 +37,7 @@ import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
 import { Roads } from './roads';
+import { Tears } from './tears';
 import { Throws } from './throws';
 import { Twists } from './twists';
 import { Tricks } from '../tricks/tricks';
@@ -228,6 +229,7 @@ export class Bout {
   private tuned: { -readonly [K in keyof Tuned]: Tuned[K] };
   readonly scrap: Scrap;
   readonly pads: Pads;
+  readonly tears: Tears;
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
@@ -301,6 +303,7 @@ export class Bout {
     this.tuned = { ...TUNED, air: game.world.air };
     this.scrap = new Scrap(game, arena, rules === 'teams' ? arena.homes : []);
     this.pads = new Pads(game.r, game, arena.pads);
+    this.tears = new Tears(game, this);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
@@ -597,6 +600,7 @@ export class Bout {
       if ((tick + i) % 4 === 0) {
         scrap.pull(v, i);
         this.pads.meets(v);
+        this.tears.step(v, i, dt * 4);
       }
       if ((tick + i) % 2 === 0) {
         const n = scrap.plough(v);
@@ -1337,6 +1341,7 @@ export class Bout {
     yield this.left;
     yield this.finish.run;
     for (const p of this.pads.all) yield p.back;
+    yield* this.tears.print();
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.stakes.print();
