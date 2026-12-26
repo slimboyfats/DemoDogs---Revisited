@@ -1287,7 +1287,8 @@ async function play(open: Site): Promise<void> {
     pace.rests = rests;
     dozes((pace.dozes = rests && t - stirred > DOZES));
     calm = rests ? calm + ms : 0;
-    stocker.goes(free);
+    // (one looks at the other vehicles before one goes to another arena)
+    stocker.goes(() => free() && !fines.wants);
     if (free()) {
       if (speaker) tapes.step();
       else plug();

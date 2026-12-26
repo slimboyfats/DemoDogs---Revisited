@@ -80,7 +80,10 @@ export class Opening implements Seen {
     this,
     () => this.hats,
     () => this.camera,
-    (v) => this.lands(v),
+    (v) => {
+      this.fines.sits();
+      this.lands(v);
+    },
   );
   private on = false;
   private each: (dt: number) => void = () => undefined;

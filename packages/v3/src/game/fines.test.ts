@@ -93,6 +93,21 @@ describe('who stands before one’s eyes', () => {
     expect(fines.stands(r, [TRUCK]).size).toBe(5);
   });
 
+  it('is seen in what was made while it came down as it sits down on its springs', () => {
+    const { fines, r, jobs } = there();
+    fines.readies(TRUCK);
+    const [truck, spike, hat] = [...jobs];
+    spike!.does();
+    expect(fines.stands(r, [TRUCK]).size).toBe(1);
+    truck!.does(3);
+    expect(fines.stands(r, [TRUCK]).size).toBe(1);
+    fines.sits();
+    expect(fines.stands(r, [TRUCK]).size).toBe(4);
+    // and what is not there then either stays as it is
+    hat!.does();
+    expect(fines.stands(r, [TRUCK]).size).toBe(4);
+  });
+
   it('keeps what it has as it puts on a hat, and has that finer as well if it is there', () => {
     const { fines, r, jobs } = there();
     fines.readies(['mule', 'hat-crown']);
@@ -152,6 +167,7 @@ it('is made one after another for all others while nobody has anything else to d
   const { fines, r, jobs, chip, asked } = there();
   fines.may(['wasp', 'skitter', 'wasp', 'mule']);
   const looks = (): unknown => fines.stands(r, [['hat-cone']]);
+  expect(fines.wants).toBe(true);
   looks();
   // what one looks at comes first
   expect(asked()).toEqual(['hat-cone']);
@@ -170,6 +186,12 @@ it('is made one after another for all others while nobody has anything else to d
   void fines.soon(['skitter']);
   expect(jobs).toHaveLength(1);
   expect(jobs[0]!.rank()).toBeLessThan(0);
+  // and as all of them are there whoever comes after them is next (work/stock.ts)
+  while (fines.wants) {
+    jobs[0]?.does();
+    looks();
+  }
+  expect(fines.has(['wasp', 'skitter', 'mule'])).toBe(true);
 });
 
 it('gives back the room as a round begins, but for what one drives oneself', () => {

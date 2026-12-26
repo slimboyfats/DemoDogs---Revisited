@@ -463,7 +463,10 @@ export class Game {
     this,
     () => this.finery.hats,
     () => this.view.camera(),
-    (v) => this.landed(v, SITS),
+    (v) => {
+      this.fines.sits();
+      this.landed(v, SITS);
+    },
   );
   /** Who shoots off as the lights turn green. */
   readonly starts = new Starts(this);

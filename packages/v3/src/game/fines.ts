@@ -81,7 +81,7 @@ const SMALL: Mat4 = scaling(1 / GRAIN);
  * lose are its own blocks, and those are what one sees of it in a round.
  *
  * Nobody sees that one of them turns into another one. Whoever stands there is seen in these from the first
- * picture on, with all they have on, or else as they are for as long as they stand there. So it is asked for
+ * picture on, with all they have on, or from when they sit down (`sits`), or else as they are for as long as they stand there. So it is asked for
  * before anything else, and by the time somebody looks at another vehicle that is there as well.
  */
 export class Fines {
@@ -107,6 +107,13 @@ export class Fines {
   /** And at these maybe, the first of them first: they are made while there is nothing else to do. */
   may(names: Look): void {
     if (this.on && this.pool.many) this.some = [...new Set(names)];
+  }
+
+  /** Whether any of that is not made yet: what nobody will look at before the next round comes after it. */
+  get wants(): boolean {
+    if (this.some.length) return true;
+    for (const l of this.lots.values()) if (!l.parts && !l.lies) return true;
+    return false;
   }
 
   /** The same for whoever waits for it: until all of it is made, or it is too late for that. */
@@ -154,6 +161,12 @@ export class Fines {
       this.thins(r);
     } else this.looksAhead(r);
     return this.seen;
+  }
+
+  /** Somebody has come down from above and is pressed together on its springs, with cubes all about it: that is the one
+   * moment in which nobody sees a part of it turn into another one, so what was made while it came is seen now. */
+  sits(): void {
+    for (const [name, l] of this.held) if (!l && this.has([name])) this.held.delete(name);
   }
 
   /** One more a picture of those that nobody looks at yet goes to the chip, and one more is asked for if the
