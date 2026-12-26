@@ -187,6 +187,36 @@ function rises(soil: Soil, hills: number): void {
   }
 }
 
+/** So near to a quarter of a square what there is still counts as in it: its picture is a little blurred. */
+const NEAR = 3;
+
+/** In which quarters of a square a column has any of those materials on top, a bit each: the one with the
+ * least of both numbers first, then the next that way along a row. All of them, if it is not a thin one. */
+export function quarters(soil: Soil, among: Uint8Array): number {
+  if (!isThin(soil)) return 15;
+  const half = PAD + SQUARE / 2;
+  let any = 0;
+  let row = 0;
+  let last = -1;
+  for (let j = PAD - NEAR; j < PAD + SQUARE + NEAR && any !== 15; j++) {
+    let at = rowAt(soil, TOPS, j);
+    // (one that is as the one before is told of once)
+    if (at !== last) {
+      last = at;
+      row = 0;
+      for (let from = 0; from < PAD + SQUARE + NEAR; from = soil[at + 1]!, at += 2) {
+        if (!among[soil[at]!]) continue;
+        const to = soil[at + 1]!;
+        if (from < half + NEAR && to > PAD - NEAR) row |= 1;
+        if (to > half - NEAR) row |= 2;
+      }
+    }
+    if (j < half + NEAR) any |= row;
+    if (j >= half - NEAR) any |= row << 2;
+  }
+  return any;
+}
+
 /** What is on top of a column of the square itself, of a thin one, by its number there, row after
  * row. */
 export function topOf(soil: Soil, i: number): number {

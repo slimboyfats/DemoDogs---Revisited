@@ -582,10 +582,7 @@ export class Renderer {
       if (layer < 0) return;
       this.plain.leave(a, b);
       if (this.living[0] || still.tufts) {
-        const [x, y, z] = this.from;
-        const mx = (a + 0.5) * SQUARE;
-        const my = (b + 0.5) * SQUARE;
-        this.blades.square(m[12]!, m[13]!, layer, Math.hypot(mx - x, my - y, z));
+        this.blades.square(a, b, layer, kept.grows(layer));
       }
       if (all.level(h, m[12]!, m[13]!, m[14]!, layer)) return;
     }
@@ -734,7 +731,7 @@ export class Renderer {
     shows(this.gl, UNIT.u_mats, this.matTex);
     this.from = eye;
     this.at = cam.at;
-    this.blades.begin(cam.away, this.still.tufts !== undefined);
+    this.blades.begin(eye, planes, cam.away, this.still.tufts);
     const off = cam.at.map((v, i) => v - eye[i]!) as [number, number, number];
     this.ahead = off.map((v) => v / Math.hypot(...off)) as [number, number, number];
     this.broad = this.canvas.height / (2 * Math.tan(cam.lens / 2) * 1000);
@@ -862,7 +859,7 @@ export class Renderer {
     if (some) {
       this.plain.tells();
       this.screens.send((x, y, z, r) => this.tries || this.sees(x, y, z, r));
-      this.blades.send(h, this.time, this.thorough, this.still.tufts);
+      this.blades.send(h, this.time, this.thorough);
     }
 
     shows(gl, UNIT.u_mats, this.matTex);
@@ -996,7 +993,7 @@ export class Renderer {
     gl.disable(gl.CULL_FACE);
     if (some) {
       this.screens.draw(lit);
-      this.blades.draw(lit, way, 1 / (this.broad * 1000), this.still.tufts);
+      this.blades.draw(lit, way, 1 / (this.broad * 1000));
     }
     if (this.marks.n) {
       p = programs.mark.use();

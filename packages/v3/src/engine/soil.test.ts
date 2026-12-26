@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { Patch } from '../world/ground';
-import { M } from './materials';
+import { greens, M } from './materials';
 import { PAD, SQUARE } from './painter';
-import { COLUMNS, full, inFull, inTwo, isThin, thin, topOf } from './soil';
+import { COLUMNS, full, inFull, inTwo, isThin, quarters, thin, topOf } from './soil';
 
 /** A stretch of ground of so many things, all of it `high`, but for where a hill is. */
 function patch(kinds: number, hill = 0, high = 12): Patch {
@@ -72,6 +72,36 @@ test('what is on top of a column of the square itself is found in it', () => {
     [63, 63],
   ] as const)
     expect(topOf(few, x + y * SQUARE)).toBe(p.top[x + PAD + (y + PAD) * COLUMNS]);
+});
+
+test('in which quarters of a square something grows, and none is forgotten as it is right beside one', () => {
+  /** Sand, and one block of lawn on it, so far into the square: which of its quarters are green. */
+  const lawn = (x: number, y: number): number => {
+    const p = patch(1);
+    p.top.fill(M.sand);
+    p.top[x + PAD + (y + PAD) * COLUMNS] = M.grass;
+    return quarters(thin(p)!, greens);
+  };
+  expect(lawn(-6, 20)).toBe(0);
+  for (const x of [-2, 0, 20, 28, 30, 34, 40, 66, 69])
+    for (const y of [-2, 0, 20, 28, 30, 34, 40, 66, 69]) {
+      let want = 0;
+      for (let k = 0; k < 4; k++) {
+        const [u, v] = [(k & 1) * 32, (k >> 1) * 32];
+        if (x >= u - 3 && x < u + 35 && y >= v - 3 && y < v + 35) want |= 1 << k;
+      }
+      expect(lawn(x, y), `${x}, ${y}`).toBe(want);
+    }
+  // one it cannot tell of has it anywhere
+  const grown = patch(4);
+  grown.tall[COLUMNS * 9 + 4] = 3;
+  expect(quarters(full(grown), greens)).toBe(15);
+});
+
+test('grass grows on lawns, and on none of what is laid over them', () => {
+  for (const m of [M.grass, M.grassLight, M.grassDark, M.moss]) expect(greens[m]).toBe(1);
+  for (const m of [M.white, M.sand, M.asphalt, M.char, M.coal, M.claret, M.chalk, M.water, M.blue])
+    expect(greens[m], String(m)).toBe(0);
 });
 
 test('however many are asked for in between, each comes out as it is', () => {

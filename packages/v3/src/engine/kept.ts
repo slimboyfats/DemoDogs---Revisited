@@ -14,11 +14,12 @@ import {
 } from './gl';
 import { Halves, pages, type Way } from './halves';
 import { sq } from './exact';
+import { greens } from './materials';
 import type { Vec3 } from './math';
 import { AGAIN, Coats } from './coats';
 import { FINE, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
-import { COLUMNS, grownTo, stemOf, type Soil } from './soil';
+import { COLUMNS, grownTo, quarters, stemOf, type Soil } from './soil';
 import { Soils, TABLES } from './soils';
 import { PASS, type Store } from './store';
 
@@ -305,6 +306,8 @@ class Sheet {
   private x = NaN;
   private y = NaN;
   private when = 0;
+  /** In which quarters of what each layer is a picture of grass may grow (`quarters`). */
+  readonly grows: Uint8Array;
   /** Points a side. */
   readonly size: number;
   readonly tex: WebGLTexture;
@@ -321,6 +324,7 @@ class Sheet {
   ) {
     this.size = (SQUARE + RIMS.paint * 2) * k;
     this.tex = pages(gl, unit, this.size, layers, halves);
+    this.grows = new Uint8Array(layers);
     for (let i = layers - 1; i >= 0; i--) this.free.push(i);
   }
 
@@ -592,6 +596,11 @@ export class Kept {
   layer(a: number, b: number): number {
     const layer = this.sheet?.layer(a, b) ?? -1;
     return layer < 0 ? -1 : layer + NEARER * ((this.near?.layer(a, b) ?? -1) + 1);
+  }
+
+  /** In which quarters of the square that has that picture grass may grow, a bit each. */
+  grows(layer: number): number {
+    return this.sheet!.grows[layer % NEARER]!;
   }
 
   /**
@@ -1141,7 +1150,7 @@ export class Kept {
   }
 
   private paint(
-    { size, k, halves, tex, unit, painted, stale }: Sheet,
+    { size, k, halves, tex, unit, painted, stale, grows }: Sheet,
     still: Still,
     a: number,
     b: number,
@@ -1152,6 +1161,7 @@ export class Kept {
     stale.delete(own);
     own.since = this.when;
     const soil = still.soil(a, b)!;
+    grows[own.layer] = quarters(soil, greens);
     const high = this.soils.shows(soil);
     // its light
     gl.bindFramebuffer(gl.FRAMEBUFFER, light.fbo);
