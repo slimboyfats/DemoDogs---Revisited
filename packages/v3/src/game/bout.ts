@@ -727,6 +727,8 @@ export class Bout {
     }
     // what is still out there has to come back first
     if (load.out) return;
+    // a tune for one who drives here, and the more of it the more that is
+    if (v === game.me && !this.hauls[who]) game.noise('home', v.x, v.y, 1, load.n * this.times);
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
     this.stores(v, who, n, load.n);
@@ -749,7 +751,7 @@ export class Bout {
     this.hauls[who]! += counts;
     if (v !== game.me) return;
     this.sums.add('home', counts);
-    game.noise('stack', v.x, v.y, 0.5, Math.min(1, this.sums.now('home') / STREAK));
+    game.noise('stack', v.x, v.y, 0.4, 0.01);
   }
 
   /** All that one had is home: the more that was, the more of a feast it is there. */
@@ -765,10 +767,7 @@ export class Bout {
     this.planets[k]!.feast(big);
     game.world.gust(x, y, 8 + 14 * big, game.time);
     feast(game.fx, x, y, high, r, LIGHTS[k]!, big);
-    if (v === game.me) {
-      game.noise('jackpot', x, y, 0.5 + 0.5 * big);
-      game.fx.jolt(v.x, v.y, 1.5 + 2.5 * big);
-    }
+    if (v === game.me) game.fx.jolt(v.x, v.y, 1.5 + 2.5 * big);
   }
 
   /** So many more are home for how many it was at one go: in gold. */
@@ -805,8 +804,12 @@ export class Bout {
     this.rolled(game.who(v), n);
     const { k, x, y, high, r } = this.planets[v.team]!;
     feast(game.fx, x, y, high, r, LIGHTS[k]!, 1);
-    game.noise('jackpot', x, y);
-    if (v === game.me) game.fx.jolt(v.x, v.y, 4);
+    if (v !== game.me) {
+      game.noise('jackpot', x, y);
+      return;
+    }
+    game.noise('home', v.x, v.y, 1, n);
+    game.fx.jolt(v.x, v.y, 4);
   }
 
   /** One goes for what the others have brought home: it costs some speed, and is felt. */

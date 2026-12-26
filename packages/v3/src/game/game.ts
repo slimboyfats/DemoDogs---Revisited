@@ -59,6 +59,7 @@ import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
 import type { Twist } from './twists';
 import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
+import { Ears } from './ears';
 import { Veil } from './veil';
 import { View } from './view';
 import { Wading } from './wading';
@@ -288,6 +289,8 @@ export interface Noise {
     | 'suspense'
     | 'triumph'
     | 'bark'
+    | 'heed'
+    | 'yip'
     | 'flame'
     | 'saw'
     | 'cut'
@@ -337,11 +340,14 @@ export interface Noise {
     | 'winds'
     | 'throw'
     | 'catch'
+    | 'home'
+    | 'leash'
     | 'prize';
   readonly x: number;
   readonly y: number;
   readonly loud: number;
-  /** How high a dog's voice is, or how high up a click; of the horns which one, 1 for the first. */
+  /** How high a dog's voice is, or how high up a click; of the horns which one, 1 for the first; how many
+   * blocks one comes home with; of a leash whether somebody ran into it, 1, or it only snaps tight. */
   readonly voice?: number;
 }
 
@@ -380,6 +386,8 @@ export class Game {
   private readonly wading = new Wading(this);
   private readonly freezes = new Freezes(this);
   private readonly veil = new Veil(this);
+  /** What comes at whoever plays here, as the dog at the wheel hears it. */
+  readonly ears = new Ears(this);
   readonly arms: Arms;
   readonly lobs: Lobs;
   readonly view = new View(this);
@@ -907,6 +915,7 @@ export class Game {
     this.pieces.clear();
     for (const l of [this.shots, this.jumpers, this.blasts, this.noises]) l.length = 0;
     const { fx, tracks, mender, errands, healing, mines, ruins, rolling, veil, arms, lobs } = this;
+    this.ears.clear();
     for (const l of [fx, tracks, mender, errands, healing, mines, ruins, rolling, veil, arms, lobs])
       l.clear();
     this.shows.clear();
@@ -972,9 +981,10 @@ export class Game {
     if (this.noises.length < 60) this.noises.push({ what, x, y, loud, ...(voice && { voice }) });
   }
 
-  /** A dog says what it thinks of it, or a cat does. */
-  bark({ name, x, y, cat }: Vehicle, loud = 1): void {
-    this.noises.push({ what: cat ? 'meow' : 'bark', x, y, loud, voice: GARAGE[name].voice });
+  /** A dog says what it thinks of it, or a cat does. `what`: `heed`, one bark: jump; `yip`, one got over
+   * that. */
+  bark({ name, x, y, cat }: Vehicle, loud = 1, what: 'bark' | 'heed' | 'yip' = 'bark'): void {
+    this.noises.push({ what: cat ? 'meow' : what, x, y, loud, voice: GARAGE[name].voice });
   }
 
   /** One of them did something that things are won by: it counts for the one who drives here, for as
@@ -1182,6 +1192,7 @@ export class Game {
       this.point(this.dt * 2);
       this.veil.step(this.dt * 2);
     }
+    this.ears.step(this.dt, tick);
     this.view.step(this.dt);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
     if (this.bout?.over && (this.late += STEP) > CUTS) this.stacks = new Stacks(this);
@@ -2919,6 +2930,7 @@ export class Game {
       const { load } = v;
       const rig = is.settle();
       load?.rides(is);
+      if (v === me) this.ears.turns(is);
       if (!made) {
         if (load) {
           const { heap } = load;

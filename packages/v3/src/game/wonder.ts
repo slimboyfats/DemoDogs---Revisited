@@ -26,6 +26,8 @@ export interface Coming {
   readonly x: number;
   readonly y: number;
   readonly in: number;
+  /** No jump gets one over it. */
+  readonly stays?: boolean;
 }
 
 /** What the map shows of it: where, how big, whose it is in the order of the game's vehicles or -1,

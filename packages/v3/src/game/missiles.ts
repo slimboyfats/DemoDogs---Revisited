@@ -347,9 +347,12 @@ export class Missiles {
     if (!m.told && game.time > this.tells && t < BEEPS.tells * game.world.air.slow) {
       m.told = true;
       this.tells = game.time + 1;
-      const extra = me.flying;
+      // as soon as one knows what a bark means there is nothing to read
+      const extra = me.flying || !game.ears.says;
       game.news.push({ text: extra ? 'MISSILE!' : 'MISSILE! JUMP!', tone: 'bad', extra });
+      if (!extra) game.ears.warned++;
     }
+    if (game.ears.on) return;
     m.beep -= dt;
     if (m.beep > 0) return;
     m.beep = Math.max(BEEPS.least, Math.min(BEEPS.most, t * BEEPS.part));

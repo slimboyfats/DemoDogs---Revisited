@@ -9,6 +9,7 @@ import type { Hit } from './bout';
 import type { Game } from './game';
 import type { Looks } from './sides';
 import type { Prey, Vehicle } from './vehicle';
+import type { Coming } from './wonder';
 
 /** How one flies: how fast out, how far, and back; how hard it comes round after whoever it was thrown
  * at, in radians a second; how big what it gets hold of may lie beside it;
@@ -62,6 +63,14 @@ export class Hooks {
     const [x, y, z] = this.nose(by, false);
     this.all.push({ by, on: by.prey, a, x, y, z, left: FLIES.reach, held: 0, back: false });
     game.noise('hook', x, y, by === game.me ? 1 : 0.7);
+  }
+
+  /** The one that is on its way to a vehicle: where it is, and in how many seconds it has got hold of that.
+   * There is no jumping over it. */
+  comes(v: Vehicle): Coming | null {
+    const f = this.all.find((o) => o.on === v && !o.back && this.game.foes(o.by, v));
+    if (!f) return null;
+    return { x: f.x, y: f.y, in: Math.hypot(v.x - f.x, v.y - f.y) / FLIES.out, stays: true };
   }
 
   /** Whether one of a vehicle's is out just now. */

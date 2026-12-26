@@ -34,9 +34,6 @@ const AIMS = 0.4;
 const NEAR = 280;
 /** Of which weapons it is said how many there are left. */
 const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', 'hook', 'wave']);
-/** The time to jump over what somebody has let go: so soon it is there, and no sooner than that, where
- * it pulls as hard as on earth. */
-const JUMPS = { from: 0.9, to: 0.17 } as const;
 /** How many words stand on the screen at once: fewer in an arena, where one is to see far. */
 const TELLS = { race: 3, arena: 2 } as const;
 /** So long, in the game's own time, big news in an arena has the top of the picture to itself: tips, and
@@ -467,10 +464,7 @@ export class Hud {
       const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
       const up = leaps ? 'LEAP' : 'JUMP';
       this.wheels(does ?? (!again ? up : slams ? 'SLAM' : over));
-      const comes =
-        me.alive && !me.flying && !bout.over ? (game.arms.comes(me) ?? bout.bone?.comes(me)) : null;
-      const soon = comes ? comes.in / game.world.air.slow : Infinity;
-      this.now(soon < JUMPS.from && soon > JUMPS.to);
+      this.now(game.ears.jump);
     } else {
       this.hops(true);
       this.mines(me.mines);

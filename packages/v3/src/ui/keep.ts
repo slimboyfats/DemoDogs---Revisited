@@ -38,6 +38,8 @@ export interface Kept {
   /** How many races were begun, and how many rounds in an arena. */
   raced: number;
   rounds: number;
+  /** How often they were told in words to jump over what comes (`Ears.words`). */
+  warned: number;
   /** What they know of how a round works (`Coach`), by its ids. */
   knows: string[];
   /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
@@ -78,6 +80,7 @@ const FIRST: Kept = {
   full: 0,
   raced: 0,
   rounds: 0,
+  warned: 0,
   knows: [],
   bones: {},
   bests: {},
@@ -103,6 +106,7 @@ const NUMBERS = [
   'full',
   'raced',
   'rounds',
+  'warned',
 ] as const;
 
 /** What was kept, put right where it makes no sense. */

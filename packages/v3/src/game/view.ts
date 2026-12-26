@@ -2,6 +2,9 @@ import type { Area, Camera } from '../engine/renderer';
 import { worldOf } from '../world/worlds';
 import { Chase } from './chase';
 import type { Game } from './game';
+import { spotsOf, type Spot } from './spots';
+
+export type { Spot };
 
 /** How far down the eye looks. */
 export const TILT = (48 * Math.PI) / 180;
@@ -30,9 +33,6 @@ const LAST = { by: 0.68, x: 230, y: 130, off: 1.07, within: 700, ahead: 0.15 } a
 /** How much of the way to its edges the driver may be from the middle of the picture. */
 const EDGE = 0.7;
 const most = (v: number, much: number): number => Math.max(-much, Math.min(much, v));
-
-/** Where on the picture a place of the world is: how far across it and how far down, 0 to 1. */
-export type Spot = (x: number, y: number, z: number) => [u: number, v: number];
 
 /** The place the picture is about, and how far off it is looked at from. It never turns. */
 export class View {
@@ -214,21 +214,7 @@ export class View {
 
   /** The same for many of them, as long as it is the same picture. */
   spots(): Spot {
-    const { at, away, lens, tilt, heading = 0 } = this.camera();
-    const [ax, ay, az] = at;
-    const [c, s] = [Math.cos(tilt), Math.sin(tilt)];
-    const [u, v] = [Math.cos(heading), Math.sin(heading)];
-    const wide = Math.tan(lens / 2);
-    const { aspect } = this;
-    return (x, y, z) => {
-      const [ex, ey, dz] = [x - ax, y - ay, z - az];
-      const [dx, dy] = [ex * u - ey * v, ex * v + ey * u];
-      const deep = away + dy * c - dz * s;
-      // what is behind the eye is off to that side
-      const k = 0.5 / (Math.max(deep, 20) * wide);
-      const side = deep < 20 ? Math.sign(dx || 1) * 3 : 0;
-      return [0.5 + side + (dx * k) / aspect, 0.5 - (dy * s + dz * c) * k];
-    };
+    return spotsOf(this.camera(), this.aspect);
   }
 
   /** The stretch of ground the picture will need soon. */

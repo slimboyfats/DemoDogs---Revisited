@@ -46,6 +46,9 @@ const LETS = 3;
 /** Something great that comes rolling at one is told of so many seconds before it is there, and what
  * somebody has let go at one as many; and the sign for that blinks so many times a second. */
 const COMES = { from: 2.6, arms: 1.9, blinks: 5 } as const;
+/** Where the dog at the wheel hears it (`Ears`) that sign is there all the while, and the bigger the nearer
+ * it is: from so big, so much more as it is there, and so much on top of that while there is a bark. */
+const GROWS = { from: 0.7, by: 0.7, barks: 0.5 } as const;
 
 /**
  * Shows the one thing there is to go for now in an arena, or on a mission all the things that have to go:
@@ -119,10 +122,19 @@ export class Goals {
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
   }
 
-  /** What comes at whoever drives, if they do not see it: where it is. */
-  private danger(spot: Spot): { readonly x: number; readonly y: number } | null {
-    const { bout, me, time, arms } = this.game;
-    if (!bout || !me.alive || bout.over || (time * COMES.blinks) % 1 > 0.7) return null;
+  /** What comes at whoever drives, if they do not see it: where it is, and how big the sign for it is. */
+  private danger(
+    spot: Spot,
+  ): { readonly x: number; readonly y: number; readonly size?: number } | null {
+    const { bout, me, time, arms, ears } = this.game;
+    if (!bout || !me.alive || bout.over) return null;
+    if (ears.on) {
+      const { behind } = ears;
+      if (!behind) return null;
+      const { x, y, near, barks } = behind;
+      return { x, y, size: GROWS.from + GROWS.by * near + GROWS.barks * barks };
+    }
+    if ((time * COMES.blinks) % 1 > 0.7) return null;
     const [shot, rolls] = [arms.comes(me), bout.great?.comes(me)];
     const great = rolls && rolls.in < COMES.from ? rolls : null;
     const it = shot && shot.in < COMES.arms ? shot : (great ?? bout.bone?.comes(me));
@@ -134,7 +146,7 @@ export class Goals {
   draw(w: number, h: number, spot: Spot): void {
     this.lets();
     const danger = this.danger(spot);
-    if (danger) this.points('beware', danger, w, h, spot);
+    if (danger) this.points('beware', danger, w, h, spot, danger.size);
     const { time, bout } = this.game;
     const words = bout !== null && this.words.some((q) => q.firstChild !== null);
     this.clear += (Number(words) - this.clear) * 0.25;
@@ -187,6 +199,7 @@ export class Goals {
     w: number,
     h: number,
     spot: Spot,
+    size = 1,
   ): void {
     const { me, view, time } = this.game;
     // which way it is on the picture, which may have turned
@@ -202,10 +215,10 @@ export class Goals {
     if (view.behind) {
       const [u, v] = spot(me.x, me.y, me.z);
       const r = Math.min(w, h) * ROUND.far;
-      const long = ROUND.long + beat;
+      const long = ROUND.long * size + beat;
       const down = Math.max(ROUND.under * Math.min(w, h), s * (r * ROUND.flat + long));
       const y = v * h + down;
-      this.ink.arrow(is, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned);
+      this.ink.arrow(is, u * w + c * (r + long), Math.min(y, h - ROUND.low), turned, size);
       return;
     }
     const box = w < h ? UPRIGHT : ASIDE;
