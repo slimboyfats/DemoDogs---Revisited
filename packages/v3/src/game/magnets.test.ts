@@ -126,7 +126,7 @@ describe('another vehicle is picked', () => {
     const { game } = opened('bruiser', 'arena');
     for (const make of MAKES) game.stocks.readies(make);
     const out = MAKES.filter((m) => game.vehicles.every((v) => v.name !== m));
-    expect(out).toHaveLength(2);
+    expect(out).toHaveLength(4);
     steps(game, 1.2);
     for (const make of out) {
       game.magnets.swaps(() => game.lineUp(make));

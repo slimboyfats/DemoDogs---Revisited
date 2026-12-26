@@ -54,6 +54,11 @@ interface Before {
  * many seconds of their way further on. Two that nobody drives have it out there rather than anywhere
  * else: they are worth so much more to one another, less and less up to so far off that. */
 const STAGE = { ahead: 380, on: 0.6, shows: 4, far: 700 } as const;
+/** Where rounds are easy to follow it is the other way round (`Game.calms`): what goes on between two of
+ * them has nothing to do with whoever drives, and it was two thirds of all there was to be seen. They are
+ * worth nothing to one another right before those eyes, so they have it out elsewhere, or gather, and have
+ * the more on them for whoever drives; and mates are not drawn there. More of any of it: more goes on. */
+const CALM = { shows: -1, mates: 0, foes: 2.8 } as const;
 /** Every so many seconds it looks how things stand. */
 const LOOKS = 0.5;
 
@@ -151,7 +156,8 @@ export class Evens {
   /** How much more a place is worth to one because somebody who drives has it before them. */
   draws(v: Vehicle, x: number, y: number): number {
     const side = !this.bout.teams ? 'solo' : this.theirs.has(v.team) ? 'mates' : 'foes';
-    return 1 + this.seen(x, y, DRAWS) * DRAWS[side];
+    const much = this.game.calms && side !== 'solo' ? CALM[side] : DRAWS[side];
+    return 1 + this.seen(x, y, DRAWS) * much;
   }
 
   /** And that at the most. */
@@ -164,7 +170,8 @@ export class Evens {
 
   /** How much more one that nobody drives is worth to another one because somebody would see that. */
   shows(o: Vehicle): number {
-    return o.driven ? 1 : 1 + this.seen(o.x, o.y, STAGE) * STAGE.shows;
+    if (o.driven) return 1;
+    return 1 + this.seen(o.x, o.y, STAGE) * (this.game.calms ? CALM : STAGE).shows;
   }
 
   /** How much of what `by` would knock or pull off one it does: whoever is behind is robbed less, and

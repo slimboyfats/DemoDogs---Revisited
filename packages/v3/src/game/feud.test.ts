@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Feud, feuds, feudsOf, Grudges, opposed, POINTS, type Round, type Turn } from './feud';
+import { Feud, feuds, feudsOf, Grudges, POINTS, type Round, type Turn } from './feud';
 import { MAKES, type Make } from './garage';
 import { alone } from './testing';
 
@@ -136,25 +136,6 @@ describe('a dog that has it in for whoever plays here', () => {
     );
   });
 
-  it('is on the other side, and nobody else moves but one', () => {
-    const side = (i: number): number => i % 2;
-    const others: readonly Make[] = [
-      'wasp',
-      'tank',
-      'mule',
-      'streak',
-      'skitter',
-      'puffer',
-      'bigpaw',
-    ];
-    for (const foe of others) {
-      const all = opposed(others, foe, side);
-      expect([...all].sort()).toEqual([...others].sort());
-      expect(side(all.indexOf(foe))).not.toBe(side(others.length));
-      expect(all.filter((m, i) => m !== others[i]).length).toBeLessThanOrEqual(2);
-    }
-  });
-
   it('is put right where what was kept makes no sense', () => {
     const real = {
       rival: 'wasp',
@@ -189,7 +170,7 @@ describe('a round with one of them in it', () => {
         const { feud, bout, me, vehicles } = game;
         expect(feud!.foe.name).toBe(rival);
         expect(bout!.foes(feud!.foe, me)).toBe(true);
-        expect(new Set(vehicles.map((v) => v.name)).size).toBe(8);
+        expect(new Set(vehicles.map((v) => v.name)).size).toBe(6);
         const other = vehicles.find((v) => v !== me && v !== feud!.foe)!;
         expect(feud!.wants(feud!.foe, me)).toBeGreaterThan(1);
         expect(feud!.wants(other, me)).toBeLessThan(1);
@@ -208,7 +189,7 @@ describe('a round with one of them in it', () => {
       // and what it came to is told of all who are against them
       const { rival, foes, had } = Feud.round(game);
       expect(rival).toBe(game.feud!.foe.name);
-      expect(foes).toHaveLength(world === 'solo' ? 7 : 4);
+      expect(foes).toHaveLength(world === 'solo' ? 5 : 3);
       expect(had('bruiser')).toBe(0);
     }
   });

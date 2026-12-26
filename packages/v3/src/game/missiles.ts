@@ -1,4 +1,3 @@
-import { M } from '../engine/materials';
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { burns, pops } from '../fx/arsenal';

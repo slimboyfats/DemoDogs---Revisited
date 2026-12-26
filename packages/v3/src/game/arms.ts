@@ -88,9 +88,9 @@ export const FLUNG = 640;
 export const finds = ({ kind, on }: NonNullable<Vehicle['special']>): number | undefined =>
   kind === 'ball' && on ? FLUNG : FINDS[kind];
 /** In an arena nobody is without anything for more than so many seconds: then there is a missile on
- * their rail. Later each for themselves, as there are seven to let one go at oneself. */
+ * their rail. Later each for themselves, as all the others let theirs go at oneself. */
 const LOADS = { teams: 10, solo: 15 } as const;
-/** Whoever drives on their own waits no longer than that: they are one against seven. */
+/** Whoever drives on their own waits no longer than that: they are one against all the others. */
 const ALONE = 11;
 /** Whoever is behind by so much, 0 to 1, has one more of what is counted out of a crate; and waits so
  * much less for a missile, a part of it if they are all of that behind. */
