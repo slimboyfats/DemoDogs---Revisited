@@ -129,6 +129,11 @@ const LANDS = {
   keeps: 0.84,
   rests: 5,
 } as const;
+/** What it carries holds it down on its springs. As high as that is piled up it shows many times over how a
+ * vehicle rocks, and whoever drives sees little else of it: so with `full` of them on, or more, it leans
+ * and bounces only so much of what it does with none (`gives`), and comes to rest without going on over
+ * to the other side (`damp`). It turns as fast as ever. */
+const LADEN = { full: 240, gives: 0.2, damp: 0.95 } as const;
 /** Straight down out of the air: how fast, from how far up on at the least, and how far it goes down on
  * its springs at the end of it. */
 export const SLAM = { down: 680, least: 24, sits: 70 } as const;
@@ -910,8 +915,9 @@ export class Vehicle {
 
   /** The springs: how high it stands and how it lies on the ground under its feet. */
   private ride(dt: number, gx: number, gy: number, push: number, floor: Floor): number {
-    const { spec, stand: h } = this;
+    const { spec, stand: h, gives } = this;
     const { feet } = spec;
+    const damp = spec.damp + Math.max(0, LADEN.damp - spec.damp) * this.laden;
     for (let i = 0; i < 4; i++) {
       const f = feet[i]!;
       h[i] = floor(this.x + gx * f.x - gy * f.y, this.y + gy * f.x + gx * f.y);
@@ -965,11 +971,15 @@ export class Vehicle {
       } else if (was && falls < -70) {
         thump = -falls;
         // the springs take most of it, the rest throws it up again a little
-        this.vz = falls * (this.tuned ? spec.air.bounces : 0.45) + lifts;
-        this.pitching += (Math.abs(this.pitch) > 0.05 ? -Math.sign(this.pitch) : 1) * thump * 0.012;
+        this.vz = falls * (this.tuned ? spec.air.bounces : 0.45) * gives + lifts;
+        this.pitching +=
+          (Math.abs(this.pitch) > 0.05 ? -Math.sign(this.pitch) : 1) * thump * 0.012 * gives;
       }
       const k = sq(spec.spring);
-      this.vz += (k * (mean - this.z) - 2 * spec.damp * spec.spring * (this.vz - lifts)) * dt;
+      const ups = this.vz - lifts;
+      // nothing holds one down that leaves the ground, whatever it carries
+      const holds = ups > LIGHT ? spec.damp : damp;
+      this.vz += (k * (mean - this.z) - 2 * holds * spec.spring * ups) * dt;
       // down into a hole it runs, out of it it labours
       const slope = clamp(climb, -0.7, 0.7) * FALL * 0.85;
       this.vx -= gx * slope * dt;
@@ -980,12 +990,12 @@ export class Vehicle {
     // floats lies into it, like a boat
     const nose = this.flying
       ? this.pitch
-      : -Math.atan(climb) - clamp(push * 0.00022, -0.09, 0.06) * spec.sways;
+      : -Math.atan(climb) - clamp(push * 0.00022, -0.09, 0.06) * spec.sways * gives;
     const side = this.flying ? this.roll : Math.atan(slant) + this.leans;
     if (spec.kind !== 'hover') thump = Math.max(thump, this.jars(dt, h));
     const s = spec.spring * 0.9;
-    this.pitching += (s * s * (nose - this.pitch) - 2 * spec.damp * s * this.pitching) * dt;
-    this.rolling += (s * s * (side - this.roll) - 2 * spec.damp * s * this.rolling) * dt;
+    this.pitching += (s * s * (nose - this.pitch) - 2 * damp * s * this.pitching) * dt;
+    this.rolling += (s * s * (side - this.roll) - 2 * damp * s * this.rolling) * dt;
     if (this.flying) this.pitching += 0.7 * dt;
     this.pitch = clamp(this.pitch + this.pitching * dt, -0.7, 0.7);
     this.roll = clamp(this.roll + this.rolling * dt, -0.6, 0.6);
@@ -1004,7 +1014,17 @@ export class Vehicle {
   get leans(): number {
     const { spec, spin, ahead } = this;
     const much = clamp(spin * ahead * (spec.kind === 'hover' ? -0.0003 : 0.00024), -0.15, 0.15);
-    return much * spec.sways;
+    return much * spec.sways * this.gives;
+  }
+
+  /** How heavily laden it is, 0 to 1. */
+  private get laden(): number {
+    return Math.min(1, (this.load?.on ?? 0) / LADEN.full);
+  }
+
+  /** How much of what it rocks with nothing on it does now. */
+  private get gives(): number {
+    return 1 - (1 - LADEN.gives) * this.laden;
   }
 
   /**

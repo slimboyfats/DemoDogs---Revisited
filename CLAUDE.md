@@ -366,9 +366,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   comes in.
 - **V3's arena** (`arena`, two teams; `solo`, each for themselves: world/arena.ts, `Rules`) is a round of two minutes
   (game/bout.ts): whatever loses blocks loses them as cubes (`Scrap`, part of the rules and the same on every phone),
-  every vehicle is a magnet for them, and they cling to it all over but for its nose and its tail (`Load`: seats filled one
-  after another, a heap on the roof that grows into a hill; beyond `FULL` they count and are not seen) without ever making
-  it bigger. Joel's own
+  every vehicle is a magnet for them, and they pile up on its roof like hay on a wagon (`Load`: seats filled one after
+  another, seats.ts; beyond `FULL` they count and are not seen) without ever making it bigger. Joel's own
   words are the brief: driven from behind like Rocket League, no gun that fires all the time, few and simple buttons (a
   stick, BOOST, JUMP, and one for what is out of a crate, or else one's own trick: ui/arena.css), few things on a massive lawn,
   and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and anybody
@@ -742,10 +741,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   five to six rounds of ten, one match in three goes to 2:2, and nobody wins, or is struck, otherwise than with `?feud=none`.
 - **What V3's effects are to look like: few big cubes, there at once and soon gone.** From where one sits small ones are grit,
   and each costs the chip as much as a big one; smoke that stays hides who one is after. What belongs to somebody says so in
-  their colour: a missile's line (`burns`), what a magnet pulls (fx/pulls.ts). What is piled up on a vehicle gives like loose
-  stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs
-  as much as it is big in the picture (`boxOf` in lens.ts), so what happens all the time has none (`still`). Judge a change by both builds
-  filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+  their colour: a missile's line (`burns`), what a magnet pulls (fx/pulls.ts). Whoever is struck is white for a moment. A ring that
+  bends the air costs as much as it is big in the picture (`boxOf` in lens.ts), so what happens all the time has none (`still`). Judge
+  a change by both builds filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+- **What a V3 vehicle carries goes with it as one** (Joel: "the car is almost not turnable when you have blocks on it, wobbly as hell").
+  The wheels turned it as fast with 1,500 blocks as with none, but from 300 on a pile is nearly all one sees of it: it swung out of
+  each bend by as much as a car is wide, pointed 14 to 25 degrees another way, rocked for two to four seconds, and was a ball that hid
+  nose, wheels and tail. So it hardly leans, never turns after the vehicle, and is held so well that nothing goes over to the other side
+  (`GIVES` in game/heap.ts: `slows` near twice the root of `pulls`); it stands on the roof, no longer than the vehicle is, and nose,
+  flanks, wheels and tail stay free (`SHOWS`, `TAIL` in game/seats.ts); and the springs of a laden one neither bob nor roll (`LADEN` in
+  vehicle.ts), but it jumps as high. Whoever changes any of that judges it from where one sits, by `tools/w/drive/load` in the shared
+  folder: `pile.ts` (how far off the car's way the pile is, and how long it moves on), `shape.mjs` (stills all round it), `slalom.sh`
+  (films of a thumb that goes left and right), `turns.ts` and `gets.ts` with `LOAD=1500` (late thumbs).
 - **Every round of a V3 arena is played at another hour** (world/moods.ts: what each arena has, and in what order; `Days`): the
   sun is lower, the sky and the haze are others. All that is kept is painted anew before a round as it is, so another light costs
   a picture nothing, and the land beyond knows all its suns at once (`SUNS`). The first is the sunny day on the arena's card,
