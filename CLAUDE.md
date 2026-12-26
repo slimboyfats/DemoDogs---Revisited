@@ -642,7 +642,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   little in it (`fresh`, `rests`), or everyone would flip all the way instead of driving. It ends a blow (`reels`), is
   over before the wheels touch, and only the vehicle turns, never the camera: whatever is piled up on one goes by
   `Vehicle.frames`. Down again with the nose the way one goes pays a little boost, sideways costs speed (`LANDS`). A
-  thumb held to the side is a drift (`SWINGS`): the tank fills, and it flies along once it is straight. How a make jumps,
+  thumb held to the side is a drift (`SWINGS`): the tank fills, and it flies along once it is straight. The picture comes round
+  after the vehicle, which goes straight on for a moment meanwhile, so what goes on to the same side `again` is one drift, not two. How a make jumps,
   falls, bounces, flips and leans is `Spec.air` and `sways`: turn those to tell makes apart, never `turn`, `grip` or
   `nimble`, which are what a thumb gets there by. Judge a change by the steering labs (nothing may change there) and by
   whole rounds with stand-ins who flip and who never do.
@@ -944,7 +945,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   flies: ask that for "nothing of the ground is under its wheels". A blow breaks it, there is none with the golden bone, and only who drives has one, so
   nobody has more to look at. Judge a change by whole rounds with and without it (two a minute, 1,000 blocks each, three in ten broken) and by films.
 - **On the way between a dome and the middle of a V3 arena there is always something to do by oneself that pays** (`?drive=none`: nothing of it). A slide that is held tears
-  blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more. Cans for the tank hang
+  blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more (a hand holds its thumb to the side for one second for that, in any make, laden or not). Cans for the tank hang
   in rows, one after another worth more blocks (game/cans.ts, world/rows.ts): in each half of every arena a `bend` out along the ground and an `arch` home through the air, just as high as
   a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) has a ring of golden
   blocks and a third of a tank (game/dodges.ts). It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to

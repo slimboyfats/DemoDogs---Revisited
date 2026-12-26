@@ -1,11 +1,15 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Marks } from '../engine/marks';
 import { M } from '../engine/materials';
+import { Pointer } from '../input/hands';
 import type { Solid } from '../world/solid';
+import { Chase } from './chase';
+import { DT } from './game';
+import type { Make } from './garage';
 import { Scrap } from './scrap';
 import { alone, type Stage } from './testing';
 import { bump } from './touching';
-import type { Controls, Vehicle } from './vehicle';
+import { idle, type Controls, type Vehicle } from './vehicle';
 
 let stage: Stage;
 beforeAll(() => {
@@ -89,6 +93,55 @@ describe('whoever goes round in a slide in an arena', () => {
       tears.does(Object.assign(v, { slid: 1, vx: 300, vy: 0, x: 0, y: 300, z: 0 }));
     expect(seen(me)).toBe(true);
     for (const v of game.vehicles) if (v !== me) expect(seen(v), v.name).toBe(false);
+  });
+});
+
+describe('a thumb held to the side', () => {
+  /** Seconds until gold comes out of the ground, on the picture from behind, with the thumb held so far round from
+   * straight on (or let go for a moment after so many seconds); never is `Infinity`. */
+  function strikes(make: Make, way: number, load: number, boost: boolean, lets?: number): number {
+    stage.again(make);
+    const { game, me } = stage;
+    stage.put(me, -900, 300, 0, 330);
+    stage.loads(me, load);
+    me.boost = 1;
+    const [chase, pointer] = [new Chase(game), new Pointer()];
+    let held = 0;
+    const hands = (): Controls => {
+      chase.step(DT);
+      const c = idle();
+      const behind = { time: game.time, looks: chase.seen, faces: me.a, ahead: me.ahead };
+      pointer.tells(c, Math.sin(held) * 40, -Math.cos(held) * 40 * 0.62, behind);
+      c.boost = boost;
+      return c;
+    };
+    stage.goes(0.6, hands);
+    const threw = vi.spyOn(Scrap.prototype, 'throws');
+    let t = 0;
+    for (; t < 2.6 && !threw.mock.calls.some(([, , m]) => m === M.gold); t += 1 / 120) {
+      const to = lets !== undefined && t > lets && t < lets + 0.7 ? 0.01 : way;
+      held += Math.max(-14 * DT, Math.min(14 * DT, to - held));
+      stage.goes(1 / 120, hands);
+    }
+    threw.mockRestore();
+    return t < 2.6 ? t : Infinity;
+  }
+
+  it.each(['bruiser', 'bigpaw', 'mech', 'puffer'] as const)(
+    'strikes gold within about a second in %s, though the picture only comes round after it',
+    (make) => {
+      for (const way of [1.2, 1.35, 1.5])
+        for (const [load, boost] of [
+          [0, true],
+          [1500, false],
+        ] as const)
+          expect(strikes(make, way, load, boost), `${way} ${load}`).toBeLessThan(1.3);
+    },
+  );
+
+  it('does not where it only points a little to the side, and begins anew once let go', () => {
+    expect(strikes('bruiser', 0.7, 0, false)).toBe(Infinity);
+    expect(strikes('bruiser', 1.5, 0, false, 0.5)).toBeGreaterThan(1.7);
   });
 });
 
