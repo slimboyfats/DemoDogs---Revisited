@@ -1,4 +1,5 @@
 import { turn } from '../world/course';
+import type { Kind } from '../world/kinds';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Prey, Vehicle } from './vehicle';
@@ -17,14 +18,18 @@ const TURNS = { seen: 3, meant: 2.4 } as const;
 /** For so many seconds after something great was over nothing great begins: gathering, which one knows by
  * heart, is what it stands out from. */
 const RESTS = 6;
-/** The golden bone is there again only once what the arena has of its own and the twist have had their turn
- * in a round, or so many seconds after the last great thing was over if nobody has set that off; and not if
- * the twist is due in less than `before`. Without it there were four of them, one after the other, and in two
- * rounds of three no gold train was robbed. */
-const WAITS = { lasts: 22, before: 14 } as const;
-/** While it is the turn of what the arena has of its own, those whom nobody drives are so many times as keen
- * on it. */
+/** The golden bone is there again only once what the arena has of its own, the twist and what stands in the
+ * middle have had their turn in a round, or so many seconds after the last great thing was over if nobody has
+ * set that off (`middle`: for what stands there, that is soon got to); and not if the twist is due in less than
+ * `before`. Without it there were four of them, one after the other, and in two rounds of three no gold train
+ * was robbed. */
+const WAITS = { lasts: 22, middle: 13, before: 14 } as const;
+/** As long as one of those was not there yet, those whom nobody drives are so many times as keen on it once it
+ * has its turn. */
 const DUE = 2.2;
+
+/** What an arena has of its own, by what it is that somebody drives into. */
+const OWN: ReadonlySet<Kind['launches']> = new Set(['shot', 'helm', 'herd']);
 
 /** What is great and for all of them; `great`: what an arena has of its own, once that calls everybody. */
 export type Great = 'bone' | 'twist' | 'great';
@@ -38,7 +43,9 @@ export type Great = 'bone' | 'twist' | 'great';
 export class Stage {
   /** When the last great thing was over, and which of them have been there in this round. */
   private over = -Infinity;
-  private readonly had: Record<Great, boolean> = { bone: false, twist: false, great: false };
+  private readonly had: Record<Great | 'middle', boolean> = {
+    ...{ bone: false, twist: false, great: false, middle: false },
+  };
   /** Whether what the arena has of its own was there since the last golden bone: that is next, then. */
   private spent = false;
   /** When something was last let go before the eyes of each, and at each. */
@@ -50,11 +57,14 @@ export class Stage {
     private readonly bout: Bout,
   ) {}
 
-  /** What the arena has of its own to be set off or leapt into, and that has a turn: not what stands in
-   * its middle, if there are both, as that goes off all the time. */
+  /** What the arena has of its own to be set off or leapt into; and what stands in its middle, if there are
+   * both. */
   private get own(): Wonder | null {
     const { great } = this.bout;
     return great?.parts?.[1] ?? great;
+  }
+  private get middle(): Wonder | null {
+    return this.bout.great?.parts?.[0] ?? null;
   }
 
   /** What is on now for all of them, if anything is. */
@@ -72,18 +82,21 @@ export class Stage {
 
   /** Whether the golden bone may: not again before the others had their turn. */
   get again(): boolean {
-    const { game, bout, had, over } = this;
+    const { game, bout, had, over, own, middle } = this;
     if (!this.free) return false;
     if (!game.calms || !had.bone) return true;
-    if (game.time > over + WAITS.lasts) return !bout.twists.near(WAITS.before);
-    return (had.great || !this.own) && !bout.twists.later;
+    const since = game.time - over;
+    if (since > WAITS.lasts) return !bout.twists.near(WAITS.before);
+    if (bout.twists.later || (own && !had.great)) return false;
+    return !middle || (had.middle ? !middle.going : since > WAITS.middle);
   }
 
   /** Whether it is the turn of what the arena has of its own: a golden bone was there, and nothing else is
-   * to come now. */
+   * to come now. If nobody sets it off for that long, it is over. */
   private get due(): boolean {
-    const { game, bout, had } = this;
-    return game.calms && !this.on && had.bone && !had.great && !bout.twists.waits;
+    const { game, bout, had, over } = this;
+    if (!game.calms || this.on || game.time > over + WAITS.lasts) return false;
+    return had.bone && !had.great && !bout.twists.waits;
   }
 
   /** Whether what the arena has of its own may come, or be set off by those whom nobody drives: not before
@@ -94,23 +107,34 @@ export class Stage {
     return !game.calms || this.due || (this.free && (!bout.bone || (had.bone && !this.spent)));
   }
 
-  /** What there is in the great things of an arena now for one that nobody drives. What stands in the
-   * middle takes no turn: it may be set off as long as there is nothing great. */
+  /** Whether what stands in the middle may be set off by those whom nobody drives: whenever that takes the
+   * turn of nothing else. */
+  private get idle(): boolean {
+    const { game, bout, had } = this;
+    if (!game.calms) return true;
+    return !this.on && !this.due && !bout.twists.waits && (had.bone || !bout.bone);
+  }
+
+  /** Whether something great goes off for somebody who drives into it or blows it up: at any time for whoever
+   * drives. To the others it is as good as a rock as long as it is not to begin: they pass by there all the
+   * time, and most rockets went up while something else was on, or before there was anything. */
+  yields(by: Vehicle | null, launches: Kind['launches']): boolean {
+    return Boolean(by?.driven) || (OWN.has(launches) ? this.opens : this.idle);
+  }
+
+  /** What there is in the great things of an arena now for one that nobody drives. */
   offers(v: Vehicle): Offer | null {
-    const { bout, due, own, had } = this;
-    const { great } = bout;
-    if (!great) return null;
-    if (due && !great.going) {
-      const is = own!.offers(v);
-      if (is) return { ...is, cubes: is.cubes * DUE };
-    }
+    const { due, had } = this;
+    const { great } = this.bout;
     // what is under way is there to be had
-    if (this.opens || great.going) return great.offers(v);
-    return this.free && had.bone ? (great.parts?.[0]?.offers(v) ?? null) : null;
+    if (great?.going || (this.opens && !due)) return great?.offers(v) ?? null;
+    const is = (due ? this.own : this.idle ? this.middle : null)?.offers(v) ?? null;
+    return is && (due || !had.middle) ? { ...is, cubes: is.cubes * DUE } : is;
   }
 
   step(): void {
     const { on, had } = this;
+    if (this.middle?.going) had.middle = true;
     if (this.own?.going) had.great = this.spent = true;
     else if (on === 'bone') this.spent = false;
     if (!on) return;

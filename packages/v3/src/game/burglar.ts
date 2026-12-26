@@ -27,8 +27,9 @@ const COMES = {
 } as const;
 /** Where rounds are easy to follow (`Game.calms`) there is one of them in a round, from so many seconds
  * after the start on and as soon as nothing else is told, and it stays for no longer than that: it was
- * there for nearly half of a round before, with a golden arrow over it all the while. */
-const CALM = { first: 22, stays: 16 } as const;
+ * there for nearly half of a round before, with a golden arrow over it all the while. As it waits for
+ * its turn it may come later than the others, and makes off later. */
+const CALM = { first: 22, stays: 16, last: 44, leaves: 26 } as const;
 /** It comes in over a long side, from so far out, so high up, so fast. */
 const FROM = { off: 1100, high: 460, fast: 560 } as const;
 /** How many cubes it has in it as it comes, and with how many it makes off. */
@@ -293,7 +294,7 @@ export class Burglar implements Wonder {
   private get due(): boolean {
     const { game, bout, t } = this;
     const { left, brief, rules, over } = bout;
-    if (over || left < COMES.last * brief || bout.wonder?.rain) return false;
+    if (over || left < (game.calms ? CALM : COMES).last * brief || bout.wonder?.rain) return false;
     if (game.calms) {
       const { free, opens } = bout.stage;
       return !this.since && game.race.clock > CALM.first && free && opens;
@@ -376,8 +377,8 @@ export class Burglar implements Wonder {
     const { to } = this;
     const { left, brief } = bout;
     const full = this.cubes / HOARD.full;
-    const most = game.calms ? CALM.stays : COMES.stays;
-    if (!to || full >= 1 || left < COMES.leaves * brief || this.stays > most) {
+    const { leaves, stays } = game.calms ? CALM : COMES;
+    if (!to || full >= 1 || left < leaves * brief || this.stays > stays) {
       this.makesOff();
       return;
     }

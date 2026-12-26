@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Kind } from '../world/kinds';
 import type { Solid } from '../world/solid';
 import { matters } from './matters';
 import { alone, aside, type Stage } from './testing';
@@ -78,10 +79,10 @@ describe('what may begin before the eyes of whoever drives', () => {
     expect(news.some((n) => n.tone === 'bad')).toBe(false);
   });
 
-  it('is the golden bone again only once what the arena has of its own and the twist had their turn', () => {
+  it('is the golden bone again only once all else had its turn', () => {
     const { game } = alone('bruiser', 'gulch');
     const { stage, twists, bone, great } = game.bout!;
-    const [, train] = great!.parts!;
+    const [towers, train] = great!.parts!;
     /** So many seconds after a bone was home. */
     const home = (seconds: number): void => {
       bone!.state = 'held';
@@ -105,6 +106,15 @@ describe('what may begin before the eyes of whoever drives', () => {
     const later = vi.spyOn(twists, 'later', 'get').mockReturnValue(true);
     expect([stage.free, stage.again]).toEqual([true, false]);
     later.mockReturnValue(false);
+    // and then for what stands in the middle, unless nobody sets that off
+    expect(stage.again).toBe(false);
+    game.time += 7;
+    expect(stage.again).toBe(true);
+    game.time -= 7;
+    const falls = vi.spyOn(towers!, 'going', 'get').mockReturnValue(true);
+    stage.step();
+    expect(stage.again).toBe(false);
+    falls.mockReturnValue(false);
     expect(stage.again).toBe(true);
     // no second train before there was another bone: nobody would get to see that
     expect(stage.opens).toBe(false);
@@ -152,13 +162,52 @@ describe('what may begin before the eyes of whoever drives', () => {
     stage.step();
     expect(stage.offers(v)!.cubes).toBe(100);
     runs.mockReturnValue(false);
+    // what stands in the middle is next, right away, but for the twist
+    expect(stage.offers(v)!.cubes).toBeCloseTo(330);
+    game.bout!.twists.waits = 'rain';
     expect(stage.offers(v)).toBe(null);
-    // what stands in the middle takes no turn, the train does
-    game.time += 7;
+    game.bout!.twists.waits = null;
+    const falls = vi.spyOn(towers!, 'going', 'get').mockReturnValue(true);
+    stage.step();
+    falls.mockReturnValue(false);
     expect(stage.offers(v)!.cubes).toBe(150);
-    vi.spyOn(towers!, 'offers').mockReturnValue(null);
-    expect(stage.offers(v)).toBe(null);
     vi.restoreAllMocks();
+  });
+
+  it('is set off at any time by whoever drives, and by the others only when it may begin', () => {
+    const { game } = alone('bruiser', 'fair');
+    const { stage, bone, great, smash } = game.bout!;
+    const { me, world, ruins } = game;
+    const foe = game.vehicles.find((v) => !v.driven)!;
+    const horses = great!.parts![1]!;
+    const stands = new Map<Kind['launches'], Solid>();
+    world.near(0, 0, 3000, (s) => void stands.set(s.model.kind.launches, s));
+    const [wheel, carousel] = [stands.get('one')!, stands.get('herd')!];
+    const rams = (v: Vehicle, s: Solid): boolean =>
+      smash.through(v, s, { x: s.x, y: s.y, z: 20, nx: 1, ny: 0, v: 600 });
+    const yields = (): boolean[] => [stage.yields(foe, 'one'), stage.yields(foe, 'herd')];
+    // before the first golden bone, by accident or by a shot
+    expect(yields()).toEqual([false, false]);
+    expect([rams(foe, wheel), rams(foe, carousel)]).toEqual([false, false]);
+    ruins.batter(carousel, 1, foe);
+    expect(horses.going).toBe(false);
+    bone!.state = 'held';
+    stage.step();
+    expect(yields()).toEqual([false, false]);
+    bone!.state = 'none';
+    expect(yields()).toEqual([false, true]);
+    // whoever drives does not have to wait for anything
+    vi.spyOn(stage, 'opens', 'get').mockReturnValue(false);
+    expect(rams(me, carousel)).toBe(true);
+    expect(horses.going).toBe(true);
+    vi.restoreAllMocks();
+    stage.step();
+    expect(yields()).toEqual([false, false]);
+    vi.spyOn(horses, 'going', 'get').mockReturnValue(false);
+    expect(yields()).toEqual([true, false]);
+    vi.restoreAllMocks();
+    game.calm = false;
+    expect(yields()).toEqual([true, true]);
   });
 
   it('is not what comes back there: that comes down behind their backs, and before them if it is dull', () => {

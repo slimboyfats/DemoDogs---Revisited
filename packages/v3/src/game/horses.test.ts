@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Horse, Horses } from './horses';
 import type { Pair } from './pair';
 import { alone, type Stage } from './testing';
@@ -70,22 +70,6 @@ describe('the horses of the fair’s carousels', () => {
     stage.goes(1.5, () => ({ gas: 0.1, want: me.a }));
     expect(ride.does).toBe('stands');
     expect(ride.horses).toHaveLength(0);
-  });
-
-  it('are let out by those nobody drives only when it is the turn of that', () => {
-    const { bout, vehicles } = stage.game;
-    const foe = vehicles.find((v) => !v.driven)!;
-    const opens = vi.spyOn(bout!.stage, 'opens', 'get').mockReturnValue(false);
-    const [one, other] = all().rides;
-    expect(all().rammed(foe, 500, one!.s)).toBe(false);
-    all().hit(foe, one!.s);
-    expect(one!.does).toBe('stands');
-    // whoever drives has it fly apart whenever they like
-    expect(all().rammed(me, 500, one!.s)).toBe(true);
-    expect(one!.does).toBe('runs');
-    opens.mockReturnValue(true);
-    expect(all().rammed(foe, 500, other!.s)).toBe(true);
-    opens.mockRestore();
   });
 
   it('run from whoever comes, and never off the pitch, into a home or into a thing', () => {
