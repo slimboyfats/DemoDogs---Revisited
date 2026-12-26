@@ -19,6 +19,7 @@ import { COARSE, type Crowd, type Distant, type Shaped } from '../engine/shaped'
 import { Volume } from '../engine/volume';
 import type { Errands } from '../work/errands';
 import type { Kind } from './kinds';
+import { Worn } from './worn';
 
 /** What many things that look the same share, for as long as they are whole. */
 export interface Model {
@@ -158,6 +159,8 @@ export class Solid {
   /** The stretch of the ground it is over, and how high it goes. */
   readonly floor: { -readonly [K in keyof Area]: Area[K] };
   top = 0;
+  /** Where blocks went out of it since a builder last looked it over. */
+  readonly worn = new Worn();
   /** What it weighs and where it can stand, as it was when it was last looked over. */
   private known: Weight | null = null;
   /** Where its coarse picture goes, worked out when it is drawn after it moved. */
@@ -283,6 +286,10 @@ export class Solid {
     };
     const n = bite(this.vol, a, b, c, r, told, this.under);
     this.left -= n;
+    if (n) {
+      const far = r + 1;
+      this.worn.at(a - far, b - far, c - far, a + far, b + far, c + far);
+    }
     return n;
   }
 
@@ -347,6 +354,7 @@ export class Solid {
           if (now === stuff) continue;
           this.split();
           this.vol.cells[at] = now;
+          this.worn.at(i, j, k, i + 1, j + 1, k + 1);
           if (!now) n++;
           else this.becomes(at, now);
         }
@@ -392,9 +400,14 @@ export class Solid {
     to.draw(this.rough, this.coarser);
   }
 
-  /** It looks another way now, or is gone: so do its shadow and the ground about it. */
-  spoil(r: Renderer): void {
-    r.kept.spoil(this.floor, this.top);
+  /** It looks another way now, or is gone: so do its shadow and the ground about it; `worn`: only where
+   * that is, if one knows. */
+  spoil(r: Renderer, worn?: Worn): void {
+    if (!worn || worn.none) r.kept.spoil(this.floor, this.top);
+    else {
+      const { floor, top } = worn.over(this.m);
+      r.kept.spoil(floor, top, true);
+    }
     if (this.gone) r.kept.coats.drop(this);
   }
 
@@ -404,6 +417,7 @@ export class Solid {
   free(r: Renderer): void {
     this.gone = true;
     if (this.own) this.empties();
+    this.worn.taken();
     if (this.h !== this.model.h) r.release(this.h);
     if (this.rough && this.rough !== this.model.rough) r.release(this.rough);
     letGo(r, this.distant);
@@ -504,6 +518,7 @@ export class Mender {
     const size = [vol.sx, vol.sy, vol.sz] as const;
     const crumb = s.model.scale > 1 ? TWIG : CRUMB;
     const propped = this.now < s.prop;
+    const worn = s.worn.taken();
     /** Whether what came back is of a thing that is gone meanwhile, or whole again. */
     const late = (): boolean => s.gone || s.vol !== vol;
     let shown = false;
@@ -518,7 +533,19 @@ export class Mender {
       if (s.rough) s.rough = this.r.upload(done.rough ?? NOTHING, PASS.above);
       sent(done.mesh, done.rough);
       for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
-      if (s.stood) s.spoil(this.r);
+      if (!s.stood) return;
+      // where it was hit, and where something came away by that
+      for (const { at, size } of done.bits)
+        worn.at(...at, at[0] + size[0], at[1] + size[1], at[2] + size[2]);
+      for (const i of done.crumbs) {
+        const [x, y, z] = [
+          i % vol.sx,
+          Math.floor(i / vol.sx) % vol.sy,
+          Math.floor(i / vol.sx / vol.sy),
+        ];
+        worn.at(x, y, z, x + 1, y + 1, z + 1);
+      }
+      s.spoil(this.r, worn);
     };
     this.errands.do(
       {
