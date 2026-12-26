@@ -7,6 +7,7 @@ const KEYS = ['W', 'A', 'S', 'D'] as const;
 const PRESS = {
   twice: ['#mine', '#mine'],
   holds: ['#mine', '#boost'],
+  on: ['#boost', '#boost'],
   ring: ['#big', '#big'],
 } as const satisfies Record<Press, readonly [string, string]>;
 

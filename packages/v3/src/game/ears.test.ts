@@ -102,7 +102,7 @@ describe('what is let go at one from behind', () => {
       return { jump: bark !== undefined && Math.abs(game.time - bark.at - late) < 0.02 };
     });
     expect(me.load!.n).toBeGreaterThan(290);
-    expect(said.map((s) => s.what)).toEqual(['heed', 'yip']);
+    expect(said.map((s) => s.what)).toEqual(['heed']);
     expect(ears.ducked).toBe(1);
   });
 

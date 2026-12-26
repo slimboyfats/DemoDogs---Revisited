@@ -329,8 +329,26 @@
 #press.holds {
   animation: holds 3.2s infinite;
 }
+#press.on {
+  animation: stays 1.8s infinite;
+}
 #press.ring {
   animation: taps 1.6s infinite;
+}
+@keyframes stays {
+  0% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+  10%,
+  88% {
+    opacity: 1;
+    transform: scale(0.72);
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
 }
 @keyframes taps {
   0%,

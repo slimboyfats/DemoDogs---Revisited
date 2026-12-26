@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import type { Game } from '../game/game';
 import type { Clear } from './clear';
 import { Goals } from './goals';
@@ -57,7 +57,15 @@ function pitch(n: number, solo = false) {
     Object.assign(last, { y, turned });
   };
   const ink = { arrow } as unknown as Ink;
-  const tops = { over: () => null, lifts: (_: number, y: number) => y, signed: () => false };
+  const words = { left: 375, right: 375, top: 32, bottom: 32 };
+  const tops = {
+    ...{ words, over: () => null, signed: () => false },
+    lifts: (_: number, y: number) => y,
+    read: (x: number, y: number, wide: number, high: number) =>
+      x + wide > words.left && x - wide < words.right && y > words.top && y - high < words.bottom
+        ? words.bottom
+        : 0,
+  };
   const goals = new Goals(game as unknown as Game, tops as unknown as Clear, ink);
   /** What arrows there are while all but whoever drives is so far along the picture and down it, or not in it. */
   const draws = (u = -1, v = 0.5): string[] => {
@@ -77,8 +85,6 @@ function pitch(n: number, solo = false) {
   };
   return { game, me, mate, foe, bone, ears, aims, draws, has, last, sizes, tops };
 }
-
-beforeEach(() => vi.stubGlobal('document', { querySelector: () => ({ childElementCount: 0 }) }));
 
 test('there is one arrow: to the bone if it is to be had, else home with a lot, else to a lot', () => {
   const { me, mate, aims, has } = pitch(0);
@@ -174,5 +180,36 @@ test('an arrow never hides the bone: far off, right under the words, it stands u
   tops.lifts = (_: number, y: number) => y;
   has(me);
   expect(draws(0.5, 0.3)).toEqual(['over0']);
+  expect(last.turned).toBe(0);
+});
+
+test('it goes down for the words that are told there, softly, and back when they are gone', () => {
+  const { me, tops, draws, has, last } = pitch(0);
+  has(me);
+  // home is far off, its top as high up the page as the words
+  const goes = (n: number, v = 0.25, u = 0.5): number => {
+    for (let i = 0; i < n; i++) draws(u, v);
+    return last.y;
+  };
+  expect(goes(1)).toBe(72.5);
+  Object.assign(tops.words, { left: 235, right: 515, bottom: 56 });
+  expect(goes(1)).toBeGreaterThan(72.5);
+  expect(goes(1)).toBeLessThan(92);
+  expect(goes(30)).toBeCloseTo(92, 1);
+  // beside them there is room for it, and under them
+  expect(goes(40, 0.25, 0.9)).toBeCloseTo(72.5, 1);
+  expect(goes(40, 0.5)).toBeCloseTo(145, 1);
+  Object.assign(tops.words, { bottom: 32 });
+  expect(goes(40)).toBeCloseTo(72.5, 1);
+});
+
+test('where the words stand further down the page, as held upright, what is right under them is far off', () => {
+  const { tops, draws, has, last } = pitch(0);
+  Object.assign(tops.words, { left: 235, right: 515, top: 100, bottom: 124 });
+  has(null);
+  expect(draws(0.5, 0.55)).toEqual(['over']);
+  // its foot is 160 down the page, 60 under where the words begin
+  expect(last.turned).toBe(Math.PI);
+  draws(0.5, 0.65);
   expect(last.turned).toBe(0);
 });

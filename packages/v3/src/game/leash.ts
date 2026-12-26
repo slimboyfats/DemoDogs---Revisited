@@ -8,6 +8,8 @@ import type { Bout, Hit } from './bout';
 import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
+/** Whom a block was on that came along a line, as `PLANETS` is in scrap.ts, where the others under 0 are. */
+export const LINES = -4;
 /** Two of a side, one of whom somebody drives, are on one leash as soon as they are no further from one another than
  * `hitches`, and until they are further than `most`, or so much higher than one another. More: there is one more
  * often, and it sweeps up more. How high over the ground it is, and how much lower it catches things too. */
@@ -133,7 +135,7 @@ export class Leashes {
     for (; l.due >= 1 && load.on; l.due--) {
       const { m, own } = load.loses(load.on - 1);
       const on: Vec3 = [mate.vx + c * 200, mate.vy + s * 200, 40];
-      bout.scrap.throws(b, on, m, own, 0, -1, game.who(by));
+      bout.scrap.throws(b, on, m, own, 0, LINES, game.who(by));
     }
   }
 

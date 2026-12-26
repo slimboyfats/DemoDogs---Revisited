@@ -4,6 +4,9 @@ import { owned, type Done, type Job } from './jobs';
 
 /** So long, in ms, there is nothing to do before a builder begins with it. */
 const IDLE = 300;
+/** What takes more bytes than so many does not wait here, and is made once more some day. Those are few, big
+ * and plain, as a grandstand is: in the stadium half of all there is to hold, and a sixth of the work. */
+const BIG = 1e6;
 
 type Made = Done[Job['kind']];
 
@@ -25,7 +28,9 @@ export class Pile {
 
   /** That was made, and is about to be sent away. */
   adds(job: Job, made: Made): void {
-    if (this.cellar.open && goesThere(job)) this.all.push({ job, made: structuredClone(made) });
+    if (!this.cellar.open || !goesThere(job)) return;
+    const takes = owned(made).reduce((n, l) => n + l.byteLength, 0);
+    if (takes < BIG) this.all.push({ job, made: structuredClone(made) });
   }
 
   /** There is something to do. */

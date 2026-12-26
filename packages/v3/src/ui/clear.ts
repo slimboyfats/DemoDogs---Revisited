@@ -24,13 +24,13 @@ export type Placed = (typeof PLACES)[number];
  */
 export class Clear {
   private readonly all = PLACES.map((q) => [q, $(q)] as const);
-  private readonly words = ['#tip', '#tells'].map((q) => $(q));
+  private readonly lines = ['#tip', '#tells'].map((q) => $(q));
   private readonly boxes = new Map<Placed, Readonly<Box>>();
   /** From where to where what is drawn there goes by now, if that is more or less than its place. */
   private readonly drawn = new Map<Placed, { left: number; right: number }>();
-  /** How far down the page there are words now, and how wide they are from its middle to both sides. */
-  low = 0;
-  wide = 0;
+  /** Where the words are that are told at the top now. While there are none it says where they would begin,
+   * and ends there. */
+  readonly words: Readonly<Box> = { left: 0, right: 0, top: 0, bottom: 0 };
   /** The sign that says what something great is worth, if it is told now: its middle and its foot, and
    * how much room it takes to both sides and up. */
   readonly sign = { told: false, x: 0, y: 0, wide: 0, high: 0 };
@@ -42,7 +42,7 @@ export class Clear {
   constructor() {
     const sees = new ResizeObserver(() => this.asks());
     for (const [, e] of this.all) sees.observe(e);
-    for (const e of this.words) sees.observe(e);
+    for (const e of this.lines) sees.observe(e);
     addEventListener('resize', () => this.anew());
   }
 
@@ -63,13 +63,30 @@ export class Clear {
       const { left, right, top, bottom, width } = e.getBoundingClientRect();
       if (width > 0) this.boxes.set(q, { left, right, top, bottom });
     }
-    [this.low, this.wide] = [0, 0];
-    for (const e of this.words) {
-      if (!e.textContent) continue;
-      const { bottom, width } = e.getBoundingClientRect();
-      this.low = Math.max(this.low, bottom);
-      this.wide = Math.max(this.wide, width / 2);
-    }
+    const all = this.lines.map((e) => e.getBoundingClientRect());
+    // (one that is not on the page is nowhere)
+    const there = all.filter(({ top, bottom }) => top || bottom);
+    const top = there.length ? Math.min(...there.map((b) => b.top)) : 0;
+    const told = there.filter((b) => b.bottom > b.top);
+    Object.assign(this.words, {
+      ...{ top, bottom: Math.max(top, ...told.map((b) => b.bottom)) },
+      left: Math.min(...told.map((b) => b.left)),
+      right: Math.max(...told.map((b) => b.right)),
+    });
+  }
+
+  /** How far down the page there are words now; 0: there are none. */
+  get low(): number {
+    const { top, bottom } = this.words;
+    return bottom > top ? bottom : 0;
+  }
+
+  /** How far down the page the words go that something would lie over which is so wide to both sides of a place,
+   * and so high over it; 0: over none. */
+  read(x: number, y: number, wide: number, high: number): number {
+    const { left, right, top, bottom } = this.words;
+    if (y <= top || y - high >= bottom || bottom === top) return 0;
+    return x + wide > left && x - wide < right ? bottom : 0;
   }
 
   /** The place of one of them, if it is on the page at all. */

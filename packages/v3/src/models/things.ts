@@ -81,6 +81,7 @@ import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler }
 import { DRESSED, dressed, LEGS } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
+import { PUPS } from './pups';
 import { BURGLARS, BURGLED } from './saucer';
 import { FRAMED, FRAMES } from './screens';
 import { SIGNED } from './signs';
@@ -303,6 +304,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'prize-bone': goldenBone,
   gift,
   ...PODIUM,
+  ...PUPS,
   ...WORN,
   ...SIGNED,
 };

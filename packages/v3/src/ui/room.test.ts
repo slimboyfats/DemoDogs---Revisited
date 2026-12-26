@@ -1,13 +1,15 @@
 import { expect, test } from 'vitest';
 import { APART, Room } from './room';
 
-/** The board at the top of a page 750 wide, and words under it as far down as that, so wide to both sides. */
-const page = (low = 0, wide = 0): Room => {
+/** The board at the top of a page 750 wide, and words under it from there to there, so wide to both sides. */
+const page = (from = 0, to = 0, half = 0): Room => {
   const board = { left: 250, right: 500, top: 0, bottom: 28 };
   const over = (x: number, y: number, wide: number, high: number) =>
     y - high < board.bottom && x + wide > board.left && x - wide < board.right ? board : null;
-  const room = new Room({ over, low, wide });
-  room.clears(750);
+  const read = (x: number, y: number, wide: number, high: number) =>
+    y > from && y - high < to && Math.abs(x - 375) < half + wide ? to : 0;
+  const room = new Room({ over, read });
+  room.clears();
   return room;
 };
 const box = { wide: 24, high: 30 };
@@ -26,13 +28,17 @@ test('what would lie over the board goes down under it, and is not told if that 
 });
 
 test('words are kept off as well while there are some', () => {
-  expect(page(52, 140).foot(box, 300, 70)).toBe(82);
-  expect(page(52, 140).foot(box, 100, 70)).toBe(70);
+  expect(page(32, 52, 140).foot(box, 300, 70)).toBe(82);
+  expect(page(32, 52, 140).foot(box, 100, 70)).toBe(70);
   expect(page().foot(box, 300, 70)).toBe(70);
   // as far as those go, and a little on
   const by = 375 - 155 - APART.words - box.wide;
-  expect(page(52, 155).foot(box, by + 1, 70)).toBe(82);
-  expect(page(52, 155).foot(box, by - 1, 70)).toBe(70);
+  expect(page(32, 52, 155).foot(box, by + 1, 70)).toBe(82);
+  expect(page(32, 52, 155).foot(box, by - 1, 70)).toBe(70);
+  // held upright they are further down the page, and there is room over them
+  expect(page(164, 190, 155).foot(box, 300, 150)).toBe(150);
+  expect(page(164, 190, 155).foot(box, 300, 200)).toBe(220);
+  expect(page(164, 190, 155).foot(box, 300, 170)).toBe(-1);
 });
 
 test('no two lie over one another, and what takes less room may find some yet', () => {
@@ -47,6 +53,6 @@ test('no two lie over one another, and what takes less room may find some yet', 
   // one that was not there has to have more room before it comes
   expect(room.foot(box, 200, 185)).toBe(185);
   expect(room.foot(box, 200, 185, APART.again)).toBe(-1);
-  room.clears(750);
+  room.clears();
   expect(room.foot(box, 230, 160)).toBe(160);
 });
