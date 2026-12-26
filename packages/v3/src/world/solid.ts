@@ -19,6 +19,7 @@ import { COARSE, type Crowd, type Distant, type Shaped } from '../engine/shaped'
 import { Volume } from '../engine/volume';
 import type { Errands } from '../work/errands';
 import type { Kind } from './kinds';
+import { ROW, type Turned } from './turned';
 import { Worn } from './worn';
 
 /** What many things that look the same share, for as long as they are whole. */
@@ -70,11 +71,12 @@ const seated = (r: Renderer, crowd: Crowd, scale: number): Afar['looks'] =>
 export function makeModel(
   r: Renderer,
   name: string,
-  { vol, mesh, rough, count, bears, windows, distant, crowd }: Shaped,
+  { vol, mesh, rough, count, bears, windows, weight, distant, crowd }: Shaped,
   kind: Kind,
   scale = 1,
   under?: Volume,
 ): Model {
+  weights.set(vol, weight);
   return {
     name,
     vol,
@@ -95,6 +97,16 @@ const p = new Float64Array(3);
 const q = new Float64Array(3);
 /** Something told of a block: where in the world it is, or was, and what it is made of. */
 export type Told<T = void> = (x: number, y: number, z: number, m: number) => T;
+
+/** Which of its blocks there is any need to ask about: those in a box, and by what they are made of. */
+export interface Among {
+  readonly box?: Turned;
+  readonly of?: Uint8Array;
+}
+const ANY: Among = {};
+/** All there is, but where there is nothing. */
+const ALL = new Uint8Array(256).fill(1);
+ALL[0] = 0;
 
 /** What whole things weigh, by their blocks. */
 const weights = new WeakMap<Volume, Weight>();
@@ -312,8 +324,9 @@ export class Solid {
    * Have each of its blocks within `r` of a place in the world become what `into` says, which is
    * told where it is and what it is now: nothing at all, for one that goes. Gives back how many went.
    */
-  alter(x: number, y: number, z: number, r: number, into: Told<number>): number {
+  alter(x: number, y: number, z: number, r: number, into: Told<number>, among = ANY): number {
     if (this.gone) return 0;
+    const { box, of = ALL } = among;
     const { m } = this;
     const { vol: before, model } = this;
     this.local(x, y, z);
@@ -323,8 +336,9 @@ export class Solid {
     r /= model.scale;
     const { sx, sy, sz, cells } = before;
     const far = r * r;
-    const x0 = Math.max(0, Math.floor(a - r));
-    const x1 = Math.min(sx, a + r);
+    let x0 = Math.max(0, Math.floor(a - r));
+    let x1 = Math.min(sx, Math.ceil(a + r));
+    const [from, to] = [x0, x1];
     let n = 0;
     for (let k = Math.max(0, Math.floor(c - r)); k < Math.min(sz, c + r); k++) {
       const w = k + 0.5;
@@ -337,12 +351,17 @@ export class Solid {
         const off = sq(v - b);
         // a row that the ball does not get to
         if (off + up > far) continue;
+        if (box) {
+          box.row(m, j, k, from, to);
+          x0 = ROW[0]!;
+          x1 = ROW[1]!;
+        }
         const vx = m[4]! * v;
         const vy = m[5]! * v;
         const vz = m[6]! * v;
         for (let i = x0, at = before.index(x0, j, k); i < x1; i++, at++) {
           const stuff = cells[at]!;
-          if (!stuff) continue;
+          if (!of[stuff]) continue;
           const u = i + 0.5;
           if (sq(u - a) + off + up > far) continue;
           const now = into(
@@ -368,12 +387,21 @@ export class Solid {
    * Take out of it all that `goes` picks of its blocks within `r` of a place in the world. `goes`
    * and `out` are told where in the world each block is. Gives back how many went.
    */
-  carve(x: number, y: number, z: number, r: number, goes: Told<boolean>, out?: Told): number {
-    return this.alter(x, y, z, r, (u, v, w, m) => {
+  carve(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    goes: Told<boolean>,
+    out?: Told,
+    among?: Among,
+  ): number {
+    const into: Told<number> = (u, v, w, m) => {
       if (!goes(u, v, w, m)) return m;
       out?.(u, v, w, m);
       return 0;
-    });
+    };
+    return this.alter(x, y, z, r, into, among);
   }
 
   /** Whether a place in the world is over the ground it stands on. */

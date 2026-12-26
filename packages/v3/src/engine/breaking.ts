@@ -95,6 +95,8 @@ const WAYS = ((): (readonly [number, number, number])[] => {
       }
   return w;
 })();
+/** The same one after another, as taking a small list apart is dearer than the sum with what is in it. */
+const WAY = Int8Array.from(WAYS.flat());
 
 export function weigh(v: Volume): Weight {
   const { cells, sx, sy, sz } = v;
@@ -122,15 +124,17 @@ export function weigh(v: Volume): Weight {
       count += n;
       my += y * n;
       mz += z * n;
-      for (let w = 0; w < WAYS.length; w++) {
-        const [a, b, c] = WAYS[w]!;
+      for (let w = 0, k = 0; k < WAY.length; w++, k += 3) {
+        const a = WAY[k]!;
+        const b = WAY[k + 1]!;
+        const c = WAY[k + 2]!;
         const x = a > 0 ? last : first;
         const d = a * x + b * y + c * z;
         if (d <= best[w]!) continue;
         best[w] = d;
-        feet[w * 3] = x + 0.5 + a * 0.5;
-        feet[w * 3 + 1] = y + 0.5 + b * 0.5;
-        feet[w * 3 + 2] = z + 0.5 + c * 0.5;
+        feet[k] = x + 0.5 + a * 0.5;
+        feet[k + 1] = y + 0.5 + b * 0.5;
+        feet[k + 2] = z + 0.5 + c * 0.5;
       }
     }
   const n = count || 1;

@@ -288,7 +288,11 @@ const clears = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).cl
 /** Whether one sees through a material. */
 export const clear = (n: number): boolean => clears[n] === 1;
 
-const panes = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).shatters ? 1 : 0))]);
+/** Which of them go to shards, for whoever goes through many blocks. */
+export const panes = Uint8Array.from([
+  0,
+  ...names.map((n) => ((LIST[n] as Material).shatters ? 1 : 0)),
+]);
 export const shatters = (n: number): boolean => panes[n] === 1;
 
 const leaves = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).leafy ? 1 : 0))]);

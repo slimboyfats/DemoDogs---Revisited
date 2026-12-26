@@ -1,10 +1,11 @@
 import { ragged } from '../engine/breaking';
 import { cube, pow, sq } from '../engine/exact';
-import { clear, M, shatters } from '../engine/materials';
+import { clear, M, panes, shatters } from '../engine/materials';
 import { splash } from '../fx/cats';
 import { LEAFY } from '../fx/effects';
 import type { Kind } from '../world/kinds';
 import type { Solid, Told } from '../world/solid';
+import { Turned } from '../world/turned';
 import type { Game } from './game';
 import type { Piece } from './pieces';
 import type { Vehicle } from './vehicle';
@@ -16,6 +17,8 @@ const LUMPS = [30000, 5200] as const;
 /** How far ahead of a hull a wall gives way, and how much wider and higher than the hull; and in an
  * arena, how much more than any other of its blocks each that goes there gives. */
 const HOLE = { ahead: 8, wide: 5, high: 8, gives: 3 } as const;
+/** What a hull takes out of a wall lies in here. */
+const hull = new Turned();
 /** How much of a wall's block a block of its windows weighs, and a leaf. */
 const LIGHT = 0.12;
 const LEAF = 0.02;
@@ -318,6 +321,7 @@ export class Ruins {
         if (shatters(m)) glass += each;
         if (seen) fly(px, py, pz, m);
       },
+      { box: hull.at(x, y, v.a, long + 2, (wide + HOLE.wide) * 1.08, v.z + 2, v.z + top * 1.08) },
     );
     if (!load) return 0;
     [s.blowX, s.blowY] = [v.vx * 0.3, v.vy * 0.3];
@@ -367,8 +371,9 @@ export class Ruins {
       y,
       z,
       r,
-      (_x, _y, _z, m) => shatters(m),
+      () => true,
       (px, py, pz) => at.push(px, py, pz),
+      { of: panes },
     );
     if (!n) return 0;
     if (s.model.kind.glass && n > s.model.count * 0.04) s.shaken = true;
