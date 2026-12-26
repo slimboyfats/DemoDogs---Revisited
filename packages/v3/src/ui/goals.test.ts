@@ -41,8 +41,9 @@ function pitch(n: number, solo = false) {
     ...{ bout, me, mission: null, time: 0, arms: { comes: () => null } },
     view: { behind: true, chase: { a: 0 } },
   };
-  const has = (holder: Who | null): void => {
-    Object.assign(bone, { out: true, holder, calls: !holder || holder.team !== me.team || solo });
+  /** Who has it, and whether one gets to them yet. */
+  const has = (holder: Who | null, yet = holder?.team !== me.team || solo): void => {
+    Object.assign(bone, { out: true, holder, calls: yet });
   };
   const drawn: string[] = [];
   const ink = { arrow: (is: string) => void drawn.push(is) } as unknown as Ink;
@@ -58,7 +59,7 @@ function pitch(n: number, solo = false) {
     expect(drawn.splice(0)).toEqual(aim ? ['way'] : []);
     return at;
   };
-  return { me, mate, foe, aims, has };
+  return { game, me, mate, foe, aims, has };
 }
 
 beforeEach(() => vi.stubGlobal('document', { querySelector: () => ({ childElementCount: 0 }) }));
@@ -79,22 +80,24 @@ test('there is one arrow: to the bone if it is to be had, else home with a lot, 
   expect(aims()).toBe('home');
 });
 
-test('it leaves whoever makes off with the bone to it once they are not to be caught', () => {
-  const { me, foe, aims, has } = pitch(200);
+test('it lets go of whoever makes off with the bone once nobody gets to them, and not to and fro', () => {
+  const { game, me, foe, aims, has } = pitch(200);
   has(foe);
-  // 400 from it, which has 450 yet to go
   expect(aims()).toBe('bone');
-  foe.x = 640;
+  has(foe, false);
   expect(aims()).toBe('home');
-  // it does not go to and fro over that
-  foe.x = 560;
-  expect(aims()).toBe('home');
-  me.x = 400;
-  expect(aims()).toBe('bone');
-  // whoever has nothing to bring home may as well be after it
-  [me.x, foe.x] = [-600, 700];
+  // one could get to them again, but that may be over in a moment
+  has(foe);
+  game.time = 2;
   expect(aims()).toBe('home');
   me.load.n = 20;
+  expect(aims()).toBe('none');
+  game.time = 4;
+  expect(aims()).toBe('bone');
+  // it lies there again, or one of the others has it: that is another matter
+  has(foe, false);
+  expect(aims()).toBe('lot');
+  has(null);
   expect(aims()).toBe('bone');
 });
 
@@ -102,6 +105,5 @@ test('there is no home to go to where everyone is for themselves', () => {
   const { foe, aims, has } = pitch(900, true);
   expect(aims()).toBe('lot');
   has(foe);
-  foe.x = 990;
   expect(aims()).toBe('bone');
 });
