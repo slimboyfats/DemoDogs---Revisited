@@ -28,6 +28,11 @@ const LIGHT = 1 / 8;
 /** They are waited for so long at most, in ms: one that never comes must not keep a page shut. */
 const LATEST = 3000;
 
+/** All that a job says, if it is one that may be asked for ahead: '' for any other, as to spell out the
+ * blocks of a thing takes longer than to see to them. */
+const saying = (job: Job): string =>
+  job.kind === 'square' || job.kind === 'plain' ? JSON.stringify(job) : '';
+
 interface Builder {
   readonly w: Worker;
   busy: number;
@@ -114,6 +119,21 @@ export class Pool {
     return this.waiting.length + this.out.size;
   }
 
+  /** What is on its way before anybody asked for it. */
+  private readonly early = new Map<string, Promise<never>>();
+
+  /** Have these done, that somebody is sure to ask for, before there is anybody to do that: whoever does
+   * then has them as soon as they are there. What nobody came for since the last time is forgotten. */
+  ahead(jobs: readonly Job[], rank: number): void {
+    this.early.clear();
+    for (const job of jobs) {
+      const comes = new Promise<never>((there) => {
+        this.do(job, there as (done: unknown) => void, () => rank);
+      });
+      this.early.set(saying(job), comes);
+    }
+  }
+
   do<J extends Job>(
     job: J,
     then: (done: Done[J['kind']]) => void,
@@ -121,6 +141,13 @@ export class Pool {
     dropped?: () => void,
     copied = false,
   ): void {
+    const name = this.early.size ? saying(job) : '';
+    const comes = this.early.get(name);
+    if (comes) {
+      this.early.delete(name);
+      void comes.then(then);
+      return;
+    }
     if (!this.builders.length) {
       then(work(job));
       return;
@@ -130,13 +157,13 @@ export class Pool {
   }
 
   /** Hand out all that is missed already, as the page has something long to do now and gives out
-   * nothing meanwhile. */
-  floods(): void {
-    if (this.many) this.deal(Infinity);
+   * nothing meanwhile; or only what is of a lower rank than `under`. */
+  floods(under = 0): void {
+    if (this.many) this.deal(Infinity, under);
   }
 
   /** Give the builders that have room for it the jobs that press most. */
-  private deal(missed: number = HANDS.missed): void {
+  private deal(missed: number = HANDS.missed, under = 0): void {
     const { waiting } = this;
     while (waiting.length) {
       const b = this.builders.reduce((a, o) => (o.busy < a.busy ? o : a));
@@ -151,7 +178,7 @@ export class Pool {
           if (best > i) best--;
         } else if (r <= low) [best, low] = [i, r];
       }
-      if (!waiting.length || (b.busy >= HANDS.usual && low >= 0)) return;
+      if (!waiting.length || (b.busy >= HANDS.usual && low >= under)) return;
       const [w] = waiting.splice(best, 1);
       const id = this.next++;
       const { job, copied } = w!;

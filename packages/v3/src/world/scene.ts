@@ -11,7 +11,7 @@ import { LAMPS } from '../models/pickups';
 import { DRESSED, holding, LOOKS } from '../models/crowd';
 import { BANNERS, FLAGS, sizeOf, WAVES } from '../models/things';
 import type { Pool } from '../work/pool';
-import { soon, thing } from '../work/shelf';
+import { isMade, soon, thing } from '../work/shelf';
 import { LEVEL, SQUARE } from './ground';
 import { Gusts } from './gusts';
 import { Land } from './land';
@@ -29,6 +29,7 @@ import { Flashes } from './flashes';
 import { Flocks } from './flocks';
 import { Layout } from './layout';
 import { looksAt } from './pitch';
+import { Rising } from './rising';
 import { Vista } from './vista';
 
 /**
@@ -81,6 +82,12 @@ const JETS = [
   [0, 22],
   [0, -22],
 ] as const;
+
+/** Those who watch, with their paws down and up. */
+const CROWD = ['fan-down', 'fan-up'] as const;
+/** What a few pictures of one thing are called. */
+const called = (name: string, n: number): string[] =>
+  Array.from({ length: n }, (_, i) => `${name}${i}`);
 
 /** Something that is only looked at. */
 interface Sight extends Placed {
@@ -204,6 +211,13 @@ const turning = (s: Solid): number => (s.own ? 0 : (s.model.kind.turns ?? 0));
 const turned = (s: Solid, a: number): Mat4 =>
   chain(translation(s.x, s.y, 0), rotation(2, a), translation(-s.x, -s.y, 0), s.m);
 
+/** The same place so much higher. */
+function translated(m: Mat4, up: number): Mat4 {
+  const out = m.slice();
+  out[14]! += up;
+  return out;
+}
+
 /** A number of its own for a thing that stands, 0 to 1, by where it does. */
 const ownOf = (s: Solid): number => (((s.x * 0.37 + s.y * 0.71) % 1) + 1) % 1;
 
@@ -262,11 +276,20 @@ export class Scene implements Still {
 
   readonly name: WorldName;
 
-  /** The builders are at the ground one sees first from now on. */
+  /** What is still to come up out of the ground, if one looks on while it is being built; and what is made
+   * of it before any is to come. */
+  private rising: Rising<Solid | Sight> | null = null;
+  private held: Set<string> | null = null;
+  /** Whether all is laid out as it is to be. */
+  up = false;
+
+  /** The builders are at the ground one sees first from now on. `grows`: one is there before all of it is
+   * made, and what is not comes up as it is. */
   constructor(
     private readonly r: Renderer,
     private readonly pool: Pool,
     readonly layout = new Layout('forest'),
+    private readonly grows = false,
   ) {
     const { name, course, ground, laid } = layout;
     const world = worldOf(name);
@@ -294,7 +317,9 @@ export class Scene implements Still {
     this.seats = laid.spots.filter((s) => s.name.endsWith('stand'));
     const { arena } = world;
     this.vista =
-      arena && this.sees ? new Vista(r, pool, name, arena, (area) => this.shade(area)) : null;
+      arena && this.sees
+        ? new Vista(r, pool, name, arena, (area) => this.shade(area), grows)
+        : null;
     // where whoever drives stands while a vehicle is picked
     if (this.vista && pool.many) {
       const { x, y, a, round } = arena!.poses;
@@ -304,15 +329,27 @@ export class Scene implements Still {
     }
     // what stands there goes to the graphics chip as it comes, and not all of it at once at the end
     if (pool.many)
-      for (const thing of layout.names)
+      for (const thing of [...layout.names, ...(grows ? this.watching : [])])
         void soon(thing, !!this.sees).then(() => {
-          if (!this.left) this.model(thing);
+          if (this.left) return;
+          this.model(thing);
+          this.comes(thing);
         });
   }
 
   /** Whether all of it is known from afar, where it is ever seen from there. */
   get seen(): boolean {
     return this.vista?.there ?? true;
+  }
+
+  /** Whether one can look at it: of what lies far off its ground will do. */
+  get opens(): boolean {
+    return this.vista?.flat ?? true;
+  }
+
+  /** Whether anything one can touch is still to come up out of the ground. */
+  get builds(): boolean {
+    return this.rising?.busy ?? false;
   }
 
   /** Work out the shadows on a stretch of the ground as it is from afar. */
@@ -336,13 +373,34 @@ export class Scene implements Still {
     this.dim.push(f);
   }
 
+  /** Whether the crowd is there. */
+  private full = false;
   /** The crowd's looks, paws down and up, and the flags' as they wave. */
   private watchers: readonly (readonly Handle[])[] = [];
   private banners: readonly (readonly Model[])[] = [];
 
   /** A few pictures of one thing, called by its name and their number. */
   private several(name: string, n: number): Model[] {
-    return Array.from({ length: n }, (_, i) => this.model(`${name}${i}`));
+    return called(name, n).map((l) => this.model(l));
+  }
+
+  /** What the crowd and the flags are called, if there are any. */
+  private get watching(): readonly string[] {
+    const { crowd, poles } = this.laid;
+    const looks = this.sides ? DRESSED : LOOKS;
+    return [
+      ...(crowd.length ? CROWD.flatMap((name) => called(name, looks)) : []),
+      ...(poles.length ? this.cloths.flatMap((name) => called(name, WAVES)) : []),
+    ];
+  }
+
+  private get cloths(): readonly string[] {
+    return Array.from({ length: this.sides ? BANNERS : FLAGS }, (_, k) => `flag${k}-`);
+  }
+
+  /** Whether something is still to be made while one is there already. */
+  private lacks(name: string): boolean {
+    return this.grows && !isMade(name, !!this.sees);
   }
 
   /** The squares of country a lap shows, from those about the line on. */
@@ -413,51 +471,149 @@ export class Scene implements Still {
     this.towers = [];
     this.springs.length = this.marked.length = this.rings.length = this.rides.length = 0;
     this.dim.length = 0;
-    for (const spot of this.laid.spots) {
-      const s = new Solid(this.model(spot.name), this.stood(spot));
-      s.stood = true;
-      this.things.add(s);
-      if (s.model.kind.spouts === 'always')
-        for (const [a, b] of JETS) this.springs.push({ x: s.x + a, y: s.y + b, z: spot.z + 5 });
-      if (spot.name === 'tower') this.towers.push(s);
-      if (s.model.kind.turns) this.rides.push(s);
-      if (spot.tag) {
-        s.tag = spot.tag;
-        this.marked.push(s);
+    const first = this.grows && !this.up;
+    this.up = true;
+    // the first one sees is the bare ground, and all that is made by then comes up at one go
+    if (first) this.held = new Set();
+    // what one can touch stands there from now on, however far it was on its way
+    this.rising?.yields();
+    const late = ({ name }: Spot): boolean => {
+      if (!this.lacks(name)) {
+        if (!first) return false;
+        this.held!.add(name);
       }
-    }
-    if (this.laid.crowd.length)
-      this.watchers = ['fan-down', 'fan-up'].map((name) =>
-        this.several(name, this.sides ? DRESSED : LOOKS).map((m) => m.h),
-      );
-    if (this.laid.poles.length)
-      this.banners = Array.from({ length: this.sides ? BANNERS : FLAGS }, (_, k) =>
-        this.several(`flag${k}-`, WAVES),
-      );
-    // whoever holds with a home is in its colours, and so are its flags
-    const own = (f: Watcher | Pole): boolean => this.sides && !!f.home && Math.abs(f.x) >= ENDS;
-    const side = (f: Pole): 0 | 1 => (f.x < 0 ? 0 : 1);
-    for (const f of this.laid.crowd) {
-      const look = own(f) ? holding(f.look, side(f)) : f.look;
-      this.fans.add({ ...f, look, big: f.held ? HELD : 1 });
-    }
-    for (const f of this.laid.poles) this.flags.add(own(f) ? { ...f, look: FLAGS + side(f) } : f);
+      return true;
+    };
+    for (const spot of this.laid.spots)
+      if (late(spot)) this.later.waits(spot, false);
+      else this.puts(spot, new Solid(this.model(spot.name), this.stood(spot)));
+    this.full = false;
+    this.seated();
     this.flocks.settle(this.laid.flocks, (name) => this.model(name).h);
-    this.r.screens.all = this.laid.screens ?? [];
     this.land.heal();
     for (const spot of this.laid.scenery ?? []) {
-      const made = this.model(spot.name);
-      const model = spot.bare ? { ...made, crowd: null } : made;
-      const reach = model.h.reach * model.scale;
-      const z = spot.z + model.h.middle[2] * model.scale;
-      const m = this.stood(spot);
-      this.scenery.add({ model, m, x: spot.x, y: spot.y, z, reach, site: null });
+      if (this.rising?.holds(spot)) continue;
+      if (late(spot)) this.later.waits(spot, true);
+      else this.scenery.add(this.sight(spot));
     }
+    this.lights();
     if (this.vista) this.vista.shows();
     else {
       this.r.beyond(null, null);
       this.r.plain.lay(null);
     }
+  }
+
+  /** Something stands in its place, as it was laid out. */
+  private puts(spot: Spot, s: Solid): void {
+    s.stood = true;
+    this.things.add(s);
+    if (s.model.kind.spouts === 'always')
+      for (const [a, b] of JETS) this.springs.push({ x: s.x + a, y: s.y + b, z: spot.z + 5 });
+    if (spot.name === 'tower') this.towers.push(s);
+    if (s.model.kind.turns) this.rides.push(s);
+    if (spot.tag) {
+      s.tag = spot.tag;
+      this.marked.push(s);
+    }
+  }
+
+  /** Something that is only looked at, in its place. */
+  private sight(spot: Spot): Sight {
+    const made = this.model(spot.name);
+    const model = spot.bare ? { ...made, crowd: null } : made;
+    const reach = model.h.reach * model.scale;
+    const z = spot.z + model.h.middle[2] * model.scale;
+    return { model, m: this.stood(spot), x: spot.x, y: spot.y, z, reach, site: null };
+  }
+
+  /** The crowd takes its seats and the flags go up, once there are pictures of all of them. */
+  private seated(): void {
+    const { crowd, poles } = this.laid;
+    if (this.full || this.watching.some((name) => this.lacks(name))) return;
+    this.full = true;
+    if (crowd.length)
+      this.watchers = CROWD.map((name) =>
+        this.several(name, this.sides ? DRESSED : LOOKS).map((m) => m.h),
+      );
+    if (poles.length) this.banners = this.cloths.map((name) => this.several(name, WAVES));
+    // whoever holds with a home is in its colours, and so are its flags
+    const own = (f: Watcher | Pole): boolean => this.sides && !!f.home && Math.abs(f.x) >= ENDS;
+    const side = (f: Pole): 0 | 1 => (f.x < 0 ? 0 : 1);
+    for (const f of crowd) {
+      const look = own(f) ? holding(f.look, side(f)) : f.look;
+      this.fans.add({ ...f, look, big: f.held ? HELD : 1 });
+    }
+    for (const f of poles) this.flags.add(own(f) ? { ...f, look: FLAGS + side(f) } : f);
+  }
+
+  /** The big screens go on once all stands there that is only to be looked at. */
+  private lights(): void {
+    this.r.screens.all = this.rising?.over === false ? [] : (this.laid.screens ?? []);
+  }
+
+  /** What is not there yet, and comes up as it is made: about where one's own vehicle stands. */
+  private get later(): Rising<Solid | Sight> {
+    if (!this.rising) {
+      const { x, y } = worldOf(this.name).arena!.poses;
+      this.rising = new Rising(x, y);
+    }
+    return this.rising;
+  }
+
+  /** What is made comes up from now on. */
+  grow(): void {
+    const { held } = this;
+    this.held = null;
+    for (const name of held ?? []) this.comes(name);
+  }
+
+  /** A thing is made: all of those there are to be of it come up out of the ground. */
+  private comes(name: string): void {
+    if (this.held) {
+      this.held.add(name);
+      return;
+    }
+    this.rising?.made(name, ({ spot, seen }) => {
+      const { h, scale } = this.model(name);
+      const high = h.middle[2] * 2 * scale;
+      return {
+        what: seen ? this.sight(spot) : new Solid(this.model(name), this.stood(spot)),
+        high,
+      };
+    });
+    if (this.up) this.seated();
+  }
+
+  /** Draw what is on its way up, and stand up what is there. */
+  private rises(t: number): void {
+    const { rising, r } = this;
+    if (!rising) return;
+    rising.at(
+      t,
+      (o, down, size) => {
+        if (!r.sees(o.x, o.y, o.z, o.reach + STIRS)) return;
+        const m = translated(o.m, -down);
+        const looks = o.model.distant?.looks;
+        // (as big as its blocks are while it comes, or as they may be so far off)
+        if (size && looks?.length) this.as(looks, Math.max(size, this.least(o.model, o.x, o.y)), m);
+        else if (r.close(o.x, o.y, o.reach + CELL)) r.draw(o.model.h, m);
+        else this.afar(o.model, o.model.h, m, o.x, o.y);
+      },
+      ({ what, spot }) => {
+        if (!(what instanceof Solid)) {
+          this.scenery.add(what);
+          return;
+        }
+        this.puts(spot, what);
+        what.spoil(r);
+        this.dims(what);
+      },
+    );
+    if (!rising.over) return;
+    this.rising = null;
+    this.lights();
+    r.mirror.clear();
   }
 
   model(name: string): Model {
@@ -666,6 +822,7 @@ export class Scene implements Still {
     const { blades } = r;
     blades.blows = blown ? gusts.tell(t, blades.blown, blades.far) : 0;
     this.land.draw(area);
+    this.rises(t);
     const { sees } = this;
     if (sees) {
       const dim = this.dim.pop();

@@ -3,6 +3,7 @@ import type { Area } from '../engine/area';
 import { POINT, pointsOf, type Rows } from '../engine/plain';
 import type { Renderer } from '../engine/renderer';
 import { spent } from '../engine/spent';
+import type { Job } from '../work/jobs';
 import type { Pool } from '../work/pool';
 import { stripsOf, type Strip } from './lots';
 import type { Arena } from './pitch';
@@ -12,6 +13,15 @@ import type { WorldName } from './worlds';
  * ground once all that stands there is made, and the finer look at it after everything one waits
  * for. */
 const RANKS = { hills: -2e6, quick: -9, fine: 9e4 } as const;
+/** The same where one is there before all of that is made: a rough look at all of it is the first thing one
+ * sees, before most of what stands there comes the land beyond, and a better look at the ground after that. */
+const GROWS = { ...RANKS, quick: -0.5, hills: -1.04 } as const;
+const ROUGH = -3e6;
+
+/** That rough look at all of it. */
+export const roughly = (world: WorldName, { whole }: Arena): Job => ({
+  ...{ kind: 'plain', world, from: 0, rows: pointsOf(whole)[1], quick: true, rough: true },
+});
 
 /**
  * What a big world looks like from afar, as the builders work it out: its ground, a point as broad
@@ -26,7 +36,10 @@ export class Vista {
   private readonly all: readonly Strip[];
   private came = 0;
   private readonly rough: Strip[] = [];
+  /** The first rough look at all of it, if there is one. */
+  private base: Rows | null = null;
   private hills: Hills | null = null;
+  private readonly ranks: Readonly<Record<keyof typeof RANKS, number>>;
   /** Whether it is what one looks at, and whether nobody ever does any more. */
   private on = false;
   private left = false;
@@ -38,7 +51,10 @@ export class Vista {
     private readonly arena: Arena,
     /** Has the shadows on a stretch of the ground worked out. */
     private readonly shade: (area: Area) => void,
+    /** Whether one is there before all of the world is made. */
+    grows = false,
   ) {
+    this.ranks = grows ? GROWS : RANKS;
     this.all = stripsOf(arena.whole);
     pool.do(
       { kind: 'beyond', world },
@@ -46,9 +62,15 @@ export class Vista {
         this.hills = hills;
         if (this.on) this.lays(hills);
       },
-      this.rank(RANKS.hills),
+      this.rank(this.ranks.hills),
     );
     this.look(this.all, true);
+    if (grows)
+      pool.do(
+        roughly(world, arena) as Job & { kind: 'plain' },
+        (rows) => (this.base = rows),
+        this.rank(ROUGH),
+      );
   }
 
   /** Have some of the ground looked over. */
@@ -57,7 +79,7 @@ export class Vista {
       this.pool.do(
         { kind: 'plain', world: this.world, ...s, quick },
         (rows) => this.takes(s, rows, quick),
-        this.rank(quick ? RANKS.quick : RANKS.fine),
+        this.rank(quick ? this.ranks.quick : this.ranks.fine),
       );
   }
 
@@ -93,9 +115,13 @@ export class Vista {
     this.shade({ x0, x1, y0: from, y1 });
   }
 
-  /** Whether there is a picture of all of it. */
+  /** Whether there is a picture of all of it; and whether there is any of all its ground. */
   get there(): boolean {
     return this.hills !== null && this.came === this.all.length;
+  }
+
+  get flat(): boolean {
+    return this.base !== null || this.came === this.all.length;
   }
 
   /** The land beyond: once that lies on the graphics chip the page has no more use for it. */
@@ -118,6 +144,7 @@ export class Vista {
     if (hills) this.lays(hills);
     else r.beyond(null, null);
     r.plain.lay(arena.whole);
+    if (this.base) this.spread(this.base);
     for (const strip of strips.values()) this.spread(strip);
     strips.clear();
   }

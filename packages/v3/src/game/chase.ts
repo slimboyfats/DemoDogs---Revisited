@@ -1,7 +1,7 @@
 import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
 import { looksAt, type Looks } from '../world/pitch';
-import { BESIDE } from './bout';
+import { BESIDE, type Bout } from './bout';
 import type { Game } from './game';
 import { FULL } from './load';
 import type { Sort } from './prizes';
@@ -122,6 +122,11 @@ export function eyeOf({ at, away, tilt, heading = 0 }: Camera): Vec3 {
   ];
 }
 
+/** What it goes by of a game; there is something to be seen before there is any (opening.ts). */
+export type Seen = Pick<Game, 'me' | 'crew' | 'time' | 'shown'> & {
+  readonly bout: Pick<Bout, 'arena'> | null;
+};
+
 export class Chase {
   private x = 0;
   private y = 0;
@@ -162,7 +167,7 @@ export class Chase {
   private readonly fit = { off: 1, up: 0 };
   private readonly tops = new Map<string, number>();
 
-  constructor(private readonly game: Game) {}
+  constructor(private readonly game: Seen) {}
 
   jump(): void {
     this.there = false;

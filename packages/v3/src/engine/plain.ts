@@ -41,24 +41,33 @@ export const pointsOf = ({ x0, y0, x1, y1 }: Area): readonly [number, number] =>
   Math.round((y1 - y0) / POINT),
 ];
 
+/** How many points to a side have the colour of one place at a quick look, and at one that is only to be
+ * better than none. */
+const QUICK = { quick: 2, rough: 8 } as const;
+
 /** Look the ground over for some of its rows: four places to a point, or, to have a picture of it
- * soon, one place to four points. */
-export function rowsOf(floor: Floor, whole: Area, from: number, rows: number, quick = false): Rows {
+ * soon, one place to four points; `rough`: to sixty-four. */
+export function rowsOf(
+  floor: Floor,
+  whole: Area,
+  from: number,
+  rows: number,
+  quick = false,
+  rough = false,
+): Rows {
   const [wide] = pointsOf(whole);
-  const colours = new Uint8Array(wide * rows * 4);
+  const points = new Uint32Array(wide * rows);
+  const colours = new Uint8Array(points.buffer);
   const paint = materialTable();
   const looks = quick ? 1 : 4;
+  const every = quick ? QUICK[rough ? 'rough' : 'quick'] : 1;
   for (let j = 0, o = 0; j < rows; j++) {
-    if (quick && j & 1) {
-      colours.copyWithin(o, o - wide * 4, o);
-      o += wide * 4;
+    if (j % every) {
+      points.copyWithin(o, o - wide, o);
+      o += wide;
       continue;
     }
-    for (let i = 0; i < wide; i++, o += 4) {
-      if (quick && i & 1) {
-        colours.copyWithin(o, o - 4, o);
-        continue;
-      }
+    for (let i = 0; i < wide; i += every, o += every) {
       const x = whole.x0 + i * POINT + 0.5;
       const y = whole.y0 + (from + j) * POINT + 0.5;
       let r = 0;
@@ -71,11 +80,15 @@ export function rowsOf(floor: Floor, whole: Area, from: number, rows: number, qu
         g += paint[at + 1]!;
         b += paint[at + 2]!;
       }
-      colours[o] = r / looks;
-      colours[o + 1] = g / looks;
-      colours[o + 2] = b / looks;
-      colours[o + 3] = 255;
+      const c = o * 4;
+      colours[c] = r / looks;
+      colours[c + 1] = g / looks;
+      colours[c + 2] = b / looks;
+      colours[c + 3] = 255;
+      // (the last of a row may be less than so many)
+      for (let n = 1; n < every && i + n < wide; n++) points[o + n] = points[o]!;
     }
+    o = (j + 1) * wide;
   }
   return { from, colours, quick };
 }
