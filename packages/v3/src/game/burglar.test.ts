@@ -13,6 +13,8 @@ describe('the cat burglar of the moon base', () => {
   let me: Vehicle;
   beforeAll(() => {
     stage = alone('bruiser', 'moon');
+    // (it waits until no golden bone is out)
+    stage.game.bones = false;
   });
   beforeEach(() => {
     stage.again('bruiser');

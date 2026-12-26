@@ -1,5 +1,6 @@
 import { turn } from '../world/course';
 import type { Rules } from '../world/pitch';
+import { COMES } from './bone';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import { STARTS } from './starts';
@@ -64,6 +65,10 @@ const ahead = (game: Game, bout: Bout, has: number): boolean => {
 const mine = ({ vehicles, me }: Game): number => vehicles.indexOf(me);
 const loaded = ({ me }: Game): number => me.load?.n ?? 0;
 
+/** Whether there is a golden bone to be had, and for long enough yet to read of it. */
+const bone = ({ bone: b }: Bout): boolean =>
+  b?.free === true && (b.state !== 'comes' || b.t < COMES.takes - STANDS.least);
+
 /** What one cannot do without, in the order in which it is told: of two there is a use for the first
  * is. How one drives is told by the thumb or by the keys. */
 const FIRST: readonly Lesson[] = [
@@ -84,7 +89,7 @@ const FIRST: readonly Lesson[] = [
     id: 'bone',
     says: 'The golden bone is worth 2,000 at home: grab it',
     only: 'teams',
-    when: (_, { bone }) => bone?.free === true,
+    when: (_, bout) => bone(bout),
     counts: (_, { bone }) => bone?.mine ?? 0,
     until: ({ bout }) => !bout?.bone?.free,
   },
@@ -92,7 +97,7 @@ const FIRST: readonly Lesson[] = [
     id: 'bone alone',
     says: 'The golden bone drops blocks while you hold it',
     only: 'solo',
-    when: (_, { bone }) => bone?.free === true,
+    when: (_, bout) => bone(bout),
     counts: (_, { bone }) => bone?.mine ?? 0,
     until: ({ bout }) => !bout?.bone?.free,
   },
