@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tower } from './tower';
 import type { Towers } from './towers';
 import { alone, aside, foeOf, type Stage } from './testing';
@@ -254,6 +254,14 @@ describe('the towers of rock', () => {
     stage.put(mate, way[4]!.x, way[4]!.y + 150, 0);
     const saves = towers().offers(mate)!;
     expect(way.slice(1, 9).some((w) => w.x === saves.x && w.y === saves.y)).toBe(true);
+    // which they may whatever else is on; and none of them begins another one meanwhile
+    const { bone, stage: turns } = stage.game.bout!;
+    vi.spyOn(bone!, 'out', 'get').mockReturnValue(true);
+    expect([turns.yields(mate, 'row'), turns.yields(mate, 'one')]).toEqual([true, false]);
+    expect(towers().offers(foe)).toBeNull();
+    towers().rows.length = 0;
+    expect(turns.yields(mate, 'row')).toBe(false);
+    vi.restoreAllMocks();
   });
 
   it('are in the way of the eye as they fall', () => {
