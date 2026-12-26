@@ -595,7 +595,7 @@ export class Wheel implements Wonder {
     const hard =
       into > PUSH.from && (onto < 40 || into > onto * PUSH.over || this.bout.smash.hot(v));
     // one of their own whom nobody drives does not get into its way
-    if (hard && (!loose || foe || v.driven)) {
+    if (hard && (loose ? foe || v.driven : this.bout.stage.yields(v, 'one'))) {
       this.pushed(v, into + Math.max(0, onto));
       return;
     }

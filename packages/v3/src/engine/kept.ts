@@ -91,6 +91,7 @@ export const UNIT = {
   u_past: 19,
   // what `u_from` is, read point by point and never between them
   u_own: 20,
+  u_sites: 21,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
