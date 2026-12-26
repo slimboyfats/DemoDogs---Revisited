@@ -26,7 +26,8 @@ export interface Loose {
   /** Not one cube but a heap of small ones that breaks up as it goes, and how thick that is, 0 to 1:
    * smoke, dust, and fire (engine/puffs.ts). `size` is then how wide it gets. */
   puff?: number;
-  /** How far burnt down it starts, 0 to 1: it cools from white hot to a cinder as it goes. */
+  /** How far burnt down it starts, 0 to 1: it cools from white hot to a cinder as it goes. Under 0: it does not
+   * burn. */
   burnt?: number;
   /** After how many seconds a burning puff is soot; from there on it turns to the smoke it is of. */
   cools?: number;
@@ -42,6 +43,29 @@ export interface Loose {
 
 /** How many seconds soot takes to turn to smoke. */
 const CLEARS = 0.3;
+
+/** Fire in an arena (`Cubes.gilt`): how much of the heat that a puff of it has lost at first it has lost there, in
+ * how many of its lives it would be soot, and in how much of one it has to be that to be smoke from the
+ * start; and how far burnt down a single cube is that is no longer white hot. */
+const GILT = { lost: 0.4, cools: 3.4, smoke: 0.5, gold: 0.12 } as const;
+/** And what is of the colours of fire there. */
+const GILDED: ReadonlyMap<number, number> = new Map(
+  [M.flame, M.ember, M.cinder].map((m) => [m, M.fireGold]),
+);
+
+/** What burns stays white and gold until it is gone. */
+function gilds(c: Loose): void {
+  const { burnt, life, cools = life } = c;
+  if (burnt === undefined) c.m = GILDED.get(c.m) ?? c.m;
+  else if (!c.puff) {
+    c.m = burnt < GILT.gold ? M.fireHot : M.fireGold;
+    c.burnt = -1;
+  } else if (cools < life * GILT.smoke) c.burnt = -1;
+  else {
+    c.burnt = burnt * GILT.lost;
+    c.cools = life * GILT.cools;
+  }
+}
 
 /** How far outside the picture a cube may throw a shadow into it. */
 const SHADE = 40;
@@ -122,10 +146,15 @@ export class Cubes {
    * it (`Effects.left`). Fire is none of that. */
   airs: ((c: Loose) => boolean) | null = null;
 
+  /** In an arena nothing that burns turns orange, as that is a side's: whoever flew through fire was not to be told
+   * from a foe. Nor does it turn to soot, which would be the darkest thing in the picture. */
+  gilt = false;
+
   /** Something flies off; `sure`: it is to be there whatever it is of. */
   add(c: Loose, sure = false): void {
     const smoky = c.puff !== undefined && c.burnt === undefined && c.m !== M.fire;
     if (smoky && !sure && this.airs?.(c) === false) return;
+    if (this.gilt) gilds(c);
     // when it is full some of them make room, whichever
     const full = (most: number): number => Math.floor(this.roll() * most) % most;
     const slow = this.pull < 1 && (c.fall ?? 0) > 0;

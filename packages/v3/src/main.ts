@@ -565,7 +565,8 @@ async function play(open: Site): Promise<void> {
     const world = online?.room.plan.world ?? game.world.name;
     const best = set.won;
     dressing.loot();
-    arenas.open(world, now && rulesOf(now), online ? { on: {}, best } : { on: set.cups, best });
+    const cups = { on: online ? {} : set.cups, best };
+    arenas.open(world, now && rulesOf(now), cups, online?.room.members.length);
   };
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {

@@ -761,8 +761,9 @@ export class Game {
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
     // (once the time is up there is nothing left to follow, and the show may be as big as it likes)
-    this.fx.matters =
-      arena && this.clearer ? (x, y) => (this.bout?.over ? ALL : matters(this, x, y)) : null;
+    const show = (): boolean => this.podium !== null || this.bout?.over === true;
+    this.fx.matters = arena && this.clearer ? (x, y) => (show() ? ALL : matters(this, x, y)) : null;
+    this.fx.cubes.gilt = this.fx.matters !== null;
     this.crates.glows = !this.clearer;
     this.feud =
       foe && this.bout ? new Feud(this, others.indexOf(foe), this.grudges!.hard(foe)) : null;
@@ -2919,7 +2920,11 @@ export class Game {
       const rig = is.settle();
       load?.rides(is);
       if (!made) {
-        if (load) r.flash(load.heap.flash);
+        if (load) {
+          const { heap } = load;
+          heap.shine = this.bout?.bone?.shines(v) ?? 0;
+          r.flash(Math.max(heap.flash, heap.shine));
+        }
         rig.draw(r, v.running);
         r.flash(0);
       }
@@ -2961,6 +2966,8 @@ export class Game {
    * that is still being put together has nothing on it. */
   flickers(v: Vehicle): boolean {
     if (this.magnets.holds(v)) return true;
+    // at whoever has the golden bone everybody looks: they shine (`Bone.shines`)
+    if (v === this.bout?.bone?.holder) return false;
     return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
   }
 

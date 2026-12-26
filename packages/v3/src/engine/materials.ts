@@ -265,6 +265,10 @@ const LIST = {
   sweetPink: { color: '#ff6fb8', rough: 0.8, grain: 0.05 },
   sweetAqua: { color: '#3fe0d8', rough: 0.8, grain: 0.05 },
   sweetLime: { color: '#b6f03a', rough: 0.8, grain: 0.05 },
+  /** The golden bone: it is gold from wherever one looks, so nothing white lies over it as over polished gold, and
+   * some of it is light of its own. */
+  prize: { color: '#ffcb12', rough: 0.6, metal: 0.1, glow: 0.26, grain: 0.05, groove: 0.6 },
+  prizeLight: { color: '#fff09a', rough: 0.6, metal: 0.1, glow: 0.3, grain: 0.03, groove: 0.6 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;
@@ -285,7 +289,11 @@ const clears = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).cl
 /** Whether one sees through a material. */
 export const clear = (n: number): boolean => clears[n] === 1;
 
-const panes = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).shatters ? 1 : 0))]);
+/** Which of them go to shards, for whoever goes through many blocks. */
+export const panes = Uint8Array.from([
+  0,
+  ...names.map((n) => ((LIST[n] as Material).shatters ? 1 : 0)),
+]);
 export const shatters = (n: number): boolean => panes[n] === 1;
 
 const leaves = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).leafy ? 1 : 0))]);

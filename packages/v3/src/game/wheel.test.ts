@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PINS } from '../world/fair';
 import type { Solid } from '../world/solid';
 import { Shuns } from './shuns';
@@ -68,6 +68,17 @@ describe('the giant wheel', () => {
     expect(speed).toBeGreaterThan(400);
     expect(stage.game.vehicles[whose]!.name).toBe(me.name);
     expect(stage.game.deeds.of('rolls')).toBe(1);
+  });
+
+  it('is a rock to those nobody drives as long as it is not its turn', () => {
+    const yields = vi.spyOn(stage.game.bout!.stage, 'yields').mockReturnValue(false);
+    rams(foe, 0);
+    expect(foe.speed).toBeLessThan(300);
+    expect(wheel().bound).toBe(null);
+    yields.mockReturnValue(true);
+    rams(foe, 0);
+    expect(wheel().bound).not.toBe(null);
+    yields.mockRestore();
   });
 
   it('is led into the dome it is pushed at, and takes a good part of what is in there, once', () => {

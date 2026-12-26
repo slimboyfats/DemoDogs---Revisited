@@ -368,7 +368,7 @@ export class Fetcher implements Mind {
         goal.kind === 'home'
           ? 1
           : goal.kind === 'foe' && goal.v.driven
-            ? bout.evens.wants
+            ? bout.evens.wants(v, goal.v)
             : bout.evens.draws(v, x, y);
       const much =
         fair *
@@ -453,12 +453,13 @@ export class Fetcher implements Mind {
       if (hold === 'none' || launches === 'row' || bout.rim(s)) return;
       // what those are worth they say themselves
       if (launches === 'shot' || launches === 'helm' || launches === 'herd') return;
+      // and what does not give way to them now is a rock
+      if (launches === 'one' && !bout.stage.yields(v, launches)) return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
     });
-    // one great thing at a time: none is set off now, but what is under way is there to be had
-    const offer = bout.stage.free || bout.great?.going ? bout.great?.offers(v) : null;
+    const offer = bout.stage.offers(v);
     if (offer) {
       const { x, y, cubes, lit } = offer;
       weigh({ kind: lit ? 'lot' : 'wonder', x, y }, x, y, Math.min(room, cubes));

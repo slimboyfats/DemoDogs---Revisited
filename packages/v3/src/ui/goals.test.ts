@@ -27,7 +27,8 @@ const who = (team: number, x: number, n: number): Who => ({
 function pitch(n: number, solo = false) {
   const [me, mate, foe] = [who(0, 0, n), who(0, -300, 0), who(1, 400, 0)];
   const lot = { x: 300, y: 500, top: 40 };
-  const bone = { out: false, holder: null as Who | null, calls: false };
+  const comes = (): unknown => null;
+  const bone = { out: false, holder: null as Who | null, calls: false, comes };
   const bout = {
     ...{ bone, over: false, great: null },
     home: (v: Who) => (solo ? null : HOMES[v.team]!),
@@ -49,18 +50,23 @@ function pitch(n: number, solo = false) {
   const ink = { arrow: (is: string) => void drawn.push(is) } as unknown as Ink;
   const tops = { over: () => null, lifts: (_: number, y: number) => y, signed: () => false };
   const goals = new Goals(game as unknown as Game, tops as unknown as Clear, ink);
+  /** What arrows there are while all but whoever drives is so far along the picture, or not in it. */
+  const draws = (u = -1): string[] => {
+    // the last place that is asked for is where it points from
+    goals.draw(W, H, (x, y) => [x === me.x && y === me.y ? 0.5 : u, 0.5]);
+    return drawn.splice(0);
+  };
   /** Which place it is that the arrow stands over, or points to while nothing is in the picture. */
   const aims = (): string => {
     let at = 'none';
-    // nothing is in the picture, so the last place that is asked for is where it points from
-    goals.draw(W, H, (x, y) => [x === me.x && y === me.y ? 0.5 : -1, 0.5]);
+    const all = draws();
     const { aim } = goals as unknown as { aim: { x: number; y: number } | null };
     if (aim) at = aim.x === HOMES[0]!.x ? 'home' : aim.x === lot.x ? 'lot' : 'bone';
     // home it has the colour of the side, and is golden for all else
-    expect(drawn.splice(0)).toEqual(aim ? [at === 'home' ? 'way0' : 'way'] : []);
+    expect(all).toEqual(aim ? [at === 'home' ? 'way0' : 'way'] : []);
     return at;
   };
-  return { game, me, mate, foe, aims, has };
+  return { game, me, mate, foe, bone, aims, draws, has };
 }
 
 beforeEach(() => vi.stubGlobal('document', { querySelector: () => ({ childElementCount: 0 }) }));
@@ -107,4 +113,13 @@ test('there is no home to go to where everyone is for themselves', () => {
   expect(aims()).toBe('lot');
   has(foe);
   expect(aims()).toBe('bone');
+});
+
+test('whoever has the bone is shown who comes at them, unless that one is in the picture', () => {
+  const { me, foe, bone, draws, has } = pitch(0);
+  has(me);
+  expect(draws()).toEqual(['way0']);
+  bone.comes = () => ({ x: foe.x, y: foe.y, in: 1 });
+  expect(draws()).toEqual(['beware']);
+  expect(draws(0.3)).not.toContain('beware');
 });

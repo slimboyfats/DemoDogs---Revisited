@@ -335,12 +335,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`HOLDS`). Each is a file of its own: `fires.ts` (what grows or is of wood catches and burns on), `blades.ts` (fly
   flat over the ground at whoever is ahead, cut trees off, glance off stone), `raids.ts` (a plane that drops nine bombs up the road).
   Rivals say when to use one in `Rival`. A new one is a name in `ARMS`, its sign, its model and its file.
-- **Ten makes and a field of eight** (`GRID`, `FIELD` in game/game.ts): two sit out, others with each race. A make may
-  have wheels as high as a car (`climbs`, how high a hull it goes up on; game/rolling.ts makes the roof of the one
-  below ground for its wheels, holds that one down and grinds blocks out of it) or none (`kind: 'hover'`: it rests on
-  a cushion over the two highest corners of what is under it, so holes, mines and going off the road do not matter,
-  and it slides). A new make needs its `Spec`, an entry in `GARAGE`, a place in `GRID`, its `NOTES`, and a race by a
-  stand-in for a thumb on every track.
+- **Ten makes, and not all of them at once** (`GRID` in game/game.ts): eight in a race or a mission (`FIELD`), six as a rule in
+  an arena (game/field.ts); who sits out is others each time. A make may have wheels as high as a car (`climbs`, how high a
+  hull it goes up on; game/rolling.ts makes the roof of the one below ground for its wheels, holds that one down and grinds
+  blocks out of it) or none (`kind: 'hover'`: it rests on a cushion over the two highest corners of what is under it, so holes,
+  mines and going off the road do not matter, and it slides). A new make needs its `Spec`, an entry in `GARAGE`, a place in
+  `GRID`, its `NOTES`, and a race by a stand-in for a thumb on every track.
 - **V3 keeps the race about the driver.** Each rival has a `berth` near them that drifts (game/pack.ts) and a `pace`
   that eases off or hurries to be in it, less so where it can be seen; one that is blown up far behind comes back at
   the tail of the pack. Rivals' shots do a third of the harm (`GENTLE`), a hurt driver finds a repair in the next rows
@@ -367,12 +367,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
-  ahead first; turn that when rivals got better or worse: `arms`, `minds` do most, `pace` next to nothing), and the golden bone
-  comes down nearer to whoever is behind; never where people are on both sides. Sides are mixed by weight (`Bout.side`).
+  ahead first), blows cost whoever drives the less the further their side is behind (`SPARES`; turn `GIVES.robs` when rivals got better
+  or worse, the rest does next to nothing), and the golden bone comes down nearer to whoever is behind; all of it the sharper the more
+  friends are on that side (`FRIENDS`), and never where people are on both sides. Both sides weigh about the same (`evened` in game/field.ts).
   Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
   fields each time, thirty or more of them (of two rounds one may well end 2,000 apart, so sixteen tell little): how
   much they gather and bring home, how long they stand still, and who wins (a new one a little more than half of them in
-  teams, and about 4th on one's own).
+  teams, and one in three on one's own, 2nd as a rule).
 - **In the arena blocks are easy to get, and lost only by a hard smash or a shot** (Joel: "the pick up of debree is to
   hard, it build to little to the car", then "you should only be able to steal when someone smashes hard or shoot you ,
   add missiles and other fitting weapons"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
@@ -487,7 +488,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   are down nobody is `housed` (safe); whoever wants to know where somebody is asks `domed`. What pulls things down is the world's
   `air`, which a twist may change: read it, never keep it. A new one is a name in `TWISTS`, its `WORDS`, what it does, and why a
   rival cares (`TWISTED` in fetcher.ts). `?twist=rain,moon` has those two come up, `arms,ball` that weapon, `none` nothing. Judge
-  one by ten seconds of it beside the same ten without: if how those eight drive does not change, it is only a look (meteors were).
+  one by ten seconds of it beside the same ten without: if how all of them drive does not change, it is only a look (meteors were).
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all
@@ -580,7 +581,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   out from that, so it is kept on the phone (`kept().cup`) and told to friends in a few letters (`Plan.cup`). Everyone for
   themselves it is points for places, in teams the rounds a side has won and then its blocks; the last round counts
   double and a round is as long as one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
-  eight again, whoever leads first (`heat.field[0]`), and
+  ones again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
   `crowns(best, side)` puts up the podium (game/podium.ts, models/podium.ts), which stands on any world's ground and is
   looked at by a camera of its own. What one sees of it is ui/cups.ts (the first screen, the table), ui/standings.ts
   (between two rounds) and ui/podium.ts. Online whoever has the say tells the next round as the last one is over
@@ -695,7 +696,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Chase.shows`, which goes round until nobody stands between). **The arena is the game** (Joel, 2026-12-23): races and
   missions are on no screen, nothing new goes into them, but all of them still work by their address (`/?world=canyon`,
   then PLAY) and are tested, as he may want them back; the screens they had are in git before commit "V3: the arena is
-  the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena or the light changes) and its map. `View.spot` tells
+  the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena, the light or what cars look like changes: one of ours, one of theirs and the one great thing; ui/where.ts says where a strip and a column of it have the most to see) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. In a big window with a mouse all of
@@ -782,14 +783,26 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   never run is slow, so while one picks a vehicle a `Rehearsal` fights a round nobody sees, on a mute chip (`?cold`: none). A picture leaves
   no lists behind and tells the chip nothing twice (`shows` in engine/gl.ts). Whoever comes back is a new `Vehicle`: ask `game.vehicles`.
   Judge by `n6/cpu.mjs`, `n7/glcalls.mjs`, and `n7/ten` in the tools, whole rounds on five kinds of phone, one with Safari's engine.
+- **In a V3 arena three play against three, and six where everyone is for themselves** (game/field.ts: `SIDES`, `ALONE`; races and
+  missions keep their eight). With eight, three or more others were in the picture for 19 to 31 per cent of a round, with six it is
+  7 to 14; a pitch half as big again does less than that, and with four it is empty. How many there are goes by how many play together
+  (`fieldOf`), who is with whom by what they weigh (`evened`). `?field=8` is as it was. What is meant for whoever drives comes from where
+  they look (`COMES` in evens.ts, `Stage.may`): before that they never saw one blow in four coming. Judge a change by whole rounds
+  (`tools/lab/size` in the shared folder): how often three or more others are in sight, how often one strikes and is struck, how long there is nobody.
 - **In a round of a V3 arena there is one thing at a time to follow** (`Game.calms`; `?calm=none`: all at once, as it was): two thirds of what went on before one's eyes had
   nothing to do with whoever drives. `Stage` (game/stage.ts) says what may begin: what calls everybody (the golden bone, a twist, `Wonder.calls`) once it is `free`, six seconds after
-  the last one; and those nobody drives let go what they have one after another where one sees it (`may`). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what
-  only tells of others, and what a colour or a number can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
+  the last one, and each in its turn: a golden bone, what the arena has of its own (`opens`: once for each bone), the twist, what stands in the middle, and only then the bone again (`again`,
+  `WAITS`), or it was four bones one after another and no gold train in most rounds. Those nobody drives are keener on it as long as it was not there yet (`offers`). Whoever drives sets any of it
+  off whenever they like; to the others a rocket, a wheel, a carousel is as good as a rock out of its turn (`yields`), as they bump into all that stands there: most rockets went up that way, and took
+  the turn of the rest. What `launches` and stands in the middle goes into `MIDDLE`. Those nobody drives let go what they have one after another where one sees it, at whoever drives only from where
+  they look (`may`), and whoever has the bone is told who comes at them (`Bone.comes`: the red arrow, JUMP is red). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what only tells of others, and what a colour or a number
+  can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
   have to do with whoever plays here. Judge a change by `tools/w/follow` in the shared folder: what is none of one's own business, and two calls at once, get less, and what whoever
   drives does themselves (25 things a minute) does not: that is the charm of it.
 - **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
   is a weapon, white and gold a blast, and what lies free to be had wears colours its ground has none of (`SWEETS`, fx/loot.ts; loot.test.ts).
+  All that burns there is white and gold until it is gone (`Cubes.gilt`), but for what is let go to do harm: a wall of flames is blue if it is
+  ours, as it does nothing to us, and orange if it is theirs.
   Whatever only stands about there is of neither side's colour (world/colours.test.ts; first parked cars, rovers and huts were), and the one great
   thing of an arena is red and white. How hard a block is lies in its material (`tough`), so what is painted anew has one as hard, or a round is
   another one than on a phone that has not got it yet.
@@ -809,6 +822,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
   and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot. Each for themselves a pile is of its make's colour, and a crown
   is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
+- **In a round of a V3 arena there is one thing everybody is after: the golden bone** (game/bone.ts, its numbers at the top; game/bone-look.ts; `?bone=none`:
+  never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
+  it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). Home it is 2,000 blocks at one go, about a seventh of what a side has
+  in the end (`WORTH`): enough to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it. Rivals cut
+  its bearer off on the way home and do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is
+  nearer (`left`). Who gets away with it for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets
+  it, so people who just did are left alone for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
+  For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands on the way between dome and middle, not in the corners,
+  and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. Judge a change by whole rounds with and without it, a new driver and a good one
+  (`tools/w/bone` in the shared folder): each side gets as many, who gets more of them wins two rounds in three and not all of them, no more than one in four gets
+  home with nobody near, and nobody goes without getting a block for longer than 6.5 s.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
