@@ -1468,6 +1468,7 @@ async function play(open: Site): Promise<void> {
       hud.draw();
       lights.draw();
       ghost.shows(!knows.has('drive'));
+      ghost.presses(coach.press);
     });
     if (game.felt > 0.05) {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
