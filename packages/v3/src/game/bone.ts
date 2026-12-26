@@ -15,8 +15,9 @@ import type { Coming } from './wonder';
  * a moment to gather anything. How long one falls, and from how high. */
 export const COMES = { first: 8, rests: 8, last: 12, takes: 5.2, from: 1100 } as const;
 /** What one is worth: home with it, so many cubes at one go. Where nobody has a home there are so many in
- * it, and whoever has it gets so many of them a second. */
-export const WORTH = { teams: 2000, solo: 450, each: 25 } as const;
+ * it, and whoever has it gets so many of them a second. That is about a seventh of all one has in the end, either
+ * way: with 25 a second whoever held it for long came in no better than whoever left it alone. */
+export const WORTH = { teams: 2000, solo: 900, each: 60 } as const;
 /** Where it comes down: no further off the middle than that, with so much room about it. Of so many such places it
  * is the one that whoever drives gets to in just about so many seconds, at such a speed; and the others in no more,
  * which counts for `others` as much: it is where all of them meet. */
