@@ -20,18 +20,19 @@ interface Eased {
   /** How many blocks more their side may be ahead before the others mind (`Evens`): more, and it is won by
    * whoever does nothing for it. */
   readonly gives: number;
-  /** Whether one of them is there to be smashed (dawdles.ts). */
-  readonly prey: boolean;
+  /** Whether it is the very first one: before it one sees what all of it is about (lures.ts), and one of the
+   * others is there to be smashed (dawdles.ts). */
+  readonly first: boolean;
 }
 /** The first rounds, one after another. The very first is to be won, and over before one has had enough
  * of it. */
 const EASY: readonly Eased[] = [
-  { brief: 0.62, rivals: 0.8, gives: 1700, prey: true },
-  { brief: 0.75, rivals: 0.88, gives: 1100, prey: false },
-  { brief: 0.88, rivals: 0.94, gives: 600, prey: false },
+  { brief: 0.62, rivals: 0.8, gives: 1700, first: true },
+  { brief: 0.75, rivals: 0.88, gives: 1100, first: false },
+  { brief: 0.88, rivals: 0.94, gives: 600, first: false },
 ];
 /** And all the others. */
-const USUAL: Eased = { brief: 1, rivals: 1, gives: 0, prey: false };
+const USUAL: Eased = { brief: 1, rivals: 1, gives: 0, first: false };
 
 /** From how many rounds on everything is unpacked: that many it takes, the first one among them. */
 export const UNPACKED = NEWS.length + 1;
@@ -41,12 +42,16 @@ export interface Unpacked extends Eased {
   /** What is not there yet, and what is in the present of this round, null: there is none. */
   readonly lacks: ReadonlySet<New>;
   readonly wraps: New | null;
+  /** Whether nothing is left to unpack: only then is there anything besides, prizes and a dog that has it in
+   * for them. */
+  readonly whole: boolean;
 }
 
 export function unpacked(rounds: number): Unpacked {
   return {
     lacks: new Set(NEWS.slice(Math.max(0, rounds))),
     wraps: (rounds < UNPACKED && NEWS[rounds - 1]) || null,
+    whole: rounds >= UNPACKED,
     ...(EASY[rounds] ?? USUAL),
   };
 }

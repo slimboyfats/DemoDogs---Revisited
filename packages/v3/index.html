@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="/src/ui/stacks.css" />
     <link rel="stylesheet" href="/src/ui/moves.css" />
     <link rel="stylesheet" href="/src/ui/feud.css" />
+    <link rel="stylesheet" href="/src/ui/first.css" />
     <link rel="stylesheet" href="/src/ui/big.css" />
   </head>
   <body>
@@ -144,6 +145,14 @@
       </div>
     </div>
 
+    <button id="poster" class="go" hidden>
+      <canvas class="logo"></canvas>
+      <span>
+        <b><span>SMASH IT.</span><span>STACK IT.</span><span>BRING IT HOME.</span></b>
+        <span class="slab">PLAY</span>
+      </span>
+    </button>
+
     <div id="stacks" hidden>
       <div class="faces"></div>
       <div class="feet"></div>
@@ -158,6 +167,7 @@
         <div class="feud" hidden></div>
         <div class="wins" hidden></div>
         <div class="near" hidden></div>
+        <div class="gifts"></div>
         <button class="slab go" id="again">ONCE MORE</button>
         <div class="row">
           <button class="slab" id="next"></button>
@@ -232,6 +242,7 @@
           <button class="slab" id="wide" data-full>
             <span class="in">FULL SCREEN</span><span class="out">SMALL SCREEN</span>
           </button>
+          <button class="slab" id="fresh"></button>
           <button class="slab go" id="on">DRIVE ON</button>
         </div>
       </div>

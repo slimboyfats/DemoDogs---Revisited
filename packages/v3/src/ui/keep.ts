@@ -204,7 +204,14 @@ export const whoami = (): Promise<string> => (me ??= finds());
 export const withBones = (n = 0, more: readonly boolean[]): number =>
   more.reduce((all, has, i) => (has ? all | (1 << i) : all), n);
 
+/** Whether what they do is to be kept, or only looked at for once (guest.ts). */
+let keeps = true;
+export function forgets(on: boolean): void {
+  keeps = !on;
+}
+
 export function keep(what: Kept): void {
+  if (!keeps) return;
   try {
     localStorage.setItem(NAME, JSON.stringify(what));
   } catch {

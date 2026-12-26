@@ -21,6 +21,11 @@ export class Firsts {
     return this.never ? UNPACKED : (this.asked ?? this.set.opened);
   }
 
+  /** Whether they have not played one round yet. */
+  get fresh(): boolean {
+    return this.rounds === 0;
+  }
+
   /** Whether there is something left to unpack. */
   get on(): boolean {
     return this.rounds < UNPACKED;
@@ -29,6 +34,13 @@ export class Firsts {
   /** What there is to the next round of theirs. */
   get box(): Unpacked {
     return this.on ? unpacked(this.rounds) : EVERYTHING;
+  }
+
+  /** They want all of it at once. */
+  skips(): void {
+    this.asked = null;
+    this.set.opened = UNPACKED;
+    keep(this.set);
   }
 
   /** One more is over. */

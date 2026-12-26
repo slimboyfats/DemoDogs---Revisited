@@ -277,6 +277,14 @@ export class Coach {
     private readonly learns: () => void = () => undefined,
   ) {}
 
+  /** Somebody else drives now: nothing was told to them yet. */
+  anew(knows: readonly string[]): void {
+    this.knows.clear();
+    for (const id of knows) this.knows.add(id);
+    this.times.clear();
+    this.of = null;
+  }
+
   /** What there is to be read now, or nothing. `hush`: big news stands there and has that place to
    * itself, but for what the great thing of an arena asks for. */
   says(keys: boolean, hush = false): string {

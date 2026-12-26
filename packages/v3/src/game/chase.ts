@@ -72,6 +72,10 @@ const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
  * itself and with others beside it. */
 const STRIP = { away: 175, each: 3.73, first: 6, half: 38, under: [0.119, 0.151] } as const;
 
+/** Whoever never saw the game has no panel there, but one button far down (ui/poster.ts): it stands in the
+ * middle, seen from so many times as far off and from so much higher up. */
+const FRESH = { off: 1.12, up: 0.17, under: 0.012 } as const;
+
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** From how far off so many of them who stand there together (`BESIDE`) are all in a picture so wide,
@@ -283,6 +287,7 @@ export class Chase {
     const upright = aspect < 1;
     const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
     const alone = crew === 1;
+    const fresh = upright && Boolean(bout?.lure);
     const more = Math.max(0, crew - 2);
     const off = this.fit.off * (upright || alone ? 1 : CREW.off + CREW.more[0] * more);
     let away = SHOWS.away * tall * off;
@@ -291,14 +296,15 @@ export class Chase {
     if (upright) {
       const high = Math.max(STRIP.away, (this.top(me) - STRIP.first) * STRIP.each);
       const [wide, middle] = crowd(crew, Math.tan(SHOWS.lens / 2) * aspect);
-      const whole = Math.max(high, wide);
+      const whole = Math.max(high, wide) * (fresh ? FRESH.off : 1);
       // what they try on is seen from near by, whatever else is in the picture
       const near = Math.min(1, (1 - this.fit.off) * 4);
       away = lerp(whole, away * 1.2, near);
       aside = lerp(middle, 0, near);
-      z = lerp(-whole * STRIP.under[alone ? 0 : 1], z - 4 - 26 * off, near);
+      const under = fresh ? FRESH.under : STRIP.under[alone ? 0 : 1];
+      z = lerp(-whole * under, z - 4 - 26 * off, near);
     }
-    const up = alone ? 0 : CREW.up[upright ? 1 : 0];
+    const up = fresh ? FRESH.up : alone ? 0 : CREW.up[upright ? 1 : 0];
     const heading = looksAt(me.a, round);
     return {
       at: [me.x + Math.cos(heading) * aside, me.y - Math.sin(heading) * aside, z],

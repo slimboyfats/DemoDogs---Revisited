@@ -761,7 +761,8 @@ export class Game {
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
     const was = heat?.field ?? [];
-    const foe = party || !arena ? null : (this.grudges?.against(crew[0]!, was) ?? null);
+    const alone = arena && !party && this.box.whole;
+    const foe = (alone && this.grudges?.against(crew[0]!, was)) || null;
     const all = arena ? fieldOf(rules, crew.length, party ? null : this.crowd) : FIELD;
     const field = this.mission?.mates(crew) ?? this.field(all - crew.length, crew, was, foe);
     const side = (i: number): number => sideOf(i, all, crew.length);
@@ -797,8 +798,10 @@ export class Game {
       const e = this.race.entries[i]!;
       const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
       const driven = i >= this.first;
-      // whoever drives stands there in the colours of what they picked, until it begins
-      const v = this.build(m, p.x, p.y, p.a, driven ? null : this.bout?.side(i));
+      // whoever drives stands there in the colours of what they picked, until it begins; somebody who never
+      // saw it has picked nothing yet, and gets to know it as it is in there
+      const own = driven && !this.box.first;
+      const v = this.build(m, p.x, p.y, p.a, own ? null : this.bout?.side(i));
       v.driven = driven;
       this.bout?.joins(v, i);
       this.vehicles.push(v);

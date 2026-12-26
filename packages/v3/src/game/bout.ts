@@ -17,6 +17,7 @@ import { Fetcher } from './fetcher';
 import { Finish } from './finish';
 import type { Game } from './game';
 import { FULL, Load } from './load';
+import { Lure } from './lures';
 import type { Mind } from './minds';
 import { Bone } from './bone';
 import { Pads } from './pads';
@@ -244,6 +245,8 @@ export class Bout {
   readonly bone: Bone | null;
   /** What brings whoever is new here something new, if this round does (unpacks.ts). */
   readonly present: Present | null;
+  /** What is to be seen before the very first round of somebody. */
+  readonly lure: Lure | null;
   /** How it comes to its end. */
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
@@ -308,8 +311,9 @@ export class Bout {
     this.left = lasts;
     this.brief = lasts / LASTS[rules];
     this.bone = game.boned ? new Bone(game, this) : null;
-    const { wraps } = game.box;
+    const { wraps, first } = game.box;
     this.present = wraps ? new Present(game, this, wraps, this.starts(all - 1)) : null;
+    this.lure = first ? new Lure(game, this) : null;
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals, this.hauls] = [0, 1, 2, 3].map(() =>
@@ -370,8 +374,8 @@ export class Bout {
   mind(i: number): Mind {
     const { game } = this;
     const mind = new Fetcher(game, this, i);
-    const first = game.vehicles.findIndex((v) => this.foes(v, game.me));
-    return game.box.prey && i === first ? new Dawdler(game, this, mind) : mind;
+    const first = game.vehicles.findIndex((v) => this.foes(v, game.people[0]!));
+    return game.box.first && i === first ? new Dawdler(game, this, mind) : mind;
   }
 
   /** Whether something is only there to look at, or stands behind the edge, where nobody gets. */
@@ -586,6 +590,7 @@ export class Bout {
         this.raids(v, i);
       }
     }
+    if (game.waiting) this.lure?.step(dt);
     if (game.waiting || !game.race.running) return;
     this.tricks.step(dt);
     this.great?.step(dt);
