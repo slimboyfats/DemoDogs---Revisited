@@ -797,7 +797,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   each time that changes, so one square after another was up to 70 changes a picture, just as a round begins; now each step is done
   for all of them, side by side on one sheet (`LOT`, `Halves.lays`), and it is 23 however many there are, 13 of them the picture's own.
   A sheet is told first that nothing on it is wanted any more (`onto` in gl.ts), and whoever draws on a small part of a big one or of a
-  table says which by a scissor. `gpu/start/count.mjs` in the tools counts all that, quarter second by quarter second from GO on.
+  table says which by a scissor. Right before the eye a square has a second picture, twice as fine, only where a block is broad enough on
+  the screen to tell (`finely`), and none comes while one goes fast (`FLIES`): those were two thirds of all points painted at full speed,
+  and one point in two thousand of the picture shows it. `gpu/start/count.mjs` in the tools counts all that, quarter second by quarter
+  second from GO on.
 - **What stands far off in a V3 arena is worked out only now and then** (engine/sites.ts): where each thing stands is told to the chip once,
   what there is to draw of it holds until the eye has gone a sixteenth of the way to it, and a picture puts the lists of those it sees
   one after another, no more. They are rows of numbers in one long list and not objects, as going to see some hundreds of small objects
