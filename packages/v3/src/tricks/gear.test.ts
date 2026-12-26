@@ -4,6 +4,7 @@ import type { Handle } from '../engine/renderer';
 import { MAKES } from '../game/garage';
 import { NOTHING } from '../game/prizes';
 import { blankGame } from '../game/testing';
+import { WAND } from '../models/gear';
 import { gearIn } from './gear';
 import { TRICKS } from './table';
 
@@ -25,7 +26,9 @@ const LIES = [
   { a: 0.4, roll: 1.4, pitch: 0.5, z: 90, ran: 250, steer: 0.3, aim: 0.2, age: 9 },
 ] as const;
 
-it.each(MAKES)('all that %s has on goes with the part it is on, however that lies', (make) => {
+/** In a round, and where one picks it. */
+const LOOKED = MAKES.flatMap((make) => [false, true].map((near) => ({ make, near })));
+it.each(LOOKED)('all $make has on goes with the part it is on (near: $near)', ({ make, near }) => {
   const { game } = blankGame(make, undefined, 'arena');
   game.finery.mine = { ...NOTHING, hat: 'tophat' };
   const { me } = game;
@@ -38,7 +41,7 @@ it.each(MAKES)('all that %s has on goes with the part it is on, however that lie
     const spy = vi
       .spyOn(game.r, 'draw')
       .mockImplementation((_: Handle, m: Mat4) => void all.push(Float32Array.from(m)));
-    gear.wears(game.r, TRICKS[make].kind, me, 1);
+    gear.wears(game.r, TRICKS[make].kind, me, 1, near);
     game.finery.hats.draw(me, me, 'tophat', 0);
     spy.mockRestore();
     const parts = me.rig.parts.filter((p) => !p.gone).map((p) => Float32Array.from(p.m));
@@ -51,4 +54,24 @@ it.each(MAKES)('all that %s has on goes with the part it is on, however that lie
     );
     expect(holds, `${make} ${TRICKS[make].kind} ${i}`).toBe(true);
   }
+});
+
+it('holds its ring for the bubbles beside its face where one picks it, and no higher than its head', () => {
+  const { game } = blankGame('puffer', undefined, 'arena');
+  const { me, r } = game;
+  me.settle();
+  const at = (near: boolean): Mat4 => {
+    let m: Mat4 | null = null;
+    const spy = vi.spyOn(r, 'draw').mockImplementation((_, to) => void (m = Float32Array.from(to)));
+    gearIn(r).wears(r, 'bubble', me, 0, near);
+    spy.mockRestore();
+    return m!;
+  };
+  const [round, picked] = [at(false), at(true)];
+  const aside = (m: Mat4): number =>
+    (m[12]! - me.x) * -Math.sin(me.a) + (m[13]! - me.y) * Math.cos(me.a) + WAND.wide / 2;
+  expect(Math.abs(aside(round))).toBeLessThan(1);
+  // (the eye stands on its left there: poses in world/pitch.ts)
+  expect(aside(picked)).toBeLessThan(-WAND.wide / 2);
+  expect(picked[14]! - me.z + WAND.high).toBeLessThan(me.high + game.pups.tall(me) / 2);
 });
