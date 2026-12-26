@@ -9,7 +9,7 @@ import { Floating } from './motes';
 import { depthTarget, drop, Program, sets, shows, type Target, texture } from './gl';
 import { HALF_FS, ROW_FS, tryFS } from './halves';
 import { FREE, Kept, SWELL, UNIT, type Still } from './kept';
-import { BENDS, Lens } from './lens';
+import { BENDS, Lens, SPILT } from './lens';
 import { Mirror, type Side } from './mirror';
 import { lights, NOON, type Light } from './light';
 import { Marks } from './marks';
@@ -207,6 +207,8 @@ export class Renderer {
   private cuts = false;
   /** Whether all of it is to have one, as this picture is there to try everything out. */
   private tries = false;
+  /** How many places the air glowed at in the last picture. */
+  private glowed = 0;
   private readonly matTex: WebGLTexture;
   private readonly programs: Record<
     | Blocks
@@ -329,7 +331,7 @@ export class Renderer {
       tryBook: make('try', S.SHEET_VS, tryFS(true)),
     };
     this.holed = blocks(true);
-    this.lens = new Lens(gl, UNIT, options.smooth ?? true);
+    this.lens = new Lens(gl, UNIT, options.smooth ?? true, this.thorough ? 0 : SPILT);
     this.mirror = new Mirror(gl, UNIT);
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
@@ -1106,6 +1108,8 @@ export class Renderer {
       this.halos.draw();
     }
     gl.depthMask(true);
+    if (this.halos.n > this.glowed) this.lens.flares();
+    this.glowed = this.halos.n;
     this.lens.close(
       {
         rush: this.tries ? 1 : this.rush,
@@ -1113,6 +1117,7 @@ export class Renderer {
         rings: this.pressed,
         n: this.bends(vp, cam),
       },
+      performance.now(),
       this.tries,
     );
     const more =
