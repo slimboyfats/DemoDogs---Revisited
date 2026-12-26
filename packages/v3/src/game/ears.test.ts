@@ -318,13 +318,18 @@ describe("up on a road of one's own blocks", () => {
 
   it('nothing that keeps to the ground is heard at all', () => {
     const { me } = game;
+    let comes = 0;
     let heard = 0;
     rides(3, (t) => {
       stage.put(foe, me.x - 260, 300, 0, 520);
-      if (Math.abs(t - 1.5) < 0.004) arms.waves.lets(foe);
-      if (t > 1.4 && me.road && ears.heed?.near) heard++;
+      if (Math.abs(t - 1.5) < 0.004) arms.give(foe, 'wave');
+      if (foe.special) arms.hold(foe);
+      if (t < 1.4 || !me.road) return;
+      if (arms.comes(me)) comes++;
+      if (ears.heed?.near) heard++;
     });
     expect(me.road).not.toBeNull();
+    expect(comes).toBeGreaterThan(20);
     expect(heard).toBe(0);
   });
 });
