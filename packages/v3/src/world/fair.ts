@@ -12,6 +12,7 @@ import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
 import { Leans, pawed, smooth, toned } from './leans';
 import {
+  FIVE,
   HOME,
   homely,
   HOMES,
@@ -73,15 +74,9 @@ const VANS = [
   [1500, -960, 2.5],
   [560, 980, 0.5],
 ] as const;
-/** Presents, side by side. */
-const STACKS = [
-  [1610, 480],
-  [1610, -480],
-] as const;
-/** Palms, three and three. */
+/** Palms, three and three, but none in the middle: that is where all go for the golden bone
+ * (game/bone.ts). */
 const PALMS = [
-  [430, 1310],
-  [420, -1180],
   [1500, 1180],
   [1500, -1420],
   [2420, 330],
@@ -475,14 +470,14 @@ class Fair extends Pitch {
     this.both('bigtop', BIGTOP.x, BIGTOP.y);
     this.both('carousel', CAROUSEL.x, CAROUSEL.y);
     this.both('slide', SLIDE.x, SLIDE.y, 0.6);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.2;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.2;
       const [c, s] = [Math.cos(a) * SLIDE.about, Math.sin(a) * SLIDE.about];
-      this.both(`present${i % 4}`, SLIDE.x + c, SLIDE.y + s, a + dice(i, 8));
+      this.both(`present${i}`, SLIDE.x + c, SLIDE.y + s, a + dice(i, 8));
     }
     const { x, y } = DODGEMS;
-    for (let i = 0; i < 10; i++) {
-      const [u, v] = [(i % 5) - 2, i < 5 ? 1 : -1];
+    for (let i = 0; i < 6; i++) {
+      const [u, v] = [((i % 3) - 1) * 1.7, i < 3 ? 1 : -1];
       const [on, off] = [(dice(i, 1) - 0.5) * 24, (dice(i, 2) - 0.5) * 30];
       this.both(`dodgem${(i * 3) % 5}`, x + u * 84 + on, y + v * 58 + off, dice(i, 3) * 6.3);
     }
@@ -495,15 +490,13 @@ class Fair extends Pitch {
       );
     }
     for (const [u, v, a] of VANS) this.both('icevan', u, v, a);
-    for (let i = 0; i < 9; i++) {
-      const [u, v] = [(i % 3) - 1, Math.floor(i / 3) - 1];
+    for (const [i, [u, v]] of FIVE.entries())
       this.both(
         'fireworks',
         SHOW.x + u * SHOW.gap,
         SHOW.y + v * SHOW.gap,
         (dice(i, 6) - 0.5) * 0.5,
       );
-    }
   }
 
   /** The skittles before each of the homes. */
@@ -513,13 +506,8 @@ class Fair extends Pitch {
         this.both('skittle', PINS.x + row * PINS.row, (i - row / 2) * PINS.gap);
   }
 
-  /** Presents in rows with what sets them off in the middle; palms, and the castle of sand. */
+  /** Palms, and the castle of sand. */
   private beach(): void {
-    for (const [k, [x, y]] of STACKS.entries())
-      for (let i = 0; i < 8; i++) {
-        const name = i === 5 ? 'fireworks' : `present${(i + k) % 4}`;
-        this.both(name, x - 60 + (i % 4) * 40, y - 20 + (i >> 2) * 40, (dice(k, i) - 0.5) * 0.6);
-      }
     for (const [k, [u, v]] of PALMS.entries())
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + k;

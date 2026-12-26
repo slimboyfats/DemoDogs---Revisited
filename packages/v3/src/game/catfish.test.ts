@@ -16,6 +16,8 @@ describe('the catfish under the ice', () => {
   let mate: Vehicle;
   beforeAll(() => {
     stage = alone('bruiser', 'lake');
+    // with a bait of its own; how it is after whoever has the golden bone is in bone.test.ts
+    stage.game.bones = false;
   });
   beforeEach(() => {
     stage.again('bruiser');
