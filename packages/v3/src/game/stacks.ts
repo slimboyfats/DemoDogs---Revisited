@@ -234,7 +234,7 @@ export class Stacks {
     }
     const dye = bout!.teams ? sides.home(k) : sides.of(v);
     if (dye)
-      return (some.length ? some : [M.stone]).map((m, i) => tinted(dye, m, i % TRIMMED === 0));
+      return (some.length ? some : [M.stone]).map((m, i) => tinted(dye, m, +(i % TRIMMED === 0)));
     const own = bout!.teams ? LIGHTS[k]! : near(GARAGE[v.name as Make].color);
     const more = Math.ceil(((some.length || 1) * OWN) / (1 - OWN));
     return [...some, ...Array.from({ length: more }, () => own)];

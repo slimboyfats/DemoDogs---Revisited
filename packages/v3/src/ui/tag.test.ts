@@ -83,3 +83,21 @@ test('all that is on the sheet has a place of its own there', () => {
   expect(rows.takes(late, rows.high + 5)).toBe(false);
   expect(rows.takes(late, rows.high + 20)).toBe(true);
 });
+
+test('whoever has the most of all has a golden crown on top of all else', () => {
+  const { ink: i, said } = inkOf();
+  const tag = new Tag(i, '', SAND, false, true);
+  const high = (leads: boolean): number => {
+    tag.put(0, 0, 1, 370, null, leads);
+    return tag.high;
+  };
+  const without = high(false);
+  const usual = said();
+  // it takes that much more room, and so whatever keeps off a mark keeps off the crown
+  expect(high(true)).toBeGreaterThan(without + 15);
+  const all = said();
+  expect(all.slice(0, usual.length - 1)).toEqual(usual.slice(0, -1));
+  expect(all.at(-3)).toMatch(new RegExp(`^about-crown .* ${navy}$`));
+  expect(all.at(-2)).toMatch(new RegExp(`^crown .* ${gold}$`));
+  expect(all.at(-1)).toMatch(/^370 /);
+});

@@ -921,28 +921,22 @@ export class Bout {
       this.bone?.struck(v, by, n / Math.max(load.n, MERCY.room), part >= 1);
     }
     if (v === game.me && !safe) this.sums.add('lost', Math.min(n, load.n));
+    const { tall } = game.world.air;
+    // (there may be a thousand of them: nothing is made here for each)
     for (let k = Math.min(n, load.n); k > 0; k--) {
       const i = load.loosest(v, x, y, z, roll);
       const at = load.place(v, i);
       const { m, own } = load.loses(i);
       const [dx, dy] = [at[0] - from.x, at[1] - from.y];
       const l = Math.hypot(dx, dy) || 1;
-      const out = hard * (0.4 + game.roll() * 0.8);
-      const mine = to >= 0 && game.roll() < part;
+      const out = hard * (0.4 + roll() * 0.8);
+      const mine = to >= 0 && roll() < part;
       if (mine) theirs++;
-      scrap.throws(
-        at,
-        [
-          v.vx * 0.55 + (dx / l) * out + (game.roll() - 0.5) * 60,
-          v.vy * 0.55 + (dy / l) * out + (game.roll() - 0.5) * 60,
-          70 + game.roll() * (60 + hard * 0.6),
-        ],
-        m,
-        own,
-        mine ? scrap.shies() : safe ? 0.15 : 0.5,
-        who,
-        mine ? to : -1,
-      );
+      const vx = v.vx * 0.55 + (dx / l) * out + (roll() - 0.5) * 60;
+      const vy = v.vy * 0.55 + (dy / l) * out + (roll() - 0.5) * 60;
+      const vz = (70 + roll() * (60 + hard * 0.6)) * tall;
+      const shy = mine ? scrap.shies() : safe ? 0.15 : 0.5;
+      scrap.add(at[0], at[1], at[2], vx, vy, vz, m, own, shy, who, mine ? to : -1);
     }
     if (by && !safe) this.debts.owes(v, by, theirs);
     if (by) this.stakes.robs(v, by, theirs);

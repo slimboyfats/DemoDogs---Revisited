@@ -25,11 +25,17 @@ const FLOORS: Readonly<Record<Backdrop, readonly number[]>> = {
   moon: [M.moon, M.moonPale, M.mare],
 };
 
+/** What the vehicles of both sides wear, and what they carry. */
+const SIDES = [
+  ...[M.sideBlue, M.sideBlueLight, M.sideOrange, M.sideOrangeLight, M.sideOrangeDark],
+  ...[M.stripe, M.stripeLight],
+];
+
 test('a block one can have stands off the ground it lies on, and never says that it is somebody’s', () => {
   for (const [floor, sweets] of Object.entries(SWEETS) as [Backdrop, readonly number[]][])
     for (const m of sweets) {
       for (const ground of FLOORS[floor]) expect(apart(m, ground)).toBeGreaterThan(40);
-      for (const side of [M.blue, M.orange]) expect(apart(m, side)).toBeGreaterThan(40);
+      for (const theirs of SIDES) expect(apart(m, theirs)).toBeGreaterThan(40);
     }
 });
 

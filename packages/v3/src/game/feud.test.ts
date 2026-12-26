@@ -15,7 +15,7 @@ function round(
   const own = 'bruiser';
   const rival = g.against(own);
   const of = (m: Make): number => had[m] ?? 0;
-  const some = { own, rival, foes: FOES, same: false, had: of } as const;
+  const some = { own, rival, foes: FOES, same: false, had: of, sides: null } as const;
   return g.ends({ ...some, robbed: (m) => robbed[m] ?? 0, ...more })!;
 }
 const wins = (g: Grudges): Turn => round(g, { bruiser: 900 });
@@ -53,6 +53,15 @@ describe('a dog that has it in for whoever plays here', () => {
     expect(end.next).not.toBe(rival);
     expect(g.against('bruiser')).toBe(end.next);
     expect(g.stands(end.next!)).toEqual([0, 0]);
+  });
+
+  it('has the point in teams if its side has won, whoever of the two has more', () => {
+    const g = new Grudges(feuds());
+    const { rival } = round(g, { bruiser: 90, tank: 70 }, { tank: 5 }, { sides: 400 });
+    const more = { bruiser: 90, [rival]: 7000 };
+    expect(round(g, more, {}, { sides: 12 }).now).toEqual([2, 0]);
+    expect(round(g, { bruiser: 9000 }, {}, { sides: -1 }).now).toEqual([2, 1]);
+    expect(round(g, more, {}, { sides: 0 }).now).toEqual([2, 1]);
   });
 
   it('wants to be beaten before anybody else comes, and whoever lost wears a cone', () => {
@@ -122,6 +131,7 @@ describe('a dog that has it in for whoever plays here', () => {
       same: false,
       had: () => 0,
       robbed: () => 0,
+      sides: null,
     })!;
     expect(turn.rival).not.toBe(rival);
     expect(g.stands(rival)).toEqual([0, 1]);
@@ -187,10 +197,11 @@ describe('a round with one of them in it', () => {
         expect(game.finery.head(feud!.foe)).toBe('horns');
       }
       // and what it came to is told of all who are against them
-      const { rival, foes, had } = Feud.round(game);
+      const { rival, foes, had, sides } = Feud.round(game);
       expect(rival).toBe(game.feud!.foe.name);
       expect(foes).toHaveLength(world === 'solo' ? 5 : 3);
       expect(had('bruiser')).toBe(0);
+      expect(sides).toBe(world === 'solo' ? null : 0);
     }
   });
 

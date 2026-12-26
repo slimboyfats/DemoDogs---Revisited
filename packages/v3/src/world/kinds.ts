@@ -111,7 +111,7 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['parasol', { hold: 'loose', mass: 0.06 }],
   ['icevan', { hold: 'loose', mass: 0.7, bursts: 18 }],
   ['fireworks', { hold: 'loose', mass: 0.2, bursts: 24, sparks: true }],
-  ['hoodoo', { hold: 'fixed', tough: 1, launches: 'row' }],
+  ['hoodoo', { hold: 'fixed', tough: 1, launches: 'row', pays: 0.6 }],
   ['western', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
   ['digging', { hold: 'fixed', hollow: true, frail: 0.4, brittle: true }],
   ['dino', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true }],
