@@ -18,10 +18,12 @@ export class Turns {
   }[] = [];
   private turn = 0;
 
-  /** `lays` says for each of them how what is drawn comes out of the list that is bound. */
+  /** `lays` says for each of them how what is drawn comes out of the list that is bound; `least`: they have room for
+   * so many bytes from the first one on, and need not be made longer over and over as a fight gets going. */
   constructor(
     private readonly gl: WebGL2RenderingContext,
     lays: () => void,
+    private readonly least = 0,
   ) {
     for (let i = 0; i < TURNS; i++) {
       const vao = gl.createVertexArray();
@@ -41,7 +43,10 @@ export class Turns {
     const long = n * list.BYTES_PER_ELEMENT;
     gl.bindBuffer(gl.ARRAY_BUFFER, to.buffer);
     // twice as much as it takes now, as a browser fills all of that with nothing first
-    if (to.room < long) gl.bufferData(gl.ARRAY_BUFFER, (to.room = long * 2), gl.DYNAMIC_DRAW);
+    if (to.room < long) {
+      to.room = long > this.least ? long * 2 : this.least;
+      gl.bufferData(gl.ARRAY_BUFFER, to.room, gl.DYNAMIC_DRAW);
+    }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, list, 0, n);
   }
 

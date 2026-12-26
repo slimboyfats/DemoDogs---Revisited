@@ -4,6 +4,8 @@ import { Turns } from './turns';
 
 /** Numbers to one: its middle and side, turn, tip and length, and its colour in one. */
 const SIZE = 8;
+/** For so many there is room on the chip from the first one on: as many as a fight has most of the time. */
+const LEAST = { solid: 4096, flat: 1024 } as const;
 /** Higher up than this none throws a shadow, nor one that shines more than this, of 255. */
 const HIGH = 150;
 const BURNS = 51;
@@ -96,16 +98,20 @@ export class Swarm {
     private readonly flat = false,
   ) {
     const seen = flat ? null : gl.createBuffer();
-    this.on = new Turns(gl, () => {
-      for (let k = 0; k < 3; k++) {
-        gl.enableVertexAttribArray(k);
-        gl.vertexAttribDivisor(k, 1);
-      }
-      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, 0);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, SIZE * 4, 16);
-      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, 28);
-      if (seen) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
-    });
+    this.on = new Turns(
+      gl,
+      () => {
+        for (let k = 0; k < 3; k++) {
+          gl.enableVertexAttribArray(k);
+          gl.vertexAttribDivisor(k, 1);
+        }
+        gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, 0);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, SIZE * 4, 16);
+        gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, 28);
+        if (seen) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
+      },
+      LEAST[flat ? 'flat' : 'solid'] * SIZE * 4,
+    );
     if (seen) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
   }
 

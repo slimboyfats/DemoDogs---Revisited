@@ -5,6 +5,8 @@ import { Turns } from './turns';
 /** Numbers to one: where its middle is and how it is turned; half its sizes, how far beyond them it
  * fades out, and whether it is light; its colour. */
 const SIZE = 11;
+/** For so many there is room on the chip from the first one on. */
+const LEAST = 128;
 
 /**
  * Pools of shade and of light on the ground, there for a frame: how dark it is under a vehicle, how
@@ -64,17 +66,21 @@ export class Pools {
   /** Hand them to the chip. */
   send(gl: WebGL2RenderingContext): void {
     if (!this.n) return;
-    this.on ??= new Turns(gl, () => {
-      for (const [k, n, at] of [
-        [0, 4, 0],
-        [1, 4, 4],
-        [2, 3, 8],
-      ] as const) {
-        gl.enableVertexAttribArray(k);
-        gl.vertexAttribDivisor(k, 1);
-        gl.vertexAttribPointer(k, n, gl.FLOAT, false, SIZE * 4, at * 4);
-      }
-    });
+    this.on ??= new Turns(
+      gl,
+      () => {
+        for (const [k, n, at] of [
+          [0, 4, 0],
+          [1, 4, 4],
+          [2, 3, 8],
+        ] as const) {
+          gl.enableVertexAttribArray(k);
+          gl.vertexAttribDivisor(k, 1);
+          gl.vertexAttribPointer(k, n, gl.FLOAT, false, SIZE * 4, at * 4);
+        }
+      },
+      LEAST * SIZE * 4,
+    );
     this.on.send(this.data, this.n * SIZE);
   }
 

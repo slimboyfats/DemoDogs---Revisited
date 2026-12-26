@@ -824,10 +824,11 @@ export class Renderer {
     const { marks, pools } = this;
     if (this.still.whole) {
       this.store.readies();
+      this.kept.readies();
       // a bubble is one, and where there are no homes nobody has seen any yet
       this.domes.add({
         ...{ x: 0, y: 0, z: 0, r: 0, color: [0, 0, 0], trim: [0, 0, 0] },
-        ...{ flares: 0, thin: 0, knocks: [] },
+        ...{ flares: 0, thin: 0, knocks: [[0, 0, 0, 0]] },
       });
     }
     this.tries = this.flights.tries = true;
@@ -946,13 +947,21 @@ export class Renderer {
     sets(gl, gl.CULL_FACE, true);
     gl.depthMask(true);
 
+    // where all is there to be tried out each program draws something, if only what is meant for another: on the first
+    // screen of the canyon there is nothing that moves and could have a hole, and no glass, and three of them drew for
+    // the first time as somebody drove behind a rock
+    const spare = this.tries
+      ? [...movers, ...low, ...slices.flat()].find((l) => l.length)?.slice(0, 1)
+      : undefined;
     /** Draw what a pass takes in, what is whole and what has a hole in it. */
     const blocks = (name: Blocks, l: readonly Picked[], set: (p: Program) => void): void => {
       for (const k of [0, 1] as const) {
-        if (!l.some((p) => p[k].length)) continue;
+        const none = !l.some((p) => p[k].length);
+        if (none && !spare) continue;
         const p = [programs, this.holed][k]![name].use();
         set(p);
         for (const calls of l) all.show(p, calls[k]);
+        if (none) all.show(p, spare!);
       }
     };
 
