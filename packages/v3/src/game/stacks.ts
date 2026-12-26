@@ -154,9 +154,11 @@ export class Stacks {
     this.rises = rises(has, teams ? [bout!.score(0), bout!.score(1)] : null);
     this.began = game.time;
     this.at = new Spot(game);
-    this.cast = vehicles.map((v) =>
-      game.build(v.name, this.at.x, this.at.y, this.at.a, game.sides.coat(v)),
-    );
+    this.cast = vehicles.map((v) => {
+      const is = game.build(v.name, this.at.x, this.at.y, this.at.a, game.sides.coat(v));
+      is.team = v.team;
+      return is;
+    });
     const half = this.width / 2;
     let high = -Infinity;
     for (let w = -half; w <= half; w += 11)
@@ -433,8 +435,9 @@ export class Stacks {
         const knees = SITS.knees - SITS.ups * glad;
         rig.place(v.frames(-sits(knees), 0.5, this.frame), crouched(knees, glad), {});
       }
-      rig.draw(r, v.running);
-      this.game.finery.draw(v, v);
+      const { pups, finery } = this.game;
+      rig.draw(r, v.running, pups.on);
+      finery.draw(v, v, pups.draw(v, v, finery.head(v) !== null));
     }
   }
 

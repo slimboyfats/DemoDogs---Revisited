@@ -12,6 +12,7 @@ import { picturesOf, type Vehicle } from '../models/kit';
 import { clad } from '../models/liveries';
 import { coated } from '../models/paints';
 import { portrayed, type Sitter } from '../models/portraits';
+import { LITTERS } from '../models/pups';
 import { CROWDS } from '../models/stadium';
 import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
@@ -126,6 +127,7 @@ function dressed(name: string): Vehicle {
 function fineOf(name: string, n: number): (Mesh | null)[] {
   const all = finely(n, () => {
     if (name in THINGS) return [THINGS[name]!()];
+    if (name in LITTERS) return LITTERS[name]!();
     const made = dressed(name);
     return n > 1 ? made.parts.map((p) => p.vol) : picturesOf(made);
   });

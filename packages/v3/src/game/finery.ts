@@ -118,19 +118,23 @@ export class Finery {
     }
   }
 
-  /** The hat of one of them; `is`: it as the picture has it. */
-  draw(v: Vehicle, is: Vehicle): void {
+  /** The hat of one of them; `is`: it as the picture has it, `crown`: the top of the head of its dog, if that is one
+   * of those (pups.ts). */
+  draw(v: Vehicle, is: Vehicle, crown: Mat4 | null = null): void {
     const { me, ears } = this.game;
-    this.hats.draw(v, is, this.head(v), this.dt, v === me ? ears.grows : 0);
+    this.hats.draw(v, is, this.head(v), this.dt, v === me ? ears.grows : 0, crown);
   }
 
-  /** How high over the ground one of them goes up to, hat and all; without one it is nothing. */
+  /** How high over the ground one of them goes up to, dog, hat and all; or nothing, if there is nothing
+   * to be told of that. */
   top(v: Vehicle): number {
-    return this.hats.top(v, this.head(v));
+    const { pups } = this.game;
+    return Math.max(pups.top(v), this.hats.top(v, this.head(v), pups.on));
   }
 
-  /** The hat of somebody who is out of their seat, `m` being where the picture has the dog. */
-  floating(hat: Hat | Sign, m: Mat4, turn: number): void {
-    this.hats.floating(hat, m, turn);
+  /** The hat of somebody who is out of their seat, `m` being where the picture has the dog, and `crown` the top of its
+   * head. */
+  floating(hat: Hat | Sign, m: Mat4, turn: number, crown: Mat4 | null): void {
+    this.hats.floating(hat, m, turn, crown);
   }
 }
