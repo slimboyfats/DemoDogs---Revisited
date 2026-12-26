@@ -386,6 +386,10 @@ export const ARENA_NAMES = Object.keys(ARENAS) as ArenaName[];
 export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES, ...ARENA_NAMES];
 export const worldOf = (name: WorldName): World => WORLDS[name];
 export const airOf = (name: WorldName): Air => worldOf(name).air ?? EARTH;
+/** By whose name its ground goes, and the land that lies beyond it: a place that is played in two ways has
+ * the same in both. */
+export const groundOf = (name: WorldName): WorldName =>
+  PLACES.find(({ solo }) => solo === name)?.teams ?? name;
 /** The one of its kind that comes after this: of the arenas the next place, played in the same way. */
 export const after = (name: WorldName): WorldName => {
   const { orders, rules } = worldOf(name);

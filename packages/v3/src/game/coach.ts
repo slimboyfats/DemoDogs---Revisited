@@ -36,7 +36,15 @@ const GREAT = {
 /** From how many seconds after the start on one is told how to throw, whoever is there to be hit; and what
  * one's own vehicle can do: that far before the start as well, with nothing to do yet but to read. */
 const THROWS = 24;
+/** And on the road of one's own blocks: as soon as there are cans up in the air right ahead, or else from so
+ * many seconds on. */
+const PAVES = 45;
 const OWN = { before: 1.5, after: 8 } as const;
+
+/** What hands press for it, if that is more than to drive: JUMP two times, JUMP and then BOOST for as long as
+ * one likes, or the ring for what is out of a crate and for one's own trick. One sees it done on the buttons
+ * themselves meanwhile (ui/ghost.ts). */
+export type Press = 'twice' | 'holds' | 'ring';
 
 /** One thing there is to know. */
 interface Lesson {
@@ -53,6 +61,7 @@ interface Lesson {
   readonly until?: (game: Game) => boolean;
   /** It cannot wait, whatever was told right before it. */
   readonly now?: true;
+  readonly press?: Press;
 }
 
 /** Who is right ahead, near by, and has something. */
@@ -154,19 +163,22 @@ const own = ({ me, race }: Game, { tricks }: Bout): Lesson[] => {
   const says = `Yellow ring: ${row.called} ${row.tip}`;
   const when = (): boolean =>
     tricks.ready(me) && (race.clock < -OWN.before || race.clock > OWN.after || tricks.apt(me));
-  return [{ id: row.kind, says, when, counts: () => Number(!tricks.ready(me)) }];
+  const counts = (): number => Number(!tricks.ready(me));
+  return [{ id: row.kind, says, press: 'ring', when, counts }];
 };
 /** Then what one does with one's blocks, and with what is out of a crate. */
 const NEXT: readonly Lesson[] = [
   {
     id: 'shoot',
     says: 'Someone in the red corners? Press the yellow ring',
+    press: 'ring',
     when: ({ me }) => me.special !== null && me.prey !== null,
     counts: ({ me }) => -(me.special?.left ?? 0),
   },
   {
     id: 'throw',
     says: 'JUMP twice: THROW your blocks, they come back',
+    press: 'twice',
     when: (game, bout) =>
       bout.throws.may(game.me) && (game.race.clock > THROWS || ahead(game, bout, NEAR.has)),
     counts: (_, { throws }) => throws.mine,
@@ -221,6 +233,7 @@ const THEN: readonly Lesson[] = [
   {
     id: 'flip',
     says: 'JUMP twice to FLIP right into them',
+    press: 'twice',
     when: (game, bout) =>
       !game.world.air.slams &&
       !bout.throws.may(game.me) &&
@@ -247,9 +260,11 @@ const THEN: readonly Lesson[] = [
   {
     id: 'road',
     says: 'JUMP, then hold BOOST: your blocks become a road',
+    press: 'holds',
     when: (game, bout) => {
       const { me } = game;
       if (bout.roads.none || loaded(game) < LOADED || me.boost < 0.7) return false;
+      if (game.race.clock < PAVES && !bout.cans.ahead(me)) return false;
       return bout.bone?.holder !== me && !bout.domed(me, me.x, me.y);
     },
     counts: ({ me }) => Number(me.road !== null),
@@ -257,6 +272,7 @@ const THEN: readonly Lesson[] = [
   {
     id: 'slam',
     says: 'JUMP, then press again: you SLAM down on them',
+    press: 'twice',
     when: ({ world, race }) => world.air.slams && race.clock > 14,
     counts: ({ me }) => Number(me.slams > 0),
   },
@@ -277,6 +293,7 @@ const UNWRAPPED: Readonly<Record<New, (game: Game, bout: Bout) => readonly Lesso
     {
       id: 'missile',
       says: 'A MISSILE! Point at somebody, press the yellow ring',
+      press: 'ring',
       now: true,
       when: ({ me }) => me.special !== null,
       counts: ({ me }) => -(me.special?.left ?? 0),
@@ -307,6 +324,8 @@ export class Coach {
   pad = false;
   /** Whether a word on who is after them stands there as they set out: there is one thing to read at a time. */
   dared = false;
+  /** What hands press for what is told right now. */
+  press: Press | null = null;
   /** How much of the game they have unpacked. With friends all of it is there from the start, but they are
    * told of one new thing a round all the same. */
   far: () => Unpacked = () => this.game.box;
@@ -339,6 +358,7 @@ export class Coach {
    * itself, but for what the great thing of an arena asks for. */
   says(keys: boolean, hush = false): string {
     const { game } = this;
+    this.press = null;
     const { bout, race } = game;
     if (bout !== this.of) {
       this.of = bout;
@@ -373,7 +393,8 @@ export class Coach {
     if (this.told) this.goes(this.told, clock, bout);
     if (!this.told) this.finds(clock, bout);
     if (!this.told) return '';
-    const { id, says } = this.told.lesson;
+    const { id, says, press = null } = this.told.lesson;
+    this.press = press;
     // (whoever plays with friends may be on the other side; alone everybody is one of their own)
     if (id !== 'drive')
       return bout.teams ? says.replace(TEAMS[0].name, TEAMS[me.team]!.name) : says;
