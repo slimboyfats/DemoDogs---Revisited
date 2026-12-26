@@ -16,7 +16,7 @@ export type Sides = readonly number[];
 /** Count them out of a mesh's list: the direction is in the second of each four numbers. */
 export function sidesOf(quads: Uint32Array): Sides {
   const n = [0, 0, 0, 0, 0, 0];
-  for (let i = 1; i < quads.length; i += 4) n[quads[i]! >>> 20]!++;
+  for (let i = 1; i < quads.length; i += 4) n[(quads[i]! >>> 20) & 7]!++;
   const starts = [0];
   for (const dir of ORDER) starts.push(starts.at(-1)! + n[dir]!);
   return starts;

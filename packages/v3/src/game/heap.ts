@@ -222,7 +222,7 @@ export class Heap {
         turn + spin,
         tip,
         0,
-        paint | (shines << 24),
+        Swarm.lit(paint, shines),
       );
     }
   }

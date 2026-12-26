@@ -2,7 +2,7 @@ import { THINGS, WHOSE, WIDE, type Batch, type Call } from './batch';
 import { around, stretches } from './facing';
 import { bind, texture } from './gl';
 import type { Mat4, Vec3 } from './math';
-import { PASS, RUN, type Handle, type Page } from './store';
+import { RUN, type Handle, type Page } from './store';
 
 /** The table of where things stand is as broad as that of a picture (engine/batch.ts), and there is room for
  * so many of them: a run says whose it is with twelve bits. */
@@ -111,6 +111,9 @@ class Lists {
  * holds until it looks another way, or the eye has gone some of the way to it.
  */
 export class Site {
+  /** What of it one sees through, and how many of its own blocks go to one of that along each side: that is
+   * drawn with all other glass (`Renderer.glazes`). */
+  glass: { readonly h: Handle; readonly n: number } | null = null;
   /** What it was worked out from: its picture, and those of it from afar. */
   private h: Handle | null = null;
   private looks: Looks | null = null;
@@ -143,6 +146,7 @@ export class Site {
   begins(h: Handle, looks: Looks | null, x: number, y: number, z: number, eye: Vec3): void {
     this.h = h;
     this.looks = looks;
+    this.glass = null;
     const { holds, kept } = this.lists;
     const off = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
     const room = Math.max(off * ROOM.much, ROOM.least);
@@ -176,7 +180,7 @@ export class Site {
   /** It is drawn as that, `n` of its own blocks to one of those along each side: the sides of it one may see
    * from about there. */
   shows(h: Handle, n: number): void {
-    if (h.glass && h.glass.passes & PASS.far) this.shows(h.glass, n);
+    if (h.glass) this.glass = { h: h.glass, n };
     if (!h.count) return;
     const { lists, at } = this;
     const { holds } = lists;

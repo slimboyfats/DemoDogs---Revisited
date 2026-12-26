@@ -76,8 +76,9 @@ export const RUN = 32;
 
 export const ROW = 2048;
 /** Rows of a page's two tables. It is the faces that fill it: a square of ground is one rectangle and
- * four thousand of them. Each page more is one call more in every pass. */
-const PAGE = { quads: 64, faces: 512 } as const;
+ * four thousand of them. Each page more is one call more in every pass, and more yet of what is only far
+ * off (engine/sites.ts): so all of an arena's finds room on one, though there are four faces to a block. */
+const PAGE = { quads: 64, faces: 512, far: 1536 } as const;
 
 /** So many pages are there from the start: a whole round takes four or five of them, and one in thirty
  * came to a seventh. */
@@ -149,7 +150,7 @@ export class Store {
       passes: passes & PASS.picture ? passes | PASS.coat | PASS.far : passes,
       order: page.id,
       glass: mesh.glass
-        ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass | PASS.far, far)
+        ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass)
         : null,
       heads: new Int32Array(BATCHES).fill(-1),
       near: -Infinity,
@@ -186,7 +187,7 @@ export class Store {
   private page(count: number, faces: number, far = false): Page {
     const { gl } = this;
     const quadRows = Math.max(PAGE.quads, Math.ceil(count / ROW));
-    const faceRows = Math.max(PAGE.faces, Math.ceil(faces / ROW));
+    const faceRows = Math.max(far ? PAGE.far : PAGE.faces, Math.ceil(faces / ROW));
     const quadTex = texture(gl, gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, ROW, quadRows);
     const faceTex = texture(gl, gl.NEAREST);

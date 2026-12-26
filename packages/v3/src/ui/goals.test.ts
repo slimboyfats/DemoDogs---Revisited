@@ -47,13 +47,19 @@ function pitch(n: number, solo = false) {
     Object.assign(bone, { out: true, holder, calls: yet });
   };
   const drawn: string[] = [];
-  const ink = { arrow: (is: string) => void drawn.push(is) } as unknown as Ink;
+  /** How far down the page the last one has its tip, and how far it is turned round: it points down by itself. */
+  const last = { y: 0, turned: 0 };
+  const arrow = (is: string, _: number, y: number, turned = 0): void => {
+    drawn.push(is);
+    Object.assign(last, { y, turned });
+  };
+  const ink = { arrow } as unknown as Ink;
   const tops = { over: () => null, lifts: (_: number, y: number) => y, signed: () => false };
   const goals = new Goals(game as unknown as Game, tops as unknown as Clear, ink);
-  /** What arrows there are while all but whoever drives is so far along the picture, or not in it. */
-  const draws = (u = -1): string[] => {
+  /** What arrows there are while all but whoever drives is so far along the picture and down it, or not in it. */
+  const draws = (u = -1, v = 0.5): string[] => {
     // the last place that is asked for is where it points from
-    goals.draw(W, H, (x, y) => [x === me.x && y === me.y ? 0.5 : u, 0.5]);
+    goals.draw(W, H, (x, y) => (x === me.x && y === me.y ? [0.5, 0.5] : [u, v]));
     return drawn.splice(0);
   };
   /** Which place it is that the arrow stands over, or points to while nothing is in the picture. */
@@ -66,7 +72,7 @@ function pitch(n: number, solo = false) {
     expect(all).toEqual(aim ? [at === 'home' ? 'way0' : 'way'] : []);
     return at;
   };
-  return { game, me, mate, foe, bone, aims, draws, has };
+  return { game, me, mate, foe, bone, aims, draws, has, last, tops };
 }
 
 beforeEach(() => vi.stubGlobal('document', { querySelector: () => ({ childElementCount: 0 }) }));
@@ -122,4 +128,30 @@ test('whoever has the bone is shown who comes at them, unless that one is in the
   bone.comes = () => ({ x: foe.x, y: foe.y, in: 1 });
   expect(draws()).toEqual(['beware']);
   expect(draws(0.3)).not.toContain('beware');
+});
+
+test('an arrow never hides the bone: far off, right under the words, it stands under it and points up', () => {
+  const { me, tops, draws, has, last } = pitch(0);
+  has(null);
+  // near enough: over it, pointing down
+  expect(draws(0.5, 0.5)).toEqual(['over']);
+  expect(last).toEqual({ y: 145, turned: 0 });
+  // far off
+  expect(draws(0.5, 0.3)).toEqual(['over']);
+  expect(last).toEqual({ y: 93, turned: Math.PI });
+  // it does not go to and fro there
+  draws(0.5, 0.39);
+  expect(last.turned).toBe(Math.PI);
+  draws(0.5, 0.42);
+  expect(last.turned).toBe(0);
+  draws(0.5, 0.39);
+  expect(last.turned).toBe(0);
+  // somebody is right before it, and what they have is to be read
+  tops.lifts = (_: number, y: number) => y - 40;
+  expect(draws(0.5, 0.3)).toEqual([]);
+  // home is big: one sees it behind the arrow
+  tops.lifts = (_: number, y: number) => y;
+  has(me);
+  expect(draws(0.5, 0.3)).toEqual(['over0']);
+  expect(last.turned).toBe(0);
 });

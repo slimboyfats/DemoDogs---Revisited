@@ -245,7 +245,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   12,000 cost what 4,000 did. Fire and smoke (engine/puffs.ts) are still moved by the page, and cost the chip far more.
 - **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
   painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
-  one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
+  one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), but on each of
+  their faces is what the four of its own small ones there have (`meshFiner`), and glass is glass there too: without that
+  signs and windows were smears until one was close, and a greenhouse a blue box ("things dont look good unless im close").
+  So a new thing is looked at from the start line as well, and just before and after it comes near. Beyond the
   world lies land in blocks (engine/afar.ts: none that no eye gets to see, `seenFrom`; mountains are world/ranges.ts) under
   a sky with clouds of blocks (engine/skies.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
@@ -397,12 +400,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   and less and less the longer one has had it (`Load.sets`: with every second 4.5 per cent of what is loose yet holds), one
   waits longer for one's trick (`FILLS`), and whoever has the most has everybody after them, driven or not
   (`Evens.hunts`), while the others go all out only once they are a good deal behind whoever drives (`ALONE`). Without
-  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck. Judge it by sixty rounds of
-  a stand-in for a thumb that throws its pile and uses its trick (`tools/w/j2/rounds10.sh`): both a new one and a good one come
-  in 2nd or 3rd, a new one wins one in four to one in three, a good one nearly every other (`SPARES.leads` turns that: how
-  much more a hit costs whoever drives and leads), the lead (by a tenth or more) changes about ten times a minute, and whoever
-  has it with 30 s left wins one in four (one in eight is luck, and it was one in ten before blocks held; smaller blows
-  alone, `KEEPS` down to 0.24, did not help). Whoever drives and
+  that a block stayed on for 18 s, the lead changed 23 times a minute and who won was luck. Judge it by a hundred rounds of
+  a stand-in for a thumb that throws its pile and uses its trick (`seen.py` in `tools/lab/size` of the shared folder): of six
+  both a new one and a good one come in 2nd as a rule, a new one wins one in three, a good one a little under one in two
+  (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), and whoever has the lead with 30 s left
+  wins two in three (one in ten before blocks held; smaller blows alone, `KEEPS` down to 0.24, did not help). Whoever drives and
   is blown up there still has what held when they are back (`Bout.spills`, `returns`): before that it was the end of the
   round for them (none of 36 was won, 7th of eight). One that nobody drives loses all of it, or there were no jackpots. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
@@ -841,22 +843,27 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
 - **In a V3 arena whoever wears my colour is with me** (models/liveries.ts, game/sides.ts; `?sides=none`: every car in its own). In teams all
   that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
-  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Colour never says
+  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Where the sun does
+  not get to the light is blue, in which orange is brown: cubes of that give off a little of their own (`OWN` in engine/swarm.ts; `Swarm.lit` for more). Colour never says
   it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
-  and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot. Each for themselves a pile is of its make's colour, and a crown
+  and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot; far
+  off it stands under that and points up, or it would hide it (`UP` in ui/goals.ts). Each for themselves a pile is of its make's colour, and a crown
   is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
 - **In a round of a V3 arena there is one thing everybody is after: the golden bone** (game/bone.ts, its numbers at the top; game/bone-look.ts; `?bone=none`:
   never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
   it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). It leaps at people who go by it, as loose blocks do (`GRIP`): a thumb misses
   things by about that much, and on the moon one leaps past them. Home it is 2,000 blocks at one go, about a seventh of what a side has in the end (`WORTH`): enough
-  to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it. Rivals cut its bearer off on the way home and
+  to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it, about as much in a round (it has to: with 25
+  blocks a second whoever held it long came in no better than whoever left it alone; `holds.py`). Rivals cut its bearer off on the way home and
   do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it
   for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone
   for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
-  For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands on the way between dome and middle, not in the corners,
-  and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. Judge a change by whole rounds with and without it, a new driver and a good one
-  (`tools/w/bone` in the shared folder): each side gets as many, who gets more of them wins two rounds in three and not all of them, no more than one in four gets
-  home with nobody near, and nobody goes without getting a block for longer than 6.5 s.
+  For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands two by two on the way between dome and middle, not in the
+  corners and not in a heap (whoever comes first has all of that), and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. It is that which
+  makes rounds calmer, not the bone: with it there is as much to watch as without. Judge a change by whole rounds with and without it, a new driver and a good one
+  (`tools/w/bone` in the shared folder): each side gets as many, whoever drives has had one in four rounds of five, one that gets home turns who is ahead in three rounds of
+  four, who gets more of them wins three in five and not all, no more than one in four gets home with nobody near, and nobody goes without a block for longer than 7 s as a
+  rule (8 on the moon and the lake).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

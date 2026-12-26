@@ -133,26 +133,28 @@ test('the runs go in two calls to a page, those that are short in the other, wha
   const sites = new Sites(c.gl, 21);
   const eye: Vec3 = [0, 0, 500];
   const glass = mesh([3, 0, 0, 0, 0, 0], 7000, near);
-  const stand = (x: number, h: Handle, n: number): void => {
+  const stand = (x: number, h: Handle, n: number): Site => {
     const site = sites.of(at(x, 0))!;
     site.begins(h, null, x, 0, 0, eye);
     site.shows(h, n);
     sites.put(site);
+    return site;
   };
-  stand(2900, mesh([RUN + 5, 0, 0, 0, 0, 0], 100, afar), 4);
+  expect(stand(2900, mesh([RUN + 5, 0, 0, 0, 0, 0], 100, afar), 4).glass).toBeNull();
   stand(700, mesh([20, 0, 0, 0, 0, 0], 300, afar), 1.25);
-  stand(90, mesh([9, 0, 0, 0, 0, 0], 500, near, glass), 1);
+  // (what one sees through is not among them: that is drawn with all other glass)
+  expect(stand(90, mesh([9, 0, 0, 0, 0, 0], 500, near, glass), 1).glass).toEqual({
+    h: glass,
+    n: 1,
+  });
   const calls = sites.calls(b);
   expect(calls.map(({ page, n, long }) => [page.id, n, long])).toEqual([
-    [0, 2, 9],
+    [0, 1, 9],
     [1, 2, RUN],
     [1, 1, 5],
   ]);
   expect(told(c, b, calls)).toEqual([
-    [
-      [2, 1, 7000, 3],
-      [2, 1, 500, 9],
-    ],
+    [[2, 1, 500, 9]],
     [
       [1, 1.25, 300, 20],
       [0, 4, 100, RUN],

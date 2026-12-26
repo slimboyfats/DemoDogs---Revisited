@@ -1,5 +1,5 @@
 import { ORDER } from './facing';
-import { clear, leafy } from './materials';
+import { M, clear, leafy } from './materials';
 import { empties as noSums, opens, sumUp } from './openness';
 import { spent } from './spent';
 import type { Volume } from './volume';
@@ -31,6 +31,12 @@ export interface Mesh {
   /** What of it one sees through, by itself: it is drawn over all the rest. */
   readonly glass?: Mesh;
 }
+
+/** Set in the second number of a rectangle that has four faces for each of its blocks, two by two: those of
+ * the blocks half as big that are there (`meshFiner`). */
+export const FINER = 1 << 23;
+/** Which way a rectangle looks, by its second number. */
+export const wayOf = (shape: number): number => (shape >>> 20) & 7;
 
 /** For each direction: its normal's axis and sign, and the axes its rectangles run along (u × v = n). */
 export const DIRS = [
@@ -160,8 +166,8 @@ export function meshVolume(vol: Volume, { floor = true, plain = false }: MeshOpt
   return { ...meshed(vol, floor, plain), glass };
 }
 
-/** Lay a thing's blocks into the grid: its glass, or all but that, or (null) all there is. That stops
- * at the first pane, and says so: glass is a mesh by itself. */
+/** Lay a thing's blocks into the grid: its glass, or all but that, or (null) all there is. Whether there
+ * is any glass in that: it is a mesh by itself. */
 function lay({ cells, sx, sy, sz }: Volume, glass: boolean | null): boolean {
   const X = sx + 2;
   const Y = sy + 2;
@@ -180,9 +186,10 @@ function lay({ cells, sx, sy, sz }: Volume, glass: boolean | null): boolean {
     spent(rows);
     rows = new Int32Array(many);
   } else rows.fill(0, 0, many);
+  let some = false;
   for (let z = 1, k = 0; z <= sz; z++, k += sx * sy)
-    if (layLayer(cells, k, sx, sy, 1 + X + L * z, (z * Y + 1) * ROW, glass)) return true;
-  return false;
+    if (layLayer(cells, k, sx, sy, 1 + X + L * z, (z * Y + 1) * ROW, glass)) some = true;
+  return some;
 }
 
 /** From cell `k` on into the grid from `i` on, and into the rows from `r` on. */
@@ -195,9 +202,10 @@ function layLayer(
   r: number,
   glass: boolean | null,
 ): boolean {
+  let clears = false;
   for (let y = 0; y < sy; y++)
-    if (layRow(cells, k + y * sx, sx, i + y * (sx + 2), r + y * ROW, glass)) return true;
-  return false;
+    if (layRow(cells, k + y * sx, sx, i + y * (sx + 2), r + y * ROW, glass)) clears = true;
+  return clears;
 }
 
 function layRow(
@@ -209,17 +217,15 @@ function layRow(
   glass: boolean | null,
 ): boolean {
   const g = grid;
-  const kind = glass === true;
   let first = 0;
   let last = 0;
   let some = 0;
+  let clears = false;
   for (const end = i + sx; i < end; i++, k++) {
     const m = cells[k]!;
     if (m === 0) continue;
-    if (clear(m) !== kind) {
-      if (glass === null) return true;
-      continue;
-    }
+    if (glass === null) clears ||= clear(m);
+    else if (clear(m) !== glass) continue;
     g[i] = m;
     if (some === 0) first = i;
     some++;
@@ -228,7 +234,161 @@ function layRow(
   rows[r] = first;
   rows[r + 1] = last;
   rows[r + 2] = some === 0 ? 0 : last - first + 1 - some;
-  return false;
+  return clears;
+}
+
+/**
+ * A thing as it is from afar: with bigger blocks, `half` of `vol`, each of which is eight of its own; and on
+ * each of their faces the four of its own that one sees there. So it takes no more corners than the one,
+ * and letters, window bars and all that is dark in a corner are as fine as on the other.
+ */
+export function meshFiner(vol: Volume, half: Volume): Mesh {
+  let glass: Mesh | null = null;
+  if (lay(half, null)) {
+    lay(half, true);
+    glass = meshed(half, true, true);
+    lay(half, false);
+  }
+  const mesh = meshed(half, true, false);
+  lay(vol, false);
+  const { quads: Q } = mesh;
+  const out = new Uint8Array(mesh.faceCount * 16);
+  for (let q = 0; q < Q.length; q += 4) {
+    finer(vol, Q[q]!, Q[q + 1]!, mesh.faces, Q[q + 2]! * 4, out, glass !== null);
+    Q[q + 1]! |= FINER;
+    Q[q + 2]! *= 4;
+  }
+  spent(mesh.faces);
+  const fine = { ...mesh, faces: out, faceCount: mesh.faceCount * 4 };
+  return glass ? { ...fine, glass } : fine;
+}
+
+/** The faces of a rectangle of bigger blocks, four for each of its own, which `big` has from `f` on.
+ * `clears`: one can see through some of it. */
+function finer(
+  vol: Volume,
+  place: number,
+  shape: number,
+  big: Uint8Array,
+  f: number,
+  out: Uint8Array,
+  clears: boolean,
+): void {
+  const w = shape & 1023;
+  const h = (shape >> 10) & 1023;
+  towards(wayOf(shape), vol.sx + 2, (vol.sx + 2) * (vol.sy + 2));
+  const { axis, sign, u, v } = way;
+  const at: [number, number, number] = [
+    (place & 1023) * 2 + 1,
+    ((place >> 10) & 1023) * 2 + 1,
+    ((place >> 20) & 1023) * 2 + 1,
+  ];
+  if (sign > 0) at[axis]!++;
+  const [au, av] = [at[u]!, at[v]!];
+  for (let b = 0, o = f * 4; b < h * 2; b++) {
+    at[v] = av + b;
+    const row = f + (b >> 1) * w * 4;
+    for (let a = 0; a < w * 2; a++, o += 4) {
+      at[u] = au + a;
+      const k = row + (a >> 1) * 4;
+      const look = lookAt(vol, at[0], at[1], at[2], big[k]!, big[k + 2]!, clears);
+      out[o] = look & 255;
+      out[o + 1] = (look >> 8) & 255;
+      out[o + 2] = (look >> 16) & 255;
+      // it ends where the bigger ones do
+      out[o + 3] = big[k + 3]! & ((a & 1 ? 0x0c : 0x03) | (b & 1 ? 0xc0 : 0x30));
+    }
+  }
+}
+
+/** How far behind glass one looks for something, and how much lower that is for each step in from the side;
+ * and what one sees who looks right through it, out at the other side or down on the ground: glass. */
+const BEHIND = { steps: 110, down: 0.42 } as const;
+const THROUGH = M.glassHi;
+
+/** What one sees of a thing on a face of its bigger blocks, whose first own block there, with the rim, is at
+ * a place: what stands out before it, or else the first that is there, or what `big` is made of, in the
+ * light `sky` tells of. Material, corners, and sky and tone, as in the list of faces. */
+function lookAt(
+  vol: Volume,
+  x: number,
+  y: number,
+  z: number,
+  big: number,
+  sky: number,
+  clears: boolean,
+): number {
+  const { axis, sign, X, L, out } = way;
+  const g = grid;
+  const i = x + y * X + z * L;
+  const before = axisOf(axis, x, y, z) + sign;
+  const last = axis === 0 ? vol.sx : axis === 1 ? vol.sy : vol.sz;
+  const dx = axis === 0 ? sign : 0;
+  const dy = axis === 1 ? sign : 0;
+  const dz = axis === 2 ? sign : 0;
+  if (before > 0 && before <= last && g[i + out]) return own(i + out, x + dx, y + dy, z + dz, sky);
+  if (g[i]) return own(i, x, y, z, sky);
+  if (g[i - out]) return own(i - out, x - dx, y - dy, z - dz, sky);
+  let m = 0;
+  for (let k = 0; k < 2 && m === 0; k++)
+    m = vol.get(x - 1 - dx * k, y - 1 - dy * k, z - 1 - dz * k);
+  // a bar between panes is thin, and so it has to look on a bigger block
+  if (m === M.pane || (m === 0 && clears)) return behind(vol, x, y, z, dx, dy, dz);
+  // (water is as good as its own colour)
+  return (m || big) | (sky << 16);
+}
+
+/** All of the sky, and nothing dark about it. */
+const OPEN = 15 << 20;
+
+/** What there is behind a pane at a place, for one who looks down a little. */
+function behind(
+  { sx, sy, sz }: Volume,
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dy: number,
+  dz: number,
+): number {
+  const { X, L } = way;
+  const g = grid;
+  for (let k = 1; k < BEHIND.steps; k++) {
+    const a = x - dx * k;
+    const b = y - dy * k;
+    const c = dz ? z - dz * k : Math.round(z - k * BEHIND.down);
+    // (out at the other side, or down on the ground)
+    const out = a < 1 || a > sx || b < 1 || b > sy || c > sz || c < 1;
+    const m = out ? THROUGH : g[a + b * X + c * L]!;
+    if (m) return m | (Math.max(6, 13 - (k >> 3)) << 20) | (shadeOf(a, b, c) << 16);
+  }
+  return THROUGH | OPEN | (shadeOf(x, y, z) << 16);
+}
+
+/** How a block at a place, `c` in the grid, looks from the side that is being drawn. */
+function own(c: number, x: number, y: number, z: number, sky: number): number {
+  const { su, sv, out } = way;
+  const g = grid;
+  const e = c + out;
+  let round =
+    (g[e - su] ? 1 : 0) |
+    (g[e + su] ? 2 : 0) |
+    (g[e - sv] ? 4 : 0) |
+    (g[e + sv] ? 8 : 0) |
+    (g[e - su - sv] ? 16 : 0) |
+    (g[e + su - sv] ? 32 : 0) |
+    (g[e - su + sv] ? 64 : 0) |
+    (g[e + su + sv] ? 128 : 0);
+  const m = grid[c]!;
+  let tone = shadeOf(x, y, z);
+  if (leafy(m)) {
+    const flat =
+      (g[c - su] ? 1 : 0) | (g[c + su] ? 2 : 0) | (g[c - sv] ? 4 : 0) | (g[c + sv] ? 8 : 0);
+    const l = asLeaf(c, round, flat, tone, x, y, z);
+    round = l & 255;
+    tone = l >> 12;
+  }
+  return m | (CORNERS[round]! << 8) | (((sky & 0xf0) | tone) << 16);
 }
 
 /** The blocks in the grid, turned into faces. */
@@ -361,10 +521,7 @@ const way = {
   plain: false,
 };
 
-/** All that is to be seen of a thing from one side, in as few rectangles as will do. */
-function cover(dir: number, X: number, L: number, size: Mesh['size'], plain: boolean): void {
-  const list = lists[dir]!;
-  if (list.n === 0) return;
+function towards(dir: number, X: number, L: number): void {
   const { axis, sign, u, v } = DIRS[dir]!;
   const apart = [1, X, L] as const;
   way.dir = dir;
@@ -377,13 +534,20 @@ function cover(dir: number, X: number, L: number, size: Mesh['size'], plain: boo
   way.out = apart[axis] * sign;
   way.X = X;
   way.L = L;
+}
+
+/** All that is to be seen of a thing from one side, in as few rectangles as will do. */
+function cover(dir: number, X: number, L: number, size: Mesh['size'], plain: boolean): void {
+  const list = lists[dir]!;
+  if (list.n === 0) return;
+  towards(dir, X, L);
   way.plain = plain;
   // the layers from the outside in, so that what lies behind is not worked out in vain
   if (sorted.length < list.n) {
     spent(sorted);
     sorted = new Int32Array(list.n * 2);
   }
-  outsideIn(list, sign, size[axis]);
+  outsideIn(list, way.sign, size[way.axis]!);
   coverAll(sorted, list.n, need, 1 << dir);
 }
 

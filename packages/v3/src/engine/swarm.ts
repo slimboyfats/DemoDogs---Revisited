@@ -1,6 +1,6 @@
 import type { Shades } from './batch';
 import { corners } from './gl';
-import { linear, MATERIALS, materialOf } from './materials';
+import { linear, M, MATERIALS, materialOf } from './materials';
 
 /** Numbers to one: its middle and side, turn, tip and length, and its colour in one. */
 const SIZE = 8;
@@ -10,8 +10,15 @@ const BURNS = 51;
 
 /** How light or dark a cube may be beside what it is made of: no two next to each other are alike. */
 export const TONES = [0.74, 0.88, 1, 1.12] as const;
-/** Each material's colour in one number, a byte each, red lowest: the root of it as light. One for
- * each of its tones. */
+/** Where the sun does not get to, the light is blue, and in that orange is brown: a pile of it was a rock.
+ * So cubes of a side's orange give off so much light of their own, of 255. */
+const OWN: ReadonlyMap<number, number> = new Map([
+  [M.sideOrange, 41],
+  [M.sideOrangeDark, 41],
+  [M.sideOrangeLight, 30],
+]);
+/** Each material's colour in one number, a byte each, red lowest: the root of it as light, and in the
+ * highest what it shines by itself. One for each of its tones. */
 const paints = ((): Uint32Array => {
   const t = new Uint32Array((MATERIALS + 1) * 4);
   for (let m = 1; m <= MATERIALS; m++)
@@ -19,14 +26,14 @@ const paints = ((): Uint32Array => {
       const [r, g, b] = linear(materialOf(m).color).map((c) =>
         Math.round(Math.sqrt(Math.min(1, c * tone)) * 255),
       );
-      t[m * 4 + k] = (r! | (g! << 8) | (b! << 16)) >>> 0;
+      t[m * 4 + k] = (r! | (g! << 8) | (b! << 16) | ((OWN.get(m) ?? 0) << 24)) >>> 0;
     });
   return t;
 })();
-/** Each byte of such a colour times `k`, and `more` on top. */
+/** Red, green and blue of such a colour times `k`, and `more` on top. */
 const mixed = (p: number, k: number, more: number): number => {
   const by = (c: number): number => Math.min(255, (c & 255) * k + more) | 0;
-  return (by(p) | (by(p >>> 8) << 8) | (by(p >>> 16) << 16)) >>> 0;
+  return (by(p) | (by(p >>> 8) << 8) | (by(p >>> 16) << 16) | (p & 0xff000000)) >>> 0;
 };
 const glows = Float32Array.from({ length: MATERIALS + 1 }, (_, m) =>
   m ? (materialOf(m).glow ?? 0) : 0,
@@ -127,7 +134,9 @@ export class Swarm {
     more = 0,
   ): void {
     const shines = much >= 1 ? 255 : much > 0 ? (much * 255) | 0 : 0;
-    this.put(x, y, z, size, turn, tip, more, paints[m * 4 + tone]! | (shines << 24));
+    const p = paints[m * 4 + tone]!;
+    // one that is flat has no light of its own: that is how thick it is
+    this.put(x, y, z, size, turn, tip, more, Swarm.lit(this.flat ? p & 0xffffff : p, shines));
   }
 
   /** The same for one whose colour is known already: as `paint` gives it, and how much it shines in
@@ -191,9 +200,15 @@ export class Swarm {
     this.casts.n = this.bare.n = 0;
   }
 
-  /** The root of a material's colour as light, a byte each, red lowest, as light or dark as that. */
+  /** The root of a material's colour as light, a byte each, red lowest, as light or dark as that; in the
+   * highest what a cube of it shines by itself. */
   static paint(m: number, tone: number): number {
     return paints[m * 4 + tone]!;
+  }
+
+  /** Such a colour that shines so much, of 255, or what it does by itself if that is more. */
+  static lit(paint: number, shines: number): number {
+    return shines > paint >>> 24 ? (paint & 0xffffff) | (shines << 24) : paint;
   }
 
   /** All of them, at `m * 4 + tone`, with so much of that light left (over 1: brighter). */

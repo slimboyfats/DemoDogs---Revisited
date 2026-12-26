@@ -1,6 +1,6 @@
 import { carries, weigh, type Weight } from './breaking';
 import { shatters } from './materials';
-import { empties as noFaces, meshVolume, type Mesh } from './mesher';
+import { empties as noFaces, meshFiner, meshVolume, type Mesh } from './mesher';
 import { spent } from './spent';
 import type { Volume } from './volume';
 
@@ -11,8 +11,8 @@ export const COARSE = 4;
 export const FAR = 8;
 
 /** A thing as it is seen from afar in a big world: the pictures of it with its blocks bigger and
- * bigger, `size` how big those of each are, `n` how many of its own go to one along each side; and
- * what throws its shadow on the ground there. */
+ * bigger, `size` how big those of each are, `n` how many of its own go to one along each side, and what
+ * is on them twice as fine (`meshFiner`); and what throws its shadow on the ground there. */
 export interface Distant {
   readonly looks: readonly { readonly size: number; readonly n: number; readonly mesh: Mesh }[];
   /** Where each of those blocks is that show: three numbers one after another. */
@@ -85,9 +85,9 @@ export function distant(vol: Volume, scale: number): Distant {
   let v = vol;
   for (let n = 2; n * scale < FAR * 2; n *= 2) {
     const half = v.halved();
+    looks.push({ size: n * scale, n, mesh: meshFiner(v, half) });
     if (v !== vol) spent(v.cells);
     v = half;
-    looks.push({ size: n * scale, n, mesh: meshVolume(v) });
     if (!casts || n * scale <= COARSE) casts = { n, cells: skin(v) };
   }
   casts ??= { n: 1, cells: skin(v) };
