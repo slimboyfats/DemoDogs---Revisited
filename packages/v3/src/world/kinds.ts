@@ -132,7 +132,6 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['breaker-ice', { hold: 'none' }],
   ['xmas-tree', { hold: 'fixed', sways: 0.3, snaps: 60, light: 0.15, pays: 0.25 }],
   ['sleigh', { hold: 'loose', mass: 0.7 }],
-  ['ice-goal', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true, pays: 0.26 }],
   ['fir', { hold: 'fixed', sways: 0.7, snaps: 46, light: 0.15, pays: 0.55 }],
   ['cabin', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
   ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],

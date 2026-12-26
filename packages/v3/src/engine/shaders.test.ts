@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROUGHLY } from './digits';
+import { ABOUT_VS, CALM_FS, lensFS } from './lens';
 import { MOTES_FS } from './motes';
 import { COAT_FS, coatVS, groundFS, groundVS } from './painter';
 import { PUFF_FS } from './puffs';
@@ -34,7 +35,15 @@ describe('what the shaders ask of a chip', () => {
   it('has a colour worked out in as many bits as it needs, and no more', () => {
     // (a phone takes twice as long over the others, and nothing here ever shows that)
     const all = [S.blockFS(), S.thingFS(), S.FAR_FS, S.paneFS(), S.CUBE_FS, S.HALO_FS];
-    for (const fs of [...all, groundFS(), groundFS(true), PUFF_FS, MOTES_FS, SKY_FS])
+    for (const fs of [
+      ...all,
+      groundFS(),
+      groundFS(true),
+      PUFF_FS,
+      MOTES_FS,
+      SKY_FS,
+      lensFS('flies'),
+    ])
       expect(
         fs
           .slice(0, fs.indexOf('void main'))
@@ -66,6 +75,8 @@ describe('what the shaders ask of a chip', () => {
       water: [WATER_VS, WATER_FS],
       coat: [coatVS(8), COAT_FS],
       marks: [S.MARK_VS, S.MARK_FS],
+      flies: [ABOUT_VS, lensFS('flies')],
+      calm: [ABOUT_VS, CALM_FS],
       above: [S.ABOVE_VS, S.ABOVE_FS],
     };
     for (const [program, [vs, fs]] of Object.entries(pairs)) {

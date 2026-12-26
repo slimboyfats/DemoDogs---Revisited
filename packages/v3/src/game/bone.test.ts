@@ -142,6 +142,10 @@ describe('the golden bone', () => {
     expect(comes()).toBeGreaterThan(0.6);
     expect(comes()).toBeLessThan(1);
     expect(bone().comes(mate())).toBe(null);
+    // nothing is done to them for a moment once they have got it
+    me.safe = 1.5;
+    expect(comes()).toBe(null);
+    me.safe = 0;
     f.boost = 1;
     while (comes()! > 0.35) goes(0.02, {}, [f]);
     goes(0.05, { jump: true }, [f]);
