@@ -458,7 +458,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   nobody higher than one good one (`Air.most`: 670 blocks up in the canyon before that), nor whoever drives further than
   a bit (`Air.along`), and the picture goes up with them (`ROOM`). Whoever drives comes down from one sooner than others and
   is off again at once (`REELS.falls`, `again` in vehicle.ts). Whoever was struck, and lost enough by it, is left
-  alone for two seconds (`MERCY` in game/bout.ts; they blink), and whoever was hit or run into at all is hardly worth
+  alone for two seconds (`MERCY` in game/bout.ts; they light up, `glows` in heap.ts, and never blink), and whoever was hit or run into at all is hardly worth
   going for to the others for six, or nine each for themselves (`RESTS` in game/thieves.ts). Judge a change to any of that by how much of a round
   whoever drives flies about or slides and cannot do what they want (`tools/lab/thrown.py`): 10 per cent in teams, about
   17 each for themselves; before that it was 15 and 29. What is said is said once and where one looks: what comes and
@@ -918,7 +918,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   2.5), but nobody wins by it, whatever it pays, most likely as whoever has more loses more. Rivals cut its bearer off on the way home and do not run after them
   (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it for certain is one
   rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone for two seconds,
-  and light up instead of blinking (`HOLDS`, `shines`).
+  too (`HOLDS`).
   For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands two by two on the way between dome and middle, not in the
   corners and not in a heap (whoever comes first has all of that), and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. It is that which
   makes rounds calmer, not the bone: with it there is as much to watch as without. Judge a change by whole rounds with and without it, a new driver and a good one

@@ -37,6 +37,7 @@ import { Finery } from './finery';
 import { besides, Fines, HATTED, lookOf, lookOn, type Look } from './fines';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
+import { glows } from './heap';
 import { Lobs } from './lobs';
 import { Mines, type Mine } from './mines';
 import { FALLS, Mission } from './mission';
@@ -3076,7 +3077,7 @@ export class Game {
       if (v === me) this.ears.turns(is);
       if (load) {
         const { heap } = load;
-        heap.shine = this.bout?.bone?.shines(v) ?? 0;
+        heap.shine = glows(v.safe);
         r.flash(Math.max(heap.flash, heap.shine));
       }
       rig.draw(r, v === me ? this.ears.lays(v.running) : v.running);
@@ -3116,11 +3117,10 @@ export class Game {
     r.frame(cam);
   }
 
-  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. */
+  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. In an arena they light up
+   * instead (`glows`): one is struck there every half minute, and has to see where one drives. */
   flickers(v: Vehicle): boolean {
-    // at whoever has the golden bone everybody looks: they shine (`Bone.shines`)
-    if (v === this.bout?.bone?.holder) return false;
-    return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
+    return !this.bout && v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
   }
 
   /** The fire at its pipes glows. */

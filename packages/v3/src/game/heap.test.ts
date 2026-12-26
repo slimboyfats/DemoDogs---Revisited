@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { identity } from '../engine/math';
 import type { Swarm } from '../engine/swarm';
-import { GIVES, Heap, SNAPPED, SNAPS, type Piled } from './heap';
+import { GIVES, glows, Heap, SNAPPED, SNAPS, type Piled } from './heap';
 import type { Vehicle } from './vehicle';
 
 const DT = 1 / 60;
@@ -96,6 +96,17 @@ test('whoever is struck is white once, leans away from it, and has all of it bac
   expect(tower(heap)[2]![0]).toBeCloseTo(10, 0);
   heap.struck(v, -30, 0, 1);
   expect(heap.flash).toBe(1);
+});
+
+test('whoever nothing can be done to yet lights up and dims, and is never quite without it', () => {
+  const lit = Array.from({ length: 220 }, (_, i) => glows((220 - i) / 100));
+  expect(Math.min(...lit.slice(0, 180))).toBeGreaterThan(0.1);
+  expect(Math.max(...lit)).toBeGreaterThan(0.5);
+  // each time it is brightest: twice or three times a second
+  const tops = lit.filter((k, i) => k > (lit[i - 1] ?? 1) && k > (lit[i + 1] ?? 1));
+  expect(tops.length).toBeGreaterThan(3);
+  expect(tops.length).toBeLessThan(7);
+  expect([glows(0), glows(-1)]).toEqual([0, 0]);
 });
 
 test('one that comes flies faster and faster, and is bigger for a moment once it is there', () => {
