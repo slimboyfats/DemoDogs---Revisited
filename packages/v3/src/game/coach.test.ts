@@ -188,6 +188,18 @@ describe('who has just begun to unpack it', () => {
     expect(coach.says(false)).toBe('A MISSILE! Point at somebody, press the yellow ring');
   });
 
+  it('is told of the arena they are in with the last of them, and of all the rest a round later', () => {
+    game.twist = ['none'];
+    for (const id of ['drive', 'smash', 'home', 'bone', 'bark']) knows.add(id);
+    const rest = /BOOST|crates|cans|HARD|planet|twice|corners|flat out|Yellow ring/;
+    const last = NEWS.indexOf('change') + 1;
+    const says = round(last, 60);
+    const { tips } = game.bout!.great!;
+    // (the present itself has boost without end for all of them in it)
+    for (const s of says) expect([...tips, 'Hold BOOST and hit them flat out']).toContain(s);
+    expect(round(last + 1, 60).some((s) => rest.test(s))).toBe(true);
+  });
+
   it('is told of no more than that with friends, though all of it is there', () => {
     // (what is on for all of them is told to all of them)
     game.twist = ['none'];
@@ -206,6 +218,16 @@ describe('who has just begun to unpack it', () => {
 });
 
 describe('who has played a few rounds', () => {
+  it('is not told to do what they have just done, but for what takes a button', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    const knows = new Set<string>();
+    begins(game);
+    for (const deed of ['stolen', 'wreck'] as const) game.did(game.me, deed, 90);
+    game.me.flips = 0.3;
+    new Coach(game, knows).says(false);
+    expect([...knows].sort()).toEqual(['hot', 'prey', 'ram']);
+  });
+
   it('has one thing to read as they set out: who is after them comes before any tip', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
     const coach = new Coach(game, new Set(['drive', 'smash', 'home', 'bone']));

@@ -147,8 +147,6 @@ const AFTER: readonly Lesson[] = [
     when: (game, { brings }) => (brings[mine(game)] ?? 0) > LOADED && loaded(game) < LOADED,
   },
 ];
-/** What whoever has done it knows, told or not: each of these counts from nothing in every round. */
-const DONE = [...FIRST, ...AFTER].filter((l) => l.counts && l.id !== 'drive');
 /** What the make one drives can do and no other: once for each of them, while the button is for that. */
 const own = ({ me, race }: Game, { tricks }: Bout): Lesson[] => {
   const row = tricks.first(me) ? tricks.row(me) : null;
@@ -248,6 +246,12 @@ const THEN: readonly Lesson[] = [
     counts: ({ me }) => Number(me.slams > 0),
   },
 ];
+/** What whoever has done it knows, told or not: each of these counts from nothing in every round. What
+ * takes a button nobody knows by having pressed that once. */
+const DRIVEN = ['ram', 'raid', 'hot'];
+const DONE = [...FIRST, ...AFTER, ...THEN.filter(({ id }) => DRIVEN.includes(id))].filter(
+  (l) => l.counts && l.id !== 'drive',
+);
 /** What was in a present is told as soon as that is open, and in the round that brings it nothing else that
  * is new (unpacks.ts). What says by itself what to do with it needs no words here. */
 const UNWRAPPED: Readonly<Record<New, (game: Game, bout: Bout) => readonly Lesson[]>> = {
@@ -432,8 +436,10 @@ export class Coach {
       return [...FIRST, ...(bout.present?.shut ? [] : UNWRAPPED[wraps](game, bout))];
     if (lacks.size) return [...FIRST, ...AFTER];
     const [what, more] = this.great(clock, bout);
-    const soon = game.calms ? THEN.filter(({ id }) => CALM.soon.some((s) => s === id)) : [];
     const great = what.map((l) => ({ ...l, now: true }) as const);
+    // (what is there in one arena only came with that round's present; all the rest has time)
+    if (wraps) return [...great, ...FIRST];
+    const soon = game.calms ? THEN.filter(({ id }) => CALM.soon.some((s) => s === id)) : [];
     return [...great, ...FIRST, ...soon, ...own(game, bout), ...NEXT, ...more, ...THEN];
   }
 
