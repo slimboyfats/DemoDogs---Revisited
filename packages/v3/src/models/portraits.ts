@@ -4,6 +4,7 @@ import { Volume } from '../engine/volume';
 import { GARAGE, type Make } from '../game/garage';
 import { prizeOf, type Hat, type Horn, type Paint, type Prize, type Trail } from '../game/prizes';
 import { CHARMS } from './charms';
+import { gift } from './gift';
 import { WORN } from './hats';
 import type { Vehicle } from './kit';
 import { coated } from './paints';
@@ -13,15 +14,17 @@ import { coated } from './paints';
  * paint on what one drives, and for a trail and a horn what stands for them.
  */
 
-/** Who it is painted for: what that is, and on what vehicle; nothing: that in its own colours. */
+/** Who it is painted for: what that is, or what something new comes in, and on what vehicle; nothing: that in
+ * its own colours. */
 export interface Sitter {
-  readonly of: Prize | null;
+  readonly of: Prize | 'gift' | null;
   readonly make: Make;
 }
 
 const HAT: Angle = { turn: 0.62, up: 0.42 };
 const CHARM: Angle = { turn: 0.5, up: 0.4 };
 const DRIVEN: Angle = { turn: 0.66, up: 0.46 };
+const GIFT: Angle = { turn: 0.62, up: 0.36 };
 /** Not seen from their side. */
 const TURNED: ReadonlySet<Prize> = new Set(['duck']);
 /** Left at home where nobody shoots. */
@@ -62,6 +65,7 @@ function sits({ of, make }: Sitter): Volume {
 /** Its picture, `w` by `h` points, `line` broad the line round it. */
 export function portrayed(who: Sitter, w: number, h: number, line: number): Uint8ClampedArray {
   const { of, make } = who;
+  if (of === 'gift') return portrait(gift(), w, h, GIFT, line);
   const sort = of ? prizeOf(of).sort : 'paint';
   if (sort === 'paint') return portrait(sits(who), w, h, DRIVEN, line);
   if (sort === 'hat') return portrait(WORN[`hat-${of as Hat}`]!(), w, h, HAT, line);

@@ -4,6 +4,7 @@ import { COMES } from './bone';
 import { TEAMS, type Bout } from './bout';
 import type { Game } from './game';
 import { STARTS } from './starts';
+import type { New, Unpacked } from './unpacks';
 import type { Wonder } from './wonder';
 
 /** Seconds one of the things there are to know stands there at the most, and at the least, so that it
@@ -50,6 +51,8 @@ interface Lesson {
   readonly by?: number;
   /** From when on there is no more use for it, however long it has stood there. */
   readonly until?: (game: Game) => boolean;
+  /** It cannot wait, whatever was told right before it. */
+  readonly now?: true;
 }
 
 /** Who is right ahead, near by, and has something. */
@@ -79,9 +82,18 @@ const FIRST: readonly Lesson[] = [
     counts: ({ me, race }) => Number(race.clock > 1 && me.speed > 90),
   },
   {
+    // (of what is let go at them the news tell, while that is there)
+    id: 'bark',
+    says: 'Your dog barks ONCE: JUMP!',
+    now: true,
+    when: ({ ears }) => ears.barks,
+    counts: ({ ears }) => ears.ducked,
+  },
+  {
     id: 'smash',
     says: 'Smash things: the blocks fly to you',
-    when: ({ race }) => race.clock > 0,
+    // (whoever has done it already knows)
+    when: ({ race, deeds }) => race.clock > 0 && deeds.of('got') < SOME,
     counts: ({ deeds }) => deeds.of('got'),
     by: SOME,
   },
@@ -89,6 +101,7 @@ const FIRST: readonly Lesson[] = [
     id: 'home',
     says: `Bring your blocks home: into the ${TEAMS[0].name} dome`,
     only: 'teams',
+    now: true,
     when: (game) => loaded(game) >= LOADED,
     counts: (game, { brings }) => brings[mine(game)] ?? 0,
     by: SOME,
@@ -116,6 +129,26 @@ const FIRST: readonly Lesson[] = [
     when: (game) => loaded(game) >= LOADED / 2,
   },
 ];
+/** And what somebody is told besides in the very first round of theirs: whose blocks can be had as well,
+ * and what for. */
+const AFTER: readonly Lesson[] = [
+  {
+    id: 'prey',
+    says: `Smash into ${TEAMS[1].name}: their blocks fly to you`,
+    now: true,
+    when: (game, bout) => bout.teams && ahead(game, bout, NEAR.has),
+    counts: ({ deeds }) => deeds.of('stolen'),
+    by: SOME,
+  },
+  {
+    id: 'more',
+    says: 'Most blocks at home wins: go and get more',
+    only: 'teams',
+    when: (game, { brings }) => (brings[mine(game)] ?? 0) > LOADED && loaded(game) < LOADED,
+  },
+];
+/** What whoever has done it knows, told or not: each of these counts from nothing in every round. */
+const DONE = [...FIRST, ...AFTER].filter((l) => l.counts && l.id !== 'drive');
 /** What the make one drives can do and no other: once for each of them, while the button is for that. */
 const own = ({ me, race }: Game, { tricks }: Bout): Lesson[] => {
   const row = tricks.first(me) ? tricks.row(me) : null;
@@ -215,6 +248,26 @@ const THEN: readonly Lesson[] = [
     counts: ({ me }) => Number(me.slams > 0),
   },
 ];
+/** What was in a present is told as soon as that is open, and in the round that brings it nothing else that
+ * is new (unpacks.ts). What says by itself what to do with it needs no words here. */
+const UNWRAPPED: Readonly<Record<New, (game: Game, bout: Bout) => readonly Lesson[]>> = {
+  bone: () => [],
+  trick: (game, bout) =>
+    own(game, bout).map((l) => ({ ...l, now: true, when: () => bout.tricks.ready(game.me) })),
+  arms: () => [
+    {
+      id: 'missile',
+      says: 'A MISSILE! Point at somebody, press the yellow ring',
+      now: true,
+      when: ({ me }) => me.special !== null,
+      counts: ({ me }) => -(me.special?.left ?? 0),
+    },
+    ...THEN.filter((l) => l.id === 'crates'),
+  ],
+  road: () => THEN.filter((l) => l.id === 'road').map((l) => ({ ...l, now: true })),
+  throw: () => NEXT.filter((l) => l.id === 'throw').map((l) => ({ ...l, now: true })),
+  change: () => [],
+};
 /** What is told now: since when, and how much there was of what they are to do. */
 interface Told {
   readonly lesson: Lesson;
@@ -228,6 +281,13 @@ interface Told {
  * rounds nothing at all. Only to be read: no rule asks for it.
  */
 export class Coach {
+  /** Whether they have a gamepad in their hands. */
+  pad = false;
+  /** Whether a word on who is after them stands there as they set out: there is one thing to read at a time. */
+  dared = false;
+  /** How much of the game they have unpacked. With friends all of it is there from the start, but they are
+   * told of one new thing a round all the same. */
+  far: () => Unpacked = () => this.game.box;
   private of: Bout | null = null;
   private told: Told | null = null;
   private rests = 0;
@@ -245,6 +305,14 @@ export class Coach {
     private readonly learns: () => void = () => undefined,
   ) {}
 
+  /** Somebody else drives now: nothing was told to them yet. */
+  anew(knows: readonly string[]): void {
+    this.knows.clear();
+    for (const id of knows) this.knows.add(id);
+    this.times.clear();
+    this.of = null;
+  }
+
   /** What there is to be read now, or nothing. `hush`: big news stands there and has that place to
    * itself, but for what the great thing of an arena asks for. */
   says(keys: boolean, hush = false): string {
@@ -257,6 +325,7 @@ export class Coach {
       this.rests = -9;
     }
     if (!bout || bout.over) return '';
+    this.notes(bout);
     const { clock } = race;
     // what the great thing of an arena asks for now comes before all else, then what is on for all of
     // them: that once, and not for a moment more after they were blown up
@@ -286,7 +355,21 @@ export class Coach {
     // (whoever plays with friends may be on the other side; alone everybody is one of their own)
     if (id !== 'drive')
       return bout.teams ? says.replace(TEAMS[0].name, TEAMS[me.team]!.name) : says;
+    if (this.pad) return 'Right trigger drives, left stick steers';
     return keys ? 'Drive with the arrows or W A S D' : 'Left thumb: point where you want to go';
+  }
+
+  /** Whoever did it by themselves, or a while after it was told, is not told once more. */
+  private notes(bout: Bout): void {
+    for (const { id, counts, by = 1 } of DONE) {
+      if (!this.knows.has(id) && counts!(this.game, bout) >= by) this.learnt(id);
+    }
+  }
+
+  private learnt(id: string): void {
+    if (this.knows.has(id)) return;
+    this.knows.add(id);
+    this.learns();
   }
 
   /** What is told makes room; what did not stand there for long enough to be read comes again. */
@@ -303,7 +386,8 @@ export class Coach {
     const { lesson, at, from } = told;
     const { counts, by = 1 } = lesson;
     const done = counts !== undefined && counts(this.game, bout) - from >= by;
-    const for_ = clock - Math.max(at, 0);
+    // (how one drives is of use once one can)
+    const for_ = clock - (lesson.id === 'drive' ? Math.max(at, 0) : at);
     const over = lesson.until?.(this.game) ?? false;
     // (what nobody had the time to read comes again)
     if (over && !done) return this.stops(clock);
@@ -316,9 +400,7 @@ export class Coach {
     this.times.set(id, times);
     this.told = null;
     this.rests = clock + (id === 'drive' ? 0 : this.pause);
-    if (!done && counts && times < TIMES) return;
-    this.knows.add(id);
-    this.learns();
+    if (done || !counts || times >= TIMES) this.learnt(id);
   }
 
   /** Seconds in between with nothing said. */
@@ -328,21 +410,31 @@ export class Coach {
 
   private finds(clock: number, bout: Bout): void {
     const { game, knows, now, rests } = this;
-    if (clock < rests - this.pause + GREAT.rests) return;
+    if (clock < rests - this.pause + GREAT.rests || (this.dared && clock < 0)) return;
     if (game.calms && now.size >= CALM.most) return;
     const fits = (l: Lesson): boolean =>
       !knows.has(l.id) &&
       !now.has(l.id) &&
       (!l.only || l.only === bout.rules) &&
+      (l.now === true || clock > rests) &&
       l.when(game, bout);
-    const [what, more] = this.great(clock, bout);
-    const soon = game.calms ? THEN.filter(({ id }) => CALM.soon.some((s) => s === id)) : [];
-    const others =
-      clock > rests ? [...FIRST, ...soon, ...own(game, bout), ...NEXT, ...more, ...THEN] : [];
-    const lesson = [...what, ...others].find(fits);
+    const lesson = this.all(clock, bout).find(fits);
     if (!lesson) return;
     now.add(lesson.id);
     this.told = { lesson, at: clock, from: lesson.counts?.(game, bout) ?? 0 };
+  }
+
+  /** All there is to be told in this round, what comes first before the rest. */
+  private all(clock: number, bout: Bout): readonly Lesson[] {
+    const { game } = this;
+    const { lacks, wraps } = this.far();
+    if (wraps && wraps !== 'change')
+      return [...FIRST, ...(bout.present?.shut ? [] : UNWRAPPED[wraps](game, bout))];
+    if (lacks.size) return [...FIRST, ...AFTER];
+    const [what, more] = this.great(clock, bout);
+    const soon = game.calms ? THEN.filter(({ id }) => CALM.soon.some((s) => s === id)) : [];
+    const great = what.map((l) => ({ ...l, now: true }) as const);
+    return [...great, ...FIRST, ...soon, ...own(game, bout), ...NEXT, ...more, ...THEN];
   }
 
   /** What there is to know of the great things that are there and nowhere else: what each is for once
@@ -353,10 +445,7 @@ export class Coach {
     for (const w of great?.parts ?? (great ? [great] : [])) {
       const [first = '', ...others] = w.tips;
       // whoever has done it has seen what comes of it
-      if (this.game.deeds.of(w.deed) && !this.told && !knows.has(first)) {
-        knows.add(first);
-        this.learns();
-      }
+      if (this.game.deeds.of(w.deed) && !this.told) this.learnt(first);
       what.push({
         id: first,
         says: first,
@@ -386,7 +475,7 @@ export class Coach {
 }
 
 /** What is newer than that. */
-const LATER = new Set(['throw', 'road']);
+const LATER = new Set(['throw', 'road', 'bark']);
 
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>

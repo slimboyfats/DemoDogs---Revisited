@@ -413,7 +413,8 @@ export class Fetcher implements Mind {
     if (home && n > 6) {
       const off = far(home.x, home.y);
       // time to be off if it is to count at all
-      const late = bout.left < off / SEES.fast + LATE.spare && n >= LATE.worth;
+      const spare = LATE.spare + bout.finish.early(v);
+      const late = bout.left < off / SEES.fast + spare && n >= LATE.worth;
       weigh(
         { kind: 'home', x: home.x, y: home.y },
         home.x,

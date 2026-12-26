@@ -51,6 +51,8 @@ export interface Page {
   paints(): void;
   /** What one wears is to be told to those who play together. */
   told(wears: string): void;
+  /** Whether there is a tip to be read just now. */
+  reads(): boolean;
 }
 
 /** Something to be told beside the count: a picture, a small line and one to be read, for so many
@@ -78,6 +80,8 @@ export class Dressing {
   /** How long the one that is told now has been there, and since when nobody looked what was done. */
   private t = 0;
   private since = 0;
+  /** Whether there is nothing to be won yet: somebody has enough that is new to them as it is. */
+  none = (): boolean => false;
 
   constructor(
     private readonly game: Game,
@@ -96,6 +100,15 @@ export class Dressing {
     $('#dress').addEventListener('click', () => (this.open = true));
     game.finery.mine = this.locker.wear;
     offers(stash.fresh);
+  }
+
+  /** Somebody else plays now, with other things to wear. */
+  anew(): void {
+    this.open = false;
+    this.got = [];
+    this.words = [];
+    this.game.finery.mine = this.locker.wear;
+    offers(this.stash.fresh);
   }
 
   // ---- picking what to wear
@@ -168,16 +181,16 @@ export class Dressing {
 
   // ---- winning it
 
-  /** Off they go: nothing was won yet, and this is what there is to win there; `first`: what is told
-   * before that. Whoever is `fresh` to it all has enough to read as it is. */
-  begins(first: Word | null = null, fresh = false): void {
+  /** Off they go: nothing was won yet, and this is what there is to win there; or, as there is to be one
+   * thing to read at a time, what there is to be told instead of that, or neither if a tip stands there. */
+  begins(first: Word | null = null): void {
     this.open = false;
     this.got = [];
     this.words = first ? [first] : [];
     this.t = 0;
     this.lists();
     const next = this.next(whereOf(this.game.world.name));
-    if (!next || fresh) return;
+    if (!next || first || this.none()) return;
     const { name, says } = prizeOf(next);
     this.tells({
       head: `WIN: ${name}`,
@@ -209,7 +222,8 @@ export class Dressing {
   private looks(): void {
     this.since = 0;
     const { game, locker } = this;
-    if (game.bout && !game.waiting) this.won(locker.counts(game.deeds, whereOf(game.world.name)));
+    if (!game.bout || game.waiting || this.none()) return;
+    this.won(locker.counts(game.deeds, whereOf(game.world.name)));
   }
 
   /** The round is over, and this is all there is to be had for it. */
@@ -268,6 +282,7 @@ export class Dressing {
       this.t = 0;
       return;
     }
+    if (!now.won && !this.t && this.page.reads()) return void this.words.shift();
     const [before, long] = [this.t, rest.length ? Math.min(now.long, TELLS.more) : now.long];
     if (!before || !box.childElementCount) box.replaceChildren(this.word(now));
     this.t += ms;

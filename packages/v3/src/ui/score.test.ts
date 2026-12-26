@@ -8,13 +8,14 @@ import { hex, inkOf, line, placesOf } from './testing';
 interface Stands {
   teams: boolean;
   late: boolean;
+  times: number;
   left: number;
   finish: { run: number };
   twists: { name: string; on: string | null; part: number };
   has: [number, number];
 }
 const round = (): Stands & { score: (k: number) => number } => ({
-  ...{ teams: true, late: false, left: 73.2, finish: { run: -1 }, has: [0, 0] },
+  ...{ teams: true, late: false, times: 1, left: 73.2, finish: { run: -1 }, has: [0, 0] },
   twists: { name: '', on: null, part: 1 },
   score(k) {
     return this.has[k]!;
@@ -137,9 +138,16 @@ test('at the end the clock is yellow and says that all counts double, and in the
   vi.stubGlobal('innerHeight', 290);
   const { bout, drawn } = board();
   Object.assign(bout, { late: true, left: 12.4 });
-  const all = drawn();
-  expect(all.find((l) => l.startsWith('0:13'))!.endsWith(YELLOW)).toBe(true);
-  expect(all.some((l) => l.startsWith('\u00d72'))).toBe(true);
+  const twice = (): boolean => drawn().some((l) => l.startsWith('\u00d72'));
+  expect(
+    drawn()
+      .find((l) => l.startsWith('0:13'))!
+      .endsWith(YELLOW),
+  ).toBe(true);
+  // (in somebody's very first round nothing does)
+  expect(twice()).toBe(false);
+  bout.times = 2;
+  expect(twice()).toBe(true);
   bout.finish.run = 5.2;
   expect(drawn().some((l) => l.startsWith('+6 '))).toBe(true);
 });

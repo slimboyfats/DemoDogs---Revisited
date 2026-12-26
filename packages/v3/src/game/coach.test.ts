@@ -4,6 +4,7 @@ import { aside, blankGame } from './testing';
 import type { Game } from './game';
 import type { Mind } from './minds';
 import type { Sight } from './rival';
+import { NEWS, unpacked } from './unpacks';
 import { idle } from './vehicle';
 
 /** What was told in a round, each with how long it stood there. */
@@ -142,7 +143,7 @@ describe('who has never played', () => {
     alone.twist = ['none'];
     begins(alone);
     const says = listens(alone, new Coach(alone, new Set()), 40).map((t) => t.says);
-    expect(says).toContain('Smash things: the blocks fly to you');
+    expect(says).toContain('The biggest pile at the end wins');
     expect(says.some((s) => /dome|planet/i.test(s))).toBe(false);
   });
 
@@ -153,7 +154,76 @@ describe('who has never played', () => {
   });
 });
 
+describe('who has just begun to unpack it', () => {
+  const { game } = blankGame('bruiser', undefined, 'arena');
+  const knows = new Set<string>();
+  /** What is said in the next round of theirs. */
+  const round = (rounds: number, seconds: number): string[] => {
+    game.unpacks = () => unpacked(rounds);
+    begins(game);
+    return listens(game, new Coach(game, knows), seconds).map((t) => t.says);
+  };
+
+  it('is told in the first round what all of it is about and nothing else', () => {
+    const says = round(0, 60);
+    expect(says.length).toBeGreaterThan(2);
+    for (const s of says) expect(s).toMatch(/^(Left thumb|Smash |Bring your|Most blocks)/);
+  });
+
+  it('knows what they did a while after they were told, and is not told of it again', () => {
+    // (whoever drives here brings something home and robs somebody in a minute)
+    expect([...knows]).toEqual(expect.arrayContaining(['drive', 'smash', 'home', 'prey']));
+    const says = round(1, 30);
+    for (const s of says) expect(s).not.toMatch(/^(Left thumb|Smash |Bring your)/);
+  });
+
+  it('is told what was in a present once it is open, and no sooner', () => {
+    game.unpacks = () => unpacked(NEWS.indexOf('arms') + 1);
+    begins(game);
+    const coach = new Coach(game, knows);
+    const { present } = game.bout!;
+    expect(present!.is).toBe('arms');
+    expect(coach.says(false)).not.toMatch(/MISSILE/);
+    while (present!.shut) game.step({ ...idle(), gas: 1 });
+    expect(coach.says(false)).toBe('A MISSILE! Point at somebody, press the yellow ring');
+  });
+
+  it('is told of no more than that with friends, though all of it is there', () => {
+    // (what is on for all of them is told to all of them)
+    game.twist = ['none'];
+    game.changes = false;
+    game.unpacks = () => unpacked(0);
+    game.lineUp({ crew: ['bruiser', 'tank'], mine: 0, seed: 5, rivals: 1 });
+    game.begin(1);
+    while (!game.race.running) game.step(idle());
+    expect(game.box.lacks.size).toBe(0);
+    const coach = new Coach(game, new Set());
+    coach.far = () => unpacked(0);
+    const says = listens(game, coach, 60).map((t) => t.says);
+    expect(says.length).toBeGreaterThan(2);
+    for (const s of says) expect(s).not.toMatch(/\bring\b|twice|BOOST|crates|planet/);
+  });
+});
+
 describe('who has played a few rounds', () => {
+  it('has one thing to read as they set out: who is after them comes before any tip', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    const coach = new Coach(game, new Set(['drive', 'smash', 'home', 'bone']));
+    const counted = (dared: boolean): Set<string> => {
+      game.lineUp('bruiser');
+      coach.dared = dared;
+      game.begin(1);
+      const said = new Set<string>();
+      while (!game.race.running) {
+        game.step(idle());
+        said.add(coach.says(false));
+      }
+      return said;
+    };
+    expect([...counted(false)]).toEqual([expect.stringContaining('BULL RUSH')]);
+    expect([...counted(true)]).toEqual(['']);
+  });
+
   it('knows how it goes, and is told what an arena has that is there nowhere else', () => {
     expect(known(2)).toEqual([]);
     const knows = new Set(known(3));

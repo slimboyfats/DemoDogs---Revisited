@@ -32,6 +32,8 @@ export class Picker {
   private cup: Cup | null = null;
   /** Whether one cannot be had, as somebody else is in it. */
   taken: (make: Make) => boolean = () => false;
+  /** Whether none of them can do more than drive yet: what each can is still in its present. */
+  plain: () => boolean = () => false;
 
   constructor(
     private make: Make,
@@ -133,7 +135,7 @@ export class Picker {
     const g = GARAGE[this.make];
     this.box.querySelector('h1')!.replaceChildren(g.name, el('small', `${g.dog} drives`));
     this.box.classList.toggle('going', going);
-    const own = arena && TRICKS[this.make];
+    const own = arena && !this.plain() && TRICKS[this.make];
     if (cup && going) $('#says').textContent = standing(cup, this.make, (m) => GARAGE[m].dog);
     else if (own)
       $('#says').replaceChildren(sign(own.sign), el('b', `${own.called}:`), ` ${own.says}`);

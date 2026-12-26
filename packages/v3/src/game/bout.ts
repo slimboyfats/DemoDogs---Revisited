@@ -11,6 +11,7 @@ import { turn, type Stand } from '../world/course';
 import { airOf } from '../world/worlds';
 import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
+import { Dawdler } from './dawdles';
 import { domeOver, TEAMS } from './domes';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
@@ -18,11 +19,13 @@ import { Finish } from './finish';
 import type { Game } from './game';
 import { Leashes } from './leash';
 import { FULL, Load } from './load';
+import { Lure } from './lures';
 import type { Mind } from './minds';
 import { Bone } from './bone';
 import { Pads } from './pads';
 import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
+import { Present } from './present';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
@@ -44,7 +47,7 @@ import { Wings } from './wings';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
-const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
+export const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
 /** The last so many seconds are what a round is about: whatever is brought home then counts double. Where
  * there are no homes nothing does: that had whoever drove lose more often, and the lead change no more. */
 const FINALE = { left: 20, times: 2 } as const;
@@ -247,6 +250,10 @@ export class Bout {
   readonly wings: Wings;
   /** What each of those who are against people is there for (jobs.ts). */
   readonly jobs: Jobs;
+  /** What brings whoever is new here something new, if this round does (unpacks.ts). */
+  readonly present: Present | null;
+  /** What is to be seen before the very first round of somebody. */
+  readonly lure: Lure | null;
   /** How it comes to its end. */
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
@@ -317,6 +324,9 @@ export class Bout {
     this.wings = new Wings(game, this);
     this.jobs = new Jobs(game, this);
     this.leashes = game.leashed && rules === 'teams' ? new Leashes(game, this) : null;
+    const { wraps, first } = game.box;
+    this.present = wraps ? new Present(game, this, wraps, this.starts(all - 1)) : null;
+    this.lure = first ? new Lure(game, this) : null;
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals, this.hauls] = [0, 1, 2, 3].map(() =>
@@ -334,9 +344,10 @@ export class Bout {
     return this.left <= (this.teams ? FINALE.left : LATE);
   }
 
-  /** How many each one counts for that is brought home now. */
+  /** How many each one counts for that is brought home now: in somebody's very first round one is one until
+   * it is over, or who was far ahead of them loses it in the last seconds and never knows why. */
   get times(): number {
-    return this.teams && this.late ? FINALE.times : 1;
+    return this.teams && this.late && !this.game.box.first ? FINALE.times : 1;
   }
 
   /** What each side has brought home. */
@@ -375,7 +386,10 @@ export class Bout {
   }
 
   mind(i: number): Mind {
-    return new Fetcher(this.game, this, i);
+    const { game } = this;
+    const mind = new Fetcher(game, this, i);
+    const first = game.vehicles.findIndex((v) => this.foes(v, game.people[0]!));
+    return game.box.first && i === first ? new Dawdler(game, this, mind) : mind;
   }
 
   /** Whether something is only there to look at, or stands behind the edge, where nobody gets. */
@@ -591,6 +605,7 @@ export class Bout {
         this.raids(v, i);
       }
     }
+    if (game.waiting) this.lure?.step(dt);
     if (game.waiting || !game.race.running) return;
     this.tricks.step(dt);
     this.great?.step(dt);
@@ -598,6 +613,7 @@ export class Bout {
     if (tick % 2) this.bone?.step(dt * 2);
     if (tick % 2) this.wings.step(dt * 2);
     if (tick % 2) this.leashes?.step(dt * 2);
+    this.present?.step(dt);
     if (this.over) {
       this.after += dt;
       return;
@@ -621,7 +637,7 @@ export class Bout {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
     if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true, extra: true });
-    if (this.teams && at(FINALE.left)) {
+    if (at(FINALE.left) && this.times > 1) {
       game.news.push({ text: 'HOME COUNTS DOUBLE!', big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
     }
@@ -1292,6 +1308,7 @@ export class Bout {
       this.roads.draw(r);
       this.bone?.draw(r);
       this.leashes?.draw(r);
+      this.present?.draw(r);
       this.great?.draw(r);
       if (!game.waiting) this.below.draw(r);
     }
@@ -1332,6 +1349,7 @@ export class Bout {
     yield* this.wings.print();
     yield* this.jobs.print();
     if (this.leashes) yield* this.leashes.print();
+    if (this.present) yield* this.present.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

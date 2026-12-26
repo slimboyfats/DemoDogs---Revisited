@@ -92,6 +92,10 @@ const TAKES = { hat: 35, gear: 53, long: 92, ahead: 0.5, behind: 0.25 } as const
  * itself and with others beside it. */
 const STRIP = { away: 175, each: 3.73, first: 6, half: 38, under: [0.119, 0.151] } as const;
 
+/** Whoever never saw the game has no panel there, but one button far down (ui/poster.ts): it stands in the
+ * middle, seen from so many times as far off and from so much higher up. */
+const FRESH = { off: 1.12, up: 0.17, under: 0.012 } as const;
+
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** From how far off so many of them who stand there together (`BESIDE`) are all in a picture so wide,
@@ -220,6 +224,8 @@ export class Chase {
   points = true;
   /** What they are picking to wear, while they do. */
   fitting: Sort | null = null;
+  /** Whether it is the very first screen of somebody (`FRESH`). */
+  fresh = false;
   private readonly fit = { off: 1, up: 0 };
   private readonly tops = new Map<string, number>();
   /** How it was as another one was picked, and how much of the way from there it has gone, 0 to 1. */
@@ -401,6 +407,7 @@ export class Chase {
     const upright = aspect < 1;
     const { tall, mid, along, top } = this.frame;
     const alone = crew === 1;
+    const fresh = upright && this.fresh;
     const more = Math.max(0, crew - 2);
     // what they try on is seen from near by, whatever else is in the picture
     const near = Math.min(1, (1 - this.fit.off) * 4);
@@ -411,12 +418,13 @@ export class Chase {
     if (upright) {
       const high = Math.max(STRIP.away, (top - STRIP.first) * STRIP.each);
       const [wide, middle] = crowd(crew, Math.tan(SHOWS.lens / 2) * aspect);
-      const whole = Math.max(high, wide);
+      const whole = Math.max(high, wide) * (fresh ? FRESH.off : 1);
       away = lerp(whole, away * 1.2, near);
       aside = lerp(middle, 0, near);
-      z = lerp(-whole * STRIP.under[alone ? 0 : 1], z - OVER_MID - 26 * off, near);
+      const under = fresh ? FRESH.under : STRIP.under[alone ? 0 : 1];
+      z = lerp(-whole * under, z - OVER_MID - 26 * off, near);
     }
-    const up = alone ? 0 : CREW.up[upright ? 1 : 0];
+    const up = fresh ? FRESH.up : alone ? 0 : CREW.up[upright ? 1 : 0];
     const heading = looksAt(me.a, round);
     const on = alone ? along * (1 - near) : 0;
     return {

@@ -27,7 +27,7 @@ import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Between } from './between';
-import { Bout, sideOf } from './bout';
+import { Bout, LASTS, sideOf } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
@@ -61,6 +61,7 @@ import { WALLS } from './smash';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
 import type { Twist } from './twists';
+import { EVERYTHING, type New, type Unpacked } from './unpacks';
 import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
 import { Ears } from './ears';
 import { Veil } from './veil';
@@ -403,6 +404,10 @@ export class Game {
   bout: Bout | null = null;
   /** Which of several rounds it is, if it is not one by itself. */
   heat: Heat | null = null;
+  /** What there is to this round. The page is asked for it as a round is lined up, for whoever plays
+   * here alone may not have unpacked everything yet; friends have it all, and so has a round of a cup. */
+  box = EVERYTHING;
+  unpacks = (): Unpacked => EVERYTHING;
   /** What there is between whoever plays here alone and the dogs, if the page keeps it; and who has it
    * in for them in this round. */
   grudges: Grudges | null = null;
@@ -693,18 +698,23 @@ export class Game {
   /** How good the others are: for those who play together as whoever leads them wants it, whatever
    * is set on this phone. */
   get skill(): number {
-    return (this.party ?? this).rivals;
+    return (this.party ?? this).rivals * this.box.rivals;
+  }
+
+  /** Whether something is not there yet. */
+  lacks(what: New): boolean {
+    return this.box.lacks.has(what);
   }
 
   /** Whether an arena has what changes it in the middle of this round. `?change=none` is for whoever
    * plays by themselves: friends have to have one and the same round. */
   get changing(): boolean {
-    return this.changes || this.party !== null;
+    return (this.changes && !this.lacks('change')) || this.party !== null;
   }
 
   /** The same for the golden bone. */
   get boned(): boolean {
-    return this.bones || this.party !== null;
+    return (this.bones && !this.lacks('bone')) || this.party !== null;
   }
 
   /** And for the leash. */
@@ -793,6 +803,7 @@ export class Game {
       this.clear();
     }
     this.party = party;
+    this.box = party || heat ? EVERYTHING : this.unpacks();
     this.errands.after = party ? WORKS : 0;
     if (party) {
       // nothing of what was here before may be left in it
@@ -804,7 +815,8 @@ export class Game {
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
     const was = heat?.field ?? [];
-    const foe = party || !arena ? null : (this.grudges?.against(crew[0]!, was) ?? null);
+    const alone = arena && !party && this.box.whole;
+    const foe = (alone && this.grudges?.against(crew[0]!, was)) || null;
     const all = arena ? fieldOf(rules, crew.length, party ? null : this.crowd) : FIELD;
     const field = this.mission?.mates(crew) ?? this.field(all - crew.length, crew, was, foe);
     const side = (i: number): number => sideOf(i, all, crew.length);
@@ -813,7 +825,8 @@ export class Game {
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
-    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
+    const lasts = heat?.lasts ?? LASTS[rules] * this.box.brief;
+    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, lasts) : null;
     // (once the time is up there is nothing left to follow, and the show may be as big as it likes)
     const show = (): boolean => this.podium !== null || this.bout?.over === true;
     this.fx.matters = arena && this.clearer ? (x, y) => (show() ? ALL : matters(this, x, y)) : null;
@@ -961,7 +974,9 @@ export class Game {
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
-    if (this.calms) this.crates.reset(CALM_ARMS);
+    const bare = this.lacks('arms');
+    if (bare) this.crates.none();
+    else if (this.calms) this.crates.reset(CALM_ARMS);
     else if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
       // there one is in the colours of one's side
@@ -969,7 +984,7 @@ export class Game {
         v.wears(this.painted(v));
         this.lets(v, bout.starts(i), 0);
       }
-      if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
+      if (!bout.tricks.row(v) && !bare) this.arms.give(v, 'missile', ARMED.first);
     }
     // whoever was picked a moment ago is down by now
     this.swaps.clear();
@@ -2039,7 +2054,8 @@ export class Game {
     if (this.bout) {
       this.bout.joins(n, i);
       this.bout.returns(n, v);
-      if (!this.bout.tricks.row(n)) this.arms.give(n, 'missile', ARMED.again);
+      if (!this.bout.tricks.row(n) && !this.lacks('arms'))
+        this.arms.give(n, 'missile', ARMED.again);
     }
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;

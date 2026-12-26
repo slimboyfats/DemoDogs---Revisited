@@ -1,0 +1,31 @@
+/* What a gamepad is at in the menus (ui/pads.ts), and the names of its buttons in a round. */
+.aimed {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+}
+input.aimed {
+  outline-width: 3px;
+  outline-offset: 5px;
+  border-radius: 8px;
+}
+/* that one is the whole screen */
+#poster.aimed {
+  outline: none;
+}
+.pads #hud .slab > kbd {
+  display: block;
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--navy);
+  color: #fff;
+  font:
+    italic 800 10px/1.1 'Rubik',
+    system-ui;
+}
+/* (nobody has to be shown the keys then) */
+.pads #hud #keys {
+  display: none;
+}

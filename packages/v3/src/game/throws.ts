@@ -188,7 +188,8 @@ export class Throws {
 
   /** `?throws=none` is for whoever plays by themselves: friends have to have one and the same round. */
   private get none(): boolean {
-    return !this.game.flings && !this.game.party;
+    const { game } = this;
+    return (!game.flings || game.lacks('throw')) && !game.party;
   }
 
   /** Whether one would let go of what it has if it flipped now, and it would flip: where JUMP slams, as

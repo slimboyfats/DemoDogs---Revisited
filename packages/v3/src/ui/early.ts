@@ -9,19 +9,22 @@ const EVENS = 7;
  * whatever is tapped before it is there is done as soon as it is: nobody has to tap it twice.
  */
 export class Early {
-  private readonly play = $('#play');
   /** What was tapped last, and until something was. */
   private tapped: HTMLElement | null = null;
   readonly asked: Promise<void>;
   private hears: () => void = () => undefined;
   private done = 0;
   private is = 0;
+  /** How much of it there was before what it is told of now began. */
+  private from = 0;
 
   constructor(
     /** At which buttons somebody is there already. */
     private readonly at: string,
     /** What is tapped by itself, whatever else is: whoever comes by a friend's link goes there. */
     private readonly to: HTMLElement | null = null,
+    /** What fills up, and is pressed by a key. */
+    private readonly play = $('#play'),
   ) {
     this.asked = new Promise((hears) => (this.hears = hears));
     this.play.classList.add('fills');
@@ -48,7 +51,12 @@ export class Early {
 
   /** So much of it is there, 0 to 1. */
   told(done: number): void {
-    this.done = done;
+    this.done = this.from + (1 - this.from) * done;
+  }
+
+  /** From now on it is told of what comes after all that. */
+  goes(): void {
+    this.from = this.is;
   }
 
   /** So many seconds later. */
