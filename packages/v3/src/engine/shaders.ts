@@ -1049,6 +1049,8 @@ void main() {
  * out. */
 const LAST = 'if (gl_VertexID % 3 != 2) return;';
 
+/** How big the blocks are that are torn out of the ground. */
+const CLOD = '3.0';
 /** What tyres left on the ground (engine/marks.ts), block by block of it. */
 export const MARK_VS = `${HEAD}
 layout(location=0) in vec4 a_ends;     // where it begins and ends, in quarters of a block
@@ -1078,6 +1080,8 @@ void main() {
   ${LAST}
   int on = icy ? 6 : a_look.z > 3.5 ? 4 : a_look.z > 1.5 ? 2 : 0;
   v_own = u_ground[on];
+  // what is torn up is the earth itself
+  if (a_look.z == 3.0) v_own = u_ground[3];
   // hardly another colour, as it may lie on something else: earth on grass would be red on white
   vec3 worn = u_ground[on + 1] / max(v_own, 0.004);
   float dark = dot(u_ground[on + 1], vec3(1.0)) / max(dot(v_own, vec3(1.0)), 0.012);
@@ -1097,6 +1101,12 @@ ${HAZE}
 ${SHADE}
 ${CLOUDED}
 out vec4 o_color;
+// whether a block of the ground is torn out there, and by its own dice how deep it is: 0 if it is not
+float gone(vec2 at, vec2 ab) {
+  float t = clamp(dot(at - v_ends.xy, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
+  float roll = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.547);
+  return length(at - v_ends.xy - ab * t) < v_look.x * (0.3 + 0.6 * roll) ? 0.01 + roll : 0.0;
+}
 void main() {
   vec2 ab = v_ends.zw - v_ends.xy;
   float t = clamp(dot(v_p - v_ends.xy, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0);
@@ -1111,6 +1121,19 @@ void main() {
     float on = mod(t * length(ab) + dot(v_ends.xy, vec2(0.7, 0.3)), 4.0);
     much *= 1.0 - 0.65 * smoothstep(0.0, 0.3, on) * (1.0 - smoothstep(1.4, 1.7, on));
   }
+  // of what is torn up whole blocks are gone, more of them in the middle, and one lies in the shade
+  // of the next one towards the sun if that is still there; from afar it is as much of all of it
+  bool torn = v_look.z == 3.0 && u_icy < 0.5;
+  mediump float deep = 1.0;
+  if (torn) {
+    vec2 at = (floor(v_p / ${CLOD}) + 0.5) * ${CLOD};
+    vec2 beside = at + normalize(u_sun.xy) * ${CLOD};
+    float far = smoothstep(0.8, 2.2, length(fwidth(v_p)));
+    vec2 here = vec2(gone(at, ab), gone(beside, ab));
+    deep = mix(0.78 + 0.3 * here.x, 0.86, far) * mix(here.y > 0.0 ? 1.0 : 0.72, 0.9, far);
+    in_ = mix(step(1e-3, here.x), 0.72 * (1.0 - smoothstep(v_look.x * 0.6, v_look.x, off)), far);
+    much = v_look.y * in_;
+  }
   // what is white leaves the ground as it is, as the darker of the two is what is seen, and on ice,
   // where it is the lighter, what is black
   o_color = vec4(vec3(1.0 - u_icy), 1.0);
@@ -1122,7 +1145,7 @@ void main() {
     own = textureLod(u_plain, (v_p - u_whole.xy) * u_whole.zw, 0.0).rgb;
     own *= own;
   }
-  own *= mix(vec3(1.0), v_worn, much);
+  own = torn ? mix(own, v_own * deep, much) : own * mix(vec3(1.0), v_worn, much);
   // it lies in the same light as the ground does there
   vec3 p = vec3(v_p, 0.12);
   mediump float sun = sunlit(throws(p + vec3(0.0, 0.0, 0.5))) * u_sun.z;
@@ -1240,8 +1263,9 @@ export const CUBE_SUN_VS = `${HEAD}
 ${CUBE}
 void main() {
   vec3 n;
-  // what burns throws no shadow, and the higher up a cube is the less is left of its shadow
-  float left = a_paint.a > 0.2 ? 0.0 : clamp((150.0 - a_at.z) / 80.0, 0.0, 1.0);
+  // what burns throws no shadow, and the higher up a cube is the less is left of its shadow, but for the
+  // big ones a road is made of: that throws one shadow and no dots
+  float left = a_paint.a > 0.2 ? 0.0 : a_at.w > 13.0 ? 1.0 : clamp((150.0 - a_at.z) / 80.0, 0.0, 1.0);
   gl_Position = left > 0.0 ? u_vp * vec4(mix(a_at.xyz, cube(n), left), 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
