@@ -504,7 +504,7 @@ async function play(open: Site): Promise<void> {
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
-    dressing.begins(dare(game));
+    dressing.begins(dare(game), !knows.size);
     announces();
     if (query.has('auto')) game.autopilot = auto(game);
   };
@@ -739,7 +739,7 @@ async function play(open: Site): Promise<void> {
       begins: (first) => {
         void wipe.off();
         drives();
-        dressing.begins(first);
+        dressing.begins(first, !knows.size);
         announces();
       },
       stands: (tally) => {

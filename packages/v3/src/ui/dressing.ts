@@ -159,15 +159,15 @@ export class Dressing {
   // ---- winning it
 
   /** Off they go: nothing was won yet, and this is what there is to win there; `first`: what is told
-   * before that. */
-  begins(first: Word | null = null): void {
+   * before that. Whoever is `fresh` to it all has enough to read as it is. */
+  begins(first: Word | null = null, fresh = false): void {
     this.open = false;
     this.got = [];
     this.words = first ? [first] : [];
     this.t = 0;
     this.lists();
     const next = this.next(whereOf(this.game.world.name));
-    if (!next) return;
+    if (!next || fresh) return;
     const { name, says } = prizeOf(next);
     this.tells({
       head: `WIN: ${name}`,
