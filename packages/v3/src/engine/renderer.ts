@@ -48,14 +48,15 @@ import { Sites } from './sites';
 import { Screens } from './screens';
 import * as S from './shaders';
 import { Signs } from './signs';
+import { polishFS } from './polish';
 import { RIM, stirred } from './stirs';
-import { PASS, Store, type Handle } from './store';
+import { PASS, Store, type Finer, type Handle } from './store';
 import { Swarm } from './swarm';
 import { Rings, WATER_FS, WATER_VS } from './water';
 
 export type { Area } from './area';
 export type { Still } from './kept';
-export { PASS, type Handle } from './store';
+export { PASS, type Finer, type Handle } from './store';
 export type { Site } from './sites';
 
 /**
@@ -143,6 +144,7 @@ const under = (vp: Mat4, [x, y, z]: Vec3): { vp: Mat4; eye: Vec3 } => ({
 
 /** What one pass takes in: what is whole, and what has a hole in it. */
 type Picked = readonly [readonly Call[], readonly Call[]];
+const NONE: readonly Call[] = [];
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
@@ -181,6 +183,9 @@ export class Renderer {
   cut = false;
   /** Whether it is under the ice, or a part of it is. */
   sunk = false;
+  /** What is drawn in finer blocks than its own, by what it is a picture of (`Handle.of`): that is so for who
+   * stands right before the eye to be looked at, as before a round and after it. */
+  finer: ReadonlyMap<string, Finer> | null = null;
   /** How sharp the picture is drawn, 1 being as sharp as the screen: it may change with every one. */
   scale = 1;
   /** How fast all streams by, 0 to 1, for the edges of the picture. */
@@ -215,6 +220,7 @@ export class Renderer {
     | 'ground'
     | 'lawn'
     | 'far'
+    | 'fine'
     | 'water'
     | 'mark'
     | 'pool'
@@ -308,6 +314,7 @@ export class Renderer {
       ground: make('ground', groundVS(), groundFS()),
       lawn: make('lawn', groundVS(true), groundFS(true)),
       far: make('far', S.FAR_VS, S.FAR_FS),
+      fine: make('fine', S.blockVS(), polishFS()),
       water: make('water', WATER_VS, WATER_FS),
       mark: make('mark', S.MARK_VS, S.MARK_FS),
       pool: make('pool', POOL_VS, POOL_FS),
@@ -413,9 +420,9 @@ export class Renderer {
     this.afar.up = up;
   }
 
-  /** Put a mesh on the graphics chip. */
-  upload(mesh: Mesh, passes: number = PASS.all): Handle {
-    return this.store.upload(mesh, passes);
+  /** Put a mesh on the graphics chip. `of`: what it is a picture of, if there may be a finer one of that. */
+  upload(mesh: Mesh, passes: number = PASS.all, of = ''): Handle {
+    return this.store.upload(mesh, passes, of);
   }
 
   /** Forget a mesh: its place goes to the next one. Nothing may draw it after this. */
@@ -573,9 +580,19 @@ export class Renderer {
   /** The same where one knows that all is known about the place. `shades`: it throws a shadow. */
   put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true): void {
     const { all } = this;
-    all.may =
-      PASS.picture | PASS.glass | (shades ? PASS.sun : 0) | (this.sunk ? SUNK : 0) | this.holes();
+    const sunk = this.sunk ? SUNK : 0;
     all.own[3] = this.sunned ? 1 : 0;
+    const fine = h.of ? this.finer?.get(h.of) : undefined;
+    if (fine) {
+      all.may = PASS.fine | PASS.glass | sunk;
+      all.draw(fine.h, mul(m, fine.small), lx, ly);
+    } else if (this.tries && h.of) {
+      all.may = PASS.fine;
+      all.draw(h, m);
+    }
+    // (the shadow it throws is the one it always has)
+    const seen = fine ? 0 : PASS.picture | PASS.glass | sunk | this.holes();
+    all.may = seen | (shades ? PASS.sun : 0);
     all.draw(h, m, lx, ly);
   }
 
@@ -875,6 +892,7 @@ export class Renderer {
     // as deep as the picture is from its lower edge to its upper one
     const { ice } = this.still;
     const movers = pick(PASS.picture);
+    const finest = this.finer || this.tries ? all.pick(PASS.fine, { at: eye }) : NONE;
     // (there are only a few of them near by in an arena: they need not be cut up by how near they are)
     const slices = whole
       ? [pick(PASS.coat)]
@@ -889,7 +907,7 @@ export class Renderer {
     const sited = this.sites.calls(all);
     const afar = all.pick(PASS.far, { at: eye });
     const below: Vec3 = [eye[0], eye[1], -eye[2]];
-    const turned = [PASS.picture, PASS.coat].map((pass) =>
+    const turned = [PASS.picture, PASS.coat, PASS.fine].map((pass) =>
       ice
         ? (this.cuts ? [0, CUT] : [0]).flatMap((cut) =>
             all.pick(pass, { at: below }, { cut, but: SUNK, to: MIRROR }),
@@ -997,6 +1015,11 @@ export class Renderer {
     const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
     /** The sky, wherever nothing is yet. */
     const heaven = (): void => this.heaven(seen, { way, over, right }, up * aspect, up);
+    if (finest.length) {
+      p = programs.fine.use();
+      lit(p);
+      all.show(p, finest);
+    }
     blocks('block', [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
@@ -1020,6 +1043,11 @@ export class Renderer {
       gl.frontFace(gl.CW);
       blocks('block', [[turned[0]!, []]], turns);
       blocks('thing', [[turned[1]!, []]], turns);
+      if (turned[2]!.length) {
+        p = programs.fine.use();
+        turns(p);
+        all.show(p, turned[2]!);
+      }
       sets(gl, gl.CULL_FACE, false);
       for (const [l, name] of [
         [this.cubes, 'cube'],

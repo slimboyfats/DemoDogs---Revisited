@@ -114,7 +114,8 @@ export class Gear {
     let h = this.pieces.get(what);
     if (!h) {
       const passes = THIN.has(what) ? PASS.picture : PASS.picture | PASS.sun;
-      this.pieces.set(what, (h = this.r.upload(thing(`arms-${what}`).mesh, passes)));
+      const name = `arms-${what}`;
+      this.pieces.set(what, (h = this.r.upload(thing(name).mesh, passes, name)));
     }
     return h;
   }

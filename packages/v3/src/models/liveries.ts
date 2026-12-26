@@ -6,7 +6,7 @@ import { Volume } from '../engine/volume';
 import type { Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
 import type { Assembled } from '../work/jobs';
-import type { Part } from './kit';
+import type { Vehicle } from './kit';
 import { SCHEMES, type Spot } from './schemes';
 
 /**
@@ -108,10 +108,18 @@ function pattern(make: Make, side: number): Pattern {
   return { was, scheme: SCHEMES[make], of: SIDES[side]! };
 }
 
-/** Lay a pattern over a part, `at` where its blocks are in the vehicle: over each painted block that one
- * sees and over what one sees of it. */
+const spot = { x: 0, y: 0, z: 0, was: 'main' } as { -readonly [K in keyof Spot]: Spot[K] };
+/** What a painted block is in a pattern: its middle in its own part, and `at` where that is in the vehicle. */
+function laid(lies: Pattern, was: Tint, at: Mat4, x: number, y: number, z: number): number {
+  spot.x = at[0]! * x + at[4]! * y + at[8]! * z + at[12]!;
+  spot.y = at[1]! * x + at[5]! * y + at[9]! * z + at[13]!;
+  spot.z = at[2]! * x + at[6]! * y + at[10]! * z + at[14]!;
+  spot.was = was;
+  return lies.of[lies.scheme(spot)];
+}
+
+/** Lay a pattern over a part: over each painted block that one sees and over what one sees of it. */
 function lays({ quads, faces }: Mesh, own: Volume, is: Volume, at: Mat4, lies: Pattern): void {
-  const spot = { x: 0, y: 0, z: 0, was: 'main' } as { -readonly [K in keyof Spot]: Spot[K] };
   const place: [number, number, number] = [0, 0, 0];
   for (let q = 0; q < quads.length; q += 4) {
     const [from, shape, first] = [quads[q]!, quads[q + 1]!, quads[q + 2]!];
@@ -127,14 +135,55 @@ function lays({ quads, faces }: Mesh, own: Volume, is: Volume, at: Mat4, lies: P
       const cell = i + own.sx * (j + own.sy * k);
       const was = lies.was[own.cells[cell]!];
       if (!was) continue;
-      const [x, y, z] = [i + 0.5, j + 0.5, k + 0.5];
-      spot.x = at[0]! * x + at[4]! * y + at[8]! * z + at[12]!;
-      spot.y = at[1]! * x + at[5]! * y + at[9]! * z + at[13]!;
-      spot.z = at[2]! * x + at[6]! * y + at[10]! * z + at[14]!;
-      spot.was = was;
-      faces[(first + f) * 4] = is.cells[cell] = lies.of[lies.scheme(spot)];
+      const m = laid(lies, was, at, i + 0.5, j + 0.5, k + 0.5);
+      faces[(first + f) * 4] = is.cells[cell] = m;
     }
   }
+}
+
+/** Where the blocks of each part are in a vehicle that stands there as it was made. */
+function placed({ parts }: Vehicle): Mat4[] {
+  const joints = new Map<string, Mat4>();
+  return parts.map((p) => {
+    const joint = chain(
+      p.on ? joints.get(p.on)! : identity(),
+      translation(...p.at),
+      rotation(2, p.flip ? Math.PI : 0),
+    );
+    joints.set(p.name, joint);
+    return chain(joint, translation(-p.pivot[0], -p.pivot[1], -p.pivot[2]));
+  });
+}
+
+/** What goes for what on one of a make, in a coat of paint or without, and the pattern on it: a coat of
+ * paint has one of its own. */
+const dyes = (
+  make: Make,
+  paint: Paint | null,
+  side: number,
+): readonly [to: Uint8Array, lies: Pattern | null] => [
+  table({ ...LIVERIES[make], ...(paint && COATS[paint]) }, side),
+  paint ? null : pattern(make, side),
+];
+
+/** The same as `sided` for one there is no picture of yet, whatever size its blocks have (`finely`). */
+export function clad(vehicle: Vehicle, make: Make, paint: Paint | null, side: number): Vehicle {
+  const [to, lies] = dyes(make, paint, side);
+  const vols = new Map<Volume, Volume>();
+  const at = placed(vehicle);
+  const parts = vehicle.parts.map((p, i) => {
+    if (NEVER.has(p.name)) return p;
+    let vol = vols.get(p.vol);
+    if (!vol) {
+      vol = p.vol.clone().paint((x, y, z, m) => {
+        const was = lies?.was[m];
+        return was ? laid(lies!, was, at[i]!, x, y, z) : to[m]!;
+      });
+      vols.set(p.vol, vol);
+    }
+    return { ...p, vol };
+  });
+  return { ...vehicle, parts };
 }
 
 /** One of a make, in a coat of paint or without, as it is on a side. */
@@ -144,13 +193,11 @@ export function sided(
   paint: Paint | null,
   side: number,
 ): Assembled {
-  const to = table({ ...LIVERIES[make], ...(paint && COATS[paint]) }, side);
-  // a coat of paint has a pattern of its own
-  const lies = paint ? null : pattern(make, side);
+  const [to, lies] = dyes(make, paint, side);
   const vols = new Map<Volume, Volume>();
   const made = new Map<Volume, Shaped>();
-  const joints = new Map<string, Mat4>();
-  const vol = (v: Volume, { pivot }: Part, joint: Mat4): Volume => {
+  const places = placed(vehicle);
+  const vol = (v: Volume, at: Mat4): Volume => {
     let is = vols.get(v);
     if (is) return is;
     is = new Volume(
@@ -162,24 +209,18 @@ export function sided(
     vols.set(v, is);
     const s = shaped.get(v)!;
     const mesh = dyed(s.mesh, to);
-    const at = chain(joint, translation(-pivot[0], -pivot[1], -pivot[2]));
     if (lies) lays(mesh, v, is, at, lies);
     made.set(is, { ...s, vol: is, mesh, rough: s.rough && dyed(s.rough, to) });
     return is;
   };
-  const parts = vehicle.parts.map((p) => {
-    const joint = chain(
-      p.on ? joints.get(p.on)! : identity(),
-      translation(...p.at),
-      rotation(2, p.flip ? Math.PI : 0),
-    );
-    joints.set(p.name, joint);
+  const parts = vehicle.parts.map((p, i) => {
     if (NEVER.has(p.name)) {
       made.set(p.vol, shaped.get(p.vol)!);
       return p;
     }
-    const frames = p.frames?.map((f) => vol(f, p, joint));
-    return { ...p, vol: vol(p.vol, p, joint), ...(frames && { frames }) };
+    const at = places[i]!;
+    const frames = p.frames?.map((f) => vol(f, at));
+    return { ...p, vol: vol(p.vol, at), ...(frames && { frames }) };
   });
   return { vehicle: { ...vehicle, parts }, shaped: made };
 }

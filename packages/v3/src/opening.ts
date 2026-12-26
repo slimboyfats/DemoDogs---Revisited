@@ -3,6 +3,7 @@ import type { Camera, Renderer } from './engine/renderer';
 import { Effects } from './fx/effects';
 import { Chase, dawn, eyeOf, type Seen } from './game/chase';
 import { domeOver } from './game/domes';
+import { lookOf, lookOn, type Fines, type Look } from './game/fines';
 import { DT, SITS, STEP } from './game/game';
 import { GARAGE, type Make } from './game/garage';
 import { Hats } from './game/hats';
@@ -95,6 +96,7 @@ export class Opening implements Seen {
     private readonly stock: (make: Make) => Stock,
     private readonly hat: Hat | null,
     make: Make,
+    private readonly fines: Fines,
   ) {
     const { arena, dust } = worldOf(world.name);
     this.bout = { arena: arena! };
@@ -113,6 +115,11 @@ export class Opening implements Seen {
   get juts(): Juts {
     const { me, hats, hat } = this;
     return jutsOf(me.name as Make, me.high, hats.tall(me, hat));
+  }
+
+  /** What there is to be seen of one that stands there. */
+  wears(make: Make): Look {
+    return lookOf(make, this.hat, this.stock(make).of);
   }
 
   /** Another vehicle comes down there. */
@@ -214,6 +221,7 @@ export class Opening implements Seen {
     world.land.want(area, cam.at[0], cam.at[1], cam);
     r.prepare(cam);
     Object.assign(r.hole, { x: me.x, y: me.y, z: me.z, r: 0, clear: 0 });
+    r.finer = this.fines.stands(r, [lookOn(me, this.hat), ...this.swaps.looks]);
     world.draw(this.time, area, 0);
     me.settle().draw(r, me.running);
     this.hats.draw(me, me, this.hat, dt);

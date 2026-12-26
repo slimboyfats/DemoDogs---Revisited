@@ -18,6 +18,8 @@ import { GUNS } from './seats';
 
 /** What vehicles of one make share while they are whole. */
 export interface Stock {
+  /** What it is among all the makes there are: `called` in stocks.ts. */
+  readonly of: string;
   readonly vehicle: Vehicle;
   readonly models: readonly Model[];
   /** The later pictures of parts that run round, a track's links. */
@@ -25,19 +27,31 @@ export interface Stock {
 }
 
 /** `under`: the same make without its coat of paint, for one that has one. */
-export function makeStock(r: Renderer, { vehicle, shaped }: Assembled, under?: Vehicle): Stock {
+export function makeStock(
+  r: Renderer,
+  { vehicle, shaped }: Assembled,
+  of: string,
+  under?: Vehicle,
+): Stock {
   const seen = new Map<Volume, Model>();
-  const model = (name: string, v: Volume, plain?: Volume): Model => {
+  const model = (name: string, v: Volume, finer = '', plain?: Volume): Model => {
     let m = seen.get(v);
-    if (!m) seen.set(v, (m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' }, 1, plain)));
+    if (!m) {
+      m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' }, 1, plain, finer);
+      seen.set(v, m);
+    }
     return m;
   };
   return {
-    vehicle,
-    models: vehicle.parts.map((p, i) => model(p.name, p.vol, under?.parts[i]!.vol)),
+    ...{ of, vehicle },
+    models: vehicle.parts.map((p, i) => model(p.name, p.vol, partOf(of, i), under?.parts[i]!.vol)),
     frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v).h)),
   };
 }
+
+/** What a part of a make is called where finer pictures are made: the first of those that look the same
+ * speaks for all of them. */
+export const partOf = (make: string, i: number): string => `${make}#${i}`;
 
 /** Nobody drives any of these any more, nor will. */
 export function dropStock(r: Renderer, { models, frames }: Stock): void {

@@ -15,7 +15,7 @@ import { TRACER } from '../models/shots';
 import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
-import { thing } from '../work/shelf';
+import { isPainted, thing } from '../work/shelf';
 import { type Juts, jutsOf } from '../tricks/gear';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
@@ -34,6 +34,7 @@ import { GARAGE, type Kin, type Make } from './garage';
 import { Feud, type Grudges } from './feud';
 import { evened, fieldOf } from './field';
 import { Finery } from './finery';
+import { besides, Fines, HATTED, lookOf, lookOn, type Look } from './fines';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
 import { Lobs } from './lobs';
@@ -51,7 +52,7 @@ import { shades } from './shade';
 import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
-import { Stocks } from './stocks';
+import { called, Stocks } from './stocks';
 import { Swaps } from './swaps';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
@@ -469,6 +470,8 @@ export class Game {
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery: Finery;
+  /** What is looked at from right before it is there in smaller blocks as well, if the page says so. */
+  fines: Fines;
   /** What is whose, for all to see. */
   readonly sides = new Sides(this);
   readonly deeds = new Deeds();
@@ -526,6 +529,7 @@ export class Game {
     this.finery = new Finery(this);
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
+    this.fines = new Fines(pool);
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
     this.pieces = new Pieces(r);
     const wet = (x: number, y: number): number => this.world.wet(x, y);
@@ -841,6 +845,7 @@ export class Game {
     this.news.length = 0;
     this.view.jump();
     this.stocks.strips((m) => this.finery.coat(m), this.swaps.stays);
+    if (bout) this.fines.may([...besides(this.mark.make, this.finery.mine.paint), ...HATTED]);
   }
 
   /** Whether the one here wears what it has for its trick. */
@@ -934,6 +939,7 @@ export class Game {
     this.fresh = false;
     this.since = -Infinity;
     this.view.near = false;
+    this.fines.leaves(this.r, lookOn(this.me, this.finery.head(this.me)));
     this.races++;
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
@@ -1250,6 +1256,8 @@ export class Game {
     this.ears.step(this.dt, tick);
     this.view.step(this.dt);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
+    // (in a moment one looks at whoever people drive from near by, whatever they have on their heads then)
+    if (this.bout?.over && !this.late) this.fines.readies([...this.looks(this.people), ...HATTED]);
     if (this.bout?.over && (this.late += STEP) > CUTS) this.stacks = new Stacks(this);
   }
 
@@ -2945,11 +2953,35 @@ export class Game {
     return area;
   }
 
+  /** What is drawn in finer blocks in this picture: whoever people drive as they stand right before the eye, and
+   * when a cup is over everybody. */
+  private finer(): Renderer['finer'] {
+    const { r, fines, finery, podium, stacks, swaps } = this;
+    if (!this.bout || stacks || !(this.view.near || podium)) return null;
+    const all = podium ? this.vehicles : this.people;
+    return fines.stands(r, [...all.map((v) => lookOn(v, finery.head(v))), ...swaps.looks]);
+  }
+
+  /** What there will be to be seen of them from near by when no round is on, and of a make if whoever is here
+   * picks that. */
+  looks(all: readonly Vehicle[]): Look {
+    const { finery } = this;
+    return all.flatMap((v) =>
+      lookOf(v.name as Make, finery.head(v), called(v.name, finery.coat(v.name), null)),
+    );
+  }
+
+  wears(make: Make): Look {
+    const { hat, paint } = this.finery.mine;
+    return lookOf(make, hat, called(make, paint && isPainted(make, paint) ? paint : null, null));
+  }
+
   draw(cam: Camera): void {
     const { r } = this;
     if (this.bout && !r.mirror.there) this.world.mirrors();
     const area = this.prepare(cam);
     r.prepare(cam);
+    r.finer = this.finer();
     const { me } = this;
     const mine = this.shown();
     Object.assign(r.hole, {

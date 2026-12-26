@@ -31,10 +31,11 @@ async function lays(world: WorldName, n: number): Promise<Done['stock']> {
 }
 
 /** Do a job. The finer look at the ground from afar takes so long that it is put away there and then: to
- * be laid in it would have to be made once more. */
+ * be laid in it would have to be made once more. So is a vehicle as it looks from right before it, as nobody
+ * knows which one that will be. */
 function does(job: Job): Done[Job['kind']] {
   const done = work(job);
-  if (job.kind === 'plain' && !job.quick) {
+  if (job.kind === 'fine' || (job.kind === 'plain' && !job.quick)) {
     // (what is sent is gone from here)
     const own = structuredClone(done);
     void cellar.keeps(job, () => own);

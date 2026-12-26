@@ -26,7 +26,8 @@ export class Stocks {
       if (bare.seats) knows(GARAGE[make].spec, bare.seats);
       const own = paint ? painted(make as Make, paint) : bare;
       const all = side === null ? own : sided(own, make as Make, paint, side);
-      this.all.set(name, (stock = makeStock(this.r, all, all === bare ? undefined : bare.vehicle)));
+      stock = makeStock(this.r, all, name, all === bare ? undefined : bare.vehicle);
+      this.all.set(name, stock);
     }
     return stock;
   }
@@ -53,5 +54,6 @@ export class Stocks {
   }
 }
 
-const called = (make: Kin, paint: Paint | null, side: number | null): string =>
+/** What one of them is called: a make, in a coat of paint, in the colours of a side. */
+export const called = (make: Kin, paint: Paint | null, side: number | null): string =>
   (paint ? inPaint(make as Make, paint) : make) + (side === null ? '' : `@${side}`);
