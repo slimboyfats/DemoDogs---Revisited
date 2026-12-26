@@ -1213,6 +1213,7 @@ async function play(open: Site): Promise<void> {
   };
   slide('#pace', set.pace, hurry);
   hurry(set.pace);
+  if (set.quick) pace.all = true;
   slide('#zoom', zoom * 100, (v) => (zoom = (set.zoom = v) / 100));
   const calms = (v: number): void => {
     set.calm = v;
@@ -1332,6 +1333,7 @@ async function play(open: Site): Promise<void> {
     document.body.classList.toggle('unpacked', !whole && !next);
     board.goes = next ? 'SMASH IT OPEN!' : seen() ? 'BACK TO MY OWN GAME' : null;
     set.fine = Math.round(pace.scale * 100);
+    set.quick = Number(pace.all);
     const { mission, bout, world, mark } = game;
     dressing.ends();
     if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
@@ -1439,6 +1441,7 @@ async function play(open: Site): Promise<void> {
     }
     if (!test.running && !rests && !away && !practice) pace.frame(ms, own);
     r.scale = pace.scale;
+    r.kept.spare = pace.spare;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);
     const c = hands.read();
     game.view.chase.points = hands.points;

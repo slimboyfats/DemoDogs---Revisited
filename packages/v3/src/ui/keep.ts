@@ -28,8 +28,10 @@ export interface Kept {
   sharp: number;
   /** What that came to last time, 0: not known yet. */
   fine: number;
-  /** How many pictures a second: 0 sixty, 1 as many as come for nothing, 2 a hundred and twenty. */
+  /** How many pictures a second: 0 sixty, 1 as many as come for nothing, 2 a hundred and twenty; and
+   * whether there was time for one each time a fast screen shows one, last time. */
   pace: number;
+  quick: number;
   /** How calmly the picture turns with the vehicle in an arena, per cent, and whether the thumb has
    * a wheel there: 0 it points the way to go, 1 it steers. */
   calm: number;
@@ -79,6 +81,7 @@ const FIRST: Kept = {
   sharp: 0,
   fine: 0,
   pace: 1,
+  quick: 0,
   calm: 100,
   wheel: 0,
   full: 0,
@@ -106,6 +109,7 @@ const NUMBERS = [
   'sharp',
   'fine',
   'pace',
+  'quick',
   'calm',
   'wheel',
   'full',
