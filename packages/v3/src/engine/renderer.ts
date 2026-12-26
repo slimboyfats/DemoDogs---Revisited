@@ -6,7 +6,7 @@ import { Domes } from './domes';
 import { pow, sq } from './exact';
 import { Facts, Tints, Told } from './facts';
 import { Floating } from './motes';
-import { depthTarget, drop, Program, sets, shows, type Target, texture } from './gl';
+import { depthTarget, drop, primes, Program, sets, shows, type Target, texture } from './gl';
 import { HALF_FS, ROW_FS, tryFS } from './halves';
 import { FREE, Kept, SWELL, UNIT, type Still } from './kept';
 import { BENDS, Lens, SPILT } from './lens';
@@ -81,6 +81,8 @@ export interface Camera {
   readonly far?: number;
 }
 
+/** So many milliseconds at a time the page is at what the first picture would have to wait for. */
+const READIES = 12;
 /** What more is wanted of a chip than all of them can do. */
 const ASKED = ['KHR_parallel_shader_compile', 'EXT_texture_filter_anisotropic'] as const;
 
@@ -398,11 +400,17 @@ export class Renderer {
     this.floating.of = now?.motes;
   }
 
-  /** What lies beyond the world, as `landOf` has it, or that nothing does. */
+  /** What lies beyond the world, as `landOf` has it, or that nothing does; without `hills` it is only known
+   * what sky it lies under. */
   beyond(b: Beyond | null, hills: Hills | null): void {
-    if (b && hills) this.afar.lay(b, hills);
+    if (b) this.afar.lay(b, hills);
     else this.afar.clear();
     this.mirror.clear();
+  }
+
+  /** So much of its height has the land beyond, 1 being all of it. */
+  rises(up: number): void {
+    this.afar.up = up;
   }
 
   /** Put a mesh on the graphics chip. */
@@ -428,7 +436,7 @@ export class Renderer {
 
   /** Whether all that draws has been made ready: before that the first picture has to wait for it. */
   get built(): boolean {
-    return (
+    return (this.ready ||=
       this.afar.done &&
       this.lens.done &&
       this.mirror.done &&
@@ -438,12 +446,19 @@ export class Renderer {
       this.screens.done &&
       this.plain.done &&
       this.signs.done &&
-      [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done))
-    );
+      [this.programs, this.holed].every((l) => Object.values(l).every((p) => p.done)));
   }
+  private ready = false;
 
-  /** Find out what this chip can do, before the first picture has to wait for that. */
-  asks(): void {
+  /** What the first picture would have to wait for, one bit after another for as long as nobody looks on: each
+   * program is told what it has need of, and then it is found out what this chip can do. */
+  *readies(): Generator<void> {
+    for (let more = true; more; yield) {
+      const till = performance.now() + READIES;
+      do more = primes();
+      while (more && performance.now() < till);
+      more ||= !this.built;
+    }
     this.kept.tries();
   }
 

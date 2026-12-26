@@ -10,11 +10,12 @@ import {
 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { List, Swarm } from '../engine/swarm';
+import type { Make } from '../game/garage';
 import type { Vehicle } from '../game/vehicle';
 import { CLAW, HOOF, HORNS, PLATE, PLOUGH, SPIKE, STING, WAND } from '../models/gear';
 import { thing } from '../work/shelf';
 import { pilots } from '../fx/tricks';
-import type { Kind } from './table';
+import { TRICKS, type Kind } from './table';
 
 /** How far the hooves come out, how far apart they are and how high over the ground; and how far they stick
  * out while they wait. */
@@ -33,6 +34,30 @@ const ROWS = new List();
  * smaller it is folded. */
 const BLADE = { x: 16, up: 8, small: 0.52 } as const;
 
+/** What is worn for each kind of trick, if that is anything one sees. */
+const WORN = {
+  rush: 'horns',
+  kick: 'hoof',
+  spring: 'plate',
+  bubble: 'wand',
+  darts: 'sting',
+  plough: 'plough',
+  throw: 'claw',
+  roll: 'spike',
+} as const satisfies Partial<Record<Kind, string>>;
+/** All there is of it. The shell is what a gun fires, the target the ring about whoever something will
+ * come down on. */
+const ALL = [...Object.values(WORN), 'shell', 'target'] as const;
+type Piece = (typeof ALL)[number];
+/** Nobody sees the shadow of these. */
+const THIN: ReadonlySet<Piece> = new Set(['wand', 'target']);
+
+/** What the builders have to make for one to be seen with its gear on. */
+export function gearOf(make: Make): readonly string[] {
+  const { kind } = TRICKS[make];
+  return kind in WORN ? [`arms-${WORN[kind as keyof typeof WORN]}`] : [];
+}
+
 const all = new WeakMap<Renderer, Gear>();
 /** What everybody wears for their trick, handed to the chip once. */
 export function gearIn(r: Renderer): Gear {
@@ -46,32 +71,24 @@ export function gearIn(r: Renderer): Gear {
  * look out for, and it is gone for as long as there is nothing to be afraid of.
  */
 export class Gear {
-  readonly shell: Handle;
-  /** The ring about whoever something will come down on. */
-  readonly target: Handle;
-  private readonly horns: Handle;
-  private readonly hoof: Handle;
-  private readonly plate: Handle;
-  private readonly wand: Handle;
-  private readonly sting: Handle;
-  private readonly plough: Handle;
-  private readonly claw: Handle;
-  private readonly spike: Handle;
+  private readonly pieces = new Map<Piece, Handle>();
   private readonly at: Mat4 = identity();
 
-  constructor(r: Renderer) {
-    const look = (name: string, passes: number = PASS.picture | PASS.sun): Handle =>
-      r.upload(thing(`arms-${name}`).mesh, passes);
-    this.shell = look('shell');
-    this.target = look('target', PASS.picture);
-    this.horns = look('horns');
-    this.hoof = look('hoof');
-    this.plate = look('plate');
-    this.wand = look('wand', PASS.picture);
-    this.sting = look('sting');
-    this.plough = look('plough');
-    this.claw = look('claw');
-    this.spike = look('spike');
+  constructor(private readonly r: Renderer) {}
+
+  /** All of it goes to the chip now, as nothing is to be sent there in the middle of a fight. */
+  readies(): this {
+    for (const p of ALL) this.piece(p);
+    return this;
+  }
+
+  piece(what: Piece): Handle {
+    let h = this.pieces.get(what);
+    if (!h) {
+      const passes = THIN.has(what) ? PASS.picture : PASS.picture | PASS.sun;
+      this.pieces.set(what, (h = this.r.upload(thing(`arms-${what}`).mesh, passes)));
+    }
+    return h;
   }
 
   /** One is ready, or at it: what it wears for that. `v`: as it is shown. */
@@ -80,15 +97,18 @@ export class Gear {
     const on = v.frames(0, 1, this.at);
     if (kind === 'rush') {
       const x = long - 6;
-      r.draw(this.horns, chain(on, translation(x, -HORNS.wide / 2, 1)));
+      r.draw(this.piece('horns'), chain(on, translation(x, -HORNS.wide / 2, 1)));
     } else if (kind === 'kick') this.hooves(r, v, 0);
     else if (kind === 'spring') this.coil(r, v, 0.12, true);
     else if (kind === 'bubble') {
       const sways = rotation(1, 0.12 * Math.sin(time * 3));
       const to = translation(-long + 8, 0, v.high - 8);
-      r.draw(this.wand, chain(on, to, sways, translation(-WAND.deep / 2, -WAND.wide / 2, 0)));
+      r.draw(
+        this.piece('wand'),
+        chain(on, to, sways, translation(-WAND.deep / 2, -WAND.wide / 2, 0)),
+      );
     } else if (kind === 'darts')
-      r.draw(this.sting, chain(on, translation(long - 9, -STING.wide / 2, 4)));
+      r.draw(this.piece('sting'), chain(on, translation(long - 9, -STING.wide / 2, 4)));
     else if (kind === 'trail') pilots(r, on, long, time);
     else if (kind === 'plough') this.blade(r, v, 0);
     else if (kind === 'throw') this.claws(r, v);
@@ -104,7 +124,7 @@ export class Gear {
     const m = chain(v.frames(0, 1, this.at), translation(...at));
     for (let i = 0; i < 12; i++) m[i]! *= k;
     // its arms are behind it
-    r.draw(this.plough, chain(m, translation(-deep / 2, 0, 0)));
+    r.draw(this.piece('plough'), chain(m, translation(-deep / 2, 0, 0)));
   }
 
   /** Hands at the ends of both arms of a mech, that open and close. */
@@ -115,7 +135,7 @@ export class Gear {
     for (const name of [part, twin])
       if (name && !rig.part(name).gone) {
         const to = translation(x - 4, y - CLAW.wide / 2, z - CLAW.wide / 2);
-        r.draw(this.claw, chain(rig.part(name).m, to));
+        r.draw(this.piece('claw'), chain(rig.part(name).m, to));
       }
   }
 
@@ -129,7 +149,7 @@ export class Gear {
       const round = rotation(0, (side * v.ran) / wheel);
       const out = rotation(2, (side * Math.PI) / 2);
       r.draw(
-        this.spike,
+        this.piece('spike'),
         chain(on, to, out, round, translation(0, -SPIKE.wide / 2, -SPIKE.wide / 2)),
       );
     }
@@ -146,7 +166,7 @@ export class Gear {
       const y = side * (HOOVES.apart + far * 0.16);
       const up = HOOVES.up + far * 0.04;
       r.draw(
-        this.hoof,
+        this.piece('hoof'),
         chain(
           on,
           translation(from - far, y, up),
@@ -176,8 +196,8 @@ export class Gear {
     const top = waits ? 26 : 6;
     const far = Math.max(5, long * COIL.long);
     const lay = (z: number): Mat4 => chain(on, translation(x - PLATE.wide / 2, -PLATE.wide / 2, z));
-    r.draw(this.plate, lay(top - far - PLATE.high));
-    if (waits) r.draw(this.plate, lay(top));
+    r.draw(this.piece('plate'), lay(top - far - PLATE.high));
+    if (waits) r.draw(this.piece('plate'), lay(top));
     const n = WOUND.length;
     const { floats: f, bytes: paints } = ROWS.empties(n);
     for (let i = 0; i < n; i++) {

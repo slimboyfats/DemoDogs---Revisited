@@ -19,8 +19,10 @@ import { Tag, worth, type Has } from './tag';
  * anywhere. */
 const SEES = { far: 1300, near: 620, rich: 400, least: 25, keeps: 1.2 } as const;
 /** Where everyone is for themselves whoever has the most has a crown: one with so many cubes at the least,
- * and another one only once they have so much more than whoever has it now. */
-const LEADS = { least: 200, more: 1.04 } as const;
+ * and another one only once they have so much more than whoever has it now. There is no home to hear a tune
+ * at: whoever plays here hears as much of it as so many blocks are worth when the crown comes to them, and
+ * not again within so many seconds. */
+const LEADS = { least: 200, more: 1.04, tune: 100, rests: 10 } as const;
 /** How big what stands over somebody is, near by and far off, and how far off that is. */
 const SIZES = { near: 1, far: 0.72, by: 1300 } as const;
 /** The same for what a hoard is worth, how much room that takes and how far from the top of the page it
@@ -79,6 +81,8 @@ export class Round {
   private side = 1;
   /** Whoever has the most where everyone is for themselves, by the place in the list; -1: nobody yet. */
   private most = -1;
+  /** When it was whoever plays here the last time, by the clock of the game. */
+  private led = -Infinity;
   private readonly room: Room;
   /** Which round they are of. */
   private of: Bout | null = null;
@@ -98,7 +102,7 @@ export class Round {
   private begins(bout: Bout | null): void {
     this.of = bout;
     this.tags = [];
-    this.most = -1;
+    [this.most, this.led] = [-1, -Infinity];
     for (const q of ['#score', '#haul']) $(q).hidden = !bout;
     $('#score').classList.toggle('solo', Boolean(bout && !bout.teams));
     if (!bout) return;
@@ -125,14 +129,23 @@ export class Round {
     if (all) {
       this.score.stands(bout, this.game.me.team);
       this.haul.stands(bout);
-      if (!bout.teams)
-        this.most = leader(this.game.vehicles.length, (k) => bout.score(k), this.most);
+      if (!bout.teams) this.crowns(bout);
     }
     this.names(w, h, spot);
     this.counts.draw(w, h, this.tops.low, spot, all);
     this.locks(w, h, spot);
     this.score.draw(bout);
     this.haul.draw();
+  }
+
+  /** Who has the most of all; and the first line of the tune for whoever plays here as that is them. */
+  private crowns(bout: Bout): void {
+    const { game, most, led } = this;
+    this.most = leader(game.vehicles.length, (k) => bout.score(k), most);
+    if (game.vehicles[this.most] !== game.me) return;
+    this.led = game.time;
+    if (this.most !== most && game.time > led + LEADS.rests)
+      game.noise('home', game.me.x, game.me.y, 1, LEADS.tune);
   }
 
   private names(w: number, h: number, spot: Spot): void {

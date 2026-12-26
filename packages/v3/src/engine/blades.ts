@@ -48,6 +48,9 @@ const RANK = [0.7548777, 0.5698403] as const;
 /** A blade reaches no further than that from its foot, whichever way it leans. */
 const LEANS = 12;
 
+/** A blade is two halves of a rectangle: which of its four corners each has. */
+const CORNERS = [0, 1, 2, 0, 2, 3] as const;
+
 /** From the middle of a quarter to its corners, and of a square. */
 const HALF = WIDE * 0.71;
 const ALL = SQUARE * 0.71;
@@ -305,17 +308,23 @@ export class Blades {
    * them, one of fewer and so on, and one of those of a tuft. */
   private lay(): Turns {
     const { gl, lists } = this;
-    const index: number[] = [];
+    // (there is room for all of them in every list)
+    const index = new Uint16Array(WAYS * (LISTS * PART * PART + TUFT * TUFT) * 6);
     let from = 0;
     for (let way = 0; way < WAYS; way++) {
       const a = (way * 2 * Math.PI) / WAYS;
+      const [dx, dy] = [Math.cos(a), Math.sin(a)];
       const put = (side: number, stays: (x: number, y: number) => boolean): void => {
-        const off = (i: number): number =>
-          (i % side) * Math.cos(a) + Math.floor(i / side) * Math.sin(a);
-        const cells = Array.from({ length: side * side }, (_, i) => i)
-          .filter((i) => stays(i % side, Math.floor(i / side)))
-          .sort((i, j) => off(j) - off(i));
-        for (const cell of cells) index.push(...[0, 1, 2, 0, 2, 3].map((c) => cell * 4 + c));
+        const off = new Float64Array(side * side);
+        const cells: number[] = [];
+        for (let i = 0; i < side * side; i++) {
+          const [x, y] = [i % side, Math.floor(i / side)];
+          off[i] = x * dx + y * dy;
+          if (stays(x, y)) cells.push(i);
+        }
+        cells.sort((i, j) => off[j]! - off[i]!);
+        for (let n = 0; n < cells.length; n++)
+          for (let k = 0; k < 6; k++) index[(from + n) * 6 + k] = cells[n]! * 4 + CORNERS[k]!;
         lists.push({ from, n: cells.length });
         from += cells.length;
       };
@@ -330,7 +339,7 @@ export class Blades {
       gl.vertexAttribDivisor(0, 1);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
     });
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint16Array.from(index), gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index.subarray(0, from * 6), gl.STATIC_DRAW);
     return on;
   }
 
