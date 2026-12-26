@@ -17,14 +17,25 @@ export const FULL = 1500;
 /** The cells about a vehicle there is room in, to both sides of its middle and up from the ground. */
 const ROOM = { x: 26, y: 20, z: 32 } as const;
 const [NX, NY, NZ] = [ROOM.x * 2, ROOM.y * 2, ROOM.z];
-/** How far away a cell is to the pile that way: it grows up more than to its sides, more to the back
- * than over the nose, where one looks; and how uneven it gets. */
-const FAR = { up: 1, side: 1.5, back: 1.3, front: 2.3, down: 1.9, rough: 0.55 } as const;
+/** How far away a cell is to the pile that way: it grows up, to its sides and to the back rather than
+ * over the nose, where one looks; and how uneven it gets. */
+const FAR = { up: 1.25, side: 1.3, back: 1.2, front: 2.3, down: 1.9, rough: 0.55 } as const;
 /** It begins as a heap on the roof, so far behind the vehicle's middle, and comes down over the
  * rest by and by: what a block further away from there costs, and one nearer to the nose. */
 const HEAPS = { back: 7, away: 0.085, nose: 0.11 } as const;
-/** So much of its length stays free at the front, up to as high as its hull. */
-const NOSE = 11;
+/** It stands on the vehicle like hay on a wagon and never hangs down over it, as whoever drives goes by
+ * what they see of that: flanks and wheels are as free as they are with nothing on it, it is no more
+ * than so much wider to each side (`side`) and longer at the back (`tail`), and so much of its length
+ * stays free at the front (`nose`), the more the higher up (`rake`, blocks back for each block up), so
+ * all of it points where that goes. One on legs has it on its back: from so high up on, no wider than
+ * so, and nothing before its face. */
+const SHOWS = {
+  side: 14,
+  tail: 2,
+  nose: 13,
+  rake: 0.18,
+  pack: { from: 38, side: 23, face: 8 },
+} as const;
 /** And so much at the back: whoever drives sees it from there all round, so nothing sits in the way
  * between that and the eye, which looks down at it so steeply (blocks up for each block back). */
 const TAIL = { long: 10, steep: 0.86 } as const;
@@ -225,9 +236,12 @@ export function seatsOf(vehicle: Vehicle, spec: Spec): Seats {
   const shut = (i: number, j: number, k: number): boolean => {
     if (k < 2 || k < free[i]!) return true;
     const [x, y, z] = [(i + 0.5 - ROOM.x) * EDGE, (j + 0.5 - ROOM.y) * EDGE, k * EDGE];
+    const { nose, rake, side, tail, pack } = SHOWS;
+    if (spec.kind === 'mech') return z < pack.from || x > pack.face || Math.abs(y) > pack.side;
+    const { long, wide, high } = spec.hull;
     // however much there is on it, its nose looks out: one sees who it is, and which way it goes
-    if (spec.kind !== 'mech' && x > spec.hull.long - NOSE && z < spec.hull.high) return true;
-    if (spec.kind === 'mech') return z < 34 && Math.abs(x) < 22;
+    if (x > long - nose - Math.max(0, z - high) * rake || x < -long - tail) return true;
+    if (Math.abs(y) > (z < high ? wide - 3 : wide + side)) return true;
     if (spec.kind === 'tank') return z < 13;
     if (spec.kind === 'hover') return z < 7;
     return spec.feet.some(

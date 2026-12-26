@@ -216,7 +216,8 @@ export class Grab extends Lasting<Grabs> {
     for (const { v: by, to, on } of this.all) {
       const { x, y } = by;
       if (on?.o === v) return { x, y, in: this.game.world.air.slams ? 9 : 0.3 };
-      if (!on && to === v) return { x, y, in: Math.hypot(v.x - x, v.y - y) / GOES.fast };
+      if (!on && to === v)
+        return { x, y, in: Math.hypot(v.x - x, v.y - y) / GOES.fast, stays: true };
     }
     return null;
   }

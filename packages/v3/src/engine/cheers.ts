@@ -33,6 +33,8 @@ export const SHIRTS = [
   M.teal,
 ] as const;
 export const HOLDS = [M.blue, M.orange] as const;
+/** What they sit on: along the sides, and behind the one home and the other. */
+export const BENCHES = [M.teal, M.navy, M.orangeDark] as const;
 /** So far along an arena from its middle, or further, they sit behind a home: at its ends, and in the
  * corners there. */
 export const ENDS = 1890;

@@ -188,7 +188,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Nothing in V3 flickers.** Where the side of one bit of the ground meets the corners of others there is a hair of a gap:
   each rectangle is drawn a `HAIR` wider for that, and the sky is the ground where one looks down (`UNDERFOOT`). What is
   smaller than a point is mixed, never picked: the ground from afar mixes up to four of its blocks, a crowd far off has calmer
-  colours (`MANY`). Three scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
+  colours (`MANY`). Four scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
+  `shimtruth.mjs` (the same beside the best picture there can be, so one sees which of it has to and which has not),
   `popin.mjs` (what comes late: the live picture against the finished one), `blink.mjs` (what is there for one picture only).
 - **No shadow in V3 ends in a line, and one's own vehicle is never a blob** (Joel: "The shadows gets som strange cut offs"). The map
   of the shadows of what moves begins where the picture does, whichever way one looks (engine/stirs.ts: an evening's shadow is
@@ -208,10 +209,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Who sits in V3's stands are dogs, never specks.** One list says who sits where on a grandstand (`SEATS` in
   models/crowd.ts; `onTier` in models/stadium.ts for the tiers), and both ways to draw them go by it: near by each is a
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
-  thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
-  number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
-  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they are of its
-  colour, on seats and walls darker than a vehicle of that side (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
+  thing's `Model.crowd`), dogs of a few boxes made for that, and further off one painted rectangle each (`DOES`, `picture`).
+  On that the seats beside a dog are painted too, up to the next dog: inside a rectangle a point has as much of each block in
+  it as it takes in (`FAR_FS` in shaders.ts, up to four each way), while at the edge of a box it is one or the other, and a
+  whole stand of those flickers. In such a mesh the fourth number of a rectangle says whose it is, so each still hops by
+  itself: `Cheers` (engine/cheers.ts) here and `CROWD` in the shaders are one and the same sum, the wave that goes round an
+  arena included. Behind a home they are of its colour, on seats and walls darker than a vehicle of that side (`Place.home`,
+  `ENDS`, `HOLDS`, `BENCHES`; from afar the materials `jersey` and `bench`: seats of another colour need theirs there too),
   and along the sides teal, mint and white, nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
   cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
@@ -363,9 +367,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   comes in.
 - **V3's arena** (`arena`, two teams; `solo`, each for themselves: world/arena.ts, `Rules`) is a round of two minutes
   (game/bout.ts): whatever loses blocks loses them as cubes (`Scrap`, part of the rules and the same on every phone),
-  every vehicle is a magnet for them, and they cling to it all over but for its nose and its tail (`Load`: seats filled one
-  after another, a heap on the roof that grows into a hill; beyond `FULL` they count and are not seen) without ever making
-  it bigger. Joel's own
+  every vehicle is a magnet for them, and they pile up on its roof like hay on a wagon (`Load`: seats filled one after
+  another, seats.ts; beyond `FULL` they count and are not seen) without ever making it bigger. Joel's own
   words are the brief: driven from behind like Rocket League, no gun that fires all the time, few and simple buttons (a
   stick, BOOST, JUMP, and one for what is out of a crate, or else one's own trick: ui/arena.css), few things on a massive lawn,
   and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and anybody
@@ -477,7 +480,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   magnet on a chain, waves.ts: a ring that runs over the ground, lasers.ts, balls.ts: a wrecking ball; gloves.ts,
   twisters.ts, the rockets and raids.ts are older), and what one sees of them is fx/arsenal.ts, in the colour of whoever
   let it go. All of them are seen and heard to come, and there is something to be done about it: one jumps over a
-  missile or a wave as it gets there (`Arms.comes`; JUMP turns red then: `JUMPS` in ui/hud.ts; `Ducks` is how rivals do
+  missile or a wave as it gets there (`Arms.comes`; JUMP turns red then: `Ears.jump`; `Ducks` is how rivals do
   it), any blast, wave or ball sets a missile off in the air (`Missiles.shaken`), a laser is a thin red line before it
   burns (it stays on whoever it was set off at, goes through everybody in its line, and those of rivals come round
   slowly enough to drive out of), and one is safe at home. A missile keeps low and gets over what stands in its way
@@ -739,10 +742,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   five to six rounds of ten, one match in three goes to 2:2, and nobody wins, or is struck, otherwise than with `?feud=none`.
 - **What V3's effects are to look like: few big cubes, there at once and soon gone.** From where one sits small ones are grit,
   and each costs the chip as much as a big one; smoke that stays hides who one is after. What belongs to somebody says so in
-  their colour: a missile's line (`burns`), what a magnet pulls (fx/pulls.ts). What is piled up on a vehicle gives like loose
-  stuff on a magnet (game/heap.ts: `GIVES`), and whoever is struck is white for a moment. A ring that bends the air costs
-  as much as it is big in the picture (`boxOf` in lens.ts), so what happens all the time has none (`still`). Judge a change by both builds
-  filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+  their colour: a missile's line (`burns`), what a magnet pulls (fx/pulls.ts). Whoever is struck is white for a moment. A ring that
+  bends the air costs as much as it is big in the picture (`boxOf` in lens.ts), so what happens all the time has none (`still`). Judge
+  a change by both builds filmed side by side, picture by picture, and by the chip's time at the moment itself and half a second later.
+- **What a V3 vehicle carries goes with it as one** (Joel: "the car is almost not turnable when you have blocks on it, wobbly as hell").
+  The wheels turned it as fast with 1,500 blocks as with none, but from 300 on a pile is nearly all one sees of it: it swung out of
+  each bend by as much as a car is wide, pointed 14 to 25 degrees another way, rocked for two to four seconds, and was a ball that hid
+  nose, wheels and tail. So it hardly leans, never turns after the vehicle, and is held so well that nothing goes over to the other side
+  (`GIVES` in game/heap.ts: `slows` near twice the root of `pulls`); it stands on the roof, no longer than the vehicle is, and nose,
+  flanks, wheels and tail stay free (`SHOWS`, `TAIL` in game/seats.ts); and the springs of a laden one neither bob nor roll (`LADEN` in
+  vehicle.ts), but it jumps as high. Whoever changes any of that judges it from where one sits, by `tools/w/drive/load` in the shared
+  folder: `pile.ts` (how far off the car's way the pile is, and how long it moves on), `shape.mjs` (stills all round it), `slalom.sh`
+  (films of a thumb that goes left and right), `turns.ts` and `gets.ts` with `LOAD=1500` (late thumbs).
 - **Every round of a V3 arena is played at another hour** (world/moods.ts: what each arena has, and in what order; `Days`): the
   sun is lower, the sky and the haze are others. All that is kept is painted anew before a round as it is, so another light costs
   a picture nothing, and the land beyond knows all its suns at once (`SUNS`). The first is the sunny day on the arena's card,
@@ -857,8 +868,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   what breaks gives its blocks back (`Solid.free`). A big blow is shared out over steps (`NEXT` in game.ts, `BIG` in work/errands.ts).
   Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
 - **In a V3 arena whoever wears my colour is with me** (models/liveries.ts, game/sides.ts; `?sides=none`: every car in its own). In teams all
-  that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
-  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). What whoever
+  that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape and its pattern: `SCHEMES` in models/schemes.ts,
+  one bold one each, laid by where a block is in the vehicle, most of all on its tail, as that is what one sees; no stripe under four blocks. A new make needs
+  a row there and one in `LIVERIES`, a new coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). What whoever
   plays here drives keeps the paint they picked, on their own screen alone (`Sides.coat`; Joel on one flat blue car on a white floor: "the visuals of the car in the start"), unless that
   looks like a side's by itself (`LIKE`: MULE, HAULER, the tiger coat); `?mine=side`: it has its side's too. Where the sun does
   not get to the light is blue, in which orange is brown: cubes of that give off a little of their own (`OWN` in engine/swarm.ts; `Swarm.lit` for more). Colour never says
@@ -882,6 +894,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`tools/w/bone` in the shared folder): each side gets as many, whoever drives has had one in four rounds of five, one that gets home turns who is ahead in three rounds of
   four, who gets more of them wins three in five and not all, no more than one in four gets home with nobody near, and nobody goes without a block for longer than 7 s as a
   rule (8 on the moon and the lake).
+- **Whoever drives in a V3 arena hears what comes before they see it** (game/ears.ts, all its numbers at the top; `?ears=none`): looks and sound for this phone alone, no rule may ask it.
+  The dog at the wheel turns to what was let go at one, to something great that rolls and to whoever drives right at one (`heed`), growls (sound/growl.ts), and barks ONCE .8 s before it is there: JUMP
+  is red, and a jump from then on gets one over it (1 missile of 30 strikes, 28 without). One bark never means anything else, two are glad; what cannot be jumped over is only growled at (`Arms.catches`,
+  `Coming.stays`). The picture slides back meanwhile (`LEANS` in chase.ts: no turn, no tilt, held, not again within 5 s: a fifth of a round at most, or it is no warning), and the red arrow is only there
+  for what the picture does not show. Up on a road of one's own there is no bark and no sliding back: only what goes up after one gets there, and no jump gets one away from that (24 of 30 strike, 26 without).
+  What is meant for people is let go only by whom their picture shows, which comes round after the nose (`ROUND`, `EYES.close` in stage.ts). A warning goes by `calls` in sound.ts, past all else, and the
+  `rest` dips (`DIPS`): nothing is made louder. The tune at home (sound/home.ts) is as long as what one brings is much. Judge by `tools/w/senses` in the shared folder: struck by what was not in the picture
+  .10 a minute in teams and .16 alone (.36 and .30 before), upright too; how far a warning stands over the rest (`stands.py`); a jump on the bark gets one over it (`jumps.py`).
 - **In a V3 arena JUMP, then BOOST held, is a road out of one's own blocks** (game/roads.ts, its numbers at the top; fx/roads.ts; `?drive=none`: never).
   It takes 30 of them and goes up to 100 over the ground (moon: 150), over all that is in the way, wherever one steers, level and calm (Joel gets car
   sick); let go of BOOST and it leads softly down, before one's own dome by itself. To the rules it is a plane right under the wheels (`Vehicle.road`);

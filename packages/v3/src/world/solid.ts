@@ -137,6 +137,9 @@ export class Solid {
   gone = false;
   /** Whether it is part of the world as it stands: what is kept of that has it in it. */
   stood = false;
+  /** Whether it is still on its way up there (world/rising.ts): it counts as if it stood there, and is
+   * only seen elsewhere. */
+  rises = false;
   /** Whether a builder is looking it over, whether it was hit again meanwhile, and since when it
    * looks as it does. */
   busy = false;

@@ -155,6 +155,8 @@ const LIST = {
   /** The shirt of somebody in the crowd who holds with the home they sit behind, in a picture of many
    * of them (engine/cheers.ts): which colour that is, is said as it is drawn. */
   jersey: { color: '#2f7fe0', rough: 0.45, grain: 0.08 },
+  /** And the seats in between them, in such a picture: as those are on that side. */
+  bench: { color: '#0fa39a', rough: 0.45, grain: 0.08 },
   green: { color: '#2fae55', rough: 0.5, grain: 0.08 },
   greenDark: { color: '#1f7d3c', rough: 0.55, grain: 0.09 },
   purple: { color: '#8a4bd0', rough: 0.5, grain: 0.08 },
@@ -407,24 +409,37 @@ let table: Uint8Array | undefined;
 
 function tabled(): Uint8Array {
   const t = new Uint8Array(256 * MATERIAL_ROWS * 4);
-  names.forEach((n, i) => {
-    const m: Material = LIST[n];
-    const put = (row: number, ...v: number[]): void =>
-      v.forEach((x, k) => (t[(row * 256 + i + 1) * 4 + k] = Math.round(Math.min(1, x) * 255)));
-    const color = linear(m.color);
+  let at = 0;
+  const put = (v: number): void => {
+    t[at++] = Math.round(Math.min(1, v) * 255);
+  };
+  for (let i = 0; i < names.length; i++) {
+    const m: Material = LIST[names[i]!];
+    const [r, g, b] = linear(m.color);
     const { rough = 0.8, grain = 0.1, groove = 1, glow = 0 } = m;
-    put(0, ...color.map(Math.sqrt), glow / 2);
-    // glass is no metal: how much it hides has that place
-    put(1, rough, m.clear ?? m.metal ?? 0, grain, groove);
-    const lay = LAYS[n];
-    put(2, lay === 'grass' ? 1 : lay === 'smooth' ? 0.5 : 0, grain, groove, m.leafy ? 1 : 0);
+    const lay = LAYS[names[i]!];
     const shines = rough <= 0.75 || glow > 0;
-    for (let s = 0; s < 16; s++)
-      put(
-        3 + s,
-        ...color.map((c) => Math.sqrt(c * (1 + (s / 7.5 - 1) * grain))),
-        groove * 0.45 + (shines ? 0.55 : 0),
-      );
-  });
+    for (let row = 0; row < MATERIAL_ROWS; row++) {
+      at = (row * 256 + i + 1) * 4;
+      if (row === 1) {
+        // glass is no metal: how much it hides has that place
+        put(rough);
+        put(m.clear ?? m.metal ?? 0);
+        put(grain);
+        put(groove);
+      } else if (row === 2) {
+        put(lay === 'grass' ? 1 : lay === 'smooth' ? 0.5 : 0);
+        put(grain);
+        put(groove);
+        put(m.leafy ? 1 : 0);
+      } else {
+        const k = row ? 1 + ((row - 3) / 7.5 - 1) * grain : 1;
+        put(Math.sqrt(r * k));
+        put(Math.sqrt(g * k));
+        put(Math.sqrt(b * k));
+        put(row ? groove * 0.45 + (shines ? 0.55 : 0) : glow / 2);
+      }
+    }
+  }
   return t;
 }

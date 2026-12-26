@@ -223,4 +223,26 @@ describe('the pool of builders', () => {
     expect(await crate).toHaveProperty('vol');
     expect(none.pool.many).toBe(false);
   });
+
+  it('has done ahead of time what somebody asks for later, and has it done once', async () => {
+    const { all, ask, pool: p } = pool(1);
+    const square = (a: number): Job => ({ kind: 'square', world: 'arena', a, b: 0, digs: [] });
+    ask('x', 0);
+    p.ahead([square(1), square(2)], -5);
+    const jobs = (): unknown[] => all[0]!.has.map((h) => h.job);
+    expect(jobs().slice(1)).toEqual([square(1), square(2)]);
+    const heard: string[] = [];
+    // whoever asks first for one of them has that; another one, or a second time, is a job like any other
+    p.do(square(2), () => heard.push('two'));
+    p.do(square(2), () => heard.push('two again'));
+    p.do(square(3), () => heard.push('three'));
+    expect(jobs().length).toBe(3);
+    all[0]!.finishes();
+    all[0]!.finishes();
+    all[0]!.finishes();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(heard).toEqual(['two']);
+    expect(jobs()).toEqual([square(2), square(3)]);
+  });
 });

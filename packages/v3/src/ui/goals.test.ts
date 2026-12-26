@@ -38,8 +38,9 @@ function pitch(n: number, solo = false) {
       return calls ? { ...(holder ?? { x: 0, y: 700 }), top: 60, told: Boolean(holder) } : lot;
     },
   };
+  const ears = { on: false, behind: null as object | null };
   const game = {
-    ...{ bout, me, mission: null, time: 0, arms: { comes: () => null } },
+    ...{ bout, me, mission: null, time: 0, arms: { comes: () => null }, ears },
     view: { behind: true, chase: { a: 0 } },
   };
   /** Who has it, and whether one gets to them yet. */
@@ -49,8 +50,10 @@ function pitch(n: number, solo = false) {
   const drawn: string[] = [];
   /** How far down the page the last one has its tip, and how far it is turned round: it points down by itself. */
   const last = { y: 0, turned: 0 };
-  const arrow = (is: string, _: number, y: number, turned = 0): void => {
+  const sizes: number[] = [];
+  const arrow = (is: string, _: number, y: number, turned = 0, size = 1): void => {
     drawn.push(is);
+    sizes.push(size);
     Object.assign(last, { y, turned });
   };
   const ink = { arrow } as unknown as Ink;
@@ -72,7 +75,7 @@ function pitch(n: number, solo = false) {
     expect(all).toEqual(aim ? [at === 'home' ? 'way0' : 'way'] : []);
     return at;
   };
-  return { game, me, mate, foe, bone, aims, draws, has, last, tops };
+  return { game, me, mate, foe, bone, ears, aims, draws, has, last, sizes, tops };
 }
 
 beforeEach(() => vi.stubGlobal('document', { querySelector: () => ({ childElementCount: 0 }) }));
@@ -128,6 +131,24 @@ test('whoever has the bone is shown who comes at them, unless that one is in the
   bone.comes = () => ({ x: foe.x, y: foe.y, in: 1 });
   expect(draws()).toEqual(['beware']);
   expect(draws(0.3)).not.toContain('beware');
+});
+
+test('what the dog at the wheel hears where one does not see it has a red arrow, bigger the nearer it is', () => {
+  const { foe, bone, ears, draws, sizes } = pitch(0);
+  ears.on = true;
+  // it is the dog alone who says so
+  bone.comes = () => ({ x: foe.x, y: foe.y, in: 1 });
+  expect(draws()).not.toContain('beware');
+  const size = (near: number, barks = 0): number => {
+    ears.behind = { x: -400, y: 0, near, barks };
+    sizes.length = 0;
+    // it stays there all the while, also once the picture has leaned back far enough to show it
+    expect(draws(0.5, 0.95)[0]).toBe('beware');
+    return sizes[0]!;
+  };
+  const [far, near, barked] = [size(0.1), size(0.8), size(0.8, 1)];
+  expect(near).toBeGreaterThan(far * 1.4);
+  expect(barked).toBeGreaterThan(near * 1.2);
 });
 
 test('an arrow never hides the bone: far off, right under the words, it stands under it and points up', () => {

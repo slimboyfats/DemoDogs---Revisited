@@ -1,10 +1,13 @@
 import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
-import { looksAt, type Looks } from '../world/pitch';
-import { BESIDE } from './bout';
+import { type Arena, looksAt, type Looks } from '../world/pitch';
+import { BESIDE, type Bout } from './bout';
+import type { Ears } from './ears';
 import type { Game } from './game';
 import { FULL } from './load';
 import type { Sort } from './prizes';
+import type { Spec } from './specs';
+import { spotsOf, type Spot } from './spots';
 import type { Vehicle } from './vehicle';
 
 /**
@@ -51,6 +54,13 @@ const CARRIED = { off: 0.3, in: 2.2 } as const;
  * lights count it draws back from there to where it belongs: straight back and softly at both ends, as
  * nothing is to turn there. How many times as far off it is at first, and for how many seconds. */
 const OPENING = { off: 0.7, takes: 2.7 } as const;
+/** For what comes from where one does not see it (`Ears`) it leans back: it goes so many blocks back, which
+ * shows most of what is behind, and is so much further off, and so much of that less with a full load, as it
+ * is further off for that already. A phone held upright sees so little to the sides that it goes so much
+ * further off there, for each time that it stands as far off as others. Half a second to get there and more
+ * than one to come back, softly at both ends; and it neither turns for it nor looks down more: that is what
+ * makes one sick. */
+const LEANS = { back: 75, off: 0.2, upright: 0.15, loaded: 0.4, in: 7.5, out: 3.4 } as const;
 /** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
  * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
  * higher, it may stand over the heads of those behind them, as far out as that. So many seconds
@@ -126,6 +136,25 @@ export function eyeOf({ at, away, tilt, heading = 0 }: Camera): Vec3 {
   ];
 }
 
+/** About where that picture is taken from where a vehicle is picked, before there is any to be seen. */
+export function dawn({ poses }: Arena, { hull, mid }: Spec, aspect: number): Camera {
+  const { x, y, a, round } = poses;
+  const tall = Math.max(1, (hull.high + 12) / 36);
+  const heading = looksAt(a, round);
+  const aside = aspect < 1 ? 0 : SHOWS.aside * aspect * tall;
+  return {
+    at: [x + Math.cos(heading) * aside, y - Math.sin(heading) * aside, mid + 4],
+    away: aspect < 1 ? STRIP.away : SHOWS.away * tall,
+    ...{ tilt: SHOWS.tilt, heading, lens: SHOWS.lens, near: NEAR, far: FAR },
+  };
+}
+
+/** What it goes by of a game; there is something to be seen before there is any (opening.ts). */
+export type Seen = Pick<Game, 'me' | 'crew' | 'time' | 'shown'> & {
+  readonly bout: Pick<Bout, 'arena'> | null;
+  readonly ears: Pick<Ears, 'leans'>;
+};
+
 export class Chase {
   private x = 0;
   private y = 0;
@@ -153,6 +182,9 @@ export class Chase {
   private far = 0;
   /** For how much longer a round opens. */
   private opening = 0;
+  /** How far it leans back for something, 0 to 1, and how fast that changes. */
+  private lean = 0;
+  private leaning = 0;
   /** How much the wall behind has it up and nearer, 0 to 1, and how fast that changes; the shape of
    * the screen and how far out the driver wants it, as last asked for. */
   private press = 0;
@@ -168,11 +200,12 @@ export class Chase {
   private readonly fit = { off: 1, up: 0 };
   private readonly tops = new Map<string, number>();
 
-  constructor(private readonly game: Game) {}
+  constructor(private readonly game: Seen) {}
 
   jump(): void {
     this.there = false;
     this.rush = this.turns = this.held = this.press = this.pressing = this.opening = 0;
+    this.lean = this.leaning = 0;
   }
 
   /** A round begins. */
@@ -221,6 +254,10 @@ export class Chase {
     this.rush += (Number(boosts) - this.rush) * Math.min(1, dt * (boosts ? BOOSTS.in : BOOSTS.out));
     this.open += (Math.min(1, me.speed / OPENS.fast) - this.open) * Math.min(1, dt * 1.6);
     this.opening = Math.max(0, this.opening - dt);
+    const { leans } = this.game.ears;
+    const stiff = leans ? LEANS.in : LEANS.out;
+    this.leaning += (stiff * stiff * (Number(leans) - this.lean) - 2 * stiff * this.leaning) * dt;
+    this.lean = Math.max(0, this.lean + this.leaning * dt);
     this.presses(dt, me.vx, me.vy);
   }
 
@@ -242,11 +279,17 @@ export class Chase {
     return this.pressed(this.sees(aspect, zoom, off, shake));
   }
 
+  /** What is in the picture as it is when it does not lean back for anything. */
+  plainly(): Spot {
+    return spotsOf(this.pressed(this.sees(this.aspect, this.zoom, STILL, 0, 0)), this.aspect);
+  }
+
   private sees(
     aspect: number,
     zoom: number,
     off: { readonly x: number; readonly y: number },
     shake: number,
+    lean = this.lean,
   ): Camera {
     const { time: t } = this.game;
     const { tilt, lens } = this.looks;
@@ -255,19 +298,21 @@ export class Chase {
     // the first few of them do the most to it
     const full = this.load * (1.6 - 0.6 * this.load);
     const near = this.opening / OPENING.takes;
+    // a phone held upright sees little to the sides: it stands further off
+    const wide = Math.max(1, 1.15 / aspect);
+    const leans = (LEANS.off + LEANS.upright * (wide - 1)) * lean;
     const k =
       zoom *
       lerp(1, OPENING.off, near * near * (3 - 2 * near)) *
       (1 + OPENS.by * this.open) *
       (1 + (BOOSTS.off - 1) * this.rush) *
-      (1 + LOADED.off * full) *
+      (1 + LOADED.off * full + leans * (1 - LEANS.loaded * full)) *
       (1 + CARRIED.off * this.far);
-    // a phone held upright sees little to the sides: it stands further off
-    const wide = Math.max(1, 1.15 / aspect);
+    const before = BEFORE * k - LEANS.back * lean;
     return {
       at: [
-        this.x + c * BEFORE * k + off.x * 0.5 + Math.sin(t * TREMBLES.x) * much,
-        this.y + s * BEFORE * k + off.y * 0.5 + Math.sin(t * TREMBLES.y + 1) * much,
+        this.x + c * before + off.x * 0.5 + Math.sin(t * TREMBLES.x) * much,
+        this.y + s * before + off.y * 0.5 + Math.sin(t * TREMBLES.y + 1) * much,
         Math.max(this.z, this.high - ROOM * k) + OVER * k + Math.sin(t * TREMBLES.z + 2) * much,
       ],
       away: AWAY * k * wide,

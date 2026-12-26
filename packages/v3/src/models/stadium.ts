@@ -257,8 +257,8 @@ interface Side {
 }
 
 /** Behind each home all is in its colour, so that one sees from anywhere which way that is, its seats
- * and walls darker than a vehicle of that side; along the sides all is teal, which is nobody's, and
- * what is before it stands out. (Seats there are no darker than shirts: from afar the heads of so many
+ * and walls darker than a vehicle of that side; along the sides it is white shirts on teal, which are
+ * nobody's, so one sees who sits there. (Seats there are no darker than shirts: from afar the heads of so many
  * dogs flicker against dark ones.) */
 const SIDES: Readonly<Record<'blue' | 'orange' | 'plain', Side>> = {
   blue: {
@@ -275,7 +275,7 @@ const SIDES: Readonly<Record<'blue' | 'orange' | 'plain', Side>> = {
     walls: M.orangeDark,
     says: 'WOOF WOOF',
   },
-  plain: { shirts: M.teal, roofs: M.tealDark, seats: M.teal, walls: M.tealDark, says: '' },
+  plain: { shirts: M.white, roofs: M.tealDark, seats: M.teal, walls: M.tealDark, says: '' },
 };
 
 /** Something of each tier there is, by its name: for a side, and for a corner (`-bend`), where its

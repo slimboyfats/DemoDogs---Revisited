@@ -19,10 +19,13 @@ const SIZE = { by: 0.009, least: 4, most: 24, about: 2.4 } as const;
 /** Somebody among those who watch takes a picture now and then, and all of them do when there is
  * something to be seen: a spark here and there on the stands. Worked out from the clock alone. */
 export class Flashes {
-  /** Where the cameras are: three numbers to one. */
-  private readonly at: Float32Array;
+  /** Where the cameras are, three numbers to one, once there is anything to be seen of them. */
+  private at: Float32Array | null = null;
 
-  constructor({ crowd, scenery = [] }: Laid) {
+  constructor(private readonly laid: Laid) {}
+
+  private cameras(): Float32Array {
+    const { crowd, scenery = [] } = this.laid;
     const tiers = scenery.flatMap((s) => {
       const on = s.bare ? null : benches(s.name);
       return on ? [{ s, on }] : [];
@@ -42,7 +45,7 @@ export class Flashes {
         spots.push(x, y, z + CAMERAS.up);
       }
     }
-    this.at = Float32Array.from(spots);
+    return Float32Array.from(spots);
   }
 
   /** Those there are at the time `t`, `cheer` (0 to 1) saying how much there is to be seen, for an eye
@@ -54,7 +57,7 @@ export class Flashes {
     ex: number,
     ey: number,
   ): void {
-    const { at } = this;
+    const at = (this.at ??= this.cameras());
     const all = at.length / 3;
     if (!all) return;
     const n = Math.ceil(all * (FEW + MANY * cheer));

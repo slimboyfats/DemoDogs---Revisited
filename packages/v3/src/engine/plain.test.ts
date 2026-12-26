@@ -55,6 +55,19 @@ describe('the ground from afar', () => {
     expect(all.colours[(i + j * WIDE) * 4]).toBe(Math.floor(four.reduce((a, b) => a + b) / 4));
   });
 
+  test('at a rough look has one for sixty-four, at the end of a row and of all of them as well', () => {
+    // (one that does not come out even)
+    const odd = { x0: 0, y0: 0, x1: 84, y1: 44 };
+    const [wide, high] = pointsOf(odd);
+    const { colours } = rowsOf(floor, odd, 0, high, true, true);
+    const quick = rowsOf(floor, odd, 0, high, true).colours;
+    const at = (l: Uint8Array, i: number, j: number): string =>
+      String(l.subarray((i + j * wide) * 4, (i + j * wide) * 4 + 4));
+    for (let j = 0; j < high; j++)
+      for (let i = 0; i < wide; i++)
+        expect(at(colours, i, j)).toBe(at(quick, i - (i % 8), j - (j % 8)));
+  });
+
   test('at a quick look has one colour for four points, and that is one that is there', () => {
     const { colours } = rowsOf(floor, whole, 0, HIGH, true);
     const at = (i: number, j: number): string =>

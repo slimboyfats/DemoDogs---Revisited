@@ -367,7 +367,9 @@ describe('one that nobody drives', () => {
   it.each([false, true])('is seen to mean whoever drives, who can jump it: %s', (jumps) => {
     const me = set(300);
     const { game } = stage;
-    const foe = foeOf(stage.game);
+    // one that is as fast as STREAK strikes up there itself, and that is another blow
+    const slow = (v: Vehicle): boolean => v.name !== 'puffer' && v.name !== 'streak';
+    const foe = game.vehicles.find((v) => game.foes(me, v) && slow(v))!;
     const drives = game['drivers'];
     const k = game.vehicles.indexOf(foe);
     const was = drives[k]!;

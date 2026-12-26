@@ -14,6 +14,8 @@ const DIES = 1;
 export class Plug {
   private on = true;
   private last = 0;
+  /** All that a tape is told is told before any of it is played: what is unplugged by then is on none of it. */
+  private readonly taped: boolean;
 
   constructor(
     private readonly from: AudioNode,
@@ -21,6 +23,7 @@ export class Plug {
     private readonly dies = DIES,
   ) {
     from.connect(to);
+    this.taped = 'OfflineAudioContext' in globalThis && from.context instanceof OfflineAudioContext;
   }
 
   /** Whether there `is` anything to hear in it now. What is unplugged need not be told anything:
@@ -30,7 +33,7 @@ export class Plug {
       this.last = t;
       if (!this.on) this.from.connect(this.to);
       this.on = true;
-    } else if (this.on && t > this.last + this.dies) {
+    } else if (this.on && !this.taped && t > this.last + this.dies) {
       this.from.disconnect(this.to);
       this.on = false;
     }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Noise } from '../game/game';
+import { alone } from '../game/testing';
 import { Plug } from './plug';
 import { Speaker } from './speaker';
 
@@ -198,4 +199,74 @@ test('what is not heard is unplugged once it has died away, and is there again a
   expect(from.to.has(to)).toBe(true);
   p.heard(false, 11.9);
   expect(from.to.has(to)).toBe(true);
+});
+
+test('all else gives way while something comes at whoever drives, and the tune at home holds its breath', () => {
+  const s = new Speaker(0.7);
+  const { game } = alone();
+  let heed: typeof game.ears.heed = null;
+  vi.spyOn(game.ears, 'heed', 'get').mockImplementation(() => heed);
+  const { rest, tune } = s.sound as unknown as Record<'rest' | 'tune', Node>;
+  /** What they are set to now. */
+  const at = (): number[] => {
+    made[0]!.currentTime += 0.1;
+    s.sound.engines(game, EAR);
+    return [rest, tune].map((n) => n.param.setTargetAtTime.mock.calls.at(-1)![0]);
+  };
+  const [, plays] = at();
+  expect(plays).toBeGreaterThan(0);
+  expect(at()).toEqual([1, plays]);
+  heed = { x: -300, y: 0, near: 0, barks: 0 };
+  // somebody it only has a look at
+  expect(at()).toEqual([1, plays]);
+  // it gives way to the tune as well
+  s.sound.hear([{ what: 'home', x: 10, y: 0, loud: 1, voice: 100 }], EAR);
+  expect(at()[0]).toBeLessThan(0.8);
+  heed = { x: -300, y: 0, near: 0.5, barks: 0 };
+  const [half, none] = at();
+  expect(half).toBeLessThan(0.8);
+  expect(none).toBe(0);
+  heed = { x: -300, y: 0, near: 0.6, barks: 1 };
+  expect(at()[0]).toBeLessThan(half! * 0.6);
+  // and it does not stay so when the round is over in the middle of it
+  made[0]!.currentTime += 0.1;
+  s.sound.quiet();
+  expect(rest.param.setTargetAtTime.mock.calls.at(-1)![0]).toBe(1);
+});
+
+test('one hears less of the own engine the longer it does the same', () => {
+  const s = new Speaker(0.7);
+  const { game, me } = alone();
+  const loud = vi.fn();
+  vi.spyOn(s.sound['own'], 'run').mockImplementation((...all: unknown[]) => loud(all));
+  const heard = (s.sound as unknown as { heard(v: typeof me, t: number): number }).heard.bind(
+    s.sound,
+  );
+  me.vx = 300;
+  const first = heard(me, 1);
+  expect(heard(me, 4)).toBeLessThan(first * 0.6);
+  // off it goes on a boost
+  me.boosting = true;
+  expect(heard(me, 4.1)).toBeCloseTo(first, 2);
+  s.sound.engines(game, EAR);
+  expect(loud).toHaveBeenCalled();
+});
+
+test('one tune at a time, and a greater load has the greater one', () => {
+  const s = new Speaker(0.7);
+  const ac = made[0]!;
+  const song = (): { lines: number; until: number } =>
+    (s.sound as unknown as { song: { lines: number; until: number } }).song;
+  const home = (voice: number): void =>
+    s.sound.hear([{ what: 'home', x: 10, y: 0, loud: 1, voice }], EAR);
+  home(500);
+  expect(song().lines).toBe(3);
+  ac.currentTime += 0.4;
+  home(80);
+  expect(song().lines).toBe(3);
+  home(900);
+  expect(song().lines).toBe(4);
+  ac.currentTime += 6;
+  home(80);
+  expect(song().lines).toBe(1);
 });
