@@ -92,8 +92,9 @@ const MINE = { x: 2180, y: 1120, a: Math.PI + 0.42, carts: 5, gap: 62, first: 15
 const GOLD = { x: 672, gauge: 20, bed: 36, mouth: { half: 110, deep: 120 } } as const;
 /** The bones. */
 const BONES = { x: 2060, y: -1160, a: 2.6 } as const;
-/** Wagons in a ring, a fire in the middle of it. */
-const CAMP = { x: 1130, y: -1770, r: 118, n: 6 } as const;
+/** Wagons in a ring, a fire in the middle of it: half way from the dome to the middle, between the line of
+ * towers and the ring, as nothing else stands where all drive most. */
+const CAMP = { x: 1180, y: -60, r: 118, n: 6 } as const;
 const TANK = { x: 1720, y: 1690 } as const;
 /** Boxes of what blows a way into the rock: one sets off the next. */
 const BLAST = { x: 430, y: -1500, gap: 52, half: 96 } as const;
@@ -112,23 +113,14 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [470, 0],
-  [930, 0],
-  [1170, 0],
+  [CAMP.x + 240, CAMP.y],
   [STREET.x - 420, STREET.y],
-  [STREET.x + 330, STREET.y],
-  [RING.x - 530, RING.y],
   [RING.x + 460, RING.y],
   [BLAST.x - 330, BLAST.y - 60],
-  [CAMP.x + 330, CAMP.y],
+  [1460, -1770],
   [2360, 620],
-  [2360, -620],
-  [2676, 420],
   [2676, -420],
-  [1180, 2150],
-  [1180, -2150],
   [0, 800],
-  [0, 1500],
-  [1080, 280],
 ] as const;
 
 export const GULCH: Arena = {
@@ -148,7 +140,7 @@ export const GULCH: Arena = {
     [STREET.x, STREET.y],
     [2443, 850],
     [2443, -850],
-    [CAMP.x - 660, CAMP.y - 130],
+    [470, -1900],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
   rails: { x: GOLD.x, y: EDGE.y },

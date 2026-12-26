@@ -7,7 +7,7 @@ import type { Floor } from '../engine/plain';
 import { BREAKER, TIMBER } from '../models/breaker';
 import { DRIFT, DRIFTS, HUSKY, MUSHING, SLED, STRIDES, TUG } from '../models/huskies';
 import { cloud, dice, rises, waves } from '../models/kit';
-import { FIRS, FROZEN, GOAL, ICEHUTS, SNOWMEN, SPIKED } from '../models/lake';
+import { FIRS, ICEHUTS, SNOWMEN, SPIKED } from '../models/lake';
 import { BOARD } from '../models/stadium';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
@@ -61,7 +61,7 @@ const HUTS = { x: 480, y: -1040, r: 190, n: 5 } as const;
 /** How deep the water stands in the one hole and in the other, how big the other is, and how steeply
  * they go down at their edge. */
 const WET = { mid: 9, hut: 6, r: 24, steep: 0.6 } as const;
-/** Snowmen, ready for the others: one before the goal, two behind, two in front. */
+/** Snowmen, ready for the others: one at the back, two before that one, two in front. */
 const TEAM = [
   [1180, 0],
   [1010, -250],
@@ -92,20 +92,12 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [470, 0],
-  [820, 0],
   [1430, 0],
   [840, 1560],
-  [1550, 1460],
   [TREE.x - 380, TREE.y],
-  [TREE.x + 380, TREE.y],
-  [HUTS.x - 330, HUTS.y],
   [HUTS.x + 330, HUTS.y],
   [2360, 640],
-  [2360, -640],
-  [2690, 420],
   [2690, -420],
-  [1180, 2140],
-  [1180, -2140],
   [0, 800],
   [1330, 480],
 ] as const;
@@ -485,10 +477,6 @@ class Lake extends Pitch {
       this.both(`present${i % 4}`, x, y, a + 0.4);
     }
     this.both('sleigh', TREE.x + 60, TREE.y + TREE.sleigh, 0.3);
-    // a goal for snowmen at the boards behind each dome: any nearer to that its net filled the picture
-    // whenever one drove by there
-    const goal = (GOAL.deep * FROZEN['ice-goal']) / 2;
-    this.both('ice-goal', EDGE.x - goal - 8, 0, Math.PI);
     for (const [i, [x, y]] of TEAM.entries()) this.both(`snowman${i % SNOWMEN}`, x, y, Math.PI);
   }
 

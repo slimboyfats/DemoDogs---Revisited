@@ -12,7 +12,15 @@ const FOES: readonly Make[] = ['wasp', 'tank', 'mule', 'streak'];
 function ends(g: Grudges, wins: boolean): Turn {
   const own = 'bruiser';
   const had = (m: Make): number => Number((m === own) === wins);
-  return g.ends({ own, rival: g.against(own), foes: FOES, same: false, had, robbed: () => 0 })!;
+  return g.ends({
+    own,
+    rival: g.against(own),
+    foes: FOES,
+    same: false,
+    sides: null,
+    had,
+    robbed: () => 0,
+  })!;
 }
 
 describe('what a board says of a match', () => {

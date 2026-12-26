@@ -245,7 +245,7 @@ export function bait(): Volume {
       if (x > 23 && Math.hypot(x - 23.6, z - h - 2) < 1.5 && a > 2) return M.black;
       if (x > 26 && z < h && z > h - 2) return M.kerbRed;
       if (z < h - 3) return M.goldLight;
-      return Math.floor((x + z * 0.4) / 3) % 3 === 0 ? M.orange : M.gold;
+      return Math.floor((x + z * 0.4) / 3) % 3 === 0 ? M.yellow : M.gold;
     }
     // the tail and the fins, red
     const up = z - h;
@@ -255,9 +255,9 @@ export function bait(): Volume {
       Math.abs(up) < 2 + (11 - x) * 0.62 &&
       x > 1 + Math.max(0, 4 - Math.abs(up)) * 0.8
     )
-      return Math.floor(up + 20) % 3 ? M.kerbRed : M.orange;
+      return Math.floor(up + 20) % 3 ? M.kerbRed : M.yellow;
     if (a < 1.2 && within(up, 5, 10) && within(x, 11 + (up - 5) * 0.6, 21 - (up - 5) * 0.9))
-      return Math.floor(x) % 3 ? M.kerbRed : M.orange;
+      return Math.floor(x) % 3 ? M.kerbRed : M.yellow;
     return a > 4 && a < 6 && within(x, 13, 18) && within(up, -3, 0) ? M.kerbRed : 0;
   });
   return v;

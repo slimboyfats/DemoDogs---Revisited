@@ -282,30 +282,38 @@ export class Plain {
 
   /** The same world once more, and nothing ever burnt on it. */
   anew(): void {
-    const { wide, high, points } = this;
-    this.bits(0, 0, wide, high, (was, k, o) => {
-      dye(points, k, was, o);
-    });
+    const { wide, high } = this;
+    this.back(0, 0, wide, high);
     this.before.clear();
     this.late.length = this.finer.length = 0;
     this.changed(0, 0, wide, high);
   }
 
-  /** Every point of a stretch that lies in a bit of which it is known how it was before something
+  /** The points of a stretch have the colours again that they had before something burnt there. */
+  private back(x0: number, y0: number, x1: number, y1: number): void {
+    const { wide, before, points } = this;
+    const cols = Math.ceil(wide / TILE);
+    for (let v = Math.floor(y0 / TILE) * TILE; v < y1; v += TILE)
+      for (let u = Math.floor(x0 / TILE) * TILE; u < x1; u += TILE) {
+        const was = before.get(u / TILE + (v / TILE) * cols);
+        if (!was) continue;
+        const i = Math.max(u, x0);
+        const many = Math.min(u + TILE, x1) - i;
+        for (let j = Math.max(v, y0); j < Math.min(v + TILE, y1); j++)
+          recolour(points, (i + j * wide) * 4, was, (i - u + (j - v) * TILE) * 4, many);
+      }
+  }
+
+  /** Every point of some rows that lies in a bit of which it is known how it was before something
    * burnt there: where that is told, and which point of all, both in bytes. */
-  private bits(
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    f: (was: Uint8Array, k: number, o: number) => void,
-  ): void {
+  private bits(y0: number, y1: number, f: (was: Uint8Array, k: number, o: number) => void): void {
     const { wide, before } = this;
     const cols = Math.ceil(wide / TILE);
     for (const [n, was] of before) {
-      const [u, v] = [(n % cols) * TILE, Math.floor(n / cols) * TILE];
+      const u = (n % cols) * TILE;
+      const v = Math.floor(n / cols) * TILE;
       for (let j = Math.max(v, y0); j < Math.min(v + TILE, y1); j++)
-        for (let i = Math.max(u, x0); i < Math.min(u + TILE, x1); i++)
+        for (let i = u; i < Math.min(u + TILE, wide); i++)
           f(was, (i + j * wide) * 4, (i - u + (j - v) * TILE) * 4);
     }
   }
@@ -342,7 +350,7 @@ export class Plain {
     const first = from * wide * 4;
     const rows = colours.length / 4 / wide;
     const burnt: (readonly [k: number, r: number, g: number, b: number])[] = [];
-    this.bits(0, from, wide, from + rows, (was, k, o) => {
+    this.bits(from, from + rows, (was, k, o) => {
       const [r, g, b] = [points[k]!, points[k + 1]!, points[k + 2]!];
       if (r !== was[o] || g !== was[o + 1] || b !== was[o + 2]) burnt.push([k, r, g, b]);
       dye(was, o, colours, k - first);
@@ -411,15 +419,13 @@ export class Plain {
 
   /** It is as it was before that. */
   mend(x: number, y: number, r: number): void {
-    const { whole, wide, high, points } = this;
+    const { whole, wide, high } = this;
     if (!whole) return;
     const [u, v, n] = [(x - whole.x0) / POINT, (y - whole.y0) / POINT, r / POINT + 1];
     const [x0, y0] = [Math.max(0, Math.floor(u - n)), Math.max(0, Math.floor(v - n))];
     const [x1, y1] = [Math.min(wide, Math.ceil(u + n)), Math.min(high, Math.ceil(v + n))];
     if (x0 >= x1 || y0 >= y1) return;
-    this.bits(x0, y0, x1, y1, (was, k, o) => {
-      dye(points, k, was, o);
-    });
+    this.back(x0, y0, x1, y1);
     this.changed(x0, y0, x1, y1);
   }
 
