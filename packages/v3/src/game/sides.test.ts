@@ -67,10 +67,13 @@ describe('whose something is, where two sides play', () => {
     expect(dye).toBe(sides.home(me.team));
     const all = [M.red, M.black, M.white].map((m) => tinted(dye, m));
     expect(all).toEqual([M.sideBlue, M.sideBlueDark, M.sideBlueLight]);
-    expect(tinted(dye, M.red, true)).toBe(M.white);
-    expect(tinted(sides.home(1), M.red, true)).toBe(M.black);
+    expect(tinted(dye, M.red, 1)).toBe(M.white);
+    expect(tinted(sides.home(1), M.red, 1)).toBe(M.black);
+    // some are lighter than they were, or a heap of what was all alike would be one lump
+    const lighter = [M.red, M.black, M.white].map((m) => tinted(dye, m, 2));
+    expect(lighter).toEqual([M.sideBlueLight, M.sideBlue, M.sideBlueLight]);
     // and what is nobody's is what it is
-    expect(tinted(null, M.red, true)).toBe(M.red);
+    expect(tinted(null, M.red, 1)).toBe(M.red);
   });
 });
 
@@ -79,7 +82,7 @@ it('where everyone is for themselves nobody is painted, and a pile is in the col
   const { sides, stocks, me } = game;
   expect(me.stock).toBe(stocks.there('bruiser'));
   expect(sides.livery(me.team)).toBeNull();
-  expect(tinted(sides.of(me), M.white, false)).toBe(M.petalRed);
+  expect(tinted(sides.of(me), M.white)).toBe(M.petalRed);
   // one tells piles apart by whose they are, and there is no side to have a pattern
-  expect(tinted(sides.of(me), M.blue, true)).toBe(M.red);
+  expect(tinted(sides.of(me), M.blue, 1)).toBe(M.red);
 });

@@ -6,7 +6,7 @@ import { cloud, dice } from '../models/kit';
 import type { Home } from '../world/pitch';
 import type { Game } from './game';
 import { EDGE, sizeOf } from './scrap';
-import { tinted, type Dye } from './sides';
+import { patterned, tinted, type Dye } from './sides';
 import type { Prey } from './vehicle';
 
 /** The colour of each side's light: in the middle of its planet, about it, and of all that those of
@@ -23,8 +23,8 @@ const ROUGH = { each: 0.8, hills: 2.2, wide: 0.42 } as const;
 /** Which of its cubes are of the trim, by how far that way and up from its middle they are: a white belt
  * lies aslant round the blue one, and the orange one has a tiger's bands (TRIMS in sides.ts). */
 const TRIMMED = [
-  (x: number, z: number) => Math.abs(z + x * 0.4) < 2.4,
-  (x: number, z: number) => (x * 0.6 + z + 64) % 8 < 2.4,
+  (x: number, _: number, z: number) => Math.abs(z + x * 0.4) < 2.4,
+  (x: number, _: number, z: number) => (x * 0.6 + z + 64) % 8 < 2.4,
 ] as const;
 /** What comes to it goes round it first: for so many seconds in all, on a way that lies aslant and so
  * far outside of it, once round if it would be less than `least` of a turn. */
@@ -183,9 +183,7 @@ export class Planet implements Prey {
     /** What its core and the light about it are made of. */
     private readonly light: number,
   ) {
-    const { at } = this.globe;
-    const is = TRIMMED[k]!;
-    this.trims = Uint8Array.from({ length: ROOM }, (_, i) => +is(at[i * 3]!, at[i * 3 + 2]!));
+    this.trims = patterned(this.globe.at, TRIMMED[k]!);
     this.clear();
   }
 
