@@ -619,7 +619,7 @@ export class Catfish implements Wonder {
   }
 
   step(dt: number): void {
-    const { game, bout } = this;
+    const { bout } = this;
     this.clock += dt;
     this.t += dt;
     this.tick++;
