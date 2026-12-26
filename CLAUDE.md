@@ -226,7 +226,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Nothing is drawn by what iPhones do not have (`WEBGL_multi_draw`).
 - **What stands round a V3 arena's driver costs the page next to nothing.** Grass that stands (engine/blades.ts) is told
   only which quarters of the squares of the ground may have any (`quarters` in engine/soil.ts): the chip works out where each
-  blade is, in the colour of the ground at its foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on
+  blade is, in the colour of the ground at its foot, so a line, a path or a burnt hole has none. It does so once for each blade, before
+  the picture is begun: a quarter is one point of a table, as broad as it has blades (engine/sown.ts), and what draws them only
+  looks up what is in there. So whatever is new about a blade goes into that table (`SOWN_FS`): a chip goes over each of its corners
+  twice. A world has it if its `Light.breeze` blows; `World.tufts` says on
   what sand dry ones grow instead (that is decided here, by the same dice: `tuftsOf`). Wheels press it flat (`Trodden`,
   from game/tracks.ts) and the waves of `Gusts` run through it. It leaves no depth behind and is drawn before marks and
   pools, so those lie over it. The four big screens of an arena are one sheet of lamps (`Lamps`, engine/lamps.ts),
