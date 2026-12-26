@@ -45,7 +45,7 @@ import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { LOOMS, Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
-import { matters } from './matters';
+import { drones, matters } from './matters';
 import { Podium } from './podium';
 import { Pups } from './pups';
 import { Race, type Entry } from './race';
@@ -2886,7 +2886,7 @@ export class Game {
         fx.thump(x, y, v.z, 40 * big * big);
         if (v.paved) this.tracks.print(x, y, v.a);
         if (is === this.me) fx.shake += 0.5;
-        this.noise('step', x, y, 0.5 * big);
+        this.noise('step', x, y, 0.5 * big * drones(this, is));
         // some of them one feels coming
         if (big > 1) fx.jolt(x, y, 2.6);
       }
@@ -2935,7 +2935,7 @@ export class Game {
       const [x, y] = at(px, 0);
       if (trail) ring(fx, trail, from);
       else fx.kick(x, y, z + pz * 0.6, dx, dy, vx, vy, flame);
-      this.noise('boost', x, y, is === this.me ? 1 : 0.7);
+      this.noise('boost', x, y, is === this.me ? 1 : 0.7 * drones(this, is));
     }
     this.flared.set(is, this.time);
   }
