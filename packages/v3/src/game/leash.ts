@@ -44,9 +44,10 @@ const RAKES = { wide: 12, up: 120, most: 14 } as const;
  * what it has a second, no fewer than `least` and no more than `most`. More: one gets what a mate has sooner, and it is
  * a thicker stream. */
 const GIVES = { after: 0.4, part: 0.7, least: 24, most: 130 } as const;
-/** There are so many times as many cubes in whatever stood there as anybody else gets out of it. More: the two are worth
- * more together than each by itself, as a mate on a leash gets less than one that goes where it likes. */
-const WORTH = 2.4;
+/** There are so many times as many cubes in whatever stood there as anybody else gets out of it, and so many more times
+ * the further their side is `behind`. More: the two are worth more together than each by itself, as a mate on a leash
+ * gets less than one that goes where it likes; of all numbers it is this one that turns who wins. */
+const WORTH = { each: 2.4, behind: 1.6 } as const;
 /** With so many cubes in it something is as great a thump as there is. */
 const HEFT = 300;
 /** How long it trembles after something ran into it, in seconds. */
@@ -290,7 +291,8 @@ export class Leashes {
     const { hold, bursts, snaps } = s.model.kind;
     const at: Vec3 = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
     s.by = game.who(by);
-    const heft = Math.min(1, bout.chains.swept(by, s, WORTH) / HEFT);
+    const worth = WORTH.each + WORTH.behind * bout.evens.behind(by);
+    const heft = Math.min(1, bout.chains.swept(by, s, worth) / HEFT);
     [s.blowX, s.blowY] = [vx * 0.8, vy * 0.8];
     this.plucks(l, k, 0.4 + heft * 0.6);
     // nobody feels it who drives but by the thump of it: what it takes hold of never holds them back
