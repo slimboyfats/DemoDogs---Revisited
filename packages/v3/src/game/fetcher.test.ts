@@ -17,7 +17,7 @@ describe('those that nobody drives in an arena', () => {
   let stage: Stage;
   let foe: Vehicle;
   let mind: Mindful;
-  let net: Solid;
+  let hut: Solid;
   beforeAll(() => {
     stage = alone('bruiser', 'lake');
     const { game } = stage;
@@ -25,7 +25,7 @@ describe('those that nobody drives in an arena', () => {
     const { drivers } = game as unknown as { drivers: Mindful[] };
     mind = drivers[game.vehicles.indexOf(foe)]!;
     game.world.near(0, 0, 4000, (s) => {
-      if (s.model.name === 'ice-goal' && s.x < 0) net = s;
+      if (s.model.name === 'igloo' && s.x < 0) hut = s;
     });
   });
   /** So many seconds with nobody else about, and what it does in them. */
@@ -38,12 +38,12 @@ describe('those that nobody drives in an arena', () => {
       does();
     }
   };
-  const off = (): number => Math.hypot(foe.x - net.x, foe.y - net.y);
+  const off = (): number => Math.hypot(foe.x - hut.x, foe.y - hut.y);
 
   it('drives on through what is hollow, and does not go round and round in it', () => {
-    stage.put(foe, net.x + 420, net.y, Math.PI, 380);
+    stage.put(foe, hut.x + 420, hut.y, Math.PI, 380);
     foe.z = 0;
-    mind.goal = { kind: 'thing', s: net };
+    mind.goal = { kind: 'thing', s: hut };
     mind.next = stage.game.time + 0.3;
     let [least, inside, long] = [Infinity, 0, 0];
     goes(7, () => {
@@ -58,13 +58,13 @@ describe('those that nobody drives in an arena', () => {
 
   it('leaves alone for a while what it has got nothing out of', () => {
     const { game } = stage;
-    const at = (): boolean => mind.goal?.kind === 'thing' && mind.goal.s === net;
+    const at = (): boolean => mind.goal?.kind === 'thing' && mind.goal.s === hut;
     let mine = 0;
     // kept right beside it, it has had enough after some seconds
     goes(3.4, () => {
-      stage.put(foe, net.x + 120, net.y, 0);
+      stage.put(foe, hut.x + 120, hut.y, 0);
       foe.z = 0;
-      if (mine < 0.1) [mind.goal, mind.next] = [{ kind: 'thing', s: net }, game.time + 3];
+      if (mine < 0.1) [mind.goal, mind.next] = [{ kind: 'thing', s: hut }, game.time + 3];
       mine += 1 / 104;
     });
     expect(at()).toBe(false);

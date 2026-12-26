@@ -473,7 +473,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`CLEARS`), else half of them ended in a tree; it goes up after somebody only if they were up there before they had to
   be (`goes`), so whoever jumps when told has it go by under them, in every make: try that with a low one too. `FINDS`
   says how far off each finds somebody: it is a wide pitch, so missiles go far, those nobody drives are drawn to where
-  somebody does (`Evens.draws`), and a pink arrow shows the way to somebody (`Goals.loot`). The ball flies at the end of its
+  somebody does (`Evens.draws`). The ball flies at the end of its
   time (`Balls.flings`), the six rockets are `SMALL` missiles, a wave `sweeps` what is nobody's. A new one is a name in
   `ARMS`, `ARENA_ARMS` and `TRICK_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`.
   Judge a change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the
@@ -581,6 +581,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   themselves it is points for places, in teams the rounds a side has won and then its blocks; the last round counts
   double and a round is as long as one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
   ones again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
+  eight again, whoever leads first (`heat.field[0]`), and
   `crowns(best, side)` puts up the podium (game/podium.ts, models/podium.ts), which stands on any world's ground and is
   looked at by a camera of its own. What one sees of it is ui/cups.ts (the first screen, the table), ui/standings.ts
   (between two rounds) and ui/podium.ts. Online whoever has the say tells the next round as the last one is over
@@ -806,6 +807,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `varies` changes in the practice fight all that will change. After each ten megabytes more a browser clears up everything and is late:
   what breaks gives its blocks back (`Solid.free`). A big blow is shared out over steps (`NEXT` in game.ts, `BIG` in work/errands.ts).
   Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
+- **In a V3 arena whoever wears my colour is with me** (models/liveries.ts, game/sides.ts; `?sides=none`: every car in its own). In teams all
+  that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
+  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Colour never says
+  it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
+  and a point with a number for a rival. There is one yellow arrow (`Goals.aim`: the bone, home, a lot). Each for themselves a pile is of its make's colour, and a crown
+  is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
