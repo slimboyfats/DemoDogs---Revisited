@@ -1,4 +1,4 @@
-import { carries } from './breaking';
+import { carries, weigh, type Weight } from './breaking';
 import { shatters } from './materials';
 import { empties as noFaces, meshVolume, type Mesh } from './mesher';
 import { spent } from './spent';
@@ -39,6 +39,8 @@ export interface Shaped {
   readonly bears: number;
   /** Whether there is glass in it that a blast breaks. */
   readonly windows: boolean;
+  /** What it weighs whole: when it comes off or falls over there is no time to find that out. */
+  readonly weight: Weight;
   /** What it is from afar, where one sees so far, and who sits on it. */
   readonly distant: Distant | null;
   readonly crowd: Crowd | null;
@@ -70,6 +72,7 @@ export function shaped(
     count,
     bears: frail ? carries(vol, frail) : bears,
     windows,
+    weight: weigh(vol),
     distant: afar ? distant(vol, scale) : null,
     crowd,
   };
