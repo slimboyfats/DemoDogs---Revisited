@@ -754,6 +754,15 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   its last point (domes.ts) and leaves that number alone. Colours are worked out in half the digits (`ROUGHLY`, engine/digits.ts): a
   phone does two of those in the time of one. Places, ways, distances, the clock and dice say `highp`. No computer shows a mistake
   there: `HALF=1` in the tools (`w/lib.mjs`) draws with a chip that goes by it.
+- **What is small in V3's picture is calm** (Joel: "things don't look good unless I'm close"). A line a point wide between blocks two points
+  wide is grain, so (`SMALL` in engine/shaders.ts) a point has as much of a line in it as lies there, of the lines every second goes as
+  blocks get small, then every second of what is left, and two colours of one side go over into each other; where bigger blocks take over
+  (`LEAST`) nothing of that is left, so nothing jumps. For it a rectangle says where it begins in its thing (over its two sizes in
+  `face.y`, near by only: `many()` leaves that alone). Far off a side narrower than a point (`wide` in `FAR_VS`) is lit as all is that one
+  sees about it, or it comes and goes. And what a low sun does to the sides that look back at it is bring out their own colour (`over` in
+  `blockFS`): with white over it a blue car was pale in the evening and a black hat grey. Judge such things where one sits, point for
+  point, in every light and as one drives by: `w/edges/phone.mjs`, `trio.sh` (the car at the start, by evening and by day) and
+  `w/q/shimmer.mjs` in the tools.
 - **A V3 program is told of a picture in one go**, as each call costs a phone about as much as the next, however little it says. Where
   the eye is, the light, the haze, the clock and all else that more than one of them asks for lie in two lists (`FACTS`, `TINTS` in
   engine/facts.ts); every shader begins with those (`KNOWN`, in `HEAD`), has a name for each and declares none of them. Something new of

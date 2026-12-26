@@ -970,12 +970,13 @@ export class Renderer {
     const { afar: beyond, plain } = this;
     beyond.drifts(sun, this.time);
     shows(gl, UNIT.u_clouds, beyond.clouds);
-    this.writes(seen, vp, eye, tells, hole.clear);
+    const up = Math.tan(cam.lens / 2);
+    const point = (2 * up) / h;
+    this.writes(seen, vp, eye, point, tells, hole.clear);
     const lit = (p: Program): void => {
       seen.tell(gl, p);
       tints.tell(gl, p);
     };
-    const up = Math.tan(cam.lens / 2);
     const flat = Math.hypot(way[0], way[1]) || 1;
     const right: Vec3 = [way[1] / flat, -way[0] / flat, 0];
     const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
@@ -996,7 +997,7 @@ export class Renderer {
     }
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
-      this.writes(turnedOver, mirror.vp, mirror.eye, tells);
+      this.writes(turnedOver, mirror.vp, mirror.eye, point, tells);
       const turns = (p: Program): void => {
         turnedOver.tell(gl, p);
         tints.tell(gl, p);
@@ -1125,8 +1126,9 @@ export class Renderer {
   }
 
   /** What there is to know of a picture (engine/facts.ts): from where all this is seen, and by what way it
-   * gets there. `tells`: its points tell of their edges; `clear`: how wide a way loose cubes leave free. */
-  private writes(to: Facts, vp: Mat4, eye: Vec3, tells: boolean, clear = 0): void {
+   * gets there. `point`: how broad a point of it is one block off; `tells`: its points tell of their edges;
+   * `clear`: how wide a way loose cubes leave free. */
+  private writes(to: Facts, vp: Mat4, eye: Vec3, point: number, tells: boolean, clear = 0): void {
     const { kept, afar, plain, still, at, hole, living, marks } = this;
     const { reach } = kept;
     const { from, over, air } = afar.haze;
@@ -1135,6 +1137,7 @@ export class Renderer {
     const { ice = NO_ICE } = still;
     to.lay('u_vp', vp);
     to.lay('u_eye', eye);
+    to.put('u_broad', point);
     to.put('u_tells', tells ? 1 : 0);
     to.lay('u_shadowAt', this.shadowAt);
     to.put('u_known', at[0], at[1], some ? reach - SQUARE * 1.5 : 1e9);
@@ -1179,7 +1182,7 @@ export class Renderer {
     shows(gl, UNIT.u_mats, this.matTex);
     afar.drifts(this.sun, this.time);
     this.mirror.make(eye, (vp, side, points) => {
-      this.writes(seen, vp, eye, false);
+      this.writes(seen, vp, eye, 2 / points, false);
       this.planes = sides(vp);
       this.looks(eye, side.way, points / 2000);
       draws();

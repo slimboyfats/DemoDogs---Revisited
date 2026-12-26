@@ -296,7 +296,14 @@ bool corner(out Corner o) {
   o.uv = size * k;
   o.face = uvec2(Q.z, Q.y & 0xfffffu);
   o.who = Q.w;
-  vec3 l = vec3(Q.x & 1023u, (Q.x >> 10) & 1023u, Q.x >> 20) + max(o.n, 0.0) + o.u * o.uv.x + o.v * o.uv.y;
+  vec3 l = vec3(Q.x & 1023u, (Q.x >> 10) & 1023u, Q.x >> 20);${
+    sited
+      ? ''
+      : `
+  // (over how many go each way: where it begins in its thing, as far as SMALL has to know that)
+  o.face.y |= (uint(dot(o.u, l)) & 3u) << 20 | (uint(dot(o.v, l)) & 3u) << 22;`
+  }
+  l += max(o.n, 0.0) + o.u * o.uv.x + o.v * o.uv.y;
   ${
     sited
       ? `vec4 a, b, e;
@@ -337,11 +344,53 @@ uniform mediump usampler2D u_faces;
 uniform mediump sampler2D u_mats;
 flat in uvec2 v_face;          // its first face; how many go each way
 in vec2 v_uv;
-mediump uvec4 face(out ivec2 cell) {
-  ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
-  cell = clamp(ivec2(v_uv), ivec2(0), size - 1);
-  int i = int(v_face.x) + cell.y * size.x + cell.x;
+ivec2 many() { return ivec2(v_face.y & 1023u, (v_face.y >> 10) & 1023u); }
+mediump uvec4 faceAt(ivec2 cell) {
+  int i = int(v_face.x) + cell.y * int(v_face.y & 1023u) + cell.x;
   return texelFetch(u_faces, ivec2(i & 2047, i >> 11), 0);
+}
+mediump uvec4 face(out ivec2 cell) {
+  cell = clamp(ivec2(v_uv), ivec2(0), many() - 1);
+  return faceAt(cell);
+}
+`;
+
+/**
+ * What becomes of a block's edges as it gets small to the eye. `px` is how much of a block a point of the picture takes in,
+ * each way, `off` how far it is to the nearest border of its block, and `far` whether that is the one further on.
+ *
+ * A line a point wide between blocks that are two points wide is grain, and a car seen from behind was nothing but that. So
+ * a point has as much of a line in it as lies in it, and of those between blocks every second one goes, and then every
+ * second of what is left: what is far off is built of blocks as well, only of bigger ones. Where bigger ones take over
+ * (`LEAST` in engine/renderer.ts) nothing of all this is left, so that nothing jumps there.
+ */
+const SMALL = `
+float fine(float px) { return 1.0 - smoothstep(0.3, 0.58, px); }
+// how much of a line lies between a border and this far off it: 1 is as far as the line goes, that fades out on the way
+vec2 upTo(vec2 off) {
+  vec2 t = clamp(off, -1.0, 1.0);
+  return t - t * abs(t) * 0.5;
+}
+// a groove to the next block, the \`which\` one of its thing there are, or, where a side ends, how bright its worn edge is
+// (a floor seen at a flat angle keeps the lines that run away from the eye: how small its blocks are is told by their width)
+vec2 lined(ivec2 which, vec2 off, vec2 px, bvec2 ends) {
+  vec2 end = vec2(ends), point = max(px, 0.02) * 0.5, by = 1.0 / max(vec2(0.13), px * (0.9 - 0.4 * end));
+  vec2 to = (off + point) * by, from = max((off - point) * by, end - 1.0);
+  // (the lowest bit of the number it has says how many blocks apart those are that go when it does)
+  which |= 4;
+  vec2 goes = max(1.0 - smoothstep(0.25, 0.42, px / vec2(which & -which)), end);
+  return (upTo(to) - upTo(from)) / (to - from) * goes * fine(min(px.x, px.y));
+}
+// how much a point takes in of the next block of the same side, and which that is: colours meet as softly as edges do
+float beside(vec2 off, vec2 px, bvec2 far, ivec2 size, inout ivec2 cell) {
+  vec2 much = 0.5 - off / px;
+  bool up = much.y > much.x;
+  cell += up ? ivec2(0, far.y ? 1 : -1) : ivec2(far.x ? 1 : -1, 0);
+  return all(greaterThanEqual(cell, ivec2(0))) && all(lessThan(cell, size)) ? max(much.x, much.y) : 0.0;
+}
+// the shade in its four corners: each by itself near by, and all of them at once from afar
+float cornered(vec4 k, vec2 f, vec2 px) {
+  return mix(dot(k, vec4(0.25)), mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y), fine(max(px.x, px.y)));
 }
 `;
 
@@ -515,6 +564,7 @@ in vec3 v_view;
 out vec4 o_color;
 ${cut ? HOLED : ''}
 ${ROUGHLY}
+${SMALL}
 void main() {
   ivec2 cell;
   mediump uvec4 F = face(cell);
@@ -522,24 +572,31 @@ void main() {
   vec4 paint = texelFetch(u_mats, ivec2(F.r, 3u + (F.b & 15u)), 0);
   bool plain = paint.a < 0.5;
   float groove = (plain ? paint.a : paint.a - 0.55) * 2.222;
-  vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
+  vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0), off = min(f, 1.0 - f);
+  bvec2 far = greaterThan(f, vec2(0.5));
   vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, F.b)) { discard; return; }' : ''}
-  vec3 color = paint.rgb * paint.rgb * v_own.rgb;
+  vec3 color = paint.rgb;
+  ivec2 next = cell;
+  float some = beside(off, px, far, many(), next);
+  if (some > 0.0) {
+    mediump uvec4 G = faceAt(next);
+    color = mix(color, texelFetch(u_mats, ivec2(G.r, 3u + (G.b & 15u)), 0).rgb, some);
+  }
+  color *= color * v_own.rgb;
 
   // the corners between blocks are dark, and so is what stands close under something
-  vec4 k = vec4(uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u);
-  float dark = mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y) / 3.0;
+  float dark = cornered(vec4(uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u), f, px) / 3.0;
   float sky = float(F.b >> 4) / 15.0 * (1.0 - 0.55 * dark) * v_fill.a;
 
   // every block has a worn edge: a fine groove to the next one, a bright bevel where it ends
-  vec2 far = step(0.5, f);
-  mediump uvec2 e = uvec2(F.a >> (far.x > 0.5 ? 2 : 0), F.a >> (far.y > 0.5 ? 6 : 4)) & 3u;
-  vec2 near = (1.0 - smoothstep(vec2(0.0), max(vec2(0.13), px * 0.9), min(f, 1.0 - f))) * min(vec2(1.0), 0.42 / px);
-  vec2 outer = near * vec2(equal(e, uvec2(1u)));
+  mediump uvec2 e = uvec2(F.a >> (far.x ? 2 : 0), F.a >> (far.y ? 6 : 4)) & 3u;
+  bvec2 ends = equal(e, uvec2(1u));
+  vec2 near = lined(cell + ivec2(far) + (ivec2(v_face.y >> 20, v_face.y >> 22) & 3), off, px, ends);
+  vec2 outer = near * vec2(ends);
   vec2 level = near * vec2(equal(e, uvec2(0u))) * groove;
   color *= (1.0 - 0.22 * max(level.x, level.y)) * (1.0 + 0.2 * max(outer.x, outer.y));
-  vec2 lean = (far * 2.0 - 1.0) * (outer * 0.75 + level * 0.16);
+  vec2 lean = (vec2(far) * 2.0 - 1.0) * (outer * 0.75 + level * 0.16);
 
   float nl = max(v_sun.x + dot(lean, v_sun.yz), 0.0) * inversesqrt(1.0 + dot(lean, lean));
   float sun = 0.0;
@@ -590,9 +647,12 @@ void main() {
     float cloud = smoothstep(0.66, 0.84, dot(high, vec3(0.3, 0.45, 0.25))) * up;
     highp float broad = nh * nh * (0.0144 - 1.0) + 1.0;
     float sheen = 0.0216 / (broad * broad);
+    // (a low sun behind the eye lies in all the sides at once that look back at it: there it brings out their own colour, or in
+    // the evening a blue car is a pale one, and a black hat grey)
+    vec3 over = mix(vec3(sheen), color * (min(sheen, 1.5) * 0.6), side);
     c = color * (1.0 - finish.y) * (SUN * sun + fill)
       + glint
-      + GLINT * sun * coat * sheen
+      + GLINT * sun * coat * over
       + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x)
       + mix(vec3(1.0), sqrt(color), 0.25) * cloud * coat * lit * 0.8
       + color * glow * 4.4;
@@ -622,7 +682,7 @@ ${PLACED}
 ${SHADE}
 ${CLOUDED}
 flat out mediump vec3 v_cloud;
-flat out highp ivec3 v_coat;   // where its first face is in the table of coats, how many go each way
+flat out highp ivec3 v_coat;   // where its first face is in the table of coats, how many go each way, and over that where it begins
 flat out mediump vec4 v_edge;  // how much brighter its edges are in the sun, to its four sides
 flat out float v_dusky;        // whether anything that moves throws a shadow on it
 out vec2 v_uv;
@@ -670,26 +730,37 @@ in vec3 v_view;${HOLED}`
     : ''
 }
 ${ROUGHLY}
-void main() {
-  ivec2 cell = clamp(ivec2(v_uv), ivec2(0), v_coat.yz - 1);
+${SMALL}
+mediump uvec4 coatAt(ivec2 cell) {
   int i = v_coat.x + cell.y * v_coat.y + cell.x;
-  mediump uvec4 K = texelFetch(u_coats, ivec2(i & 2047, i >> 11), 0);
-  vec3 c = vec3(K.r & 255u, K.r >> 8, K.g & 255u) / 255.0;
-  vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
+  return texelFetch(u_coats, ivec2(i & 2047, i >> 11), 0);
+}
+// its colour as lit, and how bright it still is without the sun
+vec4 coated(mediump uvec4 K) { return vec4(vec3(K.r & 255u, K.r >> 8, K.g & 255u) / 255.0, float(K.g >> 10) / 63.0); }
+void main() {
+  ivec2 size = ivec2(v_coat.y, v_coat.z & 1023);
+  ivec2 cell = clamp(ivec2(v_uv), ivec2(0), size - 1);
+  mediump uvec4 K = coatAt(cell);
+  vec4 coat = coated(K);
+  vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0), off = min(f, 1.0 - f);
+  bvec2 far = greaterThan(f, vec2(0.5));
   vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, K.a)) { discard; return; }' : ''}
-  float stays = float(K.g >> 10) / 63.0;       // how bright it still is without the sun
+  ivec2 next = cell;
+  float some = beside(off, px, far, size, next);
+  if (some > 0.0) coat = mix(coat, coated(coatAt(next)), some);
+  vec3 c = coat.rgb;
+  float stays = coat.a;
   float groove = float((K.g >> 8) & 3u) * 0.04;
 
   // the corners between blocks are dark, and so is what stands close under something
-  vec4 k = vec4(uvec4(K.b, K.b >> 2, K.b >> 4, K.b >> 6) & 3u);
-  float dark = mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y) * (0.035 + 0.07 * stays);
+  float dark = cornered(vec4(uvec4(K.b, K.b >> 2, K.b >> 4, K.b >> 6) & 3u), f, px) * (0.035 + 0.07 * stays);
 
   // every block has a worn edge: a fine groove to the next one, a bright bevel where it ends
-  bvec2 far = greaterThan(f, vec2(0.5));
   mediump uvec2 e = uvec2(K.b >> (far.x ? 10 : 8), K.b >> (far.y ? 14 : 12)) & 3u;
-  vec2 near = clamp((max(vec2(0.13), px * 0.9) - min(f, 1.0 - f)) / max(vec2(0.13), px * 0.9) * 1.6, 0.0, 1.0) * min(vec2(1.0), 0.42 / px);
-  vec2 outer = near * vec2(equal(e, uvec2(1u)));
+  bvec2 ends = equal(e, uvec2(1u));
+  vec2 near = lined(cell + ivec2(far) + (ivec2(v_coat.z >> 10, v_coat.z >> 12) & 3), off, px, ends);
+  vec2 outer = near * vec2(ends);
   vec2 level = near * vec2(equal(e, uvec2(0u))) * groove;
   vec2 lit = mix(vec2(far.x ? v_edge.y : v_edge.x, far.y ? v_edge.w : v_edge.z), vec2(0.0), stays) + 0.095;
   c *= (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit));
@@ -722,6 +793,13 @@ out vec2 v_uv;
 out mediump float v_haze;
 flat out mediump float v_calm; // how much of a colour is lost among all the others
 flat out uint v_shirt;         // what somebody wears who holds with a home (engine/cheers.ts)
+// how wide a side of a thing looks from so far off, in points of the picture. \`way\` is towards the eye: off that side, and
+// along its own two ways
+float wide(Corner c, vec3 way, float far) {
+  vec2 size = vec2(c.face.y & 1023u, (c.face.y >> 10) & 1023u) * c.big;
+  vec2 looks = size * sqrt(max(1.0 - way.yz * way.yz, 0.0));
+  return size.x * size.y * abs(way.x) / (max(looks.x, looks.y) * far * u_broad + 1e-4);
+}
 const uint SHIRTS[${SHIRTS.length}] = uint[${SHIRTS.length}](${SHIRTS.map((m) => `${m}u`).join()});
 void main() {
   Corner c;
@@ -737,22 +815,29 @@ void main() {
   }
   v_face = c.face;
   v_uv = c.uv;
-  v_lit = SUN * max(dot(c.n, u_sun), 0.0);
+  // a side narrower than a point (the tread of a step, the edge of a seat) is there in one picture and not in the next. So it is
+  // lit as all is on the whole that one sees there, by how much of each of the three sides one sees, and nobody sees it go
+  vec3 to = u_eye - c.p;
+  float far = length(to);
+  vec3 way = vec3(dot(to, c.n), dot(to, c.u), dot(to, c.v)) / far, much = way / dot(abs(way), vec3(1.0));
+  vec3 suns = vec3(dot(c.n, u_sun), dot(c.u, u_sun), dot(c.v, u_sun));
+  float own = smoothstep(0.7, 2.0, wide(c, way, far));
+  float up = mix(dot(much, vec3(c.n.z, c.u.z, c.v.z)), c.n.z, own);
+  v_lit = SUN * mix(dot(max(suns * sign(way), 0.0), abs(much)), max(suns.x, 0.0), own);
   // what is near is told of its ground by the pictures from above (engine/kept.ts), and this has to
   // come to the same, or things would change their colour on the way to them
   vec3 back = vec3(0.3);
-  if (c.n.z < 0.95) {
+  if (up < 0.95) {
     back = textureLod(u_plain, (c.p.xy + c.n.xy * 17.0 - u_whole.xy) * u_whole.zw, 3.2).rgb;
     back *= back * (0.55 + 1.15 * u_sun.z);
   }
-  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * c.n.z);
+  v_fill = mix(thrown(back), SKY, 0.5 + 0.5 * up);
   float dim = dot(v_fill, vec3(0.25));
   // (as light, and not as the screen shows it)
   vec3 cloud = under(clouded(c.p.xy), sqrt(dim / (dim + dot(v_lit, vec3(0.33)) + 1e-3)));
   cloud *= cloud * sunny;
   v_lit *= cloud;
   v_fill *= cloud;
-  float far = distance(u_eye, c.p);
   v_haze = haze(far);
   // of a crowd at the other end one sees that it is one, and not each shirt in it
   v_calm = c.who > 0u ? 0.7 * smoothstep(400.0, 1500.0, far) : 0.0;
@@ -790,7 +875,7 @@ vec4 block(ivec2 cell, int across) {
 void main() {
   // a point has as much of each block in it as that takes up of the point, or all that is chequered
   // would flicker with every step
-  ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
+  ivec2 size = many();
   highp vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), wide = clamp(abs(dx) + abs(dy), 1e-4, 1.0);
   highp vec2 at = clamp(v_uv, vec2(0.0), vec2(size));
   ivec2 a = clamp(ivec2(floor(at - wide * 0.5)), ivec2(0), size - 1);
@@ -839,7 +924,7 @@ void main() {
   highp vec3 r = reflect(-v, normalize(v_n + vec3(askew(F.b, cell), 0.0) * 0.08));
   float s = 1.0 - max(dot(v_n, v), 0.0);
   float shine = 0.05 + 0.95 * (s * s) * (s * s) * s;
-  highp vec2 size = vec2(v_face.y & 1023u, v_face.y >> 10);
+  highp vec2 size = vec2(many());
   highp float t = dot(v_uv / size, vec2(0.7, 1.0));
   float light = min(size.x, size.y) > 2.5 ? stroke(t, 0.72, 1.0) + 0.7 * stroke(t, 1.1, 1.18) : 0.0;
   vec3 sky = mirrored(u_eye - v_view, r, 0.0);

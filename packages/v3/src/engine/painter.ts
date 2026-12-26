@@ -438,7 +438,7 @@ void main() {
   vec2 foot = vec2(texelFetch(u_things, c.own - ivec2(3, 0), 0).w, texelFetch(u_things, c.own - ivec2(2, 0), 0).w);
   vec2 roll = fract(sin(vec2(dot(foot, vec2(12.9898, 78.233)), dot(foot, vec2(39.346, 11.135)))) * 43758.547);
   v_tint = mix(vec3(0.84, 0.95, 0.98), vec3(1.16, 1.04, 0.84), roll.x) * (0.86 + 0.26 * roll.y);
-  ivec2 size = ivec2(c.face.y & 1023u, c.face.y >> 10);
+  ivec2 size = ivec2(c.face.y & 1023u, (c.face.y >> 10) & 1023u);
   int first = int(c.face.x) + int(texelFetch(u_things, c.own, 0).x);
   int n = size.x * size.y;
   v_run = ivec4(first, size.x, n, c.face.x);
