@@ -3069,7 +3069,7 @@ export class Game {
         heap.shine = this.bout?.bone?.shines(v) ?? 0;
         r.flash(Math.max(heap.flash, heap.shine));
       }
-      rig.draw(r, v.running);
+      rig.draw(r, v === me ? this.ears.lays(v.running) : v.running);
       r.flash(0);
       if (v === me) this.ears.wears(is);
       if (v.alive) load?.draw(r, is, this.sides.of(v));

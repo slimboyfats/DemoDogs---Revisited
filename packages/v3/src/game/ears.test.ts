@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apply, dot, identity, sub, type Vec3 } from '../engine/math';
 import { HEADS } from '../models/hats';
 import type { Noise } from './game';
-import { NOTHING } from './prizes';
+import { NOTHING, type Wear } from './prizes';
 import { alone, aside, foeOf, party, thumb } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
@@ -407,6 +407,38 @@ describe('the dog that hears it', () => {
       game.finery.mine = NOTHING;
     },
   );
+
+  it('lays its ears back under a hat, if they stand up: they would come through that', () => {
+    const { finery, r } = game;
+    /** What one sees of it in a bark. */
+    const sees = (make: 'bigpaw' | 'bruiser', hat: Wear['hat']): unknown => {
+      stage.again(make);
+      const { me } = game;
+      finery.mine = { ...NOTHING, hat };
+      const heed = vi.spyOn(ears, 'heed', 'get');
+      heed.mockReturnValue({ x: 0, y: 0, near: 0.6, barks: 1 });
+      const drawn = vi.spyOn(r, 'draw');
+      // its head is all the way round by the second picture
+      for (let i = 0; i < 2; i++) {
+        stage.goes(0.2, () => ({}));
+        me.settle();
+        ears.turns(me);
+        drawn.mockClear();
+        me.rig.draw(r, ears.lays(me.running));
+        ears.wears(me);
+        me.unsettle();
+      }
+      const at = me.rig.parts.indexOf(me.rig.part('dog'));
+      const seen = drawn.mock.calls[at]![0];
+      for (const spy of [heed, drawn]) spy.mockRestore();
+      finery.mine = NOTHING;
+      const dog = me.rig.part('dog');
+      return seen === dog.model.h ? 'as ever' : dog.frames.indexOf(seen);
+    };
+    expect(sees('bigpaw', null)).toBe('as ever');
+    expect(sees('bigpaw', 'tophat')).toBe(0);
+    expect(sees('bruiser', 'tophat')).toBe('as ever');
+  });
 
   it('in a mech has its hat on top of the pile, however that lies', () => {
     stage.again('mech');

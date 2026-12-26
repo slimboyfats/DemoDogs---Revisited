@@ -317,7 +317,15 @@ export function monster(p: MonsterPaint): Vehicle {
     parts: [
       { name: 'body', vol: body(p), pivot: [L / 2, 23, 0], at: [0, 0, 0] },
       ...wheels(L, AXLES, w),
-      { name: 'dog', vol: dog(p.driver), pivot: DOG_AT, at: [29 - L / 2, 0, 41.5], on: 'body' },
+      {
+        name: 'dog',
+        vol: dog(p.driver),
+        // (its ears laid back)
+        frames: [dog({ ...p.driver, up: false })],
+        pivot: DOG_AT,
+        at: [29 - L / 2, 0, 41.5],
+        on: 'body',
+      },
       {
         name: 'gun',
         vol: gatling(p.second),

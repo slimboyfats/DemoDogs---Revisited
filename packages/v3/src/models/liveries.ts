@@ -215,7 +215,7 @@ export function sided(
   };
   const parts = vehicle.parts.map((p, i) => {
     if (NEVER.has(p.name)) {
-      made.set(p.vol, shaped.get(p.vol)!);
+      for (const v of [p.vol, ...(p.frames ?? [])]) made.set(v, shaped.get(v)!);
       return p;
     }
     const at = places[i]!;

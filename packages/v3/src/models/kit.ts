@@ -17,7 +17,8 @@ export interface Part {
   readonly on?: string;
   /** Turned half round, as the same thing on the vehicle's left side is. */
   readonly flip?: boolean;
-  /** The same part a moment later, and so on round again: a track running, one block a frame. */
+  /** The same part a moment later, and so on round again: a track running, one block a frame. Or a dog that
+   * has its ears another way. */
   readonly frames?: readonly Volume[];
 }
 
