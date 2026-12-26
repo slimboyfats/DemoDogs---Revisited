@@ -48,6 +48,7 @@ import { Sites } from './sites';
 import { Screens } from './screens';
 import * as S from './shaders';
 import { Signs } from './signs';
+import { RIM, stirred } from './stirs';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
 import { Rings, WATER_FS, WATER_VS } from './water';
@@ -100,9 +101,6 @@ const VEIL = 170;
 /** A picture of a race, which has some hundreds of things near by, is drawn in so many slices from the eye on, as what
  * is near hides what is far. */
 const SLICES = 8;
-/** There the shadows of what moves are worked out for so far about a place this far before the one
- * the picture is about: what is further off is too small for one to miss them. */
-const MOVING = { ahead: 190, about: 300 } as const;
 
 /** In a big world what is further off than this from the eye is seen from afar whatever is known of
  * it; the ground goes over into the picture of it from so much of the way out on, and to where. */
@@ -753,13 +751,7 @@ export class Renderer {
 
   /** The stretch of it the shadows of what moves are worked out for. */
   private stirs(cam: Camera): Area {
-    if (!this.still.whole) return this.cast(cam);
-    const a = cam.heading ?? 0;
-    return about(
-      cam.at[0] + Math.sin(a) * MOVING.ahead,
-      cam.at[1] + Math.cos(a) * MOVING.ahead,
-      MOVING.about,
-    );
+    return this.still.whole ? stirred(cam) : this.cast(cam);
   }
 
   /**
@@ -1152,6 +1144,7 @@ export class Renderer {
     to.put('u_broad', point);
     to.put('u_tells', tells ? 1 : 0);
     to.lay('u_shadowAt', this.shadowAt);
+    to.put('u_rim', this.still.whole ? RIM : 1e6);
     to.put('u_known', at[0], at[1], some ? reach - SQUARE * 1.5 : 1e9);
     to.put('u_time', this.time);
     to.lay('u_drift', afar.drift);
