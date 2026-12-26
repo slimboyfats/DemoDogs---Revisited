@@ -259,7 +259,7 @@ describe('who has played a few rounds', () => {
     expect(new Coach(game, knows).says(false)).toBe(own);
     begins(game);
     // and once they have done them they hear no more of it
-    for (const id of ['rush', 'throw', 'road']) {
+    for (const id of ['rush', 'throw', 'road', 'bark']) {
       expect(known(3)).not.toContain(id);
       knows.add(id);
     }

@@ -6,8 +6,8 @@ import type { Game } from './game';
 import { EDGE } from './seats';
 
 /** How many blocks there are, and what they came off: loose they wear the colours of all that is to be had.
- * More of them, and one sees less of what they pile up on. */
-const BLOCKS = 170;
+ * More of them, and the dog on top of all that gets up into the name of the game on a phone. */
+const BLOCKS = 130;
 const MADE = [M.red, M.white, M.yellow, M.sky, M.gold] as const;
 /** Seconds until the first of them comes, until the last one has set out after that, and for how long all
  * of it stays on there before it is blown off again. */

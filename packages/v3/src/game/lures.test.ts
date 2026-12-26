@@ -20,7 +20,7 @@ test('before the first round of somebody new blocks fly on to what they drive, a
     was = n;
   }
   // nearly all of them were on it, and were blown off again
-  expect(most).toBeGreaterThan(140);
+  expect(most).toBeGreaterThan(105);
   expect(blown).toBeGreaterThan(0);
   // it is a picture and no head start
   expect(teams && brings.every((n) => !n)).toBe(true);

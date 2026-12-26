@@ -52,6 +52,22 @@ describe('the last run', () => {
     }
   });
 
+  it('is there for no side on which nobody drives', () => {
+    for (const driven of [false, true]) {
+      const { stage, me, bout, steps, says } = near(0, 3200);
+      const foe = foeOf(stage.game);
+      foe.driven = driven;
+      const home = bout.home(foe)!;
+      const ours = bout.planets[me.team]!;
+      while (ours.n < 300) ours.takes(ours.x, ours.y, 60, 1, 0);
+      stage.put(foe, home.x - Math.sign(home.x) * (home.r + 200), home.y, 0);
+      stage.loads(foe, 400);
+      steps(0.1, 0);
+      expect(bout.over).toBe(!driven);
+      expect(says.includes('LAST RUN! STOP THEM')).toBe(driven);
+    }
+  });
+
   it('is over soon if nobody gets there', () => {
     const { bout, steps } = near(500, 200);
     steps(0.3, 0);
@@ -77,25 +93,11 @@ describe('the end of the very first round of somebody new', () => {
     expect(next.says).toContain('HOME COUNTS DOUBLE!');
   });
 
-  it('has a last run for whoever drives, and none that takes it from them', () => {
+  it('has a last run for whoever drives', () => {
     const { bout, steps, says } = near(300, 200, 0.05, 0);
     steps(0.3, 1);
     expect(bout.over).toBe(false);
     expect(says).toContain('LAST RUN! BRING IT HOME');
-    for (const [rounds, over] of [
-      [0, true],
-      [1, false],
-    ] as const) {
-      const { stage, me, bout, steps } = near(0, 3200, 0.05, rounds);
-      const foe = foeOf(stage.game);
-      const home = bout.home(foe)!;
-      const ours = bout.planets[me.team]!;
-      while (ours.n < 300) ours.takes(ours.x, ours.y, 60, 1, 0);
-      stage.put(foe, home.x - Math.sign(home.x) * (home.r + 200), home.y, 0);
-      stage.loads(foe, 400);
-      steps(0.1, 0);
-      expect(bout.over).toBe(over);
-    }
   });
 });
 
