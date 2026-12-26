@@ -1,5 +1,5 @@
 import { landOf, type Hills } from '../engine/afar';
-import { cut, settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
+import { settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
 import type { Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
@@ -61,8 +61,6 @@ export type Job =
       propped: boolean;
     }
   | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number }
-  /** Cut into cubes, about so many blocks along each side (game/magnets.ts). */
-  | { kind: 'cut'; cells: Uint8Array; size: Size; edge: number }
   /** Lay in what is needed for a world, the `n`th thing of that (stock.ts); only a builder has a
    * cellar. */
   | { kind: 'stock'; world: WorldName; n: number };
@@ -86,7 +84,6 @@ export interface Done {
   lot: { readonly squares: readonly SquareMade[] };
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
-  cut: { readonly bits: readonly Bit[] };
   /** Of how many, and whether it lies there now. */
   stock: { readonly many: number; readonly kept: boolean };
 }
@@ -175,8 +172,6 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         );
       case 'shatter':
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
-      case 'cut':
-        return { bits: cut(volumeOf(job.cells, job.size), job.edge) };
       case 'stock':
         return { many: 0, kept: false };
     }

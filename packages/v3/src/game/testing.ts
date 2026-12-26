@@ -60,6 +60,7 @@ export class Blank {
       put: nothing,
       refine: nothing,
       shade: nothing,
+      darkens: nothing,
       burn: nothing,
       mend: nothing,
     },

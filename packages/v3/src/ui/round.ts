@@ -102,7 +102,7 @@ export class Round {
   ) {
     this.score = new Score(ink, tops);
     this.haul = new Haul(game, ink, tops);
-    this.counts = new Counts(game, ink);
+    this.counts = new Counts(game, ink, tops);
     this.room = new Room(tops);
   }
 
@@ -139,7 +139,7 @@ export class Round {
       if (!bout.teams) this.crowns(bout);
     }
     this.names(w, h, spot);
-    this.counts.draw(w, h, this.tops.low, spot, all);
+    this.counts.draw(w, h, spot, all);
     this.locks(w, h, spot);
     this.score.draw(bout);
     this.haul.draw();
