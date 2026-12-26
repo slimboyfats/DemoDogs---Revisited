@@ -198,7 +198,8 @@ export class Afar {
    * begins anew, and whether there is any. */
   readonly clouds: WebGLTexture;
   readonly drift = new Float32Array(4);
-  private readonly earth: WebGLTexture;
+  /** The earth, once it is to be seen: where it is black. */
+  private earth: WebGLTexture | null = null;
   /** Whether it is the black one now. */
   private black = false;
   /** What hour it is out there, its sky as the shaders are told that, and how many clouds there are. */
@@ -235,9 +236,14 @@ export class Afar {
     this.clouds = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
     this.banks = texture(gl, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    this.earth = texture(gl, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
+  }
+
+  private earths(): WebGLTexture {
+    const { gl } = this;
+    const t = texture(gl, gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
     const { round, high } = GLOBE;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, round, high, 0, gl.RG, gl.UNSIGNED_BYTE, globe());
+    return t;
   }
 
   get done(): boolean {
@@ -253,6 +259,7 @@ export class Afar {
     this.air = b.haze;
     this.airs();
     this.black = b.sky === 'space';
+    if (this.black) this.earth ??= this.earths();
     if (!hills) return;
     const { corners: all, order, cake } = hills;
     this.cake = cake;
@@ -358,7 +365,7 @@ export class Afar {
     tints.tell(gl, p);
     this.told.tell(gl, p);
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
-    shows(gl, this.units['u_banks']!, this.black ? this.earth : this.banks);
+    shows(gl, this.units['u_banks']!, this.black ? this.earth! : this.banks);
     // (nobody asks for clouds' shade where there is no air)
     if (this.black) shows(gl, this.units['u_clouds']!, this.banks);
     sets(gl, gl.CULL_FACE, false);

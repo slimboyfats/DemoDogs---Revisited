@@ -3,7 +3,7 @@ import type { Renderer } from './engine/renderer';
 import { Game, type Party } from './game/game';
 import { Stocks } from './game/stocks';
 import { Blank, blankGame, run } from './game/testing';
-import { Opening } from './opening';
+import { dawns, Opening } from './opening';
 import { work, type Done, type Job } from './work/jobs';
 import { Pool } from './work/pool';
 import type * as Shelf from './work/shelf';
@@ -204,6 +204,29 @@ test('a round after an opening is the one it would have been without it', async 
   }
 });
 
+test('while the page waits for the builders it draws a first picture that nobody sees', () => {
+  const { r, world } = grows('arena');
+  const does: string[] = [];
+  const to = Object.assign(r, {
+    *readies() {
+      for (let i = 0; i < 3; i++) yield void does.push('programs');
+    },
+    prepare: () => does.push('paints'),
+    frame: () => does.push('draws'),
+  });
+  const first = dawns(to as unknown as Renderer, world, 'bruiser');
+  // the world stands before anybody drives in, however soon that is
+  first.next();
+  expect(world.up).toBe(true);
+  expect(does).toEqual([]);
+  for (let n = 1; n <= 3; n++) {
+    first.next();
+    expect(does).toHaveLength(n);
+  }
+  while (!first.next().done);
+  expect(does).toEqual(['programs', 'programs', 'programs', 'paints', 'draws']);
+});
+
 /** A page that draws a picture when it is told to. */
 class Screen {
   private asks: ((t: number) => void)[] = [];
@@ -234,7 +257,7 @@ test('one stands on the bare lawn from the first picture, all comes up round it,
   const some = spots.find((s) => s.name === 'house1')!;
   await makes('house1');
   const opening = new Opening(to, world, (m) => stocks.of(m), null, 'bruiser');
-  expect(opening.ready).toBe(1);
+  expect(opening.makes()).toBe(1);
   const each: number[] = [];
   opening.begins((dt) => each.push(dt));
   const stood = opening.me.z;

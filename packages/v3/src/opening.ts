@@ -1,7 +1,7 @@
 import { about } from './engine/area';
 import type { Camera, Renderer } from './engine/renderer';
 import { Effects } from './fx/effects';
-import { Chase, eyeOf, type Seen } from './game/chase';
+import { Chase, dawn, eyeOf, type Seen } from './game/chase';
 import { domeOver } from './game/domes';
 import { DROP, DT, STEP } from './game/game';
 import { GARAGE, type Make } from './game/garage';
@@ -31,11 +31,35 @@ const WAITS = 0.35;
 const IDLE = idle();
 
 /**
- * An arena in which nobody plays yet: what one drives stands on its lawn from the first picture on, whole
- * and in full sight, and all the rest is still being built and comes up round it (world/rising.ts). (It
- * came down out of the sky at first, and as the page has much to do just then it hung behind the name of
- * the game for half a second.) That is the first thing one sees, long before there is a
- * game (game/game.ts), as that asks for all that a round ever has need of; and one may look at another
+ * What the first picture of an arena takes, one bit after another, for as long as nobody sees anything yet and
+ * the page has to wait for the builders anyway: up to a whole picture of it, but for what one drives, drawn
+ * behind the curtain. Whatever is done for the first time takes many times as long, and so the picture one
+ * sees first is there at once.
+ */
+export function* dawns(r: Renderer, world: Scene, make: Make): Generator<void> {
+  if (!world.up) world.restore();
+  yield;
+  yield* r.readies();
+  const { width, height } = r.canvas;
+  const cam = dawn(worldOf(world.name).arena!, GARAGE[make].spec, width / height);
+  const area = r.shows(cam);
+  const paints = (): void => {
+    world.land.want(area, cam.at[0], cam.at[1], cam);
+    r.prepare(cam);
+  };
+  paints();
+  yield;
+  world.draw(0, area, 0);
+  r.frame(cam);
+  for (; !world.opens; yield) paints();
+  world.mirrors();
+}
+
+/**
+ * An arena in which nobody plays yet: what one drives stands on its lawn, whole and in full sight from the
+ * first picture on, and all the rest is still being built and comes up round it (world/rising.ts). That is the
+ * first thing one sees, long before there is a game (game/game.ts), as that asks for all that a round ever has
+ * need of; and one may look at another
  * vehicle meanwhile. As soon as all of that is made the game takes over, and nobody sees that it does.
  */
 export class Opening implements Seen {
@@ -71,7 +95,7 @@ export class Opening implements Seen {
     if (dust) this.fx.dusts = dust;
     this.fx.cubes.gilt = true;
     this.hats = new Hats(r, () => world.air.fall);
-    world.restore();
+    if (!world.up) world.restore();
     this.me = this.stands(make);
   }
 
@@ -98,14 +122,16 @@ export class Opening implements Seen {
   }
 
   /** How much there is of what one sees first, 0 to 1: the ground near by. What is further off is there
-   * from afar, and gets finer as one looks. */
-  get ready(): number {
+   * from afar, and gets finer as one looks. What is there by now is painted. */
+  makes(): number {
     const { r, world } = this;
     const cam = this.camera;
     const [x, y] = cam.at;
     world.land.want(r.shows(cam), x, y, cam);
+    const { built } = r;
+    if (built) r.prepare(cam);
     const near = world.land.ready(about(x, y, NEAR), x, y);
-    return near === 1 && r.built && world.opens ? 1 : near * 0.99;
+    return near === 1 && built && world.opens ? 1 : near * 0.99;
   }
 
   /** It is there to be seen from now on, picture after picture, until it `ends`; `each` is told of every
