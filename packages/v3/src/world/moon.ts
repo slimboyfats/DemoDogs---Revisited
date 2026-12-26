@@ -57,7 +57,9 @@ const GLASS = { x: 1080, y: -820 } as const;
 const SOLAR = { x: 1900, y: -1230, gap: 112, row: 92 } as const;
 /** Tanks and barrels: whoever drives into one sets them all off. */
 const FUEL = { x: 1900, y: 1250 } as const;
-const ROVERS = { x: 620, y: 1730, gap: 84, row: 46 } as const;
+/** The rovers, each in its bay: half way from the dome to the middle, as nothing else stands where all
+ * drive most, and one of the two rows right on the straight way. */
+const ROVERS = { x: 1190, y: 40, gap: 84, row: 46 } as const;
 /** What they came in, and the crates that came along. */
 const LANDER = { x: 985, y: 1690, r: 112 } as const;
 /** The dish they listen with. */
@@ -76,7 +78,7 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [420, 0],
-  [1260, 0],
+  [ROVERS.x + 230, 0],
   [BASE.x - 380, BASE.y],
   [GLASS.x + 320, GLASS.y],
   [DISH.x - 420, DISH.y],
@@ -221,7 +223,7 @@ const ruts = new Ways(
     [
       [[PAD.r, 0], [BASE.x - 180, BASE.y - 60], -120],
       [[PAD.r, 0], [GLASS.x - 230, GLASS.y], 130],
-      [[BASE.x, BASE.y + 180], [ROVERS.x + 140, ROVERS.y - 40], 90],
+      [[BASE.x + 168, BASE.y - 90], [ROVERS.x, ROVERS.y + 104], 50],
       [[BASE.x + 180, BASE.y + 180], [LANDER.x + 60, LANDER.y - 130], -60],
       [[BASE.x + 240, BASE.y], [FUEL.x - 250, FUEL.y - 30], 90],
       [[GLASS.x + 230, GLASS.y], [SOLAR.x - 220, SOLAR.y], -70],
