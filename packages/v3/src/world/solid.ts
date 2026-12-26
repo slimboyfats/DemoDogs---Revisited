@@ -2,6 +2,7 @@ import {
   bite,
   CRUMB,
   march,
+  takeOut,
   weigh,
   type Bit,
   type Broken,
@@ -592,21 +593,14 @@ export class Mender {
         if (done.bits.length || done.crumbs.length) this.settles(s);
         // take out here what came away there
         let off = 0;
-        const clear = (i: number): number => {
-          const m = vol.cells[i]!;
-          if (m) off++;
-          vol.cells[i] = 0;
-          return m;
-        };
-        for (const b of done.bits)
-          for (let i = 0, z = 0; z < b.size[2]; z++)
-            for (let y = 0; y < b.size[1]; y++)
-              for (let x = 0; x < b.size[0]; x++, i++)
-                if (b.cells[i]) clear(vol.index(x + b.at[0], y + b.at[1], z + b.at[2]));
+        for (const b of done.bits) off += takeOut(vol, b);
         for (const i of done.crumbs) {
+          const m = vol.cells[i]!;
+          if (!m) continue;
+          vol.cells[i] = 0;
+          off++;
           const at = [i % vol.sx, Math.floor(i / vol.sx) % vol.sy, Math.floor(i / vol.sx / vol.sy)];
-          const m = clear(i);
-          if (m) this.crumb(...apply(s.m, [at[0]! + 0.5, at[1]! + 0.5, at[2]! + 0.5]), m, s);
+          this.crumb(...apply(s.m, [at[0]! + 0.5, at[1]! + 0.5, at[2]! + 0.5]), m, s);
         }
         s.left -= off;
         if (!shown) shows(done);

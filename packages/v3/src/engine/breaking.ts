@@ -141,6 +141,26 @@ export function weigh(v: Volume): Weight {
   return { count, middle: [mx / n + 0.5, my / n + 0.5, mz / n + 0.5], feet };
 }
 
+/** So many cells of a piece, from `i` on, are gone from the whole it came off, from its cell `to` on. */
+function goneRow(cells: Uint8Array, to: number, bit: Uint8Array, i: number, n: number): number {
+  let gone = 0;
+  for (const end = i + n; i < end; i++, to++) {
+    if (bit[i] === 0 || cells[to] === 0) continue;
+    cells[to] = 0;
+    gone++;
+  }
+  return gone;
+}
+
+/** What came away in one piece is no part of the whole any more. Gives back how many blocks that is. */
+export function takeOut(v: Volume, { at: [x, y, z], size: [a, b, c], cells }: Bit): number {
+  let gone = 0;
+  for (let k = 0, i = 0; k < c; k++)
+    for (let j = 0; j < b; j++, i += a)
+      gone += goneRow(v.cells, v.index(x, y + j, z + k), cells, i, a);
+  return gone;
+}
+
 /** The cells listed, cut out into a volume of their own. */
 function cutOut(v: Volume, list: Int32Array | readonly number[]): Bit {
   const lo = [Infinity, Infinity, Infinity];
