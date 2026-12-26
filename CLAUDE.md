@@ -872,11 +872,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   four, who gets more of them wins three in five and not all, no more than one in four gets home with nobody near, and nobody goes without a block for longer than 7 s as a
   rule (8 on the moon and the lake).
 - **In teams whoever drives and a mate are on one leash, and each of three rivals is there for something else.** A mate keeps level with whoever
-  drives (game/wings.ts), so the line (game/leash.ts, fx/leash.ts) sweeps up what stands between them, has rivals go head over heels, saws into their
-  planet, and all the mate gets runs along it. It fetches the golden bone from a rival near by (`FETCHES`: it flies to whoever drives) and then pulls. It never holds
-  back or steers them. One rival is the hunter (horns), one the thief (a cap), one the guard (a shield), as the other mate is: `LIKES`, `PEOPLE` in game/jobs.ts, their sign
-  in the mark (ui/tag.ts). `?leash=none`, `?jobs=none`. Judge a change by whole rounds (`tools/w/team` in the shared folder): trips a minute, how much of the time there
-  is a line (.8), who wins, a new driver above all: a mate on a leash brings nothing home itself, so turn `WORTH` (leash.ts) or `FETCHES.from`; `GIVES` in evens.ts does nothing.
+  drives (game/wings.ts; on the moon it leaps and slams as they do: `ALOFT`), so the line (game/leash.ts, fx/leash.ts) sweeps up what stands between them, has rivals go
+  head over heels, saws into their planet, and all the mate gets runs along it. It fetches the golden bone from a rival near by (`FETCHES`: it flies to whoever drives) and
+  then pulls. It never holds back or steers them. One rival is the hunter (horns), one the thief (a cap), one the guard (a shield), as the other mate is: `LIKES`, `PEOPLE` in
+  game/jobs.ts, their sign in the mark (ui/tag.ts). `?leash=none`, `?jobs=none`. Judge a change by whole rounds (`tools/w/team` in the shared folder): trips a minute, how much of the
+  time there is a line (.8), who wins, a new driver above all: a mate on a leash brings nothing home itself, so turn `WORTH` (leash.ts) or `FETCHES.from`; `GIVES` in evens.ts does nothing.
 - **In a V3 arena JUMP, then BOOST held, is a road out of one's own blocks** (game/roads.ts, its numbers at the top; fx/roads.ts; `?drive=none`: never).
   It takes 30 of them and goes up to 100 over the ground (moon: 150), over all that is in the way, wherever one steers, level and calm (Joel gets car
   sick); let go of BOOST and it leads softly down, before one's own dome by itself. To the rules it is a plane right under the wheels (`Vehicle.road`);
