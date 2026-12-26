@@ -315,6 +315,7 @@ export interface Noise {
     | 'spill'
     | 'cell'
     | 'can'
+    | 'dodge'
     | 'spring'
     | 'dive'
     | 'liftoff'
