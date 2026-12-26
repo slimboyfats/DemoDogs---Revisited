@@ -451,15 +451,22 @@ export class Catfish implements Wonder {
       // what to do about it is said for as long as they have it (`urges`)
       if (saved) news.push({ text: 'SAVED!', big: true, tone: 'good' });
       news.push({ text: 'THE CATFISH IS AFTER YOU!', big: !saved, tone: 'bad' });
-    } else if (was === me) news.push({ text: 'IT IS AFTER THEM!', big: true, tone: 'good' });
+    } else if (was === me)
+      news.push({ text: 'IT IS AFTER THEM!', big: true, tone: 'good', extra: true });
     else if (saved)
       news.push({
         text: ours ? 'SAVED!' : 'THEY STOPPED IT!',
         big: true,
         tone: ours ? 'good' : 'bad',
+        extra: !ours,
       });
     else if (bout.teams)
-      news.push({ text: `${game.called(v)} HAS THE GOLDEN FISH`, tone: ours ? 'good' : 'bad' });
+      news.push({
+        text: `${game.called(v)} HAS THE GOLDEN FISH`,
+        tone: ours ? 'good' : 'bad',
+        who: v,
+        extra: true,
+      });
   }
 
   /** The poles are pulled down with it: they fly apart, and what they are made of is for whoever did. */

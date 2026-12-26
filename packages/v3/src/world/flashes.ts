@@ -10,11 +10,11 @@ const CAMERAS = { stand: 0.09, tier: 2, up: 24, high: 34 } as const;
 /** How long a flash is seen for, and what part of the cameras go off at any time: when nothing goes on,
  * and how many more when everybody is beside themselves. */
 const LASTS = 0.13;
-const FEW = 0.016;
-const MANY = 0.25;
+const FEW = 0.005;
+const MANY = 0.05;
 /** How big a flash is, for each block it is off, and at the least and the most; and the light about
  * it beside that. */
-const SIZE = { by: 0.014, least: 5, most: 44, about: 2.4 } as const;
+const SIZE = { by: 0.009, least: 4, most: 24, about: 2.4 } as const;
 
 /** Somebody among those who watch takes a picture now and then, and all of them do when there is
  * something to be seen: a spark here and there on the stands. Worked out from the clock alone. */

@@ -23,6 +23,7 @@ import {
 } from './lake';
 import type { Ice, Tufts } from '../engine/kept';
 import type { Mat4 } from '../engine/math';
+import type { Backdrop } from '../fx/loot';
 import { HOURS, type Hours } from './moods';
 import type { Arena, Rules } from './pitch';
 import { EARTH, MOON, type Air } from './air';
@@ -87,6 +88,8 @@ export interface World {
   readonly tufts?: Tufts;
   /** What the dust is of that hangs in its air: where it is light, and where it is dark. */
   readonly dust?: readonly [light: number, dark: number];
+  /** What its ground is like for loose blocks, which are of colours that stand off it (fx/loot.ts). */
+  readonly loot?: Backdrop;
   /** After how many seconds a hole in it is frozen over again. */
   readonly freezes?: number;
   /** What moves about in what is only there to be looked at from afar, by the clock: which things, and
@@ -243,11 +246,14 @@ const PITCH = {
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
     ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
+    ...[M.petalYellow, M.homeBlue, M.homeOrange],
   ],
   day: ARENA_DAY,
   hours: HOURS.arena,
   high: 146,
   tyres: TOWN_TYRES,
+  dust: [M.chaff, M.leafPale],
+  loot: 'lawn',
   arena: ARENA,
 } as const;
 const MOONS = {
@@ -266,6 +272,7 @@ const MOONS = {
   high: 220,
   tyres: [M.moon, M.moonDark, M.moon, M.moonDark],
   dust: [M.moonPale, M.moonLight],
+  loot: 'moon',
   arena: MOON_BASE,
 } as const;
 const FAIRS = {
@@ -281,10 +288,11 @@ const FAIRS = {
   hard: Object.values(M),
   day: FAIR_DAY,
   hours: HOURS.fair,
-  tufts: { on: [M.beach, M.beachLight], of: [M.leafPale, M.dryGrass], many: 0.2 },
+  tufts: { on: [M.beach, M.beachLight], of: [M.leafPale, M.dryGrass], many: 0.09 },
   high: 250,
   tyres: [M.beach, M.beachDeep, M.beach, M.beachDark],
   dust: [M.beachLight, M.beach],
+  loot: 'sand',
   arena: FAIR,
 } as const;
 const GULCHES = {
@@ -300,10 +308,11 @@ const GULCHES = {
   hard: Object.values(M),
   day: GULCH_DAY,
   hours: HOURS.gulch,
-  tufts: { on: [M.desert, M.desertLight], of: [M.leafPale, M.dryGrass], many: 0.34 },
+  tufts: { on: [M.chalk, M.chalkLight], of: [M.leafPale, M.dryGrass], many: 0.07 },
   high: 380,
-  tyres: [M.desert, M.desertDark, M.desert, M.desertDark],
+  tyres: [M.chalk, M.chalkDark, M.chalk, M.chalkDark],
   dust: [M.beachLight, M.desertLight],
+  loot: 'rock',
   arena: GULCH,
 } as const;
 const LAKES = {
@@ -314,7 +323,7 @@ const LAKES = {
   floor: lakeFloor,
   lies: lakeLies,
   runs: lakeRuns,
-  ice: [0.34, 0.62],
+  ice: [0.2, 0.42],
   waters: new Under(),
   freezes: 17,
   slick: [
@@ -328,6 +337,7 @@ const LAKES = {
   high: 380,
   tyres: [M.ice, M.iceDeep, M.snow, M.snowDeep],
   dust: [M.snow, M.iceWhite],
+  loot: 'ice',
   arena: LAKE,
 } as const;
 /** Those to gather blocks in: each place is played in two ways. */

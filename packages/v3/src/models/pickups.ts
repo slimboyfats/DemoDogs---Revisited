@@ -289,18 +289,18 @@ export const CARGO_LOOKS: Readonly<Record<Cargo, { face: number; rim: number; si
   repair: { face: M.green, rim: M.white, sign: M.white },
   mines: { face: M.yellow, rim: M.black, sign: M.black },
   boost: { face: M.blue, rim: M.white, sign: M.petalYellow },
-  // black with a rim of gold: there is more in these
-  flame: { face: M.coal, rim: M.petalYellow, sign: M.orange },
-  saw: { face: M.coal, rim: M.petalYellow, sign: M.white },
-  strike: { face: M.coal, rim: M.petalYellow, sign: M.signalRed },
-  twister: { face: M.coal, rim: M.petalYellow, sign: M.sky },
-  salvo: { face: M.coal, rim: M.petalYellow, sign: M.coral },
-  glove: { face: M.coal, rim: M.petalYellow, sign: M.pink },
-  missile: { face: M.coal, rim: M.petalYellow, sign: M.orange },
-  hook: { face: M.coal, rim: M.petalYellow, sign: M.red },
-  wave: { face: M.coal, rim: M.petalYellow, sign: M.white },
-  laser: { face: M.coal, rim: M.petalYellow, sign: M.go },
-  ball: { face: M.coal, rim: M.petalYellow, sign: M.chrome },
+  // black with a rim of violet, as nothing else is: there is more in these
+  flame: { face: M.coal, rim: M.purple, sign: M.white },
+  saw: { face: M.coal, rim: M.purple, sign: M.white },
+  strike: { face: M.coal, rim: M.purple, sign: M.white },
+  twister: { face: M.coal, rim: M.purple, sign: M.white },
+  salvo: { face: M.coal, rim: M.purple, sign: M.white },
+  glove: { face: M.coal, rim: M.purple, sign: M.white },
+  missile: { face: M.coal, rim: M.purple, sign: M.white },
+  hook: { face: M.coal, rim: M.purple, sign: M.white },
+  wave: { face: M.coal, rim: M.purple, sign: M.white },
+  laser: { face: M.coal, rim: M.purple, sign: M.white },
+  ball: { face: M.coal, rim: M.purple, sign: M.white },
 };
 
 const N = 20;

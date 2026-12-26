@@ -95,6 +95,31 @@ describe('who has never played', () => {
     expect(coach.says(false)).toBe('');
   });
 
+  it('hears no more than a few things in a round, and what it is all about first', () => {
+    const most = (calm: boolean): string[] => {
+      game.calm = calm;
+      begins(game);
+      // (what there was no time to read is told once more, and does not count until then)
+      const heard = listens(game, new Coach(game, new Set()), 95);
+      return heard.filter((t) => t.secs > 1.7).map((t) => t.says);
+    };
+    const [few, many] = [most(true), most(false)];
+    game.calm = true;
+    expect(new Set(few).size).toBeLessThanOrEqual(6);
+    expect(few).toContain('Bring your blocks home: into the BLUE dome');
+    expect(new Set(many).size).toBeGreaterThan(new Set(few).size + 2);
+  });
+
+  it('reads what is on for all of them once, and not for as long as that lasts', () => {
+    game.twist = ['boost'];
+    begins(game);
+    game.bout!.twists.on = 'boost';
+    const told = listens(game, new Coach(game, new Set(known(3))), 9);
+    game.twist = ['none'];
+    expect(told[0]!.says).toBe('Hold BOOST and hit them flat out');
+    expect(told[0]!.secs).toBeLessThan(6);
+  });
+
   it('is told of the keys if those are what they have', () => {
     begins(game);
     const [first] = listens(game, new Coach(game, new Set()), 1, true);

@@ -1,6 +1,7 @@
 import type { Renderer } from '../engine/renderer';
 import { clap } from '../fx/arena';
 import { bursts, suds } from '../fx/tricks';
+import { TEAMS } from '../game/bout';
 import type { Vehicle } from '../game/vehicle';
 import { blow, open, type Blow } from './blow';
 import { Lasting, type Run } from './trick';
@@ -21,11 +22,8 @@ const SAVES = { soon: 0.55, has: 120, near: 260 } as const;
 const ZIPS = 0.55;
 /** What is seen of it: how thin it is before its own driver's eye, and seconds a ring runs over it for. */
 const LOOKS = { own: 0.62, ring: 0.7 } as const;
-const COLORS = [
-  [0.45, 0.78, 1],
-  [1, 0.72, 0.42],
-] as const;
-const PINK = [1, 0.62, 0.86] as const;
+/** Where there are no sides. */
+const PINK = { dome: [1, 0.62, 0.86], trim: [1, 1, 1] } as const;
 
 interface Holds extends Run {
   /** When each of the others was last thrown off it, and where something struck it. */
@@ -122,7 +120,9 @@ export class Bubble extends Lasting<Holds> {
 
   draw(r: Renderer): void {
     const { game } = this;
+    const { teams } = game.bout!;
     for (const h of this.all) {
+      const { dome, trim } = teams ? TEAMS[h.v.team as 0 | 1] : PINK;
       const { x, y, z } = game.shown(h.v);
       const left = h.till - game.time;
       // it trembles before it bursts
@@ -133,7 +133,7 @@ export class Bubble extends Lasting<Holds> {
         y,
         z: Math.max(0, z - 4),
         r: this.big(h) * beats,
-        color: game.bout!.teams ? COLORS[h.v.team as 0 | 1] : PINK,
+        ...{ color: dome, trim },
         flares: Math.max(0, 0.5 - this.age(h)) + (left < 0.6 ? 0.3 : 0),
         thin: h.v === game.me ? LOOKS.own : 1,
         knocks: h.knocks

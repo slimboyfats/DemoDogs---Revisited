@@ -4,7 +4,7 @@ import { Volume } from '../engine/volume';
 import { BISCUIT, dog } from './dog';
 import { curve, within } from './kit';
 
-/** What comes out of the black crates with gold rims, and what it leaves behind it. */
+/** What comes out of the black crates with violet rims, and what it leaves behind it. */
 
 /** How far it is from a saw blade's middle to the tips of its teeth. */
 export const BLADE = 16.5;

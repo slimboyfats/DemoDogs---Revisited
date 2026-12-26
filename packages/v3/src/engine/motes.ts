@@ -134,7 +134,8 @@ void main() {
   v_on = CORNERS[gl_VertexID];
   v_side = vec3(0.0);
   if (gl_VertexID >= OWN) v_side[gl_VertexID - OWN] = 1.0;
-  vec3 light = SUN * (0.12 + 0.88 * max(dot(face, u_sun), 0.0)) + SKY * (0.8 + 0.2 * face.z);
+  // the light goes right through one: it is white from all sides, and no dark speck against the sky
+  vec3 light = SUN * (0.55 + 0.45 * max(dot(face, u_sun), 0.0)) + SKY * (0.8 + 0.2 * face.z);
   v_color = shown(u_of * light);
 }`;
 

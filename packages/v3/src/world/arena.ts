@@ -228,13 +228,13 @@ function passed(at: number, salt: number): typeof mown {
  * would look like a cloth else; thicker in one place than in the next. */
 function lawn(x: number, y: number, roll: number): number {
   const { band, own, seam } = passed(x, 7);
-  let light = 0.36 + band * 0.12 + own * 0.08 - seam * 0.08;
+  let light = 0.24 + band * 0.26 + own * 0.05 - seam * 0.05;
   const cross = passed(y, 8);
-  light += ((cross.band - 0.5) * 0.3 + cross.own * 0.08 - cross.seam * 0.06) * MOWN.across * 2;
+  light += ((cross.band - 0.5) * 0.18 + cross.own * 0.05 - cross.seam * 0.04) * MOWN.across * 2;
   const up = SUN.hills(x, y, 170, 5, 13) + SUN.hills(x, y, 58, 6, 2.6);
   light += (SUN.light(up, up * up, 0.4) - 1) * 1.1;
-  light += (waves(x / 5, y / 7, 8) - 0.5) * 0.36 + (waves(x / 19, y / 23, 9) - 0.5) * 0.2;
-  return of(band ? M.grassLight : M.grass, light + roll * 0.14);
+  light += (waves(x / 5, y / 7, 8) - 0.5) * 0.22 + (waves(x / 19, y / 23, 9) - 0.5) * 0.14;
+  return of(M.grassLight, light + roll * 0.1);
 }
 
 const SOFT: ReadonlySet<number> = new Set([M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark]);
@@ -269,18 +269,18 @@ class Stadium extends Pitch {
     super(course, land);
     this.screens(EDGE, 'steel', SIDES.each * 2.5);
     this.put('cannon-base', 0, 0);
-    this.ring();
+    this.ring(rules);
     this.village();
     this.yards();
     this.green();
     this.first(rules);
-    this.flags();
+    this.flags(rules);
   }
 
   /** Boards along the edge, stands behind them, and the tiers over those: `n` of them follow one
    * another along each side and round each corner. */
-  private ring(): void {
-    this.boarded(EDGE);
+  private ring(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     /** How far the front of the stands is from the edge: in a corner, where they are straight. */
     const front = BEND - EDGE.r;
@@ -295,7 +295,9 @@ class Stadium extends Pitch {
             ? this.corner(EDGE, k, (i - n + 0.5) / ROUND, front + off)
             : this.side(EDGE, k, ((i + 0.5) / n - 0.5) * long, front + off);
         this.terrace(seats++, ...at(STAND.deep / 2), bend ? BEND : 0);
-        const team = at(0)[0] < 0 ? 'blue' : 'orange';
+        // the ends are those of the homes there, the long sides nobody's
+        const mine = at(0)[0] < 0 ? 'blue' : 'orange';
+        const team = rules === 'solo' || (!bend && k % 2) ? 'plain' : mine;
         for (const [name, t] of Object.entries(TIERS)) {
           // the ends are open: one sees the mountains over them
           if (name === 'top' && (bend || k % 2 === 0)) continue;
@@ -311,7 +313,7 @@ class Stadium extends Pitch {
           });
           if (bare && from < 0.5) {
             const [x, y, a] = at(TIFO_AT);
-            scenery.push({ name: `tifo-${team}`, x, y, z, a });
+            scenery.push({ name: `tifo-${team === 'plain' ? `plain-${mine}` : mine}`, x, y, z, a });
           }
         }
       }
@@ -408,7 +410,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 8200,
     size,
-    haze: { from: 1800, over: 9500 },
+    haze: { from: 800, over: 5200 },
     land: (x, y) => {
       const h = high(x, y);
       const m = rocky(x, y, h, 18);
