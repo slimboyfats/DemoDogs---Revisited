@@ -794,6 +794,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   drives does themselves (25 things a minute) does not: that is the charm of it.
 - **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
   is a weapon, white and gold a blast, and what lies free to be had wears colours its ground has none of (`SWEETS`, fx/loot.ts; loot.test.ts).
+  Whatever only stands about there is of neither side's colour (world/colours.test.ts; first parked cars, rovers and huts were), and the one great
+  thing of an arena is red and white. How hard a block is lies in its material (`tough`), so what is painted anew has one as hard, or a round is
+  another one than on a phone that has not got it yet.
   All else is pale and calm (ground, stands, what lies beyond), and what is there for show alone is small, soon gone, and the less the less it
   matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
   is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in

@@ -17,10 +17,10 @@ export const PONY = {
 /** How they are painted, in bright colours that show from afar on sand: the coat, what is darker of it,
  * the mane, and the saddle. */
 const COATS = [
-  [M.white, M.furLight, M.pink, M.blue],
-  [M.sky, M.blue, M.white, M.kerbRed],
+  [M.white, M.furLight, M.pink, M.teal],
+  [M.mint, M.teal, M.white, M.kerbRed],
   [M.pink, M.pinkDark, M.cream, M.purple],
-  [M.kerbRed, M.black, M.yellow, M.blue],
+  [M.kerbRed, M.black, M.yellow, M.teal],
 ] as const;
 export const PONIES = COATS.length;
 /** And the one of gold. */

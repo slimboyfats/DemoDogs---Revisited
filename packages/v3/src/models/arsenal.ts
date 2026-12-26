@@ -76,17 +76,17 @@ export function drum(): Volume {
     const waist = 15.4 - Math.max(0, 1 - Math.abs(z - 11) / 7) * 2.6;
     if (r > waist) return 0;
     if (z > high - 2) {
-      // out from its middle: gold, white and blue in turn
+      // out from its middle: gold, white and black in turn
       if (r < 3.4) return M.fireGold;
       if (r > 14) return M.chrome;
-      return within(r, 5.6, 7.6) || within(r, 9.8, 11.8) ? M.white : M.navy;
+      return within(r, 5.6, 7.6) || within(r, 9.8, 11.8) ? M.white : M.black;
     }
     if (z > high - 5 || z < 6) return M.chrome;
     // ropes that go up and down about it
     const turn = (Math.atan2(y - c, x - c) / Math.PI / 2 + 1) * 10;
     const up = (z - 6) / 11;
     const rope = [turn + up, turn - up].some((k) => Math.abs((k % 1) - 0.5) < 0.13);
-    return rope && r > waist - 1.2 ? M.petalYellow : M.blue;
+    return rope && r > waist - 1.2 ? M.petalYellow : M.purple;
   });
   return v;
 }

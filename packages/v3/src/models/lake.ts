@@ -33,7 +33,7 @@ const snowy = (x: number, y: number, z: number): number =>
 
 const PAINTS = [
   [M.kerbRed, M.redDark, M.white],
-  [M.blue, M.navy, M.white],
+  [M.green, M.greenDark, M.white],
   [M.yellow, M.yellowDark, M.kerbRed],
   [M.teal, M.tealDark, M.white],
 ] as const;
@@ -103,7 +103,7 @@ export function icehut(i: number): Volume {
 const SCARVES = [
   [M.kerbRed, M.white],
   [M.green, M.yellow],
-  [M.blue, M.orange],
+  [M.teal, M.yellow],
 ] as const;
 export const SNOWMEN = SCARVES.length;
 
@@ -180,7 +180,7 @@ export function snowman(i: number): Volume {
         if (!within(z, 43, 54)) return was;
         const r = 4.4 + (54 - z) * 0.24;
         if (far > r) return was;
-        return z < 44.6 || z > 53 ? M.steel : M.blue;
+        return z < 44.6 || z > 53 ? M.steel : M.teal;
       },
       [0, 0, 43, n, wide, 55],
     );
@@ -326,7 +326,7 @@ export function xmasTree(): Volume {
     return t < 0.32 ? M.pineDark : t < 0.86 ? M.pine : M.pineLight;
   });
   // a string of lights winds up round it, and balls hang at the ends of the boughs
-  const COLOURS = [M.gold, M.kerbRed, M.blue, M.pink, M.orange, M.purple];
+  const COLOURS = [M.gold, M.kerbRed, M.teal, M.pink, M.lime, M.purple];
   for (let i = 0; i < 190; i++) {
     const t = i / 190;
     const z = foot + 3 + (top - foot - 8) * t;
@@ -440,9 +440,9 @@ export function sleigh(): Volume {
     [5, 3, 8, 26, wide - 3, high],
   );
   for (const [x, y, z, s, m, o] of [
-    [16, c - 6, 24, 8, M.blue, M.white],
+    [16, c - 6, 24, 8, M.teal, M.white],
     [10, c - 1, 25, 7, M.yellow, M.kerbRed],
-    [17, c + 1, 26, 6, M.purple, M.yellow],
+    [17, c + 1, 26, 6, M.pink, M.white],
     [36, c - 6, 10, 6, M.lime, M.kerbRed],
   ] as const)
     v.shape(

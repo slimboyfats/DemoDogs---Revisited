@@ -180,8 +180,8 @@ function round(
 /** The floors that are round: where, how big, and in what colours. */
 const ROUNDS = [
   { ...BIGTOP, m: [M.kerbRed, M.cream] },
-  { ...CAROUSEL, m: [M.sky, M.cream] },
-  { ...SLIDE, m: [M.butter, M.coral] },
+  { ...CAROUSEL, m: [M.mint, M.white] },
+  { ...SLIDE, m: [M.mint, M.white] },
 ] as const;
 
 /** Whether a place is in an arrow on the lane that points away from the wheel, one after another. */
@@ -232,7 +232,8 @@ function floors(x: number, y: number, roll: number): number {
   return 0;
 }
 
-/** Under the wheel: a great yellow star on blue, rings in red and white about it. */
+/** Under the wheel: a great white star on mint, rings in red and white about it. Most fights are here, so
+ * whoever is on it has to stand out, of either side. */
 function plaza(x: number, y: number, mid: number, roll: number): number {
   const { r, star: points } = PLAZA;
   const tone = 0.32 + roll * 0.36;
@@ -243,9 +244,9 @@ function plaza(x: number, y: number, mid: number, roll: number): number {
   }
   if (mid > r - 32) return of(M.white, tone);
   // one of its points to each of the homes would need an even number of them: this one looks aside
-  if (star(x, y, points)) return of(star(x, y, points - 15) ? M.butter : M.white, tone);
+  if (star(x, y, points)) return of(M.white, tone);
   const tile = ((x % 16) + 16) % 16 < 1 || ((y % 16) + 16) % 16 < 1;
-  return of(M.sky, tile ? 0.16 : tone);
+  return of(M.mint, tile ? 0.2 : tone);
 }
 
 /** Ways of boards from the wheel to the rides, from one of those to the next and on to the walk along

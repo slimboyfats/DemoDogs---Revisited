@@ -4,8 +4,8 @@ import { Volume } from '../engine/volume';
 import { curve, dice, tube, within } from './kit';
 
 /**
- * The cannon in the middle of the stadium: a barrel of black iron that ends in the head of a bulldog,
- * and its open mouth is the muzzle. It is made of parts, as it turns on its base, lifts its barrel and
+ * The cannon in the middle of the stadium, red and white as one of a circus: its barrel ends in the head of
+ * a bulldog, and its open mouth is the muzzle. It is made of parts, as it turns on its base, lifts its barrel and
  * opens its mouth: the round `base` stands on the ground and never turns, the `mount` turns on that,
  * the `barrel` hangs in it, and on the barrel hang the lower jaw and the ears.
  */
@@ -59,21 +59,19 @@ export function barrel(): Volume {
       // the bands round it stand out
       const band = within(x, 10, 13) || within(x, 24, 27) || within(x, 38, 41);
       if (d > THICK(x) + (band ? 1.6 : 0)) return 0;
-      if (band) return M.brass;
-      if (x < 7) return M.brass;
-      return M.coal;
+      return band || x < 7 ? M.white : M.red;
     },
     [3, 0, 0, 54, 50, 54],
   );
   // it has a tail, as every dog does: a stub of one, that sticks up
-  tube(v, [5, cy, cz], [1.5, cy, cz + 9], 2.6, M.coal);
+  tube(v, [5, cy, cz], [1.5, cy, cz + 9], 2.6, M.black);
   tube(v, [1.5, cy, cz + 9], [1.5, cy, cz + 11], 2.6, M.white);
   // a bone on both sides
   for (const s of [-1, 1])
     v.shape(
       (x, y, z, was) => {
         const [dy, dz] = [y - cy, z - cz];
-        if (dy * s < 0 || Math.hypot(dy, dz) < THICK(x) - 1.1 || !was || was === M.brass)
+        if (dy * s < 0 || Math.hypot(dy, dz) < THICK(x) - 1.1 || !was || was === M.white)
           return was;
         const [u, w] = [Math.abs(x - 32.5), Math.abs(dz - 0.5)];
         const is = (u < 3 && w < 1.2) || Math.hypot(u - 3.4, w - 1.5) < 1.7;
@@ -86,7 +84,7 @@ export function barrel(): Volume {
     (x, y, z, was) => {
       const [dy, dz] = [y - cy, z - cz];
       const d = Math.hypot(dy, dz);
-      if (d < 17 && d > 12) return within(x, 45, 46) || x > 50 ? M.redDark : M.red;
+      if (d < 17 && d > 12) return within(x, 45, 46) || x > 50 ? M.black : M.coal;
       if (d < 17) return was;
       const a = (Math.atan2(dz, dy) / (Math.PI * 2) + 1) * 12;
       const off = Math.abs(a - Math.round(a)) * ((Math.PI * 2) / 12) * d;
@@ -135,17 +133,17 @@ function head(v: Volume): void {
       );
       if (cheek < 1) {
         const spot = x > 76 && a > 7 && dice(x / 1.6, y / 1.6, z / 1.6) > 0.93;
-        return spot ? M.furDark : M.white;
+        return spot ? M.coal : M.white;
       }
       // the brow comes down towards the middle: it is not in a good mood
       const brow = dz - (15.5 + a * 0.42);
-      if (within(x, 66, 73) && within(a, 2.5, 15) && within(brow, 0, 4)) return M.furDark;
+      if (within(x, 66, 73) && within(a, 2.5, 15) && within(brow, 0, 4)) return M.black;
       const skull = ball(x - 60, a, dz - 3, 13.5, 20, 18.5);
       if (skull < 1) {
         if (a < 3.4 && dz > 8) return M.white;
         // the wrinkles
-        if (x > 62 && dz > 15 && a > 3.4 && Math.floor(dz + a * 0.3) % 4 === 0) return M.furDark;
-        return M.fur;
+        if (x > 62 && dz > 15 && a > 3.4 && Math.floor(dz + a * 0.3) % 4 === 0) return M.black;
+        return M.coal;
       }
       return was;
     },
@@ -166,7 +164,7 @@ export function jaw(): Volume {
     if (chin > 1) return 0;
     if (d < 10.5 + 1.6 && d > 10.5 && z > 6) return a < 6.5 && x > 4 ? M.tongue : M.redDark;
     if (d <= 10.5) return 0;
-    return x > 15 || z < 5 ? M.white : M.fur;
+    return x > 15 || z < 5 ? M.white : M.coal;
   });
   const tooth = (x: number, y: number, z: number, high: number, thick: number): void => {
     for (let k = 0; k < high; k++) {
@@ -202,7 +200,7 @@ export function ear(): Volume {
     const wide = 5.4 - Math.max(0, down - 6) * 0.62;
     const out = py - 1 - down * 0.28;
     if (Math.abs(x - px - 0.6 - down * 0.12) > wide || Math.abs(y - out) > 1.7) return 0;
-    return y > out + 0.6 ? M.tongue : M.furDark;
+    return y > out + 0.6 ? M.tongue : M.black;
   });
 }
 
@@ -218,7 +216,7 @@ export function eyes(m: number): Volume {
 /** Where on the barrel they sit, from where it hangs. */
 export const EYES: Vec3 = [68 - AXLE[0], -14, 33 - AXLE[2]];
 
-/** What it turns on: two cheeks of red wood with the axle through them. */
+/** What it turns on: two cheeks of white wood with the axle through them. */
 export function mount(): Volume {
   const v = new Volume(58, 48, 34);
   const [cx, cy] = PIVOTS.mount;
@@ -228,7 +226,7 @@ export function mount(): Volume {
   v.shape(
     (x, y) => {
       const d = Math.hypot(x - cx, y - cy);
-      return d < 24 ? (d > 22.4 ? M.yellowDark : M.steelDark) : 0;
+      return d < 24 ? (d > 22.4 ? M.white : M.steelDark) : 0;
     },
     [0, 0, from, 58, 48, from + 2],
   );
@@ -243,9 +241,9 @@ export function mount(): Volume {
       const cap = Math.hypot(u, z - top);
       if (u > half && cap > 7.4) return was;
       if (cap < 5) return a > 20.6 ? (cap < 2 ? M.gun : M.brass) : M.gun;
-      if (cap < 7.4) return M.yellow;
+      if (cap < 7.4) return M.red;
       const edge = u > half - 1.6 || within(up % 5.5, 4.4, 5.5);
-      return edge ? M.yellow : M.red;
+      return edge ? M.red : M.white;
     },
     [0, 0, from, 58, 48, 34],
   );
