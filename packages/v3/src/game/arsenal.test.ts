@@ -337,8 +337,9 @@ describe('a ram', () => {
     stage.loads(foe, 500);
     for (let i = 0; i < 240; i++) {
       for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
-      stage.put(foe, -600 + i * 2.6, 700, 0, 310);
-      stage.put(me, -695 + i * 2.6, 700, 0, 310);
+      // (further out than the cans that hang at the end of the row there)
+      stage.put(foe, -600 + i * 2.6, 800, 0, 310);
+      stage.put(me, -695 + i * 2.6, 800, 0, 310);
       game.step({ ...idle(), gas: 1, want: 0 });
     }
     expect(foe.load!.n).toBe(500);
