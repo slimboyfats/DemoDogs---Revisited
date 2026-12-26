@@ -1,4 +1,4 @@
-import { corners } from './gl';
+import { corners, sets } from './gl';
 import { HEAD } from './shaders';
 
 /** Numbers to one: where its middle is and how it is turned; half its sizes, how far beyond them it
@@ -85,20 +85,18 @@ export class Pools {
     gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.DYNAMIC_DRAW, 0, this.n * SIZE);
   }
 
-  /** Lay them over what has been drawn, with their own program at work, and forget them. */
+  /** Lay them over what has been drawn, with their own program at work, and forget them; no depth is written
+   * meanwhile, and what they are laid over with stays on. */
   draw(gl: WebGL2RenderingContext): void {
     if (!this.n) return;
     // what is there, times this; and, for light, as it was besides
-    gl.enable(gl.BLEND);
+    sets(gl, gl.BLEND, true);
     gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
-    gl.depthMask(false);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
+    sets(gl, gl.POLYGON_OFFSET_FILL, true);
     gl.polygonOffset(-1, -60);
     corners(gl, this.on![this.turn]!.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
+    sets(gl, gl.POLYGON_OFFSET_FILL, false);
     this.n = 0;
   }
 }

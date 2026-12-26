@@ -162,5 +162,17 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['camp-cage', { hold: 'fixed', brittle: true, tough: 24, opens: true }],
   ['camp-banner', { hold: 'loose', mass: 0.1 }],
 ];
-const FIXED: Kind = { hold: 'fixed' };
-export const kindOf = (name: string): Kind => KINDS.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;
+
+/** All there may be to say of a kind, in the order all of them have it: the picture asks some hundreds of things
+ * for theirs, and as long as each had only what there is to say of it, a browser looked for that in every one
+ * of them anew. That took longer than all else a picture does for a thing far off. */
+const ALL: { readonly [K in keyof Required<Kind>]: Kind[K] | undefined } = {
+  ...{ hold: 'fixed', mass: undefined, bursts: undefined, bears: undefined, frail: undefined },
+  ...{ hollow: undefined, glass: undefined, brittle: undefined, sways: undefined },
+  ...{ snaps: undefined, light: undefined, spouts: undefined, milk: undefined, tough: undefined },
+  ...{ launches: undefined, opens: undefined, turns: undefined, sparks: undefined },
+  ...{ reads: undefined, pays: undefined },
+};
+const FIXED = ALL as Kind;
+const EVERY = KINDS.map(([name, kind]) => [name, { ...ALL, ...kind } as Kind] as const);
+export const kindOf = (name: string): Kind => EVERY.find(([n]) => name.startsWith(n))?.[1] ?? FIXED;

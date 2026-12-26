@@ -1,7 +1,7 @@
 import type { Area } from './area';
 import { Batch } from './batch';
 import type { Program } from './gl';
-import { texture } from './gl';
+import { sets, texture } from './gl';
 import type { Mat4 } from './math';
 import { Room } from './room';
 import { PASS, ROW, type Handle, type Store } from './store';
@@ -150,7 +150,7 @@ export class Coats {
   }
 
   /** Paint them, with their program, that is at work already. */
-  paint(p: Program, units: Units): void {
+  paint(p: Program, things: number): void {
     const { gl, batch } = this;
     batch.group();
     batch.all(PASS.coat);
@@ -160,20 +160,14 @@ export class Coats {
       both: true,
       all: this.round,
     });
-    batch.send(units.things);
+    batch.send(things);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, ROW, COAT_ROWS);
-    gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    batch.show(p, calls, units.quads, units.faces);
+    sets(gl, gl.DEPTH_TEST, false);
+    sets(gl, gl.CULL_FACE, false);
+    batch.show(p, calls);
     batch.clear();
   }
-}
-
-export interface Units {
-  readonly things: number;
-  readonly quads: number;
-  readonly faces: number;
 }
 
 const places = (h: Handle): number => Math.ceil(h.faces / BY) || 1;

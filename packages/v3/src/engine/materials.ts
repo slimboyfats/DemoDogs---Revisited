@@ -293,6 +293,17 @@ export const shatters = (n: number): boolean => panes[n] === 1;
 const leaves = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).leafy ? 1 : 0))]);
 export const leafy = (n: number): boolean => leaves[n] === 1;
 
+/** On which of them blades of grass may stand (engine/blades.ts), by their number: those grow where the ground
+ * is green as it is painted, by the same sum, and it is never painted much greener than what lies there. */
+export const greens = Uint8Array.from([
+  0,
+  ...names.map((name) => {
+    const n = parseInt((LIST[name] as Material).color.slice(1), 16);
+    const green = ((n >> 8) & 255) - Math.max(n >> 16, (n & 255) * 1.25);
+    return green > -5 ? 1 : 0;
+  }),
+]);
+
 const toughness = Float32Array.from([1, ...names.map((n) => (LIST[n] as Material).tough ?? 1)]);
 /** How well a material holds against a blow. */
 export const tough = (n: number): number => toughness[n]!;

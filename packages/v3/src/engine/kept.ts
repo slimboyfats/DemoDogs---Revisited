@@ -7,6 +7,7 @@ import {
   corners,
   drop,
   type Program,
+  sets,
   shows,
   showsArray,
   type Target,
@@ -14,11 +15,12 @@ import {
 } from './gl';
 import { Halves, pages, type Way } from './halves';
 import { sq } from './exact';
+import { greens } from './materials';
 import type { Vec3 } from './math';
 import { AGAIN, Coats } from './coats';
 import { FINE, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
-import { COLUMNS, grownTo, stemOf, type Soil } from './soil';
+import { COLUMNS, grownTo, quarters, stemOf, type Soil } from './soil';
 import { Soils, TABLES } from './soils';
 import { PASS, type Store } from './store';
 
@@ -75,16 +77,15 @@ export const UNIT = {
   u_round: 7,
   u_paint: 8,
   u_soil: 9,
+  // (that one is only read while the ground is painted, this one only in the sky)
+  u_banks: 9,
   u_lit: 10,
-  // (that one is only read while the ground is painted, this one only in a picture)
-  u_trodden: 10,
   u_tops: 11,
   u_coats: 12,
   u_near: 13,
   u_plain: 14,
   u_from: 15,
-  // (the same: what is copied, what is on the big screens, what the ground is of about a block)
-  u_sheet: 15,
+  // (the same: what is copied, what the ground is of about a block)
   u_even: 15,
   u_clouds: 16,
   u_mirror: 17,
@@ -93,9 +94,14 @@ export const UNIT = {
   // what `u_from` is, read point by point and never between them
   u_own: 20,
   u_sites: 21,
+  u_trodden: 22,
+  // what is on the big screens, and what is written over a picture
+  u_sheet: 23,
+  u_signs: 24,
 } as const;
-
-const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;
+/** The first of those that are left for the pages of meshes (engine/store.ts): of a chip that has only as many as any
+ * has, three of them have units of their own. */
+export const FREE = 25;
 
 /** The programs it works with. */
 export type Tools = Readonly<
@@ -156,24 +162,49 @@ const mod = (v: number, n: number): number => ((v % n) + n) % n;
 const square = (v: number): number => Math.floor(v / SQUARE);
 const keyOf = (a: number, b: number): number => (a + 2048) * 4096 + b + 2048;
 
+/** What is asked of every square in every picture is asked of a table, for so many of them to a side of the middle
+ * of the world: that is all of an arena. */
+const TABLE = 128;
+
+/** Where a square is in such a table, or -1 for one that is too far out. */
+function tableOf(a: number, b: number): number {
+  const u = a + TABLE / 2;
+  const v = b + TABLE / 2;
+  // (one that is less than nothing is more than all of them that way)
+  return u >>> 0 < TABLE && v >>> 0 < TABLE ? v * TABLE + u : -1;
+}
+
+/** How far the middle of a square is from a place, times itself. */
+const away = (a: number, b: number, x: number, y: number): number =>
+  sq((a + 0.5) * SQUARE - x) + sq((b + 0.5) * SQUARE - y);
+
 /** Which square of the world is where in a map that goes round and round, and whether it is still
  * as it was drawn. */
 class Rounds {
   /** Those that look another way by now, by their place in the map, and whether by much. */
   readonly stale = new Map<number, Spot & { much: boolean }>();
-  private readonly owner: Float64Array;
+  private readonly owner: Int32Array;
   private readonly asked: Int32Array;
+  /** Where in the map each square is, by its place in that table. */
+  private readonly table = new Uint16Array(TABLE * TABLE);
 
   constructor(
     readonly cols: number,
     readonly rows: number,
   ) {
-    this.owner = new Float64Array(cols * rows).fill(NaN);
+    this.owner = new Int32Array(cols * rows).fill(-1);
     this.asked = new Int32Array(cols * rows);
+    for (let v = 0, i = 0; v < TABLE; v++)
+      for (let u = 0; u < TABLE; u++) this.table[i++] = this.goes(u - TABLE / 2, v - TABLE / 2);
+  }
+
+  private goes(a: number, b: number): number {
+    return mod(a, this.cols) + mod(b, this.rows) * this.cols;
   }
 
   private at(a: number, b: number): number {
-    return mod(a, this.cols) + mod(b, this.rows) * this.cols;
+    const i = tableOf(a, b);
+    return i < 0 ? this.goes(a, b) : this.table[i]!;
   }
 
   has(a: number, b: number): boolean {
@@ -182,18 +213,11 @@ class Rounds {
 
   /** Whether it has every square a stretch touches. */
   all(x0: number, y0: number, x1: number, y1: number): boolean {
-    const { cols, rows, owner } = this;
     const a0 = square(x0);
     const a1 = square(x1);
     const b1 = square(y1);
-    const from = mod(a0, cols);
-    for (let b = square(y0); b <= b1; b++) {
-      const row = mod(b, rows) * cols;
-      for (let a = a0, i = from; a <= a1; a++) {
-        if (owner[row + i] !== keyOf(a, b)) return false;
-        if (++i === cols) i = 0;
-      }
-    }
+    for (let b = square(y0); b <= b1; b++)
+      for (let a = a0; a <= a1; a++) if (!this.has(a, b)) return false;
     return true;
   }
 
@@ -230,7 +254,7 @@ class Rounds {
   }
 
   clear(): void {
-    this.owner.fill(NaN);
+    this.owner.fill(-1);
     this.stale.clear();
   }
 }
@@ -249,10 +273,6 @@ const ownOf = (a: number, b: number): Area => ({
   y1: (b + 1) * SQUARE,
 });
 
-/** Whether a square is one of them. */
-const touches = ({ x0, y0, x1, y1 }: Area, a: number, b: number): boolean =>
-  a >= square(x0) && a <= square(x1) && b >= square(y0) && b <= square(y1);
-
 /** Squares side by side that lie side by side in a map as well, so that one go does for all. */
 interface Strip extends Spot {
   n: number;
@@ -270,41 +290,42 @@ function strips(l: readonly Spot[], cols: number): Strip[] {
 
 interface Painted extends Spot {
   readonly layer: number;
-  /** In which frame it was last seen and when it was painted. */
-  used: number;
+  /** When it was painted. */
   since: number;
   /** When it is to be painted again: never, as long as nothing about it looks another way. */
   due: number;
 }
 
+/** A square that is to be painted, how far off it is, and what there is of it already. */
+interface Wanted extends Spot {
+  far: number;
+  readonly p: Painted | null;
+}
+const byFar = (p: Wanted, q: Wanted): number => p.far - q.far;
+const NONE: readonly never[] = [];
+
 /** A place is looked about again for squares that are to be painted once it is so far from where
  * that was last done. */
 const STEP = 12;
 
-/** So many squares to a side of the middle of the world have their layers by where they are, all in one
- * table: it is asked for every one of them in every picture. */
-const TABLE = 128;
-
-/** Where a square is in it, or -1 for one that is too far out. */
-function tableOf(a: number, b: number): number {
-  const u = a + TABLE / 2;
-  const v = b + TABLE / 2;
-  // (one that is less than nothing is more than all of them that way)
-  return u >>> 0 < TABLE && v >>> 0 < TABLE ? v * TABLE + u : -1;
-}
-
 /** Pictures of squares of the ground, a layer of one texture each. */
 class Sheet {
-  readonly painted = new Map<number, Painted>();
-  /** The same, one more than the layer of each, 0 where there is none. */
+  /** What there is of the picture each layer holds. */
+  private readonly all: (Painted | null)[];
+  /** When each was last seen, in frames. */
+  private readonly used: Int32Array;
+  /** Which layer a square has, one more than that, or 0: by its place in the table, and of others by their key. */
   private readonly table = new Uint16Array(TABLE * TABLE);
+  private readonly others = new Map<number, number>();
   /** Of those about a place in a big world: which are not painted yet, and which look another way by
    * now; and where and when that was found out. */
-  readonly missing: Spot[] = [];
+  private readonly missing: Spot[] = [];
   readonly stale = new Set<Painted>();
   private x = NaN;
   private y = NaN;
   private when = 0;
+  /** In which quarters of what each layer is a picture of grass may grow (`quarters`). */
+  readonly grows: Uint8Array;
   /** Points a side. */
   readonly size: number;
   readonly tex: WebGLTexture;
@@ -321,56 +342,76 @@ class Sheet {
   ) {
     this.size = (SQUARE + RIMS.paint * 2) * k;
     this.tex = pages(gl, unit, this.size, layers, halves);
+    this.grows = new Uint8Array(layers);
+    this.used = new Int32Array(layers);
+    this.all = new Array<Painted | null>(layers).fill(null);
     for (let i = layers - 1; i >= 0; i--) this.free.push(i);
   }
 
   /** Forget what is in it. */
   clear(): void {
-    for (const p of this.painted.values()) this.free.push(p.layer);
-    this.painted.clear();
-    this.table.fill(0);
-    this.stale.clear();
+    for (const p of this.all) if (p) this.gives(p);
     this.x = NaN;
+  }
+
+  private gives(p: Painted): void {
+    this.all[p.layer] = null;
+    this.free.push(p.layer);
+    this.notes(p.a, p.b, -1);
+    this.stale.delete(p);
+  }
+
+  /** What there is of the picture of a square, if there is any. */
+  of(a: number, b: number): Painted | null {
+    const layer = this.layer(a, b);
+    return layer < 0 ? null : this.all[layer]!;
   }
 
   /** A square looks another way now: it is painted again so long after it was last. */
   spoil(a: number, b: number, now: number, wait: number): void {
-    const p = this.painted.get(keyOf(a, b));
+    const p = this.of(a, b);
     if (!p) return;
     p.due = Math.min(p.due, Math.max(now, p.since + REST) + wait);
     this.stale.add(p);
   }
 
   /**
-   * The squares of a big world whose middles are no further than `far` from a place and that are to
-   * be painted, or painted again: `f` is told how far off each is, and of the picture there is of
-   * it. What is there is looked over only once one has come some way.
+   * The squares of a big world whose middles are no further than `far` from a place and that are to be
+   * painted, or painted again by now, as long as `still` knows what they are of. What is there is looked over only
+   * once one has come some way.
    */
-  about(
-    x: number,
-    y: number,
-    far: number,
-    whole: Area,
-    frame: number,
-    f: (at: Spot, far: number, p: Painted | null) => void,
-  ): void {
-    const { painted, missing, stale } = this;
-    const off = (s: Spot): number => Math.hypot((s.a + 0.5) * SQUARE - x, (s.b + 0.5) * SQUARE - y);
-    if (!(sq(x - this.x) + sq(y - this.y) < STEP * STEP)) {
-      this.x = x;
-      this.y = y;
-      this.when = frame;
-      missing.length = 0;
-      each(clip(about(x, y, far + STEP), whole), (a, b) => {
-        const s = { a, b };
-        if (off(s) > far + STEP) return;
-        const p = painted.get(keyOf(a, b));
-        if (p) p.used = frame;
-        else missing.push(s);
-      });
-    }
-    for (const s of missing) if (!painted.has(keyOf(s.a, s.b)) && off(s) <= far) f(s, off(s), null);
-    for (const p of stale) if (off(p) <= far) f(p, off(p), p);
+  wanted(x: number, y: number, far: number, still: Still, now: number, frame: number): Wanted[] {
+    if (!(sq(x - this.x) + sq(y - this.y) < STEP * STEP))
+      this.seeks(x, y, far, still.whole!, frame);
+    const { missing, stale } = this;
+    const l: Wanted[] = [];
+    const adds = (s: Spot, p: Painted | null): void => {
+      const off = away(s.a, s.b, x, y);
+      if (off <= far * far && still.soil(s.a, s.b))
+        l.push({ a: s.a, b: s.b, far: Math.sqrt(off), p });
+    };
+    for (const s of missing) if (this.layer(s.a, s.b) < 0) adds(s, null);
+    for (const p of stale) if (p.due <= now) adds(p, p);
+    return l;
+  }
+
+  /** Look about a place for what is missing there, and a little further. */
+  private seeks(x: number, y: number, far: number, whole: Area, frame: number): void {
+    this.x = x;
+    this.y = y;
+    this.when = frame;
+    const { missing, used } = this;
+    missing.length = 0;
+    const out = far + STEP;
+    const { x0, y0, x1, y1 } = clip(about(x, y, out), whole);
+    const [a0, a1, b1] = [square(x0), square(x1), square(y1)];
+    for (let b = square(y0); b <= b1; b++)
+      for (let a = a0; a <= a1; a++) {
+        if (away(a, b, x, y) > out * out) continue;
+        const layer = this.layer(a, b);
+        if (layer < 0) missing.push({ a, b });
+        else used[layer] = frame;
+      }
   }
 
   drop(): void {
@@ -380,13 +421,20 @@ class Sheet {
   /** Which picture is a square's own, or -1. */
   layer(a: number, b: number): number {
     const at = tableOf(a, b);
-    return at < 0 ? (this.painted.get(keyOf(a, b))?.layer ?? -1) : this.table[at]! - 1;
+    return (at < 0 ? (this.others.get(keyOf(a, b)) ?? 0) : this.table[at]!) - 1;
   }
 
   /** Its layer is that one from now on, or none. */
   private notes(a: number, b: number, layer: number): void {
     const at = tableOf(a, b);
     if (at >= 0) this.table[at] = layer + 1;
+    else if (layer < 0) this.others.delete(keyOf(a, b));
+    else this.others.set(keyOf(a, b), layer + 1);
+  }
+
+  /** It is seen in this frame. */
+  sees(p: Painted, frame: number): void {
+    this.used[p.layer] = frame;
   }
 
   /** The same in a big world, where what is seen is looked over now and then. */
@@ -397,21 +445,22 @@ class Sheet {
   /** Have a place for the picture of a square, whoever has not been seen for longest giving up
    * theirs. */
   room(a: number, b: number, frame: number): boolean {
-    const { painted, free } = this;
-    const key = keyOf(a, b);
-    if (painted.has(key)) return true;
-    let layer = free.pop() ?? -1;
-    if (layer < 0) {
-      let last: Painted | null = null;
-      for (const p of painted.values())
-        if (p.used < frame && (!last || p.used < last.used)) last = p;
-      if (!last) return false;
-      painted.delete(keyOf(last.a, last.b));
-      this.notes(last.a, last.b, -1);
-      this.stale.delete(last);
-      ({ layer } = last);
+    if (this.layer(a, b) >= 0) return true;
+    const { all, free, used } = this;
+    if (!free.length) {
+      let last = -1;
+      let least = frame;
+      for (let i = 0; i < used.length; i++)
+        if (used[i]! < least) {
+          least = used[i]!;
+          last = i;
+        }
+      if (last < 0) return false;
+      this.gives(all[last]!);
     }
-    painted.set(key, { a, b, layer, used: frame, since: 0, due: Infinity });
+    const layer = free.pop()!;
+    all[layer] = { a, b, layer, since: 0, due: Infinity };
+    used[layer] = frame;
     this.notes(a, b, layer);
     return true;
   }
@@ -480,6 +529,8 @@ export class Kept {
   private readonly matrix = new Float32Array(16);
   /** What whoever draws a map is told, and whoever paints the ground and what stands on it. */
   private readonly facts = { maps: new Facts(), paints: new Facts() } as const;
+  /** Which squares of each map this picture has drawn anew. */
+  private readonly lists = { sun: [] as Spot[], over: [] as Spot[], round: [] as Spot[] } as const;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -594,6 +645,11 @@ export class Kept {
     return layer < 0 ? -1 : layer + NEARER * ((this.near?.layer(a, b) ?? -1) + 1);
   }
 
+  /** In which quarters of the square that has that picture grass may grow, a bit each. */
+  grows(layer: number): number {
+    return this.sheet!.grows[layer % NEARER]!;
+  }
+
   /**
    * Have all that a frame needs, and a little of what the next ones will. `all`: whatever changed
    * is drawn at once and not by and by.
@@ -609,60 +665,51 @@ export class Kept {
     const some = still.sees !== undefined;
     this.coats.round = whole;
     this.fit(look, still);
-    const { maps, frame } = this;
+    const { maps } = this;
     const { sun: suns, over: overs, round: rounds } = maps!;
     const paint = some
       ? this.nearest(this.sheet!, still, look, all)
       : this.choose(this.sheet!, still, look, view, all ? Infinity : this.much(SPARE.paint), !all);
-    const close = this.near ? this.closest(this.near, still, look, all) : [];
-    const lists = { sun: [] as Spot[], over: [] as Spot[], round: [] as Spot[] };
-
-    /** Have a square of one of the maps: `now`, or when there is time for it. */
-    const have = (r: Rounds, l: Spot[], a: number, b: number, now: boolean, most: number): void => {
-      if (r.fresh(a, b)) return;
-      if (!now && !all && r.has(a, b) && l.length >= most) return;
-      if (r.ask(a, b, frame)) l.push({ a, b });
-    };
+    const close = this.near ? this.closest(this.near, still, look, all) : NONE;
+    const { lists } = this;
+    lists.sun.length = lists.over.length = lists.round.length = 0;
     const { x0, y0, x1, y1 } = view;
     for (const l of [paint, close])
       for (const { a, b } of l) {
         each(grown(this.falls(ownOf(a, b), some ? still.high : SWELL), 8), (i, j) => {
-          have(suns, lists.sun, i, j, true, 0);
+          this.asks(suns, lists.sun, i, j);
         });
-        for (let j = b - 1; j <= b + 1; j++)
-          for (let i = a - 1; i <= a + 1; i++) have(rounds, lists.round, i, j, true, 0);
+        this.asksAbout(rounds, lists.round, a, b);
       }
+    const most = { sun: this.much(SPARE.sun), round: this.much(SPARE.round) };
     if (some) {
-      for (const [r, l, area, most] of [
-        [suns, lists.sun, cast, this.much(SPARE.sun)],
-        [rounds, lists.round, grown(view, 4), this.much(SPARE.round)],
-      ] as const)
-        for (const { a, b } of r.stale.values())
-          if (touches(area, a, b)) have(r, l, a, b, false, most);
+      this.renews(suns, lists.sun, cast, all ? Infinity : most.sun);
+      this.renews(rounds, lists.round, grown(view, 4), all ? Infinity : most.round);
     } else {
-      each(cast, (a, b) => {
-        have(suns, lists.sun, a, b, false, SPARE.sun);
-      });
-      each(grown(view, 4), (a, b) => {
-        have(rounds, lists.round, a, b, false, SPARE.round);
-      });
+      // what is there and only looks another way by now waits until there is time for it
+      const have = (r: Rounds, l: Spot[], area: Area, many: number): void => {
+        each(area, (a, b) => {
+          if (all || !r.has(a, b) || l.length < many) this.asks(r, l, a, b);
+        });
+      };
+      have(suns, lists.sun, cast, SPARE.sun);
+      have(rounds, lists.round, grown(view, 4), SPARE.round);
     }
     // what comes into the picture next, a square all round, so that it need not come all at once
-    const ahead = (r: Rounds, l: Spot[], area: Area, most: number): void => {
-      if (whole) return;
+    const ahead = (r: Rounds, l: Spot[], area: Area, many: number): void => {
       each(grown(area, SQUARE), (a, b) => {
-        if (l.length < most && !r.has(a, b)) have(r, l, a, b, true, most);
+        if (l.length < many && !r.has(a, b)) this.asks(r, l, a, b);
       });
     };
-    ahead(suns, lists.sun, cast, SPARE.sun);
-    ahead(rounds, lists.round, view, SPARE.round);
-    for (const { a, b } of lists.round)
-      for (let j = b - 1; j <= b + 1; j++)
-        for (let i = a - 1; i <= a + 1; i++) have(overs, lists.over, i, j, true, 0);
+    if (!whole) {
+      ahead(suns, lists.sun, cast, SPARE.sun);
+      ahead(rounds, lists.round, view, SPARE.round);
+    }
+    for (const { a, b } of lists.round) this.asksAbout(overs, lists.over, a, b);
     // what looks to the side sees the ground some way off
     if (!some)
       each({ x0: x0 - 20, y0: y0 - 20, x1: x1 + 20, y1: y1 + 20 }, (a, b) => {
-        if (!overs.has(a, b)) have(overs, lists.over, a, b, true, 0);
+        if (!overs.has(a, b)) this.asks(overs, lists.over, a, b);
       });
 
     this.drawn.sun = lists.sun.length;
@@ -671,8 +718,8 @@ export class Kept {
     this.drawn.paint = paint.length;
     if (!lists.sun.length && !lists.over.length && !paint.length && !close.length) return;
     const { gl } = this;
-    gl.disable(gl.BLEND);
-    gl.enable(gl.CULL_FACE);
+    sets(gl, gl.BLEND, false);
+    sets(gl, gl.CULL_FACE, true);
     gl.depthMask(true);
     this.told(still, sun);
     this.sends(still, lists.over, paint, close);
@@ -683,6 +730,27 @@ export class Kept {
     this.paints();
     for (const { a, b } of paint) this.paint(this.sheet!, still, a, b);
     for (const { a, b } of close) this.paint(this.near!, still, a, b);
+  }
+
+  /** Have a square of one of the maps drawn in this picture, if it is not as it should be. */
+  private asks(r: Rounds, l: Spot[], a: number, b: number): void {
+    if (!r.fresh(a, b) && r.ask(a, b, this.frame)) l.push({ a, b });
+  }
+
+  /** The same for one and all about it. */
+  private asksAbout(r: Rounds, l: Spot[], a: number, b: number): void {
+    for (let j = b - 1; j <= b + 1; j++) for (let i = a - 1; i <= a + 1; i++) this.asks(r, l, i, j);
+  }
+
+  /** Of those that look another way by now so many on a stretch, as long as there is time for more. */
+  private renews(r: Rounds, l: Spot[], { x0, y0, x1, y1 }: Area, most: number): void {
+    if (!r.stale.size) return;
+    const [a0, a1] = [square(x0), square(x1)];
+    const [b0, b1] = [square(y0), square(y1)];
+    for (const { a, b } of r.stale.values()) {
+      if (l.length >= most) return;
+      if (a >= a0 && a <= a1 && b >= b0 && b <= b1) this.asks(r, l, a, b);
+    }
   }
 
   /** What some squares are like to the chip before any of them is drawn, or of as many as there is room for: the
@@ -735,7 +803,7 @@ export class Kept {
     paints.tell(gl, p);
     tints.tell(gl, p);
     p.many('u_about', Number(coats.round));
-    coats.paint(p, UNITS);
+    coats.paint(p, UNIT.u_things);
   }
 
   /** Whether the sun's map is as it should be all over a stretch, and what is told of all that stands
@@ -887,9 +955,9 @@ export class Kept {
     const flush = (): void => {
       batch.send(UNIT.u_things);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sunFbo);
-      gl.enable(gl.DEPTH_TEST);
-      gl.enable(gl.SCISSOR_TEST);
-      gl.enable(gl.POLYGON_OFFSET_FILL);
+      sets(gl, gl.DEPTH_TEST, true);
+      sets(gl, gl.SCISSOR_TEST, true);
+      sets(gl, gl.POLYGON_OFFSET_FILL, true);
       gl.polygonOffset(1.5, 2);
       const p = this.tools.sun.use();
       for (const { strip, calls } of todo) {
@@ -900,10 +968,10 @@ export class Kept {
         castMatrix(m, slope, strip.a * SQUARE, strip.b * SQUARE, SQUARE * strip.n, SQUARE);
         facts.lay('u_vp', m);
         facts.tell(gl, p);
-        batch.show(p, calls, UNIT.u_quads, UNIT.u_faces);
+        batch.show(p, calls);
       }
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.disable(gl.SCISSOR_TEST);
+      sets(gl, gl.POLYGON_OFFSET_FILL, false);
+      sets(gl, gl.SCISSOR_TEST, false);
       todo = [];
     };
     for (const strip of strips(l, rounds.cols)) {
@@ -950,10 +1018,10 @@ export class Kept {
         const [x, y] = [mod(strip.a, rounds.cols) * OVER, mod(strip.b, rounds.rows) * OVER];
         const long = OVER * strip.n;
         gl.bindFramebuffer(gl.FRAMEBUFFER, row.fbo);
-        gl.enable(gl.SCISSOR_TEST);
+        sets(gl, gl.SCISSOR_TEST, true);
         gl.scissor(0, 0, long, OVER);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        gl.disable(gl.DEPTH_TEST);
+        sets(gl, gl.DEPTH_TEST, false);
         corners(gl, this.empty);
         f.use();
         for (let i = 0; i < strip.n; i++) {
@@ -964,7 +1032,7 @@ export class Kept {
           this.whole();
         }
         if (calls.length) {
-          gl.enable(gl.DEPTH_TEST);
+          sets(gl, gl.DEPTH_TEST, true);
           gl.viewport(0, 0, long, OVER);
           const wide = SQUARE * strip.n;
           m.fill(0);
@@ -977,14 +1045,14 @@ export class Kept {
           p.use();
           facts.lay('u_vp', m);
           facts.tell(gl, p);
-          batch.show(p, calls, UNIT.u_quads, UNIT.u_faces);
-          gl.disable(gl.DEPTH_TEST);
+          batch.show(p, calls);
+          sets(gl, gl.DEPTH_TEST, false);
         }
-        gl.disable(gl.SCISSOR_TEST);
+        sets(gl, gl.SCISSOR_TEST, false);
         const into = { tex: overTex, unit: UNIT.u_over, x, y, page: null };
         this.halves.flat(row, into, long, OVER, HALVES);
       }
-      gl.enable(gl.DEPTH_TEST);
+      sets(gl, gl.DEPTH_TEST, true);
       todo = [];
     };
     for (const strip of strips(l, rounds.cols)) {
@@ -1010,7 +1078,7 @@ export class Kept {
     const { round: rounds, roundMap, overTex } = this.maps!;
     const { cols, rows } = rounds;
     gl.bindFramebuffer(gl.FRAMEBUFFER, roundMap.fbo);
-    gl.disable(gl.DEPTH_TEST);
+    sets(gl, gl.DEPTH_TEST, false);
     shows(gl, UNIT.u_over, overTex);
     const p = tools.round.use();
     corners(gl, this.empty);
@@ -1036,15 +1104,14 @@ export class Kept {
     ahead: boolean,
   ): Spot[] {
     const { frame } = this;
-    const { painted } = sheet;
     const now: Spot[] = [];
     const old: Painted[] = [];
     each(view, (a, b) => {
       if (!within(a, b) || !still.soil(a, b)) return;
-      const p = painted.get(keyOf(a, b));
+      const p = sheet.of(a, b);
       if (!p) now.push({ a, b });
       else {
-        p.used = frame;
+        sheet.sees(p, frame);
         if (ahead ? p.due <= this.when : p.due < Infinity) old.push(p);
       }
     });
@@ -1052,7 +1119,7 @@ export class Kept {
     for (const p of old) if (now.length < most) now.push(p);
     if (ahead)
       each(still.whole ?? grown(view, SQUARE * 0.8), (a, b) => {
-        if (now.length < most && still.soil(a, b) && !painted.has(keyOf(a, b))) now.push({ a, b });
+        if (now.length < most && still.soil(a, b) && sheet.layer(a, b) < 0) now.push({ a, b });
       });
     return now.filter(({ a, b }) => sheet.room(a, b, frame));
   }
@@ -1061,30 +1128,35 @@ export class Kept {
    * the others some, those in the picture first and the nearest of them before all. Those that only
    * look another way by now wait for none that is missing, nor any of these for them: where a lot is
    * blown up there is no end of them. Where one is all of a sudden, all in the picture is there. */
-  private nearest(sheet: Sheet, still: Still, { within, at: [x, y] }: Look, all: boolean): Spot[] {
+  private nearest(sheet: Sheet, still: Still, look: Look, all: boolean): readonly Spot[] {
     const { frame, reach, was } = this;
+    const { within, at } = look;
+    const [x, y] = at;
     const hops = !(sq(x - was.x) + sq(y - was.y) < sq(ELSEWHERE));
     was.x = x;
     was.y = y;
+    const wanted = sheet.wanted(x, y, reach, still, all ? Infinity : this.when, frame);
+    if (!wanted.length) return NONE;
     const now: Spot[] = [];
-    const missing: (Spot & { far: number })[] = [];
-    const old: typeof missing = [];
+    const missing: Wanted[] = [];
+    const old: Wanted[] = [];
     let seen = 0;
-    sheet.about(x, y, reach, still.whole!, frame, ({ a, b }, far, p) => {
-      if (!still.soil(a, b) || (p && !all && p.due > this.when)) return;
-      const shows = within(a, b);
-      if (all || (!p && (far < AT_ONCE || (hops && shows)))) {
-        now.push({ a, b });
-        return;
+    for (const w of wanted) {
+      const { p } = w;
+      const shows = within(w.a, w.b);
+      if (all || (!p && (w.far < AT_ONCE || (hops && shows)))) {
+        now.push(w);
+        continue;
       }
-      if (shows && !p) seen++;
-      (p ? old : missing).push({ a, b, far: shows ? far : far + reach });
-    });
+      if (!shows) w.far += reach;
+      else if (!p) seen++;
+      (p ? old : missing).push(w);
+    }
     for (const [l, most] of [
       [missing, seen > MANY ? SPARE.behind : SPARE.some],
       [old, SPARE.again],
     ] as const) {
-      l.sort((p, q) => p.far - q.far);
+      l.sort(byFar);
       const shades = new Set<number>();
       let n = this.much(most);
       for (const s of l) {
@@ -1113,15 +1185,14 @@ export class Kept {
 
   /** The squares near the eye to paint finely now, those nearest to it first: they look well enough
    * until it is their turn. */
-  private closest(sheet: Sheet, still: Still, { within, eye }: Look, all: boolean): Spot[] {
-    const { frame } = this;
-    const l: (Spot & { far: number })[] = [];
-    sheet.about(eye[0], eye[1], CLOSE, still.whole!, frame, ({ a, b }, far, p) => {
-      if (!still.soil(a, b) || this.sheet!.layer(a, b) < 0) return;
-      if (p && !all && p.due > this.when) return;
-      l.push({ a, b, far: within(a, b) ? far : far + CLOSE });
-    });
-    l.sort((p, q) => p.far - q.far);
+  private closest(sheet: Sheet, still: Still, look: Look, all: boolean): readonly Spot[] {
+    const { within, eye } = look;
+    const now = all ? Infinity : this.when;
+    const wanted = sheet.wanted(eye[0], eye[1], CLOSE, still, now, this.frame);
+    if (!wanted.length) return NONE;
+    const l = wanted.filter((s) => this.sheet!.layer(s.a, s.b) >= 0);
+    for (const s of l) if (!within(s.a, s.b)) s.far += CLOSE;
+    l.sort(byFar);
     return l.slice(0, all ? undefined : this.much(SPARE.near)).filter((s) => sheet.place(s));
   }
 
@@ -1129,7 +1200,7 @@ export class Kept {
   private paints(): void {
     const { gl, tools, tints, maps } = this;
     const { paints } = this.facts;
-    gl.disable(gl.DEPTH_TEST);
+    sets(gl, gl.DEPTH_TEST, false);
     corners(gl, this.empty);
     shows(gl, UNIT.u_still, maps!.sunTex);
     shows(gl, UNIT.u_round, maps!.roundMap.tex);
@@ -1140,18 +1211,15 @@ export class Kept {
     }
   }
 
-  private paint(
-    { size, k, halves, tex, unit, painted, stale }: Sheet,
-    still: Still,
-    a: number,
-    b: number,
-  ): void {
+  private paint(sheet: Sheet, still: Still, a: number, b: number): void {
+    const { size, k, halves, tex, unit, stale, grows } = sheet;
     const { gl, tools, light, even } = this;
-    const own = painted.get(keyOf(a, b))!;
+    const own = sheet.of(a, b)!;
     own.due = Infinity;
     stale.delete(own);
     own.since = this.when;
     const soil = still.soil(a, b)!;
+    grows[own.layer] = quarters(soil, greens);
     const high = this.soils.shows(soil);
     // its light
     gl.bindFramebuffer(gl.FRAMEBUFFER, light.fbo);
@@ -1177,6 +1245,7 @@ export class Kept {
     const p = tools.paint.use();
     p.two('u_at', a * SQUARE, b * SQUARE);
     p.three('u_grows', k, stemOf(soil), grownTo(soil));
+    p.one('u_high', high);
     this.whole();
     if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
   }
