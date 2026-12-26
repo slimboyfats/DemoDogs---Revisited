@@ -110,6 +110,8 @@ describe('the golden bone', () => {
     expect(bone().out).toBe(false);
     goes(3);
     expect(bone().out).toBe(true);
+    // the first one was told of in words, and by now everybody knows it
+    expect(stage.game.news.some((n) => n.text === 'GOLDEN BONE!')).toBe(false);
   });
 
   it('is on the roof of whoever smashes the one who has it, and stays on in a small bump', () => {
@@ -216,6 +218,27 @@ describe('the golden bone', () => {
   });
 });
 
+test('whoever drives is sent after one of the others with it only while they can stop them', () => {
+  lies();
+  const [{ me, game }, f] = [stage, foe()];
+  stage.put(f, 0, 700, 0);
+  goes(0.05, {}, [f]);
+  expect(bone().holder).toBe(f);
+  const home = game.bout!.home(f)!;
+  const way = Math.sign(home.x);
+  const calls = (x: number, y: number): boolean => {
+    stage.put(me, way * x, y, 0);
+    return bone().calls;
+  };
+  // right behind them, or somewhere on their way
+  expect([calls(-300, 700), calls(900, 0)]).toEqual([true, true]);
+  expect(calls(-900, 700)).toBe(false);
+  // as good as home
+  stage.put(f, home.x - way * 500, 0, 0);
+  expect(calls(0, 0)).toBe(false);
+  expect(calls(home.x * way - 700, 0)).toBe(true);
+});
+
 describe('those that nobody drives', () => {
   it('bring it straight home', () => {
     lies();
@@ -236,16 +259,20 @@ describe('those that nobody drives', () => {
   it('go for it as it comes down, but leave it to whoever drives on their side', () => {
     lies({ x: 0, y: 700 }, -300, 700);
     const [f, m] = [foe(), mate()];
-    stage.put(f, 300, 700, 0);
+    stage.put(f, 100, 700, 0);
     stage.put(m, -400, 700, 0);
     stage.put(stage.me, -500, 700, 0, 300);
     // those of the others let whoever drives have a moment, but no more than that
     expect(bone().offers(f)).toBe(null);
-    goes(1.2, {}, [], () => stage.put(stage.me, -500, 700, 0, 300));
-    stage.put(f, 300, 700, 0);
+    goes(0.8, {}, [], () => stage.put(stage.me, -500, 700, 0, 300));
+    stage.put(f, 400, 700, 0);
     stage.put(m, -400, 700, 0);
     expect(bone().offers(f)).toMatchObject({ x: 0, y: 700 });
     expect(bone().offers(m)).toBe(null);
+    // one of the others is a good deal nearer: then it would be gone
+    stage.put(f, 250, 700, 0);
+    expect(bone().offers(m)).toEqual(bone().offers(f));
+    stage.put(f, 400, 700, 0);
     // it is theirs if whoever drives is far off, or on the way to somewhere else
     stage.put(stage.me, -500, 700, Math.PI, 300);
     expect(bone().offers(m)).toEqual(bone().offers(f));

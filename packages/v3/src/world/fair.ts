@@ -90,22 +90,13 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [470, 0],
-  [930, 0],
   [1170, 0],
   [BIGTOP.x - 380, BIGTOP.y],
-  [BIGTOP.x + 380, BIGTOP.y],
-  [STALLS.x - 370, STALLS.y],
   [STALLS.x + 370, STALLS.y],
   [SHOW.x - 400, SHOW.y],
-  [SHOW.x + 420, SHOW.y],
   [CAROUSEL.x - 330, CAROUSEL.y],
   [2360, 560],
-  [2360, -560],
-  [2676, 420],
   [2676, -420],
-  [1180, 2150],
-  [1180, -2150],
-  [0, 850],
   [0, 1500],
 ] as const;
 

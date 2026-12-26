@@ -45,14 +45,16 @@ const HOLDS = { keeps: 1.2, barred: 1.5 } as const;
 const SEEMS = { lies: 800, held: 900, people: 450, early: 0.7, fast: 400 } as const;
 /** Where people are on one side only it is theirs to play for. Their mates leave it to them if one of them is on the
  * way there, that fast or right beside it, and not so many blocks further off than they are, and see to the
- * others instead; and those come so much later than they could, in seconds. */
-const LEAVES = { within: 600, fast: 120, near: 260, late: 1 } as const;
+ * others instead; but not if one of those is nearer by so much, as then it would be gone. And those come so much
+ * later than they could, in seconds. */
+const LEAVES = { within: 600, fast: 120, near: 260, lost: 150, late: 0.6 } as const;
 
 /** From so near on whoever is on the way there is about to get it. */
 const SEEKS = 900;
 /** Whoever has it is on the way home, so the others do not run after them but cut them off: that is how fast both of
- * them are, and no nearer to the dome than so. From so near on one goes for them as for anybody. */
-const CUTS = { fast: 470, least: 380, before: 60, from: 420 } as const;
+ * them are, and no nearer to the dome than so. From so near on one goes for them as for anybody. Nobody gets to them
+ * in time from further off than that, or with so much more than their way to go to where they are at home. */
+const CUTS = { fast: 470, least: 380, before: 60, from: 420, most: 1700, sooner: 1.12 } as const;
 
 const STATES = ['none', 'comes', 'lies', 'held', 'flies'] as const;
 
@@ -116,10 +118,20 @@ export class Bone {
     );
   }
 
-  /** Whether whoever drives here is to go for it: nobody has it, or one of the others. */
+  /** Whether whoever drives here is to go for it: nobody has it, or one of the others whom they can stop yet. */
   get calls(): boolean {
     const { holder, bout, game } = this;
-    return this.out && (!holder || bout.foes(game.me, holder));
+    if (!holder) return this.out;
+    return bout.foes(game.me, holder) && this.stops(game.me, holder);
+  }
+
+  /** Whether somebody gets to whoever has it before those are home. */
+  private stops(v: Vehicle, o: Vehicle): boolean {
+    const home = this.bout.home(o);
+    const far = Math.hypot(o.x - v.x, o.y - v.y);
+    if (!home || far < CUTS.from) return true;
+    const way = Math.hypot(home.x - o.x, home.y - o.y) - home.r;
+    return far < CUTS.most && Math.hypot(home.x - v.x, home.y - v.y) - home.r < way * CUTS.sooner;
   }
 
   /** How high over the ground what one sees of it goes. */
@@ -177,11 +189,11 @@ export class Bone {
     [this.x, this.y, this.z] = [x, y, COMES.from];
     [this.holder, this.pile, this.to, this.age, this.sore] = [null, null, null, 0, 0];
     this.pays = WORTH.solo;
-    this.told.comes++;
     this.now('comes');
     game.noise('whistle', x, y, 1);
     game.noise('prize', game.me.x, game.me.y, 0.8);
-    game.news.push({ text: 'GOLDEN BONE!', big: true, tone: 'good' });
+    // the first one is told in words: from then on its light, that sound and the arrow say so
+    if (!this.told.comes++) game.news.push({ text: 'GOLDEN BONE!', big: true, tone: 'good' });
   }
 
   /** By how many seconds those who drive are too late there, or too early: of each side the one that is the
@@ -487,9 +499,19 @@ export class Bone {
     // nobody stands about and waits for it to come down
     const till = this.state === 'comes' ? COMES.takes - this.t : -this.t;
     if (far / SEEMS.fast < till + (foe ? LEAVES.late : -SEEMS.early)) return null;
-    if (theirs && !foe && game.people.some((p) => this.heads(p, x, y, far + LEAVES.within)))
-      return null;
+    if (theirs && !foe && this.left(x, y, far + LEAVES.within)) return null;
     return { x, y, cubes: SEEMS.lies };
+  }
+
+  /** Whether it is left to one of the people: they are on the way there, and as near as any of the others. */
+  private left(x: number, y: number, most: number): boolean {
+    const { game, bout } = this;
+    const off = (v: Vehicle): number => Math.hypot(x - v.x, y - v.y);
+    return game.people.some(
+      (p) =>
+        this.heads(p, x, y, most) &&
+        !game.vehicles.some((o) => bout.foes(p, o) && o.alive && off(o) < off(p) - LEAVES.lost),
+    );
   }
 
   /** Whether one that somebody drives is on the way to a place, from no further off than that. */

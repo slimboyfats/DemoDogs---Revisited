@@ -100,7 +100,7 @@ const SCENES = {
  * giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who pushed it), which tower of the
  * canyon goes over (`topples`: the one nearest to x, y, which way, who did that) and which of its two
  * trains is robbed (`robs`: and how far its engine is along the line, which wagon bursts, by whom),
- * where the catfish of the lake comes up (`leaps`: x, y, which way, and who has its bait), and the
+ * where the catfish of the lake comes up (`leaps`: x, y, which way, and who has the golden bone), and the
  * camera. Or it is over, and those stand on the podium (`best`).
  */
 const ARENAS = {
@@ -157,7 +157,7 @@ const ARENAS = {
     at: 0.42,
     camera: { at: [-630, -600, 14], away: 400, tilt: 0.07, heading: -0.6, lens: 0.86 },
   },
-  // out of the ice it comes, right behind whoever has its bait
+  // out of the ice it comes, right behind whoever has the golden bone
   lake: {
     ride: 'bruiser',
     cars: { bruiser: [-373, -173, 3.36, 430, 70] },
@@ -282,9 +282,10 @@ function shoot({ scene, size, big, link }) {
     }
     if (scene.leaps) {
       const [x, y, a, name] = scene.leaps;
-      const { wonder } = bout;
-      const who = game.vehicles.findIndex((v) => v.name === name);
-      wonder.takes(game.vehicles[who], who, -1);
+      const { wonder, bone } = bout;
+      bone.begins();
+      bone.takes(game.vehicles.find((v) => v.name === name));
+      wonder.follows(bone);
       // it has come from there, under the ice
       const [dx, dy] = [Math.cos(a) * 300, Math.sin(a) * 300];
       Object.assign(wonder, { x: x - dx, y: y - dy, z: -84, a, speed: 400 });
