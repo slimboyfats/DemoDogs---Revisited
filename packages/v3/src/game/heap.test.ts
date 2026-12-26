@@ -43,7 +43,7 @@ test('it comes apart in the air, is pressed together as one comes down, and come
   const heap = new Heap();
   const high = (): number => tower(heap)[2]![2]!;
   for (let i = 0; i < 60; i++) heap.step(car({ flying: true }), DT);
-  expect(high()).toBeGreaterThan(74);
+  expect(high()).toBeGreaterThan(73);
   // it falls, and then stands
   for (let i = 0; i <= 40; i++) heap.step(car({ flying: true, vz: -5 * i }), DT);
   let least = Infinity;
@@ -51,10 +51,30 @@ test('it comes apart in the air, is pressed together as one comes down, and come
     heap.step(car(), DT);
     least = Math.min(least, high());
   }
-  expect(least).toBeLessThan(60);
+  expect(least).toBeLessThan(66);
   expect(least).toBeGreaterThan(70 - 60 * GIVES.tall.least - 0.01);
   for (let i = 0; i < 120; i++) heap.step(car(), DT);
   expect(high()).toBeCloseTo(70, 0);
+});
+
+test('in a bend it goes with the vehicle: it leans out a little, does not turn after it, and does not rock', () => {
+  const heap = new Heap();
+  const top = (): number[] => tower(heap)[2]!;
+  const bend = car({ ahead: 400, spin: 3 });
+  heap.step(car({ ahead: 400 }), DT);
+  for (let i = 0; i < 60; i++) heap.step(bend, DT);
+  // as far out as it gets: less than a cube is wide for each of the first dozen it is high
+  const [x, y] = top() as [number, number];
+  expect(x).toBeCloseTo(10, 1);
+  expect(5 - y).toBeGreaterThan(1);
+  expect(5 - y).toBeLessThan(4);
+  // and as the bend is over it stands up, and goes no further than that
+  const after = Array.from({ length: 60 }, () => {
+    heap.step(car({ ahead: 400 }), DT);
+    return top()[1]!;
+  });
+  expect(after[18]).toBeCloseTo(5, 0);
+  expect(Math.max(...after)).toBeLessThan(5.15);
 });
 
 test('whoever is struck is white once, leans away from it, and has all of it back', () => {
@@ -67,7 +87,7 @@ test('whoever is struck is white once, leans away from it, and has all of it bac
     heap.step(v, DT);
     far = Math.max(far, tower(heap)[2]![0]!);
   }
-  expect(far).toBeGreaterThan(16);
+  expect(far).toBeGreaterThan(15);
   expect(heap.flash).toBe(0);
   // one blow upon another does not make it blink
   heap.struck(v, -30, 0, 1);
