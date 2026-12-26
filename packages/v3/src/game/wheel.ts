@@ -255,7 +255,8 @@ export class Wheel implements Wonder {
 
   comes(v: Vehicle): Coming | null {
     const at = this.finds(v);
-    return at && { x: this.x, y: this.y, in: Math.max(0, at[0] - R) / (this.speed || 1) };
+    const { x, y, speed } = this;
+    return at && { x, y, in: Math.max(0, at[0] - R) / (speed || 1), tall: true };
   }
 
   dodges(v: Vehicle, brave: boolean): WayOut | null {

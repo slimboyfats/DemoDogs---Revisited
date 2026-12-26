@@ -39,6 +39,8 @@ const IDLE = idle();
 export class Opening implements Seen {
   readonly crew = 1;
   readonly bout: { readonly arena: Arena };
+  /** Nothing comes at anybody yet. */
+  readonly ears = { leans: false };
   me: Vehicle;
   /** Seconds since one sees it, and when it came down. */
   time = 0;

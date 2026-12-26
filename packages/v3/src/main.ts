@@ -430,6 +430,9 @@ async function play(open: Site): Promise<void> {
   game.crowd = Number(query.get('field')) || null;
   // `?clear=none`: loose blocks, crumbs and blasts look as they did before
   game.clearer = query.get('clear') !== 'none';
+  // `?ears=none`: the dog at the wheel hears nothing first: beeps and words, as it was before
+  game.ears.on = query.get('ears') !== 'none';
+  game.ears.warned = set.warned;
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
@@ -668,6 +671,7 @@ async function play(open: Site): Promise<void> {
     if (!speaker && (navigator as Partial<Navigator>).userActivation?.hasBeenActive) wake();
     if (game.bout) set.rounds++;
     else set.raced++;
+    set.warned = game.ears.warned;
     keep(set);
     full.goes();
     settings.hidden = true;
