@@ -121,6 +121,8 @@ export class Cans {
         scrap.throws([...at], [...way, 60 + game.roll() * 90], M.charge, undefined, 0.15, -1, who);
       }
     }
+    // (of those that nobody drives one only sees that it is gone)
+    if (!v.driven) return;
     game.noise('can', c.x, c.y, v === game.me ? 1 : 0.4, Math.min(1, (has.n - 1) / HIGHEST));
     if (game.fx.seen(c.x, c.y)) game.fx.pops(c.x, c.y, z, v.vx, v.vy);
   }

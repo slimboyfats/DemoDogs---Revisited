@@ -878,6 +878,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   what one sees of it is worked out as it is drawn, and those cubes are off the pile meanwhile (`Load.lent`). Up there one is `aloof` as one is who
   flies: ask that for "nothing of the ground is under its wheels". A blow breaks it, there is none with the golden bone, and only who drives has one, so
   nobody has more to look at. Judge a change by whole rounds with and without it (two a minute, 1,000 blocks each, three in ten broken) and by films.
+- **On the way between a dome and the middle of a V3 arena there is always something to do by oneself that pays** (`?drive=none`: nothing of it). A slide that is held tears
+  blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more. Cans for the tank hang
+  in rows, one after another worth more blocks (game/cans.ts, world/rows.ts): in each half of every arena a `bend` out along the ground and an `arch` home through the air, just as high as
+  a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) has a ring of golden
+  blocks and a third of a tank (game/dodges.ts). It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
+  follow. Judge a change by whole rounds: the longest one sees nothing (4.3 s, 6.4 before) and gets nothing (5.1, 6.5), blocks a minute (as many as before) and what there is to watch.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
