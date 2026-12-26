@@ -59,13 +59,13 @@ export function bigTop(): Volume {
         return door ? 0 : paint;
       }
       if (z < 1) {
-        if (Math.abs(far - 21) < 1.6) return slice(dx, dy, 24) % 2 ? M.white : M.blue;
+        if (Math.abs(far - 21) < 1.6) return slice(dx, dy, 24) % 2 ? M.white : M.teal;
         return dice(x, y, 3) > 0.5 ? M.woodLight : M.sandDark;
       }
-      if (z < 2 && Math.abs(far - 21) < 1.6) return slice(dx, dy, 24) % 2 ? M.white : M.blue;
+      if (z < 2 && Math.abs(far - 21) < 1.6) return slice(dx, dy, 24) % 2 ? M.white : M.teal;
       // benches along the wall, and what the lion would sit on
       if (far > 25 && Math.abs(dy) > 10 && z < 2 + Math.floor((far - 25) / 3) * 2)
-        return Math.floor(far) % 3 === 1 ? M.blue : M.woodDark;
+        return Math.floor(far) % 3 === 1 ? M.teal : M.woodDark;
       if (far < 6 && z < 5) return z > 4 ? (star(dx, dy, 5) ? M.yellow : M.kerbRed) : M.kerbRed;
       return far < 1.2 ? M.wood : 0;
     }
@@ -123,7 +123,7 @@ export function carousel(): Volume {
     const far = Math.hypot(dx, dy);
     if (far > r + 2) return 0;
     const a = (Math.atan2(dy, dx) / TURN + 1) * 16;
-    const paint = Math.floor(a) % 2 ? M.white : M.blue;
+    const paint = Math.floor(a) % 2 ? M.white : M.teal;
     if (z < 3) {
       if (far > r) return 0;
       if (far > r - 1.4) return z < 2 && Math.abs((a % 1) - 0.5) < 0.14 ? M.lamp : M.kerbRed;
@@ -149,7 +149,7 @@ export function carousel(): Volume {
       return horse(u, w, z - (k % 2 ? 9 : 5), coat, gear);
     }
     const out = roof(z);
-    if (far > out || far < roof(z + 1) - 1.1) return z < eave + 1 && far < r ? M.sky : 0;
+    if (far > out || far < roof(z + 1) - 1.1) return z < eave + 1 && far < r ? M.mint : 0;
     return paint;
   });
   v.rod(2, top - 3, 50, c, c, 1.8, M.yellow).rod(2, 49, 52, c, c, 2.6, M.gold);
@@ -197,8 +197,8 @@ export function slide(): Volume {
     const low = from + (a % 1) * each;
     const on = low + Math.round((z - low) / each) * each;
     if (on < from || on > to) return 0;
-    if (z >= on - 1.2 && z < on) return far > 23.6 ? M.blue : M.yellow;
-    if (far > 23.6 && z >= on && z < on + 2.6) return M.blue;
+    if (z >= on - 1.2 && z < on) return far > 23.6 ? M.teal : M.yellow;
+    if (far > 23.6 && z >= on && z < on + 2.6) return M.teal;
     // what holds it up
     const post = Math.abs(((a * 8) % 1) - 0.5) * (TURN / 8) * far;
     return within(far, 22, 23.6) && post < 0.8 && z < on && on < from + each ? M.white : 0;
@@ -209,10 +209,10 @@ export function slide(): Volume {
 
 const BUMPERS = [
   [M.kerbRed, M.white],
-  [M.yellow, M.kerbRed],
-  [M.blue, M.yellow],
+  [M.pink, M.white],
+  [M.teal, M.yellow],
   [M.lime, M.white],
-  [M.purple, M.yellow],
+  [M.yellow, M.white],
 ] as const;
 export const DODGEMS = BUMPERS.length;
 
@@ -260,7 +260,7 @@ export function dodgem(i: number): Volume {
 
 // ---- stalls
 
-const STRIPES = [M.pink, M.sky, M.kerbRed, M.orange] as const;
+const STRIPES = [M.pink, M.mint, M.kerbRed, M.yellow] as const;
 export const BOOTHS = STRIPES.length;
 
 /** A round stall with a counter all about it, somebody in it, and what it sells on its roof, as big
@@ -376,7 +376,7 @@ function sells(v: Volume, c: number, i: number): void {
 
 // ---- what goes up, and what is given away
 
-const NOSES = [M.kerbRed, M.yellow, M.blue, M.lime, M.pink] as const;
+const NOSES = [M.kerbRed, M.yellow, M.teal, M.lime, M.pink] as const;
 
 /** A box of fireworks, their noses out of it: it goes up in one great bouquet. */
 export function fireworks(): Volume {
@@ -422,9 +422,9 @@ export function fireworks(): Volume {
 
 const WRAPS = [
   [M.kerbRed, M.yellow],
-  [M.blue, M.white],
+  [M.teal, M.white],
   [M.lime, M.kerbRed],
-  [M.purple, M.yellow],
+  [M.pink, M.white],
 ] as const;
 export const PRESENTS = WRAPS.length;
 

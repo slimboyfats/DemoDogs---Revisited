@@ -106,7 +106,7 @@ export function sandcastle(): Volume {
     if (z < 1 && Math.max(a, b) < 21) return dice(x, y) > 0.985 ? M.white : M.beachDark;
     return 0;
   });
-  const flags = [M.kerbRed, M.blue, M.yellow, M.lime, M.kerbRed] as const;
+  const flags = [M.kerbRed, M.teal, M.yellow, M.lime, M.kerbRed] as const;
   [
     [-15.5, -15.5, 17],
     [15.5, -15.5, 17],
@@ -125,7 +125,7 @@ export function sandcastle(): Volume {
 
 const SHADES = [
   [M.kerbRed, M.white, M.sky],
-  [M.blue, M.white, M.coral],
+  [M.teal, M.white, M.coral],
   [M.yellow, M.white, M.pink],
   [M.lime, M.white, M.butter],
 ] as const;
@@ -157,7 +157,7 @@ export function parasol(i: number): Volume {
       const [dx, dy, q] = [x - 8, y - 35, z - 5];
       if (Math.hypot(dx, dy, q) > 5) return was;
       const k = Math.floor((Math.atan2(dy, dx) / TURN + 1) * 6) % 3;
-      return q > 4 ? M.white : [M.kerbRed, M.white, M.blue][k]!;
+      return q > 4 ? M.white : [M.kerbRed, M.white, M.teal][k]!;
     },
     [2, 29, 0, 14, 41, 11],
   );
@@ -165,10 +165,10 @@ export function parasol(i: number): Volume {
 }
 
 const HUTS = [
-  [M.sky, M.white, M.kerbRed],
-  [M.butter, M.white, M.blue],
-  [M.pink, M.white, M.teal],
-  [M.mint, M.white, M.orange],
+  [M.mint, M.white, M.kerbRed],
+  [M.butter, M.white, M.teal],
+  [M.pink, M.white, M.kerbRed],
+  [M.mint, M.white, M.pink],
 ] as const;
 export const HUT = { long: 26, wide: 24, high: 34 } as const;
 export const HUTTED = HUTS.length;

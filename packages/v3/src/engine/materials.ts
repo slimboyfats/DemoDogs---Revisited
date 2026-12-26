@@ -205,10 +205,10 @@ const LIST = {
   cragLight: { color: '#c4bbbd', rough: 0.95, grain: 0.12, tough: 1.1 },
   cragPale: { color: '#e2dad3', rough: 0.95, grain: 0.1, tough: 1.1 },
   cragDark: { color: '#696380', rough: 0.95, grain: 0.15, tough: 1.1 },
-  solar: { color: '#2350b8', rough: 0.14, metal: 0.35, grain: 0.1, tough: 0.7 },
-  solarLight: { color: '#3d78e0', rough: 0.14, metal: 0.3, grain: 0.08, tough: 0.7 },
-  foil: { color: '#e9a62c', rough: 0.32, metal: 0.55, grain: 0.2, tough: 0.7 },
-  foilDark: { color: '#b87416', rough: 0.36, metal: 0.55, grain: 0.2, tough: 0.7 },
+  solar: { color: '#1c6b66', rough: 0.14, metal: 0.35, grain: 0.1, tough: 0.7 },
+  solarLight: { color: '#35a093', rough: 0.14, metal: 0.3, grain: 0.08, tough: 0.7 },
+  foil: { color: '#f2d06a', rough: 0.32, metal: 0.55, grain: 0.2, tough: 0.7 },
+  foilDark: { color: '#cfa644', rough: 0.36, metal: 0.55, grain: 0.2, tough: 0.7 },
   hull: { color: '#f4f4f2', rough: 0.35, grain: 0.05, tough: 1.1 },
   hullDark: { color: '#c9ccd3', rough: 0.4, grain: 0.07, tough: 1.1 },
   beach: { color: '#f3dfb6', rough: 1, grain: 0.34 },
@@ -223,8 +223,8 @@ const LIST = {
   iceLight: { color: '#d3f6e6', rough: 0.3, grain: 0.08, tough: 0.8 },
   iceWhite: { color: '#f3fcf8', rough: 0.5, grain: 0.05, tough: 0.8 },
   iceDark: { color: '#1c6a68', rough: 0.3, grain: 0.14, tough: 0.8 },
-  frost: { color: '#8fe6ff', rough: 0.12, glow: 0.1, grain: 0.1, tough: 0.5, shatters: true },
-  frostDark: { color: '#3aa6ee', rough: 0.12, glow: 0.08, grain: 0.1, tough: 0.5, shatters: true },
+  frost: { color: '#a6f4e0', rough: 0.12, glow: 0.1, grain: 0.1, tough: 0.5, shatters: true },
+  frostDark: { color: '#45c4ae', rough: 0.12, glow: 0.08, grain: 0.1, tough: 0.5, shatters: true },
   snow: { color: '#f3f8ff', rough: 1, grain: 0.05, groove: 0.8 },
   snowShade: { color: '#d6e4f5', rough: 1, grain: 0.07, groove: 0.8 },
   snowDeep: { color: '#bfd3ec', rough: 1, grain: 0.09 },
@@ -236,9 +236,9 @@ const LIST = {
   saltDark: { color: '#c4a980', rough: 1, grain: 0.3 },
   rinkRed: { color: '#e0646c', rough: 0.4, grain: 0.07 },
   rinkBlue: { color: '#46b3a0', rough: 0.4, grain: 0.07 },
-  cod: { color: '#4b4584', rough: 0.4, grain: 0.13, tough: 1.4 },
-  codDark: { color: '#2b2854', rough: 0.45, grain: 0.15, tough: 1.4 },
-  codLight: { color: '#7f74c4', rough: 0.4, grain: 0.11, tough: 1.4 },
+  cod: { color: '#633c93', rough: 0.4, grain: 0.13, tough: 1.4 },
+  codDark: { color: '#38225c', rough: 0.45, grain: 0.15, tough: 1.4 },
+  codLight: { color: '#a073d2', rough: 0.4, grain: 0.11, tough: 1.4 },
   codBelly: { color: '#efc3cf', rough: 0.5, grain: 0.08, tough: 1.4 },
   codSpot: { color: '#2ff0d2', rough: 0.4, glow: 0.7, grain: 0.05 },
   /** What the vehicles of the two sides are painted in, and nothing else (models/liveries.ts). Some of
@@ -252,8 +252,10 @@ const LIST = {
   /** Stripes: black ones and white ones, which a side has in a colour of its own. */
   stripe: { color: '#25262b', rough: 0.45, grain: 0.2 },
   stripeLight: { color: '#f1f0ea', rough: 0.4, grain: 0.06 },
-  /** Seats and shirts behind each home: pale, so that a vehicle of that side stands off them. Where
-   * nobody is at home they are `mint`: no vehicle of a side is. */
+  /** Seats where nobody is at home, and the shirts there: light, and no vehicle is of that colour. (As
+   * `mint`, but as easy to break as the seats of a home.) */
+  bench: { color: '#8ed2aa', rough: 0.85, grain: 0.07 },
+  /** The same behind each home: pale, so that a vehicle of that side stands off it. */
   benchBlue: { color: '#a3c6f5', rough: 0.85, grain: 0.07 },
   benchOrange: { color: '#ffc48c', rough: 0.85, grain: 0.07 },
   // the floor of a home, so pale that whoever is of its side stands out on it

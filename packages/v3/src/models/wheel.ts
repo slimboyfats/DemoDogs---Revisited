@@ -78,8 +78,8 @@ export function wheel(): Volume {
         c + Math.sin(t) * far,
       ];
       tube(v, at(6, a), at(r - 4, a), 1.5, M.white, true);
-      tube(v, at(22, a), at(r - 4, b), 0.9, M.sky, true);
-      tube(v, at(22, a + TURN / gondolas), at(r - 4, b), 0.9, M.sky, true);
+      tube(v, at(22, a), at(r - 4, b), 0.9, M.mint, true);
+      tube(v, at(22, a + TURN / gondolas), at(r - 4, b), 0.9, M.mint, true);
     }
   // what the gondolas hang on
   for (let k = 0; k < gondolas; k++) {
@@ -96,7 +96,7 @@ export function wheel(): Volume {
       const far = Math.hypot(dx, dz);
       if (far > 13) return was;
       if (side > 11) return star(dx, dz, 11.5) ? M.yellow : was;
-      return far > 11.6 ? M.white : M.blue;
+      return far > 11.6 ? M.white : M.kerbRed;
     },
     [c - 14, 0, c - 14, c + 14, wide, c + 14],
   );
@@ -145,11 +145,11 @@ export const cord = (): Volume => new Volume(1, 1, 1).shape(() => M.white);
 
 const PAINTS = [
   [M.kerbRed, M.redDark, M.white],
-  [M.orange, M.orangeDark, M.white],
+  [M.green, M.greenDark, M.white],
   [M.yellow, M.yellowDark, M.kerbRed],
   [M.lime, M.limeDark, M.white],
   [M.teal, M.tealDark, M.white],
-  [M.blue, M.navy, M.white],
+  [M.white, M.redDark, M.kerbRed],
   [M.purple, M.catDark, M.yellow],
   [M.pink, M.pinkDark, M.white],
 ] as const;
@@ -229,7 +229,7 @@ export function wheelStand(): Volume {
   for (const s of [-1, 1]) {
     const x = c + s * 16.5;
     for (const t of [-1, 1]) {
-      tube(v, [x, d + t * 25, 3], [x, d + t * 1.5, AXLE], 2.1, M.blue);
+      tube(v, [x, d + t * 25, 3], [x, d + t * 1.5, AXLE], 2.1, M.teal);
       tube(v, [x, d + t * 17.6, 20], [x, d - t * 10.4, 38], 1.1, M.white, true);
     }
     for (const [z, out] of [
@@ -259,7 +259,7 @@ export function wheelStand(): Volume {
   return v;
 }
 
-const AIRS = [M.kerbRed, M.yellow, M.blue, M.lime, M.pink, M.orange] as const;
+const AIRS = [M.kerbRed, M.yellow, M.teal, M.lime, M.pink, M.white] as const;
 export const BALLOONS = AIRS.length;
 
 /** One balloon, a light on its shoulder, its knot under it. */
