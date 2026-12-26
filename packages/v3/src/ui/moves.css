@@ -23,6 +23,23 @@
     calc(var(--y) + var(--spare) * var(--down));
 }
 
+/* ---- the first time what there is to do comes in from the side, and all that is about it is just there */
+#picker.comes #card {
+  animation: comes 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes comes {
+  from {
+    transform: translateX(100%);
+  }
+}
+@media (orientation: portrait) {
+  @keyframes comes {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
 /* ---- while an arena is built that one goes to from another: what it looks like, and what it is */
 #loading.shot {
   place-content: end start;

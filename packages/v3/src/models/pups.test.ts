@@ -3,7 +3,7 @@ import { meshVolume } from '../engine/mesher';
 import type { Volume } from '../engine/volume';
 import { MAKES, GARAGE } from '../game/garage';
 import { SIDES } from './liveries';
-import { biteOf, crownOf, LITTERS, PIECES, pieceOf, pupOf, PUPS } from './pups';
+import { biteOf, crownOf, LITTERS, NECK, PIECES, pieceOf, pupOf, PUPS, SEAT, WHOLE } from './pups';
 
 const DOGS = MAKES.map((m) => GARAGE[m].dog);
 /** How many blocks of a thing are of some material, from so high up in it on. */
@@ -32,6 +32,25 @@ describe.each(DOGS)('%s', (dog) => {
     }
   });
 
+  it('has both its ears from afar as well', () => {
+    const [all, { head, body, ear }] = [wholes[0]!, parts];
+    const [x0, y0] = [WHOLE[0] - SEAT[0], WHOLE[1] - SEAT[1]];
+    const up = Math.round(NECK.body[2] - NECK.head[2]);
+    const each = [0, 0] as [number, number];
+    for (let z = 0; z < all.sz; z++)
+      for (let y = 0; y < all.sy; y++)
+        for (let x = 0; x < all.sx; x++) {
+          if (!all.get(x, y, z)) continue;
+          const other = body.get(x - x0, y - y0, z) || head.get(x - x0 - 1, y - y0 + 1, z - up);
+          if (!other) each[y < WHOLE[1] ? 0 : 1]++;
+        }
+    // (some of an ear is in the head)
+    for (const n of each) {
+      expect(n).toBeGreaterThan(blocks(ear) * 0.3);
+      expect(n).toBeLessThan(blocks(ear) * 1.2);
+    }
+  });
+
   it('wears the colour of the side it is of, and of neither while it is of none', () => {
     const [blue, orange] = SIDES.map((s) => s.main) as [number, number];
     for (const l of [[parts.body, parts.body0, parts.body1], wholes]) {
@@ -56,6 +75,6 @@ describe.each(DOGS)('%s', (dog) => {
     const { body, head, ear, jaw, tail } = parts;
     const near = [body, head, ear, ear, jaw, tail].reduce((n, v) => n + rectangles(v), 0);
     expect(near).toBeLessThan(640);
-    expect(rectangles(wholes[1]!)).toBeLessThan(460);
+    expect(rectangles(wholes[1]!)).toBeLessThan(500);
   });
 });

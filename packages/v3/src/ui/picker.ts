@@ -34,11 +34,11 @@ export class Picker {
   taken: (make: Make) => boolean = () => false;
   /** Whether none of them can do more than drive yet: what each can is still in its present. */
   plain: () => boolean = () => false;
+  /** Who does what is asked for on it. It is there long before anybody is, and until then one can look
+   * through them all the same (`looked`). */
+  picks: Picks | null = null;
 
-  constructor(
-    private make: Make,
-    private readonly picks: Picks,
-  ) {
+  constructor(private make: Make) {
     for (const b of this.box.querySelectorAll<HTMLElement>('.step'))
       b.addEventListener('click', () => this.step(Number(b.dataset.by)));
     for (const m of MAKES) {
@@ -57,14 +57,14 @@ export class Picker {
       this.bars.push({ name: says, bar });
       $('#gauges').append(says, bar);
     }
-    this.where = new Where($('#where'), () => picks.elsewhere());
+    this.where = new Where($('#where'), () => this.picks?.elsewhere());
     const press = (id: string, does: () => void, first?: SVGElement): void => {
       const b = $(id);
       if (first) b.prepend(first);
       b.addEventListener('click', does);
     };
     press('#play', () => this.goes(), cube());
-    press('#anew', () => picks.anew());
+    press('#anew', () => this.picks?.anew());
     $('#online').prepend(sign(PAW));
     addEventListener('keydown', (e) => {
       if (this.box.hidden || document.querySelector('.sheet:not([hidden])')) return;
@@ -82,6 +82,18 @@ export class Picker {
 
   set open(on: boolean) {
     this.box.hidden = !on;
+    // (it comes in once, and is just there from then on)
+    if (!on) this.box.classList.remove('comes');
+  }
+
+  /** The one that is looked at. */
+  get looked(): Make {
+    return this.make;
+  }
+
+  /** It is the first thing there is, and comes in from the side. */
+  comes(): void {
+    this.box.classList.add('comes');
   }
 
   /** The world one is in, and the cup it is a round of, if it is one. A race and a mission are on no
@@ -108,7 +120,7 @@ export class Picker {
   private to(make: Make): void {
     if (make === this.make) return;
     this.make = make;
-    this.picks.look(make);
+    this.picks?.look(make);
     this.show();
   }
 
@@ -122,7 +134,7 @@ export class Picker {
 
   /** Off they go. */
   private goes(): void {
-    this.picks.play(this.make);
+    this.picks?.play(this.make);
   }
 
   /** Whether nobody else is on the grid. */

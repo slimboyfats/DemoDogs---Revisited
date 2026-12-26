@@ -21,8 +21,9 @@ export const GRAIN = 2;
  * phone more than one sees of them from there. */
 const OWN = 1;
 /** How pressing it is (`Pool.do`): what somebody will only look at some day comes after all that is missing in
- * the picture, and what they look at next before nearly all of that. */
-const RANK = { some: 0.5, next: -3.5e6 } as const;
+ * the picture, what drives in a round that begins before nearly all of that, and what they look at next as soon
+ * as a vehicle itself. */
+const RANK = { some: 0.5, drives: -3.5e6, next: -4e6 } as const;
 /** So many ms at the most does one wait for it who has waited for something already. */
 const LATE = 400;
 /** For so many faces of them there is room on the chip, those that were looked at last: all ten makes with
@@ -130,7 +131,7 @@ export class Fines {
     const { round } = this;
     for (const l of [...round.values()]) if (!names.includes(l.name)) this.forgets(r, l);
     this.next = now ? [] : [...new Set(names)].filter((name) => !round.has(name));
-    if (now) for (const name of names) this.lot(name, RANK.next, OWN);
+    if (now) for (const name of names) this.lot(name, RANK.drives, OWN);
     this.lights();
   }
 

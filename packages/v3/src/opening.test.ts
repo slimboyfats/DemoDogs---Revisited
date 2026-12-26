@@ -58,9 +58,15 @@ class Crew extends Pool {
   }
 }
 
+/** What a phone may take away from a page. */
+interface Canvas {
+  readonly gl: { isContextLost: () => boolean };
+}
+
 /** An arena one gets to while it is still being built. */
-function grows(name: WorldName): { r: Blank; world: Scene; layout: Layout } {
-  const r = Object.assign(new Blank(), { canvas: { width: 750, height: 290 }, built: true });
+function grows(name: WorldName): { r: Blank & Canvas; world: Scene; layout: Layout } {
+  const gl = { isContextLost: () => false };
+  const r = Object.assign(new Blank(), { canvas: { width: 750, height: 290 }, built: true, gl });
   const layout = new Layout(name);
   const world = new Scene(r as unknown as Renderer, new Crew(), layout, true);
   return { r, world, layout };
@@ -328,4 +334,21 @@ test('it does not wait for long until nothing moves', async () => {
     await nap();
   }
   expect(rests - now).toBeLessThan(450);
+});
+
+test('nothing is drawn any more once the phone has taken the picture away', () => {
+  const screen = new Screen();
+  const { r, world } = grows('arena');
+  const to = r as unknown as Renderer;
+  const stocks = new Stocks(to);
+  const none = new Fines(new Pool());
+  const opening = new Opening(to, world, (m) => stocks.of(m), null, 'bruiser', none);
+  opening.begins(() => undefined);
+  screen.shows(0.1);
+  const { time } = opening;
+  expect(time).toBeGreaterThan(0);
+  r.gl.isContextLost = () => true;
+  screen.shows(0.1);
+  expect(opening.time).toBe(time);
+  expect(screen.idle).toBe(true);
 });

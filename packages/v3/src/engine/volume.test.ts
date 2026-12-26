@@ -172,7 +172,7 @@ describe('sculpted three times as fine', () => {
     expect(Math.abs(blocks - Math.PI * r * r * 4)).toBeLessThan(6);
   });
 
-  it('a shape is asked about the middles of the cells of a block, all of them where it is not of one thing', () => {
+  it('a shape is asked about the middle of each cell of a block, once', () => {
     const asked = [0, 0, 0];
     const fine = finely(3, () =>
       // the first is of one thing, there is nothing in the second, and an edge goes through the third
@@ -183,8 +183,7 @@ describe('sculpted three times as fine', () => {
         return x < 1 || (x > 2 && y < 0.4) ? M.red : 0;
       }),
     );
-    expect(asked.slice(0, 2)).toEqual([9, 9]);
-    expect(asked[2]).toBeGreaterThanOrEqual(27);
+    expect(asked).toEqual([27, 27, 27]);
     expect(fine.count()).toBe(27 + 9);
   });
 

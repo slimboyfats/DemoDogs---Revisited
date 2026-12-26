@@ -55,9 +55,10 @@ import { Pads } from './ui/pads';
 import { Hud } from './ui/hud';
 import { Ink } from './ui/ink';
 import { keep, kept, whoami, withBones } from './ui/keep';
+import { landOf } from './ui/land';
 import { expected, Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
-import { Full, Watch } from './ui/phone';
+import { Full, minds, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Crowning } from './ui/podium';
 import { Poster } from './ui/poster';
@@ -90,8 +91,8 @@ import {
 const loading = $('#loading');
 const builds: Told = (done) => {
   loading.style.setProperty('--done', done.toFixed(3));
-  // whoever is new has no curtain but their own first screen
-  if (!early || !poster.open) return;
+  // (where the first screen is there from the beginning its button says so)
+  if (!early) return;
   early.told(done * (site0?.round ? FIRST : 1));
   early.step(1 / 60);
 };
@@ -99,6 +100,7 @@ const builds: Told = (done) => {
 const FIRST = 0.3;
 function hang(says: string): void {
   loading.querySelector('span')!.textContent = says;
+  loading.classList.remove('land');
   loading.hidden = false;
 }
 function curtain(name: WorldName): void {
@@ -120,6 +122,7 @@ function postcard(name: WorldName): void {
 function sorry(what: string): void {
   $('#poster').hidden = true;
   loading.textContent = what;
+  loading.className = '';
   loading.hidden = false;
 }
 addEventListener('error', (e) => sorry(e.message));
@@ -177,15 +180,22 @@ interface Site {
   readonly much: () => number;
 }
 
-/** Whether one is in an arena as soon as there is something to be seen of it, and all the rest comes up
- * round one (opening.ts). What the phone has laid in is there before that would be worth it; `?whole`:
- * never; and a script finds all of it there, or it says `?opens`. */
-const opens = (name: WorldName): boolean =>
-  pool.many &&
-  worldOf(name).arena?.sees !== undefined &&
-  !pool.laid.has(name) &&
-  !['whole', 'auto', 'still'].some((s) => query.has(s)) &&
+/** Whether somebody looks at the page: a script finds all of it there and nothing before that, or it says
+ * `?opens`; `?whole`: so does everybody. */
+const live =
+  !['whole', 'auto', 'still', 'show'].some((s) => query.has(s)) &&
   (!navigator.webdriver || query.has('opens'));
+/** Whether one is in an arena as soon as there is something to be seen of it, and all the rest comes up
+ * round one (opening.ts). What the phone has laid in is there before that would be worth it. */
+const opens = (name: WorldName): boolean =>
+  live && pool.many && worldOf(name).arena?.sees !== undefined && !pool.laid.has(name);
+
+// `?mood=golden`: it is always that hour in an arena, `?mood=none`: always its own day
+const days = new Days(set.been, query.get('mood') ?? '');
+/** What there is to be seen of the first one from the beginning, with all there is to do lying over it, and no
+ * curtain (ui/land.ts). */
+const { hours } = worldOf(first);
+const land = live && hours ? landOf(first, days.next(first, hours).name) : undefined;
 
 /** As long as there is nothing to be seen of it what one drives comes before anything else, then the ground
  * one sees, and only then all that stands on it. */
@@ -243,24 +253,50 @@ const worn = wearOf(set.stash.wears);
 /** The one the page opens with: they are at that before there is anything to draw a picture with. */
 let site0: Site | null = null;
 if (!query.has('show')) {
-  curtain(first);
+  if (land) {
+    loading.dataset.land = land;
+    loading.classList.add('land');
+  } else curtain(first);
   const { hat, paint } = worn;
   const look = lookOf(ride, hat, paint ? inPaint(ride, paint) : ride);
   site0 = site(first, builds, [...rides(ride), ...hatOf(hat)], () => {
     if (!still) fines.readies(look);
   });
 }
-// (while the builders are on their way there is nothing to do but this)
-for (const c of document.querySelectorAll<HTMLCanvasElement>('.logo'))
-  logo(c, Math.min(300, innerWidth * (innerWidth > innerHeight ? 0.29 : 0.62)));
-if (site0) await pool.there;
+/** What it is called is painted on the first screen while the builders are on their way, and wherever else it
+ * stands once there is time for that. */
+const logos = new Set(document.querySelectorAll<HTMLCanvasElement>('.logo'));
+const named = (on = 'body'): void => {
+  for (const c of logos)
+    if (c.closest(on) && logos.delete(c))
+      logo(c, Math.min(300, innerWidth * (innerWidth > innerHeight ? 0.29 : 0.62)));
+};
+named(land && (poster.open ? '#poster' : '#picker'));
+const full = new Full(set.full, (wants) => {
+  set.full = wants;
+  keep(set);
+});
+/** Where one picks what to drive. All there is to do on the first screen is there before there is anything
+ * behind it, and before the page is busy with that: whatever is tapped `early` hears of. */
+const picker = new Picker(ride);
+if (land) {
+  early ??= new Early(AT_ONCE, goesTo(), asked() ? expected() : undefined);
+  offers(set.stash.fresh);
+  picker.plain = () => !begun && firsts.box.lacks.has('trick');
+  picker.at(first, begun ?? null);
+  picker.comes();
+  picker.open = !poster.open;
+  document.body.classList.toggle('unpacks', firsts.on);
+}
+/** Until that is on the screen (nothing is where nobody looks at the page). */
+const painted = new Promise<void>((next) => {
+  requestAnimationFrame(() => setTimeout(next));
+  setTimeout(next, land ? 100 : 0);
+});
+if (site0) await Promise.all([pool.there, painted]);
 
 const canvas = $<HTMLCanvasElement>('#view');
-// a phone takes the picture away from a page that was left for a while
-canvas.addEventListener('webglcontextlost', () => {
-  sorry('The picture is gone. Tap to start again');
-  addEventListener('pointerup', () => location.reload(), { once: true });
-});
+minds(canvas, sorry);
 /** Points of the screen's picture to one of the page's: one for each of the screen's, or everything is
  * blurred a little as it is stretched to fit. */
 let finest = 1;
@@ -340,8 +376,6 @@ async function play(open: Site): Promise<void> {
   const stocks = new Stocks(r);
   stocks.sides = query.get('sides') !== 'none';
   stocks.mine = query.get('mine') !== 'side';
-  // `?mood=golden`: it is always that hour in an arena, `?mood=none`: always its own day
-  const days = new Days(set.been, query.get('mood') ?? '');
   // what one wears is made along with all the rest
   const { paint, hat } = worn;
   const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
@@ -358,10 +392,6 @@ async function play(open: Site): Promise<void> {
   };
   /** Whether what one drives has no trick yet. */
   const plain = (): boolean => !online && !own && firsts.box.lacks.has('trick');
-  const full = new Full(set.full, (wants) => {
-    set.full = wants;
-    keep(set);
-  });
   const touched = (e: Event): void => {
     if (!(e.target as Element).closest('[data-full]')) full.goes();
   };
@@ -447,9 +477,11 @@ async function play(open: Site): Promise<void> {
     if (worldOf(name).arena) set.arena = name;
   };
   likes(first);
-  const picker = new Picker(ride, {
+  picker.picks = {
     look: (m) => {
       if (opening) return looks(m);
+      // (there is none to be seen yet, and once there is it is that one)
+      if (early) return;
       if (online) return online.drives(m);
       void picks(m);
     },
@@ -465,7 +497,7 @@ async function play(open: Site): Promise<void> {
       takes({ from: here(rules), done: [] });
       pick();
     },
-  });
+  };
   picker.plain = plain;
   poster.goes = () => {
     if (!asked()) return void wipe.over(() => start(game.mark.make));
@@ -501,12 +533,15 @@ async function play(open: Site): Promise<void> {
   if (open.round) {
     const [there] = await Promise.all([founds(open, ride, hat), painting]);
     [world] = there;
-    offers(set.stash.fresh);
     const stock = (make: Make): Stock => stocks.of(make, make === ride && paint ? paint : null);
     from = await looksOn(there, open, builds, [stock, hat, goesTo()], () => {
       loading.hidden = true;
+      if (picker.looked !== mine) looks(picker.looked);
     });
-  } else world = await lay(open);
+  } else {
+    world = await lay(open);
+    mine = picker.looked;
+  }
   await painting;
   const game = new Game(r, pool, mine, undefined, world, stocks, days, still);
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
@@ -762,9 +797,12 @@ async function play(open: Site): Promise<void> {
   };
   /** The game is there, and does what was asked for before there was anybody to hear it. */
   const takesOver = (): void => {
+    named();
     opening = null;
     game.drop = DROP;
     void dressing.readies(game.mark.make);
+    // (somebody may have picked another one while there was none to be seen)
+    if (!online && picker.looked !== game.mark.make) void picks(picker.looked);
     // (what was tapped is done now, and not kept for later once more)
     const was = early;
     early = null;
@@ -1408,6 +1446,8 @@ async function play(open: Site): Promise<void> {
     addEventListener(e, () => (stirred = performance.now()), { passive: true });
   const dozes = shows<boolean>((now) => document.body.classList.toggle('dozes', now));
   const loop = (t: number): void => {
+    // the phone took the picture away (`minds`): all that is drawn from then on goes wrong, and piles up
+    if (r.gl.isContextLost()) return speaker?.sleeps();
     requestAnimationFrame(loop);
     const from = performance.now();
     picture(t);

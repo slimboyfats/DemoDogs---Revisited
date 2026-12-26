@@ -283,19 +283,24 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   of blocks when it is made, what one looks at first (`Scene.grows`, `inView`, world/rising.ts), while one picks a vehicle. PLAY fills up until it is all
   there, and what was tapped before there was anybody to hear it is done then (ui/early.ts). What the phone has kept is there at
   once, with nothing coming up (`opens` in main.ts). So whatever is new in an arena has to `grow` too, and to cost the page nothing before that picture.
+  Before that the arena itself is there, soft, from the first paint on and long before any script (ui/land.css: a picture of 52 points by 20 for each
+  arena at each hour, in the sheet itself; `keep` writes down which one is next, ui/land.ts), and the whole first screen lies over it (`land` in main.ts) before the
+  page makes anything else: what has no `picks` yet waits in `Early`. A new hour, sky or floor needs its picture made anew (`lands.sh` in `tools/w/opens` of
+  the shared folder; land.test.ts tells if one is missing, not if it is old), and a new button on that screen is to be tried with nothing behind it (`soontap.mjs` there).
 - **What opens a V3 page fast is an order.** The builders are sent for long before the page has read the rest of the
   game (work/crew.ts; builders.ts, for the web and for a page in one file), and each says `HERE` before it has either; the page
   waits for that before anything long, as one just sent for hears of no job while the page is busy.
   Whatever a script works out as it is read, every page and every builder waits for, in whatever arena: have it done
   once somebody asks. A world is laid out first, as plain data (`Layout` in world/layout.ts), and only what stands in it
   is sculpted (`needs` in work/shelf.ts), the longest first: a world's `things` lists what its rules put up later and
-  nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. Each thing goes to the chip as
+  nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. What one holds, wears or lets go has
+  no look from afar, as nobody sees any (`NEAR` in work/shelf.ts). Each thing goes to the chip as
   it comes (`soon`). What lies far off is there roughly, then quickly, then finely (`Vista` in world/vista.ts), and goes to the
   chip in one picture of twelve (`EVERY` in engine/plain.ts), as each time makes all its smaller copies anew. What a
   vehicle looks like is made once for the whole visit (`Stocks` in game/stocks.ts). What a chip has to answer keeps the
   page waiting: ask once (`ASKED` in engine/renderer.ts, `Kept.tries`), and have its programs made a few at a time (`primes`,
   `readies`). In a round half of the builders are kept free for what breaks (`LEISURE` in work/pool.ts). Judge a change by how long it is until the
-  curtain goes up and until PLAY is there, in turns with the one before, on a very first visit, after an update and later (`vs.mjs`, `later.mjs`),
+  curtain goes up and until PLAY is there, in turns with the one before, on a very first visit, after an update and later (`vs2.mjs`, `later.mjs`),
   and how long what broke waits (`waits.mjs`, all in `tools/w/opens` of the shared folder).
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
@@ -742,7 +747,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. In a big window with a mouse all of
   it is bigger by `--big` (ui/big.css), and what is painted on a canvas asks `fine()` how finely. FULL SCREEN is `Full` (ui/phone.ts):
-  whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
+  whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. A phone may take the picture away
+  from a page that was left for a while: nothing draws from then on, or it would pile up, and the page loads itself anew as one is back (`minds`). `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow. What is
@@ -993,6 +999,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
   is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
   moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
+  `sits`); one builder makes it all (`sculptor` in work/pool.ts), but for what somebody waits for with nothing else to look at
+  (`AT_ONCE`): with that left to the one, the car on the first screen was coarse on a slow phone. A guess about a block by some of its cells saves nothing: each is asked about.
   `sits`); one builder makes it all (`sculptor` in work/pool.ts).
 - **Whoever is home in a V3 arena sees their own car there, and what they brought** (game/planet.ts, its numbers at the top). A planet is whole and never thinned to dots: it
   opens where it stands between the eye and one's own vehicle (`OPENS`, `GATE`), and is whole again a moment later. Of a load no more than 70 blocks go round it at a time (`COMES.most`), all others

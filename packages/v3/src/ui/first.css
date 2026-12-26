@@ -12,11 +12,11 @@
   cursor: pointer;
   z-index: 1;
 }
-/* until there is a world to be seen the curtain hangs behind it, and says nothing */
-#poster:not([hidden]) ~ #loading {
-  z-index: 0;
+/* where there is a curtain until there is a world to be seen it hangs behind it, and says nothing */
+#loading:has(~ #poster:not([hidden])) {
+  z-index: auto;
 }
-#poster:not([hidden]) ~ #loading > * {
+#loading:has(~ #poster:not([hidden])) > * {
   display: none;
 }
 #poster .logo {

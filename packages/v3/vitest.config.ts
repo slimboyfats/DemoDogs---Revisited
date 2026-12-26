@@ -8,5 +8,7 @@ export default defineProject({
     hookTimeout: 60_000,
     // the same sums as on the page
     setupFiles: './src/engine/exact.ts',
+    // every other sheet is empty to a test
+    css: { include: /land\.css/ },
   },
 });

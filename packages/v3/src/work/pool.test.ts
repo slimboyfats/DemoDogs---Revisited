@@ -55,16 +55,32 @@ describe('the pool of builders', () => {
     expect(names(all[0]!).slice(0, 3)).toEqual(['m0', 'm2', 'm4']);
   });
 
-  it('has them look for a vehicle in finer blocks even where no arena is laid in', () => {
+  it('sends nobody to look for anything where nothing was ever put away', () => {
     const { pool: p, all } = pool(1);
     const does = (job: Job): void => p.do(job, () => undefined);
-    does({ kind: 'thing', name: 'crate-wood', afar: true });
+    const looks = (): boolean[] => all[0]!.has.map((h) => h.looks);
+    does({ kind: 'fine', name: 'mule', n: 2 });
+    expect(looks()).toEqual([false]);
     all[0]!.finishes();
-    does({ kind: 'fine', name: 'mule', n: 3 });
-    expect(all[0]!.has.map((h) => h.looks)).toEqual([true]);
-    all[0]!.finishes();
-    does({ kind: 'thing', name: 'crate-wood', afar: true });
-    expect(all[0]!.has.map((h) => h.looks)).toEqual([false]);
+    p.laid.add('arena');
+    does({ kind: 'fine', name: 'mule', n: 2 });
+    expect(looks()).toEqual([true]);
+  });
+
+  it('has what somebody waits for with nothing else to look at made by whoever is free', () => {
+    const { pool: p, all } = pool(3);
+    const does = (job: Job, rank: number): void =>
+      p.do(
+        job,
+        () => undefined,
+        () => rank,
+      );
+    does({ kind: 'vehicle', make: 'mule' }, -4e6);
+    for (const name of ['mule', 'arms-hoof']) does({ kind: 'fine', name, n: 2 }, -4e6);
+    expect(all.map((b) => b.has.length)).toEqual([1, 1, 1]);
+    // and all else by whoever made the vehicle
+    does({ kind: 'fine', name: 'wasp', n: 1 }, -3e6);
+    expect(names(all[0]!)).toContain('wasp');
   });
 
   it('has all that is seen from near by made by whoever made the vehicle, and the ground by the others', () => {
