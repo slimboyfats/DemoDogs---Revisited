@@ -2726,7 +2726,7 @@ export class Game {
     const back = Number(kind !== 'mech');
     const [dx, dy] = [-Math.cos(a), -Math.sin(a)];
     const { trail } = this.finery.of(is);
-    const from = tailOf(v, is.tick);
+    const from = tailOf(v, is.tick, this.sides.smoke(is));
     const flame = this.sides.flame(is);
     if (trail) leaves(fx, trail, from);
     // there is less fire to be seen where something else flies out
@@ -2915,7 +2915,7 @@ export class Game {
   /** The fire at its pipes glows. */
   private flares(v: Vehicle): void {
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
-    const [, m] = this.sides.flame(v);
+    const [, , m] = this.sides.flame(v);
     for (const [i, [px, py, pz]] of v.spec.pipes.entries()) {
       const back = px - 7;
       const much = 0.42 + 0.1 * Math.sin(this.time * 47 + i * 2);

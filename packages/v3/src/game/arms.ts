@@ -1,10 +1,12 @@
 import { grown, within, type Area } from '../engine/area';
 import { M } from '../engine/materials';
 import { chain, rotation, translation, apply, type Mat4, type Vec3 } from '../engine/math';
+import type { Mesh } from '../engine/mesher';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { BLADE } from '../models/arms';
 import { DRUM, LASER, MISSILE, RAILS } from '../models/arsenal';
 import { MOUTHS, RACK, TOP } from '../models/gadgets';
+import { shot, SIDES } from '../models/liveries';
 import type { Arm } from '../models/pickups';
 import { thing } from '../work/shelf';
 import { turn } from '../world/course';
@@ -18,6 +20,7 @@ import { Hooks, lies } from './hooks';
 import { Lasers } from './lasers';
 import { Missiles, SMALL } from './missiles';
 import { Raids } from './raids';
+import type { Looks } from './sides';
 import { Twisters } from './twisters';
 import type { Prey, Vehicle } from './vehicle';
 import { Waves } from './waves';
@@ -129,7 +132,7 @@ export class Arms {
   private readonly balls: Balls;
   private readonly tip: Handle;
   private readonly rail: Handle;
-  private readonly looks: Readonly<Record<Arm, Handle>>;
+  private readonly looks: Readonly<Record<Arm, Looks>>;
   /** Those that hold the button down in this step. */
   private readonly held = new Set<Vehicle>();
   /** For how many seconds each of them has had nothing. */
@@ -141,11 +144,14 @@ export class Arms {
     private readonly game: Game,
   ) {
     const saw = makeModel(r, 'arms-saw', thing('arms-saw'), { hold: 'loose', mass: 0.1 });
-    const look = (name: Arm): Handle =>
-      r.upload(thing(`arms-${name}`).mesh, PASS.picture | PASS.sun);
+    const look = (name: Arm): Looks => {
+      const { mesh } = thing(`arms-${name}`);
+      const made = (m: Mesh): Handle => r.upload(m, PASS.picture | PASS.sun);
+      return [made(mesh), ...SIDES.map((_, k) => made(shot(mesh, k)))];
+    };
     this.looks = {
       flame: look('flame'),
-      saw: saw.h,
+      saw: [saw.h, saw.h, saw.h],
       strike: look('strike'),
       twister: look('twister'),
       salvo: look('salvo'),
@@ -474,7 +480,7 @@ export class Arms {
       this.game.shown(v).settle().part(core.part).m,
       translation(nx, ny, nz + (v.load?.over ?? 0)),
     );
-    const h = this.looks[kind];
+    const h = this.game.sides.look(this.looks[kind], v);
     if (kind === 'twister')
       r.draw(h, chain(on, rotation(2, time * 7), translation(-TOP.wide / 2, -TOP.wide / 2, 0)));
     else if (kind === 'salvo') {

@@ -1,5 +1,7 @@
 import { linear, M, MATERIALS, materialOf } from '../engine/materials';
+import type { Handle } from '../engine/renderer';
 import type { Flame } from '../fx/effects';
+import { SMOKES, type Smoke } from '../fx/trails';
 import { SIDES } from '../models/liveries';
 import { worldOf, type WorldName } from '../world/worlds';
 import type { Game } from './game';
@@ -32,10 +34,13 @@ export const tinted = (dye: Dye | null | undefined, m: number, own: number): num
 
 const TEAMS = SIDES.map(({ dark, main, light, trim }) => dye(dark, main, light, trim));
 
+/** Something that is let go at somebody: by one who has no side, and by one of either. */
+export type Looks = readonly [none: Handle, ...of: Handle[]];
+
 /** What flies out behind whoever boosts: fire, and where there are sides that burns in their colours. */
 const FIRE: Flame = [M.fireHot, M.fireGold, M.flame];
 const FLAMES: readonly Flame[] = [
-  [M.white, M.sideBlueLight, M.sideBlue],
+  [M.sideBlueLight, M.sideBlue, M.sideBlue],
   [M.fireHot, M.sideOrangeLight, M.sideOrange],
 ];
 
@@ -88,6 +93,18 @@ export class Sides {
   flame(v: Vehicle): Flame {
     const side = this.livery(v.team);
     return side === null ? FIRE : FLAMES[side]!;
+  }
+
+  /** And smoke behind it of this, if its driver has won that. */
+  smoke(v: Vehicle): Smoke {
+    const side = this.livery(v.team);
+    if (side === null) return SMOKES[v.name as Make];
+    return [SIDES[side]!.main, SIDES[side]!.dark];
+  }
+
+  /** And of these one that they let go. */
+  look(all: Looks, v: Vehicle): Handle {
+    return all[(this.livery(v.team) ?? -1) + 1]!;
   }
 
   /** And this what is a side's. */

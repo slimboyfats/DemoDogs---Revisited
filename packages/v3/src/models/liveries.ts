@@ -65,11 +65,16 @@ const COATS: Readonly<Record<Paint, Dye>> = {
   tiger: { cupOrange: 'main', orangeDark: 'dark' },
 };
 
-/** What goes for what on one of a make, in a coat of paint or without, that is of a side. */
-function dyes(make: Make, paint: Paint | null, side: number): Uint8Array {
+/** And for what they let go at one another: all of that is red as long as it is nobody's. */
+const SHOTS: Dye = {
+  ...{ red: 'main', signalRed: 'main', kerbRed: 'main' },
+  ...{ redDark: 'dark', coral: 'light', sky: 'light' },
+};
+
+/** What goes for what in the colours of a side. */
+function table(all: Dye, side: number): Uint8Array {
   const to = Uint8Array.from({ length: 256 }, (_, m) => m);
   const of = SIDES[side]!;
-  const all: Dye = { ...LIVERIES[make], ...(paint && COATS[paint]) };
   for (const [name, tint] of Object.entries(all)) to[M[name as MaterialName]] = of[tint];
   return to;
 }
@@ -81,6 +86,9 @@ function dyed(mesh: Mesh, to: Uint8Array): Mesh {
   return { ...mesh, faces, ...(mesh.glass && { glass: dyed(mesh.glass, to) }) };
 }
 
+/** Something that is let go at somebody by one who is of a side. */
+export const shot = (mesh: Mesh, side: number): Mesh => dyed(mesh, table(SHOTS, side));
+
 /** One of a make, in a coat of paint or without, as it is on a side. */
 export function sided(
   { vehicle, shaped }: Assembled,
@@ -88,7 +96,7 @@ export function sided(
   paint: Paint | null,
   side: number,
 ): Assembled {
-  const to = dyes(make, paint, side);
+  const to = table({ ...LIVERIES[make], ...(paint && COATS[paint]) }, side);
   const vols = new Map<Volume, Volume>();
   const made = new Map<Volume, Shaped>();
   const vol = (v: Volume): Volume => {

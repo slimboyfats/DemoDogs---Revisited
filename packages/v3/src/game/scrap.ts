@@ -962,8 +962,7 @@ export class Scrap {
   // ---- the picture
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
-    const { time, bout, vehicles, sides } = this.game;
-    const hues = vehicles.map((v) => bout?.colour(v) ?? 0);
+    const { time, vehicles, sides } = this.game;
     const dyes = vehicles.map((v) => sides.of(v));
     const { cubes } = r;
     const fx = Math.sin(heading);
@@ -982,7 +981,7 @@ export class Scrap {
       const m = tinted(this.dyed(i, is, dyes), this.m[i]!, own);
       if (is === Is.Pulled) {
         const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
-        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hues[this.by[i]!]!, far);
+        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, far);
         continue;
       }
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
