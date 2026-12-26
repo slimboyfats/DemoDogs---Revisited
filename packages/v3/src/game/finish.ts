@@ -37,8 +37,15 @@ export class Finish {
     private readonly bout: Bout,
   ) {}
 
+  /** Whether whoever drives has their very first round (unpacks.ts): that stays as it is until it is over,
+   * and nobody else has a last run in it. */
+  private get calm(): boolean {
+    return this.game.box.first;
+  }
+
   /** How hot it is, 0 to 1. */
   get heat(): number {
+    if (this.calm) return 0;
     const { from, full } = HEATS;
     return Math.max(0, Math.min(1, (from - this.bout.left) / (from - full)));
   }
@@ -60,7 +67,8 @@ export class Finish {
 
   /** And how much more they are after somebody. */
   get hunts(): number {
-    return this.dares * (this.bout.teams && this.bout.left < STOPS.from ? STOPS.more : 1);
+    const stops = this.bout.teams && !this.calm && this.bout.left < STOPS.from;
+    return this.dares * (stops ? STOPS.more : 1);
   }
 
   step(dt: number): void {
@@ -96,6 +104,7 @@ export class Finish {
     if (!bout.teams || this.run >= RUN.most) return false;
     const [a, b] = [this.stands(0), this.stands(1)];
     const [first, behind] = [Math.max(a, b), a < b ? 0 : 1];
+    if (this.calm && behind !== game.people[0]?.team) return false;
     // whoever was behind has done it, or it is a draw
     if (this.run >= 0 && (behind !== this.behind || a === b)) return false;
     let more = Math.min(a, b);

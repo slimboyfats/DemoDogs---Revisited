@@ -335,9 +335,10 @@ export class Bout {
     return this.left <= (this.teams ? FINALE.left : LATE);
   }
 
-  /** How many each one counts for that is brought home now. */
+  /** How many each one counts for that is brought home now: in somebody's very first round one is one until
+   * it is over, or who was far ahead of them loses it in the last seconds and never knows why. */
   get times(): number {
-    return this.teams && this.late ? FINALE.times : 1;
+    return this.teams && this.late && !this.game.box.first ? FINALE.times : 1;
   }
 
   /** What each side has brought home. */
@@ -624,7 +625,7 @@ export class Bout {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
     if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true, extra: true });
-    if (this.teams && at(FINALE.left)) {
+    if (at(FINALE.left) && this.times > 1) {
       game.news.push({ text: 'HOME COUNTS DOUBLE!', big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
     }
