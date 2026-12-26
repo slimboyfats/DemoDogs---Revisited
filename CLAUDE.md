@@ -868,6 +868,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`tools/w/bone` in the shared folder): each side gets as many, whoever drives has had one in four rounds of five, one that gets home turns who is ahead in three rounds of
   four, who gets more of them wins three in five and not all, no more than one in four gets home with nobody near, and nobody goes without a block for longer than 7 s as a
   rule (8 on the moon and the lake).
+- **V3 unpacks itself for whoever is new** (game/unpacks.ts; alone only: with friends and in a cup all of it is there). Round one has one thing to do and one easy to
+  smash (`EASY`), and in each of the next five a giant present before one's nose (present.ts) has one thing more in it (`NEWS`). So what somebody has to learn asks `game.box.lacks`,
+  and what a round tells first is that present alone. The page: how far one is (ui/firsts.ts), PLAY AS SOMEBODY NEW in the settings and one's own game back after it (guest.ts), the first
+  screen (poster.ts, game/lures.ts), its board (gifts.ts), what hands do (ghost.ts). What one picks turns into its side's colours at PLAY (game/joins.ts); a gamepad finds each button by itself (pads.ts).
+  `?new=N`: after N rounds; `?presents=none`. Judge it as a stranger, by a picture every two seconds, and by rounds of a stand-in who is new (`tools/w/first` in the shared folder): they
+  win nine of ten, nine of ten, six of ten, are home with blocks within 15 s and have no more than six lines to read. Before a round there is one thing to read: a dare, a tip, or what to win.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
