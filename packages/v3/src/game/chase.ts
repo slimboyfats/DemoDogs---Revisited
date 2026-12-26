@@ -55,6 +55,10 @@ const CARRIED = { off: 0.3, in: 2.2 } as const;
  * than one to come back, softly at both ends; and it neither turns for it nor looks down more: that is what
  * makes one sick. */
 const LEANS = { back: 75, off: 0.2, upright: 0.15, loaded: 0.4, in: 7.5, out: 3.4 } as const;
+/** A round opens with the eye nearer to one's own vehicle, for a look at what one drives, and while the
+ * lights count it draws back from there to where it belongs: straight back and softly at both ends, as
+ * nothing is to turn there. How many times as far off it is at first, and for how many seconds. */
+const OPENING = { off: 0.7, takes: 2.7 } as const;
 /** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
  * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
  * higher, it may stand over the heads of those behind them, as far out as that. So many seconds
@@ -158,6 +162,8 @@ export class Chase {
   /** How far it leans back for something, 0 to 1, and how fast that changes. */
   private lean = 0;
   private leaning = 0;
+  /** For how much longer a round opens. */
+  private opening = 0;
   /** How much the wall behind has it up and nearer, 0 to 1, and how fast that changes; the shape of
    * the screen and how far out the driver wants it, as last asked for. */
   private press = 0;
@@ -177,8 +183,13 @@ export class Chase {
 
   jump(): void {
     this.there = false;
-    this.rush = this.turns = this.held = this.press = this.pressing = 0;
+    this.rush = this.turns = this.held = this.press = this.pressing = this.opening = 0;
     this.lean = this.leaning = 0;
+  }
+
+  /** A round begins. */
+  opens(): void {
+    this.opening = OPENING.takes;
   }
 
   private get looks(): Looks {
@@ -225,6 +236,7 @@ export class Chase {
     const stiff = leans ? LEANS.in : LEANS.out;
     this.leaning += (stiff * stiff * (Number(leans) - this.lean) - 2 * stiff * this.leaning) * dt;
     this.lean = Math.max(0, this.lean + this.leaning * dt);
+    this.opening = Math.max(0, this.opening - dt);
     this.presses(dt, me.vx, me.vy);
   }
 
@@ -267,8 +279,10 @@ export class Chase {
     // a phone held upright sees little to the sides: it stands further off
     const wide = Math.max(1, 1.15 / aspect);
     const leans = (LEANS.off + LEANS.upright * (wide - 1)) * lean;
+    const near = this.opening / OPENING.takes;
     const k =
       zoom *
+      lerp(1, OPENING.off, near * near * (3 - 2 * near)) *
       (1 + OPENS.by * this.open) *
       (1 + (BOOSTS.off - 1) * this.rush) *
       (1 + LOADED.off * full + leans * (1 - LEANS.loaded * full)) *
