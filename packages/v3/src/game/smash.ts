@@ -228,7 +228,9 @@ export class Smash {
    * `but` says so. */
   goal(v: Vehicle, c: Controls, but?: (x: number, y: number) => boolean): Goal | null {
     if (v.taken) return null;
-    const flips = c.jump && v.flying && v.hops > 0 && !this.game.world.air.slams;
+    const flips = c.jump && v.aloof && v.hops > 0 && !this.game.world.air.slams;
+    // over their heads on a road of one's own one goes where one points
+    if (!flips && v.road && c.boost) return null;
     if (!flips && (!c.boost || v.boost <= 0)) {
       if (c.want !== null) return this.thing(v, c.want, but);
       // whoever lets go of the keys means what is before the nose as it comes to rest
