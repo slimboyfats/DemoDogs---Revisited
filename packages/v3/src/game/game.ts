@@ -2920,9 +2920,9 @@ export class Game {
       load?.rides(is);
       if (!made) {
         if (load) {
-          const golden = this.bout?.bone?.shines(v) ?? 0;
-          const { flash } = load.heap;
-          r.flash(Math.max(golden, flash), golden > flash);
+          const { heap } = load;
+          heap.shine = this.bout?.bone?.shines(v) ?? 0;
+          r.flash(Math.max(heap.flash, heap.shine));
         }
         rig.draw(r, v.running);
         r.flash(0);

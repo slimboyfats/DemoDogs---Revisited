@@ -815,7 +815,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   in the end (`WORTH`): enough to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it. Rivals cut
   its bearer off on the way home and do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is
   nearer (`left`). Who gets away with it for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets
-  it, so people who just did are left alone for two seconds, and shine instead of blinking (`HOLDS`, `shines`).
+  it, so people who just did are left alone for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
   For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands on the way between dome and middle, not in the corners,
   and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. Judge a change by whole rounds with and without it, a new driver and a good one
   (`tools/w/bone` in the shared folder): each side gets as many, who gets more of them wins two rounds in three and not all of them, no more than one in four gets
