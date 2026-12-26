@@ -30,6 +30,7 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/src/ui/page.css" />
+    <link rel="stylesheet" href="/src/ui/land.css" />
     <link rel="stylesheet" href="/src/ui/arena.css" />
     <link rel="stylesheet" href="/src/ui/wear.css" />
     <link rel="stylesheet" href="/src/ui/stacks.css" />
@@ -52,9 +53,8 @@
       document.fonts.load("italic 900 15px 'Rubik'");
       try {
         const is = document.querySelector('#loading');
-        const land = localStorage.getItem('demodogs.v3.land');
         is.classList.toggle('land', !/[?&](world|still|auto|whole|show)\b/.test(location.search));
-        if (land) is.style.setProperty('--land', `url(${land})`);
+        is.dataset.land = localStorage.getItem('demodogs.v3.land') ?? '';
       } catch {}
     </script>
     <div id="names"></div>

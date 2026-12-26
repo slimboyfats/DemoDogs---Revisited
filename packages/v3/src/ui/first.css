@@ -122,11 +122,6 @@
 
 /* a phone held upright: what it is called over the car, what to do under it, where the thumb is */
 @media (max-aspect-ratio: 1/1) {
-  /* (from there one looks further down: the horizon is higher up) */
-  #loading.land:has(~ #poster:not([hidden])) {
-    background-position-y: 94%;
-    background-size: auto 130%;
-  }
   #poster {
     background: linear-gradient(0deg, #14264fe6, #14264fb3 22%, #14264f00 44%);
   }

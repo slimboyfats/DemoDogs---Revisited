@@ -278,9 +278,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   of blocks when it is made, what one looks at first (`Scene.grows`, `inView`, world/rising.ts), while one picks a vehicle. PLAY fills up until it is all
   there, and what was tapped before there was anybody to hear it is done then (ui/early.ts). What the phone has kept is there at
   once, with nothing coming up (`opens` in main.ts). So whatever is new in an arena has to `grow` too, and to cost the page nothing before that picture.
-  Before that the arena itself is there, soft, from the first paint on and long before any script (ui/land.ts: a picture of 52 points by 20 for each
-  arena at each hour, which one it is written down by `keep`), and the whole first screen lies over it (`land` in main.ts) before the page makes
-  anything else: what has no `picks` yet waits in `Early`. A new arena, hour, sky or floor needs its picture made anew (`lands.sh` in `tools/w/opens` of
+  Before that the arena itself is there, soft, from the first paint on and long before any script (ui/land.css: a picture of 52 points by 20 for each
+  arena at each hour, in the sheet itself; `keep` writes down which one is next, ui/land.ts), and the whole first screen lies over it (`land` in main.ts) before the
+  page makes anything else: what has no `picks` yet waits in `Early`. A new hour, sky or floor needs its picture made anew (`lands.sh` in `tools/w/opens` of
   the shared folder; land.test.ts tells if one is missing, not if it is old), and a new button on that screen is to be tried with nothing behind it (`soontap.mjs` there).
 - **What opens a V3 page fast is an order.** The builders are sent for long before the page has read the rest of the
   game (work/crew.ts; builders.ts, for the web and for a page in one file), and each says `HERE` before it has either; the page

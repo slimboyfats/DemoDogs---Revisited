@@ -93,43 +93,6 @@ ol {
   background: linear-gradient(var(--yellow) 0 0) no-repeat 0 0 / calc(var(--done, 0) * 100%) 100%
     #0b1734;
 }
-/* no curtain, but the arena itself, soft, until there is a picture that comes out of it (ui/land.ts): it lies
- * under the first screen, and its horizon where that picture has it, however high or wide the page is. (It is
- * bigger than that, as its rim is dark: there is nothing beside its last points for those to go over into) */
-#loading.land {
-  inset: -3%;
-  background: var(--land, url('./lands/arena-sunny.webp?inline')) 50% 36% / cover;
-  transition:
-    opacity 0.35s,
-    visibility 0s 0.35s;
-  z-index: auto;
-}
-#loading.land > :not(i) {
-  display: none;
-}
-/* (if it takes long until there is anything to do a block says that it is on its way) */
-#loading.land i {
-  width: 26px;
-  height: 26px;
-  background: var(--yellow);
-  box-shadow: 0 6px 0 #b98900;
-  animation: waits 0.5s 1.2s infinite alternate both cubic-bezier(0.3, 0, 0.6, 1);
-}
-#loading.land:is([hidden], :has(~ :is(#picker, #poster):not([hidden]))) i {
-  display: none;
-}
-@keyframes waits {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-#loading.land[hidden] {
-  display: grid !important;
-  opacity: 0;
-  visibility: hidden;
-}
-
 /* ---- slabs with a thick foot: whatever a finger is for */
 .slab {
   display: grid;
