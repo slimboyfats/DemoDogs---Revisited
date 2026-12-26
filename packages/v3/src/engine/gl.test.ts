@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bind, bindArray, shows } from './gl';
+import { bind, bindArray, corners, Program, shows } from './gl';
 
 /** A chip that writes down what it is told. */
 function chip(): { gl: WebGL2RenderingContext; said: string[] } {
@@ -10,6 +10,10 @@ function chip(): { gl: WebGL2RenderingContext; said: string[] } {
     TEXTURE_2D_ARRAY: 3,
     activeTexture: (unit: number) => said.push(`unit ${unit}`),
     bindTexture: (kind: number, tex: { is: string }) => said.push(`${kind} ${tex.is}`),
+    bindVertexArray: (l: { is: string }) => said.push(`corners ${l.is}`),
+    uniform2f: (name: string, a: number, b: number) => said.push(`${name} ${a} ${b}`),
+    uniform1i: (name: string, n: number) => said.push(`${name} ${n}`),
+    getUniformLocation: (_: unknown, name: string) => name,
   };
   return { gl: gl as unknown as WebGL2RenderingContext, said };
 }
@@ -41,4 +45,25 @@ test('one that is only read from need not be spoken to if it is there already', 
   // but whoever is to do something to it says so
   bind(gl, 1, a);
   expect(said).toEqual(['unit 1']);
+});
+
+test('corners stay until others are drawn', () => {
+  const { gl, said } = chip();
+  const [a, b] = [{ is: 'a' }, { is: 'b' }];
+  for (const l of [a, a, b, b, a]) corners(gl, l);
+  expect(said).toEqual(['corners a', 'corners b', 'corners a']);
+});
+
+test('a program is told no number twice', () => {
+  const { gl, said } = chip();
+  const all = new Proxy(gl, { get: (of, what) => Reflect.get(of, what) ?? (() => ({})) });
+  const p = new Program(all, 'tried', '', '', {});
+  p.two('at', 0, 0);
+  p.two('at', 0, 0);
+  p.two('at', 0, 1);
+  p.many('n', 3);
+  p.many('n', 3);
+  p.two('at', 0, 1);
+  p.two('at', 0, 0);
+  expect(said).toEqual(['at 0 0', 'at 0 1', 'n 3', 'at 0 0']);
 });

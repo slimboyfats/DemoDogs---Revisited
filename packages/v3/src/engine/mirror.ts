@@ -1,4 +1,4 @@
-import { bind, colorTarget, drop, Program, type Target } from './gl';
+import { bind, colorTarget, corners, drop, Program, shows, type Target } from './gl';
 import { lookAt, mul, perspective, type Mat4, type Vec3 } from './math';
 import { HEAD, SHEET_VS } from './shaders';
 
@@ -108,7 +108,7 @@ export class Mirror {
 
   /** The picture all that shines looks it up in. */
   offer(): void {
-    bind(this.gl, this.units.u_mirror, this.all.tex);
+    shows(this.gl, this.units.u_mirror, this.all.tex);
   }
 
   /** Have it anew, as it is about `eye`: `draws` draws what one sees through that matrix, in a picture
@@ -127,9 +127,8 @@ export class Mirror {
     const whole = (to: Target): void => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
       gl.viewport(0, 0, to.w, to.h);
-      gl.bindVertexArray(this.empty);
+      corners(gl, this.empty);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindVertexArray(null);
     };
     const lens = perspective(Math.PI / 2, 1, NEAR, FAR);
     for (const side of SIDES) {

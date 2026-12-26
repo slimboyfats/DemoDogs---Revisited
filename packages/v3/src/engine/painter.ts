@@ -17,6 +17,7 @@ import {
   SHUT,
   TAKEN,
   THROWN,
+  TOP,
 } from './shaders';
 
 /**
@@ -43,7 +44,6 @@ const side = (rim: number): string => (SQUARE + rim * 2).toFixed(1);
 const SOIL = `
 uniform usampler2D u_soil;
 uniform vec2 u_at;             // where the square's corner is in the world
-uniform float u_level;         // how high level ground is
 const int PAD = ${PAD};
 uvec4 soil(ivec2 c) {
   return texelFetch(u_soil, clamp(c, ivec2(0), ivec2(${SQUARE + PAD * 2 - 1})), 0);
@@ -60,6 +60,19 @@ const spread = (n: number): string => {
   return `vec2[${n}](${l.join(', ')})`;
 };
 
+/** A square of the ground from above, under all that stands on it: its colour as lit, and its height
+ * (engine/kept.ts, `rise`). */
+export const FLOOR_FS = `${HEAD}
+uniform usampler2D u_soil;
+uniform mediump sampler2D u_mats;
+in vec2 v_uv;
+out vec4 o_color;
+void main() {
+  uvec4 s = texelFetch(u_soil, ivec2(${PAD.toFixed(1)} + v_uv * ${SQUARE.toFixed(1)}), 0);
+  vec3 paint = texelFetch(u_mats, ivec2(s.r, 0), 0).rgb;
+  o_color = vec4(paint * paint * (0.55 + 1.15 * u_sun.z), (float(s.b) - u_level) / ${TOP.toFixed(1)});
+}`;
+
 /**
  * How much of the sun gets to a place of the ground, and how much of the sky. The shade of a thing
  * is as soft as the thing is high above where it falls.
@@ -67,12 +80,10 @@ const spread = (n: number): string => {
 export const LIGHT_FS = `${HEAD}
 ${LIGHTS}
 ${SOIL}
-uniform vec3 u_sun;
 ${SHADE}
 ${SHUT}
 uniform sampler2D u_tops;      // the sun's map of what stands still, as it is: how high things are
 uniform sampler2D u_round;
-uniform vec2 u_overAt;
 in vec2 v_uv;
 out vec4 o_color;
 const vec2 LOOK[10] = ${spread(10)};
@@ -95,7 +106,7 @@ void main() {
     for (int i = 0; i < 24; i++) sun += textureLod(u_still, vec3((q.xy + SOFT[i] * wide) * u_stillAt, q.z), 0.0);
     sun /= 24.0;
   }
-  float sky = open(textureLod(u_round, at * u_overAt, 0.0), z);
+  float sky = open(textureLod(u_round, at * u_stillAt, 0.0), z);
   o_color = vec4(sun, sky, 0.0, 1.0);
 }`;
 
@@ -162,13 +173,11 @@ export const PAINT_FS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${SOIL}
-uniform vec3 u_sun;
 uniform mediump sampler2D u_mats;
 uniform mediump sampler2D u_lit;       // the light, worked out before
 uniform mediump sampler2D u_even;      // what the ground is of about each block, and by how much
-uniform float u_fine;          // how many points of the picture go to a block
-uniform int u_stem;            // what the stalks of what grows here are made of
-uniform int u_tall;            // how high the highest of it is in this square
+uniform vec3 u_grows;          // how many points of the picture go to a block; what the stalks of what grows
+                               // in this square are made of, and how high the highest of it is
 in vec2 v_uv;
 out vec4 o_color;
 // how far behind it a thing hides the ground, for each block it is high: the eye looks down so steeply
@@ -210,7 +219,7 @@ void main() {
   // ---- what grows to the south of a place hides it: the first of it one meets on the way down
   float z = 0.0;
   bool face = false;
-  for (int i = min(${PAD - 1}, u_tall); i >= 0; i--) {
+  for (int i = min(${PAD - 1}, int(u_grows.z)); i >= 0; i--) {
     uvec4 T = soil(ivec2(c.x, c.y - i));
     float t = tall(T);
     if (t == 0.0 || T.b != base) continue;
@@ -246,7 +255,7 @@ void main() {
 
   // ---- what it is made of
   vec3 color;
-  if (high > 0.0) color = laid(face && z < high - 1.0 ? u_stem : int(S.r), float(S.g & 15u), rolls, line);
+  if (high > 0.0) color = laid(face && z < high - 1.0 ? int(u_grows.y) : int(S.r), float(S.g & 15u), rolls, line);
   else {
     // the four blocks whose middles lie about it: how near each is, what the ground is of there and
     // how surely, what the block itself is of and how light
@@ -288,7 +297,7 @@ void main() {
       if (int(S.r) == m && (lay < 0.25 || lay > 0.75)) shade = float(S.g & 15u);
       two[j] = laid(m, shade, rolls, line);
     }
-    color = b < 0 ? two[0] : mix(two[1], two[0], clamp(0.5 + (much.x - much.y) * u_fine, 0.5, 1.0));
+    color = b < 0 ? two[0] : mix(two[1], two[0], clamp(0.5 + (much.x - much.y) * u_grows.x, 0.5, 1.0));
   }
   color *= 1.0 + 0.16 * edge;
 
@@ -315,9 +324,6 @@ void main() {
 /** The ground in the picture: what was painted, and the shade of what moves. `far`: what lies further
  * off is there as a picture of its own (engine/plain.ts), and this goes over into it. */
 export const groundVS = (far = false): string => `${HEAD}
-uniform mat4 u_vp;
-uniform vec3 u_sun;
-uniform float u_level;
 ${TAKEN}
 ${HAIR}
 ${SHADE}
@@ -325,7 +331,7 @@ out highp vec3 v_uv;           // where on which picture
 flat out float v_near;         // and which fine one, if any
 out vec3 v_shadow;             // where in the map of what moves
 flat out float v_dusky;
-${far ? 'uniform vec3 u_eye;\nout highp vec3 v_at;' : ''}
+${far ? 'out highp vec3 v_at;' : ''}
 void main() {
   uvec4 Q;
   ivec2 at;
@@ -352,10 +358,7 @@ ${
   far
     ? `${LIGHTS}
 ${SHOWN}
-uniform vec3 u_sun;
-uniform vec4 u_fade;           // about which place, from how far off it on, and to where
 in highp vec3 v_at;            // where it is, and how far off
-uniform vec3 u_eye;
 ${HAZE}
 ${PLAINLY}
 ${LIVING}
@@ -366,8 +369,6 @@ ${ICE}`
 uniform mediump sampler2DArray u_paint;
 uniform mediump sampler2DArray u_near;
 uniform mediump sampler2DShadow u_shadow;
-uniform vec4 u_shadowAt;
-uniform mediump vec3 u_dusk;   // what colour shade is beside the light it is taken out of
 in highp vec3 v_uv;
 flat in float v_near;
 in vec3 v_shadow;
@@ -437,7 +438,6 @@ void main() {
 export const COAT_FS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
-uniform vec3 u_sun;
 ${SHADE}
 ${SHUT}
 ${THROWN}

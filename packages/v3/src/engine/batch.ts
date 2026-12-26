@@ -1,6 +1,6 @@
 import type { Area } from './area';
 import { facing, lit, stretches, TOPS } from './facing';
-import { bind, shows, texture, type Program } from './gl';
+import { bind, corners, shows, texture, type Program } from './gl';
 import type { Mat4, Vec3 } from './math';
 import { PASS, RUN, type Handle, type Page, type Store } from './store';
 
@@ -582,7 +582,7 @@ export class Batch implements Brush {
   show(p: Program, calls: readonly Call[], quads: number, faces: number): void {
     if (!calls.length) return;
     const { gl, tally } = this;
-    gl.bindVertexArray(this.store.corners);
+    corners(gl, this.store.corners);
     for (const { page, first, n, long } of calls) {
       shows(gl, quads, page.quadTex);
       shows(gl, faces, page.faceTex);
@@ -590,6 +590,5 @@ export class Batch implements Brush {
       gl.drawElementsInstanced(gl.TRIANGLES, long * 6, gl.UNSIGNED_SHORT, 0, n);
       tally.calls++;
     }
-    gl.bindVertexArray(null);
   }
 }
