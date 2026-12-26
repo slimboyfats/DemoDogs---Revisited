@@ -215,6 +215,12 @@ export class Arms {
     return first;
   }
 
+  /** The same for what there is no jumping over: a magnet on its chain, a laser. */
+  catches(v: Vehicle): Coming | null {
+    const [hook, ray] = [this.hooks.comes(v), this.lasers.comes(v)];
+    return hook && (!ray || hook.in < ray.in) ? hook : ray;
+  }
+
   /** The button is down. */
   hold(v: Vehicle): void {
     this.held.add(v);

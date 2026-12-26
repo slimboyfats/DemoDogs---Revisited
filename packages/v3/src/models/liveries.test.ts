@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { portrait } from '../engine/portrait';
+import { shaped as shape } from '../engine/shaped';
 import { Volume } from '../engine/volume';
 import { MAKES } from '../game/garage';
 import { PAINTS } from '../game/prizes';
 import { assembled, painted } from '../work/shelf';
 import type { Vehicle } from './kit';
-import { sided } from './liveries';
+import { SIDES, sided, type Tint } from './liveries';
 import { whole } from './portraits';
 
 /** Whose a colour is to the eye, by which way it lies from grey (in Oklab): 0 is blue, 1 is orange, and
@@ -52,6 +53,27 @@ describe.each(MAKES)('%s on a side', (make) => {
       expect(n[side], `side ${side}`).toBeGreaterThan(0.18);
       expect(n[1 - side], `the other than ${side}`).toBeLessThan(0.05);
     }
+  });
+
+  it('has a pattern in two tones, the same one on either side', () => {
+    const sides = [sided(own, make, null, 0), sided(own, make, null, 1)] as const;
+    const n: Record<Tint, number> = { main: 0, dark: 0, light: 0, trim: 0 };
+    for (const i of own.vehicle.parts.keys()) {
+      const [blue, orange] = sides.map(({ vehicle, shaped }) => {
+        const { vol } = vehicle.parts[i]!;
+        const faces = shaped.get(vol)!.mesh.faces.filter((_, f) => f % 4 === 0);
+        // what one sees of a block is what it is made of: all but some that lie over a gap, unseen
+        const anew = shape(vol).mesh.faces.filter((_, f) => f % 4 === 0);
+        expect(faces.filter((m, f) => m !== anew[f]).length).toBeLessThan(25);
+        return faces;
+      }) as [Uint8Array, Uint8Array];
+      for (const [f, m] of blue.entries())
+        for (const tint of Object.keys(n) as Tint[])
+          if (SIDES[0][tint] === m && SIDES[1][tint] === orange[f]) n[tint]++;
+    }
+    const share = n.trim / (n.main + n.dark + n.light + n.trim);
+    expect(share).toBeGreaterThan(0.1);
+    expect(share).toBeLessThan(0.5);
   });
 
   it('has every block where it was, and the same dog in it', () => {

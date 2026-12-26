@@ -7,6 +7,7 @@ import type { Hit } from './bout';
 import type { Game, Met } from './game';
 import { HOLDS } from './arms';
 import type { Prey, Vehicle } from './vehicle';
+import type { Coming } from './wonder';
 
 /** Seconds a thin line shows where one will burn; how far it burns, how fast its beam comes round
  * after whoever it is for, in radians a second (quicker for hands, which have the driving to do), and
@@ -67,6 +68,16 @@ export class Lasers {
     const to = this.mouth(by, false);
     this.all.push({ by, on: null, off: this.points(by), to, bite: 0, hot: false });
     game.noise('charge', by.x, by.y, by === game.me ? 1 : 0.8);
+  }
+
+  /** The one that is held on a vehicle: from where, and in how many seconds it burns. There is no jumping
+   * over it. */
+  comes(v: Vehicle): Coming | null {
+    const ray = this.all.find((r) => r.on === v && this.game.foes(r.by, v));
+    if (!ray) return null;
+    const { x, y, special } = ray.by;
+    const left = ray.hot ? 0 : BURNS.waits - (HOLDS.laser - (special?.left ?? 0));
+    return { x, y, in: Math.max(0, left), stays: true };
   }
 
   /** Which way it points over a vehicle's nose, from there. */
