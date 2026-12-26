@@ -155,7 +155,7 @@ export function cell(big: boolean): Volume {
     // eight-sided, a cap on each end
     const out = Math.max(dx, dy, (dx + dy) * 0.72);
     if (up < 3 || up > 18)
-      return out < (up < 1 || up > 20 ? 5.2 : 6.6) ? (up < 1 || up > 20 ? M.chrome : M.navy) : 0;
+      return out < (up < 1 || up > 20 ? 5.2 : 6.6) ? (up < 1 || up > 20 ? M.chrome : M.white) : 0;
     if (out > 6) return 0;
     if (out < 5) return M.fireGold;
     // a flash of lightning on each side

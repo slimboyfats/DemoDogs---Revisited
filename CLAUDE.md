@@ -13,7 +13,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 | `/?world=moon`, `/?world=moon-solo`                             | V3: the moon base: the same two ways to play with hardly any gravity, leaps, slams and a rocket to ram           |
 | `/?world=fair`, `/?world=fair-solo`                             | V3: the funfair on a beach, with a giant wheel to ram that rolls over people and into the others' planet         |
 | `/?world=gulch`, `/?world=gulch-solo`                           | V3: the canyon, with a long line of rock towers: ram one and they fall like dominoes, onto the others' planet    |
-| `/?world=lake`, `/?world=lake-solo`                             | V3: the frozen lake: all slides, and a giant catfish under the ice is after whoever has the golden fish          |
+| `/?world=lake`, `/?world=lake-solo`                             | V3: the frozen lake: all slides, and a giant catfish under the ice is after whoever has the golden bone          |
 | `/?world=milk` (`convoy`, `catnap`), `/?show=cats`              | V3: a mission; all the cats on a stand (`/?show=cat-king` one, `/?show=camp-hq,camp-cage` what they build)       |
 | `pnpm dev:v3` in two windows, then ONLINE; `?lag=140,160,.15`   | V3: play together on one computer; `lag` makes the way between them bad (ms, ms more, share lost)                |
 | `pnpm signal` as well, then `/?hall`; `?room=CODE`              | V3: phones in one network meet as they do on the web, by a room of the server at home                            |
@@ -358,8 +358,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   words are the brief: driven from behind like Rocket League, no gun that fires all the time, few and simple buttons (a
   stick, BOOST, JUMP, and one for what is out of a crate, or else one's own trick: ui/arena.css), few things on a massive lawn,
   and one sees far. So cars come without their guns (`Rig.bare`), things are smashed by driving into them, and anybody
-  is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`; `RAMS` for the golden bone, which `Drops` lets
-  down once a round, half way, as it does whatever was destroyed). One that is left alone is whole again by itself. Rivals are
+  is blown up by whoever hits them flat out on a boost (`Smash`: `HOT`). Whatever was destroyed comes down from the sky again
+  (`Drops`, behind everybody's back), and one that is left alone is whole again by itself. Rivals are
   `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a while what
   they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute; a new thing
   of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their time). The
@@ -460,8 +460,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Alone less comes off per blow (`KEEPS`), or who leads means nothing until the last second. Judge a change by the blows in
   each three seconds of the last thirty, how often the one ahead at 60, 30 and 15 s left wins (it is to go up), and when the
   lead last changed: `arc.ts`, `arcq.py`, `arcread.py`, `lateh.py`, `runs.py` in `tools/lab` of the shared folder.
-- **What is let go at one another in an arena** is one button and always to be had: crates hang in rows across the way
-  to the middle (`spots` in world/pitch.ts), bigger than those of a race and back after `LATER` s, and under what is out
+- **What is let go at one another in an arena** is one button and always to be had: crates hang one by itself in each place
+  (`crates` of a `Pitch`), bigger than those of a race and back after `LATER` s, and under what is out
   of them lies one's own trick (tricks/). Each is a file of its own with its numbers at the top (missiles.ts, hooks.ts: a
   magnet on a chain, waves.ts: a ring that runs over the ground, lasers.ts, balls.ts: a wrecking ball; gloves.ts,
   twisters.ts, the rockets and raids.ts are older), and what one sees of them is fx/arsenal.ts, in the colour of whoever
@@ -473,7 +473,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`CLEARS`), else half of them ended in a tree; it goes up after somebody only if they were up there before they had to
   be (`goes`), so whoever jumps when told has it go by under them, in every make: try that with a low one too. `FINDS`
   says how far off each finds somebody: it is a wide pitch, so missiles go far, those nobody drives are drawn to where
-  somebody does (`Evens.draws`), and a pink arrow shows the way to somebody (`Goals.loot`). The ball flies at the end of its
+  somebody does (`Evens.draws`). The ball flies at the end of its
   time (`Balls.flings`), the six rockets are `SMALL` missiles, a wave `sweeps` what is nobody's. A new one is a name in
   `ARMS`, `ARENA_ARMS` and `TRICK_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`.
   Judge a change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the
@@ -545,17 +545,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   three rows that hit a planet.
 - **The frozen lake** (world/lake.ts, models/lake.ts, huskies.ts, catfish.ts; on the card for Joel "everything slides, the
   ice breaks where somebody slams down or blows up, and something huge swims under it") has a `Catfish` for its wonder
-  (game/catfish.ts; what one sees of it is catfish-look.ts and fx/cod.ts, its body follows its `Trail`). A golden fish
-  hangs over the hole in the middle: whoever takes it has it on a line, gold falls off it for them, and the catfish is
-  after them. The poles it hung from fly apart to both sides as that happens (`YANKS`; nobody would see their own
-  vehicle otherwise: the eye goes right through there), and new ones come up with the next one. It swims beside them, where they see it through the ice; a red ring lies where they are about to be, and
-  whoever is still in that at its end is swallowed, whoever is not gets gold (`LUNGES`). Led into the others' dome it
-  comes up under their planet and takes a third of it (`BITES`); led home the golden fish is blocks; and whoever has it
-  is rid of it by running into a foe, as it is after them then: who had it last cannot have it back at once (`BAIT.back`),
-  or two of them hand it to and fro. A drum beats the faster the sooner it strikes, for whoever drives and has it. Rivals
-  leave the bait to whoever drives at first and after they had it (`RESTS`), lead it, ram for it, and take it off whoever
-  is near their dome (`offers`). Judge a change by whole rounds: the bait is taken about five times in one, each side has
-  it as often, three are swallowed, two planets are bitten, and every other round somebody gets home with it. The two
+  (game/catfish.ts; what one sees of it is catfish-look.ts and fx/cod.ts, its body follows its `Trail`). It is after whoever
+  has the golden bone (`follows`): it swims beside them, where they see it through the ice; a red ring lies where they are
+  about to be, and whoever is still in that at its end is swallowed, and the bone lies there; whoever is not gets gold
+  (`LUNGES`). Led into the others' dome it comes up under their planet and takes a bite of it (`BITES`), once a bone. A drum
+  beats the faster the sooner it strikes, for whoever drives and has it. Without the golden bone (`?bone=none`) it has a bait
+  of its own, a golden fish that hangs between two poles over the hole in the middle. The two
   icebreakers lie across the middle, as far from one dome as from the other. What
   the driver had better do while they have to do with a wonder is `Wonder.urges`, in the place of the tips.
 - **Ice** is a floor one slides on, and one that is looked into. How a vehicle holds there is the world's `slick`
@@ -585,7 +580,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   out from that, so it is kept on the phone (`kept().cup`) and told to friends in a few letters (`Plan.cup`). Everyone for
   themselves it is points for places, in teams the rounds a side has won and then its blocks; the last round counts
   double and a round is as long as one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
-  eight again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
+  eight again, whoever leads first (`heat.field[0]`), and
   `crowns(best, side)` puts up the podium (game/podium.ts, models/podium.ts), which stands on any world's ground and is
   looked at by a camera of its own. What one sees of it is ui/cups.ts (the first screen, the table), ui/standings.ts
   (between two rounds) and ui/podium.ts. Online whoever has the say tells the next round as the last one is over
@@ -725,9 +720,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   flip is not `hot` as long as the pile is out, or whoever drives is struck and blown up in one. Judge a change by whole rounds with and
   without it (`whole9.py`, tools/w/ten2 of the shared folder): is less taken off those on their way home, make `FLIES` shorter first.
 - **Rounds of a V3 arena are tied together by a match, first to three** (game/feud.ts, tally.ts; what one reads of it is
-  ui/feud.ts). Alone a dog has it in for whoever plays: it is in every round, against them, with horns on, and whoever of the
-  two has more blocks in the end has a point. It tries the harder the more they have and the nearer it is to losing (`HARD`, by
-  way of `Evens`); a cone is on whoever lost (`Finery.signs`: looks only). Friends play the same among themselves (`Plan.tally`).
+  ui/feud.ts). Alone a dog has it in for whoever plays: it is in every round, against them, with horns on, and whoever's side has
+  won has a point, each for themselves whoever of the two has more. It tries the harder the more they have and the nearer it is to
+  losing (`HARD`, by way of `Evens`); a cone is on whoever lost (`Finery.signs`: looks only). Friends play the same among themselves,
+  by who has the most (`Plan.tally`).
   Judge by evenings of rounds by a stand-in for a thumb (`tools/w/again` in the shared folder): it has less than whoever drives in
   five to six rounds of ten, one match in three goes to 2:2, and nobody wins, or is struck, otherwise than with `?feud=none`.
 - **What V3's effects are to look like: few big cubes, there at once and soon gone.** From where one sits small ones are grit,
@@ -794,6 +790,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   drives does themselves (25 things a minute) does not: that is the charm of it.
 - **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
   is a weapon, white and gold a blast, and what lies free to be had wears colours its ground has none of (`SWEETS`, fx/loot.ts; loot.test.ts).
+  Whatever only stands about there is of neither side's colour (world/colours.test.ts; first parked cars, rovers and huts were), and the one great
+  thing of an arena is red and white. How hard a block is lies in its material (`tough`), so what is painted anew has one as hard, or a round is
+  another one than on a phone that has not got it yet.
   All else is pale and calm (ground, stands, what lies beyond), and what is there for show alone is small, soon gone, and the less the less it
   matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
   is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in
@@ -804,6 +803,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `varies` changes in the practice fight all that will change. After each ten megabytes more a browser clears up everything and is late:
   what breaks gives its blocks back (`Solid.free`). A big blow is shared out over steps (`NEXT` in game.ts, `BIG` in work/errands.ts).
   Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
+- **In a V3 arena whoever wears my colour is with me** (models/liveries.ts, game/sides.ts; `?sides=none`: every car in its own). In teams all
+  that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
+  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Colour never says
+  it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
+  and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot. Each for themselves a pile is of its make's colour, and a crown
+  is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

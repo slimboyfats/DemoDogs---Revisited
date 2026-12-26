@@ -1134,7 +1134,7 @@ export function bunting(): Volume {
 export function parked(i: number): Volume {
   const van = i === 3;
   const taxi = i === 1;
-  const paint = [M.kerbRed, M.yellow, M.blue, M.white, M.mint, M.orange][i % 6]!;
+  const paint = [M.kerbRed, M.yellow, M.teal, M.white, M.mint, M.pink][i % 6]!;
   const [long, wide, high] = [van ? 64 : 56, 28, van ? 31 : 23];
   const v = new Volume(long, wide, high + 3);
   const c = wide / 2;

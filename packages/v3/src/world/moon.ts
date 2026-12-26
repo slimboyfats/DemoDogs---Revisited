@@ -57,7 +57,9 @@ const GLASS = { x: 1080, y: -820 } as const;
 const SOLAR = { x: 1900, y: -1230, gap: 112, row: 92 } as const;
 /** Tanks and barrels: whoever drives into one sets them all off. */
 const FUEL = { x: 1900, y: 1250 } as const;
-const ROVERS = { x: 620, y: 1730, gap: 84, row: 46 } as const;
+/** The rovers, each in its bay: half way from the dome to the middle, as nothing else stands where all
+ * drive most, and one of the two rows right on the straight way. */
+const ROVERS = { x: 1190, y: 40, gap: 84, row: 46 } as const;
 /** What they came in, and the crates that came along. */
 const LANDER = { x: 985, y: 1690, r: 112 } as const;
 /** The dish they listen with. */
@@ -76,22 +78,13 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [420, 0],
-  [840, 0],
-  [1260, 0],
+  [ROVERS.x + 230, 0],
   [BASE.x - 380, BASE.y],
-  [BASE.x + 380, BASE.y],
-  [GLASS.x - 320, GLASS.y],
   [GLASS.x + 320, GLASS.y],
   [DISH.x - 420, DISH.y],
-  [DISH.x + 420, DISH.y + 60],
   [FUEL.x - 330, FUEL.y + 140],
   [2360, 420],
-  [2360, -420],
-  [2590, 620],
   [2590, -620],
-  [1180, 2000],
-  [1180, -2000],
-  [0, 850],
   [0, 1500],
 ] as const;
 
@@ -136,11 +129,11 @@ export const MOON_DAY: Light = {
 function floors(x: number, y: number, roll: number): number {
   const mid = x * x + y * y;
   if (mid < sq(PAD.r)) return pad(x, y, Math.sqrt(mid), roll);
-  // about the domes: plates of steel, an edge in orange
+  // about the domes: plates of steel, a white edge
   for (let k = 0; k < UNDER.length; k += 3) {
     const far = sq(x - UNDER[k]!) + sq(y - UNDER[k + 1]!);
     const r = UNDER[k + 2]!;
-    if (far < r * r) return far > sq(r - 7) ? of(M.orange, 0.35 + roll * 0.3) : plated(x, y, roll);
+    if (far < r * r) return far > sq(r - 7) ? of(M.white, 0.35 + roll * 0.3) : plated(x, y, roll);
   }
   // about what grows under glass
   let deep = oblong(x - GLASS.x, y - GLASS.y, 216, 124);
@@ -230,7 +223,7 @@ const ruts = new Ways(
     [
       [[PAD.r, 0], [BASE.x - 180, BASE.y - 60], -120],
       [[PAD.r, 0], [GLASS.x - 230, GLASS.y], 130],
-      [[BASE.x, BASE.y + 180], [ROVERS.x + 140, ROVERS.y - 40], 90],
+      [[BASE.x + 168, BASE.y - 90], [ROVERS.x, ROVERS.y + 104], 50],
       [[BASE.x + 180, BASE.y + 180], [LANDER.x + 60, LANDER.y - 130], -60],
       [[BASE.x + 240, BASE.y], [FUEL.x - 250, FUEL.y - 30], 90],
       [[GLASS.x + 230, GLASS.y], [SOLAR.x - 220, SOLAR.y], -70],

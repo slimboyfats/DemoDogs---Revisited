@@ -9,7 +9,7 @@ import type { Vehicle } from './vehicle';
 
 /** How much of a tank a small one and a great one is worth, how many seconds until there is another,
  * how near one must come and how high up it still is reached, and how far up it floats. */
-const SMALL = { gives: 0.3, back: 5, near: 34, high: 60, up: 11, wide: 15 } as const;
+const SMALL = { gives: 0.5, back: 5, near: 34, high: 60, up: 11, wide: 15 } as const;
 const GREAT = { gives: 1, back: 10, near: 52, high: 95, up: 16, wide: 30 } as const;
 
 interface Pad extends Spot {

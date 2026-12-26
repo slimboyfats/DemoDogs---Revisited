@@ -94,7 +94,7 @@ function hull(v: Volume): void {
       if (z < 4) return M.redDark;
       if (z < 12) return M.red;
       if (z < 13.6) return M.white;
-      return M.navy;
+      return M.black;
     },
     [0, 0, 0, long, wide, 30],
   );
@@ -176,11 +176,11 @@ function gear(v: Volume): void {
     v.box(to + 3, C + s * 10 - 1, roof, to + 4, C + s * 10 + 1, roof + 2, M.lamp);
   }
   // the hatch, and what was caught
-  v.box(70, C - 9, 15, 86, C + 9, 18, M.orangeDark);
+  v.box(70, C - 9, 15, 86, C + 9, 18, M.redDark);
   v.box(71, C - 8, 18, 85, C + 8, 19, M.steelDark);
   for (const [x, y, n, m] of [
     [72, C - 7, 6, M.woodLight],
-    [79, C - 4, 5, M.blue],
+    [79, C - 4, 5, M.teal],
     [73, C + 2, 5, M.woodLight],
   ] as const) {
     v.box(x, y, 19, x + n, y + n, 19 + n, m);

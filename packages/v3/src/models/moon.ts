@@ -26,9 +26,9 @@ const TURN = Math.PI * 2;
 
 /** How broad each of the domes is and how high, in its own blocks, and what is painted on it. */
 export const DOMES = [
-  { r: 31, high: 31, wide: 0, paint: M.orange, dark: M.orangeDark },
+  { r: 31, high: 31, wide: 0, paint: M.kerbRed, dark: M.redDark },
   { r: 23, high: 23, wide: 0, paint: M.teal, dark: M.tealDark },
-  { r: 23, high: 23, wide: 1, paint: M.blue, dark: M.navy },
+  { r: 23, high: 23, wide: 1, paint: M.teal, dark: M.tealDark },
 ] as const;
 /** How thick their skin is. */
 const SKIN = 2;
@@ -183,8 +183,8 @@ export function solar(): Volume {
 }
 
 const ROVERS = [
-  { paint: M.orange, dark: M.orangeDark },
-  { paint: M.blue, dark: M.navy },
+  { paint: M.teal, dark: M.tealDark },
+  { paint: M.lime, dark: M.limeDark },
   { paint: M.hull, dark: M.kerbRed },
 ] as const;
 
@@ -374,13 +374,13 @@ export function box(): Volume {
     const e = [Math.min(x, n - x), Math.min(y, n - y), Math.min(z, n - z)];
     const rims = e.filter((d) => d < 3).length;
     if (rims >= 2) {
-      if (rims === 3) return e.some((d) => d < 1) ? M.orangeDark : M.orange;
-      return M.orange;
+      if (rims === 3) return e.some((d) => d < 1) ? M.tealDark : M.teal;
+      return M.teal;
     }
     if (e.some((d) => d < 1)) return 0;
     if (!e.some((d) => d < 2)) return M.steelDark;
     const [a, b] = e[2]! < 2 ? [x - 11, y - 11] : [e[0]! < 2 ? y - 11 : x - 11, z - 11];
-    return paw(a, b) ? M.navy : M.hull;
+    return paw(a, b) ? M.tealDark : M.hull;
   });
 }
 
@@ -495,14 +495,14 @@ export function ship(): Volume {
     if (d < r - 2.2) return within(z, 30, 31) || within(z, 60, 61) ? M.steelDark : 0;
     if (z > high * 0.82) return M.kerbRed;
     if (z > high * 0.8) return M.steelDark;
-    if (within(z, 34, 40)) return M.orange;
-    if (within(z, 41.5, 43)) return M.orange;
+    if (within(z, 34, 40)) return M.kerbRed;
+    if (within(z, 41.5, 43)) return M.kerbRed;
     if (z < foot + 5) return M.steelDark;
     // round windows to four sides, a dog looking out
     const a = Math.atan2(dy, dx);
     const quarter = Math.abs(((a / (TURN / 4) + 8.5) % 1) - 0.5) * (TURN / 4) * r;
     const pane = Math.hypot(quarter, z - 62);
-    if (pane < 5.4) return pane > 3.9 ? M.orange : M.glassHi;
+    if (pane < 5.4) return pane > 3.9 ? M.kerbRed : M.glassHi;
     if (within(z, 76, 77) || within(z, 47, 48)) return M.hullDark;
     return M.hull;
   });
@@ -514,7 +514,7 @@ export function ship(): Volume {
       for (let k = 0; k < 4; k++) {
         const px = Math.round(x - s * k);
         if (!v.get(px, Math.round(y), 23 + w)) continue;
-        v.set(px, Math.round(y), 23 + w, M.navy);
+        v.set(px, Math.round(y), 23 + w, M.black);
         return;
       }
     });
@@ -528,7 +528,7 @@ export function ship(): Volume {
       const out = 26.5 - Math.max(0, z - 14) * 0.5;
       const under = z < 14 ? 26.5 - (14 - z) * 0.35 - 7 + z * 0.1 : 0;
       if (off > 1.7 || on < slim(Math.max(z, foot + 1)) - 2 || on > out || on < under) return was;
-      return on > out - 2.2 || z < 2 ? M.orangeDark : M.orange;
+      return on > out - 2.2 || z < 2 ? M.redDark : M.kerbRed;
     });
   }
   return v;

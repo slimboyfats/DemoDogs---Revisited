@@ -31,12 +31,14 @@ interface Place {
   readonly high: number;
   /** There is a sign over it that says it all: there is an arrow only while it is not in the picture. */
   readonly told?: boolean;
+  /** Home of that side: the arrow has its colour, and is golden for all else. */
+  readonly side?: 0 | 1;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
 const LOADED = 150;
-/** Somebody who makes off with the golden bone can be caught as long as one is no more than so much
- * further from them, or from their home, than they have yet to go; and again only once one is nearer. */
-const CATCHES = { yet: 1.3, again: 0.9 } as const;
+/** Once it has let go of somebody who makes off with the golden bone, as nobody gets to them any more
+ * (`Bone.calls`), it leaves them alone for so many seconds, or it goes to and fro between them and home. */
+const LETS = 3;
 /** Something great that comes rolling at one is told of so many seconds before it is there, and what
  * somebody has let go at one as many; and the sign for that blinks so many times a second. */
 const COMES = { from: 2.6, arms: 1.9, blinks: 5 } as const;
@@ -50,8 +52,9 @@ export class Goals {
   private readonly words = [$('#tells'), $('#tip')];
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
-  /** Whoever has the golden bone and is not to be caught any more. */
+  /** Whoever has the golden bone and has been let go of, and until when that holds. */
   private lost: Vehicle | null = null;
+  private till = 0;
 
   constructor(
     private readonly game: Game,
@@ -65,7 +68,7 @@ export class Goals {
     const home = bout?.home(me);
     if (!home || bout!.over || !me.alive || bout!.domed(me, me.x, me.y, 0)) return null;
     if ((me.load?.n ?? 0) < LOADED && bout!.bone?.holder !== me) return null;
-    return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
+    return { x: home.x, y: home.y, z: 0, high: home.r + 6, side: me.team ? 1 : 0 };
   }
 
   /** What everybody goes for now: the golden bone or whoever of the others has it, or where there is a lot
@@ -77,15 +80,14 @@ export class Goals {
     return { x: p.x, y: p.y, z: 0, high: p.top, told: p.told ?? false };
   }
 
-  /** Whoever has the golden bone and gets home with it whatever one does. */
-  private gone(): Vehicle | null {
-    const { bout, me } = this.game;
-    const holder = bout?.bone?.holder;
-    const home = holder && bout!.home(holder);
-    if (!home) return null;
-    const off = (v: Vehicle): number => Math.hypot(v.x - home.x, v.y - home.y) - home.r;
-    const far = Math.min(Math.hypot(me.x - holder.x, me.y - holder.y), off(me));
-    return far > off(holder) * (this.lost === holder ? CATCHES.again : CATCHES.yet) ? holder : null;
+  /** Whoever nobody gets to any more with the golden bone is let go of, for a while at the least. */
+  private lets(): void {
+    const { bout, time } = this.game;
+    const { calls = false, holder = null } = bout?.bone ?? {};
+    if (holder !== this.lost || time > this.till) this.lost = null;
+    if (!holder || calls) return;
+    this.lost = holder;
+    this.till = time + LETS;
   }
 
   /** The one thing there is to go for now, as more than one arrow say nothing: the golden bone while it is
@@ -93,8 +95,8 @@ export class Goals {
   private get aim(): Place | null {
     const { bout, me } = this.game;
     const { calls = false, holder = null } = bout?.bone ?? {};
-    if (holder === me) return this.home;
-    return calls && !this.lost ? this.prize : (this.home ?? this.prize);
+    if (holder === me || (calls && this.lost)) return this.home;
+    return calls ? this.prize : (this.home ?? this.prize);
   }
 
   /** What there is to go for now. */
@@ -105,7 +107,7 @@ export class Goals {
   }
 
   /** Where the one that points the way points to. */
-  private get lead(): { readonly x: number; readonly y: number } | null {
+  private get lead(): Pick<Place, 'x' | 'y' | 'side'> | null {
     const { mission, bout, me } = this.game;
     if (bout) return this.aim;
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
@@ -123,7 +125,7 @@ export class Goals {
   }
 
   draw(w: number, h: number, spot: Spot): void {
-    this.lost = this.gone();
+    this.lets();
     const danger = this.danger(spot);
     if (danger) this.points('beware', danger, w, h, spot);
     const { time, bout } = this.game;
@@ -150,11 +152,12 @@ export class Goals {
       n++;
       if (y < free && y < DOWN.least + under) continue;
       if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
-      this.ink.arrow(bout ? 'over' : 'goal', u * w, y + Math.sin(time * 6 + n - 1) * 4);
+      const is = bout ? (`over${t.side ?? ''}` as const) : 'goal';
+      this.ink.arrow(is, u * w, y + Math.sin(time * 6 + n - 1) * 4);
     }
     if (n || danger) return;
     const { lead } = this;
-    if (lead) this.points(bout ? 'way' : 'there', lead, w, h, spot);
+    if (lead) this.points(bout ? `way${lead.side ?? ''}` : 'there', lead, w, h, spot);
   }
 
   /** Show the way to a place that is not in the picture. */
