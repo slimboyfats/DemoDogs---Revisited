@@ -468,7 +468,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   its last twelve seconds nobody did anything but drive home. So it is `LASTS` (bout.ts: 120 s, 105 alone), with something
   of its own in each stretch, told by seconds LEFT, and `Finish` (game/finish.ts) ends it: from 50 s on tanks fill and
   tricks are back sooner and rivals dare more (`heat`), in the last 14 those of them with little on stay out and stop whoever
-  is on the way home (`LATE` in fetcher.ts), a drum beats faster, nothing is taught any more (coach.ts), and at 0:00 it goes on
+  is on the way home (`LATE` in fetcher.ts), all of them are home with their last load 4 s sooner than they have to be (`EARLY`
+  in finish.ts: whoever drives lost one round in five in its last five seconds from ahead, and hardly ever won one there; now it
+  is the other way round), a drum beats faster, nothing is taught any more (coach.ts), and at 0:00 it goes on
   for a LAST RUN of 8 s at the most, as long as whoever is behind has enough on the way home to turn it. An early win for a
   side far ahead was looked into and left out: of those half as much again ahead with 45 s left three in seven lost it yet.
   Alone less comes off per blow (`KEEPS`), or who leads means nothing until the last second. Judge a change by the blows in
@@ -891,7 +893,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   and what a round tells first is that present alone. The page: how far one is (ui/firsts.ts), PLAY AS SOMEBODY NEW in the settings and one's own game back after it (guest.ts), the first
   screen (poster.ts, game/lures.ts; who comes by a friend's link waits there: `joins`), its board (gifts.ts), what hands do (ghost.ts). A gamepad finds each button by itself (pads.ts).
   `?new=N`: after N rounds (a script that does not say so has all of it); `?presents=none`. Judge it as a stranger, by a picture every two seconds, and by rounds of a stand-in who is new (`tools/w/first` in the shared folder): they
-  win nine of ten, nine of ten, six of ten, are home with blocks within 15 s and have no more than six lines to read. Before a round there is one thing to read: a dare, a tip, or what to win.
+  win nine of ten, nine of ten, then about seven of ten, are home with blocks within 15 s and have no more than six lines to read. Before a round there is one thing to read: a dare, a tip, or what to win.
 - **Whoever drives in a V3 arena hears what comes before they see it** (game/ears.ts, all its numbers at the top; `?ears=none`): looks and sound for this phone alone, no rule may ask it.
   The dog at the wheel turns to what was let go at one, to something great that rolls and to whoever drives right at one (`heed`), growls (sound/growl.ts), and barks ONCE .8 s before it is there: JUMP
   is red, and a jump from then on gets one over it (1 missile of 30 strikes, 28 without). One bark never means anything else, two are glad; what cannot be jumped over is only growled at (`Arms.catches`,

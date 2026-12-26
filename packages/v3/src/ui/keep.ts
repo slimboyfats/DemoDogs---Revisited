@@ -3,7 +3,7 @@ import { cupOf, type Cup } from '../game/cup';
 import { feuds, feudsOf, type Feuds } from '../game/feud';
 import { stash, stashOf, type Stash } from '../game/locker';
 import { isTally, type Tally } from '../game/tally';
-import { UNPACKED } from '../game/unpacks';
+import { ALL } from '../game/unpacks';
 import type { Rules } from '../world/pitch';
 
 /** A cup that was begun, and what the one here drives in it. */
@@ -40,7 +40,7 @@ export interface Kept {
   raced: number;
   rounds: number;
   /** How many rounds in an arena they played to the end, for as long as that is told apart: the game
-   * unpacks itself with those (game/unpacks.ts). */
+   * unpacks itself with those (game/unpacks.ts); `ALL` once they have had enough of them. */
   opened: number;
   /** How often they were told in words to jump over what comes (`Ears.words`). */
   warned: number;
@@ -131,7 +131,7 @@ export function read(text: string | null): Kept {
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
     }
     // whoever has played before anything was in a present has all of it
-    if (typeof was.opened !== 'number' && kept.rounds) kept.opened = UNPACKED;
+    if (typeof was.opened !== 'number' && kept.rounds) kept.opened = ALL;
     // who has played before there was anybody to tell them needs no telling
     kept.knows = Array.isArray(was.knows)
       ? was.knows.filter((id): id is string => typeof id === 'string')

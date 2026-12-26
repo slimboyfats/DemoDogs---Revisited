@@ -22,6 +22,11 @@ const HOTTER = { tank: 1.4, loads: 0.5, dares: 0.7 } as const;
 const STOPS = { from: 14, more: 2.2 } as const;
 /** A drum is struck in the last seconds, so far apart at first and at the end. */
 const DRUM = { from: 20, slow: 1.2, fast: 0.42, loud: 0.45 } as const;
+/** Those who are against people, and whom nobody drives, are home with the last of what they have so many
+ * seconds sooner than they would have to be. All came in at the last moment, three of theirs against two of
+ * ours and whoever drives: so one was ahead with five seconds to go, lost in the last one, and had no time to
+ * do anything about it. More: the last seconds are the more for whoever drives, and they win a little more. */
+const EARLY = 4;
 /** The last run: how many seconds it goes on at the most, how fast one gets home, about, and how many
  * seconds one needs there to have all of it off. */
 const RUN = { most: 8, fast: 330, off: 0.6 } as const;
@@ -69,6 +74,12 @@ export class Finish {
   get hunts(): number {
     const stops = this.bout.teams && !this.calm && this.bout.left < STOPS.from;
     return this.dares * (stops ? STOPS.more : 1);
+  }
+
+  /** How many seconds sooner than it has to one is home for the last time. */
+  early({ team, driven }: Vehicle): number {
+    if (!this.bout.teams || driven || this.game.people.some((p) => p.team === team)) return 0;
+    return EARLY;
   }
 
   step(dt: number): void {

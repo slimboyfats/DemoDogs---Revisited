@@ -674,7 +674,7 @@ kbd {
   background: linear-gradient(90deg, var(--yellow) calc(var(--done, 0) * 100%), #9fb4dd 0);
 }
 /* on the way to a friend there is no room yet, so there is nothing next, and none to leave */
-#plan:has(> :empty),
+#plan:has(:is(button, b):empty),
 #lobby:has(#set-off.fills) #leave {
   display: none;
 }

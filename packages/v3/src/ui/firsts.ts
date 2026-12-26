@@ -1,4 +1,4 @@
-import { EVERYTHING, UNPACKED, unpacked, type Unpacked } from '../game/unpacks';
+import { ALL, EVERYTHING, UNPACKED, unpacked, type Unpacked } from '../game/unpacks';
 import { keep, type Kept } from './keep';
 
 /** Whoever is new here, for the page: how far they have unpacked the game. */
@@ -15,12 +15,12 @@ export class Firsts {
     this.never = query.get('presents') === 'none';
     this.asked = query.has('new') ? Number(query.get('new')) || 0 : null;
     // (a script finds all of it there, or it says `?new`)
-    if (navigator.webdriver && !query.has('new') && !set.opened) set.opened = UNPACKED;
+    if (navigator.webdriver && !query.has('new') && !set.opened) set.opened = ALL;
   }
 
   /** How many rounds of theirs count. */
   get rounds(): number {
-    return this.never ? UNPACKED : (this.asked ?? this.set.opened);
+    return this.never ? ALL : (this.asked ?? this.set.opened);
   }
 
   /** Whether they have not played one round yet. */
@@ -41,16 +41,19 @@ export class Firsts {
   /** They want all of it at once. */
   skips(): void {
     this.asked = null;
-    this.set.opened = UNPACKED;
+    this.set.opened = ALL;
     keep(this.set);
   }
 
   /** One more is over. */
   passes(): void {
     if (!this.on) return;
-    if (this.asked === null) {
-      this.set.opened++;
-      keep(this.set);
-    } else this.asked++;
+    if (this.asked !== null) {
+      this.asked++;
+      return;
+    }
+    this.set.opened++;
+    if (!this.on) this.set.opened = ALL;
+    keep(this.set);
   }
 }

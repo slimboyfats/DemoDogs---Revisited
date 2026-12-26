@@ -36,6 +36,9 @@ const USUAL: Eased = { brief: 1, rivals: 1, gives: 0, first: false };
 
 /** From how many rounds on everything is unpacked: that many it takes, the first one among them. */
 export const UNPACKED = NEWS.length + 1;
+/** More than it will ever take. Whoever has unpacked all there was has all there is, also what the game gets
+ * after that: they are not somebody new because of it. */
+export const ALL = 99;
 
 /** What somebody has unpacked who has played so many rounds to their end. */
 export interface Unpacked extends Eased {

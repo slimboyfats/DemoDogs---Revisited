@@ -112,4 +112,18 @@ describe('the end of a round', () => {
     expect(finish.loads).toBeLessThan(0.6);
     expect(finish.hunts).toBeGreaterThan(finish.dares);
   });
+
+  it('is left to whoever drives: the others are home with the last of theirs before that', () => {
+    const { stage, me, bout } = near(0, 200, 12);
+    const { game } = stage;
+    const mate = game.vehicles.find((v) => v !== me && v.team === me.team)!;
+    const foe = foeOf(game);
+    const { finish } = bout;
+    expect(finish.early(foe)).toBeGreaterThan(2);
+    expect([finish.early(mate), finish.early(me)]).toEqual([0, 0]);
+    // nobody is where somebody drives on their side as well
+    foe.driven = true;
+    const other = game.vehicles.find((v) => v !== foe && v.team === foe.team)!;
+    expect([finish.early(foe), finish.early(other), finish.early(mate)]).toEqual([0, 0, 0]);
+  });
 });

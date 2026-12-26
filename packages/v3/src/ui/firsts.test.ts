@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { EVERYTHING, NEWS, UNPACKED } from '../game/unpacks';
+import { ALL, EVERYTHING, NEWS, UNPACKED } from '../game/unpacks';
 import { Firsts } from './firsts';
 import { Guest } from './guest';
 import { read } from './keep';
@@ -27,7 +27,8 @@ test('one more is open after each round, and that is kept', () => {
   expect(firsts.on).toBe(false);
   expect(firsts.box).toBe(EVERYTHING);
   firsts.passes();
-  expect(stored()).toMatchObject({ opened: UNPACKED });
+  // also of what the game gets one day
+  expect(stored()).toMatchObject({ opened: ALL });
 });
 
 test('whoever has played before there was anything to unpack has all of it', () => {
@@ -58,7 +59,7 @@ test('one can ask for any of these rounds, or for none of it, and nothing of tha
 
 test('one who plays as somebody new has nothing, and then all of theirs again', () => {
   const mine = {
-    ...{ make: 'tank', zoom: 120, name: 'REX', rounds: 40, opened: UNPACKED, knows: ['drive'] },
+    ...{ make: 'tank', zoom: 120, name: 'REX', rounds: 40, opened: ALL, knows: ['drive'] },
     ...{ bests: { arena: 9000 }, been: { arena: 3 }, won: { solo: 2 } },
     stash: { has: ['duck'], fresh: [], far: { tiger: 12 }, wears: '0007', chose: '0001' },
     feuds: { rival: 'wasp', stands: { wasp: [1, 2] }, beaten: ['tank'], hard: 1, wears: null },
@@ -90,5 +91,5 @@ test('one who plays as somebody new has nothing, and then all of theirs again', 
   expect(set.stash).toBe(stash);
   expect(set.been).toBe(been);
   expect(set.bests).toBe(bests);
-  expect(stored()).toMatchObject({ make: 'tank', rounds: 40, opened: UNPACKED });
+  expect(stored()).toMatchObject({ make: 'tank', rounds: 40, opened: ALL });
 });
