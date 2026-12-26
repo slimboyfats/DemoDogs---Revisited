@@ -139,6 +139,8 @@ void main() {
 
 /** Numbers to one: its middle and size, its dice, age, heat and cubes, and its colour in one. */
 const SIZE = 9;
+/** For so many there is room on the chip from the first one on, those that throw a shadow counted twice. */
+const LEAST = 1024;
 /** So many cubes a puff is drawn with: the least of these that is enough for it. */
 const HEAPS = [5, 8, 11, 14, HEAP] as const;
 /** Which of them that is, for each number of cubes. */
@@ -172,14 +174,18 @@ export class Puffs {
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     const seen = gl.createBuffer();
-    this.on = new Turns(gl, () => {
-      for (let k = 0; k < 3; k++) {
-        gl.enableVertexAttribArray(k);
-        gl.vertexAttribDivisor(k, 1);
-      }
-      this.starts(0);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
-    });
+    this.on = new Turns(
+      gl,
+      () => {
+        for (let k = 0; k < 3; k++) {
+          gl.enableVertexAttribArray(k);
+          gl.vertexAttribDivisor(k, 1);
+        }
+        this.starts(0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
+      },
+      LEAST * SIZE * 4,
+    );
     gl.bufferData(
       gl.ELEMENT_ARRAY_BUFFER,
       Uint16Array.from({ length: HEAP * SEEN.length }, (_, j) => {

@@ -60,3 +60,10 @@ test('one that is too short for what there is becomes a good deal longer, and st
   turns.shows(true);
   expect(now.list).toBe(last);
 });
+
+test('one that has room for a whole fight from the first picture on is never made again in it', () => {
+  const { gl, rooms } = chip();
+  const turns = new Turns(gl, () => undefined, 4000);
+  for (const n of [10, 900, 20, 40, 1000, 700, 999]) turns.send(new Float32Array(n), n);
+  expect([...rooms.values()]).toEqual([[4000], [4000], [4000]]);
+});

@@ -9,10 +9,13 @@ let sent: { tex: unknown; as: string; rows: number; bytes: Uint8Array }[] = [];
 /** What is looked up now: in which texture, how high that is and from which row on. */
 let shown: { tex: unknown; high: number; row: number };
 let at: unknown = null;
+/** How many textures it had to make room for. */
+let made = 0;
 const gl = new Proxy(
   {
     createTexture: () => ({}),
     bindTexture: (_: number, tex: unknown) => void (at = tex),
+    texStorage2D: () => void made++,
     texSubImage2D: (...l: unknown[]) =>
       void sent.push({
         tex: at,
@@ -28,6 +31,7 @@ const program = {
 } as unknown as Program;
 beforeEach(() => {
   sent = [];
+  made = 0;
 });
 
 /** A square of ground of some things, `high`, but for where it goes up by `hill`. */
@@ -127,4 +131,16 @@ test('of more than there is room for the others come as it is their turn', () =>
   soils.tells(program, other!);
   expect(sent.at(-1)!.rows).toBe(LEVEL);
   expect(shown).toEqual({ tex: sent.at(-1)!.tex, high: 200, row: 0 });
+});
+
+test('all of its tables can be there before the first hole is dug, and then none is made any more', () => {
+  const soils = new Soils(gl, 9);
+  soils.readies();
+  expect(made).toBe(TABLES * 2);
+  for (let i = 0; i < TABLES * 2; i++) {
+    soils.send([...some(3, i * 3 + 1), thin(patch(5, 12, i + 4))!]);
+    expect(sent.slice(-2).map(({ as }) => as)).toEqual(['RED_INTEGER', 'RGBA_INTEGER']);
+  }
+  soils.readies();
+  expect(made).toBe(TABLES * 2);
 });

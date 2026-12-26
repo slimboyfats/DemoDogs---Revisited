@@ -888,6 +888,11 @@ export class Kept {
     this.halves.way(false);
   }
 
+  /** Have there in time what the first hole of a round has need of. */
+  readies(): void {
+    this.soils.readies();
+  }
+
   // ---- how big all this is
 
   private fit({ view, cast, fine }: Look, { whole: all, sees, high }: Still): void {

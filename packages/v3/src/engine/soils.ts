@@ -52,6 +52,12 @@ export class Soils {
     private readonly unit: number,
   ) {}
 
+  /** Have all of its tables there before the first of them is needed: whoever digs the first hole of a round needs one
+   * that is told of each column, and a phone makes room for it in the middle of a picture. */
+  readies(): void {
+    for (const s of [this.level, this.rough]) for (let k = 0; k < TABLES; k++) this.table(s, k);
+  }
+
   /** Have all of these there, or as many as there is room for: the others come as it is their turn. */
   send(all: readonly Soil[]): void {
     this.all = all;
@@ -77,9 +83,18 @@ export class Soils {
     p.two('u_high', isThin(soil) ? evenAt(soil) : 0, (at % ROOM) * s.rows);
   }
 
+  /** One of the tables of a sort, at the unit they are looked up at. */
+  private table(s: Sort, k: number): void {
+    const { gl, unit } = this;
+    const make = !s.tex[k];
+    bind(gl, unit, (s.tex[k] ??= texture(gl, gl.NEAREST)));
+    if (!make) return;
+    gl.texStorage2D(gl.TEXTURE_2D, 1, s.bytes === 1 ? gl.R8UI : gl.RGBA8UI, COLUMNS, s.rows * ROOM);
+  }
+
   /** Those of that sort that are there nowhere yet go into the next table, from one of them on. */
   private fills(s: Sort, from: number): void {
-    const { all, gl, unit } = this;
+    const { all, gl } = this;
     const lacks = (soil: Soil): boolean =>
       (isLevel(soil) ? this.level : this.rough) === s && !s.at.has(soil);
     let i = from;
@@ -99,12 +114,8 @@ export class Soils {
       room.set(s.told(soil), each * lie.length);
       lie.push(soil);
     }
-    const flat = s.bytes === 1;
-    const make = !s.tex[k];
-    bind(gl, unit, (s.tex[k] ??= texture(gl, gl.NEAREST)));
-    if (make)
-      gl.texStorage2D(gl.TEXTURE_2D, 1, flat ? gl.R8UI : gl.RGBA8UI, COLUMNS, s.rows * ROOM);
-    const as = flat ? gl.RED_INTEGER : gl.RGBA_INTEGER;
+    this.table(s, k);
+    const as = s.bytes === 1 ? gl.RED_INTEGER : gl.RGBA_INTEGER;
     gl.texSubImage2D(
       gl.TEXTURE_2D,
       0,
