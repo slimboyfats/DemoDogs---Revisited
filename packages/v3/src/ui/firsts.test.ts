@@ -35,6 +35,12 @@ test('whoever has played before there was anything to unpack has all of it', () 
   expect(new Firsts(read('{"rounds":0}'), new URLSearchParams()).on).toBe(true);
 });
 
+test('a script that opens the page has all of it, or it says that it is new', () => {
+  vi.stubGlobal('navigator', { webdriver: true });
+  expect(new Firsts(read(null), new URLSearchParams()).on).toBe(false);
+  expect(new Firsts(read(null), new URLSearchParams('new')).fresh).toBe(true);
+});
+
 test('one can ask for any of these rounds, or for none of it, and nothing of that is kept', () => {
   const set = read('{"rounds":40}');
   const asked = new Firsts(set, new URLSearchParams('new=2'));
