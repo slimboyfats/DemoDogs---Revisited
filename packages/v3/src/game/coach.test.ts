@@ -206,6 +206,14 @@ describe('who has just begun to unpack it', () => {
       }
       expect(says).toMatch(/^JUMP|ring/);
       expect(coach.press).toBe(how);
+      if (how === 'holds') {
+        // up there it is BOOST alone: JUMP would be another thing by then
+        const { roads } = game.bout!;
+        for (let n = 0; !roads.may(game.me) && n < 240; n++)
+          game.step({ ...idle(), gas: 1, jump: n === 0 });
+        expect(coach.says(false)).toBe(says);
+        expect(coach.press).toBe('on');
+      }
       // (big news has that place to itself, and nothing to be pressed)
       expect(coach.says(false, true)).toBe('');
       expect(coach.press).toBeNull();

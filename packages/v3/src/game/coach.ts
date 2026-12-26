@@ -39,9 +39,9 @@ const THROWS = 24;
 const OWN = { before: 1.5, after: 8 } as const;
 
 /** What hands press for it, if that is more than to drive: JUMP two times, JUMP and then BOOST for as long as
- * one likes, or the ring for what is out of a crate and for one's own trick. One sees it done on the buttons
- * themselves meanwhile (ui/ghost.ts). */
-export type Press = 'twice' | 'holds' | 'ring';
+ * one likes (once up there `on`, that alone), or the ring for what is out of a crate and for one's own trick.
+ * One sees it done on the buttons themselves meanwhile (ui/ghost.ts). */
+export type Press = 'twice' | 'holds' | 'on' | 'ring';
 
 /** One thing there is to know. */
 interface Lesson {
@@ -390,7 +390,8 @@ export class Coach {
     if (!this.told) this.finds(clock, bout);
     if (!this.told) return '';
     const { id, says, press = null } = this.told.lesson;
-    this.press = press;
+    // (up there JUMP is another button already, and would throw all of it away)
+    this.press = press === 'holds' && bout.roads.may(me) ? 'on' : press;
     // (whoever plays with friends may be on the other side; alone everybody is one of their own)
     if (id !== 'drive')
       return bout.teams ? says.replace(TEAMS[0].name, TEAMS[me.team]!.name) : says;
