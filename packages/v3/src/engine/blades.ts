@@ -132,7 +132,7 @@ export class Blades {
     this.many = 0;
   }
 
-  /** There is a square of the ground, `far` off, painted on that page. */
+  /** There is a square of the ground, `far` off, painted on that page (`NEARER`: and on a fine one). */
   square(x: number, y: number, page: number, far: number): void {
     if (far >= this.reach + HALF) return;
     const o = this.many++ * EACH;
@@ -144,7 +144,7 @@ export class Blades {
     const { squares } = this;
     squares[o] = x;
     squares[o + 1] = y;
-    squares[o + 2] = page % NEARER;
+    squares[o + 2] = page;
     squares[o + 3] = far;
   }
 
@@ -304,6 +304,7 @@ uniform float u_far[${BLOWN}];
 uniform float u_tufts;         // how many tufts there are; none: it is grass
 uniform vec3 u_of[4];          // the colours of the ground they stand on, and their own
 uniform sampler2DArray u_paint;
+uniform sampler2DArray u_near;
 uniform sampler2D u_trodden;
 ${SHADE}
 ${HAZE}
@@ -320,9 +321,11 @@ vec4 dice(inout uint n) {
   w = (w >> 22u) ^ w;
   return vec4(uvec4(w, w >> 8, w >> 16, w >> 24) & 255u) / 255.0;
 }
-// the ground at a place of the square, a little blurred
+// the ground at a place of the square, a little blurred, out of its fine picture if it has one
 vec4 painted(vec2 l) {
-  return textureLod(u_paint, vec3((l + ${RIMS.paint.toFixed(1)}) / ${(SQUARE + RIMS.paint * 2).toFixed(1)}, a_square.z), 1.0);
+  vec2 at = (l + ${RIMS.paint.toFixed(1)}) / ${(SQUARE + RIMS.paint * 2).toFixed(1)};
+  float near = floor(a_square.z / ${NEARER.toFixed(1)});
+  return near > 0.0 ? textureLod(u_near, vec3(at, near - 1.0), 2.0) : textureLod(u_paint, vec3(at, a_square.z), 1.0);
 }
 // how something level looks out in the sun, as the ground is painted (painter.ts)
 vec3 sunny(vec3 c) { return shown((c + 0.022) * SUN * u_sun.z + (c + 0.035) * SKY); }
