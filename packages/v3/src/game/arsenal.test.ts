@@ -450,7 +450,7 @@ describe('who drives', () => {
   });
 });
 
-it('comes and goes in the picture with a vehicle that nothing can hurt', () => {
+it('stays in the picture with a vehicle that nothing can hurt, which lights up', () => {
   const stage = alone('bruiser');
   const { game, me } = stage;
   for (const v of game.vehicles) v.special = null;
@@ -463,12 +463,16 @@ it('comes and goes in the picture with a vehicle that nothing can hurt', () => {
     return drawn.mock.calls.length;
   };
   expect(draws()).toBeGreaterThan(0);
-  const seen = new Set<boolean>();
+  me.safe = 0.5;
+  const { heap } = me.load!;
   for (let i = 0; i < 40; i++) {
-    me.safe = 1;
     game.step(idle());
-    seen.add(draws() > 0);
-    expect(draws() > 0).toBe(!game.flickers(me));
+    game.draw(game.view.camera(2));
+    expect(game.flickers(me)).toBe(false);
+    expect(draws()).toBeGreaterThan(0);
+    expect(heap.shine).toBeGreaterThan(0.05);
   }
-  expect(seen.size).toBe(2);
+  for (let i = 0; i < 40; i++) game.step(idle());
+  game.draw(game.view.camera(2));
+  expect(heap.shine).toBe(0);
 });

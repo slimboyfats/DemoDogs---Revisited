@@ -58,7 +58,7 @@ describe('what a point tells of its edges', () => {
     };
     for (const [name, fs] of Object.entries(all)) {
       const said = [...fs.matchAll(/o_color = vec4\([^;]*;/g)].at(-1)![0];
-      expect(said, name).toMatch(/says\([^;]*gl_FragCoord\.xy\)\);$/);
+      expect(said, name).toMatch(/(says\([^;]*gl_FragCoord\.xy|ends\([^;]*)\)\);$/);
       expect(fs, name).toContain('edged(');
     }
   });

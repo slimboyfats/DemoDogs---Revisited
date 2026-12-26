@@ -30,6 +30,7 @@ const f = (v: number): string => v.toFixed(5);
 /** The first number of the side `i`, and which one lies over against it. */
 const first = (i: number): number => 1 + i * STEPS;
 const against = (i: number): number => i ^ 1;
+const at = (side: (typeof SIDES)[number]): string => f(SIDES.indexOf(side));
 
 /** Light, 0 to 1, as the point `at` tells it; an edge is put on top of that. Of what lies between two of
  * its steps some points say the one and some the other: it runs over into all about it anyway. */
@@ -58,6 +59,18 @@ float edged(uint ends, vec2 at, vec2 dx, vec2 dy) {
   if (up ? off.y < off.w : off.x < off.z) way = -way;
   float side = abs(way.x) >= abs(way.y) ? (way.x < 0.0 ? 0.0 : 1.0) : (way.y < 0.0 ? 2.0 : 3.0);
   return 1.0 + side * ${STEPS}.0 + floor(far * ${STEPS}.0);
+}
+${EXACTLY}
+`;
+
+/** The same for who knows how many points of the picture it is to where it ends to its left, to its right and above:
+ * that takes a third of the sums. */
+export const OFF = `
+${ROUGHLY}
+float off(vec3 to) {
+  float near = max(min(min(to.x, to.y), to.z), 0.0);
+  float side = near == to.z ? ${at('above')} : near == to.y ? ${at('right')} : ${at('left')};
+  return near < 1.0 ? 1.0 + side * ${STEPS}.0 + floor(near * ${STEPS}.0) : 0.0;
 }
 ${EXACTLY}
 `;

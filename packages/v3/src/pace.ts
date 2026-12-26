@@ -1,9 +1,12 @@
 /**
  * Keeps the picture steady. A screen shows a new picture so many times a second, and what is drawn
  * now for one of them and now for two of them judders; so it is drawn for each of them, or for
- * every other one, and nothing in between. What the chip cannot keep up with is drawn a little less
- * sharp, by steps too small to be seen, and sharper again when there is room. If it is the page
- * itself that is late, that would help nobody, and the picture stays as sharp as it is.
+ * every other one, and nothing in between. Where a fast screen gets one each time and that is too
+ * much all of a sudden, it is every other one within a tenth of a second, whatever whoever drives
+ * asked for, and each of them again once there has been room for a while. What the chip cannot keep
+ * up with for longer is drawn a little less sharp, by steps too small to be seen, and sharper again
+ * when there is room. If it is the page itself that is late, that would help nobody, and the picture
+ * stays as sharp as it is.
  */
 
 /** How many pictures a second the driver asked for; `auto`: as many as can be kept up. */
@@ -14,12 +17,10 @@ const SIXTY = 1000 / 60;
 /** The least sharp it goes; and the least at which twice as many pictures are still worth it. */
 export const LEAST = 0.4;
 export const WORTH = 0.75;
-/** For how long pictures are looked at before anything is made of them, in milliseconds; how many
- * such looks in a row have to be good before twice as many are tried; and pictures after a change that
- * say nothing. */
+/** For how long pictures are looked at before anything is made of them but that, in milliseconds; and
+ * pictures that say nothing: after a change, and after every other one is left out or is not any more. */
 const LOOK = 500;
-const GOOD = 6;
-const REST = 20;
+const REST = { much: 20, some: 3 } as const;
 /** How many of them may be late: now and then one is, whatever is drawn. */
 const FEW = 0.06;
 const MANY = 0.25;
@@ -27,6 +28,18 @@ const MANY = 0.25;
 const LATE = 1.35;
 /** What part of its time the page itself may need before being late is its own fault. */
 const OWN = 0.7;
+/** As many as the screen can show are too many once that many of so many pictures in a row were late, or
+ * that many while it is only a try, which it is for so many milliseconds. */
+const LAST = 12;
+const TOO = { many: 5, tried: 4, tries: 1000 } as const;
+/** They are tried again after so many milliseconds in which hardly any was late: `first`, and `soon` for one
+ * who asked for them. Twice as long each time that comes to nothing, up to so long; but one that went well for
+ * so long was no try. */
+const AGAIN = { first: 3000, most: 96_000, soon: 1500, asked: 12_000, well: 8000 } as const;
+/** Every other one at once is late as well: then what is done by and by, as painting the ground one comes to,
+ * is less with each that is, down to so much of it, and more again with each that is not, but only `near` what
+ * was too much, from there on by next to nothing: or it is too much again and again. */
+const SPARES = { less: 0.7, more: 0.01, near: 0.9, most: 0.001, least: 0.25 } as const;
 /** How much sharper it gets with each good look, and for how long it leaves that alone after it was
  * too much, in milliseconds: twice as long each time, up to so long. */
 const STEP = 0.03;
@@ -44,15 +57,24 @@ export class Pace {
   private readonly gaps: number[] = [];
   private asked = 0;
   private drawn = 0;
-  /** Whether a picture is drawn each time the screen can show one, and whether that failed. */
+  /** Whether a picture is drawn each time the screen can show one; since when it has been so or not, for how
+   * long there has been room, and for how long there has to be before that is tried again. */
   private quick = false;
-  private failed = false;
+  private since = 0;
+  private room = 0;
+  private wants: number = AGAIN.first;
+  /** Which of the last pictures were late, a bit each, and how many. */
+  private last = 0;
+  private lates = 0;
+  /** How much there is to be of all that is done by and by, 1 being all of it, and how much was too much. */
+  spare = 1;
+  private much = 1;
   /** What the pictures of this look came to: how many, late by the chip, late by the page, how long. */
   private frames = 0;
-  private late = 0;
+  private chips = 0;
   private busy = 0;
   private long = 0;
-  private rest = REST;
+  private rest: number = REST.much;
   private good = 0;
   private bad = 0;
   /** For how long it is not to get any sharper, and for how long the next time. */
@@ -64,7 +86,7 @@ export class Pace {
   private top = 1;
   private under = 0;
   /** How sharp it was with half as many. */
-  private calm = 1;
+  private calm = 0;
   private resting = false;
   /** Whether nobody has touched anything for long. */
   dozes = false;
@@ -93,9 +115,20 @@ export class Pace {
 
   /** Something else is drawn from now on: what was too much before may not be now. */
   again(): void {
-    this.failed = false;
+    this.wants = this.speed === 120 ? AGAIN.soon : AGAIN.first;
     this.waits = this.under = 0;
     this.patience = WAITS.first;
+    this.spare = this.much = 1;
+    this.anew();
+  }
+
+  /** Whether there is a picture each time the screen can show one: a visit begins as the last one ended. */
+  get all(): boolean {
+    return this.quick;
+  }
+
+  set all(all: boolean) {
+    this.quick = all && this.speed !== 60;
     this.anew();
   }
 
@@ -123,6 +156,7 @@ export class Pace {
   set rests(rests: boolean) {
     if (rests === this.resting) return;
     this.resting = rests;
+    this.spare = this.much = 1;
     this.anew();
   }
 
@@ -164,9 +198,10 @@ export class Pace {
     }
   }
 
-  private anew(): void {
-    this.rest = REST;
-    this.good = this.bad = this.frames = this.late = this.busy = this.long = 0;
+  private anew(rest: number = REST.much): void {
+    this.rest = rest;
+    this.good = this.bad = this.frames = this.chips = this.busy = this.long = 0;
+    this.last = this.lates = this.since = this.room = 0;
   }
 
   /** Called with how long it was from the last picture to this one, and how much of that the page
@@ -181,15 +216,73 @@ export class Pace {
     this.frames++;
     this.long += ms;
     // a screen that never got to say how quick it is counts by its own pictures all the same
-    if (ms > Math.min(due + this.period * 0.6, due * LATE)) {
+    const late = ms > Math.min(due + this.period * 0.6, due * LATE);
+    if (late) {
       if (own > due * OWN) this.busy++;
-      else this.late++;
+      else this.chips++;
     }
-    if (this.long < LOOK) return;
-    const [late, busy] = [this.late / this.frames, this.busy / this.frames];
+    this.notes(late, ms);
+    if (this.quick) {
+      if (this.lates >= (this.since < TOO.tries ? TOO.tried : TOO.many)) return this.halves();
+    } else if (this.room >= this.wants && this.may()) return this.doubles();
+    if (this.long >= LOOK) this.looks();
+  }
+
+  /** One more picture that was late, or was not. */
+  private notes(late: boolean, ms: number): void {
+    this.lates += Number(late) - ((this.last >> (LAST - 1)) & 1);
+    this.last = ((this.last << 1) | Number(late)) & ((1 << LAST) - 1);
+    this.since += ms;
+    this.room = this.lates > 1 ? 0 : this.room + ms;
+    if (!this.quick) this.spares(late);
+  }
+
+  private spares(late: boolean): void {
+    const { less, more, near, most, least } = SPARES;
+    if (!late) {
+      this.spare = Math.min(1, this.spare + (this.spare < this.much * near ? more : most));
+      return;
+    }
+    // the first one after a while tells how much that is, those that follow only pay for it
+    if (this.lates === 1) this.much = this.spare;
+    this.spare = Math.max(least, this.spare * less);
+  }
+
+  /** Whether there is any use in twice as many: not on a screen that shows no more, and not while it would only
+   * be less sharp for them, unless that was asked for. */
+  private may(): boolean {
+    if (!this.fast || this.speed === 60) return false;
+    return this.fixed || this.speed === 120 || this.scale > 0.98;
+  }
+
+  /** There seems to be time for a picture each time the screen can show one. */
+  private doubles(): void {
+    this.calm = this.scale;
+    this.quick = true;
+    this.spare = this.much = 1;
+    this.anew(REST.some);
+  }
+
+  /** There is not, for now: every other one at once. */
+  private halves(): void {
+    const { since, speed, lates, scale } = this;
+    const { first, most, soon, asked, well } = AGAIN;
+    const by = speed === 120;
+    this.wants = since > well ? (by ? soon : first) : Math.min(this.wants * 2, by ? asked : most);
+    this.quick = false;
+    this.under = 0;
+    // whoever asked for them gets them less sharp the next time, if there was no room for them from the first
+    if (!this.fixed && !by) this.scale = Math.max(scale, this.calm);
+    else if (!this.fixed && since < TOO.tries) this.scale = this.softer(lates / LAST);
+    this.anew(REST.some);
+  }
+
+  /** What there is to be made of half a second of them. */
+  private looks(): void {
+    const [late, busy] = [this.chips / this.frames, this.busy / this.frames];
     this.waits -= this.long;
     this.under -= this.long;
-    this.frames = this.late = this.busy = this.long = 0;
+    this.frames = this.chips = this.busy = this.long = 0;
     // now and then one is late whatever is drawn; it has to go on for a while to mean something
     this.bad = late + busy > FEW ? this.bad + 1 : 0;
     this.good = this.bad ? 0 : this.good + 1;
@@ -199,7 +292,7 @@ export class Pace {
     }
     this.bad = 0;
     if (late > busy) this.slower(late);
-    else if (this.quick && this.speed === 'auto') this.steady();
+    else if (this.quick && this.speed === 'auto') this.halves();
   }
 
   /** The chip cannot keep up. */
@@ -211,18 +304,15 @@ export class Pace {
     this.waits = this.patience;
     this.under = this.patience * UNDER.waits;
     this.top = this.scale * UNDER.by;
-    const next = this.scale * (late > 0.6 ? 0.82 : 0.93);
-    if (this.quick && this.speed === 'auto' && (this.fixed || next < WORTH)) this.steady();
-    else if (!this.fixed) this.scale = Math.max(LEAST, next);
+    const next = this.softer(late);
+    const over = this.fixed ? late > MANY : next < WORTH;
+    if (this.quick && this.speed === 'auto' && over) this.halves();
+    else if (!this.fixed) this.scale = next;
   }
 
-  /** Twice as many was worth a try: back to every other one, for good. */
-  private steady(): void {
-    this.quick = false;
-    this.failed = true;
-    this.under = 0;
-    if (!this.fixed) this.scale = Math.max(this.scale, this.calm);
-    this.anew();
+  /** A little less sharp than it is, or a good deal if most of them are late. */
+  private softer(late: number): number {
+    return Math.max(LEAST, this.scale * (late > 0.6 ? 0.82 : 0.93));
   }
 
   private better(): void {
@@ -234,12 +324,5 @@ export class Pace {
         this.tried = true;
       }
     } else if (this.good > 40) this.patience = WAITS.first;
-    // time to spare for all we know
-    const enough = this.fixed || this.scale > 0.98;
-    if (this.good < GOOD || !enough || this.quick || this.failed || !this.fast) return;
-    if (this.speed !== 'auto') return;
-    this.calm = this.scale;
-    this.quick = true;
-    this.anew();
   }
 }

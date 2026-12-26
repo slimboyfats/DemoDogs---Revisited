@@ -166,7 +166,7 @@ export class Round {
       t.leads = t.who === this.most;
     }
     tags.sort(before);
-    room.clears(w);
+    room.clears();
     this.worth(w, h, spot);
     for (const it of tags) {
       const { tag, v, far, has, leads } = it;
@@ -229,7 +229,7 @@ export class Round {
     const { tops } = this;
     const under = (x: number, y: number): number => {
       const { bottom = 0 } = tops.over(x, y, HOARD.wide, HOARD.high) ?? {};
-      const words = Math.abs(x - w / 2) < tops.wide + APART.words + HOARD.wide ? tops.low : 0;
+      const words = tops.read(x, y, HOARD.wide + APART.words, HOARD.high);
       return Math.max(y, Math.max(bottom, words) + HOARD.high);
     };
     let y = under(x, Math.max(top, HOARD.top));

@@ -245,6 +245,8 @@ const SOON = 350;
 /** What one looks at from right before it in finer blocks than it has; `?fine=none`: nothing. */
 const fines = new Fines(pool);
 fines.on = query.get('fine') !== 'none';
+/** Whether the dogs in an arena are the big ones (game/pups.ts). */
+const big = query.get('dogs') !== 'none';
 /** What whoever is here has on. */
 const worn = wearOf(set.stash.wears);
 
@@ -433,6 +435,7 @@ async function play(open: Site): Promise<void> {
     greets(world.name);
     const fresh = { lure: poster.open, plain: plain() };
     const own = (opening = new Opening(r, world, stock, wears, mine, fines, fresh));
+    own.pups.big = big;
     let fine = false;
     void fines.soon(own.wears(mine)).then(() => (fine = true));
     for (let is = own.makes(); is < 1 || !fine; is = own.makes()) {
@@ -563,6 +566,8 @@ async function play(open: Site): Promise<void> {
   // and `?change=none` leaves an arena as it is for all of a round
   game.changes = query.get('change') !== 'none';
   game.bones = query.get('bone') !== 'none';
+  // and `?dogs=none` has the small ones sit in an arena's cars that sit there in a race
+  game.pups.big = big;
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
   game.leash = query.get('leash') !== 'none';
@@ -1251,6 +1256,7 @@ async function play(open: Site): Promise<void> {
   };
   slide('#pace', set.pace, hurry);
   hurry(set.pace);
+  if (set.quick) pace.all = true;
   slide('#zoom', zoom * 100, (v) => (zoom = (set.zoom = v) / 100));
   const calms = (v: number): void => {
     set.calm = v;
@@ -1370,6 +1376,7 @@ async function play(open: Site): Promise<void> {
     document.body.classList.toggle('unpacked', !whole && !next);
     board.goes = next ? 'SMASH IT OPEN!' : seen() ? 'BACK TO MY OWN GAME' : null;
     set.fine = Math.round(pace.scale * 100);
+    set.quick = Number(pace.all);
     const { mission, bout, world, mark } = game;
     dressing.ends();
     if (mission) set.bones[world.name] = withBones(set.bones[world.name], mission.bones);
@@ -1479,6 +1486,7 @@ async function play(open: Site): Promise<void> {
     }
     if (!test.running && !rests && !away && !practice) pace.frame(ms, own);
     r.scale = pace.scale;
+    r.kept.spare = pace.spare;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);
     const c = hands.read();
     game.view.chase.points = hands.points;

@@ -29,9 +29,9 @@ const FRIENDS = 0.5;
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
  * after somebody who drives: with half of it whoever drives was struck four times a minute, and with
  * a third more they were alone too much. */
-const PACE = 0.2;
+const PACE = { teams: 0.2, solo: 0.2 } as const;
 const RAIDS = 0.8;
-const HUNTS = 0.75;
+const HUNTS = { teams: 0.75, solo: 0.75 } as const;
 /** How much longer those that are ahead wait until they let something go at somebody, and for the next
  * missile once they have nothing; or how much less, if they are behind. */
 const WAITS = 0.6;
@@ -40,6 +40,12 @@ const WAITS = 0.6;
  * that costs them is `leads` more: with `solo` more, whoever drove well had the most until the last half
  * minute and lost it then. */
 const SPARES = { teams: 1.1, solo: 0.7, least: 0.35, leads: 0.08 } as const;
+/** How many times as many cubes there are for those who are against people in what they smash: `as` for all of
+ * them, and so much `more`, or less, the further their side is behind, or ahead, but `least` of it always. Nobody sees
+ * that, and it is what to turn when people win too often or too seldom, as nothing else here does much. With a tenth
+ * more of `as` people win some four rounds of a hundred fewer; with more of `more` those who drive well win less, and
+ * somebody new does not. */
+const FINDS = { teams: { as: 1, more: 1 }, solo: { as: 1, more: 0 }, least: 0.4 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 600;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: what those
@@ -108,6 +114,11 @@ export class Evens {
     for (const k of all) ahead[k] = bout.score(k) - (theirs.has(k) ? others! : people!);
   }
 
+  /** Whether one is on a side no people are on, against one they are on. */
+  private against(v: Pick<Vehicle, 'team'>): boolean {
+    return this.on && !this.theirs.has(v.team);
+  }
+
   /** How far the side of one is ahead, up to 1, or behind, down to -1, once people have been given
    * so many of theirs. */
   private lead(v: Pick<Vehicle, 'team'>, gives: number): number {
@@ -123,8 +134,9 @@ export class Evens {
   /** What part of its speed one goes at: those who are against people as good as they are set to be. */
   pace(v: Vehicle): number {
     if (v.driven) return 1;
-    const skill = this.on && !this.theirs.has(v.team) ? this.game.skill : 1;
-    return skill * (1 - PACE * this.lead(v, GIVES.pace));
+    const { skill, world } = this.game;
+    const good = this.against(v) ? skill * (world.rivals.pace ?? 1) : 1;
+    return good * (1 - PACE[this.bout.rules] * this.lead(v, GIVES.pace));
   }
 
   /** How much one wants what is in the dome of the others, 1 being as it is. */
@@ -136,7 +148,7 @@ export class Evens {
    * everybody after them. */
   hunts(v: Vehicle): number {
     if (this.bout.teams && !v.driven) return 1;
-    return 1 + HUNTS * this.lead(v, GIVES.minds);
+    return 1 + HUNTS[this.bout.rules] * this.lead(v, GIVES.minds);
   }
 
   /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is.
@@ -197,6 +209,14 @@ export class Evens {
     const { teams, solo, leads, least } = SPARES;
     const much = this.bout.teams ? teams : lead > 0 ? leads : solo;
     return Math.max(least, 1 + much * lead);
+  }
+
+  /** How many times as much there is in what one smashes as there would be for anybody else. */
+  finds(v: Vehicle): number {
+    if (v.driven || !this.against(v)) return 1;
+    const { as, more } = FINDS[this.bout.rules];
+    const much = Math.max(FINDS.least, 1 - more * this.lead(v, 0));
+    return as * (this.game.world.rivals.finds ?? 1) * much;
   }
 
   /** How far along the pitch from its middle the golden bone comes down. */

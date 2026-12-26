@@ -38,6 +38,17 @@ const GAPS = 0.09;
 
 const clamp = (n: number, by: number): number => Math.max(-by, Math.min(by, n));
 
+/** Whoever nothing can be done to yet lights up, so often a second, so much, and less in the last moments. (They
+ * came and went in the picture for that, and one lost sight of oneself for a tenth of a round.) */
+const GLOWS = { beats: 2.5, least: 0.12, much: 0.55, ends: 0.35 } as const;
+
+/** How much that is with so many seconds of it left. */
+export function glows(left: number): number {
+  const { beats, least, much, ends } = GLOWS;
+  const beat = 0.5 + 0.5 * Math.cos(left * beats * Math.PI * 2);
+  return left > 0 ? (least + (much - least) * beat) * Math.min(1, left / ends) : 0;
+}
+
 /** One number that is pulled back to where it belongs. */
 class Swing {
   x = 0;
@@ -91,7 +102,7 @@ export interface Piled {
 export class Heap {
   /** How white whoever was struck is, 0 to 1. */
   flash = 0;
-  /** How much all of it lights up for as long as nothing can be done to whoever has the golden bone (`Bone.shines`). */
+  /** How much all of it lights up for as long as nothing can be done to them (`glows`). */
   shine = 0;
   /** It goes every other step: for a picture that comes later than its last one it is shown so many
    * seconds further on (game/between.ts), or it goes by fits and starts beside the vehicle. */

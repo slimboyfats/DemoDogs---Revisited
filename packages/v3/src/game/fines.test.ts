@@ -275,10 +275,11 @@ it('has no more on the chip than there is room for, and what is looked at stays'
   expect(fines.stands(r, [[MAKES.at(-1)!]]).size).toBe(1);
 });
 
-it('is made of the vehicle in its paint, its gear and its hat; first of those one gets to first', () => {
-  expect(lookOf('bigpaw', 'tophat')).toEqual(['bigpaw', 'arms-spike', 'hat-tophat']);
+it('is made of the vehicle in its paint, its dog, gear and hat; first of those one gets to first', () => {
+  expect(lookOf('bigpaw', 'tophat')).toEqual(['bigpaw', 'pup-TINY', 'arms-spike', 'hat-tophat']);
   expect(lookOf('bigpaw', 'propeller', 'bigpaw+tiger')).toEqual([
     'bigpaw+tiger',
+    'pup-TINY',
     'arms-spike',
     'hat-propeller',
     'hat-blades',

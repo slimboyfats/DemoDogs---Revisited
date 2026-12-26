@@ -22,7 +22,7 @@ import { farOff, letGo, makeModel, Solid, type Afar, type Model } from './solid'
 import { racingLine } from './track';
 import { SURFACE, type Waters } from './water';
 import type { Air } from './air';
-import { airOf, worldOf, type WorldName } from './worlds';
+import { airOf, worldOf, type World, type WorldName } from './worlds';
 import type { Laid, Pole, Spot, Watcher } from './yard';
 import type { Course } from './course';
 import { Flashes } from './flashes';
@@ -256,6 +256,8 @@ export class Scene implements Still {
   readonly whole?: Area;
   readonly sees?: number;
   readonly ice?: Ice;
+  /** How good those are in it whom nobody drives, against people. */
+  readonly rivals: NonNullable<World['rivals']>;
   readonly tufts?: Tufts;
   readonly sides: boolean;
   /** What its ground is made of where tyres find no hold. */
@@ -304,6 +306,7 @@ export class Scene implements Still {
     if (world.arena?.sees) this.sees = world.arena.sees;
     this.sides = world.rules === 'teams';
     if (world.ice) this.ice = world.ice;
+    this.rivals = world.rivals ?? {};
     if (world.tufts) this.tufts = world.tufts;
     this.course = course;
     this.racing = racingLine(course);

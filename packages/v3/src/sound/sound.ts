@@ -1512,7 +1512,7 @@ export class Sound {
         this.heeds(to, voice, v);
         break;
       case 'yip':
-        // got over it: twice, high and glad
+        // a mate has fetched one the bone: twice, high and glad
         for (const [i, up] of [1, 1.18].entries()) {
           const f = 760 * voice ** 0.35 * up;
           tone(f, 0.05, 0.42 * v, 'sawtooth', 1.7, 0.02 + i * 0.12);

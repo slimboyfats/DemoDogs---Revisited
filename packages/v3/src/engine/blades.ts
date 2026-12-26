@@ -1,19 +1,15 @@
-import { ROUGHLY } from './digits';
-import { EDGED } from './edges';
-import { Program, shows } from './gl';
+import { corners, drop, onto, Program, sets, shows, type Target, texture } from './gl';
 import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
-import { RIMS, SQUARE } from './painter';
-import { CLOUDED, HAZE, HEAD, LIGHTS, LIVING, SHADE, SHOWN } from './shaders';
-import { Trodden, TRODDEN } from './trodden';
+import { SQUARE } from './painter';
+import * as S from './sown';
+import { Trodden } from './trodden';
 import { Turns } from './turns';
 
-/** So many blades to a side of a square of the ground, one to each cell of it. */
-const SIDE = 20;
-/** A square is told of in quarters, so many blades to a side: more of what is not in the picture, or where
- * nothing grows, is left out before the chip hears of it. */
-const PART = SIDE / 2;
+const { EACH, LISTS, PART, ROW, SHARES, TILES, TUFT, TUFTS, WIDTHS } = S;
+export { BLOWN } from './sown';
+/** So many blocks to a side of a quarter of a square. */
 const WIDE = SQUARE / 2;
 /** How far off there are any, whoever looks from near by, and more of the way for who does from afar. */
 const REACH = { least: 420, more: 0.55 } as const;
@@ -21,35 +17,34 @@ const REACH = { least: 420, more: 0.55 } as const;
 const FURTHER = 1.6;
 /** They are drawn those far off first: for so many ways to look there is an order of its own. */
 const WAYS = 8;
-/** The further off a quarter is, the fewer of its blades are there: how many of them all each list has. */
-const SHARES = [1, 0.72, 0.44, 0.2] as const;
-const LISTS = SHARES.length;
 /** They are put in order by how far off they are, in so many steps. */
 const STEPS = 256;
-/** The most waves of air that go through it at once, and how fast they go. */
-export const BLOWN = 4;
-const SPEED = 620;
 /** A picture so many points high has all of them, a coarser one fewer. */
 const FINE = 760;
-/** Where it grows in tufts, one is so many of them by as many, and so many of those go to a side of a
- * square; and these are the numbers that say where there are more of them. */
-const TUFT = 5;
-const TUFTS = SIDE / TUFT;
+/** The numbers that say where there are more tufts. */
 const GROUPS = [0.013, 0.008, -0.006, 0.011] as const;
-/** What is told of each quarter, or tuft: which square it is in, two numbers; which of its quarters it is, or
- * of its tufts; and which pictures of the ground are that square's own (`PAGES` for the fine one). */
-const EACH = 4;
-const PAGES = 9;
 /** More squares than any world has from its south to its north. */
 const SPREAD = 4096;
-/** When each blade of a quarter goes, the first of them near by, the last far off: two next to each
- * other never do at once. */
-const RANK = [0.7548777, 0.5698403] as const;
 /** A blade reaches no further than that from its foot, whichever way it leans. */
 const LEANS = 12;
 
 /** A blade is two halves of a rectangle: which of its four corners each has. */
 const CORNERS = [0, 1, 2, 0, 2, 3] as const;
+/** And of each corner, to which side of the middle it is and how far up; the tip is narrower. */
+const ON = [
+  [-1, 0],
+  [1, 0],
+  [0.7, 1],
+  [-0.7, 1],
+] as const;
+/** How much brighter grass is at its foot, and a tuft, and both at the tip. */
+const TONES = {
+  grass: [-0.17, -0.17, -0.17],
+  tuft: [-0.38, -0.38, -0.38],
+  tip: [0.18, 0.15, 0.04],
+};
+/** What is told of a corner once and for all: that, and where the blade lies in its quarter (`BLADES_VS`). */
+const CORNER = 8;
 
 /** From the middle of a quarter to its corners, and of a square. */
 const HALF = WIDE * 0.71;
@@ -104,8 +99,8 @@ export class Blades {
   readonly trodden = new Trodden();
   /** Waves of air, for this frame: where each began, how long ago, how hard it is there. The second
    * list says how far each goes. */
-  readonly blown = new Float32Array(BLOWN * 4);
-  readonly far = new Float32Array(BLOWN);
+  readonly blown = new Float32Array(S.BLOWN * 4);
+  readonly far = new Float32Array(S.BLOWN);
   blows = 0;
   /** Where there are none in this picture, as something lies there: its middle, the way it goes, and
    * half of how long and how wide it is. */
@@ -116,18 +111,28 @@ export class Blades {
   private eye: Vec3 = [0, 0, 0];
   private planes: Float64Array = new Float64Array(0);
   private readonly near = new Float64Array(8);
+  /** What works each of them out, into a table (engine/sown.ts), and what draws them out of that. */
+  private readonly sows: Program;
   private readonly p: Program;
+  private table: Target | null = null;
+  /** What the first is told; and all there is to the corners of a quarter's blades, and in which order they go. */
   private list: Turns | null = null;
+  private corners: WebGLVertexArrayObject | null = null;
   /** What is told of the quarters, or tufts, there are to be; how far off each is, in steps; and all of
    * that once more, those furthest off first. */
   private parts = new Int16Array(EACH * 512);
   private steps = new Uint8Array(512);
   private told = new Int16Array(EACH * 512);
   private n = 0;
-  /** How many there are of each step. */
+  /** How many there are of each step, and by which list those go. */
   private readonly counts = new Int32Array(STEPS);
-  /** How many go by each of the lists; and how many of all the blades there can be there are, 0 to 1. */
+  private readonly by = new Uint8Array(STEPS);
+  /** How many go by each of the lists; how many points to a side each of those has in the table, in which row its first
+   * one lies and which of them all that is; and how many rows there are in all. */
   private readonly goes = new Int32Array(LISTS + 1);
+  private readonly lies = new Int32Array((LISTS + 1) * 3);
+  private rows = 0;
+  /** How many of all the blades there can be there are, 0 to 1. */
   private share = 1;
   /** Which tufts each square has, those of them that were asked for, by where it is (`many` is one
    * number for all of a world); and what those of that world are, and the colours of that. */
@@ -137,17 +142,21 @@ export class Blades {
   private of = new Float32Array(0);
   /** Where in the order of the corners each list begins, and how many blades it has. */
   private readonly lists: { from: number; n: number }[] = [];
+  /** The corner of the world a foot is told from. */
+  private readonly base = [0, 0];
+  private readonly at = new Float32Array(16);
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly units: Readonly<Record<string, number>>,
   ) {
-    this.p = new Program(gl, 'blades', BLADES_VS, BLADES_FS, units);
+    this.sows = new Program(gl, 'sown', S.SOWN_VS, S.SOWN_FS, units);
+    this.p = new Program(gl, 'blades', S.BLADES_VS, S.BLADES_FS, units);
   }
 
   /** Whether what draws them is ready. */
   get done(): boolean {
-    return this.p.done;
+    return this.sows.done && this.p.done;
   }
 
   /** Begin a picture: where its eye is, what shuts it in, and how far away it is from what it is about.
@@ -180,7 +189,7 @@ export class Blades {
    * of its quarters anything does. */
   square(a: number, b: number, page: number, grows: number): void {
     const { reach, eye, sown } = this;
-    const own = (page % NEARER) | (Math.floor(page / NEARER) << PAGES);
+    const own = (page % NEARER) | (Math.floor(page / NEARER) << S.PAGES);
     const x = a * SQUARE;
     const y = b * SQUARE;
     if (sown) {
@@ -230,7 +239,7 @@ export class Blades {
   /** Tell the chip where there are to be any, and what lies flat: before anything of the picture is drawn.
    * `high`: how many points high that is. */
   send(high: number, now: number, all: boolean): void {
-    const { gl, units, n, parts, steps, counts, goes, told, reach } = this;
+    const { gl, units, n, parts, steps, counts, by, goes, told, reach } = this;
     if (!n) return;
     this.trodden.send(gl, units['u_trodden']!, now, all);
     this.share = Math.min(1, Math.max(0.35, high / FINE));
@@ -241,18 +250,32 @@ export class Blades {
       counts[s] = at;
       if (!many) continue;
       at += many;
-      goes[this.sown ? LISTS : this.shorter((s / STEPS) * (reach + HALF) - HALF)]! += many;
+      const list = this.sown ? LISTS : this.shorter((s / STEPS) * (reach + HALF) - HALF);
+      by[s] = list << S.ROLE;
+      goes[list]! += many;
     }
     for (let i = 0; i < n; i++) {
-      const to = counts[steps[i]!]!++ * EACH;
+      const step = steps[i]!;
+      const to = counts[step]!++ * EACH;
       const o = i * EACH;
       told[to] = parts[o]!;
       told[to + 1] = parts[o + 1]!;
-      told[to + 2] = parts[o + 2]!;
+      told[to + 2] = parts[o + 2]! | by[step]!;
       told[to + 3] = parts[o + 3]!;
     }
-    this.list ??= this.lay();
+    this.list ??= new Turns(gl, () => {
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribIPointer(0, EACH, gl.SHORT, 0, 0);
+    });
     this.list.send(told, n * EACH);
+    // and where each list lies in the table
+    let first = 0;
+    this.rows = 0;
+    for (let list = LISTS; list >= 0; list--) {
+      this.lies.set([TILES[list]!, this.rows, first], list * 3);
+      this.rows += Math.ceil(goes[list]! / ROW) * TILES[list]!;
+      first += goes[list]!;
+    }
   }
 
   /** By which list those go whose nearest blade is so far off: the shortest that has all there are of them. */
@@ -263,19 +286,26 @@ export class Blades {
     return l;
   }
 
-  /** Draw them all, no depth being written. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
-   * block off. */
-  draw(lit: (p: Program) => void, ahead: Vec3, point: number): void {
-    const { gl, goes, n, list: on } = this;
-    if (!n || !on) return;
+  /** Have the chip work out each of them, before it begins the picture: the ground is painted by then, and what moves
+   * throws its shadows. `ahead`: which way the eye looks; `point`: how broad a point of the picture is one block off. */
+  grows(lit: (p: Program) => void, ahead: Vec3, point: number): void {
+    const { gl, n, list, base, eye, rows, known } = this;
+    if (!n || !list) return;
+    if (!this.table || this.table.h < rows) this.makes();
+    const table = this.table!;
     shows(gl, this.units['u_trodden']!, this.trodden.tex!);
-    const p = this.p.use();
+    const p = this.sows.use();
     lit(p);
+    for (const i of [0, 1]) base[i] = Math.floor(eye[i]! / SQUARE) * SQUARE - S.BACK;
+    p.two('u_base', base[0]!, base[1]!);
     const flat = Math.hypot(ahead[0], ahead[1]) || 1;
-    const [x, y] = [ahead[0] / flat, ahead[1] / flat];
-    p.four('u_blades', y, -x, point, this.reach);
+    p.four('u_looks', ahead[0] / flat, ahead[1] / flat, -ahead[2], flat);
+    p.one('u_point', point);
+    p.one('u_reach', this.reach);
     p.one('u_many', this.share);
-    p.one('u_tufts', this.sown ? this.known!.many : 0);
+    p.one('u_tufts', this.sown ? known!.many : 0);
+    p.one('u_rows', table.h);
+    gl.uniform3iv(p.u('u_lists'), this.lies);
     if (this.sown) gl.uniform3fv(p.u('u_of'), this.of);
     gl.uniform4fv(p.u('u_under'), this.under);
     p.many('u_blows', this.blows);
@@ -283,17 +313,58 @@ export class Blades {
       gl.uniform4fv(p.u('u_blown'), this.blown);
       gl.uniform1fv(p.u('u_far'), this.far);
     }
-    on.shows(true);
-    const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
-    let first = 0;
-    for (let list = LISTS; list >= 0; list--) {
-      const many = goes[list]!;
-      if (!many) continue;
-      const { from, n: blades } = this.lists[way * (LISTS + 1) + list]!;
-      gl.vertexAttribIPointer(0, EACH, gl.SHORT, EACH * 2, first * EACH * 2);
-      gl.drawElementsInstanced(gl.TRIANGLES, blades * 6, gl.UNSIGNED_SHORT, from * 12, many);
-      first += many;
+    onto(gl, table);
+    gl.viewport(0, 0, table.w, table.h);
+    // (a phone puts back all of it that may have been drawn on)
+    sets(gl, gl.SCISSOR_TEST, true);
+    gl.scissor(0, 0, table.w, rows);
+    list.shows();
+    gl.drawArrays(gl.POINTS, 0, n);
+    sets(gl, gl.SCISSOR_TEST, false);
+  }
+
+  /** Draw them all, no depth being written: `vp` goes from the world into the picture. */
+  draw(lit: (p: Program) => void, vp: Float32Array, ahead: Vec3): void {
+    const { gl, n, goes, lies, table } = this;
+    if (!n || !table) return;
+    const { at, base } = this;
+    const { foot, tip } = S.FINE;
+    for (let i = 0; i < 4; i++) {
+      at[i] = vp[i]! / foot;
+      at[i + 4] = vp[i + 4]! / foot;
+      at[i + 8] = vp[i + 8]! / tip;
+      at[i + 12] = vp[i]! * base[0]! + vp[i + 4]! * base[1]! + vp[i + 12]!;
     }
+    this.corners ??= this.lay();
+    shows(gl, this.units['u_sown']!, table.tex);
+    const p = this.p.use();
+    lit(p);
+    const flat = Math.hypot(ahead[0], ahead[1]) || 1;
+    const [x, y] = [ahead[0] / flat, ahead[1] / flat];
+    p.two('u_across', y, -x);
+    gl.uniformMatrix4fv(p.u('u_at'), false, at);
+    corners(gl, this.corners);
+    const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
+    for (let list = LISTS; list >= 0; list--) {
+      if (!goes[list]) continue;
+      const { from, n: blades } = this.lists[way * (LISTS + 1) + list]!;
+      gl.uniform2i(p.u('u_list'), lies[list * 3]!, lies[list * 3 + 1]!);
+      const { TRIANGLES, UNSIGNED_SHORT } = gl;
+      gl.drawElementsInstanced(TRIANGLES, blades * 6, UNSIGNED_SHORT, from * 12, goes[list]!);
+    }
+  }
+
+  /** A table with room for all rows there are, and as many again. */
+  private makes(): void {
+    const { gl, rows } = this;
+    drop(gl, this.table);
+    const [w, h] = [ROW * PART, Math.max(S.TALL, rows * 2)];
+    const tex = texture(gl, gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, w, h);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    this.table = { fbo, tex, w, h };
   }
 
   /** Which tufts a square has: asked for each of them in every picture, so by a number. */
@@ -304,43 +375,65 @@ export class Blades {
     return l;
   }
 
-  /** What there is to a quarter: four corners a blade. For every way to look there is a list of all of
-   * them, one of fewer and so on, and one of those of a tuft. */
-  private lay(): Turns {
+  /** What there is to a quarter: four corners a blade, those of a tuft after those of grass. For every way to look
+   * there is a list of all of them, one of fewer and so on, and one of those of a tuft. */
+  private lay(): WebGLVertexArrayObject {
     const { gl, lists } = this;
+    const all = new Int8Array((PART * PART + TUFT * TUFT) * ON.length * CORNER);
+    let to = 0;
+    for (const [side, tone] of [
+      [PART, TONES.grass],
+      [TUFT, TONES.tuft],
+    ] as const)
+      for (let i = 0; i < side * side; i++)
+        for (const [aside, up] of ON) {
+          const bright = up ? TONES.tip : tone;
+          all.set([i % side, Math.floor(i / side)], to);
+          all.set(
+            [aside, up, ...bright].map((v) => Math.round(v * 127)),
+            to + 2,
+          );
+          to += CORNER;
+        }
     // (there is room for all of them in every list)
     const index = new Uint16Array(WAYS * (LISTS * PART * PART + TUFT * TUFT) * 6);
     let from = 0;
     for (let way = 0; way < WAYS; way++) {
       const a = (way * 2 * Math.PI) / WAYS;
       const [dx, dy] = [Math.cos(a), Math.sin(a)];
-      const put = (side: number, stays: (x: number, y: number) => boolean): void => {
-        const off = new Float64Array(side * side);
-        const cells: number[] = [];
-        for (let i = 0; i < side * side; i++) {
-          const [x, y] = [i % side, Math.floor(i / side)];
-          off[i] = x * dx + y * dy;
-          if (stays(x, y)) cells.push(i);
-        }
-        cells.sort((i, j) => off[j]! - off[i]!);
-        for (let n = 0; n < cells.length; n++)
-          for (let k = 0; k < 6; k++) index[(from + n) * 6 + k] = cells[n]! * 4 + CORNERS[k]!;
-        lists.push({ from, n: cells.length });
-        from += cells.length;
+      /** Those of the first so many by so many points of its square, `cells` saying which blade each is. */
+      const put = (
+        side: number,
+        wide: number,
+        first: number,
+        cells: (i: number) => number,
+      ): void => {
+        const l: { i: number; off: number }[] = [];
+        for (let y = 0; y < side; y++)
+          for (let x = 0; x < side; x++) {
+            const cell = cells(x + y * wide);
+            l.push({ i: x + y * wide, off: (cell % wide) * dx + Math.floor(cell / wide) * dy });
+          }
+        l.sort((a, b) => b.off - a.off);
+        for (const [n, { i }] of l.entries())
+          for (let k = 0; k < 6; k++) index[(from + n) * 6 + k] = (first + i) * 4 + CORNERS[k]!;
+        lists.push({ from, n: l.length });
+        from += l.length;
       };
-      // (a little more than those: the chip works out by itself which of them there are)
-      for (const share of SHARES)
-        put(PART, (x, y) => (x * RANK[0] + y * RANK[1]) % 1 < share + 0.01);
-      put(TUFT, () => true);
+      for (const side of WIDTHS) put(side, PART, 0, (i) => S.PLACES[i]!);
+      put(TUFT, TUFT, PART * PART, (i) => i);
     }
-    const seen = gl.createBuffer();
-    const on = new Turns(gl, () => {
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribDivisor(0, 1);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
-    });
+    const vao = gl.createVertexArray();
+    corners(gl, vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
+    for (const i of [0, 1, 2]) gl.enableVertexAttribArray(i);
+    gl.vertexAttribIPointer(0, 2, gl.BYTE, CORNER, 0);
+    gl.vertexAttribPointer(1, 2, gl.BYTE, true, CORNER, 2);
+    gl.vertexAttribPointer(2, 3, gl.BYTE, true, CORNER, 4);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index.subarray(0, from * 6), gl.STATIC_DRAW);
-    return on;
+    return vao;
   }
 
   /** Forget what was told of this picture. */
@@ -350,139 +443,3 @@ export class Blades {
     this.under.fill(0);
   }
 }
-
-const BLADES_VS = `${HEAD}
-${LIGHTS}
-layout(location=0) in ivec4 a_part;    // its square; which of its quarters this is, or of its tufts; its pictures
-uniform vec4 u_blades;         // which way is across the picture; how broad a point is one off; how far off there are any
-uniform float u_many;          // how many of them there are
-uniform vec4 u_under[2];       // what lies there: its middle and the way it goes, half its length and width
-uniform int u_blows;
-uniform vec4 u_blown[${BLOWN}];
-uniform float u_far[${BLOWN}];
-uniform float u_tufts;         // how many tufts there are; none: it is grass
-uniform vec3 u_of[4];          // the colours of the ground they stand on, and their own
-uniform sampler2DArray u_paint;
-uniform sampler2DArray u_near;
-uniform sampler2D u_trodden;
-${SHADE}
-${HAZE}
-${LIVING}
-${CLOUDED}
-${SHOWN}
-flat out mediump vec3 v_color;
-out mediump vec3 v_tone;
-out mediump vec2 v_on;         // where on it: from its one side to the other, and up it
-// some of what is random about a blade, 0 to 1 each
-vec4 dice(inout uint n) {
-  n = n * 747796405u + 2891336453u;
-  uint w = ((n >> ((n >> 28u) + 4u)) ^ n) * 277803737u;
-  w = (w >> 22u) ^ w;
-  return vec4(uvec4(w, w >> 8, w >> 16, w >> 24) & 255u) / 255.0;
-}
-// the ground at a place of the square, a little blurred, out of its fine picture if it has one
-vec4 painted(vec2 l) {
-  vec2 at = (l + ${RIMS.paint.toFixed(1)}) / ${(SQUARE + RIMS.paint * 2).toFixed(1)};
-  int near = (a_part.w & 0xffff) >> ${PAGES};
-  return near > 0 ? textureLod(u_near, vec3(at, near - 1), 2.0) : textureLod(u_paint, vec3(at, a_part.w), 1.0);
-}
-// how something level looks out in the sun, as the ground is painted (painter.ts)
-vec3 sunny(vec3 c) { return shown((c + 0.022) * SUN * u_sun.z + (c + 0.035) * SKY); }
-// how unlike two colours are, whatever light there is on them
-float unlike(vec3 a, vec3 b) { return distance(a / dot(a, vec3(1.0)), b / dot(b, vec3(1.0))); }
-void main() {
-  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  v_color = vec3(0.0);
-  v_tone = vec3(1.0);
-  v_on = vec2(0.0);
-  int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = a_part.z;
-  bool tufts = u_tufts > 0.0;
-  ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT})
-    : ivec2(which & 1, which >> 1) * ${PART} + ivec2(cell % ${PART}, cell / ${PART});
-  ivec2 own = a_part.xy * ${SIDE} + q;
-  uint seed = uint(own.x * 7919 + own.y * 104729);
-  vec4 roll = dice(seed), more = dice(seed), whose = vec4(0.0);
-  vec2 l = (vec2(q) + roll.xy) * ${(SQUARE / SIDE).toFixed(3)}, core = vec2(0.0), heart = l;
-  if (tufts) {
-    // each of its place and size, and more of them here than there
-    ivec2 one = a_part.xy * ${TUFTS} + q / ${TUFT};
-    uint its = uint(one.x * 6151 + one.y * 98317) + 7u;
-    whose = dice(its);
-    heart = (vec2(q / ${TUFT}) + 0.2 + 0.6 * whose.xy) * ${((SQUARE / SIDE) * TUFT).toFixed(3)};
-    core = vec2(q % ${TUFT}) - ${((TUFT - 1) / 2).toFixed(1)} + roll.xy - 0.5;
-    l = heart + core * (0.7 + 0.7 * whose.w);
-  }
-  vec2 foot = vec2(a_part.xy * ${SQUARE}) + l, by = foot - u_under[0].xy;
-  if (all(lessThan(abs(vec2(dot(by, u_under[0].zw), dot(by, vec2(-u_under[0].w, u_under[0].z)))), u_under[1].xy))) return;
-  float far = distance(vec3(foot, 0.0), u_eye);
-  // of those beside the picture nothing more is worked out: it is a quarter that is in it, and not all of that
-  vec4 on_ = u_vp * vec4(foot, 0.0, 1.0);
-  float room = on_.w + 24.0 + 24.0 * max(length(vec3(u_facts[0].x, u_facts[1].x, u_facts[2].x)), length(vec3(u_facts[0].y, u_facts[1].y, u_facts[2].y)));
-  if (max(abs(on_.x), abs(on_.y)) > room) return;
-  float stays = (1.0 - smoothstep(0.5, 1.0, far / u_blades.w)) * 1.25 * (tufts ? 1.0 : u_many)
-    - fract(dot(vec2(q % ${PART}), vec2(${RANK[0]}, ${RANK[1]})));
-  if (stays <= 0.0) return;
-  vec4 t = painted(l);
-  float green = clamp((t.g - max(t.r, t.b * 1.25)) * 6.0, 0.0, 1.0);
-  // it stands higher in tufts, and is shorter right before the eye
-  float tuft = sin(dot(foot, vec2(0.21, 0.13)) + 2.0 * sin(dot(foot, vec2(-0.09, 0.17))));
-  float high = mix(3.2, 6.8, roll.z * roll.z) * (1.0 + 0.35 * tuft) * mix(0.66, 1.0, smoothstep(110.0, 280.0, far))
-    * smoothstep(0.3, 0.6, green) * smoothstep(0.0, 0.3, stays);
-  vec3 on = tufts ? sunny(u_of[0]) : vec3(1.0);
-  if (tufts) {
-    vec3 other = sunny(u_of[1]), in_ = painted(heart).rgb + 0.001;
-    float off = max(min(unlike(t.rgb + 0.001, on), unlike(t.rgb + 0.001, other)), min(unlike(in_, on), unlike(in_, other)));
-    high = mix(6.0, 11.5, whose.w) * (1.2 - 0.17 * length(core)) * mix(0.75, 1.15, roll.z)
-      * (1.0 - smoothstep(0.012, 0.017, off)) * smoothstep(0.0, 0.3, stays);
-  }
-  if (high < 0.6) return;
-  // what is pressed down, and the way out of that
-  vec2 at = foot / ${TRODDEN.toFixed(1)};
-  const vec2 e = vec2(1.0 / 256.0, 0.0);
-  float flat_ = textureLod(u_trodden, at, 0.0).r;
-  vec2 out_ = vec2(textureLod(u_trodden, at - e, 0.0).r - textureLod(u_trodden, at + e, 0.0).r,
-    textureLod(u_trodden, at - e.yx, 0.0).r - textureLod(u_trodden, at + e.yx, 0.0).r);
-  // the wind, as it goes over the ground (living), and what a blast sends through it
-  float bent = sin(dot(foot, vec2(0.0125, 0.018)) + 1.6 * sin(dot(foot, vec2(-0.0091, 0.0067))) - u_living.x * 1.25);
-  vec2 lean = vec2(0.57, 0.82) * (0.1 + 0.5 * smoothstep(-0.2, 1.0, bent))
-    + (vec2(roll.w, more.y) - 0.5) * 0.7 + 0.08 * sin(u_living.x * 5.0 + roll.x * 40.0) + out_ * 1.6 + core * 0.24;
-  for (int i = 0; i < u_blows; i++) {
-    vec2 d = foot - u_blown[i].xy;
-    float off = length(d) + 0.01, since = u_blown[i].z - off / ${SPEED.toFixed(1)}, near = 1.0 - off / u_far[i];
-    if (since > 0.0 && near > 0.0) lean += d / off * (2.6 * u_blown[i].w * near * exp(-2.6 * since) * sin(since * (8.0 + 3.0 * more.z)));
-  }
-  float up = corner >= 2 ? 1.0 : 0.0;
-  float stands = high * (1.0 - 0.8 * flat_);
-  // the further over, the lower
-  lean *= stands / sqrt(1.0 + 0.6 * dot(lean, lean));
-  float tip = stands / sqrt(1.0 + 0.6 * dot(lean, lean) / (stands * stands + 0.01));
-  float wide = max(1.25, far * u_blades.z * 1.5);
-  v_on = vec2(corner == 1 || corner == 2 ? 1.0 : 0.0, up);
-  float side = (v_on.x - 0.5) * wide * (1.0 - 0.3 * up);
-  vec3 p = vec3(foot + lean * up + u_blades.xy * side, tip * up);
-  vec3 falls = moving(throws(vec3(foot, 1.5) + u_sun * 0.4));
-  float sun = thins(falls.xy, textureLod(u_shadow, falls, 0.0));
-  vec3 color = living(t.rgb * mix(t.a * u_dusk, vec3(1.0), sun), foot, vec3(foot, 0.0) - u_eye, 9.0);
-  if (tufts) {
-    // some green, some dry, in the light there is on the ground; far off they go over into that
-    vec3 own = sunny(u_of[fract(whose.x * 7.0 + 0.22 * more.z) < 0.5 ? 2 : 3]) * (dot(color, vec3(1.0)) / dot(on, vec3(1.0)));
-    color = mix(own, color, smoothstep(0.65, 1.0, far / u_blades.w));
-  }
-  v_color = hazed(color * clouded(foot), far) * (0.95 + 0.12 * more.w);
-  // darker at the foot, where little light gets to, and paler at the tip: not what lies flat
-  vec3 tone = mix(vec3(tufts ? 0.62 : 0.83), vec3(1.18, 1.15, 1.04), up);
-  v_tone = mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands));
-  gl_Position = u_vp * vec4(p, 1.0);
-}`;
-const BLADES_FS = `${HEAD}
-${EDGED}
-flat in mediump vec3 v_color;
-in mediump vec3 v_tone;
-in mediump vec2 v_on;
-out vec4 o_color;
-${ROUGHLY}
-void main() {
-  // (it ends to both sides and at its tip; its foot goes over into the ground)
-  float edge = u_tells ? edged(0x45u, clamp(v_on, 0.0, 1.0), dFdx(v_on), dFdy(v_on)) : 0.0;
-  o_color = vec4(v_color * v_tone, says(0.0, edge, gl_FragCoord.xy));
-}`;

@@ -226,7 +226,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Nothing is drawn by what iPhones do not have (`WEBGL_multi_draw`).
 - **What stands round a V3 arena's driver costs the page next to nothing.** Grass that stands (engine/blades.ts) is told
   only which quarters of the squares of the ground may have any (`quarters` in engine/soil.ts): the chip works out where each
-  blade is, in the colour of the ground at its foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on
+  blade is, in the colour of the ground at its foot, so a line, a path or a burnt hole has none. It does so once for each blade, before
+  the picture is begun: a quarter is one point of a table, as broad as it has blades (engine/sown.ts), and what draws them only
+  looks up what is in there. So whatever is new about a blade goes into that table (`SOWN_FS`): a chip goes over each of its corners
+  twice. A world has it if its `Light.breeze` blows; `World.tufts` says on
   what sand dry ones grow instead (that is decided here, by the same dice: `tuftsOf`). Wheels press it flat (`Trodden`,
   from game/tracks.ts) and the waves of `Gusts` run through it. It leaves no depth behind and is drawn before marks and
   pools, so those lie over it. The four big screens of an arena are one sheet of lamps (`Lamps`, engine/lamps.ts),
@@ -392,7 +395,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
-  ahead first), blows cost whoever drives the less the further their side is behind (`SPARES`; turn `GIVES.robs` when rivals got better
+  ahead first), blows cost whoever drives the less the further their side is behind (`SPARES`; turn `FINDS` when rivals got better
   or worse, the rest does next to nothing), and the golden bone comes down nearer to whoever is behind; all of it the sharper the more
   friends are on that side (`FRIENDS`), and never where people are on both sides. Both sides weigh about the same (`evened` in game/field.ts).
   Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
@@ -462,7 +465,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   nobody higher than one good one (`Air.most`: 670 blocks up in the canyon before that), nor whoever drives further than
   a bit (`Air.along`), and the picture goes up with them (`ROOM`). Whoever drives comes down from one sooner than others and
   is off again at once (`REELS.falls`, `again` in vehicle.ts). Whoever was struck, and lost enough by it, is left
-  alone for two seconds (`MERCY` in game/bout.ts; they blink), and whoever was hit or run into at all is hardly worth
+  alone for two seconds (`MERCY` in game/bout.ts; they light up, `glows` in heap.ts, and never blink), and whoever was hit or run into at all is hardly worth
   going for to the others for six, or nine each for themselves (`RESTS` in game/thieves.ts). Judge a change to any of that by how much of a round
   whoever drives flies about or slides and cannot do what they want (`tools/lab/thrown.py`): 10 per cent in teams, about
   17 each for themselves; before that it was 15 and 29. What is said is said once and where one looks: what comes and
@@ -471,7 +474,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   ui/lines.ts): what is big before what is bad before the rest, and tips once nothing else is to be read. What to do is said by the `Coach`
   (game/coach.ts), one thing at a time and short enough for one line of a phone, when there is a use for it, and never
   again once they have done it (`kept().knows`). Names and signs over the pitch keep
-  off what is on the screen already (`Clear` in ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in
+  off what is on the screen already (`Clear` in ui/clear.ts), and off the words that are told, by where those are on that very
+  page (`Clear.read`), as upright and in a big window they are elsewhere. Wreckage right before the eye is drawn smaller (`LOOMS` in
   game/pieces.ts). `tools/w/feel` in the shared folder plays rounds as somebody new would and takes a picture every two
   seconds: look at those after a change.
 - **A round is short, gets hotter and is not cut off** (Joel: "when there is 1-2 minutes left you wonder will it ever end").
@@ -718,6 +722,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   before evenness and leaves alone for a while what was too sharp; it `rests` at 60 while there is only something to
   pick or to read (30 once nobody has touched that for half a minute), and no more than four million points are ever drawn
   (`POINTS` in main.ts).
+- **A V3 picture that is late is made up for at once, not a second later** (src/pace.ts; Joel: "not so smooth", 18 to 44 pictures
+  a second for three seconds after GO). Where a fast screen gets a picture each time and four or five of twelve are late, it is every
+  other one from the next on (`TOO`), also for who asked for 120; all of them are tried again once there was room for some seconds
+  (`AGAIN`), ever less often if that comes to nothing. While even those are late, less of what is done by and by comes into each (`spare`,
+  which `Kept` goes by; the ground right before the eye always comes, and with a quarter of it what is missing is 450 blocks off).
+  Judge a change by made-up phones first, as this container cannot be late the way a phone is: `tools/w/pace` in the shared folder
+  (`sim3.ts` one like Joel's, `sixty.ts` nine slow ones, with a chip that works on while the last picture is shown and one that waits for
+  the screen: a rule that only gave up sharpness where that helped left half of those at thirty a second).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered; not what one reads in a round of an arena: engine/signs.ts) and the picking screen is the grid itself seen from near (`View.near`; in the arena
@@ -850,8 +862,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Whatever is on a vehicle in V3 is bolted to a part of it** (Joel: "The addons are not following the car"): `Vehicle.bolts` for its
   body, `Rig.bolts` for any part, a wheel's spike to the wheel itself. `Vehicle.frames` is where the whole of it lies, and its
   parts move against that (a body springs, wheels turn and steer): what hangs on that floats beside them. A hat sits on the head
-  for good and comes down only once, as it is put on. tricks/gear.test.ts holds all ten makes to it, however they lie; judge it by
-  films of one with a hat and its gear on, in bends, over bumps and through a flip.
+  for good and comes down only once, as it is put on: at once, and as fast on the moon as anywhere. tricks/gear.test.ts holds all ten makes
+  to it, however they lie; judge it by films of one with a hat and its gear on, in bends, over bumps and through a flip. Held upright the
+  wardrobe shows the head for hats and all of the vehicle for all else (`FITS` in chase.ts).
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
   database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew): what was made for whoever waited for it as
   soon as a builder has nothing else to do (pile.ts; what is big is not held until then, as a first visit is when a phone has the most
@@ -924,7 +937,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   2.5), but nobody wins by it, whatever it pays, most likely as whoever has more loses more. Rivals cut its bearer off on the way home and do not run after them
   (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it for certain is one
   rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone for two seconds,
-  and light up instead of blinking (`HOLDS`, `shines`).
+  too (`HOLDS`).
   For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands two by two on the way between dome and middle, not in the
   corners and not in a heap (whoever comes first has all of that), and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. It is that which
   makes rounds calmer, not the bone: with it there is as much to watch as without. Judge a change by whole rounds with and without it, a new driver and a good one
@@ -935,8 +948,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   drives (game/wings.ts; on the moon it leaps and slams as they do: `ALOFT`), so the line (game/leash.ts, fx/leash.ts) sweeps up what stands between them, has rivals go
   head over heels, saws into their planet, and all the mate gets runs along it. It fetches the golden bone from a rival near by (`FETCHES`) and then pulls; it never holds back or steers
   whoever drives. One rival is the hunter (horns), one the thief (a cap), one the guard (a shield), as the other mate is (game/jobs.ts). One on its way home with what
-  it took out of our planet has a pink mark, and whoever drives and strikes it has all of that back (`Jobs.caught`; the guard leaves it to them). `?leash=none`, `?jobs=none`. Judge a change by
-  whole rounds (`tools/w/team` in the shared folder): how much of the time there is a line (.8), thieves caught (1.8 a round), who wins: `WORTH` in leash.ts (`behind`) and `FETCHES` turn that.
+  it took out of our planet has a pink mark, and whoever drives and strikes it has all of that back (`Jobs.caught`; the guard leaves it to them); it sets out only while nothing great is on (`STEALS`).
+  `?leash=none`, `?jobs=none`. Judge a change by whole rounds (`tools/w/team` in the shared folder): how much of the time there is a line (.8), thieves caught (1 a round), who wins: `FINDS` in evens.ts turns that, and for one arena its `rivals` (world/worlds.ts).
 - **V3 unpacks itself for whoever is new** (game/unpacks.ts; alone only: with friends and in a cup all of it is there, and only what one is told comes bit by bit: `Coach.far`). Round one has one thing to do, one easy to smash (`EASY`;
   `knocks`: a gentle bump is enough, hard ones come later) and nothing that counts double, and in each of the next seven a giant present before one's nose (present.ts) has one thing more in it (`NEWS`; the jobs of the others come with
   the leash). So what somebody has to learn asks `game.box.lacks`, and what a round tells first is that present alone. The page: how far one is (ui/firsts.ts), PLAY AS SOMEBODY NEW in the settings and one's own game back after it
@@ -945,8 +958,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   then about seven of ten, are home with blocks within 15 s, have robbed somebody by 20 s and have no more than six lines to read. Before a round there is one thing to read: a dare, a tip, or what to win.
 - **Whoever drives in a V3 arena hears what comes before they see it** (game/ears.ts, all its numbers at the top; `?ears=none`): looks and sound for this phone alone, no rule may ask it.
   The dog at the wheel turns to what was let go at one, to something great that rolls and to whoever drives right at one (`heed`), growls (sound/growl.ts), and barks ONCE .8 s before it is there: JUMP
-  is red, and a jump from then on gets one over it (1 missile of 30 strikes, 28 without). Its head gets bigger, but it never leaves its seat, and what it wears stays as it is on top of that (`grows`, `wears`; ears that stand up lie back under a hat, `lays`):
-  when it hopped, dog and hat hung in the air over the pile, and whatever is on a car goes with it. In STOMPER and PUFFER one hardly sees it, so nothing may be told by the dog alone. One bark never means anything else, two are glad; what cannot be jumped over is only growled at (`Arms.catches`,
+  is red, and a jump from then on gets one over it (1 missile of 30 strikes, 28 without). Its head gets bigger, but it never leaves its seat, and what it wears stays as it is on top of that (pups.ts; `grows`, `wears` and `lays` are for the small dogs):
+  when it hopped, dog and hat hung in the air over the pile, and whatever is on a car goes with it. Whoever drives looks at the road, so nothing may be told by the dog alone. One bark never means anything else, and a jump after it pays (game/dodges.ts says so: no sound of the dog's own; two glad barks are a mate's who has fetched the bone); what cannot be jumped over is only growled at (`Arms.catches`,
   `Coming.stays`). The picture slides back meanwhile (`LEANS` in chase.ts: no turn, no tilt, held, not again within 5 s: a fifth of a round at most, or it is no warning), and the red arrow is only there
   for what the picture does not show. Up on a road of one's own there is no bark and no sliding back: only what goes up after one gets there, and no jump gets one away from that (24 of 30 strike, 26 without).
   What is meant for people is let go only by whom their picture shows, which comes round after the nose (`ROUND`, `EYES.close` in stage.ts). A warning goes by `calls` in sound.ts, past all else, and the
@@ -959,15 +972,21 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   what one sees of it is worked out as it is drawn, and those cubes are off the pile meanwhile (`Load.lent`). Up there one is `aloof` as one is who
   flies: ask that for "nothing of the ground is under its wheels". A blow breaks it, there is none with the golden bone, and only who drives has one, so
   nobody has more to look at. Judge a change by whole rounds with and without it (two a minute, 1,000 blocks each, three in ten broken) and by films.
+- **The dogs in V3's arenas are big and alive, and looks alone** (game/pups.ts, its numbers at the top; models/pups.ts; `?dogs=none`: the small
+  ones). To the rules the small one sits there (the part `dog`), so a round goes the same way with and without. Near by each is a few pieces
+  (`PIECES`), far off one thing (`whole0` to `2`), its scarf in its side's colour. It never leaves its seat, or the top of its pile, and looks
+  at what counts: what comes at one (`ears.heed`), whoever it had to do with (`glares`), the golden bone; with that in its mouth it looks home.
+  What anybody wears sits on its `crown` and never grows with it. A new make needs a row in `BREEDS` and in `BERTHS`; judge it from behind,
+  with 0, 300 and 1,000 blocks on and with every hat, and where the first screen has it (`TAKES` in chase.ts: a tall hat makes the car small).
 - **On the way between a dome and the middle of a V3 arena there is always something to do by oneself that pays** (`?drive=none`: nothing of it). A slide that is held tears
   blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more (a hand holds its thumb to the side for one second for that, in any make, laden or not). Cans for the tank hang
   in rows, one after another worth more blocks (game/cans.ts, world/rows.ts): in each half of every arena a `bend` out along the ground and an `arch` home through the air, just as high as
-  a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) has a ring of golden
-  blocks and a third of a tank (game/dodges.ts). A can right before the eye is drawn small (`LOOMS`), or it hides the car. It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
+  a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) or over somebody who
+  drives right at them (game/rams.ts: the dog barks by the same rule) has a ring of golden blocks and a third of a tank (game/dodges.ts), also if BOOST is down as they jump, so that they are on a road at once. A can right before the eye is drawn small (`LOOMS`), or it hides the car. It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
   follow. Judge a change by whole rounds: the longest one sees nothing (4.3 s, 6.4 before) and gets nothing (5.1, 6.5), blocks a minute (as many as before) and what there is to watch.
 - **Light bends over a V3 vehicle, and from right before it its blocks are half as big** (game/fines.ts; `?fine=none`: neither). In a round
   it has its own blocks, as those are what it has to lose (`drives`); who stands before one's eyes on the first screen, in the wardrobe and
-  on the podium is finer, with all they wear (`lookOf`). Nothing is modelled twice: the same shapes are asked about places in between
+  on the podium is finer, with all they wear and their dog (`lookOf`). Nothing is modelled twice: the same shapes are asked about places in between
   (`finely`, engine/volume.ts), so write a slope by where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which
   way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
   is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a

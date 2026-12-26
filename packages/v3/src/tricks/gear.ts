@@ -39,8 +39,10 @@ const BLADE = { x: 16, up: 8, small: 0.52 } as const;
 const NOSE = { horns: 6, sting: 9, in: 20, out: 16 } as const;
 /** And so far ahead of its nose goes the gun a tank has anyway. */
 const BARREL = 26;
-/** Where the ring for the bubbles stands: so far before its tail, and so far under the top of it. */
-const RING = { x: 8, under: 8 } as const;
+/** Where the ring for the bubbles stands: so far before its tail, which is before the nose of its dog, and so far
+ * under the top of it. Where one picks a vehicle its dog holds it out to its other side and further down: before
+ * its nose it hid half of its face there, and went out of the picture. */
+const RING = { x: 53, under: 15, near: { x: 50, y: -21, under: 27, leans: 0.2 } } as const;
 
 /** What is worn for each kind of trick, if that is anything one sees. */
 const WORN = {
@@ -78,7 +80,7 @@ export function jutsOf(make: Make | null, high: number, hat: number): Juts {
   if (kind === 'gun') return { ...NONE, ahead: BARREL };
   if (kind === 'kick') return { ...NONE, behind: HOOVES.waits + HOOF.long - 6 };
   if (kind === 'spring') return { ...NONE, behind: 6 + PLATE.wide / 2 };
-  return kind === 'bubble' ? { ...NONE, up: high - RING.under + WAND.high } : NONE;
+  return kind === 'bubble' ? { ...NONE, up: high - RING.near.under + WAND.high } : NONE;
 }
 
 /** What the builders have to make for one to be seen with its gear on. */
@@ -133,8 +135,9 @@ export class Gear {
     } else if (kind === 'kick') this.hooves(r, v, 0);
     else if (kind === 'spring') this.coil(r, v, 0.12, true);
     else if (kind === 'bubble') {
-      const sways = rotation(1, 0.12 * Math.sin(time * 3));
-      const to = translation(-long + RING.x, 0, v.high - RING.under);
+      const { x, y, under, leans } = near ? RING.near : { ...RING, y: 0, leans: 0 };
+      const to = translation(-long + x, y, v.high - under);
+      const sways = chain(rotation(0, leans), rotation(1, 0.12 * Math.sin(time * 3)));
       r.draw(
         this.piece('wand'),
         chain(on, to, sways, translation(-WAND.deep / 2, -WAND.wide / 2, 0)),
