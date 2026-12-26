@@ -532,7 +532,7 @@ async function play(open: Site): Promise<void> {
   game.flings = query.get('throws') !== 'none';
   game.leash = query.get('leash') !== 'none';
   game.jobs = query.get('jobs') !== 'none';
-  // `?drive=none`: nobody has a road of their own blocks
+  // `?drive=none`: nobody has a road of their own blocks, and a slide, a can and a dodge bring none
   game.roads = query.get('drive') !== 'none';
   // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
   game.tricks = query.get('tricks') !== 'none';
@@ -1468,6 +1468,7 @@ async function play(open: Site): Promise<void> {
       hud.draw();
       lights.draw();
       ghost.shows(!knows.has('drive'));
+      ghost.presses(coach.press);
     });
     if (game.felt > 0.05) {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));

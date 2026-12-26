@@ -311,6 +311,9 @@
   top: 40px;
   left: 0;
   right: 0;
+  /* (no wider than what it says: the marks over the cars go by that, clear.ts) */
+  width: fit-content;
+  margin: 0 auto;
   font-size: 15px;
   line-height: 1.25;
   -webkit-text-stroke-width: 5px;
