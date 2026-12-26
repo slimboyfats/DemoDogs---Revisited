@@ -19,18 +19,21 @@ interface Came {
 }
 
 /** One of the others stands so far behind whoever drives, who has 200 on, and lets go one of these. They
- * jump so long before it is there, or not at all. */
-function comes(kind: Arm, far: number, before: number | null): Came {
+ * jump so long before it is there, or not at all; and a mate is on the leash with them, or nobody is. */
+function comes(kind: Arm, far: number, before: number | null, leash = false): Came {
   stage.again('bruiser');
   const { me, game } = stage;
   const foe = foeOf(game);
+  const mate = leash && game.vehicles.find((v) => v.team === me.team && v !== me);
   game.arms.give(foe, kind);
   stage.loads(me, 200);
   me.boost = 0.1;
   let [up, told] = [false, 0];
   for (let i = 0; i < 300; i++) {
-    for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
+    for (const [k, v] of game.vehicles.entries())
+      if (v !== me && v !== foe && v !== mate) aside(v, k);
     stage.put(foe, -far, 700, 0);
+    if (mate) stage.put(mate, 60, 905, 0);
     const { z, vz } = me;
     stage.put(me, 0, 700, 0);
     Object.assign(me, { z, vz });
@@ -56,6 +59,13 @@ describe('whoever jumps over what somebody lets go at them', () => {
     expect(got).toBeGreaterThan(20);
     expect(got).toBeLessThan(26);
     expect(tank).toBeGreaterThan(0.44);
+  });
+
+  it('has all of that as well with a mate beside them', () => {
+    const { got, told } = comes('missile', 700, 0.25, true);
+    expect(told).toBe(1);
+    expect(got).toBeGreaterThan(20);
+    expect(stage.game.bout!.leashes!.of(stage.me)).not.toBeNull();
   });
 
   it('has nothing if it strikes them', () => {

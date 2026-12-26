@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Marks } from '../engine/marks';
 import { M } from '../engine/materials';
+import type { Solid } from '../world/solid';
 import { Scrap } from './scrap';
 import { alone, type Stage } from './testing';
+import { bump } from './touching';
 import type { Controls, Vehicle } from './vehicle';
 
 let stage: Stage;
@@ -95,4 +97,48 @@ it('fewer come out of the ice, where one slides all the while', () => {
   const n = drives(ice, 2.4, SLIDES);
   expect(n).toBeGreaterThan(5);
   expect(n).toBeLessThan(drives(stage, 2.4, SLIDES));
+});
+
+describe('with a mate on the leash beside them', () => {
+  /** A thumb held to the left for so long, on an empty lawn: where they are after it, and how often the two of
+   * them touched. The mate is on that side of them, or there is none. */
+  function slides(on: Stage, side: number, load: number): readonly [number, number, number] {
+    on.again('bruiser');
+    const { game, me } = on;
+    const mate = game.vehicles.find((v) => v.team === me.team && v !== me)!;
+    on.loads(me, load);
+    on.put(me, -900, 700, 0, 320);
+    me.boost = 1;
+    on.put(mate, -840, 700 + side * 205, 0, 320);
+    let [touched, slid] = [0, 0];
+    const goes = (seconds: number, want: () => number): void => {
+      for (let i = 0; i < seconds * 120; i++) {
+        on.goes(1 / 120, () => ({ gas: 1, boost: true, want: want() }), side ? mate : true);
+        if (bump(me, mate)) touched++;
+        slid = Math.max(slid, me.slid);
+      }
+    };
+    goes(1, () => 0);
+    expect(game.bout!.leashes!.of(me)?.mate ?? null).toBe(side ? mate : null);
+    goes(1.5, () => me.a + 1.3);
+    expect(slid).toBeGreaterThan(1);
+    return [me.x, me.y, touched];
+  }
+
+  it.each([0, 1500])(
+    'a slide with %i blocks on goes as it does alone, and never into them',
+    (load) => {
+      const empty = alone();
+      const { world } = empty.game;
+      const all: Solid[] = [];
+      world.near(0, 0, 4000, (s) => void all.push(s));
+      for (const s of all) world.remove(s);
+      const [x, y] = slides(empty, 0, load);
+      for (const side of [1, -1]) {
+        const [ax, ay, touched] = slides(empty, side, load);
+        expect(touched).toBe(0);
+        expect(Math.hypot(ax - x, ay - y)).toBeLessThan(4);
+      }
+    },
+  );
 });
