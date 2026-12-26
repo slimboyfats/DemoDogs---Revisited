@@ -7,6 +7,7 @@ import { FRAME } from '../models/screens';
 import { BOARD, BOARDS } from '../models/stadium';
 import { Box } from './box';
 import { Course, type Corner, type Stand } from './course';
+import type { Row } from './rows';
 import { HALF } from './track';
 import { Yard, type Spot as Stood } from './yard';
 
@@ -27,11 +28,10 @@ export interface Home {
   readonly r: number;
 }
 
-/** Where something hangs that is good to have: `big` for a weapon, or a tank full of boost. */
+/** Where something hangs that is good to have: a weapon, or a tank full of boost. */
 export interface Spot {
   readonly x: number;
   readonly y: number;
-  readonly big: boolean;
 }
 
 /** The two ways to play in an arena: two teams that each fill a dome, or everyone for themselves,
@@ -62,9 +62,10 @@ export interface Arena {
   readonly beyond: Beyond;
   /** Where it is not looked at as the stadium is. */
   readonly looks?: Looks;
-  /** The crates, and the plates with something for the tank. */
+  /** The crates, and the plates with something for the tank; and cans for that in rows. */
   readonly crates: readonly Spot[];
   readonly pads: readonly Spot[];
+  readonly rows: readonly Row[];
   /** Where a train crosses it from edge to edge: at this `x`, from `-y` to `y`; and another one where
    * that is turned half round. */
   readonly rails?: { readonly x: number; readonly y: number };
@@ -160,16 +161,13 @@ const BESIDE = 66;
 
 /** The same places in both halves; where a third number says so, that many side by side, across the
  * way to the middle. */
-export function spots(
-  big: boolean,
-  l: readonly (readonly [x: number, y: number, n?: number])[],
-): Spot[] {
+export function spots(l: readonly (readonly [x: number, y: number, n?: number])[]): Spot[] {
   return l.flatMap(([x, y, n = 1]) => {
     const far = Math.hypot(x, y);
     return Array.from({ length: n }, (_, i) => {
       const off = (i - (n - 1) / 2) * BESIDE;
-      return { x: x - (y / far) * off, y: y + (x / far) * off, big };
-    }).flatMap((p) => [p, { ...p, x: -p.x, y: -p.y }]);
+      return { x: x - (y / far) * off, y: y + (x / far) * off };
+    }).flatMap((p) => [p, { x: -p.x, y: -p.y }]);
   });
 }
 
@@ -259,7 +257,7 @@ export function lined(x: number, y: number): boolean {
 }
 
 /** How far it is from the middle of a plate to its rim. */
-const PLATES = { small: 23, big: 42 } as const;
+const PLATE = 42;
 
 /** Things by the square of 64 they are in, for what is asked of every block there is. */
 export class Near<T extends { readonly x: number; readonly y: number }> {
@@ -290,18 +288,18 @@ export class Near<T extends { readonly x: number; readonly y: number }> {
   }
 }
 
-/** The plates under what fills the tank, let into the ground: plain yellow in a white rim, as there are
- * many, and what is to be seen is what hangs over them. */
+/** The plates under what fills the tank, let into the ground: plain yellow in a white rim, as what is to be
+ * seen is what hangs over them. */
 export function plates(pads: readonly Spot[]): (x: number, y: number, roll: number) => number {
   const near = new Near(
     () => pads,
-    (p) => (p.big ? PLATES.big : PLATES.small),
+    () => PLATE,
   );
   return (x, y, roll) => {
     const l = near.at(x, y);
     if (!l) return 0;
     for (const p of l) {
-      const r = Math.hypot(x - p.x, y - p.y) / (p.big ? PLATES.big : PLATES.small);
+      const r = Math.hypot(x - p.x, y - p.y) / PLATE;
       if (r > 1) continue;
       if (r > 0.86) return of(M.line, 0.5 + roll * 0.3);
       return of(r > 0.5 ? M.butter : M.petalYellow, 0.4 + roll * 0.2);

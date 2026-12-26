@@ -267,7 +267,7 @@ describe('who has played a few rounds', () => {
     const lake = blankGame('bruiser', undefined, 'lake').game;
     lake.twist = ['none'];
     begins(lake);
-    const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
+    const says = listens(lake, new Coach(lake, knows), 60).map((t) => t.says);
     const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
     // (what the bark means everybody hears twice, whatever they know: it is new)

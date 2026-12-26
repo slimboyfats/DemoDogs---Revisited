@@ -29,6 +29,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { arch, bend, both } from './rows';
 import type { Laid, Lie } from './yard';
 
 /**
@@ -85,22 +86,16 @@ const CROWNS = [
   [1890, -1780],
 ] as const;
 
-const BIG_PADS = [
+const PADS = [
   [2370, 1640],
   [2370, -1640],
   [0, 2150],
 ] as const;
-const SMALL_PADS = [
-  [470, 0],
-  [1430, 0],
-  [840, 1560],
-  [TREE.x - 380, TREE.y],
-  [HUTS.x + 330, HUTS.y],
-  [2360, 640],
-  [2690, -420],
-  [0, 800],
-  [1330, 480],
-] as const;
+/** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
+const CANS = both([
+  arch([1850, -100], [900, -760], [190, -640]),
+  bend([1840, 90], [1560, 130], [1240, 560]),
+]);
 
 export const LAKE: Arena = {
   whole: WHOLE,
@@ -112,7 +107,7 @@ export const LAKE: Arena = {
   beyond: beyond(),
   // the mountains and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [HUTS.x, HUTS.y],
@@ -121,7 +116,8 @@ export const LAKE: Arena = {
     [2443, -900],
     [TREE.x - 300, TREE.y - 330],
   ]),
-  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  pads: spots(PADS),
+  rows: CANS,
 };
 
 /** A clear day in winter: the sun is low, and what is in the shade is as blue as the sky. */
