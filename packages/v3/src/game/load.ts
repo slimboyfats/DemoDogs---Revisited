@@ -10,8 +10,8 @@ import type { Vehicle } from './vehicle';
 
 export { FULL };
 /** So many it can carry: more than there are seats, but those that have none are inside of the hill,
- * where nobody sees them. */
-export const MOST = 6000;
+ * where nobody sees them; and more than anybody ever has, or two of them end with as many. */
+export const MOST = 9000;
 /** As many of the outermost seats those come and go by. */
 const DOORS = 300;
 /** Where one has no home to bring them to, such a part of those that are loose yet holds with each
