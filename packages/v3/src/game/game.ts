@@ -16,6 +16,7 @@ import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
 import { thing } from '../work/shelf';
+import { type Juts, jutsOf } from '../tricks/gear';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
 import { Days } from '../world/moods';
@@ -42,7 +43,6 @@ import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
-import { Magnets } from './magnets';
 import { matters } from './matters';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
@@ -52,6 +52,7 @@ import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
 import { Stocks } from './stocks';
+import { Swaps } from './swaps';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
@@ -135,6 +136,8 @@ const ABOUT = { side: 470, down: 240, up: 310, ahead: 0.35 } as const;
 const WORKS = 12;
 /** From how high a vehicle that was picked comes down on the grid. */
 export const DROP = 52;
+/** One that is picked comes down as if it had fallen so fast, by what one sees, hears and feels of it. */
+export const SITS = 190;
 /** How hard one must come at a wall to go through it, and how much of its way each block of the wall
  * takes from it. */
 const HOUSES = { breach: 95, each: 5 } as const;
@@ -281,7 +284,6 @@ export interface Noise {
     | 'lap'
     | 'finish'
     | 'time'
-    | 'snap'
     | 'suspense'
     | 'triumph'
     | 'bark'
@@ -290,6 +292,7 @@ export interface Noise {
     | 'flame'
     | 'saw'
     | 'cut'
+    | 'snap'
     | 'clang'
     | 'flare'
     | 'plane'
@@ -455,7 +458,12 @@ export class Game {
   readonly mender: Mender;
   private readonly healing: Healing;
   /** Those that are put together before one's eyes. */
-  readonly magnets = new Magnets(this);
+  readonly swaps: Swaps = new Swaps(
+    this,
+    () => this.finery.hats,
+    () => this.view.camera(),
+    (v) => this.landed(v, SITS),
+  );
   /** Who shoots off as the lights turn green. */
   readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
@@ -757,7 +765,6 @@ export class Game {
     const crew = typeof who === 'string' ? [who] : who.crew;
     this.podium = this.stacks = null;
     this.late = 0;
-    this.magnets.clear();
     this.heat = heat;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     if (!this.fresh || party) {
@@ -833,8 +840,29 @@ export class Game {
     this.slowed = -9;
     this.news.length = 0;
     this.view.jump();
-    this.stocks.strips((m) => this.finery.coat(m));
-    if (bout) this.magnets.readies([...l, ...this.vehicles]);
+    this.stocks.strips((m) => this.finery.coat(m), this.swaps.stays);
+  }
+
+  /** Whether the one here wears what it has for its trick. */
+  private get geared(): boolean {
+    const { bout, me } = this;
+    return bout !== null && bout.tricks.first(me) && bout.tricks.ready(me);
+  }
+
+  /** How far the one here goes beyond its hull. */
+  get juts(): Juts {
+    const { me, finery } = this;
+    const hat = finery.hats.tall(me, finery.head(me));
+    return jutsOf(this.geared ? (me.name as Make) : null, me.high, hat);
+  }
+
+  /** Whoever drives here has picked another one: that comes down where the last one stands (swaps.ts), and
+   * the picture goes over to it. All else is as if it had always been lined up. */
+  picks(make: Make, heat: Heat | null = null): void {
+    const { me, swaps, finery, view } = this;
+    swaps.leaves(me, finery.head(me), this.geared);
+    view.chase.glides(() => this.lineUp(make, heat));
+    swaps.comes(this.me);
   }
 
   /** One is let down on to its springs at a place, out of the air from so high up. */
@@ -913,15 +941,15 @@ export class Game {
     if (this.calms) this.crates.reset(CALM_ARMS);
     else if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
-      // there one is put together out of one's blocks, in the colours of one's side
+      // there one is in the colours of one's side
       if (v.driven) {
         v.wears(this.painted(v));
         this.lets(v, bout.starts(i), 0);
       }
       if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
     }
-    // whoever was picked a moment ago is whole by now
-    this.magnets.clear();
+    // whoever was picked a moment ago is down by now
+    this.swaps.clear();
     this.starts.begins();
     this.view.jump();
     this.view.chase.opens();
@@ -1122,7 +1150,7 @@ export class Game {
     this.time += this.dt;
     const tick = this.tick++;
     if (this.stacks) return this.counted(this.stacks, tick);
-    this.magnets.step();
+    this.swaps.step(this.dt);
     if (!this.waiting) this.count();
     const running = !this.waiting && this.race.running;
     for (let i = 0; i < this.vehicles.length; i++) {
@@ -2691,15 +2719,12 @@ export class Game {
       this.bout?.smash.lands(v, high);
       return;
     }
-    // of one that is still to be put together one neither sees nor hears it
-    if (!this.magnets.holds(v)) {
-      const { fx, world } = this;
-      if (fx.seen(v.x, v.y)) fx.thump(v.x, v.y, v.z, thump, world.land.top(v.x, v.y));
-      fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
-      if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
-      if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
-      if (this.waiting && v === this.me && thump > 120) this.bark(v);
-    }
+    const { fx, world } = this;
+    if (fx.seen(v.x, v.y)) fx.thump(v.x, v.y, v.z, thump, world.land.top(v.x, v.y));
+    fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
+    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
+    if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
+    if (this.waiting && v === this.me && thump > 120) this.bark(v);
     if (v.spec.kind !== 'mech' || thump < 130) return;
     // so many tons on two feet: whatever is under them is sorry
     this.world.scare(v.x, v.y, 110);
@@ -2952,29 +2977,26 @@ export class Game {
     for (const v of this.vehicles) {
       // one of them throws a long shadow
       if (v.away || v.taken?.hides || !within(grown(area, 130), v.x, v.y)) continue;
-      const made = this.magnets.draws(r, v);
       if (this.flickers(v)) continue;
       const is = this.shown(v);
       const { load } = v;
       const rig = is.settle();
       load?.rides(is);
       if (v === me) this.ears.turns(is);
-      if (!made) {
-        if (load) {
-          const { heap } = load;
-          heap.shine = this.bout?.bone?.shines(v) ?? 0;
-          r.flash(Math.max(heap.flash, heap.shine));
-        }
-        rig.draw(r, v.running);
-        r.flash(0);
+      if (load) {
+        const { heap } = load;
+        heap.shine = this.bout?.bone?.shines(v) ?? 0;
+        r.flash(Math.max(heap.flash, heap.shine));
       }
+      rig.draw(r, v.running);
+      r.flash(0);
       if (v.alive) load?.draw(r, is, this.sides.of(v));
       this.finery.draw(v, is);
       if (load) is.unsettle();
       shades(r, is, this.floor(is.x, is.y), this.bout !== null && this.clearer);
       if (is.boosting) this.flares(is);
     }
-    this.magnets.leftovers(r);
+    this.swaps.draw(r);
     const eye = this.view.behind && !this.podium ? eyeOf(cam) : null;
     this.arms.draw(r, area, eye);
     this.bout?.tricks.draw(r);
@@ -3002,10 +3024,8 @@ export class Game {
     r.frame(cam);
   }
 
-  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it; and one
-   * that is still being put together has nothing on it. */
+  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. */
   flickers(v: Vehicle): boolean {
-    if (this.magnets.holds(v)) return true;
     // at whoever has the golden bone everybody looks: they shine (`Bone.shines`)
     if (v === this.bout?.bone?.holder) return false;
     return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;

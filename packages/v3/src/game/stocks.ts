@@ -41,11 +41,12 @@ export class Stocks {
     this.of(make, null, side);
   }
 
-  /** Coats of paint that nobody has on any more need no room on the graphics chip. */
-  strips(wears: (make: Make) => Paint | null): void {
+  /** Coats of paint that nobody has on any more need no room on the graphics chip, but for one that is to be
+   * seen for a moment yet. */
+  strips(wears: (make: Make) => Paint | null, but: Stock | null = null): void {
     for (const [name, stock] of this.all) {
       const [make, paint] = name.split('@')[0]!.split('+') as [Make, Paint?];
-      if (!paint || wears(make) === paint) continue;
+      if (!paint || wears(make) === paint || stock === but) continue;
       this.all.delete(name);
       dropStock(this.r, stock);
     }

@@ -373,7 +373,7 @@ async function play(open: Site): Promise<void> {
     look: (m) => {
       if (opening) return looks(m);
       if (online) return online.drives(m);
-      game.magnets.swaps(() => game.lineUp(m, heat()));
+      game.picks(m, heat());
       dressing.suits();
     },
     elsewhere: () => elsewhere(),
@@ -1300,7 +1300,7 @@ async function play(open: Site): Promise<void> {
       dared(dares(game));
       return;
     }
-    if (game.stacks || game.magnets.holds(game.me)) sound?.quiet();
+    if (game.stacks) sound?.quiet();
     else sound?.engines(game, game.ear);
     // what was won in the last moment is told when one knows how it came out
     if (!game.stacks || counting.told()) dressing.step(ms);

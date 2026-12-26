@@ -22,9 +22,9 @@ const HEAD: Vec3 = [5.5, 6, 12.2];
 const PERCH: Partial<Record<Kin, Vec3>> = { skitter: [-11, 0, 30], puffer: [-25, 0, 45.5] };
 /** Seconds a hat takes from there on to the head of its dog. */
 const HOPS = 0.3;
-/** A hat is no part of a head. It falls more slowly than whoever wears it, a part of what all falls
- * with, so it is in the air behind them when they go down; never further up than `most`. */
-const LOOSE = { falls: 0.62, most: 24, from: 130 } as const;
+/** One that has just been put on comes down on the head from so high up; and then it sits there, whatever
+ * its dog does. (It used to come after that more slowly, and hung in the air over its head.) */
+const COMES = { from: 130, falls: 0.62 } as const;
 /** How far over to one side they wear them. */
 const JAUNTY: Partial<Record<Hat | Sign, number>> = {
   tophat: 0.12,
@@ -42,7 +42,8 @@ const WHIRLS = { idle: 5, by: 0.085 } as const;
 /** What a hat is doing on somebody, or that there is none. */
 interface Worn {
   hat: Hat | Sign | null;
-  /** How high it is, and how fast it goes up; and how high the head is that it belongs on. */
+  /** How high it is, and how fast it goes up, as long as it `comes`; and how high the head is that it
+   * belongs on. */
   z: number;
   vz: number;
   head: number;
@@ -54,15 +55,19 @@ interface Worn {
   comes: boolean;
 }
 
+/** How far one goes up over the head it is on. */
+const over = (hat: Hat | Sign): number => (thing(`hat-${hat}`).mesh.size[2] - SITS[hat][2]) * BIG;
+
 /** What the builders have to make for a hat to be seen. */
 export const hatOf = (hat: Hat | null): readonly string[] =>
   hat ? [`hat-${hat}`, ...(hat === 'propeller' ? ['hat-blades'] : [])] : [];
 
-/** The hats of all of them, on their heads or in the air over those: who wears which is for others to say
- * (finery.ts). */
+/** The hats of all of them, on their heads: who wears which is for others to say (finery.ts). */
 export class Hats {
   private readonly on = new WeakMap<Vehicle, Worn>();
   private readonly looks = new Map<string, Handle>();
+  private readonly talls = new Map<string, number>();
+  private readonly bolt = identity();
 
   /** `falls`: how hard the world they are in pulls; `lands` is told of one that has just been put on and
    * has got there. */
@@ -101,7 +106,7 @@ export class Hats {
     if (worn.hat !== hat)
       Object.assign(worn, {
         hat,
-        z: is.z + is.spec.hull.high + LOOSE.from,
+        z: is.z + is.spec.hull.high + COMES.from,
         vz: 0,
         comes: hat !== null,
       });
@@ -114,18 +119,21 @@ export class Hats {
     if (perch) {
       const [px, py, pz] = perch;
       const z = Math.max(pz, load?.high(px, py) ?? 0);
-      const there = chain(is.frames(0, 1, identity()), translation(px, py, z));
+      const there = chain(is.bolts(this.bolt), translation(px, py, z));
       const on = at[14]! > there[14]! - 3 ? 1 : 0;
       worn.over = Math.max(0, Math.min(1, worn.over + (on ? dt : -dt) / HOPS));
       const w = worn.over * worn.over * (3 - 2 * worn.over);
       if (w < 0.5) at.set(there.subarray(0, 12));
       for (let i = 12; i < 15; i++) at[i] = there[i]! + (at[i]! - there[i]!) * w;
     }
-    this.floats(worn, at, dt);
-    if (worn.comes && worn.z === worn.head) {
-      worn.comes = false;
-      this.lands(v, is);
+    worn.head = at[14]!;
+    if (worn.comes) {
+      worn.vz -= this.falls() * COMES.falls * dt;
+      worn.z += worn.vz * dt;
+      worn.comes = worn.z > worn.head;
+      if (!worn.comes) this.lands(v, is);
     }
+    if (worn.comes) at[14] = worn.z;
     worn.turn = (worn.turn + dt * (WHIRLS.idle + is.speed * WHIRLS.by)) % (Math.PI * 2);
     this.puts(hat, at, worn.turn, worn.over);
   }
@@ -133,26 +141,25 @@ export class Hats {
   /** How high over the ground one of them goes up to, hat and all; without one it is nothing. */
   top(v: Vehicle, hat: Hat | Sign | null): number {
     const worn = this.on.get(v);
-    if (!hat || worn?.hat !== hat) return 0;
-    const high = thing(`hat-${hat}`).mesh.size[2] - SITS[hat][2];
-    return worn.head - v.z + high * BIG;
+    return hat && worn?.hat === hat ? worn.head - v.z + over(hat) : 0;
+  }
+
+  /** The same of one that just stands there, as it does the first time one asks, whether it was seen with
+   * that hat yet or not. */
+  tall(v: Vehicle, hat: Hat | Sign | null): number {
+    if (!hat) return 0;
+    const key = `${v.name} ${hat}`;
+    let tall = this.talls.get(key);
+    if (tall === undefined) {
+      const head = chain(v.settle().part('dog').m, translation(...HEAD))[14]! - v.z;
+      this.talls.set(key, (tall = Math.max(head, PERCH[v.name]?.[2] ?? 0) + over(hat)));
+    }
+    return tall;
   }
 
   /** The hat of somebody who is out of their seat, `m` being where the picture has the dog. */
   floating(hat: Hat | Sign, m: Mat4, turn: number): void {
     this.puts(hat, chain(m, translation(...HEAD)), turn);
-  }
-
-  /** It is on the head, or in the air over it, when that goes down faster than hats do. */
-  private floats(worn: Worn, at: Mat4, dt: number): void {
-    const head = (worn.head = at[14]!);
-    worn.vz -= this.falls() * LOOSE.falls * dt;
-    worn.z = Math.min(worn.z + worn.vz * dt, Math.max(head + LOOSE.most, worn.z));
-    if (worn.z <= head) {
-      worn.z = head;
-      worn.vz = Math.max(0, worn.vz);
-    }
-    at[14] = worn.z;
   }
 
   /** `on`: how far it is on a head, 0 to 1, and not on top of something. */

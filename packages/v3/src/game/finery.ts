@@ -33,7 +33,7 @@ export class Finery {
   private readonly dealt = new Map<Kin, Wear>();
   /** The coats of paint of this round: they are on before it begins, and stay on. */
   private readonly coats = new Map<Kin, Paint>();
-  private readonly hats: Hats;
+  readonly hats: Hats;
   private last = 0;
   private dt = 0;
   /** How far one is with showing a trail, in seconds, and how often some of it came out. */
