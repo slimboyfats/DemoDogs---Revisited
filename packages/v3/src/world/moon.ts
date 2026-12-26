@@ -512,12 +512,12 @@ class MoonBase extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.screens(EDGE, 'moon', 593, 742);
-    this.rim();
+    this.rim(rules);
     this.base();
     this.yards();
     this.rocks();
     this.first(rules);
-    this.flags();
+    this.flags(rules);
     // the tower that holds the rocket
     this.put('gantry', 0, 104, -Math.PI / 2);
     this.put('ship', 0, 0);
@@ -525,8 +525,8 @@ class MoonBase extends Pitch {
 
   /** Boards along the edge, grandstands where it is straight, and the wall of the crater behind
    * them: a low piece before a high one. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     const [low, high] = [CRAG.deep[0] * LUNAR.crag, CRAG.deep[1] * LUNAR.crag];
@@ -629,7 +629,7 @@ function beyond(): Beyond {
     size,
     sky: 'space',
     // there is no air, but what is far off had better look it
-    haze: { from: 1100, over: 6500, air: [0.34, 0.36, 0.49] },
+    haze: { from: 800, over: 4800, air: [0.34, 0.36, 0.49] },
     land: (x, y) => [high(x, y), tones[Math.min(2, Math.floor(cloud(x / 900, y / 900, 6) * 3))]!],
     boxes: () => [],
   };

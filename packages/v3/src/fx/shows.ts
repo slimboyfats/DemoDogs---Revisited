@@ -23,6 +23,9 @@ const STAR = { n: 58, out: 215 } as const;
 /** How many are up there at once at the most. */
 const MOST = 34;
 const COLOURS = [M.kerbRed, M.yellow, M.sky, M.lime, M.pink, M.white, M.orange, M.purple] as const;
+/** In the middle of a round fewer go up, of fewer sparks, and white and gold: blocks one can have are of all
+ * the other colours. */
+const BRIEF = { n: 4, sparks: 26, colours: [M.white, M.fireGold] } as const;
 
 /**
  * Fireworks: a box that was full of them is gone, and now they go up out of it, one after another,
@@ -44,7 +47,8 @@ export class Shows {
   /** A box of them goes off there. */
   lets(x: number, y: number, z: number): void {
     const { fx, shells } = this;
-    const { n, every, least, more, aside } = SHELLS;
+    const { every, least, more, aside } = SHELLS;
+    const [n, looks] = fx.brief(x, y) ? [BRIEF.n, BRIEF.colours] : [SHELLS.n, COLOURS];
     for (let i = 0; i < n && shells.length < MOST; i++)
       shells.push({
         x,
@@ -55,7 +59,7 @@ export class Shows {
         wait: (i + fx.cubes.roll() * 0.7) * every,
         t: 0,
         long: least + fx.cubes.roll() * more,
-        m: COLOURS[Math.floor(fx.cubes.roll() * COLOURS.length)]!,
+        m: looks[Math.floor(fx.cubes.roll() * looks.length)]!,
       });
   }
 
@@ -103,9 +107,10 @@ export class Shows {
     const { fx } = this;
     this.bursts(x, y);
     fx.glow(x, y, z, 190, 0.8, 0.35, m);
-    for (let i = 0; i < STAR.n; i++) {
+    const n = fx.brief(x, y) ? BRIEF.sparks : STAR.n;
+    for (let i = 0; i < n; i++) {
       // evenly over a ball
-      const up = 1 - (2 * i + 1) / STAR.n;
+      const up = 1 - (2 * i + 1) / n;
       const a = i * 2.39996;
       const flat = Math.sqrt(1 - up * up);
       const v = i % 3 ? STAR.out : STAR.out * 0.5;

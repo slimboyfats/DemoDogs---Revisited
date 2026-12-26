@@ -5,7 +5,7 @@ import { Volume } from '../engine/volume';
 import { along, crowded, SEATS, type Seated } from './crowd';
 import { dice, within } from './kit';
 import { write } from './letters';
-import { FANS, stand, STAND } from './trackside';
+import { stand, STAND, WATCHERS } from './trackside';
 
 /**
  * What shuts an arena in: boards along its edge, a ring of grandstands behind them, and over those
@@ -105,14 +105,14 @@ function onTier(t: Tier, main: number, r = 0, at = r): Crowd {
       if (UPS.some((k) => within(u, k - 3, k + 7)) || dice(i, row, foot + 1) > 0.92) continue;
       const k = dice(i, row, foot + 2);
       const own = dice(i, row, foot + 3);
-      const shirt = k < 0.62 ? main : k < 0.8 ? M.white : SHIRTS[Math.floor(k * 45) % 9]!;
+      const shirt = k < 0.8 ? main : SHIRTS[Math.floor(k * 45) % SHIRTS.length]!;
       const look = Math.floor(k * 97);
       l.push({
         x: long / 2 + off,
         y,
         z: (foot + row * high) * TIER,
         // nobody all in white
-        look: shirt === FANS[look % FANS.length]!.fur ? look + 1 : look,
+        look: shirt === WATCHERS[look % WATCHERS.length]!.fur ? look + 1 : look,
         shirt,
         up: own > 0.55,
         own,
@@ -140,25 +140,25 @@ export function benches(
   };
 }
 
-/** One tier of seats of those who hold with a team: `main` its colour, `dark` the seats'. */
-function tier(t: Tier, main: number, dark: number, says: string): Volume {
+/** One tier of seats, in the colours of whoever sits there. */
+function tier(t: Tier, { roofs, seats, walls, says }: Side): Volume {
   const { rows, deep, high, foot, roof } = t;
   const back = RIM.front + rows * deep;
   const top = foot + rows * high;
   const v = new Volume(LONG, back + RIM.back, top + (roof ? 26 : 12));
   // the wall in front, a band of boards on it, and a rail
   const band = foot - 13;
-  v.box(0, 0, 0, LONG, RIM.front, foot, M.navy);
-  v.box(0, 0, band, LONG, 1, foot - 1, M.black).box(0, 0, foot - 1, LONG, 2, foot, M.white);
+  v.box(0, 0, 0, LONG, RIM.front, foot, walls);
+  v.box(0, 0, foot - 1, LONG, 2, foot, M.white);
   v.box(0, 0, foot, LONG, 1, foot + 2, M.steel);
   write(says, 1, (u, w) => {
-    v.set(Math.round(LONG / 2 - says.length * 3) + u, 0, band + 3 + w, M.yellow);
+    v.set(Math.round(LONG / 2 - says.length * 3) + u, 0, band + 3 + w, M.white);
   });
   for (let row = 0; row < rows; row++) {
     const y = RIM.front + row * deep;
     const z = foot + row * high;
-    v.box(0, y, 0, LONG, y + deep, z, dark);
-    v.box(0, y + deep - 1, z, LONG, y + deep, z + 4, dark);
+    v.box(0, y, 0, LONG, y + deep, z, seats);
+    v.box(0, y + deep - 1, z, LONG, y + deep, z + 4, seats);
     // the ways up, in steps half as high
     for (const x of UPS) {
       v.box(x, y, z, x + 4, y + deep, z + 4, 0);
@@ -167,15 +167,14 @@ function tier(t: Tier, main: number, dark: number, says: string): Volume {
     }
   }
   // the wall behind them, and what is over their heads
-  v.box(0, back, 0, LONG, v.sy, top + 12, M.navy);
-  v.box(0, back - 1, top + 7, LONG, back, top + 11, main);
+  v.box(0, back, 0, LONG, v.sy, top + 12, walls);
   if (roof) {
     v.shape(
       (x, y, z, was) => {
         const low = top + 14 + (back - y) * 0.16;
         if (z < low || z > low + 4) return was;
         const rib = x % 26 < 2;
-        if (y < back - roof + 3) return z < low + 1 ? M.lamp : main;
+        if (y < back - roof + 3) return z < low + 1 ? M.lamp : roofs;
         return z < low + 1 ? (rib ? M.steelDark : M.steel) : M.white;
       },
       [0, back - roof, top + 12, LONG, v.sy, v.sz],
@@ -205,18 +204,24 @@ function mast(): Volume {
 }
 
 export const BOARD = { long: 156, deep: 7, high: 25 } as const;
-const PAINTS = [
-  [M.navy, M.yellow, 'DEMODOGS'],
-  [M.white, M.red, 'WOOF WOOF'],
-  [M.yellow, M.black, 'FETCH IT'],
-  [M.red, M.white, 'GOOD BOY'],
-] as const;
-export const BOARDS = PAINTS.length;
+/** Paint, letters, and what they say. Those along a pitch are light and all alike: the pitch ends there
+ * and that is all there is to know. Those behind a home are in its colour. */
+const PAINTS = {
+  board0: [M.white, M.bench, 'DEMODOGS'],
+  board1: [M.white, M.bench, 'WOOF WOOF'],
+  board2: [M.white, M.bench, 'FETCH IT'],
+  board3: [M.white, M.bench, 'GOOD BOY'],
+  'board-blue': [M.blue, M.white, 'TOP DOG'],
+  'board-orange': [M.orange, M.white, 'BIG DOG'],
+} as const;
+export type Board = keyof typeof PAINTS;
+/** How many of them there are for where nobody is at home. */
+export const BOARDS = 4;
 
 /** A board along the edge: the front of it is at y = 0. */
-export function board(i: number): Volume {
+export function board(name: Board): Volume {
   const { long, deep, high } = BOARD;
-  const [paint, ink, says] = PAINTS[i]!;
+  const [paint, ink, says] = PAINTS[name];
   const v = new Volume(long, deep, high);
   v.box(0, 0, 0, long, 3, high - 1, paint).box(0, 0, high - 1, long, 4, high, M.white);
   v.box(0, 0, 0, long, 4, 2, M.steelDark);
@@ -239,21 +244,46 @@ function bone(x: number, z: number, ink: number, was: number): number {
   return knob || (Math.abs(x - 6) < 1.8 && end > 3) ? ink : was;
 }
 
-const TEAMS = {
-  blue: [M.blue, M.navy, 'DEMODOGS'],
-  orange: [M.orange, M.orangeDark, 'WOOF WOOF'],
-} as const;
+/** What a tier is made of: its shirts, the front of its roof, its seats, its walls, and what is written
+ * on it. */
+interface Side {
+  readonly shirts: number;
+  readonly roofs: number;
+  readonly seats: number;
+  readonly walls: number;
+  readonly says: string;
+}
+
+/** Behind each home all is in its colour, so that one sees from anywhere which way that is; along the
+ * sides all is light and nobody's, and what is before it stands out. */
+const SIDES: Readonly<Record<'blue' | 'orange' | 'plain', Side>> = {
+  blue: {
+    shirts: M.benchBlue,
+    roofs: M.blue,
+    seats: M.benchBlue,
+    walls: M.blue,
+    says: 'DEMODOGS',
+  },
+  orange: {
+    shirts: M.benchOrange,
+    roofs: M.orange,
+    seats: M.benchOrange,
+    walls: M.orange,
+    says: 'WOOF WOOF',
+  },
+  plain: { shirts: M.bench, roofs: M.bench, seats: M.bench, walls: M.tealDark, says: '' },
+};
 
 /** Something of each tier there is, by its name: for a side, and for a corner (`-bend`), where its
  * front is so far from the middle of that. */
 const tiers = <T>(
-  make: (t: Tier, team: (typeof TEAMS)[keyof typeof TEAMS], r: number, at: number) => T,
+  make: (t: Tier, side: Side, r: number, at: number) => T,
 ): Record<string, () => T> =>
   Object.fromEntries(
-    Object.entries(TEAMS).flatMap(([name, team]) =>
+    Object.entries(SIDES).flatMap(([name, side]) =>
       Object.entries(TIERS).flatMap(([which, t]) => [
-        [`tier-${which}-${name}`, () => make(t, team, 0, 0)],
-        [`tier-${which}-${name}-bend`, () => make(t, team, BEND, BEND + t.at)],
+        [`tier-${which}-${name}`, () => make(t, side, 0, 0)],
+        [`tier-${which}-${name}-bend`, () => make(t, side, BEND, BEND + t.at)],
       ]),
     ),
   );
@@ -261,19 +291,19 @@ const tiers = <T>(
 /** All of it, by name. */
 export const STADIUM: Readonly<Record<string, () => Volume>> = {
   'corner-stand': () => splayed(stand(), BEND),
-  ...tiers((t, [main, dark, says], r, at) => {
-    const v = tier(t, main, dark, says);
+  ...tiers((t, side, r, at) => {
+    const v = tier(t, side);
     return r ? splayed(v, r, at, TIER) : v;
   }),
   mast,
-  ...Object.fromEntries(PAINTS.map((_, i) => [`board${i}`, () => board(i)])),
+  ...Object.fromEntries((Object.keys(PAINTS) as Board[]).map((name) => [name, () => board(name)])),
 };
 
 /** Who sits on those that have a crowd on them, as one sees them from afar. */
 export const CROWDS: Readonly<Record<string, () => Crowd>> = {
   stand: () => onStand(),
   'corner-stand': () => onStand(BEND),
-  ...tiers((t, [main], r, at) => onTier(t, main, r, at)),
+  ...tiers((t, { shirts }, r, at) => onTier(t, shirts, r, at)),
 };
 
 /** How big the blocks of those are that have bigger ones. */

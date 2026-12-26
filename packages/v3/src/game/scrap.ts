@@ -1,11 +1,13 @@
 import { cube, pow, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
+import { AS_IT_IS, lootOn, type Loot } from '../fx/loot';
 import { pulled } from '../fx/pulls';
 import type { Arena, Home } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
 import { HIGHEST } from '../world/ground';
 import type { Solid, Told } from '../world/solid';
+import { worldOf } from '../world/worlds';
 import type { Game } from './game';
 import { LIGHTS, Planet } from './planet';
 import { EDGE } from './seats';
@@ -128,6 +130,8 @@ export class Scrap {
   }
   /** What has been brought home into each of the domes. */
   readonly planets: readonly Planet[];
+  /** What loose ones look like here. */
+  private readonly sweet: Loot;
   /** How many there are, but for those. */
   n = 0;
 
@@ -147,6 +151,8 @@ export class Scrap {
     this.lumpsWide = (this.wide >> HEAP) + 1;
     this.lumps = new Uint16Array(this.lumpsWide * ((this.deep >> HEAP) + 1));
     this.planets = homes.map((h, k) => new Planet(game, h, k, LIGHTS[k]!));
+    const { loot } = worldOf(game.world.name);
+    this.sweet = loot ? lootOn(loot) : AS_IT_IS;
     this.clear();
   }
 
@@ -970,6 +976,7 @@ export class Scrap {
     const fy = Math.cos(heading);
     // what is behind the eye need not be sent
     const back = -away * Math.cos(tilt) - 12;
+    const loot = this.game.clearer ? this.sweet : AS_IT_IS;
     for (let i = 0; i < MOST; i++) {
       const is = this.is[i]!;
       if (is === Is.Gone) continue;
@@ -979,17 +986,20 @@ export class Scrap {
       if (far < 0) continue;
       const own = this.own[i]!;
       const lies = is === Is.Lying;
-      const m = tinted(this.dyed(i, is, dyes), this.m[i]!);
+      // what is somebody's is in their colour, and all else in those of what is to be had
+      const dye = this.dyed(i, is, dyes);
+      const m = dye ? tinted(dye, this.m[i]!) : loot.of[this.m[i]!]!;
+      const [shines, tone] = dye ? [0, own & 3] : [loot.shines, loot.tones[own & 3]!];
       if (is === Is.Pulled) {
         const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
-        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, far);
+        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, shines, tone, own, far);
         continue;
       }
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
       const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
-      const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
-      cubes.add(x, y, this.z[i]!, big, turn, tip, m, 0, own & 3);
+      const big = sizeOf(own) * Math.max(0.1, Math.min(lies ? loot.lies : 1, stays / STAYS.fades));
+      cubes.add(x, y, this.z[i]!, big, turn, tip, m, shines, tone);
     }
   }
 

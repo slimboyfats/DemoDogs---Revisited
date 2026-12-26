@@ -246,23 +246,22 @@ function sun(x: number, y: number, mid: number, roll: number): number {
 }
 
 const SUN = new Leans(GULCH_DAY);
-/** What the layers are of, one after the other: most are the orange of the desert, and between those
- * lie some as red as wine, as pale as cream and one like lilac. In each what lies on top is pale, and
+/** What the layers are of, one after the other: most are as pale as cream, as whoever drives here may be
+ * orange or blue, and between those lie some like roses and one like lilac. In each what lies on top is pale, and
  * what lies deeper is darker: how much light either throws back. */
 const layered = (of: readonly number[], pale: number, deep: number) => ({
   ...{ pale, deep, top: toned(of, 2), low: toned(of, 1) },
 });
-const ORANGE = layered([M.desertDark, M.desert, M.desertLight], 0.5, 0.39);
-const CLARET = layered([M.claretDark, M.claret, M.claretLight], 0.26, 0.175);
-const MAUVE = layered([M.mauveDark, M.mauve, M.mauveLight], 0.42, 0.3);
-const CHALK = layered([M.desertLight, M.chalk, M.chalkLight], 0.8, 0.66);
-const STRATA = [ORANGE, CLARET, ORANGE, CHALK, ORANGE, MAUVE, CLARET, ORANGE, ORANGE] as const;
+const CREAM = layered([M.desertLight, M.chalk, M.chalkLight], 0.8, 0.68);
+const ROSE = layered([M.claretDark, M.claret, M.claretLight], 0.56, 0.42);
+const LILAC = layered([M.mauveDark, M.mauve, M.mauveLight], 0.62, 0.5);
+const STRATA = [CREAM, ROSE, CREAM, CREAM, CREAM, LILAC, CREAM, ROSE, CREAM] as const;
 /** The layers the ground is of: how far on in them one is for each block, how far they wind to and
  * fro, and where in each the pale one ends that is on top; how broad and how steep the step is from
  * one down to the next. */
 const LAYERS = {
   ...{ x: 0.0016, y: 0.0052, far: 340, wide: 5.4, nx: 120, ny: 90, less: 0.7 },
-  ...{ pale: 0.42, step: 5.5, steep: 0.85 },
+  ...{ pale: 0.42, step: 5.5, steep: 0.6 },
 } as const;
 
 /** Layer upon layer of red sandstone, worn down by water and wind: each ends in a step, with the sun
@@ -290,12 +289,12 @@ function sandy(x: number, y: number, roll: number, edge: number): number {
   if (dice((x - 3) >> 2, (y - 2) >> 2, 36) > 0.9982) light *= 0.6;
   const fast = Math.sqrt(gx * gx + gy * gy) + 1e-5;
   const since = Math.min(band, band < pale ? band + 1 : band - pale) / fast;
-  let up = SUN.hills(x, y, 58, 25, 9) + SUN.hills(x, y, 13, 26, 1.5);
+  let up = SUN.hills(x, y, 58, 25, 9) + SUN.hills(x, y, 13, 26, 1);
   if (since < step) up += ((gx * SUN.x + gy * SUN.y) / fast) * steep * (1 - since / step);
   if (band > pale) {
     const bends = waves(x / 60, y / 60, 27) * 4 + waves(x / 19, y / 19, 28) * 0.5;
     const some = Math.min(1, (band - pale) * 5) * Math.min(1, (1 - band) * 9);
-    up += SUN.waves(x / 60 + y / 12.5 + bends, 0.2, 0.98) * 0.17 * some;
+    up += SUN.waves(x / 60 + y / 12.5 + bends, 0.2, 0.98) * 0.08 * some;
   }
   // wheels went round here, time and again
   const rut = Math.abs(Math.abs(edge + TRAIL.off) - 27);
@@ -404,12 +403,12 @@ class Gulch extends Pitch {
     super(course, land);
     this.screens(EDGE, 'wood', 522, 1000);
     this.mouths();
-    this.rim();
+    this.rim(rules);
     this.towers();
     this.rush();
     this.sights();
     this.first(rules, ['cart0', 'crate', 'cart1', 'crate', 'cart2'], 'tnt');
-    this.flags();
+    this.flags(rules);
     for (const k of [-1, 1])
       this.laid.flocks.push(
         { kind: 'vulture', x: k * 1400, y: k * 1500, r: 210, n: 5, does: 'soars' },
@@ -447,8 +446,8 @@ class Gulch extends Pitch {
 
   /** Boards along the edge, grandstands and huts behind them, the shelf with the railway, and the
    * wall of the canyon. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     let k = 0;
@@ -638,7 +637,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 8600,
     size,
-    haze: { from: 700, over: 6000, air: [0.86, 0.83, 0.78] },
+    haze: { from: 500, over: 4200, air: [0.86, 0.83, 0.78] },
     land,
     layers,
     boxes: () => [],

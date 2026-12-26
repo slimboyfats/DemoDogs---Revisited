@@ -402,13 +402,13 @@ class Lake extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.screens(EDGE, 'snow', 522, 742);
-    this.rim();
+    this.rim(rules);
     // the poles are what the bait hangs from
     this.laid.spots.push({ name: 'bait-poles', x: 0, y: 0, z: 0, a: 0 });
     this.camps();
     this.sights();
     this.first(rules, ['present0', 'crate', 'present1', 'crate', 'present2'], 'fireworks');
-    this.flags();
+    this.flags(rules);
   }
 
   /** Something in a row all round, so far behind the edge, each so long. */
@@ -430,8 +430,8 @@ class Lake extends Pitch {
 
   /** Boards along the edge, grandstands and firs behind them, the bank with the trail, and a wood
    * with cabins in it. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     let k = 0;
@@ -597,7 +597,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 800, over: 6500, air: [0.84, 0.92, 0.99] },
+    haze: { from: 500, over: 4200, air: [0.84, 0.92, 0.99] },
     land,
     boxes: () => [],
   };

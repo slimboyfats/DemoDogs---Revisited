@@ -6,7 +6,7 @@ import { cube, pow, sq } from '../engine/exact';
 import { glitter, quake, spit, splat } from '../fx/cats';
 import { blares, cheers, type From } from '../fx/cheers';
 import { SURFACE } from '../engine/water';
-import { Effects, LAWN, LEAFY, PALE } from '../fx/effects';
+import { ALL, Effects, LAWN, LEAFY, PALE } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
 import { leaves, ring, tailOf } from '../fx/trails';
@@ -43,6 +43,7 @@ import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
 import { Magnets } from './magnets';
+import { matters } from './matters';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart, Stock } from './rig';
@@ -161,6 +162,11 @@ const HANDS = 3;
 const ROUND = 6;
 /** So much over the highest thing nothing is in the way any more of those who fly in an arena. */
 const HIGHER = 4;
+/** The shade right under a vehicle: up to how high over the ground there is any, how much light is left
+ * in it, how big it is beside the hull, and how softly it ends. In an arena it is a firm one, so that
+ * what drives stands off any ground, and one sees over what place somebody flies. */
+const FAINT = { high: 60, dark: 0.42, big: 0.8, soft: 6 } as const;
+const FIRM = { high: 240, dark: 0.26, big: 0.96, soft: 5 } as const;
 const IDLE = idle();
 const NOBODY: Told = () => {};
 /** How fast a gun is turned as a rule, in radians a second, and who points one down at people. */
@@ -484,6 +490,9 @@ export class Game {
   calm = true;
   /** How many whoever plays alone in an arena wants there to be, if they say so (field.ts). */
   crowd: number | null = null;
+  /** Whether what matters stands out in the picture and all else steps back (fx/loot.ts, `Effects.matters`):
+   * looks alone, so it is each phone's own. `?clear=none`: as it was before. */
+  clearer = true;
 
   constructor(
     readonly r: Renderer,
@@ -749,6 +758,10 @@ export class Game {
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
+    // (once the time is up there is nothing left to follow, and the show may be as big as it likes)
+    this.fx.matters =
+      arena && this.clearer ? (x, y) => (this.bout?.over ? ALL : matters(this, x, y)) : null;
+    this.crates.glows = !this.clearer;
     this.feud =
       foe && this.bout ? new Feud(this, others.indexOf(foe), this.grudges!.hard(foe)) : null;
     if (this.bout && arena?.sees) {
@@ -2026,7 +2039,7 @@ export class Game {
   ): void {
     // in water it is that which flies
     const wet = z < r && this.world.wet(x, y) > 0;
-    this.fx.blast(x, y, z, r, wet ? M.foam : this.world.land.top(x, y));
+    this.fx.blast(x, y, z, r, wet ? M.foam : this.world.land.top(x, y), matters(this, x, y, by));
     this.noise('blast', x, y, Math.min(1, r / 22));
     if (wet) this.spout(x, y, r);
     this.blow(x, y, z, r, by, not);
@@ -2107,7 +2120,7 @@ export class Game {
     this.arms.missiles.shaken(x, y, z, r * SETS_OFF);
     this.ruins.shatter(x, y, z, r);
     const hard = 110 + r * 5;
-    let crumbs = 230;
+    let crumbs = 230 * fx.much(x, y);
     let big = 1;
     const seen = fx.seen(x, y);
     const fling = (px: number, py: number, pz: number, m: number): void => {
@@ -2952,10 +2965,12 @@ export class Game {
   private under(v: Vehicle): void {
     const floor = this.floor(v.x, v.y);
     const up = Math.max(v.z - floor, 0);
-    if (up > 60) return;
+    const { high, dark, big, soft } = this.bout && this.clearer ? FIRM : FAINT;
+    if (up > high) return;
     const { long, wide } = v.spec.hull;
-    const much = 0.42 + 0.58 * (up / 60);
-    this.r.pools.shade(v.x, v.y, floor + 0.15, v.a, long * 0.8, wide * 0.72, 6 + up * 0.4, much);
+    const k = up / high;
+    const [w, much] = [wide * big * 0.9, dark + (1 - dark) * k];
+    this.r.pools.shade(v.x, v.y, floor + 0.15, v.a, long * big, w, soft + 24 * k, much);
   }
 
   /** The fire at its pipes glows. */
