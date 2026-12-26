@@ -77,8 +77,15 @@ ol {
 .logo {
   display: block;
 }
+/* (as big as it will be before there is a script to paint it: ui/logo.ts) */
 #loading .logo {
+  width: min(300px, 29vw);
   margin-bottom: 8px;
+}
+@media (orientation: portrait) {
+  #loading .logo {
+    width: min(300px, 62vw);
+  }
 }
 #loading i {
   width: min(60vw, 320px);

@@ -974,9 +974,9 @@ export class Scene implements Still {
       gusts.feel(f.x, f.y, t, f.own);
       const { h, distant, scale } = this.banners[f.look]![n]!;
       const m = this.at(f.x, f.y, f.z, 0, 0, 0);
-      const least = sees ? r.size(f.x, f.y) : 0;
-      // (a bone is too thin for bigger blocks)
-      if (f.look < FLAGS && distant && least > scale && !r.about(h, m))
+      // (a bone is thinner than a check, so it stays for longer what it is)
+      const least = sees ? r.size(f.x, f.y) * (f.look < FLAGS ? 1 : 0.5) : 0;
+      if (distant && least > scale && !r.about(h, m))
         this.as(distant.looks, least, m, gusts.x, gusts.y);
       else r.draw(h, m, gusts.x, gusts.y);
     };

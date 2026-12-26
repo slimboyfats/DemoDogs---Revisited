@@ -221,11 +221,11 @@ let site0: Site | null = null;
 if (!query.has('show')) {
   curtain(first);
   site0 = site(first, builds, [...rides(ride), ...hatOf(wearOf(set.stash.wears).hat)]);
-  await pool.there;
 }
-
+// (while the builders are on their way there is nothing to do but this)
 for (const c of document.querySelectorAll<HTMLCanvasElement>('.logo'))
   logo(c, Math.min(300, innerWidth * (innerWidth > innerHeight ? 0.29 : 0.62)));
+if (site0) await pool.there;
 
 const canvas = $<HTMLCanvasElement>('#view');
 // a phone takes the picture away from a page that was left for a while
@@ -486,6 +486,9 @@ async function play(open: Site): Promise<void> {
     // it is on the list of no arena, as nobody else gets to see it
     void fill(pool, ['gift'], () => undefined);
   }
+  // `?ears=none`: the dog at the wheel hears nothing first: beeps and words, as it was before
+  game.ears.on = query.get('ears') !== 'none';
+  game.ears.warned = set.warned;
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
@@ -730,6 +733,7 @@ async function play(open: Site): Promise<void> {
     if (!speaker && (navigator as Partial<Navigator>).userActivation?.hasBeenActive) wake();
     if (game.bout) set.rounds++;
     else set.raced++;
+    set.warned = game.ears.warned;
     keep(set);
     full.goes();
     settings.hidden = true;

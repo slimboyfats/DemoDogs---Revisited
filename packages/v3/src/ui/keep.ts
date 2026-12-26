@@ -42,6 +42,8 @@ export interface Kept {
   /** How many rounds in an arena they played to the end, for as long as that is told apart: the game
    * unpacks itself with those (game/unpacks.ts). */
   opened: number;
+  /** How often they were told in words to jump over what comes (`Ears.words`). */
+  warned: number;
   /** What they know of how a round works (`Coach`), by its ids. */
   knows: string[];
   /** Which bones there are from each mission: 1 for the first, 2 for the second, 4 for the third. */
@@ -83,6 +85,7 @@ const FIRST: Kept = {
   raced: 0,
   rounds: 0,
   opened: 0,
+  warned: 0,
   knows: [],
   bones: {},
   bests: {},
@@ -109,6 +112,7 @@ const NUMBERS = [
   'raced',
   'rounds',
   'opened',
+  'warned',
 ] as const;
 
 /** What was kept, put right where it makes no sense. */

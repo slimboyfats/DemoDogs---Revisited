@@ -249,7 +249,7 @@ class Screen {
   }
 }
 
-test('one comes down on the bare lawn, what is there comes up, and it rests when it is asked to', async () => {
+test('one stands on the bare lawn from the first picture, all comes up round it, and it rests when it is asked to', async () => {
   const screen = new Screen();
   const { r, world, layout } = grows('arena');
   const to = r as unknown as Renderer;
@@ -261,17 +261,20 @@ test('one comes down on the bare lawn, what is there comes up, and it rests when
   expect(opening.makes()).toBe(1);
   const each: number[] = [];
   opening.begins((dt) => each.push(dt));
-  const high = opening.me.z;
+  const stood = opening.me.z;
+  expect(stood).toBeCloseTo(world.height(opening.me.x, opening.me.y), 6);
   screen.shows(0.1);
-  expect(opening.me.z).toBeLessThan(high);
-  expect(found(world, some).near).toEqual([]);
+  expect(Math.abs(opening.me.z - stood)).toBeLessThan(2);
+  expect(found(world, some).near.map((o) => o.rises)).toEqual([true]);
   screen.shows(0.9);
-  expect(found(world, some).near.length).toBe(1);
+  expect(found(world, some).near.map((o) => o.rises)).toEqual([false]);
   expect(opening.time).toBeGreaterThan(0.8);
   expect(each.length).toBeGreaterThan(50);
   // one looks at another one
   opening.looks('wasp');
   expect(opening.me.name).toBe('wasp');
+  // that one comes down, so that one sees it is another
+  expect(opening.me.z).toBeGreaterThan(stood + 20);
   screen.shows(1);
   // whatever comes now waits for the game
   let rests = false;

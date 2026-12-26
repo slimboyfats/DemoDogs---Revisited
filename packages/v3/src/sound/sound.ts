@@ -1,8 +1,11 @@
 import type { Game, Noise } from '../game/game';
+import { GARAGE } from '../game/garage';
 import { HORNS } from '../game/prizes';
 import type { Vehicle } from '../game/vehicle';
 import { Crowd } from './crowd';
 import { clip, Engine } from './engine';
+import { Growl } from './growl';
+import { HOWLS, linesOf, welcomes } from './home';
 import { honk } from './horns';
 import { Organ } from './organ';
 import { slowly } from './plug';
@@ -15,6 +18,20 @@ const HALF = 230;
 const FAR = 950;
 /** The driver's own engine, and those of the two that are nearest. */
 const OTHERS = 2;
+/** How loud their own is as something changes about how they drive, and what it goes down to within so
+ * many seconds of the same: nobody listens to it then, and it lies over all else there is to hear. What
+ * is a change: so many blocks a second more or less. */
+const OWN = { fresh: 0.18, stale: 0.09, lasts: 0.9, more: 70 } as const;
+/** And how loud others are close by: in an arena one is to hear who it is that comes. */
+const THEIRS = { any: 0.13, foe: 0.2, mate: 0.07 } as const;
+/** All else goes down by so many decibels while something comes at the driver, the more the nearer it is,
+ * by so many more for the bark that says when to jump, and by so many while there is a tune at home: what
+ * matters is not made louder than all there is, the rest gives way to it. */
+const DIPS = { near: 5, barks: 6, tune: 4 } as const;
+/** How much of all there is goes on from where it comes together. */
+const LEVEL = 0.5;
+/** How loud the dog at the wheel growls: as it first hears something, and by the time that is there. */
+const GROWLS = [0.16, 0.62] as const;
 /** Seconds between two of a kind: closer together they are one sound. */
 const APART: Partial<Record<Noise['what'], number>> = {
   gun: 0.028,
@@ -78,6 +95,8 @@ const APART: Partial<Record<Noise['what'], number>> = {
   neigh: 0.12,
   boing: 0.06,
   horn: 0.02,
+  leash: 0.2,
+  yip: 0.3,
 };
 /** What is heard through the wall, and comes back from afar. */
 const GREAT: ReadonlySet<Noise['what']> = new Set([
@@ -152,6 +171,7 @@ const LONG: Partial<Record<Noise['what'], number>> = {
   suspense: 2.3,
   triumph: 6.4,
   horn: 2,
+  home: 4.6,
 };
 /** How fast sound goes, in blocks a second: a blast further off is seen first. */
 const LAG = 2400;
@@ -193,6 +213,12 @@ const hertz = (half: number): number => 440 * 2 ** (half / 12);
 export class Sound {
   private readonly out: GainNode;
   private readonly dry: GainNode;
+  /** What all of that goes through, which gives way to what comes by `calls`: whatever is meant for the
+   * driver and may not be missed. */
+  private readonly rest: GainNode;
+  private readonly calls: GainNode;
+  /** The tune at home: the rest gives way to that too, and it holds its breath as soon as something comes. */
+  private readonly tune: GainNode;
   /** Where the great noises go: through a wall, and out into the forest and back. */
   private readonly big: GainNode;
   private readonly guns: GainNode;
@@ -201,6 +227,7 @@ export class Sound {
   private readonly others: Engine[];
   private readonly crowd: Crowd;
   private readonly organ: Organ;
+  private readonly growl: Growl;
   /** What all of it goes through: shut to a dull roar while time stands still. */
   private readonly ears: BiquadFilterNode;
   /** All that one of so many samples a second lets one hear, and whether that is shut now. */
@@ -215,6 +242,14 @@ export class Sound {
   private until = 0;
   private deaf = false;
   private told = -1;
+  /** What the driver's own engine did as that changed last, and when that was. */
+  private readonly does = { speed: 0, boost: false, flies: false, since: 0 };
+  /** The tune that is played at home, how much of it, and until when. */
+  private song: { gain: GainNode | null; lines: number; until: number } = {
+    gain: null,
+    lines: 0,
+    until: 0,
+  };
 
   constructor(
     private readonly ac: BaseAudioContext,
@@ -238,8 +273,15 @@ export class Sound {
     slowly(this.ears.frequency);
     squash.connect(this.ears).connect(this.out).connect(ac.destination);
     this.dry = ac.createGain();
-    this.dry.gain.value = 0.5;
-    this.dry.connect(squash);
+    this.dry.gain.value = LEVEL;
+    this.rest = ac.createGain();
+    this.dry.connect(this.rest).connect(squash);
+    // past all that: no blast is to push it down
+    this.calls = ac.createGain();
+    this.calls.connect(this.ears);
+    this.tune = ac.createGain();
+    this.tune.gain.value = LEVEL;
+    this.tune.connect(squash);
     this.hiss = Sound.hiss(ac);
     const echo = ac.createConvolver();
     echo.buffer = this.forest();
@@ -263,6 +305,7 @@ export class Sound {
     );
     this.crowd = new Crowd(ac, this.dry, this.hiss);
     this.organ = new Organ(ac, this.dry);
+    this.growl = new Growl(ac, this.calls, this.hiss);
     this.volume(loud);
   }
 
@@ -457,6 +500,59 @@ export class Sound {
     this.puff(throat, 0.11, 1300 * voice, 0.7, 1.1 * v, 'bandpass', 0.6, at + 0.02);
   }
 
+  /** The bark that says when to jump: one, short and sharp, and most of it where even a phone's own
+   * speaker is loud. */
+  private heeds(to: AudioNode, voice: number, v: number): void {
+    const [f, wide] = [340 * voice ** 0.45, voice ** 0.3];
+    this.voice(
+      to,
+      [
+        [0, f],
+        [0.035, f * 2.1],
+        [0.1, f * 1.9],
+        [0.24, f * 0.8],
+      ],
+      [
+        [0, 600 * wide],
+        [0.045, 1900 * wide],
+        [0.12, 1500 * wide],
+        [0.24, 620 * wide],
+      ],
+      0.95 * v,
+      { q: 0.9 },
+    );
+    // the snap of it, and the breath that comes out with it
+    this.tone(to, f * 2.1, 0.09, 0.4 * v, 'sawtooth', 0.6, 0.012);
+    this.puff(to, 0.1, 2400 * wide, 0.8, 0.9 * v, 'bandpass', 0.5, 0.008);
+  }
+
+  /** The tune at home, as much of it as so many blocks are worth, and after all of it a dog that howls
+   * along. There is one at a time: a greater one takes the place of the one before. */
+  private greets(to: AudioNode, blocks: number, v: number): void {
+    const { song, ac } = this;
+    const t = this.now;
+    const lines = linesOf(blocks);
+    if (t < song.until && lines <= song.lines) return;
+    song.gain?.gain.setTargetAtTime(0, t, 0.03);
+    const gain = ac.createGain();
+    gain.connect(to);
+    const long = welcomes(
+      { tone: this.tone.bind(this, gain), puff: this.puff.bind(this, gain) },
+      lines,
+      v,
+    );
+    this.song = { gain, lines, until: t + long };
+    if (lines < HOWLS.lines) return;
+    const { at, lasts, pitch, mouth } = HOWLS;
+    this.voice(
+      gain,
+      pitch.map(([k, f]) => [k * lasts, f]),
+      mouth.map(([k, f]) => [k * lasts, f]),
+      0.42 * v,
+      { q: 1.3, after: at },
+    );
+  }
+
   /** A throat: a note that goes its way, through a mouth that opens and shuts, for as long as the
    * way is. `rough`: how much of a growl is in it. */
   private voice(
@@ -547,8 +643,7 @@ export class Sound {
       this.last.set(what, t);
       const pan = this.ac.createStereoPanner();
       pan.pan.value = side;
-      const to =
-        what === 'gun' || what === 'thump' ? this.guns : GREAT.has(what) ? this.big : this.dry;
+      const to = this.way(what);
       const level = this.ac.createGain();
       level.gain.value = to === this.guns ? 0.6 : to === this.big ? 1.35 : 1;
       if (far < 160) pan.connect(level);
@@ -570,6 +665,14 @@ export class Sound {
       this.wakes(t + long);
       if (this.ac instanceof AudioContext) setTimeout(() => level.disconnect(), long * 1000 + 600);
     }
+  }
+
+  /** Which way a noise goes. */
+  private way(what: Noise['what']): GainNode {
+    if (what === 'gun' || what === 'thump') return this.guns;
+    if (what === 'heed') return this.calls;
+    if (what === 'home') return this.tune;
+    return GREAT.has(what) ? this.big : this.dry;
   }
 
   /** One that was taken down before: a little higher or lower each time. */
@@ -1371,6 +1474,36 @@ export class Sound {
         this.barks(to, voice * jit, v, from + 0.23);
         break;
       }
+      case 'heed':
+        // one bark, right at one's ear and sharper than any other there is: jump
+        this.heeds(to, voice, v);
+        break;
+      case 'yip':
+        // got over it: twice, high and glad
+        for (const [i, up] of [1, 1.18].entries()) {
+          const f = 760 * voice ** 0.35 * up;
+          tone(f, 0.05, 0.42 * v, 'sawtooth', 1.7, 0.02 + i * 0.12);
+          tone(f * 1.7, 0.07, 0.5 * v, 'triangle', 0.7, 0.06 + i * 0.12);
+        }
+        break;
+      case 'home':
+        // `voice` is how many blocks that are; never as loud as a warning
+        this.greets(to, voice, 0.55 * v);
+        break;
+      case 'leash':
+        // a line snaps tight between two of them (`voice` 0), or somebody ran into it (1)
+        if (voice < 0.5) {
+          puff(0.14, 900, 1.2, 1.1 * v, 'bandpass', 3.4);
+          tone(392 * jit, 0.42, 0.4 * v, 'triangle', 1.02, 0.1);
+          tone(1176 * jit, 0.16, 0.14 * v, 'sawtooth', 0.99, 0.1);
+        } else {
+          tone(147 * jit, 0.5, 0.8 * v, 'triangle', 0.96);
+          tone(441 * jit, 0.2, 0.22 * v, 'sawtooth', 0.98);
+          puff(0.2, 420, 0.7, 1.6 * v, 'lowpass', 0.4, 0.05);
+          for (let i = 0; i < 3; i++)
+            tone(620 - i * 130, 0.08, 0.3 * v, 'triangle', 0.7, 0.12 + i * 0.09);
+        }
+        break;
       case 'freed':
         // bars that fall on one another, and then all of them at once
         for (const [i, f] of [1310, 1730, 980, 2210, 1480].entries()) {
@@ -1469,10 +1602,15 @@ export class Sound {
       this.crowd.run(near, side, game.cheer, t);
     }
     this.rides(game, ear, t);
+    this.warns(game, ear, t);
     const others = game.vehicles
       .filter((v) => v !== me && v.alive && !v.asleep && v.spec.kind !== 'post')
-      .map((v) => ({ v, ...this.from(v.x, v.y, ear) }))
-      .sort((a, b) => b.near - a.near);
+      .map((v) => {
+        const at = this.from(v.x, v.y, ear);
+        const much = game.bout ? (game.foes(me, v) ? THEIRS.foe : THEIRS.mate) : THEIRS.any;
+        return { v, ...at, loud: at.near * much };
+      })
+      .sort((a, b) => b.loud - a.loud);
     const run = (e: Engine, v: Vehicle, loud: number, side: number): void => {
       e.tune(v.name, t);
       const ice = v.holds < 1;
@@ -1494,13 +1632,52 @@ export class Sound {
         t,
       );
     };
-    if (me.alive) run(this.own, game.shown(), 0.2, 0);
+    if (me.alive) run(this.own, game.shown(), this.heard(me, t), 0);
     else this.own.quiet(t);
     this.others.forEach((e, i) => {
       const o = others[i];
-      if (o && o.near > 0.03) run(e, o.v, o.near * 0.13, o.side);
+      if (o && o.near > 0.03) run(e, o.v, o.loud, o.side);
       else e.quiet(t);
     });
+  }
+
+  /** How loud the driver's own engine is: less, the longer it does the same. */
+  private heard({ speed, boosting, flying }: Vehicle, t: number): number {
+    const { does } = this;
+    const { fresh, stale, lasts, more } = OWN;
+    if (
+      boosting !== does.boost ||
+      flying !== does.flies ||
+      Math.abs(speed - does.speed) > more ||
+      t < does.since
+    )
+      Object.assign(does, { speed, boost: boosting, flies: flying, since: t });
+    return stale + (fresh - stale) * Math.exp((does.since - t) / lasts);
+  }
+
+  /** What the dog at the wheel hears before anybody sees it comes first of all there is to hear: it growls
+   * on that side, and the rest gives way. */
+  private warns(game: Game, { x, y, a }: Ear, t: number): void {
+    const { heed } = game.ears;
+    const { growl, rest, tune, song } = this;
+    const dips = (by: number, soon: number): unknown =>
+      rest.gain.setTargetAtTime(10 ** (-by / 20), t, soon);
+    // whom it only has a look at is not worth a growl yet
+    if (!heed?.near) {
+      growl.quiet(t);
+      dips(t < song.until ? DIPS.tune : 0, 0.16);
+      tune.gain.setTargetAtTime(LEVEL, t, 0.3);
+      return;
+    }
+    const { near, barks } = heed;
+    const [dx, dy] = [heed.x - x, heed.y - y];
+    const side = (0.9 * (dx * Math.sin(a) - dy * Math.cos(a))) / Math.max(60, Math.hypot(dx, dy));
+    const [first, last] = GROWLS;
+    // no dog growls and barks at once
+    const loud = (first + (last - first) * near) * (1 - barks);
+    growl.run(near, side, GARAGE[game.me.name].voice, loud, t);
+    dips(DIPS.near * near + (barks > 0 ? DIPS.barks : 0), barks > 0 ? 0.02 : 0.1);
+    tune.gain.setTargetAtTime(0, t, 0.05);
   }
 
   /** The organ of the ride that is the nearest of those that still go round. */
@@ -1519,7 +1696,9 @@ export class Sound {
   quiet(): void {
     const t = this.now;
     if (!this.due(t)) return;
-    for (const e of [this.own, ...this.others, this.crowd, this.organ]) e.quiet(t);
+    for (const e of [this.own, ...this.others, this.crowd, this.organ, this.growl]) e.quiet(t);
+    this.rest.gain.setTargetAtTime(1, t, 0.1);
+    this.tune.gain.setTargetAtTime(LEVEL, t, 0.1);
   }
 }
 

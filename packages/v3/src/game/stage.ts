@@ -6,9 +6,14 @@ import type { Prey, Vehicle } from './vehicle';
 import type { Offer, Wonder } from './wonder';
 
 /** What whoever drives has before their eyes, as far as rules can tell, which know nothing of the
- * picture: what is no further off than that and no further to the side of their nose, in radians; and
- * all that is right about them. */
-const EYES = { far: 1000, side: 1.15, near: 260 } as const;
+ * picture: what is no further off than that and no further to the side of the way that looks, in
+ * radians; and all that is right about them. What is meant for them has to be as `close` as this for
+ * that: no picture shows more of what is behind. */
+const EYES = { far: 1000, side: 1.15, near: 260, close: 130 } as const;
+/** The picture comes round after the vehicle and not with it (`TURNS` in chase.ts): so much a second of the
+ * way there is to go, and no faster than that. Whoever has just whipped round does not see yet what is before
+ * their nose: three in ten missiles that were meant for them were let go there. */
+const ROUND = { by: 1.5, most: 1.9 } as const;
 /** What is as big as a house is seen from so far off. */
 const WIDE = 1500;
 /** Those that nobody drives let go what they have one after another where somebody sees it: so many
@@ -51,6 +56,8 @@ export class Stage {
   /** When something was last let go before the eyes of each, and at each. */
   private readonly seen: number[] = [];
   private readonly meant: number[] = [];
+  /** Which way the picture of each looks. */
+  private readonly ways: number[] = [];
 
   constructor(
     private readonly game: Game,
@@ -135,8 +142,9 @@ export class Stage {
     return is && (due || !had.middle) ? { ...is, cubes: is.cubes * DUE } : is;
   }
 
-  step(): void {
+  step(dt: number): void {
     const { on, had } = this;
+    this.looks(dt);
     if (on) this.over = this.game.time;
     if (on === 'bone') {
       had.bone = true;
@@ -146,17 +154,45 @@ export class Stage {
     if (this.middle?.going) had.middle = true;
   }
 
+  /** The picture of each comes round after their vehicle. */
+  private looks(dt: number): void {
+    const { game, ways } = this;
+    for (const p of game.people) {
+      const who = game.who(p);
+      const a = p.alive ? (ways[who] ?? p.a) : p.a;
+      const by = Math.max(-ROUND.most, Math.min(ROUND.most, turn(a, p.a) * ROUND.by));
+      ways[who] = a + by * dt;
+    }
+  }
+
+  /** How much of a place one of those who drive sees, 0 to 1, who sees so far, and all that is so near. */
+  private sight(
+    p: Vehicle,
+    x: number,
+    y: number,
+    most: number = EYES.far,
+    near: number = EYES.near,
+  ): number {
+    const far = Math.hypot(x - p.x, y - p.y);
+    if (far < near) return 1;
+    if (far > most) return 0;
+    const way = this.ways[this.game.who(p)] ?? p.a;
+    const side = Math.abs(turn(way, Math.atan2(y - p.y, x - p.x)));
+    if (side > EYES.side) return 0;
+    return Math.min(1, (1 - far / most) * 2, (1 - side / EYES.side) * 3);
+  }
+
   /** How much a place is before the eyes of anybody who drives, 0 to 1: all of it in the middle of the
    * picture and near, and less and less to its edges. */
   eyes(x: number, y: number): number {
     let most = 0;
-    for (const v of this.game.people) if (v.alive) most = Math.max(most, sight(v, x, y));
+    for (const v of this.game.people) if (v.alive) most = Math.max(most, this.sight(v, x, y));
     return most;
   }
 
   /** Whether a place is seen by nobody who drives, even if something big comes down there. */
   hides(x: number, y: number): boolean {
-    return this.game.people.every((v) => !v.alive || !sight(v, x, y, WIDE));
+    return this.game.people.every((v) => !v.alive || !this.sight(v, x, y, WIDE));
   }
 
   /** Whether one that nobody drives may let something go now, at somebody or at nobody in particular. */
@@ -166,7 +202,8 @@ export class Stage {
     return game.people.every((p) => {
       const who = game.who(p);
       if (!p.alive) return true;
-      const sees = sight(p, v.x, v.y) > 0;
+      const near = p === at ? EYES.close : EYES.near;
+      const sees = this.sight(p, v.x, v.y, EYES.far, near) > 0;
       if (p === at) return sees && game.time > (this.meant[who] ?? -Infinity) + TURNS.meant;
       return !sees || game.time > (this.seen[who] ?? -Infinity) + TURNS.seen;
     });
@@ -179,28 +216,13 @@ export class Stage {
     for (const p of game.people) {
       const who = game.who(p);
       if (p === at) this.meant[who] = game.time;
-      if (p === at || sight(p, v.x, v.y)) this.seen[who] = game.time;
+      if (p === at || this.sight(p, v.x, v.y)) this.seen[who] = game.time;
     }
   }
 
   *print(): Generator<number> {
     yield Math.max(-1, this.over);
     for (const is of [...Object.values(this.had), this.spent]) yield Number(is);
-    for (const t of [...this.seen, ...this.meant]) yield t ?? -1;
+    for (const t of [...this.seen, ...this.meant, ...this.ways]) yield t ?? -1;
   }
-}
-
-/** How much of a place one sees, 0 to 1, who sees so far. */
-function sight(
-  { x: vx, y: vy, a }: Vehicle,
-  x: number,
-  y: number,
-  most: number = EYES.far,
-): number {
-  const far = Math.hypot(x - vx, y - vy);
-  if (far < EYES.near) return 1;
-  if (far > most) return 0;
-  const side = Math.abs(turn(a, Math.atan2(y - vy, x - vx)));
-  if (side > EYES.side) return 0;
-  return Math.min(1, (1 - far / most) * 2, (1 - side / EYES.side) * 3);
 }
