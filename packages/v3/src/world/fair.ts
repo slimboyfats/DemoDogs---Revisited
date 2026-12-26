@@ -29,6 +29,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { arch, bend, both } from './rows';
 import { Ways } from './ways';
 import type { Laid, Lie } from './yard';
 
@@ -88,17 +89,11 @@ const BIG_PADS = [
   [2300, -1700],
   [0, 2153],
 ] as const;
-const SMALL_PADS = [
-  [470, 0],
-  [1170, 0],
-  [BIGTOP.x - 380, BIGTOP.y],
-  [STALLS.x + 370, STALLS.y],
-  [SHOW.x - 400, SHOW.y],
-  [CAROUSEL.x - 330, CAROUSEL.y],
-  [2360, 560],
-  [2676, -420],
-  [0, 1500],
-] as const;
+/** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
+const CANS = both([
+  arch([1900, -80], [900, -760], [190, -640]),
+  bend([1930, 70], [1560, 130], [1240, 560]),
+]);
 
 /** Islands: where they are, how far they reach, and how many blocks high they are. */
 const ISLANDS = [
@@ -129,7 +124,8 @@ export const FAIR: Arena = {
     [2443, -850],
     [CAROUSEL.x - 560, CAROUSEL.y + 260],
   ]),
-  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  pads: spots(true, BIG_PADS),
+  rows: CANS,
 };
 
 /** A summer's morning by the sea. */

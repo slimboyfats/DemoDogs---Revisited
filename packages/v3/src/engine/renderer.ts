@@ -508,9 +508,13 @@ export class Renderer {
     return (LEAST * Math.max(deep, Math.sqrt(dx * dx + dy * dy) * SIDEWAYS)) / (this.broad * 1000);
   }
 
-  /** What moves is so much lighter from here on, all of it: 0 is as it is, 1 nothing but white. */
-  flash(k: number): void {
-    this.all.own.fill(1 + k, 0, 3);
+  /** What moves is so much lighter from here on, all of it: 0 is as it is, 1 nothing but white. With
+   * less of green and blue it is as if it gave off a little light of that colour. */
+  flash(k: number, green = k, blue = k): void {
+    const { own } = this.all;
+    own[0] = 1 + k;
+    own[1] = 1 + green;
+    own[2] = 1 + blue;
   }
 
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,

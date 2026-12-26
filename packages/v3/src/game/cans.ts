@@ -1,0 +1,155 @@
+import { grown, within, type Area } from '../engine/area';
+import { M } from '../engine/materials';
+import { identity } from '../engine/math';
+import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import type { Row } from '../world/rows';
+import type { Bout } from './bout';
+import type { Game } from './game';
+import { lookOf } from './looks';
+import type { Vehicle } from './vehicle';
+
+/**
+ * What the cans in rows are worth. Each fills so much of the tank, on the ground and up there, where one uses
+ * three quarters of that on the way to the next, and is there again after `back` seconds. One has it who comes
+ * so near along the ground and up or down. For the next one of a row there are `next` seconds: whoever drives
+ * gets blocks out of them as well, one more out of each one after another, up to `most`. One that nobody drives
+ * leaves them hanging as long as there is more than `needs` in its tank, or there were gaps in all of them.
+ */
+const CANS = {
+  gives: { low: 0.12, high: 0.1 },
+  back: 8,
+  near: 36,
+  up: 46,
+  next: 1.6,
+  most: 7,
+  needs: 0.35,
+} as const;
+/** So many together are as high as it sounds. */
+const HIGHEST = 13;
+/** They give off a little light of their own, or those one sees from their shaded side were brown. */
+const GLOWS = [0.13, 0.085, 0] as const;
+/** How big they are, on the ground and up there, where they are seen from all over the arena, beside the can
+ * they are made of, and how high and broad that is. */
+const BIG = { low: 1.5, high: 2 } as const;
+const IS = { wide: 15, high: 21 } as const;
+/** Where the one is that is just drawn. */
+const AT = identity();
+
+interface Strung extends Row {
+  /** When each of them is there again: below the time it is now it is there. */
+  readonly back: Float64Array;
+  /** How high up in the world each of them hangs. */
+  readonly z: Float64Array;
+  /** Where one may have any of them. */
+  readonly about: Area;
+}
+
+/** The last ones somebody has had: of which row, how many without a stop, and until when that goes on. */
+interface Has {
+  row: Row | null;
+  n: number;
+  till: number;
+}
+
+/** The rows of cans in an arena (world/rows.ts), and who has them. */
+export class Cans {
+  readonly rows: readonly Strung[];
+  private readonly has: Has[] = [];
+  private readonly look: Handle;
+
+  constructor(
+    r: Renderer,
+    private readonly game: Game,
+    private readonly bout: Bout,
+    rows: readonly Row[],
+  ) {
+    this.rows = rows.map((row) => ({
+      ...row,
+      back: new Float64Array(row.cans.length),
+      z: Float64Array.from(row.cans, (c) => game.world.height(c.x, c.y) + c.up),
+      about: grown(row.over, CANS.near),
+    }));
+    this.look = lookOf(r, 'cell-small', PASS.picture | PASS.sun);
+  }
+
+  /** Whether a vehicle comes by some of them: it has them then. */
+  meets(v: Vehicle, who: number): void {
+    const { rows, game } = this;
+    if (!v.driven && v.boost > CANS.needs) return;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]!;
+      if (!within(row.about, v.x, v.y)) continue;
+      const { cans, back } = row;
+      for (let k = 0; k < cans.length; k++) {
+        const c = cans[k]!;
+        if (Math.abs(c.x - v.x) > CANS.near || Math.abs(c.y - v.y) > CANS.near) continue;
+        if (Math.abs(c.up - v.up - v.spec.mid) > CANS.up || back[k]! > game.time) continue;
+        back[k] = game.time + CANS.back;
+        this.takes(v, who, row, k);
+      }
+    }
+  }
+
+  private takes(v: Vehicle, who: number, row: Strung, k: number): void {
+    const { game, bout } = this;
+    const [c, z] = [row.cans[k]!, row.z[k]!];
+    v.boost = Math.min(1, v.boost + (row.high ? CANS.gives.high : CANS.gives.low));
+    const has = (this.has[who] ??= { row: null, n: 0, till: 0 });
+    has.n = has.row === row && has.till > game.time ? has.n + 1 : 1;
+    Object.assign(has, { row, till: game.time + CANS.next });
+    if (v.driven && !bout.roads.none) {
+      // what is in it flies on with whoever has it, and on to their pile
+      const { scrap } = bout;
+      for (let n = Math.min(CANS.most, has.n); n > 0; n--) {
+        const [a, out] = [game.roll() * Math.PI * 2, 30 + game.roll() * 90];
+        const way = [v.vx * 0.8 + Math.cos(a) * out, v.vy * 0.8 + Math.sin(a) * out] as const;
+        const at = [c.x, c.y, z + game.roll() * 12] as const;
+        scrap.throws(
+          [...at],
+          [...way, 60 + game.roll() * 90],
+          M.petalYellow,
+          undefined,
+          0.15,
+          -1,
+          who,
+        );
+      }
+    }
+    game.noise('can', c.x, c.y, v === game.me ? 1 : 0.4, Math.min(1, (has.n - 1) / HIGHEST));
+    if (game.fx.seen(c.x, c.y)) game.fx.pops(c.x, c.y, z, v.vx, v.vy);
+  }
+
+  draw(r: Renderer, area: Area): void {
+    const { time } = this.game;
+    r.flash(...GLOWS);
+    for (const { cans, back, z, high } of this.rows) {
+      const big = high ? BIG.high : BIG.low;
+      const mid = high ? (IS.high / 2) * big : 0;
+      for (let k = 0; k < cans.length; k++) {
+        const { x, y } = cans[k]!;
+        const since = time - back[k]!;
+        // those on the ground are seen from near only
+        if (since < 0 || (!high && !within(area, x, y)) || !r.sees(x, y, z[k]!, 40)) continue;
+        // it grows into its place when it comes back, and a wave runs along all of them
+        const is = big * Math.min(1, back[k] ? 0.05 + since * 3 : 1);
+        const a = time * 1.9 - k * 0.35;
+        const c = Math.cos(a) * is;
+        const s = Math.sin(a) * is;
+        AT[0] = AT[5] = c;
+        AT[1] = s;
+        AT[4] = -s;
+        AT[10] = is;
+        AT[12] = x - (c - s) * (IS.wide / 2);
+        AT[13] = y - (s + c) * (IS.wide / 2);
+        AT[14] = z[k]! - mid + Math.sin(time * 3 - k * 0.55) * (high ? 5 : 2.6);
+        r.draw(this.look, AT);
+      }
+    }
+    r.flash(0);
+  }
+
+  *print(): Generator<number> {
+    for (const { back } of this.rows) yield* back;
+    for (const h of this.has) if (h) yield h.n;
+  }
+}

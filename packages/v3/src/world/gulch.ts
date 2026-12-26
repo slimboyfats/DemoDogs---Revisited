@@ -32,6 +32,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { arch, bend, both } from './rows';
 import { ringOf, risen, tabled } from './ranges';
 import type { Laid, Lie } from './yard';
 
@@ -111,17 +112,11 @@ const BIG_PADS = [
   [2240, -1530],
   [0, 2153],
 ] as const;
-const SMALL_PADS = [
-  [470, 0],
-  [CAMP.x + 240, CAMP.y],
-  [STREET.x - 420, STREET.y],
-  [RING.x + 460, RING.y],
-  [BLAST.x - 330, BLAST.y - 60],
-  [1460, -1770],
-  [2360, 620],
-  [2676, -420],
-  [0, 800],
-] as const;
+/** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
+const CANS = both([
+  arch([1900, -80], [900, -560], [190, -330]),
+  bend([1930, 70], [1700, 260], [1150, 290]),
+]);
 
 export const GULCH: Arena = {
   whole: WHOLE,
@@ -142,7 +137,8 @@ export const GULCH: Arena = {
     [2443, -850],
     [470, -1900],
   ]),
-  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  pads: spots(true, BIG_PADS),
+  rows: CANS,
   rails: { x: GOLD.x, y: EDGE.y },
 };
 

@@ -310,6 +310,8 @@ export interface Noise {
     | 'stack'
     | 'spill'
     | 'cell'
+    | 'can'
+    | 'dodge'
     | 'spring'
     | 'dive'
     | 'liftoff'
@@ -487,7 +489,8 @@ export class Game {
   tricks = true;
   /** Whether whoever flips lets go of all they carry (throws.ts). */
   flings = true;
-  /** Whether whoever drives has a road of their own blocks up there (roads.ts). */
+  /** Whether driving itself brings something: a road of one's own blocks up there (roads.ts), and blocks out of
+   * the ground, of cans in a row and of what one jumps over (tears.ts, cans.ts, dodges.ts). */
   roads = true;
   /** Whether what goes on before the eyes of whoever drives comes one after another, and what is said is
    * about them (stage.ts, matters.ts): told not to by `?calm=none` (`calms`). */
@@ -1131,7 +1134,7 @@ export class Game {
       if (thump > 0) this.landed(v, thump);
       this.spray(v, this.shown(v));
       if ((tick + i) % ROUND === 0) v.wake = this.behind(v);
-      if (tick % 2) this.tracks.step(this.shown(v));
+      if (tick % 2) this.tracks.step(this.shown(v), this.bout?.tears.does(v));
       if ((tick + i) % 16 === 0 && v.speed > 60)
         this.startle(v.x + v.vx * 0.2, v.y + v.vy * 0.2, 62);
       this.aim(v, c, (tick + i) % 4 === 0);

@@ -7,6 +7,7 @@ import { FRAME } from '../models/screens';
 import { BOARD, BOARDS } from '../models/stadium';
 import { Box } from './box';
 import { Course, type Corner, type Stand } from './course';
+import type { Row } from './rows';
 import { HALF } from './track';
 import { Yard, type Spot as Stood } from './yard';
 
@@ -62,9 +63,10 @@ export interface Arena {
   readonly beyond: Beyond;
   /** Where it is not looked at as the stadium is. */
   readonly looks?: Looks;
-  /** The crates, and the plates with something for the tank. */
+  /** The crates, and the plates with something for the tank; and cans for that in rows. */
   readonly crates: readonly Spot[];
   readonly pads: readonly Spot[];
+  readonly rows: readonly Row[];
   /** Where a train crosses it from edge to edge: at this `x`, from `-y` to `y`; and another one where
    * that is turned half round. */
   readonly rails?: { readonly x: number; readonly y: number };

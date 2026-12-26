@@ -56,6 +56,8 @@ const SHARED = 0.5;
 const COMES = { by: 460, more: 2, most: 1300, turns: 16, there: 21, trails: 70 } as const;
 /** Whom one of them was on, if that was no vehicle: it was in what a side has brought home. */
 export const PLANETS = -2;
+/** Or it was in the ground, that somebody tore up (game/tears.ts). */
+export const TORN = -3;
 /** What is left of its speed when it strikes the ground, up and along; slower than that it lies. */
 const BOUNCE = { up: 0.34, on: 0.62, least: 62 } as const;
 /** How fast one hops that rolls off a heap that is too steep, and how much higher one may lie than what
@@ -1028,7 +1030,9 @@ export class Scrap {
       const dye = this.dyed(i, is);
       b[o + 7] = dye
         ? Swarm.paint(tinted(dye, m[i]!), own & 3)
-        : Swarm.paint(of[m[i]!]!, tones[own & 3]!) | glows;
+        : is === Is.Flying && this.whose[i] === TORN
+          ? Swarm.paint(m[i]!, own & 3)
+          : Swarm.paint(of[m[i]!]!, tones[own & 3]!) | glows;
       if (is === Is.Pulled) pulled(ROWS, this, i, far);
     }
     r.cubes.takes(ROWS);

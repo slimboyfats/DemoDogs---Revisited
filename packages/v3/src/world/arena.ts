@@ -28,6 +28,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { arch, bend, both } from './rows';
 import { ringOf, risen, rocky } from './ranges';
 import type { Laid, Lie } from './yard';
 
@@ -76,17 +77,11 @@ const BIG_PADS = [
   [2443, -1920],
   [0, 2153],
 ] as const;
-const SMALL_PADS = [
-  [420, 0],
-  [1260, 0],
-  [VILLAGE.x - 400, VILLAGE.y],
-  [GLASS.x + 320, GLASS.y],
-  [AVENUE.x - 470, AVENUE.y],
-  [PARK.x - 340, PARK.y],
-  [2360, 420],
-  [2676, -700],
-  [0, 1500],
-] as const;
+/** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
+const CANS = both([
+  arch([1900, -80], [900, -760], [190, -640]),
+  bend([1930, 70], [1560, 130], [1240, 560]),
+]);
 export const ARENA: Arena = {
   whole: WHOLE,
   sees: 640,
@@ -106,7 +101,8 @@ export const ARENA: Arena = {
     [2443, -850],
     [PARK.x - 620, PARK.y + 200],
   ]),
-  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  pads: spots(true, BIG_PADS),
+  rows: CANS,
 };
 
 /** A bright morning, the sun high enough to leave no side of the arena in the shade. */

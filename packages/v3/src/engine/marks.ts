@@ -1,9 +1,10 @@
 import { sq } from './exact';
 import { corners, type Program } from './gl';
 
-/** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth; and with
- * `grass` added to it, grass that was pressed down by that, or with `ice` ice that it scratched. */
-export const MARK = { rubber: 0, tread: 1, earth: 2, grass: 4, ice: 8 } as const;
+/** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth, ground that is
+ * torn up; and with `grass` added to it, grass that was pressed down by that, or with `ice` ice that it
+ * scratched. */
+export const MARK = { rubber: 0, tread: 1, earth: 2, torn: 3, grass: 4, ice: 8 } as const;
 
 /** Bytes to one stretch: its two ends in quarters of a block, then half its breadth in
  * sixteenths, how dark it is and what it is. */

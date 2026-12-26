@@ -28,6 +28,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { arch, bend, both, RISES } from './rows';
 import { Ways } from './ways';
 import type { Laid, Lie } from './yard';
 
@@ -84,17 +85,11 @@ const BIG_PADS = [
   [1990, -1475],
   [0, 2153],
 ] as const;
-const SMALL_PADS = [
-  [420, 0],
-  [1420, 0],
-  [BASE.x - 380, BASE.y],
-  [GLASS.x + 320, GLASS.y],
-  [DISH.x - 420, DISH.y],
-  [FUEL.x - 330, FUEL.y + 140],
-  [2360, 420],
-  [2590, -620],
-  [0, 1500],
-] as const;
+/** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
+const CANS = both([
+  arch([1900, -80], [900, -760], [190, -640], RISES.moon),
+  bend([1930, 70], [1560, 130], [1240, 560]),
+]);
 
 export const MOON_BASE: Arena = {
   whole: WHOLE,
@@ -114,7 +109,8 @@ export const MOON_BASE: Arena = {
     [2443, -850],
     [FUEL.x - 560, FUEL.y + 330],
   ]),
-  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  pads: spots(true, BIG_PADS),
+  rows: CANS,
   burgled: true,
 };
 

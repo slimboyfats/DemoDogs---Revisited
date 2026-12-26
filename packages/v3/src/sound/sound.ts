@@ -12,6 +12,8 @@ import type { Shape, Waves } from './waves';
 
 /** How far off a thing is half as loud, and how far off nothing is heard. */
 const HALF = 230;
+/** How many half tones higher each can of a row sounds than the first. */
+const BELLS = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31] as const;
 const FAR = 950;
 /** The driver's own engine, and those of the two that are nearest. */
 const OTHERS = 2;
@@ -1326,6 +1328,20 @@ export class Sound {
         tone(300, 0.2, 0.26 * v, 'square', 3.2);
         tone(620, 0.24, 0.16 * v, 'sine', 2.6, 0.03);
         puff(0.22, 1400, 0.7, 0.7 * v, 'bandpass', 3);
+        break;
+      case 'can': {
+        // one of a row: a bell, a step higher than the last one
+        const f = 523 * 2 ** (BELLS[Math.round(voice * (BELLS.length - 1))]! / 12);
+        tone(f, 0.16, 0.2 * v, 'triangle');
+        tone(f * 2, 0.09, 0.09 * v, 'sine', 1, 0.012);
+        puff(0.05, 2600, 1, 0.35 * v);
+        break;
+      }
+      case 'dodge':
+        // it goes by right under one: a whoosh, and two notes up
+        puff(0.24, 900, 1.1, 0.9 * v, 'bandpass', 2.2);
+        tone(659, 0.12, 0.2 * v, 'triangle', 1, 0.05);
+        tone(988, 0.22, 0.22 * v, 'triangle', 1, 0.13);
         break;
       case 'spring':
         // it winds up in no time, and wobbles after
