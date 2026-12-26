@@ -382,9 +382,12 @@ describe('one that nobody drives', () => {
     } as typeof was;
     stage.loads(foe, 300);
     const comes = (): number | undefined => game.arms.comes(me)?.in;
-    // until it has made up its mind
+    // until it has made up its mind, out in the open however long that takes
     for (let i = 0; i < 900 && comes() === undefined; i++)
-      goes(1 / 120, {}, foe, () => stage.put(foe, me.x + 700, me.y, Math.PI, 300));
+      goes(1 / 120, {}, foe, () => {
+        stage.put(me, -200, 600, 0, 300);
+        stage.put(foe, 500, 600, Math.PI, 300);
+      });
     expect(comes()).toBeGreaterThan(0.6);
     // a third of a second until one has seen it and pressed
     goes(0.33, {}, foe);

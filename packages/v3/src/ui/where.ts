@@ -9,14 +9,16 @@ import lake from './shots/lake.webp';
 import moon from './shots/moon.webp';
 import podium from './shots/podium.webp';
 
-/** What each place looks like, taken by the game itself (scripts/v3-shots.mjs), and how far down
- * that picture, in per cent, a strip of it shows the most. */
-const STADIUM = [arena, 37] as const;
-const MOON = [moon, 22] as const;
-const FAIR = [fair, 22] as const;
-const GULCH = [gulch, 22] as const;
-const LAKE = [lake, 10] as const;
-const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
+/** What each place looks like, taken by the game itself (scripts/v3-shots.mjs); and where in that picture,
+ * in per cent, there is the most to see: how far down for a strip of it, how far along for a column. */
+type Shot = readonly [shot: string, down: number, along: number];
+const STADIUM: Shot = [arena, 46, 26];
+const MOON: Shot = [moon, 34, 60];
+const FAIR: Shot = [fair, 48, 67];
+const GULCH: Shot = [gulch, 46, 73];
+const LAKE: Shot = [lake, 44, 36];
+const PODIUM: Shot = [podium, 5, 50];
+const SHOTS: Partial<Record<WorldName, Shot>> = {
   arena: STADIUM,
   solo: STADIUM,
   moon: MOON,
@@ -32,19 +34,21 @@ const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
 /** How much wider than high one of them is. */
 export const SHOT = 1.4;
 
-/** A picture of it for what stands on this to lie on. */
-export function pictured(e: HTMLElement, name: WorldName): void {
-  const [shot, strip = 50] = SHOTS[name] ?? [];
+/** A picture for what stands on this to lie on, and where to look at it. */
+function lies(e: HTMLElement, [shot, down, along]: Shot): void {
   e.style.setProperty('--shot', shot ? `url(${shot})` : 'none');
-  e.style.setProperty('--strip', `${strip}%`);
-  e.style.setProperty('--down', String(strip / 100));
+  e.style.setProperty('--strip', `${down}%`);
+  e.style.setProperty('--down', String(down / 100));
+  e.style.setProperty('--column', `${along}%`);
+  e.style.setProperty('--along', String(along / 100));
 }
 
-/** The same for what goes through all of them. */
-export function cupPictured(e: HTMLElement): void {
-  e.style.setProperty('--shot', `url(${podium})`);
-  e.style.setProperty('--strip', '0%');
-}
+/** One of that place. */
+export const pictured = (e: HTMLElement, name: WorldName): void =>
+  lies(e, SHOTS[name] ?? ['', 50, 50]);
+
+/** And of what goes through all of them. */
+export const cupPictured = (e: HTMLElement): void => lies(e, PODIUM);
 
 /** A slab that says where to: a picture of the place, what it is called and how one plays there, or
  * which round of a cup it is. A tap is for somewhere else. */

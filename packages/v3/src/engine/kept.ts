@@ -18,7 +18,8 @@ import type { Vec3 } from './math';
 import { AGAIN, Coats } from './coats';
 import { FINE, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
-import { COLUMNS, inFull, type Soil } from './soil';
+import { COLUMNS, grownTo, stemOf, type Soil } from './soil';
+import { Soils, TABLES } from './soils';
 import { PASS, type Store } from './store';
 
 /**
@@ -470,7 +471,7 @@ export class Kept {
   /** The ground: all that is in the picture, and in a whole world what is near once more, finer. */
   private sheet: Sheet | null = null;
   private near: Sheet | null = null;
-  private readonly soilTex: WebGLTexture;
+  private readonly soils: Soils;
   private readonly light: Target;
   private readonly even: Target;
   private readonly fbo: WebGLFramebuffer;
@@ -490,12 +491,10 @@ export class Kept {
     this.batch = new Batch(gl, store, 1);
     this.coats = new Coats(gl, store);
     this.empty = gl.createVertexArray();
-    this.soilTex = texture(gl, gl.NEAREST);
-    const n = COLUMNS;
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, n, n);
+    this.soils = new Soils(gl, UNIT.u_soil);
     const l = (SQUARE + RIMS.light * 2) * FINE;
     this.light = colorTarget(gl, l, l);
-    this.even = colorTarget(gl, n, n);
+    this.even = colorTarget(gl, COLUMNS, COLUMNS);
     this.fbo = gl.createFramebuffer();
     const { u_from: from, u_paint: book } = UNIT;
     this.halves = new Halves(gl, tools, { from, book }, this.empty);
@@ -676,6 +675,7 @@ export class Kept {
     gl.enable(gl.CULL_FACE);
     gl.depthMask(true);
     this.told(still, sun);
+    this.sends(still, lists.over, paint, close);
     this.shade(still, lists.sun, sun);
     this.rise(still, lists.over);
     this.rounds(lists.round);
@@ -683,6 +683,19 @@ export class Kept {
     this.paints();
     for (const { a, b } of paint) this.paint(this.sheet!, still, a, b);
     for (const { a, b } of close) this.paint(this.near!, still, a, b);
+  }
+
+  /** What some squares are like to the chip before any of them is drawn, or of as many as there is room for: the
+   * others come as it is their turn. */
+  private sends(still: Still, ...lists: readonly (readonly Spot[])[]): void {
+    let n = 0;
+    for (const l of lists)
+      for (const { a, b } of l) {
+        const soil = still.soil(a, b);
+        if (!soil) continue;
+        if (n++ === TABLES) return;
+        this.soils.send(soil);
+      }
   }
 
   /** What there is to know for whoever draws any of it. */
@@ -946,7 +959,7 @@ export class Kept {
         for (let i = 0; i < strip.n; i++) {
           const soil = still.soil(strip.a + i, strip.b);
           if (!soil) continue;
-          this.tell(soil);
+          f.one('u_high', this.soils.shows(soil));
           gl.viewport(i * OVER, 0, OVER, OVER);
           this.whole();
         }
@@ -1138,11 +1151,14 @@ export class Kept {
     own.due = Infinity;
     stale.delete(own);
     own.since = this.when;
-    const soil = this.tell(still.soil(a, b)!);
+    const soil = still.soil(a, b)!;
+    const high = this.soils.shows(soil);
     // its light
     gl.bindFramebuffer(gl.FRAMEBUFFER, light.fbo);
     gl.viewport(0, 0, light.w, light.h);
-    tools.light.use().two('u_at', a * SQUARE, b * SQUARE);
+    const l = tools.light.use();
+    l.two('u_at', a * SQUARE, b * SQUARE);
+    l.one('u_high', high);
     this.whole();
     // what it is of about each block, smoothly from one to the next
     gl.bindFramebuffer(gl.FRAMEBUFFER, even.fbo);
@@ -1160,19 +1176,9 @@ export class Kept {
     gl.viewport(0, 0, size, size);
     const p = tools.paint.use();
     p.two('u_at', a * SQUARE, b * SQUARE);
-    p.three('u_grows', k, soil[7]!, soil[3]!);
+    p.three('u_grows', k, stemOf(soil), grownTo(soil));
     this.whole();
     if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
-  }
-
-  /** The columns of a square to the chip; what they are in full. */
-  private tell(soil: Soil): Uint8Array {
-    const { gl } = this;
-    const n = COLUMNS;
-    const all = inFull(soil);
-    bind(gl, UNIT.u_soil, this.soilTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, all);
-    return all;
   }
 
   /** The whole of what is drawn into (with `empty` bound, as nothing has corners here). */

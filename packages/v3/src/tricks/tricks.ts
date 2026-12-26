@@ -22,7 +22,7 @@ import { Trail } from './trail';
 import type { Trick } from './trick';
 
 /** How much of its `fills` it takes until a trick is there again, for whoever drives (`mine`) and for those
- * nobody does (`theirs`): longer where everybody is on their own, as seven others have one there. How much
+ * nobody does (`theirs`): longer where everybody is on their own, as all others have one there. How much
  * less yet for one who drives and is far `behind`. And how many ahead a side of people may be before the
  * others have theirs sooner for it, and their mates later (`gives`). That is no way to have people win more:
  * with 900 and 1500 they did not, as whoever is at a trick brings nothing home meanwhile. */

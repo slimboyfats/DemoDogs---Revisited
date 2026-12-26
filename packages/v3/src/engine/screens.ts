@@ -1,5 +1,5 @@
 import { ROUGHLY } from './digits';
-import { bind, corners, Program } from './gl';
+import { bind, corners, Program, shows } from './gl';
 import { Lamps, LAMPS, TALL } from './lamps';
 import { HAZE, HEAD } from './shaders';
 
@@ -17,6 +17,7 @@ export class Screens extends Lamps {
   private vao: WebGLVertexArrayObject | null = null;
   private readonly at = new Float32Array(MOST * 4);
   private readonly along = new Float32Array(MOST * 2);
+  private n = 0;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -30,11 +31,9 @@ export class Screens extends Lamps {
     return this.p.done;
   }
 
-  /** Draw those of which `seen` lets any through that is so far from a place or nearer. */
-  draw(
-    lit: (p: Program) => void,
-    seen: (x: number, y: number, z: number, r: number) => boolean,
-  ): void {
+  /** Those are in the picture of which `seen` lets any through that is so far from a place or nearer: what
+   * they show goes to the chip, if it is something new. */
+  send(seen: (x: number, y: number, z: number, r: number) => boolean): void {
     const [half, r] = [(LAMPS.high * LAMPS.big) / 2, (LAMPS.wide * LAMPS.big) / 2];
     let n = 0;
     for (const s of this.all) {
@@ -43,9 +42,15 @@ export class Screens extends Lamps {
       this.along.set([Math.cos(s.a), Math.sin(s.a)], n * 2);
       n++;
     }
+    this.n = n;
+    if (n) this.tell();
+  }
+
+  /** Draw them. */
+  draw(lit: (p: Program) => void): void {
+    const { gl, n } = this;
     if (!n) return;
-    const { gl } = this;
-    this.tell();
+    shows(gl, this.units['u_sheet']!, this.tex!);
     const p = this.p.use();
     lit(p);
     gl.uniform4fv(p.u('u_at'), this.at);

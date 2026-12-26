@@ -847,13 +847,23 @@ export class Renderer {
     );
     const glass = pick(PASS.glass);
     const water = all.pick(PASS.water, { at: eye });
+    // all that is new goes to the chip before any of the picture is drawn: a phone draws that a tile at a
+    // time, all that goes into it over and over, and has to stop for what comes in the middle
     all.send(UNIT.u_things);
     shows(gl, UNIT.u_sites, this.sites.send());
+    const some = kept.reach < Infinity;
     this.cubes.send();
-    const some = this.kept.reach < Infinity;
     this.puffs.send(eye);
     this.flights.send();
     this.halos.send();
+    this.marks.send(gl);
+    this.pools.send(gl);
+    this.plain.send(UNIT.u_plain);
+    if (some) {
+      this.plain.tells();
+      this.screens.send((x, y, z, r) => this.tries || this.sees(x, y, z, r));
+      this.blades.send(h, this.time, this.thorough, this.still.tufts);
+    }
 
     shows(gl, UNIT.u_mats, this.matTex);
     gl.disable(gl.BLEND);
@@ -920,7 +930,6 @@ export class Renderer {
     gl.clearColor(0.62, 0.78, 0.95, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     kept.offer();
-    this.plain.send(UNIT.u_plain);
     shows(gl, UNIT.u_shadow, shadow.tex);
     const { afar: beyond, plain } = this;
     beyond.drifts(sun, this.time);
@@ -986,9 +995,8 @@ export class Renderer {
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     if (some) {
-      this.screens.draw(lit, (x, y, z, r) => this.tries || this.sees(x, y, z, r));
-      const point = 1 / (this.broad * 1000);
-      this.blades.draw(lit, way, point, h, this.time, this.thorough, this.still.tufts);
+      this.screens.draw(lit);
+      this.blades.draw(lit, way, 1 / (this.broad * 1000), this.still.tufts);
     }
     if (this.marks.n) {
       p = programs.mark.use();

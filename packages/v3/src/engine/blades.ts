@@ -1,6 +1,6 @@
 import { ROUGHLY } from './digits';
 import { EDGED } from './edges';
-import { corners, Program } from './gl';
+import { corners, Program, shows } from './gl';
 import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
@@ -104,8 +104,11 @@ export class Blades {
   private many = 0;
   private order = new Float64Array(64);
   private told = new Float32Array(EACH * 256);
-  /** How many squares, or tufts, go by each of the lists. */
+  /** How many squares, or tufts, go by each of the lists, and how many that is; and how many of all the
+   * blades there can be there are, 0 to 1. */
   private readonly goes = new Int32Array(LISTS + 1);
+  private n = 0;
+  private share = 1;
   /** Which tufts each square has, those of them that were asked for, by where it is (`many` is one
    * number for all of a world); and what those of that world are, and the colours of that. */
   private readonly tufts = new Map<number, readonly number[]>();
@@ -153,42 +156,19 @@ export class Blades {
     this.under.set([x, y, Math.cos(a), Math.sin(a), long / 2, wide / 2]);
   }
 
-  /** Draw them all. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
-   * block off, `high`: how many of them high the picture is. */
-  draw(
-    lit: (p: Program) => void,
-    ahead: Vec3,
-    point: number,
-    high: number,
-    now: number,
-    all: boolean,
-    tufts?: Tufts,
-  ): void {
+  /** Tell the chip where there are to be any, and what lies flat: before anything of the picture is drawn.
+   * `high`: how many points high that is. */
+  send(high: number, now: number, all: boolean, tufts?: Tufts): void {
     const { gl, squares, units, many: count } = this;
+    this.n = 0;
     if (!count) return;
     this.trodden.send(gl, units['u_trodden']!, now, all);
-    const p = this.p.use();
-    lit(p);
-    const flat = Math.hypot(ahead[0], ahead[1]) || 1;
-    const [x, y] = [ahead[0] / flat, ahead[1] / flat];
-    p.four('u_blades', y, -x, point, this.reach);
-    const many = Math.min(1, Math.max(0.35, high / FINE));
-    p.one('u_many', many);
-    p.one('u_tufts', tufts?.many ?? 0);
-    if (tufts) {
-      if (this.known !== tufts) {
-        this.known = tufts;
-        this.tufts.clear();
-        const all = [...tufts.on, ...tufts.of];
-        this.of = Float32Array.from(all.flatMap((m) => linear(materialOf(m).color)));
-      }
-      gl.uniform3fv(p.u('u_of'), this.of);
-    }
-    gl.uniform4fv(p.u('u_under'), this.under);
-    p.many('u_blows', this.blows);
-    if (this.blows) {
-      gl.uniform4fv(p.u('u_blown'), this.blown);
-      gl.uniform1fv(p.u('u_far'), this.far);
+    const many = (this.share = Math.min(1, Math.max(0.35, high / FINE)));
+    if (tufts && this.known !== tufts) {
+      this.known = tufts;
+      this.tufts.clear();
+      const all = [...tufts.on, ...tufts.of];
+      this.of = Float32Array.from(all.flatMap((m) => linear(materialOf(m).color)));
     }
     // those far off first, and of those there are fewer blades: how many squares go by each list
     if (this.order.length < count) this.order = new Float64Array(count * 2);
@@ -222,13 +202,36 @@ export class Blades {
         told[n + 3] = l[k]!;
       }
     }
-    n /= EACH;
+    this.n = n / EACH;
     if (!n) return;
-    if (tufts) goes[LISTS] = n;
+    if (tufts) goes[LISTS] = this.n;
     this.vao ??= this.lay();
-    corners(gl, this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
-    gl.bufferData(gl.ARRAY_BUFFER, this.told, gl.STREAM_DRAW, 0, n * EACH);
+    gl.bufferData(gl.ARRAY_BUFFER, this.told, gl.STREAM_DRAW, 0, n);
+  }
+
+  /** Draw them all. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
+   * block off. */
+  draw(lit: (p: Program) => void, ahead: Vec3, point: number, tufts?: Tufts): void {
+    const { gl, goes, n, vao } = this;
+    if (!n || !vao) return;
+    shows(gl, this.units['u_trodden']!, this.trodden.tex!);
+    const p = this.p.use();
+    lit(p);
+    const flat = Math.hypot(ahead[0], ahead[1]) || 1;
+    const [x, y] = [ahead[0] / flat, ahead[1] / flat];
+    p.four('u_blades', y, -x, point, this.reach);
+    p.one('u_many', this.share);
+    p.one('u_tufts', tufts?.many ?? 0);
+    if (tufts) gl.uniform3fv(p.u('u_of'), this.of);
+    gl.uniform4fv(p.u('u_under'), this.under);
+    p.many('u_blows', this.blows);
+    if (this.blows) {
+      gl.uniform4fv(p.u('u_blown'), this.blown);
+      gl.uniform1fv(p.u('u_far'), this.far);
+    }
+    corners(gl, vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
     const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
     gl.depthMask(false);
     let first = 0;

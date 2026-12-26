@@ -213,6 +213,7 @@ export class Plain {
   private readonly runs: WebGLBuffer;
   private readonly slant: EXT_texture_filter_anisotropic | null;
   private list = new Int16Array(4 * 256);
+  private n = 0;
   tex: WebGLTexture | null = null;
   /** The corner of the world, and one over its size, as the shaders are told. */
   readonly at = new Float32Array(4);
@@ -473,9 +474,10 @@ export class Plain {
     if (i >= 0 && i < cols) own[i + (b - whole.y0 / SQUARE) * cols] = 1;
   }
 
-  /** Draw it wherever that is not so; `lit` tells the program of the light and the eye. */
-  draw(lit: (p: Program) => void): void {
+  /** It is to be drawn wherever that is not so: tell the chip where. */
+  tells(): void {
     const { gl, whole, cols, own } = this;
+    this.n = 0;
     if (!whole) return;
     const a0 = whole.x0 / SQUARE;
     const b0 = whole.y0 / SQUARE;
@@ -511,11 +513,18 @@ export class Plain {
       k += long;
     }
     own.fill(0);
+    this.n = n;
+    if (!n) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
+    gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.STREAM_DRAW, 0, n * 4);
+  }
+
+  /** Draw it there; `lit` tells the program of the light and the eye. */
+  draw(lit: (p: Program) => void): void {
+    const { gl, n } = this;
     if (!n) return;
     lit(this.p.use());
     corners(gl, this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
-    gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.STREAM_DRAW, 0, n * 4);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
   }
 }

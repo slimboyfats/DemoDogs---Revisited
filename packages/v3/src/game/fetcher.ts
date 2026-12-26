@@ -368,7 +368,7 @@ export class Fetcher implements Mind {
         goal.kind === 'home'
           ? 1
           : goal.kind === 'foe' && goal.v.driven
-            ? bout.evens.wants
+            ? bout.evens.wants(v, goal.v)
             : bout.evens.draws(v, x, y);
       const much =
         fair *

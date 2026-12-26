@@ -33,8 +33,9 @@ const GROWS = { from: 340, most: 2.3 } as const;
 const LIGHT = { high: 620, from: 14 } as const;
 /** Those at home go round it: how far out beyond the dome, how high up, and how fast. */
 const ROUND = { out: 26, high: 150, turns: 0.35 } as const;
-/** For so long it is bigger as somebody gets it, and by how much. */
-const POPS = { lasts: 0.35, much: 0.7 } as const;
+/** For so long it is bigger as somebody gets it, and by how much; and it leaps up there from where it lay, in
+ * so many seconds and so high. */
+const POPS = { lasts: 0.35, much: 0.7, leaps: 0.2, high: 46 } as const;
 /** Whoever nothing can be done to yet lights up: so often a second, so much, and less in the last moments. */
 const GLOWS = { beats: 2.5, least: 0.12, much: 0.55, ends: 0.35 } as const;
 
@@ -44,6 +45,8 @@ export class BoneLook {
   private readonly target: Handle;
   private readonly at: Mat4 = identity();
   private popped = -9;
+  /** Where it was as somebody got it. */
+  private was: Vec3 = [0, 0, 0];
   /** How high over the ground the upper end of it is. */
   top = 0;
 
@@ -58,8 +61,9 @@ export class BoneLook {
 
   /** Somebody has it now. */
   taken(v: Vehicle): void {
-    const { game, bout } = this;
+    const { game, bout, bone } = this;
     this.popped = game.time;
+    this.was = [bone.x, bone.y, bone.z + HANGS.over];
     const { x, y, z, vx, vy } = game.shown(v);
     if (game.fx.seen(x, y)) catches(game.fx, x, y, z + 30, vx, vy, bout.colour(v));
   }
@@ -108,6 +112,13 @@ export class BoneLook {
         translation(0, 0, (this.model.vol.sx * size) / 2),
         rotation(1, Math.PI / 2),
       );
+      const k = Math.min(1, (time - this.popped) / POPS.leaps);
+      if (k < 1) {
+        const [bx, by, bz] = this.was;
+        m[12]! += (bx - m[12]!) * (1 - k);
+        m[13]! += (by - m[13]!) * (1 - k);
+        m[14]! += (bz - m[14]!) * (1 - k) + POPS.high * 4 * k * (1 - k);
+      }
       this.puts(r, m, size, 0.5);
       this.top = v.z + over + oz + this.model.vol.sx * size;
       // (whoever has it knows)
