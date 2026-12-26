@@ -1236,8 +1236,9 @@ export const CUBE_SUN_VS = `${HEAD}
 ${CUBE}
 void main() {
   vec3 n;
-  // what burns throws no shadow, and the higher up a cube is the less is left of its shadow
-  float left = a_paint.a > 0.2 ? 0.0 : clamp((150.0 - a_at.z) / 80.0, 0.0, 1.0);
+  // what burns throws no shadow, and the higher up a cube is the less is left of its shadow, but for the
+  // big ones a road is made of: that throws one shadow and no dots
+  float left = a_paint.a > 0.2 ? 0.0 : a_at.w > 13.0 ? 1.0 : clamp((150.0 - a_at.z) / 80.0, 0.0, 1.0);
   gl_Position = left > 0.0 ? u_vp * vec4(mix(a_at.xyz, cube(n), left), 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 

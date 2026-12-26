@@ -1,5 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Marks } from '../engine/marks';
+import { M } from '../engine/materials';
+import { Scrap } from './scrap';
 import { alone, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
@@ -36,7 +38,26 @@ describe('whoever goes round in a slide in an arena', () => {
     const [short, long] = [drives(stage, 0.9, SLIDES), drives(stage, 2.4, SLIDES)];
     expect(short).toBeGreaterThan(8);
     expect(long).toBeGreaterThan(short + 25);
-    expect(long).toBeLessThan(110);
+    expect(long).toBeLessThan(120);
+  });
+
+  it('strikes gold once they have held it for long enough, and again after as long as that', () => {
+    const gold = (seconds: number): number => {
+      const threw = vi.spyOn(Scrap.prototype, 'throws');
+      const rings = vi.spyOn(stage.game, 'noise');
+      drives(stage, seconds, SLIDES);
+      const n = threw.mock.calls.filter(([, , m]) => m === M.gold || m === M.goldLight).length;
+      threw.mockRestore();
+      // each time with a bell, a higher one than the last
+      const bells = rings.mock.calls.filter(([what]) => what === 'can').map((c) => c[4]!);
+      rings.mockRestore();
+      expect(bells).toHaveLength(n / 12);
+      expect(bells).toEqual([...bells].sort((a, b) => a - b));
+      return n;
+    };
+    expect(gold(0.6)).toBe(0);
+    expect(gold(1.3)).toBe(12);
+    expect(gold(2.3)).toBe(24);
   });
 
   it('has none of them for driving on, or for a bend without a slide', () => {

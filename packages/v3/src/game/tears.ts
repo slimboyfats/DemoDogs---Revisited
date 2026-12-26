@@ -20,10 +20,17 @@ const TEARS = { after: 0.2, fast: 150, each: 13, ice: 20 } as const;
 const FLIES = { on: 0.52, out: 70, up: 150, more: 80, shy: 0.2 } as const;
 /** Two of three out of a lawn are the earth under it. */
 const EARTH = 0.66;
+/** Whoever holds it for so long strikes gold, as many blocks of that at once, and with every so many seconds
+ * more they do it again, a bell higher each time. Those are bigger (`SIZES` in scrap.ts) and fly up higher, in a
+ * fan about the tail, and one sees them for longer. */
+const GOLD = { first: 0.75, every: 1, blocks: 12 } as const;
+const BURSTS = { on: 0.7, out: 130, up: 200, shy: 0.36, big: 12, bells: 0.3 } as const;
 
 export class Tears {
-  /** So far each of them has slid since the last one, in the order of the game's vehicles. */
+  /** So far each of them has slid since the last one, in the order of the game's vehicles; and how often they
+   * have struck gold in this slide. */
   private readonly way: number[] = [];
+  private readonly struck: number[] = [];
 
   constructor(
     private readonly game: Game,
@@ -39,7 +46,7 @@ export class Tears {
   /** `dt` seconds on for one of them. */
   step(v: Vehicle, who: number, dt: number): void {
     if (!this.does(v)) {
-      this.way[who] = 0;
+      this.way[who] = this.struck[who] = 0;
       return;
     }
     const { game } = this;
@@ -47,6 +54,9 @@ export class Tears {
     let way = (this.way[who] ?? 0) + v.speed * dt;
     for (; way >= each; way -= each) this.tears(v, who, game.roll() < 0.5 ? 2 : 3);
     this.way[who] = way;
+    const deep = v.slid < GOLD.first ? 0 : 1 + Math.floor((v.slid - GOLD.first) / GOLD.every);
+    if (deep > (this.struck[who] ?? 0)) this.strikes(v, who, deep);
+    this.struck[who] = deep;
   }
 
   /** One block out of the ground under one of its wheels. */
@@ -72,7 +82,33 @@ export class Tears {
     );
   }
 
+  /** All of the gold at once, out of the ground under its tail. */
+  private strikes(v: Vehicle, who: number, deep: number): void {
+    const { game } = this;
+    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const back = v.spec.feet[2]!.x;
+    const [x, y] = [v.x + c * back, v.y + s * back];
+    for (let i = 0; i < GOLD.blocks; i++) {
+      const a = v.a + Math.PI * (0.5 + (i + game.roll()) / GOLD.blocks);
+      const out = BURSTS.out * (0.6 + game.roll() * 0.4);
+      this.bout.scrap.throws(
+        [x, y, v.z + 6],
+        [
+          v.vx * BURSTS.on + Math.cos(a) * out,
+          v.vy * BURSTS.on + Math.sin(a) * out,
+          BURSTS.up * (0.75 + game.roll() * 0.25),
+        ],
+        i % 3 ? M.gold : M.goldLight,
+        ((BURSTS.big + (i % 3)) << 4) | (i & 3),
+        BURSTS.shy,
+        TORN,
+        who,
+      );
+    }
+    game.noise('can', x, y, v === game.me ? 1 : 0.4, Math.min(1, deep * BURSTS.bells));
+  }
+
   *print(): Generator<number> {
-    for (const w of this.way) yield w ?? 0;
+    for (const [i, w] of this.way.entries()) yield (w ?? 0) + (this.struck[i] ?? 0) * 100;
   }
 }
