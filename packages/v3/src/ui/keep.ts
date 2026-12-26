@@ -3,6 +3,7 @@ import { cupOf, type Cup } from '../game/cup';
 import { feuds, feudsOf, type Feuds } from '../game/feud';
 import { stash, stashOf, type Stash } from '../game/locker';
 import { isTally, type Tally } from '../game/tally';
+import { ALL } from '../game/unpacks';
 import type { Rules } from '../world/pitch';
 
 /** A cup that was begun, and what the one here drives in it. */
@@ -38,6 +39,9 @@ export interface Kept {
   /** How many races were begun, and how many rounds in an arena. */
   raced: number;
   rounds: number;
+  /** How many rounds in an arena they played to the end, for as long as that is told apart: the game
+   * unpacks itself with those (game/unpacks.ts); `ALL` once they have had enough of them. */
+  opened: number;
   /** How often they were told in words to jump over what comes (`Ears.warned`). */
   warned: number;
   /** What they know of how a round works (`Coach`), by its ids. */
@@ -80,6 +84,7 @@ const FIRST: Kept = {
   full: 0,
   raced: 0,
   rounds: 0,
+  opened: 0,
   warned: 0,
   knows: [],
   bones: {},
@@ -106,6 +111,7 @@ const NUMBERS = [
   'full',
   'raced',
   'rounds',
+  'opened',
   'warned',
 ] as const;
 
@@ -124,6 +130,8 @@ export function read(text: string | null): Kept {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
     }
+    // whoever has played before anything was in a present has all of it
+    if (typeof was.opened !== 'number' && kept.rounds) kept.opened = ALL;
     // who has played before there was anybody to tell them needs no telling
     kept.knows = Array.isArray(was.knows)
       ? was.knows.filter((id): id is string => typeof id === 'string')
@@ -200,7 +208,14 @@ export const whoami = (): Promise<string> => (me ??= finds());
 export const withBones = (n = 0, more: readonly boolean[]): number =>
   more.reduce((all, has, i) => (has ? all | (1 << i) : all), n);
 
+/** Whether what they do is to be kept, or only looked at for once (guest.ts). */
+let keeps = true;
+export function forgets(on: boolean): void {
+  keeps = !on;
+}
+
 export function keep(what: Kept): void {
+  if (!keeps) return;
   try {
     localStorage.setItem(NAME, JSON.stringify(what));
   } catch {

@@ -283,6 +283,13 @@ export class Ears {
     m.set(chain(this.turned, to, scaling(this.big), from));
   }
 
+  /** Which picture one sees of each of its parts, by how far they have run: ears that stand up lie back under
+   * a hat while its head is big, or they would come through that. */
+  lays(running: Vehicle['running']): Vehicle['running'] {
+    const { finery, me } = this.game;
+    return this.big > 1 && finery.head(me) ? { ...running, dog: 1 } : running;
+  }
+
   /** And once it is drawn it is as big as ever again: what it wears is no bigger for that. */
   wears(is: Vehicle): void {
     if (this.big !== 1) is.rig.part('dog').m.set(this.turned);

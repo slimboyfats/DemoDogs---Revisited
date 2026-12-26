@@ -76,6 +76,7 @@ import { LUNAR, MOON } from './moon';
 import { parachute } from './parachute';
 import { drum, ironBall, laser, missile, rail } from './arsenal';
 import { claw, hoof, horns, plate, plough, shell, spike, sting, wand } from './gear';
+import { gift, GIFTS } from './gift';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
 import { DRESSED, dressed, LEGS } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
@@ -300,6 +301,7 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   'cell-small': () => cell(false),
   'cell-big': () => cell(true),
   'prize-bone': goldenBone,
+  gift,
   ...PODIUM,
   ...WORN,
   ...SIGNED,
@@ -316,6 +318,7 @@ const BIG: Readonly<Record<string, number>> = {
   ...FRAMED,
   ...LUNAR,
   ...PRIZED,
+  ...GIFTS,
   ...WHEELED,
   ...FAIRGROUND,
   ...BEACH,

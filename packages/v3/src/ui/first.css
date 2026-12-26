@@ -1,0 +1,414 @@
+/* ---- for somebody who never saw the game (ui/poster.ts): the world, one line, and one thing to do. All of
+ * it is one button, as wide as the screen. */
+#poster {
+  --room: calc(var(--right) + 14px);
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(270deg, #14264fd9, #14264f9e 24%, #14264f00 56%);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  z-index: 1;
+}
+/* until there is a world to be seen the curtain hangs behind it, and says nothing */
+#poster:not([hidden]) ~ #loading {
+  z-index: 0;
+}
+#poster:not([hidden]) ~ #loading > * {
+  display: none;
+}
+#poster .logo {
+  position: absolute;
+  left: var(--left);
+  top: 12px;
+}
+#poster > span {
+  position: absolute;
+  right: var(--room);
+  top: 50%;
+  display: grid;
+  gap: clamp(14px, 6vh, 30px);
+  width: min(41%, 420px);
+  translate: 0 -50%;
+}
+#poster b {
+  font-size: clamp(26px, 11.6vh, 50px);
+  line-height: 1.02;
+  text-shadow: 0 3px 0 var(--navy);
+}
+#poster b span {
+  display: block;
+  white-space: nowrap;
+}
+#poster b span:last-child {
+  color: var(--yellow);
+}
+#poster .slab {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 14px;
+  height: clamp(74px, 29vh, 118px);
+  border-radius: 16px;
+  color: var(--navy);
+  font-size: clamp(46px, 17vh, 70px);
+  animation: beats 1.15s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+}
+/* (the arena is still being built) */
+#poster .slab.fills {
+  background: linear-gradient(90deg, var(--yellow) calc(var(--done, 0) * 100%), #9fb4dd 0);
+  animation: none;
+}
+#poster .cube {
+  width: 1.1em;
+  height: 1.15em;
+}
+#poster i {
+  font-style: inherit;
+}
+/* a friend waits for them: that is said under it, and more words need more room */
+#poster small {
+  color: var(--yellow);
+  font-size: clamp(16px, 6vh, 24px);
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 2px 0 var(--navy);
+}
+#poster small:empty {
+  display: none;
+}
+#poster > span:has(small:not(:empty)) {
+  gap: clamp(10px, 4vh, 22px);
+}
+#poster .slab:has(+ small:not(:empty)) {
+  height: clamp(60px, 22vh, 92px);
+  font-size: clamp(34px, 12.6vh, 52px);
+}
+/* and it is them who set off: there is something to do until then, but it need not be done */
+#poster.calm .slab {
+  --fill: #fff;
+  --foot: #a9bbe0;
+  height: clamp(48px, 17vh, 70px);
+  font-size: clamp(24px, 8.6vh, 38px);
+  animation: none;
+}
+#poster.calm .cube {
+  display: none;
+}
+#poster:is(:active, .held) .slab {
+  translate: 0 5px;
+  box-shadow: 0 1px 0 var(--foot);
+}
+/* it asks to be pressed, and nothing else on there moves but what goes on in the world */
+@keyframes beats {
+  0%,
+  46%,
+  100% {
+    transform: none;
+  }
+  18% {
+    transform: scale(1.055);
+  }
+  30% {
+    transform: scale(0.985);
+  }
+}
+/* there is one thing to do */
+#poster:not([hidden]) ~ #full {
+  display: none;
+}
+
+/* a phone held upright: what it is called over the car, what to do under it, where the thumb is */
+@media (max-aspect-ratio: 1/1) {
+  #poster {
+    background: linear-gradient(0deg, #14264fe6, #14264fb3 22%, #14264f00 44%);
+  }
+  #poster .logo {
+    left: 50%;
+    top: calc(env(safe-area-inset-top) + 26px);
+    translate: -50%;
+  }
+  #poster > span {
+    right: 50%;
+    top: auto;
+    bottom: calc(var(--bottom) + 14px);
+    gap: 22px;
+    width: min(86%, 460px);
+    translate: 50%;
+  }
+  #poster b {
+    font-size: clamp(30px, 9.6vw, 54px);
+    text-align: center;
+  }
+  #poster .slab {
+    height: 96px;
+    font-size: 56px;
+  }
+}
+
+/* ---- the board after each of their first rounds (ui/gifts.ts): how it came out, and what comes next */
+.gifts,
+.unpacks #board :is(p, #next, .feud, .wins, .near),
+.unpacks #stacks small {
+  display: none;
+}
+:is(.unpacks, .unpacked) .gifts {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.gifts span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+.gifts canvas {
+  width: 100%;
+  height: 100%;
+}
+/* those that come after it wait in line */
+.gifts span:not(.open, .next) {
+  opacity: 0.62;
+}
+.gifts .open {
+  border-radius: 8px;
+  background: var(--navy);
+}
+.gifts .sign {
+  width: 20px;
+  height: 20px;
+  fill: var(--yellow);
+}
+.gifts .next {
+  --side: clamp(92px, 14 * var(--w), 180px);
+  position: relative;
+  width: var(--side);
+  height: var(--side);
+  margin-inline: 2px;
+}
+/* light behind it, as it is what one is to look at */
+.gifts .next::before {
+  content: '';
+  position: absolute;
+  inset: -34px;
+  background: radial-gradient(closest-side, #fff6c8e6, #ffe27a80 42%, #ffd21f00);
+}
+.gifts .next canvas {
+  position: relative;
+  transform-origin: 50% 100%;
+  animation: hops 1.15s infinite;
+}
+/* as it hops in the round itself: it cannot wait */
+@keyframes hops {
+  0%,
+  100% {
+    transform: scale(1.09, 0.86);
+  }
+  18% {
+    transform: translateY(-13px) rotate(-7deg);
+  }
+  38% {
+    transform: scale(1.09, 0.86);
+  }
+  48%,
+  86% {
+    transform: none;
+  }
+}
+/* the last one was opened in the round that is over: that is all there is to be told now, and what there is to
+ * be won comes after the next round */
+.unpacked .gifts {
+  flex-wrap: wrap;
+  margin-block: 2px 6px;
+}
+.unpacked #board :is(.wins, .near) {
+  display: none;
+}
+.gifts b {
+  order: -1;
+  flex: 1 0 100%;
+  color: var(--yellow);
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 2px 0 var(--navy);
+}
+.unpacks.counted #board #again {
+  font-size: 25px;
+}
+.unpacks.counted #board .row .slab {
+  flex: 0 1 120px;
+  height: 36px;
+  margin-inline: auto;
+}
+
+/* ---- what hands are to do, until they have done it (ui/ghost.ts): a paw takes the ring under the left thumb
+ * by its knob, forwards and then to both sides */
+#rest .sign,
+#keys {
+  display: none;
+}
+@media (pointer: coarse) {
+  .arena.shown #rest {
+    width: 128px;
+    height: 128px;
+    border: 3px solid #ffffffd9;
+    background: #0b173466;
+  }
+  .arena.shown #rest::before {
+    grid-area: 1 / 1;
+    width: 54px;
+    height: 54px;
+    background: #ffffffd9;
+    animation: points 3.4s infinite;
+  }
+  .arena.shown #rest .sign {
+    grid-area: 1 / 1;
+    display: block;
+    align-self: center;
+    justify-self: center;
+    z-index: 1;
+    width: 40px;
+    height: 32px;
+    fill: var(--navy);
+    animation: points 3.4s infinite;
+  }
+}
+@keyframes points {
+  0%,
+  6%,
+  100% {
+    transform: none;
+  }
+  16%,
+  34% {
+    transform: translate(0, -46px);
+  }
+  46%,
+  58% {
+    transform: translate(38px, -27px);
+  }
+  72%,
+  84% {
+    transform: translate(-38px, -27px);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .arena.shown #keys {
+    position: fixed;
+    left: calc(var(--left) + 26px);
+    bottom: 26px;
+    display: grid;
+    grid-template: 'a w b' 'l s r' / 52px 52px 52px;
+    gap: 6px;
+    pointer-events: none;
+  }
+  #hud #keys kbd {
+    position: static;
+    display: grid;
+    place-content: center;
+    height: 48px;
+    border-radius: 9px;
+    background: #ffffffd9;
+    box-shadow: 0 5px 0 #aab4cc;
+    color: var(--navy);
+    font:
+      900 21px/1 'Rubik',
+      system-ui;
+  }
+  #hud #keys :nth-child(1) {
+    grid-area: w;
+    animation: ahead 3.4s infinite;
+  }
+  #hud #keys :nth-child(2) {
+    grid-area: l;
+    animation: left 3.4s infinite;
+  }
+  #hud #keys :nth-child(3) {
+    grid-area: s;
+  }
+  #hud #keys :nth-child(4) {
+    grid-area: r;
+    animation: right 3.4s infinite;
+  }
+}
+@keyframes ahead {
+  0%,
+  10%,
+  92%,
+  100% {
+    transform: none;
+  }
+  14%,
+  88% {
+    transform: translateY(5px);
+    background: var(--yellow);
+    box-shadow: 0 0 0 #b98900;
+  }
+}
+@keyframes right {
+  0%,
+  42%,
+  62%,
+  100% {
+    transform: none;
+  }
+  46%,
+  58% {
+    transform: translateY(5px);
+    background: var(--yellow);
+    box-shadow: 0 0 0 #b98900;
+  }
+}
+@keyframes left {
+  0%,
+  68%,
+  88%,
+  100% {
+    transform: none;
+  }
+  72%,
+  84% {
+    transform: translateY(5px);
+    background: var(--yellow);
+    box-shadow: 0 0 0 #b98900;
+  }
+}
+
+/* ---- where one picks: there is nothing to put on yet, as nothing was to be won until now */
+.unpacks #dress {
+  display: none;
+}
+
+/* ---- in the settings: the game as somebody has it who never saw it (ui/guest.ts) */
+#settings #fresh {
+  --fill: #ffffff26;
+  --foot: #0f2f78;
+  color: #fff;
+  line-height: 1.15;
+}
+#settings.together #fresh {
+  display: none;
+}
+@media (orientation: portrait) {
+  #settings .row:has(#fresh) {
+    flex-wrap: wrap;
+  }
+  #settings #fresh {
+    order: 1;
+    flex: 1 0 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #poster .slab,
+  .gifts .next canvas {
+    animation: none;
+  }
+}

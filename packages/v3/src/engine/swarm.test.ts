@@ -8,8 +8,8 @@ test('loose cubes go to the chip in one, those that throw a shadow first', () =>
   const sent: Float32Array[] = [];
   const drawn: number[] = [];
   const own: Record<string, unknown> = {
-    bufferData: (_: number, l: Uint32Array | Uint8Array, __: number, from = 0, n = 0): void => {
-      if (l instanceof Uint32Array) sent.push(new Float32Array(l.buffer.slice(from, n * 4)));
+    bufferSubData: (_: number, __: number, l: Uint32Array, from: number, n: number): void => {
+      sent.push(new Float32Array(l.buffer.slice(from, n * 4)));
     },
     drawElementsInstanced: (...l: number[]) => drawn.push(l[4]!),
   };
@@ -62,9 +62,9 @@ test('it keeps that however light or dark it is, and what shines more goes by th
 });
 
 test('what is flat has no light of its own: there that says how thick it is', () => {
-  let sent: Uint32Array | Uint8Array = new Uint32Array();
+  let sent = new Uint32Array();
   const own = {
-    bufferData: (_: number, l: Uint32Array | Uint8Array): void => void (sent = l.slice()),
+    bufferSubData: (_: number, __: number, l: Uint32Array): void => void (sent = l.slice()),
   };
   const gl = new Proxy<Record<string, unknown>>(own, {
     get: (o, k: string) => (k in o ? o[k] : (): object => ({})),

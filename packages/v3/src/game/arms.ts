@@ -258,7 +258,7 @@ export class Arms {
     for (const [i, v] of game.vehicles.entries()) {
       bare[i] = v.special || !v.alive || !game.race.running ? 0 : (bare[i] ?? 0) + dt;
       // whoever has a trick of its own wants nothing else
-      if (!armed && tricks.row(v)) continue;
+      if (!armed && (tricks.row(v) || game.lacks('arms'))) continue;
       // `waits` is for those nobody drives
       const less = v.driven ? 1 - LEANS.waits * evens.behind(v) : 1;
       const secs = (v.driven ? Math.min(ALONE, LOADS[rules]) : LOADS[rules]) * finish.loads;

@@ -7,6 +7,7 @@ import { gearIn } from '../tricks/gear';
 import { TRICKS } from '../tricks/table';
 import type { Scene } from '../world/scene';
 import { eyeOf } from './chase';
+import { lookOn, type Look } from './fines';
 import type { Make } from './garage';
 import type { Hats } from './hats';
 import type { Hat } from './prizes';
@@ -90,6 +91,12 @@ export class Swaps {
   /** What the one looks like that makes room: that is needed for as long as it stands there. */
   get stays(): Stock | null {
     return this.was?.v.stock ?? null;
+  }
+
+  /** And of what pieces it and all it has on are, if it is there: it goes as it stood there. */
+  get looks(): readonly Look[] {
+    const { was } = this;
+    return was && this.on ? [lookOn(was.v, was.hat, !was.geared)] : [];
   }
 
   /** How much of the height of the one that makes room there is left under the other. */

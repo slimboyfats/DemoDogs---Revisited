@@ -227,6 +227,13 @@ export function showsArray(gl: WebGL2RenderingContext, unit: number, tex: WebGLT
   if (held.stack[unit] !== tex) bindArray(gl, unit, tex);
 }
 
+/** Draw into a sheet from now on of which nothing is looked at that is not drawn anew first: so no phone has to fetch
+ * what was on it. */
+export function onto(gl: WebGL2RenderingContext, { fbo }: Target): void {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+}
+
 /** Forget a target and what it holds. */
 export function drop(gl: WebGL2RenderingContext, t: Target | null): void {
   if (!t) return;

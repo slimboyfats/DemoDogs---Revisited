@@ -25,7 +25,7 @@ const GOLDEN = 1.35;
 /** How much room there is in a box between two things, at the sides, over and under them. */
 const CHIP = { gap: 5, side: 6, over: 2, under: 3 } as const;
 /** How high a sign is that stands among the letters. */
-const SIGNS = { horns: 14, bone: 12 } as const;
+const SIGNS = { horns: 14, mask: 11, shield: 16, bone: 12 } as const;
 /** The crown stands on the box as on a head, its foot in the edge of that: so many times as big as it is
  * made, and so high then. */
 const CROWNS = { big: 1.7, high: 20.4 } as const;
@@ -36,6 +36,9 @@ const [white, navy, yellow, pink] = [WHITE, NAVY, YELLOW, PINK].map((c) => tint(
   number,
 ];
 
+/** What one of the others is there for: it comes for whoever is here, or for what they have at home, or stays about its
+ * own. */
+export type Badge = 'horns' | 'mask' | 'shield';
 /** What somebody has just now that is to be told before all else: the golden bone, or what was on the
  * vehicle of whoever is here. */
 export type Has = 'bone' | 'mine' | null;
@@ -49,8 +52,8 @@ export function light(color: string): boolean {
 /**
  * The one mark over somebody. Whether they are with one is to be seen and not to be read, and not by the
  * colour alone: round with a light edge is a friend, and what comes to a point and has a dark edge is
- * none. What more there is to be told is in it: who it is if that is a person, the horns of the one that
- * has it in for whoever plays here, and of one who is no friend what there is to be had. Whoever has the
+ * none. What more there is to be told is in it: who it is if that is a person, what one of the others is there
+ * for (horns: it has it in for whoever plays here), and of one who is no friend what there is to be had. Whoever has the
  * most has a crown on top of it. Whoever has the golden bone has that in it, a golden edge and nothing
  * else; and it is pink over somebody who has just had what was one's own.
  */
@@ -78,7 +81,7 @@ export class Tag {
     name: string,
     color: string,
     readonly friend: boolean,
-    private readonly foe: boolean,
+    private readonly badge: Badge | null,
   ) {
     this.color = tint(color);
     const dark = light(color);
@@ -90,8 +93,8 @@ export class Tag {
     this.seen = this.tells = false;
   }
 
-  private get sign(): 'bone' | 'horns' | null {
-    return this.has === 'bone' ? 'bone' : this.foe ? 'horns' : null;
+  private get sign(): 'bone' | Badge | null {
+    return this.has === 'bone' ? 'bone' : this.badge;
   }
 
   /** What there is to tell of them now, and with that how much room it takes: how big it is, `n`: how many

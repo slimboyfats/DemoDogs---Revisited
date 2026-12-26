@@ -872,6 +872,42 @@ export class Scrap {
     return n;
   }
 
+  /** The same for what lies along the way from one place to another, no more than `wide` beside that: it goes on
+   * that fast. */
+  rakes(
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    wide: number,
+    most: number,
+    vx: number,
+    vy: number,
+    up: number,
+    to: Vehicle,
+  ): number {
+    const { game } = this;
+    const who = game.who(to);
+    const long = Math.hypot(bx - ax, by - ay);
+    const steps = Math.ceil(long / (wide * 1.6));
+    let n = 0;
+    for (let k = 0; k <= steps && n < most; k++)
+      this.each(ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps, wide, (c) => {
+        const i = this.top[c]!;
+        if (n >= most || i < 0 || this.home[i]! >= 0) return;
+        if (this.owed[i]! >= 0 && this.due[i]! > game.time) return;
+        n++;
+        this.lift(i);
+        const v = 0.6 + game.roll() * 0.5;
+        this.vx[i] = vx * v + (game.roll() - 0.5) * 60;
+        this.vy[i] = vy * v + (game.roll() - 0.5) * 60;
+        this.vz[i] = up * (0.7 + game.roll() * 0.6) * this.air.tall;
+        this.shy[i] = game.time + this.shies();
+        this.owes(i, who);
+      });
+    return n;
+  }
+
   /** A blast sends all that lies near it flying, but for what is in a dome and on its way up there,
    * and nobody blows up what is their own side's. */
   blast(x: number, y: number, z: number, r: number, by: Vehicle | null): void {

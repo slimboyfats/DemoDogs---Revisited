@@ -191,7 +191,7 @@ mediump vec3 clouded(vec2 at) {
 `;
 /** What a cloud takes away is the sun, and next to nothing of the light of the sky: what lies in the
  * shade as it is hardly gets darker by it. `stays`: how bright that is without the sun. */
-const UNDER = `
+export const UNDER = `
 mediump vec3 under(mediump vec3 cloud, mediump float stays) { return mix(cloud, vec3(1.0), 0.65 * smoothstep(0.55, 1.0, stays)); }
 `;
 
@@ -374,7 +374,7 @@ mediump uvec4 face(out ivec2 cell) {
  * second of what is left: what is far off is built of blocks as well, only of bigger ones. Where bigger ones take over
  * (`LEAST` in engine/renderer.ts) nothing of all this is left, so that nothing jumps there.
  */
-const SMALL = `
+export const SMALL = `
 float fine(float px) { return 1.0 - smoothstep(0.3, 0.58, px); }
 // how much of a line lies between a border and this far off it: 1 is as far as the line goes, that fades out on the way
 vec2 upTo(vec2 off) {

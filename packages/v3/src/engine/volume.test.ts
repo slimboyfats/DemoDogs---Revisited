@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { M } from './materials';
-import { Volume } from './volume';
+import { Fine, finely, Volume } from './volume';
 
 test('a shape is asked about the middle of every cell', () => {
   const v = new Volume(4, 4, 4).shape((x) => (x < 2 ? M.red : 0));
@@ -115,4 +115,148 @@ test('a box between two blocks goes to the nearer one, and never past the edge',
   for (const x of [1, 2, 3]) for (const y of [1, 2]) expect(v.get(x, y, 0)).toBe(M.red);
   expect(new Volume(4, 4, 4).box(-3, 2, 2, 9, 9, 9, M.red).count()).toBe(4 * 2 * 2);
   expect(new Volume(4, 4, 4).box(5, 0, 0, 9, 4, 4, M.red).count()).toBe(0);
+});
+
+describe('sculpted three times as fine', () => {
+  /** What it is like and in how many blocks that comes to, and what it is with blocks of the usual size. */
+  const both = (make: () => Volume): readonly [fine: Volume, usual: Volume, blocks: number] => {
+    const fine = finely(3, make);
+    expect(fine).toBeInstanceOf(Fine);
+    return [(fine as Fine).opened(), make(), fine.count() / 27];
+  };
+
+  it('a thing is as big, in blocks a third as wide', () => {
+    const [fine, usual] = both(() => new Volume(4, 5, 6));
+    expect([fine.sx, fine.sy, fine.sz]).toEqual([12, 15, 18]);
+    expect([usual.sx, usual.sy, usual.sz]).toEqual([4, 5, 6]);
+    expect(fine).not.toBeInstanceOf(Fine);
+  });
+
+  it('what is made of boxes and single blocks is the same', () => {
+    const [fine, usual] = both(() => {
+      const v = new Volume(12, 10, 8).box(1, 2, 0, 9, 8, 5, M.red).pair(3, 1, 5, 6, 3, 7, M.steel);
+      v.set(0, 0, 7, M.white);
+      v.set(-1, 3, 3, M.white);
+      if (v.get(3, 3, 5) === M.steel) v.set(11, 9, 0, M.black);
+      return v;
+    });
+    for (let z = 0; z < 24; z++)
+      for (let y = 0; y < 30; y++)
+        for (let x = 0; x < 36; x++) {
+          const m = usual.get(Math.floor(x / 3), Math.floor(y / 3), Math.floor(z / 3));
+          if (fine.get(x, y, z) !== m) expect([x, y, z, fine.get(x, y, z)]).toEqual([x, y, z, m]);
+        }
+    expect(usual.get(11, 9, 0)).toBe(M.black);
+  });
+
+  it('what lies between two blocks lies there', () => {
+    const [fine] = both(() => new Volume(6, 6, 6).box(0, 0, 0, 2.4, 6, 6, M.red));
+    // (seven thirds, and not two blocks)
+    expect([fine.get(6, 0, 0), fine.get(7, 0, 0)]).toEqual([M.red, 0]);
+  });
+
+  it('what is round is rounder', () => {
+    const r = 5.3;
+    const [fine, usual, blocks] = both(() => new Volume(14, 14, 4).rod(2, 0, 4, 7, 7, r, M.steel));
+    /** How far inside of the circle the middle of a cell is that lies at the edge of it, at the most. */
+    const off = (v: Volume, n: number): number => {
+      let most = 0;
+      for (let y = 0; y < v.sy; y++)
+        for (let x = 0; x < v.sx; x++)
+          if (v.get(x, y, v.sz >> 1) && v.bare(x, y, v.sz >> 1))
+            most = Math.max(most, r - Math.hypot((x + 0.5) / n - 7, (y + 0.5) / n - 7));
+      return most;
+    };
+    expect(off(usual, 1)).toBeGreaterThan(0.6);
+    expect(off(fine, 3)).toBeLessThan(off(usual, 1) / 2);
+    expect(Math.abs(blocks - Math.PI * r * r * 4)).toBeLessThan(6);
+  });
+
+  it('a shape is asked about the middles of the cells of a block, all of them where it is not of one thing', () => {
+    const asked = [0, 0, 0];
+    const fine = finely(3, () =>
+      // the first is of one thing, there is nothing in the second, and an edge goes through the third
+      new Volume(3, 1, 1).shape((x, y) => {
+        const block = Math.floor(x);
+        asked[block]!++;
+        expect([1, 3, 5]).toContain(+((x - block) * 6).toFixed(6));
+        return x < 1 || (x > 2 && y < 0.4) ? M.red : 0;
+      }),
+    );
+    expect(asked.slice(0, 2)).toEqual([9, 9]);
+    expect(asked[2]).toBeGreaterThanOrEqual(27);
+    expect(fine.count()).toBe(27 + 9);
+  });
+
+  it('paint is asked about nothing but what there is', () => {
+    finely(3, () => {
+      const v = new Volume(4, 3, 3).box(0, 0, 0, 1.4, 3, 3, M.red);
+      const n = v.count();
+      v.paint(
+        (x, _y, _z, was) => (expect(was).toBe(M.red), expect(x).toBeLessThan(4 / 3), M.black),
+      );
+      expect(v.count()).toBe(n);
+      expect([...v.cells].filter((m) => m === M.black)).toHaveLength(n);
+    });
+  });
+
+  it('it is the same whichever way it was made before', () => {
+    const c = 6.2;
+    const ball: Parameters<Volume['shape']>[0] = (x, y, z, was) =>
+      Math.hypot(x - c, y - c, z - c) < 4.4 ? M.steel : was;
+    const stripes: Parameters<Volume['paint']>[0] = (x, _y, z, was) =>
+      Math.floor(x + z / 3) % 3 ? was : M.red;
+    /** Of nothing that one knows to be of one thing. */
+    const plain = (v: Volume): Volume => {
+      const all = new Volume(12, 12, 12);
+      all.stamp(new Volume(12, 12, 12).box(0, 0, 0, 12, 12, 12, M.white), 0, 0, 0);
+      return all.shape(() => 0).stamp(v, 0, 0, 0);
+    };
+    const [one] = both(() =>
+      new Volume(12, 12, 12).shape(ball).box(5, 0, 0, 6.6, 12, 12, 0).paint(stripes),
+    );
+    const [two] = both(() =>
+      plain(new Volume(12, 12, 12).shape(ball))
+        .box(5, 0, 0, 6.6, 12, 12, 0)
+        .paint(stripes),
+    );
+    expect([...one.cells].join()).toBe([...two.cells].join());
+  });
+
+  it('a stamp and a copy are as fine as what they are of', () => {
+    const [fine, usual] = both(() => {
+      const knob = new Volume(3, 3, 3).rod(0, 0, 3, 1.5, 1.5, 1.4, M.steel);
+      return new Volume(9, 5, 5).box(0, 0, 0, 9, 5, 1, M.red).stamp(knob, 2, 1, 1).clone();
+    });
+    expect(fine.get(2 * 3 + 4, 1 * 3 + 4, 1 * 3 + 4)).toBe(M.steel);
+    // (a corner of the knob is no part of it: what was there is there yet)
+    expect(fine.get(2 * 3, 1 * 3, 1 * 3)).toBe(0);
+    expect(fine.get(2 * 3, 1 * 3, 2)).toBe(M.red);
+    expect(usual.get(3, 2, 2)).toBe(M.steel);
+  });
+
+  it('a rod from one place to another goes there', () => {
+    const [fine, , blocks] = both(() => {
+      const v = new Volume(20, 20, 20).box(0, 0, 0, 5, 20, 20, M.red);
+      v.tube([3, 3, 3], [16, 15, 14], 1.5, M.steel, true);
+      return v;
+    });
+    expect(fine.get(48 - 1, 45 - 1, 42 - 1)).toBe(M.steel);
+    expect(fine.get(9, 9, 9)).toBe(M.red);
+    expect(blocks).toBeGreaterThan(2000 + 90);
+    expect(blocks).toBeLessThan(2000 + 150);
+  });
+
+  it('is for as long as somebody asks for it, whatever goes wrong', () => {
+    expect(() =>
+      finely(3, () => {
+        throw new Error('no');
+      }),
+    ).toThrow('no');
+    expect(new Volume(1, 1, 1)).not.toBeInstanceOf(Fine);
+    finely(2, () => {
+      expect(finely(3, () => new Volume(1, 1, 1).cells.length)).toBe(27);
+      expect(new Volume(1, 1, 1).cells.length).toBe(8);
+    });
+  });
 });

@@ -82,8 +82,9 @@ export class Stage {
     return great?.calls || this.own?.going ? 'great' : null;
   }
 
-  /** Whether something great may begin now. */
+  /** Whether something great may begin now: nothing does while somebody has a present to open yet. */
   get free(): boolean {
+    if (this.bout.present?.shut) return false;
     return !this.game.calms || (!this.on && this.game.time > this.over + RESTS);
   }
 
