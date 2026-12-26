@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FRAME } from '../models/screens';
 import { Box } from './box';
 import { Layout } from './layout';
+import { around } from './pitch';
 import { ARENA_NAMES, worldOf } from './worlds';
 
 describe.each(ARENA_NAMES)('the big screens of %s', (name) => {
@@ -27,6 +28,18 @@ describe.each(ARENA_NAMES)('the big screens of %s', (name) => {
         l.filter((o) => box.off(o.x, o.y) < 8).length;
       expect(near(laid.spots)).toBe(0);
       expect(near(laid.crowd)).toBe(0);
+    }
+  });
+});
+
+describe('who sets out for themselves in the canyon', () => {
+  it('has no train between the eye and the car', () => {
+    const { first, rails } = worldOf('gulch-solo').arena!;
+    for (let k = 0; k < 8; k++) {
+      const { x, a } = around(k / 8, first);
+      // where the car stands, and where the eye is behind it
+      for (const back of [0, 330])
+        expect(Math.abs(Math.abs(x - Math.cos(a) * back) - rails!.x)).toBeGreaterThan(100);
     }
   });
 });
