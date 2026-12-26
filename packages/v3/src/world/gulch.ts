@@ -1,7 +1,7 @@
 import type { Beyond } from '../engine/afar';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
-import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
+import { identity, normalize, placed, type Mat4 } from '../engine/math';
 import type { Floor } from '../engine/plain';
 import { DIG, HOUSE, RUSH, SHACK } from '../models/gulch';
 import { BLUFF, BLUFFS, LEDGE, RED } from '../models/hoodoo';
@@ -529,21 +529,16 @@ const rides = ring(EDGE, SHELF + LEDGE.line * RED.ledge);
 /** How high the rails lie. */
 const RAILS = (LEDGE.high + 2) * RED.ledge;
 
+/** Where one of them is, for as long as it is asked about. */
+const HERE = identity();
+
 /** What moves about out there where nobody gets to: a steam train, by the clock. */
 export function gulchRuns(time: number, put: (name: string, m: Mat4) => void): void {
   const size = STEAM;
   let far = time * TRAIN.fast;
   const stands = (name: string, long: number): void => {
     const p = rides(far - (long * size) / 2);
-    put(
-      name,
-      chain(
-        translation(p.x, p.y, RAILS),
-        rotation(2, p.a),
-        scaling(size),
-        translation(-long / 2, -12, 0),
-      ),
-    );
+    put(name, placed(p.x, p.y, RAILS, p.a, size, long / 2, 12, 0, HERE));
     far -= long * size + 3;
   };
   // its smoke stays where it came out, and goes up and gets bigger
@@ -553,15 +548,7 @@ export function gulchRuns(time: number, put: (name: string, m: Mat4) => void): v
     const p = rides(n * PUFFS.every * TRAIN.fast - (CARS.engine - 47) * size);
     const k = (1.6 + t * 1.5) * Math.min(1, (PUFFS.n * PUFFS.every - t) * 1.4);
     if (k <= 0) continue;
-    put(
-      'steam-puff',
-      chain(
-        translation(p.x, p.y, RAILS + 46 * size + t * 34),
-        rotation(2, n * 2),
-        scaling(k),
-        translation(-6, -6, -4),
-      ),
-    );
+    put('steam-puff', placed(p.x, p.y, RAILS + 46 * size + t * 34, n * 2, k, 6, 6, 4, HERE));
   }
   stands('steam-engine', CARS.engine);
   for (const c of TRAIN.cars) stands(`steam-${c}`, c === 'tender' ? CARS.tender : CARS.wagon);

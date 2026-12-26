@@ -1,4 +1,4 @@
-import { chain, rotation, scaling, translation, type Mat4 } from '../engine/math';
+import { chain, rotation, scaling, translation, type Mat4, type Vec3 } from '../engine/math';
 import { GOLDEN, TURNS } from '../models/heist';
 import { sizeOf } from '../models/things';
 
@@ -28,12 +28,16 @@ export class Car {
   late = false;
   readonly half: number;
   readonly high: number;
+  /** Where the corner its blocks are counted from is, seen from the middle of its floor. */
+  readonly nook: Vec3;
   /** How big the wheels of an engine are, in the world's blocks. */
   static readonly wheel = TURNS.big.r * SIZE;
 
   constructor(readonly kind: 'engine' | 'tender' | 'wagon') {
     this.half = (GOLDEN.long[kind] * SIZE) / 2;
     this.high = GOLDEN.high[kind] * SIZE;
+    const broad = kind === 'engine' ? GOLDEN.horns : GOLDEN.broad;
+    this.nook = [-GOLDEN.long[kind] / 2, -broad / 2, 0];
   }
 
   /** How far along it from its middle a place is, and how far off to the side. */
@@ -43,20 +47,11 @@ export class Car {
     return [dx * c + dy * s, dy * c - dx * s];
   }
 
-  /** What it stands on: the ground under its middle, turned and tipped the way it is. */
-  get stands(): Mat4 {
-    const { x, y, z, a, pitch, lean } = this;
-    return chain(translation(x, y, z), rotation(2, a), rotation(1, pitch), rotation(0, lean));
-  }
-
-  /** Where its blocks are. */
+  /** Where its blocks are. It stands on the ground under its middle, turned and tipped the way it is. */
   get frame(): Mat4 {
-    const broad = this.kind === 'engine' ? GOLDEN.horns : GOLDEN.broad;
-    return chain(
-      this.stands,
-      scaling(SIZE),
-      translation(-GOLDEN.long[this.kind] / 2, -broad / 2, 0),
-    );
+    const { x, y, z, a, pitch, lean, nook } = this;
+    const on = chain(translation(x, y, z), rotation(2, a), rotation(1, pitch), rotation(0, lean));
+    return chain(on, scaling(SIZE), translation(...nook));
   }
 }
 

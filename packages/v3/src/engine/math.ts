@@ -159,6 +159,42 @@ export function moved(m: Mat4, x: number, y: number, z: number, out: Mat4): Mat4
   return out;
 }
 
+/** The same place, and all there `k` times as big. */
+export function sized(m: Mat4, k: number, out: Mat4): Mat4 {
+  if (out !== m) out.set(m);
+  for (let i = 0; i < 12; i++) out[i]! *= k;
+  return out;
+}
+
+/**
+ * How a thing stands at a place of the world: turned about z, `k` times as big, and with (`u`, `v`,
+ * `w`) of its own right there. The same as a chain of four, without making any on the way.
+ */
+export function placed(
+  x: number,
+  y: number,
+  z: number,
+  a: number,
+  k: number,
+  u: number,
+  v: number,
+  w: number,
+  out: Mat4,
+): Mat4 {
+  const c = Math.cos(a) * k;
+  const s = Math.sin(a) * k;
+  out.fill(0);
+  out[0] = out[5] = c;
+  out[1] = s;
+  out[4] = -s;
+  out[10] = k;
+  out[12] = x - c * u + s * v;
+  out[13] = y - s * u - c * v;
+  out[14] = z - k * w;
+  out[15] = 1;
+  return out;
+}
+
 /** What `chain` puts by while it is at it. */
 const LINKS = [new Float32Array(16), new Float32Array(16)] as const;
 export function chain(...ms: Mat4[]): Mat4 {

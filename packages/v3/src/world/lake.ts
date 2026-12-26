@@ -2,7 +2,7 @@ import type { Beyond } from '../engine/afar';
 import { sq } from '../engine/exact';
 import { NOON, type Light } from '../engine/light';
 import { M } from '../engine/materials';
-import { chain, normalize, rotation, scaling, translation, type Mat4 } from '../engine/math';
+import { identity, normalize, placed, type Mat4 } from '../engine/math';
 import type { Floor } from '../engine/plain';
 import { BREAKER, TIMBER } from '../models/breaker';
 import { DRIFT, DRIFTS, HUSKY, MUSHING, SLED, STRIDES, TUG } from '../models/huskies';
@@ -505,6 +505,9 @@ const SLEDS = { fast: 190, n: 2, pairs: 4, gap: 62, first: 74, legs: 11, leaps: 
 const trail = ring(EDGE, BANK + DRIFT.line * MUSHING.drift);
 const LONG = 4 * (EDGE.x + EDGE.y - 2 * EDGE.r) + 2 * Math.PI * (EDGE.r + BANK);
 
+/** Where one of them is, for as long as it is asked about. */
+const HERE = identity();
+
 /** What moves about out there where nobody gets to: huskies and their sleds, by the clock. */
 export function lakeRuns(time: number, put: (name: string, m: Mat4) => void): void {
   const size = MUSHING.husky;
@@ -517,15 +520,8 @@ export function lakeRuns(time: number, put: (name: string, m: Mat4) => void): vo
     wide: number,
   ): void => {
     const p = trail(far);
-    put(
-      name,
-      chain(
-        translation(p.x - Math.sin(p.a) * aside, p.y + Math.cos(p.a) * aside, HIGH + up),
-        rotation(2, p.a),
-        scaling(size),
-        translation(-long / 2, -wide / 2, 0),
-      ),
-    );
+    const [x, y] = [p.x - Math.sin(p.a) * aside, p.y + Math.cos(p.a) * aside];
+    put(name, placed(x, y, HIGH + up, p.a, size, long / 2, wide / 2, 0, HERE));
   };
   for (let k = 0; k < SLEDS.n; k++) {
     const far = time * SLEDS.fast + (k / SLEDS.n) * LONG;
