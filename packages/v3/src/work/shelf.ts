@@ -110,12 +110,12 @@ const called = (name: string, afar: boolean): string => (afar ? `${name} from af
 export const soon = (name: string, afar = false): Promise<void> =>
   coming.get(called(name, afar)) ?? Promise.resolve();
 
-/** The same for one that somebody waits for now: it goes before all the others. */
-export function hurried(name: string, afar = false): Promise<void> {
-  pressing = name;
-  return soon(name, afar);
+/** The same for some that somebody waits for now: they go before all the others. */
+export function hurried(names: readonly string[], afar = false): Promise<void> {
+  pressing = names;
+  return Promise.all(names.map((n) => soon(n, afar))).then(() => undefined);
 }
-let pressing = '';
+let pressing: readonly string[] = [];
 
 /** How many worlds were built so far, and for which of them each thing was wanted last. */
 let worlds = 0;
@@ -183,7 +183,7 @@ function makes(pool: Pool, name: string, afar: boolean, rank: Rank): Promise<voi
         else vehicles.set(name, whole(done));
         ready();
       },
-      () => (name === pressing ? -Infinity : rank(nth)),
+      () => (pressing.includes(name) ? -Infinity : rank(nth)),
     );
   });
 }

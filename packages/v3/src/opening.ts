@@ -1,12 +1,19 @@
+import { about } from './engine/area';
 import type { Camera, Renderer } from './engine/renderer';
 import { Effects } from './fx/effects';
-import { Chase, type Seen } from './game/chase';
+import { Chase, eyeOf, type Seen } from './game/chase';
+import { domeOver } from './game/domes';
 import { DROP, DT, STEP } from './game/game';
 import { GARAGE, type Make } from './game/garage';
+import { Hats } from './game/hats';
+import type { Hat } from './game/prizes';
 import type { Stock } from './game/rig';
 import { shades } from './game/shade';
 import { idle, Vehicle } from './game/vehicle';
+import { gearIn } from './tricks/gear';
+import { TRICKS } from './tricks/table';
 import type { Arena } from './world/pitch';
+import { down } from './world/rising';
 import type { Scene } from './world/scene';
 import { worldOf } from './world/worlds';
 
@@ -14,6 +21,11 @@ import { worldOf } from './world/worlds';
 const EACH = 12;
 /** No more steps than this with one of them: what one waited for longer than that is not made up for. */
 const MOST = 8;
+/** How far about what one drives the ground is there from the first picture on, in blocks. */
+const NEAR = 230;
+/** The domes swell up as soon as what one drives has come down: how long that takes, how much later the
+ * second one begins, and how much too big they get. */
+const SWELLS = { takes: 0.75, apart: 0.16, swing: 1.6 } as const;
 const IDLE = idle();
 
 /**
@@ -26,9 +38,11 @@ export class Opening implements Seen {
   readonly crew = 1;
   readonly bout: { readonly arena: Arena };
   me: Vehicle;
-  /** Seconds since one sees it. */
+  /** Seconds since one sees it, and when it came down. */
   time = 0;
+  private down = Infinity;
   private readonly fx: Effects;
+  private readonly hats: Hats;
   private readonly chase = new Chase(this);
   private on = false;
   private each: (dt: number) => void = () => undefined;
@@ -38,8 +52,9 @@ export class Opening implements Seen {
   constructor(
     private readonly r: Renderer,
     readonly world: Scene,
-    /** What a make looks like that whoever is here drives. */
+    /** What a make looks like that whoever is here drives, and the hat they have on. */
     private readonly stock: (make: Make) => Stock,
+    private readonly hat: Hat | null,
     make: Make,
   ) {
     const { arena, dust } = worldOf(world.name);
@@ -47,6 +62,7 @@ export class Opening implements Seen {
     this.fx = new Effects((x, y) => world.height(x, y));
     if (dust) this.fx.dusts = dust;
     this.fx.cubes.gilt = true;
+    this.hats = new Hats(r, () => world.air.fall);
     world.restore();
     this.me = this.stands(make);
   }
@@ -73,14 +89,14 @@ export class Opening implements Seen {
     return this.chase.shows(width / height);
   }
 
-  /** How much there is of what one sees first, 0 to 1: the ground as far as the eye goes. */
+  /** How much there is of what one sees first, 0 to 1: the ground near by. What is further off is there
+   * from afar, and gets finer as one looks. */
   get ready(): number {
     const { r, world } = this;
     const cam = this.camera;
     const [x, y] = cam.at;
-    const area = r.shows(cam);
-    world.land.want(area, x, y, cam);
-    const near = world.land.ready(area, x, y);
+    world.land.want(r.shows(cam), x, y, cam);
+    const near = world.land.ready(about(x, y, NEAR), x, y);
     return near === 1 && r.built && world.opens ? 1 : near * 0.99;
   }
 
@@ -108,7 +124,7 @@ export class Opening implements Seen {
     this.last = t;
     this.due = Math.min(MOST * STEP, this.due + dt);
     for (; this.due >= STEP; this.due -= STEP) this.step();
-    this.draw();
+    this.draw(dt);
     this.each(dt);
   };
 
@@ -120,12 +136,14 @@ export class Opening implements Seen {
     if (thump > 0) {
       fx.thump(me.x, me.y, me.z, thump, world.land.top(me.x, me.y));
       world.grow();
+      this.down = Math.min(this.down, this.time);
     }
     this.chase.poses(STEP);
     fx.step(DT);
   }
 
-  private draw(): void {
+  /** `dt`: so many seconds after the one before. */
+  private draw(dt = 0): void {
     const { r, world, me } = this;
     const cam = this.camera;
     if (!r.mirror.there) world.mirrors();
@@ -135,9 +153,24 @@ export class Opening implements Seen {
     Object.assign(r.hole, { x: me.x, y: me.y, z: me.z, r: 0, clear: 0 });
     world.draw(this.time, area, 0);
     me.settle().draw(r, me.running);
+    this.hats.draw(me, me, this.hat, dt);
+    gearIn(r).wears(r, TRICKS[me.name as Make].kind, me, this.time);
     shades(r, me, world.height(me.x, me.y), true);
+    this.domes(cam);
     this.fx.draw(r);
     r.rush = 0;
     r.frame(cam);
+  }
+
+  /** Over each home there is one, if there are any. */
+  private domes(cam: Camera): void {
+    const { r, me, world, time } = this;
+    if (worldOf(world.name).rules !== 'teams') return;
+    for (const [k, h] of this.bout.arena.homes.entries()) {
+      const on = (time - this.down) / SWELLS.takes - k * SWELLS.apart;
+      if (on <= 0) continue;
+      const big = 1 - down(on, SWELLS.swing);
+      r.domes.add(domeOver(k, { ...h, r: h.r * big }, me, eyeOf(cam)));
+    }
   }
 }

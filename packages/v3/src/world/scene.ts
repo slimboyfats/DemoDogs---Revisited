@@ -75,6 +75,8 @@ const HELD = 1.4;
  * is built before the game itself is there. */
 const POSES = 130;
 
+/** What a round takes away before it begins (`wonderIn` in game/wonder.ts). */
+const LEAVES: ReadonlySet<string> = new Set(['bait-poles']);
 /** Where the jets of a fountain are, from its middle. */
 const JETS = [
   [22, 0],
@@ -356,7 +358,7 @@ export class Scene implements Still {
   private shade(area: Area): void {
     this.r.plain.shade(this.r.kept.slope, area, (on, to) => {
       this.things.each(grown(on, FAR + this.high), (s) => {
-        if (s.gone) return;
+        if (s.gone || s.rises) return;
         const casts = (s.distant ?? s.model.distant)?.casts;
         if (casts) to(casts, s.m);
       });
@@ -477,6 +479,8 @@ export class Scene implements Still {
     if (first) this.held = new Set();
     // what one can touch stands there from now on, however far it was on its way
     this.rising?.yields();
+    // (what a round takes away before it begins nobody has to see come)
+    const spots = first ? this.laid.spots.filter((s) => !LEAVES.has(s.name)) : this.laid.spots;
     const late = ({ name }: Spot): boolean => {
       if (!this.lacks(name)) {
         if (!first) return false;
@@ -484,12 +488,12 @@ export class Scene implements Still {
       }
       return true;
     };
-    for (const spot of this.laid.spots)
+    for (const spot of spots)
       if (late(spot)) this.later.waits(spot, false);
-      else this.puts(spot, new Solid(this.model(spot.name), this.stood(spot)));
-    this.full = false;
+      else this.spouts(this.puts(spot));
+    this.full = this.nested = false;
     this.seated();
-    this.flocks.settle(this.laid.flocks, (name) => this.model(name).h);
+    this.nests();
     this.land.heal();
     for (const spot of this.laid.scenery ?? []) {
       if (this.rising?.holds(spot)) continue;
@@ -504,19 +508,34 @@ export class Scene implements Still {
     }
   }
 
-  /** Something stands in its place, as it was laid out. */
-  private puts(spot: Spot, s: Solid): void {
+  /** Something is in its place, as it was laid out. */
+  private puts(spot: Spot): Solid {
+    const s = new Solid(this.model(spot.name), this.stood(spot));
     s.stood = true;
     this.things.add(s);
-    if (s.model.kind.spouts === 'always')
-      for (const [a, b] of JETS) this.springs.push({ x: s.x + a, y: s.y + b, z: spot.z + 5 });
     if (spot.name === 'tower') this.towers.push(s);
     if (s.model.kind.turns) this.rides.push(s);
     if (spot.tag) {
       s.tag = spot.tag;
       this.marked.push(s);
     }
+    return s;
   }
+
+  /** Something stands there: if it is a fountain it plays. */
+  private spouts({ model, x, y, m }: Solid): void {
+    if (model.kind.spouts !== 'always') return;
+    for (const [a, b] of JETS) this.springs.push({ x: x + a, y: y + b, z: m[14]! + 5 });
+  }
+
+  /** All birds are at home, once there are pictures of them. */
+  private nests(): void {
+    const { flocks } = this.laid;
+    if (this.nested || this.flocks.names(flocks).some((name) => this.lacks(name))) return;
+    this.nested = true;
+    this.flocks.settle(flocks, (name) => this.model(name).h);
+  }
+  private nested = false;
 
   /** Something that is only looked at, in its place. */
   private sight(spot: Spot): Sight {
@@ -577,12 +596,33 @@ export class Scene implements Still {
     this.rising?.made(name, ({ spot, seen }) => {
       const { h, scale } = this.model(name);
       const high = h.middle[2] * 2 * scale;
-      return {
-        what: seen ? this.sight(spot) : new Solid(this.model(name), this.stood(spot)),
-        high,
-      };
+      if (seen) return { what: this.sight(spot), high };
+      const what = this.puts(spot);
+      what.rises = true;
+      return { what, high };
     });
-    if (this.up) this.seated();
+    if (!this.up) return;
+    this.seated();
+    this.nests();
+  }
+
+  /** One is there that was on its way up. */
+  private readonly lands = ({ what }: { readonly what: Solid | Sight }): void => {
+    if (!(what instanceof Solid)) {
+      this.scenery.add(what);
+      return;
+    }
+    what.rises = false;
+    if (what.gone) return;
+    this.spouts(what);
+    what.spoil(this.r);
+    this.dims(what);
+  };
+
+  /** Whatever is still on its way up is there now: something stands before it, or a round begins. */
+  settles(): void {
+    this.held = null;
+    this.rising?.ends(this.lands);
   }
 
   /** Draw what is on its way up, and stand up what is there. */
@@ -592,7 +632,7 @@ export class Scene implements Still {
     rising.at(
       t,
       (o, down, size) => {
-        if (!r.sees(o.x, o.y, o.z, o.reach + STIRS)) return;
+        if ((o instanceof Solid && o.gone) || !r.sees(o.x, o.y, o.z, o.reach + STIRS)) return;
         const m = translated(o.m, -down);
         const looks = o.model.distant?.looks;
         // (as big as its blocks are while it comes, or as they may be so far off)
@@ -600,15 +640,7 @@ export class Scene implements Still {
         else if (r.close(o.x, o.y, o.reach + CELL)) r.draw(o.model.h, m);
         else this.afar(o.model, o.model.h, m, o.x, o.y);
       },
-      ({ what, spot }) => {
-        if (!(what instanceof Solid)) {
-          this.scenery.add(what);
-          return;
-        }
-        this.puts(spot, what);
-        what.spoil(r);
-        this.dims(what);
-      },
+      this.lands,
     );
     if (!rising.over) return;
     this.rising = null;
@@ -721,7 +753,8 @@ export class Scene implements Still {
     const { x0, y0, x1, y1 } = area;
     this.things.each(grown(area, FAR), (s) => {
       const { reach, x, y } = s;
-      if (s.gone || x < x0 - reach || x > x1 + reach || y < y0 - reach || y > y1 + reach) return;
+      if (s.gone || s.rises || x < x0 - reach || x > x1 + reach || y < y0 - reach || y > y1 + reach)
+        return;
       if (!turning(s)) s.stands(to);
     });
   }
@@ -806,7 +839,8 @@ export class Scene implements Still {
         if (r.sees(x, y, z, reach)) this.afar(model, model.h, m, x, y);
       });
       this.things.seen(r, STIRS, (s) => {
-        if (!s.gone && r.sees(s.x, s.y, s.z, s.reach)) this.afar(s.model, s.h, s.m, s.x, s.y, s);
+        if (!s.gone && !s.rises && r.sees(s.x, s.y, s.z, s.reach))
+          this.afar(s.model, s.h, s.m, s.x, s.y, s);
       });
     });
   }
@@ -815,6 +849,7 @@ export class Scene implements Still {
   draw(t: number, area: Area, cheer: number): void {
     const { r, gusts } = this;
     const { cheers } = r;
+    this.vista?.step(Math.max(0, Math.min(0.1, t - this.now)));
     this.now = r.time = t;
     cheers.now(t, cheer, this.sees !== undefined);
     this.ripples(t, area);
@@ -830,16 +865,19 @@ export class Scene implements Still {
       this.scenery.seen(r, 0, (s) => {
         if (r.sees(s.x, s.y, s.z, s.reach)) this.off(s, s.model.h, s.model.distant);
       });
-      worldOf(this.name).runs?.(t, (name, m) => {
-        const model = this.model(name);
-        this.afar(model, model.h, m, m[12]!, m[13]!);
-      });
+      // (what goes round it all goes over land and rails that have to be there)
+      if (!this.rising && this.seen)
+        worldOf(this.name).runs?.(t, (name, m) => {
+          const model = this.model(name);
+          this.afar(model, model.h, m, m[12]!, m[13]!);
+        });
     }
     const thing = (s: Solid): void => {
       if (s.gone) {
         this.remove(s);
         return;
       }
+      if (s.rises) return;
       const goes = turning(s);
       const far = s.reach + ROOM;
       if (

@@ -582,6 +582,18 @@ export class Game {
   /** From how far up whoever drives is let down where a vehicle is picked. */
   drop: number = DROP;
 
+  /** Since when there is a game in an arena one was in before that (`unfolds`): what comes with it is not
+   * there all of a sudden. It is only to be looked at. */
+  since = -Infinity;
+
+  /** One stood in this arena while it was built (opening.ts), `time` seconds so far: what only a game has
+   * comes up from now on. */
+  unfolds(time: number): void {
+    this.time = this.since = time;
+    this.drop = 0;
+    this.crates.grows(time);
+  }
+
   /** What those who drive along on other phones call themselves, by what they drive. */
   names: ReadonlyMap<string, string> = new Map();
 
@@ -875,6 +887,7 @@ export class Game {
     );
     this.waiting = false;
     this.fresh = false;
+    this.since = -Infinity;
     this.view.near = false;
     this.races++;
     const { bout, vehicles } = this;
@@ -913,6 +926,7 @@ export class Game {
     this.flared.clear();
     this.freezes.clear();
     this.time = 0;
+    this.since = -Infinity;
     this.crates.reset();
   }
 

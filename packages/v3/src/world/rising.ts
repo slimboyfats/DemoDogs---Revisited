@@ -100,6 +100,12 @@ export class Rising<T> {
     else this.late.set(spot.name, [{ spot, seen }]);
   }
 
+  /** All that is on its way is there at one go. */
+  ends(lands: (o: Up<T>) => void): void {
+    for (const o of this.ups) lands(o);
+    this.ups.length = 0;
+  }
+
   /** What one can touch is stood up in another way: none of that is to come from here. */
   yields(): void {
     this.ups = this.ups.filter((o) => o.seen);

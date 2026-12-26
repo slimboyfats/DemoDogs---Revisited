@@ -31,6 +31,16 @@ const LOOKS = 200;
  * is tried out. */
 const TELLS = { won: 3400, more: 1900, goal: 4200, honks: 700 } as const;
 
+/** What is to be seen of the wardrobe on the first screen: a hat, and how much was won that nobody has
+ * looked at yet. */
+export function offers({ length }: Stash['fresh']): void {
+  const b = $('#dress');
+  if (!b.querySelector('.sign')) b.prepend(sign(HAT));
+  const n = b.querySelector<HTMLElement>('b')!;
+  n.hidden = !length;
+  n.textContent = String(length);
+}
+
 /** What the page does about it. */
 export interface Page {
   /** What was won and what is worn is to be kept. */
@@ -60,7 +70,6 @@ export class Dressing {
   readonly locker: Locker;
   private readonly portraits: Portraits;
   private readonly wardrobe: Wardrobe;
-  private readonly opener = $('#dress');
   /** What was won since this round began, or in the cup that ended with it. */
   private got: Prize[] = [];
   private words: Word[] = [];
@@ -71,7 +80,7 @@ export class Dressing {
   constructor(
     private readonly game: Game,
     private readonly pool: Pool,
-    stash: Stash,
+    private readonly stash: Stash,
     private readonly page: Page,
   ) {
     this.locker = new Locker(stash);
@@ -82,10 +91,9 @@ export class Dressing {
       tries: (sort, p) => this.tries(sort, p),
       done: () => (this.open = false),
     });
-    this.opener.prepend(sign(HAT));
-    this.opener.addEventListener('click', () => (this.open = true));
+    $('#dress').addEventListener('click', () => (this.open = true));
     game.finery.mine = this.locker.wear;
-    this.counted();
+    offers(stash.fresh);
   }
 
   // ---- picking what to wear
@@ -104,14 +112,7 @@ export class Dressing {
       this.wears();
       this.page.keeps();
     }
-    this.counted();
-  }
-
-  private counted(): void {
-    const { length } = this.locker.fresh;
-    const b = this.opener.querySelector<HTMLElement>('b')!;
-    b.hidden = !length;
-    b.textContent = String(length);
+    offers(this.stash.fresh);
   }
 
   private tries(sort: Sort, p: Prize | null): void {
@@ -119,7 +120,7 @@ export class Dressing {
     game.finery.mine = { ...locker.wear, [sort]: p };
     if (sort === 'paint') void this.painted(p as Paint | null);
     else game.finery.shows(sort);
-    this.counted();
+    offers(this.stash.fresh);
   }
 
   /** What one has won and put on is on them, and everybody knows. */
@@ -238,7 +239,7 @@ export class Dressing {
     game.cheers();
     this.wears();
     void this.readies(game.mark.make);
-    this.counted();
+    offers(this.stash.fresh);
     this.page.keeps();
   }
 

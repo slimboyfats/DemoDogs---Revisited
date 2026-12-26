@@ -19,6 +19,7 @@ import { MAKES, type Make } from './game/garage';
 import { wearOf, wornAs } from './game/prizes';
 import type { Stock } from './game/rig';
 import { Scout } from './game/mates';
+import { hatOf } from './game/hats';
 import type { Mind } from './game/minds';
 import { Rival } from './game/rival';
 import type { Controls } from './game/vehicle';
@@ -30,6 +31,7 @@ import { FIGHTS, Rehearsal } from './rehearsal';
 import { SpeedTest } from './speed';
 import { showModels } from './stage';
 import { Sound } from './sound/sound';
+import { gearOf } from './tricks/gear';
 import { Speaker } from './sound/speaker';
 import { Takes } from './sound/takes';
 import { wav } from './sound/tape';
@@ -40,7 +42,7 @@ import { Opening } from './opening';
 import { Board } from './ui/board';
 import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
-import { Dressing } from './ui/dressing';
+import { Dressing, offers } from './ui/dressing';
 import { Early } from './ui/early';
 import { between, dare, dares } from './ui/feud';
 import { Hud } from './ui/hud';
@@ -153,23 +155,25 @@ const opens = (name: WorldName): boolean =>
 /** As long as there is nothing to be seen what one drives comes before anything else, then the ground one
  * sees, and only then all that stands on it. */
 const RIDES: Rank = () => -4e6;
+/** What there is to be seen of whoever drives here: the vehicle, what is bolted on it, and a hat. */
+const rides = (make: Make): readonly string[] => [make, ...gearOf(make)];
 const GROUND = -3e6;
 const STANDS: Rank = (nth) => (loading.hidden ? nth - 1e6 : nth / 1e6 - 1.03);
 
-/** Lay a world out, and have the builders sculpt everything there is in it. `make`: what one drives, if
+/** Lay a world out, and have the builders sculpt everything there is in it. `me`: what one sees first, if
  * one is there from the beginning. */
-function site(name: WorldName, told: Told, make: string | null = null): Site {
+function site(name: WorldName, told: Told, me: readonly string[] = []): Site {
   const layout = new Layout(name);
   const all = needs(layout);
   // (what is laid in on the phone is fetched again as soon)
   if (pool.looks) clears(all);
   let n = 0;
   const far = worldOf(name).arena?.sees !== undefined;
-  if (!make || !opens(name)) {
+  if (!me.length || !opens(name)) {
     const made = fill(pool, all, () => told((++n / all.length) * 0.8), far);
     return { layout, made, round: null, much: () => n / all.length };
   }
-  void fill(pool, [make], () => undefined, far, RIDES);
+  void fill(pool, me, () => undefined, far, RIDES);
   // they are at that before there is anybody to ask for it
   pool.ahead(grounds(name), GROUND);
   pool.floods(GROUND + 1);
@@ -186,7 +190,7 @@ function site(name: WorldName, told: Told, make: string | null = null): Site {
 let site0: Site | null = null;
 if (!query.has('show')) {
   curtain(first);
-  site0 = site(first, builds, ride);
+  site0 = site(first, builds, [...rides(ride), ...hatOf(wearOf(set.stash.wears).hat)]);
   await pool.there;
 }
 
@@ -272,7 +276,7 @@ async function play(open: Site): Promise<void> {
   // `?mood=golden`: it is always that hour in an arena, `?mood=none`: always its own day
   const days = new Days(set.been, query.get('mood') ?? '');
   // what one wears is made along with all the rest
-  const { paint } = wearOf(set.stash.wears);
+  const { paint, hat } = wearOf(set.stash.wears);
   const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
   /** What one drives as long as there is no game yet, that one in its coat of paint. */
   let mine = ride;
@@ -287,9 +291,11 @@ async function play(open: Site): Promise<void> {
     if (hours) world.mood = days.next(name, hours);
     for (const make of MAKES)
       if (make !== mine) void soon(make, true).then(() => stocks.readies(make));
-    await Promise.all([soon(mine, true), painting]);
+    await Promise.all([hurried([...rides(mine), ...hatOf(hat)], true), painting]);
+    offers(set.stash.fresh);
     const stock = (make: Make): Stock => stocks.of(make, make === ride && paint ? paint : null);
-    opening = new Opening(r, world, stock, mine);
+    opening = new Opening(r, world, stock, hat, mine);
+    Object.assign(window, { v3: { r, opening } });
     for (let asked = false; opening.ready < 1; await shown()) {
       told(opening.ready);
       if (!asked && r.built) r.asks();
@@ -352,7 +358,7 @@ async function play(open: Site): Promise<void> {
   /** Another vehicle is to stand there, as soon as it is made. */
   const looks = (make: Make): void => {
     mine = make;
-    void hurried(make, true).then(() => {
+    void hurried(rides(make), true).then(() => {
       if (mine === make) opening?.looks(make);
     });
   };
@@ -474,8 +480,7 @@ async function play(open: Site): Promise<void> {
   };
   if (opening) {
     // it stands there, and nothing is to be seen of it that another one does from now on
-    game.drop = 0;
-    game.time = opening.time;
+    game.unfolds(opening.time);
   } else await ground(builds);
   loading.hidden = true;
 
@@ -608,7 +613,7 @@ async function play(open: Site): Promise<void> {
     set.make = make;
     drives();
     // what is still on its way up stands there now: there is a wall before it
-    if (game.world.builds) game.world.restore();
+    game.world.settles();
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
