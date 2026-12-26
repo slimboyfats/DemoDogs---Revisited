@@ -695,7 +695,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Chase.shows`, which goes round until nobody stands between). **The arena is the game** (Joel, 2026-12-23): races and
   missions are on no screen, nothing new goes into them, but all of them still work by their address (`/?world=canyon`,
   then PLAY) and are tested, as he may want them back; the screens they had are in git before commit "V3: the arena is
-  the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena or the light changes) and its map. `View.spot` tells
+  the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena, the light or what cars look like changes: one of ours, one of theirs and the one great thing; ui/where.ts says where a strip and a column of it have the most to see) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. In a big window with a mouse all of
@@ -794,6 +794,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   drives does themselves (25 things a minute) does not: that is the charm of it.
 - **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
   is a weapon, white and gold a blast, and what lies free to be had wears colours its ground has none of (`SWEETS`, fx/loot.ts; loot.test.ts).
+  All that burns there is white and gold until it is gone (`Cubes.gilt`), but for what is let go to do harm: a wall of flames is blue if it is
+  ours, as it does nothing to us, and orange if it is theirs.
   Whatever only stands about there is of neither side's colour (world/colours.test.ts; first parked cars, rovers and huts were), and the one great
   thing of an arena is red and white. How hard a block is lies in its material (`tough`), so what is painted anew has one as hard, or a round is
   another one than on a phone that has not got it yet.
