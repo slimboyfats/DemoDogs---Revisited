@@ -1150,7 +1150,7 @@ export class Vehicle {
   }
 
   /** Where it is and how it lies, `bob` higher and with only so much `k` of its lean: over its middle
-   * while it flips. All that is on it goes by this. */
+   * while it flips. Its parts hang on this, and what is bolted on goes by those (`bolts`). */
   frames(bob: number, k: number, out: Mat4): Mat4 {
     const { x, y, z, flipped, tumbles: over } = this;
     const a = this.a + this.askew;
@@ -1161,6 +1161,12 @@ export class Vehicle {
     const mid = (this.spec.hull.low + this.high) / 2;
     hung(WORLD, x, y, z + mid, 0, over, a + flipped, out);
     return hung(out, 0, 0, bob - mid, roll, pitch, -flipped, out);
+  }
+
+  /** Where whatever is bolted on to its body goes: from a place about it, as it stands there still and level,
+   * to where that is now. */
+  bolts(out: Mat4): Mat4 {
+    return this.settle().bolts(this.spec.core.part, out);
   }
 
   private pose(): Pose {

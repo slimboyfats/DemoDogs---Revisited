@@ -33,7 +33,8 @@ export class Clear {
   /** The sign that says what something great is worth, if it is told now: its middle and its foot, and
    * how much room it takes to both sides and up. */
   readonly sign = { told: false, x: 0, y: 0, wide: 0, high: 0 };
-  /** The same of all marks over somebody that are there now, one after another. */
+  /** The same of all marks over somebody that are there now, and of what is counted beside one's own
+   * vehicle, one after another. */
   readonly marks: number[] = [];
   private asked = false;
 

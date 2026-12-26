@@ -637,7 +637,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   with no hands on it, it is a hop. With a load on, that load flies off as well (`Throws`). While it goes over (`Vehicle.flips`) and is fast enough (`FLIPS` in smash.ts) it is
   `hot`: whoever it hits is blown up, and it is led to somebody near that way. One that follows too soon on another has
   little in it (`fresh`, `rests`), or everyone would flip all the way instead of driving. It ends a blow (`reels`), is
-  over before the wheels touch, and only the vehicle turns, never the camera: whatever sits on one goes by
+  over before the wheels touch, and only the vehicle turns, never the camera: whatever is piled up on one goes by
   `Vehicle.frames`. Down again with the nose the way one goes pays a little boost, sideways costs speed (`LANDS`). A
   thumb held to the side is a drift (`SWINGS`): the tank fills, and it flies along once it is straight. How a make jumps,
   falls, bounces, flips and leans is `Spec.air` and `sways`: turn those to tell makes apart, never `turn`, `grip` or
@@ -811,13 +811,20 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   against each other by turns in one run (`w/gpu/turns` in the tools; `turns.js` shows any two), never one after the other.
 - **Big moments in V3 are made of everybody's own blocks, and the eye stands still for them.** After TIME! what each has goes up
   under them as a stack (game/stacks.ts; rises.ts: how, and who wins is open to the last; words: ui/stacks.ts; a tap skips it),
-  and the losers' blows up. When another is picked a vehicle flies together out of its blocks (game/magnets.ts: a builder gets a
-  copy of them, as it keeps what it is sent). A round begins with every vehicle whole, and the eye near one's own, from where it
-  glides straight back while the lights count (`OPENING` in chase.ts): they lay about in bits there for two seconds, which Joel
-  called "blocky and bad and not so smooth"; where one first looks at what one drives nothing is in pieces and nothing turns. A wall
+  and the losers' blows up. When another is picked it comes down whole, with its dog, hat and gear on, on to the one that stands
+  there, and that is pressed flat and bursts (game/swaps.ts), while the picture goes over from the one to the other softly
+  (`Chase.glides`) and takes in all they have on (`TAKES`; `Juts` in tricks/gear.ts: a new gear says there how far it sticks out).
+  A round begins with every vehicle whole, and the eye near one's own, from where it glides straight back while the lights count
+  (`OPENING` in chase.ts). They flew together out of blocks in both places before, which Joel called "blocky and bad and not so
+  smooth": where one looks at what one drives nothing is in pieces, nothing comes later than the rest and nothing turns. A wall
   of blocks goes by between screens (ui/wipe.ts), BOOST right at GO is a rocket start (game/starts.ts, ui/ready.ts), buttons click
   (sound/taps.ts). Judge it by films of both builds at all four sizes: 5 s from TIME! to the buttons, nothing cut off, all ten
   vehicles, two to six friends (`STRIP`, `CREW` in chase.ts).
+- **Whatever is on a vehicle in V3 is bolted to a part of it** (Joel: "The addons are not following the car"): `Vehicle.bolts` for its
+  body, `Rig.bolts` for any part, a wheel's spike to the wheel itself. `Vehicle.frames` is where the whole of it lies, and its
+  parts move against that (a body springs, wheels turn and steer): what hangs on that floats beside them. A hat sits on the head
+  for good and comes down only once, as it is put on. tricks/gear.test.ts holds all ten makes to it, however they lie; judge it by
+  films of one with a hat and its gear on, in bends, over bumps and through a flip.
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
   database (work/cellar.ts; any change of a source, `MADE`, begins it anew), all arenas laid in while a menu is open (stock.ts):
   a new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
@@ -896,11 +903,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   rule (8 on the moon and the lake).
 - **Whoever drives in a V3 arena hears what comes before they see it** (game/ears.ts, all its numbers at the top; `?ears=none`): looks and sound for this phone alone, no rule may ask it.
   The dog at the wheel turns to what was let go at one, to something great that rolls and to whoever drives right at one (`heed`), growls (sound/growl.ts), and barks ONCE .8 s before it is there: JUMP
-  is red, and a jump from then on gets one over it (1 missile of 30 strikes, 28 without). One bark never means anything else, two are glad; what cannot be jumped over is only growled at (`Arms.catches`,
+  is red, and a jump from then on gets one over it (1 missile of 30 strikes, 28 without). Its head gets bigger, but it never leaves its seat, and what it wears stays as it is on top of that (`grows`, `wears`):
+  when it hopped, dog and hat hung in the air over the pile, and whatever is on a car goes with it. In STOMPER and PUFFER one hardly sees it, so nothing may be told by the dog alone. One bark never means anything else, two are glad; what cannot be jumped over is only growled at (`Arms.catches`,
   `Coming.stays`). The picture slides back meanwhile (`LEANS` in chase.ts: no turn, no tilt, held, not again within 5 s: a fifth of a round at most, or it is no warning), and the red arrow is only there
   for what the picture does not show. Up on a road of one's own there is no bark and no sliding back: only what goes up after one gets there, and no jump gets one away from that (24 of 30 strike, 26 without).
   What is meant for people is let go only by whom their picture shows, which comes round after the nose (`ROUND`, `EYES.close` in stage.ts). A warning goes by `calls` in sound.ts, past all else, and the
-  `rest` dips (`DIPS`): nothing is made louder. The tune at home (sound/home.ts) is as long as what one brings is much. Judge by `tools/w/senses` in the shared folder: struck by what was not in the picture
+  `rest` dips (`DIPS`): nothing is made louder. The tune at home (sound/home.ts) is as long as what one brings is much, and all else makes room for it, the more the longer it is (13 dB at most): that is
+  the best moment of a round. It is silent as soon as something comes, and the alarm for one's planet is never over it (once in 12 s, never at home). Judge by `tools/w/senses` in the shared folder: struck by what was not in the picture
   .10 a minute in teams and .16 alone (.36 and .30 before), upright too; how far a warning stands over the rest (`stands.py`); a jump on the bark gets one over it (`jumps.py`).
 - **In a V3 arena JUMP, then BOOST held, is a road out of one's own blocks** (game/roads.ts, its numbers at the top; fx/roads.ts; `?drive=none`: never).
   It takes 30 of them and goes up to 100 over the ground (moon: 150), over all that is in the way, wherever one steers, level and calm (Joel gets car

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { M, materialTable } from './materials';
+import { translation, type Mat4 } from './math';
 import { Plain, POINT, pointsOf, rowsOf, type Floor, type Rows } from './plain';
 
 /** A chip that does nothing, but writes down how big each stretch is that it is sent, in points. */
@@ -154,7 +155,7 @@ describe('the ground from afar', () => {
     });
     const goes = (): readonly (readonly [number, number])[] => {
       sent.length = 0;
-      p.send(0);
+      p.send(0, true);
       return sent;
     };
     p.put(rows(0, high));
@@ -181,5 +182,53 @@ describe('the ground from afar', () => {
     p.anew();
     expect(goes()).toEqual([[wide, high]]);
     expect(goes()).toEqual([]);
+  });
+
+  test('goes there a few times a second however much changes, but for a new ground and the first of it', () => {
+    const p = new Plain(gl, {});
+    p.lay(whole);
+    /** In which of so many pictures anything goes there, while something burns in each of them. */
+    const pictures = (many: number): readonly number[] => {
+      const when: number[] = [];
+      for (let k = 0; k < many; k++) {
+        p.burn(k, 20, 9);
+        sent.length = 0;
+        p.send(0);
+        if (sent.length) when.push(k);
+      }
+      return when;
+    };
+    p.put(flat(9, 9, 9));
+    const [first, ...rest] = pictures(60);
+    expect(first).toBe(0);
+    expect(rest.length).toBeGreaterThan(2);
+    expect(rest.length).toBeLessThan(7);
+    p.send(0, true);
+    p.anew();
+    expect(pictures(1)).toEqual([0]);
+    // after a while in which nothing happened the next thing is there at once
+    p.send(0, true);
+    for (let k = 0; k < 30; k++) p.send(0);
+    expect(pictures(2)).toEqual([0]);
+  });
+
+  test('has one more shadow on it where something comes to stand, and all others stay', () => {
+    const [p, q] = [new Plain(gl, {}), new Plain(gl, {})];
+    const casts = { n: 4, cells: Uint8Array.from([0, 0, 0, 1, 0, 1, 2, 0, 2, 3, 1, 3]) };
+    const at = (x: number, y: number): Mat4 => translation(x, y, 0);
+    const [one, two] = [at(-30, 20), at(-26, 24)];
+    const all = { x0: -50, y0: 0, x1: 20, y1: 60 };
+    for (const o of [p, q]) {
+      o.lay(whole);
+      o.put(flat(9, 9, 9));
+    }
+    p.shade([0.5, 0.4], all, (_, to) => {
+      to(casts, one);
+      to(casts, two);
+    });
+    q.shade([0.5, 0.4], all, (_, to) => to(casts, one));
+    expect(Reflect.get(q, 'points')).not.toEqual(Reflect.get(p, 'points'));
+    q.darkens([0.5, 0.4], all, casts, two);
+    expect(Reflect.get(q, 'points')).toEqual(Reflect.get(p, 'points'));
   });
 });

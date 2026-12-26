@@ -1,8 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '../engine/math';
 import type { Fetcher } from './fetcher';
 import { FULL } from './load';
-import { alone, aside, blankGame, type Stage } from './testing';
+import { alone, aside, blankGame, foeOf, type Stage } from './testing';
 import { idle, type Vehicle } from './vehicle';
 
 const gas = { gas: 1 } as const;
@@ -96,6 +96,33 @@ describe('a raid', () => {
 
   it('takes more than being there', () => {
     expect(raids(1 - stage.me.team, 0, 1.5)).toBe(0);
+  });
+
+  it('sounds the alarm once in a while, and not for one who is at home', () => {
+    stage.again('bruiser');
+    const { game, me } = stage;
+    const { x, y } = stage.has(me.team, 6000);
+    const foe = foeOf(game);
+    const in_ = x > 0 ? 0 : Math.PI;
+    const noise = vi.spyOn(game, 'noise');
+    /** Their foe goes right through it while whoever drives is somewhere: how often one hears of that. */
+    const heard = (atX: number, atY: number): number => {
+      noise.mockClear();
+      for (let i = 0; i < 160; i++) {
+        stage.put(me, atX, atY, 0);
+        stage.put(foe, x - Math.cos(in_) * (400 - i * 5), y, in_, 620);
+        stage.goes(1 / 120, () => ({}), foe);
+      }
+      return noise.mock.calls.filter(([what]) => what === 'alarm').length;
+    };
+    expect(heard(0, 700)).toBe(1);
+    stage.goes(1, () => ({}));
+    expect(heard(0, 700)).toBe(0);
+    stage.goes(12, () => ({}));
+    expect(heard(x, y + 110)).toBe(0);
+    stage.goes(1, () => ({}));
+    expect(heard(0, 700)).toBe(1);
+    noise.mockRestore();
   });
 
   it('is told of as one, however many come one after another', () => {
