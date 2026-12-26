@@ -470,7 +470,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is on the way home (`LATE` in fetcher.ts), all of them are home with their last load 4 s sooner than they have to be (`EARLY`
   in finish.ts: whoever drives lost one round in five in its last five seconds from ahead, and hardly ever won one there; now it
   is the other way round), a drum beats faster, nothing is taught any more (coach.ts), and at 0:00 it goes on
-  for a LAST RUN of 8 s at the most, as long as whoever is behind has enough on the way home to turn it. An early win for a
+  for a LAST RUN of 8 s at the most, as long as a side on which somebody drives is behind and has enough on the way home to
+  turn it (rivals had one too, and took two of three rounds with it that whoever drives had won at 0:00). An early win for a
   side far ahead was looked into and left out: of those half as much again ahead with 45 s left three in seven lost it yet.
   Alone less comes off per blow (`KEEPS`), or who leads means nothing until the last second. Judge a change by the blows in
   each three seconds of the last thirty, how often the one ahead at 60, 30 and 15 s left wins (it is to go up), and when the

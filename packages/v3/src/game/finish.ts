@@ -7,8 +7,8 @@ import type { Vehicle } from './vehicle';
  * nobody does anything about that: as many blows, as much on everybody, and as open who wins. So from
  * a minute before the end on it gets hotter: tanks are full again sooner, there is something to let
  * go at somebody more often, and those that nobody drives dare more. And it is not cut off in the
- * middle of the best of it: while whoever is behind is on the way home with enough to turn it, it goes
- * on for a last run. All of it goes by how the round stands, so it is the same on every phone.
+ * middle of the best of it: while whoever drives is behind, and on the way home with enough to turn it, it
+ * goes on for a last run. All of it goes by how the round stands, so it is the same on every phone.
  */
 
 /** From how many seconds before the end on it gets hotter, and when it is as hot as it gets. */
@@ -42,8 +42,7 @@ export class Finish {
     private readonly bout: Bout,
   ) {}
 
-  /** Whether whoever drives has their very first round (unpacks.ts): that stays as it is until it is over,
-   * and nobody else has a last run in it. */
+  /** Whether whoever drives has their very first round (unpacks.ts): that stays as it is until it is over. */
   private get calm(): boolean {
     return this.game.box.first;
   }
@@ -109,13 +108,15 @@ export class Finish {
   }
 
   /** The time is up: whether it goes on all the same. It does as long as whoever is behind may still
-   * turn it with what they have on them, and not a moment longer. */
+   * turn it with what they have on them, and not a moment longer; and only for a side on which somebody
+   * drives. Those whom nobody drives turned two of three that way: whoever was ahead at 0:00 had won, and
+   * then had not, and could do nothing about it. */
   holds(): boolean {
     const { game, bout } = this;
     if (!bout.teams || this.run >= RUN.most) return false;
     const [a, b] = [this.stands(0), this.stands(1)];
     const [first, behind] = [Math.max(a, b), a < b ? 0 : 1];
-    if (this.calm && behind !== game.people[0]?.team) return false;
+    if (!game.people.some((p) => p.team === behind)) return false;
     // whoever was behind has done it, or it is a draw
     if (this.run >= 0 && (behind !== this.behind || a === b)) return false;
     let more = Math.min(a, b);
