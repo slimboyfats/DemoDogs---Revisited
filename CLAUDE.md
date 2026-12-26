@@ -957,23 +957,16 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more (a hand holds its thumb to the side for one second for that, in any make, laden or not). Cans for the tank hang
   in rows, one after another worth more blocks (game/cans.ts, world/rows.ts): in each half of every arena a `bend` out along the ground and an `arch` home through the air, just as high as
   a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) has a ring of golden
-  blocks and a third of a tank (game/dodges.ts). It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
+  blocks and a third of a tank (game/dodges.ts). A can right before the eye is drawn small (`LOOMS`), or it hides the car. It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
   follow. Judge a change by whole rounds: the longest one sees nothing (4.3 s, 6.4 before) and gets nothing (5.1, 6.5), blocks a minute (as many as before) and what there is to watch.
-- **What one looks at from right before it in V3 is there in blocks half as big as well** (game/fines.ts; `?fine=none`: never): what
-  people drive on the first screen, in the wardrobe and on the podium, with all they wear (`lookOf`: `make+paint`, gear, hat). It is looks
-  alone and nothing is modelled twice: the same shapes are asked about places in between (`finely`, engine/volume.ts), so write a slope by
-  where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which way the whole thing goes there (engine/smooth.ts),
-  and by that the light bends over it (engine/polish.ts). Nobody sees one turn into the other: fine is what is made by the time it comes
-  before one's eyes, so ask for it in time (`readies`, `soon`, `may`), and one builder makes all of it (`sculptor` in work/pool.ts).
-  Whoever puts something on the chip that is worn says its name (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse, and
-  whoever has another one stand there for a moment hands its `Look` to `Fines.stands` as well (`Swaps.looks`). What was made while one came
-  down is seen from when it sits down (`sits`).
 - **Light bends over a V3 vehicle, and from right before it its blocks are half as big** (game/fines.ts; `?fine=none`: neither). In a round
   it has its own blocks, as those are what it has to lose (`drives`); who stands before one's eyes on the first screen, in the wardrobe and
   on the podium is finer, with all they wear (`lookOf`). Nothing is modelled twice: the same shapes are asked about places in between
   (`finely`, engine/volume.ts), so write a slope by where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which
   way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
-  is handed to the chip (`upload`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`); one builder makes it all.
+  is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
+  moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
+  `sits`); one builder makes it all (`sculptor` in work/pool.ts).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
