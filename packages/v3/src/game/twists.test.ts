@@ -57,11 +57,14 @@ describe('twists', () => {
   });
 
   it('waits until the golden bone is gone, and a while more, but not until the end', () => {
-    for (const [goes, comes] of [
-      [60, true],
-      [44, false],
+    for (const [world, goes, comes] of [
+      ['arena', 60, true],
+      ['arena', 44, false],
+      // nothing counts double there
+      ['solo', 42, true],
+      ['solo', 36, false],
     ] as const) {
-      const { game } = blankGame('bruiser', undefined, 'arena');
+      const { game } = blankGame('bruiser', undefined, world);
       game.twist = ['boost'];
       game.lineUp('bruiser');
       game.begin(1);
@@ -75,6 +78,7 @@ describe('twists', () => {
       run(game, 0.3);
       expect(bone.out).toBe(true);
       while (game.bout!.left > goes) {
+        Object.assign(bone, { age: 1 });
         run(game, 0.5);
         expect(twists.on).toBe(null);
       }

@@ -118,7 +118,8 @@ export class Goals {
     const { bout, me, time, arms } = this.game;
     if (!bout || !me.alive || bout.over || (time * COMES.blinks) % 1 > 0.7) return null;
     const [shot, rolls] = [arms.comes(me), bout.great?.comes(me)];
-    const it = shot && shot.in < COMES.arms ? shot : rolls && rolls.in < COMES.from ? rolls : null;
+    const great = rolls && rolls.in < COMES.from ? rolls : null;
+    const it = shot && shot.in < COMES.arms ? shot : (great ?? bout.bone?.comes(me));
     if (!it) return null;
     const [u, v] = spot(it.x, it.y, 60);
     return u > 0.04 && u < 0.96 && v > 0 && v < 1 ? null : it;
