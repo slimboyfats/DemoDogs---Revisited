@@ -245,7 +245,7 @@ describe('a trick of their own', () => {
     expect(teams).toBeGreaterThan(fills * 0.7);
     expect(teams).toBeLessThan(theirs * 0.95);
     expect(waits('arena', { behind: 1 })).toBeLessThan(teams * 0.7);
-    // where there are seven others who have one, each of those has it less often
+    // where all others have one, each of those has it less often
     const solo = waits('solo', { driven: false });
     expect(solo).toBeGreaterThan(theirs * 1.3);
     expect(waits('solo')).toBeLessThan(solo * 0.7);

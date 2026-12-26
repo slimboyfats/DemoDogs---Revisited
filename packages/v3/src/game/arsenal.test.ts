@@ -383,6 +383,26 @@ describe('who has just been struck', () => {
     bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500, [500, 0]);
     expect(range.left).toBeLessThan(had * 0.7);
   });
+
+  it('is so as well who is far behind, and loses less by it', () => {
+    const { stage, foe } = new Range(null, 90);
+    const { game, me } = stage;
+    const bout = game.bout!;
+    /** What part of all they carry a blow costs whoever drives, and whether they are left alone in a while. */
+    const struck = (robs: number): readonly [part: number, safe: boolean] => {
+      vi.spyOn(bout.evens, 'robs').mockReturnValue(robs);
+      stage.loads(me, 600);
+      me.safe = 0;
+      const had = me.load!.n;
+      bout.hits(me, foe, { part: 0.5, least: 0, hard: 200, spoils: 0 }, me.x, me.y, 20);
+      const part = 1 - me.load!.n / had;
+      stage.goes(1, () => ({}));
+      return [part, me.safe > 0];
+    };
+    const [even, behind] = [struck(1), struck(0.35)];
+    expect(behind[0]).toBeLessThan(even[0] * 0.5);
+    expect([even[1], behind[1]]).toEqual([true, true]);
+  });
 });
 
 describe('who drives', () => {
