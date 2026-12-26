@@ -6,6 +6,7 @@ import {
   colorTarget,
   corners,
   drop,
+  onto,
   type Program,
   sets,
   shows,
@@ -13,7 +14,7 @@ import {
   type Target,
   texture,
 } from './gl';
-import { Halves, pages, type Way } from './halves';
+import { Halves, pages, type Part, type Way } from './halves';
 import { sq } from './exact';
 import { greens } from './materials';
 import type { Vec3 } from './math';
@@ -21,7 +22,7 @@ import { AGAIN, Coats } from './coats';
 import { FINE, RIMS, SQUARE } from './painter';
 import { castMatrix } from './shaders';
 import { COLUMNS, grownTo, quarters, stemOf, type Soil } from './soil';
-import { Soils, TABLES } from './soils';
+import { Soils } from './soils';
 import { PASS, type Store } from './store';
 
 /**
@@ -121,9 +122,10 @@ const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4, behind: 8, again: 
 const SHADES = 20;
 /** So many that are missing are many. */
 const MANY = 8;
-/** Milliseconds to a frame there; and one that comes after so many times that long does no more. */
+/** Milliseconds to a frame there; and one that comes after so many times that long does no more. In an arena a late one
+ * does no more than any: what is not there yet is seen from afar until then, and more to do makes the next one late too. */
 const USUAL = 1000 / 60;
-const LONGEST = 3;
+const LONGEST = { race: 3, arena: 1 } as const;
 /** There what lies nearer than this is painted at once. */
 const AT_ONCE = 230;
 /** What the picture is about is somewhere else altogether once it goes so far from one frame to the
@@ -146,6 +148,10 @@ const CLOSE = 340;
 const CLOSEST = 104;
 /** What the number of a square's fine picture is told by, over that of its coarse one. */
 export const NEARER = 4096;
+/** So many squares are painted at one go, each beside the next on the sheets they are worked out on; and how broad the
+ * sheet for their pictures is, in points: there is room on it for all of them, or for half as many fine ones. */
+const LOT = 8;
+const BESIDE = LOT * (SQUARE + RIMS.paint * 2) * 2;
 /** How long a square that is painted stays as it is, in milliseconds, however much happens on it; and how
  * much longer if that is only somewhere about it, where it takes a little light and throws some back. */
 const REST = 120;
@@ -277,6 +283,11 @@ const ownOf = (a: number, b: number): Area => ({
 interface Strip extends Spot {
   n: number;
 }
+/** One of those, and what stands on it, or has its shadow fall there. */
+interface Stood {
+  readonly strip: Strip;
+  readonly calls: readonly Call[];
+}
 function strips(l: readonly Spot[], cols: number): Strip[] {
   const out: Strip[] = [];
   const all = [...l].sort((p, q) => p.b - q.b || p.a - q.a);
@@ -302,6 +313,14 @@ interface Wanted extends Spot {
   readonly p: Painted | null;
 }
 const byFar = (p: Wanted, q: Wanted): number => p.far - q.far;
+
+/** One that is painted now: on which sheet, what its ground is, and which of those it is worked out beside it is. */
+interface Now {
+  readonly sheet: Sheet;
+  readonly own: Painted;
+  readonly soil: Soil;
+  readonly cell: number;
+}
 const NONE: readonly never[] = [];
 
 /** A place is looked about again for squares that are to be painted once it is so far from where
@@ -529,8 +548,13 @@ export class Kept {
   private readonly matrix = new Float32Array(16);
   /** What whoever draws a map is told, and whoever paints the ground and what stands on it. */
   private readonly facts = { maps: new Facts(), paints: new Facts() } as const;
-  /** Which squares of each map this picture has drawn anew. */
-  private readonly lists = { sun: [] as Spot[], over: [] as Spot[], round: [] as Spot[] } as const;
+  /** Which squares of each map this picture has drawn anew, and what the ground is of all it works on. */
+  private readonly lists = {
+    sun: [] as Spot[],
+    over: [] as Spot[],
+    round: [] as Spot[],
+    soils: [] as Soil[],
+  } as const;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -544,8 +568,8 @@ export class Kept {
     this.empty = gl.createVertexArray();
     this.soils = new Soils(gl, UNIT.u_soil);
     const l = (SQUARE + RIMS.light * 2) * FINE;
-    this.light = colorTarget(gl, l, l);
-    this.even = colorTarget(gl, COLUMNS, COLUMNS);
+    this.light = colorTarget(gl, l * LOT, l);
+    this.even = colorTarget(gl, COLUMNS * LOT, COLUMNS);
     this.fbo = gl.createFramebuffer();
     const { u_from: from, u_paint: book } = UNIT;
     this.halves = new Halves(gl, tools, { from, book }, this.empty);
@@ -656,13 +680,14 @@ export class Kept {
    */
   step(still: Still, look: Look, sun: Vec3, all: boolean): void {
     this.frame++;
-    const now = performance.now();
-    this.share = Math.min(LONGEST, Math.max(0.5, (now - this.when) / USUAL));
-    this.when = now;
     const { view, cast } = look;
     const whole = still.whole !== undefined;
     // of a big world only what lies about a place: that comes square by square, with all it takes
     const some = still.sees !== undefined;
+    const now = performance.now();
+    const longest = some ? LONGEST.arena : LONGEST.race;
+    this.share = Math.min(longest, Math.max(0.5, (now - this.when) / USUAL));
+    this.when = now;
     this.coats.round = whole;
     this.fit(look, still);
     const { maps } = this;
@@ -723,13 +748,9 @@ export class Kept {
     gl.depthMask(true);
     this.told(still, sun);
     this.sends(still, lists.over, paint, close);
-    this.shade(still, lists.sun, sun);
-    this.rise(still, lists.over);
+    this.stands(still, lists.sun, lists.over, sun);
     this.rounds(lists.round);
-    if (!paint.length && !close.length) return;
-    this.paints();
-    for (const { a, b } of paint) this.paint(this.sheet!, still, a, b);
-    for (const { a, b } of close) this.paint(this.near!, still, a, b);
+    if (paint.length || close.length) this.paint(still, paint, close);
   }
 
   /** Have a square of one of the maps drawn in this picture, if it is not as it should be. */
@@ -753,17 +774,16 @@ export class Kept {
     }
   }
 
-  /** What some squares are like to the chip before any of them is drawn, or of as many as there is room for: the
-   * others come as it is their turn. */
+  /** What all the squares are like that are worked on now goes to the chip before any of them is drawn. */
   private sends(still: Still, ...lists: readonly (readonly Spot[])[]): void {
-    let n = 0;
+    const { soils } = this.lists;
+    soils.length = 0;
     for (const l of lists)
       for (const { a, b } of l) {
         const soil = still.soil(a, b);
-        if (!soil) continue;
-        if (n++ === TABLES) return;
-        this.soils.send(soil);
+        if (soil) soils.push(soil);
       }
+    this.soils.send(soils);
   }
 
   /** What there is to know for whoever draws any of it. */
@@ -944,37 +964,23 @@ export class Kept {
 
   // ---- the maps
 
-  /** The shadows of all that stands still, in squares of the world they fall on. */
-  private shade(still: Still, l: readonly Spot[], sun: Vec3): void {
-    if (!l.length) return;
-    const { gl, batch, slope, matrix: m } = this;
-    const { maps: facts } = this.facts;
-    const { sun: rounds, sharp: n, sunFbo } = this.maps!;
+  /** What stands still, in the two maps of it: where its shadows fall, and how high it is from straight above. What
+   * there is to draw of either goes to the chip in one table, before any of it is drawn. */
+  private stands(still: Still, suns: readonly Spot[], overs: readonly Spot[], sun: Vec3): void {
+    if (!suns.length && !overs.length) return;
+    const { batch, slope } = this;
+    const { sun: low, over: high } = this.maps!;
     const [sx, sy] = [slope[0]!, slope[1]!];
-    let todo: { strip: Strip; calls: Call[] }[] = [];
+    let shades: Stood[] = [];
+    let tops: Stood[] = [];
     const flush = (): void => {
       batch.send(UNIT.u_things);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sunFbo);
-      sets(gl, gl.DEPTH_TEST, true);
-      sets(gl, gl.SCISSOR_TEST, true);
-      sets(gl, gl.POLYGON_OFFSET_FILL, true);
-      gl.polygonOffset(1.5, 2);
-      const p = this.tools.sun.use();
-      for (const { strip, calls } of todo) {
-        const [x, y] = [mod(strip.a, rounds.cols) * n, mod(strip.b, rounds.rows) * n];
-        gl.viewport(x, y, n * strip.n, n);
-        gl.scissor(x, y, n * strip.n, n);
-        gl.clear(gl.DEPTH_BUFFER_BIT);
-        castMatrix(m, slope, strip.a * SQUARE, strip.b * SQUARE, SQUARE * strip.n, SQUARE);
-        facts.lay('u_vp', m);
-        facts.tell(gl, p);
-        batch.show(p, calls);
-      }
-      sets(gl, gl.POLYGON_OFFSET_FILL, false);
-      sets(gl, gl.SCISSOR_TEST, false);
-      todo = [];
+      this.shade(shades);
+      this.rise(still, tops);
+      shades = [];
+      tops = [];
     };
-    for (const strip of strips(l, rounds.cols)) {
+    for (const strip of strips(suns, low.cols)) {
       const area = this.stretch(strip);
       // whatever stands so far towards the sun, and as high as anything is
       still.stands(
@@ -988,9 +994,20 @@ export class Kept {
       );
       batch.group();
       batch.over(PASS.sun, grown(area, 1), sx, sy);
-      todo.push({ strip, calls: batch.pick(PASS.sun, { at: sun, far: true }) });
+      shades.push({ strip, calls: batch.pick(PASS.sun, { at: sun, far: true }) });
       batch.clear();
-      for (let i = 0; i < strip.n; i++) rounds.done(strip.a + i, strip.b);
+      for (let i = 0; i < strip.n; i++) low.done(strip.a + i, strip.b);
+      if (batch.full) flush();
+    }
+    for (const strip of strips(overs, high.cols)) {
+      const area = this.stretch(strip);
+      still.stands(area, batch);
+      batch.group();
+      batch.over(PASS.above, area, 0, 0);
+      const calls = batch.pick(PASS.above, { at: UP, far: true }, { sides: SIDES.top });
+      tops.push({ strip, calls });
+      batch.clear();
+      for (let i = 0; i < strip.n; i++) high.done(strip.a + i, strip.b);
       if (batch.full) flush();
     }
     flush();
@@ -1000,75 +1017,91 @@ export class Kept {
     return { x0: a * SQUARE, y0: b * SQUARE, x1: (a + n) * SQUARE, y1: (b + 1) * SQUARE };
   }
 
-  /** How high all is and what colour, from straight above, with coarser copies. */
-  private rise(still: Still, l: readonly Spot[]): void {
+  /** The shadows of all that stands still, in squares of the world they fall on. */
+  private shade(l: readonly Stood[]): void {
     if (!l.length) return;
-    const { gl, batch, tools, matrix: m } = this;
+    const { gl, batch, slope, matrix: m } = this;
+    const { maps: facts } = this.facts;
+    const { sun: rounds, sharp: n, sunFbo } = this.maps!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sunFbo);
+    sets(gl, gl.DEPTH_TEST, true);
+    sets(gl, gl.SCISSOR_TEST, true);
+    sets(gl, gl.POLYGON_OFFSET_FILL, true);
+    gl.polygonOffset(1.5, 2);
+    const p = this.tools.sun.use();
+    for (const { strip, calls } of l) {
+      const [x, y] = [mod(strip.a, rounds.cols) * n, mod(strip.b, rounds.rows) * n];
+      gl.viewport(x, y, n * strip.n, n);
+      gl.scissor(x, y, n * strip.n, n);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      castMatrix(m, slope, strip.a * SQUARE, strip.b * SQUARE, SQUARE * strip.n, SQUARE);
+      facts.lay('u_vp', m);
+      facts.tell(gl, p);
+      batch.show(p, calls);
+    }
+    sets(gl, gl.POLYGON_OFFSET_FILL, false);
+    sets(gl, gl.SCISSOR_TEST, false);
+  }
+
+  /** How high all is and what colour, from straight above, with coarser copies: drawn on a sheet first, as many beside
+   * one another as there is room for. */
+  private rise(still: Still, l: readonly Stood[]): void {
+    if (!l.length) return;
+    const { gl, batch, tools, soils, matrix: m } = this;
     const { maps: facts, paints } = this.facts;
     const { over: rounds, row, overTex } = this.maps!;
-    let todo: { strip: Strip; calls: Call[] }[] = [];
-    const flush = (): void => {
-      batch.send(UNIT.u_things);
+    const into = { tex: overTex, unit: UNIT.u_over, book: false };
+    for (let from = 0; from < l.length;) {
+      const parts: (Part & Stood)[] = [];
+      for (let x = 0; from < l.length; from++) {
+        const one = l[from]!;
+        const { a, b, n } = one.strip;
+        const w = OVER * n;
+        if (x + w > row.w) break;
+        const to = { x: mod(a, rounds.cols) * OVER, y: mod(b, rounds.rows) * OVER, page: 0 };
+        parts.push({ ...one, x, y: 0, w, h: OVER, to });
+        x += w;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, row.fbo);
+      gl.clearColor(0.1, 0.12, 0.04, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      // the ground
+      sets(gl, gl.DEPTH_TEST, false);
+      corners(gl, this.empty);
       const f = tools.floor.use();
       paints.tell(gl, f);
-      const p = tools.above.use();
-      this.tints.tell(gl, p);
-      gl.clearColor(0.1, 0.12, 0.04, 0);
-      for (const { strip, calls } of todo) {
-        const [x, y] = [mod(strip.a, rounds.cols) * OVER, mod(strip.b, rounds.rows) * OVER];
-        const long = OVER * strip.n;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, row.fbo);
-        sets(gl, gl.SCISSOR_TEST, true);
-        gl.scissor(0, 0, long, OVER);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        sets(gl, gl.DEPTH_TEST, false);
-        corners(gl, this.empty);
-        f.use();
+      for (const { x, strip } of parts)
         for (let i = 0; i < strip.n; i++) {
           const soil = still.soil(strip.a + i, strip.b);
           if (!soil) continue;
-          f.one('u_high', this.soils.shows(soil));
-          gl.viewport(i * OVER, 0, OVER, OVER);
+          soils.tells(f, soil);
+          gl.viewport(x + i * OVER, 0, OVER, OVER);
           this.whole();
         }
-        if (calls.length) {
-          sets(gl, gl.DEPTH_TEST, true);
-          gl.viewport(0, 0, long, OVER);
-          const wide = SQUARE * strip.n;
-          m.fill(0);
-          m[0] = 2 / wide;
-          m[5] = 2 / SQUARE;
-          m[10] = -1 / 512;
-          m[12] = (-2 * strip.a * SQUARE) / wide - 1;
-          m[13] = -2 * strip.b - 1;
-          m[15] = 1;
-          p.use();
-          facts.lay('u_vp', m);
-          facts.tell(gl, p);
-          batch.show(p, calls);
-          sets(gl, gl.DEPTH_TEST, false);
-        }
-        sets(gl, gl.SCISSOR_TEST, false);
-        const into = { tex: overTex, unit: UNIT.u_over, x, y, page: null };
-        this.halves.flat(row, into, long, OVER, HALVES);
-      }
+      // and what stands there
       sets(gl, gl.DEPTH_TEST, true);
-      todo = [];
-    };
-    for (const strip of strips(l, rounds.cols)) {
-      const area = this.stretch(strip);
-      still.stands(area, batch);
-      batch.group();
-      batch.over(PASS.above, area, 0, 0);
-      todo.push({
-        strip,
-        calls: batch.pick(PASS.above, { at: UP, far: true }, { sides: SIDES.top }),
-      });
-      batch.clear();
-      for (let i = 0; i < strip.n; i++) rounds.done(strip.a + i, strip.b);
-      if (batch.full) flush();
+      const p = tools.above.use();
+      this.tints.tell(gl, p);
+      for (const { x, w, strip, calls } of parts) {
+        if (!calls.length) continue;
+        gl.viewport(x, 0, w, OVER);
+        const wide = SQUARE * strip.n;
+        m.fill(0);
+        m[0] = 2 / wide;
+        m[5] = 2 / SQUARE;
+        m[10] = -1 / 512;
+        m[12] = (-2 * strip.a * SQUARE) / wide - 1;
+        m[13] = -2 * strip.b - 1;
+        m[15] = 1;
+        facts.lay('u_vp', m);
+        facts.tell(gl, p);
+        batch.show(p, calls);
+      }
+      sets(gl, gl.DEPTH_TEST, false);
+      corners(gl, this.empty);
+      this.halves.lays(row, parts, into, HALVES);
     }
-    flush();
+    sets(gl, gl.DEPTH_TEST, true);
   }
 
   /** How high things stand on the whole about each place. */
@@ -1196,9 +1229,9 @@ export class Kept {
     return l.slice(0, all ? undefined : this.much(SPARE.near)).filter((s) => sheet.place(s));
   }
 
-  /** Whoever paints squares of the ground is told all that is the same for each of them. */
-  private paints(): void {
-    const { gl, tools, tints, maps } = this;
+  /** Paint squares of the one sheet and of the fine one, so many at a time. */
+  private paint(still: Still, all: readonly Spot[], close: readonly Spot[]): void {
+    const { gl, tools, tints, maps, sheet, near } = this;
     const { paints } = this.facts;
     sets(gl, gl.DEPTH_TEST, false);
     corners(gl, this.empty);
@@ -1209,45 +1242,82 @@ export class Kept {
       paints.tell(gl, p);
       tints.tell(gl, p);
     }
+    let l: Now[] = [];
+    for (const [s, spots] of [
+      [sheet!, all],
+      [near!, close],
+    ] as const) {
+      let n = 0;
+      for (const { a, b } of spots) {
+        if (l.length === LOT || n === beside(s)) {
+          this.lot(l);
+          l = [];
+          n = 0;
+        }
+        const own = s.of(a, b)!;
+        own.due = Infinity;
+        s.stale.delete(own);
+        own.since = this.when;
+        const soil = still.soil(a, b)!;
+        s.grows[own.layer] = quarters(soil, greens);
+        l.push({ sheet: s, own, soil, cell: l.length });
+        n++;
+      }
+    }
+    if (l.length) this.lot(l);
   }
 
-  private paint(sheet: Sheet, still: Still, a: number, b: number): void {
-    const { size, k, halves, tex, unit, stale, grows } = sheet;
-    const { gl, tools, light, even } = this;
-    const own = sheet.of(a, b)!;
-    own.due = Infinity;
-    stale.delete(own);
-    own.since = this.when;
-    const soil = still.soil(a, b)!;
-    grows[own.layer] = quarters(soil, greens);
-    const high = this.soils.shows(soil);
-    // its light
-    gl.bindFramebuffer(gl.FRAMEBUFFER, light.fbo);
-    gl.viewport(0, 0, light.w, light.h);
-    const l = tools.light.use();
-    l.two('u_at', a * SQUARE, b * SQUARE);
-    l.one('u_high', high);
-    this.whole();
-    // what it is of about each block, smoothly from one to the next
-    gl.bindFramebuffer(gl.FRAMEBUFFER, even.fbo);
-    gl.viewport(0, 0, even.w, even.h);
-    tools.even.use();
-    this.whole();
-    shows(gl, UNIT.u_even, even.tex);
-    // its colours: where it is, or on a sheet first that its copies are made from
-    shows(gl, UNIT.u_lit, light.tex);
-    if (halves > 1) gl.bindFramebuffer(gl.FRAMEBUFFER, this.halves.sheet(size, size).fbo);
-    else {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, own.layer);
+  /**
+   * Paint some squares, no more than there is room for beside one another. What is worked out on one sheet and looked
+   * up for the next is done for all of them before that: a phone puts each sheet together by itself, tile by tile, and
+   * to begin with another one costs it more than what is drawn there.
+   */
+  private lot(l: readonly Now[]): void {
+    const { gl, tools, soils, light, even, sheet, near } = this;
+    // their light
+    const p = tools.light.use();
+    onto(gl, light);
+    for (const { own, soil, cell } of l) {
+      gl.viewport(cell * light.h, 0, light.h, light.h);
+      p.two('u_at', own.a * SQUARE, own.b * SQUARE);
+      soils.tells(p, soil);
+      this.whole();
     }
-    gl.viewport(0, 0, size, size);
-    const p = tools.paint.use();
-    p.two('u_at', a * SQUARE, b * SQUARE);
-    p.three('u_grows', k, stemOf(soil), grownTo(soil));
-    p.one('u_high', high);
-    this.whole();
-    if (halves > 1) this.halves.page({ tex, unit, x: 0, y: 0, page: own.layer }, size, halves);
+    // what each is of about each block, smoothly from one to the next
+    const e = tools.even.use();
+    onto(gl, even);
+    for (const { soil, cell } of l) {
+      gl.viewport(cell * even.h, 0, even.h, even.h);
+      soils.tells(e, soil);
+      this.whole();
+    }
+    // their colours: where they belong, or on a sheet first that copies are made from
+    const c = tools.paint;
+    for (const s of [sheet!, near]) {
+      const its = l.filter((q) => q.sheet === s);
+      if (!s || !its.length) continue;
+      const { size, k, halves, tex, unit } = s;
+      const on = halves > 1 ? this.halves.sheet(beside(s) * size, size) : null;
+      if (on) onto(gl, on);
+      else gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      c.use();
+      shows(gl, UNIT.u_even, even.tex);
+      shows(gl, UNIT.u_lit, light.tex);
+      const parts: Part[] = [];
+      for (const { own, soil, cell } of its) {
+        const x = parts.length * size;
+        const page = own.layer;
+        if (on) parts.push({ x, y: 0, w: size, h: size, to: { x: 0, y: 0, page } });
+        else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, page);
+        gl.viewport(x, 0, size, size);
+        c.two('u_at', own.a * SQUARE, own.b * SQUARE);
+        c.three('u_grows', k, stemOf(soil), grownTo(soil));
+        c.two('u_cell', cell, 1 / LOT);
+        soils.tells(c, soil);
+        this.whole();
+      }
+      if (on) this.halves.lays(on, parts, { tex, unit, book: true }, halves);
+    }
   }
 
   /** The whole of what is drawn into (with `empty` bound, as nothing has corners here). */
@@ -1258,3 +1328,5 @@ export class Kept {
 }
 
 const UP: Vec3 = [0, 0, 1];
+/** How many pictures of a sheet there is room for beside one another. */
+const beside = ({ size }: Sheet): number => Math.floor(BESIDE / size);
