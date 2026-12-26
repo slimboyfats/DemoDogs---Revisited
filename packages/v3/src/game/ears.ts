@@ -2,6 +2,7 @@ import { chain, identity, rotation, scaling, translation } from '../engine/math'
 import { turn } from '../world/course';
 import type { Bout } from './bout';
 import type { Game } from './game';
+import { rams } from './rams';
 import type { Spot } from './spots';
 import type { Vehicle } from './vehicle';
 import type { Coming } from './wonder';
@@ -9,9 +10,9 @@ import type { Coming } from './wonder';
 /** From how many seconds before it is there something is heard: what was let go at one, something great
  * that comes rolling, and somebody who drives right at one. */
 const HEARS = { shot: 1.9, great: 2.6, foe: 1.3 } as const;
-/** Somebody drives right at one: nearer by so much a second, themselves that fast, and past the middle of
- * one's vehicle by no more than this; and no higher up or lower down. */
-const COMES = { nearer: 240, fast: 200, by: 50, high: 40 } as const;
+/** Somebody who drives right at one (rams.ts) is not to be feared if they are that much higher up or lower
+ * down. */
+const HIGH = 40;
 /** The picture leans back for whatever is heard, and for somebody who is `NEAR`, comes nearer and would get
  * so near, all of it only if one does not see them: for so many seconds after the last of it, and not again
  * within so many of when it began, or it would be to and fro. */
@@ -180,14 +181,11 @@ export class Ears {
     game.bark(me, 1, 'heed');
   }
 
-  /** What was barked at has come and gone. */
+  /** What was barked at has come and gone: did one get over it? What that was worth says so (dodges.ts). */
   private gets(): void {
-    const { game, had } = this;
-    const { me } = game;
+    const { me } = this.game;
     this.past = 0;
-    if (!me.alive || !me.aloof || me.reels > 0 || (me.load?.n ?? 0) < had - 5) return;
-    this.ducked++;
-    game.bark(me, 1, 'yip');
+    if (me.alive && me.aloof && !me.reels && (me.load?.n ?? 0) >= this.had - 5) this.ducked++;
   }
 
   /** What there is to be heard: the first of all that comes. */
@@ -222,10 +220,8 @@ export class Ears {
       if (hid && far < nearest && by < LEANS.by) [nearest, tail] = [far, o];
       // whom one sees one need not be told of, unless one was already
       if (!hid && o !== who) continue;
-      if (nearer < COMES.nearer || o.speed < COMES.fast || by > COMES.by) continue;
-      if (Math.abs(o.z - me.z) > COMES.high) continue;
-      const left = Math.max(0, far - o.spec.hull.long - me.spec.hull.long) / nearer;
-      this.hears(spot, { x: o.x, y: o.y, in: left }, HEARS.foe, true, o);
+      const left = Math.abs(o.z - me.z) > HIGH ? null : rams(o, me);
+      if (left !== null) this.hears(spot, { x: o.x, y: o.y, in: left }, HEARS.foe, true, o);
     }
     if (tail) this.tail = tail;
     if (this.there) {

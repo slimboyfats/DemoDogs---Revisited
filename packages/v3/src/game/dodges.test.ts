@@ -80,6 +80,71 @@ describe('whoever jumps over what somebody lets go at them', () => {
     expect(got).toBeLessThan(0);
   });
 
+  it.each([
+    ['who jumps for it with BOOST held down, and so has a road under them at once', 0.35, 1],
+    ['but not who has been up on one for long', 1.5, 0],
+  ])('has blocks off a missile %s', (_, before, paid) => {
+    stage.again('bruiser');
+    const { me, game } = stage;
+    const foe = foeOf(game);
+    stage.loads(me, 300);
+    stage.put(me, -900, 700, 0);
+    Object.assign(me, { boost: 1, vx: 380 });
+    let [told, up, rode] = [0, 0, 0];
+    for (let i = 0; i < 330; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
+      game.bout!.tricks.gives(foe, 0);
+      stage.put(foe, me.x - 620, 700, 0);
+      if (i === 30) game.arms.missiles.lets(foe, [me.x - 560, 700, 14], 0, me);
+      const c = game.arms.comes(me);
+      const now: boolean = !up && c !== null && c.in < before;
+      if (now) up = game.time;
+      game.step({ ...idle(), gas: 1, boost: true, want: 0, jump: now });
+      rode += Number(me.road !== null);
+      told += game.noises.filter((n) => n.what === 'dodge').length;
+      game.news.length = game.noises.length = 0;
+    }
+    expect(up).toBeGreaterThan(0);
+    expect(rode).toBeGreaterThan(20);
+    expect(told).toBe(paid);
+  });
+
+  it.each([
+    ['who jumps over them', 0.2, 0, 1],
+    ['but not who stays down', null, 0, 0],
+    ['nor who jumps, and they turn off before they are there', 0.28, 1, 0],
+  ] as const)('has it as well when somebody drives right at them: %s', (_, before, off, paid) => {
+    stage.again('bruiser');
+    const { me, game } = stage;
+    const foe = foeOf(game);
+    stage.loads(me, 200);
+    me.boost = 0.1;
+    let [told, up, x, y] = [0, false, -500, 700];
+    for (let i = 0; i < 200; i++) {
+      for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
+      game.bout!.tricks.gives(foe, 0);
+      const near = -x - foe.spec.hull.long - me.spec.hull.long;
+      const now: boolean = !up && before !== null && near / 420 < before;
+      up ||= now;
+      // (it turns off as soon as they are up there)
+      y += off && up ? 3.4 : 0;
+      x += 420 / 120;
+      if (foe.alive && !foe.reels) {
+        stage.put(foe, x, y, off && up ? 0.8 : 0);
+        Object.assign(foe, { vx: 420, vy: off && up ? 408 : 0 });
+      }
+      const { z, vz } = me;
+      if (!me.reels) stage.put(me, 0, 700, 0);
+      Object.assign(me, { z, vz });
+      game.step({ ...idle(), jump: now });
+      told += game.noises.filter((n) => n.what === 'dodge').length;
+      game.news.length = game.noises.length = 0;
+    }
+    expect(told).toBe(paid);
+    if (paid) expect(me.load!.n).toBeGreaterThan(220);
+    if (before === null) expect(me.load!.n).toBeLessThan(190);
+  });
+
   it('nor when it is worth nothing', () => {
     stage.game.roads = false;
     const { got, told } = comes('missile', 700, 0.25);

@@ -1093,8 +1093,8 @@ export class Game {
     if (this.noises.length < 60) this.noises.push({ what, x, y, loud, ...(voice && { voice }) });
   }
 
-  /** A dog says what it thinks of it, or a cat does. `what`: `heed`, one bark: jump; `yip`, one got over
-   * that. */
+  /** A dog says what it thinks of it, or a cat does. `what`: `heed`, one bark: jump; `yip`, twice and glad: it
+   * has fetched the bone for whoever drives. */
   bark(v: Vehicle, loud = 1, what: 'bark' | 'heed' | 'yip' = 'bark'): void {
     const { name, x, y, cat } = v;
     this.pups.barks(v);
