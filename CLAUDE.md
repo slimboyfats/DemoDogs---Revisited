@@ -146,7 +146,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   script (`window.v3.draw(t)`; `&pick`, `&hud`, `&tape=20&from=30` with `heard()` for its sound), `?scale=`, `?zoom=` and
   `?msaa=` set how fine and from how far it is drawn.
 - **In V3 what stays as it is is kept, and the picture goes through one lens** (engine/renderer.ts, shaders.ts). A
-  frame draws the shadows of what moves, then the picture (what stands first: engine/weave.ts), and that goes to the screen by the `Lens`. All else is worked out once, a square of the world at a
+  frame draws the shadows of what moves, then the picture, and that goes to the screen by the `Lens`. All else is worked out once, a square of the world at a
   time, and kept until something there changes (engine/kept.ts, from what the scene hands over as `Still`): the shadows
   of what stands, how high all is and what colour it throws back (seen from above), the ground painted with its light
   and all that grows on it (painter.ts), and how each face of a thing that stands looks where it stands, its `Coat`
@@ -162,10 +162,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   its bed (engine/water.ts). What hides the driver's own vehicle off the road (a house one drives through, a tree) has
   a hole cut into it (game/veil.ts says how wide, `Renderer.hole` where, `r.cut` for what may get it), with the sun let
   in; only what has the hole goes through the programs that throw pixels away (`HOLED` in shaders.ts), as those cost a
-  phone much. Judge a change by the same moments before and after: on a software chip the picture pass is most of a
-  frame, and it is paid by the pixel. A phone tells how fast it is by SPEED TEST in the settings (speed.ts).
+  phone much. Judge a change by the same moments before and after. A phone tells how fast it is by SPEED TEST in the
+  settings (speed.ts).
 - **V3's lens** (engine/lens.ts) is the one pass after the picture, and there is to be no other: a pass over the whole of
-  it is what a phone has least time for (weave.ts has one, which pays for itself). The picture is drawn as
+  it is what a phone has least time for. The picture is drawn as
   sharp as the chip keeps up with (`r.scale`, 0.4 to 1, turned by `Pace`): that may change from one picture to the next
   and nothing is made anew for it. The fourth number of what a shader puts out is how much of that is light of its own: 0
   is nothing, and only fire, lamps, the screens and the sun on chrome have any; what has runs over into what is about it.
@@ -753,12 +753,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   each asks if it was the one (`s`), and nobody is sent to the one while the other is under way. `Turns` has dice say who of those
   nobody drives is next, `keeps` is the room it needs. Judge one with and without it over whole rounds: two to four uses, as many
   for each side, no make with most of them, and who wins stays about as it was.
-- **What stands still in V3 is drawn with a third of the points, the rest is out of the last six pictures** (engine/weave.ts;
-  `r.weaves`, `?weave=0`: all of it). It goes into a small picture first, through another part of each point every time; what moves
-  (`r.draw`), cubes, smoke and glass go over it at full sharpness. So a shader of what stands has `* FINER` after `fwidth`, reads the
-  ground with the bias `u_finer.y` and puts its light out by `says` (tested); who draws says if a thing is `still` (`r.far`), or that
-  smears, or `sits` just now (`r.put`: the crowd), or it jumps behind thin rails; one picture by itself is drawn whole (`once`). Judge
-  a change driving and standing: `true2.mjs` (how far from a well made picture), `shim2.mjs` (flicker) in `tools/w/t5`, shared folder.
+- **Each point of V3's picture is drawn once and tells of its edge** (engine/edges.ts; `?msaa=4` draws each four times over, to hold
+  it against). What ends inside a point says so by the fourth number of its colour, beside the light it gives off, and the lens puts as
+  much of the next point in as lies beyond. So whatever puts something solid into the picture ends in
+  `says(shines, edge, gl_FragCoord.xy)`, the edge out of `edged(ends, at, dx, dy)` if `u_tells`; what one looks through fades out over
+  its last point (domes.ts) and leaves that number alone. Colours are worked out in half the digits (`ROUGHLY`, engine/digits.ts): a
+  phone does two of those in the time of one. Places, ways, distances, the clock and dice say `highp`. No computer shows a mistake
+  there: `HALF=1` in the tools (`w/lib.mjs`) draws with a chip that goes by it.
+- **What is dear on Joel's phone only Joel's phone tells**, and what is cheap here is dear there: there drawing each point four times was
+  2 ms of 7, a picture put together out of the last few took longer than one drawn whole, WebGPU than WebGL, and four fifths of a
+  picture go by corners, calls and passes and not by its points. Its chip changes its clock with load and heat, so two builds are held
+  against each other by turns in one run (`w/gpu/turns` in the tools; `turns.js` shows any two), never one after the other.
 - **Big moments in V3 are made of everybody's own blocks, and the eye stands still for them.** After TIME! what each has goes up
   under them as a stack (game/stacks.ts; rises.ts: how, and who wins is open to the last; words: ui/stacks.ts; a tap skips it),
   and the losers' blows up. At the start and when another is picked a vehicle flies together out of its blocks (game/magnets.ts:

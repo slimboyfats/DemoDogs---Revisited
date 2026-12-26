@@ -37,10 +37,6 @@ const DRAWS = WIDE * HEAD;
 export const CUT = 128;
 /** And of one that is under the ice, or a part of it: that is seen through it, and never in it. */
 export const SUNK = 1024;
-/** And of one far off that moves by itself: that cannot be put together out of the last pictures. */
-export const ROAMS = 2048;
-/** And of one near by that moves at times, but not now: that can. */
-export const SITS = 4096;
 /** All six sides of a block, and the top alone, as `facing` has them. */
 export const SIDES = { all: 63, top: TOPS, rest: 63 - TOPS } as const;
 
