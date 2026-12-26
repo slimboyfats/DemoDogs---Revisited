@@ -159,6 +159,8 @@ describe('who has never played', () => {
 describe('who has just begun to unpack it', () => {
   const { game } = blankGame('bruiser', undefined, 'arena');
   const knows = new Set<string>();
+  /** What comes before all else, once they know it. */
+  const basics = ['drive', 'bark', 'smash', 'home', 'bone', 'pile', 'prey'];
   /** What is said in the next round of theirs. */
   const round = (rounds: number, seconds: number): string[] => {
     game.unpacks = () => unpacked(rounds);
@@ -194,11 +196,10 @@ describe('who has just begun to unpack it', () => {
 
   it('sees what hands press for it as long as that is told', () => {
     const press = { trick: 'ring', arms: 'ring', throw: 'twice', road: 'holds' } as const;
-    const first = ['drive', 'bark', 'smash', 'home', 'bone', 'pile', 'prey'];
     for (const [bit, how] of Object.entries(press)) {
       game.unpacks = () => unpacked(NEWS.findIndex((one) => one === bit) + 1);
       begins(game);
-      const coach = new Coach(game, new Set(first));
+      const coach = new Coach(game, new Set(basics));
       let says = '';
       for (let n = 0; !coach.press && n < 40 * 120; n++) {
         says = coach.says(false);
@@ -241,7 +242,7 @@ describe('who has just begun to unpack it', () => {
     const thief = vehicles.find((v) => bout.jobs.of(v) === 'thief')!;
     while (bout.present!.shut) game.step({ ...idle(), gas: 1 });
     const says = (more: readonly string[] = []): string =>
-      new Coach(game, new Set([...knows, 'leash', ...more])).says(false);
+      new Coach(game, new Set([...basics, 'leash', ...more])).says(false);
     expect(says()).not.toMatch(/thief/);
     for (let i = thief.load!.n; i < 200; i++) thief.load!.takes(thief, 3, i, 0, 0, 40);
     bout.jobs.took(game.who(thief), 200);
