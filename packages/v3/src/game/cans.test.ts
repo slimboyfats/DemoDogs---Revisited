@@ -79,9 +79,9 @@ describe('the cans in a row', () => {
     const row = rowOf(stage, false);
     const { had, flew, got, seconds } = along(stage, row, false, 0);
     expect(had).toBeGreaterThan(row.cans.length - 2);
-    // 2, 4, 6 and so on up to 10, and all of them get to whoever drives
-    expect(flew).toBeGreaterThan(60);
-    expect(flew).toBeLessThan(90);
+    // 4, 8, 12 and so on up to 20, and all of them get to whoever drives
+    expect(flew).toBeGreaterThan(110);
+    expect(flew).toBeLessThan(180);
     expect(got).toBeGreaterThanOrEqual(flew);
     expect(seconds).toBeLessThan(4.5);
   });
@@ -121,7 +121,7 @@ describe.each(['arena', 'moon', 'gulch'] as const)('the way home in %s', (name: 
     const row = rowOf(on, true);
     const { had, flew, got, least, high } = along(on, row, true, 0.4);
     expect(had).toBeGreaterThanOrEqual(row.cans.length - 1);
-    expect(flew).toBeGreaterThan(100);
+    expect(flew).toBeGreaterThan(200);
     expect(got).toBeGreaterThan(flew * 0.9);
     expect(least).toBeGreaterThan(0.2);
     expect(high).toBeGreaterThan(80);

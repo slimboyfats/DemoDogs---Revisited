@@ -23,8 +23,8 @@ const CANS = {
   near: 44,
   up: 46,
   next: 1.6,
-  more: 2,
-  most: 10,
+  more: 4,
+  most: 20,
   needs: 0.35,
 } as const;
 /** From how far off, and how far to the side, one that goes up into the air is right ahead. */
