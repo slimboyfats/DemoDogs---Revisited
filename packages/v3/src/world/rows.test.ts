@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from 'vitest';
 import { sizeOf, THINGS } from '../models/things';
+import { turn } from './course';
 import { kindOf } from './kinds';
 import { Layout } from './layout';
 import { arch, bend, RISES, type Can, type Row } from './rows';
@@ -11,7 +12,7 @@ const steps = ({ cans }: Row): number[] => cans.slice(1).map((c, i) => apart(c, 
 describe('a row of cans', () => {
   it('hangs as far apart all along, however much the way bends', () => {
     for (const row of [
-      bend([1930, 70], [1560, 130], [1240, 560]),
+      bend([1490, 0], [1130, 0], [760, 200]),
       arch([1900, -80], [900, -760], [190, -640]),
     ]) {
       const far = steps(row);
@@ -46,22 +47,41 @@ describe.each(ARENA_NAMES)('the rows of %s', (name) => {
   const { rows, homes } = worldOf(name).arena!;
   const { laid } = new Layout(name);
 
-  test('are the same for both sides: one out of each home over the ground, one back through the air', () => {
+  test('are the same for both sides: one over the ground on the way out of each home, one back there through the air', () => {
     for (const row of rows)
       expect(
         rows.some((o) =>
           o.cans.every((c, i) => Math.hypot(c.x + row.cans[i]!.x, c.y + row.cans[i]!.y) < 1),
         ),
       ).toBe(true);
-    for (const h of homes)
-      for (const high of [false, true]) {
-        // the first of them is right before the door
-        const at = rows.filter(({ cans: [c], high: is }) => {
-          const far = Math.hypot(c!.x - h.x, c!.y - h.y);
-          return is === high && far > h.r && far < h.r + 220;
-        });
-        expect(at).toHaveLength(1);
-      }
+    for (const h of homes) {
+      // home it comes down right before the door
+      const [back] = rows.find((r) => r.high && r.cans[0]!.x * h.x > 0)!.cans;
+      const far = Math.hypot(back!.x - h.x, back!.y - h.y);
+      expect(far).toBeGreaterThan(h.r);
+      expect(far).toBeLessThan(h.r + 220);
+    }
+  });
+
+  test('begin before the nose of whoever drives straight out, and turn off no sooner than a car can', () => {
+    for (const h of homes) {
+      const { cans } = rows.find((r) => !r.high && r.cans[0]!.x * h.x > 0)!;
+      const out = Math.abs(h.x - cans[0]!.x);
+      expect(Math.abs(cans[0]!.y - h.y)).toBeLessThan(50);
+      // a car on a boost runs wide of a bow that is much tighter, with a thumb that is as late as thumbs are
+      const ways = cans.slice(1).map((c, i) => Math.atan2(c.y - cans[i]!.y, c.x - cans[i]!.x));
+      const [step] = steps({ cans } as Row);
+      for (const [i, way] of ways.slice(1).entries())
+        expect(step! / Math.abs(turn(ways[i]!, way))).toBeGreaterThan(1000);
+      // in teams there is something to smash before each door: the row goes on right behind that
+      const smashed = laid.spots
+        .filter((s) => kindOf(s.name).hold === 'loose' && Math.abs(s.y - h.y) < 50)
+        .map((s) => Math.abs(h.x - s.x))
+        .filter((s) => s > h.r && s < out);
+      if (name.endsWith('solo')) continue;
+      expect(smashed.length).toBeGreaterThan(1);
+      expect(out - Math.max(...smashed)).toBeLessThan(170);
+    }
   });
 
   test('have nothing in their way that stops a car, or a road that high', () => {
