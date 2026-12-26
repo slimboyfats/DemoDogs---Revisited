@@ -141,8 +141,8 @@ const first =
   pickOf(ARENA_NAMES, set.arena) ??
   'arena';
 const pool = new Pool(crew, heard);
-/** What the arenas are built of is laid in while nobody plays, the one that is there before the rest. */
-const stocker = new Stocker(pool, [first, ...ARENA_NAMES.filter((n) => n !== first)]);
+/** What the arenas are built of is laid in while nobody plays. */
+const stocker = new Stocker(pool);
 
 // whoever is new here gets one thing after another (game/unpacks.ts)
 const firsts = new Firsts(set, query);
@@ -1430,7 +1430,7 @@ async function play(open: Site): Promise<void> {
     pool.fights = !rests;
     dozes((pace.dozes = rests && t - stirred > DOZES));
     calm = rests ? calm + Math.min(ms, PICTURE) : 0;
-    stocker.goes(free);
+    stocker.goes(free, game.world.name);
     // (one of them with a picture, as each takes longer than that)
     if (free()) {
       if (!speaker) plug();

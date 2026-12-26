@@ -727,8 +727,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow. What is
-  dear and sounds alike each time is taken down beforehand (takes.ts: a new one without a voice goes into `ALSO`), and the
-  speaker is off while there is nothing to hear (speaker.ts).
+  dear and sounds alike each time is taken down beforehand (takes.ts: a new one without a voice goes into `ALSO`), the
+  echo is worked out for one ear alone, and the speaker is off while there is nothing to hear (speaker.ts).
 - **Every make has a trick of its own in V3's arenas** (`src/tricks/`: a row in table.ts, a file each), on the button for what
   is out of crates: while that has nothing on it, and as soon as it would strike somebody (`first`; the weapon waits). It is one
   sentence, seen coming, with something to be done about it, and led to whoever is about there where one points (`seeks`,
@@ -846,8 +846,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   for good and comes down only once, as it is put on. tricks/gear.test.ts holds all ten makes to it, however they lie; judge it by
   films of one with a hat and its gear on, in bends, over bumps and through a flip.
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
-  database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew), all arenas laid in while a menu is open (stock.ts):
-  a new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
+  database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew): what was made for whoever waited for it as
+  soon as a builder has nothing else to do (pile.ts), and while a menu is open the arena one goes to next, then all others by and by
+  (stock.ts), as a phone gets warm of that. The ground of a place is one in both ways to play there (`groundOf`).
+  A new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
   are on the chip or sent, as no browser clears up a builder; so what was sent is gone, and the page has no meshes. A page in
   one file is `vite build --mode one`. Judge a change by `phone.mjs` (a slow phone opens it, first and later), `grows.mjs` (what
   page, builders and chip hold, round by round, arena by arena) and `peak.mjs` in `tools/w/res` of the shared folder.

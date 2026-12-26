@@ -1,4 +1,5 @@
 import { spent } from '../engine/spent';
+import { groundOf } from '../world/worlds';
 import { owned, type Done, type Job } from './jobs';
 import { packed, unpacked, type Crate } from './pack';
 import { made, STORE, way } from './stocked';
@@ -11,6 +12,9 @@ const KEPT: ReadonlySet<Job['kind']> = new Set([
  * hurry for one is given the finer one if that lies there. */
 export const isKept = (job: Job): boolean =>
   KEPT.has(job.kind) || (job.kind === 'plain' && job.quick && !job.rough);
+/** Whether what came of it is put away: of that ground the finer look. */
+export const goesThere = (job: Job): boolean =>
+  KEPT.has(job.kind) || (job.kind === 'plain' && !job.quick);
 
 /** So long, in ms, one waits for something out of there: to make it anew takes less. */
 const PATIENCE = 1000;
@@ -44,14 +48,21 @@ export class Cellar {
     this.shut = !build;
   }
 
+  /** Whether anything can be put away there. */
+  get open(): boolean {
+    return !this.shut;
+  }
+
   /** The way there, which takes a while the first time: so somebody may ask for it beforehand. */
   opens(): Vault {
     return (this.vault ??= this.way());
   }
 
   private name(job: Job): string {
-    const { build } = this;
-    return `${build} ${JSON.stringify(job.kind === 'plain' ? { ...job, quick: false } : job)}`;
+    // (of a place that is played in two ways one lies there for both)
+    const what = 'world' in job ? { ...job, world: groundOf(job.world) } : job;
+    const it = what.kind === 'plain' ? { ...what, quick: false } : what;
+    return `${this.build} ${JSON.stringify(it)}`;
   }
 
   /** What came of a job when it was done some other time; nothing if that is not there. */
