@@ -875,7 +875,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   smash (`EASY`), and in each of the next six a giant present before one's nose (present.ts) has one thing more in it (`NEWS`). So what somebody has to learn asks `game.box.lacks`,
   and what a round tells first is that present alone. The page: how far one is (ui/firsts.ts), PLAY AS SOMEBODY NEW in the settings and one's own game back after it (guest.ts), the first
   screen (poster.ts, game/lures.ts), its board (gifts.ts), what hands do (ghost.ts). What does not keep its paint (`Sides.coat`) turns at PLAY, block by block (game/joins.ts). A gamepad finds each button by itself (pads.ts).
-  `?new=N`: after N rounds; `?presents=none`. Judge it as a stranger, by a picture every two seconds, and by rounds of a stand-in who is new (`tools/w/first` in the shared folder): they
+  `?new=N`: after N rounds (a script that does not say so has all of it); `?presents=none`. Judge it as a stranger, by a picture every two seconds, and by rounds of a stand-in who is new (`tools/w/first` in the shared folder): they
   win nine of ten, nine of ten, six of ten, are home with blocks within 15 s and have no more than six lines to read. Before a round there is one thing to read: a dare, a tip, or what to win.
 - **In a V3 arena JUMP, then BOOST held, is a road out of one's own blocks** (game/roads.ts, its numbers at the top; fx/roads.ts; `?drive=none`: never).
   It takes 30 of them and goes up to 100 over the ground (moon: 150), over all that is in the way, wherever one steers, level and calm (Joel gets car

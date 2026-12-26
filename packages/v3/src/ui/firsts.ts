@@ -14,6 +14,8 @@ export class Firsts {
   ) {
     this.never = query.get('presents') === 'none';
     this.asked = query.has('new') ? Number(query.get('new')) || 0 : null;
+    // (a script finds all of it there, or it says `?new`)
+    if (navigator.webdriver && !query.has('new') && !set.opened) set.opened = UNPACKED;
   }
 
   /** How many rounds of theirs count. */
