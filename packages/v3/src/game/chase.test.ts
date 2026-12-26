@@ -85,3 +85,36 @@ describe('the picture from behind, while a blow has the vehicle', () => {
     expect(high).toBeLessThan(((EARTH.most * EARTH.most) / (2 * EARTH.fall)) * 2);
   });
 });
+
+describe('the picture from behind, as a round opens', () => {
+  it('begins nearer to the vehicle and draws straight back from it, softly, until the last light', () => {
+    stage.again('bruiser');
+    chase.jump();
+    goes(3);
+    const { away: usual, at: place, heading } = view.camera(2.6, 1);
+    chase.jump();
+    chase.opens();
+    const seen = [view.camera(2.6, 1)];
+    for (let i = 0; i < 180; i++) {
+      goes(1 / 60);
+      seen.push(view.camera(2.6, 1));
+    }
+    expect(seen[0]!.away).toBeLessThan(usual * 0.75);
+    expect(seen.at(-1)!.away).toBeCloseTo(usual, 3);
+    expect(seen.at(-1)!.at[0]).toBeCloseTo(place[0], 3);
+    const steps = seen.slice(1).map((c, i) => c.away - seen[i]!.away);
+    // never to and fro, and nothing turns
+    expect(Math.min(...steps)).toBeGreaterThan(-1e-6);
+    for (const c of seen) {
+      expect(c.heading).toBeCloseTo(heading!, 6);
+      expect(c.tilt).toBeCloseTo(seen[0]!.tilt, 6);
+    }
+    // as slow at both ends as it is fast between them
+    const most = Math.max(...steps);
+    expect(steps[0]!).toBeLessThan(most * 0.1);
+    expect(steps[158]!).toBeLessThan(most * 0.1);
+    expect(most).toBeLessThan(usual * 0.005);
+    // the race is on before long: by then it is where it belongs
+    expect(seen[170]!.away).toBeCloseTo(usual, 3);
+  });
+});

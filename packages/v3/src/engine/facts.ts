@@ -62,6 +62,8 @@ const FACTS = {
   u_age: [70, 2],
   /** How broad a point of the picture is one block off the eye. */
   u_broad: [72, 1],
+  /** One over how much of the map of what moves goes over into the sun where it ends. */
+  u_rim: [73, 1],
 } as const;
 /** Those of them that are yes or no. */
 const ASKED: ReadonlySet<string> = new Set(['u_tells', 'u_footed', 'u_sides']);
