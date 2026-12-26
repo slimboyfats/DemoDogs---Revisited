@@ -299,7 +299,109 @@
     transform: translate(-38px, -27px);
   }
 }
+/* and what they press for what they are told right now, on the button itself (its name can be read below it):
+ * two times, or the one and then the other for as long as it stands there */
+#press {
+  --s: calc(46px * var(--big, 1));
+  position: fixed;
+  z-index: 3;
+  display: grid;
+  place-content: center;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) * -0.74) 0 0 calc(var(--s) * -0.5);
+  border-radius: 50%;
+  background: #fffffff0;
+  opacity: 0;
+  pointer-events: none;
+}
+#press[hidden] {
+  display: none;
+}
+#press .sign {
+  width: calc(var(--s) * 0.7);
+  height: calc(var(--s) * 0.56);
+  fill: var(--navy);
+}
+#press.twice {
+  animation: twice 2.4s infinite;
+}
+#press.holds {
+  animation: holds 3.2s infinite;
+}
+#press.ring {
+  animation: taps 1.6s infinite;
+}
+@keyframes taps {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+  20%,
+  60% {
+    opacity: 1;
+    transform: none;
+  }
+  36% {
+    transform: scale(0.72);
+  }
+  80% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes twice {
+  0%,
+  90%,
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+  12%,
+  30%,
+  50%,
+  74% {
+    opacity: 1;
+    transform: none;
+  }
+  21%,
+  40% {
+    transform: scale(0.72);
+  }
+}
+@keyframes holds {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+  10%,
+  24% {
+    opacity: 1;
+    transform: none;
+  }
+  17% {
+    transform: scale(0.72);
+  }
+  38% {
+    transform: translate(var(--x), var(--y));
+  }
+  45%,
+  84% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) scale(0.72);
+  }
+  95% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y));
+  }
+}
 @media (hover: hover) and (pointer: fine) {
+  /* (the key for it stands in the corner of a button) */
+  #press {
+    margin-left: calc(var(--s) * -0.12);
+  }
   .arena.shown #keys {
     position: fixed;
     left: calc(var(--left) + 26px);
@@ -410,5 +512,9 @@
   #poster .slab,
   .gifts .next canvas {
     animation: none;
+  }
+  #press[class] {
+    animation: none;
+    opacity: 1;
   }
 }

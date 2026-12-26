@@ -229,7 +229,7 @@ export class Round {
     const { tops } = this;
     const under = (x: number, y: number): number => {
       const { bottom = 0 } = tops.over(x, y, HOARD.wide, HOARD.high) ?? {};
-      const words = Math.abs(x - w / 2) < APART.words + HOARD.wide ? tops.low : 0;
+      const words = Math.abs(x - w / 2) < tops.wide + APART.words + HOARD.wide ? tops.low : 0;
       return Math.max(y, Math.max(bottom, words) + HOARD.high);
     };
     let y = under(x, Math.max(top, HOARD.top));

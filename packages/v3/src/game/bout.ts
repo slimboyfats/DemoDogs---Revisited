@@ -1319,11 +1319,12 @@ export class Bout {
     this.showing.draw(r);
     const { game } = this;
     const { time, stacks } = game;
+    const from = eyeOf(cam);
     if (!stacks) {
       this.scrap.draw(r, cam);
       if (!game.waiting) {
         this.pads.draw(r, area);
-        this.cans.draw(r, area);
+        this.cans.draw(r, area, from);
       }
       this.drops.draw(r);
       this.twists.draw(r);
@@ -1337,7 +1338,6 @@ export class Bout {
     }
     if (!this.teams) return;
     const me = game.shown();
-    const from = eyeOf(cam);
     const up = me.spec.hull.high * 0.6 + (me.load?.box[3] ?? 0) * 0.3;
     // what was in them is stacked up by then
     if (!stacks) for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);

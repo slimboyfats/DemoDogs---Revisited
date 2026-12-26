@@ -2,8 +2,8 @@ import type { Clear } from './clear';
 
 /** One that would lie over what stands at the top of the page goes down for it, but not further than that
  * (`down`). One that was not there has to have so much more room first (`again`), or it would come and go.
- * The edges of two may touch (`laps`). Words in the middle at the top are as wide as that to both sides. */
-export const APART = { down: 28, again: 1.4, laps: 2, words: 140 } as const;
+ * The edges of two may touch (`laps`). Between them and words is so much. */
+export const APART = { down: 28, again: 1.4, laps: 2, words: 6 } as const;
 
 /** What a mark takes on the page, to both sides and up. */
 interface Mark {
@@ -19,7 +19,7 @@ export class Room {
   private readonly there: number[] = [];
   private middle = 0;
 
-  constructor(private readonly tops: Pick<Clear, 'over' | 'low'>) {}
+  constructor(private readonly tops: Pick<Clear, 'over' | 'low' | 'wide'>) {}
 
   /** Another picture, on a page so wide. */
   clears(w: number): void {
@@ -40,7 +40,7 @@ export class Room {
     let y = Math.max(best, high);
     const lies = tops.over(x, y, out, up);
     if (lies) y = Math.max(y, lies.bottom + high);
-    if (Math.abs(x - middle) < APART.words + out && y - up < tops.low)
+    if (Math.abs(x - middle) < tops.wide + APART.words + out && y - up < tops.low)
       y = Math.max(y, tops.low + high);
     if (first) return y;
     if ((y - best) * more > APART.down) return -1;

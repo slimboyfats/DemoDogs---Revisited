@@ -729,8 +729,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow. What is
-  dear and sounds alike each time is taken down beforehand (takes.ts: a new one without a voice goes into `ALSO`), and the
-  speaker is off while there is nothing to hear (speaker.ts).
+  dear and sounds alike each time is taken down beforehand (takes.ts: a new one without a voice goes into `ALSO`), the
+  echo is worked out for one ear alone, and the speaker is off while there is nothing to hear (speaker.ts).
 - **Every make has a trick of its own in V3's arenas** (`src/tricks/`: a row in table.ts, a file each), on the button for what
   is out of crates: while that has nothing on it, and as soon as it would strike somebody (`first`; the weapon waits). It is one
   sentence, seen coming, with something to be done about it, and led to whoever is about there where one points (`seeks`,
@@ -848,8 +848,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   for good and comes down only once, as it is put on. tricks/gear.test.ts holds all ten makes to it, however they lie; judge it by
   films of one with a hat and its gear on, in bends, over bumps and through a flip.
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
-  database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew), all arenas laid in while a menu is open (stock.ts):
-  a new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
+  database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew): what was made for whoever waited for it as
+  soon as a builder has nothing else to do (pile.ts), and while a menu is open the arena one goes to next, then all others by and by
+  (stock.ts), as a phone gets warm of that. The ground of a place is one in both ways to play there (`groundOf`).
+  A new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
   are on the chip or sent, as no browser clears up a builder; so what was sent is gone, and the page has no meshes. A page in
   one file is `vite build --mode one`. Judge a change by `phone.mjs` (a slow phone opens it, first and later), `grows.mjs` (what
   page, builders and chip hold, round by round, arena by arena) and `peak.mjs` in `tools/w/res` of the shared folder.
@@ -955,23 +957,16 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more (a hand holds its thumb to the side for one second for that, in any make, laden or not). Cans for the tank hang
   in rows, one after another worth more blocks (game/cans.ts, world/rows.ts): in each half of every arena a `bend` out along the ground and an `arch` home through the air, just as high as
   a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) has a ring of golden
-  blocks and a third of a tank (game/dodges.ts). It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
+  blocks and a third of a tank (game/dodges.ts). A can right before the eye is drawn small (`LOOMS`), or it hides the car. It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
   follow. Judge a change by whole rounds: the longest one sees nothing (4.3 s, 6.4 before) and gets nothing (5.1, 6.5), blocks a minute (as many as before) and what there is to watch.
-- **What one looks at from right before it in V3 is there in blocks half as big as well** (game/fines.ts; `?fine=none`: never): what
-  people drive on the first screen, in the wardrobe and on the podium, with all they wear (`lookOf`: `make+paint`, gear, hat). It is looks
-  alone and nothing is modelled twice: the same shapes are asked about places in between (`finely`, engine/volume.ts), so write a slope by
-  where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which way the whole thing goes there (engine/smooth.ts),
-  and by that the light bends over it (engine/polish.ts). Nobody sees one turn into the other: fine is what is made by the time it comes
-  before one's eyes, so ask for it in time (`readies`, `soon`, `may`), and one builder makes all of it (`sculptor` in work/pool.ts).
-  Whoever puts something on the chip that is worn says its name (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse, and
-  whoever has another one stand there for a moment hands its `Look` to `Fines.stands` as well (`Swaps.looks`). What was made while one came
-  down is seen from when it sits down (`sits`).
 - **Light bends over a V3 vehicle, and from right before it its blocks are half as big** (game/fines.ts; `?fine=none`: neither). In a round
   it has its own blocks, as those are what it has to lose (`drives`); who stands before one's eyes on the first screen, in the wardrobe and
   on the podium is finer, with all they wear (`lookOf`). Nothing is modelled twice: the same shapes are asked about places in between
   (`finely`, engine/volume.ts), so write a slope by where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which
   way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
-  is handed to the chip (`upload`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`); one builder makes it all.
+  is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
+  moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
+  `sits`); one builder makes it all (`sculptor` in work/pool.ts).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

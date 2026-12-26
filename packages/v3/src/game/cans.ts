@@ -1,6 +1,6 @@
 import { grown, within, type Area } from '../engine/area';
 import { M } from '../engine/materials';
-import { identity } from '../engine/math';
+import { identity, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { turn } from '../world/course';
 import type { Row } from '../world/rows';
@@ -35,6 +35,9 @@ const HIGHEST = 13;
  * they are made of, and how high and broad that is. */
 const BIG = { low: 1.5, high: 2 } as const;
 const IS = { wide: 15, high: 21 } as const;
+/** So high, for each block it is off the eye, is one of them at the most: about as it is beside one's own
+ * vehicle. Right before the eye they were as big as that, and hid whatever one drives for. */
+export const LOOMS = 0.15;
 /** Where the one is that is just drawn. */
 const AT = identity();
 
@@ -127,18 +130,20 @@ export class Cans {
     if (game.fx.seen(c.x, c.y)) game.fx.pops(c.x, c.y, z, v.vx, v.vy);
   }
 
-  draw(r: Renderer, area: Area): void {
+  /** `eye`: where all of it is seen from. */
+  draw(r: Renderer, area: Area, eye: Vec3): void {
     const { time } = this.game;
     for (const { cans, back, z, high } of this.rows) {
       const big = high ? BIG.high : BIG.low;
-      const mid = high ? (IS.high / 2) * big : 0;
       for (let k = 0; k < cans.length; k++) {
         const { x, y } = cans[k]!;
         const since = time - back[k]!;
         // those on the ground are seen from near only
         if (since < 0 || (!high && !within(area, x, y)) || !r.sees(x, y, z[k]!, 40)) continue;
+        const far = Math.hypot(x - eye[0], y - eye[1], z[k]! - eye[2]);
+        const most = Math.min(big, (far * LOOMS) / IS.high);
         // it grows into its place when it comes back, and a wave runs along all of them
-        const is = big * Math.min(1, back[k] ? 0.05 + since * 3 : 1);
+        const is = most * Math.min(1, back[k] ? 0.05 + since * 3 : 1);
         const a = time * 1.9 - k * 0.35;
         const c = Math.cos(a) * is;
         const s = Math.sin(a) * is;
@@ -148,7 +153,8 @@ export class Cans {
         AT[10] = is;
         AT[12] = x - (c - s) * (IS.wide / 2);
         AT[13] = y - (s + c) * (IS.wide / 2);
-        AT[14] = z[k]! - mid + Math.sin(time * 3 - k * 0.55) * (high ? 5 : 2.6);
+        AT[14] = z[k]! + Math.sin(time * 3 - k * 0.55) * (high ? 5 : 2.6);
+        if (high) AT[14] -= (IS.high / 2) * is;
         r.draw(this.look, AT);
       }
     }

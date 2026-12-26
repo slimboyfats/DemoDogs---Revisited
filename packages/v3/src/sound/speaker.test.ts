@@ -63,6 +63,7 @@ class Fake {
       'StereoPanner',
       'WaveShaper',
       'Convolver',
+      'ChannelMerger',
       'BufferSource',
       'ConstantSource',
       'Delay',
