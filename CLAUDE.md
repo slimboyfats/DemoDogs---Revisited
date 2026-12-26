@@ -401,7 +401,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   a stand-in for a thumb that throws its pile and uses its trick (`seen.py` in `tools/lab/size` of the shared folder): of six
   both a new one and a good one come in 2nd as a rule, a new one wins one in three, a good one a little under one in two
   (`SPARES.leads` turns that: how much more a hit costs whoever drives and leads), and whoever has the lead with 30 s left
-  wins three in five (one in ten before blocks held; smaller blows alone, `KEEPS` down to 0.24, did not help). Whoever drives and
+  wins two in three (one in ten before blocks held; smaller blows alone, `KEEPS` down to 0.24, did not help). Whoever drives and
   is blown up there still has what held when they are back (`Bout.spills`, `returns`): before that it was the end of the
   round for them (none of 36 was won, 7th of eight). One that nobody drives loses all of it, or there were no jackpots. In teams judge it by: how much of a broken thing is on whoever broke it after 3 s
   (nearly all), what a raid brings (300 to 500 of 3,000), and how often the lead changes.
