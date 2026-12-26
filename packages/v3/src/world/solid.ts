@@ -162,7 +162,7 @@ export class Solid {
   private shifted = true;
 
   constructor(
-    readonly model: Model,
+    public model: Model,
     public m: Mat4,
   ) {
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
@@ -170,6 +170,12 @@ export class Solid {
     this.reach = model.h.reach * model.scale;
     this.floor = { x0: 0, y0: 0, x1: 0, y1: 0 };
     this.moved();
+  }
+
+  /** The same blocks in other colours from now on: for one that has all of them yet. */
+  wears(model: Model): void {
+    this.model = model;
+    ({ vol: this.vol, h: this.h, rough: this.rough, under: this.under } = model);
   }
 
   get weight(): Weight {

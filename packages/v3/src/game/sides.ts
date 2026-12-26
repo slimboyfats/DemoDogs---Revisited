@@ -3,7 +3,6 @@ import type { Handle } from '../engine/renderer';
 import type { Flame } from '../fx/effects';
 import { SMOKES, type Smoke } from '../fx/trails';
 import { SIDES } from '../models/liveries';
-import { worldOf, type WorldName } from '../world/worlds';
 import type { Game } from './game';
 import type { Kin, Make } from './garage';
 import type { Vehicle } from './vehicle';
@@ -57,12 +56,6 @@ const MAKES: Readonly<Record<Make, Dye>> = {
   bigpaw: dye(M.limeDark, M.lime, M.leafPale),
   puffer: dye(M.pinkDark, M.pink, M.blossom),
 };
-
-/** In whose colours vehicles are painted in a world: of either side, or in none but their own. */
-export function liveries(world: WorldName): readonly (number | null)[] {
-  const { arena, rules = 'teams' } = worldOf(world);
-  return arena && rules === 'teams' ? [0, 1] : [null];
-}
 
 /**
  * Whoever wears my colour is with me: that is all one has to know in a fight of eight. So where two

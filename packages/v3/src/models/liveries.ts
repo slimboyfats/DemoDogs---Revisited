@@ -54,15 +54,16 @@ const LIVERIES: Readonly<Record<Make, Dye>> = {
   puffer: { pink: 'main', pinkDark: 'dark', petalYellow: 'trim', navy: 'dark' },
 };
 
-/** The same for each coat of paint one can win: its pattern is still to be seen. */
+/** The same for each coat of paint one can win: its pattern is still to be seen, and the gold of the
+ * golden one. */
 const COATS: Readonly<Record<Paint, Dye>> = {
-  checkers: { black: 'main', redDark: 'dark' },
+  checkers: { black: 'main', redDark: 'dark', white: 'trim' },
   galaxy: { codDark: 'dark', catDark: 'dark', cat: 'main', catShot: 'light' },
-  candy: { rinkRed: 'main', redDark: 'dark' },
+  candy: { rinkRed: 'main', redDark: 'dark', white: 'trim', snowDeep: 'trim' },
   flames: { black: 'main', seam: 'dark', red: 'dark', orange: 'light', yellow: 'trim' },
-  ice: { ice: 'main', iceLight: 'light', iceDeep: 'main', iceDark: 'dark' },
+  ice: { ice: 'main', iceLight: 'light', iceDeep: 'main', iceDark: 'dark', snow: 'light' },
   gold: { gold: 'main', foilDark: 'dark' },
-  tiger: { cupOrange: 'main', orangeDark: 'dark' },
+  tiger: { cupOrange: 'main', orangeDark: 'dark', black: 'trim' },
 };
 
 /** And for what they let go at one another: all of that is red as long as it is nobody's. */

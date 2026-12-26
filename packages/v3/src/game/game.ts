@@ -45,7 +45,7 @@ import { Deeds, HORNS, type Deed, type Hat } from './prizes';
 import { Magnets } from './magnets';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
-import type { RigPart } from './rig';
+import type { RigPart, Stock } from './rig';
 import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
@@ -763,8 +763,10 @@ export class Game {
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
       const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
-      const v = this.build(m, p.x, p.y, p.a, this.bout?.side(i));
-      v.driven = i >= this.first;
+      const driven = i >= this.first;
+      // whoever drives stands there in the colours of what they picked, until it begins
+      const v = this.build(m, p.x, p.y, p.a, driven ? null : this.bout?.side(i));
+      v.driven = driven;
       this.bout?.joins(v, i);
       this.vehicles.push(v);
     });
@@ -860,8 +862,11 @@ export class Game {
     if (this.calms) this.crates.reset(CALM_ARMS);
     else if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
-      // there one is put together out of one's blocks
-      if (v.driven) this.lets(v, bout.starts(i), 0);
+      // there one is put together out of one's blocks, in the colours of one's side
+      if (v.driven) {
+        v.wears(this.painted(v));
+        this.lets(v, bout.starts(i), 0);
+      }
       if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
     }
     this.magnets.starts();
@@ -926,9 +931,15 @@ export class Game {
     if (this.round[seat]) this.round[seat].length = 0;
   }
 
-  /** `team`: whose side it is on, if there are sides. */
-  build(make: Kin, x: number, y: number, a: number, team = 0): Vehicle {
-    const stock = this.stocks.of(make, this.finery.coat(make), this.sides.livery(team));
+  /** What one looks like in a round: in the colours of its side, if there are sides. */
+  painted({ name, team }: Vehicle): Stock {
+    return this.stocks.of(name, this.finery.coat(name), this.sides.livery(team));
+  }
+
+  /** `team`: whose side it is on, if there are sides; null: in its own colours. */
+  build(make: Kin, x: number, y: number, a: number, team: number | null = 0): Vehicle {
+    const side = team === null ? null : this.sides.livery(team);
+    const stock = this.stocks.of(make, this.finery.coat(make), side);
     const v = new Vehicle(make, GARAGE[make].spec, stock, x, y, a);
     for (const q of v.rig.parts) this.owners.set(q, v);
     v.z = this.world.height(x, y);

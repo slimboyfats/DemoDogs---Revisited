@@ -118,10 +118,12 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
   const n = (k: string, d: number): number => Number(query.get(k) ?? d);
   const which = query.get('show') || 'all';
   const names = which.split(',').filter((name) => name in THINGS);
-  const them = whom(which);
   // four in a row, as deep as it takes, all alike askew
   const across = n('gap', 105);
   const coats = PAINTS.filter((p) => query.get('paint') === 'all' || query.get('paint') === p);
+  const [one, ...more] = whom(which);
+  // one by itself is there once in each of them
+  const them = more.length || coats.length < 2 ? [one!, ...more] : coats.map(() => one!);
   const side = query.get('side');
   const model = (name: Kin, i: number): Vehicle => {
     const paint: Paint | undefined = coats[i % coats.length];

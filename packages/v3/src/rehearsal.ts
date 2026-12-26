@@ -2,7 +2,6 @@ import { muted } from './engine/mute';
 import { Renderer } from './engine/renderer';
 import { Game } from './game/game';
 import { MAKES, type Make } from './game/garage';
-import { liveries } from './game/sides';
 import { Stocks } from './game/stocks';
 import { idle, type Controls } from './game/vehicle';
 import { ARENA_ARMS } from './models/pickups';
@@ -137,11 +136,10 @@ export class Rehearsal {
       yield 'step';
     }
     const stocks = new Stocks(r);
-    for (const side of liveries(layout.name))
-      for (const m of MAKES) {
-        stocks.readies(m, side);
-        yield 'step';
-      }
+    for (const m of MAKES) {
+      stocks.readies(m);
+      yield 'step';
+    }
     const game = (this.game = new Game(r, pool, make, undefined, scene, stocks));
     yield 'step';
     game.begin(1);

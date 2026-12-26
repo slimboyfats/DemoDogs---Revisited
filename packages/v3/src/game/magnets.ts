@@ -151,11 +151,14 @@ export class Magnets {
     return ((this.game.time - began) * STEP) / DT;
   }
 
-  /** Have the builders cut these up, the first of them first, when they have nothing better to do. */
+  /** Have the builders cut these up, the first of them first, when they have nothing better to do: as
+   * they are to begin with, and then as they stand there. */
   readies(all: readonly Vehicle[]): void {
-    const { pool, r } = this.game;
+    const { game } = this;
+    const { pool, r } = game;
     if (!pool.many) return;
-    for (const v of all) this.asks(v.rig.parts.map((p) => p.model.vol));
+    for (const { models } of [...all.map((v) => game.painted(v)), ...all.map((v) => v.stock)])
+      this.asks(models.map((m) => m.vol));
     // one of them is drawn at most a moment longer: nobody but the last ones is asked for then
     while (this.cuts.size > KEEPS) {
       const [first] = this.cuts.keys();
@@ -166,11 +169,11 @@ export class Magnets {
 
   /** While one picks, those that sit out are cut up too, as one of them may be the next to be picked. */
   private spares(): void {
-    const { pool, stocks, vehicles, sides, me } = this.game;
+    const { pool, stocks, vehicles } = this.game;
     if (!pool.many) return;
     for (const make of MAKES) {
       if (vehicles.some((v) => v.name === make)) continue;
-      const models = stocks.there(make, sides.livery(me.team))?.models;
+      const models = stocks.there(make)?.models;
       if (models && !this.cuts.has(models[0]!.vol)) this.asks(models.map((m) => m.vol));
     }
   }
