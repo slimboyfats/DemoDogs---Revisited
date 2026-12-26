@@ -31,6 +31,8 @@ interface Place {
   readonly high: number;
   /** There is a sign over it that says it all: there is an arrow only while it is not in the picture. */
   readonly told?: boolean;
+  /** Home of that side: the arrow has its colour, and is golden for all else. */
+  readonly side?: 0 | 1;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
 const LOADED = 150;
@@ -66,7 +68,7 @@ export class Goals {
     const home = bout?.home(me);
     if (!home || bout!.over || !me.alive || bout!.domed(me, me.x, me.y, 0)) return null;
     if ((me.load?.n ?? 0) < LOADED && bout!.bone?.holder !== me) return null;
-    return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
+    return { x: home.x, y: home.y, z: 0, high: home.r + 6, side: me.team ? 1 : 0 };
   }
 
   /** What everybody goes for now: the golden bone or whoever of the others has it, or where there is a lot
@@ -105,7 +107,7 @@ export class Goals {
   }
 
   /** Where the one that points the way points to. */
-  private get lead(): { readonly x: number; readonly y: number } | null {
+  private get lead(): Pick<Place, 'x' | 'y' | 'side'> | null {
     const { mission, bout, me } = this.game;
     if (bout) return this.aim;
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
@@ -150,11 +152,12 @@ export class Goals {
       n++;
       if (y < free && y < DOWN.least + under) continue;
       if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
-      this.ink.arrow(bout ? 'over' : 'goal', u * w, y + Math.sin(time * 6 + n - 1) * 4);
+      const is = bout ? (`over${t.side ?? ''}` as const) : 'goal';
+      this.ink.arrow(is, u * w, y + Math.sin(time * 6 + n - 1) * 4);
     }
     if (n || danger) return;
     const { lead } = this;
-    if (lead) this.points(bout ? 'way' : 'there', lead, w, h, spot);
+    if (lead) this.points(bout ? `way${lead.side ?? ''}` : 'there', lead, w, h, spot);
   }
 
   /** Show the way to a place that is not in the picture. */
