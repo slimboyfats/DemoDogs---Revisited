@@ -169,7 +169,9 @@ describe('who has just begun to unpack it', () => {
   it('is told in the first round what all of it is about and nothing else', () => {
     const says = round(0, 60);
     expect(says.length).toBeGreaterThan(2);
-    for (const s of says) expect(s).toMatch(/^(Left thumb|Smash |Bring your|Most blocks)/);
+    // (and what it means that the dog barks, if somebody comes right at them)
+    for (const s of says)
+      expect(s).toMatch(/^(Left thumb|Smash |Bring your|Most blocks|Your dog barks)/);
   });
 
   it('knows what they did a while after they were told, and is not told of it again', () => {
@@ -197,8 +199,9 @@ describe('who has just begun to unpack it', () => {
     const last = NEWS.indexOf('change') + 1;
     const says = round(last, 60);
     const { tips } = game.bout!.great!;
-    // (the present itself has boost without end for all of them in it)
-    for (const s of says) expect([...tips, 'Hold BOOST and hit them flat out']).toContain(s);
+    // (the present itself has boost without end for all of them in it, and out of the cannon one aims)
+    const asks = [...tips, 'Hold BOOST and hit them flat out', 'Point at what you want to hit'];
+    for (const s of says) expect(asks).toContain(s);
     expect(round(last + 1, 60).some((s) => rest.test(s))).toBe(true);
   });
 

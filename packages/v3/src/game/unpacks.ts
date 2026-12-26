@@ -20,6 +20,9 @@ interface Eased {
   /** How many blocks more their side may be ahead before the others mind (`Evens`): more, and it is won by
    * whoever does nothing for it. */
   readonly gives: number;
+  /** How hard whoever drives has to run into one of the others for blocks to come off, 1 being as hard as
+   * ever: whoever does that for the first time comes slowly and askew, and nothing would come of it. */
+  readonly knocks: number;
   /** Whether it is the very first one: before it one sees what all of it is about (lures.ts), and one of the
    * others is there to be smashed (dawdles.ts). */
   readonly first: boolean;
@@ -27,12 +30,12 @@ interface Eased {
 /** The first rounds, one after another. The very first is to be won, and over before one has had enough
  * of it. */
 const EASY: readonly Eased[] = [
-  { brief: 0.62, rivals: 0.8, gives: 1700, first: true },
-  { brief: 0.75, rivals: 0.88, gives: 1100, first: false },
-  { brief: 0.88, rivals: 0.94, gives: 600, first: false },
+  { brief: 0.62, rivals: 0.8, gives: 1700, knocks: 0.25, first: true },
+  { brief: 0.75, rivals: 0.88, gives: 1100, knocks: 0.6, first: false },
+  { brief: 0.88, rivals: 0.94, gives: 600, knocks: 0.8, first: false },
 ];
 /** And all the others. */
-const USUAL: Eased = { brief: 1, rivals: 1, gives: 0, first: false };
+const USUAL: Eased = { brief: 1, rivals: 1, gives: 0, knocks: 1, first: false };
 
 /** From how many rounds on everything is unpacked: that many it takes, the first one among them. */
 export const UNPACKED = NEWS.length + 1;

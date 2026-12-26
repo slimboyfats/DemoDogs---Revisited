@@ -1052,7 +1052,9 @@ export class Bout {
     const { spared, game } = this;
     const { me, time } = game;
     for (const v of [a, b]) this.thieves.meets(v, time);
-    if (speed < RAMS.bumps) return;
+    // (in the first rounds of somebody less of theirs is enough: unpacks.ts)
+    const knocks = a.driven === b.driven ? 1 : game.box.knocks;
+    if (speed < RAMS.bumps * knocks) return;
     const [p, q] = came.map((v, k) => [a, b][k]!.spec.mass * (40 + Math.max(0, v))) as [
       number,
       number,
@@ -1071,7 +1073,8 @@ export class Bout {
       const fast = speed + Math.max(0, -other) * RAMS.flees;
       const eased = by.driven && !v.driven;
       const spoilt = v.driven && !by.driven;
-      if (fast < RAMS.from || on < RAMS.nose || own < speed * RAMS.own) continue;
+      const from = RAMS.from * (eased ? knocks : 1);
+      if (fast < from || on < RAMS.nose || own < speed * RAMS.own) continue;
       const even = spoilt ? -EASES : eased ? EASES : AIMED.even;
       if (both && own < other - speed * even) continue;
       if (v.safe > 0 || time < (spared.get(v) ?? 0)) continue;
@@ -1081,7 +1084,7 @@ export class Bout {
       const square = Math.min(1, 0.25 + (on - RAMS.nose) / RAMS.square);
       const where = square * aimed * (this.teams ? 1 : ROAMS);
       const k = where * Math.max(0.5, Math.min(1.4, heavy)) * this.mild(v, by);
-      const hard = Math.min(RAMS.most, RAMS.least + Math.max(0, fast - RAMS.from) / RAMS.all);
+      const hard = Math.min(RAMS.most, RAMS.least + Math.max(0, fast - from) / RAMS.all);
       const { n: had } = v.load!;
       const part = Math.min(RAMS.most, hard * k * this.debts.settles(by, v));
       const n = Math.min(Math.ceil(had * RAMS.most), Math.floor(had * part + 10 * k));
