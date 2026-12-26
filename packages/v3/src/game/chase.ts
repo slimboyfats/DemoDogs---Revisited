@@ -84,7 +84,7 @@ const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
  * many blocks over the place it looks at (over that is the name of the game), what it wears for its trick
  * further than so many, or all of it is longer than that; and it looks at the middle of what there is, by so
  * much for what is ahead of its nose, which is near the eye, and for what is behind its tail. */
-const TAKES = { hat: 38, gear: 53, long: 92, ahead: 0.5, behind: 0.25 } as const;
+const TAKES = { hat: 35, gear: 53, long: 92, ahead: 0.5, behind: 0.25 } as const;
 /** On a phone held upright there is only the strip over the panel to stand in, and nothing of anybody is
  * to be behind that or beyond the sides. From how far off one is seen there; one higher than that takes
  * is so from further off, by so much for each block it is higher than the first few; how much each needs
