@@ -1,5 +1,6 @@
 import type { Vec3 } from '../engine/math';
 import type { Camera } from '../engine/renderer';
+import type { Juts } from '../tricks/gear';
 import { type Arena, looksAt, type Looks } from '../world/pitch';
 import { BESIDE, type Bout } from './bout';
 import type { Ears } from './ears';
@@ -79,6 +80,11 @@ const PRESSED = {
  * side, from low down. How far off the eye is, how far it looks down and how much it takes in; and
  * how far to its side it looks, for the card that lies over the rest of the picture. */
 const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
+/** All it has on is in that picture too: the eye is so much further off as its hat goes up further than so
+ * many blocks over the place it looks at (over that is the name of the game), what it wears for its trick
+ * further than so many, or all of it is longer than that; and it looks at the middle of what there is, by so
+ * much for what is ahead of its nose, which is near the eye, and for what is behind its tail. */
+const TAKES = { hat: 35, gear: 53, long: 92, ahead: 0.5, behind: 0.25 } as const;
 /** On a phone held upright there is only the strip over the panel to stand in, and nothing of anybody is
  * to be behind that or beyond the sides. From how far off one is seen there; one higher than that takes
  * is so from further off, by so much for each block it is higher than the first few; how much each needs
@@ -120,6 +126,17 @@ const FITS: Readonly<Record<Sort, { readonly off: number; readonly up: number }>
 };
 const FITS_IN = 5;
 const ROOMY = 48;
+/** As another one is picked the picture goes over from the one to the other in so many seconds, softly at
+ * both ends: before, it was there at once, and what stood there was as big as the picture for a moment. */
+const GLIDES = 0.42;
+/** How the picture takes in whoever stands there: from how many times as far off as one of the usual height,
+ * how high over the ground it looks and how far before its middle, and up to where it has to reach. */
+interface Frame {
+  readonly tall: number;
+  readonly mid: number;
+  readonly along: number;
+  readonly top: number;
+}
 /** How far the picture trembles with a blow, in blocks: at the most, and how strong a blow is for half
  * of that; and how fast, along x, y and up: slower than it can be drawn, or it only flickers. */
 const TREMBLES = { most: 4.4, half: 9, x: 43, y: 50, z: 58 } as const;
@@ -140,14 +157,19 @@ export function eyeOf({ at, away, tilt, heading = 0 }: Camera): Vec3 {
   ];
 }
 
+/** How high it is, one of the usual height being 1: from so many times as far off it is seen there. And so
+ * far over its middle one looks. */
+const highness = (high: number): number => Math.max(1, (high + 12) / 36);
+const OVER_MID = 4;
+
 /** About where that picture is taken from where a vehicle is picked, before there is any to be seen. */
 export function dawn({ poses }: Arena, { hull, mid }: Spec, aspect: number): Camera {
   const { x, y, a, round } = poses;
-  const tall = Math.max(1, (hull.high + 12) / 36);
+  const tall = highness(hull.high);
   const heading = looksAt(a, round);
   const aside = aspect < 1 ? 0 : SHOWS.aside * aspect * tall;
   return {
-    at: [x + Math.cos(heading) * aside, y - Math.sin(heading) * aside, mid + 4],
+    at: [x + Math.cos(heading) * aside, y - Math.sin(heading) * aside, mid + OVER_MID],
     away: aspect < 1 ? STRIP.away : SHOWS.away * tall,
     ...{ tilt: SHOWS.tilt, heading, lens: SHOWS.lens, near: NEAR, far: FAR },
   };
@@ -157,6 +179,7 @@ export function dawn({ poses }: Arena, { hull, mid }: Spec, aspect: number): Cam
 export type Seen = Pick<Game, 'me' | 'crew' | 'time' | 'shown'> & {
   readonly bout: Pick<Bout, 'arena'> | null;
   readonly ears: Pick<Ears, 'leans'>;
+  readonly juts: Juts;
 };
 
 export class Chase {
@@ -205,6 +228,9 @@ export class Chase {
   fresh = false;
   private readonly fit = { off: 1, up: 0 };
   private readonly tops = new Map<string, number>();
+  /** How it was as another one was picked, and how much of the way from there it has gone, 0 to 1. */
+  private from: Frame = { tall: 1, mid: 0, along: 0, top: 0 };
+  private went = 1;
 
   constructor(private readonly game: Seen) {}
 
@@ -212,6 +238,38 @@ export class Chase {
     this.there = false;
     this.rush = this.turns = this.held = this.press = this.pressing = this.opening = 0;
     this.lean = this.leaning = 0;
+    this.went = 1;
+  }
+
+  /** Another one stands there once `does` is done: the picture goes over to that from how it is now. */
+  glides(does: () => void): void {
+    const { frame } = this;
+    does();
+    this.from = frame;
+    this.went = 0;
+  }
+
+  private get frame(): Frame {
+    const { from, went } = this;
+    const { me, juts } = this.game;
+    const { hull, mid } = me.spec;
+    const { ahead, behind, up, hat } = juts;
+    const tall = Math.max(
+      highness(hull.high),
+      (hat - mid - OVER_MID) / TAKES.hat,
+      (up - mid - OVER_MID) / TAKES.gear,
+      (hull.long * 2 + ahead + behind) / TAKES.long,
+    );
+    const along = ahead * TAKES.ahead - behind * TAKES.behind;
+    const to = { tall, mid, along, top: Math.max(this.top(me), hat) };
+    if (went >= 1) return to;
+    const k = went * went * (3 - 2 * went);
+    return {
+      tall: lerp(from.tall, to.tall, k),
+      mid: lerp(from.mid, to.mid, k),
+      along: lerp(from.along, to.along, k),
+      top: lerp(from.top, to.top, k),
+    };
   }
 
   /** A round begins. */
@@ -339,6 +397,7 @@ export class Chase {
     const k = Math.min(1, dt * FITS_IN);
     fit.off += (far - fit.off) * k;
     fit.up += (up - fit.up) * k;
+    this.went = Math.min(1, this.went + dt / GLIDES);
   }
 
   /** The picture on which a vehicle is picked: one's own, seen from so far round it. */
@@ -346,29 +405,34 @@ export class Chase {
     const { me, crew, bout } = this.game;
     const round = bout?.arena.poses.round ?? 0;
     const upright = aspect < 1;
-    const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
+    const { tall, mid, along, top } = this.frame;
     const alone = crew === 1;
     const fresh = upright && this.fresh;
     const more = Math.max(0, crew - 2);
+    // what they try on is seen from near by, whatever else is in the picture
+    const near = Math.min(1, (1 - this.fit.off) * 4);
     const off = this.fit.off * (upright || alone ? 1 : CREW.off + CREW.more[0] * more);
     let away = SHOWS.away * tall * off;
     let aside = SHOWS.aside * aspect * tall * off;
-    let z = me.spec.mid + 4 + this.fit.up * tall;
+    let z = mid + OVER_MID + this.fit.up * tall;
     if (upright) {
-      const high = Math.max(STRIP.away, (this.top(me) - STRIP.first) * STRIP.each);
+      const high = Math.max(STRIP.away, (top - STRIP.first) * STRIP.each);
       const [wide, middle] = crowd(crew, Math.tan(SHOWS.lens / 2) * aspect);
       const whole = Math.max(high, wide) * (fresh ? FRESH.off : 1);
-      // what they try on is seen from near by, whatever else is in the picture
-      const near = Math.min(1, (1 - this.fit.off) * 4);
       away = lerp(whole, away * 1.2, near);
       aside = lerp(middle, 0, near);
       const under = fresh ? FRESH.under : STRIP.under[alone ? 0 : 1];
-      z = lerp(-whole * under, z - 4 - 26 * off, near);
+      z = lerp(-whole * under, z - OVER_MID - 26 * off, near);
     }
     const up = fresh ? FRESH.up : alone ? 0 : CREW.up[upright ? 1 : 0];
     const heading = looksAt(me.a, round);
+    const on = alone ? along * (1 - near) : 0;
     return {
-      at: [me.x + Math.cos(heading) * aside, me.y - Math.sin(heading) * aside, z],
+      at: [
+        me.x + Math.cos(heading) * aside + Math.cos(me.a) * on,
+        me.y - Math.sin(heading) * aside + Math.sin(me.a) * on,
+        z,
+      ],
       away,
       tilt: SHOWS.tilt + up + CREW.more[1] * more,
       heading,

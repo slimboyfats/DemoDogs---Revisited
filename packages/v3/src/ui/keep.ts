@@ -42,7 +42,7 @@ export interface Kept {
   /** How many rounds in an arena they played to the end, for as long as that is told apart: the game
    * unpacks itself with those (game/unpacks.ts); `ALL` once they have had enough of them. */
   opened: number;
-  /** How often they were told in words to jump over what comes (`Ears.words`). */
+  /** How often they were told in words to jump over what comes (`Ears.warned`). */
   warned: number;
   /** What they know of how a round works (`Coach`), by its ids. */
   knows: string[];

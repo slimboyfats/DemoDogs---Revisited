@@ -4,6 +4,7 @@ import { GARAGE, MAKES } from '../game/garage';
 import type { Kind } from '../game/sums';
 import type { Spot } from '../game/view';
 import { sq } from '../engine/exact';
+import type { Clear } from './clear';
 import { highOf, STANDS, tint, WHITE, YELLOW, type Ink, type Print } from './ink';
 import { NAVY } from './map';
 
@@ -84,6 +85,8 @@ class Count {
   private size = 1;
   /** Down to where on the page it goes, 0 while it is not there. */
   under = 0;
+  /** How wide it is by itself, before it is made bigger or smaller. */
+  private wide = 0;
 
   constructor(
     private readonly kind: Kind,
@@ -116,9 +119,17 @@ class Count {
     if (word) this.color = TINTS[WORDS[word]];
   }
 
-  /** Beside the vehicle that is there on the page, and never in the words that go down so `low`.
-   * `all`: also what need not be as new as the picture. */
-  draw(game: Game, x: number, y: number, page: number, low: number, all: boolean): void {
+  /** Beside the vehicle that is there on the page, and never in the words that go down so `low`. Whatever
+   * goes about over the picture keeps off it. `all`: also what need not be as new as the picture. */
+  draw(
+    game: Game,
+    tops: Clear,
+    x: number,
+    y: number,
+    page: number,
+    low: number,
+    all: boolean,
+  ): void {
     const { sums } = game.bout!;
     const { ink, place } = this;
     const { n } = sums.all[this.kind];
@@ -138,6 +149,10 @@ class Count {
     }
     place.at(ink, this.size * swells(ink.time - this.beats));
     this.writes();
+    if (!on) return;
+    const [wide, high] = [(this.wide / 2) * this.size * ink.big, (this.under - place.y) * ink.big];
+    const middle = place.x + (this.kind === 'got' ? wide : -wide);
+    tops.marks.push(middle, place.y + high, wide, high * 2);
   }
 
   /** Right of there or left of it, its middle as high as that. */
@@ -145,7 +160,7 @@ class Count {
     const { ink, word, n, color, kind } = this;
     const first = kind === 'lost' ? '\u2212' : '+';
     const broad = ink.broad(n, 'count', first);
-    const wide = Math.max(broad, word?.on ?? 0);
+    const wide = (this.wide = Math.max(broad, word?.on ?? 0));
     const x = kind === 'got' ? 0 : -wide;
     const [high, small] = [highOf('count'), word ? highOf('word') : 0];
     const top = -(high + small) / 2;
@@ -230,6 +245,7 @@ export class Counts {
   constructor(
     private readonly game: Game,
     private readonly ink: Ink,
+    private readonly tops: Clear,
   ) {
     this.all = (['got', 'lost', 'home'] as const).map((k) => new Count(k, ink));
     this.chain = new Chained(ink);
@@ -242,12 +258,13 @@ export class Counts {
     for (const name of names) taken(this.ink, name);
   }
 
-  draw(w: number, h: number, low: number, spot: Spot, all: boolean): void {
-    const { game } = this;
+  draw(w: number, h: number, spot: Spot, all: boolean): void {
+    const { game, tops } = this;
+    const { low } = tops;
     const v = game.shown();
     const high = Math.max(v.spec.hull.high, v.load?.box[3] ?? 0);
     const [u, t] = spot(v.x, v.y, v.z + high * 0.7);
-    for (const c of this.all) c.draw(game, u * w, t * h, Math.min(w, h), low, all);
+    for (const c of this.all) c.draw(game, tops, u * w, t * h, Math.min(w, h), low, all);
     this.chain.draw(game, u * w, t * h, Math.min(w, h), low, this.all[0]!.under);
   }
 }

@@ -42,8 +42,8 @@ export class Lure {
   step(dt: number): void {
     const { game, bout } = this;
     const { me } = game;
-    // (first it is put together itself)
-    if (!me.load || game.magnets.holds(me)) return;
+    // (first it comes down itself)
+    if (!me.load || game.swaps.on) return;
     this.left -= dt;
     if (this.left <= 0) {
       if (this.there) this.blows();

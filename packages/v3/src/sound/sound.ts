@@ -25,9 +25,10 @@ const OWN = { fresh: 0.18, stale: 0.09, lasts: 0.9, more: 70 } as const;
 /** And how loud others are close by: in an arena one is to hear who it is that comes. */
 const THEIRS = { any: 0.13, foe: 0.2, mate: 0.07 } as const;
 /** All else goes down by so many decibels while something comes at the driver, the more the nearer it is,
- * by so many more for the bark that says when to jump, and by so many while there is a tune at home: what
- * matters is not made louder than all there is, the rest gives way to it. */
-const DIPS = { near: 5, barks: 6, tune: 4 } as const;
+ * by so many more for the bark that says when to jump, and by so many while there is a tune at home, the
+ * more the more lines of it there are: what matters is not made louder than all there is, the rest gives way
+ * to it. To come home with a lot is the best there is in a round, so then everything holds its breath. */
+const DIPS = { near: 5, barks: 6, tune: [3, 5, 8, 11, 13] } as const;
 /** How much of all there is goes on from where it comes together. */
 const LEVEL = 0.5;
 /** How loud the dog at the wheel growls: as it first hears something, and by the time that is there. */
@@ -1665,7 +1666,8 @@ export class Sound {
     // whom it only has a look at is not worth a growl yet
     if (!heed?.near) {
       growl.quiet(t);
-      dips(t < song.until ? DIPS.tune : 0, 0.16);
+      const plays = t < song.until;
+      dips(plays ? DIPS.tune[song.lines]! : 0, plays ? 0.06 : 0.25);
       tune.gain.setTargetAtTime(LEVEL, t, 0.3);
       return;
     }

@@ -1,6 +1,15 @@
 import type { Handle, Renderer } from '../engine/renderer';
 import type { Volume } from '../engine/volume';
-import { chain, hung, moved, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
+import {
+  chain,
+  hung,
+  moved,
+  mul,
+  rotation,
+  translation,
+  type Mat4,
+  type Vec3,
+} from '../engine/math';
 import type { Part, Vehicle } from '../models/kit';
 import type { Pose } from '../models/place';
 import type { Assembled } from '../work/jobs';
@@ -44,6 +53,10 @@ export function dropStock(r: Renderer, { models, frames }: Stock): void {
 /** One part of a vehicle on the road: it has blocks to lose, and can come off. */
 export class RigPart extends Solid {
   readonly joint: Mat4 = translation(0, 0, 0);
+  /** From a place about its vehicle, as that stands there still and level, to the same place in this part:
+   * in its own blocks, and as seen from the joint it turns about. */
+  readonly inside: Mat4;
+  private readonly within: Mat4;
   /** Left at home: it is not there, and does not come back. */
   off = false;
 
@@ -54,6 +67,13 @@ export class RigPart extends Solid {
     public frames: readonly Handle[],
   ) {
     super(model, translation(0, 0, 0));
+    const { at, pivot, flip } = part;
+    this.within = chain(
+      rotation(2, flip ? -Math.PI : 0),
+      translation(-at[0], -at[1], -at[2]),
+      on?.within ?? translation(0, 0, 0),
+    );
+    this.inside = chain(translation(...pivot), this.within);
   }
 }
 
@@ -122,6 +142,13 @@ export class Rig {
   }
 
   private at: Mat4 = translation(0, 0, 0);
+
+  /** Whatever is bolted on to a part goes where that goes, and turns and tips as it does: this takes a place
+   * about the vehicle, as it stands there still and level, to where that is now. */
+  bolts(name: string, out: Mat4): Mat4 {
+    const p = this.part(name);
+    return mul(p.m, p.inside, out);
+  }
 
   /** Where a part belongs, whether it is there or not. */
   hang({ part: p, on }: RigPart): Mat4 {
