@@ -334,12 +334,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`HOLDS`). Each is a file of its own: `fires.ts` (what grows or is of wood catches and burns on), `blades.ts` (fly
   flat over the ground at whoever is ahead, cut trees off, glance off stone), `raids.ts` (a plane that drops nine bombs up the road).
   Rivals say when to use one in `Rival`. A new one is a name in `ARMS`, its sign, its model and its file.
-- **Ten makes and a field of eight** (`GRID`, `FIELD` in game/game.ts): two sit out, others with each race. A make may
-  have wheels as high as a car (`climbs`, how high a hull it goes up on; game/rolling.ts makes the roof of the one
-  below ground for its wheels, holds that one down and grinds blocks out of it) or none (`kind: 'hover'`: it rests on
-  a cushion over the two highest corners of what is under it, so holes, mines and going off the road do not matter,
-  and it slides). A new make needs its `Spec`, an entry in `GARAGE`, a place in `GRID`, its `NOTES`, and a race by a
-  stand-in for a thumb on every track.
+- **Ten makes, and not all of them at once** (`GRID` in game/game.ts): eight in a race or a mission (`FIELD`), six as a rule in
+  an arena (game/field.ts); who sits out is others each time. A make may have wheels as high as a car (`climbs`, how high a
+  hull it goes up on; game/rolling.ts makes the roof of the one below ground for its wheels, holds that one down and grinds
+  blocks out of it) or none (`kind: 'hover'`: it rests on a cushion over the two highest corners of what is under it, so holes,
+  mines and going off the road do not matter, and it slides). A new make needs its `Spec`, an entry in `GARAGE`, a place in
+  `GRID`, its `NOTES`, and a race by a stand-in for a thumb on every track.
 - **V3 keeps the race about the driver.** Each rival has a `berth` near them that drifts (game/pack.ts) and a `pace`
   that eases off or hurries to be in it, less so where it can be seen; one that is blown up far behind comes back at
   the tail of the pack. Rivals' shots do a third of the harm (`GENTLE`), a hurt driver finds a repair in the next rows
@@ -367,7 +367,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
   ahead first; turn that when rivals got better or worse: `arms`, `minds` do most, `pace` next to nothing), and the golden bone
-  comes down nearer to whoever is behind; never where people are on both sides. Sides are mixed by weight (`Bout.side`).
+  comes down nearer to whoever is behind; never where people are on both sides. Both sides weigh about the same (`evened` in game/field.ts).
   Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
   fields each time, thirty or more of them (of two rounds one may well end 2,000 apart, so sixteen tell little): how
   much they gather and bring home, how long they stand still, and who wins (a new one a little more than half of them in
@@ -484,7 +484,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   are down nobody is `housed` (safe); whoever wants to know where somebody is asks `domed`. What pulls things down is the world's
   `air`, which a twist may change: read it, never keep it. A new one is a name in `TWISTS`, its `WORDS`, what it does, and why a
   rival cares (`TWISTED` in fetcher.ts). `?twist=rain,moon` has those two come up, `arms,ball` that weapon, `none` nothing. Judge
-  one by ten seconds of it beside the same ten without: if how those eight drive does not change, it is only a look (meteors were).
+  one by ten seconds of it beside the same ten without: if how all of them drive does not change, it is only a look (meteors were).
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all
@@ -589,7 +589,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   out from that, so it is kept on the phone (`kept().cup`) and told to friends in a few letters (`Plan.cup`). Everyone for
   themselves it is points for places, in teams the rounds a side has won and then its blocks; the last round counts
   double and a round is as long as one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
-  eight again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
+  ones again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
   `crowns(best, side)` puts up the podium (game/podium.ts, models/podium.ts), which stands on any world's ground and is
   looked at by a camera of its own. What one sees of it is ui/cups.ts (the first screen, the table), ui/standings.ts
   (between two rounds) and ui/podium.ts. Online whoever has the say tells the next round as the last one is over
@@ -790,6 +790,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   never run is slow, so while one picks a vehicle a `Rehearsal` fights a round nobody sees, on a mute chip (`?cold`: none). A picture leaves
   no lists behind and tells the chip nothing twice (`shows` in engine/gl.ts). Whoever comes back is a new `Vehicle`: ask `game.vehicles`.
   Judge by `n6/cpu.mjs`, `n7/glcalls.mjs`, and `n7/ten` in the tools, whole rounds on five kinds of phone, one with Safari's engine.
+- **In a V3 arena three play against three, and six where everyone is for themselves** (game/field.ts: `SIDES`, `ALONE`; races and
+  missions keep their eight). With eight, three or more others were in the picture for 19 to 31 per cent of a round, with six it is
+  7 to 14; a pitch half as big again does less than that, and with four it is empty. How many there are goes by how many play together
+  (`fieldOf`; `against` says it on the cards), who is with whom by what they weigh (`evened`). `?field=8` is as it was. Judge a change to
+  how many or how big by whole rounds (`tools/lab/size` in the shared folder): how often three or more others are in the picture, how
+  often whoever drives strikes and is struck, and for how long there is nobody.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

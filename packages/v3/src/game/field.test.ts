@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest';
 import { sideOf } from './bout';
-import { evened, fieldOf } from './field';
+import { against, evened, fieldOf } from './field';
 import { GARAGE, MAKES, type Make } from './garage';
 import { blankGame, party } from './testing';
 
@@ -37,6 +37,15 @@ test('everyone for themselves there are six, or as many as there are people', ()
   for (const [i, a] of from.entries())
     for (const b of from.slice(0, i))
       expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1200);
+});
+
+it('says on the cards of the arenas how many there will be, by how many play together', () => {
+  expect([1, 3, 4, 6, 8].map((n) => against('teams', n))).toEqual([
+    ...['3 against 3', '3 against 3', '4 against 4', '3 against 3', '4 against 4'],
+  ]);
+  expect([1, 6, 8].map((n) => against('solo', n))).toEqual([
+    ...['1 against 5', '1 against 5', '1 against 7'],
+  ]);
 });
 
 it('is as many as whoever plays alone asks for, and friends have the same on every phone', () => {

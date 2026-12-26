@@ -359,11 +359,11 @@ export const PLACES: readonly Readonly<Record<Rules, ArenaName>>[] = [
   { teams: 'gulch', solo: 'gulch-solo' },
   { teams: 'lake', solo: 'lake-solo' },
 ];
-/** What that is called, and in a few words what it is. */
+/** What that is called. */
 export const RULES = {
-  teams: { title: 'TEAMS', says: '3 against 3' },
-  solo: { title: 'FREE FOR ALL', says: '1 against 5' },
-} as const satisfies Record<Rules, { readonly title: string; readonly says: string }>;
+  teams: { title: 'TEAMS' },
+  solo: { title: 'FREE FOR ALL' },
+} as const satisfies Record<Rules, { readonly title: string }>;
 export const ARENA_NAMES = Object.keys(ARENAS) as ArenaName[];
 export const WORLD_NAMES: readonly WorldName[] = [...TRACK_NAMES, ...MISSION_NAMES, ...ARENA_NAMES];
 export const worldOf = (name: WorldName): World => WORLDS[name];
