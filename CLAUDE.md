@@ -820,7 +820,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Where the sun does
   not get to the light is blue, in which orange is brown: cubes of that give off a little of their own (`OWN` in engine/swarm.ts; `Swarm.lit` for more). Colour never says
   it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
-  and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot. Each for themselves a pile is of its make's colour, and a crown
+  and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot; far
+  off it stands under that and points up, or it would hide it (`UP` in ui/goals.ts). Each for themselves a pile is of its make's colour, and a crown
   is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
 - **In a round of a V3 arena there is one thing everybody is after: the golden bone** (game/bone.ts, its numbers at the top; game/bone-look.ts; `?bone=none`:
   never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
@@ -830,10 +831,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it
   for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone
   for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
-  For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands on the way between dome and middle, not in the corners,
-  and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. Judge a change by whole rounds with and without it, a new driver and a good one
-  (`tools/w/bone` in the shared folder): each side gets as many, who gets more of them wins two rounds in three and not all of them, no more than one in four gets
-  home with nobody near, and nobody goes without getting a block for longer than 6.5 s.
+  For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands two by two on the way between dome and middle, not in the
+  corners and not in a heap (whoever comes first has all of that), and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. It is that which
+  makes rounds calmer, not the bone: with it there is as much to watch as without. Judge a change by whole rounds with and without it, a new driver and a good one
+  (`tools/w/bone` in the shared folder): each side gets as many, whoever drives has had one in four rounds of five, one that gets home turns who is ahead in three rounds of
+  four, who gets more of them wins three in five and not all, no more than one in four gets home with nobody near, and nobody goes without a block for longer than 7 s as a
+  rule (8 on the moon and the lake).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.
