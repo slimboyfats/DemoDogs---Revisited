@@ -3,6 +3,7 @@ import { Lamps } from '../engine/lamps';
 import { Marks } from '../engine/marks';
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
+import type { List } from '../engine/swarm';
 import { Trodden } from '../engine/trodden';
 import { work, type Done, type Job } from '../work/jobs';
 import { Pool } from '../work/pool';
@@ -23,7 +24,7 @@ export class Blank {
   held = 0;
   drawn = 0;
   private readonly list = { add: (): number => this.drawn++, put: (): number => this.drawn++ };
-  readonly cubes = this.list;
+  readonly cubes = { ...this.list, takes: ({ n }: List): number => (this.drawn += n) };
   readonly puffs = this.list;
   readonly halos = this.list;
   readonly flights = { of: null };

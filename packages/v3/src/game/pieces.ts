@@ -2,11 +2,11 @@ import type { Bit, Weight } from '../engine/breaking';
 import { cube, sq } from '../engine/exact';
 import { chain, identity, translation, type Mat4, type Vec3 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { sent } from '../engine/spent';
+import { sent, spent } from '../engine/spent';
 import { Volume } from '../engine/volume';
 import { EARTH, type Air } from '../world/air';
 import type { Kind } from '../world/kinds';
-import { Solid, type Model } from '../world/solid';
+import { NO_BLOCKS, Solid, type Model } from '../world/solid';
 
 /** How many pieces lie about at once; the oldest crumble to make room. */
 const MOST = 70;
@@ -48,6 +48,8 @@ export class Piece extends Solid {
     weight: Weight,
     /** The picture that goes with it when it goes, if it is nobody else's. */
     private readonly mine: Handle | null,
+    /** And the blocks it began with, those of them that are nobody else's. */
+    private readonly lone: readonly Volume[],
   ) {
     super(model, m.slice());
     this.mid = weight.middle;
@@ -193,6 +195,10 @@ export class Piece extends Solid {
   override free(r: Renderer): void {
     super.free(r);
     if (this.mine) r.release(this.mine);
+    if (!this.lone.length) return;
+    for (const { cells } of this.lone) spent(cells);
+    this.vol = NO_BLOCKS;
+    this.under = undefined;
   }
 }
 
@@ -215,17 +221,19 @@ export class Pieces {
     const vol = new Volume(...bit.size, bit.cells);
     const h = this.r.upload(bit.mesh, PASS.picture | PASS.sun);
     sent(bit.mesh);
+    const bare = under?.part(bit.at, bit.size);
     const model: Model = {
       name: 'piece',
       vol,
-      under: under?.part(bit.at, bit.size),
+      under: bare,
       h,
       rough: null,
       count: bit.count,
       kind: { hold: 'loose', brittle, light },
       scale,
     };
-    return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h));
+    const lone = bare ? [vol, bare] : [vol];
+    return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h, lone));
   }
 
   /** A whole thing that comes loose as it is: what it was is gone from where it stood. `kind`: how
@@ -234,11 +242,16 @@ export class Pieces {
     const mine = s.own && s.h !== s.model.h ? s.h : null;
     const { vol, under, h, left: count } = s;
     const model: Model = { ...s.model, vol, under, h, rough: null, count, kind };
-    const p = new Piece(model, s.m, s.weight, mine);
+    const lone = s.own ? [vol] : [];
+    if (under && under !== s.model.under) lone.push(under);
+    const p = new Piece(model, s.m, s.weight, mine, lone);
     [p.per, p.due, p.by] = [s.per, s.due, s.by];
-    // the picture of it goes with the piece; what is left behind has nothing of its own
+    // the picture of it goes with the piece, and its blocks; what is left behind has nothing of its own
     if (s.rough && s.rough !== s.model.rough) this.r.release(s.rough);
     s.gone = true;
+    s.own = false;
+    s.vol = s.model.vol;
+    s.under = s.model.under;
     s.h = s.model.h;
     s.rough = s.model.rough;
     return this.add(p);

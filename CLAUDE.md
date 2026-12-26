@@ -798,6 +798,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
   is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in
   the stadium, never over a seventh (`see.mjs`, `pull.py`, `floors.mjs` in `tools/w/six/picture` of the shared folder).
+- **What V3 does hundreds of times a picture hands nothing over one by one.** A number with a fraction given to a function, a list to
+  swap two, a closure a cube: a browser has to clear each up, and runs such code twice as slow at first. So numbers go from list to list
+  (`List`, `Swarm.takes`); the build takes out swaps by lists (unlisted.ts) and puts the tables' numbers where they are used (numbers.ts);
+  `varies` changes in the practice fight all that will change. After each ten megabytes more a browser clears up everything and is late:
+  what breaks gives its blocks back (`Solid.free`). A big blow is shared out over steps (`NEXT` in game.ts, `BIG` in work/errands.ts).
+  Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

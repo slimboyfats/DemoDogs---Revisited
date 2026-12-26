@@ -53,4 +53,18 @@ describe('an errand', () => {
     expect(came).toEqual([2]);
     expect(cells.length).toBe(216);
   });
+
+  it('about something as big as a grandstand counts later than what was asked for after it', () => {
+    const { errands, came } = setUp(2);
+    const cells = new Uint8Array(1_000_000);
+    cells.fill(3, 0, 40);
+    const big: Job = { kind: 'shatter', cells, size: [100, 100, 100], n: 1, seed: 1 };
+    errands.do(big, ({ bits }) => came.push(10 + bits.length));
+    const cells2 = new Uint8Array(216).fill(3);
+    errands.do({ ...big, cells: cells2, size: [6, 6, 6] }, ({ bits }) => came.push(bits.length));
+    for (let i = 0; i < 5; i++) errands.step();
+    expect(came).toEqual([2, 1]);
+    errands.step();
+    expect(came).toEqual([2, 1, 11]);
+  });
 });
