@@ -11,7 +11,8 @@ const EYES = { far: 1000, side: 1.15, near: 260 } as const;
 const WIDE = 1500;
 /** Those that nobody drives let go what they have one after another where somebody sees it: so many
  * seconds after the last one that was to be seen, and after the last one that was meant for whoever
- * sees it. More: calmer, and less to get out of the way of. */
+ * sees it. More: calmer, and less to get out of the way of. And what is meant for them is let go before
+ * their eyes: one blow in four came from somebody who was not in the picture. */
 const TURNS = { seen: 3, meant: 2.4 } as const;
 /** For so many seconds after something great was over nothing great begins: gathering, which one knows by
  * heart, is what it stands out from. */
@@ -74,8 +75,9 @@ export class Stage {
     return game.people.every((p) => {
       const who = game.who(p);
       if (!p.alive) return true;
-      if (p === at) return game.time > (this.meant[who] ?? -Infinity) + TURNS.meant;
-      return !sight(p, v.x, v.y) || game.time > (this.seen[who] ?? -Infinity) + TURNS.seen;
+      const sees = sight(p, v.x, v.y) > 0;
+      if (p === at) return sees && game.time > (this.meant[who] ?? -Infinity) + TURNS.meant;
+      return !sees || game.time > (this.seen[who] ?? -Infinity) + TURNS.seen;
     });
   }
 

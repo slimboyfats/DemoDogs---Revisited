@@ -72,4 +72,18 @@ describe('what somebody would see', () => {
     expect(evens.shows(me)).toBe(1);
     expect(evens.draws(foe, 500, 0)).toBeLessThanOrEqual(evens.most);
   });
+
+  it('is who comes at them: they are worth less to those behind them', () => {
+    const { evens, all } = stands([500, 500], true);
+    const [me, , , , foe] = all as [Vehicle, Vehicle, Vehicle, Vehicle, Vehicle];
+    me.a = Math.PI / 2;
+    const [before, beside, behind] = [
+      [0, 400],
+      [400, 0],
+      [0, -400],
+    ].map(([x, y]) => evens.wants(Object.assign(foe, { x, y }), me)) as [number, number, number];
+    expect(before).toBeGreaterThan(beside * 1.5);
+    expect(beside).toBeGreaterThan(behind * 1.5);
+    expect(before).toBeLessThanOrEqual(evens.most);
+  });
 });

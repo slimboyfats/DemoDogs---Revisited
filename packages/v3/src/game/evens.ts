@@ -12,22 +12,22 @@ import type { Vehicle } from './vehicle';
 
 /** By how many cubes one has to be ahead for all of it: a side, and one who is on its own. */
 const FAR = { teams: 2000, solo: 700 } as const;
-/** How many a side of four that people are on may be ahead before the others mind: before they stop
- * easing off, before they are after whoever drives more than they are after anybody, and before they
- * wait less with what they let go. The last two do the most, and are what to turn when they have become
- * better or worse at something. Of `minds` 900 is the best there is, by a little: with 300 they are more
- * after whoever drives, and with 1500 after their mates instead. */
+/** How many a side that people are on may be ahead before the others mind: before they stop easing off,
+ * before they are after whoever drives more than they are after anybody, and before they wait less with
+ * what they let go. None of the three does much by itself: a thousand more or less was worth two or three
+ * in a hundred of all there is in a round, if that. */
 const GIVES = { pace: 200, minds: 900, arms: 0 } as const;
 /** And on one's own: with so many less than the best of those who drive have, the others go as fast as
- * they can go anyway. The best of seven has a lot more than most of them, so there is somebody to
+ * they can go anyway. The best of five has a lot more than most of them, so there is somebody to
  * catch up with however well one does. */
 const ALONE = 500;
 /** How much slower those go then that nobody drives, or faster if they are as far behind; how much
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
- * after somebody who drives. */
+ * after somebody who drives: with half of it whoever drives was struck four times a minute, and with
+ * a third more they were alone too much. */
 const PACE = 0.2;
 const RAIDS = 0.8;
-const HUNTS = 0.5;
+const HUNTS = 0.75;
 /** How much longer those that are ahead wait until they let something go at somebody, and for the next
  * missile once they have nothing; or how much less, if they are behind. */
 const WAITS = 0.6;
@@ -42,8 +42,12 @@ const BONE = 420;
  * who drive have before them is worth so much more to those that nobody does, against them or with
  * them, less and less up to so far off a place so far ahead of them. So more happens where one looks.
  * And so much more whoever drives is worth themselves: less, or all of it happens to them. */
-const DRAWS = { foes: 2.8, mates: 4.6, solo: 3, ahead: 500, on: 0, far: 1500 } as const;
+const DRAWS = { foes: 2.8, mates: 4.6, solo: 3, ahead: 500, on: 0, far: 2600 } as const;
 const THEM = { foes: 1.3, solo: 0.25 } as const;
+/** Whoever drives sees what comes from before them, and can do something about that: to one who is
+ * there they are worth so much more, and to one right behind them so much less (`Stage.may` has the same
+ * for what is let go at them). */
+const COMES = 0.7;
 /** Where that is: so far ahead, so many seconds of their way further on, and how far it reaches. */
 interface Before {
   readonly ahead: number;
@@ -58,7 +62,7 @@ const STAGE = { ahead: 380, on: 0.6, shows: 4, far: 700 } as const;
  * them has nothing to do with whoever drives, and it was two thirds of all there was to be seen. They are
  * worth nothing to one another right before those eyes, so they have it out elsewhere, or gather, and have
  * the more on them for whoever drives; and mates are not drawn there. More of any of it: more goes on. */
-const CALM = { shows: -1, mates: 0, foes: 2.8 } as const;
+const CALM = { shows: -1, mates: 0, foes: 4.5 } as const;
 /** Every so many seconds it looks how things stand. */
 const LOOKS = 0.5;
 
@@ -161,11 +165,14 @@ export class Evens {
   }
 
   /** And that at the most. */
-  readonly most = 1 + Math.max(DRAWS.foes, DRAWS.mates, DRAWS.solo);
+  readonly most = 1 + Math.max(DRAWS.foes, DRAWS.mates, DRAWS.solo, CALM.foes);
 
-  /** And how much more somebody is worth who drives. */
-  get wants(): number {
-    return 1 + (this.bout.teams ? THEM.foes : THEM.solo);
+  /** And how much more somebody is worth to one who drives. */
+  wants(v: Vehicle, o: Vehicle): number {
+    const [dx, dy] = [v.x - o.x, v.y - o.y];
+    // 1 right before them, -1 right behind
+    const before = (dx * Math.cos(o.a) + dy * Math.sin(o.a)) / (Math.hypot(dx, dy) || 1);
+    return (1 + (this.bout.teams ? THEM.foes : THEM.solo)) * (1 + COMES * before);
   }
 
   /** How much more one that nobody drives is worth to another one because somebody would see that. */

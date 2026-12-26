@@ -367,12 +367,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
-  ahead first; turn that when rivals got better or worse: `arms`, `minds` do most, `pace` next to nothing), and the golden bone
+  ahead first; none of the three does much by itself), and the golden bone
   comes down nearer to whoever is behind; never where people are on both sides. Both sides weigh about the same (`evened` in game/field.ts).
   Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
   fields each time, thirty or more of them (of two rounds one may well end 2,000 apart, so sixteen tell little): how
   much they gather and bring home, how long they stand still, and who wins (a new one a little more than half of them in
-  teams, and about 4th on one's own).
+  teams, and one in three on one's own, 2nd as a rule).
 - **In the arena blocks are easy to get, and lost only by a hard smash or a shot** (Joel: "the pick up of debree is to
   hard, it build to little to the car", then "you should only be able to steal when someone smashes hard or shoot you ,
   add missiles and other fitting weapons"). What somebody breaks, blows up or knocks off another is theirs (`owed` in
@@ -786,12 +786,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **In a V3 arena three play against three, and six where everyone is for themselves** (game/field.ts: `SIDES`, `ALONE`; races and
   missions keep their eight). With eight, three or more others were in the picture for 19 to 31 per cent of a round, with six it is
   7 to 14; a pitch half as big again does less than that, and with four it is empty. How many there are goes by how many play together
-  (`fieldOf`; `against` says it on the cards), who is with whom by what they weigh (`evened`). `?field=8` is as it was. Judge a change to
-  how many or how big by whole rounds (`tools/lab/size` in the shared folder): how often three or more others are in the picture, how
-  often whoever drives strikes and is struck, and for how long there is nobody.
+  (`fieldOf`), who is with whom by what they weigh (`evened`). `?field=8` is as it was. What is meant for whoever drives comes from where
+  they look (`COMES` in evens.ts, `Stage.may`): before that they never saw one blow in four coming. Judge a change by whole rounds
+  (`tools/lab/size` in the shared folder): how often three or more others are in sight, how often one strikes and is struck, how long there is nobody.
 - **In a round of a V3 arena there is one thing at a time to follow** (`Game.calms`; `?calm=none`: all at once, as it was): two thirds of what went on before one's eyes had
   nothing to do with whoever drives. `Stage` (game/stage.ts) says what may begin: what calls everybody (the golden bone, a twist, `Wonder.calls`) once it is `free`, six seconds after
-  the last one; and those nobody drives let go what they have one after another where one sees it (`may`). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what
+  the last one; and those nobody drives let go what they have one after another where one sees it, at whoever drives only from where they look (`may`). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what
   only tells of others, and what a colour or a number can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
   have to do with whoever plays here. Judge a change by `tools/w/follow` in the shared folder: what is none of one's own business, and two calls at once, get less, and what whoever
   drives does themselves (25 things a minute) does not: that is the charm of it.

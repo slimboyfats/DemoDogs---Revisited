@@ -29,10 +29,11 @@ describe('what may begin before the eyes of whoever drives', () => {
     // behind their back
     on.put(other, -700, 0, 0);
     expect(stage.may(other)).toBe(true);
-    // at them from there: that is another matter
-    expect(stage.may(other, on.me)).toBe(true);
-    stage.lets(other, on.me);
+    // but not at them from there: they would not know what struck them
     expect(stage.may(other, on.me)).toBe(false);
+    expect(stage.may(one, on.me)).toBe(true);
+    stage.lets(one, on.me);
+    expect(stage.may(one, on.me)).toBe(false);
     game.time += 2.7;
     expect(stage.may(one, on.me)).toBe(true);
     on.put(other, 500, -60, 0);
