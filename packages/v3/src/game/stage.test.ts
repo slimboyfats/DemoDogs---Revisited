@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Kind } from '../world/kinds';
 import type { Solid } from '../world/solid';
-import { matters } from './matters';
+import { drones, matters } from './matters';
 import { alone, aside, type Stage } from './testing';
 import type { Vehicle } from './vehicle';
 
@@ -282,5 +282,15 @@ describe('how much something matters to whoever plays here', () => {
     expect(matters(game, 280, 0, foe)).toBeGreaterThan(theirs);
     game.calm = false;
     expect(matters(game, 900, 0, foe, foe)).toBe(1);
+  });
+
+  it('has a mate at their side hardly heard as it drives along, and a rival as loud as ever', () => {
+    const { game, me } = alone();
+    const mate = game.vehicles.find((v) => v !== me && !game.foes(v, me))!;
+    const foe = game.vehicles.find((v) => game.foes(v, me))!;
+    expect([me, foe].map((v) => drones(game, v))).toEqual([1, 1]);
+    expect(drones(game, mate)).toBeLessThan(0.5);
+    game.calm = false;
+    expect(drones(game, mate)).toBe(1);
   });
 });

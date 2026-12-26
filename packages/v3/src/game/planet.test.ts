@@ -1,7 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
+import type { Renderer } from '../engine/renderer';
+import { Swarm, type List } from '../engine/swarm';
 import type { Fetcher } from './fetcher';
 import { FULL } from './load';
+import type { Planet } from './planet';
 import { alone, aside, blankGame, foeOf, type Stage } from './testing';
 import { idle, type Vehicle } from './vehicle';
 
@@ -44,6 +48,20 @@ describe('what a side has brought home', () => {
     // what comes after that fills the hole
     for (let i = 0; i < 90; i++) planet.takes(x + 60, y, 40, 3, i);
     expect(planet.r).toBe(r);
+  });
+
+  it('has whoever brings it hear one tune for all of that, and nothing for each block', () => {
+    stage.again('bruiser');
+    const { game, me } = stage;
+    const { x, y } = game.bout!.home(me)!;
+    stage.put(me, x, y, 0);
+    stage.loads(me, 300);
+    const noise = vi.spyOn(game, 'noise');
+    stage.goes(3, () => ({}));
+    expect(me.load!.n).toBe(0);
+    const heard = noise.mock.calls.filter(([what]) => ['home', 'stack', 'stick'].includes(what));
+    expect(heard.map(([what, , , , voice]) => [what, voice])).toEqual([['home', 300]]);
+    noise.mockRestore();
   });
 
   it('takes more than there is room for on it', () => {
@@ -286,5 +304,130 @@ describe('a pile', () => {
       return print(stage);
     };
     expect(one()).toEqual(one());
+  });
+});
+
+describe('what one sees of a planet', () => {
+  let stage: Stage;
+  beforeAll(() => {
+    stage = alone();
+  });
+
+  /** Where each of its cubes is drawn, how big, and what it looks like. */
+  type Seen = readonly [x: number, y: number, z: number, big: number, paint: number];
+  /** What a picture has of it, seen from there and with whoever drives there. */
+  function seen(planet: Planet, eye: Vec3, me: Vec3): Seen[] {
+    const all: Seen[] = [];
+    const takes = ({ n, floats: f, bytes: b }: List): void => {
+      for (let o = 0; o < n * 8; o += 8)
+        all.push([f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]!, b[o + 7]!]);
+    };
+    const r = { sees: () => true, cubes: { takes }, halos: { add: () => 0 } };
+    planet.draw(r as unknown as Renderer, eye, me);
+    return all;
+  }
+  /** How far each is off the way from the one to the other. */
+  function off([ex, ey, ez]: Vec3, [cx, cy, cz]: Vec3, [x, y, z]: Seen): number {
+    const [wx, wy, wz] = [ex - cx, ey - cy, ez - cz];
+    const t = ((x - cx) * wx + (y - cy) * wy + (z - cz) * wz) / (wx * wx + wy * wy + wz * wz);
+    const u = Math.max(0, Math.min(1, t));
+    return Math.hypot(x - cx - wx * u, y - cy - wy * u, z - cz - wz * u);
+  }
+  /** Only its ball, and what is on its way there: nothing of the belt that goes round it for good. */
+  const ball = (planet: Planet, all: Seen[]): Seen[] =>
+    all.filter(
+      ([x, y, z]) => Math.hypot(x - planet.x, y - planet.y, z - planet.high) < planet.r * 1.2,
+    );
+
+  it('is whole, but for whoever drives behind it, whom one sees all the while', () => {
+    const planet = stage.has(0, 6000);
+    const { game } = stage;
+    const { x, y, r } = planet;
+    game.time += 2;
+    planet.step();
+    /** So far past its middle, away from the eye, which is behind them and high up. */
+    const past = (d: number): [Vec3, Vec3] => [
+      [x - 210 + d, y, 130],
+      [x + d, y, 25],
+    ];
+    const before = ball(planet, seen(planet, ...past(-r * 3)));
+    expect(before.length).toBeGreaterThan(1000);
+    expect(Math.min(...before.map((it) => it[3]))).toBeGreaterThan(4);
+    // under the middle of it there is room for them, and the rest is there
+    game.time += 0.1;
+    const under = ball(planet, seen(planet, ...past(0)));
+    expect(under.length).toBeGreaterThan(before.length * 0.7);
+    expect(under.length).toBeLessThan(before.length);
+    // it opens, and within a moment nothing of it is before them
+    for (let i = 0; i < 12; i++) {
+      game.time += 0.025;
+      const [eye, me] = past(60);
+      const now = ball(planet, seen(planet, eye, me));
+      expect(Math.min(...now.map((it) => off(eye, me, it)))).toBeGreaterThan(12);
+      if (i > 9) expect(now.length).toBeLessThan(before.length * 0.45);
+    }
+    // and it is whole again once they are elsewhere
+    for (let i = 0; i < 20; i++) {
+      game.time += 0.025;
+      seen(planet, ...past(-r * 3));
+    }
+    expect(ball(planet, seen(planet, ...past(-r * 3)))).toHaveLength(before.length);
+  });
+
+  it('has a whole load come in one stream, and only a few go round it first', () => {
+    stage.again('bruiser');
+    const { game, me } = stage;
+    const { x, y } = game.bout!.home(me)!;
+    const planet = stage.has(me.team, 3000);
+    stage.put(me, x, y, 0);
+    stage.loads(me, 1500);
+    let [most, all] = [0, 0];
+    for (let i = 0; i < 240; i++) {
+      stage.goes(1 / 120, () => ({}));
+      const [round, up] = [planet['circling'].n, planet['rising'].n];
+      most = Math.max(most, round);
+      all = Math.max(all, up);
+    }
+    expect(most).toBeGreaterThan(40);
+    expect(most).toBeLessThanOrEqual(70);
+    expect(all).toBeGreaterThan(300);
+    expect(me.load!.n).toBe(0);
+    // all of them have got there
+    stage.goes(1.5, () => ({}));
+    expect([planet['circling'].n, planet['rising'].n]).toEqual([0, 0]);
+    expect(planet.n).toBe(4500);
+    expect(planet['here'].reduce((n, is) => n + is, 0)).toBe(4500);
+  });
+
+  it('is of gold for a while when a golden bone is home', () => {
+    const planet = stage.has(0, 3000);
+    const { game } = stage;
+    game.time += 2;
+    planet.step();
+    const [eye, me]: [Vec3, Vec3] = [
+      [planet.x - 600, planet.y, 200],
+      [planet.x - 400, planet.y, 30],
+    ];
+    const gilt = [M.gold, M.goldLight].flatMap((m) => [0, 1, 2, 3].map((k) => Swarm.paint(m, k)));
+    // (the fourth part says how much light it gives off, and no more)
+    const colour = (paint: number): number => paint & 0xffffff;
+    const golden = new Set(gilt.map(colour));
+    const part = (): number => {
+      const all = ball(planet, seen(planet, eye, me));
+      return all.filter((it) => golden.has(colour(it[4]))).length / all.length;
+    };
+    expect(part()).toBe(0);
+    planet.gilds(planet.x - 150, planet.y, 60, 2000);
+    expect(planet.n).toBe(5000);
+    const later = (s: number): number => {
+      game.time += s;
+      planet.step();
+      return part();
+    };
+    expect(later(1.4)).toBeGreaterThan(0.9);
+    const some = later(1.8);
+    expect(some).toBeGreaterThan(0.2);
+    expect(some).toBeLessThan(0.8);
+    expect(later(1.4)).toBe(0);
   });
 });
