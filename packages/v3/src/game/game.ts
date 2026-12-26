@@ -786,7 +786,8 @@ export class Game {
       const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
       const driven = i >= this.first;
       // whoever drives stands there in the colours of what they picked, until it begins
-      const v = this.build(m, p.x, p.y, p.a, driven ? null : this.bout?.side(i));
+      const side = driven || !this.bout ? null : this.sides.livery(this.bout.side(i));
+      const v = this.build(m, p.x, p.y, p.a, side);
       v.driven = driven;
       this.bout?.joins(v, i);
       this.vehicles.push(v);
@@ -953,13 +954,12 @@ export class Game {
   }
 
   /** What one looks like in a round: in the colours of its side, if there are sides. */
-  painted({ name, team }: Vehicle): Stock {
-    return this.stocks.of(name, this.finery.coat(name), this.sides.livery(team));
+  painted(v: Vehicle): Stock {
+    return this.stocks.of(v.name, this.finery.coat(v.name), this.sides.coat(v));
   }
 
-  /** `team`: whose side it is on, if there are sides; null: in its own colours. */
-  build(make: Kin, x: number, y: number, a: number, team: number | null = 0): Vehicle {
-    const side = team === null ? null : this.sides.livery(team);
+  /** `side`: in the colours of that one, or in its own. */
+  build(make: Kin, x: number, y: number, a: number, side: number | null = null): Vehicle {
     const stock = this.stocks.of(make, this.finery.coat(make), side);
     const v = new Vehicle(make, GARAGE[make].spec, stock, x, y, a);
     for (const q of v.rig.parts) this.owners.set(q, v);
@@ -1942,7 +1942,7 @@ export class Game {
     }
     for (const s of v.rig.parts) s.free(this.r);
     const p = this.bout?.back(i) ?? this.spare(i);
-    const n = this.build(e.make, p.x, p.y, p.a, v.team);
+    const n = this.build(e.make, p.x, p.y, p.a, this.sides.coat(v));
     n.driven = v.driven;
     if (this.bout) {
       this.bout.joins(n, i);

@@ -28,6 +28,8 @@ describe('whose something is, where two sides play', () => {
     if (v.stock === stocks.there(make)) return 'own';
     return [0, 1].find((k) => v.stock === stocks.there(make, k))!;
   };
+  /** And in whose it should be: whoever plays here has what they picked. */
+  const due = (v: Vehicle): number | 'own' => (v === stage.game.me ? 'own' : v.team);
 
   /** A round of two who play together against others, twelve seconds of it. */
   const round = (sides: boolean): number => {
@@ -43,19 +45,33 @@ describe('whose something is, where two sides play', () => {
     return game.print;
   };
 
-  it('people wear their own colours till the round begins, and those of their side from then on', () => {
+  it('people wear their own colours till the round begins; then all but the one here have those of their side', () => {
     const { game } = stage;
     game.lineUp({ crew: CREW, mine: 0, seed: 3, rivals: 1 });
     expect(CREW.map((_, k) => coat(member(game, k)))).toEqual(['own', 'own']);
     game.begin(1);
-    expect(game.vehicles.map(coat)).toEqual(game.vehicles.map((v) => v.team));
+    expect(game.vehicles.map(coat)).toEqual(game.vehicles.map(due));
+    expect(coat(member(game, 1))).toBe(0);
     expect(new Set(game.vehicles.map((v) => v.team))).toEqual(new Set([0, 1]));
+  });
+
+  it('whoever picked something that is orange or blue by itself has the colours of their side too', () => {
+    const { game } = stage;
+    const begins = (make: Make): number | 'own' => {
+      game.lineUp({ crew: [make, 'skitter'], mine: 0, seed: 3, rivals: 1 });
+      game.begin(1);
+      return coat(game.me);
+    };
+    expect((['mule', 'hauler', 'wasp'] as const).map(begins)).toEqual([0, 0, 'own']);
+    game.stocks.mine = false;
+    expect(begins('wasp')).toBe(0);
+    game.stocks.mine = true;
   });
 
   it('is only to be looked at: a round goes the same way without', () => {
     const painted = round(true);
     // whoever was blown up is back in the same colours
-    expect(stage.game.vehicles.map(coat)).toEqual(stage.game.vehicles.map((v) => v.team));
+    expect(stage.game.vehicles.map(coat)).toEqual(stage.game.vehicles.map(due));
     expect(round(false)).toBe(painted);
     expect(new Set(stage.game.vehicles.map(coat))).toEqual(new Set(['own']));
     stage.game.stocks.sides = true;

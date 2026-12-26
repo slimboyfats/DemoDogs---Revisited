@@ -253,8 +253,11 @@ const LIST = {
   stripe: { color: '#25262b', rough: 0.45, grain: 0.2 },
   stripeLight: { color: '#f1f0ea', rough: 0.4, grain: 0.06 },
   // the floor of a home, so pale that whoever is of its side stands out on it
+  homeWhite: { color: '#f6f9ff', rough: 1, grain: 0.05 },
   homeBlue: { color: '#d8e6fa', rough: 1, grain: 0.05 },
+  homeBlueDeep: { color: '#a3c6f5', rough: 1, grain: 0.05 },
   homeOrange: { color: '#fde6cf', rough: 1, grain: 0.05 },
+  homeOrangeDeep: { color: '#ffc48c', rough: 1, grain: 0.05 },
   /** What lies about to be had (fx/loot.ts). */
   sweetPink: { color: '#ff6fb8', rough: 0.8, grain: 0.05 },
   sweetAqua: { color: '#3fe0d8', rough: 0.8, grain: 0.05 },

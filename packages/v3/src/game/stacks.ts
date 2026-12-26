@@ -154,8 +154,8 @@ export class Stacks {
     this.rises = rises(has, teams ? [bout!.score(0), bout!.score(1)] : null);
     this.began = game.time;
     this.at = new Spot(game);
-    this.cast = vehicles.map(({ name, team }) =>
-      game.build(name, this.at.x, this.at.y, this.at.a, team),
+    this.cast = vehicles.map((v) =>
+      game.build(v.name, this.at.x, this.at.y, this.at.a, game.sides.coat(v)),
     );
     const half = this.width / 2;
     let high = -Infinity;
