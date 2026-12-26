@@ -965,6 +965,26 @@ export class Effects {
     }
   }
 
+  /** A can of a row that somebody flies through: a few big cubes that go along with them. */
+  pops(x: number, y: number, z: number, vx: number, vy: number): void {
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + this.p;
+      const out = 60 + this.p * 60;
+      this.bit({
+        x: x + Math.cos(a) * 8,
+        y: y + Math.sin(a) * 8,
+        z: z + this.n * 8,
+        vx: vx * 0.8 + Math.cos(a) * out,
+        vy: vy * 0.8 + Math.sin(a) * out,
+        vz: 30 + this.p * 90,
+        size: 4.5 + this.p * 3,
+        life: 0.34 + this.p * 0.16,
+        m: i % 3 ? M.petalYellow : M.white,
+        fall: 160,
+      });
+    }
+  }
+
   /** Coloured paper over the finish. */
   confetti(x: number, y: number, z: number, n: number): void {
     const looks = [M.kerbRed, M.petalYellow, M.blue, M.green, M.white, M.pink, M.orange];

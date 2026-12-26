@@ -28,6 +28,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { arch, bend, both, RISES } from './rows';
 import { Ways } from './ways';
 import type { Laid, Lie } from './yard';
 
@@ -79,22 +80,16 @@ const ROCKS = [
   [1500, -1330],
 ] as const;
 
-const BIG_PADS = [
+const PADS = [
   [1990, 1475],
   [1990, -1475],
   [0, 2153],
 ] as const;
-const SMALL_PADS = [
-  [420, 0],
-  [1420, 0],
-  [BASE.x - 380, BASE.y],
-  [GLASS.x + 320, GLASS.y],
-  [DISH.x - 420, DISH.y],
-  [FUEL.x - 330, FUEL.y + 140],
-  [2360, 420],
-  [2590, -620],
-  [0, 1500],
-] as const;
+/** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
+const CANS = both([
+  arch([1850, -100], [900, -760], [190, -640], RISES.moon),
+  bend([1840, 90], [1560, 130], [1240, 560]),
+]);
 
 export const MOON_BASE: Arena = {
   whole: WHOLE,
@@ -105,7 +100,7 @@ export const MOON_BASE: Arena = {
   beyond: beyond(),
   // a strip of the black sky stands over the rim, and whoever jumps goes up into it
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [BASE.x, BASE.y - 130],
@@ -114,7 +109,8 @@ export const MOON_BASE: Arena = {
     [2443, -850],
     [FUEL.x - 560, FUEL.y + 330],
   ]),
-  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  pads: spots(PADS),
+  rows: CANS,
   burgled: true,
 };
 
