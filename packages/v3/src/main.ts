@@ -193,11 +193,11 @@ let site0: Site | null = null;
 if (!query.has('show')) {
   curtain(first);
   site0 = site(first, builds, [...rides(ride), ...hatOf(wearOf(set.stash.wears).hat)]);
-  await pool.there;
 }
-
+// (while the builders are on their way there is nothing to do but this)
 for (const c of document.querySelectorAll<HTMLCanvasElement>('.logo'))
   logo(c, Math.min(300, innerWidth * (innerWidth > innerHeight ? 0.29 : 0.62)));
+if (site0) await pool.there;
 
 const canvas = $<HTMLCanvasElement>('#view');
 // a phone takes the picture away from a page that was left for a while

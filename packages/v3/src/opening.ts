@@ -23,16 +23,18 @@ const EACH = 12;
 const MOST = 8;
 /** How far about what one drives the ground is there from the first picture on, in blocks. */
 const NEAR = 230;
-/** The domes swell up as soon as what one drives has come down: how long that takes, how much later the
- * second one begins, and how much too big they get. */
+/** The domes swell up with all the rest: how long that takes, how much later the second one begins, and
+ * how much too big they get. */
 const SWELLS = { takes: 0.75, apart: 0.16, swing: 1.6 } as const;
 /** For so many seconds at the most one waits for a moment in which nothing moves. */
 const WAITS = 0.35;
 const IDLE = idle();
 
 /**
- * An arena in which nobody plays yet: what one drives stands on its lawn, and all the rest is still being
- * built and comes up round it (world/rising.ts). That is the first thing one sees, long before there is a
+ * An arena in which nobody plays yet: what one drives stands on its lawn from the first picture on, whole
+ * and in full sight, and all the rest is still being built and comes up round it (world/rising.ts). (It
+ * came down out of the sky at first, and as the page has much to do just then it hung behind the name of
+ * the game for half a second.) That is the first thing one sees, long before there is a
  * game (game/game.ts), as that asks for all that a round ever has need of; and one may look at another
  * vehicle meanwhile. As soon as all of that is made the game takes over, and nobody sees that it does.
  */
@@ -42,9 +44,9 @@ export class Opening implements Seen {
   /** Nothing comes at anybody yet. */
   readonly ears = { leans: false };
   me: Vehicle;
-  /** Seconds since one sees it, and when it came down. */
+  /** Seconds since one sees it, and since when the rest comes up. */
   time = 0;
-  private down = Infinity;
+  private up = Infinity;
   private readonly fx: Effects;
   private readonly hats: Hats;
   private readonly chase = new Chase(this);
@@ -77,16 +79,16 @@ export class Opening implements Seen {
     return this.me;
   }
 
-  /** Another vehicle stands there. */
+  /** Another vehicle comes down there. */
   looks(make: Make): void {
-    if (make !== this.me.name) this.me = this.stands(make);
+    if (make !== this.me.name) this.me = this.stands(make, DROP);
   }
 
-  private stands(make: Make): Vehicle {
+  private stands(make: Make, drop = 0): Vehicle {
     const { x, y, a } = this.bout.arena.poses;
     const v = new Vehicle(make, GARAGE[make].spec, this.stock(make), x, y, a);
     v.rig.bare();
-    v.z = this.world.height(x, y) + DROP;
+    v.z = this.world.height(x, y) + drop;
     return v;
   }
 
@@ -112,6 +114,8 @@ export class Opening implements Seen {
     this.on = true;
     this.each = each;
     this.draw();
+    this.world.grow();
+    this.up = 0;
     requestAnimationFrame((t) => {
       this.last = t;
       requestAnimationFrame(this.goes);
@@ -141,7 +145,7 @@ export class Opening implements Seen {
     for (; this.due >= STEP; this.due -= STEP) this.step();
     this.draw(dt);
     this.each(dt);
-    const stands = this.time > this.down + SWELLS.takes;
+    const stands = this.time > this.up + SWELLS.takes;
     if (stands && (this.time > this.till || this.world.calm)) this.calms?.();
   };
 
@@ -149,12 +153,7 @@ export class Opening implements Seen {
     const { me, fx, world } = this;
     this.time += STEP;
     const thump = me.step(DT, IDLE, (x, y) => world.height(x, y));
-    // it comes down, and with that all the rest comes up
-    if (thump > 0) {
-      fx.thump(me.x, me.y, me.z, thump, world.land.top(me.x, me.y));
-      world.grow();
-      this.down = Math.min(this.down, this.time);
-    }
+    if (thump > 0) fx.thump(me.x, me.y, me.z, thump, world.land.top(me.x, me.y));
     this.chase.poses(STEP);
     fx.step(DT);
   }
@@ -184,7 +183,7 @@ export class Opening implements Seen {
     const { r, me, world, time } = this;
     if (worldOf(world.name).rules !== 'teams') return;
     for (const [k, h] of this.bout.arena.homes.entries()) {
-      const on = (time - this.down) / SWELLS.takes - k * SWELLS.apart;
+      const on = (time - this.up) / SWELLS.takes - k * SWELLS.apart;
       if (on <= 0) continue;
       const big = 1 - down(on, SWELLS.swing);
       r.domes.add(domeOver(k, { ...h, r: h.r * big }, me, eyeOf(cam)));
