@@ -6,6 +6,20 @@ export interface Target {
   readonly h: number;
 }
 
+/** Those that never were at work so far. */
+const fresh = new Set<Program>();
+
+/** Have one of them told what it has need of, if there is any that is ready by now: to ask whether it came out
+ * well keeps the page waiting, and so a picture that is the first to draw with it. Whether there was one. */
+export function primes(): boolean {
+  for (const p of fresh) {
+    if (!p.done) continue;
+    p.use();
+    return true;
+  }
+  return false;
+}
+
 /** One program, with the places of its uniforms looked up once. */
 export class Program {
   private readonly at = new Map<string, WebGLUniformLocation | null>();
@@ -42,6 +56,7 @@ export class Program {
       return s;
     });
     gl.linkProgram(this.p);
+    fresh.add(this);
   }
 
   /** Whether it is ready to draw, as far as the browser can tell without waiting for it. */
@@ -58,6 +73,7 @@ export class Program {
     if (held.program !== p) gl.useProgram((held.program = p));
     if (this.ready) return this;
     this.ready = true;
+    fresh.delete(this);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       const said = [...this.shaders.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)];
       throw new Error(`${this.name}: ${said.filter(Boolean).join(' ')}`);

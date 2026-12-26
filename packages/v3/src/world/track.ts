@@ -37,10 +37,21 @@ export function kerbRuns(course: Course): readonly Stretch[] {
 
 /**
  * The line cars take: wide into a bend, over to the inside in the middle, wide out of it. How far
- * to the left of the road's middle, for every eighth block of a lap.
+ * to the left of the road's middle, for every eighth block of a lap. It is worked out once somebody asks: in an
+ * arena nobody does.
  */
 export function racingLine(course: Course): (s: number) => number {
   const n = Math.round(course.length / 8);
+  let line: Float32Array | null = null;
+  return (s) => {
+    line ??= lineOf(course, n);
+    const f = (course.wrap(s) / course.length) * n;
+    const i = Math.floor(f);
+    return line[i % n]! + (line[(i + 1) % n]! - line[i % n]!) * (f - i);
+  };
+}
+
+function lineOf(course: Course, n: number): Float32Array {
   const line = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     let d = 0;
@@ -57,11 +68,7 @@ export function racingLine(course: Course): (s: number) => number {
     }
     line[i] = Math.max(-HALF + 24, Math.min(HALF - 24, d));
   }
-  return (s) => {
-    const f = (course.wrap(s) / course.length) * n;
-    const i = Math.floor(f);
-    return line[i % n]! + (line[(i + 1) % n]! - line[i % n]!) * (f - i);
-  };
+  return line;
 }
 
 /** Two black lines a car left in a bend: where along the lap, how far off the line cars take where
