@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, test } from 'vitest';
+import { beforeAll, describe, expect, it, test, vi } from 'vitest';
 import type { Bone } from './bone';
 import { COMES, WORTH } from './bone';
 import type { Catfish } from './catfish';
@@ -106,10 +106,16 @@ describe('the golden bone', () => {
     expect(p.n - before).toBeGreaterThanOrEqual(WORTH.teams);
     expect([bone().state, bone().out]).toEqual(['none', false]);
     expect(bone().home[me.team]).toBe(1);
+    // (all else has its turn before the next one: stage.ts)
+    vi.spyOn(bout!.twists, 'later', 'get').mockReturnValue(false);
+    const flies = vi.spyOn(bout!.great!, 'going', 'get').mockReturnValue(true);
+    goes(0.1);
+    flies.mockReturnValue(false);
     goes(COMES.rests - 1);
     expect(bone().out).toBe(false);
     goes(3);
     expect(bone().out).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('is on the roof of whoever smashes the one who has it, and stays on in a small bump', () => {
@@ -120,6 +126,29 @@ describe('the golden bone', () => {
     expect(bone().holder).toBe(foe());
     // whoever has just lost it does not have it back at once by touching it
     expect(bone().state).toBe('held');
+  });
+
+  it('has whoever has it told who comes at them, in time to jump over that one', () => {
+    const me = held(200);
+    const f = foe();
+    const comes = (): number | null => bone().comes(me)?.in ?? null;
+    stage.put(f, me.x - 420, me.y, 0, 100);
+    expect(comes()).toBe(null);
+    stage.put(f, me.x - 420, me.y, Math.PI, 450);
+    expect(comes()).toBe(null);
+    stage.put(f, me.x - 420, me.y, 0, 450);
+    expect(comes()).toBeGreaterThan(0.6);
+    expect(comes()).toBeLessThan(1);
+    expect(bone().comes(mate())).toBe(null);
+    f.boost = 1;
+    while (comes()! > 0.35) goes(0.02, {}, [f]);
+    goes(0.05, { jump: true }, [f]);
+    goes(0.8, {}, [f]);
+    expect([bone().holder, me.load!.n]).toEqual([me, 200]);
+    // nobody of their own side is told of
+    stage.put(f, me.x - 1900, me.y, 0);
+    stage.put(mate(), me.x - 420, me.y, 0, 450);
+    expect(comes()).toBe(null);
   });
 
   it('is not to be had off somebody by one of their own side', () => {
@@ -321,6 +350,8 @@ test('on the lake the catfish is after whoever has it, and lets go of a place wi
   on.goes(COMES.takes + 0.1, still);
   expect([b.holder, fish.holder]).toEqual([me, me]);
   expect(fish.does).toBe('hunts');
+  // the map has one mark for both
+  expect([...fish.marks()].map((m) => m.told)).toEqual([true]);
   // whoever stays where they are is swallowed, and there it lies
   for (let i = 0; i < 60 && me.alive; i++) on.goes(0.2, still);
   expect(me.alive).toBe(false);

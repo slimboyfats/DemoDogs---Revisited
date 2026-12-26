@@ -7,6 +7,7 @@ import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Throw } from './throws';
 import type { Vehicle } from './vehicle';
+import type { Coming } from './wonder';
 
 /** When they come: the first one so many seconds after the start, the next so many after one is home or
  * gone, and none with fewer seconds left than that. Less of `rests`: there is always one, and nobody has
@@ -50,6 +51,9 @@ const LEAVES = { within: 600, fast: 120, near: 260, late: 1 } as const;
 
 /** From so near on whoever is on the way there is about to get it. */
 const SEEKS = 900;
+/** All of the others are after whoever has it, so that one is told who comes at them, if it is that fast, and so
+ * many seconds before they are there. */
+const CHASED = { from: 140, soon: 1.5 } as const;
 /** Whoever has it is on the way home, so the others do not run after them but cut them off: that is how fast both of
  * them are, and no nearer to the dome than so. From so near on one goes for them as for anybody. */
 const CUTS = { fast: 470, least: 380, before: 60, from: 420 } as const;
@@ -157,10 +161,11 @@ export class Bone {
     if (this.age > LASTS && (this.state === 'lies' || this.state === 'held')) this.bursts();
   }
 
-  /** Whether one may set out now: there is time for it, and nothing else that is great goes on. */
+  /** Whether one may set out now: there is time for it, nothing else that is great goes on, and that has
+   * had its turn since the last one. */
   private may(): boolean {
     const { bout } = this;
-    return bout.left > COMES.last && !bout.twists.on && bout.stage.free;
+    return bout.left > COMES.last && !bout.twists.on && bout.stage.again;
   }
 
   /** The next one is on its way: as near to the one side as to the other, or nearer to whichever is behind. */
@@ -506,6 +511,21 @@ export class Bone {
     const { x, y } = this.state === 'flies' ? this.to! : this;
     if (Math.hypot(x - v.x, y - v.y) > SEEKS) return false;
     return v.driven ? this.heads(v, x, y, SEEKS) : this.bout.thieves.heads(this.game.who(v), x, y);
+  }
+
+  /** Who comes at somebody that has it, and is there first. */
+  comes(v: Vehicle): Coming | null {
+    if (v !== this.holder || this.state !== 'held') return null;
+    let is: Coming | null = null;
+    for (const o of this.game.vehicles) {
+      if (!this.bout.foes(v, o) || !o.alive || o.away || o.taken) continue;
+      const [dx, dy] = [v.x - o.x, v.y - o.y];
+      const far = Math.hypot(dx, dy) || 1;
+      const nearer = ((o.vx - v.vx) * dx + (o.vy - v.vy) * dy) / far;
+      const left = Math.max(0, far - o.spec.hull.long - v.spec.hull.long) / nearer;
+      if (nearer > CHASED.from && left < (is?.in ?? CHASED.soon)) is = { x: o.x, y: o.y, in: left };
+    }
+    return is;
   }
 
   /** Where one gets to whoever has it, on their way home; null: one is with them, or they have no home. */

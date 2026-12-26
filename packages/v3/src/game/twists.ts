@@ -78,7 +78,7 @@ export class Twists {
   /** Those of this round, dealt as it begins, and when they come. */
   private dealt: { readonly is: Twist; readonly at: number }[] | null = null;
   /** One whose time has come, and that waits until nothing else great is on. */
-  private waits: Twist | null = null;
+  waits: Twist | null = null;
   private place = { x: 0, y: 0 };
   private due = 0;
   private readonly target: Handle;
@@ -97,6 +97,19 @@ export class Twists {
   /** Seconds since it began: less than none while it is only told. */
   private get goes(): number {
     return this.game.time - this.since - TELLS;
+  }
+
+  /** Whether there is one yet to come in this round. */
+  get later(): boolean {
+    return this.near(Infinity);
+  }
+
+  /** Whether one is to come in so many seconds, or as soon as there is room for it. */
+  near(secs: number): boolean {
+    const { dealt, waits, bout } = this;
+    return (
+      waits !== null || (dealt?.some(({ at }) => bout.left > at && bout.left < at + secs) ?? false)
+    );
   }
 
   /** Whether that is what goes on now. */

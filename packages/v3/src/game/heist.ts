@@ -166,7 +166,8 @@ export class Heist implements Wonder {
     after[who] = null;
     if (this.clock < (this.sated[who] ?? 0)) return null;
     // there is enough going on
-    const quiet = this.clock > this.calm && !bout.twists.on && !bout.drops.prize && bout.stage.free;
+    const quiet =
+      this.clock > this.calm && !bout.twists.on && !bout.drops.prize && bout.stage.opens;
     let best: { readonly t: Train; readonly x: number; readonly y: number } | null = null;
     let least = Infinity;
     for (const t of this.all) {

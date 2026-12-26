@@ -78,6 +78,89 @@ describe('what may begin before the eyes of whoever drives', () => {
     expect(news.some((n) => n.tone === 'bad')).toBe(false);
   });
 
+  it('is the golden bone again only once what the arena has of its own and the twist had their turn', () => {
+    const { game } = alone('bruiser', 'gulch');
+    const { stage, twists, bone, great } = game.bout!;
+    const [, train] = great!.parts!;
+    /** So many seconds after a bone was home. */
+    const home = (seconds: number): void => {
+      bone!.state = 'held';
+      stage.step();
+      bone!.state = 'none';
+      game.time += seconds;
+    };
+    // that comes first of all
+    expect([stage.free, stage.again, stage.opens]).toEqual([true, true, false]);
+    home(1);
+    // they set out for the train right away, as it takes them a while to get there
+    expect([stage.free, stage.again, stage.opens]).toEqual([false, false, true]);
+    game.time += 6;
+    expect([stage.free, stage.again, stage.opens]).toEqual([true, false, true]);
+    const runs = vi.spyOn(train!, 'going', 'get').mockReturnValue(true);
+    stage.step();
+    expect([stage.on, stage.opens]).toEqual(['great', false]);
+    runs.mockReturnValue(false);
+    game.time += 7;
+    // now for the twist
+    const later = vi.spyOn(twists, 'later', 'get').mockReturnValue(true);
+    expect([stage.free, stage.again]).toEqual([true, false]);
+    later.mockReturnValue(false);
+    expect(stage.again).toBe(true);
+    // no second train before there was another bone: nobody would get to see that
+    expect(stage.opens).toBe(false);
+    home(1);
+    expect([stage.again, stage.opens]).toEqual([false, false]);
+    game.time += 6;
+    expect([stage.again, stage.opens]).toEqual([true, true]);
+  });
+
+  it('is the bone all the same if nobody sets off anything else for a while', () => {
+    const { game } = alone('bruiser', 'gulch');
+    const { stage, bone, twists } = game.bout!;
+    bone!.state = 'held';
+    stage.step();
+    bone!.state = 'none';
+    game.time += 21;
+    expect([stage.free, stage.again]).toEqual([true, false]);
+    game.time += 2;
+    expect(stage.again).toBe(true);
+    // but not right before the twist: that would come too late then
+    const near = vi.spyOn(twists, 'near').mockImplementation((secs) => secs > 10);
+    expect(stage.again).toBe(false);
+    near.mockRestore();
+    game.time -= 2;
+    game.calm = false;
+    expect(stage.again).toBe(true);
+  });
+
+  it('is worth more to those nobody drives while it is the turn of what the arena has of its own', () => {
+    const { game } = alone('bruiser', 'gulch');
+    const { stage, bone, great } = game.bout!;
+    const v = game.vehicles.find((o) => !o.driven)!;
+    const [towers, train] = great!.parts!;
+    const at = { x: v.x + 500, y: v.y, lit: false };
+    vi.spyOn(towers!, 'offers').mockReturnValue({ ...at, cubes: 150 });
+    vi.spyOn(train!, 'offers').mockReturnValue({ ...at, cubes: 100 });
+    expect(stage.offers(v)).toBe(null);
+    bone!.state = 'held';
+    stage.step();
+    expect(stage.offers(v)).toBe(null);
+    bone!.state = 'none';
+    expect(stage.offers(v)!.cubes).toBeCloseTo(220);
+    // and once it was there it is like anything else
+    const runs = vi.spyOn(train!, 'going', 'get').mockReturnValue(true);
+    stage.step();
+    expect(stage.offers(v)!.cubes).toBe(100);
+    runs.mockReturnValue(false);
+    expect(stage.offers(v)).toBe(null);
+    // what stands in the middle takes no turn, the train does
+    game.time += 7;
+    expect(stage.offers(v)!.cubes).toBe(150);
+    vi.spyOn(towers!, 'offers').mockReturnValue(null);
+    expect(stage.offers(v)).toBe(null);
+    vi.restoreAllMocks();
+  });
+
   it('is not what comes back there: that comes down behind their backs, and before them if it is dull', () => {
     const on = alone();
     const { game } = on;

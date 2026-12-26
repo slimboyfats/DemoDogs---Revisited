@@ -450,7 +450,8 @@ export class Hud {
       const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
       const up = leaps ? 'LEAP' : 'JUMP';
       this.wheels(does ?? (!again ? up : slams ? 'SLAM' : over));
-      const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
+      const comes =
+        me.alive && !me.flying && !bout.over ? (game.arms.comes(me) ?? bout.bone?.comes(me)) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);
     } else {
@@ -535,7 +536,8 @@ export class Hud {
    * where it is as it is loose. */
   private *wonders({ great, teams }: Bout): Generator<Dot> {
     const { vehicles, me, time } = this.game;
-    for (const { x, y, r, whose, does } of great?.marks() ?? []) {
+    for (const { x, y, r, whose, does, told } of great?.marks() ?? []) {
+      if (told) continue;
       if (does === 'waits') yield { x, y, r, color: '#fff', edge: NAVY, round: true };
       else if (does === 'stands') yield { x, y, r, color: ROCK, edge: NAVY };
       else if (does === 'gold') yield { x, y, r, color: GOLD, edge: NAVY };

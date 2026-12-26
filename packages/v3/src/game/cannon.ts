@@ -150,6 +150,11 @@ export class Cannon implements Wonder, Taker {
 
   readonly rain = null;
 
+  /** Whether somebody is in it, or flies. */
+  get going(): boolean {
+    return this.who >= 0;
+  }
+
   /** Whether one can be fired by it now. */
   get ready(): boolean {
     return this.does === 'waits';

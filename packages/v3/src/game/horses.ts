@@ -276,16 +276,22 @@ export class Horses implements Wonder {
 
   // ---- who has one fly apart
 
+  /** It is as good as a rock to those whom nobody drives as long as it is not its turn: else they had one
+   * go off by driving by, in every other round, and there was no second golden bone. */
+  private yields({ does }: Ride, by: Vehicle | null): boolean {
+    return does === 'stands' && (Boolean(by?.driven) || this.bout.stage.opens);
+  }
+
   rammed(v: Vehicle, speed: number, s: Solid): boolean {
     const ride = this.rides.find((r) => r.s === s);
-    if (ride?.does !== 'stands' || (speed < BREAKS.from && !v.slams)) return false;
+    if (!ride || !this.yields(ride, v) || (speed < BREAKS.from && !v.slams)) return false;
     this.breaks(ride, v);
     return true;
   }
 
   hit(by: Vehicle | null, s: Solid): void {
     const ride = this.rides.find((r) => r.s === s);
-    if (ride?.does === 'stands') this.breaks(ride, by);
+    if (ride && this.yields(ride, by)) this.breaks(ride, by);
   }
 
   /** There was a blast: those that are near enough burst. */
