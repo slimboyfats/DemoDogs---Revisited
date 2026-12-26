@@ -2,7 +2,7 @@ import { sq } from '../engine/exact';
 import { identity, type Mat4 } from '../engine/math';
 import { Swarm } from '../engine/swarm';
 import { sizeOf } from './scrap';
-import type { Dye } from './sides';
+import { tinted, type Dye } from './sides';
 import type { Vehicle } from './vehicle';
 
 /**
@@ -191,7 +191,7 @@ export class Heap {
       if (z > foot) z += (z - foot) * (up > 0 ? up * loose : up);
       let size = sizeOf(own) * wide;
       let spin = (own - 128) * (0.0016 + (out > 0 ? out * 0.02 : 0));
-      const m = dye && since >= SNAPS.takes ? dye[c.m[k]!]! : c.m[k]!;
+      const m = since >= SNAPS.takes ? tinted(dye, c.m[k]!, own) : c.m[k]!;
       let paint = lit[(at[o + 2]! * level) | 0]![m * 4 + (own & 3)]!;
       let shines = 0;
       if (since < SNAPS.takes) {

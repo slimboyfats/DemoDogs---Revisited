@@ -2,7 +2,7 @@ import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { sizeOf } from '../game/scrap';
-import type { Dye } from '../game/sides';
+import { tinted, type Dye } from '../game/sides';
 import type { Throw } from '../game/throws';
 import type { Effects } from './effects';
 
@@ -63,7 +63,7 @@ export function great(
       edge ? each * 1.06 : size,
       a,
       spin,
-      edge ? light : dye ? dye[m[i]!]! : m[i]!,
+      edge ? light : tinted(dye, m[i]!, own[i]!),
       edge ? EDGES : 0.12 * left,
       edge ? 3 : own[i]! & 3,
     );

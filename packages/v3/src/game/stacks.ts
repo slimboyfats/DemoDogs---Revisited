@@ -11,6 +11,7 @@ import { GARAGE, type Make } from './garage';
 import { LIGHTS } from './planet';
 import { putOn, rises, type Rise, type Rises } from './rises';
 import { EDGE } from './scrap';
+import { tinted } from './sides';
 import { Spot } from './spot';
 import type { Vehicle } from './vehicle';
 
@@ -230,7 +231,7 @@ export class Stacks {
       if (m) some.push(m);
     }
     const dye = bout!.teams ? sides.home(k) : sides.of(v);
-    if (dye) return (some.length ? some : [M.stone]).map((m) => dye[m]!);
+    if (dye) return (some.length ? some : [M.stone]).map((m, i) => tinted(dye, m, i));
     const own = bout!.teams ? LIGHTS[k]! : near(GARAGE[v.name as Make].color);
     const more = Math.ceil(((some.length || 1) * OWN) / (1 - OWN));
     return [...some, ...Array.from({ length: more }, () => own)];

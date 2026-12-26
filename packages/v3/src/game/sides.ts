@@ -6,14 +6,19 @@ import type { Game } from './game';
 import type { Kin, Make } from './garage';
 import type { Vehicle } from './vehicle';
 
-/** What a cube of any material is made of to look at as long as somebody has it, by its number. */
+/** What a cube of any material is made of to look at as long as somebody has it, by its number; and
+ * after all of those the same for one that is of the trim. */
 export type Dye = Uint8Array;
 
 /** How light something is that is dark or light in the colour of whoever has it as well, 0 to 1. */
 const SHADES = { dark: 0.06, light: 0.5 } as const;
+/** One in so many is of the trim, white among blue ones and black among orange ones: a heap all of one
+ * colour is a lump, and one tells the two of them apart by that as well. */
+const TRIMS = 9;
 
-function dye(dark: number, main: number, light: number): Dye {
-  return Uint8Array.from({ length: 256 }, (_, m) => {
+function dye(dark: number, main: number, light: number, trim = main): Dye {
+  return Uint8Array.from({ length: 512 }, (_, m) => {
+    if (m > 255) return trim;
     if (!m || m > MATERIALS) return main;
     const [r, g, b] = linear(materialOf(m).color);
     const y = r * 0.21 + g * 0.72 + b * 0.07;
@@ -21,7 +26,11 @@ function dye(dark: number, main: number, light: number): Dye {
   });
 }
 
-const TEAMS = SIDES.map(({ dark, main, light }) => dye(dark, main, light));
+/** What one that is of `m` is made of to look at, whose own number is `own` (0 to 255). */
+export const tinted = (dye: Dye | null | undefined, m: number, own: number): number =>
+  dye ? dye[own % TRIMS ? m : 256 + m]! : m;
+
+const TEAMS = SIDES.map(({ dark, main, light, trim }) => dye(dark, main, light, trim));
 
 /** What flies out behind whoever boosts: fire, and where there are sides that burns in their colours. */
 const FIRE: Flame = [M.fireHot, M.fireGold, M.flame];

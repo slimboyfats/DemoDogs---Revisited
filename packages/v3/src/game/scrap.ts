@@ -9,7 +9,7 @@ import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
 import { LIGHTS, Planet } from './planet';
 import { EDGE } from './seats';
-import type { Dye } from './sides';
+import { tinted, type Dye } from './sides';
 import type { Vehicle } from './vehicle';
 
 export { EDGE };
@@ -979,8 +979,7 @@ export class Scrap {
       if (far < 0) continue;
       const own = this.own[i]!;
       const lies = is === Is.Lying;
-      const dye = this.dyed(i, is, dyes);
-      const m = dye ? dye[this.m[i]!]! : this.m[i]!;
+      const m = tinted(this.dyed(i, is, dyes), this.m[i]!, own);
       if (is === Is.Pulled) {
         const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
         pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hues[this.by[i]!]!, far);

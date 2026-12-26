@@ -6,7 +6,7 @@ import { cloud, dice } from '../models/kit';
 import type { Home } from '../world/pitch';
 import type { Game } from './game';
 import { EDGE, sizeOf } from './scrap';
-import type { Dye } from './sides';
+import { tinted, type Dye } from './sides';
 import type { Prey } from './vehicle';
 
 /** The colour of each side's light: in the middle of its planet, about it, and of all that those of
@@ -407,7 +407,7 @@ export class Planet implements Prey {
         // no two of them lie quite the same
         const turn = a + ((own & 7) - 3.5) * 0.03;
         const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin * swells;
-        const m = dye ? dye[this.m[k]!]! : this.m[k]!;
+        const m = tinted(dye, this.m[k]!, own);
         put(wx, wy, mz + z, size, turn, 0, m, 0, own & 3);
       }
     }
@@ -466,7 +466,7 @@ export class Planet implements Prey {
       const z = mix(mix(fz, this.tilts(b) * far, up), sz, down);
       const x = this.x + Math.cos(b) * wide;
       const y = this.y + Math.sin(b) * wide;
-      const m = dye ? dye[this.m[k]!]! : this.m[k]!;
+      const m = tinted(dye, this.m[k]!, own);
       put(x, y, mz + z, sizeOf(own), own + time * 6, own + time * 5, m, 0, own & 3);
     }
   }
@@ -486,7 +486,7 @@ export class Planet implements Prey {
       const z = mz + this.tilts(b) * far + (q - 0.5) * 2 * BELT.high;
       const lit = i % BELT.stones > 0;
       const is = this.m[Math.floor(w * this.top)]! || M.stone;
-      const m = lit ? this.light : dye ? dye[is]! : is;
+      const m = lit ? this.light : tinted(dye, is, i);
       const x = this.x + Math.cos(b) * far;
       const y = this.y + Math.sin(b) * far;
       const size = lit ? 2.4 + w * 1.4 : 2 + sq(w) * 4;
