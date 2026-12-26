@@ -112,23 +112,14 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [470, 0],
-  [930, 0],
   [1170, 0],
   [STREET.x - 420, STREET.y],
-  [STREET.x + 330, STREET.y],
-  [RING.x - 530, RING.y],
   [RING.x + 460, RING.y],
   [BLAST.x - 330, BLAST.y - 60],
   [CAMP.x + 330, CAMP.y],
   [2360, 620],
-  [2360, -620],
-  [2676, 420],
   [2676, -420],
-  [1180, 2150],
-  [1180, -2150],
   [0, 800],
-  [0, 1500],
-  [1080, 280],
 ] as const;
 
 export const GULCH: Arena = {

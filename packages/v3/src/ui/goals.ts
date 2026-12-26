@@ -1,4 +1,5 @@
 import type { Game } from '../game/game';
+import type { Vehicle } from '../game/vehicle';
 import type { Spot } from '../game/view';
 import type { Clear } from './clear';
 import { $ } from './dom';
@@ -33,6 +34,9 @@ interface Place {
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
 const LOADED = 150;
+/** Somebody who makes off with the golden bone can be caught as long as one is no more than so much
+ * further from them, or from their home, than they have yet to go; and again only once one is nearer. */
+const CATCHES = { yet: 1.3, again: 0.9 } as const;
 /** Something great that comes rolling at one is told of so many seconds before it is there, and what
  * somebody has let go at one as many; and the sign for that blinks so many times a second. */
 const COMES = { from: 2.6, arms: 1.9, blinks: 5 } as const;
@@ -46,6 +50,8 @@ export class Goals {
   private readonly words = [$('#tells'), $('#tip')];
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
+  /** Whoever has the golden bone and is not to be caught any more. */
+  private lost: Vehicle | null = null;
 
   constructor(
     private readonly game: Game,
@@ -71,13 +77,24 @@ export class Goals {
     return { x: p.x, y: p.y, z: 0, high: p.top, told: p.told ?? false };
   }
 
-  /** The one thing there is to go for now, as more than one arrow say nothing: the golden bone, then home
-   * with all one has, then anything else. */
+  /** Whoever has the golden bone and gets home with it whatever one does. */
+  private gone(): Vehicle | null {
+    const { bout, me } = this.game;
+    const holder = bout?.bone?.holder;
+    const home = holder && bout!.home(holder);
+    if (!home) return null;
+    const off = (v: Vehicle): number => Math.hypot(v.x - home.x, v.y - home.y) - home.r;
+    const far = Math.min(Math.hypot(me.x - holder.x, me.y - holder.y), off(me));
+    return far > off(holder) * (this.lost === holder ? CATCHES.again : CATCHES.yet) ? holder : null;
+  }
+
+  /** The one thing there is to go for now, as more than one arrow say nothing: the golden bone while it is
+   * to be had, then home with all one has, then anything else. */
   private get aim(): Place | null {
     const { bout, me } = this.game;
     const { calls = false, holder = null } = bout?.bone ?? {};
     if (holder === me) return this.home;
-    return calls ? this.prize : (this.home ?? this.prize);
+    return calls && !this.lost ? this.prize : (this.home ?? this.prize);
   }
 
   /** What there is to go for now. */
@@ -106,6 +123,7 @@ export class Goals {
   }
 
   draw(w: number, h: number, spot: Spot): void {
+    this.lost = this.gone();
     const danger = this.danger(spot);
     if (danger) this.points('beware', danger, w, h, spot);
     const { time, bout } = this.game;

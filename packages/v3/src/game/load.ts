@@ -4,7 +4,7 @@ import type { Renderer } from '../engine/renderer';
 import { Heap, SNAPPED } from './heap';
 import type { RigPart } from './rig';
 import { EDGE, FULL, seatsOf, type Seats } from './seats';
-import { TRIMS, type Dye } from './sides';
+import { patterned, TRIMS, type Dye } from './sides';
 import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
@@ -44,15 +44,11 @@ const known = new WeakMap<Spec, Seats>();
 const trims = new WeakMap<Seats, readonly Uint8Array[]>();
 
 function trimsOf(seats: Seats): readonly Uint8Array[] {
-  const { at } = seats;
   let all = trims.get(seats);
-  if (!all) {
-    const k = [...Array(at.length / 3).keys()].map((i) => i * 3);
-    all = TRIMS.map((is) => Uint8Array.from(k, (o) => +is(at[o]!, at[o + 1]!, at[o + 2]!)));
-    trims.set(seats, all);
-  }
+  if (!all) trims.set(seats, (all = TRIMS.map((is) => patterned(seats.at, is))));
   return all;
 }
+
 /** Somebody has worked that out already (work/jobs.ts). */
 export function knows(spec: Spec, seats: Seats): void {
   known.set(spec, seats);
@@ -79,12 +75,18 @@ export class Load {
   /** How it moves, and what it looks like. */
   readonly heap = new Heap();
   private readonly to = identity();
+  /** Which way its vehicle looks, and how much of that is along and across; where the one is that was
+   * asked for last, and what the last one was that went. A thousand of them come off in one step: a list
+   * for each of them, and all of that worked out anew, held up the picture they came off in. */
+  private readonly facing = { a: NaN, c: 1, s: 0 };
+  private readonly spot: [number, number, number] = [0, 0, 0];
+  private readonly gone = { m: 0, own: 0 };
 
   constructor({ stock, spec, team }: Pick<Vehicle, 'stock' | 'spec' | 'team'>) {
     const seats = known.get(spec) ?? seatsOf(stock.vehicle, spec);
     knows(spec, seats);
     this.seats = seats;
-    this.trims = trimsOf(seats)[team]!;
+    this.trims = trimsOf(seats)[team % TRIMS.length]!;
   }
 
   get full(): boolean {
@@ -97,7 +99,8 @@ export class Load {
 
   /** How many are on it now. */
   get on(): number {
-    return this.n - (this.out?.n ?? 0);
+    const { out } = this;
+    return out ? this.n - out.n : this.n;
   }
 
   /** What part of them a blow can still have. */
@@ -154,6 +157,12 @@ export class Load {
     return [seats.front[sits]!, seats.back[sits]!, seats.side[sits]!, seats.high[sits]!];
   }
 
+  private faces({ a }: Vehicle): { readonly c: number; readonly s: number } {
+    const { facing } = this;
+    if (facing.a !== a) [facing.a, facing.c, facing.s] = [a, Math.cos(a), Math.sin(a)];
+    return facing;
+  }
+
   /** One more, that comes from there. */
   takes(v: Vehicle, m: number, own: number, x: number, y: number, z: number): void {
     if (this.full) return;
@@ -162,7 +171,7 @@ export class Load {
     this.m[k] = m;
     this.own[k] = own;
     if (k >= FULL) return;
-    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const { c, s } = this.faces(v);
     const [dx, dy] = [x - v.x, y - v.y];
     const { at } = this.seats;
     this.was[k * 3] = dx * c + dy * s - at[k * 3]!;
@@ -172,15 +181,19 @@ export class Load {
     this.heap.lands();
   }
 
-  /** Where in the world the seat of one of them is, or where one that has none comes out. */
-  place(v: Vehicle, k: number): [number, number, number] {
-    const { on, out } = this;
+  /** Where in the world the seat of one of them is, or where one that has none comes out. The list
+   * given back is used again by the next call. */
+  place(v: Vehicle, k: number): readonly [number, number, number] {
+    const { on, out, spot } = this;
     if (out && k >= on) return out.at(k - on);
     const { at } = this.seats;
-    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const { c, s } = this.faces(v);
     const o = (k < FULL ? k : FULL - 1 - (k % DOORS)) * 3;
     const [x, y] = [at[o]!, at[o + 1]!];
-    return [v.x + c * x - s * y, v.y + s * x + c * y, v.z + at[o + 2]!];
+    spot[0] = v.x + c * x - s * y;
+    spot[1] = v.y + s * x + c * y;
+    spot[2] = v.z + at[o + 2]!;
+    return spot;
   }
 
   /** One on the outside of the pile, about where something has hold of it: of a few, whichever, it is
@@ -189,7 +202,7 @@ export class Load {
     // whatever strikes its magnet has that let go of what is furthest off
     if (this.out) return this.n - 1;
     const { at } = this.seats;
-    const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const { c, s } = this.faces(v);
     const [dx, dy, dz] = [x - v.x, y - v.y, z - v.z];
     const [u, w] = [dx * c + dy * s, dy * c - dx * s];
     const { sits } = this;
@@ -198,17 +211,20 @@ export class Load {
     for (let q = 0; q < 6; q++) {
       // the seats that were filled last are the outermost
       const k = sits - 1 - Math.floor(sq(roll()) * 0.6 * sits);
-      const far = sq(at[k * 3]! - u) + sq(at[k * 3 + 1]! - w) + sq(at[k * 3 + 2]! - dz);
+      const [a, b, e] = [at[k * 3]! - u, at[k * 3 + 1]! - w, at[k * 3 + 2]! - dz];
+      const far = a * a + b * b + e * e;
       if (far < least) [best, least] = [k, far];
     }
     return best;
   }
 
-  /** What one of them is. */
-  private is(k: number): { m: number; own: number } {
-    const { on, out } = this;
-    if (out && k >= on) return { m: out.m[k - on]!, own: out.own[k - on]! };
-    return { m: this.m[k]!, own: this.own[k]! };
+  /** What one of them is: the same one tells of the next. */
+  private is(k: number): { readonly m: number; readonly own: number } {
+    const { on, out, gone } = this;
+    const away = out && k >= on ? out : null;
+    gone.m = away ? away.m[k - on]! : this.m[k]!;
+    gone.own = away ? away.own[k - on]! : this.own[k]!;
+    return gone;
   }
 
   /** All that is on it goes with that, and is still this one's: but it holds no longer as it did. */
@@ -229,8 +245,9 @@ export class Load {
     for (let k = 0; k < out.n; k++) this.takes(v, out.m[k]!, out.own[k]!, ...out.at(k));
   }
 
-  /** One of them is off: the last one takes its seat. Gives back what it was. */
-  loses(k: number): { m: number; own: number } {
+  /** One of them is off: the last one takes its seat. Gives back what it was, for as long as nobody
+   * asks for another. */
+  loses(k: number): { readonly m: number; readonly own: number } {
     const gone = this.is(k);
     const { on, out } = this;
     this.n--;

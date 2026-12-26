@@ -270,11 +270,12 @@ function under(
 }
 
 /** Whoever is here on the map, going to the right, by the middle; what stands over a rival, by its lower
- * end; and the golden bone. */
+ * end; the golden bone, and the crown of whoever leads. */
 const SHAPES = {
   goer: ['M17-0L-12 11.5V-11.5z', [-12, -11.5, 17, 11.5], 0.5, [0, 0]],
   fang: ['M0 0h18L9 12.5z', [0, 0, 18, 12.5], 1, [9, 12.5]],
   bone: [blocks(BONE), [0, 0, 13, 7], MARKS.bone / 13, [6.5, 3.5]],
+  crown: [blocks(CROWN), [0, 0, 12, 8], MARKS.crown / 12, [6, 4]],
 } as const;
 /** How far the edges of what stands over a rival go out: of all of them, and of whoever has the golden
  * bone, who has a line about a broad one. */
@@ -346,11 +347,11 @@ const written = (n: number): string => {
  */
 export class Ink {
   /** White, to be had in any colour. */
-  readonly crown = sign(CROWN, MARKS.crown);
+  readonly crown = white(...SHAPES.crown);
   readonly horns = sign(HORNS, MARKS.horns);
   readonly bone = white(...SHAPES.bone);
   /** Whoever is here on the map (ten times as big as one that is a point half as wide), and what stands
-   * over a rival; what is about each of them, and about the bone. */
+   * over a rival; what is about each of them, and about the bone and the crown. */
   readonly goer = white(...SHAPES.goer);
   readonly fang = white(...SHAPES.fang);
   readonly about = {
@@ -359,6 +360,7 @@ export class Ink {
     broad: under(...SHAPES.fang, EDGES.broad),
     line: under(...SHAPES.fang, EDGES.line),
     bone: under(...SHAPES.bone, 0.95),
+    crown: under(...SHAPES.crown, 0.95),
   } as const;
   /** What there is to be had: a cube, by its upper left corner. */
   readonly cube = drawn([0, 0, 24, 26], [0, 0], [23 / 24, 20 / 24], 0, (c) => {

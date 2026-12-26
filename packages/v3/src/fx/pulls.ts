@@ -1,4 +1,4 @@
-import type { Swarm } from '../engine/swarm';
+import type { List } from '../engine/swarm';
 
 /** What a magnet pulls is longer the faster it goes: so many blocks for each block a second. */
 const LONGER = { by: 0.0115, most: 11 } as const;
@@ -7,33 +7,38 @@ const LONGER = { by: 0.0115, most: 11 } as const;
  * one after another, and long ones lay there like a road of planks. */
 const NEAR = 225;
 
-/** One on its way there, at `x`, `y`, `z` and as fast as `vx`, `vy`, `vz`: `size`, `m` (which says who
- * gets it), `shines`, `tone` and `own` are how it looks, and `far` is how far before the eye it is. */
-export function pulled(
-  cubes: Swarm,
-  x: number,
-  y: number,
-  z: number,
-  vx: number,
-  vy: number,
-  vz: number,
-  size: number,
-  m: number,
-  shines: number,
-  tone: number,
-  own: number,
-  far: number,
-): void {
+/** What there is to pull: a list for each of its numbers. */
+export interface Pulled {
+  readonly vx: Float32Array;
+  readonly vy: Float32Array;
+  readonly vz: Float32Array;
+  readonly own: Uint8Array;
+}
+
+/** The last one of a list is on its way there, as fast as number `i` of those: it is turned and tipped
+ * for that. `far`: how far before the eye it is. */
+export function pulled(to: List, all: Pulled, i: number, far: number): void {
+  const { floats: f } = to;
+  const o = (to.n - 1) * 8;
   if (far < NEAR) {
-    const on = own + Math.abs(x + y + z) * 0.011;
-    cubes.add(x, y, z, size, on, on * 1.3, m, shines, tone);
+    const on = all.own[i]! + Math.abs(f[o]! + f[o + 1]! + f[o + 2]!) * 0.011;
+    f[o + 4] = on;
+    f[o + 5] = on * 1.3;
     return;
   }
+  const vx = all.vx[i]!;
+  const vy = all.vy[i]!;
+  const vz = all.vz[i]!;
   const flat = Math.sqrt(vx * vx + vy * vy);
   const fast = Math.sqrt(flat * flat + vz * vz);
   let turn = Math.atan2(vy, vx);
   let tip = Math.atan2(-vz, flat);
   // tipped the other way it would have no edges, as smoke has none
-  if (tip < 0) [turn, tip] = [turn + Math.PI, -tip];
-  cubes.add(x, y, z, size, turn, tip, m, shines, tone, Math.min(LONGER.most, fast * LONGER.by));
+  if (tip < 0) {
+    turn += Math.PI;
+    tip = -tip;
+  }
+  f[o + 4] = turn;
+  f[o + 5] = tip;
+  f[o + 6] = Math.min(LONGER.most, fast * LONGER.by);
 }

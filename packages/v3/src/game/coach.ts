@@ -279,8 +279,9 @@ export class Coach {
     if (!this.told) this.finds(clock, bout);
     if (!this.told) return '';
     const { id, says } = this.told.lesson;
-    // (whoever plays with friends may be on the other side; alone there are none)
-    if (id !== 'drive') return says.replace(TEAMS[0].name, (TEAMS[me.team] ?? TEAMS[0]).name);
+    // (whoever plays with friends may be on the other side; alone everybody is one of their own)
+    if (id !== 'drive')
+      return bout.teams ? says.replace(TEAMS[0].name, TEAMS[me.team]!.name) : says;
     return keys ? 'Drive with the arrows or W A S D' : 'Left thumb: point where you want to go';
   }
 
