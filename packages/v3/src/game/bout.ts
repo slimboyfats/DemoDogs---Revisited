@@ -32,6 +32,7 @@ import { Stage } from './stage';
 import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
+import { Roads } from './roads';
 import { Throws } from './throws';
 import { Twists } from './twists';
 import { Tricks } from '../tricks/tricks';
@@ -226,6 +227,8 @@ export class Bout {
   readonly thieves: Thieves;
   /** What one lets go of all at once, and gets back. */
   readonly throws: Throws;
+  /** What one drives on up there. */
+  readonly roads: Roads;
   /** Who smashes one thing after another, and who owes whom. */
   readonly chains: Chains;
   readonly debts: Debts;
@@ -285,6 +288,7 @@ export class Bout {
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
     this.throws = new Throws(game, this);
+    this.roads = new Roads(game, this);
     this.chains = new Chains(game, this);
     this.debts = new Debts(game);
     this.evens = new Evens(game, this);
@@ -1254,6 +1258,7 @@ export class Bout {
       this.drops.draw(r);
       this.twists.draw(r);
       this.throws.draw(r);
+      this.roads.draw(r);
       this.bone?.draw(r);
       this.great?.draw(r);
       if (!game.waiting) this.below.draw(r);
@@ -1290,6 +1295,7 @@ export class Bout {
     yield* this.chains.print();
     yield* this.debts.print();
     yield* this.throws.print();
+    yield* this.roads.print();
     if (this.bone) yield* this.bone.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }

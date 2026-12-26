@@ -144,7 +144,7 @@ export class Missiles {
       fast,
       up: 0,
       age: 0,
-      goes: on !== null && 'flying' in on && (on as Vehicle).flying,
+      goes: on !== null && 'aloof' in on && (on as Vehicle).aloof,
       beep: 0,
       told: false,
       offX: px - x,
@@ -347,7 +347,7 @@ export class Missiles {
     if (!m.told && game.time > this.tells && t < BEEPS.tells * game.world.air.slow) {
       m.told = true;
       this.tells = game.time + 1;
-      const extra = me.flying;
+      const extra = me.aloof;
       game.news.push({ text: extra ? 'MISSILE!' : 'MISSILE! JUMP!', tone: 'bad', extra });
     }
     m.beep -= dt;

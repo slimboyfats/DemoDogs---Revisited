@@ -8,6 +8,7 @@ import { turn, type Place } from '../world/course';
 import { Rig, type RigPart, type Stock } from './rig';
 import type { Kin } from './garage';
 import type { Load } from './load';
+import type { Road } from './roads';
 import type { GunSpec, Spec } from './specs';
 
 /** What a driver asks for. */
@@ -331,6 +332,8 @@ export class Vehicle {
   /** How far over the ground it is; and whether it is up there for good, and light. */
   up = 0;
   private light = false;
+  /** What it drives on up there, if that is a road of its own blocks (roads.ts). */
+  road: Road | null = null;
   /** From how far up it comes straight down now, 0 if it does not; and from how far up it did, until
    * somebody has seen to what that does. */
   slams = 0;
@@ -769,10 +772,11 @@ export class Vehicle {
   private jumps(c: Controls, tuned: Tuned): boolean {
     const { up } = tuned.air;
     const slams = tuned.air.slams || this.springs;
-    if (!this.flying && this.vz < 60) this.hops = 2;
-    const now = c.jump && !this.hopped;
+    // a road of one's own is up there, whatever its wheels stand on
+    if (!this.flying && !this.road && this.vz < 60) this.hops = 2;
+    const now = this.leaps(c);
     this.hopped = c.jump;
-    if (!now || !this.hops) return false;
+    if (!now) return false;
     const again = this.flying;
     if (again && slams) {
       if (this.up < SLAM.least) return false;
@@ -795,6 +799,11 @@ export class Vehicle {
     this.pitching = -this.pitch * 3 - (again ? 0.6 : 0.25);
     this.rolling = -this.roll * 3;
     return false;
+  }
+
+  /** Whether hands have just pressed the button for that, and it does something. */
+  leaps(c: Controls): boolean {
+    return c.jump && !this.hopped && this.hops > 0;
   }
 
   /** Which way hands point, if they do: a thumb says so, and of the keys those that are down. */
@@ -859,6 +868,17 @@ export class Vehicle {
     return this.tumbles * Math.cos(this.flipped);
   }
 
+  /** Whether it is up there, by itself or on a road of its own: nothing of the ground is under its wheels. */
+  get aloof(): boolean {
+    return this.flying || this.road !== null;
+  }
+
+  /** The road under it is no more, and from here on it flies. */
+  drops(): void {
+    this.road = null;
+    this.flying = this.light = true;
+  }
+
   /** How much sooner whoever drives comes down from where a blow has thrown them. */
   private get sooner(): number {
     return this.driven && this.tuned ? REELS.falls : 1;
@@ -918,12 +938,15 @@ export class Vehicle {
     const climb = (fr + fl - rr - rl) / 2 / long;
     const slant = (fl + rl - fr - rr) / 2 / wide;
     const was = this.flying;
+    const { road } = this;
     this.up = this.z - mean;
-    this.flying = this.up > 1.4;
+    // a road of its own blocks holds it as it holds them
+    this.flying = !road && this.up > 1.4;
+    if (road) this.up += road.high;
     let thump = 0;
     const { aloft } = this;
     this.aloft = this.flying ? aloft + dt : 0;
-    if (was && !this.flying && !this.slams) this.comesDown(aloft);
+    if (was && !this.flying && !this.slams && !road) this.comesDown(aloft);
     if (!this.flying && this.thrown && this.vz <= 0) this.finds();
     this.light = this.flying && (this.light || this.vz > LIGHT);
     if (this.slams && this.flying) this.vz = -SLAM.down;
@@ -931,19 +954,22 @@ export class Vehicle {
       const pulls = this.light && this.tuned ? this.tuned.air.fall * spec.air.falls : FALL;
       this.vz -= pulls * (this.thrown && this.vz < 0 ? this.sooner : 1) * dt;
     } else {
+      // what is under it may go up or down itself
+      const lifts = road?.lifts ?? 0;
+      const falls = this.vz - lifts;
       if (this.slams) {
         this.slammed = this.slams;
         this.slams = 0;
         thump = SLAM.down;
         this.vz = -SLAM.sits;
-      } else if (was && this.vz < -70) {
-        thump = -this.vz;
+      } else if (was && falls < -70) {
+        thump = -falls;
         // the springs take most of it, the rest throws it up again a little
-        this.vz *= this.tuned ? spec.air.bounces : 0.45;
+        this.vz = falls * (this.tuned ? spec.air.bounces : 0.45) + lifts;
         this.pitching += (Math.abs(this.pitch) > 0.05 ? -Math.sign(this.pitch) : 1) * thump * 0.012;
       }
       const k = sq(spec.spring);
-      this.vz += (k * (mean - this.z) - 2 * spec.damp * spec.spring * this.vz) * dt;
+      this.vz += (k * (mean - this.z) - 2 * spec.damp * spec.spring * (this.vz - lifts)) * dt;
       // down into a hole it runs, out of it it labours
       const slope = clamp(climb, -0.7, 0.7) * FALL * 0.85;
       this.vx -= gx * slope * dt;
@@ -994,7 +1020,7 @@ export class Vehicle {
       const was = this.under[i] ?? h[i]!;
       const now = (this.under[i] = was + (h[i]! - was) * Math.min(1, dt * 70));
       const rise = now - was - 0.3;
-      if (rise <= 0 || this.flying) continue;
+      if (rise <= 0 || this.flying || this.road) continue;
       const kick = Math.min(rise, 2) / Math.sqrt(mass);
       this.jar += kick;
       this.vz += kick * 9;
@@ -1060,8 +1086,8 @@ export class Vehicle {
     Object.assign(this, { x, y, a, z, vz, pitch, flying, paved, holds, wet, near, ran });
     const { flips, goes, flipped } = v;
     Object.assign(this, { dip, gape, age, whirl, reels: v.reels, flips, goes, flipped });
-    const { rises, flat, heaves, askew } = v;
-    Object.assign(this, { rises, flat, heaves, askew });
+    const { rises, flat, heaves, askew, road } = v;
+    Object.assign(this, { rises, flat, heaves, askew, road });
     this.roll = v.roll + lean;
     // its gun points where it points, whichever way its nose is shown
     this.aim = v.aim - turn(v.a, a);

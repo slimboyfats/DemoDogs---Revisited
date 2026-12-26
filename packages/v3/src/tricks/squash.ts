@@ -71,7 +71,7 @@ export class Squash extends Lasting<Rolls> {
 
   protected goes(r: Rolls, dt: number): void {
     const { v } = r;
-    const a = v.flying ? null : this.after(r, this.game.bout!.tricks.way(v));
+    const a = v.aloof ? null : this.after(r, this.game.bout!.tricks.way(v));
     if (a !== null) veers(v, a, HELPS.turns * dt);
   }
 
