@@ -1,7 +1,7 @@
 import type { Button } from '../input/hands';
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import { CALLED, HOLDS, LASTS, NEXT } from '../game/arms';
+import { CALLED, finds, HOLDS, LASTS, NEXT } from '../game/arms';
 import type { Coach } from '../game/coach';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
@@ -28,6 +28,10 @@ const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
 const THROW = 'M10 5h12v12H10zM3 6h5v2H3zM1 10h7v2H1zM3 14h5v2H3z';
 /** What it does in an arena, and the sign for that. */
 const DOES = { '': MINE, JUMP: UP, SLAM: UP, FLIP: OVER, THROW, FIRE: MINE, LEAP: UP } as const;
+/** So long the button for them says that there is somebody, once there was: one drives past many. */
+const AIMS = 0.4;
+/** And so near somebody has to be to what goes out all about one. */
+const NEAR = 280;
 /** Of which weapons it is said how many there are left. */
 const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', 'hook', 'wave']);
 /** The time to jump over what somebody has let go: so soon it is there, and no sooner than that, where
@@ -231,6 +235,19 @@ export class Hud {
   private readonly apt = shows<boolean>((is) => {
     this.buttons.big.classList.toggle('now', is);
   });
+  /** Whether what is on it finds somebody, and when it last did: its ring is calm else. */
+  private readonly aims = shows<boolean>((is) => {
+    this.buttons.big.classList.toggle('aims', is);
+  });
+  private aimed = -Infinity;
+
+  /** Whether somebody is where a wave or a ball gets to: those are for all about one. */
+  private near(): boolean {
+    const { bout, me, vehicles } = this.game;
+    return vehicles.some(
+      (v) => v.alive && !!bout?.foes(me, v) && Math.hypot(v.x - me.x, v.y - me.y) < NEAR,
+    );
+  }
   private readonly mines = shows<number>((n) => {
     this.pips('mine', n);
     this.buttons.mine.hidden = !n;
@@ -476,6 +493,8 @@ export class Hud {
     }
     this.charges(own !== null && !bout!.tricks.ready(me));
     this.apt(own !== null && bout!.tricks.ready(me) && bout!.tricks.apt(me));
+    if (me.prey || (arm && finds(arm) === undefined && this.near())) this.aimed = game.time;
+    this.aims(Math.abs(game.time - this.aimed) < AIMS);
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
     const none = !arm && !own;
     buttons.big.classList.toggle('gone', none && (!me.has(me.spec.big.part) || !me.rockets));

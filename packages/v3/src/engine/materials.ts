@@ -252,20 +252,15 @@ const LIST = {
   /** Stripes: black ones and white ones, which a side has in a colour of its own. */
   stripe: { color: '#25262b', rough: 0.45, grain: 0.2 },
   stripeLight: { color: '#f1f0ea', rough: 0.4, grain: 0.06 },
-  /** Seats where nobody is at home, and the shirts there: light, and no vehicle is of that colour. */
-  bench: { color: '#8ed2aa', rough: 0.85, grain: 0.07 },
-  /** The same behind each home: pale, so that a vehicle of that side stands off it. */
+  /** Seats and shirts behind each home: pale, so that a vehicle of that side stands off them. Where
+   * nobody is at home they are `mint`: no vehicle of a side is. */
   benchBlue: { color: '#a3c6f5', rough: 0.85, grain: 0.07 },
   benchOrange: { color: '#ffc48c', rough: 0.85, grain: 0.07 },
   // the floor of a home, so pale that whoever is of its side stands out on it
   homeBlue: { color: '#d8e6fa', rough: 1, grain: 0.05 },
   homeOrange: { color: '#fde6cf', rough: 1, grain: 0.05 },
   /** What lies about to be had (fx/loot.ts). */
-  sweetWhite: { color: '#ffffff', rough: 0.8, grain: 0.05 },
-  sweetCream: { color: '#ffe9bd', rough: 0.8, grain: 0.05 },
   sweetPink: { color: '#ff6fb8', rough: 0.8, grain: 0.05 },
-  sweetRed: { color: '#f2454f', rough: 0.8, grain: 0.05 },
-  sweetMint: { color: '#7df5c0', rough: 0.8, grain: 0.05 },
   sweetAqua: { color: '#3fe0d8', rough: 0.8, grain: 0.05 },
   sweetLime: { color: '#b6f03a', rough: 0.8, grain: 0.05 },
 } satisfies Record<string, Material>;
