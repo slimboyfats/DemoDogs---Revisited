@@ -398,11 +398,17 @@ export class Renderer {
     this.floating.of = now?.motes;
   }
 
-  /** What lies beyond the world, as `landOf` has it, or that nothing does. */
+  /** What lies beyond the world, as `landOf` has it, or that nothing does; without `hills` it is only known
+   * what sky it lies under. */
   beyond(b: Beyond | null, hills: Hills | null): void {
-    if (b && hills) this.afar.lay(b, hills);
+    if (b) this.afar.lay(b, hills);
     else this.afar.clear();
     this.mirror.clear();
+  }
+
+  /** So much of its height has the land beyond, 1 being all of it. */
+  rises(up: number): void {
+    this.afar.up = up;
   }
 
   /** Put a mesh on the graphics chip. */

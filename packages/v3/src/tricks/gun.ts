@@ -234,7 +234,7 @@ export class Gun extends Lasting<Shoots> {
         translation((-SHELL.long / 2) * BIG, (-SHELL.wide / 2) * BIG, (-SHELL.wide / 2) * BIG),
       );
       for (let i = 0; i < 12; i++) m[i]! *= BIG;
-      r.draw(gear.shell, m);
+      r.draw(gear.piece('shell'), m);
       r.halos.add(x + offX, y + offY, z, 70, 0, 0, M.fireGold, 0.7);
     }
   }

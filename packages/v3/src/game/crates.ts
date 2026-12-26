@@ -27,6 +27,9 @@ const RARE = 9;
 const AGAIN = 1.2;
 /** The same in an arena, where they hang far apart. */
 const LATER = 6;
+/** Where somebody looks while they come up for the first time: the first after so many seconds, and the
+ * others so much apart. */
+const GROWS = { after: 0.1, apart: 0.07 } as const;
 /** For a driver who limps a repair is hung up so far ahead, where it cannot be seen yet, if there is
  * none within reach; one that is so far behind again was missed, and is taken down. Where the road
  * ends it hangs that far back. */
@@ -155,6 +158,12 @@ export class Crates {
 
   there(c: Crate): boolean {
     return c.back <= this.time;
+  }
+
+  /** They come up one after another from the time `at` on: somebody looks who has not seen any of them
+   * yet. */
+  grows(at: number): void {
+    for (const [i, c] of this.all.entries()) c.back = at + GROWS.after + GROWS.apart * i;
   }
 
   step(time: number, height: (x: number, y: number) => number): void {

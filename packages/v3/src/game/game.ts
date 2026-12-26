@@ -460,7 +460,7 @@ export class Game {
   readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
-  readonly finery = new Finery(this);
+  readonly finery: Finery;
   /** What is whose, for all to see. */
   readonly sides = new Sides(this);
   readonly deeds = new Deeds();
@@ -512,7 +512,10 @@ export class Game {
     readonly stocks = new Stocks(r),
     /** What hour it is in an arena, round after round. */
     public days = new Days(),
+    /** Whether they are lined up there and then: not if there is something else to be set before. */
+    lines = true,
   ) {
+    this.finery = new Finery(this);
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
@@ -574,7 +577,7 @@ export class Game {
     this.dawns();
     // (one may have looked on while it was built: then it stands there)
     if (!world.up) world.restore();
-    this.lineUp(make);
+    if (lines) this.lineUp(make);
   }
 
   /** It is another hour in this world as soon as it is restored, if it has more than one. */
@@ -591,6 +594,19 @@ export class Game {
 
   /** From how far up whoever drives is let down where a vehicle is picked. */
   drop: number = DROP;
+
+  /** Since when there is a game in an arena one was in before that (`unfolds`): what comes with it is not
+   * there all of a sudden. It is only to be looked at. */
+  since = -Infinity;
+
+  /** One stood in this arena while it was built (opening.ts), `time` seconds so far: what only a game has
+   * comes up from now on, and all else there is still to come. */
+  unfolds(time: number): void {
+    this.time = this.since = time;
+    this.drop = 0;
+    this.crates.grows(time);
+    this.world.pauses(false);
+  }
 
   /** What those who drive along on other phones call themselves, by what they drive. */
   names: ReadonlyMap<string, string> = new Map();
@@ -860,9 +876,10 @@ export class Game {
     return all;
   }
 
-  /** Off to race in another world, everyone on its grid. */
-  visit(world: Scene, heat: Heat | null = null): void {
-    const { make } = this.mark;
+  /** Off to race in another world, everyone on its grid. `from`: one stood there already while it was built,
+   * what in, and for how many seconds. */
+  visit(world: Scene, heat: Heat | null = null, from?: { make: Make; time: number }): void {
+    const { make } = from ?? this.mark;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     this.vehicles.length = 0;
     this.sweep();
@@ -878,6 +895,7 @@ export class Game {
     this.dawns();
     if (!world.up) world.restore();
     this.fresh = true;
+    if (from) this.unfolds(from.time);
     this.lineUp(make, heat);
   }
 
@@ -894,6 +912,7 @@ export class Game {
     );
     this.waiting = false;
     this.fresh = false;
+    this.since = -Infinity;
     this.view.near = false;
     this.races++;
     const { bout, vehicles } = this;
@@ -934,6 +953,7 @@ export class Game {
     this.flared.clear();
     this.freezes.clear();
     this.time = 0;
+    this.since = -Infinity;
     this.crates.reset();
   }
 
