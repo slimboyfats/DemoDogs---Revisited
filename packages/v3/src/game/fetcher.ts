@@ -453,6 +453,8 @@ export class Fetcher implements Mind {
       if (hold === 'none' || launches === 'row' || bout.rim(s)) return;
       // what those are worth they say themselves
       if (launches === 'shot' || launches === 'helm' || launches === 'herd') return;
+      // and what does not give way to them now is a rock
+      if (launches === 'one' && !bout.stage.yields(v, launches)) return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
