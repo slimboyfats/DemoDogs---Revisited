@@ -96,6 +96,8 @@ export class Fines {
    * on the chip yet; and what there is. */
   private readonly round = new Map<string, Lot>();
   private next: string[] = [];
+  /** How many of all these are being made. */
+  private out = 0;
   private missing = 0;
   private lit = new Map<string, Finer>();
   /** What nobody looks at yet and somebody may some day: made one after another. */
@@ -191,13 +193,13 @@ export class Fines {
     return this.seen;
   }
 
-  /** One more a picture of those that nobody looks at yet goes to the chip, and one more is asked for if the
-   * builders have nothing else to do. */
+  /** One more a picture of those that nobody looks at yet goes to the chip, and one more of them is asked for: those
+   * that drive next whatever else there is to do, the others while the builders only lay things in (work/stock.ts). */
   private looksAhead(r: Renderer): void {
     const { lots, round, next, some, pool } = this;
-    if (this.brings(r, round) || this.brings(r, lots) || pool.load) return;
+    if (this.brings(r, round) || this.brings(r, lots) || this.out) return;
     if (next.length) this.lot(next.shift()!, RANK.some, OWN);
-    else if (some.length) this.lot(some.shift()!, RANK.some);
+    else if (some.length && pool.load < 2) this.lot(some.shift()!, RANK.some);
   }
 
   /** The first of them that is made and not there yet goes to the chip, if there is one. */
@@ -237,15 +239,18 @@ export class Fines {
     const l: Lot = { name, n, rank, parts: null, lies: null, waits: [], last: 0 };
     lots.set(name, l);
     if (n === OWN) this.missing++;
+    this.out++;
     this.pool.do(
       { kind: 'fine', name, n },
       ({ fine }) => {
+        this.out--;
         // (nobody may want it any more by now)
         if (lots.get(name) !== l) return sent(...fine);
         l.parts = fine;
         for (const is of l.waits.splice(0)) is();
       },
       () => (lots.get(name) === l ? l.rank : Infinity),
+      () => void this.out--,
     );
   }
 

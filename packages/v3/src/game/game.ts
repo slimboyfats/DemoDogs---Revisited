@@ -2953,10 +2953,10 @@ export class Game {
     );
   }
 
-  /** All that is to be seen of whoever is in a round. */
+  /** All that is to be seen of whoever is in a round, the one here first. */
   private driving(): Look {
-    const { finery } = this;
-    return this.vehicles.flatMap((v) =>
+    const { finery, me, vehicles } = this;
+    return [me, ...vehicles.filter((v) => v !== me)].flatMap((v) =>
       lookOf(
         v.name as Make,
         finery.head(v),
