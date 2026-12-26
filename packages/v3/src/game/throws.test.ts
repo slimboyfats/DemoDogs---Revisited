@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it, test } from 'vitest';
+import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
+import type { List } from '../engine/swarm';
 import { great } from '../fx/throws';
 import { Coach, known } from './coach';
 import { Flings } from './flings';
@@ -289,13 +291,17 @@ test('it is drawn where it is, but for what is hidden inside', () => {
   flips();
   goes(0.2, {});
   const t = thrown(me)!;
-  const seen: string[] = [];
-  const says = (...at: number[]): string => at.map((n) => n.toFixed(3)).join();
-  const add = (x: number, y: number, z: number): number => seen.push(says(x, y, z));
-  great({ cubes: { add }, halos: { add: () => 0 } } as unknown as Renderer, t, 0, 0, 1, 0);
-  const all = Array.from({ length: t.n }, (_, k) => says(...t.at(k)));
+  const seen: Vec3[] = [];
+  const takes = ({ n, floats }: List): void => {
+    for (let o = 0; o < n * 8; o += 8) seen.push([floats[o]!, floats[o + 1]!, floats[o + 2]!]);
+  };
+  great({ cubes: { takes }, halos: { add: () => 0 } } as unknown as Renderer, t, 0, 0, 1, 0);
+  const all = Array.from({ length: t.n }, (_, k) => t.at(k));
   expect(seen.length).toBeGreaterThan(100);
-  expect(all).toEqual(expect.arrayContaining(seen));
+  // (the chip gets them with fewer digits)
+  const off = ([x, y, z]: Vec3): number =>
+    Math.min(...all.map((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z)));
+  expect(Math.max(...seen.map(off))).toBeLessThan(0.001);
 });
 
 describe('one that nobody drives', () => {
@@ -376,9 +382,12 @@ describe('one that nobody drives', () => {
     } as typeof was;
     stage.loads(foe, 300);
     const comes = (): number | undefined => game.arms.comes(me)?.in;
-    // until it has made up its mind
+    // until it has made up its mind, out in the open however long that takes
     for (let i = 0; i < 900 && comes() === undefined; i++)
-      goes(1 / 120, {}, foe, () => stage.put(foe, me.x + 700, me.y, Math.PI, 300));
+      goes(1 / 120, {}, foe, () => {
+        stage.put(me, -200, 600, 0, 300);
+        stage.put(foe, 500, 600, Math.PI, 300);
+      });
     expect(comes()).toBeGreaterThan(0.6);
     // a third of a second until one has seen it and pressed
     goes(0.33, {}, foe);

@@ -109,15 +109,15 @@ const ARENAS = {
     ride: 'bruiser',
     cars: {
       bruiser: [-100, 0, 0, 300, 90],
-      wasp: [230, 40, 2.7, 300, 40],
-      skitter: [330, -190, 2.5, 300, 60],
+      skitter: [230, 40, 2.7, 300, 40],
+      wasp: [285, -84, 2.6, 300, 60],
     },
     calm: true,
     clear: true,
     blasts: [],
     fires: ['bruiser', 2130, 60],
-    at: 0.17,
-    camera: { at: [130, 10, 92], away: 300, tilt: 0.03, heading: 2.95, lens: 0.9 },
+    at: 0.23,
+    camera: { at: [170, 20, 152], away: 380, tilt: 0.03, heading: -0.19, lens: 0.9 },
   },
   // over the moon, and somebody down there who had better look up
   moon: {
@@ -154,8 +154,8 @@ const ARENAS = {
     blasts: [],
     topples: [-997, -558, 0.13, 'skitter'],
     robs: [1, 2870, 2, 'bruiser'],
-    at: 0.42,
-    camera: { at: [-630, -600, 14], away: 400, tilt: 0.07, heading: -0.6, lens: 0.86 },
+    at: 0.5,
+    camera: { at: [-640, -606, -8], away: 380, tilt: 0.06, heading: -0.6, lens: 0.86 },
   },
   // out of the ice it comes, right behind whoever has the golden bone
   lake: {
@@ -163,8 +163,8 @@ const ARENAS = {
     cars: { bruiser: [-373, -173, 3.36, 430, 70] },
     blasts: [],
     leaps: [-470, -168, 3.3, 'bruiser'],
-    at: 0.53,
-    camera: { at: [-532, -178, -18], away: 345, tilt: 0.1, heading: -0.66, lens: 0.95 },
+    at: 0.49,
+    camera: { at: [-532, -178, -8], away: 345, tilt: 0.1, heading: -0.66, lens: 0.95 },
   },
   // the end of a cup, as it comes down to whoever has won it: for the card that leads through all
   podium: {
@@ -177,17 +177,17 @@ const ARENAS = {
   link: {
     world: 'arena',
     ride: 'bruiser',
+    // one of ours after one of theirs, right before their dome
     cars: {
       bruiser: [1655, 250, 5.69, 430, 110],
-      skitter: [2018, 195, 4.34, 160, 60],
-      wasp: [1625, 335, 5.96, 430, 30],
+      wasp: [1988, 198, 4.34, 160, 60],
     },
     calm: true,
     clear: true,
     planets: [400, 6000],
-    blasts: [[0.14, 2030, 212, 8, 21]],
-    at: 0.36,
-    camera: { at: [1984, 178, 34], away: 340, tilt: 0.05, heading: 1.75, lens: 0.8 },
+    blasts: [[0.14, 2000, 215, 8, 21]],
+    at: 0.24,
+    camera: { at: [1984, 178, 24], away: 340, tilt: 0.05, heading: 1.75, lens: 0.8 },
   },
 };
 
@@ -284,7 +284,10 @@ function shoot({ scene, size, big, link }) {
       const [x, y, a, name] = scene.leaps;
       const { wonder, bone } = bout;
       bone.begins();
-      bone.takes(game.vehicles.find((v) => v.name === name));
+      const v = game.vehicles.find((o) => o.name === name);
+      bone.takes(v);
+      // who has just got it blinks for a while
+      v.safe = 0;
       wonder.follows(bone);
       // it has come from there, under the ice
       const [dx, dy] = [Math.cos(a) * 300, Math.sin(a) * 300];

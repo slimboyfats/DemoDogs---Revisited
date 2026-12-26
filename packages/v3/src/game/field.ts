@@ -27,6 +27,12 @@ export function fieldOf(rules: Rules, people: number, asked: number | null = nul
   return 2 * (people === many || people > 2 * few ? many : few);
 }
 
+/** What the card of an arena says of it. */
+export function against(rules: Rules, people = 1): string {
+  const all = fieldOf(rules, people);
+  return rules === 'solo' ? `1 against ${all - 1}` : `${all / 2} against ${all / 2}`;
+}
+
 /** Those nobody drives, in such an order that both sides weigh as much as one another, or as nearly as
  * that goes: whoever has a tank has light ones beside them and heavy ones against them. `side`: on which
  * one is who has that place in a list, the `crew` at the end of it. `foe`: that one is against them. */

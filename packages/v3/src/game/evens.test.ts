@@ -5,13 +5,18 @@ import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
 /** A round that stands like this: how many cubes each side has, or each one if they are on their
- * own; the first of them is driven. */
-function stands(has: readonly number[], teams: boolean): { evens: Evens; all: Vehicle[] } {
+ * own; the first of them is driven, or so many. */
+function stands(
+  has: readonly number[],
+  teams: boolean,
+  many = 1,
+): { evens: Evens; all: Vehicle[] } {
   const each = teams ? [0, 0, 0, 0, 1, 1, 1, 1] : has.map((_, i) => i);
   const all = each.map(
-    (team, i) => ({ team, driven: i === 0, alive: true, x: 0, y: 0 }) as Vehicle,
+    (team, i) => ({ team, driven: i < many, alive: true, x: 0, y: 0 }) as Vehicle,
   );
-  const game = { time: 1, vehicles: all, people: [all[0]!], skill: 1 } as unknown as Game;
+  const people = all.slice(0, many);
+  const game = { time: 1, vehicles: all, people, skill: 1 } as unknown as Game;
   const bout = {
     teams,
     rules: teams ? 'teams' : 'solo',
@@ -53,6 +58,23 @@ describe('in teams', () => {
     expect(all.slice(1).map((v) => evens.hunts(v))).toEqual(Array(7).fill(1));
     expect(evens.hunts(all[0]!)).toBeGreaterThan(1.3);
   });
+
+  it('the more friends are on a side, the less a blow costs them as long as it is not ahead', () => {
+    const [one, two, three] = [1, 2, 3].map((many) => {
+      const { evens, all } = stands([500, 500], true, many);
+      return evens.robs(all[0]!, all[4]!);
+    }) as [number, number, number];
+    expect(two).toBeLessThan(one * 0.95);
+    expect(three).toBeLessThan(two * 0.95);
+  });
+
+  it('and the more once it is ahead', () => {
+    const [one, three] = [1, 3].map((many) => {
+      const { evens, all } = stands([1900, 500], true, many);
+      return evens.robs(all[0]!, all[4]!);
+    }) as [number, number];
+    expect(three).toBeGreaterThan(one * 1.1);
+  });
 });
 
 describe('what somebody would see', () => {
@@ -71,5 +93,19 @@ describe('what somebody would see', () => {
     expect(off).toEqual([1, 1]);
     expect(evens.shows(me)).toBe(1);
     expect(evens.draws(foe, 500, 0)).toBeLessThanOrEqual(evens.most);
+  });
+
+  it('is who comes at them: they are worth less to those behind them', () => {
+    const { evens, all } = stands([500, 500], true);
+    const [me, , , , foe] = all as [Vehicle, Vehicle, Vehicle, Vehicle, Vehicle];
+    me.a = Math.PI / 2;
+    const [before, beside, behind] = [
+      [0, 400],
+      [400, 0],
+      [0, -400],
+    ].map(([x, y]) => evens.wants(Object.assign(foe, { x, y }), me)) as [number, number, number];
+    expect(before).toBeGreaterThan(beside * 1.5);
+    expect(beside).toBeGreaterThan(behind * 1.5);
+    expect(before).toBeLessThanOrEqual(evens.most);
   });
 });
