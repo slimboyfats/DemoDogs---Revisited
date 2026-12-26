@@ -846,8 +846,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Whatever is on a vehicle in V3 is bolted to a part of it** (Joel: "The addons are not following the car"): `Vehicle.bolts` for its
   body, `Rig.bolts` for any part, a wheel's spike to the wheel itself. `Vehicle.frames` is where the whole of it lies, and its
   parts move against that (a body springs, wheels turn and steer): what hangs on that floats beside them. A hat sits on the head
-  for good and comes down only once, as it is put on. tricks/gear.test.ts holds all ten makes to it, however they lie; judge it by
-  films of one with a hat and its gear on, in bends, over bumps and through a flip.
+  for good and comes down only once, as it is put on: at once, and as fast on the moon as anywhere. tricks/gear.test.ts holds all ten makes
+  to it, however they lie; judge it by films of one with a hat and its gear on, in bends, over bumps and through a flip. Held upright the
+  wardrobe shows the head for hats and all of the vehicle for all else (`FITS` in chase.ts).
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
   database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew): what was made for whoever waited for it as
   soon as a builder has nothing else to do (pile.ts), and while a menu is open the arena one goes to next, then all others by and by

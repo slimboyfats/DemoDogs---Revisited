@@ -26,9 +26,9 @@ const perchOf = (make: Kin, hat: Hat | Sign | null): Vec3 | undefined =>
   make === 'puffer' && hat && !(hat in TOPS) ? undefined : PERCH[make];
 /** Seconds a hat takes from there on to the head of its dog. */
 const HOPS = 0.3;
-/** One that has just been put on comes down on the head from so high up; and then it sits there, whatever
- * its dog does. (It used to come after that more slowly, and hung in the air over its head.) */
-const COMES = { from: 130, falls: 0.62 } as const;
+/** One that has just been put on comes down on the head from so high over it, pulled so hard, alike in every world:
+ * on the moon it hung over the head for two seconds before that. Then it sits there, whatever its dog does. */
+const COMES = { from: 46, falls: 700 } as const;
 /** How far over to one side they wear them. */
 const JAUNTY: Partial<Record<Hat | Sign, number>> = {
   tophat: 0.12,
@@ -77,11 +77,9 @@ export class Hats {
   private readonly talls = new Map<string, number>();
   private readonly bolt = identity();
 
-  /** `falls`: how hard the world they are in pulls; `lands` is told of one that has just been put on and
-   * has got there. */
+  /** `lands` is told of one that has just been put on and has got there. */
   constructor(
     private readonly r: Renderer,
-    private readonly falls: () => number,
     private readonly lands: (v: Vehicle, is: Vehicle) => void = () => undefined,
   ) {}
 
@@ -119,13 +117,7 @@ export class Hats {
       this.on.set(v, worn);
     }
     // one that has just been put on comes down on the head it is for
-    if (worn.hat !== hat)
-      Object.assign(worn, {
-        hat,
-        z: is.z + is.spec.hull.high + COMES.from,
-        vz: 0,
-        comes: hat !== null,
-      });
+    if (worn.hat !== hat) Object.assign(worn, { hat, z: Infinity, vz: 0, comes: hat !== null });
     const dog = is.rig.part('dog');
     if (!hat || dog.gone) return;
     const { load } = v;
@@ -155,8 +147,8 @@ export class Hats {
     } else worn.over = 1;
     worn.head = at[14]!;
     if (worn.comes) {
-      worn.vz -= this.falls() * COMES.falls * dt;
-      worn.z += worn.vz * dt;
+      worn.vz -= COMES.falls * dt;
+      worn.z = Math.min(worn.z, worn.head + COMES.from) + worn.vz * dt;
       worn.comes = worn.z > worn.head;
       if (!worn.comes) this.lands(v, is);
     }

@@ -117,7 +117,7 @@ export class Opening implements Seen {
     this.fx = new Effects((x, y) => world.height(x, y));
     if (dust) this.fx.dusts = dust;
     this.fx.cubes.gilt = true;
-    this.hats = new Hats(r, () => world.air.fall);
+    this.hats = new Hats(r);
     this.pups = new Pups(r, () => this.time);
     if (!world.up) world.restore();
     this.me = this.stands(make);

@@ -90,8 +90,10 @@ const TAKES = { hat: 35, gear: 53, long: 92, ahead: 0.5, behind: 0.25, ground: 3
  * to be behind that or beyond the sides. From how far off one is seen there; one higher than that takes
  * is so from further off, by so much for each block it is higher than the first few; how much each needs
  * to both sides of its middle; and how far under the ground the eye looks for each block it is off, by
- * itself and with others beside it. */
+ * itself and with others beside it. While they dress up neither the name of the game is over it nor the row of
+ * all ten under it: it is so much nearer and lower down. */
 const STRIP = { away: 175, each: 3.73, first: 6, half: 38, under: [0.119, 0.151] } as const;
+const DRESS = { off: 0.8, under: 0.078 } as const;
 
 /** Whoever never saw the game has no panel there, but one button far down (ui/poster.ts): it stands in the
  * middle, seen from so many times as far off and from so much higher up. */
@@ -117,14 +119,21 @@ function crowd(many: number, wide: number): readonly [away: number, aside: numbe
  * then, there and on one that is upright; and how much more of both it is for each more of them. */
 const CREW = { off: 1.3, up: [0, 0.2], more: [0.12, 0.024] } as const;
 /** While they dress up it is seen from nearer by, each sort of what they put on in its own way: how
- * many times as far off, how much further up one looks; how soon the picture has got there; and from
+ * many times as far off, how much further up one looks, and whether on a phone held upright it is the head
+ * one sees or, as there is room for one of the two, all of it; how soon the picture has got there; and from
  * which size on, long and wide, a vehicle needs more room than that. */
-const FITS: Readonly<Record<Sort, { readonly off: number; readonly up: number }>> = {
-  hat: { off: 0.72, up: 7 },
-  paint: { off: 0.76, up: 2 },
-  trail: { off: 1, up: 0 },
-  horn: { off: 0.86, up: 2 },
+interface Fit {
+  readonly off: number;
+  readonly up: number;
+  readonly head: number;
+}
+const FITS: Readonly<Record<Sort, Fit>> = {
+  hat: { off: 0.72, up: 7, head: 1 },
+  paint: { off: 0.76, up: 2, head: 0 },
+  trail: { off: 1, up: 0, head: 0 },
+  horn: { off: 0.86, up: 2, head: 0 },
 };
+const PLAIN: Fit = { off: 1, up: 0, head: 0 };
 const FITS_IN = 5;
 const ROOMY = 48;
 /** As another one is picked the picture goes over from the one to the other in so many seconds, softly at
@@ -227,7 +236,7 @@ export class Chase {
   fitting: Sort | null = null;
   /** Whether it is the very first screen of somebody (`FRESH`). */
   fresh = false;
-  private readonly fit = { off: 1, up: 0 };
+  private readonly fit = { ...PLAIN, dress: 0 };
   private readonly tops = new Map<string, number>();
   /** How it was as another one was picked, and how much of the way from there it has gone, 0 to 1. */
   private from: Frame = { tall: 1, mid: 0, along: 0, top: 0 };
@@ -398,12 +407,14 @@ export class Chase {
   /** The picture on which a vehicle is picked goes nearer to it, or back. */
   poses(dt: number): void {
     const { fit, fitting } = this;
-    const { off, up } = fitting ? FITS[fitting] : { off: 1, up: 0 };
+    const { off, up, head } = fitting ? FITS[fitting] : PLAIN;
     const { long, wide } = this.game.me.spec.hull;
     const far = Math.min(1, off * Math.max(1, (long + wide) / ROOMY));
     const k = Math.min(1, dt * FITS_IN);
     fit.off += (far - fit.off) * k;
     fit.up += (up - fit.up) * k;
+    fit.head += (head - fit.head) * k;
+    fit.dress += (Number(fitting !== null) - fit.dress) * k;
     this.went = Math.min(1, this.went + dt / GLIDES);
   }
 
@@ -417,18 +428,20 @@ export class Chase {
     const fresh = upright && this.fresh;
     const more = Math.max(0, crew - 2);
     // what they try on is seen from near by, whatever else is in the picture
-    const near = Math.min(1, (1 - this.fit.off) * 4);
-    const off = this.fit.off * (upright || alone ? 1 : CREW.off + CREW.more[0] * more);
+    const { fit } = this;
+    const near = upright ? fit.head : Math.min(1, (1 - fit.off) * 4);
+    const off = fit.off * (upright || alone ? 1 : CREW.off + CREW.more[0] * more);
     let away = SHOWS.away * tall * off;
     let aside = SHOWS.aside * aspect * tall * off;
-    let z = mid + OVER_MID + this.fit.up * tall;
+    let z = mid + OVER_MID + fit.up * tall;
     if (upright) {
-      const high = Math.max(STRIP.away, (top - STRIP.first) * STRIP.each);
+      const nearer = lerp(1, DRESS.off, fit.dress);
+      const high = Math.max(STRIP.away, (top - STRIP.first) * STRIP.each) * nearer;
       const [wide, middle] = crowd(crew, Math.tan(SHOWS.lens / 2) * aspect);
       const whole = Math.max(high, wide) * (fresh ? FRESH.off : 1);
       away = lerp(whole, away * 1.2, near);
       aside = lerp(middle, 0, near);
-      const under = fresh ? FRESH.under : STRIP.under[alone ? 0 : 1];
+      const under = fresh ? FRESH.under : lerp(STRIP.under[alone ? 0 : 1], DRESS.under, fit.dress);
       z = lerp(-whole * under, z - OVER_MID - 26 * off, near);
     }
     const up = fresh ? FRESH.up : alone ? 0 : CREW.up[upright ? 1 : 0];

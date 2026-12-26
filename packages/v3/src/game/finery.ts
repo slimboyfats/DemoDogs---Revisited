@@ -41,11 +41,7 @@ export class Finery {
   private puffs = 0;
 
   constructor(private readonly game: Game) {
-    this.hats = new Hats(
-      game.r,
-      () => game.world.air.fall,
-      (v, is) => game.noise('hat', is.x, is.y, v === game.me ? 1 : 0.6),
-    );
+    this.hats = new Hats(game.r, (v, is) => game.noise('hat', is.x, is.y, v === game.me ? 1 : 0.6));
   }
 
   /** Everyone is lined up anew: some of the others have dressed for it, the same ones on every
