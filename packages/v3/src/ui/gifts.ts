@@ -15,6 +15,15 @@ const FLUNG = [
   '......######',
   '.###..######',
 ] as const;
+/** Two on one leash. */
+const LEASH = [
+  '####....####',
+  '####....####',
+  '############',
+  '############',
+  '####....####',
+  '####....####',
+] as const;
 /** A road, on to where one is off to. */
 const ROAD = [
   '....####....',
@@ -35,6 +44,7 @@ const SIZE = { next: 140, later: 30 } as const;
 const inside = (what: New, make: Make): readonly string[] =>
   ({
     bone: BONE,
+    leash: LEASH,
     road: ROAD,
     trick: TRICKS[make].sign,
     arms: SIGNS.missile,

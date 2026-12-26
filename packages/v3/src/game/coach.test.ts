@@ -169,7 +169,9 @@ describe('who has just begun to unpack it', () => {
   it('is told in the first round what all of it is about and nothing else', () => {
     const says = round(0, 60);
     expect(says.length).toBeGreaterThan(2);
-    for (const s of says) expect(s).toMatch(/^(Left thumb|Smash |Bring your|Most blocks)/);
+    // (and what it means that the dog barks, if somebody comes right at them)
+    for (const s of says)
+      expect(s).toMatch(/^(Left thumb|Smash |Bring your|Most blocks|Your dog barks)/);
   });
 
   it('knows what they did a while after they were told, and is not told of it again', () => {
@@ -190,6 +192,37 @@ describe('who has just begun to unpack it', () => {
     expect(coach.says(false)).toBe('A MISSILE! Point at somebody, press the yellow ring');
   });
 
+  it('is told of the arena they are in with the last of them, and of all the rest a round later', () => {
+    game.twist = ['none'];
+    for (const id of ['drive', 'smash', 'home', 'bone', 'bark']) knows.add(id);
+    const rest = /BOOST|crates|cans|HARD|planet|twice|corners|flat out|Yellow ring/;
+    const last = NEWS.indexOf('change') + 1;
+    const says = round(last, 60);
+    const { tips } = game.bout!.great!;
+    // (the present itself has boost without end for all of them in it, and out of the cannon one aims)
+    const asks = [...tips, 'Hold BOOST and hit them flat out', 'Point at what you want to hit'];
+    for (const s of says) expect(asks).toContain(s);
+    expect(round(last + 1, 60).some((s) => rest.test(s))).toBe(true);
+  });
+
+  it('is told whose mark is pink, but for whoever has had their blocks back', () => {
+    game.unpacks = () => unpacked(NEWS.indexOf('leash') + 1);
+    begins(game);
+    const bout = game.bout!;
+    const { me, vehicles } = game;
+    const thief = vehicles.find((v) => bout.jobs.of(v) === 'thief')!;
+    while (bout.present!.shut) game.step({ ...idle(), gas: 1 });
+    const says = (more: readonly string[] = []): string =>
+      new Coach(game, new Set([...knows, 'leash', ...more])).says(false);
+    expect(says()).not.toMatch(/thief/);
+    for (let i = thief.load!.n; i < 200; i++) thief.load!.takes(thief, 3, i, 0, 0, 40);
+    bout.jobs.took(game.who(thief), 200);
+    Object.assign(thief, { x: me.x + 300, y: me.y });
+    expect(bout.robber).toBe(thief);
+    expect(says()).toMatch(/thief/);
+    expect(says(['thief'])).not.toMatch(/thief/);
+  });
+
   it('is told of no more than that with friends, though all of it is there', () => {
     // (what is on for all of them is told to all of them)
     game.twist = ['none'];
@@ -208,6 +241,16 @@ describe('who has just begun to unpack it', () => {
 });
 
 describe('who has played a few rounds', () => {
+  it('is not told to do what they have just done, but for what takes a button', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    const knows = new Set<string>();
+    begins(game);
+    for (const deed of ['stolen', 'wreck'] as const) game.did(game.me, deed, 90);
+    game.me.flips = 0.3;
+    new Coach(game, knows).says(false);
+    expect([...knows].sort()).toEqual(['hot', 'prey', 'ram']);
+  });
+
   it('has one thing to read as they set out: who is after them comes before any tip', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
     const coach = new Coach(game, new Set(['drive', 'smash', 'home', 'bone']));
@@ -259,7 +302,7 @@ describe('who has played a few rounds', () => {
     expect(new Coach(game, knows).says(false)).toBe(own);
     begins(game);
     // and once they have done them they hear no more of it
-    for (const id of ['rush', 'throw', 'road', 'bark']) {
+    for (const id of ['rush', 'throw', 'road', 'leash', 'thief', 'bark']) {
       expect(known(3)).not.toContain(id);
       knows.add(id);
     }

@@ -16,7 +16,9 @@ test('each round of somebody new brings one new thing, until all of it is there'
     expect(box.whole).toBe(false);
   }
   expect(unpacked(UNPACKED)).toEqual(EVERYTHING);
-  expect(EVERYTHING).toMatchObject({ wraps: null, brief: 1, rivals: 1, gives: 0, whole: true });
+  expect(EVERYTHING).toMatchObject({
+    ...{ wraps: null, brief: 1, rivals: 1, gives: 0, knocks: 1, whole: true },
+  });
   expect(EVERYTHING.lacks.size).toBe(0);
 });
 
@@ -26,6 +28,8 @@ test('the first rounds are shorter and easier, and each less so than the one bef
     expect(box.brief).toBeGreaterThan(rounds[i]!.brief);
     expect(box.rivals).toBeGreaterThan(rounds[i]!.rivals);
     expect(box.gives).toBeLessThan(rounds[i]!.gives);
+    // (whoever hits somebody for the first time does it gently, and has to see what comes of it)
+    expect(box.knocks).toBeGreaterThan(rounds[i]!.knocks);
   }
 });
 
