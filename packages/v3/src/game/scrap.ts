@@ -24,6 +24,9 @@ const WORTH = 0.08;
 /** Seconds one lies about outside the domes until it is gone, and for how many at the end of that it
  * gets smaller; and how many are looked at in a step. */
 const STAYS = { for: 28, fades: 2.5, looks: 200 } as const;
+/** From so far off to so far off all of those that lie there but one in so many get small, and that one
+ * gets so much bigger: from afar one sees where there are some, and no field of specks. */
+const SPECKS = { from: 520, to: 980, of: 3, big: 1.6 } as const;
 /** How far off a magnet reaches, how much further for each block that the pile on it does, and how
  * much further up and down; and how far off one that is on its way is let go again. */
 export const MAGNET = { reach: 150, grows: 0.9, over: 40, lets: 330 } as const;
@@ -969,14 +972,14 @@ export class Scrap {
   // ---- the picture
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
-    const { time, vehicles, sides } = this.game;
+    const { time, vehicles, sides, clearer } = this.game;
     const dyes = vehicles.map((v) => sides.of(v));
     const { cubes } = r;
     const fx = Math.sin(heading);
     const fy = Math.cos(heading);
     // what is behind the eye need not be sent
     const back = -away * Math.cos(tilt) - 12;
-    const loot = this.game.clearer ? this.sweet : AS_IT_IS;
+    const loot = clearer ? this.sweet : AS_IT_IS;
     for (let i = 0; i < MOST; i++) {
       const is = this.is[i]!;
       if (is === Is.Gone) continue;
@@ -998,7 +1001,12 @@ export class Scrap {
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
       const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
-      const big = sizeOf(own) * Math.max(0.1, Math.min(lies ? loot.lies : 1, stays / STAYS.fades));
+      let big = sizeOf(own) * Math.max(0.1, Math.min(lies ? loot.lies : 1, stays / STAYS.fades));
+      if (lies && clearer && far > SPECKS.from) {
+        const t = Math.min(1, (far - SPECKS.from) / (SPECKS.to - SPECKS.from));
+        big *= own % SPECKS.of ? 1 - t : 1 + t * (SPECKS.big - 1);
+        if (big < 0.5) continue;
+      }
       cubes.add(x, y, this.z[i]!, big, turn, tip, m, shines, tone);
     }
   }

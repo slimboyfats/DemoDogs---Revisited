@@ -107,8 +107,9 @@ const setting = (day: Light, up: number, big: number, color: Vec3): NonNullable<
 /** Snow, in many small flakes: fewer big ones were taken for loose blocks. */
 const SNOWS: Motes = {
   of: M.snow,
-  many: 1100,
-  size: 3.2,
+  // (few: each of them moves, and so is looked at)
+  many: 360,
+  size: 3,
   goes: [16, 9, -36],
   sways: 9,
   turns: 0.6,

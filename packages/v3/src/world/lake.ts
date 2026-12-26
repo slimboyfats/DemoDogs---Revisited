@@ -144,7 +144,7 @@ export const LAKE_DAY: Light = {
 // ---- the ground
 
 /** How broad a plate of the ice is, about, and how broad the cracks between them. */
-const PLATE = { each: 236, crack: 3.4, rim: 8 } as const;
+const PLATE = { each: 340, crack: 3 } as const;
 /** One of them: its middle, how deep its blue is, and a fine crack that goes through it. */
 interface Plate {
   readonly x: number;
@@ -170,8 +170,8 @@ const PLATES: readonly Plate[] = Array.from({ length: COLS * 2 * ROWS * 2 }, (_,
   };
 });
 
-/** Ice, as blue as it is thick: plates of it with white cracks between, bubbles in it, and what the
- * skates of many a winter have left on it. */
+/** Ice, as green as it is thick: big plates of it with pale cracks between, and here and there what the
+ * skates of many a winter have left on it. As calm as the lawn of the stadium: it is there to be looked over. */
 function frozen(x: number, y: number, roll: number): number {
   const bent = (waves(x / 46, y / 46, 61) - 0.5) * 46 + (waves(x / 10, y / 10, 62) - 0.5) * 8;
   const slip = (waves(x / 46, y / 46, 63) - 0.5) * 46 + (waves(x / 10, y / 10, 64) - 0.5) * 8;
@@ -195,18 +195,16 @@ function frozen(x: number, y: number, roll: number): number {
       } else if (far < next) next = far;
     }
   const edge = Math.sqrt(next) - Math.sqrt(own);
-  if (edge < PLATE.crack) return of(M.iceWhite, 0.4 + roll * 0.4);
-  if (edge < PLATE.rim && roll > 0.45) return of(M.iceLight, 0.3 + roll * 0.4);
+  if (edge < PLATE.crack) return of(M.iceLight, 0.5 + roll * 0.3);
   const du = u - at.x;
   const dv = v - at.y;
   const through = Math.abs(du * at.s - dv * at.c);
   const along = Math.abs(du * at.c + dv * at.s);
-  if (through < 0.8 && along < at.half) return of(M.iceLight, 0.45 + roll * 0.3);
+  if (through < 0.8 && along < at.half) return of(M.iceLight, 0.3 + roll * 0.3);
   // what skates have cut into it: long bows, here and there
   const cut = (x * 0.8 + y * 0.6 + waves(x / 170, y / 170, 65) * 260) % 74;
-  if ((cut < 0 ? cut < -73 : cut < 1) && waves(x / 60, y / 60, 66) > 0.6)
+  if ((cut < 0 ? cut < -73 : cut < 1) && waves(x / 60, y / 60, 66) > 0.72)
     return of(M.iceLight, 0.3 + roll * 0.2);
-  if (dice(x >> 1, y >> 1, 67) > 0.9972) return of(M.iceWhite, 0.4);
   const deep =
     at.tone * 0.42 + waves(x / 430, y / 430, 68) * 0.6 + waves(x / 52, y / 52, 69) * 0.16;
   const soft = roll * 0.07;
@@ -588,7 +586,8 @@ function beyond(): Beyond {
     }
     const wood = cloud(x / 470, y / 470, 5) + (dice(x / size, y / size, 6) - 0.5) * 0.08;
     if (far > 260 && wood > 0.5)
-      return [high + 1, own > 0.86 ? M.snow : own > 0.4 ? M.pine : M.pineDark];
+      // (no snow on single ones: as white specks in a dark wood they were the busiest thing on the lake)
+      return [high + 1, own > 0.8 ? M.pineLight : own > 0.2 ? M.pine : M.pineDark];
     return [high, cloud(x / 300, y / 300, 7) > 0.62 ? M.snowShade : M.snow];
   };
   return {

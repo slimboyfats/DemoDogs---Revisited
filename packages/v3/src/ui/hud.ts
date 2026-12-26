@@ -46,7 +46,7 @@ const TIPS = [
   'Close behind someone your boost fills fast',
   'Blow someone up: you get a rocket and boost',
   'Hurt? A green crate puts you back together',
-  'A black crate with a gold rim holds a special weapon',
+  'A black crate with a violet rim holds a special weapon',
 ] as const;
 /** And of these on a mission. */
 const HINTS = [

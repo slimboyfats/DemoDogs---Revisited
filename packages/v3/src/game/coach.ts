@@ -179,7 +179,7 @@ const THEN: readonly Lesson[] = [
   },
   {
     id: 'crates',
-    says: 'Black crates hold weapons',
+    says: 'Violet crates hold weapons',
     when: ({ me, race }) => me.special === null && race.clock > 20,
     counts: ({ me }) => Number(me.special !== null),
   },

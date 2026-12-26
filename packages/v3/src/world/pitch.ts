@@ -222,7 +222,7 @@ export function homely(x: number, y: number, roll: number): number {
   if (far >= HOME.r + 16) return 0;
   if (far > HOME.r + 5) return of(M.line, 0.45 + roll * 0.3);
   if (far > HOME.r - 20) return of(x < 0 ? M.blue : M.orange, 0.4 + roll * 0.25);
-  return of(x < 0 ? M.benchBlue : M.benchOrange, 0.42 + roll * 0.2);
+  return of(x < 0 ? M.homeBlue : M.homeOrange, 0.42 + roll * 0.2);
 }
 
 /** The lines of a pitch: across its middle, round that, and before each home. */

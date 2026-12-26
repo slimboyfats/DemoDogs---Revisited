@@ -16,7 +16,7 @@ export function strews(fx: Effects, x: number, y: number, z: number, gold = fals
   for (let i = 0; i < (gold ? 22 : 54); i++) {
     const a = some(fx) * Math.PI * 2;
     const out = 60 + some(fx) * (gold ? 130 : 260);
-    fx.cubes.add({
+    fx.bit({
       x: x + half(fx) * 60,
       y: y + half(fx) * 60,
       z: z + half(fx) * 40,

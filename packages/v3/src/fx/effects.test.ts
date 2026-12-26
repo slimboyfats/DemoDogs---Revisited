@@ -88,6 +88,21 @@ test('what is only for show steps back in a round: the less it matters there, th
   expect(show().n).toBe(race.n);
 });
 
+test('whoever puts smoke up, there is as much less of it; fire is there whatever it is of', () => {
+  const fx = new Effects(() => 0);
+  const goes = (more: Partial<Loose>): number => {
+    fx.clear();
+    const puff = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 20, life: 1, m: M.smoke, puff: 1 };
+    for (let i = 0; i < 200; i++) fx.cubes.add({ ...puff, ...more });
+    return fx.cubes.count;
+  };
+  expect(goes({})).toBe(200);
+  fx.matters = () => 0.4;
+  expect(goes({})).toBeLessThan(80);
+  expect(goes({ m: M.fire })).toBe(200);
+  expect(goes({ burnt: 0.1 })).toBe(200);
+});
+
 test('a blast in an arena is white and gold and soon gone, and smaller where it is nobody’s business here', () => {
   const { fx, all } = thrown();
   const goes = (much: number): number => {

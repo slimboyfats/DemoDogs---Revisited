@@ -57,42 +57,48 @@ export function goesUp(
     const flat = Math.sqrt(1 - up * up);
     const far = i % 3 ? 0.55 + p() * 0.14 : 0.2 + p() * 0.2;
     const [ox, oy, oz] = [Math.cos(a) * flat * far, Math.sin(a) * flat * far, up * far];
-    cubes.add({
-      x: x + ox * ball * 0.3,
-      y: y + oy * ball * 0.3,
-      z: z + 3 + oz * ball * 0.3,
-      vx: ox * ball * 11,
-      vy: oy * ball * 11,
-      vz: oz * ball * 12,
-      size: ball * (0.86 + p() * 0.2 - far * 0.2),
-      life: BRIGHT.life + p() * BRIGHT.more + up * 0.08,
-      m: M.foam,
-      drag: 9,
-      from: 0.6,
-      ...(wet ? {} : { burnt: 0.02 + up * 0.14 + p() * 0.06, cools: BRIGHT.cools }),
-      puff: 1,
-    });
+    cubes.add(
+      {
+        x: x + ox * ball * 0.3,
+        y: y + oy * ball * 0.3,
+        z: z + 3 + oz * ball * 0.3,
+        vx: ox * ball * 11,
+        vy: oy * ball * 11,
+        vz: oz * ball * 12,
+        size: ball * (0.86 + p() * 0.2 - far * 0.2),
+        life: BRIGHT.life + p() * BRIGHT.more + up * 0.08,
+        m: M.foam,
+        drag: 9,
+        from: 0.6,
+        ...(wet ? {} : { burnt: 0.02 + up * 0.14 + p() * 0.06, cools: BRIGHT.cools }),
+        puff: 1,
+      },
+      true,
+    );
   }
   // where it was a little smoke goes up, as light as the dust there is
   const smoke = Math.round(BRIGHT.smoke * much * calm);
   for (let i = 0; i < smoke; i++) {
     const a = round + (i / smoke) * Math.PI * 2;
     const off = wide * (0.5 + p() * 0.7);
-    cubes.add({
-      x: x + Math.cos(a) * off,
-      y: y + Math.sin(a) * off,
-      z: z + wide * (0.6 + p() * 0.8),
-      vx: Math.cos(a) * 34,
-      vy: Math.sin(a) * 34,
-      vz: 70 + p() * 50,
-      size: wide * (0.6 + p() * 0.3),
-      life: 0.26 + p() * 0.16,
-      m: M.foam,
-      drag: 1.6,
-      from: 0.5,
-      wait: 0.2 + p() * 0.08,
-      puff: 0.5,
-    });
+    cubes.add(
+      {
+        x: x + Math.cos(a) * off,
+        y: y + Math.sin(a) * off,
+        z: z + wide * (0.6 + p() * 0.8),
+        vx: Math.cos(a) * 34,
+        vy: Math.sin(a) * 34,
+        vz: 70 + p() * 50,
+        size: wide * (0.6 + p() * 0.3),
+        life: 0.26 + p() * 0.16,
+        m: M.foam,
+        drag: 1.6,
+        from: 0.5,
+        wait: 0.2 + p() * 0.08,
+        puff: 0.5,
+      },
+      true,
+    );
   }
   // sparks that fly off in low arcs, and a few clods of what it stood on
   const sparks = wet ? 0 : Math.round(BRIGHT.sparks * much * calm);
