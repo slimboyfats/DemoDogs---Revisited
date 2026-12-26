@@ -34,15 +34,15 @@ const HIT: Hit = { part: 0.34, least: 16, hard: 150, spoils: 0.85 };
 /** Through what is big it is drawn like a wire through cheese: how thick a slice is out of it, how far apart the
  * bites are that make it, and how many seconds there are between two of them. */
 const CUTS = { r: 8, every: 10, rests: 0.07 } as const;
-/** How wide a strip of what lies about it takes along, how fast that flies up, and how much of its way that has. */
-const RAKES = { wide: 12, up: 120, on: 0.75, most: 14 } as const;
+/** How wide a strip of what lies about it takes along, how fast that flies up, and how many of it a step. */
+const RAKES = { wide: 12, up: 120, most: 14 } as const;
 /** All that a mate has on it whom nobody drives runs along it to whoever does, from so many seconds on: that part of
  * what it has a second, no fewer than `least` and no more than `most`. More: one gets what a mate has sooner, and it is
  * a thicker stream. */
 const GIVES = { after: 0.4, part: 0.7, least: 24, most: 130 } as const;
 /** There are so many times as many cubes in whatever stood there as anybody else gets out of it. More: the two are worth
  * more together than each by itself, as a mate on a leash gets less than one that goes where it likes. */
-const WORTH = 1.8;
+const WORTH = 2.2;
 /** With so many cubes in it something is as great a thump as there is. */
 const HEFT = 300;
 /** How long it trembles after something ran into it, in seconds. */
@@ -50,7 +50,8 @@ const TREMBLES = 0.7;
 
 /** Between two of them. */
 export interface Leash {
-  /** Whoever drives, whose is all that it sweeps up; and the one at the other end. */
+  /** Whoever drives, whose is all that it sweeps up; and the one at the other end: if somebody drives that one too,
+   * what is nearer to them is theirs. */
   readonly by: Vehicle;
   readonly mate: Vehicle;
   /** For how many seconds it has been there; and for how many it trembles yet, and from where on. */
@@ -62,6 +63,9 @@ export interface Leash {
   /** How far beside itself it was drawn there by whoever ran into it, up as well. */
   pull: Vec3;
 }
+
+/** Whose is what it gets hold of so far along it, 0 to 1. */
+const whose = ({ by, mate }: Leash, k: number): Vehicle => (mate.driven && k > 0.5 ? mate : by);
 
 /** How far it is from the middle of one to its hull, that way. */
 export function rim({ a, spec }: Vehicle, way: number): number {
@@ -197,8 +201,7 @@ export class Leashes {
       if (met) things.push([s, met.t]);
     });
     for (const [s, k] of things) this.catches(l, s, k, a, b, goes(k));
-    const mid = goes(0.5);
-    bout.scrap.rakes(a[0], a[1], b[0], b[1], RAKES.wide, RAKES.most, mid[0], mid[1], RAKES.up, by);
+    this.rakes(l, a, b, goes(0.5));
     for (const o of game.vehicles) {
       if (!o.alive || o.safe > 0 || !bout.foes(by, o)) continue;
       if (bout.housed(o, o.x, o.y) || this.spares(o)) continue;
@@ -216,6 +219,20 @@ export class Leashes {
     }
   }
 
+  /** What lies there loose goes along with it. */
+  private rakes(l: Leash, a: Vec3, b: Vec3, on: readonly [number, number]): void {
+    const { scrap } = this.bout;
+    const { wide, most, up } = RAKES;
+    const parts = l.mate.driven ? 2 : 1;
+    for (let i = 0; i < parts; i++) {
+      const at = (k: number): readonly [number, number] => [
+        a[0] + ((b[0] - a[0]) * k) / parts,
+        a[1] + ((b[1] - a[1]) * k) / parts,
+      ];
+      scrap.rakes(...at(i), ...at(i + 1), wide, most, ...on, up, whose(l, (i + 0.5) / parts));
+    }
+  }
+
   /** Something that stands there. */
   private catches(
     l: Leash,
@@ -226,7 +243,7 @@ export class Leashes {
     [vx, vy]: readonly [number, number],
   ): void {
     const { game, bout } = this;
-    const { by } = l;
+    const by = whose(l, k);
     const { hold, bursts, snaps } = s.model.kind;
     const at: Vec3 = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
     s.by = game.who(by);
@@ -264,7 +281,7 @@ export class Leashes {
   /** Somebody who is against them: over it they go. */
   private trips(l: Leash, o: Vehicle, k: number, [cx, cy]: [number, number], fast: number): void {
     const { game, bout } = this;
-    const { by } = l;
+    const by = whose(l, k);
     this.spared.set(o, game.time + TRIPS.rests);
     const { x, y, z } = o;
     const had = Math.max(1, o.load!.n);
@@ -288,9 +305,11 @@ export class Leashes {
     game.noise('punch', x, y, by === game.me ? 0.8 : 0.4);
     if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 10, 0.9);
     game.fx.jolt(x, y, 4);
-    if (by !== game.me && l.mate !== game.me) return;
+    if (l.by !== game.me && l.mate !== game.me) return;
     game.felt = 1;
     game.stalls(TRIPS.stalls);
+    // one hears that it went well, also where one does not see it
+    game.crows(by, 0.9);
   }
 
   private plucks(l: Leash, k: number, much: number): void {

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Leash } from './leash';
-import { alone, aside, foeOf, party, type Stage } from './testing';
+import { alone, aside, blankGame, foeOf, party, type Stage } from './testing';
 import { idle, type Vehicle } from './vehicle';
 
 let stage: Stage;
@@ -128,6 +128,39 @@ describe('the leash between whoever drives and a mate', () => {
     goes(1.6, 200, 420);
     goes(1, 200, 0);
     expect(me.load!.n).toBeGreaterThan(had + 20);
+  });
+
+  it('is between two friends too, and each has what it gets hold of nearer to them', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    game.lineUp(party(['bruiser', 'wasp']));
+    game.begin(1);
+    game.race.clock = -0.01;
+    const [me, friend] = game.people as [Vehicle, Vehicle];
+    const { leashes } = game.bout!;
+    const foe = game.vehicles.find((v) => v.team !== me.team && v.name !== 'puffer')!;
+    const steps = (n: number, comes = false): void => {
+      for (let i = 0; i < n; i++) {
+        for (const [k, v] of game.vehicles.entries()) if (!comes || v !== foe) aside(v, k);
+        for (const [v, y] of [
+          [me, 700],
+          [friend, 940],
+        ] as const)
+          Object.assign(v, { x: -600, y, a: 0, vx: 0, vy: 0, spin: 0, ahead: 0, safe: 0 });
+        game.step([idle(), idle()]);
+      }
+    };
+    steps(120);
+    expect(leashes!.all.some((l) => l.by === me && l.mate === friend)).toBe(true);
+    const had = [me.load!.n, friend.load!.n] as const;
+    // one of the others goes over it, nearer to the friend
+    stage.loads(foe, 200);
+    const go = { x: -500, y: 860, z: me.z, a: Math.PI, vx: -420, vy: 0, vz: 0, ahead: 420 };
+    Object.assign(foe, { ...go, safe: 0 });
+    steps(50, true);
+    steps(120);
+    // (a few come to lie on the lawn, and are anybody's)
+    const got = (v: Vehicle, k: 0 | 1): number => v.load!.n - had[k]!;
+    expect(got(friend, 1)).toBeGreaterThan(got(me, 0) * 4 + 20);
   });
 
   it('is there for none who play each for themselves, nor with `?leash=none`, and always among friends', () => {

@@ -838,6 +838,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`tools/w/bone` in the shared folder): each side gets as many, whoever drives has had one in four rounds of five, one that gets home turns who is ahead in three rounds of
   four, who gets more of them wins three in five and not all, no more than one in four gets home with nobody near, and nobody goes without a block for longer than 7 s as a
   rule (8 on the moon and the lake).
+- **In teams whoever drives and a mate are on one leash, and each of three rivals is there for something else.** A mate keeps level with
+  whoever drives (game/wings.ts; both do with the golden bone, and pull), so the line (game/leash.ts, fx/leash.ts) sweeps up what stands between them,
+  has rivals go head over heels, and all the mate gets runs along it. It never holds back or steers whoever drives. One rival is the
+  hunter (horns), one the thief (a cap), one the guard (a shield): `LIKES`, `PEOPLE` in game/jobs.ts, their sign in the mark (ui/tag.ts).
+  `?leash=none`, `?jobs=none`. Judge a change by whole rounds (`team.ts` in `tools/w/team` of the shared folder): trips a minute (1.6), how much
+  of the time there is a line (.8), who strikes whoever drives by job, and who wins, as a mate on a leash brings nothing home itself.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

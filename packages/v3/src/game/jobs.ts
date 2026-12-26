@@ -64,8 +64,9 @@ export function shares(makes: readonly Make[], foe: Make | null): Map<Make, Job>
 
 /**
  * Three rivals, three jobs: so whoever plays knows after a round or two who it is that comes there, and what is to be
- * done about them. They have it for the whole round, and it is to be seen on them (`signs`). There is none where
- * everyone is for themselves, nor where people are on both sides.
+ * done about them. They have it for the whole round, and it is to be seen on them (`wears`). There is none where
+ * everyone is for themselves, nor where people are on both sides. Of two mates one keeps by whoever drives, and the
+ * other one stays at home as the guard of the others does; that is not told of, one sees it there.
  */
 export class Jobs {
   /** By their makes. */
@@ -96,8 +97,14 @@ export class Jobs {
     return this.all.get(name) ?? null;
   }
 
+  /** And what one goes by: of two mates one keeps by whoever drives (wings.ts), and the other one is there for what
+   * they have at home, as the guard of the others is. */
   private at(who: number): Job | null {
-    return this.of(this.game.vehicles[who]!);
+    const { game, bout } = this;
+    const v = game.vehicles[who]!;
+    const job = this.of(v);
+    if (job || !this.all.size || !bout.leashes || v.driven) return job;
+    return bout.wings.of(who) ? null : 'guard';
   }
 
   /** And what they have on their heads for it. */

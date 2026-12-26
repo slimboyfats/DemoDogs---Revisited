@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Make } from './garage';
 import { JOBS, shares } from './jobs';
-import { alone, blankGame, party } from './testing';
+import { alone, blankGame, party, run } from './testing';
 
 describe('what each of three rivals is there for', () => {
   const three: readonly (readonly Make[])[] = [
@@ -50,6 +50,30 @@ describe('what each of three rivals is there for', () => {
     // and each of them is to be told from the others by what it has on its head
     expect(new Set(foes.map((v) => jobs.wears(v))).size).toBe(3);
     expect(jobs.wears(me)).toBeNull();
+  });
+
+  it('leaves one of two mates with whoever drives, and the other one at home', () => {
+    const { game } = alone();
+    const { me } = game;
+    const { jobs, wings } = game.bout!;
+    run(game, 0.2);
+    const mates = game.vehicles.filter((v) => v.team === me.team && v !== me);
+    const [by, at] = [0, 1].map((k) => mates.find((v) => !wings.of(game.who(v)) === !!k)!);
+    const { x, y } = game.bout!.home(me)!;
+    const [near, far] = [by, at].map((v) => [
+      jobs.likes(game.who(v!), 'thing', x, y),
+      jobs.likes(game.who(v!), 'thing', -x, y),
+    ]) as [number[], number[]];
+    expect(near[0]).toBe(near[1]);
+    expect(far[1]).toBeLessThan(far[0]! / 4);
+    // whoever of the others comes there is what it is there for
+    const foe = game.vehicles.find((v) => v.team !== me.team)!;
+    [foe.x, foe.y] = [x + 200, y];
+    expect(jobs.wants(game.who(at!), foe, false)).toBeGreaterThan(
+      jobs.wants(game.who(by!), foe, false),
+    );
+    // it wears no sign for it: that is for those one is to look out for
+    expect(jobs.wears(at!)).toBeNull();
   });
 
   it('is there for nobody who is for themselves, nor with `?jobs=none`, nor where people are on both sides', () => {
