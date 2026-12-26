@@ -130,8 +130,10 @@ export function read(text: string | null): Kept {
       const v = was[k];
       if (typeof v === 'number' && Number.isFinite(v)) kept[k] = v;
     }
-    // whoever has played before anything was in a present has all of it
-    if (typeof was.opened !== 'number' && kept.rounds) kept.opened = ALL;
+    // whoever has played before anything was in a present has all of it, and so has whoever was through with
+    // them while there were seven rounds of that and no more
+    const before = typeof was.opened !== 'number' ? 0 : was.opened === 7 ? 7 : ALL;
+    if (kept.rounds > before) kept.opened = ALL;
     // who has played before there was anybody to tell them needs no telling
     kept.knows = Array.isArray(was.knows)
       ? was.knows.filter((id): id is string => typeof id === 'string')

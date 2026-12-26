@@ -150,8 +150,6 @@ const AFTER: readonly Lesson[] = [
     when: (game, { brings }) => (brings[mine(game)] ?? 0) > LOADED && loaded(game) < LOADED,
   },
 ];
-/** What whoever has done it knows, told or not: each of these counts from nothing in every round. */
-const DONE = [...FIRST, ...AFTER].filter((l) => l.counts && l.id !== 'drive');
 /** What the make one drives can do and no other: once for each of them, while the button is for that. */
 const own = ({ me, race }: Game, { tricks }: Bout): Lesson[] => {
   const row = tricks.first(me) ? tricks.row(me) : null;
@@ -235,6 +233,21 @@ const THEN: readonly Lesson[] = [
     counts: ({ me }) => Number(me.flips > 0),
   },
   {
+    id: 'leash',
+    says: 'Your mate is on a LEASH: catch things with it',
+    only: 'teams',
+    when: ({ me }, { leashes }) => Boolean(leashes?.of(me)),
+  },
+  {
+    // (that mark is over nobody else: round.ts)
+    id: 'thief',
+    says: 'Pink mark: a thief with YOUR blocks. Hit it!',
+    now: true,
+    when: (_, { robber }) => robber !== null,
+    counts: (_, { sums }) => sums.all.got.back,
+    by: SOME,
+  },
+  {
     id: 'road',
     says: 'JUMP, then hold BOOST: your blocks become a road',
     when: (game, bout) => {
@@ -252,6 +265,12 @@ const THEN: readonly Lesson[] = [
     counts: ({ me }) => Number(me.slams > 0),
   },
 ];
+/** What whoever has done it knows, told or not: each of these counts from nothing in every round. What
+ * takes a button nobody knows by having pressed that once. */
+const DRIVEN = ['ram', 'raid', 'hot'];
+const DONE = [...FIRST, ...AFTER, ...THEN.filter(({ id }) => DRIVEN.includes(id))].filter(
+  (l) => l.counts && l.id !== 'drive',
+);
 /** What was in a present is told as soon as that is open, and in the round that brings it nothing else that
  * is new (unpacks.ts). What says by itself what to do with it needs no words here. */
 const UNWRAPPED: Readonly<Record<New, (game: Game, bout: Bout) => readonly Lesson[]>> = {
@@ -268,6 +287,9 @@ const UNWRAPPED: Readonly<Record<New, (game: Game, bout: Bout) => readonly Lesso
     },
     ...THEN.filter((l) => l.id === 'crates'),
   ],
+  // (and the others have their jobs from then on: jobs.ts)
+  leash: () =>
+    THEN.filter((l) => l.id === 'leash' || l.id === 'thief').map((l) => ({ ...l, now: true })),
   road: () => THEN.filter((l) => l.id === 'road').map((l) => ({ ...l, now: true })),
   throw: () => NEXT.filter((l) => l.id === 'throw').map((l) => ({ ...l, now: true })),
   change: () => [],
@@ -436,8 +458,10 @@ export class Coach {
       return [...FIRST, ...(bout.present?.shut ? [] : UNWRAPPED[wraps](game, bout))];
     if (lacks.size) return [...FIRST, ...AFTER];
     const [what, more] = this.great(clock, bout);
-    const soon = game.calms ? THEN.filter(({ id }) => CALM.soon.some((s) => s === id)) : [];
     const great = what.map((l) => ({ ...l, now: true }) as const);
+    // (what is there in one arena only came with that round's present; all the rest has time)
+    if (wraps) return [...great, ...FIRST];
+    const soon = game.calms ? THEN.filter(({ id }) => CALM.soon.some((s) => s === id)) : [];
     return [...great, ...FIRST, ...soon, ...own(game, bout), ...NEXT, ...more, ...THEN];
   }
 
@@ -479,7 +503,7 @@ export class Coach {
 }
 
 /** What is newer than that. */
-const LATER = new Set(['throw', 'road', 'bark']);
+const LATER = new Set(['throw', 'road', 'bark', 'leash', 'thief']);
 
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>

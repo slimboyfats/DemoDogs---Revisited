@@ -95,6 +95,21 @@ class Party {
 }
 
 describe('those who come together', () => {
+  it('sees who is on the way, but waits for nobody who has no game yet', () => {
+    const p = new Party(2);
+    const seen = (): string => p.phones.map((o) => o.room.coming.join()).join(' ');
+    const way = p.air.wire('e9');
+    way.tell({ comes: 'Milo' });
+    p.pass(0.5);
+    expect(seen()).toBe('Milo Milo');
+    p.begin(1);
+    expect(p.phones.map((o) => o.match?.start.crew.length)).toEqual([2, 2]);
+    p.comes('e9');
+    p.pass(1);
+    expect(seen()).toBe('  ');
+    expect(p.seen[0]).toBe('a0 b1 e9');
+  });
+
   it('see each other, and whoever came first has the say', () => {
     const p = new Party(3);
     expect(p.seen).toEqual(['a0 b1 c2', 'a0 b1 c2', 'a0 b1 c2']);

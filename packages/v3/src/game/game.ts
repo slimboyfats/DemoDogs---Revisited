@@ -722,12 +722,12 @@ export class Game {
 
   /** And for the leash. */
   get leashed(): boolean {
-    return this.leash || this.party !== null;
+    return (this.leash && !this.lacks('leash')) || this.party !== null;
   }
 
   /** And for what each of the rivals is there for. */
   get jobbed(): boolean {
-    return this.jobs || this.party !== null;
+    return (this.jobs && !this.lacks('leash')) || this.party !== null;
   }
 
   /** Whether rounds are easy to follow. `?calm=none` is for whoever plays by themselves, as that is. */

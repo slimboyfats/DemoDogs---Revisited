@@ -49,6 +49,8 @@ export class Dawdler implements Mind {
     if (this.on) this.over ||= v.load!.n < HAS * (1 - UNTIL.off) || game.race.clock > UNTIL.secs;
     const who = game.people[0];
     if (this.over || !who?.alive) return this.mind.drive(v, on);
+    // (the mates of whoever drives leave it to them)
+    bout.thieves.meets(v, game.time);
     const [x, y] = this.place(who);
     const far = Math.hypot(x - v.x, y - v.y);
     const comes = far > BEFORE.far;

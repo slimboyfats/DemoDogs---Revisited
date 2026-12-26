@@ -27,8 +27,9 @@ interface Radio extends Wire {
   up: boolean;
   peers: Peer[];
 }
-/** What was told, by its number: of two words the later counts, whichever comes last. */
-const nth = (told: unknown): number => (told as { n: number }).n;
+/** What was told, by its number: of two words the later counts, whichever comes last. One who has no game
+ * yet says none. */
+const nth = (told: unknown): number => (told as { n?: number }).n ?? -1;
 
 /** What goes between the phones of a test, by a clock of its own. */
 export class Air {

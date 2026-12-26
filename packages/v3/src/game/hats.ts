@@ -17,9 +17,13 @@ import type { Vehicle } from './vehicle';
 
 /** The top of a dog's head, in the blocks of what is seen of it. */
 const HEAD: Vec3 = [5.5, 6, 12.2];
-/** Some of them sit where nobody sees them who comes from behind: under a cage, before a fan. Their
- * hats are on top of that, as long as the dog is not lifted higher than that by what it carries. */
+/** Some of them sit where nobody sees them who comes from behind: under a cage, before a fan. What they
+ * wear is on top of that, as long as the dog is not lifted higher than that by what it carries. (Of the one
+ * before the fan only what tells something to others: a hat there is nobody's, as that is behind the dog and
+ * not over it.) */
 const PERCH: Partial<Record<Kin, Vec3>> = { skitter: [-11, 0, 30], puffer: [-25, 0, 45.5] };
+const perchOf = (make: Kin, hat: Hat | Sign | null): Vec3 | undefined =>
+  make === 'puffer' && hat && !(hat in TOPS) ? undefined : PERCH[make];
 /** Seconds a hat takes from there on to the head of its dog. */
 const HOPS = 0.3;
 /** One that has just been put on comes down on the head from so high up; and then it sits there, whatever
@@ -96,7 +100,7 @@ export class Hats {
    * after the last one; `grows`: how much bigger its dog's head is there than it is without that (ears.ts). The
    * hat is as big as ever, on top of it. */
   draw(v: Vehicle, is: Vehicle, hat: Hat | Sign | null, dt: number, grows = 0): void {
-    const perch = PERCH[v.name];
+    const perch = perchOf(v.name, hat);
     let worn = this.on.get(v);
     if (!worn) {
       const over = perch ? 0 : 1;
@@ -136,7 +140,7 @@ export class Hats {
       if (w < 0.5) at.set(there.subarray(0, 12));
       for (let i = 12; i < 15; i++) at[i] = there[i]! + (at[i]! - there[i]!) * w;
       up *= w;
-    }
+    } else worn.over = 1;
     worn.head = at[14]!;
     if (worn.comes) {
       worn.vz -= this.falls() * COMES.falls * dt;
@@ -164,7 +168,7 @@ export class Hats {
     let tall = this.talls.get(key);
     if (tall === undefined) {
       const head = chain(v.settle().part('dog').m, translation(...HEAD))[14]! - v.z;
-      this.talls.set(key, (tall = Math.max(head, PERCH[v.name]?.[2] ?? 0) + over(hat)));
+      this.talls.set(key, (tall = Math.max(head, perchOf(v.name, hat)?.[2] ?? 0) + over(hat)));
     }
     return tall;
   }
