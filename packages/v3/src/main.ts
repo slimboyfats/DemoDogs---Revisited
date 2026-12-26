@@ -404,11 +404,8 @@ async function play(open: Site): Promise<void> {
       dressing.suits();
     },
     elsewhere: () => elsewhere(),
-    play: async (make) => {
+    play: (make) => {
       if (early) return early.taps();
-      // (they see what they picked join its side first)
-      const secs = online || !wipe.comes ? 0 : game.joins.begins();
-      if (secs) await new Promise((goes) => setTimeout(goes, secs * 1000));
       void wipe.over(() => start(make));
     },
     anew: () => {
