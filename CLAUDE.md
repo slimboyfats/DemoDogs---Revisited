@@ -807,7 +807,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
   coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Colour never says
   it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
-  and a point with a number for a rival. There is one yellow arrow (`Goals.aim`: the bone, home, a lot). Each for themselves a pile is of its make's colour, and a crown
+  and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot. Each for themselves a pile is of its make's colour, and a crown
   is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
