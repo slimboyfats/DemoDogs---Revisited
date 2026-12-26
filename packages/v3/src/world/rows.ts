@@ -3,10 +3,13 @@ import type { Area } from '../engine/area';
 /**
  * Cans for the tank in rows, one after another along a bow, two in each half of an arena: the ways where
  * there was nothing to do before are the one out of the home and the one back to it. Out one goes along the
- * ground, in a bend one slides through. And home one goes through the air: a row goes up from the ground by
- * the middle, over all that stands about there, and comes down right at the door, as high all along as one is
- * on a road out of one's own blocks (game/roads.ts). So whoever rides along it has one after another and never
- * runs dry.
+ * ground: right behind the last of what stands before the door for everybody to smash, straight before the
+ * nose, and in a bow so wide (that of a circle of 1,000 blocks or more) that a car on a boost has nearly all of
+ * them, late as the thumb at it is. At first they began beside those things and turned off as sharply as a car
+ * can: nine out of ten who came out drove past them, and who did turn in had three of nine. And home one goes
+ * through the air: a row goes up from the ground by the middle, over all that stands about there, and comes
+ * down right at the door, as high all along as one is on a road out of one's own blocks (game/roads.ts). So
+ * whoever rides along it has one after another and never runs dry.
  */
 
 /** One of them: where it hangs, and how far over the ground. */

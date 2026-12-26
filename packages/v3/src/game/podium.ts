@@ -139,7 +139,10 @@ export class Podium {
     const of = (make: Make): Vehicle | undefined =>
       vehicles[race.entries.findIndex((e) => e.make === make)];
     const them = best.map(of).filter((v): v is Vehicle => v !== undefined);
-    this.roof = them[0] ? over(them[0]) : 0;
+    // (their dog is higher than what they drive, and so is what that wears)
+    const { finery, pups } = game;
+    const tall = (v: Vehicle): number => finery.hats.tall(v, finery.head(v), pups.tall(v));
+    this.roof = them[0] ? Math.max(over(them[0]), tall(them[0])) : 0;
     // the best in the middle, the second to the left of the picture, the others to the right
     const mid = Math.max(0, them.length - 3) / 2;
     const slots = them.map((_, k) => (k === 1 ? -1 : k > 1 ? k - 1 : 0) - mid);

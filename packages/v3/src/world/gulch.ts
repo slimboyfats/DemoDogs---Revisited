@@ -107,6 +107,10 @@ const GREEN = [
   [1730, -1760],
 ] as const;
 
+/** How far round the first of those sets out who are all for themselves: nobody on the rails, where a
+ * train would stand between the eye and the car, nor behind a rock. */
+const FIRST = 0.42;
+
 const PADS = [
   [2240, 1530],
   [2240, -1530],
@@ -115,7 +119,7 @@ const PADS = [
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
   arch([1850, -100], [900, -560], [190, -330]),
-  bend([1840, 90], [1700, 260], [1150, 290]),
+  bend([1490, 0], [1130, 0], [760, 30]),
 ]);
 
 export const GULCH: Arena = {
@@ -124,6 +128,7 @@ export const GULCH: Arena = {
   homes: HOMES,
   // (where no tower's shade gets to in the evening)
   poses: { x: -845, y: -58, a: 2.25, round: 0.6 },
+  first: FIRST,
   inside: (x, y) => -4 - out(x, y),
   beyond: beyond(),
   // the towers, the train and a strip of the sky stand over the rim
@@ -395,7 +400,7 @@ class Gulch extends Pitch {
     this.towers();
     this.rush();
     this.sights();
-    this.first(rules, ['cart0', 'crate', 'cart1', 'crate', 'cart2'], 'tnt');
+    this.first(rules, ['cart0', 'crate', 'cart1', 'crate', 'cart2'], 'tnt', FIRST);
     this.flags(rules);
     for (const k of [-1, 1])
       this.laid.flocks.push(

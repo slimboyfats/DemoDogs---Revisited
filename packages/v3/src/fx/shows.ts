@@ -23,8 +23,9 @@ const STAR = { n: 58, out: 215 } as const;
 /** How many are up there at once at the most. */
 const MOST = 34;
 const COLOURS = [M.kerbRed, M.yellow, M.sky, M.lime, M.pink, M.white, M.orange, M.purple] as const;
-/** How far and how much each lights up all about it as it bursts, and for how long. */
-const LIGHTS = { size: 190, much: 0.8, life: 0.35 } as const;
+/** How far and how much each lights up all about it as it bursts, and for how long: by day a bigger light than
+ * that has a third of the sky white behind whoever has won. */
+const LIGHTS = { size: 84, much: 0.45, life: 0.24 } as const;
 /** In the middle of a round fewer go up, of fewer sparks, and white and gold: blocks one can have are of all
  * the other colours. And they are only sparks: with all that light each of them, one after another, had a third
  * of the picture white, and whoever drives in it. */

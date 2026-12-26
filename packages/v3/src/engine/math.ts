@@ -99,6 +99,25 @@ export function rotation(axis: 0 | 1 | 2, a: number): Mat4 {
   return m;
 }
 
+/** Turned about a way through the world, one that is 1 long: so far to the left as seen against it. */
+export function about(x: number, y: number, z: number, a: number, out: Mat4): Mat4 {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const o = 1 - c;
+  out[0] = c + x * x * o;
+  out[1] = x * y * o + z * s;
+  out[2] = x * z * o - y * s;
+  out[4] = x * y * o - z * s;
+  out[5] = c + y * y * o;
+  out[6] = y * z * o + x * s;
+  out[8] = x * z * o + y * s;
+  out[9] = y * z * o - x * s;
+  out[10] = c + z * z * o;
+  out[3] = out[7] = out[11] = out[12] = out[13] = out[14] = 0;
+  out[15] = 1;
+  return out;
+}
+
 /**
  * How one thing hangs on another: `m` moved by a place in it, then turned by angles about z, y and
  * x. The same as a chain of four, without making any on the way.

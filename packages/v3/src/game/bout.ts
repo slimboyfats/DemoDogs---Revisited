@@ -443,7 +443,7 @@ export class Bout {
         a: on > 0 ? 0 : Math.PI,
       };
     }
-    return around(seat(i, all));
+    return around(seat(i, all), this.arena.first);
   }
 
   /** Where whoever drives stands while a vehicle is picked: the one here (0) before the others. */

@@ -92,7 +92,7 @@ const PADS = [
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
   arch([1850, -100], [900, -760], [190, -640]),
-  bend([1840, 90], [1560, 130], [1240, 560]),
+  bend([1245, 0], [880, 0], [520, -200]),
 ]);
 
 /** Islands: where they are, how far they reach, and how many blocks high they are. */

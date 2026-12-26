@@ -12,16 +12,19 @@ import type { Vehicle } from './vehicle';
 /**
  * What the cans in rows are worth. Each fills so much of the tank, on the ground and up there, where one uses
  * three quarters of that on the way to the next, and is there again after `back` seconds. One has it who comes
- * so near along the ground and up or down. For the next one of a row there are `next` seconds: whoever drives
- * gets blocks out of them as well, `more` of them out of each one after another, up to `most`, so that a whole
- * row brings about as much as smashing things does in that time. One that nobody drives
- * leaves them hanging as long as there is more than `needs` in its tank, or there were gaps in all of them.
+ * so near along the ground (a car is a magnet: that is a bit more than a late thumb is off by) and up or down,
+ * or is so tall that it stands over it (`under` its feet: STOMPER strode over all of them that lie on the
+ * ground). For the next one of a row there are `next` seconds: whoever drives gets blocks out of them as well,
+ * `more` of them out of each one after another, up to `most`, so that a whole row brings about as much as
+ * smashing things does in that time. One that nobody drives leaves them hanging as long as there is more than
+ * `needs` in its tank, or there were gaps in all of them.
  */
 const CANS = {
   gives: { low: 0.12, high: 0.1 },
   back: 8,
-  near: 44,
+  near: 58,
   up: 46,
+  under: 20,
   next: 1.6,
   more: 4,
   most: 20,
@@ -100,7 +103,9 @@ export class Cans {
       for (let k = 0; k < cans.length; k++) {
         const c = cans[k]!;
         if (Math.abs(c.x - v.x) > CANS.near || Math.abs(c.y - v.y) > CANS.near) continue;
-        if (Math.abs(c.up - v.up - v.spec.mid) > CANS.up || back[k]! > game.time) continue;
+        const up = c.up - v.up;
+        if (up > v.spec.mid + CANS.up || up < Math.min(-CANS.under, v.spec.mid - CANS.up)) continue;
+        if (back[k]! > game.time) continue;
         back[k] = game.time + CANS.back;
         this.takes(v, who, row, k);
       }
