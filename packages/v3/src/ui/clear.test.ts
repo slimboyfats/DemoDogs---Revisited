@@ -102,3 +102,18 @@ test('the way home keeps off the sign that says what something great is worth', 
   tops.sign.told = false;
   expect(tops.signed(300, 90, 18, 36)).toBe(false);
 });
+
+test('the arrow stands over the mark of whoever is there, and over the next one if that is in the way', () => {
+  const tops = new Clear();
+  expect(tops.lifts(300, 120, 18, 36)).toBe(120);
+  // each is its middle and its foot, how wide it is to both sides, and how high
+  tops.marks.push(310, 124, 26, 24);
+  expect(tops.lifts(300, 120, 18, 36)).toBe(100);
+  expect(tops.lifts(350, 120, 18, 36)).toBe(100);
+  // beside it, over it and under it there is room
+  expect(tops.lifts(354, 120, 18, 36)).toBe(120);
+  expect(tops.lifts(300, 99, 18, 36)).toBe(99);
+  expect(tops.lifts(300, 160, 18, 36)).toBe(160);
+  tops.marks.unshift(290, 80, 10, 20);
+  expect(tops.lifts(300, 120, 18, 36)).toBe(60);
+});

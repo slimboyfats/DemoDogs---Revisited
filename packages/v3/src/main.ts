@@ -230,6 +230,7 @@ async function play(open: Site): Promise<void> {
   const server = serverOf(location);
   if (server && (roomOf(location) ?? set.room)) wakes(server);
   const stocks = new Stocks(r);
+  stocks.sides = query.get('sides') !== 'none';
   /** A world, once everything there is in it is made. */
   const lay = async ({ layout, made }: Site): Promise<Scene> => {
     const world = new Scene(r, pool, layout);

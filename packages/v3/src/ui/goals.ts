@@ -1,5 +1,4 @@
 import type { Game } from '../game/game';
-import type { Vehicle } from '../game/vehicle';
 import type { Spot } from '../game/view';
 import type { Clear } from './clear';
 import { $ } from './dom';
@@ -23,18 +22,13 @@ const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const
 const DOWN = { least: 62, words: 26, wide: 130 } as const;
 /** How much room it takes itself, to both sides and up. */
 const TAKES = { wide: 18, high: 36 } as const;
-/** How high what stands over somebody is, on the page. */
-const SIGN = 21;
-
 /** A place an arrow stands over, and how high up. */
 interface Place {
   readonly x: number;
   readonly y: number;
   readonly z: number;
   readonly high: number;
-  /** There is a sign over it already that says what they have: it stands over that. */
-  readonly signed?: boolean;
-  /** That sign says it all: there is an arrow only while it is not in the picture. */
+  /** There is a sign over it that says it all: there is an arrow only while it is not in the picture. */
   readonly told?: boolean;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
@@ -42,21 +36,16 @@ const LOADED = 150;
 /** Something great that comes rolling at one is told of so many seconds before it is there, and what
  * somebody has let go at one as many; and the sign for that blinks so many times a second. */
 const COMES = { from: 2.6, arms: 1.9, blinks: 5 } as const;
-/** Whoever has something to let go is shown the way to somebody: a cube on them is worth so many
- * blocks of the way there, and the one that is shown already so many more. */
-const LOOT = { cube: 1.6, most: 700, keeps: 350 } as const;
 
 /**
- * Shows where the things are that have to go on a mission, or where home is with what one carries:
- * an arrow over each that is in the picture, and while none is, one near its edge that points the
- * way there.
+ * Shows the one thing there is to go for now in an arena, or on a mission all the things that have to go:
+ * an arrow over each that is in the picture, and while none is, one near its edge that points the way
+ * there.
  */
 export class Goals {
   private readonly words = [$('#tells'), $('#tip')];
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
-  /** Whom the way to is shown. */
-  private mark: Vehicle | null = null;
 
   constructor(
     private readonly game: Game,
@@ -64,16 +53,17 @@ export class Goals {
     private readonly ink: Ink,
   ) {}
 
-  /** Home, for one that carries enough to go there. */
+  /** Home, for one that carries enough to go there, or the golden bone. */
   private get home(): Place | null {
     const { bout, me } = this.game;
     const home = bout?.home(me);
     if (!home || bout!.over || !me.alive || bout!.domed(me, me.x, me.y, 0)) return null;
-    if ((me.load?.n ?? 0) < LOADED) return null;
+    if ((me.load?.n ?? 0) < LOADED && bout!.bone?.holder !== me) return null;
     return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
   }
 
-  /** What everybody goes for now: the golden bone, on its way or there. */
+  /** What everybody goes for now: the golden bone or whoever of the others has it, or where there is a lot
+   * to be had. */
   private get prize(): Place | null {
     const { bout, me } = this.game;
     const p = bout?.gold;
@@ -81,65 +71,27 @@ export class Goals {
     return { x: p.x, y: p.y, z: 0, high: p.top, told: p.told ?? false };
   }
 
-  /** Whoever gets away with what was on one's own vehicle, or with a piece of the planet at home. */
-  private get thief(): Place | null {
+  /** The one thing there is to go for now, as more than one arrow say nothing: the golden bone, then home
+   * with all one has, then anything else. */
+  private get aim(): Place | null {
     const { bout, me } = this.game;
-    const v = me.alive && !bout?.over ? (bout?.robber ?? bout?.thief) : null;
-    return v
-      ? {
-          x: v.x,
-          y: v.y,
-          z: v.z,
-          high: Math.max(v.spec.hull.high, v.load!.box[3]) + 9,
-          signed: true,
-        }
-      : null;
-  }
-
-  /** Whoever of the others has a price on their head. */
-  private get wanted(): Place | null {
-    const { bout, me, vehicles } = this.game;
-    const v = vehicles[bout?.stakes.wanted?.who ?? -1];
-    if (!v?.alive || bout!.over || !bout!.foes(me, v) || bout!.housed(v, v.x, v.y)) return null;
-    return { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 64 };
+    const { calls = false, holder = null } = bout?.bone ?? {};
+    if (holder === me) return this.home;
+    return calls ? this.prize : (this.home ?? this.prize);
   }
 
   /** What there is to go for now. */
   private get places(): Iterable<Place> {
     const { mission, bout } = this.game;
-    if (bout) return [this.home, this.thief, this.prize, this.wanted].filter((p) => p !== null);
+    if (bout) return this.aim ? [this.aim] : [];
     return mission?.task && !mission.over ? mission.targets(mission.task.tag) : [];
   }
 
   /** Where the one that points the way points to. */
   private get lead(): { readonly x: number; readonly y: number } | null {
     const { mission, bout, me } = this.game;
-    if (bout)
-      return (
-        (bout.robber ? this.thief : null) ?? this.home ?? this.thief ?? this.prize ?? this.wanted
-      );
+    if (bout) return this.aim;
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
-  }
-
-  /** Somebody to let go at what one has, or to do one's trick to, while there is nobody before one's nose
-   * or in the picture. */
-  private loot(spot: Spot): Vehicle | null {
-    const { bout, me, vehicles } = this.game;
-    const was = this.mark;
-    this.mark = null;
-    if (!bout || bout.over || !me.alive || me.prey) return null;
-    if (!me.special && !bout.tricks.ready(me)) return null;
-    let least = Infinity;
-    for (const v of vehicles) {
-      if (!bout.foes(me, v) || !v.alive || v.safe > 0 || bout.housed(v, v.x, v.y)) continue;
-      const worth = Math.min(LOOT.most, v.load!.n * LOOT.cube) + (v === was ? LOOT.keeps : 0);
-      const far = Math.hypot(v.x - me.x, v.y - me.y) - worth;
-      if (far < least) [this.mark, least] = [v, far];
-    }
-    const { mark } = this;
-    if (!mark) return null;
-    const [u, t] = spot(mark.x, mark.y, mark.z);
-    return u > 0.05 && u < 0.95 && t > 0 && t < 1 ? null : mark;
   }
 
   /** What comes at whoever drives, if they do not see it: where it is. */
@@ -170,19 +122,21 @@ export class Goals {
       }
       const [, top] = spot(t.x, t.y, t.z + t.high + 5);
       const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
-      const down = Math.max(top * h - (t.signed ? SIGN : 0), DOWN.least + under);
+      const down = Math.max(top * h, DOWN.least + under);
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
-      const y = lies ? lies.bottom + TAKES.high : down;
+      const free = lies ? lies.bottom + TAKES.high : down;
+      // over whoever is there already, as what they have is to be read, and so is what there is to be
+      // had: if there is no room for it, this one is there again a moment later
+      const y = bout ? this.tops.lifts(u * w, free, TAKES.wide, TAKES.high) : free;
       n++;
-      // what there is to be had is to be read: this one is there again a moment later
+      if (y < free && y < DOWN.least + under) continue;
       if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
       this.ink.arrow(bout ? 'over' : 'goal', u * w, y + Math.sin(time * 6 + n - 1) * 4);
     }
     if (n || danger) return;
     const { lead } = this;
-    const to = lead ?? this.loot(spot);
-    if (to) this.points(!lead ? 'loots' : bout ? 'way' : 'there', to, w, h, spot);
+    if (lead) this.points(bout ? 'way' : 'there', lead, w, h, spot);
   }
 
   /** Show the way to a place that is not in the picture. */

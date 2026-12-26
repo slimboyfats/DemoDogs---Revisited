@@ -502,9 +502,9 @@ export class Hud {
         const r = 4.6 + 2.6 * Math.min(1, bout.score(k) / PLANETS);
         yield { x, y, r, color: TEAMS[k]!.color, edge: '#fff' };
       }
-    const { gold } = bout;
+    const { gold, bone } = bout;
     // it beats, so that nobody has to look for it
-    if (gold)
+    if (gold && !bone?.calls)
       yield {
         x: gold.x,
         y: gold.y,
@@ -517,12 +517,18 @@ export class Hud {
       if (!v.alive || v === me) continue;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       // the more one has, the bigger it is
-      const r = 1.9 + 2 * Math.min(1, (v.load?.n ?? 0) / PILES);
+      const r = 2.5 + 1.7 * Math.min(1, (v.load?.n ?? 0) / PILES);
       if (bout.stakes.price(this.game.who(v)))
         yield { x: v.x, y: v.y, r: r + 2.2 + Math.sin(time * 7), color: GOLD, edge: NAVY };
-      yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
+      const friend = v.team === me.team;
+      yield { x: v.x, y: v.y, r, color, edge: friend || v.driven ? '#fff' : NAVY, friend };
     }
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };
+    // over whoever has it, or by itself
+    if (bone?.out) {
+      const r = 6.6 + 0.7 * Math.sin(time * 7);
+      yield { x: bone.x, y: bone.y, r, color: GOLD, edge: NAVY, bone: true };
+    }
   }
 
   /** The great thing of an arena, while it stands there, or all there are of it; what goes next; and

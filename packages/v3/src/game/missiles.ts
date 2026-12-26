@@ -1,11 +1,11 @@
-import { M } from '../engine/materials';
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
-import type { Handle, Renderer } from '../engine/renderer';
+import type { Renderer } from '../engine/renderer';
 import { burns, pops } from '../fx/arsenal';
 import { MISSILE } from '../models/arsenal';
 import { turn } from '../world/course';
 import type { Hit } from './bout';
 import type { Game } from './game';
+import type { Looks } from './sides';
 import type { Prey, Vehicle } from './vehicle';
 import type { Coming } from './wonder';
 
@@ -119,7 +119,7 @@ export class Missiles {
 
   constructor(
     private readonly game: Game,
-    private readonly look: Handle,
+    private readonly looks: Looks,
   ) {}
 
   clear(): void {
@@ -235,7 +235,8 @@ export class Missiles {
     if (fx.seen(m.x, m.y)) {
       const back = MISSILE.long / 2;
       const at: Vec3 = [m.x + m.offX - c * back, m.y + m.offY - s * back, m.z];
-      burns(fx, at, c, s, m.fast * dt, game.bout!.colour(m.by), Math.min(1, m.sort.size));
+      const [hue, flame] = [game.bout!.colour(m.by), game.sides.flame(m.by)];
+      burns(fx, at, c, s, m.fast * dt, hue, flame, Math.min(1, m.sort.size));
     }
     this.beeps(m, dt);
   }
@@ -356,7 +357,8 @@ export class Missiles {
   }
 
   draw(r: Renderer): void {
-    for (const { x, y, z, a, up, fast, offX, offY, age, sort } of this.all) {
+    const { game } = this;
+    for (const { by, x, y, z, a, up, fast, offX, offY, age, sort } of this.all) {
       const k = sort.size;
       const m = chain(
         translation(x + offX, y + offY, z),
@@ -366,10 +368,10 @@ export class Missiles {
         translation((-MISSILE.long / 2) * k, (-MISSILE.wide / 2) * k, (-MISSILE.wide / 2) * k),
       );
       for (let i = 0; i < 12; i++) m[i]! *= k;
-      r.draw(this.look, m);
+      r.draw(game.sides.look(this.looks, by), m);
       // the fire at its tail lights up what is about it, and the rest of it is to be seen
-      const [bx, by] = [x + offX - Math.cos(a) * 32, y + offY - Math.sin(a) * 32];
-      r.halos.add(bx, by, z, 48 * k, 0, 0, M.fireGold, 0.6);
+      const [tx, ty] = [x + offX - Math.cos(a) * 32, y + offY - Math.sin(a) * 32];
+      r.halos.add(tx, ty, z, 48 * k, 0, 0, game.sides.flame(by)[1], 0.6);
     }
   }
 

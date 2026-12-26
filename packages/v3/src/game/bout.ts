@@ -64,8 +64,8 @@ export const BESIDE = [
   [-20, 180],
 ] as const;
 export const TEAMS = [
-  { name: 'BLUE', color: '#2f7df0', dome: [0.16, 0.5, 1] },
-  { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.5, 0.08] },
+  { name: 'BLUE', color: '#2f7df0', dome: [0.06, 0.34, 0.95], trim: [1, 1, 1] },
+  { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.42, 0], trim: [0.07, 0.05, 0.05] },
 ] as const;
 /** How much of a dome is left where it stands before one's own vehicle, and within how many blocks of
  * its wall that begins; how long it flares up when something is brought home. */
@@ -334,7 +334,7 @@ export class Bout {
   // ---- who is there
 
   /** Which side the one is on that has this place in the list. */
-  private side(i: number): number {
+  side(i: number): number {
     return this.teams ? sideOf(i, this.all, this.people) : i;
   }
 
@@ -1282,6 +1282,7 @@ export class Bout {
         ...h,
         z: 0,
         color: TEAMS[k]!.dome,
+        trim: TEAMS[k]!.trim,
         flares: Math.max(0, 1 - (time - this.flared[k]!) / FLARES),
         thin: THIN.least + (1 - THIN.least) * thin,
         knocks: this.knocks[k]!.filter((n) => time - n.at < RINGS).map(

@@ -24,6 +24,16 @@ const dusty = (m: number): number => (LAWN.has(m) ? M.chaff : m);
 /** Dust as it is where nothing else is said. */
 export const PALE = [M.puff, M.puffDark] as const;
 
+/** What the fire is of that drives somebody on: as it comes out, a little further on, and at its end. */
+export type Flame = readonly [hot: number, bright: number, deep: number];
+/** How fast each of the three flies, how big it is, how long it is there and how much light it has. */
+const JET = {
+  fast: [120, 230, 330],
+  size: [7, 7.5, 6],
+  life: [0.09, 0.16, 0.26],
+  glow: [1, 0.7, 0.5],
+} as const;
+
 /** A wave of pressed air that runs out over the ground: where from, how far, how hard. */
 interface Wave {
   readonly x: number;
@@ -674,10 +684,20 @@ export class Effects {
       });
   }
 
-  /** Flames out of a pipe that points along `dx`, `dy`: white at its mouth, then gold, then red. */
-  jet(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
-    for (let i = 0; i < 2; i++) {
-      const go = 110 + this.p * 230;
+  /** Flames out of a pipe that points along `dx`, `dy`: white at its mouth, and then what it is of. */
+  jet(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    vx: number,
+    vy: number,
+    of: Flame,
+  ): void {
+    for (const [i, m] of of.entries()) {
+      // the cooler, the further it gets
+      const go = JET.fast[i]! * (0.75 + this.p * 0.5);
       this.cubes.add({
         x: x + dx * go * 0.012,
         y: y + dy * go * 0.012,
@@ -685,18 +705,26 @@ export class Effects {
         vx: vx + dx * go + this.n * 22,
         vy: vy + dy * go + this.n * 22,
         vz: 4 + this.n * 18,
-        size: 5 + this.p * 3,
-        life: 0.17 + this.p * 0.15,
-        m: M.smoke,
+        size: JET.size[i]! * (0.8 + this.p * 0.4),
+        life: JET.life[i]! * (0.8 + this.p * 0.4),
+        m,
         from: 1.3,
-        burnt: this.p * 0.1,
-        puff: 0.7,
+        glow: JET.glow[i]!,
       });
     }
   }
 
   /** One shoots off: a ring of fire flies out from behind it and is left there, and dust with it. */
-  kick(x: number, y: number, z: number, dx: number, dy: number, vx: number, vy: number): void {
+  kick(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    vx: number,
+    vy: number,
+    of: Flame,
+  ): void {
     const n = 28;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
@@ -711,9 +739,9 @@ export class Effects {
         vz: Math.sin(a) * out * 0.8 + 24,
         size: 3.2 + this.p * 3,
         life: 0.2 + this.p * 0.18,
-        m: M.fireHot,
+        m: of[1 + (i % 2)]!,
         drag: 2.2,
-        burnt: this.p * 0.4,
+        glow: 0.6,
       });
       if (i % 4) continue;
       this.cubes.add({
@@ -732,7 +760,7 @@ export class Effects {
         puff: 0.85,
       });
     }
-    this.glow(x, y, z + 5, 58, 0.7, 0.16, M.fireGold);
+    this.glow(x, y, z + 5, 58, 0.7, 0.16, of[1]);
   }
 
   /** The air streams by whoever goes fast along `dx`, `dy`: a short line of it. */
