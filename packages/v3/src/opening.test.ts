@@ -4,6 +4,7 @@ import { Game, type Party } from './game/game';
 import { Stocks } from './game/stocks';
 import { Blank, blankGame, run } from './game/testing';
 import { Opening } from './opening';
+import { gearIn } from './tricks/gear';
 import { work, type Done, type Job } from './work/jobs';
 import { Pool } from './work/pool';
 import type * as Shelf from './work/shelf';
@@ -260,6 +261,23 @@ test('one comes down on the bare lawn, what is there comes up, and it rests when
   opening.ends();
   screen.shows(0.1);
   expect(screen.idle).toBe(true);
+});
+
+test('what somebody new drives has nothing bolted on it yet', () => {
+  for (const plain of [false, true]) {
+    const screen = new Screen();
+    const { r, world } = grows('arena');
+    const to = r as unknown as Renderer;
+    const stocks = new Stocks(to);
+    const wears = vi.spyOn(gearIn(to), 'wears');
+    const fresh = { lure: true, plain };
+    const opening = new Opening(to, world, (m) => stocks.of(m), null, 'bruiser', fresh);
+    expect(opening.bout.lure).toBe(true);
+    opening.begins(() => undefined);
+    screen.shows(0.1);
+    expect(wears.mock.calls.length > 0).toBe(!plain);
+    opening.ends();
+  }
 });
 
 test('it does not wait for long until nothing moves', async () => {

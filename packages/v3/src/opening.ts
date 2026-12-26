@@ -30,6 +30,13 @@ const SWELLS = { takes: 0.75, apart: 0.16, swing: 1.6 } as const;
 const WAITS = 0.35;
 const IDLE = idle();
 
+/** What is different for whoever is new here: they look at it from where there is room for what flies on to
+ * what they drive (ui/poster.ts), and that has no trick yet (game/unpacks.ts). */
+interface Fresh {
+  readonly lure: boolean;
+  readonly plain: boolean;
+}
+
 /**
  * An arena in which nobody plays yet: what one drives stands on its lawn, and all the rest is still being
  * built and comes up round it (world/rising.ts). That is the first thing one sees, long before there is a
@@ -60,11 +67,10 @@ export class Opening implements Seen {
     private readonly stock: (make: Make) => Stock,
     private readonly hat: Hat | null,
     make: Make,
-    /** Whether whoever is here never saw it (ui/poster.ts). */
-    lure = false,
+    private readonly fresh: Fresh = { lure: false, plain: false },
   ) {
     const { arena, dust } = worldOf(world.name);
-    this.bout = { arena: arena!, lure };
+    this.bout = { arena: arena!, lure: fresh.lure };
     this.fx = new Effects((x, y) => world.height(x, y));
     if (dust) this.fx.dusts = dust;
     this.fx.cubes.gilt = true;
@@ -171,7 +177,7 @@ export class Opening implements Seen {
     world.draw(this.time, area, 0);
     me.settle().draw(r, me.running);
     this.hats.draw(me, me, this.hat, dt);
-    gearIn(r).wears(r, TRICKS[me.name as Make].kind, me, this.time);
+    if (!this.fresh.plain) gearIn(r).wears(r, TRICKS[me.name as Make].kind, me, this.time);
     shades(r, me, world.height(me.x, me.y), true);
     this.domes(cam);
     this.fx.draw(r);

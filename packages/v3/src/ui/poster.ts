@@ -1,4 +1,4 @@
-import { $, cube } from './dom';
+import { $ } from './dom';
 
 /**
  * The first screen of somebody who never saw the game: the world, what they drive in it with what all of it
@@ -7,16 +7,18 @@ import { $, cube } from './dom';
  */
 export class Poster {
   private readonly box = $('#poster');
+  /** What is done once they touch it; before that is known somebody else hears of it (`Early`). */
+  goes: () => void = () => undefined;
 
-  constructor(goes: () => void) {
-    this.box.querySelector('.slab')!.prepend(cube());
-    this.box.addEventListener('click', goes);
+  constructor() {
+    // (the page says that it fills up, for whoever sees it before there is any script)
+    this.box.querySelector('.slab')!.classList.remove('fills');
+    this.box.addEventListener('click', () => this.goes());
     addEventListener('keydown', (e) => {
-      if (this.open && !e.repeat && KEYS.includes(e.code)) {
-        // (it would be tapped by that as well if one had come to it from button to button)
-        e.preventDefault();
-        goes();
-      }
+      if (!this.open || e.repeat || !KEYS.includes(e.code)) return;
+      // (it would be tapped by that as well if one had come to it from button to button)
+      e.preventDefault();
+      this.box.click();
     });
   }
 

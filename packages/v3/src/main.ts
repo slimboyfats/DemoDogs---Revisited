@@ -86,7 +86,15 @@ import {
 
 /** What hangs over everything while a world is built, and how much of it there is. */
 const loading = $('#loading');
-const builds: Told = (done) => loading.style.setProperty('--done', done.toFixed(3));
+const builds: Told = (done) => {
+  loading.style.setProperty('--done', done.toFixed(3));
+  // whoever is new has no curtain but their own first screen
+  if (!early || !poster.open) return;
+  early.told(done * (site0?.round ? FIRST : 1));
+  early.step(1 / 60);
+};
+/** So much of what fills PLAY is there with the first picture, if there is a lot to come after that. */
+const FIRST = 0.3;
 function hang(says: string): void {
   loading.querySelector('span')!.textContent = says;
   loading.hidden = false;
@@ -108,6 +116,7 @@ function postcard(name: WorldName): void {
 
 /** Say on the screen what went wrong: a phone has no console to look in. */
 function sorry(what: string): void {
+  $('#poster').hidden = true;
   loading.textContent = what;
   loading.hidden = false;
 }
@@ -132,6 +141,19 @@ const first =
 const pool = new Pool(crew, heard);
 /** What the arenas are built of is laid in while nobody plays, the one that is there before the rest. */
 const stocker = new Stocker(pool, [first, ...ARENA_NAMES.filter((n) => n !== first)]);
+
+// whoever is new here gets one thing after another (game/unpacks.ts)
+const firsts = new Firsts(set, query);
+/** Whether they get a first screen of their own in that world: whoever never saw the game has nothing to
+ * pick by, unless somebody waits for them. */
+const lures = (name: WorldName): boolean =>
+  firsts.fresh && !roomOf(location) && worldOf(name).arena !== undefined;
+/** It is there before anything else is: what there is to read on it is read while the arena is built. */
+const poster = new Poster();
+poster.open = lures(first) && !begun && !still && !query.has('show');
+/** What hears of a tap before there is a game, and which buttons need none. */
+const AT_ONCE = '.step, #dots button, [data-full]';
+let early = poster.open ? new Early(AT_ONCE, null, $('#poster .slab')) : null;
 
 /** The one of them that is called so. */
 function pickOf<T extends string>(all: readonly T[], name?: string | null): T | undefined {
@@ -290,15 +312,14 @@ async function play(open: Site): Promise<void> {
   /** What one drives as long as there is no game there yet. */
   let mine = ride;
   let opening = null as Opening | null;
-  let early = null as Early | null;
-  // whoever is new here gets one thing after another (game/unpacks.ts)
-  const firsts = new Firsts(set, query);
-  /** The first screen: whoever never saw it has nothing to pick by, unless somebody waits for them. */
-  const greets = (): void => {
-    poster.open = firsts.fresh && !online && !own && !roomOf(location);
+  /** The first screen in that world. */
+  const greets = (name: WorldName): void => {
+    poster.open = lures(name) && !online && !own;
     picker.open = !poster.open;
     document.body.classList.toggle('unpacks', firsts.on && !online);
   };
+  /** Whether what one drives has no trick yet. */
+  const plain = (): boolean => !online && !own && firsts.box.lacks.has('trick');
   const full = new Full(set.full, (wants) => {
     set.full = wants;
     keep(set);
@@ -329,15 +350,16 @@ async function play(open: Site): Promise<void> {
     [stock, wears, to]: readonly [(make: Make) => Stock, Hat | null, HTMLElement | null],
     seen: () => void,
   ): Promise<{ readonly make: Make; readonly time: number }> => {
-    greets();
-    const own = (opening = new Opening(r, world, stock, wears, mine, poster.open));
+    greets(world.name);
+    const fresh = { lure: poster.open, plain: plain() };
+    const own = (opening = new Opening(r, world, stock, wears, mine, fresh));
     for (let asked = false; own.ready < 1; await shown()) {
       told(own.ready);
       if (!asked && r.built) r.asks();
       asked ||= r.built;
     }
-    const play = poster.open ? $('#poster .slab') : undefined;
-    const waits = (early = new Early('.step, #dots button, [data-full]', to, play));
+    const waits = (early ??= new Early(AT_ONCE, to));
+    waits.goes();
     picker.at(world.name, cup());
     own.begins((dt) => {
       waits.told(much());
@@ -397,11 +419,8 @@ async function play(open: Site): Promise<void> {
       pick();
     },
   });
-  picker.plain = () => !online && firsts.box.lacks.has('trick');
-  const poster = new Poster(() => {
-    if (early) return early.taps($('#poster'));
-    void wipe.over(() => start(game.mark.make));
-  });
+  picker.plain = plain;
+  poster.goes = () => void wipe.over(() => start(game.mark.make));
   /** Another vehicle is to stand there, as soon as it is made. */
   const looks = (make: Make): void => {
     mine = make;
@@ -692,7 +711,7 @@ async function play(open: Site): Promise<void> {
     $('#hud').hidden = $('#gear').hidden = true;
     // together one may change to something else even in the middle of a cup
     picker.at(game.world.name, online ? null : own);
-    greets();
+    greets(game.world.name);
   };
   const drives = (): void => {
     // what is still on its way up stands there now

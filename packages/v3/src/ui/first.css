@@ -10,6 +10,14 @@
   color: #fff;
   text-align: left;
   cursor: pointer;
+  z-index: 1;
+}
+/* until there is a world to be seen the curtain hangs behind it, and says nothing */
+#poster:not([hidden]) ~ #loading {
+  z-index: 0;
+}
+#poster:not([hidden]) ~ #loading > * {
+  display: none;
 }
 #poster .logo {
   position: absolute;

@@ -15,6 +15,8 @@ export class Early {
   private hears: () => void = () => undefined;
   private done = 0;
   private is = 0;
+  /** How much of it there was before what it is told of now began. */
+  private from = 0;
 
   constructor(
     /** At which buttons somebody is there already. */
@@ -49,7 +51,12 @@ export class Early {
 
   /** So much of it is there, 0 to 1. */
   told(done: number): void {
-    this.done = done;
+    this.done = this.from + (1 - this.from) * done;
+  }
+
+  /** From now on it is told of what comes after all that. */
+  goes(): void {
+    this.from = this.is;
   }
 
   /** So many seconds later. */
