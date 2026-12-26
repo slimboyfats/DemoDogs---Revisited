@@ -988,6 +988,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
   moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
   `sits`); one builder makes it all (`sculptor` in work/pool.ts).
+- **Whoever is home in a V3 arena sees their own car there, and what they brought** (game/planet.ts, its numbers at the top). A planet is whole and never thinned to dots: it
+  opens where it stands between the eye and one's own vehicle (`OPENS`, `GATE`), and is whole again a moment later. Of a load no more than 70 blocks go round it at a time (`COMES.most`), all others
+  go up in one stream that drives along with whoever brings them (`RISES`): all of it going round was a cloud that hid car and planet for up to three seconds, eight to ten times a round. Only the
+  golden bone winds round it whole, in gold, and has the planet golden for four seconds (`GILDS`): it is the greatest thing one does in a round, and one saw next to nothing of it. Looks alone: which block
+  is where is as it was. Judge a change by `homes.mjs`, `bonehome.mjs`, `throwhome.mjs` and `raidfilm.mjs` (`tools/w/far` of the shared folder), with the car before, under and behind its planet.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

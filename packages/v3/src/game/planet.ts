@@ -237,10 +237,12 @@ export class Planet implements Prey {
   private readonly rising = new Coming(RISES.takes);
   private readonly globe = globe();
   /** Those of its cubes one can see, as they lie about its middle, for as long as they are the same:
-   * where, how big and how it is turned, and its colour; and whose colours those are. */
+   * where, how big and how it is turned, and its colour; whose colours those are, and how much of a golden
+   * bone was of those by then. */
   private readonly seen = new List();
   private stale = true;
   private dyed: Dye | null = null;
+  private gilt = 256;
   /** Which of its places are of the trim of whose it is. */
   private readonly trims: Uint8Array;
 
@@ -500,8 +502,9 @@ export class Planet implements Prey {
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
     const dye = this.game.sides.home(this.k);
-    const gilt = time - this.gilded - GILDS.stays;
-    if (this.stale || dye !== this.dyed || (gilt > 0 && gilt < GILDS.turns + 0.1)) this.looks(dye);
+    // all of a golden bone that has a smaller number of its own is not of gold any more
+    const gilt = Math.max(0, Math.min(1, (time - this.gilded - GILDS.stays) / GILDS.turns)) * 256;
+    if (this.stale || dye !== this.dyed || gilt !== this.gilt) this.looks(dye, gilt);
     const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
     const { seen } = this;
     ROWS.empties(CORE.n + seen.n + this.circling.n + this.rising.n + BELT.most);
@@ -522,12 +525,11 @@ export class Planet implements Prey {
 
   /** Which of its cubes one can see, and what each of them looks like: that is the same until one comes
    * or goes. */
-  private looks(dye: Dye | null): void {
+  private looks(dye: Dye | null, gilt: number): void {
     this.stale = false;
     this.dyed = dye;
+    this.gilt = gilt;
     const { m, own, here, open, top, seen, trims, gold } = this;
-    // all of a golden bone that has so big a number of its own is not of gold any more
-    const turns = ((this.game.time - this.gilded - GILDS.stays) / GILDS.turns) * 256;
     const { at } = this.globe;
     let n = 0;
     for (let k = CORE.n; k < top; k++) if (open[k] && here[k]) n++;
@@ -544,7 +546,7 @@ export class Planet implements Prey {
       f[o + 4] = ((w & 7) - 3.5) * 0.03;
       f[o + 5] = f[o + 6] = 0;
       b[o + 7] =
-        gold[k] && w >= turns
+        gold[k] && w >= gilt
           ? Swarm.lit(Swarm.paint(m[k]!, w & 3), GILDS.shines)
           : Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3);
       o += 8;
