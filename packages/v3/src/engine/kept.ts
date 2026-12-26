@@ -136,8 +136,12 @@ const CLOSE = 340;
 const CLOSEST = 104;
 /** What the number of a square's fine picture is told by, over that of its coarse one. */
 export const NEARER = 4096;
-/** How long a square that is painted stays as it is, in frames, however much happens on it. */
-const REST = 5;
+/** How long a square that is painted stays as it is, in milliseconds, however much happens on it; and how
+ * much longer if that is only somewhere about it, where it takes a little light and throws some back. */
+const REST = 120;
+const FAINT = 900;
+/** How far that goes, in blocks. */
+const ABOUT = 28;
 
 interface Spot {
   readonly a: number;
@@ -151,8 +155,8 @@ const keyOf = (a: number, b: number): number => (a + 2048) * 4096 + b + 2048;
 /** Which square of the world is where in a map that goes round and round, and whether it is still
  * as it was drawn. */
 class Rounds {
-  /** Those that look another way by now, by their place in the map. */
-  readonly stale = new Map<number, Spot>();
+  /** Those that look another way by now, by their place in the map, and whether by much. */
+  readonly stale = new Map<number, Spot & { much: boolean }>();
   private readonly owner: Float64Array;
   private readonly asked: Int32Array;
 
@@ -194,6 +198,11 @@ class Rounds {
     return this.owner[i] === keyOf(a, b) && !this.stale.has(i);
   }
 
+  /** Whether a square looks quite another way by now than what there is of it. */
+  off(a: number, b: number): boolean {
+    return this.stale.get(this.at(a, b))?.much ?? false;
+  }
+
   /** Whether this is the first time in a frame that it is asked for. */
   ask(a: number, b: number, frame: number): boolean {
     const i = this.at(a, b);
@@ -208,9 +217,12 @@ class Rounds {
     this.stale.delete(i);
   }
 
-  spoil(a: number, b: number): void {
+  spoil(a: number, b: number, much = false): void {
     const i = this.at(a, b);
-    if (this.owner[i] === keyOf(a, b) && !this.stale.has(i)) this.stale.set(i, { a, b });
+    if (this.owner[i] !== keyOf(a, b)) return;
+    const was = this.stale.get(i);
+    if (!was) this.stale.set(i, { a, b, much });
+    else if (much) was.much = true;
   }
 
   clear(): void {
@@ -254,10 +266,11 @@ function strips(l: readonly Spot[], cols: number): Strip[] {
 
 interface Painted extends Spot {
   readonly layer: number;
-  /** When it was last seen and last painted, and whether it looks another way by now. */
+  /** In which frame it was last seen and when it was painted. */
   used: number;
   since: number;
-  old: boolean;
+  /** When it is to be painted again: never, as long as nothing about it looks another way. */
+  due: number;
 }
 
 /** A place is looked about again for squares that are to be painted once it is so far from where
@@ -316,11 +329,11 @@ class Sheet {
     this.x = NaN;
   }
 
-  /** A square looks another way now. */
-  spoil(a: number, b: number): void {
+  /** A square looks another way now: it is painted again so long after it was last. */
+  spoil(a: number, b: number, now: number, wait: number): void {
     const p = this.painted.get(keyOf(a, b));
     if (!p) return;
-    p.old = true;
+    p.due = Math.min(p.due, Math.max(now, p.since + REST) + wait);
     this.stale.add(p);
   }
 
@@ -394,7 +407,7 @@ class Sheet {
       this.stale.delete(last);
       ({ layer } = last);
     }
-    painted.set(key, { a, b, layer, used: frame, since: frame, old: false });
+    painted.set(key, { a, b, layer, used: frame, since: 0, due: Infinity });
     this.notes(a, b, layer);
     return true;
   }
@@ -505,9 +518,10 @@ export class Kept {
 
   /**
    * Something that reaches up to `high` over a stretch of the ground has changed: its shadow, how
-   * high all is there, and what the ground about it looks like are to be drawn again.
+   * high all is there, and what the ground about it looks like are to be drawn again. `bit`: it is only
+   * some blocks out of something, without which what lies further off gets no more light to speak of.
    */
-  spoil(area: Area, high: number): void {
+  spoil(area: Area, high: number, bit = false): void {
     if (!this.maps) return;
     const { sun, over, round } = this.maps;
     const shade = this.falls(area, high);
@@ -517,22 +531,48 @@ export class Kept {
     each(area, (a, b) => {
       over.spoil(a, b);
     });
-    each(grown(area, 28), (a, b) => {
-      round.spoil(a, b);
+    const wide = grown(area, ABOUT);
+    each(wide, (a, b) => {
+      round.spoil(a, b, !bit);
     });
-    const spoilt = (a: number, b: number): void => {
-      this.sheet?.spoil(a, b);
-      this.near?.spoil(a, b);
-    };
-    each(grown(area, 10), spoilt);
-    each(grown(shade, 5), spoilt);
-    this.coats.spoil(grown(shade, 2));
+    this.again(grown(area, 10), 0);
+    this.again(grown(shade, 5), 0);
+    this.coats.spoil(grown(shade, 2), this.when);
+    if (!bit) this.faintly(wide);
   }
 
-  /** A square of the ground is there now that was not yet. */
+  /** A square of the ground is there now that was not yet. In a big world some of what lies about it may
+   * be painted by then, with nothing there to throw light back. */
   came(a: number, b: number): void {
-    this.maps?.over.spoil(a, b);
-    this.maps?.round.spoil(a, b);
+    if (!this.maps?.over.has(a, b)) return;
+    const { over, round } = this.maps;
+    over.spoil(a, b);
+    if (!this.near) {
+      round.spoil(a, b);
+      return;
+    }
+    const wide = grown(ownOf(a, b), ABOUT);
+    each(wide, (i, j) => {
+      round.spoil(i, j, true);
+    });
+    this.faintly(wide);
+  }
+
+  /** What is painted of a stretch is to be painted again, so long after it was last. Where there is a
+   * fine picture nobody looks at the other one, which has more time then. */
+  private again(on: Area, wait: number): void {
+    const { sheet, near, when } = this;
+    each(on, (a, b) => {
+      const fine = near !== null && near.layer(a, b) >= 0;
+      if (fine) near.spoil(a, b, when, wait);
+      sheet?.spoil(a, b, when, fine ? FAINT : wait);
+    });
+  }
+
+  /** The same for all on it that only gets a little more light by now, or less. */
+  private faintly(on: Area): void {
+    this.again(on, FAINT);
+    this.coats.spoil(on, this.when + FAINT);
   }
 
   /** Where the shadows of what stands on a stretch fall, that and all it stands on. */
@@ -582,15 +622,14 @@ export class Kept {
       if (r.ask(a, b, frame)) l.push({ a, b });
     };
     const { x0, y0, x1, y1 } = view;
-    for (const { a, b } of paint) {
-      each(grown(this.falls(ownOf(a, b), some ? still.high : SWELL), 8), (i, j) => {
-        have(suns, lists.sun, i, j, true, 0);
-      });
-      have(rounds, lists.round, a, b, true, 0);
-      for (let j = b - 1; j <= b + 1; j++)
-        for (let i = a - 1; i <= a + 1; i++)
-          if (!rounds.has(i, j)) have(rounds, lists.round, i, j, true, 0);
-    }
+    for (const l of [paint, close])
+      for (const { a, b } of l) {
+        each(grown(this.falls(ownOf(a, b), some ? still.high : SWELL), 8), (i, j) => {
+          have(suns, lists.sun, i, j, true, 0);
+        });
+        for (let j = b - 1; j <= b + 1; j++)
+          for (let i = a - 1; i <= a + 1; i++) have(rounds, lists.round, i, j, true, 0);
+      }
     if (some) {
       for (const [r, l, area, most] of [
         [suns, lists.sun, cast, this.much(SPARE.sun)],
@@ -668,7 +707,7 @@ export class Kept {
    * it. */
   dress(still: Still, sun: Vec3, walls: Float32Array, all: boolean): void {
     const { coats } = this;
-    if (!coats.pick(this.known, all ? Infinity : this.much(AGAIN))) return;
+    if (!coats.pick(this.known, all ? null : { now: this.when, most: this.much(AGAIN) })) return;
     const { gl, tools, tints, maps } = this;
     const { paints } = this.facts;
     this.told(still, sun);
@@ -683,12 +722,13 @@ export class Kept {
     coats.paint(p, UNITS);
   }
 
-  /** Whether the sun's map is as it should be all over a stretch. */
+  /** Whether the sun's map is as it should be all over a stretch, and what is told of all that stands
+   * about there. */
   private readonly known = (area: Area): boolean => {
-    const { sun } = this.maps!;
+    const { sun, round } = this.maps!;
     let all = true;
     each(area, (a, b) => {
-      if (all && !sun.fresh(a, b)) all = false;
+      if (all && (!sun.fresh(a, b) || round.off(a, b))) all = false;
     });
     return all;
   };
@@ -989,7 +1029,7 @@ export class Kept {
       if (!p) now.push({ a, b });
       else {
         p.used = frame;
-        if (p.old && (!ahead || frame - p.since >= REST)) old.push(p);
+        if (ahead ? p.due <= this.when : p.due < Infinity) old.push(p);
       }
     });
     old.sort((p, q) => p.since - q.since);
@@ -1015,7 +1055,7 @@ export class Kept {
     const old: typeof missing = [];
     let seen = 0;
     sheet.about(x, y, reach, still.whole!, frame, ({ a, b }, far, p) => {
-      if (!still.soil(a, b) || (p && !all && frame - p.since < REST)) return;
+      if (!still.soil(a, b) || (p && !all && p.due > this.when)) return;
       const shows = within(a, b);
       if (all || (!p && (far < AT_ONCE || (hops && shows)))) {
         now.push({ a, b });
@@ -1062,7 +1102,7 @@ export class Kept {
     const l: (Spot & { far: number })[] = [];
     sheet.about(eye[0], eye[1], CLOSE, still.whole!, frame, ({ a, b }, far, p) => {
       if (!still.soil(a, b) || this.sheet!.layer(a, b) < 0) return;
-      if (p && !all && frame - p.since < REST) return;
+      if (p && !all && p.due > this.when) return;
       l.push({ a, b, far: within(a, b) ? far : far + CLOSE });
     });
     l.sort((p, q) => p.far - q.far);
@@ -1092,9 +1132,9 @@ export class Kept {
   ): void {
     const { gl, tools, light, even } = this;
     const own = painted.get(keyOf(a, b))!;
-    own.old = false;
+    own.due = Infinity;
     stale.delete(own);
-    own.since = this.frame;
+    own.since = this.when;
     const soil = this.tell(still.soil(a, b)!);
     // its light
     gl.bindFramebuffer(gl.FRAMEBUFFER, light.fbo);
