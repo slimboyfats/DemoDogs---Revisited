@@ -246,7 +246,15 @@ const PITCH = {
   hard: [
     ...[...PAVED, M.coral, M.sky, M.orange, M.line, M.stone, M.stoneDark, M.yellow, M.black],
     ...[M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark],
-    ...[M.petalYellow, M.homeBlue, M.homeOrange],
+    ...[
+      M.petalYellow,
+      M.homeWhite,
+      M.homeBlue,
+      M.homeOrange,
+      M.petalWhite,
+      M.homeBlueDeep,
+      M.homeOrangeDeep,
+    ],
   ],
   day: ARENA_DAY,
   hours: HOURS.arena,
