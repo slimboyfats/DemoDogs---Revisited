@@ -24,9 +24,10 @@ export const AT: Readonly<Record<Rules, readonly number[]>> = {
 };
 const EARLY = 3;
 /** Where rounds are easy to follow (`Game.calms`) there is one, in the middle; it waits until nothing else
- * great is on (stage.ts), and is let be if there are no more than so many seconds left by then. */
+ * great is on (stage.ts), and is let be if there are no more than so many seconds left by then: in teams
+ * it is to be over before all counts double. */
 export const ONCE: Readonly<Record<Rules, readonly number[]>> = { teams: [66], solo: [58] };
-const TOO_LATE = 42;
+const TOO_LATE: Readonly<Record<Rules, number>> = { teams: 42, solo: 33 };
 /** For how many seconds one is told before it begins, and goes on then; in a short round it is over
  * sooner, but never so much sooner than that. */
 const TELLS = 2.4;
@@ -78,7 +79,7 @@ export class Twists {
   /** Those of this round, dealt as it begins, and when they come. */
   private dealt: { readonly is: Twist; readonly at: number }[] | null = null;
   /** One whose time has come, and that waits until nothing else great is on. */
-  private waits: Twist | null = null;
+  waits: Twist | null = null;
   private place = { x: 0, y: 0 };
   private due = 0;
   private readonly target: Handle;
@@ -97,6 +98,19 @@ export class Twists {
   /** Seconds since it began: less than none while it is only told. */
   private get goes(): number {
     return this.game.time - this.since - TELLS;
+  }
+
+  /** Whether there is one yet to come in this round. */
+  get later(): boolean {
+    return this.near(Infinity);
+  }
+
+  /** Whether one is to come in so many seconds, or as soon as there is room for it. */
+  near(secs: number): boolean {
+    const { dealt, waits, bout } = this;
+    return (
+      waits !== null || (dealt?.some(({ at }) => bout.left > at && bout.left < at + secs) ?? false)
+    );
   }
 
   /** Whether that is what goes on now. */
@@ -172,7 +186,7 @@ export class Twists {
     this.dealt ??= this.deals();
     for (const { is, at } of this.dealt) if (was > at && bout.left <= at) this.waits = is;
     if (this.waits && bout.stage.free) this.tells(this.waits);
-    else if (bout.left < TOO_LATE * bout.brief) this.waits = null;
+    else if (bout.left < TOO_LATE[bout.rules] * bout.brief) this.waits = null;
     const { on, goes } = this;
     if (!on || goes < 0) return;
     if (goes >= this.lasts) {

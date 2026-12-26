@@ -15,6 +15,8 @@ export interface Page {
   readonly faceTex: WebGLTexture;
   readonly quads: Room;
   readonly faces: Room;
+  /** What lies there is seen from afar alone: so all of that is in one call, or two. */
+  readonly far: boolean;
 }
 
 /** What a mesh is drawn into: the picture, lit there and then or with a coat of its own
@@ -93,12 +95,13 @@ export class Store {
   }
 
   /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */
-  upload(mesh: Mesh, passes: number): Handle {
+  upload(mesh: Mesh, passes: number, far = passes === PASS.far): Handle {
     const { quadCount: count, faceCount: faces, quads } = mesh;
     let page: Page | null = null;
     let first = 0;
     let base = 0;
     for (const p of this.pages) {
+      if (p.far !== far) continue;
       first = p.quads.take(count || 1);
       if (first < 0) continue;
       base = p.faces.take(faces || 1);
@@ -109,7 +112,7 @@ export class Store {
       p.quads.give(first, count || 1);
     }
     if (!page) {
-      page = this.page(count, faces);
+      page = this.page(count, faces, far);
       first = page.quads.take(count || 1);
       base = page.faces.take(faces || 1);
     }
@@ -134,7 +137,7 @@ export class Store {
       passes: passes & PASS.picture ? passes | PASS.coat | PASS.far : passes,
       order: page.id,
       glass: mesh.glass
-        ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass | PASS.far)
+        ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass | PASS.far, far)
         : null,
       heads: new Int32Array(BATCHES).fill(-1),
       near: -Infinity,
@@ -168,7 +171,7 @@ export class Store {
   }
 
   /** Another page, with room for a mesh that is bigger than most if there is one. */
-  private page(count: number, faces: number): Page {
+  private page(count: number, faces: number, far = false): Page {
     const { gl } = this;
     const quadRows = Math.max(PAGE.quads, Math.ceil(count / ROW));
     const faceRows = Math.max(PAGE.faces, Math.ceil(faces / ROW));
@@ -182,6 +185,7 @@ export class Store {
       faceTex,
       quads: new Room(quadRows * ROW),
       faces: new Room(faceRows * ROW),
+      far,
     };
     this.pages.push(p);
     return p;

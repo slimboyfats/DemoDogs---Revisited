@@ -793,6 +793,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   nothing to do with whoever drives. `Stage` (game/stage.ts) says what may begin: what calls everybody (the golden bone, a twist, `Wonder.calls`) once it is `free`, six seconds after
   the last one; and those nobody drives let go what they have one after another where one sees it, at whoever drives only from where they look (`may`). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what
   only tells of others, and what a colour or a number can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
+  the last one, and each in its turn: a golden bone, what the arena has of its own (`opens`: once for each bone), the twist, what stands in the middle, and only then the bone again (`again`,
+  `WAITS`), or it was four bones one after another and no gold train in most rounds. Those nobody drives are keener on it as long as it was not there yet (`offers`). Whoever drives sets any of it
+  off whenever they like; to the others a rocket, a wheel, a carousel is as good as a rock out of its turn (`yields`), as they bump into all that stands there: most rockets went up that way, and took
+  the turn of the rest. What `launches` and stands in the middle goes into `MIDDLE`. Those nobody drives let go what they have one after another where one sees it (`may`), and whoever has the bone is told who
+  comes at them (`Bone.comes`: the red arrow, JUMP is red). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what only tells of others, and what a colour or a number
+  can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
   have to do with whoever plays here. Judge a change by `tools/w/follow` in the shared folder: what is none of one's own business, and two calls at once, get less, and what whoever
   drives does themselves (25 things a minute) does not: that is the charm of it.
 - **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
@@ -816,6 +822,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
   and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot. Each for themselves a pile is of its make's colour, and a crown
   is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
+- **In a round of a V3 arena there is one thing everybody is after: the golden bone** (game/bone.ts, its numbers at the top; game/bone-look.ts; `?bone=none`:
+  never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
+  it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). Home it is 2,000 blocks at one go, about a seventh of what a side has
+  in the end (`WORTH`): enough to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it. Rivals cut
+  its bearer off on the way home and do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is
+  nearer (`left`). Who gets away with it for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets
+  it, so people who just did are left alone for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
+  For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands on the way between dome and middle, not in the corners,
+  and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. Judge a change by whole rounds with and without it, a new driver and a good one
+  (`tools/w/bone` in the shared folder): each side gets as many, who gets more of them wins two rounds in three and not all of them, no more than one in four gets
+  home with nobody near, and nobody goes without getting a block for longer than 6.5 s.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

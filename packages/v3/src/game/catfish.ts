@@ -296,11 +296,13 @@ export class Catfish implements Wonder {
 
   *marks(): Generator<Mark> {
     const { bait, bx, by, x, y, has, does } = this;
+    // it is never far from the golden bone
+    const told = this.bout.bone !== null;
     if (bait === 'hangs') yield { x: 0, y: 0, r: 3, whose: -1, does: 'waits' };
-    if ((bait === 'held' || bait === 'lies') && !this.bout.bone)
+    if ((bait === 'held' || bait === 'lies') && !told)
       yield { x: bx, y: by, r: 1.9, whose: has, does: 'next' };
     if (does === 'hunts' || does === 'lunges' || does === 'leaps')
-      yield { x, y, r: 4.4, whose: has, does: 'loose' };
+      yield { x, y, r: 4.4, whose: has, does: 'loose', told };
   }
 
   comes(v: Vehicle): Coming | null {

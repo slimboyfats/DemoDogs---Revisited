@@ -2919,7 +2919,11 @@ export class Game {
       const rig = is.settle();
       load?.rides(is);
       if (!made) {
-        if (load) r.flash(load.heap.flash);
+        if (load) {
+          const { heap } = load;
+          heap.shine = this.bout?.bone?.shines(v) ?? 0;
+          r.flash(Math.max(heap.flash, heap.shine));
+        }
         rig.draw(r, v.running);
         r.flash(0);
       }
@@ -2961,6 +2965,8 @@ export class Game {
    * that is still being put together has nothing on it. */
   flickers(v: Vehicle): boolean {
     if (this.magnets.holds(v)) return true;
+    // at whoever has the golden bone everybody looks: they shine (`Bone.shines`)
+    if (v === this.bout?.bone?.holder) return false;
     return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
   }
 

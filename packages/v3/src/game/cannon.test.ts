@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { turn } from '../world/course';
 import type { Cannon } from './cannon';
 import { alone, aside, blankGame, party, type Stage } from './testing';
@@ -226,7 +226,7 @@ describe('the great cannon in the middle of the stadium', () => {
     expect(Math.abs(game.world.land.height(10, 5))).toBeLessThan(1);
   });
 
-  it('is used by those nobody drives if they mean to, but not at first, and not by mistake', () => {
+  it('is used by those nobody drives if they mean to, in its turn, not at first nor by mistake', () => {
     const { game } = stage;
     stage.has(1 - foe.team, 4000);
     stage.frees(foe);
@@ -240,9 +240,14 @@ describe('the great cannon in the middle of the stadium', () => {
     expect(foe.taken).toBeNull();
     game.race.clock = 30;
     expect(cannon().offers(foe)!.cubes).toBeGreaterThan(100);
-    stage.put(foe, 0, 190, -Math.PI / 2, 420);
-    for (let t = 0; t < 0.4 && !foe.taken; t += 0.05) into();
-    expect(foe.taken).toBe(cannon());
+    const yields = vi.spyOn(game.bout!.stage, 'yields');
+    for (const turn of [false, true]) {
+      yields.mockReturnValue(turn);
+      stage.put(foe, 0, 190, -Math.PI / 2, 420);
+      for (let t = 0; t < 0.4 && !foe.taken; t += 0.05) into();
+      expect(foe.taken).toBe(turn ? cannon() : null);
+    }
+    yields.mockRestore();
     // and the others of that side leave it alone for a good while
     for (let t = 0; t < 3 && !cannon().shot; t += 0.05) into();
     cannon().does = 'waits';

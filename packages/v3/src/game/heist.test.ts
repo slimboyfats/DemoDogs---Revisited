@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Heist } from './heist';
 import type { Pair } from './pair';
 import type { Car, Train } from './rails';
@@ -80,6 +80,22 @@ describe('the gold trains of the canyon', () => {
     stage.put(me, first!.x + 80, first!.y, Math.PI, 20);
     stage.goes(0.8, () => ({ gas: 0.15, want: Math.PI }));
     expect(wagons().length).toBe(5);
+  });
+
+  it('is a rock to those nobody drives, and to what they let go, as long as it is not its turn', () => {
+    const yields = vi.spyOn(stage.game.bout!.stage, 'yields').mockReturnValue(false);
+    const [first] = wagons();
+    const rammed = (): void => {
+      stage.put(foe, first!.x + 105, first!.y, Math.PI, 330);
+      stage.goes(0.3, still, false);
+    };
+    rammed();
+    heist().blown(first!.x, first!.y, 10, 40, foe);
+    expect([train().does, wagons().length]).toEqual(['waits', 5]);
+    yields.mockReturnValue(true);
+    rammed();
+    expect([train().does, wagons().length]).toEqual(['runs', 4]);
+    yields.mockRestore();
   });
 
   it('closes up behind a wagon that is gone', () => {

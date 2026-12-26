@@ -35,6 +35,8 @@ const LIGHT = { high: 620, from: 14 } as const;
 const ROUND = { out: 26, high: 150, turns: 0.35 } as const;
 /** For so long it is bigger as somebody gets it, and by how much. */
 const POPS = { lasts: 0.35, much: 0.7 } as const;
+/** Whoever nothing can be done to yet lights up: so often a second, so much, and less in the last moments. */
+const GLOWS = { beats: 2.5, least: 0.12, much: 0.55, ends: 0.35 } as const;
 
 /** What there is to be seen of the golden bone. */
 export class BoneLook {
@@ -60,6 +62,13 @@ export class BoneLook {
     this.popped = game.time;
     const { x, y, z, vx, vy } = game.shown(v);
     if (game.fx.seen(x, y)) catches(game.fx, x, y, z + 30, vx, vy, bout.colour(v));
+  }
+
+  /** How much whoever has it shines with so many seconds left in which nothing can be done to them. */
+  glows(left: number): number {
+    const { beats, least, much, ends } = GLOWS;
+    const beat = 0.5 + 0.5 * Math.cos(left * beats * Math.PI * 2);
+    return (least + (much - least) * beat) * Math.min(1, left / ends);
   }
 
   /** It was struck off somebody. */
