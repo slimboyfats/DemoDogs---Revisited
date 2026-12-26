@@ -7,8 +7,8 @@ import type { Vehicle } from './vehicle';
  * nobody does anything about that: as many blows, as much on everybody, and as open who wins. So from
  * a minute before the end on it gets hotter: tanks are full again sooner, there is something to let
  * go at somebody more often, and those that nobody drives dare more. And it is not cut off in the
- * middle of the best of it: while whoever is behind is on the way home with enough to turn it, it goes
- * on for a last run. All of it goes by how the round stands, so it is the same on every phone.
+ * middle of the best of it: while whoever drives is behind, and on the way home with enough to turn it, it
+ * goes on for a last run. All of it goes by how the round stands, so it is the same on every phone.
  */
 
 /** From how many seconds before the end on it gets hotter, and when it is as hot as it gets. */
@@ -22,6 +22,11 @@ const HOTTER = { tank: 1.4, loads: 0.5, dares: 0.7 } as const;
 const STOPS = { from: 14, more: 2.2 } as const;
 /** A drum is struck in the last seconds, so far apart at first and at the end. */
 const DRUM = { from: 20, slow: 1.2, fast: 0.42, loud: 0.45 } as const;
+/** Those who are against people, and whom nobody drives, are home with the last of what they have so many
+ * seconds sooner than they would have to be. All came in at the last moment, three of theirs against two of
+ * ours and whoever drives: so one was ahead with five seconds to go, lost in the last one, and had no time to
+ * do anything about it. More: the last seconds are the more for whoever drives, and they win a little more. */
+const EARLY = 4;
 /** The last run: how many seconds it goes on at the most, how fast one gets home, about, and how many
  * seconds one needs there to have all of it off. */
 const RUN = { most: 8, fast: 330, off: 0.6 } as const;
@@ -37,8 +42,14 @@ export class Finish {
     private readonly bout: Bout,
   ) {}
 
+  /** Whether whoever drives has their very first round (unpacks.ts): that stays as it is until it is over. */
+  private get calm(): boolean {
+    return this.game.box.first;
+  }
+
   /** How hot it is, 0 to 1. */
   get heat(): number {
+    if (this.calm) return 0;
     const { from, full } = HEATS;
     return Math.max(0, Math.min(1, (from - this.bout.left) / (from - full)));
   }
@@ -60,7 +71,14 @@ export class Finish {
 
   /** And how much more they are after somebody. */
   get hunts(): number {
-    return this.dares * (this.bout.teams && this.bout.left < STOPS.from ? STOPS.more : 1);
+    const stops = this.bout.teams && !this.calm && this.bout.left < STOPS.from;
+    return this.dares * (stops ? STOPS.more : 1);
+  }
+
+  /** How many seconds sooner than it has to one is home for the last time. */
+  early({ team, driven }: Vehicle): number {
+    if (!this.bout.teams || driven || this.game.people.some((p) => p.team === team)) return 0;
+    return EARLY;
   }
 
   step(dt: number): void {
@@ -90,12 +108,15 @@ export class Finish {
   }
 
   /** The time is up: whether it goes on all the same. It does as long as whoever is behind may still
-   * turn it with what they have on them, and not a moment longer. */
+   * turn it with what they have on them, and not a moment longer; and only for a side on which somebody
+   * drives. Those whom nobody drives turned two of three that way: whoever was ahead at 0:00 had won, and
+   * then had not, and could do nothing about it. */
   holds(): boolean {
     const { game, bout } = this;
     if (!bout.teams || this.run >= RUN.most) return false;
     const [a, b] = [this.stands(0), this.stands(1)];
     const [first, behind] = [Math.max(a, b), a < b ? 0 : 1];
+    if (!game.people.some((p) => p.team === behind)) return false;
     // whoever was behind has done it, or it is a draw
     if (this.run >= 0 && (behind !== this.behind || a === b)) return false;
     let more = Math.min(a, b);

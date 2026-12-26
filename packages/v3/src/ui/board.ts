@@ -39,6 +39,8 @@ export class Board {
   best = 0;
   /** What that round came to between them and the one that has it in for them, or among friends. */
   told: Told | null = null;
+  /** What there is on the button that goes on, if that is something of its own. */
+  goes: string | null = null;
   private readonly strip = new Strip('#board');
   private readonly ballot = new Ballot({ again: $('#again'), next: $('#next') });
   private readonly box = $('#board');
@@ -150,7 +152,7 @@ export class Board {
     // where a match is on there is more than enough to be read below
     const beat = mine > best ? 'Your best yet!' : told ? '' : near;
     const owes = told ? '' : grudge(this.game, b);
-    const goes = told?.goes ?? 'ONCE MORE';
+    const goes = this.goes ?? told?.goes ?? 'ONCE MORE';
     if (!b.teams) {
       const says =
         place === 1 ? 'The biggest pile of them all.' : `${has(order[0]!) - mine + 1} more to win.`;

@@ -10,6 +10,6 @@ export function lookOf(r: Renderer, name: string, passes: number): Handle {
   if (!all) made.set(r, (all = new Map<string, Handle>()));
   const key = `${name}/${passes}`;
   let h = all.get(key);
-  if (!h) all.set(key, (h = r.upload(thing(name).mesh, passes)));
+  if (!h) all.set(key, (h = r.upload(thing(name).mesh, passes, name)));
   return h;
 }

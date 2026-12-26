@@ -1,12 +1,13 @@
 import { ROUGHLY } from './digits';
 import { EDGED } from './edges';
-import { corners, Program, shows } from './gl';
+import { Program, shows } from './gl';
 import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
 import { RIMS, SQUARE } from './painter';
 import { CLOUDED, HAZE, HEAD, LIGHTS, LIVING, SHADE, SHOWN } from './shaders';
 import { Trodden, TRODDEN } from './trodden';
+import { Turns } from './turns';
 
 /** So many blades to a side of a square of the ground, one to each cell of it. */
 const SIDE = 20;
@@ -116,8 +117,7 @@ export class Blades {
   private planes: Float64Array = new Float64Array(0);
   private readonly near = new Float64Array(8);
   private readonly p: Program;
-  private vao: WebGLVertexArrayObject | null = null;
-  private list: WebGLBuffer | null = null;
+  private list: Turns | null = null;
   /** What is told of the quarters, or tufts, there are to be; how far off each is, in steps; and all of
    * that once more, those furthest off first. */
   private parts = new Int16Array(EACH * 512);
@@ -251,9 +251,8 @@ export class Blades {
       told[to + 2] = parts[o + 2]!;
       told[to + 3] = parts[o + 3]!;
     }
-    this.vao ??= this.lay();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
-    gl.bufferData(gl.ARRAY_BUFFER, told, gl.STREAM_DRAW, 0, n * EACH);
+    this.list ??= this.lay();
+    this.list.send(told, n * EACH);
   }
 
   /** By which list those go whose nearest blade is so far off: the shortest that has all there are of them. */
@@ -267,8 +266,8 @@ export class Blades {
   /** Draw them all, no depth being written. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
    * block off. */
   draw(lit: (p: Program) => void, ahead: Vec3, point: number): void {
-    const { gl, goes, n, vao } = this;
-    if (!n || !vao) return;
+    const { gl, goes, n, list: on } = this;
+    if (!n || !on) return;
     shows(gl, this.units['u_trodden']!, this.trodden.tex!);
     const p = this.p.use();
     lit(p);
@@ -284,8 +283,7 @@ export class Blades {
       gl.uniform4fv(p.u('u_blown'), this.blown);
       gl.uniform1fv(p.u('u_far'), this.far);
     }
-    corners(gl, vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
+    on.shows(true);
     const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
     let first = 0;
     for (let list = LISTS; list >= 0; list--) {
@@ -308,13 +306,8 @@ export class Blades {
 
   /** What there is to a quarter: four corners a blade. For every way to look there is a list of all of
    * them, one of fewer and so on, and one of those of a tuft. */
-  private lay(): WebGLVertexArrayObject {
+  private lay(): Turns {
     const { gl, lists } = this;
-    const vao = gl.createVertexArray();
-    this.list = gl.createBuffer();
-    corners(gl, vao);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribDivisor(0, 1);
     // (there is room for all of them in every list)
     const index = new Uint16Array(WAYS * (LISTS * PART * PART + TUFT * TUFT) * 6);
     let from = 0;
@@ -340,9 +333,14 @@ export class Blades {
         put(PART, (x, y) => (x * RANK[0] + y * RANK[1]) % 1 < share + 0.01);
       put(TUFT, () => true);
     }
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    const seen = gl.createBuffer();
+    const on = new Turns(gl, () => {
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribDivisor(0, 1);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
+    });
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index.subarray(0, from * 6), gl.STATIC_DRAW);
-    return vao;
+    return on;
   }
 
   /** Forget what was told of this picture. */

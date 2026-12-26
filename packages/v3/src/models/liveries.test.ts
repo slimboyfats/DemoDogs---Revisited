@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { portrait } from '../engine/portrait';
 import { shaped as shape } from '../engine/shaped';
 import { Volume } from '../engine/volume';
-import { MAKES } from '../game/garage';
+import { GARAGE, MAKES } from '../game/garage';
 import { PAINTS } from '../game/prizes';
 import { assembled, painted } from '../work/shelf';
 import type { Vehicle } from './kit';
-import { SIDES, sided, type Tint } from './liveries';
+import { clad, SIDES, sided, type Tint } from './liveries';
 import { whole } from './portraits';
 
 /** Whose a colour is to the eye, by which way it lies from grey (in Oklab): 0 is blue, 1 is orange, and
@@ -74,6 +74,20 @@ describe.each(MAKES)('%s on a side', (make) => {
     const share = n.trim / (n.main + n.dark + n.light + n.trim);
     expect(share).toBeGreaterThan(0.1);
     expect(share).toBeLessThan(0.5);
+  });
+
+  it('looks the same painted before there is a picture of it', () => {
+    const { vehicle, shaped } = sided(own, make, null, 1);
+    const all = clad(GARAGE[make].model(), make, null, 1);
+    for (const [i, { name, vol }] of all.parts.entries()) {
+      const was = shaped.get(vehicle.parts[i]!.vol)!.mesh;
+      const is = shape(vol).mesh;
+      expect([...is.quads], name).toEqual([...was.quads]);
+      let other = 0;
+      for (let f = 0; f < is.faces.length; f += 4) if (is.faces[f] !== was.faces[f]) other++;
+      // (but for some that lie over a gap, unseen)
+      expect(other, name).toBeLessThan(25);
+    }
   });
 
   it('has every block where it was, and the same dog in it', () => {

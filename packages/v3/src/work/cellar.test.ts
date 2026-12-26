@@ -31,6 +31,7 @@ describe('what is put away', () => {
     CRATE,
     { kind: 'thing', name: 'stand', afar: true },
     { kind: 'vehicle', make: 'tank' },
+    { kind: 'fine', name: 'wasp@1', n: 2 },
     { kind: 'beyond', world: 'lake' },
     // (there is a hollow in one of these, that has a picture of its own)
     { kind: 'lot', world: 'moon', n: 3 },

@@ -15,7 +15,7 @@ import { TRACER } from '../models/shots';
 import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
-import { thing } from '../work/shelf';
+import { isPainted, thing } from '../work/shelf';
 import { type Juts, jutsOf } from '../tricks/gear';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
@@ -27,13 +27,14 @@ import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Between } from './between';
-import { Bout, sideOf } from './bout';
+import { Bout, LASTS, sideOf } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
 import { Feud, type Grudges } from './feud';
 import { evened, fieldOf } from './field';
 import { Finery } from './finery';
+import { besides, Fines, HATTED, lookOf, lookOn, type Look } from './fines';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
 import { Lobs } from './lobs';
@@ -51,7 +52,7 @@ import { shades } from './shade';
 import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
-import { Stocks } from './stocks';
+import { called, Stocks } from './stocks';
 import { Swaps } from './swaps';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
@@ -60,6 +61,7 @@ import { WALLS } from './smash';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
 import type { Twist } from './twists';
+import { EVERYTHING, type New, type Unpacked } from './unpacks';
 import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
 import { Ears } from './ears';
 import { Veil } from './veil';
@@ -402,6 +404,10 @@ export class Game {
   bout: Bout | null = null;
   /** Which of several rounds it is, if it is not one by itself. */
   heat: Heat | null = null;
+  /** What there is to this round. The page is asked for it as a round is lined up, for whoever plays
+   * here alone may not have unpacked everything yet; friends have it all, and so has a round of a cup. */
+  box = EVERYTHING;
+  unpacks = (): Unpacked => EVERYTHING;
   /** What there is between whoever plays here alone and the dogs, if the page keeps it; and who has it
    * in for them in this round. */
   grudges: Grudges | null = null;
@@ -462,13 +468,18 @@ export class Game {
     this,
     () => this.finery.hats,
     () => this.view.camera(),
-    (v) => this.landed(v, SITS),
+    (v) => {
+      this.fines.sits();
+      this.landed(v, SITS);
+    },
   );
   /** Who shoots off as the lights turn green. */
   readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery: Finery;
+  /** What is looked at from right before it is there in smaller blocks as well, if the page says so. */
+  fines: Fines;
   /** What is whose, for all to see. */
   readonly sides = new Sides(this);
   readonly deeds = new Deeds();
@@ -530,6 +541,7 @@ export class Game {
     this.finery = new Finery(this);
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
+    this.fines = new Fines(pool);
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
     this.pieces = new Pieces(r);
     const wet = (x: number, y: number): number => this.world.wet(x, y);
@@ -686,18 +698,23 @@ export class Game {
   /** How good the others are: for those who play together as whoever leads them wants it, whatever
    * is set on this phone. */
   get skill(): number {
-    return (this.party ?? this).rivals;
+    return (this.party ?? this).rivals * this.box.rivals;
+  }
+
+  /** Whether something is not there yet. */
+  lacks(what: New): boolean {
+    return this.box.lacks.has(what);
   }
 
   /** Whether an arena has what changes it in the middle of this round. `?change=none` is for whoever
    * plays by themselves: friends have to have one and the same round. */
   get changing(): boolean {
-    return this.changes || this.party !== null;
+    return (this.changes && !this.lacks('change')) || this.party !== null;
   }
 
   /** The same for the golden bone. */
   get boned(): boolean {
-    return this.bones || this.party !== null;
+    return (this.bones && !this.lacks('bone')) || this.party !== null;
   }
 
   /** And for the leash. */
@@ -786,6 +803,7 @@ export class Game {
       this.clear();
     }
     this.party = party;
+    this.box = party || heat ? EVERYTHING : this.unpacks();
     this.errands.after = party ? WORKS : 0;
     if (party) {
       // nothing of what was here before may be left in it
@@ -797,7 +815,8 @@ export class Game {
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
     const was = heat?.field ?? [];
-    const foe = party || !arena ? null : (this.grudges?.against(crew[0]!, was) ?? null);
+    const alone = arena && !party && this.box.whole;
+    const foe = (alone && this.grudges?.against(crew[0]!, was)) || null;
     const all = arena ? fieldOf(rules, crew.length, party ? null : this.crowd) : FIELD;
     const field = this.mission?.mates(crew) ?? this.field(all - crew.length, crew, was, foe);
     const side = (i: number): number => sideOf(i, all, crew.length);
@@ -806,7 +825,8 @@ export class Game {
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
-    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
+    const lasts = heat?.lasts ?? LASTS[rules] * this.box.brief;
+    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, lasts) : null;
     // (once the time is up there is nothing left to follow, and the show may be as big as it likes)
     const show = (): boolean => this.podium !== null || this.bout?.over === true;
     this.fx.matters = arena && this.clearer ? (x, y) => (show() ? ALL : matters(this, x, y)) : null;
@@ -855,6 +875,9 @@ export class Game {
     this.news.length = 0;
     this.view.jump();
     this.stocks.strips((m) => this.finery.coat(m), this.swaps.stays);
+    if (!bout) return;
+    this.fines.drives(this.r, this.driving());
+    this.fines.may([...besides(this.mark.make, this.finery.mine.paint), ...HATTED]);
   }
 
   /** Whether the one here wears what it has for its trick. */
@@ -948,11 +971,14 @@ export class Game {
     this.fresh = false;
     this.since = -Infinity;
     this.view.near = false;
+    this.fines.leaves(this.r, lookOn(this.me, this.finery.head(this.me)));
     this.races++;
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
-    if (this.calms) this.crates.reset(CALM_ARMS);
+    const bare = this.lacks('arms');
+    if (bare) this.crates.none();
+    else if (this.calms) this.crates.reset(CALM_ARMS);
     else if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
       // there one is in the colours of one's side
@@ -960,8 +986,9 @@ export class Game {
         v.wears(this.painted(v));
         this.lets(v, bout.starts(i), 0);
       }
-      if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
+      if (!bout.tricks.row(v) && !bare) this.arms.give(v, 'missile', ARMED.first);
     }
+    this.fines.drives(this.r, this.driving(), true);
     // whoever was picked a moment ago is down by now
     this.swaps.clear();
     this.starts.begins();
@@ -1264,6 +1291,8 @@ export class Game {
     this.ears.step(this.dt, tick);
     this.view.step(this.dt);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
+    // (in a moment one looks at whoever people drive from near by, whatever they have on their heads then)
+    if (this.bout?.over && !this.late) this.fines.readies([...this.looks(this.people), ...HATTED]);
     if (this.bout?.over && (this.late += STEP) > CUTS) this.stacks = new Stacks(this);
   }
 
@@ -2028,7 +2057,8 @@ export class Game {
     if (this.bout) {
       this.bout.joins(n, i);
       this.bout.returns(n, v);
-      if (!this.bout.tricks.row(n)) this.arms.give(n, 'missile', ARMED.again);
+      if (!this.bout.tricks.row(n) && !this.lacks('arms'))
+        this.arms.give(n, 'missile', ARMED.again);
     }
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
@@ -2959,11 +2989,48 @@ export class Game {
     return area;
   }
 
+  /** What light bends over in this picture: everybody in a round of an arena, and whoever stands right before the eye
+   * in finer blocks as well, which are those that people drive, and when a cup is over everybody. */
+  private finer(): Renderer['finer'] {
+    const { r, fines, finery, podium, stacks, swaps } = this;
+    if (!this.bout) return null;
+    if (stacks || !(this.view.near || podium)) return fines.fights(r);
+    const all = podium ? this.vehicles : this.people;
+    return fines.stands(r, [...all.map((v) => lookOn(v, finery.head(v))), ...swaps.looks]);
+  }
+
+  /** What there will be to be seen of them from near by when no round is on, and of a make if whoever is here
+   * picks that. */
+  looks(all: readonly Vehicle[]): Look {
+    const { finery } = this;
+    return all.flatMap((v) =>
+      lookOf(v.name as Make, finery.head(v), called(v.name, finery.coat(v.name), null)),
+    );
+  }
+
+  wears(make: Make): Look {
+    const { hat, paint } = this.finery.mine;
+    return lookOf(make, hat, called(make, paint && isPainted(make, paint) ? paint : null, null));
+  }
+
+  /** All that is to be seen of whoever is in a round, the one here first. */
+  private driving(): Look {
+    const { finery, me, vehicles } = this;
+    return [me, ...vehicles.filter((v) => v !== me)].flatMap((v) =>
+      lookOf(
+        v.name as Make,
+        finery.head(v),
+        called(v.name, finery.coat(v.name), this.sides.coat(v)),
+      ),
+    );
+  }
+
   draw(cam: Camera): void {
     const { r } = this;
     if (this.bout && !r.mirror.there) this.world.mirrors();
     const area = this.prepare(cam);
     r.prepare(cam);
+    r.finer = this.finer();
     const { me } = this;
     const mine = this.shown();
     Object.assign(r.hole, {
@@ -3002,7 +3069,7 @@ export class Game {
         heap.shine = this.bout?.bone?.shines(v) ?? 0;
         r.flash(Math.max(heap.flash, heap.shine));
       }
-      rig.draw(r, v.running);
+      rig.draw(r, v === me ? this.ears.lays(v.running) : v.running);
       r.flash(0);
       if (v === me) this.ears.wears(is);
       if (v.alive) load?.draw(r, is, this.sides.of(v));

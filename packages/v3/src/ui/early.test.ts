@@ -74,6 +74,22 @@ test('PLAY fills up evenly, however what it stands for comes in', () => {
   expect(play.is).not.toContain('fills');
 });
 
+test('what comes after the first picture goes on from where that got to', () => {
+  const early = new Early('#prev, #next');
+  const on = (): void => {
+    for (let i = 0; i < 90; i++) early.step(1 / 60);
+  };
+  early.told(0.3);
+  on();
+  early.goes();
+  early.told(0);
+  on();
+  expect(play.filled).toBeCloseTo(0.3, 2);
+  early.told(1);
+  on();
+  expect(play.filled).toBeCloseTo(1, 2);
+});
+
 test('what is tapped before there is a game is done once there is one, and the last of it only', async () => {
   const early = new Early('#prev, #next');
   const [next, cup] = [new Button('#next'), new Button('#cup')];

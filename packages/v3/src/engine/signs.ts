@@ -1,5 +1,6 @@
-import { bind, corners, Program, sets, shows, texture } from './gl';
+import { bind, Program, sets, shows, texture } from './gl';
 import { HEAD } from './shaders';
+import { Turns } from './turns';
 
 /** One picture on the sheet: its upper left corner there and how wide and high it is, in the sheet's own
  * points; how big it is on the page; and where in it the place is that is put somewhere there, from that
@@ -40,8 +41,7 @@ export class Signs {
   private floats = new Float32Array(SIZE * ROOM);
   private ints = new Uint32Array(this.floats.buffer);
   private halves = new Uint16Array(this.floats.buffer);
-  private readonly vaos: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
-  private turn = 0;
+  private readonly on: Turns;
   /** How many there are in this picture. */
   n = 0;
   /** The page, and how many points of the screen there are to one of it. */
@@ -64,12 +64,7 @@ export class Signs {
       ...([gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE] as const),
       new Uint8Array(4),
     );
-    // three buffers, so that none is written to while the chip still draws from it
-    for (let i = 0; i < 3; i++) {
-      const vao = gl.createVertexArray();
-      const buffer = gl.createBuffer();
-      corners(gl, vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    this.on = new Turns(gl, () => {
       const [step, bytes] = [SIZE * 4, gl.UNSIGNED_BYTE];
       gl.vertexAttribPointer(0, 4, gl.FLOAT, false, step, 0);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, step, 16);
@@ -80,8 +75,7 @@ export class Signs {
         gl.enableVertexAttribArray(k);
         gl.vertexAttribDivisor(k, 1);
       }
-      this.vaos.push({ vao, buffer });
-    }
+    });
   }
 
   /** Whether what draws them has been made ready. */
@@ -273,10 +267,7 @@ export class Signs {
     const { width, height } = gl.canvas;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
-    this.turn = (this.turn + 1) % 3;
-    const { vao, buffer } = this.vaos[this.turn]!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.floats, gl.DYNAMIC_DRAW, 0, n * SIZE);
+    this.on.send(this.floats, n * SIZE);
     shows(gl, units.u_signs, tex);
     const p = this.program.use();
     p.three('u_page', 2 / page.w, 2 / page.h, width / page.w);
@@ -284,7 +275,7 @@ export class Signs {
     for (const what of [gl.DEPTH_TEST, gl.CULL_FACE]) sets(gl, what, false);
     sets(gl, gl.BLEND, true);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    corners(gl, vao);
+    this.on.shows();
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     sets(gl, gl.BLEND, false);
   }
