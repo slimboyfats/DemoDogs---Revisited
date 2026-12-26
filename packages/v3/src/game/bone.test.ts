@@ -130,6 +130,26 @@ describe('the golden bone', () => {
     expect(bone().state).toBe('held');
   });
 
+  it('leaps at people who go by it, and at nobody else', () => {
+    lies();
+    const { me } = stage;
+    const b = bone();
+    // beside it, so far from the side of whoever that is
+    const by = (v: Vehicle, off: number): void =>
+      stage.put(v, b.x, b.y - v.spec.hull.wide - off, 0, 200);
+    const one = foe();
+    by(one, 60);
+    goes(0.05, {}, [one]);
+    expect(b.free).toBe(true);
+    stage.put(me, b.x, b.y - me.spec.hull.wide - 110, 0);
+    goes(0.05);
+    expect(b.free).toBe(true);
+    // of two it is the nearer one's
+    by(me, 60);
+    goes(0.05);
+    expect(b.holder).toBe(me);
+  });
+
   it('has whoever just got it left alone for a moment, and shine instead of coming and going', () => {
     lies();
     const { me, game } = stage;
