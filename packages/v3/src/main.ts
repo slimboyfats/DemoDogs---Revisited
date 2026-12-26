@@ -57,7 +57,7 @@ import { Ink } from './ui/ink';
 import { keep, kept, whoami, withBones } from './ui/keep';
 import { expected, Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
-import { Full, Watch } from './ui/phone';
+import { Full, minds, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
 import { Crowning } from './ui/podium';
 import { Poster } from './ui/poster';
@@ -254,11 +254,7 @@ for (const c of document.querySelectorAll<HTMLCanvasElement>('.logo'))
 if (site0) await pool.there;
 
 const canvas = $<HTMLCanvasElement>('#view');
-// a phone takes the picture away from a page that was left for a while
-canvas.addEventListener('webglcontextlost', () => {
-  sorry('The picture is gone. Tap to start again');
-  addEventListener('pointerup', () => location.reload(), { once: true });
-});
+minds(canvas, sorry);
 /** Points of the screen's picture to one of the page's: one for each of the screen's, or everything is
  * blurred a little as it is stretched to fit. */
 let finest = 1;
@@ -1399,6 +1395,8 @@ async function play(open: Site): Promise<void> {
     addEventListener(e, () => (stirred = performance.now()), { passive: true });
   const dozes = shows<boolean>((now) => document.body.classList.toggle('dozes', now));
   const loop = (t: number): void => {
+    // the phone took the picture away (`minds`): all that is drawn from then on goes wrong, and piles up
+    if (r.gl.isContextLost()) return speaker?.sleeps();
     requestAnimationFrame(loop);
     const from = performance.now();
     picture(t);

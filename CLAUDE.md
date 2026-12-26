@@ -725,7 +725,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. In a big window with a mouse all of
   it is bigger by `--big` (ui/big.css), and what is painted on a canvas asks `fine()` how finely. FULL SCREEN is `Full` (ui/phone.ts):
-  whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
+  whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. A phone may take the picture away
+  from a page that was left for a while: nothing draws from then on, or it would pile up, and the page loads itself anew as one is back (`minds`). `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow. What is

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { Full, WANTS } from './phone';
+import { Full, minds, WANTS } from './phone';
 
 /** A page in a frame or by itself, in an app that lets it have all of the screen or does not. */
 class Page {
@@ -103,4 +103,61 @@ test('an app that does not let it says so', async () => {
   expect(p.kept).toEqual([]);
   p.at('#so-be-it').clicked!();
   expect(p.at('#refused').hidden).toBe(true);
+});
+
+/** A page whose picture can be taken away: what it said, how often it was loaded anew, and a tap. */
+function shown(): {
+  hides: (hidden: boolean) => void;
+  loses: () => void;
+  taps: () => void;
+  said: string[];
+  loaded: () => number;
+} {
+  const [page, picture, said] = [new EventTarget(), new EventTarget(), [] as string[]];
+  let [hidden, loaded] = [false, 0];
+  const taps = new EventTarget();
+  vi.stubGlobal('document', page);
+  Object.defineProperty(page, 'hidden', { get: () => hidden });
+  vi.stubGlobal('location', { reload: () => loaded++ });
+  vi.stubGlobal('addEventListener', taps.addEventListener.bind(taps));
+  minds(picture, (what) => said.push(what));
+  return {
+    hides: (to) => {
+      hidden = to;
+      page.dispatchEvent(new Event('visibilitychange'));
+    },
+    loses: () => picture.dispatchEvent(new Event('webglcontextlost')),
+    taps: () => taps.dispatchEvent(new Event('pointerup')),
+    said,
+    loaded: () => loaded,
+  };
+}
+
+test('a page that lost its picture while nobody looked is there again as they come back', () => {
+  const p = shown();
+  p.hides(true);
+  p.loses();
+  // not while it is still put away: a phone may take that one as well
+  expect(p.loaded()).toBe(0);
+  p.hides(false);
+  expect(p.loaded()).toBe(1);
+  expect(p.said).toEqual([]);
+});
+
+test('some phones only tell of it once one is back', () => {
+  const p = shown();
+  p.hides(true);
+  p.hides(false);
+  expect(p.loaded()).toBe(0);
+  p.loses();
+  expect(p.loaded()).toBe(1);
+});
+
+test('one that is lost before their eyes waits for a tap', () => {
+  const p = shown();
+  p.loses();
+  expect(p.loaded()).toBe(0);
+  expect(p.said.length).toBe(1);
+  p.taps();
+  expect(p.loaded()).toBe(1);
 });
