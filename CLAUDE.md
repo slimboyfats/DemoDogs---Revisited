@@ -827,7 +827,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
   it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). It leaps at people who go by it, as loose blocks do (`GRIP`): a thumb misses
   things by about that much, and on the moon one leaps past them. Home it is 2,000 blocks at one go, about a seventh of what a side has in the end (`WORTH`): enough
-  to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it. Rivals cut its bearer off on the way home and
+  to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it, about as much in a round (it has to: with 25
+  blocks a second whoever held it long came in no better than whoever left it alone; `holds.py`). Rivals cut its bearer off on the way home and
   do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it
   for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone
   for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
