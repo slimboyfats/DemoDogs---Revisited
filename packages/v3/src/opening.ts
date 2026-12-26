@@ -120,14 +120,14 @@ export class Opening implements Seen {
   }
 
   get juts(): Juts {
-    const { me, hats, hat } = this;
-    return jutsOf(me.name as Make, me.high, hats.tall(me, hat));
+    const { me, hats, hat, fresh } = this;
+    return jutsOf(fresh.plain ? null : (me.name as Make), me.high, hats.tall(me, hat));
   }
 
   /** Another vehicle comes down there. */
   looks(make: Make): void {
     if (make === this.me.name) return;
-    this.swaps.leaves(this.me, this.hat, true);
+    this.swaps.leaves(this.me, this.hat, !this.fresh.plain);
     this.chase.glides(() => (this.me = this.stands(make)));
     this.swaps.comes(this.me);
   }
