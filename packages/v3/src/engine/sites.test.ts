@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { Batch, WIDE, type Call } from './batch';
 import { chain, rotation, scaling, translation, type Mat4, type Vec3 } from './math';
-import { Sites } from './sites';
+import { Sites, type Site } from './sites';
 import { PASS, RUN, Store, type Handle, type Page } from './store';
 
 /** A graphics chip that has the tables as they are sent, by what is bound just then, and counts how often. */
@@ -60,6 +60,14 @@ function told(c: ReturnType<typeof chip>, b: Batch, calls: readonly Call[]): num
 const rectangles = (runs: number[][]): number[] =>
   runs.flatMap(([, , from, n]) => Array.from({ length: n! }, (_, i) => from! + i));
 
+/** And which rectangles that comes to for some of those things. */
+function drawn(c: ReturnType<typeof chip>, sites: Sites, ...all: Site[]): number[] {
+  const b = new Batch(c.gl, new Store(c.gl), 0);
+  sites.clear();
+  for (const s of all) sites.put(s);
+  return told(c, b, sites.calls(b)).flatMap(rectangles);
+}
+
 test('one sees of what stands there what a picture would have of it, or a little more', () => {
   for (const turned of [0, 0.7, Math.PI / 2, 4])
     for (const eye of [
@@ -71,7 +79,8 @@ test('one sees of what stands there what a picture would have of it, or a little
       const b = new Batch(c.gl, new Store(c.gl), 0);
       const h = mesh([40, 41, 42, 43, 44, 45]);
       const m = at(100, 50, turned);
-      const site = new Sites(c.gl, 21).of(m)!;
+      const sites = new Sites(c.gl, 21);
+      const site = sites.of(m)!;
       site.begins(h, null, 100, 50, 10, eye);
       site.shows(h, 2);
       // (the way it was done, and what moves still is)
@@ -80,16 +89,7 @@ test('one sees of what stands there what a picture would have of it, or a little
       const was = b.pick(PASS.far, { at: eye });
       expect(was).toHaveLength(1);
       const { tally } = b;
-      const mine = new Set(
-        site.parts
-          .slice(0, site.n)
-          .flatMap(({ from, n }) =>
-            Array.from({ length: n }, (_, i) => [
-              site.runs[(from + i) * 2]!,
-              site.runs[(from + i) * 2 + 1]! % 64,
-            ]).flatMap(([q, n]) => Array.from({ length: n! }, (_, i) => q! + i)),
-          ),
-      );
+      const mine = new Set(drawn(c, sites, site));
       expect(mine.size).toBeGreaterThanOrEqual(tally.rectangles);
       expect(mine.size).toBeLessThan(tally.rectangles + 90);
     }
@@ -100,9 +100,9 @@ test('what there is of a thing holds until it looks another way or the eye has g
   const sites = new Sites(c.gl, 21);
   const site = sites.of(at(0, 0))!;
   const [fine, two, four] = [
-    mesh([4, 0, 0, 0, 0, 0]),
-    mesh([2, 0, 0, 0, 0, 0]),
-    mesh([1, 0, 0, 0, 0, 0]),
+    mesh([4, 0, 0, 0, 0, 0], 100),
+    mesh([2, 0, 0, 0, 0, 0], 200),
+    mesh([1, 0, 0, 0, 0, 0], 300),
   ];
   const looks = [
     { size: 2, n: 2, h: two },
@@ -113,7 +113,7 @@ test('what there is of a thing holds until it looks another way or the eye has g
   site.begins(fine, looks, 0, 0, 0, eye);
   site.within(1, Infinity);
   site.as(looks, 1.5);
-  expect(site.parts[0]!.h).toBe(two);
+  expect(drawn(c, sites, site)).toEqual([200, 201]);
   for (const least of [1.01, 1.5, 2]) expect(site.holds(fine, looks, least, eye)).toBe(true);
   for (const least of [1, 2.01, 9]) expect(site.holds(fine, looks, least, eye)).toBe(false);
   expect(site.holds(four, looks, 1.5, eye)).toBe(false);
@@ -123,8 +123,7 @@ test('what there is of a thing holds until it looks another way or the eye has g
   // the last of them does for whatever is bigger
   site.begins(fine, looks, 0, 0, 0, eye);
   site.as(looks, 9);
-  expect(site.n).toBe(1);
-  expect(site.parts[0]!.h).toBe(four);
+  expect(drawn(c, sites, site)).toEqual([300]);
   for (const least of [2.01, 50]) expect(site.holds(fine, looks, least, eye)).toBe(true);
 });
 
@@ -180,6 +179,27 @@ test('of a mesh that is no more nothing is drawn, nor of what does not stand the
   sites.forget(one);
   sites.gives(all[2]!);
   expect(told(c, b, sites.calls(b)).map(rectangles)).toEqual([[200, 201, 202, 203, 204, 205]]);
+});
+
+test('what is worked out anew over and over leaves nothing behind, and nothing of the others is lost', () => {
+  const c = chip();
+  const sites = new Sites(c.gl, 21);
+  const looks = [mesh([RUN * 2 + 3, 0, 0, 0, 0, 0], 100), mesh([7, 0, 0, 0, 0, 0], 900)];
+  const all = Array.from({ length: 300 }, (_, i) => sites.of(at(i, 0))!);
+  const show = (s: Site, k: number): void => {
+    s.begins(looks[k]!, null, 0, 0, 0, [0, 0, 500]);
+    s.shows(looks[k]!, 1);
+  };
+  for (const s of all) show(s, 0);
+  // the first of them stays as it is all the while
+  for (let turn = 1; turn < 90; turn++) for (const s of all.slice(1)) show(s, turn % 2);
+  const both = [looks[0]!, looks[1]!].map(({ first, count }) =>
+    Array.from({ length: count }, (_, i) => first + i),
+  );
+  const sorted = (l: number[]): number[] => l.sort((a, b) => a - b);
+  expect(sorted(drawn(c, sites, all[0]!))).toEqual(both[0]);
+  expect(sorted(drawn(c, sites, all[299]!))).toEqual(both[1]);
+  expect(drawn(c, sites, ...all)).toHaveLength(both[0]!.length + 299 * both[1]!.length);
 });
 
 test('the chip hears of each place once, and what one had goes to the next', () => {

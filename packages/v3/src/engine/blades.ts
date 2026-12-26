@@ -261,7 +261,7 @@ export class Blades {
     return l;
   }
 
-  /** Draw them all. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
+  /** Draw them all, no depth being written. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
    * block off. */
   draw(lit: (p: Program) => void, ahead: Vec3, point: number): void {
     const { gl, goes, n, vao } = this;
@@ -284,7 +284,6 @@ export class Blades {
     corners(gl, vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
     const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
-    gl.depthMask(false);
     let first = 0;
     for (let list = LISTS; list >= 0; list--) {
       const many = goes[list]!;
@@ -294,7 +293,6 @@ export class Blades {
       gl.drawElementsInstanced(gl.TRIANGLES, blades * 6, gl.UNSIGNED_SHORT, from * 12, many);
       first += many;
     }
-    gl.depthMask(true);
   }
 
   /** Which tufts a square has: asked for each of them in every picture, so by a number. */

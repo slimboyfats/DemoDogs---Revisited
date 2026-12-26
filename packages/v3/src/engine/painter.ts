@@ -40,13 +40,21 @@ export const FINE = 2;
 const side = (rim: number): string => (SQUARE + rim * 2).toFixed(1);
 
 /** A place in the table of columns: what its top is; how light it is (4 bits), and how many blocks
- * high what grows on it is (4 bits); how high it is, or 0 in one that is level (engine/soils.ts). */
+ * high what grows on it is (4 bits); how high it is. Of a square that is level (`u_high`) there is only what is
+ * on top of each column, as nothing grows on it, and how light they are comes after all of those, two to a point
+ * (engine/soil.ts, `inOne`). */
 const SOIL = `
 uniform usampler2D u_soil;
 uniform vec2 u_at;             // where the square's corner is in the world
 const int PAD = ${PAD};
+const int SIDE = ${SQUARE + PAD * 2};
 uvec4 soil(ivec2 c) {
-  return texelFetch(u_soil, clamp(c, ivec2(0), ivec2(${SQUARE + PAD * 2 - 1})), 0);
+  return texelFetch(u_soil, clamp(c, ivec2(0), ivec2(SIDE - 1)), 0);
+}
+// how light a column of a level one is, 0 to 15: none that lies outside the table
+uint light(ivec2 c) {
+  uint two = texelFetch(u_soil, ivec2((c.x >> 1) + (c.y & 1) * (SIDE >> 1), SIDE + (c.y >> 1)), 0).r;
+  return (c.x & 1) == 0 ? two & 15u : two >> 4;
 }
 `;
 
@@ -180,6 +188,7 @@ uniform mediump sampler2D u_lit;       // the light, worked out before
 uniform mediump sampler2D u_even;      // what the ground is of about each block, and by how much
 uniform vec3 u_grows;          // how many points of the picture go to a block; what the stalks of what grows
                                // in this square are made of, and how high the highest of it is
+uniform float u_high;          // how high all of it is, if that is alike: then nothing grows there
 in vec2 v_uv;
 out vec4 o_color;
 // how far behind it a thing hides the ground, for each block it is high: the eye looks down so steeply
@@ -217,11 +226,13 @@ void main() {
   ivec2 c = ivec2(floor(g));
   uvec4 S = soil(c);
   uint base = S.b;
+  bool level = u_high > 0.0;
+  if (level) S.g = light(c);
 
   // ---- what grows to the south of a place hides it: the first of it one meets on the way down
   float z = 0.0;
   bool face = false;
-  for (int i = min(${PAD - 1}, int(u_grows.z)); i >= 0; i--) {
+  for (int i = level ? -1 : min(${PAD - 1}, int(u_grows.z)); i >= 0; i--) {
     uvec4 T = soil(ivec2(c.x, c.y - i));
     float t = tall(T);
     if (t == 0.0 || T.b != base) continue;
@@ -240,7 +251,11 @@ void main() {
   float dark = 0.0, edge = 0.0, line = 0.0;
 
   // ---- the blocks about it: what is higher darkens the corner, where it goes down it has an edge
-  if (!face) {
+  if (level) {
+    // (neither is there: only the groove between two blocks that lie side by side)
+    vec2 l = step(f, vec2(0.25));
+    line = max(l.x, l.y);
+  } else if (!face) {
     ivec2 k = ivec2(floor(at));
     ivec2 to = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
     vec2 off = abs(f - 0.5) * 2.0;               // 0 in its middle, 1 at its edge
@@ -265,7 +280,7 @@ void main() {
     ivec2 i = ivec2(floor(q));
     vec2 k = q - vec2(i);
     vec4 near = vec4((1.0 - k.x) * (1.0 - k.y), k.x * (1.0 - k.y), (1.0 - k.x) * k.y, k.x * k.y);
-    vec4 sure, light;
+    vec4 sure, shades;
     ivec4 of, own;
     for (int j = 0; j < 4; j++) {
       ivec2 p = i + ivec2(j & 1, j >> 1);
@@ -275,7 +290,7 @@ void main() {
       of[j] = int(e.r * 255.0 + 0.5);
       sure[j] = e.g;
       own[j] = int(t.r);
-      light[j] = float(t.g & 15u);
+      shades[j] = float(level ? light(p) : t.g & 15u);
     }
     // the two that come to most there
     int a = -1, b = -1;
@@ -293,7 +308,7 @@ void main() {
       if (m < 0) break;
       vec4 its = near * vec4(equal(own, ivec4(m)));
       float all = its.x + its.y + its.z + its.w;
-      float shade = all > 0.0 ? dot(light, its) / all : 7.0;
+      float shade = all > 0.0 ? dot(shades, its) / all : 7.0;
       // a sheet goes from light to dark without a step, others block by block
       float lay = texelFetch(u_mats, ivec2(m, 2), 0).r;
       if (int(S.r) == m && (lay < 0.25 || lay > 0.75)) shade = float(S.g & 15u);
@@ -308,7 +323,7 @@ void main() {
   // small things throw small shadows
   vec2 way = normalize(u_sun.xy);
   float rise = u_sun.z / length(u_sun.xy);
-  for (int i = 1; i <= 4; i++) {
+  for (int i = level ? 5 : 1; i <= 4; i++) {
     float r = float(i) * 0.75 - 0.2;
     uvec4 T = soil(ivec2(floor(at + way * r)));
     if (higher(T, S, soft) + tall(T) > z + r * rise + 0.12) { lit.x *= 0.12; break; }

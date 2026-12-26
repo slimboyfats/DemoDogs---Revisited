@@ -1,5 +1,5 @@
 import { ROUGHLY } from './digits';
-import { corners, Program } from './gl';
+import { corners, Program, sets } from './gl';
 import type { Vec3 } from './math';
 import { HEAD } from './shaders';
 
@@ -194,7 +194,7 @@ export class Domes {
     const p = this.program.use();
     lit(p);
     corners(gl, this.vao);
-    gl.enable(gl.CULL_FACE);
+    sets(gl, gl.CULL_FACE, true);
     const off = ({ x, y }: Dome): number => Math.hypot(x - eye[0], y - eye[1]);
     for (const d of l.sort((a, b) => off(b) - off(a))) {
       const size = d.r / CELLS;

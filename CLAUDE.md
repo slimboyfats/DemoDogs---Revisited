@@ -214,8 +214,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   of a face to its points is at most 15 rows, as no phone promises more. engine/shaders.test.ts holds them to both.
   Nothing is drawn by what iPhones do not have (`WEBGL_multi_draw`).
 - **What stands round a V3 arena's driver costs the page next to nothing.** Grass that stands (engine/blades.ts) is told
-  only which squares of the ground there are: the chip works out where each blade is, in the colour of the ground at its
-  foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on
+  only which quarters of the squares of the ground may have any (`quarters` in engine/soil.ts): the chip works out where each
+  blade is, in the colour of the ground at its foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on
   what sand dry ones grow instead (that is decided here, by the same dice: `tuftsOf`). Wheels press it flat (`Trodden`,
   from game/tracks.ts) and the waves of `Gusts` run through it. It leaves no depth behind and is drawn before marks and
   pools, so those lie over it. The four big screens of an arena are one sheet of lamps (`Lamps`, engine/lamps.ts),
@@ -760,7 +760,21 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   that sort is a line in `FACTS` and a `put` in `Renderer.writes`. The rest goes by `one` to `four`, `shows` and `corners` (engine/gl.ts),
   which say nothing that is known already; nobody unbinds corners, so whoever says something of any calls `corners` first. Judge a change
   by `w/cpu/same.mjs` in the tools (calls a picture, by whom, which of them for nothing) and `told.mjs` (whether each program knows what
-  it did in another build).
+  it did in another build). Whatever is turned on or off goes by `sets`, never by `gl.enable`, or it does not know how things stand;
+  each page of meshes has two places of its own for its textures, from `FREE` on (engine/kept.ts), so a new texture that is
+  looked up in every picture takes one below that.
+- **All that is new goes to V3's chip before the first stroke of a picture** (`Renderer.frame`). A phone puts a picture together tile by
+  tile, and one that writes into a texture in the middle of that has to wait for all that reads it, or to make a copy. So what the
+  painter is told of the ground lies in small tables that are filled in turns, never one that was read a moment ago (engine/soils.ts), and
+  whatever else has something to send does it there too. `w/gpu/speed/mids.mjs` in the tools names whoever writes later than that: only the
+  painted ground's own copies may.
+- **What stands far off in a V3 arena is worked out only now and then** (engine/sites.ts): where each thing stands is told to the chip once,
+  what there is to draw of it holds until the eye has gone a sixteenth of the way to it, and a picture puts the lists of those it sees
+  one after another, no more. They are rows of numbers in one long list and not objects, as going to see some hundreds of small objects
+  took longer than all that was done with them. For the same reason all kinds of things have the same fields (`ALL` in
+  world/kinds.ts): what is asked of things of many shapes is looked for each time. Judge a change to what a picture costs the page by
+  `w/cpu/beside.mjs` (both builds play the same round at the same time, eight times: three parts in 100 are chance), and look at
+  `seq.mjs` (each call of one picture, in order). What a chip like that of Joel's phone makes of a shader is told by `w/ir3`.
 - **What is dear on Joel's phone only Joel's phone tells**, and what is cheap here is dear there: there drawing each point four times was
   2 ms of 7, a picture put together out of the last few took longer than one drawn whole, WebGPU than WebGL, and four fifths of a
   picture go by corners, calls and passes and not by its points. Its chip changes its clock with load and heat, so two builds are held

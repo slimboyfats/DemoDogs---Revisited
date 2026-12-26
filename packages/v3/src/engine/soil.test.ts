@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { Patch } from '../world/ground';
 import { greens, M } from './materials';
 import { PAD, SQUARE } from './painter';
-import { COLUMNS, full, inFull, inTwo, isThin, quarters, thin, topOf } from './soil';
+import { COLUMNS, full, inFull, inOne, isThin, LEVEL, quarters, thin, topOf } from './soil';
 
 /** A stretch of ground of so many things, all of it `high`, but for where a hill is. */
 function patch(kinds: number, hill = 0, high = 12): Patch {
@@ -28,15 +28,22 @@ test('a square is told thinly, and comes to the same in full', () => {
   }
 });
 
-test('one that is level comes to the same in two bytes a column', () => {
+test('one that is level comes to the same in a byte a column, and half of one for how light it is', () => {
   const striped = patch(3);
   for (let k = 0; k < striped.top.length; k++) striped.top[k] = (k % COLUMNS) % 7 < 3 ? 3 : 4;
-  for (const p of [patch(1), patch(16), patch(200), striped]) {
-    const [two, all] = [inTwo(thin(p)!), full(p)];
-    expect(two).toHaveLength(all.length / 2);
-    for (let k = 0; k < p.top.length; k++)
-      if (two[k * 2] !== all[k * 4] || two[k * 2 + 1] !== all[k * 4 + 1])
-        expect.fail(`column ${k} is another one`);
+  const mown = patch(3);
+  for (let k = 0; k < mown.top.length; k++) mown.top[k] = (k % COLUMNS) % 38 < 19 ? 3 : 4;
+  for (const p of [patch(1), patch(16), patch(200), striped, mown]) {
+    const [one, all] = [inOne(thin(p)!), full(p)];
+    expect(one).toHaveLength(COLUMNS * LEVEL);
+    for (let j = 0, k = 0; j < COLUMNS; j++)
+      for (let i = 0; i < COLUMNS; i++, k++) {
+        // (as the painter finds it: `light` in painter.ts)
+        const two = one[(COLUMNS + (j >> 1)) * COLUMNS + (j & 1) * (COLUMNS >> 1) + (i >> 1)]!;
+        const light = i & 1 ? two >> 4 : two & 15;
+        if (one[k] !== all[k * 4] || light !== all[k * 4 + 1])
+          expect.fail(`column ${k} is another one`);
+      }
   }
 });
 

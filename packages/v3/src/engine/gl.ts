@@ -12,8 +12,11 @@ export class Program {
   private ready = false;
   /** In which state it knows each of the lists it is told of in one go (engine/facts.ts). */
   readonly knows = new Map<string, number>();
-  /** What it was told last of all else, by name. */
-  private readonly said = new Map<string, Float64Array>();
+  /** Where it has all else, and what it was told of that last, by name. */
+  private readonly said = new Map<
+    string,
+    { readonly at: WebGLUniformLocation | null; readonly was: Float64Array }
+  >();
   private readonly shaders: readonly WebGLShader[];
   readonly p: WebGLProgram;
 
@@ -72,38 +75,52 @@ export class Program {
   /** Tell it a number, or some that belong together, unless it knows them: it has to be at work. Whatever
    * is told this way is never told another. */
   one(name: string, a: number): void {
-    if (this.another(name, a, 0, 0, 0)) this.gl.uniform1f(this.u(name), a);
+    const l = this.news(name, a, 0, 0, 0);
+    if (l) this.gl.uniform1f(l, a);
   }
 
   two(name: string, a: number, b: number): void {
-    if (this.another(name, a, b, 0, 0)) this.gl.uniform2f(this.u(name), a, b);
+    const l = this.news(name, a, b, 0, 0);
+    if (l) this.gl.uniform2f(l, a, b);
   }
 
   three(name: string, a: number, b: number, c: number): void {
-    if (this.another(name, a, b, c, 0)) this.gl.uniform3f(this.u(name), a, b, c);
+    const l = this.news(name, a, b, c, 0);
+    if (l) this.gl.uniform3f(l, a, b, c);
   }
 
   four(name: string, a: number, b: number, c: number, d: number): void {
-    if (this.another(name, a, b, c, d)) this.gl.uniform4f(this.u(name), a, b, c, d);
+    const l = this.news(name, a, b, c, d);
+    if (l) this.gl.uniform4f(l, a, b, c, d);
   }
 
-  /** The same for one that is counted with. */
+  /** The same for one that is counted with, or the unit a texture is on. */
   many(name: string, n: number): void {
-    if (this.another(name, n, 0, 0, 0)) this.gl.uniform1i(this.u(name), n);
+    const l = this.news(name, n, 0, 0, 0);
+    if (l) this.gl.uniform1i(l, n);
   }
 
-  private another(name: string, a: number, b: number, c: number, d: number): boolean {
+  /** Where it has that, if it does not know it to be these numbers already; and if it has it at all. */
+  private news(
+    name: string,
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+  ): WebGLUniformLocation | null {
     const l = this.said.get(name);
     if (!l) {
-      this.said.set(name, Float64Array.of(a, b, c, d));
-      return true;
+      const at = this.u(name);
+      this.said.set(name, { at, was: Float64Array.of(a, b, c, d) });
+      return at;
     }
-    if (l[0] === a && l[1] === b && l[2] === c && l[3] === d) return false;
-    l[0] = a;
-    l[1] = b;
-    l[2] = c;
-    l[3] = d;
-    return true;
+    const { at, was } = l;
+    if (was[0] === a && was[1] === b && was[2] === c && was[3] === d) return null;
+    was[0] = a;
+    was[1] = b;
+    was[2] = c;
+    was[3] = d;
+    return at;
   }
 }
 
@@ -134,6 +151,8 @@ const held = {
   unit: -1,
   flat: [] as WebGLTexture[],
   stack: [] as WebGLTexture[],
+  /** What it does as it draws and what not: tests of depth, culling and the like. */
+  does: new Map<number, boolean>(),
 };
 
 /** Nothing is known of a chip that was not spoken to before. */
@@ -143,6 +162,7 @@ function speaks(gl: WebGL2RenderingContext): void {
   held.program = held.corners = null;
   held.unit = -1;
   held.flat.length = held.stack.length = 0;
+  held.does.clear();
 }
 
 function speak(gl: WebGL2RenderingContext, unit: number): void {
@@ -155,6 +175,16 @@ function speak(gl: WebGL2RenderingContext, unit: number): void {
 export function corners(gl: WebGL2RenderingContext, of: WebGLVertexArrayObject): void {
   speaks(gl);
   if (held.corners !== of) gl.bindVertexArray((held.corners = of));
+}
+
+/** Have the chip do something as it draws from now on, or not: `gl.BLEND`, `gl.DEPTH_TEST` and the like. Nobody turns
+ * any of that on or off by hand, so it is told of nothing it does already. */
+export function sets(gl: WebGL2RenderingContext, what: number, on: boolean): void {
+  speaks(gl);
+  if (held.does.get(what) === on) return;
+  held.does.set(what, on);
+  if (on) gl.enable(what);
+  else gl.disable(what);
 }
 
 /** Have a texture at that unit, and whatever is done to one next be done to it. */
