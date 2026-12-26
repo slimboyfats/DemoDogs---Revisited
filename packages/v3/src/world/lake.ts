@@ -14,6 +14,7 @@ import type { Course } from './course';
 import { LEVEL, type Ground, type Lies } from './ground';
 import { Leans, toned } from './leans';
 import {
+  FIVE,
   HOME,
   homely,
   HOMES,
@@ -52,7 +53,7 @@ export const HOLE = { r: 46, rim: 74 } as const;
  * the first aboard gets to the others' with it. */
 const SHIP = { x: 0, y: 1400, a: -Math.PI / 2, sinks: BREAKER.under * TIMBER } as const;
 /** The great fir: presents all round its foot, and the sleigh they came in. */
-const TREE = { x: 1270, y: -1400, r: 205, n: 11, sleigh: 330 } as const;
+const TREE = { x: 1270, y: -1400, r: 205, n: 6, sleigh: 330 } as const;
 /** Igloos round a fire, their doors to it. */
 const CAMP = { x: 2090, y: 1290, r: 205, n: 3 } as const;
 /** Huts round a hole that somebody fishes at. */
@@ -75,22 +76,13 @@ const ISLES = [
   [2230, -1330, 124],
   [560, 1960, 112],
 ] as const;
-/** Ice that was pushed up, three and three. */
+/** Ice that was pushed up, three and three, but none in the middle: that is where all go for the golden
+ * bone (game/bone.ts). */
 const CROWNS = [
   [1700, 560],
   [1700, -620],
-  [2440, 330],
-  [2440, -330],
   [330, -1840],
   [1890, -1780],
-  [820, 1030],
-  [180, 760],
-] as const;
-/** Crates and barrels, side by side. */
-const STACKS = [
-  [560, -420],
-  [1480, 890],
-  [1660, -1010],
 ] as const;
 
 const BIG_PADS = [
@@ -129,12 +121,12 @@ export const LAKE: Arena = {
   // the mountains and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [HUTS.x, HUTS.y],
     [1180, 1500],
-    [2443, 900, 2],
-    [2443, -900, 2],
+    [2443, 900],
+    [2443, -900],
     [TREE.x - 300, TREE.y - 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
@@ -476,8 +468,9 @@ class Lake extends Pitch {
       const a = (i / HUTS.n) * Math.PI * 2 + 0.5;
       const [x, y] = [HUTS.x + Math.cos(a) * HUTS.r, HUTS.y + Math.sin(a) * HUTS.r];
       this.both(`icehut${i % ICEHUTS}`, x, y, a + Math.PI);
+      if (i % 2) continue;
       const [u, v] = [HUTS.x + Math.cos(a + 0.6) * 118, HUTS.y + Math.sin(a + 0.6) * 118];
-      this.both(i % 2 ? 'barrel-green' : 'crate', u, v, a);
+      this.both(i ? 'barrel-green' : 'crate', u, v, a);
     }
     for (let i = 0; i < CAMP.n; i++) {
       const a = (i / CAMP.n) * Math.PI * 2 + 0.9;
@@ -494,17 +487,16 @@ class Lake extends Pitch {
       this.both(`present${i % 4}`, x, y, a + 0.4);
     }
     this.both('sleigh', TREE.x + 60, TREE.y + TREE.sleigh, 0.3);
-    // a goal behind each dome, for snowmen; and behind the eye of whoever sets out from there with
-    // the phone held upright
+    // a goal for snowmen at the boards behind each dome: any nearer to that its net filled the picture
+    // whenever one drove by there
     const goal = (GOAL.deep * FROZEN['ice-goal']) / 2;
-    this.both('ice-goal', HOME.x + HOME.r + 200 + goal, 0, Math.PI);
+    this.both('ice-goal', EDGE.x - goal - 8, 0, Math.PI);
     for (const [i, [x, y]] of TEAM.entries()) this.both(`snowman${i % SNOWMEN}`, x, y, Math.PI);
   }
 
-  /** Fireworks, ice that was pushed up, islands with firs, crates and barrels in rows. */
+  /** Fireworks, ice that was pushed up, islands with firs. */
   private sights(): void {
-    for (let i = 0; i < 9; i++) {
-      const [u, v] = [(i % 3) - 1, Math.floor(i / 3) - 1];
+    for (const [i, [u, v]] of FIVE.entries()) {
       const a = (dice(i, 6) - 0.5) * 0.5;
       this.both('fireworks', SHOW.x + u * SHOW.gap, SHOW.y + v * SHOW.gap, a);
     }
@@ -514,16 +506,10 @@ class Lake extends Pitch {
         this.both(`spikes${(i + k) % SPIKED}`, x + Math.cos(a) * 50, y + Math.sin(a) * 50, i + k);
       }
     for (const [k, [x, y, r]] of ISLES.entries())
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 5) * Math.PI * 2 + k;
-        const far = i === 5 ? 0 : r - 46;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + k;
+        const far = r - 46;
         this.both(`fir${(i + k) % FIRS}`, x + Math.cos(a) * far, y + Math.sin(a) * far, i);
-      }
-    const l = ['crate', 'barrel-red', 'crate', 'present3', 'crate', 'barrel-green'];
-    for (const [k, [x, y]] of STACKS.entries())
-      for (const [i, name] of l.entries()) {
-        const [u, v] = [x - 46 + (i % 3) * 46, y - 22 + Math.floor(i / 3) * 44];
-        this.both(name, u, v, (dice(k, i) - 0.5) * 0.5);
       }
   }
 }

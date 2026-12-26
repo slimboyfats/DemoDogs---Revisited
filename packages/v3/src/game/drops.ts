@@ -112,7 +112,8 @@ export class Drops {
   step(dt: number, was: number): void {
     const { game, all, falling, bout } = this;
     const due = PRIZE.at[bout.rules].map((t) => t * bout.brief);
-    if (due.some((t) => was > t && bout.left <= t)) this.due = true;
+    // (there are others all round, one after another, that one brings home: game/bone.ts)
+    if (!bout.bone && due.some((t) => was > t && bout.left <= t)) this.due = true;
     if (this.due && bout.stage.free) this.great();
     if (this.prize?.gone) {
       this.prize = null;

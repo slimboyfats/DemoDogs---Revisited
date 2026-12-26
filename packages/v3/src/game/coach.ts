@@ -81,12 +81,30 @@ const FIRST: readonly Lesson[] = [
     by: SOME,
   },
   {
+    id: 'bone',
+    says: 'The golden bone is worth 2,000 at home: grab it',
+    only: 'teams',
+    when: (_, { bone }) => bone?.free === true,
+    counts: (_, { bone }) => bone?.mine ?? 0,
+    until: ({ bout }) => !bout?.bone?.free,
+  },
+  {
+    id: 'bone alone',
+    says: 'The golden bone drops blocks while you hold it',
+    only: 'solo',
+    when: (_, { bone }) => bone?.free === true,
+    counts: (_, { bone }) => bone?.mine ?? 0,
+    until: ({ bout }) => !bout?.bone?.free,
+  },
+  {
     id: 'home',
     says: 'Follow the yellow arrow: bring your blocks home',
     only: 'teams',
-    when: (game) => loaded(game) >= LOADED,
+    // (the arrow is for the golden bone while there is one to be had)
+    when: (game, { bone }) => loaded(game) >= LOADED && !bone?.calls,
     counts: (game, { brings }) => brings[mine(game)] ?? 0,
     by: SOME,
+    until: ({ bout }) => bout?.bone?.calls === true,
   },
   {
     id: 'pile',
@@ -278,6 +296,8 @@ export class Coach {
     const done = counts !== undefined && counts(this.game, bout) - from >= by;
     const for_ = clock - Math.max(at, 0);
     const over = lesson.until?.(this.game) ?? false;
+    // (what nobody had the time to read comes again)
+    if (over && !done) return this.stops(clock);
     if (over || (for_ >= STANDS.least && (done || for_ >= STANDS.most)))
       this.ends(told, done, clock);
   }

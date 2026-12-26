@@ -125,7 +125,8 @@ export function wonderIn(game: Game, bout: Bout): Wonder | null {
     if (s.model.kind.launches) is = s;
   });
   const s = is as Solid | null;
-  if (!s) return null;
+  // (its bait is taken away where there is a golden bone, and it is there all the same)
+  if (!s) return game.world.has('bait-poles') ? new Catfish(game, bout, null) : null;
   if (s.model.kind.launches === 'shot') {
     if (game.changing) return new Cannon(game, bout, s);
     game.world.remove(s);

@@ -6,6 +6,7 @@ import { breaks, dives } from '../fx/cod';
 import { poleAt, POLES } from '../models/catfish';
 import { turn } from '../world/course';
 import { Solid } from '../world/solid';
+import type { Bone } from './bone';
 import type { Bout } from './bout';
 import { Look, REACH } from './catfish-look';
 import { crushes } from './crushes';
@@ -131,6 +132,12 @@ const DRUMS = { least: 0.17, more: 0.15, most: 0.62 } as const;
 const WARNS = { near: 1250, least: 160 } as const;
 
 const TIPS = {
+  // where there is a golden bone (bone.ts)
+  bone: [
+    'Whoever has the golden bone has the catfish after them',
+    'A red ring? Get out: the catfish comes up there',
+    'Lead the catfish into THEIR dome: it bites',
+  ],
   teams: [
     'Grab the golden fish: a catfish comes after you',
     'Lead the catfish into THEIR dome: it bites',
@@ -143,6 +150,7 @@ const TIPS = {
   ],
 } as const;
 const URGES = {
+  bone: 'Dodge the red rings on your way home',
   teams: 'Dodge the red rings, and lead it into THEIR dome',
   solo: 'Dodge the red rings, or RAM somebody',
 } as const;
@@ -167,10 +175,13 @@ interface Lunge {
 }
 
 /**
- * The catfish under the ice. Whoever takes the golden fish off its hook has it on a line from then on,
- * gold falls off it, and the catfish comes after them: a sail that cuts through the ice, then a red
- * ring where it is about to come up, and whoever is still in that when it does is swallowed. Led into
- * the dome of the others it takes a great bite out of their planet; and whoever has the bait is rid of
+ * The catfish under the ice. Whoever has the golden bone (bone.ts) has it after them: a sail that cuts
+ * through the ice, then a red ring where it is about to come up, and whoever is still in that when it
+ * does is swallowed, and the bone lies there. Led into the dome of the others it takes a great bite out of
+ * their planet, and then it has had enough until the next one comes down.
+ *
+ * Where there is no golden bone it has a bait of its own: a golden fish on a hook over the hole in the
+ * middle. Whoever takes that has it on a line from then on, and gold falls off it; home with it, or rid of
  * it by running into somebody else, for then it is after them.
  */
 export class Catfish implements Wonder {
@@ -216,6 +227,8 @@ export class Catfish implements Wonder {
   private beat = 0;
   private tick = 0;
   private clock = 0;
+  /** The golden bone it has had its bite for: the how many-th one that was. */
+  private fed = 0;
   /** Until when none of a side goes for the bait whom nobody drives; and who of those means to have
    * it, in the order of the game's vehicles. */
   private readonly rests: number[] = [];
@@ -230,7 +243,12 @@ export class Catfish implements Wonder {
     /** The poles the bait hangs from, while they do. */
     private poles: Solid | null,
   ) {
-    this.stand = poles!.m.slice();
+    this.stand = poles?.m.slice() ?? new Float32Array(16);
+    if (game.boned) {
+      if (poles) game.world.remove(poles);
+      this.poles = null;
+      this.bait = 'gone';
+    }
     this.trail.starts([this.x, this.y, this.z], this.a);
     this.look = new Look(game, this);
   }
@@ -239,12 +257,15 @@ export class Catfish implements Wonder {
 
   readonly deed = 'bait';
   get tips(): readonly string[] {
-    return this.bout.teams ? TIPS.teams : TIPS.solo;
+    const { bone, teams } = this.bout;
+    if (bone) return teams ? TIPS.bone : TIPS.bone.slice(0, 2);
+    return teams ? TIPS.teams : TIPS.solo;
   }
 
   get urges(): string | null {
     if (this.holder !== this.game.me) return null;
-    return this.bout.teams ? URGES.teams : URGES.solo;
+    const { bone, teams } = this.bout;
+    return teams ? URGES[bone ? 'bone' : 'teams'] : URGES.solo;
   }
 
   /** What it eats is gone. */
@@ -276,7 +297,7 @@ export class Catfish implements Wonder {
   *marks(): Generator<Mark> {
     const { bait, bx, by, x, y, has, does } = this;
     if (bait === 'hangs') yield { x: 0, y: 0, r: 3, whose: -1, does: 'waits' };
-    if (bait === 'held' || bait === 'lies')
+    if ((bait === 'held' || bait === 'lies') && !this.bout.bone)
       yield { x: bx, y: by, r: 1.9, whose: has, does: 'next' };
     if (does === 'hunts' || does === 'lunges' || does === 'leaps')
       yield { x, y, r: 4.4, whose: has, does: 'loose' };
@@ -323,6 +344,8 @@ export class Catfish implements Wonder {
 
   offers(v: Vehicle): Offer | null {
     const { bout, game, bait } = this;
+    // that they are after of themselves
+    if (bout.bone) return null;
     const who = game.vehicles.indexOf(v);
     this.means[who] = false;
     if (bait === 'held') return who === this.has ? this.leads(v) : this.saves(v, who);
@@ -373,6 +396,32 @@ export class Catfish implements Wonder {
   }
 
   hit(): void {}
+
+  /** Where there is a golden bone that is what it is after: whoever has that on the roof. */
+  private follows(bone: Bone): void {
+    const { game } = this;
+    const nth = bone.told.comes;
+    const held = bone.state === 'held' && this.fed !== nth && !this.bout.over;
+    const who = held ? game.who(bone.holder) : -1;
+    [this.bx, this.by] = [bone.x, bone.y];
+    if (who === this.has) {
+      if (who < 0 && this.bait === 'lies' && (!bone.out || this.fed === nth)) this.loses();
+      return;
+    }
+    const { time, me, vehicles } = game;
+    if (who < 0) {
+      [this.gave, this.has, this.bait, this.since] = [this.has, -1, 'lies', time];
+      return;
+    }
+    const v = vehicles[who]!;
+    const first = this.bait === 'gone';
+    if (first) [this.taken, this.n] = [time, 0];
+    [this.has, this.since, this.bait] = [who, time, 'held'];
+    if (this.does === 'waits' || this.does === 'away') this.now('hunts');
+    this.next = Math.max(this.next, time + (first ? LUNGES.first : LUNGES.handed));
+    game.did(v, 'bait');
+    game.noise('roar', this.x, this.y, v === me ? 1 : 0.5);
+  }
 
   /** Somebody has the bait now, off the hook (`from` being -1) or off somebody else. */
   private takes(v: Vehicle, who: number, from: number): void {
@@ -577,18 +626,12 @@ export class Catfish implements Wonder {
   }
 
   step(dt: number): void {
-    const { game, bout } = this;
+    const { bout } = this;
     this.clock += dt;
     this.t += dt;
     this.tick++;
-    const v = this.holder;
-    if (v && (!v.alive || v.away)) this.lets();
-    if (bout.over && this.bait !== 'gone') this.loses();
-    this.drags(dt);
-    if (this.tick % 2) this.changes();
-    if (bout.teams && this.holder) this.visits(this.holder);
-    if (this.bait === 'lies' && this.does === 'hunts' && game.time > this.since + BAIT.lies)
-      this.next = Math.min(this.next, game.time);
+    if (bout.bone) this.follows(bout.bone);
+    else this.baits(dt);
     if (this.does === 'lunges') this.lunges();
     else if (this.does === 'leaps') this.leaps(dt);
     else if (this.does === 'hunts') this.hunts(dt);
@@ -596,6 +639,18 @@ export class Catfish implements Wonder {
     this.trail.goes([this.x, this.y, this.z]);
     if (this.tick % 3 === 0) this.shoves();
     this.drums();
+  }
+
+  /** What becomes of the bait it has of its own. */
+  private baits(dt: number): void {
+    const { game, bout, holder: v } = this;
+    if (v && (!v.alive || v.away)) this.lets();
+    if (bout.over && this.bait !== 'gone') this.loses();
+    this.drags(dt);
+    if (this.tick % 2) this.changes();
+    if (bout.teams && this.holder) this.visits(this.holder);
+    if (this.bait === 'lies' && this.does === 'hunts' && game.time > this.since + BAIT.lies)
+      this.next = Math.min(this.next, game.time);
   }
 
   /** Whoever has the bait is at home with it, or gets near to that of the others. */
@@ -636,6 +691,10 @@ export class Catfish implements Wonder {
     const [tx, ty] = back ? [0, 0] : [Math.cos(on) * round, Math.sin(on) * round];
     this.swims(dt, tx, ty, back ? HUNTS.most : WAITS.fast, deep);
     if (this.does === 'away') {
+      if (this.bout.bone) {
+        if (!back) this.now('waits');
+        return;
+      }
       if (game.time < this.gone + COMES.after || this.bout.over || back) return;
       this.now('comes');
       [this.bait, this.bx, this.by] = ['hangs', 0, 0];
@@ -677,6 +736,8 @@ export class Catfish implements Wonder {
       return;
     }
     if (game.time < this.next || far > LUNGES.near) return;
+    // a bone is not to be eaten: it goes round that until somebody has it
+    if (!v && bout.bone) return;
     const takes = Math.max(LUNGES.quick, LUNGES.takes - LUNGES.less * this.n);
     const lead = takes * LUNGES.leads;
     const [x, y] = this.within(at.x + at.vx * lead, at.y + at.vy * lead);
@@ -798,11 +859,16 @@ export class Catfish implements Wonder {
       if (v === me) game.felt = Math.max(game.felt, 0.7);
     }
     for (const i of eats) this.eats(vehicles[i]!, i);
-    if (this.bait === 'lies' && Math.hypot(this.bx - x, this.by - y) < LUNGES.r + 20) this.loses();
+    const { bone } = bout;
+    if (this.bait === 'lies' && !bone && Math.hypot(this.bx - x, this.by - y) < LUNGES.r + 20)
+      this.loses();
     const late = LUNGES.every - LUNGES.sooner * this.n;
     this.next = game.time + LEAPS.up / LEAPS.fall + Math.max(LUNGES.least, late);
     if (held && held === this.holder && !planet) this.missed(held, x, y);
-    if (planet && this.bait === 'held' && this.has === who) this.loses();
+    if (planet && this.bait === 'held' && this.has === who) {
+      this.fed = bone?.told.comes ?? 0;
+      this.loses();
+    }
     if (Math.hypot(me.x - x, me.y - y) < 420) fx.jolt(x, y, 4);
   }
 
@@ -812,7 +878,7 @@ export class Catfish implements Wonder {
     const held = who === this.has;
     const from = game.vehicles[held ? this.gave : this.has] ?? null;
     const by = from && bout.foes(from, v) ? from : null;
-    if (held) this.loses();
+    if (held && !bout.bone) this.loses();
     [v.vx, v.vy] = [v.vx * 0.2, v.vy * 0.2];
     game.noise('gulp', v.x, v.y);
     game.wreck(v, by, 'SWALLOWED');

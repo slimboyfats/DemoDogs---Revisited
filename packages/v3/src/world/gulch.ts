@@ -14,6 +14,7 @@ import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
 import { Leans, pawed, toned } from './leans';
 import {
+  FIVE,
   HOME,
   homely,
   HOMES,
@@ -84,7 +85,7 @@ const MIDDLE = 168;
 /** The street: how far the fronts of its houses are apart, and how many there are on each side. */
 const STREET = { x: 960, y: 1330, wide: 190, n: 3, apart: 122 } as const;
 /** The mine, and the carts on the rails that come out of it. */
-const MINE = { x: 2180, y: 1120, a: Math.PI + 0.42, carts: 7, gap: 62, first: 150 } as const;
+const MINE = { x: 2180, y: 1120, a: Math.PI + 0.42, carts: 5, gap: 62, first: 150 } as const;
 /** Where the gold train crosses, half way between the middle and the ring: how far off the middle of
  * the line its rails lie, and how broad the bed is they lie in; and how much room the mouth of the
  * tunnel takes at each end of it. */
@@ -96,21 +97,11 @@ const CAMP = { x: 1130, y: -1770, r: 118, n: 6 } as const;
 const TANK = { x: 1720, y: 1690 } as const;
 /** Boxes of what blows a way into the rock: one sets off the next. */
 const BLAST = { x: 430, y: -1500, gap: 52, half: 96 } as const;
-/** Carts and crates, side by side. */
-const STACKS = [
-  [520, -330],
-  [1560, -330],
-  [1620, 850],
-  [330, 860],
-] as const;
-/** Cactuses, three and three. */
+/** Cactuses, three and three, but none in the middle: that is where all go for the golden bone
+ * (game/bone.ts). */
 const GREEN = [
-  [420, 1500],
   [1560, 1290],
-  [2420, 420],
-  [2420, -420],
   [1500, -1360],
-  [400, -740],
   [1730, -1760],
 ] as const;
 
@@ -151,12 +142,12 @@ export const GULCH: Arena = {
   // the towers, the train and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [RING.x, RING.y],
     [STREET.x, STREET.y],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [CAMP.x - 660, CAMP.y - 130],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
@@ -510,27 +501,19 @@ class Gulch extends Pitch {
       this.both('wagon', px, py, a + Math.PI / 2 + 0.2);
     }
     this.both('logs', CAMP.x, CAMP.y, 0.4);
-    for (let i = 0; i < 9; i++) {
-      const [u, v] = [(i % 3) - 1, Math.floor(i / 3) - 1];
+    for (const [i, [u, v]] of FIVE.entries())
       this.both('tnt', BLAST.x + u * BLAST.gap, BLAST.y + v * BLAST.gap, (dice(i, 6) - 0.5) * 0.5);
-    }
   }
 
-  /** The bones, the water tower, crates and carts in rows, cactuses. */
+  /** The bones, the water tower, cactuses. */
   private sights(): void {
     this.both('dino', BONES.x, BONES.y, BONES.a);
     this.both('water-tower', TANK.x, TANK.y);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.3;
       const [u, v] = [TANK.x + Math.cos(a) * 104, TANK.y + Math.sin(a) * 104];
       this.both(i % 2 ? 'barrel-green' : 'barrel-red', u, v, a);
     }
-    const l = ['crate', 'cart0', 'crate', 'crate', 'tnt', 'cart1'];
-    for (const [k, [x, y]] of STACKS.entries())
-      for (const [i, name] of l.entries()) {
-        const [u, v] = [x - 46 + (i % 3) * 46, y - 22 + Math.floor(i / 3) * 44];
-        this.both(name, u, v, (dice(k, i) - 0.5) * 0.5);
-      }
     for (const [k, [u, v]] of GREEN.entries())
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + k;

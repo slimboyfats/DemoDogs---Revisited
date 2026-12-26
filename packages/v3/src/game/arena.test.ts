@@ -279,9 +279,11 @@ describe('an arena', () => {
     expect(me.alive).toBe(true);
   });
 
-  it('has a golden bone that stands up to a few rams, and then goes to hundreds of blocks', () => {
-    stage.again('mule');
+  it('has a prize that stands up to a few rams, where there is no golden bone to bring home', () => {
     const { game } = stage;
+    game.bones = false;
+    stage.again('mule');
+    game.bones = true;
     const { drops } = game.bout!;
     game.bout!.left = 72.02;
     stage.goes(4.5, () => ({}));

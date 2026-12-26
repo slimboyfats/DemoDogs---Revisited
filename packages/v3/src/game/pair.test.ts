@@ -8,27 +8,21 @@ it.each<WorldName>(['arena', 'solo', 'gulch', 'lake', 'lake-solo'])(
     const { game } = blankGame('bruiser', undefined, world);
     game.lineUp('bruiser');
     game.begin(1);
-    const { drops, great, evens, left } = game.bout!;
+    const { great, evens, left } = game.bout!;
+    const own = game.bout!.bone!;
     const from = new Set<number>();
     // however far to the side of whoever is behind
     let bone = 0;
     Object.defineProperty(evens, 'bone', { get: () => bone });
     for (let i = 0; i < 80; i++) {
       bone = ((i % 9) - 4) * 105;
-      drops.prize = null;
-      drops.falling.length = 0;
-      game.bout!.left = 10;
-      drops.step(0, 100);
-      const { x, y } = drops.prize!;
-      // it sticks in the ground at a slant, a few blocks beside the place
-      const beside = [-12, 0, 12].flatMap((u) => [-12, 0, 12].map((v) => [x + u, y + v] as const));
-      expect(
-        beside.some(([u, v]) => !great!.keeps!(u, v)),
-        `${x} ${y}`,
-      ).toBe(true);
+      Object.assign(own, { state: 'none', next: left });
+      own.step(1 / 60);
+      const { state, x, y } = own;
+      expect(state).toBe('comes');
+      expect(great!.keeps!(x, y), `${x} ${y}`).toBe(false);
       from.add(Math.round(y / 100));
     }
-    game.bout!.left = left;
-    expect(from.size).toBeGreaterThan(9);
+    expect(from.size).toBeGreaterThan(5);
   },
 );
