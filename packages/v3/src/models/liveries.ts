@@ -175,7 +175,7 @@ export function sided(
     );
     joints.set(p.name, joint);
     if (NEVER.has(p.name)) {
-      made.set(p.vol, shaped.get(p.vol)!);
+      for (const v of [p.vol, ...(p.frames ?? [])]) made.set(v, shaped.get(v)!);
       return p;
     }
     const frames = p.frames?.map((f) => vol(f, p, joint));
