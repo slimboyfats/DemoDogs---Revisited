@@ -6,6 +6,9 @@ import type { Chart, Dot } from './map';
 const MUCH = 0.86;
 /** How broad the edge of a dot is, and that of one that is round, which has a hub as big as that. */
 const RIM = { square: 0.8, round: 1.12, hub: 0.36 } as const;
+/** Somebody who is with one is a disc with an edge so broad, and a rival what stands over them as well:
+ * so big for one that is a point half as wide, and its middle so far over its lower end. */
+const SIDES = { edge: 1.1, fang: 0.15, up: 6.6 } as const;
 /** How much bigger the arrow is for whoever is here than it is painted, by how big a dot of theirs would
  * be. */
 const ARROW = 1 / 5;
@@ -19,6 +22,7 @@ interface Mark {
   readonly edge: number;
   readonly a: number | undefined;
   readonly round: boolean | undefined;
+  readonly friend: boolean | undefined;
 }
 
 /**
@@ -52,9 +56,9 @@ export class Radar {
 
   /** Where everybody is by now, whoever lies on top last. */
   stands(dots: Iterable<Dot>): void {
-    this.marks = Array.from(dots, ({ x, y, color, edge, r, a, round }) => {
+    this.marks = Array.from(dots, ({ x, y, color, edge, r, a, round, friend }) => {
       const [u, v] = this.chart.at(x, y);
-      return { x: u, y: v, color: this.tint(color), edge: this.tint(edge), r, a, round };
+      return { x: u, y: v, color: this.tint(color), edge: this.tint(edge), r, a, round, friend };
     });
   }
 
@@ -66,11 +70,19 @@ export class Radar {
     const { signs, big } = ink;
     signs.at(at.left, at.top, big, 0, MUCH);
     signs.stamp(sheet, 0, 0);
-    for (const { x, y, r, color, edge, a, round } of marks) {
+    for (const { x, y, r, color, edge, a, round, friend } of marks) {
       if (a !== undefined) {
         signs.at(at.left + x * big, at.top + y * big, r * ARROW * big, -a, MUCH);
-        signs.stamp(ink.about, 0, 0, edge);
+        signs.stamp(ink.about.goer, 0, 0, edge);
         signs.stamp(ink.goer, 0, 0, color);
+        signs.at(at.left, at.top, big, 0, MUCH);
+      } else if (friend) {
+        signs.box(x - r, y - r, r * 2, r * 2, r, color, SIDES.edge, edge);
+      } else if (friend === false) {
+        const size = r * SIDES.fang;
+        signs.at(at.left + x * big, at.top + (y + SIDES.up * size) * big, size * big, 0, MUCH);
+        signs.stamp(ink.about.fang, 0, 0, edge);
+        signs.stamp(ink.fang, 0, 0, color);
         signs.at(at.left, at.top, big, 0, MUCH);
       } else if (round) {
         signs.box(x - r, y - r, r * 2, r * 2, r, color, RIM.round, edge);

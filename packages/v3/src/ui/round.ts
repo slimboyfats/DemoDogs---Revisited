@@ -9,11 +9,12 @@ import { Haul } from './haul';
 import { tint, WHITE, type Ink } from './ink';
 import { Score } from './score';
 import { Counts } from './sums';
-import { Tag } from './tag';
+import { Tag, worth } from './tag';
 
-/** How far off one still sees whose side somebody is on, and from how many cubes on that is seen from
- * anywhere; fewer than `least` are not told. */
-const SEES = { far: 1300, rich: 400, least: 25 } as const;
+/** How far off somebody still has a mark. How much a rival has is told of those who are near, and from
+ * so many cubes on (`rich`) from anywhere: that is what there is to be had. Fewer than `least` never are,
+ * and one of whom it is told has to get so much further off first (`keeps`), or it would come and go. */
+const SEES = { far: 1300, near: 620, rich: 400, least: 25, keeps: 1.2 } as const;
 /** How big what stands over somebody is, near by and far off, and how far off that is; and how far
  * from the top of the page it stays. */
 const SIZES = { near: 1, far: 0.72, by: 1300, top: 46 } as const;
@@ -32,8 +33,8 @@ const TAKES = { wide: 26, high: 20 } as const;
 const AIM = { out: 31.2, long: 16.8, thick: 6, edge: 2.4, beats: 0.14, every: 0.87 } as const;
 const [red, white] = [tint('#ff2f3f'), tint(WHITE)];
 
-/** Who is told of before whom, as it is told, and drawn the other way round. */
-const before = (a: Tagged, b: Tagged): number => a.rank - b.rank;
+/** Whoever is nearer is told of first, and drawn last. */
+const before = (a: Tagged, b: Tagged): number => a.far - b.far;
 
 /** Whose it is, by the place in the list, as whoever is back after being blown up is there in another
  * vehicle; and which one that is now, and how far off. */
@@ -42,8 +43,6 @@ interface Tagged {
   readonly who: number;
   v: Vehicle;
   far: number;
-  /** Whoever has a price on their head comes before all others, and then whoever is nearest. */
-  rank: number;
   /** Where on the page it stands, how big, and what they have. */
   x: number;
   y: number;
@@ -53,8 +52,8 @@ interface Tagged {
 
 /**
  * What lies over the picture of a round in an arena: what both sides have and how long it goes on
- * (score.ts), what one carries oneself (haul.ts), what the others carry over each of them, and whom what
- * came out of a crate would go for.
+ * (score.ts), what one carries oneself (haul.ts), one mark over each of the others (tag.ts), and whom
+ * what came out of a crate would go for.
  */
 export class Round {
   private readonly score: Score;
@@ -62,8 +61,6 @@ export class Round {
   private readonly counts: Counts;
   /** One for each of them but the one here, those who are told of before others first. */
   private tags: Tagged[] = [];
-  /** And one for what there is to be had of something great that is up there. */
-  private readonly hoard: Tag;
   private side = 1;
   /** Where on the page there are some by now, one after another: across it, and down it. */
   private readonly there: number[] = [];
@@ -78,7 +75,6 @@ export class Round {
     this.score = new Score(ink, tops);
     this.haul = new Haul(game, ink, tops);
     this.counts = new Counts(game, ink);
-    this.hoard = new Tag(ink, '', WHITE, false, false, false);
   }
 
   /** Another round, or none: nothing of the old one is left. */
@@ -95,9 +91,9 @@ export class Round {
       if (v === game.me) return [];
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       const foe = game.feud?.foe === v;
-      const name = v.driven || foe ? game.called(v) : '';
-      const tag = new Tag(ink, name, color, v.team === game.me.team, haul.leads(v), foe);
-      return [{ tag, who, v, far: 0, rank: 0, x: 0, y: 0, size: 0, n: 0 }];
+      const name = v.driven ? game.called(v) : '';
+      const tag = new Tag(ink, name, color, v.team === game.me.team, foe);
+      return [{ tag, who, v, far: 0, x: 0, y: 0, size: 0, n: 0 }];
     });
     this.counts.knows(game.vehicles.map((v) => game.called(v)));
   }
@@ -131,24 +127,21 @@ export class Round {
   private names(w: number, h: number, spot: Spot): void {
     const { game, tags, there } = this;
     const { me } = game;
-    const { stakes } = game.bout!;
     const { low } = this.tops;
     for (const t of tags) {
       t.v = game.vehicles[t.who]!;
       t.far = Math.hypot(t.v.x - me.x, t.v.y - me.y);
-      t.rank = stakes.price(t.who) ? -1 : t.far;
     }
     tags.sort(before);
     there.length = 0;
     this.worth(w, h, spot);
     for (const it of tags) {
-      const { tag, who, v, far } = it;
-      const n = v.load?.n ?? 0;
-      const price = stakes.price(who);
-      tag.wanted(price);
-      // where one's friends are one sees from anywhere, and where whoever leads is, and one's foe
-      const told = v.driven || tag.leads || tag.foe || price > 0;
-      if (!v.alive || (far > SEES.far && n < SEES.rich && !told)) {
+      const { tag, v, far } = it;
+      const has = v.load?.n ?? 0;
+      const near = far < SEES.near * (tag.tells ? SEES.keeps : 1);
+      const n = !tag.friend && has >= (near ? SEES.least : SEES.rich) ? has : 0;
+      // where the others are who play is seen from anywhere
+      if (!v.alive || (far > SEES.far && !n && !v.driven)) {
         tag.hide();
         continue;
       }
@@ -167,9 +160,9 @@ export class Round {
         continue;
       }
       tag.seen = true;
-      [it.x, it.y] = [x, y];
+      tag.tells = n > 0;
+      [it.x, it.y, it.n] = [x, y, n];
       it.size = SIZES.far + (SIZES.near - SIZES.far) * Math.max(0, 1 - far / SIZES.by);
-      it.n = n < SEES.least ? 0 : n;
       there.push(x, y);
     }
     for (let i = tags.length - 1; i >= 0; i--) {
@@ -205,8 +198,7 @@ export class Round {
     const at = Math.max(HOARD.wide, Math.min(w - HOARD.wide, out));
     y = under(at, y);
     this.there.push(at, y);
-    this.hoard.wanted(has.n);
-    this.hoard.put(at, y, size, 0);
+    worth(this.ink, at, y, size, has.n);
     sign.told = true;
     [sign.x, sign.y] = [at, y];
     [sign.wide, sign.high] = [HOARD.wide * size, HOARD.high * size];

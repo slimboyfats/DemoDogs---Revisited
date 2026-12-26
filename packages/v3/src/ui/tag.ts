@@ -1,21 +1,19 @@
 import { sq } from '../engine/exact';
-import { highOf, MARKS, STANDS, tint, WHITE, YELLOW, type Ink, type Pen, type Print } from './ink';
+import { highOf, MARKS, STANDS, tint, WHITE, YELLOW, type Ink, type Print } from './ink';
 import { NAVY } from './map';
 
-/** From how many cubes on they are worth a trip home, and it says so. */
-const PLENTY = 400;
 /** What is as light as that, 0 to 1, has dark letters on it. */
-const LIGHT = 0.43;
-/** The box it all stands in: how much room there is between two things, at the sides, over and under
- * them; how round it is, how broad its edge if it has one, and how much of its colour there is. */
-const CHIP = { gap: 5, side: 6, over: 2, under: 3, round: 5, edge: 2, much: 0.86 } as const;
-/** How far the star is from what it is worth, how high a sign is that stands among the letters, how much
- * bigger the star gets as it beats, and how often a second. */
-const SIGNS = { gap: 3, crown: 12, horns: 14, beats: 0.3, every: 1.25 } as const;
-const RED = '#e0251b';
-const [white, navy, yellow, red] = [WHITE, NAVY, YELLOW, RED].map((c) => tint(c)) as [
-  ...[number, number, number, number],
-];
+const LIGHT = 0.3;
+/** What stands over one of the same side is round: half as wide as that, with a light edge so broad. */
+const ROUND = { r: 7.5, edge: 2.6 } as const;
+/** What stands over all others comes to a point, and has a dark edge: if there is something to be told
+ * of them, that is in a box over the point, so far over the place it is put at. */
+const POINTED = { box: 8, edge: 2.2, round: 3.5 } as const;
+/** How much room there is in a box between two things, at the sides, over and under them. */
+const CHIP = { gap: 5, side: 6, over: 2, under: 3 } as const;
+/** How high a sign is that stands among the letters. */
+const SIGNS = { horns: 14, bone: 12 } as const;
+const [white, navy, yellow] = [WHITE, NAVY, YELLOW].map((c) => tint(c)) as [number, number, number];
 
 /** Whether white letters could not be read on it. */
 export function light(color: string): boolean {
@@ -23,114 +21,99 @@ export function light(color: string): boolean {
   return 0.21 * r! + 0.72 * g! + 0.07 * b! > LIGHT;
 }
 
-/** Over somebody: whose side they are on, what they carry, who it is if that is a person or the one
- * that has it in for whoever plays here, and a crown if they are ahead of all the others in a cup. */
+/**
+ * The one mark over somebody. Whether they are with one is to be seen and not to be read, and not by the
+ * colour alone: round with a light edge is a friend, and what comes to a point and has a dark edge is
+ * none. What more there is to be told is in it: who it is if that is a person, the horns of the one that
+ * has it in for whoever plays here, a golden bone, and of one who is no friend what there is to be had.
+ */
 export class Tag {
   private readonly color: number;
-  /** The same as one sees through it. */
-  private readonly glass: number;
-  private readonly dark: boolean;
-  /** What it is called, in white and in dark letters. */
-  private readonly name: readonly [white: Print, navy: Print] | null;
-  private price = 0;
-  /** Whether it is there in this picture, or was in the last one. */
+  private readonly letters: number;
+  private readonly name: Print | null;
+  /** Whether it is there in this picture, or was in the last one; and whether what they have was told. */
   seen = true;
+  tells = false;
 
   constructor(
     private readonly ink: Ink,
     name: string,
     color: string,
-    private readonly friend: boolean,
-    readonly leads: boolean,
-    readonly foe: boolean,
+    readonly friend: boolean,
+    private readonly foe: boolean,
   ) {
     this.color = tint(color);
-    this.glass = tint(color, CHIP.much);
-    this.dark = light(color) && !friend && !leads && !foe;
-    const says = (c: string): Print => ink.word(name.toUpperCase(), 'name', c);
-    this.name = name ? [says(WHITE), says(NAVY)] : null;
-  }
-
-  /** What there is on their head. */
-  wanted(n: number): void {
-    this.price = n;
+    const dark = light(color);
+    this.letters = dark ? navy : white;
+    this.name = name ? ink.word(name.toUpperCase(), 'name', dark ? NAVY : WHITE) : null;
   }
 
   hide(): void {
-    this.seen = false;
+    this.seen = this.tells = false;
   }
 
-  /** The middle of its lower edge there on the page, so big; `n`: how many they carry, if that is worth
-   * telling. */
-  put(x: number, y: number, size: number, n: number): void {
-    const { ink, price } = this;
+  /** Its lower end there on the page, so big; `n`: how many they carry, if that is to be told; `bone`:
+   * they have the golden one. */
+  put(x: number, y: number, size: number, n: number, bone = false): void {
+    const { ink, name, friend, color } = this;
     const { signs } = ink;
     signs.at(x, y, size * ink.big);
-    if (!n && !price && !this.name && !this.leads) {
-      signs.stamp(ink.point, 0, 0, this.color);
+    const mark = bone ? ink.bone : this.foe ? ink.horns : null;
+    if (!mark && !name && !n) {
+      if (friend) {
+        const { r, edge } = ROUND;
+        signs.box(-r, -r * 2 - edge, r * 2, r * 2, r, color, edge, white);
+      } else this.fang();
       return;
     }
-    const wanted = price > 0;
-    const dark = wanted || this.dark;
-    const letters = dark ? navy : white;
-    const name = this.name?.[dark ? 1 : 0] ?? null;
-    // the sign before it all: who leads, or who has it in for the one here
-    const mark = this.leads ? ink.crown : this.foe ? ink.horns : null;
-    const room = this.leads ? MARKS.crown : MARKS.horns;
-    const { gap, side, over, under, round, edge } = CHIP;
-    const has = n ? ink.broad(n, 'load') : 0;
-    const worth = price ? MARKS.star + SIGNS.gap + ink.broad(price, 'price', '+') : 0;
-    let wide = side * 2 - gap;
-    if (mark) wide += room + gap;
-    if (name) wide += name.on + gap;
-    if (n) wide += has + gap;
-    if (price) wide += worth + gap;
-    const pen: Pen | null = price ? 'price' : n ? 'load' : name ? 'name' : null;
-    const tall = pen ? highOf(pen) : 0;
-    const high = Math.max(tall, !mark ? 0 : this.leads ? SIGNS.crown : SIGNS.horns);
-    const top = -high - under;
-    const base = top + STANDS * tall;
-    const fill = this.fill(n);
-    const rim = this.rim(n);
-    signs.box(-wide / 2, top - over, wide, high + over + under, round, fill, rim ? edge : 0, rim);
+    const { gap, side, over, under } = CHIP;
+    const room = bone ? MARKS.bone : MARKS.horns;
+    const broad = n ? ink.broad(n, 'load') : 0;
+    const wide = [mark ? room : 0, name?.on ?? 0, broad].reduce(
+      (all, w) => (w ? all + w + gap : all),
+      side * 2 - gap,
+    );
+    const tall = n ? highOf('load') : name ? highOf('name') : 0;
+    const high = Math.max(tall, mark ? SIGNS[bone ? 'bone' : 'horns'] : 0);
+    const foot = friend ? -ROUND.edge : -POINTED.box;
+    const top = foot - under - high;
+    const base = top + (high - tall) / 2 + STANDS * tall;
+    const all = high + over + under;
+    if (friend) signs.box(-wide / 2, top - over, wide, all, all / 2, color, ROUND.edge, white);
+    else this.fang(wide, top - over, all);
     let at = -wide / 2 + side;
     if (mark) {
-      const tone = this.leads ? (wanted ? navy : yellow) : wanted ? red : white;
-      signs.stamp(mark, at + room / 2, top + high / 2, tone);
+      signs.stamp(mark, at + room / 2, top + high / 2, bone ? yellow : this.letters);
       at += room + gap;
     }
     if (name) {
       signs.stamp(name, at, base);
       at += name.on + gap;
     }
-    if (n) {
-      ink.number(n, 'load', at, base, letters);
-      at += has + gap;
-    }
-    if (!price) return;
-    // a price on their head beats
-    const beats = 1 + (SIGNS.beats / 2) * (1 - Math.cos(ink.time * SIGNS.every * Math.PI * 2));
-    signs.stamp(ink.star, at + MARKS.star / 2, top + high / 2, red, beats);
-    ink.number(price, 'price', at + MARKS.star + SIGNS.gap, base, letters, '+');
+    if (n) ink.number(n, 'load', at, base, this.letters);
   }
 
-  /** What it is painted in: gold on navy for whoever is ahead of everyone in the cup, whatever they
-   * drive, and all of its colour for one that is worth a trip home. */
-  private fill(n: number): number {
-    if (this.price) return yellow;
-    if (this.foe) return red;
-    if (this.rich(n)) return this.color;
-    return this.leads ? navy : this.glass;
+  /** What comes to a point down there, and the box over it if it is to be `wide`: the edge goes round
+   * both. */
+  private fang(wide = 0, top = 0, high = 0): void {
+    const { signs, fang, about } = this.ink;
+    const { edge: e, round } = POINTED;
+    if (wide) signs.box(-wide / 2 - e, top - e, wide + e * 2, high + e * 2, round + e, navy);
+    signs.stamp(about.fang, 0, 0, navy);
+    if (wide) signs.box(-wide / 2, top, wide, high, round, this.color);
+    signs.stamp(fang, 0, 0, this.color);
   }
+}
 
-  /** And its edge, 0 if it has none. */
-  private rim(n: number): number {
-    if (this.price) return navy;
-    if (this.foe) return white;
-    return this.rich(n) || this.leads ? yellow : 0;
-  }
-
-  private rich(n: number): boolean {
-    return n >= PLENTY && !this.friend;
-  }
+/** What there is to be had of something great, over that: nothing else is told where it is. */
+export function worth(ink: Ink, x: number, y: number, size: number, n: number): void {
+  const { signs } = ink;
+  const { side, over, under } = CHIP;
+  const wide = ink.broad(n, 'price', '+') + side * 2;
+  const high = highOf('price');
+  const top = -high - under;
+  signs.at(x, y, size * ink.big);
+  const { edge, round } = POINTED;
+  signs.box(-wide / 2, top - over, wide, high + over + under, round, yellow, edge, navy);
+  ink.number(n, 'price', side - wide / 2, top + STANDS * high, navy, '+');
 }

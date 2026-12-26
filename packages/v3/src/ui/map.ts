@@ -144,6 +144,8 @@ export interface Dot {
   readonly a?: number;
   /** It is a wheel. */
   readonly round?: boolean;
+  /** Somebody in an arena, and whether they are with whoever is here: a disc, or it comes to a point. */
+  readonly friend?: boolean;
 }
 
 /** The lap from above, small, and a dot for everyone on it. */

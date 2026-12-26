@@ -716,7 +716,10 @@ export class Renderer {
     if (this.still.whole) {
       this.store.readies();
       // a bubble is one, and where there are no homes nobody has seen any yet
-      this.domes.add({ x: 0, y: 0, z: 0, r: 0, color: [0, 0, 0], flares: 0, thin: 0, knocks: [] });
+      this.domes.add({
+        ...{ x: 0, y: 0, z: 0, r: 0, color: [0, 0, 0], trim: [0, 0, 0] },
+        ...{ flares: 0, thin: 0, knocks: [] },
+      });
     }
     this.tries = this.flights.tries = true;
     for (const l of [this.cubes, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
