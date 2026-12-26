@@ -3,7 +3,6 @@
  * picture has it, however high or wide the page is. (It is bigger than the page, as its rim is dark: there is
  * nothing beside its last points for those to go over into) */
 #loading.land {
-  --land: url('./lands/arena-sunny.webp?inline');
   inset: -3%;
   background: var(--land) 50% 36% / cover;
   transition:
@@ -45,42 +44,45 @@
 }
 
 /* ---- each of them in 52 points by 20: they are in here themselves, so they are there with the first paint */
-#loading[data-land='arena-golden'] {
+:root {
+  --land: url('./lands/arena-sunny.webp?inline');
+}
+:root[data-land='arena-golden'] {
   --land: url('./lands/arena-golden.webp?inline');
 }
-#loading[data-land='arena-rainbow'] {
+:root[data-land='arena-rainbow'] {
   --land: url('./lands/arena-rainbow.webp?inline');
 }
-#loading[data-land='moon-sunny'] {
+:root[data-land='moon-sunny'] {
   --land: url('./lands/moon-sunny.webp?inline');
 }
-#loading[data-land='moon-dawn'] {
+:root[data-land='moon-dawn'] {
   --land: url('./lands/moon-dawn.webp?inline');
 }
-#loading[data-land='moon-nebula'] {
+:root[data-land='moon-nebula'] {
   --land: url('./lands/moon-nebula.webp?inline');
 }
-#loading[data-land='fair-sunny'] {
+:root[data-land='fair-sunny'] {
   --land: url('./lands/fair-sunny.webp?inline');
 }
-#loading[data-land='fair-sunset'] {
+:root[data-land='fair-sunset'] {
   --land: url('./lands/fair-sunset.webp?inline');
 }
-#loading[data-land='gulch-sunny'] {
+:root[data-land='gulch-sunny'] {
   --land: url('./lands/gulch-sunny.webp?inline');
 }
-#loading[data-land='gulch-red'] {
+:root[data-land='gulch-red'] {
   --land: url('./lands/gulch-red.webp?inline');
 }
-#loading[data-land='gulch-storm'] {
+:root[data-land='gulch-storm'] {
   --land: url('./lands/gulch-storm.webp?inline');
 }
-#loading[data-land='lake-sunny'] {
+:root[data-land='lake-sunny'] {
   --land: url('./lands/lake-sunny.webp?inline');
 }
-#loading[data-land='lake-pink'] {
+:root[data-land='lake-pink'] {
   --land: url('./lands/lake-pink.webp?inline');
 }
-#loading[data-land='lake-north'] {
+:root[data-land='lake-north'] {
   --land: url('./lands/lake-north.webp?inline');
 }

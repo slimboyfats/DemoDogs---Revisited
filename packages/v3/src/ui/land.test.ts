@@ -27,7 +27,7 @@ test('there is something to be seen of every arena at each of its hours before t
       expect(picture, land).toMatch(/^data:image\/webp;base64,/);
       expect(picture!.length).toBeLessThan(900);
       // whoever was never here is shown the first one, and needs to know no name for that
-      const says = land === at('arena', 0) ? '#loading.land {' : `#loading[data-land='${land}'] {`;
+      const says = land === at('arena', 0) ? ':root {' : `:root[data-land='${land}'] {`;
       expect(css).toContain(`${says}\n  --land: url('./lands/${land}.webp?inline');`);
       all.add(picture!);
     }

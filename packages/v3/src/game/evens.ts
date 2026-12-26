@@ -45,7 +45,7 @@ const SPARES = { teams: 1.1, solo: 0.7, least: 0.35, leads: 0.08 } as const;
  * that, and it is what to turn when people win too often or too seldom, as nothing else here does much. With a tenth
  * more of `as` people win some four rounds of a hundred fewer; with more of `more` those who drive well win less, and
  * somebody new does not. */
-const FINDS = { teams: { as: 1, more: 1 }, solo: { as: 1, more: 0 }, least: 0.4 } as const;
+const FINDS = { teams: { as: 1.15, more: 1 }, solo: { as: 1, more: 0 }, least: 0.4 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 600;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: what those

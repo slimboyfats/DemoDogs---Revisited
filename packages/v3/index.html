@@ -13,6 +13,12 @@
     <link rel="icon" href="./icons/icon-32.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>DemoDogs V3</title>
+    <script>
+      // which arena it is, as the page has kept it: known before anything is painted (ui/land.ts)
+      try {
+        document.documentElement.dataset.land = localStorage.getItem('demodogs.v3.land') ?? '';
+      } catch {}
+    </script>
     <!-- for friends who are sent the link, not for those who search the web -->
     <meta name="robots" content="noindex" />
     <!-- what an app shows with a link to the game; it asks for the whole address of a picture -->
@@ -44,18 +50,15 @@
     <canvas id="view"></canvas>
     <!-- what there is until there is a picture: the arena one gets to, soft (ui/land.ts), and under all there is to
     do; or a curtain over everything -->
-    <div id="loading">
+    <div id="loading" class="land">
       <canvas class="logo" width="595" height="95"></canvas><span>Building the arena</span><b></b
       ><small></small><i></i>
     </div>
     <script>
-      // (it is there before any script is, so the page has kept which it is; and so are its letters)
+      // (the first screen is there before any other script is, and so are its letters)
       document.fonts.load("italic 900 15px 'Rubik'");
-      try {
-        const is = document.querySelector('#loading');
-        is.classList.toggle('land', !/[?&](world|still|auto|whole|show)\b/.test(location.search));
-        is.dataset.land = localStorage.getItem('demodogs.v3.land') ?? '';
-      } catch {}
+      if (/[?&](world|still|auto|whole|show)\b/.test(location.search))
+        document.querySelector('#loading').classList.remove('land');
     </script>
     <div id="names"></div>
 

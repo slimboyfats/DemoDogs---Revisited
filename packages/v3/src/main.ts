@@ -254,7 +254,7 @@ const worn = wearOf(set.stash.wears);
 let site0: Site | null = null;
 if (!query.has('show')) {
   if (land) {
-    loading.dataset.land = land;
+    document.documentElement.dataset.land = land;
     loading.classList.add('land');
   } else curtain(first);
   const { hat, paint } = worn;
