@@ -47,11 +47,16 @@
   font-size: clamp(46px, 17vh, 70px);
   animation: beats 1.15s cubic-bezier(0.3, 0, 0.3, 1) infinite;
 }
+/* (the arena is still being built) */
+#poster .slab.fills {
+  background: linear-gradient(90deg, var(--yellow) calc(var(--done, 0) * 100%), #9fb4dd 0);
+  animation: none;
+}
 #poster .cube {
   width: 1.1em;
   height: 1.15em;
 }
-#poster:active .slab {
+#poster:is(:active, .held) .slab {
   translate: 0 5px;
   box-shadow: 0 1px 0 var(--foot);
 }

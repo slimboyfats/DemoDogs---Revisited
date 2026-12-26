@@ -48,6 +48,7 @@ import { matters } from './matters';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart, Stock } from './rig';
+import { shades } from './shade';
 import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
@@ -134,7 +135,7 @@ const ABOUT = { side: 470, down: 240, up: 310, ahead: 0.35 } as const;
  * builder to be done with it. */
 const WORKS = 12;
 /** From how high a vehicle that was picked comes down on the grid. */
-const DROP = 52;
+export const DROP = 52;
 /** How hard one must come at a wall to go through it, and how much of its way each block of the wall
  * takes from it. */
 const HOUSES = { breach: 95, each: 5 } as const;
@@ -166,11 +167,6 @@ const HANDS = 3;
 const ROUND = 6;
 /** So much over the highest thing nothing is in the way any more of those who fly in an arena. */
 const HIGHER = 4;
-/** The shade right under a vehicle: up to how high over the ground there is any, how much light is left
- * in it, how big it is beside the hull, and how softly it ends. In an arena it is a firm one, so that
- * what drives stands off any ground, and one sees over what place somebody flies. */
-const FAINT = { high: 60, dark: 0.42, big: 0.8, soft: 6 } as const;
-const FIRM = { high: 240, dark: 0.26, big: 0.96, soft: 5 } as const;
 const IDLE = idle();
 const NOBODY: Told = () => {};
 /** How fast a gun is turned as a rule, in radians a second, and who points one down at people. */
@@ -576,7 +572,8 @@ export class Game {
     this.arms = new Arms(r, this);
     this.lobs = new Lobs(r, this);
     this.dawns();
-    world.restore();
+    // (one may have looked on while it was built: then it stands there)
+    if (!world.up) world.restore();
     this.lineUp(make);
   }
 
@@ -591,6 +588,9 @@ export class Game {
   get crew(): number {
     return this.race.entries.length - this.first;
   }
+
+  /** From how far up whoever drives is let down where a vehicle is picked. */
+  drop: number = DROP;
 
   /** What those who drive along on other phones call themselves, by what they drive. */
   names: ReadonlyMap<string, string> = new Map();
@@ -813,7 +813,7 @@ export class Game {
     // in an arena those who drive stand where they are seen best, until it begins
     const { bout, me, people } = this;
     const l = [me, ...people.filter((v) => v !== me)];
-    for (const [k, v] of l.entries()) this.lets(v, bout?.poses(k) ?? v, DROP);
+    for (const [k, v] of l.entries()) this.lets(v, bout?.poses(k) ?? v, this.drop);
     this.drivers = makes.map((m, i) =>
       i >= this.first
         ? null
@@ -876,7 +876,7 @@ export class Game {
       worldOf(world.name).arena?.crates,
     );
     this.dawns();
-    world.restore();
+    if (!world.up) world.restore();
     this.fresh = true;
     this.lineUp(make, heat);
   }
@@ -2957,7 +2957,7 @@ export class Game {
       if (v.alive) load?.draw(r, is, this.sides.of(v));
       this.finery.draw(v, is);
       if (load) is.unsettle();
-      this.under(is);
+      shades(r, is, this.floor(is.x, is.y), this.bout !== null && this.clearer);
       if (is.boosting) this.flares(is);
     }
     this.magnets.leftovers(r);
@@ -2995,18 +2995,6 @@ export class Game {
     // at whoever has the golden bone everybody looks: they shine (`Bone.shines`)
     if (v === this.bout?.bone?.holder) return false;
     return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;
-  }
-
-  /** It is dark under a vehicle: the darker, the nearer it is to the ground. */
-  private under(v: Vehicle): void {
-    const floor = this.floor(v.x, v.y);
-    const up = Math.max(v.z - floor, 0);
-    const { high, dark, big, soft } = this.bout && this.clearer ? FIRM : FAINT;
-    if (up > high) return;
-    const { long, wide } = v.spec.hull;
-    const k = up / high;
-    const [w, much] = [wide * big * 0.9, dark + (1 - dark) * k];
-    this.r.pools.shade(v.x, v.y, floor + 0.15, v.a, long * big, w, soft + 24 * k, much);
   }
 
   /** The fire at its pipes glows. */

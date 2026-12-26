@@ -14,9 +14,10 @@ import {
 } from './game/cup';
 import { Coach } from './game/coach';
 import { Feud, Grudges } from './game/feud';
-import { Game, STEP, type Heat } from './game/game';
+import { DROP, Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { wearOf, wornAs } from './game/prizes';
+import type { Stock } from './game/rig';
 import { Scout } from './game/mates';
 import type { Mind } from './game/minds';
 import { Rival } from './game/rival';
@@ -35,10 +36,12 @@ import { wav } from './sound/tape';
 import { outdated } from './net/build';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
 import { Online, type Told } from './online';
+import { Opening } from './opening';
 import { Board } from './ui/board';
 import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
 import { Dressing, type Word } from './ui/dressing';
+import { Early } from './ui/early';
 import { between, dare, dares } from './ui/feud';
 import { Firsts } from './ui/firsts';
 import { Ghost } from './ui/ghost';
@@ -63,8 +66,8 @@ import { until, Wipe } from './ui/wipe';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
 import { Stocks } from './game/stocks';
-import { clears, fill, inPaint, needs, soon } from './work/shelf';
-import { Stocker } from './work/stock';
+import { clears, fill, hurried, inPaint, needs, soon, stages, type Rank } from './work/shelf';
+import { grounds, Stocker } from './work/stock';
 import { Layout } from './world/layout';
 import { Days } from './world/moods';
 import type { Rules } from './world/pitch';
@@ -137,24 +140,59 @@ function pickOf<T extends string>(all: readonly T[], name?: string | null): T | 
 interface Site {
   readonly layout: Layout;
   readonly made: Promise<void>;
+  /** If one is in it before that: until there is all that a round has need of, and how much of that there
+   * is. */
+  readonly round: Promise<void> | null;
+  readonly much: () => number;
 }
 
-/** Lay a world out, and have the builders sculpt everything there is in it. */
-function site(name: WorldName, told: Told): Site {
+/** Whether one is in an arena as soon as there is something to be seen of it, and all the rest comes up
+ * round one (opening.ts). What the phone has laid in is there before that would be worth it; `?whole`:
+ * never; and a script finds all of it there, or it says `?opens`. */
+const opens = (name: WorldName): boolean =>
+  pool.many &&
+  worldOf(name).arena?.sees !== undefined &&
+  !pool.laid.has(name) &&
+  !['whole', 'auto', 'still'].some((s) => query.has(s)) &&
+  (!navigator.webdriver || query.has('opens'));
+
+/** As long as there is nothing to be seen what one drives comes before anything else, then the ground one
+ * sees, and only then all that stands on it. */
+const RIDES: Rank = () => -4e6;
+const GROUND = -3e6;
+const STANDS: Rank = (nth) => (loading.hidden ? nth - 1e6 : nth / 1e6 - 1.03);
+
+/** Lay a world out, and have the builders sculpt everything there is in it. `make`: what one drives, if
+ * one is there from the beginning. */
+function site(name: WorldName, told: Told, make: string | null = null): Site {
   const layout = new Layout(name);
   const all = needs(layout);
   // (what is laid in on the phone is fetched again as soon)
   if (pool.looks) clears(all);
   let n = 0;
   const far = worldOf(name).arena?.sees !== undefined;
-  return { layout, made: fill(pool, all, () => told((++n / all.length) * 0.8), far) };
+  if (!make || !opens(name)) {
+    const made = fill(pool, all, () => told((++n / all.length) * 0.8), far);
+    return { layout, made, round: null, much: () => n / all.length };
+  }
+  void fill(pool, [make], () => undefined, far, RIDES);
+  // they are at that before there is anybody to ask for it
+  pool.ahead(grounds(name), GROUND);
+  pool.floods(GROUND + 1);
+  const { round, rest } = stages(layout);
+  const first = fill(pool, round, () => n++, far, STANDS);
+  const made = Promise.all([first, fill(pool, rest, () => undefined, far, STANDS)]);
+  return {
+    ...{ layout, round: first, much: () => n / round.length },
+    made: made.then(() => undefined),
+  };
 }
 
 /** The one the page opens with: they are at that before there is anything to draw a picture with. */
-let opening: Site | null = null;
+let site0: Site | null = null;
 if (!query.has('show')) {
   curtain(first);
-  opening = site(first, builds);
+  site0 = site(first, builds, ride);
   await pool.there;
 }
 
@@ -238,6 +276,55 @@ async function play(open: Site): Promise<void> {
   const stocks = new Stocks(r);
   stocks.sides = query.get('sides') !== 'none';
   stocks.mine = query.get('mine') !== 'side';
+  // `?mood=golden`: it is always that hour in an arena, `?mood=none`: always its own day
+  const days = new Days(set.been, query.get('mood') ?? '');
+  // what one wears is made along with all the rest
+  const { paint } = wearOf(set.stash.wears);
+  const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
+  /** What one drives as long as there is no game yet, that one in its coat of paint. */
+  let mine = ride;
+  let opening = null as Opening | null;
+  let early = null as Early | null;
+  // whoever is new here gets one thing after another (game/unpacks.ts)
+  const firsts = new Firsts(set, query);
+  /** The first screen: whoever never saw it has nothing to pick by, unless somebody waits for them. */
+  const greets = (): void => {
+    poster.open = firsts.fresh && !online && !own && !roomOf(location);
+    picker.open = !poster.open;
+    document.body.classList.toggle('unpacks', firsts.on && !online);
+  };
+  /** An arena one is in while it is being built, from the first moment on that there is something to be
+   * seen; it is given back once there is all that a round has need of. */
+  const looksOn = async ({ layout, round, much }: Site, told: Told): Promise<Scene> => {
+    const { name } = layout;
+    const world = new Scene(r, pool, layout, true);
+    const { hours } = worldOf(name);
+    if (hours) world.mood = days.next(name, hours);
+    for (const make of MAKES)
+      if (make !== mine) void soon(make, true).then(() => stocks.readies(make));
+    await Promise.all([soon(mine, true), painting]);
+    const stock = (make: Make): Stock => stocks.of(make, make === ride && paint ? paint : null);
+    greets();
+    opening = new Opening(r, world, stock, mine, poster.open);
+    for (let asked = false; opening.ready < 1; await shown()) {
+      told(opening.ready);
+      if (!asked && r.built) r.asks();
+      asked ||= r.built;
+    }
+    const goes = $(poster.open ? '#poster .slab' : '#play');
+    const waits = (early = new Early(goes, '.step, #dots button, [data-full]'));
+    picker.at(name, own);
+    opening.begins((dt) => {
+      waits.told(much());
+      waits.step(dt);
+    });
+    loading.hidden = true;
+    await round;
+    // it takes a while until the game is there
+    pool.floods();
+    opening.ends();
+    return world;
+  };
   /** A world, once everything there is in it is made. */
   const lay = async ({ layout, made }: Site): Promise<Scene> => {
     const world = new Scene(r, pool, layout);
@@ -258,12 +345,43 @@ async function play(open: Site): Promise<void> {
     if (worldOf(name).arena) set.arena = name;
   };
   likes(first);
-  // what one wears is made along with all the rest
-  const { paint } = wearOf(set.stash.wears);
-  const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
-  // `?mood=golden`: it is always that hour in an arena, `?mood=none`: always its own day
-  const days = new Days(set.been, query.get('mood') ?? '');
-  const game = new Game(r, pool, ride, undefined, await lay(open), stocks, days);
+  const picker = new Picker(ride, {
+    look: (m) => {
+      if (opening) return looks(m);
+      if (online) return online.drives(m);
+      game.magnets.swaps(() => game.lineUp(m, heat()));
+      dressing.suits();
+    },
+    elsewhere: () => elsewhere(),
+    play: async (make) => {
+      if (early) return early.taps();
+      // (they see what they picked join its side first)
+      const secs = online || !wipe.comes ? 0 : game.joins.begins();
+      if (secs) await new Promise((goes) => setTimeout(goes, secs * 1000));
+      void wipe.over(() => start(make));
+    },
+    anew: () => {
+      if (!own) return;
+      const rules = rulesOf(own);
+      Reflect.deleteProperty(set.cups, rules);
+      takes({ from: here(rules), done: [] });
+      pick();
+    },
+  });
+  picker.plain = () => !online && firsts.box.lacks.has('trick');
+  const poster = new Poster(() => {
+    if (early) return early.taps($('#poster'));
+    void wipe.over(() => start(game.mark.make));
+  });
+  /** Another vehicle is to stand there, as soon as it is made. */
+  const looks = (make: Make): void => {
+    mine = make;
+    void hurried(make, true).then(() => {
+      if (mine === make) opening?.looks(make);
+    });
+  };
+  const world = await (open.round ? looksOn(open, builds) : lay(open));
+  const game = new Game(r, pool, mine, undefined, world, stocks, days);
   await painting;
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
@@ -298,11 +416,9 @@ async function play(open: Site): Promise<void> {
   if (game.crowd) game.lineUp(ride);
   // `?clear=none`: loose blocks, crumbs and blasts look as they did before
   game.clearer = query.get('clear') !== 'none';
-  // whoever is new here gets one thing after another (game/unpacks.ts)
-  const firsts = new Firsts(set, query);
   game.unpacks = () => firsts.box;
   if (firsts.on) {
-    game.lineUp(ride);
+    game.lineUp(mine);
     // it is on the list of no arena, as nobody else gets to see it
     void fill(pool, ['gift'], () => undefined);
   }
@@ -388,7 +504,11 @@ async function play(open: Site): Promise<void> {
     r.rehearse(() => game.draw(view()));
     game.draw(view());
   };
-  await ground(builds);
+  if (opening) {
+    // it stands there, and nothing is to be seen of it that another one does from now on
+    game.drop = 0;
+    game.time = opening.time;
+  } else await ground(builds);
   loading.hidden = true;
 
   // ---- a fight nobody sees, so that the first one everybody sees is not the first for the browser
@@ -417,7 +537,8 @@ async function play(open: Site): Promise<void> {
       practice = null;
     }
   };
-  practises();
+  // (what is still to be made it would have the page itself make)
+  void open.made.then(practises);
 
   // ---- the screens: picking a vehicle, playing, and the results over the end of it
 
@@ -489,10 +610,7 @@ async function play(open: Site): Promise<void> {
     $('#hud').hidden = $('#gear').hidden = true;
     // together one may change to something else even in the middle of a cup
     picker.at(game.world.name, online ? null : own);
-    // whoever never saw it has nothing to pick by, unless somebody waits for them
-    poster.open = firsts.fresh && !online && !own && !roomOf(location);
-    picker.open = !poster.open;
-    document.body.classList.toggle('unpacks', firsts.on && !online);
+    greets();
   };
   const drives = (): void => {
     if (game.bout) set.rounds++;
@@ -533,6 +651,8 @@ async function play(open: Site): Promise<void> {
   const start = (make: Make): void => {
     set.make = make;
     drives();
+    // what is still on its way up stands there now: there is a wall before it
+    if (game.world.builds) game.world.restore();
     // what was fought over is made good; a grid that has not moved is as it should be
     const stands = game.waiting && game.mark.make === make && !game.bout?.lure;
     if (!stands) game.lineUp(make, heat());
@@ -650,29 +770,6 @@ async function play(open: Site): Promise<void> {
     },
     () => void further(),
   );
-  const picker = new Picker(ride, {
-    look: (m) => {
-      if (online) return online.drives(m);
-      game.magnets.swaps(() => game.lineUp(m, heat()));
-      dressing.suits();
-    },
-    elsewhere,
-    // (they see what they picked join its side first)
-    play: async (make) => {
-      const secs = online || !wipe.comes ? 0 : game.joins.begins();
-      if (secs) await new Promise((goes) => setTimeout(goes, secs * 1000));
-      void wipe.over(() => start(make));
-    },
-    anew: () => {
-      if (!own) return;
-      const rules = rulesOf(own);
-      Reflect.deleteProperty(set.cups, rules);
-      takes({ from: here(rules), done: [] });
-      pick();
-    },
-  });
-  picker.plain = () => !online && firsts.box.lacks.has('trick');
-  const poster = new Poster(() => void wipe.over(() => start(game.mark.make)));
   const gifts = new Gifts(pool);
   /** What the podium is built of is sculpted by the builders. */
   const blocks = (of: Cup): Promise<void> => {
@@ -858,8 +955,10 @@ async function play(open: Site): Promise<void> {
   addEventListener('pointerup', touched, { once: true });
 
   if (query.has('auto')) start(ride);
-  else pick(ride);
-  void dressing.readies(ride);
+  else pick(mine);
+  game.drop = DROP;
+  opening = null;
+  void dressing.readies(mine);
   if (server && roomOf(location)) void together();
 
   // ---- sound: a phone lets a page make none before it was touched
@@ -1201,6 +1300,9 @@ async function play(open: Site): Promise<void> {
     board.draw();
   };
   requestAnimationFrame(loop);
+  // what was tapped before there was anybody to hear it
+  early?.ends();
+  early = null;
 }
 
 if (query.has('show')) {
@@ -1212,4 +1314,4 @@ if (query.has('show')) {
     requestAnimationFrame(loop);
   };
   if (!still) requestAnimationFrame(loop);
-} else if (opening) void play(opening);
+} else if (site0) void play(site0);
