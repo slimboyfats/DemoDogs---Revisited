@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, test } from 'vitest';
+import { beforeAll, describe, expect, it, test, vi } from 'vitest';
 import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import type { List } from '../engine/swarm';
@@ -147,8 +147,13 @@ describe('a pile on its way out', () => {
   it('is home if it gets there, however far off whoever threw it is', () => {
     const me = set(300, -1540, 0, Math.PI);
     const planet = stage.has(me.team, 100);
+    const noise = vi.spyOn(stage.game, 'noise');
     flips();
     for (let i = 0; i < 200 && me.load!.out; i++) goes(1 / 120, { brake: true, gas: 0 });
+    // whoever threw it hears the tune that all of that is worth, as if they had brought it
+    const tunes = noise.mock.calls.filter(([what]) => what === 'home').map((call) => call[4]);
+    expect(tunes).toEqual([300]);
+    noise.mockRestore();
     // but for what it broke loose on its way
     expect([me.load!.out, me.load!.n]).toEqual([null, me.load!.on]);
     expect(me.load!.n).toBeLessThan(150);

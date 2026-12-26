@@ -46,6 +46,20 @@ describe('what a side has brought home', () => {
     expect(planet.r).toBe(r);
   });
 
+  it('has whoever brings it hear one tune for all of that, and nothing for each block', () => {
+    stage.again('bruiser');
+    const { game, me } = stage;
+    const { x, y } = game.bout!.home(me)!;
+    stage.put(me, x, y, 0);
+    stage.loads(me, 300);
+    const noise = vi.spyOn(game, 'noise');
+    stage.goes(3, () => ({}));
+    expect(me.load!.n).toBe(0);
+    const heard = noise.mock.calls.filter(([what]) => ['home', 'stack', 'stick'].includes(what));
+    expect(heard.map(([what, , , , voice]) => [what, voice])).toEqual([['home', 300]]);
+    noise.mockRestore();
+  });
+
   it('takes more than there is room for on it', () => {
     const planet = stage.has(0, 12400);
     expect(planet.n).toBe(12400);
