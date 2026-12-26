@@ -20,8 +20,8 @@ const EDGES = 0.55;
 /** What one of those is to be drawn as, laid down here one after another: there are hundreds, in every
  * picture (`Swarm.takes`). */
 const ROWS = new List();
-/** How much something shines, as it stands in a colour. */
-const shines = (much: number): number => (much * 255) << 24;
+/** The brightest a material can be, that shines so much, 0 to 1. */
+const bright = (m: number, much: number): number => Swarm.lit(Swarm.paint(m, 3), (much * 255) | 0);
 
 /** The great cube, `ox` and `oy` beside its place; `k`: how far they have come together, 0 to 1; `dye`:
  * what they are made of as they are somebody's. */
@@ -42,8 +42,8 @@ export function great(
   // where `Throw.at` has them, worked out for all at once
   const [c, s, d, e] = [Math.cos(a), Math.sin(a), Math.cos(spin), Math.sin(spin)];
   const { floats: f, bytes: b } = ROWS.empties(n);
-  const lit = Swarm.paint(light, 3) | shines(EDGES);
-  const glows = shines(0.12 * left);
+  const lit = bright(light, EDGES);
+  const glows = (0.12 * left * 255) | 0;
   for (let i = 0; i < n; i++) {
     const [p, q, h] = [i % long, Math.floor(i / long) % wide, Math.floor(i / floor)];
     const ends = +(p === 0 || p === long - 1) + +(q === 0 || q === wide - 1);
@@ -72,7 +72,7 @@ export function great(
     f[o + 4] = a;
     f[o + 5] = spin;
     f[o + 6] = 0;
-    b[o + 7] = edge ? lit : Swarm.paint(tinted(dye, m[i]!), own[i]! & 3) | glows;
+    b[o + 7] = edge ? lit : Swarm.lit(Swarm.paint(tinted(dye, m[i]!), own[i]! & 3), glows);
   }
   r.cubes.takes(ROWS);
   r.halos.add(t.x + ox, t.y + oy, t.z, t.r * 4, 0, 0, light, 0.3);
@@ -86,7 +86,7 @@ export function line(r: Renderer, a: Vec3, b: Vec3, room: number, time: number, 
   const goes = long - room;
   const [sx, sy] = [-dy / flat, dx / flat];
   const { floats: f, bytes: paints } = ROWS.empties(Math.max(0, Math.ceil(goes / LINE.every)) * 2);
-  const [lit, white] = [Swarm.paint(m, 3) | shines(1), Swarm.paint(M.white, 3) | shines(0.8)];
+  const [lit, white] = [bright(m, 1), bright(M.white, 0.8)];
   for (let on = LINE.every; on < goes; on += LINE.every) {
     const k = on / long;
     const wide = LINE.wide * Math.min(1, on / LINE.over, (goes - on) / LINE.over);
