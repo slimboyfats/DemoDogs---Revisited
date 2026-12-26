@@ -28,6 +28,8 @@ export class Piece extends Solid {
   wz = 0;
   asleep = false;
   age = 0;
+  /** One sees something else in its place (game/splits.ts). */
+  unseen = false;
   /** Seconds until it goes up in flames, if it is going to. */
   fuse = Infinity;
   private still = 0;
@@ -285,7 +287,7 @@ export class Pieces {
   /** `eye`: where the picture is taken from, if that is from behind a vehicle. */
   draw(r: Renderer, eye: Vec3 | null = null): void {
     for (const p of this.all) {
-      if (p.gone) continue;
+      if (p.gone || p.unseen) continue;
       const small = eye
         ? (Math.hypot(p.px - eye[0], p.py - eye[1], p.pz - eye[2]) * LOOMS) / p.reach
         : 1;

@@ -65,12 +65,12 @@ const MOST = 12000;
 /** How far outside the picture small stuff still counts: it may fly into it. */
 const ROOM = 110;
 
-/** In an arena one sees past what flies about: of the crumbs only so many are there at all, none of them
- * is as big as what one can pick up (game/scrap.ts), and all are gone after so many seconds, up to `more`
- * later. Leaves are in the air for a little longer, and there are fewer: a tree is all leaves, and one saw
- * a cloud of them and no longer oneself. */
-const CRUMBS = { some: 0.45, big: 2.8, life: 0.26, more: 0.3 } as const;
-const LEAVES = { some: 0.2, life: 0.3 } as const;
+/** In an arena one sees past what flies about: of the crumbs only so many are there at all, big and few, as from
+ * where one sits a cloud of small ones is grit; and all are gone after so many seconds, up to `more` later. What
+ * one smashes is seen to go to pieces anyway (game/bursts.ts, splits.ts). Leaves are in the air for a little
+ * longer, and there are fewer: a tree is all leaves, and one saw a cloud of them and no longer oneself. */
+const CRUMBS = { some: 0.09, size: [3.2, 6], life: 0.26, more: 0.34 } as const;
+const LEAVES = { some: 0.07, size: [4, 7.5], life: 0.5, more: 0.4 } as const;
 /** And the rest of what is there for show alone: dust and smoke, and what flies off that nobody can have
  * (boards, panes, paper). How much of it is left where it is whoever drives' own business, for how much of
  * its time, and how big; of what is not there is less yet (`Effects.matters`). */
@@ -226,12 +226,14 @@ export class Effects {
   chip(x: number, y: number, z: number, m: number, vx = 0, vy = 0, hard = 1, big = 1): void {
     const brief = this.brief(x, y);
     const leaf = LEAFY.has(m);
-    if (brief && this.p > (leaf ? LEAVES : CRUMBS).some) return;
+    const few = leaf ? LEAVES : CRUMBS;
+    if (brief && this.p > few.some) return;
     const wide = big > 1 ? big * (0.65 + this.p * 0.35) : 1.4 + this.p * 1.7;
-    const size = brief ? Math.min(wide, CRUMBS.big) : wide;
+    const [least, most] = few.size;
+    const size = brief ? Math.max(wide, least + this.p * (most - least)) : wide;
     // (and of the small ones some stay lying about, in a race)
     const long = leaf ? 1.1 + this.p * 1.5 : 0.7 + this.p * 1.1;
-    const soon = CRUMBS.life + this.p * CRUMBS.more + (leaf ? LEAVES.life : 0);
+    const soon = few.life + this.p * few.more;
     const life = brief ? soon : long + (leaf || big > 1 || this.p > 0.4 ? 0 : 1.8);
     this.cubes.add({
       x,
@@ -387,8 +389,8 @@ export class Effects {
     }
   }
 
-  /** A piece of a pane that burst: it glints as it flies. */
-  shard(x: number, y: number, z: number, vx: number, vy: number): void {
+  /** A piece of a pane that burst, so many times as big as a small one: it glints as it flies. */
+  shard(x: number, y: number, z: number, vx: number, vy: number, big = 1): void {
     this.bit({
       x,
       y,
@@ -396,7 +398,7 @@ export class Effects {
       vx: vx + this.n * 110,
       vy: vy + this.n * 110,
       vz: 20 + this.p * 150,
-      size: 1.6 + this.p * 2.4,
+      size: (1.6 + this.p * 2.4) * big,
       life: 0.7 + this.p * 1,
       m: this.p > 0.3 ? M.shard : M.white,
       fall: 300,

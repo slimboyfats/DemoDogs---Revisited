@@ -26,8 +26,14 @@ const LEAF = 0.02;
  * most once it has begun to give. */
 const PROP = { for: 0.42, glass: 0.13, most: 1.7 } as const;
 /** How far a blast breaks windows, in its own size; how far round a hole in a glass wall the panes
- * go with it, and how many pieces are seen to fly at the most. */
-const PANES = { blast: 3.4, hole: 52, seen: 420 } as const;
+ * go with it. How many pieces are seen to fly at the most, how big they are and how fast they go
+ * out: many small ones, or `few` in an arena, where one sees whoever drives through them. */
+const PANES = {
+  blast: 3.4,
+  hole: 52,
+  many: { n: 420, big: 1, out: 80 },
+  few: { n: 40, big: 2.6, out: 170 },
+} as const;
 /** How many bits are seen to fly off what goes to blocks, one for so many of its own: at the least, and
  * at the most; one of so many is a lump, up to so big off a house; how hard they fly out from its middle. */
 const BITS = { each: 34, least: 60, most: 1100, lumps: 4, big: 7, out: 150 } as const;
@@ -101,9 +107,10 @@ export class Ruins {
   crumble(s: Solid): void {
     if (s.gone) return;
     const { pieces, world } = this.game;
-    const { vx = 0, vy = 0 } = s as Partial<Piece>;
-    this.bits(s, vx * 0.7 + s.blowX, vy * 0.7 + s.blowY, 0.8);
-    this.game.bout?.scrap.all(s, vx * 0.7 + s.blowX, vy * 0.7 + s.blowY);
+    const { vx = 0, vy = 0, unseen } = s as Partial<Piece>;
+    const [x, y] = [vx * 0.7 + s.blowX, vy * 0.7 + s.blowY];
+    if (!unseen && !this.game.bursts.goes(s, x, y)) this.bits(s, x, y, 0.8);
+    this.game.bout?.scrap.all(s, x, y);
     if (!pieces.all.includes(s as Piece)) {
       if (s.model.kind.spouts) this.spout(s);
       world.remove(s);
@@ -183,7 +190,7 @@ export class Ruins {
         const order = [...bits].sort((a, b) => b.count - a.count);
         for (const [i, b] of order.entries()) {
           const q = pieces.fromBit(b, p.m, scale, p.model.kind, p.under);
-          [q.per, q.by] = [p.per, p.by];
+          [q.per, q.by, q.unseen] = [p.per, p.by, p.unseen];
           const [rx, ry, rz] = [q.px - p.px, q.py - p.py, q.pz - p.pz];
           const out = 14 + game.roll() * 46;
           const l = Math.hypot(rx, ry) || 1;
@@ -326,7 +333,10 @@ export class Ruins {
     );
     if (!load) return 0;
     [s.blowX, s.blowY] = [v.vx * 0.3, v.vy * 0.3];
-    if (prop) s.prop = time + (s.model.kind.glass ? PROP.glass : PROP.for);
+    if (prop) {
+      s.prop = time + (s.model.kind.glass ? PROP.glass : PROP.for);
+      game.splits.enters(v, s, wide + HOLE.wide, top);
+    }
     if (s.model.kind.tough && this.batter(s, load / BORED, v)) return load;
     mender.mend(s, 'floor');
     if (glass > 60) {
@@ -380,12 +390,14 @@ export class Ruins {
     if (s.model.kind.glass && n > s.model.count * 0.04) s.shaken = true;
     mender.mend(s, 'floor');
     if (fx.seen(s.x, s.y)) {
-      const some = Math.min(n, PANES.seen);
+      const fly = fx.brief(s.x, s.y) ? PANES.few : PANES.many;
+      const some = Math.min(n, fly.n);
       for (let i = 0; i < some; i++) {
         const k = Math.floor((i / some) * n) * 3;
         const [px, py, pz] = [at[k]!, at[k + 1]!, at[k + 2]!];
         const l = Math.hypot(px - x, py - y) || 1;
-        fx.shard(px, py, pz, vx + ((px - x) / l) * 80, vy + ((py - y) / l) * 80);
+        const [ox, oy] = [((px - x) / l) * fly.out, ((py - y) / l) * fly.out];
+        fx.shard(px, py, pz, vx + ox, vy + oy, fly.big);
       }
     }
     return n * cube(s.model.scale);

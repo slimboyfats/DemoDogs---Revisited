@@ -1072,11 +1072,13 @@ export class Scene implements Still {
   private asks(s: Solid): void {
     if (s.asked) return;
     s.asked = true;
-    const { h, vol, model } = s;
+    const { h, vol, model, open } = s;
+    const cells = vol.cells.slice();
+    if (open) cells.fill(0, vol.index(0, 0, open));
     this.pool.do(
       {
         kind: 'distant',
-        cells: vol.cells.slice(),
+        cells,
         size: [vol.sx, vol.sy, vol.sz],
         scale: model.scale,
       },

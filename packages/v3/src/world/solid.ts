@@ -157,6 +157,9 @@ export class Solid {
   weak = 0;
   /** Nothing in it bears anything any more. */
   shaken = false;
+  /** It fell open to both sides (game/splits.ts): only what is under this level of its blocks is seen of it any
+   * more, until the rest has come down for the rules as well; 0 for one that is seen whole. */
+  open = 0;
   /** What it is to a mission, and how much of what it can take it has taken (`Kind.tough`): at 1 it
    * is over with it. */
   tag = '';
@@ -479,11 +482,14 @@ export class Solid {
     this.under = model.under;
     this.own = this.gone = this.busy = this.stale = false;
     this.since = -1;
-    this.prop = this.weak = this.strain = 0;
+    this.prop = this.weak = this.strain = this.open = 0;
     this.shaken = false;
     this.known = null;
   }
 }
+
+/** How many blocks each block of it can carry as it is by now. */
+export const bearsOf = ({ shaken, model }: Solid): number => (shaken ? 1e-3 : (model.bears ?? 0));
 
 /** Fewer blocks than this off a tree are loose leaves. */
 const TWIG = 7;
@@ -513,6 +519,8 @@ export class Mender {
     private readonly settles: (s: Solid) => void,
     private readonly fell: Fell,
     private readonly crumb: (x: number, y: number, z: number, m: number, from: Solid) => void,
+    /** One that fell open stands after all. */
+    private readonly stands: (s: Solid) => void,
   ) {}
 
   /** Those whose turn has come. */
@@ -527,6 +535,7 @@ export class Mender {
       if (!s.gone && (now < s.prop || s.busy)) continue;
       this.propped.delete(s);
       if (s.weak) this.look(s, 'floor');
+      else if (s.open) this.stands(s);
     }
   }
 
@@ -547,6 +556,25 @@ export class Mender {
     else this.look(s, root);
   }
 
+  /** From now on it looks like that. */
+  private looks(s: Solid, { mesh, rough }: Pick<Broken, 'mesh' | 'rough'>): void {
+    const old = [s.h, s.rough];
+    const { model } = s;
+    // it keeps its own blocks' middle, or it would jump on the screen
+    s.h = this.r.upload(mesh ?? NOTHING, model.h.passes);
+    if (s.rough) s.rough = this.r.upload(rough ?? NOTHING, PASS.above);
+    sent(mesh, rough);
+    for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
+  }
+
+  /** One falls open: only what is under that level of its blocks is seen any more, and looks like that; or
+   * with 0 all that is left of it. */
+  opens(s: Solid, level: number, look: Pick<Broken, 'mesh' | 'rough'>): void {
+    s.open = level;
+    this.looks(s, look);
+    if (s.stood) s.spoil(this.r);
+  }
+
   private look(s: Solid, root: Root): void {
     if (s.gone || s.busy) return;
     s.busy = true;
@@ -556,21 +584,16 @@ export class Mender {
     const size = [vol.sx, vol.sy, vol.sz] as const;
     const crumb = s.model.scale > 1 ? TWIG : CRUMB;
     const propped = this.now < s.prop;
+    const { open } = s;
     const worn = s.worn.taken();
     /** Whether what came back is of a thing that is gone meanwhile, or whole again. */
     const late = (): boolean => s.gone || s.vol !== vol;
     let shown = false;
     const shows = (done: Broken): void => {
       shown = true;
-      const old = [s.h, s.rough];
-      const { model } = s;
-      // it keeps its own blocks' middle, or it would jump on the screen
-      s.h = done.mesh
-        ? this.r.upload(done.mesh, model.h.passes)
-        : this.r.upload(NOTHING, model.h.passes);
-      if (s.rough) s.rough = this.r.upload(done.rough ?? NOTHING, PASS.above);
-      sent(done.mesh, done.rough);
-      for (const h of old) if (h && h !== model.h && h !== model.rough) this.r.release(h);
+      // (it fell open meanwhile, and there is a picture of what is left of it)
+      if (s.open !== open) return sent(done.mesh, done.rough);
+      this.looks(s, done);
       if (!s.stood) return;
       // where it was hit, and where something came away by that
       for (const { at, size } of done.bits)
@@ -593,8 +616,9 @@ export class Mender {
         root,
         coarse: s.rough ? COARSE : 0,
         crumb,
-        bears: root === 'floor' ? (s.shaken ? 1e-3 : (s.model.bears ?? 0)) : 0,
+        bears: root === 'floor' ? bearsOf(s) : 0,
         propped,
+        under: propped ? open : 0,
       },
       (done) => {
         if (late()) return;
@@ -617,6 +641,8 @@ export class Mender {
         s.weight = done.weight;
         if (propped) this.propped.add(s);
         s.weak = propped && done.weak ? s.weak || this.now : 0;
+        // (now all that is left of it is seen again)
+        if (!propped && s.open === open) s.open = 0;
         if (!done.weight.count) s.gone = true;
         else if (s.stale) this.mend(s, root);
       },
