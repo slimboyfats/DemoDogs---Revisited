@@ -10,8 +10,10 @@ export interface Target {
 export class Program {
   private readonly at = new Map<string, WebGLUniformLocation | null>();
   private ready = false;
-  /** As of when it knows what hardly ever changes (`tells` in renderer.ts). */
-  told = -1;
+  /** In which state it knows each of the lists it is told of in one go (engine/facts.ts). */
+  readonly knows = new Map<string, number>();
+  /** What it was told last of all else, by name. */
+  private readonly said = new Map<string, Float64Array>();
   private readonly shaders: readonly WebGLShader[];
   readonly p: WebGLProgram;
 
@@ -66,6 +68,43 @@ export class Program {
     if (l === undefined) this.at.set(name, (l = this.gl.getUniformLocation(this.p, name)));
     return l;
   }
+
+  /** Tell it a number, or some that belong together, unless it knows them: it has to be at work. Whatever
+   * is told this way is never told another. */
+  one(name: string, a: number): void {
+    if (this.another(name, a, 0, 0, 0)) this.gl.uniform1f(this.u(name), a);
+  }
+
+  two(name: string, a: number, b: number): void {
+    if (this.another(name, a, b, 0, 0)) this.gl.uniform2f(this.u(name), a, b);
+  }
+
+  three(name: string, a: number, b: number, c: number): void {
+    if (this.another(name, a, b, c, 0)) this.gl.uniform3f(this.u(name), a, b, c);
+  }
+
+  four(name: string, a: number, b: number, c: number, d: number): void {
+    if (this.another(name, a, b, c, d)) this.gl.uniform4f(this.u(name), a, b, c, d);
+  }
+
+  /** The same for one that is counted with. */
+  many(name: string, n: number): void {
+    if (this.another(name, n, 0, 0, 0)) this.gl.uniform1i(this.u(name), n);
+  }
+
+  private another(name: string, a: number, b: number, c: number, d: number): boolean {
+    const l = this.said.get(name);
+    if (!l) {
+      this.said.set(name, Float64Array.of(a, b, c, d));
+      return true;
+    }
+    if (l[0] === a && l[1] === b && l[2] === c && l[3] === d) return false;
+    l[0] = a;
+    l[1] = b;
+    l[2] = c;
+    l[3] = d;
+    return true;
+  }
 }
 
 /** A new texture, bound to the first unit, that reads smoothly or block by block and ends at its
@@ -85,12 +124,13 @@ export function texture(
   return t;
 }
 
-/** Which program draws, what each unit has bound to it, flat pictures and stacks of them, and which unit
- * was spoken of last: most of what a picture asks for is so already. All that changes any of it goes by
- * here. */
+/** Which program draws, and out of which corners, what each unit has bound to it, flat pictures and stacks
+ * of them, and which unit was spoken of last: most of what a picture asks for is so already. All that
+ * changes any of it goes by here. */
 const held = {
   gl: null as WebGL2RenderingContext | null,
   program: null as WebGLProgram | null,
+  corners: null as WebGLVertexArrayObject | null,
   unit: -1,
   flat: [] as WebGLTexture[],
   stack: [] as WebGLTexture[],
@@ -100,7 +140,7 @@ const held = {
 function speaks(gl: WebGL2RenderingContext): void {
   if (held.gl === gl) return;
   held.gl = gl;
-  held.program = null;
+  held.program = held.corners = null;
   held.unit = -1;
   held.flat.length = held.stack.length = 0;
 }
@@ -108,6 +148,13 @@ function speaks(gl: WebGL2RenderingContext): void {
 function speak(gl: WebGL2RenderingContext, unit: number): void {
   speaks(gl);
   if (held.unit !== unit) gl.activeTexture(gl.TEXTURE0 + (held.unit = unit));
+}
+
+/** What is drawn next is drawn out of these corners, and what is said of corners is said of them. They
+ * stay until others come: nothing is said of any without this. */
+export function corners(gl: WebGL2RenderingContext, of: WebGLVertexArrayObject): void {
+  speaks(gl);
+  if (held.corners !== of) gl.bindVertexArray((held.corners = of));
 }
 
 /** Have a texture at that unit, and whatever is done to one next be done to it. */
@@ -126,6 +173,12 @@ export function shows(gl: WebGL2RenderingContext, unit: number, tex: WebGLTextur
 export function bindArray(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
   speak(gl, unit);
   if (held.stack[unit] !== tex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, (held.stack[unit] = tex));
+}
+
+/** The same as `shows` for a stack of them. */
+export function showsArray(gl: WebGL2RenderingContext, unit: number, tex: WebGLTexture): void {
+  speaks(gl);
+  if (held.stack[unit] !== tex) bindArray(gl, unit, tex);
 }
 
 /** Forget a target and what it holds. */

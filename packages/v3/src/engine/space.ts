@@ -182,9 +182,6 @@ const vec3 = (v: readonly number[]): string => `vec3(${v.map((n) => n.toFixed(5)
 export const SPACE_FS = `${HEAD}
 uniform highp sampler2D u_things;    // the map of the earth
 uniform mediump sampler2D u_clouds;    // the clouds of light between the stars
-uniform highp vec3 u_sun;
-uniform highp float u_time;
-uniform highp vec3 u_eye;
 in highp vec3 v_way;
 out vec4 o_color;
 ${UNDERFOOT}
