@@ -38,8 +38,9 @@ const OFF = { part: 0.1, heals: 0.12, near: 190 } as const;
 /** How it changes hands: in so many seconds, and how high it goes. Or it lies so far off, after some more. */
 const FLIES = { takes: 0.42, up: 70, least: 130, most: 230, lies: 0.8, high: 130 } as const;
 /** For so many seconds nobody can take it off whoever has just got it, and for so many those cannot have it
- * who have just lost it: or it goes to and fro between two of them. */
-const HOLDS = { keeps: 1.2, barred: 1.5 } as const;
+ * who have just lost it: or it goes to and fro between two of them. Nothing at all is done to one of the people
+ * for so long: all that were on the way there come flying at them at that very moment. */
+const HOLDS = { keeps: 1.2, barred: 1.5, safe: 2 } as const;
 /** What those that nobody drives see in it, in cubes: as it lies there; and on somebody else, on top of what
  * that one carries: less of it on people, as those are worth more to them anyway. How much sooner than it is down they are there at the most, in seconds. */
 const SEEMS = { lies: 800, held: 900, people: 450, early: 0.7, fast: 400 } as const;
@@ -266,11 +267,12 @@ export class Bone {
     if (is) this.takes(is);
   }
 
-  /** Somebody has it now. Whoever was left alone for a moment is so no longer. */
+  /** Somebody has it now. Whoever was left alone for a moment before is so no longer. */
   private takes(v: Vehicle): void {
     const { game } = this;
     this.holder = v;
-    v.safe = this.sore = this.drips = 0;
+    v.safe = v.driven ? HOLDS.safe : 0;
+    this.sore = this.drips = 0;
     [this.pile, this.to] = [null, null];
     this.told.taken++;
     this.now('held');

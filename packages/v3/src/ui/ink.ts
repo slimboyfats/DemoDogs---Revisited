@@ -1,4 +1,5 @@
 import type { Signs, Stamp } from '../engine/signs';
+import { TEAMS } from '../game/bout';
 import { blocks, BONE, CROWN, CUBE, HORNS } from './dom';
 import { NAVY } from './map';
 
@@ -71,9 +72,14 @@ const RED = '#ff3b30';
 export const PINK = '#ff2f7e';
 /** The arrows: how big each is beside how it is drawn, its colour, and how far over the place it is for
  * its tip is. All but the last have a light edge as well as a dark one. */
+const OVER = { big: 34 / 30, up: 0.4 } as const;
+const WAY = { big: 41 / 28, up: 0.9 } as const;
 const ARROWS = {
-  over: { big: 34 / 30, color: YELLOW, up: 0.4 },
-  way: { big: 41 / 28, color: YELLOW, up: 0.9 },
+  over: { ...OVER, color: YELLOW },
+  way: { ...WAY, color: YELLOW },
+  // home, in the colour of the side
+  ...{ over0: { ...OVER, color: TEAMS[0].color }, over1: { ...OVER, color: TEAMS[1].color } },
+  ...{ way0: { ...WAY, color: TEAMS[0].color }, way1: { ...WAY, color: TEAMS[1].color } },
   beware: { big: 2, color: RED, up: 2 },
   // the same two on a mission
   goal: { big: 34 / 30, color: PINK, up: 0.4 },
