@@ -847,7 +847,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   films of one with a hat and its gear on, in bends, over bumps and through a flip.
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
   database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew): what was made for whoever waited for it as
-  soon as a builder has nothing else to do (pile.ts), and while a menu is open the arena one goes to next, then all others by and by
+  soon as a builder has nothing else to do (pile.ts; what is big is not held until then, as a first visit is when a phone has the most
+  to hold: `BIG`), and while a menu is open the arena one goes to next, then all others by and by
   (stock.ts), as a phone gets warm of that. The ground of a place is one in both ways to play there (`groundOf`).
   A new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
   are on the chip or sent, as no browser clears up a builder; so what was sent is gone, and the page has no meshes. A page in

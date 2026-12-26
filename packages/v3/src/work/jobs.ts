@@ -4,6 +4,7 @@ import { meshVolume, type Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
 import { smoothed } from '../engine/smooth';
+import { spent } from '../engine/spent';
 import { Fine, finely, Volume } from '../engine/volume';
 import { GARAGE, MAKES, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
@@ -132,7 +133,10 @@ function fineOf(name: string, n: number): (Mesh | null)[] {
   return all.map((v, i) => {
     if (all.indexOf(v) < i) return null;
     const own = v instanceof Fine ? v.opened() : v;
-    return smoothed(own, meshVolume(own, { plain: true }));
+    const mesh = smoothed(own, meshVolume(own, { plain: true }));
+    // (it is only there to be looked at: nobody asks for all these blocks again)
+    if (own !== v) spent(own.cells);
+    return mesh;
   });
 }
 
