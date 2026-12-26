@@ -341,9 +341,6 @@ function rolls(i: number): number {
 export const SKY_FS = `${HEAD}
 uniform mediump sampler2D u_things;    // the clouds far off, as they are painted
 uniform mediump sampler2D u_clouds;    // where there are some over one
-uniform vec3 u_eye;
-uniform vec3 u_sun;
-uniform float u_time;
 in vec3 v_way;
 out vec4 o_color;
 ${UNDERFOOT}

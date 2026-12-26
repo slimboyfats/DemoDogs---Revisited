@@ -1,5 +1,5 @@
 import { sidesOf, type Sides } from './facing';
-import { bind, texture } from './gl';
+import { bind, corners, texture } from './gl';
 import type { Vec3 } from './math';
 import type { Mesh } from './mesher';
 import { Room } from './room';
@@ -87,10 +87,9 @@ export class Store {
     const two = [0, 1, 2, 0, 2, 3];
     const l = Uint16Array.from({ length: RUN * 6 }, (_, i) => ((i / 6) | 0) * 4 + two[i % 6]!);
     this.corners = gl.createVertexArray();
-    gl.bindVertexArray(this.corners);
+    corners(gl, this.corners);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l, gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
   }
 
   /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */

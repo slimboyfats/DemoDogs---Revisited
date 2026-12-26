@@ -22,7 +22,7 @@ function chip(): { halves: Halves; said: string[] } {
       return name === name.toUpperCase() ? 0 : (does[name] ?? (() => undefined));
     },
   }) as unknown as WebGL2RenderingContext;
-  const p = { use: () => p, u: () => null } as unknown as Program;
+  const p = { use: () => p, two: () => 0, four: () => 0 } as unknown as Program;
   const programs = { half: p, row: p, tryFlat: p, tryBook: p };
   return { halves: new Halves(gl, programs, { from: 1, book: 2 }, {}), said };
 }
