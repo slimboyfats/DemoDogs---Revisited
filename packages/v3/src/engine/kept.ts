@@ -116,7 +116,7 @@ export type Tools = Readonly<
 /** What it does for a frame, over and above what that frame cannot do without, where there are sixty
  * of them a second. `some`: squares of a world that comes into sight as one goes, `behind` if many of
  * those in the picture are missing; `again`: such as look another way by now. */
-const SPARE = { sun: 5, round: 4, paint: 2, near: 3, some: 4, behind: 8, again: 2 } as const;
+const SPARE = { sun: 5, round: 4, paint: 2, near: 1, some: 4, behind: 8, again: 2 } as const;
 /** Squares of shadows a frame at the most for the sake of those: where the sun is low one of them may
  * take a dozen. */
 const SHADES = 20;
@@ -142,10 +142,16 @@ const HALVES = 6;
 const ROUND = SQUARE / 2;
 /** How far the ground's own swells and what lies on it reach up. */
 export const SWELL = 22;
-/** How far from the eye the ground of a whole world is painted a second time, as fine as it goes,
- * and how many squares there is room for. */
+/** How far from the eye the ground of a whole world is painted a second time, as fine as it goes: no
+ * further than this, and only where a block is more than so many points of the screen broad, as the coarse
+ * one has two; and how many squares there is room for. */
 const CLOSE = 340;
+const BROADER = 2.8;
 const CLOSEST = 104;
+/** Whoever goes faster than so many blocks a second gets none of those: at full speed they were a third of
+ * all squares and two thirds of the points that are painted, and one point in two thousand of the picture tells
+ * them from the others. */
+const FLIES = 330;
 /** What the number of a square's fine picture is told by, over that of its coarse one. */
 export const NEARER = 4096;
 /** So many squares are painted at one go, each beside the next on the sheets they are worked out on; and how broad the
@@ -342,6 +348,7 @@ class Sheet {
   readonly stale = new Set<Painted>();
   private x = NaN;
   private y = NaN;
+  private out = 0;
   private when = 0;
   /** In which quarters of what each layer is a picture of grass may grow (`quarters`). */
   readonly grows: Uint8Array;
@@ -373,7 +380,7 @@ class Sheet {
     this.x = NaN;
   }
 
-  private gives(p: Painted): void {
+  gives(p: Painted): void {
     this.all[p.layer] = null;
     this.free.push(p.layer);
     this.notes(p.a, p.b, -1);
@@ -400,7 +407,7 @@ class Sheet {
    * once one has come some way.
    */
   wanted(x: number, y: number, far: number, still: Still, now: number, frame: number): Wanted[] {
-    if (!(sq(x - this.x) + sq(y - this.y) < STEP * STEP))
+    if (!(Math.hypot(x - this.x, y - this.y) + far < this.out))
       this.seeks(x, y, far, still.whole!, frame);
     const { missing, stale } = this;
     const l: Wanted[] = [];
@@ -421,7 +428,7 @@ class Sheet {
     this.when = frame;
     const { missing, used } = this;
     missing.length = 0;
-    const out = far + STEP;
+    const out = (this.out = far + STEP);
     const { x0, y0, x1, y1 } = clip(about(x, y, out), whole);
     const [a0, a1, b1] = [square(x0), square(x1), square(y1)];
     for (let b = square(y0); b <= b1; b++)
@@ -499,6 +506,13 @@ export interface Look {
   readonly at: Vec3;
 }
 
+/** How far about the eye, over the ground, that is worth a picture as fine as it goes. */
+export const finely = ({ eye, at, fine }: Pick<Look, 'eye' | 'at' | 'fine'>): number => {
+  // so far off a block is still that broad
+  const off = (fine * Math.hypot(...eye.map((v, i) => v - at[i]!))) / BROADER;
+  return Math.min(CLOSE, Math.sqrt(Math.max(0, sq(off) - sq(eye[2]))));
+};
+
 export class Kept {
   /** How many squares were drawn anew last time, of each map. */
   readonly drawn = { sun: 0, over: 0, round: 0, paint: 0 };
@@ -520,8 +534,9 @@ export class Kept {
   private share = 1;
   /** How many pages one texture may have on this chip. */
   private pages = 0;
-  /** What the picture was about then. */
+  /** What the picture was about then, and how fast that goes, in blocks a second. */
   private readonly was = { x: NaN, y: NaN };
+  private speed = 0;
   private maps: {
     readonly sun: Rounds;
     readonly over: Rounds;
@@ -686,7 +701,9 @@ export class Kept {
     const some = still.sees !== undefined;
     const now = performance.now();
     const longest = some ? LONGEST.arena : LONGEST.race;
-    this.share = Math.min(longest, Math.max(0.5, (now - this.when) / USUAL));
+    const since = now - this.when;
+    this.share = Math.min(longest, Math.max(0.5, since / USUAL));
+    this.speed = (Math.hypot(look.at[0] - this.was.x, look.at[1] - this.was.y) * 1000) / since;
     this.when = now;
     this.coats.round = whole;
     this.fit(look, still);
@@ -1220,10 +1237,20 @@ export class Kept {
    * until it is their turn. */
   private closest(sheet: Sheet, still: Still, look: Look, all: boolean): readonly Spot[] {
     const { within, eye } = look;
+    const [x, y] = eye;
     const now = all ? Infinity : this.when;
-    const wanted = sheet.wanted(eye[0], eye[1], CLOSE, still, now, this.frame);
+    const far = finely(look);
+    const coarse = this.sheet!;
+    // one further off that looks another way by now has had its time: the coarse one does there
+    for (const p of sheet.stale)
+      if (p.due <= now && away(p.a, p.b, x, y) > far * far) {
+        sheet.gives(p);
+        coarse.spoil(p.a, p.b, this.when, 0);
+      }
+    const wanted = sheet.wanted(x, y, far, still, now, this.frame);
     if (!wanted.length) return NONE;
-    const l = wanted.filter((s) => this.sheet!.layer(s.a, s.b) >= 0);
+    const flies = !all && this.speed > FLIES;
+    const l = wanted.filter((s) => (s.p !== null || !flies) && coarse.layer(s.a, s.b) >= 0);
     for (const s of l) if (!within(s.a, s.b)) s.far += CLOSE;
     l.sort(byFar);
     return l.slice(0, all ? undefined : this.much(SPARE.near)).filter((s) => sheet.place(s));
