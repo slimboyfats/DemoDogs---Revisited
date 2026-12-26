@@ -11,11 +11,11 @@ import podium from './shots/podium.webp';
 
 /** What each place looks like, taken by the game itself (scripts/v3-shots.mjs), and how far down
  * that picture, in per cent, a strip of it shows the most. */
-const STADIUM = [arena, 37] as const;
+const STADIUM = [arena, 23] as const;
 const MOON = [moon, 22] as const;
 const FAIR = [fair, 22] as const;
-const GULCH = [gulch, 22] as const;
-const LAKE = [lake, 10] as const;
+const GULCH = [gulch, 46] as const;
+const LAKE = [lake, 14] as const;
 const SHOTS: Partial<Record<WorldName, readonly [string, number]>> = {
   arena: STADIUM,
   solo: STADIUM,
