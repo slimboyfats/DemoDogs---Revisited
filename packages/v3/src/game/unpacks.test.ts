@@ -5,7 +5,7 @@ import { blankGame, run } from './testing';
 import { EVERYTHING, NEWS, UNPACKED, unpacked } from './unpacks';
 import { idle } from './vehicle';
 
-test('each round of somebody new brings one new thing, and the sixth has all of it', () => {
+test('each round of somebody new brings one new thing, until all of it is there', () => {
   expect(unpacked(0)).toMatchObject({ wraps: null, first: true, whole: false });
   expect([...unpacked(0).lacks]).toEqual([...NEWS]);
   for (let k = 1; k <= NEWS.length; k++) {

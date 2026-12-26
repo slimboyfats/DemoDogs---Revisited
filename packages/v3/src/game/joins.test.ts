@@ -13,14 +13,18 @@ function opened(world: ArenaName, many = true): Game {
 }
 
 describe('what one picked joins its side as one presses PLAY', () => {
-  it('is in its colours within half a second, whatever it is, and drives in them', () => {
+  it('is in its colours within half a second and drives in them, if its own are too like a side’s', () => {
     const game = opened('arena');
-    for (const make of MAKES) {
+    const turned = MAKES.filter((make) => {
       game.lineUp(make);
       const own = game.me.stock;
       const side = game.painted(game.me);
-      expect(own).not.toBe(side);
       const secs = game.joins.begins();
+      if (own === side) {
+        // it keeps its own paint all through the round, and nobody waits for anything
+        expect(secs).toBe(0);
+        return false;
+      }
       expect(secs).toBeGreaterThan(0);
       expect(secs).toBeLessThan(0.5);
       run(game, 0.2);
@@ -32,20 +36,26 @@ describe('what one picked joins its side as one presses PLAY', () => {
       expect(game.joins.begins()).toBe(0);
       game.begin(1);
       expect(game.me.stock).toBe(side);
-    }
+      return true;
+    });
+    // orange is them, and blue all of us
+    expect(turned).toEqual(['mule', 'hauler']);
   });
 
   it('is let be if another one is picked meanwhile', () => {
     const game = opened('arena');
-    game.joins.begins();
+    game.lineUp('mule');
+    expect(game.joins.begins()).toBeGreaterThan(0);
     run(game, 0.1);
-    game.lineUp('tank');
+    game.lineUp('hauler');
     run(game, 1);
     expect(game.me.stock).not.toBe(game.painted(game.me));
   });
 
   it('is nothing to wait for where there are no sides, or no blocks of it yet', () => {
-    expect(opened('solo').joins.begins()).toBe(0);
-    expect(opened('arena', false).joins.begins()).toBe(0);
+    for (const game of [opened('solo'), opened('arena', false)]) {
+      game.lineUp('mule');
+      expect(game.joins.begins()).toBe(0);
+    }
   });
 });

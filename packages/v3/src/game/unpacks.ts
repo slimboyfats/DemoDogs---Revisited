@@ -7,9 +7,9 @@
  * game for it.
  */
 
-/** What there is to a round besides, in the order in which it comes: what one can do nothing without
- * knowing it, or finds by oneself anyway, comes last. */
-export const NEWS = ['bone', 'trick', 'arms', 'throw', 'change'] as const;
+/** What there is to a round besides, in the order in which it comes: what one talks about first, and what
+ * one can do nothing without knowing it, or finds by oneself anyway, last. */
+export const NEWS = ['bone', 'road', 'trick', 'arms', 'throw', 'change'] as const;
 export type New = (typeof NEWS)[number];
 
 /** What a round is like besides what there is to it. */

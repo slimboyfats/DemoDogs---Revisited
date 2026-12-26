@@ -847,7 +847,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
 - **In a V3 arena whoever wears my colour is with me** (models/liveries.ts, game/sides.ts; `?sides=none`: every car in its own). In teams all
   that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
-  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Where the sun does
+  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). What whoever
+  plays here drives keeps the paint they picked, on their own screen alone (`Sides.coat`; Joel on one flat blue car on a white floor: "the visuals of the car in the start"), unless that
+  looks like a side's by itself (`LIKE`: MULE, HAULER, the tiger coat); `?mine=side`: it has its side's too. Where the sun does
   not get to the light is blue, in which orange is brown: cubes of that give off a little of their own (`OWN` in engine/swarm.ts; `Swarm.lit` for more). Colour never says
   it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
   and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot; far
@@ -857,11 +859,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
   it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). It leaps at people who go by it, as loose blocks do (`GRIP`): a thumb misses
   things by about that much, and on the moon one leaps past them. Home it is 2,000 blocks at one go, about a seventh of what a side has in the end (`WORTH`): enough
-  to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it, about as much in a round (it has to: with 25
-  blocks a second whoever held it long came in no better than whoever left it alone; `holds.py`). Rivals cut its bearer off on the way home and
-  do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it
-  for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone
-  for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
+  to turn a round, too little to leave the rest of it alone (`worth.py`: the side of somebody who goes for it wins 52 of 100 rounds, of somebody who never does 40);
+  where nobody has a home it pays for as long as one holds it, about as much in a round. There it is somewhere to go (the lead changes 3.1 times a minute and not
+  2.5), but nobody wins by it, whatever it pays, most likely as whoever has more loses more. Rivals cut its bearer off on the way home and do not run after them
+  (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it for certain is one
+  rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone for two seconds,
+  and light up instead of blinking (`HOLDS`, `shines`).
   For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands two by two on the way between dome and middle, not in the
   corners and not in a heap (whoever comes first has all of that), and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. It is that which
   makes rounds calmer, not the bone: with it there is as much to watch as without. Judge a change by whole rounds with and without it, a new driver and a good one
@@ -869,11 +872,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   four, who gets more of them wins three in five and not all, no more than one in four gets home with nobody near, and nobody goes without a block for longer than 7 s as a
   rule (8 on the moon and the lake).
 - **V3 unpacks itself for whoever is new** (game/unpacks.ts; alone only: with friends and in a cup all of it is there). Round one has one thing to do and one easy to
-  smash (`EASY`), and in each of the next five a giant present before one's nose (present.ts) has one thing more in it (`NEWS`). So what somebody has to learn asks `game.box.lacks`,
+  smash (`EASY`), and in each of the next six a giant present before one's nose (present.ts) has one thing more in it (`NEWS`). So what somebody has to learn asks `game.box.lacks`,
   and what a round tells first is that present alone. The page: how far one is (ui/firsts.ts), PLAY AS SOMEBODY NEW in the settings and one's own game back after it (guest.ts), the first
-  screen (poster.ts, game/lures.ts), its board (gifts.ts), what hands do (ghost.ts). What one picks turns into its side's colours at PLAY (game/joins.ts); a gamepad finds each button by itself (pads.ts).
+  screen (poster.ts, game/lures.ts), its board (gifts.ts), what hands do (ghost.ts). What does not keep its paint (`Sides.coat`) turns at PLAY, block by block (game/joins.ts). A gamepad finds each button by itself (pads.ts).
   `?new=N`: after N rounds; `?presents=none`. Judge it as a stranger, by a picture every two seconds, and by rounds of a stand-in who is new (`tools/w/first` in the shared folder): they
   win nine of ten, nine of ten, six of ten, are home with blocks within 15 s and have no more than six lines to read. Before a round there is one thing to read: a dare, a tip, or what to win.
+- **In a V3 arena JUMP, then BOOST held, is a road out of one's own blocks** (game/roads.ts, its numbers at the top; fx/roads.ts; `?drive=none`: never).
+  It takes 30 of them and goes up to 100 over the ground (moon: 150), over all that is in the way, wherever one steers, level and calm (Joel gets car
+  sick); let go of BOOST and it leads softly down, before one's own dome by itself. To the rules it is a plane right under the wheels (`Vehicle.road`);
+  what one sees of it is worked out as it is drawn, and those cubes are off the pile meanwhile (`Load.lent`). Up there one is `aloof` as one is who
+  flies: ask that for "nothing of the ground is under its wheels". A blow breaks it, there is none with the golden bone, and only who drives has one, so
+  nobody has more to look at. Judge a change by whole rounds with and without it (two a minute, 1,000 blocks each, three in ten broken) and by films.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

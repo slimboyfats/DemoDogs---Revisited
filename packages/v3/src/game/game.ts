@@ -495,6 +495,8 @@ export class Game {
   tricks = true;
   /** Whether whoever flips lets go of all they carry (throws.ts). */
   flings = true;
+  /** Whether whoever drives has a road of their own blocks up there (roads.ts). */
+  roads = true;
   /** Whether what goes on before the eyes of whoever drives comes one after another, and what is said is
    * about them (stage.ts, matters.ts): told not to by `?calm=none` (`calms`). */
   calm = true;
@@ -801,10 +803,9 @@ export class Game {
       const e = this.race.entries[i]!;
       const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
       const driven = i >= this.first;
-      // whoever drives stands there in the colours of what they picked, until it begins; somebody who never
-      // saw it has picked nothing yet, and gets to know it as it is in there
-      const own = driven && !this.box.first;
-      const v = this.build(m, p.x, p.y, p.a, own ? null : this.bout?.side(i));
+      // whoever drives stands there in the colours of what they picked, until it begins
+      const side = driven || !this.bout ? null : this.sides.livery(this.bout.side(i));
+      const v = this.build(m, p.x, p.y, p.a, side);
       v.driven = driven;
       this.bout?.joins(v, i);
       this.vehicles.push(v);
@@ -973,13 +974,12 @@ export class Game {
   }
 
   /** What one looks like in a round: in the colours of its side, if there are sides. */
-  painted({ name, team }: Vehicle): Stock {
-    return this.stocks.of(name, this.finery.coat(name), this.sides.livery(team));
+  painted(v: Vehicle): Stock {
+    return this.stocks.of(v.name, this.finery.coat(v.name), this.sides.coat(v));
   }
 
-  /** `team`: whose side it is on, if there are sides; null: in its own colours. */
-  build(make: Kin, x: number, y: number, a: number, team: number | null = 0): Vehicle {
-    const side = team === null ? null : this.sides.livery(team);
+  /** `side`: in the colours of that one, or in its own. */
+  build(make: Kin, x: number, y: number, a: number, side: number | null = null): Vehicle {
     const stock = this.stocks.of(make, this.finery.coat(make), side);
     const v = new Vehicle(make, GARAGE[make].spec, stock, x, y, a);
     for (const q of v.rig.parts) this.owners.set(q, v);
@@ -1137,7 +1137,10 @@ export class Game {
         if ((tick + i) % HANDS === 0) this.held[i] = rival.drive(v, this.sight(i));
         c = this.held[i] ?? IDLE;
       }
-      if (running && this.bout) c = this.bout.tricks.drives(v, c);
+      if (running && this.bout) {
+        c = this.bout.tricks.drives(v, c);
+        this.bout.roads.step(v, c, this.dt);
+      }
       const thump = v.step(this.dt, c, this.footing(v));
       this.find(v);
       if (v === this.me) this.ahead.step();
@@ -1226,14 +1229,15 @@ export class Game {
     v.paved = v.near && (Math.abs(v.spot.d) < HALF + 14 || this.world.paved(v.x, v.y));
     // on the lawn of an arena one is as fast as on the road
     v.firm = v.paved || this.bout !== null;
-    v.holds = this.world.holds(v.x, v.y);
+    v.holds = v.road ? 1 : this.world.holds(v.x, v.y);
     this.wading.step(v);
   }
 
   /** What the wheels of one stand on: the ground, or whoever is under them; the water, if it is one
-   * that floats. */
+   * that floats; or a road of its own. */
   footing(v: Vehicle): Floor {
     const floor = v.spec.kind === 'hover' ? this.afloat : this.floor;
+    if (v.road && this.bout) return this.bout.roads.under(v.road, floor);
     return this.podium?.under(v, floor) ?? this.rolling.under(v, floor);
   }
 
@@ -1963,7 +1967,7 @@ export class Game {
     }
     for (const s of v.rig.parts) s.free(this.r);
     const p = this.bout?.back(i) ?? this.spare(i);
-    const n = this.build(e.make, p.x, p.y, p.a, v.team);
+    const n = this.build(e.make, p.x, p.y, p.a, this.sides.coat(v));
     n.driven = v.driven;
     if (this.bout) {
       this.bout.joins(n, i);
@@ -2723,7 +2727,7 @@ export class Game {
       const road = v.paved;
       const top = (x: number, y: number): number => world.land.top(x, y);
       for (const f of v.spec.feet) {
-        if (v.flying) break;
+        if (v.aloof) break;
         const [x, y] = at(f.x, f.y);
         if (f.part && !v.has(f.part)) {
           if (n % 3 === 0 && v.speed > 40) fx.sparks(x, y, v.z + 1, 1, v.vx * 0.5, v.vy * 0.5);
@@ -2747,7 +2751,7 @@ export class Game {
         }
       }
     } else if (kind === 'tank' || kind === 'beast') {
-      if (n % 5 === 0 && v.speed > 40)
+      if (n % 5 === 0 && v.speed > 40 && !v.road)
         for (const f of v.spec.feet) {
           if (f.x > 0) continue;
           const [x, y] = at(f.x * 1.33, f.y);
@@ -2755,7 +2759,7 @@ export class Game {
           fx.dust(x, y, v.z, world.land.top(x, y), kind === 'beast' ? 11 : 5.5);
         }
     } else if (kind === 'hover') {
-      this.wash(v, v.flying ? 0 : 0.35 + Math.min(1.2, v.speed / 200));
+      this.wash(v, v.aloof ? 0 : 0.35 + Math.min(1.2, v.speed / 200));
       for (const f of v.spec.feet) {
         const [x, y] = at(f.x, f.y);
         if (v.pays && f.x < 0) fx.grind(x, y, v.z, v.vx, v.vy);
@@ -2771,7 +2775,7 @@ export class Game {
       const { stride = STRIDE, feet } = v.spec;
       const step = Math.floor((is.ran / stride) * 2);
       const before = Math.floor(((is.ran - is.ahead * this.dt) / stride) * 2);
-      if (step !== before && !v.flying) {
+      if (step !== before && !v.aloof) {
         const big = stride / STRIDE;
         const [x, y] = at(8 * big, (step % 2 ? 1 : -1) * (feet[1]!.y + 2));
         fx.thump(x, y, v.z, 40 * big * big);

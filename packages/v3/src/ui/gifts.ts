@@ -15,6 +15,18 @@ const FLUNG = [
   '......######',
   '.###..######',
 ] as const;
+/** A road, on to where one is off to. */
+const ROAD = [
+  '....####....',
+  '....#..#....',
+  '...######...',
+  '...##..##...',
+  '..########..',
+  '..###..###..',
+  '.##########.',
+  '.####..####.',
+  '############',
+] as const;
 /** How big the pictures of the presents are, in points of the page: of the one that is next, and of those
  * that come after it. */
 const SIZE = { next: 140, later: 30 } as const;
@@ -23,6 +35,7 @@ const SIZE = { next: 140, later: 30 } as const;
 const inside = (what: New, make: Make): readonly string[] =>
   ({
     bone: BONE,
+    road: ROAD,
     trick: TRICKS[make].sign,
     arms: SIGNS.missile,
     throw: FLUNG,

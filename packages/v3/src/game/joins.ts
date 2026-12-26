@@ -25,7 +25,7 @@ interface Turns {
 const WORLD = identity();
 
 /**
- * What one picked stands there in its own colours, and drives in those of its side. So that one knows it for
+ * What is too like the colours of a side drives in those of its own one (`Sides.coat`). So that one knows it for
  * the same one it changes before one's eyes as one presses PLAY: block after block turns over, from the
  * nose to the tail, and there it is in blue. Only to be looked at, and nothing at all where everyone is for
  * themselves.

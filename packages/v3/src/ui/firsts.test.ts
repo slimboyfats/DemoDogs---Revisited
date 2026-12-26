@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { EVERYTHING, UNPACKED } from '../game/unpacks';
+import { EVERYTHING, NEWS, UNPACKED } from '../game/unpacks';
 import { Firsts } from './firsts';
 import { Guest } from './guest';
 import { read } from './keep';
@@ -38,9 +38,9 @@ test('whoever has played before there was anything to unpack has all of it', () 
 test('one can ask for any of these rounds, or for none of it, and nothing of that is kept', () => {
   const set = read('{"rounds":40}');
   const asked = new Firsts(set, new URLSearchParams('new=2'));
-  expect(asked.box.wraps).toBe('trick');
+  expect(asked.box.wraps).toBe(NEWS[1]);
   asked.passes();
-  expect(asked.box.wraps).toBe('arms');
+  expect(asked.box.wraps).toBe(NEWS[2]);
   expect(new Firsts(set, new URLSearchParams('new')).fresh).toBe(true);
   expect(new Firsts(read(null), new URLSearchParams('presents=none')).on).toBe(false);
   expect(stored()).toBeNull();

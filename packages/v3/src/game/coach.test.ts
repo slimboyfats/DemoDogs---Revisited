@@ -4,7 +4,7 @@ import { aside, blankGame } from './testing';
 import type { Game } from './game';
 import type { Mind } from './minds';
 import type { Sight } from './rival';
-import { unpacked } from './unpacks';
+import { NEWS, unpacked } from './unpacks';
 import { idle } from './vehicle';
 
 /** What was told in a round, each with how long it stood there. */
@@ -178,7 +178,7 @@ describe('who has just begun to unpack it', () => {
   });
 
   it('is told what was in a present once it is open, and no sooner', () => {
-    game.unpacks = () => unpacked(3);
+    game.unpacks = () => unpacked(NEWS.indexOf('arms') + 1);
     begins(game);
     const coach = new Coach(game, knows);
     const { present } = game.bout!;
@@ -241,7 +241,7 @@ describe('who has played a few rounds', () => {
     expect(new Coach(game, knows).says(false)).toBe(own);
     begins(game);
     // and once they have done them they hear no more of it
-    for (const id of ['rush', 'throw']) {
+    for (const id of ['rush', 'throw', 'road']) {
       expect(known(3)).not.toContain(id);
       knows.add(id);
     }

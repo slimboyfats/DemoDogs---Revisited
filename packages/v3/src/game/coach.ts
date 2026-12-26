@@ -224,6 +224,16 @@ const THEN: readonly Lesson[] = [
     counts: ({ me }) => Number(me.flips > 0),
   },
   {
+    id: 'road',
+    says: 'JUMP, then hold BOOST: your blocks become a road',
+    when: (game, bout) => {
+      const { me } = game;
+      if (bout.roads.none || loaded(game) < LOADED || me.boost < 0.7) return false;
+      return bout.bone?.holder !== me && !bout.domed(me, me.x, me.y);
+    },
+    counts: ({ me }) => Number(me.road !== null),
+  },
+  {
     id: 'slam',
     says: 'JUMP, then press again: you SLAM down on them',
     when: ({ world, race }) => world.air.slams && race.clock > 14,
@@ -246,6 +256,7 @@ const UNWRAPPED: Readonly<Record<New, (game: Game, bout: Bout) => readonly Lesso
     },
     ...THEN.filter((l) => l.id === 'crates'),
   ],
+  road: () => THEN.filter((l) => l.id === 'road').map((l) => ({ ...l, now: true })),
   throw: () => NEXT.filter((l) => l.id === 'throw').map((l) => ({ ...l, now: true })),
   change: () => [],
 };
@@ -452,7 +463,10 @@ export class Coach {
   }
 }
 
+/** What is newer than that. */
+const LATER = new Set(['throw', 'road']);
+
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>
   // but for what was not there then
-  rounds < 3 ? [] : [...FIRST, ...NEXT, ...THEN].map((l) => l.id).filter((id) => id !== 'throw');
+  rounds < 3 ? [] : [...FIRST, ...NEXT, ...THEN].map((l) => l.id).filter((id) => !LATER.has(id));

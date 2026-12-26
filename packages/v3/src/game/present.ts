@@ -33,7 +33,7 @@ const AFTER = {
 const LATE = 40;
 /** What it is made of comes to whoever opens it, so many cubes; and so many more of them if what is new is
  * what one does with a lot of them. */
-const CUBES = { all: 90, pile: 420, out: 150, up: 210 } as const;
+const CUBES = { all: 90, more: { road: 160, throw: 420 }, out: 150, up: 210 } as const;
 const WRAP = [M.pink, M.white, M.prize, M.sweetPink, M.prizeLight] as const;
 /** It cannot wait: it hops up every so many seconds, so high and for so long, leans over at that, and is
  * squeezed before and after by such a part of its height. */
@@ -158,7 +158,7 @@ export class Present {
     this.shut = false;
     const who = game.who(v);
     const roll = (): number => game.roll();
-    const n = CUBES.all + (is === 'throw' ? CUBES.pile : 0);
+    const n = CUBES.all + (is === 'throw' || is === 'road' ? CUBES.more[is] : 0);
     for (let i = 0; i < n; i++) {
       const a = roll() * Math.PI * 2;
       const out = CUBES.out * (0.3 + roll());
@@ -186,6 +186,7 @@ export class Present {
     if (is === 'bone') bout.bone?.springs(at, v);
     else if (is === 'trick') bout.tricks.gives(v, 1);
     else if (is === 'arms') game.arms.give(v, 'missile');
+    else if (is === 'road') v.boost = 1;
     // (it is told by itself what it is)
     else if (is === 'change') bout.twists.waits = 'boost';
   }

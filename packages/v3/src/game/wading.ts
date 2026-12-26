@@ -30,7 +30,7 @@ export class Wading {
   /** The rules of it: after every step of a vehicle. */
   step(v: Vehicle): void {
     const { game } = this;
-    v.wet = game.world.wet(v.x, v.y);
+    v.wet = v.road ? 0 : game.world.wet(v.x, v.y);
     if (!v.wet || v.ablaze <= 0 || v.flying || v.spec.kind === 'hover') return;
     v.ablaze = 0;
     const { x, y, z } = v;

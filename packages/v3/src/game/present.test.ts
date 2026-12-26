@@ -56,6 +56,22 @@ describe('the present of a round', () => {
     expect(game.bout!.throws.may(game.me)).toBe(true);
   });
 
+  it('has blocks and boost in it for a road, and one jump later whoever drives is on that', () => {
+    brings(game, 'bone');
+    expect(game.bout!.roads.none).toBe(true);
+    brings(game, 'road');
+    const { me } = game;
+    expect(game.bout!.roads.none).toBe(false);
+    opens(game, { gas: 1, boost: true });
+    expect(me.boost).toBeGreaterThan(0.9);
+    run(game, 1.2, { gas: 1 });
+    expect(me.load!.n).toBeGreaterThan(150);
+    run(game, 0.1, { gas: 1, jump: true });
+    run(game, 0.8, { gas: 1, boost: true });
+    expect(me.road).not.toBeNull();
+    expect(me.up).toBeGreaterThan(40);
+  });
+
   it('comes after whoever went by it, and stands before them there', () => {
     brings(game, 'arms');
     const { me } = game;
