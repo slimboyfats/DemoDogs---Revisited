@@ -203,9 +203,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
   thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
   number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
-  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they and their seats are of its
-  colour, but so pale that a vehicle of that side stands off them (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
-  and along the sides light and of nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
+  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they are of its
+  colour, on seats and walls darker than a vehicle of that side (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
+  and along the sides teal, mint and white, nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
   cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
 - **A V3 shader says how finely it reads each texture.** One that says nothing is told no more than eleven bits of a number
@@ -511,7 +511,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   along what stands in its way, bursts and rains cubes where one pushed it, and half a minute later the next one lands. Rivals do it all too: how they
   leap over what is in the way and when they let themselves fall is `Leaps` (game/leaps.ts), what the rocket is worth to
   them `Rocket.offers`, and they leave it alone at first, so that whoever drives has a go at it. The ground is in
-  heights (`Lies` in world/ground.ts), cream white with blue-grey seas and bright rays out of the craters, the sky has no air
+  heights (`Lies` in world/ground.ts), cream white with blue-violet seas and bright rays out of the craters, the sky has no air
   in it (engine/space.ts: stars, a band of lit clouds, and the earth, laid out of squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
   time, and a slam from up there is seen coming. A stand-in for a thumb has to slam too (`tools/w/things`, `SLAM=1`): each for
   themselves one that never does wins no round at all, and one that comes down on three others every second.
@@ -540,7 +540,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   edge of the picture says when it comes at one. Half a minute later a tower is pushed up out of the ground again. For
   whom nobody drives a tower is a rock like any other unless they mean it (`means`): first they brought down twenty-five
   rows a round by running into them; now a side goes for one of those that hit a planet or somebody, and then rests
-  (`RESTS`). What stands there and lies far off is red rock in layers; the ground is not: cream, with a broad pale band of rose or
+  (`RESTS`). What stands there and lies far off is red rock in layers; the ground is not: golden sand, with a broad band of clay or
   lilac here and there (`STRATA`), as whoever drives was lost on red, orange and violet. Gold and gems are in the hearts of the
   towers (`ORES`), a lake of white salt lies about each dome (`SALT`). A steam train goes round it all, and the gold
   trains cross it on two lines (`GOLD`) no tower stands on. Judge a change
@@ -560,7 +560,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`SLICK` in world/scene.ts, `ICE` in game/vehicle.ts): it turns as anywhere, goes on the old way for a while, and a
   slide fills the tank; a thumb has to be answered sooner there (`BEHIND.round` in input/hands.ts), or one swings to and
   fro past what one points at. The world's `ice` has the renderer draw all that stands on it once more upside down, near
-  the eye, before the ground (`Still.ice`, `MIRROR`), and the ground lets through what is green as mint in it (`ICE` in
+  the eye, before the ground (`Still.ice`, `MIRROR`), and the ground lets through what is green or turquoise in it (`ICE` in
   shaders.ts; blue is a side's); what is drawn as `sunk` (`Renderer.sunk`) is under it. Under the ice there is water (`Under` in
   world/water.ts), so a hole fills up; a dig there is `cold` (white cracks and no soot: `CRACKS` in world/ground.ts), and
   a world that `freezes` has its holes shut again after so many seconds (game/freezes.ts, `Land.swap`), never over
@@ -808,7 +808,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Whatever only stands about there is of neither side's colour (world/colours.test.ts; first parked cars, rovers and huts were), and the one great
   thing of an arena is red and white. How hard a block is lies in its material (`tough`), so what is painted anew has one as hard, or a round is
   another one than on a phone that has not got it yet.
-  All else is pale and calm (ground, stands, what lies beyond), and what is there for show alone is small, soon gone, and the less the less it
+  All else is calm (ground, stands, what lies beyond), and calm is little noise and neither side's colour, never pale: the first go at it
+  washed all out and had the haze begin twice as near, and Joel said "things dont look good unless im close to it". So whoever changes a
+  floor, a stand or a `haze` holds it against the game that is on the web, at his phone's size, in all five arenas, far things first
+  (`moods.mjs` there, and `afar.py` in `tools/w/far` for how much colour and contrast is left of them).
+  What is there for show alone is small, soon gone, and the less the less it
   matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
   is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in
   the stadium, never over a seventh (`see.mjs`, `pull.py`, `floors.mjs` in `tools/w/six/picture` of the shared folder).

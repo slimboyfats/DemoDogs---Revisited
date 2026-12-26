@@ -108,9 +108,9 @@ export const STAND = { rows: 6, long: 208, front: 14, deep: 14 + 6 * SEAT.deep +
 
 /** Its blocks of benches, from where to where along it, and their colour: between them one goes up. */
 export const BENCHES = [
-  [4, 58, M.bench],
-  [74, 134, M.bench],
-  [150, 204, M.bench],
+  [4, 58, M.tealDark],
+  [74, 134, M.tealDark],
+  [150, 204, M.tealDark],
 ] as const;
 
 /** Where someone stands on the stand: `row` from the front, `x` along it. */

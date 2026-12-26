@@ -142,7 +142,7 @@ const STADIUM: readonly Mood[] = [
       glow: 0.9,
       clouds: { lit: [1, 0.88, 0.74], dull: [0.74, 0.54, 0.72], many: 0.24, banks: 14 },
     },
-    haze: { from: 700, over: 5200, air: [0.96, 0.78, 0.84] },
+    haze: { from: 1000, over: 7500, air: [0.96, 0.78, 0.84] },
     land: { sun: [1, 0.72, 0.56], zenith: [0.42, 0.36, 1.1], horizon: [0.9, 0.68, 1.2] },
   },
   {
@@ -183,7 +183,7 @@ const MOON: readonly Mood[] = [
       disc: setting(MOON_DAY, 0.085, 0.05, [1, 0.93, 0.76]),
       glow: 0.8,
     },
-    haze: { from: 800, over: 4600, air: [0.5, 0.4, 0.52] },
+    haze: { from: 1100, over: 6500, air: [0.5, 0.4, 0.52] },
   },
   {
     // a sky full of colours
@@ -208,7 +208,7 @@ const MOON: readonly Mood[] = [
         much: 0.95,
       },
     },
-    haze: { from: 800, over: 4600, air: [0.42, 0.34, 0.56] },
+    haze: { from: 1100, over: 6500, air: [0.42, 0.34, 0.56] },
   },
 ];
 
@@ -245,7 +245,7 @@ const BEACH: readonly Mood[] = [
       glow: 0.85,
       clouds: { lit: [1, 0.82, 0.74], dull: [0.74, 0.48, 0.72], many: 0.15, banks: 15 },
     },
-    haze: { from: 800, over: 5600, air: [1, 0.76, 0.76] },
+    haze: { from: 1200, over: 8000, air: [1, 0.76, 0.76] },
   },
 ];
 
@@ -286,7 +286,7 @@ const CANYON: readonly Mood[] = [
       glow: 0.8,
       clouds: { lit: [1, 0.8, 0.64], dull: [0.72, 0.44, 0.62], many: 0.16, banks: 12 },
     },
-    haze: { from: 500, over: 3800, air: [0.98, 0.72, 0.7] },
+    haze: { from: 700, over: 5500, air: [0.98, 0.72, 0.7] },
     land: { sun: [1, 0.7, 0.5], zenith: [0.44, 0.36, 1.2], horizon: [0.95, 0.66, 1.35] },
   },
   {
@@ -314,7 +314,7 @@ const CANYON: readonly Mood[] = [
       },
       bow: 0.95,
     },
-    haze: { from: 600, over: 6300, air: [0.68, 0.7, 0.84] },
+    haze: { from: 900, over: 9000, air: [0.68, 0.7, 0.84] },
   },
 ];
 
@@ -342,7 +342,7 @@ const FROZEN: readonly Mood[] = [
       glow: 0.8,
       clouds: { lit: [1, 0.88, 0.86], dull: [0.74, 0.6, 0.82], many: 0.22, banks: 13 },
     },
-    haze: { from: 600, over: 4600, air: [0.96, 0.8, 0.88] },
+    haze: { from: 900, over: 6500, air: [0.96, 0.8, 0.88] },
     motes: SNOWS,
   },
   {
@@ -368,7 +368,7 @@ const FROZEN: readonly Mood[] = [
       stars: 0.9,
       lights: 0.85,
     },
-    haze: { from: 500, over: 4600, air: [0.4, 0.64, 0.8] },
+    haze: { from: 700, over: 6500, air: [0.4, 0.64, 0.8] },
   },
 ];
 
