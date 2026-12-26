@@ -81,7 +81,8 @@ export class Flings {
     if (game.time < this.ready || v.flying || c.jump || !bout.throws.may(v)) return;
     const on = this.finds(v, dt);
     this.warns = on?.who?.driven ?? false;
-    if (!on || (this.warns && v.reels > 0)) return;
+    if (!on || (this.warns && v.reels > 0) || !bout.stage.may(v, on.who)) return;
+    bout.stage.lets(v, on.who);
     [this.to, this.since] = [on.at, game.time];
     this.again = this.warns ? PRESS.hangs : PRESS.again;
     if (this.warns) bout.throws.winds(v, on.who!, this.again);

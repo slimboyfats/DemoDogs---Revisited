@@ -7,8 +7,9 @@ const still = {};
 describe('what is at stake', () => {
   let stage: Stage;
   let foe: Vehicle;
-  const start = (world: 'arena' | 'solo' = 'arena'): void => {
+  const start = (world: 'arena' | 'solo' = 'arena', calm = false): void => {
     stage = alone('bruiser', world);
+    stage.game.calm = calm;
     foe = stage.game.vehicles.find((v) => v.team !== stage.me.team)!;
   };
   beforeEach(() => start());
@@ -102,6 +103,23 @@ describe('what is at stake', () => {
     stage.game.bout!.left = 20;
     robbed(foe, 500);
     expect(stakes.wanted).toBeNull();
+  });
+
+  it('is none of that where rounds are easy to follow: a block is a block', () => {
+    start('arena', true);
+    const { game, me } = stage;
+    const { stakes, planets } = game.bout!;
+    expect([500, 900, 5000].map((n) => stakes.pays(n))).toEqual([0, 0, 0]);
+    const said: string[] = [];
+    game.news.push = (...news) => said.push(...news.map(({ text }) => text));
+    robbed(foe, 800);
+    expect(stakes.wanted).toBeNull();
+    stage.has(foe.team, 900);
+    stage.goes(3, () => still);
+    stage.has(me.team, 1800);
+    stage.goes(3, () => still);
+    expect(planets[me.team]!.n).toBeGreaterThan(planets[foe.team]!.n);
+    expect(said.filter((s) => /WANTED|LEAD/.test(s))).toEqual([]);
   });
 
   it('keeps who had how many off whom', () => {

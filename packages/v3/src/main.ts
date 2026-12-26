@@ -288,6 +288,8 @@ async function play(open: Site): Promise<void> {
   game.flings = query.get('throws') !== 'none';
   // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
   game.tricks = query.get('tricks') !== 'none';
+  // `?calm=none`: all of it at once before one's eyes, and all of it said, as it was before
+  game.calm = query.get('calm') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {

@@ -287,6 +287,7 @@ export class Burglar implements Wonder {
     const { left, brief, rules, over } = bout;
     if (over || left < COMES.last * brief || bout.wonder?.rain) return false;
     if (game.race.clock < COMES.first || (this.since && t < COMES.after)) return false;
+    if (game.calms) return bout.stage.free;
     return ![...AT[rules], ...PRIZE.at[rules]].some(
       (at) => left < (at + COMES.before) * brief && left > (at - COMES.later) * brief,
     );
