@@ -1,5 +1,5 @@
 import { ROUGHLY } from './digits';
-import { Program } from './gl';
+import { corners, Program } from './gl';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
 import { CUBE_EDGED, CUBED, HEAD, LIGHTS, SHOWN } from './shaders';
@@ -63,27 +63,26 @@ export class Floating {
 
   /** Draw them; `tells`: what every program is told, `ahead`: which way the eye looks, `point`: how
    * broad a point of the screen is one block off. */
-  draw(tells: (p: Program) => void, ahead: Vec3, point: number, time: number): void {
+  draw(tells: (p: Program) => void, ahead: Vec3, point: number): void {
     const { of, gl } = this;
     if (!of) return;
     const p = this.p.use();
     tells(p);
     const on = (of.reach * BOX.ahead) / (Math.hypot(ahead[0], ahead[1]) || 1);
-    gl.uniform4f(p.u('u_box'), ahead[0] * on, ahead[1] * on, of.from, of.to - of.from);
-    gl.uniform4f(p.u('u_goes'), ...of.goes, time);
-    gl.uniform3f(p.u('u_like'), of.size, of.sways, of.turns / 10);
-    gl.uniform2f(p.u('u_more'), point * LEAST, of.reach * 2);
-    gl.uniform3f(p.u('u_of'), ...linear(materialOf(of.of).color));
+    p.four('u_box', ahead[0] * on, ahead[1] * on, of.from, of.to - of.from);
+    p.three('u_goes', ...of.goes);
+    p.three('u_like', of.size, of.sways, of.turns / 10);
+    p.two('u_more', point * LEAST, of.reach * 2);
+    p.three('u_of', ...linear(materialOf(of.of).color));
     this.vao ??= this.lay();
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     gl.drawElementsInstanced(gl.TRIANGLES, SEEN.length, gl.UNSIGNED_BYTE, 0, of.many);
-    gl.bindVertexArray(null);
   }
 
   private lay(): WebGLVertexArrayObject {
     const { gl } = this;
     const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
     return vao;
@@ -94,9 +93,8 @@ const MOTES_VS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${CUBED}
-uniform vec3 u_sun;
 uniform vec4 u_box;            // where its middle is from the eye, how low it begins, how high it is
-uniform vec4 u_goes;           // how far one goes in a second; the clock
+uniform vec3 u_goes;           // how far one goes in a second
 uniform vec3 u_like;           // how broad one is, how far it swings, how it turns
 uniform vec2 u_more;           // how broad the least is one off, how broad the box is
 uniform vec3 u_of;
@@ -113,11 +111,11 @@ vec4 dice(inout uint n) {
 void main() {
   uint n = uint(gl_InstanceID) * 7919u + 13u;
   vec4 a = dice(n), b = dice(n), c = dice(n);
-  float time = u_goes.w;
+  float time = u_time;
   // where it is by now: the box is the same one over and over, wherever one goes
   float wide = u_more.y;
   vec3 size = vec3(wide, wide, u_box.w);
-  vec3 p = (a.xyz + vec3(b.xy, 0.0) / 256.0) * size + u_goes.xyz * time * (0.7 + 0.6 * a.w);
+  vec3 p = (a.xyz + vec3(b.xy, 0.0) / 256.0) * size + u_goes * time * (0.7 + 0.6 * a.w);
   float at = 6.2832 * c.x + time * (0.7 + 0.5 * c.y);
   p.xy += u_like.y * vec2(sin(at), cos(at * 0.83 + c.z * 6.0));
   vec3 corner = vec3(u_eye.xy + u_box.xy - wide * 0.5, 0.0);

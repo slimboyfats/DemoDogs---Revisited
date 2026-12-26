@@ -1,6 +1,6 @@
 import { EXACTLY, ROUGHLY } from './digits';
 import { CROSSED, GIVEN, SHARED } from './edges';
-import { bind, colorTarget, drop, Program, type Target } from './gl';
+import { colorTarget, corners, drop, Program, shows, type Target } from './gl';
 import { HEAD, SHEET_VS } from './shaders';
 
 /**
@@ -174,31 +174,31 @@ export class Lens {
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     }
-    gl.bindVertexArray(this.empty);
+    corners(gl, this.empty);
     /** Which part of it there is something in, and where the last points of that are. */
     const part = [w / wide, h / high, (w - 0.5) / wide, (h - 0.5) / high] as const;
     const onto = (t: Target, p: Program, from: WebGLTexture): Program => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
       gl.viewport(0, 0, t.w, t.h);
-      bind(gl, units.u_from, from);
+      shows(gl, units.u_from, from);
       return p.use();
     };
     const lay = (): void => gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const told = tells ? 1 : 0;
     if (this.glows) {
       const p = onto(down[0]!, programs.spill, flat.tex);
-      gl.uniform1i(p.u('u_tells'), tells ? 1 : 0);
-      gl.uniform4f(p.u('u_part'), ...part);
-      gl.uniform4f(p.u('u_point'), 1 / wide, 1 / high, w - 1, h - 1);
+      p.one('u_told', told);
+      p.four('u_part', ...part);
+      p.four('u_point', 1 / wide, 1 / high, w - 1, h - 1);
       lay();
       for (let i = 1; i < LEVELS; i++) {
-        const last = down[i - 1]!;
-        gl.uniform2f(onto(down[i]!, programs.halve, last.tex).u('u_point'), 1 / last.w, 1 / last.h);
+        onto(down[i]!, programs.halve, down[i - 1]!.tex);
         lay();
       }
       let last = down[LEVELS - 1]!;
       for (let i = LEVELS - 2; i >= 0; i--) {
-        bind(gl, units.u_lit, down[i]!.tex);
-        gl.uniform2f(onto(up[i]!, programs.join, last.tex).u('u_point'), 1 / last.w, 1 / last.h);
+        shows(gl, units.u_lit, down[i]!.tex);
+        onto(up[i]!, programs.join, last.tex);
         lay();
         last = up[i]!;
       }
@@ -222,31 +222,30 @@ export class Lens {
       const p = onto(to, programs.calm, flat.tex);
       gl.viewport(0, 0, w, h);
       only(own && box ? grown(box, Math.ceil(PRESSES * high) + 2, w, h) : [0, 0, w, h]);
-      gl.uniform4f(p.u('u_point'), 1 / wide, 1 / high, part[2], part[3]);
+      p.four('u_point', 1 / wide, 1 / high, part[2], part[3]);
       lay();
       only(null);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, wide, high);
-    bind(gl, units.u_lit, up[0]!.tex);
+    shows(gl, units.u_lit, up[0]!.tex);
     for (const how of ways) {
       if (box && how === 'bends') only(box);
-      bind(gl, units.u_from, (calm && between(how) ? place.calm! : flat).tex);
+      shows(gl, units.u_from, (calm && between(how) ? place.calm! : flat).tex);
       const p = programs[how].use();
-      gl.uniform1i(p.u('u_tells'), tells ? 1 : 0);
-      gl.uniform4f(p.u('u_part'), ...part);
-      gl.uniform4f(p.u('u_point'), 1 / wide, 1 / high, wide, high);
-      gl.uniform1f(p.u('u_glows'), this.glows ? 1 : 0);
+      if (own) p.one('u_told', told);
+      p.four('u_part', ...part);
+      p.four('u_point', 1 / wide, 1 / high, wide, high);
+      p.one('u_glows', this.glows ? 1 : 0);
       if (through && (how === 'bends' || how === 'flies'))
-        gl.uniform3f(p.u('u_rush'), ...through.towards, flies ? through.rush : 0);
+        p.three('u_rush', ...through.towards, flies ? through.rush : 0);
       if (through && how === 'bends') {
-        gl.uniform1i(p.u('u_n'), Math.min(BENDS, through.n));
+        p.many('u_n', Math.min(BENDS, through.n));
         gl.uniform4fv(p.u('u_rings'), through.rings);
       }
       lay();
     }
     if (box) only(null);
-    gl.bindVertexArray(null);
   }
 }
 
@@ -321,6 +320,7 @@ const SPILL_FS = `${HEAD}
 uniform mediump sampler2D u_from;
 uniform vec4 u_part;           // which part of it there is something in, and its last points
 uniform vec4 u_point;          // how broad a point of it is, and which are the last
+uniform float u_told;          // whether its points tell of their edges
 in vec2 v_uv;
 out vec4 o_color;
 ${GIVEN}
@@ -331,7 +331,7 @@ void main() {
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(i & 1, i >> 1) * 2.0 - 1.0;
     vec4 t = texture(u_from, min(at + o * u_point.xy, u_part.zw));
-    if (u_tells && t.a > 0.0) {
+    if (u_told > 0.0 && t.a > 0.0) {
       // what lies in between what two of them tell is neither
       ivec2 p = ivec2((at + o * u_point.xy) / u_point.xy - 0.5);
       t.a = 0.0;
@@ -345,7 +345,6 @@ void main() {
 /** Half as fine, and a little blurred. */
 const HALVE_FS = `${HEAD}
 uniform mediump sampler2D u_from;
-uniform vec2 u_point;
 in vec2 v_uv;
 out vec4 o_color;
 ${ROUGHLY}
@@ -354,7 +353,8 @@ vec3 light(highp vec2 at) {
   return c * c;
 }
 void main() {
-  highp vec4 o = vec4(u_point, -u_point);
+  highp vec2 point = 1.0 / vec2(textureSize(u_from, 0));
+  highp vec4 o = vec4(point, -point);
   vec3 c = light(v_uv) * 4.0 + light(v_uv + o.xy) + light(v_uv + o.zw) + light(v_uv + o.xw) + light(v_uv + o.zy);
   o_color = vec4(sqrt(c * 0.125), 1.0);
 }`;
@@ -363,7 +363,6 @@ void main() {
 const JOIN_FS = `${HEAD}
 uniform mediump sampler2D u_from;
 uniform mediump sampler2D u_lit;
-uniform vec2 u_point;
 in vec2 v_uv;
 out vec4 o_color;
 ${ROUGHLY}
@@ -372,7 +371,8 @@ vec3 light(highp vec2 at) {
   return c * c;
 }
 void main() {
-  highp vec4 o = vec4(u_point, -u_point);
+  highp vec2 point = 1.0 / vec2(textureSize(u_from, 0));
+  highp vec4 o = vec4(point, -point);
   vec3 c = light(v_uv + vec2(o.x, 0.0)) + light(v_uv + vec2(o.z, 0.0)) + light(v_uv + vec2(0.0, o.y)) + light(v_uv + vec2(0.0, o.w));
   c += 2.0 * (light(v_uv + o.xy * 0.5) + light(v_uv + o.zw * 0.5) + light(v_uv + o.xw * 0.5) + light(v_uv + o.zy * 0.5));
   vec3 own = texture(u_lit, v_uv).rgb;
@@ -394,6 +394,7 @@ uniform mediump sampler2D u_lit;
 uniform vec4 u_part;           // which part of it there is something in, and its last points
 uniform vec4 u_point;          // how broad a point is, and how many there are
 uniform float u_glows;
+${own ? 'uniform float u_told;          // whether its points tell of their edges' : ''}
 ${flies ? 'uniform vec3 u_rush;           // where one heads for, and how hard all streams away from there' : ''}
 ${
   bends
@@ -483,7 +484,7 @@ void main() {
   vec4 C = seen(p), L = seen(p - ivec2(1, 0)), R = seen(p + ivec2(1, 0)), O = seen(p - ivec2(0, 1)), U = seen(p + ivec2(0, 1));
   c = C.rgb; l = L.rgb; r = R.rgb; o = O.rgb; u = U.rgb;
   // how much of each of those lies in this one
-  vec4 much = u_tells ? smoothed(C, L, R, O, U, u_point.xy, u_part.zw) : vec4(0.0);`
+  vec4 much = u_told > 0.0 ? smoothed(C, L, R, O, U, u_point.xy, u_part.zw) : vec4(0.0);`
       : 'c = curved(at, l, r, o, u);'
   }
   // a point that is brighter or darker than all about it is one that flickers with the next step: it

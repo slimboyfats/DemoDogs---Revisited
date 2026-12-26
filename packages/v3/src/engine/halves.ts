@@ -2,6 +2,7 @@ import {
   bind,
   bindArray,
   colorTarget,
+  corners,
   drop,
   type Program,
   shows,
@@ -143,8 +144,8 @@ export class Halves {
     gl.viewport(0, 0, wide, h >> 1);
     const p = this.programs.row.use();
     shows(gl, unit.from, from.tex);
-    gl.uniform4f(p.u('u_part'), 0, 0, w / from.w, h / from.h);
-    gl.uniform2f(p.u('u_size'), w, h);
+    p.four('u_part', 0, 0, w / from.w, h / from.h);
+    p.two('u_size', w, h);
     this.whole();
     let x = 0;
     for (let k = 1; k < halves; k++) {
@@ -185,7 +186,7 @@ export class Halves {
     gl.viewport(x, y, w, h);
     const p = programs.half.use();
     shows(gl, units.from, from.tex);
-    gl.uniform4f(p.u('u_part'), left / from.w, 0, w / from.w, h / from.h);
+    p.four('u_part', left / from.w, 0, w / from.w, h / from.h);
     this.whole();
   }
 
@@ -201,7 +202,7 @@ export class Halves {
     const { gl, unit, programs } = this;
     const { size, halves, color } = TRIED;
     for (const what of [gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.BLEND]) gl.disable(what);
-    gl.bindVertexArray(this.empty);
+    corners(gl, this.empty);
     const from = this.sheet(size, size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, from.fbo);
     const [r, g, b] = color;
@@ -222,7 +223,6 @@ export class Halves {
     this.whole();
     const read = new Uint8Array(halves * 4);
     gl.readPixels(0, 0, halves, 1, gl.RGBA, gl.UNSIGNED_BYTE, read);
-    gl.bindVertexArray(null);
     drop(gl, out);
     gl.deleteTexture(tex);
     return read.every((v, i) => Math.abs(v - color[i & 3]!) < 6);
