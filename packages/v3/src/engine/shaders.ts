@@ -336,6 +336,7 @@ bool corner(out Corner o) {
       ? `// four faces to a block, as fine as the next smaller ones (engine/mesher.ts, FINER)
   if ((Q.y & ${FINER}u) != 0u) {
     o.uv *= 2.0;
+    o.big *= 0.5;
     o.face.y <<= 1;
     o.big *= 0.5;
   }`
