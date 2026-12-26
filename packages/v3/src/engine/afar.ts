@@ -2,7 +2,7 @@ import type { Area } from './area';
 import { ROUGHLY } from './digits';
 import { EDGED } from './edges';
 import { Tints, Told, type Facts } from './facts';
-import { bind, corners, Program, shows, texture } from './gl';
+import { bind, corners, Program, sets, shows, texture } from './gl';
 import { linear, materialOf } from './materials';
 import { normalize, sides, type Mat4, type Vec3 } from './math';
 import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
@@ -326,7 +326,7 @@ export class Afar {
     this.told.tell(gl, p);
     p.one('u_size', this.size);
     p.many('u_which', this.now.which);
-    gl.enable(gl.CULL_FACE);
+    sets(gl, gl.CULL_FACE, true);
     corners(gl, this.vao);
     const planes = sides(vp);
     for (let i = 0; i < this.cake.length; i++) {
@@ -342,17 +342,17 @@ export class Afar {
 
   /** Draw the sky wherever nothing is yet, in a picture of which this is known. `ways`: to the right, up
    * and ahead, as far as the edges of the picture are. */
-  heaven(facts: Facts, tints: Tints, ways: Float32Array, unit: number): void {
+  heaven(facts: Facts, tints: Tints, ways: Float32Array): void {
     const { gl } = this;
     const p = (this.black ? this.space : this.sky).use();
     facts.tell(gl, p);
     tints.tell(gl, p);
     this.told.tell(gl, p);
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
-    shows(gl, unit, this.black ? this.earth : this.banks);
+    shows(gl, this.units['u_banks']!, this.black ? this.earth : this.banks);
     // (nobody asks for clouds' shade where there is no air)
     if (this.black) shows(gl, this.units['u_clouds']!, this.banks);
-    gl.disable(gl.CULL_FACE);
+    sets(gl, gl.CULL_FACE, false);
     gl.depthFunc(gl.LEQUAL);
     corners(gl, this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

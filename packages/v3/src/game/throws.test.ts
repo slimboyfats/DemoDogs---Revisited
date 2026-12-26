@@ -224,7 +224,7 @@ describe('as long as it is out there', () => {
 test('whoever knows all the rest is told of it once somebody is about there, until they did it', () => {
   const me = set(200);
   const foe = foeOf(stage.game);
-  const knows = new Set(known(9));
+  const knows = new Set([...known(9), 'road']);
   const coach = new Coach(stage.game, knows);
   const says = (hands: Partial<Controls> = {}): string => {
     goes(0.05, hands, foe, () => stage.put(foe, me.x + 320, me.y + 40, 0, 300));

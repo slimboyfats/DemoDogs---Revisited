@@ -36,14 +36,14 @@ export class Below {
     const shows = (look: Handle, x: number, y: number, big: number): void =>
       ring(r, look, [x, y, world.height(x, y)], 1, time, big);
     const is = game.shown();
-    if (is.flying && is.up > LEAST && !me.taken) {
+    if (is.aloof && is.up > LEAST && !me.taken) {
       const to = me.up > SLAM.least ? bout.smash.below(me) : null;
       if (to) shows(this.target, to.x, to.y, BIG.target);
-      else shows(this.own, is.x, is.y, BIG.own);
+      else if (!is.road) shows(this.own, is.x, is.y, BIG.own);
     }
     if (!world.air.slams || me.safe > 0) return;
     for (const v of game.vehicles) {
-      if (v === me || !v.alive || !v.flying || v.up < LEAST || !bout.foes(v, me)) continue;
+      if (v === me || !v.alive || !v.aloof || v.up < LEAST || !bout.foes(v, me)) continue;
       if (bout.smash.below(v)?.who === me) shows(this.target, is.x, is.y, BIG.warns);
     }
   }

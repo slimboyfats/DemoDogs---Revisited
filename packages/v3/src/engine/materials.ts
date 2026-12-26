@@ -253,8 +253,11 @@ const LIST = {
   stripe: { color: '#25262b', rough: 0.45, grain: 0.2 },
   stripeLight: { color: '#f1f0ea', rough: 0.4, grain: 0.06 },
   // the floor of a home, so pale that whoever is of its side stands out on it
-  homeBlue: { color: '#d8e6fa', rough: 1, grain: 0.05 },
-  homeOrange: { color: '#fde6cf', rough: 1, grain: 0.05 },
+  homeWhite: { color: '#f6f9ff', rough: 1, grain: 0.05 },
+  homeBlue: { color: '#c3daf9', rough: 1, grain: 0.05 },
+  homeBlueDeep: { color: '#93bdf4', rough: 1, grain: 0.05 },
+  homeOrange: { color: '#ffdfbf', rough: 1, grain: 0.05 },
+  homeOrangeDeep: { color: '#ffb877', rough: 1, grain: 0.05 },
   /** What lies about to be had (fx/loot.ts). */
   sweetPink: { color: '#ff6fb8', rough: 0.8, grain: 0.05 },
   sweetAqua: { color: '#3fe0d8', rough: 0.8, grain: 0.05 },
@@ -292,6 +295,17 @@ export const shatters = (n: number): boolean => panes[n] === 1;
 
 const leaves = Uint8Array.from([0, ...names.map((n) => ((LIST[n] as Material).leafy ? 1 : 0))]);
 export const leafy = (n: number): boolean => leaves[n] === 1;
+
+/** On which of them blades of grass may stand (engine/blades.ts), by their number: those grow where the ground
+ * is green as it is painted, by the same sum, and it is never painted much greener than what lies there. */
+export const greens = Uint8Array.from([
+  0,
+  ...names.map((name) => {
+    const n = parseInt((LIST[name] as Material).color.slice(1), 16);
+    const green = ((n >> 8) & 255) - Math.max(n >> 16, (n & 255) * 1.25);
+    return green > -5 ? 1 : 0;
+  }),
+]);
 
 const toughness = Float32Array.from([1, ...names.map((n) => (LIST[n] as Material).tough ?? 1)]);
 /** How well a material holds against a blow. */

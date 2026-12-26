@@ -18,7 +18,7 @@ function chip(width: number, height: number): { gl: WebGL2RenderingContext; sent
 }
 /** Twenty points by ten on the page, painted twice as fine, put by the middle of its lower edge. */
 const STAMP: Stamp = { x: 100, y: 60, w: 40, h: 20, wide: 20, high: 10, ox: 10, oy: 10 };
-const UNITS = { u_sheet: 15 };
+const UNITS = { u_signs: 24 };
 
 /** What was sent of one of them. */
 function told(l: Float32Array, i = 0): Record<string, number[]> {

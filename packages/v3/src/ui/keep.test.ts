@@ -34,7 +34,7 @@ test('what they know of how it goes is kept, and who has played for long knows a
   expect(read('{"knows":["drive","smash"],"rounds":7}').knows).toEqual(['drive', 'smash']);
   // from before there was anyone to tell them
   expect(read('{"rounds":1}').knows).toEqual([]);
-  expect(read('{"rounds":7}').knows).toEqual(expect.arrayContaining(['drive', 'home', 'fly']));
+  expect(read('{"rounds":7}').knows).toEqual(expect.arrayContaining(['drive', 'home', 'flip']));
 });
 
 test('what was won to wear is kept, and nobody has any of it at first', () => {

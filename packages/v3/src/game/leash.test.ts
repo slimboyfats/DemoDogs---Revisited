@@ -69,6 +69,16 @@ describe('the leash between whoever drives and a mate', () => {
     expect(on()?.mate).toBe(mate);
   });
 
+  it('lets go of whoever drives up on a road of their own blocks', () => {
+    tied();
+    const { me, game } = stage;
+    const { x, y } = me;
+    me.road = { x, y, z: 60, c: 1, s: 0, way: 0, lifts: 0, high: 60, on: true };
+    game.bout!.leashes!.step(1 / 120);
+    expect(on()).toBeNull();
+    me.road = null;
+  });
+
   it('has all that the mate gets run along it to whoever drives', () => {
     const mate = tied();
     const { me } = stage;

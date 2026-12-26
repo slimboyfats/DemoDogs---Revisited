@@ -138,9 +138,11 @@ export class Leashes {
     return this.game.time < (this.spared.get(o) ?? 0);
   }
 
-  /** Whether two can be on one now. */
+  /** Whether two can be on one now: not while a road of its own blocks takes one of them up over it all (roads.ts), or
+   * the line would hang down from there right before the eyes of whoever drives. */
   private can(a: Vehicle, b: Vehicle, far: number): boolean {
     if (!a.alive || !b.alive || a.taken || b.taken || a.team !== b.team) return false;
+    if (a.road || b.road) return false;
     const off = Math.hypot(a.x - b.x, a.y - b.y);
     return off < far && Math.abs(a.z - b.z) < LONG.higher;
   }

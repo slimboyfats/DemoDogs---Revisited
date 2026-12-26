@@ -60,10 +60,12 @@ const FACTS = {
   u_ice: [68, 2],
   /** Of what wheels leave on the ground: which is laid next, and how many stay. */
   u_age: [70, 2],
+  /** How broad a point of the picture is one block off the eye. */
+  u_broad: [72, 1],
 } as const;
 /** Those of them that are yes or no. */
 const ASKED: ReadonlySet<string> = new Set(['u_tells', 'u_footed', 'u_sides']);
-const ROWS = 18;
+const ROWS = 19;
 
 /** And in which row of the other each colour lies: the light of the day takes six (`LIGHTS` in
  * shaders.ts); what colour shade is beside the light it is taken out of; what colour the air has. */
