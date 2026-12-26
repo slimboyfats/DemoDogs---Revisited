@@ -5,7 +5,7 @@ import { made, STORE, way } from './stocked';
 
 /** The kinds of jobs whose work is put away: those that come out the same each time and take long. */
 const KEPT: ReadonlySet<Job['kind']> = new Set([
-  ...(['thing', 'vehicle', 'beyond', 'lot'] as const),
+  ...(['thing', 'vehicle', 'fine', 'beyond', 'lot'] as const),
 ]);
 /** Whether to look there first. A quick look at the ground from afar is not kept, but whoever is in a
  * hurry for one is given the finer one if that lies there. */

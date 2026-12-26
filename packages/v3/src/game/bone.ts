@@ -39,8 +39,13 @@ const HEAVY = 0.85;
  * one rocket comes after another; and so much of that is forgotten with each second. Whoever did it has it
  * right away if they are that near; else it lies there for anybody. */
 const OFF = { part: 0.1, heals: 0.12, near: 190 } as const;
-/** How it changes hands: in so many seconds, and how high it goes. Or it lies so far off, after some more. */
-const FLIES = { takes: 0.42, up: 70, least: 130, most: 230, lies: 0.8, high: 130 } as const;
+/** How it changes hands: in so many seconds, and how high it goes. Or it lies so far off, after some more. And what a
+ * mate has fetched goes to whoever it did that for `fast`, and up by so much for each block of the way: one sees it
+ * come. */
+const FLIES = {
+  ...{ takes: 0.42, up: 70, least: 130, most: 230, lies: 0.8, high: 130 },
+  ...{ fast: 900, arcs: 0.3 },
+} as const;
 /** For so many seconds nobody can take it off whoever has just got it, and for so many those cannot have it
  * who have just lost it: or it goes to and fro between two of them. Nothing at all is done to one of the people
  * for so long: all that were on the way there come flying at them at that very moment. */
@@ -97,6 +102,8 @@ export class Bone {
   private from = [0, 0, 0] as [number, number, number];
   private to: { readonly x: number; readonly y: number } | null = null;
   private pile: Throw | null = null;
+  /** How far it is thrown to somebody. */
+  private far = 0;
   /** Until when somebody cannot have it who has just lost it. */
   private readonly barred = new WeakMap<Vehicle, number>();
   /** What became of them in this round, for whoever wants to know; and how often whoever drives here had it. */
@@ -385,10 +392,11 @@ export class Bone {
       this.lands(on.x, on.y);
       return;
     }
-    const k = Math.min(1, t / (on ? FLIES.takes : FLIES.lies));
+    const takes = Math.max(FLIES.takes, this.far / FLIES.fast);
+    const k = Math.min(1, t / (on ? takes : FLIES.lies));
     const end = on ? on.z + this.over(on) : 0;
     const [fx, fy, fz] = this.from;
-    const up = Math.sin(k * Math.PI) * (on ? FLIES.up : FLIES.high);
+    const up = Math.sin(k * Math.PI) * (on ? FLIES.up + this.far * FLIES.arcs : FLIES.high);
     [this.x, this.y, this.z] = [
       fx + (to.x - fx) * k,
       fy + (to.y - fy) * k,
@@ -429,8 +437,11 @@ export class Bone {
     const { me } = game;
     this.barred.set(v, game.time + HOLDS.barred);
     if (!this.pile) this.on(v);
-    const near =
-      by?.alive && (pulls || Math.hypot(by.x - this.x, by.y - this.y) < OFF.near) ? by : null;
+    const off = (o: Vehicle): number => Math.hypot(o.x - this.x, o.y - this.y);
+    // what a mate gets who keeps by somebody it fetches for them
+    const whom = by && bout.wings.of(game.who(by));
+    const near = whom?.alive ? whom : by?.alive && (pulls || off(by) < OFF.near) ? by : null;
+    this.far = whom && near === whom ? off(whom) : 0;
     [this.holder, this.pile, this.sore] = [null, null, 0];
     this.told.lost++;
     this.from = [this.x, this.y, this.z];
@@ -438,6 +449,8 @@ export class Bone {
     this.now('flies');
     this.look.off(this.from);
     game.noise('snatch', v.x, v.y, 1);
+    // (it tells them that it has it)
+    if (this.far) game.bark(by!, 1, 'yip');
     if (v === me)
       game.news.push({
         text: near ? `${game.called(near)} TOOK THE BONE` : 'YOU LOST THE BONE',

@@ -15,7 +15,7 @@ import { TRACER } from '../models/shots';
 import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
-import { thing } from '../work/shelf';
+import { isPainted, thing } from '../work/shelf';
 import { type Juts, jutsOf } from '../tricks/gear';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
@@ -34,6 +34,7 @@ import { GARAGE, type Kin, type Make } from './garage';
 import { Feud, type Grudges } from './feud';
 import { evened, fieldOf } from './field';
 import { Finery } from './finery';
+import { besides, Fines, HATTED, lookOf, lookOn, type Look } from './fines';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
 import { Lobs } from './lobs';
@@ -51,7 +52,7 @@ import { shades } from './shade';
 import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
-import { Stocks } from './stocks';
+import { called, Stocks } from './stocks';
 import { Swaps } from './swaps';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
@@ -467,13 +468,18 @@ export class Game {
     this,
     () => this.finery.hats,
     () => this.view.camera(),
-    (v) => this.landed(v, SITS),
+    (v) => {
+      this.fines.sits();
+      this.landed(v, SITS);
+    },
   );
   /** Who shoots off as the lights turn green. */
   readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery: Finery;
+  /** What is looked at from right before it is there in smaller blocks as well, if the page says so. */
+  fines: Fines;
   /** What is whose, for all to see. */
   readonly sides = new Sides(this);
   readonly deeds = new Deeds();
@@ -509,6 +515,10 @@ export class Game {
   /** Whether what goes on before the eyes of whoever drives comes one after another, and what is said is
    * about them (stage.ts, matters.ts): told not to by `?calm=none` (`calms`). */
   calm = true;
+  /** Whether whoever drives and a mate are on one leash (leash.ts): `?leash=none` (`leashed`). */
+  leash = true;
+  /** Whether each of three rivals is there for something else (jobs.ts): `?jobs=none` (`jobbed`). */
+  jobs = true;
   /** How many whoever plays alone in an arena wants there to be, if they say so (field.ts). */
   crowd: number | null = null;
   /** Whether what matters stands out in the picture and all else steps back (fx/loot.ts, `Effects.matters`):
@@ -531,6 +541,7 @@ export class Game {
     this.finery = new Finery(this);
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
+    this.fines = new Fines(pool);
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
     this.pieces = new Pieces(r);
     const wet = (x: number, y: number): number => this.world.wet(x, y);
@@ -706,6 +717,16 @@ export class Game {
     return (this.bones && !this.lacks('bone')) || this.party !== null;
   }
 
+  /** And for the leash. */
+  get leashed(): boolean {
+    return this.leash || this.party !== null;
+  }
+
+  /** And for what each of the rivals is there for. */
+  get jobbed(): boolean {
+    return this.jobs || this.party !== null;
+  }
+
   /** Whether rounds are easy to follow. `?calm=none` is for whoever plays by themselves, as that is. */
   get calms(): boolean {
     return this.calm || this.party !== null;
@@ -854,6 +875,9 @@ export class Game {
     this.news.length = 0;
     this.view.jump();
     this.stocks.strips((m) => this.finery.coat(m), this.swaps.stays);
+    if (!bout) return;
+    this.fines.drives(this.r, this.driving());
+    this.fines.may([...besides(this.mark.make, this.finery.mine.paint), ...HATTED]);
   }
 
   /** Whether the one here wears what it has for its trick. */
@@ -947,6 +971,7 @@ export class Game {
     this.fresh = false;
     this.since = -Infinity;
     this.view.near = false;
+    this.fines.leaves(this.r, lookOn(this.me, this.finery.head(this.me)));
     this.races++;
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
@@ -963,6 +988,7 @@ export class Game {
       }
       if (!bout.tricks.row(v) && !bare) this.arms.give(v, 'missile', ARMED.first);
     }
+    this.fines.drives(this.r, this.driving(), true);
     // whoever was picked a moment ago is down by now
     this.swaps.clear();
     this.starts.begins();
@@ -1265,6 +1291,8 @@ export class Game {
     this.ears.step(this.dt, tick);
     this.view.step(this.dt);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
+    // (in a moment one looks at whoever people drive from near by, whatever they have on their heads then)
+    if (this.bout?.over && !this.late) this.fines.readies([...this.looks(this.people), ...HATTED]);
     if (this.bout?.over && (this.late += STEP) > CUTS) this.stacks = new Stacks(this);
   }
 
@@ -2961,11 +2989,48 @@ export class Game {
     return area;
   }
 
+  /** What light bends over in this picture: everybody in a round of an arena, and whoever stands right before the eye
+   * in finer blocks as well, which are those that people drive, and when a cup is over everybody. */
+  private finer(): Renderer['finer'] {
+    const { r, fines, finery, podium, stacks, swaps } = this;
+    if (!this.bout) return null;
+    if (stacks || !(this.view.near || podium)) return fines.fights(r);
+    const all = podium ? this.vehicles : this.people;
+    return fines.stands(r, [...all.map((v) => lookOn(v, finery.head(v))), ...swaps.looks]);
+  }
+
+  /** What there will be to be seen of them from near by when no round is on, and of a make if whoever is here
+   * picks that. */
+  looks(all: readonly Vehicle[]): Look {
+    const { finery } = this;
+    return all.flatMap((v) =>
+      lookOf(v.name as Make, finery.head(v), called(v.name, finery.coat(v.name), null)),
+    );
+  }
+
+  wears(make: Make): Look {
+    const { hat, paint } = this.finery.mine;
+    return lookOf(make, hat, called(make, paint && isPainted(make, paint) ? paint : null, null));
+  }
+
+  /** All that is to be seen of whoever is in a round, the one here first. */
+  private driving(): Look {
+    const { finery, me, vehicles } = this;
+    return [me, ...vehicles.filter((v) => v !== me)].flatMap((v) =>
+      lookOf(
+        v.name as Make,
+        finery.head(v),
+        called(v.name, finery.coat(v.name), this.sides.coat(v)),
+      ),
+    );
+  }
+
   draw(cam: Camera): void {
     const { r } = this;
     if (this.bout && !r.mirror.there) this.world.mirrors();
     const area = this.prepare(cam);
     r.prepare(cam);
+    r.finer = this.finer();
     const { me } = this;
     const mine = this.shown();
     Object.assign(r.hole, {
@@ -3004,7 +3069,7 @@ export class Game {
         heap.shine = this.bout?.bone?.shines(v) ?? 0;
         r.flash(Math.max(heap.flash, heap.shine));
       }
-      rig.draw(r, v.running);
+      rig.draw(r, v === me ? this.ears.lays(v.running) : v.running);
       r.flash(0);
       if (v === me) this.ears.wears(is);
       if (v.alive) load?.draw(r, is, this.sides.of(v));

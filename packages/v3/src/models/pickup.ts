@@ -31,7 +31,7 @@ const roof = (x: number): number =>
       ? CAB.roof - 2
       : x < 40
         ? CAB.roof
-        : CAB.roof - 1 - Math.floor((x - 40) * 1.15);
+        : CAB.roof - 0.501 - (x - 40) * 1.15;
 
 function body({ paint, dark, number }: PickupPaint): Volume {
   const v = new Volume(L + 3, W + 4, 38);
@@ -70,7 +70,7 @@ function body({ paint, dark, number }: PickupPaint): Volume {
       if (was || z < BELT || z > top) return was;
       const h = z < 23 ? 12.5 : z < 27 ? 12 : 11;
       if (a > h) return 0;
-      if (x > 40 && z > top - 1.3) return a > h - 1.4 ? paint : M.glass;
+      if (x > 40 && z > top - 1) return a > h - 1.4 ? paint : M.glass;
       if (z > CAB.roof - 1) return paint;
       if (x < CAB.back + 2) return within(z, 21, 27) && a < 9 ? M.glass : paint;
       if (a < h - 1) return M.seam;

@@ -46,9 +46,11 @@ describe('the giant wheel', () => {
   };
   /** Somebody is held so far along that way, everybody else where nobody goes. */
   const waits = (v: Vehicle, a: number, far: number, seconds: number): void => {
+    let thrown = false;
     for (let t = 0; t < seconds && v.alive && wheel().bound !== null; t += 0.05) {
       // until it is thrown out of there
-      if (t < 0.1 || Math.hypot(v.vx, v.vy) < 100) {
+      thrown ||= t > 0.1 && Math.hypot(v.vx, v.vy) > 100;
+      if (!thrown) {
         stage.put(v, Math.cos(a) * far, Math.sin(a) * far, a);
         // on its wheels: one that is in the air flips out of the way
         v.z = 0;

@@ -1,4 +1,5 @@
 import { bestOf, comes, type Cup } from '../game/cup';
+import { besides, coatsFor, HATTED } from '../game/fines';
 import type { Game } from '../game/game';
 import { MAKES, type Make } from '../game/garage';
 import { Locker, type Stash } from '../game/locker';
@@ -14,6 +15,7 @@ import {
   type Sort,
   type Where,
 } from '../game/prizes';
+import { called } from '../game/stocks';
 import type { Pool } from '../work/pool';
 import { fill, inPaint, isPainted } from '../work/shelf';
 import { $, el, HAT, sign } from './dom';
@@ -118,8 +120,13 @@ export class Dressing {
   set open(on: boolean) {
     if (on === this.open) return;
     $('#picker').classList.toggle('dressing', on);
-    if (on) this.wardrobe.opens(this.game.mark.make);
-    else {
+    if (on) {
+      // whatever they try on is there from near by, the hats first
+      const { fines, mark } = this.game;
+      fines.readies(HATTED);
+      fines.may([...coatsFor(mark.make), ...besides(mark.make)]);
+      this.wardrobe.opens(mark.make);
+    } else {
       this.wardrobe.shuts();
       this.game.view.chase.fitting = null;
       this.wears();
@@ -149,7 +156,9 @@ export class Dressing {
   private async painted(paint: Paint | null): Promise<void> {
     const { game, pool } = this;
     const { make } = game.mark;
+    const fine = game.fines.soon([called(make, paint, null)]);
     if (paint) await fill(pool, [inPaint(make, paint)], () => undefined);
+    await fine;
     // by now one may look at something else
     if (!game.waiting || game.finery.mine.paint !== paint || game.mark.make !== make) return;
     if (game.finery.coat(make) !== paint) this.page.paints();

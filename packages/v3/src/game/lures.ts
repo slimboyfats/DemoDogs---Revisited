@@ -42,7 +42,7 @@ export class Lure {
   step(dt: number): void {
     const { game, bout } = this;
     const { me } = game;
-    // (first it comes down itself)
+    // (one that was picked comes down first)
     if (!me.load || game.swaps.on) return;
     this.left -= dt;
     if (this.left <= 0) {

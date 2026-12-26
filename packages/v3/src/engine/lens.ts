@@ -35,6 +35,9 @@ export interface Through {
 export const BENDS = 4;
 /** How often what shines is halved, the first time to a quarter: that is how far it runs. */
 const LEVELS = 5;
+/** And what has run over stays as it is for so many milliseconds: where pictures come twice as quickly as on most
+ * screens it is worked out for every other one. It is soft, so nobody sees that it is of the one before. */
+export const SPILT = 12;
 /** Points smoothed out of so many, where they do not tell of their edges. */
 const SAMPLES = 4;
 /** The ways a picture is shown (`lensFS`). */
@@ -66,12 +69,16 @@ export class Lens {
   private high = 0;
   private w = 0;
   private h = 0;
+  /** When what shines ran over last, by the page's clock: never yet where the place is new. */
+  private spilt = -Infinity;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly units: Readonly<Record<'u_from' | 'u_own' | 'u_lit', number>>,
     /** Whether its edges are smoothed. */
     smooth: boolean,
+    /** For how long what has run over stays as it is: 0 where every picture is to be all its own. */
+    private readonly stays: number,
   ) {
     const make = (name: string, fs: string, vs = SHEET_VS): Program =>
       new Program(gl, name, vs, fs, units);
@@ -111,6 +118,7 @@ export class Lens {
       this.high = high;
       this.tells = tells;
       this.place = this.make(wide, high, tells ? 0 : this.samples);
+      this.spilt = -Infinity;
     }
     this.w = Math.min(w, wide);
     this.h = Math.min(h, high);
@@ -170,11 +178,17 @@ export class Lens {
     this.place = null;
   }
 
-  /** What was drawn goes to the screen. `all`: by every way there is, as they are to be made ready. */
-  close(through: Through | null, all = false): void {
+  /** Something has just begun to shine: that runs over in the very next picture. */
+  flares(): void {
+    this.spilt = -Infinity;
+  }
+
+  /** What was drawn goes to the screen, at that time by the page's clock. `all`: by every way there is, as they
+   * are to be made ready. */
+  close(through: Through | null, now: number, all = false): void {
     const { gl, place, w, h, wide, high, programs, units, tells } = this;
     if (!place) return;
-    const { many, flat, down, up } = place;
+    const { many, flat, up } = place;
     for (const what of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE]) sets(gl, what, false);
     // nobody asks again how far off it all was: a phone need not carry that to its memory
     gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
@@ -187,28 +201,10 @@ export class Lens {
     corners(gl, this.empty);
     /** Which part of it there is something in, and where the last points of that are. */
     const part = [w / wide, h / high, (w - 0.5) / wide, (h - 0.5) / high] as const;
-    const onto = (t: Target, p: Program, from: WebGLTexture): Program => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
-      gl.viewport(0, 0, t.w, t.h);
-      shows(gl, units.u_from, from);
-      return p.use();
-    };
     const lay = (): void => gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const spill = onto(down[0]!, programs.spill, flat.tex);
-    spill.one('u_told', tells ? 1 : 0);
-    spill.four('u_part', ...part);
-    spill.four('u_point', 1 / wide, 1 / high, w - 1, h - 1);
-    lay();
-    for (let i = 1; i < LEVELS; i++) {
-      onto(down[i]!, programs.halve, down[i - 1]!.tex);
-      lay();
-    }
-    let last = down[LEVELS - 1]!;
-    for (let i = LEVELS - 2; i >= 0; i--) {
-      shows(gl, units.u_lit, down[i]!.tex);
-      onto(up[i]!, programs.join, last.tex);
-      lay();
-      last = up[i]!;
+    if (all || now - this.spilt >= this.stays) {
+      this.spilt = now;
+      this.spills(place, part);
     }
     shows(gl, units.u_own, flat.tex);
     const own = w === wide && h === high;
@@ -227,7 +223,7 @@ export class Lens {
     const calm = tells && ways.some(between);
     if (calm) {
       const to = (place.calm ??= colorTarget(gl, wide, high));
-      const p = onto(to, programs.calm, flat.tex);
+      const p = this.onto(to, programs.calm, flat.tex);
       gl.viewport(0, 0, w, h);
       only(own && box ? grown(box, Math.ceil(PRESSES * high) + 2, w, h) : [0, 0, w, h]);
       p.four('u_part', ...part);
@@ -255,6 +251,41 @@ export class Lens {
       lay();
     }
     if (box) only(null);
+  }
+
+  /** Have a program at work that draws all of one of its pictures out of another. */
+  private onto(t: Target, p: Program, from: WebGLTexture): Program {
+    const { gl, units } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.viewport(0, 0, t.w, t.h);
+    shows(gl, units.u_from, from);
+    return p.use();
+  }
+
+  /** What shines in the picture is taken out of it, halved and halved again, and put together from the
+   * coarsest up. */
+  private spills(
+    { flat, down, up }: Place,
+    part: readonly [wide: number, high: number, right: number, above: number],
+  ): void {
+    const { gl, w, h, wide, high, programs, units, tells } = this;
+    const lay = (): void => gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const spill = this.onto(down[0]!, programs.spill, flat.tex);
+    spill.one('u_told', tells ? 1 : 0);
+    spill.four('u_part', ...part);
+    spill.four('u_point', 1 / wide, 1 / high, w - 1, h - 1);
+    lay();
+    for (let i = 1; i < LEVELS; i++) {
+      this.onto(down[i]!, programs.halve, down[i - 1]!.tex);
+      lay();
+    }
+    let last = down[LEVELS - 1]!;
+    for (let i = LEVELS - 2; i >= 0; i--) {
+      shows(gl, units.u_lit, down[i]!.tex);
+      this.onto(up[i]!, programs.join, last.tex);
+      lay();
+      last = up[i]!;
+    }
   }
 }
 

@@ -32,13 +32,7 @@ const half = (x: number): number => (x < 1 || x > 63 ? 12 : 13);
 /** The cabin: a long slope up from the boot, level, and a steeper one down to the bonnet. */
 const ROOF = 21;
 const roof = (x: number): number =>
-  x < 7 || x > 41
-    ? 0
-    : x < 19
-      ? 15 + Math.floor((x - 7) / 2)
-      : x < 32
-        ? ROOF
-        : ROOF - 1 - Math.floor((x - 32) / 1.7);
+  x < 7 || x > 41 ? 0 : x < 19 ? 14.5 + (x - 7) / 2 : x < 32 ? ROOF : ROOF - 0.501 - (x - 32) / 1.7;
 
 function body({ paint, dark, stripe, number }: CarPaint): Volume {
   const v = new Volume(L + 1, W + 2, 26);
