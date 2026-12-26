@@ -40,6 +40,8 @@ const LAWN = 1500;
 /** What stands of it bends under what drives: right under a wheel, so many blocks about it, and in
  * the wake of what glides over it. */
 const BENDS = { wheel: 1.5, soft: 7, glide: 14 } as const;
+/** Half as broad is what a wheel tears out of the ground. */
+const TORN = 7.5;
 /** Where a tank's tracks run, how broad they are and how far behind its middle they end. */
 const TREAD = { off: 17, wide: 6, back: -30 } as const;
 
@@ -72,11 +74,11 @@ export class Tracks {
     this.marks.lasts = is ? LAWN : this.marks.most;
   }
 
-  /** A vehicle has gone a little further. */
-  step(v: Vehicle): void {
+  /** A vehicle has gone a little further. `tears`: the ground comes off under its wheels. */
+  step(v: Vehicle, tears = false): void {
     const { kind, feet } = v.spec;
     if (this.lawn && v.z < 6 && v.alive) this.bends(v);
-    if (kind === 'mech' || kind === 'hover') return;
+    if (!tears && (kind === 'mech' || kind === 'hover')) return;
     let l = this.traces.get(v);
     if (!l) this.traces.set(v, (l = [null, null, null, null]));
     if (!v.alive || v.flying || v.wet || v.z > 3 || v.z < -3) {
@@ -87,6 +89,11 @@ export class Tracks {
     const s = Math.sin(v.a);
     const at = (i: number, x: number, y: number, wide: number, dark: number, what: number): void =>
       this.trace(l, i, v.x + c * x - s * y, v.y + s * x + c * y, wide, dark, what);
+    if (tears) {
+      l[0] = l[1] = null;
+      for (const i of [2, 3]) at(i, feet[i]!.x, feet[i]!.y, TORN, 1, MARK.torn);
+      return;
+    }
     if (kind === 'tank') {
       const dark = 0.34 + Math.min(0.4, Math.abs(v.spin) * 0.22);
       for (const [i, side] of [-TREAD.off, TREAD.off].entries())
@@ -148,6 +155,8 @@ export class Tracks {
     dark: number,
     what: number,
   ): void {
+    // a furrow is a stretch of its own
+    if (l[i] && (l[i].what % 4 === MARK.torn) !== (what === MARK.torn)) l[i] = null;
     const t = l[i];
     if (dark < 0.08) {
       l[i] = null;
@@ -167,9 +176,10 @@ export class Tracks {
     const grass = GRASS.has(top);
     const ice = ICE.has(top);
     const on = grass ? what + MARK.grass : ice ? what + MARK.ice : what;
-    const is = LOOSE.has(top) ? MARK.earth : on;
+    const torn = what === MARK.torn && !ice;
+    const is = torn ? what : LOOSE.has(top) ? MARK.earth : on;
     const broad = ice ? wide * SCRATCH : wide;
-    const stretch = marks.lay(x, y, x, y, broad, grass ? dark * PRESSED : dark, is);
+    const stretch = marks.lay(x, y, x, y, broad, grass && !torn ? dark * PRESSED : dark, is);
     l[i] = { stretch, x, y, dark, what: is, way: null };
   }
 }
