@@ -39,6 +39,8 @@ export interface Page {
   paints(): void;
   /** What one wears is to be told to those who play together. */
   told(wears: string): void;
+  /** Whether there is a tip to be read just now. */
+  reads(): boolean;
 }
 
 /** Something to be told beside the count: a picture, a small line and one to be read, for so many
@@ -170,7 +172,7 @@ export class Dressing {
   // ---- winning it
 
   /** Off they go: nothing was won yet, and this is what there is to win there; or, as there is to be one
-   * thing to read at a time, what there is to be told instead of that. */
+   * thing to read at a time, what there is to be told instead of that, or neither if a tip stands there. */
   begins(first: Word | null = null): void {
     this.open = false;
     this.got = [];
@@ -270,6 +272,7 @@ export class Dressing {
       this.t = 0;
       return;
     }
+    if (!now.won && !this.t && this.page.reads()) return void this.words.shift();
     const [before, long] = [this.t, rest.length ? Math.min(now.long, TELLS.more) : now.long];
     if (!before || !box.childElementCount) box.replaceChildren(this.word(now));
     this.t += ms;

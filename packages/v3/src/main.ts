@@ -38,7 +38,7 @@ import { Online, type Told } from './online';
 import { Board } from './ui/board';
 import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
-import { Dressing } from './ui/dressing';
+import { Dressing, type Word } from './ui/dressing';
 import { between, dare, dares } from './ui/feud';
 import { Firsts } from './ui/firsts';
 import { Ghost } from './ui/ghost';
@@ -513,7 +513,13 @@ async function play(open: Site): Promise<void> {
     keeps: () => keep(set),
     paints: () => (online ? online.anew() : game.lineUp(game.mark.make, heat())),
     told: (wears) => online?.room.be({ wears }),
+    reads: () => $('#tip').textContent !== '',
   });
+  /** What there is to read as they set out: who is after them, or else a tip, or what there is to win. */
+  const tellsFirst = (first: Word | null): void => {
+    coach.dared = first !== null;
+    dressing.begins(first);
+  };
   dressing.none = () => !game.box.whole;
   const pick = (make: Make = game.mark.make): void => {
     parks();
@@ -527,7 +533,7 @@ async function play(open: Site): Promise<void> {
     const stands = game.waiting && game.mark.make === make && !game.bout?.lure;
     if (!stands) game.lineUp(make, heat());
     game.begin(laps);
-    dressing.begins(dare(game));
+    tellsFirst(dare(game));
     announces();
     document.body.classList.toggle('unpacks', !game.box.whole);
     if (query.has('auto')) game.autopilot = auto(game);
@@ -796,7 +802,7 @@ async function play(open: Site): Promise<void> {
       begins: (first) => {
         void wipe.off();
         drives();
-        dressing.begins(first);
+        tellsFirst(first);
         announces();
       },
       stands: (tally) => {

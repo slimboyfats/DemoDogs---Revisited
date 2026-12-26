@@ -264,6 +264,8 @@ interface Told {
 export class Coach {
   /** Whether they have a gamepad in their hands. */
   pad = false;
+  /** Whether a word on who is after them stands there as they set out: there is one thing to read at a time. */
+  dared = false;
   private of: Bout | null = null;
   private told: Told | null = null;
   private rests = 0;
@@ -362,7 +364,8 @@ export class Coach {
     const { lesson, at, from } = told;
     const { counts, by = 1 } = lesson;
     const done = counts !== undefined && counts(this.game, bout) - from >= by;
-    const for_ = clock - Math.max(at, 0);
+    // (how one drives is of use once one can)
+    const for_ = clock - (lesson.id === 'drive' ? Math.max(at, 0) : at);
     const over = lesson.until?.(this.game) ?? false;
     // (what nobody had the time to read comes again)
     if (over && !done) return this.stops(clock);
@@ -385,7 +388,7 @@ export class Coach {
 
   private finds(clock: number, bout: Bout): void {
     const { game, knows, now, rests } = this;
-    if (clock < rests - this.pause + GREAT.rests) return;
+    if (clock < rests - this.pause + GREAT.rests || (this.dared && clock < 0)) return;
     if (game.calms && now.size >= CALM.most) return;
     const fits = (l: Lesson): boolean =>
       !knows.has(l.id) &&

@@ -190,6 +190,24 @@ describe('who has just begun to unpack it', () => {
 });
 
 describe('who has played a few rounds', () => {
+  it('has one thing to read as they set out: who is after them comes before any tip', () => {
+    const { game } = blankGame('bruiser', undefined, 'arena');
+    const coach = new Coach(game, new Set(['drive', 'smash', 'home', 'bone']));
+    const counted = (dared: boolean): Set<string> => {
+      game.lineUp('bruiser');
+      coach.dared = dared;
+      game.begin(1);
+      const said = new Set<string>();
+      while (!game.race.running) {
+        game.step(idle());
+        said.add(coach.says(false));
+      }
+      return said;
+    };
+    expect([...counted(false)]).toEqual([expect.stringContaining('BULL RUSH')]);
+    expect([...counted(true)]).toEqual(['']);
+  });
+
   it('knows how it goes, and is told what an arena has that is there nowhere else', () => {
     expect(known(2)).toEqual([]);
     const knows = new Set(known(3));
