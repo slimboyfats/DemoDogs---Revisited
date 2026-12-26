@@ -714,6 +714,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   before evenness and leaves alone for a while what was too sharp; it `rests` at 60 while there is only something to
   pick or to read (30 once nobody has touched that for half a minute), and no more than four million points are ever drawn
   (`POINTS` in main.ts).
+- **A V3 picture that is late is made up for at once, not a second later** (src/pace.ts; Joel: "not so smooth", 18 to 44 pictures
+  a second for three seconds after GO). Where a fast screen gets a picture each time and four or five of twelve are late, it is every
+  other one from the next on (`TOO`), also for who asked for 120; all of them are tried again once there was room for some seconds
+  (`AGAIN`), ever less often if that comes to nothing. While even those are late, less of what is done by and by comes into each (`spare`,
+  which `Kept` goes by; the ground right before the eye always comes, and with a quarter of it what is missing is 450 blocks off).
+  Judge a change by made-up phones first, as this container cannot be late the way a phone is: `tools/w/pace` in the shared folder
+  (`sim3.ts` one like Joel's, `sixty.ts` nine slow ones, with a chip that works on while the last picture is shown and one that waits for
+  the screen: a rule that only gave up sharpness where that helped left half of those at thirty a second).
 - **V3's page only shows and asks**: the game says what happened in `news` (words) and `noises` (sounds), emptied once
   a frame. The screens are plain DOM over the picture (`src/ui/`: picker, lobby, sheet, hud, map, names, board, logo; page.css;
   `keep.ts` for what is remembered; not what one reads in a round of an arena: engine/signs.ts) and the picking screen is the grid itself seen from near (`View.near`; in the arena
