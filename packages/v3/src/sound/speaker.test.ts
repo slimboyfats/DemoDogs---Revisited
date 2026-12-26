@@ -213,10 +213,15 @@ test('all else gives way while something comes at whoever drives, and the tune a
     s.sound.engines(game, EAR);
     return [rest, tune].map((n) => n.param.setTargetAtTime.mock.calls.at(-1)![0]);
   };
-  expect(at()).toEqual([1, 1]);
+  const [, plays] = at();
+  expect(plays).toBeGreaterThan(0);
+  expect(at()).toEqual([1, plays]);
   heed = { x: -300, y: 0, near: 0, barks: 0 };
   // somebody it only has a look at
-  expect(at()).toEqual([1, 1]);
+  expect(at()).toEqual([1, plays]);
+  // it gives way to the tune as well
+  s.sound.hear([{ what: 'home', x: 10, y: 0, loud: 1, voice: 100 }], EAR);
+  expect(at()[0]).toBeLessThan(0.8);
   heed = { x: -300, y: 0, near: 0.5, barks: 0 };
   const [half, none] = at();
   expect(half).toBeLessThan(0.8);

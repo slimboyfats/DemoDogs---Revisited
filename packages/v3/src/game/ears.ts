@@ -12,10 +12,13 @@ const HEARS = { shot: 1.9, great: 2.6, foe: 1.3 } as const;
 /** Somebody drives right at one: nearer by so much a second, themselves that fast, and past the middle of
  * one's vehicle by no more than this; and no higher up or lower down. */
 const COMES = { nearer: 240, fast: 200, by: 50, high: 40 } as const;
-/** The picture leans back for whatever is heard, and for somebody that near who comes nearer and would get
+/** The picture leans back for whatever is heard, and for somebody who is `NEAR`, comes nearer and would get
  * so near, all of it only if one does not see them: for so many seconds after the last of it, and not again
  * within so many of when it began, or it would be to and fro. */
-const LEANS = { near: 600, nearer: 60, by: 200, holds: 1.6, apart: 5 } as const;
+const LEANS = { nearer: 60, by: 200, holds: 1.6, apart: 5 } as const;
+/** So near. Where all the others are against one there is nearly always somebody, and what leans back for a
+ * quarter of the time is no warning any more. */
+const NEAR = { teams: 600, solo: 450 } as const;
 /** The one bark comes so many seconds before it is there, where one falls as fast as on earth: a jump
  * pressed from then on until `late` gets one over nearly all there is. What is heard later than `least`
  * before is too late for anybody who has to hear it first. One jump is good for all that would have been
@@ -197,7 +200,7 @@ export class Ears {
     leans = this.hears(spot, arms.catches(me), HEARS.shot, false) || leans;
     leans = this.hears(spot, bout.great?.comes(me), HEARS.great, false) || leans;
     leans = this.hears(spot, bout.bone?.comes(me), HEARS.foe, true) || leans;
-    let nearest: number = LEANS.near;
+    let nearest: number = NEAR[bout.rules];
     let tail: Vehicle | null = null;
     for (const o of game.vehicles) {
       if (!bout.foes(me, o) || !o.alive || o.away || o.taken) continue;

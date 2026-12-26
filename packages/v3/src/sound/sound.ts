@@ -21,13 +21,15 @@ const OTHERS = 2;
 /** How loud their own is as something changes about how they drive, and what it goes down to within so
  * many seconds of the same: nobody listens to it then, and it lies over all else there is to hear. What
  * is a change: so many blocks a second more or less. */
-const OWN = { fresh: 0.2, stale: 0.1, lasts: 0.9, more: 70 } as const;
+const OWN = { fresh: 0.18, stale: 0.09, lasts: 0.9, more: 70 } as const;
 /** And how loud others are close by: in an arena one is to hear who it is that comes. */
 const THEIRS = { any: 0.13, foe: 0.2, mate: 0.07 } as const;
 /** All else goes down by so many decibels while something comes at the driver, the more the nearer it is,
- * and by so many more for the bark that says when to jump: what matters is not made louder than all
- * there is, the rest gives way to it. */
-const DIPS = { near: 5, barks: 6 } as const;
+ * by so many more for the bark that says when to jump, and by so many while there is a tune at home: what
+ * matters is not made louder than all there is, the rest gives way to it. */
+const DIPS = { near: 5, barks: 6, tune: 4 } as const;
+/** How much of all there is goes on from where it comes together. */
+const LEVEL = 0.5;
 /** How loud the dog at the wheel growls: as it first hears something, and by the time that is there. */
 const GROWLS = [0.16, 0.62] as const;
 /** Seconds between two of a kind: closer together they are one sound. */
@@ -215,7 +217,7 @@ export class Sound {
    * driver and may not be missed. */
   private readonly rest: GainNode;
   private readonly calls: GainNode;
-  /** The tune at home, which holds its breath as soon as something comes. */
+  /** The tune at home: the rest gives way to that too, and it holds its breath as soon as something comes. */
   private readonly tune: GainNode;
   /** Where the great noises go: through a wall, and out into the forest and back. */
   private readonly big: GainNode;
@@ -271,14 +273,15 @@ export class Sound {
     slowly(this.ears.frequency);
     squash.connect(this.ears).connect(this.out).connect(ac.destination);
     this.dry = ac.createGain();
-    this.dry.gain.value = 0.5;
+    this.dry.gain.value = LEVEL;
     this.rest = ac.createGain();
     this.dry.connect(this.rest).connect(squash);
     // past all that: no blast is to push it down
     this.calls = ac.createGain();
     this.calls.connect(this.ears);
     this.tune = ac.createGain();
-    this.tune.connect(this.dry);
+    this.tune.gain.value = LEVEL;
+    this.tune.connect(squash);
     this.hiss = Sound.hiss(ac);
     const echo = ac.createConvolver();
     echo.buffer = this.forest();
@@ -1656,12 +1659,14 @@ export class Sound {
    * on that side, and the rest gives way. */
   private warns(game: Game, { x, y, a }: Ear, t: number): void {
     const { heed } = game.ears;
-    const { growl, rest, tune } = this;
+    const { growl, rest, tune, song } = this;
+    const dips = (by: number, soon: number): unknown =>
+      rest.gain.setTargetAtTime(10 ** (-by / 20), t, soon);
     // whom it only has a look at is not worth a growl yet
     if (!heed?.near) {
       growl.quiet(t);
-      rest.gain.setTargetAtTime(1, t, 0.16);
-      tune.gain.setTargetAtTime(1, t, 0.3);
+      dips(t < song.until ? DIPS.tune : 0, 0.16);
+      tune.gain.setTargetAtTime(LEVEL, t, 0.3);
       return;
     }
     const { near, barks } = heed;
@@ -1671,8 +1676,7 @@ export class Sound {
     // no dog growls and barks at once
     const loud = (first + (last - first) * near) * (1 - barks);
     growl.run(near, side, GARAGE[game.me.name].voice, loud, t);
-    const down = DIPS.near * near + (barks > 0 ? DIPS.barks : 0);
-    rest.gain.setTargetAtTime(10 ** (-down / 20), t, barks > 0 ? 0.02 : 0.1);
+    dips(DIPS.near * near + (barks > 0 ? DIPS.barks : 0), barks > 0 ? 0.02 : 0.1);
     tune.gain.setTargetAtTime(0, t, 0.05);
   }
 
@@ -1693,7 +1697,8 @@ export class Sound {
     const t = this.now;
     if (!this.due(t)) return;
     for (const e of [this.own, ...this.others, this.crowd, this.organ, this.growl]) e.quiet(t);
-    for (const g of [this.rest, this.tune]) g.gain.setTargetAtTime(1, t, 0.1);
+    this.rest.gain.setTargetAtTime(1, t, 0.1);
+    this.tune.gain.setTargetAtTime(LEVEL, t, 0.1);
   }
 }
 

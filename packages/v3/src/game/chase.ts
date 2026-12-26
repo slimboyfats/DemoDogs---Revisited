@@ -50,9 +50,11 @@ const LOADED = { off: 0.34, tilt: 0.05, in: 1.3 } as const;
 const CARRIED = { off: 0.3, in: 2.2 } as const;
 /** For what comes from where one does not see it (`Ears`) it leans back: it goes so many blocks back, which
  * shows most of what is behind, and is so much further off, and so much of that less with a full load, as it
- * is further off for that already. Half a second to get there and more than one to come back, softly at both
- * ends; and it neither turns for it nor looks down more: that is what makes one sick. */
-const LEANS = { back: 75, off: 0.2, loaded: 0.4, in: 7.5, out: 3.4 } as const;
+ * is further off for that already. A phone held upright sees so little to the sides that it goes so much
+ * further off there, for each time that it stands as far off as others. Half a second to get there and more
+ * than one to come back, softly at both ends; and it neither turns for it nor looks down more: that is what
+ * makes one sick. */
+const LEANS = { back: 75, off: 0.2, upright: 0.15, loaded: 0.4, in: 7.5, out: 3.4 } as const;
 /** With its back to the wall the eye goes up and comes nearer instead of through that: how much of
  * each at the most. It stays so far off the boards; from so high up on, and wholly from so much
  * higher, it may stand over the heads of those behind them, as far out as that. So many seconds
@@ -262,14 +264,15 @@ export class Chase {
     const [c, s] = [Math.cos(this.a), Math.sin(this.a)];
     // the first few of them do the most to it
     const full = this.load * (1.6 - 0.6 * this.load);
+    // a phone held upright sees little to the sides: it stands further off
+    const wide = Math.max(1, 1.15 / aspect);
+    const leans = (LEANS.off + LEANS.upright * (wide - 1)) * lean;
     const k =
       zoom *
       (1 + OPENS.by * this.open) *
       (1 + (BOOSTS.off - 1) * this.rush) *
-      (1 + LOADED.off * full + LEANS.off * lean * (1 - LEANS.loaded * full)) *
+      (1 + LOADED.off * full + leans * (1 - LEANS.loaded * full)) *
       (1 + CARRIED.off * this.far);
-    // a phone held upright sees little to the sides: it stands further off
-    const wide = Math.max(1, 1.15 / aspect);
     const before = BEFORE * k - LEANS.back * lean;
     return {
       at: [

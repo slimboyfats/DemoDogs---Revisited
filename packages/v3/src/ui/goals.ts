@@ -48,7 +48,7 @@ const LETS = 3;
 const COMES = { from: 2.6, arms: 1.9, blinks: 5 } as const;
 /** Where the dog at the wheel hears it (`Ears`) that sign is there all the while, and the bigger the nearer
  * it is: from so big, so much more as it is there, and so much on top of that while there is a bark. */
-const GROWS = { from: 0.7, by: 0.7, barks: 0.5 } as const;
+const GROWS = { from: 0.6, by: 0.5, barks: 0.35 } as const;
 
 /**
  * Shows the one thing there is to go for now in an arena, or on a mission all the things that have to go:
