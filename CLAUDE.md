@@ -316,7 +316,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Nothing of it is see-through, so nothing has to be sorted. What burns cools from its middle outwards (`cools`: white, gold,
   orange, red, soot, then the smoke it is made of); dust has the colour of the ground there (`fx.dusts`). What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
-  out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`).
+  out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`), and where one slides
+  it is torn open (`MARK.torn`: whole blocks are gone).
   A loose cube never looks bigger, or longer, than a small part of the picture, however near to the eye it flies (nor a raid's
   plane and bombs: `LOOMS` in game/raids.ts), and from behind none of them, nor any smoke, hides the driver's own vehicle: what flies between that and the eye gets small (`CUBE` in
   shaders.ts, `Renderer.hole.clear`). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
@@ -366,7 +367,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a while what
   they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute; a new thing
   of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their time). The
-  boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between
+  boost hangs in rows of `Cans` and lies on two great `Pads`, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
@@ -494,7 +495,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all
-  have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates and pads, and whatever stands in one
+  have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates, pads and rows of cans, and whatever stands in one
   half stands in the other turned half round, so that neither is the better one. What is its own is what stands there,
   the land about it (`Beyond`), how it is looked at (`looks`), its `air` and its `poses`: where one's own vehicle stands
   on the first screen, with the best of the arena behind it and friends beside it. A new one is its file, its models, a
