@@ -24,6 +24,15 @@ export interface Asks {
   anew(): void;
 }
 
+/** Somebody comes by a friend's link: they see that they are on their way there long before there is anything
+ * to meet in. Gives back what fills up until then (`Early`). */
+export function expected(): HTMLElement {
+  for (const at of ['#card', '#picker']) $(at).classList.add('together');
+  $('#lobby').hidden = false;
+  $('#lobby p').textContent = 'On the way to your friends';
+  return $('#set-off');
+}
+
 /** Who is there to drive together, what is next, and who picks that: on the card of the picking
  * screen, where the vehicle is told of when one drives alone. */
 export class Lobby {
@@ -37,6 +46,8 @@ export class Lobby {
   private readonly free = el('li', '', 'free');
   private readonly other = el('li', '', 'free other');
   private link: string | undefined;
+  /** Hears what there is to say as well. */
+  told: (says: string) => void = () => undefined;
 
   constructor(name: string, asks: Asks) {
     const { name: input } = this;
@@ -85,6 +96,7 @@ export class Lobby {
   /** What there is to say, when there is nothing else to be shown yet. */
   readonly says = shows<string>((text) => {
     this.box.querySelector('p')!.textContent = text;
+    this.told(text);
   });
 
   private readonly there = shows<string>((is) => {

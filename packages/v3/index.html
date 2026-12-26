@@ -156,8 +156,9 @@
             <path d="M12 3 20.6 7.7 12 12.4 3.4 7.7z" fill="#fff3a8" />
             <path d="M2.8 9.3 11 13.8v8.6l-8.2-4.5z" fill="#ffd21f" />
             <path d="M21.2 9.3 13 13.8v8.6l8.2-4.5z" fill="#e08f00" /></svg
-          >PLAY</span
+          ><i>PLAY</i></span
         >
+        <small></small>
       </span>
     </button>
 
@@ -270,8 +271,12 @@
     <script>
       // whoever was never here has a first screen of their own, and that is the first thing there is (main.ts)
       try {
-        if (!location.search && !localStorage.getItem('demodogs.v3'))
-          document.querySelector('#poster').hidden = false;
+        const poster = document.querySelector('#poster');
+        const friend = /^\?room=\w{6}$/.test(location.search);
+        if (friend) poster.querySelector('i').textContent = 'JOINING';
+        poster.hidden = Boolean(
+          (location.search && !friend) || localStorage.getItem('demodogs.v3'),
+        );
       } catch {}
     </script>
     <script type="module" src="/src/main.ts"></script>

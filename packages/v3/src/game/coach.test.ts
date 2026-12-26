@@ -187,6 +187,22 @@ describe('who has just begun to unpack it', () => {
     while (present!.shut) game.step({ ...idle(), gas: 1 });
     expect(coach.says(false)).toBe('A MISSILE! Point at somebody, press the yellow ring');
   });
+
+  it('is told of no more than that with friends, though all of it is there', () => {
+    // (what is on for all of them is told to all of them)
+    game.twist = ['none'];
+    game.changes = false;
+    game.unpacks = () => unpacked(0);
+    game.lineUp({ crew: ['bruiser', 'tank'], mine: 0, seed: 5, rivals: 1 });
+    game.begin(1);
+    while (!game.race.running) game.step(idle());
+    expect(game.box.lacks.size).toBe(0);
+    const coach = new Coach(game, new Set());
+    coach.far = () => unpacked(0);
+    const says = listens(game, coach, 60).map((t) => t.says);
+    expect(says.length).toBeGreaterThan(2);
+    for (const s of says) expect(s).not.toMatch(/\bring\b|twice|BOOST|crates|planet/);
+  });
 });
 
 describe('who has played a few rounds', () => {

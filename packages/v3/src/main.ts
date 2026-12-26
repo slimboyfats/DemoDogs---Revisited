@@ -53,7 +53,7 @@ import { Pads } from './ui/pads';
 import { Hud } from './ui/hud';
 import { Ink } from './ui/ink';
 import { keep, kept, whoami, withBones } from './ui/keep';
-import { Lobby } from './ui/lobby';
+import { expected, Lobby } from './ui/lobby';
 import { logo } from './ui/logo';
 import { Full, Watch } from './ui/phone';
 import { Picker } from './ui/picker';
@@ -144,16 +144,21 @@ const stocker = new Stocker(pool, [first, ...ARENA_NAMES.filter((n) => n !== fir
 
 // whoever is new here gets one thing after another (game/unpacks.ts)
 const firsts = new Firsts(set, query);
-/** Whether they get a first screen of their own in that world: whoever never saw the game has nothing to
- * pick by, unless somebody waits for them. */
-const lures = (name: WorldName): boolean =>
-  firsts.fresh && !roomOf(location) && worldOf(name).arena !== undefined;
+/** Whether whoever is here came by a friend's link: then a friend waits for them. */
+const asked = (): boolean => Boolean(serverOf(location) && roomOf(location));
 /** It is there before anything else is: what there is to read on it is read while the arena is built. */
 const poster = new Poster();
+/** Whether they get a first screen of their own in that world: whoever never saw the game has nothing to
+ * pick by. */
+const lures = (name: WorldName): boolean =>
+  firsts.fresh && (asked() ? !poster.past : !roomOf(location)) && worldOf(name).arena !== undefined;
 poster.open = lures(first) && !begun && !still && !query.has('show');
-/** What hears of a tap before there is a game, and which buttons need none. */
+if (asked()) poster.joins(null);
+/** What hears of a tap before there is a game, and which buttons need none; and where whoever comes by a
+ * link goes without one. */
 const AT_ONCE = '.step, #dots button, [data-full]';
-let early = poster.open ? new Early(AT_ONCE, null, $('#poster .slab')) : null;
+const goesTo = (): HTMLElement | null => (asked() ? $('#online') : null);
+let early = poster.open ? new Early(AT_ONCE, goesTo(), $('#poster .slab')) : null;
 
 /** The one of them that is called so. */
 function pickOf<T extends string>(all: readonly T[], name?: string | null): T | undefined {
@@ -322,7 +327,9 @@ async function play(open: Site): Promise<void> {
   let opening = null as Opening | null;
   /** The first screen in that world. */
   const greets = (name: WorldName): void => {
-    poster.open = lures(name) && !online && !own;
+    if (!asked()) poster.shows('PLAY');
+    // (among friends they see it until they want to pick something, or are off)
+    poster.open = lures(name) && !own && (!online || asked());
     picker.open = !poster.open;
     document.body.classList.toggle('unpacks', firsts.on && !online);
   };
@@ -336,8 +343,6 @@ async function play(open: Site): Promise<void> {
     if (!(e.target as Element).closest('[data-full]')) full.goes();
   };
   addEventListener('pointerup', touched, { once: true });
-  /** Whether whoever is here came by a friend's link. */
-  const asked = (): boolean => Boolean(server && roomOf(location));
   /** An arena one is in before all of it is built: once there is what one drives there. Nobody sees any
    * other meanwhile. And what is left of what its first picture takes. */
   const founds = async (
@@ -372,7 +377,7 @@ async function play(open: Site): Promise<void> {
       does.next();
       await shown();
     }
-    const till = (early ??= new Early(AT_ONCE, to));
+    const till = (early ??= new Early(AT_ONCE, to, to ? expected() : undefined));
     till.goes();
     picker.at(world.name, cup());
     own.begins((dt) => {
@@ -427,7 +432,13 @@ async function play(open: Site): Promise<void> {
     },
   });
   picker.plain = plain;
-  poster.goes = () => void wipe.over(() => start(game.mark.make));
+  poster.goes = () => {
+    if (!asked()) return void wipe.over(() => start(game.mark.make));
+    if (poster.does === 'PLAY') return again();
+    if (poster.does !== 'PICK A CAR') return;
+    poster.past = true;
+    greets(game.world.name);
+  };
   /** Another vehicle is to stand there, as soon as it is made. */
   const looks = (make: Make): void => {
     mine = make;
@@ -443,14 +454,17 @@ async function play(open: Site): Promise<void> {
     [world] = there;
     offers(set.stash.fresh);
     const stock = (make: Make): Stock => stocks.of(make, make === ride && paint ? paint : null);
-    const to = asked() ? $('#online') : null;
-    from = await looksOn(there, open, builds, [stock, hat, to], () => (loading.hidden = true));
+    from = await looksOn(there, open, builds, [stock, hat, goesTo()], () => {
+      loading.hidden = true;
+    });
   } else world = await lay(open);
   await painting;
   const game = new Game(r, pool, mine, undefined, world, stocks, days, still);
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
-  const view = (): ReturnType<Game['view']['camera']> =>
-    game.view.camera(canvas.width / canvas.height, zoom);
+  const view = (): ReturnType<Game['view']['camera']> => {
+    game.view.chase.fresh = poster.open;
+    return game.view.camera(canvas.width / canvas.height, zoom);
+  };
   /** Where the picture is from behind the vehicle one drives by that. */
   const sits = (): void => {
     const behind = (): Behind => ({
@@ -627,6 +641,7 @@ async function play(open: Site): Promise<void> {
     set.knows = [...knows];
     keep(set);
   });
+  coach.far = () => firsts.box;
   const hud = new Hud(game, buttons, coach, new Ink(r.signs), () => set.raced - 1);
   const lights = new Ready(game, buttons.boost);
   const ghost = new Ghost();
@@ -974,6 +989,8 @@ async function play(open: Site): Promise<void> {
       void together();
     },
   });
+  // whoever is new reads it on their own first screen
+  lobby.told = (says) => poster.joins(online?.room ?? null, says);
   const watch = new Watch();
   const together = async (): Promise<void> => {
     lobby.open = true;
@@ -1021,7 +1038,8 @@ async function play(open: Site): Promise<void> {
       begins: (first) => {
         void wipe.off();
         drives();
-        tellsFirst(first);
+        // (how one drives comes before how it stands between them)
+        tellsFirst(firsts.fresh ? null : first);
         announces();
       },
       stands: (tally) => {
@@ -1249,7 +1267,8 @@ async function play(open: Site): Promise<void> {
   const ends = (): void => {
     $('#hud').hidden = $('#gear').hidden = true;
     const { whole } = game.box;
-    if (!whole) firsts.passes();
+    // (with friends there is nothing to unpack, but they have seen that much more of it)
+    if (!whole || online) firsts.passes();
     // there is a present to go on for, and nothing else to be read
     const next = !whole && firsts.on;
     if (!whole) gifts.show(firsts.rounds, game.mark.make);

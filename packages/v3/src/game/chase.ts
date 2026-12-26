@@ -155,7 +155,7 @@ export function dawn({ poses }: Arena, { hull, mid }: Spec, aspect: number): Cam
 
 /** What it goes by of a game; there is something to be seen before there is any (opening.ts). */
 export type Seen = Pick<Game, 'me' | 'crew' | 'time' | 'shown'> & {
-  readonly bout: (Pick<Bout, 'arena'> & { readonly lure: unknown }) | null;
+  readonly bout: Pick<Bout, 'arena'> | null;
   readonly ears: Pick<Ears, 'leans'>;
 };
 
@@ -201,6 +201,8 @@ export class Chase {
   points = true;
   /** What they are picking to wear, while they do. */
   fitting: Sort | null = null;
+  /** Whether it is the very first screen of somebody (`FRESH`). */
+  fresh = false;
   private readonly fit = { off: 1, up: 0 };
   private readonly tops = new Map<string, number>();
 
@@ -346,7 +348,7 @@ export class Chase {
     const upright = aspect < 1;
     const tall = Math.max(1, (me.spec.hull.high + 12) / 36);
     const alone = crew === 1;
-    const fresh = upright && Boolean(bout?.lure);
+    const fresh = upright && this.fresh;
     const more = Math.max(0, crew - 2);
     const off = this.fit.off * (upright || alone ? 1 : CREW.off + CREW.more[0] * more);
     let away = SHOWS.away * tall * off;

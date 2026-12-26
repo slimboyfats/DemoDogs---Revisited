@@ -298,7 +298,6 @@ test('what somebody new drives has nothing bolted on it yet', () => {
     const wears = vi.spyOn(gearIn(to), 'wears');
     const fresh = { lure: true, plain };
     const opening = new Opening(to, world, (m) => stocks.of(m), null, 'bruiser', fresh);
-    expect(opening.bout.lure).toBe(true);
     opening.begins(() => undefined);
     screen.shows(0.1);
     expect(wears.mock.calls.length > 0).toBe(!plain);

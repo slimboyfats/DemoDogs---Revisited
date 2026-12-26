@@ -4,7 +4,7 @@ import { COMES } from './bone';
 import { TEAMS, type Bout } from './bout';
 import type { Game } from './game';
 import { STARTS } from './starts';
-import type { New } from './unpacks';
+import type { New, Unpacked } from './unpacks';
 import type { Wonder } from './wonder';
 
 /** Seconds one of the things there are to know stands there at the most, and at the least, so that it
@@ -80,6 +80,14 @@ const FIRST: readonly Lesson[] = [
     says: '',
     when: () => true,
     counts: ({ me, race }) => Number(race.clock > 1 && me.speed > 90),
+  },
+  {
+    // (of what is let go at them the news tell, while that is there)
+    id: 'bark',
+    says: 'Your dog barks ONCE: JUMP!',
+    now: true,
+    when: ({ ears }) => ears.barks,
+    counts: ({ ears }) => ears.ducked,
   },
   {
     id: 'smash',
@@ -277,6 +285,9 @@ export class Coach {
   pad = false;
   /** Whether a word on who is after them stands there as they set out: there is one thing to read at a time. */
   dared = false;
+  /** How much of the game they have unpacked. With friends all of it is there from the start, but they are
+   * told of one new thing a round all the same. */
+  far: () => Unpacked = () => this.game.box;
   private of: Bout | null = null;
   private told: Told | null = null;
   private rests = 0;
@@ -416,7 +427,7 @@ export class Coach {
   /** All there is to be told in this round, what comes first before the rest. */
   private all(clock: number, bout: Bout): readonly Lesson[] {
     const { game } = this;
-    const { lacks, wraps } = game.box;
+    const { lacks, wraps } = this.far();
     if (wraps && wraps !== 'change')
       return [...FIRST, ...(bout.present?.shut ? [] : UNWRAPPED[wraps](game, bout))];
     if (lacks.size) return [...FIRST, ...AFTER];
@@ -464,7 +475,7 @@ export class Coach {
 }
 
 /** What is newer than that. */
-const LATER = new Set(['throw', 'road']);
+const LATER = new Set(['throw', 'road', 'bark']);
 
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>

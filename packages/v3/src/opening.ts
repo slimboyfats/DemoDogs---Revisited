@@ -71,7 +71,7 @@ export function* dawns(r: Renderer, world: Scene, make: Make): Generator<void> {
  */
 export class Opening implements Seen {
   readonly crew = 1;
-  readonly bout: { readonly arena: Arena; readonly lure: boolean };
+  readonly bout: { readonly arena: Arena };
   /** Nothing comes at anybody yet. */
   readonly ears = { leans: false };
   me: Vehicle;
@@ -98,7 +98,8 @@ export class Opening implements Seen {
     private readonly fresh: Fresh = { lure: false, plain: false },
   ) {
     const { arena, dust } = worldOf(world.name);
-    this.bout = { arena: arena!, lure: fresh.lure };
+    this.bout = { arena: arena! };
+    this.chase.fresh = fresh.lure;
     this.fx = new Effects((x, y) => world.height(x, y));
     if (dust) this.fx.dusts = dust;
     this.fx.cubes.gilt = true;
