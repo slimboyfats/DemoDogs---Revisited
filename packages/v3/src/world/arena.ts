@@ -78,22 +78,13 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [420, 0],
-  [840, 0],
   [1260, 0],
   [VILLAGE.x - 400, VILLAGE.y],
-  [VILLAGE.x + 400, VILLAGE.y],
-  [GLASS.x - 320, GLASS.y],
   [GLASS.x + 320, GLASS.y],
   [AVENUE.x - 470, AVENUE.y],
-  [AVENUE.x + 470, AVENUE.y],
   [PARK.x - 340, PARK.y],
   [2360, 420],
-  [2360, -420],
-  [2676, 700],
   [2676, -700],
-  [1300, 2153],
-  [1300, -2153],
-  [0, 850],
   [0, 1500],
 ] as const;
 export const ARENA: Arena = {

@@ -15,9 +15,9 @@ export { EDGE };
 /** How many there may be at once, those in the domes among them. */
 const MOST = 12000;
 /** How many cubes there are in a thing goes by how much of it one sees: by its blocks to the two
- * thirds, so many of that. A crate has 50 of them, a house more than four hundred. More of it, and fewer things
+ * thirds, so many of that. A crate has 30 of them, a house about 240. More of it, and fewer things
  * are enough: there were twice as many, each worth less, and one came down again every other second. */
-const WORTH = 0.08;
+const WORTH = 0.068;
 /** Seconds one lies about outside the domes until it is gone, and for how many at the end of that it
  * gets smaller; and how many are looked at in a step. */
 const STAYS = { for: 28, fades: 2.5, looks: 200 } as const;

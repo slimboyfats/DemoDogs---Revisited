@@ -76,22 +76,13 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [420, 0],
-  [840, 0],
   [1260, 0],
   [BASE.x - 380, BASE.y],
-  [BASE.x + 380, BASE.y],
-  [GLASS.x - 320, GLASS.y],
   [GLASS.x + 320, GLASS.y],
   [DISH.x - 420, DISH.y],
-  [DISH.x + 420, DISH.y + 60],
   [FUEL.x - 330, FUEL.y + 140],
   [2360, 420],
-  [2360, -420],
-  [2590, 620],
   [2590, -620],
-  [1180, 2000],
-  [1180, -2000],
-  [0, 850],
   [0, 1500],
 ] as const;
 
