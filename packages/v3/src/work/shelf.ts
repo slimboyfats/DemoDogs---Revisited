@@ -17,17 +17,24 @@ import type { Pool } from './pool';
 const things = new Map<string, Shaped>();
 const vehicles = new Map<string, Assembled>();
 
+/** What is only ever looked at from near by, or so small that it is all the same from there: what one holds,
+ * wears and lets go, and the parts of a dog, which is all in one piece from afar. */
+const NEAR = /^(arms|cargo|cell|hat|mine|parachute|rocket|round|pup-\w+-(?!whole))/;
+/** Whether something looks another way from afar, where that is asked for. */
+const differs = (name: string, afar: boolean): boolean => afar && !NEAR.test(name);
+
 /** `afar`: it is to be seen from there as well. */
 export function thing(name: string, afar = false): Shaped {
+  const far = differs(name, afar);
   let s = things.get(name);
-  if (!s || (afar && !s.distant)) things.set(name, (s = work({ kind: 'thing', name, afar })));
+  if (!s || (far && !s.distant)) things.set(name, (s = work({ kind: 'thing', name, afar: far })));
   return s;
 }
 
 /** Whether it is there already, as it looks from afar as well if that is asked for. */
 export function isMade(name: string, afar = false): boolean {
   const s = things.get(name);
-  return (s !== undefined && (!afar || s.distant !== null)) || vehicles.has(name);
+  return (s && (s.distant !== null || !differs(name, afar))) || vehicles.has(name);
 }
 
 export function assembled(make: Kin): Assembled {
@@ -104,7 +111,8 @@ let order = 0;
 
 /** What the builders are at. */
 const coming = new Map<string, Promise<void>>();
-const called = (name: string, afar: boolean): string => (afar ? `${name} from afar` : name);
+const called = (name: string, afar: boolean): string =>
+  differs(name, afar) ? `${name} from afar` : name;
 
 /** When something that was asked for (`fill`) is there. */
 export const soon = (name: string, afar = false): Promise<void> =>
@@ -148,8 +156,7 @@ export function fill(
   rank: Rank = FIRST,
 ): Promise<void> {
   const one = (name: string): Promise<void> => {
-    const s = things.get(name);
-    if ((s && (s.distant || !afar)) || vehicles.has(name)) {
+    if (isMade(name, afar)) {
       told();
       return Promise.resolve();
     }
@@ -167,7 +174,7 @@ export function jobOf(
   name: string,
   afar: boolean,
 ): Job & { kind: 'thing' | 'vehicle' | 'painted' } {
-  if (name in THINGS) return { kind: 'thing', name, afar };
+  if (name in THINGS) return { kind: 'thing', name, afar: differs(name, afar) };
   const [make, paint] = name.split('+') as [Make, Paint?];
   return paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make };
 }

@@ -7,7 +7,7 @@ import { ARENA_NAMES, worldOf } from '../world/worlds';
 import { MAKES } from '../game/garage';
 import { PRIZES, prizeOf, type Hat } from '../game/prizes';
 import { hatOf } from '../game/hats';
-import { assembled, clears, fill, needs, soon, stages, thing } from './shelf';
+import { assembled, clears, fill, isMade, jobOf, needs, soon, stages, thing } from './shelf';
 import { work } from './jobs';
 
 /** One that does what it is asked when it is told to. */
@@ -119,4 +119,20 @@ test('what is to be seen of whoever drives is made with the rest, and has a name
   expect(hats.length).toBeGreaterThan(5);
   for (const name of hats.flatMap(hatOf)) expect(all).toContain(name);
   expect(hatOf(null)).toEqual([]);
+});
+
+test('whatever stands in an arena is there as it looks from afar as well, and what one holds or wears is not', () => {
+  for (const name of ARENA_NAMES) {
+    const { laid } = new Layout(name);
+    for (const s of new Set([...laid.spots, ...(laid.scenery ?? [])].map((s) => s.name)))
+      expect(jobOf(s, true), s).toMatchObject({ afar: true });
+  }
+  for (const s of ['arms-missile', 'hat-tophat', 'pup-REX-head'])
+    expect(jobOf(s, true), s).toEqual({ kind: 'thing', name: s, afar: false });
+  expect(jobOf('pup-REX-whole1', true)).toMatchObject({ afar: true });
+  // so it is there once it is made, and nobody makes it a second time for that
+  const hat = thing('hat-tophat', true);
+  expect(hat.distant).toBeNull();
+  expect(isMade('hat-tophat', true)).toBe(true);
+  expect(thing('hat-tophat', true)).toBe(hat);
 });
