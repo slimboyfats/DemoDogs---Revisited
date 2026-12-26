@@ -19,7 +19,8 @@
 #wipe.shot i {
   background-image: var(--shot);
   background-size: var(--wide) auto;
-  background-position: var(--x) calc(var(--y) + var(--spare) * var(--down));
+  background-position: calc(var(--x) + var(--room) * var(--along))
+    calc(var(--y) + var(--spare) * var(--down));
 }
 
 /* ---- while an arena is built that one goes to from another: what it looks like, and what it is */
@@ -30,7 +31,7 @@
   padding: 0 calc(var(--right) + 8px) calc(var(--bottom) + 8px) calc(var(--left) + 8px);
   background:
     linear-gradient(90deg, #0b1734e6, #0b173480 38%, #0b173400 66%),
-    var(--shot, none) 50% var(--strip, 50%) / cover,
+    var(--shot, none) var(--column, 50%) var(--strip, 50%) / cover,
     var(--navy);
 }
 #loading b,
