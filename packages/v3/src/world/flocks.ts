@@ -62,6 +62,11 @@ export class Flocks {
     private readonly surface: (x: number, y: number) => number,
   ) {}
 
+  /** What those of some places are called. */
+  names(roosts: readonly Roost[]): readonly string[] {
+    return roosts.flatMap((f) => this.kinds(f).flatMap((b) => POSES.map((p) => `bird-${b}-${p}`)));
+  }
+
   /** Everyone at home. */
   settle(roosts: readonly Roost[], look: (name: string) => Handle): void {
     this.flocks = roosts.map((f, i) => ({

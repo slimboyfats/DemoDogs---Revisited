@@ -11,8 +11,8 @@ import { BENCHES, seat, STAND, WATCHERS } from './trackside';
 /**
  * Who sits in the stands. Near by each of them is a model of its own (`fan`); from afar all those of
  * one stand are one mesh beside the stand's: dogs of a few boxes each, made for that, as the big ones
- * cut smaller are nothing but specks. As each knows its own number they hop one by one, and a wave can
- * go through them (engine/cheers.ts).
+ * cut smaller are nothing but specks, and further off a painted rectangle for each. As each knows its
+ * own number they hop one by one, and a wave can go through them (engine/cheers.ts).
  */
 export interface Seated {
   /** The middle of it, from the front left corner of what it sits on, in usual blocks. */
@@ -93,25 +93,47 @@ function whole(look: number, shirt: number, up: boolean): Volume {
   return v;
 }
 
-/** The same for one who is a dozen points high in the picture, or two: one box with all of that painted
- * on it, eyes and all, as it costs nothing what the side of a box looks like. */
-function painted(look: number, shirt: number): Volume {
+/** What is painted on one who is two dozen points high in the picture, or a few: 6 blocks broad and 9
+ * high as well. `faced`: with a muzzle and eyes, or so far off that those are nothing but grain. */
+function painted(look: number, shirt: number, faced: boolean, x: number, z: number): number {
   const { fur, mask, ears } = WATCHERS[look % WATCHERS.length]!;
-  return new Volume(6, 5, 9).shape((x, y, z) => {
-    if (!within(y, 1, 4)) return 0;
-    if (z < 5) return z < 2 ? LEGS : shirt;
-    if (z < 8 && !within(x, 1, 5)) return ears;
-    if (y > 2 || z > 8) return fur;
-    const eyes = within(z, 6, 7);
-    return within(x, 2, 4) ? (eyes ? fur : mask) : eyes ? M.black : fur;
-  });
+  if (z < 5) return z < 2 ? LEGS : shirt;
+  if (z < 8 && !within(x, 1, 5)) return ears;
+  if (z > 8 || !faced) return fur;
+  const eyes = within(z, 6, 7);
+  return within(x, 2, 4) ? (eyes ? fur : mask) : eyes ? M.black : fur;
 }
+const WIDE = 6;
+const HIGH = 9;
 
-/** And for one so far off that there is nothing but a head on a shirt, and some air to the next. */
-function mere(look: number, shirt: number): Volume {
-  const { fur } = WATCHERS[look % WATCHERS.length]!;
-  return new Volume(6, 5, 9).box(0, 1, 0, 5, 4, 5, shirt).box(0, 1, 5, 5, 4, 9, fur);
+/**
+ * One of them as a rectangle that looks at the pitch, painted: and beside them and over their heads there
+ * are the seats that one sees there, as many blocks of them to the left and to the right as it is to the
+ * middle between them and the next one. So where a dog ends lies within the rectangle, and there a point
+ * of the picture has as much of each block in it as it takes in (`FAR_FS` in engine/shaders.ts). At the
+ * edge of a box it is one or the other, and a whole stand of those flickers.
+ */
+function picture(paint: (x: number, z: number) => number, left: number, right: number): Mesh {
+  const v = new Volume(left + WIDE + right, 2, HIGH + 1);
+  v.box(0, 1, 0, v.sx, 2, v.sz, M.bench);
+  v.shape((x, _, z) => paint(x - left, z), [left, 1, 0, left + WIDE, 2, HIGH]);
+  const { quads, faces, size } = even(meshVolume(v, { floor: false }));
+  const k = quads.findIndex((q, i) => i % 4 === 1 && ((q >>> 20) & 7) === FRONT) - 1;
+  const side = faces.slice(quads[k + 2]! * 4).slice(0, v.sx * v.sz * 4);
+  for (let i = 0; i < side.length; i += 4) if (side[i] === M.bench) side[i + 1] = SHADE;
+  return {
+    quads: Uint32Array.of(quads[k]!, quads[k + 1]!, 0, 0),
+    quadCount: 1,
+    faces: side,
+    faceCount: side.length / 4,
+    size,
+  };
 }
+/** The side of a thing where y is less, by its number in `DIRS` (engine/mesher.ts). */
+const FRONT = 3;
+/** Something stands close about all four corners of a block: the seats lie in the shade of the crowd. By
+ * that a shader knows them, too, and lets them keep their colour however far off they are. */
+const SHADE = 0b01010101;
 
 /** The same mesh with none of its blocks lighter or darker than the next: where one is smaller than a
  * point of the picture that is nothing but a glitter. */
@@ -120,20 +142,8 @@ function even(m: Mesh): Mesh {
   return m;
 }
 
-/** The same mesh without the sides that are turned to whoever sits close by, to the right (+x) or to the
- * left of one: from so far off there is hardly a point of the picture in between. */
-function without(m: Mesh, right: boolean, left: boolean): Mesh {
-  if (!right && !left) return m;
-  const quads: number[] = [];
-  for (let i = 0; i < m.quadCount * 4; i += 4) {
-    const dir = m.quads[i + 1]! >>> 20;
-    if (!(right && dir === 0) && !(left && dir === 1)) quads.push(...m.quads.subarray(i, i + 4));
-  }
-  return { ...m, quads: Uint32Array.from(quads), quadCount: quads.length / 4 };
-}
-
 /** How big the blocks of other things may be, for each of its own, where each of the looks does. */
-const DOES = { whole: 0.6, painted: 1.3, mere: Infinity } as const;
+const DOES = { whole: 0.6, faced: 2.6, mere: Infinity } as const;
 
 /** All those of one stand as they look from afar: `long`, `deep` and `high` is what they sit on, and
  * each of their blocks is `size` big. */
@@ -142,55 +152,69 @@ export function crowded(
   [long, deep, high]: readonly [number, number, number],
   size = 2,
 ): Crowd {
-  const room = [long, deep, high + 24].map((n) => Math.ceil(n / size));
-  const places = l.map(({ x, y, z }) => [x, y, z].map((n) => Math.round(n / size)));
-  /** Who has somebody no further to the right and to the left than that, from middle to middle. */
-  const beside = (close: number): boolean[][] =>
-    places.map(([x, y, z]) =>
-      [1, -1].map((to) =>
-        places.some((o) => o[1] === y && o[2] === z && within((o[0]! - x!) * to, 1, close + 0.5)),
-      ),
-    );
+  const room = [long, deep, high + 24].map((n) => Math.ceil(n / size)) as unknown as Mesh['size'];
+  const places = l.map(({ x, y, z }): Spot => [at(x, size), at(y, size), at(z, size)]);
+  const next = between(places);
+  /** One mesh of them all. Those of whom `like` says the same have theirs in common, and it begins so
+   * many blocks to the left of them as `from` says. */
   const seen = (
     does: number,
-    make: (look: number, shirt: number, up: boolean) => Mesh,
-    close = 0,
+    like: (i: number) => readonly unknown[],
+    make: (i: number) => Mesh,
+    from: (i: number) => number = () => 0,
   ) => {
-    const next = beside(close);
-    const whoever = new Map<string, Mesh>();
     const kinds = new Map<string, Mesh>();
-    const kind = (...who: readonly [number, number, boolean, boolean, boolean]): Mesh => {
-      const [look, shirt, up, right, left] = who;
-      const k = who.join();
-      let m = kinds.get(k);
-      if (!m) {
-        const own = [look, shirt, up].join();
-        let all = whoever.get(own);
-        if (!all) whoever.set(own, (all = make(look, shirt, up)));
-        kinds.set(k, (m = without(all, right, left)));
-      }
-      return m;
-    };
-    const at = l.map(({ look, shirt = SHIRTS[look % SHIRTS.length]!, up, own }, i): Placed => {
-      const [x, y, z] = places[i] as [number, number, number];
-      const [right, left] = next[i]!;
-      return {
-        mesh: kind(look % WATCHERS.length, shirt, up, !!right, !!left),
-        x: x - 3,
-        y: y - 3,
-        z,
-        own: 1 + Math.floor(own * 254),
-      };
+    const placed = l.map(({ own }, i): Placed => {
+      const [x, y, z] = places[i]!;
+      const kind = like(i).join();
+      let mesh = kinds.get(kind);
+      if (!mesh) kinds.set(kind, (mesh = make(i)));
+      return { mesh, x: x - 3 - from(i), y: y - 3, z, own: 1 + Math.floor(own * 254) };
     });
-    return { does: does * size, size, mesh: joined(at, room as unknown as Mesh['size']) };
+    return { does: does * size, size, mesh: joined(placed, room) };
   };
-  return [
-    seen(DOES.whole, (...who) => meshVolume(whole(...who), { floor: false })),
+  const who = l.map(({ look, shirt = SHIRTS[look % SHIRTS.length]! }): [number, number] => {
+    return [look % WATCHERS.length, shirt];
+  });
+  const pictures = (does: number, faced: boolean) =>
     seen(
-      DOES.painted,
-      (look, shirt) => even(meshVolume(painted(look, shirt), { floor: false })),
-      6,
+      does,
+      (i) => [...who[i]!, ...next[i]!],
+      (i) => picture((x, z) => painted(...who[i]!, faced, x, z), ...next[i]!),
+      (i) => next[i]![0],
+    );
+  return [
+    seen(
+      DOES.whole,
+      (i) => [...who[i]!, l[i]!.up],
+      (i) => meshVolume(whole(...who[i]!, l[i]!.up), { floor: false }),
     ),
-    seen(DOES.mere, (look, shirt) => even(meshVolume(mere(look, shirt), { floor: false })), 7),
+    pictures(DOES.faced, true),
+    pictures(DOES.mere, false),
   ];
 }
+
+type Spot = readonly [x: number, y: number, z: number];
+const at = (n: number, size: number): number => Math.round(n / size);
+
+/** How many blocks of what is between two of a row go to each of them, to the left and to the right: all
+ * of it together, or one where there is nobody next to them. */
+function between(places: readonly Spot[]): [left: number, right: number][] {
+  const shares = places.map((): [number, number] => [1, 1]);
+  const last = new Map<string, number>();
+  const order = places.map((_, i) => i).sort((a, b) => places[a]![0] - places[b]![0]);
+  for (const i of order) {
+    const [x, y, z] = places[i]!;
+    const row = `${y},${z}`;
+    const k = last.get(row);
+    last.set(row, i);
+    if (k === undefined) continue;
+    const gap = Math.max(0, x - places[k]![0] - WIDE);
+    if (gap > NEXT) continue;
+    shares[k]![1] = gap >> 1;
+    shares[i]![0] = gap - (gap >> 1);
+  }
+  return shares;
+}
+/** So far it is from one to the next at the most, or there is a seat between them that nobody has. */
+const NEXT = 4;

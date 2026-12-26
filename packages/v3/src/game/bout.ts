@@ -11,6 +11,7 @@ import { turn, type Stand } from '../world/course';
 import { airOf } from '../world/worlds';
 import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
+import { domeOver, TEAMS } from './domes';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
 import { Finish } from './finish';
@@ -67,13 +68,8 @@ export const BESIDE = [
   [128, 142],
   [-20, 180],
 ] as const;
-export const TEAMS = [
-  { name: 'BLUE', color: '#2f7df0', dome: [0.06, 0.34, 0.95], trim: [1, 1, 1] },
-  { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.42, 0], trim: [0.07, 0.05, 0.05] },
-] as const;
-/** How much of a dome is left where it stands before one's own vehicle, and within how many blocks of
- * its wall that begins; how long it flares up when something is brought home. */
-const THIN = { least: 0.3, by: 70 } as const;
+export { TEAMS };
+/** How long a dome flares up when something is brought home. */
 const FLARES = 0.5;
 
 /** It is a long way from one end to the other: how much faster they are than on a road, and in how
@@ -608,7 +604,7 @@ export class Bout {
     this.left = Math.max(0, was - dt);
     for (const p of this.planets) p.times = this.times;
     this.evens.step();
-    this.stage.step();
+    this.stage.step(dt);
     this.stakes.step(dt);
     this.finish.step(dt);
     this.tuned.fills = TUNED.fills * this.finish.tank;
@@ -745,6 +741,8 @@ export class Bout {
     }
     // what is still out there has to come back first
     if (load.out) return;
+    // a tune for one who drives here, and the more of it the more that is
+    if (v === game.me && !this.hauls[who]) game.noise('home', v.x, v.y, 1, load.n * this.times);
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
     this.stores(v, who, n, load.n);
@@ -767,7 +765,7 @@ export class Bout {
     this.hauls[who]! += counts;
     if (v !== game.me) return;
     this.sums.add('home', counts);
-    game.noise('stack', v.x, v.y, 0.5, Math.min(1, this.sums.now('home') / STREAK));
+    game.noise('stack', v.x, v.y, 0.4, 0.01);
   }
 
   /** All that one had is home: the more that was, the more of a feast it is there. */
@@ -783,10 +781,7 @@ export class Bout {
     this.planets[k]!.feast(big);
     game.world.gust(x, y, 8 + 14 * big, game.time);
     feast(game.fx, x, y, high, r, LIGHTS[k]!, big);
-    if (v === game.me) {
-      game.noise('jackpot', x, y, 0.5 + 0.5 * big);
-      game.fx.jolt(v.x, v.y, 1.5 + 2.5 * big);
-    }
+    if (v === game.me) game.fx.jolt(v.x, v.y, 1.5 + 2.5 * big);
   }
 
   /** So many more are home for how many it was at one go: in gold. */
@@ -823,8 +818,12 @@ export class Bout {
     this.rolled(game.who(v), n);
     const { k, x, y, high, r } = this.planets[v.team]!;
     feast(game.fx, x, y, high, r, LIGHTS[k]!, 1);
-    game.noise('jackpot', x, y);
-    if (v === game.me) game.fx.jolt(v.x, v.y, 4);
+    if (v !== game.me) {
+      game.noise('jackpot', x, y);
+      return;
+    }
+    game.noise('home', v.x, v.y, 1, n);
+    game.fx.jolt(v.x, v.y, 4);
   }
 
   /** One goes for what the others have brought home: it costs some speed, and is felt. */
@@ -1285,21 +1284,14 @@ export class Bout {
     if (!this.teams) return;
     const me = game.shown();
     const from = eyeOf(cam);
-    const eye = { x: from[0], y: from[1] };
     const up = me.spec.hull.high * 0.6 + (me.load?.box[3] ?? 0) * 0.3;
     // what was in them is stacked up by then
     if (!stacks) for (const p of this.planets) p.draw(r, from, [me.x, me.y, me.z + up]);
     if (this.twists.is('raid')) return;
     for (const [k, h] of this.arena.homes.entries()) {
-      const near = Math.min(...[me, eye].map((p) => Math.hypot(p.x - h.x, p.y - h.y))) - h.r;
-      const thin = Math.max(0, Math.min(1, near / THIN.by));
       r.domes.add({
-        ...h,
-        z: 0,
-        color: TEAMS[k]!.dome,
-        trim: TEAMS[k]!.trim,
+        ...domeOver(k, h, me, from),
         flares: Math.max(0, 1 - (time - this.flared[k]!) / FLARES),
-        thin: THIN.least + (1 - THIN.least) * thin,
         knocks: this.knocks[k]!.filter((n) => time - n.at < RINGS).map(
           (n) => [n.x, n.y, n.z, time - n.at] as const,
         ),

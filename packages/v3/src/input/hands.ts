@@ -200,8 +200,8 @@ export class Hands {
   private readonly pointer = new Pointer();
   /** Which buttons of a mouse are down. */
   private mouse = 0;
-  /** Whether a gamepad was plugged in. */
-  private pads = false;
+  /** Whether a gamepad was plugged in, once somebody asked. */
+  private pads: boolean | null = null;
 
   constructor(
     private readonly pad: HTMLElement,
@@ -221,6 +221,13 @@ export class Hands {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.drop());
+  }
+
+  /** Somebody is about to drive. (To ask for gamepads keeps the page waiting, which is not to be as it opens.) */
+  readies(): void {
+    this.drop();
+    if (this.pads !== null) return;
+    this.pads = false;
     addEventListener('gamepadconnected', () => (this.pads = true));
   }
 

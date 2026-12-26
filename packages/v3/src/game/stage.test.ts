@@ -43,6 +43,29 @@ describe('what may begin before the eyes of whoever drives', () => {
     expect(stage.may(other)).toBe(true);
   });
 
+  it('is let go at them only by whom the picture shows, which comes round after them', () => {
+    const { on, one, other } = two();
+    const { stage } = on.game.bout!;
+    const may = (seconds: number): boolean[] => {
+      for (let i = 0; i < seconds * 120; i++) stage.step(1 / 120);
+      return [one, other].map((v) => stage.may(v, on.me));
+    };
+    on.put(other, -700, 0, 0);
+    expect(may(0.1)).toEqual([true, false]);
+    // they whip round: what is before their nose now they do not see yet
+    on.put(on.me, 0, 0, Math.PI);
+    expect(may(0.2)).toEqual([true, false]);
+    expect(may(2)).toEqual([false, true]);
+    // nor whoever is right behind them, unless they nearly touch
+    for (const [x, sees] of [
+      [240, false],
+      [110, true],
+    ] as const) {
+      on.put(one, x, 0, 0);
+      expect(stage.may(one, on.me)).toBe(sees);
+    }
+  });
+
   it('is all of it at once if that is asked for', () => {
     const { on, one, other } = two();
     on.game.calm = false;
@@ -59,7 +82,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     const { stage, twists } = game.bout!;
     expect([stage.on, stage.free]).toEqual([null, true]);
     twists.on = 'boost';
-    stage.step();
+    stage.step(1 / 120);
     expect([stage.on, stage.free]).toEqual(['twist', false]);
     twists.on = null;
     expect(stage.on).toBe(null);
@@ -73,7 +96,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     const { bout, news } = alone('bruiser', 'moon').game;
     const { stage, great } = bout!;
     const calls = vi.spyOn(great!, 'calls', 'get').mockReturnValue(true);
-    stage.step();
+    stage.step(1 / 120);
     expect([stage.on, stage.free]).toEqual(['great', false]);
     calls.mockReturnValue(false);
     expect([stage.on, stage.free]).toEqual([null, false]);
@@ -87,7 +110,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     /** So many seconds after a bone was home. */
     const home = (seconds: number): void => {
       bone!.state = 'held';
-      stage.step();
+      stage.step(1 / 120);
       bone!.state = 'none';
       game.time += seconds;
     };
@@ -99,7 +122,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     game.time += 6;
     expect([stage.free, stage.again, stage.opens]).toEqual([true, false, true]);
     const runs = vi.spyOn(train!, 'going', 'get').mockReturnValue(true);
-    stage.step();
+    stage.step(1 / 120);
     expect([stage.on, stage.opens]).toEqual(['great', false]);
     runs.mockReturnValue(false);
     game.time += 7;
@@ -113,7 +136,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     expect(stage.again).toBe(true);
     game.time -= 7;
     const falls = vi.spyOn(towers!, 'going', 'get').mockReturnValue(true);
-    stage.step();
+    stage.step(1 / 120);
     expect(stage.again).toBe(false);
     falls.mockReturnValue(false);
     expect(stage.again).toBe(true);
@@ -129,7 +152,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     const { game } = alone('bruiser', 'gulch');
     const { stage, bone, twists } = game.bout!;
     bone!.state = 'held';
-    stage.step();
+    stage.step(1 / 120);
     bone!.state = 'none';
     game.time += 21;
     expect([stage.free, stage.again]).toEqual([true, false]);
@@ -154,13 +177,13 @@ describe('what may begin before the eyes of whoever drives', () => {
     vi.spyOn(train!, 'offers').mockReturnValue({ ...at, cubes: 100 });
     expect(stage.offers(v)).toBe(null);
     bone!.state = 'held';
-    stage.step();
+    stage.step(1 / 120);
     expect(stage.offers(v)).toBe(null);
     bone!.state = 'none';
     expect(stage.offers(v)!.cubes).toBeCloseTo(220);
     // and once it was there it is like anything else
     const runs = vi.spyOn(train!, 'going', 'get').mockReturnValue(true);
-    stage.step();
+    stage.step(1 / 120);
     expect(stage.offers(v)!.cubes).toBe(100);
     runs.mockReturnValue(false);
     // what stands in the middle is next, right away, but for the twist
@@ -169,7 +192,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     expect(stage.offers(v)).toBe(null);
     game.bout!.twists.waits = null;
     const falls = vi.spyOn(towers!, 'going', 'get').mockReturnValue(true);
-    stage.step();
+    stage.step(1 / 120);
     falls.mockReturnValue(false);
     expect(stage.offers(v)!.cubes).toBe(150);
     vi.restoreAllMocks();
@@ -193,7 +216,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     ruins.batter(carousel, 1, foe);
     expect(horses.going).toBe(false);
     bone!.state = 'held';
-    stage.step();
+    stage.step(1 / 120);
     expect(yields()).toEqual([false, false]);
     bone!.state = 'none';
     expect(yields()).toEqual([false, true]);
@@ -202,7 +225,7 @@ describe('what may begin before the eyes of whoever drives', () => {
     expect(rams(me, carousel)).toBe(true);
     expect(horses.going).toBe(true);
     vi.restoreAllMocks();
-    stage.step();
+    stage.step(1 / 120);
     expect(yields()).toEqual([false, false]);
     vi.spyOn(horses, 'going', 'get').mockReturnValue(false);
     expect(yields()).toEqual([true, false]);
