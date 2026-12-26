@@ -88,7 +88,7 @@ export class Lobby {
   });
 
   private readonly there = shows<string>((is) => {
-    const all = JSON.parse(is) as Member[];
+    const [all, coming] = JSON.parse(is) as [Member[], string[]];
     const typing = document.activeElement === this.name;
     this.list.replaceChildren(
       ...all.map((m) => {
@@ -101,6 +101,11 @@ export class Lobby {
         li.append(el('small', m.away ? 'AWAY' : m.racing ? 'PLAYING' : name));
         return li;
       }),
+      ...coming.map((name) => {
+        const li = el('li', '', 'comes');
+        li.append(el('span', name || 'Somebody'), el('small', 'ON THE WAY'));
+        return li;
+      }),
     );
     if (this.link && all.length < MOST) this.list.append(this.free);
     if (this.link && all.length === 1) this.list.append(this.other);
@@ -110,17 +115,17 @@ export class Lobby {
 
   /** How it is now. `how`: what another has to do to come along; `link`: what they have to open. */
   show(room: Gathering, how: string, link?: string): void {
-    const { members, plan, mine, start } = room;
+    const { members, coming, plan, mine, start } = room;
     this.link = link;
     this.next.at(plan.world, plan.cup);
-    this.there(JSON.stringify(members));
+    this.there(JSON.stringify([members, coming]));
     this.box.classList.toggle('mine', mine);
     const boss = members.find((m) => m.leads);
     const go = $('#set-off');
     go.toggleAttribute('disabled', !mine);
     if (room.asking) this.says('Looking who is there');
     else if (start) this.says('They are playing. You come along in the next one.');
-    else if (members.length < 2) this.says(how);
+    else if (members.length < 2) this.says(coming.length ? 'Somebody is on the way to you.' : how);
     else if (mine) this.says('You pick where to, and when.');
     else this.says(`${boss ? nameOf(boss) : 'Somebody'} picks where to, and when.`);
   }

@@ -745,6 +745,11 @@ kbd {
 #there li.away {
   opacity: 0.55;
 }
+/* somebody whose game is still being built */
+#there li.comes {
+  background: linear-gradient(90deg, #7fd24a 9px, #ffffff59 0);
+  color: #fff;
+}
 #there span,
 #there input {
   min-width: 0;

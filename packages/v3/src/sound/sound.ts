@@ -180,6 +180,9 @@ const LAG = 2400;
 const TOLD = 0.03;
 /** The rate the noise was made for: at another one there is as much of it in what is heard. */
 const MADE_FOR = 44_100;
+/** So many samples of an echo die away alike: to work that out for each by itself takes the page nine
+ * times as long as all the rest of it. */
+const ALIKE = 64;
 
 /** What ears hear up to, and what gets through while time all but stands still. */
 const OPEN = 19000;
@@ -339,11 +342,14 @@ export class Sound {
     for (let c = 0; c < 2; c++) {
       const d = b.getChannelData(c);
       let last = 0;
-      for (let i = 0; i < n; i++) {
-        const k = i / n;
-        last +=
-          (Math.random() * 2 - 1 - last) * (1 - (0.25 + 0.6 * k) ** (MADE_FOR / ac.sampleRate));
-        d[i] = last * (1 - k) ** 2.4;
+      for (let from = 0; from < n; from += ALIKE) {
+        const k = from / n;
+        const lets = 1 - (0.25 + 0.6 * k) ** (MADE_FOR / ac.sampleRate);
+        const loud = (1 - k) ** 2.4;
+        for (let i = from; i < Math.min(n, from + ALIKE); i++) {
+          last += (Math.random() * 2 - 1 - last) * lets;
+          d[i] = last * loud;
+        }
       }
     }
     return b;

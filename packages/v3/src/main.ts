@@ -36,6 +36,7 @@ import { Speaker } from './sound/speaker';
 import { Takes } from './sound/takes';
 import { wav } from './sound/tape';
 import { outdated } from './net/build';
+import { comes as knocks } from './net/comes';
 import { isRoom, newRoom, placeOf, roomOf, serverOf, wakes, wayOut } from './net/ways';
 import { Online, type Told } from './online';
 import { dawns, Opening } from './opening';
@@ -303,6 +304,16 @@ async function play(open: Site): Promise<void> {
   addEventListener('pointerup', touched, { once: true });
   /** Whether whoever is here came by a friend's link. */
   const asked = (): boolean => Boolean(server && roomOf(location));
+  /** To find the way to them takes a while as well, and whether this still is the newest game: so that is
+   * asked while all of this is being built. */
+  const met = (room: string): { old: Promise<boolean>; way: ReturnType<typeof knocks> } => ({
+    old: outdated(),
+    way: knocks(wayOut(location, server, room), set.name),
+  });
+  let link = asked() ? met(roomOf(location)!) : null;
+  void link?.old.then((old) => {
+    if (old) location.reload();
+  });
   /** An arena one is in before all of it is built: once there is what one drives there. Nobody sees any
    * other meanwhile. And what is left of what its first picture takes. */
   const founds = async (
@@ -897,13 +908,17 @@ async function play(open: Site): Promise<void> {
     // those who were in one room once meet there again without a link
     set.room = roomOf(location) ?? (isRoom(set.room) ? set.room : newRoom());
     keep(set);
+    // (whoever came by a link is on the way already)
+    const on = link ?? { old: server ? outdated() : false, way: null };
+    link = null;
     // a page that was open for days is loaded anew, and comes back right to here
-    if (server && (await outdated()) && lobby.open) {
+    if ((await on.old) && lobby.open) {
       history.replaceState(null, '', placeOf(location, set.room));
       return location.reload();
     }
-    if (!lobby.open) return;
-    const [key, wire] = await Promise.all([whoami(), wayOut(location, server, set.room)]);
+    if (!lobby.open && !on.way) return;
+    const way = on.way?.() ?? wayOut(location, server, set.room);
+    const [key, wire] = await Promise.all([whoami(), way]);
     if (!lobby.open) return wire.leave();
     if (wire.link) history.replaceState(null, '', placeOf(location, set.room));
     // the cup one drives alone waits until one is alone again
@@ -1210,8 +1225,10 @@ async function play(open: Site): Promise<void> {
   /** For how long the page itself has been at work since the last picture, in milliseconds. */
   let worked = 0;
   /** For how long there has been nothing but something to pick or to read, and whether that is long
-   * enough for the builders to do what nobody waits for. */
+   * enough for the builders to do what nobody waits for. (No picture counts for more than so many
+   * milliseconds of it: the first one of all would for all the time since the page was opened.) */
   let calm = 0;
+  const PICTURE = 100;
   const free = (): boolean => calm > 2000 && !away && !document.hidden;
   /** When somebody last touched the page. If that is long ago nothing hops about in its menus either. */
   let stirred = performance.now();
@@ -1248,12 +1265,13 @@ async function play(open: Site): Promise<void> {
     pace.rests = rests;
     pool.fights = !rests;
     dozes((pace.dozes = rests && t - stirred > DOZES));
-    calm = rests ? calm + ms : 0;
+    calm = rests ? calm + Math.min(ms, PICTURE) : 0;
     stocker.goes(free);
+    // (one of them with a picture, as each takes longer than that)
     if (free()) {
-      if (speaker) tapes.step();
-      else plug();
-      tries();
+      if (!speaker) plug();
+      else if (!tried) tries();
+      else tapes.step();
     }
     if (!test.running && !rests && !away && !practice) pace.frame(ms, own);
     r.scale = pace.scale;
