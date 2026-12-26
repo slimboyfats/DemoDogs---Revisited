@@ -453,7 +453,8 @@ void main() {
   v_on = vec2(corner == 1 || corner == 2 ? 1.0 : 0.0, up);
   float side = (v_on.x - 0.5) * wide * (1.0 - 0.3 * up);
   vec3 p = vec3(foot + lean * up + u_blades.xy * side, tip * up);
-  float sun = textureLod(u_shadow, moving(throws(vec3(foot, 1.5) + u_sun * 0.4)), 0.0);
+  vec3 falls = moving(throws(vec3(foot, 1.5) + u_sun * 0.4));
+  float sun = thins(falls.xy, textureLod(u_shadow, falls, 0.0));
   vec3 color = living(t.rgb * mix(t.a * u_dusk, vec3(1.0), sun), foot, vec3(foot, 0.0) - u_eye, 9.0);
   if (tufts) {
     // some green, some dry, in the light there is on the ground; far off they go over into that
