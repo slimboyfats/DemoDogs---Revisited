@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { alone } from './testing';
+import { alone, foeOf } from './testing';
+import { unpacked, UNPACKED } from './unpacks';
 import { idle } from './vehicle';
 
 /** So many seconds before the end the others have `ahead` more at home, and whoever drives stands so
- * far from their own dome with 400 on them. */
-function near(ahead: number, off: number, left = 0.05) {
+ * far from their own dome with 400 on them. It is their so manyth round. */
+function near(ahead: number, off: number, left = 0.05, rounds = UNPACKED) {
   const stage = alone('bruiser');
-  const { game, me } = stage;
+  const { game } = stage;
+  game.unpacks = () => unpacked(rounds);
+  stage.again('bruiser');
+  const { me } = stage;
   const bout = game.bout!;
   const home = bout.home(me)!;
   const other = bout.planets[1 - me.team]!;
@@ -22,7 +26,7 @@ function near(ahead: number, off: number, left = 0.05) {
       game.noises.length = 0;
     }
   };
-  return { me, bout, says, steps };
+  return { stage, me, bout, says, steps };
 }
 
 describe('the last run', () => {
@@ -54,6 +58,44 @@ describe('the last run', () => {
     expect(bout.over).toBe(false);
     steps(9, 0);
     expect(bout.over).toBe(true);
+  });
+});
+
+describe('the end of the very first round of somebody new', () => {
+  it('has nothing count double and nothing get hotter, whatever the clock says', () => {
+    const { bout, steps, says } = near(500, 200, 20.02, 0);
+    steps(0.3, 0);
+    expect([bout.late, bout.times]).toEqual([true, 1]);
+    expect(says).not.toContain('HOME COUNTS DOUBLE!');
+    bout.left = 5;
+    const { finish } = bout;
+    expect([finish.heat, finish.tank, finish.dares, finish.hunts]).toEqual([0, 1, 1, 1]);
+    // the round after it has all of that
+    const next = near(500, 200, 20.02, 1);
+    next.steps(0.3, 0);
+    expect(next.bout.times).toBe(2);
+    expect(next.says).toContain('HOME COUNTS DOUBLE!');
+  });
+
+  it('has a last run for whoever drives, and none that takes it from them', () => {
+    const { bout, steps, says } = near(300, 200, 0.05, 0);
+    steps(0.3, 1);
+    expect(bout.over).toBe(false);
+    expect(says).toContain('LAST RUN! BRING IT HOME');
+    for (const [rounds, over] of [
+      [0, true],
+      [1, false],
+    ] as const) {
+      const { stage, me, bout, steps } = near(0, 3200, 0.05, rounds);
+      const foe = foeOf(stage.game);
+      const home = bout.home(foe)!;
+      const ours = bout.planets[me.team]!;
+      while (ours.n < 300) ours.takes(ours.x, ours.y, 60, 1, 0);
+      stage.put(foe, home.x - Math.sign(home.x) * (home.r + 200), home.y, 0);
+      stage.loads(foe, 400);
+      steps(0.1, 0);
+      expect(bout.over).toBe(over);
+    }
   });
 });
 
