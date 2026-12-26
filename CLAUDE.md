@@ -387,7 +387,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
-  ahead first), blows cost whoever drives the less the further their side is behind (`SPARES`; turn `GIVES.robs` when rivals got better
+  ahead first), blows cost whoever drives the less the further their side is behind (`SPARES`; turn `FINDS` when rivals got better
   or worse, the rest does next to nothing), and the golden bone comes down nearer to whoever is behind; all of it the sharper the more
   friends are on that side (`FRIENDS`), and never where people are on both sides. Both sides weigh about the same (`evened` in game/field.ts).
   Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
@@ -925,8 +925,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   drives (game/wings.ts; on the moon it leaps and slams as they do: `ALOFT`), so the line (game/leash.ts, fx/leash.ts) sweeps up what stands between them, has rivals go
   head over heels, saws into their planet, and all the mate gets runs along it. It fetches the golden bone from a rival near by (`FETCHES`) and then pulls; it never holds back or steers
   whoever drives. One rival is the hunter (horns), one the thief (a cap), one the guard (a shield), as the other mate is (game/jobs.ts). One on its way home with what
-  it took out of our planet has a pink mark, and whoever drives and strikes it has all of that back (`Jobs.caught`; the guard leaves it to them). `?leash=none`, `?jobs=none`. Judge a change by
-  whole rounds (`tools/w/team` in the shared folder): how much of the time there is a line (.8), thieves caught (1.8 a round), who wins: `WORTH` in leash.ts (`behind`) and `FETCHES` turn that.
+  it took out of our planet has a pink mark, and whoever drives and strikes it has all of that back (`Jobs.caught`; the guard leaves it to them); it sets out only while nothing great is on (`STEALS`).
+  `?leash=none`, `?jobs=none`. Judge a change by whole rounds (`tools/w/team` in the shared folder): how much of the time there is a line (.8), thieves caught (1 a round), who wins: `FINDS` in evens.ts turns that.
 - **V3 unpacks itself for whoever is new** (game/unpacks.ts; alone only: with friends and in a cup all of it is there, and only what one is told comes bit by bit: `Coach.far`). Round one has one thing to do, one easy to smash (`EASY`;
   `knocks`: a gentle bump is enough, hard ones come later) and nothing that counts double, and in each of the next seven a giant present before one's nose (present.ts) has one thing more in it (`NEWS`; the jobs of the others come with
   the leash). So what somebody has to learn asks `game.box.lacks`, and what a round tells first is that present alone. The page: how far one is (ui/firsts.ts), PLAY AS SOMEBODY NEW in the settings and one's own game back after it

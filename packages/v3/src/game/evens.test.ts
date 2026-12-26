@@ -11,13 +11,21 @@ function stands(
   has: readonly number[],
   teams: boolean,
   many = 1,
+  world: object = {},
 ): { evens: Evens; all: Vehicle[] } {
   const each = teams ? [0, 0, 0, 0, 1, 1, 1, 1] : has.map((_, i) => i);
   const all = each.map(
     (team, i) => ({ team, driven: i < many, alive: true, x: 0, y: 0 }) as Vehicle,
   );
   const people = all.slice(0, many);
-  const game = { time: 1, vehicles: all, people, skill: 1, box: EVERYTHING } as unknown as Game;
+  const game = {
+    time: 1,
+    vehicles: all,
+    people,
+    skill: 1,
+    box: EVERYTHING,
+    world,
+  } as unknown as Game;
   const bout = {
     teams,
     rules: teams ? 'teams' : 'solo',
@@ -72,6 +80,19 @@ describe('in teams', () => {
     // and with people on both sides it is nobody
     const { evens, all } = stands([3000, 500], true, 5);
     expect(all.map((v) => evens.finds(v))).toEqual(Array(8).fill(1));
+  });
+
+  it('on ice those against people are slower than on grass, and nobody else is', () => {
+    const pace = (world: object): number[] => {
+      const { evens, all } = stands([800, 800], true, 1, world);
+      return all.map((v) => evens.pace(v));
+    };
+    const [grass, ice] = [pace({}), pace({ ice: {} })] as [number[], number[]];
+    expect(ice.slice(0, 4)).toEqual(grass.slice(0, 4));
+    for (let i = 4; i < 8; i++) {
+      expect(ice[i]!).toBeLessThan(grass[i]! * 0.96);
+      expect(ice[i]!).toBeGreaterThan(grass[i]! * 0.8);
+    }
   });
 
   it('the more friends are on a side, the less a blow costs them as long as it is not ahead', () => {
