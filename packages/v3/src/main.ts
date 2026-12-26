@@ -284,6 +284,9 @@ async function play(open: Site): Promise<void> {
   game.calm = query.get('calm') !== 'none';
   // `?clear=none`: loose blocks, crumbs and blasts look as they did before
   game.clearer = query.get('clear') !== 'none';
+  // `?field=8`: that many in an arena, as it was before, and not as many as there are (game/field.ts)
+  game.crowd = Number(query.get('field')) || null;
+  if (game.crowd) game.lineUp(ride);
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {

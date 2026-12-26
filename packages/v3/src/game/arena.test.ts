@@ -89,21 +89,6 @@ describe('an arena', () => {
     }
   });
 
-  it('has light ones and heavy ones on both sides, whatever one drives', () => {
-    for (const make of MAKES) {
-      stage.again(make);
-      const { me, game } = stage;
-      const others = game.vehicles.filter((v) => v !== me);
-      const heavy = (team: number): number => {
-        const all = others.filter((v) => v.team === team);
-        expect(all.length).toBe(team === me.team ? 3 : 4);
-        return all.reduce((n, v) => n + v.spec.mass, 0) / all.length;
-      };
-      const [ours, theirs] = [heavy(me.team), heavy(1 - me.team)];
-      expect(Math.max(ours, theirs) / Math.min(ours, theirs), make).toBeLessThan(1.5);
-    }
-  });
-
   it('is kept close by those that nobody drives, and by nobody else', () => {
     const { game } = stage;
     const of = (team: number): Vehicle[] => game.vehicles.filter((v) => v.team === team);

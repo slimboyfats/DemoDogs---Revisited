@@ -39,10 +39,10 @@ test('a thing that is turned shows its other sides', () => {
   expect(names(lit(square, 0, 0, 0, 1))).toBe('+z');
 });
 
-test('what lies together is drawn together, and a small gap with it', () => {
-  const said = (sides: number[], bits: number): number[][] => {
+test('what lies together is drawn together, and a gap with it if that saves a run', () => {
+  const said = (sides: number[], bits: number, long = 32): number[][] => {
     const out = new Int32Array(8);
-    const n = stretches(sides, bits, out, 120);
+    const n = stretches(sides, bits, out, long);
     return Array.from({ length: n }, (_, i) => [out[i * 2]!, out[i * 2 + 1]!]);
   };
   expect(said([0, 10, 30, 60, 100, 150, 210], 0b000111)).toEqual([[0, 60]]);
@@ -50,6 +50,16 @@ test('what lies together is drawn together, and a small gap with it', () => {
     [0, 900],
     [1900, 50],
   ]);
-  expect(said([0, 10, 30, 60, 90, 120, 210], 0b100001)).toEqual([[0, 210]]);
+  // two of ten and fifteen with five in between are one run, but not with fifty of them
+  expect(said([0, 10, 15, 30, 30, 30, 30], 0b000101)).toEqual([[0, 30]]);
+  expect(said([0, 10, 60, 75, 75, 75, 75], 0b000101)).toEqual([
+    [0, 10],
+    [60, 15],
+  ]);
+  // where nothing else may be drawn, nothing is
+  expect(said([0, 10, 11, 30, 30, 30, 30], 0b000101, 1)).toEqual([
+    [0, 10],
+    [11, 19],
+  ]);
   expect(said([0, 0, 0, 0, 0, 0, 0], 63)).toEqual([]);
 });

@@ -5,6 +5,7 @@ import { chain, rotation, translation } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import {
   ARENA_ARMS,
+  CALM_ARMS,
   CARGO,
   PLENTY,
   ROAD_ARMS,
@@ -36,7 +37,7 @@ const HALF = 10;
 const BIG = 1.7;
 
 /** What hangs in arenas. */
-const ARENAS: ReadonlySet<readonly Cargo[]> = new Set([ARENA_ARMS, TRICK_ARMS]);
+const ARENAS: ReadonlySet<readonly Cargo[]> = new Set([ARENA_ARMS, TRICK_ARMS, CALM_ARMS]);
 
 /** Whether there is water at a place. */
 type Wet = (x: number, y: number) => number;

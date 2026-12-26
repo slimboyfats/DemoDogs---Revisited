@@ -5,7 +5,7 @@ import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
 import { bang, feast, touches } from '../fx/arena';
 import { Showing } from '../fx/screens';
-import { around, type Arena, type Home, type Rules } from '../world/pitch';
+import { around, seat, type Arena, type Home, type Rules } from '../world/pitch';
 import type { Air } from '../world/air';
 import { turn, type Stand } from '../world/course';
 import { airOf } from '../world/worlds';
@@ -26,6 +26,7 @@ import { Below } from './below';
 import { Chains } from './chains';
 import { Debts } from './debts';
 import { Smash } from './smash';
+import { Stage } from './stage';
 import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
@@ -45,8 +46,6 @@ const FINALE = { left: 20, times: 2 } as const;
 const LATE = 30;
 /** So many brought home at one go are a feast there, and how many it takes for the greatest. */
 const FEAST = { least: 120, most: 1100 } as const;
-/** How many are on each side. */
-const SIDE = 4;
 /** Where each of a side stands in its dome before it begins, whoever drives first: in a wedge, that
  * one at its point, and how far apart and behind one another. */
 const SEATS = [0, -1, 1, 2] as const;
@@ -180,11 +179,11 @@ export interface Hit {
 /** Which of two sides the one is on that has this place in a list of so many, the last of whom people
  * drive. */
 export function sideOf(i: number, all: number, people: number): number {
-  const first = all - people;
+  const [first, each] = [all - people, all / 2];
   // those who play together are on one side, or on both if they are too many
-  if (i >= first) return Math.floor((i - first) / SIDE) % 2;
+  if (i >= first) return Math.floor((i - first) / each) % 2;
   // the others stand in the list by how heavy they are: some of each go to both
-  const mates = Math.max(0, SIDE - people);
+  const mates = Math.max(0, each - people);
   const by = (k: number): number => Math.floor((k * mates) / first + 0.5);
   return by(i + 1) > by(i) ? 0 : 1;
 }
@@ -224,6 +223,8 @@ export class Bout {
   readonly chains: Chains;
   readonly debts: Debts;
   readonly evens: Evens;
+  /** What may begin before the eyes of whoever drives. */
+  readonly stage: Stage;
   /** What there is to be won and lost all the while. */
   readonly stakes: Stakes;
   /** How it comes to its end. */
@@ -278,6 +279,7 @@ export class Bout {
     this.chains = new Chains(game, this);
     this.debts = new Debts(game);
     this.evens = new Evens(game, this);
+    this.stage = new Stage(game, this);
     this.stakes = new Stakes(game, this, all);
     this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
@@ -391,7 +393,7 @@ export class Bout {
         a: on > 0 ? 0 : Math.PI,
       };
     }
-    return around(i / all);
+    return around(seat(i, all));
   }
 
   /** Where whoever drives stands while a vehicle is picked: the one here (0) before the others. */
@@ -571,6 +573,7 @@ export class Bout {
     this.left = Math.max(0, was - dt);
     for (const p of this.planets) p.times = this.times;
     this.evens.step();
+    this.stage.step();
     this.stakes.step(dt);
     this.finish.step(dt);
     this.tuned.fills = TUNED.fills * this.finish.tank;
@@ -1249,6 +1252,7 @@ export class Bout {
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.stakes.print();
+    yield* this.stage.print();
     yield* this.twists.print();
     yield* this.tricks.print();
     if (this.great) yield* this.great.print();
