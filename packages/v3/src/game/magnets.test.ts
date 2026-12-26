@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cut } from '../engine/breaking';
 import type { Renderer } from '../engine/renderer';
-import { DT, STEP, type Game } from './game';
+import { STEP, type Game } from './game';
 import { MAKES, type Make } from './garage';
 import { NOTHING } from './prizes';
 import { Pool } from '../work/pool';
@@ -32,9 +32,6 @@ function whole(game: Game, who = game.vehicles, most = 4): number {
   });
   return last;
 }
-/** The first and the second of the lights, and the last one, in seconds after a round is begun. */
-const LIGHTS = [0.7, 1.39, 2.96];
-
 describe('cutting a thing up', () => {
   it('loses no block of it, and every piece is about as big as was asked for', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
@@ -51,41 +48,32 @@ describe('cutting a thing up', () => {
   });
 });
 
-describe('a round begins with everybody in blocks', () => {
-  it("one's own is whole while the second light is on, in every make, and all are before the last", () => {
-    const { game } = opened('bruiser', 'arena');
+describe('a round begins', () => {
+  it('with everybody whole from the first picture on, in every make', () => {
+    const { game, r } = opened('bruiser', 'arena');
     for (const make of MAKES) {
-      game.lineUp(make);
-      game.begin(1);
+      // picked, and off before all of it has come together
+      game.magnets.swaps(() => game.lineUp(make));
+      steps(game, 0.1);
       expect(game.magnets.holds(game.me)).toBe(true);
-      expect(whole(game, [game.me], 1.8)).toBeLessThan(LIGHTS[1]! + 0.3);
-      expect(whole(game, game.vehicles, LIGHTS[2]! - 1.8)).toBeLessThan(0.9);
+      game.begin(1);
       expect(game.vehicles.some((v) => game.magnets.holds(v))).toBe(false);
+      expect(game.magnets.draws(r as unknown as Renderer, game.me)).toBe(false);
+      expect(game.flickers(game.me)).toBe(false);
     }
   });
 
-  it('goes the same way on a phone that has none of it', () => {
+  it('and goes the same way on a phone that never cut one up', () => {
     const [a, b] = [opened('tank', 'solo').game, opened('tank', 'solo', false).game];
-    for (const game of [a, b]) game.begin(1);
-    expect(a.magnets.holds(a.me)).toBe(true);
-    expect(b.magnets.holds(b.me)).toBe(false);
+    for (const game of [a, b]) {
+      game.magnets.swaps(() => game.lineUp('mech'));
+      game.begin(1);
+    }
     for (let k = 0; k < 8; k++) {
       steps(a, 1);
       steps(b, 1);
       expect(a.print).toBe(b.print);
     }
-  });
-
-  it('stands in its place all the while, with nothing on it that hangs in the air', () => {
-    const { game } = opened('mech', 'moon');
-    game.begin(1);
-    const { me } = game;
-    const at = [me.x, me.y];
-    steps(game, 0.5, () => {
-      expect(game.flickers(me)).toBe(true);
-      expect([me.x, me.y]).toEqual(at);
-      expect(me.flying).toBe(false);
-    });
   });
 });
 
@@ -160,13 +148,16 @@ describe('another vehicle is picked', () => {
     const slow = new Slow();
     const builders = new Pool([slow] as unknown as Worker[]);
     const { game } = blankGame('bruiser', undefined, 'arena', builders);
-    const had = game.vehicles.map((v) => v.rig.parts.map((p) => p.model.vol.count()));
-    game.lineUp('bruiser');
+    const counts = (): number[][] =>
+      game.vehicles.map((v) => v.rig.parts.map((p) => p.model.vol.count()));
+    steps(game, 1.2);
+    game.magnets.swaps(() => game.lineUp('wasp'));
+    const had = counts();
     for (let i = 0; i < 400; i++) slow.works();
-    game.begin(1);
+    steps(game, 0.1);
     expect(game.magnets.holds(game.me)).toBe(true);
     steps(game, 3);
-    expect(game.vehicles.map((v) => v.rig.parts.map((p) => p.model.vol.count()))).toEqual(had);
+    expect(counts()).toEqual(had);
     expect(Math.min(...had.flat())).toBeGreaterThan(0);
   });
 
@@ -195,8 +186,4 @@ describe('another vehicle is picked', () => {
     expect(magnets['makes']).toHaveLength(1);
     expect(whole(game, [game.me], 1.5)).toBeLessThan(1.1);
   });
-});
-
-it('the lights are as far apart as is said here', () => {
-  expect(LIGHTS[2]! / STEP).toBeCloseTo(3.4 / DT, -1);
 });

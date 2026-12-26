@@ -21,7 +21,8 @@ const LATE = 0.3;
 
 /** How one is put together. Seconds until the first of its blocks sets off, on the way of each, and
  * from when the first is home until the last is, whoever drives it coming after that; how far off they
- * lie or come from; and how high they go on the way. */
+ * come from, out of nowhere and all the smaller the further off they are; and how high they go on the
+ * way. */
 interface Way {
   readonly waits: number;
   readonly takes: number;
@@ -29,29 +30,13 @@ interface Way {
   readonly near: number;
   readonly far: number;
   readonly bow: number;
-  /** They lie on the ground until they are drawn in; else they come out of nowhere, all the smaller
-   * the further off they are. */
-  readonly lies: boolean;
 }
-/** At the start of a round, and each of the others so much after one's own. */
-const START: Way = { waits: 0.4, takes: 0.42, over: 0.62, near: 26, far: 96, bow: 16, lies: true };
-const NEXT = 0.13;
 /** As another one is picked. */
-const PICKED: Way = {
-  waits: 0.03,
-  takes: 0.37,
-  over: 0.34,
-  near: 120,
-  far: 230,
-  bow: 14,
-  lies: false,
-};
+const PICKED: Way = { waits: 0.03, takes: 0.37, over: 0.34, near: 120, far: 230, bow: 14 };
 /** Whoever picks yet another one so soon, in seconds, runs through all there are, and wants to know each
  * at a glance: its blocks come from right beside it. */
 const HURRY = 1;
-const HURRIED: Way = { waits: 0, takes: 0.2, over: 0.1, near: 6, far: 34, bow: 5, lies: false };
-/** Nobody sees any of it further off than this. */
-const FAR = 620;
+const HURRIED: Way = { waits: 0, takes: 0.2, over: 0.1, near: 6, far: 34, bow: 5 };
 /** Whoever drives comes down from so high, so long after the last block. */
 const DRIVER = { up: 70, after: 0.16 } as const;
 /** As it is whole it gives a little, by such a part of its height, and is itself again after so long. */
@@ -75,7 +60,7 @@ type Cuts = Map<Volume, readonly Cut[]>;
 interface Flies {
   readonly part: RigPart;
   readonly cut: Cut;
-  /** From where, how far round it is turned there, and which side of it is up. */
+  /** From where, how far up, and how far round it is turned there. */
   readonly x: number;
   readonly y: number;
   readonly up: number;
@@ -101,7 +86,6 @@ interface Makes {
 interface Due {
   readonly v: Vehicle;
   readonly way: Way;
-  readonly wait: number;
   readonly began: number;
 }
 /** What is left of one that was there before. */
@@ -119,10 +103,10 @@ const clamp = (v: number): number => Math.max(0, Math.min(1, v));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /**
- * A vehicle is put together before one's eyes: it lies about in blocks, and all of them fly together
- * as if it were a magnet, from the ground up, the wheels too, and whoever drives it at last. It is
- * there all the while as far as the rules know, and stands where it is to be; this is only what one
- * sees of it instead.
+ * As another vehicle is picked it is put together before one's eyes: its blocks fly together as if it
+ * were a magnet, from the ground up, the wheels too, and whoever drives it at last. It is there all
+ * the while as far as the rules know, and stands where it is to be; this is only what one sees of it
+ * instead. (A round begins with all of them whole: there one wants to see what one drives.)
  */
 export class Magnets {
   private readonly cuts = new Map<Volume, Cuts>();
@@ -151,14 +135,12 @@ export class Magnets {
     return ((this.game.time - began) * STEP) / DT;
   }
 
-  /** Have the builders cut these up, the first of them first, when they have nothing better to do: as
-   * they are to begin with, and then as they stand there. */
+  /** Have the builders cut these up as they stand there, the first of them first, when they have
+   * nothing better to do. */
   readies(all: readonly Vehicle[]): void {
-    const { game } = this;
-    const { pool, r } = game;
+    const { pool, r } = this.game;
     if (!pool.many) return;
-    for (const { models } of [...all.map((v) => game.painted(v)), ...all.map((v) => v.stock)])
-      this.asks(models.map((m) => m.vol));
+    for (const { stock } of all) this.asks(stock.models.map((m) => m.vol));
     // one of them is drawn at most a moment longer: nobody but the last ones is asked for then
     while (this.cuts.size > KEEPS) {
       const [first] = this.cuts.keys();
@@ -219,14 +201,6 @@ export class Magnets {
     return cuts && v.rig.parts.every((p) => cuts.has(p.model.vol)) ? cuts : null;
   }
 
-  /** A round begins: whoever is near enough to be seen is put together, one's own first. */
-  starts(): void {
-    const { me, vehicles } = this.game;
-    const far = (v: Vehicle): number => Math.hypot(v.x - me.x, v.y - me.y);
-    const l = vehicles.filter((v) => far(v) < FAR).sort((a, b) => far(a) - far(b));
-    for (const [i, v] of l.entries()) this.calls(v, START, i * NEXT);
-  }
-
   /** Another vehicle takes the place of the one that is driven here: that flies apart, and the new one
    * together. */
   swaps(does: () => void): void {
@@ -241,7 +215,7 @@ export class Magnets {
     this.gone = this.game.time;
     if (left.length) this.game.noise('pins', me.x, me.y, 0.2);
     // whoever is in a hurry does not wait for a builder either
-    if (!hurry || this.of(me)) this.calls(me, hurry ? HURRIED : PICKED, 0);
+    if (!hurry || this.of(me)) this.calls(me, hurry ? HURRIED : PICKED);
   }
 
   private leaves(v: Vehicle, cuts: Cuts): Left[] {
@@ -266,11 +240,11 @@ export class Magnets {
     });
   }
 
-  private calls(v: Vehicle, way: Way, wait: number, began = this.game.time): void {
+  private calls(v: Vehicle, way: Way, began = this.game.time): void {
     const { game } = this;
     const cuts = this.of(v);
     if (!cuts) {
-      if (this.cuts.has(keyOf(v))) this.due.push({ v, way, wait, began });
+      if (this.cuts.has(keyOf(v))) this.due.push({ v, way, began });
       return;
     }
     const all: { part: RigPart; cut: Cut; low: number }[] = [];
@@ -293,26 +267,26 @@ export class Magnets {
     // none comes from where one looks at it from: it would be as big as the picture
     const eye = eyeOf(game.view.camera());
     const from = Math.atan2(eye[1] - v.y, eye[0] - v.x);
-    const first = wait + way.waits + way.takes;
+    const first = way.waits + way.takes;
     const last = first + way.over;
     const quarter = Math.PI / 2;
     const flies = all.map(({ part, cut }, i): Flies => {
-      const a = way.lies
-        ? game.chance() * Math.PI * 2
-        : from + Math.PI * lerp(0.36, 1.64, game.chance());
+      const a = from + Math.PI * lerp(0.36, 1.64, game.chance());
       const far = lerp(way.near, way.far, Math.sqrt(game.chance()));
       // which of its sides is up
       const side = Math.floor(game.chance() * 3);
+      const az = game.chance() * Math.PI * 2 - Math.PI;
+      const up = way.bow * (0.3 + game.chance());
       return {
         part,
         cut,
         x: Math.cos(a) * far,
         y: Math.sin(a) * far,
-        up: cut.size[side === 1 ? 1 : side === 2 ? 0 : 2] / 2,
+        up,
         ax: side === 1 ? quarter : 0,
         ay: side === 2 ? quarter : 0,
-        az: game.chance() * Math.PI * 2 - Math.PI,
-        bow: way.bow * (0.3 + game.chance()),
+        az,
+        bow: up,
         home: lerp(first, last, i / all.length),
         heard: false,
       };
@@ -330,8 +304,8 @@ export class Magnets {
     const { game } = this;
     if (this.left.length && this.since(this.gone) > GOES.takes) this.left.length = 0;
     if (this.due.length)
-      for (const { v, way, wait, began } of this.due.splice(0))
-        if (this.since(began) < LATE) this.calls(v, way, wait, began);
+      for (const { v, way, began } of this.due.splice(0))
+        if (this.since(began) < LATE) this.calls(v, way, began);
     if (!this.makes.length) {
       if (game.waiting) this.spares();
       return;
@@ -342,7 +316,7 @@ export class Magnets {
       for (const [i, f] of all.entries()) {
         if (f.heard || f.home > t) continue;
         f.heard = true;
-        game.noise('snap', v.x, v.y, m.way.lies ? 0.5 : 0.9, (i + 1) / all.length);
+        game.noise('snap', v.x, v.y, 0.9, (i + 1) / all.length);
       }
       if (m.done || t < whole) continue;
       // there it is
@@ -370,8 +344,7 @@ export class Magnets {
     const low = GIVES.much * Math.sin(gives * Math.PI) * (1 - gives);
     for (const { part, cut, ...f } of m.all) {
       const u = clamp(1 - (f.home - t) / way.takes);
-      const lies = way.lies && f.bow > 0;
-      if (!lies && u <= 0) continue;
+      if (u <= 0) continue;
       const { at, mid, h } = cut;
       const o = moved(part.m, at[0] + mid[0], at[1] + mid[1], at[2] + mid[2], this.rests);
       const [x, y, z] = [o[12]!, o[13]!, o[14]! + up];
@@ -380,22 +353,19 @@ export class Magnets {
       // slowly at first, and then all at once
       const e = cube(u);
       const [fx, fy] = [v.x + f.x, v.y + f.y];
-      const from = lies ? this.game.world.height(fx, fy) + f.up : z + (f.bow || f.up);
       const turned = 1 - sq(u);
-      // it is drawn at already, and holds on for a moment
-      const holds = lies && u <= 0 && f.home - t < way.takes + 0.16;
       hung(
         WORLD,
-        lerp(fx, x, e) + (holds ? Math.sin(t * 90) * 0.5 : 0),
+        lerp(fx, x, e),
         lerp(fy, y, e),
-        (lerp(from, z, e) + f.bow * 4 * e * (1 - e) - floor) * (1 - low) + floor,
+        (lerp(z + f.up, z, e) + f.bow * 4 * e * (1 - e) - floor) * (1 - low) + floor,
         f.ax * turned,
         f.ay * turned,
         f.az * turned,
         this.turns,
       );
       if (low) this.turns[10]! *= 1 - low;
-      const big = lies ? 1 : clamp(u * 3);
+      const big = clamp(u * 3);
       if (big < 1) for (let k = 0; k < 12; k++) this.turns[k]! *= big;
       r.draw(h, mul(this.turns, o, this.puts));
     }
