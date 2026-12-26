@@ -377,7 +377,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a while what
   they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute; a new thing
   of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their time). The
-  boost hangs in rows of `Cans` and lies on two great `Pads`, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between
+  boost hangs in rows of `Cans` and lies on six `Pads` out at the edge, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
