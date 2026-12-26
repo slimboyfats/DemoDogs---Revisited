@@ -82,6 +82,8 @@ interface Globe {
 }
 
 let known: Globe | null = null;
+/** Which places are of the trim, on the planet of either side: the same each time, too. */
+const trims: Uint8Array[] = [];
 
 /** So finely they are put in heaps by how far out they are, before each heap is put in order. */
 const HEAPS = 128;
@@ -203,7 +205,7 @@ export class Planet implements Prey {
     /** What its core and the light about it are made of. */
     private readonly light: number,
   ) {
-    this.trims = patterned(this.globe.at, TRIMMED[k]!);
+    this.trims = trims[k] ??= patterned(this.globe.at, TRIMMED[k]!);
     this.clear();
   }
 

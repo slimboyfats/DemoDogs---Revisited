@@ -6,6 +6,7 @@ import type { Paint } from '../game/prizes';
 import { THINGS } from '../models/things';
 import type { Layout } from '../world/layout';
 import { worldOf } from '../world/worlds';
+import type { Spot } from '../world/yard';
 import { work, type Assembled, type Job } from './jobs';
 import type { Pool } from './pool';
 
@@ -21,6 +22,12 @@ export function thing(name: string, afar = false): Shaped {
   let s = things.get(name);
   if (!s || (afar && !s.distant)) things.set(name, (s = work({ kind: 'thing', name, afar })));
   return s;
+}
+
+/** Whether it is there already, as it looks from afar as well if that is asked for. */
+export function isMade(name: string, afar = false): boolean {
+  const s = things.get(name);
+  return (s !== undefined && (!afar || s.distant !== null)) || vehicles.has(name);
 }
 
 export function assembled(make: Kin): Assembled {
@@ -59,6 +66,40 @@ export function needs({ name, names }: Layout): readonly string[] {
   return [...all.filter(big), ...MAKES, ...cats, ...all.filter((n) => !big(n))];
 }
 
+/** All that is needed for an arena in which one stands while it is still being built, by when: what a
+ * round is about, that nobody can play without, and after it what is only there to be looked at. Of
+ * what stands there the nearest comes first. */
+export interface Stages {
+  readonly round: readonly string[];
+  readonly rest: readonly string[];
+}
+
+/** Who watches a round, and what flies over them: none of it does anything. */
+const WATCHES = /^(fan|flag)/;
+
+export function stages(layout: Layout): Stages {
+  const { name, laid } = layout;
+  const { x = 0, y = 0 } = worldOf(name).arena?.poses ?? {};
+  const near = (spots: readonly Spot[]): Map<string, number> => {
+    const all = new Map<string, number>();
+    for (const s of spots) {
+      const far = Math.hypot(s.x - x, s.y - y);
+      if (far < (all.get(s.name) ?? Infinity)) all.set(s.name, far);
+    }
+    return all;
+  };
+  const stands = near(laid.spots);
+  const seen = near(laid.scenery ?? []);
+  const all = needs(layout);
+  const by = (l: ReadonlyMap<string, number>): string[] =>
+    all.filter((n) => l.has(n)).sort((a, b) => l.get(a)! - l.get(b)!);
+  const others = all.filter((n) => !stands.has(n) && !seen.has(n));
+  return {
+    round: [...by(stands), ...others.filter((n) => !WATCHES.test(n))],
+    rest: [...by(seen).filter((n) => !stands.has(n)), ...others.filter((n) => WATCHES.test(n))],
+  };
+}
+
 let order = 0;
 
 /** What the builders are at. */
@@ -68,6 +109,13 @@ const called = (name: string, afar: boolean): string => (afar ? `${name} from af
 /** When something that was asked for (`fill`) is there. */
 export const soon = (name: string, afar = false): Promise<void> =>
   coming.get(called(name, afar)) ?? Promise.resolve();
+
+/** The same for some that somebody waits for now: they go before all the others. */
+export function hurried(names: readonly string[], afar = false): Promise<void> {
+  pressing = names;
+  return Promise.all(names.map((n) => soon(n, afar))).then(() => undefined);
+}
+let pressing: readonly string[] = [];
 
 /** How many worlds were built so far, and for which of them each thing was wanted last. */
 let worlds = 0;
@@ -85,13 +133,19 @@ export function clears(names: readonly string[]): void {
     }
 }
 
-/** Have the builders make these, one after another and before all else; `told` of each. `afar`: as
- * they look from there as well. */
+/** When a builder is at something, by the how manieth it is that was asked for: the first one first, and
+ * all of it before anything else. */
+export type Rank = (nth: number) => number;
+const FIRST: Rank = (nth) => nth - 1e6;
+
+/** Have the builders make these, one after another and before all else (`rank`); `told` of each.
+ * `afar`: as they look from there as well. */
 export function fill(
   pool: Pool,
   names: readonly string[],
   told: () => void,
   afar = false,
+  rank: Rank = FIRST,
 ): Promise<void> {
   const one = (name: string): Promise<void> => {
     const s = things.get(name);
@@ -102,7 +156,7 @@ export function fill(
     const what = called(name, afar);
     let made = coming.get(what);
     if (!made)
-      coming.set(what, (made = makes(pool, name, afar).finally(() => coming.delete(what))));
+      coming.set(what, (made = makes(pool, name, afar, rank).finally(() => coming.delete(what))));
     return made.then(told);
   };
   return Promise.all(names.map(one)).then(() => undefined);
@@ -118,9 +172,9 @@ export function jobOf(
   return paint ? { kind: 'painted', make, paint } : { kind: 'vehicle', make };
 }
 
-function makes(pool: Pool, name: string, afar: boolean): Promise<void> {
+function makes(pool: Pool, name: string, afar: boolean, rank: Rank): Promise<void> {
   // what was asked for first is wanted first
-  const rank = order++ - 1e6;
+  const nth = order++;
   return new Promise((ready) => {
     pool.do(
       jobOf(name, afar),
@@ -129,7 +183,7 @@ function makes(pool: Pool, name: string, afar: boolean): Promise<void> {
         else vehicles.set(name, whole(done));
         ready();
       },
-      () => rank,
+      () => (pressing.includes(name) ? -Infinity : rank(nth)),
     );
   });
 }

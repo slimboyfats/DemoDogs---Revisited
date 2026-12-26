@@ -188,7 +188,7 @@ export class Spring extends Lasting<Bounces> {
       if (!on?.alive || (v !== me && on !== me)) continue;
       const { x, y } = on === me ? game.shown() : on;
       const k = Math.min(1, age / (b.down - b.up));
-      ring(r, gear.target, [x, y, world.height(x, y)], k, time, RING);
+      ring(r, gear.piece('target'), [x, y, world.height(x, y)], k, time, RING);
     }
   }
 

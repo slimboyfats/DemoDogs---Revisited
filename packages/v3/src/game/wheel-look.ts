@@ -1,5 +1,6 @@
 import { about } from '../engine/area';
 import { MARK } from '../engine/marks';
+import { sq } from '../engine/exact';
 import { chain, rotation, scaling, translation, type Mat4, type Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { churns } from '../fx/wheel';
@@ -25,6 +26,9 @@ const WAYS = { apart: 96, n: 6, first: 84, big: 1.15 } as const;
 /** The balloons the next one hangs on: how many, how far over it, how far about, and for how many
  * seconds they are seen to fly off when it is down. */
 const AIR = { n: 15, over: 120, wide: 66, gone: 5 } as const;
+/** The same where one looks at the stand before there is a wheel in it: from so high up it comes down into
+ * that, in so many seconds. */
+const FIRST = { from: 330, takes: 2.2 } as const;
 /** How big the ring is about where it falls, beside the one that is drawn. */
 const RING = R / 18.5;
 /** The marks of its two rims in the sand: how far off its middle, how broad, how dark, and how long
@@ -59,10 +63,16 @@ export class Look {
     readonly at: readonly [number, number],
   ) {}
 
+  /** How high over its place it is still to be seen, where one has looked at that without it. */
+  private get over(): number {
+    const k = (this.game.time - this.game.since) / FIRST.takes;
+    return k < 1 ? FIRST.from * sq(1 - Math.max(0, k)) : 0;
+  }
+
   /** Its middle, turned the way its disc lies: all of it hangs on that. */
   private get frame(): Mat4 {
     const { a, lean, axle, middle } = this.wheel;
-    return chain(translation(...middle, axle), rotation(2, a), rotation(0, lean));
+    return chain(translation(...middle, axle + this.over), rotation(2, a), rotation(0, lean));
   }
 
   private static disc(frame: Mat4, spin: number, half: number, big: number): Mat4 {
@@ -94,7 +104,10 @@ export class Look {
     const { does } = wheel;
     const dt = Math.max(0, Math.min(0.1, game.time - this.was));
     this.was = game.time;
-    if (game.time < this.freed + AIR.gone) this.balloons(r, STANDS + R, game.time - this.freed);
+    const { over } = this;
+    if (over) this.freed = game.time;
+    if (game.time < this.freed + AIR.gone)
+      this.balloons(r, STANDS + R + over, game.time - this.freed);
     if (does === 'away') {
       this.last = null;
       return;

@@ -110,6 +110,7 @@ const LAND_VS = `${HEAD}
 layout(location=0) in vec4 a_at;       // its place; which way it looks, and how much of each sun gets there
 layout(location=1) in vec4 a_paint;    // the root of its colour
 uniform int u_which;           // which of the suns there is
+uniform float u_up;            // how much of its height it has
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[5] = vec3[5](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0));
 const vec3 V[5] = vec3[5](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0));
@@ -132,13 +133,14 @@ void main() {
   v_lit = (color + 0.022) * SUN * sun + (color + 0.035) * SKY * (0.74 + 0.26 * n.z);
   v_n = n;
   v_p = a_at.xyz;
-  v_way = a_at.xyz - u_eye;
+  vec3 at = vec3(a_at.xy, a_at.z * u_up);
+  v_way = at - u_eye;
   // a hair wider than it is, or the sky twinkles between them; and a little lower than it says, so
   // that it stays under the world's own ground where both are
   int c = gl_VertexID & 3, dir = min(more & 7, 4);
   vec3 u = U[dir], v = V[dir];
   vec3 wide = u * hair(u) * (c == 1 || c == 2 ? 1.0 : -1.0) + v * hair(v) * (c >= 2 ? 1.0 : -1.0);
-  gl_Position = u_vp * vec4(a_at.xyz + wide - vec3(0.0, 0.0, 2.0), 1.0);
+  gl_Position = u_vp * vec4(at + wide - vec3(0.0, 0.0, 2.0), 1.0);
 }`;
 const LAND_FS = `${HEAD}
 ${SHOWN}
@@ -213,6 +215,9 @@ export class Afar {
   private buffers: WebGLBuffer[] = [];
   private cake: readonly Slice[] = [];
   private size = 16;
+  /** Whether there is any, and how much of its height it has: it may come up while one looks. */
+  private laid = false;
+  up = 1;
   private air: Haze = AIR;
   /** What lies in the air at that hour. */
   haze: Required<Haze> = { air: LOW, ...AIR };
@@ -239,15 +244,18 @@ export class Afar {
     return this.sky.done && this.space.done && this.land.done;
   }
 
-  /** Have the land there is from now on. */
-  lay(b: Beyond, { corners: all, order, cake }: Hills): void {
+  /** Have the land there is from now on; `hills` is null as long as only its air and its sky are known. */
+  lay(b: Beyond, hills: Hills | null): void {
     const { gl } = this;
     this.clear();
-    this.cake = cake;
+    this.laid = true;
     this.size = b.size;
     this.air = b.haze;
     this.airs();
     this.black = b.sky === 'space';
+    if (!hills) return;
+    const { corners: all, order, cake } = hills;
+    this.cake = cake;
     this.vao = gl.createVertexArray();
     corners(gl, this.vao);
     const [v, e] = [gl.createBuffer(), gl.createBuffer()];
@@ -301,7 +309,7 @@ export class Afar {
     this.vao = null;
     this.buffers = [];
     this.cake = [];
-    this.black = false;
+    this.black = this.laid = false;
   }
 
   /** Where the clouds throw their shade by that sun. */
@@ -312,7 +320,7 @@ export class Afar {
     const [a, b] = CLOUD.goes;
     const on = (sun: number, goes: number): number =>
       (((sun / z) * CLOUD.high + goes * time) / round) % 1;
-    this.drift.set([on(x, a), on(y, b), 1 / round, this.vao && !this.black ? 1 : 0]);
+    this.drift.set([on(x, a), on(y, b), 1 / round, this.laid && !this.black ? 1 : 0]);
   }
 
   /** Draw the land, after all that may stand before it, into a picture of which this is known, by the
@@ -326,6 +334,7 @@ export class Afar {
     this.told.tell(gl, p);
     p.one('u_size', this.size);
     p.many('u_which', this.now.which);
+    p.one('u_up', this.up);
     sets(gl, gl.CULL_FACE, true);
     corners(gl, this.vao);
     const planes = sides(vp);

@@ -1,7 +1,13 @@
 import { expect, test } from 'vitest';
 import type { Done, Job } from './jobs';
 import { Pool } from './pool';
-import { assembled, clears, fill, soon, thing } from './shelf';
+import { gearOf } from '../tricks/gear';
+import { Layout } from '../world/layout';
+import { ARENA_NAMES, worldOf } from '../world/worlds';
+import { MAKES } from '../game/garage';
+import { PRIZES, prizeOf, type Hat } from '../game/prizes';
+import { hatOf } from '../game/hats';
+import { assembled, clears, fill, needs, soon, stages, thing } from './shelf';
 import { work } from './jobs';
 
 /** One that does what it is asked when it is told to. */
@@ -80,4 +86,37 @@ test('of two worlds all is here, and of one further back only what they have as 
   expect([...first, second].map((is) => is())).toEqual([true, true, true]);
   clears([cell]);
   expect([...first, second].map((is) => is())).toEqual([false, true, true]);
+});
+
+test.each(ARENA_NAMES)(
+  'of %s all is made that is needed, and first what nobody can play without',
+  (name) => {
+    const layout = new Layout(name);
+    const { round, rest } = stages(layout);
+    expect([...round, ...rest].sort()).toEqual([...needs(layout)].sort());
+    const { laid } = layout;
+    // whatever one can touch stands there before a round begins, and what is out of a crate is there too
+    for (const { name: what } of laid.spots) expect(round).toContain(what);
+    for (const what of ['arms-missile', 'rocket', 'prize-bone']) expect(round).toContain(what);
+    expect(rest.filter((n) => /^(arms|cargo|hat|prize|round|crate)/.test(n))).toEqual([]);
+    expect(rest).toContain('fan-up0');
+    // of what stands there the nearest comes first
+    const { x, y } = worldOf(name).arena!.poses;
+    const far = (what: string): number =>
+      Math.min(
+        ...laid.spots.filter((s) => s.name === what).map((s) => Math.hypot(s.x - x, s.y - y)),
+      );
+    const stood = round.filter((n) => far(n) < Infinity).map(far);
+    expect(stood.length).toBeGreaterThan(8);
+    expect(stood).toEqual([...stood].sort((a, b) => a - b));
+  },
+);
+
+test('what is to be seen of whoever drives is made with the rest, and has a name', () => {
+  const all = new Set(needs(new Layout('arena')));
+  for (const make of MAKES) for (const name of gearOf(make)) expect(all).toContain(name);
+  const hats = PRIZES.filter((p) => prizeOf(p).sort === 'hat') as Hat[];
+  expect(hats.length).toBeGreaterThan(5);
+  for (const name of hats.flatMap(hatOf)) expect(all).toContain(name);
+  expect(hatOf(null)).toEqual([]);
 });

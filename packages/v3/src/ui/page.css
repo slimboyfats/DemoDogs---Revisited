@@ -661,6 +661,10 @@ kbd {
   color: var(--navy);
   font-size: 40px;
 }
+/* the arena is still being built */
+#ways #play.fills {
+  background: linear-gradient(90deg, var(--yellow) calc(var(--done, 0) * 100%), #9fb4dd 0);
+}
 #ways #online {
   --fill: var(--pink);
   --foot: #96124a;

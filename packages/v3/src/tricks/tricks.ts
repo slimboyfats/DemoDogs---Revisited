@@ -87,7 +87,7 @@ export class Tricks {
     private readonly game: Game,
     private readonly bout: Bout,
   ) {
-    const gear = (this.gear = gearIn(game.r));
+    const gear = (this.gear = gearIn(game.r).readies());
     this.by = {
       rush: new Rush(game, gear),
       darts: new Darts(game, gear),
