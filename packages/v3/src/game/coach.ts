@@ -36,6 +36,9 @@ const GREAT = {
 /** From how many seconds after the start on one is told how to throw, whoever is there to be hit; and what
  * one's own vehicle can do: that far before the start as well, with nothing to do yet but to read. */
 const THROWS = 24;
+/** And on the road of one's own blocks: as soon as there are cans up in the air right ahead, or else from so
+ * many seconds on. */
+const PAVES = 45;
 const OWN = { before: 1.5, after: 8 } as const;
 
 /** What hands press for it, if that is more than to drive: JUMP two times, JUMP and then BOOST for as long as
@@ -261,6 +264,7 @@ const THEN: readonly Lesson[] = [
     when: (game, bout) => {
       const { me } = game;
       if (bout.roads.none || loaded(game) < LOADED || me.boost < 0.7) return false;
+      if (game.race.clock < PAVES && !bout.cans.ahead(me)) return false;
       return bout.bone?.holder !== me && !bout.domed(me, me.x, me.y);
     },
     counts: ({ me }) => Number(me.road !== null),

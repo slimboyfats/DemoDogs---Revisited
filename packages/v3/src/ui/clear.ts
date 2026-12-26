@@ -28,8 +28,9 @@ export class Clear {
   private readonly boxes = new Map<Placed, Readonly<Box>>();
   /** From where to where what is drawn there goes by now, if that is more or less than its place. */
   private readonly drawn = new Map<Placed, { left: number; right: number }>();
-  /** How far down the page there are words now. */
+  /** How far down the page there are words now, and how wide they are from its middle to both sides. */
   low = 0;
+  wide = 0;
   /** The sign that says what something great is worth, if it is told now: its middle and its foot, and
    * how much room it takes to both sides and up. */
   readonly sign = { told: false, x: 0, y: 0, wide: 0, high: 0 };
@@ -62,9 +63,13 @@ export class Clear {
       const { left, right, top, bottom, width } = e.getBoundingClientRect();
       if (width > 0) this.boxes.set(q, { left, right, top, bottom });
     }
-    this.low = Math.max(
-      ...this.words.map((e) => (e.textContent ? e.offsetTop + e.offsetHeight : 0)),
-    );
+    [this.low, this.wide] = [0, 0];
+    for (const e of this.words) {
+      if (!e.textContent) continue;
+      const { bottom, width } = e.getBoundingClientRect();
+      this.low = Math.max(this.low, bottom);
+      this.wide = Math.max(this.wide, width / 2);
+    }
   }
 
   /** The place of one of them, if it is on the page at all. */

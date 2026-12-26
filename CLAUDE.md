@@ -334,7 +334,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Nothing of it is see-through, so nothing has to be sorted. What burns cools from its middle outwards (`cools`: white, gold,
   orange, red, soot, then the smoke it is made of); dust has the colour of the ground there (`fx.dusts`). What wheels, tracks and feet
   leave stays all race (game/tracks.ts, engine/marks.ts: laid block by block after the ground, a new hole rubs them
-  out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`).
+  out); on the arena's lawn it is grass pressed flat, fewer of them, and the oldest fade (`Tracks.lawn`, `Marks.lasts`), and where one slides
+  it is torn open (`MARK.torn`: whole blocks are gone).
   A loose cube never looks bigger, or longer, than a small part of the picture, however near to the eye it flies (nor a raid's
   plane and bombs: `LOOMS` in game/raids.ts), and from behind none of them, nor any smoke, hides the driver's own vehicle: what flies between that and the eye gets small (`CUBE` in
   shaders.ts, `Renderer.hole.clear`). `tempo` slows time for a moment when the driver blows somebody up or is; the page and a script step by it.
@@ -383,7 +384,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Fetcher`s: they drive on through what is hollow and out at the other side (`RUNS`) and leave alone for a while what
   they got nothing out of (`TIRES`), as some went round and round in a house or a planet for up to a minute; a new thing
   of an arena is judged by that too (`tools/lab/stuck.ts` in the shared folder: 5 to 8 per cent of their time). The
-  boost lies on `Pads`, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between
+  boost hangs in rows of `Cans` and lies on six `Pads` out at the edge, and what comes out of a crate is `ARENA_ARMS`. Things stand in few places with open lawn between
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
@@ -514,7 +515,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **There is more than one arena, and each has one big idea of its own** (`PLACES` in world/worlds.ts: the stadium,
   the moon base, the funfair, the canyon and the frozen lake, each a world in teams and one for `solo`; `RULES` for what
   the ways to play are called). What they all
-  have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates and pads, and whatever stands in one
+  have is `Pitch` (world/pitch.ts): the edge, `inside` it or not, the homes, crates, pads and rows of cans, and whatever stands in one
   half stands in the other turned half round, so that neither is the better one. What is its own is what stands there,
   the land about it (`Beyond`), how it is looked at (`looks`), its `air` and its `poses`: where one's own vehicle stands
   on the first screen, with the best of the arena behind it and friends beside it. A new one is its file, its models, a
@@ -648,7 +649,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   little in it (`fresh`, `rests`), or everyone would flip all the way instead of driving. It ends a blow (`reels`), is
   over before the wheels touch, and only the vehicle turns, never the camera: whatever is piled up on one goes by
   `Vehicle.frames`. Down again with the nose the way one goes pays a little boost, sideways costs speed (`LANDS`). A
-  thumb held to the side is a drift (`SWINGS`): the tank fills, and it flies along once it is straight. How a make jumps,
+  thumb held to the side is a drift (`SWINGS`): the tank fills, and it flies along once it is straight. The picture comes round
+  after the vehicle, which goes straight on for a moment meanwhile, so what goes on to the same side `again` is one drift, not two. How a make jumps,
   falls, bounces, flips and leans is `Spec.air` and `sways`: turn those to tell makes apart, never `turn`, `grip` or
   `nimble`, which are what a thumb gets there by. Judge a change by the steering labs (nothing may change there) and by
   whole rounds with stand-ins who flip and who never do.
@@ -951,21 +953,20 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   what one sees of it is worked out as it is drawn, and those cubes are off the pile meanwhile (`Load.lent`). Up there one is `aloof` as one is who
   flies: ask that for "nothing of the ground is under its wheels". A blow breaks it, there is none with the golden bone, and only who drives has one, so
   nobody has more to look at. Judge a change by whole rounds with and without it (two a minute, 1,000 blocks each, three in ten broken) and by films.
-- **What one looks at from right before it in V3 is there in blocks half as big as well** (game/fines.ts; `?fine=none`: never): what
-  people drive on the first screen, in the wardrobe and on the podium, with all they wear (`lookOf`: `make+paint`, gear, hat). It is looks
-  alone and nothing is modelled twice: the same shapes are asked about places in between (`finely`, engine/volume.ts), so write a slope by
-  where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which way the whole thing goes there (engine/smooth.ts),
-  and by that the light bends over it (engine/polish.ts). Nobody sees one turn into the other: fine is what is made by the time it comes
-  before one's eyes, so ask for it in time (`readies`, `soon`, `may`), and one builder makes all of it (`sculptor` in work/pool.ts).
-  Whoever puts something on the chip that is worn says its name (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse, and
-  whoever has another one stand there for a moment hands its `Look` to `Fines.stands` as well (`Swaps.looks`). What was made while one came
-  down is seen from when it sits down (`sits`).
+- **On the way between a dome and the middle of a V3 arena there is always something to do by oneself that pays** (`?drive=none`: nothing of it). A slide that is held tears
+  blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more (a hand holds its thumb to the side for one second for that, in any make, laden or not). Cans for the tank hang
+  in rows, one after another worth more blocks (game/cans.ts, world/rows.ts): in each half of every arena a `bend` out along the ground and an `arch` home through the air, just as high as
+  a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) has a ring of golden
+  blocks and a third of a tank (game/dodges.ts). A can right before the eye is drawn small (`LOOMS`), or it hides the car. It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
+  follow. Judge a change by whole rounds: the longest one sees nothing (4.3 s, 6.4 before) and gets nothing (5.1, 6.5), blocks a minute (as many as before) and what there is to watch.
 - **Light bends over a V3 vehicle, and from right before it its blocks are half as big** (game/fines.ts; `?fine=none`: neither). In a round
   it has its own blocks, as those are what it has to lose (`drives`); who stands before one's eyes on the first screen, in the wardrobe and
   on the podium is finer, with all they wear (`lookOf`). Nothing is modelled twice: the same shapes are asked about places in between
   (`finely`, engine/volume.ts), so write a slope by where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which
   way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
-  is handed to the chip (`upload`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`); one builder makes it all.
+  is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
+  moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
+  `sits`); one builder makes it all (`sculptor` in work/pool.ts).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

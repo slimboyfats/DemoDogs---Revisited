@@ -27,12 +27,6 @@ beforeEach(() => {
       get textContent() {
         return parts.get(q)?.textContent ?? '';
       },
-      get offsetTop() {
-        return parts.get(q)!.top;
-      },
-      get offsetHeight() {
-        return parts.get(q)!.high;
-      },
     }),
   });
   vi.stubGlobal(
@@ -59,12 +53,16 @@ test('where all of it is is asked once, and again when one of them has another s
   const once = asked;
   expect(tops.of('#map')).toEqual({ left: 600, right: 710, top: 6, bottom: 84 });
   expect(tops.of('#haul')).toBeNull();
-  parts.set('#tells', part(0, 40, 750, 22, 'REX TOOK 90'));
+  parts.set('#tells', part(315, 40, 120, 22, 'REX TOOK 90'));
   parts.set('#map', part(500, 6, 110, 78));
   tells();
   tops.looks();
-  expect(asked).toBe(once * 2);
-  expect([tops.low, tops.of('#map')!.left]).toEqual([62, 500]);
+  expect(asked).toBe(once * 2 + 1);
+  expect([tops.low, tops.wide, tops.of('#map')!.left]).toEqual([62, 60, 500]);
+  // and there may be a tip as well
+  parts.set('#tip', part(220, 40, 310, 24, 'Your mate is on a LEASH: catch things with it'));
+  tells();
+  expect([tops.low, tops.wide]).toEqual([64, 155]);
 });
 
 test('names keep off what is drawn at the top, and that need not be as wide as its place', () => {

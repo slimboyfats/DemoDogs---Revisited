@@ -48,10 +48,13 @@ describe('who has never played', () => {
     // what is on for all of them would cut short what is told here, and so would the cannon
     game.twist = ['none'];
     game.changes = false;
+    // (nor does anybody get the golden bone in the moment it is told of)
+    game.bones = false;
     // (a mate on a leash gets them their first blocks before anybody can tell them how)
     game.leash = false;
     begins(game);
     told = listens(game, new Coach(game, knows, () => learnt++), 60);
+    game.bones = true;
   });
 
   it('is told one thing after another, each once and long enough to be read', () => {
@@ -339,7 +342,7 @@ describe('who has played a few rounds', () => {
     const lake = blankGame('bruiser', undefined, 'lake').game;
     lake.twist = ['none'];
     begins(lake);
-    const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
+    const says = listens(lake, new Coach(lake, knows), 60).map((t) => t.says);
     const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
     // (what the bark means everybody hears twice, whatever they know: it is new)

@@ -68,7 +68,11 @@ const SLIDE = { slows: 34, turns: 1.3, keeps: 0.93, pays: 0.55, least: 0.45, mos
  * whoever comes round by so much of what it can, no slower than `fast`, for as long as `least`, flies
  * along once it is straight again (`round`: about that), for a part (`pays`) of that time and no longer than `most`, and the
  * tank fills so soon meanwhile. Keys have one of their own to slide with: held for a turn they mean
- * no more than that, and flew by what they turned to. */
+ * no more than that, and flew by what they turned to.
+ *
+ * A thumb says a way on the picture, and the picture comes round after the vehicle: held to the side it has it come round to
+ * that, go straight on for a moment, and only then go round and round. To the hand all that is one drift, so what goes on to
+ * the same side within `again` seconds goes on from where it was: a hand had to hold it for one and a half seconds before. */
 const SWINGS = {
   round: 0.5,
   turn: 0.36,
@@ -77,6 +81,7 @@ const SWINGS = {
   pays: 0.32,
   most: 0.6,
   fills: 4.5,
+  again: 0.45,
 } as const;
 /** As slow as the brake makes one that is pointed ahead with the foot down: to stop, let go. */
 const CRAWL = 60;
@@ -287,6 +292,9 @@ export class Vehicle {
   slid = 0;
   /** Whether that is a thumb held to the side. */
   private swings = false;
+  /** How long the last one was if it may go on yet, less than 0 to the left; and how long ago that was. */
+  private lapsed = 0;
+  private lapses = 0;
   /** Whether it is close behind another: the air is thin there. */
   wake = false;
   /** Whom it is rolling over now: that one's roof is the ground to it. */
@@ -727,8 +735,11 @@ export class Vehicle {
       this.speed > SWINGS.fast &&
       Math.abs(this.spin) > this.spec.turn * SWINGS.turn;
     if (swings) this.swings = true;
-    if (on || swings) this.slid += dt;
-    else {
+    if (on || swings) {
+      if (!slid && this.lapsed * this.spin > 0) this.slid = Math.abs(this.lapsed);
+      this.lapsed = 0;
+      this.slid += dt;
+    } else if (slid) {
       const how = this.swings ? SWINGS : SLIDE;
       // one that was let go before it was round would only be sent off the wrong way
       const round = c.want === null || Math.abs(turn(this.a, c.want)) < SWINGS.round;
@@ -739,9 +750,12 @@ export class Vehicle {
         (round || !this.swings)
       )
         this.surge = Math.max(this.surge, Math.min(how.most, slid * how.pays));
+      // it is whoever drives who has a hand that holds on
+      this.lapsed = this.tuned && this.driven && !this.pays ? slid * Math.sign(this.spin) : 0;
+      this.lapses = 0;
       this.slid = 0;
       this.swings = false;
-    }
+    } else if (this.lapsed && (this.lapses += dt) > SWINGS.again) this.lapsed = 0;
     return on;
   }
 

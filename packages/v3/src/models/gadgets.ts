@@ -1,6 +1,6 @@
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
-import { dice, within } from './kit';
+import { within } from './kit';
 
 /** What is bolted on in an arena, where everybody is after what is on everybody else, and what lies
  * there to fill the tank. All of it is big: whoever has one is to be seen having it. */
@@ -143,7 +143,8 @@ export function bigGlove(): Volume {
   return v;
 }
 
-/** What fills the tank, over a plate on the ground: a small canister, and a great one. */
+/** What fills the tank: a small canister, and a great one. It is as yellow as it can be, with a dark cap at
+ * each end and a dark flash of lightning on each side, or it is lost on sand and on a sunny lawn. */
 export function cell(big: boolean): Volume {
   const [w, h] = big ? [30, 42] : [15, 21];
   const k = w / 15;
@@ -154,15 +155,14 @@ export function cell(big: boolean): Volume {
     const up = z / k;
     // eight-sided, a cap on each end
     const out = Math.max(dx, dy, (dx + dy) * 0.72);
-    if (up < 3 || up > 18)
-      return out < (up < 1 || up > 20 ? 5.2 : 6.6) ? (up < 1 || up > 20 ? M.chrome : M.white) : 0;
+    if (up < 1 || up > 20) return out < 5.2 ? M.white : 0;
+    if (up < 4 || up > 17) return out < 7 ? M.tealDark : 0;
     if (out > 6) return 0;
-    if (out < 5) return M.fireGold;
     // a flash of lightning on each side
-    const side = dx > dy ? (y - c) / k : (x - c) / k;
-    const from = up > 11 ? 3.4 - (18 - up) * 0.62 : 2.2 - (11 - up) * 0.62;
-    if (within(side, from - 2.6, from + (up > 9.6 && up < 11.4 ? 2.6 : 0.6))) return M.white;
-    return dice(Math.floor(x), Math.floor(y), Math.floor(z)) > 0.94 ? M.butter : M.petalYellow;
+    const side = (dx > dy ? (x > c ? y - c : c - y) : y > c ? c - x : x - c) / k;
+    const from = up > 10.5 ? 3.4 - (17 - up) * 0.66 : 1.9 - (10.5 - up) * 0.66;
+    if (within(side, from - 2.4, from + (up > 9.4 && up < 11.6 ? 2.4 : 0.6))) return M.tealDark;
+    return M.charge;
   });
   return v;
 }
