@@ -172,7 +172,7 @@ describe('the leash between whoever drives and a mate', () => {
 
   it('saws a slice out of what the others have brought home, and that comes along', () => {
     tied();
-    const { me, game } = stage;
+    const { me } = stage;
     const planet = stage.has(1 - me.team, 1500);
     // (what sets off for it is there after a moment)
     goes(1.6);
@@ -232,6 +232,54 @@ describe('the leash between whoever drives and a mate', () => {
     expect(game.bout!.leashes).not.toBeNull();
     game.leash = true;
     expect(alone('bruiser', 'solo').game.bout!.leashes).toBeNull();
+  });
+});
+
+describe('where one jumps over half of the arena', () => {
+  it('goes up with the two and down on whoever is under it', () => {
+    const was = stage;
+    stage = alone('bruiser', 'moon');
+    try {
+      const { game, me } = stage;
+      const mate = wing();
+      const foe = foeOf(game);
+      const from = { x: -700, y: 300 };
+      stage.put(me, from.x, from.y, 0, 300);
+      stage.put(mate, from.x + 60, from.y + 205, 0, 300);
+      let [up, off, line, least] = [0, 0, 0, Infinity];
+      let tripped = false;
+      for (let i = 0; i < 120 * 5; i++) {
+        for (const [k, v] of game.vehicles.entries()) {
+          if (v === me || v === mate) continue;
+          aside(v, k);
+          game.bout!.tricks.gives(v, 0);
+        }
+        for (const v of [me, mate]) Object.assign(v, { special: null, safe: 0 });
+        // whoever is to have it come down on them goes along under it, where neither of the two is led to them
+        if (i > 200) {
+          const [x, y] = [me.x + (mate.x - me.x) * 0.66, me.y + (mate.y - me.y) * 0.66];
+          const over = { a: 0, vx: me.vx, vy: me.vy, vz: 0, safe: 0 };
+          if (!tripped) Object.assign(foe, { x, y, z: game.world.surface(x, y), ...over });
+        }
+        const jump = i === 60 || i === 240;
+        const had = game.bout!.leashes!.spares(foe);
+        game.step({ ...idle(), gas: 1, want: 0, jump });
+        tripped ||= !had && game.bout!.leashes!.spares(foe);
+        if (i > 80 && i < 240) {
+          up = Math.max(up, mate.up);
+          off = Math.max(off, Math.abs(mate.z - me.z));
+          if (on()) line++;
+        }
+        if (i > 245) least = Math.min(least, Math.max(mate.up, me.up));
+      }
+      expect(up).toBeGreaterThan(110);
+      expect(off).toBeLessThan(30);
+      expect(line).toBeGreaterThan(150);
+      expect(least).toBeLessThan(2);
+      expect(tripped).toBe(true);
+    } finally {
+      stage = was;
+    }
   });
 });
 

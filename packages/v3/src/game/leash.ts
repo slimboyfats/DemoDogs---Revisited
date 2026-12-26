@@ -20,10 +20,12 @@ const CLEARS = { under: 56, over: 14 } as const;
 /** What it does to somebody of the others who runs into it, or is run into by it, or goes by it so near that it `gets`
  * them, no slower than `from` across it:
  * what part of a pile comes off, how much harm it does, how high they go up, and how much of the way of the leash
- * they go on with; and not again to the same one for so many seconds. */
+ * they go on with; and not again to the same one for so many seconds. Where the two let themselves fall straight down
+ * it comes down on whoever is under it, faster than `falls`, and that is as much as if it went that fast across them. */
 const TRIPS = {
   gets: 24,
   from: 60,
+  falls: 300,
   harm: 0.16,
   up: 150,
   on: 0.6,
@@ -38,8 +40,9 @@ const CUTS = { r: 8, every: 10, rests: 0.07 } as const;
  * slice is, how many seconds there are between two bites of it, how many cubes each of those has at the most, and no
  * slower than that does it cut. More: it is worth more to go there with a mate. */
 const SAWS = { over: 48, r: 21, rests: 0.04, most: 44, from: 110 } as const;
-/** How wide a strip of what lies about it takes along, how fast that flies up, and how many of it a step. */
-const RAKES = { wide: 12, up: 120, most: 14 } as const;
+/** How wide a strip of what lies about it takes along, how fast that flies up, and how many of it a step, if it is no
+ * higher over the ground than `low`. */
+const RAKES = { wide: 12, up: 120, most: 14, low: 60 } as const;
 /** All that a mate has on it whom nobody drives runs along it to whoever does, from so many seconds on: that part of
  * what it has a second, no fewer than `least` and no more than `most`. More: one gets what a mate has sooner, and it is
  * a thicker stream. */
@@ -226,15 +229,19 @@ export class Leashes {
       if (Math.abs(off) > rim(o, Math.atan2(ny, nx)) + TRIPS.gets) continue;
       const [vx, vy] = goes(k);
       const across = (vx - o.vx) * nx + (vy - o.vy) * ny;
-      if (Math.abs(across) < TRIPS.from) continue;
-      this.trips(l, o, k, [nx * Math.sign(across), ny * Math.sign(across)], Math.abs(across));
+      const falls = -by.vz - (mate.vz - by.vz) * k > TRIPS.falls ? TRIPS.falls : 0;
+      const fast = Math.max(Math.abs(across), falls);
+      if (fast < TRIPS.from) continue;
+      this.trips(l, o, k, [nx * Math.sign(across), ny * Math.sign(across)], fast);
     }
   }
 
   /** What lies there loose goes along with it. */
   private rakes(l: Leash, a: Vec3, b: Vec3, on: readonly [number, number]): void {
     const { scrap } = this.bout;
-    const { wide, most, up } = RAKES;
+    const { wide, most, up, low } = RAKES;
+    const mid = this.game.world.surface((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    if ((a[2] + b[2]) / 2 - mid > low) return;
     const parts = l.mate.driven ? 2 : 1;
     for (let i = 0; i < parts; i++) {
       const at = (k: number): readonly [number, number] => [

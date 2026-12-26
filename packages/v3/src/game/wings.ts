@@ -97,6 +97,11 @@ const GUARDS = {
  * before their nose is theirs. More of `from`: mates bring one more bones, and there is less of a leash. */
 const FETCHES = { from: 850, soon: 3, fast: 700, grabs: 16, near: 240, nose: 0.35 } as const;
 
+/** Where one jumps over half of the arena it goes up as whoever it keeps by does, and comes straight down as they do, so
+ * the line goes up with the two and down on whoever is under it. How fast they go up for that; how soon it is level
+ * with them up there, and by how much a second its speed is changed for that at the most. */
+const ALOFT = { from: 40, soon: 3, most: 900 } as const;
+
 /** One that keeps by somebody. */
 interface Wing {
   /** Its place in the list, and that of whoever it keeps by. */
@@ -158,7 +163,8 @@ export class Wings {
   private drawn(w: Wing, dt: number): void {
     const { vehicles } = this.game;
     const [v, p] = [vehicles[w.who]!, vehicles[w.by]!];
-    if (v.flying || v.reels || v.taken) return;
+    if (v.reels || v.taken) return;
+    if (v.flying) return this.level(w, v, p, dt);
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
     if (this.fetching(w)) {
       this.fetches(v, w.robs!);
@@ -179,6 +185,25 @@ export class Wings {
     const on = Math.min(DRAWN.most, much) * dt;
     v.vx += c * on;
     v.vy += s * on;
+  }
+
+  /** Up there it is drawn along every way there is. */
+  private level({ who }: Wing, v: Vehicle, p: Vehicle, dt: number): void {
+    if (!this.game.world.air.slams || !p.flying || v.slams) return;
+    const at = this.place(who);
+    if (!at || at.at) return;
+    const most = ALOFT.most * dt;
+    const pulls = (off: number, slower: number): number =>
+      Math.max(-most, Math.min(most, (off * ALOFT.soon + slower * 2) * ALOFT.soon * dt));
+    v.vx += pulls(at.x - v.x, p.vx - v.vx);
+    v.vy += pulls(at.y - v.y, p.vy - v.vy);
+    v.vz += pulls(p.z - v.z, p.vz - v.vz);
+  }
+
+  /** Whether it presses JUMP: up with whoever it keeps by, or straight down with them. */
+  private leaps(v: Vehicle, p: Vehicle): boolean {
+    if (!this.game.world.air.slams || !p.flying || p.reels) return false;
+    return v.flying ? p.slams > 0 : p.hops < 2 && p.vz > ALOFT.from;
   }
 
   /** Who keeps by whom. */
@@ -444,7 +469,7 @@ export class Wings {
     const top = v.spec.top * (v.tuned?.zip ?? 1) * v.help;
     if (!at.on) {
       const c = way.go(v, x, y, top * 1.42, dt);
-      c.jump = way.held;
+      c.jump = way.held || (!at.at && this.leaps(v, p));
       // straight at them, whatever stands there
       if (at.at && Math.hypot(x - v.x, y - v.y) < 260 && !c.brake)
         c.want = Math.atan2(y - v.y, x - v.x);
@@ -454,7 +479,7 @@ export class Wings {
     const fast = Math.max(70, Math.min(top * 1.42, p.speed + behind * 1.6));
     const on = Math.min(AHEAD, Math.hypot(x - v.x, y - v.y) / 200 + 0.2);
     const c = way.go(v, x + p.vx * on, y + p.vy * on, fast, dt);
-    c.jump = way.held;
+    c.jump = way.held || this.leaps(v, p);
     c.boost = v.boost > 0.05 && behind > 120 && !c.brake;
     return c;
   }
