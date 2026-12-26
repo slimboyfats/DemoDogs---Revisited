@@ -582,7 +582,6 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   themselves it is points for places, in teams the rounds a side has won and then its blocks; the last round counts
   double and a round is as long as one by itself (`LASTS`). The game gets a `Heat` with `lineUp(who, heat)`: the same
   ones again, whoever leads first (`heat.field[0]`: the crown over them, seen from anywhere, says whom to rob), and
-  eight again, whoever leads first (`heat.field[0]`), and
   `crowns(best, side)` puts up the podium (game/podium.ts, models/podium.ts), which stands on any world's ground and is
   looked at by a camera of its own. What one sees of it is ui/cups.ts (the first screen, the table), ui/standings.ts
   (between two rounds) and ui/podium.ts. Online whoever has the say tells the next round as the last one is over
@@ -792,13 +791,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`tools/lab/size` in the shared folder): how often three or more others are in sight, how often one strikes and is struck, how long there is nobody.
 - **In a round of a V3 arena there is one thing at a time to follow** (`Game.calms`; `?calm=none`: all at once, as it was): two thirds of what went on before one's eyes had
   nothing to do with whoever drives. `Stage` (game/stage.ts) says what may begin: what calls everybody (the golden bone, a twist, `Wonder.calls`) once it is `free`, six seconds after
-  the last one; and those nobody drives let go what they have one after another where one sees it, at whoever drives only from where they look (`may`). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what
-  only tells of others, and what a colour or a number can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
   the last one, and each in its turn: a golden bone, what the arena has of its own (`opens`: once for each bone), the twist, what stands in the middle, and only then the bone again (`again`,
   `WAITS`), or it was four bones one after another and no gold train in most rounds. Those nobody drives are keener on it as long as it was not there yet (`offers`). Whoever drives sets any of it
   off whenever they like; to the others a rocket, a wheel, a carousel is as good as a rock out of its turn (`yields`), as they bump into all that stands there: most rockets went up that way, and took
-  the turn of the rest. What `launches` and stands in the middle goes into `MIDDLE`. Those nobody drives let go what they have one after another where one sees it (`may`), and whoever has the bone is told who
-  comes at them (`Bone.comes`: the red arrow, JUMP is red). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what only tells of others, and what a colour or a number
+  the turn of the rest. What `launches` and stands in the middle goes into `MIDDLE`. Those nobody drives let go what they have one after another where one sees it, at whoever drives only from where
+  they look (`may`), and whoever has the bone is told who comes at them (`Bone.comes`: the red arrow, JUMP is red). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what only tells of others, and what a colour or a number
   can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
   have to do with whoever plays here. Judge a change by `tools/w/follow` in the shared folder: what is none of one's own business, and two calls at once, get less, and what whoever
   drives does themselves (25 things a minute) does not: that is the charm of it.
