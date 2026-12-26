@@ -510,6 +510,10 @@ export class Game {
   /** Whether what goes on before the eyes of whoever drives comes one after another, and what is said is
    * about them (stage.ts, matters.ts): told not to by `?calm=none` (`calms`). */
   calm = true;
+  /** Whether whoever drives and a mate are on one leash (leash.ts): `?leash=none` (`leashed`). */
+  leash = true;
+  /** Whether each of three rivals is there for something else (jobs.ts): `?jobs=none` (`jobbed`). */
+  jobs = true;
   /** How many whoever plays alone in an arena wants there to be, if they say so (field.ts). */
   crowd: number | null = null;
   /** Whether what matters stands out in the picture and all else steps back (fx/loot.ts, `Effects.matters`):
@@ -701,6 +705,16 @@ export class Game {
   /** The same for the golden bone. */
   get boned(): boolean {
     return this.bones || this.party !== null;
+  }
+
+  /** And for the leash. */
+  get leashed(): boolean {
+    return this.leash || this.party !== null;
+  }
+
+  /** And for what each of the rivals is there for. */
+  get jobbed(): boolean {
+    return this.jobs || this.party !== null;
   }
 
   /** Whether rounds are easy to follow. `?calm=none` is for whoever plays by themselves, as that is. */

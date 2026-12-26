@@ -61,8 +61,14 @@ export class Debts {
     const { game } = this;
     const who = game.who(v);
     this.all[who] = undefined;
-    this.backs[who] = { by: game.who(from), till: game.time + COMES };
+    this.returns(v, from);
     return DEBTS.more;
+  }
+
+  /** What `v` has off `from` from now on was its own, or its side's. */
+  returns(v: Vehicle, from: Vehicle): void {
+    const { game } = this;
+    this.backs[game.who(v)] = { by: game.who(from), till: game.time + COMES };
   }
 
   /** Whether what comes to one of them off another is what it had before. */

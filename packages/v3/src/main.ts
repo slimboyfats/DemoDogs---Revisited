@@ -466,6 +466,8 @@ async function play(open: Site): Promise<void> {
   game.bones = query.get('bone') !== 'none';
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
+  game.leash = query.get('leash') !== 'none';
+  game.jobs = query.get('jobs') !== 'none';
   // `?drive=none`: nobody has a road of their own blocks
   game.roads = query.get('drive') !== 'none';
   // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before

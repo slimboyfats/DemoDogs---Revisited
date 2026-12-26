@@ -78,7 +78,8 @@ export class Finery {
 
   /** What one of them has on its head: a sign, or a hat. */
   head(v: Pick<Vehicle, 'name'>): Hat | Sign | null {
-    return (this.game.bout && this.signs.get(v.name)) ?? this.of(v).hat;
+    const { bout } = this.game;
+    return (bout && (this.signs.get(v.name) ?? bout.jobs.wears(v))) ?? this.of(v).hat;
   }
 
   /** The paint one of a make is in, for this round. */
