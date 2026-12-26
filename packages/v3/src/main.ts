@@ -1246,6 +1246,7 @@ async function play(open: Site): Promise<void> {
     // nothing is gained by more of them while there is only something to pick or to read
     const rests = !test.running && (game.waiting || Boolean($('#hud').hidden));
     pace.rests = rests;
+    pool.fights = !rests;
     dozes((pace.dozes = rests && t - stirred > DOZES));
     calm = rests ? calm + ms : 0;
     stocker.goes(free);

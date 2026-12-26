@@ -20,11 +20,16 @@ const HANDS = { usual: 2, missed: 6 } as const;
 /** A job that takes long counts for so many, or one builder would sit on a heap of them while the
  * others have nothing left to do. */
 const LONG = 3;
+/** One that takes long and that nobody waits for: whoever is at that gets nothing else meanwhile. */
+const WHOLE = 12;
 const LONGS: ReadonlySet<Job['kind']> = new Set([
   ...(['thing', 'vehicle', 'painted', 'plain', 'beyond'] as const),
 ]);
 /** What only has to be fetched is next to nothing: the more of that is asked for at a time the better. */
 const LIGHT = 1 / 8;
+/** From this rank on nobody waits for a job. In a round no more than half of the builders are at long ones
+ * of those at a time: a job in hand is not put down for another, and what breaks would have to wait. */
+const LEISURE = 5e4;
 /** They are waited for so long at most, in ms: one that never comes must not keep a page shut. */
 const LATEST = 3000;
 
@@ -32,6 +37,11 @@ const LATEST = 3000;
  * blocks of a thing takes longer than to see to them. */
 const saying = (job: Job): string =>
   job.kind === 'square' || job.kind === 'plain' ? JSON.stringify(job) : '';
+
+interface Given extends Waiting {
+  readonly hands: number;
+  by: Builder;
+}
 
 interface Builder {
   readonly w: Worker;
@@ -48,8 +58,10 @@ interface Builder {
 export class Pool {
   private readonly builders: Builder[] = [];
   private readonly waiting: Waiting[] = [];
-  private readonly out = new Map<number, Waiting & { readonly hands: number; by: Builder }>();
+  private readonly out = new Map<number, Given>();
   private next = 1;
+  /** Whether a round goes on, in which things break. */
+  fights = false;
   /** The worlds of which all was made before and lies on the phone (cellar.ts). */
   readonly laid = new Set<string>();
   /** Once every builder is there (or late). One that was just sent for only hears of its first jobs
@@ -162,6 +174,13 @@ export class Pool {
     if (this.many) this.deal(Infinity, under);
   }
 
+  /** Whether one more of them may be at something long that nobody waits for. */
+  private idles(): boolean {
+    let n = 1;
+    for (const { hands } of this.out.values()) if (hands === WHOLE) n++;
+    return !this.fights || n <= Math.max(1, this.builders.length >> 1);
+  }
+
   /** Give the builders that have room for it the jobs that press most. */
   private deal(missed: number = HANDS.missed, under = 0): void {
     const { waiting } = this;
@@ -179,13 +198,15 @@ export class Pool {
         } else if (r <= low) [best, low] = [i, r];
       }
       if (!waiting.length || (b.busy >= HANDS.usual && low >= under)) return;
+      const { job, copied } = waiting[best]!;
+      const long = !LONGS.has(job.kind) ? 1 : low < LEISURE ? LONG : WHOLE;
+      if (long === WHOLE && !this.idles()) return;
       const [w] = waiting.splice(best, 1);
       const id = this.next++;
-      const { job, copied } = w!;
       const looks = this.looks && isKept(job);
       // (what there is in a world alone is not there before all of that is)
       const light = looks && (!('world' in job) || this.laid.has(job.world));
-      const hands = light ? LIGHT : LONGS.has(job.kind) ? LONG : 1;
+      const hands = light ? LIGHT : long;
       this.out.set(id, { ...w!, hands, by: b });
       b.busy += hands;
       // what is handed over for good is gone if that one never comes, and somebody else is to do it
