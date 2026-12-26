@@ -95,6 +95,8 @@ const WAYS = ((): (readonly [number, number, number])[] => {
       }
   return w;
 })();
+/** The same one after another, as taking a small list apart is dearer than the sum with what is in it. */
+const WAY = Int8Array.from(WAYS.flat());
 
 export function weigh(v: Volume): Weight {
   const { cells, sx, sy, sz } = v;
@@ -122,19 +124,41 @@ export function weigh(v: Volume): Weight {
       count += n;
       my += y * n;
       mz += z * n;
-      for (let w = 0; w < WAYS.length; w++) {
-        const [a, b, c] = WAYS[w]!;
+      for (let w = 0, k = 0; k < WAY.length; w++, k += 3) {
+        const a = WAY[k]!;
+        const b = WAY[k + 1]!;
+        const c = WAY[k + 2]!;
         const x = a > 0 ? last : first;
         const d = a * x + b * y + c * z;
         if (d <= best[w]!) continue;
         best[w] = d;
-        feet[w * 3] = x + 0.5 + a * 0.5;
-        feet[w * 3 + 1] = y + 0.5 + b * 0.5;
-        feet[w * 3 + 2] = z + 0.5 + c * 0.5;
+        feet[k] = x + 0.5 + a * 0.5;
+        feet[k + 1] = y + 0.5 + b * 0.5;
+        feet[k + 2] = z + 0.5 + c * 0.5;
       }
     }
   const n = count || 1;
   return { count, middle: [mx / n + 0.5, my / n + 0.5, mz / n + 0.5], feet };
+}
+
+/** So many cells of a piece, from `i` on, are gone from the whole it came off, from its cell `to` on. */
+function goneRow(cells: Uint8Array, to: number, bit: Uint8Array, i: number, n: number): number {
+  let gone = 0;
+  for (const end = i + n; i < end; i++, to++) {
+    if (bit[i] === 0 || cells[to] === 0) continue;
+    cells[to] = 0;
+    gone++;
+  }
+  return gone;
+}
+
+/** What came away in one piece is no part of the whole any more. Gives back how many blocks that is. */
+export function takeOut(v: Volume, { at: [x, y, z], size: [a, b, c], cells }: Bit): number {
+  let gone = 0;
+  for (let k = 0, i = 0; k < c; k++)
+    for (let j = 0; j < b; j++, i += a)
+      gone += goneRow(v.cells, v.index(x, y + j, z + k), cells, i, a);
+  return gone;
 }
 
 /** The cells listed, cut out into a volume of their own. */
