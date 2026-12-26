@@ -1083,7 +1083,7 @@ void main() {
   vec3 c = (color + 0.02) * (SUN * sun + mix(BACK * 0.5, SKY, 0.5 + 0.5 * n.z)) * cloud * cloud + fire;
   v_color = shown(c);
   // but fire has no edges, nor smoke (that is tipped the other way)
-  float worn = a_turn.y < 0.0 ? 0.0 : 1.0 - min(a_paint.a * 4.0, 1.0);
+  float worn = a_turn.y < 0.0 ? 0.0 : 1.0 - clamp(a_paint.a * 12.0 - 2.0, 0.0, 1.0);
   v_edge = mix(v_color, vec3(1.0), (0.1 + 0.26 * dot(v_color, vec3(0.3, 0.55, 0.15))) * worn);
 }`;
 /** What a point of a side of a cube tells of its edges, for one that is so far from its middle each way
