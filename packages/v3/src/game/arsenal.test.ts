@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Arm } from '../models/pickups';
 import { HOLDS } from './arms';
-import { alone, aside, type Stage } from './testing';
+import { alone, aside, foeOf, type Stage } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
 /** A bomb out of the plane: where it comes down, and for how long it has fallen. */
@@ -307,7 +307,7 @@ describe('a ram', () => {
   const rams = (speed: number): readonly [lost: number, got: number] => {
     const stage = alone('bruiser');
     const { me, game } = stage;
-    const foe = game.vehicles.find((v) => game.foes(me, v))!;
+    const foe = foeOf(game);
     stage.loads(foe, 600);
     stage.put(me, 0, 700, 0, speed);
     for (let i = 0; i < 260; i++) {
@@ -333,7 +333,7 @@ describe('a ram', () => {
   it('is all it takes: whoever only stays close behind somebody has nothing', () => {
     const stage = alone('bruiser');
     const { me, game } = stage;
-    const foe = game.vehicles.find((v) => game.foes(me, v))!;
+    const foe = foeOf(game);
     stage.loads(foe, 500);
     for (let i = 0; i < 240; i++) {
       for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
