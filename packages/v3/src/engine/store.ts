@@ -13,6 +13,9 @@ export interface Page {
   readonly id: number;
   readonly quadTex: WebGLTexture;
   readonly faceTex: WebGLTexture;
+  /** Which units those two are on. */
+  readonly quadAt: number;
+  readonly faceAt: number;
   readonly quads: Room;
   readonly faces: Room;
   /** What lies there is seen from afar alone: so all of that is in one call, or two. */
@@ -86,7 +89,16 @@ export class Store {
   /** The corners of a run of rectangles, two triangles each: which of them it is the shaders look up. */
   readonly corners: WebGLVertexArrayObject;
 
-  constructor(private readonly gl: WebGL2RenderingContext) {
+  /** One more than the last unit there is. */
+  private readonly units: number;
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    /** The first unit nobody else has. A page has two of its own for as long as there are any: then none of its
+     * textures has to be bound again in each pass, and all a program has to be told is which page it is. */
+    private readonly free = Infinity,
+  ) {
+    this.units = Number(gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS));
     const two = [0, 1, 2, 0, 2, 3];
     const l = Uint16Array.from({ length: RUN * 6 }, (_, i) => ((i / 6) | 0) * 4 + two[i % 6]!);
     this.corners = gl.createVertexArray();
@@ -120,8 +132,8 @@ export class Store {
     const sides = sidesOf(quads);
     if (count) {
       for (let i = 2; i < count * 4; i += 4) quads[i] = quads[i]! + base;
-      this.write(page.quadTex, first, quads, true);
-      this.write(page.faceTex, base, mesh.faces, false);
+      this.write(page.quadAt, page.quadTex, first, quads, true);
+      this.write(page.faceAt, page.faceTex, base, mesh.faces, false);
       // taken back at once, for who hands the same mesh over again
       for (let i = 2; i < count * 4; i += 4) quads[i] = quads[i]! - base;
     }
@@ -180,10 +192,12 @@ export class Store {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, ROW, quadRows);
     const faceTex = texture(gl, gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, ROW, faceRows);
+    const id = this.pages.length;
+    const at = this.free + id * 2;
+    // those that come later share the first two
+    const [quadAt, faceAt] = at + 1 < this.units ? [at, at + 1] : [0, 1];
     const p = {
-      id: this.pages.length,
-      quadTex,
-      faceTex,
+      ...{ id, quadTex, faceTex, quadAt, faceAt },
       quads: new Room(quadRows * ROW),
       faces: new Room(faceRows * ROW),
       far,
@@ -194,6 +208,7 @@ export class Store {
 
   /** Write entries into a table from the `at`th on, over as many rows as they take. */
   private write(
+    unit: number,
     tex: WebGLTexture,
     at: number,
     data: Uint32Array | Uint8Array,
@@ -201,7 +216,7 @@ export class Store {
   ): void {
     const { gl } = this;
     const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE;
-    bind(gl, 0, tex);
+    bind(gl, unit, tex);
     let from = 0;
     const n = data.length / 4;
     while (from < n) {

@@ -339,7 +339,7 @@ function rolls(i: number): number {
 }
 
 export const SKY_FS = `${HEAD}
-uniform mediump sampler2D u_things;    // the clouds far off, as they are painted
+uniform mediump sampler2D u_banks;    // the clouds far off, as they are painted
 uniform mediump sampler2D u_clouds;    // where there are some over one
 in vec3 v_way;
 out vec4 o_color;
@@ -377,8 +377,8 @@ void main() {
       highp float k = float(i);
       highp float many = 190.0 - 30.0 * k;
       highp float s = (floor(a * many) + 0.5) / many;
-      vec3 x = textureLod(u_things, vec2(s + k * 0.31 + u_time * 0.0013, ${FOLDS}), 0.0).rgb;
-      vec3 y = textureLod(u_things, vec2(k * 0.17 - s * 2.0 + u_time * 0.0019, ${FOLDS}), 0.0).rgb;
+      vec3 x = textureLod(u_banks, vec2(s + k * 0.31 + u_time * 0.0013, ${FOLDS}), 0.0).rgb;
+      vec3 y = textureLod(u_banks, vec2(k * 0.17 - s * 2.0 + u_time * 0.0019, ${FOLDS}), 0.0).rgb;
       highp float t = (up - 0.075 - 0.075 * k - 0.09 * (x.r + y.r - 1.0)) / (0.3 + 0.12 * k);
       if (t < -0.03 || t > 1.6) continue;
       float less = min(1.0 - 0.62 * t, 1.0);
@@ -424,8 +424,8 @@ void main() {
   highp float high = up * ${(BANKS.round / 6.2831853 / BANKS.high).toFixed(5)};
   if (high < 1.0) {
     highp vec2 sheet = vec2(turned(way.xy) + u_time * ${BANKS.goes.toFixed(6)}, high);
-    vec4 t = mirror ? textureLod(u_things, sheet, 0.0)
-      : texelFetch(u_things, ivec2(int(fract(sheet.x) * ${BANKS.round.toFixed(1)}) & ${BANKS.round - 1}, int(sheet.y * ${BANKS.high.toFixed(1)})), 0);
+    vec4 t = mirror ? textureLod(u_banks, sheet, 0.0)
+      : texelFetch(u_banks, ivec2(int(fract(sheet.x) * ${BANKS.round.toFixed(1)}) & ${BANKS.round - 1}, int(sheet.y * ${BANKS.high.toFixed(1)})), 0);
     c = mix(c, t.rgb / max(t.a, 0.01), t.a * 0.96);
     own *= 1.0 - t.a;
   }

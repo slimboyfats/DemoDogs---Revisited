@@ -180,7 +180,7 @@ const UP = [RIGHT[1] * OUT[2], -RIGHT[0] * OUT[2], RIGHT[0] * OUT[1] - RIGHT[1] 
 const vec3 = (v: readonly number[]): string => `vec3(${v.map((n) => n.toFixed(5)).join()})`;
 
 export const SPACE_FS = `${HEAD}
-uniform highp sampler2D u_things;    // the map of the earth
+uniform highp sampler2D u_banks;    // the map of the earth
 uniform mediump sampler2D u_clouds;    // the clouds of light between the stars
 in highp vec3 v_way;
 out vec4 o_color;
@@ -273,9 +273,9 @@ void main() {
       ivec2 size = ivec2(${GLOBE.round}, ${GLOBE.high});
       ivec2 k = ivec2(int(floor(fract(east) * float(size.x))), int(floor((1.0 - north) * float(size.y))));
       k.y = clamp(k.y, 0, size.y - 1);
-      float is = texelFetch(u_things, k, 0).r * 255.0;
+      float is = texelFetch(u_banks, k, 0).r * 255.0;
       ivec2 up = ivec2(int(floor(fract(east + u_time * 0.0006) * float(size.x))), k.y);
-      float thick = texelFetch(u_things, up, 0).g;
+      float thick = texelFetch(u_banks, up, 0).g;
       float own = roll(vec3(block, 3.0));
       vec3 seen = is < 0.5 ? mix(vec3(0.10, 0.36, 0.80), vec3(0.22, 0.56, 0.93), r2)
         : is < 1.5 ? vec3(0.34, 0.62, 0.24) : is < 2.5 ? vec3(0.90, 0.74, 0.42) : vec3(0.93, 0.97, 1.0);
