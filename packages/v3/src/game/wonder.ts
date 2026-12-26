@@ -92,6 +92,9 @@ export interface Wonder {
   dodges(v: Vehicle, brave: boolean): WayOut | null;
   /** Whether so much is going on with it that nothing else is to begin now. */
   readonly going?: boolean;
+  /** Whether everybody is called to it just now, and not only whoever is in its way or set it off: where
+   * rounds are easy to follow that comes one at a time (stage.ts). */
+  readonly calls?: boolean;
   /** What of it goes on from step to step: it has an x, a y and so on of its own. */
   readonly movers?: readonly object[];
   /** What of it one may go for. */

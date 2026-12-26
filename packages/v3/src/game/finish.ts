@@ -85,8 +85,7 @@ export class Finish {
     const { game, bout } = this;
     let n = bout.score(team);
     for (const v of game.vehicles)
-      if (v.team === team && v.alive && v.load && bout.housed(v, v.x, v.y))
-        n += bout.carries(v);
+      if (v.team === team && v.alive && v.load && bout.housed(v, v.x, v.y)) n += bout.carries(v);
     return n;
   }
 
@@ -101,8 +100,7 @@ export class Finish {
     if (this.run >= 0 && (behind !== this.behind || a === b)) return false;
     let more = Math.min(a, b);
     for (const v of game.vehicles)
-      if (v.team === behind && !bout.housed(v, v.x, v.y) && this.makes(v))
-        more += bout.carries(v);
+      if (v.team === behind && !bout.housed(v, v.x, v.y) && this.makes(v)) more += bout.carries(v);
     if (more <= first) return false;
     if (this.run < 0) this.begins(behind);
     return true;

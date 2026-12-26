@@ -17,8 +17,8 @@ const TURNS = { seen: 3, meant: 2.4 } as const;
  * heart, is what it stands out from. */
 const RESTS = 6;
 
-/** What is great and for all of them. */
-export type Great = 'bone' | 'twist';
+/** What is great and for all of them; `great`: what an arena has of its own, once that calls everybody. */
+export type Great = 'bone' | 'twist' | 'great';
 
 /**
  * Whoever drives can follow three or four things at a time and no more, and of what went on before
@@ -40,8 +40,9 @@ export class Stage {
 
   /** What is on now for all of them, if anything is. */
   get on(): Great | null {
-    const { bone, drops, twists } = this.bout;
-    return bone?.out || drops.prize ? 'bone' : twists.on ? 'twist' : null;
+    const { bone, drops, twists, great } = this.bout;
+    if (bone?.out || drops.prize) return 'bone';
+    return twists.on ? 'twist' : great?.calls ? 'great' : null;
   }
 
   /** Whether something great may begin now. */

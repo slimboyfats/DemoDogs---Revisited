@@ -1,6 +1,7 @@
 import { M } from '../engine/materials';
 import type { Area, Renderer } from '../engine/renderer';
-import { Cubes } from './cubes';
+import { goesUp } from './bright';
+import { Cubes, type Loose } from './cubes';
 
 /** What floats down rather than falls. */
 export const LEAFY: ReadonlySet<number> = new Set<number>([
@@ -64,6 +65,23 @@ const MOST = 12000;
 /** How far outside the picture small stuff still counts: it may fly into it. */
 const ROOM = 110;
 
+/** In an arena one sees past what flies about: of the crumbs only so many are there at all, none of them
+ * is as big as what one can pick up (game/scrap.ts), and all are gone after so many seconds, up to `more`
+ * later. Leaves are in the air for a little longer, and there are fewer: a tree is all leaves, and one saw
+ * a cloud of them and no longer oneself. */
+const CRUMBS = { some: 0.45, big: 2.8, life: 0.26, more: 0.3 } as const;
+const LEAVES = { some: 0.2, life: 0.3 } as const;
+/** And the rest of what is there for show alone: dust and smoke, and what flies off that nobody can have
+ * (boards, panes, paper). How much of it is left where it is whoever drives' own business, for how much of
+ * its time, and how big; of what is not there is less yet (`Effects.matters`). */
+const LESS = {
+  air: { some: 0.6, life: 0.6, big: 0.8 },
+  bits: { some: 0.4, life: 0.6, big: 0.9 },
+} as const;
+
+/** So much matters what is there to be looked at and nothing else: the show once a round is over. */
+export const ALL = 2;
+
 /** What water that is thrown up looks like, by a dice: white for the most part. */
 const sprayed = (dice: number): number =>
   dice > 0.5 ? M.foam : dice > 0.14 ? M.water : M.waterDark;
@@ -87,9 +105,13 @@ export class Effects {
   dusts: readonly [light: number, dark: number] = PALE;
   /** The stretch of ground the picture shows, once there is a picture. */
   shown: Area | null = null;
+  /** In an arena, how much what happens at a place matters to whoever drives here, 0 to 1, or `ALL`
+   * (game/matters.ts): all that is only for show goes by it, and is out of the way soon. */
+  matters: ((x: number, y: number) => number) | null = null;
 
   constructor(floor: (x: number, y: number) => number) {
     this.cubes = new Cubes(MOST, floor);
+    this.cubes.airs = (c) => this.left(c, LESS.air);
   }
 
   clear(): void {
@@ -136,6 +158,36 @@ export class Effects {
     this.waves.push({ x, y, z, far, much, life: 0.6, age: 0, still });
   }
 
+  /** How much what happens at a place matters, 0 to 1: as much as can be where nobody says. */
+  much(x: number, y: number): number {
+    return Math.min(1, this.matters?.(x, y) ?? 1);
+  }
+
+  /** Whether there is something to follow at a place, so that what is only for show has to be brief. */
+  brief(x: number, y: number): boolean {
+    return (this.matters?.(x, y) ?? ALL) < ALL;
+  }
+
+  /** Some dust: single cubes of it (what goes up as a puff is asked about by the cubes themselves). */
+  air(c: Loose): void {
+    if (this.left(c, LESS.air)) this.cubes.add(c, true);
+  }
+
+  /** A bit of something, that nobody can have. */
+  bit(c: Loose): void {
+    if (this.left(c, LESS.bits)) this.cubes.add(c, true);
+  }
+
+  /** Whether something that is only for show is to be there at all: smaller and briefer, where there is
+   * something to follow. */
+  private left(c: Loose, { some, life, big }: (typeof LESS)['air' | 'bits']): boolean {
+    if (!this.brief(c.x, c.y)) return true;
+    if (this.p > some * this.much(c.x, c.y)) return false;
+    c.life *= life;
+    c.size *= big;
+    return true;
+  }
+
   private get n(): number {
     return this.cubes.roll() - 0.5;
   }
@@ -172,8 +224,15 @@ export class Effects {
 
   /** One block of something, knocked loose; `big`: a side of it, if that is more than usual. */
   chip(x: number, y: number, z: number, m: number, vx = 0, vy = 0, hard = 1, big = 1): void {
-    const size = big > 1 ? big * (0.65 + this.p * 0.35) : 1.4 + this.p * 1.7;
+    const brief = this.brief(x, y);
     const leaf = LEAFY.has(m);
+    if (brief && this.p > (leaf ? LEAVES : CRUMBS).some) return;
+    const wide = big > 1 ? big * (0.65 + this.p * 0.35) : 1.4 + this.p * 1.7;
+    const size = brief ? Math.min(wide, CRUMBS.big) : wide;
+    // (and of the small ones some stay lying about, in a race)
+    const long = leaf ? 1.1 + this.p * 1.5 : 0.7 + this.p * 1.1;
+    const soon = CRUMBS.life + this.p * CRUMBS.more + (leaf ? LEAVES.life : 0);
+    const life = brief ? soon : long + (leaf || big > 1 || this.p > 0.4 ? 0 : 1.8);
     this.cubes.add({
       x,
       y,
@@ -183,8 +242,7 @@ export class Effects {
       vz: 30 + this.p * 110 * hard,
       size,
       // a leaf is carried on the air for a while, and rocks as it comes down
-      // (and of the small ones some stay lying about)
-      life: leaf ? 1.1 + this.p * 1.5 : 0.7 + this.p * 1.1 + (big > 1 || this.p > 0.4 ? 0 : 1.8),
+      life,
       m,
       fall: leaf ? 110 : 300,
       drag: leaf ? 1.7 : 0,
@@ -194,7 +252,7 @@ export class Effects {
   /** Tyre smoke: big pale cubes roll out from under the wheel and shrink away, each by itself, so that one
    * sees the ground between them. As thick heaps they lay behind a car like two walls of stone. */
   skid(x: number, y: number, z: number, vx: number, vy: number): void {
-    this.cubes.add({
+    this.air({
       x: x + this.n * 8,
       y: y + this.n * 8,
       z: z + 4 + this.p * 3,
@@ -212,7 +270,7 @@ export class Effects {
 
   /** What wheels stir up off the road at speed: it hangs low behind them, small and light. */
   stirs(x: number, y: number, z: number, vx: number, vy: number): void {
-    this.cubes.add({
+    this.air({
       x: x + this.n * 6,
       y: y + this.n * 6,
       z: z + 3 + this.p * 2,
@@ -231,7 +289,7 @@ export class Effects {
   /** Dust off the ground, in its colour: cubes that hang in the air for a moment, each by itself. As a
    * heap of them each it lay behind the wheels like a row of stones. */
   dust(x: number, y: number, z: number, m: number, size = 5): void {
-    this.cubes.add({
+    this.air({
       x,
       y,
       z: z + 2,
@@ -251,7 +309,7 @@ export class Effects {
    * what lies there, and some of that itself. */
   wash(x: number, y: number, z: number, m: number, vx: number, vy: number, loose: boolean): void {
     const soft = this.p < 0.6;
-    this.cubes.add({
+    this.air({
       x,
       y,
       z: z + 1 + this.p * 3,
@@ -281,7 +339,7 @@ export class Effects {
         this.chip(x + c * 14, y + s * 14, z + 2, m, c * v, s * v, 0.8);
         if (i % 3) continue;
       }
-      this.cubes.add({
+      this.air({
         x: x + Math.cos(a) * 14,
         y: y + Math.sin(a) * 14,
         z: z + 2,
@@ -310,7 +368,7 @@ export class Effects {
       // the dust comes from its rim, the lumps from all over it
       const far = (soft ? 0.7 + this.p * 0.5 : Math.sqrt(this.p)) * wide;
       const v = soft ? 90 + this.p * 90 : 60 + this.p * 130;
-      this.cubes.add({
+      const c: Loose = {
         x: x + Math.cos(a) * far,
         y: y + Math.sin(a) * far,
         z: z + (soft ? 2 + this.p * 5 : 3 + this.p * 14),
@@ -323,13 +381,15 @@ export class Effects {
         fall: soft ? -4 : 300,
         drag: soft ? 2.6 : 0.4,
         ...(soft ? { from: 0.4, puff: 0.9 } : {}),
-      });
+      };
+      if (soft) this.air(c);
+      else this.bit(c);
     }
   }
 
   /** A piece of a pane that burst: it glints as it flies. */
   shard(x: number, y: number, z: number, vx: number, vy: number): void {
-    this.cubes.add({
+    this.bit({
       x,
       y,
       z,
@@ -610,7 +670,7 @@ export class Effects {
   /** Fire that is put out: a cloud of white. */
   steam(x: number, y: number, z: number, vx: number, vy: number): void {
     for (let i = 0; i < 16; i++)
-      this.cubes.add({
+      this.air({
         x: x + this.n * 34,
         y: y + this.n * 34,
         z: z + this.n * 8,
@@ -744,7 +804,7 @@ export class Effects {
         glow: 0.6,
       });
       if (i % 4) continue;
-      this.cubes.add({
+      this.air({
         x: x + this.n * 14,
         y: y + this.n * 14,
         z: z + 1,
@@ -820,7 +880,7 @@ export class Effects {
     const [ox, oy] = [this.n * wide * 1.6, this.n * wide * 1.6];
     if (this.p < 0.7) this.sparks(x + ox, y + oy, z + this.n * 8, 2, vx * 0.35, vy * 0.35);
     if (this.p > 0.45) return;
-    this.cubes.add({
+    this.air({
       x: x + ox,
       y: y + oy,
       z: z + this.n * 6,
@@ -841,7 +901,7 @@ export class Effects {
 
   /** What a rocket leaves behind it. */
   trail(x: number, y: number, z: number): void {
-    this.cubes.add({
+    this.air({
       x,
       y,
       z,
@@ -890,7 +950,7 @@ export class Effects {
     for (let i = 0; i < 46; i++) {
       const a = this.p * Math.PI * 2;
       const v = 30 + this.p * 90;
-      this.cubes.add({
+      this.bit({
         x: x + this.n * 16,
         y: y + this.n * 16,
         z: z + this.n * 16,
@@ -911,7 +971,7 @@ export class Effects {
     for (let i = 0; i < n; i++) {
       const a = this.p * Math.PI * 2;
       const v = this.p * 120;
-      this.cubes.add({
+      this.bit({
         x: x + this.n * 14,
         y: y + this.n * 14,
         z,
@@ -983,7 +1043,7 @@ export class Effects {
       puff: 0.6,
     });
     if (this.p > 0.22) return;
-    this.cubes.add({
+    this.air({
       x,
       y,
       z: z + 8,
@@ -1021,7 +1081,7 @@ export class Effects {
   /** Dust off the ground under something that spins right over it. */
   whirl(x: number, y: number, z: number, m: number): void {
     const a = this.p * Math.PI * 2;
-    this.cubes.add({
+    this.air({
       x: x + Math.cos(a) * 12,
       y: y + Math.sin(a) * 12,
       z: z + 1,
@@ -1052,7 +1112,7 @@ export class Effects {
       m: M.signalRed,
       glow: 0.6,
     });
-    this.cubes.add({
+    this.air({
       x: x + this.n * 3,
       y: y + this.n * 3,
       z: z - 4,
@@ -1072,21 +1132,23 @@ export class Effects {
    * With hardly anything left of it (`burns`) flames stand on it, for all to see: one more blow and it
    * goes up. */
   ails(x: number, y: number, z: number, vx: number, vy: number, burns: boolean): void {
-    this.cubes.add({
-      x: x + this.n * 9,
-      y: y + this.n * 9,
-      z: z + this.p * 4,
-      // it is torn along for a while: what stays behind lies between the eye and the vehicle
-      vx: vx * 0.86 + this.n * 26,
-      vy: vy * 0.86 + this.n * 26,
-      vz: 90 + this.p * 55,
-      size: 7 + this.p * 6,
-      life: 0.42 + this.p * 0.3,
-      m: this.p > 0.35 ? M.char : M.smoke,
-      fall: -20,
-      drag: 0.7,
-      from: 0.5,
-    });
+    // in an arena it is only the flames that say so: they are what one has to know
+    if (!this.matters)
+      this.cubes.add({
+        x: x + this.n * 9,
+        y: y + this.n * 9,
+        z: z + this.p * 4,
+        // it is torn along for a while: what stays behind lies between the eye and the vehicle
+        vx: vx * 0.86 + this.n * 26,
+        vy: vy * 0.86 + this.n * 26,
+        vz: 90 + this.p * 55,
+        size: 7 + this.p * 6,
+        life: 0.42 + this.p * 0.3,
+        m: this.p > 0.35 ? M.char : M.smoke,
+        fall: -20,
+        drag: 0.7,
+        from: 0.5,
+      });
     if (!burns) return;
     this.cubes.add({
       x: x + this.n * 13,
@@ -1111,9 +1173,14 @@ export class Effects {
    * second or so; and a wave that sweeps the dust out over the ground. Few big cubes and not many small
    * ones: from where one sits the small ones are grit, and each costs as much as a big one.
    */
-  blast(x: number, y: number, z: number, r: number, earth: number): void {
-    this.jolt(x, y, 2 + r * 0.32);
+  blast(x: number, y: number, z: number, r: number, earth: number, much?: number): void {
+    const matters = much ?? this.much(x, y);
+    this.jolt(x, y, (2 + r * 0.32) * matters);
     if (!this.seen(x, y)) return;
+    if (this.matters) {
+      goesUp(this, x, y, z, r, earth, dusty(earth), matters);
+      return;
+    }
     const k = r / 17;
     const big = Math.sqrt(k);
     // where a lot goes up at once each has its ball of fire, but less that flies about
@@ -1195,9 +1262,11 @@ export class Effects {
   }
 
   /** The flash of a blast or of a blow: one white block in the middle and long points of light all round
-   * it, all there at once, as time may stand still just then, and gone after a few pictures. */
+   * it, all there at once, as time may stand still just then, and gone after a few pictures. (In the middle
+   * of a round they are shorter: near the eye they were golden planks across the picture.) */
   star(x: number, y: number, z: number, r: number, points: number): void {
-    const big = Math.sqrt(r / 17);
+    const brief = this.brief(x, y);
+    const big = Math.sqrt(r / 17) * (brief ? 0.75 : 1);
     this.glow(x, y, z, r * 3, 0.5, 0.07, M.white);
     this.cubes.add({
       ...{ x, y, z, vx: 0, vy: 0, vz: 0, size: r * 2, life: 0.075, m: M.fireHot, turn: 0.785 },
@@ -1221,7 +1290,7 @@ export class Effects {
         m: i % 3 ? M.fireGold : M.fireHot,
         drag: 7,
         glow: 0.5,
-        streak: 0.07,
+        streak: brief ? 0.035 : 0.07,
       });
     }
   }

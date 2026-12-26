@@ -25,8 +25,12 @@ function goes(
 ): void {
   const { game } = stage;
   for (const till = game.time + seconds - 1e-6; game.time < till;) {
-    for (const [k, v] of game.vehicles.entries())
-      if (v !== game.me && !others.includes(v)) aside(v, k);
+    for (const [k, v] of game.vehicles.entries()) {
+      if (v === game.me) continue;
+      if (!others.includes(v)) aside(v, k);
+      // nor has any of them a trick to let go
+      game.bout!.tricks.gives(v, 0);
+    }
     each?.();
     game.step({ ...idle(), ...hands });
   }
@@ -232,15 +236,36 @@ describe('those that nobody drives', () => {
   it('go for it as it comes down, but leave it to whoever drives on their side', () => {
     lies({ x: 0, y: 700 }, -300, 700);
     const [f, m] = [foe(), mate()];
-    stage.put(f, 400, 700, 0);
+    stage.put(f, 300, 700, 0);
     stage.put(m, -400, 700, 0);
     stage.put(stage.me, -500, 700, 0, 300);
-    expect(bone().offers(f)!.cubes).toBeGreaterThan(4 * bone().offers(m)!.cubes);
-    // but not if that one is far off, or on the way to somewhere else
+    // those of the others let whoever drives have a moment, but no more than that
+    expect(bone().offers(f)).toBe(null);
+    goes(1.2, {}, [], () => stage.put(stage.me, -500, 700, 0, 300));
+    stage.put(f, 300, 700, 0);
+    stage.put(m, -400, 700, 0);
+    expect(bone().offers(f)).toMatchObject({ x: 0, y: 700 });
+    expect(bone().offers(m)).toBe(null);
+    // it is theirs if whoever drives is far off, or on the way to somewhere else
     stage.put(stage.me, -500, 700, Math.PI, 300);
-    expect(bone().offers(m)!.cubes).toBe(bone().offers(f)!.cubes);
+    expect(bone().offers(m)).toEqual(bone().offers(f));
     stage.put(stage.me, -1900, 700, 0, 300);
-    expect(bone().offers(m)!.cubes).toBe(bone().offers(f)!.cubes);
+    expect(bone().offers(m)).toEqual(bone().offers(f));
+  });
+
+  it('see to whoever of the others is about to get it, while whoever drives goes for it', () => {
+    lies({ x: 0, y: 700 }, -300, 700);
+    const f = foe();
+    stage.put(stage.me, -300, 700, 0, 300);
+    stage.put(f, 300, 700, Math.PI, 0);
+    expect(bone().seeks(stage.me)).toBe(true);
+    // nobody who is far off, or on the way to somewhere else
+    stage.put(stage.me, -1500, 700, 0, 300);
+    expect(bone().seeks(stage.me)).toBe(false);
+    stage.put(stage.me, -400, 700, Math.PI, 300);
+    expect(bone().seeks(stage.me)).toBe(false);
+    goes(2.5, {}, [f], () => stage.put(stage.me, -500, 700, 0, 300));
+    expect(bone().seeks(f) || bone().holder === f).toBe(true);
   });
 
   it('are after whoever has it, once they have something to stop them with', () => {
@@ -278,7 +303,7 @@ test('where nobody has a home it pays as long as somebody holds on to it', () =>
   expect(got).toBeGreaterThan(WORTH.each * 2.5);
   expect(got).toBeLessThan(WORTH.each * 5);
   // until there is nothing left in it
-  on.goes(WORTH.solo / WORTH.each, still);
+  on.goes(WORTH.solo / WORTH.each - 3, still);
   expect(b.out).toBe(false);
 });
 

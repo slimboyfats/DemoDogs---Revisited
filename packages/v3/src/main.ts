@@ -287,6 +287,8 @@ async function play(open: Site): Promise<void> {
   // `?field=8`: that many in an arena, as it was before, and not as many as there are (game/field.ts)
   game.crowd = Number(query.get('field')) || null;
   if (game.crowd) game.lineUp(ride);
+  // `?clear=none`: loose blocks, crumbs and blasts look as they did before
+  game.clearer = query.get('clear') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
@@ -319,7 +321,7 @@ async function play(open: Site): Promise<void> {
           continue;
         }
         sound.at(now - from);
-        sound.hear(game.noises, game.ear);
+        sound.hear(game.noises, game.ear, game.bout !== null && game.calms);
         if (game.waiting) sound.quiet();
         else if (i % 2 === 0) sound.engines(game, game.ear);
       }
@@ -1088,7 +1090,7 @@ async function play(open: Site): Promise<void> {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
       game.felt = 0;
     }
-    sound?.hear(game.noises, game.ear);
+    sound?.hear(game.noises, game.ear, game.bout !== null && game.calms);
     game.noises.length = 0;
     // the wall stands by the time one sees how it came out
     if (game.cuts < wipe.comes) void wipe.over(() => until(() => game.cuts === Infinity));

@@ -50,9 +50,10 @@ const LEAVES = { near: 700, least: 70, much: 0.25 } as const;
  * are easy to follow: that is what a mate is seen for there; and for the planet of the others if such a
  * one is on the way there, so near to it already. Only one of them comes along. */
 const HELPS = { foe: 1.4, planet: 1.5, near: 1300, calm: 4 } as const;
-/** How much more one goes for whoever is after the one of its side that has the golden bone; and how many of a side
- * are after whoever has it at a time, each next one so much less than the one before. */
-const BONE = { helps: 2.2, share: 0.6 } as const;
+/** The golden bone is where all are to meet: what it is worth to a second one of a side that is on its way there;
+ * how much more one goes for somebody who is about to get it, and for whoever is after the one of its side that has
+ * it; and how many of a side are after whoever has it at a time, each next one so much less than the one before. */
+const BONE = { goes: 0.8, stops: 1.8, helps: 2.2, share: 0.6 } as const;
 /** How near to its own dome somebody has to be for those who guard that. */
 const GUARDS = 950;
 /** By how much one that has no idea is wrong about how long it takes to get to somebody. */
@@ -138,7 +139,7 @@ const RAIDS = { armed: 1.1, bare: 0.9, share: 0.25, rests: 9 } as const;
 const TWISTED = { foe: 2.2, planet: 1.8, share: 0.6, waits: 0.5 } as const;
 
 /** What only one of them can have. */
-const SHARED: ReadonlySet<Doing> = new Set<Doing>(['lot', 'thing', 'crate', 'pad', 'bone']);
+const SHARED: ReadonlySet<Doing> = new Set<Doing>(['lot', 'thing', 'crate', 'pad']);
 
 /** Whether somebody is on the way to a place. */
 const heads = (v: Vehicle, { x, y }: { readonly x: number; readonly y: number }): boolean =>
@@ -373,6 +374,7 @@ export class Fetcher implements Mind {
         fair *
         draws *
         (SHARED.has(goal.kind) ? left(x, y, cubes) : 1) *
+        (goal.kind === 'bone' && bout.thieves.taken(this.own, x, y, ours) ? BONE.goes : 1) *
         (this.same(goal) ? THINKS.keeps : 1);
       if (much > most) [best, most] = [goal, much];
     };
@@ -410,8 +412,9 @@ export class Fetcher implements Mind {
       if (far(o.x, o.y) > SEES.foe || bout.housed(o, o.x, o.y, -20)) continue;
       if (this.bored?.v === o && game.time < this.bored.until) continue;
       const has = o.load?.n ?? 0;
-      const by = armed ? HUNTS.armed : flat ? 1 : HUNTS.bare;
       const holds = bone?.holder === o;
+      // (one that nobody drives is slower with the bone on, so whoever goes for it gets there as they are)
+      const by = armed ? HUNTS.armed : flat || (holds && !o.driven) ? 1 : HUNTS.bare;
       const alone = pow(holds ? BONE.share : HUNTS.share, bout.thieves.after(this.own, o));
       const much =
         (Math.min(room, has) + WORTH.foe + bout.stakes.draws(game.who(o))) *
@@ -430,6 +433,7 @@ export class Fetcher implements Mind {
       // (whoever has the bone is gone for wherever that is)
       else more *= (holds ? 1 : bout.evens.shows(o)) * (helps ? HELPS.foe : 1);
       if (on && on === bone?.holder && !bout.foes(v, bone.holder)) more *= BONE.helps;
+      if (bone?.seeks(o)) more *= BONE.stops;
       if (robs && has === richest) more *= 1 + robs;
       if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants * more);
@@ -453,8 +457,8 @@ export class Fetcher implements Mind {
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
     });
-    // one great thing at a time
-    const offer = bout.stage.on && game.calms ? null : bout.great?.offers(v);
+    // one great thing at a time: none is set off now, but what is under way is there to be had
+    const offer = bout.stage.free || bout.great?.going ? bout.great?.offers(v) : null;
     if (offer) {
       const { x, y, cubes, lit } = offer;
       weigh({ kind: lit ? 'lot' : 'wonder', x, y }, x, y, Math.min(room, cubes));
@@ -526,7 +530,9 @@ export class Fetcher implements Mind {
     if (goal.kind === 'foe') {
       const { v: o } = goal;
       const t = Math.min(1.1, (Math.hypot(o.x - v.x, o.y - v.y) / 520) * this.wrong);
-      [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
+      const { bone } = this.bout;
+      const cuts = bone?.holder === o ? bone.cuts(v) : null;
+      [x, y] = cuts ? [cuts.x, cuts.y] : [o.x + o.vx * t, o.y + o.vy * t];
     }
     const off = Math.hypot(x - v.x, y - v.y);
     if (this.runs(v, goal, off))

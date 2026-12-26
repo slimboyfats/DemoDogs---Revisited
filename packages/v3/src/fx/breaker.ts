@@ -29,7 +29,7 @@ export function bows(
     const back = -some(fx) * 90;
     const out = side * (70 + some(fx) * 210);
     const on = 20 + some(fx) * 150;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * back - s * off,
       y: y + s * back + c * off,
       z: 4 + some(fx) * 10,
@@ -47,7 +47,7 @@ export function bows(
     const off = side * wide * (0.5 + some(fx) * 0.5);
     const back = -some(fx) * 150;
     const out = side * (40 + some(fx) * 130);
-    fx.cubes.add({
+    fx.bit({
       x: x + c * back - s * off,
       y: y + s * back + c * off,
       z: 2 + some(fx) * 8,
@@ -96,7 +96,7 @@ export function sinks(fx: Effects, x: number, y: number, r: number): void {
   for (let i = 0; i < 22; i++) {
     const a = some(fx) * Math.PI * 2;
     const far = r * (0.4 + some(fx) * 0.8);
-    fx.cubes.add({
+    fx.bit({
       x: x + Math.cos(a) * far,
       y: y + Math.sin(a) * far,
       z: 1 + some(fx) * 5,

@@ -25,7 +25,7 @@ import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
 import { Chains } from './chains';
-import { Debts } from './debts';
+import { Debts, DEBTS } from './debts';
 import { Smash } from './smash';
 import { Stage } from './stage';
 import { Stakes } from './stakes';
@@ -85,8 +85,18 @@ const MENDS = 3.5;
 const UNLOADS = { rate: 260, part: 0.9 } as const;
 /** Seconds between two bites one has out of what the others have brought home, and what part of its
  * speed one keeps at the least; after how many without another one it is over, and from how many cubes
- * on it is told; and for how long whoever did it is pointed out to those it was done to. */
-const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12, told: 12 } as const;
+ * on it is told; and for how long whoever did it is pointed out to those it was done to. Where rounds are
+ * easy to follow (`Game.calms`) neither is: that one is far off as a rule, and the count at the top says
+ * how much is gone (ui/score.ts). */
+const RAIDS = {
+  ...{ every: 0.09, keeps: 0.82, over: 0.7, least: 60 },
+  ...{ hunted: 12, told: 12 },
+} as const;
+/** Where rounds are easy to follow, whoever got away with cubes is pointed out only if it was so many, and
+ * only as long as they are no further off than this. Before that there was an arrow over somebody who had
+ * robbed one for more than half of a round, most of them for less than a tree has or from the other end of
+ * the pitch, and nobody ever had any of it back. */
+const CHASES = { least: 120, far: 900 } as const;
 /** How much more of a planet one has at one go while there is no dome about it. */
 const BARE = 1.6;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
@@ -594,7 +604,7 @@ export class Bout {
   private tells(was: number): void {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
-    if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true });
+    if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true, extra: true });
     if (this.teams && at(FINALE.left)) {
       game.news.push({ text: 'HOME COUNTS DOUBLE!', big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
@@ -836,21 +846,30 @@ export class Bout {
       const told = (this.told[who] ??= { n: 0, at: -RAIDS.told });
       told.n += n;
       if (game.time < told.at + RAIDS.told) return;
-      game.news.push({ text: `${game.called(v)} TOOK ${told.n} FROM YOUR PLANET`, tone: 'bad' });
+      game.news.push({
+        text: `${game.called(v)} TOOK ${told.n} FROM YOUR PLANET`,
+        tone: 'bad',
+        who: v,
+        extra: true,
+      });
       this.told[who] = { n: 0, at: game.time };
     }
   }
 
   /** Whoever has what the one here had until just now, for as long as it can best be had back. */
   get robber(): Vehicle | null {
-    const by = this.debts.robber(this.game.me);
-    return by && !this.housed(by, by.x, by.y) ? by : null;
+    const { debts } = this;
+    const { me, calms } = this.game;
+    const by = debts.robber(me, calms ? CHASES.least : DEBTS.least);
+    if (!by || this.housed(by, by.x, by.y)) return null;
+    return calms && Math.hypot(by.x - me.x, by.y - me.y) > CHASES.far ? null : by;
   }
 
   /** Whoever has just had a piece of the planet at home, for as long as it can still be had back. */
   get thief(): Vehicle | null {
     const { v, till } = this.hunted ?? {};
-    if (!v?.alive || this.game.time > till! || v.load!.n < RAIDS.least) return null;
+    const { calms, time } = this.game;
+    if (calms || !v?.alive || time > till! || v.load!.n < RAIDS.least) return null;
     return this.housed(v, v.x, v.y) ? null : v;
   }
 

@@ -11,17 +11,17 @@ import type { Vehicle } from './vehicle';
 /** When they come: the first one so many seconds after the start, the next so many after one is home or
  * gone, and none with fewer seconds left than that. Less of `rests`: there is always one, and nobody has
  * a moment to gather anything. How long one falls, and from how high. */
-export const COMES = { first: 9, rests: 9, last: 12, takes: 3.4, from: 1100 } as const;
+export const COMES = { first: 8, rests: 8, last: 12, takes: 5.2, from: 1100 } as const;
 /** What one is worth: home with it, so many cubes at one go. Where nobody has a home there are so many in
  * it, and whoever has it gets so many of them a second. */
 export const WORTH = { teams: 2000, solo: 450, each: 25 } as const;
 /** Where it comes down: no further off the middle than that, with so much room about it. Of so many such places it
- * is the one that whoever drives gets to in just about the time it takes to come down, at such a speed: it is
- * for them above all. */
+ * is the one that whoever drives gets to in just about so many seconds, at such a speed; and the others in no more,
+ * which counts for `others` as much: it is where all of them meet. */
 const PLACE = {
   teams: { x: 130, y: 1450 },
   solo: { x: 1500, y: 1250 },
-  ...{ room: 120, tries: 24, fast: 380, takes: 2.9 },
+  ...{ room: 120, tries: 24, fast: 380, takes: 4.4, others: 0.3 },
 } as const;
 /** For so many seconds one is out at the most: after that it goes to pieces where it is, and what it was
  * made of is for whoever is there. */
@@ -30,7 +30,7 @@ const LASTS = 40;
 const GRIP = { near: 26, high: 120 } as const;
 /** Whoever has it is so much slower, if nobody drives them: that is what gives the others a chance. People do not
  * need that: they lost four out of five with it. */
-const HEAVY = 0.9;
+const HEAVY = 0.85;
 /** It comes off whoever was struck for such a part of what they carry, all in all, as a laser burns on and
  * one rocket comes after another; and so much of that is forgotten with each second. Whoever did it has it
  * right away if they are that near; else it lies there for anybody. */
@@ -43,10 +43,16 @@ const HOLDS = { keeps: 1.2, barred: 1.5 } as const;
 /** What those that nobody drives see in it, in cubes: as it lies there; and on somebody else, on top of what
  * that one carries: less of it on people, as those are worth more to them anyway. How much sooner than it is down they are there at the most, in seconds. */
 const SEEMS = { lies: 800, held: 900, people: 450, early: 0.7, fast: 400 } as const;
-/** Where people are on one side only it is theirs to play for. Their mates leave them so much of it if one of them is on
- * the way there, that fast or right beside it, and not so many blocks further off than they are, and see to
- * the others instead; and those come so much later than they could, in seconds. */
-const LEAVES = { much: 0.15, within: 500, fast: 120, near: 260, late: 1 } as const;
+/** Where people are on one side only it is theirs to play for. Their mates leave it to them if one of them is on the
+ * way there, that fast or right beside it, and not so many blocks further off than they are, and see to the
+ * others instead; and those come so much later than they could, in seconds. */
+const LEAVES = { within: 600, fast: 120, near: 260, late: 1 } as const;
+
+/** From so near on whoever is on the way there is about to get it. */
+const SEEKS = 900;
+/** Whoever has it is on the way home, so the others do not run after them but cut them off: that is how fast both of
+ * them are, and no nearer to the dome than so. From so near on one goes for them as for anybody. */
+const CUTS = { fast: 470, least: 380, before: 60, from: 420 } as const;
 
 const STATES = ['none', 'comes', 'lies', 'held', 'flies'] as const;
 
@@ -83,8 +89,9 @@ export class Bone {
   private pile: Throw | null = null;
   /** Until when somebody cannot have it who has just lost it. */
   private readonly barred = new WeakMap<Vehicle, number>();
-  /** What became of them in this round, for whoever wants to know. */
+  /** What became of them in this round, for whoever wants to know; and how often whoever drives here had it. */
   readonly told = { comes: 0, taken: 0, lost: 0, home: 0, burst: 0 };
+  mine = 0;
   private readonly look: BoneLook;
 
   constructor(
@@ -178,16 +185,17 @@ export class Bone {
   }
 
   /** By how many seconds those who drive are too late there, or too early: of each side the one that is the
-   * nearest. */
+   * nearest; and the others too late. */
   private late(x: number, y: number): number {
     const { game, bout } = this;
     const by = new Map<number, number>();
-    for (const v of game.people) {
+    let n = 0;
+    for (const v of game.vehicles) {
       const k = bout.teams ? v.team : game.who(v);
       const t = v.alive ? Math.hypot(v.x - x, v.y - y) / PLACE.fast : 9;
-      by.set(k, Math.min(by.get(k) ?? 9, t));
+      if (v.driven) by.set(k, Math.min(by.get(k) ?? 9, t));
+      else n += PLACE.others * Math.max(0, t - PLACE.takes);
     }
-    let n = 0;
     for (const t of by.values()) n += Math.abs(t - PLACE.takes);
     return n;
   }
@@ -260,6 +268,8 @@ export class Bone {
     if (v !== me) return;
     game.noise('prize', v.x, v.y);
     [game.fx.shake, game.felt] = [game.fx.shake + 3, Math.max(game.felt, 0.8)];
+    // once is enough: from then on the arrow says so
+    if (this.mine++) return;
     game.news.push({
       text: this.bout.teams ? 'BRING IT HOME!' : 'HOLD ON TO IT!',
       big: true,
@@ -299,7 +309,7 @@ export class Bone {
 
   /** How high over somebody's feet it stands. */
   over(v: Vehicle): number {
-    return Math.max(v.spec.hull.high, v.load?.box[3] ?? 0);
+    return Math.max(v.high, v.load?.box[3] ?? 0);
   }
 
   /** One cube of it is for whoever has it. */
@@ -475,16 +485,44 @@ export class Bone {
     const theirs = is && game.people.every((p) => !bout.foes(is, p)) ? is : null;
     const foe = theirs !== null && bout.foes(v, theirs);
     // nobody stands about and waits for it to come down
-    const lands = this.state === 'comes' ? COMES.takes - this.t : 0;
-    if (far / SEEMS.fast < lands - (foe ? -LEAVES.late : SEEMS.early)) return null;
-    const goes = (p: Vehicle): boolean => {
-      const [dx, dy] = [x - p.x, y - p.y];
-      const off = Math.hypot(dx, dy);
-      if (!p.alive || off > far + LEAVES.within) return false;
-      return off < LEAVES.near || p.vx * dx + p.vy * dy > LEAVES.fast * off;
-    };
-    const left = theirs && !foe && game.people.some(goes) ? LEAVES.much : 1;
-    return { x, y, cubes: SEEMS.lies * left };
+    const till = this.state === 'comes' ? COMES.takes - this.t : -this.t;
+    if (far / SEEMS.fast < till + (foe ? LEAVES.late : -SEEMS.early)) return null;
+    if (theirs && !foe && game.people.some((p) => this.heads(p, x, y, far + LEAVES.within)))
+      return null;
+    return { x, y, cubes: SEEMS.lies };
+  }
+
+  /** Whether one that somebody drives is on the way to a place, from no further off than that. */
+  private heads(p: Vehicle, x: number, y: number, most: number): boolean {
+    const [dx, dy] = [x - p.x, y - p.y];
+    const off = Math.hypot(dx, dy);
+    if (!p.alive || off > most) return false;
+    return off < LEAVES.near || p.vx * dx + p.vy * dy > LEAVES.fast * off;
+  }
+
+  /** Whether somebody is about to get it while nobody has it: that is whom the others are to stop. */
+  seeks(v: Vehicle): boolean {
+    if (!this.free || this.game.time < (this.barred.get(v) ?? 0)) return false;
+    const { x, y } = this.state === 'flies' ? this.to! : this;
+    if (Math.hypot(x - v.x, y - v.y) > SEEKS) return false;
+    return v.driven ? this.heads(v, x, y, SEEKS) : this.bout.thieves.heads(this.game.who(v), x, y);
+  }
+
+  /** Where one gets to whoever has it, on their way home; null: one is with them, or they have no home. */
+  cuts(v: Vehicle): { x: number; y: number } | null {
+    const { bout, holder: o } = this;
+    const home = o && bout.home(o);
+    if (!home || Math.hypot(o.x - v.x, o.y - v.y) < CUTS.from) return null;
+    const [dx, dy] = [home.x - o.x, home.y - o.y];
+    const way = Math.max(1, Math.hypot(dx, dy));
+    const most = Math.max(0, way - home.r - CUTS.before);
+    const at = { x: o.x, y: o.y };
+    for (let i = 0; i < 5; i++) {
+      const t = Math.hypot(at.x - v.x, at.y - v.y) / CUTS.fast;
+      const s = Math.min(most, Math.max(CUTS.least, o.speed) * t) / way;
+      [at.x, at.y] = [o.x + dx * s, o.y + dy * s];
+    }
+    return at;
   }
 
   /** And what they see in whoever has it, on top of what that one carries. */

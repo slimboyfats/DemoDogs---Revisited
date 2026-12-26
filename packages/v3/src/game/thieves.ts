@@ -57,6 +57,12 @@ export class Thieves {
     );
   }
 
+  /** Whether that one is on its way to that place. */
+  heads(who: number, x: number, y: number): boolean {
+    const p = this.places[who];
+    return Boolean(p) && Math.hypot(p!.x - x, p!.y - y) < SAME;
+  }
+
   /** How many others are after that already. */
   after(who: number, on: Prey): number {
     return this.prey.reduce((n, v, k) => n + Number(v === on && k !== who), 0);

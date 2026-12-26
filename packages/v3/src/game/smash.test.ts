@@ -148,6 +148,24 @@ describe('whoever was robbed', () => {
     expect(debts.paid(game.who(me), game.who(foe))).toBe(true);
   });
 
+  it('is not told of what was hardly anything, or is at the other end of the pitch', () => {
+    const robber = (n: number, far: number): Vehicle | null => {
+      stage.again('bruiser');
+      const [me, foe] = [stage.me, foes()[0]!];
+      stage.put(me, 0, 0, 0);
+      stage.put(foe, far, 0, 0);
+      bout().debts.owes(me, foe, n);
+      return bout().robber;
+    };
+    expect(robber(200, 700)).toBe(foes()[0]);
+    expect(robber(200, 1100)).toBeNull();
+    expect(robber(90, 300)).toBeNull();
+    // each is told of where there is more to follow
+    game.calm = false;
+    expect(robber(90, 1100)).toBe(foes()[0]);
+    game.calm = true;
+  });
+
   it('has to be quick about it', () => {
     const [me, foe] = [stage.me, foes()[0]!];
     stage.loads(me, 1000);

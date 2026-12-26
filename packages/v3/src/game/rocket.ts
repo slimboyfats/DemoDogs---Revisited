@@ -98,6 +98,11 @@ export class Rocket implements Wonder {
     return this.does === 'burns' || this.does === 'flies';
   }
 
+  /** And then all that comes down. */
+  get calls(): boolean {
+    return this.rain !== null;
+  }
+
   still(): boolean {
     return this.ready;
   }
@@ -164,7 +169,7 @@ export class Rocket implements Wonder {
     game.noise('liftoff', x, y);
     game.noise('punch', x, y);
     game.fx.jolt(x, y, 6);
-    game.news.push({ text: 'LIFT OFF!', big: true, tone: 'good' });
+    game.news.push({ text: 'LIFT OFF!', big: true, tone: 'good', extra: true });
   }
 
   /** How far it may go that way: not out of the arena, and into nobody's dome. */

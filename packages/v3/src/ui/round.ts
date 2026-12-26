@@ -93,7 +93,7 @@ export class Round {
     $('#score').classList.toggle('solo', Boolean(bout && !bout.teams));
     if (!bout) return;
     const { game, ink, score, haul } = this;
-    score.begins(bout, game.me.team);
+    score.begins(bout, game.me.team, game.calms);
     haul.begins(bout);
     this.tags = game.vehicles.flatMap((v, who) => {
       if (v === game.me) return [];
