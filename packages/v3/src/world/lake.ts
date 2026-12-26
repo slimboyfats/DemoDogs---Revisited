@@ -158,8 +158,8 @@ const PLATES: readonly Plate[] = Array.from({ length: COLS * 2 * ROWS * 2 }, (_,
   };
 });
 
-/** Ice, as green as it is thick: big plates of it with pale cracks between, and here and there what the
- * skates of many a winter have left on it. As calm as the lawn of the stadium: it is there to be looked over. */
+/** Ice, a turquoise as deep as it is thick: big plates of it with pale cracks between, and here and there what
+ * the skates of many a winter have left on it. As calm as the lawn of the stadium: it is there to be looked over. */
 function frozen(x: number, y: number, roll: number): number {
   const bent = (waves(x / 46, y / 46, 61) - 0.5) * 46 + (waves(x / 10, y / 10, 62) - 0.5) * 8;
   const slip = (waves(x / 46, y / 46, 63) - 0.5) * 46 + (waves(x / 10, y / 10, 64) - 0.5) * 8;
@@ -580,7 +580,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 500, over: 4200, air: [0.84, 0.92, 0.99] },
+    haze: { from: 800, over: 6500, air: [0.84, 0.92, 0.99] },
     land,
     boxes: () => [],
   };

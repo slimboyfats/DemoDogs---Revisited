@@ -234,16 +234,16 @@ function sun(x: number, y: number, mid: number, roll: number): number {
 }
 
 const SUN = new Leans(GULCH_DAY);
-/** What the layers are of, one after the other: most are as pale as cream, as whoever drives here may be
- * orange or blue, and between those lie some like roses and one like lilac. In each what lies on top is pale, and
- * what lies deeper is darker: how much light either throws back. */
+/** What the layers are of, one after the other: most are of golden sand, light enough for whoever is
+ * orange to stand out on it, and between those lie some as red as clay and one like lilac. In each what lies on top is
+ * lighter, and what lies deeper is darker: how much light either throws back. */
 const layered = (of: readonly number[], pale: number, deep: number) => ({
   ...{ pale, deep, top: toned(of, 2), low: toned(of, 1) },
 });
-const CREAM = layered([M.chalkDark, M.chalk, M.chalkLight], 0.8, 0.72);
-const ROSE = layered([M.claretDark, M.claret, M.claretLight], 0.56, 0.42);
-const LILAC = layered([M.mauveDark, M.mauve, M.mauveLight], 0.62, 0.5);
-const STRATA = [CREAM, ROSE, CREAM, CREAM, CREAM, LILAC, CREAM, ROSE, CREAM] as const;
+const GOLDEN = layered([M.chalkDark, M.chalk, M.chalkLight], 0.79, 0.62);
+const CLAY = layered([M.claretDark, M.claret, M.claretLight], 0.46, 0.33);
+const LILAC = layered([M.mauveDark, M.mauve, M.mauveLight], 0.54, 0.41);
+const STRATA = [GOLDEN, CLAY, GOLDEN, GOLDEN, GOLDEN, LILAC, GOLDEN, CLAY, GOLDEN] as const;
 /** The layers the ground is of: how far on in them one is for each block, how far they wind to and
  * fro, and where in each the pale one ends that is on top; how broad and how steep the step is from
  * one down to the next. */
@@ -282,7 +282,7 @@ function sandy(x: number, y: number, roll: number, edge: number): number {
   if (band > pale) {
     const bends = waves(x / 60, y / 60, 27) * 4 + waves(x / 19, y / 19, 28) * 0.5;
     const some = Math.min(1, (band - pale) * 5) * Math.min(1, (1 - band) * 9);
-    up += SUN.waves(x / 60 + y / 12.5 + bends, 0.2, 0.98) * 0.055 * some;
+    up += SUN.waves(x / 60 + y / 12.5 + bends, 0.2, 0.98) * 0.1 * some;
   }
   // wheels went round here, time and again
   const rut = Math.abs(Math.abs(edge + TRAIL.off) - 27);
@@ -625,7 +625,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 8600,
     size,
-    haze: { from: 500, over: 4200, air: [0.86, 0.83, 0.78] },
+    haze: { from: 700, over: 6000, air: [0.86, 0.83, 0.78] },
     land,
     layers,
     boxes: () => [],

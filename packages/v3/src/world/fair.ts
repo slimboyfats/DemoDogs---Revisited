@@ -292,14 +292,14 @@ function sand(x: number, y: number, roll: number): number {
       const off = (far - r) / RAKED.out;
       if (off > 1 || off < 0) continue;
       const much = smooth((1 - off) * 3);
-      up += SUN.waves(far / RAKED.each, a / far, b / far) * 0.17 * much;
+      up += SUN.waves(far / RAKED.each, a / far, b / far) * 0.22 * much;
       wind *= 1 - much;
     }
   if (wind > 0) {
     const bent = waves(x / 74, y / 74, 8) * 4.4 + waves(x / 21, y / 21, 9) * 0.45;
-    up += SUN.waves(x / 13.5 + y / 54 + bent, 0.97, 0.24) * 0.08 * wind;
+    up += SUN.waves(x / 13.5 + y / 54 + bent, 0.97, 0.24) * 0.12 * wind;
   }
-  const light = (0.71 + broad * 0.16 + soft * 0.08) * SUN.light(up);
+  const light = (0.64 + broad * 0.18 + soft * 0.09) * SUN.light(up);
   return SANDS(pawed(x, y) ? light * 0.74 : light, roll);
 }
 
@@ -680,7 +680,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 700, over: 5200 },
+    haze: { from: 1000, over: 8000 },
     land,
     boxes: afloat,
   };

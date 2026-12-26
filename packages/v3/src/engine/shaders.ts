@@ -3,7 +3,7 @@ import { EXACTLY, ROUGHLY } from './digits';
 import { EDGED, EVEN, GIVES } from './edges';
 import { M } from './materials';
 import { KNOWN } from './facts';
-import { LEVEL_WITH } from './mesher';
+import { FINER, LEVEL_WITH } from './mesher';
 
 /**
  * The engine's shaders. Everything solid goes through one pair: the vertex shader reads a
@@ -324,6 +324,15 @@ bool corner(out Corner o) {
   vec2 hair = (k * 2.0 - 1.0) * hairOf(o.p);
   o.p += o.u * hair.x + o.v * hair.y;
   o.uv += hair / o.big;
+  ${
+    sited
+      ? `// four faces to a block, as fine as the next smaller ones (engine/mesher.ts, FINER)
+  if ((Q.y & ${FINER}u) != 0u) {
+    o.uv *= 2.0;
+    o.face.y <<= 1;
+  }`
+      : ''
+  }
   o.still = e.x == 0.0 && e.y == 0.0 ? vec2(a.z, b.z) * l.z : vec2(0.0);
   o.own = at + ivec2(3, 0);
   return true;

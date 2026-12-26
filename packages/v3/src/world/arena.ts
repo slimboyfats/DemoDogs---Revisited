@@ -220,17 +220,18 @@ function passed(at: number, salt: number): typeof mown {
   return mown;
 }
 
-/** The lawn: light and dark by the way it was mown, and lit as it heaves a little, for it is wide and
- * would look like a cloth else; thicker in one place than in the next. */
+/** The lawn: light and dark by the way it was mown, in two greens, or from afar all of it is one; and
+ * lit as it heaves a little, for it is wide and would look like a cloth else; thicker in one place than
+ * in the next. */
 function lawn(x: number, y: number, roll: number): number {
   const { band, own, seam } = passed(x, 7);
-  let light = 0.24 + band * 0.26 + own * 0.05 - seam * 0.05;
+  let light = 0.34 + band * 0.12 + own * 0.06 - seam * 0.06;
   const cross = passed(y, 8);
-  light += ((cross.band - 0.5) * 0.18 + cross.own * 0.05 - cross.seam * 0.04) * MOWN.across * 2;
+  light += ((cross.band - 0.5) * 0.28 + cross.own * 0.06 - cross.seam * 0.05) * MOWN.across * 2;
   const up = SUN.hills(x, y, 170, 5, 13) + SUN.hills(x, y, 58, 6, 2.6);
   light += (SUN.light(up, up * up, 0.4) - 1) * 1.1;
-  light += (waves(x / 5, y / 7, 8) - 0.5) * 0.22 + (waves(x / 19, y / 23, 9) - 0.5) * 0.14;
-  return of(M.grassLight, light + roll * 0.1);
+  light += (waves(x / 5, y / 7, 8) - 0.5) * 0.26 + (waves(x / 19, y / 23, 9) - 0.5) * 0.16;
+  return of(band ? M.grassLight : M.grass, light + roll * 0.12);
 }
 
 const SOFT: ReadonlySet<number> = new Set([M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark]);
@@ -406,7 +407,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 8200,
     size,
-    haze: { from: 800, over: 5200 },
+    haze: { from: 1800, over: 9500 },
     land: (x, y) => {
       const h = high(x, y);
       const m = rocky(x, y, h, 18);

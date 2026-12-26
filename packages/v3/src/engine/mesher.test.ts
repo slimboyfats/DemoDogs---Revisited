@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { M } from './materials';
-import { DIRS, meshVolume } from './mesher';
+import { DIRS, FINER, meshFiner, meshVolume, wayOf, type Mesh } from './mesher';
 import { empties, shaped } from './shaped';
 import { Volume } from './volume';
 import { car } from '../models/car';
@@ -84,6 +84,58 @@ test('the faces of a whole car are all there, once each, and nothing hidden is d
             }
     expect(covered(vol).size).toBe(open);
   }
+});
+
+/** What is on each face of the picture of a thing from afar, by where its own blocks are that show there. */
+function finely({ quads, quadCount, faces }: Mesh): Map<string, number> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < quadCount; i++) {
+    const [place, shape, first] = quads.subarray(i * 4, i * 4 + 3) as unknown as number[];
+    expect(shape! & FINER).toBe(FINER);
+    const { u, v, axis, sign } = DIRS[wayOf(shape!)]!;
+    const at = [place! & 1023, (place! >> 10) & 1023, (place! >> 20) & 1023].map((n) => n * 2);
+    if (sign > 0) at[axis]!++;
+    const w = (shape! & 1023) * 2;
+    for (let b = 0; b < ((shape! >> 10) & 1023) * 2; b++)
+      for (let a = 0; a < w; a++) {
+        const p = [...at];
+        p[u]! += a;
+        p[v]! += b;
+        out.set(`${p.join()},${wayOf(shape!)}`, faces[(first! + a + b * w) * 4]!);
+      }
+  }
+  return out;
+}
+
+test('from afar a thing has bigger blocks, and on them what is on its own', () => {
+  const v = new Volume(16, 12, 8).box(0, 0, 0, 16, 12, 8, M.red);
+  // a letter on its side, half of it cut out and half of it stuck on, and a step
+  for (let z = 1; z < 7; z++) v.set(5, 0, z, z % 2 ? M.white : 0);
+  v.box(0, 0, 6, 4, 12, 8, 0);
+  const half = v.halved();
+  const m = meshFiner(v, half);
+  expect(m.quadCount).toBe(meshVolume(half, { plain: true }).quadCount);
+  expect(m.glass).toBeUndefined();
+  const on = finely(m);
+  for (let z = 0; z < 8; z++)
+    for (let x = 0; x < 16; x++)
+      if (z < 6 || x > 3) expect(on.get(`${x},0,${z},3`)).toBe(v.get(x, 0, z) || M.red);
+  expect(on.get('2,3,5,4')).toBe(M.red);
+  expect(on.has('2,3,7,4')).toBe(false);
+});
+
+test('one sees through glass from afar too, and thin bars stay thin', () => {
+  // a house of glass with a post every eight blocks, and something green in it
+  const v = new Volume(32, 16, 16).shape((x, y, z) => {
+    if (y > 1 && y < 15) return y > 5 && y < 9 && z < 12 ? M.leaf : 0;
+    return y < 1 || y > 15 ? (Math.floor(x) % 8 === 5 ? M.white : M.pane) : 0;
+  });
+  const m = meshFiner(v, v.halved());
+  expect(m.glass!.quadCount).toBeGreaterThan(0);
+  expect(new Set(finely(m).values()).has(M.pane)).toBe(false);
+  // of the bigger block a post is, one half is the post, and the other what lies behind the pane there
+  const on = finely(m);
+  expect([on.get('13,0,8,3'), on.get('12,0,8,3')]).toEqual([M.white, M.leaf]);
 });
 
 test('what stands on a floor does not cut it up', () => {

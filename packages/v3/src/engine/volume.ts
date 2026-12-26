@@ -1,5 +1,5 @@
 import { sq } from './exact';
-import { clear, M } from './materials';
+import { clear } from './materials';
 
 /**
  * Where the middle of each cell is. The numbers are kept as things of their own, not as a row of
@@ -43,7 +43,7 @@ const LUMP = new Uint8Array(8);
 const alike = new Uint8Array(256);
 
 /** What most of a lump is made of, the first of those there are as many of; nothing if there is no
- * more than one block in it. What one sees through is the sky that is in it. */
+ * more than one block in it. */
 function mostOf(lump: Uint8Array): number {
   let all = 0;
   let most = 0;
@@ -58,7 +58,7 @@ function mostOf(lump: Uint8Array): number {
   let best = 0;
   for (let i = 7; i >= 0; i--) if (lump[i] && alike[lump[i]!] === most) best = lump[i]!;
   for (let i = 0; i < 8; i++) alike[lump[i]!] = 0;
-  return all < 2 ? 0 : clear(best) ? M.sky : best;
+  return all < 2 ? 0 : best;
 }
 
 /** Two rows of lumps' worth of cells, from `a` on, made into a row of `n` blocks from `o` on. */
@@ -85,7 +85,7 @@ function halveRow(
     const m7 = cells[a]!;
     // nearly all of them are of one thing: air, or the inside of something
     if (((m ^ m1) | (m ^ m2) | (m ^ m3) | (m ^ m4) | (m ^ m5) | (m ^ m6) | (m ^ m7)) === 0) {
-      if (m !== 0) out[o] = clear(m) ? M.sky : m;
+      if (m !== 0) out[o] = m;
       continue;
     }
     l[0] = m;
