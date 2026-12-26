@@ -129,11 +129,11 @@ export const MOON_DAY: Light = {
 function floors(x: number, y: number, roll: number): number {
   const mid = x * x + y * y;
   if (mid < sq(PAD.r)) return pad(x, y, Math.sqrt(mid), roll);
-  // about the domes: plates of steel, an edge in orange
+  // about the domes: plates of steel, a white edge
   for (let k = 0; k < UNDER.length; k += 3) {
     const far = sq(x - UNDER[k]!) + sq(y - UNDER[k + 1]!);
     const r = UNDER[k + 2]!;
-    if (far < r * r) return far > sq(r - 7) ? of(M.orange, 0.35 + roll * 0.3) : plated(x, y, roll);
+    if (far < r * r) return far > sq(r - 7) ? of(M.white, 0.35 + roll * 0.3) : plated(x, y, roll);
   }
   // about what grows under glass
   let deep = oblong(x - GLASS.x, y - GLASS.y, 216, 124);
