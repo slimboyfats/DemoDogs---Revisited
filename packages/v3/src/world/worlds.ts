@@ -308,7 +308,7 @@ const GULCHES = {
 } as const;
 const LAKES = {
   title: 'FROZEN LAKE',
-  says: 'Grab the bait: a giant catfish is after you.',
+  says: 'Grab the golden bone: a giant catfish is after you.',
   course: lakeCourse,
   ground: lakeGround,
   floor: lakeFloor,

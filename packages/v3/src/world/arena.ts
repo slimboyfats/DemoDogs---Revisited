@@ -62,10 +62,9 @@ const PARK = { x: 2040, y: 1370, row: 64, bay: 90 } as const;
 const SITE = { x: 950, y: 1720, r: 185 } as const;
 /** Trees on both sides of a path. */
 const AVENUE = { x: 900, y: -1720, row: 78, gap: 160, n: 5 } as const;
-/** Crates and barrels, side by side; and trees, three and three. */
+/** Crates and barrels, side by side, but none in the middle: that is where all go for the golden bone
+ * (game/bone.ts). And trees, three and three. */
 const STACKS = [
-  [500, 340],
-  [500, -340],
   [1610, 470],
   [1610, -470],
 ] as const;
@@ -112,13 +111,14 @@ export const ARENA: Arena = {
   beyond: beyond(),
   // the upper tiers with their roofs, the masts and a strip of the sky stand over the boards
   looks: { tilt: 24.5, lens: 59, climbs: 0.6 },
+  // one by itself in each place: there were twice as many, and everybody was armed all the time
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [VILLAGE.x, VILLAGE.y],
     [GLASS.x, GLASS.y - 260],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [PARK.x - 620, PARK.y + 200],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],

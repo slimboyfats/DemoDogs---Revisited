@@ -776,6 +776,11 @@ export class Bout {
     game.news.push({ text: `BIG HAUL! +${n}`, big: true, tone: 'good' });
   }
 
+  /** What all that one has on would count for if it were home now. */
+  carries(v: Vehicle): number {
+    return (v.load?.n ?? 0) * this.times + (this.bone?.worth(v) ?? 0);
+  }
+
   /** One had something great roll home, so many cubes of it. */
   rolled(who: number, n: number): void {
     const { game } = this;

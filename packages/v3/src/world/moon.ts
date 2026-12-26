@@ -63,15 +63,11 @@ const LANDER = { x: 985, y: 1690, r: 112 } as const;
 /** The dish they listen with. */
 const DISH = { x: 900, y: -1720, r: 96 } as const;
 const STACKS = [
-  [500, 340],
-  [500, -340],
   [1610, 470],
   [1610, -470],
 ] as const;
-/** Boulders, a few together. */
+/** Boulders, a few together: none of them in the middle either. */
 const ROCKS = [
-  [420, 1120],
-  [430, -1250],
   [1360, 1290],
   [1500, -1330],
   [2260, 640],
@@ -114,12 +110,12 @@ export const MOON_BASE: Arena = {
   // a strip of the black sky stands over the rim, and whoever jumps goes up into it
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [BASE.x, BASE.y - 130],
     [GLASS.x, GLASS.y - 260],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [FUEL.x - 560, FUEL.y + 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],

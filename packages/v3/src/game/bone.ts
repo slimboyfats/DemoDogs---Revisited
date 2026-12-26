@@ -40,14 +40,14 @@ const OFF = { part: 0.1, heals: 0.12, near: 190 } as const;
 const FLIES = { takes: 0.42, up: 70, least: 130, most: 230, lies: 0.8, high: 130 } as const;
 /** For so many seconds nobody can take it off whoever has just got it, and for so many those cannot have it
  * who have just lost it: or it goes to and fro between two of them. */
-const HOLDS = { keeps: 0.7, barred: 1.5 } as const;
+const HOLDS = { keeps: 1.2, barred: 1.5 } as const;
 /** What those that nobody drives see in it, in cubes: as it lies there; and on somebody else, on top of what
  * that one carries: less of it on people, as those are worth more to them anyway. How much sooner than it is down they are there at the most, in seconds. */
 const SEEMS = { lies: 800, held: 900, people: 450, early: 0.7, fast: 400 } as const;
-/** Where people are on one side only it is theirs to play for. Their mates leave them so much of it, as long as they
- * would be there so many blocks after them at the most, and see to the others instead; and those come so much
- * later than they could, in seconds. */
-const LEAVES = { much: 0.15, within: 500, late: 0.5 } as const;
+/** Where people are on one side only it is theirs to play for. Their mates leave them so much of it if one of them is on
+ * the way there, that fast or right beside it, and not so many blocks further off than they are, and see to
+ * the others instead; and those come so much later than they could, in seconds. */
+const LEAVES = { much: 0.15, within: 500, fast: 120, near: 260, late: 1 } as const;
 
 const STATES = ['none', 'comes', 'lies', 'held', 'flies'] as const;
 
@@ -467,9 +467,13 @@ export class Bone {
     // nobody stands about and waits for it to come down
     const lands = this.state === 'comes' ? COMES.takes - this.t : 0;
     if (far / SEEMS.fast < lands - (foe ? -LEAVES.late : SEEMS.early)) return null;
-    const near = (p: Vehicle): boolean =>
-      p.alive && Math.hypot(x - p.x, y - p.y) < far + LEAVES.within;
-    const left = theirs && !foe && game.people.some(near) ? LEAVES.much : 1;
+    const goes = (p: Vehicle): boolean => {
+      const [dx, dy] = [x - p.x, y - p.y];
+      const off = Math.hypot(dx, dy);
+      if (!p.alive || off > far + LEAVES.within) return false;
+      return off < LEAVES.near || p.vx * dx + p.vy * dy > LEAVES.fast * off;
+    };
+    const left = theirs && !foe && game.people.some(goes) ? LEAVES.much : 1;
     return { x, y, cubes: SEEMS.lies * left };
   }
 
