@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Mat4 } from '../engine/math';
 import type { Handle, Renderer } from '../engine/renderer';
+import type { Piece } from '../models/pups';
 import { painted } from '../work/shelf';
 import type { ArenaName } from '../world/worlds';
 import type { Chase } from './chase';
 import { STEP, type Game } from './game';
-import { MAKES, type Make } from './garage';
+import { MAKES, type Kin, type Make } from './garage';
 import { NOTHING } from './prizes';
 import { spotsOf } from './spots';
 import { blankGame, type Blank } from './testing';
@@ -14,11 +15,13 @@ import { idle, type Vehicle } from './vehicle';
 /** Somebody who has a hat on looks at what there is to drive. */
 function picking(make: Make, world: ArenaName = 'arena'): { game: Game; r: Blank } {
   const made = blankGame(make, undefined, world);
-  const { game } = made;
+  const { game, r } = made;
   game.finery.mine = { ...NOTHING, hat: 'tophat' };
   game.view.near = true;
   game.lineUp(make);
   steps(game, 0.5);
+  // the eye is near by, as it is there
+  Object.assign(r, { from: [game.me.x, game.me.y + 100, 60] });
   return made;
 }
 function steps(game: Game, seconds: number, each?: (t: number) => void): void {
@@ -40,9 +43,18 @@ function drawn(game: Game): Map<Handle, Mat4[]> {
   spy.mockRestore();
   return all;
 }
-/** Whatever each of its parts may look like: a track that runs has several looks. */
-const looks = (v: Vehicle): Handle[][] =>
-  v.rig.parts.filter((p) => !p.gone).map((p) => [p.model.h, ...p.frames]);
+/** Whatever each of its parts may look like: a track that runs has several looks. Its dog is the big one, in
+ * the colours of whoever is not on a side yet (pups.ts). */
+function looks({ pups }: Game, v: Vehicle): Handle[][] {
+  const { litter } = pups as unknown as { litter(name: Kin): Readonly<Record<Piece, Handle>> };
+  const { head, jaw, ear, body, tail } = litter.call(pups, v.name);
+  return [
+    ...v.rig.parts
+      .filter((p) => !p.gone && p.part.name !== 'dog')
+      .map((p) => [p.model.h, ...p.frames]),
+    ...[head, jaw, ear, body, tail].map((h) => [h]),
+  ];
+}
 /** How many of them are in a picture. */
 const seenOf = (parts: Handle[][], seen: ReadonlyMap<Handle, unknown>): number =>
   parts.filter((of) => of.some((h) => seen.has(h))).length;
@@ -59,11 +71,11 @@ describe('another vehicle is picked', () => {
   it('and comes down whole, with all it has on, on to the one that stands there', () => {
     const { game } = picking('bruiser');
     const last = game.me;
-    const was = looks(last);
+    const was = looks(game, last);
     expect(seenOf(was, drawn(game))).toBe(was.length);
     game.picks('bigpaw');
     const { me } = game;
-    const all = looks(me);
+    const all = looks(game, me);
     expect(me.name).toBe('bigpaw');
     expect(high(game, me)).toBeGreaterThan(last.high);
     let bursts = 0;
@@ -77,9 +89,10 @@ describe('another vehicle is picked', () => {
       if (!stands && !bursts) bursts = t;
       if (bursts) expect(stands).toBe(0);
       // one hat on each of the two that are there, and on the head of the new one from the start
-      const [hats, dog] = [hatsBy(game, seen), me.rig.part('dog').m];
+      const [hats, mouth] = [hatsBy(game, seen), game.pups.mouth(me)!];
       expect(hats).toHaveLength(stands ? 2 : 1);
-      expect(hats.some((m) => Math.hypot(m[12]! - dog[12]!, m[14]! - dog[14]!) < 25)).toBe(true);
+      const off = hats.map((m) => Math.hypot(m[12]! - mouth[12]!, m[14]! - mouth[14]!));
+      expect(Math.min(...off)).toBeLessThan(32);
       expect(high(game, me)).toBeLessThanOrEqual(before);
       before = high(game, me) + 1e-6;
       steps(game, STEP);
@@ -110,7 +123,7 @@ describe('another vehicle is picked', () => {
       gone = game.me;
       game.picks(make);
       steps(game, 0.04 + k * 0.045);
-      const all = looks(game.me);
+      const all = looks(game, game.me);
       expect(seenOf(all, drawn(game))).toBe(all.length);
     }
     steps(game, 0.4);
@@ -118,7 +131,7 @@ describe('another vehicle is picked', () => {
     expect(high(game, game.me)).toBeLessThan(6);
     expect(game.swaps.stays).toBeNull();
     // a mech is not among the others: nothing is left of the one that was there
-    const mech = looks(game.vehicles.find((v) => v.name === 'mech') ?? gone!);
+    const mech = looks(game, game.vehicles.find((v) => v.name === 'mech') ?? gone!);
     const others = game.vehicles.some((v) => v.name === 'mech');
     expect(seenOf(mech, drawn(game))).toBe(others ? mech.length : 0);
   });
@@ -152,7 +165,7 @@ describe('another vehicle is picked', () => {
     game.lineUp('bruiser');
     const given = new Set<unknown>();
     r.release = (h?: unknown): void => void given.add(h);
-    const last = looks(game.me);
+    const last = looks(game, game.me);
     const lost = (): boolean => last.flat().some((h) => given.has(h));
     game.picks('wasp');
     expect(lost()).toBe(false);

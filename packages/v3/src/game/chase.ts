@@ -83,8 +83,9 @@ const SHOWS = { away: 112, tilt: 0.16, lens: 0.94, aside: 23 } as const;
 /** All it has on is in that picture too: the eye is so much further off as its hat goes up further than so
  * many blocks over the place it looks at (over that is the name of the game), what it wears for its trick
  * further than so many, or all of it is longer than that; and it looks at the middle of what there is, by so
- * much for what is ahead of its nose, which is near the eye, and for what is behind its tail. */
-const TAKES = { hat: 35, gear: 53, long: 92, ahead: 0.5, behind: 0.25 } as const;
+ * much for what is ahead of its nose, which is near the eye, and for what is behind its tail. For a hat it
+ * looks further up first, until that place is so many blocks over the `ground`, and is as near as it was. */
+const TAKES = { hat: 35, gear: 53, long: 92, ahead: 0.5, behind: 0.25, ground: 32 } as const;
 /** On a phone held upright there is only the strip over the panel to stand in, and nothing of anybody is
  * to be behind that or beyond the sides. From how far off one is seen there; one higher than that takes
  * is so from further off, by so much for each block it is higher than the first few; how much each needs
@@ -252,14 +253,20 @@ export class Chase {
   private get frame(): Frame {
     const { from, went } = this;
     const { me, juts } = this.game;
-    const { hull, mid } = me.spec;
+    const { hull } = me.spec;
+    let { mid } = me.spec;
     const { ahead, behind, up, hat } = juts;
-    const tall = Math.max(
+    let tall = Math.max(
       highness(hull.high),
-      (hat - mid - OVER_MID) / TAKES.hat,
       (up - mid - OVER_MID) / TAKES.gear,
       (hull.long * 2 + ahead + behind) / TAKES.long,
     );
+    const over = hat - OVER_MID;
+    if (over > mid + TAKES.hat * tall) {
+      const off = Math.min((over - mid) / TAKES.hat, hat / (TAKES.hat + TAKES.ground));
+      tall = Math.max(tall, off);
+      mid = Math.max(mid, over - TAKES.hat * tall);
+    }
     const along = ahead * TAKES.ahead - behind * TAKES.behind;
     const to = { tall, mid, along, top: Math.max(this.top(me), hat, up) };
     if (went >= 1) return to;

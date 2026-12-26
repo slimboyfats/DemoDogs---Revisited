@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { chain, translation } from '../engine/math';
+import { chain, translation, type Mat4 } from '../engine/math';
 import type { Handle } from '../engine/renderer';
 import { HEADS } from '../models/hats';
 import { STEP } from './game';
-import type { Make } from './garage';
+import { MAKES, type Make } from './garage';
 import { HATS, NOTHING, type Wear } from './prizes';
 import { alone, member, type Blank, type Stage } from './testing';
-import { idle, type Controls } from './vehicle';
+import { idle, type Controls, type Vehicle } from './vehicle';
 
 /** The two of them, and what they do: on and on round the middle. */
 const CREW: readonly Make[] = ['bruiser', 'skitter'];
@@ -88,13 +88,24 @@ describe('what everyone wears', () => {
     const { game } = stage;
     const drawn = vi.spyOn(game.r, 'draw');
     const { looks } = game.finery.hats as unknown as { looks: Map<string, Handle> };
+    const heads = new Map<Vehicle, Mat4>();
+    const { draw } = game.finery;
+    vi.spyOn(game.finery, 'draw').mockImplementation((v, is, crown) => {
+      if (crown) heads.set(v, Float32Array.from(crown));
+      draw.call(game.finery, v, is, crown);
+    });
     game.finery.said = new Map();
     game.finery.mine = { ...NOTHING, hat: 'tophat' };
-    for (const make of ['puffer', 'bigpaw'] as const) {
+    for (const [make, big] of [
+      ...(['puffer', 'bigpaw'] as const).map((make) => [make, false] as const),
+      ...MAKES.map((make) => [make, true] as const),
+    ]) {
+      game.pups.big = big;
       game.lineUp(make);
       drawn.mockClear();
       game.draw(game.view.camera(2));
-      const head = chain(game.me.rig.part('dog').m, translation(5.5, 6, 12.2));
+      const small = chain(game.me.rig.part('dog').m, translation(5.5, 6, 12.2));
+      const head = big ? heads.get(game.me)! : small;
       const off = drawn.mock.calls
         .filter(([h]) => h === looks.get('hat-tophat'))
         .map(([, m]) => chain(m, translation(...HEADS.tophat)))

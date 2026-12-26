@@ -983,6 +983,7 @@ export class Bout {
       // (one who is robbed less for being behind has had as much of it as anybody)
       this.strikes(v, n / Math.max(load.n, MERCY.room) / Math.min(1, this.evens.robs(v, by)));
       this.stakes.struck(v, by, n, load.n);
+      game.pups.glares(by, v);
       this.bone?.struck(v, by, n / Math.max(load.n, MERCY.room), part >= 1);
     }
     if (v === game.me && !safe) this.sums.add('lost', Math.min(n, load.n));

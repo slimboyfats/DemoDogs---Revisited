@@ -177,10 +177,11 @@ export class Rig {
     );
   }
 
-  /** `ran`: how far each part with later pictures has run, in pictures. */
-  draw(r: Renderer, ran: Readonly<Record<string, number>> = {}): void {
+  /** `ran`: how far each part with later pictures has run, in pictures. `but`: without the dog in it, as
+   * there is another one to be seen (pups.ts). */
+  draw(r: Renderer, ran: Readonly<Record<string, number>> = {}, but = false): void {
     for (const s of this.parts) {
-      if (s.gone) continue;
+      if (s.gone || (but && s.part.name === 'dog')) continue;
       const n = s.frames.length + 1;
       const f = ((Math.floor(ran[s.part.name] ?? 0) % n) + n) % n;
       // one that was hit has only the picture of itself as it is now

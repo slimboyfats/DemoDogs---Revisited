@@ -1,5 +1,5 @@
 import { M, tough } from '../engine/materials';
-import { chain, rotation, translation, type Vec3 } from '../engine/math';
+import { chain, rotation, scaling, translation, type Vec3 } from '../engine/math';
 import { PASS, type Area, type Camera, type Handle, type Renderer } from '../engine/renderer';
 import { grown, within } from '../engine/area';
 import { cube, pow, sq } from '../engine/exact';
@@ -42,10 +42,11 @@ import { Mines, type Mine } from './mines';
 import { FALLS, Mission } from './mission';
 import type { Mind } from './minds';
 import { berth, pace } from './pack';
-import { Pieces, type Piece } from './pieces';
+import { LOOMS, Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
 import { matters } from './matters';
 import { Podium } from './podium';
+import { Pups } from './pups';
 import { Race, type Entry } from './race';
 import type { RigPart, Stock } from './rig';
 import { shades } from './shade';
@@ -189,6 +190,8 @@ const BLOWN = 18;
 const FELLS = 225;
 /** How far a lump that one can see coming flies. */
 const LOBBED = 440;
+/** How far it is from the middle of a parachute with its dog to the ends of it. */
+const CHUTE = 40;
 
 /** Something in flight: a round from a gun, or a rocket, that goes up where it hits. */
 interface Shot {
@@ -218,6 +221,9 @@ interface Shot {
 interface Jumper {
   readonly h: Handle;
   readonly hat: Hat | Sign | null;
+  /** Whose it was, and on whose side. */
+  readonly name: Kin;
+  readonly team: number;
   x: number;
   y: number;
   z: number;
@@ -482,6 +488,7 @@ export class Game {
   readonly finery: Finery;
   /** What is looked at from right before it is there in smaller blocks as well, if the page says so. */
   fines: Fines;
+  readonly pups: Pups;
   /** What is whose, for all to see. */
   readonly sides = new Sides(this);
   readonly deeds = new Deeds();
@@ -542,6 +549,7 @@ export class Game {
     lines = true,
   ) {
     this.finery = new Finery(this);
+    this.pups = new Pups(r, () => this.time, this);
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
     this.fines = new Fines(pool);
@@ -886,6 +894,7 @@ export class Game {
     this.view.jump();
     this.stocks.strips((m) => this.finery.coat(m), this.swaps.stays);
     if (!bout) return;
+    this.pups.readies(this.vehicles);
     this.fines.drives(this.r, this.driving());
     this.fines.may([...besides(this.mark.make, this.finery.mine.paint), ...HATTED]);
   }
@@ -899,7 +908,7 @@ export class Game {
   /** How far the one here goes beyond its hull. */
   get juts(): Juts {
     const { me, finery } = this;
-    const hat = finery.hats.tall(me, finery.head(me));
+    const hat = finery.hats.tall(me, finery.head(me), this.pups.tall(me));
     return jutsOf(this.geared ? (me.name as Make) : null, me.high, hat);
   }
 
@@ -1086,7 +1095,9 @@ export class Game {
 
   /** A dog says what it thinks of it, or a cat does. `what`: `heed`, one bark: jump; `yip`, one got over
    * that. */
-  bark({ name, x, y, cat }: Vehicle, loud = 1, what: 'bark' | 'heed' | 'yip' = 'bark'): void {
+  bark(v: Vehicle, loud = 1, what: 'bark' | 'heed' | 'yip' = 'bark'): void {
+    const { name, x, y, cat } = v;
+    this.pups.barks(v);
     this.noises.push({ what: cat ? 'meow' : what, x, y, loud, voice: GARAGE[name].voice });
   }
 
@@ -1904,6 +1915,7 @@ export class Game {
     this.jumpers.push({
       h: s.h,
       hat: this.finery.head(v),
+      ...{ name: v.name, team: v.team },
       x: s.x,
       y: s.y,
       z: s.z,
@@ -3073,17 +3085,18 @@ export class Game {
       const { load } = v;
       const rig = is.settle();
       load?.rides(is);
-      if (v === me) this.ears.turns(is);
+      if (v === me && !this.pups.on) this.ears.turns(is);
       if (load) {
         const { heap } = load;
         heap.shine = this.bout?.bone?.shines(v) ?? 0;
         r.flash(Math.max(heap.flash, heap.shine));
       }
-      rig.draw(r, v === me ? this.ears.lays(v.running) : v.running);
+      rig.draw(r, v === me ? this.ears.lays(v.running) : v.running, this.pups.on);
+      const crown = this.pups.draw(v, is, this.finery.head(v) !== null);
       r.flash(0);
       if (v === me) this.ears.wears(is);
       if (v.alive) load?.draw(r, is, this.sides.of(v));
-      this.finery.draw(v, is);
+      this.finery.draw(v, is, crown);
       if (load) is.unsettle();
       shades(r, is, this.floor(is.x, is.y), this.bout !== null && this.clearer);
       if (is.boosting) this.flares(is);
@@ -3101,14 +3114,18 @@ export class Game {
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
       const swing = Math.sin(j.age * 2.6) * 0.16;
+      // right before the eye one is no bigger than wreckage is there
+      const near = eye ? Math.hypot(j.x - eye[0], j.y - eye[1], j.z + 40 - eye[2]) : Infinity;
       const m = chain(
         translation(j.x, j.y, j.z + 40),
         rotation(1, swing),
         rotation(0, swing * 0.7),
+        scaling(Math.min(1, (near * LOOMS) / CHUTE)),
       );
       const at = chain(m, rotation(2, j.age), translation(-6, -6, -40));
-      r.draw(j.h, at);
-      if (j.hat) this.finery.floating(j.hat, at, j.age * 9);
+      const crown = this.pups.on ? this.pups.floats(j.name, at, j.team) : null;
+      if (!crown) r.draw(j.h, at);
+      if (j.hat) this.finery.floating(j.hat, at, j.age * 9, crown);
       if (j.age > 0.4) r.draw(this.chute, chain(m, translation(-17, -17, -26)));
     }
     this.fx.draw(r);

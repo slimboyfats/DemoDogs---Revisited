@@ -52,7 +52,7 @@ export function painted(make: Make, paint: Paint): Assembled {
 /** What there is in every world, by what its name begins with, and what on every track besides. */
 const COMMON = ['crate', 'barrel', 'cargo', 'mine', 'round', 'rocket', 'parachute', 'arms', 'cell'];
 const RACED = ['stand', 'tower', 'lamp', 'kerb', 'wall', 'tyres', 'arrows', 'fan', 'flag'];
-const WATCHED = ['stand', 'board', 'fan', 'flag', 'hat'];
+const WATCHED = ['stand', 'board', 'fan', 'flag', 'hat', 'pup'];
 
 /** All that is needed to race in a world: what stands there, and what only comes in the course of
  * it. What takes longest is first, so that no builder is left with that at the end. */

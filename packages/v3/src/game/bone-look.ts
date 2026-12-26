@@ -11,6 +11,7 @@ import {
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
 import { catches, line } from '../fx/throws';
+import { turn } from '../world/course';
 import type { Model } from '../world/solid';
 import { COMES, type Bone } from './bone';
 import type { Bout } from './bout';
@@ -22,7 +23,7 @@ import type { Vehicle } from './vehicle';
 
 /** How big its blocks are as it lies there, on somebody's roof, and as it goes round a planet it was brought
  * to. */
-const SIZES = { lies: 1.5, held: 0.95, home: 0.8 } as const;
+const SIZES = { lies: 1.5, held: 0.95, mouth: 1.1, home: 0.8 } as const;
 /** How high over the ground it hangs, how far up and down it goes there, how fast, and how it leans. */
 const HANGS = { over: 10, bobs: 6, beats: 2.6, leans: 0.22 } as const;
 /** How far over a pile it is, and what is told of whoever has it over that. */
@@ -38,6 +39,11 @@ const ROUND = { out: 26, high: 150, turns: 0.35 } as const;
 const POPS = { lasts: 0.35, much: 0.7, leaps: 0.2, high: 46 } as const;
 /** Whoever nothing can be done to yet lights up: so often a second, so much, and less in the last moments. */
 const GLOWS = { beats: 2.5, least: 0.12, much: 0.55, ends: 0.35 } as const;
+
+/** A dog has it across in its mouth (pups.ts), and what is flat of it looks back and up, so much. Whoever is as far
+ * off as `from` sees less and less of that: until `to` it goes up over the head and turns its broad side to them. */
+const MOUTH = { leans: 0.5, from: 340, to: 560, over: 1 } as const;
+const ACROSS = chain(rotation(2, Math.PI / 2), rotation(1, Math.PI / 2));
 
 /** What there is to be seen of the golden bone. */
 export class BoneLook {
@@ -100,18 +106,24 @@ export class BoneLook {
     const light = bone.holder ? bout.colour(bone.holder) : M.fireGold;
     if (v) {
       const pops = Math.max(0, 1 - (time - this.popped) / POPS.lasts);
-      const size = SIZES.held * grown * (1 + POPS.much * pops * pops);
+      const mouth = game.pups.mouth(bone.holder!);
+      const far = Math.max(0, Math.min(1, (off - MOUTH.from) / (MOUTH.to - MOUTH.from)));
+      const held = mouth ? SIZES.mouth + (SIZES.held - SIZES.mouth) * far : SIZES.held;
+      const size = held * grown * (1 + POPS.much * pops * pops);
       const over = bone.over(v) + OVER;
       const [ox, oy, oz] = v.load!.heap.carries(v, over);
-      const m = chain(
-        v.frames(0, 1, this.at),
-        translation(ox, oy, over + oz),
-        // it lies across, as in a dog's mouth, and what is flat of it looks back and up
-        rotation(1, -0.5),
-        rotation(2, Math.PI / 2),
-        translation(0, 0, (this.model.vol.sx * size) / 2),
-        rotation(1, Math.PI / 2),
-      );
+      const wide = this.model.vol.sx * size;
+      // it lies across, as in a dog's mouth, and what is flat of it looks back and up
+      const m = mouth
+        ? this.bitten(mouth, v, far, wide)
+        : chain(
+            v.frames(0, 1, this.at),
+            translation(ox, oy, over + oz),
+            rotation(1, -0.5),
+            rotation(2, Math.PI / 2),
+            translation(0, 0, wide / 2),
+            rotation(1, Math.PI / 2),
+          );
       const k = Math.min(1, (time - this.popped) / POPS.leaps);
       if (k < 1) {
         const [bx, by, bz] = this.was;
@@ -120,7 +132,7 @@ export class BoneLook {
         m[14]! += (bz - m[14]!) * (1 - k) + POPS.high * 4 * k * (1 - k);
       }
       this.puts(r, m, size, 0.5);
-      this.top = v.z + over + oz + this.model.vol.sx * size;
+      this.top = mouth ? m[14]! + wide / 2 : v.z + over + oz + wide;
       // (whoever has it knows)
       if (bone.holder !== game.me) this.shines(r, v.x, v.y, this.top + LIGHT.from, light);
       return;
@@ -135,6 +147,28 @@ export class BoneLook {
     if (lands) ring(r, this.target, [x, y, 0], t / COMES.takes, time, 1.7);
     this.top = z + bobs + this.model.vol.sz * size;
     this.shines(r, x, y, lands ? 0 : this.top + LIGHT.from, light);
+  }
+
+  /** Where it is, so wide, that somebody has in their `mouth`: there, or, seen from `far` off (0 to 1), over the
+   * head, for all to see. */
+  private bitten(mouth: Mat4, v: Vehicle, far: number, wide: number): Mat4 {
+    const { leans, over } = MOUTH;
+    const [ex, ey] = this.game.r.from;
+    const a = Math.atan2(mouth[1]!, mouth[0]!);
+    // it looks the same from in front and from behind, so it never goes round by more than a quarter
+    const eye = turn(a, Math.atan2(v.y - ey!, v.x - ex!));
+    const behind = Math.abs(eye) <= Math.PI / 2;
+    const on = behind ? eye : eye - Math.sign(eye) * Math.PI;
+    const back = leans * (1 - far + (behind ? far : -far));
+    const up = v.z + this.game.finery.top(this.bone.holder!) + over + wide / 2;
+    const at = (i: number, there: number): number =>
+      mouth[12 + i]! + (there - mouth[12 + i]!) * far;
+    return chain(
+      translation(at(0, v.x), at(1, v.y), at(2, up)),
+      rotation(2, a + on * far),
+      rotation(1, -back),
+      ACROSS,
+    );
   }
 
   /** A line of light goes up from there: that is seen over all that stands between. */

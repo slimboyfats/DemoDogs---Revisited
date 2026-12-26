@@ -235,6 +235,8 @@ const SOON = 350;
 /** What one looks at from right before it in finer blocks than it has; `?fine=none`: nothing. */
 const fines = new Fines(pool);
 fines.on = query.get('fine') !== 'none';
+/** Whether the dogs in an arena are the big ones (game/pups.ts). */
+const big = query.get('dogs') !== 'none';
 /** What whoever is here has on. */
 const worn = wearOf(set.stash.wears);
 
@@ -403,6 +405,7 @@ async function play(open: Site): Promise<void> {
     greets(world.name);
     const fresh = { lure: poster.open, plain: plain() };
     const own = (opening = new Opening(r, world, stock, wears, mine, fines, fresh));
+    own.pups.big = big;
     let fine = false;
     void fines.soon(own.wears(mine)).then(() => (fine = true));
     for (let is = own.makes(); is < 1 || !fine; is = own.makes()) {
@@ -528,6 +531,8 @@ async function play(open: Site): Promise<void> {
   // and `?change=none` leaves an arena as it is for all of a round
   game.changes = query.get('change') !== 'none';
   game.bones = query.get('bone') !== 'none';
+  // and `?dogs=none` has the small ones sit in an arena's cars that sit there in a race
+  game.pups.big = big;
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
   game.leash = query.get('leash') !== 'none';

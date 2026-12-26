@@ -13,6 +13,7 @@ import type { Hats } from './hats';
 import type { Hat } from './prizes';
 import type { Sign } from '../models/signs';
 import type { RigPart, Stock } from './rig';
+import type { Pups } from './pups';
 import { shades } from './shade';
 import type { Vehicle } from './vehicle';
 
@@ -40,6 +41,7 @@ export interface Stand {
   readonly r: Renderer;
   readonly world: Pick<Scene, 'height'>;
   readonly fx: Effects;
+  readonly pups: Pups;
   readonly time: number;
   /** The one that whoever is here drives by now. */
   readonly me: Vehicle;
@@ -159,12 +161,12 @@ export class Swaps {
   draw(r: Renderer): void {
     if (!this.was || !this.on) return;
     const { v, parts, hat, geared } = this.was;
-    const { world, time } = this.at;
+    const { world, time, pups } = this.at;
     const rig = v.settle();
     // all it has on goes by where its parts are
     for (const { m } of parts) this.presses(m, v.z);
-    rig.draw(r, v.running);
-    this.hats().draw(v, v, hat, 0);
+    rig.draw(r, v.running, pups.on);
+    this.hats().draw(v, v, hat, 0, 0, pups.draw(v, v, hat !== null));
     if (geared) gearIn(r).wears(r, TRICKS[v.name as Make].kind, v, time, true);
     shades(r, v, world.height(v.x, v.y), true);
     v.unsettle();

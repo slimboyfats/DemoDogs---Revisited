@@ -7,6 +7,7 @@ import { lookOf, lookOn, type Fines, type Look } from './game/fines';
 import { DT, SITS, STEP } from './game/game';
 import { GARAGE, type Make } from './game/garage';
 import { Hats } from './game/hats';
+import { Pups } from './game/pups';
 import type { Hat } from './game/prizes';
 import type { Stock } from './game/rig';
 import { shades } from './game/shade';
@@ -81,6 +82,7 @@ export class Opening implements Seen {
   time = 0;
   private up = Infinity;
   readonly fx: Effects;
+  readonly pups: Pups;
   private readonly hats: Hats;
   private readonly chase = new Chase(this);
   private readonly swaps = new Swaps(
@@ -116,6 +118,7 @@ export class Opening implements Seen {
     if (dust) this.fx.dusts = dust;
     this.fx.cubes.gilt = true;
     this.hats = new Hats(r, () => world.air.fall);
+    this.pups = new Pups(r, () => this.time);
     if (!world.up) world.restore();
     this.me = this.stands(make);
   }
@@ -126,7 +129,8 @@ export class Opening implements Seen {
 
   get juts(): Juts {
     const { me, hats, hat, fresh } = this;
-    return jutsOf(fresh.plain ? null : (me.name as Make), me.high, hats.tall(me, hat));
+    const top = hats.tall(me, hat, this.pups.tall(me));
+    return jutsOf(fresh.plain ? null : (me.name as Make), me.high, top);
   }
 
   /** What there is to be seen of one that stands there. */
@@ -235,8 +239,8 @@ export class Opening implements Seen {
     Object.assign(r.hole, { x: me.x, y: me.y, z: me.z, r: 0, clear: 0 });
     r.finer = this.fines.stands(r, [lookOn(me, this.hat), ...this.swaps.looks]);
     world.draw(this.time, area, 0);
-    me.settle().draw(r, me.running);
-    this.hats.draw(me, me, this.hat, dt);
+    me.settle().draw(r, me.running, this.pups.on);
+    this.hats.draw(me, me, this.hat, dt, 0, this.pups.draw(me, me, this.hat !== null));
     if (!this.fresh.plain) gearIn(r).wears(r, TRICKS[me.name as Make].kind, me, this.time, true);
     shades(r, me, world.height(me.x, me.y), true);
     this.swaps.draw(r);

@@ -270,6 +270,8 @@ const LIST = {
    * some of it is light of its own. */
   prize: { color: '#ffcb12', rough: 0.6, metal: 0.1, glow: 0.26, grain: 0.05, groove: 0.6 },
   prizeLight: { color: '#fff09a', rough: 0.6, metal: 0.1, glow: 0.3, grain: 0.03, groove: 0.6 },
+  /** The coat of a brown dog in an arena: like toffee, as whatever is orange there is of a side. */
+  pupTan: { color: '#b98e66', rough: 0.95, grain: 0.1 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;
