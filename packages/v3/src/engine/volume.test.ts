@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clear, M } from './materials';
+import { M } from './materials';
 import { Volume } from './volume';
 
 test('a shape is asked about the middle of every cell', () => {
@@ -91,11 +91,11 @@ const half = (v: Volume): Volume =>
       .filter((m) => m);
     const alike = (m: number): number => lump.filter((o) => o === m).length;
     const most = lump.find((m) => lump.every((o) => alike(o) <= alike(m)));
-    return lump.length < 2 ? 0 : clear(most!) ? M.sky : most!;
+    return lump.length < 2 ? 0 : most!;
   });
 
 test('half as fine it has whatever most of each lump is made of, of odd sizes too', () => {
-  const some = [0, 0, M.red, M.red, M.white, M.glass, M.steel];
+  const some = [0, 0, M.red, M.red, M.white, M.pane, M.steel];
   for (const [x, y, z] of [
     [8, 6, 4],
     [7, 9, 5],

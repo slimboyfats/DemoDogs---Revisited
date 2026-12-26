@@ -631,7 +631,7 @@ function beyond(): Beyond {
     size,
     sky: 'space',
     // there is no air, but what is far off had better look it
-    haze: { from: 800, over: 4800, air: [0.34, 0.36, 0.49] },
+    haze: { from: 1100, over: 6500, air: [0.34, 0.36, 0.49] },
     land: (x, y) => [high(x, y), tones[Math.min(2, Math.floor(cloud(x / 900, y / 900, 6) * 3))]!],
     boxes: () => [],
   };
