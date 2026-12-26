@@ -2,6 +2,7 @@ import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { sizeOf } from '../game/scrap';
+import { tinted, type Dye } from '../game/sides';
 import type { Throw } from '../game/throws';
 import type { Effects } from './effects';
 
@@ -16,7 +17,8 @@ const LINE = { every: 9, wide: 7, over: 60, from: 3.6, to: 7, winds: 0.055, runs
 /** How bright the edges are. */
 const EDGES = 0.55;
 
-/** The great cube, `ox` and `oy` beside its place; `k`: how far they have come together, 0 to 1. */
+/** The great cube, `ox` and `oy` beside its place; `k`: how far they have come together, 0 to 1; `dye`:
+ * what they are made of as they are somebody's. */
 export function great(
   r: Renderer,
   t: Throw,
@@ -24,6 +26,7 @@ export function great(
   oy: number,
   k: number,
   light: number,
+  dye: Dye | null = null,
 ): void {
   const { sides, each, was, a, spin, m, own } = t;
   const [long, wide, high] = sides;
@@ -60,7 +63,7 @@ export function great(
       edge ? each * 1.06 : size,
       a,
       spin,
-      edge ? light : m[i]!,
+      edge ? light : tinted(dye, m[i]!),
       edge ? EDGES : 0.12 * left,
       edge ? 3 : own[i]! & 3,
     );

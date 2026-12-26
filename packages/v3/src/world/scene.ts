@@ -512,6 +512,11 @@ export class Scene implements Still {
     });
   }
 
+  /** Whether such a thing belongs there, also while it is gone. */
+  has(name: string): boolean {
+    return this.laid.spots.some((s) => s.name === name);
+  }
+
   /** Take a thing out of the world: it is somewhere else now, or nowhere. */
   remove(s: Solid): void {
     this.things.remove(s);

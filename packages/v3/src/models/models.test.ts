@@ -44,7 +44,7 @@ for (const v of all) {
 }
 
 test('a car built twice is the same car', () => {
-  const again = car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 });
+  const again = car({ paint: M.red, dark: M.redDark, stripe: M.stripe, number: 7 });
   expect(again.parts[0]!.vol.cells).toEqual(all[0]!.parts[0]!.vol.cells);
 });
 

@@ -6,6 +6,7 @@ import type { Solid } from '../world/solid';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Piece } from './pieces';
+import { LIGHTS } from './planet';
 import { bump, type Touch } from './touching';
 import { SLAM, type Controls, type Vehicle } from './vehicle';
 
@@ -328,7 +329,7 @@ export class Smash {
       clap(fx, v.x - c * long, v.y - s * long, v.z + 12, v.a, v.vx, v.vy);
       this.game.noise('boost', v.x, v.y, is === this.game.me ? 1 : 0.6);
     }
-    const m = !this.bout.teams ? M.fireGold : v.team ? M.orange : M.sky;
+    const m = this.bout.teams ? LIGHTS[v.team]! : M.fireGold;
     for (const side of [-wide, wide])
       ribbon(fx, v.x - c * long * 0.8 - s * side, v.y - s * long * 0.8 + c * side, v.z + 4, m);
   }

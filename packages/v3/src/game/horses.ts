@@ -195,6 +195,10 @@ export class Horses implements Wonder {
     return this.rides.some((r) => r.does === 'runs');
   }
 
+  get calls(): boolean {
+    return this.going;
+  }
+
   /** The one of gold, for as long as it runs. */
   get hoard(): Hoard | null {
     for (const h of this.horses())

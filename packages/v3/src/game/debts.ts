@@ -48,9 +48,9 @@ export class Debts {
   }
 
   /** Whoever owes that one a good many, if they are there. */
-  robber(v: Vehicle): Vehicle | null {
+  robber(v: Vehicle, least: number = DEBTS.least): Vehicle | null {
     const d = this.of(this.game.who(v));
-    if (!d || d.n < DEBTS.least) return null;
+    if (!d || d.n < least) return null;
     const by = this.game.vehicles[d.by]!;
     return by.alive ? by : null;
   }

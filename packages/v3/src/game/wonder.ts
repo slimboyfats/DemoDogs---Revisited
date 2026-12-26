@@ -92,6 +92,9 @@ export interface Wonder {
   dodges(v: Vehicle, brave: boolean): WayOut | null;
   /** Whether so much is going on with it that nothing else is to begin now. */
   readonly going?: boolean;
+  /** Whether everybody is called to it just now, and not only whoever is in its way or set it off: where
+   * rounds are easy to follow that comes one at a time (stage.ts). */
+  readonly calls?: boolean;
   /** What of it goes on from step to step: it has an x, a y and so on of its own. */
   readonly movers?: readonly object[];
   /** What of it one may go for. */
@@ -122,7 +125,8 @@ export function wonderIn(game: Game, bout: Bout): Wonder | null {
     if (s.model.kind.launches) is = s;
   });
   const s = is as Solid | null;
-  if (!s) return null;
+  // (its bait is taken away where there is a golden bone, and it is there all the same)
+  if (!s) return game.world.has('bait-poles') ? new Catfish(game, bout, null) : null;
   if (s.model.kind.launches === 'shot') {
     if (game.changing) return new Cannon(game, bout, s);
     game.world.remove(s);

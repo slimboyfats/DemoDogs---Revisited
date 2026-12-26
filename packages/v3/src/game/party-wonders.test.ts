@@ -145,21 +145,25 @@ test('and the same one in the canyon, with a gold train robbed on its way throug
   expect(three).toEqual(one);
 });
 
-test('and the same one on the lake, with the catfish after one of them, and holes that freeze over', () => {
+test('and the same one on the lake, with the catfish after whoever has the bone, and holes that freeze over', () => {
   const sees = new Set<string>();
   const [one, two, three] = phones('lake', ['bruiser', 'mule', 'mech'], 9, (game) => {
     const { wonder, planets } = game.bout!;
     for (const p of planets)
       for (let i = 0; i < 900; i++) p.takes(p.x + 60, p.y, 40, 3 + (i % 5), i & 255);
-    // one of them has the bait, not far from the others' dome
+    // one of them has it, not far from the others' dome
     const fish = wonder as Catfish;
+    const bone = game.bout!.bone!;
     const v = game.people[0]!;
     const { x, y } = game.bout!.arena.homes[1 - v.team]!;
-    Object.assign(v, { x: 0, y: 0, z: 0, a: Math.atan2(y, x), safe: 0 });
+    Object.assign(v, { x: x * 0.5, y: y * 0.5, z: 0, a: Math.atan2(y, x), safe: 0 });
+    bone.told.comes = 1;
+    Object.assign(bone, { state: 'lies', x: v.x, y: v.y, z: 0, t: 0, age: 0 });
+    bone.step(DT);
+    expect(bone.holder).toBe(v);
     fish.step(DT);
     fish.step(DT);
     expect(fish.holder?.name).toBe(v.name);
-    Object.assign(v, { x: x * 0.5, y: y * 0.5 });
     game.blast(x * 0.5, y * 0.5 + 160, 4, 24);
     game.blast(-300, 500, 4, 30);
     const step = fish.step.bind(fish);

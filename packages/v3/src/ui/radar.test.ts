@@ -42,11 +42,26 @@ test('everybody is where they are in the arena, those who come last on top', () 
   const [, u, v, size, turned] = goer!.split(' ').map(Number);
   expect([u, v]).toEqual([+(600 + mx).toFixed(2), +(6 + my).toFixed(2)]);
   expect([size, turned]).toEqual([1, -1.57]);
-  expect([about, own].map((l) => l!.split(' ')[0])).toEqual(['about', 'goer']);
+  expect([about, own].map((l) => l!.split(' ')[0])).toEqual(['about-goer', 'goer']);
   // those of the beat before stay until there are others
   map.draw();
   expect(said()).toHaveLength(9);
   map.stands([]);
   map.draw();
   expect(said()).toHaveLength(2);
+});
+
+test('friends are round there, rivals come to a point, and the golden bone is one', () => {
+  const { map, said } = radar();
+  const drawn = (more: Partial<Dot>): string[] => {
+    map.stands([{ ...DOT, ...more }]);
+    map.draw();
+    return said()
+      .slice(2)
+      .map((l) => l.split(' ')[0]!)
+      .filter((l) => l !== 'at');
+  };
+  expect(drawn({ friend: true })).toEqual(['box']);
+  expect(drawn({ friend: false })).toEqual(['about-fang', 'fang']);
+  expect(drawn({ bone: true })).toEqual(['about-bone', 'bone']);
 });

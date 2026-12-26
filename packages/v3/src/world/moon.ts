@@ -62,20 +62,11 @@ const ROVERS = { x: 620, y: 1730, gap: 84, row: 46 } as const;
 const LANDER = { x: 985, y: 1690, r: 112 } as const;
 /** The dish they listen with. */
 const DISH = { x: 900, y: -1720, r: 96 } as const;
-const STACKS = [
-  [500, 340],
-  [500, -340],
-  [1610, 470],
-  [1610, -470],
-] as const;
-/** Boulders, a few together. */
+/** Boulders, a few together, but none in the middle: that is where all go for the golden bone
+ * (game/bone.ts). */
 const ROCKS = [
-  [420, 1120],
-  [430, -1250],
   [1360, 1290],
   [1500, -1330],
-  [2260, 640],
-  [2260, -640],
 ] as const;
 
 const BIG_PADS = [
@@ -114,12 +105,12 @@ export const MOON_BASE: Arena = {
   // a strip of the black sky stands over the rim, and whoever jumps goes up into it
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [BASE.x, BASE.y - 130],
     [GLASS.x, GLASS.y - 260],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [FUEL.x - 560, FUEL.y + 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
@@ -524,7 +515,7 @@ class MoonBase extends Pitch {
     this.rim(rules);
     this.base();
     this.yards();
-    this.stacks();
+    this.rocks();
     this.first(rules);
     this.flags(rules);
     // the tower that holds the rocket
@@ -586,50 +577,34 @@ class MoonBase extends Pitch {
       for (let i = 0; i < 4; i++)
         this.both('solar', SOLAR.x + (i - 1.5) * SOLAR.gap, SOLAR.y + (j - 1) * SOLAR.row);
     for (let i = 0; i < 4; i++) this.both('fuel', FUEL.x - 123 + i * 82, FUEL.y, 1.571);
-    for (let i = 0; i < 10; i++)
-      this.both('barrel-red', FUEL.x - 164 + (i % 5) * 82, FUEL.y + (i < 5 ? 84 : -84), i);
-    for (const k of [-1, 1]) this.both('tnt', FUEL.x + k * 205, FUEL.y, 0.2 * k);
+    for (let i = 0; i < 4; i++)
+      this.both('barrel-red', FUEL.x + (i % 2 ? 164 : -164), FUEL.y + (i < 2 ? 84 : -84), i);
     for (let i = 0; i < 6; i++) {
       const up = i < 3 ? 1 : -1;
       const u = ROVERS.x + ((i % 3) - 1) * ROVERS.gap;
       this.both(`rover${(i * 2) % 3}`, u, ROVERS.y + up * ROVERS.row, up * 1.571);
     }
     this.both('lander', LANDER.x, LANDER.y, 0.4);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      const name = i === 2 ? 'barrel-green' : 'crate-moon';
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.3;
       const [c, s] = [Math.cos(a) * LANDER.r, Math.sin(a) * LANDER.r];
-      this.both(name, LANDER.x + c, LANDER.y + s, a + dice(i, 8));
+      this.both('crate-moon', LANDER.x + c, LANDER.y + s, a + dice(i, 8));
     }
     this.both('radar', DISH.x, DISH.y, 0.6);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.7;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.7;
       const [c, s] = [Math.cos(a) * DISH.r, Math.sin(a) * DISH.r];
       this.both(`moonrock${i % 4}`, DISH.x + c, DISH.y + s, i);
     }
   }
 
-  /** Crates in rows, what sets them off in the middle, and boulders. */
-  private stacks(): void {
-    const l = ['crate-moon', 'barrel-red', 'crate-moon', 'crate-moon', 'tnt', 'crate-moon'];
-    for (const [k, [x, y]] of STACKS.entries())
-      for (const [i, name] of l.entries())
-        this.both(
-          name,
-          x - 46 + (i % 3) * 46,
-          y - 23 + Math.floor(i / 3) * 46,
-          (dice(k, i) - 0.5) * 0.5,
-        );
+  /** Boulders by themselves. */
+  private rocks(): void {
     for (const [k, [u, v]] of ROCKS.entries())
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + k + dice(k, i, 2);
-        const far = 40 + dice(k, i, 3) * 26;
-        this.both(
-          `moonrock${(i + k) % 4}`,
-          u + Math.cos(a) * far,
-          v + Math.sin(a) * far,
-          i * 2 + k,
-        );
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + k + dice(k, i, 2);
+        const [c, s] = [Math.cos(a), Math.sin(a)].map((n) => n * (44 + dice(k, i, 3) * 22));
+        this.both(`moonrock${(i + k) % 4}`, u + c!, v + s!, i * 2 + k);
       }
   }
 }

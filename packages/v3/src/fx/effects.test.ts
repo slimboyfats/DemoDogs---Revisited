@@ -4,7 +4,6 @@ import type { Swarm } from '../engine/swarm';
 import { burns } from './arsenal';
 import type { Loose } from './cubes';
 import { ALL, Effects } from './effects';
-import { AS_IT_IS } from './loot';
 import { pulled } from './pulls';
 
 /** Some effects, and what they throw into the air. */
@@ -43,24 +42,25 @@ test('a house that breaks throws lumps of what it was made of, and only a little
 
 test('a missile leaves a line in the colour of whoever let it go, and shuts nobody out with smoke', () => {
   const { fx, all } = thrown();
-  for (let i = 0; i < 60; i++) burns(fx, [i * 12, 0, 20], 1, 0, 12, M.blue, 0.7);
+  for (let i = 0; i < 60; i++)
+    burns(fx, [i * 12, 0, 20], 1, 0, 12, M.blue, [M.fireHot, M.fireGold, M.flame], 0.7);
   const line = all.filter((c) => c.m === M.blue);
   expect(line.length).toBeGreaterThan(60);
   expect(all.some((c) => c.puff)).toBe(false);
   for (const c of all) expect(c.life).toBeLessThan(0.7);
 });
 
-test('one in six of what a magnet pulls says whose it is, but nothing right before the eye does', () => {
-  const lines = (far: number): number => {
+test('what a magnet pulls is long as it flies, but nothing right before the eye is', () => {
+  const longs = (far: number): number => {
     let n = 0;
-    const add = (...a: number[]): void => void (a[6] === M.orange && n++);
+    const add = (...a: number[]): void => void (a[9] && n++);
     const cubes = { add } as unknown as Swarm;
     for (let own = 0; own < 240; own++)
-      pulled(cubes, 0, 0, 20, 400, 0, 0, 5, M.white, own, AS_IT_IS, M.orange, far);
+      pulled(cubes, 0, 0, 20, 400, 0, 0, 5, M.white, 0, 0, own, far);
     return n;
   };
-  expect(lines(400)).toBe(40);
-  expect(lines(100)).toBe(0);
+  expect(longs(400)).toBe(240);
+  expect(longs(100)).toBe(0);
 });
 
 test('what is only for show steps back in a round: the less it matters there, the less of it and the sooner gone', () => {

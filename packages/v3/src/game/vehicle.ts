@@ -406,7 +406,7 @@ export class Vehicle {
   constructor(
     readonly name: Kin,
     readonly spec: Spec,
-    readonly stock: Stock,
+    public stock: Stock,
     public x: number,
     public y: number,
     public a: number,
@@ -416,6 +416,12 @@ export class Vehicle {
     this.rockets = spec.big.holds;
     this.cat = name.startsWith('cat-');
     this.tailed = stock.vehicle.parts.some((p) => p.name === 'tail');
+  }
+
+  /** It is painted in another way from now on, as it stands there whole: block for block it is the same. */
+  wears(stock: Stock): void {
+    this.stock = stock;
+    this.rig.wears(stock);
   }
 
   get alive(): boolean {

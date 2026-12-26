@@ -355,13 +355,19 @@ export class Towers implements Wonder {
         text: ours ? 'SAVED!' : 'THEY STOPPED IT!',
         big: true,
         tone: ours ? 'good' : 'bad',
+        extra: !ours,
       });
     else if (bout.teams && row.to === me.team && !ours && row.goes.length > 1) {
       news.push({ text: 'TOWERS COMING!', big: true, tone: 'bad' });
       game.noise('alarm', me.x, me.y, 0.8);
     } else if (by === me && !rows.some((o) => o !== row && o.whose === who))
       // said once, however many of them one drives into along the row
-      news.push({ text: row.goes.length ? 'DOMINO!' : 'TIMBER!', big: true, tone: 'good' });
+      news.push({
+        text: row.goes.length ? 'DOMINO!' : 'TIMBER!',
+        big: true,
+        tone: 'good',
+        extra: true,
+      });
   }
 
   /** Which way one goes over that is pushed that way: against another, onto a dome or on somebody. */
@@ -476,7 +482,7 @@ export class Towers implements Wonder {
     game.did(game.vehicles[row.whose], 'row', row.n);
     if (told || row.n < LONG || this.threatens(row, game.me)) return;
     const big = game.vehicles[row.whose] === game.me;
-    game.news.push({ text: `${row.n} IN A ROW!`, big, tone: 'good' });
+    game.news.push({ text: `${row.n} IN A ROW!`, big, tone: 'good', extra: !big });
   }
 
   private squashes(w: Tower, long: number, row: Row): void {

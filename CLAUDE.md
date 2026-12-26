@@ -410,7 +410,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   beside the clock from then on (`Bout.late`). Whatever a wonder brings home goes by `Bout.times` too. Everyone for
   themselves nothing counts double: over 48 rounds that had whoever drives win 2 of 24 and not 6, and the lead change no
   more. What was destroyed comes down again first where somebody who drives has got nothing for a while, before where
-  they are heading (`DULL` in game/drops.ts). What is unloaded at one go is a feast there the bigger it was
+  they are heading (`DULL` in game/drops.ts; all else comes back behind their backs, `QUIET`). What is unloaded at one go is a feast there the bigger it was
   (`Bout.feasts`, `Planet.feast`). Judge a change by whole rounds (`ten/reports/5/rnd.ts` in the shared folder): how long
   one gets nothing at all, how often who is ahead with 30 seconds to go still loses, and that nobody runs away with it. With
   all in it, over 56 rounds in teams, whoever leads with 30 seconds to go wins 5 to 7 in ten, the lead changes four times
@@ -428,7 +428,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   are thrown back; who struck goes on through and the other one is sent off (`sends`). `rammed` gets how fast each of them
   came (`came`), as a `knock` before it changes that. One smash after another is a chain (`CHAINS`: x2, x3, three seconds
   for the next one): what breaks then is worth more (`Scrap.enriches`), and somebody smashed has gold on top (`Bout.pays`).
-  Whoever was robbed has some seconds to get more than that back from who has it (`DEBTS`, `Bout.robber`: the arrow, GOT BACK).
+  Whoever was robbed has some seconds to get more than that back from who has it (`DEBTS`, `Bout.robber`: GOT BACK; who
+  it is is shown only if it was a good deal and they are near: `CHASES`).
   What a big thing costs whoever drives into it, and for how long time stops, goes by its cubes (`HEFT` in smash.ts).
 - **Whoever plays an arena for the first time can follow what happens** (what a whole evening of playing it as somebody
   new came to). A blow has one for a moment (`Vehicle.reels`): the picture stands still meanwhile, whichever way that
@@ -441,8 +442,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   whoever drives flies about or slides and cannot do what they want (`tools/lab/thrown.py`): 10 per cent in teams, about
   17 each for themselves; before that it was 15 and 29. What is said is said once and where one looks: what comes and
   goes beside the vehicle with the name of whoever had it (`Sums`, `Sums.taker`), what one holds by its button, and in
-  the lines at the top only what others do. There is one thing to read at a time: big news has the top to itself for a
-  moment (`LOUD`, `hush` in ui/hud.ts), and tips and good news wait for it. What to do is said by the `Coach`
+  the lines at the top only what others do. There is one thing to read at a time (`Lines`,
+  ui/lines.ts): what is big before what is bad before the rest, and tips once nothing else is to be read. What to do is said by the `Coach`
   (game/coach.ts), one thing at a time and short enough for one line of a phone, when there is a use for it, and never
   again once they have done it (`kept().knows`). Names and signs over the pitch keep
   off what is on the screen already (`Clear` in ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in
@@ -477,11 +478,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `ARMS`, `ARENA_ARMS` and `TRICK_ARMS`, its sign, model and file, `SHOOTS` for the rivals and its line in `HOLDS`, `NEXT`, `FINDS`.
   Judge a change by whole rounds: how often there is somebody to shoot at while one has something (about a third of the
   time), how many shots are let go at whoever drives and how many strike.
-- **Every arena round has two twists, and they are others than in the round before** (game/twists.ts, `bout.twists`; Joel: "a game
+- **Every arena round has a twist, and another one than the round before** (game/twists.ts, `bout.twists`; Joel: "a game
   seems alot of the same"): for sixteen seconds one simple rule changes what is best done: it rains blocks in one place, boost
   without end, one weapon for all over and over, jumps as on the moon, the domes are down. Each is told in two words, with one line
-  on what to do (`urges`, said by the `Coach`) and a sign beside the clock that runs out. They come by the seconds left (`AT`), keep
-  clear of the golden bone and leave the last 36 seconds alone. With friends they come from the party's dice alone. While the domes
+  on what to do (`urges`, said by the `Coach`) and a sign beside the clock that runs out. It comes once about half of the round is over
+  (`ONCE`), waits until nothing else great goes on (`Stage.free`) and leaves the last 36 seconds alone; with `?calm=none` there are two
+  (`AT`). With friends they come from the party's dice alone. While the domes
   are down nobody is `housed` (safe); whoever wants to know where somebody is asks `domed`. What pulls things down is the world's
   `air`, which a twist may change: read it, never keep it. A new one is a name in `TWISTS`, its `WORDS`, what it does, and why a
   rival cares (`TWISTED` in fetcher.ts). `?twist=rain,moon` has those two come up, `arms,ball` that weapon, `none` nothing. Judge
@@ -567,22 +569,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   somebody. What things are worth is by how big they are, so what is big and of nothing much says how much less
   (`Kind.pays`): with snowmen worth as much as houses nobody robbed or raided any more.
 - **What a rival in V3's arenas is like is a row of numbers a make** (`CHARACTERS`, game/characters.ts: what it likes, whether it
-  robs, guards or hops, how well it aims), never a branch in the rules, and a new make needs one. What happens before whoever
-  drives is worth more to all the others (`DRAWS`, `STAGE` in evens.ts), mates go for whoever is after them and leave them
-  the big thing they are nearer to (`HELPS`, `LEAVES` in fetcher.ts), and `SHARED` things have one of them at a time. Judge a
+  robs, guards or hops, how well it aims), never a branch in the rules, and a new make needs one. Whoever is before
+  the nose of one who drives is worth more to those on the other side (`DRAWS` in evens.ts), and nothing there is worth much to two that nobody
+  drives (`CALM`); mates come for whoever is after them (`HELPS` in fetcher.ts: that is what they are seen for) and leave them the big thing they
+  are nearer to (`LEAVES`), and `SHARED` things have one of them at a time. Judge a
   change by thirty rounds or more with `watch.ts` in `tools/lab`: who wins, `live` (how often something goes on in sight),
   `same` (how often two are after one thing).
-- **There is something to be won and lost in V3 at every moment of a round** (game/stakes.ts, `Stakes`; ui/stakes.ts says it),
-  as rounds were "alot of the same" to Joel. Much brought home at one go pays more (`HAULS`; not while all counts double), so
-  there is a reason to stay out for one more house, and something to lose by it: the bar under one's count fills up to
-  the next step. Whoever has had the most off others without being struck is `WANTED`: a star and a price over them, seen
-  from anywhere; whoever strikes them has it, in gold that flies to them, and if nobody does it is
-  their own, but only of one somebody drives (else it made whoever leads harder to catch). Whoever
-  drives is wanted sooner, and for the first seconds nobody else is drawn to a price (`draws`), or the rivals had them
-  all. What is said is only what whoever drives can do something about: that a trip home takes the lead, how many are
-  missing to the next place, who took the lead. The board says what each was the best at (`titles`) and how it
-  stands with the rival or among friends (`Strip`; `grudge` where there is neither). Judge a change by whole rounds: about four prices in one, one of them
-  on or had by whoever drives; four of their eleven hauls over the first step; and who wins must not change by it.
+- **What was at stake at every moment of a V3 round is there with `?calm=none` only** (game/stakes.ts, `Stakes`; ui/stakes.ts says it):
+  more for much brought home at one go (`HAULS`), a price on whoever had the most off others (`WANTED`), who took the lead. Each was good by itself, and
+  all of them together were what nobody could follow. What is left says what whoever drives can do something about, alone: how many are missing to
+  the next place. The board says what each was the best at (`titles`) and how it stands with the rival or among friends (`Strip`; `grudge` where there
+  is neither).
 - **The cup is a round in every arena, and the arenas know nothing of it** (game/cup.ts: pure, what is worth what).
   A `Cup` is only where it began and how its rounds came out (`Result`); the table, who leads and who has won are worked
   out from that, so it is kept on the phone (`kept().cup`) and told to friends in a few letters (`Plan.cup`). Everyone for
@@ -789,6 +786,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   never run is slow, so while one picks a vehicle a `Rehearsal` fights a round nobody sees, on a mute chip (`?cold`: none). A picture leaves
   no lists behind and tells the chip nothing twice (`shows` in engine/gl.ts). Whoever comes back is a new `Vehicle`: ask `game.vehicles`.
   Judge by `n6/cpu.mjs`, `n7/glcalls.mjs`, and `n7/ten` in the tools, whole rounds on five kinds of phone, one with Safari's engine.
+- **In a round of a V3 arena there is one thing at a time to follow** (`Game.calms`; `?calm=none`: all at once, as it was): two thirds of what went on before one's eyes had
+  nothing to do with whoever drives. `Stage` (game/stage.ts) says what may begin: what calls everybody (the golden bone, a twist, `Wonder.calls`) once it is `free`, six seconds after
+  the last one; and those nobody drives let go what they have one after another where one sees it (`may`). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what
+  only tells of others, and what a colour or a number can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
+  have to do with whoever plays here. Judge a change by `tools/w/follow` in the shared folder: what is none of one's own business, and two calls at once, get less, and what whoever
+  drives does themselves (25 things a minute) does not: that is the charm of it.
 - **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
   is a weapon, white and gold a blast, and what lies free to be had wears colours its ground has none of (`SWEETS`, fx/loot.ts; loot.test.ts).
   All else is pale and calm (ground, stands, what lies beyond), and what is there for show alone is small, soon gone, and the less the less it

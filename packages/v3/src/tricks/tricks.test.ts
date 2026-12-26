@@ -304,6 +304,7 @@ describe('a trick of their own', () => {
       while (!game.race.running) game.step(idle());
     };
     const missiles = (): number => game.crates.all.filter((c) => c.what === 'missile').length;
+    game.calm = false;
     starts();
     const more = missiles();
     expect(game.vehicles.every((v) => v.special === null)).toBe(true);

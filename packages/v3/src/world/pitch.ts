@@ -173,6 +173,15 @@ export function spots(
   });
 }
 
+/** Five of something side by side, as on a die: enough for one to set off the next. */
+export const FIVE = [
+  [0, 0],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+] as const;
+
 // ---- the ground
 
 /** A floor of this, so light: 0 to 1 is dark to bright among its own kind. */
