@@ -81,6 +81,12 @@ export class Hats {
     return h;
   }
 
+  /** They are drawn no more. */
+  frees(): void {
+    for (const h of this.looks.values()) this.r.release(h);
+    this.looks.clear();
+  }
+
   /** The hat of one of them, that wears `hat` now; `is`: it as the picture has it, that is so many seconds
    * after the last one. */
   draw(v: Vehicle, is: Vehicle, hat: Hat | Sign | null, dt: number): void {

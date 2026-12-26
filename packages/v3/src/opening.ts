@@ -26,6 +26,8 @@ const NEAR = 230;
 /** The domes swell up as soon as what one drives has come down: how long that takes, how much later the
  * second one begins, and how much too big they get. */
 const SWELLS = { takes: 0.75, apart: 0.16, swing: 1.6 } as const;
+/** For so many seconds at the most one waits for a moment in which nothing moves. */
+const WAITS = 0.35;
 const IDLE = idle();
 
 /**
@@ -46,6 +48,8 @@ export class Opening implements Seen {
   private readonly chase = new Chase(this);
   private on = false;
   private each: (dt: number) => void = () => undefined;
+  private calms: (() => void) | null = null;
+  private till = Infinity;
   private last = 0;
   private due = 0;
 
@@ -114,6 +118,15 @@ export class Opening implements Seen {
 
   ends(): void {
     this.on = false;
+    this.hats.frees();
+  }
+
+  /** Until all one sees that has come up so far stands there, and nothing moves: whatever is made from now on
+   * waits for the game. It takes a moment until that is there, and nobody is to see that it does. */
+  rests(): Promise<void> {
+    this.world.pauses();
+    this.till = this.time + WAITS;
+    return new Promise((calms) => (this.calms = calms));
   }
 
   private readonly goes = (t: number): void => {
@@ -126,6 +139,8 @@ export class Opening implements Seen {
     for (; this.due >= STEP; this.due -= STEP) this.step();
     this.draw(dt);
     this.each(dt);
+    const stands = this.time > this.down + SWELLS.takes;
+    if (stands && (this.time > this.till || this.world.calm)) this.calms?.();
   };
 
   private step(): void {

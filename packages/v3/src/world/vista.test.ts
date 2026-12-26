@@ -109,6 +109,7 @@ test('a world is looked over from afar in a hurry first, and better when there i
     plain,
     mirror: { clear: () => mirrors++ },
     beyond: (_: unknown, h: Hills | null) => (hills = h && [h.corners.byteLength, h.order.length]),
+    rises: () => undefined,
   };
   const vista = new Vista(r as unknown as Renderer, pool, 'arena', arena, (a) => shaded.push(a));
   const [far] = pool.takes('beyond');
@@ -173,4 +174,65 @@ test('what a phone kept of the finer look is not looked at again', () => {
   expect(again.map((j) => j.from)).toEqual(
     [3, 7].map((k) => (strips[k]!.job as Extract<Job, { kind: 'plain' }>).from),
   );
+});
+
+test('where one is there before all of it is made there is a rough look first, and the hills come up', () => {
+  const pool = new Asks();
+  const put: number[] = [];
+  const rises: number[] = [];
+  const beyond: boolean[] = [];
+  const plain = { lay: () => undefined, put: ({ from }: Rows) => put.push(from) };
+  const r = {
+    ...{ plain, mirror: { clear: () => undefined } },
+    beyond: (_: unknown, h: Hills | null) => beyond.push(h !== null),
+    rises: (up: number) => rises.push(up),
+  };
+  const vista = new Vista(r as unknown as Renderer, pool, 'arena', arena, () => undefined, true);
+  const rows = (a: Asked): Extract<Job, { kind: 'plain' }> =>
+    a.job as Extract<Job, { kind: 'plain' }>;
+  const [first, ...strips] = pool.takes('plain');
+  expect(rows(first!).rough).toBe(true);
+  expect(rows(first!).rows * 4).toBe(arena.whole.y1 - arena.whole.y0);
+  expect(strips.every((s) => !rows(s).rough)).toBe(true);
+  const [far] = pool.takes('beyond');
+  // one looks at it already: the sky is known, and nothing else
+  vista.shows();
+  expect([beyond, vista.flat, put.length]).toEqual([[false], false, 0]);
+  const wide = (arena.whole.x1 - arena.whole.x0) / 4;
+  const done = (a: Asked): Rows => ({
+    ...{ from: rows(a).from, colours: new Uint8Array(wide * rows(a).rows * 4), quick: true },
+  });
+  first!.then(done(first!));
+  expect([vista.flat, vista.there, put]).toEqual([true, false, [0]]);
+  strips[2]!.then(done(strips[2]!));
+  expect(put).toEqual([0, rows(strips[2]!).from]);
+  far!.then({ corners: new ArrayBuffer(8), order: new Uint32Array(6), cake: [] } satisfies Hills);
+  expect([beyond, rises]).toEqual([[false, true], [0]]);
+  for (let i = 0; i < 90; i++) vista.step(1 / 60);
+  expect(rises.at(-1)).toBeCloseTo(1, 9);
+  // (a little too high for a moment, and once they are there nobody says it any more)
+  expect(Math.max(...rises)).toBeGreaterThan(1.001);
+  expect(rises.length).toBeLessThan(60);
+  // the rough look is no better than what came before it
+  vista.leave();
+  expect(rises.at(-1)).toBe(1);
+});
+
+test('a rough look that is late lies under nothing that is better', () => {
+  const pool = new Asks();
+  const put: number[] = [];
+  const plain = { lay: () => undefined, put: ({ from }: Rows) => put.push(from) };
+  const r = { plain, beyond: () => undefined, rises: () => undefined };
+  const vista = new Vista(r as unknown as Renderer, pool, 'arena', arena, () => undefined, true);
+  const [first, strip] = pool.takes('plain');
+  vista.shows();
+  const wide = (arena.whole.x1 - arena.whole.x0) / 4;
+  const does = (a: Asked): void => {
+    const { from, rows } = a.job as Extract<Job, { kind: 'plain' }>;
+    a.then({ from, colours: new Uint8Array(wide * rows * 4), quick: true });
+  };
+  does(strip!);
+  const was = put.length;
+  does(first!);
+  expect(put.length).toBe(was);
 });

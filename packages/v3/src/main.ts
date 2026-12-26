@@ -16,7 +16,7 @@ import { Coach } from './game/coach';
 import { Feud, Grudges } from './game/feud';
 import { DROP, Game, STEP, type Heat } from './game/game';
 import { MAKES, type Make } from './game/garage';
-import { wearOf, wornAs } from './game/prizes';
+import { wearOf, wornAs, type Hat } from './game/prizes';
 import type { Stock } from './game/rig';
 import { Scout } from './game/mates';
 import { hatOf } from './game/hats';
@@ -152,13 +152,14 @@ const opens = (name: WorldName): boolean =>
   !['whole', 'auto', 'still'].some((s) => query.has(s)) &&
   (!navigator.webdriver || query.has('opens'));
 
-/** As long as there is nothing to be seen what one drives comes before anything else, then the ground one
- * sees, and only then all that stands on it. */
+/** As long as there is nothing to be seen of it what one drives comes before anything else, then the ground
+ * one sees, and only then all that stands on it. */
+let blind = true;
 const RIDES: Rank = () => -4e6;
 /** What there is to be seen of whoever drives here: the vehicle, what is bolted on it, and a hat. */
 const rides = (make: Make): readonly string[] => [make, ...gearOf(make)];
 const GROUND = -3e6;
-const STANDS: Rank = (nth) => (loading.hidden ? nth - 1e6 : nth / 1e6 - 1.03);
+const STANDS: Rank = (nth) => (blind ? nth / 1e6 - 1.03 : nth - 1e6);
 
 /** Lay a world out, and have the builders sculpt everything there is in it. `me`: what one sees first, if
  * one is there from the beginning. */
@@ -173,6 +174,7 @@ function site(name: WorldName, told: Told, me: readonly string[] = []): Site {
     const made = fill(pool, all, () => told((++n / all.length) * 0.8), far);
     return { layout, made, round: null, much: () => n / all.length };
   }
+  blind = true;
   void fill(pool, me, () => undefined, far, RIDES);
   // they are at that before there is anybody to ask for it
   pool.ahead(grounds(name), GROUND);
@@ -278,42 +280,63 @@ async function play(open: Site): Promise<void> {
   // what one wears is made along with all the rest
   const { paint, hat } = wearOf(set.stash.wears);
   const painting = fill(pool, paint && !still ? [inPaint(ride, paint)] : [], () => undefined);
-  /** What one drives as long as there is no game yet, that one in its coat of paint. */
+  /** What one drives as long as there is no game there yet. */
   let mine = ride;
   let opening = null as Opening | null;
   let early = null as Early | null;
-  /** An arena one is in while it is being built, from the first moment on that there is something to be
-   * seen; it is given back once there is all that a round has need of. */
-  const looksOn = async ({ layout, round, much }: Site, told: Told): Promise<Scene> => {
+  const full = new Full(set.full, (wants) => {
+    set.full = wants;
+    keep(set);
+  });
+  const touched = (e: Event): void => {
+    if (!(e.target as Element).closest('[data-full]')) full.goes();
+  };
+  addEventListener('pointerup', touched, { once: true });
+  /** Whether whoever is here came by a friend's link. */
+  const asked = (): boolean => Boolean(server && roomOf(location));
+  /** An arena one is in before all of it is built: once there is what one drives there. */
+  const founds = async ({ layout }: Site, make: Make, wears: Hat | null): Promise<Scene> => {
     const { name } = layout;
     const world = new Scene(r, pool, layout, true);
     const { hours } = worldOf(name);
     if (hours) world.mood = days.next(name, hours);
-    for (const make of MAKES)
-      if (make !== mine) void soon(make, true).then(() => stocks.readies(make));
-    await Promise.all([hurried([...rides(mine), ...hatOf(hat)], true), painting]);
-    offers(set.stash.fresh);
-    const stock = (make: Make): Stock => stocks.of(make, make === ride && paint ? paint : null);
-    opening = new Opening(r, world, stock, hat, mine);
-    Object.assign(window, { v3: { r, opening } });
-    for (let asked = false; opening.ready < 1; await shown()) {
-      told(opening.ready);
+    for (const m of MAKES) if (m !== make) void soon(m, true).then(() => stocks.readies(m));
+    mine = make;
+    await hurried([...rides(make), ...hatOf(wears)], true);
+    return world;
+  };
+  /** One is in there from the first moment on that there is something to be seen of it, which `seen` is told,
+   * until there is all that a round has need of. */
+  const looksOn = async (
+    world: Scene,
+    { round, much }: Site,
+    told: Told,
+    [stock, wears, to]: readonly [(make: Make) => Stock, Hat | null, HTMLElement | null],
+    seen: () => void,
+  ): Promise<{ readonly make: Make; readonly time: number }> => {
+    const own = (opening = new Opening(r, world, stock, wears, mine));
+    for (let asked = false; own.ready < 1; await shown()) {
+      told(own.ready);
       if (!asked && r.built) r.asks();
       asked ||= r.built;
     }
-    const waits = (early = new Early('.step, #dots button, [data-full]'));
-    picker.at(name, own);
+    const waits = (early = new Early('.step, #dots button, [data-full]', to));
+    picker.at(world.name, cup());
     picker.open = true;
-    opening.begins((dt) => {
+    own.begins((dt) => {
       waits.told(much());
       waits.step(dt);
     });
-    loading.hidden = true;
+    blind = false;
+    seen();
     await round;
-    // it takes a while until the game is there
+    waits.full();
+    // it takes a moment until the game is there. If nobody waits for that it comes when nothing moves, or
+    // one would see that all of it stops
+    await Promise.race([waits.asked, own.rests()]);
     pool.floods();
-    opening.ends();
-    return world;
+    own.ends();
+    return { make: mine, time: own.time };
   };
   /** A world, once everything there is in it is made. */
   const lay = async ({ layout, made }: Site): Promise<Scene> => {
@@ -362,9 +385,18 @@ async function play(open: Site): Promise<void> {
       if (mine === make) opening?.looks(make);
     });
   };
-  const world = await (open.round ? looksOn(open, builds) : lay(open));
-  const game = new Game(r, pool, mine, undefined, world, stocks, days);
+  /** What one drove there before there was a game, and for how long. */
+  let from: { readonly make: Make; readonly time: number } | null = null;
+  let world: Scene;
+  if (open.round) {
+    [world] = await Promise.all([founds(open, ride, hat), painting]);
+    offers(set.stash.fresh);
+    const stock = (make: Make): Stock => stocks.of(make, make === ride && paint ? paint : null);
+    const to = asked() ? $('#online') : null;
+    from = await looksOn(world, open, builds, [stock, hat, to], () => (loading.hidden = true));
+  } else world = await lay(open);
   await painting;
+  const game = new Game(r, pool, mine, undefined, world, stocks, days, still);
   let zoom = Number(query.get('zoom') ?? set.zoom / 100);
   const view = (): ReturnType<Game['view']['camera']> =>
     game.view.camera(canvas.width / canvas.height, zoom);
@@ -393,12 +425,12 @@ async function play(open: Site): Promise<void> {
   game.calm = query.get('calm') !== 'none';
   // `?field=8`: that many in an arena, as it was before, and not as many as there are (game/field.ts)
   game.crowd = Number(query.get('field')) || null;
-  if (game.crowd) game.lineUp(ride);
   // `?clear=none`: loose blocks, crumbs and blasts look as they did before
   game.clearer = query.get('clear') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
+    if (game.crowd) game.lineUp(ride);
     // `?wears=1234`: a hat, paint, a trail and a horn, each by its number, 0 for none
     if (query.has('wears')) {
       game.finery.mine = wearOf(query.get('wears'));
@@ -464,6 +496,18 @@ async function play(open: Site): Promise<void> {
     loading.hidden = true;
     return;
   }
+  // all of that has a say in who is there, and what one wears
+  game.finery.mine = wearOf(set.stash.wears);
+  if (from) game.unfolds(from.time);
+  game.lineUp(mine, heat());
+  /** The first picture with something new in it takes longer than any other, so nobody is to see it: it is
+   * drawn behind the curtain; or, if there was none, once nothing goes on on the first screen, and behind
+   * the wall that is before a round at the latest. */
+  let tried = false;
+  const tries = (): void => {
+    if (!tried) r.rehearse(() => game.draw(view()));
+    tried = true;
+  };
   /** Until the ground about the grid is built. */
   const ground = async (told: Told): Promise<void> => {
     for (;;) {
@@ -474,14 +518,11 @@ async function play(open: Site): Promise<void> {
       if (ready === 1 && r.built && game.world.seen) break;
       await shown();
     }
-    // the first picture takes longer than any other: nobody has to look at an empty one meanwhile
-    r.rehearse(() => game.draw(view()));
+    tried = false;
+    tries();
     game.draw(view());
   };
-  if (opening) {
-    // it stands there, and nothing is to be seen of it that another one does from now on
-    game.unfolds(opening.time);
-  } else await ground(builds);
+  if (!from) await ground(builds);
   loading.hidden = true;
 
   // ---- a fight nobody sees, so that the first one everybody sees is not the first for the browser
@@ -510,8 +551,12 @@ async function play(open: Site): Promise<void> {
       practice = null;
     }
   };
-  // (what is still to be made it would have the page itself make)
-  void open.made.then(practises);
+  /** Once all there is in an arena is made, or it would have the page itself make that. */
+  const drills = ({ made }: Site, of: Scene): void =>
+    void made.then(() => {
+      if (game.world === of && !away) practises();
+    });
+  drills(open, world);
 
   // ---- the screens: picking a vehicle, playing, and the results over the end of it
 
@@ -550,6 +595,40 @@ async function play(open: Site): Promise<void> {
     // one may have left the others on the way there
     if (!online && picker.open) picker.at(name, own);
   };
+  /** The same for one who drives alone and picks something: they are there as soon as there is anything to be
+   * seen of it, and it is built round them. */
+  const enters = async (name: WorldName, told: Told, make = game.mark.make): Promise<void> => {
+    if (online || name === game.world.name || !opens(name)) return travel(name, told);
+    practice?.stops();
+    const { finery } = game;
+    const { hat } = finery.mine;
+    const open = site(name, told, [...rides(make), ...hatOf(hat)]);
+    const world = await founds(open, make, hat);
+    away = true;
+    game.world.leave();
+    const stock = (m: Make): Stock => stocks.of(m, finery.coat(m));
+    await new Promise<void>((seen) => {
+      void looksOn(world, open, told, [stock, hat, null], seen).then((from) => {
+        game.visit(world, heat(), from);
+        hud.visit();
+        seats();
+        away = false;
+        pace.again();
+        drills(open, world);
+        takesOver();
+      });
+    });
+    likes(name);
+    keep(set);
+  };
+  /** The game is there, and does what was asked for before there was anybody to hear it. */
+  const takesOver = (): void => {
+    opening = null;
+    game.drop = DROP;
+    void dressing.readies(game.mark.make);
+    early?.ends();
+    early = null;
+  };
   /** On the way from one screen to another blocks fly by. */
   const wipe = new Wipe((comes) => sound?.tap(comes ? 'comes' : 'leaves'));
   /** The same with a picture of it to be seen meanwhile, which then goes to pieces. */
@@ -563,10 +642,6 @@ async function play(open: Site): Promise<void> {
     does();
   };
   const settings = $('#settings');
-  const full = new Full(set.full, (wants) => {
-    set.full = wants;
-    keep(set);
-  });
   /** The screen on which a vehicle is picked, or the display that lies over a race. */
   const parks = (): void => {
     settings.hidden = true;
@@ -581,6 +656,11 @@ async function play(open: Site): Promise<void> {
     picker.open = true;
   };
   const drives = (): void => {
+    // what is still on its way up stands there now
+    game.world.settles();
+    tries();
+    // (somebody may have tapped before there was anybody to hear it)
+    if (!speaker && (navigator as Partial<Navigator>).userActivation?.hasBeenActive) wake();
     if (game.bout) set.rounds++;
     else set.raced++;
     keep(set);
@@ -612,8 +692,6 @@ async function play(open: Site): Promise<void> {
   const start = (make: Make): void => {
     set.make = make;
     drives();
-    // what is still on its way up stands there now: there is a wall before it
-    game.world.settles();
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
@@ -648,7 +726,7 @@ async function play(open: Site): Promise<void> {
     arena: async (name, told) => {
       if (online) return online.plans({ world: name, laps }, told);
       takes(null);
-      await travel(name, told);
+      await enters(name, told);
       void wipe.off(name);
     },
     cup: async (rules, told) => {
@@ -662,10 +740,10 @@ async function play(open: Site): Promise<void> {
       const was = set.cups[rules];
       const next = was ?? { from, done: [] };
       takes(next);
-      await travel(nextOf(next) ?? from, told);
-      const make = was && MAKES.find((m) => m === was.make);
-      if (make && make !== game.mark.make) game.lineUp(make, heat());
-      picker.shows(game.mark.make);
+      const make = pickOf(MAKES, was?.make) ?? game.mark.make;
+      await enters(nextOf(next) ?? from, told, make);
+      if (!opening && make !== game.mark.make) game.lineUp(make, heat());
+      picker.shows(make);
     },
   });
   /** The arena one is in, if it were played like this. */
@@ -882,28 +960,23 @@ async function play(open: Site): Promise<void> {
   setInterval(() => {
     if (document.hidden) online?.room.rests();
   }, 1000);
-  const touched = (e: Event): void => {
-    if (!(e.target as Element).closest('[data-full]')) full.goes();
-  };
-  addEventListener('pointerup', touched, { once: true });
-
-  if (query.has('auto')) start(ride);
-  else pick(mine);
-  game.drop = DROP;
-  opening = null;
-  void dressing.readies(mine);
-  if (server && roomOf(location)) void together();
 
   // ---- sound: a phone lets a page make none before it was touched
 
   let sound: Sound | null = null;
   let speaker: Speaker | null = null;
   const tapes = new Takes();
-  const wake = (): void => {
+  /** All that sound is made with. That takes a moment, so it is there before the first tap, if nothing goes
+   * on for long enough before that. */
+  const plug = (): Speaker => {
     speaker ??= new Speaker(set.loud / 100, tapes);
     sound = speaker.sound;
+    return speaker;
+  };
+  const wake = (): void => {
+    const all = plug();
     // put to sleep with the page, or cut off by a call
-    if (!document.hidden) speaker.wakes();
+    if (!document.hidden) all.wakes();
   };
   for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, wake);
   addEventListener('pointerdown', () => speaker?.wakes());
@@ -925,6 +998,7 @@ async function play(open: Site): Promise<void> {
   };
   /** The picture as it stands while nothing goes on, with what goes about over it. */
   const repaints = (): void => {
+    if (away) return;
     game.draw(view());
     if (!game.waiting) hud.draw();
   };
@@ -1154,7 +1228,11 @@ async function play(open: Site): Promise<void> {
     dozes((pace.dozes = rests && t - stirred > DOZES));
     calm = rests ? calm + ms : 0;
     stocker.goes(free);
-    if (free()) tapes.step();
+    if (free()) {
+      if (speaker) tapes.step();
+      else plug();
+      tries();
+    }
     if (!test.running && !rests && !away && !practice) pace.frame(ms, own);
     r.scale = pace.scale;
     const n = beat.due(ms, pace.screen, online ? 60 : 7);
@@ -1213,9 +1291,10 @@ async function play(open: Site): Promise<void> {
     board.draw();
   };
   requestAnimationFrame(loop);
-  // what was tapped before there was anybody to hear it
-  early?.ends();
-  early = null;
+  if (query.has('auto')) start(ride);
+  else parks();
+  if (!early && asked()) void together();
+  takesOver();
 }
 
 if (query.has('show')) {

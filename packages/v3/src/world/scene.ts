@@ -282,6 +282,7 @@ export class Scene implements Still {
    * of it before any is to come. */
   private rising: Rising<Solid | Sight> | null = null;
   private held: Set<string> | null = null;
+  private paused = false;
   /** Whether all is laid out as it is to be. */
   up = false;
 
@@ -347,11 +348,6 @@ export class Scene implements Still {
   /** Whether one can look at it: of what lies far off its ground will do. */
   get opens(): boolean {
     return this.vista?.flat ?? true;
-  }
-
-  /** Whether anything one can touch is still to come up out of the ground. */
-  get builds(): boolean {
-    return this.rising?.busy ?? false;
   }
 
   /** Work out the shadows on a stretch of the ground as it is from afar. */
@@ -434,6 +430,7 @@ export class Scene implements Still {
 
   /** Everything in it back to the renderer: the race goes on somewhere else. */
   leave(): void {
+    if (this.left) return;
     this.left = true;
     this.bares();
     this.vista?.leave();
@@ -585,7 +582,22 @@ export class Scene implements Still {
     const { held } = this;
     this.held = null;
     for (const name of held ?? []) this.comes(name);
+    if (this.paused) this.held = new Set();
   }
+
+  /** Whatever has not set off yet waits from now on; or it need not wait any more. */
+  pauses(on = true): void {
+    this.paused = on;
+    if (on) this.held ??= new Set();
+    else this.grow();
+  }
+
+  /** Whether nothing one sees is on its way up. */
+  get calm(): boolean {
+    return !this.rising?.moves(this.comesUp);
+  }
+  private readonly comesUp = (o: Solid | Sight): boolean =>
+    !(o instanceof Solid && o.gone) && this.r.sees(o.x, o.y, o.z, o.reach + STIRS);
 
   /** A thing is made: all of those there are to be of it come up out of the ground. */
   private comes(name: string): void {
@@ -621,7 +633,7 @@ export class Scene implements Still {
 
   /** Whatever is still on its way up is there now: something stands before it, or a round begins. */
   settles(): void {
-    this.held = null;
+    this.pauses(false);
     this.rising?.ends(this.lands);
   }
 
@@ -632,7 +644,7 @@ export class Scene implements Still {
     rising.at(
       t,
       (o, down, size) => {
-        if ((o instanceof Solid && o.gone) || !r.sees(o.x, o.y, o.z, o.reach + STIRS)) return;
+        if (!this.comesUp(o)) return;
         const m = translated(o.m, -down);
         const looks = o.model.distant?.looks;
         // (as big as its blocks are while it comes, or as they may be so far off)

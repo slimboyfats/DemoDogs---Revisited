@@ -79,10 +79,9 @@ export class Rising<T> {
     return this.late.size === 0 && this.ups.length === 0;
   }
 
-  /** Whether any of what one can touch is still to come, or on its way. */
-  get busy(): boolean {
-    for (const l of this.late.values()) if (l.some((o) => !o.seen)) return true;
-    return this.ups.some((o) => !o.seen);
+  /** Whether any that is `so` is on its way, or about to set off. */
+  moves(so: (o: T) => boolean): boolean {
+    return this.ups.some((o) => so(o.what));
   }
 
   /** Whether one is still to come, or on its way. */
