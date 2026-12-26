@@ -34,7 +34,7 @@ export function inkOf(low = false): { ink: Ink; said: () => string[] } {
     goer: print('goer'),
     fang: print('fang'),
     about: Object.fromEntries(
-      ['goer', 'fang', 'broad', 'line', 'bone'].map((is) => [is, print(`about-${is}`)]),
+      ['goer', 'fang', 'broad', 'line', 'bone', 'crown'].map((is) => [is, print(`about-${is}`)]),
     ),
     own: (is: string) => print(is),
     word: (text: string, _: string, c: string) => print(`${text} in ${c}`, text.length * 8),
