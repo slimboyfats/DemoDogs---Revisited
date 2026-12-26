@@ -12,7 +12,7 @@ import {
 import { cube, sq } from '../engine/exact';
 import { apply, within, type Mat4 } from '../engine/math';
 import type { Brush } from '../engine/batch';
-import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { PASS, type Handle, type Renderer, type Site } from '../engine/renderer';
 import { sent } from '../engine/spent';
 import type { Area } from '../engine/area';
 import { COARSE, type Crowd, type Distant, type Shaped } from '../engine/shaped';
@@ -153,6 +153,8 @@ export class Solid {
   distant: Afar | null = null;
   asOf: Handle | null = null;
   asked = false;
+  /** Its place among all that stands far off, once it was seen from there. */
+  site: Site | null = null;
   /** The stretch of the ground it is over, and how high it goes. */
   readonly floor: { -readonly [K in keyof Area]: Area[K] };
   top = 0;
@@ -416,6 +418,8 @@ export class Solid {
     if (this.rough && this.rough !== this.model.rough) r.release(this.rough);
     letGo(r, this.distant);
     this.distant = this.asOf = null;
+    if (this.site) r.sites.gives(this.site);
+    this.site = null;
   }
 
   /** Every block it ever lost is back: it is what its model is again. */

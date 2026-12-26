@@ -36,6 +36,7 @@ export class Blank {
   readonly cheers = new Cheers();
   readonly screens = new Lamps();
   readonly from = [0, 0, 0];
+  readonly sites = { of: () => null };
   readonly blades = {
     trodden: new Trodden(),
     blown: new Float32Array(16),
@@ -132,6 +133,11 @@ export class Blank {
 
   close(): boolean {
     return true;
+  }
+
+  among(_: Float64Array, n: number, _room: number, out: Int32Array): number {
+    for (let i = 0; i < n; i++) out[i] = i;
+    return n;
   }
 
   prepare(): void {

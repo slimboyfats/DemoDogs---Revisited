@@ -1,4 +1,4 @@
-import type { Vec3 } from './math';
+import type { Mat4, Vec3 } from './math';
 
 /**
  * A block has six sides and one sees three of them at most. A mesh keeps its rectangles side by
@@ -68,6 +68,24 @@ export function facing(
     (tc > -oc ? TOPS : 0) |
     (tc < oc ? UNDER : 0)
   );
+}
+
+/** The same of a thing that `m` puts there, or a picture of it with `n` of its blocks to one along each
+ * side, from anywhere no more than `room` from the eye. */
+export function around(m: Mat4, n: number, middle: Vec3, eye: Vec3, room: number): number {
+  let bits = 0;
+  const at = (i: number): number =>
+    eye[i]! - (m[i]! * middle[0] + m[i + 4]! * middle[1] + m[i + 8]! * middle[2]) * n - m[i + 12]!;
+  const [x, y, z] = [at(0), at(1), at(2)];
+  for (let a = 0; a < 3; a++) {
+    const [u, v, w] = [m[a * 4]!, m[a * 4 + 1]!, m[a * 4 + 2]!];
+    const long = Math.hypot(u, v, w);
+    const off = (u * x + v * y + w * z) / long;
+    const half = middle[a]! * long * n + room;
+    if (off > -half) bits |= PLUS[a]!;
+    if (off < half) bits |= MINUS[a]!;
+  }
+  return bits;
 }
 
 /** Which sides light from far away falls on. */
