@@ -27,8 +27,9 @@ const PLACE = {
 /** For so many seconds one is out at the most: after that it goes to pieces where it is, and what it was
  * made of is for whoever is there. */
 const LASTS = 40;
-/** One has it from so near on, beside one's own hull, and if one is no higher up than so. */
-const GRIP = { near: 26, high: 120 } as const;
+/** One has it from so near on, beside one's own hull, and if one is no higher up than so. It leaps at people, as
+ * blocks do: a thumb goes by what it means by about that much, and on the moon most of them leapt past it. */
+const GRIP = { near: 26, people: 90, high: 120 } as const;
 /** Whoever has it is so much slower, if nobody drives them: that is what gives the others a chance. People do not
  * need that: they lost four out of five with it. */
 const HEAVY = 0.85;
@@ -273,7 +274,7 @@ export class Bone {
         Math.max(0, Math.abs(dy * c - dx * s) - wide),
       ];
       const far = Math.hypot(u, w);
-      if (far < GRIP.near && far < least) [is, least] = [v, far];
+      if (far < (v.driven ? GRIP.people : GRIP.near) && far < least) [is, least] = [v, far];
     }
     if (is) this.takes(is);
   }
