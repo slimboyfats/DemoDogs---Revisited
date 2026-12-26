@@ -184,6 +184,9 @@ const MADE_FOR = 44_100;
 /** So many samples of an echo die away alike: to work that out for each by itself takes the page nine
  * times as long as all the rest of it. */
 const ALIKE = 64;
+/** So many seconds later an echo gets to the other ear. More: one hears two of them. Less: where both come
+ * out of one speaker they hum together. */
+const LATER = 0.027;
 
 /** What ears hear up to, and what gets through while time all but stands still. */
 const OPEN = 19000;
@@ -287,8 +290,18 @@ export class Sound {
     this.tune.gain.value = LEVEL;
     this.tune.connect(squash);
     this.hiss = Sound.hiss(ac);
+    // it is worked out for one ear, as that is by far the dearest thing there is to hear, and gets to the
+    // other one a little later: so it is all about one all the same
     const echo = ac.createConvolver();
+    echo.channelCount = 1;
+    echo.channelCountMode = 'explicit';
     echo.buffer = this.forest();
+    const about = ac.createChannelMerger(2);
+    const later = ac.createDelay(LATER);
+    later.delayTime.value = LATER;
+    echo.connect(about, 0, 0);
+    echo.connect(later).connect(about, 0, 1);
+    about.connect(this.dry);
     const wall = (drive: number, send: number): GainNode => {
       const g = ac.createGain();
       const w = ac.createWaveShaper();
@@ -299,7 +312,6 @@ export class Sound {
       w.connect(wet).connect(echo);
       return g;
     };
-    echo.connect(this.dry);
     this.big = wall(2.2, 0.36);
     this.guns = wall(4, 0.09);
     this.own = new Engine(ac, this.dry, this.hiss);
@@ -338,19 +350,17 @@ export class Sound {
   /** What comes back from between the trees: a second and a half of dying noise, ever duller. */
   private forest(): AudioBuffer {
     const { ac } = this;
-    const n = Math.floor(ac.sampleRate * 1.5);
-    const b = ac.createBuffer(2, n, ac.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = b.getChannelData(c);
-      let last = 0;
-      for (let from = 0; from < n; from += ALIKE) {
-        const k = from / n;
-        const lets = 1 - (0.25 + 0.6 * k) ** (MADE_FOR / ac.sampleRate);
-        const loud = (1 - k) ** 2.4;
-        for (let i = from; i < Math.min(n, from + ALIKE); i++) {
-          last += (Math.random() * 2 - 1 - last) * lets;
-          d[i] = last * loud;
-        }
+    const b = ac.createBuffer(1, Math.floor(ac.sampleRate * 1.5), ac.sampleRate);
+    const d = b.getChannelData(0);
+    const n = d.length;
+    let last = 0;
+    for (let from = 0; from < n; from += ALIKE) {
+      const k = from / n;
+      const lets = 1 - (0.25 + 0.6 * k) ** (MADE_FOR / ac.sampleRate);
+      const loud = (1 - k) ** 2.4;
+      for (let i = from; i < Math.min(n, from + ALIKE); i++) {
+        last += (Math.random() * 2 - 1 - last) * lets;
+        d[i] = last * loud;
       }
     }
     return b;

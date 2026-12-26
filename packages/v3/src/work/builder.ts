@@ -5,6 +5,7 @@ import { spent } from '../engine/spent';
 import type { WorldName } from '../world/worlds';
 import { Cellar, isKept } from './cellar';
 import { given, owned, work, type Done, type Job } from './jobs';
+import { Pile } from './pile';
 import { jobsFor } from './stock';
 import { LOOKS } from './stocked';
 
@@ -20,6 +21,9 @@ const me = self as unknown as {
 const cellar = new Cellar();
 if (me.name === LOOKS) cellar.opens();
 
+/** What was made here for whoever waited for it, to be put away as well. */
+const pile = new Pile(cellar);
+
 /** What is needed for each world that is laid in. */
 const lists = new Map<WorldName, readonly Job[]>();
 
@@ -27,19 +31,16 @@ async function lays(world: WorldName, n: number): Promise<Done['stock']> {
   let list = lists.get(world);
   if (!list) lists.set(world, (list = jobsFor(world)));
   const job = list[n]!;
+  // (it may be here already)
+  await pile.goes();
   return { many: list.length, kept: await cellar.keeps(job, () => work(job)) };
 }
 
-/** Do a job. The finer look at the ground from afar takes so long that it is put away there and then: to
- * be laid in it would have to be made once more. So is a vehicle as it looks from right before it, as nobody
- * knows which one that will be. */
+/** Do a job. */
 function does(job: Job): Done[Job['kind']] {
   const done = work(job);
-  if (job.kind === 'fine' || (job.kind === 'plain' && !job.quick)) {
-    // (what is sent is gone from here)
-    const own = structuredClone(done);
-    void cellar.keeps(job, () => own);
-  }
+  // (what is sent is gone from here)
+  pile.adds(job, done);
   return done;
 }
 
@@ -49,12 +50,14 @@ let rests: ReturnType<typeof setTimeout> | undefined;
 
 me.onmessage = ({ data: { id, job, looks } }) => {
   clearTimeout(rests);
+  pile.stops();
   const sends = (done: Done[Job['kind']]): void => {
     me.postMessage({ id, done }, owned(done));
     // (the blocks that came with it were for this alone)
     spent(...given(job));
     clearTimeout(rests);
     rests = setTimeout(empties, RESTS);
+    pile.waits();
   };
   if (job.kind === 'stock') void lays(job.world, job.n).then(sends);
   else if (looks && isKept(job)) void cellar.finds(job).then((done) => sends(done ?? does(job)));

@@ -13,6 +13,7 @@ import {
   after,
   ARENA_NAMES,
   MISSION_NAMES,
+  groundOf,
   PLACES,
   TRACK_NAMES,
   WORLD_NAMES,
@@ -199,6 +200,17 @@ test('every arena is in one of the places, once, played as that place says', () 
     expect(worldOf(p.solo).rules).toBe('solo');
     expect(worldOf(p.teams).title).toBe(worldOf(p.solo).title);
   }
+});
+
+test('what a phone keeps of the ground of a place is the same in both ways to play there', () => {
+  for (const { teams, solo } of PLACES) {
+    expect([teams, solo].map(groundOf)).toEqual([teams, teams]);
+    const [a, b] = [worldOf(teams), worldOf(solo)];
+    // all that the ground, the look of it from afar and the land beyond are worked out from (work/jobs.ts)
+    const of = ['course', 'ground', 'floor', 'waters', 'arena', 'day', 'hours'] as const;
+    for (const k of of) expect(b[k], `${solo}: ${k}`).toBe(a[k]);
+  }
+  expect(groundOf('canyon')).toBe('canyon');
 });
 
 describe.each(ARENA_NAMES)('%s is as good on one side as on the other', (name) => {

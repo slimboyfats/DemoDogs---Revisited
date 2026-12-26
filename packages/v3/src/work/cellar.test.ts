@@ -93,6 +93,26 @@ describe('the cellar', () => {
     expect(await cellar.finds(quick)).toEqual(work(fine));
   });
 
+  it('has the ground of a place once, however it is played there', async () => {
+    const vault = new Shelf();
+    const cellar = new Cellar(() => vault, 'one');
+    const [teams, solo] = (['lake', 'lake-solo'] as const).map((world): Job => ({
+      kind: 'plain',
+      world,
+      from: 200,
+      rows: 2,
+      quick: false,
+    })) as [Job, Job];
+    await cellar.keeps(teams, () => work(teams));
+    expect(
+      await cellar.keeps(solo, () => {
+        throw new Error('made twice');
+      }),
+    ).toBe(true);
+    expect(await cellar.finds(solo)).toEqual(work(solo));
+    expect(vault.all.size).toBe(1);
+  });
+
   it('has nothing of another build, and clears that out before it puts its own there', async () => {
     const vault = new Shelf();
     await new Cellar(() => vault, 'old').keeps(CRATE, () => work(CRATE));
