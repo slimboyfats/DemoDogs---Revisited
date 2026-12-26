@@ -17,12 +17,16 @@ class Slow {
   }
 }
 
-function pool(n: number): { pool: Pool; all: Slow[]; ask: (name: string, rank: number) => void } {
+function pool(n: number): {
+  pool: Pool;
+  all: Slow[];
+  ask: (name: string, rank: number, kind?: string) => void;
+} {
   const all = Array.from({ length: n }, () => new Slow());
   const p = new Pool(all as unknown as Worker[]);
-  const ask = (name: string, rank: number): void =>
+  const ask = (name: string, rank: number, kind?: string): void =>
     p.do(
-      { name } as unknown as Job,
+      { name, kind } as unknown as Job,
       () => undefined,
       () => rank,
     );
@@ -127,6 +131,44 @@ describe('the pool of builders', () => {
     expect(all.map((b) => b.has.length)).toEqual([2, 2]);
     all[0]!.finishes();
     expect(names(all[0]!)).toEqual(['c', 'short', 'e']);
+  });
+
+  it('keeps half of them free for what breaks in a round, and has the rest done all the same', () => {
+    const { all, ask, pool: p } = pool(4);
+    const far = (): number => all.flatMap(names).filter((s) => s.startsWith('from afar')).length;
+    p.fights = true;
+    for (let i = 0; i < 5; i++) ask(`from afar ${i}`, 9e4, 'plain');
+    expect(all.map((b) => b.has.length)).toEqual([1, 1, 0, 0]);
+    ask('a house', -Infinity);
+    ask('the ground', 1);
+    expect(all.slice(2).map(names)).toEqual([['a house'], ['the ground']]);
+    all[0]!.finishes();
+    all[1]!.finishes();
+    expect(far()).toBe(2);
+    // while one picks a vehicle nothing breaks
+    p.fights = false;
+    all[0]!.finishes();
+    all[2]!.finishes();
+    expect([far(), p.load]).toEqual([2, 3]);
+  });
+
+  it('gives nothing else to one that is at something long, as the others are done sooner', () => {
+    const { all, ask } = pool(2);
+    ask('from afar', 9e4, 'plain');
+    for (const name of ['here', 'there', 'over there']) ask(name, -1, 'painted');
+    ask('a house', -Infinity);
+    expect(all.map(names)).toEqual([['from afar'], ['here', 'there']]);
+    all[1]!.finishes();
+    expect(names(all[1]!)).toEqual(['there', 'a house', 'over there']);
+  });
+
+  it('has one of few at it, or it would never be done', () => {
+    const { all, ask, pool: p } = pool(1);
+    p.fights = true;
+    for (const name of ['some day', 'or later']) ask(name, 9e4, 'plain');
+    expect(names(all[0]!)).toEqual(['some day']);
+    all[0]!.finishes();
+    expect(names(all[0]!)).toEqual(['or later']);
   });
 
   it('asks for many at a time of what only has to be fetched', () => {

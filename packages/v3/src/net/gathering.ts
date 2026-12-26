@@ -119,6 +119,8 @@ const before = (a: Came, b: Came): boolean =>
 export class Gathering {
   /** Everyone, whoever has been there longest first. */
   members: readonly Member[] = [];
+  /** What those are called who are on the way here, and have no game yet (comes.ts); '' if they gave no name. */
+  coming: readonly string[] = [];
   plan: Plan;
   /** The race that is on, and how it goes for the one here if they are in it. */
   start: Start | null = null;
@@ -250,12 +252,17 @@ export class Gathering {
    * to have the say, and has to know all that is known here. For as long as anything still goes on
    * in it this is said again and again, so that the others know that one is still there. */
   rests(): void {
-    if (this.mine && (this.heard.size || this.wire.peers.length)) {
+    if (this.mine && (this.heard.size || this.others)) {
       this.leads = 0;
       this.match?.follow();
     }
     this.quiet = this.now;
     this.wire.tell({ ...this.word, away: true });
+  }
+
+  /** How many others there are, whether anything was heard of them or not. */
+  private get others(): number {
+    return this.wire.peers.length - this.coming.length;
   }
 
   // ---- again and again
@@ -297,12 +304,17 @@ export class Gathering {
     const { heard, pages, now, match } = this;
     const nobody = !heard.size;
     const there = new Set<string>();
+    const coming: string[] = [];
     for (const { id, told } of this.wire.peers) {
       there.add(id);
       const page = pages.get(id) ?? { page: pages.size, n: -1 };
       if ((told as Word | null)?.n === page.n) continue;
       if (some(told) && (told.build ?? '') !== this.build) {
         this.strangeAt = now;
+        continue;
+      }
+      if (some(told) && letters(told.comes, 24)) {
+        coming.push(told.comes);
         continue;
       }
       const word = understood(told);
@@ -317,6 +329,7 @@ export class Gathering {
       this.races = Math.max(this.races, word.start?.no ?? 0);
       this.asks(id, word);
     }
+    this.coming = coming;
     for (const [key, { id, word, at }] of heard) {
       const talks = match && (word.race ?? word.start?.seed) === match.start.seed;
       if (!there.has(id) || now - at > (talks ? SILENT.racing : SILENT.idle)) heard.delete(key);
@@ -428,7 +441,7 @@ export class Gathering {
     this.quiet ??= now;
     let wait: number = match ? 0 : this.waits;
     // one who hears nobody, though somebody is there; or only those who hear whoever has the say
-    let deaf = Boolean(match) && !this.heard.size && (wire.peers.length > 0 || !wire.up);
+    let deaf = Boolean(match) && !this.heard.size && (this.others > 0 || !wire.up);
     for (const { word } of this.heard.values()) {
       if (word.away) continue;
       if (word.by && word.by !== me.key) deaf = true;

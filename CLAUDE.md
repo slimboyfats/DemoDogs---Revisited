@@ -269,19 +269,26 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is painted at a slant is read out of copies, each half as fine: `Halves` makes them and tries out once what the chip
   at hand lets it do. **Never copy or draw from one level or page of a texture into another of the same one**: Joel's
   phone leaves that black and says nothing. The eye is `Chase` (game/chase.ts): far off, high up, level, turning softly.
-- **What opens a V3 page fast is an order** (main.ts, `site`). The builders are sent for by a script of its own that the
-  page has long before the rest (work/crew.ts, vite.config.ts), and each says `HERE` before it has read the rest of the
-  game; the page waits for that before anything long, as one just sent for hears of no job while the page is busy.
+- **A V3 arena has no loading screen: one is there first, and it is built round one** (main.ts `founds` and `enters`,
+  opening.ts), as nobody may look at a bar for as long as all of it takes. The first picture is one's vehicle, whole, on the lawn
+  within `NEAR` of it, drawn once behind the curtain while the page waits for the builders anyway (`dawns`); all the rest comes up out
+  of blocks when it is made, what one looks at first (`Scene.grows`, `inView`, world/rising.ts), while one picks a vehicle. PLAY fills up until it is all
+  there, and what was tapped before there was anybody to hear it is done then (ui/early.ts). What the phone has kept is there at
+  once, with nothing coming up (`opens` in main.ts). So whatever is new in an arena has to `grow` too, and to cost the page nothing before that picture.
+- **What opens a V3 page fast is an order.** The builders are sent for long before the page has read the rest of the
+  game (work/crew.ts; builders.ts, for the web and for a page in one file), and each says `HERE` before it has either; the page
+  waits for that before anything long, as one just sent for hears of no job while the page is busy.
   Whatever a script works out as it is read, every page and every builder waits for, in whatever arena: have it done
   once somebody asks. A world is laid out first, as plain data (`Layout` in world/layout.ts), and only what stands in it
   is sculpted (`needs` in work/shelf.ts), the longest first: a world's `things` lists what its rules put up later and
   nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. Each thing goes to the chip as
-  it comes (`soon`). Of the ground, what the first picture shows is asked for first (`TAKES_IN` in world/land.ts), and
-  what lies far off comes roughly at first and finely behind the first screen (`Vista` in world/vista.ts). What a
+  it comes (`soon`). What lies far off is there roughly, then quickly, then finely (`Vista` in world/vista.ts), and goes to the
+  chip in one picture of twelve (`EVERY` in engine/plain.ts), as each time makes all its smaller copies anew. What a
   vehicle looks like is made once for the whole visit (`Stocks` in game/stocks.ts). What a chip has to answer keeps the
-  page waiting, so all of that is asked at once (`ASKED` in engine/renderer.ts, `Kept.tries`). Judge a change by how
-  long it is until the curtain goes up, in turns with the one before, in the stadium and on the lake, and on the way
-  from one to the other.
+  page waiting: ask once (`ASKED` in engine/renderer.ts, `Kept.tries`), and have its programs made a few at a time (`primes`,
+  `readies`). In a round half of the builders are kept free for what breaks (`LEISURE` in work/pool.ts). Judge a change by how long it is until the
+  curtain goes up and until PLAY is there, in turns with the one before, on a very first visit, after an update and later (`vs.mjs`, `later.mjs`),
+  and how long what broke waits (`waits.mjs`, all in `tools/w/opens` of the shared folder).
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
   builder make the new picture and tell what fell off (`settle`, engine/breaking.ts). Heavy work is a `Job`
@@ -839,7 +846,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   for good and comes down only once, as it is put on. tricks/gear.test.ts holds all ten makes to it, however they lie; judge it by
   films of one with a hat and its gear on, in bends, over bumps and through a flip.
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
-  database (work/cellar.ts; any change of a source, `MADE`, begins it anew), all arenas laid in while a menu is open (stock.ts):
+  database (work/cellar.ts; any change of the builders' own script, `MADE`, begins it anew), all arenas laid in while a menu is open (stock.ts):
   a new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
   are on the chip or sent, as no browser clears up a builder; so what was sent is gone, and the page has no meshes. A page in
   one file is `vite build --mode one`. Judge a change by `phone.mjs` (a slow phone opens it, first and later), `grows.mjs` (what
