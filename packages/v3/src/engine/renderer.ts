@@ -992,13 +992,7 @@ export class Renderer {
     sets(gl, gl.SCISSOR_TEST, false);
 
     // ---- the picture
-    const { width, height } = this.canvas;
     const tells = !this.many;
-    this.lens.open(width, height, w, h, tells);
-    const mirror = ice && under(vp, eye);
-    sets(gl, gl.DEPTH_TEST, true);
-    gl.clearColor(0.62, 0.78, 0.95, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     kept.offer();
     shows(gl, UNIT.u_shadow, shadow.tex);
     const { afar: beyond, plain } = this;
@@ -1011,6 +1005,13 @@ export class Renderer {
       seen.tell(gl, p);
       tints.tell(gl, p);
     };
+    if (some) this.blades.grows(lit, way, 1 / (this.broad * 1000));
+    const { width, height } = this.canvas;
+    this.lens.open(width, height, w, h, tells);
+    const mirror = ice && under(vp, eye);
+    sets(gl, gl.DEPTH_TEST, true);
+    gl.clearColor(0.62, 0.78, 0.95, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const flat = Math.hypot(way[0], way[1]) || 1;
     const right: Vec3 = [way[1] / flat, -way[0] / flat, 0];
     const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
@@ -1078,7 +1079,7 @@ export class Renderer {
     if (some) this.screens.draw(lit);
     // grass, marks and pools leave no depth behind: what comes after them is laid over them
     gl.depthMask(false);
-    if (some) this.blades.draw(lit, way, 1 / (this.broad * 1000));
+    if (some) this.blades.draw(lit, vp, way);
     if (this.marks.n) {
       p = programs.mark.use();
       lit(p);

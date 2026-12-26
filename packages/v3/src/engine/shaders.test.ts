@@ -7,6 +7,7 @@ import { polishFS } from './polish';
 import { PUFF_FS } from './puffs';
 import * as S from './shaders';
 import { SKY_FS } from './skies';
+import { BLADES_FS, BLADES_VS, SOWN_FS, SOWN_VS } from './sown';
 import { WATER_FS, WATER_VS } from './water';
 
 const SOURCES = import.meta.glob<string>(['./*.ts', '!./*.test.ts'], {
@@ -93,6 +94,8 @@ describe('what the shaders ask of a chip', () => {
       flies: [ABOUT_VS, lensFS('flies')],
       calm: [ABOUT_VS, CALM_FS],
       above: [S.ABOVE_VS, S.ABOVE_FS],
+      sown: [SOWN_VS, SOWN_FS],
+      blades: [BLADES_VS, BLADES_FS],
     };
     for (const [program, [vs, fs]] of Object.entries(pairs)) {
       const [one, other] = [told(vs!), told(fs!)];
