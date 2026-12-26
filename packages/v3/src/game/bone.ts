@@ -50,6 +50,9 @@ const LEAVES = { within: 600, fast: 120, near: 260, late: 1 } as const;
 
 /** From so near on whoever is on the way there is about to get it. */
 const SEEKS = 900;
+/** Whoever has it is on the way home, so the others do not run after them but cut them off: that is how fast both of
+ * them are, and no nearer to the dome than so. From so near on one goes for them as for anybody. */
+const CUTS = { fast: 470, least: 380, before: 60, from: 420 } as const;
 
 const STATES = ['none', 'comes', 'lies', 'held', 'flies'] as const;
 
@@ -86,8 +89,9 @@ export class Bone {
   private pile: Throw | null = null;
   /** Until when somebody cannot have it who has just lost it. */
   private readonly barred = new WeakMap<Vehicle, number>();
-  /** What became of them in this round, for whoever wants to know. */
+  /** What became of them in this round, for whoever wants to know; and how often whoever drives here had it. */
   readonly told = { comes: 0, taken: 0, lost: 0, home: 0, burst: 0 };
+  mine = 0;
   private readonly look: BoneLook;
 
   constructor(
@@ -264,6 +268,8 @@ export class Bone {
     if (v !== me) return;
     game.noise('prize', v.x, v.y);
     [game.fx.shake, game.felt] = [game.fx.shake + 3, Math.max(game.felt, 0.8)];
+    // once is enough: from then on the arrow says so
+    if (this.mine++) return;
     game.news.push({
       text: this.bout.teams ? 'BRING IT HOME!' : 'HOLD ON TO IT!',
       big: true,
@@ -500,6 +506,23 @@ export class Bone {
     const { x, y } = this.state === 'flies' ? this.to! : this;
     if (Math.hypot(x - v.x, y - v.y) > SEEKS) return false;
     return v.driven ? this.heads(v, x, y, SEEKS) : this.bout.thieves.heads(this.game.who(v), x, y);
+  }
+
+  /** Where one gets to whoever has it, on their way home; null: one is with them, or they have no home. */
+  cuts(v: Vehicle): { x: number; y: number } | null {
+    const { bout, holder: o } = this;
+    const home = o && bout.home(o);
+    if (!home || Math.hypot(o.x - v.x, o.y - v.y) < CUTS.from) return null;
+    const [dx, dy] = [home.x - o.x, home.y - o.y];
+    const way = Math.max(1, Math.hypot(dx, dy));
+    const most = Math.max(0, way - home.r - CUTS.before);
+    const at = { x: o.x, y: o.y };
+    for (let i = 0; i < 5; i++) {
+      const t = Math.hypot(at.x - v.x, at.y - v.y) / CUTS.fast;
+      const s = Math.min(most, Math.max(CUTS.least, o.speed) * t) / way;
+      [at.x, at.y] = [o.x + dx * s, o.y + dy * s];
+    }
+    return at;
   }
 
   /** And what they see in whoever has it, on top of what that one carries. */

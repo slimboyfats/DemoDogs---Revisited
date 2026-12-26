@@ -147,8 +147,7 @@ describe('who has played a few rounds', () => {
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
-    for (const s of says)
-      expect([...tips, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+    for (const s of says) expect([...tips, 'Dodge the red rings on your way home']).toContain(s);
   });
 
   it('is told what the great thing is there for with that before their nose', () => {

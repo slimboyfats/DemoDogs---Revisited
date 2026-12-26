@@ -530,7 +530,9 @@ export class Fetcher implements Mind {
     if (goal.kind === 'foe') {
       const { v: o } = goal;
       const t = Math.min(1.1, (Math.hypot(o.x - v.x, o.y - v.y) / 520) * this.wrong);
-      [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
+      const { bone } = this.bout;
+      const cuts = bone?.holder === o ? bone.cuts(v) : null;
+      [x, y] = cuts ? [cuts.x, cuts.y] : [o.x + o.vx * t, o.y + o.vy * t];
     }
     const off = Math.hypot(x - v.x, y - v.y);
     if (this.runs(v, goal, off))
