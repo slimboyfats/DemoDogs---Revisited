@@ -7,7 +7,7 @@ import type { Volume } from '../engine/volume';
 import { eyeOf } from './chase';
 import { DT, STEP, type Game } from './game';
 import { MAKES } from './garage';
-import type { RigPart, Stock } from './rig';
+import type { RigPart } from './rig';
 import type { Vehicle } from './vehicle';
 
 /** A part with more blocks than `from` is cut up, into cubes about `edge` blocks wide and one more for
@@ -46,7 +46,7 @@ const GIVES = { much: 0.16, takes: 0.24 } as const;
 const GOES = { out: 150, up: 120, fall: 330, takes: 0.5 } as const;
 
 /** One piece of a part: a cube cut out of it, or all of a small one. */
-export interface Cut {
+interface Cut {
   readonly h: Handle;
   /** Where it sits in the part, and its own middle, both in blocks; and how big it is. */
   readonly at: Vec3;
@@ -193,12 +193,6 @@ export class Magnets {
         },
       );
     }
-  }
-
-  /** What one that is whole is cut into in these colours, if that is there. */
-  cut({ models }: Stock): Cuts | null {
-    const cuts = this.cuts.get(models[0]!.vol);
-    return cuts && models.every((m) => cuts.has(m.vol)) ? cuts : null;
   }
 
   /** What one is cut into, if all of that is there. */
