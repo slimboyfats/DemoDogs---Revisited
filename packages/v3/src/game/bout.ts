@@ -590,7 +590,7 @@ export class Bout {
     this.left = Math.max(0, was - dt);
     for (const p of this.planets) p.times = this.times;
     this.evens.step();
-    this.stage.step();
+    this.stage.step(dt);
     this.stakes.step(dt);
     this.finish.step(dt);
     this.tuned.fills = TUNED.fills * this.finish.tank;
