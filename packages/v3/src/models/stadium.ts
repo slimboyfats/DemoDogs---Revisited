@@ -275,7 +275,7 @@ const SIDES: Readonly<Record<'blue' | 'orange' | 'plain', Side>> = {
     walls: M.orangeDark,
     says: 'WOOF WOOF',
   },
-  plain: { shirts: M.teal, roofs: M.tealDark, seats: M.teal, walls: M.tealDark, says: '' },
+  plain: { shirts: M.white, roofs: M.tealDark, seats: M.teal, walls: M.tealDark, says: '' },
 };
 
 /** Something of each tier there is, by its name: for a side, and for a corner (`-bend`), where its
