@@ -44,10 +44,10 @@ interface Square {
   soil: Soil | null;
   /** When it was last wanted, in frames. */
   used: number;
-  /** How often it was dug or filled in, how many of its digs the picture of it shows, and whether a
-   * new one is on its way. */
+  /** How often it was dug or filled in, which digs the picture of it shows, and whether a new one is on
+   * its way. */
   turns: number;
-  shown: number;
+  shown: readonly Dig[];
   busy: boolean;
   readonly at: Mat4;
 }
@@ -175,7 +175,7 @@ export class Land {
         h: null,
         soil: null,
         used: 0,
-        shown: 0,
+        shown: [],
         busy: false,
         at: translation(a * SQUARE, b * SQUARE, -LEVEL),
       };
@@ -345,7 +345,7 @@ export class Land {
       s.digs.length = 0;
       s.turns++;
       s.heights = evenly(UNKNOWN);
-      if (s.shown) this.build(s, 'hit');
+      if (s.shown.length) this.build(s, 'hit');
     }
   }
 
@@ -394,14 +394,23 @@ export class Land {
     return false;
   }
 
-  /** What a square looks like from now on, with so many of its digs. */
-  private looks(s: Square, h: Handle, soil: Soil, digs: number): void {
+  /** What a square looks like from now on, with those digs. */
+  private looks(s: Square, h: Handle, soil: Soil, digs: readonly Dig[]): void {
     const { kept } = this.r;
-    const changed = s.shown + digs > 0;
-    if (s.h) this.gives(s.h);
+    const { h: was, shown } = s;
+    if (was) this.gives(was);
     Object.assign(s, { h, soil, shown: digs });
-    if (changed) kept.spoil(about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31), DEEP);
-    else kept.came(s.a, s.b);
+    const all = about((s.a + 0.5) * SQUARE, (s.b + 0.5) * SQUARE, 31);
+    if (!shown.length && !digs.length) kept.came(s.a, s.b);
+    else if (!was) kept.spoil(all, DEEP);
+    else {
+      // only where there is a hole now that was not there, or where one was
+      const other = [
+        ...digs.filter((d) => !shown.includes(d)),
+        ...shown.filter((d) => !digs.includes(d)),
+      ];
+      for (const d of other) kept.spoil(clip(about(d.x, d.y, reachOf(d) + 2), all), DEEP, true);
+    }
   }
 
   /** `hit`: it looks another way now; `seen`: for as long as it is in the picture, or soon will be;
@@ -409,7 +418,7 @@ export class Land {
   private build(s: Square, why: 'hit' | 'seen' | 'spare'): void {
     if (s.busy) return;
     if (s.level && !s.digs.length) {
-      this.looks(s, this.sheet(s.level), s.clean!, 0);
+      this.looks(s, this.sheet(s.level), s.clean!, []);
       s.heights = evenly(s.level);
       return;
     }
@@ -418,7 +427,7 @@ export class Land {
     const { turns } = s;
     this.pool.do(
       { kind: 'square', world: this.world, a: s.a, b: s.b, digs },
-      (done) => this.takes(s, done, digs.length, turns),
+      (done) => this.takes(s, done, digs, turns),
       () => {
         if (this.left) return Infinity;
         if (why === 'hit' || s.h) return 1;
@@ -443,12 +452,12 @@ export class Land {
     );
   }
 
-  /** What a builder made of a square: with so many of its digs in it, and when that was asked for. */
-  private takes(s: Square, done: SquareMade, digs: number, turns: number): void {
+  /** What a builder made of a square: with those digs in it, and when that was asked for. */
+  private takes(s: Square, done: SquareMade, digs: readonly Dig[], turns: number): void {
     if (this.left) return;
     s.busy = false;
     const { mesh, soil, heights } = done;
-    const h = mesh ? this.laid(mesh, digs > 0) : this.sheet(heights[0]!);
+    const h = mesh ? this.laid(mesh, digs.length > 0) : this.sheet(heights[0]!);
     sent(mesh);
     this.looks(s, h, soil, digs);
     if (done.tops) s.tops = s.clean ? null : done.tops;
@@ -469,7 +478,7 @@ export class Land {
       for (const s of all) s.busy = true;
       pool.do(
         { kind: 'lot', world, n },
-        ({ squares }) => all.forEach((s, i) => this.takes(s, squares[i]!, 0, 0)),
+        ({ squares }) => all.forEach((s, i) => this.takes(s, squares[i]!, [], 0)),
         () => (this.left ? Infinity : BROUGHT),
       );
     }
@@ -559,7 +568,7 @@ export class Land {
     for (const s of old.slice(0, this.built - most + 50)) {
       this.gives(s.h!);
       s.h = s.soil = null;
-      s.shown = 0;
+      s.shown = [];
     }
   }
 
@@ -586,7 +595,7 @@ export class Land {
     for (let b = square(y0); b <= square(y1); b++)
       for (let a = square(x0); a <= square(x1); a++) {
         const s = this.known(a, b);
-        if (s?.h && s.shown) to.draw(s.h, s.at);
+        if (s?.h && s.shown.length) to.draw(s.h, s.at);
       }
   }
 
