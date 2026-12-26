@@ -907,9 +907,11 @@ export class Game {
       }
       if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
     }
-    this.magnets.starts();
+    // whoever was picked a moment ago is whole by now
+    this.magnets.clear();
     this.starts.begins();
     this.view.jump();
+    this.view.chase.opens();
   }
 
   /** Nothing is left of what went on: every block is back, every hole filled. */

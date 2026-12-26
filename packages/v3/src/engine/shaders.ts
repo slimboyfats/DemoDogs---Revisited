@@ -404,6 +404,15 @@ float cornered(vec4 k, vec2 f, vec2 px) {
 }
 `;
 
+/** Where the map of what moves ends in the middle of a world, shadows thin out and are not cut off: how much sun
+ * there is at a place of it where it says so much. */
+export const RIM = `
+mediump float thins(highp vec2 at, mediump float sun) {
+  highp vec2 o = abs(at - 0.5);
+  return mix(1.0, sun, clamp((0.497 - max(o.x, o.y)) * u_rim, 0.0, 1.0));
+}
+`;
+
 /**
  * The sun's two maps. A place is kept in them where its shadow falls on level ground, by how high it
  * is. One has all that stands still: it lies fixed over the world, goes round and round, and is
@@ -422,9 +431,11 @@ vec3 shadowed(vec3 p, vec3 n) {
 vec3 moving(vec3 at) {
   return vec3((at.xy - u_shadowAt.xy) * u_shadowAt.zw, at.z);
 }
+${RIM}
 mediump float sunlit(vec3 at) {
   if (distance(at.xy, u_known.xy) > u_known.z) return 1.0;
-  return textureLod(u_still, vec3(at.xy * u_stillAt, at.z), 0.0) * textureLod(u_shadow, moving(at), 0.0);
+  vec3 m = moving(at);
+  return textureLod(u_still, vec3(at.xy * u_stillAt, at.z), 0.0) * thins(m.xy, textureLod(u_shadow, m, 0.0));
 }
 `;
 
@@ -528,6 +539,8 @@ void main() {
   v_back = c.n.z > 0.95 ? vec3(0.3) : textureLod(u_over, at + c.n.xy * 14.0 * u_stillAt, 4.2).rgb;
   v_fill = vec4(mix(thrown(v_back), SKY, 0.5 + 0.5 * c.n.z), sky);
   v_view = u_eye - c.p;
+  // what looks back at whoever drives is to be seen there, also with the sun behind it
+  v_fill.rgb *= 1.0 + 1.8 * max(dot(c.n, normalize(v_view)), 0.0) * (1.0 - max(v_sun.x, 0.0));
   v_cloud = clouded(c.p.xy);
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
@@ -611,7 +624,8 @@ void main() {
   float nl = max(v_sun.x + dot(lean, v_sun.yz), 0.0) * inversesqrt(1.0 + dot(lean, lean));
   float sun = 0.0;
   if (v_sun.x > -0.02 && nl > 0.0) {
-    sun = texture(u_shadow, vec3((v_shadow.xy - u_shadowAt.xy) * u_shadowAt.zw, v_shadow.z)) * nl;
+    highp vec3 at = moving(v_shadow);
+    sun = thins(at.xy, texture(u_shadow, at)) * nl;
     if (v_own.a < 0.5) sun *= texture(u_still, vec3(v_shadow.xy * u_stillAt, v_shadow.z));
   }
   vec3 fill = v_fill.rgb * filled(sky);
@@ -632,17 +646,17 @@ void main() {
     highp vec3 v = normalize(v_view);
     highp vec3 h = normalize(v + u_sun);
     vec3 f0 = mix(vec3(0.045), color, finish.y);
+    float side = 1.0 - smoothstep(0.3, 0.6, abs(v_n.z)), flat_ = 1.0 - side;
     // (what is polished shines in so narrow a cone that a rough sum has it anywhere or nowhere)
     highp float nh = max(dot(n, h), 0.0);
     highp float r2 = max(finish.x * finish.x, 0.004) + 0.1 * (1.0 - whole);
     highp float d = nh * nh * (r2 * r2 - 1.0) + 1.0;
-    float g = 1.0 - max(dot(h, v), 0.0), spark = min(r2 * r2 / (d * d) * 0.3, 6.0);
+    float g = 1.0 - max(dot(h, v), 0.0), spark = min(r2 * r2 / (d * d) * 0.3, mix(6.0, 1.0, flat_ * (1.0 - finish.y)));
     vec3 fr = f0 + (1.0 - f0) * (g * g) * (g * g) * g;
     vec3 glint = GLINT * sun * fr * spark;
     shines = min(glow * 0.9 + max(dot(glint, vec3(0.33)) - 0.7, 0.0) * 0.35, 1.0);
     // a side is seen as if it were round: the ground lies along its foot, the sky over that
     highp vec3 at = u_eye - v_view;
-    float side = 1.0 - smoothstep(0.3, 0.6, abs(v_n.z));
     highp vec3 m = normalize(n + vec3(0.0, 0.0, side * clamp((at.z - 9.0) * 0.045, -0.6, 0.9)));
     highp vec3 r = reflect(-v, m);
     float s = 1.0 - max(dot(m, v), 0.03);
@@ -657,9 +671,9 @@ void main() {
     float cloud = smoothstep(0.66, 0.84, dot(high, vec3(0.3, 0.45, 0.25))) * up;
     highp float broad = nh * nh * (0.0144 - 1.0) + 1.0;
     float sheen = 0.0216 / (broad * broad);
-    // (a low sun behind the eye lies in all the sides at once that look back at it: there it brings out their own colour, or in
-    // the evening a blue car is a pale one, and a black hat grey)
-    vec3 over = mix(vec3(sheen), color * (min(sheen, 1.5) * 0.6), side);
+    // (the sun lies in all the sides at once that look one way, those that look back at it from behind the eye in the evening,
+    // or a whole roof: so it brings out their own colour, or a blue car is a pale one then, and the top of a black hat white)
+    vec3 over = (color * 0.6 + 0.03 * (1.0 - side)) * min(sheen, 1.5);
     c = color * (1.0 - finish.y) * (SUN * sun + fill)
       + glint
       + GLINT * sun * coat * over
@@ -724,6 +738,7 @@ export const thingFS = (cut = false): string => `${HEAD}
 ${EDGED}
 uniform mediump usampler2D u_coats;
 uniform mediump sampler2DShadow u_shadow;
+${RIM}
 flat in highp ivec3 v_coat;
 flat in mediump vec4 v_edge;
 flat in mediump vec3 v_cloud;
@@ -776,7 +791,7 @@ void main() {
   c *= (1.0 - dark) * (1.0 - max(level.x, level.y) + dot(outer, lit));
   float sun = 1.0;
   if (v_dusky > 0.5) {
-    sun = texture(u_shadow, v_shadow);
+    sun = thins(v_shadow.xy, texture(u_shadow, v_shadow));
     c *= mix(stays * u_dusk, vec3(1.0), sun);
   }
   float shines = float(K.a >> 8) / 255.0;
