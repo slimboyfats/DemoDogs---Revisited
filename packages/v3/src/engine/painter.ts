@@ -5,7 +5,6 @@ import {
   HAIR,
   HAZE,
   HEAD,
-  heads,
   HIGH,
   ICE,
   LIGHTS,
@@ -16,6 +15,7 @@ import {
   SHADE,
   SHOWN,
   SHUT,
+  TAKEN,
   THROWN,
 } from './shaders';
 
@@ -314,13 +314,11 @@ void main() {
 
 /** The ground in the picture: what was painted, and the shade of what moves. `far`: what lies further
  * off is there as a picture of its own (engine/plain.ts), and this goes over into it. */
-export const groundVS = (many: boolean, far = false): string => `${heads(many)}
-uniform usampler2D u_quads;
-uniform sampler2D u_things;
+export const groundVS = (far = false): string => `${HEAD}
 uniform mat4 u_vp;
-uniform int u_draws;
 uniform vec3 u_sun;
 uniform float u_level;
+${TAKEN}
 ${HAIR}
 ${SHADE}
 out highp vec3 v_uv;           // where on which picture
@@ -329,15 +327,14 @@ out vec3 v_shadow;             // where in the map of what moves
 flat out float v_dusky;
 ${far ? 'uniform vec3 u_eye;\nout highp vec3 v_at;' : ''}
 void main() {
-  int q = gl_VertexID >> 2;
-  uvec4 Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
+  uvec4 Q;
+  ivec2 at;
+  if (!taken(Q, at)) { gl_Position = NOWHERE; return; }
   int c = gl_VertexID & 3;
   vec2 k = vec2(c == 1 || c == 2 ? 1.0 : 0.0, c >= 2 ? 1.0 : 0.0);
   vec2 l = vec2(Q.x & 1023u, (Q.x >> 10) & 1023u) + k * vec2(Q.y & 1023u, (Q.y >> 10) & 1023u);
-  int d = u_draws + DRAW;
-  int i = int(texelFetch(u_things, ivec2(d & 1023, d >> 10), 0).x) + gl_InstanceID;
   // the square's corner, whether anything that moves throws a shadow on it, and its own picture
-  vec4 own = texelFetch(u_things, ivec2((i & 255) * 4 + 3, (i >> 8) + 2), 0);
+  vec4 own = texelFetch(u_things, at + ivec2(3, 0), 0);
   vec3 p = vec3(own.xy + l, float(Q.x >> 20) + 1.0 - u_level);
   vec2 hair = (k * 2.0 - 1.0) * hairOf(p);
   l += hair;
@@ -409,7 +406,7 @@ void main() {
  * its colour as lit, eight bits a part; how bright it still is without the sun (6 bits) and how deep
  * its grooves are (2 bits); then its corners, its edges and its sky and shade as the face has them.
  */
-export const coatVS = (many: boolean, rows: number): string => `${heads(many)}
+export const coatVS = (rows: number): string => `${HEAD}
 ${PLACED}
 flat out ivec4 v_run;          // its first point; how many faces go along it, how many there are; its first face
 flat out vec3 v_from;          // its corner, the ways its faces go, and where it looks
@@ -418,7 +415,8 @@ flat out vec3 v_dv;
 flat out vec3 v_n;
 flat out vec3 v_tint;          // what the green of its leaves is times: no two trees are quite alike
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   vec2 foot = vec2(texelFetch(u_things, c.own - ivec2(3, 0), 0).w, texelFetch(u_things, c.own - ivec2(2, 0), 0).w);
   vec2 roll = fract(sin(vec2(dot(foot, vec2(12.9898, 78.233)), dot(foot, vec2(39.346, 11.135)))) * 43758.547);
   v_tint = mix(vec3(0.84, 0.95, 0.98), vec3(1.16, 1.04, 0.84), roll.x) * (0.86 + 0.26 * roll.y);

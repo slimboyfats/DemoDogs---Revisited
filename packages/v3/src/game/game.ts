@@ -30,7 +30,8 @@ import { Bout, sideOf } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
-import { Feud, opposed, type Grudges } from './feud';
+import { Feud, type Grudges } from './feud';
+import { evened, fieldOf } from './field';
 import { Finery } from './finery';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
@@ -80,10 +81,11 @@ const GRID: readonly Make[] = [
   'hauler',
   'tank',
 ];
-/** How many there is room for, the driver among them; and of those there is none for, who sits out
- * the first race, and how much further along the grid it is with every race. */
+/** How many there is room for in a race, the driver among them (in an arena: field.ts); and of those
+ * there is none for, who sits out the first race, how much further along the grid it is with every race,
+ * and how far apart they stand there: some of the light ones and some of the heavy ones. */
 const FIELD = 8;
-const OUT = { first: 7, next: 3 } as const;
+const OUT = { first: 7, next: 1, apart: 3 } as const;
 const NATURES: Readonly<Record<Make, Nature>> = {
   bruiser: { fierce: 0.6, rough: 0.6, sharp: 0.7 },
   wasp: { fierce: 0.8, rough: 0.3, sharp: 0.8 },
@@ -472,6 +474,8 @@ export class Game {
   /** Whether what goes on before the eyes of whoever drives comes one after another, and what is said is
    * about them (stage.ts, matters.ts): told not to by `?calm=none` (`calms`). */
   calm = true;
+  /** How many whoever plays alone in an arena wants there to be, if they say so (field.ts). */
+  crowd: number | null = null;
 
   constructor(
     readonly r: Renderer,
@@ -728,9 +732,10 @@ export class Game {
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
     const was = heat?.field ?? [];
     const foe = party || !arena ? null : (this.grudges?.against(crew[0]!, was) ?? null);
-    const field = this.mission?.mates(crew) ?? this.field(crew, was, foe);
-    const side = (i: number): number => sideOf(i, FIELD, crew.length);
-    const others = foe && rules === 'teams' ? opposed(field, foe, side) : field;
+    const all = arena ? fieldOf(rules, crew.length, party ? null : this.crowd) : FIELD;
+    const field = this.mission?.mates(crew) ?? this.field(all - crew.length, crew, was, foe);
+    const side = (i: number): number => sideOf(i, all, crew.length);
+    const others = arena && rules === 'teams' ? evened(field, crew, side, foe) : field;
     const makes = [...others, ...crew];
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
@@ -785,17 +790,25 @@ export class Game {
     v.z = this.world.height(x, y) + high;
   }
 
-  /** Who is raced against. There is not room for everyone: a few sit out, others with each race, and
-   * the same ones for as long as the driver is still picking. If there are some to go on with, it is
-   * those again, and whoever came since then sits where the last of them did. `foe` never sits out. */
-  private field(crew: readonly Make[], was: readonly Make[], foe: Make | null = null): Make[] {
+  /** Who is raced against, so many. There is not room for everyone: a few sit out, others with each
+   * race, and the same ones for as long as the driver is still picking. If there are some to go on with,
+   * it is those again, and whoever came since then sits where the last of them did. `foe` never sits
+   * out. */
+  private field(
+    n: number,
+    crew: readonly Make[],
+    was: readonly Make[],
+    foe: Make | null = null,
+  ): Make[] {
     const { others } = this;
     const all = others.filter((m) => !crew.includes(m));
     if (was.length) {
-      const again = was.filter((m) => all.includes(m)).slice(0, FIELD - crew.length);
+      const again = was.filter((m) => all.includes(m)).slice(0, n);
       return all.filter((m) => again.includes(m));
     }
-    for (let i = OUT.first + this.races * OUT.next; all.length > FIELD - crew.length; i++) {
+    // so far apart that each of them has a turn
+    const by = others.length % OUT.apart ? OUT.apart : 1;
+    for (let i = OUT.first + this.races * OUT.next; all.length > n; i += by) {
       const at = all.indexOf(others[i % others.length]!);
       if (at >= 0 && all[at] !== foe) all.splice(at, 1);
     }

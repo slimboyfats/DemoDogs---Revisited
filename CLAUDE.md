@@ -153,9 +153,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (coats.ts; `stand` is for those, `draw` for what moves). So those can look as good as they like: a frame only looks
   them up. A script has it all done at once (`thorough`). Every shader ends in `shown`, which makes light into a colour
   of the screen. What can be known for a face or a corner is worked out in the vertex shader. Meshes lie in a few pages
-  (engine/store.ts) and a pass is a handful of calls (`WEBGL_multi_draw`, each mesh's things in one table); a mesh
-  keeps its rectangles one direction after another, and those that look away from the eye (or the sun) are not sent
-  (engine/facing.ts). What a thing is drawn in is its `PASS`: small things go in the picture alone. Leaves are bigger
+  (engine/store.ts) and a pass is one plain call a page: all it draws is cut up into runs of 32 rectangles at most, each
+  out of one thing (`RUN`; engine/batch.ts, `TAKEN` in shaders.ts), as each thing told of by itself costs a phone far
+  more than its blocks do. A mesh keeps its rectangles one direction after another, and those that look away from the
+  eye (or the sun) are not sent (engine/facing.ts). What a thing is drawn in is its `PASS`: small things go in the picture alone. Leaves are bigger
   blocks (`scale`, `GROWN` in models/nature.ts): fewer faces, and they can fly off. A thing that stands may lean
   (`lx`, `ly`), which costs nothing. Glass is a mesh of its own beside the thing's (`Handle.glass`), drawn last,
   see-through and with the sky in it; a material is glass by `clear`, and bursts by `shatters`. Water is a sheet over
@@ -210,8 +211,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **A V3 shader says how finely it reads each texture.** One that says nothing is told no more than eleven bits of a number
   by many phones (not by Joel's): roads lay across the lawn there, and trees were black. `HEAD` (engine/shaders.ts) has
   them all `highp`; only what is a colour is `mediump`, said where the texture is declared. What goes from the corners
-  of a face to its points is at most 15 rows, as no phone promises more. engine/shaders.test.ts holds them to both. The
-  picture is the same with and without `WEBGL_multi_draw` (`heads`), which iPhones do not have.
+  of a face to its points is at most 15 rows, as no phone promises more. engine/shaders.test.ts holds them to both.
+  Nothing is drawn by what iPhones do not have (`WEBGL_multi_draw`).
 - **What stands round a V3 arena's driver costs the page next to nothing.** Grass that stands (engine/blades.ts) is told
   only which squares of the ground there are: the chip works out where each blade is, in the colour of the ground at its
   foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on

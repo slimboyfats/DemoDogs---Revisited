@@ -1,5 +1,5 @@
 import { about, clip, grown, type Area } from './area';
-import { Batch, SIDES, type Brush, type Many, type Run } from './batch';
+import { Batch, SIDES, type Brush, type Call } from './batch';
 import {
   bind,
   bindArray,
@@ -463,11 +463,10 @@ export class Kept {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     store: Store,
-    many: Many | null,
     private readonly tools: Tools,
   ) {
-    this.batch = new Batch(gl, store, many, 1);
-    this.coats = new Coats(gl, store, many);
+    this.batch = new Batch(gl, store, 1);
+    this.coats = new Coats(gl, store);
     this.empty = gl.createVertexArray();
     this.soilTex = texture(gl, gl.NEAREST);
     const n = COLUMNS;
@@ -813,7 +812,7 @@ export class Kept {
     const { gl, batch, slope, matrix: m } = this;
     const { sun: rounds, sharp: n, sunFbo } = this.maps!;
     const [sx, sy] = [slope[0]!, slope[1]!];
-    let todo: { strip: Strip; runs: Run[] }[] = [];
+    let todo: { strip: Strip; calls: Call[] }[] = [];
     const flush = (): void => {
       batch.send(UNIT.u_things);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sunFbo);
@@ -822,14 +821,14 @@ export class Kept {
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(1.5, 2);
       const p = this.tools.sun.use();
-      for (const { strip, runs } of todo) {
+      for (const { strip, calls } of todo) {
         const [x, y] = [mod(strip.a, rounds.cols) * n, mod(strip.b, rounds.rows) * n];
         gl.viewport(x, y, n * strip.n, n);
         gl.scissor(x, y, n * strip.n, n);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         castMatrix(m, slope, strip.a * SQUARE, strip.b * SQUARE, SQUARE * strip.n, SQUARE);
         gl.uniformMatrix4fv(p.u('u_vp'), false, m);
-        batch.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+        batch.show(p, calls, UNIT.u_quads, UNIT.u_faces);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.disable(gl.SCISSOR_TEST);
@@ -849,7 +848,7 @@ export class Kept {
       );
       batch.group();
       batch.over(PASS.sun, grown(area, 1), sx, sy);
-      todo.push({ strip, runs: batch.pick(PASS.sun, { at: sun, far: true }) });
+      todo.push({ strip, calls: batch.pick(PASS.sun, { at: sun, far: true }) });
       batch.clear();
       for (let i = 0; i < strip.n; i++) rounds.done(strip.a + i, strip.b);
       if (batch.full) flush();
@@ -866,7 +865,7 @@ export class Kept {
     if (!l.length) return;
     const { gl, batch, tools, matrix: m } = this;
     const { over: rounds, row, overTex } = this.maps!;
-    let todo: { strip: Strip; runs: Run[] }[] = [];
+    let todo: { strip: Strip; calls: Call[] }[] = [];
     const flush = (): void => {
       batch.send(UNIT.u_things);
       const f = tools.floor.use();
@@ -875,7 +874,7 @@ export class Kept {
       gl.uniform3fv(p.u('u_light'), day);
       gl.uniform3f(p.u('u_sun'), sun[0], sun[1], sun[2]);
       gl.clearColor(0.1, 0.12, 0.04, 0);
-      for (const { strip, runs } of todo) {
+      for (const { strip, calls } of todo) {
         const [x, y] = [mod(strip.a, rounds.cols) * OVER, mod(strip.b, rounds.rows) * OVER];
         const long = OVER * strip.n;
         gl.bindFramebuffer(gl.FRAMEBUFFER, row.fbo);
@@ -892,7 +891,7 @@ export class Kept {
           gl.viewport(i * OVER, 0, OVER, OVER);
           this.whole();
         }
-        if (runs.length) {
+        if (calls.length) {
           gl.enable(gl.DEPTH_TEST);
           gl.viewport(0, 0, long, OVER);
           const wide = SQUARE * strip.n;
@@ -905,7 +904,7 @@ export class Kept {
           m[15] = 1;
           p.use();
           gl.uniformMatrix4fv(p.u('u_vp'), false, m);
-          batch.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+          batch.show(p, calls, UNIT.u_quads, UNIT.u_faces);
           gl.disable(gl.DEPTH_TEST);
           gl.bindVertexArray(this.empty);
         }
@@ -924,7 +923,7 @@ export class Kept {
       batch.over(PASS.above, area, 0, 0);
       todo.push({
         strip,
-        runs: batch.pick(PASS.above, { at: UP, far: true }, { sides: SIDES.top }),
+        calls: batch.pick(PASS.above, { at: UP, far: true }, { sides: SIDES.top }),
       });
       batch.clear();
       for (let i = 0; i < strip.n; i++) rounds.done(strip.a + i, strip.b);

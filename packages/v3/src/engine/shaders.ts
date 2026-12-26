@@ -36,13 +36,6 @@ float says(float shines, float edge, highp vec2 at) {
 ${EXACTLY}
 `;
 
-/** Which of the draws of one call this is, where the browser can take many in one. */
-export const heads = (many: boolean): string =>
-  many
-    ? HEAD.replace('\n', '\n#extension GL_ANGLE_multi_draw : require\n') +
-      '#define DRAW gl_DrawID\n'
-    : `${HEAD}uniform int u_draw;\n#define DRAW u_draw\n`;
-
 /** The height above the road that is 1 in the picture from above. */
 export const TOP = 128;
 /** What heights the sun's maps have room for: so many blocks to both sides of the middle. */
@@ -246,12 +239,31 @@ float hairOf(vec3 p) {
 }
 `;
 
+/** Which rectangle a corner is one of, and whose: engine/batch.ts has them cut up into runs, and one
+ * call draws many of those. */
+export const TAKEN = `
+uniform usampler2D u_quads;
+uniform sampler2D u_things;    // four rows for each thing; then the runs, two to a point: the first of its rectangles, how many and whose
+uniform int u_runs;            // where the runs of this call begin
+const vec4 NOWHERE = vec4(2.0, 2.0, 2.0, 1.0);
+// Q: what the table says of the rectangle; at: where that has the thing's first row. A run may be shorter than
+// others of its call: then there is none, and its corners go where nobody sees them
+bool taken(out uvec4 Q, out ivec2 at) {
+  int r = u_runs + gl_InstanceID, k = gl_VertexID >> 2;
+  vec4 two = texelFetch(u_things, ivec2((r >> 1) & 1023, r >> 11), 0);
+  vec2 run = (r & 1) == 0 ? two.xy : two.zw;
+  int more = int(run.y), q = int(run.x) + k, i = more >> 6;
+  if (k >= (more & 63)) return false;
+  Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
+  at = ivec2((i & 255) * 4, i >> 8);
+  return true;
+}
+`;
+
 /** Where a rectangle's corner is in the world. */
 export const PLACED = `
-uniform usampler2D u_quads;
-uniform sampler2D u_things;    // where each draw's things begin, then four rows for each of them
 uniform mat4 u_vp;
-uniform int u_draws;
+${TAKEN}
 ${HAIR}
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[6] = vec3[6](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(0,1,0));
@@ -259,14 +271,14 @@ const vec3 V[6] = vec3[6](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), ve
 // still: how far it is from its place because it leans over; own: where the table says more of it; who:
 // whose it is in a mesh of many (engine/joined.ts), 1 to 255
 struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; vec2 still; ivec2 own; uint who; };
-Corner corner() {
-  int q = gl_VertexID >> 2;
-  uvec4 Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
+bool corner(out Corner o) {
+  uvec4 Q;
+  ivec2 at;
+  if (!taken(Q, at)) return false;
   int c = gl_VertexID & 3;
   vec2 k = vec2(c == 1 || c == 2 ? 1.0 : 0.0, c >= 2 ? 1.0 : 0.0);
   vec2 size = vec2(Q.y & 1023u, (Q.y >> 10) & 1023u);
   int dir = int(Q.y >> 20) & 7;
-  Corner o;
   o.n = N[dir];
   o.u = U[dir];
   o.v = V[dir];
@@ -274,9 +286,6 @@ Corner corner() {
   o.face = uvec2(Q.z, Q.y & 0xfffffu);
   o.who = Q.w;
   vec3 l = vec3(Q.x & 1023u, (Q.x >> 10) & 1023u, Q.x >> 20) + max(o.n, 0.0) + o.u * o.uv.x + o.v * o.uv.y;
-  int d = u_draws + DRAW;
-  int i = int(texelFetch(u_things, ivec2(d & 1023, d >> 10), 0).x) + gl_InstanceID;
-  ivec2 at = ivec2((i & 255) * 4, (i >> 8) + 2);
   vec4 a = texelFetch(u_things, at, 0);
   vec4 b = texelFetch(u_things, at + ivec2(1, 0), 0);
   vec4 e = texelFetch(u_things, at + ivec2(2, 0), 0);
@@ -292,7 +301,7 @@ Corner corner() {
   o.uv += hair / o.big;
   o.still = e.x == 0.0 && e.y == 0.0 ? vec2(a.z, b.z) * l.z : vec2(0.0);
   o.own = at + ivec2(3, 0);
-  return o;
+  return true;
 }
 `;
 
@@ -398,7 +407,7 @@ float open(vec4 about, float z) {
 }
 `;
 
-export const blockVS = (many: boolean, cut = false): string => `${heads(many)}
+export const blockVS = (cut = false): string => `${HEAD}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;            // towards the sun
@@ -424,7 +433,8 @@ out mediump vec3 v_back;       // what the ground throws back
 out vec3 v_view;
 ${cut ? 'flat out float v_big;' : ''}
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   ${cut ? 'v_big = c.big;' : ''}
   // the side of a small step in grass or sand is lit as the ground is that it leads up to
   if (texelFetch(u_faces, ivec2(c.face.x & 2047u, c.face.x >> 11), 0).a == ${LEVEL_WITH}u) c.n = vec3(0.0, 0.0, 1.0);
@@ -591,7 +601,7 @@ void main() {
  * What stands still, its coat painted already (engine/coats.ts): each face of a block has its
  * colour there, as lit. Only its corners and edges are left to draw, and the shade of what moves.
  */
-export const thingVS = (many: boolean, cut = false): string => `${heads(many)}
+export const thingVS = (cut = false): string => `${HEAD}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;
@@ -613,7 +623,8 @@ out vec3 v_view;`
     : ''
 }
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   vec4 own = texelFetch(u_things, c.own, 0);
   v_coat = ivec3(int(c.face.x) + int(own.x), c.face.y & 1023u, c.face.y >> 10);
   v_dusky = own.y;
@@ -683,7 +694,7 @@ void main() {
  * What is so far off that nothing is kept about it: the sun on each side of it and the sky, its own
  * blocks and how much of the sky each of them sees, and the air there is between it and the eye.
  */
-export const farVS = (many: boolean): string => `${heads(many)}
+export const FAR_VS = `${HEAD}
 ${LIGHTS}
 ${PLACED}
 ${CROWD}
@@ -705,7 +716,8 @@ flat out uint v_shirt;         // what somebody wears who holds with a home (eng
 uniform int u_sides;
 const uint SHIRTS[${SHIRTS.length}] = uint[${SHIRTS.length}](${SHIRTS.map((m) => `${m}u`).join()});
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   v_shirt = u_sides < 1 ? SHIRTS[(max(c.who, 1u) - 1u) % ${SHIRTS.length}u] : c.p.x < 0.0 ? ${HOLDS[0]}u : ${HOLDS[1]}u;
   // who sits high up sits under a roof; and whoever stands up in the wave stands in the sun: that is
   // how one sees it from the other end
@@ -831,13 +843,14 @@ void main() {
 }`;
 
 /** The sun's map: only how far things are. */
-export const sunVS = (many: boolean, cut = false): string => `${heads(many)}
+export const sunVS = (cut = false): string => `${HEAD}
 ${PLACED}
 ${cut ? 'out vec3 v_at;' : ''}
 void main() {
-  vec3 at = corner().p;
-  ${cut ? 'v_at = at;' : ''}
-  gl_Position = u_vp * vec4(at, 1.0);
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
+  ${cut ? 'v_at = c.p;' : ''}
+  gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
 export const depthFS = (cut = false): string => `${HEAD}
 ${
@@ -851,7 +864,7 @@ void main() {
 }`;
 
 /** The world from straight above, for what lies round a point: its colour as lit, its height. */
-export const aboveVS = (many: boolean): string => `${heads(many)}
+export const ABOVE_VS = `${HEAD}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;
@@ -859,7 +872,8 @@ flat out uvec2 v_face;
 out vec2 v_uv;
 out vec2 v_lit;
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   v_face = c.face;
   v_uv = c.uv;
   v_lit = vec2(0.55 + 1.15 * max(dot(c.n, u_sun), 0.0), c.p.z / TOP);

@@ -155,7 +155,7 @@ describe('a cup', () => {
       expect(cupOf(x), JSON.stringify(x)).toBeNull();
   });
 
-  it('is played by the same eight in every round, and none is longer than one by itself', () => {
+  it('is played by the same ones in every round, and none is longer than one by itself', () => {
     const { game } = blankGame('mule', undefined, 'arena');
     const first = game.vehicles.map((v) => v.name);
     const usual = game.bout!.left;
@@ -177,7 +177,7 @@ describe('a cup', () => {
       .at(-1)!.make;
     game.lineUp({ crew: ['mule', out], mine: 0, seed: 5, rivals: 1 }, heatOf(cup));
     const now = game.vehicles.map((v) => v.name);
-    expect(now).toHaveLength(8);
+    expect(now).toHaveLength(6);
     expect([...now].sort()).toEqual([...first.filter((m) => m !== last), out].sort());
   });
 
@@ -192,7 +192,7 @@ describe('a cup', () => {
         .sort((a, b) => bout!.brings[b]! - bout!.brings[a]!)
         .map((i) => game.vehicles[i]!.name),
     );
-    expect([...on].filter((d) => d === '0')).toHaveLength(4);
+    expect([...on].filter((d) => d === '0')).toHaveLength(3);
     expect(sides).toHaveLength(2);
     expect(cupOf({ from: 'arena', done: [resultOf(game)] })).not.toBeNull();
   });

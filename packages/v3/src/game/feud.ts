@@ -207,18 +207,6 @@ export class Grudges {
   }
 }
 
-/** Those who stand in a list so that one of them is not on the side of whoever drives, who comes after
- * them: if it would be, it changes places with whoever stands next to it. `side`: on which side one is
- * by their place in the list. */
-export function opposed(others: readonly Make[], rival: Make, side: (i: number) => number): Make[] {
-  const all = [...others];
-  const i = all.indexOf(rival);
-  if (i < 0 || side(i) !== side(all.length)) return all;
-  const k = [i + 1, i - 1].find((n) => all[n] && side(n) !== side(i));
-  if (k !== undefined) [all[i], all[k]] = [all[k]!, all[i]!];
-  return all;
-}
-
 /** In a round: who has it in for whoever drives. */
 export class Feud {
   /** Whether it goes all out: each for themselves only for as long as neither of the two has the most of

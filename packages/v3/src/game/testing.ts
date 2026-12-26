@@ -288,6 +288,11 @@ export function aside(v: Vehicle, k: number, y = 2230): void {
   Object.assign(v, { x: -300 + k * 80, y, vx: 0, vy: 0, safe: 1, special: null });
 }
 
+/** One of those who are against whoever drives here, to try something on: not one that floats on air
+ * and may have a bubble about it. */
+export const foeOf = (game: Game): Vehicle =>
+  game.vehicles.find((v) => game.foes(game.me, v) && v.name !== 'puffer')!;
+
 /** An arena at the moment the lights go green, with nobody in it who does anything but the driver:
  * the others are far off where nobody goes. */
 export function alone(make: Make = 'bruiser', world: ArenaName = 'arena'): Stage {
