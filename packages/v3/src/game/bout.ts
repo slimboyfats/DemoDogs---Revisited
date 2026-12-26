@@ -28,6 +28,7 @@ import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
 import { Present } from './present';
 import { EDGE, PLANETS, Scrap } from './scrap';
+import { Dodges } from './dodges';
 import { Drops } from './drops';
 import { Below } from './below';
 import { Chains } from './chains';
@@ -232,6 +233,7 @@ export class Bout {
   readonly pads: Pads;
   readonly cans: Cans;
   readonly tears: Tears;
+  readonly dodges: Dodges;
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
@@ -307,6 +309,7 @@ export class Bout {
     this.pads = new Pads(game.r, game, arena.pads);
     this.cans = new Cans(game.r, game, this, arena.rows);
     this.tears = new Tears(game, this);
+    this.dodges = new Dodges(game, this);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
@@ -605,6 +608,7 @@ export class Bout {
         this.pads.meets(v);
         this.cans.meets(v, i);
         this.tears.step(v, i, dt * 4);
+        this.dodges.step(v, i);
       }
       if ((tick + i) % 2 === 0) {
         const n = scrap.plough(v);
@@ -736,6 +740,11 @@ export class Bout {
     s.last = time;
     if (!s.ends && s.part > (this.teams ? MERCY.part : MERCY.alone)) s.ends = time + MERCY.goes;
     this.struck.set(v, s);
+  }
+
+  /** When somebody was struck last, in the game's own time, or long ago. */
+  hurt(v: Vehicle): number {
+    return this.struck.get(v)?.last ?? -99;
   }
 
   /** And in a moment that one is left alone. */
@@ -1347,6 +1356,7 @@ export class Bout {
     for (const p of this.pads.all) yield p.back;
     yield* this.cans.print();
     yield* this.tears.print();
+    yield* this.dodges.print();
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.stakes.print();
