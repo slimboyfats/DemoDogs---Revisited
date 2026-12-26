@@ -467,7 +467,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   ui/lines.ts): what is big before what is bad before the rest, and tips once nothing else is to be read. What to do is said by the `Coach`
   (game/coach.ts), one thing at a time and short enough for one line of a phone, when there is a use for it, and never
   again once they have done it (`kept().knows`). Names and signs over the pitch keep
-  off what is on the screen already (`Clear` in ui/clear.ts). Wreckage right before the eye is drawn smaller (`LOOMS` in
+  off what is on the screen already (`Clear` in ui/clear.ts), and off the words that are told, by where those are on that very
+  page (`Clear.read`), as upright and in a big window they are elsewhere. Wreckage right before the eye is drawn smaller (`LOOMS` in
   game/pieces.ts). `tools/w/feel` in the shared folder plays rounds as somebody new would and takes a picture every two
   seconds: look at those after a change.
 - **A round is short, gets hotter and is not cut off** (Joel: "when there is 1-2 minutes left you wonder will it ever end").

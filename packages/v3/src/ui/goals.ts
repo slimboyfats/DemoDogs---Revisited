@@ -2,7 +2,6 @@ import type { Game } from '../game/game';
 import type { Vehicle } from '../game/vehicle';
 import type { Spot } from '../game/view';
 import type { Clear } from './clear';
-import { $ } from './dom';
 import type { Arrow, Ink } from './ink';
 
 /** How many of them are shown at once at the most. */
@@ -17,14 +16,13 @@ const UPRIGHT = { left: 44, right: 44, top: 210, bottom: 330 } as const;
  * far under the vehicle's foot it is at the least, by the lesser side of the page: what is counted
  * beside it stands over that. */
 const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const;
-/** How far down the page the tip of one that stands over something is at the least, and how much
- * further while there are words where it would be: in an arena those stand in the middle, so far to
- * both sides. */
-const DOWN = { least: 62, words: 26, wide: 130 } as const;
+/** How far down the page the tip of one that stands over something is at the least, in an arena under the words
+ * that are told there; and how much of the way to there and back it goes in each picture. */
+const DOWN = { least: 62, goes: 0.25 } as const;
 /** What is far off is high up the page, right under those words, and an arrow over it would hide the very thing it
- * is about. So while that has its foot no further down than so the arrow stands under it, so far, and points up;
- * and a bit longer once it does, or it goes to and fro. */
-const UP = { from: 108, keeps: 10, under: 6 } as const;
+ * is about. So while that has its foot no further down than so under where they begin, the arrow stands under it,
+ * so far, and points up; and a bit longer once it does, or it goes to and fro. */
+const UP = { from: 76, keeps: 10, under: 6 } as const;
 /** How much room it takes itself, to both sides and up. */
 const TAKES = { wide: 18, high: 36 } as const;
 /** A place an arrow stands over, and how high up. */
@@ -56,9 +54,8 @@ const GROWS = { from: 0.6, by: 0.5, barks: 0.35 } as const;
  * there.
  */
 export class Goals {
-  private readonly words = [$('#tells'), $('#tip')];
-  /** How much of the way down out of the way of words they are. */
-  private clear = 0;
+  /** How far down out of the way of words it is. */
+  private down = 0;
   /** Whether the one there is stands under what it points at. */
   private under = false;
   /** Whoever has the golden bone and has been let go of, and until when that holds. */
@@ -148,8 +145,13 @@ export class Goals {
     const danger = this.danger(spot);
     if (danger) this.points('beware', danger, w, h, spot, danger.size);
     const { time, bout } = this.game;
-    const words = bout !== null && this.words.some((q) => q.firstChild !== null);
-    this.clear += (Number(words) - this.clear) * 0.25;
+    const { tops } = this;
+    /** One that would be there goes down for what is to be read there. */
+    const keeps = (x: number, y: number): number => {
+      const low = bout ? tops.read(x, y, TAKES.wide, TAKES.high) : 0;
+      this.down += ((low && low + TAKES.high - y) - this.down) * DOWN.goes;
+      return y + this.down;
+    };
     let n = 0;
     for (const t of this.places) {
       if (n === MOST) break;
@@ -160,30 +162,30 @@ export class Goals {
         continue;
       }
       const beat = Math.sin(time * 6 + n) * 4;
-      const [x, end] = [u * w, foot * h + UP.under + TAKES.high];
+      const x = u * w;
       // (home is so big that one sees it behind the arrow)
-      this.under =
-        bout !== null && t.side === undefined && foot * h < UP.from + (this.under ? UP.keeps : 0);
+      const far = tops.words.top + UP.from + (this.under ? UP.keeps : 0);
+      this.under = bout !== null && t.side === undefined && foot * h < far;
       if (this.under) {
         n++;
+        const end = keeps(x, foot * h + UP.under + TAKES.high);
         // whoever is right before it is in the way
-        const free = this.tops.lifts(x, end, TAKES.wide, TAKES.high) === end;
-        if (free && !this.tops.signed(x, end, TAKES.wide, TAKES.high))
+        const free = tops.lifts(x, end, TAKES.wide, TAKES.high) === end;
+        if (free && !tops.signed(x, end, TAKES.wide, TAKES.high))
           this.ink.arrow('over', x, end - TAKES.high + beat, Math.PI);
         continue;
       }
       const [, top] = spot(t.x, t.y, t.z + t.high + 5);
-      const least = DOWN.least + (Math.abs(x - w / 2) < DOWN.wide ? this.clear * DOWN.words : 0);
-      const down = Math.max(top * h, least);
+      const down = Math.max(top * h, DOWN.least);
       // under what stands there, and not behind it
-      const lies = this.tops.over(x, down, TAKES.wide, TAKES.high);
-      const free = lies ? lies.bottom + TAKES.high : down;
+      const lies = tops.over(x, down, TAKES.wide, TAKES.high);
+      const free = keeps(x, lies ? lies.bottom + TAKES.high : down);
       // over whoever is there already, as what they have is to be read, and so is what there is to be
       // had: if there is no room for it, this one is there again a moment later
-      const y = bout ? this.tops.lifts(x, free, TAKES.wide, TAKES.high) : free;
+      const y = bout ? tops.lifts(x, free, TAKES.wide, TAKES.high) : free;
       n++;
-      if (y < free && y < least) continue;
-      if (this.tops.signed(x, y, TAKES.wide, TAKES.high)) continue;
+      if (y < free && (y < DOWN.least || tops.read(x, y, TAKES.wide, TAKES.high))) continue;
+      if (tops.signed(x, y, TAKES.wide, TAKES.high)) continue;
       const is = bout ? (`over${t.side ?? ''}` as const) : 'goal';
       this.ink.arrow(is, x, y + beat);
     }

@@ -17,14 +17,12 @@ export class Room {
   /** Those that have theirs by now, one after another: its middle and its foot, how wide it is to both
    * sides, and how high. */
   private readonly there: number[] = [];
-  private middle = 0;
 
-  constructor(private readonly tops: Pick<Clear, 'over' | 'low' | 'wide'>) {}
+  constructor(private readonly tops: Pick<Clear, 'over' | 'read'>) {}
 
-  /** Another picture, on a page so wide. */
-  clears(w: number): void {
+  /** Another picture. */
+  clears(): void {
     this.there.length = 0;
-    this.middle = w / 2;
   }
 
   takes(x: number, foot: number, { wide, high }: Mark): void {
@@ -35,13 +33,13 @@ export class Room {
    * it. `more`: how much more of that it has to have than it takes; `first`: that one is there whatever
    * else is, under what stands at the top. */
   foot({ wide, high }: Mark, x: number, best: number, more = 1, first = false): number {
-    const { tops, there, middle } = this;
+    const { tops, there } = this;
     const [out, up] = [wide * more, high * more];
     let y = Math.max(best, high);
     const lies = tops.over(x, y, out, up);
     if (lies) y = Math.max(y, lies.bottom + high);
-    if (Math.abs(x - middle) < tops.wide + APART.words + out && y - up < tops.low)
-      y = Math.max(y, tops.low + high);
+    const words = tops.read(x, y, out + APART.words, up);
+    if (words) y = words + high;
     if (first) return y;
     if ((y - best) * more > APART.down) return -1;
     for (let i = 0; i < there.length; i += 4) {
