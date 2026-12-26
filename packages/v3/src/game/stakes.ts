@@ -5,7 +5,8 @@ import type { Game } from './game';
 import type { Vehicle } from './vehicle';
 
 /** Whoever brings that many home at one go has so many more for it: so there is something to be said
- * for one more house, and something to lose by it. */
+ * for one more house, and something to lose by it. Not where rounds are easy to follow (`Game.calms`): a
+ * block is a block there. */
 export const HAULS = [
   { from: 500, pays: 100 },
   { from: 900, pays: 300 },
@@ -96,7 +97,7 @@ export class Stakes {
   /** How many more one has for so many brought home at one go. As all of them count twice, it is that
    * which makes them worth more. */
   pays(n: number): number {
-    return this.bout.times > 1 ? 0 : pays(n);
+    return this.bout.times > 1 || this.game.calms ? 0 : pays(n);
   }
 
   /** What of that somebody nobody drives goes for. */
@@ -125,8 +126,9 @@ export class Stakes {
     }
     if (game.time < this.look) return;
     this.look = game.time + LEADS.every;
-    if (!this.wanted) this.finds();
-    this.leads();
+    // easy to follow: nobody has a price on them, and that the lead goes over the board shows by itself
+    if (!this.wanted && !game.calms) this.finds();
+    if (!game.calms) this.leads();
   }
 
   // ---- a price on somebody's head

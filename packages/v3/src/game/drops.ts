@@ -30,6 +30,10 @@ const UNDER = { hurts: 0.55, sheds: 0.4, throws: 210 } as const;
  * than anybody else gets anything: so much rather there than elsewhere, less and less up to so far from
  * where they are about to be `ahead` seconds later. */
 const DULL = { after: 2.2, few: 3, ahead: 2.4, far: 620, much: 6, every: 0.7 } as const;
+/** Where rounds are easy to follow (`Game.calms`) all else comes back behind their backs, unless it has been
+ * gone for so many seconds; and quietly: such a part of the thump there was, seen and heard, as it was 95
+ * times a minute. */
+const QUIET = { late: 40, thump: 0.35 } as const;
 /** How many places are looked at in a step. */
 const LOOKS = 6;
 /** Half a side of the ring that is drawn where it comes down. */
@@ -152,11 +156,13 @@ export class Drops {
     }
   }
 
-  /** How much rather something is to come down at a place than anywhere. */
-  private wanted({ x, y }: Solid): number {
+  /** How much rather something is to come down at a place than anywhere, that has been gone from there
+   * for so long; 0: not now. */
+  private wanted({ x, y }: Solid, since: number): number {
     let near = 0;
     for (const d of this.dull) near = Math.max(near, 1 - Math.hypot(d.x - x, d.y - y) / DULL.far);
-    return 1 + DULL.much * near;
+    const seen = near <= 0 && since < QUIET.late && this.game.calms;
+    return seen && !this.bout.stage.hides(x, y) ? 0 : 1 + DULL.much * near;
   }
 
   /** The next one sets out: one that has been gone for long, and that nobody is near to. */
@@ -168,13 +174,13 @@ export class Drops {
       if (p.gone < 0 || p.comes) continue;
       const since = game.time - p.gone;
       if (since < RESTS) continue;
-      const much = since * (0.4 + game.roll()) * this.wanted(p.s);
+      const much = since * (0.4 + game.roll()) * this.wanted(p.s, since);
       if (much > most && this.free(p.s)) [best, most] = [p, much];
     }
     if (!best) return;
     best.comes = true;
     this.falling.push({ s: new Solid(best.s.model, best.m), place: best, t: 0 });
-    game.noise('whistle', best.s.x, best.s.y, 0.5);
+    if (!game.calms) game.noise('whistle', best.s.x, best.s.y, 0.5);
   }
 
   /** Something else comes down that was gone: whether there is room for it now. */
@@ -271,9 +277,10 @@ export class Drops {
       bout.sheds(v, Math.ceil(v.load!.n * UNDER.sheds), x, y, 20, 160);
       game.harm(v, UNDER.hurts, null);
     }
-    const r = place ? Math.max(5, Math.min(20, reach * 0.24)) : 27;
+    const quiet = place !== null && game.calms ? QUIET.thump : 1;
+    const r = (place ? Math.max(5, Math.min(20, reach * 0.24)) : 27) * quiet;
     quake(fx, x, y, 0, r, world.land.top(x, y));
-    fx.jolt(x, y, 2 + r * 0.25);
+    if (quiet === 1) fx.jolt(x, y, 2 + r * 0.25);
     world.gust(x, y, r, game.time);
     game.noise('land', x, y, Math.min(1, r / 14));
     if (r > 9) game.noise('fall', x, y, Math.min(1, r / 20));

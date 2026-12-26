@@ -26,6 +26,7 @@ import { Below } from './below';
 import { Chains } from './chains';
 import { Debts } from './debts';
 import { Smash } from './smash';
+import { Stage } from './stage';
 import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
@@ -224,6 +225,8 @@ export class Bout {
   readonly chains: Chains;
   readonly debts: Debts;
   readonly evens: Evens;
+  /** What may begin before the eyes of whoever drives. */
+  readonly stage: Stage;
   /** What there is to be won and lost all the while. */
   readonly stakes: Stakes;
   /** How it comes to its end. */
@@ -278,6 +281,7 @@ export class Bout {
     this.chains = new Chains(game, this);
     this.debts = new Debts(game);
     this.evens = new Evens(game, this);
+    this.stage = new Stage(game, this);
     this.stakes = new Stakes(game, this, all);
     this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
@@ -571,6 +575,7 @@ export class Bout {
     this.left = Math.max(0, was - dt);
     for (const p of this.planets) p.times = this.times;
     this.evens.step();
+    this.stage.step();
     this.stakes.step(dt);
     this.finish.step(dt);
     this.tuned.fills = TUNED.fills * this.finish.tank;
@@ -1249,6 +1254,7 @@ export class Bout {
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.stakes.print();
+    yield* this.stage.print();
     yield* this.twists.print();
     yield* this.tricks.print();
     if (this.great) yield* this.great.print();
