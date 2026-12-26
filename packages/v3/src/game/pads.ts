@@ -7,10 +7,9 @@ import type { Game } from './game';
 import { lookOf } from './looks';
 import type { Vehicle } from './vehicle';
 
-/** How much of a tank a small one and a great one is worth, how many seconds until there is another,
- * how near one must come and how high up it still is reached, and how far up it floats. */
-const SMALL = { gives: 0.5, back: 5, near: 34, high: 60, up: 11, wide: 15 } as const;
-const GREAT = { gives: 1, back: 10, near: 52, high: 95, up: 16, wide: 30 } as const;
+/** Each of them fills the tank: how many seconds until there is another, how near one must come and how
+ * high up it still is reached, how far up it floats and how broad it is. */
+const GREAT = { back: 10, near: 52, high: 95, up: 16, wide: 30 } as const;
 
 interface Pad extends Spot {
   /** When it is there again: below the time it is now it is there. */
@@ -18,12 +17,12 @@ interface Pad extends Spot {
 }
 
 /**
- * Plates on the ground of an arena with something for the tank over them: that is what one drives
- * the long ways by, and flies.
+ * Plates on the ground of an arena with a full tank over each: few of them, and out at the edge. What one
+ * drives by most of the time is the cans in rows (cans.ts).
  */
 export class Pads {
   readonly all: Pad[];
-  private readonly looks: readonly [small: Handle, great: Handle];
+  private readonly look: Handle;
 
   constructor(
     r: Renderer,
@@ -31,8 +30,7 @@ export class Pads {
     spots: readonly Spot[],
   ) {
     this.all = spots.map((s) => ({ ...s, back: 0 }));
-    const look = (name: string): Handle => lookOf(r, name, PASS.picture | PASS.sun);
-    this.looks = [look('cell-small'), look('cell-big')];
+    this.look = lookOf(r, 'cell-big', PASS.picture | PASS.sun);
   }
 
   there(p: Pad): boolean {
@@ -43,33 +41,26 @@ export class Pads {
   meets(v: Vehicle): void {
     if (v.boost > 0.985) return;
     const { game } = this;
+    const { back, near, high } = GREAT;
     for (const p of this.all) {
-      const { gives, back, near, high } = p.big ? GREAT : SMALL;
       const dx = p.x - v.x;
       const dy = p.y - v.y;
       if (Math.abs(dx) > near || Math.abs(dy) > near || v.z > high || !this.there(p)) continue;
       p.back = game.time + back;
-      v.boost = Math.min(1, v.boost + gives);
-      game.noise('cell', p.x, p.y, v === game.me ? 1 : 0.5, p.big ? 1 : 0);
+      v.boost = 1;
+      game.noise('cell', p.x, p.y, v === game.me ? 1 : 0.5, 1);
       if (!game.fx.seen(p.x, p.y)) continue;
-      game.fx.open(
-        p.x,
-        p.y,
-        p.big ? 34 : 20,
-        [M.petalYellow, M.fireGold, M.white, M.navy],
-        v.vx,
-        v.vy,
-      );
+      game.fx.open(p.x, p.y, 34, [M.petalYellow, M.fireGold, M.white, M.navy], v.vx, v.vy);
     }
   }
 
   draw(r: Renderer, area: Area): void {
     const { time } = this.game;
     const near = grown(area, 40);
+    const { up, wide } = GREAT;
     for (const p of this.all) {
       const since = time - p.back;
       if (since < 0 || !within(near, p.x, p.y)) continue;
-      const { up, wide } = p.big ? GREAT : SMALL;
       // it grows into its place when it comes back
       const k = Math.min(1, p.back ? 0.05 + since * 3 : 1);
       const own = p.x * 0.01 + p.y * 0.013;
@@ -79,7 +70,7 @@ export class Pads {
         translation((-wide / 2) * k, (-wide / 2) * k, 0),
       );
       if (k < 1) for (let i = 0; i < 12; i++) m[i]! *= k;
-      r.draw(this.looks[p.big ? 1 : 0], m);
+      r.draw(this.look, m);
     }
   }
 }
