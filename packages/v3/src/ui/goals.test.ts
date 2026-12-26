@@ -56,7 +56,8 @@ function pitch(n: number, solo = false) {
     goals.draw(W, H, (x, y) => [x === me.x && y === me.y ? 0.5 : -1, 0.5]);
     const { aim } = goals as unknown as { aim: { x: number; y: number } | null };
     if (aim) at = aim.x === HOMES[0]!.x ? 'home' : aim.x === lot.x ? 'lot' : 'bone';
-    expect(drawn.splice(0)).toEqual(aim ? ['way'] : []);
+    // home is in the side's colour, all else is golden
+    expect(drawn.splice(0)).toEqual(aim ? [at === 'home' ? 'way0' : 'way'] : []);
     return at;
   };
   return { game, me, mate, foe, aims, has };
